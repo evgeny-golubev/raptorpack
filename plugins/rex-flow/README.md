@@ -164,15 +164,16 @@ chat shows. Nothing is written to the repo.
 With Hub (see `use_hub`), each agent runs as a live session in the
 sidecar's **Session → HUB** box, where you can watch it or step in, and
 gets each round typed in. Without Hub, each round runs the agent's CLI once
-on the same files. `codex exec` can't write files, so
+on the same files. When an agent can't write its answer file (`codex exec`,
+or `agy -p` and `claude -p` under the read-only rules below),
 [`scripts/council.sh`](scripts/council.sh) keeps what it prints as its
-answer; `agy -p` writes its own file.
+answer.
 
 A round waits up to 600 seconds (`COUNCIL_TIMEOUT`), checking every 5
 seconds (`COUNCIL_POLL`). When an agent times out in Hub, Claude reads its
 screen and asks you to answer any prompt there; otherwise it nudges the
-agent once. One that times out again or dies is left out. When no agent takes part, Claude answers from its own research
-and says so.
+agent once. One that times out again or dies is left out. When no agent
+takes part, Claude answers from its own research and says so.
 
 With Hub, the first council in a folder codex doesn't trust yet stops on
 codex's "Trust this folder?" screen. Open its session in **Session → HUB**
@@ -181,7 +182,7 @@ timeout before Claude reads the screen and tells you.
 
 ## External reviews
 
-Every skill reaches the reviewer through one script,
+Every review skill reaches the reviewer through one script,
 [`scripts/review-with.sh`](scripts/review-with.sh). The prompt names the diff
 command (`git diff <base>...HEAD`) instead of pasting the diff, and the
 reviewer reads the code itself.
@@ -254,6 +255,9 @@ example `"Bash(git diff:*)"`, `"Bash(git log:*)"`, `"Bash(git show:*)"` and
 **pi** and **opencode:** set read-only access the way each agent's own docs
 describe.
 
+**Council agents in Hub** run as live sessions, not in print mode, and must be
+allowed to write their one answer file in the council's `/tmp` folder.
+
 ## Files
 
 | Path | What it is |
@@ -281,5 +285,5 @@ sh plugins/rex-flow/test.sh
 sh plugins/rex-flow/test-council.sh
 ```
 
-It puts fake `rex` and agent commands on
-`PATH`, so no agent or Hub run starts.
+Both put fake `rex` and agent commands on `PATH`, so no agent or Hub run
+starts.
