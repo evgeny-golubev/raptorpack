@@ -340,6 +340,14 @@ check "stop all Hub agents" '[ $RC -eq 0 ] && log_has "hub_stop id=codex-1" rex 
 
 reset
 export REX_BLOCK=block:1
+run start "$D" auto codex
+export FAKE_HUB=down
+run stop "$D"
+check "a failed hub_stop is reported and the run dropped" \
+	'[ $RC -eq 0 ] && err_has "hub_stop of codex failed: hub_stop is not registered" && [ ! -s "$D/runs" ]'
+
+reset
+export REX_BLOCK=block:1
 run start "$D" auto codex agy
 answer codex-r1 'my answer
 
