@@ -1,0 +1,78 @@
+---
+name: council
+description: Asks a question to a council of Claude and the configured external agents (codex, agy and others), runs up to 3 rounds where each side reads the others' answers and argues, then gives one conclusion. Use when the user says "council", "ask the council", "ask codex and agy", "get a group opinion", "debate this" or "what do the other agents think".
+argument-hint: "<question or research task>"
+allowed-tools: Read, Write, Glob, Grep, Bash, WebSearch, WebFetch
+---
+
+# Council
+
+Debate a question with the external agents and settle on one conclusion. This session is the `chair`: it takes part like the others and writes the conclusion. Files in a fresh `/tmp` folder are the channel; nothing is written to the repo.
+
+The question is `$ARGUMENTS`. When it is empty, ask the user for it and stop.
+
+`council.sh` below means `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh"`. Run it from the project folder (never `cd` into the council folder): the agents work in the folder it runs from.
+
+## 1. Agents
+
+- First agent: `${user_config.reviewer}`. An unfilled placeholder (it starts with a dollar sign) means `agy`.
+- Second agent: `${user_config.third_opinion}`. Skip it when that is `off`, empty, an unfilled placeholder, or the same agent as the first.
+
+Keep only names from `agy`, `codex`, `claude`, `pi`, `opencode`; tell the user about any other value and leave it out. No agent left → step 7.
+
+## 2. Folder and files
+
+1. `<slug>`: two to four words of the question, lowercase, only `a-z`, `0-9` and `-`. Make the folder with `mktemp -d /tmp/rex-flow-council-<slug>.XXXXXX` and call it `<dir>`.
+2. Read `${CLAUDE_PLUGIN_ROOT}/skills/council/prompts/question.md`, replace `{{QUESTION}}` (the question, word for word) and `{{PROJECT}}` (the current working folder), and save it as `<dir>/question.md`.
+3. Read `${CLAUDE_PLUGIN_ROOT}/skills/council/prompts/round-1.md`, replace `{{DIR}}` (`<dir>`), and save it as `<dir>/round-1.md`.
+
+Write every file with the Write tool. Never put a prompt or an answer in a shell command.
+
+## 3. Round 1
+
+1. Start the agents with Bash in the foreground:
+   `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" start <dir> '${user_config.use_hub}' <agent>...`
+   Keep the single quotes. Exit 0: `<dir>/runs` lists who started (`<agent> hub <run id>` or `<agent> cli <pid>`); name any agent that the `council:` stderr lines say didn't start. Exit 1 or 2: show the `council:` reason and go to step 7.
+2. Run with Bash, `run_in_background: true`:
+   `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" wait <dir> 1`
+   Never kill it: stopping it stops every agent.
+3. While it runs, research the question yourself (code, docs, web) and write your own answer to `<dir>/chair-r1.md`, ending with `STATUS: DONE`.
+4. When `wait` ends, it prints `<agent> done|died|timeout` per agent. Exit 4 → step 5 for each agent that isn't `done`.
+
+## 4. Rounds 2 and 3
+
+For round `<N>`:
+
+1. Read `${CLAUDE_PLUGIN_ROOT}/skills/council/prompts/round.md`, replace `{{N}}` (`<N>`), `{{DIR}}` (`<dir>`) and `{{PREVIOUS}}` (the full paths of every finished round `<N-1>` answer, `chair-r<N-1>.md` included, one per line), and save it as `<dir>/round-<N>.md`.
+2. Send it:
+   `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" send <dir> <N>`
+   Exit 2: the `council:` line names the agent whose send failed; stop it as in step 5.
+3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" wait <dir> <N>` with `run_in_background: true`.
+4. Meanwhile do the round yourself as `round-<N>.md` asks: read the others' answers, argue where you disagree, change your mind where they convince you, and write `<dir>/chair-r<N>.md`, ending with `STATUS: AGREE` or `STATUS: OPEN — <points>`.
+5. When `wait` ends, handle agents that aren't `done` (step 5). Then read every round `<N>` answer. All end with `STATUS: AGREE` → step 6. Else go on to the next round; after round 3, always step 6.
+
+## 5. Timeouts and drop-outs
+
+`<dir>/runs` has the agent's kind (`hub` or `cli`) and id.
+
+- **timeout**, the first time this round:
+  - a `hub` run: `rex do hub_read id=<run id>`. A permission prompt or a question on screen → tell the user to open that agent's session in Session → HUB and answer it, then run `wait <dir> <N>` once more in the background.
+  - otherwise one nudge: `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" send <dir> <N> <agent>`, then `wait` again in the background.
+- **died**, a second timeout, or a failed send: `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir> <agent>`, go on without it, and note it for the conclusion.
+
+When no agent is left in `runs`, go to step 7 (an empty `wait` is not agreement).
+
+## 6. Conclusion
+
+1. `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir>`
+2. Write `<dir>/conclusion.md`:
+   - the answer to the question;
+   - what everyone agreed on;
+   - open disagreements, with who held which view;
+   - your verdict on them and why;
+   - who dropped out and in which round.
+3. Show the conclusion in the chat with the folder path, so the user can read every round.
+
+## 7. No council
+
+When no agent starts, or every agent drops out, stop what is left (`"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir>` when `<dir>` exists), finish your own research and answer from it. Say plainly that the external agents didn't take part and why, and still write `<dir>/conclusion.md` when `<dir>` exists.

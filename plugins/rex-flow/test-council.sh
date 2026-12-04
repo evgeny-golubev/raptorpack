@@ -410,5 +410,41 @@ check "stop of an agent not in the council exits 1" \
 run bogus "$D" 1
 check "an unknown subcommand exits 1 with usage" '[ $RC -eq 1 ] && err_has "usage"'
 
+# The skill text: Claude Code fills each option placeholder, and a bare
+# placeholder start without its closing brace swallows the ones after it.
+reset
+RC=0
+SKILL_DIR="$(dirname "$SCRIPT")/../skills/council"
+SKILL="$SKILL_DIR/SKILL.md"
+count() { grep -oE "$1" "$2" | wc -l | tr -d ' '; }
+for opt in reviewer third_opinion use_hub; do
+	check "the skill names \${user_config.$opt} once" \
+		'[ "$(count "\\\$\\{user_config\\.$opt\\}" "$SKILL")" -eq 1 ]'
+done
+check "the skill has no bare placeholder start" \
+	'[ "$(count "\\\$\\{user_config\\." "$SKILL")" -eq 3 ] && [ "$(count "\\\$\\{user_config\\.[a-z_]+\\}" "$SKILL")" -eq 3 ]'
+
+subs=$(grep -oE 'council\.sh" [a-z]+' "$SKILL" | sed 's/.* //' | sort -u | tr '\n' ' ')
+check "the skill uses start, send, wait and stop" '[ "$subs" = "send start stop wait " ]'
+bad=
+for s in $subs; do
+	grep -qE "^$s\) cmd_" "$SCRIPT" || bad="$bad $s"
+done
+check "every council.sh subcommand the skill uses exists" '[ -z "$bad" ]'
+
+missing=
+for p in question round-1 round; do
+	grep -qF "skills/council/prompts/$p.md" "$SKILL" && [ -f "$SKILL_DIR/prompts/$p.md" ] || missing="$missing $p"
+done
+check "the skill reads every template and each one exists" '[ -z "$missing" ]'
+tokens() { grep -ohE '\{\{[A-Z_]+\}\}' "$@" | sort -u; }
+check "the templates' placeholders are the ones the skill fills" \
+	'[ "$(tokens "$SKILL_DIR"/prompts/*.md)" = "$(tokens "$SKILL")" ]'
+check "round 1 ends with STATUS: DONE, later rounds with AGREE or OPEN" \
+	'grep -q "^STATUS: DONE$" "$SKILL_DIR/prompts/round-1.md" &&
+	grep -q "^STATUS: AGREE$" "$SKILL_DIR/prompts/round.md" && grep -q "^STATUS: OPEN — " "$SKILL_DIR/prompts/round.md"'
+check "the templates name no agent's answer file" \
+	'! grep -qE "(agy|codex|claude|pi|opencode|chair)-r[0-9N]" "$SKILL_DIR"/prompts/*.md'
+
 [ "$FAILED" -eq 0 ] || { echo "some tests failed"; exit 1; }
 echo "all tests passed"
