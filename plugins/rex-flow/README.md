@@ -3,7 +3,8 @@
 **From idea to release, with a second agent checking the work.** Brainstorm a
 design, turn it into a plan, run the plan with parallel subagents, review a
 PR and cut a release. Every external review goes to the agent you pick (agy
-by default), in a Rex Hub pane you can watch.
+by default), in a Rex Hub pane you can watch, and optionally to a second
+agent for a third opinion.
 
 | Skill | Command | What it does |
 | --- | --- | --- |
@@ -67,6 +68,7 @@ Change them in `/config`, under the plugin's options.
 | Setting | Values | Default | What it does |
 | --- | --- | --- | --- |
 | `reviewer` | `agy`, `codex`, `claude`, `pi`, `opencode` | `agy` | The agent that runs external reviews |
+| `third_opinion` | `off`, `agy`, `codex`, `claude`, `pi`, `opencode` | `off` | A second external agent that reviews alongside `reviewer`, at the same time, so you get three opinions with Claude's |
 | `use_hub` | `auto`, `on`, `off` | `auto` | `auto` uses a Hub pane when Hub is there, else the agent's CLI. `on` requires Hub. `off` always uses the CLI |
 
 ## Skills
@@ -154,6 +156,12 @@ reviewer reads the code itself.
 - **Elsewhere, or with `use_hub=off`:** the agent's CLI in print mode:
   `agy -p`, `codex exec`, `claude -p`, `pi -p` or `opencode run`.
 
+**Third opinion.** With `third_opinion` set to an agent other than
+`reviewer`, each skill runs the script twice at once, once per agent, and
+merges the findings. In exec's adversarial phase both run each loop, and it
+stops when neither finds anything CRITICAL or MAJOR. A run that fails is
+reported with its agent's name; the other still counts.
+
 A review times out after 900 seconds (`REVIEW_TIMEOUT`). With
 `use_hub=auto`, the CLI fallback gets its own 900 seconds, so a Hub run that
 fails late can make a review take up to twice that. A review that didn't run is reported
@@ -212,7 +220,7 @@ describe.
 
 | Path | What it is |
 | --- | --- |
-| `.claude-plugin/plugin.json` | Manifest and the `reviewer` and `use_hub` settings |
+| `.claude-plugin/plugin.json` | Manifest and the `reviewer`, `third_opinion` and `use_hub` settings |
 | `skills/<name>/SKILL.md` | The five skills |
 | `skills/plan/prompts/plan-review.md` | External prompt for plan reviews |
 | `skills/exec/prompts/external-review.md` | External prompt for exec reviews |

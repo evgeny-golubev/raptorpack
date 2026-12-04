@@ -24,7 +24,8 @@ Optional second opinion: offer the user a short external view on the options. If
 2. Run with Bash, `run_in_background: true`:
    `"${CLAUDE_PLUGIN_ROOT}/scripts/review-with.sh" '${user_config.reviewer}' '${user_config.use_hub}' /tmp/rex-flow-brainstorm-<topic>.md`
    Keep the single quotes. On a non-zero exit, tell the user "External review didn't run: <reason from its `review-with:` stderr line>" and go on without it.
-3. Show its concerns next to your own view.
+   **Third opinion:** `${user_config.third_opinion}`. Skip it when that is `off`, empty, an unfilled placeholder, or the same agent as the command above (an unfilled placeholder there means `agy`). Otherwise run that command a second time with this agent as its first argument, in the same message, also with `run_in_background: true`. Show both agents' concerns, each under its agent's name. Each run that fails is reported on its own, with its agent's name, and the other still counts.
+3. Wait for every run to end, then show their concerns next to your own view.
 4. Delete the prompt file.
 
 Let the user pick the approach.

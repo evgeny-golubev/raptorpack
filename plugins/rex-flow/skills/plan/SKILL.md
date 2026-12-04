@@ -59,16 +59,18 @@ Rules:
 ## 3. Review
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/plan/prompts/plan-review.md`, replace `{{PLAN_FILE}}` with the plan's path, and save it with the Write tool as `/tmp/rex-flow-plan-review-<name>.md`. Never put the prompt in a shell command.
-2. In ONE message, start both:
+2. In ONE message, start all of these:
    - the `rex-flow:plan-reviewer` agent, with the path of the saved prompt file in its prompt;
    - Bash with `run_in_background: true`:
      `"${CLAUDE_PLUGIN_ROOT}/scripts/review-with.sh" '${user_config.reviewer}' '${user_config.use_hub}' /tmp/rex-flow-plan-review-<name>.md`
      Keep the single quotes.
-3. Wait for both. On a non-zero exit, tell the user "External review didn't run: <reason from its `review-with:` stderr line>" and go on without it. A failed external review is never a clean one.
+
+   **Third opinion:** `${user_config.third_opinion}`. Skip it when that is `off`, empty, an unfilled placeholder, or the same agent as the command above (an unfilled placeholder there means `agy`). Otherwise run that command a second time with this agent as its first argument, in the same message, also with `run_in_background: true`. Its findings join the others in step 4. Each run that fails is reported on its own, with its agent's name, and the other still counts.
+3. Wait for all of them. On a non-zero exit, tell the user "External review didn't run: <reason from its `review-with:` stderr line>" and go on without it. A failed external review is never a clean one.
 
 ## 4. Apply findings
 
-- Merge both lists and drop duplicates.
+- Merge the lists and drop duplicates.
 - Check each finding against the plan and the code. Apply the real ones to the plan; reject the wrong ones.
 - Show the user a short list: what changed, and what was rejected with a one-line reason.
 

@@ -34,6 +34,8 @@ Review a PR or answer an issue, then draft a comment for the user. Nothing is ev
    - the external review with Bash, `run_in_background: true`:
      `"${CLAUDE_PLUGIN_ROOT}/scripts/review-with.sh" '${user_config.reviewer}' '${user_config.use_hub}' /tmp/rex-flow-pr-<N>-external.md`
      Run it from `<WT>`. Keep the single quotes. On a non-zero exit, tell the user "External review didn't run: <reason from its `review-with:` stderr line>" and go on without it.
+
+     **Third opinion:** `${user_config.third_opinion}`. Skip it when that is `off`, empty, an unfilled placeholder, or the same agent as the command above (an unfilled placeholder there means `agy`). Otherwise run that command a second time with this agent as its first argument, in the same message, also with `run_in_background: true`. Run it from `<WT>` too. Each run that fails is reported on its own, with its agent's name, and the other still counts.
 4. **Scope.** While they run, compare the changed files with the PR's stated goal and note changes that don't belong to it.
 5. **Verify.** Merge the findings, drop duplicates, and check each one against the code in `<WT>`. Drop the false ones and keep a short note why, to show the user with the draft.
 
@@ -71,4 +73,4 @@ git branch -D rex-flow-pr-<N>
 rm -f /tmp/rex-flow-pr-<N>-external.md /tmp/rex-flow-pr-<N>-draft.md
 ```
 
-Ignore errors for things that don't exist. If the external review is still running, stop its background Bash task; `review-with.sh` then stops its own Hub run.
+Ignore errors for things that don't exist. If an external review is still running, stop its background Bash task; `review-with.sh` then stops its own Hub run.
