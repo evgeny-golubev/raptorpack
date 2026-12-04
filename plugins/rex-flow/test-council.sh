@@ -385,11 +385,12 @@ check "a failed hub_stop is reported and the run dropped" \
 
 reset
 export REX_BLOCK=block:1
-run start "$D" auto codex
+run start "$D" auto codex agy
 mkdir "$D/runs.new"
 run stop "$D"
 check "stop still stops every agent when runs can't be written" \
-	'[ $RC -eq 2 ] && log_has "hub_stop id=codex-1" rex && err_has "can.t update" && runs_is "codex hub codex-1"'
+	'[ $RC -eq 2 ] && log_has "hub_stop id=codex-1" rex && log_has "hub_stop id=agy-1" rex && err_has "can.t update" && runs_is "codex hub codex-1
+agy hub agy-1"'
 rmdir "$D/runs.new"
 
 reset
