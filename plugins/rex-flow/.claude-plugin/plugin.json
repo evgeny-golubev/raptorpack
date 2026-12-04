@@ -1,14 +1,14 @@
 {
   "name": "rex-flow",
   "version": "0.1.0",
-  "description": "Brainstorm, plan, execute plans in parallel waves, review PRs and cut releases, with external reviews by a configured agent through Rex Hub",
+  "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through Rex Hub",
   "repository": "https://github.com/evgeny-golubev/rex-extensions",
   "license": "MIT",
   "userConfig": {
     "reviewer": {
       "type": "string",
       "title": "External reviewer",
-      "description": "Agent that runs external reviews.",
+      "description": "Agent that runs external reviews and takes part in councils.",
       "default": "agy",
       "options": ["agy", "codex", "claude", "pi", "opencode"]
     },
@@ -22,7 +22,7 @@
     "third_opinion": {
       "type": "string",
       "title": "Third opinion",
-      "description": "A second external agent that reviews alongside the reviewer, for a third opinion next to Claude's. off runs only the reviewer.",
+      "description": "A second external agent that reviews alongside the reviewer, for a third opinion next to Claude's. It also takes part in councils. off runs only the reviewer.",
       "default": "off",
       "options": ["off", "agy", "codex", "claude", "pi", "opencode"]
     }

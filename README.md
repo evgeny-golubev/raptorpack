@@ -26,7 +26,7 @@ for coding agents on macOS. They work with
 | Extension | [rex-hub](#rex-hub) | One agent runs another in a minimized floating pane, with its own HUB box in the sidecar | Rex actions + minimized floats |
 | Skill | [rex-sidecar-task-list](#rex-sidecar-task-list) | Claude keeps your task list in step with the work you do together | Plugin 0.2.0 |
 | Skill | [rex-hub](#rex-hub-skill) | Your agent runs other agents through rex-hub instead of a blind shell command | Plugin 0.1.0 |
-| Skill | [rex-flow](#rex-flow) | Brainstorm, plan, run plans with parallel subagents, review PRs and cut releases, with external reviews in Hub | Plugin 0.1.0 |
+| Skill | [rex-flow](#rex-flow) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils, with external reviews in Hub | Plugin 0.1.0 |
 | Hook | [rex-skill-eval](#rex-skill-eval) | One short line naming the skills that match your prompt | Plugin 0.1.0 |
 
 **Contents:** [Extensions](#extensions) · [Skills](#skills) ·
@@ -122,12 +122,13 @@ extension in `init.lua`, and also works in `agy`.
 
 ### rex-flow
 
-Five skills for the whole loop: brainstorm a design, write a plan, run it
-with parallel subagents and one commit per task, review a PR in your voice,
-and cut a GitHub release. External reviews go to the agent you pick (agy by
-default), in a Hub pane when rex-hub is loaded, else through its CLI. It
-replaces umputun's cc-thingz `brainstorm`, `planning`, `release-tools` and
-`review`. [Details →](plugins/rex-flow/README.md)
+Six skills: brainstorm a design, write a plan, run it with parallel
+subagents and one commit per task, review a PR in your voice, cut a GitHub
+release, and have a council of agents debate a question. External reviews
+go to the agent you pick (agy by default), in a Hub pane when rex-hub is
+loaded, else through its CLI. It replaces umputun's cc-thingz `brainstorm`,
+`planning`, `release-tools` and `review`.
+[Details →](plugins/rex-flow/README.md)
 
 ### rex-skill-eval
 
@@ -384,7 +385,7 @@ Apart from rex-flow, nothing is sent anywhere, with two exceptions you choose: t
 talks to Google's Tasks API, and the PR scope and titles ask GitHub through
 `gh`. Reminders stay on your Mac, apart from Apple's own sync.
 
-rex-flow hands your code and plans to the reviewer agent you choose, which talks to its own provider, and
+rex-flow hands your code, plans and council questions to the agents you choose, each of which talks to its own provider, and
 posts PR reviews, comments and releases through `gh` only after you confirm.
 rex-skill-eval keeps a word index of your skills, `index-<session>.tsv`, in its
 plugin data folder.
@@ -400,7 +401,7 @@ rex-resume/                       extension
 rex-hub/                          extension
 plugins/rex-sidecar-task-list/    skills, as a plugin
 plugins/rex-hub/                  skill, as a plugin
-plugins/rex-flow/                 skills, agents and review script, as a plugin
+plugins/rex-flow/                 skills, agents and scripts, as a plugin
 plugins/rex-skill-eval/           prompt hook, as a plugin
 docs/                             pictures
 ```
@@ -414,6 +415,7 @@ rex do ~/.config/rex/extensions/rex-crab-pond/test.lua
 rex do ~/.config/rex/extensions/rex-resume/test.lua
 rex do ~/.config/rex/extensions/rex-hub/test.lua
 sh ~/.config/rex/extensions/plugins/rex-flow/test.sh
+sh ~/.config/rex/extensions/plugins/rex-flow/test-council.sh
 sh ~/.config/rex/extensions/plugins/rex-skill-eval/test.sh
 ```
 

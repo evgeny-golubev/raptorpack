@@ -2,9 +2,9 @@
 
 **From idea to release, with a second agent checking the work.** Brainstorm a
 design, turn it into a plan, run the plan with parallel subagents, review a
-PR and cut a release. Every external review goes to the agent you pick (agy
-by default), in a Rex Hub pane you can watch, and optionally to a second
-agent for a third opinion.
+PR and cut a release, or have a council of agents debate a question. Every
+external review goes to the agent you pick (agy by default), in a Rex Hub
+pane you can watch, and optionally to a second agent for a third opinion.
 
 | Skill | Command | What it does |
 | --- | --- | --- |
@@ -13,9 +13,10 @@ agent for a third opinion.
 | [exec](#exec) | `/rex-flow:exec [plan file]` | Runs the plan in waves of parallel workers, one commit per task, then reviews it |
 | [review-pr](#review-pr) | `/rex-flow:review-pr <PR or issue> [quick]` | Reviews a PR or reads an issue, and drafts a comment in your voice |
 | [release](#release) | `/rex-flow:release [patch\|minor\|major\|vX.Y.Z]` | Writes the changelog entry and publishes a GitHub release after you confirm |
+| [council](#council) | `/rex-flow:council <question>` | Debates a question with the external agents for up to 3 rounds, then gives one conclusion |
 
 Claude also picks a skill by itself when your request fits, such as "let's
-brainstorm", "execute the plan" or "review pr 123".
+brainstorm", "execute the plan", "review pr 123" or "ask the council".
 
 **Try it:**
 
@@ -67,9 +68,9 @@ Change them in `/config`, under the plugin's options.
 
 | Setting | Values | Default | What it does |
 | --- | --- | --- | --- |
-| `reviewer` | `agy`, `codex`, `claude`, `pi`, `opencode` | `agy` | The agent that runs external reviews |
-| `third_opinion` | `off`, `agy`, `codex`, `claude`, `pi`, `opencode` | `off` | A second external agent that reviews alongside `reviewer`, at the same time, so you get three opinions with Claude's |
-| `use_hub` | `auto`, `on`, `off` | `auto` | `auto` uses a Hub pane when Hub is there, else the agent's CLI. `on` requires Hub. `off` always uses the CLI |
+| `reviewer` | `agy`, `codex`, `claude`, `pi`, `opencode` | `agy` | The agent that runs external reviews, and the first agent in a council |
+| `third_opinion` | `off`, `agy`, `codex`, `claude`, `pi`, `opencode` | `off` | A second external agent that reviews alongside `reviewer`, at the same time, so you get three opinions with Claude's. It also joins councils |
+| `use_hub` | `auto`, `on`, `off` | `auto` | `auto` uses a Hub pane when Hub is there, else the agent's CLI. `on` requires Hub. `off` always uses the CLI. Councils follow it too |
 
 ## Skills
 
@@ -140,6 +141,43 @@ Publish does it push, tag and run `gh release create`. It never moves a tag
 or force-pushes.
 
 Ask "what changed since the last release" to only see the commits.
+
+### council
+
+Asks any question or research task to Claude and the external agents at
+once. The agents are `reviewer` and, when it is set to another agent,
+`third_opinion`. Claude is the chair: it researches the question itself
+while the agents do the same, read-only.
+
+- **Round 1:** everyone writes their own answer.
+- **Rounds 2 and 3:** everyone reads the others' last answers, argues where
+  they disagree and changes their mind where convinced. Each answer ends
+  with `STATUS: AGREE` or `STATUS: OPEN — <points>`.
+- It stops when everyone agrees, and always after round 3.
+
+You get one conclusion in the chat: the answer, what everyone agreed on,
+open disagreements with who held which view, Claude's verdict, and who
+dropped out. The whole record (question, every round of every agent,
+conclusion) stays in `/tmp/rex-flow-council-<slug>.XXXXXX`, whose path the
+chat shows. Nothing is written to the repo.
+
+With Hub (see `use_hub`), each agent runs as a live session in the
+sidecar's **Session → HUB** box, where you can watch it or step in, and
+gets each round typed in. Without Hub, each round runs the agent's CLI once
+on the same files. `codex exec` can't write files, so
+[`scripts/council.sh`](scripts/council.sh) keeps what it prints as its
+answer; `agy -p` writes its own file.
+
+A round waits up to 600 seconds (`COUNCIL_TIMEOUT`), checking every 5
+seconds (`COUNCIL_POLL`). When an agent times out in Hub, Claude reads its
+screen and asks you to answer any prompt there; otherwise it nudges the
+agent once. One that times out again or dies is left out. When no agent takes part, Claude answers from its own research
+and says so.
+
+With Hub, the first council in a folder codex doesn't trust yet stops on
+codex's "Trust this folder?" screen. Open its session in **Session → HUB**
+and answer once; codex saves it. Until then the round waits the full
+timeout before Claude reads the screen and tells you.
 
 ## External reviews
 
@@ -221,22 +259,26 @@ describe.
 | Path | What it is |
 | --- | --- |
 | `.claude-plugin/plugin.json` | Manifest and the `reviewer`, `third_opinion` and `use_hub` settings |
-| `skills/<name>/SKILL.md` | The five skills |
+| `skills/<name>/SKILL.md` | The six skills |
 | `skills/plan/prompts/plan-review.md` | External prompt for plan reviews |
 | `skills/exec/prompts/external-review.md` | External prompt for exec reviews |
 | `skills/review-pr/prompts/external-review.md` | External prompt for PR reviews |
+| `skills/council/prompts/*.md` | Council templates: the question, round 1, and rounds 2 and 3 |
 | `agents/task-worker.md` | Does one plan task, with tests; never commits |
 | `agents/reviewer.md` | Read-only review of a diff for one focus |
 | `agents/plan-reviewer.md` | Read-only review of a plan |
 | `agents/fixer.md` | Checks findings, fixes the real ones |
 | `references/focus/*.md` | One checklist per focus: quality, implementation, testing, simplification, documentation, smells, critical |
 | `scripts/review-with.sh` | Runs one external review through Hub or the CLI |
+| `scripts/council.sh` | Starts, messages, waits for and stops a council's agents through Hub or the CLI |
 | `test.sh` | Tests for `review-with.sh` |
+| `test-council.sh` | Tests for `council.sh` |
 
 ## Tests
 
 ```sh
 sh plugins/rex-flow/test.sh
+sh plugins/rex-flow/test-council.sh
 ```
 
 It puts fake `rex` and agent commands on
