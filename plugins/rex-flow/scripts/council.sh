@@ -2,12 +2,16 @@
 # Runs the external agents of a council; the files in <dir> are the channel:
 #   council.sh start <dir> <use_hub> <agent>...
 #   council.sh send <dir> <N> [agent...]
+#   council.sh wait <dir> <N>
 #   council.sh stop <dir> [agent...]
 # agent: agy|codex|claude|pi|opencode; use_hub: auto|on|off. A use_hub still
 # reading ${user_config.…} (option never set) means auto. Each started agent
 # gets a line in <dir>/runs: "<agent> hub <run id>" or "<agent> cli <pid>".
-# Exit: 0 ok (start: at least one agent started), 1 usage or unknown agent,
-# 2 no agent started (start) or a send failed. Reasons on stderr.
+# wait prints "<agent> done|died|timeout" per agent; COUNCIL_POLL (default 5)
+# and COUNCIL_TIMEOUT (default 600) are in seconds.
+# Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage or
+# unknown agent, 2 no agent started (start) or a send failed, 4 an agent died
+# or timed out (wait), 130 wait stopped by INT or TERM. Reasons on stderr.
 # shellcheck disable=SC1010,SC2016
 set -u
 
@@ -18,7 +22,7 @@ else
 	JQ=/usr/bin/jq
 	[ -x "$JQ" ] || JQ=$(command -v jq) || JQ=
 fi
-USAGE='usage: council.sh start <dir> <use_hub> <agent>... | send <dir> <N> [agent...] | stop <dir> [agent...]'
+USAGE='usage: council.sh start <dir> <use_hub> <agent>... | send <dir> <N> [agent...] | wait <dir> <N> | stop <dir> [agent...]'
 
 fail() {
 	printf 'council: %s\n' "$1" >&2
@@ -217,6 +221,79 @@ cmd_send() {
 	exit "$rc"
 }
 
+# finished <file> <N>: the file ends with the status line of round N.
+finished() {
+	line=$(last_line "$1")
+	if [ "$2" -eq 1 ]; then
+		[ "$line" = "STATUS: DONE" ]
+	else
+		case $line in "STATUS: AGREE" | "STATUS: OPEN"*) return 0 ;; esac
+		return 1
+	fi
+}
+
+# A failed or unreadable hub_status counts as running: a lost poll is not a death.
+run_alive() {
+	case $2 in
+	hub)
+		[ -n "$JQ" ] || return 0
+		status=$(rex do hub_status id="$3" </dev/null 2>/dev/null | "$JQ" -r '.status // empty' 2>/dev/null)
+		case $status in done | failed | stopped | timeout) return 1 ;; esac
+		return 0
+		;;
+	cli) kill -0 "$3" 2>/dev/null ;;
+	esac
+}
+
+# Sets STATE to done, died or waiting. The answer is checked again after a
+# death, since a CLI round's wrapper moves its .out into place as it ends.
+agent_state() {
+	md="$DIR/$1-r$N.md"
+	if finished "$md" "$N"; then
+		STATE=done
+	elif run_alive "$@"; then
+		STATE=waiting
+	elif finished "$md" "$N"; then
+		STATE=done
+	else
+		STATE=died
+	fi
+}
+
+cmd_wait() {
+	[ $# -eq 2 ] || fail "$USAGE" 1
+	set_dir "$1"
+	N=$2
+	case $N in '' | *[!0-9]*) fail "round must be a number, got '$N'" 1 ;; esac
+	[ -f "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
+	SLEEP_PID=
+	trap '[ -n "$SLEEP_PID" ] && kill "$SLEEP_PID" 2>/dev/null; cmd_stop "$DIR"; exit 130' INT TERM
+	deadline=$(($(date +%s) + ${COUNCIL_TIMEOUT:-600}))
+	while :; do
+		report=
+		pending=false
+		while read -r a kind id; do
+			agent_state "$a" "$kind" "$id"
+			[ "$STATE" = waiting ] && pending=true
+			report="$report$a $STATE
+"
+		done <"$DIR/runs"
+		[ "$pending" = false ] && break
+		[ "$(date +%s)" -ge "$deadline" ] && break
+		# A background sleep lets the INT/TERM trap run without waiting it out.
+		sleep "${COUNCIL_POLL:-5}" &
+		SLEEP_PID=$!
+		wait "$SLEEP_PID"
+		SLEEP_PID=
+	done
+	trap - INT TERM
+	printf '%s' "$report" | sed 's/ waiting$/ timeout/'
+	case $report in *" died
+"* | *" waiting
+"*) exit 4 ;; esac
+	exit 0
+}
+
 cmd_stop() {
 	[ $# -ge 1 ] || fail "$USAGE" 1
 	set_dir "$1"
@@ -242,6 +319,7 @@ cmd=${1:-}
 case $cmd in
 start) cmd_start "$@" ;;
 send) cmd_send "$@" ;;
+wait) cmd_wait "$@" ;;
 stop) cmd_stop "$@" ;;
 *) fail "$USAGE" 1 ;;
 esac

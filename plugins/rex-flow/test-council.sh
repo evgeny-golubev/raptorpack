@@ -24,7 +24,7 @@ trap cleanup EXIT
 mkdir -p "$T/bin" "$T/nobin" "$T/onlyagy"
 
 # Fake rex: FAKE_HUB=up|down (down: every action fails), FAKE_RUN=ok|fail|noid,
-# FAKE_SEND=ok|fail. Logs every call to $FAKE_DIR/rex.log.
+# FAKE_SEND=ok|fail, FAKE_STATUS=<status of every run>|fail. Logs every call to $FAKE_DIR/rex.log.
 cat >"$T/bin/rex" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_DIR/rex.log"
@@ -34,7 +34,9 @@ shift
 [ "${FAKE_HUB:-up}" = up ] || { echo "$action is not registered" >&2; exit 1; }
 case $action in
 hub_status)
-	if [ $# -eq 0 ]; then echo '{"runs":[]}'; else echo '{"status":"running"}'; fi
+	[ $# -eq 0 ] && { echo '{"runs":[]}'; exit 0; }
+	[ "${FAKE_STATUS:-running}" != fail ] || { echo "hub_status: lost" >&2; exit 1; }
+	printf '{"status":"%s"}\n' "${FAKE_STATUS:-running}"
 	;;
 hub_run)
 	[ "${FAKE_RUN:-ok}" != fail ] || { echo "hub_run: could not open floating layer" >&2; exit 1; }
@@ -52,7 +54,7 @@ EOF
 # Fake agent CLIs: log argv to $FAKE_DIR/<name>.log and the cwd to
 # <name>.cwd, print "progress" on stderr; with FAKE_SLEEP, wait on a child
 # sleep whose PID goes to <name>.child; FAKE_ANSWER=print prints the answer,
-# write writes it to the path at the end of the line it got.
+# write writes it to the path at the end of the line it got, none gives none.
 cat >"$T/bin/agy" <<'EOF'
 #!/bin/sh
 name=${0##*/}
@@ -89,7 +91,8 @@ reset() {
 	mkdir -p "$T/state/work"
 	D=$(mktemp -d "$T/state/rex-flow-council-test.XXXXXX")
 	W=$T/state/work
-	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_SLEEP FAKE_ANSWER REX_BLOCK COUNCIL_JQ
+	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STATUS FAKE_SLEEP FAKE_ANSWER REX_BLOCK COUNCIL_JQ
+	export COUNCIL_POLL=0.1 COUNCIL_TIMEOUT=30
 	export FAKE_DIR="$T/state"
 	BINDIR=$T/bin
 }
@@ -113,6 +116,8 @@ check() {
 }
 
 err_has() { grep -q "$1" "$T/state/stderr"; }
+out_is() { [ "$(cat "$T/state/stdout")" = "$1" ]; }
+answer() { printf '%s\n' "$2" >"$D/$1.md"; }
 log_has() { grep -qF -- "$1" "$T/state/$2.log" 2>/dev/null; }
 runs_is() { [ "$(cat "$D/runs" 2>/dev/null)" = "$1" ]; }
 line() { printf 'You are %s in a council. Read %s/round-%s.md and follow it. Write your answer to %s/%s-r%s.md.' "$1" "$D" "$2" "$D" "$1" "$2"; }
@@ -280,6 +285,101 @@ check "stop one Hub agent" \
 	'[ $RC -eq 0 ] && log_has "hub_stop id=agy-1" rex && ! log_has "hub_stop id=codex-1" rex && runs_is "codex hub codex-1"'
 run stop "$D"
 check "stop all Hub agents" '[ $RC -eq 0 ] && log_has "hub_stop id=codex-1" rex && [ ! -s "$D/runs" ]'
+
+reset
+export REX_BLOCK=block:1
+run start "$D" auto codex agy
+answer codex-r1 'my answer
+
+STATUS: DONE
+
+'
+answer agy-r1 'STATUS: DONE'
+run wait "$D" 1
+check "wait ends with every agent done" '[ $RC -eq 0 ] && out_is "codex done
+agy done"'
+
+reset
+export REX_BLOCK=block:1 COUNCIL_TIMEOUT=1
+run start "$D" auto codex agy
+answer codex-r1 'STATUS: DONE
+one more thought'
+answer agy-r1 'STATUS: DONE'
+run wait "$D" 1
+check "an answer not ending with its status line is a timeout" '[ $RC -eq 4 ] && out_is "codex timeout
+agy done"'
+
+reset
+export REX_BLOCK=block:1 COUNCIL_TIMEOUT=1
+run start "$D" auto codex agy claude
+answer codex-r1 'STATUS: AGREE'
+answer codex-r2 'STATUS: AGREE'
+answer agy-r2 'STATUS: OPEN — the cache size'
+answer claude-r2 'STATUS: DONE'
+run wait "$D" 2
+check "round 2 takes AGREE and OPEN, not DONE" '[ $RC -eq 4 ] && out_is "codex done
+agy done
+claude timeout"'
+run wait "$D" 1
+check "round 1 takes only DONE" '[ $RC -eq 4 ] && out_is "codex timeout
+agy timeout
+claude timeout"'
+
+reset
+export REX_BLOCK=block:1 FAKE_STATUS=fail COUNCIL_TIMEOUT=1
+run start "$D" auto codex
+run wait "$D" 1
+check "a failing hub_status is no death" '[ $RC -eq 4 ] && out_is "codex timeout"'
+
+reset
+export REX_BLOCK=block:1 FAKE_STATUS=failed
+run start "$D" auto codex agy
+answer agy-r1 'STATUS: DONE'
+started=$(date +%s)
+run wait "$D" 1
+check "a Hub run no longer running without an answer died, ending the wait early" \
+	'[ $RC -eq 4 ] && out_is "codex died
+agy done" && [ $(($(date +%s) - started)) -lt 10 ]'
+
+reset
+export FAKE_ANSWER=none
+run start "$D" off codex
+started=$(date +%s)
+run wait "$D" 1
+check "a CLI pid gone without an answer died, ending the wait early" \
+	'[ $RC -eq 4 ] && out_is "codex died" && [ $(($(date +%s) - started)) -lt 10 ]'
+
+reset
+export FAKE_SLEEP=1
+run start "$D" off codex
+run wait "$D" 1
+check "a CLI that prints its answer is done" '[ $RC -eq 0 ] && out_is "codex done"'
+
+reset
+export FAKE_SLEEP=30
+run start "$D" off agy
+printf 'codex hub codex-1\n' >>"$D/runs"
+wait_until '[ -f "$T/state/agy.child" ]'
+agy_pid=$(pid_of agy)
+agy_child=$(cat "$T/state/agy.child")
+(cd "$W" && PATH="$BINDIR:/usr/bin:/bin" exec sh "$SCRIPT" wait "$D" 1 \
+	>"$T/state/stdout" 2>"$T/state/stderr") &
+waiter=$!
+wait_until 'log_has "hub_status id=codex-1" rex'
+kill -TERM "$waiter"
+wait "$waiter"
+RC=$?
+wait_until '! alive "$agy_pid" && ! alive "$agy_child"'
+check "a TERM during wait stops all runs" \
+	'[ $RC -eq 130 ] && log_has "hub_stop id=codex-1" rex && ! alive "$agy_pid" && ! alive "$agy_child" && [ ! -s "$D/runs" ]'
+
+reset
+run wait "$D" 1
+check "wait before start exits 1" '[ $RC -eq 1 ] && err_has "run start first"'
+run wait "$D" one
+check "wait with a bad round exits 1" '[ $RC -eq 1 ] && err_has "round must be a number"'
+run wait "$D"
+check "wait without a round exits 1 with usage" '[ $RC -eq 1 ] && err_has "usage"'
 
 reset
 run
