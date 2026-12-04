@@ -10,8 +10,9 @@
 # wait prints "<agent> done|died|timeout" per agent; COUNCIL_POLL (default 5)
 # and COUNCIL_TIMEOUT (default 600) are in seconds.
 # Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage or
-# unknown agent, 2 no agent started (start) or a send failed, 4 an agent died
-# or timed out (wait), 130 wait stopped by INT, TERM or HUP. Reasons on stderr.
+# unknown agent, 2 no agent started or <dir> not writable (start) or a send
+# failed, 4 an agent died or timed out (wait), 130 wait stopped by INT, TERM
+# or HUP. Reasons on stderr.
 # shellcheck disable=SC1010,SC2016
 set -u
 
@@ -180,6 +181,7 @@ cmd_start() {
 	on) hub=true ;;
 	auto) hub_available && hub=true ;;
 	esac
+	[ -w "$DIR" ] || fail "can't write to $DIR" 2
 	started=0
 	for a in "$@"; do
 		if [ "$hub" = true ]; then
@@ -207,7 +209,7 @@ cmd_send() {
 	[ -s "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
 	check_named "$@"
 	rc=0
-	: >"$DIR/runs.new"
+	printf '' >"$DIR/runs.new" || fail "can't write $DIR/runs.new" 2
 	while read -r a kind id; do
 		if selected "$a" "$@"; then
 			case $kind in
@@ -228,7 +230,7 @@ cmd_send() {
 		fi
 		printf '%s %s %s\n' "$a" "$kind" "$id" >>"$DIR/runs.new"
 	done <"$DIR/runs"
-	mv "$DIR/runs.new" "$DIR/runs"
+	mv "$DIR/runs.new" "$DIR/runs" || fail "can't update $DIR/runs; the new rounds are not recorded" 2
 	exit "$rc"
 }
 
@@ -238,7 +240,7 @@ finished() {
 	if [ "$2" -eq 1 ]; then
 		[ "$line" = "STATUS: DONE" ]
 	else
-		case $line in "STATUS: AGREE" | "STATUS: OPEN"*) return 0 ;; esac
+		case $line in "STATUS: AGREE" | "STATUS: OPEN — "?*) return 0 ;; esac
 		return 1
 	fi
 }
@@ -277,7 +279,7 @@ cmd_wait() {
 	case $N in '' | *[!0-9]*) fail "round must be a number, got '$N'" 1 ;; esac
 	[ -s "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
 	timeout=${COUNCIL_TIMEOUT:-600} poll=${COUNCIL_POLL:-5}
-	case $timeout in '' | *[!0-9]*) fail "COUNCIL_TIMEOUT must be whole seconds, got '$timeout'" 1 ;; esac
+	case $timeout in '' | *[!0-9]* | 0?*) fail "COUNCIL_TIMEOUT must be whole seconds, got '$timeout'" 1 ;; esac
 	case $poll in '' | . | *[!0-9.]* | *.*.*) fail "COUNCIL_POLL must be seconds, got '$poll'" 1 ;; esac
 	SLEEP_PID=
 	trap 'trap "" INT TERM HUP; [ -n "$SLEEP_PID" ] && kill "$SLEEP_PID" 2>/dev/null; cmd_stop "$DIR"; exit 130' INT TERM HUP

@@ -299,10 +299,31 @@ run start "$D" off codex agy
 wait_until '[ -f "$D/codex-r1.md" ] && [ -f "$D/agy-r1.md" ]'
 codex_r1=$(pid_of codex)
 agy_r1=$(pid_of agy)
+export FAKE_ANSWER=both FAKE_WRITTEN='written answer\nSTATUS: AGREE\n'
 run send "$D" 2
 wait_until '[ -f "$D/codex-r2.md" ] && [ -f "$D/agy-r2.md" ]'
 check "send to CLI agents starts round 2 for each" \
 	'[ $RC -eq 0 ] && log_has "exec $(line codex 2)" codex && log_has "-p $(line agy 2)" agy && [ -f "$D/codex-r2.md" ] && [ -f "$D/agy-r2.md" ] && [ "$(pid_of codex)" != "$codex_r1" ] && [ "$(pid_of agy)" != "$agy_r1" ]'
+run wait "$D" 2
+check "wait takes both CLI round 2 answers" '[ $RC -eq 0 ] && out_is "codex done
+agy done"'
+
+reset
+run start "$D" off codex
+wait_until '[ -f "$D/codex-r1.md" ]'
+before=$(cat "$D/runs")
+mkdir "$D/runs.new"
+run send "$D" 2
+check "send fails before starting a round when runs can't be written" \
+	'[ $RC -eq 2 ] && err_has "can.t write" && [ "$(cat "$D/runs")" = "$before" ] && ! log_has "$(line codex 2)" codex'
+rmdir "$D/runs.new"
+
+reset
+chmod a-w "$D"
+run start "$D" off codex
+chmod u+w "$D"
+check "start into a folder it can't write starts nothing" \
+	'[ $RC -eq 2 ] && err_has "can.t write" && log_empty codex'
 
 reset
 export FAKE_SLEEP=30
@@ -383,6 +404,8 @@ run wait "$D" 1
 check "an answer with CRLF and trailing spaces is done" '[ $RC -eq 0 ] && out_is "codex done"'
 COUNCIL_TIMEOUT=10m run wait "$D" 1
 check "a bad COUNCIL_TIMEOUT exits 1" '[ $RC -eq 1 ] && err_has "COUNCIL_TIMEOUT must be"'
+COUNCIL_TIMEOUT=08 run wait "$D" 1
+check "a COUNCIL_TIMEOUT with a leading zero exits 1" '[ $RC -eq 1 ] && err_has "COUNCIL_TIMEOUT must be"'
 run stop "$D"
 run wait "$D" 1
 check "wait with no runs left exits 1" '[ $RC -eq 1 ] && err_has "run start first"'
@@ -408,6 +431,13 @@ run wait "$D" 2
 check "round 2 takes AGREE and OPEN, not DONE" '[ $RC -eq 4 ] && out_is "codex done
 agy done
 claude timeout"'
+for bad in 'STATUS: OPENED' 'STATUS: OPEN' 'STATUS: OPEN —'; do
+	answer claude-r2 "$bad"
+	run wait "$D" 2
+	check "round 2 does not take '$bad'" '[ $RC -eq 4 ] && out_is "codex done
+agy done
+claude timeout"'
+done
 run wait "$D" 1
 check "round 1 takes only DONE" '[ $RC -eq 4 ] && out_is "codex timeout
 agy timeout
