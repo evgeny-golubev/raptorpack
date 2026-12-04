@@ -385,6 +385,15 @@ check "a failed hub_stop is reported and the run dropped" \
 
 reset
 export REX_BLOCK=block:1
+run start "$D" auto codex
+mkdir "$D/runs.new"
+run stop "$D"
+check "stop still stops every agent when runs can't be written" \
+	'[ $RC -eq 2 ] && log_has "hub_stop id=codex-1" rex && err_has "can.t update" && runs_is "codex hub codex-1"'
+rmdir "$D/runs.new"
+
+reset
+export REX_BLOCK=block:1
 run start "$D" auto codex agy
 answer codex-r1 'my answer
 
@@ -431,7 +440,12 @@ run wait "$D" 2
 check "round 2 takes AGREE and OPEN, not DONE" '[ $RC -eq 4 ] && out_is "codex done
 agy done
 claude timeout"'
-for bad in 'STATUS: OPENED' 'STATUS: OPEN' 'STATUS: OPEN —'; do
+for good in 'STATUS: OPEN – the cache size' 'STATUS: OPEN - the cache size' 'STATUS: OPEN -- the cache size'; do
+	answer claude-r2 "$good"
+	run wait "$D" 2
+	check "round 2 takes '$good'" '[ $RC -eq 0 ]'
+done
+for bad in 'STATUS: OPENED' 'STATUS: OPEN' 'STATUS: OPEN —' 'STATUS: OPEN -' 'STATUS: OPEN --'; do
 	answer claude-r2 "$bad"
 	run wait "$D" 2
 	check "round 2 does not take '$bad'" '[ $RC -eq 4 ] && out_is "codex done

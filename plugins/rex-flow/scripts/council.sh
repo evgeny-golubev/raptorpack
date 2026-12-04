@@ -10,9 +10,9 @@
 # wait prints "<agent> done|died|timeout" per agent; COUNCIL_POLL (default 5)
 # and COUNCIL_TIMEOUT (default 600) are in seconds.
 # Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage or
-# unknown agent, 2 no agent started or <dir> not writable (start) or a send
-# failed, 4 an agent died or timed out (wait), 130 wait stopped by INT, TERM
-# or HUP. Reasons on stderr.
+# unknown agent, 2 no agent started or <dir> not writable (start), a send
+# failed or runs could not be updated (send, stop), 4 an agent died or timed
+# out (wait), 130 wait stopped by INT, TERM or HUP. Reasons on stderr.
 # shellcheck disable=SC1010,SC2016
 set -u
 
@@ -81,6 +81,8 @@ cli_round() {
 	line=$(round_line "$1" "$2")
 	base="$DIR/$1-r$2"
 	round=$2
+	# A nudged run may still be flushing into the old files as it dies.
+	rm -f "$base.out" "$base.err"
 	case $1 in
 	agy) set -- agy -p "$line" ;;
 	codex) set -- codex exec "$line" ;;
@@ -210,6 +212,7 @@ cmd_send() {
 	check_named "$@"
 	rc=0
 	printf '' >"$DIR/runs.new" || fail "can't write $DIR/runs.new" 2
+	kept=
 	while read -r a kind id; do
 		if selected "$a" "$@"; then
 			case $kind in
@@ -228,9 +231,12 @@ cmd_send() {
 				;;
 			esac
 		fi
-		printf '%s %s %s\n' "$a" "$kind" "$id" >>"$DIR/runs.new"
+		kept="$kept$a $kind $id
+"
 	done <"$DIR/runs"
-	mv "$DIR/runs.new" "$DIR/runs" || fail "can't update $DIR/runs; the new rounds are not recorded" 2
+	if ! printf '%s' "$kept" >"$DIR/runs.new" || ! mv "$DIR/runs.new" "$DIR/runs"; then
+		fail "can't update $DIR/runs; the new rounds are not recorded" 2
+	fi
 	exit "$rc"
 }
 
@@ -240,7 +246,9 @@ finished() {
 	if [ "$2" -eq 1 ]; then
 		[ "$line" = "STATUS: DONE" ]
 	else
-		case $line in "STATUS: AGREE" | "STATUS: OPEN — "?*) return 0 ;; esac
+		case $line in
+		"STATUS: AGREE" | "STATUS: OPEN — "?* | "STATUS: OPEN – "?* | "STATUS: OPEN - "?* | "STATUS: OPEN -- "?*) return 0 ;;
+		esac
 		return 1
 	fi
 }
@@ -315,7 +323,7 @@ cmd_stop() {
 	shift
 	[ -f "$DIR/runs" ] || return 0
 	check_named "$@"
-	: >"$DIR/runs.new"
+	kept=
 	while read -r a kind id; do
 		if selected "$a" "$@"; then
 			case $kind in
@@ -327,10 +335,14 @@ cmd_stop() {
 			cli) kill_round "$a" "$id" ;;
 			esac
 		else
-			printf '%s %s %s\n' "$a" "$kind" "$id" >>"$DIR/runs.new"
+			kept="$kept$a $kind $id
+"
 		fi
 	done <"$DIR/runs"
-	mv "$DIR/runs.new" "$DIR/runs"
+	if ! printf '%s' "$kept" >"$DIR/runs.new" || ! mv "$DIR/runs.new" "$DIR/runs"; then
+		warn "can't update $DIR/runs; the stopped agents are still listed"
+		return 2
+	fi
 }
 
 cmd=${1:-}

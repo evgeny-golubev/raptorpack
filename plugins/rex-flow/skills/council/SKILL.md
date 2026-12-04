@@ -46,7 +46,7 @@ For round `<N>`:
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/council/prompts/round.md`, replace `{{N}}` (`<N>`), `{{DIR}}` (`<dir>`) and `{{PREVIOUS}}` (the full paths of every finished round `<N-1>` answer, `chair-r<N-1>.md` included, one per line), and save it as `<dir>/round-<N>.md`.
 2. Send it:
    `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" send <dir> <N>`
-   Exit 2: the `council:` line names the agent whose send failed; stop it as in step 5.
+   Exit 2: a `council:` line that names an agent's failed send → stop that agent as in step 5. A line that says `runs` can't be written or updated → don't wait; stop the council and go to step 6 with the rounds finished so far.
 3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" wait <dir> <N>` with `run_in_background: true`.
 4. Meanwhile do the round yourself as `round-<N>.md` asks: read the others' answers, argue where you disagree, change your mind where they convince you, and write `<dir>/chair-r<N>.md`, ending with `STATUS: AGREE` or `STATUS: OPEN — <points>`.
 5. When `wait` ends, handle agents that aren't `done` (step 5). Then read every round `<N>` answer. All end with `STATUS: AGREE` → step 6. Else go on to the next round; after round 3, always step 6.
@@ -58,11 +58,13 @@ For round `<N>`:
 - **timeout**, the first time this round:
   - a `hub` run: `rex do hub_read id=<run id>`. A permission prompt or a question on screen → tell the user to open that agent's session in Session → HUB and answer it, then run `wait <dir> <N>` once more in the background. The agent printed its answer or says it can't write its answer file → don't nudge and don't copy the answer from the screen (the capture is cut short). Tell the user that agent needs write access to the council's `/tmp` folder (the README's "Council agents in Hub" note), then stop it as below with that reason.
   - otherwise one nudge: `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" send <dir> <N> <agent>`, then `wait` again in the background.
-- **died**, a second timeout, or a failed send: `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir> <agent>`, go on without it, and note it for the conclusion.
+- **died**, a second timeout, or a failed send: `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir> <agent>`, go on without it, and note it for the conclusion. A `hub_stop of <agent> failed` line → tell the user that agent's session may still be open in Session → HUB.
 
-When no agent is left in `runs`, go to step 7 (an empty `wait` is not agreement).
+When no agent is left in `runs` (an empty `wait` is not agreement): step 6 when an agent finished an earlier round, else step 7.
 
 ## 6. Conclusion
+
+Use every finished answer, also from agents that dropped out later.
 
 1. `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir>`
 2. Write `<dir>/conclusion.md`:
@@ -75,4 +77,4 @@ When no agent is left in `runs`, go to step 7 (an empty `wait` is not agreement)
 
 ## 7. No council
 
-When no agent starts, or every agent drops out, stop what is left (`"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir>` when `<dir>` exists), finish your own research and answer from it. Say plainly that the external agents didn't take part and why, and still write `<dir>/conclusion.md` when `<dir>` exists.
+When no agent starts, or every agent drops out before finishing a round, stop what is left (`"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir>` when `<dir>` exists), finish your own research and answer from it. Say plainly that the external agents didn't take part and why, and still write `<dir>/conclusion.md` when `<dir>` exists.
