@@ -55,7 +55,7 @@ EOF
 # <name>.cwd, print "progress" on stderr; with FAKE_SLEEP, wait on a child
 # sleep whose PID goes to <name>.child; FAKE_ANSWER=print prints the answer,
 # write writes it to the path at the end of the line it got, both prints it
-# and writes $FAKE_WRITTEN to that path, none gives none.
+# (or $FAKE_PRINTED) and writes $FAKE_WRITTEN to that path, none gives none.
 cat >"$T/bin/agy" <<'EOF'
 #!/bin/sh
 name=${0##*/}
@@ -78,7 +78,7 @@ write)
 	printf 'written answer\n\nSTATUS: DONE\n\n' >"${path%.}"
 	;;
 both)
-	printf 'printed answer\nSTATUS: DONE\n'
+	printf '%b' "${FAKE_PRINTED:-printed answer\nSTATUS: DONE\n}"
 	path=${last##* }
 	printf '%b' "$FAKE_WRITTEN" >"${path%.}"
 	;;
@@ -97,7 +97,7 @@ reset() {
 	mkdir -p "$T/state/work"
 	D=$(mktemp -d "$T/state/rex-flow-council-test.XXXXXX")
 	W=$T/state/work
-	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STATUS FAKE_SLEEP FAKE_ANSWER FAKE_WRITTEN REX_BLOCK COUNCIL_JQ
+	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STATUS FAKE_SLEEP FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
 	export COUNCIL_POLL=0.1 COUNCIL_TIMEOUT=30
 	export FAKE_DIR="$T/state"
 	BINDIR=$T/bin
@@ -236,6 +236,13 @@ for written in 'half an answer\n|no status' 'written answer\nSTATUS: AGREE\n|a l
 	check "a written file with ${written##*|} gives way to the printed answer" \
 		'grep -q "printed answer" "$D/agy-r1.md" && [ ! -f "$D/agy-r1.out" ]'
 done
+
+reset
+export FAKE_ANSWER=both FAKE_WRITTEN='written answer\n**STATUS: DONE**\n' FAKE_PRINTED='Answer written.\n'
+run start "$D" off agy
+wait_until '! alive "$(pid_of agy)"'
+check "an unfinished written answer is kept over an unfinished printed note" \
+	'grep -q "written answer" "$D/agy-r1.md" && grep -q "Answer written" "$D/agy-r1.out"'
 
 for case in 'agy:-p' 'claude:-p' 'pi:-p' 'opencode:run'; do
 	reset

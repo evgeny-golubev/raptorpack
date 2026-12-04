@@ -87,18 +87,23 @@ cli_round() {
 	pi) set -- pi -p "$line" ;;
 	opencode) set -- opencode run "$line" ;;
 	esac
-	# The status check is finished() of the main script.
+	# ended() is finished() of the main script. An unfinished written answer
+	# only gives way to a finished printed one, not to a short "written to" note.
 	sh -c '
 		md=$1.md out=$1.out err=$1.err n=$2
 		shift 2
 		"$@" </dev/null >"$out" 2>"$err"
-		last=$(sed "s/[[:space:]]*\$//; /^\$/d" "$md" 2>/dev/null | tail -n 1)
-		case $n:$last in
-		1:"STATUS: DONE") ;;
-		1:*) [ -s "$out" ] && mv "$out" "$md" ;;
-		*:"STATUS: AGREE" | *:"STATUS: OPEN"*) ;;
-		*) [ -s "$out" ] && mv "$out" "$md" ;;
-		esac
+		ended() {
+			last=$(sed "s/[[:space:]]*\$//; /^\$/d" "$1" 2>/dev/null | tail -n 1)
+			case $n:$last in
+			1:"STATUS: DONE") return 0 ;;
+			1:*) return 1 ;;
+			*:"STATUS: AGREE" | *:"STATUS: OPEN"*) return 0 ;;
+			esac
+			return 1
+		}
+		ended "$md" || [ ! -s "$out" ] || { [ -s "$md" ] && ! ended "$out"; } ||
+			mv "$out" "$md"
 	' council-round "$base" "$round" "$@" </dev/null >/dev/null 2>&1 &
 	PID=$!
 }
