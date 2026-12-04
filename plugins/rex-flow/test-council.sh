@@ -24,7 +24,7 @@ trap cleanup EXIT
 mkdir -p "$T/bin" "$T/nobin" "$T/onlyagy"
 
 # Fake rex: FAKE_HUB=up|down (down: every action fails), FAKE_RUN=ok|fail|noid,
-# FAKE_SEND=ok|fail, FAKE_STATUS=<status of every run>|fail. Logs every call to $FAKE_DIR/rex.log.
+# FAKE_SEND=ok|fail|fail:<run id>, FAKE_STATUS=<status of every run>|fail. Logs every call to $FAKE_DIR/rex.log.
 cat >"$T/bin/rex" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_DIR/rex.log"
@@ -44,7 +44,7 @@ hub_run)
 	printf '{"id":"%s-1","status":"running"}\n' "${1#agent=}"
 	;;
 hub_send)
-	[ "${FAKE_SEND:-ok}" != fail ] || { echo "hub_send: agent layer is already closed" >&2; exit 1; }
+	case ${FAKE_SEND:-ok} in fail | "fail:${1#id=}") echo "hub_send: agent layer is already closed" >&2; exit 1 ;; esac
 	echo '{"ok":true}'
 	;;
 hub_stop) echo '{"status":"stopped"}' ;;
@@ -54,7 +54,8 @@ EOF
 # Fake agent CLIs: log argv to $FAKE_DIR/<name>.log and the cwd to
 # <name>.cwd, print "progress" on stderr; with FAKE_SLEEP, wait on a child
 # sleep whose PID goes to <name>.child; FAKE_ANSWER=print prints the answer,
-# write writes it to the path at the end of the line it got, none gives none.
+# write writes it to the path at the end of the line it got, both prints it
+# and writes $FAKE_WRITTEN to that path, none gives none.
 cat >"$T/bin/agy" <<'EOF'
 #!/bin/sh
 name=${0##*/}
@@ -76,6 +77,11 @@ write)
 	path=${last##* }
 	printf 'written answer\n\nSTATUS: DONE\n\n' >"${path%.}"
 	;;
+both)
+	printf 'printed answer\nSTATUS: DONE\n'
+	path=${last##* }
+	printf '%b' "$FAKE_WRITTEN" >"${path%.}"
+	;;
 esac
 EOF
 chmod +x "$T/bin/rex" "$T/bin/agy"
@@ -91,7 +97,7 @@ reset() {
 	mkdir -p "$T/state/work"
 	D=$(mktemp -d "$T/state/rex-flow-council-test.XXXXXX")
 	W=$T/state/work
-	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STATUS FAKE_SLEEP FAKE_ANSWER REX_BLOCK COUNCIL_JQ
+	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STATUS FAKE_SLEEP FAKE_ANSWER FAKE_WRITTEN REX_BLOCK COUNCIL_JQ
 	export COUNCIL_POLL=0.1 COUNCIL_TIMEOUT=30
 	export FAKE_DIR="$T/state"
 	BINDIR=$T/bin
@@ -119,6 +125,7 @@ err_has() { grep -q "$1" "$T/state/stderr"; }
 out_is() { [ "$(cat "$T/state/stdout")" = "$1" ]; }
 answer() { printf '%s\n' "$2" >"$D/$1.md"; }
 log_has() { grep -qF -- "$1" "$T/state/$2.log" 2>/dev/null; }
+log_empty() { [ ! -s "$T/state/$1.log" ]; }
 runs_is() { [ "$(cat "$D/runs" 2>/dev/null)" = "$1" ]; }
 line() { printf 'You are %s in a council. Read %s/round-%s.md and follow it. Write your answer to %s/%s-r%s.md.' "$1" "$D" "$2" "$D" "$1" "$2"; }
 alive() { kill -0 "$1" 2>/dev/null; }
@@ -140,12 +147,12 @@ check "auto with Hub up starts one interactive run per agent" \
 	'[ $RC -eq 0 ] && log_has "do hub_run agent=codex mode=interactive cwd=$W task=$(line codex 1)" rex && log_has "do hub_run agent=agy mode=interactive cwd=$W task=$(line agy 1)" rex'
 check "Hub runs go to runs" 'runs_is "codex hub codex-1
 agy hub agy-1"'
-check "Hub start runs no CLI" '! log_has . codex && ! log_has . agy'
+check "Hub start runs no CLI" 'log_empty codex && log_empty agy'
 
 reset
 touch "$D/runs"
 run start "$D" off codex
-check "a folder with runs is refused" '[ $RC -eq 1 ] && err_has "already used" && ! log_has . codex'
+check "a folder with runs is refused" '[ $RC -eq 1 ] && err_has "already used" && log_empty codex'
 
 reset
 touch "$D/chair-r1.md"
@@ -159,16 +166,27 @@ check "auto without jq uses the CLI" \
 	'[ $RC -eq 0 ] && ! log_has hub_run rex && grep -q "^codex cli [0-9]" "$D/runs"'
 
 reset
+run start "$D" auto codex
+check "auto without REX_BLOCK uses the CLI" \
+	'[ $RC -eq 0 ] && log_empty rex && grep -q "^codex cli [0-9]" "$D/runs"'
+
+reset
+export REX_BLOCK=block:1 FAKE_HUB=down
+run start "$D" auto codex
+check "auto with Hub down uses the CLI" \
+	'[ $RC -eq 0 ] && ! log_has hub_run rex && grep -q "^codex cli [0-9]" "$D/runs"'
+
+reset
 export REX_BLOCK=block:1
 run start "$D" off codex
 check "use_hub=off uses the CLI even with Hub up" \
-	'[ $RC -eq 0 ] && ! log_has . rex && grep -q "^codex cli [0-9]" "$D/runs"'
+	'[ $RC -eq 0 ] && log_empty rex && grep -q "^codex cli [0-9]" "$D/runs"'
 
 reset
 export FAKE_HUB=down
 run start "$D" on codex
 check "use_hub=on with Hub down exits 2 without a CLI run" \
-	'[ $RC -eq 2 ] && err_has "hub_run of codex failed: hub_run is not registered" && err_has "no agent started" && ! log_has . codex && [ ! -s "$D/runs" ]'
+	'[ $RC -eq 2 ] && err_has "hub_run of codex failed: hub_run is not registered" && err_has "no agent started" && log_empty codex && [ ! -s "$D/runs" ]'
 
 reset
 export REX_BLOCK=block:1 FAKE_RUN=fail
@@ -204,6 +222,21 @@ wait_until '! alive "$(pid_of agy)"'
 check "a CLI that writes its answer keeps it" \
 	'grep -q "written answer" "$D/agy-r1.md" && grep -q "stdout chatter" "$D/agy-r1.out"'
 
+reset
+export FAKE_ANSWER=both FAKE_WRITTEN='written answer\nSTATUS: DONE \r\n'
+run start "$D" off agy
+wait_until '! alive "$(pid_of agy)"'
+check "a written answer ending with spaces and CRLF is kept" 'grep -q "written answer" "$D/agy-r1.md"'
+
+for written in 'half an answer\n|no status' 'written answer\nSTATUS: AGREE\n|a later round'"'"'s status'; do
+	reset
+	export FAKE_ANSWER=both FAKE_WRITTEN="${written%|*}"
+	run start "$D" off agy
+	wait_until '! alive "$(pid_of agy)"'
+	check "a written file with ${written##*|} gives way to the printed answer" \
+		'grep -q "printed answer" "$D/agy-r1.md" && [ ! -f "$D/agy-r1.out" ]'
+done
+
 for case in 'agy:-p' 'claude:-p' 'pi:-p' 'opencode:run'; do
 	reset
 	a=${case%%:*}
@@ -234,10 +267,15 @@ run send "$D" 2 agy
 check "send to one named agent" \
 	'[ $RC -eq 0 ] && log_has "id=agy-1 message=$(line agy 2)" rex && ! log_has "id=codex-1" rex'
 run send "$D" 1 codex
-check "a round 1 nudge sends the round 1 line" 'log_has "id=codex-1 message=$(line codex 1)" rex'
+check "a round 1 nudge sends the round 1 line" '[ $RC -eq 0 ] && log_has "id=codex-1 message=$(line codex 1)" rex'
 FAKE_SEND=fail run send "$D" 2
 check "a failed hub_send exits 2 with the reason" \
 	'[ $RC -eq 2 ] && err_has "hub_send to codex failed: hub_send: agent layer is already closed" && runs_is "codex hub codex-1
+agy hub agy-1"'
+: >"$T/state/rex.log"
+FAKE_SEND=fail:codex-1 run send "$D" 2
+check "a failed hub_send still sends to the others" \
+	'[ $RC -eq 2 ] && err_has "hub_send to codex failed" && log_has "id=agy-1 message=$(line agy 2)" rex && runs_is "codex hub codex-1
 agy hub agy-1"'
 
 reset
@@ -278,6 +316,20 @@ check "stop kills the remaining CLI agents" \
 	'[ $RC -eq 0 ] && ! alive "$agy_pid" && ! alive "$agy_child" && [ ! -s "$D/runs" ]'
 
 reset
+other=$(sleep 30 >/dev/null 2>&1 & echo $!)
+echo "$other" >>"$T/pids"
+printf 'codex cli %s\n' "$other" >"$D/runs"
+run send "$D" 2
+check "send leaves a pid that is not its wrapper alone" '[ $RC -eq 0 ] && alive "$other"'
+printf 'codex cli %s\n' "$other" >"$D/runs"
+run stop "$D"
+check "stop leaves a pid that is not its wrapper alone" '[ $RC -eq 0 ] && alive "$other" && [ ! -s "$D/runs" ]'
+
+reset
+run stop "$D"
+check "stop before start does nothing" '[ $RC -eq 0 ] && [ ! -f "$D/runs" ]'
+
+reset
 export REX_BLOCK=block:1
 run start "$D" auto codex agy
 run stop "$D" agy
@@ -298,6 +350,18 @@ answer agy-r1 'STATUS: DONE'
 run wait "$D" 1
 check "wait ends with every agent done" '[ $RC -eq 0 ] && out_is "codex done
 agy done"'
+
+reset
+export REX_BLOCK=block:1
+run start "$D" auto codex
+printf 'my answer\r\nSTATUS: DONE  \r\n' >"$D/codex-r1.md"
+run wait "$D" 1
+check "an answer with CRLF and trailing spaces is done" '[ $RC -eq 0 ] && out_is "codex done"'
+COUNCIL_TIMEOUT=10m run wait "$D" 1
+check "a bad COUNCIL_TIMEOUT exits 1" '[ $RC -eq 1 ] && err_has "COUNCIL_TIMEOUT must be"'
+run stop "$D"
+run wait "$D" 1
+check "wait with no runs left exits 1" '[ $RC -eq 1 ] && err_has "run start first"'
 
 reset
 export REX_BLOCK=block:1 COUNCIL_TIMEOUT=1
@@ -390,7 +454,7 @@ run start "$D" maybe codex
 check "bad use_hub exits 1" '[ $RC -eq 1 ] && err_has "use_hub must be"'
 run start "$D" off codex gemini
 check "an unknown agent exits 1 before anything starts" \
-	'[ $RC -eq 1 ] && err_has "unknown agent .gemini." && [ ! -f "$D/runs" ] && ! log_has . codex'
+	'[ $RC -eq 1 ] && err_has "unknown agent .gemini." && [ ! -f "$D/runs" ] && log_empty codex'
 run start "$T/state/missing" off codex
 check "a missing folder exits 1" '[ $RC -eq 1 ] && err_has "no such folder"'
 run send "$D" 2

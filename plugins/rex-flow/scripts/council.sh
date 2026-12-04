@@ -11,7 +11,7 @@
 # and COUNCIL_TIMEOUT (default 600) are in seconds.
 # Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage or
 # unknown agent, 2 no agent started (start) or a send failed, 4 an agent died
-# or timed out (wait), 130 wait stopped by INT or TERM. Reasons on stderr.
+# or timed out (wait), 130 wait stopped by INT, TERM or HUP. Reasons on stderr.
 # shellcheck disable=SC1010,SC2016
 set -u
 
@@ -24,17 +24,18 @@ else
 fi
 USAGE='usage: council.sh start <dir> <use_hub> <agent>... | send <dir> <N> [agent...] | wait <dir> <N> | stop <dir> [agent...]'
 
-fail() {
-	printf 'council: %s\n' "$1" >&2
-	exit "$2"
-}
-
 warn() {
 	printf 'council: %s\n' "$1" >&2
 }
 
+fail() {
+	warn "$1"
+	exit "$2"
+}
+
+# Trailing spaces and CRs don't count, so a CRLF answer still ends with its status.
 last_line() {
-	[ -f "$1" ] && sed '/^[[:space:]]*$/d' "$1" | tail -n 1
+	[ -f "$1" ] && sed 's/[[:space:]]*$//; /^$/d' "$1" | tail -n 1
 }
 
 with_last() {
@@ -56,6 +57,13 @@ kill_tree() {
 	done
 }
 
+# kill_round <agent> <pid>: kills the pid's tree only while it is still this
+# council's wrapper for the agent, so a reused pid is left alone.
+kill_round() {
+	ps -ww -o command= -p "$2" 2>/dev/null | grep -qF "council-round $DIR/$1-r" &&
+		kill_tree "$2"
+}
+
 known_agent() {
 	case $1 in agy | codex | claude | pi | opencode) return 0 ;; esac
 	return 1
@@ -71,6 +79,7 @@ round_line() {
 cli_round() {
 	line=$(round_line "$1" "$2")
 	base="$DIR/$1-r$2"
+	round=$2
 	case $1 in
 	agy) set -- agy -p "$line" ;;
 	codex) set -- codex exec "$line" ;;
@@ -78,13 +87,19 @@ cli_round() {
 	pi) set -- pi -p "$line" ;;
 	opencode) set -- opencode run "$line" ;;
 	esac
+	# The status check is finished() of the main script.
 	sh -c '
-		md=$1.md out=$1.out
-		shift
-		"$@" </dev/null >"$out" 2>"${md%.md}.err"
-		last=$(sed "/^[[:space:]]*\$/d" "$md" 2>/dev/null | tail -n 1)
-		case $last in "STATUS: DONE" | "STATUS: AGREE" | "STATUS: OPEN"*) ;; *) [ -s "$out" ] && mv "$out" "$md" ;; esac
-	' council-round "$base" "$@" </dev/null >/dev/null 2>&1 &
+		md=$1.md out=$1.out err=$1.err n=$2
+		shift 2
+		"$@" </dev/null >"$out" 2>"$err"
+		last=$(sed "s/[[:space:]]*\$//; /^\$/d" "$md" 2>/dev/null | tail -n 1)
+		case $n:$last in
+		1:"STATUS: DONE") ;;
+		1:*) [ -s "$out" ] && mv "$out" "$md" ;;
+		*:"STATUS: AGREE" | *:"STATUS: OPEN"*) ;;
+		*) [ -s "$out" ] && mv "$out" "$md" ;;
+		esac
+	' council-round "$base" "$round" "$@" </dev/null >/dev/null 2>&1 &
 	PID=$!
 }
 
@@ -129,8 +144,7 @@ start_hub() {
 }
 
 set_dir() {
-	[ -d "$1" ] || fail "no such folder: $1" 1
-	DIR=$(cd "$1" && pwd)
+	DIR=$(cd "$1" 2>/dev/null && pwd) || fail "no such folder: $1" 1
 }
 
 # Agents named on the command line must be in runs.
@@ -193,7 +207,7 @@ cmd_send() {
 	n=$2
 	shift 2
 	case $n in '' | *[!0-9]*) fail "round must be a number, got '$n'" 1 ;; esac
-	[ -f "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
+	[ -s "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
 	check_named "$@"
 	rc=0
 	: >"$DIR/runs.new"
@@ -209,7 +223,7 @@ cmd_send() {
 				rm -f "$DIR/.hub-send.err"
 				;;
 			cli)
-				kill_tree "$id"
+				kill_round "$a" "$id"
 				cli_round "$a" "$n"
 				id=$PID
 				;;
@@ -236,7 +250,6 @@ finished() {
 run_alive() {
 	case $2 in
 	hub)
-		[ -n "$JQ" ] || return 0
 		status=$(rex do hub_status id="$3" </dev/null 2>/dev/null | "$JQ" -r '.status // empty' 2>/dev/null)
 		case $status in done | failed | stopped | timeout) return 1 ;; esac
 		return 0
@@ -265,10 +278,13 @@ cmd_wait() {
 	set_dir "$1"
 	N=$2
 	case $N in '' | *[!0-9]*) fail "round must be a number, got '$N'" 1 ;; esac
-	[ -f "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
+	[ -s "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
+	timeout=${COUNCIL_TIMEOUT:-600} poll=${COUNCIL_POLL:-5}
+	case $timeout in '' | *[!0-9]*) fail "COUNCIL_TIMEOUT must be whole seconds, got '$timeout'" 1 ;; esac
+	case $poll in '' | . | *[!0-9.]* | *.*.*) fail "COUNCIL_POLL must be seconds, got '$poll'" 1 ;; esac
 	SLEEP_PID=
-	trap '[ -n "$SLEEP_PID" ] && kill "$SLEEP_PID" 2>/dev/null; cmd_stop "$DIR"; exit 130' INT TERM
-	deadline=$(($(date +%s) + ${COUNCIL_TIMEOUT:-600}))
+	trap 'trap "" INT TERM HUP; [ -n "$SLEEP_PID" ] && kill "$SLEEP_PID" 2>/dev/null; cmd_stop "$DIR"; exit 130' INT TERM HUP
+	deadline=$(($(date +%s) + timeout))
 	while :; do
 		report=
 		pending=false
@@ -281,12 +297,12 @@ cmd_wait() {
 		[ "$pending" = false ] && break
 		[ "$(date +%s)" -ge "$deadline" ] && break
 		# A background sleep lets the INT/TERM trap run without waiting it out.
-		sleep "${COUNCIL_POLL:-5}" &
+		sleep "$poll" &
 		SLEEP_PID=$!
 		wait "$SLEEP_PID"
 		SLEEP_PID=
 	done
-	trap - INT TERM
+	trap - INT TERM HUP
 	printf '%s' "$report" | sed 's/ waiting$/ timeout/'
 	case $report in *" died
 "* | *" waiting
@@ -298,14 +314,18 @@ cmd_stop() {
 	[ $# -ge 1 ] || fail "$USAGE" 1
 	set_dir "$1"
 	shift
-	[ -f "$DIR/runs" ] || exit 0
+	[ -f "$DIR/runs" ] || return 0
 	check_named "$@"
 	: >"$DIR/runs.new"
 	while read -r a kind id; do
 		if selected "$a" "$@"; then
 			case $kind in
-			hub) rex do hub_stop id="$id" </dev/null >/dev/null 2>&1 ;;
-			cli) kill_tree "$id" ;;
+			hub)
+				rex do hub_stop id="$id" </dev/null >/dev/null 2>"$DIR/.hub-stop.err" ||
+					warn "$(with_last "hub_stop of $a failed" "$DIR/.hub-stop.err")"
+				rm -f "$DIR/.hub-stop.err"
+				;;
+			cli) kill_round "$a" "$id" ;;
 			esac
 		else
 			printf '%s %s %s\n' "$a" "$kind" "$id" >>"$DIR/runs.new"
