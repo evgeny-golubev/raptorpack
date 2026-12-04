@@ -87,24 +87,16 @@ cli_round() {
 	pi) set -- pi -p "$line" ;;
 	opencode) set -- opencode run "$line" ;;
 	esac
-	# ended() is finished() of the main script. An unfinished written answer
-	# only gives way to a finished printed one, not to a short "written to" note.
+	# An unfinished written answer only gives way to a finished printed one,
+	# not to a short "written to" note.
 	sh -c '
-		md=$1.md out=$1.out err=$1.err n=$2
-		shift 2
+		md=$1.md out=$1.out err=$1.err n=$2 self=$3
+		shift 3
 		"$@" </dev/null >"$out" 2>"$err"
-		ended() {
-			last=$(sed "s/[[:space:]]*\$//; /^\$/d" "$1" 2>/dev/null | tail -n 1)
-			case $n:$last in
-			1:"STATUS: DONE") return 0 ;;
-			1:*) return 1 ;;
-			*:"STATUS: AGREE" | *:"STATUS: OPEN"*) return 0 ;;
-			esac
-			return 1
-		}
+		ended() { sh "$self" finished "$1" "$n"; }
 		ended "$md" || [ ! -s "$out" ] || { [ -s "$md" ] && ! ended "$out"; } ||
 			mv "$out" "$md"
-	' council-round "$base" "$round" "$@" </dev/null >/dev/null 2>&1 &
+	' council-round "$base" "$round" "$0" "$@" </dev/null >/dev/null 2>&1 &
 	PID=$!
 }
 
@@ -346,5 +338,6 @@ start) cmd_start "$@" ;;
 send) cmd_send "$@" ;;
 wait) cmd_wait "$@" ;;
 stop) cmd_stop "$@" ;;
+finished) finished "$@" ;; # used by a CLI round's wrapper
 *) fail "$USAGE" 1 ;;
 esac

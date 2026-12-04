@@ -238,6 +238,15 @@ for written in 'half an answer\n|no status' 'written answer\nSTATUS: AGREE\n|a l
 done
 
 reset
+export FAKE_ANSWER=both FAKE_WRITTEN='written answer\nSTATUS: AGREE\n'
+run start "$D" off agy
+wait_until '! alive "$(pid_of agy)"'
+run send "$D" 2
+wait_until '! alive "$(pid_of agy)"'
+check "a round 2 written answer ending with AGREE is kept" \
+	'grep -q "written answer" "$D/agy-r2.md" && grep -q "printed answer" "$D/agy-r2.out"'
+
+reset
 export FAKE_ANSWER=both FAKE_WRITTEN='written answer\n**STATUS: DONE**\n' FAKE_PRINTED='Answer written.\n'
 run start "$D" off agy
 wait_until '! alive "$(pid_of agy)"'
