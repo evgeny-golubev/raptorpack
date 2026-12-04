@@ -22,4 +22,4 @@ STATUS: OPEN — <points>
 
 when points are still open, with `<points>` replaced by a short list of them on that one line.
 
-If you can't write files, print the whole answer instead, ending with that same line.
+If you run as a one-off command and can't write files, print the whole answer instead, ending with that same line. In an interactive session a printed answer is lost: say that you can't write the file.

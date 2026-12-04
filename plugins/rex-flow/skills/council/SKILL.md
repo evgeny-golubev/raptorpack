@@ -56,7 +56,7 @@ For round `<N>`:
 `<dir>/runs` has the agent's kind (`hub` or `cli`) and id.
 
 - **timeout**, the first time this round:
-  - a `hub` run: `rex do hub_read id=<run id>`. A permission prompt or a question on screen → tell the user to open that agent's session in Session → HUB and answer it, then run `wait <dir> <N>` once more in the background.
+  - a `hub` run: `rex do hub_read id=<run id>`. A permission prompt or a question on screen → tell the user to open that agent's session in Session → HUB and answer it, then run `wait <dir> <N>` once more in the background. The agent printed its answer or says it can't write its answer file → don't nudge and don't copy the answer from the screen (the capture is cut short). Tell the user that agent needs write access to the council's `/tmp` folder (the README's "Council agents in Hub" note), then stop it as below with that reason.
   - otherwise one nudge: `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" send <dir> <N> <agent>`, then `wait` again in the background.
 - **died**, a second timeout, or a failed send: `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir> <agent>`, go on without it, and note it for the conclusion.
 

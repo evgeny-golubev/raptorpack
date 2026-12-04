@@ -12,4 +12,4 @@ Save the answer to the path from the line you were sent. End it with this exact 
 
 STATUS: DONE
 
-If you can't write files, print the whole answer instead, ending with that same line.
+If you run as a one-off command and can't write files, print the whole answer instead, ending with that same line. In an interactive session a printed answer is lost: say that you can't write the file.
