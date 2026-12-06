@@ -13,11 +13,11 @@ local function terminal(id, label)
 	return { block_id = id, label = label, creator_name = "com.superlogical.terminal", placement = "placed" }
 end
 
-local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err
+local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err, layout
 
 local function reset()
 	clients, splits, closed, handlers, timers, stopped, next_id, resized = {}, {}, {}, {}, {}, false, 0, {}
-	calls, disown_err = {}, nil
+	calls, disown_err, layout = {}, nil, nil
 	blocks = {
 		terminal("block:1", "shell"),
 		terminal("block:2", "shell"),
@@ -35,11 +35,13 @@ end
 local test_base = real.exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "") .. "/"
 REX_SIDECAR_TEST_BASE = test_base
 local S = dofile(dir .. "settings.lua")
-local poll
 
-local function request_toggle(block_id)
-	S.request_toggle(test_base, "session:1", block_id)
-	poll()
+--- A layout node: a block, or a split of two nodes.
+local function leaf(id)
+	return { block_id = id }
+end
+local function split_of(before, after)
+	return { split = { direction = "horizontal", before = before, after = after } }
 end
 
 local function run()
@@ -56,6 +58,14 @@ end
 --- Sends a foreground change for a block.
 local function foreground(block_id, argv0, cwd, ancestors)
 	emit("terminal.process_changed", block_id, { foreground = { argv0 = argv0, cwd = cwd }, ancestors = ancestors })
+end
+
+--- A pane "Toggle Sidecar Pane" opened, as the watcher hears of it.
+local function created(block_id, label)
+	if label then
+		table.insert(blocks, terminal(block_id, label))
+	end
+	emit("block_created", nil, { block_id = block_id })
 end
 
 local function user_closes(block_id)
@@ -82,6 +92,8 @@ rex = {
 			return { sessions = { { session_id = "session:1" } } }
 		elseif method == "session.list_blocks" then
 			return { blocks = blocks }
+		elseif method == "session.view" then
+			return { windows = { { layers = { { kind = "tiled", layout = layout } } } } }
 		elseif method == "session.new_split" then
 			next_id = next_id + 1
 			table.insert(splits, params)
@@ -115,9 +127,7 @@ rex = {
 	on = function(event, fn)
 		handlers[event] = fn
 	end,
-	every = function(_, fn)
-		poll = fn
-	end,
+	every = function() end,
 	after = function(_, fn)
 		table.insert(timers, fn)
 	end,
@@ -263,40 +273,72 @@ local ok, err = pcall(function()
 	-- Auto-show off: Claude gets no pane until asked for one.
 	S.set_auto_show(test_base, false)
 	reset()
-	blocks[1].window_id, blocks[2].window_id = "window:1", "window:1"
 	run()
 	equal(#splits, 0, "no pane with auto-show off")
-	poll()
-	equal(#splits, 0, "no request, no pane")
-	request_toggle("block:1")
-	equal(#splits, 1, "shown for the focused Claude")
-	equal(splits[1].anchor_id, "block:1", "beside that Claude")
-	equal(io.open(test_base .. "toggle-request.json"), nil, "request used up")
-	request_toggle("block:1")
-	equal(#splits, 1, "toggled off: not opened again")
-	equal(closed[#closed], "block:sidecar1", "toggled off: closed")
-	request_toggle("block:1")
-	equal(#splits, 2, "toggled on again")
-	request_toggle("block:sidecar2")
-	equal(closed[#closed], "block:sidecar2", "toggled off from the sidecar pane itself")
 
-	-- From another pane in the tab, it means the Claude there.
-	reset()
-	blocks[1].window_id, blocks[2].window_id = "window:1", "window:1"
-	run()
-	request_toggle("block:2")
-	equal(#splits, 1, "shown for the tab's Claude")
-	equal(splits[1].anchor_id, "block:1", "the tab's Claude")
-	request_toggle("block:2")
-	equal(closed[#closed], "block:sidecar1", "and hidden for it")
+	-- A pane the toggle action opened is taken on and sized.
+	layout = split_of(leaf("block:1"), leaf("block:20"))
+	created("block:20", "Sidecar: app")
+	fire()
+	equal(resized[1] and resized[1].before_block_id, "block:1", "adopted pane sized beside its agent")
+	equal(resized[1].after_block_id, "block:20", "the adopted pane")
+	equal(#closed, 2, "adopted pane kept")
 
-	-- A tab without Claude gets nothing.
-	reset()
-	blocks[1].window_id, blocks[2].window_id = "window:1", "window:2"
-	run()
-	request_toggle("block:2")
-	equal(#splits, 0, "no Claude in the tab")
+	-- A second one for the same agent is closed.
+	layout = split_of(split_of(leaf("block:1"), leaf("block:21")), leaf("block:20"))
+	created("block:21", "Sidecar: app")
+	equal(closed[3], "block:21", "duplicate closed")
+
+	-- The adopted pane closes when its agent exits.
+	layout = split_of(leaf("block:1"), leaf("block:20"))
+	foreground("block:1", "-zsh", "/src/app")
+	equal(closed[4], "block:20", "adopted pane closed on agent exit")
+
+	-- A pane the user closes is forgotten: the next one is taken on, and only
+	-- that one closes with the agent.
+	foreground("block:1", "claude", "/src/app")
+	equal(#splits, 0, "still no pane with auto-show off")
+	layout = split_of(leaf("block:1"), leaf("block:22"))
+	created("block:22", "Sidecar: app")
+	user_closes("block:22")
+	layout = split_of(leaf("block:1"), leaf("block:23"))
+	created("block:23", "Sidecar: app")
+	equal(#closed, 4, "not taken for a duplicate after a manual close")
+	foreground("block:1", "-zsh", "/src/app")
+	equal(#closed, 5, "one pane closed on exit")
+	equal(closed[5], "block:23", "the pane shown last")
+
+	-- An agent the watcher didn't know yet gets its pane closed on exit too.
+	layout = split_of(leaf("block:7"), leaf("block:24"))
+	created("block:24", "Sidecar: app")
+	foreground("block:7", "-zsh", "/src/app")
+	equal(closed[6], "block:24", "pane of an agent seen first through its sidecar")
+
+	-- Other new panes, and a sidecar with no pane before it, are left alone.
+	created("block:2")
+	layout = leaf("block:26")
+	created("block:26", "Sidecar: app")
+	equal(#closed, 6, "nothing closed for other panes")
+
+	-- The watcher's own panes aren't taken twice or closed as duplicates.
 	S.set_auto_show(test_base, true)
+	reset()
+	run()
+	equal(#splits, 1, "own pane opened")
+	layout = split_of(leaf("block:1"), leaf("block:sidecar1"))
+	created("block:sidecar1", "Sidecar: app")
+	equal(#closed, 2, "own pane kept")
+	foreground("block:1", "-zsh", "/src/app")
+	equal(closed[3], "block:sidecar1", "own pane closed on exit")
+
+	-- The split helper finds either side of a split, at any depth.
+	local tree = split_of(leaf("a"), split_of(leaf("b"), split_of(leaf("c"), leaf("d"))))
+	equal(S.beside(tree, "b", "before"), nil, "the other side is a split")
+	equal(S.beside(tree, "c", "before"), "d", "after a block")
+	equal(S.beside(tree, "d", "after"), "c", "before a block")
+	equal(S.beside(tree, "a", "after"), nil, "wrong side")
+	equal(S.beside(leaf("a"), "a", "after"), nil, "no split")
+	equal(S.beside(nil, "a", "after"), nil, "no layout")
 end)
 rex = real
 real.exec({ "rm", "-rf", test_base })

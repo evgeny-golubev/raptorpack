@@ -1,5 +1,4 @@
--- The extension's settings.json, and the file a palette action leaves for the
--- watcher: Rex has no way for an action to message a running script.
+-- The extension's settings.json, and how a sidecar pane sits beside its agent.
 local M = {}
 
 local function read_json(path)
@@ -117,15 +116,19 @@ function M.link_patterns(base)
 	return type(settings.link_patterns) == "table" and settings.link_patterns or {}
 end
 
-function M.request_toggle(base, session_id, block_id)
-	write_json(base .. "toggle-request.json", { session_id = session_id, block_id = block_id })
-end
-
-function M.take_toggle_request(base)
-	local path = base .. "toggle-request.json"
-	local request = read_json(path)
-	os.remove(path)
-	return request
+--- The block in the same split as `block_id`, when `block_id` is that split's
+--- `side` ("before" or "after") and the other side is a single block.
+--- `node` is a layer's layout from `session.view`.
+function M.beside(node, block_id, side)
+	local split = node and node.split
+	if not split then
+		return nil
+	end
+	local other = side == "before" and split.after or split.before
+	if split[side] and split[side].block_id == block_id then
+		return other and other.block_id
+	end
+	return M.beside(split.before, block_id, side) or M.beside(split.after, block_id, side)
 end
 
 return M

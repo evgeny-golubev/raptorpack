@@ -176,53 +176,54 @@ update = function(session_id, block_id, foreground, ancestors, rechecked)
 	end
 end
 
---- The Claude pane "Toggle Sidecar Pane" means: the focused one, or the one
---- whose sidecar is focused; or else, in the same tab, the first one without a
---- sidecar pane to show one for, or the first one with one to hide it.
-local function toggle_target(session_id, focused)
-	local own = owners[focused] or (claude_panes[focused] and focused)
-	if own then
-		return own
-	end
-	local listed = rex.call("session.list_blocks", { session_id = session_id })
-	local blocks = listed and listed.blocks or {}
-	local window_id
-	for _, b in ipairs(blocks) do
-		if b.block_id == focused then
-			window_id = b.window_id
-		end
-	end
-	local shown
-	for _, b in ipairs(blocks) do
-		local pane = claude_panes[b.block_id]
-		if window_id and b.window_id == window_id and pane then
-			if not pane.sidecar then
-				return b.block_id
+--- The agent pane a sidecar pane was split from: the block before it.
+local function split_from(session_id, sidecar)
+	local r = rex.call("session.view", { session_id = session_id })
+	local view = r and (r.view or r) or {}
+	for _, w in ipairs(view.windows or {}) do
+		for _, l in ipairs(w.layers or {}) do
+			local agent = settings.beside(l.layout, sidecar, "after")
+			if agent then
+				return agent
 			end
-			shown = shown or b.block_id
 		end
 	end
-	return shown
 end
 
-local function toggle(session_id, focused)
-	local target = toggle_target(session_id, focused)
-	if not target then
-		rex.log("warn", "no Claude pane in this tab to toggle a sidecar pane for")
+--- "Toggle Sidecar Pane" opens sidecar panes itself; they are taken on here so
+--- they still close with their agent. A second one for the same agent is closed.
+local function adopt(session_id, block_id)
+	if owners[block_id] then
 		return
 	end
-	local pane = claude_panes[target]
-	if pane.sidecar then
-		local sidecar = pane.sidecar
-		owners[sidecar], pane.sidecar = nil, nil
-		local _, err = rex.call("block.close", { session_id = pane.session_id, block_id = sidecar })
-		if err ~= nil then
-			rex.log("warn", "closing a sidecar pane: " .. err)
+	local label
+	local listed = rex.call("session.list_blocks", { session_id = session_id })
+	for _, b in ipairs(listed and listed.blocks or {}) do
+		if b.block_id == block_id then
+			label = b.label
 		end
-	else
-		local r = rex.block.call(terminal, "process", { session_id = session_id, block_id = target })
-		pane.sidecar = open(session_id, target, r and r.foreground and r.foreground.cwd)
 	end
+	if not (label and label:sub(1, #label_prefix) == label_prefix) then
+		return
+	end
+	local agent = split_from(session_id, block_id)
+	if not agent then
+		rex.log("warn", "no agent pane beside the sidecar pane " .. block_id)
+		return
+	end
+	local pane = claude_panes[agent]
+	if pane and pane.sidecar then
+		local _, err = rex.call("block.close", { session_id = session_id, block_id = block_id })
+		if err ~= nil then
+			rex.log("warn", "closing a second sidecar pane: " .. err)
+		end
+		return
+	end
+	pane = pane or { session_id = session_id }
+	claude_panes[agent] = pane
+	pane.sidecar = block_id
+	owners[block_id] = agent
+	keep_ratio(session_id, agent, block_id)
 end
 
 for _, c in ipairs(check(rex.call("client.list")).clients) do
@@ -253,13 +254,6 @@ for _, s in ipairs(check(rex.call("session.list")).sessions) do
 	end
 end
 
-rex.every(0.5, function()
-	local request = settings.take_toggle_request(base)
-	if request then
-		toggle(request.session_id, request.block_id)
-	end
-end)
-
 rex.on("session_created", function(_, ev)
 	local _, err = rex.call("session.attach", { session_id = ev.session_id })
 	if err ~= nil then
@@ -271,10 +265,17 @@ rex.on("terminal.process_changed", function(ctx, ev)
 	update(ctx.session_id, ctx.block_id, ev.foreground, ev.ancestors)
 end)
 
+rex.on("block_created", function(ctx, ev)
+	adopt(ev.session_id or ctx.session_id, ev.block_id)
+end)
+
 rex.on("block_closed", function(_, ev)
 	local id = ev.block_id
 	if owners[id] then
-		claude_panes[owners[id]].sidecar = nil
+		local pane = claude_panes[owners[id]]
+		if pane then
+			pane.sidecar = nil
+		end
 		owners[id] = nil
 	elseif claude_panes[id] then
 		close(id)

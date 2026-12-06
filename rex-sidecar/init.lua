@@ -18,40 +18,11 @@ rex.exec.start({
 	home .. "/.config/rex/extensions/rex-sidecar/watcher.lua",
 }, { detach = true, stdout = false, stderr = false })
 
--- Palette actions. The title names what the toggle will do, and Rex only reads
--- titles when it loads this file, so the toggle reloads the config.
 local base = home .. "/.config/rex/extensions/rex-sidecar/"
 local settings = dofile(base .. "settings.lua")
 
 -- tasks_list, tasks_add and tasks_report_done, for the Tasks tab's list.
 assert(loadfile(base .. "task-actions.lua"))(base)
-
-rex.action({
-	name = "rex_sidecar_toggle",
-	title = "Toggle Sidecar Pane",
-	category = "Claude Code",
-	run = function(ctx)
-		if not ctx.session_id or not ctx.block_id then
-			error("no focused pane to toggle the sidecar pane for", 0)
-		end
-		settings.request_toggle(base, ctx.session_id, ctx.block_id)
-	end,
-})
-
-rex.action({
-	name = "rex_sidecar_auto_show",
-	title = (settings.auto_show(base) and "Disable" or "Enable") .. " Sidecar Pane Auto-Show",
-	category = "Claude Code",
-	run = function()
-		local on = not settings.auto_show(base)
-		settings.set_auto_show(base, on)
-		rex.exec.start(
-			{ rex_binary, "--autostart=false", "config", "reload" },
-			{ detach = true, stdout = false, stderr = false }
-		)
-		return { auto_show = on }
-	end,
-})
 
 -- Rex View: the Search Panel, a picker for the files, images and links in Claude's replies,
 -- in a float over the tab. Its floats share the "View: " label, so each
@@ -137,6 +108,118 @@ local function current_window(ctx)
 	end
 	return window
 end
+
+-- Sidecar panes: the watcher opens them beside new agents and takes on the
+-- ones this action opens, so they still close with their agent.
+local sidecar_prefix = "Sidecar: "
+local sidecar_ratio = 0.7
+
+local function is_sidecar(label)
+	return label ~= nil and label:sub(1, #sidecar_prefix) == sidecar_prefix
+end
+
+local function close_block(ctx, block_id)
+	local _, err = rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
+	if err ~= nil then
+		error("Sidecar: " .. tostring(err), 0)
+	end
+end
+
+local function open_sidecar(ctx, agent)
+	local process = rex.block.call(terminal, "process", { session_id = ctx.session_id, block_id = agent })
+	local cwd = process and process.foreground and process.foreground.cwd or home
+	local git = rex.exec({ "git", "-C", cwd, "rev-parse", "--show-toplevel" }, { timeout = 5 })
+	local root = git and git.ok and (git.stdout:gsub("%s+$", "")) or cwd
+	local name = root:match("[^/]+$") or root
+	local r, err = rex.call("session.new_split", {
+		session_id = ctx.session_id,
+		anchor_id = agent,
+		direction = "horizontal",
+		side = "after",
+		ratio = sidecar_ratio,
+		focus = false,
+		layout = { block = {
+			flavor = terminal .. ".shell",
+			label = sidecar_prefix .. name,
+			options = {
+				command = { rex_binary, "--autostart=false", "do", base .. "panel.lua", "claude=" .. agent, "cwd=" .. root },
+				shell = "none",
+				cwd = root,
+			},
+		} },
+	})
+	if not r then
+		error("Sidecar: " .. tostring(err), 0)
+	end
+end
+
+--- Hides the focused sidecar pane, or else shows or hides the sidecar pane of
+--- the focused agent, or of the first agent in the tab.
+rex.action({
+	name = "rex_sidecar_toggle",
+	title = "Toggle Sidecar Pane",
+	category = "Claude Code",
+	run = function(ctx)
+		local window = current_window(ctx)
+		local labels, tiled, layout = {}, {}, nil
+		for _, l in ipairs(window.layers or {}) do
+			for _, b in ipairs(l.blocks or {}) do
+				labels[b.block_id] = b.label
+				tiled[b.block_id] = l.kind == "tiled"
+			end
+			if l.kind == "tiled" then
+				layout = l.layout
+			end
+		end
+		if ctx.block_id and is_sidecar(labels[ctx.block_id]) then
+			close_block(ctx, ctx.block_id)
+			return "hidden"
+		end
+		-- Agents in floats are Hub runs, which share their parent's sidecar.
+		local focused = tiled[ctx.block_id] and ctx.block_id or nil
+		local agent = tab_claude({ session_id = ctx.session_id, block_id = focused }, window)
+		if not agent then
+			error("Sidecar: no coding agent in this tab", 0)
+		end
+		local shown = settings.beside(layout, agent, "before")
+		if shown and is_sidecar(labels[shown]) then
+			close_block(ctx, shown)
+			return "hidden"
+		end
+		open_sidecar(ctx, agent)
+		return "shown"
+	end,
+})
+
+rex.action({
+	name = "rex_sidecar_auto_show",
+	title = "Sidecar Pane Auto-Show",
+	description = "Turns on or off opening a sidecar pane beside every new coding agent.",
+	category = "Claude Code",
+	args = { on = "boolean?" },
+	run = function(ctx, args)
+		local on = args and args.on
+		if on == nil then
+			if ctx.origin ~= "key" and ctx.origin ~= "palette" then
+				error("Sidecar Pane Auto-Show: pass on=true or on=false", 0)
+			end
+			local current = settings.auto_show(base) and "on" or "off"
+			local answer, reason = rex.ui.pick({
+				title = "Sidecar Pane Auto-Show",
+				items = {
+					{ id = "on", title = "On", subtitle = "Open a sidecar pane beside every new coding agent", detail = current == "on" and "current" or nil },
+					{ id = "off", title = "Off", subtitle = "Open one only with Toggle Sidecar Pane", detail = current == "off" and "current" or nil },
+				},
+			})
+			if not answer then
+				return reason
+			end
+			on = answer == "on"
+		end
+		settings.set_auto_show(base, on)
+		return { auto_show = on }
+	end,
+})
 
 rex.action({
 	name = "rex_sidecar_view",

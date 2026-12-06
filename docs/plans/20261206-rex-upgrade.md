@@ -245,11 +245,11 @@
 
 **Depends on:** Task 12
 
-- [ ] the show/hide action opens or closes the focused agent's `Sidecar:` pane itself (finding the agent pane in the focused tab); the pane carries the agent's block id (in its label or its `claude=` argument)
-- [ ] the watcher handles `block_created`: it adopts `Sidecar:` panes it didn't open into `owners`/`claude_panes`, so they still close when their agent exits; no duplicates when a sidecar already exists for that agent
-- [ ] remove the request file, `request_toggle`/`take_toggle_request` and the 0.5 s poll
-- [ ] auto-show: one action with a fixed title and an on/off `rex.ui.pick` (current value in `detail`) plus `args = { on = "boolean?" }` for the CLI; no `config reload`
-- [ ] write tests for the adopt logic: adopted pane closes on agent exit, manual close is forgotten, no duplicate; run `rex do "$PWD/rex-sidecar/test.lua"` - must pass
+- [x] the show/hide action opens or closes the focused agent's `Sidecar:` pane itself (finding the agent pane in the focused tab); the pane carries the agent's block id (in its label or its `claude=` argument)
+- [x] the watcher handles `block_created`: it adopts `Sidecar:` panes it didn't open into `owners`/`claude_panes`, so they still close when their agent exits; no duplicates when a sidecar already exists for that agent
+- [x] remove the request file, `request_toggle`/`take_toggle_request` and the 0.5 s poll
+- [x] auto-show: one action with a fixed title and an on/off `rex.ui.pick` (current value in `detail`) plus `args = { on = "boolean?" }` for the CLI; no `config reload`
+- [x] write tests for the adopt logic: adopted pane closes on agent exit, manual close is forgotten, no duplicate; run `rex do "$PWD/rex-sidecar/test.lua"` - must pass
 
 ### Task 14: Rex View settings prompts and links
 
