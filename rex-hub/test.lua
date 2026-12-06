@@ -42,6 +42,7 @@ equal(core.last_lines("a\n" .. long .. "\nb", 2), long .. "\nb", "an unwrapped l
 equal(core.last_lines("a\nb\nc\n\n\n  \n", 2), "b\nc", "trailing blank lines don't eat the count")
 equal(core.last_lines("a\r\nb", 5), "a\nb", "fewer lines than asked returns them all")
 equal(core.last_lines("tial\nb\nc", 5, true), "b\nc", "a cut head drops its partial first line")
+equal(core.last_lines("one long line", 5, true), "one long line", "a cut tail of one line is kept")
 
 -- Following a cut format reply to its end
 local function reader(blob, sizes)
@@ -112,6 +113,8 @@ list_equal(core.build_command("opencode", "oneshot", "Audit", "m1"), { "opencode
 list_equal(core.build_command("opencode", "interactive", "Audit"), { "opencode", "--prompt", "Audit" }, "opencode interactive")
 list_equal(core.build_command("cursor", "oneshot", "Fix", "gpt-5"), { "cursor-agent", "-p", "--trust", "--model", "gpt-5", "Fix" }, "cursor oneshot with a model")
 list_equal(core.build_command("cursor", "oneshot", "Fix"), { "cursor-agent", "-p", "--trust", "Fix" }, "cursor oneshot")
+list_equal(core.build_command("cursor", "oneshot", "Fix", nil, true), { "cursor-agent", "-p", "--trust", "--mode", "ask", "Fix" }, "cursor read-only oneshot")
+list_equal(core.build_command("cursor", "interactive", "Fix", nil, true), { "cursor-agent", "Fix" }, "read-only leaves interactive alone")
 list_equal(core.build_command("cursor", "interactive", "Fix", "gpt-5"), { "cursor-agent", "--model", "gpt-5", "Fix" }, "cursor interactive with a model")
 list_equal(core.build_command("cursor", "interactive", ""), { "cursor-agent" }, "cursor interactive without a task")
 

@@ -7,9 +7,12 @@ local M = {}
 local home = os.getenv("HOME") or ""
 
 M.label_prefix = "Hub: "
-M.supported_agents = { claude = true, codex = true, agy = true, pi = true, opencode = true, cursor = true }
--- The same agents in the order the palette offers them.
+-- In the order the palette offers them.
 M.agents = { "claude", "codex", "agy", "pi", "opencode", "cursor" }
+M.supported_agents = {}
+for _, agent in ipairs(M.agents) do
+	M.supported_agents[agent] = true
+end
 
 --- Whether an action run this way can ask the person (rex.ui only answers there).
 function M.can_prompt(origin)
@@ -68,7 +71,7 @@ function M.last_lines(text, n, cut)
 	for line in (tostring(text or ""):gsub("\r\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do
 		buf[#buf + 1] = line
 	end
-	if cut then
+	if cut and #buf > 1 then
 		table.remove(buf, 1)
 	end
 	while #buf > 0 and buf[#buf]:match("^%s*$") do
@@ -166,7 +169,9 @@ function M.on_finish(run)
 end
 
 --- Builds the CLI argv for launching `agent` in `oneshot` or `interactive` mode.
-function M.build_command(agent, mode, task, model)
+--- `readonly` keeps a cursor oneshot from editing (`--mode ask`); the other
+--- agents' oneshots are read-only by their own settings.
+function M.build_command(agent, mode, task, model, readonly)
 	agent = tostring(agent or ""):lower()
 	mode = mode or "oneshot"
 	task = tostring(task or "")
@@ -259,6 +264,10 @@ function M.build_command(agent, mode, task, model)
 		if mode == "oneshot" then
 			argv[#argv + 1] = "-p"
 			argv[#argv + 1] = "--trust"
+			if readonly then
+				argv[#argv + 1] = "--mode"
+				argv[#argv + 1] = "ask"
+			end
 		end
 		if model and model ~= "" then
 			argv[#argv + 1] = "--model"

@@ -1,5 +1,5 @@
 -- Rex Hub: lets any coding agent (or the user) spawn another agent (Claude,
--- Codex, agy, Pi, OpenCode) in a minimized floating layer inside the same tab,
+-- Codex, agy, Pi, OpenCode, Cursor) in a minimized floating layer inside the same tab,
 -- talk to interactive runs, read their output, and toggle/stop them.
 --
 -- Load from ~/.config/rex/init.lua with:
@@ -274,6 +274,7 @@ rex.action({
 		timeout = "number?",
 		parent = "string?",
 		session = "string?",
+		readonly = "boolean?",
 	},
 	run = function(ctx, args)
 		-- Rex ends an action called through `rex do` after 30 s, counted from here.
@@ -309,7 +310,7 @@ rex.action({
 			end
 		end
 		task = tostring(task or "")
-		local argv, err = core.build_command(agent, mode, task, args.model)
+		local argv, err = core.build_command(agent, mode, task, args.model, args.readonly)
 		if not argv then
 			error("hub_run: " .. err, 0)
 		end
@@ -394,16 +395,20 @@ rex.action({
 		})
 
 		run = core.load_run(dir, id) or run
+		if run.status ~= "running" then
+			-- Stopped by hub_stop while the float was opening, or already ended.
+			-- The wrapper may save the run while the float closes, so it is
+			-- read again after.
+			rex.call("session.close_layer", { session_id = session_id, layer_id = layer_id })
+			run = core.load_run(dir, id) or run
+			run.layer_state = "closed"
+		else
+			run.layer_state = "minimized"
+		end
 		run.layer_id = layer_id
 		run.child_block_id = child_block_id
-		if run.status == "running" then
-			run.layer_state = "minimized"
-		else
-			-- Stopped by hub_stop while the float was opening, or already ended.
-			rex.call("session.close_layer", { session_id = session_id, layer_id = layer_id })
-			run.layer_state = "closed"
-		end
 		core.save_run(dir, run)
+		settle(dir, run)
 
 		local should_wait = args.wait
 		if should_wait == nil then
@@ -664,7 +669,8 @@ rex.action({
 		end
 		-- Record the stop before closing: the wrapper's hang-up trap keeps it.
 		local focus_back = false
-		if run.status == "running" then
+		local was = run.status == "running" and { status = run.status, finished = run.finished, finish_seen = run.finish_seen }
+		if was then
 			run.status = "stopped"
 			run.finished = os.time()
 			local finish = core.on_finish(run)
@@ -682,6 +688,12 @@ rex.action({
 				layer_id = run.layer_id,
 			})
 			if not closed and refresh_run(run).layer_state ~= "closed" then
+				-- The agent still runs, so the stop is taken back.
+				local fresh = core.load_run(dir, id)
+				if was and fresh and fresh.status == "stopped" then
+					fresh.status, fresh.finished, fresh.finish_seen = was.status, was.finished, was.finish_seen
+					core.save_run(dir, fresh)
+				end
 				error("hub_stop: could not close the agent's float: " .. tostring(cerr), 0)
 			end
 			if had_focus then
