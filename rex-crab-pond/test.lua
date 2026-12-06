@@ -19,10 +19,11 @@ local function terminal(id, window, label)
 	}
 end
 
-local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized
+local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err, logged
 
 local function reset()
 	clients, splits, closed, handlers, timers, stopped, next_id, resized = {}, {}, {}, {}, {}, false, 0, {}
+	calls, disown_err, logged = {}, nil, {}
 	blocks = {
 		terminal("block:1", "window:1"),
 		terminal("block:2", "window:1"),
@@ -40,11 +41,18 @@ end
 local test_base = real.exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "") .. "/"
 REX_CRAB_POND_TEST_BASE = test_base
 local S = dofile(dir .. "settings.lua")
-local poll
 
-local function request_toggle(block_id)
-	S.request_toggle(test_base, "session:1", block_id)
-	poll()
+--- The window a new split's anchor is in.
+local anchor_windows = { ["split:root"] = "window:1", ["block:3"] = "window:2" }
+
+local function forget(block_id)
+	local kept = {}
+	for _, b in ipairs(blocks) do
+		if b.block_id ~= block_id then
+			kept[#kept + 1] = b
+		end
+	end
+	blocks = kept
 end
 
 local function run()
@@ -62,6 +70,7 @@ local function foreground(block_id, argv0, ancestors)
 end
 
 local function user_closes(block_id)
+	forget(block_id)
 	handlers["block_closed"]({ session_id = "session:1" }, { block_id = block_id })
 end
 
@@ -75,6 +84,7 @@ end
 
 rex = {
 	call = function(method, params)
+		calls[#calls + 1] = { method = method, params = params }
 		if method == "client.list" then
 			return { clients = clients }
 		elseif method == "client.set_label" or method == "session.attach" then
@@ -93,10 +103,18 @@ rex = {
 		elseif method == "session.new_split" then
 			next_id = next_id + 1
 			table.insert(splits, params)
-			return { block_ids = { "block:crabs" .. next_id } }
+			local id = "block:crabs" .. next_id
+			table.insert(blocks, terminal(id, anchor_windows[params.anchor_id], params.layout.block.label))
+			return { block_ids = { id } }
 		elseif method == "block.close" then
 			table.insert(closed, params.block_id)
+			forget(params.block_id)
 			return {}
+		elseif method == "session.disown_block" then
+			if disown_err then
+				return nil, disown_err
+			end
+			return { blocks = {} }
 		elseif method == "session.resize_pane" then
 			table.insert(resized, params)
 			return {}
@@ -111,13 +129,12 @@ rex = {
 	on = function(event, fn)
 		handlers[event] = fn
 	end,
-	every = function(_, fn)
-		poll = fn
-	end,
 	after = function(_, fn)
 		table.insert(timers, fn)
 	end,
-	log = function() end,
+	log = function(level, msg)
+		logged[#logged + 1] = level .. ": " .. msg
+	end,
 	json = real.json,
 	stop = function()
 		stopped = true
@@ -141,6 +158,16 @@ local ok, err = pcall(function()
 	equal(split.layout.block.label, "Crabs", "label")
 	equal(split.layout.block.options.command[4], dir .. "pond.lua", "viewer")
 	equal(split.layout.block.options.shell, "none", "no shell")
+	local disown
+	for i, c in ipairs(calls) do
+		if c.method == "session.new_split" then
+			disown = calls[i + 1]
+		end
+	end
+	equal(disown and disown.method, "session.disown_block", "the new pane is handed to the app right away")
+	equal(disown.params.session_id, "session:1", "in its session")
+	equal(#disown.params.block_ids, 1, "only the new pane")
+	equal(disown.params.block_ids[1], "block:crabs1", "the new pane")
 	fire()
 	equal(resized[1].before_block_id, "block:1", "resized above")
 	equal(resized[1].after_block_id, "block:crabs1", "resized below")
@@ -218,41 +245,151 @@ local ok, err = pcall(function()
 	foreground("block:2", "-zsh")
 	equal(closed[stale + 1], "block:crabs1", "closed with the last agent, a Codex")
 
+	-- A failed hand-over is logged, and the pane stays.
+	reset()
+	disown_err = "bad_request"
+	run()
+	equal(#splits, 1, "pane opened although the hand-over failed")
+	equal(logged[1], "warn: handing a crab pane to the app: bad_request", "failed hand-over logged")
+	foreground("block:1", "-zsh")
+	equal(closed[#closed], "block:crabs1", "that pane still closes with its agent")
+
 	-- Settings: on until turned off.
 	equal(S.auto_show(test_base), true, "on with no settings file")
 	S.set_auto_show(test_base, false)
 	equal(S.auto_show(test_base), false, "saved off")
 
+	-- The palette actions, from init.lua.
+	local actions, started, picks, pick_answer = {}, 0, {}, nil
+	rex.action = function(spec)
+		actions[spec.name] = spec
+	end
+	rex.exec = {
+		start = function()
+			started = started + 1
+		end,
+	}
+	rex.ui = {
+		pick = function(spec)
+			picks[#picks + 1] = spec
+			return pick_answer
+		end,
+	}
+	REX_CRAB_POND_TEST_DIR = dir
+	dofile(dir .. "init.lua")
+	REX_CRAB_POND_TEST_DIR = nil
+	equal(started, 1, "watcher started")
+	local toggle_action = actions.rex_crab_pond_toggle
+	local auto_show = actions.rex_crab_pond_auto_show
+	equal(auto_show.title, "Crabs Pane Auto-Show", "fixed title")
+	equal(auto_show.args.on, "boolean?", "on argument")
+
+	--- Runs the toggle from a pane, then delivers the events it causes.
+	local function toggle(block_id)
+		local before_splits, before_closed = #splits, #closed
+		local result = toggle_action.run({ session_id = "session:1", block_id = block_id, origin = "palette" }, {})
+		if #splits > before_splits then
+			handlers["block_created"]({ session_id = "session:1" }, { block_id = "block:crabs" .. next_id })
+		end
+		for i = before_closed + 1, #closed do
+			handlers["block_closed"]({ session_id = "session:1" }, { block_id = closed[i] })
+		end
+		return result
+	end
+
 	-- Auto-show off: no pane until asked for one.
 	reset()
 	run()
 	equal(#splits, 0, "no pane with auto-show off")
-	poll()
-	equal(#splits, 0, "no request, no pane")
-	request_toggle("block:1")
-	equal(#splits, 1, "shown in the Claude tab")
-	equal(io.open(test_base .. "toggle-request.json"), nil, "request used up")
-	request_toggle("block:2")
-	equal(#splits, 1, "toggled off: not opened again")
+	equal(toggle("block:1").shown, true, "shown in the Claude tab")
+	equal(#splits, 1, "one pane")
+	equal(splits[1].anchor_id, "split:root", "the action's pane spans the tab")
+	equal(splits[1].layout.block.label, "Crabs", "the action's pane label")
+	equal(splits[1].layout.block.options.command[4], dir .. "pond.lua", "the action's viewer")
+	fire()
+	equal(resized[#resized].before_block_id, "block:1", "the action's pane resized below Claude")
+	equal(resized[#resized].after_block_id, "block:crabs1", "the action's pane keeps its share")
+	equal(toggle("block:2").shown, false, "toggled off from another pane in the tab")
 	equal(closed[#closed], "block:crabs1", "toggled off: closed")
-	request_toggle("block:2")
+	toggle("block:2")
 	equal(#splits, 2, "toggled on again")
-	request_toggle("block:crabs2")
+	toggle("block:crabs2")
 	equal(closed[#closed], "block:crabs2", "toggled off from the crab pane itself")
-	request_toggle("block:1")
+	toggle("block:1")
 	foreground("block:1", "-zsh")
-	equal(closed[#closed], "block:crabs3", "still closes with the last Claude")
+	equal(closed[#closed], "block:crabs3", "an adopted pane closes with the last Claude")
 
-	-- A tab without Claude can have one, and forgets it when it's closed.
+	-- A pane the user closes is forgotten: the next one is adopted too.
 	reset()
 	run()
-	request_toggle("block:3")
-	equal(#splits, 1, "shown in a tab without Claude")
+	toggle("block:1")
 	user_closes("block:crabs1")
-	request_toggle("block:3")
+	toggle("block:1")
 	equal(#splits, 2, "shown again after being closed")
-	request_toggle("block:3")
+	local closes = #closed
+	foreground("block:1", "-zsh")
+	equal(#closed, closes + 1, "only the adopted pane closed")
+	equal(closed[#closed], "block:crabs2", "the new pane, not the one already gone")
+
+	-- No duplicates: a second crab pane in a tab that has one is closed.
+	reset()
+	run()
+	toggle("block:1")
+	table.insert(blocks, terminal("block:extra", "window:1", "Crabs"))
+	handlers["block_created"]({ session_id = "session:1" }, { block_id = "block:extra" })
+	equal(closed[#closed], "block:extra", "second pane closed")
+	handlers["block_closed"]({ session_id = "session:1" }, { block_id = "block:extra" })
+	foreground("block:1", "-zsh")
+	equal(closed[#closed], "block:crabs1", "the first one still closes with Claude")
+
+	-- The watcher's own panes aren't taken for duplicates.
+	S.set_auto_show(test_base, true)
+	reset()
+	run()
+	handlers["block_created"]({ session_id = "session:1" }, { block_id = "block:crabs1" })
+	equal(#closed, 1, "only the stale pane closed")
+	S.set_auto_show(test_base, false)
+
+	-- A tab without Claude can have one; it isn't closed when an agent leaves
+	-- and is forgotten when it's closed.
+	reset()
+	run()
+	toggle("block:3")
+	equal(#splits, 1, "shown in a tab without Claude")
+	equal(splits[1].anchor_id, "block:3", "anchored on the tab's one pane")
+	fire()
+	equal(resized[#resized].before_block_id, "block:3", "resized below the tab's pane")
+	equal(resized[#resized].after_block_id, "block:crabs1", "a pane in a tab without Claude keeps its share")
+	foreground("block:3", "claude")
+	equal(#splits, 1, "a Claude starting there uses it")
+	foreground("block:3", "-zsh")
+	equal(closed[#closed], "block:crabs1", "and closes it when it exits")
+	toggle("block:3")
+	equal(#splits, 2, "shown again after being closed")
+	toggle("block:3")
 	equal(closed[#closed], "block:crabs2", "and hidden again")
+
+	-- A Hub pane gets none.
+	reset()
+	run()
+	table.insert(blocks, terminal("block:hub", "window:2", "Hub: task"))
+	equal(toggle("block:hub").shown, false, "nothing from a Hub pane")
+	equal(#splits, 0, "no pane for a Hub pane")
+
+	-- Auto-show: the argument sets it, the palette picks, the CLI doesn't prompt.
+	equal(auto_show.run({ origin = "api" }, { on = true }).auto_show, true, "on=true")
+	equal(S.auto_show(test_base), true, "saved on")
+	equal(auto_show.run({ origin = "api" }, { on = false }).auto_show, false, "on=false")
+	equal(S.auto_show(test_base), false, "saved off again")
+	equal(auto_show.run({ origin = "api" }, {}).auto_show, false, "no argument from the CLI: unchanged")
+	equal(#picks, 0, "no prompt from the CLI")
+	pick_answer = "on"
+	equal(auto_show.run({ origin = "palette" }, {}).auto_show, true, "picked on")
+	equal(picks[1].items[2].detail, "current", "the current value is marked")
+	equal(picks[1].items[1].detail, nil, "only the current value")
+	pick_answer = nil
+	equal(auto_show.run({ origin = "key" }, {}).auto_show, true, "cancelled: unchanged")
+	equal(picks[2].items[1].detail, "current", "marked after the change")
 	S.set_auto_show(test_base, true)
 end)
 rex = real

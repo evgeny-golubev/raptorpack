@@ -1,6 +1,12 @@
--- The extension's settings.json, and the file a palette action leaves for the
--- watcher: Rex has no way for an action to message a running script.
+-- The extension's settings.json, and the crab pane's shape, shared by the
+-- watcher and the toggle action.
 local M = {}
+
+--- The crab pane's label; rex-resume skips panes with it.
+M.label = "Crabs"
+
+--- The share of the tab the panes above the crab pane keep.
+M.above_ratio = 0.912
 
 local function read_json(path)
 	local f = io.open(path, "r")
@@ -33,15 +39,43 @@ function M.set_auto_show(base, on)
 	write_json(base .. "settings.json", settings)
 end
 
-function M.request_toggle(base, session_id, block_id)
-	write_json(base .. "toggle-request.json", { session_id = session_id, block_id = block_id })
+--- The split or block at the top of a tab's tiled layout in a
+--- `session.view` result, so the crab pane spans the whole tab.
+function M.tab_root(view, window_id)
+	for _, w in ipairs(view and view.windows or {}) do
+		if w.window_id == window_id then
+			for _, layer in ipairs(w.layers or {}) do
+				if layer.kind == "tiled" and layer.layout then
+					local layout = layer.layout
+					return layout.split and layout.split.split_id or layout.block_id
+				end
+			end
+		end
+	end
 end
 
-function M.take_toggle_request(base)
-	local path = base .. "toggle-request.json"
-	local request = read_json(path)
-	os.remove(path)
-	return request
+--- `session.new_split` arguments for a crab pane below `anchor`, running
+--- pond.lua from `dir`.
+function M.split(session_id, anchor, rex_binary, dir)
+	return {
+		session_id = session_id,
+		anchor_id = anchor,
+		direction = "vertical",
+		side = "after",
+		ratio = M.above_ratio,
+		focus = false,
+		layout = {
+			block = {
+				flavor = "com.superlogical.terminal.shell",
+				label = M.label,
+				options = {
+					command = { rex_binary, "--autostart=false", "do", dir .. "pond.lua" },
+					shell = "none",
+					cwd = os.getenv("HOME") or "",
+				},
+			},
+		},
+	}
 end
 
 return M

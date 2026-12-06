@@ -18,11 +18,8 @@ local rex_binary = home
 --- `rex config reload` sees the first one and quits.
 local client_label = "rex-crab-pond"
 
---- The crab pane's label; rex-resume skips panes with it.
-local label = "Crabs"
-
---- The share of the tab the panes above the crab pane keep.
-local above_ratio = 0.912
+local label = settings.label
+local above_ratio = settings.above_ratio
 
 --- Claude pane block ID -> { session_id, window_id }.
 local claude_panes = {}
@@ -58,20 +55,8 @@ local function window_of(session_id, block_id)
 	end
 end
 
---- The split or block at the top of a tab's tiled layout, so the crab pane
---- spans the whole tab.
 local function tab_root(session_id, window_id)
-	local view = rex.call("session.view", { session_id = session_id })
-	for _, w in ipairs(view and view.windows or {}) do
-		if w.window_id == window_id then
-			for _, layer in ipairs(w.layers or {}) do
-				if layer.kind == "tiled" and layer.layout then
-					local layout = layer.layout
-					return layout.split and layout.split.split_id or layout.block_id
-				end
-			end
-		end
-	end
+	return settings.tab_root(rex.call("session.view", { session_id = session_id }), window_id)
 end
 
 --- The app re-balances a new split in the tab it shows, so the ratio is set
@@ -96,25 +81,7 @@ local function open(session_id, window_id, claude, retried)
 	if not anchor then
 		return nil
 	end
-	local result, err = rex.call("session.new_split", {
-		session_id = session_id,
-		anchor_id = anchor,
-		direction = "vertical",
-		side = "after",
-		ratio = above_ratio,
-		focus = false,
-		layout = {
-			block = {
-				flavor = terminal .. ".shell",
-				label = label,
-				options = {
-					command = { rex_binary, "--autostart=false", "do", dir .. "pond.lua" },
-					shell = "none",
-					cwd = home,
-				},
-			},
-		},
-	})
+	local result, err = rex.call("session.new_split", settings.split(session_id, anchor, rex_binary, dir))
 	if err ~= nil then
 		-- The sidecar opening in the same tab at once replaces the split this
 		-- one was anchored to: try again once the tab has settled.
@@ -131,6 +98,12 @@ local function open(session_id, window_id, claude, retried)
 		return nil
 	end
 	local crabs = result.block_ids[1]
+	-- Panes this connection owns stay at 80x24; the app sizes them once it
+	-- owns them.
+	local _, disown_err = rex.call("session.disown_block", { session_id = session_id, block_ids = { crabs } })
+	if disown_err ~= nil then
+		rex.log("warn", "handing a crab pane to the app: " .. disown_err)
+	end
 	owners[crabs] = window_id
 	keep_ratio(session_id, claude, crabs, "vertical", above_ratio)
 	return crabs
@@ -225,19 +198,29 @@ update = function(session_id, block_id, foreground, ancestors, rechecked)
 	end
 end
 
---- Opens the crab pane in the focused pane's tab, Claude or not, or closes
---- the one it has. In a tab without Claude it stays until it's closed.
-local function toggle(session_id, focused)
-	local window_id = owners[focused] or window_of(session_id, focused)
-	if not window_id then
+--- Takes over a crab pane the toggle action opened, so it closes with the
+--- tab's last agent and the tab doesn't get a second one. A tab without an
+--- agent keeps it until it's closed.
+local function adopt(session_id, block_id)
+	if owners[block_id] then
 		return
 	end
+	local result = rex.call("session.list_blocks", { session_id = session_id })
+	local block
+	for _, b in ipairs(result and result.blocks or {}) do
+		if b.block_id == block_id then
+			block = b
+		end
+	end
+	if not block or block.label ~= label or not block.window_id then
+		return
+	end
+	local window_id = block.window_id
 	local tab = tabs[window_id]
-	if tab and tab.crabs then
-		close_crabs(tab)
-		tab.crabs = false
-		if tab.claudes <= 0 then
-			tabs[window_id] = nil
+	if tab and tab.crabs and tab.crabs ~= block_id then
+		local _, err = rex.call("block.close", { session_id = session_id, block_id = block_id })
+		if err ~= nil then
+			rex.log("warn", "closing a second crab pane: " .. err)
 		end
 		return
 	end
@@ -245,7 +228,17 @@ local function toggle(session_id, focused)
 		tab = { session_id = session_id, claudes = 0 }
 		tabs[window_id] = tab
 	end
-	tab.crabs = open(session_id, window_id, focused) or false
+	tab.crabs = block_id
+	owners[block_id] = window_id
+	-- refit sizes it in a tab with an agent.
+	if tab.claudes <= 0 then
+		for _, b in ipairs(result.blocks) do
+			if b.window_id == window_id and b.block_id ~= block_id then
+				keep_ratio(session_id, b.block_id, block_id, "vertical", above_ratio)
+				break
+			end
+		end
+	end
 end
 
 for _, c in ipairs(check(rex.call("client.list")).clients) do
@@ -276,13 +269,6 @@ for _, s in ipairs(check(rex.call("session.list")).sessions) do
 	end
 end
 
-rex.every(0.5, function()
-	local request = settings.take_toggle_request(base)
-	if request then
-		toggle(request.session_id, request.block_id)
-	end
-end)
-
 rex.on("session_created", function(_, ev)
 	local _, err = rex.call("session.attach", { session_id = ev.session_id })
 	if err ~= nil then
@@ -294,7 +280,8 @@ rex.on("terminal.process_changed", function(ctx, ev)
 	update(ctx.session_id, ctx.block_id, ev.foreground, ev.ancestors)
 end)
 
-rex.on("block_created", function(ctx)
+rex.on("block_created", function(ctx, ev)
+	adopt(ctx.session_id, ev.block_id)
 	refit(ctx.session_id)
 end)
 

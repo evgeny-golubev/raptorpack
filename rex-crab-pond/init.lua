@@ -18,11 +18,20 @@ rex.exec.start({
 	home .. "/.config/rex/extensions/rex-crab-pond/watcher.lua",
 }, { detach = true, stdout = false, stderr = false })
 
--- Palette actions. The title names what the toggle will do, and Rex only reads
--- titles when it loads this file, so the toggle reloads the config.
-local base = home .. "/.config/rex/extensions/rex-crab-pond/"
-local settings = dofile(base .. "settings.lua")
+local dir = REX_CRAB_POND_TEST_DIR or (home .. "/.config/rex/extensions/rex-crab-pond/")
+--- Where settings.json lives; the tests point it elsewhere.
+local base = REX_CRAB_POND_TEST_BASE or dir
+local settings = dofile(dir .. "settings.lua")
 
+local function check(value, err)
+	if err ~= nil then
+		error(err, 0)
+	end
+	return value
+end
+
+-- The watcher adopts the panes this opens, so they still close with the
+-- tab's last agent.
 rex.action({
 	name = "rex_crab_pond_toggle",
 	title = "Toggle Crabs Pane",
@@ -31,21 +40,61 @@ rex.action({
 		if not ctx.session_id or not ctx.block_id then
 			error("no focused pane to toggle the crabs pane for", 0)
 		end
-		settings.request_toggle(base, ctx.session_id, ctx.block_id)
+		local blocks = check(rex.call("session.list_blocks", { session_id = ctx.session_id })).blocks
+		local window_id
+		for _, b in ipairs(blocks) do
+			if b.block_id == ctx.block_id then
+				if b.label and b.label:sub(1, 5) == "Hub: " then
+					return { shown = false }
+				end
+				window_id = b.window_id
+			end
+		end
+		if not window_id then
+			error("the focused pane isn't in a tab", 0)
+		end
+		for _, b in ipairs(blocks) do
+			if b.window_id == window_id and b.label == settings.label then
+				check(rex.call("block.close", { session_id = ctx.session_id, block_id = b.block_id }))
+				return { shown = false }
+			end
+		end
+		local view = check(rex.call("session.view", { session_id = ctx.session_id }))
+		local anchor = settings.tab_root(view, window_id)
+		if not anchor then
+			error("the focused tab has no tiled layout", 0)
+		end
+		check(rex.call("session.new_split", settings.split(ctx.session_id, anchor, rex_binary, dir)))
+		return { shown = true }
 	end,
 })
 
 rex.action({
 	name = "rex_crab_pond_auto_show",
-	title = (settings.auto_show(base) and "Disable" or "Enable") .. " Crabs Pane Auto-Show",
+	title = "Crabs Pane Auto-Show",
 	category = "Claude Code",
-	run = function()
-		local on = not settings.auto_show(base)
-		settings.set_auto_show(base, on)
-		rex.exec.start(
-			{ rex_binary, "--autostart=false", "config", "reload" },
-			{ detach = true, stdout = false, stderr = false }
-		)
-		return { auto_show = on }
+	args = { on = "boolean?" },
+	run = function(ctx, args)
+		local on = args.on
+		if on == nil and (ctx.origin == "key" or ctx.origin == "palette") then
+			local current = settings.auto_show(base)
+			local on_detail = current and "current" or nil
+			local off_detail = (not current) and "current" or nil
+			local choice = rex.ui.pick({
+				title = "Crabs Pane Auto-Show",
+				items = {
+					{ id = "on", title = "On", subtitle = "Open the crabs pane in every tab with an agent", detail = on_detail },
+					{ id = "off", title = "Off", subtitle = "Open it only with Toggle Crabs Pane", detail = off_detail },
+				},
+			})
+			if choice == nil then
+				return { auto_show = current }
+			end
+			on = choice == "on"
+		end
+		if on ~= nil then
+			settings.set_auto_show(base, on)
+		end
+		return { auto_show = settings.auto_show(base) }
 	end,
 })

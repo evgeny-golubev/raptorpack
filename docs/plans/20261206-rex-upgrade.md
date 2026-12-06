@@ -306,11 +306,11 @@
 
 **Depends on:** Task 16
 
-- [ ] `disown_block` right after `new_split`
-- [ ] the toggle action opens or closes the `Crabs` pane itself; the watcher adopts any `Crabs` pane in an agent's tab on `block_created` so "close when the last agent leaves" keeps working
-- [ ] remove the request file, `request_toggle`/`take_toggle_request` in `settings.lua` and the 0.5 s poll; update the tests that used them
-- [ ] auto-show: fixed title with an on/off pick and `args = { on = "boolean?" }`; no `config reload`
-- [ ] write tests for the adopt logic; run `rex do "$PWD/rex-crab-pond/test.lua"` - must pass
+- [x] `disown_block` right after `new_split`
+- [x] the toggle action opens or closes the `Crabs` pane itself; the watcher adopts any `Crabs` pane in an agent's tab on `block_created` so "close when the last agent leaves" keeps working
+- [x] remove the request file, `request_toggle`/`take_toggle_request` in `settings.lua` and the 0.5 s poll; update the tests that used them
+- [x] auto-show: fixed title with an on/off pick and `args = { on = "boolean?" }`; no `config reload`
+- [x] write tests for the adopt logic; run `rex do "$PWD/rex-crab-pond/test.lua"` - must pass
 
 ### Task 18: Cursor crab tests
 
