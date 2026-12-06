@@ -129,8 +129,11 @@ run_hub() {
 		REASON="jq is not installed"
 		return
 	fi
+	# Only Cursor needs readonly=true; other agents' oneshots are read-only already.
+	set --
+	[ "$AGENT" = cursor ] && set -- readonly=true
 	if ! rex do hub_run agent="$AGENT" task="$(cat "$PROMPT_FILE")" cwd="$PWD" \
-		wait=false timeout="$TIMEOUT" readonly=true >"$WORK/run" 2>"$WORK/run.err"; then
+		wait=false timeout="$TIMEOUT" "$@" >"$WORK/run" 2>"$WORK/run.err"; then
 		REASON=$(with_last "hub_run failed" "$WORK/run.err")
 		return
 	fi

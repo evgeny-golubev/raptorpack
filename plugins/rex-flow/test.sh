@@ -119,8 +119,15 @@ check "auto with Hub up uses Hub and prints its review" \
 	'[ $RC -eq 0 ] && out_has "hub finding" && ! log_has . agy && grep -q "git diff main...HEAD" "$T/state/task"'
 check "Hub waits on the run's block, then checks its status once" \
 	'log_has "^wait --for 40s block-9$" rex && [ "$(grep -c "hub_status id=agy-1" "$T/state/rex.log")" -eq 1 ]'
-check "hub_run gets the working dir, wait=false, the timeout and readonly" \
-	'log_has "cwd=$T/state wait=false timeout=30 readonly=true" rex'
+check "hub_run gets the working dir, wait=false and the timeout" \
+	'log_has "cwd=$T/state wait=false timeout=30$" rex'
+
+reset
+export REX_BLOCK=block:1
+echo 'MAJOR a.go:3 — hub finding — fix' >"$T/state/hub-out"
+run_case auto cursor
+check "a Cursor review through Hub is read-only" \
+	'[ $RC -eq 0 ] && out_has "hub finding" && log_has "agent=cursor .* timeout=30 readonly=true$" rex'
 
 reset
 echo 'MINOR a.go:1 — cli finding — fix' >"$T/state/agy-out"
