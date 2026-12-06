@@ -25,6 +25,7 @@ case "$1" in
 	fail) exit 3 ;;
 	hang) sleep 30 ;;
 	nap) sleep 1 ;;
+	claimed) printf 'timeout 124 0\n' > "$CLAIM_FILE" ;;
 esac
 exit 0
 EOF
@@ -141,6 +142,13 @@ unset REX_HANG
 check "done near the deadline: exit code 0" '[ "$code" -eq 0 ]'
 check "done near the deadline: exit recorded as done" 'grep -q "^done 0 " "$TMP/state/late.exit"'
 check "done near the deadline: no error reported" '! grep -qF "state=error" "$TMP/late.term"'
+
+# The watchdog records the timeout just as the agent ends on its own.
+CLAIM_FILE="$TMP/state/claimed.exit"
+export CLAIM_FILE
+run claimed 0 agent claimed
+check "timeout claimed first: exit record kept" 'grep -q "^timeout 124 " "$TMP/state/claimed.exit"'
+check "timeout claimed first: no done reported" '! grep -qF "state=done" "$TMP/claimed.term"'
 
 BROKEN=1
 run closed 0 agent

@@ -59,8 +59,10 @@ poke_hub() {
 finish() {
 	stop_watchdog
 	WATCHDOG=
-	status "$1"
-	record "$2" "$3"
+	# A watchdog past its TERM guard may have claimed the run as timed out.
+	if record "$2" "$3"; then
+		status "$1"
+	fi
 	poke_hub
 	exit "$3"
 }
