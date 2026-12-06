@@ -72,11 +72,11 @@ function M.last_lines(text, n, cut)
 	for line in (tostring(text or ""):gsub("\r\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do
 		buf[#buf + 1] = line
 	end
-	if cut and #buf > 1 then
-		table.remove(buf, 1)
-	end
 	while #buf > 0 and buf[#buf]:match("^%s*$") do
 		buf[#buf] = nil
+	end
+	if cut and #buf > 1 then
+		table.remove(buf, 1)
 	end
 	local first = (n and n > 0) and math.max(1, #buf - n + 1) or 1
 	return table.concat(buf, "\n", first, #buf)

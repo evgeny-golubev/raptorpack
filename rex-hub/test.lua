@@ -43,6 +43,7 @@ equal(core.last_lines("a\nb\nc\n\n\n  \n", 2), "b\nc", "trailing blank lines don
 equal(core.last_lines("a\r\nb", 5), "a\nb", "fewer lines than asked returns them all")
 equal(core.last_lines("tial\nb\nc", 5, true), "b\nc", "a cut head drops its partial first line")
 equal(core.last_lines("one long line", 5, true), "one long line", "a cut tail of one line is kept")
+equal(core.last_lines("one long line\n\n", 5, true), "one long line", "even with trailing newlines")
 
 -- Following a cut format reply to its end
 local function reader(blob, sizes)
