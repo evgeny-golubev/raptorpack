@@ -130,6 +130,16 @@ return function(U)
 		local lines = {}
 		for _, mid in ipairs(ids) do
 			local text = data[mid]
+			if text == nil then
+				-- A message not in the store yet: the last full copy stays
+				-- until the next look.
+				local old = io.open(path, "rb")
+				if old then
+					old:close()
+					return path
+				end
+				return nil
+			end
 			if type(text) == "string" and text:find("^%s*{") then
 				-- Raw newlines in JSON can only be whitespace between tokens.
 				lines[#lines + 1] = (text:gsub("[\r\n]", " "))

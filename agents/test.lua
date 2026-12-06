@@ -473,6 +473,22 @@ local ok, err = pcall(function()
 	add('{"role":"user","content":"more"}')
 	got = roles(cursor.session({ pid = 81, cwd = "/src/cu" }).transcript)
 	equal(#got .. " " .. got[5].content, "5 more", "copied again once the chat changed")
+	-- A root listing a message not in the store yet keeps the last copy, and
+	-- is copied again once the message is there.
+	local cu_db = cursor.folder("/src/cu") .. "/new-chat/store.db"
+	local function cu_sql(sql)
+		return (real_exec({ "/usr/bin/sqlite3", cu_db, sql }).stdout:gsub("%s+$", ""))
+	end
+	local late_id, late_root = blob_id(), blob_id()
+	local late_meta = cursor.meta(cu_db)
+	local old_hex = cu_sql("SELECT hex(data) FROM blobs WHERE id = '" .. late_meta.latestRootBlobId .. "'")
+	late_meta.latestRootBlobId = late_root
+	cu_sql("INSERT INTO blobs VALUES ('" .. late_root .. "', X'0a20" .. late_id .. old_hex .. "'); UPDATE meta SET value = '" .. hex(rex.json.encode(late_meta)) .. "' WHERE key = '0';")
+	got = roles(cursor.session({ pid = 81, cwd = "/src/cu" }).transcript)
+	equal(#got, 5, "the last copy kept while a message is missing")
+	cu_sql("INSERT INTO blobs VALUES ('" .. late_id .. "', X'" .. hex('{"role":"user","content":"late"}') .. "');")
+	got = roles(cursor.session({ pid = 81, cwd = "/src/cu" }).transcript)
+	equal(#got .. " " .. got[1].content, "6 late", "copied again once the message is there")
 	args_of[82] = "cursor-agent --resume old-chat"
 	etime_of[82] = "00:05"
 	equal(cursor.session({ pid = 82, cwd = "/src/cu" }).id, "old-chat", "a resumed older chat")
