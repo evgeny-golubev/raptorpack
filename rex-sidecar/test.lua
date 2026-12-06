@@ -1639,6 +1639,71 @@ do
 	P.spawn("work", function() for _ = 1, 3 do work = work + 1; coroutine.yield() end end)
 	P.step_tasks()
 	equal(work, 3, "a task that only works runs on within a step")
+	local inner = {}
+	P.spawn("outer", function()
+		for i = 1, 20 do
+			P.spawn("inner " .. i, function() inner[#inner + 1] = i end)
+		end
+		-- Rex cancels the inner tasks once this one ends.
+		while #inner < 20 do
+			coroutine.yield("wait")
+		end
+	end)
+	P.spawn("failing", function() error("broken task") end)
+	local all_ended = {}
+	for _ = 1, 5 do
+		local _, ended_names = P.step_tasks()
+		for name in pairs(ended_names) do
+			all_ended[name] = true
+		end
+	end
+	equal(#inner == 20 and all_ended.outer and all_ended["inner 20"] and all_ended.failing, true, "a task spawned by a task runs, and a failed task ends")
+	has(P.panel.notice or "", "broken task", "the failed task's error is the notice")
+	equal(P.spawn("inner 1", function() end), true, "an ended task's name is free again")
+	P.step_tasks()
+	P.panel.notice = nil
+
+	-- PR titles are looked up from the Artifacts tab's refresh, itself a task,
+	-- at most 4 at a time.
+	do
+		local saved = { state = P.panel.state, tab = P.panel.tab, gathered = P.panel.gathered, run = P.run }
+		local looked = 0
+		P.run = function(argv)
+			local number = argv[#argv]:match("/pull/(%d+)$")
+			if not number then
+				return saved.run(argv)
+			end
+			looked = looked + 1
+			coroutine.yield("wait")
+			return { ok = true, code = 0, stdout = "Title " .. number .. "\n" }
+		end
+		local links = {}
+		for i = 1, 6 do
+			links[i] = "https://github.com/acme/shop/pull/" .. (900 + i)
+		end
+		P.panel.state = { responses = { { seq = 1, text = table.concat(links, " ") } }, path = "x" }
+		P.panel.tab, P.panel.gathered = "Artifacts", true
+		for pass = 1, 2 do
+			equal(P.spawn("tab Artifacts", A.refresh), true, "refresh " .. pass .. " starts")
+			-- The lookups the refresh starts run after it, until each has ended.
+			local refreshed, titled = false, 0
+			for _ = 1, 100 do
+				local _, ended_names = P.step_tasks()
+				for name in pairs(ended_names) do
+					refreshed = refreshed or name == "tab Artifacts"
+					titled = titled + (name:match("^title ") and 1 or 0)
+				end
+				if refreshed and titled == (pass == 1 and 4 or 2) then
+					break
+				end
+				rex.sleep(0.01)
+			end
+			equal(looked, pass == 1 and 4 or 6, "refresh " .. pass .. " looks up 4 titles at most")
+		end
+		equal(P.panel.notice, nil, "no lookup was cancelled")
+		has(plain(A.view(80).lines), "#906 Title 906", "every PR gets its title")
+		P.panel.state, P.panel.tab, P.panel.gathered, P.run = saved.state, saved.tab, saved.gathered, saved.run
+	end
 	equal(V.kind("/") , "dir", "a real folder")
 	equal(V.kind(dir .. "test.lua"), "file", "a real file")
 	equal(V.kind(dir .. "no-such-file"), nil, "a missing file")
@@ -2479,7 +2544,7 @@ do
 		end
 		P.spawn = function(name, f)
 			spawned[#spawned + 1] = name
-			if name == "tasks login" then
+			if name == "tasks login google" then
 				f()
 			end
 			return true
@@ -2515,7 +2580,7 @@ do
 			stderr = "Google Tasks is not set up yet: no OAuth client is stored. Ask Claude Code to set it up.\n" }
 		answers = { missing, missing }
 		equal(tab.key("L"), true, "L tries the sign-in while not set up")
-		equal(spawned[1], "tasks login", "the sign-in runs in the background")
+		equal(spawned[1], "tasks login google", "the sign-in runs in the background")
 		equal(state.setup_needed, true, "still not set up without a client")
 		has(shown(34):gsub("\n", " "), "no OAuth client is stored", "the failed sign-in's error shows below the hint")
 		fetch_with({ ok = false, code = 1, stdout = "", stderr = "Google Tasks answered HTTP 403: the API is disabled\n" })
@@ -2923,6 +2988,46 @@ do
 	P.spawn, P.run = spawn, run
 	os.remove(state_file)
 end
+-- The Tasks and Reminders tabs run their background work under their own
+-- names, so a write in one doesn't keep the other's waiting.
+do
+	local spawn, run = P.spawn, P.run
+	local spawned, deleted = {}, {}
+	P.spawn = function(name, fn)
+		local started = spawn(name, fn)
+		spawned[#spawned + 1] = name .. (started and " started" or " refused")
+		return started
+	end
+	P.run = function(argv)
+		if argv[2] == "delete" then
+			deleted[#deleted + 1] = argv[1]:match("[^/]+$") .. " " .. argv[4]
+			return { ok = true, code = 0, stdout = "" }
+		end
+		return { ok = false, code = 1, stdout = "", stderr = "offline\n" }
+	end
+	for _, case in ipairs({ { "Tasks", "g1" }, { "Reminders", "r1" } }) do
+		local state = P.plugins[case[1]].tab.state
+		state.lists = { { id = "L", title = "To Do", tasks = { { id = case[2], title = "B. Tidy up", due = "" } } } }
+		state.view, state.selected, state.review, state.picker, state.input, state.deleting = "all", case[2], nil, nil, nil, nil
+		P.plugins[case[1]].tab.key("D")
+		P.plugins[case[1]].tab.key("y")
+	end
+	equal(table.concat(spawned, ", "), "tasks write google started, tasks write apple started", "each tab's write under its own name")
+	for _ = 1, 20 do
+		P.step_tasks()
+		if #deleted == 2 then
+			break
+		end
+	end
+	table.sort(deleted)
+	equal(table.concat(deleted, ", "), "apple-reminders r1, google-tasks g1", "both writes ran")
+	for _, name in ipairs({ "Tasks", "Reminders" }) do
+		local state = P.plugins[name].tab.state
+		state.lists, state.fetch_notice, state.write_notice = nil, nil, nil
+	end
+	P.spawn, P.run = spawn, run
+	os.remove(panel_base .. "reminders_state.json")
+end
 -- The Google Tasks provider, with the Keychain made up and no request sent.
 do
 	local stored = {}
@@ -3200,6 +3305,17 @@ do
 	equal(SL.leaf_ask(base), true, "leaf is offered by default")
 	SL.set_leaf_ask(base, false)
 	equal(SL.leaf_ask(base), false, "don't ask again is kept")
+	local bad = assert(io.open(base .. "settings.json", "w"))
+	bad:write("{not json")
+	bad:close()
+	equal(SL.leaf_ask(base), true, "a corrupt settings file reads as the defaults")
+	equal(table.concat((SL.tabs(base)), " "), "Changes Artifacts", "and the default tabs")
+	SL.set_folded(base, "Changes", true)
+	equal(SL.folded(base).Changes, true, "and is replaced on the next save")
+	local TP = dofile(dir .. "task-providers.lua")
+	TP.write_state(base, { review = { streak = 2 } })
+	equal(TP.read_state(base).review.streak, 2, "a state file written")
+	equal(real.exec({ "/bin/ls", base }).stdout, "settings.json\ntasks_state.json\n", "no temporary file left")
 	real.exec({ "rm", "-rf", base })
 end
 -- The clock: os.clock() stops while the Mac sleeps, so the time is re-anchored.

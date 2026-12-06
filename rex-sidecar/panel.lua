@@ -2495,12 +2495,14 @@ end
 
 local tasks = {}
 
---- Starts `fn` as a task, unless one named `name` is still running.
+--- Starts `fn` as a task, unless one named `name` is still running. Its
+--- coroutine is made when it is first stepped: Rex cancels a coroutine once
+--- the coroutine that made it ends, and a task can spawn another.
 local function spawn(name, fn)
 	if tasks[name] then
 		return false
 	end
-	tasks[name] = coroutine.create(fn)
+	tasks[name] = fn
 	return true
 end
 
@@ -2536,17 +2538,29 @@ local function step_tasks(budget)
 	local ended, names = false, {}
 	local limit = budget or 0.02
 	local start = os.clock()
+	-- A task can spawn another, and pairs() must not meet keys added under it.
+	local running = {}
 	for name, co in pairs(tasks) do
-		repeat
-			local ok, why = coroutine.resume(co)
-			if not ok then
-				panel.notice = tostring(why)
+		running[#running + 1] = { name = name, co = co }
+	end
+	for _, task in ipairs(running) do
+		local name, co = task.name, task.co
+		if tasks[name] == co then
+			if type(co) == "function" then
+				co = coroutine.create(co)
+				tasks[name] = co
 			end
-		until coroutine.status(co) == "dead" or why == "wait" or os.clock() - start > limit
-		if coroutine.status(co) == "dead" then
-			tasks[name] = nil
-			ended = true
-			names[name] = true
+			repeat
+				local ok, why = coroutine.resume(co)
+				if not ok then
+					panel.notice = tostring(why)
+				end
+			until coroutine.status(co) == "dead" or why == "wait" or os.clock() - start > limit
+			if coroutine.status(co) == "dead" then
+				tasks[name] = nil
+				ended = true
+				names[name] = true
+			end
 		end
 	end
 	return ended, names

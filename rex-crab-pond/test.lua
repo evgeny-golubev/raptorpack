@@ -272,6 +272,13 @@ local ok, err = pcall(function()
 	equal(S.auto_show(test_base), true, "on with no settings file")
 	S.set_auto_show(test_base, false)
 	equal(S.auto_show(test_base), false, "saved off")
+	local bad = assert(io.open(test_base .. "settings.json", "w"))
+	bad:write("{not json")
+	bad:close()
+	equal(S.auto_show(test_base), true, "a corrupt settings file reads as the defaults")
+	S.set_auto_show(test_base, false)
+	equal(S.auto_show(test_base), false, "and is replaced on the next save")
+	equal(real.exec({ "/bin/ls", test_base }).stdout, "settings.json\n", "no temporary file left")
 
 	-- The palette actions, from init.lua.
 	local actions, started, picks, pick_answer = {}, 0, {}, nil

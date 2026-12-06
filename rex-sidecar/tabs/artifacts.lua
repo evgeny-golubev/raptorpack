@@ -118,23 +118,22 @@ end
 --- Looks up the titles of the PRs, from GitHub through `gh`, at most 4 at a
 --- time. A title is looked up once while the panel runs, and a failed lookup
 --- isn't tried again.
-local looking = 0
 local function pr_titles(groups)
+	-- A lookup still running keeps its title nil, so it holds one of the 4.
+	local wanted = {}
 	for _, g in ipairs(groups) do
 		for _, r in ipairs(g.rows) do
-			if looking >= 4 then
-				return
-			end
-			local url = r.target
-			if r.kind == "pr" and titles[url] == nil and sidecar.spawn("title " .. url, function()
-				local res = sidecar.run({ "/bin/sh", "-c", 'export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; exec gh pr view "$1" --json title --jq .title', "sh", url })
-				local title = res and res.ok and res.stdout:gsub("%s+$", "") or ""
-				titles[url] = title ~= "" and title or false
-				looking = looking - 1
-			end) then
-				looking = looking + 1
+			if #wanted < 4 and r.kind == "pr" and titles[r.target] == nil then
+				wanted[#wanted + 1] = r.target
 			end
 		end
+	end
+	for _, url in ipairs(wanted) do
+		sidecar.spawn("title " .. url, function()
+			local res = sidecar.run({ "/bin/sh", "-c", 'export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; exec gh pr view "$1" --json title --jq .title', "sh", url })
+			local title = res and res.ok and type(res.stdout) == "string" and res.stdout:gsub("%s+$", "") or ""
+			titles[url] = title ~= "" and title or false
+		end)
 	end
 end
 

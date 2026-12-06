@@ -760,7 +760,7 @@ end
 local function enqueue(label, op)
 	queue[#queue + 1] = { label = label, op = op }
 	state.generation = state.generation + 1
-	sidecar.spawn("tasks write", function()
+	sidecar.spawn("tasks write " .. config.provider, function()
 		repeat
 			while #queue > 0 do
 				local entry = table.remove(queue, 1)
@@ -1506,13 +1506,13 @@ local function handle(k)
 	end
 	if k == "r" then
 		state.fetched_at = nil
-		sidecar.spawn("tasks refresh", refresh_all)
+		sidecar.spawn("tasks refresh " .. config.provider, refresh_all)
 		return true
 	end
 	if state.signed_out or state.setup_needed then
 		if k == "L" then
 			state.fetch_notice = provider() == "apple" and "Asking macOS for access to Reminders…" or "Signing in through the browser…"
-			sidecar.spawn("tasks login", function()
+			sidecar.spawn("tasks login " .. config.provider, function()
 				-- The provider waits 300 seconds for the browser and then names the likely cause.
 				local r = client_run(330, "login")
 				state.fetch_notice = not (r and r.ok) and (r and first_line(r) or "Sign-in failed: no answer within 5 minutes.") or nil

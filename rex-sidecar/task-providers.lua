@@ -34,14 +34,19 @@ function M.read_state(base, file)
 end
 
 --- Writes the state file through a temporary file, so a reader never sees
---- half of it.
+--- half of it. The temporary name is unique: several panes write the file.
 function M.write_state(base, s, file)
 	local path = base .. (file or "tasks_state.json")
-	local f = io.open(path .. ".tmp", "wb")
-	if f then
-		f:write(rex.json.encode(s))
-		f:close()
-		os.rename(path .. ".tmp", path)
+	local text = rex.json.encode(s)
+	local tmp = string.format("%s.%d.tmp", path, math.random(1, 1000000000))
+	local f = io.open(tmp, "wb")
+	if not f then
+		return
+	end
+	local wrote = f:write(text)
+	local closed = f:close()
+	if not (wrote and closed and os.rename(tmp, path)) then
+		os.remove(tmp)
 	end
 end
 

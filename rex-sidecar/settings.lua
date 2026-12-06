@@ -8,17 +8,29 @@ local function read_json(path)
 	end
 	local text = f:read("*a")
 	f:close()
-	local value = rex.json.decode(text)
-	return type(value) == "table" and value or nil
+	local ok, value = pcall(rex.json.decode, text)
+	return ok and type(value) == "table" and value or nil
 end
 
 --- Written whole and renamed into place, so a reader never sees half a file.
+--- The temporary name is unique: several panes write the same file.
 local function write_json(path, value)
-	local tmp = path .. ".tmp"
-	local f = assert(io.open(tmp, "w"))
-	f:write(assert(rex.json.encode(value, { indent = true })), "\n")
-	f:close()
-	assert(os.rename(tmp, path))
+	local text = assert(rex.json.encode(value, { indent = true }))
+	local tmp = string.format("%s.%d.tmp", path, math.random(1, 1000000000))
+	local f, err = io.open(tmp, "w")
+	if not f then
+		error(err, 0)
+	end
+	local wrote, write_err = f:write(text, "\n")
+	local closed, close_err = f:close()
+	local renamed, rename_err = false, nil
+	if wrote and closed then
+		renamed, rename_err = os.rename(tmp, path)
+	end
+	if not renamed then
+		os.remove(tmp)
+		error(write_err or close_err or rename_err or "settings not saved", 0)
+	end
 end
 
 function M.trim(text)
