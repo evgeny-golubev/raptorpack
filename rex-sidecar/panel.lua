@@ -902,11 +902,31 @@ function M.agent_record(a, r, gate)
 	parser_of(a).agent_record(a, r, gate)
 end
 
---- Reads what was added to a subagent's transcript since the last call.
+--- Reads what was added to a subagent's transcript since the last call. A
+--- file that was cut or rewritten, as read_new checks, is read again from
+--- the start.
 function M.read_agent(a, path, gate)
 	local f = io.open(path, "rb")
 	if not f then
 		return
+	end
+	local size = f:seek("end")
+	local tail = a.tail or ""
+	local moved = size < a.offset
+	if not moved and #tail > 0 then
+		f:seek("set", a.offset - #tail)
+		moved = f:read(#tail) ~= tail
+	end
+	if moved then
+		local fresh = M.new_agent(a.id, a.parser)
+		for k in pairs(a) do
+			if fresh[k] ~= nil then
+				a[k] = fresh[k]
+			elseif k ~= "type" and k ~= "description" and k ~= "teammate" and k ~= "finished" then
+				a[k] = nil
+			end
+		end
+		tail = ""
 	end
 	f:seek("set", a.offset)
 	while true do
@@ -915,6 +935,8 @@ function M.read_agent(a, path, gate)
 			break
 		end
 		a.offset = a.offset + #chunk
+		a.tail = (tail .. chunk):sub(-64)
+		tail = a.tail
 		local text = a.partial .. chunk
 		local pos = 1
 		while true do

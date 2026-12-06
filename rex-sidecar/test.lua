@@ -2098,6 +2098,29 @@ do
 	has(table.concat(a.tools, "\n"), "README*", "a subagent's glob")
 	has(table.concat(a.tools, "\n"), "/src/a.lua", "a subagent's read")
 end
+-- A subagent copy that was rewritten is read again from the start.
+do
+	local path = os.tmpname()
+	local function write(lines)
+		local f = assert(io.open(path, "wb"))
+		f:write(table.concat(lines, "\n"), "\n")
+		f:close()
+	end
+	local step = '{"rexAt":100,"role":"assistant","content":[{"type":"text","text":"one"}]}'
+	write({ step, step })
+	local a = P.new_agent("kid", "cursor")
+	a.type = "generalPurpose"
+	P.read_agent(a, path)
+	equal(a.steps, 2, "both steps read")
+	local long = step:gsub("one", string.rep("x", 200))
+	write({ long })
+	P.read_agent(a, path)
+	equal(a.steps .. " " .. #a.answer .. " " .. a.type, "1 200 generalPurpose", "a rewritten copy read again, its type kept")
+	write({ step })
+	P.read_agent(a, path)
+	equal(a.steps, 1, "a shorter copy read again")
+	os.remove(path)
+end
 -- The Tasks tab, on made-up tasks, with its state file beside the throwaway
 -- settings.json. No provider runs: the writes stay queued.
 do
