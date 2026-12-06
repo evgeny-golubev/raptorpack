@@ -22,6 +22,8 @@ local dir = REX_CRAB_POND_TEST_DIR or (home .. "/.config/rex/extensions/rex-crab
 --- Where settings.json lives; the tests point it elsewhere.
 local base = REX_CRAB_POND_TEST_BASE or dir
 local settings = dofile(dir .. "settings.lua")
+--- Delegated Hub agents run in minimized floats and get no crabs pane.
+local hub_label_prefix = "Hub: "
 
 local function check(value, err)
 	if err ~= nil then
@@ -44,7 +46,7 @@ rex.action({
 		local window_id
 		for _, b in ipairs(blocks) do
 			if b.block_id == ctx.block_id then
-				if b.label and b.label:sub(1, 5) == "Hub: " then
+				if b.label and b.label:sub(1, #hub_label_prefix) == hub_label_prefix then
 					return { shown = false }
 				end
 				window_id = b.window_id

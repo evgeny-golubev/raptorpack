@@ -36,10 +36,11 @@ function M.tokens(source)
 		end
 		local close = "]" .. eq .. "]"
 		local _, stop = source:find(close, at, true)
-		return (stop or n), eq
+		return stop or n
 	end
 	while i <= n do
 		local c = source:sub(i, i)
+		local bracket_stop = c == "[" and long_bracket(i)
 		if c == "\n" then
 			line = line + 1
 			i = i + 1
@@ -52,11 +53,10 @@ function M.tokens(source)
 			end
 			count_lines(source:sub(i, stop))
 			i = stop + 1
-		elseif c == "[" and long_bracket(i) then
-			local stop = long_bracket(i)
-			add("string", source:sub(i, stop), line)
-			count_lines(source:sub(i, stop))
-			i = stop + 1
+		elseif bracket_stop then
+			add("string", source:sub(i, bracket_stop), line)
+			count_lines(source:sub(i, bracket_stop))
+			i = bracket_stop + 1
 		elseif c == '"' or c == "'" then
 			local j, start = i + 1, line
 			while j <= n do

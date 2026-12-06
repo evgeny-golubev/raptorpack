@@ -13,6 +13,7 @@ M.supported_agents = {}
 for _, agent in ipairs(M.agents) do
 	M.supported_agents[agent] = true
 end
+local expected_agents = table.concat(M.agents, ", ", 1, #M.agents - 1) .. " or " .. M.agents[#M.agents]
 
 --- Whether an action run this way can ask the person (rex.ui only answers there).
 function M.can_prompt(origin)
@@ -176,7 +177,7 @@ function M.build_command(agent, mode, task, model, readonly)
 	mode = mode or "oneshot"
 	task = tostring(task or "")
 	if not M.supported_agents[agent] then
-		return nil, "unsupported agent: " .. agent .. " (expected claude, codex, agy, pi, opencode or cursor)"
+		return nil, "unsupported agent: " .. agent .. " (expected " .. expected_agents .. ")"
 	end
 	if mode ~= "oneshot" and mode ~= "interactive" then
 		return nil, "unsupported mode: " .. tostring(mode) .. " (expected oneshot or interactive)"

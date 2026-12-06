@@ -23,6 +23,8 @@ return function(U)
 	}
 
 	M.cache_ttl = 3
+	local start_slack = 2
+	local batch = 200
 
 	function M.chats_dir()
 		return U.home .. "/.cursor/chats"
@@ -112,9 +114,9 @@ return function(U)
 			return nil
 		end
 		local data = {}
-		for first = 1, #ids, 200 do
+		for first = 1, #ids, batch do
 			local quoted = {}
-			for i = first, math.min(first + 199, #ids) do
+			for i = first, math.min(first + batch - 1, #ids) do
 				quoted[#quoted + 1] = U.quote(ids[i])
 			end
 			local found = U.sqlite(db, "SELECT id, CAST(data AS TEXT) AS data FROM blobs WHERE id IN (" .. table.concat(quoted, ",") .. ")")
@@ -231,12 +233,12 @@ return function(U)
 			chat = meta and resume
 		elseif folder and started then
 			local best
-			for _, d in ipairs(recent(folder, started - 2)) do
+			for _, d in ipairs(recent(folder, started - start_slack)) do
 				local m = M.meta(d .. "/store.db")
 				local created = m and tonumber(m.createdAt)
 				local id = U.basename(d)
 				-- The ID names a file and is typed into a shell on restore.
-				if id:match("^%w[%w%-]*$") and created and created / 1000 >= started - 2 then
+				if id:match("^%w[%w%-]*$") and created and created / 1000 >= started - start_slack then
 					choices = choices + 1
 					if (not best or created > best.created) and free(id, pane.pid, started) then
 						best = { id = id, dir = d, meta = m, created = created }
