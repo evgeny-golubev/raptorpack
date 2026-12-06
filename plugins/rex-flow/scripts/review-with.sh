@@ -16,7 +16,6 @@ PROMPT_FILE=${3:-}
 case $AGENT in '${user_config.'*) AGENT=agy ;; esac
 case $USE_HUB in '${user_config.'*) USE_HUB=auto ;; esac
 TIMEOUT=${REVIEW_TIMEOUT:-900}
-POLL=${REVIEW_POLL:-10}
 JQ=/usr/bin/jq
 [ -x "$JQ" ] || JQ=$(command -v jq) || JQ=
 
@@ -131,7 +130,7 @@ run_hub() {
 		return
 	fi
 	if ! rex do hub_run agent="$AGENT" task="$(cat "$PROMPT_FILE")" cwd="$PWD" \
-		wait=false timeout="$TIMEOUT" >"$WORK/run" 2>"$WORK/run.err"; then
+		wait=false timeout="$TIMEOUT" readonly=true >"$WORK/run" 2>"$WORK/run.err"; then
 		REASON=$(with_last "hub_run failed" "$WORK/run.err")
 		return
 	fi
@@ -148,8 +147,9 @@ run_hub() {
 	fi
 	# rex wait exits 1 on timeout, child failure or early close, 3 when the
 	# block was already gone and 4 when the server is unreachable (or the child
-	# exited 4), so hub_status decides what happened.
-	rex wait --for "$((TIMEOUT + POLL))s" "$block" >/dev/null 2>&1 &
+	# exited 4), so hub_status decides what happened. The 10 s margin lets
+	# Hub end a late run as timeout first.
+	rex wait --for "$((TIMEOUT + 10))s" "$block" >/dev/null 2>&1 &
 	WAIT_PID=$!
 	wait "$WAIT_PID"
 	wait_rc=$?

@@ -86,7 +86,7 @@ reset() {
 	rm -rf "$T/state"
 	mkdir -p "$T/state"
 	unset FAKE_HUB FAKE_RUN FAKE_FINAL FAKE_LOST FAKE_RUNNING FAKE_WAIT FAKE_SLEEP FAKE_RC REX_BLOCK
-	export FAKE_DIR="$T/state" REVIEW_POLL=0 REVIEW_TIMEOUT=30
+	export FAKE_DIR="$T/state" REVIEW_TIMEOUT=30
 	BINDIR=$T/bin
 }
 
@@ -118,9 +118,9 @@ run_case auto
 check "auto with Hub up uses Hub and prints its review" \
 	'[ $RC -eq 0 ] && out_has "hub finding" && ! log_has . agy && grep -q "git diff main...HEAD" "$T/state/task"'
 check "Hub waits on the run's block, then checks its status once" \
-	'log_has "^wait --for 30s block-9$" rex && [ "$(grep -c "hub_status id=agy-1" "$T/state/rex.log")" -eq 1 ]'
-check "hub_run gets the working dir, wait=false and the timeout" \
-	'log_has "cwd=$T/state wait=false timeout=30" rex'
+	'log_has "^wait --for 40s block-9$" rex && [ "$(grep -c "hub_status id=agy-1" "$T/state/rex.log")" -eq 1 ]'
+check "hub_run gets the working dir, wait=false, the timeout and readonly" \
+	'log_has "cwd=$T/state wait=false timeout=30 readonly=true" rex'
 
 reset
 echo 'MINOR a.go:1 — cli finding — fix' >"$T/state/agy-out"
@@ -188,6 +188,13 @@ check "wait exit 4 with the run still going stops it and names the server" \
 	'[ $RC -eq 3 ] && err_has "Rex server unreachable" && log_has "hub_stop id=agy-1" rex'
 
 reset
+export REX_BLOCK=block:1 FAKE_WAIT=down FAKE_RUNNING=1000
+echo 'MINOR a.go:1 — cli finding — fix' >"$T/state/agy-out"
+run_case auto
+check "auto with an unreachable server falls back to the CLI" \
+	'[ $RC -eq 0 ] && out_has "cli finding" && err_has "Rex server unreachable; running the agy CLI instead"'
+
+reset
 export REX_BLOCK=block:1 FAKE_WAIT=down
 echo 'MAJOR a.go:3 — hub finding — fix' >"$T/state/hub-out"
 run_case auto
@@ -243,10 +250,10 @@ run_case auto
 check "Hub's own timeout exits 4 without a CLI run" '[ $RC -eq 4 ] && err_has "timed out" && ! log_has . agy'
 
 reset
-export FAKE_WAIT=timeout FAKE_RUNNING=1000 REVIEW_TIMEOUT=1 REVIEW_POLL=1
+export FAKE_WAIT=timeout FAKE_RUNNING=1000 REVIEW_TIMEOUT=1
 run_case on
 check "Hub run still going after the wait is stopped, exit 4" \
-	'[ $RC -eq 4 ] && log_has "^wait --for 2s block-9$" rex && log_has "hub_stop id=agy-1" rex && err_has "still running"'
+	'[ $RC -eq 4 ] && log_has "^wait --for 11s block-9$" rex && log_has "hub_stop id=agy-1" rex && err_has "still running"'
 
 reset
 export FAKE_WAIT=hang

@@ -262,11 +262,10 @@ read commands to `permissions.allow` in `~/.claude/settings.json`, for
 example `"Bash(git diff:*)"`, `"Bash(git log:*)"`, `"Bash(git show:*)"` and
 `"Bash(rg:*)"`. `Read`, `Grep` and `Glob` don't need a rule.
 
-**cursor:** the command-line fallback runs `cursor-agent -p --trust --mode
-ask`. `--mode ask` keeps it read-only. `--trust` is needed for a headless
-run and trusts the folder without asking; the run is on your own checkout.
-A Hub review runs `cursor-agent -p --trust` without `--mode ask`, so set
-Cursor's own permissions to read-only for Hub reviews. Cursor's `-p` can leave a
+**cursor:** a review runs `cursor-agent -p --trust --mode ask`, through Hub
+(`readonly=true`) or the command line. `--mode ask` keeps it read-only.
+`--trust` is needed for a headless run and trusts the folder without asking;
+the run is on your own checkout. Cursor's `-p` can leave a
 `worker-server` process running after it ends; that's Cursor's own
 behaviour.
 
