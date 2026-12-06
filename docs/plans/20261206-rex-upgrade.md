@@ -277,10 +277,10 @@
 
 **Depends on:** Task 9, Task 14
 
-- [ ] parser with `id = "cursor"` and the full interface (`record`, `skip`, `agent_record`, `turns`), modelled on `parsers/opencode.lua`: user messages as prompts with `<user_query>` removed, the `<user_info>` preamble and `system` messages skipped; assistant text as replies; `tool-call`/`tool-result` parts into the log, file edits and shell commands (`Read`, `Grep`, `Shell`, edit tools)
-- [ ] add `"cursor"` to the parser list at `panel.lua:714`
-- [ ] write parser tests: prompt unwrapping, preamble skipped, reply, a shell command with its result, a file edit, and `turns` for the Search Panel
-- [ ] run `rex do "$PWD/rex-sidecar/test.lua"` - must pass
+- [x] parser with `id = "cursor"` and the full interface (`record`, `skip`, `agent_record`, `turns`), modelled on `parsers/opencode.lua`: user messages as prompts with `<user_query>` removed, the `<user_info>` preamble and `system` messages skipped; assistant text as replies; `tool-call`/`tool-result` parts into the log, file edits and shell commands (`Read`, `Grep`, `Shell`, edit tools)
+- [x] add `"cursor"` to the parser list at `panel.lua:714`
+- [x] write parser tests: prompt unwrapping, preamble skipped, reply, a shell command with its result, a file edit, and `turns` for the Search Panel
+- [x] run `rex do "$PWD/rex-sidecar/test.lua"` - must pass
 
 ### Task 16: Crab pond follows events, root status and ports
 

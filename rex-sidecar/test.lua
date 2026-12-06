@@ -1915,6 +1915,77 @@ do
 	equal(ox.last_text.text, "Blue it is.", "opencode reply")
 	equal(P.parsers.opencode.turns({ rex.json.encode(lines[1]), rex.json.encode({ type = "assistant", parts = { { type = "text", text = "Ok" } } }) }, 3)[1], "Ok", "opencode turns")
 end
+-- Cursor: the copy agents/cursor.lua writes, one AI-SDK message per line.
+do
+	local function call(id, name, args)
+		return { type = "tool-call", toolCallId = id, toolName = name, args = args }
+	end
+	local function result(id, name, text)
+		return { type = "tool-result", toolCallId = id, toolName = name, result = text }
+	end
+	local lines = {
+		{ role = "system", content = "You are a coding agent." },
+		{ role = "user", content = "<user_info>\nOS Version: darwin 1\n\nWorkspace Path: /src/cur\n\nShell: zsh\n</user_info>" },
+		{ role = "user", content = { { type = "text", text = "<timestamp>Monday</timestamp>\n<user_query>\nFix the build\n</user_query>" } } },
+		{ role = "assistant", content = {
+			{ type = "reasoning", text = "thinking" },
+			{ type = "text", text = "Looking." },
+			call("c1", "Shell", { command = "make test", description = "Run tests" }),
+			call("c2", "Shell", { command = "go vet ./...", description = "Vet" }),
+			call("c3", "Read", { path = "src/a.go" }),
+			call("c4", "Grep", { pattern = "TODO" }),
+		} },
+		{ role = "tool", content = {
+			result("c1", "Shell", "Exit code: 0\n\nCommand output:\n\n```\nok\n```\n\nCommand completed in 5 ms."),
+			result("c2", "Shell", "Exit code: 1\n\nCommand output:\n\n```\nvet: bad thing\nmore\n```\n\nCommand completed in 9 ms."),
+			result("c3", "Read", "     1|package a"),
+			result("c4", "Grep", "a.go:1"),
+		} },
+		{ role = "assistant", content = {
+			call("c5", "StrReplace", { path = "/src/cur/a.go", old_string = "old", new_string = "new" }),
+			call("c6", "Write", { path = "b.md", contents = "x\ny\n" }),
+		} },
+		{ role = "tool", content = { result("c5", "StrReplace", "ok"), result("c6", "Write", "ok") } },
+		{ role = "assistant", content = { { type = "text", text = "Fixed the build." } } },
+	}
+	local cx = P.new_state("cursor")
+	for _, r in ipairs(lines) do
+		P.record(cx, r)
+	end
+	equal(#cx.prompts, 1, "cursor's preamble and system message aren't prompts")
+	equal(cx.prompts[1].text, "Fix the build", "cursor prompt without <user_query>")
+	equal(cx.root, "/src/cur", "cursor's workspace from the preamble")
+	equal(cx.last_text.text, "Fixed the build.", "cursor reply")
+	equal(cx.tests[1].command .. " " .. tostring(cx.tests[1].ok), "make test true", "a cursor shell command with its result")
+	equal(cx.failures[1].command .. " | " .. cx.failures[1].error, "go vet ./... | vet: bad thing", "a failed cursor command")
+	local cf = cx.turn.files["/src/cur/a.go"]
+	equal(cf.added .. " " .. cf.removed, "1 1", "cursor's edit as hunks")
+	equal(cx.turn.files["/src/cur/b.md"].created, true, "a written file, against the workspace")
+	equal(cx.turn.edits, 2, "cursor edits")
+	equal(next(cx.tools), nil, "every cursor call has its result")
+	local cursor_log = {}
+	for _, e in ipairs(cx.log) do
+		cursor_log[#cursor_log + 1] = e.text
+	end
+	has(table.concat(cursor_log, "\n"), "read src/a.go", "cursor's read in the log")
+	has(table.concat(cursor_log, "\n"), "grep TODO", "cursor's grep in the log")
+	has(table.concat(cursor_log, "\n"), "Edit → a.go", "cursor's edit in the log")
+	local cur_out = P.info_lines(cx, 60, { now = os.time() })
+	has(table.concat(cur_out, "\n"), "38;2;13;148;136m", "cursor uses its own palette")
+	has(plain(cur_out), "failed commands 1", "the cursor panel renders without timestamps")
+	P.record(cx, { role = "user", content = "[Previous conversation summary]: earlier work" })
+	equal(#cx.prompts .. " " .. cx.compactions, "1 1", "a summary is a compaction, not a prompt")
+	local raw = {}
+	for _, r in ipairs(lines) do
+		raw[#raw + 1] = rex.json.encode(r)
+	end
+	raw[#raw + 1] = rex.json.encode({ role = "user", content = "[Previous conversation summary]: earlier work" })
+	raw[#raw + 1] = rex.json.encode({ role = "user", content = { { type = "text", text = "<user_query>again</user_query>" } } })
+	raw[#raw + 1] = rex.json.encode({ role = "assistant", content = { { type = "text", text = "Done again." } } })
+	local turns = P.parsers.cursor.turns(raw, 5)
+	equal(#turns .. " " .. turns[1] .. " | " .. turns[2], "2 Done again. | Fixed the build.", "cursor turns")
+	equal(P.parsers.cursor.turns(raw, 1)[1], "Done again.", "cursor turns, limited")
+end
 -- The Tasks tab, on made-up tasks, with its state file beside the throwaway
 -- settings.json. No provider runs: the writes stay queued.
 do
