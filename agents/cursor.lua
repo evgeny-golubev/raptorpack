@@ -146,9 +146,9 @@ return function(U)
 		if not f then
 			return nil
 		end
-		f:write(table.concat(lines, "\n"), #lines > 0 and "\n" or "")
-		f:close()
-		if not os.rename(tmp, path) then
+		local wrote = f:write(table.concat(lines, "\n"), #lines > 0 and "\n" or "")
+		local closed = f:close()
+		if not (wrote and closed) or not os.rename(tmp, path) then
 			os.remove(tmp)
 			return nil
 		end
