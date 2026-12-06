@@ -78,11 +78,11 @@
 
 **Depends on:** Task 1
 
-- [ ] `unset OSC7577_TOKEN` before starting the agent, so Rex never resumes a Hub agent outside the Hub
-- [ ] pass a short label (`core.hub_label`) to the wrapper as a new argument from `init.lua`; the wrapper reports an OSC 7501 child record to the terminal (never into the tee'd output): `state=working:id=hub:app=rex-hub:msg=<base64 label>` at start, `done` or `error` (including the watchdog's timeout path) just before it records the exit; a failed terminal write never changes the run's result
-- [ ] just before it exits, the wrapper runs `rex do hub_status id=<run>` (ignoring failures) so the Hub notices the end without anyone polling (used by Task 5)
-- [ ] write `rex-hub/test-wrapper.sh`: a fake agent and a fake `rex` on PATH; check the token is unset in the child, the OSC lines go to the terminal and not into the output file, the exit is recorded for success, failure and timeout, and the `hub_status` poke happens
-- [ ] run `sh rex-hub/test-wrapper.sh && rex do "$PWD/rex-hub/test.lua"` - must pass
+- [x] `unset OSC7577_TOKEN` before starting the agent, so Rex never resumes a Hub agent outside the Hub
+- [x] pass a short label (`core.hub_label`) to the wrapper as a new argument from `init.lua`; the wrapper reports an OSC 7501 child record to the terminal (never into the tee'd output): `state=working:id=hub:app=rex-hub:msg=<base64 label>` at start, `done` or `error` (including the watchdog's timeout path) just before it records the exit; a failed terminal write never changes the run's result
+- [x] just before it exits, the wrapper runs `rex do hub_status id=<run>` (ignoring failures) so the Hub notices the end without anyone polling (used by Task 5)
+- [x] write `rex-hub/test-wrapper.sh`: a fake agent and a fake `rex` on PATH; check the token is unset in the child, the OSC lines go to the terminal and not into the output file, the exit is recorded for success, failure and timeout, and the `hub_status` poke happens
+- [x] run `sh rex-hub/test-wrapper.sh && rex do "$PWD/rex-hub/test.lua"` - must pass
 
 ### Task 3: Hub status shows what an agent waits for
 
@@ -187,11 +187,11 @@
 
 **Depends on:** none
 
-- [ ] `agents/cursor.lua`: `id = "cursor"`, `name = "Cursor"`, a theme distinct from the other five, `matches` (program name `cursor-agent` or `agent`), `subagents` returning `{}`
-- [ ] `session(pane)`: a `--resume <chatId>` from the process arguments (`U.args(pid)`, as `opencode.lua` does) wins; otherwise the newest chat in `~/.cursor/chats/<md5 of pane.cwd>/` with `createdAt` at or after the process start that no other live Cursor pane in the same folder already holds (else nil); meta from hex JSON, `model` from `lastUsedModel`, `name`
-- [ ] transcript copy in root-blob order to `~/.config/rex/state/cursor/<chatId>.jsonl`, refreshed when `store.db`/`store.db-wal` change; return nil (never raise) when `sqlite3` fails, the folder or meta is missing, or the root blob doesn't parse
-- [ ] load it in `agents/init.lua` (`A.cursor`, `A.list`, `A.by_id`); write tests with fixture `store.db` files built by `sqlite3` in a temp folder (removed afterwards): matching by both names and not by `cursor`; new chat found; a resumed older chat found from `--resume`; older chats skipped; two panes in one folder don't share a chat; transcript in root order; broken root blob or missing folder gives nil
-- [ ] run `rex do "$PWD/agents/test.lua"` - must pass
+- [x] `agents/cursor.lua`: `id = "cursor"`, `name = "Cursor"`, a theme distinct from the other five, `matches` (program name `cursor-agent` or `agent`), `subagents` returning `{}`
+- [x] `session(pane)`: a `--resume <chatId>` from the process arguments (`U.args(pid)`, as `opencode.lua` does) wins; otherwise the newest chat in `~/.cursor/chats/<md5 of pane.cwd>/` with `createdAt` at or after the process start that no other live Cursor pane in the same folder already holds (else nil); meta from hex JSON, `model` from `lastUsedModel`, `name`
+- [x] transcript copy in root-blob order to `~/.config/rex/state/cursor/<chatId>.jsonl`, refreshed when `store.db`/`store.db-wal` change; return nil (never raise) when `sqlite3` fails, the folder or meta is missing, or the root blob doesn't parse
+- [x] load it in `agents/init.lua` (`A.cursor`, `A.list`, `A.by_id`); write tests with fixture `store.db` files built by `sqlite3` in a temp folder (removed afterwards): matching by both names and not by `cursor`; new chat found; a resumed older chat found from `--resume`; older chats skipped; two panes in one folder don't share a chat; transcript in root order; broken root blob or missing folder gives nil
+- [x] run `rex do "$PWD/agents/test.lua"` - must pass
 
 ### Task 10: Pi reports its status to Rex
 
@@ -345,10 +345,10 @@
 
 **Depends on:** Task 19
 
-- [ ] handle `terminal.program_resume_changed`: on `report` with a trusted, chosen record mark the pane native at once; on `rejected` or `untrusted_reason` stop retrying and log the reason; on `clear` and `owner_exited` drop the pane's native state so the typing fallback applies again; on `rules_changed` save again
-- [ ] keep one retry for reports that send no event (ignored reports); replace the "Rex says nothing back" comment
-- [ ] write tests for each reason, including that the typing fallback works again after `clear`
-- [ ] run `rex do "$PWD/rex-resume/test.lua"` - must pass
+- [x] handle `terminal.program_resume_changed`: on `report` with a trusted, chosen record mark the pane native at once; on `rejected` or `untrusted_reason` stop retrying and log the reason; on `clear` and `owner_exited` drop the pane's native state so the typing fallback applies again; on `rules_changed` save again
+- [x] keep one retry for reports that send no event (ignored reports); replace the "Rex says nothing back" comment
+- [x] write tests for each reason, including that the typing fallback works again after `clear`
+- [x] run `rex do "$PWD/rex-resume/test.lua"` - must pass
 
 ### Task 21: Cursor in rex-resume
 
