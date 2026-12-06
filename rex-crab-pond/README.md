@@ -3,7 +3,7 @@
 **Everything running in your tab, as a pond of pixel crabs.** Glance down and
 you know who's thinking, who's building, and who just caught fire.
 
-- **One crab per thing:** each Claude, Codex, agy, Pi or OpenCode, subagent, background job and
+- **One crab per thing:** each Claude, Codex, agy, Pi, OpenCode or Cursor, subagent, background job and
   program in the tab's other panes.
 - **Read it at a glance:** colour shows the kind of program, the hat shows its
   job, movement shows its state, and a failed command sets it on fire.
@@ -56,8 +56,8 @@ the tab get crabs of their own.
 
 An agent crab's body and title run through its agent's colours, the same ones
 the sidecar uses: Claude from terracotta to soft clay, Codex from blue to
-indigo, agy through Google's four colours, Pi from pink to orchid, and
-OpenCode from slate to silver. Subagents get the agent's lighter colour.
+indigo, agy through Google's four colours, Pi from pink to orchid,
+OpenCode from slate to silver, and Cursor from deep teal to seafoam. Subagents get the agent's lighter colour.
 
 A Claude's outfit shows its model and effort:
 
@@ -86,6 +86,9 @@ Each pi-subagents run gets a light pink crab of its own.
 
 An OpenCode crab is dressed by its model's variant (high, low)
 as a Codex is. Its subagents, OpenCode's child sessions, get lighter crabs.
+
+A Cursor (`cursor-agent`) crab is named after its chat and shows its model.
+Cursor reports no effort, so it wears the robot outfit. It has no subagents.
 
 Agents are found by program name, in any case: `claude`, `Claude` and
 `CLAUDE` all count. The details come from [`../agents/`](../agents/README.md).
@@ -133,9 +136,9 @@ panes, are coloured by what the program does:
 | Blue | Editor | Sunglasses and a screen | nvim, vim, helix, emacs, nano, zed |
 | Red | Git | Flag | git, gh, lazygit, tig, jj |
 | Yellow | Build or test | Hard hat and wrench | go, cargo, make, npm, bun, node, python, pytest, xcodebuild |
-| Violet | Server | Server rack | docker, kubectl, psql, redis, nginx, terraform |
+| Violet | Server | Server rack | docker, kubectl, psql, redis, nginx, terraform, and any pane listening on a port |
 | Purple | Remote | Diving mask | ssh, mosh, scp, rsync, tailscale |
-| Teal | Agent CLI | Robot antenna | gemini, aider, goose, and codex, agy, pi or opencode when their session isn't found |
+| Teal | Agent CLI | Robot antenna | gemini, aider, goose, and codex, agy, pi, opencode or cursor-agent when their session isn't found |
 | Green | Anything else | None | |
 | Grey | Shell | Nightcap | zsh, bash, fish |
 
@@ -143,8 +146,13 @@ A build crab's hard hat takes its program's brand colour: gopher blue for
 `go`, Python blue for `python`, npm red for `npm`. Its body stays yellow. The
 full list is in `pond.lua` (`program_accents`).
 
+A pane Rex reports a listening TCP port for is a server crab, whatever runs
+in it, and shows the port, such as `:3000`, in place of its folder. Rex can
+take from seconds to a minute or two to notice a new port. Panes without a
+reported port are matched by the program names above.
+
 Codex runs its commands under its app-server, not its own process. So a Codex
-has no background shell crabs. agy, Pi and OpenCode have no background job
+has no background shell crabs. agy, Pi, OpenCode and Cursor have no background job
 crabs either; programs in separate panes still appear. See [adapter limits](../agents/README.md).
 
 ## Where the data comes from
@@ -166,6 +174,10 @@ crabs either; programs in separate panes still appear. See [adapter limits](../a
     [Pi extension](../agents/README.md#pi) adds exact session matching and
     thinking-level outfits.
   - **OpenCode:** read from OpenCode 2.x's SQLite database, with no extra setup.
+  - **Cursor:** read from its chat databases in `~/.cursor/chats/`, with no
+    extra setup. A new pane has no chat until your first prompt.
+- **Ports** come from Rex: the terminal's `ports` and its
+  `terminal.ports_changed` event.
 - **Subagent uptimes** come from the start of their transcripts.
 
 Nothing is sent anywhere.
@@ -173,7 +185,7 @@ Nothing is sent anywhere.
 ## Install
 
 Requires macOS, Rex and the CLI for the agent you use. Claude Code is optional
-for Codex, agy, Pi or OpenCode panes. Follow the [repository install guide](../README.md#install),
+for Codex, agy, Pi, OpenCode or Cursor panes. Follow the [repository install guide](../README.md#install),
 keeping `agents/` beside this folder under `~/.config/rex/extensions/`, and add
 this line to `~/.config/rex/init.lua`:
 
@@ -185,7 +197,7 @@ Run `rex config reload`.
 
 ### Agent setup
 
-The pond opens for all five agents without extra configuration. Optional
+The pond opens for all six agents without extra configuration. Optional
 per-agent setup unlocks outfits and exact session tracking:
 
 | Agent | Optional setup for rex-crab-pond | What it adds |
@@ -195,9 +207,11 @@ per-agent setup unlocks outfits and exact session tracking:
 | **Antigravity CLI (`agy`)** | Configure `agy-statusline.sh` (`jq`). [Setup →](../agents/README.md#antigravity-cli-agy) | Effort outfits for models without an effort suffix in their ID |
 | **Pi** | Link `pi-rex-status.ts` into Pi's extensions. [Setup →](../agents/README.md#pi) | Exact session matching (including `--session` / `/resume`) and thinking-level outfits |
 | **OpenCode** | None | Model variant outfits and subagent crabs work out of the box (OpenCode 2.x). [Details →](../agents/README.md#opencode) |
+| **Cursor** | None | Chat name and model work out of the box. [Details →](../agents/README.md#cursor) |
 
-To load a changed `watcher.lua`, stop the running watcher first. The crab panes
-reopen with the new `pond.lua`:
+`rex config reload` doesn't restart the watcher: the new copy quits while
+the old one runs. To load a changed `watcher.lua`, stop the running watcher
+first, or restart Rex Server. The crab panes reopen with the new `pond.lua`:
 
 ```sh
 pkill -f 'rex-crab-pond/watcher\.lua'; rex config reload
@@ -211,12 +225,12 @@ are now named `rex_crab_pond_toggle` and `rex_crab_pond_auto_show`.
 
 | Action | What it does |
 | --- | --- |
-| Toggle Crabs Pane | Opens the pane in the focused tab, with or without an agent in it, or closes the one it has |
-| Disable / Enable Crabs Pane Auto-Show | Whether the pane opens by itself when an agent starts in a tab. On by default |
+| Toggle Crabs Pane | Opens the pane in the focused tab, with or without an agent in it, or closes the one it has. A pane it opens in an agent's tab still closes after the tab's last agent |
+| Crabs Pane Auto-Show | Asks On or Off: whether the pane opens by itself when an agent starts in a tab. On by default. From the CLI: `rex do rex_crab_pond_auto_show on=false` |
 
-The palette shows whichever of Disable and Enable applies. The choice is saved
-as `{"auto_show": false}` in `rex-crab-pond/settings.json`, which git ignores.
-It applies to tabs where an agent starts from then on; open panes stay. To
+The choice is saved as `{"auto_show": false}` in `rex-crab-pond/settings.json`,
+which git ignores, with no config reload. It applies to tabs where an agent
+starts from then on; open panes stay. To
 bind a key, use `rex.bind` with `rex_crab_pond_toggle` or `rex_crab_pond_auto_show`.
 
 ## Behavior
@@ -232,7 +246,8 @@ bind a key, use `rex.bind` with `rex_crab_pond_toggle` or `rex_crab_pond_auto_sh
 - When the watcher starts, it replaces leftover crab panes with new ones.
 - A pond in a tab you aren't looking at stops drawing and checking programs,
   and a visible one skips frames where nothing moved, so ponds cost little
-  CPU.
+  CPU. It looks again soon after Rex reports a change: a pane's size,
+  program, status or ports, or the tab you're on.
 - rex-resume doesn't save crab panes. They come back with the resumed agent.
 - Watcher errors go to `~/.config/rex/state/rex-crab-pond.log`. The pane shows
   its own errors.
@@ -252,7 +267,7 @@ Clawd, Claude Code's mascot by Anthropic.
 | A Codex crab has the wrong title | Give threads in the same folder distinct names; see [Codex discovery](../agents/README.md#codex). |
 | An OpenCode crab shows as a generic agent crab | Send the first prompt and check that OpenCode 2.x's database exists; see [OpenCode discovery](../agents/README.md#opencode). |
 | A crab says `+N` | More crabs exist than fit in the pane. Make it taller to show more rows. |
-| Updated art or watcher code does not appear | Run the watcher restart command under Install so the crab panes reopen. |
+| Updated art or watcher code does not appear | Run the watcher restart command under Install, or restart Rex Server, so the crab panes reopen. |
 
 Inspect watcher errors with `tail -n 50 ~/.config/rex/state/rex-crab-pond.log`.
 Pane errors appear in the pane itself. See [uninstall](../README.md#uninstall)
@@ -263,7 +278,7 @@ to disable the pond while preserving its settings.
 | File | What it does |
 | --- | --- |
 | `init.lua` | Starts the watcher and defines the palette actions |
-| `settings.lua` | Reads and writes `settings.json`, and passes Toggle requests to the watcher through `toggle-request.json` |
+| `settings.lua` | Reads and writes `settings.json`, and finds where a crab pane goes in a tab |
 | `watcher.lua` | Opens and closes the panes |
 | `pond.lua` | Runs in each pane: finds what runs, lays out and draws the crabs. Finds each agent's session through [`../agents/`](../agents/README.md) |
 | `sprites.lua` | The pixel art |

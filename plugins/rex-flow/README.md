@@ -68,8 +68,8 @@ Change them in `/config`, under the plugin's options.
 
 | Setting | Values | Default | What it does |
 | --- | --- | --- | --- |
-| `reviewer` | `agy`, `codex`, `claude`, `pi`, `opencode` | `agy` | The agent that runs external reviews, and the first agent in a council |
-| `third_opinion` | `off`, `agy`, `codex`, `claude`, `pi`, `opencode` | `off` | A second external agent that reviews alongside `reviewer`, at the same time, so you get three opinions with Claude's. It also joins councils |
+| `reviewer` | `agy`, `codex`, `claude`, `pi`, `opencode`, `cursor` | `agy` | The agent that runs external reviews, and the first agent in a council |
+| `third_opinion` | `off`, `agy`, `codex`, `claude`, `pi`, `opencode`, `cursor` | `off` | A second external agent that reviews alongside `reviewer`, at the same time, so you get three opinions with Claude's. It also joins councils |
 | `use_hub` | `auto`, `on`, `off` | `auto` | `auto` uses a Hub pane when Hub is there, else the agent's CLI. `on` requires Hub. `off` always uses the CLI. Councils follow it too |
 
 ## Skills
@@ -96,7 +96,9 @@ edit the plan, or stop. Only the plan file is committed.
 Runs a plan's tasks with `task-worker` subagents. Tasks whose dependencies
 are done and whose files don't overlap run in parallel, as one wave. Each
 task that passes the tests is committed on its own as `<type>: <task title>`.
-A failed task gets one retry; a second failure stops the run.
+A failed task gets one retry; a second failure stops the run. Inside Rex,
+the tests run in a split beside Claude that you can watch, zoomed in when
+they fail.
 
 On the default branch it first makes a branch named after the plan, or a
 worktree if you ask for one. The plan's checkboxes are the only state:
@@ -165,20 +167,24 @@ With Hub (see `use_hub`), each agent runs as a live session in the
 sidecar's **Session → HUB** box, where you can watch it or step in, and
 gets each round typed in. Without Hub, each round runs the agent's CLI once
 on the same files. When an agent can't write its answer file (`codex exec`,
-or `agy -p` and `claude -p` under the read-only rules below),
+`cursor-agent --mode ask`, or `agy -p` and `claude -p` under the read-only
+rules below),
 [`scripts/council.sh`](scripts/council.sh) keeps what it prints as its
 answer.
 
 A round waits up to 600 seconds (`COUNCIL_TIMEOUT`), checking every 5
-seconds (`COUNCIL_POLL`). When an agent times out in Hub, Claude reads its
-screen and asks you to answer any prompt there; otherwise it nudges the
-agent once. One that times out again or dies is left out. When no agent
+seconds (`COUNCIL_POLL`). A Hub agent that tells Rex it waits for you, such
+as Claude Code on a permission prompt, is reported at once: Claude reads its
+screen and tells you which session to open, then waits for the rest. When an
+agent times out in Hub, Claude reads its screen and asks you to answer any
+prompt there; otherwise it nudges the agent once. One that times out again or dies is left out. When no agent
 takes part, Claude answers from its own research and says so.
 
-With Hub, the first council in a folder codex doesn't trust yet stops on
-codex's "Trust this folder?" screen. Open its session in **Session → HUB**
-and answer once; codex saves it. Until then the round waits the full
-timeout before Claude reads the screen and tells you.
+With Hub, the first council in a folder codex, Claude or Cursor doesn't
+trust yet stops on that agent's folder-trust question. Open its session in
+**Session → HUB** and answer once; the agent saves it. Codex and Cursor
+don't tell Rex they wait, so for them the round waits the full timeout
+before Claude reads the screen and tells you.
 
 ## External reviews
 
@@ -193,7 +199,11 @@ reviewer reads the code itself.
   `rex do hub_status` answers. A failed or stopped Hub run falls back to the
   CLI once.
 - **Elsewhere, or with `use_hub=off`:** the agent's CLI in print mode:
-  `agy -p`, `codex exec`, `claude -p`, `pi -p` or `opencode run`.
+  `agy -p`, `codex exec`, `claude -p`, `pi -p`, `opencode run` or
+  `cursor-agent -p --trust --mode ask`.
+
+With Hub, `review-with.sh` waits for the run with `rex wait` instead of
+polling it.
 
 **Third opinion.** With `third_opinion` set to an agent other than
 `reviewer`, each skill runs the script twice at once, once per agent, and
@@ -211,7 +221,7 @@ The skill goes on with Claude's reviews.
 | --- | --- |
 | 0 | Review printed |
 | 1 | Wrong arguments, or the prompt file can't be read |
-| 2 | The agent isn't installed, or isn't one of the five |
+| 2 | The agent isn't installed, or isn't one of the six (`cursor` must be installed as `cursor-agent`) |
 | 3 | Hub failed with `use_hub=on` |
 | 4 | Timed out |
 | 5 | The agent failed, gave empty output, or gave no `CRITICAL`, `MAJOR`, `MINOR` or `NO ISSUES FOUND` |
@@ -251,6 +261,14 @@ add.
 read commands to `permissions.allow` in `~/.claude/settings.json`, for
 example `"Bash(git diff:*)"`, `"Bash(git log:*)"`, `"Bash(git show:*)"` and
 `"Bash(rg:*)"`. `Read`, `Grep` and `Glob` don't need a rule.
+
+**cursor:** the command-line fallback runs `cursor-agent -p --trust --mode
+ask`. `--mode ask` keeps it read-only. `--trust` is needed for a headless
+run and trusts the folder without asking; the run is on your own checkout.
+A Hub review runs `cursor-agent -p --trust` without `--mode ask`, so set
+Cursor's own permissions to read-only for Hub reviews. Cursor's `-p` can leave a
+`worker-server` process running after it ends; that's Cursor's own
+behaviour.
 
 **pi** and **opencode:** set read-only access the way each agent's own docs
 describe.

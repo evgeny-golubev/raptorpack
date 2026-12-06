@@ -401,10 +401,10 @@
 
 **Depends on:** Task 23
 
-- [ ] Cursor: `agents/README.md` intro count, What ships, Setup at a glance and its own section (how the session and transcript are found, the format caveat); Cursor rows in every agent table; the rex-hub skill, its plugin.json and the marketplace description list Cursor (run as `cursor-agent`); rex-flow README reviewer/third-opinion values, fallback table and council section
-- [ ] Hub: palette and key use, `agent_state` in `hub_status`, the unread mark, the minimum Rex version (1.0.2) for `input`; rex-flow: councils report blocked agents at once
-- [ ] sidecar: the new toggle and settings prompts, `view-settings` gone, links open on your device, and a tip to turn on Rex's Program Activity notifications; crab pond: ports and the new toggle; resume: detect rules, the `pi_file` rule and Rex's answer
-- [ ] root README: Rex version requirement and the new features in the extension and skill summaries
+- [x] Cursor: `agents/README.md` intro count, What ships, Setup at a glance and its own section (how the session and transcript are found, the format caveat); Cursor rows in every agent table; the rex-hub skill, its plugin.json and the marketplace description list Cursor (run as `cursor-agent`); rex-flow README reviewer/third-opinion values, fallback table and council section
+- [x] Hub: palette and key use, `agent_state` in `hub_status`, the unread mark, the minimum Rex version (1.0.2) for `input`; rex-flow: councils report blocked agents at once
+- [x] sidecar: the new toggle and settings prompts, `view-settings` gone, links open on your device, and a tip to turn on Rex's Program Activity notifications; crab pond: ports and the new toggle; resume: detect rules, the `pi_file` rule and Rex's answer
+- [x] root README: Rex version requirement and the new features in the extension and skill summaries
 
 ### Task 25: Sweep the Rex Lua concat bug
 

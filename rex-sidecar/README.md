@@ -14,12 +14,12 @@ pane opens by itself.
   titled and one click away. The Search Panel finds the rest.
 - **Tasks** and **Reminders**: the day's work from Google Tasks or
   Apple Reminders. The agent can report a task done, and you confirm it.
-- **Works with Claude Code, Codex, agy** (the [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)), **Pi and OpenCode**. A `Sidecar: <folder>` pane opens to the
+- **Works with Claude Code, Codex, agy** (the [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)), **Pi, OpenCode and Cursor** (`cursor-agent`). A `Sidecar: <folder>` pane opens to the
   right of every agent pane and closes when the agent exits.
 
 **Once installed:** add `require("extensions.rex-sidecar")` to
 `~/.config/rex/init.lua`, run `rex config reload`, and start `claude`, `codex`,
-`agy`, `pi` or `opencode` in a tab. [Full install →](#install)
+`agy`, `pi`, `opencode` or `cursor-agent` in a tab. [Full install →](#install)
 
 **On this page:** [Changes](#changes) · [Session](#session) · [Artifacts](#artifacts) ·
 [Dashboard](#dashboard) · [Search Panel](#search-panel) · [Task tabs](#task-tabs) ·
@@ -32,9 +32,9 @@ pane opens by itself.
 If you use Claude Code, turn off its own diff panel with
 `"diffSidebarOpen": false` in `~/.claude.json`.
 
-The Changes and Artifacts tabs work with all five agents. Session only shows
-fields the agent records: Codex, agy, Pi and OpenCode have no GATE approval
-history or per-pane background process list. See the
+The Changes and Artifacts tabs work with all six agents. Session only shows
+fields the agent records: Codex, agy, Pi, OpenCode and Cursor have no GATE
+approval history or per-pane background process list. See the
 [agent compatibility table](../README.md#agent-compatibility) and
 [adapter details](../agents/README.md).
 
@@ -49,7 +49,8 @@ The main and turn boxes, the title and the effort bar take the agent's
 colours. Claude runs from terracotta to soft clay, with clay subagents.
 Codex runs from blue to indigo, with periwinkle subagents. agy runs through Google's four colours,
 with light blue subagents. Pi runs from pink to orchid, with blush
-subagents. OpenCode runs from slate to silver, with misty subagents. The
+subagents. OpenCode runs from slate to silver, with misty subagents. Cursor
+runs from teal to seafoam. The
 crab pond uses the same colours, from each adapter's `theme` in
 [`../agents/`](../agents/README.md).
 
@@ -94,8 +95,9 @@ now** or **Don't ask again**. The install runs in a float, so you see it. Run
 saved in `settings.json`, per repository.
 
 **Limits.** Last Turn depends on recorded edit tools: Claude's Edit and Write,
-Codex's file-change events, agy's file-edit calls, Pi's edit and write, or
-OpenCode's edit, patch and write. A file changed only
+Codex's file-change events, agy's file-edit calls, Pi's edit and write,
+OpenCode's edit, patch and write, or Cursor's Write, Edit, StrReplace and
+Delete. A file changed only
 through a shell command (`sed`, a formatter) may not show there; use
 Uncommitted to see git changes. Outside a git repository, Last Turn is the
 only scope. An agent update that changes its transcript format can empty
@@ -117,12 +119,13 @@ Session opens first. Its top line shows the time and date, such as
 | **PROCESSES** | Claude's background tasks running right now, newest first, as Claude Code's own list shows them: a monitor by its description, a shell by its command. Green for a shell, blue for a monitor, with how long it has run. A task that polls a Hub run with `rex do hub_…` is left out, since the HUB box shows that run. Hidden while none run |
 | **OPEN** | Questions and plans waiting for your answer, questions at the end of Claude's last reply, and unfinished tasks |
 | **Receipt** | The running turn, or the last one: how long it took, the agents it started, its edits and errors. Then tests and failed commands; click either to list the latest 8. A command counts as a test when it's `pytest`, `npm test`, `go test`, or a script named test or spec |
-| **LOG** | What the agent did, for all five agents. Each row has an icon and a colour for its kind; see [The log](#the-log). Times are `HH:MM`, shown once per minute. It fills the space below the other boxes, or a screen of its own when they fill the screen |
+| **LOG** | What the agent did, for all six agents. Each row has an icon and a colour for its kind; see [The log](#the-log). Times are `HH:MM`, shown once per minute. It fills the space below the other boxes, or a screen of its own when they fill the screen |
 
 - Context and usage limits depend on the agent: Claude Code and agy need their
   optional status line setup; Pi needs its extension for context % (no usage
   limits); Codex reads limits from its rollouts with no setup; OpenCode reads
-  context from its cache with no setup (no usage limits). See
+  context from its cache with no setup (no usage limits); Cursor records
+  neither. See
   [Agent setup](#agent-setup).
 - A background task stays listed until the transcript says it ended, a
   monitor's timeout passes, or no shell of Claude's that started with it is
@@ -175,7 +178,9 @@ calls doesn't count. **Search Panel**, pinned at the top, opens the
 
 **Opening.** Click a row to open it, as `Enter` does in the Search Panel. A
 file or image opens in the viewer in a float: documents and pictures in leaf
-when it's installed, code at its line with `bat`. A link opens in your browser.
+when it's installed, code at its line with `bat`. A link opens in the browser
+of the device you use Rex on, through the Rex app; with no app attached, it
+opens on this Mac with `open`.
 
 **What's listed.**
 
@@ -217,8 +222,10 @@ like the Session tab's main box, in that agent's colours:
 
 - **State** comes from the [program status](https://www.superlogical.com/rex/docs/build/program-status)
   the agent reports to Rex: needs you, failed, working, done or idle, in that
-  order, and in each state the agent that reported last comes first. An agent that reports nothing is working or idle, as its session
-  says. The second line is what it said it's doing or waiting for, and the
+  order. The pane's main report counts, raised to needs you or failed when
+  any of its reports says so, and in each state the agent that reported last
+  comes first. An agent that reports nothing is working or idle, as its
+  session says. The second line is what it said it's doing or waiting for, and the
   time on the right is when it said so.
 - **Model, effort, context and folder** come from the agent's session. The
   effort and context gauges are the Session tab's: the context is green under
@@ -283,19 +290,20 @@ before.
 
 ### Editor
 
-**Rex View: Set Editor** asks for the command `Ctrl+E` runs, such as `nvim`,
+**Rex View: Set Editor** asks, in Rex's prompt, for the command `Ctrl+E` runs, such as `nvim`,
 `code -w` or `subl -w`. The file is added at the end. Without one, it uses
-`$VISUAL`, then `$EDITOR`, then `vim`. It's saved as `"editor"` in
-`settings.json`.
+`$VISUAL`, then `$EDITOR`, then `vim`; leave it empty to go back to that. It's
+saved as `"editor"` in `settings.json`.
 
 ### Link patterns
 
 A link pattern turns text in a reply into a link, such as a Jira key or a pull
 request number. There are none until you add some.
 
-**Rex View: Edit Link Patterns** lists them by folder. `Enter` edits one,
-`Ctrl+A` adds one, and `Ctrl+D` deletes one. A new one starts with the folder
-of the tab's agent. They're saved in `settings.json`: the folder, then a
+**Rex View: Edit Link Patterns** lists them in Rex's picker, each with its
+folder. Pick **Add…**, or type a pattern, to add one; pick a pattern to edit
+or remove it. Rex then asks for the pattern, the link and the folder. A new
+one starts with the folder of the tab's agent. They're saved in `settings.json`: the folder, then a
 [Lua pattern](https://www.lua.org/manual/5.1/manual.html#5.4.1), then the link
 the match is added to.
 
@@ -766,34 +774,40 @@ unlock extra Session fields or improve session matching:
 | **Antigravity CLI (`agy`)** | Configure `agy-statusline.sh` (`jq`). [Setup →](../agents/README.md#antigravity-cli-agy) | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
 | **Pi** | Link `pi-rex-status.ts` into Pi's extensions. [Setup →](../agents/README.md#pi) | Exact session matching (including `--session` / `/resume`), context % and thinking level |
 | **OpenCode** | None | Works out of the box with OpenCode 2.x. [Details →](../agents/README.md#opencode) |
+| **Cursor** | None | Works out of the box. [Details →](../agents/README.md#cursor) |
 
 See [dependencies by feature](../README.md#dependencies-by-feature)
 for optional diff, Markdown and search tools.
 
 This isn't a native Rex extension format: a config module starts a separate,
-event-driven `rex do` watcher. To load a changed `watcher.lua`, stop the
-running watcher first:
+event-driven `rex do` watcher. `rex config reload` doesn't restart it: the
+new copy quits while the old one runs. To load a changed `watcher.lua`, stop
+the running watcher first, or restart Rex Server:
 
 ```sh
 pkill -f 'rex-sidecar/watcher\.lua'; rex config reload
 ```
 
+**Tip:** for a notification when an agent needs you, turn on notifications
+in Rex's Settings → Program Activity. Rex sends them from the same program
+status the Dashboard shows.
+
 ## Palette actions
 
 | Action | What it does |
 | --- | --- |
-| Toggle Sidecar Pane | Opens the pane beside the focused supported agent, or another agent in the tab that has none; closes it when the focused agent has one or the sidecar itself is focused |
-| Disable / Enable Sidecar Pane Auto-Show | Whether a pane opens by itself when a supported agent starts. On by default |
+| Toggle Sidecar Pane | Opens the pane beside the focused supported agent, or the first agent in the tab; closes it when that agent has one or the sidecar itself is focused |
+| Sidecar Pane Auto-Show | Asks On or Off: whether a pane opens by itself when a supported agent starts. On by default. From the CLI: `rex do rex_sidecar_auto_show on=false` |
 | Agent Dashboard | Opens or closes the [Dashboard](#dashboard) in a float; also `Cmd+Ctrl+Alt+Shift+D` |
 | Rex View: Search Panel | The [Search Panel](#search-panel); also `Cmd+Ctrl+Alt+Shift+O` |
-| Rex View: Set Editor | The command that [edits files](#editor) |
-| Rex View: Edit Link Patterns | Adds, edits and deletes [link patterns](#link-patterns) |
+| Rex View: Set Editor | The command that [edits files](#editor), from the palette or a key |
+| Rex View: Edit Link Patterns | Adds, edits and removes [link patterns](#link-patterns), from the palette or a key |
 | Rex View: Install leaf | Installs [leaf](https://leaf.dipxsy.app) with Homebrew, for diffs, Markdown and pictures |
 | Tasks: List Open Tasks, Add Task, Report Task Done | The [task actions](#task-actions) |
 
 - Auto-show is saved as `{"auto_show": false}` in `settings.json`. It applies
-  from the next agent that starts; open panes stay. The palette shows
-  whichever of Disable and Enable applies.
+  from the next agent that starts; open panes stay. No config reload is
+  needed.
 - To bind keys with `rex.bind`, the action names are `rex_sidecar_toggle`,
   `rex_sidecar_auto_show`, `rex_sidecar_dashboard`, `rex_sidecar_view`,
   `rex_sidecar_view_editor` and `rex_sidecar_view_patterns`.
@@ -801,7 +815,7 @@ pkill -f 'rex-sidecar/watcher\.lua'; rex config reload
 ## Behavior
 
 - Claude is recognised by its program name, `claude`, Codex by `codex`,
-  the Antigravity CLI by `agy`, Pi by `pi` and OpenCode by `opencode`, in any case, in the foreground or as the parent of the foreground command. A
+  the Antigravity CLI by `agy`, Pi by `pi`, OpenCode by `opencode` and Cursor by `cursor-agent` or `agent`, in any case, in the foreground or as the parent of the foreground command. A
   pane started as `rex split -- claude` is found by a second look a second
   after its shell starts.
 - The pane takes 30% of the width. Focus stays on the agent pane.
@@ -809,7 +823,8 @@ pkill -f 'rex-sidecar/watcher\.lua'; rex config reload
   label switch to the new folder's repository within a couple of seconds. They
   cover the whole repository, not only the agent's folder.
 - A pane you close stays closed until an agent starts again in that pane, or you
-  run Toggle Sidecar Pane.
+  run Toggle Sidecar Pane. A pane the toggle opens closes with its agent, like
+  the ones that open by themselves.
 - When the watcher starts, it replaces leftover sidecar panes with new ones,
   including `Changes:` panes from before this extension was renamed.
 - rex-resume doesn't save sidecar panes. They come back with the resumed
@@ -857,6 +872,11 @@ For OpenCode, the session is the folder's newest in OpenCode's database, as
 a copy of its messages in `~/.config/rex/state/opencode/`, and subagents are
 its child sessions.
 
+For Cursor, the session is the chat named with `--resume`, or the folder's
+newest one, as [agents/README.md](../agents/README.md#cursor) describes. The
+transcript is a copy of its messages in `~/.config/rex/state/cursor/`. A new
+Cursor pane has no session until your first prompt.
+
 ## Troubleshooting
 
 | Symptom | What to check |
@@ -865,7 +885,7 @@ its child sessions.
 | Last Turn is empty but files changed | Shell edits may not produce file-change events. Use Uncommitted inside a git repository. |
 | Session is missing boxes | Empty boxes are hidden. Check the agent-specific limits above and status line setup before treating this as a parsing failure. |
 | Task tabs are absent | Press `,` and show Tasks or Reminders. Follow that provider's setup above. |
-| New watcher code is not loaded | Stop the watcher with the command under Install, then reload config. |
+| New watcher code is not loaded | Stop the watcher with the command under Install, then reload config, or restart Rex Server. |
 
 Inspect watcher errors with `tail -n 50 ~/.config/rex/state/rex-sidecar.log`.
 Tab errors also appear in the pane. Settings and task review state live in
@@ -886,15 +906,14 @@ without deleting them.
 - `plan.lua` finds the plan of the PLAN box.
 - `task-actions.lua` defines the task actions.
 - `../agents/` finds a pane's agent, its session and its subagents.
-- `parsers/claude.lua`, `parsers/codex.lua`, `parsers/agy.lua`, `parsers/pi.lua`
-  and `parsers/opencode.lua` read each agent's transcript.
-- `settings.lua` reads and writes `settings.json`, and passes Toggle requests to
-  the watcher through `toggle-request.json`.
+- `parsers/claude.lua`, `parsers/codex.lua`, `parsers/agy.lua`, `parsers/pi.lua`,
+  `parsers/opencode.lua` and `parsers/cursor.lua` read each agent's transcript.
+- `settings.lua` reads and writes `settings.json` (auto-show, the editor and
+  the link patterns), and finds the sidecar pane beside an agent.
 - `diff-view` draws one diff in the floating pane.
 - `mentions.lua` finds the files, images and links in the agent's replies.
   `view-collect.lua` writes them as the Search Panel's list, and `view-picker`
   shows it.
-- `view-settings` asks for the editor and edits the link patterns.
 
 ## Tests
 

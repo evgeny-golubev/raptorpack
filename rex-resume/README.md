@@ -12,6 +12,7 @@ crash, supported conversations and allowed programs come back in their panes.
 | [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) | `agy --conversation <conversation>`: the same conversation, in its folder |
 | Pi | `pi --session <file>`: the same session, in its folder |
 | OpenCode | `opencode --session <session>`: the same session, in its folder |
+| Cursor (`cursor-agent`) | `cursor-agent --resume <chat>`: the same chat, in its folder |
 | nvim, less, htop, ssh and others | The same command, such as `nvim src/app.lua`, as your [settings](#settings) allow |
 | A shell | A shell in the same folder |
 
@@ -57,11 +58,26 @@ rex-resume helps the others:
 | Claude Code | Claude Code itself | Built into Rex |
 | Codex, OpenCode | rex-resume, on their behalf | Built into Rex |
 | agy | rex-resume, on its behalf | `agy --conversation <uuid>`, added by rex-resume |
-| Pi | The bundled Pi extension, [when linked](../agents/README.md#pi) | `pi --session <file under ~/.pi/agent/sessions>`, added by rex-resume |
+| Cursor | rex-resume, on its behalf | `cursor-agent --resume <uuid>`, added by rex-resume |
+| Pi | The bundled Pi extension, [when linked](../agents/README.md#pi) | `pi --session <file under ~/.pi/agent/sessions>`, added by rex-resume as `resume.trust.pi_file`. Rex's built-in `pi --session <uuid>` rule stays |
 
 To report for a program, rex-resume reads the pane's report token from the
 program's environment and writes a signed report to the pane. The token is
 only used for that. A program that already reports for itself is left alone.
+
+**Rex's answer.** Rex answers each report with a
+`terminal.program_resume_changed` event, and rex-resume follows it: a trusted
+report it chose needs no more reports; a rejected or untrusted one is logged
+and not sent again, and the pane is typed back instead; after a clear or when
+the program exits, the pane is typed back again. A report Rex ignores sends no
+answer, so it's sent once more with the next save.
+
+**Detect rules.** For programs that never report, rex-resume adds Rex
+`detect` rules, so Rex restarts them itself: htop, btop, top, lazygit, tig
+and k9s in every mode, and nvim, vim or vi with one file under your home and
+ssh with one host in `allow_full` and `any_full`. Only programs your settings
+allow get a rule, and none with `"native": "off"`. A settings change applies
+to them with the next `rex config reload`. Everything else is typed back.
 
 The snapshot marks the panes Rex will restart. After a restart, rex-resume
 gives Rex up to 10 seconds in all to restart them, and types the saved
@@ -102,13 +118,14 @@ ignores. The file is read on every save, so an edit applies straight away.
 | `any_full` | Any program that isn't a shell, with its arguments. `programs` is ignored |
 
 Without `programs`, the list is: nvim, vim, vi, nano, less, man, htop, btop,
-top, watch, lazygit, tig, k9s, ssh, codex, agy, pi and opencode.
+top, watch, lazygit, tig, k9s, ssh, codex, agy, pi, opencode, cursor-agent and
+agent.
 
 Claude Code comes back through Rex, whatever the mode or the list.
 
 An explicit `programs` array replaces the default list. Omit it to keep all
 defaults, or use `[]` to bring back no programs. In `any_full`,
-the list is ignored. Known Codex, agy, Pi and OpenCode sessions use their resume
+the list is ignored. Known Codex, agy, Pi, OpenCode and Cursor sessions use their resume
 commands even in `allow_name`; that mode's name-only behavior applies to
 ordinary programs and agents whose conversation has not been found.
 
@@ -144,11 +161,18 @@ extension makes sure the session is the pane's own.
 **OpenCode** comes back with `opencode --session <session>`, found as
 [agents/README.md](../agents/README.md#opencode) describes.
 
-They only have a session after your first prompt. Until then, the save is tried again every 5 seconds, up to
-6 times, and their own command is saved in the meantime.
+**Cursor** comes back with `cursor-agent --resume <chat>`, found as
+[agents/README.md](../agents/README.md#cursor) describes. Either program name,
+`cursor-agent` or `agent`, in `programs` allows it.
+
+They only have a session after your first prompt. Until then, the save is
+tried again every 5 seconds, up to 6 times, then every 30 seconds while the
+agent runs, and their own command is saved in the meantime. For Cursor, whose
+chat only exists after the first prompt, that's `cursor-agent`.
 
 To have an agent's panes come back as plain shells, use `allow_full` or
-`allow_name` and leave `codex`, `agy`, `pi` or `opencode` out of `programs`.
+`allow_name` and leave `codex`, `agy`, `pi`, `opencode`, or `cursor-agent`
+and `agent`, out of `programs`.
 
 ## Limits
 
@@ -162,10 +186,10 @@ To have an agent's panes come back as plain shells, use `allow_full` or
 
 ## Install
 
-Requires macOS, a Rex with `rex.match` (0.1.0-preview.23 doesn't have it, and
-then rejects the whole config) and the CLI for each agent you want to resume. Claude
-Code is optional when you only use Codex, agy, Pi, OpenCode or ordinary
-programs.
+Requires macOS, Rex 1.0.2 or later (older builds such as 0.1.0-preview.23
+lack `rex.match` and then reject the whole config) and the CLI for each agent
+you want to resume. Claude Code is optional when you only use Codex, agy, Pi,
+OpenCode, Cursor or ordinary programs.
 
 1. Follow the [repository install guide](../README.md#install), keeping
    `agents/` beside this folder at `~/.config/rex/extensions/`.
@@ -186,11 +210,12 @@ programs.
 | **Antigravity CLI (`agy`)** | None | Included in default `programs`. Send one prompt so a conversation exists. [Details →](../agents/README.md#antigravity-cli-agy) |
 | **Pi** | Optional: link `pi-rex-status.ts`. [Setup →](../agents/README.md#pi) | Included in default `programs`. Recommended so `--session`, `/resume` and multiple panes in one folder restore the right session |
 | **OpenCode** | None | Included in default `programs`. Requires OpenCode 2.x; send one prompt so a session exists. [Details →](../agents/README.md#opencode) |
+| **Cursor** | None | Included in default `programs`. Send one prompt so a chat exists. [Details →](../agents/README.md#cursor) |
 
 It isn't a native Rex extension: the config line starts a separate `rex do`
 watcher that reacts to Rex's events. Every config load starts one, and a new
 one quits when another is already running. So after changing `watcher.lua`,
-stop the old one first:
+stop the old one first, or restart Rex Server:
 
 ```sh
 pkill -f 'rex-resume/watcher\.lua'; rex config reload
@@ -213,7 +238,7 @@ The snapshot stays where it was, so nothing is lost.
 | --- | --- |
 | Reloading config does not restore programs | Restoration happens once after a Rex server restart. Config reload starts the watcher but does not replay the snapshot in the current server. |
 | A program returns as a shell | Check `mode` and `programs`. A custom array replaces the defaults, and shells themselves have no command to replay. |
-| Codex, agy, Pi or OpenCode starts a new conversation | Send a first prompt before restarting Rex so its conversation ID can be saved. Check [agent discovery](../agents/README.md) if the ID is still missing. |
+| Codex, agy, Pi, OpenCode or Cursor starts a new conversation | Send a first prompt before restarting Rex so its conversation ID can be saved. Check [agent discovery](../agents/README.md) if the ID is still missing. |
 | Claude does not resume with a custom config directory | The restoration lookup currently only reads `~/.claude/sessions/`. |
 | An agent's record says `untrusted_reason` | Rex won't restart it, and rex-resume types it back instead. `no_rule` means no rule covers the command. See `rex config check` for the rules in force. |
 | The watcher does not start | Inspect `tail -n 50 ~/.config/rex/state/sessions.log` and verify the install path and `require` line. |
