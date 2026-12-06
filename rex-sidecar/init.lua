@@ -139,11 +139,14 @@ rex.action({
 	category = "Claude Code",
 	run = function(ctx)
 		local window = current_window(ctx)
-		local labels, tiled, layout = {}, {}, nil
+		local labels, tiled, layout, sidecars = {}, {}, nil, {}
 		for _, l in ipairs(window.layers or {}) do
 			for _, b in ipairs(l.blocks or {}) do
 				labels[b.block_id] = b.label
 				tiled[b.block_id] = l.kind == "tiled"
+				if is_sidecar(b.label) then
+					sidecars[#sidecars + 1] = b.block_id
+				end
 			end
 			if l.kind == "tiled" then
 				layout = l.layout
@@ -159,10 +162,14 @@ rex.action({
 		if not agent then
 			error("Sidecar: no coding agent in this tab", 0)
 		end
-		local shown = settings.sidecar_of(layout, agent, function(id)
-			return is_sidecar(labels[id])
+		local function process(id)
+			return rex.block.call(terminal, "process", { session_id = ctx.session_id, block_id = id })
+		end
+		local shown = settings.sidecar_for(layout, agent, sidecars, function(id)
+			local p = process(id)
+			return settings.owner(agents.util.args(p and p.foreground and p.foreground.pid))
 		end, function(id)
-			return id == agent or agents.in_process(rex.block.call(terminal, "process", { session_id = ctx.session_id, block_id = id })) ~= nil
+			return id == agent or agents.in_process(process(id)) ~= nil
 		end)
 		if shown then
 			close_block(ctx, shown)

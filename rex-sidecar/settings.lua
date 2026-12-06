@@ -259,6 +259,12 @@ function M.split(session_id, agent, root, rex_binary, panel, terminal)
 	}
 end
 
+--- The agent pane a sidecar pane was opened for, from the `claude=` argument
+--- on its command line (see `split`), or nil.
+function M.owner(args)
+	return args and args:match("%sclaude=(%S+)")
+end
+
 local function first_leaf(node)
 	if node and node.split then
 		return first_leaf(node.split.before)
@@ -300,6 +306,23 @@ function M.sidecar_of(node, agent, is_sidecar, is_agent)
 	end
 	walk(node)
 	return found
+end
+
+--- The sidecar pane of `agent` among `sidecars`: the one opened for it, by
+--- `owner_of`, or else one `sidecar_of` finds among those whose owner can't
+--- be read.
+function M.sidecar_for(node, agent, sidecars, owner_of, is_agent)
+	local unread = {}
+	for _, id in ipairs(sidecars) do
+		local owner = owner_of(id)
+		if owner == agent then
+			return id
+		end
+		unread[id] = owner == nil
+	end
+	return M.sidecar_of(node, agent, function(id)
+		return unread[id] == true
+	end, is_agent)
 end
 
 --- The block in the same split as `block_id`, when `block_id` is that split's

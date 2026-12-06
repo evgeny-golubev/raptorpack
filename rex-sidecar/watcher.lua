@@ -169,7 +169,9 @@ local function split_from(session_id, sidecar)
 end
 
 --- "Toggle Sidecar Pane" opens sidecar panes itself; they are taken on here so
---- they still close with their agent. A second one for the same agent is closed.
+--- they still close with their agent: the one named on the pane's command
+--- line, or else the pane it was split from. A second one for the same agent
+--- is closed.
 local function adopt(session_id, block_id)
 	if owners[block_id] then
 		return
@@ -184,7 +186,8 @@ local function adopt(session_id, block_id)
 	if not settings.is_sidecar(label) then
 		return
 	end
-	local agent = split_from(session_id, block_id)
+	local r = rex.block.call(terminal, "process", { session_id = session_id, block_id = block_id })
+	local agent = settings.owner(agents.util.args(r and r.foreground and r.foreground.pid)) or split_from(session_id, block_id)
 	if not agent then
 		rex.log("warn", "no agent pane beside the sidecar pane " .. block_id)
 		return

@@ -118,6 +118,9 @@ rex = {
 		end,
 	},
 	exec = function(argv)
+		if argv[1] == "/bin/ps" then
+			return { ok = true, stdout = argv[#argv] == "2700" and "rex do /p/panel.lua claude=block:5 cwd=/src/app\n" or "" }
+		end
 		local cwd = argv[3]
 		if cwd:match("^/src/app") then
 			return { ok = true, stdout = "/src/app\n" }
@@ -320,6 +323,13 @@ local ok, err = pcall(function()
 	created("block:26", "Sidecar: app")
 	equal(#closed, 6, "nothing closed for other panes")
 
+	-- A sidecar is its command line's agent's, even beside another agent.
+	processes["block:27"] = { foreground = { pid = 2700 } }
+	layout = split_of(leaf("block:1"), leaf("block:27"))
+	created("block:27", "Sidecar: app")
+	foreground("block:5", "-zsh", "/src/app")
+	equal(closed[7], "block:27", "closed with the agent its command line names")
+
 	-- The watcher's own panes aren't taken twice or closed as duplicates.
 	S.set_auto_show(test_base, true)
 	reset()
@@ -360,6 +370,24 @@ local ok, err = pcall(function()
 	local args = S.split("s1", "block:1", "/src/app", "/bin/rex", "/p/panel.lua", "term")
 	equal(args.anchor_id .. " " .. args.layout.block.label .. " " .. args.ratio, "block:1 Sidecar: app 0.7", "the split")
 	equal(table.concat(args.layout.block.options.command, " "), "/bin/rex --autostart=false do /p/panel.lua claude=block:1 cwd=/src/app", "its command")
+	equal(S.owner("/usr/bin/login -flp me /bin/bash -c x rex-login " .. table.concat(args.layout.block.options.command, " ")), "block:1", "owner from its command line")
+	equal(S.owner("-zsh"), nil, "no owner on another command line")
+	equal(S.owner(nil), nil, "no command line")
+
+	-- A sidecar whose command line names its agent belongs to that agent,
+	-- whichever side another agent was split on.
+	local owners = { sa = "a" }
+	local function owner_of(id)
+		return owners[id]
+	end
+	for _, tree in ipairs({ split_of(split_of(leaf("b"), leaf("a")), leaf("sa")), split_of(split_of(leaf("a"), leaf("b")), leaf("sa")) }) do
+		equal(S.sidecar_for(tree, "a", { "sa" }, owner_of, agent), "sa", "the owner's sidecar")
+		equal(S.sidecar_for(tree, "b", { "sa" }, owner_of, agent), nil, "not the other agent's")
+	end
+	equal(S.sidecar_for(split_of(leaf("b"), split_of(leaf("sa"), leaf("a"))), "a", { "sa" }, owner_of, agent), "sa", "the owner's, anywhere")
+	equal(S.sidecar_for(split_of(leaf("a"), leaf("sx")), "a", { "sx" }, owner_of, agent), "sx", "the layout's, when the owner can't be read")
+	owners.sx = "b"
+	equal(S.sidecar_for(split_of(leaf("a"), leaf("sx")), "a", { "sx" }, owner_of, agent), nil, "never another agent's beside it")
 end)
 rex = real
 real.exec({ "rm", "-rf", test_base })
