@@ -13,10 +13,11 @@ local function terminal(id, label)
 	return { block_id = id, label = label, creator_name = "com.superlogical.terminal", placement = "placed" }
 end
 
-local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized
+local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err
 
 local function reset()
 	clients, splits, closed, handlers, timers, stopped, next_id, resized = {}, {}, {}, {}, {}, false, 0, {}
+	calls, disown_err = {}, nil
 	blocks = {
 		terminal("block:1", "shell"),
 		terminal("block:2", "shell"),
@@ -72,6 +73,7 @@ end
 
 rex = {
 	call = function(method, params)
+		calls[#calls + 1] = { method = method, params = params }
 		if method == "client.list" then
 			return { clients = clients }
 		elseif method == "client.set_label" or method == "session.attach" then
@@ -90,6 +92,11 @@ rex = {
 		elseif method == "session.resize_pane" then
 			table.insert(resized, params)
 			return {}
+		elseif method == "session.disown_block" then
+			if disown_err then
+				return nil, disown_err
+			end
+			return { blocks = {} }
 		end
 		error("unexpected call " .. method)
 	end,
@@ -142,6 +149,16 @@ local ok, err = pcall(function()
 	equal(command[4], dir .. "panel.lua", "viewer")
 	equal(command[5], "claude=block:1", "viewer's Claude pane")
 	equal(command[6], "cwd=/src/app", "viewer's repository")
+	local disown
+	for i, c in ipairs(calls) do
+		if c.method == "session.new_split" then
+			disown = calls[i + 1]
+		end
+	end
+	equal(disown and disown.method, "session.disown_block", "the new pane is handed to the app right away")
+	equal(disown.params.session_id, "session:1", "in its session")
+	equal(#disown.params.block_ids, 1, "only the new pane")
+	equal(disown.params.block_ids[1], "block:sidecar1", "the new pane")
 	fire()
 	equal(resized[1].before_block_id, "block:1", "resized left")
 	equal(resized[1].after_block_id, "block:sidecar1", "resized right")
@@ -203,6 +220,20 @@ local ok, err = pcall(function()
 	equal(splits[6].anchor_id, "block:4", "beside Codex")
 	foreground("block:4", "-zsh", "/src/app")
 	equal(closed[7], "block:sidecar6", "pane closed when Codex exits")
+
+	-- A failed hand-over is logged, and the pane stays.
+	local logged = {}
+	local log = rex.log
+	rex.log = function(level, msg)
+		logged[#logged + 1] = level .. ": " .. msg
+	end
+	disown_err = "bad_request"
+	foreground("block:5", "claude", "/src/app")
+	rex.log = log
+	equal(#splits, 7, "pane opened although the hand-over failed")
+	equal(logged[1], "warn: handing a sidecar pane to the app: bad_request", "failed hand-over logged")
+	foreground("block:5", "-zsh", "/src/app")
+	equal(closed[8], "block:sidecar7", "that pane still closes with its agent")
 
 	-- A second copy quits.
 	reset()
@@ -3325,6 +3356,28 @@ do
 	equal(D.dash.rows[1].title, "full", "a light refresh keeps the title")
 	equal(D.dash.rows[1].used, 40, "and the context")
 	equal(D.dash.rows[1].msg, "Reading", "and takes the new status")
+
+	-- The root record is the card's status; a blocked child raises it.
+	rex.block.call = function(_, method)
+		if method == "program_status" then
+			return { records = { { id = "a", state = "working", msg = "Child" } } }
+		end
+		return { foreground = { argv0 = "claude", pid = 7 } }
+	end
+	D.refresh()
+	equal(D.dash.rows[1].msg, nil, "a child record alone isn't the card's status")
+	rex.block.call = function(_, method)
+		if method == "program_status" then
+			return { records = {
+				{ state = "working", msg = "Root" },
+				{ id = "a", state = "blocked", kind = "permission", msg = "Allow?" },
+			} }
+		end
+		return { foreground = { argv0 = "claude", pid = 7 } }
+	end
+	D.refresh()
+	equal(D.dash.rows[1].state, "blocked", "a blocked child raises the card")
+	equal(D.dash.rows[1].msg, "Allow?", "with what it waits for")
 	rex.call, rex.block.call, P.agents.session, P.agents.in_process, P.panel.tab = saved.call, saved.block_call, saved.session, saved.in_process, saved.tab
 	D.dash.rows = nil
 end

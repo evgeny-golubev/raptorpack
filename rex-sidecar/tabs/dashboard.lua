@@ -600,7 +600,8 @@ local function collect(scope, light)
 							where.session_label = s.label or ""
 							where.window_id, where.window_label = w.window_id, w.label or ""
 							where.minimized = l.state == "minimized" and l.layer_id or nil
-							rows[#rows + 1] = D.row(adapter, sess, status and status.records and status.records[1], where)
+							local root, raised = agents.util.root_status(status and status.records)
+							rows[#rows + 1] = D.row(adapter, sess, raised or root, where)
 						end
 						if coroutine.running() then
 							coroutine.yield()

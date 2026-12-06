@@ -525,6 +525,23 @@ local ok, err = pcall(function()
 		equal(A.theme(adapter.id), t, adapter.id .. " theme by id")
 	end
 	equal(A.theme("unknown"), claude.theme, "unknown id falls back to claude theme")
+
+	-- Program status: the root record, and the record that raises the card.
+	local root_rec = { state = "working", updated_at = "t" }
+	local child = { id = "build", state = "working", updated_at = "t" }
+	local asks = { id = "build/test", state = "blocked", kind = "question", updated_at = "t" }
+	local fails = { id = "lint", state = "error", updated_at = "t" }
+	local root, raised = U.root_status({ root_rec, child })
+	equal(root, root_rec, "the record without an id is the root")
+	equal(raised, nil, "nothing raised while all work")
+	root, raised = U.root_status({ child, fails, asks })
+	equal(root, nil, "no root record")
+	equal(raised, asks, "blocked wins over error")
+	root, raised = U.root_status({ root_rec, fails })
+	equal(root, root_rec, "root with a failed child")
+	equal(raised, fails, "an error raises")
+	root, raised = U.root_status(nil)
+	equal(root == nil and raised == nil, true, "no records")
 end)
 U.exec, U.home = real_exec, real_home
 real_exec({ "rm", "-rf", tmp })

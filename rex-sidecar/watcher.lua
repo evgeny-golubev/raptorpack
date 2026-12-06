@@ -109,6 +109,12 @@ local function open(session_id, block_id, cwd)
 		return nil
 	end
 	local sidecar = result.block_ids[1]
+	-- Panes this connection owns stay at 80x24; the app sizes them once it
+	-- owns them.
+	local _, disown_err = rex.call("session.disown_block", { session_id = session_id, block_ids = { sidecar } })
+	if disown_err ~= nil then
+		rex.log("warn", "handing a sidecar pane to the app: " .. disown_err)
+	end
 	owners[sidecar] = block_id
 	keep_ratio(session_id, block_id, sidecar)
 	return sidecar

@@ -70,6 +70,24 @@ function U.sqlite(db, query)
 	return ok and type(rows) == "table" and rows or nil
 end
 
+--- From a terminal's program_status records: the root record (the one
+--- without an id), or nil, and the first record that is blocked, or else the
+--- first that is in error, or nil.
+function U.root_status(records)
+	local root, blocked, failed
+	for _, r in ipairs(records or {}) do
+		if r.id == nil and not root then
+			root = r
+		end
+		if r.state == "blocked" then
+			blocked = blocked or r
+		elseif r.state == "error" then
+			failed = failed or r
+		end
+	end
+	return root, blocked or failed
+end
+
 --- A hex colour ("#D97757") as { r, g, b }.
 function U.rgb(hex)
 	local r, g, b = tostring(hex or ""):match("#?(%x%x)(%x%x)(%x%x)")

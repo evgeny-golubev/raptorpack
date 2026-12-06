@@ -216,11 +216,11 @@
 
 **Depends on:** Task 9
 
-- [ ] `U.root_status(records)` in `agents/util.lua`: the root record (no `id`), plus whether any record is `blocked` or `error`
-- [ ] dashboard: use it instead of `records[1]`, raising the card to `blocked`/`error` when any record is
-- [ ] watcher: call `session.disown_block{block_ids = {new}}` right after `new_split`, so the app sizes the pane; a failed disown is logged, not fatal
-- [ ] write tests for `root_status` and for the watcher calling `disown_block` after `new_split` (mocked `rex.call`)
-- [ ] run `rex do "$PWD/agents/test.lua" && rex do "$PWD/rex-sidecar/test.lua"` - must pass
+- [x] `U.root_status(records)` in `agents/util.lua`: the root record (no `id`), plus whether any record is `blocked` or `error`
+- [x] dashboard: use it instead of `records[1]`, raising the card to `blocked`/`error` when any record is
+- [x] watcher: call `session.disown_block{block_ids = {new}}` right after `new_split`, so the app sizes the pane; a failed disown is logged, not fatal
+- [x] write tests for `root_status` and for the watcher calling `disown_block` after `new_split` (mocked `rex.call`)
+- [x] run `rex do "$PWD/agents/test.lua" && rex do "$PWD/rex-sidecar/test.lua"` - must pass
 
 ### Task 12: Sidecar error handling without pcall
 
