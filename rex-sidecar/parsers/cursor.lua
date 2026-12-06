@@ -57,8 +57,7 @@ return function(P)
 				chunks[#chunks + 1] = { Target = e.old_string or e.oldString, Replacement = e.new_string or e.newString }
 			end
 		end
-		local hunks = P.parsers.agy.edit_hunks({ ReplacementChunks = chunks })
-		return hunks
+		return P.parsers.agy.edit_hunks({ ReplacementChunks = chunks })
 	end
 
 	--- A path as an absolute one, against the chat's workspace.
@@ -191,20 +190,7 @@ return function(P)
 	end
 
 	--- Cursor's CLI shows no subagents; this keeps the parser's interface.
-	function R.agent_record(a, r)
-		if r.role ~= "assistant" then
-			return
-		end
-		a.steps = a.steps + 1
-		for _, part in ipairs(type(r.content) == "table" and r.content or {}) do
-			part = type(part) == "table" and part or {}
-			if part.type == "tool-call" then
-				P.agent_tool(a, part.toolName, P.tool_target(part.toolName, part.args))
-			elseif part.type == "text" and type(part.text) == "string" and part.text:match("%S") then
-				a.answer = part.text
-			end
-		end
-	end
+	function R.agent_record() end
 
 	--- The final reply in each of the last n turns, newest first.
 	function R.turns(lines, n)

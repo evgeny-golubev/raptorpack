@@ -585,7 +585,7 @@ local ok, err = pcall(function()
 	processes["block:1"].foreground.argv0 = "/Users/me/.local/bin/cursor-agent"
 	run()
 	equal(shell_options().initial_input, "cursor-agent\n", "cursor's command before its chat")
-	equal(#ps_calls, 0, "cursor's command line read")
+	equal(#ps_calls, 0, "cursor's command line not read")
 	for _ = 1, 10 do
 		if timers[1].delay == 30 then
 			break

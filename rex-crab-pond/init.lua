@@ -75,7 +75,7 @@ rex.action({
 	category = "Claude Code",
 	args = { on = "boolean?" },
 	run = function(ctx, args)
-		local on = args.on
+		local on = args and args.on
 		if on == nil and (ctx.origin == "key" or ctx.origin == "palette") then
 			local current = settings.auto_show(base)
 			local on_detail = current and "current" or nil
