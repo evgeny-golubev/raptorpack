@@ -126,11 +126,11 @@
 
 **Depends on:** Task 4
 
-- [ ] `core.on_finish(run)`: decides once per run (a flag saved in the run file) whether to mark the parent tab, and whether `hub_stop` should return focus
-- [ ] when `refresh_run` first sees a run finish (done, failed, timeout) — reached from any Hub call or the wrapper's exit poke (Task 2) — queue `client.tab.unread` for the parent agent's block; skip quietly when no client is attached
-- [ ] after `hub_stop` closes a float that had focus, return focus with `client.navigate.back` (or `focus_history.reverse`) when the parent pane still exists
-- [ ] write tests for `on_finish` (marks once, not again on later calls, not for stopped runs)
-- [ ] run `rex do "$PWD/rex-hub/test.lua"` - must pass
+- [x] `core.on_finish(run)`: decides once per run (a flag saved in the run file) whether to mark the parent tab, and whether `hub_stop` should return focus
+- [x] when `refresh_run` first sees a run finish (done, failed, timeout) — reached from any Hub call or the wrapper's exit poke (Task 2) — queue `client.tab.unread` for the parent agent's block; skip quietly when no client is attached
+- [x] after `hub_stop` closes a float that had focus, return focus with `client.navigate.back` (or `focus_history.reverse`) when the parent pane still exists
+- [x] write tests for `on_finish` (marks once, not again on later calls, not for stopped runs)
+- [x] run `rex do "$PWD/rex-hub/test.lua"` - must pass
 
 ### Task 6: Cursor in Rex Hub
 

@@ -191,6 +191,33 @@ f:close()
 equal(core.load_run(tmp, "codex-1").status, "done", "an ended run keeps its status")
 equal(core.load_run(tmp, "codex-1").exit_code, 129, "and gets the exit code it lacked")
 
+-- A run's end marks the parent tab once, never for a stopped run.
+local function finish_of(run)
+	local f = core.on_finish(run)
+	if not f then
+		return "nil"
+	end
+	return tostring(f.unread) .. "|" .. tostring(f.focus_back)
+end
+local live = { id = "claude-9", status = "running", parent_block_id = "b1" }
+equal(finish_of(live), "nil", "a running run isn't decided")
+equal(live.finish_seen, nil, "nor flagged, so its end still marks")
+live.status = "done"
+equal(finish_of(live), "true|false", "a done run marks the parent tab")
+equal(finish_of(live), "nil", "but only once")
+core.save_run(tmp, live)
+equal(finish_of(core.load_run(tmp, "claude-9")), "nil", "the flag is kept in the run file")
+equal(finish_of({ status = "failed", parent_block_id = "b1" }), "true|false", "a failed run marks")
+equal(finish_of({ status = "timeout", parent_block_id = "b1" }), "true|false", "a timed-out run marks")
+equal(finish_of({ status = "done" }), "false|false", "no parent, nothing to mark")
+local stopped = { status = "stopped", parent_block_id = "b1" }
+equal(finish_of(stopped), "false|true", "a stopped run doesn't mark, and returns focus")
+equal(finish_of(stopped), "nil", "a stopped run is decided once too")
+f = assert(io.open(core.exit_path(tmp, "pi-3"), "w"))
+f:write("done 0 300\n")
+f:close()
+equal(finish_of(core.load_run(tmp, "pi-3")), "true|false", "a run ended by its exit record marks")
+
 -- Pruning
 core.save_run(tmp, { id = "old-1", started = 1, finished = 2, status = "done" })
 core.save_run(tmp, { id = "old-2", started = 1, status = "running" })

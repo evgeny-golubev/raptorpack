@@ -28,18 +28,27 @@ local function session_view(session_id)
 	return r.view or r
 end
 
---- Finds the window holding `block_id`, or the active window of the session.
-local function find_window(view, block_id)
-	if block_id then
-		for _, w in ipairs(view.windows or {}) do
-			for _, l in ipairs(w.layers or {}) do
-				for _, b in ipairs(l.blocks or {}) do
-					if b.block_id == block_id then
-						return w
-					end
+--- The window holding `block_id`, or nil.
+local function window_of(view, block_id)
+	if not block_id then
+		return nil
+	end
+	for _, w in ipairs(view.windows or {}) do
+		for _, l in ipairs(w.layers or {}) do
+			for _, b in ipairs(l.blocks or {}) do
+				if b.block_id == block_id then
+					return w
 				end
 			end
 		end
+	end
+end
+
+--- Finds the window holding `block_id`, or the active window of the session.
+local function find_window(view, block_id)
+	local found = window_of(view, block_id)
+	if found then
+		return found
 	end
 	for _, w in ipairs(view.windows or {}) do
 		if w.window_id == view.active_window_id then
@@ -56,6 +65,15 @@ local function find_layer(view, layer_id)
 			if l.layer_id == layer_id then
 				return l
 			end
+		end
+	end
+end
+
+--- The focused block of window `window_id` in `view`, or nil.
+local function focused_block(view, window_id)
+	for _, w in ipairs(view.windows or {}) do
+		if w.window_id == window_id then
+			return w.focused_block_id
 		end
 	end
 end
@@ -135,10 +153,31 @@ local function run_output(run)
 	return out
 end
 
+--- Asks the attached client to run one of its actions once this one returns.
+--- rex.client.queue raises when no client is attached; that is skipped quietly.
+local function queue_client(name, args)
+	if rex.client and rex.client.queue then
+		pcall(rex.client.queue, name, args)
+	end
+end
+
+--- The first time a run is seen ended, saves that and marks the parent tab.
+local function settle(dir, run)
+	local finish = core.on_finish(run)
+	if not finish then
+		return
+	end
+	core.save_run(dir, run)
+	if finish.unread then
+		queue_client("client.tab.unread", { block_id = run.parent_block_id, unread = true })
+	end
+end
+
 --- Refreshes a run's live state against Rex (checks if layer is still open/minimized).
 local function refresh_run(run)
 	local dir = core.state_dir()
 	local fresh = core.load_run(dir, run.id) or run
+	settle(dir, fresh)
 	if not fresh.layer_id or (fresh.layer_state == "closed" and fresh.status ~= "running") then
 		return fresh
 	end
@@ -161,6 +200,7 @@ local function refresh_run(run)
 			fresh.finished = fresh.finished or os.time()
 			core.save_run(dir, fresh)
 		end
+		settle(dir, fresh)
 	end
 	return fresh
 end
@@ -332,6 +372,8 @@ rex.action({
 			run.status = "failed"
 			run.layer_state = "closed"
 			run.finished = os.time()
+			-- The error reaches the caller; no tab mark needed.
+			run.finish_seen = true
 			core.save_run(dir, run)
 			error("hub_run: could not open floating layer: " .. tostring(cerr), 0)
 		end
@@ -616,18 +658,37 @@ rex.action({
 			error("hub_stop: unknown run id: " .. tostring(id), 0)
 		end
 		-- Record the stop before closing: the wrapper's hang-up trap keeps it.
+		local focus_back = false
 		if run.status == "running" then
 			run.status = "stopped"
 			run.finished = os.time()
+			local finish = core.on_finish(run)
+			focus_back = finish and finish.focus_back
 			core.save_run(dir, run)
 		end
 		if run.layer_id and run.session_id and run.layer_state ~= "closed" then
+			local before = focus_back and session_view(run.session_id)
+			local had_focus = before
+				and before.active_window_id == run.window_id
+				and focused_block(before, run.window_id) == run.child_block_id
+				and window_of(before, run.parent_block_id) ~= nil
 			local closed, cerr = rex.call("session.close_layer", {
 				session_id = run.session_id,
 				layer_id = run.layer_id,
 			})
 			if not closed and refresh_run(run).layer_state ~= "closed" then
 				error("hub_stop: could not close the agent's float: " .. tostring(cerr), 0)
+			end
+			if had_focus then
+				-- Rex may already have moved focus back to the parent itself.
+				local after = session_view(run.session_id)
+				if
+					after
+					and window_of(after, run.parent_block_id)
+					and focused_block(after, run.window_id) ~= run.parent_block_id
+				then
+					queue_client("client.navigate.back")
+				end
 			end
 		end
 		run = core.load_run(dir, id) or run

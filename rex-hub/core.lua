@@ -151,6 +151,20 @@ function M.pick_status(records)
 	return { state = state, kind = kind, msg = pick.msg }
 end
 
+--- Decides once per ended run what its end means for the parent agent, and
+--- sets `run.finish_seen` for the caller to save. Returns nil while the run is
+--- still running or once it was decided; else { unread, focus_back }: mark the
+--- parent tab for a run that ended by itself (done, failed, timeout), and
+--- return focus to the parent for a stopped one.
+function M.on_finish(run)
+	if not run or run.status == "running" or run.finish_seen then
+		return nil
+	end
+	run.finish_seen = true
+	local stopped = run.status == "stopped"
+	return { unread = not stopped and run.parent_block_id ~= nil, focus_back = stopped }
+end
+
 --- Builds the CLI argv for launching `agent` in `oneshot` or `interactive` mode.
 function M.build_command(agent, mode, task, model)
 	agent = tostring(agent or ""):lower()
