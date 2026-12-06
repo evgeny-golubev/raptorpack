@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Runs a delegated agent inside a Rex Hub floating layer:
-#   run-wrapper.sh STATE_DIR RUN_ID MODE WORK_DIR TIMEOUT -- AGENT ARGS...
+#   run-wrapper.sh STATE_DIR RUN_ID MODE WORK_DIR TIMEOUT LABEL -- AGENT ARGS...
 # A oneshot run's answer (its stdout) is saved as <id>.md and its stderr as
 # <id>.err; both still show in the float. A oneshot run still going after
 # TIMEOUT seconds (0 for none) is ended as "timeout". When the agent ends,
 # "<status> <exit code> <finished epoch>" is recorded once in <id>.exit. The
 # run's <id>.json belongs to rex-hub/init.lua alone; core.load_run merges the
-# two, so neither side can overwrite the other's update.
+# two, so neither side can overwrite the other's update. While the agent runs,
+# an OSC 7501 child record (id=hub) labelled LABEL shows the run's status, and
+# on the way out `rex "do" hub_status` tells the Hub the run has ended.
 set -uo pipefail
 
 STATE_DIR="$1"
@@ -14,7 +16,8 @@ RUN_ID="$2"
 MODE="$3"
 WORK_DIR="$4"
 TIMEOUT="$5"
-shift 5
+LABEL="$6"
+shift 6
 if [ "${1:-}" = "--" ]; then
 	shift
 fi
@@ -25,12 +28,36 @@ ERR_FILE="$STATE_DIR/$RUN_ID.err"
 
 mkdir -p "$STATE_DIR"
 
+# Rex must never resume a Hub agent outside the Hub.
+unset OSC7577_TOKEN
+
+LABEL_B64=$(printf '%s' "$LABEL" | base64 | tr -d '\n')
+
 # The first record wins: noclobber makes creating the file the one atomic step.
 record() {
 	(set -C; printf '%s %s %s\n' "$1" "$2" "$(date +%s)" > "$EXIT_FILE") 2>/dev/null
 }
 
+# Reports the run's status to the terminal, never into the saved output. The
+# subshell keeps a failed write (even SIGPIPE) from touching the run.
+status() {
+	(printf '\033]7501;state=%s:id=hub:app=rex-hub:msg=%s\007' "$1" "$LABEL_B64") 2>/dev/null
+}
+
+# Tells the Hub the run has ended, so nobody has to poll for it.
+poke_hub() {
+	rex "do" hub_status "id=$RUN_ID" </dev/null >/dev/null 2>&1
+}
+
+finish() {
+	status "$1"
+	record "$2" "$3"
+	poke_hub
+	exit "$3"
+}
+
 WATCHDOG=
+# shellcheck disable=SC2329 # run by the EXIT trap
 stop_watchdog() {
 	[ -n "$WATCHDOG" ] && kill "$WATCHDOG" 2>/dev/null
 }
@@ -38,9 +65,11 @@ trap stop_watchdog EXIT
 
 # Closing the float hangs up the terminal, and Ctrl-C interrupts a oneshot
 # run: record the run as stopped, once.
+# shellcheck disable=SC2329 # run by the signal traps
 on_signal() {
 	trap - HUP TERM INT
 	record stopped "$1"
+	poke_hub
 	exit "$1"
 }
 trap 'on_signal 129' HUP
@@ -48,8 +77,7 @@ trap 'on_signal 143' TERM
 trap 'on_signal 130' INT
 
 if ! cd "$WORK_DIR"; then
-	record failed 1
-	exit 1
+	finish error failed 1
 fi
 
 # Ends the whole run (agent, tee and this script) once TIMEOUT has passed. It
@@ -58,10 +86,11 @@ watchdog() {
 	local group="$1" sleeper=
 	trap 'kill "${sleeper:-}" 2>/dev/null; exit 0' TERM HUP INT
 	trap - EXIT
-	sleep "$TIMEOUT" &
+	sleep "$TIMEOUT" >/dev/null &
 	sleeper=$!
 	wait "$sleeper" || exit 0
 	trap '' TERM
+	status error
 	record timeout 124
 	kill -TERM -- "-$group" 2>/dev/null
 	sleep 2
@@ -71,7 +100,7 @@ watchdog() {
 if [ "$MODE" = "oneshot" ]; then
 	if [ "$TIMEOUT" -gt 0 ] 2>/dev/null; then
 		group=$(ps -o pgid= -p $$ | tr -d ' ')
-		watchdog "$group" </dev/null >/dev/null 2>&1 &
+		watchdog "$group" </dev/null 2>/dev/null &
 		WATCHDOG=$!
 	fi
 fi
@@ -81,6 +110,7 @@ fi
 # to do; `wait` returns at once. Without job control the job keeps the
 # terminal: it stays in the foreground group, and <&0 keeps the terminal as
 # its input instead of /dev/null.
+status working
 if [ "$MODE" = "oneshot" ]; then
 	(
 		"$@" 2> >(tee "$ERR_FILE" >&2) | tee "$OUT_FILE"
@@ -93,8 +123,6 @@ wait $!
 code=$?
 
 if [ "$code" -eq 0 ]; then
-	record done 0
-else
-	record failed "$code"
+	finish "done" "done" 0
 fi
-exit "$code"
+finish error failed "$code"

@@ -217,7 +217,8 @@ rex.action({
 
 		-- The wrapper ends a oneshot run after `timeout` seconds; an interactive one has none.
 		local limit = mode == "oneshot" and math.max(1, math.floor(args.timeout or 600)) or 0
-		local cmd = { wrapper, dir, id, mode, cwd, tostring(limit), "--" }
+		local label = core.hub_label(agent, task)
+		local cmd = { wrapper, dir, id, mode, cwd, tostring(limit), label, "--" }
 		for _, a in ipairs(argv) do
 			cmd[#cmd + 1] = a
 		end
@@ -249,7 +250,7 @@ rex.action({
 			layout = {
 				block = {
 					flavor = terminal .. ".shell",
-					label = core.hub_label(agent, task),
+					label = label,
 					options = {
 						command = cmd,
 						cwd = cwd,
@@ -303,7 +304,7 @@ rex.action({
 			}
 		end
 
-		-- A longer run is handed back still running, for the caller to poll.
+		-- A longer run is handed back still running, for the caller to wait on.
 		local deadline = began + 25
 		run = refresh_run(run)
 		while run.status == "running" and os.time() < deadline do
@@ -318,7 +319,11 @@ rex.action({
 				status = "running",
 				layer_id = layer_id,
 				block_id = child_block_id,
-				note = "Still running after 25 s. Poll `rex do hub_status id=" .. id .. "` until it ends, then `rex do hub_read id=" .. id .. "`.",
+				note = "Still running after 25 s. Wait with `rex wait --for <dur> "
+					.. tostring(child_block_id)
+					.. "`, then `rex do hub_read id="
+					.. id
+					.. "`.",
 			}
 		end
 
