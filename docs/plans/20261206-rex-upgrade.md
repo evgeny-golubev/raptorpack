@@ -380,10 +380,10 @@
 
 **Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21, Task 22, Task 25
 
-- [ ] check each Overview point against the code
-- [ ] run every suite from Testing - all must pass
-- [ ] live, in a scratch tab only: `hub_send` with a multi-line message submits once; `hub_read` joins wrapped lines and shows the newest lines; a finished oneshot run marks the parent tab unread with nobody polling; a new sidecar pane follows the window size; the toggles open and close panes; `rex config check` shows the built-in `pi` rule and `pi_file`
-- [ ] Cursor, live: `review-with.sh cursor off <tiny prompt>` prints findings or `NO ISSUES FOUND`; `hub_run agent=cursor` oneshot and interactive; a one-question council with `cursor` through Hub and with `use_hub=off`; a Cursor pane shows its transcript in the sidecar and a Cursor crab; its chat comes back after a rex-resume restore (note anything skipped because Cursor isn't signed in)
+- [x] check each Overview point against the code
+- [x] run every suite from Testing - all must pass
+- [x] live, in a scratch tab only: `hub_send` with a multi-line message submits once; `hub_read` joins wrapped lines and shows the newest lines; a finished oneshot run marks the parent tab unread with nobody polling; a new sidecar pane follows the window size; the toggles open and close panes; `rex config check` shows the built-in `pi` rule and `pi_file`
+- [x] Cursor, live: `review-with.sh cursor off <tiny prompt>` prints findings or `NO ISSUES FOUND`; `hub_run agent=cursor` oneshot and interactive; a one-question council with `cursor` through Hub and with `use_hub=off`; a Cursor pane shows its transcript in the sidecar and a Cursor crab; its chat comes back after a rex-resume restore (note anything skipped because Cursor isn't signed in)
 
 ### Task 24: Update documentation
 
