@@ -51,7 +51,8 @@ fit, a plain grey crab with `+N` counts the rest.
 ## Claude and other agents
 
 The first crab is the tab's main agent: the focused agent pane, or the last
-one that was. It shows the session's name, model and uptime. Other agents in
+one that was. It shows the session's name (the agent's, such as Pi's, when
+the session has none), model and uptime. Other agents in
 the tab get crabs of their own.
 
 An agent crab's body and title run through its agent's colours, the same ones
@@ -139,7 +140,7 @@ panes, are coloured by what the program does:
 | Yellow | Build or test | Hard hat and wrench | go, cargo, make, npm, bun, node, python, pytest, xcodebuild |
 | Violet | Server | Server rack | docker, kubectl, psql, redis, nginx, terraform, and any pane listening on a port |
 | Purple | Remote | Diving mask | ssh, mosh, scp, rsync, tailscale |
-| Teal | Agent CLI | Robot antenna | gemini, aider, goose, and codex, agy, pi, opencode or cursor-agent when their session isn't found |
+| Teal | Agent CLI | Robot antenna | gemini, aider, goose |
 | Green | Anything else | None | |
 | Grey | Shell | Nightcap | zsh, bash, fish |
 

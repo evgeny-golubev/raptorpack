@@ -30,7 +30,7 @@ method `hub_send` types with.
 
 Any agent (or shell) inside Rex can call these with `rex do`. From the
 palette or a key, actions ask for what's missing instead: `hub_run` picks the
-agent and asks for the task, `hub_send` picks the run and asks for the
+agent and asks for the task, and runs it interactive unless `mode` is given, `hub_send` picks the run and asks for the
 message, `hub_stop` picks the run, and
 `hub_toggle` picks one when more than one float is open.
 

@@ -54,6 +54,7 @@ Optional arguments for `hub_run`:
 - `model=...` — model override for the target CLI (`opencode` takes none in interactive mode)
 - `wait=true` or `wait=false` — wait for the agent to end (default: `true` for oneshot, `false` for interactive)
 - `timeout=600` — how long a oneshot run may take, in seconds (default `600`); then it is ended with status `timeout`. Interactive runs have no limit
+- `readonly=true` — for a `cursor` oneshot, runs it with `--mode ask` so it can't edit files; use it for reviews. Other agents ignore it
 
 ### 2. Talk to an interactive Hub agent (`hub_send` & `hub_read`)
 
