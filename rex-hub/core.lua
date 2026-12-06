@@ -447,4 +447,13 @@ function M.read_output_file(path, max_bytes)
 	return text
 end
 
+-- Some TUIs (Cursor) drop an Enter that arrives in the same write as a paste,
+-- so a message goes in two writes with a short pause between them.
+M.enter_delay = 0.5
+
+--- The terminal `input` writes that type `message` and then submit it.
+function M.input_writes(message)
+	return { { { paste = tostring(message or "") } }, { { key = "enter" } } }
+end
+
 return M

@@ -128,18 +128,23 @@ local function capture_block(session_id, block_id, lines)
 	return core.last_lines(text, lines, cut)
 end
 
---- Sends input text + Enter to a running child block in one write.
+--- Pastes input text into a running child block, then submits it with Enter.
 local function send_to_block(session_id, block_id, message)
 	if not session_id or not block_id then
 		return nil, "the agent's pane isn't ready yet"
 	end
-	local r, err = rex.block.call(terminal, "input", {
-		session_id = session_id,
-		block_id = block_id,
-		parts = { { paste = tostring(message or "") }, { key = "enter" } },
-	})
-	if not r then
-		return nil, err or "failed to send input to block"
+	for i, parts in ipairs(core.input_writes(message)) do
+		if i > 1 then
+			sleep(core.enter_delay)
+		end
+		local r, err = rex.block.call(terminal, "input", {
+			session_id = session_id,
+			block_id = block_id,
+			parts = parts,
+		})
+		if not r then
+			return nil, err or "failed to send input to block"
+		end
 	end
 	return true
 end

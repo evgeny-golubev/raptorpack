@@ -27,6 +27,15 @@ equal(#core.hub_label("claude", string.rep("a", 80)) < 60, true, "long hub label
 -- ANSI stripping
 equal(core.strip_ansi("\27[32mhello\27[0m\r\nworld"), "hello\nworld", "strip ansi")
 
+-- Sending input: paste and Enter go in separate writes
+list_equal(
+	core.input_writes("a\nb\nc"),
+	{ { { paste = "a\nb\nc" } }, { { key = "enter" } } },
+	"a multi-line message is one paste, then one Enter"
+)
+list_equal(core.input_writes(nil), { { { paste = "" } }, { { key = "enter" } } }, "nil message pastes nothing")
+equal(core.enter_delay > 0 and core.enter_delay < 5, true, "the Enter pause is short")
+
 -- Last lines of a pane
 local long = string.rep("x", 300)
 equal(core.last_lines("a\n" .. long .. "\nb", 2), long .. "\nb", "an unwrapped long line counts as one line")
