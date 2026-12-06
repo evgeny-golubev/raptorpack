@@ -28,8 +28,9 @@ A.codex = dofile(dir .. "codex.lua")(A.util)
 A.agy = dofile(dir .. "agy.lua")(A.util)
 A.pi = dofile(dir .. "pi.lua")(A.util)
 A.opencode = dofile(dir .. "opencode.lua")(A.util)
-A.list = { A.claude, A.codex, A.agy, A.pi, A.opencode }
-A.by_id = { claude = A.claude, codex = A.codex, agy = A.agy, pi = A.pi, opencode = A.opencode }
+A.cursor = dofile(dir .. "cursor.lua")(A.util)
+A.list = { A.claude, A.codex, A.agy, A.pi, A.opencode, A.cursor }
+A.by_id = { claude = A.claude, codex = A.codex, agy = A.agy, pi = A.pi, opencode = A.opencode, cursor = A.cursor }
 
 --- The agent a process is, or nil.
 function A.of(p)

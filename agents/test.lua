@@ -14,11 +14,14 @@ end
 local real_exec = U.exec
 local real_home = U.home
 local queries, rows_for, args_of, etime_of, lsof_of = {}, nil, {}, {}, {}
+local tmp
 
 --- sqlite3 answers with the rows `rows_for(query)` gives; ps with the
 --- command lines and ages set for a pid; anything else runs.
 U.exec = function(argv)
-	if argv[1] == "/usr/bin/sqlite3" then
+	if argv[1] == "/usr/bin/sqlite3" and tostring(argv[4]):sub(1, #tmp + 9) == tmp .. "/.cursor/" then
+		return real_exec(argv)
+	elseif argv[1] == "/usr/bin/sqlite3" then
 		queries[#queries + 1] = argv[5]
 		local rows = rows_for and rows_for(argv[5]) or {}
 		return { ok = true, stdout = #rows > 0 and rex.json.encode(rows) or "" }
@@ -35,7 +38,7 @@ U.exec = function(argv)
 	return real_exec(argv)
 end
 
-local tmp = real_exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "")
+tmp = real_exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "")
 
 local ok, err = pcall(function()
 	-- Which agent a pane runs.
@@ -393,6 +396,116 @@ local ok, err = pcall(function()
 	local kids = opencode.subagents(os_)
 	equal(#kids .. " " .. kids[1].type .. " " .. tostring(kids[1].running), "1 explore true", "a child session still busy")
 	rows_for = nil
+	U.home = real_home
+
+	-- Cursor: the --resume chat, else the folder's newest chat since the
+	-- process started that no other live pane holds; copied in root order.
+	local cursor = A.cursor
+	equal(A.of({ argv0 = "/Users/me/.local/bin/cursor-agent" }), cursor, "cursor-agent by path")
+	equal(A.of({ argv0 = "agent" }), cursor, "cursor's agent name")
+	equal(A.of({ argv0 = "cursor" }), nil, "not the editor")
+	equal(cursor.resume_arg("cursor-agent --resume=ab-12"), "ab-12", "the --resume= chat")
+	equal(cursor.resume_arg("agent --resume ab-12 fix it"), "ab-12", "the --resume chat")
+	equal(cursor.resume_arg("agent --resume --model x"), nil, "a bare --resume")
+	equal(cursor.root_ids("0A20" .. string.rep("AB", 31)), nil, "a cut id")
+	U.home = tmp
+	cursor.cache_ttl = 0
+	local function hex(s)
+		return (s:gsub(".", function(ch)
+			return string.format("%02x", ch:byte())
+		end))
+	end
+	local blob_n = 0
+	local function blob_id()
+		blob_n = blob_n + 1
+		return string.format("%064x", blob_n)
+	end
+	--- A chat in `cwd`'s folder with these messages; returns its folder,
+	--- the database and a function that adds a message.
+	local function chat(cwd, id, created, messages, root_hex)
+		local cdir = cursor.folder(cwd) .. "/" .. id
+		real_exec({ "mkdir", "-p", cdir })
+		local db = cdir .. "/store.db"
+		local ids, sql = {}, { "CREATE TABLE blobs (id TEXT PRIMARY KEY, data BLOB); CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);" }
+		for i = #messages, 1, -1 do
+			ids[i] = blob_id()
+			sql[#sql + 1] = "INSERT INTO blobs VALUES ('" .. ids[i] .. "', X'" .. hex(messages[i]) .. "');"
+		end
+		local root
+		local function set_root()
+			root = blob_id()
+			local body = root_hex or ("0a20" .. table.concat(ids, "0a20") .. "4a036162635001")
+			local meta = rex.json.encode({ agentId = id, latestRootBlobId = root, name = "Chat " .. id, createdAt = created * 1000, lastUsedModel = "gpt-test" })
+			return "INSERT OR REPLACE INTO blobs VALUES ('" .. root .. "', X'" .. body .. "'); INSERT OR REPLACE INTO meta VALUES ('0', '" .. hex(meta) .. "');"
+		end
+		sql[#sql + 1] = set_root()
+		real_exec({ "/usr/bin/sqlite3", db, table.concat(sql, " ") })
+		return function(message)
+			ids[#ids + 1] = blob_id()
+			real_exec({ "/usr/bin/sqlite3", db, "INSERT INTO blobs VALUES ('" .. ids[#ids] .. "', X'" .. hex(message) .. "'); " .. set_root() })
+		end
+	end
+	local now = os.time()
+	local msgs = {
+		'{"role":"system","content":"You are\\nhelpful"}',
+		'{"role":"user","content":"<user_info>\\nOS</user_info>"}',
+		'{"role":"user","content":[{"type":"text","text":"<user_query>\\nCafé ─ fix</user_query>"}]}',
+		'{\n"role":"assistant","content":[{"type":"text","text":"Done"}]}',
+	}
+	chat("/src/cu", "old-chat", now - 3600, { '{"role":"user","content":"old"}' })
+	local add = chat("/src/cu", "new-chat", now - 30, msgs)
+	etime_of[81] = "01:00"
+	local cs1 = cursor.session({ pid = 81, cwd = "/src/cu" })
+	equal(cs1 and cs1.id, "new-chat", "the chat started since cursor-agent")
+	equal(cs1.name .. " " .. cs1.model, "Chat new-chat gpt-test", "its name and model")
+	equal(cs1.transcript, tmp .. "/.config/rex/state/cursor/new-chat.jsonl", "its copy")
+	local function roles(path)
+		local out = {}
+		for line in io.open(path):read("*a"):gmatch("[^\n]+") do
+			out[#out + 1] = rex.json.decode(line)
+		end
+		return out
+	end
+	local got = roles(cs1.transcript)
+	equal(#got, 4, "every message")
+	equal(got[1].role .. " " .. got[2].role .. " " .. got[3].role .. " " .. got[4].role, "system user user assistant", "in root order")
+	equal(got[3].content[1].text, "<user_query>\nCafé ─ fix</user_query>", "text kept whole")
+	add('{"role":"user","content":"more"}')
+	got = roles(cursor.session({ pid = 81, cwd = "/src/cu" }).transcript)
+	equal(#got .. " " .. got[5].content, "5 more", "copied again once the chat changed")
+	args_of[82] = "cursor-agent --resume old-chat"
+	etime_of[82] = "00:05"
+	equal(cursor.session({ pid = 82, cwd = "/src/cu" }).id, "old-chat", "a resumed older chat")
+	etime_of[83] = "00:05"
+	chat("/src/cu-old", "stale", now - 3600, { '{"role":"user","content":"x"}' })
+	equal(cursor.session({ pid = 83, cwd = "/src/cu-old" }), nil, "older chats skipped")
+	equal(cursor.session({ pid = 83, cwd = "/nowhere" }), nil, "no chat folder")
+	chat("/src/cu-bad", "broken", now, { '{"role":"user","content":"x"}' }, "ff00")
+	args_of[84], etime_of[84] = "cursor-agent --resume broken", "00:05"
+	equal(cursor.session({ pid = 84, cwd = "/src/cu-bad" }), nil, "a broken root blob")
+	real_exec({ "mkdir", "-p", cursor.folder("/src/cu-junk") .. "/junk" })
+	local junk = assert(io.open(cursor.folder("/src/cu-junk") .. "/junk/store.db", "w"))
+	junk:write("not sqlite")
+	junk:close()
+	args_of[85], etime_of[85] = "cursor-agent --resume junk", "00:05"
+	equal(cursor.session({ pid = 85, cwd = "/src/cu-junk" }), nil, "an unreadable database")
+
+	-- Two panes in one folder, asked in either order, hold different chats.
+	for _, order in ipairs({ { 91, 92 }, { 93, 94 } }) do
+		local early, late = order[1], order[2]
+		local cwd = "/src/two-" .. early
+		etime_of[early], etime_of[late] = "01:00", "00:20"
+		chat(cwd, "first-" .. early, now - 50, { '{"role":"user","content":"a"}' })
+		chat(cwd, "second-" .. early, now - 10, { '{"role":"user","content":"b"}' })
+		local pids = early == 91 and { late, early } or { early, late, early }
+		for _, pid in ipairs(pids) do
+			cursor.session({ pid = pid, cwd = cwd })
+		end
+		equal(cursor.session({ pid = early, cwd = cwd }).id, "first-" .. early, "the earlier pane's chat")
+		equal(cursor.session({ pid = late, cwd = cwd }).id, "second-" .. early, "the later pane's chat")
+	end
+	equal(#cursor.subagents(), 0, "no subagents")
+	cursor.cache_ttl = 3
 	U.home = real_home
 
 	-- Themes: every adapter declares one hex palette for sidecar and pond.

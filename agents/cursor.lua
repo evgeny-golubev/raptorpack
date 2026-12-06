@@ -1,0 +1,262 @@
+-- The Cursor CLI adapter (cursor-agent). Each chat is a SQLite file,
+-- ~/.cursor/chats/<md5 of the workspace path>/<chatId>/store.db: `meta` key
+-- "0" holds hex JSON (agentId, latestRootBlobId, name, createdAt in ms,
+-- lastUsedModel), and `blobs` holds the root blob, a protobuf list of
+-- message ids (field 1, 32-byte sha256 each), and the messages as AI-SDK
+-- JSON. A pane's chat is:
+--   1. the one named with --resume on its command line;
+--   2. else the folder's newest chat created since this cursor-agent started
+--      that another live pane doesn't hold.
+-- The sidecar reads transcripts from JSONL files, so the chat's messages are
+-- copied in order to ~/.config/rex/state/cursor/<chatId>.jsonl, again
+-- whenever the chat's root blob changes; see M.sync.
+return function(U)
+	local M = {
+		id = "cursor",
+		name = "Cursor",
+		theme = {
+			accent = "#2DD4BF", -- Teal
+			agent = "#99F6E4", -- Seafoam
+			clock = "#14B8A6", -- Deep Teal
+			gradient = { "#0D9488", "#2DD4BF", "#99F6E4" },
+		},
+	}
+
+	M.cache_ttl = 3
+
+	function M.chats_dir()
+		return U.home .. "/.cursor/chats"
+	end
+
+	function M.state_dir()
+		return U.home .. "/.config/rex/state/cursor"
+	end
+
+	function M.matches(p)
+		if p == nil or p.argv0 == nil then
+			return false
+		end
+		local name = U.basename(p.argv0):lower()
+		return name == "cursor-agent" or name == "agent"
+	end
+
+	--- The chat ID given with --resume on a command line, or nil.
+	function M.resume_arg(args)
+		args = " " .. tostring(args or "") .. " "
+		return args:match("%s%-%-resume[= ]+(%w[%w%-]*)")
+	end
+
+	local hashes = {}
+	--- The folder Cursor keeps a workspace's chats in.
+	function M.folder(cwd)
+		if not hashes[cwd] then
+			local r = U.exec({ "/sbin/md5", "-q", "-s", cwd })
+			local hash = r and r.ok and r.stdout:match("^(%x+)")
+			if not hash then
+				return nil
+			end
+			hashes[cwd] = hash
+		end
+		return M.chats_dir() .. "/" .. hashes[cwd]
+	end
+
+	local function unhex(s)
+		return (s:gsub("%x%x", function(h)
+			return string.char(tonumber(h, 16))
+		end))
+	end
+
+	--- A chat's meta table, or nil.
+	function M.meta(db)
+		local rows = U.sqlite(db, "SELECT value FROM meta WHERE key = '0'")
+		local hex = rows and rows[1] and rows[1].value
+		if type(hex) ~= "string" or hex == "" or #hex % 2 == 1 or hex:find("[^%x]") then
+			return nil
+		end
+		local ok, meta = pcall(rex.json.decode, unhex(hex))
+		return ok and type(meta) == "table" and meta or nil
+	end
+
+	--- The message ids of a root blob given as hex, in order, or nil when it
+	--- doesn't start with one. Fields after the ids are other chat state.
+	function M.root_ids(hex)
+		hex = tostring(hex or ""):lower()
+		local ids, at = {}, 1
+		while hex:sub(at, at + 3) == "0a20" do
+			local id = hex:sub(at + 4, at + 67)
+			if #id < 64 then
+				return nil
+			end
+			ids[#ids + 1] = id
+			at = at + 68
+		end
+		return #ids > 0 and ids or nil
+	end
+
+	--- The root blob each chat was last copied at, and whether old copies
+	--- were cleared this run. Blob ids are content hashes, so a chat whose
+	--- root is unchanged has the same messages.
+	local synced, pruned = {}, false
+
+	--- Copies the chat's messages, in root order, to its JSONL file and
+	--- returns the path, or nil when the chat can't be read.
+	function M.sync(id, dir, root)
+		local path = M.state_dir() .. "/" .. id .. ".jsonl"
+		if root and synced[id] == root then
+			return path
+		end
+		local db = dir .. "/store.db"
+		local rows = U.sqlite(db, "SELECT hex(data) AS data FROM blobs WHERE id = " .. U.quote(tostring(root or "")))
+		local ids = rows and rows[1] and M.root_ids(rows[1].data)
+		if not ids then
+			return nil
+		end
+		local data = {}
+		for first = 1, #ids, 200 do
+			local quoted = {}
+			for i = first, math.min(first + 199, #ids) do
+				quoted[#quoted + 1] = U.quote(ids[i])
+			end
+			local found = U.sqlite(db, "SELECT id, CAST(data AS TEXT) AS data FROM blobs WHERE id IN (" .. table.concat(quoted, ",") .. ")")
+			if not found then
+				return nil
+			end
+			for _, row in ipairs(found) do
+				data[row.id] = row.data
+			end
+		end
+		local lines = {}
+		for _, mid in ipairs(ids) do
+			local text = data[mid]
+			if type(text) == "string" and text:find("^%s*{") then
+				-- Raw newlines in JSON can only be whitespace between tokens.
+				lines[#lines + 1] = (text:gsub("[\r\n]", " "))
+			end
+		end
+		local state = M.state_dir()
+		if not pruned then
+			pruned = true
+			U.exec({ "/usr/bin/find", state, "-name", "*.jsonl", "-mtime", "+30", "-delete" })
+		end
+		U.exec({ "/bin/mkdir", "-p", state })
+		local tmp = path .. "." .. tostring(math.random(1, 1e9)) .. ".tmp"
+		local f = io.open(tmp, "wb")
+		if not f then
+			return nil
+		end
+		f:write(table.concat(lines, "\n"), #lines > 0 and "\n" or "")
+		f:close()
+		if not os.rename(tmp, path) then
+			os.remove(tmp)
+			return nil
+		end
+		synced[id] = root
+		return path
+	end
+
+	--- The chat a live pane holds: chat ID -> { pid, started }. Only panes this
+	--- Lua process looked at are known.
+	local held = {}
+
+	--- Whether `pid` may take a chat: it isn't held by another live pane that
+	--- started at or after it (that one has the closer claim).
+	local function free(chat, pid, started)
+		local h = held[chat]
+		if not h or h.pid == pid then
+			return true
+		end
+		if not U.started(h.pid) then
+			held[chat] = nil
+			return true
+		end
+		return (h.started or 0) < (started or 0)
+	end
+
+	local function hold(chat, pid, started)
+		for id, h in pairs(held) do
+			if h.pid == pid and id ~= chat then
+				held[id] = nil
+			end
+		end
+		held[chat] = { pid = pid, started = started }
+	end
+
+	--- The folders of the chats whose database changed since `since`.
+	local function recent(folder, since)
+		local r = U.exec({ "/usr/bin/find", folder, "-mindepth", "2", "-maxdepth", "2", "(", "-name", "store.db", "-o", "-name",
+			"store.db-wal", ")", "-exec", "/usr/bin/stat", "-f", "%m %N", "{}", "+" })
+		local latest = {}
+		for mtime, file in ((r and r.stdout) or ""):gmatch("(%d+) ([^\n]+)") do
+			local dir = file:match("^(.*)/store%.db")
+			local t = tonumber(mtime)
+			if dir and t >= since and t > (latest[dir] or 0) then
+				latest[dir] = t
+			end
+		end
+		local out = {}
+		for dir in pairs(latest) do
+			out[#out + 1] = dir
+		end
+		return out
+	end
+
+	local cache = {}
+
+	function M.session(pane)
+		local key = tostring(pane.pid) .. "\0" .. tostring(pane.cwd)
+		local now = os.time()
+		local hit = cache[key]
+		if hit and now - hit.at < M.cache_ttl then
+			return hit.sess
+		end
+		local started = U.started(pane.pid, now)
+		local folder = pane.cwd and M.folder(pane.cwd)
+		local chat, dir, meta
+		local resume = M.resume_arg(U.args(pane.pid))
+		if resume then
+			dir = folder and folder .. "/" .. resume
+			meta = dir and M.meta(dir .. "/store.db")
+			chat = meta and resume
+		elseif folder and started then
+			local best
+			for _, d in ipairs(recent(folder, started - 2)) do
+				local m = M.meta(d .. "/store.db")
+				local created = m and tonumber(m.createdAt)
+				local id = U.basename(d)
+				if created and created / 1000 >= started - 2 and (not best or created > best.created) and free(id, pane.pid, started) then
+					best = { id = id, dir = d, meta = m, created = created }
+				end
+			end
+			if best then
+				chat, dir, meta = best.id, best.dir, best.meta
+			end
+		end
+		local sess
+		if chat then
+			hold(chat, pane.pid, started)
+			local transcript = M.sync(chat, dir, meta.latestRootBlobId)
+			if transcript then
+				sess = {
+					id = chat,
+					pid = pane.pid,
+					cwd = pane.cwd,
+					transcript = transcript,
+					name = meta.name,
+					started = started,
+					model = meta.lastUsedModel,
+					model_label = meta.lastUsedModel,
+					status = { limits = {} },
+				}
+			end
+		end
+		cache[key] = { at = now, sess = sess }
+		return sess
+	end
+
+	--- Cursor's CLI shows no subagents.
+	function M.subagents()
+		return {}
+	end
+
+	return M
+end
