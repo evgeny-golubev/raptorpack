@@ -62,7 +62,9 @@ run() {
 		"$WRAPPER" "$TMP/state" "$run_id" oneshot "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
 			</dev/null >"$TMP/fifo" 2>/dev/null &
 	else
-		"$WRAPPER" "$TMP/state" "$run_id" oneshot "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
+		# A runner that ignores SIGHUP passes that on, and a shell can't trap
+		# a signal ignored on entry.
+		perl -e '$SIG{HUP} = "DEFAULT"; exec @ARGV' "$WRAPPER" "$TMP/state" "$run_id" oneshot "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
 			</dev/null >"$TMP/$run_id.term" 2>/dev/null &
 	fi
 	pid=$!
