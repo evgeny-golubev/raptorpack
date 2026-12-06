@@ -51,7 +51,10 @@ hub_send)
 	case ${FAKE_SEND:-ok} in fail | "fail:${1#id=}") echo "hub_send: agent layer is already closed" >&2; exit 1 ;; esac
 	echo '{"ok":true}'
 	;;
-hub_stop) echo '{"status":"stopped"}' ;;
+hub_stop)
+	case ${FAKE_STOP:-ok} in "fail:${1#id=}") echo "hub_stop: layer busy" >&2; exit 1 ;; esac
+	echo '{"status":"stopped"}'
+	;;
 esac
 EOF
 
@@ -101,7 +104,7 @@ reset() {
 	mkdir -p "$T/state/work"
 	D=$(mktemp -d "$T/state/rex-flow-council-test.XXXXXX")
 	W=$T/state/work
-	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STATUS FAKE_BLOCKED FAKE_SLEEP FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
+	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STOP FAKE_STATUS FAKE_BLOCKED FAKE_SLEEP FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
 	export COUNCIL_POLL=0.1 COUNCIL_TIMEOUT=30
 	export FAKE_DIR="$T/state"
 	BINDIR=$T/bin
@@ -403,8 +406,30 @@ run start "$D" auto codex
 export FAKE_HUB=down
 run stop "$D"
 check "a failed hub_stop is reported and the run kept" \
-	'[ $RC -eq 2 ] && err_has "hub_stop of codex failed; it stays listed: hub_stop is not registered" && runs_is "codex hub codex-1"'
+	'[ $RC -eq 2 ] && err_has "hub_stop of codex failed; it stays listed: hub_stop is not registered" && runs_is "codex hub-stopping codex-1"'
 unset FAKE_HUB
+
+reset
+export REX_BLOCK=block:1
+run start "$D" auto codex agy
+export FAKE_STOP=fail:codex-1
+run stop "$D" codex
+unset FAKE_STOP
+check "a Hub agent whose hub_stop failed is marked as stopping" \
+	'[ $RC -eq 2 ] && runs_is "codex hub-stopping codex-1
+agy hub agy-1"'
+: >"$T/state/rex.log"
+run send "$D" 2
+check "send skips an agent being stopped" \
+	'[ $RC -eq 0 ] && log_has "hub_send id=agy-1" rex && ! log_has "hub_send id=codex-1" rex'
+answer agy-r2 "STATUS: AGREE"
+: >"$T/state/rex.log"
+run wait "$D" 2
+check "wait skips an agent being stopped" \
+	'[ $RC -eq 0 ] && out_is "agy done" && ! log_has "codex-1" rex'
+run stop "$D"
+check "a later stop tries the stopping agent again" \
+	'[ $RC -eq 0 ] && log_has "hub_stop id=codex-1" rex && [ ! -s "$D/runs" ]'
 
 reset
 export REX_BLOCK=block:1

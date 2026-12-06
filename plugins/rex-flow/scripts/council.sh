@@ -7,6 +7,8 @@
 # agent: agy|codex|claude|pi|opencode|cursor; use_hub: auto|on|off. A use_hub still
 # reading ${user_config.…} (option never set) means auto. Each started agent
 # gets a line in <dir>/runs: "<agent> hub <run id>" or "<agent> cli <pid>".
+# A Hub agent whose hub_stop failed becomes "<agent> hub-stopping <run id>":
+# send and wait skip it, and a later stop tries it again.
 # wait prints "<agent> done|died|timeout" per agent; COUNCIL_POLL (default 5)
 # and COUNCIL_TIMEOUT (default 600) are in seconds. As soon as a Hub agent
 # waits for the user (OSC 7501 blocked), wait ends early and prints
@@ -321,6 +323,7 @@ cmd_wait() {
 		early=false
 		blocked=
 		while read -r a kind id; do
+			[ "$kind" = hub-stopping ] && continue
 			agent_state "$a" "$kind" "$id"
 			case $STATE in
 			waiting) pending=true ;;
@@ -367,10 +370,10 @@ cmd_stop() {
 	while read -r a kind id; do
 		if selected "$a" "$@"; then
 			case $kind in
-			hub)
+			hub | hub-stopping)
 				if ! rex do hub_stop id="$id" </dev/null >/dev/null 2>"$DIR/.hub-stop.err"; then
 					warn "$(with_last "hub_stop of $a failed; it stays listed" "$DIR/.hub-stop.err")"
-					kept="$kept$a $kind $id
+					kept="$kept$a hub-stopping $id
 "
 					stop_rc=2
 				fi
