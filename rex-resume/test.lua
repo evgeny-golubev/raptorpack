@@ -541,6 +541,16 @@ local ok, err = pcall(function()
 	equal(#reports, 0, "report over the program's own record")
 	equal(shell_options().initial_input, nil, "typed over the program's own record")
 
+	-- One a detect rule caught keeps its command for when Rex doesn't
+	-- restart it.
+	reset()
+	write(settings, '{"mode":"allow_full"}')
+	processes["block:1"].foreground.argv0 = "nvim"
+	records["block:1"] = { { owner = { pid = 41 }, chosen = true, trusted = true, command = { "nvim", "src/main.lua" } } }
+	run()
+	equal(shell_options().initial_input, "nvim src/main.lua\n", "fallback over a detected record")
+	equal(native(), true, "native over a detected record")
+
 	-- An untrusted record of its own is left alone, and typing stays.
 	reset()
 	processes["block:1"].foreground.argv0 = "codex"

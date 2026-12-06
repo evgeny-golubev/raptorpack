@@ -47,6 +47,13 @@ end
 --- one file under home and ssh with one host only where arguments are kept.
 local bare_programs = { "htop", "btop", "top", "lazygit", "tig", "k9s" }
 local file_programs = { "nvim", "vim", "vi" }
+local detected = { ssh = true }
+for _, name in ipairs(bare_programs) do
+	detected[name] = true
+end
+for _, name in ipairs(file_programs) do
+	detected[name] = true
+end
 
 --- The detect rules settings allow, as a list of { name, rule }.
 local function detect_rules(mode, allowed, native)
@@ -332,6 +339,7 @@ end
 --- is typed into a shell, so quitting the program leaves the shell, as before.
 --- A program that told Rex itself how to resume, like Claude Code, gets no
 --- command: Rex restarts it, and typing it too would start a second one.
+--- One a detect rule caught keeps its command for when Rex doesn't.
 --- The second value says whether Rex will restart the program itself.
 local function terminal_options(session_id, block_id)
 	local r = rex.block.call(terminal, "process", { session_id = session_id, block_id = block_id })
@@ -341,6 +349,9 @@ local function terminal_options(session_id, block_id)
 	local fg = r.foreground
 	local _, _, native = settings()
 	if native and fg and not shells[program(r) or ""] and select(3, native_record(session_id, block_id, fg.pid)) then
+		if detected[program(r)] then
+			return { cwd = cwd(r), initial_input = program_input(r) }, true
+		end
 		return { cwd = cwd(r) }
 	end
 	local agent = fg and resumable_by_program[program(r) or ""]
