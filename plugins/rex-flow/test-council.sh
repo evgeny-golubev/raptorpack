@@ -402,8 +402,9 @@ export REX_BLOCK=block:1
 run start "$D" auto codex
 export FAKE_HUB=down
 run stop "$D"
-check "a failed hub_stop is reported and the run dropped" \
-	'[ $RC -eq 0 ] && err_has "hub_stop of codex failed: hub_stop is not registered" && [ ! -s "$D/runs" ]'
+check "a failed hub_stop is reported and the run kept" \
+	'[ $RC -eq 2 ] && err_has "hub_stop of codex failed; it stays listed: hub_stop is not registered" && runs_is "codex hub codex-1"'
+unset FAKE_HUB
 
 reset
 export REX_BLOCK=block:1
@@ -438,6 +439,10 @@ COUNCIL_TIMEOUT=10m run wait "$D" 1
 check "a bad COUNCIL_TIMEOUT exits 1" '[ $RC -eq 1 ] && err_has "COUNCIL_TIMEOUT must be"'
 COUNCIL_TIMEOUT=08 run wait "$D" 1
 check "a COUNCIL_TIMEOUT with a leading zero exits 1" '[ $RC -eq 1 ] && err_has "COUNCIL_TIMEOUT must be"'
+for poll in abc . 1.2.3; do
+	COUNCIL_TIMEOUT=30 COUNCIL_POLL=$poll run wait "$D" 1
+	check "COUNCIL_POLL=$poll exits 1" '[ $RC -eq 1 ] && err_has "COUNCIL_POLL must be"'
+done
 run stop "$D"
 run wait "$D" 1
 check "wait with no runs left exits 1" '[ $RC -eq 1 ] && err_has "run start first"'
@@ -572,6 +577,9 @@ check "bad use_hub exits 1" '[ $RC -eq 1 ] && err_has "use_hub must be"'
 run start "$D" off codex gemini
 check "an unknown agent exits 1 before anything starts" \
 	'[ $RC -eq 1 ] && err_has "unknown agent .gemini." && [ ! -f "$D/runs" ] && log_empty codex'
+run start "$D" off codex codex
+check "an agent named twice exits 1 before anything starts" \
+	'[ $RC -eq 1 ] && err_has "agent .codex. is named twice" && [ ! -f "$D/runs" ] && log_empty codex'
 run start "$T/state/missing" off codex
 check "a missing folder exits 1" '[ $RC -eq 1 ] && err_has "no such folder"'
 run send "$D" 2

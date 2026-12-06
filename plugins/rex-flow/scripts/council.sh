@@ -179,8 +179,11 @@ cmd_start() {
 	shift 2
 	case $use_hub in '${user_config.'*) use_hub=auto ;; esac
 	case $use_hub in auto | on | off) ;; *) fail "use_hub must be auto, on or off, got '$use_hub'" 1 ;; esac
+	seen=" "
 	for a in "$@"; do
 		known_agent "$a" || fail "unknown agent '$a'" 1
+		case $seen in *" $a "*) fail "agent '$a' is named twice" 1 ;; esac
+		seen="$seen$a "
 	done
 	if [ -e "$DIR/runs" ] || ls "$DIR"/*-r*.md >/dev/null 2>&1; then
 		fail "$DIR was already used by a council; make a fresh folder" 1
@@ -359,12 +362,17 @@ cmd_stop() {
 	[ -f "$DIR/runs" ] || return 0
 	check_named "$@"
 	kept=
+	stop_rc=0
 	while read -r a kind id; do
 		if selected "$a" "$@"; then
 			case $kind in
 			hub)
-				rex do hub_stop id="$id" </dev/null >/dev/null 2>"$DIR/.hub-stop.err" ||
-					warn "$(with_last "hub_stop of $a failed" "$DIR/.hub-stop.err")"
+				if ! rex do hub_stop id="$id" </dev/null >/dev/null 2>"$DIR/.hub-stop.err"; then
+					warn "$(with_last "hub_stop of $a failed; it stays listed" "$DIR/.hub-stop.err")"
+					kept="$kept$a $kind $id
+"
+					stop_rc=2
+				fi
 				rm -f "$DIR/.hub-stop.err"
 				;;
 			cli) kill_round "$a" "$id" ;;
@@ -378,6 +386,7 @@ cmd_stop() {
 		warn "can't update $DIR/runs; the stopped agents are still listed"
 		return 2
 	fi
+	return "$stop_rc"
 }
 
 cmd=${1:-}
