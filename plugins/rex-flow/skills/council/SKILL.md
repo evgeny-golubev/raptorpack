@@ -55,6 +55,8 @@ For round `<N>`:
 
 `<dir>/runs` has the agent's kind (`hub` or `cli`) and id.
 
+A `wait` run again below takes over from the round's `wait`: handle its result the same way before you read the round's answers, check agreement, send the next round or conclude.
+
 - **blocked** (exit 5, `<kind>` is `permission`, `question` or `auth` when the agent says): `rex do hub_read id=<run id>` to see what it asks, and tell the user to open that agent's session in Session → HUB and answer it. Then run `wait <dir> <N>` once more in the background for the rest; it won't end early again for that agent unless it gets blocked anew, and it times out as usual when nobody answers.
 - **timeout**, the first time this round:
   - a `hub` run: `rex do hub_read id=<run id>`. A permission prompt or a question on screen → tell the user to open that agent's session in Session → HUB and answer it, then run `wait <dir> <N>` once more in the background. The agent printed its answer or says it can't write its answer file → don't nudge and don't copy the answer from the screen (the capture is cut short). Tell the user that agent needs write access to the council's `/tmp` folder (the README's "Council agents in Hub" note), then stop it as below with that reason.
