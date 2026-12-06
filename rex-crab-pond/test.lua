@@ -245,6 +245,20 @@ local ok, err = pcall(function()
 	foreground("block:2", "-zsh")
 	equal(closed[stale + 1], "block:crabs1", "closed with the last agent, a Codex")
 
+	-- Cursor counts as an agent under either of its program names.
+	reset()
+	run()
+	stale = #closed
+	foreground("block:2", "/Users/me/.local/bin/cursor-agent")
+	foreground("block:1", "-zsh")
+	equal(#closed, stale, "kept open while cursor-agent runs")
+	foreground("block:2", "agent")
+	equal(#closed, stale, "kept open while Cursor runs as agent")
+	foreground("block:2", "git", { { argv0 = "agent" } })
+	equal(#closed, stale, "kept open while Cursor runs a command")
+	foreground("block:2", "-zsh")
+	equal(closed[stale + 1], "block:crabs1", "closed with the last agent, a Cursor")
+
 	-- A failed hand-over is logged, and the pane stays.
 	reset()
 	disown_err = "bad_request"
@@ -446,6 +460,20 @@ ok, err = pcall(function()
 	equal(P.agent_outfit("pi", "claude-x", "high"), "scientist", "pi dressed by its thinking level")
 	equal(P.agent_outfit("opencode", "big", "low"), "ninja", "opencode dressed by its variant")
 	equal(P.colors.pi ~= nil and P.colors.opencode ~= nil, true, "pi and opencode colours")
+
+	-- Cursor: found by the adapter under both names, in its teal theme,
+	-- dressed like the other non-Claude agents (it reports a model, no effort).
+	equal(P.agent_pid({ foreground = { argv0 = "/Users/me/.local/bin/cursor-agent", pid = 40 } }), 40, "cursor-agent in front")
+	equal(P.agent_pid({ foreground = { argv0 = "agent", pid = 41 } }), 41, "cursor as agent in front")
+	equal(P.agent_pid({ foreground = { argv0 = "git", pid = 42 }, ancestors = { { argv0 = "cursor-agent", pid = 40 } } }), 40, "cursor behind")
+	equal(P.agent_pid({ foreground = { argv0 = "cursor", pid = 43 } }), nil, "the editor's cursor command isn't the agent")
+	equal(P.program_kind("cursor-agent"), "agent", "cursor-agent's generic kind")
+	equal(P.colors.cursor, "#2DD4BF", "cursor teal")
+	equal(P.colors.cursor_subagent, "#99F6E4", "cursor seafoam subagent")
+	equal(#P.gradients.cursor, 3, "cursor teal gradient")
+	equal(P.agent_outfit("cursor", "gpt-5", nil), "robot", "cursor dressed by its model")
+	equal(P.agent_outfit("cursor", "claude-4.5-opus", nil), "robot", "a Claude model in Cursor isn't dressed as Claude Code")
+	equal(P.agent_outfit("cursor", "gpt-5", "high"), "scientist", "cursor with an effort")
 	equal(P.program_kind("/Users/me/.local/bin/agy"), "agent", "agy as a program")
 	equal(P.agent_outfit("claude", "claude-sonnet-5-5"), "musician", "claude by adapter")
 	equal(P.subagent_outfit("Explore"), "explorer", "explore subagent")
@@ -535,6 +563,20 @@ ok, err = pcall(function()
 	}, 0, 0))
 	equal(rainbow_scene:find("38;2;66;133;244m", 1, true) ~= nil, true, "gradient label starts blue")
 	equal(rainbow_scene:find("38;2;52;168;83m", 1, true) ~= nil, true, "gradient label ends green")
+	local cursor_crab = {
+		outfit = P.agent_outfit("cursor", "gpt-5", nil),
+		state = "busy",
+		color = P.colors.cursor,
+		gradient = P.gradients.cursor,
+		name = "Cursor",
+	}
+	local teal = P.canvas(P.crab_cols, 3)
+	P.draw_crab(teal, 0, 0, cursor_crab, 0)
+	equal(has(teal, "13;148;136"), true, "cursor crab starts in deep teal")
+	equal(has(teal, "153;246;228"), true, "cursor crab ends in seafoam")
+	local cursor_scene = P.render(P.scene(60, 4, { main = cursor_crab, crabs = {} }, 0, 0))
+	equal(cursor_scene:find("38;2;13;148;136m", 1, true) ~= nil, true, "cursor label starts deep teal")
+	equal(cursor_scene:find("38;2;153;246;228m", 1, true) ~= nil, true, "cursor label ends seafoam")
 
 	-- Claude's background shells become crabs named by their programs.
 	local ps = {

@@ -319,8 +319,8 @@
 
 **Depends on:** Task 9, Task 17
 
-- [ ] the pond already checks adapters before its generic names, takes colours from `agents.list` and dresses non-Claude agents by model; write tests that a Cursor pane is drawn as a Cursor crab in its theme colours with an outfit by model, and fix `pond.lua` only if a test shows a gap
-- [ ] run `rex do "$PWD/rex-crab-pond/test.lua"` - must pass
+- [x] the pond already checks adapters before its generic names, takes colours from `agents.list` and dresses non-Claude agents by model; write tests that a Cursor pane is drawn as a Cursor crab in its theme colours with an outfit by model, and fix `pond.lua` only if a test shows a gap
+- [x] run `rex do "$PWD/rex-crab-pond/test.lua"` - must pass
 
 ### Task 19: rex-resume trust and detect rules
 
