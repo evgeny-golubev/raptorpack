@@ -427,9 +427,25 @@ answer agy-r2 "STATUS: AGREE"
 run wait "$D" 2
 check "wait skips an agent being stopped" \
 	'[ $RC -eq 0 ] && out_is "agy done" && ! log_has "codex-1" rex'
+run send "$D" 2 codex
+check "send refuses to name an agent being stopped" \
+	'[ $RC -eq 1 ] && err_has "codex is being stopped" && ! log_has "hub_send" rex'
 run stop "$D"
 check "a later stop tries the stopping agent again" \
 	'[ $RC -eq 0 ] && log_has "hub_stop id=codex-1" rex && [ ! -s "$D/runs" ]'
+
+reset
+export REX_BLOCK=block:1
+run start "$D" auto codex
+export FAKE_STOP=fail:codex-1
+run stop "$D"
+unset FAKE_STOP
+: >"$T/state/rex.log"
+run send "$D" 2
+check "send fails when every agent is being stopped" \
+	'[ $RC -eq 1 ] && err_has "every agent" && ! log_has "hub_send" rex'
+run wait "$D" 2
+check "wait fails when every agent is being stopped" '[ $RC -eq 1 ] && err_has "every agent"'
 
 reset
 export REX_BLOCK=block:1

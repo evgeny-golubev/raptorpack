@@ -46,7 +46,7 @@ For round `<N>`:
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/council/prompts/round.md`, replace `{{N}}` (`<N>`), `{{DIR}}` (`<dir>`) and `{{PREVIOUS}}` (the full paths of every finished round `<N-1>` answer, `chair-r<N-1>.md` included, one per line), and save it as `<dir>/round-<N>.md`.
 2. Send it:
    `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" send <dir> <N>`
-   Exit 2: a `council:` line that names an agent's failed send → stop that agent as in step 5. A line that says `runs` can't be written or updated → don't wait; stop the council and go to step 6 with the rounds finished so far.
+   Exit 2: a `council:` line that names an agent's failed send → stop that agent as in step 5. A line that says `runs` can't be written or updated → don't wait; stop the council and go to step 6 with the rounds finished so far. Exit 1 with `every agent … is being stopped`: no agent is left → go to step 6 with the rounds finished so far.
 3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" wait <dir> <N>` with `run_in_background: true`.
 4. Meanwhile do the round yourself as `round-<N>.md` asks: read the others' answers, argue where you disagree, change your mind where they convince you, and write `<dir>/chair-r<N>.md`, ending with `STATUS: AGREE` or `STATUS: OPEN — <points>`.
 5. When `wait` ends, handle agents that aren't `done` or `waiting` (step 5). Then read every round `<N>` answer. All end with `STATUS: AGREE` → step 6. Else go on to the next round; after round 3, always step 6.

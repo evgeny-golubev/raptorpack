@@ -8,14 +8,15 @@
 # reading ${user_config.…} (option never set) means auto. Each started agent
 # gets a line in <dir>/runs: "<agent> hub <run id>" or "<agent> cli <pid>".
 # A Hub agent whose hub_stop failed becomes "<agent> hub-stopping <run id>":
-# send and wait skip it, and a later stop tries it again.
+# send and wait skip it (and fail when no other agent is left, or send names
+# it), and a later stop tries it again.
 # wait prints "<agent> done|died|timeout" per agent; COUNCIL_POLL (default 5)
 # and COUNCIL_TIMEOUT (default 600) are in seconds. As soon as a Hub agent
 # waits for the user (OSC 7501 blocked), wait ends early and prints
 # "<agent> blocked [<kind>]" for it and "done|died|waiting" for the others;
 # a later wait of the round reports that agent again only after it unblocked.
-# Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage or
-# unknown agent, 2 no agent started or <dir> not writable (start), a send
+# Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage,
+# unknown agent or only agents being stopped (send, wait), 2 no agent started or <dir> not writable (start), a send
 # failed (send), a hub_stop failed and that agent stays listed (stop), or runs
 # could not be updated (send, stop), 4 an agent died or timed
 # out (wait), 5 an agent is blocked (wait), 130 wait stopped by INT, TERM or
@@ -165,6 +166,12 @@ check_named() {
 	done
 }
 
+# Fails when runs lists no agent that send and wait can use.
+check_live() {
+	awk '$2 != "hub-stopping" { found = 1 } END { exit !found }' "$DIR/runs" ||
+		fail "every agent in $DIR/runs is being stopped; run stop again" 1
+}
+
 selected() {
 	[ $# -eq 1 ] && return 0
 	a=$1
@@ -223,6 +230,11 @@ cmd_send() {
 	case $n in '' | *[!0-9]*) fail "round must be a number, got '$n'" 1 ;; esac
 	[ -s "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
 	check_named "$@"
+	check_live
+	for a in "$@"; do
+		awk -v a="$a" '$1 == a && $2 == "hub-stopping" { found = 1 } END { exit !found }' "$DIR/runs" &&
+			fail "$a is being stopped; run stop again" 1
+	done
 	rc=0
 	printf '' >"$DIR/runs.new" || fail "can't write $DIR/runs.new" 2
 	kept=
@@ -309,6 +321,7 @@ cmd_wait() {
 	N=$2
 	case $N in '' | *[!0-9]*) fail "round must be a number, got '$N'" 1 ;; esac
 	[ -s "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
+	check_live
 	timeout=${COUNCIL_TIMEOUT:-600} poll=${COUNCIL_POLL:-5}
 	case $timeout in '' | *[!0-9]* | 0?*) fail "COUNCIL_TIMEOUT must be whole seconds, got '$timeout'" 1 ;; esac
 	case $poll in '' | . | *[!0-9.]* | *.*.*) fail "COUNCIL_POLL must be seconds, got '$poll'" 1 ;; esac
