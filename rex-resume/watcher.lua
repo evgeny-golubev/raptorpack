@@ -9,6 +9,70 @@
 -- init.lua starts it with every config load (`rex do --all watcher.lua`); it
 -- then saves a snapshot a second after each layout, label, directory or
 -- program change. `state=/tmp/x.json` points it at another snapshot file.
+-- init.lua also loads it with the argument "settings" for its settings and
+-- detect rules only.
+
+local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
+local settings_path = (rex.args or {}).settings or dir .. "settings.json"
+
+local default_programs = {
+	"nvim", "vim", "vi", "nano", "less", "man", "htop", "btop", "top",
+	"watch", "lazygit", "tig", "k9s", "ssh", "codex", "agy", "pi", "opencode",
+}
+local modes = { allow_name = true, allow_full = true, any_full = true }
+
+--- settings.json's mode, program list and whether to use Rex's own restart
+--- ("native": "prefer" or "off"), with defaults for what it leaves out.
+--- Read on every save, so an edit applies without a restart.
+local function settings()
+	local s
+	local f = io.open(settings_path)
+	if f then
+		local text = f:read("*a")
+		f:close()
+		s = rex.json.decode(text)
+	end
+	s = type(s) == "table" and s or {}
+	local mode = modes[s.mode] and s.mode or "allow_full"
+	local allowed = {}
+	for _, name in ipairs(type(s.programs) == "table" and s.programs or default_programs) do
+		allowed[name] = true
+	end
+	return mode, allowed, s.native ~= "off"
+end
+
+--- Programs Rex can restart by itself without a report, as `detect` rules.
+--- Those without arguments come back in every mode; nvim, vim and vi with
+--- one file under home and ssh with one host only where arguments are kept.
+local bare_programs = { "htop", "btop", "top", "lazygit", "tig", "k9s" }
+local file_programs = { "nvim", "vim", "vi" }
+
+--- The detect rules settings allow, as a list of { name, rule }.
+local function detect_rules(mode, allowed, native)
+	local rules = {}
+	if not native then
+		return rules
+	end
+	local function add(name, command)
+		if mode == "any_full" or allowed[name] then
+			rules[#rules + 1] = { name, { command = command, detect = true } }
+		end
+	end
+	for _, name in ipairs(bare_programs) do
+		add(name, { name })
+	end
+	if mode ~= "allow_name" then
+		for _, name in ipairs(file_programs) do
+			add(name, { name, rex.match.under("~") })
+		end
+		add("ssh", { "ssh", rex.match.any })
+	end
+	return rules
+end
+
+if ... == "settings" then
+	return { settings = settings, detect_rules = detect_rules }
+end
 
 local terminal = "com.superlogical.terminal"
 local home = os.getenv("HOME")
@@ -23,9 +87,6 @@ local client_label = "rex-resume"
 local retries = 6
 local waits = {}
 local starting = false
-
-local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
-local settings_path = rex.args.settings or dir .. "settings.json"
 
 --- The adapters that find a Codex, agy, Pi or OpenCode pane's session; the
 --- tests put in their own.
@@ -66,33 +127,7 @@ local resumable = {
 	},
 }
 
-local default_programs = {
-	"nvim", "vim", "vi", "nano", "less", "man", "htop", "btop", "top",
-	"watch", "lazygit", "tig", "k9s", "ssh", "codex", "agy", "pi", "opencode",
-}
-local modes = { allow_name = true, allow_full = true, any_full = true }
-
 local shells = { zsh = true, bash = true, fish = true, sh = true, dash = true, ksh = true, tcsh = true }
-
---- settings.json's mode, program list and whether to use Rex's own restart
---- ("native": "prefer" or "off"), with defaults for what it leaves out.
---- Read on every save, so an edit applies without a restart.
-local function settings()
-	local s
-	local f = io.open(settings_path)
-	if f then
-		local text = f:read("*a")
-		f:close()
-		s = rex.json.decode(text)
-	end
-	s = type(s) == "table" and s or {}
-	local mode = modes[s.mode] and s.mode or "allow_full"
-	local allowed = {}
-	for _, name in ipairs(type(s.programs) == "table" and s.programs or default_programs) do
-		allowed[name] = true
-	end
-	return mode, allowed, s.native ~= "off"
-end
 
 local function program(r)
 	local argv0 = r and r.foreground and r.foreground.argv0

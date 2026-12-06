@@ -331,11 +331,11 @@
 
 **Depends on:** none
 
-- [ ] rename our Pi rule to `resume.trust.pi_file` so Rex's built-in `pi` rule stays
-- [ ] move settings resolution (mode, program list, `native`, defaults when `settings.json` is missing) into one place both files use
-- [ ] generate `detect = true` rules only when `native` isn't `off`, only for programs the mode allows, and only where the arguments fit (`htop`, `btop`, `top`, `lazygit`, `tig`, `k9s`; `nvim`/`vim`/`vi` with one file under home and `ssh` with one host only in `allow_full`/`any_full`); rules take effect on the next config reload; everything else keeps the typing fallback
-- [ ] write tests for the rule generation in each mode, with `native: off`, and with no settings file
-- [ ] run `rex do "$PWD/rex-resume/test.lua"` - must pass
+- [x] rename our Pi rule to `resume.trust.pi_file` so Rex's built-in `pi` rule stays
+- [x] move settings resolution (mode, program list, `native`, defaults when `settings.json` is missing) into one place both files use
+- [x] generate `detect = true` rules only when `native` isn't `off`, only for programs the mode allows, and only where the arguments fit (`htop`, `btop`, `top`, `lazygit`, `tig`, `k9s`; `nvim`/`vim`/`vi` with one file under home and `ssh` with one host only in `allow_full`/`any_full`); rules take effect on the next config reload; everything else keeps the typing fallback
+- [x] write tests for the rule generation in each mode, with `native: off`, and with no settings file
+- [x] run `rex do "$PWD/rex-resume/test.lua"` - must pass
 
 ### Task 20: rex-resume listens to Rex's answer
 

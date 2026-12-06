@@ -195,6 +195,13 @@ rex = {
 		table.insert(timers, t)
 		return t
 	end,
+	match = {
+		any = "<any>",
+		uuid = "<uuid>",
+		under = function(d)
+			return "<under " .. d .. ">"
+		end,
+	},
 	sleep = function() end,
 	log = function() end,
 	stop = function()
@@ -209,7 +216,61 @@ os.getenv = function(name)
 	return real_getenv(name)
 end
 
+--- Loads init.lua as the config does, with settings.json holding text (or
+--- missing for nil), and returns the names of the rules it sets, in order,
+--- and the rules by name.
+local linked
+local function init_rules(text)
+	local ext = tmp .. "/.config/rex/extensions/rex-resume/"
+	if not linked then
+		linked = true
+		real.exec({ "/bin/mkdir", "-p", ext })
+		real.exec({ "/bin/ln", "-s", dir .. "watcher.lua", ext .. "watcher.lua" })
+	end
+	os.remove(ext .. "settings.json")
+	if text then
+		write(ext .. "settings.json", text)
+	end
+	local names, rules = {}, {}
+	local args, exec = rex.args, rex.exec
+	rex.args, rex.exec = nil, { start = function() end }
+	rex.set = function(name, value)
+		names[#names + 1] = name:gsub("^resume%.trust%.", "")
+		rules[names[#names]] = value
+	end
+	local ok, err = pcall(assert(loadfile(dir .. "init.lua")))
+	rex.args, rex.exec, rex.set = args, exec, nil
+	if not ok then
+		error(err, 0)
+	end
+	return table.concat(names, " "), rules
+end
+
 local ok, err = pcall(function()
+	-- init.lua trusts agy and Pi session files without replacing Rex's own
+	-- pi rule, and adds detect rules for what settings.json allows; without
+	-- one, every listed program that fits.
+	local all = "agy pi_file htop btop top lazygit tig k9s nvim vim vi ssh"
+	local names, rules = init_rules(nil)
+	equal(names, all, "rules without settings")
+	equal(rules.pi, nil, "built-in pi rule replaced")
+	equal(rules.pi_file.command[1], "pi", "pi file rule")
+	equal(rules.htop.detect, true, "htop detected")
+	equal(#rules.htop.command, 1, "htop arguments")
+	equal(rules.nvim.command[2], "<under ~>", "nvim file under home")
+	equal(#rules.nvim.command, 2, "nvim arguments")
+	equal(rules.ssh.command[2], "<any>", "ssh host")
+	equal(rules.ssh.flags, nil, "ssh flags")
+	equal(rules.agy.detect, nil, "agy detected")
+	equal(init_rules('{"mode":"allow_full"}'), all, "allow_full rules")
+	equal(init_rules('{"mode":"allow_full","programs":["htop","nvim","less"]}'), "agy pi_file htop nvim", "allow_full listed rules")
+	equal(init_rules('{"mode":"allow_name"}'), "agy pi_file htop btop top lazygit tig k9s", "allow_name rules")
+	equal(init_rules('{"mode":"allow_name","programs":["tig","nvim"]}'), "agy pi_file tig", "allow_name listed rules")
+	equal(init_rules('{"mode":"any_full","programs":[]}'), all, "any_full rules")
+	equal(init_rules('{"native":"off"}'), "agy pi_file", "native off rules")
+	equal(init_rules('{"mode":"any_full","native":"off"}'), "agy pi_file", "native off any_full rules")
+	equal(init_rules("not json"), all, "rules with unreadable settings")
+
 	-- Saves the layout, directories and programs. Claude Code isn't typed
 	-- back: Rex restarts it itself.
 	reset()
