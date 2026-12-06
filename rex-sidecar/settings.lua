@@ -231,6 +231,7 @@ M.label_prefix = "Sidecar: "
 function M.is_sidecar(label)
 	return label ~= nil and label:sub(1, #M.label_prefix) == M.label_prefix
 end
+
 --- The share of the split the agent pane keeps.
 M.ratio = 0.7
 
