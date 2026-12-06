@@ -2057,6 +2057,47 @@ do
 	equal(#turns .. " " .. turns[1] .. " | " .. turns[2], "2 Done again. | Fixed the build.", "cursor turns")
 	equal(P.parsers.cursor.turns(raw, 1)[1], "Done again.", "cursor turns, limited")
 end
+-- Cursor's times: a prompt's <timestamp> starts the turn, and a final answer
+-- with the copy's rexAt ends it; without one the turn has no length.
+do
+	local C = P.parsers.cursor
+	local asked = "<timestamp>Sunday, Dec 6, 2026, 9:33 PM (UTC+1)</timestamp>\n<user_query>\nrefresh\n</user_query>"
+	local t0 = P.epoch("2026-12-06T20:33:00")
+	equal(C.prompt_at(asked), t0, "a prompt's time, in UTC")
+	equal(C.prompt_at("<timestamp>Monday, Jan 5, 2026, 12:05 AM (UTC-5)</timestamp>"), P.epoch("2026-01-05T05:05:00"), "midnight, west of UTC")
+	equal(C.prompt_at("<timestamp>Monday</timestamp>"), nil, "an odd timestamp")
+	local cx = P.new_state("cursor")
+	P.record(cx, { role = "user", content = { { type = "text", text = asked } } })
+	equal(cx.turn.at .. " " .. tostring(P.running(cx)), t0 .. " true", "the prompt starts a running turn")
+	equal(cx.log[#cx.log].at, t0, "the prompt's time in the log")
+	P.record(cx, { rexAt = t0 + 30, role = "assistant", content = {
+		{ type = "text", text = "Checking." },
+		{ type = "tool-call", toolCallId = "s1", toolName = "Shell", args = { command = "git status" } },
+	} })
+	equal(P.running(cx), true, "text with a tool call doesn't end the turn")
+	P.record(cx, { rexAt = t0 + 60, role = "tool", content = { { type = "tool-result", toolCallId = "s1", toolName = "Shell", result = "Exit code: 0" } } })
+	P.record(cx, { rexAt = t0 + 90, role = "assistant", content = { { type = "reasoning", text = "done" }, { type = "text", text = "Clean." } } })
+	equal(tostring(P.running(cx)) .. " " .. cx.turn.ms .. " " .. cx.runs[1].ms, "false 90000 90000", "the answer ends the turn")
+	P.record(cx, { role = "user", content = { { type = "text", text = asked:gsub("refresh", "again") } } })
+	P.record(cx, { role = "assistant", content = "Again." })
+	equal(tostring(P.running(cx)) .. " " .. tostring(cx.turn.ms) .. " " .. tostring(cx.runs[2].ms), "false nil nil", "an answer with no time: no length")
+
+	local a = P.new_agent("child", "cursor")
+	for _, r in ipairs({
+		{ role = "user", content = { { type = "text", text = "<system_reminder>sub</system_reminder>" }, { type = "text", text = asked } } },
+		{ rexAt = t0 + 20, role = "assistant", content = {
+			{ type = "tool-call", toolCallId = "g", toolName = "Glob", args = { glob_pattern = "README*" } },
+			{ type = "tool-call", toolCallId = "r", toolName = "Read", args = { path = "/src/a.lua" } },
+		} },
+		{ rexAt = t0 + 40, role = "assistant", content = { { type = "text", text = "All good." } } },
+	}) do
+		P.agent_record(a, r)
+	end
+	equal(a.start .. " " .. a.last .. " " .. a.steps, t0 .. " " .. (t0 + 40) .. " 2", "a subagent's times and steps")
+	equal(a.answer, "All good.", "a subagent's answer")
+	has(table.concat(a.tools, "\n"), "README*", "a subagent's glob")
+	has(table.concat(a.tools, "\n"), "/src/a.lua", "a subagent's read")
+end
 -- The Tasks tab, on made-up tasks, with its state file beside the throwaway
 -- settings.json. No provider runs: the writes stay queued.
 do

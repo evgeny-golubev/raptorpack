@@ -50,7 +50,7 @@ colours. Claude runs from terracotta to soft clay, with clay subagents.
 Codex runs from blue to indigo, with periwinkle subagents. agy runs through Google's four colours,
 with light blue subagents. Pi runs from pink to orchid, with blush
 subagents. OpenCode runs from slate to silver, with misty subagents. Cursor
-runs from teal to seafoam. The
+runs from teal to seafoam, with seafoam subagents. The
 crab pond uses the same colours, from each adapter's `theme` in
 [`../agents/`](../agents/README.md).
 
@@ -875,7 +875,8 @@ its child sessions.
 
 For Cursor, the session is the chat named with `--resume`, or the folder's
 newest one, as [agents/README.md](../agents/README.md#cursor) describes. The
-transcript is a copy of its messages in `~/.config/rex/state/cursor/`. A new
+transcript is a copy of its messages in `~/.config/rex/state/cursor/`, and
+subagents are the chats beside it that name it as their parent. A new
 Cursor pane has no session until your first prompt.
 
 ## Troubleshooting

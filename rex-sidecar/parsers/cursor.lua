@@ -6,10 +6,34 @@
 -- message is a <user_info> preamble that names the workspace.
 -- `P` is panel.lua's module; see parsers/claude.lua.
 --
--- Messages carry no timestamps, so turns have no length, and Cursor logs no
--- permission decisions, so the Gate box stays empty for a Cursor pane.
+-- Messages carry no times. Each prompt starts with Cursor's <timestamp>, and
+-- the copy adds rexAt, when a copy first saw the message, to the messages
+-- that came after the first copy; so only a turn seen ending has a length.
+-- Cursor logs no permission decisions, so the Gate box stays empty.
 return function(P)
 	local R = { id = "cursor" }
+
+	local months = { Jan = 1, Feb = 2, Mar = 3, Apr = 4, May = 5, Jun = 6, Jul = 7, Aug = 8, Sep = 9, Oct = 10, Nov = 11, Dec = 12 }
+	local utc_offset = os.time() - os.time(os.date("!*t"))
+
+	--- Seconds since 1970 from a prompt's
+	--- <timestamp>Sunday, Dec 6, 2026, 9:33 PM (UTC+1)</timestamp>, or nil.
+	function R.prompt_at(text)
+		local mon, d, y, h, mi, ampm, zone = tostring(text or ""):match(
+			"<timestamp>%a+, (%a+) (%d+), (%d+), (%d+):(%d+) ([AP]M) %(UTC([^)]*)%)</timestamp>")
+		if not months[mon] then
+			return nil
+		end
+		h = tonumber(h) % 12 + (ampm == "PM" and 12 or 0)
+		local sign, zh, zm = zone:match("^([+-])(%d+):?(%d*)$")
+		local shift = sign and (tonumber(zh) * 3600 + (tonumber(zm) or 0) * 60) * (sign == "-" and -1 or 1) or 0
+		local local_time = os.time({ year = tonumber(y), month = months[mon], day = tonumber(d), hour = h, min = tonumber(mi), sec = 0 })
+		return local_time + utc_offset - shift
+	end
+
+	local function iso(at)
+		return os.date("!%Y-%m-%dT%H:%M:%SZ", at)
+	end
 
 	local function texts(content)
 		if type(content) == "string" then
@@ -135,33 +159,66 @@ return function(P)
 		end
 	end
 
-	local function assistant(state, content)
+	local function args_of(part)
+		return type(part.args) == "table" and part.args or (type(part.input) == "table" and part.input or {})
+	end
+
+	--- An answer with no tool calls ends the turn; its length is known only
+	--- when the message has a rexAt.
+	local function end_turn(state, stamped)
+		local turn = state.turn
+		if not turn.at or turn.ms then
+			return
+		end
+		local at = stamped and P.epoch(state.at)
+		if at then
+			turn.ms = math.max(0, at - turn.at) * 1000
+		else
+			turn.at = nil
+		end
+	end
+
+	local function assistant(state, content, stamped)
 		state.requests = state.requests + 1
 		if type(content) == "string" then
 			if content:match("%S") then
 				P.reply(state, content)
+				end_turn(state, stamped)
 			end
 			return
 		end
+		local answered, called = false, false
 		for _, part in ipairs(type(content) == "table" and content or {}) do
 			part = type(part) == "table" and part or {}
 			if part.type == "text" and type(part.text) == "string" and part.text:match("%S") then
 				P.reply(state, part.text)
+				answered = true
 			elseif part.type == "tool-call" and part.toolCallId then
-				local args = type(part.args) == "table" and part.args or (type(part.input) == "table" and part.input or {})
-				state.tools[part.toolCallId] = { name = tostring(part.toolName or ""), input = args }
+				state.tools[part.toolCallId] = { name = tostring(part.toolName or ""), input = args_of(part) }
+				called = true
 			end
+		end
+		if answered and not called then
+			end_turn(state, stamped)
 		end
 	end
 
 	--- Adds one line of the copy to the state.
 	function R.record(state, r)
 		state.seq = state.seq + 1
+		local stamped = tonumber(r.rexAt)
+		if stamped then
+			state.at = iso(stamped)
+		end
 		local role = r.role
 		if role == "user" then
 			state.waiting = {}
 			state.tools = {}
 			local text = texts(r.content)
+			local asked = R.prompt_at(text)
+			if asked then
+				state.at = iso(asked)
+			end
 			local root = text:match("^%s*<user_info>") and text:match("Workspace Path:[ \t]*([^\n]+)")
 			root = root and root:gsub("%s+$", "")
 			if root and root ~= "" then
@@ -175,7 +232,7 @@ return function(P)
 				P.add_prompt(state, prompt)
 			end
 		elseif role == "assistant" then
-			assistant(state, r.content)
+			assistant(state, r.content, stamped)
 		elseif role == "tool" then
 			for _, part in ipairs(type(r.content) == "table" and r.content or {}) do
 				if type(part) == "table" and part.type == "tool-result" then
@@ -189,8 +246,30 @@ return function(P)
 		return false
 	end
 
-	--- Cursor's CLI shows no subagents; this keeps the parser's interface.
-	function R.agent_record() end
+	--- Adds one line of a subagent's copy to it.
+	function R.agent_record(a, r)
+		local at = tonumber(r.rexAt) or (r.role == "user" and R.prompt_at(texts(r.content)))
+		if at then
+			a.start = a.start or at
+			a.last = at
+		end
+		if r.role ~= "assistant" then
+			return
+		end
+		a.steps = a.steps + 1
+		for _, part in ipairs(type(r.content) == "table" and r.content or {}) do
+			part = type(part) == "table" and part or {}
+			if part.type == "tool-call" then
+				local args = args_of(part)
+				P.agent_tool(a, tostring(part.toolName or ""), P.tool_target(part.toolName, args.glob_pattern and { pattern = args.glob_pattern } or args))
+			elseif part.type == "text" and type(part.text) == "string" and part.text:match("%S") then
+				a.answer = part.text
+			end
+		end
+		if type(r.content) == "string" and r.content:match("%S") then
+			a.answer = r.content
+		end
+	end
 
 	--- The final reply in each of the last n turns, newest first.
 	function R.turns(lines, n)
