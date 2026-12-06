@@ -290,11 +290,11 @@
 
 **Depends on:** Task 11
 
-- [ ] handle `terminal.size_changed`, `terminal.process_changed`, `terminal.program_status_changed`, `active_window_changed` and `session_view_changed`: mark the pond dirty and gather once, debounced with `rex.after`; keep a slow fallback poll for transcript data
-- [ ] status: use `U.root_status` (root record) instead of `records[1]`; crabs keep their busy/idle look
-- [ ] servers: a pane with a listening port (terminal `ports`, then `terminal.ports_changed`) counts as a server and shows `:<port>` in its detail line; keep the name list for panes Rex reports no ports for
-- [ ] write tests for the root record, the port detail and the dirty/debounce logic
-- [ ] run `rex do "$PWD/rex-crab-pond/test.lua"` - must pass
+- [x] handle `terminal.size_changed`, `terminal.process_changed`, `terminal.program_status_changed`, `active_window_changed` and `session_view_changed`: mark the pond dirty and gather once, debounced with `rex.after`; keep a slow fallback poll for transcript data
+- [x] status: use `U.root_status` (root record) instead of `records[1]`; crabs keep their busy/idle look
+- [x] servers: a pane with a listening port (terminal `ports`, then `terminal.ports_changed`) counts as a server and shows `:<port>` in its detail line; keep the name list for panes Rex reports no ports for
+- [x] write tests for the root record, the port detail and the dirty/debounce logic
+- [x] run `rex do "$PWD/rex-crab-pond/test.lua"` - must pass
 
 ### Task 17: Crab pond toggles and pane ownership
 

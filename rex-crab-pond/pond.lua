@@ -3,8 +3,9 @@
 -- Code or Codex), then crabs for its subagents and background tasks, the
 -- tab's other agents and the programs in its other panes. It reads each
 -- agent's session through agents/init.lua, Rex's view of the tab and the
--- process list, and gathers them again every 2 seconds; the crabs move 4
--- times a second.
+-- process list. It gathers them again shortly after Rex reports a change in
+-- the tab, and every few seconds for what only transcripts and the process
+-- list show; the crabs move 4 times a second.
 
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local sprites = dofile(dir .. "sprites.lua")
@@ -321,10 +322,24 @@ local function exit_code(process)
 	end
 end
 
---- A crab for a pane's foreground program.
-function M.pane_crab(process, ages)
+--- The first TCP port in a terminal's `ports` reply, or nil.
+function M.listening_port(reply)
+	for _, entry in ipairs(type(reply) == "table" and reply.ports or {}) do
+		if (entry.protocol == nil or entry.protocol == "tcp") and entry.port then
+			return entry.port
+		end
+	end
+end
+
+--- A crab for a pane's foreground program. A pane listening on a port is a
+--- server, whatever runs in front.
+function M.pane_crab(process, ages, ports)
 	local fg = process.foreground or {}
 	local kind, name = M.program_kind(fg.argv0 or fg.name)
+	local port = M.listening_port(ports)
+	if port then
+		kind = "server"
+	end
 	local folder = basename(fg.cwd or "")
 	local crab = { kind = kind, outfit = outfit_of_kind[kind], color = M.colors[kind], accent = M.program_accent(name), state = "busy" }
 	if kind == "shell" then
@@ -339,7 +354,62 @@ function M.pane_crab(process, ages)
 		crab.name, crab.detail = name, folder
 		crab.age = ages and fg.pid and ages[fg.pid]
 	end
+	if port then
+		crab.detail = ":" .. port
+	end
 	return crab
+end
+
+--- The status record that speaks for a pane: its root record.
+function M.status_record(status)
+	return (agents.util.root_status(status and status.records))
+end
+
+--- fn, run once after delay however often the returned function is called
+--- before then.
+function M.debounce(after, delay, fn)
+	local pending = false
+	return function()
+		if pending then
+			return
+		end
+		pending = true
+		after(delay, function()
+			pending = false
+			fn()
+		end)
+	end
+end
+
+--- The events after which the pond gathers again.
+M.events = {
+	"terminal.size_changed",
+	"terminal.process_changed",
+	"terminal.program_status_changed",
+	"active_window_changed",
+	"session_view_changed",
+}
+
+--- Registers handlers with on that mark state dirty and call poke, and keep
+--- each pane's ports in state.ports. Rex sends only this session's events.
+--- The pond's own pane is skipped: the commands gather runs there would
+--- otherwise wake it again.
+function M.follow(state, on, poke)
+	for _, event in ipairs(M.events) do
+		on(event, function(ctx)
+			if event == "terminal.size_changed" or not (ctx and ctx.block_id) or ctx.block_id ~= state.block_id then
+				state.dirty = true
+				poke()
+			end
+		end)
+	end
+	on("terminal.ports_changed", function(ctx, ev)
+		if ctx and ctx.block_id then
+			state.ports[ctx.block_id] = ev
+			state.dirty = true
+			poke()
+		end
+	end)
 end
 
 --- Panes the extensions open for themselves, which aren't work in the tab.
@@ -989,7 +1059,13 @@ local pond = {
 	view = {},
 	--- Transcript path -> what's been read of its monitors.
 	monitors = {},
+	--- Block ID -> its last ports reply.
+	ports = {},
 }
+
+--- How often to gather with no event from Rex, for transcripts and the
+--- process list.
+local fallback_every = 5
 
 --- Whether any crab in the current view animates continuously (busy or sleeping).
 local function has_motion(view)
@@ -1146,16 +1222,18 @@ local function gather()
 				local adapter, sess = agents.session(p, pond.session_id, b.block_id)
 				local pid = M.claude_pid(p)
 				if adapter and pid then
-					local status = block_call(pond.session_id, b.block_id, "program_status")
 					claudes[#claudes + 1] = {
 						block_id = b.block_id,
 						pid = pid,
 						adapter = adapter,
 						sess = sess,
-						record = status and status.records and status.records[1],
+						record = M.status_record(block_call(pond.session_id, b.block_id, "program_status")),
 					}
 				elseif p and p.foreground then
-					shells[#shells + 1] = M.pane_crab(p, ages)
+					if pond.ports[b.block_id] == nil then
+						pond.ports[b.block_id] = block_call(pond.session_id, b.block_id, "ports")
+					end
+					shells[#shells + 1] = M.pane_crab(p, ages, pond.ports[b.block_id])
 				end
 			end
 		end
@@ -1212,8 +1290,7 @@ local function tick()
 	local now = os.time()
 	local ok, err = pcall(function()
 		local motion = has_motion(pond.view)
-		local gather_every = not pond.visible and 1 or (motion and 2 or 4)
-		if now - pond.gathered >= gather_every then
+		if now - pond.gathered >= fallback_every then
 			pond.gathered = now
 			gather()
 			motion = has_motion(pond.view)
@@ -1252,6 +1329,11 @@ if REX_CRAB_POND_TEST then
 end
 
 io.write("\27[?25l\27[2J")
--- A handler keeps the script running between ticks.
-rex.on("block_closed", function() end)
+M.follow(pond, rex.on, M.debounce(rex.after, 1, function()
+	pond.gathered = os.time()
+	local ok, err = pcall(gather)
+	if not ok then
+		rex.log("warn", "gathering crabs: " .. tostring(err))
+	end
+end))
 rex.after(0.1, tick)

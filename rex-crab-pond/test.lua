@@ -540,6 +540,65 @@ ok, err = pcall(function()
 	equal(one_line:find("second", 1, true), nil, "no room in a one-row pane")
 	equal(one_line:find("+", 1, true), nil, "no +N without room")
 	equal(P.render(P.scene(12, 8, { crabs = two.crabs }, 0, 0)):find("sec", 1, true) ~= nil, true, "narrow pane still shows a crab")
+
+	-- The root status record speaks for a pane, even when a child is first.
+	local status = { records = { { id = "hub", state = "blocked" }, { state = "working" } } }
+	equal(P.status_record(status).state, "working", "root record")
+	equal(P.status_record({ records = { { id = "hub", state = "working" } } }), nil, "no root record")
+	equal(P.status_record(nil), nil, "no status")
+
+	-- A pane listening on a port is a server with the port in its detail.
+	local ports = { status = "ok", ports = { { port = 5173, address = "::1", protocol = "tcp" }, { port = 5174, address = "::1", protocol = "tcp" } } }
+	local served = P.pane_crab({ foreground = { argv0 = "node", cwd = "/src/app" } }, nil, ports)
+	equal(served.kind, "server", "a port makes a server")
+	equal(served.outfit, "server", "server outfit")
+	equal(served.color, P.colors.server, "server colour")
+	equal(served.detail, ":5173", "first port in the detail")
+	equal(served.name, "node", "named by its program")
+	local shell_port = P.pane_crab({ foreground = { argv0 = "-zsh", cwd = "/src/app" } }, nil, ports)
+	equal(shell_port.kind, "server", "a shell holding a port is a server")
+	equal(shell_port.detail, ":5173", "shell's port")
+	equal(P.listening_port({ status = "ok", ports = { { port = 9, protocol = "quic" } } }), nil, "unknown protocol skipped")
+	equal(P.listening_port({ status = "ok", ports = {} }), nil, "no ports")
+	equal(P.listening_port(false), nil, "no reply")
+	local named = P.pane_crab({ foreground = { argv0 = "postgres", cwd = "/src/app" } }, nil, { status = "ok", ports = {} })
+	equal(named.kind, "server", "the name list without ports")
+	equal(named.detail, "app", "no port, folder detail")
+	equal(P.pane_crab({ foreground = { argv0 = "node", cwd = "/src/app" } }, nil, false).kind, "build", "no ports keeps its kind")
+
+	-- Events mark the pond dirty and gather once after a burst.
+	local due, gathers = {}, 0
+	local poke = P.debounce(function(delay, fn)
+		equal(delay > 0, true, "debounce delay")
+		due[#due + 1] = fn
+	end, 0.2, function()
+		gathers = gathers + 1
+	end)
+	local state, on = { block_id = "block:9", ports = {}, dirty = false }, {}
+	P.follow(state, function(event, fn)
+		on[event] = fn
+	end, poke)
+	for _, event in ipairs({ "terminal.size_changed", "terminal.process_changed", "terminal.program_status_changed", "active_window_changed", "session_view_changed", "terminal.ports_changed" }) do
+		equal(type(on[event]), "function", event .. " handled")
+	end
+	on["terminal.process_changed"]({ session_id = "session:1", block_id = "block:9" }, {})
+	equal(#due, 0, "the pond's own process changes ignored")
+	on["terminal.process_changed"]({ session_id = "session:1", block_id = "block:2" }, {})
+	equal(state.dirty, true, "dirty after an event")
+	on["session_view_changed"]({ session_id = "session:1" }, { revision = 3 })
+	on["terminal.size_changed"]({ session_id = "session:1", block_id = "block:9" }, { columns = 80, rows = 6 })
+	equal(#due, 1, "one gather for a burst")
+	due[1]()
+	equal(gathers, 1, "gathered once")
+	on["active_window_changed"]({ session_id = "session:1" }, { window_id = "window:2" })
+	equal(#due, 2, "a later event gathers again")
+	due[2]()
+	equal(gathers, 2, "gathered again")
+	state.dirty = false
+	on["terminal.ports_changed"]({ session_id = "session:1", block_id = "block:2" }, ports)
+	equal(state.ports["block:2"], ports, "ports kept per pane")
+	equal(state.dirty, true, "dirty after ports change")
+	equal(#due, 3, "gather after ports change")
 end)
 if not ok then
 	error(err, 0)
