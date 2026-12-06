@@ -371,8 +371,8 @@
 
 **Depends on:** none
 
-- [ ] in Start step 4 and wave step 4: inside Rex (`REX_BLOCK` set), run the test command with `rex split --keep-open --focus=false --json -- sh -c '<cmd>'`, wait with `rex wait --for <limit> <block>` (exit status = the tests' status; exit 1 after the limit also means "timed out" when the block's process still runs), read the result with `rex capture --unwrap`, zoom the split with `rex zoom --on` when it fails; before each new run close the previous split, and close the last one at Finish; outside Rex, run it with Bash as today
-- [ ] check: `grep -o '\${user_config\.[a-z_]*}' plugins/rex-flow/skills/exec/SKILL.md | sort | uniq -d` prints nothing, and the skill stays within about 10% of its current length
+- [x] in Start step 4 and wave step 4: inside Rex (`REX_BLOCK` set), run the test command with `rex split --keep-open --focus=false --json -- sh -c '<cmd>'`, wait with `rex wait --for <limit> <block>` (exit status = the tests' status; exit 1 after the limit also means "timed out" when the block's process still runs), read the result with `rex capture --unwrap`, zoom the split with `rex zoom --on` when it fails; before each new run close the previous split, and close the last one at Finish; outside Rex, run it with Bash as today
+- [x] check: `grep -o '\${user_config\.[a-z_]*}' plugins/rex-flow/skills/exec/SKILL.md | sort | uniq -d` prints nothing, and the skill stays within about 10% of its current length
 
 ### Task 23: Verify acceptance criteria
 

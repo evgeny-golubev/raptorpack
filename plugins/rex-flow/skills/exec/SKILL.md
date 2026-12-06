@@ -19,6 +19,7 @@ The plan's checkboxes are the only state. A stopped run is resumed by running `/
    - On the default branch: if the user asked for a worktree, call EnterWorktree with `<name>`, then `git branch -m <name>` inside it; else `git checkout <name>` when that branch exists (a resumed run), or `git checkout -b <name>`.
    - On another branch: stay there.
 4. **Test command.** Take it from the plan (Testing section or run-tests items), else CLAUDE.md, else the project's usual one (`Makefile`, `package.json`, `go test ./...`). Note it, or note that there is none. Run it once and note the tests that already fail.
+   - **How tests run.** Inside Rex (`REX_BLOCK` is set), close the previous test split first (`rex block close <block>`), then run `rex split -b "$REX_BLOCK" -c "$PWD" --keep-open --focus=false --json -- sh -c '<cmd>'` and note the new block's id (`block_ids[0]` in its JSON). `rex wait --for 9m <block>` (Bash `timeout: 600000`) returns the tests' exit status; exit 1 at the limit while the block's process still runs means they timed out. Read the result with `rex capture -b <block> --unwrap`; when the tests fail, `rex zoom -b <block> --on` so the user sees them. Outside Rex, run them with Bash as before.
 
 ## 2. Wave loop
 
@@ -34,7 +35,7 @@ Repeat until no task has an unchecked box, at most 50 waves. At 50, stop and rep
    - the test command, or that none is known;
    - that it must not edit the plan or commit;
    - when the wave has more than one task: that other workers change other files at the same time, so it runs only the tests for its own files and never edits outside `**Files:**`. Step 4 runs the full suite.
-4. **Check.** When all workers are back, run the tests once. A task failed if its worker reported failure or open items, or new failing tests (not failing at Start) are in its files. New failures outside every task's files fail the whole wave; its retries (step 7) run one at a time.
+4. **Check.** When all workers are back, run the tests once (as in Start step 4). A task failed if its worker reported failure or open items, or new failing tests (not failing at Start) are in its files. New failures outside every task's files fail the whole wave; its retries (step 7) run one at a time.
 5. **Commit each task that passed**, one at a time in plan order:
    - tick its boxes in the plan;
    - `git add` only its `**Files:**` (for a task without `**Files:**`, the files its worker reported changing) and the plan;
@@ -69,8 +70,9 @@ Delete `/tmp/rex-flow-external-review-<name>.md` when the phases are done.
 
 ## 4. Finish
 
-1. **Move the plan.** `mkdir -p docs/plans/completed`, `git mv <plan> docs/plans/completed/`, commit `docs: complete <plan name> plan`.
-2. **Summary** for the user:
+1. **Close the test split** if one is open (`rex block close <block>`).
+2. **Move the plan.** `mkdir -p docs/plans/completed`, `git mv <plan> docs/plans/completed/`, commit `docs: complete <plan name> plan`.
+3. **Summary** for the user:
    - tasks done and the commits made (`git log --oneline <default>..HEAD`);
    - review findings fixed and rejected, with reasons;
    - anything left open: failed tasks, stray changes, external reviews that didn't run;
