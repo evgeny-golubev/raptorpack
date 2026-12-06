@@ -98,6 +98,7 @@ rex block call -b "$REX_BLOCK" program_resume_records
 
 Settings are optional. They live in `settings.json` in this folder, which git
 ignores. The file is read on every save, so an edit applies straight away.
+If it isn't valid JSON, the defaults apply and a warning is logged.
 
 ```json
 {
@@ -138,7 +139,11 @@ and they're saved as plain text in the snapshot.
   your list. In `allow_name`, ordinary programs are saved by name only.
 - In `any_full`, every program's arguments are saved. A token passed on a
   command line ends up in the snapshot too.
-- `ps` drops quotes, so an argument with a space in it comes back as two.
+- `ps` drops quotes, so a command line typed back could run differently:
+  `ssh host 'cd /tmp && rm -rf build'` would run `rm` locally. So a command
+  line comes back in full only when it holds nothing but letters, digits,
+  spaces and `-._/:=@,+%~`; any other character, such as a quote, `$`, `;`,
+  `&`, `|` or `*`, brings the program back by name only.
 
 Agent discovery is separate: the Codex adapter can read its process command
 line to find a resumed thread ID, even in `allow_name`.
@@ -169,6 +174,9 @@ They only have a session after your first prompt. Until then, the save is
 tried again every 5 seconds, up to 6 times, then every 30 seconds while the
 agent runs, and their own command is saved in the meantime. For Cursor, whose
 chat only exists after the first prompt, that's `cursor-agent`.
+
+A Codex, agy, OpenCode or Cursor ID with anything but letters, digits, `-`
+and `_` in it counts as not found, so it's never typed into a shell.
 
 To have an agent's panes come back as plain shells, use `allow_full` or
 `allow_name` and leave `codex`, `agy`, `pi`, `opencode`, or `cursor-agent`
@@ -253,6 +261,7 @@ to disable the extension while preserving both snapshots and your settings.
 | --- | --- |
 | `~/.config/rex/state/sessions.json` | The snapshot |
 | `~/.config/rex/state/sessions.json.prev` | The snapshot used at the last restore |
+| `~/.config/rex/state/sessions.json.bad` | A snapshot that wasn't valid JSON, moved aside instead of restored |
 | `~/.config/rex/state/sessions.log` | Errors from starting the watcher |
 | `settings.json`, in this folder | Your settings |
 | `init.lua`, `watcher.lua`, `report.lua`, in this folder | The trust rules, the watcher, and the reports to Rex |

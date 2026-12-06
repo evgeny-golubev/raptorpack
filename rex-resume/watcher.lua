@@ -22,18 +22,28 @@ local default_programs = {
 }
 local modes = { allow_name = true, allow_full = true, any_full = true }
 
+--- A file's JSON object, nil when it is missing, and false when it can't be
+--- read as one.
+local function read_json(file)
+	local f = io.open(file)
+	if not f then
+		return nil
+	end
+	local text = f:read("*a")
+	f:close()
+	local ok, value = pcall(rex.json.decode, text)
+	return ok and type(value) == "table" and value or false
+end
+
 --- settings.json's mode, program list and whether to use Rex's own restart
 --- ("native": "prefer" or "off"), with defaults for what it leaves out.
 --- Read on every save, so an edit applies without a restart.
 local function settings()
-	local s
-	local f = io.open(settings_path)
-	if f then
-		local text = f:read("*a")
-		f:close()
-		s = rex.json.decode(text)
+	local s = read_json(settings_path)
+	if s == false and rex.log then
+		rex.log("warn", "rex-resume: " .. settings_path .. " isn't valid JSON, using the defaults")
 	end
-	s = type(s) == "table" and s or {}
+	s = s or {}
 	local mode = modes[s.mode] and s.mode or "allow_full"
 	local allowed = {}
 	for _, name in ipairs(type(s.programs) == "table" and s.programs or default_programs) do
@@ -111,6 +121,11 @@ local function quoted(s)
 	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+--- id when it is safe to type unquoted, else nil.
+local function word(id)
+	return type(id) == "string" and id:match("^[%w_%-]+$") or nil
+end
+
 --- Each agent that comes back in its own conversation: its adapter and the
 --- command that resumes a session, as argv for Rex and as typed input,
 --- found by the program names in `names` (else its key). `plain` is the
@@ -120,12 +135,12 @@ local resumable = {
 	codex = {
 		adapter = function() return codex end,
 		argv = function(s) return { "codex", "resume", s.id } end,
-		command = function(s) return "codex resume " .. s.id end,
+		command = function(s) return word(s.id) and "codex resume " .. s.id end,
 	},
 	agy = {
 		adapter = function() return agy end,
 		argv = function(s) return { "agy", "--conversation", s.id } end,
-		command = function(s) return "agy --conversation " .. s.id end,
+		command = function(s) return word(s.id) and "agy --conversation " .. s.id end,
 	},
 	pi = {
 		adapter = function() return pi end,
@@ -135,14 +150,14 @@ local resumable = {
 	opencode = {
 		adapter = function() return opencode end,
 		argv = function(s) return { "opencode", "--session", s.id } end,
-		command = function(s) return "opencode --session " .. s.id end,
+		command = function(s) return word(s.id) and "opencode --session " .. s.id end,
 	},
 	cursor = {
 		names = { "cursor-agent", "agent" },
 		plain = "cursor-agent",
 		adapter = function() return cursor end,
 		argv = function(s) return { "cursor-agent", "--resume", s.id } end,
-		command = function(s) return "cursor-agent --resume " .. s.id end,
+		command = function(s) return word(s.id) and "cursor-agent --resume " .. s.id end,
 	},
 }
 local resumable_by_program = {}
@@ -166,14 +181,16 @@ local function check(value, err)
 	return value
 end
 
+--- The snapshot, or nil. A corrupt one is moved aside to `<path>.bad`, so
+--- the next save starts afresh.
 local function read_snapshot()
-	local f = io.open(path)
-	if not f then
+	local snapshot = read_json(path)
+	if snapshot == false then
+		rex.log("warn", "rex-resume: " .. path .. " isn't valid JSON, moved to .bad")
+		os.rename(path, path .. ".bad")
 		return nil
 	end
-	local text = f:read("*a")
-	f:close()
-	return rex.json.decode(text)
+	return snapshot
 end
 
 --- The local directory of a terminal's foreground process, or of the shell
@@ -191,7 +208,7 @@ local function cwd(r)
 end
 
 --- The command line that started pid. Only called for programs settings.json
---- allows, since arguments can hold secrets. ps drops the quoting.
+--- allows, since arguments can hold secrets.
 local function command_line(pid)
 	local r = rex.exec({ "/bin/ps", "-ww", "-o", "args=", "-p", tostring(pid) })
 	local line = r and r.ok and r.stdout and r.stdout:gsub("%s+$", "") or ""
@@ -209,7 +226,13 @@ local function program_input(r)
 		return nil
 	end
 	local line = mode == "allow_name" and name or command_line(r.foreground.pid)
-	return line and (line:gsub("^%-", "") .. "\n")
+	line = line and line:gsub("^%-", "")
+	-- ps drops the quoting, so a line with shell syntax in it could run
+	-- differently when typed back: `ssh h 'a && b'` would run b here.
+	if line and line:find("[^%w%-%._/:=@,+%%~ ]") then
+		line = name
+	end
+	return line and (line .. "\n")
 end
 
 --- Whether settings.json lets an agent come back: any of its program names
@@ -355,10 +378,11 @@ local function terminal_options(session_id, block_id)
 	local agent = fg and resumable_by_program[program(r) or ""]
 	if agent and allowed_agent(agent, program(r)) then
 		local ok, sess = pcall(agent.adapter().session, { pid = fg.pid, cwd = cwd(r), session_id = session_id, block_id = block_id })
-		if ok and sess and sess.id then
+		local command = ok and sess and sess.id and agent.command(sess)
+		if command then
 			local dir = sess.cwd or cwd(r)
 			local trusted = native and report_agent(session_id, block_id, fg.pid, agent.argv(sess), dir)
-			return { cwd = dir, initial_input = agent.command(sess) .. "\n" }, trusted
+			return { cwd = dir, initial_input = command .. "\n" }, trusted
 		end
 		-- Until the session is known, the plain command is kept.
 		local n = waits[fg.pid] or 0

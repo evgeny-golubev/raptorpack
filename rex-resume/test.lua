@@ -50,7 +50,7 @@ local function shell(id, label)
 end
 
 local clients, views, processes, created, timers, stopped, written, ps_calls, codex_thread, codex_asked
-local records, reports, records_asked, handlers, logs
+local records, reports, records_asked, handlers, logs, ps_line
 REX_RESUME_REPORTER = {
 	report = function(pid, argv, cwd)
 		table.insert(reports, { pid = pid, command = table.concat(argv, " "), cwd = cwd })
@@ -89,6 +89,7 @@ local function reset()
 	clients, created, timers, stopped, written, ps_calls = {}, {}, {}, false, {}, {}
 	codex_thread, codex_asked = nil, nil
 	records, reports, records_asked, handlers, logs = {}, {}, 0, {}, {}
+	ps_line = "nvim src/main.lua\n"
 	views = {
 		["session:1"] = {
 			session_id = "session:1",
@@ -116,6 +117,7 @@ local function reset()
 	}
 	os.remove(snapshot)
 	os.remove(snapshot .. ".prev")
+	os.remove(snapshot .. ".bad")
 	os.remove(settings)
 end
 
@@ -184,7 +186,7 @@ rex = {
 		if argv[1] == "/bin/ps" then
 			table.insert(ps_calls, argv[#argv])
 			local f = processes["block:1"].foreground
-			return { ok = true, stdout = f.pid == 41 and "nvim src/main.lua\n" or "" }
+			return { ok = true, stdout = f.pid == 41 and ps_line or "" }
 		end
 		return { ok = true }
 	end,
@@ -239,6 +241,7 @@ local function init_rules(text)
 		write(ext .. "settings.json", text)
 	end
 	local names, rules = {}, {}
+	logs = {}
 	local args, exec = rex.args, rex.exec
 	rex.args, rex.exec = nil, { start = function() end }
 	rex.set = function(name, value)
@@ -278,6 +281,7 @@ local ok, err = pcall(function()
 	equal(init_rules('{"native":"off"}'), "agy cursor pi_file", "native off rules")
 	equal(init_rules('{"mode":"any_full","native":"off"}'), "agy cursor pi_file", "native off any_full rules")
 	equal(init_rules("not json"), all, "rules with unreadable settings")
+	equal(#logs, 1, "unreadable settings logged")
 
 	-- Saves the layout, directories and programs. Claude Code isn't typed
 	-- back: Rex restarts it itself.
@@ -321,6 +325,31 @@ local ok, err = pcall(function()
 	run()
 	equal(shell_options().initial_input, nil, "a shell")
 
+	-- ps drops the quoting, so a line with shell syntax in it comes back by
+	-- name only, and a plain one in full.
+	for _, line in ipairs({
+		"ssh host cd /tmp && rm -rf build", "ssh h a;b", "ssh h a|b", "ssh h $(x)", "ssh h it's",
+		'ssh h "a b"', "ssh h `x`", "ssh h a>b", "ssh h *", "ssh h a\tb",
+	}) do
+		reset()
+		processes["block:1"].foreground.argv0 = "ssh"
+		ps_line = line .. "\n"
+		run()
+		equal(shell_options().initial_input, "ssh\n", "by name: " .. line)
+	end
+	reset()
+	processes["block:1"].foreground.argv0 = "ssh"
+	ps_line = "ssh -p 2222 me@host.example:22 ~/x a=b,c+d 50%\n"
+	run()
+	equal(shell_options().initial_input, ps_line, "plain line in full")
+
+	-- Unreadable settings fall back to the defaults, and say so.
+	reset()
+	write(settings, '{"mode":')
+	run()
+	equal(shell_options().initial_input, "nvim src/main.lua\n", "program with unreadable settings")
+	equal(#logs > 0, true, "unreadable settings logged")
+
 	-- Codex comes back in its thread, in the thread's directory.
 	reset()
 	processes["block:1"].foreground.argv0 = "Codex"
@@ -354,6 +383,24 @@ local ok, err = pcall(function()
 	run()
 	equal(shell_options().initial_input, "opencode --session ses_42\n", "opencode resume")
 	opencode_session = nil
+
+	-- An id that isn't a plain word is neither typed nor reported.
+	local bad = { id = "x; rm -rf ~", cwd = "/src/app/bad" }
+	for name, set in pairs({
+		codex = function(v) codex_thread = v end,
+		agy = function(v) agy_conversation = v end,
+		opencode = function(v) opencode_session = v end,
+		["cursor-agent"] = function(v) cursor_chat = v end,
+	}) do
+		reset()
+		processes["block:1"].foreground.argv0 = name
+		set(bad)
+		run()
+		equal((shell_options().initial_input or ""):find("rm", 1, true), nil, name .. " bad id typed")
+		equal(shell_options().cwd, "/src/app", name .. " bad id's directory")
+		equal(#reports, 0, name .. " bad id reported")
+		set(nil)
+	end
 
 	-- Cursor runs as cursor-agent or agent; either comes back in its chat,
 	-- with the default programs and with either name listed, and is typed
@@ -653,6 +700,17 @@ local ok, err = pcall(function()
 	equal(created[1].initial_windows[1].layout.block.native, nil, "native mark sent to session.create")
 	equal(read_json(snapshot .. ".prev").instance_id, "server-1", "previous snapshot")
 	equal(read_json(snapshot).instance_id, "server-2", "new snapshot")
+
+	-- A corrupt snapshot is moved aside and a new one saved.
+	reset()
+	write(snapshot, "{not json")
+	run()
+	equal(#created, 0, "sessions restored from a corrupt snapshot")
+	local f = assert(io.open(snapshot .. ".bad"))
+	equal(f:read("*a"), "{not json", "corrupt snapshot kept")
+	f:close()
+	equal(read_json(snapshot).instance_id, "server-2", "snapshot after a corrupt one")
+	equal(#logs, 1, "corrupt snapshot logged")
 
 	-- In a session Rex brought back itself, a program resumes in the pane
 	-- that ran it: matched by directory, once its shell is up.
