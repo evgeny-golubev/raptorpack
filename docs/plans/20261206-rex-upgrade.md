@@ -410,11 +410,12 @@
 
 **Files:**
 - Create: `tools/lua-concat-check.lua`
+- Create: `tools/lua-concat-check-test.lua`
 - Modify: any `*.lua` file under `agents/`, `rex-hub/`, `rex-sidecar/`, `rex-crab-pond/`, `rex-resume/` that the scanner flags
 
 **Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 8, Task 9, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21
 
-- [ ] Rex 1.0.2-preview.1 miscompiles a `..` chain whose last operand is a bracketed `and`/`or` expression with a `..` inside (`"a" .. s .. (n or ("b" .. t))` gives `aSb`; fine when something follows the bracket). Write `tools/lua-concat-check.lua`: a small tokenizer-based scanner (strings, long strings and comments skipped; chains that span lines included) that lists every such chain as `file:line`, and exits non-zero when it finds any
-- [ ] rewrite every flagged chain to the safe form (the `and`/`or` value in a local, or not last in the chain), with no behaviour change; one short comment per file at most, pointing to the scanner
-- [ ] write tests for the scanner itself (flags the repro, a multi-line chain, nested parens; ignores the safe forms and code inside strings/comments)
-- [ ] run the scanner over the five folders - must print nothing; run every Lua suite from Testing - all must pass
+- [x] Rex 1.0.2-preview.1 miscompiles a `..` chain whose last operand is a bracketed `and`/`or` expression with a `..` inside (`"a" .. s .. (n or ("b" .. t))` gives `aSb`; fine when something follows the bracket). Write `tools/lua-concat-check.lua`: a small tokenizer-based scanner (strings, long strings and comments skipped; chains that span lines included) that lists every such chain as `file:line`, and exits non-zero when it finds any
+- [x] rewrite every flagged chain to the safe form (the `and`/`or` value in a local, or not last in the chain), with no behaviour change; one short comment per file at most, pointing to the scanner
+- [x] write tests for the scanner itself (flags the repro, a multi-line chain, nested parens; ignores the safe forms and code inside strings/comments)
+- [x] run the scanner over the five folders - must print nothing; run every Lua suite from Testing - all must pass

@@ -1841,7 +1841,9 @@ local function next_box(v, m)
 			return
 		end
 		local action = { kind = "select", id = it.id }
-		local name = rating_mark(parent or it) .. (it.recurring and (c.teal .. it.name .. " ↻" .. c.reset) or (c.bold .. it.name .. c.reset))
+		-- Kept out of the concat chain: see tools/lua-concat-check.lua.
+		local title = it.recurring and (c.teal .. it.name .. " ↻" .. c.reset) or (c.bold .. it.name .. c.reset)
+		local name = rating_mark(parent or it) .. title
 		for _, l in ipairs(sidecar.wrap(name, n, "", "  ", 2)) do
 			v.add(l, action)
 		end
