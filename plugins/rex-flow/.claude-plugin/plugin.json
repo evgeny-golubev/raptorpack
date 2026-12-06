@@ -10,7 +10,7 @@
       "title": "External reviewer",
       "description": "Agent that runs external reviews and takes part in councils.",
       "default": "agy",
-      "options": ["agy", "codex", "claude", "pi", "opencode"]
+      "options": ["agy", "codex", "claude", "pi", "opencode", "cursor"]
     },
     "use_hub": {
       "type": "string",
@@ -24,7 +24,7 @@
       "title": "Third opinion",
       "description": "A second external agent that reviews alongside the reviewer, for a third opinion next to Claude's. It also takes part in councils. off runs only the reviewer.",
       "default": "off",
-      "options": ["off", "agy", "codex", "claude", "pi", "opencode"]
+      "options": ["off", "agy", "codex", "claude", "pi", "opencode", "cursor"]
     }
   }
 }

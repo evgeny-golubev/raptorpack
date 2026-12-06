@@ -79,7 +79,7 @@ fi
 exit "${FAKE_RC:-0}"
 EOF
 chmod +x "$T/bin/rex" "$T/bin/agy"
-for a in codex claude pi opencode; do ln -s agy "$T/bin/$a"; done
+for a in codex claude pi opencode cursor-agent; do ln -s agy "$T/bin/$a"; done
 
 # Each case gets fresh state; run_case <use_hub> [agent] runs the script.
 reset() {
@@ -315,9 +315,19 @@ for case in 'codex:^exec Review the diff' 'claude:^-p Review the diff' 'pi:^-p R
 done
 
 reset
+echo 'MINOR c.go:4 — cursor finding — fix' >"$T/state/agy-out"
+run_case off cursor
+check "cursor runs cursor-agent read-only in print mode and prints its review" \
+	'[ $RC -eq 0 ] && out_has "cursor finding" && log_has "^-p --trust --mode ask Review the diff" cursor-agent'
+reset
 BINDIR=$T/nobin
 run_case off codex
 check "missing agent exits 2" '[ $RC -eq 2 ] && err_has "codex is not installed"'
+
+reset
+BINDIR=$T/nobin
+run_case off cursor
+check "missing cursor names cursor-agent" '[ $RC -eq 2 ] && err_has "cursor-agent is not installed"'
 
 reset
 run_case off gemini

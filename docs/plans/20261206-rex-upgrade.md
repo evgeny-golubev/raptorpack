@@ -172,11 +172,11 @@
 
 **Depends on:** Task 3, Task 6, Task 7
 
-- [ ] accept `cursor` in both scripts' agent checks and in the council skill's list of allowed names (`SKILL.md:21`); map it to the binary `cursor-agent` for the installed check
-- [ ] command-line fallback in `run_cli` and `cli_round`: `cursor-agent -p --trust --mode ask "<prompt>"`
-- [ ] add `cursor` to the `reviewer` and `third_opinion` options in plugin.json by string replacement, keeping its compact style
-- [ ] write tests with a fake `cursor-agent`: review fallback output, args include `--mode ask` and `--trust`, "not installed" names `cursor-agent`, a council CLI round whose printed answer becomes `cursor-r1.md`, a council Hub start with `cursor`; add `cursor` to the agent pattern the skill-text check uses (`test-council.sh`)
-- [ ] run `sh plugins/rex-flow/test.sh && sh plugins/rex-flow/test-council.sh` - must pass
+- [x] accept `cursor` in both scripts' agent checks and in the council skill's list of allowed names (`SKILL.md:21`); map it to the binary `cursor-agent` for the installed check
+- [x] command-line fallback in `run_cli` and `cli_round`: `cursor-agent -p --trust --mode ask "<prompt>"`
+- [x] add `cursor` to the `reviewer` and `third_opinion` options in plugin.json by string replacement, keeping its compact style
+- [x] write tests with a fake `cursor-agent`: review fallback output, args include `--mode ask` and `--trust`, "not installed" names `cursor-agent`, a council CLI round whose printed answer becomes `cursor-r1.md`, a council Hub start with `cursor`; add `cursor` to the agent pattern the skill-text check uses (`test-council.sh`)
+- [x] run `sh plugins/rex-flow/test.sh && sh plugins/rex-flow/test-council.sh` - must pass
 
 ### Task 9: Cursor agent adapter
 

@@ -89,7 +89,7 @@ both)
 esac
 EOF
 chmod +x "$T/bin/rex" "$T/bin/agy"
-for a in codex claude pi opencode; do ln -s agy "$T/bin/$a"; done
+for a in codex claude pi opencode cursor-agent; do ln -s agy "$T/bin/$a"; done
 ln -s "$T/bin/agy" "$T/onlyagy/agy"
 ln -s "$T/bin/rex" "$T/nobin/rex"
 export FAKE_PIDS="$T/pids"
@@ -264,6 +264,24 @@ for case in 'agy:-p' 'claude:-p' 'pi:-p' 'opencode:run'; do
 	wait_until '[ -f "$D/$a-r1.md" ]'
 	check "$a CLI gets its print-mode arguments" 'log_has "${case#*:} $(line "$a" 1)" "$a"'
 done
+
+reset
+run start "$D" off cursor
+wait_until '[ -f "$D/cursor-r1.md" ]'
+check "cursor runs cursor-agent read-only and its printed answer becomes cursor-r1.md" \
+	'[ $RC -eq 0 ] && grep -q "^cursor cli [0-9]" "$D/runs" && log_has "-p --trust --mode ask $(line cursor 1)" cursor-agent && grep -q "printed answer" "$D/cursor-r1.md"'
+
+reset
+export REX_BLOCK=block:1
+run start "$D" auto cursor
+check "cursor starts in Hub under its agent id" \
+	'[ $RC -eq 0 ] && log_has "do hub_run agent=cursor mode=interactive cwd=$W task=$(line cursor 1)" rex && runs_is "cursor hub cursor-1" && log_empty cursor-agent'
+
+reset
+BINDIR=$T/onlyagy
+run start "$D" off cursor agy
+check "a missing cursor names cursor-agent" \
+	'[ $RC -eq 0 ] && err_has "cursor-agent is not installed" && ! grep -q "^cursor" "$D/runs"'
 
 reset
 BINDIR=$T/onlyagy
@@ -607,7 +625,7 @@ check "round 1 ends with STATUS: DONE, later rounds with AGREE or OPEN" \
 	'grep -q "^STATUS: DONE$" "$SKILL_DIR/prompts/round-1.md" &&
 	grep -q "^STATUS: AGREE$" "$SKILL_DIR/prompts/round.md" && grep -q "^STATUS: OPEN — " "$SKILL_DIR/prompts/round.md"'
 check "the templates name no agent's answer file" \
-	'! grep -qE "(agy|codex|claude|pi|opencode|chair)-r[0-9N]" "$SKILL_DIR"/prompts/*.md'
+	'! grep -qE "(agy|codex|claude|pi|opencode|cursor|chair)-r[0-9N]" "$SKILL_DIR"/prompts/*.md'
 
 [ "$FAILED" -eq 0 ] || { echo "some tests failed"; exit 1; }
 echo "all tests passed"

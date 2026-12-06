@@ -18,7 +18,7 @@ The question is `$ARGUMENTS`. When it is empty, ask the user for it and stop.
 - First agent: `${user_config.reviewer}`. An unfilled placeholder (it starts with a dollar sign) means `agy`.
 - Second agent: `${user_config.third_opinion}`. Skip it when that is `off`, empty, an unfilled placeholder, or the same agent as the first.
 
-Keep only names from `agy`, `codex`, `claude`, `pi`, `opencode`; tell the user about any other value and leave it out. No agent left → step 7.
+Keep only names from `agy`, `codex`, `claude`, `pi`, `opencode`, `cursor`; tell the user about any other value and leave it out. No agent left → step 7.
 
 ## 2. Folder and files
 

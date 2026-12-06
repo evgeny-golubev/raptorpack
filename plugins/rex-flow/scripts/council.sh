@@ -4,7 +4,7 @@
 #   council.sh send <dir> <N> [agent...]
 #   council.sh wait <dir> <N>
 #   council.sh stop <dir> [agent...]
-# agent: agy|codex|claude|pi|opencode; use_hub: auto|on|off. A use_hub still
+# agent: agy|codex|claude|pi|opencode|cursor; use_hub: auto|on|off. A use_hub still
 # reading ${user_config.…} (option never set) means auto. Each started agent
 # gets a line in <dir>/runs: "<agent> hub <run id>" or "<agent> cli <pid>".
 # wait prints "<agent> done|died|timeout" per agent; COUNCIL_POLL (default 5)
@@ -70,7 +70,7 @@ kill_round() {
 }
 
 known_agent() {
-	case $1 in agy | codex | claude | pi | opencode) return 0 ;; esac
+	case $1 in agy | codex | claude | pi | opencode | cursor) return 0 ;; esac
 	return 1
 }
 
@@ -93,6 +93,7 @@ cli_round() {
 	claude) set -- claude -p "$line" ;;
 	pi) set -- pi -p "$line" ;;
 	opencode) set -- opencode run "$line" ;;
+	cursor) set -- cursor-agent -p --trust --mode ask "$line" ;;
 	esac
 	# An unfinished written answer only gives way to a finished printed one,
 	# not to a short "written to" note.
@@ -108,8 +109,10 @@ cli_round() {
 }
 
 start_cli() {
-	if ! command -v "$1" >/dev/null 2>&1; then
-		warn "$1 is not installed"
+	bin=$1
+	[ "$1" = cursor ] && bin=cursor-agent
+	if ! command -v "$bin" >/dev/null 2>&1; then
+		warn "$bin is not installed"
 		return 1
 	fi
 	cli_round "$1" 1

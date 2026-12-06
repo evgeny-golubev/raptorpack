@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs one external review and prints the agent's findings:
 #   review-with.sh <agent> <use_hub> <prompt-file>
-# agent: agy|codex|claude|pi|opencode; use_hub: auto|on|off. An argument
+# agent: agy|codex|claude|pi|opencode|cursor; use_hub: auto|on|off. An argument
 # still reading ${user_config.…} (option never set) means agy or auto.
 # Exit: 0 review printed, 1 usage, 2 agent missing or unknown, 3 Hub failed
 # (use_hub=on), 4 timeout, 5 agent failed, or empty or invalid output.
@@ -68,7 +68,7 @@ trap 'hub_stop; cleanup; trap - EXIT; exit 130' INT TERM HUP
 [ $# -eq 3 ] || fail "usage: review-with.sh <agent> <use_hub> <prompt-file>" 1
 [ -r "$PROMPT_FILE" ] || fail "cannot read prompt file $PROMPT_FILE" 1
 case $USE_HUB in auto | on | off) ;; *) fail "use_hub must be auto, on or off, got '$USE_HUB'" 1 ;; esac
-case $AGENT in agy | codex | claude | pi | opencode) ;; *) fail "unknown agent '$AGENT'" 2 ;; esac
+case $AGENT in agy | codex | claude | pi | opencode | cursor) ;; *) fail "unknown agent '$AGENT'" 2 ;; esac
 
 valid_review() {
 	[ -s "$1" ] && grep -Eq 'CRITICAL|MAJOR|MINOR|NO ISSUES FOUND' "$1"
@@ -86,7 +86,9 @@ print_review() {
 }
 
 run_cli() {
-	command -v "$AGENT" >/dev/null 2>&1 || fail "$AGENT is not installed" 2
+	bin=$AGENT
+	[ "$AGENT" = cursor ] && bin=cursor-agent
+	command -v "$bin" >/dev/null 2>&1 || fail "$bin is not installed" 2
 	prompt=$(cat "$PROMPT_FILE")
 	case $AGENT in
 	agy) set -- agy -p "$prompt" ;;
@@ -94,6 +96,7 @@ run_cli() {
 	claude) set -- claude -p "$prompt" ;;
 	pi) set -- pi -p "$prompt" ;;
 	opencode) set -- opencode run "$prompt" ;;
+	cursor) set -- cursor-agent -p --trust --mode ask "$prompt" ;;
 	esac
 	"$@" </dev/null >"$WORK/out" 2>"$WORK/err" &
 	CLI_PID=$!
