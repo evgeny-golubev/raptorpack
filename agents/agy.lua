@@ -101,17 +101,6 @@ return function(U)
 		return type(t) == "string" and t:match("%S") and t or nil
 	end
 
-	--- Seconds since 1970 of a UTC time written as YYYY-MM-DDTHH:MM:SSZ.
-	local function utc(text)
-		local y, mo, d, h, mi, sec = tostring(text or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-		if not y then
-			return nil
-		end
-		local t = os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h), min = tonumber(mi), sec = tonumber(sec) })
-		local now = os.time()
-		return t + os.difftime(now, os.time(os.date("!*t", now)))
-	end
-
 	--- Default context window size when status line input hasn't reported one yet.
 	local function default_window(model)
 		local lower = tostring(model or ""):lower()
@@ -134,7 +123,7 @@ return function(U)
 		for _, w in ipairs({ { "5h", quota[family .. "-5h"] }, { "7d", quota[family .. "-weekly"] } }) do
 			local q = w[2]
 			if type(q) == "table" and tonumber(q.remaining_fraction) then
-				out.limits[#out.limits + 1] = { label = w[1], used = (1 - tonumber(q.remaining_fraction)) * 100, resets_at = utc(q.reset_time) }
+				out.limits[#out.limits + 1] = { label = w[1], used = (1 - tonumber(q.remaining_fraction)) * 100, resets_at = U.timestamp(q.reset_time) }
 			end
 		end
 		return out

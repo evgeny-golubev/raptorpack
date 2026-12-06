@@ -31,32 +31,8 @@ local dash = { scope = "all", rows = nil, selected = 1 }
 D.dash = dash
 
 --- Seconds since 1970 of an RFC 3339 time, such as 2026-11-30T19:17:20.2+01:00.
---- Counted from the date itself, as os.time would apply today's daylight
---- saving to any date.
 function D.rfc3339(text)
-	local y, mo, d, h, mi, s, zone = tostring(text or ""):match("^(%d+)-(%d+)-(%d+)[Tt ](%d+):(%d+):(%d+)[%.%d]*(.*)$")
-	if not y then
-		return nil
-	end
-	local offset = 0
-	local sign, oh, om = zone:match("^([+-])(%d%d):?(%d%d)$")
-	if sign then
-		offset = (tonumber(oh) * 3600 + tonumber(om) * 60) * (sign == "-" and -1 or 1)
-	elseif zone ~= "Z" and zone ~= "z" then
-		return nil
-	end
-	y, mo, d = tonumber(y), tonumber(mo), tonumber(d)
-	-- Days since 1970-01-01, from Howard Hinnant's days_from_civil.
-	if mo <= 2 then
-		y, mo = y - 1, mo + 9
-	else
-		mo = mo - 3
-	end
-	local era = math.floor(y / 400)
-	local yoe = y - era * 400
-	local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + math.floor((153 * mo + 2) / 5) + d - 1
-	local days = era * 146097 + doe - 719468
-	return days * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60 + tonumber(s) - offset
+	return agents.util.rfc3339(text)
 end
 
 --- One line of text an agent sent, without escape sequences or control

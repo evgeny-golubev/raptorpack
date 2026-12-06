@@ -28,6 +28,8 @@
 -- Without a stored OAuth client it prints {"error": "setup_required"} and exits with
 -- code 4; standard error names the next step.
 
+local util = dofile((debug.getinfo(1, "S").source:match("^@?(.*/)") or "./") .. "../../agents/util.lua")
+
 local SERVICE = "google-tasks-client"
 local SCOPE = "https://www.googleapis.com/auth/tasks"
 local API = "https://tasks.googleapis.com/tasks/v1"
@@ -70,8 +72,16 @@ local function keychain_read(account)
 	return r.ok and (r.stdout:gsub("%s+$", "")) or nil
 end
 
+--- Stores a secret through security's interactive mode, which reads the
+--- command from standard input, so the secret stays out of the process list.
 local function keychain_write(account, value)
-	local r = exec({ "/usr/bin/security", "add-generic-password", "-U", "-s", SERVICE, "-a", account, "-w", value })
+	local line = string.format('add-generic-password -U -s %s -a %s -w "%s"\n', SERVICE, account, (value:gsub('[\\"]', "\\%0")))
+	-- A line break would end the command and run the rest as another one,
+	-- and security -i reads lines of about 4 KB at most.
+	if value:find("[\r\n]") or #line > 4000 then
+		fail("Keychain write failed: the value has a line break or is too long")
+	end
+	local r = exec({ "/usr/bin/security", "-i" }, line)
 	if not r.ok then
 		fail("Keychain write failed: " .. (r.stderr or ""))
 	end
@@ -199,13 +209,10 @@ local function due_value(date)
 	return date ~= "" and (date .. "T00:00:00.000Z") or NULL
 end
 
-local utc_offset = os.time() - os.time(os.date("!*t"))
-
---- The local calendar date of an RFC 3339 timestamp in UTC.
+--- The local calendar date of an RFC 3339 timestamp, or nil.
 local function local_date(timestamp)
-	local y, mo, d, h, mi, s = timestamp:match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-	local t = os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h), min = tonumber(mi), sec = tonumber(s) })
-	return os.date("%Y-%m-%d", t + utc_offset)
+	local t = util.rfc3339(timestamp)
+	return t and os.date("%Y-%m-%d", t)
 end
 
 local function task_fields(task)
@@ -220,7 +227,7 @@ local function command_tasks(args)
 	local token = access_token()
 	local output = {}
 	for _, list in ipairs(paged("/users/@me/lists", token, "items", { maxResults = 100 })) do
-		local path = "/lists/" .. list.id .. "/tasks"
+		local path = "/lists/" .. url_encode(list.id) .. "/tasks"
 		local open = paged(path, token, "items", { showCompleted = "false", showHidden = "false", maxResults = 100 })
 		table.sort(open, function(a, b)
 			return (a.position or "") < (b.position or "")
@@ -254,7 +261,7 @@ local function command_add(args)
 	end
 	body.notes = values.notes
 	local query = { parent = values.parent, previous = values.previous }
-	local task = api("POST", "/lists/" .. args[1] .. "/tasks", access_token(), body, query)
+	local task = api("POST", "/lists/" .. url_encode(args[1]) .. "/tasks", access_token(), body, query)
 	return { id = task.id }
 end
 
@@ -270,7 +277,7 @@ local function command_update(args)
 	if values.status == "needsAction" then
 		body.completed = NULL
 	end
-	api("PATCH", "/lists/" .. args[1] .. "/tasks/" .. args[2], access_token(), body)
+	api("PATCH", "/lists/" .. url_encode(args[1]) .. "/tasks/" .. url_encode(args[2]), access_token(), body)
 	return "updated"
 end
 
@@ -284,7 +291,8 @@ local function command_import_client(path)
 	elseif not (ok and type(data) == "table" and data.installed) then
 		fail("This file is not an OAuth client's JSON file. Download it from Clients: https://console.cloud.google.com/auth/clients")
 	end
-	keychain_write("client", content)
+	-- JSON allows line breaks only as white space, which keychain_write refuses.
+	keychain_write("client", (content:gsub("[\r\n]", " ")))
 	return "client stored"
 end
 
@@ -394,7 +402,7 @@ elseif command == "delete" then
 	if not (args[1] and args[2]) then
 		fail("Usage: delete LIST_ID TASK_ID")
 	end
-	api("DELETE", "/lists/" .. args[1] .. "/tasks/" .. args[2], access_token())
+	api("DELETE", "/lists/" .. url_encode(args[1]) .. "/tasks/" .. url_encode(args[2]), access_token())
 	result = "deleted"
 else
 	fail("Commands: import-client, login, tasks, add, update, delete. See the head of google-tasks.lua.", 2)

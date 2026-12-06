@@ -198,15 +198,9 @@ function M.mask(text)
 	return table.concat(out)
 end
 
-local utc_offset = os.time() - os.time(os.date("!*t"))
-
 --- Seconds since 1970 from a transcript timestamp, or nil.
 function M.epoch(ts)
-	local y, mo, d, h, mi, s = tostring(ts or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-	if not y then
-		return nil
-	end
-	return os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h), min = tonumber(mi), sec = tonumber(s) }) + utc_offset
+	return agents.util.timestamp(ts)
 end
 
 local function short_path(path, root)

@@ -14,7 +14,6 @@ return function(P)
 	local R = { id = "cursor" }
 
 	local months = { Jan = 1, Feb = 2, Mar = 3, Apr = 4, May = 5, Jun = 6, Jul = 7, Aug = 8, Sep = 9, Oct = 10, Nov = 11, Dec = 12 }
-	local utc_offset = os.time() - os.time(os.date("!*t"))
 
 	--- Seconds since 1970 from a prompt's
 	--- <timestamp>Sunday, Dec 6, 2026, 9:33 PM (UTC+1)</timestamp>, or nil.
@@ -27,8 +26,7 @@ return function(P)
 		h = tonumber(h) % 12 + (ampm == "PM" and 12 or 0)
 		local sign, zh, zm = zone:match("^([+-])(%d+):?(%d*)$")
 		local shift = sign and (tonumber(zh) * 3600 + (tonumber(zm) or 0) * 60) * (sign == "-" and -1 or 1) or 0
-		local local_time = os.time({ year = tonumber(y), month = months[mon], day = tonumber(d), hour = h, min = tonumber(mi), sec = 0 })
-		return local_time + utc_offset - shift
+		return P.agents.util.epoch_utc(y, months[mon], d, h, mi, 0) - shift
 	end
 
 	local function iso(at)

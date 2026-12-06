@@ -177,15 +177,9 @@ function M.etime(text)
 	return seconds + (num(d) or 0) * 86400
 end
 
-local utc_offset = os.time() - os.time(os.date("!*t"))
-
 --- The time of an ISO timestamp in UTC, such as 2026-10-29T14:52:52Z.
 function M.iso_time(ts)
-	local y, mo, d, h, mi, sec = (ts or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-	if not y then
-		return nil
-	end
-	return os.time({ year = y, month = mo, day = d, hour = h, min = mi, sec = sec, isdst = false }) + utc_offset
+	return agents.util.timestamp(ts)
 end
 
 -- Who is who --------------------------------------------------------------

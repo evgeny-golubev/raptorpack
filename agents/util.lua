@@ -88,6 +88,52 @@ function U.root_status(records)
 	return root, blocked or failed
 end
 
+--- Seconds since 1970 of a UTC date and time. Counted from the date itself,
+--- as os.time would apply today's daylight saving to any date.
+function U.epoch_utc(y, mo, d, h, mi, s)
+	y, mo = tonumber(y), tonumber(mo)
+	-- Days since 1970-01-01, from Howard Hinnant's days_from_civil.
+	if mo <= 2 then
+		y, mo = y - 1, mo + 9
+	else
+		mo = mo - 3
+	end
+	local era = math.floor(y / 400)
+	local yoe = y - era * 400
+	local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + math.floor((153 * mo + 2) / 5) + tonumber(d) - 1
+	local days = era * 146097 + doe - 719468
+	return days * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60 + tonumber(s)
+end
+
+local function zone_offset(zone)
+	local sign, oh, om = zone:match("^([+-])(%d%d):?(%d%d)$")
+	return sign and (tonumber(oh) * 3600 + tonumber(om) * 60) * (sign == "-" and -1 or 1) or nil
+end
+
+--- Seconds since 1970 of an RFC 3339 time, such as 2026-11-30T19:17:20.2+01:00,
+--- or nil when it isn't one.
+function U.rfc3339(text)
+	local y, mo, d, h, mi, s, zone = tostring(text or ""):match("^(%d+)-(%d+)-(%d+)[Tt ](%d+):(%d+):(%d+)[%.%d]*(.*)$")
+	if not y then
+		return nil
+	end
+	local offset = zone_offset(zone) or ((zone == "Z" or zone == "z") and 0)
+	if not offset then
+		return nil
+	end
+	return U.epoch_utc(y, mo, d, h, mi, s) - offset
+end
+
+--- Seconds since 1970 of a timestamp that starts YYYY-MM-DDTHH:MM:SS, or nil.
+--- A numeric offset after it counts; anything else is taken as UTC.
+function U.timestamp(text)
+	local y, mo, d, h, mi, s, zone = tostring(text or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)[%.%d]*(.*)$")
+	if not y then
+		return nil
+	end
+	return U.epoch_utc(y, mo, d, h, mi, s) - (zone_offset(zone) or 0)
+end
+
 --- A hex colour ("#D97757") as { r, g, b }.
 function U.rgb(hex)
 	local r, g, b = tostring(hex or ""):match("#?(%x%x)(%x%x)(%x%x)")
