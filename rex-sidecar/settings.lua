@@ -21,6 +21,10 @@ local function write_json(path, value)
 	assert(os.rename(tmp, path))
 end
 
+function M.trim(text)
+	return (text:match("^%s*(.-)%s*$"))
+end
+
 function M.auto_show(base)
 	local settings = read_json(base .. "settings.json") or {}
 	return settings.auto_show ~= false
@@ -125,7 +129,7 @@ end
 --- Blank or nil resets it to the default.
 function M.set_editor(base, command)
 	local settings = read_json(base .. "settings.json") or {}
-	command = command and command:match("^%s*(.-)%s*$")
+	command = command and M.trim(command)
 	settings.editor = command ~= "" and command or nil
 	write_json(base .. "settings.json", settings)
 end
@@ -203,7 +207,7 @@ end
 --- A directory typed for a link pattern, absolute and without trailing
 --- slashes, or nil and why not. `~` stands for `home`.
 function M.pattern_dir(text, home)
-	local dir = (text or ""):match("^%s*(.-)%s*$")
+	local dir = M.trim(text or "")
 	if dir == "~" then
 		dir = home
 	elseif dir:sub(1, 2) == "~/" then
@@ -221,11 +225,12 @@ function M.valid_basis(basis)
 	return type(basis) == "string" and basis:match("^https?://") ~= nil
 end
 
---- The block in the same split as `block_id`, when `block_id` is that split's
---- `side` ("before" or "after") and the other side is a single block.
---- `node` is a layer's layout from `session.view`.
 --- Every sidecar pane's label starts with this; rex-resume skips them.
 M.label_prefix = "Sidecar: "
+
+function M.is_sidecar(label)
+	return label ~= nil and label:sub(1, #M.label_prefix) == M.label_prefix
+end
 --- The share of the split the agent pane keeps.
 M.ratio = 0.7
 
@@ -285,6 +290,9 @@ function M.sidecar_of(node, agent, is_sidecar)
 	return found
 end
 
+--- The block in the same split as `block_id`, when `block_id` is that split's
+--- `side` ("before" or "after") and the other side is a single block.
+--- `node` is a layer's layout from `session.view`.
 function M.beside(node, block_id, side)
 	local split = node and node.split
 	if not split then

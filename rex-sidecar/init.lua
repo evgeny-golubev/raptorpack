@@ -111,9 +111,7 @@ end
 
 -- Sidecar panes: the watcher opens them beside new agents and takes on the
 -- ones this action opens, so they still close with their agent.
-local function is_sidecar(label)
-	return label ~= nil and label:sub(1, #settings.label_prefix) == settings.label_prefix
-end
+local is_sidecar = settings.is_sidecar
 
 local function close_block(ctx, block_id)
 	local _, err = rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
@@ -173,6 +171,11 @@ rex.action({
 	end,
 })
 
+--- Prompts only show for a person: from a key or the palette.
+local function can_prompt(ctx)
+	return ctx.origin == "key" or ctx.origin == "palette"
+end
+
 rex.action({
 	name = "rex_sidecar_auto_show",
 	title = "Sidecar Pane Auto-Show",
@@ -182,7 +185,7 @@ rex.action({
 	run = function(ctx, args)
 		local on = args and args.on
 		if on == nil then
-			if ctx.origin ~= "key" and ctx.origin ~= "palette" then
+			if not can_prompt(ctx) then
 				error("Sidecar Pane Auto-Show: pass on=true or on=false", 0)
 			end
 			local current = settings.auto_show(base) and "on" or "off"
@@ -219,15 +222,10 @@ rex.action({
 	end,
 })
 
---- Prompts only show for a person: from a key or the palette.
 local function asked_by_person(ctx, title)
-	if ctx.origin ~= "key" and ctx.origin ~= "palette" then
+	if not can_prompt(ctx) then
 		error(title .. ": run it from the palette or a key", 0)
 	end
-end
-
-local function trim(text)
-	return (text:match("^%s*(.-)%s*$"))
 end
 
 local function shown_dir(dir)
@@ -302,7 +300,7 @@ rex.action({
 		if not pattern then
 			return why
 		end
-		pattern = trim(pattern)
+		pattern = settings.trim(pattern)
 		if pattern == "" then
 			error(title .. ": the pattern is empty", 0)
 		end
@@ -315,7 +313,7 @@ rex.action({
 		if not basis then
 			return why
 		end
-		basis = trim(basis)
+		basis = settings.trim(basis)
 		if not settings.valid_basis(basis) then
 			error(title .. ": the basis must start with http:// or https://", 0)
 		end

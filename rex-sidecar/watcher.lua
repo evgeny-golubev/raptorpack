@@ -19,7 +19,6 @@ local rex_binary = home
 --- `rex config reload` sees the first one and quits.
 local client_label = "rex-sidecar"
 
-local label_prefix = settings.label_prefix
 --- What panes were labelled before the rename; only ever closed.
 local old_label_prefix = "Changes: "
 --- Delegated Hub agents run in minimized floats and reuse the parent's sidecar.
@@ -48,8 +47,7 @@ local function runs_claude(foreground, ancestors)
 end
 
 local function is_sidecar_label(label)
-	return label ~= nil
-		and (label:sub(1, #label_prefix) == label_prefix or label:sub(1, #old_label_prefix) == old_label_prefix)
+	return settings.is_sidecar(label) or (label ~= nil and label:sub(1, #old_label_prefix) == old_label_prefix)
 end
 
 local function repo_root(cwd)
@@ -183,7 +181,7 @@ local function adopt(session_id, block_id)
 			label = b.label
 		end
 	end
-	if not (label and label:sub(1, #label_prefix) == label_prefix) then
+	if not settings.is_sidecar(label) then
 		return
 	end
 	local agent = split_from(session_id, block_id)
