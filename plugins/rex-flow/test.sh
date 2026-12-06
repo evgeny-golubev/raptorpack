@@ -11,12 +11,23 @@ FAILED=0
 mkdir -p "$T/bin" "$T/nobin"
 printf 'Review the diff from git diff main...HEAD\n' >"$T/prompt"
 
-# Fake rex: FAKE_HUB=up|down, FAKE_RUN=ok|fail|noid, FAKE_FINAL=end status,
-# FAKE_LOST=number of first hub_status polls that fail,
-# FAKE_RUNNING=number of hub_status polls that still say running.
+# Fake rex: FAKE_HUB=up|down, FAKE_RUN=ok|fail|noid|noblock, FAKE_FINAL=end
+# status, FAKE_LOST=number of first hub_status calls that fail,
+# FAKE_RUNNING=number of hub_status calls that still say running,
+# FAKE_WAIT=ok|timeout|closed|down|hang (rex wait exits 0, 1, 3, 4 or blocks
+# with its PID in $FAKE_DIR/wait.pid).
 cat >"$T/bin/rex" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_DIR/rex.log"
+if [ "$1" = wait ]; then
+	case ${FAKE_WAIT:-ok} in
+	timeout) exit 1 ;;
+	closed) exit 3 ;;
+	down) exit 4 ;;
+	hang) echo $$ >"$FAKE_DIR/wait.pid"; exec sleep 30 ;;
+	esac
+	exit 0
+fi
 shift
 action=$1
 shift
@@ -39,7 +50,11 @@ hub_run)
 	for a in "$@"; do
 		case $a in task=*) printf '%s' "${a#task=}" >"$FAKE_DIR/task" ;; esac
 	done
-	echo '{"id":"agy-1","status":"running"}'
+	if [ "${FAKE_RUN:-ok}" = noblock ]; then
+		echo '{"id":"agy-1","status":"running"}'
+	else
+		echo '{"id":"agy-1","status":"running","block_id":"block-9"}'
+	fi
 	;;
 hub_read)
 	/usr/bin/jq -n --arg o "$(cat "$FAKE_DIR/hub-out")" '{id:"agy-1",output:$o}'
@@ -70,7 +85,7 @@ for a in codex claude pi opencode; do ln -s agy "$T/bin/$a"; done
 reset() {
 	rm -rf "$T/state"
 	mkdir -p "$T/state"
-	unset FAKE_HUB FAKE_RUN FAKE_FINAL FAKE_LOST FAKE_RUNNING FAKE_SLEEP FAKE_RC REX_BLOCK
+	unset FAKE_HUB FAKE_RUN FAKE_FINAL FAKE_LOST FAKE_RUNNING FAKE_WAIT FAKE_SLEEP FAKE_RC REX_BLOCK
 	export FAKE_DIR="$T/state" REVIEW_POLL=0 REVIEW_TIMEOUT=30
 	BINDIR=$T/bin
 }
@@ -99,10 +114,11 @@ log_has() { grep -q "$1" "$T/state/$2.log" 2>/dev/null; }
 reset
 export REX_BLOCK=block:1
 echo 'MAJOR a.go:3 — hub finding — fix' >"$T/state/hub-out"
-FAKE_RUNNING=2 run_case auto
+run_case auto
 check "auto with Hub up uses Hub and prints its review" \
 	'[ $RC -eq 0 ] && out_has "hub finding" && ! log_has . agy && grep -q "git diff main...HEAD" "$T/state/task"'
-check "Hub is polled until the run ends" '[ "$(cat "$T/state/polls")" -eq 3 ]'
+check "Hub waits on the run's block, then checks its status once" \
+	'log_has "^wait --for 30s block-9$" rex && [ "$(grep -c "hub_status id=agy-1" "$T/state/rex.log")" -eq 1 ]'
 check "hub_run gets the working dir, wait=false and the timeout" \
 	'log_has "cwd=$T/state wait=false timeout=30" rex'
 
@@ -146,17 +162,43 @@ check "auto with no run id falls back to the CLI" \
 	'[ $RC -eq 0 ] && out_has "cli finding" && err_has "no run id; running the agy CLI instead"'
 
 reset
-export REX_BLOCK=block:1 FAKE_LOST=2
-echo 'MAJOR a.go:3 — hub finding — fix' >"$T/state/hub-out"
+export REX_BLOCK=block:1 FAKE_RUN=noblock
+echo 'MINOR a.go:1 — cli finding — fix' >"$T/state/agy-out"
 run_case auto
-check "a failed status poll keeps polling instead of falling back" \
-	'[ $RC -eq 0 ] && out_has "hub finding" && ! log_has . agy && ! log_has hub_stop rex'
+check "auto with no block id stops the run and falls back to the CLI" \
+	'[ $RC -eq 0 ] && out_has "cli finding" && err_has "no block id" && log_has "hub_stop id=agy-1" rex && ! log_has "^wait" rex'
 
 reset
-export FAKE_LOST=1000 REVIEW_TIMEOUT=1 REVIEW_POLL=1
+export FAKE_WAIT=closed
+echo 'MAJOR a.go:3 — hub finding — fix' >"$T/state/hub-out"
 run_case on
-check "a status that never comes back stops the run at the timeout" \
-	'[ $RC -eq 4 ] && log_has "hub_stop id=agy-1" rex'
+check "a block already closed (wait exit 3) is read from hub_status" \
+	'[ $RC -eq 0 ] && out_has "hub finding" && ! log_has hub_stop rex'
+
+reset
+export FAKE_WAIT=down FAKE_LOST=1
+run_case on
+check "wait exit 4 with no status names the unreachable server" \
+	'[ $RC -eq 3 ] && err_has "Rex server unreachable" && log_has "hub_stop id=agy-1" rex'
+
+reset
+export FAKE_WAIT=down FAKE_RUNNING=1000
+run_case on
+check "wait exit 4 with the run still going stops it and names the server" \
+	'[ $RC -eq 3 ] && err_has "Rex server unreachable" && log_has "hub_stop id=agy-1" rex'
+
+reset
+export REX_BLOCK=block:1 FAKE_WAIT=down
+echo 'MAJOR a.go:3 — hub finding — fix' >"$T/state/hub-out"
+run_case auto
+check "wait exit 4 from the agent itself still reads a done run" \
+	'[ $RC -eq 0 ] && out_has "hub finding" && ! log_has . agy'
+
+reset
+export FAKE_LOST=1
+run_case on
+check "a failed status after the wait stops the run and exits 3" \
+	'[ $RC -eq 3 ] && err_has "hub_status failed" && log_has "hub_stop id=agy-1" rex'
 
 reset
 export REX_BLOCK=block:1
@@ -201,25 +243,33 @@ run_case auto
 check "Hub's own timeout exits 4 without a CLI run" '[ $RC -eq 4 ] && err_has "timed out" && ! log_has . agy'
 
 reset
-export FAKE_RUNNING=1000 REVIEW_TIMEOUT=1 REVIEW_POLL=1
+export FAKE_WAIT=timeout FAKE_RUNNING=1000 REVIEW_TIMEOUT=1 REVIEW_POLL=1
 run_case on
-check "Hub run still going after the timeout is stopped, exit 4" \
-	'[ $RC -eq 4 ] && log_has "hub_stop id=agy-1" rex'
+check "Hub run still going after the wait is stopped, exit 4" \
+	'[ $RC -eq 4 ] && log_has "^wait --for 2s block-9$" rex && log_has "hub_stop id=agy-1" rex && err_has "still running"'
 
 reset
-export FAKE_RUNNING=1000 REVIEW_POLL=1
+export FAKE_WAIT=hang
 (cd "$T/state" && PATH="$BINDIR:/usr/bin:/bin" exec sh "$SCRIPT" agy on "$T/prompt" \
 	>"$T/state/stdout" 2>"$T/state/stderr") &
 pid=$!
 i=0
-until log_has "hub_status id=agy-1" rex || [ $i -ge 50 ]; do
+until [ -s "$T/state/wait.pid" ] || [ $i -ge 50 ]; do
 	sleep 0.1
 	i=$((i + 1))
 done
 kill -TERM "$pid"
 wait "$pid"
 RC=$?
-check "an interrupt stops the Hub run" '[ $RC -eq 130 ] && log_has "hub_stop id=agy-1" rex'
+waiter=$(cat "$T/state/wait.pid" 2>/dev/null)
+i=0
+while [ -n "$waiter" ] && kill -0 "$waiter" 2>/dev/null && [ $i -lt 20 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+check "an interrupt during the wait stops the Hub run" '[ $RC -eq 130 ] && log_has "hub_stop id=agy-1" rex'
+check "an interrupt during the wait kills the waiter" '[ -n "$waiter" ] && ! kill -0 "$waiter" 2>/dev/null'
+[ -n "$waiter" ] && kill "$waiter" 2>/dev/null
 
 reset
 export REVIEW_TIMEOUT=1 FAKE_SLEEP=5

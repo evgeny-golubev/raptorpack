@@ -154,11 +154,11 @@
 
 **Depends on:** none
 
-- [ ] keep `.block_id` from `hub_run`; replace the `hub_status` sleep loop with `rex wait --for "$((TIMEOUT + POLL))s" "$BLOCK"` as a background job plus `wait`; the INT/TERM/HUP trap kills the waiter and stops the run
-- [ ] afterwards one `hub_status` + `hub_read` classifies the result as today; a run still `running` after the wait is stopped with `hub_stop` and reported as a timeout (exit 4); a Rex exit 4 from `rex wait` becomes the reason "Rex server unreachable"
-- [ ] rex-hub SKILL.md: for oneshot runs, `rex wait --for <dur> <block_id>` then `hub_read` (exit 3 means it already ended: check `hub_status`); interactive runs still need reads
-- [ ] write tests: the fake `rex` gains `wait` (returns at once, times out, exits 3, exits 4); a still-running run after the wait is stopped; a signal during the wait kills the waiter and stops the run
-- [ ] run `sh plugins/rex-flow/test.sh` - must pass
+- [x] keep `.block_id` from `hub_run`; replace the `hub_status` sleep loop with `rex wait --for "$((TIMEOUT + POLL))s" "$BLOCK"` as a background job plus `wait`; the INT/TERM/HUP trap kills the waiter and stops the run
+- [x] afterwards one `hub_status` + `hub_read` classifies the result as today; a run still `running` after the wait is stopped with `hub_stop` and reported as a timeout (exit 4); a Rex exit 4 from `rex wait` becomes the reason "Rex server unreachable"
+- [x] rex-hub SKILL.md: for oneshot runs, `rex wait --for <dur> <block_id>` then `hub_read` (exit 3 means it already ended: check `hub_status`); interactive runs still need reads
+- [x] write tests: the fake `rex` gains `wait` (returns at once, times out, exits 3, exits 4); a still-running run after the wait is stopped; a signal during the wait kills the waiter and stops the run
+- [x] run `sh plugins/rex-flow/test.sh` - must pass
 
 ### Task 8: Cursor in rex-flow reviews and councils
 

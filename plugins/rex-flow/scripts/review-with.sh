@@ -23,6 +23,7 @@ JQ=/usr/bin/jq
 WORK=$(mktemp -d) || exit 1
 HUB_ID=
 CLI_PID=
+WAIT_PID=
 REASON=
 
 fail() {
@@ -56,6 +57,7 @@ kill_tree() {
 }
 
 cleanup() {
+	[ -n "$WAIT_PID" ] && kill "$WAIT_PID" 2>/dev/null
 	[ -n "$CLI_PID" ] && kill_tree "$CLI_PID"
 	rm -rf "$WORK"
 }
@@ -135,17 +137,39 @@ run_hub() {
 		REASON="hub_run returned no run id"
 		return
 	fi
-	deadline=$(($(date +%s) + TIMEOUT + POLL))
-	while :; do
-		rex do hub_status id="$HUB_ID" >"$WORK/status" 2>/dev/null
-		status=$("$JQ" -r '.status // empty' "$WORK/status" 2>/dev/null)
-		case $status in done | failed | stopped | timeout) break ;; esac
-		if [ "$(date +%s)" -ge "$deadline" ]; then
-			hub_stop
-			fail "Hub run of $AGENT still running after ${TIMEOUT}s, stopped it" 4
+	block=$("$JQ" -r '.block_id // empty' "$WORK/run" 2>/dev/null)
+	if [ -z "$block" ]; then
+		hub_stop
+		REASON="hub_run returned no block id"
+		return
+	fi
+	# rex wait exits 1 on timeout, child failure or early close, 3 when the
+	# block was already gone and 4 when the server is unreachable (or the child
+	# exited 4), so hub_status decides what happened.
+	rex wait --for "$((TIMEOUT + POLL))s" "$block" >/dev/null 2>&1 &
+	WAIT_PID=$!
+	wait "$WAIT_PID"
+	wait_rc=$?
+	WAIT_PID=
+	rex do hub_status id="$HUB_ID" >"$WORK/status" 2>"$WORK/status.err"
+	status=$("$JQ" -r '.status // empty' "$WORK/status" 2>/dev/null)
+	case $status in
+	done | failed | stopped | timeout) ;;
+	running)
+		hub_stop
+		[ "$wait_rc" -ne 4 ] || { REASON="Rex server unreachable"; return; }
+		fail "Hub run of $AGENT still running after ${TIMEOUT}s, stopped it" 4
+		;;
+	*)
+		if [ "$wait_rc" -eq 4 ]; then
+			REASON="Rex server unreachable"
+		else
+			REASON=$(with_last "hub_status failed" "$WORK/status.err")
 		fi
-		sleep "$POLL"
-	done
+		hub_stop
+		return
+		;;
+	esac
 	id=$HUB_ID
 	HUB_ID=
 	rex do hub_read id="$id" >"$WORK/read" 2>/dev/null

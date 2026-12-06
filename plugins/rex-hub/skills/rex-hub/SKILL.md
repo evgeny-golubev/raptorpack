@@ -15,7 +15,7 @@ Rex Hub is only for running a **separate agent CLI**. Your own subagents must ru
 
 Decide the mode based on the task:
 
-- **`mode=oneshot`** (default) — Use for self-contained, single-turn tasks (e.g., code review, answering a question, running a focused fix). By default it waits up to 25 seconds (`wait=true`) and returns the output if the agent ended by then; otherwise it returns `status: running` with the run `id` for you to poll. The floating pane closes when the agent ends.
+- **`mode=oneshot`** (default) — Use for self-contained, single-turn tasks (e.g., code review, answering a question, running a focused fix). By default it waits up to 25 seconds (`wait=true`) and returns the output if the agent ended by then; otherwise it returns `status: running` with the run `id` and `block_id` for you to wait on. The floating pane closes when the agent ends.
 - **`mode=interactive`** — Use for longer, exploratory, or back-and-forth sessions where you (or the user) may need multiple turns of communication. It returns immediately (`wait=false`) with a run `id` and **stays open** until you call `hub_stop`.
 
 ## Commands
@@ -30,18 +30,18 @@ One-shot that waits and returns the output:
 rex do hub_run agent=codex task="Review auth.lua for race conditions"
 ```
 
-Rex ends any `rex do` action after 30 seconds, so `hub_run` waits at most 25 seconds. If the agent hasn't finished by then, the result has `"status": "running"`, the run `id` and a `note`: poll `hub_status` with that `id` as below. The agent keeps running either way.
+Rex ends any `rex do` action after 30 seconds, so `hub_run` waits at most 25 seconds. If the agent hasn't finished by then, the result has `"status": "running"`, the run `id`, its `block_id` and a `note`: wait on the block as below. The agent keeps running either way.
 
 For work you know will take a while, or to fan out several agents in parallel, start them with `wait=false` and check back:
 
 ```sh
 rex do hub_run agent=codex task="Review auth.lua" wait=false
 rex do hub_run agent=agy task="Check docs for stale links" wait=false
-rex do hub_status id=RUN_ID
+rex wait --for 5m BLOCK_ID
 rex do hub_read id=RUN_ID
 ```
 
-Poll `hub_status` every 15–30 seconds until `status` is no longer `running`, then `hub_read` the output.
+For a oneshot run, `rex wait --for <dur> <block_id>` (the `block_id` from `hub_run`) returns when the agent ends, then `hub_read` the output. Don't poll `hub_status` in a loop. `rex wait` exits 0 or the agent's exit code when it ends, 1 on timeout too, 3 when the run already ended (the block is gone) and 4 when Rex is unreachable, so check `rex do hub_status id=RUN_ID` when it isn't 0, and wait again while it says `running`. Interactive runs don't end on their own: read them with `hub_read` as below.
 
 Interactive multi-turn session (starts minimized, stays open):
 
