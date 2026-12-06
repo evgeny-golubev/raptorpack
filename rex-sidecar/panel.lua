@@ -767,16 +767,26 @@ function M.feed(state, chunk)
 	state.partial = text:sub(pos)
 end
 
---- Reads what was added to the transcript since the last call.
+--- Reads what was added to the transcript since the last call, or returns
+--- "reset" when the file was cut or rewritten: the bytes just before the
+--- offset are no longer the ones read last.
 function M.read_new(state, path)
 	local f = io.open(path, "rb")
 	if not f then
 		return
 	end
 	local size = f:seek("end")
+	local tail = state.tail or ""
 	if size < state.offset then
 		f:close()
 		return "reset"
+	end
+	if #tail > 0 then
+		f:seek("set", state.offset - #tail)
+		if f:read(#tail) ~= tail then
+			f:close()
+			return "reset"
+		end
 	end
 	f:seek("set", state.offset)
 	while true do
@@ -785,6 +795,8 @@ function M.read_new(state, path)
 			break
 		end
 		state.offset = state.offset + #chunk
+		state.tail = (tail .. chunk):sub(-64)
+		tail = state.tail
 		M.feed(state, chunk)
 		if coroutine.running() then
 			coroutine.yield()
