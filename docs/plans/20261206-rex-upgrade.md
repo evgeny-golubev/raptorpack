@@ -63,11 +63,11 @@
 
 **Depends on:** none
 
-- [ ] `send_to_block`: call the terminal's `input` method through `rex.block.call` with `parts = {{paste = message}, {key = "enter"}}`; drop the trailing `"\r"`
-- [ ] `hub_read` and the capture fallback: terminal `format` with `unwrap = true`, `trim = true`; get the newest lines, not the head: ask for the tail with `area`, or follow `blob_read` to the end when the reply is cut by `max_bytes`; then take the last N lines with a pure `core` helper; remove the `rex capture` call, `core.strip_ansi` if unused, and the hard-coded binary path
-- [ ] drop the `pcall` around `rex.block.call` at :69 and check the returned error instead
-- [ ] write tests for the line helper: wrapped lines, trailing blank lines, and output longer than one `max_bytes` chunk (newest lines kept)
-- [ ] run `rex do "$PWD/rex-hub/test.lua"` - must pass
+- [x] `send_to_block`: call the terminal's `input` method through `rex.block.call` with `parts = {{paste = message}, {key = "enter"}}`; drop the trailing `"\r"`
+- [x] `hub_read` and the capture fallback: terminal `format` with `unwrap = true`, `trim = true`; get the newest lines, not the head: ask for the tail with `area`, or follow `blob_read` to the end when the reply is cut by `max_bytes`; then take the last N lines with a pure `core` helper; remove the `rex capture` call, `core.strip_ansi` if unused, and the hard-coded binary path
+- [x] drop the `pcall` around `rex.block.call` at :69 and check the returned error instead
+- [x] write tests for the line helper: wrapped lines, trailing blank lines, and output longer than one `max_bytes` chunk (newest lines kept)
+- [x] run `rex do "$PWD/rex-hub/test.lua"` - must pass
 
 ### Task 2: Hub run wrapper hygiene and status
 

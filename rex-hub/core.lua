@@ -42,6 +42,62 @@ function M.strip_ansi(text)
 	return s
 end
 
+--- The last `n` lines of `text` without trailing blank lines; `cut` drops the
+--- first line, which is partial when the head of the text was skipped.
+function M.last_lines(text, n, cut)
+	local buf = {}
+	for line in (tostring(text or ""):gsub("\r\n", "\n") .. "\n"):gmatch("([^\n]*)\n") do
+		buf[#buf + 1] = line
+	end
+	if cut then
+		table.remove(buf, 1)
+	end
+	while #buf > 0 and buf[#buf]:match("^%s*$") do
+		buf[#buf] = nil
+	end
+	local first = (n and n > 0) and math.max(1, #buf - n + 1) or 1
+	return table.concat(buf, "\n", first, #buf)
+end
+
+--- Follows a terminal `format` reply cut by `max_bytes` to its end, keeping the
+--- newest `window` bytes. `read_at(offset)` returns a `blob_read` reply or nil.
+--- Returns the text and whether its head was skipped, or nil when a read fails
+--- or the end isn't reached within `max_reads`.
+function M.read_tail(first, read_at, window, max_reads)
+	local text = first.content or ""
+	if not first.id then
+		return text, false
+	end
+	local offset, cut = #text, false
+	if first.total and first.total - window > offset then
+		offset, text, cut = first.total - window, "", true
+	end
+	local done = false
+	for _ = 1, max_reads or 64 do
+		local r = read_at(offset)
+		if not r then
+			return nil
+		end
+		local data = r.data or ""
+		text = text .. data
+		offset = offset + #data
+		if r.eof or data == "" then
+			done = true
+			break
+		end
+	end
+	if not done then
+		return nil
+	end
+	if #text > window then
+		text, cut = text:sub(-window), true
+	end
+	if cut then
+		text = text:gsub("^[\128-\191]+", "")
+	end
+	return text, cut
+end
+
 --- Builds the CLI argv for launching `agent` in `oneshot` or `interactive` mode.
 function M.build_command(agent, mode, task, model)
 	agent = tostring(agent or ""):lower()

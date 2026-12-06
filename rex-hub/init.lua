@@ -7,8 +7,6 @@
 
 local home = os.getenv("HOME") or ""
 local base = home .. "/.config/rex/extensions/rex-hub/"
-local rex_binary = home
-	.. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 local terminal = "com.superlogical.terminal"
 
 local core = dofile(base .. "core.lua")
@@ -66,8 +64,8 @@ local function block_cwd(session_id, block_id)
 	if not session_id or not block_id then
 		return nil
 	end
-	local ok, p = pcall(rex.block.call, terminal, "process", { session_id = session_id, block_id = block_id })
-	if not ok or not p then
+	local p = rex.block.call(terminal, "process", { session_id = session_id, block_id = block_id })
+	if not p then
 		return nil
 	end
 	if p.foreground and p.foreground.cwd then
@@ -80,50 +78,50 @@ local function block_cwd(session_id, block_id)
 	end
 end
 
---- Captures the visible screen + recent scrollback of a child terminal block.
+local read_window = 65536
+
+--- The newest `lines` lines of a child terminal block's scrollback and screen.
 local function capture_block(session_id, block_id, lines)
 	if not session_id or not block_id then
 		return nil
 	end
-	local r = rex.exec({ rex_binary, "--autostart=false", "capture", "-s", session_id, "-b", block_id }, { timeout = 5 })
-	if not r or not r.ok or not r.stdout then
+	local first = rex.block.call(terminal, "format", {
+		session_id = session_id,
+		block_id = block_id,
+		unwrap = true,
+		trim = true,
+		max_bytes = read_window,
+	})
+	if not first then
 		return nil
 	end
-	local text = core.strip_ansi(r.stdout):gsub("%s+$", "")
-	if lines and lines > 0 then
-		local buf = {}
-		for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-			buf[#buf + 1] = line
-		end
-		if #buf > lines then
-			local slice = {}
-			for i = #buf - lines + 1, #buf do
-				slice[#slice + 1] = buf[i]
-			end
-			text = table.concat(slice, "\n")
-		end
+	local text, cut = core.read_tail(first, function(offset)
+		return rex.block.call(terminal, "blob_read", {
+			session_id = session_id,
+			block_id = block_id,
+			id = first.id,
+			offset = offset,
+			max_bytes = read_window,
+		})
+	end, read_window)
+	if not text then
+		return nil
 	end
-	return text
+	return core.last_lines(text, lines, cut)
 end
 
---- Sends input text + Enter to a running child block.
+--- Sends input text + Enter to a running child block in one write.
 local function send_to_block(session_id, block_id, message)
 	if not session_id or not block_id then
 		return nil, "the agent's pane isn't ready yet"
 	end
-	local r = rex.exec({
-		rex_binary,
-		"--autostart=false",
-		"send",
-		"-s",
-		session_id,
-		"-b",
-		block_id,
-		"--",
-		tostring(message or "") .. "\r",
-	}, { timeout = 5 })
-	if not r or not r.ok then
-		return nil, (r and r.stderr) or "failed to send input to block"
+	local r, err = rex.block.call(terminal, "input", {
+		session_id = session_id,
+		block_id = block_id,
+		parts = { { paste = tostring(message or "") }, { key = "enter" } },
+	})
+	if not r then
+		return nil, err or "failed to send input to block"
 	end
 	return true
 end

@@ -27,6 +27,47 @@ equal(#core.hub_label("claude", string.rep("a", 80)) < 60, true, "long hub label
 -- ANSI stripping
 equal(core.strip_ansi("\27[32mhello\27[0m\r\nworld"), "hello\nworld", "strip ansi")
 
+-- Last lines of a pane
+local long = string.rep("x", 300)
+equal(core.last_lines("a\n" .. long .. "\nb", 2), long .. "\nb", "an unwrapped long line counts as one line")
+equal(core.last_lines("a\nb\nc\n\n\n  \n", 2), "b\nc", "trailing blank lines don't eat the count")
+equal(core.last_lines("a\r\nb", 5), "a\nb", "fewer lines than asked returns them all")
+equal(core.last_lines("tial\nb\nc", 5, true), "b\nc", "a cut head drops its partial first line")
+
+-- Following a cut format reply to its end
+local function reader(blob, sizes)
+	local reads, n = {}, 0
+	return function(offset)
+		n = n + 1
+		reads[#reads + 1] = offset
+		local size = sizes[n] or 4
+		local data = blob:sub(offset + 1, offset + size)
+		return { data = data, eof = offset + #data >= #blob }
+	end, reads
+end
+local blob = "l1\nl2\nl3\nl4\nl5\nl6\n"
+local read, reads = reader(blob, { 4, 2, 4 })
+local text, cut = core.read_tail({ content = blob:sub(1, 6), id = 1, total = #blob }, read, 100)
+equal(text, blob, "chunks are followed to the end")
+equal(cut, false, "nothing skipped")
+list_equal(reads, { 6, 10, 12, 16 }, "each read starts where the last ended, short reads included")
+equal(core.last_lines(text, 2, cut), "l5\nl6", "newest lines kept")
+
+read, reads = reader(blob, { 4, 4 })
+text, cut = core.read_tail({ content = blob:sub(1, 3), id = 1, total = #blob }, read, 7)
+equal(reads[1], #blob - 7, "the head beyond the window is skipped")
+equal(cut, true, "and reported")
+equal(core.last_lines(text, 5, cut), "l5\nl6", "the partial first line is dropped")
+
+read = reader("я\nend", { 10 })
+text, cut = core.read_tail({ content = "x", id = 1, total = 6 }, read, 5)
+equal(text, "\nend", "a skipped head starts on a character")
+
+equal(core.read_tail({ content = "all" }, function() error("no read expected") end, 10), "all", "an uncut reply needs no reads")
+equal(core.read_tail({ content = "a", id = 1, total = 9 }, function() return nil end, 10), nil, "a failed read gives nil")
+equal(core.read_tail({ content = "a", id = 1 }, function() return { data = "b", eof = false } end, 10, 3), nil, "no end in max_reads gives nil")
+equal(core.read_tail({ content = "a", id = 1 }, function() return { data = "", eof = false } end, 10), "a", "an empty read ends the loop")
+
 -- Command building: oneshot vs interactive for all 5 agents
 list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus"), { "claude", "--model", "opus", "-p", "Fix bug" }, "claude oneshot")
 list_equal(core.build_command("claude", "interactive", "Fix bug"), { "claude", "Fix bug" }, "claude interactive")
