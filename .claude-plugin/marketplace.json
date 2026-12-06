@@ -13,7 +13,7 @@
     {
       "name": "rex-hub",
       "source": "./plugins/rex-hub",
-      "description": "Delegate tasks to other coding agents (Claude, Codex, agy, Pi, OpenCode) in minimized Rex floating panes with Session tab controls"
+      "description": "Delegate tasks to other coding agents (Claude, Codex, agy, Pi, OpenCode, Cursor as cursor-agent) in minimized Rex floating panes with Session tab controls"
     },
     {
       "name": "rex-flow",

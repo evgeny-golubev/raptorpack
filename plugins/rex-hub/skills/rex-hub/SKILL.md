@@ -1,11 +1,11 @@
 ---
 name: rex-hub
-description: Delegates tasks to another coding agent (claude, codex, agy, pi, or opencode) inside a minimized Rex floating pane in the current tab instead of running a blind shell command. Use this whenever the user asks you to run, consult, or delegate work to another agent CLI (for example, asking Claude to run Codex, or asking agy to run Claude). Not for your own subagents, which run through your own harness. Supports both oneshot tasks (auto-closes on completion) and interactive multi-turn sessions where you can talk to the delegated agent and decide when to close it.
+description: Delegates tasks to another coding agent (claude, codex, agy, pi, opencode, or cursor) inside a minimized Rex floating pane in the current tab instead of running a blind shell command. Use this whenever the user asks you to run, consult, or delegate work to another agent CLI (for example, asking Claude to run Codex, or asking agy to run Claude). Not for your own subagents, which run through your own harness. Supports both oneshot tasks (auto-closes on completion) and interactive multi-turn sessions where you can talk to the delegated agent and decide when to close it.
 ---
 
 # Rex Hub — Delegating to Other Coding Agents
 
-When the user asks you to run another coding agent (`claude`, `codex`, `agy`, `pi`, or `opencode`), **do not** run it directly as a plain shell command (such as `codex exec ...` or `claude -p ...`). Always launch it through **Rex Hub** (`rex do hub_*`) so it runs in a minimized floating pane inside the current tab, appears in the sidecar's **Session → HUB** box, and lets the user expand, watch, approve, or steer it at any time.
+When the user asks you to run another coding agent (`claude`, `codex`, `agy`, `pi`, `opencode`, or `cursor`), **do not** run it directly as a plain shell command (such as `codex exec ...` or `claude -p ...`). Use `agent=cursor` for Cursor; Hub runs it as `cursor-agent`. Always launch it through **Rex Hub** (`rex do hub_*`) so it runs in a minimized floating pane inside the current tab, appears in the sidecar's **Session → HUB** box, and lets the user expand, watch, approve, or steer it at any time.
 
 ## Not for your own subagents
 
@@ -79,6 +79,8 @@ rex do hub_status id=RUN_ID
 rex do hub_status
 ```
 
+While the float is open, `agent_state` says what the agent itself reports to Rex (such as `working`, `idle` or `blocked`), with `kind` and `msg` when it says why. `blocked` means it waits for the user, for example on a permission prompt: tell the user to open it rather than waiting.
+
 ### 3. Show or hide the float (`hub_toggle`)
 
 ```sh
@@ -101,4 +103,5 @@ Do not leave finished interactive Hub agents open unless the user asks to keep t
 ### 5. User visibility & control
 
 - When a run returns before it ends (`wait=false`, `mode=interactive`, or `status: running` after the 25-second wait), tell the user the delegated agent and run ID in one short line (e.g., *"Started `codex` via Rex Hub (`codex-...`) in a minimized float — click it in Session → HUB to watch or steer."*).
+- The first interactive `claude` or `cursor` run in a new folder stops on the agent's folder-trust question. Tell the user to open the float and answer it once.
 - If `hub_run` fails because `hub_run` is not registered, tell the user that `require("extensions.rex-hub")` needs to be enabled in `~/.config/rex/init.lua` and `rex config reload` run.

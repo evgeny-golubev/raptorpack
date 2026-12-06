@@ -2,5 +2,4 @@
 settings.json
 tasks_state.json
 reminders_state.json
-toggle-request.json
 *.tmp

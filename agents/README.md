@@ -2,14 +2,15 @@
 
 **One sidecar, one pond, any coding agent.** rex-sidecar and rex-crab-pond ask
 this folder which agent a pane runs and where its session is, so they never
-name an agent themselves. rex-resume uses it to find a Codex, agy, Pi or
-OpenCode pane's conversation. Five adapters ship today: Claude Code, Codex, the
-[Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), Pi and OpenCode. Adding another takes
+name an agent themselves. rex-resume uses it to find a Codex, agy, Pi,
+OpenCode or Cursor pane's conversation. Six adapters ship today: Claude Code, Codex, the
+[Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), Pi, OpenCode and Cursor's CLI (`cursor-agent`). Adding another takes
 [one adapter and one parser](#adding-an-agent).
 
 **On this page:** [What ships](#what-ships) ·
 [Setup at a glance](#setup-at-a-glance) · [Claude Code](#claude-code) ·
 [Codex](#codex) · [agy](#antigravity-cli-agy) · [Pi](#pi) · [OpenCode](#opencode) ·
+[Cursor](#cursor) ·
 [Troubleshooting](#troubleshooting) · [Interface](#interface) ·
 [Adding an agent](#adding-an-agent) · [Tests](#tests)
 
@@ -26,13 +27,14 @@ folders when installing. See the [repository install guide](../README.md#install
 | `agy.lua` | Program name `agy`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
 | `pi.lua` | Program name `pi`, in any case | What `pi-rex-status.ts` records in `~/.pi/agent/state/rex/<pid>.json`, else the folder's newest session since `pi` started | `~/.pi/agent/sessions/--<folder>--/<time>_<id>.jsonl` |
 | `opencode.lua` | Program name `opencode` or `.opencode` | The `session_v2` table of `~/.local/share/opencode/opencode.db`: the folder's newest top-level session since `opencode` started | A copy of its messages in `~/.config/rex/state/opencode/<session>.jsonl` |
+| `cursor.lua` | Program name `cursor-agent` or `agent`, in any case | The chat named with `--resume`, else the folder's newest chat in `~/.cursor/chats/<md5 of the folder>/` since `cursor-agent` started | A copy of its messages in `~/.config/rex/state/cursor/<chat>.jsonl` |
 
 An agent counts whether it runs in the pane's foreground or as the parent of
 the foreground command, so `claude` running `git` still counts.
 
 ## Setup at a glance
 
-All five agents work out of the box once the extensions are installed. Optional
+All six agents work out of the box once the extensions are installed. Optional
 per-agent setup unlocks extra fields (context usage, limits, effort outfits or
 exact session tracking):
 
@@ -43,6 +45,7 @@ exact session tracking):
 | [Antigravity CLI (`agy`)](#antigravity-cli-agy) | None (uses macOS `lsof` and `sqlite3`) | Configure `agy-statusline.sh` (`jq`) | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
 | [Pi](#pi) | None | Link `pi-rex-status.ts` into Pi's extensions | Exact session matching (including `--session` / `/resume`), context % and thinking level |
 | [OpenCode](#opencode) | None (OpenCode 2.x + macOS `sqlite3`) | None | — |
+| [Cursor](#cursor) | None (uses macOS `sqlite3` and `md5`) | None | — |
 
 ## Claude Code
 
@@ -340,15 +343,60 @@ recorded.
 
 rex-resume brings an OpenCode pane back with `opencode --session <session>`.
 
+## Cursor
+
+### Setup
+
+No extra setup is needed. Chats are read with the `sqlite3` that comes with
+macOS (`-readonly`).
+
+### How it works
+
+Cursor's CLI runs as `cursor-agent`, or `agent` for short. It keeps each chat
+as a SQLite file, `~/.cursor/chats/<md5 of the folder>/<chat>/store.db`.
+
+**Finding a pane's chat.** The chat named with `--resume <chat>` on the
+command line wins. Otherwise it's the newest chat in the pane's folder that
+was created since this `cursor-agent` started and that no other Cursor pane
+in the folder holds. Cursor only creates the chat with your first prompt, so a
+new pane has no session until then.
+
+**What the sidecar reads.** The chat's `meta` row gives its name and last
+model; its root blob lists the messages in order. The adapter copies them to
+`~/.config/rex/state/cursor/<chat>.jsonl`, one JSON message per line, again
+whenever the chat changes. Copies untouched for 30 days are deleted.
+
+- Your prompts are the text inside `<user_query>`; the `<user_info>` preamble
+  Cursor adds to the first message is skipped.
+- `Shell` calls count as commands. `Write`, `Edit`, `StrReplace`, `MultiEdit`
+  and `Delete` count as edits; Cursor logs no line numbers.
+- Messages have no timestamps, so turns have no length.
+
+**What a Cursor pane doesn't show:** GATE, PROCESSES, background job crabs,
+subagents, effort, context % and usage limits. A Cursor crab wears the robot
+outfit.
+
+Cursor doesn't document this format; the adapter follows the CLI version
+2026.05.20. If a Cursor update changes it, the pane shows no
+session rather than an error.
+
+rex-resume brings a Cursor pane back with `cursor-agent --resume <chat>`.
+
+### Known limits
+
+Rex reports only a program's name, so any program named `agent` counts as
+Cursor.
+
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| An agent is recognised but its session is empty | Wait for Claude to write its session file, or send the first prompt in Codex, agy, Pi or OpenCode. Process recognition alone does not identify a conversation. |
+| An agent is recognised but its session is empty | Wait for Claude to write its session file, or send the first prompt in Codex, agy, Pi, OpenCode or Cursor. Process recognition alone does not identify a conversation. |
 | Codex shows the wrong thread | Give threads in the same folder distinct names. Check that `$CODEX_HOME` points to the intended profile and that `sqlite3` is available. |
 | agy shows the wrong conversation | The folder fallback cannot distinguish panes in the same folder. Check that `lsof` can read the agy process's open presence lock. |
 | A Pi pane shows the wrong session, or none | Install the Pi extension and restart Pi. Without it, only the folder's newest session since `pi` started is found. |
 | An OpenCode pane shows no session | Send the first prompt. Check that `~/.local/share/opencode/opencode.db` exists and `sqlite3 -readonly` can open it. |
+| A Cursor pane shows no session | Send the first prompt: Cursor creates the chat only then. Check that `~/.cursor/chats/` has a folder for the pane's folder. |
 | Model or usage fields are missing | Check the Claude or agy status line setup, or the Pi extension. Only fields present in the saved JSON or transcript can be shown. |
 
 The adapters follow each CLI's local storage format. After a CLI update,

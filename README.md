@@ -6,8 +6,8 @@ Tools that make the [Rex](https://www.superlogical.com) terminal a better home
 for coding agents on macOS. They work with
 [Claude Code](https://claude.com/claude-code), and the extensions work with
 [Codex](https://github.com/openai/codex), the
-[Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), [Pi](https://github.com/badlogic/pi-mono) and
-[OpenCode](https://opencode.ai) too.
+[Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), [Pi](https://github.com/badlogic/pi-mono),
+[OpenCode](https://opencode.ai) and Cursor's CLI (`cursor-agent`) too.
 
 - **See what your agent did.** A side pane shows the files it changed, a live
   dashboard of its work, and every link and document it mentioned.
@@ -22,7 +22,7 @@ for coding agents on macOS. They work with
 | --- | --- | --- | --- |
 | Extension | [rex-sidecar](#rex-sidecar) | What the agent changed, a dashboard of its work, what its replies mention, and your tasks | A pane beside the agent |
 | Extension | [rex-crab-pond](#rex-crab-pond) | Agents, subagents and programs as animated crabs | A strip along the tab's bottom |
-| Extension | [rex-resume](#rex-resume) | Claude Code, Codex, agy, Pi and OpenCode conversations, and programs like nvim, back after a restart | A background watcher |
+| Extension | [rex-resume](#rex-resume) | Claude Code, Codex, agy, Pi, OpenCode and Cursor conversations, and programs like nvim, back after a restart | A background watcher |
 | Extension | [rex-hub](#rex-hub) | One agent runs another in a minimized floating pane, with its own HUB box in the sidecar | Rex actions + minimized floats |
 | Skill | [rex-sidecar-task-list](#rex-sidecar-task-list) | Claude keeps your task list in step with the work you do together | Plugin 0.2.0 |
 | Skill | [rex-hub](#rex-hub-skill) | Your agent runs other agents through rex-hub instead of a blind shell command | Plugin 0.1.0 |
@@ -43,7 +43,7 @@ details.
 ### rex-sidecar
 
 Answers two questions: what did the agent change, and what's still waiting on
-you? The pane opens on the right of every Claude Code, Codex, agy, Pi or OpenCode pane and closes
+you? The pane opens on the right of every Claude Code, Codex, agy, Pi, OpenCode or Cursor pane and closes
 when the agent exits.
 
 ![rex-sidecar with made-up data. Session: the time and date, the model, context, limits, permission checks, subagents, running shells, open questions, the last turn and the log. Dashboard: the agents in every Rex session, grouped by state, in their own colours. Changes: the files changed on a pull request. Artifacts: documents, PRs, Jira issues, links and files from the agent's replies.](docs/rex-sidecar.png)
@@ -67,7 +67,8 @@ when the agent exits.
 Shows everything running in a tab at a glance. A strip along the bottom of the
 tab draws one crab for each agent, subagent, background job and program. The
 colour shows what kind of program it is, the hat shows its job, and a failed
-command sets it on fire.
+command sets it on fire. A pane listening on a port is a server crab that
+shows the port, such as `:3000`.
 
 ![The crab pond with made-up crabs: Claude and its subagents, Codex, agy, Pi and OpenCode with their subagents, and programs from other panes such as bun, nvim, lazygit, docker, ssh and a failed command](docs/rex-crab-pond.png)
 
@@ -79,9 +80,9 @@ For full agent details (outfits and status), see [Agent setup](#agent-setup).
 Rex brings back your sessions, tabs and splits after a restart, but not the
 programs in them. Claude Code tells Rex itself how to resume. rex-resume
 brings back the rest: `codex resume` for Codex, `agy --conversation` for agy, `pi --session`
-for Pi, `opencode --session` for OpenCode, and the original
-command for programs like
-nvim. It has nothing on screen.
+for Pi, `opencode --session` for OpenCode, `cursor-agent --resume` for Cursor,
+and the original command for programs like nvim. Where it can, it lets Rex
+restart them itself, and follows Rex's answer. It has nothing on screen.
 
 ![rex-resume: a tab's claude, codex, agy, pi, opencode and nvim panes before a restart, the saved snapshot, and the same panes after the restart with their commands typed back in, with made-up data](docs/rex-resume.png)
 
@@ -89,12 +90,15 @@ nvim. It has nothing on screen.
 
 ### rex-hub
 
-Run another coding agent (`claude`, `codex`, `agy`, `pi`, or `opencode`) from
-inside your current agent—in a minimized floating pane in the same tab instead
-of a blind shell script. Supports `oneshot` tasks (auto-closes on completion)
-and `interactive` sessions (`hub_send` / `hub_read` / `hub_stop`), appears in
-`rex-sidecar`'s **Session → HUB** box with open/stop/view controls, and
-reuses the tab's existing sidecar and crab pond.
+Run another coding agent (`claude`, `codex`, `agy`, `pi`, `opencode` or
+`cursor`) from inside your current agent—in a minimized floating pane in the
+same tab instead of a blind shell script. Supports `oneshot` tasks
+(auto-closes on completion) and `interactive` sessions (`hub_send` /
+`hub_read` / `hub_stop`), appears in `rex-sidecar`'s **Session → HUB** box
+with open/stop/view controls, and reuses the tab's existing sidecar and crab
+pond. You can also start, message, show and stop runs from the palette or
+`Cmd+Ctrl+Alt+Shift+H` and a letter. `hub_status` says when an agent waits for
+you, and a finished run marks its parent tab unread.
 
 [Actions and setup →](rex-hub/README.md)
 
@@ -125,8 +129,10 @@ extension in `init.lua`, and also works in `agy`.
 Six skills: brainstorm a design, write a plan, run it with parallel
 subagents and one commit per task, review a PR in your voice, cut a GitHub
 release, and have a council of agents debate a question. External reviews
-go to the agent you pick (agy by default), in a Hub pane when rex-hub is
-loaded, else through its CLI. It replaces umputun's cc-thingz `brainstorm`,
+go to the agent you pick (agy by default, or Codex, Claude, Pi, OpenCode or
+Cursor), in a Hub pane when rex-hub is loaded, else through its CLI. A
+council tells you at once when a Hub agent waits for you, and exec runs the
+tests in a split you can watch. It replaces umputun's cc-thingz `brainstorm`,
 `planning`, `release-tools` and `review`.
 [Details →](plugins/rex-flow/README.md)
 
@@ -171,7 +177,7 @@ umputun's cc-thingz `skill-eval`. [Details →](plugins/rex-skill-eval/README.md
 
 ### Agent setup
 
-All five agents work out of the box after steps 1–3. Follow the optional step
+All six agents work out of the box after steps 1–3. Follow the optional step
 for the agent(s) you use to unlock extra fields (context %, usage limits,
 effort outfits or exact session tracking):
 
@@ -182,6 +188,7 @@ effort outfits or exact session tracking):
 | **Antigravity CLI (`agy`)** | Add `agy-statusline.sh` to `~/.gemini/antigravity-cli/settings.json` (`jq`). [Full setup →](agents/README.md#antigravity-cli-agy) | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
 | **Pi** | Link `pi-rex-status.ts` into `~/.pi/agent/extensions/` and restart Pi. [Full setup →](agents/README.md#pi) | Exact session tracking (including `--session` / `/resume`), context % and thinking level |
 | **OpenCode** | None | Works out of the box with OpenCode 2.x using macOS `sqlite3`. [Details →](agents/README.md#opencode) |
+| **Cursor (`cursor-agent`)** | None | Works out of the box using macOS `sqlite3`. [Details →](agents/README.md#cursor) |
 
 Quick commands for the three optional setups:
 
@@ -230,6 +237,11 @@ git -C ~/.config/rex/extensions pull
 pkill -f 'extensions/.*/watcher\.lua'; rex config reload
 ```
 
+`rex config reload` alone loads the new Hub actions and palette actions, but
+not new watcher code: the sidecar, crab pond and rex-resume watchers keep
+running, and the copy a reload starts quits when one with the same label runs.
+So stop the old watchers as above, or restart Rex Server.
+
 Skills:
 
 ```sh
@@ -261,26 +273,28 @@ claude plugin update rex-skill-eval@rex-extensions
 
 ## Requirements
 
-The extensions need macOS and a current [Rex](https://www.superlogical.com):
-rex-resume's trust rules need `rex.match`, which builds such as
-0.1.0-preview.23 don't have, and Rex then rejects the whole config. Install the
+The extensions need macOS and [Rex](https://www.superlogical.com) 1.0.2
+(server 1.0.2-preview.1) or later: rex-hub types into its panes with the
+terminal's `input` method, and rex-resume's trust rules need `rex.match`.
+On older builds such as 0.1.0-preview.23, Rex rejects the whole config. Install the
 agent CLI you use; Claude Code is only required for Claude panes and the
 Claude Code plugins.
 
 ### Agent compatibility
 
-| Feature | Claude Code | Codex | Antigravity CLI (`agy`) | Pi | OpenCode |
-| --- | --- | --- | --- | --- | --- |
-| Sidecar: Changes, Session and Artifacts | Yes | Yes, with the limits below | Yes, from its conversation transcript | Yes, from its session file | Yes, from its database |
-| Crab pond: agent panes | Yes | Yes | Yes, with subagents | Yes, with subagents | Yes, with subagents |
-| Resume conversations | `claude --resume` | `codex resume` | `agy --conversation` | `pi --session` | `opencode --session` |
-| rex-sidecar-task-list plugin | Yes | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
-| rex-hub: runs it as a delegated agent | Yes | Yes | Yes | Yes | Yes |
-| rex-hub skill | Yes | Not packaged for this agent | Yes, by linking the skill folder | Not packaged for this agent | Not packaged for this agent |
+| Feature | Claude Code | Codex | Antigravity CLI (`agy`) | Pi | OpenCode | Cursor |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sidecar: Changes, Session and Artifacts | Yes | Yes, with the limits below | Yes, from its conversation transcript | Yes, from its session file | Yes, from its database | Yes, from its chat database |
+| Crab pond: agent panes | Yes | Yes | Yes, with subagents | Yes, with subagents | Yes, with subagents | Yes |
+| Resume conversations | `claude --resume` | `codex resume` | `agy --conversation` | `pi --session` | `opencode --session` | `cursor-agent --resume` |
+| rex-sidecar-task-list plugin | Yes | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
+| rex-hub: runs it as a delegated agent | Yes | Yes | Yes | Yes | Yes | Yes, as `cursor-agent` |
+| rex-hub skill | Yes | Not packaged for this agent | Yes, by linking the skill folder | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
 
 The Session fields depend on what each agent records. Codex has no GATE approval
 history or per-pane background process list, and its OPEN box only shows
-questions from the last reply. Pi and OpenCode have no GATE history either.
+questions from the last reply. Pi, OpenCode and Cursor have no GATE history
+either, and Cursor has no subagents, effort, context % or limits.
 See the [adapter details and known
 limits](agents/README.md) for session discovery and agent-specific behavior.
 
@@ -293,6 +307,7 @@ limits](agents/README.md) for session discovery and agent-specific behavior.
 | agy panes | The Antigravity CLI. Its conversation is found with the `lsof` that comes with macOS, and its title and subagents are read with `sqlite3` (read only) |
 | Pi panes | The [Pi](https://github.com/badlogic/pi-mono) CLI; optional [Pi extension](agents/README.md#pi) for exact session tracking and context % |
 | OpenCode panes | [OpenCode](https://opencode.ai) 2.x. Its sessions are read with the `sqlite3` that comes with macOS |
+| Cursor panes | Cursor's CLI, `cursor-agent`. Its chats are read with the `sqlite3` that comes with macOS (read only) |
 | rex-crab-pond graphics | Unicode 16 octant characters (Rex draws them itself) |
 | Claude context and limits, and status line details in the pond | The [Claude status line setup](agents/README.md#claude-code), with `jq` (`brew install jq`) |
 | agy usage quota, permission mode, and context and effort for models whose ID doesn't give them | The [bundled agy status line script](agents/README.md#antigravity-cli-agy), with `jq` |
@@ -313,10 +328,10 @@ the named features; you can leave out tools for features you don't need.
 
 | Symptom | What to check |
 | --- | --- |
-| No sidecar or pond appears | Check the `require` lines in `~/.config/rex/init.lua`, run `rex config reload`, and start `claude`, `codex`, `agy`, `pi` or `opencode` in a pane. If you closed the sidecar, run **Toggle Sidecar Pane** from the palette. Check that auto-show is enabled if you want it to open automatically. |
-| An update has no effect | Config reload does not replace an already running watcher. Run the watcher restart command under [Update](#update). |
+| No sidecar or pond appears | Check the `require` lines in `~/.config/rex/init.lua`, run `rex config reload`, and start `claude`, `codex`, `agy`, `pi`, `opencode` or `cursor-agent` in a pane. If you closed the sidecar, run **Toggle Sidecar Pane** from the palette. Check that auto-show is enabled if you want it to open automatically. |
+| An update has no effect | Config reload does not replace an already running watcher. Run the watcher restart command under [Update](#update), or restart Rex Server. |
 | Claude context or limits are missing | Check that the status line writes `~/.claude/state/statusline/<session-id>.json` (under `$CLAUDE_CONFIG_DIR` if set), and that `jq` is installed. See the [complete Claude setup](agents/README.md#claude-code). |
-| A Codex, agy, Pi or OpenCode pane has no conversation yet | Send the first prompt so the agent creates its conversation. For Pi, link the [Pi extension](agents/README.md#pi) so a session opened with `--session` or `/resume` is found too. For Codex panes in the same folder with identical thread names, rename one. See [session discovery](agents/README.md). |
+| A Codex, agy, Pi, OpenCode or Cursor pane has no conversation yet | Send the first prompt so the agent creates its conversation. For Pi, link the [Pi extension](agents/README.md#pi) so a session opened with `--session` or `/resume` is found too. For Codex panes in the same folder with identical thread names, rename one. See [session discovery](agents/README.md). |
 | Tasks or Reminders is missing | Both tabs are hidden initially. Enable the tab in [Tab settings](rex-sidecar/README.md#tab-settings), then follow the [Google Tasks](rex-sidecar/README.md#google-tasks) or [Reminders](rex-sidecar/README.md#reminders) setup. |
 
 For sidecar errors, inspect the last 50 log lines:
@@ -356,8 +371,9 @@ entry from agy's settings before moving or deleting the clone. For Claude,
 remove only the status line snippet that saves the input if you no longer
 need it. You can also revert `diffSidebarOpen` if you changed it during setup.
 If you linked the Pi extension, remove the link with
-`rm ~/.pi/agent/extensions/rex-status.ts`. OpenCode's copies for the sidecar
-are in `~/.config/rex/state/opencode/` and can be deleted.
+`rm ~/.pi/agent/extensions/rex-status.ts`. OpenCode's and Cursor's copies for
+the sidecar are in `~/.config/rex/state/opencode/` and
+`~/.config/rex/state/cursor/` and can be deleted.
 
 ### Skills
 
@@ -374,9 +390,9 @@ your Google Tasks and Apple Reminders remain with their providers.
 ## Privacy
 
 Everything runs on your Mac and reads local files: Claude Code's, Codex's and agy's
-own files, Pi's session files, OpenCode's and agy's databases (read only) and the list
+own files, Pi's session files, OpenCode's, agy's and Cursor's databases (read only) and the list
 of running programs. rex-resume, and rex-sidecar and
-rex-crab-pond for Codex and OpenCode, also read the command lines of programs, and the
+rex-crab-pond for Codex, OpenCode and Cursor, also read the command lines of programs, and the
 sidecar reads which files an agy process has open, to find its conversation.
 No AI is
 involved, apart from rex-flow below.
@@ -394,7 +410,7 @@ plugin data folder.
 
 ```text
 .claude-plugin/marketplace.json   the plugin marketplace
-agents/                           Claude Code, Codex, agy, Pi and OpenCode adapters
+agents/                           Claude Code, Codex, agy, Pi, OpenCode and Cursor adapters
 rex-sidecar/                      extension
 rex-crab-pond/                    extension
 rex-resume/                       extension
@@ -403,6 +419,7 @@ plugins/rex-sidecar-task-list/    skills, as a plugin
 plugins/rex-hub/                  skill, as a plugin
 plugins/rex-flow/                 skills, agents and scripts, as a plugin
 plugins/rex-skill-eval/           prompt hook, as a plugin
+tools/                            the Lua concat checker, for contributors
 docs/                             pictures
 ```
 
@@ -414,13 +431,30 @@ rex do ~/.config/rex/extensions/rex-sidecar/test.lua
 rex do ~/.config/rex/extensions/rex-crab-pond/test.lua
 rex do ~/.config/rex/extensions/rex-resume/test.lua
 rex do ~/.config/rex/extensions/rex-hub/test.lua
+sh ~/.config/rex/extensions/rex-hub/test-wrapper.sh
+node --experimental-strip-types ~/.config/rex/extensions/agents/pi-rex-status.test.ts
+rex do ~/.config/rex/extensions/tools/lua-concat-check-test.lua
 sh ~/.config/rex/extensions/plugins/rex-flow/test.sh
 sh ~/.config/rex/extensions/plugins/rex-flow/test-council.sh
 sh ~/.config/rex/extensions/plugins/rex-skill-eval/test.sh
 ```
 
 The tests mock Rex and don't touch live sessions. The plugin tests use fake
-agent CLIs and a made-up home folder.
+agent CLIs and a made-up home folder. The Pi test needs Node 22.
+
+**Before you send a change to the Lua code,** run the concat checker from
+the repository root:
+
+```sh
+rex do "$PWD/tools/lua-concat-check.lua"
+```
+
+Rex 1.0.2's Lua miscompiles a `..` chain whose last operand is a bracketed
+`and`/`or` holding a `..`: `"a" .. s .. (n or ("b" .. t))` loses part of the
+string. The checker prints each such chain as `file:line` and fails when it
+finds one. It scans `agents`, `rex-hub`, `rex-sidecar`, `rex-crab-pond` and
+`rex-resume`; `dirs="a b"` scans other folders.
+Put the bracket in a local, or not last in the chain.
 
 ## License
 
