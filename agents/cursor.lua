@@ -154,12 +154,15 @@ return function(U)
 		return path
 	end
 
-	--- The chat a live pane holds: chat ID -> { pid, started }. Only panes this
-	--- Lua process looked at are known.
+	--- The chat a live pane holds: chat ID -> { pid, started, choices }, where
+	--- choices counts the new chats it could pick from. Only panes this Lua
+	--- process looked at are known.
 	local held = {}
+	local cache = {}
 
-	--- Whether `pid` may take a chat: it isn't held by another live pane that
-	--- started at or after it (that one has the closer claim).
+	--- Whether `pid` may take a chat: it isn't held by another live pane, or
+	--- the holder started before it and has another chat to fall back on (a
+	--- later pane is the closer match for a chat both could have started).
 	local function free(chat, pid, started)
 		local h = held[chat]
 		if not h or h.pid == pid then
@@ -169,16 +172,26 @@ return function(U)
 			held[chat] = nil
 			return true
 		end
-		return (h.started or 0) < (started or 0)
+		return (h.started or 0) < (started or 0) and (h.choices or 0) > 1
 	end
 
-	local function hold(chat, pid, started)
+	local function hold(chat, pid, started, choices)
 		for id, h in pairs(held) do
 			if h.pid == pid and id ~= chat then
 				held[id] = nil
 			end
 		end
-		held[chat] = { pid = pid, started = started }
+		local h = held[chat]
+		if h and h.pid ~= pid then
+			-- The earlier holder looks again rather than keep a cached chat.
+			local prefix = tostring(h.pid) .. "\0"
+			for key in pairs(cache) do
+				if key:sub(1, #prefix) == prefix then
+					cache[key] = nil
+				end
+			end
+		end
+		held[chat] = { pid = pid, started = started, choices = choices }
 	end
 
 	--- The folders of the chats whose database changed since `since`.
@@ -200,8 +213,6 @@ return function(U)
 		return out
 	end
 
-	local cache = {}
-
 	function M.session(pane)
 		local key = tostring(pane.pid) .. "\0" .. tostring(pane.cwd)
 		local now = os.time()
@@ -212,6 +223,7 @@ return function(U)
 		local started = U.started(pane.pid, now)
 		local folder = pane.cwd and M.folder(pane.cwd)
 		local chat, dir, meta
+		local choices = 0
 		local resume = M.resume_arg(U.args(pane.pid))
 		if resume then
 			dir = folder and folder .. "/" .. resume
@@ -223,8 +235,12 @@ return function(U)
 				local m = M.meta(d .. "/store.db")
 				local created = m and tonumber(m.createdAt)
 				local id = U.basename(d)
-				if created and created / 1000 >= started - 2 and (not best or created > best.created) and free(id, pane.pid, started) then
-					best = { id = id, dir = d, meta = m, created = created }
+				-- The ID names a file and is typed into a shell on restore.
+				if id:match("^%w[%w%-]*$") and created and created / 1000 >= started - 2 then
+					choices = choices + 1
+					if (not best or created > best.created) and free(id, pane.pid, started) then
+						best = { id = id, dir = d, meta = m, created = created }
+					end
 				end
 			end
 			if best then
@@ -233,7 +249,7 @@ return function(U)
 		end
 		local sess
 		if chat then
-			hold(chat, pane.pid, started)
+			hold(chat, pane.pid, started, choices)
 			local transcript = M.sync(chat, dir, meta.latestRootBlobId)
 			if transcript then
 				sess = {

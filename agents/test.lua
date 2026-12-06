@@ -504,6 +504,16 @@ local ok, err = pcall(function()
 		equal(cursor.session({ pid = early, cwd = cwd }).id, "first-" .. early, "the earlier pane's chat")
 		equal(cursor.session({ pid = late, cwd = cwd }).id, "second-" .. early, "the later pane's chat")
 	end
+	-- A later pane doesn't take the only new chat from the earlier one.
+	etime_of[95], etime_of[96] = "01:00", "00:20"
+	chat("/src/one", "only", now - 10, { '{"role":"user","content":"a"}' })
+	equal(cursor.session({ pid = 95, cwd = "/src/one" }).id, "only", "the earlier pane's only chat")
+	equal(cursor.session({ pid = 96, cwd = "/src/one" }), nil, "not taken by the later pane")
+	equal(cursor.session({ pid = 95, cwd = "/src/one" }).id, "only", "still the earlier pane's")
+	-- A chat folder whose name could break the typed restore command is skipped.
+	etime_of[97] = "00:20"
+	chat("/src/odd", "x;touch y", now - 10, { '{"role":"user","content":"a"}' })
+	equal(cursor.session({ pid = 97, cwd = "/src/odd" }), nil, "an odd chat folder name")
 	equal(#cursor.subagents(), 0, "no subagents")
 	cursor.cache_ttl = 3
 	U.home = real_home
