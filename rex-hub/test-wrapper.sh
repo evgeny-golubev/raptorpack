@@ -14,6 +14,7 @@ mkdir -p "$TMP/bin" "$TMP/state"
 cat > "$TMP/bin/rex" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$REX_LOG"
+[ -z "${REX_HANG:-}" ] || sleep 30
 EOF
 cat > "$TMP/bin/agent" <<'EOF'
 #!/bin/sh
@@ -89,20 +90,20 @@ check "success: done reported to the terminal" 'grep -qF "${ESC}]7501;state=done
 check "success: answer shows in the terminal" 'grep -q "the answer" "$TMP/ok.term"'
 check "success: answer saved" '[ "$(cat "$TMP/state/ok.md")" = "the answer" ]'
 check "success: no status in the saved answer" '! grep -q 7501 "$TMP/state/ok.md" "$TMP/state/ok.err"'
-check "success: hub_status poked" '[ "$(cat "$REX_LOG")" = "do hub_status id=ok" ]'
+check "success: hub_status poked" '[ "$(cat "$REX_LOG")" = "--autostart=false do hub_status id=ok" ]'
 
 run bad 0 agent fail
 check "failure: exit code 3" '[ "$code" -eq 3 ]'
 check "failure: exit recorded as failed" 'grep -q "^failed 3 " "$TMP/state/bad.exit"'
 check "failure: error reported to the terminal" 'grep -qF "${ESC}]7501;state=error:id=hub:app=rex-hub:msg=$LABEL_B64" "$TMP/bad.term"'
 check "failure: no status in the saved answer" '! grep -q 7501 "$TMP/state/bad.md"'
-check "failure: hub_status poked" '[ "$(cat "$REX_LOG")" = "do hub_status id=bad" ]'
+check "failure: hub_status poked" '[ "$(cat "$REX_LOG")" = "--autostart=false do hub_status id=bad" ]'
 
 run slow 1 agent hang
 check "timeout: exit recorded as timeout" 'grep -q "^timeout 124 " "$TMP/state/slow.exit"'
 check "timeout: error reported to the terminal" 'grep -qF "${ESC}]7501;state=error:id=hub:app=rex-hub:msg=$LABEL_B64" "$TMP/slow.term"'
 check "timeout: no status in the saved answer" '! grep -q 7501 "$TMP/state/slow.md"'
-check "timeout: hub_status poked" 'grep -qx "do hub_status id=slow" "$REX_LOG"'
+check "timeout: hub_status poked" 'grep -qx -- "--autostart=false do hub_status id=slow" "$REX_LOG"'
 # The watchdog sends the last KILL two seconds after the timeout.
 sleep 3
 
@@ -112,14 +113,22 @@ unset WORK
 check "no work dir: exit code 1" '[ "$code" -eq 1 ]'
 check "no work dir: exit recorded as failed" 'grep -q "^failed 1 " "$TMP/state/nowork.exit"'
 check "no work dir: error reported to the terminal" 'grep -qF "${ESC}]7501;state=error:id=hub:app=rex-hub:msg=$LABEL_B64" "$TMP/nowork.term"'
-check "no work dir: hub_status poked" '[ "$(cat "$REX_LOG")" = "do hub_status id=nowork" ]'
+check "no work dir: hub_status poked" '[ "$(cat "$REX_LOG")" = "--autostart=false do hub_status id=nowork" ]'
 
 HUP=1
 run hup 0 agent hang
 unset HUP
 check "hang-up: exit code 129" '[ "$code" -eq 129 ]'
 check "hang-up: exit recorded as stopped" 'grep -q "^stopped 129 " "$TMP/state/hup.exit"'
-check "hang-up: hub_status poked" 'grep -qx "do hub_status id=hup" "$REX_LOG"'
+check "hang-up: hub_status poked" 'grep -qx -- "--autostart=false do hub_status id=hup" "$REX_LOG"'
+
+REX_HANG=1
+export REX_HANG
+started=$(date +%s)
+run stuck 0 agent
+unset REX_HANG
+check "stuck server: exit code 0" '[ "$code" -eq 0 ]'
+check "stuck server: the poke gives up within seconds" '[ $(($(date +%s) - started)) -lt 10 ]'
 
 BROKEN=1
 run closed 0 agent

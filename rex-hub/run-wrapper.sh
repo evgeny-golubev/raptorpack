@@ -8,7 +8,7 @@
 # run's <id>.json belongs to rex-hub/init.lua alone; core.load_run merges the
 # two, so neither side can overwrite the other's update. While the agent runs,
 # an OSC 7501 child record (id=hub) labelled LABEL shows the run's status, and
-# on the way out `rex "do" hub_status` tells the Hub the run has ended.
+# on the way out `rex do hub_status` tells the Hub the run has ended.
 set -uo pipefail
 
 STATE_DIR="$1"
@@ -44,9 +44,16 @@ status() {
 	(printf '\033]7501;state=%s:id=hub:app=rex-hub:msg=%s\007' "$1" "$LABEL_B64") 2>/dev/null
 }
 
-# Tells the Hub the run has ended, so nobody has to poll for it.
+# Tells the Hub the run has ended, so nobody has to poll for it. It runs as
+# the float closes or Rex quits, so it must not start a server again or hang
+# on one that's going away: no autostart, and at most 5 seconds.
 poke_hub() {
-	rex "do" hub_status "id=$RUN_ID" </dev/null >/dev/null 2>&1
+	rex --autostart=false "do" hub_status "id=$RUN_ID" </dev/null >/dev/null 2>&1 &
+	local poke=$! timer
+	{ sleep 5; kill "$poke"; } </dev/null >/dev/null 2>&1 &
+	timer=$!
+	wait "$poke"
+	kill "$timer" 2>/dev/null
 }
 
 finish() {
