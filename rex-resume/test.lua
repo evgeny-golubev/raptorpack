@@ -50,7 +50,7 @@ local function shell(id, label)
 end
 
 local clients, views, processes, created, timers, stopped, written, ps_calls, codex_thread, codex_asked
-local records, reports, records_asked, handlers
+local records, reports, records_asked, handlers, logs
 REX_RESUME_REPORTER = {
 	report = function(pid, argv, cwd)
 		table.insert(reports, { pid = pid, command = table.concat(argv, " "), cwd = cwd })
@@ -83,7 +83,7 @@ REX_RESUME_OPENCODE = {
 local function reset()
 	clients, created, timers, stopped, written, ps_calls = {}, {}, {}, false, {}, {}
 	codex_thread, codex_asked = nil, nil
-	records, reports, records_asked, handlers = {}, {}, 0, {}
+	records, reports, records_asked, handlers, logs = {}, {}, 0, {}, {}
 	views = {
 		["session:1"] = {
 			session_id = "session:1",
@@ -203,7 +203,9 @@ rex = {
 		end,
 	},
 	sleep = function() end,
-	log = function() end,
+	log = function(_, text)
+		table.insert(logs, text)
+	end,
 	stop = function()
 		stopped = true
 		error("STOP", 0)
@@ -347,8 +349,9 @@ local ok, err = pcall(function()
 	equal(shell_options().initial_input, "opencode --session ses_42\n", "opencode resume")
 	opencode_session = nil
 
-	-- Codex doesn't tell Rex how to resume it, so this reports for it, until
-	-- Rex has the record; the snapshot then says Rex restarts it itself.
+	-- Codex doesn't tell Rex how to resume it, so this reports for it; a
+	-- report Rex says nothing about is sent once more. Once Rex has the
+	-- record, the snapshot says Rex restarts it itself.
 	reset()
 	processes["block:1"].foreground.argv0 = "codex"
 	codex_thread = { id = "thread-7", cwd = "/src/app/api" }
@@ -360,7 +363,7 @@ local ok, err = pcall(function()
 	equal(read_json(snapshot).sessions[1].initial_windows[1].layout.split.before.block.native, nil, "native before Rex has it")
 	equal(#timers, 1, "check that Rex took the report")
 	fire()
-	equal(#reports, 2, "report again while Rex has none")
+	equal(#reports, 2, "report again after no answer")
 	records["block:1"] = { {
 		owner = { pid = 41 }, chosen = true, trusted = true, rule = "codex", command = { "codex", "resume", "thread-7" },
 	} }
@@ -376,7 +379,7 @@ local ok, err = pcall(function()
 	equal(#reports, 3, "report for the new thread")
 	equal(reports[3].command, "codex resume thread-8", "new thread reported")
 
-	-- The reports stop for a pane where Rex never takes them.
+	-- The reports stop for a pane where Rex never answers, after one retry.
 	reset()
 	processes["block:1"].foreground.argv0 = "codex"
 	codex_thread = { id = "thread-7" }
@@ -384,8 +387,108 @@ local ok, err = pcall(function()
 	for _ = 1, 10 do
 		fire()
 	end
-	equal(#reports, 6, "reports for a pane Rex ignores")
+	equal(#reports, 2, "reports for a pane Rex ignores")
 	equal(#timers, 0, "checks after the last report")
+
+	-- Rex's answers to a report, as terminal.program_resume_changed.
+	local pane = { session_id = "session:1", block_id = "block:1" }
+	local function answer(reason, recs)
+		handlers["terminal.program_resume_changed"](pane, { reason = reason, records = recs or {} })
+	end
+	local function due()
+		local n, delay = 0, nil
+		for _, t in ipairs(timers) do
+			if not t.cancelled then
+				n, delay = n + 1, t.delay
+			end
+		end
+		return n, delay
+	end
+	local function native()
+		return read_json(snapshot).sessions[1].initial_windows[1].layout.split.before.block.native
+	end
+	local function codex_pane()
+		reset()
+		processes["block:1"].foreground.argv0 = "codex"
+		codex_thread = { id = "thread-7", cwd = "/src/app/api" }
+		run()
+		equal(#reports, 1, "first report")
+	end
+	local ours = { "codex", "resume", "thread-7" }
+
+	-- A trusted, chosen record marks the pane native at once.
+	codex_pane()
+	records["block:1"] = { { owner = { pid = 41 }, chosen = true, trusted = true, rule = "codex", command = ours } }
+	answer("report", { { owner = { pid = 41 }, chosen = true, trusted = true, rule = "codex" } })
+	local n, delay = due()
+	equal(n, 1, "saves after the answer")
+	equal(delay, 1, "save delay after a trusted record")
+	fire()
+	equal(native(), true, "native after a trusted record")
+	equal(#reports, 1, "reports after a trusted record")
+
+	-- Another program's clear in the same pane leaves ours alone.
+	answer("clear", { { owner = { pid = 41 }, chosen = true, trusted = true, rule = "codex" } })
+	fire()
+	equal(native(), true, "native after another program's clear")
+	equal(shell_options().initial_input, "codex resume thread-7\n", "typed fallback kept after another clear")
+	equal(#reports, 1, "reports after another program's clear")
+
+	-- A clear drops the native mark and the command is typed back again,
+	-- without reporting it anew.
+	records["block:1"] = {}
+	answer("clear")
+	fire()
+	equal(native(), nil, "native after clear")
+	equal(shell_options().initial_input, "codex resume thread-7\n", "typed fallback after clear")
+	equal(#reports, 1, "reports after clear")
+	for _ = 1, 3 do
+		fire()
+	end
+	equal(#reports, 1, "reports later after clear")
+
+	-- So does the program's exit.
+	codex_pane()
+	records["block:1"] = { { owner = { pid = 41 }, chosen = true, trusted = true, command = ours } }
+	answer("report", { { owner = { pid = 41 }, chosen = true, trusted = true } })
+	fire()
+	equal(native(), true, "native before exit")
+	records["block:1"] = {}
+	answer("owner_exited")
+	fire()
+	equal(native(), nil, "native after the program exited")
+	equal(shell_options().initial_input, "codex resume thread-7\n", "typed fallback after exit")
+	equal(#reports, 1, "reports after exit")
+
+	-- A rejected report isn't sent again, and why is logged.
+	codex_pane()
+	answer("rejected")
+	fire()
+	fire()
+	equal(#reports, 1, "reports after a rejection")
+	equal(native(), nil, "native after a rejection")
+	equal(#logs, 1, "rejection logged")
+	equal(logs[1]:find("rejected", 1, true) ~= nil, true, "rejection log: " .. logs[1])
+
+	-- Nor is one Rex keeps untrusted; its reason is logged.
+	codex_pane()
+	records["block:1"] = { { owner = { pid = 41 }, command = ours } }
+	answer("report", { { owner = { pid = 41 }, untrusted_reason = "no rule matches" } })
+	fire()
+	fire()
+	equal(#reports, 1, "reports for an untrusted record")
+	equal(native(), nil, "native for an untrusted record")
+	equal(#logs, 1, "untrusted reason logged once")
+	equal(logs[1]:find("no rule matches", 1, true) ~= nil, true, "untrusted log: " .. logs[1])
+
+	-- When the rules change, the pane is saved again: now trusted, native.
+	records["block:1"] = { { owner = { pid = 41 }, chosen = true, trusted = true, rule = "codex", command = ours } }
+	answer("rules_changed", { { owner = { pid = 41 }, chosen = true, trusted = true, rule = "codex" } })
+	n = due()
+	equal(n, 1, "saves after a rules change")
+	fire()
+	equal(native(), true, "native after a rules change")
+	equal(#reports, 1, "reports after a rules change")
 
 	-- A program that told Rex itself is neither reported for nor typed back.
 	reset()

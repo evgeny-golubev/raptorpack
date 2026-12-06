@@ -86,6 +86,11 @@ local client_label = "rex-resume"
 --- without it is repeated, up to this many times.
 local retries = 6
 local waits = {}
+
+--- Rex answers a report with a `terminal.program_resume_changed` event,
+--- except one it ignores (bad signature or time), so a report with no
+--- answer is sent once more with the next save.
+local report_retries = 1
 local starting = false
 
 --- The adapters that find a Codex, agy, Pi or OpenCode pane's session; the
@@ -198,6 +203,9 @@ end
 --- program's own, which this then leaves alone, and whether that own record
 --- is the trusted one.
 local sent, report_tries = {}, {}
+--- The last report this sent in each pane, by block ID: its pid and key.
+local reported = {}
+local schedule
 local function native_record(session_id, block_id, pid, argv)
 	local r = rex.block.call(terminal, "program_resume_records", { session_id = session_id, block_id = block_id })
 	local want = argv and table.concat(argv, "\0")
@@ -219,8 +227,8 @@ local function native_record(session_id, block_id, pid, argv)
 end
 
 --- Reports argv as the way to resume an agent that has no record of its own,
---- and returns whether Rex will restart it. Rex says nothing back, so a
---- report it hasn't taken is sent again with the next save, a few times.
+--- and returns whether Rex will restart it. Rex's answer comes as an event
+--- (see the handler at the end); without one, the report is sent once more.
 local function report_agent(session_id, block_id, pid, argv, dir)
 	local trusted, own = native_record(session_id, block_id, pid, argv)
 	if trusted or own then
@@ -228,18 +236,65 @@ local function report_agent(session_id, block_id, pid, argv, dir)
 	end
 	local key = pid .. "\0" .. table.concat(argv, "\0")
 	local tries = report_tries[key] or 0
-	if tries >= retries then
+	if tries > report_retries then
 		return false
 	end
 	report_tries[key] = tries + 1
 	if reporter.report(pid, argv, dir) then
 		sent[pid] = sent[pid] or {}
 		sent[pid][table.concat(argv, "\0")] = true
+		reported[block_id] = { pid = pid, key = key }
 		starting = true
 	else
-		report_tries[key] = retries
+		report_tries[key] = math.huge
 	end
 	return false
+end
+
+--- Sends no more reports in a pane, logging why when given.
+local function stop_reporting(block_id, why)
+	local r = reported[block_id]
+	if r and not r.stopped then
+		r.stopped = true
+		report_tries[r.key] = math.huge
+		if why then
+			rex.log("warn", "Rex won't resume the program in " .. block_id .. ": " .. why)
+		end
+	end
+end
+
+--- Follows Rex's answer to the reports in a pane: a trusted, chosen record
+--- needs no more reports, a rejected or untrusted one won't be taken, and
+--- after a clear or exit the pane is typed back again. Every change is saved.
+local function resume_changed(ctx, ev)
+	local block_id = ctx.block_id
+	local r = reported[block_id]
+	-- The event is per terminal: a clear, exit or rejection is ours only when
+	-- our pid has no record left.
+	local listed = false
+	for _, rec in ipairs(ev.records or {}) do
+		listed = listed or (r ~= nil and rec.owner ~= nil and rec.owner.pid == r.pid)
+	end
+	if ev.reason == "rejected" and not listed then
+		stop_reporting(block_id, "report rejected")
+	elseif (ev.reason == "clear" or ev.reason == "owner_exited") and not listed then
+		if r then
+			report_tries[r.key] = math.huge
+			sent[r.pid] = nil
+			reported[block_id] = nil
+		end
+	elseif r then
+		for _, rec in ipairs(ev.records or {}) do
+			if rec.owner and rec.owner.pid == r.pid then
+				if rec.untrusted_reason then
+					stop_reporting(block_id, rec.untrusted_reason)
+				elseif rec.trusted and rec.chosen then
+					stop_reporting(block_id)
+				end
+			end
+		end
+	end
+	schedule(1)
 end
 
 --- A terminal's `session.create` options: its directory, and the command that
@@ -339,8 +394,6 @@ local function capture_session(s)
 	end
 	return { label = view.label, initial_windows = windows }
 end
-
-local schedule
 
 local function save()
 	starting = false
@@ -575,3 +628,4 @@ for _, event in ipairs({
 		schedule(1)
 	end)
 end
+rex.on("terminal.program_resume_changed", resume_changed)
