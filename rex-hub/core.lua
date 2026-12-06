@@ -98,6 +98,40 @@ function M.read_tail(first, read_at, window, max_reads)
 	return text, cut
 end
 
+local known_states = { idle = true, working = true, done = true, blocked = true, error = true }
+local known_kinds = { permission = true, question = true, auth = true }
+
+--- What a pane's `program_status` records say: the root record (no `id`),
+--- raised to `blocked` (first) or `error` when any record is. Returns
+--- { state, kind, msg }, or nil when there is no root and nothing is raised.
+function M.pick_status(records)
+	local root, blocked, failed
+	for _, r in ipairs(records or {}) do
+		if r.id == nil then
+			root = root or r
+		elseif r.state == "blocked" then
+			blocked = blocked or r
+		elseif r.state == "error" then
+			failed = failed or r
+		end
+	end
+	local root_state = root and root.state
+	local pick = root
+	if root_state ~= "blocked" then
+		if blocked then
+			pick = blocked
+		elseif root_state ~= "error" and failed then
+			pick = failed
+		end
+	end
+	if not pick then
+		return nil
+	end
+	local state = known_states[pick.state] and pick.state or "idle"
+	local kind = state == "blocked" and known_kinds[pick.kind] and pick.kind or nil
+	return { state = state, kind = kind, msg = pick.msg }
+end
+
 --- Builds the CLI argv for launching `agent` in `oneshot` or `interactive` mode.
 function M.build_command(agent, mode, task, model)
 	agent = tostring(agent or ""):lower()

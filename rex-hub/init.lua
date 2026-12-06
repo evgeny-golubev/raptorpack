@@ -165,6 +165,23 @@ local function refresh_run(run)
 	return fresh
 end
 
+--- Adds what the agent in an open float reports (OSC 7501): agent_state,
+--- and the kind and msg of a block.
+local function with_agent_state(run)
+	if run.layer_state == "closed" or not run.child_block_id then
+		return run
+	end
+	local r = rex.block.call(terminal, "program_status", {
+		session_id = run.session_id,
+		block_id = run.child_block_id,
+	})
+	local status = core.pick_status(r and r.records)
+	if status then
+		run.agent_state, run.kind, run.msg = status.state, status.kind, status.msg
+	end
+	return run
+end
+
 -- 1. hub_run: spawn another agent in a minimized floating layer in the same tab.
 rex.action({
 	name = "hub_run",
@@ -424,7 +441,7 @@ rex.action({
 			if not run then
 				error("hub_status: unknown run id: " .. tostring(args.id), 0)
 			end
-			return refresh_run(run)
+			return with_agent_state(refresh_run(run))
 		end
 		local filter = {}
 		if args.parent then
@@ -435,7 +452,7 @@ rex.action({
 		local runs = core.list_runs(dir, filter)
 		local out = {}
 		for _, r in ipairs(runs) do
-			out[#out + 1] = refresh_run(r)
+			out[#out + 1] = with_agent_state(refresh_run(r))
 		end
 		return { runs = out }
 	end,

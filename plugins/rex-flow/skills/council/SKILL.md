@@ -37,7 +37,7 @@ Write every file with the Write tool. Never put a prompt or an answer in a shell
    `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" wait <dir> 1`
    Never kill it: stopping it stops every agent.
 3. While it runs, research the question yourself (code, docs, web) and write your own answer to `<dir>/chair-r1.md`, ending with `STATUS: DONE`.
-4. When `wait` ends, it prints `<agent> done|died|timeout` per agent. Exit 4 → step 5 for each agent that isn't `done`.
+4. When `wait` ends, it prints `<agent> done|died|timeout` per agent. Exit 4 → step 5 for each agent that isn't `done`. Exit 5: a Hub agent waits for the user and `wait` ended early; it prints `<agent> blocked [<kind>]` for it and `done|died|waiting` for the others → step 5 for each agent that is `blocked` or `died`; `waiting` agents are still working.
 
 ## 4. Rounds 2 and 3
 
@@ -49,12 +49,13 @@ For round `<N>`:
    Exit 2: a `council:` line that names an agent's failed send → stop that agent as in step 5. A line that says `runs` can't be written or updated → don't wait; stop the council and go to step 6 with the rounds finished so far.
 3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" wait <dir> <N>` with `run_in_background: true`.
 4. Meanwhile do the round yourself as `round-<N>.md` asks: read the others' answers, argue where you disagree, change your mind where they convince you, and write `<dir>/chair-r<N>.md`, ending with `STATUS: AGREE` or `STATUS: OPEN — <points>`.
-5. When `wait` ends, handle agents that aren't `done` (step 5). Then read every round `<N>` answer. All end with `STATUS: AGREE` → step 6. Else go on to the next round; after round 3, always step 6.
+5. When `wait` ends, handle agents that aren't `done` or `waiting` (step 5). Then read every round `<N>` answer. All end with `STATUS: AGREE` → step 6. Else go on to the next round; after round 3, always step 6.
 
 ## 5. Timeouts and drop-outs
 
 `<dir>/runs` has the agent's kind (`hub` or `cli`) and id.
 
+- **blocked** (exit 5, `<kind>` is `permission`, `question` or `auth` when the agent says): `rex do hub_read id=<run id>` to see what it asks, and tell the user to open that agent's session in Session → HUB and answer it. Then run `wait <dir> <N>` once more in the background for the rest; it won't end early again for that agent unless it gets blocked anew, and it times out as usual when nobody answers.
 - **timeout**, the first time this round:
   - a `hub` run: `rex do hub_read id=<run id>`. A permission prompt or a question on screen → tell the user to open that agent's session in Session → HUB and answer it, then run `wait <dir> <N>` once more in the background. The agent printed its answer or says it can't write its answer file → don't nudge and don't copy the answer from the screen (the capture is cut short). Tell the user that agent needs write access to the council's `/tmp` folder (the README's "Council agents in Hub" note), then stop it as below with that reason.
   - otherwise one nudge: `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" send <dir> <N> <agent>`, then `wait` again in the background.

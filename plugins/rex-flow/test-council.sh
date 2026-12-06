@@ -24,7 +24,9 @@ trap cleanup EXIT
 mkdir -p "$T/bin" "$T/nobin" "$T/onlyagy"
 
 # Fake rex: FAKE_HUB=up|down (down: every action fails), FAKE_RUN=ok|fail|noid,
-# FAKE_SEND=ok|fail|fail:<run id>, FAKE_STATUS=<status of every run>|fail. Logs every call to $FAKE_DIR/rex.log.
+# FAKE_SEND=ok|fail|fail:<run id>, FAKE_STATUS=<status of every run>|fail,
+# FAKE_BLOCKED=<run id>[:<kind>] (that run's agent waits for the user, the
+# others work). Logs every call to $FAKE_DIR/rex.log.
 cat >"$T/bin/rex" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_DIR/rex.log"
@@ -36,7 +38,9 @@ case $action in
 hub_status)
 	[ $# -eq 0 ] && { echo '{"runs":[]}'; exit 0; }
 	[ "${FAKE_STATUS:-running}" != fail ] || { echo "hub_status: lost" >&2; exit 1; }
-	printf '{"status":"%s"}\n' "${FAKE_STATUS:-running}"
+	agent=working kind=
+	case ${FAKE_BLOCKED:-} in "${1#id=}" | "${1#id=}":*) agent=blocked kind=${FAKE_BLOCKED#"${1#id=}"} kind=${kind#:} ;; esac
+	printf '{"status":"%s","agent_state":"%s","kind":"%s"}\n' "${FAKE_STATUS:-running}" "$agent" "$kind"
 	;;
 hub_run)
 	[ "${FAKE_RUN:-ok}" != fail ] || { echo "hub_run: could not open floating layer" >&2; exit 1; }
@@ -97,7 +101,7 @@ reset() {
 	mkdir -p "$T/state/work"
 	D=$(mktemp -d "$T/state/rex-flow-council-test.XXXXXX")
 	W=$T/state/work
-	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STATUS FAKE_SLEEP FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
+	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STATUS FAKE_BLOCKED FAKE_SLEEP FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
 	export COUNCIL_POLL=0.1 COUNCIL_TIMEOUT=30
 	export FAKE_DIR="$T/state"
 	BINDIR=$T/bin
@@ -473,6 +477,32 @@ run wait "$D" 1
 check "a Hub run no longer running without an answer died, ending the wait early" \
 	'[ $RC -eq 4 ] && out_is "codex died
 agy done" && [ $(($(date +%s) - started)) -lt 10 ]'
+
+reset
+export REX_BLOCK=block:1 FAKE_BLOCKED=codex-1:permission
+run start "$D" auto codex agy
+started=$(date +%s)
+run wait "$D" 1
+check "a blocked Hub agent ends the wait at once, with the others' state" \
+	'[ $RC -eq 5 ] && out_is "codex blocked permission
+agy waiting" && [ $(($(date +%s) - started)) -lt 10 ]'
+answer agy-r1 'STATUS: DONE'
+export COUNCIL_TIMEOUT=1
+run wait "$D" 1
+check "a block already reported doesn't end the next wait, and times out" \
+	'[ $RC -eq 4 ] && out_is "codex timeout
+agy done"'
+export FAKE_BLOCKED=''
+run wait "$D" 1
+export FAKE_BLOCKED=codex-1 COUNCIL_TIMEOUT=30
+run wait "$D" 1
+check "a new block after the agent went on is reported again, without a kind" \
+	'[ $RC -eq 5 ] && out_is "codex blocked
+agy done"'
+answer codex-r1 'STATUS: DONE'
+run wait "$D" 1
+check "a blocked agent whose answer is finished is done" '[ $RC -eq 0 ] && out_is "codex done
+agy done"'
 
 reset
 export FAKE_ANSWER=none

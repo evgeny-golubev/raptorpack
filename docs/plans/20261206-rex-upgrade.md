@@ -96,11 +96,11 @@
 
 **Depends on:** Task 2
 
-- [ ] `core.pick_status(records)`: the root record (no `id`), raised to `blocked` or `error` when any record is, with `kind` and `msg`
-- [ ] `hub_status` adds `agent_state`, `kind` and `msg` from the child block's `program_status` for runs whose float is open
-- [ ] `council.sh wait` returns as soon as any Hub agent is `blocked` (a new exit code, documented in the header), printing `<agent> blocked <kind>` with the others' current state, instead of waiting for the deadline; SKILL.md step 5 handles it like the first timeout (read the screen, tell the user which session to open) and then waits again for the rest
-- [ ] write tests: `pick_status` cases (root only, child blocked, no root); a council with one blocked agent and one still working returns at once
-- [ ] run `rex do "$PWD/rex-hub/test.lua" && sh plugins/rex-flow/test-council.sh` - must pass
+- [x] `core.pick_status(records)`: the root record (no `id`), raised to `blocked` or `error` when any record is, with `kind` and `msg`
+- [x] `hub_status` adds `agent_state`, `kind` and `msg` from the child block's `program_status` for runs whose float is open
+- [x] `council.sh wait` returns as soon as any Hub agent is `blocked` (a new exit code, documented in the header), printing `<agent> blocked <kind>` with the others' current state, instead of waiting for the deadline; SKILL.md step 5 handles it like the first timeout (read the screen, tell the user which session to open) and then waits again for the rest
+- [x] write tests: `pick_status` cases (root only, child blocked, no root); a council with one blocked agent and one still working returns at once
+- [x] run `rex do "$PWD/rex-hub/test.lua" && sh plugins/rex-flow/test-council.sh` - must pass
 
 ### Task 4: Hub from the palette and keys
 

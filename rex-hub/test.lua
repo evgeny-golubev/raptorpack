@@ -68,6 +68,28 @@ equal(core.read_tail({ content = "a", id = 1, total = 9 }, function() return nil
 equal(core.read_tail({ content = "a", id = 1 }, function() return { data = "b", eof = false } end, 10, 3), nil, "no end in max_reads gives nil")
 equal(core.read_tail({ content = "a", id = 1 }, function() return { data = "", eof = false } end, 10), "a", "an empty read ends the loop")
 
+-- Program status: the root record, raised by a blocked or failed child
+local function status_of(records)
+	local s = core.pick_status(records)
+	if not s then
+		return "nil"
+	end
+	return tostring(s.state) .. "|" .. tostring(s.kind) .. "|" .. tostring(s.msg)
+end
+equal(status_of({ { state = "working", msg = "Thinking" } }), "working|nil|Thinking", "root only")
+equal(
+	status_of({ { state = "working" }, { id = "hub", state = "working" }, { id = "tool", state = "blocked", kind = "permission", msg = "Run rm?" } }),
+	"blocked|permission|Run rm?",
+	"a blocked child raises the root"
+)
+equal(status_of({ { state = "working" }, { id = "a", state = "error", msg = "x" }, { id = "b", state = "blocked" } }), "blocked|nil|nil", "blocked beats error")
+equal(status_of({ { state = "blocked", kind = "question", msg = "Which?" }, { id = "a", state = "blocked", kind = "auth" } }), "blocked|question|Which?", "a blocked root keeps its own kind")
+equal(status_of({ { id = "hub", state = "working" } }), "nil", "no root and nothing raised gives nil")
+equal(status_of({ { id = "hub", state = "error", msg = "failed" } }), "error|nil|failed", "no root, a failed child")
+equal(status_of({ { state = "sleeping", kind = "coffee" } }), "idle|nil|nil", "unknown state and kind")
+equal(status_of({ { state = "working", kind = "auth" } }), "working|nil|nil", "kind only with blocked")
+equal(status_of(nil), "nil", "no records")
+
 -- Command building: oneshot vs interactive for all 5 agents
 list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus"), { "claude", "--model", "opus", "-p", "Fix bug" }, "claude oneshot")
 list_equal(core.build_command("claude", "interactive", "Fix bug"), { "claude", "Fix bug" }, "claude interactive")

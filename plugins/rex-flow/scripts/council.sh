@@ -8,11 +8,15 @@
 # reading ${user_config.…} (option never set) means auto. Each started agent
 # gets a line in <dir>/runs: "<agent> hub <run id>" or "<agent> cli <pid>".
 # wait prints "<agent> done|died|timeout" per agent; COUNCIL_POLL (default 5)
-# and COUNCIL_TIMEOUT (default 600) are in seconds.
+# and COUNCIL_TIMEOUT (default 600) are in seconds. As soon as a Hub agent
+# waits for the user (OSC 7501 blocked), wait ends early and prints
+# "<agent> blocked [<kind>]" for it and "done|died|waiting" for the others;
+# a later wait of the round reports that agent again only after it unblocked.
 # Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage or
 # unknown agent, 2 no agent started or <dir> not writable (start), a send
 # failed or runs could not be updated (send, stop), 4 an agent died or timed
-# out (wait), 130 wait stopped by INT, TERM or HUP. Reasons on stderr.
+# out (wait), 5 an agent is blocked (wait), 130 wait stopped by INT, TERM or
+# HUP. Reasons on stderr.
 # shellcheck disable=SC1010,SC2016
 set -u
 
@@ -254,25 +258,35 @@ finished() {
 }
 
 # A failed or unreadable hub_status counts as running: a lost poll is not a death.
+# Sets BLOCKED to "blocked [<kind>]" when a live Hub agent waits for the user.
 run_alive() {
+	BLOCKED=
 	case $2 in
 	hub)
-		status=$(rex do hub_status id="$3" </dev/null 2>/dev/null | "$JQ" -r '.status // empty' 2>/dev/null)
-		case $status in done | failed | stopped | timeout) return 1 ;; esac
+		info=$(rex do hub_status id="$3" </dev/null 2>/dev/null |
+			"$JQ" -r '[.status // "", .agent_state // "", .kind // ""] | join(" ")' 2>/dev/null)
+		case $info in done\ * | failed\ * | stopped\ * | timeout\ *) return 1 ;; esac
+		case $info in
+		*" blocked "*)
+			why=${info##* blocked }
+			BLOCKED="blocked${why:+ $why}"
+			;;
+		esac
 		return 0
 		;;
 	cli) kill -0 "$3" 2>/dev/null ;;
 	esac
 }
 
-# Sets STATE to done, died or waiting. The answer is checked again after a
-# death, since a CLI round's wrapper moves its .out into place as it ends.
+# Sets STATE to done, died, waiting or blocked [<kind>]. The answer is checked
+# again after a death, since a CLI round's wrapper moves its .out into place as
+# it ends.
 agent_state() {
 	md="$DIR/$1-r$N.md"
 	if finished "$md" "$N"; then
 		STATE=done
 	elif run_alive "$@"; then
-		STATE=waiting
+		STATE=${BLOCKED:-waiting}
 	elif finished "$md" "$N"; then
 		STATE=done
 	else
@@ -292,15 +306,29 @@ cmd_wait() {
 	SLEEP_PID=
 	trap 'trap "" INT TERM HUP; [ -n "$SLEEP_PID" ] && kill "$SLEEP_PID" 2>/dev/null; cmd_stop "$DIR"; exit 130' INT TERM HUP
 	deadline=$(($(date +%s) + timeout))
+	# Agents whose block was already reported, so the next wait doesn't end at once.
+	mark="$DIR/.blocked-r$N"
 	while :; do
 		report=
 		pending=false
+		early=false
+		blocked=
 		while read -r a kind id; do
 			agent_state "$a" "$kind" "$id"
-			[ "$STATE" = waiting ] && pending=true
+			case $STATE in
+			waiting) pending=true ;;
+			blocked*)
+				pending=true
+				blocked="$blocked$a
+"
+				grep -qxF "$a" "$mark" 2>/dev/null || early=true
+				;;
+			esac
 			report="$report$a $STATE
 "
 		done <"$DIR/runs"
+		printf '%s' "$blocked" >"$mark" 2>/dev/null
+		[ "$early" = true ] && break
 		[ "$pending" = false ] && break
 		[ "$(date +%s)" -ge "$deadline" ] && break
 		# A background sleep lets the INT/TERM trap run without waiting it out.
@@ -310,10 +338,14 @@ cmd_wait() {
 		SLEEP_PID=
 	done
 	trap - INT TERM HUP
-	printf '%s' "$report" | sed 's/ waiting$/ timeout/'
+	if [ "$early" = true ]; then
+		printf '%s' "$report"
+		exit 5
+	fi
+	printf '%s' "$report" | sed 's/ waiting$/ timeout/; s/ blocked.*$/ timeout/'
 	case $report in *" died
 "* | *" waiting
-"*) exit 4 ;; esac
+"* | *" blocked"*) exit 4 ;; esac
 	exit 0
 }
 
