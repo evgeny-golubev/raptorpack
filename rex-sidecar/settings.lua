@@ -130,10 +130,6 @@ function M.set_editor(base, command)
 	write_json(base .. "settings.json", settings)
 end
 
-function M.reset_editor(base)
-	M.set_editor(base, nil)
-end
-
 --- Directory -> { pattern -> basis }. A pattern saved without a directory
 --- counts as one for "/", every project.
 local function pattern_groups(settings)
@@ -182,9 +178,14 @@ function M.link_pattern_list(base)
 	return list
 end
 
-function M.add_link_pattern(base, dir, pattern, basis)
+--- Adds a pattern, or replaces `old` ({ dir, pattern }) with it in the same
+--- write, so a failed save never loses the old one.
+function M.add_link_pattern(base, dir, pattern, basis, old)
 	local settings = read_json(base .. "settings.json") or {}
 	local groups = pattern_groups(settings)
+	if old and groups[old.dir] then
+		groups[old.dir][old.pattern] = nil
+	end
 	groups[dir] = groups[dir] or {}
 	groups[dir][pattern] = basis
 	save_groups(base, settings, groups)
@@ -223,6 +224,67 @@ end
 --- The block in the same split as `block_id`, when `block_id` is that split's
 --- `side` ("before" or "after") and the other side is a single block.
 --- `node` is a layer's layout from `session.view`.
+--- Every sidecar pane's label starts with this; rex-resume skips them.
+M.label_prefix = "Sidecar: "
+--- The share of the split the agent pane keeps.
+M.ratio = 0.7
+
+--- The `session.new_split` arguments that open a sidecar pane running
+--- `panel` to the right of the agent pane `agent`, in `root`.
+function M.split(session_id, agent, root, rex_binary, panel, terminal)
+	return {
+		session_id = session_id,
+		anchor_id = agent,
+		direction = "horizontal",
+		side = "after",
+		ratio = M.ratio,
+		focus = false,
+		layout = {
+			block = {
+				flavor = terminal .. ".shell",
+				label = M.label_prefix .. (root:match("[^/]+$") or root),
+				options = {
+					command = { rex_binary, "--autostart=false", "do", panel, "claude=" .. agent, "cwd=" .. root },
+					shell = "none",
+					cwd = root,
+				},
+			},
+		},
+	}
+end
+
+local function first_leaf(node)
+	if node and node.split then
+		return first_leaf(node.split.before)
+	end
+	return node and node.block_id
+end
+
+--- The sidecar pane of `agent` in a layout, or nil: the first pane after
+--- the nearest split that has the agent before it, when `is_sidecar` says
+--- it is one. Either pane may have been split again since it opened.
+function M.sidecar_of(node, agent, is_sidecar)
+	local found
+	local function walk(n)
+		if not n then
+			return false
+		end
+		if not n.split then
+			return n.block_id == agent
+		end
+		if walk(n.split.before) then
+			local first = found == nil and first_leaf(n.split.after)
+			if first and is_sidecar(first) then
+				found = first
+			end
+			return true
+		end
+		return walk(n.split.after)
+	end
+	walk(node)
+	return found
+end
+
 function M.beside(node, block_id, side)
 	local split = node and node.split
 	if not split then

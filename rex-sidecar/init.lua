@@ -111,11 +111,8 @@ end
 
 -- Sidecar panes: the watcher opens them beside new agents and takes on the
 -- ones this action opens, so they still close with their agent.
-local sidecar_prefix = "Sidecar: "
-local sidecar_ratio = 0.7
-
 local function is_sidecar(label)
-	return label ~= nil and label:sub(1, #sidecar_prefix) == sidecar_prefix
+	return label ~= nil and label:sub(1, #settings.label_prefix) == settings.label_prefix
 end
 
 local function close_block(ctx, block_id)
@@ -130,24 +127,7 @@ local function open_sidecar(ctx, agent)
 	local cwd = process and process.foreground and process.foreground.cwd or home
 	local git = rex.exec({ "git", "-C", cwd, "rev-parse", "--show-toplevel" }, { timeout = 5 })
 	local root = git and git.ok and (git.stdout:gsub("%s+$", "")) or cwd
-	local name = root:match("[^/]+$") or root
-	local r, err = rex.call("session.new_split", {
-		session_id = ctx.session_id,
-		anchor_id = agent,
-		direction = "horizontal",
-		side = "after",
-		ratio = sidecar_ratio,
-		focus = false,
-		layout = { block = {
-			flavor = terminal .. ".shell",
-			label = sidecar_prefix .. name,
-			options = {
-				command = { rex_binary, "--autostart=false", "do", base .. "panel.lua", "claude=" .. agent, "cwd=" .. root },
-				shell = "none",
-				cwd = root,
-			},
-		} },
-	})
+	local r, err = rex.call("session.new_split", settings.split(ctx.session_id, agent, root, rex_binary, base .. "panel.lua", terminal))
 	if not r then
 		error("Sidecar: " .. tostring(err), 0)
 	end
@@ -181,8 +161,10 @@ rex.action({
 		if not agent then
 			error("Sidecar: no coding agent in this tab", 0)
 		end
-		local shown = settings.beside(layout, agent, "before")
-		if shown and is_sidecar(labels[shown]) then
+		local shown = settings.sidecar_of(layout, agent, function(id)
+			return is_sidecar(labels[id])
+		end)
+		if shown then
 			close_block(ctx, shown)
 			return "hidden"
 		end
@@ -351,10 +333,7 @@ rex.action({
 		if not (exists and exists.ok) then
 			error(title .. ": there's no directory " .. dir, 0)
 		end
-		if old then
-			settings.remove_link_pattern(base, old.dir, old.pattern)
-		end
-		settings.add_link_pattern(base, dir, pattern, basis)
+		settings.add_link_pattern(base, dir, pattern, basis, old)
 		return "saved"
 	end,
 })

@@ -19,15 +19,13 @@ local rex_binary = home
 --- `rex config reload` sees the first one and quits.
 local client_label = "rex-sidecar"
 
---- Every sidecar pane's label starts with this; rex-resume skips them.
-local label_prefix = "Sidecar: "
+local label_prefix = settings.label_prefix
 --- What panes were labelled before the rename; only ever closed.
 local old_label_prefix = "Changes: "
 --- Delegated Hub agents run in minimized floats and reuse the parent's sidecar.
 local hub_label_prefix = "Hub: "
 
---- The share of the split the Claude pane keeps.
-local claude_ratio = 0.7
+local claude_ratio = settings.ratio
 
 --- Claude pane block ID -> { session_id, sidecar = block ID or nil }. An
 --- entry stays while Claude runs even without a sidecar pane (the user
@@ -85,25 +83,7 @@ end
 --- root or its own directory, and returns its block ID.
 local function open(session_id, block_id, cwd)
 	local root = repo_root(cwd) or cwd or home
-	local result, err = rex.call("session.new_split", {
-		session_id = session_id,
-		anchor_id = block_id,
-		direction = "horizontal",
-		side = "after",
-		ratio = claude_ratio,
-		focus = false,
-		layout = {
-			block = {
-				flavor = terminal .. ".shell",
-				label = label_prefix .. (root:match("[^/]+$") or root),
-				options = {
-					command = { rex_binary, "--autostart=false", "do", viewer, "claude=" .. block_id, "cwd=" .. root },
-					shell = "none",
-					cwd = root,
-				},
-			},
-		},
-	})
+	local result, err = rex.call("session.new_split", settings.split(session_id, block_id, root, rex_binary, viewer, terminal))
 	if err ~= nil then
 		rex.log("warn", "opening a sidecar pane: " .. err)
 		return nil
