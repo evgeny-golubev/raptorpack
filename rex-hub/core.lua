@@ -8,6 +8,25 @@ local home = os.getenv("HOME") or ""
 
 M.label_prefix = "Hub: "
 M.supported_agents = { claude = true, codex = true, agy = true, pi = true, opencode = true }
+-- The same agents in the order the palette offers them.
+M.agents = { "claude", "codex", "agy", "pi", "opencode" }
+
+--- Whether an action run this way can ask the person (rex.ui only answers there).
+function M.can_prompt(origin)
+	return origin == "key" or origin == "palette"
+end
+
+--- Palette rows for `runs` (oldest first, as list_runs gives them), newest first:
+--- agent and task as the title, the run's status as the detail.
+function M.run_pick_items(runs)
+	local items = {}
+	for i = #(runs or {}), 1, -1 do
+		local run = runs[i]
+		local title = M.hub_label(run.agent, run.task):sub(#M.label_prefix + 1)
+		items[#items + 1] = { id = run.id, title = title, detail = run.status }
+	end
+	return items
+end
 
 function M.state_dir()
 	return REX_HUB_STATE_DIR or (home .. "/.config/rex/state/hub")

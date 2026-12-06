@@ -111,11 +111,11 @@
 
 **Depends on:** Task 3
 
-- [ ] make `id` optional for `hub_stop` and `hub_send`, `message` optional for `hub_send`, and `agent`/`task` optional for `hub_run` (`"string?"`); when missing and `ctx.origin` is `key` or `palette`, ask with `rex.ui.pick` (runs: title agent + task, detail status; agents from an ordered list in `core`) and `rex.ui.input`; from any other origin keep today's "required" errors
-- [ ] `hub_toggle` keeps its "newest open run" default everywhere; from `key`/`palette` with more than one open run it asks with a pick
-- [ ] bind one key sequence for the hub actions by action name (toggle, stop, run, send) with key hints, chosen so it doesn't clash with the sidecar's bindings
-- [ ] pure helpers in `core` for the agent list and the run pick items; write tests for them
-- [ ] run `rex do "$PWD/rex-hub/test.lua"` - must pass
+- [x] make `id` optional for `hub_stop` and `hub_send`, `message` optional for `hub_send`, and `agent`/`task` optional for `hub_run` (`"string?"`); when missing and `ctx.origin` is `key` or `palette`, ask with `rex.ui.pick` (runs: title agent + task, detail status; agents from an ordered list in `core`) and `rex.ui.input`; from any other origin keep today's "required" errors
+- [x] `hub_toggle` keeps its "newest open run" default everywhere; from `key`/`palette` with more than one open run it asks with a pick
+- [x] bind one key sequence for the hub actions by action name (toggle, stop, run, send) with key hints, chosen so it doesn't clash with the sidecar's bindings
+- [x] pure helpers in `core` for the agent list and the run pick items; write tests for them
+- [x] run `rex do "$PWD/rex-hub/test.lua"` - must pass
 
 ### Task 5: Hub run end marks the parent tab
 

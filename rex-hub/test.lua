@@ -110,6 +110,31 @@ local empty, eerr = core.build_command("codex", "oneshot", "")
 equal(empty, nil, "empty oneshot task rejected")
 equal(eerr:find("task is required", 1, true) ~= nil, true, "empty task error")
 
+-- Palette prompts
+local listed = {}
+for _, a in ipairs(core.agents) do
+	listed[a] = true
+	equal(core.supported_agents[a], true, "a listed agent is supported: " .. a)
+	equal(core.build_command(a, "interactive", "x") ~= nil, true, "a listed agent builds: " .. a)
+end
+for a in pairs(core.supported_agents) do
+	equal(listed[a], true, "a supported agent is listed: " .. a)
+end
+equal(core.agents[1], "claude", "claude comes first")
+equal(core.can_prompt("key"), true, "a key can prompt")
+equal(core.can_prompt("palette"), true, "the palette can prompt")
+equal(core.can_prompt("api"), false, "the CLI can't prompt")
+equal(core.can_prompt(nil), false, "an unknown origin can't prompt")
+list_equal(
+	core.run_pick_items({
+		{ id = "codex-1", agent = "codex", task = "  Review\n auth ", status = "done" },
+		{ id = "pi-2", agent = "pi", task = "", status = "running" },
+	}),
+	{ { id = "pi-2", title = "pi", detail = "running" }, { id = "codex-1", title = "codex · Review auth", detail = "done" } },
+	"run items: newest first, task on one line, status as detail"
+)
+list_equal(core.run_pick_items({}), {}, "no runs, no items")
+
 -- Persistence and filtering
 local r1 = { id = "codex-1", agent = "codex", mode = "oneshot", task = "t1", parent_block_id = "b1", session_id = "s1", started = 100, status = "done" }
 local r2 = { id = "agy-2", agent = "agy", mode = "interactive", task = "t2", parent_block_id = "b1", session_id = "s1", started = 200, status = "running" }

@@ -182,13 +182,45 @@ local function with_agent_state(run)
 	return run
 end
 
+--- The session's runs whose float is still open, oldest first.
+local function open_runs(session_id)
+	local runs = core.list_runs(core.state_dir(), session_id and { session_id = session_id } or nil)
+	local open = {}
+	for _, r in ipairs(runs) do
+		r = refresh_run(r)
+		if r.layer_state ~= "closed" then
+			open[#open + 1] = r
+		end
+	end
+	return open
+end
+
+--- A palette prompt's answer, or nil when the person dismissed it.
+local function answered(name, value, why)
+	if value ~= nil then
+		return value
+	end
+	if why == "cancelled" or why == "timeout" then
+		return nil
+	end
+	error(name .. ": the palette gave no answer: " .. tostring(why), 0)
+end
+
+--- Asks which of `runs` to act on; returns its id, or nil when dismissed.
+local function pick_run(name, title, runs)
+	if #runs == 0 then
+		error(name .. ": no active delegated agent found", 0)
+	end
+	return answered(name, rex.ui.pick({ title = title, items = core.run_pick_items(runs) }))
+end
+
 -- 1. hub_run: spawn another agent in a minimized floating layer in the same tab.
 rex.action({
 	name = "hub_run",
 	title = "Hub: Run Agent",
 	category = "Hub",
 	args = {
-		agent = "string",
+		agent = "string?",
 		task = "string?",
 		mode = "string?",
 		cwd = "string?",
@@ -208,9 +240,30 @@ rex.action({
 			error("hub_run: no Rex session_id available", 0)
 		end
 
-		local mode = args.mode or "oneshot"
-		local agent = tostring(args.agent or ""):lower()
-		local task = tostring(args.task or "")
+		-- From a key or the palette, ask for what's missing and run an
+		-- interactive agent: a oneshot answer would close with its float unseen.
+		local prompt = core.can_prompt(ctx.origin)
+		local agent = args.agent
+		if agent == nil and prompt then
+			agent = answered("hub_run", rex.ui.pick({ title = "Hub: Run which agent?", items = core.agents }))
+			if agent == nil then
+				return nil
+			end
+		end
+		if agent == nil then
+			error("hub_run: agent is required", 0)
+		end
+		agent = tostring(agent):lower()
+		local mode = args.mode or (prompt and "interactive") or "oneshot"
+		local task = args.task
+		if task == nil and prompt then
+			local title = "Hub: Task for " .. agent
+			task = answered("hub_run", rex.ui.input({ title = title, placeholder = "What should the agent do?" }))
+			if task == nil then
+				return nil
+			end
+		end
+		task = tostring(task or "")
 		local argv, err = core.build_command(agent, mode, task, args.model)
 		if not argv then
 			error("hub_run: " .. err, 0)
@@ -307,7 +360,7 @@ rex.action({
 
 		local should_wait = args.wait
 		if should_wait == nil then
-			should_wait = (mode == "oneshot")
+			should_wait = mode == "oneshot" and not prompt
 		end
 
 		if not should_wait then
@@ -365,20 +418,42 @@ rex.action({
 	title = "Hub: Send Message to Agent",
 	category = "Hub",
 	args = {
-		id = "string",
-		message = "string",
+		id = "string?",
+		message = "string?",
 	},
-	run = function(_, args)
+	run = function(ctx, args)
 		args = args or {}
-		local run = core.load_run(core.state_dir(), args.id)
+		local prompt = core.can_prompt(ctx.origin)
+		local id = args.id
+		if id == nil and prompt then
+			id = pick_run("hub_send", "Hub: Send to which agent?", open_runs(ctx.session_id))
+			if id == nil then
+				return nil
+			end
+		end
+		if id == nil then
+			error("hub_send: id is required", 0)
+		end
+		local run = core.load_run(core.state_dir(), id)
 		if not run then
-			error("hub_send: unknown run id: " .. tostring(args.id), 0)
+			error("hub_send: unknown run id: " .. tostring(id), 0)
 		end
 		run = refresh_run(run)
 		if run.layer_state == "closed" then
 			error("hub_send: agent layer is already closed", 0)
 		end
-		local ok, err = send_to_block(run.session_id, run.child_block_id, args.message)
+		local message = args.message
+		if message == nil and prompt then
+			local title = "Hub: Message to " .. tostring(run.agent)
+			message = answered("hub_send", rex.ui.input({ title = title }))
+			if message == nil then
+				return nil
+			end
+		end
+		if message == nil then
+			error("hub_send: message is required", 0)
+		end
+		local ok, err = send_to_block(run.session_id, run.child_block_id, message)
 		if not ok then
 			error("hub_send: " .. tostring(err), 0)
 		end
@@ -475,14 +550,17 @@ rex.action({
 		if args.id then
 			run = core.load_run(dir, args.id)
 		else
-			-- Pick the newest active (non-closed) run in the current session.
-			local runs = core.list_runs(dir, ctx.session_id and { session_id = ctx.session_id } or nil)
-			for i = #runs, 1, -1 do
-				local r = refresh_run(runs[i])
-				if r.layer_state ~= "closed" then
-					run = r
-					break
+			-- The newest open run in the session; a key or the palette asks
+			-- when there are several.
+			local runs = open_runs(ctx.session_id)
+			if #runs > 1 and core.can_prompt(ctx.origin) then
+				local id = pick_run("hub_toggle", "Hub: Toggle which agent?", runs)
+				if id == nil then
+					return nil
 				end
+				run = core.load_run(dir, id)
+			else
+				run = runs[#runs]
 			end
 		end
 		if not run then
@@ -518,14 +596,24 @@ rex.action({
 	title = "Hub: Stop Delegated Agent",
 	category = "Hub",
 	args = {
-		id = "string",
+		id = "string?",
 	},
-	run = function(_, args)
+	run = function(ctx, args)
 		args = args or {}
 		local dir = core.state_dir()
-		local run = core.load_run(dir, args.id)
+		local id = args.id
+		if id == nil and core.can_prompt(ctx.origin) then
+			id = pick_run("hub_stop", "Hub: Stop which agent?", open_runs(ctx.session_id))
+			if id == nil then
+				return nil
+			end
+		end
+		if id == nil then
+			error("hub_stop: id is required", 0)
+		end
+		local run = core.load_run(dir, id)
 		if not run then
-			error("hub_stop: unknown run id: " .. tostring(args.id), 0)
+			error("hub_stop: unknown run id: " .. tostring(id), 0)
 		end
 		-- Record the stop before closing: the wrapper's hang-up trap keeps it.
 		if run.status == "running" then
@@ -542,9 +630,15 @@ rex.action({
 				error("hub_stop: could not close the agent's float: " .. tostring(cerr), 0)
 			end
 		end
-		run = core.load_run(dir, args.id) or run
+		run = core.load_run(dir, id) or run
 		run.layer_state = "closed"
 		core.save_run(dir, run)
 		return { id = run.id, status = run.status, layer_state = "closed" }
 	end,
 })
+
+-- Hyper+H, then a letter. No args, so each action asks for what it needs.
+rex.bind("cmd+ctrl+alt+shift+h>r", "hub_run")
+rex.bind("cmd+ctrl+alt+shift+h>s", "hub_send")
+rex.bind("cmd+ctrl+alt+shift+h>t", "hub_toggle")
+rex.bind("cmd+ctrl+alt+shift+h>x", "hub_stop")
