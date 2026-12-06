@@ -378,7 +378,7 @@
 
 **Files:** none
 
-**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21, Task 22
+**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21, Task 22, Task 25
 
 - [ ] check each Overview point against the code
 - [ ] run every suite from Testing - all must pass
@@ -405,3 +405,16 @@
 - [ ] Hub: palette and key use, `agent_state` in `hub_status`, the unread mark, the minimum Rex version (1.0.2) for `input`; rex-flow: councils report blocked agents at once
 - [ ] sidecar: the new toggle and settings prompts, `view-settings` gone, links open on your device, and a tip to turn on Rex's Program Activity notifications; crab pond: ports and the new toggle; resume: detect rules, the `pi_file` rule and Rex's answer
 - [ ] root README: Rex version requirement and the new features in the extension and skill summaries
+
+### Task 25: Sweep the Rex Lua concat bug
+
+**Files:**
+- Create: `tools/lua-concat-check.lua`
+- Modify: any `*.lua` file under `agents/`, `rex-hub/`, `rex-sidecar/`, `rex-crab-pond/`, `rex-resume/` that the scanner flags
+
+**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 8, Task 9, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21
+
+- [ ] Rex 1.0.2-preview.1 miscompiles a `..` chain whose last operand is a bracketed `and`/`or` expression with a `..` inside (`"a" .. s .. (n or ("b" .. t))` gives `aSb`; fine when something follows the bracket). Write `tools/lua-concat-check.lua`: a small tokenizer-based scanner (strings, long strings and comments skipped; chains that span lines included) that lists every such chain as `file:line`, and exits non-zero when it finds any
+- [ ] rewrite every flagged chain to the safe form (the `and`/`or` value in a local, or not last in the chain), with no behaviour change; one short comment per file at most, pointing to the scanner
+- [ ] write tests for the scanner itself (flags the repro, a multi-line chain, nested parens; ignores the safe forms and code inside strings/comments)
+- [ ] run the scanner over the five folders - must print nothing; run every Lua suite from Testing - all must pass
