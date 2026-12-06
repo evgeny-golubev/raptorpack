@@ -90,7 +90,7 @@ equal(status_of({ { state = "sleeping", kind = "coffee" } }), "idle|nil|nil", "u
 equal(status_of({ { state = "working", kind = "auth" } }), "working|nil|nil", "kind only with blocked")
 equal(status_of(nil), "nil", "no records")
 
--- Command building: oneshot vs interactive for all 5 agents
+-- Command building: oneshot vs interactive for all 6 agents
 list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus"), { "claude", "--model", "opus", "-p", "Fix bug" }, "claude oneshot")
 list_equal(core.build_command("claude", "interactive", "Fix bug"), { "claude", "Fix bug" }, "claude interactive")
 list_equal(core.build_command("codex", "oneshot", "Review", "gpt-5"), { "codex", "exec", "-m", "gpt-5", "Review" }, "codex oneshot")
@@ -101,10 +101,14 @@ list_equal(core.build_command("pi", "oneshot", "Test"), { "pi", "-p", "Test" }, 
 list_equal(core.build_command("pi", "interactive", "Test"), { "pi", "Test" }, "pi interactive")
 list_equal(core.build_command("opencode", "oneshot", "Audit", "m1"), { "opencode", "run", "-m", "m1", "Audit" }, "opencode oneshot")
 list_equal(core.build_command("opencode", "interactive", "Audit"), { "opencode", "--prompt", "Audit" }, "opencode interactive")
+list_equal(core.build_command("cursor", "oneshot", "Fix", "gpt-5"), { "cursor-agent", "-p", "--trust", "--model", "gpt-5", "Fix" }, "cursor oneshot with a model")
+list_equal(core.build_command("cursor", "oneshot", "Fix"), { "cursor-agent", "-p", "--trust", "Fix" }, "cursor oneshot")
+list_equal(core.build_command("cursor", "interactive", "Fix", "gpt-5"), { "cursor-agent", "--model", "gpt-5", "Fix" }, "cursor interactive with a model")
+list_equal(core.build_command("cursor", "interactive", ""), { "cursor-agent" }, "cursor interactive without a task")
 
 local bad, berr = core.build_command("unknown", "oneshot", "hi")
 equal(bad, nil, "unknown agent rejected")
-equal(berr:find("unsupported agent", 1, true) ~= nil, true, "unknown agent error")
+equal(berr, "unsupported agent: unknown (expected claude, codex, agy, pi, opencode or cursor)", "unknown agent error names every agent")
 
 local empty, eerr = core.build_command("codex", "oneshot", "")
 equal(empty, nil, "empty oneshot task rejected")
@@ -121,6 +125,7 @@ for a in pairs(core.supported_agents) do
 	equal(listed[a], true, "a supported agent is listed: " .. a)
 end
 equal(core.agents[1], "claude", "claude comes first")
+equal(core.agents[#core.agents], "cursor", "cursor comes last")
 equal(core.can_prompt("key"), true, "a key can prompt")
 equal(core.can_prompt("palette"), true, "the palette can prompt")
 equal(core.can_prompt("api"), false, "the CLI can't prompt")

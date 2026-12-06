@@ -140,10 +140,10 @@
 
 **Depends on:** Task 5
 
-- [ ] add `cursor` to `supported_agents`, the ordered agent list from Task 4 and the "expected …" error text
-- [ ] `build_command("cursor", …)`: oneshot `{ "cursor-agent", "-p", "--trust", ["--model", M,] task }`, interactive `{ "cursor-agent", ["--model", M,] [task] }`
-- [ ] write tests for both modes with and without a model, and the unsupported-agent message
-- [ ] run `rex do "$PWD/rex-hub/test.lua"` - must pass
+- [x] add `cursor` to `supported_agents`, the ordered agent list from Task 4 and the "expected …" error text
+- [x] `build_command("cursor", …)`: oneshot `{ "cursor-agent", "-p", "--trust", ["--model", M,] task }`, interactive `{ "cursor-agent", ["--model", M,] [task] }`
+- [x] write tests for both modes with and without a model, and the unsupported-agent message
+- [x] run `rex do "$PWD/rex-hub/test.lua"` - must pass
 
 ### Task 7: rex-flow waits instead of polling
 

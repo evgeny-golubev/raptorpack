@@ -7,9 +7,9 @@ local M = {}
 local home = os.getenv("HOME") or ""
 
 M.label_prefix = "Hub: "
-M.supported_agents = { claude = true, codex = true, agy = true, pi = true, opencode = true }
+M.supported_agents = { claude = true, codex = true, agy = true, pi = true, opencode = true, cursor = true }
 -- The same agents in the order the palette offers them.
-M.agents = { "claude", "codex", "agy", "pi", "opencode" }
+M.agents = { "claude", "codex", "agy", "pi", "opencode", "cursor" }
 
 --- Whether an action run this way can ask the person (rex.ui only answers there).
 function M.can_prompt(origin)
@@ -171,7 +171,7 @@ function M.build_command(agent, mode, task, model)
 	mode = mode or "oneshot"
 	task = tostring(task or "")
 	if not M.supported_agents[agent] then
-		return nil, "unsupported agent: " .. agent .. " (expected claude, codex, agy, pi or opencode)"
+		return nil, "unsupported agent: " .. agent .. " (expected claude, codex, agy, pi, opencode or cursor)"
 	end
 	if mode ~= "oneshot" and mode ~= "interactive" then
 		return nil, "unsupported mode: " .. tostring(mode) .. " (expected oneshot or interactive)"
@@ -253,6 +253,19 @@ function M.build_command(agent, mode, task, model)
 				argv[#argv + 1] = "--prompt"
 				argv[#argv + 1] = task
 			end
+		end
+	elseif agent == "cursor" then
+		argv = { "cursor-agent" }
+		if mode == "oneshot" then
+			argv[#argv + 1] = "-p"
+			argv[#argv + 1] = "--trust"
+		end
+		if model and model ~= "" then
+			argv[#argv + 1] = "--model"
+			argv[#argv + 1] = model
+		end
+		if task ~= "" then
+			argv[#argv + 1] = task
 		end
 	end
 	return argv
