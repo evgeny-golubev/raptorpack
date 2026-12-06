@@ -38,7 +38,7 @@ message, `hub_stop` picks the run, and
 | --- | --- | --- |
 | `hub_run` | `agent=claude\|codex\|agy\|pi\|opencode\|cursor` `task=...` `[mode=oneshot\|interactive]` `[cwd=...]` `[model=...]` `[wait=true\|false]` `[timeout=600]` `[readonly=true]` | Spawns the agent in a minimized floating layer in the same tab. Defaults to `mode=oneshot`: waits up to 25 s (Rex ends a `rex do` action at 30 s) and returns the answer, or `status: running` with the `id` and `block_id`: wait with `rex wait --for <dur> <block_id>`, then `hub_read`. A oneshot run is ended as `timeout` after `timeout` seconds (default 600). For `mode=interactive`, defaults to `wait=false`, has no time limit and stays open until stopped. `readonly=true` runs a Cursor oneshot with `--mode ask`, so it can't edit files |
 | `hub_send` | `id=...` `message=...` | Sends a follow-up message into an interactive Hub agent's pane |
-| `hub_read` | `id=...` `[lines=120]` | Reads the saved output (oneshot) or recent terminal screen (interactive) of a Hub agent |
+| `hub_read` | `id=...` `[lines=120]` | Reads the saved output (oneshot) or recent terminal screen (interactive) of a Hub agent. A oneshot answer over 32,000 bytes gives only its end, after a `…(truncated)…` line; the whole answer is the run's `result_file` (from `hub_status`) |
 | `hub_status` | `[id=...]` `[parent=...]` | Reports live status (`running`, `done`, `failed`, `stopped`, `timeout`) and layer state (`minimized`, `normal`, `closed`). While the float is open, `agent_state` is what the agent reports to Rex (such as `working` or `blocked`), with `kind` and `msg` when it says why |
 | `hub_toggle` | `[id=...]` `[open=true]` | Expands and focuses a minimized Hub float, or minimizes it back. `open=true` always expands and focuses it. Without `id`, toggles the newest active Hub agent in the current session |
 | `hub_stop` | `id=...` | Stops the Hub agent and closes its floating layer |
@@ -105,8 +105,9 @@ rex do hub_stop id=claude-1795598212-589599
 Each run keeps its files in `~/.config/rex/state/hub/`: `<id>.json` with the
 run's details, `<id>.md` with a oneshot run's answer (its standard output, which
 **View output** opens like an artifact), `<id>.err` with its errors, and
-`<id>.exit` with how the agent ended. Files of runs that ended more than 7 days
-ago are deleted when the next run starts.
+`<id>.exit` with how the agent ended. A oneshot run whose answer couldn't be
+saved ends as `failed`, even when the agent itself succeeded. Files of runs
+that ended more than 7 days ago are deleted when the next run starts.
 
 ## Skill
 

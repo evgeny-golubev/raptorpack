@@ -350,39 +350,62 @@ function M.save_run(dir, run)
 	return path
 end
 
---- Loads a run, merged with its exit record: the exit only fills in a run
---- still marked "running", so hub_run's "timeout" and hub_stop's "stopped" stay.
-function M.load_run(dir, id)
-	dir = dir or M.state_dir()
-	if not M.valid_id(id) then
-		return nil
-	end
-	local f = io.open(M.run_path(dir, id), "r")
+local function read_file(path)
+	local f = io.open(path, "r")
 	if not f then
 		return nil
 	end
 	local text = f:read("*a")
 	f:close()
+	return text
+end
+
+local function decode_run(text)
+	if not text then
+		return nil
+	end
 	local ok, data = pcall(rex.json.decode, text)
 	if not ok or type(data) ~= "table" then
 		return nil
 	end
-	local e = io.open(M.exit_path(dir, id), "r")
-	if e then
-		local status, code, finished = (e:read("*l") or ""):match("^(%a+) (%d+) (%d+)")
-		e:close()
-		if status then
-			if data.status == "running" then
-				data.status = status
-				data.finished = tonumber(finished)
-			end
-			if data.exit_code == nil then
-				data.exit_code = tonumber(code)
-			end
-			data.layer_state = "closed"
+	return data
+end
+
+--- An exit record's { status, code, finished }, or nil.
+local function parse_exit(text)
+	local status, code, finished = (text or ""):match("^(%a+) (%d+) (%d+)")
+	if status then
+		return { status = status, code = tonumber(code), finished = tonumber(finished) }
+	end
+end
+
+--- Merges the exit record into a run: it only fills in a run still marked
+--- "running", so hub_run's "timeout" and hub_stop's "stopped" stay.
+local function merge_exit(data, exit)
+	if exit then
+		if data.status == "running" then
+			data.status = exit.status
+			data.finished = exit.finished
 		end
+		if data.exit_code == nil then
+			data.exit_code = exit.code
+		end
+		data.layer_state = "closed"
 	end
 	return data
+end
+
+--- Loads a run, merged with its exit record.
+function M.load_run(dir, id)
+	dir = dir or M.state_dir()
+	if not M.valid_id(id) then
+		return nil
+	end
+	local data = decode_run(read_file(M.run_path(dir, id)))
+	if not data then
+		return nil
+	end
+	return merge_exit(data, parse_exit(read_file(M.exit_path(dir, id))))
 end
 
 --- Deletes the files of runs that ended more than `days` days ago.
@@ -399,38 +422,81 @@ function M.prune(dir, days)
 	end
 end
 
+local function copy(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local out = {}
+	for k, v in pairs(value) do
+		out[k] = copy(v)
+	end
+	return out
+end
+
+-- Per folder: file name -> { key, value }, the decoded run or exit record.
+-- save_run's rename gives a run file a new inode, so a rewrite within the
+-- same mtime tick and at the same size still changes the key.
+local cache = {}
+
+--- The folder's <id>.json and <id>.exit files, reading only changed ones.
+local function cached_files(dir)
+	local r = rex.exec({
+		"/bin/sh",
+		"-c",
+		'cd "$1" 2>/dev/null && exec /usr/bin/stat -f "%i %Fm %z %N" -- *.json *.exit 2>/dev/null',
+		"sh",
+		dir,
+	}, { timeout = 3 })
+	local old, new = cache[dir] or {}, {}
+	for key, name in ((r and r.stdout) or ""):gmatch("(%d+ [%d.]+ %d+) ([^\n]+)") do
+		local entry = old[name]
+		if not entry or entry.key ~= key then
+			local text = read_file(dir .. "/" .. name)
+			local value
+			if name:match("%.json$") then
+				value = decode_run(text)
+			else
+				value = parse_exit(text)
+			end
+			entry = { key = key, value = value }
+		end
+		new[name] = entry
+	end
+	cache[dir] = new
+	return new
+end
+
 --- Lists saved runs in `dir`, optionally filtered by `filter` ({ parent_block_id, session_id, status }).
 --- Sorted oldest first by `started`.
 function M.list_runs(dir, filter)
 	dir = dir or M.state_dir()
-	local r = rex and rex.exec and rex.exec({ "/bin/ls", "-1", dir }, { timeout = 3 })
-	if not r or not r.ok or not r.stdout or r.stdout == "" then
+	if not (rex and rex.exec) then
 		return {}
 	end
+	local files = cached_files(dir)
 	local runs = {}
-	for name in r.stdout:gmatch("[^\n]+") do
+	for name, entry in pairs(files) do
 		local id = name:match("^(.+)%.json$")
-		if id then
-			local run = M.load_run(dir, id)
-			if run then
-				local keep = true
-				if filter then
-					if filter.parent_block_id and run.parent_block_id ~= filter.parent_block_id then
-						keep = false
-					end
-					if filter.session_id and run.session_id ~= filter.session_id then
-						keep = false
-					end
-					if filter.window_id and run.window_id ~= filter.window_id then
-						keep = false
-					end
-					if filter.status and run.status ~= filter.status then
-						keep = false
-					end
+		if id and M.valid_id(id) and entry.value then
+			local exit = files[id .. ".exit"]
+			local run = merge_exit(copy(entry.value), exit and exit.value)
+			local keep = true
+			if filter then
+				if filter.parent_block_id and run.parent_block_id ~= filter.parent_block_id then
+					keep = false
 				end
-				if keep then
-					runs[#runs + 1] = run
+				if filter.session_id and run.session_id ~= filter.session_id then
+					keep = false
 				end
+				if filter.window_id and run.window_id ~= filter.window_id then
+					keep = false
+				end
+				if filter.status and run.status ~= filter.status then
+					keep = false
+				end
+			end
+			if keep then
+				runs[#runs + 1] = run
 			end
 		end
 	end

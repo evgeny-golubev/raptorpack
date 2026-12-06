@@ -150,6 +150,13 @@ run claimed 0 agent claimed
 check "timeout claimed first: exit record kept" 'grep -q "^timeout 124 " "$TMP/state/claimed.exit"'
 check "timeout claimed first: no done reported" '! grep -qF "state=done" "$TMP/claimed.term"'
 
+# A folder in the answer's place: tee can't save it.
+mkdir -p "$TMP/state/nosave.md"
+run nosave 0 agent
+check "answer not saved: exit code not 0" '[ "$code" -ne 0 ]'
+check "answer not saved: exit recorded as failed" 'grep -q "^failed [1-9][0-9]* " "$TMP/state/nosave.exit"'
+check "answer not saved: error reported to the terminal" 'grep -qF "${ESC}]7501;state=error:id=hub:app=rex-hub:msg=$LABEL_B64" "$TMP/nosave.term"'
+
 BROKEN=1
 run closed 0 agent
 unset BROKEN

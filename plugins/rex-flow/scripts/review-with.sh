@@ -179,12 +179,13 @@ run_hub() {
 	esac
 	id=$HUB_ID
 	HUB_ID=
-	rex do hub_read id="$id" >"$WORK/read" 2>/dev/null
-	"$JQ" -r '.output // empty' "$WORK/read" >"$WORK/hub-out" 2>/dev/null
 	case $status in
-	done) print_review "$WORK/hub-out" /dev/null ;;
+	# hub_read gives only the answer's tail, so the whole saved answer is read.
+	done) print_review "$("$JQ" -r '.result_file // empty' "$WORK/status" 2>/dev/null)" /dev/null ;;
 	timeout) fail "Hub run $id of $AGENT timed out after ${TIMEOUT}s" 4 ;;
 	esac
+	rex do hub_read id="$id" >"$WORK/read" 2>/dev/null
+	"$JQ" -r '.output // empty' "$WORK/read" >"$WORK/hub-out" 2>/dev/null
 	REASON=$(with_last "Hub run $id $status" "$WORK/hub-out")
 }
 

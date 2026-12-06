@@ -11,7 +11,7 @@ FAILED=0
 mkdir -p "$T/bin" "$T/nobin"
 printf 'Review the diff from git diff main...HEAD\n' >"$T/prompt"
 
-# Fake rex: FAKE_HUB=up|down, FAKE_RUN=ok|fail|noid|noblock, FAKE_FINAL=end
+# Fake rex: the run's saved answer is $FAKE_DIR/hub-out. FAKE_HUB=up|down, FAKE_RUN=ok|fail|noid|noblock, FAKE_FINAL=end
 # status, FAKE_LOST=number of first hub_status calls that fail,
 # FAKE_RUNNING=number of hub_status calls that still say running,
 # FAKE_WAIT=ok|timeout|closed|down|hang (rex wait exits 0, 1, 3, 4 or blocks
@@ -41,7 +41,7 @@ hub_status)
 	if [ "$n" -lt "${FAKE_RUNNING:-0}" ]; then
 		echo '{"id":"agy-1","status":"running"}'
 	else
-		printf '{"id":"agy-1","status":"%s"}\n' "${FAKE_FINAL:-done}"
+		printf '{"id":"agy-1","status":"%s","result_file":"%s"}\n' "${FAKE_FINAL:-done}" "$FAKE_DIR/hub-out"
 	fi
 	;;
 hub_run)
@@ -57,7 +57,7 @@ hub_run)
 	fi
 	;;
 hub_read)
-	/usr/bin/jq -n --arg o "$(cat "$FAKE_DIR/hub-out")" '{id:"agy-1",output:$o}'
+	/usr/bin/jq -n --arg o "$(tail -c 32000 "$FAKE_DIR/hub-out")" '{id:"agy-1",output:$o}'
 	;;
 hub_stop) echo '{"id":"agy-1","status":"stopped"}' ;;
 esac
@@ -121,6 +121,22 @@ check "Hub waits on the run's block, then checks its status once" \
 	'log_has "^wait --for 40s block-9$" rex && [ "$(grep -c "hub_status id=agy-1" "$T/state/rex.log")" -eq 1 ]'
 check "hub_run gets the working dir, wait=false and the timeout" \
 	'log_has "cwd=$T/state wait=false timeout=30$" rex'
+check "a done Hub review is read from its saved answer, not hub_read" '! log_has hub_read rex'
+
+reset
+export REX_BLOCK=block:1
+{
+	echo 'MAJOR a.go:3 — first finding — fix'
+	i=0
+	while [ $i -lt 700 ]; do
+		echo "MINOR b.go:$i — filler finding that makes the review long — fix"
+		i=$((i + 1))
+	done
+	echo 'MINOR z.go:9 — last finding — fix'
+} >"$T/state/hub-out"
+run_case auto
+check "a long Hub review is printed whole" \
+	'[ $RC -eq 0 ] && cmp -s "$T/state/stdout" "$T/state/hub-out"'
 
 reset
 export REX_BLOCK=block:1

@@ -41,7 +41,7 @@ rex wait --for 5m BLOCK_ID
 rex do hub_read id=RUN_ID
 ```
 
-For a oneshot run, `rex wait --for <dur> <block_id>` (the `block_id` from `hub_run`) returns when the agent ends, then `hub_read` the output. Don't poll `hub_status` in a loop. `rex wait` exits 0 or the agent's exit code when it ends, 1 on timeout too, 3 when the run already ended (the block is gone) and 4 when Rex is unreachable, so check `rex do hub_status id=RUN_ID` when it isn't 0, and wait again while it says `running`. Interactive runs don't end on their own: read them with `hub_read` as below.
+For a oneshot run, `rex wait --for <dur> <block_id>` (the `block_id` from `hub_run`) returns when the agent ends, then `hub_read` the output. Don't poll `hub_status` in a loop. `rex wait` exits 0 or the agent's exit code when it ends, 1 on timeout too, 3 when the run already ended (the block is gone) and 4 when Rex is unreachable, so check `rex do hub_status id=RUN_ID` when it isn't 0, and wait again while it says `running`. `hub_read` gives only the last 32,000 bytes of a longer answer (it starts with `…(truncated)…`); read the whole answer from the `result_file` path in `hub_status`. Interactive runs don't end on their own: read them with `hub_read` as below.
 
 Interactive multi-turn session (starts minimized, stays open):
 

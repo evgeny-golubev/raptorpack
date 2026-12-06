@@ -126,7 +126,13 @@ status working
 if [ "$MODE" = "oneshot" ]; then
 	(
 		"$@" 2> >(tee "$ERR_FILE" >&2) | tee "$OUT_FILE"
-		exit "${PIPESTATUS[0]}"
+		codes=("${PIPESTATUS[@]}")
+		# A tee that couldn't save the answer fails the run; one killed by
+		# SIGPIPE (141) only lost the terminal, as a closed float does.
+		if [ "${codes[0]}" -eq 0 ] && [ "${codes[1]}" -ne 0 ] && [ "${codes[1]}" -ne 141 ]; then
+			exit "${codes[1]}"
+		fi
+		exit "${codes[0]}"
 	) <&0 &
 else
 	"$@" <&0 &

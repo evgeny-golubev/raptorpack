@@ -242,6 +242,44 @@ f:write("done 0 300\n")
 f:close()
 equal(finish_of(core.load_run(tmp, "pi-3")), "true|false", "a run ended by its exit record marks")
 
+-- list_runs reads a run's files again only when they change.
+local function listed(id)
+	for _, run in ipairs(core.list_runs(tmp)) do
+		if run.id == id then
+			return run
+		end
+	end
+end
+core.save_run(tmp, { id = "cache-1", task = "t1", started = 400, status = "running" })
+equal(listed("cache-1").task, "t1", "a new run is listed")
+local real_open, opened = io.open, 0
+io.open = function(...)
+	opened = opened + 1
+	return real_open(...)
+end
+core.list_runs(tmp)
+local unchanged_opens = opened
+core.save_run(tmp, { id = "cache-1", task = "t1", started = 400, status = "running" })
+opened = 0
+core.list_runs(tmp)
+io.open = real_open
+equal(unchanged_opens, 0, "unchanged files aren't read again")
+equal(opened > 0, true, "a saved run is read again")
+listed("cache-1").task = "changed by a caller"
+equal(listed("cache-1").task, "t1", "a caller's change doesn't reach the cache")
+core.save_run(tmp, { id = "cache-1", task = "t2", started = 400, status = "running" })
+equal(listed("cache-1").task, "t2", "a rewrite of the same size in the same second is read again")
+equal(listed("cache-1").status, "running", "no exit record yet")
+f = assert(io.open(core.exit_path(tmp, "cache-1"), "w"))
+f:write("done 0 500\n")
+f:close()
+equal(listed("cache-1").status, "done", "a new exit record is read")
+equal(listed("cache-1").exit_code, 0, "with its exit code")
+equal(listed("agy-2").status, "failed", "a listed run is merged with its exit record")
+os.remove(core.run_path(tmp, "cache-1"))
+equal(listed("cache-1"), nil, "a removed run disappears")
+os.remove(core.exit_path(tmp, "cache-1"))
+
 -- Pruning
 core.save_run(tmp, { id = "old-1", started = 1, finished = 2, status = "done" })
 core.save_run(tmp, { id = "old-2", started = 1, status = "running" })

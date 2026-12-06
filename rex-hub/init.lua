@@ -166,13 +166,21 @@ local function queue_client(name, args)
 	end
 end
 
+--- Saves `run`, or raises `name`'s error when it can't.
+local function save(name, dir, run)
+	local ok, err = core.save_run(dir, run)
+	if not ok then
+		error(name .. ": could not save run " .. tostring(run.id) .. ": " .. tostring(err), 0)
+	end
+end
+
 --- The first time a run is seen ended, saves that and marks the parent tab.
 local function settle(dir, run)
 	local finish = core.on_finish(run)
 	if not finish then
 		return
 	end
-	core.save_run(dir, run)
+	save("hub", dir, run)
 	if finish.unread then
 		queue_client("client.tab.unread", { block_id = run.parent_block_id, unread = true })
 	end
@@ -203,7 +211,7 @@ local function refresh_run(run)
 		if fresh.status == "running" then
 			fresh.status = "stopped"
 			fresh.finished = fresh.finished or os.time()
-			core.save_run(dir, fresh)
+			save("hub", dir, fresh)
 		end
 		settle(dir, fresh)
 	end
@@ -355,7 +363,7 @@ rex.action({
 			status = "running",
 			layer_state = "minimized",
 		}
-		core.save_run(dir, run)
+		save("hub_run", dir, run)
 
 		-- No `shell = "none"`: the command needs the login shell's PATH (e.g. ~/.local/bin/agy).
 		local created, cerr = rex.call("session.new_layer", {
@@ -380,8 +388,12 @@ rex.action({
 			run.finished = os.time()
 			-- The error reaches the caller; no tab mark needed.
 			run.finish_seen = true
-			core.save_run(dir, run)
-			error("hub_run: could not open floating layer: " .. tostring(cerr), 0)
+			local saved, serr = core.save_run(dir, run)
+			local msg = "hub_run: could not open floating layer: " .. tostring(cerr)
+			if not saved then
+				msg = msg .. "; could not save run " .. id .. ": " .. tostring(serr)
+			end
+			error(msg, 0)
 		end
 
 		local layer_id = created.layer_id
@@ -408,7 +420,18 @@ rex.action({
 		end
 		run.layer_id = layer_id
 		run.child_block_id = child_block_id
-		core.save_run(dir, run)
+		local saved, serr = core.save_run(dir, run)
+		if not saved then
+			-- Nothing could find or stop the float without its saved layer_id.
+			local msg = "hub_run: could not save run " .. id .. ": " .. tostring(serr)
+			if run.layer_state ~= "closed" then
+				local closed, cerr = rex.call("session.close_layer", { session_id = session_id, layer_id = layer_id })
+				if not closed then
+					msg = msg .. "; could not close its float either: " .. tostring(cerr)
+				end
+			end
+			error(msg, 0)
+		end
 		settle(dir, run)
 
 		local should_wait = args.wait
@@ -637,7 +660,7 @@ rex.action({
 		-- The wrapper may have exited (and closed the float) meanwhile.
 		if run.layer_state ~= "closed" then
 			run.layer_state = target
-			core.save_run(dir, run)
+			save("hub_toggle", dir, run)
 		end
 		return { id = run.id, layer_state = run.layer_state }
 	end,
@@ -669,14 +692,15 @@ rex.action({
 			error("hub_stop: unknown run id: " .. tostring(id), 0)
 		end
 		-- Record the stop before closing: the wrapper's hang-up trap keeps it.
-		local focus_back = false
+		local focus_back, stop_err = false, nil
 		local was = run.status == "running" and { status = run.status, finished = run.finished, finish_seen = run.finish_seen }
 		if was then
 			run.status = "stopped"
 			run.finished = os.time()
 			local finish = core.on_finish(run)
 			focus_back = finish and finish.focus_back
-			core.save_run(dir, run)
+			-- A failed save still closes the float; the error is raised after.
+			stop_err = select(2, core.save_run(dir, run))
 		end
 		if run.layer_id and run.session_id and run.layer_state ~= "closed" then
 			local before = focus_back and session_view(run.session_id)
@@ -691,11 +715,15 @@ rex.action({
 			if not closed and refresh_run(run).layer_state ~= "closed" then
 				-- The agent still runs, so the stop is taken back.
 				local fresh = core.load_run(dir, id)
+				local msg = "hub_stop: could not close the agent's float: " .. tostring(cerr)
 				if was and fresh and fresh.status == "stopped" then
 					fresh.status, fresh.finished, fresh.finish_seen = was.status, was.finished, was.finish_seen
-					core.save_run(dir, fresh)
+					local saved, serr = core.save_run(dir, fresh)
+					if not saved then
+						msg = msg .. "; could not take back its stopped status: " .. tostring(serr)
+					end
 				end
-				error("hub_stop: could not close the agent's float: " .. tostring(cerr), 0)
+				error(msg, 0)
 			end
 			if had_focus then
 				-- Rex may already have moved focus back to the parent itself.
@@ -711,7 +739,10 @@ rex.action({
 		end
 		run = core.load_run(dir, id) or run
 		run.layer_state = "closed"
-		core.save_run(dir, run)
+		local saved, serr = core.save_run(dir, run)
+		if stop_err or not saved then
+			error("hub_stop: could not save run " .. id .. ": " .. tostring(stop_err or serr), 0)
+		end
 		return { id = run.id, status = run.status, layer_state = "closed" }
 	end,
 })
