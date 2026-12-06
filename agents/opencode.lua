@@ -140,7 +140,10 @@ return function(U)
 			local data = tostring(part.data or "{}")
 			-- The part's type is a column of its own, and may be left out of its data.
 			if part.type and not data:find('^{"type":') then
-				data = '{"type":' .. rex.json.encode(tostring(part.type)) .. (data == "{}" and "}" or ("," .. data:sub(2)))
+				-- Kept out of the concat chain: Rex's Lua drops a parenthesized
+				-- `a and b or (c .. d)` at the end of one.
+				local rest = data == "{}" and "}" or ("," .. data:sub(2))
+				data = '{"type":' .. rex.json.encode(tostring(part.type)) .. rest
 			end
 			out[#out + 1] = data
 		end

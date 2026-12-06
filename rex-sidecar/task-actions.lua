@@ -38,9 +38,13 @@ local function run(name, args)
 	elseif r.code == 3 then
 		error("Sign-in needed: press L in the " .. tab .. " tab.", 0)
 	elseif r.code == 4 then
-		error(providers.names[name] .. " is not set up: " .. ((r.stderr or ""):match("[^\n]+") or "see the " .. tab .. " tab."), 0)
+		-- The reasons are kept out of the concat chains: Rex's Lua garbles a
+		-- trailing `(a or b .. c)` in one.
+		local how = (r.stderr or ""):match("[^\n]+") or ("see the " .. tab .. " tab.")
+		error(providers.names[name] .. " is not set up: " .. how, 0)
 	elseif not r.ok then
-		error(providers.names[name] .. " failed: " .. (((r.stdout or "") .. (r.stderr or "")):match("[^\n]+") or "no output"), 0)
+		local why = ((r.stdout or "") .. (r.stderr or "")):match("[^\n]+") or "no output"
+		error(providers.names[name] .. " failed: " .. why, 0)
 	end
 	local ok, value = pcall(rex.json.decode, r.stdout)
 	return ok and value or r.stdout

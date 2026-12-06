@@ -221,9 +221,12 @@ function D.card(r, w, opts)
 		if e then
 			left = left .. "  " .. sidecar.cells(e / 5, 5, theme.accent, "▮", "▯", theme.gradient) .. " " .. c.bold .. r.effort .. c.reset
 		end
-		local right = c.dim .. "ctx " .. c.reset .. (r.used
+		-- Kept out of the concat chain: Rex's Lua garbles a trailing
+		-- `(a and b .. c or d)` in one.
+		local used = r.used
 			and (sidecar.cells(r.used / 100, 8, sidecar.level_colour(r.used)) .. " " .. c.bold .. math.floor(r.used + 0.5) .. "%" .. c.reset)
-			or (c.dim .. "-" .. c.reset))
+			or (c.dim .. "-" .. c.reset)
+		local right = c.dim .. "ctx " .. c.reset .. used
 		out[#out + 1] = spread(left, right, n)
 		local folder = r.cwd and (theme.clock .. "⌂ " .. c.reset .. sidecar.short_path(r.cwd)) or ""
 		out[#out + 1] = spread(folder, c.dim .. place(r, all) .. c.reset, n)
