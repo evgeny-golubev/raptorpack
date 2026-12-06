@@ -367,6 +367,8 @@ local panel_base = real.exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "") .. "/"
 REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = true, panel_base
 local P = dofile(dir .. "panel.lua")
 REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = nil, nil
+-- Run inside a Rex pane, the panel would take that pane's size; keep it 80x24.
+P.panel.block_id, P.panel.cols, P.panel.rows = nil, 80, 24
 P.load_plugins(dir .. "tabs/")
 local C, A = P.plugins.Changes.tab, P.plugins.Artifacts.tab
 
