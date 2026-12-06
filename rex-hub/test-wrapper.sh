@@ -45,15 +45,37 @@ check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
 
 # The watchdog ends the wrapper's whole process group, so each run gets its own.
 set -m
+# WORK sets the work dir; BROKEN=1 runs with stdout a pipe nobody reads, as
+# for a terminal that went away; HUP=1 hangs up the wrapper once the agent
+# has started.
 run() {
 	run_id=$1
 	timeout=$2
 	shift 2
 	rm -f "$REX_LOG" "$TOKEN_FILE"
-	"$WRAPPER" "$TMP/state" "$run_id" oneshot "$TMP" "$timeout" "$LABEL" -- "$@" \
-		</dev/null >"$TMP/$run_id.term" 2>/dev/null &
-	wait $!
+	if [ "${BROKEN:-0}" = 1 ]; then
+		rm -f "$TMP/fifo"
+		mkfifo "$TMP/fifo"
+		: <"$TMP/fifo" &
+		"$WRAPPER" "$TMP/state" "$run_id" oneshot "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
+			</dev/null >"$TMP/fifo" 2>/dev/null &
+	else
+		"$WRAPPER" "$TMP/state" "$run_id" oneshot "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
+			</dev/null >"$TMP/$run_id.term" 2>/dev/null &
+	fi
+	pid=$!
+	if [ "${HUP:-0}" = 1 ]; then
+		n=0
+		while [ ! -s "$TOKEN_FILE" ] && [ "$n" -lt 50 ]; do
+			sleep 0.1
+			n=$((n + 1))
+		done
+		kill -HUP "$pid"
+	fi
+	wait "$pid"
 	code=$?
+	# What the wrapper left behind (a hung-up agent) goes with its group.
+	kill -KILL -- "-$pid" 2>/dev/null || true
 }
 
 working="${ESC}]7501;state=working:id=hub:app=rex-hub:msg=$LABEL_B64"
@@ -83,6 +105,28 @@ check "timeout: no status in the saved answer" '! grep -q 7501 "$TMP/state/slow.
 check "timeout: hub_status poked" 'grep -qx "do hub_status id=slow" "$REX_LOG"'
 # The watchdog sends the last KILL two seconds after the timeout.
 sleep 3
+
+WORK="$TMP/missing"
+run nowork 0 agent
+unset WORK
+check "no work dir: exit code 1" '[ "$code" -eq 1 ]'
+check "no work dir: exit recorded as failed" 'grep -q "^failed 1 " "$TMP/state/nowork.exit"'
+check "no work dir: error reported to the terminal" 'grep -qF "${ESC}]7501;state=error:id=hub:app=rex-hub:msg=$LABEL_B64" "$TMP/nowork.term"'
+check "no work dir: hub_status poked" '[ "$(cat "$REX_LOG")" = "do hub_status id=nowork" ]'
+
+HUP=1
+run hup 0 agent hang
+unset HUP
+check "hang-up: exit code 129" '[ "$code" -eq 129 ]'
+check "hang-up: exit recorded as stopped" 'grep -q "^stopped 129 " "$TMP/state/hup.exit"'
+check "hang-up: hub_status poked" 'grep -qx "do hub_status id=hup" "$REX_LOG"'
+
+BROKEN=1
+run closed 0 agent
+unset BROKEN
+check "closed terminal: exit code 0" '[ "$code" -eq 0 ]'
+check "closed terminal: exit recorded as done" 'grep -q "^done 0 " "$TMP/state/closed.exit"'
+check "closed terminal: answer saved" '[ "$(cat "$TMP/state/closed.md")" = "the answer" ]'
 
 if [ "$failures" -gt 0 ]; then
 	printf '%s check(s) failed\n' "$failures"
