@@ -268,9 +268,20 @@ end
 
 --- The sidecar pane of `agent` in a layout, or nil: the first pane after
 --- the nearest split that has the agent before it, when `is_sidecar` says
---- it is one. Either pane may have been split again since it opened.
-function M.sidecar_of(node, agent, is_sidecar)
+--- it is one. Either pane may have been split again since it opened. When
+--- `is_agent` finds another agent before `agent` on that side, the sidecar
+--- is that agent's.
+function M.sidecar_of(node, agent, is_sidecar, is_agent)
 	local found
+	local function first_agent(n)
+		if not n then
+			return nil
+		end
+		if not n.split then
+			return is_agent(n.block_id) and n.block_id or nil
+		end
+		return first_agent(n.split.before) or first_agent(n.split.after)
+	end
 	local function walk(n)
 		if not n then
 			return false
@@ -279,7 +290,7 @@ function M.sidecar_of(node, agent, is_sidecar)
 			return n.block_id == agent
 		end
 		if walk(n.split.before) then
-			local first = found == nil and first_leaf(n.split.after)
+			local first = found == nil and first_agent(n.split.before) == agent and first_leaf(n.split.after)
 			if first and is_sidecar(first) then
 				found = first
 			end

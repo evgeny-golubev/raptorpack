@@ -161,6 +161,8 @@ rex.action({
 		end
 		local shown = settings.sidecar_of(layout, agent, function(id)
 			return is_sidecar(labels[id])
+		end, function(id)
+			return id == agent or agents.in_process(rex.block.call(terminal, "process", { session_id = ctx.session_id, block_id = id })) ~= nil
 		end)
 		if shown then
 			close_block(ctx, shown)
