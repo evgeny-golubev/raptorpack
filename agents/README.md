@@ -359,23 +359,34 @@ as a SQLite file, `~/.cursor/chats/<md5 of the folder>/<chat>/store.db`.
 
 **Finding a pane's chat.** The chat named with `--resume <chat>` on the
 command line wins. Otherwise it's the newest chat in the pane's folder that
-was created since this `cursor-agent` started and that no other Cursor pane
-in the folder holds. Cursor only creates the chat with your first prompt, so a
+was created since this `cursor-agent` started, isn't a subagent's and that no
+other Cursor pane in the folder holds. Cursor only creates the chat with your first prompt, so a
 new pane has no session until then.
 
 **What the sidecar reads.** The chat's `meta` row gives its name and last
 model; its root blob lists the messages in order. The adapter copies them to
 `~/.config/rex/state/cursor/<chat>.jsonl`, one JSON message per line, again
-whenever the chat changes. Copies untouched for 30 days are deleted.
+whenever the chat changes. Each line gets the message's id (`rexId`) and, for
+a message that came after the first copy, the time a copy first saw it
+(`rexAt`). Copies untouched for 30 days are deleted.
 
 - Your prompts are the text inside `<user_query>`; the `<user_info>` preamble
   Cursor adds to the first message is skipped.
 - `Shell` calls count as commands. `Write`, `Edit`, `StrReplace`, `MultiEdit`
   and `Delete` count as edits; Cursor logs no line numbers.
-- Messages have no timestamps, so turns have no length.
+- Cursor keeps no message times. A turn starts at the `<timestamp>` Cursor
+  puts in each prompt and ends at an answer with no tool calls. Its length
+  shows only when that answer has a `rexAt`, so turns that ended before the
+  sidecar first copied the chat have none.
+- A subagent is a chat of its own in the same folder whose `meta` names the
+  parent chat (`subagentInfo`). It is finished once its chat ends with an
+  answer, or once the parent has the Task call's result. Cursor saves the
+  parent's Task call, with the subagent's description, only when every
+  subagent of that step is done.
+- The model shows as Cursor names it, and `auto-*` as Auto.
 
 **What a Cursor pane doesn't show:** GATE, PROCESSES, background job crabs,
-subagents, effort, context % and usage limits. A Cursor crab wears the robot
+effort, context % and usage limits. A Cursor crab wears the robot
 outfit.
 
 Cursor doesn't document this format; the adapter follows the CLI version

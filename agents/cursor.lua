@@ -6,10 +6,12 @@
 -- JSON. A pane's chat is:
 --   1. the one named with --resume on its command line;
 --   2. else the folder's newest chat created since this cursor-agent started
---      that another live pane doesn't hold.
+--      that isn't a subagent's (meta subagentInfo) and another live pane
+--      doesn't hold.
 -- The sidecar reads transcripts from JSONL files, so the chat's messages are
 -- copied in order to ~/.config/rex/state/cursor/<chatId>.jsonl, again
--- whenever the chat's root blob changes; see M.sync.
+-- whenever the chat's root blob changes, each with a rexId and, when known,
+-- a rexAt time; see M.sync.
 return function(U)
 	local M = {
 		id = "cursor",
@@ -127,22 +129,43 @@ return function(U)
 				data[row.id] = row.data
 			end
 		end
+		-- Each line starts with its message's id and, for a message that came
+		-- after the first copy, when a copy first saw it: Cursor keeps no times.
+		local seen, old = {}, io.open(path, "rb")
+		if old then
+			for line in old:lines() do
+				local mid, at = line:match('^{"rexId":"(%x+)","rexAt":(%d+),')
+				if mid then
+					seen[mid] = tonumber(at)
+				else
+					mid = line:match('^{"rexId":"(%x+)",')
+					if mid then
+						seen[mid] = false
+					end
+				end
+			end
+			old:close()
+		end
+		-- A copy in the older format, with no ids, counts as no copy.
+		local stamp = next(seen) and tostring(os.time())
 		local lines = {}
 		for _, mid in ipairs(ids) do
 			local text = data[mid]
 			if text == nil then
 				-- A message not in the store yet: the last full copy stays
 				-- until the next look.
-				local old = io.open(path, "rb")
-				if old then
-					old:close()
-					return path
-				end
-				return nil
+				return old and path or nil
 			end
 			if type(text) == "string" and text:find("^%s*{") then
+				local at = seen[mid]
+				if at == nil then
+					at = stamp
+				end
 				-- Raw newlines in JSON can only be whitespace between tokens.
-				lines[#lines + 1] = (text:gsub("[\r\n]", " "))
+				local body = text:gsub("[\r\n]", " "):gsub("^%s*{%s*", "")
+				if not body:find("^}") then
+					lines[#lines + 1] = '{"rexId":"' .. mid .. '",' .. (at and ('"rexAt":' .. at .. ",") or "") .. body
+				end
 			end
 		end
 		local state = M.state_dir()
@@ -248,7 +271,8 @@ return function(U)
 				local created = m and tonumber(m.createdAt)
 				local id = U.basename(d)
 				-- The ID names a file and is typed into a shell on restore.
-				if id:match("^%w[%w%-]*$") and created and created / 1000 >= started - start_slack then
+				-- A subagent's chat sits beside its parent's.
+				if id:match("^%w[%w%-]*$") and created and created / 1000 >= started - start_slack and not m.subagentInfo then
 					choices = choices + 1
 					if (not best or created > best.created) and free(id, pane.pid, started) then
 						best = { id = id, dir = d, meta = m, created = created }
@@ -272,7 +296,7 @@ return function(U)
 					name = meta.name,
 					started = started,
 					model = meta.lastUsedModel,
-					model_label = meta.lastUsedModel,
+					model_label = M.model_label(meta.lastUsedModel),
 					status = { limits = {} },
 				}
 			end
@@ -281,9 +305,106 @@ return function(U)
 		return sess
 	end
 
-	--- Cursor's CLI shows no subagents.
-	function M.subagents()
-		return {}
+	--- "Auto" for Cursor's auto-* picks, else the model as Cursor names it.
+	function M.model_label(model)
+		if type(model) ~= "string" then
+			return nil
+		end
+		return model:match("^auto") and "Auto" or model
+	end
+
+	--- The Task call `call_id` in a parent's copy and whether its result is
+	--- there.
+	local function task_call(path, call_id)
+		local f = io.open(path, "rb")
+		if not f then
+			return nil, false
+		end
+		local args, done = nil, false
+		local needle = '"toolCallId":"' .. call_id .. '"'
+		for line in f:lines() do
+			if line:find(needle, 1, true) then
+				local ok, r = pcall(rex.json.decode, line)
+				for _, part in ipairs(ok and type(r) == "table" and type(r.content) == "table" and r.content or {}) do
+					if type(part) == "table" and part.toolCallId == call_id then
+						if part.type == "tool-call" and type(part.args) == "table" then
+							args = part.args
+						elseif part.type == "tool-result" then
+							done = true
+						end
+					end
+				end
+			end
+		end
+		f:close()
+		return args, done
+	end
+
+	--- Whether a copy ends with an answer that calls no tools.
+	local function answered(path)
+		local f = path and io.open(path, "rb")
+		if not f then
+			return false
+		end
+		local last
+		for line in f:lines() do
+			if line:find("%S") then
+				last = line
+			end
+		end
+		f:close()
+		local ok, r = pcall(rex.json.decode, last or "")
+		if not (ok and type(r) == "table" and r.role == "assistant") then
+			return false
+		end
+		if type(r.content) == "string" then
+			return r.content:find("%S") ~= nil
+		end
+		local text = false
+		for _, part in ipairs(type(r.content) == "table" and r.content or {}) do
+			if type(part) == "table" and part.type == "tool-call" then
+				return false
+			end
+			text = text or (type(part) == "table" and part.type == "text" and tostring(part.text or ""):find("%S") ~= nil)
+		end
+		return text
+	end
+
+	--- The subagents a chat started: chats in its folder whose meta names it
+	--- as their parent. One is finished once its copy ends with an answer or
+	--- the parent has the Task call's result; Cursor saves the parent's call
+	--- only then, so the description comes late. Cursor may remove a
+	--- finished subagent's chat.
+	function M.subagents(sess, _, done)
+		local folder = sess and sess.cwd and M.folder(sess.cwd)
+		if not folder then
+			return {}
+		end
+		done = done or {}
+		local out = {}
+		for _, d in ipairs(recent(folder, (sess.started or os.time()) - start_slack)) do
+			local id = U.basename(d)
+			local m = id:match("^%w[%w%-]*$") and M.meta(d .. "/store.db")
+			local info = m and type(m.subagentInfo) == "table" and m.subagentInfo
+			if info and info.parentAgentId == sess.id then
+				local args, finished = task_call(sess.transcript, tostring(info.toolCallId or ""))
+				local transcript = done[id] and (M.state_dir() .. "/" .. id .. ".jsonl") or M.sync(id, d, m.latestRootBlobId)
+				finished = finished or answered(transcript)
+				out[#out + 1] = {
+					id = id,
+					transcript = transcript,
+					type = info.typeName,
+					description = args and args.description or nil,
+					finished = finished,
+					running = not finished,
+					started = tonumber(m.createdAt) and m.createdAt / 1000 or nil,
+				}
+			end
+		end
+		table.sort(out, function(a, b)
+			return (a.started or 0) < (b.started or 0)
+		end)
+		return out
 	end
 
 	return M

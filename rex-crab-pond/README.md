@@ -88,7 +88,8 @@ An OpenCode crab is dressed by its model's variant (high, low)
 as a Codex is. Its subagents, OpenCode's child sessions, get lighter crabs.
 
 A Cursor (`cursor-agent`) crab is named after its chat and shows its model.
-Cursor reports no effort, so it wears the robot outfit. It has no subagents.
+Cursor reports no effort, so it wears the robot outfit. Its subagents, chats
+of their own, get lighter crabs.
 
 Agents are found by program name, in any case: `claude`, `Claude` and
 `CLAUDE` all count. The details come from [`../agents/`](../agents/README.md).

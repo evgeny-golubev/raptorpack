@@ -422,7 +422,7 @@ local ok, err = pcall(function()
 	end
 	--- A chat in `cwd`'s folder with these messages; returns its folder,
 	--- the database and a function that adds a message.
-	local function chat(cwd, id, created, messages, root_hex)
+	local function chat(cwd, id, created, messages, root_hex, extra)
 		local cdir = cursor.folder(cwd) .. "/" .. id
 		real_exec({ "mkdir", "-p", cdir })
 		local db = cdir .. "/store.db"
@@ -435,7 +435,11 @@ local ok, err = pcall(function()
 		local function set_root()
 			root = blob_id()
 			local body = root_hex or ("0a20" .. table.concat(ids, "0a20") .. "4a036162635001")
-			local meta = rex.json.encode({ agentId = id, latestRootBlobId = root, name = "Chat " .. id, createdAt = created * 1000, lastUsedModel = "gpt-test" })
+			local m = { agentId = id, latestRootBlobId = root, name = "Chat " .. id, createdAt = created * 1000, lastUsedModel = "gpt-test" }
+			for k, v in pairs(extra or {}) do
+				m[k] = v
+			end
+			local meta = rex.json.encode(m)
 			return "INSERT OR REPLACE INTO blobs VALUES ('" .. root .. "', X'" .. body .. "'); INSERT OR REPLACE INTO meta VALUES ('0', '" .. hex(meta) .. "');"
 		end
 		sql[#sql + 1] = set_root()
@@ -470,9 +474,11 @@ local ok, err = pcall(function()
 	equal(#got, 4, "every message")
 	equal(got[1].role .. " " .. got[2].role .. " " .. got[3].role .. " " .. got[4].role, "system user user assistant", "in root order")
 	equal(got[3].content[1].text, "<user_query>\nCafé ─ fix</user_query>", "text kept whole")
+	equal(type(got[1].rexId) == "string" and got[4].rexAt, nil, "the first copy's messages have ids but no time")
 	add('{"role":"user","content":"more"}')
 	got = roles(cursor.session({ pid = 81, cwd = "/src/cu" }).transcript)
 	equal(#got .. " " .. got[5].content, "5 more", "copied again once the chat changed")
+	equal(math.abs(got[5].rexAt - os.time()) <= 5 and got[4].rexAt, nil, "a later message has the time it was first seen")
 	-- A root listing a message not in the store yet keeps the last copy, and
 	-- is copied again once the message is there.
 	local cu_db = cursor.folder("/src/cu") .. "/new-chat/store.db"
@@ -530,7 +536,36 @@ local ok, err = pcall(function()
 	etime_of[97] = "00:20"
 	chat("/src/odd", "x;touch y", now - 10, { '{"role":"user","content":"a"}' })
 	equal(cursor.session({ pid = 97, cwd = "/src/odd" }), nil, "an odd chat folder name")
-	equal(#cursor.subagents(), 0, "no subagents")
+	equal(#cursor.subagents(), 0, "no session, no subagents")
+	equal(cursor.model_label("auto-smart") .. " " .. cursor.model_label("gpt-5"), "Auto gpt-5", "model labels")
+
+	-- A subagent's chat is newer than its parent's but isn't a pane's chat; it
+	-- is listed as the parent's subagent, finished once the parent has the result.
+	etime_of[98] = "01:00"
+	local task = '{"role":"assistant","content":[{"type":"tool-call","toolCallId":"t1","toolName":"Task","args":{"description":"Check hub","prompt":"p"}}]}'
+	local add_parent = chat("/src/sub", "parent", now - 30, { '{"role":"user","content":"<user_query>go</user_query>"}', task })
+	chat("/src/sub", "child", now - 10, { '{"role":"user","content":"<user_query>check</user_query>"}' }, nil,
+		{ subagentInfo = { parentAgentId = "parent", toolCallId = "t1", typeName = "generalPurpose" } })
+	chat("/src/sub", "other", now - 10, { '{"role":"user","content":"x"}' }, nil, { subagentInfo = { parentAgentId = "someone" } })
+	local ps = cursor.session({ pid = 98, cwd = "/src/sub" })
+	equal(ps and ps.id, "parent", "a subagent's chat isn't a pane's")
+	local subs = cursor.subagents(ps, now, {})
+	equal(#subs, 1, "only its own subagents")
+	equal(subs[1].id .. " " .. subs[1].type .. " " .. subs[1].description, "child generalPurpose Check hub", "the subagent")
+	equal(tostring(subs[1].running) .. " " .. tostring(roles(subs[1].transcript)[1].role), "true user", "running, with its copy")
+	add_parent('{"role":"tool","content":[{"type":"tool-result","toolCallId":"t1","toolName":"Task","result":"ok"}]}')
+	ps = cursor.session({ pid = 98, cwd = "/src/sub" })
+	equal(cursor.subagents(ps, now, {})[1].finished, true, "finished once the parent has the result")
+	local add_kid = chat("/src/sub2", "kid", now - 10, { '{"role":"user","content":"<user_query>check</user_query>"}' }, nil,
+		{ subagentInfo = { parentAgentId = "parent2", toolCallId = "t2" } })
+	chat("/src/sub2", "parent2", now - 30, { '{"role":"user","content":"<user_query>go</user_query>"}' })
+	etime_of[99] = "01:00"
+	args_of[99] = "cursor-agent --resume parent2"
+	local ps2 = cursor.session({ pid = 99, cwd = "/src/sub2" })
+	add_kid('{"role":"assistant","content":[{"type":"text","text":"Looking"},{"type":"tool-call","toolCallId":"x","toolName":"Read","args":{}}]}')
+	equal(cursor.subagents(ps2, now, {})[1].finished, false, "a subagent still calling tools")
+	add_kid('{"role":"assistant","content":[{"type":"text","text":"All good."}]}')
+	equal(cursor.subagents(ps2, now, {})[1].finished, true, "finished once its own chat ends with an answer")
 	cursor.cache_ttl = 3
 	U.home = real_home
 
