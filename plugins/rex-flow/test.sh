@@ -285,6 +285,13 @@ check "an interrupt during the wait stops the Hub run" '[ $RC -eq 130 ] && log_h
 check "an interrupt during the wait kills the waiter" '[ -n "$waiter" ] && ! kill -0 "$waiter" 2>/dev/null'
 [ -n "$waiter" ] && kill "$waiter" 2>/dev/null
 
+for bad in 10m 08; do
+	reset
+	export REX_BLOCK=block:1 REVIEW_TIMEOUT=$bad
+	run_case on
+	check "REVIEW_TIMEOUT=$bad exits 1 before any run" '[ $RC -eq 1 ] && err_has "REVIEW_TIMEOUT must be" && ! log_has hub_run rex'
+done
+
 reset
 export REVIEW_TIMEOUT=1 FAKE_SLEEP=5
 echo 'still thinking' >"$T/state/agy-err"

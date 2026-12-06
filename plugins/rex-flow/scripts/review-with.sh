@@ -68,6 +68,7 @@ trap 'hub_stop; cleanup; trap - EXIT; exit 130' INT TERM HUP
 [ -r "$PROMPT_FILE" ] || fail "cannot read prompt file $PROMPT_FILE" 1
 case $USE_HUB in auto | on | off) ;; *) fail "use_hub must be auto, on or off, got '$USE_HUB'" 1 ;; esac
 case $AGENT in agy | codex | claude | pi | opencode | cursor) ;; *) fail "unknown agent '$AGENT'" 2 ;; esac
+case $TIMEOUT in '' | *[!0-9]* | 0?*) fail "REVIEW_TIMEOUT must be whole seconds, got '$TIMEOUT'" 1 ;; esac
 
 valid_review() {
 	[ -s "$1" ] && grep -Eq 'CRITICAL|MAJOR|MINOR|NO ISSUES FOUND' "$1"
