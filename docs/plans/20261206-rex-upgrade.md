@@ -201,9 +201,9 @@
 
 **Depends on:** none
 
-- [ ] write OSC 7501 to the terminal: `state=working:app=pi` on `agent_start`, `state=idle:app=pi` on `agent_end`, `done` on shutdown; keep the existing OSC 7577 report and state file
-- [ ] write `pi-rex-status.test.ts`: load the extension with a mock `pi` API and a captured terminal write; drive start, end and shutdown; check the OSC 7501 lines and that the OSC 7577 report and state file still happen
-- [ ] run `node --experimental-strip-types agents/pi-rex-status.test.ts` - must pass
+- [x] write OSC 7501 to the terminal: `state=working:app=pi` on `agent_start`, `state=idle:app=pi` on `agent_end`, `done` on shutdown; keep the existing OSC 7577 report and state file
+- [x] write `pi-rex-status.test.ts`: load the extension with a mock `pi` API and a captured terminal write; drive start, end and shutdown; check the OSC 7501 lines and that the OSC 7577 report and state file still happen
+- [x] run `node --experimental-strip-types agents/pi-rex-status.test.ts` - must pass
 
 ### Task 11: Shared status helper, sidecar pane ownership and dashboard status
 

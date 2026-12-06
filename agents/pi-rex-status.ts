@@ -5,7 +5,8 @@
 // and thinking level, and removes it when Pi exits. It also tells Rex how to
 // resume Pi after a restart (an OSC 7577 report of `pi --session <file>`),
 // which only Pi itself can: node hides its environment, and so the report
-// token, from other processes. Install it by linking it into
+// token, from other processes. It reports its state as OSC 7501 (working while
+// a prompt runs, idle after, done on exit). Install it by linking it into
 // ~/.pi/agent/extensions/; see agents/README.md.
 import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
@@ -13,7 +14,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
 
-export default function (pi: ExtensionAPI) {
+function writeTty(data: string) {
+	const fd = openSync("/dev/tty", "w");
+	try {
+		writeSync(fd, data);
+	} finally {
+		closeSync(fd);
+	}
+}
+
+export default function (pi: ExtensionAPI, write: (data: string) => void = writeTty) {
 	const dir = join(process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent"), "state", "rex");
 	const file = join(dir, `${process.pid}.json`);
 	let working = false;
@@ -26,12 +36,14 @@ export default function (pi: ExtensionAPI) {
 		const argv = ["pi", "--session", sessionFile].map(b64).join(",");
 		const body = `pid=${process.pid}:time=${Math.floor(Date.now() / 1000)}:argv=${argv}:cwd=${b64(cwd)}`;
 		const mac = createHash("sha256").update(`${body}:${token}`).digest("hex");
-		const fd = openSync("/dev/tty", "w");
+		write(`\x1b]7577;${body}:mac=${mac}\x1b\\`);
+	}
+
+	// https://www.superlogical.com/rex/docs/build/program-status.md
+	function status(state: "working" | "idle" | "done") {
 		try {
-			writeSync(fd, `\x1b]7577;${body}:mac=${mac}\x1b\\`);
-		} finally {
-			closeSync(fd);
-		}
+			write(`\x1b]7501;state=${state}:app=pi\x1b\\`);
+		} catch {}
 	}
 
 	// Never interrupts Pi: the status is only for the panes beside it.
@@ -60,13 +72,16 @@ export default function (pi: ExtensionAPI) {
 	}
 	pi.on("agent_start", async (_event, ctx) => {
 		working = true;
+		status("working");
 		save(ctx);
 	});
 	pi.on("agent_end", async (_event, ctx) => {
 		working = false;
+		status("idle");
 		save(ctx);
 	});
 	pi.on("session_shutdown", async () => {
+		status("done");
 		try {
 			rmSync(file, { force: true });
 		} catch {}
