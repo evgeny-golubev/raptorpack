@@ -84,9 +84,11 @@ local path = rex.args.state or (home .. "/.config/rex/state/sessions.json")
 local client_label = "rex-resume"
 
 --- An agent has no session until its first prompt, so a save that finds one
---- without it is repeated, up to this many times.
+--- without it is repeated, up to this many times 5 seconds apart, and then
+--- every 30 seconds while the agent runs.
 local retries = 6
 local waits = {}
+local waiting = false
 
 --- Rex answers a report with a `terminal.program_resume_changed` event,
 --- except one it ignores (bad signature or time), so a report with no
@@ -111,7 +113,9 @@ end
 
 --- Each agent that comes back in its own conversation: its adapter and the
 --- command that resumes a session, as argv for Rex and as typed input,
---- found by the program names in `names` (else its key).
+--- found by the program names in `names` (else its key). `plain` is the
+--- command kept until the session is known, where the process's own command
+--- line is a launcher's, not what was typed.
 local resumable = {
 	codex = {
 		adapter = function() return codex end,
@@ -135,6 +139,7 @@ local resumable = {
 	},
 	cursor = {
 		names = { "cursor-agent", "agent" },
+		plain = "cursor-agent",
 		adapter = function() return cursor end,
 		argv = function(s) return { "cursor-agent", "--resume", s.id } end,
 		command = function(s) return "cursor-agent --resume " .. s.id end,
@@ -351,6 +356,11 @@ local function terminal_options(session_id, block_id)
 		if n < retries then
 			waits[fg.pid] = n + 1
 			starting = true
+		else
+			waiting = true
+		end
+		if agent.plain then
+			return { cwd = cwd(r), initial_input = agent.plain .. "\n" }
 		end
 	end
 	return { cwd = cwd(r), initial_input = program_input(r) }
@@ -419,8 +429,9 @@ local function capture_session(s)
 	return { label = view.label, initial_windows = windows }
 end
 
+local pending
 local function save()
-	starting = false
+	starting, waiting, pending = false, false, nil
 	local out = { instance_id = check(rex.call("server.status")).instance_id, sessions = {} }
 	for _, s in ipairs(check(rex.call("session.list")).sessions) do
 		table.insert(out.sessions, capture_session(s))
@@ -431,12 +442,13 @@ local function save()
 	check(os.rename(path .. ".tmp", path))
 	if starting then
 		schedule(5)
+	elseif waiting and not pending then
+		schedule(30)
 	end
 end
 
 -- Changes come in bursts (one split fires several events), so save once
 -- a second after the last one.
-local pending
 schedule = function(delay)
 	if pending then
 		pending:cancel()

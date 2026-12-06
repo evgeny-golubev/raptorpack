@@ -578,6 +578,40 @@ local ok, err = pcall(function()
 	fire()
 	equal(shell_options().initial_input, "codex resume thread-8\n", "codex resume after retry")
 
+	-- Before Cursor has a chat, `cursor-agent` is kept, not its launcher's
+	-- node command line; after the quick retries it is checked every 30
+	-- seconds, and its chat is saved once it appears.
+	reset()
+	processes["block:1"].foreground.argv0 = "/Users/me/.local/bin/cursor-agent"
+	run()
+	equal(shell_options().initial_input, "cursor-agent\n", "cursor's command before its chat")
+	equal(#ps_calls, 0, "cursor's command line read")
+	for _ = 1, 10 do
+		if timers[1].delay == 30 then
+			break
+		end
+		fire()
+	end
+	equal(timers[1].delay, 30, "cursor re-checked after the retries")
+	equal(shell_options().initial_input, "cursor-agent\n", "cursor's command after the retries")
+	fire()
+	equal(timers[1].delay, 30, "cursor still re-checked")
+	cursor_chat = { id = "cf560696-e87c-4a1b-9d2e-0123456789ab", cwd = "/src/app/cu" }
+	fire()
+	equal(shell_options().initial_input, "cursor-agent --resume cf560696-e87c-4a1b-9d2e-0123456789ab\n", "cursor's late chat")
+	cursor_chat = nil
+	-- Once the agent quits, the re-checks stop.
+	reset()
+	processes["block:1"].foreground.argv0 = "cursor-agent"
+	run()
+	for _ = 1, 10 do
+		fire()
+	end
+	equal(timers[1].delay, 30, "re-checked without a chat")
+	processes["block:1"].foreground.argv0 = "zsh"
+	fire()
+	equal(#timers, 0, "re-checks after cursor quit")
+
 	-- Without codex on the list, its thread isn't looked up.
 	reset()
 	write(settings, '{"programs":["nvim"]}')
