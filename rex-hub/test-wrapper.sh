@@ -24,6 +24,7 @@ echo "a warning" >&2
 case "$1" in
 	fail) exit 3 ;;
 	hang) sleep 30 ;;
+	nap) sleep 1 ;;
 esac
 exit 0
 EOF
@@ -129,6 +130,15 @@ run stuck 0 agent
 unset REX_HANG
 check "stuck server: exit code 0" '[ "$code" -eq 0 ]'
 check "stuck server: the poke gives up within seconds" '[ $(($(date +%s) - started)) -lt 10 ]'
+
+# The agent ends before its deadline, which passes while the poke hangs.
+REX_HANG=1
+export REX_HANG
+run late 2 agent nap
+unset REX_HANG
+check "done near the deadline: exit code 0" '[ "$code" -eq 0 ]'
+check "done near the deadline: exit recorded as done" 'grep -q "^done 0 " "$TMP/state/late.exit"'
+check "done near the deadline: no error reported" '! grep -qF "state=error" "$TMP/late.term"'
 
 BROKEN=1
 run closed 0 agent

@@ -57,6 +57,8 @@ poke_hub() {
 }
 
 finish() {
+	stop_watchdog
+	WATCHDOG=
 	status "$1"
 	record "$2" "$3"
 	poke_hub
@@ -97,8 +99,9 @@ watchdog() {
 	sleeper=$!
 	wait "$sleeper" || exit 0
 	trap '' TERM
+	# A run that has already ended keeps its own record and its process group.
+	record timeout 124 || exit 0
 	status error
-	record timeout 124
 	kill -TERM -- "-$group" 2>/dev/null
 	sleep 2
 	kill -KILL -- "-$group" 2>/dev/null
