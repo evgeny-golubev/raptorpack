@@ -166,13 +166,30 @@ function A.view(cols)
 	return A.artifacts_view(a.groups, cols, panel.folded, panel.focus[A.name], panel.notice, titles, sidecar.agent_name())
 end
 
+--- Opens a link on the device the Rex app runs on, through an app client in
+--- this session; with none, or when it fails, with `open` here.
+function A.open_link(url)
+	local r = rex.call("client.list", { kinds = { "app" }, session_id = panel.session_id })
+	local app = r and r.clients and r.clients[1]
+	if app and rex.call("client.perform", {
+		client_id = app.client_id,
+		action = "client.url.open",
+		args = { url = url },
+		session_id = panel.session_id,
+		timeout_ms = 3000,
+	}) then
+		return
+	end
+	sidecar.run({ "/usr/bin/open", url })
+end
+
 --- What a click on a row does: the Search Panel's Enter. A link opens in the
 --- background.
 local function open_mention(row)
 	if row.kind == "link" then
 		if row.target:match("^https?://") then
 			sidecar.spawn("open " .. row.target, function()
-				sidecar.run({ "/usr/bin/open", row.target })
+				A.open_link(row.target)
 			end)
 		end
 		return

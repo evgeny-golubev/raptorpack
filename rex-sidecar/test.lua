@@ -1251,6 +1251,55 @@ local ok2, err2 = pcall(function()
 		equal(S.folded(folds).Tests, nil, "unfold saved")
 		equal(S.folded(folds).Open, true, "other folds kept")
 		equal(S.auto_show(folds), false, "other settings kept")
+
+		-- The editor: blank resets it, other settings kept.
+		equal(S.editor(folds), nil, "no editor at first")
+		S.set_editor(folds, "  code -w ")
+		equal(S.editor(folds), "code -w", "editor saved, trimmed")
+		S.set_editor(folds, " ")
+		equal(S.editor(folds), nil, "blank resets")
+		S.set_editor(folds, "nvim")
+		S.reset_editor(folds)
+		equal(S.editor(folds), nil, "reset")
+		equal(S.auto_show(folds), false, "the editor keeps other settings")
+
+		-- Link patterns: by directory, a flat one counts for "/".
+		local function rules_of()
+			local out = {}
+			for _, r in ipairs(S.link_pattern_list(folds)) do
+				out[#out + 1] = r.dir .. " " .. r.pattern .. "=" .. r.basis
+			end
+			return table.concat(out, ", ")
+		end
+		local f = assert(io.open(folds .. "settings.json", "w"))
+		f:write('{"auto_show": false, "link_patterns": {"#(%d+)": "https://all.example/", "/w": {"(B%-%d+)": "https://b.example/", "(A%-%d+)": "https://a.example/"}}}')
+		f:close()
+		equal(rules_of(), "/ #(%d+)=https://all.example/, /w (A%-%d+)=https://a.example/, /w (B%-%d+)=https://b.example/", "listed sorted")
+		S.add_link_pattern(folds, "/w", "(C%-%d+)", "https://c.example/")
+		equal(rules_of(), "/ #(%d+)=https://all.example/, /w (A%-%d+)=https://a.example/, /w (B%-%d+)=https://b.example/, /w (C%-%d+)=https://c.example/", "added")
+		equal(S.link_patterns(folds)["/"]["#(%d+)"], "https://all.example/", "a flat pattern saved under /")
+		S.add_link_pattern(folds, "/w", "(A%-%d+)", "https://a2.example/")
+		equal(S.link_patterns(folds)["/w"]["(A%-%d+)"], "https://a2.example/", "added again replaces")
+		S.remove_link_pattern(folds, "/", "#(%d+)")
+		equal(S.link_patterns(folds)["/"], nil, "an emptied directory is dropped")
+		S.remove_link_pattern(folds, "/w", "(A%-%d+)")
+		S.remove_link_pattern(folds, "/w", "(B%-%d+)")
+		S.remove_link_pattern(folds, "/nowhere", "x")
+		equal(rules_of(), "/w (C%-%d+)=https://c.example/", "removed")
+		S.remove_link_pattern(folds, "/w", "(C%-%d+)")
+		f = assert(io.open(folds .. "settings.json"))
+		equal(rex.json.decode(f:read("*a")).link_patterns, nil, "none left: the key goes")
+		f:close()
+		equal(#S.link_pattern_list(folds), 0, "an empty list")
+		equal(S.auto_show(folds), false, "patterns keep other settings")
+
+		equal(S.pattern_dir("~", "/Users/me"), "/Users/me", "home")
+		equal(S.pattern_dir(" ~/src/app// ", "/Users/me"), "/Users/me/src/app", "under home, no trailing slash")
+		equal(S.pattern_dir("/", "/Users/me"), "/", "every project")
+		equal(S.pattern_dir("///", "/Users/me"), "/", "slashes alone")
+		equal(select(2, S.pattern_dir("src", "/Users/me")), "The directory must start with / or ~/.", "a relative directory")
+		equal(S.valid_basis("https://a.example/"), true, "https basis")
+		equal(S.valid_basis("ftp://a.example/"), false, "other schemes")
 	end)
 	real.exec({ "rm", "-rf", folds })
 	if not ok_fold then
@@ -1454,6 +1503,45 @@ do
 	has(pr_tsv, "acme/shop#42 # 123", "a comment in the Search Panel")
 	has(pr_tsv, "⇄\27[0m acme/shop#42", "a category's icon on each row")
 	equal(select(2, pr_tsv:gsub("\n", "")), 6, "the Search Panel: a row a PR and a row a link into it")
+	-- Links open through the app client, else with open here.
+	local link_saved = { call = rex.call, run = P.run, session = P.panel.session_id }
+	local performed, opened, app_clients, perform_ok
+	rex.call = function(method, args)
+		if method == "client.list" then
+			equal(args.kinds[1], "app", "app clients only")
+			equal(args.session_id, "session:links", "in this session")
+			return { clients = app_clients }
+		elseif method == "client.perform" then
+			performed = args
+			if perform_ok then
+				return {}
+			end
+			return nil, "timeout"
+		end
+		error("unexpected " .. method)
+	end
+	P.run = function(argv)
+		opened = argv
+		return { ok = true }
+	end
+	P.panel.session_id = "session:links"
+	app_clients, perform_ok, performed, opened = { { client_id = "client:app" } }, true, nil, nil
+	A.open_link("https://a.example/x")
+	equal(performed.client_id, "client:app", "the app client is asked")
+	equal(performed.action, "client.url.open", "to open the URL")
+	equal(performed.args.url, "https://a.example/x", "the link")
+	equal(opened, nil, "no open here")
+	app_clients, performed, opened = {}, nil, nil
+	A.open_link("https://a.example/y")
+	equal(performed, nil, "no app client to ask")
+	equal(opened and opened[1], "/usr/bin/open", "open here without one")
+	equal(opened[2], "https://a.example/y", "the link")
+	app_clients, perform_ok, performed, opened = { { client_id = "client:app" } }, false, nil, nil
+	A.open_link("https://a.example/z")
+	equal(performed and performed.args.url, "https://a.example/z", "the app client is asked first")
+	equal(opened and opened[2], "https://a.example/z", "open here when it fails")
+	rex.call, P.run, P.panel.session_id = link_saved.call, link_saved.run, link_saved.session
+
 	-- Background tasks: commands run without blocking, inside a task only.
 	equal(P.run({ "/bin/echo", "hi" }).stdout, "hi\n", "a command outside a task blocks")
 	local got, steps = nil, 0

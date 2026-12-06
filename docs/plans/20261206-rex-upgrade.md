@@ -262,11 +262,11 @@
 
 **Depends on:** Task 13
 
-- [ ] `settings.lua` gets editor get/set/reset and link-pattern list/add/remove, keeping today's file format
-- [ ] "Set Editor" becomes `rex.ui.input` (prefilled; empty resets to the default); "Edit Link Patterns" becomes a pick of the patterns plus "Add…" (`allow_other`), then remove or edit the chosen one; `view-settings` is deleted when nothing else calls it
-- [ ] artifacts: open links with `client.url.open` through the app client, falling back to `open` when no client is attached; Google sign-in keeps `/usr/bin/open`
-- [ ] write tests for the settings get/set/add/remove/reset and the link-open fallback
-- [ ] run `rex do "$PWD/rex-sidecar/test.lua"` - must pass
+- [x] `settings.lua` gets editor get/set/reset and link-pattern list/add/remove, keeping today's file format
+- [x] "Set Editor" becomes `rex.ui.input` (prefilled; empty resets to the default); "Edit Link Patterns" becomes a pick of the patterns plus "Add…" (`allow_other`), then remove or edit the chosen one; `view-settings` is deleted when nothing else calls it
+- [x] artifacts: open links with `client.url.open` through the app client, falling back to `open` when no client is attached; Google sign-in keeps `/usr/bin/open`
+- [x] write tests for the settings get/set/add/remove/reset and the link-open fallback
+- [x] run `rex do "$PWD/rex-sidecar/test.lua"` - must pass
 
 ### Task 15: Cursor transcript parser for the sidecar
 

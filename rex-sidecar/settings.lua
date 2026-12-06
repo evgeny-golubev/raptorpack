@@ -116,6 +116,110 @@ function M.link_patterns(base)
 	return type(settings.link_patterns) == "table" and settings.link_patterns or {}
 end
 
+--- The command Rex View edits files with, or nil for $VISUAL, $EDITOR or vim.
+function M.editor(base)
+	local settings = read_json(base .. "settings.json") or {}
+	return type(settings.editor) == "string" and settings.editor ~= "" and settings.editor or nil
+end
+
+--- Blank or nil resets it to the default.
+function M.set_editor(base, command)
+	local settings = read_json(base .. "settings.json") or {}
+	command = command and command:match("^%s*(.-)%s*$")
+	settings.editor = command ~= "" and command or nil
+	write_json(base .. "settings.json", settings)
+end
+
+function M.reset_editor(base)
+	M.set_editor(base, nil)
+end
+
+--- Directory -> { pattern -> basis }. A pattern saved without a directory
+--- counts as one for "/", every project.
+local function pattern_groups(settings)
+	local groups = {}
+	for key, value in pairs(type(settings.link_patterns) == "table" and settings.link_patterns or {}) do
+		if type(value) == "table" then
+			groups[key] = groups[key] or {}
+			for pattern, basis in pairs(value) do
+				groups[key][pattern] = basis
+			end
+		elseif type(value) == "string" then
+			groups["/"] = groups["/"] or {}
+			groups["/"][key] = value
+		end
+	end
+	return groups
+end
+
+local function save_groups(base, settings, groups)
+	for dir, patterns in pairs(groups) do
+		if next(patterns) == nil then
+			groups[dir] = nil
+		end
+	end
+	settings.link_patterns = next(groups) and groups or nil
+	write_json(base .. "settings.json", settings)
+end
+
+--- Every link pattern as { dir, pattern, basis }, sorted by directory, then
+--- pattern.
+function M.link_pattern_list(base)
+	local list = {}
+	for dir, patterns in pairs(pattern_groups(read_json(base .. "settings.json") or {})) do
+		for pattern, basis in pairs(patterns) do
+			if type(basis) == "string" then
+				list[#list + 1] = { dir = dir, pattern = pattern, basis = basis }
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.dir ~= b.dir then
+			return a.dir < b.dir
+		end
+		return a.pattern < b.pattern
+	end)
+	return list
+end
+
+function M.add_link_pattern(base, dir, pattern, basis)
+	local settings = read_json(base .. "settings.json") or {}
+	local groups = pattern_groups(settings)
+	groups[dir] = groups[dir] or {}
+	groups[dir][pattern] = basis
+	save_groups(base, settings, groups)
+end
+
+function M.remove_link_pattern(base, dir, pattern)
+	local settings = read_json(base .. "settings.json") or {}
+	local groups = pattern_groups(settings)
+	if groups[dir] then
+		groups[dir][pattern] = nil
+	end
+	save_groups(base, settings, groups)
+end
+
+--- A directory typed for a link pattern, absolute and without trailing
+--- slashes, or nil and why not. `~` stands for `home`.
+function M.pattern_dir(text, home)
+	local dir = (text or ""):match("^%s*(.-)%s*$")
+	if dir == "~" then
+		dir = home
+	elseif dir:sub(1, 2) == "~/" then
+		dir = home .. dir:sub(2)
+	end
+	if dir:sub(1, 1) ~= "/" then
+		return nil, "The directory must start with / or ~/."
+	end
+	dir = dir:gsub("/+$", "")
+	return dir == "" and "/" or dir
+end
+
+--- Whether `basis` can start a link.
+function M.valid_basis(basis)
+	return type(basis) == "string" and basis:match("^https?://") ~= nil
+end
+
 --- The block in the same split as `block_id`, when `block_id` is that split's
 --- `side` ("before" or "after") and the other side is a single block.
 --- `node` is a layer's layout from `session.view`.
