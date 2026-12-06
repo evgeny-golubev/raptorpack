@@ -231,9 +231,9 @@
 
 **Depends on:** Task 11
 
-- [ ] drop `pcall` around Rex calls that return errors as values (`dashboard.lua:548-555`, `panel.lua:2785`, `panel.lua:3350`) and check the error; keep pcalls that guard real raises (JSON decode, tab views, settings writes, the note at `panel.lua:2466`)
-- [ ] write tests: a Rex call that returns `nil, err` is handled (dashboard row skipped, panel keeps running)
-- [ ] run `rex do "$PWD/rex-sidecar/test.lua"` - must pass
+- [x] drop `pcall` around Rex calls that return errors as values (`dashboard.lua:548-555`, `panel.lua:2785`, `panel.lua:3350`) and check the error; keep pcalls that guard real raises (JSON decode, tab views, settings writes, the note at `panel.lua:2466`)
+- [x] write tests: a Rex call that returns `nil, err` is handled (dashboard row skipped, panel keeps running)
+- [x] run `rex do "$PWD/rex-sidecar/test.lua"` - must pass
 
 ### Task 13: Sidecar toggle and auto-show
 

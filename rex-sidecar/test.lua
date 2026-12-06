@@ -3378,7 +3378,51 @@ do
 	D.refresh()
 	equal(D.dash.rows[1].state, "blocked", "a blocked child raises the card")
 	equal(D.dash.rows[1].msg, "Allow?", "with what it waits for")
+
+	-- Rex calls return their errors: a pane Rex can't read is skipped.
+	P.agents.in_process = saved.in_process
+	rex.block.call = function(_, method)
+		if method == "process" then
+			return nil, "block gone"
+		end
+		return { records = {} }
+	end
+	D.refresh()
+	equal(#D.dash.rows, 0, "a pane whose process call fails is skipped")
 	rex.call, rex.block.call, P.agents.session, P.agents.in_process, P.panel.tab = saved.call, saved.block_call, saved.session, saved.in_process, saved.tab
 	D.dash.rows = nil
+end
+
+-- The panel keeps running when a Rex call returns an error.
+do
+	local saved = { call = rex.call, start = rex.exec.start, path = P.leaf.path, session = P.panel.session_id, block = P.panel.block_id }
+	P.panel.session_id, P.panel.block_id = "session:p", "block:p"
+	rex.call = function()
+		return nil, "session gone"
+	end
+	equal(P.check_visible(), true, "a failed session.view counts as visible")
+	equal(P.panel.layer_ids, nil, "and knows no floats")
+	local started = 0
+	rex.exec.start = function(argv)
+		if argv[4] == "rex_sidecar_leaf_install" then
+			started = started + 1
+		end
+		return nil, "no such file"
+	end
+	P.leaf.path = function() end
+	P.offer_leaf()
+	P.offer_leaf()
+	equal(started, 2, "a leaf offer that fails to start is tried again")
+	equal(coroutine.wrap(function() return P.run({ "/nonexistent" }) end)(), nil, "a command that fails to start gives nothing")
+	rex.call = function(method)
+		if method == "session.view" then
+			return nil, "session gone"
+		end
+		return { sessions = { { session_id = "session:a" } } }
+	end
+	P.plugins.Dashboard.tab.refresh()
+	equal(#P.plugins.Dashboard.tab.dash.rows, 0, "a session Rex can't show has no agents")
+	P.plugins.Dashboard.tab.dash.rows = nil
+	rex.call, rex.exec.start, P.leaf.path, P.panel.session_id, P.panel.block_id = saved.call, saved.start, saved.path, saved.session, saved.block
 end
 return "rex-sidecar: all tests passed"

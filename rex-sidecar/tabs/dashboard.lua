@@ -549,13 +549,19 @@ local function helper_pane(label)
 end
 
 local function call(method, args)
-	local ok, r = pcall(rex.call, method, args)
-	return ok and r or nil
+	local r, err = rex.call(method, args)
+	if err ~= nil then
+		return nil
+	end
+	return r
 end
 
 local function block_call(method, where)
-	local ok, r = pcall(rex.block.call, terminal, method, where)
-	return ok and r or nil
+	local r, err = rex.block.call(terminal, method, where)
+	if err ~= nil then
+		return nil
+	end
+	return r
 end
 
 --- Sessions this pane's connection is attached to: block calls only reach

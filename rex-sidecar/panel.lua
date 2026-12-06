@@ -2483,8 +2483,8 @@ local function run(argv, limit)
 	if not coroutine.running() then
 		return exec(argv)
 	end
-	local ok, h = pcall(rex.exec.start, argv, {})
-	if not ok then
+	local h = rex.exec.start(argv, {})
+	if not h then
 		return nil
 	end
 	local deadline = os.clock() + (limit or 5)
@@ -2782,8 +2782,8 @@ local function check_visible()
 	if not (panel.session_id and panel.block_id) then
 		return true
 	end
-	local ok, view = pcall(rex.call, "session.view", { session_id = panel.session_id })
-	if not (ok and type(view) == "table" and view.active_window_id) then
+	local view, err = rex.call("session.view", { session_id = panel.session_id })
+	if err ~= nil or type(view) ~= "table" or not view.active_window_id then
 		panel.layer_ids = nil
 		return true
 	end
@@ -3347,8 +3347,11 @@ local function offer_leaf()
 		return
 	end
 	leaf_offered = true
-	pcall(rex.exec.start, { rex_binary, "--autostart=false", "do", "rex_sidecar_leaf_install",
+	local _, err = rex.exec.start({ rex_binary, "--autostart=false", "do", "rex_sidecar_leaf_install",
 		"session_id=" .. panel.session_id, "block_id=" .. panel.block_id }, { detach = true, stdout = false, stderr = false })
+	if err ~= nil then
+		leaf_offered = false
+	end
 end
 
 --- Opens a float over this pane's tab, replacing an earlier diff or Rex View.
@@ -3557,6 +3560,7 @@ M.key, M.act, M.current, M.refresh_plugins = key, act, current, refresh_plugins
 M.panel, M.dir, M.settings, M.settings_dir, M.rex_binary = panel, dir, settings, settings_dir, rex_binary
 M.agent_name = agent_name
 M.open_float, M.diff_label, M.view_label = open_float, diff_label, view_label
+M.check_visible, M.offer_leaf, M.leaf = check_visible, offer_leaf, leaf
 M.section, M.new_lines, M.fold_marks = section, new_lines, fold_marks
 M.cells, M.level_colour, M.paint_gradient, M.efforts, M.log_box = cells, level_colour, paint_gradient, efforts, log_box
 arrange()
