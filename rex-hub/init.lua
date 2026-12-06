@@ -574,8 +574,8 @@ rex.action({
 		local filter = {}
 		if args.parent then
 			filter.parent_block_id = args.parent
-		elseif ctx.session_id then
-			filter.session_id = ctx.session_id
+		elseif ctx.session_id or os.getenv("REX_SESSION") then
+			filter.session_id = ctx.session_id or os.getenv("REX_SESSION")
 		end
 		local runs = core.list_runs(dir, filter)
 		local out = {}
@@ -605,7 +605,7 @@ rex.action({
 		else
 			-- The newest open run in the session; a key or the palette asks
 			-- when there are several.
-			local runs = open_runs(ctx.session_id)
+			local runs = open_runs(ctx.session_id or os.getenv("REX_SESSION"))
 			if #runs > 1 and core.can_prompt(ctx.origin) then
 				local id = pick_run("hub_toggle", "Hub: Toggle which agent?", runs)
 				if id == nil then

@@ -158,6 +158,12 @@ local r1 = { id = "codex-1", agent = "codex", mode = "oneshot", task = "t1", par
 local r2 = { id = "agy-2", agent = "agy", mode = "interactive", task = "t2", parent_block_id = "b1", session_id = "s1", started = 200, status = "running" }
 local r3 = { id = "pi-3", agent = "pi", mode = "oneshot", task = "t3", parent_block_id = "b2", session_id = "s2", started = 150, status = "running" }
 core.save_run(tmp, r1)
+-- A save that can't land reports it and leaves no temp file behind.
+rex.exec({ "/bin/mkdir", "-p", core.run_path(tmp, "stuck-1") .. "/x" })
+local stuck, stuck_err = core.save_run(tmp, { id = "stuck-1", status = "done" })
+equal(stuck == nil and stuck_err ~= nil, true, "a failed save is reported")
+equal(rex.exec({ "/bin/ls", tmp }).stdout:find("stuck-1.json.tmp", 1, true), nil, "no temp file left")
+rex.exec({ "/bin/rm", "-rf", core.run_path(tmp, "stuck-1") })
 core.save_run(tmp, r2)
 core.save_run(tmp, r3)
 

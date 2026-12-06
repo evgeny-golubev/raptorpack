@@ -337,9 +337,16 @@ function M.save_run(dir, run)
 	if not f then
 		return nil, err
 	end
-	f:write(rex.json.encode(run))
-	f:close()
-	os.rename(tmp, path)
+	local wrote, werr = f:write(rex.json.encode(run))
+	local closed, cerr = f:close()
+	local renamed, rerr = true, nil
+	if wrote and closed then
+		renamed, rerr = os.rename(tmp, path)
+	end
+	if not (wrote and closed and renamed) then
+		os.remove(tmp)
+		return nil, werr or cerr or rerr
+	end
 	return path
 end
 
