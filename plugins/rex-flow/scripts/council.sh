@@ -14,7 +14,8 @@
 # a later wait of the round reports that agent again only after it unblocked.
 # Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage or
 # unknown agent, 2 no agent started or <dir> not writable (start), a send
-# failed or runs could not be updated (send, stop), 4 an agent died or timed
+# failed (send), a hub_stop failed and that agent stays listed (stop), or runs
+# could not be updated (send, stop), 4 an agent died or timed
 # out (wait), 5 an agent is blocked (wait), 130 wait stopped by INT, TERM or
 # HUP. Reasons on stderr.
 # shellcheck disable=SC1010,SC2016

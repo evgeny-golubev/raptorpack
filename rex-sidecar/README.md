@@ -590,7 +590,7 @@ done. If an action fails, say so in one line and continue the work.
 | Antigravity CLI (`agy`) | `~/.gemini/AGENTS.md`. agy also reads `~/.gemini/GEMINI.md`, but Gemini CLI reads that file too. agy adds every rule file it finds, so use one of them |
 | Pi | `~/.pi/agent/AGENTS.md` |
 | OpenCode | `~/.config/opencode/AGENTS.md` |
-| Cursor | The repository's `AGENTS.md` or `.cursor/rules/`; the CLI reads no global rules file |
+| Cursor | The repository's `AGENTS.md`, `CLAUDE.md` or `.cursor/rules/`; `cursor-agent` reads these from the project |
 
 **2. No approval prompts for the actions.** An agent that has to ask before
 each `rex do` tends to skip it. In Claude Code, add to `permissions.allow` in
