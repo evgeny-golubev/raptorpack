@@ -546,7 +546,7 @@ local ok, err = pcall(function()
 	reset()
 	write(settings, '{"mode":"allow_full"}')
 	processes["block:1"].foreground.argv0 = "nvim"
-	records["block:1"] = { { owner = { pid = 41 }, chosen = true, trusted = true, command = { "nvim", "src/main.lua" } } }
+	records["block:1"] = { { owner = { pid = 41 }, chosen = true, trusted = true, source = "detected", command = { "nvim", "src/main.lua" } } }
 	run()
 	equal(shell_options().initial_input, "nvim src/main.lua\n", "fallback over a detected record")
 	equal(native(), true, "native over a detected record")

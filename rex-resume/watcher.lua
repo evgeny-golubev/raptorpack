@@ -47,13 +47,6 @@ end
 --- one file under home and ssh with one host only where arguments are kept.
 local bare_programs = { "htop", "btop", "top", "lazygit", "tig", "k9s" }
 local file_programs = { "nvim", "vim", "vi" }
-local detected = { ssh = true }
-for _, name in ipairs(bare_programs) do
-	detected[name] = true
-end
-for _, name in ipairs(file_programs) do
-	detected[name] = true
-end
 
 --- The detect rules settings allow, as a list of { name, rule }.
 local function detect_rules(mode, allowed, native)
@@ -236,8 +229,8 @@ end
 
 --- What Rex already knows about resuming process pid: whether Rex will
 --- restart it itself (a trusted, chosen record), whether a record is the
---- program's own, which this then leaves alone, and whether that own record
---- is the trusted one.
+--- program's own, which this then leaves alone, whether that own record
+--- is the trusted one, and whether a detect rule made it.
 local sent, report_tries = {}, {}
 --- The last report this sent in each pane, by block ID: its pid and key.
 local reported = {}
@@ -245,7 +238,7 @@ local schedule
 local function native_record(session_id, block_id, pid, argv)
 	local r = rex.block.call(terminal, "program_resume_records", { session_id = session_id, block_id = block_id })
 	local want = argv and table.concat(argv, "\0")
-	local trusted, own, own_trusted = false, false, false
+	local trusted, own, own_trusted, detected = false, false, false, false
 	for _, rec in ipairs(r and r.records or {}) do
 		if rec.owner and rec.owner.pid == pid then
 			local command = table.concat(rec.command or {}, "\0")
@@ -256,10 +249,11 @@ local function native_record(session_id, block_id, pid, argv)
 			if not (sent[pid] and sent[pid][command]) then
 				own = true
 				own_trusted = own_trusted or chosen
+				detected = detected or (chosen and rec.source == "detected")
 			end
 		end
 	end
-	return trusted, own, own_trusted
+	return trusted, own, own_trusted, detected
 end
 
 --- Reports argv as the way to resume an agent that has no record of its own,
@@ -348,8 +342,12 @@ local function terminal_options(session_id, block_id)
 	end
 	local fg = r.foreground
 	local _, _, native = settings()
-	if native and fg and not shells[program(r) or ""] and select(3, native_record(session_id, block_id, fg.pid)) then
-		if detected[program(r)] then
+	local own_trusted, detected
+	if native and fg and not shells[program(r) or ""] then
+		own_trusted, detected = select(3, native_record(session_id, block_id, fg.pid))
+	end
+	if own_trusted then
+		if detected then
 			return { cwd = cwd(r), initial_input = program_input(r) }, true
 		end
 		return { cwd = cwd(r) }
