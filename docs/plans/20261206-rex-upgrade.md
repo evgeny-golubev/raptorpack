@@ -359,10 +359,10 @@
 
 **Depends on:** Task 9, Task 20
 
-- [ ] `resumable` lookups go by adapter (`agents.of`) or by both program names `cursor-agent` and `agent`; the Cursor entry restores with argv `{ "cursor-agent", "--resume", id }`, command `cursor-agent --resume <id>`
-- [ ] add `cursor-agent` and `agent` to `default_programs`; add a `resume.trust.cursor` rule in `init.lua` only if Cursor sends its own OSC 7577 report (check the live process once, or leave it out and note it)
-- [ ] write tests: a Cursor pane under each program name is saved with its chat id and restored with `cursor-agent --resume <id>`, with default and explicit program settings
-- [ ] run `rex do "$PWD/rex-resume/test.lua"` - must pass
+- [x] `resumable` lookups go by adapter (`agents.of`) or by both program names `cursor-agent` and `agent`; the Cursor entry restores with argv `{ "cursor-agent", "--resume", id }`, command `cursor-agent --resume <id>`
+- [x] add `cursor-agent` and `agent` to `default_programs`; add a `resume.trust.cursor` rule in `init.lua` only if Cursor sends its own OSC 7577 report (check the live process once, or leave it out and note it)
+- [x] write tests: a Cursor pane under each program name is saved with its chat id and restored with `cursor-agent --resume <id>`, with default and explicit program settings
+- [x] run `rex do "$PWD/rex-resume/test.lua"` - must pass
 
 ### Task 22: Exec runs tests in a visible split
 

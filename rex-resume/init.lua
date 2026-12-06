@@ -18,12 +18,13 @@ rex.exec.start({
 	dir .. "watcher.lua",
 }, { detach = true, stdout = false, stderr = false })
 
--- Lets Rex restart agy and Pi itself from the reports watcher.lua sends for
--- them (Codex and OpenCode have rules built in). The Pi rule has its own
--- name, so Rex's built-in `pi --session <uuid>` rule stays.
+-- Lets Rex restart agy, Pi and Cursor itself from the reports watcher.lua
+-- sends for them (Codex and OpenCode have rules built in). The Pi rule has
+-- its own name, so Rex's built-in `pi --session <uuid>` rule stays.
 local pi_home = os.getenv("PI_CODING_AGENT_DIR")
 pi_home = (pi_home and pi_home ~= "") and pi_home or "~/.pi/agent"
 rex.set("resume.trust.agy", { command = { "agy", "--conversation", rex.match.uuid } })
+rex.set("resume.trust.cursor", { command = { "cursor-agent", "--resume", rex.match.uuid } })
 rex.set("resume.trust.pi_file", { command = { "pi", "--session", rex.match.under(pi_home .. "/sessions") } })
 
 -- Lets Rex restart programs that never report, such as htop, as settings.json

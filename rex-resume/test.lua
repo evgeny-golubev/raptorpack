@@ -63,7 +63,7 @@ REX_RESUME_CODEX = {
 		return codex_thread
 	end,
 }
-local agy_conversation, pi_session, opencode_session
+local agy_conversation, pi_session, opencode_session, cursor_chat
 REX_RESUME_AGY = {
 	session = function()
 		return agy_conversation
@@ -77,6 +77,11 @@ REX_RESUME_PI = {
 REX_RESUME_OPENCODE = {
 	session = function()
 		return opencode_session
+	end,
+}
+REX_RESUME_CURSOR = {
+	session = function()
+		return cursor_chat
 	end,
 }
 
@@ -252,11 +257,12 @@ local ok, err = pcall(function()
 	-- init.lua trusts agy and Pi session files without replacing Rex's own
 	-- pi rule, and adds detect rules for what settings.json allows; without
 	-- one, every listed program that fits.
-	local all = "agy pi_file htop btop top lazygit tig k9s nvim vim vi ssh"
+	local all = "agy cursor pi_file htop btop top lazygit tig k9s nvim vim vi ssh"
 	local names, rules = init_rules(nil)
 	equal(names, all, "rules without settings")
 	equal(rules.pi, nil, "built-in pi rule replaced")
 	equal(rules.pi_file.command[1], "pi", "pi file rule")
+	equal(table.concat(rules.cursor.command, " "), "cursor-agent --resume <uuid>", "cursor rule")
 	equal(rules.htop.detect, true, "htop detected")
 	equal(#rules.htop.command, 1, "htop arguments")
 	equal(rules.nvim.command[2], "<under ~>", "nvim file under home")
@@ -265,12 +271,12 @@ local ok, err = pcall(function()
 	equal(rules.ssh.flags, nil, "ssh flags")
 	equal(rules.agy.detect, nil, "agy detected")
 	equal(init_rules('{"mode":"allow_full"}'), all, "allow_full rules")
-	equal(init_rules('{"mode":"allow_full","programs":["htop","nvim","less"]}'), "agy pi_file htop nvim", "allow_full listed rules")
-	equal(init_rules('{"mode":"allow_name"}'), "agy pi_file htop btop top lazygit tig k9s", "allow_name rules")
-	equal(init_rules('{"mode":"allow_name","programs":["tig","nvim"]}'), "agy pi_file tig", "allow_name listed rules")
+	equal(init_rules('{"mode":"allow_full","programs":["htop","nvim","less"]}'), "agy cursor pi_file htop nvim", "allow_full listed rules")
+	equal(init_rules('{"mode":"allow_name"}'), "agy cursor pi_file htop btop top lazygit tig k9s", "allow_name rules")
+	equal(init_rules('{"mode":"allow_name","programs":["tig","nvim"]}'), "agy cursor pi_file tig", "allow_name listed rules")
 	equal(init_rules('{"mode":"any_full","programs":[]}'), all, "any_full rules")
-	equal(init_rules('{"native":"off"}'), "agy pi_file", "native off rules")
-	equal(init_rules('{"mode":"any_full","native":"off"}'), "agy pi_file", "native off any_full rules")
+	equal(init_rules('{"native":"off"}'), "agy cursor pi_file", "native off rules")
+	equal(init_rules('{"mode":"any_full","native":"off"}'), "agy cursor pi_file", "native off any_full rules")
 	equal(init_rules("not json"), all, "rules with unreadable settings")
 
 	-- Saves the layout, directories and programs. Claude Code isn't typed
@@ -348,6 +354,42 @@ local ok, err = pcall(function()
 	run()
 	equal(shell_options().initial_input, "opencode --session ses_42\n", "opencode resume")
 	opencode_session = nil
+
+	-- Cursor runs as cursor-agent or agent; either comes back in its chat,
+	-- with the default programs and with either name listed, and is typed
+	-- back into its pane after a server restart.
+	for _, name in ipairs({ "cursor-agent", "agent" }) do
+		for _, programs in ipairs({ false, '["cursor-agent"]', '["agent"]' }) do
+			local listed = programs and (" with " .. programs) or ""
+			local what = "cursor as " .. name .. listed
+			reset()
+			if programs then
+				write(settings, '{"programs":' .. programs .. '}')
+			end
+			processes["block:1"].foreground.argv0 = "/usr/local/bin/" .. name
+			cursor_chat = { id = "cf560696-e87c-4a1b-9d2e-0123456789ab", cwd = "/src/app/cu" }
+			run()
+			equal(shell_options().initial_input, "cursor-agent --resume cf560696-e87c-4a1b-9d2e-0123456789ab\n", what)
+			equal(shell_options().cwd, "/src/app/cu", what .. ": directory")
+			equal(reports[1].command, "cursor-agent --resume cf560696-e87c-4a1b-9d2e-0123456789ab", what .. ": report")
+			local saved = read_json(snapshot)
+			saved.instance_id = "server-1"
+			processes["block:1"] = { foreground = { pid = 51, argv0 = "zsh", cwd = "/src/app/cu" } }
+			processes["block:2"] = { foreground = { pid = 52, argv0 = "zsh", cwd = "/src/app/sub" } }
+			write(snapshot, assert(real.json.encode(saved)))
+			run()
+			equal(written[1].block_id, "block:1", what .. ": restored pane")
+			equal(written[1].data, "cursor-agent --resume cf560696-e87c-4a1b-9d2e-0123456789ab\n", what .. ": restored")
+		end
+	end
+	-- Not listed, it isn't resumed.
+	reset()
+	write(settings, '{"programs":["nvim"]}')
+	processes["block:1"].foreground.argv0 = "agent"
+	cursor_chat = { id = "cf560696-e87c-4a1b-9d2e-0123456789ab", cwd = "/src/app/cu" }
+	run()
+	equal(shell_options().initial_input, nil, "cursor not listed")
+	cursor_chat = nil
 
 	-- Codex doesn't tell Rex how to resume it, so this reports for it; a
 	-- report Rex says nothing about is sent once more. Once Rex has the
@@ -659,7 +701,8 @@ local ok, err = pcall(function()
 	equal(read_json(snapshot), nil, "second copy's snapshot")
 end)
 rex, os.getenv = real, real_getenv
-REX_RESUME_CODEX, REX_RESUME_AGY, REX_RESUME_PI, REX_RESUME_OPENCODE, REX_RESUME_REPORTER = nil, nil, nil, nil, nil
+REX_RESUME_CODEX, REX_RESUME_AGY, REX_RESUME_PI, REX_RESUME_OPENCODE, REX_RESUME_CURSOR = nil, nil, nil, nil, nil
+REX_RESUME_REPORTER = nil
 real.exec({ "/bin/rm", "-rf", tmp })
 if not ok then
 	error(err, 0)

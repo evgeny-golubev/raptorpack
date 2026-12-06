@@ -18,6 +18,7 @@ local settings_path = (rex.args or {}).settings or dir .. "settings.json"
 local default_programs = {
 	"nvim", "vim", "vi", "nano", "less", "man", "htop", "btop", "top",
 	"watch", "lazygit", "tig", "k9s", "ssh", "codex", "agy", "pi", "opencode",
+	"cursor-agent", "agent",
 }
 local modes = { allow_name = true, allow_full = true, any_full = true }
 
@@ -93,14 +94,15 @@ local waits = {}
 local report_retries = 1
 local starting = false
 
---- The adapters that find a Codex, agy, Pi or OpenCode pane's session; the
---- tests put in their own.
-local faked = REX_RESUME_CODEX or REX_RESUME_AGY or REX_RESUME_PI or REX_RESUME_OPENCODE
+--- The adapters that find a Codex, agy, Pi, OpenCode or Cursor pane's
+--- session; the tests put in their own.
+local faked = REX_RESUME_CODEX or REX_RESUME_AGY or REX_RESUME_PI or REX_RESUME_OPENCODE or REX_RESUME_CURSOR
 local agents = faked and {} or dofile(dir .. "../agents/init.lua")
 local codex = REX_RESUME_CODEX or agents.codex
 local agy = REX_RESUME_AGY or agents.agy
 local pi = REX_RESUME_PI or agents.pi
 local opencode = REX_RESUME_OPENCODE or agents.opencode
+local cursor = REX_RESUME_CURSOR or agents.cursor
 local reporter = REX_RESUME_REPORTER or dofile(dir .. "report.lua")
 
 local function quoted(s)
@@ -108,7 +110,8 @@ local function quoted(s)
 end
 
 --- Each agent that comes back in its own conversation: its adapter and the
---- command that resumes a session, as argv for Rex and as typed input.
+--- command that resumes a session, as argv for Rex and as typed input,
+--- found by the program names in `names` (else its key).
 local resumable = {
 	codex = {
 		adapter = function() return codex end,
@@ -130,7 +133,19 @@ local resumable = {
 		argv = function(s) return { "opencode", "--session", s.id } end,
 		command = function(s) return "opencode --session " .. s.id end,
 	},
+	cursor = {
+		names = { "cursor-agent", "agent" },
+		adapter = function() return cursor end,
+		argv = function(s) return { "cursor-agent", "--resume", s.id } end,
+		command = function(s) return "cursor-agent --resume " .. s.id end,
+	},
 }
+local resumable_by_program = {}
+for key, agent in pairs(resumable) do
+	for _, name in ipairs(agent.names or { key }) do
+		resumable_by_program[name] = agent
+	end
+end
 
 local shells = { zsh = true, bash = true, fish = true, sh = true, dash = true, ksh = true, tcsh = true }
 
@@ -192,10 +207,19 @@ local function program_input(r)
 	return line and (line:gsub("^%-", "") .. "\n")
 end
 
---- Whether settings.json lets a program come back.
-local function allowed_program(name)
+--- Whether settings.json lets an agent come back: any of its program names
+--- listed allows it.
+local function allowed_agent(agent, key)
 	local mode, allowed = settings()
-	return mode == "any_full" or allowed[name] == true
+	if mode == "any_full" then
+		return true
+	end
+	for _, name in ipairs(agent.names or { key }) do
+		if allowed[name] then
+			return true
+		end
+	end
+	return false
 end
 
 --- What Rex already knows about resuming process pid: whether Rex will
@@ -314,8 +338,8 @@ local function terminal_options(session_id, block_id)
 	if native and fg and not shells[program(r) or ""] and select(3, native_record(session_id, block_id, fg.pid)) then
 		return { cwd = cwd(r) }
 	end
-	local agent = fg and resumable[program(r) or ""]
-	if agent and allowed_program(program(r)) then
+	local agent = fg and resumable_by_program[program(r) or ""]
+	if agent and allowed_agent(agent, program(r)) then
 		local ok, sess = pcall(agent.adapter().session, { pid = fg.pid, cwd = cwd(r), session_id = session_id, block_id = block_id })
 		if ok and sess and sess.id then
 			local dir = sess.cwd or cwd(r)
