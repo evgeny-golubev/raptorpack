@@ -399,9 +399,10 @@ rex.action({
 			-- Stopped by hub_stop while the float was opening, or already ended.
 			-- The wrapper may save the run while the float closes, so it is
 			-- read again after.
-			rex.call("session.close_layer", { session_id = session_id, layer_id = layer_id })
+			local closed = rex.call("session.close_layer", { session_id = session_id, layer_id = layer_id })
 			run = core.load_run(dir, id) or run
-			run.layer_state = "closed"
+			-- A float left open stays "minimized", so refresh_run checks it again.
+			run.layer_state = closed and "closed" or "minimized"
 		else
 			run.layer_state = "minimized"
 		end
