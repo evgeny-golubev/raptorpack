@@ -45,6 +45,7 @@
 - Shell suites with fake CLIs and a fake `rex`: `sh plugins/rex-flow/test.sh`, `sh plugins/rex-flow/test-council.sh`, `sh plugins/rex-skill-eval/test.sh`.
 - Logic that needs the live server is moved into pure functions and tested there; live checks happen in the Verify task only, in a scratch tab, and never touch the user's other sessions.
 - `rex-hub/test-wrapper.sh` (new) runs `run-wrapper.sh` with a fake agent and checks its output; `agents/pi-rex-status.test.ts` (new) runs with `node --experimental-strip-types` (Node 22 is installed).
+- The Lua concat check: `rex do "$PWD/tools/lua-concat-check-test.lua"` tests it, and `rex do "$PWD/tools/lua-concat-check.lua"` scans the repo and must print nothing.
 
 ## Decisions after review
 - Dropped the "agent needs you" notifier: Rex already sends system notifications, Dock badges and sounds per program status (Settings → Program Activity), and agents' own OSC 9/777 notifications already reach macOS. The docs task mentions the setting instead.
@@ -360,7 +361,7 @@
 **Depends on:** Task 9, Task 20
 
 - [x] `resumable` lookups go by adapter (`agents.of`) or by both program names `cursor-agent` and `agent`; the Cursor entry restores with argv `{ "cursor-agent", "--resume", id }`, command `cursor-agent --resume <id>`
-- [x] add `cursor-agent` and `agent` to `default_programs`; add a `resume.trust.cursor` rule in `init.lua` only if Cursor sends its own OSC 7577 report (check the live process once, or leave it out and note it)
+- [x] add `cursor-agent` and `agent` to `default_programs`; add a `resume.trust.cursor` rule in `init.lua` only if Cursor sends its own OSC 7577 report (check the live process once, or leave it out and note it). Cursor sends none, so rex-resume reports for it; the rule was kept on purpose, as without it Rex rejects every one of those reports
 - [x] write tests: a Cursor pane under each program name is saved with its chat id and restored with `cursor-agent --resume <id>`, with default and explicit program settings
 - [x] run `rex do "$PWD/rex-resume/test.lua"` - must pass
 

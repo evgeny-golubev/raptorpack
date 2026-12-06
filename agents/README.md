@@ -43,7 +43,7 @@ exact session tracking):
 | [Claude Code](#claude-code) | None | Save status line input (`jq`); set `"diffSidebarOpen": false` for sidecar | Context %, 5h/7d usage limits, pond outfits and monitor descriptions; hides Claude's duplicate diff panel |
 | [Codex](#codex) | None (uses macOS `sqlite3`) | None | — |
 | [Antigravity CLI (`agy`)](#antigravity-cli-agy) | None (uses macOS `lsof` and `sqlite3`) | Configure `agy-statusline.sh` (`jq`) | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
-| [Pi](#pi) | None | Link `pi-rex-status.ts` into Pi's extensions | Exact session matching (including `--session` / `/resume`), context % and thinking level |
+| [Pi](#pi) | None | Link `pi-rex-status.ts` into Pi's extensions | Exact session matching (including `--session` / `/resume`), context %, thinking level, and working/idle reported to Rex (status spinner, Dashboard state) |
 | [OpenCode](#opencode) | None (OpenCode 2.x + macOS `sqlite3`) | None | — |
 | [Cursor](#cursor) | None (uses macOS `sqlite3` and `md5`) | None | — |
 
@@ -274,6 +274,8 @@ file open. So:
    `state/rex/<pid>.json`: its session file, model, context window, thinking
    level and whether it's working. It updates on start, `/new`, `/resume`,
    `/fork`, a model change and every turn, and removes the file when Pi exits.
+   It also reports working or idle to Rex (OSC 7501), so Rex's status
+   spinner and the Dashboard show Pi's state.
 2. Without it, the session is the folder's newest file that changed since
    this `pi` started. A `pi` that hasn't saved a message yet has none, and a
    session file kept elsewhere with `--session` isn't found.

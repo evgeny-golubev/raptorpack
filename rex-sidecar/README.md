@@ -96,8 +96,8 @@ saved in `settings.json`, per repository.
 
 **Limits.** Last Turn depends on recorded edit tools: Claude's Edit and Write,
 Codex's file-change events, agy's file-edit calls, Pi's edit and write,
-OpenCode's edit, patch and write, or Cursor's Write, Edit, StrReplace and
-Delete. A file changed only
+OpenCode's edit, patch and write, or Cursor's Write, Edit, StrReplace,
+MultiEdit and Delete. A file changed only
 through a shell command (`sed`, a formatter) may not show there; use
 Uncommitted to see git changes. Outside a git repository, Last Turn is the
 only scope. An agent update that changes its transcript format can empty
@@ -590,6 +590,7 @@ done. If an action fails, say so in one line and continue the work.
 | Antigravity CLI (`agy`) | `~/.gemini/AGENTS.md`. agy also reads `~/.gemini/GEMINI.md`, but Gemini CLI reads that file too. agy adds every rule file it finds, so use one of them |
 | Pi | `~/.pi/agent/AGENTS.md` |
 | OpenCode | `~/.config/opencode/AGENTS.md` |
+| Cursor | The repository's `AGENTS.md` or `.cursor/rules/`; the CLI reads no global rules file |
 
 **2. No approval prompts for the actions.** An agent that has to ask before
 each `rex do` tends to skip it. In Claude Code, add to `permissions.allow` in
@@ -607,7 +608,7 @@ also covers the arguments:
 "command(rex do tasks_list)", "command(rex do tasks_add)", "command(rex do tasks_report_done)"
 ```
 
-Codex, Pi and OpenCode have their own approval settings; allow the same
+Codex, Pi, OpenCode and Cursor have their own approval settings; allow the same
 three commands there.
 
 **3. A reminder with every prompt (Claude Code).** An instruction read once at
@@ -772,7 +773,7 @@ unlock extra Session fields or improve session matching:
 | **Claude Code** | Set `"diffSidebarOpen": false` in `~/.claude.json`; save status line input (`jq`). [Setup →](../agents/README.md#claude-code) | Hides Claude's built-in diff sidebar; adds context % and 5h/7d usage limits |
 | **Codex** | None | Works out of the box (sessions and limits read via macOS `sqlite3` and rollouts). [Details →](../agents/README.md#codex) |
 | **Antigravity CLI (`agy`)** | Configure `agy-statusline.sh` (`jq`). [Setup →](../agents/README.md#antigravity-cli-agy) | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
-| **Pi** | Link `pi-rex-status.ts` into Pi's extensions. [Setup →](../agents/README.md#pi) | Exact session matching (including `--session` / `/resume`), context % and thinking level |
+| **Pi** | Link `pi-rex-status.ts` into Pi's extensions. [Setup →](../agents/README.md#pi) | Exact session matching (including `--session` / `/resume`), context %, thinking level, and working/idle reported to Rex (status spinner, Dashboard state) |
 | **OpenCode** | None | Works out of the box with OpenCode 2.x. [Details →](../agents/README.md#opencode) |
 | **Cursor** | None | Works out of the box. [Details →](../agents/README.md#cursor) |
 
