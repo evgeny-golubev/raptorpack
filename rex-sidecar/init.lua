@@ -218,14 +218,14 @@ rex.action({
 rex.action({
 	name = "rex_sidecar_view",
 	title = "Rex View: Search Panel",
-	description = "Lists the files, images and links in all of Claude's replies, to view, edit or open.",
+	description = "Lists the files, images and links in all of the agent's replies, to view, edit or open.",
 	category = "Claude Code",
 	keywords = "rex view open file image link url pr jira editor picker",
 	run = function(ctx)
 		local window = current_window(ctx)
 		local block = tab_claude(ctx, window)
 		if not block then
-			error("Rex View: no Claude Code in this tab", 0)
+			error("Rex View: no coding agent in this tab", 0)
 		end
 		open_float(ctx, window, "Search Panel", { base .. "view-picker", rex_binary, ctx.session_id, block })
 	end,

@@ -3398,7 +3398,7 @@ end
 
 --- Opens a float over this pane's tab, replacing an earlier diff or Rex View.
 --- Returns a message when it can't.
-local function open_float(label, command, cwd)
+local function float_in(label, command, cwd)
 	local attached, err = rex.call("session.attach", { session_id = panel.session_id })
 	if err ~= nil then
 		return tostring(err)
@@ -3434,6 +3434,15 @@ local function open_float(label, command, cwd)
 		rex.call("session.disown_block", { session_id = panel.session_id, block_ids = { panel.float } })
 	end
 	offer_leaf()
+end
+
+local function open_float(label, command, cwd)
+	local failed = float_in(label, command, cwd)
+	-- diff-view removes its patch file once read, so with no float it's left behind.
+	if failed and command[1] == dir .. "diff-view" and command[2] == "patch" then
+		os.remove(command[3])
+	end
+	return failed
 end
 
 --- Rex focuses whichever pane it picks when a float closes, so the pane takes

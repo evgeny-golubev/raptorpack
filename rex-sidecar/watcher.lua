@@ -1,7 +1,7 @@
 -- Opens a "Sidecar" pane beside every pane that runs a coding agent (Claude
--- Code or Codex; see agents/init.lua), and closes it when the agent exits. The
--- pane runs panel.lua, which shows what changed and the session's activity
--- and context.
+-- Code, Codex, agy, Pi, OpenCode or Cursor; see agents/init.lua), and closes
+-- it when the agent exits. The pane runs panel.lua, which shows what changed
+-- and the session's activity and context.
 -- init.lua starts it with every config load (`rex do --all watcher.lua`).
 
 local terminal = "com.superlogical.terminal"

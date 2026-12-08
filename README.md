@@ -285,7 +285,7 @@ Claude Code plugins.
 | Feature | Claude Code | Codex | Antigravity CLI (`agy`) | Pi | OpenCode | Cursor |
 | --- | --- | --- | --- | --- | --- | --- |
 | Sidecar: Changes, Session and Artifacts | Yes | Yes, with the limits below | Yes, from its conversation transcript | Yes, from its session file | Yes, from its database | Yes, from its chat database |
-| Crab pond: agent panes | Yes | Yes | Yes, with subagents | Yes, with subagents | Yes, with subagents | Yes |
+| Crab pond: agent panes | Yes | Yes | Yes, with subagents | Yes, with subagents | Yes, with subagents | Yes, with subagents |
 | Resume conversations | `claude --resume` | `codex resume` | `agy --conversation` | `pi --session` | `opencode --session` | `cursor-agent --resume` |
 | rex-sidecar-task-list plugin | Yes | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
 | rex-hub: runs it as a delegated agent | Yes | Yes | Yes | Yes | Yes | Yes, as `cursor-agent` |
@@ -294,7 +294,7 @@ Claude Code plugins.
 The Session fields depend on what each agent records. Codex has no GATE approval
 history or per-pane background process list, and its OPEN box only shows
 questions from the last reply. Pi, OpenCode and Cursor have no GATE history
-either, and Cursor has no subagents, effort, context % or limits.
+either, and Cursor has no effort, context % or limits.
 See the [adapter details and known
 limits](agents/README.md) for session discovery and agent-specific behavior.
 

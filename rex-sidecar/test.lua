@@ -3854,6 +3854,10 @@ do
 	end
 	equal(P.check_visible(), true, "a failed session.view counts as visible")
 	equal(P.panel.layer_ids, nil, "and knows no floats")
+	local patch = os.tmpname()
+	assert(io.open(patch, "w")):close()
+	equal(P.open_float("Diff: x", { P.dir .. "diff-view", "patch", patch }, "/"), "session gone", "a float that can't open says why")
+	equal(io.open(patch, "r"), nil, "and its diff file is removed, as diff-view never reads it")
 	local started = 0
 	rex.exec.start = function(argv)
 		if argv[4] == "rex_sidecar_leaf_install" then
