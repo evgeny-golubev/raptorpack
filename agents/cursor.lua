@@ -217,6 +217,14 @@ return function(U)
 			end
 		end
 		local h = held[chat]
+		if not h then
+			-- Checked only when a pane takes a new chat, as each check runs ps.
+			for id, other in pairs(held) do
+				if other.pid ~= pid and not U.started(other.pid) then
+					held[id] = nil
+				end
+			end
+		end
 		if h and h.pid ~= pid then
 			-- The earlier holder looks again rather than keep a cached chat.
 			local prefix = tostring(h.pid) .. "\0"
@@ -301,6 +309,7 @@ return function(U)
 				}
 			end
 		end
+		U.expire(cache, now, M.cache_ttl)
 		cache[key] = { at = now, sess = sess }
 		return sess
 	end

@@ -246,6 +246,7 @@ return function(U)
 			effort = row.reasoning_effort,
 			status = { limits = M.latest_limits(now) },
 		} or nil
+		U.expire(cache, now, M.cache_ttl)
 		cache[key] = { at = now, sess = sess }
 		return sess
 	end
@@ -280,6 +281,7 @@ return function(U)
 				running = updated ~= nil and now - updated <= M.running_window,
 			}
 		end
+		U.expire(spawned, now, M.cache_ttl)
 		spawned[sess.id] = { at = now, list = out }
 		return out
 	end

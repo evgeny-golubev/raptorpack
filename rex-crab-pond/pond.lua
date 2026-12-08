@@ -406,6 +406,15 @@ function M.follow(state, on, poke)
 	end)
 end
 
+--- Drops the keys of map that aren't in the set live.
+function M.prune(map, live)
+	for key in pairs(map) do
+		if not live[key] then
+			map[key] = nil
+		end
+	end
+end
+
 --- Panes the extensions open for themselves, which aren't work in the tab.
 function M.helper_pane(label)
 	return label == "Crabs" or label == "Agent Dashboard" or label:sub(1, 9) == "Sidecar: " or label:sub(1, 6) == "Diff: " or label:sub(1, 6) == "View: "
@@ -1172,9 +1181,11 @@ local function gather()
 	local now = os.time()
 	local view = call("session.view", { session_id = pond.session_id })
 	local tab
+	local blocks = {}
 	for _, w in ipairs(view and view.windows or {}) do
 		for _, layer in ipairs(w.layers or {}) do
 			for _, b in ipairs(layer.blocks or {}) do
+				blocks[b.block_id] = true
 				if b.block_id == pond.block_id then
 					tab = w
 				end
@@ -1184,6 +1195,7 @@ local function gather()
 	if not tab then
 		return
 	end
+	M.prune(pond.ports, blocks)
 	-- Skip heavy polling and rendering while this pond lives in a background tab.
 	local visible = (not view.active_window_id) or (tab.window_id == view.active_window_id)
 	pond.visible = visible
@@ -1249,7 +1261,7 @@ local function gather()
 	end
 	main_index = main_index or (#claudes > 0 and 1 or nil)
 
-	local result, crabs, others = { crabs = {} }, {}, {}
+	local result, crabs, others, transcripts = { crabs = {} }, {}, {}, {}
 	for i, cl in ipairs(claudes) do
 		local crab = agent_crab(cl.adapter, cl.sess, cl.record, now)
 		if i == main_index then
@@ -1262,6 +1274,9 @@ local function gather()
 		-- Monitors are Claude Code's; a Codex runs its commands under its
 		-- app-server, so none are this pane's children.
 		local monitors = cl.adapter.id == "claude" and cl.sess and read_monitors(cl.sess.transcript) or nil
+		if monitors then
+			transcripts[cl.sess.transcript] = true
+		end
 		for _, task in ipairs(M.task_crabs(cl.pid, processes, monitors, now, cl.adapter.name)) do
 			crabs[#crabs + 1] = task
 		end
@@ -1275,6 +1290,7 @@ local function gather()
 	for _, crab in ipairs(shells) do
 		crabs[#crabs + 1] = crab
 	end
+	M.prune(pond.monitors, transcripts)
 	result.crabs = M.group(crabs)
 	pond.view = result
 	pond.dirty = true

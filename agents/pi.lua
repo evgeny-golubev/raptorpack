@@ -108,6 +108,7 @@ return function(U)
 				effort = status.thinkingLevel or effort, working = status.working == true or nil,
 				status = { window = tonumber(m.contextWindow), limits = {} }, started = started }
 		end
+		U.expire(cache, now, M.cache_ttl)
 		cache[key] = { at = now, sess = sess }
 		return sess
 	end

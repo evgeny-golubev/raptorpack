@@ -569,6 +569,13 @@ local ok, err = pcall(function()
 	cursor.cache_ttl = 3
 	U.home = real_home
 
+	-- Cached lookups past their time are dropped, not kept for good.
+	local cached = { old = { at = 90 }, edge = { at = 95 }, fresh = { at = 99 } }
+	U.expire(cached, 100, 5)
+	equal(cached.old, nil, "an old lookup goes")
+	equal(cached.edge, nil, "one exactly ttl old goes, as it isn't used again")
+	equal(cached.fresh and cached.fresh.at, 99, "a fresh lookup stays")
+
 	-- Themes: every adapter declares one hex palette for sidecar and pond.
 	local c = U.rgb("#D97757")
 	equal(c[1] .. "," .. c[2] .. "," .. c[3], "217,119,87", "hex to rgb")

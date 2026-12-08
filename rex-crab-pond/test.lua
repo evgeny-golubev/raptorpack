@@ -617,6 +617,13 @@ ok, err = pcall(function()
 	equal(P.helper_pane("shell"), false, "a shell pane")
 	equal(P.helper_pane(""), false, "a pane with no label")
 
+	-- Ports and monitors of panes that are gone are dropped.
+	local kept = { a = 1, b = 2, c = 3 }
+	P.prune(kept, { a = true, c = true })
+	equal(kept.a, 1, "a live pane's entry stays")
+	equal(kept.b, nil, "a closed pane's entry goes")
+	equal(kept.c, 3, "every live entry stays")
+
 	-- A shell started as a monitor was recorded is that monitor, named by Claude.
 	local function monitored(age, at, list)
 		local shell = { { pid = 30, ppid = 10, comm = "/bin/zsh", age = age }, { pid = 31, ppid = 30, comm = "sleep" } }

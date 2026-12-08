@@ -116,6 +116,7 @@ return function(U)
 		if sess then
 			sess.transcript = M.sync(sess.id, sess.cwd, row.time_updated)
 		end
+		U.expire(cache, now, M.cache_ttl)
 		cache[key] = { at = now, sess = sess }
 		return sess
 	end

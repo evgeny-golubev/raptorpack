@@ -20,6 +20,16 @@ function U.basename(path)
 	return (tostring(path or ""):match("[^/]*$"))
 end
 
+--- Drops the entries of a cache of { at = ... } older than ttl seconds,
+--- which would not be used again.
+function U.expire(cache, now, ttl)
+	for key, hit in pairs(cache) do
+		if now - hit.at >= ttl then
+			cache[key] = nil
+		end
+	end
+end
+
 --- Runs a command and returns rex.exec's result, or nil. The sidecar panel
 --- replaces this with a runner that doesn't block its key reads.
 function U.exec(argv)

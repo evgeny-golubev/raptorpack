@@ -182,6 +182,7 @@ return function(U)
 				}
 			end
 		end
+		U.expire(cache, now, M.cache_ttl)
 		cache[key] = { at = now, sess = sess }
 		return sess
 	end
