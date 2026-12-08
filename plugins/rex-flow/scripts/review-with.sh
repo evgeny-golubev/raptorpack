@@ -48,11 +48,32 @@ hub_stop() {
 	HUB_ID=
 }
 
-kill_tree() {
+tree_pids() {
 	for child in $(pgrep -P "$1" 2>/dev/null); do
-		kill_tree "$child"
+		tree_pids "$child"
 	done
-	kill "$1" 2>/dev/null
+	echo "$1"
+}
+
+# A zombie counts as gone: it can't be killed and goes once reaped.
+pid_alive() {
+	case $(ps -o stat= -p "$1" 2>/dev/null) in '' | *Z*) return 1 ;; esac
+}
+
+# TERM the tree, children first, then KILL what still lives after about 2 s.
+kill_tree() {
+	pids=$(tree_pids "$1")
+	for p in $pids; do kill "$p" 2>/dev/null; done
+	polls=0
+	while [ "$polls" -lt 20 ]; do
+		left=
+		for p in $pids; do pid_alive "$p" && left="$left $p"; done
+		[ -n "$left" ] || return 0
+		pids=$left
+		sleep 0.1
+		polls=$((polls + 1))
+	done
+	for p in $pids; do kill -KILL "$p" 2>/dev/null; done
 }
 
 cleanup() {

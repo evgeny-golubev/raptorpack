@@ -18,7 +18,7 @@
 # Exit: 0 ok (start: at least one agent started; wait: all done), 1 usage,
 # unknown agent or only agents being stopped (send, wait), 2 no agent started or <dir> not writable (start), a send
 # failed (send), a hub_stop failed and that agent stays listed (stop), or runs
-# could not be updated (send, stop), 4 an agent died or timed
+# could not be locked or updated (send, stop), 4 an agent died or timed
 # out (wait), 5 an agent is blocked (wait), 130 wait stopped by INT, TERM or
 # HUP. Reasons on stderr.
 # shellcheck disable=SC1010,SC2016
@@ -58,12 +58,67 @@ with_last() {
 
 # The parent goes first so a CLI round's wrapper can't move a killed run's
 # partial output into its answer file.
-kill_tree() {
-	children=$(pgrep -P "$1" 2>/dev/null)
-	kill "$1" 2>/dev/null
-	for child in $children; do
-		kill_tree "$child"
+tree_pids() {
+	echo "$1"
+	for child in $(pgrep -P "$1" 2>/dev/null); do
+		tree_pids "$child"
 	done
+}
+
+# A zombie counts as gone: it can't be killed and goes once reaped.
+pid_alive() {
+	case $(ps -o stat= -p "$1" 2>/dev/null) in '' | *Z*) return 1 ;; esac
+}
+
+# TERM the tree, then KILL what still lives after about 2 s.
+kill_tree() {
+	pids=$(tree_pids "$1")
+	for p in $pids; do kill "$p" 2>/dev/null; done
+	polls=0
+	while [ "$polls" -lt 20 ]; do
+		left=
+		for p in $pids; do pid_alive "$p" && left="$left $p"; done
+		[ -n "$left" ] || return 0
+		pids=$left
+		sleep 0.1
+		polls=$((polls + 1))
+	done
+	for p in $pids; do kill -KILL "$p" 2>/dev/null; done
+}
+
+# Each change to runs holds $DIR/.lock, so a send and a stop (say, from a
+# killed wait) can't overlap. Fails at once when $DIR can't be written, and
+# after about 10 s when another council.sh holds the lock.
+LOCKED=
+lock_runs() {
+	[ -w "$DIR" ] || return 1
+	polls=0
+	until mkdir "$DIR/.lock" 2>/dev/null; do
+		polls=$((polls + 1))
+		[ "$polls" -lt 100 ] || return 1
+		sleep 0.1
+	done
+	LOCKED=1
+}
+
+unlock_runs() {
+	[ -n "$LOCKED" ] && rmdir "$DIR/.lock" 2>/dev/null
+	LOCKED=
+}
+
+# Writes runs through a staging file only this process uses, then moves it in.
+publish_runs() {
+	if printf '%s' "$1" >"$DIR/runs.$$" && mv "$DIR/runs.$$" "$DIR/runs"; then
+		return 0
+	fi
+	rm -f "$DIR/runs.$$"
+	return 1
+}
+
+on_exit() {
+	[ -n "${DIR:-}" ] || return 0
+	rm -f "$DIR/runs.$$"
+	unlock_runs
 }
 
 # kill_round <agent> <pid>: kills the pid's tree only while it is still this
@@ -112,6 +167,13 @@ cli_round() {
 	PID=$!
 }
 
+# An agent that already runs is listed even without the lock.
+add_run() {
+	lock_runs
+	printf '%s\n' "$1" >>"$DIR/runs"
+	unlock_runs
+}
+
 start_cli() {
 	bin=$1
 	[ "$1" = cursor ] && bin=cursor-agent
@@ -120,7 +182,7 @@ start_cli() {
 		return 1
 	fi
 	cli_round "$1" 1
-	printf '%s cli %s\n' "$1" "$PID" >>"$DIR/runs"
+	add_run "$1 cli $PID"
 }
 
 hub_available() {
@@ -151,7 +213,7 @@ start_hub() {
 		REASON="hub_run of $1 returned no run id"
 		return 1
 	fi
-	printf '%s hub %s\n' "$1" "$id" >>"$DIR/runs"
+	add_run "$1 hub $id"
 }
 
 set_dir() {
@@ -229,6 +291,8 @@ cmd_send() {
 	shift 2
 	case $n in '' | *[!0-9]*) fail "round must be a number, got '$n'" 1 ;; esac
 	[ -s "$DIR/runs" ] || fail "no runs in $DIR; run start first" 1
+	printf '' >"$DIR/runs.$$" || fail "can't write $DIR/runs.$$" 2
+	lock_runs || fail "can't lock $DIR/runs: another council.sh holds $DIR/.lock (remove it if none runs)" 2
 	check_named "$@"
 	check_live
 	for a in "$@"; do
@@ -236,7 +300,6 @@ cmd_send() {
 			fail "$a is being stopped; run stop again" 1
 	done
 	rc=0
-	printf '' >"$DIR/runs.new" || fail "can't write $DIR/runs.new" 2
 	kept=
 	while read -r a kind id; do
 		if selected "$a" "$@"; then
@@ -259,9 +322,7 @@ cmd_send() {
 		kept="$kept$a $kind $id
 "
 	done <"$DIR/runs"
-	if ! printf '%s' "$kept" >"$DIR/runs.new" || ! mv "$DIR/runs.new" "$DIR/runs"; then
-		fail "can't update $DIR/runs; the new rounds are not recorded" 2
-	fi
+	publish_runs "$kept" || fail "can't update $DIR/runs; the new rounds are not recorded" 2
 	exit "$rc"
 }
 
@@ -377,6 +438,8 @@ cmd_stop() {
 	set_dir "$1"
 	shift
 	[ -f "$DIR/runs" ] || return 0
+	# Without the lock the agents are still stopped, but runs is left as it is.
+	lock_runs || warn "can't lock $DIR/runs; it won't be updated"
 	check_named "$@"
 	kept=
 	stop_rc=0
@@ -399,13 +462,15 @@ cmd_stop() {
 "
 		fi
 	done <"$DIR/runs"
-	if ! printf '%s' "$kept" >"$DIR/runs.new" || ! mv "$DIR/runs.new" "$DIR/runs"; then
+	if [ -z "$LOCKED" ] || ! publish_runs "$kept"; then
 		warn "can't update $DIR/runs; the stopped agents are still listed"
 		return 2
 	fi
 	return "$stop_rc"
 }
 
+trap on_exit EXIT
+trap 'exit 130' INT TERM HUP
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 case $cmd in

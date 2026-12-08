@@ -65,9 +65,10 @@ EOF
 
 # Fake agent CLIs: log argv to $FAKE_DIR/<name>.log, print $FAKE_DIR/agy-out
 # and $FAKE_DIR/agy-err; with FAKE_SLEEP, wait on a child sleep whose PID
-# goes to $FAKE_DIR/child.pid.
+# goes to $FAKE_DIR/child.pid; FAKE_DEAF ignores TERM, in the child too.
 cat >"$T/bin/agy" <<'EOF'
 #!/bin/sh
+[ -n "${FAKE_DEAF:-}" ] && trap '' TERM
 printf '%s\n' "$*" >>"$FAKE_DIR/${0##*/}.log"
 [ -f "$FAKE_DIR/agy-err" ] && cat "$FAKE_DIR/agy-err" >&2
 if [ "${FAKE_SLEEP:-0}" -gt 0 ]; then
@@ -85,7 +86,7 @@ for a in codex claude pi opencode cursor-agent; do ln -s agy "$T/bin/$a"; done
 reset() {
 	rm -rf "$T/state"
 	mkdir -p "$T/state"
-	unset FAKE_HUB FAKE_RUN FAKE_FINAL FAKE_LOST FAKE_RUNNING FAKE_WAIT FAKE_SLEEP FAKE_RC REX_BLOCK
+	unset FAKE_HUB FAKE_RUN FAKE_FINAL FAKE_LOST FAKE_RUNNING FAKE_WAIT FAKE_SLEEP FAKE_DEAF FAKE_RC REX_BLOCK
 	export FAKE_DIR="$T/state" REVIEW_TIMEOUT=30
 	BINDIR=$T/bin
 }
@@ -319,6 +320,16 @@ while kill -0 "$(cat "$T/state/child.pid")" 2>/dev/null && [ $i -lt 20 ]; do
 	i=$((i + 1))
 done
 check "CLI timeout kills the agent's child processes" '! kill -0 "$(cat "$T/state/child.pid")" 2>/dev/null'
+
+reset
+export REVIEW_TIMEOUT=1 FAKE_SLEEP=30 FAKE_DEAF=1
+run_case off
+i=0
+while kill -0 "$(cat "$T/state/child.pid")" 2>/dev/null && [ $i -lt 20 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+check "CLI timeout kills an agent that ignores TERM" '[ $RC -eq 4 ] && ! kill -0 "$(cat "$T/state/child.pid")" 2>/dev/null'
 
 reset
 printf 'Loading\nError: command(git diff) is not allowed in print mode\n' >"$T/state/agy-err"

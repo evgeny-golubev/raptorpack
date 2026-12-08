@@ -60,13 +60,15 @@ EOF
 
 # Fake agent CLIs: log argv to $FAKE_DIR/<name>.log and the cwd to
 # <name>.cwd, print "progress" on stderr; with FAKE_SLEEP, wait on a child
-# sleep whose PID goes to <name>.child; FAKE_ANSWER=print prints the answer,
+# sleep whose PID goes to <name>.child; FAKE_DEAF ignores TERM, in the child
+# too; FAKE_ANSWER=print prints the answer,
 # write writes it to the path at the end of the line it got, both prints it
 # (or $FAKE_PRINTED) and writes $FAKE_WRITTEN to that path, none gives none.
 cat >"$T/bin/agy" <<'EOF'
 #!/bin/sh
 name=${0##*/}
 eval "last=\${$#}"
+[ -n "${FAKE_DEAF:-}" ] && trap '' TERM
 printf '%s\n' "$*" >>"$FAKE_DIR/$name.log"
 pwd >"$FAKE_DIR/$name.cwd"
 echo $$ >>"$FAKE_PIDS"
@@ -104,7 +106,7 @@ reset() {
 	mkdir -p "$T/state/work"
 	D=$(mktemp -d "$T/state/rex-flow-council-test.XXXXXX")
 	W=$T/state/work
-	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STOP FAKE_STATUS FAKE_BLOCKED FAKE_SLEEP FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
+	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STOP FAKE_STATUS FAKE_BLOCKED FAKE_SLEEP FAKE_DEAF FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
 	export COUNCIL_POLL=0.1 COUNCIL_TIMEOUT=30
 	export FAKE_DIR="$T/state"
 	BINDIR=$T/bin
@@ -137,6 +139,7 @@ runs_is() { [ "$(cat "$D/runs" 2>/dev/null)" = "$1" ]; }
 line() { printf 'You are %s in a council. Read %s/round-%s.md and follow it. Write your answer to %s/%s-r%s.md.' "$1" "$D" "$2" "$D" "$1" "$2"; }
 alive() { kill -0 "$1" 2>/dev/null; }
 pid_of() { awk -v a="$1" '$1 == a { print $3 }' "$D/runs"; }
+no_leftovers() { [ ! -e "$D/.lock" ] && [ -z "$(find "$D" -name 'runs.*')" ]; }
 
 # wait_until <condition>: polls for up to 5 s.
 wait_until() {
@@ -337,11 +340,21 @@ reset
 run start "$D" off codex
 wait_until '[ -f "$D/codex-r1.md" ]'
 before=$(cat "$D/runs")
-mkdir "$D/runs.new"
+chmod a-w "$D"
 run send "$D" 2
+chmod u+w "$D"
 check "send fails before starting a round when runs can't be written" \
 	'[ $RC -eq 2 ] && err_has "can.t write" && [ "$(cat "$D/runs")" = "$before" ] && ! log_has "$(line codex 2)" codex'
-rmdir "$D/runs.new"
+
+reset
+run start "$D" off codex
+wait_until '[ -f "$D/codex-r1.md" ]'
+before=$(pid_of codex)
+mkdir "$D/.lock"
+(sleep 1 && rmdir "$D/.lock") &
+run send "$D" 2
+check "send waits for a held lock, then records its round and leaves no lock or staging file" \
+	'[ $RC -eq 0 ] && [ "$(pid_of codex)" != "$before" ] && log_has "$(line codex 2)" codex && no_leftovers'
 
 reset
 chmod a-w "$D"
@@ -448,14 +461,37 @@ run wait "$D" 2
 check "wait fails when every agent is being stopped" '[ $RC -eq 1 ] && err_has "every agent"'
 
 reset
+export FAKE_SLEEP=30
+run start "$D" off codex agy
+wait_until '[ -f "$T/state/codex.child" ] && [ -f "$T/state/agy.child" ]'
+before=$(cat "$D/runs")
+codex_pid=$(pid_of codex) agy_pid=$(pid_of agy)
+chmod a-w "$D"
+run stop "$D"
+chmod u+w "$D"
+wait_until '! alive "$codex_pid" && ! alive "$agy_pid"'
+check "stop still stops every CLI agent when runs can't be written" \
+	'[ $RC -eq 2 ] && ! alive "$codex_pid" && ! alive "$agy_pid" && err_has "can.t update" && [ "$(cat "$D/runs")" = "$before" ]'
+
+reset
 export REX_BLOCK=block:1
 run start "$D" auto codex agy
-mkdir "$D/runs.new"
+mkdir "$D/.lock"
 run stop "$D"
-check "stop still stops every agent when runs can't be written" \
+check "stop still stops every agent when another council.sh holds the lock, and leaves its lock" \
 	'[ $RC -eq 2 ] && log_has "hub_stop id=codex-1" rex && log_has "hub_stop id=agy-1" rex && err_has "can.t update" && runs_is "codex hub codex-1
-agy hub agy-1"'
-rmdir "$D/runs.new"
+agy hub agy-1" && [ -d "$D/.lock" ]'
+rmdir "$D/.lock"
+
+reset
+export FAKE_SLEEP=30 FAKE_DEAF=1
+run start "$D" off codex
+wait_until '[ -f "$T/state/codex.child" ]'
+pid=$(pid_of codex)
+child=$(cat "$T/state/codex.child")
+run stop "$D"
+wait_until '! alive "$pid" && ! alive "$child"'
+check "stop kills an agent that ignores TERM" '[ $RC -eq 0 ] && ! alive "$pid" && ! alive "$child" && [ ! -s "$D/runs" ] && no_leftovers'
 
 reset
 export REX_BLOCK=block:1
@@ -598,7 +634,7 @@ wait "$waiter"
 RC=$?
 wait_until '! alive "$agy_pid" && ! alive "$agy_child"'
 check "a TERM during wait stops all runs" \
-	'[ $RC -eq 130 ] && log_has "hub_stop id=codex-1" rex && ! alive "$agy_pid" && ! alive "$agy_child" && [ ! -s "$D/runs" ]'
+	'[ $RC -eq 130 ] && log_has "hub_stop id=codex-1" rex && ! alive "$agy_pid" && ! alive "$agy_child" && [ ! -s "$D/runs" ] && no_leftovers'
 
 reset
 run wait "$D" 1
