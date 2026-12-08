@@ -287,6 +287,139 @@ core.prune(tmp, 7)
 equal(core.load_run(tmp, "old-1"), nil, "an old ended run is pruned")
 equal(core.load_run(tmp, "old-2") ~= nil, true, "a running one is kept")
 
+-- init.lua's actions against a fake Rex: no session, layer or block is touched.
+local real_rex, real_dofile, real_getenv, real_save = rex, dofile, os.getenv, core.save_run
+local env, calls, actions = {}, {}, {}
+local layer = { layer_id = "L1", state = "minimized", blocks = {} }
+local view = { active_window_id = "w1", windows = { { window_id = "w1", layers = { layer } } } }
+local screen = "l1\nl2\nl3\nl4\n"
+local function called(method)
+	local found
+	for _, c in ipairs(calls) do
+		if c.method == method then
+			found = c.params
+		end
+	end
+	return found
+end
+rex = setmetatable({
+	action = function(spec)
+		actions[spec.name] = spec.run
+	end,
+	bind = function() end,
+	call = function(method, params)
+		calls[#calls + 1] = { method = method, params = params }
+		if method == "session.view" then
+			return { view = view }
+		elseif method == "session.new_layer" then
+			return { layer_id = "L9", block_ids = { "c9" } }
+		elseif method == "session.set_layer_state" or method == "session.close_layer" then
+			return {}
+		end
+		error("unexpected rex.call " .. tostring(method))
+	end,
+	block = {
+		call = function(_, method, params)
+			calls[#calls + 1] = { method = "block." .. method, params = params }
+			if method == "format" then
+				return { content = screen }
+			end
+		end,
+	},
+	client = {},
+	ui = {},
+}, { __index = real_rex })
+os.getenv = function(name)
+	if name == "REX_SESSION" or name == "REX_BLOCK" then
+		return env[name]
+	end
+	return real_getenv(name)
+end
+dofile = function(path)
+	if path:match("/core%.lua$") then
+		return core
+	end
+	return real_dofile(path)
+end
+real_dofile(dir .. "init.lua")
+dofile = real_dofile
+REX_HUB_STATE_DIR = tmp .. "/init"
+local idir = core.state_dir()
+local now = os.time()
+
+core.save_run(idir, { id = "st-1", session_id = "sA", started = now, status = "done", layer_state = "closed" })
+core.save_run(idir, { id = "st-2", session_id = "sB", started = now, status = "done", layer_state = "closed" })
+env.REX_SESSION = "sB"
+local status = actions.hub_status({}, {})
+equal(#status.runs == 1 and status.runs[1].id, "st-2", "hub_status lists REX_SESSION's runs")
+status = actions.hub_status({ session_id = "sA" }, {})
+equal(#status.runs == 1 and status.runs[1].id, "st-1", "the action's session beats REX_SESSION")
+
+core.save_run(idir, {
+	id = "tg-1",
+	session_id = "sB",
+	window_id = "w1",
+	layer_id = "L1",
+	child_block_id = "c1",
+	mode = "interactive",
+	started = now + 1,
+	status = "running",
+	layer_state = "minimized",
+})
+core.save_run(idir, {
+	id = "tg-2",
+	session_id = "sA",
+	window_id = "w1",
+	layer_id = "L1",
+	child_block_id = "c1",
+	mode = "interactive",
+	started = now + 2,
+	status = "running",
+	layer_state = "minimized",
+})
+local toggled = actions.hub_toggle({}, {})
+equal(toggled.id .. " " .. toggled.layer_state, "tg-1 normal", "hub_toggle opens REX_SESSION's newest open run")
+local set = called("session.set_layer_state")
+equal(set.session_id .. " " .. set.layer_id .. " " .. set.state, "sB L1 normal", "on its layer")
+equal(core.load_run(idir, "tg-1").layer_state, "normal", "and saves the new state")
+env.REX_SESSION = nil
+local ok, err = pcall(actions.hub_toggle, { session_id = "sC" }, {})
+equal(not ok and err, "hub_toggle: no active delegated agent found", "hub_toggle without an open run in the session")
+
+local read = actions.hub_read({}, { id = "tg-1", lines = 2 })
+equal(read.output, "l3\nl4", "hub_read keeps the newest `lines` lines")
+equal(called("block.format").block_id, "c1", "of the run's block")
+equal(actions.hub_read({}, { id = "tg-1" }).output, "l1\nl2\nl3\nl4", "and up to 120 by default")
+ok, err = pcall(actions.hub_read, {}, { id = "nope-1" })
+equal(not ok and err, "hub_read: unknown run id: nope-1", "hub_read of an unknown run")
+
+local run_args = { agent = "codex", mode = "interactive", task = "hi", cwd = tmp, session = "sB", wait = false }
+core.save_run = function()
+	return nil, "disk full"
+end
+calls = {}
+ok, err = pcall(actions.hub_run, {}, run_args)
+equal(not ok and err:match("^hub_run: could not save run .*: disk full$") ~= nil, true, "hub_run reports a failed first save")
+equal(called("session.new_layer"), nil, "and opens no float")
+core.save_run = function(d, run)
+	if run.layer_id then
+		return nil, "disk full"
+	end
+	return real_save(d, run)
+end
+calls = {}
+ok, err = pcall(actions.hub_run, {}, run_args)
+equal(not ok and err:match("^hub_run: could not save run .*: disk full$") ~= nil, true, "hub_run reports a save that fails once the float is open")
+equal(called("session.close_layer").layer_id, "L9", "and closes that float, which nothing could find again")
+core.save_run = real_save
+calls = {}
+local started = actions.hub_run({}, run_args)
+equal(started.status .. " " .. started.layer_id .. " " .. started.block_id, "running L9 c9", "hub_run opens a float")
+equal(core.load_run(idir, started.id).layer_state, "minimized", "and saves it minimized")
+equal(called("session.new_layer").session_id, "sB", "in the session asked for")
+
+rex, os.getenv, REX_HUB_STATE_DIR = real_rex, real_getenv, tmp
+
 -- Cleanup
 rex.exec({ "/bin/rm", "-rf", tmp }, { timeout = 5 })
 return "rex-hub: all tests passed"

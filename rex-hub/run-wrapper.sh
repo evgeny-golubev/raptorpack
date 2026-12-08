@@ -125,8 +125,16 @@ fi
 status working
 if [ "$MODE" = "oneshot" ]; then
 	(
-		"$@" 2> >(tee "$ERR_FILE" >&2) | tee "$OUT_FILE"
+		# bash 3.2 can't wait for a process substitution, so its tee removes
+		# a marker when it ends, and the run isn't recorded before that.
+		: >"$ERR_FILE.busy"
+		"$@" 2> >(tee "$ERR_FILE" >&2; rm -f "$ERR_FILE.busy") | tee "$OUT_FILE"
 		codes=("${PIPESTATUS[@]}")
+		for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+			[ -e "$ERR_FILE.busy" ] || break
+			sleep 0.1
+		done
+		rm -f "$ERR_FILE.busy"
 		# A tee that couldn't save the answer fails the run; one killed by
 		# SIGPIPE (141) only lost the terminal, as a closed float does.
 		if [ "${codes[0]}" -eq 0 ] && [ "${codes[1]}" -ne 0 ] && [ "${codes[1]}" -ne 141 ]; then

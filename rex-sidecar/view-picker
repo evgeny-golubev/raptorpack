@@ -45,7 +45,7 @@ else
 	i=0
 	while IFS='	' read -r shown _; do
 		i=$((i + 1))
-		printf '%3d  %b\n' "$i" "$shown"
+		printf '%3d  %s\n' "$i" "$shown"
 	done <"$list"
 	printf '\nOpen which? A number, or e and a number to edit: '
 	read -r answer

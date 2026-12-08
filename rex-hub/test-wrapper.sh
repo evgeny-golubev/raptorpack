@@ -101,6 +101,7 @@ check "failure: exit code 3" '[ "$code" -eq 3 ]'
 check "failure: exit recorded as failed" 'grep -q "^failed 3 " "$TMP/state/bad.exit"'
 check "failure: error reported to the terminal" 'grep -qF "${ESC}]7501;state=error:id=hub:app=rex-hub:msg=$LABEL_B64" "$TMP/bad.term"'
 check "failure: no status in the saved answer" '! grep -q 7501 "$TMP/state/bad.md"'
+check "failure: stderr saved before the end is recorded" '[ "$(cat "$TMP/state/bad.err")" = "a warning" ] && [ ! -e "$TMP/state/bad.err.busy" ]'
 check "failure: hub_status poked" '[ "$(cat "$REX_LOG")" = "--autostart=false do hub_status id=bad" ]'
 
 run slow 1 agent hang
