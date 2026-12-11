@@ -2539,6 +2539,16 @@ equal(#w.inputs, 8, "nor when the view says it's focused")
 world.views.s1.active_window_id = "w9"
 pass()
 equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter b2:m7 b2:enter", "it's pushed once the view says it may be")
+
+-- While the acks file can't be written, what was typed isn't typed again.
+say("claude-1", { "claude-2" }, "task", "On a full disk")
+disk_full(function()
+	pass()
+	pass()
+end)
+equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter b2:m7 b2:enter b2:m8 b2:enter",
+	"a notice whose ack wasn't saved is typed once")
+equal(acked("claude-2"), 7, "though it isn't acked on disk")
 P.cooldown = 10
 REX_FLOW_STATE_DIR = nil
 

@@ -140,6 +140,10 @@ end
 --- When each pane last got a notice, for push.lua's cooldown.
 local pushed = {}
 
+--- The last message id typed into each pane, so a failed acks write
+--- doesn't push it again.
+local sent = {}
+
 --- What push.lua needs to know about a member's pane.
 local function pane_of(session_id, view, block_id)
 	local focused = false
@@ -198,7 +202,12 @@ local function deliver_ws(ws_id, ws, views, now)
 	local members, messages, acks, acks_path = join(ws_id)
 	local pending = false
 	for _, member in ipairs(members) do
-		local m = P.next(messages, member.name, acks[member.name])
+		local ack = acks[member.name]
+		local mine = sent[member.block_id]
+		if mine and mine > (ack and ack.acked or 0) then
+			ack = { joined = ack and ack.joined, acked = mine }
+		end
+		local m = P.next(messages, member.name, ack)
 		if m then
 			pending = true
 			views[ws.session_id] = views[ws.session_id] or view_of(ws.session_id)
@@ -210,6 +219,7 @@ local function deliver_ws(ws_id, ws, views, now)
 				views[ws.session_id] = nil
 				if ok then
 					pushed[member.block_id] = now
+					sent[member.block_id] = chat.num(m.id)
 					-- Written after typing: a crash in between repeats the notice rather than
 					-- losing it. Read again, as a sync may have added members meanwhile.
 					acks = P.load_acks(acks_path)
