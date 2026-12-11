@@ -149,6 +149,10 @@ local pushed = {}
 --- failed acks write doesn't push it again. Ids count per workspace log.
 local sent = {}
 
+--- By workspace and pane, the message id whose notice was pasted without
+--- its Enter, so it isn't pasted twice.
+local unsent = {}
+
 local function focused_in(view, block_id)
 	for _, w in ipairs(view.windows or {}) do
 		if w.window_id == view.active_window_id and w.focused_block_id == block_id then
@@ -172,20 +176,23 @@ local function pane_of(session_id, view, block_id)
 	return { focused = focused, state = (raised or root or {}).state, idle = idle, agent = adapter ~= nil, pushed_at = pushed[block_id] }
 end
 
-local function type_line(session_id, block_id, line)
-	for i, parts in ipairs(core.input_writes(line)) do
+--- Pastes the line and presses Enter; `pasted` skips the paste. On failure
+--- the third result says whether the line sits in the pane's input.
+local function type_line(session_id, block_id, line, pasted)
+	local writes = core.input_writes(line)
+	for i = pasted and 2 or 1, #writes do
 		if i > 1 then
 			rex.sleep(core.enter_delay)
 			-- Someone may have focused the pane during the pause: Enter would send
-			-- their input too, so the notice is left pasted and pushed again later.
+			-- their input too, so the notice is left pasted for a later Enter.
 			local view = view_of(session_id)
 			if not view or focused_in(view, block_id) then
-				return nil, "the pane was focused before Enter"
+				return nil, "the pane was focused before Enter", true
 			end
 		end
-		local r, err = rex.block.call(terminal, "input", { session_id = session_id, block_id = block_id, parts = parts })
+		local r, err = rex.block.call(terminal, "input", { session_id = session_id, block_id = block_id, parts = writes[i] })
 		if not r then
-			return nil, err or "input failed"
+			return nil, err or "input failed", i > 1
 		end
 	end
 	return true
@@ -241,7 +248,9 @@ local function deliver_ws(ws_id, ws, views, now)
 			-- Without a view the focused pane can't be told apart; a later pass tries again.
 			local view = views[ws.session_id]
 			if view and P.decide(pane_of(ws.session_id, view, member.block_id), now) == "push" then
-				local ok, err = type_line(ws.session_id, member.block_id, P.notice(m, member.name))
+				local left_key = ws_id .. "\0" .. member.block_id
+				local ok, err, left = type_line(ws.session_id, member.block_id, P.notice(m, member.name), unsent[left_key] == m.id)
+				unsent[left_key] = left and m.id or nil
 				-- Typing sleeps, so focus may have moved; the next pane looks again.
 				views[ws.session_id] = nil
 				if ok then
