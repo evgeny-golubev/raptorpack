@@ -538,11 +538,14 @@ local function restore(run)
 	run.layer_id, run.child_block_id = placed.layer_id, placed.block_id
 	if run.status ~= "running" then
 		-- Stopped by hub_stop while its pane opened, which hub_stop couldn't find yet.
-		local closed
+		local closed, cerr
 		if placed.layer_state == "docked" then
-			closed = rex.call("block.close", { session_id = ws.session_id, block_id = placed.block_id })
+			closed, cerr = rex.call("block.close", { session_id = ws.session_id, block_id = placed.block_id })
 		else
-			closed = rex.call("session.close_layer", { session_id = ws.session_id, layer_id = placed.layer_id })
+			closed, cerr = rex.call("session.close_layer", { session_id = ws.session_id, layer_id = placed.layer_id })
+		end
+		if not closed then
+			log_failure("closing partner " .. run.id .. ", stopped as it opened: " .. tostring(cerr))
 		end
 		-- The wrapper may save the run as its pane closes.
 		local fresh = core.load_run(hub_dir, run.id) or run

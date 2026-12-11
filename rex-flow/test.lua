@@ -1881,6 +1881,10 @@ local function load_watcher(clients, world)
 				end
 				w.layers = (w.layers or 0) + 1
 				return { layer_id = "L" .. w.layers, block_ids = { "new" .. w.layers } }
+			elseif method == "session.close_layer" and world.close_error then
+				local err = world.close_error
+				world.close_error = nil
+				return nil, err
 			elseif method == "session.move_block" or method == "session.set_layer_state"
 				or method == "session.close_layer" or method == "block.close" then
 				return {}
@@ -2724,6 +2728,8 @@ REX_FLOW_STATE_DIR = nil
 	partner("pa", { ws_id = "ws-r2", chat_name = "codex-1", cwd = "/b" })
 	-- Stopped with hub_stop while its pane opens.
 	partner("pc")
+	-- The same, but its float won't close.
+	partner("pd")
 	write(REX_FLOW_STATE_DIR .. "/watcher.json", rex.json.encode({ pid = 1, at = now - 3, instance_id = "inst-0" }))
 
 	world = {
@@ -2733,10 +2739,14 @@ REX_FLOW_STATE_DIR = nil
 		hub_dir = restore_hub,
 		fail_label = core.hub_label("pi", "Broken"),
 		on_new_layer = function(params)
-			if params.layout.block.options.command[3] == "pc" then
-				local pc = core.load_run(restore_hub, "pc")
-				pc.status, pc.user_closed, pc.explicit_stop = "stopped", true, true
-				assert(core.save_run(restore_hub, pc))
+			local id = params.layout.block.options.command[3]
+			if id == "pc" or id == "pd" then
+				local stopped = core.load_run(restore_hub, id)
+				stopped.status, stopped.user_closed, stopped.explicit_stop = "stopped", true, true
+				assert(core.save_run(restore_hub, stopped))
+			end
+			if id == "pd" then
+				world.close_error = "busy"
 			end
 		end,
 	}
@@ -2788,9 +2798,11 @@ REX_FLOW_STATE_DIR = nil
 	equal(opened.pb, nil, "a partner stopped with hub_stop isn't opened, however late")
 	local rc = restored("pc")
 	equal(opened.pc ~= nil and rc.status .. " " .. rc.layer_state, "stopped closed", "one stopped while its pane opens stays stopped")
+	local rd = restored("pd")
 	local shut = calls_of("session.close_layer")
-	equal(#shut == 1 and shut[1].layer_id, rc.layer_id, "and its new float is closed")
+	equal(#shut == 2 and shut[1].layer_id .. " " .. shut[2].layer_id, rc.layer_id .. " " .. rd.layer_id, "and its new float is closed")
 	equal(WS.member_of(WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json"), rc.child_block_id), nil, "without joining the chat")
+	equal(rd.status .. " " .. rd.layer_state, "stopped minimized", "a float that won't close is left for hub_stop to close again")
 
 	local r5 = restored("p5")
 	equal(r5.status .. " " .. r5.error, "failed could not open its float: no room", "a failed open marks the run failed, with the reason")
@@ -2800,6 +2812,7 @@ REX_FLOW_STATE_DIR = nil
 		logged:close()
 	end
 	equal(log_text:find("restoring partner p5: could not open its float: no room", 1, true) ~= nil, true, "and logs it to rex-flow.log")
+	equal(log_text:find("closing partner pd, stopped as it opened: busy", 1, true) ~= nil, true, "a failed close is logged too")
 	equal(restored("p6").status .. " " .. restored("p6").error, "failed its tab is gone", "a partner whose tab is gone fails")
 	for _, id in ipairs({ "p7", "p8", "p9" }) do
 		equal(opened[id], nil, id .. " isn't a partner to open again")
