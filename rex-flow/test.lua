@@ -2624,7 +2624,10 @@ REX_FLOW_STATE_DIR = nil
 	rex = w.rex
 	w.handlers.block_closed({}, { session_id = "s1", block_id = restored("p1").child_block_id })
 	w.handlers.block_closed({}, { session_id = "s2", block_id = restored("pa").child_block_id })
+	write(core.exit_path(restore_hub, "p2"), "done 0 " .. now .. "\n")
+	w.handlers.block_closed({}, { session_id = "s1", block_id = restored("p2").child_block_id })
 	rex = real_rex
+	equal(restored("p2").status .. " " .. tostring(restored("p2").user_closed), "done nil", "nor one that ended by itself")
 	equal(tostring(restored("p1").user_closed) .. " " .. restored("p1").layer_state, "true closed",
 		"a stopped partner whose pane closes is user_closed, as its poke may have come too early")
 	equal(tostring(restored("pa").user_closed) .. " " .. restored("pa").status, "nil running", "a running one is left to hub_status")

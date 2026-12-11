@@ -525,7 +525,7 @@ local function partner_closed(block_id)
 	for _, listed in ipairs(core.list_runs(hub_dir)) do
 		local run = listed.child_block_id == block_id and core.load_run(hub_dir, listed.id)
 		if run and run.mode == "partner" and run.instance_id == instance_id
-			and run.status ~= "running" and run.user_closed == nil then
+			and run.status == "stopped" and run.user_closed == nil then
 			run.layer_state, run.user_closed = "closed", true
 			run.finished = run.finished or os.time()
 			local ok, err = core.save_run(hub_dir, run)
