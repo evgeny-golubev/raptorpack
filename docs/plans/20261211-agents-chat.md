@@ -509,25 +509,25 @@
 
 **Depends on:** Task 17
 
-- [ ] `start`:
+- [x] `start`:
   - launches Hub members with `announce=false` and saves each run's `chat_name`;
   - posts the question once as a `discussion` with `round=1`;
   - saves the thread id
-- [ ] `wait <dir> N`:
+- [x] `wait <dir> N`:
   - loops `chat read --thread --round N --json` and `hub_status` in slices of at most 5 s, under the round's shared deadline, with today's exit codes, including 5 for blocked;
   - writes each Hub reply to `<dir>/<agent>-rN.md`
-- [ ] `send <dir> N`:
+- [x] `send <dir> N`:
   - posts round N as a `discussion` to the remaining Hub members;
   - CLI members keep their file prompts;
   - every CLI answer, including the final round, is posted once as a note `--as <agent>-cli`.
-- [ ] add `conclude <dir>`: post `conclusion.md` as the thread's last note. With no Hub member, the whole council runs as today, without the chat.
-- [ ] write tests with fake `chat` and `rex`:
+- [x] add `conclude <dir>`: post `conclusion.md` as the thread's last note. With no Hub member, the whole council runs as today, without the chat.
+- [x] write tests with fake `chat` and `rex`:
   - Hub-only, mixed and CLI-only councils;
   - `STATUS` taken from mirrored files;
   - blocked during a wait;
   - the shared deadline;
   - mirroring CLI answers once
-- [ ] run tests - must pass
+- [x] run tests - must pass
 
 ### Task 25: Council and chat skills
 

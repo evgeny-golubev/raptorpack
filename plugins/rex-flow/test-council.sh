@@ -23,7 +23,8 @@ trap cleanup EXIT
 
 mkdir -p "$T/bin" "$T/nobin" "$T/onlyagy"
 
-# Fake rex: FAKE_HUB=up|down (down: every action fails), FAKE_RUN=ok|fail|noid,
+# Fake rex: FAKE_HUB=up|down (down: every action fails), FAKE_RUN=ok|fail|fail:<agent>|noid,
+# FAKE_JOIN=all|<agents> (those runs join the chat as <agent>-2),
 # FAKE_SEND=ok|fail|fail:<run id>, FAKE_STATUS=<status of every run>|fail,
 # FAKE_BLOCKED=<run id>[:<kind>] (that run's agent waits for the user, the
 # others work). Logs every call to $FAKE_DIR/rex.log.
@@ -43,9 +44,12 @@ hub_status)
 	printf '{"status":"%s","agent_state":"%s","kind":"%s"}\n' "${FAKE_STATUS:-running}" "$agent" "$kind"
 	;;
 hub_run)
-	[ "${FAKE_RUN:-ok}" != fail ] || { echo "hub_run: could not open floating layer" >&2; exit 1; }
+	case ${FAKE_RUN:-ok} in fail | "fail:${1#agent=}") echo "hub_run: could not open floating layer" >&2; exit 1 ;; esac
 	[ "${FAKE_RUN:-ok}" != noid ] || { echo '{}'; exit 0; }
-	printf '{"id":"%s-1","status":"running"}\n' "${1#agent=}"
+	case " ${FAKE_JOIN:-} " in
+	" all " | *" ${1#agent=} "*) printf '{"id":"%s-1","status":"running","chat_name":"%s-2"}\n' "${1#agent=}" "${1#agent=}" ;;
+	*) printf '{"id":"%s-1","status":"running"}\n' "${1#agent=}" ;;
+	esac
 	;;
 hub_send)
 	case ${FAKE_SEND:-ok} in fail | "fail:${1#id=}") echo "hub_send: agent layer is already closed" >&2; exit 1 ;; esac
@@ -93,7 +97,25 @@ both)
 	;;
 esac
 EOF
-chmod +x "$T/bin/rex" "$T/bin/agy"
+# Fake chat command: logs its arguments to $FAKE_DIR/chat.log and each post's
+# text to chat.posts; a post gets the next id m<n>; read prints chat-read.json;
+# FAKE_CHAT=fail fails every call.
+cat >"$T/bin/fake-chat" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >>"$FAKE_DIR/chat.log"
+[ "${FAKE_CHAT:-ok}" = ok ] || { echo "chat: the watcher is down" >&2; exit 1; }
+case $1 in
+post)
+	n=$(($(cat "$FAKE_DIR/chat.n" 2>/dev/null || echo 0) + 1))
+	echo "$n" >"$FAKE_DIR/chat.n"
+	{ echo "--- m$n"; cat; } >>"$FAKE_DIR/chat.posts"
+	printf '{"id":"m%s","thread":"m1","to":[],"nudged":true}\n' "$n"
+	;;
+read) cat "$FAKE_DIR/chat-read.json" 2>/dev/null || echo '{"cursor":"m1","messages":[]}' ;;
+esac
+EOF
+chmod +x "$T/bin/rex" "$T/bin/agy" "$T/bin/fake-chat"
+export REX_FLOW_CHAT="$T/bin/fake-chat"
 for a in codex claude pi opencode cursor-agent; do ln -s agy "$T/bin/$a"; done
 ln -s "$T/bin/agy" "$T/onlyagy/agy"
 ln -s "$T/bin/rex" "$T/nobin/rex"
@@ -106,7 +128,7 @@ reset() {
 	mkdir -p "$T/state/work"
 	D=$(mktemp -d "$T/state/rex-flow-council-test.XXXXXX")
 	W=$T/state/work
-	unset FAKE_HUB FAKE_RUN FAKE_SEND FAKE_STOP FAKE_STATUS FAKE_BLOCKED FAKE_SLEEP FAKE_DEAF FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
+	unset FAKE_HUB FAKE_RUN FAKE_JOIN FAKE_CHAT FAKE_SEND FAKE_STOP FAKE_STATUS FAKE_BLOCKED FAKE_SLEEP FAKE_DEAF FAKE_ANSWER FAKE_WRITTEN FAKE_PRINTED REX_BLOCK COUNCIL_JQ
 	export COUNCIL_POLL=0.1 COUNCIL_TIMEOUT=30
 	export FAKE_DIR="$T/state"
 	BINDIR=$T/bin
@@ -676,6 +698,161 @@ check "stop of an agent not in the council exits 1" \
 run bogus "$D" 1
 check "an unknown subcommand exits 1 with usage" '[ $RC -eq 1 ] && err_has "usage"'
 
+# Council over the chat.
+chat_has() { grep -qF -- "$1" "$T/state/chat.log" 2>/dev/null; }
+chat_count() { grep -cF -- "$1" "$T/state/chat.log" 2>/dev/null; }
+posts_have() { grep -qF -- "$1" "$T/state/chat.posts" 2>/dev/null; }
+no_chat() { [ ! -e "$T/state/chat.log" ]; }
+# reply <name> <round> <text>: the fake chat's read gives this reply too.
+reply() {
+	[ -f "$T/state/chat-read.json" ] || echo '{"cursor":"m1","messages":[]}' >"$T/state/chat-read.json"
+	jq --arg f "$1" --argjson r "$2" --arg t "$3" \
+		'.messages += [{id: "m9", from: $f, kind: "reply", thread: "m1", round: $r, text: $t}]' \
+		"$T/state/chat-read.json" >"$T/state/chat-read.new" && mv "$T/state/chat-read.new" "$T/state/chat-read.json"
+}
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all
+echo 'Which cache?' >"$D/question.md"
+run start "$D" auto codex agy
+check "Hub members start with announce=false under the chair's pane" \
+	'[ $RC -eq 0 ] && log_has "task=$(line codex 1) announce=false parent=block:1" rex && log_has "task=$(line agy 1) announce=false parent=block:1" rex'
+check "start posts the question once as a round 1 discussion and saves the thread" \
+	'[ "$(chat_count "post")" -eq 1 ] && chat_has "post --discuss --to codex-2,agy-2 --round 1 --json" &&
+	posts_have "read $D/round-1.md" && posts_have "- agy-2: $D/agy-r1.md" && posts_have "Which cache?" &&
+	[ "$(cat "$D/chat")" = "codex codex-2
+agy agy-2
+thread m1" ] && runs_is "codex hub codex-1
+agy hub agy-1"'
+reply codex-2 1 'codex answer
+STATUS: DONE'
+COUNCIL_TIMEOUT=1 run wait "$D" 1
+check "a wait reads the round from the thread and copies the replies" \
+	'[ $RC -eq 4 ] && out_is "codex done
+agy timeout" && chat_has "read --thread m1 --round 1 --json" && grep -q "codex answer" "$D/codex-r1.md"'
+reply agy-2 1 'agy answer
+STATUS: DONE'
+run wait "$D" 1
+check "STATUS comes from the copied files" '[ $RC -eq 0 ] && out_is "codex done
+agy done" && grep -q "agy answer" "$D/agy-r1.md"'
+: >"$T/state/rex.log"
+: >"$T/state/chat.log"
+run send "$D" 2
+check "send posts round 2 to the chat members as one discussion, without hub_send" \
+	'[ $RC -eq 0 ] && chat_has "post --discuss --thread m1 --to codex-2,agy-2 --round 2 --json" && posts_have "read $D/round-2.md" &&
+	[ "$(chat_count "post")" -eq 1 ] && ! log_has hub_send rex'
+run send "$D" 2 agy
+check "a nudge posts to that member only" '[ $RC -eq 0 ] && chat_has "--thread m1 --to agy-2 --round 2"'
+run conclude "$D"
+check "conclude without conclusion.md exits 1" '[ $RC -eq 1 ] && err_has "conclusion.md"'
+run stop "$D"
+printf 'The verdict\n' >"$D/conclusion.md"
+: >"$T/state/chat.log"
+run conclude "$D"
+check "conclude after stop posts the conclusion as the thread's note" \
+	'[ $RC -eq 0 ] && chat_has "post --note --thread m1" && posts_have "The verdict" && ! chat_has "--as"'
+run conclude "$D"
+check "the conclusion is posted once" '[ $RC -eq 0 ] && [ "$(chat_count "post")" -eq 1 ]'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all
+run start "$D" auto codex
+answer codex-r1 'STATUS: DONE'
+reply codex-2 1 'see my file'
+run wait "$D" 1
+check "an unfinished reply doesn't replace a finished file" '[ $RC -eq 0 ] && out_is "codex done" && [ "$(cat "$D/codex-r1.md")" = "STATUS: DONE" ]'
+answer codex-r2 'draft'
+reply codex-2 2 'final
+STATUS: AGREE'
+run wait "$D" 2
+check "a finished reply replaces an unfinished file" '[ $RC -eq 0 ] && grep -q final "$D/codex-r2.md"'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all COUNCIL_TIMEOUT=2
+run start "$D" auto codex agy
+started=$(date +%s)
+run wait "$D" 1
+check "chat members share the round's deadline" \
+	'[ $RC -eq 4 ] && out_is "codex timeout
+agy timeout" && [ $(($(date +%s) - started)) -lt 5 ]'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all FAKE_BLOCKED=agy-1:question
+run start "$D" auto codex agy
+started=$(date +%s)
+run wait "$D" 1
+check "a chat member blocked during a wait ends it at once" \
+	'[ $RC -eq 5 ] && out_is "codex waiting
+agy blocked question" && [ $(($(date +%s) - started)) -lt 10 ]'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=codex FAKE_RUN=fail:agy
+run start "$D" auto codex agy
+check "a mixed council posts round 1 to its chat member only" \
+	'[ $RC -eq 0 ] && grep -q "^agy cli [0-9]" "$D/runs" && chat_has "post --discuss --to codex-2 --round 1"'
+wait_until '[ -f "$D/agy-r1.md" ] && ! alive "$(pid_of agy)"'
+reply codex-2 1 'STATUS: DONE'
+export FAKE_ANSWER=both FAKE_WRITTEN='agy round 2\nSTATUS: AGREE\n'
+run send "$D" 2
+wait_until '[ -f "$D/agy-r2.md" ] && ! alive "$(pid_of agy)"'
+check "send posts the CLI answer as a note, then round 2, and starts the CLI round" \
+	'[ $RC -eq 0 ] && chat_has "post --note --thread m1 --round 1 --as agy-cli" && posts_have "printed answer" &&
+	chat_has "post --discuss --thread m1 --to codex-2 --round 2" && log_has "-p $(line agy 2)" agy && ! chat_has "--as codex-cli"'
+run send "$D" 2
+wait_until '! alive "$(pid_of agy)"'
+check "a CLI answer is posted once" '[ "$(chat_count "--round 1 --as agy-cli")" -eq 1 ]'
+run stop "$D"
+printf 'The verdict\n' >"$D/conclusion.md"
+FAKE_CHAT=fail run conclude "$D"
+check "a failed conclusion post exits 2 and leaves no error file" \
+	'[ $RC -eq 2 ] && err_has "posting the conclusion to the chat failed: chat: the watcher is down" && [ ! -e "$D/.chat.err" ]'
+unset FAKE_CHAT
+run conclude "$D"
+check "conclude posts the final CLI answer, then the conclusion last" \
+	'[ $RC -eq 0 ] && [ "$(chat_count "--round 2 --as agy-cli")" -eq 1 ] && [ "$(tail -n 1 "$T/state/chat.log")" = "post --note --thread m1" ]'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=codex
+run start "$D" auto codex agy
+: >"$T/state/rex.log"
+run send "$D" 2
+check "a Hub member outside the chat keeps hub_send" \
+	'[ $RC -eq 0 ] && log_has "hub_send id=agy-1 message=$(line agy 2)" rex && ! log_has "id=codex-1" rex && chat_has "--to codex-2 --round 2"'
+
+reset
+export FAKE_ANSWER=print
+run start "$D" off codex
+wait_until '[ -f "$D/codex-r1.md" ] && ! alive "$(pid_of codex)"'
+run send "$D" 2
+run wait "$D" 2
+printf 'The verdict\n' >"$D/conclusion.md"
+run conclude "$D"
+check "a CLI-only council never calls the chat" '[ $RC -eq 0 ] && no_chat && [ ! -e "$D/chat" ]'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all FAKE_CHAT=fail
+run start "$D" auto codex
+check "a failed round 1 post leaves the Hub members on their files" \
+	'[ $RC -eq 0 ] && err_has "posting round 1 to the chat failed; the Hub agents use their answer files: chat: the watcher is down" && [ ! -e "$D/chat" ]'
+run send "$D" 2
+check "and send uses hub_send for them" '[ $RC -eq 0 ] && log_has "hub_send id=codex-1" rex'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all
+run start "$D" auto codex agy
+FAKE_CHAT=fail run send "$D" 2
+check "a failed round post exits 2 naming each member" \
+	'[ $RC -eq 2 ] && err_has "chat post to codex failed: chat: the watcher is down" && err_has "chat post to agy failed"'
+answer codex-r1 'STATUS: DONE'
+answer agy-r1 'STATUS: DONE'
+FAKE_CHAT=fail run wait "$D" 1
+check "a failed chat read is skipped" '[ $RC -eq 0 ]'
+
+reset
+export FAKE_HUB=up
+run start "$D" on codex
+check "no REX_BLOCK passes no parent" '[ $RC -eq 0 ] && log_has "announce=false" rex && ! log_has "parent=" rex'
+
 # The skill text: Claude Code fills each option placeholder, and a bare
 # placeholder start without its closing brace swallows the ones after it.
 reset
@@ -691,7 +868,8 @@ check "the skill has no bare placeholder start" \
 	'[ "$(count "\\\$\\{user_config\\." "$SKILL")" -eq 3 ] && [ "$(count "\\\$\\{user_config\\.[a-z_]+\\}" "$SKILL")" -eq 3 ]'
 
 subs=$(grep -oE 'council\.sh" [a-z]+' "$SKILL" | sed 's/.* //' | sort -u | tr '\n' ' ')
-check "the skill uses start, send, wait and stop" '[ "$subs" = "send start stop wait " ]'
+check "the skill uses start, send, wait and stop" \
+	'case $subs in *send*start*stop*wait*) true ;; *) false ;; esac'
 bad=
 for s in $subs; do
 	grep -qE "^$s\) cmd_" "$SCRIPT" || bad="$bad $s"

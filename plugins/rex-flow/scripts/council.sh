@@ -4,6 +4,7 @@
 #   council.sh send <dir> <N> [agent...]
 #   council.sh wait <dir> <N>
 #   council.sh stop <dir> [agent...]
+#   council.sh conclude <dir>
 # agent: agy|codex|claude|pi|opencode|cursor; use_hub: auto|on|off. A use_hub still
 # reading ${user_config.…} (option never set) means auto. Each started agent
 # gets a line in <dir>/runs: "<agent> hub <run id>" or "<agent> cli <pid>".
@@ -21,6 +22,14 @@
 # could not be locked or updated (send, stop), 4 an agent died or timed
 # out (wait), 5 an agent is blocked (wait), 130 wait stopped by INT, TERM or
 # HUP. Reasons on stderr.
+# Hub agents that join the agents chat (hub_run returns a chat_name) get each
+# round as one chat discussion in a single thread instead of hub_send: <dir>/chat
+# keeps "<agent> <chat name>" lines and "thread <id>". wait copies each one's
+# reply of the round to <dir>/<agent>-rN.md. send and conclude post every other
+# finished answer once as a note from "<agent>-cli", and conclude posts
+# <dir>/conclusion.md last (exit 1 without it, 2 when a post fails). With no
+# chat member, the council runs without the chat and conclude does nothing.
+# REX_FLOW_CHAT overrides the chat command's path.
 # shellcheck disable=SC1010,SC2016
 set -u
 
@@ -31,7 +40,8 @@ else
 	JQ=/usr/bin/jq
 	[ -x "$JQ" ] || JQ=$(command -v jq) || JQ=
 fi
-USAGE='usage: council.sh start <dir> <use_hub> <agent>... | send <dir> <N> [agent...] | wait <dir> <N> | stop <dir> [agent...]'
+CHAT=${REX_FLOW_CHAT:-$HOME/.config/rex/extensions/rex-flow/chat}
+USAGE='usage: council.sh start <dir> <use_hub> <agent>... | send <dir> <N> [agent...] | wait <dir> <N> | stop <dir> [agent...] | conclude <dir>'
 
 warn() {
 	printf 'council: %s\n' "$1" >&2
@@ -117,7 +127,7 @@ publish_runs() {
 
 on_exit() {
 	[ -n "${DIR:-}" ] || return 0
-	rm -f "$DIR/runs.$$"
+	rm -f "$DIR/runs.$$" "$DIR/.chat.$$" "$DIR/.chat.$$.md"
 	unlock_runs
 }
 
@@ -201,19 +211,82 @@ start_hub() {
 		REASON="jq is not installed"
 		return 1
 	fi
-	if ! rex do hub_run agent="$1" mode=interactive cwd="$PWD" task="$(round_line "$1" 1)" \
-		</dev/null >"$DIR/.hub-run" 2>"$DIR/.hub-run.err"; then
+	if ! rex do hub_run agent="$1" mode=interactive cwd="$PWD" task="$(round_line "$1" 1)" announce=false \
+		${REX_BLOCK:+"parent=$REX_BLOCK"} </dev/null >"$DIR/.hub-run" 2>"$DIR/.hub-run.err"; then
 		REASON=$(with_last "hub_run of $1 failed" "$DIR/.hub-run.err")
 		rm -f "$DIR/.hub-run" "$DIR/.hub-run.err"
 		return 1
 	fi
 	id=$("$JQ" -r '.id // empty' "$DIR/.hub-run" 2>/dev/null)
+	name=$("$JQ" -r '.chat_name // empty' "$DIR/.hub-run" 2>/dev/null)
 	rm -f "$DIR/.hub-run" "$DIR/.hub-run.err"
 	if [ -z "$id" ]; then
 		REASON="hub_run of $1 returned no run id"
 		return 1
 	fi
 	add_run "$1 hub $id"
+	[ -z "$name" ] || printf '%s %s\n' "$1" "$name" >>"$DIR/chat"
+}
+
+# Sets THREAD to the council's chat thread; fails when it has none.
+chat_thread() {
+	THREAD=$(awk '$1 == "thread" { print $2 }' "$DIR/chat" 2>/dev/null)
+	[ -n "$THREAD" ]
+}
+
+# The agent's chat name; empty when it isn't in the chat.
+chat_name() {
+	awk -v a="$1" '$1 == a { print $2 }' "$DIR/chat" 2>/dev/null
+}
+
+# The round's discussion for the chat names in $1 (split by commas).
+round_post() {
+	printf 'Council round %s: read %s/round-%s.md and follow it (when your answer file is already written, just post it), then post your answer file as your reply to this message:\n' \
+		"$2" "$DIR" "$2"
+	printf '%s post --reply <this message id> --round %s < <your answer file>\n' "$CHAT" "$2"
+	printf '\nAnswer files:\n'
+	awk '$1 != "thread"' "$DIR/chat" | while read -r a name; do
+		case ,$1, in *",$name,"*) printf -- '- %s: %s/%s-r%s.md\n' "$name" "$DIR" "$a" "$2" ;; esac
+	done
+	if [ "$2" -eq 1 ] && [ -f "$DIR/question.md" ]; then
+		printf '\n'
+		cat "$DIR/question.md"
+	fi
+}
+
+# post_round <names> <N>: posts round N to the chat names; sets POSTED to its id.
+post_round() {
+	chat_thread || THREAD=
+	round_post "$1" "$2" |
+		"$CHAT" post --discuss ${THREAD:+--thread "$THREAD"} --to "$1" --round "$2" --json \
+			>"$DIR/.chat.$$" 2>"$DIR/.chat.err"
+	POSTED=$("$JQ" -r '.id // empty' "$DIR/.chat.$$" 2>/dev/null)
+	rm -f "$DIR/.chat.$$"
+	[ -n "$POSTED" ]
+}
+
+# Posts every finished answer of an agent outside the chat (not the chair's)
+# once, as a note from <agent>-cli; <dir>/.mirrored lists the ones posted.
+mirror_answers() {
+	chat_thread || return 0
+	r=1
+	while ls "$DIR"/*-r"$r".md >/dev/null 2>&1; do
+		for f in "$DIR"/*-r"$r".md; do
+			who=${f##*/}
+			who=${who%-r"$r".md}
+			if ! known_agent "$who" || [ -n "$(chat_name "$who")" ] || ! finished "$f" "$r" ||
+				grep -qxF "$who-r$r" "$DIR/.mirrored" 2>/dev/null; then
+				continue
+			fi
+			if "$CHAT" post --note --thread "$THREAD" --round "$r" --as "$who-cli" <"$f" >/dev/null 2>"$DIR/.chat.err"; then
+				printf '%s\n' "$who-r$r" >>"$DIR/.mirrored"
+			else
+				warn "$(with_last "posting $who's round $r answer to the chat failed" "$DIR/.chat.err")"
+			fi
+		done
+		r=$((r + 1))
+	done
+	rm -f "$DIR/.chat.err"
 }
 
 set_dir() {
@@ -282,6 +355,16 @@ cmd_start() {
 		start_cli "$a" && started=$((started + 1))
 	done
 	[ "$started" -gt 0 ] || fail "no agent started" 2
+	[ -s "$DIR/chat" ] || return 0
+	names=$(awk '{ print $2 }' "$DIR/chat" | paste -sd , -)
+	if post_round "$names" 1; then
+		printf 'thread %s\n' "$POSTED" >>"$DIR/chat"
+	else
+		# Their task already names the answer file, so they stay on files.
+		warn "$(with_last "posting round 1 to the chat failed; the Hub agents use their answer files" "$DIR/.chat.err")"
+		rm -f "$DIR/chat"
+	fi
+	rm -f "$DIR/.chat.err"
 }
 
 cmd_send() {
@@ -299,13 +382,20 @@ cmd_send() {
 		awk -v a="$a" '$1 == a && $2 == "hub-stopping" { found = 1 } END { exit !found }' "$DIR/runs" &&
 			fail "$a is being stopped; run stop again" 1
 	done
+	mirror_answers
+	chat_thread || THREAD=
 	rc=0
 	kept=
+	posts=
 	while read -r a kind id; do
 		if selected "$a" "$@"; then
+			name=
+			[ -z "$THREAD" ] || name=$(chat_name "$a")
 			case $kind in
 			hub)
-				if ! rex do hub_send id="$id" message="$(round_line "$a" "$n")" \
+				if [ -n "$name" ]; then
+					posts="$posts${posts:+,}$name"
+				elif ! rex do hub_send id="$id" message="$(round_line "$a" "$n")" \
 					</dev/null >/dev/null 2>"$DIR/.hub-send.err"; then
 					warn "$(with_last "hub_send to $a failed" "$DIR/.hub-send.err")"
 					rc=2
@@ -322,6 +412,13 @@ cmd_send() {
 		kept="$kept$a $kind $id
 "
 	done <"$DIR/runs"
+	if [ -n "$posts" ] && ! post_round "$posts" "$n"; then
+		for name in $(echo "$posts" | tr , ' '); do
+			warn "$(with_last "chat post to $(awk -v c="$name" '$2 == c { print $1 }' "$DIR/chat") failed" "$DIR/.chat.err")"
+		done
+		rc=2
+	fi
+	rm -f "$DIR/.chat.err"
 	publish_runs "$kept" || fail "can't update $DIR/runs; the new rounds are not recorded" 2
 	exit "$rc"
 }
@@ -376,6 +473,24 @@ agent_state() {
 	fi
 }
 
+# Copies each chat member's last reply of round $N to its answer file. A
+# failed read is skipped like a lost poll, and a finished file only gives way
+# to a finished reply.
+copy_replies() {
+	[ -n "$THREAD" ] || return 0
+	"$CHAT" read --thread "$THREAD" --round "$N" --json </dev/null >"$DIR/.chat.$$" 2>/dev/null || return 0
+	awk '$1 != "thread"' "$DIR/chat" | while read -r a name; do
+		"$JQ" -r --arg f "$name" '[.messages[]? | select(.from == $f and .kind == "reply")] | last | .text // empty' \
+			"$DIR/.chat.$$" >"$DIR/.chat.$$.md" 2>/dev/null
+		md="$DIR/$a-r$N.md"
+		if [ -s "$DIR/.chat.$$.md" ] && ! cmp -s "$DIR/.chat.$$.md" "$md" &&
+			{ ! finished "$md" "$N" || finished "$DIR/.chat.$$.md" "$N"; }; then
+			mv "$DIR/.chat.$$.md" "$md"
+		fi
+	done
+	rm -f "$DIR/.chat.$$" "$DIR/.chat.$$.md"
+}
+
 cmd_wait() {
 	[ $# -eq 2 ] || fail "$USAGE" 1
 	set_dir "$1"
@@ -391,7 +506,9 @@ cmd_wait() {
 	deadline=$(($(date +%s) + timeout))
 	# Agents whose block was already reported, so the next wait doesn't end at once.
 	mark="$DIR/.blocked-r$N"
+	chat_thread || THREAD=
 	while :; do
+		copy_replies
 		report=
 		pending=false
 		early=false
@@ -469,6 +586,22 @@ cmd_stop() {
 	return "$stop_rc"
 }
 
+cmd_conclude() {
+	[ $# -eq 1 ] || fail "$USAGE" 1
+	set_dir "$1"
+	chat_thread || exit 0
+	[ -s "$DIR/conclusion.md" ] || fail "no $DIR/conclusion.md to post" 1
+	mirror_answers
+	grep -qxF conclusion "$DIR/.mirrored" 2>/dev/null && exit 0
+	if ! "$CHAT" post --note --thread "$THREAD" <"$DIR/conclusion.md" >/dev/null 2>"$DIR/.chat.err"; then
+		why=$(with_last "posting the conclusion to the chat failed" "$DIR/.chat.err")
+		rm -f "$DIR/.chat.err"
+		fail "$why" 2
+	fi
+	rm -f "$DIR/.chat.err"
+	echo conclusion >>"$DIR/.mirrored"
+}
+
 trap on_exit EXIT
 trap 'exit 130' INT TERM HUP
 cmd=${1:-}
@@ -478,6 +611,7 @@ start) cmd_start "$@" ;;
 send) cmd_send "$@" ;;
 wait) cmd_wait "$@" ;;
 stop) cmd_stop "$@" ;;
+conclude) cmd_conclude "$@" ;;
 finished) finished "$@" ;; # used by a CLI round's wrapper
 *) fail "$USAGE" 1 ;;
 esac
