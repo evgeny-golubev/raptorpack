@@ -1,4 +1,4 @@
--- Shared helpers for rex-hub: agent command building, run metadata storage,
+-- Shared Hub helpers for rex-flow: agent command building, run metadata storage,
 -- label detection, and reading child outputs. Pure Lua so it can be loaded by
 -- rex-flow/init.lua, rex-sidecar/panel.lua, and unit tests.
 

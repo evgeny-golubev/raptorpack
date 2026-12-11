@@ -1,5 +1,6 @@
 #!/bin/sh
-# Tests for scripts/review-with.sh with fake rex and agent CLIs on PATH.
+# Tests for scripts/review-with.sh with fake rex and agent CLIs on PATH, and
+# checks that the commands and actions the skills name exist.
 # shellcheck disable=SC2016,SC2034
 set -u
 

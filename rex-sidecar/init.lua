@@ -175,7 +175,7 @@ rex.action({
 			local answer, reason = rex.ui.pick({
 				title = "Sidecar Pane Auto-Show",
 				items = {
-					{ id = "on", title = "On", subtitle = "Open a sidecar pane beside every new coding agent", detail = current == "on" and "current" or nil },
+					{ id = "on", title = "On", subtitle = "Open a sidecar pane in every tab with a coding agent", detail = current == "on" and "current" or nil },
 					{ id = "off", title = "Off", subtitle = "Open one only with Toggle Sidecar Pane", detail = current == "off" and "current" or nil },
 				},
 			})

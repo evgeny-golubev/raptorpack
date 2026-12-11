@@ -735,7 +735,7 @@ local function agents_box(out, state, cols, o)
 	end)
 end
 
---- Delegated rex-hub runs of this pane, newest first: the running ones and the
+--- Delegated Hub runs of this pane, newest first: the running ones and the
 --- latest past ones up to 5, each with its agent, task, mode and time; a click
 --- opens its status, controls and the start of its answer. → is a oneshot run,
 --- ⇄ an interactive one. No box with none.
@@ -1540,7 +1540,7 @@ end
 
 --- The session's subagents, as its agent lists them, oldest first. A
 --- finished one is read no more.
---- This pane's delegated rex-hub runs, oldest first, in `state.hub_list`.
+--- This pane's delegated Hub runs, oldest first, in `state.hub_list`.
 --- Each keeps what was read of its output in `state.hub`, by run id.
 local function read_hub_runs(state)
 	if not (hub_core and panel.claude) then

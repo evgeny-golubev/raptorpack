@@ -1,6 +1,5 @@
--- Rex Hub: lets any coding agent (or the user) spawn another agent (Claude,
--- Codex, agy, Pi, OpenCode, Cursor) in a minimized floating layer inside the same tab,
--- talk to interactive runs, read their output, and toggle/stop them.
+-- rex-flow: Hub (oneshot, interactive and partner runs, dock and float), the
+-- agents chat actions, the Agent Dashboard float, and the watcher start.
 --
 -- Load from ~/.config/rex/init.lua with:
 --   require("extensions.rex-flow")

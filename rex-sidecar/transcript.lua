@@ -342,7 +342,7 @@ end
 --- A background task Claude started: a shell named by its command, as Claude
 --- Code's own list names it, credentials masked, or a monitor by its
 --- description, which ends at its timeout unless it's persistent. One that
---- calls a rex-hub action, as a poll of a hub run, is marked `hub`: the HUB box
+--- calls a Hub action, as a poll of a hub run, is marked `hub`: the HUB box
 --- shows that run already.
 function M.task_started(state, id, name, input, extra)
 	local at = M.epoch(state.at)

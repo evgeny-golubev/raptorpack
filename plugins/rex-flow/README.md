@@ -342,7 +342,7 @@ agents chat they also post it with
 | `references/focus/*.md` | One checklist per focus: quality, implementation, testing, simplification, documentation, smells, critical |
 | `scripts/review-with.sh` | Runs one external review through Hub or the CLI |
 | `scripts/council.sh` | Starts, messages, waits for and stops a council's agents through Hub, the agents chat or the CLI, and posts the conclusion to the chat (`conclude`) |
-| `test.sh` | Tests for `review-with.sh` |
+| `test.sh` | Tests for `review-with.sh`, and checks that the commands and actions the skills name exist |
 | `test-council.sh` | Tests for `council.sh` |
 
 ## Tests
