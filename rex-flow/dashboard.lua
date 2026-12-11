@@ -311,11 +311,6 @@ function D.indices(rows)
 	return out
 end
 
---- The watcher's state folder; REX_FLOW_STATE_DIR in tests.
-function D.state_dir()
-	return REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or ((os.getenv("HOME") or "") .. "/.config/rex/state/rex-flow")
-end
-
 --- Groups the agents by workspace, from the watcher's workspaces.json
 --- `state`: a tab it doesn't know, as when it isn't running, is a workspace of
 --- its own. Sets each row's `ws`, `name` (its chat name) and `space` (its
@@ -540,7 +535,7 @@ function D.read_chat(ws)
 	if not ws then
 		return chat.messages
 	end
-	local path = C.path(D.state_dir(), ws)
+	local path = C.path(W.state_dir(), ws)
 	local size = file_size(path)
 	if size < chat.size then
 		chat.size, chat.cursor, chat.messages, chat.key = 0, nil, {}, nil
@@ -692,7 +687,7 @@ local function chat_box(space, cols, height, now)
 		for _, m in ipairs(members) do
 			agent_of[m.name] = m.agent
 		end
-		waiting = P.waiting(messages, members, P.load_acks(P.acks_path(D.state_dir(), space.id)))
+		waiting = P.waiting(messages, members, P.load_acks(P.acks_path(W.state_dir(), space.id)))
 	end
 	local framed = cols >= ui.box_min
 	local n = framed and cols - 4 or cols
@@ -719,7 +714,7 @@ local function chat_box(space, cols, height, now)
 	if dash.chat_scroll > 0 then
 		right[1] = c.dim .. "↓ " .. dash.chat_scroll .. " more" .. c.reset
 	end
-	if P.delivery_paused(D.state_dir(), now) then
+	if P.delivery_paused(W.state_dir(), now) then
 		right[#right + 1] = c.orange .. "delivery paused" .. c.reset
 	end
 	local title = c.bold .. "CHAT" .. c.reset
@@ -821,7 +816,7 @@ end
 
 function D.refresh()
 	local rows = collect(dash.scope)
-	local state = W.load(D.state_dir() .. "/workspaces.json")
+	local state = W.load(W.state_dir() .. "/workspaces.json")
 	local was = dash.rows and dash.rows[dash.selected]
 	local first = dash.rows == nil
 	dash.rows, dash.workspaces = rows, state

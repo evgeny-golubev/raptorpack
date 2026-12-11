@@ -15,6 +15,11 @@ local W = {}
 
 local gone_for = 7 * 24 * 3600
 
+--- rex-flow's state folder; REX_FLOW_STATE_DIR in tests.
+function W.state_dir()
+	return REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or ((os.getenv("HOME") or "") .. "/.config/rex/state/rex-flow")
+end
+
 function W.empty()
 	return { workspaces = {} }
 end

@@ -1828,11 +1828,6 @@ function M.select(members, focused, last, pinned)
 	return by[pinned] or by[focused] or by[last] or members[1]
 end
 
---- rex-flow's state folder; REX_FLOW_STATE_DIR in tests.
-local function flow_dir()
-	return REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or (home .. "/.config/rex/state/rex-flow")
-end
-
 --- The most of a long chat log the first read takes, and the messages kept.
 local chat_tail, chat_keep = 65536, 200
 
@@ -1889,7 +1884,7 @@ local function read_flow()
 		panel.ws, panel.chat = nil, nil
 		return
 	end
-	local fdir = flow_dir()
+	local fdir = flow.ws.state_dir()
 	local state = flow.ws.load(fdir .. "/workspaces.json")
 	local id, ws = flow.ws.workspace_of(state, panel.window)
 	for _, m in ipairs(panel.members) do

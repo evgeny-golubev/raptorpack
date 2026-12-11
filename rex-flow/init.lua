@@ -1059,21 +1059,17 @@ rex.action({
 
 -- The workspace chat (see chat.lua). The `chat` command passes the caller's
 -- pane as block=$REX_BLOCK: `rex do` gives actions the focused block instead.
-local function flow_dir()
-	return REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or (home .. "/.config/rex/state/rex-flow")
-end
-
 --- The caller's member, its workspace ID, the workspaces and the log path.
 local function chat_member(name, block)
 	if block == nil or block == "" then
 		error(name .. ": block is required (the chat command passes $REX_BLOCK)", 0)
 	end
-	local state = W.load(flow_dir() .. "/workspaces.json")
+	local state = W.load(W.state_dir() .. "/workspaces.json")
 	local me, ws = W.member_of(state, block)
 	if not me then
 		error(name .. ": pane " .. tostring(block) .. " isn't a chat member; run it from an agent's pane", 0)
 	end
-	return me, ws, state, chat.path(flow_dir(), ws)
+	return me, ws, state, chat.path(W.state_dir(), ws)
 end
 
 --- The thread `id` belongs to, from the log's messages; raises when unknown.
