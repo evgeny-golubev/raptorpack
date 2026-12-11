@@ -648,6 +648,17 @@ do
 		equal(shown:find("work · ws-ab12", 1, true) ~= nil, true, "the workspace in the header")
 		equal(shown:find("claude-1 → codex-1", 1, true) ~= nil, true, "the CHAT box")
 		equal(shown:find("● codex-1 ∞", 1, true) ~= nil, true, "a partner's name and symbol")
+		equal(P2.panel.chat.waiting.m1, true, "the task waits for codex-1's ack")
+		equal(shown:find("waiting", 1, true) ~= nil, true, "and says so")
+		step("b")
+		equal(P2.panel.gather_changed, false, "an unchanged chat doesn't redraw")
+		write(flow .. "/chat/ws-ab12.acks.json", real.json.encode({ ["codex-1"] = { joined = 0, acked = 1 } }))
+		step("b")
+		equal(P2.panel.chat.waiting.m1, nil, "not once acked")
+		equal(P2.panel.gather_changed, true, "which redraws the panel")
+		P2.panel.cache = nil
+		shown = table.concat(P2.current().lines, "\n"):gsub("\27%[[%d;?]*%a", "")
+		equal(shown:find("waiting", 1, true), nil, "and the row says nothing")
 		P2.flow = nil
 		step("b")
 		P2.panel.cache = nil
@@ -831,9 +842,52 @@ do
 		table.remove(thread, 1)
 		has(box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = thread } }), "CHAT")[1].text, "↳ codex-1  answer 6",
 			cols .. ": a thread whose first message is gone")
+		-- A task or discussion not yet pushed says `waiting` by its time.
+		chat.waiting = { m1 = true, m2 = true }
+		local waits = box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = chat }), "CHAT")
+		for i, r in ipairs(waits) do
+			equal(P.width(r.raw), cols, cols .. ": waiting row " .. i .. " fills the box")
+		end
+		local narrow = P.info_lines(P.new_state(), 34, { now = now, chat = chat })
+		has(plain(narrow), "waiting", "34: still waiting")
+		for i, l in ipairs(narrow) do
+			equal(P.width(l) <= 34, true, "34: row " .. i .. " fits")
+		end
+		has(waits[1].text, "waiting " .. os.date("%H:%M", now), cols .. ": a waiting discussion")
+		has(waits[2].text, "waiting " .. os.date("%H:%M", now), cols .. ": a waiting task")
+		hasnt(waits[3].text, "waiting", cols .. ": never a reply")
+		hasnt(waits[4].text, "waiting", cols .. ": nor a note")
+		chat.waiting = nil
 		local empty = P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = {} } })
 		has(plain(empty), "No messages yet.", cols .. ": an empty chat")
 	end
+end
+
+-- Waiting: a task or discussion the watcher hasn't pushed to every recipient
+-- yet, by its acks. Replies and notes never wait, and a message to "all"
+-- skips members that joined after it, or that the watcher hasn't seen.
+do
+	local messages = {
+		{ id = "m1", from = "claude-1", to = { "codex-1" }, kind = "task" },
+		{ id = "m2", from = "claude-1", to = "all", kind = "discussion" },
+		{ id = "m3", from = "codex-1", to = { "claude-1" }, thread = "m1", kind = "reply" },
+		{ id = "m4", from = "codex-1", to = "all", kind = "note" },
+	}
+	local members = { { name = "claude-1" }, { name = "codex-1" }, { name = "pi-1" } }
+	local function ids(acks)
+		local w, out = P.waiting(messages, members, acks), {}
+		for _, m in ipairs(messages) do
+			if w[m.id] then
+				out[#out + 1] = m.id
+			end
+		end
+		return table.concat(out, " ")
+	end
+	local fresh = { joined = 0, acked = 0 }
+	equal(ids({ ["claude-1"] = fresh, ["codex-1"] = fresh, ["pi-1"] = fresh }), "m1 m2", "tasks and discussions wait before their acks")
+	equal(ids({ ["codex-1"] = { joined = 0, acked = 2 }, ["pi-1"] = fresh }), "m2", "until each recipient has it")
+	equal(ids({ ["codex-1"] = { joined = 0, acked = 2 }, ["pi-1"] = { joined = 2, acked = 0 } }), "", "a member that joined after it doesn't wait")
+	equal(ids({ ["codex-1"] = { joined = 5, acked = 0 } }), "m1", "one naming it still does")
 end
 
 -- The chat log is read on from where the last read stopped: a half-written

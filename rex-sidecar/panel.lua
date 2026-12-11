@@ -19,11 +19,12 @@ local hub_ok, hub_core = pcall(dofile, dir .. "../rex-flow/core.lua")
 if not hub_ok then
 	hub_core = nil
 end
---- rex-flow's chat and workspaces, for CHAT and the members' chat names; nil
---- without rex-flow.
+--- rex-flow's chat, workspaces and push acks, for CHAT and the members' chat
+--- names; nil without rex-flow.
 local chat_ok, flow_chat = pcall(dofile, dir .. "../rex-flow/chat.lua")
 local ws_ok, flow_ws = pcall(dofile, dir .. "../rex-flow/workspaces.lua")
-M.flow = chat_ok and ws_ok and { chat = flow_chat, ws = flow_ws } or nil
+local push_ok, flow_push = pcall(dofile, dir .. "../rex-flow/push.lua")
+M.flow = chat_ok and ws_ok and push_ok and { chat = flow_chat, ws = flow_ws, push = flow_push } or nil
 --- The folder of settings.json: a throwaway one in the tests.
 local settings_dir = REX_SIDECAR_TEST_BASE or dir
 local rex_binary = home
@@ -1096,8 +1097,9 @@ local function recipients(to)
 	return table.concat(names, ", ")
 end
 
---- The workspace's chat (o.chat: ws, messages, paused): the latest rows that
---- fit, replies under their thread (whose first message stays on top), and
+--- The workspace's chat (o.chat: ws, messages, paused, waiting): the latest
+--- rows that fit, replies under their thread (whose first message stays on
+--- top), `waiting` by a message not yet pushed to all its recipients, and
 --- `delivery paused` while the rex-flow watcher is down. A click on a row
 --- opens the Dashboard on this workspace.
 local function chat_box(out, cols, o)
@@ -1127,6 +1129,9 @@ local function chat_box(out, cols, o)
 					.. dim .. " → " .. recipients(m.to) .. reset
 			end
 			local time = tonumber(m.ts) and os.date("%H:%M", tonumber(m.ts)) or ""
+			if chat.waiting and chat.waiting[m.id] then
+				time = "waiting " .. time
+			end
 			local room = n - M.width(time) - 1
 			-- Only the start of a long message can show.
 			local text = M.mask(plain(tostring(m.text or ""):sub(1, 1000):gsub("[\192-\255][\128-\191]*$", "")))
@@ -1685,6 +1690,12 @@ local function gather_sig()
 		member_sig[#member_sig + 1] = table.concat({ tostring(m.block_id), tostring(m.model), tostring(m.working), tostring(m.blocked), tostring(m.title), tostring(m.used),
 			tostring(m.float), tostring(m.chat_name), tostring(m.role) }, ":")
 	end
+	local waiting_sig = {}
+	for _, m in ipairs(panel.chat and panel.chat.messages or {}) do
+		if panel.chat.waiting and panel.chat.waiting[m.id] then
+			waiting_sig[#waiting_sig + 1] = m.id
+		end
+	end
 	local lim_sig = {}
 	for _, l in ipairs((panel.status and panel.status.limits) or {}) do
 		lim_sig[#lim_sig + 1] = tostring(l.label) .. "=" .. tostring(l.used) .. ":" .. tostring(l.resets_at)
@@ -1714,6 +1725,7 @@ local function gather_sig()
 		tostring(panel.ws),
 		tostring(panel.chat and panel.chat.offset),
 		tostring(panel.chat and panel.chat.paused),
+		table.concat(waiting_sig, ","),
 		table.concat(lim_sig, ","),
 		tostring(panel.cols) .. "x" .. tostring(panel.rows),
 	}, "\0")
@@ -1864,6 +1876,42 @@ function M.read_chat(c, path)
 	end
 end
 
+--- Whether the watcher still has to push `m` to member `name` with ack
+--- entry `ack`, as rex-flow's push.lua decides: a member it hasn't seen yet
+--- joins after every message so far, so it gets only the ones naming it.
+local function unpushed(m, name, ack)
+	local n = tonumber(tostring(m.id):match("^m(%d+)$")) or 0
+	if m.from == name or n <= (ack and ack.acked or 0) then
+		return false
+	end
+	if m.to == "all" then
+		return ack ~= nil and n > (ack.joined or 0)
+	end
+	for _, to in ipairs(type(m.to) == "table" and m.to or {}) do
+		if to == name then
+			return true
+		end
+	end
+	return false
+end
+
+--- The ids of the tasks and discussions some of `members` still wait for,
+--- by the rex-flow watcher's `acks`.
+function M.waiting(messages, members, acks)
+	local out = {}
+	for _, m in ipairs(messages) do
+		if m.kind == "task" or m.kind == "discussion" then
+			for _, member in ipairs(members) do
+				if unpushed(m, member.name, acks[member.name]) then
+					out[m.id] = true
+					break
+				end
+			end
+		end
+	end
+	return out
+end
+
 --- Whether push delivery is paused: the rex-flow watcher's heartbeat at
 --- `path` is missing or over 15 s old.
 function M.delivery_paused(path, now)
@@ -1887,7 +1935,8 @@ local function read_flow()
 		return
 	end
 	local fdir = flow_dir()
-	local id, ws = flow.ws.workspace_of(flow.ws.load(fdir .. "/workspaces.json"), panel.window)
+	local state = flow.ws.load(fdir .. "/workspaces.json")
+	local id, ws = flow.ws.workspace_of(state, panel.window)
 	for _, m in ipairs(panel.members) do
 		local c = ws and ws.members and ws.members[m.block_id]
 		m.chat_name, m.role = c and c.name, c and c.role
@@ -1902,6 +1951,8 @@ local function read_flow()
 	end
 	M.read_chat(panel.chat, flow.chat.path(fdir, id))
 	panel.chat.paused = M.delivery_paused(fdir .. "/watcher.json", os.time())
+	local acks = flow.push.load_acks(flow.push.acks_path(fdir, id))
+	panel.chat.waiting = M.waiting(panel.chat.messages, flow.ws.members(state, id), acks)
 end
 
 local function gather()

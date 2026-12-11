@@ -7,6 +7,7 @@ local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
 local transcript = dofile(dir .. "../rex-sidecar/transcript.lua")
 local W = dofile(dir .. "workspaces.lua")
 local C = dofile(dir .. "chat.lua")
+local P = dofile(dir .. "push.lua")
 local ui, agents = transcript.ui, transcript.agents
 local width, clip = ui.width, ui.clip
 local c = ui.colours
@@ -539,6 +540,42 @@ function D.read_chat(ws)
 	return chat.messages
 end
 
+--- Whether the watcher still has to push `m` to member `name` with ack
+--- entry `ack`, as push.lua decides: a member it hasn't seen yet joins after
+--- every message so far, so it gets only the ones naming it.
+local function unpushed(m, name, ack)
+	local n = C.num(m.id)
+	if m.from == name or n <= (ack and ack.acked or 0) then
+		return false
+	end
+	if m.to == "all" then
+		return ack ~= nil and n > (ack.joined or 0)
+	end
+	for _, to in ipairs(type(m.to) == "table" and m.to or {}) do
+		if to == name then
+			return true
+		end
+	end
+	return false
+end
+
+--- The ids of the tasks and discussions some of `members` still wait for,
+--- by the watcher's `acks`.
+function D.waiting(messages, members, acks)
+	local out = {}
+	for _, m in ipairs(messages) do
+		if m.kind == "task" or m.kind == "discussion" then
+			for _, member in ipairs(members) do
+				if unpushed(m, member.name, acks[member.name]) then
+					out[m.id] = true
+					break
+				end
+			end
+		end
+	end
+	return out
+end
+
 --- Seconds after the watcher's last heartbeat that delivery counts as paused.
 D.heartbeat_stale = 15
 
@@ -618,8 +655,9 @@ local function names(to)
 end
 
 --- A message as lines `n` wide: the time, sender, recipients and kind with its
---- id on the right, then the text. A reply is indented under its thread.
-function D.message_lines(m, n, reply, agent_of)
+--- id on the right, then the text. A reply is indented under its thread, and
+--- a message not yet pushed to all its recipients says it's `waiting`.
+function D.message_lines(m, n, reply, agent_of, waiting)
 	local from = plain(m.from)
 	from = from ~= "" and from or "?"
 	local kind = plain(m.kind)
@@ -632,7 +670,11 @@ function D.message_lines(m, n, reply, agent_of)
 	local lead = reply and ("  " .. c.dim .. "↳ " .. c.reset) or ""
 	local left = lead .. c.dim .. hm .. c.reset .. " " .. sender_colour(from, agent_of) .. c.bold .. from .. c.reset
 		.. c.dim .. " → " .. names(m.to) .. c.reset .. " " .. tag .. c.reset
-	local out = { spread(left, c.dim .. plain(m.id) .. c.reset, n) }
+	local id = plain(m.id)
+	if waiting then
+		id = "waiting · " .. id
+	end
+	local out = { spread(left, c.dim .. id .. c.reset, n) }
 	local indent = reply and "    " or "  "
 	for _, line in ipairs(D.wrap(m.text, n - #indent)) do
 		out[#out + 1] = indent .. line
@@ -642,8 +684,9 @@ end
 
 --- The chat as lines `n` wide: each thread's first message with its replies
 --- under it, the threads ordered by their newest message, so the newest
---- message is always at the bottom. `agent_of` maps member names to agents.
-function D.chat_lines(messages, n, agent_of)
+--- message is always at the bottom. `agent_of` maps member names to agents,
+--- and `waiting` has the ids of messages not yet pushed.
+function D.chat_lines(messages, n, agent_of, waiting)
 	local threads, by = {}, {}
 	for i, m in ipairs(messages) do
 		local key = plain(m.thread or m.id)
@@ -663,7 +706,7 @@ function D.chat_lines(messages, n, agent_of)
 			out[#out + 1] = ""
 		end
 		for j, m in ipairs(t.items) do
-			for _, line in ipairs(D.message_lines(m, n, j > 1, agent_of or {})) do
+			for _, line in ipairs(D.message_lines(m, n, j > 1, agent_of or {}, waiting and waiting[m.id])) do
 				out[#out + 1] = line
 			end
 		end
@@ -681,20 +724,28 @@ end
 local function chat_box(space, cols, height, now)
 	local out = { actions = {} }
 	local messages = D.read_chat(space.chat and space.id or nil)
-	local agent_of = {}
+	local agent_of, waiting = {}, {}
 	if space.chat then
-		for _, m in ipairs(W.members(dash.workspaces or W.empty(), space.id)) do
+		local members = W.members(dash.workspaces or W.empty(), space.id)
+		for _, m in ipairs(members) do
 			agent_of[m.name] = m.agent
 		end
+		waiting = D.waiting(messages, members, P.load_acks(P.acks_path(D.state_dir(), space.id)))
 	end
 	local framed = cols >= ui.box_min
 	local n = framed and cols - 4 or cols
 	local body = math.max(1, height - (framed and 2 or 1))
 	dash.chat_page = body
 	-- Wrapped once per width and message count, not on every scroll step.
-	local key = n .. " " .. #messages
+	local ids = {}
+	for _, m in ipairs(messages) do
+		if waiting[m.id] then
+			ids[#ids + 1] = m.id
+		end
+	end
+	local key = n .. " " .. #messages .. " " .. table.concat(ids, ",")
 	if chat.key ~= key then
-		chat.key, chat.lines = key, D.chat_lines(messages, n, agent_of)
+		chat.key, chat.lines = key, D.chat_lines(messages, n, agent_of, waiting)
 	end
 	local lines = chat.lines
 	if #lines == 0 then

@@ -554,8 +554,8 @@
 
 **Depends on:** Task 1–25
 
-- [ ] check each Overview point against the code, with a fake `rex` where a live check isn't possible
-- [ ] run every Lua suite, every shell test and the scanner
+- [x] check each Overview point against the code, with a fake `rex` where a live check isn't possible
+- [x] run every Lua suite, every shell test and the scanner
 
 ### Task 27: Update documentation
 

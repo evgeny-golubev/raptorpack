@@ -1489,6 +1489,39 @@ do
 	has(chat_rows[4], D.ui.themes.claude.accent .. D.ui.colours.bold .. "claude-1", "a sender in its agent's colour")
 	has(chat_rows[1], D.ui.themes.codex.accent .. D.ui.colours.bold .. "codex-1", "or its name's")
 
+	-- Waiting: a task or discussion the watcher hasn't pushed to every
+	-- recipient yet, by its acks. Replies and notes never wait, and a message
+	-- to "all" skips members that joined after it.
+	local wmsgs = {
+		{ id = "m1", ts = t, from = "claude-1", to = { "codex-1" }, thread = "m1", kind = "task", text = "Port it" },
+		{ id = "m2", ts = t, from = "claude-1", to = "all", thread = "m2", kind = "discussion", text = "Which cache?" },
+		{ id = "m3", ts = t, from = "codex-1", to = { "claude-1" }, thread = "m1", kind = "reply", text = "Done" },
+		{ id = "m4", ts = t, from = "codex-1", to = "all", thread = "m4", kind = "note", text = "Noted" },
+	}
+	local wmembers = { { name = "claude-1" }, { name = "codex-1" }, { name = "pi-1" } }
+	local function waiting_ids(acks)
+		local w, ids = D.waiting(wmsgs, wmembers, acks), {}
+		for _, m in ipairs(wmsgs) do
+			if w[m.id] then
+				ids[#ids + 1] = m.id
+			end
+		end
+		return table.concat(ids, " ")
+	end
+	local fresh = { joined = 0, acked = 0 }
+	equal(waiting_ids({ ["claude-1"] = fresh, ["codex-1"] = fresh, ["pi-1"] = fresh }), "m1 m2", "tasks and discussions wait before their acks")
+	equal(waiting_ids({ ["codex-1"] = { joined = 0, acked = 2 }, ["pi-1"] = fresh }), "m2", "until each recipient has it")
+	equal(waiting_ids({ ["codex-1"] = { joined = 0, acked = 2 }, ["pi-1"] = { joined = 2, acked = 0 } }), "", "a member that joined after a message to all doesn't wait for it")
+	equal(waiting_ids({ ["codex-1"] = { joined = 5, acked = 0 } }), "m1", "one naming it still does; one the watcher hasn't seen gets none to all")
+	local wlines = D.chat_lines(wmsgs, 50, {}, { m1 = true, m2 = true })
+	has(plain({ wlines[1] }), "discussion", "the discussion first")
+	has(plain({ wlines[1] }), "waiting · m2", "says it's waiting")
+	has(plain(wlines), "waiting · m1", "so does the task")
+	hasnt(plain(wlines), "waiting · m3", "never a reply")
+	for _, l in ipairs(wlines) do
+		equal(width(plain({ l })) <= 50, true, "a waiting row fits: " .. plain({ l }))
+	end
+
 	-- The heartbeat: missing, fresh, stale or unreadable.
 	local beat = REX_FLOW_STATE_DIR .. "/watcher.json"
 	local function write(path, text)
@@ -1644,6 +1677,29 @@ do
 	equal(V.scroll, 3, "the wheel scrolls the screen from the members")
 	V.scroll = 0
 	D.dash.chat_scroll = 0
+
+	-- The drawn chat: a task waits until the watcher acks it; a note never
+	-- does.
+	local wlog = C.path(REX_FLOW_STATE_DIR, "ws-w")
+	say(wlog, "claude-1", { "codex-1" }, "task", "Port it")
+	say(wlog, "codex-1", "all", "note", "Noted")
+	local saved_spaces = D.dash.workspaces
+	D.dash.workspaces = { workspaces = { ["ws-w"] = { window_id = "w9", members = { b1 = { name = "claude-1", agent = "claude" }, b2 = { name = "codex-1", agent = "codex" } } } } }
+	local function shown()
+		local lines = D.details({ id = "ws-w", chat = true }, 80, 20, os.time())
+		for _, l in ipairs(lines) do
+			equal(width(plain({ l })) <= 80, true, "a details row fits: " .. plain({ l }))
+		end
+		return plain(lines)
+	end
+	has(shown(), "waiting · m1", "a task waits before its ack")
+	hasnt(shown(), "waiting · m2", "a note never waits")
+	local wacks = REX_FLOW_STATE_DIR .. "/chat/ws-w.acks.json"
+	write(wacks, rex.json.encode({ ["codex-1"] = { joined = 0, acked = 1 } }))
+	hasnt(shown(), "waiting", "and not after it")
+	D.dash.workspaces = saved_spaces
+	os.remove(wacks)
+	os.remove(wlog)
 
 	-- No key posts: every printable key and the named ones, in both
 	-- focuses, make no Rex call and leave the log as it was.
