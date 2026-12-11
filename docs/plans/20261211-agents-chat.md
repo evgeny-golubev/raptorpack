@@ -396,11 +396,11 @@
 
 **Depends on:** Task 15
 
-- [ ] track a run by its child block id. A run whose pane is in a split keeps `status=running`, with `layer_state=docked`.
-- [ ] make `hub_stop` close a docked pane with `block.close`, and make `hub_toggle` focus a docked pane instead of changing a layer. `hub_stop`, and a pane closed while the server runs, mark the run `user_closed`.
-- [ ] stop `run-wrapper.sh` from reporting `working` for an interactive run's whole life; its state comes from the adapter
-- [ ] write tests: docked stays running; `hub_stop` and `hub_toggle` on docked; `user_closed`; the wrapper status for interactive runs
-- [ ] run tests - must pass
+- [x] track a run by its child block id. A run whose pane is in a split keeps `status=running`, with `layer_state=docked`.
+- [x] make `hub_stop` close a docked pane with `block.close`, and make `hub_toggle` focus a docked pane instead of changing a layer. `hub_stop`, and a pane closed while the server runs, mark the run `user_closed`.
+- [x] stop `run-wrapper.sh` from reporting `working` for an interactive run's whole life; its state comes from the adapter
+- [x] write tests: docked stays running; `hub_stop` and `hub_toggle` on docked; `user_closed`; the wrapper status for interactive runs
+- [x] run tests - must pass
 
 ### Task 17: Partner mode and chat membership
 

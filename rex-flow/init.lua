@@ -77,15 +77,33 @@ local function find_window(view, block_id)
 	return (view.windows or {})[1]
 end
 
---- Finds a floating layer by ID in `view`, returning the layer table or nil.
-local function find_layer(view, layer_id)
+--- Where a run's pane is: its layer and window, found by its block (by the
+--- float's layer for a run saved before its block was known).
+local function locate(view, run)
 	for _, w in ipairs(view.windows or {}) do
 		for _, l in ipairs(w.layers or {}) do
-			if l.layer_id == layer_id then
-				return l
+			if run.child_block_id then
+				for _, b in ipairs(l.blocks or {}) do
+					if b.block_id == run.child_block_id then
+						return l, w
+					end
+				end
+			elseif l.layer_id == run.layer_id then
+				return l, w
 			end
 		end
 	end
+end
+
+-- This server's instance; init.lua is loaded again by a new server.
+local instance_id
+
+local function server_instance()
+	if not instance_id then
+		local s = rex.call("server.status", {})
+		instance_id = s and s.instance_id
+	end
+	return instance_id
 end
 
 --- The focused block of window `window_id` in `view`, or nil.
@@ -205,12 +223,20 @@ local function settle(dir, run)
 	end
 end
 
---- Refreshes a run's live state against Rex (checks if layer is still open/minimized).
+--- Refreshes a run's live state against Rex: where its pane is (a float,
+--- minimized or normal, or docked in a split) or that it's closed. A stopped
+--- run whose pane is gone is marked `user_closed` when the server that opened
+--- it still runs, and not when the server restarted.
 local function refresh_run(run)
 	local dir = core.state_dir()
 	local fresh = core.load_run(dir, run.id) or run
 	settle(dir, fresh)
-	if not fresh.layer_id or (fresh.layer_state == "closed" and fresh.status ~= "running") then
+	if not (fresh.child_block_id or fresh.layer_id) then
+		return fresh
+	end
+	local ended = fresh.layer_state == "closed" and fresh.status ~= "running"
+	local undecided = fresh.status == "stopped" and fresh.user_closed == nil and fresh.instance_id ~= nil
+	if ended and not undecided then
 		return fresh
 	end
 	local view, err = session_view(fresh.session_id)
@@ -218,22 +244,47 @@ local function refresh_run(run)
 	if not view and not tostring(err):find("not_found", 1, true) then
 		return fresh
 	end
-	local layer = view and find_layer(view, fresh.layer_id)
-	if layer then
-		fresh.layer_state = layer.state == "minimized" and "minimized" or "normal"
-	else
-		-- Re-read: the wrapper may have recorded its exit while session.view ran.
-		fresh = core.load_run(dir, run.id) or fresh
-		fresh.layer_state = "closed"
-		-- The wrapper records its own exit before the float closes, so a run
-		-- still marked running here was killed with its float.
-		if fresh.status == "running" then
-			fresh.status = "stopped"
-			fresh.finished = fresh.finished or os.time()
-			save("hub", dir, fresh)
-		end
-		settle(dir, fresh)
+	local layer, window = nil, nil
+	if view then
+		layer, window = locate(view, fresh)
 	end
+	if layer then
+		-- Still closing: the wrapper records its exit before the pane goes.
+		if ended then
+			return fresh
+		end
+		fresh.window_id = window.window_id
+		if layer.kind == "tiled" then
+			fresh.layer_state = "docked"
+		else
+			-- Only a float's layer is kept: closing a tiled one closes the whole tab.
+			fresh.layer_id = layer.layer_id
+			fresh.layer_state = layer.state == "minimized" and "minimized" or "normal"
+		end
+		return fresh
+	end
+	-- Re-read: the wrapper may have recorded its exit while session.view ran.
+	fresh = core.load_run(dir, run.id) or fresh
+	fresh.layer_state = "closed"
+	local changed = false
+	-- The wrapper records its own exit before the pane closes, so a run
+	-- still marked running here was killed with its pane.
+	if fresh.status == "running" then
+		fresh.status = "stopped"
+		fresh.finished = fresh.finished or os.time()
+		changed = true
+	end
+	if fresh.status == "stopped" and fresh.user_closed == nil and fresh.instance_id then
+		local now = server_instance()
+		if now then
+			fresh.user_closed = now == fresh.instance_id
+			changed = true
+		end
+	end
+	if changed then
+		save("hub", dir, fresh)
+	end
+	settle(dir, fresh)
 	return fresh
 end
 
@@ -378,6 +429,7 @@ rex.action({
 			window_id = window.window_id,
 			parent_block_id = parent_block_id,
 			result_file = result_file,
+			instance_id = server_instance(),
 			started = os.time(),
 			status = "running",
 			layer_state = "minimized",
@@ -628,7 +680,8 @@ rex.action({
 	end,
 })
 
--- 5. hub_toggle: expand & focus a minimized Hub float, or minimize it back.
+-- 5. hub_toggle: expand & focus a minimized Hub float, or minimize it back;
+-- focus a docked pane.
 -- open=true always expands and focuses it.
 rex.action({
 	name = "hub_toggle",
@@ -664,6 +717,13 @@ rex.action({
 		run = refresh_run(run)
 		if run.layer_state == "closed" then
 			error("hub_toggle: agent layer is closed", 0)
+		end
+		if run.layer_state == "docked" then
+			local _, err = rex.call("session.focus_block", { session_id = run.session_id, block_id = run.child_block_id })
+			if err then
+				error("hub_toggle: " .. tostring(err), 0)
+			end
+			return { id = run.id, layer_state = "docked" }
 		end
 		local target = (args.open or run.layer_state == "minimized") and "normal" or "minimized"
 		local _, err = rex.call("session.set_layer_state", {
@@ -710,33 +770,42 @@ rex.action({
 		if not run then
 			error("hub_stop: unknown run id: " .. tostring(id), 0)
 		end
+		run = refresh_run(run)
 		-- Record the stop before closing: the wrapper's hang-up trap keeps it.
 		local focus_back, stop_err = false, nil
-		local was = run.status == "running" and { status = run.status, finished = run.finished, finish_seen = run.finish_seen }
+		local was = run.status == "running"
+			and { status = run.status, finished = run.finished, finish_seen = run.finish_seen, user_closed = run.user_closed }
 		if was then
 			run.status = "stopped"
+			run.user_closed = true
 			run.finished = os.time()
 			local finish = core.on_finish(run)
 			focus_back = finish and finish.focus_back
 			-- A failed save still closes the float; the error is raised after.
 			stop_err = select(2, core.save_run(dir, run))
 		end
-		if run.layer_id and run.session_id and run.layer_state ~= "closed" then
+		if (run.layer_id or run.child_block_id) and run.session_id and run.layer_state ~= "closed" then
 			local before = focus_back and session_view(run.session_id)
 			local had_focus = before
 				and before.active_window_id == run.window_id
 				and focused_block(before, run.window_id) == run.child_block_id
 				and window_of(before, run.parent_block_id) ~= nil
-			local closed, cerr = rex.call("session.close_layer", {
-				session_id = run.session_id,
-				layer_id = run.layer_id,
-			})
+			local closed, cerr
+			if run.layer_state == "docked" then
+				closed, cerr = rex.call("block.close", { session_id = run.session_id, block_id = run.child_block_id })
+			else
+				closed, cerr = rex.call("session.close_layer", {
+					session_id = run.session_id,
+					layer_id = run.layer_id,
+				})
+			end
 			if not closed and refresh_run(run).layer_state ~= "closed" then
 				-- The agent still runs, so the stop is taken back.
 				local fresh = core.load_run(dir, id)
-				local msg = "hub_stop: could not close the agent's float: " .. tostring(cerr)
+				local msg = "hub_stop: could not close the agent's pane: " .. tostring(cerr)
 				if was and fresh and fresh.status == "stopped" then
 					fresh.status, fresh.finished, fresh.finish_seen = was.status, was.finished, was.finish_seen
+					fresh.user_closed = was.user_closed
 					local saved, serr = core.save_run(dir, fresh)
 					if not saved then
 						msg = msg .. "; could not take back its stopped status: " .. tostring(serr)
@@ -758,6 +827,7 @@ rex.action({
 		end
 		run = core.load_run(dir, id) or run
 		run.layer_state = "closed"
+		run.user_closed = true
 		local saved, serr = core.save_run(dir, run)
 		if stop_err or not saved then
 			error("hub_stop: could not save run " .. id .. ": " .. tostring(stop_err or serr), 0)

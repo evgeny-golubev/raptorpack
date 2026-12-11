@@ -6,9 +6,10 @@
 # TIMEOUT seconds (0 for none) is ended as "timeout". When the agent ends,
 # "<status> <exit code> <finished epoch>" is recorded once in <id>.exit. The
 # run's <id>.json belongs to rex-flow/init.lua alone; core.load_run merges the
-# two, so neither side can overwrite the other's update. While the agent runs,
-# an OSC 7501 child record (id=hub) labelled LABEL shows the run's status, and
-# on the way out `rex do hub_status` tells the Hub the run has ended.
+# two, so neither side can overwrite the other's update. While a oneshot agent
+# runs, an OSC 7501 child record (id=hub) labelled LABEL shows the run's
+# status; any run reports how it ended there. On the way out `rex do
+# hub_status` tells the Hub the run has ended.
 set -uo pipefail
 
 STATE_DIR="$1"
@@ -122,8 +123,10 @@ fi
 # to do; `wait` returns at once. Without job control the job keeps the
 # terminal: it stays in the foreground group, and <&0 keeps the terminal as
 # its input instead of /dev/null.
-status working
 if [ "$MODE" = "oneshot" ]; then
+	# An interactive agent reports its own state; a "working" here would
+	# outlast every turn.
+	status working
 	(
 		# bash 3.2 can't wait for a process substitution, so its tee removes
 		# a marker when it ends, and the run isn't recorded before that.

@@ -48,7 +48,7 @@ check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
 
 # The watchdog ends the wrapper's whole process group, so each run gets its own.
 set -m
-# WORK sets the work dir; BROKEN=1 runs with stdout a pipe nobody reads, as
+# MODE sets the run's mode (oneshot by default); WORK sets the work dir; BROKEN=1 runs with stdout a pipe nobody reads, as
 # for a terminal that went away; HUP=1 hangs up the wrapper once the agent
 # has started.
 run() {
@@ -60,12 +60,12 @@ run() {
 		rm -f "$TMP/fifo"
 		mkfifo "$TMP/fifo"
 		: <"$TMP/fifo" &
-		"$WRAPPER" "$TMP/state" "$run_id" oneshot "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
+		"$WRAPPER" "$TMP/state" "$run_id" "${MODE:-oneshot}" "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
 			</dev/null >"$TMP/fifo" 2>/dev/null &
 	else
 		# A runner that ignores SIGHUP passes that on, and a shell can't trap
 		# a signal ignored on entry.
-		perl -e '$SIG{HUP} = "DEFAULT"; exec @ARGV' "$WRAPPER" "$TMP/state" "$run_id" oneshot "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
+		perl -e '$SIG{HUP} = "DEFAULT"; exec @ARGV' "$WRAPPER" "$TMP/state" "$run_id" "${MODE:-oneshot}" "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
 			</dev/null >"$TMP/$run_id.term" 2>/dev/null &
 	fi
 	pid=$!
@@ -126,6 +126,15 @@ unset HUP
 check "hang-up: exit code 129" '[ "$code" -eq 129 ]'
 check "hang-up: exit recorded as stopped" 'grep -q "^stopped 129 " "$TMP/state/hup.exit"'
 check "hang-up: hub_status poked" 'grep -qx -- "--autostart=false do hub_status id=hup" "$REX_LOG"'
+
+MODE=interactive
+run chat 0 agent
+unset MODE
+check "interactive: exit recorded as done" 'grep -q "^done 0 " "$TMP/state/chat.exit"'
+check "interactive: no working reported, the agent reports its own state" '! grep -qF "state=working" "$TMP/chat.term"'
+check "interactive: done reported to the terminal" 'grep -qF "${ESC}]7501;state=done:id=hub:app=rex-hub:msg=$LABEL_B64" "$TMP/chat.term"'
+check "interactive: no answer file" '[ ! -e "$TMP/state/chat.md" ]'
+check "interactive: hub_status poked" '[ "$(cat "$REX_LOG")" = "--autostart=false do hub_status id=chat" ]'
 
 REX_HANG=1
 export REX_HANG

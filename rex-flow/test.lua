@@ -373,8 +373,9 @@ equal(io.open(clog, "r"), nil, "remove deletes a workspace's log")
 local real_rex, real_dofile, real_getenv, real_save = rex, dofile, os.getenv, core.save_run
 local env, calls, actions, binds, starts = {}, {}, {}, {}, {}
 local watcher_client
-local layer = { layer_id = "L1", state = "minimized", blocks = {} }
-local view = { active_window_id = "w1", windows = { { window_id = "w1", layers = { layer } } } }
+local layer = { layer_id = "L1", state = "minimized", blocks = { { block_id = "c1" } } }
+local tiled = { layer_id = "T1", kind = "tiled", blocks = { { block_id = "p1" } } }
+local view = { active_window_id = "w1", windows = { { window_id = "w1", layers = { tiled, layer } } } }
 local screen = "l1\nl2\nl3\nl4\n"
 local function called(method)
 	local found
@@ -400,6 +401,10 @@ rex = setmetatable({
 			return { layer_id = "L9", block_ids = { "c9" } }
 		elseif method == "session.set_layer_state" or method == "session.close_layer" then
 			return {}
+		elseif method == "session.focus_block" or method == "block.close" then
+			return {}
+		elseif method == "server.status" then
+			return { instance_id = "i1" }
 		elseif method == "target.resolve" then
 			return { results = watcher_client and { { target = { client_id = watcher_client } } } or {} }
 		elseif method == "client.perform" then
@@ -530,6 +535,77 @@ equal(
 	real_getenv("HOME") .. "/.config/rex/extensions/rex-flow/run-wrapper.sh",
 	"the float runs rex-flow's wrapper"
 )
+equal(core.load_run(idir, started.id).instance_id, "i1", "and records the server's instance")
+
+-- Runs are tracked by their pane: one docked in a split stays running.
+local function hub_run_record(id, child, extra)
+	local run = {
+		id = id,
+		session_id = "sB",
+		window_id = "w1",
+		layer_id = "F1",
+		child_block_id = child,
+		mode = "interactive",
+		started = now,
+		status = "running",
+		layer_state = "minimized",
+		instance_id = "i1",
+	}
+	for k, v in pairs(extra or {}) do
+		run[k] = v
+	end
+	core.save_run(idir, run)
+end
+hub_run_record("dk-1", "c5")
+tiled.blocks[2] = { block_id = "c5" }
+local docked = actions.hub_status({}, { id = "dk-1" })
+equal(docked.status .. " " .. docked.layer_state, "running docked", "a run docked in a split stays running")
+calls = {}
+toggled = actions.hub_toggle({}, { id = "dk-1" })
+equal(toggled.layer_state, "docked", "hub_toggle on a docked run")
+equal(called("session.focus_block").block_id, "c5", "focuses its pane")
+equal(called("session.set_layer_state"), nil, "and changes no layer")
+calls = {}
+local stopped = actions.hub_stop({}, { id = "dk-1" })
+equal(stopped.status, "stopped", "hub_stop on a docked run")
+equal(called("block.close").block_id, "c5", "closes its pane")
+equal(called("session.close_layer"), nil, "and no layer")
+equal(core.load_run(idir, "dk-1").user_closed, true, "and marks it user_closed")
+equal(core.load_run(idir, "dk-1").layer_id, "F1", "and never saves a tiled layer as its layer")
+tiled.blocks[2] = nil
+
+hub_run_record("fl-1", "c1", { layer_id = "L1" })
+calls = {}
+actions.hub_stop({}, { id = "fl-1" })
+equal(called("session.close_layer").layer_id, "L1", "hub_stop closes a float's layer")
+equal(core.load_run(idir, "fl-1").user_closed, true, "and marks it user_closed")
+
+-- A pane gone while the same server runs was closed by the person; one gone
+-- after a restart wasn't.
+hub_run_record("uc-1", "c6")
+local gone = actions.hub_status({}, { id = "uc-1" })
+equal(gone.status .. " " .. gone.layer_state, "stopped closed", "a run whose pane is gone is stopped")
+equal(core.load_run(idir, "uc-1").user_closed, true, "and user_closed on the server that opened it")
+hub_run_record("rs-1", "c7", { instance_id = "i0" })
+actions.hub_status({}, { id = "rs-1" })
+equal(core.load_run(idir, "rs-1").user_closed, false, "but not after a server restart")
+-- The usual way: the wrapper records `stopped` on the hang-up, then pokes hub_status.
+hub_run_record("ex-1", "c8")
+local exit_file = io.open(core.exit_path(idir, "ex-1"), "w")
+exit_file:write("stopped 129 " .. now .. "\n")
+exit_file:close()
+tiled.blocks[2] = { block_id = "c8" }
+actions.hub_status({}, { id = "ex-1" })
+equal(core.load_run(idir, "ex-1").user_closed, nil, "a pane still closing isn't decided yet")
+tiled.blocks[2] = nil
+actions.hub_status({}, { id = "ex-1" })
+equal(core.load_run(idir, "ex-1").user_closed, true, "and is user_closed once it's gone")
+hub_run_record("ex-2", "c9", { status = "done" })
+exit_file = io.open(core.exit_path(idir, "ex-2"), "w")
+exit_file:write("done 0 " .. now .. "\n")
+exit_file:close()
+actions.hub_status({}, { id = "ex-2" })
+equal(core.load_run(idir, "ex-2").user_closed, nil, "a run that ended by itself isn't user_closed")
 
 -- The Agent Dashboard action opens the float in the current tab, passes a
 -- workspace on, and closes the float when the tab shows it.
@@ -545,12 +621,12 @@ calls = {}
 actions.rex_sidecar_dashboard({ session_id = "sB" }, { workspace = "ws-ab12" })
 command = called("session.new_layer").layout.block.options.command
 equal(command[#command], "workspace=ws-ab12", "a workspace is passed to the float")
-layer.blocks = { { block_id = "d1", label = "Agent Dashboard" } }
+layer.blocks = { { block_id = "c1" }, { block_id = "d1", label = "Agent Dashboard" } }
 calls = {}
 equal(actions.rex_sidecar_dashboard({ session_id = "sB" }, {}), "closed", "a second run closes it")
 equal(called("session.close_layer").layer_id, "L1", "its layer")
 equal(called("session.new_layer"), nil, "and opens none")
-layer.blocks = {}
+layer.blocks = { { block_id = "c1" } }
 
 -- The chat actions, for the member in block=.
 REX_FLOW_STATE_DIR = tmp .. "/chat-flow"
