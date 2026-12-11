@@ -301,10 +301,10 @@
 
 **Depends on:** Task 7
 
-- [ ] add `rex-flow/watcher.lua`, started on config load by `rex do --all` like the other watchers. It labels its client `rex-flow`, offers a `chat.nudge` action, and writes a heartbeat to `state/rex-flow/watcher.json` every 5 s.
-- [ ] check locally, with a throwaway script, whether a `rex do` action can find that client and call `chat.nudge` through `client.perform`. If it can't, poll the chat logs' sizes every second instead. Keep only the working path, and report it as a `[decision]`.
-- [ ] write tests with a fake `rex`: one wake-up per change, and the heartbeat is written
-- [ ] run tests - must pass
+- [x] add `rex-flow/watcher.lua`, started on config load by `rex do --all` like the other watchers. It labels its client `rex-flow`, offers a `chat.nudge` action, and writes a heartbeat to `state/rex-flow/watcher.json` every 5 s.
+- [x] check locally, with a throwaway script, whether a `rex do` action can find that client and call `chat.nudge` through `client.perform`. If it can't, poll the chat logs' sizes every second instead. Keep only the working path, and report it as a `[decision]`.
+- [x] write tests with a fake `rex`: one wake-up per change, and the heartbeat is written
+- [x] run tests - must pass
 
 ### Task 12: Workspaces and member registration
 

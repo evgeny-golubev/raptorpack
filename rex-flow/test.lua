@@ -289,7 +289,7 @@ equal(core.load_run(tmp, "old-2") ~= nil, true, "a running one is kept")
 
 -- init.lua's actions against a fake Rex: no session, layer or block is touched.
 local real_rex, real_dofile, real_getenv, real_save = rex, dofile, os.getenv, core.save_run
-local env, calls, actions, binds = {}, {}, {}, {}
+local env, calls, actions, binds, starts = {}, {}, {}, {}, {}
 local layer = { layer_id = "L1", state = "minimized", blocks = {} }
 local view = { active_window_id = "w1", windows = { { window_id = "w1", layers = { layer } } } }
 local screen = "l1\nl2\nl3\nl4\n"
@@ -330,6 +330,15 @@ rex = setmetatable({
 	},
 	client = {},
 	ui = {},
+	exec = setmetatable({
+		start = function(argv, opts)
+			starts[#starts + 1] = { argv = argv, opts = opts }
+		end,
+	}, {
+		__call = function(_, ...)
+			return real_rex.exec(...)
+		end,
+	}),
 }, { __index = real_rex })
 os.getenv = function(name)
 	if name == "REX_SESSION" or name == "REX_BLOCK" then
@@ -346,6 +355,14 @@ end
 real_dofile(dir .. "init.lua")
 dofile = real_dofile
 REX_HUB_STATE_DIR = tmp .. "/init"
+
+-- Loading init.lua starts the watcher once, in the background, logging to rex-flow.log.
+equal(#starts, 1, "init.lua starts the watcher once")
+local start = starts[1]
+equal(start.argv[#start.argv]:match("/rex%-flow/watcher%.lua$") ~= nil, true, "it runs rex-flow's watcher.lua")
+equal(start.argv[#start.argv - 1], "--all", "listening to every session")
+equal(start.argv[3]:match("state/rex%-flow%.log$") ~= nil, true, "its errors go to rex-flow.log")
+equal(start.opts.detach, true, "detached")
 local idir = core.state_dir()
 local now = os.time()
 
@@ -881,6 +898,116 @@ do
 	stopped = nil
 end
 rex, os.getenv = real_rex, real_getenv
+
+-- The watcher against a fake Rex: it labels its client, writes a heartbeat
+-- every 5 s, and wakes once per chat.nudge.
+local function load_watcher(clients)
+	local w = { calls = {}, handlers = {}, timers = {}, logs = {}, replies = {} }
+	rex = setmetatable({
+		call = function(method, params)
+			w.calls[#w.calls + 1] = { method = method, params = params }
+			if method == "client.list" then
+				return { clients = clients or {} }
+			elseif method == "client.set_label" then
+				w.label = params.label
+				return {}
+			elseif method == "server.status" then
+				return { instance_id = "inst-1" }
+			elseif method == "client.reply" then
+				w.replies[#w.replies + 1] = params
+				return {}
+			end
+			error("unexpected rex.call " .. tostring(method))
+		end,
+		exec = function(argv, opts)
+			if argv[1] == "/bin/sh" then
+				return { ok = true, stdout = "4242\n" }
+			end
+			return real_rex.exec(argv, opts)
+		end,
+		after = function(seconds, fn)
+			w.timers[#w.timers + 1] = { seconds = seconds, fn = fn }
+		end,
+		on = function(event, fn)
+			w.handlers[event] = fn
+		end,
+		log = function(level, msg)
+			w.logs[#w.logs + 1] = level .. " " .. msg
+		end,
+		stop = function()
+			error("STOP", 0)
+		end,
+	}, { __index = real_rex })
+	local ok, err = pcall(assert(loadfile(dir .. "watcher.lua")))
+	rex = real_rex
+	w.ok, w.err = ok, err
+	return w
+end
+local function wakes(w)
+	local n = 0
+	for _, line in ipairs(w.logs) do
+		if line:match("^debug rex%-flow: wake") then
+			n = n + 1
+		end
+	end
+	return n
+end
+local function read_json(path)
+	local f = io.open(path, "r")
+	if not f then
+		return nil
+	end
+	local text = f:read("*a")
+	f:close()
+	return rex.json.decode(text)
+end
+
+REX_FLOW_STATE_DIR = tmp .. "/flow"
+local heartbeat_file = REX_FLOW_STATE_DIR .. "/watcher.json"
+local w = load_watcher()
+equal(w.ok, true, "the watcher loads: " .. tostring(w.err))
+equal(w.label, "rex-flow", "it labels its client rex-flow")
+local beat = read_json(heartbeat_file)
+equal(beat and beat.pid, 4242, "the heartbeat has the watcher's pid")
+equal(beat.instance_id, "inst-1", "and the server's instance id")
+equal(math.abs(beat.at - os.time()) <= 2, true, "and the time")
+equal(#w.timers, 1, "the next heartbeat is scheduled")
+equal(w.timers[1].seconds, 5, "in 5 s")
+os.remove(heartbeat_file)
+rex = setmetatable({ after = function(s, fn) w.timers[#w.timers + 1] = { seconds = s, fn = fn } end }, { __index = real_rex })
+w.timers[1].fn()
+rex = real_rex
+equal(read_json(heartbeat_file) ~= nil, true, "the timer writes the heartbeat again")
+equal(#w.timers, 2, "and schedules the next one")
+equal(wakes(w), 0, "heartbeats don't wake it")
+
+rex = setmetatable({ call = function(method, params)
+	if method == "client.reply" then
+		w.replies[#w.replies + 1] = params
+		return {}
+	end
+	error("unexpected rex.call " .. tostring(method))
+end, log = function(level, msg) w.logs[#w.logs + 1] = level .. " " .. msg end }, { __index = real_rex })
+local perform = w.handlers.client_perform_requested
+perform({}, { action = "chat.nudge", call_id = "1", args = { ws = "ws-a" } })
+equal(wakes(w), 1, "one nudge, one wake-up")
+equal(w.replies[1].call_id, "1", "answered with its call id")
+equal(w.replies[1].result.ok, true, "as done")
+perform({}, { action = "chat.nudge", call_id = "2" })
+equal(wakes(w), 2, "a second change, a second wake-up")
+equal(#w.replies, 2, "each nudge is answered")
+perform({}, { action = "other", call_id = "3" })
+equal(wakes(w), 2, "another action doesn't wake it")
+equal(w.replies[3].error.code, "not_supported", "and is declined")
+rex = real_rex
+
+-- A second copy quits before it labels itself or writes a heartbeat.
+os.remove(heartbeat_file)
+w = load_watcher({ { info = { label = "rex-flow" } } })
+equal(w.err, "STOP", "a second watcher stops")
+equal(w.label, nil, "without labelling itself")
+equal(read_json(heartbeat_file), nil, "or writing a heartbeat")
+REX_FLOW_STATE_DIR = nil
 
 -- Cleanup
 rex.exec({ "/bin/rm", "-rf", tmp }, { timeout = 5 })

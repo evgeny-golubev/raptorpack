@@ -8,6 +8,23 @@
 local home = os.getenv("HOME") or ""
 local base = home .. "/.config/rex/extensions/rex-flow/"
 local terminal = "com.superlogical.terminal"
+local rex_binary = home
+	.. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+
+-- Starts watcher.lua on every config load. The server runs this file at start
+-- and only accepts connections once it is done, so the retries cover a server
+-- that isn't listening yet.
+rex.exec.start({
+	"/bin/sh",
+	"-c",
+	'mkdir -p ~/.config/rex/state; for i in 1 2 3 4 5 6 7 8 9 10; do "$@" && break; sleep 1; done 2>>~/.config/rex/state/rex-flow.log',
+	"sh",
+	rex_binary,
+	"--autostart=false",
+	"do",
+	"--all",
+	base .. "watcher.lua",
+}, { detach = true, stdout = false, stderr = false })
 
 local core = dofile(base .. "core.lua")
 local wrapper = base .. "run-wrapper.sh"
@@ -749,8 +766,6 @@ rex.action({
 
 -- The Agent Dashboard float, in the current tab; a second run closes it.
 -- The action keeps the sidecar's old name, for users' key bindings.
-local rex_binary = home
-	.. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
 local dashboard_label = "Agent Dashboard"
 
 rex.action({
