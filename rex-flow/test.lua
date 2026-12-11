@@ -901,13 +901,20 @@ rex, os.getenv = real_rex, real_getenv
 
 -- The watcher against a fake Rex: it labels its client, writes a heartbeat
 -- every 5 s, and wakes once per chat.nudge.
-local function load_watcher(clients)
-	local w = { calls = {}, handlers = {}, timers = {}, logs = {}, replies = {} }
+local function load_watcher(clients, world)
+	world = world or { sessions = {}, views = {}, procs = {} }
+	local w = { calls = {}, handlers = {}, timers = {}, logs = {}, replies = {}, world = world }
 	rex = setmetatable({
 		call = function(method, params)
 			w.calls[#w.calls + 1] = { method = method, params = params }
 			if method == "client.list" then
 				return { clients = clients or {} }
+			elseif method == "session.list" then
+				return { sessions = world.sessions }
+			elseif method == "session.attach" then
+				return {}
+			elseif method == "session.view" then
+				return world.views[params.session_id]
 			elseif method == "client.set_label" then
 				w.label = params.label
 				return {}
@@ -937,7 +944,13 @@ local function load_watcher(clients)
 		stop = function()
 			error("STOP", 0)
 		end,
+		block = { call = function(_, method, where)
+			if method == "process" then
+				return world.procs[where.block_id]
+			end
+		end },
 	}, { __index = real_rex })
+	w.rex = rex
 	local ok, err = pcall(assert(loadfile(dir .. "watcher.lua")))
 	rex = real_rex
 	w.ok, w.err = ok, err
@@ -1007,6 +1020,193 @@ w = load_watcher({ { info = { label = "rex-flow" } } })
 equal(w.err, "STOP", "a second watcher stops")
 equal(w.label, nil, "without labelling itself")
 equal(read_json(heartbeat_file), nil, "or writing a heartbeat")
+
+-- Workspaces: a fixed ws-xxxx per tab and member names per pane.
+local WS = dofile(dir .. "workspaces.lua")
+local function pane(id, label)
+	return { block_id = id, label = label, creator_name = "com.superlogical.terminal" }
+end
+local function tab(id, label, blocks)
+	return { window_id = id, label = label, layers = { { kind = "tiled", blocks = blocks } } }
+end
+local function names(state, ws_id)
+	local out = {}
+	for _, m in ipairs(WS.members(state, ws_id)) do
+		out[#out + 1] = m.block_id .. "=" .. m.name .. (m.role and (":" .. m.role) or "")
+	end
+	return table.concat(out, " ")
+end
+local work = { session_id = "s1", label = "work" }
+local st = WS.empty()
+local now = 1000000
+local panes = {
+	b1 = { cwd = "/a", agent = "claude" },
+	b2 = { cwd = "/a" },
+	b3 = { cwd = "/a", agent = "claude" },
+	hub = { cwd = "/a", agent = "codex" },
+}
+WS.sync(st, work, { windows = { tab("w1", "api", {
+	pane("b1"), pane("b2"), pane("b3", "Sidecar: api"), pane("hub", "Hub: codex"),
+}) } }, panes, "inst-1", now)
+local api = WS.workspace_of(st, "w1")
+equal(api ~= nil and api:match("^ws%-%x%x%x%x$") ~= nil, true, "a tab gets a ws-xxxx id")
+equal(names(st, api), "b1=claude-1", "only the agent pane joins; sidecar, shell and Hub panes don't")
+equal(WS.member_of(st, "b1").name, "claude-1", "member_of finds the pane's member")
+equal(select(2, WS.member_of(st, "b1")), api, "and its workspace")
+
+-- Numbering after a close: names are never given out again.
+panes.b2.agent = "claude"
+local view1 = { windows = { tab("w1", "api", { pane("b1"), pane("b2"), pane("hub", "Hub: codex") }) } }
+WS.sync(st, work, view1, panes, "inst-1", now)
+equal(names(st, api), "b1=claude-1 b2=claude-2", "a second agent is numbered next")
+equal(WS.unregister(st, "b1"), true, "a closed pane leaves")
+panes.b1.agent = nil
+panes.b2.agent = nil
+WS.sync(st, work, view1, panes, "inst-1", now)
+equal(names(st, api), "", "a pane whose agent exits leaves")
+panes.b2.agent = "claude"
+WS.sync(st, work, view1, panes, "inst-1", now)
+equal(names(st, api), "b2=claude-3", "a new agent never takes an old number")
+
+-- Hub runs join through register, with their role, and stay while their pane does.
+WS.register(st, api, "hub", "codex", "partner", "/a")
+WS.sync(st, work, view1, panes, "inst-1", now)
+equal(names(st, api), "b2=claude-3 hub=codex-1:partner", "a partner keeps its role through a sync")
+equal(WS.register(st, api, "hub", "codex", "hub").name, "codex-1", "registering again keeps the name")
+WS.sync(st, work, { windows = { tab("w1", "api", { pane("b2") }) } }, panes, "inst-1", now)
+equal(names(st, api), "b2=claude-3", "a member whose pane is gone leaves")
+
+-- Two tabs with the same label, and an unnamed one, after a restart with new ids.
+st = WS.empty()
+local procs1 = { a1 = { cwd = "/x", agent = "claude" }, a2 = { cwd = "/y", agent = "claude" }, a3 = { cwd = "/z", agent = "codex" } }
+WS.sync(st, work, { windows = {
+	tab("w1", "api", { pane("a1") }), tab("w2", "api", { pane("a2") }), tab("w3", "Window 1a2b", { pane("a3") }),
+} }, procs1, "inst-1", now)
+local x, y, z = WS.workspace_of(st, "w1"), WS.workspace_of(st, "w2"), WS.workspace_of(st, "w3")
+equal(x ~= y and y ~= z, true, "each tab has its own workspace")
+WS.end_sessions(st, {}, now)
+equal(WS.workspace_of(st, "w1"), nil, "a session that isn't open leaves its tabs gone")
+local procs2 = { n1 = { cwd = "/z" }, n2 = { cwd = "/y" }, n3 = { cwd = "/x" } }
+work = { session_id = "s2", label = "work" }
+WS.sync(st, work, { windows = {
+	tab("v1", "Window 9f9f", { pane("n1") }), tab("v2", "api", { pane("n2") }), tab("v3", "api", { pane("n3") }),
+} }, procs2, "inst-2", now)
+equal(WS.workspace_of(st, "v3"), x, "a tab is matched by label and its members' folders")
+equal(WS.workspace_of(st, "v2"), y, "and its twin with the same label too")
+equal(WS.workspace_of(st, "v1"), z, "an unnamed tab by its members' folders")
+equal(st.workspaces[x].gone_at, nil, "a matched tab is no longer gone")
+equal(names(st, x), "", "old panes leave on a match")
+procs2.n3.agent = "claude"
+WS.sync(st, work, { windows = {
+	tab("v1", "Window 9f9f", { pane("n1") }), tab("v2", "api", { pane("n2") }), tab("v3", "api", { pane("n3") }),
+} }, procs2, "inst-2", now)
+equal(names(st, x), "n3=claude-1", "an agent back after a restart gets its name again")
+
+-- Same label and folders: the place decides.
+st = WS.empty()
+work = { session_id = "s1", label = "work" }
+local same = { a1 = { cwd = "/x" }, a2 = { cwd = "/x" } }
+WS.sync(st, work, { windows = { tab("w1", "api", { pane("a1") }), tab("w2", "api", { pane("a2") }) } }, same, "inst-1", now)
+x, y = WS.workspace_of(st, "w1"), WS.workspace_of(st, "w2")
+work = { session_id = "s2", label = "work" }
+WS.sync(st, work, { windows = { tab("v1", "api", { pane("a1") }), tab("v2", "api", { pane("a2") }) } }, same, "inst-2", now)
+equal(WS.workspace_of(st, "v1"), x, "the first twin stays first")
+equal(WS.workspace_of(st, "v2"), y, "and the second second")
+-- Another session's tab with the same label isn't taken.
+WS.sync(st, { session_id = "s3", label = "play" }, { windows = { tab("p1", "api", {}) } }, {}, "inst-2", now)
+local p1 = WS.workspace_of(st, "p1")
+equal(p1 ~= x and p1 ~= y, true, "a tab in another session gets its own workspace")
+
+-- A gone tab: marked gone, never taken by a new tab of the same server, dropped after 7 days.
+WS.sync(st, work, { windows = { tab("v1", "api", { pane("a1") }) } }, same, "inst-2", now)
+equal(WS.workspace_of(st, "v2"), nil, "a closed tab's workspace is gone")
+equal(st.workspaces[y].gone_at, now, "with the time it went")
+WS.sync(st, work, { windows = { tab("v1", "api", { pane("a1") }), tab("v4", "api", { pane("a2") }) } }, same, "inst-2", now)
+equal(WS.workspace_of(st, "v4") ~= y, true, "a new tab with its label gets a new workspace")
+equal(#WS.prune(st, now + 7 * 24 * 3600 - 1), 0, "a workspace gone for less than 7 days stays")
+local dropped = WS.prune(st, now + 7 * 24 * 3600)
+equal(dropped[1], y, "a workspace gone for 7 days is dropped and returned")
+equal(st.workspaces[y], nil, "and is no longer in the file")
+equal(st.workspaces[x] ~= nil, true, "a live one stays")
+
+-- A tab closed before a restart isn't taken by a tab after it.
+st = WS.empty()
+work = { session_id = "s1", label = "work" }
+WS.sync(st, work, { windows = { tab("w1", "api", { pane("a1") }), tab("w2", "api", { pane("a2") }) } }, same, "inst-1", now)
+x, y = WS.workspace_of(st, "w1"), WS.workspace_of(st, "w2")
+WS.sync(st, work, { windows = { tab("w2", "api", { pane("a2") }) } }, same, "inst-1", now)
+work = { session_id = "s2", label = "work" }
+WS.sync(st, work, { windows = { tab("v1", "api", { pane("a2") }) } }, same, "inst-2", now)
+equal(WS.workspace_of(st, "v1"), y, "the open tab is matched")
+WS.sync(st, work, { windows = { tab("v1", "api", { pane("a2") }), tab("v2", "api", { pane("a1") }) } }, same, "inst-2", now)
+equal(WS.workspace_of(st, "v2") ~= x, true, "a new tab doesn't take the closed one's workspace")
+-- New window ids that repeat old ones still go through matching.
+work = { session_id = "s3", label = "work" }
+WS.sync(st, work, { windows = { tab("v2", "api", { pane("a2") }), tab("v1", "api", { pane("a1") }) } }, same, "inst-3", now)
+equal(WS.workspace_of(st, "v2"), y, "a repeated id binds by place, not by the old id")
+
+-- A pane Rex can't tell about keeps its member; a detached partner's name
+-- isn't taken by a plain pane.
+st = WS.empty()
+work = { session_id = "s1", label = "work" }
+local pp = { a1 = { cwd = "/x", agent = "claude" }, h = { cwd = "/x", agent = "claude" } }
+WS.sync(st, work, { windows = { tab("w1", "api", { pane("a1"), pane("h", "Hub: claude") }) } }, pp, "inst-1", now)
+x = WS.workspace_of(st, "w1")
+WS.register(st, x, "h", "claude", "partner", "/x")
+WS.sync(st, work, { windows = { tab("w1", "api", { pane("a1"), pane("h", "Hub: claude") }) } }, { h = pp.h }, "inst-1", now)
+equal(names(st, x), "a1=claude-1 h=claude-2:partner", "a failed process call doesn't drop a member")
+work = { session_id = "s2", label = "work" }
+WS.sync(st, work, { windows = { tab("v1", "api", { pane("n1") }) } }, { n1 = { cwd = "/x", agent = "claude" } }, "inst-2", now)
+equal(names(st, x), "n1=claude-1", "a plain pane takes back a plain member's name")
+equal(WS.register(st, x, "n2", "claude", "partner", "/x", "claude-2").name, "claude-2", "a partner is restored by its name")
+equal(#st.workspaces[x].left, 0, "and nothing is left to take")
+
+-- The file: saved through a temp name, read back, and a corrupt one reads as empty.
+local wsdir = tmp .. "/ws"
+rex.exec({ "/bin/mkdir", "-p", wsdir }, { timeout = 5 })
+local wsfile = wsdir .. "/workspaces.json"
+equal(WS.save(wsfile, st), true, "the state is saved")
+equal(WS.load(wsfile).workspaces[x].window_id, "v1", "and read back")
+local ls = rex.exec({ "/bin/ls", wsdir }, { timeout = 5 })
+equal(ls.stdout, "workspaces.json\n", "no temp file is left")
+local f = io.open(wsfile, "w")
+f:write("{not json")
+f:close()
+equal(next(WS.load(wsfile).workspaces), nil, "a corrupt file reads as empty")
+equal(next(WS.load(wsdir .. "/missing.json").workspaces), nil, "a missing file reads as empty")
+
+-- The watcher registers tabs and agent panes at start and on pane events.
+REX_FLOW_STATE_DIR = tmp .. "/flow-ws"
+local claude_proc = { foreground = { argv0 = "claude", pid = 7, cwd = "/a" } }
+local shell_proc = { foreground = { argv0 = "zsh", pid = 8, cwd = "/a" } }
+local world = {
+	sessions = { { session_id = "s1", label = "work" } },
+	views = { s1 = { windows = { tab("w1", "api", { pane("b1"), pane("b2") }) } } },
+	procs = { b1 = claude_proc, b2 = shell_proc },
+}
+w = load_watcher(nil, world)
+equal(w.ok, true, "the watcher loads with a session: " .. tostring(w.err))
+local saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+api = WS.workspace_of(saved, "w1")
+equal(names(saved, api), "b1=claude-1", "it registers agent panes at start")
+equal(#w.timers, 1, "with nothing but the heartbeat scheduled")
+rex = w.rex
+world.procs.b2 = claude_proc
+w.handlers["terminal.process_changed"]({ session_id = "s1", block_id = "b2" }, {})
+w.handlers["block_created"]({ session_id = "s1" }, { block_id = "b3" })
+equal(#w.timers, 2, "a burst of events looks once, a second later")
+equal(w.timers[2].seconds, 1, "in 1 s")
+w.timers[2].fn()
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+equal(names(saved, api), "b1=claude-1 b2=claude-2", "an agent started in a pane joins")
+world.views.s1 = { windows = { tab("w1", "api", { pane("b2") }) } }
+w.handlers["block_closed"]({}, { block_id = "b1" })
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+equal(names(saved, api), "b2=claude-2", "a closed pane leaves at once")
+equal(#w.timers, 3, "and its session is looked at again")
+w.handlers["session_created"]({}, { session_id = "s2" })
+equal(w.timers[4] ~= nil, true, "a new session is looked at")
+rex = real_rex
 REX_FLOW_STATE_DIR = nil
 
 -- Cleanup

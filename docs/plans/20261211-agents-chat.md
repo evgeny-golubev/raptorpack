@@ -315,13 +315,13 @@
 
 **Depends on:** Task 11
 
-- [ ] in `workspaces.lua`:
+- [x] in `workspaces.lua`:
   - give each tab a fixed `ws-xxxx` id in `state/rex-flow/workspaces.json`, written through a unique temp name and a rename;
   - after a restart, match new window ids by session label, tab label and position, and members' folders
-- [ ] give each agent pane, Hub interactive run and partner a fixed `<agent>-<n>` name, numbered per workspace and never reused, saved by pane with its role
-- [ ] register them from the watcher on `session_created`, `block_created`, `block_closed` and `terminal.process_changed`. The watcher is the only writer.
-- [ ] write tests: matching after new ids, two tabs with the same label, a gone tab, numbering after a close, registration on events, and a corrupt file reading as empty
-- [ ] run tests - must pass
+- [x] give each agent pane, Hub interactive run and partner a fixed `<agent>-<n>` name, numbered per workspace and never reused, saved by pane with its role
+- [x] register them from the watcher on `session_created`, `block_created`, `block_closed` and `terminal.process_changed`. The watcher is the only writer.
+- [x] write tests: matching after new ids, two tabs with the same label, a gone tab, numbering after a close, registration on events, and a corrupt file reading as empty
+- [x] run tests - must pass
 
 ### Task 13: The chat log, actions and command
 
