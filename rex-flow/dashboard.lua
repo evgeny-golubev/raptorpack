@@ -1,0 +1,730 @@
+-- The Agent Dashboard: every coding agent in Rex, the ones that need you
+-- first. Each card has the agent's state and what it's doing, from the program
+-- status it reports to Rex, and its model, context and folder, from its
+-- session. dashboard-view.lua shows it in a float.
+local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
+local transcript = dofile(dir .. "../rex-sidecar/transcript.lua")
+local ui, agents = transcript.ui, transcript.agents
+local width, clip = ui.width, ui.clip
+local c = ui.colours
+local terminal = "com.superlogical.terminal"
+
+local D = { interval = 3, transcript = transcript, ui = ui, agents = agents }
+
+--- The states of Rex's program status protocol, in the order the Dashboard
+--- shows them: the ones waiting on you, then working, done and idle.
+D.states = {
+	{ id = "blocked", label = "needs you", colour = c.red, dot = "●" },
+	{ id = "error", label = "failed", colour = c.orange, dot = "✕" },
+	{ id = "working", label = "working", colour = c.blue, dot = "●" },
+	{ id = "done", label = "done", colour = c.green, dot = "✓" },
+	{ id = "idle", label = "idle", colour = c.grey, dot = "○" },
+}
+local by_state = {}
+for i, s in ipairs(D.states) do
+	s.rank = i
+	by_state[s.id] = s
+end
+
+--- `height` is the screen's rows, `session_id` this pane's session, and
+--- `due` 0 when the agents should be read again at once.
+local dash = { scope = "all", rows = nil, selected = 1, height = 24, session_id = nil, due = 0 }
+D.dash = dash
+
+--- Runs `fn` as a task named `name`; the view makes it a task of its loop.
+function D.spawn(_, fn)
+	fn()
+end
+
+--- Seconds since 1970 of an RFC 3339 time, such as 2026-11-30T19:17:20.2+01:00.
+function D.rfc3339(text)
+	return agents.util.rfc3339(text)
+end
+
+--- One line of text an agent sent, without escape sequences or control
+--- characters, so it can't restyle the screen or move the cursor.
+local function plain(s)
+	s = tostring(s or "")
+		:gsub("\27%][^\7\27]*\7", "")
+		:gsub("\27%][^\27]*\27\\", "")
+		:gsub("\27%[[%d:;<=>?]*[ -/]*[@-~]", "")
+		:gsub("\27[@-_]", "")
+		:gsub("\194[\128-\159]", "")
+		:gsub("[%z\1-\31\127]+", " ")
+	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+D.plain = plain
+
+--- A dashboard row from a pane's agent, session and program status record.
+--- `where` has session_id, session_label, window_id, window_label and
+--- block_id.
+function D.row(adapter, sess, record, where)
+	sess = sess or {}
+	local state = record and by_state[record.state] and record.state or (sess.working and "working" or "idle")
+	local status = sess.status or {}
+	return {
+		session_id = where.session_id,
+		session_label = plain(where.session_label),
+		window_id = where.window_id,
+		window_label = plain(where.window_label),
+		block_id = where.block_id,
+		minimized = where.minimized,
+		agent = adapter.id,
+		agent_name = adapter.name,
+		title = sess.name and plain(sess.name) or nil,
+		state = state,
+		kind = record and record.kind or nil,
+		msg = record and record.msg and plain(record.msg) or nil,
+		updated = record and D.rfc3339(record.updated_at) or nil,
+		model = sess.model and plain(ui.model_name(sess.model_label or sess.model) or sess.model) or nil,
+		effort = sess.effort and plain(sess.effort) or nil,
+		used = tonumber(status.used),
+		cwd = sess.cwd and plain(sess.cwd) or nil,
+		sess = sess.transcript and sess or nil,
+	}
+end
+
+--- By state, in the order of D.states; in a state, the latest report first,
+--- then in the order of sessions and tabs.
+function D.sort(rows)
+	for i, r in ipairs(rows) do
+		r.order = r.order or i
+	end
+	table.sort(rows, function(a, b)
+		local ra, rb = by_state[a.state].rank, by_state[b.state].rank
+		if ra ~= rb then
+			return ra < rb
+		end
+		local ua, ub = a.updated or -1, b.updated or -1
+		if ua ~= ub then
+			return ua > ub
+		end
+		return a.order < b.order
+	end)
+	return rows
+end
+
+--- The agent that reported last, or the first one.
+function D.newest(rows)
+	local best, at = 1, nil
+	for i, r in ipairs(rows) do
+		if r.updated and (not at or r.updated > at) then
+			best, at = i, r.updated
+		end
+	end
+	return best
+end
+
+--- How many agents are in each state, as "1 needs you · 2 working".
+function D.counts(rows)
+	local n = {}
+	for _, r in ipairs(rows) do
+		n[r.state] = (n[r.state] or 0) + 1
+	end
+	local parts = {}
+	for _, s in ipairs(D.states) do
+		if n[s.id] then
+			parts[#parts + 1] = s.colour .. n[s.id] .. " " .. s.label .. c.reset
+		end
+	end
+	return table.concat(parts, c.dim .. " · " .. c.reset), n
+end
+
+local function ago(seconds)
+	if not seconds or seconds < 0 then
+		return ""
+	elseif seconds < 60 then
+		return "now"
+	elseif seconds < 3600 then
+		return math.floor(seconds / 60) .. "m"
+	elseif seconds < 86400 then
+		return math.floor(seconds / 3600) .. "h"
+	end
+	return math.floor(seconds / 86400) .. "d"
+end
+
+--- Text padded or cut to n columns.
+local function fit(s, n)
+	s = clip(s, n)
+	return s .. c.reset .. string.rep(" ", math.max(0, n - width(s)))
+end
+
+--- Left and right parts on one line of n columns, as the Session tab spreads
+--- them; the left one gives way.
+local function spread(left, right, n)
+	local room = n - width(right)
+	if right == "" or room < 8 then
+		return clip(left, n)
+	end
+	return fit(left, room - 2) .. "  " .. right
+end
+
+local function place(r, all)
+	local tab = r.window_label ~= "" and r.window_label or nil
+	if all then
+		return r.session_label .. (tab and (" › " .. tab) or "")
+	end
+	return tab or ""
+end
+
+--- The agent's state as its box shows it, in its colours: working in the
+--- agent's own accent, as the Session tab shows a running turn.
+local function badge(r, theme, now)
+	local s = by_state[r.state]
+	local colour = r.state == "working" and theme.accent or s.colour
+	local text = colour .. s.dot .. " " .. s.label .. c.reset
+	local age = ago(r.updated and now - r.updated)
+	return age ~= "" and (text .. c.dim .. " · " .. age .. c.reset) or text
+end
+
+--- An agent's box, `w` columns wide, as a list of lines: the Session tab's
+--- main box in the agent's colours. Title: the agent and its session's name;
+--- then what it's doing, the model and effort, the context, and where it is.
+function D.card(r, w, opts)
+	local theme = ui.themes[r.agent] or ui.themes.claude
+	local all, now = opts.scope == "all", opts.now or os.time()
+	local out = { actions = {} }
+	local title = r.agent_name .. (r.title and (" · " .. r.title) or "")
+	if opts.selected then
+		title = "\27[7m" .. c.bold .. theme.accent .. " " .. title .. " " .. c.reset
+	else
+		title = ui.paint_gradient(title, theme.gradient, 3, w, c.bold)
+	end
+	ui.box(out, out.actions, w, theme.accent, title, badge(r, theme, now), function(n)
+		local s = by_state[r.state]
+		local msg = r.msg and r.msg ~= "" and r.msg or nil
+		if r.state == "blocked" or r.state == "error" then
+			out[#out + 1] = s.colour .. (msg or s.label) .. c.reset
+		else
+			out[#out + 1] = msg or (c.dim .. (r.state == "working" and "Working" or "Waiting for a prompt") .. c.reset)
+		end
+		local left = theme.agent .. (r.model or r.agent_name) .. c.reset
+		local e = ui.efforts[tostring(r.effort or "")]
+		if e then
+			left = left .. "  " .. ui.cells(e / 5, 5, theme.accent, "▮", "▯", theme.gradient) .. " " .. c.bold .. r.effort .. c.reset
+		end
+		-- Kept out of the concat chain: Rex's Lua garbles a trailing
+		-- `(a and b .. c or d)` in one.
+		local used = r.used
+			and (ui.cells(r.used / 100, 8, ui.level_colour(r.used)) .. " " .. c.bold .. math.floor(r.used + 0.5) .. "%" .. c.reset)
+			or (c.dim .. "-" .. c.reset)
+		local right = c.dim .. "ctx " .. c.reset .. used
+		out[#out + 1] = spread(left, right, n)
+		local folder = r.cwd and (theme.clock .. "⌂ " .. c.reset .. ui.short_path(r.cwd)) or ""
+		out[#out + 1] = spread(folder, c.dim .. place(r, all) .. c.reset, n)
+	end, false, theme.gradient)
+	return out
+end
+
+--- Narrowest box in the grid.
+D.card_min = 52
+
+--- How many columns the Dashboard has in `cols`: one for each state shown,
+--- at least three, so the log takes two and Activity the last, and no more
+--- than fit.
+function D.columns(cols, states)
+	local fit = math.max(1, math.floor((cols + 1) / (D.card_min + 1)))
+	return math.min(fit, math.max(3, states or 1))
+end
+
+--- How many states the rows are in.
+local function state_count(rows)
+	local seen, n = {}, 0
+	for _, r in ipairs(rows or {}) do
+		if not seen[r.state] then
+			seen[r.state], n = true, n + 1
+		end
+	end
+	return n
+end
+
+--- Lines placed side by side: `columns` are { lines, acts } of `w` columns
+--- each, one space apart, added to `out` from line `top`. A line's act is the
+--- action a click on it does, in its own column.
+local function zip(out, columns, w, top)
+	local height = 0
+	for _, col in ipairs(columns) do
+		height = math.max(height, #col.lines)
+	end
+	for j = 1, height do
+		local at = top + j - 1
+		local line, ranges = "", {}
+		for k, col in ipairs(columns) do
+			local from = (k - 1) * (w + 1) + 1
+			line = line .. (k > 1 and " " or "") .. (k < #columns and fit(col.lines[j] or "", w) or clip(col.lines[j] or "", w))
+			local act = col.acts[j]
+			if act then
+				ranges[#ranges + 1] = { from = from, to = from + w - 1, action = act }
+			end
+		end
+		out[at] = line
+		out.actions[at] = #ranges > 0 and { ranges = ranges } or nil
+	end
+	return top + height
+end
+
+--- The agents' boxes under a heading for each state, most urgent first, the
+--- states side by side as far as they fit in `cols`. Every line of a box
+--- selects its agent when clicked. `first_line` maps an agent to its box's
+--- top line.
+function D.lines(rows, cols, opts)
+	opts = opts or {}
+	local groups = {}
+	for i, r in ipairs(rows) do
+		local g = groups[#groups]
+		if not g or g.state ~= r.state then
+			g = { state = r.state, items = {} }
+			groups[#groups + 1] = g
+		end
+		g.items[#g.items + 1] = i
+	end
+	local fit = D.columns(cols, #groups)
+	local per = math.max(1, math.min(#groups, fit))
+	local w = fit == 1 and cols or math.floor((cols - (fit - 1)) / fit)
+	local out = { actions = {}, first_line = {} }
+	for g0 = 1, #groups, per do
+		local columns, tops = {}, {}
+		for gi = g0, math.min(#groups, g0 + per - 1) do
+			local g = groups[gi]
+			local st = by_state[g.state]
+			local col = { lines = { st.colour .. c.bold .. st.label:upper() .. c.reset .. c.dim .. " · " .. #g.items .. c.reset }, acts = {} }
+			for _, i in ipairs(g.items) do
+				local card = D.card(rows[i], w, { scope = opts.scope, now = opts.now, selected = i == (opts.selected or 1) })
+				tops[i] = #col.lines + 1
+				for _, line in ipairs(card) do
+					col.lines[#col.lines + 1] = line
+					col.acts[#col.lines] = { kind = "jump", index = i }
+				end
+			end
+			columns[#columns + 1] = col
+		end
+		if #out > 0 then
+			out[#out + 1] = ""
+		end
+		local top = #out + 1
+		for i, t in pairs(tops) do
+			out.first_line[i] = top + t - 1
+		end
+		zip(out, columns, w, top)
+	end
+	return out
+end
+
+--- Each agent's transcript, read into a state of its own: the Activity box
+--- lists their runs and the log shows the selected one's. Kept per transcript
+--- and read on from where it stopped.
+local states = {}
+D.sessions = states
+
+--- How long a run took: 55s, 12m, 1h05m.
+function D.duration(seconds)
+	seconds = math.max(0, math.floor(seconds or 0))
+	if seconds < 60 then
+		return seconds .. "s"
+	elseif seconds < 3600 then
+		return math.floor(seconds / 60) .. "m"
+	end
+	return string.format("%dh%02dm", math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
+end
+
+--- How far back the Activity box looks, in seconds.
+D.activity_window = 3600
+
+--- Each run of the agents in `rows` from the last hour, and a current one
+--- that began before it, newest first, one line each: when it started, how it ended, the agent's Rex session in
+--- its colour, its title and the prompt that started it, and on the right how
+--- long it took, or how long the current one has run.
+function D.activity_lines(rows, n, now)
+	local runs = {}
+	for _, r in ipairs(rows or {}) do
+		local st = r.sess and states[r.sess.transcript]
+		local list = st and st.runs or {}
+		for i, run in ipairs(list) do
+			local last = i == #list
+			local current = last and (r.state == "working" or r.state == "blocked")
+			if run.at and (run.at >= now - D.activity_window or current) then
+				runs[#runs + 1] = { run = run, row = r, last = last }
+			end
+		end
+	end
+	table.sort(runs, function(a, b) return a.run.at > b.run.at end)
+	local out, last_hm = {}, nil
+	for _, x in ipairs(runs) do
+		local run, r = x.run, x.row
+		local theme = ui.themes[r.agent] or ui.themes.claude
+		local mark, right
+		-- The agent's own state wins for its last run: work can go on after the
+		-- turn ended, as when a background job's report wakes the agent.
+		if x.last and r.state == "working" then
+			mark, right = theme.accent .. "●", theme.accent .. "running " .. D.duration(now - run.at) .. c.reset
+		elseif x.last and r.state == "blocked" then
+			mark, right = c.red .. "●", c.red .. "needs you" .. c.reset
+		elseif x.last and r.state == "error" then
+			mark, right = c.orange .. "✕", c.orange .. "failed" .. c.reset
+		elseif run.ms then
+			mark, right = c.green .. "✓", c.dim .. D.duration(run.ms / 1000) .. c.reset
+		elseif x.last and r.state == "done" then
+			mark, right = c.green .. "✓", ""
+		else
+			mark, right = c.grey .. "○", c.dim .. "stopped" .. c.reset
+		end
+		local hm = os.date("%H:%M", run.at)
+		local when = hm ~= last_hm and (c.dim .. hm .. c.reset) or "     "
+		last_hm = hm
+		local where = r.session_label ~= "" and r.session_label or r.agent_name
+		local left = when .. " " .. mark .. c.reset .. " " .. theme.accent .. where .. c.reset .. c.dim .. " · " .. c.reset
+			.. theme.agent .. (r.title or r.agent_name) .. c.reset .. c.dim .. " › " .. plain(run.text) .. c.reset
+		out[#out + 1] = spread(left, right, n)
+	end
+	return out, #runs
+end
+
+local function activity_box(n_cols, height, now)
+	local out = { actions = {} }
+	local running = 0
+	for _, r in ipairs(dash.rows or {}) do
+		running = running + (r.state == "working" and 1 or 0)
+	end
+	local lines, total = D.activity_lines(dash.rows, n_cols - 4, now)
+	local right = c.dim .. (running > 0 and (running .. " running · ") or "") .. total .. " runs" .. c.reset
+	ui.box(out, out.actions, n_cols, c.grey, c.bold .. "LAST ACTIVITY (1 HOUR)" .. c.reset, right, function(n)
+		if #lines == 0 then
+			out[#out + 1] = c.dim .. (dash.runs_read and "No runs in the last hour." or "Loading runs…") .. c.reset
+		end
+		-- The newest at the top; the oldest give way.
+		for i = 1, math.min(#lines, height - 2) do
+			out[#out + 1] = lines[i]
+		end
+		for _ = #out, height - 2 do
+			out[#out + 1] = ""
+		end
+	end)
+	return out
+end
+
+local function read_details(r)
+	local sess = r and r.sess
+	if not (sess and sess.transcript and sess.agent) then
+		return nil
+	end
+	local path = sess.transcript
+	local st = states[path]
+	if not st then
+		st = transcript.new_state(sess.agent.id)
+		st.path = path
+		states[path] = st
+	end
+	if transcript.read_new(st, path) == "reset" then
+		st = transcript.new_state(sess.agent.id)
+		st.path = path
+		states[path] = st
+		transcript.read_new(st, path)
+	end
+	return st
+end
+
+--- A box cut to `height` lines: body lines go from the top, as the log's
+--- newest lines are at the bottom.
+local function to_height(box, height)
+	while #box > height and #box > 2 do
+		table.remove(box, 2)
+	end
+	return box
+end
+
+--- Reads the selected agent's transcript in a task, so a new selection shows
+--- at once and its log follows. A task already running reads the selection
+--- it ends on.
+local function load_selected()
+	D.spawn("dashboard log", function()
+		local r
+		repeat
+			r = dash.rows and dash.rows[dash.selected]
+			read_details(r)
+		until (dash.rows and dash.rows[dash.selected]) == r
+	end)
+end
+
+--- The selected agent in the next (`step` 1) or previous (-1) state column,
+--- at the same place in it, or the last one there.
+function D.beside(rows, selected, step)
+	local groups, at = {}, nil
+	for i, r in ipairs(rows) do
+		local g = groups[#groups]
+		if not g or g.state ~= r.state then
+			g = { state = r.state }
+			groups[#groups + 1] = g
+		end
+		g[#g + 1] = i
+		if i == selected then
+			at = { group = #groups, place = #g }
+		end
+	end
+	local target = at and groups[at.group + step]
+	if not target then
+		return selected
+	end
+	return target[math.min(at.place, #target)]
+end
+
+--- The selected agent's log, from its Session tab, beside the Activity box
+--- in the last column; `height` lines in all. When only one box fits across,
+--- they share the height, the log on top.
+function D.details(r, cols, height, now, columns)
+	local out = { actions = {} }
+	local fit = columns or D.columns(cols)
+	local w = fit == 1 and cols or math.floor((cols - (fit - 1)) / fit)
+	local aw = fit == 1 and cols or w
+	local lw = fit == 1 and cols or (cols - aw - 1)
+	local lh = fit == 1 and math.max(4, math.floor(height / 2)) or height
+	local ah = fit == 1 and math.max(4, height - lh - 1) or height
+	local st = r and r.sess and states[r.sess.transcript]
+	local log = transcript.new_lines({})
+	if st and #st.log > 0 then
+		-- An entry can take more than one line, so ask for fewer rows until
+		-- the box fits.
+		local ask = lh + 1
+		repeat
+			log = transcript.new_lines({})
+			transcript.log_box(log, st, lw, { rows = ask, now = now })
+			ask = ask - math.max(1, #log - lh)
+		until #log <= lh or ask < 4
+	else
+		local note = not r and "Select an agent to see its log."
+			or not r.sess and ("No session found for this " .. r.agent_name .. ".")
+			or st and "Nothing in the log yet."
+			or ("Loading " .. r.agent_name .. "'s log…")
+		ui.box(log, log.actions, lw, c.grey, c.bold .. "LOG" .. c.reset, "", function()
+			log[#log + 1] = c.dim .. note .. c.reset
+		end)
+	end
+	to_height(log, lh)
+	if #log < lh then
+		-- An empty row inside the log's frame, to fill the height.
+		local blank = {}
+		ui.box(blank, {}, lw, c.grey, "", "", function()
+			blank[#blank + 1] = ""
+		end)
+		while #log < lh do
+			table.insert(log, #log, blank[2])
+		end
+	end
+	local activity = to_height(activity_box(aw, ah, now), ah)
+	if fit == 1 then
+		zip(out, { { lines = log, acts = {} } }, cols, 1)
+		out[#out + 1] = ""
+		zip(out, { { lines = activity, acts = {} } }, cols, #out + 1)
+	else
+		zip(out, { { lines = log, acts = {} }, { lines = activity, acts = {} } }, lw, 1)
+	end
+	return out
+end
+
+--- The panes the sidecar and its friends open, which never run an agent.
+local function helper_pane(label)
+	label = label or ""
+	return label == "Crabs" or label == "Agent Dashboard" or label:sub(1, 9) == "Sidecar: "
+		or label:sub(1, 6) == "Diff: " or label:sub(1, 6) == "View: "
+end
+
+local function call(method, args)
+	local r, err = rex.call(method, args)
+	if err ~= nil then
+		return nil
+	end
+	return r
+end
+
+local function block_call(method, where)
+	local r, err = rex.block.call(terminal, method, where)
+	if err ~= nil then
+		return nil
+	end
+	return r
+end
+
+--- Sessions this pane's connection is attached to: block calls only reach
+--- those.
+local attached = {}
+
+local function attach(session_id)
+	if session_id and not attached[session_id] and session_id ~= dash.session_id then
+		attached[session_id] = call("session.attach", { session_id = session_id }) ~= nil
+	end
+end
+
+--- Every agent pane in the sessions in scope, from Rex.
+local function collect(scope)
+	local sessions
+	if scope == "all" then
+		local list = call("session.list", {})
+		sessions = list and list.sessions or {}
+	else
+		sessions = { { session_id = dash.session_id, label = "" } }
+	end
+	local rows = {}
+	for _, s in ipairs(sessions) do
+		attach(s.session_id)
+		local view = call("session.view", { session_id = s.session_id }) or {}
+		view = view.view or view
+		for _, w in ipairs(view.windows or {}) do
+			for _, l in ipairs(w.layers or {}) do
+				for _, b in ipairs(l.blocks or {}) do
+					if (b.creator_name == nil or b.creator_name == terminal) and not helper_pane(b.label) then
+						local where = { session_id = s.session_id, block_id = b.block_id }
+						local process = block_call("process", where)
+						local adapter, sess = agents.session(process, s.session_id, b.block_id)
+						if adapter then
+							local status = block_call("program_status", where)
+							where.session_label = s.label or ""
+							where.window_id, where.window_label = w.window_id, w.label or ""
+							where.minimized = l.state == "minimized" and l.layer_id or nil
+							local root, raised = agents.util.root_status(status and status.records)
+							rows[#rows + 1] = D.row(adapter, sess, raised or root, where)
+						end
+						if coroutine.running() then
+							coroutine.yield()
+						end
+					end
+				end
+			end
+		end
+	end
+	return D.sort(rows)
+end
+
+function D.refresh()
+	local rows = collect(dash.scope)
+	local was = dash.rows and dash.rows[dash.selected]
+	local first = dash.rows == nil
+	dash.rows = rows
+	for i, r in ipairs(rows) do
+		if was and r.block_id == was.block_id then
+			dash.selected = i
+		end
+	end
+	if first then
+		dash.selected = D.newest(rows)
+	end
+	dash.selected = math.max(1, math.min(dash.selected, #dash.rows))
+	-- The selected agent first, for its log; then, for their runs, the
+	-- others that reported in the last hour or haven't reported at all.
+	read_details(dash.rows[dash.selected])
+	local since = os.time() - D.activity_window
+	for _, r in ipairs(dash.rows) do
+		if not r.updated or r.updated >= since or r.state == "working" or r.state == "blocked" then
+			read_details(r)
+		end
+	end
+	dash.runs_read = true
+end
+
+--- The Rex apps to show the agent's session in: those showing this pane's
+--- session, or every app when none is.
+local function apps()
+	local function of(r)
+		local out = {}
+		for _, client in ipairs(r and r.clients or {}) do
+			if client.info and client.info.kind == "app" then
+				out[#out + 1] = client.client_id
+			end
+		end
+		return out
+	end
+	local out = dash.session_id and of(call("session.list_clients", { session_id = dash.session_id })) or {}
+	return #out > 0 and out or of(call("client.list", {}))
+end
+
+--- Shows the agent's pane: its tab in its session, in the Rex app.
+function D.jump(r)
+	if not r then
+		return
+	end
+	attach(r.session_id)
+	if r.minimized then
+		call("session.set_layer_state", { session_id = r.session_id, layer_id = r.minimized, state = "normal", focus = true })
+	end
+	call("session.focus_block", { session_id = r.session_id, block_id = r.block_id })
+	for _, client_id in ipairs(apps()) do
+		call("client.perform", { client_id = client_id, action = "session.select", args = { session_id = r.session_id, window_id = r.window_id }, timeout_ms = 2000 })
+	end
+	rex.stop(0)
+end
+
+function D.view(cols)
+	local scope = dash.scope == "all" and "All sessions" or "This session"
+	local keys = "↑↓←→ select · click select, again to go · Enter go · a scope · q close"
+	if width(keys) > cols then
+		keys = "↑↓ · click twice to go · a scope"
+	end
+	local footer = c.dim .. keys .. c.reset
+	if not dash.rows then
+		return { lines = { c.dim .. "Looking for agents…" .. c.reset }, footer = footer }
+	end
+	local summary = D.counts(dash.rows)
+	summary = summary ~= "" and summary or (c.dim .. "No agents" .. c.reset)
+	-- The counts come first; the scope only shows when both fit.
+	local right = c.dim .. scope .. " · a" .. c.reset
+	local pinned = { width(summary) + 2 + width(right) <= cols and spread(summary, right, cols) or summary, "" }
+	local now = os.time()
+	local lines = D.lines(dash.rows, cols, { scope = dash.scope, selected = dash.selected, now = now })
+	if #dash.rows == 0 then
+		lines[1] = c.dim .. "No coding agents are running in " .. (dash.scope == "all" and "Rex." or "this session. Press a for all sessions.") .. c.reset
+	end
+	-- The title bar, a blank row, two pinned rows, the blank row before the
+	-- details and the footer take six rows.
+	local height = math.max(8, dash.height - 6 - #lines)
+	local details = D.details(dash.rows[dash.selected], cols, height, now, D.columns(cols, state_count(dash.rows)))
+	lines[#lines + 1] = ""
+	local top = #lines
+	for i, line in ipairs(details) do
+		lines[top + i] = line
+		lines.actions[top + i] = details.actions[i]
+	end
+	return { lines = lines, pinned = pinned, footer = footer, actions = lines.actions, hits = { { { from = 1, to = cols, action = { kind = "scope" } } } }, selected = lines.first_line[dash.selected] }
+end
+
+--- A click on an agent selects it; a click on the selected one goes to it.
+function D.select(i)
+	if i == dash.selected then
+		D.jump(dash.rows and dash.rows[i])
+		return
+	end
+	dash.selected = i
+	load_selected()
+end
+
+function D.act(action)
+	if action.kind == "jump" then
+		D.select(action.index)
+	elseif action.kind == "scope" then
+		D.key("a")
+	end
+end
+
+function D.key(k)
+	local rows = dash.rows or {}
+	local before = dash.selected
+	if k == "j" or k == "down" then
+		dash.selected = math.min(#rows, dash.selected + 1)
+	elseif k == "k" or k == "up" then
+		dash.selected = math.max(1, dash.selected - 1)
+	elseif (k == "left" or k == "right" or k == "h" or k == "l") then
+		dash.selected = D.beside(rows, dash.selected, (k == "right" or k == "l") and 1 or -1)
+	elseif k == "\r" or k == "\n" then
+		D.jump(rows[dash.selected])
+	elseif k == "a" then
+		dash.scope = dash.scope == "all" and "session" or "all"
+		dash.rows, dash.due = nil, 0
+	elseif (k == "q" or k == "escape") then
+		rex.stop(0)
+	else
+		return false
+	end
+	if dash.selected ~= before then
+		load_selected()
+	end
+	return true
+end
+
+return D

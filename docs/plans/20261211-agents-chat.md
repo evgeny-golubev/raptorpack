@@ -223,10 +223,10 @@
 
 **Depends on:** Task 4
 
-- [ ] build `rex-flow/dashboard.lua` from the sidecar's Dashboard, on `ui/`, `agents/`, `rex-sidecar/transcript.lua` and the parsers, with no panel state
-- [ ] add `rex-flow/dashboard-view.lua`, a `rex do` script with its own key and draw loop that shows the Dashboard full size in a float
-- [ ] move the Dashboard tests to `rex-flow/test.lua`, and add one for the float script's draw with a fake `rex`
-- [ ] run tests - must pass
+- [x] build `rex-flow/dashboard.lua` from the sidecar's Dashboard, on `ui/`, `agents/`, `rex-sidecar/transcript.lua` and the parsers, with no panel state
+- [x] add `rex-flow/dashboard-view.lua`, a `rex do` script with its own key and draw loop that shows the Dashboard full size in a float
+- [x] move the Dashboard tests to `rex-flow/test.lua`, and add one for the float script's draw with a fake `rex`
+- [x] run tests - must pass
 
 ### Task 7: Remove the Dashboard from the sidecar
 

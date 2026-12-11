@@ -471,6 +471,394 @@ rex.log = real_log
 package.preload["extensions.rex-flow"], package.preload["extensions.rex-hub"] = nil, nil
 package.loaded["extensions.rex-flow"], package.loaded["extensions.rex-hub"] = nil, nil
 
+-- The Agent Dashboard and its float, against a fake Rex: rex.stop only
+-- records, so q, Enter and a second click never end the suite.
+local function plain(lines)
+	return (table.concat(lines, "\n"):gsub("\27%[[%d;?]*%a", ""))
+end
+
+local function has(text, part, what)
+	if not text:find(part, 1, true) then
+		error(what .. ": no " .. part .. " in:\n" .. text, 2)
+	end
+end
+
+local function hasnt(text, part, what)
+	if text:find(part, 1, true) then
+		error(what .. ": " .. part .. " in:\n" .. text, 2)
+	end
+end
+
+local stopped
+rex = setmetatable({
+	call = function() return nil, "no rex" end,
+	block = { call = function() return nil, "no rex" end },
+	stop = function(code) stopped = code end,
+	sleep = function() end,
+}, { __index = real_rex })
+os.getenv = function(name)
+	if name == "REX_SESSION" or name == "REX_BLOCK" then
+		return nil
+	end
+	return real_getenv(name)
+end
+REX_FLOW_TEST = true
+local V = dofile(dir .. "dashboard-view.lua")
+REX_FLOW_TEST = nil
+local D = V.D
+
+-- The Agent Dashboard: states, order, and the boxes, side by side when wide.
+do
+	equal(D.rfc3339("2026-11-30T19:17:20.2+01:00"), D.rfc3339("2026-11-30T18:17:20Z"), "a time with an offset")
+	equal(D.rfc3339("yesterday"), nil, "not a time")
+	equal(D.rfc3339("1970-01-01T00:00:00Z"), 0, "the epoch")
+	equal(D.rfc3339("2026-03-29T01:30:00Z"), 1774747800, "across a change to summer time")
+	equal(D.plain("a\27]8;;http://x\7b\27[1;31mc\194\155d\nе"), "abcd е", "escapes and controls dropped, text kept")
+	local claude, agy = D.agents.claude, D.agents.agy
+	local where = { session_id = "session:1", session_label = "work", window_id = "window:1", window_label = "api", block_id = "block:1" }
+	local rows = D.sort({
+		D.row(claude, { name = "idle one", status = {} }, nil, where),
+		D.row(agy, { working = true, model = "gemini-4-neon-high", status = { used = 72 }, cwd = "/src/app" }, nil, where),
+		D.row(claude, { name = "asks", status = { used = 14 } }, { state = "blocked", kind = "permission", msg = "Run\27[2J rm?\nyes", updated_at = "2026-11-30T18:17:20Z" }, where),
+		D.row(claude, {}, { state = "nonsense" }, where),
+	})
+	equal(rows[1].state, "blocked", "the agent that needs you first")
+	equal(rows[2].state, "working", "a working session without a status record")
+	equal(rows[3].title, "idle one", "idle ones last, in their order")
+	equal(rows[4].state, "idle", "an unknown state is idle")
+	hasnt(rows[1].msg, "\27", "no escapes from the agent")
+	D.dash.rows = rows
+	has(plain({ (D.counts(rows)) }), "1 needs you · 1 working · 2 idle", "the counts")
+	local now = D.rfc3339("2026-11-30T18:22:20Z")
+	local narrow = D.lines(rows, 60, { scope = "all", selected = 2, now = now })
+	local text = plain(narrow)
+	has(text, "╭ Claude · asks", "a box titled with the agent and its session")
+	has(text, "● needs you · 5m ╮", "the state and the age of the report")
+	has(text, "Run rm? yes", "what it waits for")
+	has(text, "ctx ▰▱▱▱▱▱▱▱ 14%", "the context in use")
+	has(text, "⌂ /src/app", "the folder")
+	has(text, "work › api", "where it is, with all sessions")
+	has(narrow[narrow.first_line[2]], "\27[7m", "the selected agent's title stands out")
+	equal(narrow.actions[narrow.first_line[2] + 1].ranges[1].action.index, 2, "a box's lines go to its agent")
+	hasnt(plain(D.lines(rows, 60, { scope = "session" })), "work ›", "no session name for this session")
+	local wide = D.lines(rows, 160, { scope = "all", now = now })
+	equal(wide.first_line[2], wide.first_line[1], "boxes side by side when wide")
+	equal(wide.actions[wide.first_line[1]].ranges[2].action.index, 2, "a click on the second box")
+	for _, line in ipairs(wide) do
+		equal(D.ui.width(line) <= 160, true, "a row of boxes fits")
+	end
+	has(text, "NEEDS YOU · 1", "a heading for each state")
+	has(text, "IDLE · 2", "with how many agents are in it")
+
+	-- A click selects an agent; a second click on it goes to it.
+	local jumped
+	local jump = D.jump
+	D.jump = function(r) jumped = r end
+	D.dash.selected = 1
+	D.act({ kind = "jump", index = 3 })
+	equal(D.dash.selected, 3, "the first click selects")
+	equal(jumped, nil, "and stays")
+	D.act({ kind = "jump", index = 3 })
+	equal(jumped, rows[3], "a click on the selected agent goes to it")
+	D.jump = jump
+
+	local view = D.view(80)
+	has(plain({ view.footer }), "↑↓←→ select", "the keys, at the bottom")
+	equal(view.pinned[2], "", "a blank line where they were")
+
+	-- The full view adds the selected agent's details and the Activity box.
+	local details = plain(D.details(rows[1], 120, 20, now + 5))
+	has(details, "No session found for this Claude.", "no session to read")
+	has(details, "LAST ACTIVITY (1 HOUR)", "the Activity box")
+	has(details, "Loading runs…", "before any transcript is read")
+
+	-- Every run of every agent, by when it started: a finished one with its
+	-- length, an interrupted one, and the current one still counting.
+	local t0 = D.rfc3339("2026-11-30T10:00:00Z")
+	local runs_st = D.transcript.new_state("pi")
+	runs_st.runs = { { at = t0 - 7200, text = "Too old", ms = 60000 }, { at = t0, text = "Write the guide", ms = 720000 }, { at = t0 + 800, text = "Fix\nthe links" }, { at = t0 + 840, text = "Add v1 docs" } }
+	local other = D.transcript.new_state("codex")
+	other.runs = { { at = t0 + 60, text = "Add a guard", ms = 30000 } }
+	D.sessions["/t/pi"], D.sessions["/t/cx"] = runs_st, other
+	local run_rows = {
+		{ agent = "pi", agent_name = "Pi", title = "guide", session_label = "docs", state = "working", sess = { transcript = "/t/pi" } },
+		{ agent = "codex", agent_name = "Codex", session_label = "", state = "idle", sess = { transcript = "/t/cx" } },
+	}
+	local run_lines, total = D.activity_lines(run_rows, 70, t0 + 900)
+	local steps = plain(run_lines)
+	equal(total, 4, "each run of the last hour, not just the last")
+	hasnt(steps, "Too old", "nothing older than an hour")
+	local long = D.transcript.new_state("pi")
+	long.runs = { { at = t0 - 9000, text = "Long job" } }
+	D.sessions["/t/long"] = long
+	has(plain((D.activity_lines({ { agent = "pi", agent_name = "Pi", session_label = "docs", state = "working", sess = { transcript = "/t/long" } } }, 70, t0 + 900))),
+		"Long job", "but a run still going, whenever it began")
+	-- An agent still working when its last turn has ended, as when a
+	-- background job's report woke it, is running.
+	long.runs = { { at = t0, text = "Woken", ms = 60000 } }
+	has(plain((D.activity_lines({ { agent = "pi", agent_name = "Pi", session_label = "docs", state = "working", sess = { transcript = "/t/long" } } }, 70, t0 + 900))),
+		"running 15m", "the agent's state wins for its last run")
+	D.sessions["/t/long"] = nil
+	has(steps, "✓ docs · guide › Write the guide", "a finished run, with the agent's session and the prompt")
+	has(steps, "12m", "and how long it took")
+	has(steps, "○ docs · guide › Fix the links", "a run stopped by the next prompt")
+	has(steps, "running 1m", "the current run, still counting")
+	equal(D.duration(55) .. " " .. D.duration(720) .. " " .. D.duration(3900), "55s 12m 1h05m", "run lengths")
+	has(steps, "✓ Codex · Codex › Add a guard", "the agent's type when its session has no name")
+	equal(steps:find("Add a guard", 1, true) < steps:find("Write the guide", 1, true), true, "newest first")
+	equal(steps:find("Fix the links", 1, true) < steps:find("Add a guard", 1, true), true, "across agents")
+	D.sessions["/t/pi"], D.sessions["/t/cx"] = nil, nil
+
+	-- A transcript's runs: one per prompt, ended by its turn.
+	local rs = D.transcript.new_state()
+	D.transcript.record(rs, { type = "user", timestamp = "2026-11-30T10:00:00Z", message = { content = "First" } })
+	D.transcript.record(rs, { type = "system", subtype = "turn_duration", durationMs = 20000, timestamp = "2026-11-30T10:01:30Z" })
+	D.transcript.record(rs, { type = "user", timestamp = "2026-11-30T10:05:00Z", message = { content = "Second" } })
+	equal(#rs.runs, 2, "a run for each prompt")
+	equal(rs.runs[1].ms, 90000, "the first ended with its turn, by the clock")
+	equal(rs.runs[2].ms, nil, "the second is still going")
+
+	-- Working before done before idle; in a state, the latest report first.
+	local function at(state, updated, name)
+		return { state = state, updated = updated, title = name, block_id = name }
+	end
+	local order = D.sort({ at("idle", 5, "i"), at("done", 1, "d-old"), at("working", 2, "w"), at("done", 9, "d-new"), at("blocked", 3, "b") })
+	local names = {}
+	for i, r in ipairs(order) do
+		names[i] = r.title
+	end
+	equal(table.concat(names, " "), "b w d-new d-old i", "states, then the latest first")
+	equal(D.newest(order), 3, "the agent that reported last")
+
+	-- ← → move to the same place in the state column beside.
+	equal(D.beside(order, 3, -1), 2, "left from the first done agent to the working one")
+	equal(D.beside(order, 4, 1), 5, "right from the second done agent to the only idle one")
+	equal(D.beside(order, 1, -1), 1, "nothing left of the first column")
+
+	-- In the full view, a new selection shows at once; its log loads in a task.
+	do
+		local spawn = D.spawn
+		local spawned
+		D.spawn = function(name) spawned = name return true end
+		D.dash.rows, D.dash.selected = rows, 1
+		D.act({ kind = "jump", index = 2 })
+		equal(D.dash.selected, 2, "selected at once")
+		equal(spawned, "dashboard log", "and its log loads in a task")
+		D.key("right")
+		equal(D.dash.selected, D.beside(rows, 2, 1), "→ moves to the next state")
+		D.spawn = spawn
+	end
+
+	-- The full view fills the screen without scrolling.
+	D.dash.height = 40
+	D.dash.rows, D.dash.selected = rows, 1
+	local full = D.view(160)
+	equal(#full.lines, 40 - 5, "the lines fill the page exactly")
+	has(plain(full.lines), "LOG", "the selected agent's log")
+	hasnt(plain(full.lines), "GATE", "and no other Session box")
+	D.dash.rows, D.dash.height = nil, 24
+
+	-- A refresh: helper panes skipped, other sessions attached.
+	local saved = { call = rex.call, block_call = rex.block.call, session = D.agents.session }
+	local attached, asked = {}, {}
+	rex.call = function(method, args)
+		if method == "session.list" then
+			return { sessions = { { session_id = "session:a", label = "work" } } }
+		elseif method == "session.attach" then
+			attached[args.session_id] = true
+			return {}
+		elseif method == "session.view" then
+			return { windows = { { window_id = "window:a", label = "api", layers = { { blocks = {
+				{ block_id = "block:agent", creator_name = "com.superlogical.terminal" },
+				{ block_id = "block:side", creator_name = "com.superlogical.terminal", label = "Sidecar: app" },
+			} } } } } }
+		end
+	end
+	rex.block.call = function(_, method, where)
+		asked[where.block_id] = true
+		if method == "program_status" then
+			return { records = { { state = "working", msg = "Reading" } } }
+		end
+		return { foreground = { argv0 = "claude", pid = 7 } }
+	end
+	D.agents.session = function() return claude, { name = "full", model = "claude-opus-5-5", status = { used = 40 } } end
+	D.refresh()
+	equal(#D.dash.rows, 1, "one agent")
+	equal(asked["block:side"], nil, "a sidecar pane isn't asked")
+	equal(attached["session:a"], true, "another session is attached")
+	equal(D.dash.rows[1].used, 40, "a refresh reads the session")
+	equal(D.dash.rows[1].msg, "Reading", "and the status")
+
+	-- The root record is the card's status; a blocked child raises it.
+	rex.block.call = function(_, method)
+		if method == "program_status" then
+			return { records = { { id = "a", state = "working", msg = "Child" } } }
+		end
+		return { foreground = { argv0 = "claude", pid = 7 } }
+	end
+	D.refresh()
+	equal(D.dash.rows[1].msg, nil, "a child record alone isn't the card's status")
+	rex.block.call = function(_, method)
+		if method == "program_status" then
+			return { records = {
+				{ state = "working", msg = "Root" },
+				{ id = "a", state = "blocked", kind = "permission", msg = "Allow?" },
+			} }
+		end
+		return { foreground = { argv0 = "claude", pid = 7 } }
+	end
+	D.refresh()
+	equal(D.dash.rows[1].state, "blocked", "a blocked child raises the card")
+	equal(D.dash.rows[1].msg, "Allow?", "with what it waits for")
+
+	-- Rex calls return their errors: a pane Rex can't read is skipped.
+	D.agents.session = saved.session
+	rex.block.call = function(_, method)
+		if method == "process" then
+			return nil, "block gone"
+		end
+		return { records = {} }
+	end
+	D.refresh()
+	equal(#D.dash.rows, 0, "a pane whose process call fails is skipped")
+	rex.call = function(method)
+		if method == "session.view" then
+			return nil, "session gone"
+		end
+		return { sessions = { { session_id = "session:a" } } }
+	end
+	D.refresh()
+	equal(#D.dash.rows, 0, "a session Rex can't show has no agents")
+	rex.call, rex.block.call, D.agents.session = saved.call, saved.block_call, saved.session
+	D.dash.rows = nil
+end
+
+-- The float draws the Dashboard full size: a title bar, the counts, the
+-- boxes, the log and Activity, and the keys on the last row.
+do
+	local claude = D.agents.claude
+	local saved = { call = rex.call, block_call = rex.block.call, session = D.agents.session, write = io.write }
+	rex.call = function(method)
+		if method == "session.list" then
+			return { sessions = { { session_id = "session:a", label = "work" } } }
+		elseif method == "session.view" then
+			return { windows = { { window_id = "window:a", label = "api", layers = { { blocks = {
+				{ block_id = "block:agent", creator_name = "com.superlogical.terminal" },
+			} } } } } }
+		end
+		return {}
+	end
+	rex.block.call = function(_, method)
+		if method == "program_status" then
+			return { records = { { state = "blocked", msg = "Allow edit?", updated_at = "2026-11-30T18:17:20Z" } } }
+		end
+		return { foreground = { argv0 = "claude", pid = 7 } }
+	end
+	D.agents.session = function() return claude, { name = "float", model = "claude-opus-5-5", status = { used = 40 } } end
+	equal(V.spawn("refresh", D.refresh), true, "the refresh runs as a task")
+	for _ = 1, 50 do
+		if not V.step_tasks(0.1) then
+			V.step_tasks(0.1)
+		end
+		if D.dash.rows then
+			break
+		end
+	end
+	equal(D.dash.rows and #D.dash.rows, 1, "the task read one agent")
+	local out = {}
+	io.write = function(s) out[#out + 1] = s end
+	V.cols, V.rows, V.scroll = 160, 40, 0
+	V.draw()
+	io.write = saved.write
+	local screen = table.concat(out):gsub("^\27%[%?2026h", ""):gsub("\27%[%?2026l$", ""):gsub("^\27%[H", "")
+	local rows = {}
+	for row in (screen .. "\27[K\r\n"):gmatch("(.-)\27%[K\r\n") do
+		rows[#rows + 1] = row:gsub("\27%[J$", "")
+	end
+	equal(#rows, 40, "the frame fills the float's rows")
+	for i, row in ipairs(rows) do
+		equal(D.ui.width(row) <= 159, true, "row " .. i .. " stops short of the edge")
+	end
+	local text = plain(rows)
+	has(plain({ rows[1] }), "Agent Dashboard", "the title bar")
+	has(plain({ rows[3] }), "1 needs you", "the counts, pinned")
+	has(text, "Claude · float", "the agent's box")
+	has(text, "Allow edit?", "what it waits for")
+	has(text, "LOG", "the selected agent's log")
+	has(text, "LAST ACTIVITY (1 HOUR)", "the Activity box")
+	has(plain({ rows[40] }), "q close", "the keys on the last row")
+
+	-- A click on the box selects it; a click on the scope line flips it.
+	local box_row
+	for i, row in ipairs(rows) do
+		if plain({ row }):find("Claude · float", 1, true) then
+			box_row = i
+		end
+	end
+	equal(V.hit(3, box_row).index, 1, "a click on the box goes to its agent")
+	equal(V.hit(3, 3).kind, "scope", "a click on the counts flips the scope")
+	equal(V.hit(3, 1), nil, "the title bar does nothing")
+
+	equal(V.hit(3, 4), nil, "nor does the blank row under the counts")
+
+	-- Keys come in as the terminal sends them: escape sequences for Shift+↑
+	-- and clicks, read byte by byte.
+	local real_read, jumped = io.read, nil
+	local function typed(seq)
+		local bytes = {}
+		for ch in seq:gmatch(".") do
+			bytes[#bytes + 1] = ch
+		end
+		io.read = function() return table.remove(bytes, 1) end
+		V.key(table.remove(bytes, 1))
+		io.read = real_read
+	end
+	typed("\27[1;2A")
+	equal(stopped, nil, "Shift+↑ doesn't close the float")
+	local jump = D.jump
+	D.jump = function(r) jumped = r end
+	D.dash.selected = 2
+	typed("\27[<0;3;" .. box_row .. "M")
+	equal(D.dash.selected, 1, "a click selects the box")
+	equal(jumped, nil, "and stays")
+	typed("\27[<0;3;" .. box_row .. "M")
+	equal(jumped, D.dash.rows[1], "a second click goes to its agent")
+	D.jump = jump
+	V.scroll = 0
+	typed("\27[<65;3;10M")
+	equal(V.scroll, 3, "the wheel scrolls")
+	V.key("q")
+	equal(stopped, 0, "q closes the float")
+	stopped = nil
+	rex.call, rex.block.call, D.agents.session = saved.call, saved.block_call, saved.session
+	D.dash.rows = nil
+end
+
+-- The script's own loop: it reads the agents, draws, and stops on q.
+do
+	local saved = { read = io.read, write = io.write, exec = rex.exec }
+	local keys, out = { false, "q" }, {}
+	rex.exec = function() return { ok = true, stdout = "" } end
+	io.write = function(s) out[#out + 1] = s end
+	io.read = function()
+		local k = table.remove(keys, 1)
+		if k == nil then
+			error("STOP")
+		end
+		return k or nil
+	end
+	local ok, err = pcall(dofile, dir .. "dashboard-view.lua")
+	io.read, io.write, rex.exec = saved.read, saved.write, saved.exec
+	equal(ok, false, "the loop ran until the keys ran out")
+	has(tostring(err), "STOP", "and only then")
+	equal(stopped, 0, "q stops it")
+	local text = plain({ table.concat(out) })
+	has(text, "Agent Dashboard", "it drew its frame")
+	has(text, "No coding agents are running in Rex.", "with the agents it read")
+	stopped = nil
+end
+rex, os.getenv = real_rex, real_getenv
+
 -- Cleanup
 rex.exec({ "/bin/rm", "-rf", tmp }, { timeout = 5 })
 return "rex-flow: all tests passed"
