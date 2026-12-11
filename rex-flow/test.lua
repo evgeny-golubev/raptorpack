@@ -1558,8 +1558,9 @@ do
 		{ id = "m4", ts = t, from = "codex-1", to = "all", thread = "m4", kind = "note", text = "Noted" },
 	}
 	local wmembers = { { name = "claude-1" }, { name = "codex-1" }, { name = "pi-1" } }
+	local push = dofile(dir .. "push.lua")
 	local function waiting_ids(acks)
-		local w, ids = D.waiting(wmsgs, wmembers, acks), {}
+		local w, ids = push.waiting(wmsgs, wmembers, acks), {}
 		for _, m in ipairs(wmsgs) do
 			if w[m.id] then
 				ids[#ids + 1] = m.id
@@ -1591,13 +1592,13 @@ do
 	rex.exec({ "/bin/mkdir", "-p", REX_FLOW_STATE_DIR .. "/chat" }, { timeout = 5 })
 	os.remove(beat)
 	local now = os.time()
-	equal(D.delivery_paused(now), true, "no heartbeat: delivery paused")
+	equal(push.delivery_paused(REX_FLOW_STATE_DIR, now), true, "no heartbeat: delivery paused")
 	write(beat, rex.json.encode({ pid = 1, at = now - 15, instance_id = "i" }))
-	equal(D.delivery_paused(now), false, "a heartbeat 15 s old is fine")
+	equal(push.delivery_paused(REX_FLOW_STATE_DIR, now), false, "a heartbeat 15 s old is fine")
 	write(beat, rex.json.encode({ pid = 1, at = now - 16, instance_id = "i" }))
-	equal(D.delivery_paused(now), true, "older is paused")
+	equal(push.delivery_paused(REX_FLOW_STATE_DIR, now), true, "older is paused")
 	write(beat, "{")
-	equal(D.delivery_paused(now), true, "so is an unreadable one")
+	equal(push.delivery_paused(REX_FLOW_STATE_DIR, now), true, "so is an unreadable one")
 
 	-- Reading on: a new reply to an older thread lands at the bottom; a
 	-- half-written line waits; a log that shrank, or another workspace, is

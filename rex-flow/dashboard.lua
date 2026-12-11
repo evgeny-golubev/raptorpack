@@ -555,59 +555,6 @@ function D.read_chat(ws)
 	return chat.messages
 end
 
---- Whether the watcher still has to push `m` to member `name` with ack
---- entry `ack`, as push.lua decides: a member it hasn't seen yet joins after
---- every message so far, so it gets only the ones naming it.
-local function unpushed(m, name, ack)
-	local n = C.num(m.id)
-	if m.from == name or n <= (ack and ack.acked or 0) then
-		return false
-	end
-	if m.to == "all" then
-		return ack ~= nil and n > (ack.joined or 0)
-	end
-	for _, to in ipairs(type(m.to) == "table" and m.to or {}) do
-		if to == name then
-			return true
-		end
-	end
-	return false
-end
-
---- The ids of the tasks and discussions some of `members` still wait for,
---- by the watcher's `acks`.
-function D.waiting(messages, members, acks)
-	local out = {}
-	for _, m in ipairs(messages) do
-		if m.kind == "task" or m.kind == "discussion" then
-			for _, member in ipairs(members) do
-				if unpushed(m, member.name, acks[member.name]) then
-					out[m.id] = true
-					break
-				end
-			end
-		end
-	end
-	return out
-end
-
---- Seconds after the watcher's last heartbeat that delivery counts as paused.
-D.heartbeat_stale = 15
-
---- Whether the rex-flow watcher, which pushes tasks and discussions, has
---- stopped: its heartbeat is missing, unreadable or stale.
-function D.delivery_paused(now)
-	local f = io.open(D.state_dir() .. "/watcher.json", "r")
-	if not f then
-		return true
-	end
-	local text = f:read("*a")
-	f:close()
-	local ok, beat = pcall(rex.json.decode, text)
-	local at = ok and type(beat) == "table" and tonumber(beat.at)
-	return not at or now - at > D.heartbeat_stale
-end
-
 --- Text in lines of at most `n` columns, broken at spaces; a longer word is
 --- cut. Each line of the text starts a new one.
 function D.wrap(text, n)
@@ -745,7 +692,7 @@ local function chat_box(space, cols, height, now)
 		for _, m in ipairs(members) do
 			agent_of[m.name] = m.agent
 		end
-		waiting = D.waiting(messages, members, P.load_acks(P.acks_path(D.state_dir(), space.id)))
+		waiting = P.waiting(messages, members, P.load_acks(P.acks_path(D.state_dir(), space.id)))
 	end
 	local framed = cols >= ui.box_min
 	local n = framed and cols - 4 or cols
@@ -772,7 +719,7 @@ local function chat_box(space, cols, height, now)
 	if dash.chat_scroll > 0 then
 		right[1] = c.dim .. "↓ " .. dash.chat_scroll .. " more" .. c.reset
 	end
-	if D.delivery_paused(now) then
+	if P.delivery_paused(D.state_dir(), now) then
 		right[#right + 1] = c.orange .. "delivery paused" .. c.reset
 	end
 	local title = c.bold .. "CHAT" .. c.reset

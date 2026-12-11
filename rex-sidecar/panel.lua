@@ -1881,56 +1881,6 @@ function M.read_chat(c, path)
 	end
 end
 
---- Whether the watcher still has to push `m` to member `name` with ack
---- entry `ack`, as rex-flow's push.lua decides: a member it hasn't seen yet
---- joins after every message so far, so it gets only the ones naming it.
-local function unpushed(m, name, ack)
-	local n = tonumber(tostring(m.id):match("^m(%d+)$")) or 0
-	if m.from == name or n <= (ack and ack.acked or 0) then
-		return false
-	end
-	if m.to == "all" then
-		return ack ~= nil and n > (ack.joined or 0)
-	end
-	for _, to in ipairs(type(m.to) == "table" and m.to or {}) do
-		if to == name then
-			return true
-		end
-	end
-	return false
-end
-
---- The ids of the tasks and discussions some of `members` still wait for,
---- by the rex-flow watcher's `acks`.
-function M.waiting(messages, members, acks)
-	local out = {}
-	for _, m in ipairs(messages) do
-		if m.kind == "task" or m.kind == "discussion" then
-			for _, member in ipairs(members) do
-				if unpushed(m, member.name, acks[member.name]) then
-					out[m.id] = true
-					break
-				end
-			end
-		end
-	end
-	return out
-end
-
---- Whether push delivery is paused: the rex-flow watcher's heartbeat at
---- `path` is missing or over 15 s old.
-function M.delivery_paused(path, now)
-	local f = io.open(path, "r")
-	if not f then
-		return true
-	end
-	local text = f:read("*a")
-	f:close()
-	local ok, beat = pcall(rex.json.decode, text)
-	local at = ok and type(beat) == "table" and tonumber(beat.at)
-	return not (at and now - at <= 15)
-end
-
 --- The tab's workspace, its members' chat names and roles, and its chat, from
 --- rex-flow's state: none without rex-flow or before its watcher saw the tab.
 local function read_flow()
@@ -1955,9 +1905,9 @@ local function read_flow()
 		panel.chat = { ws = id, offset = 0, messages = {} }
 	end
 	M.read_chat(panel.chat, flow.chat.path(fdir, id))
-	panel.chat.paused = M.delivery_paused(fdir .. "/watcher.json", os.time())
+	panel.chat.paused = flow.push.delivery_paused(fdir, os.time())
 	local acks = flow.push.load_acks(flow.push.acks_path(fdir, id))
-	panel.chat.waiting = M.waiting(panel.chat.messages, flow.ws.members(state, id), acks)
+	panel.chat.waiting = flow.push.waiting(panel.chat.messages, flow.ws.members(state, id), acks)
 end
 
 local function gather()

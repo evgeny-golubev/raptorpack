@@ -896,7 +896,7 @@ do
 	}
 	local members = { { name = "claude-1" }, { name = "codex-1" }, { name = "pi-1" } }
 	local function ids(acks)
-		local w, out = P.waiting(messages, members, acks), {}
+		local w, out = P.flow.push.waiting(messages, members, acks), {}
 		for _, m in ipairs(messages) do
 			if w[m.id] then
 				out[#out + 1] = m.id
@@ -949,12 +949,12 @@ do
 	equal(#c.messages .. " " .. c.offset, "0 0", "a log that's gone")
 	-- The heartbeat: missing, fresh or stale.
 	local beat = tmp .. "/watcher.json"
-	equal(P.delivery_paused(beat, 1000), true, "no watcher: paused")
+	equal(P.flow.push.delivery_paused(tmp, 1000), true, "no watcher: paused")
 	local f = assert(io.open(beat, "w"))
 	f:write(real.json.encode({ pid = 1, at = 990, instance_id = "i" }))
 	f:close()
-	equal(P.delivery_paused(beat, 1000), false, "a fresh heartbeat")
-	equal(P.delivery_paused(beat, 1006), true, "over 15 s old: paused")
+	equal(P.flow.push.delivery_paused(tmp, 1000), false, "a fresh heartbeat")
+	equal(P.flow.push.delivery_paused(tmp, 1006), true, "over 15 s old: paused")
 	real.exec({ "rm", "-rf", tmp })
 end
 

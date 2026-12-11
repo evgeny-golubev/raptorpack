@@ -89,6 +89,41 @@ function P.next(messages, name, ack)
 	end
 end
 
+--- A member the watcher hasn't seen yet joins after every message so far.
+local unseen = { joined = math.huge, acked = 0 }
+
+--- The ids of the tasks and discussions some of `members` still wait for,
+--- by the watcher's `acks`.
+function P.waiting(messages, members, acks)
+	local out = {}
+	for _, m in ipairs(messages) do
+		for _, member in ipairs(members) do
+			if due(m, member.name, acks[member.name] or unseen) then
+				out[m.id] = true
+				break
+			end
+		end
+	end
+	return out
+end
+
+--- Seconds after the watcher's last heartbeat that delivery counts as paused.
+P.heartbeat_stale = 15
+
+--- Whether the watcher, which pushes tasks and discussions, has stopped: its
+--- heartbeat in `state_dir` is missing, unreadable or stale.
+function P.delivery_paused(state_dir, now)
+	local f = io.open(state_dir .. "/watcher.json", "r")
+	if not f then
+		return true
+	end
+	local text = f:read("*a")
+	f:close()
+	local ok, beat = pcall(rex.json.decode, text)
+	local at = ok and type(beat) == "table" and tonumber(beat.at)
+	return not at or now - at > P.heartbeat_stale
+end
+
 --- "push", "wait" or "never" for a pane:
 ---   { focused, state = program status (raised or root), idle = adapter's, agent = an agent runs, pushed_at }
 --- A pane that's focused, blocked or failed never gets one; an idle one does,
