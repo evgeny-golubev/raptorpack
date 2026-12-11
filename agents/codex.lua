@@ -166,22 +166,9 @@ return function(U)
 		return out
 	end
 
-	--- The end of a rollout, or nil when it can't be read.
-	local function tail(path)
-		local f = path and io.open(path, "rb")
-		if not f then
-			return nil
-		end
-		local size = f:seek("end")
-		f:seek("set", math.max(0, size - 262144))
-		local text = f:read("*a") or ""
-		f:close()
-		return text
-	end
-
 	--- The last rate_limits in the end of a rollout, or nil.
 	function M.last_rate_limits(path)
-		local text = tail(path)
+		local text = U.tail(path, 262144)
 		if not text then
 			return nil
 		end
@@ -264,7 +251,7 @@ return function(U)
 	--- of the rollout; nil when there's none.
 	function M.idle(sess)
 		local idle
-		for t in (tail(sess.transcript) or ""):gmatch('"type":"([%w_]+)"') do
+		for t in (U.tail(sess.transcript, 262144) or ""):gmatch('"type":"([%w_]+)"') do
 			if t == "task_started" then
 				idle = false
 			elseif t == "task_complete" or t == "turn_aborted" then

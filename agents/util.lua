@@ -15,6 +15,19 @@ function U.read_json(path)
 	return ok and value or nil
 end
 
+--- The last `bytes` of a file, or nil when it can't be read.
+function U.tail(path, bytes)
+	local f = path and io.open(path, "rb")
+	if not f then
+		return nil
+	end
+	local size = f:seek("end")
+	f:seek("set", math.max(0, size - bytes))
+	local text = f:read("*a") or ""
+	f:close()
+	return text
+end
+
 --- A path's last part.
 function U.basename(path)
 	return (tostring(path or ""):match("[^/]*$"))

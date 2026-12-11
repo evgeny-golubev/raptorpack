@@ -53,22 +53,9 @@ return function(U)
 		return M.by_mtime(r and r.ok and r.stdout or "")
 	end
 
-	--- The end of a transcript, or nil when it can't be read.
-	local function tail(path, bytes)
-		local f = path and io.open(path, "rb")
-		if not f then
-			return nil
-		end
-		local size = f:seek("end")
-		f:seek("set", math.max(0, size - bytes))
-		local text = f:read("*a") or ""
-		f:close()
-		return text
-	end
-
 	--- The model and thinking level of the latest records of a transcript.
 	function M.model(path)
-		local text = tail(path, 262144)
+		local text = U.tail(path, 262144)
 		if not text then
 			return nil
 		end
@@ -134,7 +121,7 @@ return function(U)
 			return not sess.working
 		end
 		local last
-		for line in (tail(sess.transcript, 65536) or ""):gmatch("[^\n]+") do
+		for line in (U.tail(sess.transcript, 65536) or ""):gmatch("[^\n]+") do
 			if line:find('"type":"message"', 1, true) then
 				local ok, r = pcall(rex.json.decode, line)
 				if ok and type(r) == "table" and r.type == "message" and type(r.message) == "table" then
@@ -154,7 +141,7 @@ return function(U)
 
 	--- Whether a subagent's transcript ends with the model's last answer.
 	function M.finished(path)
-		local text = tail(path, 65536)
+		local text = U.tail(path, 65536)
 		if not text then
 			return false
 		end

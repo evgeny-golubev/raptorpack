@@ -9,6 +9,8 @@
 --   session(pane)            the pane's session, or nil; `pane` has pid, cwd,
 --                            session_id and block_id
 --   subagents(sess, now)     the session's subagents, oldest first
+--   idle(sess)               whether the last turn has ended, or nil when unknown
+--   resume_argv(sess)        the command that resumes the conversation, or nil
 --
 -- A session has id, pid, transcript (a JSONL path), cwd, and when known name,
 -- started (seconds since 1970), working, model, model_label, effort and

@@ -58,22 +58,9 @@ return function(U)
 		end
 	end
 
-	--- The end of a transcript, or nil when it can't be read.
-	local function tail(path)
-		local f = path and io.open(path, "rb")
-		if not f then
-			return nil
-		end
-		local size = f:seek("end")
-		f:seek("set", math.max(0, size - 65536))
-		local text = f:read("*a") or ""
-		f:close()
-		return text
-	end
-
 	--- The model of the latest model step, from the end of a transcript.
 	function M.model(path)
-		local text = tail(path)
+		local text = U.tail(path, 65536)
 		if not text then
 			return nil
 		end
@@ -201,7 +188,7 @@ return function(U)
 	--- input would answer it. Nil when the end of the transcript has no step.
 	function M.idle(sess)
 		local last
-		for line in (tail(sess.transcript) or ""):gmatch("[^\n]+") do
+		for line in (U.tail(sess.transcript, 65536) or ""):gmatch("[^\n]+") do
 			local ok, r = pcall(rex.json.decode, line)
 			local t = ok and type(r) == "table" and r.type
 			if t == "USER_INPUT" or t == "PLANNER_RESPONSE" or t == "GENERIC" then

@@ -183,14 +183,10 @@ return function(U)
 
 	--- The last seq and question already copied, from the copy's last line.
 	local function tail_of(path)
-		local f = io.open(path, "rb")
-		if not f then
+		local tail = U.tail(path, 65536)
+		if not tail then
 			return 0
 		end
-		local size = f:seek("end")
-		f:seek("set", math.max(0, size - 65536))
-		local tail = f:read("*a") or ""
-		f:close()
 		local last = tail:match("([^\n]+)\n?$") or ""
 		local seq = tonumber(last:match('^{"type":"[^"]*","seq":(%d+)')) or 0
 		return seq, last:match('^{"type":"question","seq":%d+,"id":"([^"]+)"')
