@@ -190,10 +190,10 @@
 
 **Depends on:** Task 3
 
-- [ ] `git mv rex-hub rex-flow`, add `rex-hub/init.lua` as a shim that loads `extensions.rex-flow` and warns once in the Rex log, and change `base` in `rex-flow/init.lua` to `…/extensions/rex-flow/`
-- [ ] point the sidecar's HUB box at `rex-flow/core.lua`, and the scanner at `rex-flow`, keeping `rex-hub` in its list while the shim exists. Hub state, `REX_HUB_STATE_DIR`, the action names and the `app=rex-hub` tag stay.
-- [ ] write tests: the shim loads rex-flow and warns once; the wrapper path resolves under `rex-flow/`; `hub_status` lists runs from `state/hub`
-- [ ] run tests - must pass
+- [x] `git mv rex-hub rex-flow`, add `rex-hub/init.lua` as a shim that loads `extensions.rex-flow` and warns once in the Rex log, and change `base` in `rex-flow/init.lua` to `…/extensions/rex-flow/`
+- [x] point the sidecar's HUB box at `rex-flow/core.lua`, and the scanner at `rex-flow`, keeping `rex-hub` in its list while the shim exists. Hub state, `REX_HUB_STATE_DIR`, the action names and the `app=rex-hub` tag stay.
+- [x] write tests: the shim loads rex-flow and warns once; the wrapper path resolves under `rex-flow/`; `hub_status` lists runs from `state/hub`
+- [x] run tests - must pass
 
 ### Task 5: Merge the rex-hub plugin into the rex-flow plugin
 

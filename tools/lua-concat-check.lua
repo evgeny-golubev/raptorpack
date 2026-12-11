@@ -4,9 +4,9 @@
 -- comes out right once the bracket is not last in the chain, or sits in a local.
 --
 -- Run from anywhere: `rex do "$PWD/tools/lua-concat-check.lua"` scans agents,
--- rex-hub, rex-sidecar, rex-crab-pond and rex-resume; `dirs="a b"` scans other
--- folders (relative to the repo root, or absolute). Prints `file:line` per hit
--- and fails when there is any.
+-- ui, rex-flow, rex-hub, rex-sidecar, rex-crab-pond and rex-resume; `dirs="a b"`
+-- scans other folders (relative to the repo root, or absolute). Prints
+-- `file:line` per hit and fails when there is any.
 
 local M = {}
 
@@ -217,7 +217,7 @@ end
 local root = (debug.getinfo(1, "S").source:match("^@?(.*/)") or "./") .. "../"
 root = root:gsub("[^/]+/%.%./$", "")
 local dirs = {}
-for d in tostring((rex.args or {}).dirs or "agents ui rex-hub rex-sidecar rex-crab-pond rex-resume"):gmatch("%S+") do
+for d in tostring((rex.args or {}).dirs or "agents ui rex-flow rex-hub rex-sidecar rex-crab-pond rex-resume"):gmatch("%S+") do
 	dirs[#dirs + 1] = d
 end
 local hits = M.check(root, dirs)

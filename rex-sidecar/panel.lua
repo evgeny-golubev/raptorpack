@@ -14,7 +14,7 @@ local settings = dofile(dir .. "settings.lua")
 local transcript = dofile(dir .. "transcript.lua")
 local ui, agents, plans = transcript.ui, transcript.agents, transcript.plans
 local leaf = dofile(dir .. "leaf.lua")
-local hub_ok, hub_core = pcall(dofile, dir .. "../rex-hub/core.lua")
+local hub_ok, hub_core = pcall(dofile, dir .. "../rex-flow/core.lua")
 if not hub_ok then
 	hub_core = nil
 end

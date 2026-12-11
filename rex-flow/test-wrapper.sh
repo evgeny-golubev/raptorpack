@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs run-wrapper.sh with a fake agent and a fake `rex` on PATH:
-#   sh rex-hub/test-wrapper.sh
+#   sh rex-flow/test-wrapper.sh
 # Checks are eval-ed strings, so their variables expand when they run.
 # shellcheck disable=SC2016,SC2034
 set -u

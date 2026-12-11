@@ -1,8 +1,8 @@
--- Unit tests for rex-hub/core.lua. Runs with `rex do rex-hub/test.lua` and
+-- Unit tests for rex-flow/core.lua. Runs with `rex do rex-flow/test.lua` and
 -- does not touch live Rex sessions or ~/.config/rex/state/hub.
 
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
-local tmp = "/tmp/rex-hub-test-" .. tostring(os.time()) .. "-" .. tostring(math.random(1000, 9999))
+local tmp = "/tmp/rex-flow-test-" .. tostring(os.time()) .. "-" .. tostring(math.random(1000, 9999))
 REX_HUB_STATE_DIR = tmp
 
 local core = dofile(dir .. "core.lua")
@@ -417,9 +417,60 @@ local started = actions.hub_run({}, run_args)
 equal(started.status .. " " .. started.layer_id .. " " .. started.block_id, "running L9 c9", "hub_run opens a float")
 equal(core.load_run(idir, started.id).layer_state, "minimized", "and saves it minimized")
 equal(called("session.new_layer").session_id, "sB", "in the session asked for")
+equal(
+	called("session.new_layer").layout.block.options.command[1],
+	real_getenv("HOME") .. "/.config/rex/extensions/rex-flow/run-wrapper.sh",
+	"the float runs rex-flow's wrapper"
+)
+
+-- With no REX_HUB_STATE_DIR, init.lua loads rex-flow's core and keeps runs in state/hub.
+local fake_home = tmp .. "/home"
+os.getenv = function(name)
+	if name == "HOME" then
+		return fake_home
+	end
+	return real_getenv(name)
+end
+REX_HUB_STATE_DIR = nil
+local loaded = {}
+dofile = function(path)
+	loaded[#loaded + 1] = path
+	return real_dofile(dir .. path:match("[^/]+$"))
+end
+real_dofile(dir .. "init.lua")
+dofile = real_dofile
+equal(loaded[1], fake_home .. "/.config/rex/extensions/rex-flow/core.lua", "init.lua loads rex-flow's core")
+rex.exec({ "/bin/mkdir", "-p", fake_home .. "/.config/rex/state/hub" }, { timeout = 5 })
+local home_core = real_dofile(dir .. "core.lua")
+equal(home_core.state_dir(), fake_home .. "/.config/rex/state/hub", "runs stay in state/hub")
+home_core.save_run(home_core.state_dir(), { id = "sh-1", session_id = "sH", started = now, status = "done" })
+status = actions.hub_status({ session_id = "sH" }, {})
+equal(#status.runs == 1 and status.runs[1].id, "sh-1", "hub_status lists runs from state/hub")
 
 rex, os.getenv, REX_HUB_STATE_DIR = real_rex, real_getenv, tmp
 
+-- The rex-hub shim loads rex-flow once and warns once.
+local flow_loads, warnings = 0, {}
+local real_log = rex.log
+rex.log = function(level, msg)
+	warnings[#warnings + 1] = level .. " " .. msg
+end
+package.preload["extensions.rex-flow"] = function()
+	flow_loads = flow_loads + 1
+	return "flow"
+end
+package.preload["extensions.rex-hub"] = function()
+	return real_dofile(dir .. "../rex-hub/init.lua")
+end
+equal(require("extensions.rex-hub"), "flow", "the shim returns rex-flow")
+equal(require("extensions.rex-hub"), "flow", "and again from the cache")
+equal(flow_loads, 1, "the shim loads rex-flow once")
+equal(#warnings, 1, "the shim warns once")
+equal(warnings[1]:match("^warn .*extensions%.rex%-flow") ~= nil, true, "pointing at extensions.rex-flow")
+rex.log = real_log
+package.preload["extensions.rex-flow"], package.preload["extensions.rex-hub"] = nil, nil
+package.loaded["extensions.rex-flow"], package.loaded["extensions.rex-hub"] = nil, nil
+
 -- Cleanup
 rex.exec({ "/bin/rm", "-rf", tmp }, { timeout = 5 })
-return "rex-hub: all tests passed"
+return "rex-flow: all tests passed"
