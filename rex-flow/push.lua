@@ -12,7 +12,7 @@
 local P = {}
 
 --- The chat command, as the notice tells agents to run it.
-P.command = "~/.config/rex/extensions/rex-flow/chat"
+P.command = (os.getenv("HOME") or "") .. "/.config/rex/extensions/rex-flow/chat"
 
 --- Seconds a pane is left alone after a push: its status and transcript lag
 --- behind the Enter, and would still read as idle.

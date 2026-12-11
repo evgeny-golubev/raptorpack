@@ -78,9 +78,7 @@ function R.command(core, run, chat_command)
 		return run.resume_argv
 	end
 	local task = tostring(run.task or "")
-	if task ~= "" then
-		task = task .. "\n\n" .. core.chat_howto(chat_command)
-	end
+	task = (task ~= "" and task .. "\n\n" or "") .. core.chat_howto(chat_command)
 	return core.build_command(run.agent, "partner", task, run.model)
 end
 

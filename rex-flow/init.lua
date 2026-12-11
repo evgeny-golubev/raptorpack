@@ -338,7 +338,7 @@ end
 
 --- Asks the rex-flow watcher to run one of its actions (see watcher.lua) and
 --- returns its result, or nil when the watcher can't be reached.
-local function watcher_perform(action, args)
+local function watcher_perform(action, args, timeout_ms)
 	local ok, res = pcall(function()
 		local r = rex.call("target.resolve", { kinds = { "client" }, queries = { "rex-flow" } })
 		local hit = r and r.results and r.results[1]
@@ -346,7 +346,7 @@ local function watcher_perform(action, args)
 		if not client_id then
 			return nil
 		end
-		local p = rex.call("client.perform", { client_id = client_id, action = action, args = args, timeout_ms = 2000 })
+		local p = rex.call("client.perform", { client_id = client_id, action = action, args = args, timeout_ms = timeout_ms or 2000 })
 		return p and (p.result or {})
 	end)
 	return ok and res or nil
@@ -407,8 +407,8 @@ rex.action({
 		task = tostring(task or "")
 		local joins = mode ~= "oneshot"
 		local first_prompt = task
-		if joins and task ~= "" then
-			first_prompt = task .. "\n\n" .. core.chat_howto(base .. "chat")
+		if joins then
+			first_prompt = (task ~= "" and task .. "\n\n" or "") .. core.chat_howto(base .. "chat")
 		end
 		local argv, err = core.build_command(agent, mode, first_prompt, args.model, args.readonly)
 		if not argv then
@@ -511,7 +511,7 @@ rex.action({
 				cwd = cwd,
 				opener = parent_block_id,
 				task = args.announce ~= false and task ~= "" and task or nil,
-			})
+			}, 10000) -- a sync of an unknown tab, or a push typing, can come first
 
 		run = core.load_run(dir, id) or run
 		if run.status ~= "running" then
@@ -1144,6 +1144,10 @@ rex.action({
 			if kind ~= "note" then
 				error("chat_post: as is only allowed with a note", 0)
 			end
+			-- Only for a council's answers from agents outside the chat.
+			if not args.as:match("^[%w_.]+%-cli$") then
+				error("chat_post: as must be an agent's NAME-cli", 0)
+			end
 			from = args.as
 		end
 		local text = args.text
@@ -1161,9 +1165,10 @@ rex.action({
 		text = text:gsub("%s+$", "")
 
 		local messages = chat.load(path)
-		local thread
+		local thread, round = nil, args.round
 		if kind == "reply" then
 			thread = chat_thread("chat_post", messages, args.reply or args.thread)
+			round = round or chat.find(messages, args.reply or args.thread).round
 		elseif args.thread then
 			if kind == "task" then
 				error("chat_post: a task starts its own thread", 0)
@@ -1188,7 +1193,7 @@ rex.action({
 			thread = thread,
 			kind = kind,
 			text = text,
-			round = args.round,
+			round = round,
 		})
 		if not msg then
 			error("chat_post: " .. tostring(err), 0)
@@ -1206,13 +1211,12 @@ rex.action({
 		thread = "string?",
 		since = "string?",
 		round = "number?",
-		to = "string?",
 	},
 	run = function(_, args)
 		args = args or {}
 		local _, ws, _, path = chat_member("chat_read", args.block)
 		local thread = args.thread and chat_thread("chat_read", chat.load(path), args.thread)
-		local got, cursor = chat.read(path, { since = args.since, thread = thread, round = args.round, to = args.to })
+		local got, cursor = chat.read(path, { since = args.since, thread = thread, round = args.round })
 		return { ws = ws, messages = got, cursor = cursor, text = chat.format(got) }
 	end,
 })

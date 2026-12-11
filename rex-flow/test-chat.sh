@@ -29,6 +29,7 @@ chat_post) echo '{"id":"m4","thread":"m1","to":["codex-2"],"nudged":true}' ;;
 chat_read) echo '{"cursor":"m3","messages":{},"text":""}' ;;
 chat_who) echo '{"me":"claude-1","members":[{"name":"claude-1"}],"text":"claude-1     claude (you)"}' ;;
 chat_wait)
+	[ -z "${BADWAIT:-}" ] || { echo oops; exit 0; }
 	n=$(($(cat "$FAKE/waits" 2>/dev/null || echo 0) + 1))
 	echo "$n" >"$FAKE/waits"
 	if [ "$n" -lt "${ARRIVES:-2}" ]; then
@@ -122,6 +123,21 @@ chat wait --round 1
 check "wait needs a thread" '[ "$code" -ne 0 ] && [ "$err" = "chat: wait needs --thread mID" ]'
 chat shout
 check "an unknown command fails" '[ "$code" -ne 0 ] && [ "$err" = "chat: unknown command: shout (use post, read, wait or who)" ]'
+
+# Argument errors: exit 1, one chat: line, and no rex call.
+bad() {
+	chat "$@" </dev/null
+	check "$want" '[ "$code" -eq 1 ] && [ "$err" = "chat: $want" ] && [ ! -e "$REX_LOG" ]'
+}
+want="--thread needs a value" bad read --thread
+want="use only one of --task, --discuss, --reply and --note" bad post --task --note hi
+want="unknown option: --loud" bad post --task --loud hi
+want="--round needs a number" bad read --round one
+want="--timeout needs whole seconds" bad wait --thread m1 --timeout 1.5
+want="read takes no text: hi" bad read hi
+want="who takes no text: hi" bad who hi
+BADWAIT=1 chat wait --thread m1 --timeout 5
+check "bad chat_wait output fails" '[ "$code" -eq 1 ] && [ "$err" = "chat: chat_wait gave no messages: oops" ]'
 
 if [ "$failures" -gt 0 ]; then
 	printf '%s check(s) failed\n' "$failures"

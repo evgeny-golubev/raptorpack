@@ -308,6 +308,8 @@ local m3 = post({ from = "pi-1", to = "all", kind = "task", text = "Other" })
 equal(m3.id .. " " .. m3.thread, "m3 m3", "the next id follows the last line")
 list_equal(C.participants(C.load(clog), "m1", "pi-1"), { "claude-1", "codex-2" }, "a reply goes to the thread's other participants")
 equal(C.participants(C.load(clog), "m3", "pi-1"), "all", "with no one else, to all")
+equal(C.participants({ m3, { id = "m4", from = "codex-2", to = { "pi-1" }, thread = "m3" } }, "m3", "claude-1"), "all",
+	"a reply in a thread sent to all goes to all")
 
 local got, cursor = C.read(clog, {})
 equal(ids(got) .. " | " .. cursor, "m1 m2 m3 | m3", "a read without a cursor gives everything and the last id")
@@ -315,7 +317,6 @@ got, cursor = C.read(clog, { since = "m3" })
 equal(ids(got) .. " | " .. cursor, " | m3", "nothing after the cursor keeps it")
 equal(ids(C.read(clog, { thread = "m1" })), "m1 m2", "by thread")
 equal(ids(C.read(clog, { round = 1, since = "m1" })), "m2", "by round, after the cursor")
-equal(ids(C.read(clog, { to = "pi-1" })), "m1 m3", "by recipient, all included")
 equal(ids(C.read(clog, { thread = "m1", not_from = "claude-1" })), "m2", "leaving out a sender")
 equal(ids(C.read(clog, { from = "pi-1" })), "m3", "by sender")
 for _ = 4, 10 do
@@ -364,7 +365,30 @@ C.sleep = function() end
 rex.exec({ "/bin/mkdir", clog .. ".lock" }, { timeout = 5 })
 rex.exec({ "/usr/bin/touch", "-t", "202001010000", clog .. ".lock" }, { timeout = 5 })
 equal(post({ from = "x", to = "all", kind = "note", text = "t" }).id, "m13", "a stale lock is taken over")
+rex.exec({ "/bin/mkdir", clog .. ".lock", clog .. ".lock.takeover" }, { timeout = 5 })
+rex.exec({ "/usr/bin/touch", "-t", "202001010000", clog .. ".lock" }, { timeout = 5 })
+none = C.append(clog, { from = "x", to = "all", kind = "note", text = "t" })
+equal(none, nil, "a stale lock another poster is taking over isn't taken")
+equal(io.open(clog .. ".lock/", "r") ~= nil, true, "and is left to it")
+rex.exec({ "/bin/rmdir", clog .. ".lock", clog .. ".lock.takeover" }, { timeout = 5 })
 C.lock_tries, C.sleep = 50, chat_sleep
+
+-- A log over 64 KB whose tail holds no whole message: a big last message,
+-- then a big half-written line.
+local big = C.path(tmp .. "/chat-unit", "ws-big")
+f = assert(io.open(big, "wb"))
+f:write(rex.json.encode({ id = "m1", from = "x", to = "all", thread = "m1", kind = "note", text = "a" }) .. "\n")
+f:write(rex.json.encode({ id = "m2", from = "x", to = "all", thread = "m2", kind = "note", text = string.rep("b", 70000) }) .. "\n")
+f:close()
+equal(assert(C.append(big, { from = "x", to = "all", kind = "note", text = "c" })).id, "m3", "a big last message gives the next id")
+f = assert(io.open(big, "ab"))
+f:write('{"id":"m9","text":"' .. string.rep("d", 70000))
+f:close()
+rex.log = function() end
+equal(assert(C.append(big, { from = "x", to = "all", kind = "note", text = "e" })).id, "m4", "so does a big half-written line")
+equal(C.load(big)[4].text, "e", "which doesn't swallow the next one")
+rex.log = real_log
+C.remove(tmp .. "/chat-unit", "ws-big")
 
 C.remove(tmp .. "/chat-unit", "ws-c1")
 equal(io.open(clog, "r"), nil, "remove deletes a workspace's log")
@@ -749,6 +773,7 @@ end
 equal(post_error({ block = "b1", kind = "task", to = "codex-2,bob", text = "x" }),
 	"chat_post: unknown recipient bob (members: claude-1, codex-2)", "an unknown recipient")
 equal(post_error({ block = "b1", kind = "task", as = "x", to = "codex-2", text = "x" }), "chat_post: as is only allowed with a note", "as without a note")
+equal(post_error({ block = "b1", kind = "note", as = "codex-2", text = "x" }), "chat_post: as must be an agent's NAME-cli", "as can't take a member's name")
 equal(post_error({ block = "b1", kind = "task", to = "codex-2", text = " \n" }), "chat_post: the message is empty", "empty text")
 equal(post_error({ block = "b1", kind = "task", text = "x" }), "chat_post: to is required for a new task", "a task without to")
 equal(post_error({ block = "b1", kind = "reply", reply = "m77", text = "x" }), "chat_post: no message m77", "a reply to nothing")
@@ -778,6 +803,19 @@ C.sleep = function()
 end
 wt = actions.chat_wait({}, { block = "b1", thread = "m1", since = "m4", round = 2, timeout = 20 })
 equal(ids(wt.messages) .. " | " .. wt.cursor .. " | " .. slept, "m7 | m7 | 2", "chat_wait polls until a match comes")
+local real_time, clock = os.time, 1000
+os.time = function()
+	return clock
+end
+C.sleep = function(s)
+	clock = clock + s
+end
+wt = actions.chat_wait({}, { block = "b1", thread = "m1", since = "m7", from = "nobody", timeout = 60 })
+equal(#wt.messages .. " " .. wt.cursor .. " " .. clock, "0 m7 1025", "one chat_wait call waits at most 25 s")
+clock = 1000
+actions.chat_wait({}, { block = "b1", thread = "m1", since = "m7", from = "nobody" })
+equal(clock, 1025, "and 25 s by default")
+os.time = real_time
 C.sleep = chat_sleep
 local ok_wait, wait_err = pcall(actions.chat_wait, {}, { block = "b1" })
 equal(not ok_wait and wait_err, "chat_wait: thread is required", "chat_wait needs a thread")
@@ -785,6 +823,8 @@ equal(not ok_wait and wait_err, "chat_wait: thread is required", "chat_wait need
 local who = actions.chat_who({}, { block = "b2" })
 equal(who.me .. " " .. #who.members, "codex-2 2", "chat_who lists the members")
 equal(who.text, "claude-1     claude\ncodex-2      codex (you)", "and marks the caller")
+p = actions.chat_post({}, { block = "b2", kind = "reply", reply = "m1", text = "Also" })
+equal(C.find(C.load(alog), p.id).round, 1, "a reply without a round takes its message's round")
 
 -- hub_run: interactive and partner runs join the chat through the watcher;
 -- oneshot runs never do.
@@ -817,7 +857,7 @@ equal(pcmd[#pcmd], "Review it\n\n" .. howto, "its first prompt is the task and t
 equal(howto:find(real_getenv("HOME") .. "/.config/rex/extensions/rex-flow/chat who", 1, true) ~= nil, true, "which names the command by its absolute path")
 equal(called("session.new_layer").layout.block.label, "Hub: codex · Review it", "the label has only the task")
 local join = performed("hub.join")
-equal(join.client_id .. " " .. join.timeout_ms, "c-flow 2000", "the watcher is asked, briefly")
+equal(join.client_id .. " " .. join.timeout_ms, "c-flow 10000", "the watcher is asked, with time for a sync first")
 equal(table.concat({ join.args.session, join.args.window, join.args.block, join.args.agent, join.args.role, join.args.cwd, join.args.opener, join.args.task }, " "),
 	"sB w1 c9 codex partner " .. tmp .. " b1 Review it", "to register the pane as a partner and post the task from the opener")
 
@@ -828,6 +868,10 @@ equal(inter.chat_name, "codex-3", "an interactive run joins too")
 join = performed("hub.join")
 equal(join.args.role .. " " .. join.args.opener .. " " .. tostring(join.args.task), "hub b2 nil", "as hub, opened from REX_BLOCK, with no task post when announce=false")
 env.REX_BLOCK = nil
+calls = {}
+actions.hub_run({}, { agent = "claude", mode = "interactive", session = "sB", cwd = tmp })
+local icmd = called("session.new_layer").layout.block.options.command
+equal(icmd[#icmd], howto, "with no task the first prompt is the chat how-to alone")
 
 calls = {}
 local one = actions.hub_run({}, { agent = "codex", mode = "oneshot", task = "Sum", session = "sB", cwd = tmp, wait = false })
@@ -2206,10 +2250,10 @@ list_equal({ acks.b.acked, acks.c.joined, acks.c.acked }, { 3, 5, 0 }, "at the l
 equal(P.join(acks, { { name = "c" } }, 9), false, "once")
 
 equal(P.notice(msg("m42", "claude-1", { "codex-2" }, "task", { text = "Fix the login\nmore detail" }), "codex-2"),
-	"[chat m42 · from claude-1 · you are codex-2] Fix the login (task). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m42 · reply: ~/.config/rex/extensions/rex-flow/chat post --reply m42",
+	"[chat m42 · from claude-1 · you are codex-2] Fix the login (task). Read: " .. P.command .. " read --thread m42 · reply: " .. P.command .. " post --reply m42",
 	"the notice line")
 equal(P.notice(msg("m7", "a", "all", "discussion", { thread = "m3", text = "\n  hi\27[31m\tthere" }), "b"),
-	"[chat m7 · from a · you are b] hi there (discussion). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m3 · reply: ~/.config/rex/extensions/rex-flow/chat post --reply m7",
+	"[chat m7 · from a · you are b] hi there (discussion). Read: " .. P.command .. " read --thread m3 · reply: " .. P.command .. " post --reply m7",
 	"reads the message's thread; escapes and tabs are dropped")
 local long = P.subject(string.rep("é", 100))
 equal(long, string.rep("é", 79) .. "…", "the subject is clipped to 80 characters")
@@ -2298,7 +2342,7 @@ end
 pass()
 equal(typed(), "b2:m1 b2:enter", "an idle pane in another tab gets the oldest task: pasted, then Enter")
 equal(w.inputs[1].parts[1].paste,
-	"[chat m1 · from claude-1 · you are claude-2] First task (task). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m1 · reply: ~/.config/rex/extensions/rex-flow/chat post --reply m1",
+	"[chat m1 · from claude-1 · you are claude-2] First task (task). Read: " .. P.command .. " read --thread m1 · reply: " .. P.command .. " post --reply m1",
 	"as the notice line")
 equal(acked_at_enter, 0, "it isn't acked while typing")
 equal(acked("claude-2"), 1, "and is acked after")

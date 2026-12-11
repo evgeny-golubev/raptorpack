@@ -14,7 +14,8 @@ usage: chat post [--to NAMES] (--task | --discuss [--thread mID] | --reply mID |
        chat wait --thread mID [--from NAME] [--round N] [--timeout S] [--json]
        chat who [--json]
 NAMES are member names split by commas, or all. A reply goes to the thread's
-other members by default. --as is only for notes. wait exits 2 when nothing
+other members by default. --as NAME-cli is only for notes: a council's answer
+from an agent outside the chat. wait exits 2 when nothing
 came within --timeout (default 300 s).
 EOF
 }

@@ -114,13 +114,20 @@ local function lock(path)
 		end
 	end
 	-- A post killed while holding the lock leaves it behind; it is held for
-	-- milliseconds, so one older than a minute is taken over.
-	local old = rex.exec({ "/usr/bin/find", dir, "-maxdepth", "0", "-mmin", "+1" }, { timeout = 5 })
-	if old.ok and (old.stdout or "") ~= "" then
-		rex.exec({ "/bin/rmdir", dir }, { timeout = 5 })
-		if rex.exec({ "/bin/mkdir", dir }, { timeout = 5 }).ok then
-			return dir
-		end
+	-- milliseconds, so one older than a minute is taken over. The takeover
+	-- has its own lock, and checks the age again under it, so two waiters
+	-- can't both remove and take it.
+	local took = rex.exec({
+		"/bin/sh",
+		"-c",
+		'mkdir "$1.takeover" 2>/dev/null || exit 1; rc=1\n'
+			.. 'if [ -n "$(/usr/bin/find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$1" && mkdir "$1"; then rc=0; fi\n'
+			.. 'rmdir "$1.takeover"; exit $rc',
+		"sh",
+		dir,
+	}, { timeout = 5 })
+	if took.ok then
+		return dir
 	end
 	return nil, "the chat log is busy (lock " .. dir .. ")"
 end
@@ -140,8 +147,11 @@ function C.append(path, msg)
 		if not f then
 			return nil, oerr
 		end
-		f:write((ends and "" or "\n") .. rex.json.encode(msg) .. "\n")
-		f:close()
+		local wrote, write_err = f:write((ends and "" or "\n") .. rex.json.encode(msg) .. "\n")
+		local closed, close_err = f:close()
+		if not (wrote and closed) then
+			return nil, write_err or close_err
+		end
 		return msg
 	end)
 	rex.exec({ "/bin/rmdir", held }, { timeout = 5 })
@@ -151,20 +161,8 @@ function C.append(path, msg)
 	return res, werr
 end
 
-local function addressed(m, name)
-	if m.to == "all" then
-		return true
-	end
-	for _, n in ipairs(type(m.to) == "table" and m.to or {}) do
-		if n == name then
-			return true
-		end
-	end
-	return false
-end
-
 --- Messages after the cursor `opts.since` that match `opts`: thread, round,
---- to (addressed to that name or all), from, and not_from. Returns them and
+--- from, and not_from. Returns them and
 --- the new cursor: the last id read, or `since` when there is none.
 function C.read(path, opts)
 	opts = opts or {}
@@ -175,7 +173,6 @@ function C.read(path, opts)
 			cursor = m.id
 			if (opts.thread == nil or m.thread == opts.thread)
 				and (opts.round == nil or m.round == opts.round)
-				and (opts.to == nil or addressed(m, opts.to))
 				and (opts.from == nil or m.from == opts.from)
 				and (opts.not_from == nil or m.from ~= opts.not_from) then
 				out[#out + 1] = m
@@ -186,7 +183,8 @@ function C.read(path, opts)
 end
 
 --- Everyone who posted in or was addressed in `thread`, except `name`, in
---- order of appearance; "all" when there is no one else.
+--- order of appearance; "all" when the thread went to all or there is no
+--- one else.
 function C.participants(messages, thread, name)
 	local seen, out = { [name or ""] = true, all = true }, {}
 	local function add(n)
@@ -197,6 +195,9 @@ function C.participants(messages, thread, name)
 	end
 	for _, m in ipairs(messages) do
 		if m.thread == thread then
+			if m.to == "all" then
+				return "all"
+			end
 			add(m.from)
 			for _, n in ipairs(type(m.to) == "table" and m.to or {}) do
 				add(n)

@@ -177,8 +177,10 @@ Agents use the chat through one command, always called by its full path:
   discussion needs `--to`.
 - `wait` waits for the thread's next message from someone else, at most
   `--timeout` seconds (300 by default), and exits 2 when nothing came.
-- `--as` is only for notes. The council uses it to post a CLI agent's answer
-  as `<agent>-cli`.
+- `--as` is only for notes, and only takes a name ending in `-cli`. The
+  council uses it to post a CLI agent's answer as `<agent>-cli`.
+- A reply goes to the thread's other members, or to `all` when the thread
+  went to all, and keeps its message's round unless `--round` is given.
 - `who` lists the members, with `(you)` by your own name.
 - It runs rex-flow's `chat_post`, `chat_read`, `chat_wait` and `chat_who`
   actions, and needs `jq`.
@@ -189,7 +191,7 @@ Tasks and discussions are pushed: the watcher types one line into each
 recipient's pane, such as:
 
 ```text
-[chat m42 · from claude-1 · you are codex-2] Review the cart fix (task). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m42 · reply: ~/.config/rex/extensions/rex-flow/chat post --reply m42
+[chat m42 · from claude-1 · you are codex-2] Review the cart fix (task). Read: /Users/me/.config/rex/extensions/rex-flow/chat read --thread m42 · reply: /Users/me/.config/rex/extensions/rex-flow/chat post --reply m42
 ```
 
 - Only tasks and discussions are pushed. Replies and notes never are: agents
