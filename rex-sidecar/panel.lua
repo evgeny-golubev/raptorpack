@@ -1,9 +1,10 @@
 -- Runs in a sidecar pane, with tabs such as what changed, by scope (Changes),
--- and how the Claude beside it stands (Session). The watcher
--- passes the Claude pane's block ID and its directory (the repository root, in
--- one) as `claude=` and `cwd=`. The session is read from Claude Code's own
--- files, so no Claude Code setting is needed. With REX_SIDECAR_TEST set, this
--- file returns its functions instead of running.
+-- and how the agent in its tab stands (Session). The watcher passes the
+-- tab's window ID and the agent's directory (the repository root, in one) as
+-- `window=` and `cwd=`; `claude=<block>` instead fixes the agent pane. The
+-- session is read from the agent's own files, so no agent setting is needed.
+-- With REX_SIDECAR_TEST set, this file returns its functions instead of
+-- running.
 
 local M = {}
 
@@ -1140,6 +1141,7 @@ local panel = {
 	session_id = agents.session_of(os.getenv("REX_BLOCK")),
 	block_id = os.getenv("REX_BLOCK"),
 	claude = rex.args and rex.args.claude,
+	window = rex.args and rex.args.window,
 	root = rex.args and rex.args.cwd or os.getenv("PWD"),
 	tab = "Session",
 	--- Tab name -> the first line shown.
@@ -1319,14 +1321,7 @@ local function follow(cwd)
 	panel.branch = info and info.branch or nil
 	panel.worktree = info and info.worktree or nil
 	panel.repo = info and info.repo or nil
-	if root ~= panel.root then
-		panel.root = root
-		rex.call("session.set_block_label", {
-			session_id = panel.session_id,
-			block_id = panel.block_id,
-			label = "Sidecar: " .. (root:match("[^/]+$") or root),
-		})
-	end
+	panel.root = root
 end
 
 --- The session's subagents, as its agent lists them, oldest first. A
@@ -1509,6 +1504,7 @@ local function check_visible()
 		panel.layer_ids = nil
 		return true
 	end
+	panel.view = view
 	-- The session's floats, for Hub runs whose float is gone.
 	panel.layer_ids = {}
 	for _, w in ipairs(view.windows or {}) do
@@ -1528,6 +1524,24 @@ local function check_visible()
 	return true
 end
 
+--- The first tiled pane in the tab `window_id` of `view` that runs an agent,
+--- other than the sidecar `self`, and its `process` call.
+function M.tab_agent(view, window_id, self, process_of)
+	local window = settings.window(view, window_id)
+	for _, l in ipairs(window and window.layers or {}) do
+		if l.kind == "tiled" then
+			for _, b in ipairs(l.blocks or {}) do
+				if b.block_id ~= self and not settings.is_sidecar(b.label) then
+					local process = process_of(b.block_id)
+					if agents.in_process(process) then
+						return b.block_id, process
+					end
+				end
+			end
+		end
+	end
+end
+
 local function gather()
 	local was_visible = panel.visible
 	panel.visible = check_visible()
@@ -1542,8 +1556,13 @@ local function gather()
 		panel.clear_screen = true
 	end
 
-	local process = panel.claude
-		and rex.block.call(terminal, "process", { session_id = panel.session_id, block_id = panel.claude })
+	local function process_of(id)
+		return rex.block.call(terminal, "process", { session_id = panel.session_id, block_id = id })
+	end
+	local process = panel.claude and process_of(panel.claude)
+	if panel.window and not agents.in_process(process) then
+		panel.claude, process = M.tab_agent(panel.view, panel.window, panel.block_id, process_of)
+	end
 	local adapter, sess = agents.session(process, panel.session_id, panel.claude)
 	panel.agent = adapter or panel.agent
 	panel.sess = sess

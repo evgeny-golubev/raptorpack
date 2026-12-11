@@ -1,7 +1,7 @@
--- Opens a "Sidecar" pane beside every pane that runs a coding agent (Claude
--- Code, Codex, agy, Pi, OpenCode or Cursor; see agents/init.lua), and closes
--- it when the agent exits. The pane runs panel.lua, which shows what changed
--- and the session's activity and context.
+-- Opens a "Sidecar" pane on the right of every tab that runs a coding agent
+-- (Claude Code, Codex, agy, Pi, OpenCode or Cursor; see agents/init.lua) in
+-- a split, and closes it when the tab's last agent exits. The pane runs
+-- panel.lua, which shows what changed and the session's activity and context.
 -- init.lua starts it with every config load (`rex do --all watcher.lua`).
 
 local terminal = "com.superlogical.terminal"
@@ -21,16 +21,14 @@ local client_label = "rex-sidecar"
 
 --- What panes were labelled before the rename; only ever closed.
 local old_label_prefix = "Changes: "
---- Delegated Hub agents run in minimized floats and reuse the parent's sidecar.
-local hub_label_prefix = "Hub: "
 
-local claude_ratio = settings.ratio
-
---- Claude pane block ID -> { session_id, sidecar = block ID or nil }. An
---- entry stays while Claude runs even without a sidecar pane (the user
---- closed it), so the pane isn't opened again until Claude exits.
+--- Agent pane block ID -> { session_id, window_id }.
 local claude_panes = {}
---- Sidecar pane block ID -> its Claude pane's block ID.
+--- Window ID -> { session_id, agents = count, sidecar = block ID, or false
+--- once the user closed it }. A pane the user closes stays closed until the
+--- tab has no agent left.
+local tabs = {}
+--- Sidecar pane block ID -> its window ID.
 local owners = {}
 
 local function check(value, err)
@@ -60,6 +58,11 @@ local function repo_root(cwd)
 	end
 end
 
+local function session_view(session_id)
+	local r = rex.call("session.view", { session_id = session_id })
+	return r and (r.view or r) or {}
+end
+
 --- The app re-balances a new split in the tab it shows, so the ratio is set
 --- again once it has.
 local function keep_ratio(session_id, before, after)
@@ -69,7 +72,7 @@ local function keep_ratio(session_id, before, after)
 			direction = "horizontal",
 			before_block_id = before,
 			after_block_id = after,
-			ratio = claude_ratio,
+			ratio = settings.ratio,
 		})
 		if err ~= nil then
 			rex.log("warn", "sizing a sidecar pane: " .. err)
@@ -77,13 +80,32 @@ local function keep_ratio(session_id, before, after)
 	end)
 end
 
---- Opens a sidecar pane to the right of the Claude pane, in its repository's
---- root or its own directory, and returns its block ID.
-local function open(session_id, block_id, cwd)
+--- Opens the tab's sidecar pane right of everything in it, in the agent's
+--- repository root or its own directory, and returns its block ID.
+local function open(session_id, window_id, agent, cwd, retried)
+	local window = settings.window(session_view(session_id), window_id)
+	local anchor = settings.tab_root(window)
+	if not anchor then
+		return nil
+	end
 	local root = repo_root(cwd) or cwd or home
-	local result, err = rex.call("session.new_split", settings.split(session_id, block_id, root, rex_binary, viewer, terminal))
+	local result, err = rex.call(
+		"session.new_split",
+		settings.split(session_id, anchor, window_id, settings.tab_name(window, root), root, rex_binary, viewer, terminal)
+	)
 	if err ~= nil then
-		rex.log("warn", "opening a sidecar pane: " .. err)
+		-- The crab pane opening in the same tab at once replaces the split this
+		-- one was anchored to: try again once the tab has settled.
+		if not retried and tostring(err):find("not_found", 1, true) then
+			rex.after(1, function()
+				local tab = tabs[window_id]
+				if tab and tab.sidecar == nil then
+					tab.sidecar = open(session_id, window_id, agent, cwd, true)
+				end
+			end)
+		else
+			rex.log("warn", "opening a sidecar pane: " .. err)
+		end
 		return nil
 	end
 	local sidecar = result.block_ids[1]
@@ -93,20 +115,54 @@ local function open(session_id, block_id, cwd)
 	if disown_err ~= nil then
 		rex.log("warn", "handing a sidecar pane to the app: " .. disown_err)
 	end
-	owners[sidecar] = block_id
-	keep_ratio(session_id, block_id, sidecar)
+	owners[sidecar] = window_id
+	keep_ratio(session_id, agent, sidecar)
 	return sidecar
 end
 
-local function close(block_id)
-	local pane = claude_panes[block_id]
-	claude_panes[block_id] = nil
-	if pane and pane.sidecar then
-		owners[pane.sidecar] = nil
-		local _, err = rex.call("block.close", { session_id = pane.session_id, block_id = pane.sidecar })
+local function close_sidecar(tab)
+	if tab.sidecar then
+		owners[tab.sidecar] = nil
+		local _, err = rex.call("block.close", { session_id = tab.session_id, block_id = tab.sidecar })
 		if err ~= nil then
 			rex.log("warn", "closing a sidecar pane: " .. err)
 		end
+	end
+end
+
+local function claude_started(session_id, block_id, cwd)
+	local window = settings.tab_of(session_view(session_id), block_id)
+	if not window then
+		return
+	end
+	local window_id = window.window_id
+	claude_panes[block_id] = { session_id = session_id, window_id = window_id }
+	local tab = tabs[window_id]
+	if not tab then
+		tab = { session_id = session_id, agents = 0 }
+		tabs[window_id] = tab
+	end
+	tab.agents = tab.agents + 1
+	if tab.sidecar == nil then
+		if settings.auto_show(base) then
+			tab.sidecar = open(session_id, window_id, block_id, cwd)
+		else
+			tab.sidecar = false
+		end
+	end
+end
+
+local function claude_stopped(block_id)
+	local pane = claude_panes[block_id]
+	claude_panes[block_id] = nil
+	local tab = pane and tabs[pane.window_id]
+	if not tab then
+		return
+	end
+	tab.agents = tab.agents - 1
+	if tab.agents <= 0 then
+		close_sidecar(tab)
+		tabs[pane.window_id] = nil
 	end
 end
 
@@ -124,87 +180,66 @@ local function recheck_later(session_id, block_id)
 	end)
 end
 
-local function is_hub_pane(session_id, block_id)
-	local result = rex.call("session.list_blocks", { session_id = session_id })
-	for _, b in ipairs(result and result.blocks or {}) do
-		if b.block_id == block_id then
-			return b.label ~= nil and b.label:sub(1, #hub_label_prefix) == hub_label_prefix
-		end
-	end
-	return false
-end
-
 update = function(session_id, block_id, foreground, ancestors, rechecked)
 	if owners[block_id] then
 		return
 	end
 	if runs_claude(foreground, ancestors) then
 		if not claude_panes[block_id] then
-			if is_hub_pane(session_id, block_id) then
-				return
-			end
-			local cwd = foreground and foreground.cwd
-			local sidecar = settings.auto_show(base) and open(session_id, block_id, cwd) or nil
-			claude_panes[block_id] = { session_id = session_id, sidecar = sidecar }
+			claude_started(session_id, block_id, foreground and foreground.cwd)
 		end
 	elseif claude_panes[block_id] then
-		close(block_id)
+		claude_stopped(block_id)
 	elseif not rechecked then
 		recheck_later(session_id, block_id)
 	end
 end
 
---- The agent pane a sidecar pane was split from: the block before it.
-local function split_from(session_id, sidecar)
-	local r = rex.call("session.view", { session_id = session_id })
-	local view = r and (r.view or r) or {}
-	for _, w in ipairs(view.windows or {}) do
-		for _, l in ipairs(w.layers or {}) do
-			local agent = settings.beside(l.layout, sidecar, "after")
-			if agent then
-				return agent
-			end
-		end
-	end
-end
-
---- "Toggle Sidecar Pane" opens sidecar panes itself; they are taken on here so
---- they still close with their agent: the one named on the pane's command
---- line, or else the pane it was split from. A second one for the same agent
---- is closed.
-local function adopt(session_id, block_id)
-	if owners[block_id] then
-		return
-	end
-	local label
-	local listed = rex.call("session.list_blocks", { session_id = session_id })
-	for _, b in ipairs(listed and listed.blocks or {}) do
-		if b.block_id == block_id then
-			label = b.label
-		end
-	end
-	if not settings.is_sidecar(label) then
-		return
-	end
-	local r = rex.block.call(terminal, "process", { session_id = session_id, block_id = block_id })
-	local agent = settings.owner(agents.util.args(r and r.foreground and r.foreground.pid)) or split_from(session_id, block_id)
-	if not agent then
-		rex.log("warn", "no agent pane beside the sidecar pane " .. block_id)
-		return
-	end
-	local pane = claude_panes[agent]
-	if pane and pane.sidecar then
+--- Makes `block_id` the tab's sidecar pane, or closes it when the tab has
+--- one already. Returns whether it was taken.
+local function take(session_id, block_id, window_id)
+	local tab = tabs[window_id]
+	if tab and tab.sidecar and tab.sidecar ~= block_id then
 		local _, err = rex.call("block.close", { session_id = session_id, block_id = block_id })
 		if err ~= nil then
 			rex.log("warn", "closing a second sidecar pane: " .. err)
 		end
+		return false
+	end
+	if not tab then
+		tab = { session_id = session_id, agents = 0 }
+		tabs[window_id] = tab
+	end
+	tab.sidecar = block_id
+	owners[block_id] = window_id
+	return true
+end
+
+--- "Toggle Sidecar Pane" opens sidecar panes itself; they are taken on here so
+--- they still close with the tab's last agent and the tab doesn't get a
+--- second one.
+local function adopt(session_id, block_id)
+	if owners[block_id] then
 		return
 	end
-	pane = pane or { session_id = session_id }
-	claude_panes[agent] = pane
-	pane.sidecar = block_id
-	owners[block_id] = agent
-	keep_ratio(session_id, agent, block_id)
+	local block
+	local listed = rex.call("session.list_blocks", { session_id = session_id })
+	for _, b in ipairs(listed and listed.blocks or {}) do
+		if b.block_id == block_id then
+			block = b
+		end
+	end
+	if not (block and settings.is_sidecar(block.label) and block.window_id) then
+		return
+	end
+	if take(session_id, block_id, block.window_id) then
+		for agent, pane in pairs(claude_panes) do
+			if pane.window_id == block.window_id then
+				keep_ratio(session_id, agent, block_id)
+				break
+			end
+		end
+	end
 end
 
 for _, c in ipairs(check(rex.call("client.list")).clients) do
@@ -214,15 +249,23 @@ for _, c in ipairs(check(rex.call("client.list")).clients) do
 end
 check(rex.call("client.set_label", { label = client_label }))
 
--- Sidecar panes left by an earlier copy are closed and opened again, so this
--- copy knows which Claude pane each belongs to.
+-- A sidecar pane left by an earlier copy is kept when its command line names
+-- its tab; others (a tab's second one, or one opened per agent before
+-- sidecars were per tab) are closed. One left in a tab without an agent goes
+-- too.
 for _, s in ipairs(check(rex.call("session.list")).sessions) do
 	-- Block methods only reach sessions this connection is attached to.
 	check(rex.call("session.attach", { session_id = s.session_id }))
 	local blocks = check(rex.call("session.list_blocks", { session_id = s.session_id })).blocks
 	for _, b in ipairs(blocks) do
 		if is_sidecar_label(b.label) then
-			rex.call("block.close", { session_id = s.session_id, block_id = b.block_id })
+			local r = rex.block.call(terminal, "process", { session_id = s.session_id, block_id = b.block_id })
+			local owner = settings.is_sidecar(b.label) and settings.owner(agents.util.args(r and r.foreground and r.foreground.pid))
+			if owner and owner == b.window_id then
+				take(s.session_id, b.block_id, owner)
+			else
+				rex.call("block.close", { session_id = s.session_id, block_id = b.block_id })
+			end
 		end
 	end
 	for _, b in ipairs(blocks) do
@@ -231,6 +274,12 @@ for _, s in ipairs(check(rex.call("session.list")).sessions) do
 			if r then
 				update(s.session_id, b.block_id, r.foreground, r.ancestors, true)
 			end
+		end
+	end
+	for window_id, tab in pairs(tabs) do
+		if tab.session_id == s.session_id and tab.agents <= 0 then
+			close_sidecar(tab)
+			tabs[window_id] = nil
 		end
 	end
 end
@@ -253,12 +302,16 @@ end)
 rex.on("block_closed", function(_, ev)
 	local id = ev.block_id
 	if owners[id] then
-		local pane = claude_panes[owners[id]]
-		if pane then
-			pane.sidecar = nil
-		end
+		local window_id = owners[id]
+		local tab = tabs[window_id]
 		owners[id] = nil
+		if tab then
+			tab.sidecar = false
+			if tab.agents <= 0 then
+				tabs[window_id] = nil
+			end
+		end
 	elseif claude_panes[id] then
-		close(id)
+		claude_stopped(id)
 	end
 end)

@@ -257,11 +257,11 @@
 
 **Depends on:** Task 7
 
-- [ ] open one sidecar per tab when its first agent pane appears: on the right, full height, labelled `Sidecar: <tab>`, using a copy of the crab pond's `tab_root` retry. Floats don't open one. Close it when the last agent pane goes.
-- [ ] change `settings.split`, `owner`, `sidecar_of` and `sidecar_for` to work per tab. Pass the panel `window=<id>`.
-- [ ] have the panel pick the tab's first agent pane for now (selection comes in Task 9). Never open a second sidecar for a tab, including after a watcher restart.
-- [ ] write tests: two agents give one sidecar; it closes after the last; a float doesn't open one; no doubling after a restart; the panel accepts `window=`
-- [ ] run tests - must pass
+- [x] open one sidecar per tab when its first agent pane appears: on the right, full height, labelled `Sidecar: <tab>`, using a copy of the crab pond's `tab_root` retry. Floats don't open one. Close it when the last agent pane goes.
+- [x] change `settings.split`, `owner`, `sidecar_of` and `sidecar_for` to work per tab. Pass the panel `window=<id>`.
+- [x] have the panel pick the tab's first agent pane for now (selection comes in Task 9). Never open a second sidecar for a tab, including after a watcher restart.
+- [x] write tests: two agents give one sidecar; it closes after the last; a float doesn't open one; no doubling after a restart; the panel accepts `window=`
+- [x] run tests - must pass
 
 ### Task 9: Sidecar members and the selected agent
 

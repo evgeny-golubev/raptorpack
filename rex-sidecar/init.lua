@@ -1,4 +1,4 @@
--- Starts watcher.lua, which opens a sidecar pane beside each Claude Code pane,
+-- Starts watcher.lua, which opens a sidecar pane in each tab with an agent,
 -- on every config load. The server runs this file at start and only accepts
 -- connections once it is done, so the retries cover a server that isn't
 -- listening yet.
@@ -107,10 +107,9 @@ local function current_window(ctx)
 	return window
 end
 
--- Sidecar panes: the watcher opens them beside new agents and takes on the
--- ones this action opens, so they still close with their agent.
-local is_sidecar = settings.is_sidecar
-
+-- Sidecar panes, one per tab: the watcher opens them for new agents and takes
+-- on the ones this action opens, so they still close with the tab's last
+-- agent.
 local function close_block(ctx, block_id)
 	local _, err = rex.call("block.close", { session_id = ctx.session_id, block_id = block_id })
 	if err ~= nil then
@@ -118,62 +117,39 @@ local function close_block(ctx, block_id)
 	end
 end
 
-local function open_sidecar(ctx, agent)
+local function open_sidecar(ctx, window, agent)
 	local process = rex.block.call(terminal, "process", { session_id = ctx.session_id, block_id = agent })
 	local cwd = process and process.foreground and process.foreground.cwd or home
 	local git = rex.exec({ "git", "-C", cwd, "rev-parse", "--show-toplevel" }, { timeout = 5 })
 	local root = git and git.ok and (git.stdout:gsub("%s+$", "")) or cwd
-	local r, err = rex.call("session.new_split", settings.split(ctx.session_id, agent, root, rex_binary, base .. "panel.lua", terminal))
+	local anchor = settings.tab_root(window)
+	if not anchor then
+		error("Sidecar: no panes in this tab", 0)
+	end
+	local args = settings.split(ctx.session_id, anchor, window.window_id, settings.tab_name(window, root), root, rex_binary, base .. "panel.lua", terminal)
+	local r, err = rex.call("session.new_split", args)
 	if not r then
 		error("Sidecar: " .. tostring(err), 0)
 	end
 end
 
---- Hides the focused sidecar pane, or else shows or hides the sidecar pane of
---- the focused agent, or of the first agent in the tab.
+--- Shows or hides the sidecar pane of the tab.
 rex.action({
 	name = "rex_sidecar_toggle",
 	title = "Toggle Sidecar Pane",
 	category = "Claude Code",
 	run = function(ctx)
 		local window = current_window(ctx)
-		local labels, tiled, layout, sidecars = {}, {}, nil, {}
-		for _, l in ipairs(window.layers or {}) do
-			for _, b in ipairs(l.blocks or {}) do
-				labels[b.block_id] = b.label
-				tiled[b.block_id] = l.kind == "tiled"
-				if is_sidecar(b.label) then
-					sidecars[#sidecars + 1] = b.block_id
-				end
-			end
-			if l.kind == "tiled" then
-				layout = l.layout
-			end
-		end
-		if ctx.block_id and is_sidecar(labels[ctx.block_id]) then
-			close_block(ctx, ctx.block_id)
-			return "hidden"
-		end
-		-- Agents in floats are Hub runs, which share their parent's sidecar.
-		local focused = tiled[ctx.block_id] and ctx.block_id or nil
-		local agent = tab_claude({ session_id = ctx.session_id, block_id = focused }, window)
-		if not agent then
-			error("Sidecar: no coding agent in this tab", 0)
-		end
-		local function process(id)
-			return rex.block.call(terminal, "process", { session_id = ctx.session_id, block_id = id })
-		end
-		local shown = settings.sidecar_for(layout, agent, sidecars, function(id)
-			local p = process(id)
-			return settings.owner(agents.util.args(p and p.foreground and p.foreground.pid))
-		end, function(id)
-			return id == agent or agents.in_process(process(id)) ~= nil
-		end)
+		local shown = settings.sidecar_in(window)
 		if shown then
 			close_block(ctx, shown)
 			return "hidden"
 		end
-		open_sidecar(ctx, agent)
+		local agent = tab_claude({ session_id = ctx.session_id }, window)
+		if not agent then
+			error("Sidecar: no coding agent in this tab", 0)
+		end
+		open_sidecar(ctx, window, agent)
 		return "shown"
 	end,
 })

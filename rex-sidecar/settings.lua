@@ -1,4 +1,4 @@
--- The extension's settings.json, and how a sidecar pane sits beside its agent.
+-- The extension's settings.json, and how a sidecar pane sits in its tab.
 local M = {}
 
 local function read_json(path)
@@ -128,15 +128,72 @@ function M.is_sidecar(label)
 	return label ~= nil and label:sub(1, #M.label_prefix) == M.label_prefix
 end
 
---- The share of the split the agent pane keeps.
+--- The share of the tab the agent panes keep.
 M.ratio = 0.7
 
+--- The window in a `session.view` result.
+function M.window(view, window_id)
+	for _, w in ipairs(view and view.windows or {}) do
+		if w.window_id == window_id then
+			return w
+		end
+	end
+end
+
+--- The window whose tiled layout holds `block_id`, or nil for a float (a Hub
+--- run, which shares its tab's sidecar) or an unknown block.
+function M.tab_of(view, block_id)
+	for _, w in ipairs(view and view.windows or {}) do
+		for _, l in ipairs(w.layers or {}) do
+			if l.kind == "tiled" then
+				for _, b in ipairs(l.blocks or {}) do
+					if b.block_id == block_id then
+						return w
+					end
+				end
+			end
+		end
+	end
+end
+
+--- The split or block at the top of a tab's tiled layout, so the sidecar
+--- pane spans the whole tab.
+function M.tab_root(window)
+	for _, l in ipairs(window and window.layers or {}) do
+		if l.kind == "tiled" and l.layout then
+			return l.layout.split and l.layout.split.split_id or l.layout.block_id
+		end
+	end
+end
+
+--- The tab's name for the sidecar's label: the name it was given, or else the
+--- folder's name. An unnamed tab is labelled "Window <hex>".
+function M.tab_name(window, root)
+	local label = window and window.label
+	if label and label ~= "" and not label:match("^Window %x+$") then
+		return label
+	end
+	return root:match("[^/]+$") or root
+end
+
+--- The tab's sidecar pane, or nil.
+function M.sidecar_in(window)
+	for _, l in ipairs(window and window.layers or {}) do
+		for _, b in ipairs(l.blocks or {}) do
+			if M.is_sidecar(b.label) then
+				return b.block_id
+			end
+		end
+	end
+end
+
 --- The `session.new_split` arguments that open a sidecar pane running
---- `panel` to the right of the agent pane `agent`, in `root`.
-function M.split(session_id, agent, root, rex_binary, panel, terminal)
+--- `panel` for the tab `window_id`, right of `anchor` (the tab's root), in
+--- `root`.
+function M.split(session_id, anchor, window_id, name, root, rex_binary, panel, terminal)
 	return {
 		session_id = session_id,
-		anchor_id = agent,
+		anchor_id = anchor,
 		direction = "horizontal",
 		side = "after",
 		ratio = M.ratio,
@@ -144,9 +201,9 @@ function M.split(session_id, agent, root, rex_binary, panel, terminal)
 		layout = {
 			block = {
 				flavor = terminal .. ".shell",
-				label = M.label_prefix .. (root:match("[^/]+$") or root),
+				label = M.label_prefix .. name,
 				options = {
-					command = { rex_binary, "--autostart=false", "do", panel, "claude=" .. agent, "cwd=" .. root },
+					command = { rex_binary, "--autostart=false", "do", panel, "window=" .. window_id, "cwd=" .. root },
 					shell = "none",
 					cwd = root,
 				},
@@ -155,85 +212,10 @@ function M.split(session_id, agent, root, rex_binary, panel, terminal)
 	}
 end
 
---- The agent pane a sidecar pane was opened for, from the `claude=` argument
---- on its command line (see `split`), or nil.
+--- The tab a sidecar pane was opened for, from the `window=` argument on its
+--- command line (see `split`), or nil.
 function M.owner(args)
-	return args and args:match("%sclaude=(%S+)")
-end
-
-local function first_leaf(node)
-	if node and node.split then
-		return first_leaf(node.split.before)
-	end
-	return node and node.block_id
-end
-
---- The sidecar pane of `agent` in a layout, or nil: the first pane after
---- the nearest split that has the agent before it, when `is_sidecar` says
---- it is one. Either pane may have been split again since it opened. When
---- `is_agent` finds another agent before `agent` on that side, the sidecar
---- is that agent's.
-function M.sidecar_of(node, agent, is_sidecar, is_agent)
-	local found
-	local function first_agent(n)
-		if not n then
-			return nil
-		end
-		if not n.split then
-			return is_agent(n.block_id) and n.block_id or nil
-		end
-		return first_agent(n.split.before) or first_agent(n.split.after)
-	end
-	local function walk(n)
-		if not n then
-			return false
-		end
-		if not n.split then
-			return n.block_id == agent
-		end
-		if walk(n.split.before) then
-			local first = found == nil and first_agent(n.split.before) == agent and first_leaf(n.split.after)
-			if first and is_sidecar(first) then
-				found = first
-			end
-			return true
-		end
-		return walk(n.split.after)
-	end
-	walk(node)
-	return found
-end
-
---- The sidecar pane of `agent` among `sidecars`: the one opened for it, by
---- `owner_of`, or else one `sidecar_of` finds among those whose owner can't
---- be read.
-function M.sidecar_for(node, agent, sidecars, owner_of, is_agent)
-	local unread = {}
-	for _, id in ipairs(sidecars) do
-		local owner = owner_of(id)
-		if owner == agent then
-			return id
-		end
-		unread[id] = owner == nil
-	end
-	return M.sidecar_of(node, agent, function(id)
-		return unread[id] == true
-	end, is_agent)
-end
-
---- The block in the same split as `block_id`, when `block_id` is that split's
---- `side` ("before" or "after") and the other side is a single block.
---- `node` is a layer's layout from `session.view`.
-function M.beside(node, block_id, side)
-	local split = node and node.split
-	if not split then
-		return nil
-	end
-	local other = side == "before" and split.after or split.before
-	if split[side] and split[side].block_id == block_id then
-		return other and other.block_id
-	end
-	return M.beside(split.before, block_id, side) or M.beside(split.after, block_id, side)
+	return args and args:match("%swindow=(%S+)")
 end
 
 return M

@@ -9,18 +9,20 @@ local function equal(actual, expected, what)
 	end
 end
 
-local function terminal(id, label)
-	return { block_id = id, label = label, creator_name = "com.superlogical.terminal", placement = "placed" }
+--- A pane in a tab; `float` puts it in a floating layer, as Hub runs are.
+local function terminal(id, label, window, float)
+	return { block_id = id, label = label, creator_name = "com.superlogical.terminal", placement = "placed", window_id = window or "window:1", float = float }
 end
 
-local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err, layout
+local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err, split_err
 
 local function reset()
 	clients, splits, closed, handlers, timers, stopped, next_id, resized = {}, {}, {}, {}, {}, false, 0, {}
-	calls, disown_err, layout = {}, nil, nil
+	calls, disown_err, split_err = {}, nil, nil
 	blocks = {
 		terminal("block:1", "shell"),
 		terminal("block:2", "shell"),
+		terminal("block:3", "shell", "window:2"),
 		terminal("block:8", "Sidecar: old"),
 		terminal("block:9", "Changes: renamed"),
 	}
@@ -30,19 +32,37 @@ local function reset()
 	}
 end
 
+--- Adds a pane, or moves one to another tab or layer.
+local function pane(id, window, float, label)
+	for i, b in ipairs(blocks) do
+		if b.block_id == id then
+			table.remove(blocks, i)
+			break
+		end
+	end
+	table.insert(blocks, terminal(id, label or "shell", window, float))
+end
+
+--- `session.view` from `blocks`: tab 1 is named "work", tab 2 isn't.
+local function view()
+	local windows = {}
+	for _, id in ipairs({ "window:1", "window:2" }) do
+		local tiled, floating = { kind = "tiled", layout = { split = { split_id = "split:" .. id } }, blocks = {} }, { kind = "floating", blocks = {} }
+		for _, b in ipairs(blocks) do
+			if b.window_id == id then
+				table.insert(b.float and floating.blocks or tiled.blocks, { block_id = b.block_id, label = b.label })
+			end
+		end
+		windows[#windows + 1] = { window_id = id, label = id == "window:1" and "work" or "Window 2b", layers = { tiled, floating } }
+	end
+	return { windows = windows }
+end
+
 
 -- settings.json in a throwaway folder, never the real one.
 local test_base = real.exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "") .. "/"
 REX_SIDECAR_TEST_BASE = test_base
 local S = dofile(dir .. "settings.lua")
-
---- A layout node: a block, or a split of two nodes.
-local function leaf(id)
-	return { block_id = id }
-end
-local function split_of(before, after)
-	return { split = { direction = "horizontal", before = before, after = after } }
-end
 
 local function run()
 	local ok, err = pcall(assert(loadfile(dir .. "watcher.lua")))
@@ -61,9 +81,9 @@ local function foreground(block_id, argv0, cwd, ancestors)
 end
 
 --- A pane "Toggle Sidecar Pane" opened, as the watcher hears of it.
-local function created(block_id, label)
+local function created(block_id, label, window)
 	if label then
-		table.insert(blocks, terminal(block_id, label))
+		pane(block_id, window, false, label)
 	end
 	emit("block_created", nil, { block_id = block_id })
 end
@@ -81,6 +101,14 @@ local function fire()
 	end
 end
 
+--- Command lines by process ID, as `ps` prints them.
+local command_lines = {
+	["2700"] = "rex do /p/panel.lua window=window:1 cwd=/src/app",
+	["2701"] = "rex do /p/panel.lua window=window:1 cwd=/src/app",
+	["2800"] = "rex do /p/panel.lua claude=block:1 cwd=/src/app",
+	["2900"] = "rex do /p/panel.lua window=window:2 cwd=/src/app",
+}
+
 rex = {
 	call = function(method, params)
 		calls[#calls + 1] = { method = method, params = params }
@@ -93,8 +121,13 @@ rex = {
 		elseif method == "session.list_blocks" then
 			return { blocks = blocks }
 		elseif method == "session.view" then
-			return { windows = { { layers = { { kind = "tiled", layout = layout } } } } }
+			return view()
 		elseif method == "session.new_split" then
+			if split_err then
+				local e = split_err
+				split_err = nil
+				return nil, e
+			end
 			next_id = next_id + 1
 			table.insert(splits, params)
 			return { block_ids = { "block:sidecar" .. next_id } }
@@ -119,7 +152,8 @@ rex = {
 	},
 	exec = function(argv)
 		if argv[1] == "/bin/ps" then
-			return { ok = true, stdout = argv[#argv] == "2700" and "rex do /p/panel.lua claude=block:5 cwd=/src/app\n" or "" }
+			local line = command_lines[argv[#argv]]
+			return { ok = true, stdout = line and line .. "\n" or "" }
 		end
 		local cwd = argv[3]
 		if cwd:match("^/src/app") then
@@ -143,24 +177,25 @@ rex = {
 }
 
 local ok, err = pcall(function()
-	-- At start, closes stale sidecar panes and opens one beside a running Claude.
+	-- At start, closes sidecar panes it can't place and opens one on the right
+	-- of a tab with an agent.
 	reset()
 	run()
-	equal(closed[1], "block:8", "stale pane closed")
+	equal(closed[1], "block:8", "pane naming no tab closed")
 	equal(closed[2], "block:9", "pane from before the rename closed")
 	equal(#splits, 1, "panes opened at start")
 	local split = splits[1]
-	equal(split.anchor_id, "block:1", "anchor")
+	equal(split.anchor_id, "split:window:1", "anchored at the tab's root, full height")
 	equal(split.direction, "horizontal", "direction")
 	equal(split.side, "after", "side")
 	equal(split.ratio, 0.7, "ratio")
 	equal(split.focus, false, "focus")
-	equal(split.layout.block.label, "Sidecar: app", "label")
+	equal(split.layout.block.label, "Sidecar: work", "labelled with the tab")
 	equal(split.layout.block.options.cwd, "/src/app", "cwd is the repository root")
 	local command = split.layout.block.options.command
 	equal(command[3], "do", "viewer runs with rex do")
 	equal(command[4], dir .. "panel.lua", "viewer")
-	equal(command[5], "claude=block:1", "viewer's Claude pane")
+	equal(command[5], "window=window:1", "viewer's tab")
 	equal(command[6], "cwd=/src/app", "viewer's repository")
 	local disown
 	for i, c in ipairs(calls) do
@@ -173,7 +208,7 @@ local ok, err = pcall(function()
 	equal(#disown.params.block_ids, 1, "only the new pane")
 	equal(disown.params.block_ids[1], "block:sidecar1", "the new pane")
 	fire()
-	equal(resized[1].before_block_id, "block:1", "resized left")
+	equal(resized[1].before_block_id, "block:1", "resized beside the agent")
 	equal(resized[1].after_block_id, "block:sidecar1", "resized right")
 	equal(resized[1].ratio, 0.7, "resized ratio")
 
@@ -184,55 +219,72 @@ local ok, err = pcall(function()
 	equal(#splits, 1, "panes after repeated events")
 	equal(#closed, 2, "closed while Claude runs")
 
-	-- Claude exiting closes its pane.
+	-- A second agent in the tab shares its pane, which closes after the last.
+	foreground("block:2", "codex", "/src/app")
+	equal(#splits, 1, "two agents, one sidecar")
 	foreground("block:1", "-zsh", "/src/app", { { argv0 = "login" } })
-	equal(closed[3], "block:sidecar1", "pane closed on exit")
+	equal(#closed, 2, "kept while an agent runs in the tab")
+	foreground("block:2", "-zsh", "/src/app")
+	equal(closed[3], "block:sidecar1", "closed after the tab's last agent")
 
-	-- Claude outside a repository gets a pane in its own directory.
-	foreground("block:2", "/usr/local/bin/claude", "/tmp")
+	-- An agent in a float (a Hub run) doesn't open one.
+	pane("block:5", "window:1", true)
+	foreground("block:5", "claude", "/src/app")
+	equal(#splits, 1, "no pane for a float")
+	foreground("block:5", "-zsh", "/src/app")
+
+	-- An agent outside a repository, in a tab without a label, gets a pane
+	-- named after its directory; closing the agent pane closes it.
+	foreground("block:3", "/usr/local/bin/claude", "/tmp")
 	equal(#splits, 2, "pane outside a repository")
+	equal(splits[2].anchor_id, "split:window:2", "in its own tab")
 	equal(splits[2].layout.block.label, "Sidecar: tmp", "label outside a repository")
+	equal(splits[2].layout.block.options.command[5], "window=window:2", "its tab")
 	equal(splits[2].layout.block.options.command[6], "cwd=/tmp", "directory outside a repository")
-	user_closes("block:2")
+	user_closes("block:3")
+	equal(closed[4], "block:sidecar2", "pane closed with the agent pane")
 
-	-- A pane the user closes stays closed until Claude starts again.
+	-- A pane the user closes stays closed until the tab's agents are gone.
 	foreground("block:1", "claude", "/src/app")
 	equal(#splits, 3, "pane for a new Claude")
 	user_closes("block:sidecar3")
-	foreground("block:1", "claude", "/src/app")
+	foreground("block:2", "claude", "/src/app")
 	equal(#splits, 3, "reopened after the user closed it")
 	foreground("block:1", "-zsh", "/src/app")
+	foreground("block:2", "-zsh", "/src/app")
 	equal(#closed, 4, "closed a pane that is already gone")
 	foreground("block:1", "claude", "/src/app")
 	equal(#splits, 4, "pane for the next Claude")
-
-	-- Closing the Claude pane closes its sidecar pane.
-	user_closes("block:1")
-	equal(closed[5], "block:sidecar4", "pane closed with its Claude pane")
+	foreground("block:1", "-zsh", "/src/app")
+	equal(closed[5], "block:sidecar4", "closed on exit")
 
 	-- A pane whose login shell execs Claude is found by the recheck, once,
 	-- however its name is cased.
 	fire()
 	equal(#timers, 0, "rechecks before")
-	processes["block:3"] = { foreground = { argv0 = "Claude", cwd = "/src/app" } }
-	foreground("block:3", "/bin/zsh", "/src/app")
+	pane("block:6", "window:2")
+	processes["block:6"] = { foreground = { argv0 = "Claude", cwd = "/src/app" } }
+	foreground("block:6", "/bin/zsh", "/src/app")
 	equal(#splits, 4, "pane before the recheck")
 	fire()
 	equal(#splits, 5, "pane after the recheck")
-	equal(splits[5].anchor_id, "block:3", "rechecked anchor")
-	processes["block:3"] = { foreground = { argv0 = "-zsh", cwd = "/src/app" } }
-	foreground("block:3", "-zsh", "/src/app")
+	processes["block:6"] = { foreground = { argv0 = "-zsh", cwd = "/src/app" } }
+	foreground("block:6", "-zsh", "/src/app")
 	equal(closed[6], "block:sidecar5", "rechecked pane closed")
 	fire()
 	fire()
 	equal(#timers, 0, "rechecks repeat")
 
-	-- Codex gets a pane the same way, and loses it on exit.
-	foreground("block:4", "/opt/homebrew/bin/codex", "/src/app")
-	equal(#splits, 6, "pane for Codex")
-	equal(splits[6].anchor_id, "block:4", "beside Codex")
-	foreground("block:4", "-zsh", "/src/app")
-	equal(closed[7], "block:sidecar6", "pane closed when Codex exits")
+	-- A split whose anchor the crab pane just replaced is tried again once.
+	split_err = "not_found: split"
+	foreground("block:1", "claude", "/src/app")
+	equal(#splits, 5, "nothing opened on not_found")
+	fire()
+	equal(#splits, 6, "opened on the retry")
+	equal(splits[6].anchor_id, "split:window:1", "the retry anchors at the tab's root")
+	fire()
+	foreground("block:1", "-zsh", "/src/app")
+	equal(closed[7], "block:sidecar6", "the retried pane closes with the agent")
 
 	-- A failed hand-over is logged, and the pane stays.
 	local logged = {}
@@ -241,12 +293,32 @@ local ok, err = pcall(function()
 		logged[#logged + 1] = level .. ": " .. msg
 	end
 	disown_err = "bad_request"
-	foreground("block:5", "claude", "/src/app")
+	foreground("block:1", "claude", "/src/app")
 	rex.log = log
 	equal(#splits, 7, "pane opened although the hand-over failed")
 	equal(logged[1], "warn: handing a sidecar pane to the app: bad_request", "failed hand-over logged")
-	foreground("block:5", "-zsh", "/src/app")
+	foreground("block:1", "-zsh", "/src/app")
 	equal(closed[8], "block:sidecar7", "that pane still closes with its agent")
+
+	-- After a restart, the tab's own pane is kept and not doubled; a second
+	-- one, one opened per agent before, and one in a tab without an agent go.
+	reset()
+	blocks[4] = terminal("block:8", "Sidecar: work")
+	pane("block:10", "window:1", false, "Sidecar: work")
+	pane("block:11", "window:1", false, "Sidecar: app")
+	pane("block:12", "window:2", false, "Sidecar: tmp")
+	processes["block:8"] = { foreground = { pid = 2700 } }
+	processes["block:10"] = { foreground = { pid = 2701 } }
+	processes["block:11"] = { foreground = { pid = 2800 } }
+	processes["block:12"] = { foreground = { pid = 2900 } }
+	run()
+	equal(#splits, 0, "no second pane after a restart")
+	equal(table.concat(closed, " "), "block:9 block:10 block:11 block:12", "the extra panes closed")
+	foreground("block:2", "claude", "/src/app")
+	equal(#splits, 0, "still one with a second agent")
+	foreground("block:1", "-zsh", "/src/app")
+	foreground("block:2", "-zsh", "/src/app")
+	equal(closed[5], "block:8", "the kept pane closes after the tab's last agent")
 
 	-- A second copy quits.
 	reset()
@@ -273,27 +345,27 @@ local ok, err = pcall(function()
 	S.set_tree(test_base, true)
 	equal(S.tree(test_base), true, "tree saved")
 
-	-- Auto-show off: Claude gets no pane until asked for one.
+	-- Auto-show off: a tab gets no pane until asked for one.
 	S.set_auto_show(test_base, false)
 	reset()
 	run()
 	equal(#splits, 0, "no pane with auto-show off")
 
 	-- A pane the toggle action opened is taken on and sized.
-	layout = split_of(leaf("block:1"), leaf("block:20"))
-	created("block:20", "Sidecar: app")
+	created("block:20", "Sidecar: work")
 	fire()
-	equal(resized[1] and resized[1].before_block_id, "block:1", "adopted pane sized beside its agent")
+	equal(resized[1] and resized[1].before_block_id, "block:1", "adopted pane sized beside the tab's agent")
 	equal(resized[1].after_block_id, "block:20", "the adopted pane")
 	equal(#closed, 2, "adopted pane kept")
 
-	-- A second one for the same agent is closed.
-	layout = split_of(split_of(leaf("block:1"), leaf("block:21")), leaf("block:20"))
-	created("block:21", "Sidecar: app")
+	-- A second one in the tab is closed; one in another tab or a non-sidecar
+	-- pane is left alone.
+	created("block:21", "Sidecar: work")
 	equal(closed[3], "block:21", "duplicate closed")
+	created("block:2")
+	equal(#closed, 3, "nothing closed for other panes")
 
-	-- The adopted pane closes when its agent exits.
-	layout = split_of(leaf("block:1"), leaf("block:20"))
+	-- The adopted pane closes when the tab's last agent exits.
 	foreground("block:1", "-zsh", "/src/app")
 	equal(closed[4], "block:20", "adopted pane closed on agent exit")
 
@@ -301,93 +373,47 @@ local ok, err = pcall(function()
 	-- that one closes with the agent.
 	foreground("block:1", "claude", "/src/app")
 	equal(#splits, 0, "still no pane with auto-show off")
-	layout = split_of(leaf("block:1"), leaf("block:22"))
-	created("block:22", "Sidecar: app")
+	created("block:22", "Sidecar: work")
 	user_closes("block:22")
-	layout = split_of(leaf("block:1"), leaf("block:23"))
-	created("block:23", "Sidecar: app")
+	created("block:23", "Sidecar: work")
 	equal(#closed, 4, "not taken for a duplicate after a manual close")
 	foreground("block:1", "-zsh", "/src/app")
 	equal(#closed, 5, "one pane closed on exit")
 	equal(closed[5], "block:23", "the pane shown last")
-
-	-- An agent the watcher didn't know yet gets its pane closed on exit too.
-	layout = split_of(leaf("block:7"), leaf("block:24"))
-	created("block:24", "Sidecar: app")
-	foreground("block:7", "-zsh", "/src/app")
-	equal(closed[6], "block:24", "pane of an agent seen first through its sidecar")
-
-	-- Other new panes, and a sidecar with no pane before it, are left alone.
-	created("block:2")
-	layout = leaf("block:26")
-	created("block:26", "Sidecar: app")
-	equal(#closed, 6, "nothing closed for other panes")
-
-	-- A sidecar is its command line's agent's, even beside another agent.
-	processes["block:27"] = { foreground = { pid = 2700 } }
-	layout = split_of(leaf("block:1"), leaf("block:27"))
-	created("block:27", "Sidecar: app")
-	foreground("block:5", "-zsh", "/src/app")
-	equal(closed[7], "block:27", "closed with the agent its command line names")
 
 	-- The watcher's own panes aren't taken twice or closed as duplicates.
 	S.set_auto_show(test_base, true)
 	reset()
 	run()
 	equal(#splits, 1, "own pane opened")
-	layout = split_of(leaf("block:1"), leaf("block:sidecar1"))
-	created("block:sidecar1", "Sidecar: app")
+	created("block:sidecar1", "Sidecar: work")
 	equal(#closed, 2, "own pane kept")
 	foreground("block:1", "-zsh", "/src/app")
 	equal(closed[3], "block:sidecar1", "own pane closed on exit")
 
-	-- The split helper finds either side of a split, at any depth.
-	local tree = split_of(leaf("a"), split_of(leaf("b"), split_of(leaf("c"), leaf("d"))))
-	equal(S.beside(tree, "b", "before"), nil, "the other side is a split")
-	equal(S.beside(tree, "c", "before"), "d", "after a block")
-	equal(S.beside(tree, "d", "after"), "c", "before a block")
-	equal(S.beside(tree, "a", "after"), nil, "wrong side")
-	equal(S.beside(leaf("a"), "a", "after"), nil, "no split")
-	equal(S.beside(nil, "a", "after"), nil, "no layout")
-
-	-- The toggle finds an agent's sidecar after either pane was split again.
-	local function side(id)
-		return id:sub(1, 1) == "s"
-	end
-	local function agent(id)
-		return id == "a" or id == "b"
-	end
-	equal(S.sidecar_of(split_of(leaf("a"), leaf("sa")), "a", side, agent), "sa", "beside the agent")
-	equal(S.sidecar_of(split_of(split_of(leaf("a"), leaf("t")), leaf("sa")), "a", side, agent), "sa", "agent pane split")
-	equal(S.sidecar_of(split_of(leaf("a"), split_of(leaf("sa"), leaf("t"))), "a", side, agent), "sa", "sidecar pane split")
-	equal(S.sidecar_of(split_of(leaf("a"), split_of(leaf("b"), leaf("sb"))), "a", side, agent), nil, "another agent's sidecar")
-	equal(S.sidecar_of(split_of(leaf("a"), split_of(leaf("b"), leaf("sb"))), "b", side, agent), "sb", "the other agent's own")
-	equal(S.sidecar_of(split_of(leaf("sa"), leaf("a")), "a", side, agent), nil, "not before the agent")
-	local resplit = split_of(split_of(leaf("a"), leaf("b")), leaf("sa"))
-	equal(S.sidecar_of(resplit, "b", side, agent), nil, "an agent split off another keeps off its sidecar")
-	equal(S.sidecar_of(resplit, "a", side, agent), "sa", "while that agent still finds it")
-	equal(S.sidecar_of(nil, "a", side, agent), nil, "no layout to look in")
-	local args = S.split("s1", "block:1", "/src/app", "/bin/rex", "/p/panel.lua", "term")
-	equal(args.anchor_id .. " " .. args.layout.block.label .. " " .. args.ratio, "block:1 Sidecar: app 0.7", "the split")
-	equal(table.concat(args.layout.block.options.command, " "), "/bin/rex --autostart=false do /p/panel.lua claude=block:1 cwd=/src/app", "its command")
-	equal(S.owner("/usr/bin/login -flp me /bin/bash -c x rex-login " .. table.concat(args.layout.block.options.command, " ")), "block:1", "owner from its command line")
-	equal(S.owner("-zsh"), nil, "no owner on another command line")
+	-- Per-tab helpers on a view.
+	reset()
+	pane("block:5", "window:1", true)
+	pane("block:20", "window:2", false, "Sidecar: tmp")
+	local v = view()
+	equal(S.tab_of(v, "block:1").window_id, "window:1", "a tiled pane's tab")
+	equal(S.tab_of(v, "block:5"), nil, "a float has no tab here")
+	equal(S.tab_of(v, "block:99"), nil, "an unknown pane")
+	equal(S.tab_root(S.window(v, "window:2")), "split:window:2", "the tab's root split")
+	equal(S.tab_root({ layers = { { kind = "tiled", layout = { block_id = "b" } } } }), "b", "a tab of one pane")
+	equal(S.tab_root(nil), nil, "no tab")
+	equal(S.tab_name(S.window(v, "window:1"), "/src/app"), "work", "the tab's label")
+	equal(S.tab_name(S.window(v, "window:2"), "/src/app"), "app", "the folder without one")
+	equal(S.tab_name(nil, "/src/app"), "app", "the folder without a tab")
+	equal(S.sidecar_in(S.window(v, "window:1")), "block:8", "tab 1's sidecar")
+	equal(S.sidecar_in({ layers = { { kind = "tiled", blocks = { { block_id = "b", label = "shell" } } } } }), nil, "a tab without one")
+	equal(S.sidecar_in(S.window(v, "window:2")), "block:20", "tab 2's sidecar")
+	local args = S.split("s1", "split:1", "window:1", "work", "/src/app", "/bin/rex", "/p/panel.lua", "term")
+	equal(args.anchor_id .. " " .. args.layout.block.label .. " " .. args.ratio, "split:1 Sidecar: work 0.7", "the split")
+	equal(table.concat(args.layout.block.options.command, " "), "/bin/rex --autostart=false do /p/panel.lua window=window:1 cwd=/src/app", "its command")
+	equal(S.owner("/usr/bin/login -flp me /bin/bash -c x rex-login " .. table.concat(args.layout.block.options.command, " ")), "window:1", "owner from its command line")
+	equal(S.owner("rex do /p/panel.lua claude=block:1"), nil, "no owner for a per-agent pane")
 	equal(S.owner(nil), nil, "no command line")
-
-	-- A sidecar whose command line names its agent belongs to that agent,
-	-- whichever side another agent was split on.
-	local owners = { sa = "a" }
-	local function owner_of(id)
-		return owners[id]
-	end
-	for _, tree in ipairs({ split_of(split_of(leaf("b"), leaf("a")), leaf("sa")), split_of(split_of(leaf("a"), leaf("b")), leaf("sa")) }) do
-		equal(S.sidecar_for(tree, "a", { "sa" }, owner_of, agent), "sa", "the owner's sidecar")
-		equal(S.sidecar_for(tree, "b", { "sa" }, owner_of, agent), nil, "not the other agent's")
-	end
-	equal(S.sidecar_for(split_of(leaf("b"), split_of(leaf("sa"), leaf("a"))), "a", { "sa" }, owner_of, agent), "sa", "the owner's, anywhere")
-	equal(S.sidecar_for(split_of(leaf("a"), leaf("sx")), "a", { "sx" }, owner_of, agent), "sx", "the layout's, when the owner can't be read")
-	owners.sx = "b"
-	equal(S.sidecar_for(split_of(leaf("a"), leaf("sx")), "a", { "sx" }, owner_of, agent), nil, "never another agent's beside it")
 end)
 rex = real
 real.exec({ "rm", "-rf", test_base })
@@ -426,6 +452,37 @@ REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = nil, nil
 P.panel.block_id, P.panel.cols, P.panel.rows = nil, 80, 24
 P.load_plugins(dir .. "tabs/")
 local C = P.plugins.Changes.tab
+
+-- The panel takes its tab as `window=`, and shows the tab's first tiled agent
+-- pane, never a float's or its own.
+do
+	local args = rex.args
+	rex.args = { window = "window:7", cwd = "/src/app" }
+	REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = true, panel_base
+	local P2 = dofile(dir .. "panel.lua")
+	REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = nil, nil
+	rex.args = args
+	equal(P2.panel.window, "window:7", "the panel's tab")
+	equal(P2.panel.claude, nil, "no agent pane fixed")
+	equal(P2.panel.root, "/src/app", "its folder")
+	local view = { windows = {
+		{ window_id = "window:1", layers = { { kind = "tiled", blocks = { { block_id = "x" } } } } },
+		{ window_id = "window:7", layers = {
+			{ kind = "floating", blocks = { { block_id = "hub" } } },
+			{ kind = "tiled", blocks = { { block_id = "self", label = "Sidecar: work" }, { block_id = "shell" }, { block_id = "a" }, { block_id = "b" } } },
+		} },
+	} }
+	local agent = { foreground = { argv0 = "claude" } }
+	local procs = { x = agent, hub = agent, self = agent, a = agent, b = agent, shell = { foreground = { argv0 = "-zsh" } } }
+	local id, process = P.tab_agent(view, "window:7", "self", function(b)
+		return procs[b]
+	end)
+	equal(id, "a", "the tab's first agent pane")
+	equal(process, agent, "with its process")
+	equal(P.tab_agent(view, "window:9", "self", function(b)
+		return procs[b]
+	end), nil, "none in an unknown tab")
+end
 
 local function plain(lines)
 	return (table.concat(lines, "\n"):gsub("\27%[[%d;?]*%a", ""))
