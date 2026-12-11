@@ -155,7 +155,7 @@ end
 --- What a click at a 1-based column and row does, or nil.
 function V.hit(x, y)
 	local layout = V.layout
-	if not layout or y <= 2 then
+	if not layout or y <= 2 or y >= V.rows then
 		return nil
 	end
 	local action

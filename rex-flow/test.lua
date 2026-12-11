@@ -1463,6 +1463,9 @@ do
 	equal(V.hit(3, 1), nil, "the title bar does nothing")
 
 	equal(V.hit(3, 4), nil, "nor does the blank row under the counts")
+	local below = 40 - 2 - V.layout.pinned + V.layout.scroll
+	V.layout.actions[below] = V.layout.actions[below] or { kind = "space" }
+	equal(V.hit(3, 40), nil, "nor the footer, over the first line scrolled off below")
 
 	-- Keys come in as the terminal sends them: escape sequences for Shift+↑
 	-- and clicks, read byte by byte.
