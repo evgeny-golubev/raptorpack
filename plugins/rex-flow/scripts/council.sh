@@ -273,7 +273,7 @@ mirror_answers() {
 	chat_thread || return 0
 	mirror_rc=0
 	# A round may have no answers while a later one has.
-	for r in $(ls "$DIR" | sed -n 's/^.*-r\([0-9][0-9]*\)\.md$/\1/p' | sort -nu); do
+	for r in $(printf '%s\n' "$DIR"/*-r*.md | sed -n 's/^.*-r\([0-9][0-9]*\)\.md$/\1/p' | sort -nu); do
 		thread_read=false
 		for f in "$DIR"/*-r"$r".md; do
 			who=${f##*/}
