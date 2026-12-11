@@ -134,7 +134,7 @@ end
 
 local function view_of(session_id)
 	local r = rex.call("session.view", { session_id = session_id })
-	return r and (r.view or r) or {}
+	return r and (r.view or r)
 end
 
 --- When each pane last got a notice, for push.lua's cooldown.
@@ -202,8 +202,9 @@ local function deliver_ws(ws_id, ws, views, now)
 		if m then
 			pending = true
 			views[ws.session_id] = views[ws.session_id] or view_of(ws.session_id)
-			local pane = pane_of(ws.session_id, views[ws.session_id], member.block_id)
-			if P.decide(pane, now) == "push" then
+			-- Without a view the focused pane can't be told apart; a later pass tries again.
+			local view = views[ws.session_id]
+			if view and P.decide(pane_of(ws.session_id, view, member.block_id), now) == "push" then
 				local ok, err = type_line(ws.session_id, member.block_id, P.notice(m, member.name))
 				-- Typing sleeps, so focus may have moved; the next pane looks again.
 				views[ws.session_id] = nil
@@ -433,6 +434,11 @@ local function restore(run)
 			opener = m.block_id
 		end
 	end
+	local view = view_of(ws.session_id)
+	if not view then
+		-- Without it a docked partner would come back minimized; the next sync tries again.
+		return false
+	end
 	-- The wrapper records an exit once, so the old one goes first, and the
 	-- record says running before the agent can end.
 	os.remove(core.exit_path(hub_dir, run.id))
@@ -451,7 +457,7 @@ local function restore(run)
 		command = cmd,
 		cwd = cwd,
 		label = label,
-		anchor = R.anchor(view_of(ws.session_id), ws.window_id, opener),
+		anchor = R.anchor(view, ws.window_id, opener),
 	})
 	if not placed then
 		fail(run, err)

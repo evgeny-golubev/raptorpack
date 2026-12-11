@@ -1844,6 +1844,10 @@ local function load_watcher(clients, world)
 			elseif method == "session.attach" then
 				return {}
 			elseif method == "session.view" then
+				local err = world.view_error and world.view_error(params.session_id)
+				if err then
+					return nil, err
+				end
 				return world.views[params.session_id]
 			elseif method == "client.set_label" then
 				w.label = params.label
@@ -2520,6 +2524,21 @@ end
 pass()
 equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter", "one paste and Enter, even with a pass during the pause")
 equal(acked("claude-2"), 6, "acked")
+
+-- A failed session.view types nothing, as the pane may be the one in use.
+say("claude-1", { "claude-2" }, "task", "Not while unsure")
+world.views.s1.active_window_id = "w1"
+world.view_error = function()
+	return "busy"
+end
+pass()
+equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter", "a pane whose view failed isn't typed into")
+world.view_error = nil
+pass()
+equal(#w.inputs, 8, "nor when the view says it's focused")
+world.views.s1.active_window_id = "w9"
+pass()
+equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter b2:m7 b2:enter", "it's pushed once the view says it may be")
 P.cooldown = 10
 REX_FLOW_STATE_DIR = nil
 
@@ -2654,6 +2673,22 @@ REX_FLOW_STATE_DIR = nil
 	world.sessions[2] = { session_id = "s2", label = "late" }
 	world.views.s2 = { windows = { tab("w2", "web", { pane("c1") }) } }
 	world.procs.c1 = shell_proc
+	-- The sync's view works, the one for placing the partner fails.
+	local s2_views, layers_before = 0, #calls_of("session.new_layer")
+	world.view_error = function(session_id)
+		if session_id == "s2" then
+			s2_views = s2_views + 1
+			return s2_views == 2 and "busy" or nil
+		end
+	end
+	rex = w.rex
+	w.handlers.session_created({}, { session_id = "s2" })
+	table.remove(w.timers).fn()
+	rex = real_rex
+	equal(s2_views, 2, "the partner's tab view is asked for")
+	equal(#calls_of("session.new_layer"), layers_before, "a partner whose tab view failed isn't opened")
+	equal(restored("pa").instance_id .. " " .. restored("pa").status, "inst-0 running", "and waits, untouched")
+	world.view_error = nil
 	rex = w.rex
 	w.handlers.session_created({}, { session_id = "s2" })
 	table.remove(w.timers).fn()
