@@ -438,11 +438,11 @@
 
 **Depends on:** Task 18
 
-- [ ] while partners run, save their conversation id and transcript through the adapter's `resume_argv` onto the run record
-- [ ] on watcher start, once the workspaces are matched, restore partners from an older server instance that aren't `user_closed`, even when the wrapper wrote `stopped` on shutdown. Reopen them minimized or docked as before, with `resume_argv`, or fresh with their task when it's nil, keeping the run id and chat name.
-- [ ] log failures to `rex-flow.log`, and mark the run `failed` with the reason
-- [ ] write tests: a shutdown with an old `stopped` marker is restored; a user close isn't; docked restore; no conversation id; a failure
-- [ ] run tests - must pass
+- [x] while partners run, save their conversation id and transcript through the adapter's `resume_argv` onto the run record
+- [x] on watcher start, once the workspaces are matched, restore partners from an older server instance that aren't `user_closed`, even when the wrapper wrote `stopped` on shutdown. Reopen them minimized or docked as before, with `resume_argv`, or fresh with their task when it's nil, keeping the run id and chat name.
+- [x] log failures to `rex-flow.log`, and mark the run `failed` with the reason
+- [x] write tests: a shutdown with an old `stopped` marker is restored; a user close isn't; docked restore; no conversation id; a failure
+- [x] run tests - must pass
 
 ### Task 20: rex-resume leaves partners to rex-flow
 

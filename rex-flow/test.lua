@@ -1303,11 +1303,19 @@ local function load_watcher(clients, world)
 			elseif method == "client.reply" then
 				w.replies[#w.replies + 1] = params
 				return {}
+			elseif method == "session.new_layer" then
+				if params.layout.block.label == world.fail_label then
+					return nil, "no room"
+				end
+				w.layers = (w.layers or 0) + 1
+				return { layer_id = "L" .. w.layers, block_ids = { "new" .. w.layers } }
+			elseif method == "session.move_block" or method == "session.set_layer_state" then
+				return {}
 			end
 			error("unexpected rex.call " .. tostring(method))
 		end,
 		exec = function(argv, opts)
-			if argv[1] == "/bin/sh" then
+			if argv[3] == "echo $PPID" then
 				return { ok = true, stdout = "4242\n" }
 			end
 			return real_rex.exec(argv, opts)
@@ -1351,7 +1359,10 @@ local function load_watcher(clients, world)
 		end
 		return real_dofile(path)
 	end
+	local hub_dir = REX_HUB_STATE_DIR
+	REX_HUB_STATE_DIR = world.hub_dir or (tmp .. "/watcher-hub")
 	local ok, err = pcall(assert(loadfile(dir .. "watcher.lua")))
+	REX_HUB_STATE_DIR = hub_dir
 	dofile = real_dofile
 	rex = real_rex
 	w.ok, w.err = ok, err
@@ -1881,6 +1892,160 @@ pass()
 equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter", "one paste and Enter, even with a pass during the pause")
 equal(acked("claude-2"), 6, "acked")
 P.cooldown = 10
+REX_FLOW_STATE_DIR = nil
+
+-- Partners after a restart: the watcher keeps how each one resumes, and a
+-- new server's watcher opens them again as the same run and member.
+(function()
+	local restore_hub = tmp .. "/restore-hub"
+	REX_FLOW_STATE_DIR = tmp .. "/flow-restore"
+	rex.exec({ "/bin/mkdir", "-p", restore_hub, REX_FLOW_STATE_DIR }, { timeout = 5 })
+	local now = os.time()
+	WS.save(REX_FLOW_STATE_DIR .. "/workspaces.json", { workspaces = { ["ws-r1"] = {
+		session_id = "old-s", session_label = "work", window_id = "old-w", label = "api", position = 1,
+		instance_id = "inst-0", counters = { claude = 1, codex = 2, pi = 1 },
+		members = {
+			["old-b1"] = { name = "claude-1", agent = "claude", cwd = "/a" },
+			["old-h1"] = { name = "codex-1", agent = "codex", role = "partner", cwd = "/a" },
+			["old-h2"] = { name = "codex-2", agent = "codex", role = "partner", cwd = "/a" },
+			["old-h3"] = { name = "pi-1", agent = "pi", role = "partner", cwd = "/a" },
+		},
+	}, ["ws-r2"] = {
+		session_id = "old-s2", session_label = "late", window_id = "old-w2", label = "web", position = 1,
+		instance_id = "inst-0", counters = { codex = 1 },
+		members = { ["old-h9"] = { name = "codex-1", agent = "codex", role = "partner", cwd = "/b" } },
+	} } })
+	local function partner(id, extra)
+		local run = { id = id, mode = "partner", agent = "codex", task = "Fix " .. id, cwd = "/a", instance_id = "inst-0",
+			session_id = "old-s", window_id = "old-w", parent_block_id = "old-b1", ws_id = "ws-r1", started = now - 100,
+			status = "running", layer_state = "minimized", layer_id = "old-L", child_block_id = "old-" .. id }
+		for k, v in pairs(extra or {}) do
+			run[k] = v
+		end
+		assert(core.save_run(restore_hub, run))
+		return run
+	end
+	local function write(path, text)
+		local f = assert(io.open(path, "w"))
+		f:write(text)
+		f:close()
+	end
+	-- Stopped by the wrapper's hang-up as Rex quit, with how it resumes.
+	partner("p1", { chat_name = "codex-1", resume_argv = { "codex", "resume", "t1" } })
+	write(core.exit_path(restore_hub, "p1"), "stopped 129 " .. (now - 2) .. "\n")
+	-- Docked beside its opener, and never seen with a conversation.
+	partner("p2", { chat_name = "codex-2", placement = "docked", dock_side = "left", dock_ratio = 30, opener_name = "claude-1" })
+	-- Closed by the person long before the quit.
+	partner("p3", { chat_name = "pi-1", agent = "pi", status = "stopped", user_closed = true, finished = now - 600 })
+	-- Marked closed by the poke as Rex quit, after the last heartbeat.
+	partner("p4", { status = "stopped", user_closed = true, finished = now - 1 })
+	-- Can't be opened again.
+	partner("p5", { agent = "pi", task = "Broken" })
+	-- Its tab is gone.
+	partner("p6", { ws_id = "ws-gone" })
+	-- Not a partner, already of this server, or ended by itself.
+	partner("p7", { mode = "interactive" })
+	partner("p8", { instance_id = "inst-1" })
+	partner("p9", { status = "done" })
+	-- In a session Rex brings back after the watcher started.
+	partner("pa", { ws_id = "ws-r2", chat_name = "codex-1", cwd = "/b" })
+	write(REX_FLOW_STATE_DIR .. "/watcher.json", rex.json.encode({ pid = 1, at = now - 3, instance_id = "inst-0" }))
+
+	world = {
+		sessions = { { session_id = "s1", label = "work" } },
+		views = { s1 = { windows = { tab("w1", "api", { pane("b0"), pane("b1") }) } } },
+		procs = { b0 = shell_proc, b1 = claude_proc },
+		hub_dir = restore_hub,
+		fail_label = core.hub_label("pi", "Broken"),
+	}
+	w = load_watcher(nil, world)
+	equal(w.ok, true, "the watcher loads to restore: " .. tostring(w.err))
+	local function calls_of(method)
+		local out = {}
+		for _, c in ipairs(w.calls) do
+			if c.method == method then
+				out[#out + 1] = c.params
+			end
+		end
+		return out
+	end
+	local opened = {}
+	for _, c in ipairs(calls_of("session.new_layer")) do
+		local cmd = c.layout.block.options.command
+		opened[cmd[3]] = c
+	end
+	local function restored(id)
+		return core.load_run(restore_hub, id)
+	end
+	local r1 = restored("p1")
+	equal(opened.p1 ~= nil, true, "a partner stopped by the shutdown is opened again")
+	local c1 = opened.p1.layout.block.options.command
+	equal(table.concat(c1, " ", 2), restore_hub .. " p1 partner /a 0 " .. core.hub_label("codex", "Fix p1") .. " -- codex resume t1",
+		"in the wrapper, with no time limit, resuming its conversation")
+	equal(c1[1], dir .. "run-wrapper.sh", "by the wrapper's path")
+	equal(opened.p1.session_id .. " " .. opened.p1.window_id, "s1 w1", "in its tab's new ids")
+	equal(table.concat({ r1.status, r1.layer_state, r1.instance_id, r1.child_block_id, r1.chat_name, tostring(r1.user_closed) }, " "),
+		"running minimized inst-1 new1 codex-1 nil",
+		"running, minimized, under the new server, with the same run id and name")
+	equal(io.open(core.exit_path(restore_hub, "p1"), "r"), nil, "the old stopped marker is gone")
+	saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+	equal(names(saved, "ws-r1"), "b1=claude-1 " .. r1.child_block_id .. "=codex-1:partner " .. restored("p2").child_block_id
+		.. "=codex-2:partner " .. restored("p4").child_block_id .. "=codex-3:partner", "they join the chat again under their names")
+
+	local r2 = restored("p2")
+	local c2 = opened.p2.layout.block.options.command
+	equal(c2[#c2], "Fix p2\n\n" .. core.chat_howto(dir .. "chat"), "with no conversation it starts fresh with its task")
+	local move = calls_of("session.move_block")[1]
+	equal(table.concat({ move.block_id, move.anchor_block_id, move.direction, move.side, move.ratio }, " "),
+		r2.child_block_id .. " b1 horizontal before 0.3", "a docked one is docked again beside its opener, as before")
+	equal(r2.layer_state .. " " .. r2.parent_block_id .. " " .. r2.placement, "docked b1 docked", "and is docked")
+
+	equal(opened.p3, nil, "a partner the person closed isn't opened")
+	equal(restored("p3").status .. " " .. tostring(restored("p3").user_closed), "stopped true", "and is left as it was")
+	equal(opened.p4 ~= nil and restored("p4").status, "running", "a close marked as Rex quit is taken as the shutdown's")
+
+	local r5 = restored("p5")
+	equal(r5.status .. " " .. r5.error, "failed could not open its float: no room", "a failed open marks the run failed, with the reason")
+	local logged = io.open(tmp .. "/rex-flow.log", "r")
+	local log_text = logged and logged:read("*a") or ""
+	if logged then
+		logged:close()
+	end
+	equal(log_text:find("restoring partner p5: could not open its float: no room", 1, true) ~= nil, true, "and logs it to rex-flow.log")
+	equal(restored("p6").status .. " " .. restored("p6").error, "failed its tab is gone", "a partner whose tab is gone fails")
+	for _, id in ipairs({ "p7", "p8", "p9" }) do
+		equal(opened[id], nil, id .. " isn't a partner to open again")
+	end
+
+	equal(opened.pa, nil, "a partner whose session isn't back yet waits")
+	equal(restored("pa").instance_id, "inst-0", "untouched")
+	world.sessions[2] = { session_id = "s2", label = "late" }
+	world.views.s2 = { windows = { tab("w2", "web", { pane("c1") }) } }
+	world.procs.c1 = shell_proc
+	rex = w.rex
+	w.handlers.session_created({}, { session_id = "s2" })
+	table.remove(w.timers).fn()
+	rex = real_rex
+	local ra = restored("pa")
+	equal(table.concat({ ra.status, ra.instance_id, ra.session_id, ra.window_id, ra.chat_name }, " "), "running inst-1 s2 w2 codex-1",
+		"and is opened once its session's sync matches the tab")
+
+	-- While a partner runs, its conversation and its opener's name are kept.
+	world.agents = setmetatable({ session = function(_, _, block_id)
+		if block_id == r2.child_block_id then
+			return { id = "codex", resume_argv = function(sess) return { "codex", "resume", sess.id } end }, { id = "t2", transcript = "/t/2.jsonl" }
+		end
+	end }, { __index = real_agents })
+	w = load_watcher(nil, world)
+	equal(#calls_of("session.new_layer"), 0, "a second start opens nothing again")
+	rex = w.rex
+	w.timers[1].fn()
+	rex = real_rex
+	r2 = restored("p2")
+	equal(table.concat(r2.resume_argv, " ") .. " " .. r2.conversation_id .. " " .. r2.transcript .. " " .. r2.opener_name,
+		"codex resume t2 t2 /t/2.jsonl claude-1", "the heartbeat saves how a running partner resumes")
+	equal(restored("p1").resume_argv[3], "t1", "one whose session isn't known keeps what it had")
+end)()
 REX_FLOW_STATE_DIR = nil
 
 -- Cleanup

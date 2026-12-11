@@ -7,7 +7,9 @@
 -- deletes the chat logs of workspaces gone for 7 days. It pushes each task
 -- and discussion into its recipients' panes as one notice line (push.lua),
 -- after a nudge, on pane events and every 2 s. hub_run asks it, with
--- `hub.join`, to make a Hub interactive or partner pane a member.
+-- `hub.join`, to make a Hub interactive or partner pane a member. It keeps
+-- how each running partner resumes on its run record, and after a restart
+-- opens the partners of the earlier server again (restore.lua).
 
 local terminal = "com.superlogical.terminal"
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
@@ -16,12 +18,15 @@ local W = dofile(dir .. "workspaces.lua")
 local chat = dofile(dir .. "chat.lua")
 local core = dofile(dir .. "core.lua")
 local P = dofile(dir .. "push.lua")
+local R = dofile(dir .. "restore.lua")
 local home = os.getenv("HOME") or ""
 local state_dir = REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or (home .. "/.config/rex/state/rex-flow")
 local heartbeat_path = state_dir .. "/watcher.json"
 local heartbeat_every = 5
 local workspaces_path = state_dir .. "/workspaces.json"
 local push_every = 2
+local hub_dir = core.state_dir()
+local log_path = (state_dir:match("^(.*)/[^/]+/?$") or ".") .. "/rex-flow.log"
 
 --- Marks this script's server connection: chat posts find the watcher by it,
 --- and a second copy started by `rex config reload` sees the first one and quits.
@@ -58,9 +63,20 @@ local function write_heartbeat()
 	os.rename(tmp, heartbeat_path)
 end
 
+-- Read before this watcher's first heartbeat replaces it.
+local last_alive = R.last_alive(heartbeat_path, instance_id)
+
+local remember_partners, restore_partners
+
 local function heartbeat()
 	rex.after(heartbeat_every, heartbeat)
 	write_heartbeat()
+	if remember_partners then
+		local ok, err = pcall(remember_partners)
+		if not ok then
+			rex.log("warn", "rex-flow: saving how partners resume: " .. tostring(err))
+		end
+	end
 end
 heartbeat()
 
@@ -300,6 +316,7 @@ local function sync_later(session_id)
 				sync(s)
 			end
 		end
+		restore_partners()
 		deliver_soon()
 	end)
 end
@@ -307,6 +324,115 @@ end
 local function session_of_block(block_id)
 	local _, ws_id = W.member_of(state, block_id)
 	return ws_id and state.workspaces[ws_id].session_id
+end
+
+--- Also written to rex-flow.log, beside the state folder, where the
+--- watcher's own errors go.
+local function log_failure(msg)
+	rex.log("warn", "rex-flow: " .. msg)
+	local f = io.open(log_path, "a")
+	if f then
+		f:write(os.date("%Y-%m-%d %H:%M:%S ") .. "rex-flow: " .. msg .. "\n")
+		f:close()
+	end
+end
+
+remember_partners = function()
+	for _, run in ipairs(core.list_runs(hub_dir, { status = "running" })) do
+		if run.mode == "partner" and run.instance_id == instance_id and run.child_block_id and run.session_id then
+			local p = rex.block.call(terminal, "process", { session_id = run.session_id, block_id = run.child_block_id })
+			local adapter, sess = agents.session(p, run.session_id, run.child_block_id)
+			local argv = adapter and sess and adapter.resume_argv and adapter.resume_argv(sess)
+			local opener = W.member_of(state, run.parent_block_id)
+			-- Read again just before saving: init.lua writes the record too.
+			local fresh = core.load_run(hub_dir, run.id)
+			if fresh and fresh.status == "running" and R.remember(fresh, argv, sess, opener and opener.name) then
+				local ok, err = core.save_run(hub_dir, fresh)
+				if not ok then
+					rex.log("warn", "rex-flow: saving " .. run.id .. ": " .. tostring(err))
+				end
+			end
+		end
+	end
+end
+
+local function fail(run, why)
+	log_failure("restoring partner " .. run.id .. ": " .. why)
+	run.status, run.error, run.layer_state = "failed", why, "closed"
+	run.finished, run.finish_seen = os.time(), true
+	local ok, err = core.save_run(hub_dir, run)
+	if not ok then
+		log_failure("saving " .. run.id .. ": " .. tostring(err))
+	end
+end
+
+--- Opens a partner of an earlier server again in its tab, as the same run
+--- and member. Returns whether it joined the workspace.
+local function restore(run)
+	local ws = run.ws_id and state.workspaces[run.ws_id]
+	if not ws or ws.closed then
+		fail(run, "its tab is gone")
+		return false
+	end
+	if ws.gone_at or ws.instance_id ~= instance_id then
+		-- Its tab isn't back yet; a later start may find it.
+		return false
+	end
+	local command, cerr = R.command(core, run, dir .. "chat")
+	if not command then
+		fail(run, tostring(cerr))
+		return false
+	end
+	local label = core.hub_label(run.agent, run.task)
+	local cwd = run.cwd or home
+	local cmd = { dir .. "run-wrapper.sh", hub_dir, run.id, run.mode, cwd, "0", label, "--" }
+	for _, a in ipairs(command) do
+		cmd[#cmd + 1] = a
+	end
+	local opener
+	for _, m in ipairs(W.members(state, run.ws_id)) do
+		if run.opener_name and m.name == run.opener_name then
+			opener = m.block_id
+		end
+	end
+	-- The wrapper records an exit once, so the old one goes first, and the
+	-- record says running before the agent can end.
+	os.remove(core.exit_path(hub_dir, run.id))
+	run.status, run.instance_id, run.restored = "running", instance_id, os.time()
+	run.session_id, run.window_id, run.parent_block_id = ws.session_id, ws.window_id, opener or run.parent_block_id
+	run.layer_id, run.child_block_id, run.layer_state = nil, nil, "minimized"
+	run.finished, run.exit_code, run.finish_seen, run.user_closed, run.error = nil, nil, nil, nil, nil
+	local saved, serr = core.save_run(hub_dir, run)
+	if not saved then
+		log_failure("restoring partner " .. run.id .. ": " .. tostring(serr))
+		return false
+	end
+	local placed, err, dock_err = R.reopen(run, {
+		session_id = ws.session_id,
+		window_id = ws.window_id,
+		command = cmd,
+		cwd = cwd,
+		label = label,
+		anchor = R.anchor(view_of(ws.session_id), ws.window_id, opener),
+	})
+	if not placed then
+		fail(run, err)
+		return false
+	end
+	if dock_err then
+		log_failure("docking partner " .. run.id .. " again: " .. dock_err)
+	end
+	run = core.load_run(hub_dir, run.id) or run
+	run.layer_id, run.child_block_id = placed.layer_id, placed.block_id
+	if run.status == "running" then
+		run.layer_state = placed.layer_state
+	end
+	run.chat_name = W.register(state, run.ws_id, placed.block_id, run.agent, "partner", cwd, run.chat_name).name
+	saved, serr = core.save_run(hub_dir, run)
+	if not saved then
+		log_failure("saving partner " .. run.id .. ": " .. tostring(serr))
+	end
+	return true
 end
 
 local started, start_err = pcall(function()
@@ -323,6 +449,27 @@ end)
 if not started then
 	rex.log("warn", "rex-flow: registering workspaces: " .. tostring(start_err))
 end
+
+--- Rex may bring a session back after this watcher started, so this runs
+--- again after each sync; restored runs belong to this server and aren't
+--- wanted again.
+restore_partners = function()
+	local joined = false
+	for _, run in ipairs(core.list_runs(hub_dir)) do
+		if R.wanted(run, instance_id, last_alive) then
+			local ok, res = pcall(restore, run)
+			if ok then
+				joined = joined or res
+			else
+				fail(run, tostring(res))
+			end
+		end
+	end
+	if joined then
+		save()
+	end
+end
+restore_partners()
 
 rex.on("session_created", function(_, ev)
 	local _, err = rex.call("session.attach", { session_id = ev.session_id })
