@@ -637,7 +637,8 @@ do
 		"sB c1 p2 horizontal after 0.6", "on the right, 40% wide by default")
 	equal(index_of("session.set_layer_state") < index_of("session.move_block"), true, "the float is shown first")
 	local rec = core.load_run(idir, "dd-1")
-	equal(table.concat({ rec.placement, rec.dock_side, rec.dock_ratio }, " "), "docked right 40", "the placement is saved")
+	equal(table.concat({ rec.placement, rec.dock_side, rec.dock_ratio, rec.layer_state }, " "), "docked right 40 docked",
+		"the placement is saved, and the run is docked without waiting for a view")
 
 	-- The fake Rex doesn't move panes, so the view is moved by hand.
 	layer.blocks = {}

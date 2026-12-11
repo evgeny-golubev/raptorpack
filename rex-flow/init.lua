@@ -972,6 +972,9 @@ rex.action({
 		local dir = core.state_dir()
 		run = core.load_run(dir, run.id) or run
 		run.placement, run.dock_side, run.dock_ratio = "docked", side, ratio
+		if run.layer_state ~= "closed" then
+			run.layer_state = "docked"
+		end
 		save("hub_dock", dir, run)
 		return { id = run.id, layer_state = "docked", anchor_block_id = anchor }
 	end,
