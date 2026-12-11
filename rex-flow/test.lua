@@ -2374,7 +2374,7 @@ equal(w.ok, true, "the watcher loads to push: " .. tostring(w.err))
 saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
 local ws_push = WS.workspace_of(saved, "w1")
 equal(names(saved, ws_push), "b1=claude-1 b2=claude-2", "two members")
-local acks_file = P.acks_path(REX_FLOW_STATE_DIR, ws_push)
+local acks_file = C.acks_path(REX_FLOW_STATE_DIR, ws_push)
 local push_log = C.path(REX_FLOW_STATE_DIR, ws_push)
 local function say(from, to, kind, text, extra)
 	local m = { from = from, to = to, kind = kind, text = text }

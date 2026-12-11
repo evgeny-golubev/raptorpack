@@ -23,7 +23,7 @@ local home = os.getenv("HOME") or ""
 local state_dir = W.state_dir()
 local heartbeat_path = state_dir .. "/watcher.json"
 local heartbeat_every = 5
-local workspaces_path = state_dir .. "/workspaces.json"
+local workspaces_path = W.path()
 local push_every = 2
 local hub_dir = core.state_dir()
 local log_path = (state_dir:match("^(.*)/[^/]+/?$") or ".") .. "/rex-flow.log"
@@ -100,7 +100,7 @@ local written = rex.json.encode(state)
 local function join(ws_id)
 	local members = W.members(state, ws_id)
 	local messages = chat.load(chat.path(state_dir, ws_id))
-	local path = P.acks_path(state_dir, ws_id)
+	local path = chat.acks_path(state_dir, ws_id)
 	local acks = P.load_acks(path)
 	if #members > 0 and P.join(acks, members, messages[#messages] and chat.num(messages[#messages].id) or 0) then
 		save_acks(path, acks)
@@ -133,8 +133,8 @@ local function save()
 end
 
 local function view_of(session_id)
-	local r = rex.call("session.view", { session_id = session_id })
-	return r and (r.view or r)
+	local r, err = rex.call("session.view", { session_id = session_id })
+	return r and (r.view or r), err
 end
 
 --- When each pane last got a notice, for push.lua's cooldown.
@@ -290,11 +290,10 @@ end
 
 --- A session's view and, per terminal pane, its folder and agent.
 local function scan(session)
-	local r, err = rex.call("session.view", { session_id = session.session_id })
-	if not r then
+	local view, err = view_of(session.session_id)
+	if not view then
 		error(err or "no view", 0)
 	end
-	local view = r.view or r
 	local panes = {}
 	for _, w in ipairs(view.windows or {}) do
 		for _, l in ipairs(w.layers or {}) do
@@ -611,7 +610,7 @@ local function hub_join(a)
 		})
 		if msg then
 			task = msg.id
-			local path = P.acks_path(state_dir, ws_id)
+			local path = chat.acks_path(state_dir, ws_id)
 			local acks = P.load_acks(path)
 			local n = chat.num(msg.id)
 			acks[m.name] = acks[m.name] or { joined = n, acked = 0 }

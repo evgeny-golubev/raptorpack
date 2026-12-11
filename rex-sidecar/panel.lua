@@ -40,9 +40,9 @@ for _, helpers in ipairs({ ui, transcript }) do
 end
 local reset, bold, dim = ui.colours.reset, ui.colours.bold, ui.colours.dim
 local red, green, yellow, cyan = ui.colours.red, ui.colours.green, ui.colours.yellow, ui.colours.cyan
-local orange, lavender, mint, purple = ui.colours.orange, ui.colours.lavender, ui.colours.mint, ui.colours.purple
+local lavender, mint, purple = ui.colours.lavender, ui.colours.mint, ui.colours.purple
 local gold, teal, blue, grey, aqua = ui.colours.gold, ui.colours.teal, ui.colours.blue, ui.colours.grey, ui.colours.aqua
-local first_line, each_line, short_path = transcript.first_line, transcript.each_line, ui.short_path
+local each_line, short_path = transcript.each_line, ui.short_path
 local theme_of, new_lines, log_box = transcript.theme_of, transcript.new_lines, transcript.log_box
 local fold_marks, paint_gradient, paint_rule, gradient_at = ui.fold_marks, ui.paint_gradient, ui.paint_rule, ui.gradient_at
 local pad, box_top, section = ui.pad, ui.box_top, ui.section
@@ -1901,7 +1901,7 @@ local function read_flow()
 	end
 	M.read_chat(panel.chat, flow.chat.path(fdir, id))
 	panel.chat.paused = flow.push.delivery_paused(fdir, os.time())
-	local acks = flow.push.load_acks(flow.push.acks_path(fdir, id))
+	local acks = flow.push.load_acks(flow.chat.acks_path(fdir, id))
 	panel.chat.waiting = flow.push.waiting(panel.chat.messages, flow.ws.members(state, id), acks)
 end
 

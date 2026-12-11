@@ -34,11 +34,6 @@ local wrapper = base .. "run-wrapper.sh"
 -- Run IDs and temp files use math.random.
 math.randomseed(os.time())
 
--- rex.sleep is missing in init.lua (scripts only), so actions wait with /bin/sleep.
-local function sleep(seconds)
-	rex.exec({ "/bin/sleep", tostring(seconds) }, { timeout = seconds + 2 })
-end
-
 local function session_view(session_id)
 	local r, err = rex.call("session.view", { session_id = session_id })
 	if not r then
@@ -172,7 +167,7 @@ local function send_to_block(session_id, block_id, message)
 	end
 	for i, parts in ipairs(core.input_writes(message)) do
 		if i > 1 then
-			sleep(core.enter_delay)
+			chat.sleep(core.enter_delay)
 		end
 		local r, err = rex.block.call(terminal, "input", {
 			session_id = session_id,
@@ -566,7 +561,7 @@ rex.action({
 		local deadline = began + 25
 		run = refresh_run(run)
 		while run.status == "running" and os.time() < deadline do
-			sleep(1)
+			chat.sleep(1)
 			run = refresh_run(run)
 		end
 		if run.status == "running" then
@@ -1033,7 +1028,7 @@ local function chat_member(name, block)
 	if block == nil or block == "" then
 		error(name .. ": block is required (the chat command passes $REX_BLOCK)", 0)
 	end
-	local state = W.load(W.state_dir() .. "/workspaces.json")
+	local state = W.load(W.path())
 	local me, ws = W.member_of(state, block)
 	if not me then
 		error(name .. ": pane " .. tostring(block) .. " isn't a chat member; run it from an agent's pane", 0)
@@ -1292,7 +1287,7 @@ rex.action({
 			window_id = window.window_id,
 			bounds = { 0.05, 0.06, 0.9, 0.86 },
 			focus = true,
-			layout = { block = { flavor = "com.superlogical.terminal.shell", label = dashboard_label, options = { command = command } } },
+			layout = { block = { flavor = terminal .. ".shell", label = dashboard_label, options = { command = command } } },
 		})
 		if not r then
 			error("Agent Dashboard: " .. tostring(nerr), 0)

@@ -9,6 +9,7 @@ local C = {}
 --- Lock attempts, 0.1 s apart, before a post gives up (5 s).
 C.lock_tries = 50
 
+-- rex.sleep is missing in init.lua (scripts only), so callers wait with /bin/sleep.
 function C.sleep(seconds)
 	rex.exec({ "/bin/sleep", tostring(seconds) }, { timeout = seconds + 2 })
 end
@@ -25,10 +26,14 @@ function C.path(state_dir, ws)
 	return state_dir .. "/chat/" .. ws .. ".jsonl"
 end
 
+function C.acks_path(state_dir, ws)
+	return state_dir .. "/chat/" .. ws .. ".acks.json"
+end
+
 --- Deletes a workspace's chat files.
 function C.remove(state_dir, ws)
 	os.remove(C.path(state_dir, ws))
-	os.remove(state_dir .. "/chat/" .. ws .. ".acks.json")
+	os.remove(C.acks_path(state_dir, ws))
 end
 
 --- The number in an id like m42, or nil.

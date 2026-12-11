@@ -687,7 +687,7 @@ local function chat_box(space, cols, height, now)
 		for _, m in ipairs(members) do
 			agent_of[m.name] = m.agent
 		end
-		waiting = P.waiting(messages, members, P.load_acks(P.acks_path(W.state_dir(), space.id)))
+		waiting = P.waiting(messages, members, P.load_acks(C.acks_path(W.state_dir(), space.id)))
 	end
 	local framed = cols >= ui.box_min
 	local n = framed and cols - 4 or cols
@@ -816,7 +816,7 @@ end
 
 function D.refresh()
 	local rows = collect(dash.scope)
-	local state = W.load(W.state_dir() .. "/workspaces.json")
+	local state = W.load(W.path())
 	local was = dash.rows and dash.rows[dash.selected]
 	local first = dash.rows == nil
 	dash.rows, dash.workspaces = rows, state

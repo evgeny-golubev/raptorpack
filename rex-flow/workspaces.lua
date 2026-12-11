@@ -20,6 +20,10 @@ function W.state_dir()
 	return REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or ((os.getenv("HOME") or "") .. "/.config/rex/state/rex-flow")
 end
 
+function W.path()
+	return W.state_dir() .. "/workspaces.json"
+end
+
 function W.empty()
 	return { workspaces = {} }
 end

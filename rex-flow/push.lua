@@ -22,10 +22,6 @@ local function num(id)
 	return tonumber(tostring(id or ""):match("^m(%d+)$")) or 0
 end
 
-function P.acks_path(state_dir, ws)
-	return state_dir .. "/chat/" .. ws .. ".acks.json"
-end
-
 --- The acks in `path`; a missing or corrupt file reads as none.
 function P.load_acks(path)
 	local f = io.open(path, "r")
