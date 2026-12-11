@@ -1327,150 +1327,7 @@ end)
 if not ok2 then
 	error(err2, 0)
 end
--- Rex View: what Claude's last replies mention.
 do
-	local V = dofile(dir .. "mentions.lua")
-	local function rec(t) return rex.json.encode(t) end
-	local function said(text) return rec({ type = "assistant", message = { content = { { type = "text", text = text } } } }) end
-	local function asked(text) return rec({ type = "user", message = { content = text } }) end
-	local result = rec({ type = "user", message = { content = { { type = "tool_result", content = "x" } } } })
-	local lines = { asked("one"), said("old.md"), asked("two"), said("first part"), result, said("second part"), asked("three"), said("newest") }
-	local turns = V.turns(lines, 2)
-	equal(#turns, 2, "only the last n turns")
-	equal(turns[1], "newest", "newest first")
-	equal(turns[2], "second part", "only the final message, and a tool result doesn't end a turn")
-	equal(#V.turns(lines, 9), 3, "fewer turns than asked")
-	equal(#V.turns({ said("still answering") }, 3), 1, "a turn without its prompt in the tail")
-
-	local p, l = V.path_token("(`src/app.lua:12`),")
-	equal(p, "src/app.lua", "path out of punctuation")
-	equal(l, "12", "its line")
-	equal(select(2, V.path_token("a.lua:3:7")), "3", "line and column")
-	equal(V.path_token("hello"), nil, "a plain word")
-	equal(V.path_token("`src/ui/View.tsx`."), "src/ui/View.tsx", "a code span before a full stop")
-	equal(V.path_token("https://x.io/a.md"), nil, "a URL isn't a path")
-
-	local files = { ["/r/src/app.lua"] = "file", ["/r/shot.png"] = "file", ["/r/docs"] = "dir", ["/abs/notes.txt"] = "file" }
-	local function kind(path) return files[path] end
-	local rows = V.find({
-		"See `src/app.lua:12` and ![shot](shot.png), docs/ and /abs/notes.txt. Also missing.md.",
-		"PR https://github.com/acme/web/pull/7, ticket PROJ-12 and acme/web#45; again src/app.lua:12",
-	}, "/r", V.rules_for({ ["/"] = {
-		["%u+%-%d+"] = "https://acme.atlassian.net/browse/",
-		["acme/web#(%d+)"] = "https://github.com/acme/web/pull/",
-		["bad[pattern"] = "https://x.io/",
-		["PROJ"] = "not a link",
-	} }, "/r"), kind)
-	local by = {}
-	for i, r in ipairs(rows) do by[r.target] = { i = i, row = r } end
-	equal(by["/r/src/app.lua"].row.kind, "text", "a text file")
-	equal(by["/r/src/app.lua"].row.line, "12", "with its line")
-	equal(by["/r/src/app.lua"].row.label, "src/app.lua:12", "shown relative to Claude's folder")
-	equal(by["/r/shot.png"].row.kind, "image", "an image from a Markdown link")
-	equal(by["/abs/notes.txt"] ~= nil, true, "an absolute path")
-	equal(by["/r/docs"], nil, "folders aren't listed")
-	equal(by["https://github.com/acme/web/pull/7"].row.kind, "link", "a URL")
-	equal(by["https://acme.atlassian.net/browse/PROJ-12"].row.label, "PROJ-12", "a pattern match")
-	equal(by["https://acme.atlassian.net/browse/PROJ-12"].row.note, "acme.atlassian.net", "the basis' host")
-	equal(by["https://github.com/acme/web/pull/45"] ~= nil, true, "a capture goes after the basis")
-	equal(by["https://x.io/"], nil, "a pattern that doesn't compile")
-	equal(by["/r/src/app.lua"].i < by["https://github.com/acme/web/pull/7"].i, true, "newest turn first")
-	local count = 0
-	for _, r in ipairs(rows) do if r.target == "/r/src/app.lua" then count = count + 1 end end
-	equal(count, 1, "listed once")
-	equal(#V.find({ "PROJ-1" }, "/r", nil, kind), 0, "no patterns by default")
-	local jira = V.rules_for({ ["/"] = { ["%W(TF%-%d+)"] = "https://j.example/browse/", ["%W#(%d+)"] = "https://g.example/pull/" } }, "/r")
-	local keyed = {}
-	for _, r in ipairs(V.find({ "TF-12 first, UTF-8 isn't, (TF-3) is, see #5 but not repo#6" }, "/r", jira, kind)) do keyed[r.target] = r.label end
-	equal(keyed["https://j.example/browse/TF-12"], "TF-12", "a key at the start, with a clean label")
-	equal(keyed["https://j.example/browse/TF-3"], "TF-3", "a key in brackets")
-	equal(keyed["https://j.example/browse/TF-8"], nil, "not inside a word")
-	equal(keyed["https://g.example/pull/5"], "#5", "a bare number")
-	equal(keyed["https://g.example/pull/6"], nil, "not after a repository name")
-
-	-- Link patterns locked to directories.
-	local saved = {
-		["/"] = { ["%u+%-%d+"] = "https://all.example/browse/", ["#(%d+)"] = "https://all.example/pr/" },
-		["/w/acme/"] = { ["acme#(%d+)"] = "https://github.com/acme/pull/" },
-		["/w/acme/mobile"] = { ["%u+%-%d+"] = "https://mobile.example/browse/" },
-		["/w/acme-old"] = { ["old#(%d+)"] = "https://old.example/" },
-		["%d+x"] = "https://flat.example/",
-	}
-	local function patterns_of(rules)
-		local out = {}
-		for _, r in ipairs(rules) do out[#out + 1] = r.pattern .. "=" .. r.basis:match("//([^/]+)") end
-		return table.concat(out, " ")
-	end
-	equal(patterns_of(V.rules_for(saved, "/w/acme/mobile/src")),
-		"%u+%-%d+=mobile.example acme#(%d+)=github.com #(%d+)=all.example %d+x=flat.example",
-		"nearest first, a nearer pattern wins, and the flat one counts for every project")
-	equal(patterns_of(V.rules_for(saved, "/w/acme")), "acme#(%d+)=github.com #(%d+)=all.example %d+x=flat.example %u+%-%d+=all.example", "a trailing slash in the key")
-	equal(patterns_of(V.rules_for(saved, "/w/acme-older")), "#(%d+)=all.example %d+x=flat.example %u+%-%d+=all.example", "whole path parts only")
-	equal(patterns_of(V.rules_for(saved, nil)), "#(%d+)=all.example %d+x=flat.example %u+%-%d+=all.example", "no directory: every project's")
-	equal(#V.rules_for(nil, "/w"), 0, "no patterns")
-	equal(V.dir_key("/w/x//"), "/w/x", "trailing slashes")
-	equal(V.dir_key("/"), "/", "the root")
-
-	-- Categories, newest first, each row once.
-	local function row(kind, target, line)
-		return { kind = kind, label = target, target = target, line = line }
-	end
-	equal(V.category(row("text", "/r/notes.md")), "Documents", "Markdown")
-	equal(V.category(row("image", "/r/a.PNG")), "Documents", "an image")
-	equal(V.category(row("text", "/r/app.lua")), "Other", "source code")
-	equal(V.category(row("link", "https://github.com/o/r/pull/12/files")), "PRs", "a PR")
-	equal(V.category(row("link", "https://gitlab.com/o/r/-/merge_requests/3")), "PRs", "a merge request")
-	equal(V.category(row("link", "https://acme.atlassian.net/browse/SHOP-12")), "Jira", "a Jira issue")
-	equal(V.category(row("link", "https://a.example/x")), "URLs", "another link")
-	local groups, total = V.group({
-		{ row("link", "https://a.example/x"), row("text", "/r/app.lua", "3") },
-		{ row("text", "/r/notes.md"), row("link", "https://a.example/x"), row("link", "https://acme.atlassian.net/browse/SHOP-12") },
-	})
-	local names = {}
-	for _, g in ipairs(groups) do names[#names + 1] = g.name .. "=" .. #g.rows end
-	equal(table.concat(names, " "), "Documents=1 Jira=1 URLs=1 Other=1", "empty categories left out, in order")
-	equal(total, 4, "a row mentioned twice counts once")
-	equal(#V.group({}), 0, "nothing found")
-	local tsv = V.tsv({ { name = "Other", rows = { { kind = "text", label = "a\tb", target = "/r/a", line = "3" } } } })
-	equal(select(2, tsv:gsub("\t", "")), 3, "tabs only between fields")
-	has(tsv, "Other", "the category as the note")
-	-- PRs: links into one PR put together, comments as "# N".
-	local function ref(url)
-		local r = V.pr_ref(url)
-		return r and (r.name .. "|" .. (r.sub or "") .. "|" .. r.target) or "nil"
-	end
-	equal(ref("https://github.com/acme/shop/pull/42"), "acme/shop#42||https://github.com/acme/shop/pull/42", "a PR")
-	equal(ref("https://github.com/acme/shop/pull/42#issuecomment-123"), "acme/shop#42|# 123|https://github.com/acme/shop/pull/42", "a comment")
-	equal(ref("https://github.com/acme/shop/pull/42/files#r456"), "acme/shop#42|files|https://github.com/acme/shop/pull/42", "its files")
-	equal(ref("https://github.com/acme/shop/pull/42/files#discussion_r789"), "acme/shop#42|# 789|https://github.com/acme/shop/pull/42", "a review comment")
-	equal(ref("https://github.com/acme/shop/pull/42#pullrequestreview-5"), "acme/shop#42|# 5|https://github.com/acme/shop/pull/42", "a review")
-	equal(ref("https://github.com/acme/shop/pull/42/commits/abcdef0123"), "acme/shop#42|commit abcdef0|https://github.com/acme/shop/pull/42", "a commit")
-	equal(ref("https://gitlab.com/g/sub/app/-/merge_requests/3#note_9"), "g/sub/app#3|# 9|https://gitlab.com/g/sub/app/-/merge_requests/3", "a merge request note")
-	equal(ref("https://a.example/x"), "nil", "not a PR")
-	local pr_groups, pr_total = V.group({
-		{ row("link", "https://github.com/acme/shop/pull/42#issuecomment-123"), row("link", "https://github.com/acme/api/pull/7") },
-		{ row("link", "https://github.com/acme/shop/pull/42"), row("link", "https://github.com/acme/shop/pull/42/files"),
-			row("link", "https://github.com/acme/web/pull/1#issuecomment-8") },
-	})
-	local prs = pr_groups[1].rows
-	equal(pr_groups[1].name .. "=" .. #prs .. " " .. pr_total, "PRs=3 3", "one row a PR, counted as one")
-	equal(prs[1].name .. " " .. #prs[1].rows .. " " .. tostring(prs[1].direct), "acme/shop#42 2 true", "a PR's links")
-
-	-- Jira titles, as the replies wrote them.
-	equal(V.jira_title("Fixed in SHOP-12 (Cart rounding). Next.", "SHOP-12"), "Cart rounding", "in brackets")
-	equal(V.jira_title("- **SHOP-12**: Cart rounding fix.", "SHOP-12"), "Cart rounding fix", "after a colon")
-	equal(V.jira_title("See [SHOP-12 Cart rounding](https://a.atlassian.net/browse/SHOP-12)", "SHOP-12"), "Cart rounding", "a link's text")
-	equal(V.jira_title("| SHOP-12 | Cart rounding | Done |", "SHOP-12"), "Cart rounding", "a table cell")
-	equal(V.jira_title("SHOP-12 is done", "SHOP-12"), nil, "no title")
-	local jira_rows = V.find({ "Done: SHOP-12 (Cart rounding)" }, "/w", V.rules_for({ ["/w"] = { ["(SHOP%-%d+)"] = "https://a.atlassian.net/browse/" } }, "/w"))
-	equal(jira_rows[1].title, "Cart rounding", "a found key's title")
-	local jira_groups = V.group({ { { kind = "link", label = "SHOP-12", target = "https://a.atlassian.net/browse/SHOP-12" } }, jira_rows })
-	equal(jira_groups[1].rows[1].title, "Cart rounding", "an older reply's title fills a newer mention's")
-	local pr_tsv = V.tsv(pr_groups)
-	has(pr_tsv, "acme/shop#42 # 123", "a comment in the Search Panel")
-	has(pr_tsv, "⇄\27[0m acme/shop#42", "a category's icon on each row")
-	equal(select(2, pr_tsv:gsub("\n", "")), 6, "the Search Panel: a row a PR and a row a link into it")
-
 	-- Background tasks: commands run without blocking, inside a task only.
 	equal(P.run({ "/bin/echo", "hi" }).stdout, "hi\n", "a command outside a task blocks")
 	local got, steps = nil, 0
@@ -1520,9 +1377,6 @@ do
 	equal(P.spawn("inner 1", function() end), true, "an ended task's name is free again")
 	P.step_tasks()
 	P.panel.notice = nil
-	equal(V.kind("/") , "dir", "a real folder")
-	equal(V.kind(dir .. "test.lua"), "file", "a real file")
-	equal(V.kind(dir .. "no-such-file"), nil, "a missing file")
 end
 
 do
@@ -1648,9 +1502,6 @@ do
 	local cp = P.parsers.codex
 	equal(cp.command_text({ "/bin/zsh", "-lc", "echo hi" }), "echo hi", "a shell's script")
 	equal(cp.command_text({ "git", "status" }), "git status", "plain arguments")
-	local turns = cp.turns(lines, 5)
-	equal(#turns, 1, "codex turns")
-	equal(turns[1], "Fixed it. See https://example.com/pr/1", "codex turn's final message")
 
 	local a = P.new_agent("t2", "codex")
 	for _, r in ipairs({
@@ -1717,14 +1568,6 @@ do
 	equal(next(ax.waiting), nil, "an answer ends the question")
 	P.record(ax, step("PLANNER_RESPONSE", { model = "gemini-test", content = "Done. See https://example.com/pr/2" }))
 	equal(ax.last_text.text, "Done. See https://example.com/pr/2", "the reply")
-	local raw = {}
-	for _, r in ipairs(lines) do
-		raw[#raw + 1] = rex.json.encode(r)
-	end
-	raw[#raw + 1] = rex.json.encode(step("USER_INPUT", { content = "<USER_REQUEST>yes</USER_REQUEST>" }))
-	raw[#raw + 1] = rex.json.encode(step("PLANNER_RESPONSE", { content = "Done." }))
-	local turns = P.parsers.agy.turns(raw, 5)
-	equal(#turns .. " " .. turns[1], "1 Done.", "agy turns")
 	-- CLI edit_file / write_file hunks, model effort, CHECKPOINT, subagents, workflows, and run_command without exit code.
 	local ax2 = P.new_state("agy")
 	ax2.root = "/src/app"
@@ -1822,14 +1665,6 @@ do
 	equal(px.prompts[#px.prompts].text, "/skill:review", "a skill by its name")
 	P.record(px, msg({ role = "assistant", model = "claude-x", stopReason = "stop", content = { { type = "text", text = "Done." } } }))
 	equal(px.last_text.text, "Done.", "pi reply")
-	local raw = {}
-	for _, r in ipairs(lines) do
-		raw[#raw + 1] = rex.json.encode(r)
-	end
-	raw[#raw + 1] = rex.json.encode(msg({ role = "user", content = { { type = "text", text = "more" } } }))
-	raw[#raw + 1] = rex.json.encode(msg({ role = "assistant", content = { { type = "text", text = "Done." } } }))
-	local turns = P.parsers.pi.turns(raw, 5)
-	equal(turns[1], "Done.", "pi turns")
 end
 -- OpenCode: the copy agents/opencode.lua writes, read through its parser.
 do
@@ -1864,7 +1699,6 @@ do
 	P.record(ox, { type = "assistant", seq = 4, data = { model = { id = "big" }, time = { created = 1, completed = 2 } },
 		parts = { { type = "text", text = "Blue it is." } } })
 	equal(ox.last_text.text, "Blue it is.", "opencode reply")
-	equal(P.parsers.opencode.turns({ rex.json.encode(lines[1]), rex.json.encode({ type = "assistant", parts = { { type = "text", text = "Ok" } } }) }, 3)[1], "Ok", "opencode turns")
 end
 -- Cursor: the copy agents/cursor.lua writes, one AI-SDK message per line.
 do
@@ -1926,16 +1760,6 @@ do
 	has(plain(cur_out), "failed commands 1", "the cursor panel renders without timestamps")
 	P.record(cx, { role = "user", content = "[Previous conversation summary]: earlier work" })
 	equal(#cx.prompts .. " " .. cx.compactions, "1 1", "a summary is a compaction, not a prompt")
-	local raw = {}
-	for _, r in ipairs(lines) do
-		raw[#raw + 1] = rex.json.encode(r)
-	end
-	raw[#raw + 1] = rex.json.encode({ role = "user", content = "[Previous conversation summary]: earlier work" })
-	raw[#raw + 1] = rex.json.encode({ role = "user", content = { { type = "text", text = "<user_query>again</user_query>" } } })
-	raw[#raw + 1] = rex.json.encode({ role = "assistant", content = { { type = "text", text = "Done again." } } })
-	local turns = P.parsers.cursor.turns(raw, 5)
-	equal(#turns .. " " .. turns[1] .. " | " .. turns[2], "2 Done again. | Fixed the build.", "cursor turns")
-	equal(P.parsers.cursor.turns(raw, 1)[1], "Done again.", "cursor turns, limited")
 end
 -- Cursor's times: a prompt's <timestamp> starts the turn, and a final answer
 -- with the copy's rexAt ends it; without one the turn has no length.

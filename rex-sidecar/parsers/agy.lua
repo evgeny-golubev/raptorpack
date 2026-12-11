@@ -287,36 +287,5 @@ return function(P)
 		end
 	end
 
-	--- The final reply in each of the last n turns, newest first, from
-	--- transcript lines in file order.
-	function R.turns(lines, n)
-		local turns, current = {}, nil
-		for i = #lines, 1, -1 do
-			local line = lines[i]
-			local reply = line:find('"PLANNER_RESPONSE"', 1, true) and line:find('"content"', 1, true)
-			local prompt = line:find('"USER_INPUT"', 1, true)
-			if reply or prompt then
-				local ok, r = pcall(rex.json.decode, line)
-				if ok and type(r) == "table" then
-					if r.type == "PLANNER_RESPONSE" and not current and type(r.content) == "string" and r.content:match("%S") then
-						current = r.content
-					elseif r.type == "USER_INPUT" then
-						if current then
-							turns[#turns + 1] = current
-							current = nil
-						end
-						if #turns >= n then
-							break
-						end
-					end
-				end
-			end
-		end
-		if current and #turns < n then
-			turns[#turns + 1] = current
-		end
-		return turns
-	end
-
 	return R
 end

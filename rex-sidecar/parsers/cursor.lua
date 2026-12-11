@@ -269,32 +269,5 @@ return function(P)
 		end
 	end
 
-	--- The final reply in each of the last n turns, newest first.
-	function R.turns(lines, n)
-		local turns, current = {}, nil
-		for i = #lines, 1, -1 do
-			local ok, r = pcall(rex.json.decode, lines[i])
-			r = ok and type(r) == "table" and r or {}
-			if r.role == "assistant" and not current then
-				local text = texts(r.content)
-				if text:match("%S") then
-					current = text
-				end
-			elseif r.role == "user" and R.prompt_text(texts(r.content)) then
-				if current then
-					turns[#turns + 1] = current
-					current = nil
-				end
-				if #turns >= n then
-					break
-				end
-			end
-		end
-		if current and #turns < n then
-			turns[#turns + 1] = current
-		end
-		return turns
-	end
-
 	return R
 end

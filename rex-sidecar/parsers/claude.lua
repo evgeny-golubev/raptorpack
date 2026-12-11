@@ -442,10 +442,5 @@ return function(P)
 		end
 	end
 
-	--- Claude's final message in each of the last n turns, newest first.
-	function R.turns(lines, n)
-		return P.mentions.turns(lines, n)
-	end
-
 	return R
 end

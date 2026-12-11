@@ -302,39 +302,5 @@ return function(P)
 		end
 	end
 
-	--- The final message in each of the last n turns, newest first, from
-	--- rollout lines in file order. Only completed user and agent messages are
-	--- decoded.
-	function R.turns(lines, n)
-		local turns, current = {}, nil
-		for i = #lines, 1, -1 do
-			local line = lines[i]
-			if line:find('"item_completed"', 1, true)
-				and (line:find('"AgentMessage"', 1, true) or line:find('"UserMessage"', 1, true)) then
-				local ok, r = pcall(rex.json.decode, line)
-				local item = ok and type(r) == "table" and type(r.payload) == "table" and r.payload.item
-				local kind = type(item) == "table" and item.type or nil
-				if kind == "AgentMessage" and not current then
-					local text = text_of(item.content)
-					if text:match("%S") then
-						current = text
-					end
-				elseif kind == "UserMessage" then
-					if current then
-						turns[#turns + 1] = current
-						current = nil
-					end
-					if #turns >= n then
-						break
-					end
-				end
-			end
-		end
-		if current and #turns < n then
-			turns[#turns + 1] = current
-		end
-		return turns
-	end
-
 	return R
 end

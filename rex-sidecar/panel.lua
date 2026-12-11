@@ -13,7 +13,6 @@ local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
 local settings = dofile(dir .. "settings.lua")
 local agents = dofile(dir .. "../agents/init.lua")
 local plans = dofile(dir .. "plan.lua")
-local mentions = dofile(dir .. "mentions.lua")
 local leaf = dofile(dir .. "leaf.lua")
 local hub_ok, hub_core = pcall(dofile, dir .. "../rex-hub/core.lua")
 if not hub_ok then
@@ -697,7 +696,6 @@ function M.agent_tool(a, name, target)
 	end
 end
 
-M.mentions = mentions
 M.agents = agents
 M.plans = plans
 M.first_line, M.short_path, M.each_line = first_line, short_path, each_line

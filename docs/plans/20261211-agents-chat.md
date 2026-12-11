@@ -153,9 +153,9 @@
 
 **Depends on:** Task 1
 
-- [ ] delete `mentions.lua`, and remove the mention and `R.turns` collection that only Artifacts used from `panel.lua` and the parsers
-- [ ] remove the mention tests, and check that the parsers' other tests still pass unchanged
-- [ ] run tests - must pass
+- [x] delete `mentions.lua`, and remove the mention and `R.turns` collection that only Artifacts used from `panel.lua` and the parsers
+- [x] remove the mention tests, and check that the parsers' other tests still pass unchanged
+- [x] run tests - must pass
 
 ### Task 3: Extract ui/ and the shared transcript reader
 
