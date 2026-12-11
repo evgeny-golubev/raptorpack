@@ -113,9 +113,9 @@ rex do hub_dock id=codex-1795598212-589600 side=right ratio=40
 - When a run ends (done, failed or timed out), the parent agent's tab gets
   Rex's unread mark, once, with nobody polling. Stopped runs don't mark it.
 - `hub_stop` on a float that had focus returns focus to where you were.
-- While a run is live, its pane reports a `rex-hub` status to Rex with a short
-  label of the task. For Rex's own notifications when an agent needs you,
-  turn them on in Rex's Settings → Program Activity.
+- While a oneshot run is live, its pane reports a `rex-hub` status to Rex
+  with a short label of the task. For Rex's own notifications when an agent
+  needs you, turn them on in Rex's Settings → Program Activity.
 - The first interactive or partner `claude` or `cursor` run in a new folder
   stops on the agent's folder-trust question. Open the float and answer it
   once.
