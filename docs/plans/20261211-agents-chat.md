@@ -424,10 +424,10 @@
 
 **Depends on:** Task 17
 
-- [ ] add `hub_dock id= [side=right] [ratio=40]`: `set_layer_state` to normal, then `session.move_block` beside the opener's pane
-- [ ] add `hub_float id=`: `session.float_block`, back to minimized. Add palette entries for both.
-- [ ] write tests with a fake `rex`: the calls, the statuses, and an error when the opener's pane is gone (dock beside the tab's first pane instead)
-- [ ] run tests - must pass
+- [x] add `hub_dock id= [side=right] [ratio=40]`: `set_layer_state` to normal, then `session.move_block` beside the opener's pane
+- [x] add `hub_float id=`: `session.float_block`, back to minimized. Add palette entries for both.
+- [x] write tests with a fake `rex`: the calls, the statuses, and an error when the opener's pane is gone (dock beside the tab's first pane instead)
+- [x] run tests - must pass
 
 ### Task 19: Restore partners after a restart
 

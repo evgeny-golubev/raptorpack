@@ -372,7 +372,7 @@ equal(io.open(clog, "r"), nil, "remove deletes a workspace's log")
 -- init.lua's actions against a fake Rex: no session, layer or block is touched.
 local real_rex, real_dofile, real_getenv, real_save = rex, dofile, os.getenv, core.save_run
 local env, calls, actions, binds, starts = {}, {}, {}, {}, {}
-local watcher_client, perform_result
+local watcher_client, perform_result, move_error
 local layer = { layer_id = "L1", state = "minimized", blocks = { { block_id = "c1" } } }
 local tiled = { layer_id = "T1", kind = "tiled", blocks = { { block_id = "p1" } } }
 local view = { active_window_id = "w1", windows = { { window_id = "w1", layers = { tiled, layer } } } }
@@ -403,6 +403,13 @@ rex = setmetatable({
 			return {}
 		elseif method == "session.focus_block" or method == "block.close" then
 			return {}
+		elseif method == "session.move_block" then
+			if move_error then
+				return nil, move_error
+			end
+			return {}
+		elseif method == "session.float_block" then
+			return { layer_id = "L7" }
 		elseif method == "server.status" then
 			return { instance_id = "i1" }
 		elseif method == "target.resolve" then
@@ -573,6 +580,81 @@ equal(called("session.close_layer"), nil, "and no layer")
 equal(core.load_run(idir, "dk-1").user_closed, true, "and marks it user_closed")
 equal(core.load_run(idir, "dk-1").layer_id, "F1", "and never saves a tiled layer as its layer")
 tiled.blocks[2] = nil
+
+-- hub_dock and hub_float move a run between its float and a split, and save
+-- the placement.
+do
+	local function index_of(method)
+		for i, c in ipairs(calls) do
+			if c.method == method then
+				return i
+			end
+		end
+	end
+	tiled.blocks = { { block_id = "p1" }, { block_id = "p2" } }
+	hub_run_record("dd-1", "c1", { layer_id = "L1", parent_block_id = "p2" })
+	calls = {}
+	local d = actions.hub_dock({}, { id = "dd-1" })
+	equal(d.layer_state .. " " .. d.anchor_block_id, "docked p2", "hub_dock docks beside the opener")
+	local set = called("session.set_layer_state")
+	equal(set.layer_id .. " " .. set.state, "L1 normal", "after showing its float")
+	local mv = called("session.move_block")
+	equal(table.concat({ mv.session_id, mv.block_id, mv.anchor_block_id, mv.direction, mv.side, mv.ratio }, " "),
+		"sB c1 p2 horizontal after 0.6", "on the right, 40% wide by default")
+	equal(index_of("session.set_layer_state") < index_of("session.move_block"), true, "the float is shown first")
+	local rec = core.load_run(idir, "dd-1")
+	equal(table.concat({ rec.placement, rec.dock_side, rec.dock_ratio }, " "), "docked right 40", "the placement is saved")
+
+	-- The fake Rex doesn't move panes, so the view is moved by hand.
+	layer.blocks = {}
+	tiled.blocks[3] = { block_id = "c1" }
+	local st = actions.hub_status({}, { id = "dd-1" })
+	equal(st.status .. " " .. st.layer_state, "running docked", "a docked run stays running")
+	local ok, err = pcall(actions.hub_dock, {}, { id = "dd-1" })
+	equal(not ok and err, "hub_dock: agent is already docked", "docking twice")
+	calls = {}
+	local f = actions.hub_float({}, { id = "dd-1" })
+	equal(f.layer_state .. " " .. f.layer_id, "minimized L7", "hub_float floats it back, minimized")
+	local fl = called("session.float_block")
+	equal(fl.session_id .. " " .. fl.block_id, "sB c1", "with float_block")
+	set = called("session.set_layer_state")
+	equal(set.layer_id .. " " .. set.state, "L7 minimized", "then minimizes the new float")
+	rec = core.load_run(idir, "dd-1")
+	equal(table.concat({ rec.layer_id, rec.layer_state, tostring(rec.placement), tostring(rec.dock_side), tostring(rec.dock_ratio) }, " "),
+		"L7 minimized nil nil nil", "and saves the float, clearing the placement")
+	tiled.blocks[3] = nil
+	layer.blocks = { { block_id = "c1" } }
+	ok, err = pcall(actions.hub_float, {}, { id = "dd-1" })
+	equal(not ok and err, "hub_float: agent is not docked", "floating a float")
+
+	-- The opener's pane is gone: beside the tab's first pane instead.
+	hub_run_record("dd-2", "c1", { layer_id = "L1", parent_block_id = "gone" })
+	calls = {}
+	d = actions.hub_dock({}, { id = "dd-2", side = "left", ratio = 30 })
+	mv = called("session.move_block")
+	equal(table.concat({ mv.anchor_block_id, mv.direction, mv.side, mv.ratio }, " "), "p1 horizontal before 0.3",
+		"with the opener gone it docks beside the tab's first pane")
+
+	ok, err = pcall(actions.hub_dock, {}, { id = "dd-2", side = "middle" })
+	equal(not ok and err, "hub_dock: side must be right, left, top or bottom", "a bad side")
+
+	-- A failed move puts the float back the way it was.
+	move_error = "conflict"
+	calls = {}
+	ok, err = pcall(actions.hub_dock, {}, { id = "dd-2" })
+	equal(not ok and err, "hub_dock: conflict", "a failed move")
+	set = called("session.set_layer_state")
+	equal(set.layer_id .. " " .. set.state, "L1 minimized", "minimizes the float again")
+	equal(core.load_run(idir, "dd-2").dock_side, "left", "and keeps the saved placement")
+	move_error = nil
+
+	tiled.blocks = {}
+	calls = {}
+	ok, err = pcall(actions.hub_dock, {}, { id = "dd-2" })
+	equal(not ok and err, "hub_dock: no pane in the tab to dock beside", "an error with no pane in the tab")
+	equal(called("session.set_layer_state") or called("session.move_block"), nil, "and nothing moves")
+	tiled.blocks = { { block_id = "p1" } }
+end
 
 hub_run_record("fl-1", "c1", { layer_id = "L1" })
 calls = {}

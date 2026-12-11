@@ -879,6 +879,185 @@ rex.action({
 	end,
 })
 
+-- How each hub_dock side maps onto session.move_block: the split's direction,
+-- the docked pane's part, and whether that part comes before the anchor.
+local dock_sides = {
+	right = { direction = "horizontal", side = "after" },
+	left = { direction = "horizontal", side = "before" },
+	bottom = { direction = "vertical", side = "after" },
+	top = { direction = "vertical", side = "before" },
+}
+
+--- The pane to dock a run beside: its opener when that is in the layout of
+--- the run's tab, else the tab's first tiled pane, else nil. An opener in a
+--- float would take the run into that float.
+local function dock_anchor(view, run)
+	local first
+	for _, w in ipairs(view.windows or {}) do
+		if w.window_id == run.window_id then
+			for _, l in ipairs(w.layers or {}) do
+				if l.kind == "tiled" then
+					for _, b in ipairs(l.blocks or {}) do
+						if b.block_id == run.parent_block_id then
+							return b.block_id
+						end
+						first = first or b.block_id
+					end
+				end
+			end
+		end
+	end
+	return first
+end
+
+--- The run `args.id` names, refreshed; a key or the palette picks one of the
+--- session's open runs that `fits`.
+local function run_to_move(name, ctx, args, fits)
+	local id = args.id
+	if id == nil and core.can_prompt(ctx.origin) then
+		local runs = {}
+		for _, r in ipairs(open_runs(ctx.session_id or os.getenv("REX_SESSION"))) do
+			if fits(r) then
+				runs[#runs + 1] = r
+			end
+		end
+		id = pick_run(name, "Hub: Move which agent?", runs)
+		if id == nil then
+			return nil
+		end
+	end
+	if id == nil then
+		error(name .. ": id is required", 0)
+	end
+	local run = core.load_run(core.state_dir(), id)
+	if not run then
+		error(name .. ": unknown run id: " .. tostring(id), 0)
+	end
+	run = refresh_run(run)
+	if run.layer_state == "closed" then
+		error(name .. ": agent layer is closed", 0)
+	end
+	return run
+end
+
+-- 7. hub_dock: move a Hub float into a split beside its opener's pane.
+-- The placement is saved, and outlives the pane, so a restart can dock it again.
+rex.action({
+	name = "hub_dock",
+	title = "Hub: Dock Agent in a Split",
+	description = "Moves a Hub agent's float into a split beside the pane that opened it.",
+	category = "Hub",
+	args = {
+		id = "string?",
+		side = "string?",
+		ratio = "number?",
+	},
+	run = function(ctx, args)
+		args = args or {}
+		local side = args.side or "right"
+		local ratio = args.ratio or 40
+		local place = dock_sides[side]
+		if not place then
+			error("hub_dock: side must be right, left, top or bottom", 0)
+		end
+		if type(ratio) ~= "number" or ratio <= 0 or ratio >= 100 then
+			error("hub_dock: ratio must be a percentage between 0 and 100", 0)
+		end
+		local run = run_to_move("hub_dock", ctx, args, function(r)
+			return r.layer_state ~= "docked"
+		end)
+		if not run then
+			return nil
+		end
+		if run.layer_state == "docked" then
+			error("hub_dock: agent is already docked", 0)
+		end
+		local view, verr = session_view(run.session_id)
+		if not view then
+			error("hub_dock: " .. tostring(verr), 0)
+		end
+		local anchor = dock_anchor(view, run)
+		if not anchor then
+			error("hub_dock: no pane in the tab to dock beside", 0)
+		end
+		-- move_block's ratio is the share of the part before the split.
+		local before = place.side == "before" and ratio / 100 or (100 - ratio) / 100
+		local _, err = rex.call("session.set_layer_state", {
+			session_id = run.session_id,
+			layer_id = run.layer_id,
+			state = "normal",
+		})
+		if err then
+			error("hub_dock: " .. tostring(err), 0)
+		end
+		_, err = rex.call("session.move_block", {
+			session_id = run.session_id,
+			block_id = run.child_block_id,
+			anchor_block_id = anchor,
+			direction = place.direction,
+			side = place.side,
+			ratio = before,
+		})
+		if err then
+			rex.call("session.set_layer_state", {
+				session_id = run.session_id,
+				layer_id = run.layer_id,
+				state = run.layer_state,
+			})
+			error("hub_dock: " .. tostring(err), 0)
+		end
+		local dir = core.state_dir()
+		run = core.load_run(dir, run.id) or run
+		run.placement, run.dock_side, run.dock_ratio = "docked", side, ratio
+		save("hub_dock", dir, run)
+		return { id = run.id, layer_state = "docked", anchor_block_id = anchor }
+	end,
+})
+
+-- 8. hub_float: move a docked Hub agent back into a minimized float.
+rex.action({
+	name = "hub_float",
+	title = "Hub: Float Docked Agent",
+	description = "Moves a docked Hub agent back into a minimized float.",
+	category = "Hub",
+	args = {
+		id = "string?",
+	},
+	run = function(ctx, args)
+		args = args or {}
+		local run = run_to_move("hub_float", ctx, args, function(r)
+			return r.layer_state == "docked"
+		end)
+		if not run then
+			return nil
+		end
+		if run.layer_state ~= "docked" then
+			error("hub_float: agent is not docked", 0)
+		end
+		local floated, err = rex.call("session.float_block", {
+			session_id = run.session_id,
+			block_id = run.child_block_id,
+			bounds = { 0.1, 0.08, 0.8, 0.78 },
+		})
+		if not floated then
+			error("hub_float: " .. tostring(err), 0)
+		end
+		-- Fails when the agent was the tab's last visible pane; it then stays open.
+		local minimized = rex.call("session.set_layer_state", {
+			session_id = run.session_id,
+			layer_id = floated.layer_id,
+			state = "minimized",
+		})
+		local dir = core.state_dir()
+		run = core.load_run(dir, run.id) or run
+		run.layer_id = floated.layer_id
+		run.layer_state = minimized and "minimized" or "normal"
+		run.placement, run.dock_side, run.dock_ratio = nil, nil, nil
+		save("hub_float", dir, run)
+		return { id = run.id, layer_state = run.layer_state, layer_id = run.layer_id }
+	end,
+})
+
 -- The workspace chat (see chat.lua). The `chat` command passes the caller's
 -- pane as block=$REX_BLOCK: `rex do` gives actions the focused block instead.
 local function flow_dir()
