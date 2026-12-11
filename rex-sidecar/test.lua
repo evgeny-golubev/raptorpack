@@ -300,6 +300,24 @@ local ok, err = pcall(function()
 	foreground("block:1", "-zsh", "/src/app")
 	equal(closed[8], "block:sidecar7", "that pane still closes with its agent")
 
+	-- An agent moved to another tab, or between a split and a float, counts
+	-- in the tab it is in now.
+	foreground("block:1", "claude", "/src/app")
+	equal(#splits, 8, "pane for the agent in tab 1")
+	pane("block:1", "window:2")
+	emit("session_view_changed", nil, {})
+	equal(closed[9], "block:sidecar8", "tab 1's pane closed when its agent moved away")
+	equal(#splits, 9, "tab 2 gets a pane")
+	equal(splits[9].anchor_id, "split:window:2", "in the tab the agent moved to")
+	pane("block:1", "window:2", true)
+	emit("session_view_changed", nil, {})
+	equal(closed[10], "block:sidecar9", "closed when the agent went to a float")
+	pane("block:1", "window:1")
+	emit("session_view_changed", nil, {})
+	equal(#splits, 10, "a pane again when the float went back to a split")
+	foreground("block:1", "-zsh", "/src/app")
+	equal(closed[11], "block:sidecar10", "that pane closes with the agent")
+
 	-- After a restart, the tab's own pane is kept and not doubled; a second
 	-- one, one opened per agent before, and one in a tab without an agent go.
 	reset()

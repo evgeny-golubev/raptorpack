@@ -22,7 +22,7 @@ local client_label = "rex-sidecar"
 --- What panes were labelled before the rename; only ever closed.
 local old_label_prefix = "Changes: "
 
---- Agent pane block ID -> { session_id, window_id }.
+--- Agent pane block ID -> { session_id, window_id, or false in a float, cwd }.
 local claude_panes = {}
 --- Window ID -> { session_id, agents = count, sidecar = block ID, or false
 --- once the user closed it }. A pane the user closes stays closed until the
@@ -130,13 +130,9 @@ local function close_sidecar(tab)
 	end
 end
 
-local function claude_started(session_id, block_id, cwd)
-	local window = settings.tab_of(session_view(session_id), block_id)
-	if not window then
-		return
-	end
-	local window_id = window.window_id
-	claude_panes[block_id] = { session_id = session_id, window_id = window_id }
+--- Counts an agent pane in its tab, opening the tab's sidecar pane when it
+--- has none yet.
+local function join(session_id, window_id, block_id, cwd)
 	local tab = tabs[window_id]
 	if not tab then
 		tab = { session_id = session_id, agents = 0 }
@@ -152,17 +148,61 @@ local function claude_started(session_id, block_id, cwd)
 	end
 end
 
-local function claude_stopped(block_id)
-	local pane = claude_panes[block_id]
-	claude_panes[block_id] = nil
-	local tab = pane and tabs[pane.window_id]
+--- Takes an agent pane off its tab's count; the sidecar goes with the last.
+local function leave(window_id)
+	local tab = tabs[window_id]
 	if not tab then
 		return
 	end
 	tab.agents = tab.agents - 1
 	if tab.agents <= 0 then
 		close_sidecar(tab)
-		tabs[pane.window_id] = nil
+		tabs[window_id] = nil
+	end
+end
+
+--- The tab an agent pane counts in: its window when it is tiled, false in a
+--- float.
+local function tiled_in(view, block_id)
+	local window = settings.tab_of(view, block_id)
+	return window and window.window_id or false
+end
+
+local function claude_started(session_id, block_id, cwd)
+	local window_id = tiled_in(session_view(session_id), block_id)
+	claude_panes[block_id] = { session_id = session_id, window_id = window_id, cwd = cwd }
+	if window_id then
+		join(session_id, window_id, block_id, cwd)
+	end
+end
+
+local function claude_stopped(block_id)
+	local pane = claude_panes[block_id]
+	claude_panes[block_id] = nil
+	if pane and pane.window_id then
+		leave(pane.window_id)
+	end
+end
+
+--- Moves the session's agent panes that went to another tab, or between a
+--- split and a float, to the count of the tab they are in now.
+local function relayout(session_id)
+	local view
+	for block_id, pane in pairs(claude_panes) do
+		if pane.session_id == session_id then
+			view = view or session_view(session_id)
+			local window_id = tiled_in(view, block_id)
+			if window_id ~= pane.window_id then
+				local was = pane.window_id
+				pane.window_id = window_id
+				if window_id then
+					join(session_id, window_id, block_id, pane.cwd)
+				end
+				if was then
+					leave(was)
+				end
+			end
+		end
 	end
 end
 
@@ -297,6 +337,10 @@ end)
 
 rex.on("block_created", function(ctx, ev)
 	adopt(ev.session_id or ctx.session_id, ev.block_id)
+end)
+
+rex.on("session_view_changed", function(ctx, ev)
+	relayout(ev.session_id or ctx.session_id)
 end)
 
 rex.on("block_closed", function(_, ev)
