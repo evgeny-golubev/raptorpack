@@ -733,6 +733,11 @@ calls = {}
 equal(actions.rex_sidecar_dashboard({ session_id = "sB" }, {}), "closed", "a second run closes it")
 equal(called("session.close_layer").layer_id, "L1", "its layer")
 equal(called("session.new_layer"), nil, "and opens none")
+calls = {}
+equal(actions.rex_sidecar_dashboard({ session_id = "sB" }, { workspace = "ws-cd34" }), "opened", "a run with a workspace reopens it")
+equal(called("session.close_layer").layer_id, "L1", "closing the open one")
+command = called("session.new_layer").layout.block.options.command
+equal(command[#command], "workspace=ws-cd34", "on that workspace")
 layer.blocks = { { block_id = "c1" } }
 
 -- The chat actions, for the member in block=.
@@ -1236,6 +1241,15 @@ do
 		equal(D.ui.width(line) <= 24, true, "list line " .. i .. " fits")
 		if plain({ line }):find("docs", 1, true) then
 			equal(list.acts[i].index, 3, "a click on a workspace selects it")
+		end
+	end
+	local short = D.space_lines(spaces, 24, 4, 4)
+	equal(#short, 4, "a list taller than the page is cut to it")
+	equal(plain({ short[1] }):find("WORKSPACES", 1, true) ~= nil, true, "keeping its heading")
+	has(plain(short), "› ", "and the selected workspace")
+	for i = 1, #short do
+		if plain({ short[i] }):find("› ", 1, true) then
+			equal(short.acts[i].index, 4, "whose click still selects it")
 		end
 	end
 	local raw = table.concat(D.lines(rows, 120, { items = spaces[2].items, selected = 0 }), "\n")
@@ -2075,6 +2089,17 @@ equal(dropped[1], y, "a workspace gone for 7 days is dropped and returned")
 equal(st.workspaces[y], nil, "and is no longer in the file")
 equal(st.workspaces[x] ~= nil, true, "a live one stays")
 
+-- A tab with no folder yet doesn't take a twin's workspace that a later tab fits better.
+st = WS.empty()
+work = { session_id = "s1", label = "work" }
+local moved = { a1 = { cwd = "/y", agent = "claude" }, a2 = { cwd = "/x", agent = "claude" } }
+WS.sync(st, work, { windows = { tab("w1", "api", { pane("a1") }), tab("w2", "api", { pane("a2") }) } }, moved, "inst-1", now)
+local wy, wx = WS.workspace_of(st, "w1"), WS.workspace_of(st, "w2")
+work = { session_id = "s2", label = "work" }
+WS.sync(st, work, { windows = { tab("v1", "api", {}), tab("v2", "api", { pane("a1") }) } }, moved, "inst-2", now)
+equal(WS.workspace_of(st, "v2"), wy, "the tab with the folder gets its workspace")
+equal(WS.workspace_of(st, "v1"), wx, "and the tab without one the other")
+
 -- A tab closed before a restart isn't taken by a tab after it.
 st = WS.empty()
 work = { session_id = "s1", label = "work" }
@@ -2101,12 +2126,13 @@ x = WS.workspace_of(st, "w1")
 WS.register(st, x, "h", "claude", "partner", "/x")
 WS.sync(st, work, { windows = { tab("w1", "api", { pane("a1"), pane("h", "Hub: claude") }) } }, { h = pp.h }, "inst-1", now)
 equal(names(st, x), "a1=claude-1 h=claude-2:partner", "a failed process call doesn't drop a member")
+WS.register(st, x, "g", "claude", "hub", "/x", "helper")
 work = { session_id = "s2", label = "work" }
 WS.sync(st, work, { windows = { tab("v1", "api", { pane("n1") }) } }, { n1 = { cwd = "/x", agent = "claude" } }, "inst-2", now)
 equal(names(st, x), "n1=claude-1", "a plain pane takes back a plain member's name")
 equal(WS.register(st, x, "n3", "claude", "partner", "/x").name, "claude-3", "a new partner run never takes a left partner's name")
 equal(WS.register(st, x, "n2", "claude", "partner", "/x", "claude-2").name, "claude-2", "a partner is restored by its name")
-equal(#st.workspaces[x].left, 0, "and nothing is left to take")
+equal(#st.workspaces[x].left, 0, "and nothing is left to take: a Hub run's member isn't kept")
 
 -- The file: saved through a temp name, read back, and a corrupt one reads as empty.
 local wsdir = tmp .. "/ws"

@@ -369,9 +369,11 @@ end
 
 --- The WORKSPACES list, `w` columns wide: each session's name, then its
 --- workspaces with the dot of their most urgent agent and how many agents
---- they have. A click on one selects it.
-function D.space_lines(spaces, w, selected)
+--- they have. A click on one selects it. Taller than `height` lines, it
+--- keeps its heading and shows the part around the selected workspace.
+function D.space_lines(spaces, w, selected, height)
 	local out = { c.bold .. "WORKSPACES" .. c.reset .. c.dim .. " · " .. #spaces .. c.reset, acts = {} }
+	local at = 1
 	for k, s in ipairs(spaces) do
 		if k == 1 or s.session ~= spaces[k - 1].session then
 			out[#out + 1] = ""
@@ -385,8 +387,21 @@ function D.space_lines(spaces, w, selected)
 		local left = mark .. c.reset .. st.colour .. st.dot .. c.reset .. " " .. (k == selected and c.bold or "") .. label .. c.reset
 		out[#out + 1] = spread(left, c.dim .. #s.items .. c.reset, w)
 		out.acts[#out] = { kind = "space", index = k }
+		if k == selected then
+			at = #out
+		end
 	end
-	return out
+	if not height or #out <= height then
+		return out
+	end
+	local body = math.max(1, height - 1)
+	local from = math.max(2, math.min(at - math.floor(body / 2), #out - body + 1))
+	local cut = { out[1], acts = {} }
+	for j = from, from + body - 1 do
+		cut[#cut + 1] = out[j]
+		cut.acts[#cut] = out.acts[j]
+	end
+	return cut
 end
 
 --- Each agent's transcript, read into a state of its own: the Activity box
@@ -994,7 +1009,9 @@ function D.view(cols)
 	if dash.focus == "chat" then
 		reveal = top + dash.chat_page + 2
 	end
-	local lines = beside(D.space_lines(all, lw, r.space), lw, boxes, rw)
+	-- The title bar, a blank row, two pinned rows and the footer leave the rest
+	-- for the list.
+	local lines = beside(D.space_lines(all, lw, r.space, dash.height - 5), lw, boxes, rw)
 	return { lines = lines, pinned = pinned, footer = footer, actions = lines.actions, hits = hits, selected = reveal }
 end
 

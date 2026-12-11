@@ -1289,7 +1289,8 @@ rex.action({
 	end,
 })
 
--- The Agent Dashboard float, in the current tab; a second run closes it.
+-- The Agent Dashboard float, in the current tab; a second run closes it,
+-- unless it names a workspace: then the float opens again on that one.
 -- The action keeps the sidecar's old name, for users' key bindings.
 local dashboard_label = "Agent Dashboard"
 
@@ -1311,7 +1312,9 @@ rex.action({
 			for _, b in ipairs(l.kind ~= "tiled" and l.blocks or {}) do
 				if b.label == dashboard_label then
 					rex.call("session.close_layer", { session_id = session_id, layer_id = l.layer_id })
-					return "closed"
+					if not (args and args.workspace) then
+						return "closed"
+					end
 				end
 			end
 		end

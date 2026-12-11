@@ -202,24 +202,43 @@ local function fit(ws, folders, position)
 	return n, ws.position == position and 1 or 0
 end
 
---- The workspace from an earlier server that this window is, or nil: same
---- session label and tab name, best fit first. An unnamed tab needs a folder
---- or place to match.
-local function match(state, session, w, position, folders, instance_id, taken)
-	local best, best_n, best_p
-	for id, ws in pairs(state.workspaces) do
-		if not taken[id] and not ws.closed and ws.instance_id ~= instance_id and ws.session_label == session.label
-			and named(ws.label) == named(w.label) then
-			local n, p = fit(ws, folders, position)
-			local better = best == nil or n > best_n or (n == best_n and (p > best_p or (p == best_p and id < best)))
-			if better then
-				best, best_n, best_p = id, n, p
+--- Which workspace from an earlier server each unbound window is, by
+--- position: same session label and tab name, best fit first across all the
+--- windows, so a window with no folder of its own yet doesn't take one that
+--- fits a later window better. An unnamed tab needs a folder or place to
+--- match.
+local function matches(state, session, windows, folders, unbound, instance_id)
+	local fits = {}
+	for position, w in ipairs(windows) do
+		if unbound[position] then
+			for id, ws in pairs(state.workspaces) do
+				if not ws.closed and ws.instance_id ~= instance_id and ws.session_label == session.label
+					and named(ws.label) == named(w.label) then
+					local n, p = fit(ws, folders[position], position)
+					if named(w.label) or n > 0 or p > 0 then
+						fits[#fits + 1] = { position = position, id = id, n = n, p = p }
+					end
+				end
 			end
 		end
 	end
-	if best and (named(w.label) or best_n > 0 or best_p > 0) then
-		return best
+	table.sort(fits, function(a, b)
+		if a.n ~= b.n then
+			return a.n > b.n
+		elseif a.p ~= b.p then
+			return a.p > b.p
+		elseif a.position ~= b.position then
+			return a.position < b.position
+		end
+		return a.id < b.id
+	end)
+	local chosen, taken = {}, {}
+	for _, f in ipairs(fits) do
+		if not chosen[f.position] and not taken[f.id] then
+			chosen[f.position], taken[f.id] = f.id, true
+		end
 	end
+	return chosen
 end
 
 --- The workspace this server bound the window to, gone or not.
@@ -232,11 +251,14 @@ local function bound(state, window_id, instance_id)
 end
 
 --- Detaches a rebound workspace's members: their panes are gone, but each
---- agent can take its name back with register.
+--- agent can take its name back with register. Hub runs never come back
+--- after a restart, so theirs are dropped.
 local function detach(ws)
 	ws.left = ws.left or {}
 	for _, m in pairs(ws.members or {}) do
-		ws.left[#ws.left + 1] = m
+		if m.role ~= "hub" then
+			ws.left[#ws.left + 1] = m
+		end
 	end
 	ws.members = {}
 end
@@ -250,12 +272,17 @@ end
 --- maps a terminal pane's block ID to { cwd, agent = adapter ID or nil },
 --- and leaves out panes Rex couldn't tell about.
 function W.sync(state, session, view, panes, instance_id, now)
+	local windows, blocks, folders, unbound = view.windows or {}, {}, {}, {}
+	for position, w in ipairs(windows) do
+		blocks[position], folders[position] = window_blocks(w, panes)
+		unbound[position] = bound(state, w.window_id, instance_id) == nil
+	end
+	local matched = matches(state, session, windows, folders, unbound, instance_id)
 	local seen = {}
-	for position, w in ipairs(view.windows or {}) do
-		local blocks, folders = window_blocks(w, panes)
+	for position, w in ipairs(windows) do
 		local id, ws = bound(state, w.window_id, instance_id)
 		if not id then
-			id = match(state, session, w, position, folders, instance_id, seen)
+			id = matched[position]
 			if id then
 				ws = state.workspaces[id]
 				detach(ws)
@@ -270,7 +297,7 @@ function W.sync(state, session, view, panes, instance_id, now)
 		ws.label, ws.position, ws.instance_id, ws.gone_at, ws.closed = w.label, position, instance_id, nil, nil
 
 		local here = {}
-		for _, b in ipairs(blocks) do
+		for _, b in ipairs(blocks[position]) do
 			here[b.block_id] = true
 			local p = panes[b.block_id]
 			local m = ws.members[b.block_id]
