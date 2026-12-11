@@ -572,9 +572,15 @@ rex.on("terminal.process_changed", function(ctx)
 	sync_later(ctx.session_id)
 end)
 
-for _, event in ipairs({ "terminal.program_status_changed", "active_window_changed", "session_view_changed" }) do
+for _, event in ipairs({ "terminal.program_status_changed", "active_window_changed" }) do
 	rex.on(event, deliver_soon)
 end
+
+-- A pane moved to another tab changes only the view.
+rex.on("session_view_changed", function(ctx, ev)
+	sync_later(ev.session_id or ctx.session_id)
+	deliver_soon()
+end)
 
 --- A stopped partner whose pane closes while this server runs was closed by
 --- the person: its wrapper's hub_status poke may have come while the pane

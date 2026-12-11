@@ -2277,7 +2277,7 @@ world.views.s1.windows[1].layers[1].blocks[3] = pane("h3", "Hub: pi")
 world.views.s1.windows[1].layers[1].blocks[4] = nil
 world.views.s1.windows[2] = tab("w2", "web", { pane("h1", "Hub: codex · Fix") })
 local function sync_s1()
-	w.handlers["terminal.process_changed"]({ session_id = "s1" }, {})
+	w.handlers["session_view_changed"]({}, { session_id = "s1" })
 	for i = #w.timers, 1, -1 do
 		if w.timers[i].seconds == 1 then
 			table.remove(w.timers, i).fn()
@@ -2551,9 +2551,15 @@ for _, event in ipairs({ "terminal.program_status_changed", "active_window_chang
 	rex = w.rex
 	w.handlers[event]({ session_id = "s1" }, {})
 	rex = real_rex
-	equal(#w.timers == n + 1 and w.timers[#w.timers].seconds < 1, true, event .. " delivers soon after")
+	local synced = event == "session_view_changed"
+	equal(#w.timers == n + (synced and 2 or 1) and w.timers[#w.timers].seconds < 1, true, event .. " delivers soon after")
 	rex = w.rex
 	table.remove(w.timers).fn()
+	if synced then
+		equal(w.timers[#w.timers].seconds, 1, "and a view change looks at the session a second later")
+		table.remove(w.timers).fn()
+		table.remove(w.timers).fn()
+	end
 	rex = real_rex
 end
 say("claude-1", { "claude-2" }, "task", "One more")
