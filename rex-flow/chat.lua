@@ -116,11 +116,13 @@ local function lock(path)
 	-- A post killed while holding the lock leaves it behind; it is held for
 	-- milliseconds, so one older than a minute is taken over. The takeover
 	-- has its own lock, and checks the age again under it, so two waiters
-	-- can't both remove and take it.
+	-- can't both remove and take it. A takeover killed midway leaves its own
+	-- lock behind, so an old one is cleared first.
 	local took = rex.exec({
 		"/bin/sh",
 		"-c",
-		'mkdir "$1.takeover" 2>/dev/null || exit 1; rc=1\n'
+		'if [ -n "$(/usr/bin/find "$1.takeover" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$1.takeover"; fi\n'
+			.. 'mkdir "$1.takeover" 2>/dev/null || exit 1; rc=1\n'
 			.. 'if [ -n "$(/usr/bin/find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$1" && mkdir "$1"; then rc=0; fi\n'
 			.. 'rmdir "$1.takeover"; exit $rc',
 		"sh",

@@ -370,7 +370,10 @@ rex.exec({ "/usr/bin/touch", "-t", "202001010000", clog .. ".lock" }, { timeout 
 none = C.append(clog, { from = "x", to = "all", kind = "note", text = "t" })
 equal(none, nil, "a stale lock another poster is taking over isn't taken")
 equal(io.open(clog .. ".lock/", "r") ~= nil, true, "and is left to it")
-rex.exec({ "/bin/rmdir", clog .. ".lock", clog .. ".lock.takeover" }, { timeout = 5 })
+rex.exec({ "/usr/bin/touch", "-t", "202001010000", clog .. ".lock.takeover" }, { timeout = 5 })
+equal(post({ from = "x", to = "all", kind = "note", text = "t" }).id, "m14", "a takeover left behind long ago doesn't block it")
+equal(io.open(clog .. ".lock/", "r"), nil, "the lock is released")
+equal(io.open(clog .. ".lock.takeover/", "r"), nil, "and the old takeover is gone")
 C.lock_tries, C.sleep = 50, chat_sleep
 
 -- A log over 64 KB whose tail holds no whole message: a big last message,
