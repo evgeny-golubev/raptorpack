@@ -1148,7 +1148,8 @@ local function chat_box(out, cols, o)
 			out.actions[#out] = open
 		end
 		local from = math.max(1, #rows - fit + 1)
-		if rows[from].reply and rows[from].root then
+		-- Only when the thread goes on below: its last reply alone stays itself.
+		if rows[from].reply and rows[from].root and rows[from + 1] and rows[from + 1].root == rows[from].root then
 			row(rows[from].root, false)
 			from = from + 1
 		end

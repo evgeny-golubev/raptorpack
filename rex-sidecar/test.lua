@@ -882,6 +882,15 @@ do
 		table.remove(thread, 1)
 		has(box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = thread } }), "CHAT")[1].text, "↳ codex-1  answer 6",
 			cols .. ": a thread whose first message is gone")
+		-- A thread's last reply on top, with a newer thread under it, stays itself.
+		local cut = { { id = "m1", from = "claude-1", to = "all", thread = "m1", kind = "discussion", text = "Old question" },
+			{ id = "m2", from = "codex-1", thread = "m1", kind = "reply", text = "old answer" } }
+		for i = 3, 7 do
+			cut[i] = { id = "m" .. i, from = "claude-1", to = "all", kind = "note", text = "note " .. i }
+		end
+		local cut_rows = box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = cut } }), "CHAT")
+		equal(#cut_rows, 6, cols .. ": a cut thread's rows")
+		has(cut_rows[1].text, "↳ codex-1  old answer", cols .. ": its last reply, not its first message")
 		-- A task or discussion not yet pushed says `waiting` by its time.
 		chat.waiting = { m1 = true, m2 = true }
 		local waits = box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = chat }), "CHAT")
