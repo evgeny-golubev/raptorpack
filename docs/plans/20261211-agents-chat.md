@@ -492,14 +492,14 @@
 
 **Depends on:** Task 10, Task 21
 
-- [ ] fill the CHAT slot from the workspace's chat log, read incrementally:
+- [x] fill the CHAT slot from the workspace's chat log, read incrementally:
   - show the latest messages, with replies under their thread;
   - show `delivery paused` from the heartbeat;
   - `Enter` or a click opens `rex_sidecar_dashboard workspace=<ws>`
-- [ ] in MEMBERS and the header, use the fixed chat names and the workspace from `workspaces.json`, and the role symbols `∞` partner, `⇄` interactive and `⧉` docked
-- [ ] add Dock and Float to partner and interactive rows in HUB
-- [ ] write tests: CHAT rows and threading, `delivery paused`, names and symbols, no CHAT or HUB without rex-flow, the Dock and Float actions
-- [ ] run tests - must pass
+- [x] in MEMBERS and the header, use the fixed chat names and the workspace from `workspaces.json`, and the role symbols `∞` partner, `⇄` interactive and `⧉` docked
+- [x] add Dock and Float to partner and interactive rows in HUB
+- [x] write tests: CHAT rows and threading, `delivery paused`, names and symbols, no CHAT or HUB without rex-flow, the Dock and Float actions
+- [x] run tests - must pass
 
 ### Task 24: Council over chat
 

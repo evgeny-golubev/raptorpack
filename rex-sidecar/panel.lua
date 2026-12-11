@@ -19,6 +19,11 @@ local hub_ok, hub_core = pcall(dofile, dir .. "../rex-flow/core.lua")
 if not hub_ok then
 	hub_core = nil
 end
+--- rex-flow's chat and workspaces, for CHAT and the members' chat names; nil
+--- without rex-flow.
+local chat_ok, flow_chat = pcall(dofile, dir .. "../rex-flow/chat.lua")
+local ws_ok, flow_ws = pcall(dofile, dir .. "../rex-flow/workspaces.lua")
+M.flow = chat_ok and ws_ok and { chat = flow_chat, ws = flow_ws } or nil
 --- The folder of settings.json: a throwaway one in the tests.
 local settings_dir = REX_SIDECAR_TEST_BASE or dir
 local rex_binary = home
@@ -760,14 +765,18 @@ local function hub_box(out, state, cols, o)
 				or r.status == "stopped" and (dim .. "■")
 				or ((math.floor(o.now) % 2 == 0 and bold or "") .. agent_c .. "●")
 			local took = r.started and M.clock((live and o.now or (r.finished or r.started)) - r.started) or ""
-			local mode = r.mode == "interactive" and "⇄" or "→"
+			local mode = r.mode == "partner" and "∞" or r.mode == "interactive" and "⇄" or "→"
+			if r.layer_state == "docked" then
+				mode = mode .. "⧉"
+			end
 			local head = mark .. reset .. " " .. i .. ": " .. dim .. mode .. reset .. " " .. agent_c .. "[" .. r.agent .. "]" .. reset .. " "
 			local room = n - M.width(head) - M.width(took) - 1
-			local task = (r.task or "") ~= "" and M.mask(r.task):gsub("%s+", " ") or "interactive"
+			local task = (r.task or "") ~= "" and M.mask(r.task):gsub("%s+", " ") or (r.mode == "partner" and "partner" or "interactive")
 			out[#out + 1] = pad(head .. M.clip(task, math.max(1, room)), n - M.width(took) - 1) .. " " .. took
 			out.actions[#out] = { kind = "hub_row", id = r.id }
 			if o.open_hub and o.open_hub[r.id] then
 				local float = r.layer_state == "closed" and "float closed"
+					or r.layer_state == "docked" and "docked"
 					or r.layer_state == "normal" and "float open"
 					or "float minimized"
 				out[#out + 1] = "  " .. dim .. (r.status or "running") .. " · " .. float .. reset
@@ -784,6 +793,13 @@ local function hub_box(out, state, cols, o)
 				if r.layer_state ~= "closed" then
 					add_btn("[Open]", agent_c, { kind = "hub_open", id = r.id })
 					add_btn("[Stop]", red, { kind = "hub_stop", id = r.id })
+					if live and (r.mode == "partner" or r.mode == "interactive") then
+						if r.layer_state == "docked" then
+							add_btn("[Float]", teal, { kind = "hub_float", id = r.id })
+						else
+							add_btn("[Dock]", teal, { kind = "hub_dock", id = r.id })
+						end
+					end
 				end
 				if h.has_output then
 					add_btn("[View output]", teal, { kind = "hub_view", id = r.id, path = r.result_file })
@@ -946,7 +962,8 @@ end
 --- now, folded, focus, agents, gate (the family open), open_agents, show
 --- ("tests" or "failed"), rows (the tab's height, which the log fills),
 --- processes (from M.processes), plan (from plan.lua's view), members (from
---- M.members), selected (the shown member's block) and tab_name.
+--- M.members), selected (the shown member's block), tab_name, workspace (its
+--- rex-flow id) and chat (from M.read_chat, with ws and paused).
 --- `ticking` is true while a clock runs.
 local week_days = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 local month_names = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
@@ -992,9 +1009,19 @@ local function member_counts(members)
 	return table.concat(parts, dim .. " · " .. reset)
 end
 
---- The tab's agents, one row each: a dot in the agent's colour, its name,
---- model, ⇄ for a Hub run, state, title and context; ▸ marks the one shown.
---- A click on a row pins that member.
+--- A member's role symbols: ∞ for a Hub partner, ⇄ for another Hub run, and
+--- ⧉ for a Hub run docked in the tab's split.
+local function role_marks(m)
+	local mark = m.role == "partner" and "∞" or (m.hub or m.role == "hub") and "⇄" or nil
+	if m.hub and not m.float then
+		mark = (mark or "") .. "⧉"
+	end
+	return mark
+end
+
+--- The tab's agents, one row each: a dot in the agent's colour, its chat
+--- name (else its agent's), model, role symbols, state, title and context;
+--- ▸ marks the one shown. A click on a row pins that member.
 local function members_box(out, cols, o)
 	local members = o.members or {}
 	if #members == 0 then
@@ -1006,9 +1033,10 @@ local function members_box(out, cols, o)
 			local mark = m.block_id == o.selected and (bold .. "▸ ") or "  "
 			local state = member_state(m)
 			local state_c = m.blocked and red or m.working and theme.accent or dim
-			local hub = m.hub and (lavender .. " ⇄" .. reset) or ""
+			local marks = role_marks(m)
+			local hub = marks and (lavender .. " " .. marks .. reset) or ""
 			local model = m.model and (dim .. " · " .. plain(m.model) .. reset) or ""
-			local head = mark .. reset .. theme.accent .. "● " .. reset .. bold .. plain(m.name or m.label or m.agent) .. reset
+			local head = mark .. reset .. theme.accent .. "● " .. reset .. bold .. plain(m.chat_name or m.name or m.label or m.agent) .. reset
 				.. model .. hub .. "  " .. state_c .. state .. reset
 			local used = tonumber(m.used)
 			local right = used and (level_colour(used) .. math.floor(used + 0.5) .. "%" .. reset) or ""
@@ -1024,15 +1052,112 @@ local function members_box(out, cols, o)
 	end)
 end
 
---- The workspace's chat; Task 23 fills it.
-local function chat_box(out, cols, o) end
+--- The chat's messages in thread order: a thread's messages together, the
+--- thread with the newest message last. Rows are { m, reply, root }: a reply
+--- is a message in a thread another message started, and root that message
+--- when it's in `messages`.
+function M.chat_rows(messages)
+	local groups, order = {}, {}
+	for i, m in ipairs(messages) do
+		local key = m.thread or m.id
+		local g = groups[key]
+		if not g then
+			g = {}
+			groups[key] = g
+			order[#order + 1] = key
+		end
+		g[#g + 1] = m
+		g.last = i
+	end
+	table.sort(order, function(a, b)
+		return groups[a].last < groups[b].last
+	end)
+	local rows = {}
+	for _, key in ipairs(order) do
+		local g = groups[key]
+		local root = g[1].id == key and g[1] or nil
+		for _, m in ipairs(g) do
+			rows[#rows + 1] = { m = m, reply = m.id ~= key, root = root }
+		end
+	end
+	return rows
+end
 
---- The top of the Session tab: the clock, the tab's name and its members'
---- counts, then MEMBERS and CHAT. Without a tab name the date stands in.
+local kind_colours = { task = gold, discussion = lavender, reply = teal, note = grey }
+
+local function recipients(to)
+	if type(to) ~= "table" then
+		return plain(to or "all")
+	end
+	local names = {}
+	for _, n in ipairs(to) do
+		names[#names + 1] = plain(n)
+	end
+	return table.concat(names, ", ")
+end
+
+--- The workspace's chat (o.chat: ws, messages, paused): the latest rows that
+--- fit, replies under their thread (whose first message stays on top), and
+--- `delivery paused` while the rex-flow watcher is down. A click on a row
+--- opens the Dashboard on this workspace.
+local function chat_box(out, cols, o)
+	local chat = o.chat
+	if not chat then
+		return
+	end
+	local rows = M.chat_rows(chat.messages or {})
+	local fit = math.max(3, math.min(8, math.floor((o.rows or 24) / 4)))
+	local open = { kind = "dashboard", ws = chat.ws }
+	local opts = { colour = teal, title = "CHAT", right = #rows > fit and ("+" .. (#rows - fit) .. " earlier") or nil }
+	if chat.paused then
+		opts.status = yellow .. "delivery paused" .. reset
+	end
+	section(out, cols, "Chat", opts, function(n)
+		if #rows == 0 then
+			out[#out + 1] = dim .. "No messages yet." .. reset
+			out.actions[#out] = open
+			return
+		end
+		local function row(m, reply)
+			local head
+			if reply then
+				head = dim .. "  ↳ " .. reset .. bold .. plain(m.from) .. reset
+			else
+				head = (kind_colours[m.kind] or grey) .. "● " .. reset .. bold .. plain(m.from) .. reset
+					.. dim .. " → " .. recipients(m.to) .. reset
+			end
+			local time = tonumber(m.ts) and os.date("%H:%M", tonumber(m.ts)) or ""
+			local room = n - M.width(time) - 1
+			-- Only the start of a long message can show.
+			local text = M.mask(plain(tostring(m.text or ""):sub(1, 1000):gsub("[\192-\255][\128-\191]*$", "")))
+			local line = head
+			if text ~= "" and room - M.width(head) > 4 then
+				line = head .. "  " .. M.clip(text, room - M.width(head) - 2)
+			end
+			out[#out + 1] = pad(line, room) .. " " .. dim .. time .. reset
+			out.actions[#out] = open
+		end
+		local from = math.max(1, #rows - fit + 1)
+		if rows[from].reply and rows[from].root then
+			row(rows[from].root, false)
+			from = from + 1
+		end
+		for i = from, #rows do
+			row(rows[i].m, rows[i].reply)
+		end
+	end)
+end
+
+--- The top of the Session tab: the clock, the tab's name, its workspace and
+--- its members' counts, then MEMBERS and CHAT. Without a tab name the date
+--- stands in.
 local function session_head(out, state, cols, o)
 	local time, date = M.date_time(o.now)
 	local theme = theme_of(state)
 	local name = o.tab_name and (bold .. plain(o.tab_name) .. reset) or (grey .. date .. reset)
+	if o.workspace then
+		name = name .. dim .. " · " .. plain(o.workspace) .. reset
+	end
 	local left = theme.clock .. "◷ " .. reset .. bold .. time .. reset .. "  " .. name
 	local counts = member_counts(o.members)
 	spread(out, left, counts ~= "" and counts or nil, cols)
@@ -1421,9 +1546,13 @@ local function read_hub_runs(state)
 	for _, r in ipairs(hub_core.list_runs(nil, { parent_block_id = panel.claude })) do
 		local h = cache[r.id] or {}
 		kept[r.id] = h
+		-- A run docked in a split has left its float; rex-flow works that out
+		-- live and doesn't save it.
 		-- A float closed without the wrapper recording it (the agent was killed
-		-- with it) shows as stopped; the run's file is rex-hub's to change.
-		if r.status == "running" and r.layer_id and panel.layer_ids and not panel.layer_ids[r.layer_id]
+		-- with it) shows as stopped; the run's file is rex-flow's to change.
+		if r.status == "running" and r.child_block_id and panel.tiled_ids and panel.tiled_ids[r.child_block_id] then
+			r.layer_state = "docked"
+		elseif r.status == "running" and r.layer_id and panel.layer_ids and not panel.layer_ids[r.layer_id]
 			and os.time() - (r.started or 0) > 5 then
 			r.status, r.layer_state = "stopped", "closed"
 		end
@@ -1553,7 +1682,8 @@ local function gather_sig()
 	end
 	local member_sig = {}
 	for _, m in ipairs(panel.members or {}) do
-		member_sig[#member_sig + 1] = table.concat({ tostring(m.block_id), tostring(m.model), tostring(m.working), tostring(m.blocked), tostring(m.title), tostring(m.used) }, ":")
+		member_sig[#member_sig + 1] = table.concat({ tostring(m.block_id), tostring(m.model), tostring(m.working), tostring(m.blocked), tostring(m.title), tostring(m.used),
+			tostring(m.float), tostring(m.chat_name), tostring(m.role) }, ":")
 	end
 	local lim_sig = {}
 	for _, l in ipairs((panel.status and panel.status.limits) or {}) do
@@ -1581,6 +1711,9 @@ local function gather_sig()
 		tostring(panel.claude),
 		tostring(panel.pinned),
 		tostring(panel.tab_name),
+		tostring(panel.ws),
+		tostring(panel.chat and panel.chat.offset),
+		tostring(panel.chat and panel.chat.paused),
 		table.concat(lim_sig, ","),
 		tostring(panel.cols) .. "x" .. tostring(panel.rows),
 	}, "\0")
@@ -1593,15 +1726,19 @@ local function check_visible()
 	end
 	local view, err = rex.call("session.view", { session_id = panel.session_id })
 	if err ~= nil or type(view) ~= "table" or not view.active_window_id then
-		panel.layer_ids = nil
+		panel.layer_ids, panel.tiled_ids = nil, nil
 		return true
 	end
 	panel.view = view
-	-- The session's floats, for Hub runs whose float is gone.
-	panel.layer_ids = {}
+	-- The session's floats, for Hub runs whose float is gone, and its tiled
+	-- panes, for docked ones.
+	panel.layer_ids, panel.tiled_ids = {}, {}
 	for _, w in ipairs(view.windows or {}) do
 		for _, layer in ipairs(w.layers or {}) do
 			panel.layer_ids[layer.layer_id or ""] = true
+			for _, b in ipairs(layer.kind == "tiled" and layer.blocks or {}) do
+				panel.tiled_ids[b.block_id or ""] = true
+			end
 		end
 	end
 	for _, w in ipairs(view.windows or {}) do
@@ -1674,6 +1811,99 @@ function M.select(members, focused, last, pinned)
 	return by[pinned] or by[focused] or by[last] or members[1]
 end
 
+--- rex-flow's state folder; REX_FLOW_STATE_DIR in tests.
+local function flow_dir()
+	return REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or (home .. "/.config/rex/state/rex-flow")
+end
+
+--- The most of a long chat log the first read takes, and the messages kept.
+local chat_tail, chat_keep = 65536, 200
+
+--- Reads the chat log at `path` on from `c.offset` into `c.messages`. A line
+--- still being written waits for the next read, a bad one is skipped, and a
+--- log that shrank or is gone starts over.
+function M.read_chat(c, path)
+	local f = io.open(path, "rb")
+	if not f then
+		c.offset, c.messages = 0, {}
+		return
+	end
+	local size = f:seek("end")
+	if size < c.offset then
+		c.offset, c.messages = 0, {}
+	end
+	local from = c.offset
+	if from == 0 and size > chat_tail then
+		from = size - chat_tail
+	end
+	f:seek("set", from)
+	local text = f:read(size - from) or ""
+	f:close()
+	local stop = text:match(".*\n()")
+	if not stop then
+		return
+	end
+	text = text:sub(1, stop - 1)
+	if from > c.offset then
+		-- The tail read can start mid-line.
+		text = text:gsub("^[^\n]*\n", "")
+	end
+	c.offset = from + stop - 1
+	for line in text:gmatch("([^\n]*)\n") do
+		local ok, m = pcall(rex.json.decode, line)
+		if ok and type(m) == "table" and tostring(m.id):match("^m%d+$") then
+			c.messages[#c.messages + 1] = m
+		end
+	end
+	if #c.messages > chat_keep then
+		local kept = {}
+		for i = #c.messages - chat_keep + 1, #c.messages do
+			kept[#kept + 1] = c.messages[i]
+		end
+		c.messages = kept
+	end
+end
+
+--- Whether push delivery is paused: the rex-flow watcher's heartbeat at
+--- `path` is missing or over 15 s old.
+function M.delivery_paused(path, now)
+	local f = io.open(path, "r")
+	if not f then
+		return true
+	end
+	local text = f:read("*a")
+	f:close()
+	local ok, beat = pcall(rex.json.decode, text)
+	local at = ok and type(beat) == "table" and tonumber(beat.at)
+	return not (at and now - at <= 15)
+end
+
+--- The tab's workspace, its members' chat names and roles, and its chat, from
+--- rex-flow's state: none without rex-flow or before its watcher saw the tab.
+local function read_flow()
+	local flow = M.flow
+	if not flow then
+		panel.ws, panel.chat = nil, nil
+		return
+	end
+	local fdir = flow_dir()
+	local id, ws = flow.ws.workspace_of(flow.ws.load(fdir .. "/workspaces.json"), panel.window)
+	for _, m in ipairs(panel.members) do
+		local c = ws and ws.members and ws.members[m.block_id]
+		m.chat_name, m.role = c and c.name, c and c.role
+	end
+	panel.ws = id
+	if not id then
+		panel.chat = nil
+		return
+	end
+	if not (panel.chat and panel.chat.ws == id) then
+		panel.chat = { ws = id, offset = 0, messages = {} }
+	end
+	M.read_chat(panel.chat, flow.chat.path(fdir, id))
+	panel.chat.paused = M.delivery_paused(fdir .. "/watcher.json", os.time())
+end
+
 local function gather()
 	local was_visible = panel.visible
 	panel.visible = check_visible()
@@ -1705,6 +1935,7 @@ local function gather()
 			local record = raised or root
 			m.blocked = record ~= nil and record.state == "blocked"
 		end
+		read_flow()
 		local chosen = M.select(panel.members, window and window.focused_block_id, panel.claude, panel.pinned)
 		-- With no agent found, for one poll or while it restarts, the last
 		-- one stays on show.
@@ -2054,6 +2285,8 @@ local function build(tab)
 			members = panel.members,
 			selected = panel.claude,
 			tab_name = panel.tab_name,
+			workspace = panel.ws,
+			chat = panel.chat,
 			now = wall_now(now_clock),
 			clock = now_clock,
 			precise = true,
@@ -2227,6 +2460,11 @@ end
 local function fold_focused()
 	for _, s in ipairs(current().sections or {}) do
 		if s.name == panel.focus[panel.tab] then
+			-- Enter on CHAT opens the Dashboard; a click on its title folds it.
+			if s.name == "Chat" and panel.chat and not panel.folded.Chat then
+				M.act({ kind = "dashboard", ws = panel.chat.ws })
+				return
+			end
 			toggle_fold(s.name)
 			return
 		end
@@ -2315,6 +2553,14 @@ local function watch_float()
 	end
 end
 
+--- Runs a Rex action, such as rex-flow's, in the background.
+local function rex_do(name, ...)
+	local argv = { rex_binary, "--autostart=false", "do", name, ... }
+	spawn(name, function()
+		run(argv, 5)
+	end)
+end
+
 local function act(action)
 	local plugin = plugins[panel.tab]
 	if action.kind == "tab_settings" then
@@ -2344,13 +2590,11 @@ local function act(action)
 		panel.open_hub[action.id] = not panel.open_hub[action.id] or nil
 		panel.cache = nil
 	elseif action.kind == "hub_open" then
-		spawn("hub_open", function()
-			run({ rex_binary, "--autostart=false", "do", "hub_toggle", "id=" .. action.id, "open=true" }, 5)
-		end)
-	elseif action.kind == "hub_stop" then
-		spawn("hub_stop", function()
-			run({ rex_binary, "--autostart=false", "do", "hub_stop", "id=" .. action.id }, 5)
-		end)
+		rex_do("hub_toggle", "id=" .. action.id, "open=true")
+	elseif action.kind == "hub_stop" or action.kind == "hub_dock" or action.kind == "hub_float" then
+		rex_do(action.kind, "id=" .. action.id)
+	elseif action.kind == "dashboard" and action.ws then
+		rex_do("rex_sidecar_dashboard", "workspace=" .. action.ws)
 	elseif action.kind == "hub_view" and action.path then
 		spawn("hub_view", function()
 			-- The viewer shows the Markdown through leaf.

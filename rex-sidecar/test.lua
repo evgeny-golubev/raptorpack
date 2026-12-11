@@ -446,6 +446,8 @@ end
 -- The viewer, on a made-up transcript, with settings.json in a throwaway folder.
 local panel_base = real.exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "") .. "/"
 REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = true, panel_base
+-- rex-flow's state too, so no test reads the real workspaces.
+REX_FLOW_STATE_DIR = panel_base .. "no-flow"
 local P = dofile(dir .. "panel.lua")
 REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = nil, nil
 -- Run inside a Rex pane, the panel would take that pane's size; keep it 80x24.
@@ -615,8 +617,46 @@ do
 		local fresh = table.concat(P2.current().lines, "\n")
 		equal(fresh:find("MEMBERS", 1, true) ~= nil, true, "MEMBERS with no transcript")
 		equal(fresh:find("session found", 1, true), nil, "and no notice")
+
+		-- rex-flow's workspaces.json gives the tab its workspace and the members
+		-- their chat names and roles; the CHAT box reads the workspace's log.
+		local flow = panel_base .. "flow"
+		REX_FLOW_STATE_DIR = flow
+		real.exec({ "mkdir", "-p", flow .. "/chat" })
+		local function write(path, text)
+			local f = assert(io.open(path, "w"))
+			f:write(text)
+			f:close()
+		end
+		write(flow .. "/workspaces.json", real.json.encode({ workspaces = {
+			["ws-old1"] = { window_id = "window:7", gone_at = 5, members = { a = { name = "claude-9", agent = "claude" } } },
+			["ws-ab12"] = { window_id = "window:7", label = "work", members = {
+				a = { name = "claude-1", agent = "claude" },
+				hub = { name = "codex-1", agent = "codex", role = "partner" },
+			} },
+		} }))
+		write(flow .. "/chat/ws-ab12.jsonl", '{"id":"m1","ts":100,"from":"claude-1","to":["codex-1"],"thread":"m1","kind":"task","text":"Review it"}\n')
+		write(flow .. "/watcher.json", real.json.encode({ pid = 1, at = os.time(), instance_id = "i" }))
+		step("b")
+		equal(P2.panel.ws, "ws-ab12", "the tab's live workspace")
+		equal(tostring(P2.panel.tiled_ids.a) .. " " .. tostring(P2.panel.tiled_ids.hub), "true nil", "the tab's tiled panes, for docked runs")
+		equal(P2.panel.members[1].chat_name .. " " .. P2.panel.members[3].chat_name .. " " .. P2.panel.members[3].role, "claude-1 codex-1 partner", "chat names and roles")
+		equal(P2.panel.members[2].chat_name, nil, "a pane not yet registered keeps its agent's name")
+		equal(#P2.panel.chat.messages .. " " .. tostring(P2.panel.chat.paused), "1 false", "the chat, delivery running")
+		P2.panel.cache = nil
+		local shown = table.concat(P2.current().lines, "\n"):gsub("\27%[[%d;?]*%a", "")
+		equal(shown:find("work · ws-ab12", 1, true) ~= nil, true, "the workspace in the header")
+		equal(shown:find("claude-1 → codex-1", 1, true) ~= nil, true, "the CHAT box")
+		equal(shown:find("● codex-1 ∞", 1, true) ~= nil, true, "a partner's name and symbol")
+		P2.flow = nil
+		step("b")
+		P2.panel.cache = nil
+		shown = table.concat(P2.current().lines, "\n"):gsub("\27%[[%d;?]*%a", "")
+		equal(P2.panel.ws, nil, "no workspace without rex-flow")
+		equal(shown:find("CHAT", 1, true), nil, "and no CHAT")
+		equal(shown:find("claude-1", 1, true), nil, "nor chat names")
 	end)
-	rex, REX_HUB_STATE_DIR = real_rex, hub_dir
+	rex, REX_HUB_STATE_DIR, REX_FLOW_STATE_DIR = real_rex, hub_dir, panel_base .. "no-flow"
 	P2.agents.session, P2.read_new = session, read_new
 	for _, path in pairs(paths) do
 		os.remove(path)
@@ -689,7 +729,7 @@ do
 		hasnt(rows[3].text, string.rep("long title ", 20), cols .. ": clipped to the box")
 		local members_at, main_at, hub_at = text:find("MEMBERS", 1, true), text:find("· main", 1, true), text:find("HUB", 1, true)
 		equal(members_at < main_at and main_at < hub_at, true, cols .. ": MEMBERS first, then the agent's boxes")
-		hasnt(text, "CHAT", cols .. ": no CHAT yet")
+		hasnt(text, "CHAT", cols .. ": no CHAT without a workspace")
 		-- Without rex-flow there are no Hub runs, so no HUB box.
 		hasnt(plain(P.info_lines(P.new_state(), cols, { now = now, members = four, selected = "c", tab_name = "work" })), "HUB", cols .. ": no HUB without rex-flow")
 		local one = P.info_lines(P.new_state(), cols, { now = now, members = { four[1] }, selected = "a", tab_name = "work" })
@@ -701,6 +741,146 @@ do
 	local alone = plain(P.info_lines(P.new_state(), 80, { now = now }))
 	hasnt(alone, "MEMBERS", "no MEMBERS box with no members")
 	has(alone, "·", "the date stands in for a tab name")
+end
+
+-- CHAT and the members' chat names: the latest messages that fit, replies
+-- under their thread, `delivery paused`, and a click opens the Dashboard on
+-- the workspace. ∞ marks a partner, ⇄ an interactive run, ⧉ a docked one.
+do
+	local now = os.time()
+	local messages = {
+		{ id = "m1", ts = now, from = "claude-1", to = { "codex-1" }, thread = "m1", kind = "task", text = "Review the auth change" },
+		{ id = "m2", ts = now, from = "claude-1", to = "all", thread = "m2", kind = "discussion", text = "Which cache?" },
+		{ id = "m3", ts = now, from = "codex-1", to = { "claude-1" }, thread = "m1", kind = "reply", text = "Done:\nall \27[31mgood TOKEN=abc123" },
+		{ id = "m4", ts = now, from = "codex-2", kind = "note", text = string.rep("long note ", 30) },
+	}
+	local order = {}
+	for _, r in ipairs(P.chat_rows(messages)) do
+		order[#order + 1] = r.m.id .. (r.reply and "^" or "")
+	end
+	equal(table.concat(order, " "), "m2 m1 m3^ m4", "threads together, newest thread last, replies marked")
+	local members = {
+		{ block_id = "a", agent = "claude", name = "Claude", chat_name = "claude-1" },
+		{ block_id = "p", agent = "codex", name = "Codex", chat_name = "codex-1", role = "partner", hub = true, float = true },
+		{ block_id = "i", agent = "codex", name = "Codex", chat_name = "codex-2", role = "hub", hub = true, float = true },
+		{ block_id = "d", agent = "codex", name = "Codex", chat_name = "codex-3", role = "partner", hub = true, float = false },
+		{ block_id = "x", agent = "claude", name = "Claude" },
+	}
+	local function box_rows(lines, title)
+		local rows, inside = {}, false
+		for i, l in ipairs(lines) do
+			local text = plain({ l })
+			if text:find("╭ " .. title, 1, true) then
+				inside = true
+			elseif inside and text:find("╰", 1, true) then
+				break
+			elseif inside then
+				rows[#rows + 1] = { line = i, text = text, raw = l }
+			end
+		end
+		return rows
+	end
+	for _, cols in ipairs({ 80, 120 }) do
+		local chat = { ws = "ws-ab12", messages = messages, paused = true }
+		local lines = P.info_lines(P.new_state(), cols, { now = now, members = members, selected = "a", tab_name = "work", workspace = "ws-ab12", chat = chat })
+		has(plain({ lines[1] }), "work · ws-ab12", cols .. ": the workspace in the header")
+		local m = box_rows(lines, "MEMBERS")
+		has(m[1].text, "● claude-1  idle", cols .. ": a chat name")
+		has(m[2].text, "● codex-1 ∞  idle", cols .. ": a partner")
+		has(m[3].text, "● codex-2 ⇄  idle", cols .. ": an interactive run")
+		has(m[4].text, "● codex-3 ∞⧉  idle", cols .. ": a docked partner")
+		has(m[5].text, "● Claude  idle", cols .. ": the agent's name before the chat names one")
+		local text = plain(lines)
+		equal(text:find("MEMBERS", 1, true) < text:find("CHAT", 1, true), true, cols .. ": CHAT under MEMBERS")
+		has(text, "CHAT", cols .. ": the CHAT box")
+		has(text, "delivery paused", cols .. ": delivery paused")
+		local rows = box_rows(lines, "CHAT")
+		equal(#rows, 4, cols .. ": a row per message")
+		for i, r in ipairs(rows) do
+			equal(P.width(r.raw), cols, cols .. ": chat row " .. i .. " fills the box")
+			local a = lines.actions[r.line]
+			equal(a and a.kind .. ":" .. a.ws, "dashboard:ws-ab12", cols .. ": chat row " .. i .. " opens the Dashboard")
+		end
+		has(rows[1].text, "● claude-1 → all  Which cache?", cols .. ": a discussion")
+		has(rows[2].text, "● claude-1 → codex-1  Review the auth change", cols .. ": a task")
+		has(rows[3].text, "  ↳ codex-1  Done: all good TOKEN=•••", cols .. ": its reply, indented, cleaned and masked")
+		has(rows[4].text, "codex-2 → all  long note", cols .. ": a note")
+		has(rows[4].text, os.date("%H:%M", now), cols .. ": the time")
+		chat.paused = false
+		hasnt(plain(P.info_lines(P.new_state(), cols, { now = now, chat = chat })), "paused", cols .. ": delivery running")
+		-- Eight rows at most: the latest ones.
+		local many = {}
+		for i = 1, 12 do
+			many[i] = { id = "m" .. i, from = "claude-1", to = "all", kind = "note", text = "note " .. i }
+		end
+		local tall = P.info_lines(P.new_state(), cols, { now = now, rows = 40, chat = { ws = "w", messages = many } })
+		local tall_rows = box_rows(tall, "CHAT")
+		equal(#tall_rows, 8, cols .. ": the rows that fit")
+		has(tall_rows[8].text, "note 12", cols .. ": the latest last")
+		has(plain(tall), "+4 earlier", cols .. ": how many are left out")
+		-- A long thread keeps its first message on top.
+		local thread = { { id = "m1", from = "claude-1", to = "all", thread = "m1", kind = "discussion", text = "Question" } }
+		for i = 2, 11 do
+			thread[i] = { id = "m" .. i, from = "codex-1", thread = "m1", kind = "reply", text = "answer " .. i }
+		end
+		local long = box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = thread } }), "CHAT")
+		equal(#long, 6, cols .. ": a long thread's rows")
+		has(long[1].text, "● claude-1 → all  Question", cols .. ": its first message on top")
+		has(long[2].text, "↳ codex-1  answer 7", cols .. ": then its latest replies")
+		has(long[6].text, "answer 11", cols .. ": the newest last")
+		table.remove(thread, 1)
+		has(box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = thread } }), "CHAT")[1].text, "↳ codex-1  answer 6",
+			cols .. ": a thread whose first message is gone")
+		local empty = P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = {} } })
+		has(plain(empty), "No messages yet.", cols .. ": an empty chat")
+	end
+end
+
+-- The chat log is read on from where the last read stopped: a half-written
+-- line waits, a bad one is skipped, and a log that shrank starts over.
+do
+	local tmp = real.exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "")
+	local path = tmp .. "/ws.jsonl"
+	local function append(text, mode)
+		local f = assert(io.open(path, mode or "a"))
+		f:write(text)
+		f:close()
+	end
+	local c = { offset = 0, messages = {} }
+	P.read_chat(c, path)
+	equal(#c.messages, 0, "no log, no messages")
+	append('{"id":"m1","from":"a","text":"one"}\nnot json\n{"id":"m2","from":"a","te')
+	P.read_chat(c, path)
+	equal(#c.messages, 1, "a bad line is skipped and a half line waits")
+	append('xt":"two"}\n')
+	P.read_chat(c, path)
+	equal(#c.messages .. " " .. c.messages[2].text, "2 two", "the rest of the line comes in")
+	P.read_chat(c, path)
+	equal(#c.messages, 2, "nothing new, nothing read twice")
+	append('{"id":"m1","from":"b","text":"new"}\n', "w")
+	P.read_chat(c, path)
+	equal(#c.messages .. " " .. c.messages[1].text, "1 new", "a log that shrank is read again")
+	-- A long log: only its tail, from a whole line, and the last 200 messages.
+	local lines = {}
+	for i = 1, 3000 do
+		lines[i] = '{"id":"m' .. i .. '","from":"a","text":"' .. string.rep("x", 20) .. '"}'
+	end
+	append(table.concat(lines, "\n") .. "\n", "w")
+	c = { offset = 0, messages = {} }
+	P.read_chat(c, path)
+	equal(#c.messages .. " " .. c.messages[200].id, "200 m3000", "the last messages of a long log")
+	os.remove(path)
+	P.read_chat(c, path)
+	equal(#c.messages .. " " .. c.offset, "0 0", "a log that's gone")
+	-- The heartbeat: missing, fresh or stale.
+	local beat = tmp .. "/watcher.json"
+	equal(P.delivery_paused(beat, 1000), true, "no watcher: paused")
+	local f = assert(io.open(beat, "w"))
+	f:write(real.json.encode({ pid = 1, at = 990, instance_id = "i" }))
+	f:close()
+	equal(P.delivery_paused(beat, 1000), false, "a fresh heartbeat")
+	equal(P.delivery_paused(beat, 1006), true, "over 15 s old: paused")
+	real.exec({ "rm", "-rf", tmp })
 end
 
 local function use(id, name, input)
@@ -3521,6 +3701,77 @@ do
 	equal(has_hub(P.info_lines(P.new_state(), 60, { now = now })), false, "no HUB box without runs")
 end
 
+-- Partner and interactive runs: their symbols, docked or in a float, and
+-- Dock and Float, which call rex-flow's actions; Enter on CHAT and a click on
+-- a chat row open the Dashboard on the workspace.
+do
+	local now = 1000
+	local runs = {
+		{ run = { id = "p-1", agent = "codex", mode = "partner", task = "", status = "running", started = 900, layer_state = "minimized" } },
+		{ run = { id = "i-1", agent = "codex", mode = "interactive", task = "Explain", status = "running", started = 950, layer_state = "minimized" } },
+		{ run = { id = "d-1", agent = "codex", mode = "partner", task = "", status = "running", started = 990, layer_state = "docked" } },
+	}
+	local open = { ["p-1"] = true, ["i-1"] = true, ["d-1"] = true }
+	local lines = P.info_lines(P.new_state(), 60, { now = now, hub_runs = runs, open_hub = open })
+	local shown = plain(lines)
+	has(shown, "1: ∞ [codex] partner", "a partner")
+	has(shown, "2: ⇄ [codex] Explain", "an interactive run")
+	has(shown, "3: ∞⧉ [codex]", "a docked partner")
+	has(shown, "running · docked", "its state")
+	hasnt(shown, "→", "no oneshot arrow")
+	local buttons = {}
+	for _, a in pairs(lines.actions) do
+		for _, r in ipairs(a.ranges or {}) do
+			buttons[#buttons + 1] = r.action.kind .. ":" .. r.action.id
+		end
+	end
+	table.sort(buttons)
+	equal(table.concat(buttons, " "), "hub_dock:i-1 hub_dock:p-1 hub_float:d-1 hub_open:d-1 hub_open:i-1 hub_open:p-1 hub_stop:d-1 hub_stop:i-1 hub_stop:p-1",
+		"Dock on a float, Float on a docked run")
+	runs[2].run.status = "done"
+	runs[2].run.mode = "oneshot"
+	hasnt(plain(P.info_lines(P.new_state(), 60, { now = now, hub_runs = { runs[2] }, open_hub = open })), "[Dock]", "no Dock on a finished run")
+
+	-- The actions run `rex do` in the background; the stub stands in for Rex.
+	-- Other tabs' background commands still run.
+	local start, ran = rex.exec.start, {}
+	rex.exec.start = function(argv, opts)
+		if argv[3] ~= "do" then
+			return start(argv, opts)
+		end
+		ran[#ran + 1] = table.concat(argv, " ", 4)
+		return { wait = function()
+			return { ok = true, code = 0, stdout = "" }
+		end }
+	end
+	local function drain()
+		for _ = 1, 20 do
+			P.step_tasks()
+		end
+	end
+	local ok, err = pcall(function()
+		P.act({ kind = "hub_dock", id = "p-1" })
+		P.act({ kind = "hub_float", id = "d-1" })
+		P.act({ kind = "dashboard", ws = "ws-ab12" })
+		drain()
+		table.sort(ran)
+		equal(table.concat(ran, " | "), "hub_dock id=p-1 | hub_float id=d-1 | rex_sidecar_dashboard workspace=ws-ab12", "Dock, Float and the Dashboard")
+		ran = {}
+		local saved = { chat = P.panel.chat, gathered = P.panel.gathered, members = P.panel.members, tab = P.panel.tab, focus = P.panel.focus.Session }
+		P.panel.chat, P.panel.gathered, P.panel.members, P.panel.tab = { ws = "ws-ab12", messages = {} }, true, { { block_id = "z", agent = "claude" } }, "Session"
+		P.panel.focus.Session, P.panel.cache = "Chat", nil
+		P.key("\r")
+		drain()
+		equal(table.concat(ran, " | "), "rex_sidecar_dashboard workspace=ws-ab12", "Enter on CHAT opens the Dashboard")
+		P.panel.chat, P.panel.gathered, P.panel.members, P.panel.tab = saved.chat, saved.gathered, saved.members, saved.tab
+		P.panel.focus.Session, P.panel.cache = saved.focus, nil
+	end)
+	rex.exec.start = start
+	if not ok then
+		error(err, 0)
+	end
+end
+
 -- Hub runs: one comes in with its run file, and goes once the file is gone.
 do
 	local stub = rex
@@ -3551,7 +3802,16 @@ do
 	P.panel.layer_ids = { ["layer:gone"] = true }
 	P.read_hub_runs(s)
 	equal(s.hub_list[1].run.status, "running", "a run whose float is there keeps running")
-	P.panel.layer_ids = nil
+	-- Docked in a split, its pane is tiled and its float is gone.
+	f = assert(io.open(hub_dir .. "/agy-1.json", "w"))
+	f:write(real.json.encode({ id = "agy-1", agent = "agy", mode = "partner", task = "Review", parent_block_id = "block:p",
+		started = 100, status = "running", layer_state = "minimized", layer_id = "layer:gone", child_block_id = "block:c", placement = "docked" }))
+	f:close()
+	P.panel.layer_ids, P.panel.tiled_ids = { ["layer:other"] = true }, { ["block:c"] = true }
+	P.read_hub_runs(s)
+	local r = s.hub_list[1].run
+	equal(r.status .. " " .. r.layer_state, "running docked", "a docked run keeps running, docked")
+	P.panel.layer_ids, P.panel.tiled_ids = nil, nil
 	real.exec({ "rm", "-f", hub_dir .. "/agy-1.json" })
 	P.read_hub_runs(s)
 	equal(#s.hub_list, 0, "a run whose file is gone is dropped")
