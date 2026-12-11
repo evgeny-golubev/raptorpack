@@ -69,7 +69,7 @@ while [ $# -gt 0 ]; do
 done
 
 case $round in *[!0-9]*) die "--round needs a number" ;; esac
-case $timeout in '' | *[!0-9]*) die "--timeout needs whole seconds" ;; esac
+case $timeout in '' | *[!0-9]* | 0?*) die "--timeout needs whole seconds" ;; esac
 [ "$cmd" = post ] || [ $# -eq 0 ] || die "$cmd takes no text: $1"
 [ -z "$as" ] || [ "$kind" = note ] || die "--as is only allowed with --note"
 [ "$cmd" != wait ] || [ -n "$thread" ] || die "wait needs --thread mID"

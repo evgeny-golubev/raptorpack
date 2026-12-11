@@ -134,6 +134,7 @@ want="use only one of --task, --discuss, --reply and --note" bad post --task --n
 want="unknown option: --loud" bad post --task --loud hi
 want="--round needs a number" bad read --round one
 want="--timeout needs whole seconds" bad wait --thread m1 --timeout 1.5
+want="--timeout needs whole seconds" bad wait --thread m1 --timeout 08
 want="read takes no text: hi" bad read hi
 want="who takes no text: hi" bad who hi
 BADWAIT=1 chat wait --thread m1 --timeout 5
