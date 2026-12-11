@@ -84,9 +84,21 @@ end
 --- Opens the tab's sidecar pane right of everything in it, in the agent's
 --- repository root or its own directory, and returns its block ID.
 local function open(session_id, window_id, agent, cwd, retried)
+	-- The tab's later view events don't open it again, as its agent stays put.
+	local function retry()
+		rex.after(1, function()
+			local tab = tabs[window_id]
+			if tab and tab.sidecar == nil then
+				tab.sidecar = open(session_id, window_id, agent, cwd, true)
+			end
+		end)
+	end
 	local view, view_err = session_view(session_id)
 	if not view then
 		rex.log("warn", "opening a sidecar pane: reading the session's view: " .. tostring(view_err))
+		if not retried then
+			retry()
+		end
 		return nil
 	end
 	local window = settings.window(view, window_id)
@@ -103,12 +115,7 @@ local function open(session_id, window_id, agent, cwd, retried)
 		-- The crab pane opening in the same tab at once replaces the split this
 		-- one was anchored to: try again once the tab has settled.
 		if not retried and tostring(err):find("not_found", 1, true) then
-			rex.after(1, function()
-				local tab = tabs[window_id]
-				if tab and tab.sidecar == nil then
-					tab.sidecar = open(session_id, window_id, agent, cwd, true)
-				end
-			end)
+			retry()
 		else
 			rex.log("warn", "opening a sidecar pane: " .. err)
 		end

@@ -15,10 +15,12 @@ local function terminal(id, label, window, float)
 end
 
 local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err, split_err, view_err
+--- When set, that many session.view calls succeed and the next one fails.
+local view_fails_after
 
 local function reset()
 	clients, splits, closed, handlers, timers, stopped, next_id, resized = {}, {}, {}, {}, {}, false, 0, {}
-	calls, disown_err, split_err, view_err = {}, nil, nil, nil
+	calls, disown_err, split_err, view_err, view_fails_after = {}, nil, nil, nil, nil
 	blocks = {
 		terminal("block:1", "shell"),
 		terminal("block:2", "shell"),
@@ -123,6 +125,12 @@ rex = {
 		elseif method == "session.view" then
 			if view_err then
 				return nil, view_err
+			end
+			if view_fails_after == 0 then
+				view_fails_after = nil
+				return nil, "timeout"
+			elseif view_fails_after then
+				view_fails_after = view_fails_after - 1
 			end
 			return view()
 		elseif method == "session.new_split" then
@@ -324,6 +332,14 @@ local ok, err = pcall(function()
 	equal(#splits, 10, "a pane again when the float went back to a split")
 	foreground("block:1", "-zsh", "/src/app")
 	equal(closed[11], "block:sidecar10", "that pane closes with the agent")
+	-- A view that fails as the pane opens is tried again a second later.
+	view_fails_after = 1
+	foreground("block:1", "claude", "/src/app")
+	equal(#splits, 10, "no pane while the view fails")
+	fire()
+	equal(#splits, 11, "the pane opens a second later")
+	foreground("block:1", "-zsh", "/src/app")
+	equal(closed[12], "block:sidecar11", "and closes with the agent")
 
 	-- After a restart, the tab's own pane is kept and not doubled; a second
 	-- one, one opened per agent before, and one in a tab without an agent go.
