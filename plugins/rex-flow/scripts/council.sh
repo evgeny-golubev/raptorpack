@@ -487,10 +487,10 @@ copy_replies() {
 		return 0
 	fi
 	awk '$1 != "thread"' "$DIR/chat" | while read -r a name; do
-		"$JQ" -r --arg f "$name" '[.messages[]? | select(.from == $f and .kind == "reply")] | last | .text // empty' \
-			"$DIR/.chat.$$" >"$DIR/.chat.$$.md" 2>/dev/null
 		md="$DIR/$a-r$N.md"
-		if [ -s "$DIR/.chat.$$.md" ] && ! cmp -s "$DIR/.chat.$$.md" "$md" &&
+		if "$JQ" -r --arg f "$name" '[.messages[]? | select(.from == $f and .kind == "reply")] | last | .text // empty' \
+			"$DIR/.chat.$$" >"$DIR/.chat.$$.md" 2>/dev/null &&
+			[ -s "$DIR/.chat.$$.md" ] && ! cmp -s "$DIR/.chat.$$.md" "$md" &&
 			{ ! finished "$md" "$N" || finished "$DIR/.chat.$$.md" "$N"; }; then
 			mv "$DIR/.chat.$$.md" "$md"
 		fi

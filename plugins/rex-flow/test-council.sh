@@ -772,6 +772,11 @@ reply codex-2 2 'final
 STATUS: AGREE'
 run wait "$D" 2
 check "a finished reply replaces an unfinished file" '[ $RC -eq 0 ] && grep -q final "$D/codex-r2.md"'
+answer codex-r2 'draft'
+printf '#!/bin/sh\n[ "$2" = --arg ] && { printf half; exit 2; }\nexec %s "$@"\n' "$(command -v jq)" >"$T/jq-full"
+chmod +x "$T/jq-full"
+COUNCIL_JQ="$T/jq-full" COUNCIL_TIMEOUT=1 run wait "$D" 2
+check "a failed reply copy, as on a full disk, keeps the answer file" '[ "$(cat "$D/codex-r2.md")" = draft ]'
 
 reset
 export REX_BLOCK=block:1 FAKE_JOIN=all COUNCIL_TIMEOUT=2
