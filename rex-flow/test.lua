@@ -289,7 +289,7 @@ equal(core.load_run(tmp, "old-2") ~= nil, true, "a running one is kept")
 
 -- init.lua's actions against a fake Rex: no session, layer or block is touched.
 local real_rex, real_dofile, real_getenv, real_save = rex, dofile, os.getenv, core.save_run
-local env, calls, actions = {}, {}, {}
+local env, calls, actions, binds = {}, {}, {}, {}
 local layer = { layer_id = "L1", state = "minimized", blocks = {} }
 local view = { active_window_id = "w1", windows = { { window_id = "w1", layers = { layer } } } }
 local screen = "l1\nl2\nl3\nl4\n"
@@ -306,7 +306,9 @@ rex = setmetatable({
 	action = function(spec)
 		actions[spec.name] = spec.run
 	end,
-	bind = function() end,
+	bind = function(key, name)
+		binds[key] = name
+	end,
 	call = function(method, params)
 		calls[#calls + 1] = { method = method, params = params }
 		if method == "session.view" then
@@ -422,6 +424,27 @@ equal(
 	real_getenv("HOME") .. "/.config/rex/extensions/rex-flow/run-wrapper.sh",
 	"the float runs rex-flow's wrapper"
 )
+
+-- The Agent Dashboard action opens the float in the current tab, passes a
+-- workspace on, and closes the float when the tab shows it.
+equal(binds["cmd+ctrl+alt+shift+d"], "rex_sidecar_dashboard", "Hyper+D opens the Dashboard")
+calls = {}
+equal(actions.rex_sidecar_dashboard({ session_id = "sB" }, {}), "opened", "the Dashboard action opens a float")
+local opened = called("session.new_layer")
+local command = opened.layout.block.options.command
+equal(opened.session_id .. " " .. opened.window_id, "sB w1", "in the current tab")
+equal(opened.layout.block.label, "Agent Dashboard", "labelled for the Dashboard")
+equal(command[#command], real_getenv("HOME") .. "/.config/rex/extensions/rex-flow/dashboard-view.lua", "running the float script")
+calls = {}
+actions.rex_sidecar_dashboard({ session_id = "sB" }, { workspace = "ws-ab12" })
+command = called("session.new_layer").layout.block.options.command
+equal(command[#command], "workspace=ws-ab12", "a workspace is passed to the float")
+layer.blocks = { { block_id = "d1", label = "Agent Dashboard" } }
+calls = {}
+equal(actions.rex_sidecar_dashboard({ session_id = "sB" }, {}), "closed", "a second run closes it")
+equal(called("session.close_layer").layer_id, "L1", "its layer")
+equal(called("session.new_layer"), nil, "and opens none")
+layer.blocks = {}
 
 -- With no REX_HUB_STATE_DIR, init.lua loads rex-flow's core and keeps runs in state/hub.
 local fake_home = tmp .. "/home"

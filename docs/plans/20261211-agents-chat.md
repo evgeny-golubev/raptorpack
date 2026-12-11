@@ -241,10 +241,10 @@
 
 **Depends on:** Task 6
 
-- [ ] remove the sidecar's Dashboard tab, its badge, the `only=Dashboard` mode, and its action and key. A saved `tabs` list naming Dashboard loads without it.
-- [ ] register `rex_sidecar_dashboard` (same name, for users' bindings) and `cmd+ctrl+alt+shift+d` in `rex-flow/init.lua`, opening the float from Task 6, with a `workspace` argument used from Task 21
-- [ ] write tests: the sidecar has no Dashboard tab or action, an old settings file still loads, and the rex-flow action opens the float
-- [ ] run tests - must pass
+- [x] remove the sidecar's Dashboard tab, its badge, the `only=Dashboard` mode, and its action and key. A saved `tabs` list naming Dashboard loads without it.
+- [x] register `rex_sidecar_dashboard` (same name, for users' bindings) and `cmd+ctrl+alt+shift+d` in `rex-flow/init.lua`, opening the float from Task 6, with a `workspace` argument used from Task 21
+- [x] write tests: the sidecar has no Dashboard tab or action, an old settings file still loads, and the rex-flow action opens the float
+- [x] run tests - must pass
 
 ### Task 8: One sidecar per tab
 

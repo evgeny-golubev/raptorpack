@@ -1140,8 +1140,6 @@ local panel = {
 	session_id = agents.session_of(os.getenv("REX_BLOCK")),
 	block_id = os.getenv("REX_BLOCK"),
 	claude = rex.args and rex.args.claude,
-	--- The one tab a float shows, such as the Agent Dashboard's.
-	only = rex.args and rex.args.only,
 	root = rex.args and rex.args.cwd or os.getenv("PWD"),
 	tab = "Session",
 	--- Tab name -> the first line shown.
@@ -1543,11 +1541,6 @@ local function gather()
 		panel.cols, panel.rows = size.columns, size.rows
 		panel.clear_screen = true
 	end
-	if panel.only then
-		panel.folded = settings.folded(settings_dir)
-		panel.gathered = true
-		return
-	end
 
 	local process = panel.claude
 		and rex.block.call(terminal, "process", { session_id = panel.session_id, block_id = panel.claude })
@@ -1642,14 +1635,6 @@ end
 --- name it, and is always shown. A tab with `hidden` set is hidden until the
 --- saved order names it. A hidden open tab gives way to Session.
 local function arrange()
-	if panel.only and plugins[panel.only] then
-		local hidden = {}
-		for name in pairs(plugins) do
-			hidden[name] = name ~= panel.only or nil
-		end
-		panel.tab_order, panel.hidden_tabs, M.tabs, panel.tab = { panel.only }, hidden, { panel.only }, panel.only
-		return
-	end
 	local saved, hidden = settings.tabs(settings_dir)
 	hidden.Session = nil
 	local has_saved_session = false
@@ -1944,7 +1929,7 @@ local function draw()
 		pinned = c.pinned,
 		footer = c.footer,
 		badges = badges,
-		gear = not panel.only and { on = panel.arranging ~= nil } or nil,
+		gear = { on = panel.arranging ~= nil },
 	})
 	panel.layout = { tabs = ranges, hits = c.hits, pinned = #c.pinned, actions = c.actions, scroll = s }
 	local clear = panel.clear_screen and "\27[2J" or ""
@@ -2275,7 +2260,7 @@ local function key(k)
 		scroll_by(-page)
 	elseif k == "g" then
 		panel.scroll[panel.tab] = 0
-	elseif k == "," and not panel.only then
+	elseif k == "," then
 		panel.arranging, panel.cache = 1, nil
 	elseif panel.tab == "Session" and (k == "f" or k == "s" or k == "o") then
 		act({ kind = "gate", family = ({ f = "file", s = "shell", o = "other" })[k] })

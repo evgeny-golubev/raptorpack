@@ -747,6 +747,54 @@ rex.action({
 	end,
 })
 
+-- The Agent Dashboard float, in the current tab; a second run closes it.
+-- The action keeps the sidecar's old name, for users' key bindings.
+local rex_binary = home
+	.. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+local dashboard_label = "Agent Dashboard"
+
+rex.action({
+	name = "rex_sidecar_dashboard",
+	title = "Agent Dashboard",
+	description = "Shows every coding agent in Rex, the ones that need you first, and goes to the one you pick.",
+	category = "Claude Code",
+	keywords = "agents dashboard status overview working waiting blocked",
+	args = { workspace = "string?" },
+	run = function(ctx, args)
+		local session_id = ctx.session_id or os.getenv("REX_SESSION")
+		local view, err = session_view(session_id)
+		local window = view and find_window(view, ctx.block_id)
+		if not window then
+			error("Agent Dashboard: " .. tostring(err or "no tab to open in"), 0)
+		end
+		for _, l in ipairs(window.layers or {}) do
+			for _, b in ipairs(l.kind ~= "tiled" and l.blocks or {}) do
+				if b.label == dashboard_label then
+					rex.call("session.close_layer", { session_id = session_id, layer_id = l.layer_id })
+					return "closed"
+				end
+			end
+		end
+		local command = { rex_binary, "--autostart=false", "do", base .. "dashboard-view.lua" }
+		if args and args.workspace then
+			command[#command + 1] = "workspace=" .. args.workspace
+		end
+		local r, nerr = rex.call("session.new_layer", {
+			session_id = session_id,
+			window_id = window.window_id,
+			bounds = { 0.05, 0.06, 0.9, 0.86 },
+			focus = true,
+			layout = { block = { flavor = "com.superlogical.terminal.shell", label = dashboard_label, options = { command = command } } },
+		})
+		if not r then
+			error("Agent Dashboard: " .. tostring(nerr), 0)
+		end
+		return "opened"
+	end,
+})
+
+rex.bind("cmd+ctrl+alt+shift+d", "rex_sidecar_dashboard")
+
 -- Hyper+H, then a letter. No args, so each action asks for what it needs.
 rex.bind("cmd+ctrl+alt+shift+h>r", "hub_run")
 rex.bind("cmd+ctrl+alt+shift+h>s", "hub_send")

@@ -213,42 +213,6 @@ rex.action({
 	end,
 })
 
--- The Agent Dashboard: the sidecar's Dashboard tab alone, in a large float.
--- The action opens it, or closes it when this tab already shows it.
-local dashboard_label = "Agent Dashboard"
-
-rex.action({
-	name = "rex_sidecar_dashboard",
-	title = "Agent Dashboard",
-	description = "Shows every coding agent in Rex, the ones that need you first, and goes to the one you pick.",
-	category = "Claude Code",
-	keywords = "agents dashboard status overview working waiting blocked",
-	run = function(ctx)
-		local window = current_window(ctx)
-		for _, l in ipairs(window.layers or {}) do
-			for _, b in ipairs(l.kind ~= "tiled" and l.blocks or {}) do
-				if b.label == dashboard_label then
-					rex.session.close_layer({ session_id = ctx.session_id, layer_id = l.layer_id })
-					return "closed"
-				end
-			end
-		end
-		local r, err = rex.session.new_layer({
-			session_id = ctx.session_id,
-			window_id = window.window_id,
-			bounds = { 0.05, 0.06, 0.9, 0.86 },
-			focus = true,
-			layout = { block = { flavor = "com.superlogical.terminal.shell", label = dashboard_label, options = {
-				command = { rex_binary, "--autostart=false", "do", base .. "panel.lua", "only=Dashboard" },
-			} } },
-		})
-		if not r then
-			error("Agent Dashboard: " .. tostring(err), 0)
-		end
-		return "opened"
-	end,
-})
-
 -- The sidecar runs this with `rex do` when it opens a diff or file and leaf
 -- is missing, passing its pane, as palette prompts only work in an action.
 local leaf = dofile(base .. "leaf.lua")
@@ -289,5 +253,3 @@ rex.action({
 		return answer or reason
 	end,
 })
-
-rex.bind("cmd+ctrl+alt+shift+d", "rex_sidecar_dashboard")
