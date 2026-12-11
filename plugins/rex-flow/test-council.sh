@@ -753,6 +753,12 @@ check "conclude after stop posts the conclusion as the thread's note" \
 	'[ $RC -eq 0 ] && chat_has "post --note --thread m1" && posts_have "The verdict" && ! chat_has "--as"'
 run conclude "$D"
 check "the conclusion is posted once" '[ $RC -eq 0 ] && [ "$(chat_count "post")" -eq 1 ]'
+mkdir "$D/.lock"
+: >"$T/state/chat.log"
+grep -vx conclusion "$D/.mirrored" >"$T/mirrored" && mv "$T/mirrored" "$D/.mirrored"
+run conclude "$D"
+check "conclude waits for the lock and posts nothing without it" '[ $RC -eq 2 ] && err_has "can'"'"'t lock" && [ "$(chat_count "post")" -eq 0 ]'
+rmdir "$D/.lock"
 
 reset
 export REX_BLOCK=block:1 FAKE_JOIN=all

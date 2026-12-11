@@ -598,6 +598,8 @@ cmd_conclude() {
 	set_dir "$1"
 	chat_thread || exit 0
 	[ -s "$DIR/conclusion.md" ] || fail "no $DIR/conclusion.md to post" 1
+	# The lock keeps a second conclude (or a send) from posting the same notes.
+	lock_runs || fail "can't lock $DIR: another council.sh holds $DIR/.lock (remove it if none runs)" 2
 	# The conclusion goes last, after every answer.
 	mirror_answers || fail "the conclusion waits until every answer is in the chat; run conclude again" 2
 	grep -qxF conclusion "$DIR/.mirrored" 2>/dev/null && exit 0
