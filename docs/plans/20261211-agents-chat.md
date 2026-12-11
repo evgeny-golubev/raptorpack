@@ -464,11 +464,11 @@
 
 **Depends on:** Task 19
 
-- [ ] group agents by workspace, and list workspaces by session on the left, needs-you first, with counts at the top
-- [ ] show the selected workspace's member boxes, using today's boxes in agent colours
-- [ ] keys: `↑↓` workspace, `Tab` members or chat, `Enter` go to agent, `a` scope, `q` close. The action's `workspace` argument selects that workspace.
-- [ ] write tests: grouping and order, scope, selection by workspace id, going to an agent
-- [ ] run tests - must pass
+- [x] group agents by workspace, and list workspaces by session on the left, needs-you first, with counts at the top
+- [x] show the selected workspace's member boxes, using today's boxes in agent colours
+- [x] keys: `↑↓` workspace, `Tab` members or chat, `Enter` go to agent, `a` scope, `q` close. The action's `workspace` argument selects that workspace.
+- [x] write tests: grouping and order, scope, selection by workspace id, going to an agent
+- [x] run tests - must pass
 
 ### Task 22: Dashboard chat view
 

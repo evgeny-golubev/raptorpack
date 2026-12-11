@@ -12,6 +12,8 @@ local V = { D = D, cols = 80, rows = 24, scroll = 0 }
 local block_id = os.getenv("REX_BLOCK")
 block_id = block_id ~= "" and block_id or nil
 D.dash.session_id = block_id and agents.session_of(block_id)
+-- `workspace=<id>`, from the rex_sidecar_dashboard action, selects it.
+D.dash.want = (rex.args or {}).workspace
 
 local function exec(argv)
 	local ok, r = pcall(rex.exec, argv, { timeout = 5 })

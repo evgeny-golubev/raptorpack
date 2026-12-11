@@ -915,7 +915,10 @@ rex = setmetatable({
 	block = { call = function() return nil, "no rex" end },
 	stop = function(code) stopped = code end,
 	sleep = function() end,
+	args = { workspace = "ws-from-arg" },
 }, { __index = real_rex })
+-- No workspaces.json there yet: agents group by tab.
+REX_FLOW_STATE_DIR = tmp .. "/dash-flow"
 os.getenv = function(name)
 	if name == "REX_SESSION" or name == "REX_BLOCK" then
 		return nil
@@ -926,6 +929,8 @@ REX_FLOW_TEST = true
 local V = dofile(dir .. "dashboard-view.lua")
 REX_FLOW_TEST = nil
 local D = V.D
+equal(D.dash.want, "ws-from-arg", "the float selects the workspace it was given")
+D.dash.want = nil
 
 -- The Agent Dashboard: states, order, and the boxes, side by side when wide.
 do
@@ -983,7 +988,7 @@ do
 	D.jump = jump
 
 	local view = D.view(80)
-	has(plain({ view.footer }), "↑↓←→ select", "the keys, at the bottom")
+	has(plain({ view.footer }), "↑↓ workspace · ←→ agent · Tab chat", "the keys, at the bottom")
 	equal(view.pinned[2], "", "a blank line where they were")
 
 	-- The full view adds the selected agent's details and the Activity box.
@@ -1050,11 +1055,6 @@ do
 	equal(table.concat(names, " "), "b w d-new d-old i", "states, then the latest first")
 	equal(D.newest(order), 3, "the agent that reported last")
 
-	-- ← → move to the same place in the state column beside.
-	equal(D.beside(order, 3, -1), 2, "left from the first done agent to the working one")
-	equal(D.beside(order, 4, 1), 5, "right from the second done agent to the only idle one")
-	equal(D.beside(order, 1, -1), 1, "nothing left of the first column")
-
 	-- In the full view, a new selection shows at once; its log loads in a task.
 	do
 		local spawn = D.spawn
@@ -1065,7 +1065,7 @@ do
 		equal(D.dash.selected, 2, "selected at once")
 		equal(spawned, "dashboard log", "and its log loads in a task")
 		D.key("right")
-		equal(D.dash.selected, D.beside(rows, 2, 1), "→ moves to the next state")
+		equal(D.dash.selected, 3, "→ moves to the next agent in the workspace")
 		D.spawn = spawn
 	end
 
@@ -1153,6 +1153,179 @@ do
 	D.dash.rows = nil
 end
 
+-- Workspaces: agents grouped by tab, by session, the ones that need you
+-- first; a tab the watcher doesn't know groups on its own.
+do
+	local claude, codex = D.agents.claude, D.agents.codex
+	local function agent(adapter, state, s, label, w, tab, b)
+		return D.row(adapter, { status = {} }, { state = state }, { session_id = s, session_label = label, window_id = w, window_label = tab, block_id = b })
+	end
+	local function fresh()
+		return D.sort({
+			agent(claude, "idle", "s1", "work", "w1", "api", "b1"),
+			agent(codex, "working", "s1", "work", "w1", "api", "b2"),
+			agent(claude, "done", "s1", "work", "w2", "docs", "b3"),
+			agent(claude, "blocked", "s2", "home", "w3", "site", "b4"),
+			agent(claude, "idle", "s1", "work", "w4", "old", "b5"),
+		})
+	end
+	local state = { workspaces = {
+		["ws-a"] = { window_id = "w1", label = "api", members = { b1 = { name = "claude-1" }, b2 = { name = "codex-1" } } },
+		["ws-g"] = { window_id = "w4", label = "old", gone_at = 1, members = { b5 = { name = "claude-9" } } },
+	} }
+	local rows = fresh()
+	local spaces = D.workspaces(rows, state)
+	local function ids()
+		local out = {}
+		for k, s in ipairs(spaces) do
+			out[k] = s.id .. ":" .. #s.items
+		end
+		return table.concat(out, " ")
+	end
+	equal(ids(), "s2/w3:1 ws-a:2 s1/w2:1 s1/w4:1", "by session and workspace, needs-you first, then Rex's order")
+	equal(rows[spaces[2].items[1]].state, "working", "a workspace's most urgent agent first")
+	equal(rows[spaces[2].items[1]].name, "codex-1", "members carry their chat names")
+	equal(rows[spaces[3].items[1]].name, nil, "an unknown tab's agent has none")
+	equal(spaces[4].label, "old", "a gone workspace's tab groups by itself")
+	local list = D.space_lines(spaces, 24, 2)
+	local text = plain(list)
+	has(text, "WORKSPACES · 4", "the list's heading counts the workspaces")
+	equal(text:find("home", 1, true) < text:find("work", 1, true), true, "the session that needs you first")
+	has(text, "› ● api", "the selected workspace")
+	has(text, "✓ docs", "a workspace's most urgent state")
+	for i, line in ipairs(list) do
+		equal(D.ui.width(line) <= 24, true, "list line " .. i .. " fits")
+		if plain({ line }):find("docs", 1, true) then
+			equal(list.acts[i].index, 3, "a click on a workspace selects it")
+		end
+	end
+	local raw = table.concat(D.lines(rows, 120, { items = spaces[2].items, selected = 0 }), "\n")
+	local boxes = plain({ raw })
+	has(boxes, "codex-1", "a member's box is labelled with its chat name")
+	hasnt(boxes, "site", "and shows only that workspace")
+	hasnt(raw, "\27[7m", "no box stands out with nothing selected")
+
+	-- Keys: ↑↓ a workspace, ←→ an agent in it, Tab members or chat, Enter goes.
+	local jumped
+	local jump = D.jump
+	D.jump = function(r) jumped = r end
+	D.dash.rows, D.dash.workspaces, D.dash.focus = rows, state, "members"
+	D.dash.selected = spaces[2].items[1]
+	D.key("down")
+	equal(rows[D.dash.selected].ws, "s1/w2", "↓ the next workspace")
+	D.key("up")
+	D.key("up")
+	equal(rows[D.dash.selected].ws, "s2/w3", "↑ the one before")
+	D.key("up")
+	equal(rows[D.dash.selected].ws, "s2/w3", "nothing above the first")
+	D.act({ kind = "space", index = 2 })
+	equal(D.dash.selected, spaces[2].items[1], "a click on a workspace selects its most urgent agent")
+	D.key("right")
+	equal(D.dash.selected, spaces[2].items[2], "→ the next agent in it")
+	D.key("right")
+	equal(D.dash.selected, spaces[2].items[2], "only in it")
+	D.key("\t")
+	equal(D.dash.focus, "chat", "Tab moves to the chat")
+	has(plain({ D.view(120).footer }), "Tab members", "and says how to go back")
+	D.key("left")
+	equal(D.dash.selected, spaces[2].items[2], "←→ don't move in the chat")
+	D.key("\r")
+	equal(jumped, rows[spaces[2].items[2]], "Enter goes to the selected agent")
+	D.key("\t")
+	equal(D.dash.focus, "members", "Tab again, the members")
+	-- Agents in the same state are each reachable.
+	local twins = D.sort({
+		agent(claude, "idle", "s1", "work", "w1", "api", "t1"),
+		agent(codex, "idle", "s1", "work", "w1", "api", "t2"),
+		agent(claude, "idle", "s1", "work", "w1", "api", "t3"),
+	})
+	D.dash.rows, D.dash.selected = twins, 1
+	D.key("right")
+	D.key("right")
+	equal(D.dash.selected, 3, "→ walks agents in the same state")
+	D.key("left")
+	D.key("\r")
+	equal(jumped, twins[2], "and Enter goes to the one picked")
+	D.dash.rows, D.dash.selected = rows, spaces[2].items[2]
+	D.jump = jump
+
+	-- a flips the scope and keeps the workspace for the next read; before
+	-- the first read, the one the float was given.
+	D.dash.rows, D.dash.want = nil, "ws-given"
+	D.key("a")
+	equal(D.dash.want, "ws-given", "a before the first read keeps the given workspace")
+	D.dash.rows, D.dash.scope, D.dash.want = rows, "all", nil
+	D.key("a")
+	equal(D.dash.scope, "session", "a: this session")
+	equal(D.dash.want, "ws-a", "keeping the workspace")
+	equal(D.dash.rows, nil, "read again")
+
+	-- A refresh reads workspaces.json and selects the wanted workspace; in
+	-- this session's scope only this session is read.
+	rex.exec({ "/bin/mkdir", "-p", REX_FLOW_STATE_DIR }, { timeout = 5 })
+	assert(dofile(dir .. "workspaces.lua").save(REX_FLOW_STATE_DIR .. "/workspaces.json", state))
+	local saved = { call = rex.call, block_call = rex.block.call, session = D.agents.session }
+	local viewed = {}
+	rex.call = function(method, args)
+		if method == "session.list" then
+			return { sessions = { { session_id = "s1", label = "work" }, { session_id = "s2", label = "home" } } }
+		elseif method == "session.view" then
+			viewed[#viewed + 1] = args.session_id
+			return { windows = {
+				{ window_id = "w1", label = "api", layers = { { blocks = { { block_id = "b1" }, { block_id = "b2" } } } } },
+				{ window_id = "w2", label = "docs", layers = { { blocks = { { block_id = "b3" } } } } },
+			} }
+		end
+		return {}
+	end
+	rex.block.call = function(_, method)
+		if method == "program_status" then
+			return { records = {} }
+		end
+		return { foreground = { argv0 = "claude", pid = 7 } }
+	end
+	D.agents.session = function() return claude, { status = {} } end
+	D.dash.session_id = "s1"
+	D.refresh()
+	equal(table.concat(viewed, " "), "s1", "this session's scope reads only it")
+	equal(D.dash.rows[D.dash.selected].ws, "ws-a", "the wanted workspace is selected")
+	equal(D.dash.rows[D.dash.selected].name, "claude-1", "named from workspaces.json")
+	equal(D.dash.want, nil, "once")
+	D.dash.want, D.dash.rows = "s1/w2", nil
+	D.refresh()
+	equal(D.dash.rows[D.dash.selected].ws, "s1/w2", "an unknown tab selected by its ID")
+	D.key("a")
+	viewed = {}
+	D.refresh()
+	equal(table.concat(viewed, " "), "s1 s2", "all sessions")
+	equal(D.dash.rows[D.dash.selected].ws, "s1/w2", "still on the same workspace")
+
+	-- Going to an agent: its layer shown, its pane focused, its tab selected
+	-- in the Rex app, and the float closed.
+	local calls = {}
+	rex.call = function(method, args)
+		calls[#calls + 1] = { method = method, args = args }
+		if method == "client.list" then
+			return { clients = { { client_id = "app1", info = { kind = "app" } }, { client_id = "cli", info = { kind = "cli" } } } }
+		end
+		return nil, "none"
+	end
+	local target = D.row(claude, {}, nil, { session_id = "s9", window_id = "w9", block_id = "b9", minimized = "L9" })
+	D.jump(target)
+	local seen = {}
+	for _, call in ipairs(calls) do
+		seen[call.method] = call.args
+	end
+	equal(seen["session.set_layer_state"].layer_id, "L9", "a minimized float comes back")
+	equal(seen["session.focus_block"].block_id, "b9", "the pane is focused")
+	equal(seen["client.perform"].client_id .. " " .. seen["client.perform"].args.window_id, "app1 w9", "its tab shown in the app")
+	equal(stopped, 0, "and the Dashboard closes")
+	stopped = nil
+	rex.call, rex.block.call, D.agents.session = saved.call, saved.block_call, saved.session
+	D.dash.rows, D.dash.workspaces, D.dash.session_id, D.dash.scope = nil, nil, nil, "all"
+	os.remove(REX_FLOW_STATE_DIR .. "/workspaces.json")
+end
+
 -- The float draws the Dashboard full size: a title bar, the counts, the
 -- boxes, the log and Activity, and the keys on the last row.
 do
@@ -1185,20 +1358,27 @@ do
 		end
 	end
 	equal(D.dash.rows and #D.dash.rows, 1, "the task read one agent")
-	local out = {}
-	io.write = function(s) out[#out + 1] = s end
-	V.cols, V.rows, V.scroll = 160, 40, 0
-	V.draw()
-	io.write = saved.write
-	local screen = table.concat(out):gsub("^\27%[%?2026h", ""):gsub("\27%[%?2026l$", ""):gsub("^\27%[H", "")
-	local rows = {}
-	for row in (screen .. "\27[K\r\n"):gmatch("(.-)\27%[K\r\n") do
-		rows[#rows + 1] = row:gsub("\27%[J$", "")
+	local function draw(cols, height)
+		local out = {}
+		io.write = function(s) out[#out + 1] = s end
+		V.cols, V.rows, V.scroll = cols, height, 0
+		V.draw()
+		io.write = saved.write
+		local screen = table.concat(out):gsub("^\27%[%?2026h", ""):gsub("\27%[%?2026l$", ""):gsub("^\27%[H", "")
+		local rows = {}
+		for row in (screen .. "\27[K\r\n"):gmatch("(.-)\27%[K\r\n") do
+			rows[#rows + 1] = row:gsub("\27%[J$", "")
+		end
+		equal(#rows, height, "the frame fills the float's " .. height .. " rows")
+		for i, row in ipairs(rows) do
+			equal(D.ui.width(row) <= cols - 1, true, "row " .. i .. " of " .. cols .. " stops short of the edge")
+		end
+		return rows
 	end
-	equal(#rows, 40, "the frame fills the float's rows")
-	for i, row in ipairs(rows) do
-		equal(D.ui.width(row) <= 159, true, "row " .. i .. " stops short of the edge")
-	end
+	local small = plain(draw(100, 30))
+	has(small, "WORKSPACES · 1", "the workspaces at 100 columns")
+	has(small, "Claude · float", "and the agent's box")
+	local rows = draw(160, 40)
 	local text = plain(rows)
 	has(plain({ rows[1] }), "Agent Dashboard", "the title bar")
 	has(plain({ rows[3] }), "1 needs you", "the counts, pinned")
@@ -1215,7 +1395,8 @@ do
 			box_row = i
 		end
 	end
-	equal(V.hit(3, box_row).index, 1, "a click on the box goes to its agent")
+	local box_x = D.list_width(159) + 3
+	equal(V.hit(box_x, box_row).index, 1, "a click on the box goes to its agent")
 	equal(V.hit(3, 3).kind, "scope", "a click on the counts flips the scope")
 	equal(V.hit(3, 1), nil, "the title bar does nothing")
 
@@ -1238,10 +1419,10 @@ do
 	local jump = D.jump
 	D.jump = function(r) jumped = r end
 	D.dash.selected = 2
-	typed("\27[<0;3;" .. box_row .. "M")
+	typed("\27[<0;" .. box_x .. ";" .. box_row .. "M")
 	equal(D.dash.selected, 1, "a click selects the box")
 	equal(jumped, nil, "and stays")
-	typed("\27[<0;3;" .. box_row .. "M")
+	typed("\27[<0;" .. box_x .. ";" .. box_row .. "M")
 	equal(jumped, D.dash.rows[1], "a second click goes to its agent")
 	D.jump = jump
 	V.scroll = 0
@@ -1250,6 +1431,40 @@ do
 	V.key("q")
 	equal(stopped, 0, "q closes the float")
 	stopped = nil
+
+	-- Two sessions, long names, and named members, at both sizes; a click on
+	-- the list selects a workspace.
+	local long = string.rep("a long tab name ", 4)
+	local function agent(state, s, label, w, tab, b)
+		return D.row(claude, { status = { used = 20 }, cwd = "/src/" .. long }, { state = state, msg = long }, { session_id = s, session_label = label, window_id = w, window_label = tab, block_id = b })
+	end
+	D.dash.rows = D.sort({
+		agent("idle", "s1", "work " .. long, "w1", long, "b1"),
+		agent("working", "s1", "work " .. long, "w1", long, "b2"),
+		agent("blocked", "s2", "home", "w2", "site", "b3"),
+		agent("done", "s2", "home", "w3", "docs", "b4"),
+	})
+	D.dash.workspaces = { workspaces = { ["ws-a"] = { window_id = "w1", members = { b1 = { name = "claude-1" }, b2 = { name = "claude-2" } } } } }
+	for i, r in ipairs(D.dash.rows) do
+		if r.block_id == "b1" then
+			D.dash.selected = i
+		end
+	end
+	draw(100, 30)
+	rows = draw(160, 40)
+	local text2 = plain(rows)
+	has(text2, "WORKSPACES · 3", "three workspaces")
+	has(text2, "claude-1", "members named")
+	local docs_row
+	for i, row in ipairs(rows) do
+		if plain({ row }):sub(1, 30):find("docs", 1, true) then
+			docs_row = i
+		end
+	end
+	equal(V.hit(3, docs_row).kind, "space", "a click on the list picks a workspace")
+	V.key({ button = 0, x = 3, y = docs_row, press = true })
+	equal(D.dash.rows[D.dash.selected].block_id, "b4", "and selects its agent")
+	D.dash.workspaces = nil
 	rex.call, rex.block.call, D.agents.session = saved.call, saved.block_call, saved.session
 	D.dash.rows = nil
 end
@@ -1278,6 +1493,7 @@ do
 	stopped = nil
 end
 rex, os.getenv = real_rex, real_getenv
+REX_FLOW_STATE_DIR = nil
 
 -- The watcher against a fake Rex: it labels its client, writes a heartbeat
 -- every 5 s, and wakes once per chat.nudge.

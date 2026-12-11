@@ -1,9 +1,10 @@
--- The Agent Dashboard: every coding agent in Rex, the ones that need you
--- first. Each card has the agent's state and what it's doing, from the program
--- status it reports to Rex, and its model, context and folder, from its
--- session. dashboard-view.lua shows it in a float.
+-- The Agent Dashboard: every coding agent in Rex, grouped by workspace (its
+-- tab), the ones that need you first. Each card has the agent's state and what
+-- it's doing, from the program status it reports to Rex, and its model,
+-- context and folder, from its session. dashboard-view.lua shows it in a float.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
 local transcript = dofile(dir .. "../rex-sidecar/transcript.lua")
+local W = dofile(dir .. "workspaces.lua")
 local ui, agents = transcript.ui, transcript.agents
 local width, clip = ui.width, ui.clip
 local c = ui.colours
@@ -27,8 +28,10 @@ for i, s in ipairs(D.states) do
 end
 
 --- `height` is the screen's rows, `session_id` this pane's session, and
---- `due` 0 when the agents should be read again at once.
-local dash = { scope = "all", rows = nil, selected = 1, height = 24, session_id = nil, due = 0 }
+--- `due` 0 when the agents should be read again at once. `workspaces` is the
+--- watcher's workspaces.json, `want` a workspace ID to select at the next
+--- refresh, and `focus` "members" or "chat", which Tab switches.
+local dash = { scope = "all", rows = nil, selected = 1, height = 24, session_id = nil, due = 0, focus = "members" }
 D.dash = dash
 
 --- Runs `fn` as a task named `name`; the view makes it a task of its loop.
@@ -184,7 +187,7 @@ function D.card(r, w, opts)
 	local theme = ui.themes[r.agent] or ui.themes.claude
 	local all, now = opts.scope == "all", opts.now or os.time()
 	local out = { actions = {} }
-	local title = r.agent_name .. (r.title and (" · " .. r.title) or "")
+	local title = (r.name or r.agent_name) .. (r.title and (" · " .. r.title) or "")
 	if opts.selected then
 		title = "\27[7m" .. c.bold .. theme.accent .. " " .. title .. " " .. c.reset
 	else
@@ -266,11 +269,12 @@ end
 --- The agents' boxes under a heading for each state, most urgent first, the
 --- states side by side as far as they fit in `cols`. Every line of a box
 --- selects its agent when clicked. `first_line` maps an agent to its box's
---- top line.
+--- top line. `opts.items` limits the boxes to those rows, by index.
 function D.lines(rows, cols, opts)
 	opts = opts or {}
 	local groups = {}
-	for i, r in ipairs(rows) do
+	for _, i in ipairs(opts.items or D.indices(rows)) do
+		local r = rows[i]
 		local g = groups[#groups]
 		if not g or g.state ~= r.state then
 			g = { state = r.state, items = {} }
@@ -306,6 +310,93 @@ function D.lines(rows, cols, opts)
 			out.first_line[i] = top + t - 1
 		end
 		zip(out, columns, w, top)
+	end
+	return out
+end
+
+--- 1 to #rows.
+function D.indices(rows)
+	local out = {}
+	for i = 1, #rows do
+		out[i] = i
+	end
+	return out
+end
+
+--- The watcher's state folder; REX_FLOW_STATE_DIR in tests.
+function D.state_dir()
+	return REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or ((os.getenv("HOME") or "") .. "/.config/rex/state/rex-flow")
+end
+
+--- Groups the agents by workspace, from the watcher's workspaces.json
+--- `state`: a tab it doesn't know, as when it isn't running, is a workspace of
+--- its own. Sets each row's `ws`, `name` (its chat name) and `space` (its
+--- group's index). By session, the one with the most urgent agent first, and
+--- the same in a session; ties keep Rex's order. `items` are the members'
+--- rows, most urgent first.
+function D.workspaces(rows, state)
+	local spaces, by_id = {}, {}
+	for i, r in ipairs(rows) do
+		local id, ws = W.workspace_of(state, r.window_id)
+		local member = ws and ws.members and ws.members[r.block_id]
+		r.ws = id or (tostring(r.session_id) .. "/" .. tostring(r.window_id))
+		r.name = member and member.name and plain(member.name) or nil
+		local s = by_id[r.ws]
+		if not s then
+			local label = r.window_label ~= "" and r.window_label or plain(ws and ws.label or "")
+			s = { id = r.ws, session = tostring(r.session_id), session_label = r.session_label, label = label, items = {}, rank = #D.states, order = math.huge }
+			by_id[r.ws] = s
+			spaces[#spaces + 1] = s
+		end
+		s.items[#s.items + 1] = i
+		s.rank = math.min(s.rank, by_state[r.state].rank)
+		s.order = math.min(s.order, r.order or i)
+	end
+	local sessions = {}
+	for _, s in ipairs(spaces) do
+		local t = sessions[s.session] or { rank = #D.states, order = math.huge }
+		t.rank, t.order = math.min(t.rank, s.rank), math.min(t.order, s.order)
+		sessions[s.session] = t
+	end
+	local function before(x, y)
+		if x.rank ~= y.rank then
+			return x.rank < y.rank
+		end
+		return x.order < y.order
+	end
+	table.sort(spaces, function(a, b)
+		local sa, sb = sessions[a.session], sessions[b.session]
+		if sa ~= sb then
+			return before(sa, sb)
+		end
+		return before(a, b)
+	end)
+	for k, s in ipairs(spaces) do
+		for _, i in ipairs(s.items) do
+			rows[i].space = k
+		end
+	end
+	return spaces
+end
+
+--- The WORKSPACES list, `w` columns wide: each session's name, then its
+--- workspaces with the dot of their most urgent agent and how many agents
+--- they have. A click on one selects it.
+function D.space_lines(spaces, w, selected)
+	local out = { c.bold .. "WORKSPACES" .. c.reset .. c.dim .. " · " .. #spaces .. c.reset, acts = {} }
+	for k, s in ipairs(spaces) do
+		if k == 1 or s.session ~= spaces[k - 1].session then
+			out[#out + 1] = ""
+			if s.session_label ~= "" then
+				out[#out + 1] = c.dim .. s.session_label .. c.reset
+			end
+		end
+		local st = D.states[s.rank]
+		local mark = k == selected and (c.bold .. "› ") or "  "
+		local label = s.label ~= "" and s.label or "tab"
+		local left = mark .. c.reset .. st.colour .. st.dot .. c.reset .. " " .. (k == selected and c.bold or "") .. label .. c.reset
+		out[#out + 1] = spread(left, c.dim .. #s.items .. c.reset, w)
+		out.acts[#out] = { kind = "space", index = k }
 	end
 	return out
 end
@@ -445,28 +536,6 @@ local function load_selected()
 	end)
 end
 
---- The selected agent in the next (`step` 1) or previous (-1) state column,
---- at the same place in it, or the last one there.
-function D.beside(rows, selected, step)
-	local groups, at = {}, nil
-	for i, r in ipairs(rows) do
-		local g = groups[#groups]
-		if not g or g.state ~= r.state then
-			g = { state = r.state }
-			groups[#groups + 1] = g
-		end
-		g[#g + 1] = i
-		if i == selected then
-			at = { group = #groups, place = #g }
-		end
-	end
-	local target = at and groups[at.group + step]
-	if not target then
-		return selected
-	end
-	return target[math.min(at.place, #target)]
-end
-
 --- The selected agent's log, from its Session tab, beside the Activity box
 --- in the last column; `height` lines in all. When only one box fits across,
 --- they share the height, the log on top.
@@ -520,13 +589,6 @@ function D.details(r, cols, height, now, columns)
 	return out
 end
 
---- The panes the sidecar and its friends open, which never run an agent.
-local function helper_pane(label)
-	label = label or ""
-	return label == "Crabs" or label == "Agent Dashboard" or label:sub(1, 9) == "Sidecar: "
-		or label:sub(1, 6) == "Diff: " or label:sub(1, 6) == "View: "
-end
-
 local function call(method, args)
 	local r, err = rex.call(method, args)
 	if err ~= nil then
@@ -570,7 +632,7 @@ local function collect(scope)
 		for _, w in ipairs(view.windows or {}) do
 			for _, l in ipairs(w.layers or {}) do
 				for _, b in ipairs(l.blocks or {}) do
-					if (b.creator_name == nil or b.creator_name == terminal) and not helper_pane(b.label) then
+					if (b.creator_name == nil or b.creator_name == terminal) and not W.helper(b.label) then
 						local where = { session_id = s.session_id, block_id = b.block_id }
 						local process = block_call("process", where)
 						local adapter, sess = agents.session(process, s.session_id, b.block_id)
@@ -593,11 +655,16 @@ local function collect(scope)
 	return D.sort(rows)
 end
 
+local function spaces()
+	return D.workspaces(dash.rows or {}, dash.workspaces or W.empty())
+end
+
 function D.refresh()
 	local rows = collect(dash.scope)
+	local state = W.load(D.state_dir() .. "/workspaces.json")
 	local was = dash.rows and dash.rows[dash.selected]
 	local first = dash.rows == nil
-	dash.rows = rows
+	dash.rows, dash.workspaces = rows, state
 	for i, r in ipairs(rows) do
 		if was and r.block_id == was.block_id then
 			dash.selected = i
@@ -605,6 +672,14 @@ function D.refresh()
 	end
 	if first then
 		dash.selected = D.newest(rows)
+	end
+	if dash.want then
+		for _, s in ipairs(spaces()) do
+			if s.id == dash.want then
+				dash.selected = s.items[1]
+			end
+		end
+		dash.want = nil
 	end
 	dash.selected = math.max(1, math.min(dash.selected, #dash.rows))
 	-- The selected agent first, for its log; then, for their runs, the
@@ -651,11 +726,36 @@ function D.jump(r)
 	rex.stop(0)
 end
 
+--- Two columns side by side: `left` (`acts` per line) `lw` wide and `right`
+--- (`actions` per line) `rw` wide, as many lines as the longer one. The
+--- right one's clicks move over by the left one's width.
+local function beside(left, lw, right, rw)
+	local out = { actions = {} }
+	for j = 1, math.max(#left, #right) do
+		out[j] = fit(left[j] or "", lw) .. " " .. clip(right[j] or "", rw)
+		local ranges = {}
+		if left.acts[j] then
+			ranges[1] = { from = 1, to = lw, action = left.acts[j] }
+		end
+		for _, r in ipairs(right.actions[j] and right.actions[j].ranges or {}) do
+			ranges[#ranges + 1] = { from = r.from + lw + 1, to = r.to + lw + 1, action = r.action }
+		end
+		out.actions[j] = #ranges > 0 and { ranges = ranges } or nil
+	end
+	return out
+end
+
+--- The WORKSPACES list's width in `cols`.
+function D.list_width(cols)
+	return math.min(30, math.max(20, math.floor(cols / 5)))
+end
+
 function D.view(cols)
 	local scope = dash.scope == "all" and "All sessions" or "This session"
-	local keys = "↑↓←→ select · click select, again to go · Enter go · a scope · q close"
+	local tab = dash.focus == "chat" and "Tab members" or "Tab chat"
+	local keys = "↑↓ workspace · ←→ agent · " .. tab .. " · Enter go · a scope · q close"
 	if width(keys) > cols then
-		keys = "↑↓ · click twice to go · a scope"
+		keys = "↑↓ · ←→ · " .. tab .. " · Enter go · a scope"
 	end
 	local footer = c.dim .. keys .. c.reset
 	if not dash.rows then
@@ -666,22 +766,35 @@ function D.view(cols)
 	-- The counts come first; the scope only shows when both fit.
 	local right = c.dim .. scope .. " · a" .. c.reset
 	local pinned = { width(summary) + 2 + width(right) <= cols and spread(summary, right, cols) or summary, "" }
-	local now = os.time()
-	local lines = D.lines(dash.rows, cols, { scope = dash.scope, selected = dash.selected, now = now })
+	local hits = { { { from = 1, to = cols, action = { kind = "scope" } } } }
 	if #dash.rows == 0 then
-		lines[1] = c.dim .. "No coding agents are running in " .. (dash.scope == "all" and "Rex." or "this session. Press a for all sessions.") .. c.reset
+		local none = "No coding agents are running in " .. (dash.scope == "all" and "Rex." or "this session. Press a for all sessions.")
+		return { lines = { c.dim .. none .. c.reset }, pinned = pinned, footer = footer, actions = {}, hits = hits }
 	end
+	local all = spaces()
+	local r = dash.rows[dash.selected]
+	local space = all[r.space]
+	local lw = D.list_width(cols)
+	local rw = cols - lw - 1
+	local now = os.time()
+	local selected = dash.focus == "members" and dash.selected or 0
+	local boxes = D.lines(dash.rows, rw, { scope = dash.scope, selected = selected, now = now, items = space.items })
 	-- The title bar, a blank row, two pinned rows, the blank row before the
 	-- details and the footer take six rows.
-	local height = math.max(8, dash.height - 6 - #lines)
-	local details = D.details(dash.rows[dash.selected], cols, height, now, D.columns(cols, state_count(dash.rows)))
-	lines[#lines + 1] = ""
-	local top = #lines
-	for i, line in ipairs(details) do
-		lines[top + i] = line
-		lines.actions[top + i] = details.actions[i]
+	local height = math.max(8, dash.height - 6 - #boxes)
+	local members = {}
+	for i, at in ipairs(space.items) do
+		members[i] = dash.rows[at]
 	end
-	return { lines = lines, pinned = pinned, footer = footer, actions = lines.actions, hits = { { { from = 1, to = cols, action = { kind = "scope" } } } }, selected = lines.first_line[dash.selected] }
+	local details = D.details(r, rw, height, now, D.columns(rw, state_count(members)))
+	boxes[#boxes + 1] = ""
+	local top = #boxes
+	for i, line in ipairs(details) do
+		boxes[top + i] = line
+		boxes.actions[top + i] = details.actions[i]
+	end
+	local lines = beside(D.space_lines(all, lw, r.space), lw, boxes, rw)
+	return { lines = lines, pinned = pinned, footer = footer, actions = lines.actions, hits = hits, selected = boxes.first_line[dash.selected] }
 end
 
 --- A click on an agent selects it; a click on the selected one goes to it.
@@ -694,9 +807,23 @@ function D.select(i)
 	load_selected()
 end
 
+--- Selects the workspace at `k` in the list, and its most urgent agent.
+local function select_space(k)
+	local s = spaces()[k]
+	if s and dash.rows[dash.selected].space ~= k then
+		dash.selected = s.items[1]
+	end
+end
+
 function D.act(action)
 	if action.kind == "jump" then
 		D.select(action.index)
+	elseif action.kind == "space" then
+		local before = dash.selected
+		select_space(action.index)
+		if dash.selected ~= before then
+			load_selected()
+		end
 	elseif action.kind == "scope" then
 		D.key("a")
 	end
@@ -704,17 +831,31 @@ end
 
 function D.key(k)
 	local rows = dash.rows or {}
+	local all = spaces()
+	local here = rows[dash.selected] and rows[dash.selected].space
 	local before = dash.selected
-	if k == "j" or k == "down" then
-		dash.selected = math.min(#rows, dash.selected + 1)
-	elseif k == "k" or k == "up" then
-		dash.selected = math.max(1, dash.selected - 1)
-	elseif (k == "left" or k == "right" or k == "h" or k == "l") then
-		dash.selected = D.beside(rows, dash.selected, (k == "right" or k == "l") and 1 or -1)
+	if k == "j" or k == "down" or k == "k" or k == "up" then
+		if here then
+			select_space(here + ((k == "j" or k == "down") and 1 or -1))
+		end
+	elseif k == "left" or k == "right" or k == "h" or k == "l" then
+		if here and dash.focus == "members" then
+			local items = all[here].items
+			for at, i in ipairs(items) do
+				if i == before then
+					dash.selected = items[math.max(1, math.min(#items, at + ((k == "right" or k == "l") and 1 or -1)))]
+				end
+			end
+		end
+	elseif k == "\t" then
+		dash.focus = dash.focus == "chat" and "members" or "chat"
 	elseif k == "\r" or k == "\n" then
 		D.jump(rows[dash.selected])
 	elseif k == "a" then
 		dash.scope = dash.scope == "all" and "session" or "all"
+		if here then
+			dash.want = all[here].id
+		end
 		dash.rows, dash.due = nil, 0
 	elseif (k == "q" or k == "escape") then
 		rex.stop(0)
