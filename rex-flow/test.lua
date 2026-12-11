@@ -2650,6 +2650,18 @@ pass()
 equal(#w.inputs - before, 2, "once the pane is free the paste isn't repeated")
 equal(w.inputs[#w.inputs].parts[1].key, "enter", "it only gets its Enter")
 equal(read_json(moved_acks)[moved_name].acked, 2, "and is acked")
+
+-- A pane moved to another tab gets nothing before the sync moves its membership.
+assert(C.append(C.path(REX_FLOW_STATE_DIR, ws_moved), { from = "user", to = { moved_name }, kind = "task", text = "Private" }))
+world.views.s1.windows[2].layers[1].blocks = {}
+table.insert(world.views.s1.windows[1].layers[1].blocks, pane("b2"))
+before = #w.inputs
+pass()
+equal(#w.inputs, before, "a pane in another tab isn't typed into")
+table.remove(world.views.s1.windows[1].layers[1].blocks)
+world.views.s1.windows[2].layers[1].blocks = { pane("b2") }
+pass()
+equal(#w.inputs - before, 2, "back in its tab, it gets the task")
 P.cooldown = 10
 REX_FLOW_STATE_DIR = nil
 

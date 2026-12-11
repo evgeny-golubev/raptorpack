@@ -162,6 +162,22 @@ local function focused_in(view, block_id)
 	return false
 end
 
+--- Whether the pane is still in the tab, in any of its layers.
+local function in_window(view, window_id, block_id)
+	for _, w in ipairs(view.windows or {}) do
+		if w.window_id == window_id then
+			for _, l in ipairs(w.layers or {}) do
+				for _, b in ipairs(l.blocks or {}) do
+					if b.block_id == block_id then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
 --- What push.lua needs to know about a member's pane.
 local function pane_of(session_id, view, block_id)
 	local focused = focused_in(view, block_id)
@@ -245,9 +261,11 @@ local function deliver_ws(ws_id, ws, views, now)
 		if m then
 			pending = true
 			views[ws.session_id] = views[ws.session_id] or view_of(ws.session_id)
-			-- Without a view the focused pane can't be told apart; a later pass tries again.
+			-- Without a view the focused pane can't be told apart, and a pane moved to
+			-- another tab waits for the sync that moves its membership; a later pass
+			-- tries again.
 			local view = views[ws.session_id]
-			if view and P.decide(pane_of(ws.session_id, view, member.block_id), now) == "push" then
+			if view and in_window(view, ws.window_id, member.block_id) and P.decide(pane_of(ws.session_id, view, member.block_id), now) == "push" then
 				local left_key = ws_id .. "\0" .. member.block_id
 				local ok, err, left = type_line(ws.session_id, member.block_id, P.notice(m, member.name), unsent[left_key] == m.id)
 				unsent[left_key] = left and m.id or nil
