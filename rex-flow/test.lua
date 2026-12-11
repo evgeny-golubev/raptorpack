@@ -370,10 +370,16 @@ rex.exec({ "/usr/bin/touch", "-t", "202001010000", clog .. ".lock" }, { timeout 
 none = C.append(clog, { from = "x", to = "all", kind = "note", text = "t" })
 equal(none, nil, "a stale lock another poster is taking over isn't taken")
 equal(io.open(clog .. ".lock/", "r") ~= nil, true, "and is left to it")
+-- A takeover killed midway: clearing it would let two waiters both take
+-- over, so the post fails and names what to remove.
 rex.exec({ "/usr/bin/touch", "-t", "202001010000", clog .. ".lock.takeover" }, { timeout = 5 })
-equal(post({ from = "x", to = "all", kind = "note", text = "t" }).id, "m14", "a takeover left behind long ago doesn't block it")
-equal(io.open(clog .. ".lock/", "r"), nil, "the lock is released")
-equal(io.open(clog .. ".lock.takeover/", "r"), nil, "and the old takeover is gone")
+none, lerr = C.append(clog, { from = "x", to = "all", kind = "note", text = "t" })
+equal(none, nil, "a takeover left behind long ago isn't cleared")
+equal(lerr, "the chat log is locked by a killed post: remove " .. clog .. ".lock and " .. clog .. ".lock.takeover", "the error names what to remove")
+equal(io.open(clog .. ".lock.takeover/", "r") ~= nil and io.open(clog .. ".lock/", "r") ~= nil, true, "both are left")
+equal(C.load(clog)[#C.load(clog)].id, "m13", "nothing is appended")
+rex.exec({ "/bin/rmdir", clog .. ".lock", clog .. ".lock.takeover" }, { timeout = 5 })
+equal(post({ from = "x", to = "all", kind = "note", text = "t" }).id, "m14", "once removed, posts go on")
 C.lock_tries, C.sleep = 50, chat_sleep
 
 -- A log over 64 KB whose tail holds no whole message: a big last message,

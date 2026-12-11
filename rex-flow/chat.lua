@@ -117,11 +117,14 @@ local function lock(path)
 	-- milliseconds, so one older than a minute is taken over. The takeover
 	-- has its own lock, and checks the age again under it, so two waiters
 	-- can't both remove and take it. A takeover killed midway leaves its own
-	-- lock behind, so an old one is cleared first.
+	-- lock behind; it isn't cleared here, as checking its age and removing it
+	-- can't be done as one step, so two waiters could both take it over.
 	local took = rex.exec({
 		"/bin/sh",
 		"-c",
-		'if [ -n "$(/usr/bin/find "$1.takeover" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$1.takeover"; fi\n'
+		'if [ -n "$(/usr/bin/find "$1.takeover" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then\n'
+			.. '  if [ -n "$(/usr/bin/find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then echo stale; fi; exit 1\n'
+			.. 'fi\n'
 			.. 'mkdir "$1.takeover" 2>/dev/null || exit 1; rc=1\n'
 			.. 'if [ -n "$(/usr/bin/find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$1" && mkdir "$1"; then rc=0; fi\n'
 			.. 'rmdir "$1.takeover"; exit $rc',
@@ -130,6 +133,11 @@ local function lock(path)
 	}, { timeout = 5 })
 	if took.ok then
 		return dir
+	end
+	if (took.stdout or ""):find("stale", 1, true) then
+		local msg = "the chat log is locked by a killed post: remove " .. dir .. " and " .. dir .. ".takeover"
+		warn("rex-flow: " .. msg)
+		return nil, msg
 	end
 	return nil, "the chat log is busy (lock " .. dir .. ")"
 end
