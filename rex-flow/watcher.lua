@@ -65,7 +65,11 @@ local function write_heartbeat()
 		rex.log("warn", "rex-flow: writing the heartbeat: " .. tostring(werr or cerr))
 		return
 	end
-	os.rename(tmp, heartbeat_path)
+	local renamed, rerr = os.rename(tmp, heartbeat_path)
+	if not renamed then
+		os.remove(tmp)
+		rex.log("warn", "rex-flow: writing the heartbeat: " .. tostring(rerr))
+	end
 end
 
 -- Read before this watcher's first heartbeat replaces it.

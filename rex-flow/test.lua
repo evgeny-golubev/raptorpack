@@ -1974,6 +1974,15 @@ rex = real_rex
 equal(read_json(heartbeat_file) ~= nil, true, "the timer writes the heartbeat again")
 equal(#w.timers, 3, "and schedules the next one")
 equal(wakes(w), 0, "heartbeats don't wake it")
+os.remove(heartbeat_file)
+rex.exec({ "/bin/mkdir", "-p", heartbeat_file .. "/x" }, { timeout = 5 })
+rex = setmetatable({ after = function(s, fn) w.timers[#w.timers + 1] = { seconds = s, fn = fn } end,
+	log = function(level, msg) w.logs[#w.logs + 1] = level .. " " .. msg end }, { __index = real_rex })
+w.timers[1].fn()
+rex = real_rex
+equal(w.logs[#w.logs]:match("^warn rex%-flow: writing the heartbeat: ") ~= nil, true, "a failed rename is logged: " .. tostring(w.logs[#w.logs]))
+equal(rex.exec({ "/bin/ls", REX_FLOW_STATE_DIR }, { timeout = 5 }).stdout:find(".tmp.", 1, true), nil, "and its temp file removed")
+rex.exec({ "/bin/rm", "-rf", heartbeat_file }, { timeout = 5 })
 
 rex = setmetatable({ call = function(method, params)
 	if method == "client.reply" then
