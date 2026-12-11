@@ -4,18 +4,23 @@
 -- and it writes a heartbeat to <state>/watcher.json every 5 s, so the UIs can
 -- show when delivery is paused. It also keeps <state>/workspaces.json (see
 -- workspaces.lua) up to date from pane events, as its only writer, and
--- deletes the chat logs of workspaces gone for 7 days.
+-- deletes the chat logs of workspaces gone for 7 days. It pushes each task
+-- and discussion into its recipients' panes as one notice line (push.lua),
+-- after a nudge, on pane events and every 2 s.
 
 local terminal = "com.superlogical.terminal"
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local agents = dofile(dir .. "../agents/init.lua")
 local W = dofile(dir .. "workspaces.lua")
 local chat = dofile(dir .. "chat.lua")
+local core = dofile(dir .. "core.lua")
+local P = dofile(dir .. "push.lua")
 local home = os.getenv("HOME") or ""
 local state_dir = REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or (home .. "/.config/rex/state/rex-flow")
 local heartbeat_path = state_dir .. "/watcher.json"
 local heartbeat_every = 5
 local workspaces_path = state_dir .. "/workspaces.json"
+local push_every = 2
 
 --- Marks this script's server connection: chat posts find the watcher by it,
 --- and a second copy started by `rex config reload` sees the first one and quits.
@@ -28,11 +33,6 @@ local function check(value, err)
 	return value
 end
 
---- Runs on every chat change. Later tasks hook delivery in here.
-local function wake(args)
-	rex.log("debug", "rex-flow: wake " .. rex.json.encode(args or {}))
-end
-
 for _, c in ipairs(check(rex.call("client.list")).clients) do
 	if c.info and c.info.label == client_label then
 		rex.stop(0)
@@ -43,7 +43,7 @@ check(rex.call("client.set_label", { label = client_label }))
 -- The shell's parent is this `rex do` process.
 local pid = tonumber((rex.exec({ "/bin/sh", "-c", "echo $PPID" }).stdout or ""):match("%d+"))
 local instance_id = check(rex.call("server.status", {})).instance_id
-rex.exec({ "/bin/mkdir", "-p", state_dir }, { timeout = 5 })
+rex.exec({ "/bin/mkdir", "-p", state_dir .. "/chat" }, { timeout = 5 })
 
 local function write_heartbeat()
 	local tmp = heartbeat_path .. ".tmp." .. tostring(pid)
@@ -66,8 +66,22 @@ heartbeat()
 local state = W.load(workspaces_path)
 local written = rex.json.encode(state)
 
+--- Gives new members their ack entry, at the log's last id, and returns
+--- the workspace's members, messages and acks.
+local function join(ws_id)
+	local members = W.members(state, ws_id)
+	local messages = chat.load(chat.path(state_dir, ws_id))
+	local path = P.acks_path(state_dir, ws_id)
+	local acks = P.load_acks(path)
+	if #members > 0 and P.join(acks, members, messages[#messages] and chat.num(messages[#messages].id) or 0) then
+		P.save_acks(path, acks)
+	end
+	return members, messages, acks, path
+end
+
 --- Drops workspaces gone for 7 days, with their chat logs, then writes the
---- state when it changed.
+--- state when it changed. New members join the push before chat can see
+--- them, so no message to all posted meanwhile is missed.
 local function save()
 	for _, ws in ipairs(W.prune(state, os.time())) do
 		chat.remove(state_dir, ws)
@@ -76,12 +90,156 @@ local function save()
 	if text == written then
 		return
 	end
+	for ws_id, ws in pairs(state.workspaces) do
+		if not ws.gone_at then
+			join(ws_id)
+		end
+	end
 	local ok, err = W.save(workspaces_path, state)
 	if ok then
 		written = text
 	else
 		rex.log("warn", "rex-flow: writing workspaces: " .. tostring(err))
 	end
+end
+
+local function view_of(session_id)
+	local r = rex.call("session.view", { session_id = session_id })
+	return r and (r.view or r) or {}
+end
+
+--- When each pane last got a notice, for push.lua's cooldown.
+local pushed = {}
+
+--- What push.lua needs to know about a member's pane.
+local function pane_of(session_id, view, block_id)
+	local focused = false
+	for _, w in ipairs(view.windows or {}) do
+		if w.window_id == view.active_window_id and w.focused_block_id == block_id then
+			focused = true
+		end
+	end
+	local where = { session_id = session_id, block_id = block_id }
+	local status = rex.block.call(terminal, "program_status", where)
+	local root, raised = agents.util.root_status(status and status.records)
+	local adapter, sess = agents.session(rex.block.call(terminal, "process", where), session_id, block_id)
+	local idle
+	if adapter and sess and adapter.idle then
+		idle = adapter.idle(sess)
+	end
+	return { focused = focused, state = (raised or root or {}).state, idle = idle, agent = adapter ~= nil, pushed_at = pushed[block_id] }
+end
+
+local function type_line(session_id, block_id, line)
+	for i, parts in ipairs(core.input_writes(line)) do
+		if i > 1 then
+			rex.sleep(core.enter_delay)
+		end
+		local r, err = rex.block.call(terminal, "input", { session_id = session_id, block_id = block_id, parts = parts })
+		if not r then
+			return nil, err or "input failed"
+		end
+	end
+	return true
+end
+
+local function log_size(path)
+	local f = io.open(path, "rb")
+	if not f then
+		return 0
+	end
+	local size = f:seek("end")
+	f:close()
+	return size
+end
+
+--- Per workspace, the log size and member names when nothing was left to
+--- push, so an unchanged quiet workspace isn't read again.
+local quiet = {}
+
+local function deliver_ws(ws_id, ws, views, now)
+	local names = {}
+	for _, m in ipairs(W.members(state, ws_id)) do
+		names[#names + 1] = m.name
+	end
+	local key = log_size(chat.path(state_dir, ws_id)) .. " " .. table.concat(names, " ")
+	if #names == 0 or quiet[ws_id] == key then
+		return
+	end
+	local members, messages, acks, acks_path = join(ws_id)
+	local pending = false
+	for _, member in ipairs(members) do
+		local m = P.next(messages, member.name, acks[member.name])
+		if m then
+			pending = true
+			views[ws.session_id] = views[ws.session_id] or view_of(ws.session_id)
+			local pane = pane_of(ws.session_id, views[ws.session_id], member.block_id)
+			if P.decide(pane, now) == "push" then
+				local ok, err = type_line(ws.session_id, member.block_id, P.notice(m, member.name))
+				if ok then
+					pushed[member.block_id] = now
+					-- Written after typing: a crash in between repeats the notice rather than
+					-- losing it. Read again, as a sync may have added members meanwhile.
+					acks = P.load_acks(acks_path)
+					acks[member.name] = acks[member.name] or { joined = 0 }
+					acks[member.name].acked = chat.num(m.id)
+					P.save_acks(acks_path, acks)
+				else
+					rex.log("warn", "rex-flow: pushing " .. m.id .. " to " .. member.name .. ": " .. tostring(err))
+				end
+			end
+		end
+	end
+	quiet[ws_id] = not pending and key or nil
+end
+
+--- Typing sleeps, so another event can come in meanwhile; it asks for one
+--- more pass instead of pushing the same message twice.
+local delivering, again = false, false
+local function deliver()
+	if delivering then
+		again = true
+		return
+	end
+	delivering = true
+	repeat
+		again = false
+		local views, now, ids = {}, os.time(), {}
+		for ws_id, ws in pairs(state.workspaces) do
+			if not ws.gone_at then
+				ids[#ids + 1] = ws_id
+			end
+		end
+		for _, ws_id in ipairs(ids) do
+			local ws = state.workspaces[ws_id]
+			if ws and not ws.gone_at then
+				local ok, err = pcall(deliver_ws, ws_id, ws, views, now)
+				if not ok then
+					rex.log("warn", "rex-flow: delivering in " .. ws_id .. ": " .. tostring(err))
+				end
+			end
+		end
+	until not again
+	delivering = false
+end
+
+local soon_set = false
+--- Delivers once the current handler returns, so a nudge's poster isn't kept
+--- waiting on the typing.
+local function deliver_soon()
+	if not soon_set then
+		soon_set = true
+		rex.after(0.1, function()
+			soon_set = false
+			deliver()
+		end)
+	end
+end
+
+--- Runs on every chat change.
+local function wake(args)
+	rex.log("debug", "rex-flow: wake " .. rex.json.encode(args or {}))
+	deliver_soon()
 end
 
 --- A session's view and, per terminal pane, its folder and agent.
@@ -141,6 +299,7 @@ local function sync_later(session_id)
 				sync(s)
 			end
 		end
+		deliver_soon()
 	end)
 end
 
@@ -180,6 +339,10 @@ rex.on("terminal.process_changed", function(ctx)
 	sync_later(ctx.session_id)
 end)
 
+for _, event in ipairs({ "terminal.program_status_changed", "active_window_changed", "session_view_changed" }) do
+	rex.on(event, deliver_soon)
+end
+
 rex.on("block_closed", function(ctx, ev)
 	local session_id = ev.session_id or ctx.session_id or session_of_block(ev.block_id)
 	if W.unregister(state, ev.block_id) then
@@ -203,3 +366,9 @@ rex.on("client_perform_requested", function(_, ev)
 	end
 	rex.call("client.reply", { call_id = ev.call_id, result = { ok = ok } })
 end)
+
+local function tick()
+	rex.after(push_every, tick)
+	deliver()
+end
+tick()

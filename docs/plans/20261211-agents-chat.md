@@ -378,12 +378,12 @@
 
 **Depends on:** Task 13, Task 14
 
-- [ ] queue each `task` and `discussion` message per recipient pane, and send them one at a time per pane. Re-check on pane events and every 2 s.
-- [ ] push only when `program_status` or the adapter's `idle` says idle; when unknown, wait and show it as waiting. Never push while blocked, with an error, or into the focused pane.
-- [ ] type one line: `[chat m42 · from claude-1 · you are codex-2] <subject> (<kind>). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m42 · reply: …/chat post --reply m42`
-- [ ] write the ack after typing (at-least-once). After a restart, push only messages without an ack.
-- [ ] write tests: idle, busy, unknown, blocked and focused; order per pane; ack and replay; replies and notes never pushed
-- [ ] run tests - must pass
+- [x] queue each `task` and `discussion` message per recipient pane, and send them one at a time per pane. Re-check on pane events and every 2 s.
+- [x] push only when `program_status` or the adapter's `idle` says idle; when unknown, wait and show it as waiting. Never push while blocked, with an error, or into the focused pane.
+- [x] type one line: `[chat m42 · from claude-1 · you are codex-2] <subject> (<kind>). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m42 · reply: …/chat post --reply m42`
+- [x] write the ack after typing (at-least-once). After a restart, push only messages without an ack.
+- [x] write tests: idle, busy, unknown, blocked and focused; order per pane; ack and replay; replies and notes never pushed
+- [x] run tests - must pass
 
 ### Task 16: Hub runs tracked by pane, docked state and real status
 

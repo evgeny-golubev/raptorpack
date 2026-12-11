@@ -1110,14 +1110,35 @@ local function load_watcher(clients, world)
 		stop = function()
 			error("STOP", 0)
 		end,
+		sleep = function()
+			if world.on_sleep then
+				world.on_sleep()
+			end
+		end,
 		block = { call = function(_, method, where)
 			if method == "process" then
 				return world.procs[where.block_id]
+			elseif method == "program_status" then
+				local state = (world.status or {})[where.block_id]
+				return { records = state and { { state = state } } or {} }
+			elseif method == "input" then
+				w.inputs[#w.inputs + 1] = { block_id = where.block_id, parts = where.parts }
+				return world.on_input and world.on_input(where) or {}
 			end
 		end },
 	}, { __index = real_rex })
 	w.rex = rex
+	w.inputs = {}
+	dofile = function(path)
+		if world.agents and path:match("/agents/init%.lua$") then
+			return world.agents
+		elseif world.push and path:match("/push%.lua$") then
+			return world.push
+		end
+		return real_dofile(path)
+	end
 	local ok, err = pcall(assert(loadfile(dir .. "watcher.lua")))
+	dofile = real_dofile
 	rex = real_rex
 	w.ok, w.err = ok, err
 	return w
@@ -1150,14 +1171,15 @@ local beat = read_json(heartbeat_file)
 equal(beat and beat.pid, 4242, "the heartbeat has the watcher's pid")
 equal(beat.instance_id, "inst-1", "and the server's instance id")
 equal(math.abs(beat.at - os.time()) <= 2, true, "and the time")
-equal(#w.timers, 1, "the next heartbeat is scheduled")
-equal(w.timers[1].seconds, 5, "in 5 s")
+equal(#w.timers, 2, "the next heartbeat and delivery pass are scheduled")
+equal(w.timers[1].seconds, 5, "the heartbeat in 5 s")
+equal(w.timers[2].seconds, 2, "delivery in 2 s")
 os.remove(heartbeat_file)
 rex = setmetatable({ after = function(s, fn) w.timers[#w.timers + 1] = { seconds = s, fn = fn } end }, { __index = real_rex })
 w.timers[1].fn()
 rex = real_rex
 equal(read_json(heartbeat_file) ~= nil, true, "the timer writes the heartbeat again")
-equal(#w.timers, 2, "and schedules the next one")
+equal(#w.timers, 3, "and schedules the next one")
 equal(wakes(w), 0, "heartbeats don't wake it")
 
 rex = setmetatable({ call = function(method, params)
@@ -1166,7 +1188,8 @@ rex = setmetatable({ call = function(method, params)
 		return {}
 	end
 	error("unexpected rex.call " .. tostring(method))
-end, log = function(level, msg) w.logs[#w.logs + 1] = level .. " " .. msg end }, { __index = real_rex })
+end, log = function(level, msg) w.logs[#w.logs + 1] = level .. " " .. msg end,
+after = function(s, fn) w.timers[#w.timers + 1] = { seconds = s, fn = fn } end }, { __index = real_rex })
 local perform = w.handlers.client_perform_requested
 perform({}, { action = "chat.nudge", call_id = "1", args = { ws = "ws-a" } })
 equal(wakes(w), 1, "one nudge, one wake-up")
@@ -1355,23 +1378,24 @@ equal(w.ok, true, "the watcher loads with a session: " .. tostring(w.err))
 local saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
 api = WS.workspace_of(saved, "w1")
 equal(names(saved, api), "b1=claude-1", "it registers agent panes at start")
-equal(#w.timers, 1, "with nothing but the heartbeat scheduled")
+equal(#w.timers, 2, "with nothing but the heartbeat and delivery scheduled")
 rex = w.rex
 world.procs.b2 = claude_proc
 w.handlers["terminal.process_changed"]({ session_id = "s1", block_id = "b2" }, {})
 w.handlers["block_created"]({ session_id = "s1" }, { block_id = "b3" })
-equal(#w.timers, 2, "a burst of events looks once, a second later")
-equal(w.timers[2].seconds, 1, "in 1 s")
-w.timers[2].fn()
+equal(#w.timers, 3, "a burst of events looks once, a second later")
+equal(w.timers[3].seconds, 1, "in 1 s")
+w.timers[3].fn()
+equal(#w.timers, 4, "then delivers")
 saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
 equal(names(saved, api), "b1=claude-1 b2=claude-2", "an agent started in a pane joins")
 world.views.s1 = { windows = { tab("w1", "api", { pane("b2") }) } }
 w.handlers["block_closed"]({}, { block_id = "b1" })
 saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
 equal(names(saved, api), "b2=claude-2", "a closed pane leaves at once")
-equal(#w.timers, 3, "and its session is looked at again")
+equal(#w.timers, 5, "and its session is looked at again")
 w.handlers["session_created"]({}, { session_id = "s2" })
-equal(w.timers[4] ~= nil, true, "a new session is looked at")
+equal(w.timers[6] ~= nil, true, "a new session is looked at")
 rex = real_rex
 
 -- Workspaces gone for 7 days are dropped with their chat logs.
@@ -1391,6 +1415,229 @@ equal(saved.workspaces["ws-old"], nil, "a workspace gone for 8 days is dropped")
 equal(io.open(C.path(REX_FLOW_STATE_DIR, "ws-old"), "r"), nil, "with its chat log")
 equal(saved.workspaces["ws-new"] ~= nil, true, "one gone for a day stays")
 equal(#C.load(C.path(REX_FLOW_STATE_DIR, "ws-new")), 1, "with its log")
+REX_FLOW_STATE_DIR = nil
+
+-- Push: the next message per member, when a pane can take it, and the line.
+local P = dofile(dir .. "push.lua")
+local function decide(pane)
+	pane.agent = pane.agent ~= false
+	return P.decide(pane, 100)
+end
+equal(decide({ state = "idle" }), "push", "idle by Rex's status pushes")
+equal(decide({ state = "done" }), "push", "so does done")
+equal(decide({ idle = true }), "push", "idle by the transcript pushes")
+equal(decide({ state = "working", idle = true }), "push", "the transcript's idle counts while Rex says working")
+equal(decide({ state = "working", idle = false }), "wait", "a busy pane waits")
+equal(decide({}), "wait", "an unknown one waits")
+equal(decide({ state = "blocked", idle = true }), "never", "a blocked pane never gets one")
+equal(decide({ state = "error", idle = true }), "never", "nor a failed one")
+equal(decide({ state = "idle", focused = true }), "never", "nor the focused pane")
+equal(decide({ state = "idle", agent = false }), "wait", "a pane without its agent waits")
+equal(decide({ state = "idle", pushed_at = 95 }), "wait", "a pane just pushed to waits")
+equal(decide({ state = "idle", pushed_at = 100 - P.cooldown }), "push", "until the cooldown is over")
+
+local function msg(id, from, to, kind, extra)
+	local m = { id = id, from = from, to = to, kind = kind, thread = id, text = "t" }
+	for k, v in pairs(extra or {}) do
+		m[k] = v
+	end
+	return m
+end
+local log = {
+	msg("m1", "a", { "b" }, "reply"),
+	msg("m2", "a", { "b" }, "note"),
+	msg("m3", "a", "all", "discussion"),
+	msg("m4", "b", "all", "task"),
+	msg("m5", "a", { "c", "b" }, "task"),
+}
+local function next_id(name, ack)
+	local m = P.next(log, name, ack)
+	return m and m.id
+end
+equal(next_id("b", { joined = 0, acked = 0 }), "m3", "replies and notes are skipped; the oldest task or discussion first")
+equal(next_id("b", { joined = 0, acked = 3 }), "m5", "acked ones are done; the sender's own all isn't its")
+equal(next_id("b", { joined = 0, acked = 5 }), nil, "nothing after the last")
+equal(next_id("c", { joined = 4, acked = 0 }), "m5", "a member that joined later skips older alls, not ones naming it")
+equal(next_id("a", { joined = 0, acked = 0 }), "m4", "all is everyone but the sender")
+local acks = { b = { joined = 0, acked = 3 } }
+equal(P.join(acks, { { name = "b" }, { name = "c" } }, 5), true, "a new member joins")
+list_equal({ acks.b.acked, acks.c.joined, acks.c.acked }, { 3, 5, 0 }, "at the last id, others kept")
+equal(P.join(acks, { { name = "c" } }, 9), false, "once")
+
+equal(P.notice(msg("m42", "claude-1", { "codex-2" }, "task", { text = "Fix the login\nmore detail" }), "codex-2"),
+	"[chat m42 · from claude-1 · you are codex-2] Fix the login (task). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m42 · reply: ~/.config/rex/extensions/rex-flow/chat post --reply m42",
+	"the notice line")
+equal(P.notice(msg("m7", "a", "all", "discussion", { thread = "m3", text = "\n  hi\27[31m\tthere" }), "b"),
+	"[chat m7 · from a · you are b] hi there (discussion). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m3 · reply: ~/.config/rex/extensions/rex-flow/chat post --reply m7",
+	"reads the message's thread; escapes and tabs are dropped")
+local long = P.subject(string.rep("é", 100))
+equal(long, string.rep("é", 79) .. "…", "the subject is clipped to 80 characters")
+
+-- The watcher pushes against a fake Rex: one notice per pane at a time, in
+-- order, acked after it's typed, and only unacked ones after a restart.
+REX_FLOW_STATE_DIR = tmp .. "/flow-push"
+local real_agents = real_dofile(dir .. "../agents/init.lua")
+local fake_adapter = { id = "claude", idle = function(sess) return sess.idle end }
+world = {
+	sessions = { { session_id = "s1", label = "work" } },
+	views = { s1 = { active_window_id = "w1", windows = { tab("w1", "api", { pane("b1"), pane("b2") }) } } },
+	procs = { b1 = claude_proc, b2 = claude_proc },
+	status = {},
+	idle = {},
+	push = P,
+}
+world.agents = setmetatable({ session = function(_, _, block_id)
+	return fake_adapter, { idle = world.idle[block_id] }
+end }, { __index = real_agents })
+w = load_watcher(nil, world)
+equal(w.ok, true, "the watcher loads to push: " .. tostring(w.err))
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+local ws_push = WS.workspace_of(saved, "w1")
+equal(names(saved, ws_push), "b1=claude-1 b2=claude-2", "two members")
+local acks_file = P.acks_path(REX_FLOW_STATE_DIR, ws_push)
+local push_log = C.path(REX_FLOW_STATE_DIR, ws_push)
+local function say(from, to, kind, text, extra)
+	local m = { from = from, to = to, kind = kind, text = text }
+	for k, v in pairs(extra or {}) do
+		m[k] = v
+	end
+	return assert(C.append(push_log, m))
+end
+local function pass()
+	rex = w.rex
+	for i = #w.timers, 1, -1 do
+		if w.timers[i].seconds == 2 then
+			table.remove(w.timers, i).fn()
+			break
+		end
+	end
+	rex = real_rex
+end
+local function typed()
+	local out = {}
+	for _, input in ipairs(w.inputs) do
+		local part = input.parts[1]
+		out[#out + 1] = input.block_id .. ":" .. (part.paste and part.paste:match("^%[chat (m%d+)") or part.key)
+	end
+	return table.concat(out, " ")
+end
+local function acked(name)
+	local a = read_json(acks_file)
+	return a and a[name] and a[name].acked
+end
+equal(read_json(acks_file)["claude-2"].joined, 0, "members get an ack entry at once")
+
+say("claude-1", { "claude-2" }, "task", "First task")
+say("claude-1", { "claude-2" }, "reply", "a reply")
+say("claude-1", { "claude-2" }, "note", "a note")
+say("claude-1", "all", "discussion", "Talk about it")
+world.status.b2, world.idle.b2 = "working", false
+pass()
+equal(typed(), "", "a busy pane gets nothing")
+world.status.b2, world.idle.b2 = nil, nil
+pass()
+equal(typed(), "", "nor one whose state is unknown")
+world.status.b2, world.idle.b2 = "blocked", true
+pass()
+equal(typed(), "", "nor a blocked one")
+world.status.b2 = "error"
+pass()
+equal(typed(), "", "nor a failed one")
+world.status.b2 = "idle"
+world.views.s1.windows[1].focused_block_id = "b2"
+pass()
+equal(typed(), "", "nor the focused pane")
+world.views.s1.active_window_id = "w9"
+local acked_at_enter
+world.on_input = function(where)
+	if where.parts[1].key then
+		acked_at_enter = acked("claude-2")
+	end
+end
+pass()
+equal(typed(), "b2:m1 b2:enter", "an idle pane in another tab gets the oldest task: pasted, then Enter")
+equal(w.inputs[1].parts[1].paste,
+	"[chat m1 · from claude-1 · you are claude-2] First task (task). Read: ~/.config/rex/extensions/rex-flow/chat read --thread m1 · reply: ~/.config/rex/extensions/rex-flow/chat post --reply m1",
+	"as the notice line")
+equal(acked_at_enter, 0, "it isn't acked while typing")
+equal(acked("claude-2"), 1, "and is acked after")
+pass()
+equal(typed(), "b2:m1 b2:enter", "one at a time: the pane is left alone right after a push")
+P.cooldown = 0
+world.status.b2, world.idle.b2 = nil, true
+pass()
+equal(typed(), "b2:m1 b2:enter b2:m4 b2:enter", "then the next, idle by its transcript; replies and notes are skipped")
+equal(acked("claude-2"), 4, "acked")
+equal(acked("claude-1"), 0, "the sender doesn't get its own all")
+pass()
+equal(#w.inputs, 4, "nothing more to push")
+
+-- A crash between typing and the ack: after a restart the unacked one comes again, and only it.
+local a = read_json(acks_file)
+a["claude-2"].acked = 1
+P.save_acks(acks_file, a)
+w = load_watcher(nil, world)
+equal(typed(), "b2:m4 b2:enter", "after a restart only the unacked message is pushed")
+equal(acked("claude-2"), 4, "and acked")
+
+-- A nudge is answered before anything is typed; a new member skips older alls.
+world.views.s1.windows[1].layers[1].blocks[3] = pane("b3")
+world.procs.b3 = claude_proc
+world.status.b1, world.status.b3 = "idle", "idle"
+rex = w.rex
+w.handlers["block_created"]({ session_id = "s1" }, { block_id = "b3" })
+rex = real_rex
+for i = #w.timers, 1, -1 do
+	if w.timers[i].seconds == 1 then
+		rex = w.rex
+		table.remove(w.timers, i).fn()
+		rex = real_rex
+		break
+	end
+end
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+equal(names(saved, ws_push), "b1=claude-1 b2=claude-2 b3=claude-3", "a third member joins")
+say("claude-2", "all", "task", "Everyone, please")
+rex = w.rex
+w.handlers.client_perform_requested({}, { action = "chat.nudge", call_id = "n1", args = { ws = ws_push } })
+rex = real_rex
+equal(w.replies[#w.replies].call_id, "n1", "the nudge is answered")
+equal(typed(), "b2:m4 b2:enter", "before anything is typed")
+local soon = w.timers[#w.timers]
+equal(soon.seconds < 1, true, "delivery comes right after")
+rex = w.rex
+table.remove(w.timers).fn()
+rex = real_rex
+equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter", "all goes to everyone but the sender; the newcomer skips the older all")
+equal(read_json(acks_file)["claude-3"].joined, 4, "it joined after m4")
+
+-- Pane events deliver soon after; a pass asked for while typing runs after
+-- it, and the pane just pushed to isn't typed into twice.
+for _, event in ipairs({ "terminal.program_status_changed", "active_window_changed", "session_view_changed" }) do
+	local n = #w.timers
+	rex = w.rex
+	w.handlers[event]({ session_id = "s1" }, {})
+	rex = real_rex
+	equal(#w.timers == n + 1 and w.timers[#w.timers].seconds < 1, true, event .. " delivers soon after")
+	rex = w.rex
+	table.remove(w.timers).fn()
+	rex = real_rex
+end
+say("claude-1", { "claude-2" }, "task", "One more")
+world.on_sleep = function()
+	world.on_sleep = nil
+	-- rex is still the fake here: run the next 2 s pass as the timer would.
+	for i = #w.timers, 1, -1 do
+		if w.timers[i].seconds == 2 then
+			table.remove(w.timers, i).fn()
+			break
+		end
+	end
+end
+pass()
+equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter", "one paste and Enter, even with a pass during the pause")
+equal(acked("claude-2"), 6, "acked")
+P.cooldown = 10
 REX_FLOW_STATE_DIR = nil
 
 -- Cleanup
