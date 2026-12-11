@@ -193,6 +193,8 @@ local function deliver_ws(ws_id, ws, views, now)
 			local pane = pane_of(ws.session_id, views[ws.session_id], member.block_id)
 			if P.decide(pane, now) == "push" then
 				local ok, err = type_line(ws.session_id, member.block_id, P.notice(m, member.name))
+				-- Typing sleeps, so focus may have moved; the next pane looks again.
+				views[ws.session_id] = nil
 				if ok then
 					pushed[member.block_id] = now
 					-- Written after typing: a crash in between repeats the notice rather than
@@ -295,9 +297,10 @@ local function sync(session)
 	save()
 end
 
+--- The server's sessions, or nil when it can't list them.
 local function sessions()
 	local r = rex.call("session.list", {})
-	return r and r.sessions or {}
+	return r and r.sessions
 end
 
 --- Events come in bursts, and a pane started with a command reports its
@@ -311,9 +314,18 @@ local function sync_later(session_id)
 	pending[session_id] = true
 	rex.after(1, function()
 		pending[session_id] = nil
-		for _, s in ipairs(sessions()) do
-			if s.session_id == session_id then
-				sync(s)
+		local list = sessions()
+		if list then
+			local live = {}
+			for _, s in ipairs(list) do
+				live[s.session_id] = true
+				if s.session_id == session_id then
+					sync(s)
+				end
+			end
+			if not live[session_id] then
+				W.end_sessions(state, live, os.time())
+				save()
 			end
 		end
 		restore_partners()
@@ -344,9 +356,23 @@ remember_partners = function()
 			local adapter, sess = agents.session(p, run.session_id, run.child_block_id)
 			local argv = adapter and sess and adapter.resume_argv and adapter.resume_argv(sess)
 			local opener = W.member_of(state, run.parent_block_id)
+			-- An opener that came back after its partner, as rex-resume opens it
+			-- again, has a new pane.
+			local back
+			if not opener and run.opener_name then
+				for _, m in ipairs(W.members(state, run.ws_id)) do
+					if m.name == run.opener_name then
+						back = m.block_id
+					end
+				end
+			end
 			-- Read again just before saving: init.lua writes the record too.
 			local fresh = core.load_run(hub_dir, run.id)
-			if fresh and fresh.status == "running" and R.remember(fresh, argv, sess, opener and opener.name) then
+			local changed = fresh and fresh.status == "running" and R.remember(fresh, argv, sess, opener and opener.name)
+			if fresh and fresh.status == "running" and back and fresh.parent_block_id ~= back then
+				fresh.parent_block_id, changed = back, true
+			end
+			if changed then
 				local ok, err = core.save_run(hub_dir, fresh)
 				if not ok then
 					rex.log("warn", "rex-flow: saving " .. run.id .. ": " .. tostring(err))
@@ -437,7 +463,7 @@ end
 
 local started, start_err = pcall(function()
 	local live = {}
-	for _, s in ipairs(sessions()) do
+	for _, s in ipairs(sessions() or error("can't list the sessions", 0)) do
 		live[s.session_id] = true
 		-- Block methods only reach sessions this connection is attached to.
 		rex.call("session.attach", { session_id = s.session_id })
@@ -491,10 +517,33 @@ for _, event in ipairs({ "terminal.program_status_changed", "active_window_chang
 	rex.on(event, deliver_soon)
 end
 
+--- A stopped partner whose pane closes while this server runs was closed by
+--- the person: its wrapper's hub_status poke may have come while the pane
+--- was still there and left that undecided. restore.lua still takes a close
+--- as Rex quits as the shutdown's.
+local function partner_closed(block_id)
+	for _, listed in ipairs(core.list_runs(hub_dir)) do
+		local run = listed.child_block_id == block_id and core.load_run(hub_dir, listed.id)
+		if run and run.mode == "partner" and run.instance_id == instance_id
+			and run.status ~= "running" and run.user_closed == nil then
+			run.layer_state, run.user_closed = "closed", true
+			run.finished = run.finished or os.time()
+			local ok, err = core.save_run(hub_dir, run)
+			if not ok then
+				rex.log("warn", "rex-flow: saving " .. run.id .. ": " .. tostring(err))
+			end
+		end
+	end
+end
+
 rex.on("block_closed", function(ctx, ev)
 	local session_id = ev.session_id or ctx.session_id or session_of_block(ev.block_id)
 	if W.unregister(state, ev.block_id) then
 		save()
+	end
+	local ok, err = pcall(partner_closed, ev.block_id)
+	if not ok then
+		rex.log("warn", "rex-flow: a closed partner: " .. tostring(err))
 	end
 	sync_later(session_id)
 end)
@@ -507,7 +556,7 @@ end)
 local function hub_join(a)
 	local ws_id = W.workspace_of(state, a.window)
 	if not ws_id then
-		for _, s in ipairs(sessions()) do
+		for _, s in ipairs(sessions() or {}) do
 			if s.session_id == a.session then
 				sync(s)
 			end

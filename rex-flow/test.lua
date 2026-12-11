@@ -602,6 +602,7 @@ equal(stopped.status, "stopped", "hub_stop on a docked run")
 equal(called("block.close").block_id, "c5", "closes its pane")
 equal(called("session.close_layer"), nil, "and no layer")
 equal(core.load_run(idir, "dk-1").user_closed, true, "and marks it user_closed")
+equal(core.load_run(idir, "dk-1").explicit_stop, true, "and stopped on purpose, so a restart never opens it again")
 equal(core.load_run(idir, "dk-1").layer_id, "F1", "and never saves a tiled layer as its layer")
 tiled.blocks[2] = nil
 
@@ -2103,6 +2104,7 @@ equal(names(st, x), "a1=claude-1 h=claude-2:partner", "a failed process call doe
 work = { session_id = "s2", label = "work" }
 WS.sync(st, work, { windows = { tab("v1", "api", { pane("n1") }) } }, { n1 = { cwd = "/x", agent = "claude" } }, "inst-2", now)
 equal(names(st, x), "n1=claude-1", "a plain pane takes back a plain member's name")
+equal(WS.register(st, x, "n3", "claude", "partner", "/x").name, "claude-3", "a new partner run never takes a left partner's name")
 equal(WS.register(st, x, "n2", "claude", "partner", "/x", "claude-2").name, "claude-2", "a partner is restored by its name")
 equal(#st.workspaces[x].left, 0, "and nothing is left to take")
 
@@ -2181,6 +2183,27 @@ saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
 equal(names(saved, api), "b2=claude-2 h1=codex-1:partner h2=pi-1:hub h3=pi-2:hub", "a sync keeps Hub members while their panes are there")
 jr = hub_join("j4", { session = "s1", window = "w9", block = "h4", agent = "pi", role = "hub" })
 equal(jr.result.name, nil, "a tab without a workspace gets no name")
+w.handlers.client_perform_requested({}, { action = "hub.join", call_id = "j5", args = 5 })
+jr = w.replies[#w.replies]
+equal(jr.call_id .. " " .. jr.error.code, "j5 internal", "a hub.join that fails is answered with an internal error")
+equal(w.logs[#w.logs]:match("^warn rex%-flow: hub.join: ") ~= nil, true, "and logged: " .. tostring(w.logs[#w.logs]))
+
+-- A session missing from the list ends its workspaces; a failed list ends none.
+for i = 1, #w.timers do
+	if w.timers[i].seconds == 1 then
+		w.timers[i].fn()
+	end
+end
+local all_sessions = world.sessions
+world.sessions = nil
+w.handlers["block_closed"]({}, { session_id = "s1", block_id = "zz" })
+w.timers[#w.timers].fn()
+equal(WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json").workspaces[api].gone_at, nil, "a failed session list ends nothing")
+world.sessions = {}
+w.handlers["block_closed"]({}, { session_id = "s1", block_id = "zz" })
+w.timers[#w.timers].fn()
+equal(WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json").workspaces[api].gone_at ~= nil, true, "a closed session ends its workspace")
+world.sessions = all_sessions
 rex = real_rex
 
 -- Workspaces gone for 7 days are dropped with their chat logs.
@@ -2357,9 +2380,18 @@ equal(acked("claude-1"), 0, "the sender doesn't get its own all")
 pass()
 equal(#w.inputs, 4, "nothing more to push")
 
+-- A corrupt acks file reads as none: the members join again at the last id,
+-- so the tasks naming them come again, and older alls don't.
+f = assert(io.open(acks_file, "w"))
+f:write("{oops")
+f:close()
+w = load_watcher(nil, world)
+equal(typed(), "b2:m1 b2:enter", "a corrupt acks file pushes again only what names the member")
+equal(read_json(acks_file)["claude-2"].joined, 4, "which joins again at the last id")
+
 -- A crash between typing and the ack: after a restart the unacked one comes again, and only it.
 local a = read_json(acks_file)
-a["claude-2"].acked = 1
+a["claude-2"] = { joined = 0, acked = 1 }
 P.save_acks(acks_file, a)
 w = load_watcher(nil, world)
 equal(typed(), "b2:m4 b2:enter", "after a restart only the unacked message is pushed")
@@ -2470,6 +2502,8 @@ REX_FLOW_STATE_DIR = nil
 	partner("p3", { chat_name = "pi-1", agent = "pi", status = "stopped", user_closed = true, finished = now - 600 })
 	-- Marked closed by the poke as Rex quit, after the last heartbeat.
 	partner("p4", { status = "stopped", user_closed = true, finished = now - 1 })
+	-- Stopped with hub_stop just before Rex quit.
+	partner("pb", { status = "stopped", user_closed = true, explicit_stop = true, finished = now - 1 })
 	-- Can't be opened again.
 	partner("p5", { agent = "pi", task = "Broken" })
 	-- Its tab is gone.
@@ -2534,6 +2568,7 @@ REX_FLOW_STATE_DIR = nil
 	equal(opened.p3, nil, "a partner the person closed isn't opened")
 	equal(restored("p3").status .. " " .. tostring(restored("p3").user_closed), "stopped true", "and is left as it was")
 	equal(opened.p4 ~= nil and restored("p4").status, "running", "a close marked as Rex quit is taken as the shutdown's")
+	equal(opened.pb, nil, "a partner stopped with hub_stop isn't opened, however late")
 
 	local r5 = restored("p5")
 	equal(r5.status .. " " .. r5.error, "failed could not open its float: no room", "a failed open marks the run failed, with the reason")
@@ -2576,6 +2611,23 @@ REX_FLOW_STATE_DIR = nil
 	equal(table.concat(r2.resume_argv, " ") .. " " .. r2.conversation_id .. " " .. r2.transcript .. " " .. r2.opener_name,
 		"codex resume t2 t2 /t/2.jsonl claude-1", "the heartbeat saves how a running partner resumes")
 	equal(restored("p1").resume_argv[3], "t1", "one whose session isn't known keeps what it had")
+	local moved = restored("p2")
+	moved.parent_block_id = "gone-b"
+	assert(core.save_run(restore_hub, moved))
+	rex = w.rex
+	w.timers[1].fn()
+	rex = real_rex
+	equal(restored("p2").parent_block_id, "b1", "an opener back in a new pane is found again by its name")
+
+	-- A partner's pane closed by the person while this server runs.
+	write(core.exit_path(restore_hub, "p1"), "stopped 129 " .. now .. "\n")
+	rex = w.rex
+	w.handlers.block_closed({}, { session_id = "s1", block_id = restored("p1").child_block_id })
+	w.handlers.block_closed({}, { session_id = "s2", block_id = restored("pa").child_block_id })
+	rex = real_rex
+	equal(tostring(restored("p1").user_closed) .. " " .. restored("p1").layer_state, "true closed",
+		"a stopped partner whose pane closes is user_closed, as its poke may have come too early")
+	equal(tostring(restored("pa").user_closed) .. " " .. restored("pa").status, "nil running", "a running one is left to hub_status")
 end)()
 REX_FLOW_STATE_DIR = nil
 

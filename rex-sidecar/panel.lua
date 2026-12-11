@@ -1134,7 +1134,12 @@ local function chat_box(out, cols, o)
 			end
 			local room = n - M.width(time) - 1
 			-- Only the start of a long message can show.
-			local text = M.mask(plain(tostring(m.text or ""):sub(1, 1000):gsub("[\192-\255][\128-\191]*$", "")))
+			local text = tostring(m.text or "")
+			if #text > 1000 then
+				-- The cut may end inside a character.
+				text = text:sub(1, 1000):gsub("[\192-\255][\128-\191]*$", "")
+			end
+			text = M.mask(plain(text))
 			local line = head
 			if text ~= "" and room - M.width(head) > 4 then
 				line = head .. "  " .. M.clip(text, room - M.width(head) - 2)
@@ -1985,6 +1990,9 @@ local function gather()
 			local root, raised = agents.util.root_status(status and status.records)
 			local record = raised or root
 			m.blocked = record ~= nil and record.state == "blocked"
+			if record and record.state then
+				m.working = record.state == "working"
+			end
 		end
 		read_flow()
 		local chosen = M.select(panel.members, window and window.focused_block_id, panel.claude, panel.pinned)

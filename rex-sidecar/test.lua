@@ -860,6 +860,9 @@ do
 		chat.waiting = nil
 		local empty = P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = {} } })
 		has(plain(empty), "No messages yet.", cols .. ": an empty chat")
+		local ends = { { id = "m1", from = "claude-1", to = "all", kind = "note", text = "Done ✓" } }
+		has(box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = ends } }), "CHAT")[1].text,
+			"Done ✓", cols .. ": a short message keeps its last character")
 	end
 end
 

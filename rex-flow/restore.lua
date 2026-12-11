@@ -39,11 +39,12 @@ end
 --- quits, the wrapper pokes hub_status, and a server that already dropped
 --- the pane marks the run user_closed; a close that came after the old
 --- watcher's last heartbeat (or just before it) is taken as the shutdown's.
+--- A run stopped with hub_stop (`explicit_stop`) never is.
 function R.wanted(run, instance_id, last)
 	if run.mode ~= "partner" or not run.instance_id or run.instance_id == instance_id then
 		return false
 	end
-	if run.status ~= "running" and run.status ~= "stopped" then
+	if run.explicit_stop or (run.status ~= "running" and run.status ~= "stopped") then
 		return false
 	end
 	if run.user_closed ~= true then

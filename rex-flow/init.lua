@@ -816,10 +816,10 @@ rex.action({
 		-- Record the stop before closing: the wrapper's hang-up trap keeps it.
 		local focus_back, stop_err = false, nil
 		local was = run.status == "running"
-			and { status = run.status, finished = run.finished, finish_seen = run.finish_seen, user_closed = run.user_closed }
+			and { status = run.status, finished = run.finished, finish_seen = run.finish_seen, user_closed = run.user_closed, explicit_stop = run.explicit_stop }
 		if was then
 			run.status = "stopped"
-			run.user_closed = true
+			run.user_closed, run.explicit_stop = true, true
 			run.finished = os.time()
 			local finish = core.on_finish(run)
 			focus_back = finish and finish.focus_back
@@ -847,7 +847,7 @@ rex.action({
 				local msg = "hub_stop: could not close the agent's pane: " .. tostring(cerr)
 				if was and fresh and fresh.status == "stopped" then
 					fresh.status, fresh.finished, fresh.finish_seen = was.status, was.finished, was.finish_seen
-					fresh.user_closed = was.user_closed
+					fresh.user_closed, fresh.explicit_stop = was.user_closed, was.explicit_stop
 					local saved, serr = core.save_run(dir, fresh)
 					if not saved then
 						msg = msg .. "; could not take back its stopped status: " .. tostring(serr)
@@ -869,7 +869,7 @@ rex.action({
 		end
 		run = core.load_run(dir, id) or run
 		run.layer_state = "closed"
-		run.user_closed = true
+		run.user_closed, run.explicit_stop = true, true
 		local saved, serr = core.save_run(dir, run)
 		if stop_err or not saved then
 			error("hub_stop: could not save run " .. id .. ": " .. tostring(stop_err or serr), 0)

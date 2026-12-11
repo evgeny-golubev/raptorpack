@@ -119,8 +119,9 @@ function W.members(state, ws_id)
 	return out
 end
 
---- Takes the left member called `name`, or else the first one of `agent`
---- with `role` that worked in `cwd`, or else with `role` at all.
+--- Takes the left member called `name`, or else, for a plain agent pane, the
+--- first plain one of `agent` that worked in `cwd`, or else any. A Hub pane
+--- comes back only by its name, so a new run never takes an old one's.
 local function reclaim(ws, agent, role, cwd, name)
 	local left = ws.left or {}
 	local pick
@@ -128,7 +129,7 @@ local function reclaim(ws, agent, role, cwd, name)
 		if name and m.name == name then
 			pick = i
 			break
-		elseif not name and m.agent == agent and m.role == role
+		elseif not name and role == nil and m.agent == agent and m.role == nil
 			and (pick == nil or (m.cwd == cwd and left[pick].cwd ~= cwd)) then
 			pick = i
 		end
