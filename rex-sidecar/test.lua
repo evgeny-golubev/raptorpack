@@ -345,6 +345,21 @@ local ok, err = pcall(function()
 	foreground("block:2", "-zsh", "/src/app")
 	equal(closed[5], "block:8", "the kept pane closes after the tab's last agent")
 
+	-- A restart while session.view fails keeps the tab's pane, and counts the
+	-- agent once the view can be read.
+	reset()
+	blocks[4] = terminal("block:8", "Sidecar: work")
+	processes["block:8"] = { foreground = { pid = 2700 } }
+	view_err = "timeout"
+	run()
+	equal(table.concat(closed, " "), "block:9", "the kept pane isn't closed")
+	equal(#splits, 0, "nor a pane opened")
+	view_err = nil
+	fire()
+	equal(#splits, 0, "the agent joins its tab's kept pane")
+	foreground("block:1", "-zsh", "/src/app")
+	equal(closed[2], "block:8", "which closes with the agent")
+
 	-- A second copy quits.
 	reset()
 	clients = { { info = { label = "rex-sidecar" } } }

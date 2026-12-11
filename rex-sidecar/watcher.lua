@@ -22,7 +22,8 @@ local client_label = "rex-sidecar"
 --- What panes were labelled before the rename; only ever closed.
 local old_label_prefix = "Changes: "
 
---- Agent pane block ID -> { session_id, window_id, or false in a float, cwd }.
+--- Agent pane block ID -> { session_id, window_id, or false in a float, or
+--- nil while the session's view couldn't be read, cwd }.
 local claude_panes = {}
 --- Window ID -> { session_id, agents = count, sidecar = block ID, or false
 --- once the user closed it }. A pane the user closes stays closed until the
@@ -59,8 +60,8 @@ local function repo_root(cwd)
 end
 
 local function session_view(session_id)
-	local r = rex.call("session.view", { session_id = session_id })
-	return r and (r.view or r) or {}
+	local r, err = rex.call("session.view", { session_id = session_id })
+	return r and (r.view or r), err
 end
 
 --- The app re-balances a new split in the tab it shows, so the ratio is set
@@ -83,7 +84,12 @@ end
 --- Opens the tab's sidecar pane right of everything in it, in the agent's
 --- repository root or its own directory, and returns its block ID.
 local function open(session_id, window_id, agent, cwd, retried)
-	local window = settings.window(session_view(session_id), window_id)
+	local view, view_err = session_view(session_id)
+	if not view then
+		rex.log("warn", "opening a sidecar pane: reading the session's view: " .. tostring(view_err))
+		return nil
+	end
+	local window = settings.window(view, window_id)
 	local anchor = settings.tab_root(window)
 	if not anchor then
 		return nil
@@ -168,11 +174,18 @@ local function tiled_in(view, block_id)
 	return window and window.window_id or false
 end
 
+local relayout
+
 local function claude_started(session_id, block_id, cwd)
-	local window_id = tiled_in(session_view(session_id), block_id)
+	local view = session_view(session_id)
+	local window_id = view and tiled_in(view, block_id)
 	claude_panes[block_id] = { session_id = session_id, window_id = window_id, cwd = cwd }
 	if window_id then
 		join(session_id, window_id, block_id, cwd)
+	elseif not view then
+		rex.after(1, function()
+			relayout(session_id)
+		end)
 	end
 end
 
@@ -186,17 +199,16 @@ end
 
 --- Moves the session's agent panes that went to another tab, or between a
 --- split and a float, to the count of the tab they are in now.
-local function relayout(session_id)
+relayout = function(session_id)
 	local view
 	for block_id, pane in pairs(claude_panes) do
 		if pane.session_id == session_id then
 			if not view then
 				-- Without a view every pane would read as floating and lose its sidecar.
-				local r = rex.call("session.view", { session_id = session_id })
-				if not r then
+				view = session_view(session_id)
+				if not view then
 					return
 				end
-				view = r.view or r
 			end
 			local window_id = tiled_in(view, block_id)
 			if window_id ~= pane.window_id then
@@ -323,8 +335,15 @@ for _, s in ipairs(check(rex.call("session.list")).sessions) do
 			end
 		end
 	end
+	-- An agent whose tab is still unknown may be in a tab with no count yet.
+	local unsure = false
+	for _, pane in pairs(claude_panes) do
+		if pane.session_id == s.session_id and pane.window_id == nil then
+			unsure = true
+		end
+	end
 	for window_id, tab in pairs(tabs) do
-		if tab.session_id == s.session_id and tab.agents <= 0 then
+		if not unsure and tab.session_id == s.session_id and tab.agents <= 0 then
 			close_sidecar(tab)
 			tabs[window_id] = nil
 		end
