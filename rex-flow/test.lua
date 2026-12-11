@@ -372,7 +372,7 @@ equal(io.open(clog, "r"), nil, "remove deletes a workspace's log")
 -- init.lua's actions against a fake Rex: no session, layer or block is touched.
 local real_rex, real_dofile, real_getenv, real_save = rex, dofile, os.getenv, core.save_run
 local env, calls, actions, binds, starts = {}, {}, {}, {}, {}
-local watcher_client
+local watcher_client, perform_result
 local layer = { layer_id = "L1", state = "minimized", blocks = { { block_id = "c1" } } }
 local tiled = { layer_id = "T1", kind = "tiled", blocks = { { block_id = "p1" } } }
 local view = { active_window_id = "w1", windows = { { window_id = "w1", layers = { tiled, layer } } } }
@@ -408,7 +408,7 @@ rex = setmetatable({
 		elseif method == "target.resolve" then
 			return { results = watcher_client and { { target = { client_id = watcher_client } } } or {} }
 		elseif method == "client.perform" then
-			return {}
+			return { performed_by = params.client_id, result = perform_result and perform_result(params) }
 		end
 		error("unexpected rex.call " .. tostring(method))
 	end,
@@ -703,6 +703,62 @@ equal(not ok_wait and wait_err, "chat_wait: thread is required", "chat_wait need
 local who = actions.chat_who({}, { block = "b2" })
 equal(who.me .. " " .. #who.members, "codex-2 2", "chat_who lists the members")
 equal(who.text, "claude-1     claude\ncodex-2      codex (you)", "and marks the caller")
+
+-- hub_run: interactive and partner runs join the chat through the watcher;
+-- oneshot runs never do.
+local function performed(action)
+	local found
+	for _, c in ipairs(calls) do
+		if c.method == "client.perform" and c.params.action == action then
+			found = c.params
+		end
+	end
+	return found
+end
+local howto = core.chat_howto(real_getenv("HOME") .. "/.config/rex/extensions/rex-flow/chat")
+watcher_client = "c-flow"
+perform_result = function(params)
+	if params.action == "hub.join" then
+		return { name = "codex-3", ws = "ws-a1", task = "m9" }
+	end
+end
+calls = {}
+local partner = actions.hub_run({ block_id = "b1" }, { agent = "codex", mode = "partner", task = "Review it", model = "gpt-5", cwd = tmp, session = "sB" })
+equal(partner.status .. " " .. partner.mode .. " " .. tostring(partner.chat_name), "running partner codex-3", "a partner opens and returns its chat name")
+equal(partner.output, nil, "without waiting")
+local prec = core.load_run(idir, partner.id)
+equal(table.concat({ prec.agent, prec.model, prec.cwd, prec.chat_name, prec.ws_id, prec.instance_id, prec.layer_state }, " "),
+	"codex gpt-5 " .. tmp .. " codex-3 ws-a1 i1 minimized", "its record keeps the agent, model, folder, chat name, workspace and instance")
+local pcmd = called("session.new_layer").layout.block.options.command
+equal(pcmd[4] .. " " .. pcmd[6], "partner 0", "the wrapper runs it as a partner with no time limit")
+equal(pcmd[#pcmd], "Review it\n\n" .. howto, "its first prompt is the task and the chat how-to")
+equal(howto:find(real_getenv("HOME") .. "/.config/rex/extensions/rex-flow/chat who", 1, true) ~= nil, true, "which names the command by its absolute path")
+equal(called("session.new_layer").layout.block.label, "Hub: codex · Review it", "the label has only the task")
+local join = performed("hub.join")
+equal(join.client_id .. " " .. join.timeout_ms, "c-flow 2000", "the watcher is asked, briefly")
+equal(table.concat({ join.args.session, join.args.window, join.args.block, join.args.agent, join.args.role, join.args.cwd, join.args.opener, join.args.task }, " "),
+	"sB w1 c9 codex partner " .. tmp .. " b1 Review it", "to register the pane as a partner and post the task from the opener")
+
+env.REX_BLOCK = "b2"
+calls = {}
+local inter = actions.hub_run({}, { agent = "claude", mode = "interactive", task = "Answer", session = "sB", cwd = tmp, announce = false })
+equal(inter.chat_name, "codex-3", "an interactive run joins too")
+join = performed("hub.join")
+equal(join.args.role .. " " .. join.args.opener .. " " .. tostring(join.args.task), "hub b2 nil", "as hub, opened from REX_BLOCK, with no task post when announce=false")
+env.REX_BLOCK = nil
+
+calls = {}
+local one = actions.hub_run({}, { agent = "codex", mode = "oneshot", task = "Sum", session = "sB", cwd = tmp, wait = false })
+equal(performed("hub.join"), nil, "a oneshot run never joins")
+equal(one.chat_name, nil, "and has no chat name")
+local ocmd = called("session.new_layer").layout.block.options.command
+equal(ocmd[#ocmd], "Sum", "or chat how-to")
+equal(core.load_run(idir, one.id).chat_name, nil, "nor a recorded one")
+
+watcher_client, perform_result = nil, nil
+calls = {}
+local alone = actions.hub_run({}, { agent = "codex", mode = "partner", task = "x", session = "sB", cwd = tmp })
+equal(alone.status .. " " .. tostring(alone.chat_name), "running nil", "with the watcher down a partner still runs, outside the chat")
 REX_FLOW_STATE_DIR = nil
 
 -- With no REX_HUB_STATE_DIR, init.lua loads rex-flow's core and keeps runs in state/hub.
@@ -1472,6 +1528,35 @@ equal(names(saved, api), "b2=claude-2", "a closed pane leaves at once")
 equal(#w.timers, 5, "and its session is looked at again")
 w.handlers["session_created"]({}, { session_id = "s2" })
 equal(w.timers[6] ~= nil, true, "a new session is looked at")
+
+-- hub.join: a Hub pane joins with its role, its task is posted from the
+-- opener and acked for it (the first prompt carried it), and syncs keep it.
+world.views.s1 = { windows = { tab("w1", "api", { pane("b2"), pane("h1", "Hub: codex · Fix"), pane("h2", "Hub: pi") }) } }
+local function hub_join(call_id, args)
+	w.handlers.client_perform_requested({}, { action = "hub.join", call_id = call_id, args = args })
+	return w.replies[#w.replies]
+end
+local jr = hub_join("j1", { session = "s1", window = "w1", block = "h1", agent = "codex", role = "partner", cwd = "/a", opener = "b2", task = "Fix it" })
+equal(jr.call_id .. " " .. jr.result.name .. " " .. jr.result.ws, "j1 codex-1 " .. api, "hub.join answers with the member's name and workspace")
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+equal(names(saved, api), "b2=claude-2 h1=codex-1:partner", "the pane joins with its role")
+local jlog = C.load(C.path(REX_FLOW_STATE_DIR, api))
+local jt = jlog[#jlog]
+equal(table.concat({ jt.id, jt.from, jt.to[1], jt.kind, jt.text }, " "), jr.result.task .. " claude-2 codex-1 task Fix it", "the task is posted from the opener to it")
+local jacks = read_json(REX_FLOW_STATE_DIR .. "/chat/" .. api .. ".acks.json")
+equal(jacks["codex-1"].acked, C.num(jt.id), "and acked for it, so it's never pushed")
+jr = hub_join("j2", { session = "s1", window = "w1", block = "h2", agent = "pi", role = "hub", cwd = "/a", opener = "b2" })
+equal(jr.result.name .. " " .. tostring(jr.result.task), "pi-1 nil", "with no task nothing is posted")
+equal(#C.load(C.path(REX_FLOW_STATE_DIR, api)), #jlog, "and the log is unchanged")
+jr = hub_join("j3", { session = "s1", window = "w1", block = "h3", agent = "pi", role = "hub", cwd = "/a", opener = "b9", task = "x" })
+equal(jr.result.name .. " " .. tostring(jr.result.task), "pi-2 nil", "an opener that isn't a member posts nothing")
+world.views.s1.windows[1].layers[1].blocks[4] = pane("h3", "Hub: pi")
+w.handlers["terminal.process_changed"]({ session_id = "s1" }, {})
+w.timers[#w.timers].fn()
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+equal(names(saved, api), "b2=claude-2 h1=codex-1:partner h2=pi-1:hub h3=pi-2:hub", "a sync keeps Hub members while their panes are there")
+jr = hub_join("j4", { session = "s1", window = "w9", block = "h4", agent = "pi", role = "hub" })
+equal(jr.result.name, nil, "a tab without a workspace gets no name")
 rex = real_rex
 
 -- Workspaces gone for 7 days are dropped with their chat logs.

@@ -337,7 +337,24 @@ local function pick_run(name, title, runs)
 	return answered(name, rex.ui.pick({ title = title, items = core.run_pick_items(runs) }))
 end
 
+--- Asks the rex-flow watcher to run one of its actions (see watcher.lua) and
+--- returns its result, or nil when the watcher can't be reached.
+local function watcher_perform(action, args)
+	local ok, res = pcall(function()
+		local r = rex.call("target.resolve", { kinds = { "client" }, queries = { "rex-flow" } })
+		local hit = r and r.results and r.results[1]
+		local client_id = hit and hit.target and hit.target.client_id
+		if not client_id then
+			return nil
+		end
+		local p = rex.call("client.perform", { client_id = client_id, action = action, args = args, timeout_ms = 2000 })
+		return p and (p.result or {})
+	end)
+	return ok and res or nil
+end
+
 -- 1. hub_run: spawn another agent in a minimized floating layer in the same tab.
+-- Interactive and partner runs have no time limit and join the tab's chat.
 rex.action({
 	name = "hub_run",
 	title = "Hub: Run Agent",
@@ -353,6 +370,7 @@ rex.action({
 		parent = "string?",
 		session = "string?",
 		readonly = "boolean?",
+		announce = "boolean?",
 	},
 	run = function(ctx, args)
 		-- Rex ends an action called through `rex do` after 30 s, counted from here.
@@ -388,7 +406,12 @@ rex.action({
 			end
 		end
 		task = tostring(task or "")
-		local argv, err = core.build_command(agent, mode, task, args.model, args.readonly)
+		local joins = mode ~= "oneshot"
+		local first_prompt = task
+		if joins and task ~= "" then
+			first_prompt = task .. "\n\n" .. core.chat_howto(base .. "chat")
+		end
+		local argv, err = core.build_command(agent, mode, first_prompt, args.model, args.readonly)
 		if not argv then
 			error("hub_run: " .. err, 0)
 		end
@@ -409,7 +432,7 @@ rex.action({
 		-- Only oneshot runs tee their output to a file.
 		local result_file = mode == "oneshot" and core.result_path(dir, id) or nil
 
-		-- The wrapper ends a oneshot run after `timeout` seconds; an interactive one has none.
+		-- The wrapper ends a oneshot run after `timeout` seconds; the others have none.
 		local limit = mode == "oneshot" and math.max(1, math.floor(args.timeout or 600)) or 0
 		local label = core.hub_label(agent, task)
 		local cmd = { wrapper, dir, id, mode, cwd, tostring(limit), label, "--" }
@@ -477,6 +500,20 @@ rex.action({
 			state = "minimized",
 		})
 
+		-- The watcher is the only writer of the chat's members, so it registers
+		-- the pane and posts the task. Without it the run starts outside the chat.
+		local joined = joins
+			and watcher_perform("hub.join", {
+				session = session_id,
+				window = window.window_id,
+				block = child_block_id,
+				agent = agent,
+				role = mode == "partner" and "partner" or "hub",
+				cwd = cwd,
+				opener = parent_block_id,
+				task = args.announce ~= false and task ~= "" and task or nil,
+			})
+
 		run = core.load_run(dir, id) or run
 		if run.status ~= "running" then
 			-- Stopped by hub_stop while the float was opening, or already ended.
@@ -491,6 +528,9 @@ rex.action({
 		end
 		run.layer_id = layer_id
 		run.child_block_id = child_block_id
+		if joined and joined.name then
+			run.chat_name, run.ws_id = joined.name, joined.ws
+		end
 		local saved, serr = core.save_run(dir, run)
 		if not saved then
 			-- Nothing could find or stop the float without its saved layer_id.
@@ -518,6 +558,7 @@ rex.action({
 				status = run.status,
 				layer_id = layer_id,
 				block_id = child_block_id,
+				chat_name = run.chat_name,
 			}
 		end
 
@@ -536,6 +577,7 @@ rex.action({
 				status = "running",
 				layer_id = layer_id,
 				block_id = child_block_id,
+				chat_name = run.chat_name,
 				note = "Still running after 25 s. Wait with `rex wait --for <dur> "
 					.. tostring(child_block_id)
 					.. "`, then `rex do hub_read id="
@@ -555,6 +597,7 @@ rex.action({
 			status = run.status,
 			exit_code = run.exit_code,
 			output = output,
+			chat_name = run.chat_name,
 		}
 	end,
 })
@@ -891,22 +934,7 @@ end
 --- Wakes the rex-flow watcher; false when it can't be reached. The message is
 --- already in the log, so a missing watcher never fails a post.
 local function chat_nudge(ws)
-	local ok, done = pcall(function()
-		local r = rex.call("target.resolve", { kinds = { "client" }, queries = { "rex-flow" } })
-		local hit = r and r.results and r.results[1]
-		local client_id = hit and hit.target and hit.target.client_id
-		if not client_id then
-			return false
-		end
-		local p = rex.call("client.perform", {
-			client_id = client_id,
-			action = "chat.nudge",
-			args = { ws = ws },
-			timeout_ms = 2000,
-		})
-		return p ~= nil
-	end)
-	return ok and done == true
+	return watcher_perform("chat.nudge", { ws = ws }) ~= nil
 end
 
 local chat_kinds = { task = true, discussion = true, reply = true, note = true }

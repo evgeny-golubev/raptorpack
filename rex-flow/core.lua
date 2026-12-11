@@ -169,7 +169,8 @@ function M.on_finish(run)
 	return { unread = not stopped and run.parent_block_id ~= nil, focus_back = stopped }
 end
 
---- Builds the CLI argv for launching `agent` in `oneshot` or `interactive` mode.
+--- Builds the CLI argv for launching `agent` in `oneshot`, `interactive` or
+--- `partner` mode; a partner runs as an interactive agent.
 --- `readonly` keeps a cursor oneshot from editing (`--mode ask`); the other
 --- agents' oneshots are read-only by their own settings.
 function M.build_command(agent, mode, task, model, readonly)
@@ -179,8 +180,11 @@ function M.build_command(agent, mode, task, model, readonly)
 	if not M.supported_agents[agent] then
 		return nil, "unsupported agent: " .. agent .. " (expected " .. expected_agents .. ")"
 	end
+	if mode == "partner" then
+		mode = "interactive"
+	end
 	if mode ~= "oneshot" and mode ~= "interactive" then
-		return nil, "unsupported mode: " .. tostring(mode) .. " (expected oneshot or interactive)"
+		return nil, "unsupported mode: " .. tostring(mode) .. " (expected oneshot, interactive or partner)"
 	end
 	if mode == "oneshot" and task == "" then
 		return nil, "task is required for oneshot mode"
@@ -279,6 +283,18 @@ function M.build_command(agent, mode, task, model, readonly)
 		end
 	end
 	return argv
+end
+
+local chat_howto = "This Rex tab has an agent chat. Run its command by its full path, CHAT:"
+	.. " `CHAT who` lists the members and your name when you're one, `CHAT read` shows your messages,"
+	.. " `CHAT post --reply mID \"text\"` answers one, and `CHAT post --to NAME --task \"text\"` starts a task."
+	.. " New tasks and discussions for you are typed in here as `[chat mID ...]` lines."
+
+--- The chat how-to added to an interactive or partner run's first prompt.
+function M.chat_howto(command)
+	return (chat_howto:gsub("CHAT", function()
+		return command
+	end))
 end
 
 local function ensure_dir(path)

@@ -6,7 +6,8 @@
 -- workspaces.lua) up to date from pane events, as its only writer, and
 -- deletes the chat logs of workspaces gone for 7 days. It pushes each task
 -- and discussion into its recipients' panes as one notice line (push.lua),
--- after a nudge, on pane events and every 2 s.
+-- after a nudge, on pane events and every 2 s. hub_run asks it, with
+-- `hub.join`, to make a Hub interactive or partner pane a member.
 
 local terminal = "com.superlogical.terminal"
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
@@ -351,20 +352,70 @@ rex.on("block_closed", function(ctx, ev)
 	sync_later(session_id)
 end)
 
+--- Makes a Hub run's pane a member of its tab's workspace, with its role,
+--- and posts its task from the opener's member, when the opener is one.
+--- The task already went in as the run's first prompt, so it is acked for
+--- the new member and never pushed. Returns { name, ws, task } or {} when
+--- the tab has no workspace.
+local function hub_join(a)
+	local ws_id = W.workspace_of(state, a.window)
+	if not ws_id then
+		for _, s in ipairs(sessions()) do
+			if s.session_id == a.session then
+				sync(s)
+			end
+		end
+		ws_id = W.workspace_of(state, a.window)
+	end
+	if not ws_id then
+		return {}
+	end
+	local m = W.register(state, ws_id, a.block, a.agent, a.role, a.cwd)
+	local opener, opener_ws = W.member_of(state, a.opener)
+	local task
+	if a.task and opener and opener_ws == ws_id and opener.name ~= m.name then
+		local msg, err = chat.append(chat.path(state_dir, ws_id), {
+			ts = os.time(),
+			from = opener.name,
+			to = { m.name },
+			kind = "task",
+			text = a.task,
+		})
+		if msg then
+			task = msg.id
+			local path = P.acks_path(state_dir, ws_id)
+			local acks = P.load_acks(path)
+			local n = chat.num(msg.id)
+			acks[m.name] = acks[m.name] or { joined = n, acked = 0 }
+			acks[m.name].acked = math.max(acks[m.name].acked or 0, n)
+			P.save_acks(path, acks)
+		else
+			rex.log("warn", "rex-flow: posting " .. m.name .. "'s task: " .. tostring(err))
+		end
+	end
+	save()
+	return { name = m.name, ws = ws_id, task = task }
+end
+
+local performs = { ["chat.nudge"] = wake, ["hub.join"] = hub_join }
+
 -- Requests to this client wait in line, so every one gets a reply.
 rex.on("client_perform_requested", function(_, ev)
-	if ev.action ~= "chat.nudge" then
+	local run = performs[ev.action]
+	if not run then
 		rex.call("client.reply", {
 			call_id = ev.call_id,
-			error = { code = "not_supported", message = "rex-flow offers only chat.nudge" },
+			error = { code = "not_supported", message = "rex-flow offers only chat.nudge and hub.join" },
 		})
 		return
 	end
-	local ok, err = pcall(wake, ev.args)
+	local ok, res = pcall(run, ev.args or {})
 	if not ok then
-		rex.log("warn", "rex-flow: wake: " .. tostring(err))
+		rex.log("warn", "rex-flow: " .. ev.action .. ": " .. tostring(res))
+		rex.call("client.reply", { call_id = ev.call_id, error = { code = "internal", message = tostring(res) } })
+		return
 	end
-	rex.call("client.reply", { call_id = ev.call_id, result = { ok = ok } })
+	rex.call("client.reply", { call_id = ev.call_id, result = type(res) == "table" and res or { ok = true } })
 end)
 
 local function tick()

@@ -411,10 +411,10 @@
 
 **Depends on:** Task 16
 
-- [ ] add `hub_run mode=partner`: a minimized float with no time limit. Its record also keeps the agent, model, folder, chat name, workspace id and the server's `instance_id`.
-- [ ] interactive and partner runs register as members, and `hub_run` returns `chat_name`. Post the task as a `task` from the opener unless `announce=false`, and add the chat how-to, with the command's absolute path, to the first prompt.
-- [ ] write tests: the partner record, `chat_name`, the task post and `announce=false`, oneshot not joining
-- [ ] run tests - must pass
+- [x] add `hub_run mode=partner`: a minimized float with no time limit. Its record also keeps the agent, model, folder, chat name, workspace id and the server's `instance_id`.
+- [x] interactive and partner runs register as members, and `hub_run` returns `chat_name`. Post the task as a `task` from the opener unless `announce=false`, and add the chat how-to, with the command's absolute path, to the first prompt.
+- [x] write tests: the partner record, `chat_name`, the task post and `announce=false`, oneshot not joining
+- [x] run tests - must pass
 
 ### Task 18: Dock and float
 
