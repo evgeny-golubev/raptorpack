@@ -272,8 +272,8 @@ post_round() {
 mirror_answers() {
 	chat_thread || return 0
 	mirror_rc=0
-	r=1
-	while ls "$DIR"/*-r"$r".md >/dev/null 2>&1; do
+	# A round may have no answers while a later one has.
+	for r in $(ls "$DIR" | sed -n 's/^.*-r\([0-9][0-9]*\)\.md$/\1/p' | sort -nu); do
 		thread_read=false
 		for f in "$DIR"/*-r"$r".md; do
 			who=${f##*/}
@@ -291,8 +291,8 @@ mirror_answers() {
 				thread_read=true
 			fi
 			"$JQ" -e --arg m "$(chat_name "$who")" --arg c "$who-cli" --argjson r "$r" \
-				'any(.messages[]?; (.round == null or .round == $r) and
-					((.from == $m and .kind == "reply") or (.from == $c and .kind == "note")))' \
+				"$JQ_FINISHED"'any(.messages[]?; (.round == null or .round == $r) and
+					((.from == $m and .kind == "reply" and (.text // "" | finished($r))) or (.from == $c and .kind == "note")))' \
 				"$DIR/.chat.read" >/dev/null 2>&1
 			case $? in
 			0) ;;
@@ -314,7 +314,6 @@ mirror_answers() {
 				mirror_rc=1
 			fi
 		done
-		r=$((r + 1))
 	done
 	rm -f "$DIR/.chat.err" "$DIR/.chat.read"
 	return "$mirror_rc"
@@ -455,6 +454,10 @@ cmd_send() {
 }
 
 # finished <file> <N>: the file ends with the status line of round N.
+# finished for a reply's text, in jq.
+JQ_FINISHED='def finished($r): [split("\n")[] | sub("\\s+$"; "") | select(. != "")] | last // "" |
+	if $r == 1 then . == "STATUS: DONE" else . == "STATUS: AGREE" or test("^STATUS: OPEN (—|–|--|-) .") end; '
+
 finished() {
 	line=$(last_line "$1")
 	if [ "$2" -eq 1 ]; then
@@ -504,9 +507,9 @@ agent_state() {
 	fi
 }
 
-# Copies each chat member's last reply of round $N to its answer file. A
-# failed read is skipped like a lost poll, and a finished file only gives way
-# to a finished reply.
+# Copies each chat member's last finished reply of round $N, or else its last
+# reply, to its answer file. A failed read is skipped like a lost poll, and a
+# finished file only gives way to a finished reply.
 copy_replies() {
 	[ -n "$THREAD" ] || return 0
 	if ! "$CHAT" read --thread "$THREAD" --round "$N" --json </dev/null >"$DIR/.chat.$$" 2>/dev/null; then
@@ -515,7 +518,8 @@ copy_replies() {
 	fi
 	awk '$1 != "thread"' "$DIR/chat" | while read -r a name; do
 		md="$DIR/$a-r$N.md"
-		if "$JQ" -r --arg f "$name" '[.messages[]? | select(.from == $f and .kind == "reply")] | last | .text // empty' \
+		if "$JQ" -r --arg f "$name" --argjson r "$N" "$JQ_FINISHED"'[.messages[]? | select(.from == $f and .kind == "reply")] |
+			((map(select(.text // "" | finished($r))) | last) // last) | .text // empty' \
 			"$DIR/.chat.$$" >"$DIR/.chat.$$.md" 2>/dev/null &&
 			[ -s "$DIR/.chat.$$.md" ] && ! cmp -s "$DIR/.chat.$$.md" "$md" &&
 			{ ! finished "$md" "$N" || finished "$DIR/.chat.$$.md" "$N"; }; then
@@ -636,7 +640,7 @@ cmd_conclude() {
 		fail "$why" 2
 	fi
 	rm -f "$DIR/.chat.err"
-	echo conclusion >>"$DIR/.mirrored"
+	echo conclusion >>"$DIR/.mirrored" || fail "can't record the posted conclusion in $DIR/.mirrored" 2
 }
 
 trap on_exit EXIT

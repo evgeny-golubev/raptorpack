@@ -779,6 +779,41 @@ COUNCIL_JQ="$T/jq-full" COUNCIL_TIMEOUT=1 run wait "$D" 2
 check "a failed reply copy, as on a full disk, keeps the answer file" '[ "$(cat "$D/codex-r2.md")" = draft ]'
 
 reset
+export REX_BLOCK=block:1 FAKE_JOIN=all
+run start "$D" auto codex
+reply codex-2 1 'codex answer
+STATUS: DONE'
+reply codex-2 1 'one more thought'
+run wait "$D" 1
+check "a later unfinished reply doesn't hide a finished one" '[ $RC -eq 0 ] && out_is "codex done" && grep -q "codex answer" "$D/codex-r1.md"'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all
+run start "$D" auto codex
+answer codex-r1 'codex file
+STATUS: DONE'
+reply codex-2 1 'working on it'
+answer codex-r3 'codex round 3
+STATUS: AGREE'
+printf 'The verdict\n' >"$D/conclusion.md"
+: >"$T/state/chat.log"
+run conclude "$D"
+check "conclude posts a finished file behind an unfinished reply, and the answers after a round with none" \
+	'[ $RC -eq 0 ] && [ "$(chat_count "--round 1 --as codex-cli")" -eq 1 ] && [ "$(chat_count "--round 3 --as codex-cli")" -eq 1 ] &&
+	[ "$(tail -n 1 "$T/state/chat.log")" = "post --note --thread m1" ]'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all
+run start "$D" auto codex
+printf 'The verdict\n' >"$D/conclusion.md"
+mkdir "$D/.mirrored"
+: >"$T/state/chat.log"
+run conclude "$D"
+check "a conclusion that can't be recorded exits 2" \
+	'[ $RC -eq 2 ] && err_has "can.t record the posted conclusion" && [ "$(chat_count "post")" -eq 1 ]'
+rmdir "$D/.mirrored"
+
+reset
 export REX_BLOCK=block:1 FAKE_JOIN=all COUNCIL_TIMEOUT=2
 run start "$D" auto codex agy
 started=$(date +%s)
