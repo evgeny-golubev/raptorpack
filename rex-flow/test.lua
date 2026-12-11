@@ -2580,6 +2580,25 @@ assert(C.append(C.path(REX_FLOW_STATE_DIR, ws_moved), { from = "user", to = { mo
 pass()
 equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter b2:m7 b2:enter b2:m8 b2:enter b2:m1 b2:enter",
 	"a moved pane gets its new tab's m1")
+
+-- A pane focused during the pause before Enter gets no Enter, and the
+-- notice isn't acked, so it's pushed again once the pane is free.
+assert(C.append(C.path(REX_FLOW_STATE_DIR, ws_moved), { from = "user", to = { moved_name }, kind = "task", text = "Mind the focus" }))
+local moved_acks = C.acks_path(REX_FLOW_STATE_DIR, ws_moved)
+world.views.s1.windows[2].focused_block_id = "b2"
+world.on_sleep = function()
+	world.views.s1.active_window_id = "w2"
+end
+local before = #w.inputs
+pass()
+equal(#w.inputs - before, 1, "only the paste goes in")
+equal(w.inputs[#w.inputs].parts[1].paste:match("^%[chat (m%d+)"), "m2", "of the new task")
+equal(read_json(moved_acks)[moved_name].acked, 1, "and it isn't acked")
+world.on_sleep = nil
+world.views.s1.active_window_id = "w9"
+pass()
+equal(#w.inputs - before, 3, "once the pane is free it's pasted again, with Enter")
+equal(read_json(moved_acks)[moved_name].acked, 2, "and acked")
 P.cooldown = 10
 REX_FLOW_STATE_DIR = nil
 

@@ -144,14 +144,18 @@ local pushed = {}
 --- failed acks write doesn't push it again. Ids count per workspace log.
 local sent = {}
 
---- What push.lua needs to know about a member's pane.
-local function pane_of(session_id, view, block_id)
-	local focused = false
+local function focused_in(view, block_id)
 	for _, w in ipairs(view.windows or {}) do
 		if w.window_id == view.active_window_id and w.focused_block_id == block_id then
-			focused = true
+			return true
 		end
 	end
+	return false
+end
+
+--- What push.lua needs to know about a member's pane.
+local function pane_of(session_id, view, block_id)
+	local focused = focused_in(view, block_id)
 	local where = { session_id = session_id, block_id = block_id }
 	local status = rex.block.call(terminal, "program_status", where)
 	local root, raised = agents.util.root_status(status and status.records)
@@ -167,6 +171,12 @@ local function type_line(session_id, block_id, line)
 	for i, parts in ipairs(core.input_writes(line)) do
 		if i > 1 then
 			rex.sleep(core.enter_delay)
+			-- Someone may have focused the pane during the pause: Enter would send
+			-- their input too, so the notice is left pasted and pushed again later.
+			local view = view_of(session_id)
+			if not view or focused_in(view, block_id) then
+				return nil, "the pane was focused before Enter"
+			end
 		end
 		local r, err = rex.block.call(terminal, "input", { session_id = session_id, block_id = block_id, parts = parts })
 		if not r then
