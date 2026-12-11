@@ -2549,6 +2549,28 @@ end)
 equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter b2:m7 b2:enter b2:m8 b2:enter",
 	"a notice whose ack wasn't saved is typed once")
 equal(acked("claude-2"), 7, "though it isn't acked on disk")
+
+-- Ids count per workspace: a pane moved to another tab gets that tab's messages.
+world.views.s1.windows[1].layers[1].blocks = { pane("b1"), pane("b3") }
+world.views.s1.windows[2] = tab("w2", "web", { pane("b2") })
+rex = w.rex
+w.handlers["block_created"]({ session_id = "s1" }, { block_id = "b2" })
+rex = real_rex
+for i = #w.timers, 1, -1 do
+	if w.timers[i].seconds == 1 then
+		rex = w.rex
+		table.remove(w.timers, i).fn()
+		rex = real_rex
+		break
+	end
+end
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+local ws_moved = WS.workspace_of(saved, "w2")
+local moved_name = saved.workspaces[ws_moved].members.b2.name
+assert(C.append(C.path(REX_FLOW_STATE_DIR, ws_moved), { from = "user", to = { moved_name }, kind = "task", text = "In the new tab" }))
+pass()
+equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter b2:m7 b2:enter b2:m8 b2:enter b2:m1 b2:enter",
+	"a moved pane gets its new tab's m1")
 P.cooldown = 10
 REX_FLOW_STATE_DIR = nil
 
