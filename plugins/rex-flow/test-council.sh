@@ -803,10 +803,14 @@ wait_until '! alive "$(pid_of agy)"'
 check "a CLI answer is posted once" '[ "$(chat_count "--round 1 --as agy-cli")" -eq 1 ]'
 run stop "$D"
 printf 'The verdict\n' >"$D/conclusion.md"
+grep -vx agy-r2 "$D/.mirrored" >"$T/mirrored" && mv "$T/mirrored" "$D/.mirrored"
 FAKE_CHAT=fail run conclude "$D"
-check "a failed conclusion post exits 2 and leaves no error file" \
-	'[ $RC -eq 2 ] && err_has "posting the conclusion to the chat failed: chat: the watcher is down" && [ ! -e "$D/.chat.err" ]'
+check "a failed answer post holds back the conclusion, exits 2 and leaves no error file" \
+	'[ $RC -eq 2 ] && err_has "posting agy'"'"'s round 2 answer to the chat failed: chat: the watcher is down" &&
+	err_has "the conclusion waits" && ! grep -qx agy-r2 "$D/.mirrored" && [ "$(tail -n 1 "$T/state/chat.log")" != "post --note --thread m1" ] &&
+	[ ! -e "$D/.chat.err" ]'
 unset FAKE_CHAT
+: >"$T/state/chat.log"
 run conclude "$D"
 check "conclude posts the final CLI answer, then the conclusion last" \
 	'[ $RC -eq 0 ] && [ "$(chat_count "--round 2 --as agy-cli")" -eq 1 ] && [ "$(tail -n 1 "$T/state/chat.log")" = "post --note --thread m1" ]'
@@ -845,8 +849,12 @@ check "a failed round post exits 2 naming each member" \
 	'[ $RC -eq 2 ] && err_has "chat post to codex failed: chat: the watcher is down" && err_has "chat post to agy failed"'
 answer codex-r1 'STATUS: DONE'
 answer agy-r1 'STATUS: DONE'
+cp "$D/codex-r1.md" "$T/codex-r1.before"
+: >"$T/state/chat.log"
 FAKE_CHAT=fail run wait "$D" 1
-check "a failed chat read is skipped" '[ $RC -eq 0 ]'
+check "a failed chat read is skipped" \
+	'[ $RC -eq 0 ] && chat_has "read --thread m1 --round 1 --json" && cmp -s "$D/codex-r1.md" "$T/codex-r1.before" &&
+	[ -z "$(ls -A "$D" | grep "^\.chat\.")" ]'
 
 reset
 export FAKE_HUB=up
@@ -868,8 +876,7 @@ check "the skill has no bare placeholder start" \
 	'[ "$(count "\\\$\\{user_config\\." "$SKILL")" -eq 3 ] && [ "$(count "\\\$\\{user_config\\.[a-z_]+\\}" "$SKILL")" -eq 3 ]'
 
 subs=$(grep -oE 'council\.sh" [a-z]+' "$SKILL" | sed 's/.* //' | sort -u | tr '\n' ' ')
-check "the skill uses start, send, wait and stop" \
-	'case $subs in *send*start*stop*wait*) true ;; *) false ;; esac'
+check "the skill uses start, send, wait, stop and conclude" '[ "$subs" = "conclude send start stop wait " ]'
 bad=
 for s in $subs; do
 	grep -qE "^$s\) cmd_" "$SCRIPT" || bad="$bad $s"

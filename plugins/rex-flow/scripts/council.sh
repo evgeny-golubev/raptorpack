@@ -267,8 +267,10 @@ post_round() {
 
 # Posts every finished answer of an agent outside the chat (not the chair's)
 # once, as a note from <agent>-cli; <dir>/.mirrored lists the ones posted.
+# Returns 1 when a post failed; the next call tries it again.
 mirror_answers() {
 	chat_thread || return 0
+	mirror_rc=0
 	r=1
 	while ls "$DIR"/*-r"$r".md >/dev/null 2>&1; do
 		for f in "$DIR"/*-r"$r".md; do
@@ -282,11 +284,13 @@ mirror_answers() {
 				printf '%s\n' "$who-r$r" >>"$DIR/.mirrored"
 			else
 				warn "$(with_last "posting $who's round $r answer to the chat failed" "$DIR/.chat.err")"
+				mirror_rc=1
 			fi
 		done
 		r=$((r + 1))
 	done
 	rm -f "$DIR/.chat.err"
+	return "$mirror_rc"
 }
 
 set_dir() {
@@ -478,7 +482,10 @@ agent_state() {
 # to a finished reply.
 copy_replies() {
 	[ -n "$THREAD" ] || return 0
-	"$CHAT" read --thread "$THREAD" --round "$N" --json </dev/null >"$DIR/.chat.$$" 2>/dev/null || return 0
+	if ! "$CHAT" read --thread "$THREAD" --round "$N" --json </dev/null >"$DIR/.chat.$$" 2>/dev/null; then
+		rm -f "$DIR/.chat.$$"
+		return 0
+	fi
 	awk '$1 != "thread"' "$DIR/chat" | while read -r a name; do
 		"$JQ" -r --arg f "$name" '[.messages[]? | select(.from == $f and .kind == "reply")] | last | .text // empty' \
 			"$DIR/.chat.$$" >"$DIR/.chat.$$.md" 2>/dev/null
@@ -591,7 +598,8 @@ cmd_conclude() {
 	set_dir "$1"
 	chat_thread || exit 0
 	[ -s "$DIR/conclusion.md" ] || fail "no $DIR/conclusion.md to post" 1
-	mirror_answers
+	# The conclusion goes last, after every answer.
+	mirror_answers || fail "the conclusion waits until every answer is in the chat; run conclude again" 2
 	grep -qxF conclusion "$DIR/.mirrored" 2>/dev/null && exit 0
 	if ! "$CHAT" post --note --thread "$THREAD" <"$DIR/conclusion.md" >/dev/null 2>"$DIR/.chat.err"; then
 		why=$(with_last "posting the conclusion to the chat failed" "$DIR/.chat.err")
