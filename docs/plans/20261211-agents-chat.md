@@ -451,8 +451,8 @@
 
 **Depends on:** none
 
-- [ ] add a test that a docked `Hub: ` pane in a split isn't saved or restored by rex-resume. Change `rex-resume/watcher.lua` only if the test fails.
-- [ ] run tests - must pass
+- [x] add a test that a docked `Hub: ` pane in a split isn't saved or restored by rex-resume. Change `rex-resume/watcher.lua` only if the test fails.
+- [x] run tests - must pass
 
 ### Task 21: Dashboard workspaces
 

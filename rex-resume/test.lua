@@ -795,6 +795,30 @@ local ok, err = pcall(function()
 	equal(kept.direction, "right", "split above the crab pane")
 	equal(kept.after.block.label, "agent", "panes above the crab pane")
 
+	-- Nor is a Hub pane docked in a split: rex-flow opens it again.
+	reset()
+	layer = views["session:1"].windows[1].layers[1]
+	table.insert(layer.blocks, shell("block:3", "Hub: app"))
+	layer.layout = { split = { direction = "right", ratio = 0.3, before = { block_id = "block:3" }, after = layer.layout } }
+	run()
+	kept = read_json(snapshot).sessions[1].initial_windows[1].layout.split
+	equal(kept.before.block.label, "shell", "pane beside the Hub pane")
+	equal(kept.after.block.label, "agent", "panes beside the Hub pane")
+
+	-- And a program is never typed into an open Hub pane: panes are matched
+	-- by place as if it weren't there.
+	reset()
+	layer = views["session:1"].windows[1].layers[1]
+	table.insert(layer.blocks, shell("block:3", "Hub: app"))
+	layer.layout = { split = { direction = "right", ratio = 0.3, before = { block_id = "block:3" }, after = layer.layout } }
+	processes["block:1"] = { foreground = { pid = 51, argv0 = "zsh", cwd = "/src/app" } }
+	processes["block:2"] = { foreground = { pid = 52, argv0 = "zsh", cwd = "/src/app" } }
+	processes["block:3"] = { foreground = { pid = 53, argv0 = "zsh", cwd = "/src/app" } }
+	write(snapshot, assert(real.json.encode({ instance_id = "server-1", sessions = { saved_work("/elsewhere") } })))
+	run()
+	equal(#written, 1, "resumed beside the Hub pane")
+	equal(written[1].block_id, "block:2", "agent pane by place, not the Hub pane")
+
 	-- A second copy quits and leaves the first one's snapshot alone.
 	reset()
 	clients = { { info = { label = "rex-resume" } } }
