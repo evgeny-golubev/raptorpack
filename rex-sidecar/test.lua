@@ -396,6 +396,27 @@ if not ok then
 	error(err, 0)
 end
 
+-- transcript.lua reads a Claude transcript and draws its log without the panel.
+do
+	local T = dofile(dir .. "transcript.lua")
+	local path = os.tmpname()
+	local f = assert(io.open(path, "w"))
+	f:write('{"type":"user","timestamp":"2026-12-11T10:00:00Z","message":{"role":"user","content":"fix the bug"}}\n')
+	f:write('{"type":"assistant","timestamp":"2026-12-11T10:00:05Z","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}\n')
+	f:close()
+	local state = T.new_state("claude")
+	local ok, err = pcall(T.read_new, state, path)
+	os.remove(path)
+	if not ok then
+		error(err, 0)
+	end
+	equal(state.prompts[1] and state.prompts[1].text, "fix the bug", "transcript.lua reads a prompt")
+	equal(state.responses[1] and state.responses[1].text, "Done.", "and the reply")
+	local out = T.new_lines({})
+	T.log_box(out, state, 60, { rows = 20 })
+	equal(table.concat(out, "\n"):gsub("\27%[[%d;?]*%a", ""):find("fix the bug", 1, true) ~= nil, true, "its log box shows the prompt")
+end
+
 -- The viewer, on a made-up transcript, with settings.json in a throwaway folder.
 local panel_base = real.exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "") .. "/"
 REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = true, panel_base
@@ -582,9 +603,6 @@ local ok2, err2 = pcall(function()
 	equal(P.test_command('rex do -e "TEST=true"'), nil, "a word with test that isn't a file")
 
 	-- Text helpers.
-	equal(P.width("\27[1mé ✓\27[0m"), 3, "width")
-	equal(P.clip("\27[31mabcdef", 3), "\27[31mabc\27[0m", "clip")
-	equal(P.clip("a\27[H\27[2Jb\27c\7d", 9), "abcd", "clip drops cursor moves and control characters")
 	local quoted = P.new_state()
 	P.feed(quoted, '{"type":"user","message":{"role":"user","content":"hi \\u001b[H\\u001b[31mthere"}}\n')
 	equal(quoted.prompts[1].text, "hi there", "transcript text without terminal codes")
@@ -849,7 +867,6 @@ local ok2, err2 = pcall(function()
 	hasnt(usage, "$", "no money")
 	has(usage, "5h ▰▰▰▱▱ 58% ↻5m", "5-hour window and its reset")
 	has(usage, "7d ▱▱▱▱▱ 0%", "a window that has reset")
-	equal(P.model_name("claude-haiku-5-5"), "Haiku 5.5", "a model's name")
 	equal(P.span(157), "2m37s", "a span")
 	equal(P.clock(65), "1:05", "a clock")
 	equal(P.tokens(1500), "2k", "tokens")
@@ -1589,7 +1606,6 @@ do
 	P.record(ax2, step("GENERIC", { status = "DONE", content = '{"conversationId": "sub-1"}' }))
 	equal(ax2.compactions, 1, "agy CHECKPOINT increments compactions")
 	equal(ax2.effort, "high", "agy effort extracted from model ID")
-	equal(P.model_name("gemini-4-neon-high"), "Gemini 4 Neon", "gemini model name prettified")
 	local td = P.turn_data(ax2, ax2.root)
 	equal(td.added .. " " .. td.removed, "3 2", "agy edit_file and write_file hunks counted in Last Turn")
 	equal(ax2.turn.agents, 1, "invoke_subagent increments turn.agents")
@@ -1599,14 +1615,6 @@ do
 	local sub = P.new_agent("sub-1", "agy")
 	P.agent_record(sub, step("PLANNER_RESPONSE", { input_tokens = 500, content = "Looks good", tool_calls = { { name = "read_file", args = { Path = "/src/app/a.ts" } } } }))
 	equal(sub.steps .. " " .. sub.context .. " " .. sub.answer, "1 500 Looks good", "agy subagent transcript parsed")
-	-- Native themes come from agents/<id>.lua through P.compile_theme.
-	for _, adapter in ipairs(P.agents.list) do
-		equal(P.themes[adapter.id] ~= nil, true, adapter.id .. " theme compiled from adapter")
-	end
-	local custom = P.compile_theme({ accent = "#112233", gradient = { "#010203", "#040506" } })
-	equal(custom.accent, "\27[38;2;17;34;51m", "compile_theme converts hex accent")
-	equal(custom.agent, "\27[38;2;17;34;51m", "compile_theme falls back agent to accent")
-	equal(#custom.gradient, 2, "compile_theme converts hex gradient stops")
 	local cl_theme = P.new_state("claude")
 	cl_theme.model = "claude-opus-5-5"
 	local cl_info = table.concat(P.info_lines(cl_theme, 60, { now = os.time() }), "\n")

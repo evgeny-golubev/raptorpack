@@ -217,7 +217,7 @@ end
 local root = (debug.getinfo(1, "S").source:match("^@?(.*/)") or "./") .. "../"
 root = root:gsub("[^/]+/%.%./$", "")
 local dirs = {}
-for d in tostring((rex.args or {}).dirs or "agents rex-hub rex-sidecar rex-crab-pond rex-resume"):gmatch("%S+") do
+for d in tostring((rex.args or {}).dirs or "agents ui rex-hub rex-sidecar rex-crab-pond rex-resume"):gmatch("%S+") do
 	dirs[#dirs + 1] = d
 end
 local hits = M.check(root, dirs)

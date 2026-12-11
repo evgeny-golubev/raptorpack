@@ -171,11 +171,11 @@
 
 **Depends on:** Task 2
 
-- [ ] move the pure drawing helpers to `ui/init.lua`, with no Rex calls: `box`, `cells`, `clip`, `width`, `colours`, `themes`, `level_colour`, `paint_gradient`, bars, the tab bar, `model_name`, `short_path` and `efforts`
-- [ ] move `new_state`, `read_new`, `new_lines` and `log_box` to `rex-sidecar/transcript.lua`, so code outside the panel can read transcripts with the parsers
-- [ ] load both from `panel.lua` and the tabs through `dofile` relative to the file, keeping the names the tabs use. Add `ui` to the scanner's folder list.
-- [ ] move the helpers' tests to `ui/test.lua`, and add a test that `transcript.lua` loads and reads a Claude fixture without the panel
-- [ ] run tests (all suites, including `ui`) - must pass
+- [x] move the pure drawing helpers to `ui/init.lua`, with no Rex calls: `box`, `cells`, `clip`, `width`, `colours`, `themes`, `level_colour`, `paint_gradient`, bars, the tab bar, `model_name`, `short_path` and `efforts`
+- [x] move `new_state`, `read_new`, `new_lines` and `log_box` to `rex-sidecar/transcript.lua`, so code outside the panel can read transcripts with the parsers
+- [x] load both from `panel.lua` and the tabs through `dofile` relative to the file, keeping the names the tabs use. Add `ui` to the scanner's folder list.
+- [x] move the helpers' tests to `ui/test.lua`, and add a test that `transcript.lua` loads and reads a Claude fixture without the panel
+- [x] run tests (all suites, including `ui`) - must pass
 
 ### Task 4: Rename the rex-hub extension to rex-flow
 
