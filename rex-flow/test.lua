@@ -991,9 +991,9 @@ do
 	has(plain({ view.footer }), "↑↓ workspace · ←→ agent · Tab chat", "the keys, at the bottom")
 	equal(view.pinned[2], "", "a blank line where they were")
 
-	-- The full view adds the selected agent's details and the Activity box.
-	local details = plain(D.details(rows[1], 120, 20, now + 5))
-	has(details, "No session found for this Claude.", "no session to read")
+	-- The full view adds the workspace's chat and the Activity box.
+	local details = plain(D.details({ id = "s/w", chat = false }, 120, 20, now + 5))
+	has(details, "No chat: the rex-flow watcher doesn't know this tab yet.", "a tab with no chat")
 	has(details, "LAST ACTIVITY (1 HOUR)", "the Activity box")
 	has(details, "Loading runs…", "before any transcript is read")
 
@@ -1055,27 +1055,21 @@ do
 	equal(table.concat(names, " "), "b w d-new d-old i", "states, then the latest first")
 	equal(D.newest(order), 3, "the agent that reported last")
 
-	-- In the full view, a new selection shows at once; its log loads in a task.
-	do
-		local spawn = D.spawn
-		local spawned
-		D.spawn = function(name) spawned = name return true end
-		D.dash.rows, D.dash.selected = rows, 1
-		D.act({ kind = "jump", index = 2 })
-		equal(D.dash.selected, 2, "selected at once")
-		equal(spawned, "dashboard log", "and its log loads in a task")
-		D.key("right")
-		equal(D.dash.selected, 3, "→ moves to the next agent in the workspace")
-		D.spawn = spawn
-	end
+	-- In the full view, a new selection shows at once.
+	D.dash.rows, D.dash.selected = rows, 1
+	D.act({ kind = "jump", index = 2 })
+	equal(D.dash.selected, 2, "selected at once")
+	D.key("right")
+	equal(D.dash.selected, 3, "→ moves to the next agent in the workspace")
 
 	-- The full view fills the screen without scrolling.
 	D.dash.height = 40
 	D.dash.rows, D.dash.selected = rows, 1
 	local full = D.view(160)
 	equal(#full.lines, 40 - 5, "the lines fill the page exactly")
-	has(plain(full.lines), "LOG", "the selected agent's log")
-	hasnt(plain(full.lines), "GATE", "and no other Session box")
+	has(plain(full.lines), "CHAT", "the workspace's chat")
+	hasnt(plain(full.lines), "LOG", "and no agent's log")
+	hasnt(plain(full.lines), "GATE", "nor other Session box")
 	D.dash.rows, D.dash.height = nil, 24
 
 	-- A refresh: helper panes skipped, other sessions attached.
@@ -1327,7 +1321,7 @@ do
 end
 
 -- The float draws the Dashboard full size: a title bar, the counts, the
--- boxes, the log and Activity, and the keys on the last row.
+-- boxes, the chat and Activity, and the keys on the last row.
 do
 	local claude = D.agents.claude
 	local saved = { call = rex.call, block_call = rex.block.call, session = D.agents.session, write = io.write }
@@ -1384,7 +1378,7 @@ do
 	has(plain({ rows[3] }), "1 needs you", "the counts, pinned")
 	has(text, "Claude · float", "the agent's box")
 	has(text, "Allow edit?", "what it waits for")
-	has(text, "LOG", "the selected agent's log")
+	has(text, "CHAT", "the workspace's chat")
 	has(text, "LAST ACTIVITY (1 HOUR)", "the Activity box")
 	has(plain({ rows[40] }), "q close", "the keys on the last row")
 
@@ -1464,6 +1458,227 @@ do
 	equal(V.hit(3, docs_row).kind, "space", "a click on the list picks a workspace")
 	V.key({ button = 0, x = 3, y = docs_row, press = true })
 	equal(D.dash.rows[D.dash.selected].block_id, "b4", "and selects its agent")
+
+	-- The chat: threads with their replies under them, the newest message at
+	-- the bottom, read on as the log grows.
+	local width = D.ui.width
+	local t = os.time() - 120
+	local hm = os.date("%H:%M", t)
+	local function line(left, id, n)
+		return left .. string.rep(" ", n - width(left) - #id) .. id
+	end
+	equal(table.concat(D.wrap("one two three", 7), "|"), "one two|three", "text wraps at spaces")
+	equal(table.concat(D.wrap("a\n\nб в\n", 5), "|"), "a||б в", "keeping its lines, by characters")
+	equal(table.concat(D.wrap(string.rep("x", 12), 5), "|"), "xxxxx|xxxxx|xx", "a long word is cut")
+	equal(#D.wrap("", 5), 0, "no text, no lines")
+	equal(#D.wrap("abc", 0), 3, "a width under one still ends")
+	local chat_rows = D.chat_lines({
+		{ id = "m1", ts = t, from = "claude-1", to = { "codex-1" }, thread = "m1", kind = "task", text = "Fix the login" },
+		{ id = "m2", ts = t, from = "codex-1", to = "all", thread = "m2", kind = "note", text = "On\27[2J it" },
+		{ id = "m3", ts = t, from = "codex-1", to = { "claude-1" }, thread = "m1", kind = "reply", round = 2, text = "Done" },
+	}, 50, { ["claude-1"] = "claude" })
+	equal(plain(chat_rows), table.concat({
+		line(hm .. " codex-1 → all note", "m2", 50),
+		"  On it",
+		"",
+		line(hm .. " claude-1 → codex-1 task", "m1", 50),
+		"  Fix the login",
+		line("  ↳ " .. hm .. " codex-1 → claude-1 reply r2", "m3", 50),
+		"    Done",
+	}, "\n"), "threads by their newest message, replies indented under the first")
+	has(chat_rows[4], D.ui.themes.claude.accent .. D.ui.colours.bold .. "claude-1", "a sender in its agent's colour")
+	has(chat_rows[1], D.ui.themes.codex.accent .. D.ui.colours.bold .. "codex-1", "or its name's")
+
+	-- The heartbeat: missing, fresh, stale or unreadable.
+	local beat = REX_FLOW_STATE_DIR .. "/watcher.json"
+	local function write(path, text)
+		local f = assert(io.open(path, "w"))
+		f:write(text)
+		f:close()
+	end
+	rex.exec({ "/bin/mkdir", "-p", REX_FLOW_STATE_DIR .. "/chat" }, { timeout = 5 })
+	os.remove(beat)
+	local now = os.time()
+	equal(D.delivery_paused(now), true, "no heartbeat: delivery paused")
+	write(beat, rex.json.encode({ pid = 1, at = now - 15, instance_id = "i" }))
+	equal(D.delivery_paused(now), false, "a heartbeat 15 s old is fine")
+	write(beat, rex.json.encode({ pid = 1, at = now - 16, instance_id = "i" }))
+	equal(D.delivery_paused(now), true, "older is paused")
+	write(beat, "{")
+	equal(D.delivery_paused(now), true, "so is an unreadable one")
+
+	-- Reading on: a new reply to an older thread lands at the bottom; a
+	-- half-written line waits; a log that shrank, or another workspace, is
+	-- read from the start.
+	local clog = C.path(REX_FLOW_STATE_DIR, "ws-c")
+	local other_log = C.path(REX_FLOW_STATE_DIR, "ws-d")
+	local function say(path, from, to, kind, text, extra)
+		local m = { ts = t, from = from, to = to, kind = kind, text = text }
+		for k, v in pairs(extra or {}) do
+			m[k] = v
+		end
+		return assert(C.append(path, m))
+	end
+	say(clog, "claude-1", { "codex-1" }, "task", "Fix the login")
+	say(clog, "codex-1", "all", "note", "Looking")
+	equal(#D.read_chat("ws-c"), 2, "the log read")
+	say(clog, "codex-1", { "claude-1" }, "reply", "Done", { thread = "m1" })
+	local msgs = D.read_chat("ws-c")
+	equal(#msgs, 3, "a new message read on a refresh")
+	local after = D.chat_lines(msgs, 50, {})
+	equal(plain({ after[#after] }), "    Done", "the newest at the bottom, under its thread")
+	local f = assert(io.open(clog, "ab"))
+	f:write('{"id":"m4","ts":' .. t .. ',"from":"codex-1"')
+	f:close()
+	equal(#D.read_chat("ws-c"), 3, "a half-written line waits")
+	f = assert(io.open(clog, "ab"))
+	f:write(',"to":"all","thread":"m4","kind":"note","text":"Half"}\n')
+	f:close()
+	equal(D.read_chat("ws-c")[4].text, "Half", "and is read once whole")
+	say(other_log, "claude-1", "all", "note", "Elsewhere")
+	D.dash.chat_scroll = 5
+	equal(D.read_chat("ws-d")[1].text, "Elsewhere", "another workspace, from the start")
+	equal(D.dash.chat_scroll, 0, "at its newest")
+	write(other_log, rex.json.encode({ id = "m1", ts = t, from = "pi-1", to = "all", thread = "m1", kind = "note", text = "New" }) .. "\n")
+	msgs = D.read_chat("ws-d")
+	equal(#msgs .. " " .. msgs[1].text, "1 New", "a log that shrank is read again")
+
+	-- The float with a chat, at both sizes: the chat box ends just over the
+	-- Activity box, which ends over the keys.
+	for i = 1, 30 do
+		say(clog, i % 2 == 0 and "claude-1" or "codex-1", "all", "note", "Note " .. i .. " ü " .. string.rep("w", i == 30 and 200 or 1))
+	end
+	say(clog, "codex-1", { "claude-1" }, "reply", "Last word", { thread = "m1", round = 2 })
+	write(beat, rex.json.encode({ pid = 1, at = os.time(), instance_id = "i" }))
+	D.dash.rows = D.sort({
+		agent("idle", "s1", "work", "w1", "api", "b1"),
+		agent("working", "s1", "work", "w1", "api", "b2"),
+		agent("done", "s1", "work", "w2", "docs", "b3"),
+	})
+	D.dash.workspaces = { workspaces = { ["ws-c"] = { window_id = "w1", members = { b1 = { name = "claude-1", agent = "claude" }, b2 = { name = "codex-1", agent = "codex" } } } } }
+	D.dash.selected, D.dash.focus, D.dash.chat_scroll = 1, "members", 0
+	local function right_of(row, cols)
+		local chars = {}
+		for ch in plain({ row }):gmatch("[%z\1-\127\192-\255][\128-\191]*") do
+			chars[#chars + 1] = ch
+		end
+		return table.concat(chars, "", D.list_width(cols - 1) + 2)
+	end
+	local function find(rows, cols, part, from)
+		for i = from or 1, #rows do
+			if right_of(rows[i], cols):find(part, 1, true) then
+				return i
+			end
+		end
+	end
+	for _, size in ipairs({ { 160, 40 }, { 100, 30 } }) do
+		local cols, height = size[1], size[2]
+		local rw = cols - 1 - D.list_width(cols - 1) - 1
+		rows = draw(cols, height)
+		local top = find(rows, cols, "╭ CHAT")
+		local act = find(rows, cols, "╭ LAST ACTIVITY")
+		equal(right_of(rows[act - 1], cols), "", "a blank row between them at " .. cols)
+		equal(top ~= nil and act ~= nil, true, "the chat and Activity at " .. cols)
+		equal(right_of(rows[top], cols), "╭ CHAT " .. string.rep("─", rw - 21) .. " 35 messages ╮", "the chat's title at " .. cols)
+		equal(right_of(rows[act - 3], cols), "│ " .. line("    Last word", "", rw - 4) .. " │", "the newest message is the chat's last line at " .. cols)
+		equal(right_of(rows[act - 2], cols), "╰" .. string.rep("─", rw - 2) .. "╯", "the chat box ends there")
+		has(right_of(rows[act - 4], cols), "↳ " .. hm .. " codex-1 → claude-1 reply r2", "under its thread, with its round")
+		equal(right_of(rows[height - 1], cols):sub(1, 3), "╰", "the Activity box ends over the keys at " .. cols)
+		hasnt(plain(rows), "delivery paused", "no pause with a fresh heartbeat at " .. cols)
+		if cols == 160 then
+			has(plain(rows), "│   " .. string.rep("w", rw - 6) .. " │", "a long word cut to fit")
+		end
+	end
+
+	-- A refresh after a new message shows it at the bottom.
+	say(clog, "claude-1", { "codex-1" }, "reply", "Thanks", { thread = "m1" })
+	rows = draw(160, 40)
+	local act = find(rows, 160, "╭ LAST ACTIVITY")
+	has(right_of(rows[find(rows, 160, "╭ CHAT")], 160), "36 messages", "a refresh reads the new message")
+	has(right_of(rows[act - 3], 160), "    Thanks", "at the chat's bottom")
+
+	-- Scrolling: in the chat, ↑↓, PgUp PgDn and the wheel move it, and it
+	-- stops at both ends; in the members, ↑↓ still pick a workspace.
+	D.key("pageup")
+	equal(D.dash.chat_scroll, 0, "PgUp doesn't scroll the chat from the members")
+	D.key("\t")
+	has(plain({ D.view(120).footer }), "↑↓ scroll · PgUp PgDn page · Tab members", "the chat's keys")
+	D.key("down")
+	equal(D.dash.chat_scroll, 0, "nothing below the newest")
+	D.key("up")
+	equal(D.dash.chat_scroll, 1, "↑ one line back")
+	rows = draw(100, 30)
+	has(plain(rows), "↓ 1 more", "the chat says there is more below")
+	hasnt(plain(rows), "Thanks", "the newest line scrolled out")
+	local page = D.dash.chat_page
+	D.key("pageup")
+	equal(D.dash.chat_scroll, page, "PgUp a page back")
+	D.key("pagedown")
+	equal(D.dash.chat_scroll, 1, "PgDn a page on")
+	-- The cut long word, scrolled into view at 100 columns.
+	local rw100 = 100 - 1 - D.list_width(99) - 1
+	local wrapped = D.chat_lines(D.read_chat("ws-c"), rw100 - 4, {})
+	for i, l in ipairs(wrapped) do
+		if plain({ l }) == "  " .. string.rep("w", rw100 - 6) then
+			D.dash.chat_scroll = #wrapped - i
+		end
+	end
+	has(plain(draw(100, 30)), "│   " .. string.rep("w", rw100 - 6) .. " │", "a long word cut to fit at 100")
+	D.dash.chat_scroll = 1
+	local screen = V.scroll
+	V.key({ button = 64, x = 60, y = 20, press = true })
+	equal(D.dash.chat_scroll, 4, "the wheel scrolls the chat")
+	V.key({ button = 65, x = 60, y = 20, press = true })
+	equal(D.dash.chat_scroll, 1, "both ways")
+	equal(V.scroll, screen, "and not the screen")
+	for _ = 1, 50 do
+		D.key("pageup")
+	end
+	rows = draw(160, 40)
+	local all_lines = D.chat_lines(D.read_chat("ws-c"), 160 - 1 - D.list_width(159) - 1 - 4, {})
+	equal(D.dash.chat_scroll, #all_lines - D.dash.chat_page, "the top stops at the oldest line")
+	has(right_of(rows[find(rows, 160, "CHAT") + 1], 160), hm .. " codex-1 → all note", "the thread with the oldest last message")
+	has(right_of(rows[find(rows, 160, "CHAT")], 160), "╭  CHAT  ─", "the chat's title stands out in its focus")
+	D.key("\t")
+	V.key({ button = 65, x = 60, y = 20, press = true })
+	equal(V.scroll, 3, "the wheel scrolls the screen from the members")
+	V.scroll = 0
+	D.dash.chat_scroll = 0
+
+	-- No key posts: every printable key and the named ones, in both
+	-- focuses, make no Rex call and leave the log as it was.
+	write(beat, rex.json.encode({ pid = 1, at = os.time() - 20, instance_id = "i" }))
+	has(plain(draw(160, 40)), "delivery paused", "a stale heartbeat pauses delivery")
+	local size_of = function(path)
+		local h = assert(io.open(path, "rb"))
+		local n = h:seek("end")
+		h:close()
+		return n
+	end
+	local before_size = size_of(clog)
+	local real = { call = rex.call, exec = rex.exec, block_call = rex.block.call, jump = D.jump }
+	local made = {}
+	rex.call = function(method) made[#made + 1] = method end
+	rex.exec = function(argv) made[#made + 1] = argv[1] return { ok = true, stdout = "" } end
+	rex.block.call = function(_, method) made[#made + 1] = method end
+	D.jump = function() end
+	local keys = { "\t", "\r", "\n", "up", "down", "left", "right", "pageup", "pagedown", "shift_up", "shift_down" }
+	for b = 32, 126 do
+		keys[#keys + 1] = string.char(b)
+	end
+	local kept = D.dash.rows
+	for _, focus in ipairs({ "members", "chat" }) do
+		for _, k in ipairs(keys) do
+			D.dash.rows, D.dash.focus = kept, focus
+			V.key(k)
+		end
+	end
+	rex.call, rex.exec, rex.block.call, D.jump = real.call, real.exec, real.block_call, real.jump
+	equal(#made, 0, "no key calls Rex")
+	equal(size_of(clog), before_size, "nor writes the chat")
+	stopped, V.scroll, D.dash.focus, D.dash.chat_scroll, D.dash.scope, D.dash.want = nil, 0, "members", 0, "all", nil
+	D.dash.rows = kept
+	os.remove(beat)
 	D.dash.workspaces = nil
 	rex.call, rex.block.call, D.agents.session = saved.call, saved.block_call, saved.session
 	D.dash.rows = nil

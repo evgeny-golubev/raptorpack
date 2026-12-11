@@ -90,7 +90,6 @@ local function step_tasks(budget)
 	return ended
 end
 
-D.spawn = spawn
 -- The adapters' lookups (ps, sqlite3, ls) don't block key reads either.
 agents.util.exec = run
 V.spawn, V.step_tasks = spawn, step_tasks
@@ -217,7 +216,9 @@ function V.key(k)
 	end
 	if type(k) == "table" then
 		local button = k.button % 4
-		if k.button >= 64 and k.button < 128 then
+		if k.button >= 64 and k.button < 128 and D.dash.focus == "chat" then
+			D.scroll_chat(button == 0 and 3 or -3)
+		elseif k.button >= 64 and k.button < 128 then
 			V.scroll = math.max(0, V.scroll + (button == 0 and -3 or 3))
 		elseif k.press and k.button < 32 and button == 0 then
 			local action = V.hit(k.x, k.y)

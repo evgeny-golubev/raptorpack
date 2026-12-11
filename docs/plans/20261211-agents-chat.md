@@ -479,10 +479,10 @@
 
 **Depends on:** Task 21
 
-- [ ] show the selected workspace's chat read-only, threaded and scrolling, with the small Last activity box under it, and remove the selected agent's LOG
-- [ ] read the chat log incrementally, and show `delivery paused` when the heartbeat is stale
-- [ ] write tests: threading, scrolling, refresh after a new message, `delivery paused`, no posting keys
-- [ ] run tests - must pass
+- [x] show the selected workspace's chat read-only, threaded and scrolling, with the small Last activity box under it, and remove the selected agent's LOG
+- [x] read the chat log incrementally, and show `delivery paused` when the heartbeat is stale
+- [x] write tests: threading, scrolling, refresh after a new message, `delivery paused`, no posting keys
+- [x] run tests - must pass
 
 ### Task 23: CHAT, names and Hub roles in the sidecar Session
 

@@ -1,10 +1,12 @@
 -- The Agent Dashboard: every coding agent in Rex, grouped by workspace (its
 -- tab), the ones that need you first. Each card has the agent's state and what
 -- it's doing, from the program status it reports to Rex, and its model,
--- context and folder, from its session. dashboard-view.lua shows it in a float.
+-- context and folder, from its session. Under them, the selected workspace's
+-- chat, read-only. dashboard-view.lua shows it in a float.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
 local transcript = dofile(dir .. "../rex-sidecar/transcript.lua")
 local W = dofile(dir .. "workspaces.lua")
+local C = dofile(dir .. "chat.lua")
 local ui, agents = transcript.ui, transcript.agents
 local width, clip = ui.width, ui.clip
 local c = ui.colours
@@ -31,13 +33,10 @@ end
 --- `due` 0 when the agents should be read again at once. `workspaces` is the
 --- watcher's workspaces.json, `want` a workspace ID to select at the next
 --- refresh, and `focus` "members" or "chat", which Tab switches.
-local dash = { scope = "all", rows = nil, selected = 1, height = 24, session_id = nil, due = 0, focus = "members" }
+--- `chat_scroll` is how many chat lines are hidden below, 0 to follow the
+--- newest, and `chat_page` the chat's height.
+local dash = { scope = "all", rows = nil, selected = 1, height = 24, session_id = nil, due = 0, focus = "members", chat_scroll = 0, chat_page = 10 }
 D.dash = dash
-
---- Runs `fn` as a task named `name`; the view makes it a task of its loop.
-function D.spawn(_, fn)
-	fn()
-end
 
 --- Seconds since 1970 of an RFC 3339 time, such as 2026-11-30T19:17:20.2+01:00.
 function D.rfc3339(text)
@@ -223,22 +222,10 @@ end
 D.card_min = 52
 
 --- How many columns the Dashboard has in `cols`: one for each state shown,
---- at least three, so the log takes two and Activity the last, and no more
---- than fit.
+--- at least three, and no more than fit.
 function D.columns(cols, states)
 	local fit = math.max(1, math.floor((cols + 1) / (D.card_min + 1)))
 	return math.min(fit, math.max(3, states or 1))
-end
-
---- How many states the rows are in.
-local function state_count(rows)
-	local seen, n = {}, 0
-	for _, r in ipairs(rows or {}) do
-		if not seen[r.state] then
-			seen[r.state], n = true, n + 1
-		end
-	end
-	return n
 end
 
 --- Lines placed side by side: `columns` are { lines, acts } of `w` columns
@@ -331,7 +318,7 @@ end
 --- Groups the agents by workspace, from the watcher's workspaces.json
 --- `state`: a tab it doesn't know, as when it isn't running, is a workspace of
 --- its own. Sets each row's `ws`, `name` (its chat name) and `space` (its
---- group's index). By session, the one with the most urgent agent first, and
+--- group's index); a group the watcher knows has a `chat`. By session, the one with the most urgent agent first, and
 --- the same in a session; ties keep Rex's order. `items` are the members'
 --- rows, most urgent first.
 function D.workspaces(rows, state)
@@ -344,7 +331,7 @@ function D.workspaces(rows, state)
 		local s = by_id[r.ws]
 		if not s then
 			local label = r.window_label ~= "" and r.window_label or plain(ws and ws.label or "")
-			s = { id = r.ws, session = tostring(r.session_id), session_label = r.session_label, label = label, items = {}, rank = #D.states, order = math.huge }
+			s = { id = r.ws, chat = id ~= nil, session = tostring(r.session_id), session_label = r.session_label, label = label, items = {}, rank = #D.states, order = math.huge }
 			by_id[r.ws] = s
 			spaces[#spaces + 1] = s
 		end
@@ -402,8 +389,7 @@ function D.space_lines(spaces, w, selected)
 end
 
 --- Each agent's transcript, read into a state of its own: the Activity box
---- lists their runs and the log shows the selected one's. Kept per transcript
---- and read on from where it stopped.
+--- lists their runs. Kept per transcript and read on from where it stopped.
 local states = {}
 D.sessions = states
 
@@ -514,77 +500,238 @@ local function read_details(r)
 	return st
 end
 
---- A box cut to `height` lines: body lines go from the top, as the log's
---- newest lines are at the bottom.
-local function to_height(box, height)
-	while #box > height and #box > 2 do
-		table.remove(box, 2)
+--- The selected workspace's chat: its messages, read on from `cursor` while
+--- the log grows.
+local chat = { ws = nil, size = 0, cursor = nil, messages = {} }
+
+local function file_size(path)
+	local f = io.open(path, "rb")
+	if not f then
+		return 0
 	end
-	return box
+	local size = f:seek("end")
+	f:close()
+	return size or 0
 end
 
---- Reads the selected agent's transcript in a task, so a new selection shows
---- at once and its log follows. A task already running reads the selection
---- it ends on.
-local function load_selected()
-	D.spawn("dashboard log", function()
-		local r
-		repeat
-			r = dash.rows and dash.rows[dash.selected]
-			read_details(r)
-		until (dash.rows and dash.rows[dash.selected]) == r
-	end)
+--- The messages of workspace `ws` (nil for none), oldest first. Another
+--- workspace, or a log that shrank, is read from the start.
+function D.read_chat(ws)
+	if ws ~= chat.ws then
+		chat.ws, chat.size, chat.cursor, chat.messages, chat.key = ws, 0, nil, {}, nil
+		dash.chat_scroll = 0
+	end
+	if not ws then
+		return chat.messages
+	end
+	local path = C.path(D.state_dir(), ws)
+	local size = file_size(path)
+	if size < chat.size then
+		chat.size, chat.cursor, chat.messages, chat.key = 0, nil, {}, nil
+	end
+	if size ~= chat.size then
+		local new, cursor = C.read(path, { since = chat.cursor })
+		for _, m in ipairs(new) do
+			chat.messages[#chat.messages + 1] = m
+		end
+		chat.size, chat.cursor = size, cursor
+	end
+	return chat.messages
 end
 
---- The selected agent's log, from its Session tab, beside the Activity box
---- in the last column; `height` lines in all. When only one box fits across,
---- they share the height, the log on top.
-function D.details(r, cols, height, now, columns)
-	local out = { actions = {} }
-	local fit = columns or D.columns(cols)
-	local w = fit == 1 and cols or math.floor((cols - (fit - 1)) / fit)
-	local aw = fit == 1 and cols or w
-	local lw = fit == 1 and cols or (cols - aw - 1)
-	local lh = fit == 1 and math.max(4, math.floor(height / 2)) or height
-	local ah = fit == 1 and math.max(4, height - lh - 1) or height
-	local st = r and r.sess and states[r.sess.transcript]
-	local log = transcript.new_lines({})
-	if st and #st.log > 0 then
-		-- An entry can take more than one line, so ask for fewer rows until
-		-- the box fits.
-		local ask = lh + 1
-		repeat
-			log = transcript.new_lines({})
-			transcript.log_box(log, st, lw, { rows = ask, now = now })
-			ask = ask - math.max(1, #log - lh)
-		until #log <= lh or ask < 4
-	else
-		local note = not r and "Select an agent to see its log."
-			or not r.sess and ("No session found for this " .. r.agent_name .. ".")
-			or st and "Nothing in the log yet."
-			or ("Loading " .. r.agent_name .. "'s log…")
-		ui.box(log, log.actions, lw, c.grey, c.bold .. "LOG" .. c.reset, "", function()
-			log[#log + 1] = c.dim .. note .. c.reset
-		end)
+--- Seconds after the watcher's last heartbeat that delivery counts as paused.
+D.heartbeat_stale = 15
+
+--- Whether the rex-flow watcher, which pushes tasks and discussions, has
+--- stopped: its heartbeat is missing, unreadable or stale.
+function D.delivery_paused(now)
+	local f = io.open(D.state_dir() .. "/watcher.json", "r")
+	if not f then
+		return true
 	end
-	to_height(log, lh)
-	if #log < lh then
-		-- An empty row inside the log's frame, to fill the height.
-		local blank = {}
-		ui.box(blank, {}, lw, c.grey, "", "", function()
-			blank[#blank + 1] = ""
-		end)
-		while #log < lh do
-			table.insert(log, #log, blank[2])
+	local text = f:read("*a")
+	f:close()
+	local ok, beat = pcall(rex.json.decode, text)
+	local at = ok and type(beat) == "table" and tonumber(beat.at)
+	return not at or now - at > D.heartbeat_stale
+end
+
+--- Text in lines of at most `n` columns, broken at spaces; a longer word is
+--- cut. Each line of the text starts a new one.
+function D.wrap(text, n)
+	n = math.max(1, n)
+	local out = {}
+	text = tostring(text or ""):gsub("%s+$", "")
+	if text == "" then
+		return out
+	end
+	for para in (text .. "\n"):gmatch("([^\n]*)\n") do
+		local line, w = "", 0
+		local function flush()
+			out[#out + 1] = line
+			line, w = "", 0
+		end
+		for word in plain(para):gmatch("%S+") do
+			local ww = width(word)
+			if w > 0 and w + 1 + ww > n then
+				flush()
+			end
+			if w > 0 then
+				line, w = line .. " ", w + 1
+			end
+			if ww <= n then
+				line, w = line .. word, w + ww
+			else
+				for ch in word:gmatch("[%z\1-\127\192-\255][\128-\191]*") do
+					if w >= n then
+						flush()
+					end
+					line, w = line .. ch, w + 1
+				end
+			end
+		end
+		if w > 0 or not para:find("%S") then
+			flush()
 		end
 	end
-	local activity = to_height(activity_box(aw, ah, now), ah)
-	if fit == 1 then
-		zip(out, { { lines = log, acts = {} } }, cols, 1)
-		out[#out + 1] = ""
-		zip(out, { { lines = activity, acts = {} } }, cols, #out + 1)
-	else
-		zip(out, { { lines = log, acts = {} }, { lines = activity, acts = {} } }, lw, 1)
+	return out
+end
+
+local kind_colours = { task = c.gold, discussion = c.purple, reply = c.teal, note = c.grey }
+
+--- A sender's colour: its agent's, from the workspace's members or the start
+--- of its name (claude-1, codex-cli).
+local function sender_colour(name, agent_of)
+	local theme = ui.themes[agent_of[name] or name:match("^(%a+)") or ""]
+	return theme and theme.accent or c.bold
+end
+
+local function names(to)
+	if type(to) ~= "table" then
+		return plain(to)
+	end
+	local out = {}
+	for _, n in ipairs(to) do
+		out[#out + 1] = plain(n)
+	end
+	return table.concat(out, ", ")
+end
+
+--- A message as lines `n` wide: the time, sender, recipients and kind with its
+--- id on the right, then the text. A reply is indented under its thread.
+function D.message_lines(m, n, reply, agent_of)
+	local from = plain(m.from)
+	from = from ~= "" and from or "?"
+	local kind = plain(m.kind)
+	local tag = (kind_colours[kind] or c.dim) .. kind
+	if m.round then
+		tag = tag .. " r" .. plain(m.round)
+	end
+	local ts = tonumber(m.ts)
+	local hm = ts and os.date("%H:%M", ts) or "--:--"
+	local lead = reply and ("  " .. c.dim .. "↳ " .. c.reset) or ""
+	local left = lead .. c.dim .. hm .. c.reset .. " " .. sender_colour(from, agent_of) .. c.bold .. from .. c.reset
+		.. c.dim .. " → " .. names(m.to) .. c.reset .. " " .. tag .. c.reset
+	local out = { spread(left, c.dim .. plain(m.id) .. c.reset, n) }
+	local indent = reply and "    " or "  "
+	for _, line in ipairs(D.wrap(m.text, n - #indent)) do
+		out[#out + 1] = indent .. line
+	end
+	return out
+end
+
+--- The chat as lines `n` wide: each thread's first message with its replies
+--- under it, the threads ordered by their newest message, so the newest
+--- message is always at the bottom. `agent_of` maps member names to agents.
+function D.chat_lines(messages, n, agent_of)
+	local threads, by = {}, {}
+	for i, m in ipairs(messages) do
+		local key = plain(m.thread or m.id)
+		local t = by[key]
+		if not t then
+			t = { items = {} }
+			by[key] = t
+			threads[#threads + 1] = t
+		end
+		t.items[#t.items + 1] = m
+		t.last = i
+	end
+	table.sort(threads, function(a, b) return a.last < b.last end)
+	local out = {}
+	for k, t in ipairs(threads) do
+		if k > 1 then
+			out[#out + 1] = ""
+		end
+		for j, m in ipairs(t.items) do
+			for _, line in ipairs(D.message_lines(m, n, j > 1, agent_of or {})) do
+				out[#out + 1] = line
+			end
+		end
+	end
+	return out
+end
+
+--- Scrolls the chat `d` lines back (up) or forward; the view keeps it in range.
+function D.scroll_chat(d)
+	dash.chat_scroll = math.max(0, dash.chat_scroll + d)
+end
+
+--- The CHAT box of workspace `space`, `height` lines in all, showing the
+--- lines that end `dash.chat_scroll` lines above the newest.
+local function chat_box(space, cols, height, now)
+	local out = { actions = {} }
+	local messages = D.read_chat(space.chat and space.id or nil)
+	local agent_of = {}
+	if space.chat then
+		for _, m in ipairs(W.members(dash.workspaces or W.empty(), space.id)) do
+			agent_of[m.name] = m.agent
+		end
+	end
+	local framed = cols >= ui.box_min
+	local n = framed and cols - 4 or cols
+	local body = math.max(1, height - (framed and 2 or 1))
+	dash.chat_page = body
+	-- Wrapped once per width and message count, not on every scroll step.
+	local key = n .. " " .. #messages
+	if chat.key ~= key then
+		chat.key, chat.lines = key, D.chat_lines(messages, n, agent_of)
+	end
+	local lines = chat.lines
+	if #lines == 0 then
+		lines = { c.dim .. (space.chat and "No messages yet." or "No chat: the rex-flow watcher doesn't know this tab yet.") .. c.reset }
+	end
+	dash.chat_scroll = math.max(0, math.min(dash.chat_scroll, #lines - body))
+	local last = #lines - dash.chat_scroll
+	local right = { c.dim .. #messages .. " messages" .. c.reset }
+	if dash.chat_scroll > 0 then
+		right[1] = c.dim .. "↓ " .. dash.chat_scroll .. " more" .. c.reset
+	end
+	if D.delivery_paused(now) then
+		right[#right + 1] = c.orange .. "delivery paused" .. c.reset
+	end
+	local title = c.bold .. "CHAT" .. c.reset
+	if dash.focus == "chat" then
+		title = "\27[7m" .. c.bold .. " CHAT " .. c.reset
+	end
+	ui.box(out, out.actions, cols, c.grey, title, table.concat(right, c.dim .. " · " .. c.reset), function()
+		for i = math.max(1, last - body + 1), last do
+			out[#out + 1] = lines[i]
+		end
+		while #out < body + 1 do
+			out[#out + 1] = ""
+		end
+	end)
+	return out
+end
+
+--- The selected workspace's chat over the small Activity box, `height` lines
+--- in all.
+function D.details(space, cols, height, now)
+	local ah = math.max(3, math.min(7, math.floor(height / 3)))
+	local out = chat_box(space, cols, height - ah - 1, now)
+	out[#out + 1] = ""
+	for _, line in ipairs(activity_box(cols, ah, now)) do
+		out[#out + 1] = line
 	end
 	return out
 end
@@ -682,9 +829,8 @@ function D.refresh()
 		dash.want = nil
 	end
 	dash.selected = math.max(1, math.min(dash.selected, #dash.rows))
-	-- The selected agent first, for its log; then, for their runs, the
-	-- others that reported in the last hour or haven't reported at all.
-	read_details(dash.rows[dash.selected])
+	-- For their runs: the agents that reported in the last hour or haven't
+	-- reported at all.
 	local since = os.time() - D.activity_window
 	for _, r in ipairs(dash.rows) do
 		if not r.updated or r.updated >= since or r.state == "working" or r.state == "blocked" then
@@ -752,10 +898,14 @@ end
 
 function D.view(cols)
 	local scope = dash.scope == "all" and "All sessions" or "This session"
-	local tab = dash.focus == "chat" and "Tab members" or "Tab chat"
-	local keys = "↑↓ workspace · ←→ agent · " .. tab .. " · Enter go · a scope · q close"
+	local keys = "↑↓ workspace · ←→ agent · Tab chat · Enter go · a scope · q close"
+	local short = "↑↓ · ←→ · Tab chat · Enter go · a scope"
+	if dash.focus == "chat" then
+		keys = "↑↓ scroll · PgUp PgDn page · Tab members · Enter go · a scope · q close"
+		short = "↑↓ PgUp PgDn · Tab members · Enter go · a scope"
+	end
 	if width(keys) > cols then
-		keys = "↑↓ · ←→ · " .. tab .. " · Enter go · a scope"
+		keys = short
 	end
 	local footer = c.dim .. keys .. c.reset
 	if not dash.rows then
@@ -782,19 +932,19 @@ function D.view(cols)
 	-- The title bar, a blank row, two pinned rows, the blank row before the
 	-- details and the footer take six rows.
 	local height = math.max(8, dash.height - 6 - #boxes)
-	local members = {}
-	for i, at in ipairs(space.items) do
-		members[i] = dash.rows[at]
-	end
-	local details = D.details(r, rw, height, now, D.columns(rw, state_count(members)))
+	local details = D.details(space, rw, height, now)
 	boxes[#boxes + 1] = ""
 	local top = #boxes
 	for i, line in ipairs(details) do
 		boxes[top + i] = line
-		boxes.actions[top + i] = details.actions[i]
+	end
+	-- In the chat, the view keeps the chat box's bottom on screen.
+	local reveal = boxes.first_line[dash.selected]
+	if dash.focus == "chat" then
+		reveal = top + dash.chat_page + 2
 	end
 	local lines = beside(D.space_lines(all, lw, r.space), lw, boxes, rw)
-	return { lines = lines, pinned = pinned, footer = footer, actions = lines.actions, hits = hits, selected = boxes.first_line[dash.selected] }
+	return { lines = lines, pinned = pinned, footer = footer, actions = lines.actions, hits = hits, selected = reveal }
 end
 
 --- A click on an agent selects it; a click on the selected one goes to it.
@@ -804,7 +954,6 @@ function D.select(i)
 		return
 	end
 	dash.selected = i
-	load_selected()
 end
 
 --- Selects the workspace at `k` in the list, and its most urgent agent.
@@ -819,11 +968,7 @@ function D.act(action)
 	if action.kind == "jump" then
 		D.select(action.index)
 	elseif action.kind == "space" then
-		local before = dash.selected
 		select_space(action.index)
-		if dash.selected ~= before then
-			load_selected()
-		end
 	elseif action.kind == "scope" then
 		D.key("a")
 	end
@@ -834,7 +979,11 @@ function D.key(k)
 	local all = spaces()
 	local here = rows[dash.selected] and rows[dash.selected].space
 	local before = dash.selected
-	if k == "j" or k == "down" or k == "k" or k == "up" then
+	local older = k == "k" or k == "up" or k == "pageup"
+	if dash.focus == "chat" and (older or k == "j" or k == "down" or k == "pagedown") then
+		local step = (k == "pageup" or k == "pagedown") and math.max(1, dash.chat_page - 1) or 1
+		D.scroll_chat(older and step or -step)
+	elseif k == "j" or k == "down" or k == "k" or k == "up" then
 		if here then
 			select_space(here + ((k == "j" or k == "down") and 1 or -1))
 		end
@@ -861,9 +1010,6 @@ function D.key(k)
 		rex.stop(0)
 	else
 		return false
-	end
-	if dash.selected ~= before then
-		load_selected()
 	end
 	return true
 end
