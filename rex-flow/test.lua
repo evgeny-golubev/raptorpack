@@ -1876,9 +1876,13 @@ local function load_watcher(clients, world)
 				if params.layout.block.label == world.fail_label then
 					return nil, "no room"
 				end
+				if world.on_new_layer then
+					world.on_new_layer(params)
+				end
 				w.layers = (w.layers or 0) + 1
 				return { layer_id = "L" .. w.layers, block_ids = { "new" .. w.layers } }
-			elseif method == "session.move_block" or method == "session.set_layer_state" then
+			elseif method == "session.move_block" or method == "session.set_layer_state"
+				or method == "session.close_layer" or method == "block.close" then
 				return {}
 			end
 			error("unexpected rex.call " .. tostring(method))
@@ -2705,6 +2709,8 @@ REX_FLOW_STATE_DIR = nil
 	partner("p9", { status = "done" })
 	-- In a session Rex brings back after the watcher started.
 	partner("pa", { ws_id = "ws-r2", chat_name = "codex-1", cwd = "/b" })
+	-- Stopped with hub_stop while its pane opens.
+	partner("pc")
 	write(REX_FLOW_STATE_DIR .. "/watcher.json", rex.json.encode({ pid = 1, at = now - 3, instance_id = "inst-0" }))
 
 	world = {
@@ -2713,6 +2719,13 @@ REX_FLOW_STATE_DIR = nil
 		procs = { b0 = shell_proc, b1 = claude_proc },
 		hub_dir = restore_hub,
 		fail_label = core.hub_label("pi", "Broken"),
+		on_new_layer = function(params)
+			if params.layout.block.options.command[3] == "pc" then
+				local pc = core.load_run(restore_hub, "pc")
+				pc.status, pc.user_closed, pc.explicit_stop = "stopped", true, true
+				assert(core.save_run(restore_hub, pc))
+			end
+		end,
 	}
 	w = load_watcher(nil, world)
 	equal(w.ok, true, "the watcher loads to restore: " .. tostring(w.err))
@@ -2760,6 +2773,11 @@ REX_FLOW_STATE_DIR = nil
 	equal(restored("p3").status .. " " .. tostring(restored("p3").user_closed), "stopped true", "and is left as it was")
 	equal(opened.p4 ~= nil and restored("p4").status, "running", "a close marked as Rex quit is taken as the shutdown's")
 	equal(opened.pb, nil, "a partner stopped with hub_stop isn't opened, however late")
+	local rc = restored("pc")
+	equal(opened.pc ~= nil and rc.status .. " " .. rc.layer_state, "stopped closed", "one stopped while its pane opens stays stopped")
+	local shut = calls_of("session.close_layer")
+	equal(#shut == 1 and shut[1].layer_id, rc.layer_id, "and its new float is closed")
+	equal(WS.member_of(WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json"), rc.child_block_id), nil, "without joining the chat")
 
 	local r5 = restored("p5")
 	equal(r5.status .. " " .. r5.error, "failed could not open its float: no room", "a failed open marks the run failed, with the reason")
