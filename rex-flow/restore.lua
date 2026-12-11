@@ -8,13 +8,20 @@ local R = {}
 
 local terminal = "com.superlogical.terminal"
 
--- As hub_dock maps its sides onto session.move_block.
-local dock_sides = {
+-- How each hub_dock side maps onto session.move_block: the split's direction,
+-- the docked pane's part, and whether that part comes before the anchor.
+R.dock_sides = {
 	right = { direction = "horizontal", side = "after" },
 	left = { direction = "horizontal", side = "before" },
 	bottom = { direction = "vertical", side = "after" },
 	top = { direction = "vertical", side = "before" },
 }
+
+--- move_block's ratio, the share of the part before the split, for a docked
+--- pane taking `percent` of it on `place`'s side.
+function R.dock_ratio(place, percent)
+	return place.side == "before" and percent / 100 or (100 - percent) / 100
+end
 
 --- How long before the old watcher's last heartbeat a close still counts
 --- as the shutdown's (the heartbeat comes every 5 s).
@@ -124,7 +131,7 @@ function R.reopen(run, o)
 	local block = created.block_ids and created.block_ids[1]
 	local dock_err
 	if run.placement == "docked" then
-		local place = dock_sides[run.dock_side or "right"] or dock_sides.right
+		local place = R.dock_sides[run.dock_side or "right"] or R.dock_sides.right
 		local ratio = tonumber(run.dock_ratio) or 40
 		if not o.anchor then
 			dock_err = "no pane in the tab to dock beside"
@@ -135,7 +142,7 @@ function R.reopen(run, o)
 				anchor_block_id = o.anchor,
 				direction = place.direction,
 				side = place.side,
-				ratio = place.side == "before" and ratio / 100 or (100 - ratio) / 100,
+				ratio = R.dock_ratio(place, ratio),
 			})
 			if merr == nil then
 				return { layer_id = created.layer_id, block_id = block, layer_state = "docked" }

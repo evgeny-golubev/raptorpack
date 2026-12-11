@@ -28,6 +28,7 @@ rex.exec.start({
 local core = dofile(base .. "core.lua")
 local W = dofile(base .. "workspaces.lua")
 local chat = dofile(base .. "chat.lua")
+local R = dofile(base .. "restore.lua")
 local wrapper = base .. "run-wrapper.sh"
 
 -- Run IDs and temp files use math.random.
@@ -878,37 +879,6 @@ rex.action({
 	end,
 })
 
--- How each hub_dock side maps onto session.move_block: the split's direction,
--- the docked pane's part, and whether that part comes before the anchor.
-local dock_sides = {
-	right = { direction = "horizontal", side = "after" },
-	left = { direction = "horizontal", side = "before" },
-	bottom = { direction = "vertical", side = "after" },
-	top = { direction = "vertical", side = "before" },
-}
-
---- The pane to dock a run beside: its opener when that is in the layout of
---- the run's tab, else the tab's first tiled pane, else nil. An opener in a
---- float would take the run into that float.
-local function dock_anchor(view, run)
-	local first
-	for _, w in ipairs(view.windows or {}) do
-		if w.window_id == run.window_id then
-			for _, l in ipairs(w.layers or {}) do
-				if l.kind == "tiled" then
-					for _, b in ipairs(l.blocks or {}) do
-						if b.block_id == run.parent_block_id then
-							return b.block_id
-						end
-						first = first or b.block_id
-					end
-				end
-			end
-		end
-	end
-	return first
-end
-
 --- The run `args.id` names, refreshed; a key or the palette picks one of the
 --- session's open runs that `fits`.
 local function run_to_move(name, ctx, args, fits)
@@ -955,7 +925,7 @@ rex.action({
 		args = args or {}
 		local side = args.side or "right"
 		local ratio = args.ratio or 40
-		local place = dock_sides[side]
+		local place = R.dock_sides[side]
 		if not place then
 			error("hub_dock: side must be right, left, top or bottom", 0)
 		end
@@ -975,12 +945,11 @@ rex.action({
 		if not view then
 			error("hub_dock: " .. tostring(verr), 0)
 		end
-		local anchor = dock_anchor(view, run)
+		local anchor = R.anchor(view, run.window_id, run.parent_block_id)
 		if not anchor then
 			error("hub_dock: no pane in the tab to dock beside", 0)
 		end
-		-- move_block's ratio is the share of the part before the split.
-		local before = place.side == "before" and ratio / 100 or (100 - ratio) / 100
+		local before = R.dock_ratio(place, ratio)
 		local _, err = rex.call("session.set_layer_state", {
 			session_id = run.session_id,
 			layer_id = run.layer_id,
