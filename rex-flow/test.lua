@@ -287,9 +287,92 @@ core.prune(tmp, 7)
 equal(core.load_run(tmp, "old-1"), nil, "an old ended run is pruned")
 equal(core.load_run(tmp, "old-2") ~= nil, true, "a running one is kept")
 
+-- The chat log: ids, cursors, filters, reply routing, the lock and bad lines.
+local C = dofile(dir .. "chat.lua")
+local chat_sleep = C.sleep
+local clog = C.path(tmp .. "/chat-unit", "ws-c1")
+local function post(msg)
+	return assert(C.append(clog, msg))
+end
+local function ids(messages)
+	local out = {}
+	for _, m in ipairs(messages) do
+		out[#out + 1] = m.id
+	end
+	return table.concat(out, " ")
+end
+local m1 = post({ from = "claude-1", to = { "codex-2", "pi-1" }, kind = "discussion", text = "Plan?", round = 1 })
+equal(m1.id .. " " .. m1.thread, "m1 m1", "the first message is m1 and starts its thread")
+post({ from = "codex-2", to = { "claude-1" }, thread = "m1", kind = "reply", text = "A", round = 1 })
+local m3 = post({ from = "pi-1", to = "all", kind = "task", text = "Other" })
+equal(m3.id .. " " .. m3.thread, "m3 m3", "the next id follows the last line")
+list_equal(C.participants(C.load(clog), "m1", "pi-1"), { "claude-1", "codex-2" }, "a reply goes to the thread's other participants")
+equal(C.participants(C.load(clog), "m3", "pi-1"), "all", "with no one else, to all")
+
+local got, cursor = C.read(clog, {})
+equal(ids(got) .. " | " .. cursor, "m1 m2 m3 | m3", "a read without a cursor gives everything and the last id")
+got, cursor = C.read(clog, { since = "m3" })
+equal(ids(got) .. " | " .. cursor, " | m3", "nothing after the cursor keeps it")
+equal(ids(C.read(clog, { thread = "m1" })), "m1 m2", "by thread")
+equal(ids(C.read(clog, { round = 1, since = "m1" })), "m2", "by round, after the cursor")
+equal(ids(C.read(clog, { to = "pi-1" })), "m1 m3", "by recipient, all included")
+equal(ids(C.read(clog, { thread = "m1", not_from = "claude-1" })), "m2", "leaving out a sender")
+equal(ids(C.read(clog, { from = "pi-1" })), "m3", "by sender")
+for _ = 4, 10 do
+	post({ from = "pi-1", to = "all", kind = "note", text = "n" })
+end
+equal(ids(C.read(clog, { since = "m9" })), "m10", "ids compare as numbers")
+
+local chat_logs, real_log = {}, rex.log
+rex.log = function(_, msg)
+	chat_logs[#chat_logs + 1] = msg
+end
+local f = assert(io.open(clog, "ab"))
+f:write('not json\n{"id":"m99","text":"half')
+f:close()
+equal(#C.load(clog), 10, "a bad line and a half-written one are skipped")
+equal(#chat_logs, 1, "the bad line is logged")
+C.load(clog)
+equal(#chat_logs, 1, "once")
+equal(post({ from = "pi-1", to = "all", kind = "note", text = "after" }).id, "m11", "the next id skips bad lines")
+equal(C.load(clog)[11].text, "after", "and a half-written line doesn't swallow the next one")
+rex.log = real_log
+
+-- Lock contention: wait, then fail; a lock released meanwhile is taken; a
+-- stale one is taken over.
+local slept = 0
+C.lock_tries = 3
+C.sleep = function()
+	slept = slept + 1
+end
+rex.exec({ "/bin/mkdir", clog .. ".lock" }, { timeout = 5 })
+local none, lerr = C.append(clog, { from = "x", to = "all", kind = "note", text = "t" })
+equal(none, nil, "a held lock fails the post")
+equal(lerr:match("^the chat log is busy") ~= nil, true, "saying so")
+equal(slept, 2, "after waiting between tries")
+equal(#C.load(clog), 11, "and writes nothing")
+slept = 0
+C.sleep = function()
+	slept = slept + 1
+	rex.exec({ "/bin/rmdir", clog .. ".lock" }, { timeout = 5 })
+end
+rex.exec({ "/bin/mkdir", clog .. ".lock" }, { timeout = 5 })
+equal(post({ from = "x", to = "all", kind = "note", text = "t" }).id, "m12", "a lock released while waiting is taken")
+equal(slept, 1, "after one wait")
+equal(io.open(clog .. ".lock/", "r"), nil, "and released")
+C.sleep = function() end
+rex.exec({ "/bin/mkdir", clog .. ".lock" }, { timeout = 5 })
+rex.exec({ "/usr/bin/touch", "-t", "202001010000", clog .. ".lock" }, { timeout = 5 })
+equal(post({ from = "x", to = "all", kind = "note", text = "t" }).id, "m13", "a stale lock is taken over")
+C.lock_tries, C.sleep = 50, chat_sleep
+
+C.remove(tmp .. "/chat-unit", "ws-c1")
+equal(io.open(clog, "r"), nil, "remove deletes a workspace's log")
+
 -- init.lua's actions against a fake Rex: no session, layer or block is touched.
 local real_rex, real_dofile, real_getenv, real_save = rex, dofile, os.getenv, core.save_run
 local env, calls, actions, binds, starts = {}, {}, {}, {}, {}
+local watcher_client
 local layer = { layer_id = "L1", state = "minimized", blocks = {} }
 local view = { active_window_id = "w1", windows = { { window_id = "w1", layers = { layer } } } }
 local screen = "l1\nl2\nl3\nl4\n"
@@ -316,6 +399,10 @@ rex = setmetatable({
 		elseif method == "session.new_layer" then
 			return { layer_id = "L9", block_ids = { "c9" } }
 		elseif method == "session.set_layer_state" or method == "session.close_layer" then
+			return {}
+		elseif method == "target.resolve" then
+			return { results = watcher_client and { { target = { client_id = watcher_client } } } or {} }
+		elseif method == "client.perform" then
 			return {}
 		end
 		error("unexpected rex.call " .. tostring(method))
@@ -349,8 +436,10 @@ end
 dofile = function(path)
 	if path:match("/core%.lua$") then
 		return core
+	elseif path:match("/chat%.lua$") then
+		return C
 	end
-	return real_dofile(path)
+	return real_dofile(dir .. path:match("[^/]+$"))
 end
 real_dofile(dir .. "init.lua")
 dofile = real_dofile
@@ -462,6 +551,83 @@ equal(actions.rex_sidecar_dashboard({ session_id = "sB" }, {}), "closed", "a sec
 equal(called("session.close_layer").layer_id, "L1", "its layer")
 equal(called("session.new_layer"), nil, "and opens none")
 layer.blocks = {}
+
+-- The chat actions, for the member in block=.
+REX_FLOW_STATE_DIR = tmp .. "/chat-flow"
+rex.exec({ "/bin/mkdir", "-p", REX_FLOW_STATE_DIR }, { timeout = 5 })
+dofile(dir .. "workspaces.lua").save(REX_FLOW_STATE_DIR .. "/workspaces.json", { workspaces = { ["ws-a1"] = {
+	window_id = "w1",
+	members = { b1 = { name = "claude-1", agent = "claude" }, b2 = { name = "codex-2", agent = "codex" } },
+} } })
+local alog = C.path(REX_FLOW_STATE_DIR, "ws-a1")
+watcher_client = "c-flow"
+calls = {}
+local p = actions.chat_post({}, { block = "b1", kind = "discussion", to = "codex-2", text = "Plan?", round = 1 })
+equal(p.id .. " " .. p.thread .. " " .. p.from .. " " .. p.ws, "m1 m1 claude-1 ws-a1", "chat_post appends to the workspace's log")
+list_equal(p.to, { "codex-2" }, "to the names given")
+equal(p.nudged, true, "and nudges the watcher")
+local nudge = called("client.perform")
+equal(nudge.client_id .. " " .. nudge.action .. " " .. nudge.args.ws, "c-flow chat.nudge ws-a1", "with chat.nudge for the workspace")
+equal(called("target.resolve").queries[1], "rex-flow", "found by its label")
+p = actions.chat_post({}, { block = "b2", kind = "reply", reply = "m1", text = "Yes", round = 1 })
+equal(p.thread .. " " .. p.from, "m1 codex-2", "a reply joins its message's thread")
+list_equal(p.to, { "claude-1" }, "and goes to the thread's other participants")
+watcher_client = nil
+local note_file = tmp .. "/note.md"
+f = assert(io.open(note_file, "w"))
+f:write("a long\nanswer\n\n")
+f:close()
+p = actions.chat_post({}, { block = "b1", kind = "note", as = "codex-cli", thread = "m2", file = note_file })
+equal(p.from .. " " .. p.thread .. " " .. tostring(p.nudged), "codex-cli m1 false", "a note posts as another name; no watcher doesn't fail it")
+list_equal(p.to, { "claude-1", "codex-2" }, "to the thread's participants")
+equal(C.load(alog)[3].text, "a long\nanswer", "the text comes from the file, without trailing blank lines")
+p = actions.chat_post({}, { block = "b1", kind = "note", text = "fyi" })
+equal(p.to, "all", "a note outside a thread goes to all")
+local function post_error(args)
+	local ok, err = pcall(actions.chat_post, {}, args)
+	equal(ok, false, "chat_post fails: " .. rex.json.encode(args))
+	return err
+end
+equal(post_error({ block = "b1", kind = "task", to = "codex-2,bob", text = "x" }),
+	"chat_post: unknown recipient bob (members: claude-1, codex-2)", "an unknown recipient")
+equal(post_error({ block = "b1", kind = "task", as = "x", to = "codex-2", text = "x" }), "chat_post: as is only allowed with a note", "as without a note")
+equal(post_error({ block = "b1", kind = "task", to = "codex-2", text = " \n" }), "chat_post: the message is empty", "empty text")
+equal(post_error({ block = "b1", kind = "task", text = "x" }), "chat_post: to is required for a new task", "a task without to")
+equal(post_error({ block = "b1", kind = "reply", reply = "m77", text = "x" }), "chat_post: no message m77", "a reply to nothing")
+equal(post_error({ block = "b9", kind = "note", text = "x" }):match("isn't a chat member") ~= nil, true, "a pane that isn't a member")
+equal(post_error({ kind = "note", text = "x" }):match("^chat_post: block is required") ~= nil, true, "no pane")
+equal(#C.load(alog), 4, "failed posts write nothing")
+
+local r = actions.chat_read({}, { block = "b2", thread = "m2" })
+equal(ids(r.messages) .. " | " .. r.cursor, "m1 m2 m3 | m4", "chat_read reads a message's whole thread, the cursor past the log's end")
+equal(r.text:match("^%[m1%] claude%-1 → codex%-2 %(discussion, round 1%) %d%d:%d%d\n  Plan%?\n") ~= nil, true, "and gives it as text: " .. r.text)
+r = actions.chat_read({}, { block = "b2", since = "m4" })
+equal(#r.messages .. " " .. r.cursor, "0 m4", "nothing after the cursor")
+
+local wt = actions.chat_wait({}, { block = "b2", thread = "m1", timeout = 0 })
+equal(ids(wt.messages), "m3", "chat_wait starts after the caller's last message in the thread")
+wt = actions.chat_wait({}, { block = "b1", thread = "m1", timeout = 0 })
+equal(ids(wt.messages), "m2 m3", "or after its first, leaving out the caller's own")
+wt = actions.chat_wait({}, { block = "b1", thread = "m1", since = "m4", timeout = 0 })
+equal(#wt.messages .. " " .. wt.cursor, "0 m4", "nothing new hands back the cursor")
+slept = 0
+C.sleep = function()
+	slept = slept + 1
+	C.append(alog, { from = "claude-1", to = "all", thread = "m1", kind = "note", text = "mine" })
+	if slept == 2 then
+		C.append(alog, { from = "codex-2", to = { "claude-1" }, thread = "m1", kind = "reply", text = "Done", round = 2 })
+	end
+end
+wt = actions.chat_wait({}, { block = "b1", thread = "m1", since = "m4", round = 2, timeout = 20 })
+equal(ids(wt.messages) .. " | " .. wt.cursor .. " | " .. slept, "m7 | m7 | 2", "chat_wait polls until a match comes")
+C.sleep = chat_sleep
+local ok_wait, wait_err = pcall(actions.chat_wait, {}, { block = "b1" })
+equal(not ok_wait and wait_err, "chat_wait: thread is required", "chat_wait needs a thread")
+
+local who = actions.chat_who({}, { block = "b2" })
+equal(who.me .. " " .. #who.members, "codex-2 2", "chat_who lists the members")
+equal(who.text, "claude-1     claude\ncodex-2      codex (you)", "and marks the caller")
+REX_FLOW_STATE_DIR = nil
 
 -- With no REX_HUB_STATE_DIR, init.lua loads rex-flow's core and keeps runs in state/hub.
 local fake_home = tmp .. "/home"
@@ -1207,6 +1373,24 @@ equal(#w.timers, 3, "and its session is looked at again")
 w.handlers["session_created"]({}, { session_id = "s2" })
 equal(w.timers[4] ~= nil, true, "a new session is looked at")
 rex = real_rex
+
+-- Workspaces gone for 7 days are dropped with their chat logs.
+REX_FLOW_STATE_DIR = tmp .. "/flow-prune"
+rex.exec({ "/bin/mkdir", "-p", REX_FLOW_STATE_DIR .. "/chat" }, { timeout = 5 })
+WS.save(REX_FLOW_STATE_DIR .. "/workspaces.json", { workspaces = {
+	["ws-old"] = { session_id = "gone", gone_at = os.time() - 8 * 24 * 3600, members = {} },
+	["ws-new"] = { session_id = "gone", gone_at = os.time() - 24 * 3600, members = {} },
+} })
+for _, id in ipairs({ "ws-old", "ws-new" }) do
+	assert(C.append(C.path(REX_FLOW_STATE_DIR, id), { from = "a", to = "all", kind = "note", text = "x" }))
+end
+w = load_watcher()
+equal(w.ok, true, "the watcher loads: " .. tostring(w.err))
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+equal(saved.workspaces["ws-old"], nil, "a workspace gone for 8 days is dropped")
+equal(io.open(C.path(REX_FLOW_STATE_DIR, "ws-old"), "r"), nil, "with its chat log")
+equal(saved.workspaces["ws-new"] ~= nil, true, "one gone for a day stays")
+equal(#C.load(C.path(REX_FLOW_STATE_DIR, "ws-new")), 1, "with its log")
 REX_FLOW_STATE_DIR = nil
 
 -- Cleanup

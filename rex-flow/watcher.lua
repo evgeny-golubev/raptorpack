@@ -3,12 +3,14 @@
 -- `client.perform { action = "chat.nudge" }` on the client labelled rex-flow,
 -- and it writes a heartbeat to <state>/watcher.json every 5 s, so the UIs can
 -- show when delivery is paused. It also keeps <state>/workspaces.json (see
--- workspaces.lua) up to date from pane events, as its only writer.
+-- workspaces.lua) up to date from pane events, as its only writer, and
+-- deletes the chat logs of workspaces gone for 7 days.
 
 local terminal = "com.superlogical.terminal"
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local agents = dofile(dir .. "../agents/init.lua")
 local W = dofile(dir .. "workspaces.lua")
+local chat = dofile(dir .. "chat.lua")
 local home = os.getenv("HOME") or ""
 local state_dir = REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or (home .. "/.config/rex/state/rex-flow")
 local heartbeat_path = state_dir .. "/watcher.json"
@@ -64,7 +66,12 @@ heartbeat()
 local state = W.load(workspaces_path)
 local written = rex.json.encode(state)
 
+--- Drops workspaces gone for 7 days, with their chat logs, then writes the
+--- state when it changed.
 local function save()
+	for _, ws in ipairs(W.prune(state, os.time())) do
+		chat.remove(state_dir, ws)
+	end
 	local text = rex.json.encode(state)
 	if text == written then
 		return

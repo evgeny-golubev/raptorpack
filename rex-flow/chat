@@ -1,0 +1,142 @@
+#!/bin/sh
+# The chat between the agents in one Rex tab. Call it by its absolute path,
+# ~/.config/rex/extensions/rex-flow/chat, from an agent's pane: the sender is
+# the member in $REX_BLOCK. It runs rex-flow's chat_* actions with `rex do`.
+# `rex do` is a subcommand, not a loop.
+# shellcheck disable=SC1010
+set -u
+
+usage() {
+	cat <<'EOF'
+usage: chat post [--to NAMES] (--task | --discuss [--thread mID] | --reply mID | --note [--thread mID])
+                 [--round N] [--as NAME] [--json] [text | < stdin]
+       chat read [--thread mID] [--since mID] [--round N] [--json]
+       chat wait --thread mID [--from NAME] [--round N] [--timeout S] [--json]
+       chat who [--json]
+NAMES are member names split by commas, or all. A reply goes to the thread's
+other members by default. --as is only for notes. wait exits 2 when nothing
+came within --timeout (default 300 s).
+EOF
+}
+
+die() {
+	printf 'chat: %s\n' "$1" >&2
+	exit "${2:-1}"
+}
+
+need() {
+	[ "$1" -ge 2 ] || die "$2 needs a value"
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case $cmd in
+post | read | wait | who) ;;
+-h | --help | help)
+	usage
+	exit 0
+	;;
+*) die "unknown command: ${cmd:-none} (use post, read, wait or who)" ;;
+esac
+
+json=0 to='' kind='' thread='' reply='' round='' as='' since='' from='' timeout=300
+while [ $# -gt 0 ]; do
+	case $1 in
+	--to) need $# "$1"; to=$2; shift ;;
+	--task | --discuss | --reply | --note)
+		[ -z "$kind" ] || die "use only one of --task, --discuss, --reply and --note"
+		case $1 in
+		--task) kind=task ;;
+		--discuss) kind=discussion ;;
+		--note) kind=note ;;
+		--reply) need $# "$1"; kind=reply; reply=$2; shift ;;
+		esac
+		;;
+	--thread) need $# "$1"; thread=$2; shift ;;
+	--since) need $# "$1"; since=$2; shift ;;
+	--round) need $# "$1"; round=$2; shift ;;
+	--as) need $# "$1"; as=$2; shift ;;
+	--from) need $# "$1"; from=$2; shift ;;
+	--timeout) need $# "$1"; timeout=$2; shift ;;
+	--json) json=1 ;;
+	-h | --help) usage; exit 0 ;;
+	--) shift; break ;;
+	-*) die "unknown option: $1" ;;
+	*) break ;;
+	esac
+	shift
+done
+
+case $round in *[!0-9]*) die "--round needs a number" ;; esac
+case $timeout in '' | *[!0-9]*) die "--timeout needs whole seconds" ;; esac
+[ "$cmd" = post ] || [ $# -eq 0 ] || die "$cmd takes no text: $1"
+[ -z "$as" ] || [ "$kind" = note ] || die "--as is only allowed with --note"
+[ "$cmd" != wait ] || [ -n "$thread" ] || die "wait needs --thread mID"
+[ -n "${REX_BLOCK:-}" ] || die "REX_BLOCK is not set; run chat from an agent's pane in Rex"
+command -v rex >/dev/null 2>&1 || die "rex is not on PATH"
+JQ=/usr/bin/jq
+[ -x "$JQ" ] || JQ=$(command -v jq) || die "jq is not installed"
+
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/rex-chat.XXXXXX") || die "can't make a temp folder"
+trap 'rm -rf "$TMP"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Runs a chat action for this pane into $TMP/out; its error becomes a chat: line.
+call() {
+	if ! rex do "$@" block="$REX_BLOCK" >"$TMP/out" 2>"$TMP/err"; then
+		msg=$(sed -e 's/^Error: //' -e 's/^chat_[a-z]*: //' "$TMP/err" | grep -m 1 .)
+		die "${msg:-rex do $1 failed}"
+	fi
+}
+
+# Prints the result: as JSON with empty lists as [] for --json, else its text.
+show() {
+	if [ "$json" = 1 ]; then
+		"$JQ" -c 'del(.text) | with_entries(if .value == {} then .value = [] else . end)' "$TMP/out"
+	else
+		"$JQ" -r "$1" "$TMP/out"
+	fi
+}
+
+case $cmd in
+post)
+	[ -n "$kind" ] || die "post needs one of --task, --discuss, --reply mID and --note"
+	if [ $# -gt 0 ]; then
+		printf '%s' "$*" >"$TMP/text"
+	elif [ ! -t 0 ]; then
+		cat >"$TMP/text"
+	else
+		die "no text: give it as arguments or on stdin"
+	fi
+	grep -q '[^[:space:]]' "$TMP/text" || die "the message is empty"
+	call chat_post kind="$kind" file="$TMP/text" ${to:+"to=$to"} ${thread:+"thread=$thread"} \
+		${reply:+"reply=$reply"} ${round:+"round=$round"} ${as:+"as=$as"}
+	show '"posted \(.id) to \(.to | if type == "array" then join(", ") else . end)"'
+	;;
+read)
+	call chat_read ${thread:+"thread=$thread"} ${since:+"since=$since"} ${round:+"round=$round"}
+	show '.text // empty'
+	;;
+who)
+	call chat_who
+	show '.text // empty'
+	;;
+wait)
+	left=$timeout cursor=
+	while :; do
+		slice=25
+		[ "$left" -ge 25 ] || slice=$left
+		call chat_wait thread="$thread" timeout="$slice" ${from:+"from=$from"} ${round:+"round=$round"} \
+			${cursor:+"since=$cursor"}
+		n=$("$JQ" '.messages | length' "$TMP/out" 2>/dev/null) || die "chat_wait gave no messages: $(head -c 200 "$TMP/out")"
+		if [ "$n" -gt 0 ]; then
+			show '.text // empty'
+			exit 0
+		fi
+		cursor=$("$JQ" -r '.cursor // empty' "$TMP/out")
+		left=$((left - slice))
+		[ "$left" -gt 0 ] || die "nothing new in $thread after ${timeout}s" 2
+	done
+	;;
+esac

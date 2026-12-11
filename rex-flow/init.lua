@@ -27,6 +27,8 @@ rex.exec.start({
 }, { detach = true, stdout = false, stderr = false })
 
 local core = dofile(base .. "core.lua")
+local W = dofile(base .. "workspaces.lua")
+local chat = dofile(base .. "chat.lua")
 local wrapper = base .. "run-wrapper.sh"
 
 -- Run IDs and temp files use math.random.
@@ -761,6 +763,249 @@ rex.action({
 			error("hub_stop: could not save run " .. id .. ": " .. tostring(stop_err or serr), 0)
 		end
 		return { id = run.id, status = run.status, layer_state = "closed" }
+	end,
+})
+
+-- The workspace chat (see chat.lua). The `chat` command passes the caller's
+-- pane as block=$REX_BLOCK: `rex do` gives actions the focused block instead.
+local function flow_dir()
+	return REX_FLOW_STATE_DIR or os.getenv("REX_FLOW_STATE_DIR") or (home .. "/.config/rex/state/rex-flow")
+end
+
+--- The caller's member, its workspace ID, the workspaces and the log path.
+local function chat_member(name, block)
+	if block == nil or block == "" then
+		error(name .. ": block is required (the chat command passes $REX_BLOCK)", 0)
+	end
+	local state = W.load(flow_dir() .. "/workspaces.json")
+	local me, ws = W.member_of(state, block)
+	if not me then
+		error(name .. ": pane " .. tostring(block) .. " isn't a chat member; run it from an agent's pane", 0)
+	end
+	return me, ws, state, chat.path(flow_dir(), ws)
+end
+
+--- The thread `id` belongs to, from the log's messages; raises when unknown.
+local function chat_thread(name, messages, id)
+	local m = chat.find(messages, id)
+	if not m then
+		error(name .. ": no message " .. tostring(id), 0)
+	end
+	return m.thread or m.id
+end
+
+--- `to` as given ("all", or names split by commas or spaces), each checked
+--- against the workspace's members.
+local function chat_recipients(state, ws, to)
+	if to == "all" then
+		return "all"
+	end
+	local known, names = {}, {}
+	for _, m in ipairs(W.members(state, ws)) do
+		known[m.name] = true
+		names[#names + 1] = m.name
+	end
+	local out = {}
+	for n in to:gmatch("[^,%s]+") do
+		if not known[n] then
+			error("chat_post: unknown recipient " .. n .. " (members: " .. table.concat(names, ", ") .. ")", 0)
+		end
+		out[#out + 1] = n
+	end
+	if #out == 0 then
+		error("chat_post: to is empty", 0)
+	end
+	return out
+end
+
+--- Wakes the rex-flow watcher; false when it can't be reached. The message is
+--- already in the log, so a missing watcher never fails a post.
+local function chat_nudge(ws)
+	local ok, done = pcall(function()
+		local r = rex.call("target.resolve", { kinds = { "client" }, queries = { "rex-flow" } })
+		local hit = r and r.results and r.results[1]
+		local client_id = hit and hit.target and hit.target.client_id
+		if not client_id then
+			return false
+		end
+		local p = rex.call("client.perform", {
+			client_id = client_id,
+			action = "chat.nudge",
+			args = { ws = ws },
+			timeout_ms = 2000,
+		})
+		return p ~= nil
+	end)
+	return ok and done == true
+end
+
+local chat_kinds = { task = true, discussion = true, reply = true, note = true }
+
+rex.action({
+	name = "chat_post",
+	title = "Chat: Post",
+	category = "Hub",
+	args = {
+		block = "string?",
+		kind = "string?",
+		to = "string?",
+		thread = "string?",
+		reply = "string?",
+		round = "number?",
+		as = "string?",
+		text = "string?",
+		file = "string?",
+	},
+	run = function(_, args)
+		args = args or {}
+		local me, ws, state, path = chat_member("chat_post", args.block)
+		local kind = args.kind
+		if not chat_kinds[kind] then
+			error("chat_post: kind must be task, discussion, reply or note", 0)
+		end
+		local from = me.name
+		if args.as and args.as ~= "" then
+			if kind ~= "note" then
+				error("chat_post: as is only allowed with a note", 0)
+			end
+			from = args.as
+		end
+		local text = args.text
+		if args.file then
+			local f, ferr = io.open(args.file, "rb")
+			if not f then
+				error("chat_post: can't read the message file: " .. tostring(ferr), 0)
+			end
+			text = f:read("*a")
+			f:close()
+		end
+		if not text or not text:find("%S") then
+			error("chat_post: the message is empty", 0)
+		end
+		text = text:gsub("%s+$", "")
+
+		local messages = chat.load(path)
+		local thread
+		if kind == "reply" then
+			thread = chat_thread("chat_post", messages, args.reply or args.thread)
+		elseif args.thread then
+			if kind == "task" then
+				error("chat_post: a task starts its own thread", 0)
+			end
+			thread = chat_thread("chat_post", messages, args.thread)
+		end
+		local to
+		if args.to and args.to ~= "" then
+			to = chat_recipients(state, ws, args.to)
+		elseif thread then
+			to = chat.participants(messages, thread, from)
+		elseif kind == "note" then
+			to = "all"
+		else
+			error("chat_post: to is required for a new " .. kind, 0)
+		end
+
+		local msg, err = chat.append(path, {
+			ts = os.time(),
+			from = from,
+			to = to,
+			thread = thread,
+			kind = kind,
+			text = text,
+			round = args.round,
+		})
+		if not msg then
+			error("chat_post: " .. tostring(err), 0)
+		end
+		return { id = msg.id, thread = msg.thread, from = from, to = to, ws = ws, nudged = chat_nudge(ws) }
+	end,
+})
+
+rex.action({
+	name = "chat_read",
+	title = "Chat: Read",
+	category = "Hub",
+	args = {
+		block = "string?",
+		thread = "string?",
+		since = "string?",
+		round = "number?",
+		to = "string?",
+	},
+	run = function(_, args)
+		args = args or {}
+		local _, ws, _, path = chat_member("chat_read", args.block)
+		local thread = args.thread and chat_thread("chat_read", chat.load(path), args.thread)
+		local got, cursor = chat.read(path, { since = args.since, thread = thread, round = args.round, to = args.to })
+		return { ws = ws, messages = got, cursor = cursor, text = chat.format(got) }
+	end,
+})
+
+-- Waits for the thread's next message from someone else. With no cursor it
+-- starts after the caller's last message in the thread, or after its first.
+-- Rex ends a `rex do` action after 30 s, so one call waits at most 25 s and
+-- returns its cursor for the next call.
+rex.action({
+	name = "chat_wait",
+	title = "Chat: Wait",
+	category = "Hub",
+	args = {
+		block = "string?",
+		thread = "string?",
+		from = "string?",
+		round = "number?",
+		since = "string?",
+		timeout = "number?",
+	},
+	run = function(_, args)
+		args = args or {}
+		local me, ws, _, path = chat_member("chat_wait", args.block)
+		if not args.thread then
+			error("chat_wait: thread is required", 0)
+		end
+		local messages = chat.load(path)
+		local thread = chat_thread("chat_wait", messages, args.thread)
+		local since = args.since
+		if not since then
+			since = thread
+			for _, m in ipairs(messages) do
+				if m.thread == thread and m.from == me.name then
+					since = m.id
+				end
+			end
+		end
+		local deadline = os.time() + math.max(0, math.min(args.timeout or 25, 25))
+		while true do
+			local got, cursor = chat.read(path, {
+				since = since,
+				thread = thread,
+				round = args.round,
+				from = args.from,
+				not_from = me.name,
+			})
+			since = cursor
+			if #got > 0 or os.time() >= deadline then
+				return { ws = ws, thread = thread, messages = got, cursor = since, text = chat.format(got) }
+			end
+			chat.sleep(1)
+		end
+	end,
+})
+
+rex.action({
+	name = "chat_who",
+	title = "Chat: Members",
+	category = "Hub",
+	args = { block = "string?" },
+	run = function(_, args)
+		args = args or {}
+		local me, ws, state = chat_member("chat_who", args.block)
+		local members, lines = W.members(state, ws), {}
+		for _, m in ipairs(members) do
+			local line = string.format("%-12s %-9s %s", m.name, m.agent or "?", m.role or ""):gsub("%s+$", "")
+			lines[#lines + 1] = m.name == me.name and line .. " (you)" or line
+		end
+		return { ws = ws, me = me.name, members = members, text = table.concat(lines, "\n") }
 	end,
 })
 

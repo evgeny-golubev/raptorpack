@@ -334,22 +334,22 @@
 
 **Depends on:** Task 12
 
-- [ ] in `chat.lua`:
+- [x] in `chat.lua`:
   - append under a lock (fail after 5 s), with the next id read from the log's last line;
   - read with a cursor and filters for thread, round and recipient;
   - default a reply's `to` to the thread's other participants;
   - skip and log a bad line;
   - delete logs of workspaces gone for 7 days
-- [ ] register the `chat_post`, `chat_read`, `chat_wait` (at most 25 s, returning a cursor) and `chat_who` actions. `chat_post` nudges the watcher.
-- [ ] add the `rex-flow/chat` command:
+- [x] register the `chat_post`, `chat_read`, `chat_wait` (at most 25 s, returning a cursor) and `chat_who` actions. `chat_post` nudges the watcher.
+- [x] add the `rex-flow/chat` command:
   - `post`, `read`, `wait` (looping slices up to `--timeout`) and `who`, with `--json`, and `--as` only with `--note`;
   - the sender comes from `$REX_BLOCK`;
   - long text goes through a temp file that is removed afterwards;
   - errors print a `chat:` line and exit non-zero.
-- [ ] write tests:
+- [x] write tests:
   - `rex-flow/test.lua`: ids, cursors, filters, reply routing, lock contention, bad lines and pruning;
   - `test-chat.sh` with a fake `rex`: stdin, missing `$REX_BLOCK`, an unknown recipient, empty text, `--as` refused without `--note`, `wait` across slices
-- [ ] run tests - must pass
+- [x] run tests - must pass
 
 ### Task 14: Adapter idle and resume signals
 
