@@ -349,11 +349,12 @@ return function(U)
 		return args, done
 	end
 
-	--- Whether a copy ends with an answer that calls no tools.
-	local function answered(path)
+	--- Whether a copy's last message ends the turn: true for an answer that
+	--- calls no tools, false for any other message, nil when it has none.
+	local function turn_ended(path)
 		local f = path and io.open(path, "rb")
 		if not f then
-			return false
+			return nil
 		end
 		local last
 		for line in f:lines() do
@@ -363,7 +364,10 @@ return function(U)
 		end
 		f:close()
 		local ok, r = pcall(rex.json.decode, last or "")
-		if not (ok and type(r) == "table" and r.role == "assistant") then
+		if not (ok and type(r) == "table") then
+			return nil
+		end
+		if r.role ~= "assistant" then
 			return false
 		end
 		if type(r.content) == "string" then
@@ -377,6 +381,15 @@ return function(U)
 			text = text or (type(part) == "table" and part.type == "text" and tostring(part.text or ""):find("%S") ~= nil)
 		end
 		return text
+	end
+
+	--- Whether the last turn has ended, from the end of the chat's copy.
+	function M.idle(sess)
+		return turn_ended(sess.transcript)
+	end
+
+	function M.resume_argv(sess)
+		return sess.id and { "cursor-agent", "--resume", sess.id } or nil
 	end
 
 	--- The subagents a chat started: chats in its folder whose meta names it
@@ -398,7 +411,7 @@ return function(U)
 			if info and info.parentAgentId == sess.id then
 				local args, finished = task_call(sess.transcript, tostring(info.toolCallId or ""))
 				local transcript = done[id] and (M.state_dir() .. "/" .. id .. ".jsonl") or M.sync(id, d, m.latestRootBlobId)
-				finished = finished or answered(transcript)
+				finished = finished or turn_ended(transcript) == true
 				out[#out + 1] = {
 					id = id,
 					transcript = transcript,

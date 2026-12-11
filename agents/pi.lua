@@ -53,24 +53,33 @@ return function(U)
 		return M.by_mtime(r and r.ok and r.stdout or "")
 	end
 
-	--- The model and thinking level of the latest records of a transcript.
-	function M.model(path)
-		local f = io.open(path, "rb")
+	--- The end of a transcript, or nil when it can't be read.
+	local function tail(path, bytes)
+		local f = path and io.open(path, "rb")
 		if not f then
 			return nil
 		end
 		local size = f:seek("end")
-		f:seek("set", math.max(0, size - 262144))
-		local tail = f:read("*a") or ""
+		f:seek("set", math.max(0, size - bytes))
+		local text = f:read("*a") or ""
 		f:close()
+		return text
+	end
+
+	--- The model and thinking level of the latest records of a transcript.
+	function M.model(path)
+		local text = tail(path, 262144)
+		if not text then
+			return nil
+		end
 		local model, effort
-		for m in tail:gmatch('"modelId":"([^"]+)"') do
+		for m in text:gmatch('"modelId":"([^"]+)"') do
 			model = m
 		end
-		for m in tail:gmatch('"role":"assistant".-"model":"([^"]+)"') do
+		for m in text:gmatch('"role":"assistant".-"model":"([^"]+)"') do
 			model = m
 		end
-		for e in tail:gmatch('"thinkingLevel":"([^"]+)"') do
+		for e in text:gmatch('"thinkingLevel":"([^"]+)"') do
 			effort = e
 		end
 		return model, effort
@@ -94,6 +103,10 @@ return function(U)
 				path = first.path
 			end
 		end
+		local working = status.working
+		if type(working) ~= "boolean" then
+			working = nil
+		end
 		local sess
 		local f = path and io.open(path, "rb")
 		if f then
@@ -105,7 +118,7 @@ return function(U)
 			local m = type(status.model) == "table" and status.model or {}
 			sess = { id = meta.id or U.basename(path):gsub("%.jsonl$", ""), pid = pane.pid, transcript = path,
 				cwd = status.cwd or meta.cwd or pane.cwd, model = m.id or model, model_label = m.name or m.id or model,
-				effort = status.thinkingLevel or effort, working = status.working == true or nil,
+				effort = status.thinkingLevel or effort, working = working,
 				status = { window = tonumber(m.contextWindow), limits = {} }, started = started }
 		end
 		U.expire(cache, now, M.cache_ttl)
@@ -113,18 +126,40 @@ return function(U)
 		return sess
 	end
 
+	--- Whether the last turn has ended: what the extension recorded, else
+	--- the last message in the transcript is an answer that called no tools.
+	--- Nil when neither is known.
+	function M.idle(sess)
+		if sess.working ~= nil then
+			return not sess.working
+		end
+		local last
+		for line in (tail(sess.transcript, 65536) or ""):gmatch("[^\n]+") do
+			if line:find('"type":"message"', 1, true) then
+				local ok, r = pcall(rex.json.decode, line)
+				if ok and type(r) == "table" and r.type == "message" and type(r.message) == "table" then
+					last = r.message
+				end
+			end
+		end
+		if not last then
+			return nil
+		end
+		return last.role == "assistant" and last.stopReason ~= nil and last.stopReason ~= "toolUse"
+	end
+
+	function M.resume_argv(sess)
+		return sess.transcript and { "pi", "--session", sess.transcript } or nil
+	end
+
 	--- Whether a subagent's transcript ends with the model's last answer.
 	function M.finished(path)
-		local f = io.open(path, "rb")
-		if not f then
+		local text = tail(path, 65536)
+		if not text then
 			return false
 		end
-		local size = f:seek("end")
-		f:seek("set", math.max(0, size - 65536))
-		local tail = f:read("*a") or ""
-		f:close()
 		local last
-		for reason in tail:gmatch('"stopReason":"(%a+)"') do
+		for reason in text:gmatch('"stopReason":"(%a+)"') do
 			last = reason
 		end
 		return last ~= nil and last ~= "toolUse"

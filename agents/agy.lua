@@ -58,18 +58,27 @@ return function(U)
 		end
 	end
 
-	--- The model of the latest model step, from the end of a transcript.
-	function M.model(path)
-		local f = io.open(path, "rb")
+	--- The end of a transcript, or nil when it can't be read.
+	local function tail(path)
+		local f = path and io.open(path, "rb")
 		if not f then
 			return nil
 		end
 		local size = f:seek("end")
 		f:seek("set", math.max(0, size - 65536))
-		local tail = f:read("*a") or ""
+		local text = f:read("*a") or ""
 		f:close()
+		return text
+	end
+
+	--- The model of the latest model step, from the end of a transcript.
+	function M.model(path)
+		local text = tail(path)
+		if not text then
+			return nil
+		end
 		local model
-		for m in tail:gmatch('"model":"([^"]+)"') do
+		for m in text:gmatch('"model":"([^"]+)"') do
 			model = m
 		end
 		return model
@@ -185,6 +194,28 @@ return function(U)
 		U.expire(cache, now, M.cache_ttl)
 		cache[key] = { at = now, sess = sess }
 		return sess
+	end
+
+	--- Whether the last turn has ended: the last step is a model reply that
+	--- calls no tools. A question to the user is a call in flight, as typed
+	--- input would answer it. Nil when the end of the transcript has no step.
+	function M.idle(sess)
+		local last
+		for line in (tail(sess.transcript) or ""):gmatch("[^\n]+") do
+			local ok, r = pcall(rex.json.decode, line)
+			local t = ok and type(r) == "table" and r.type
+			if t == "USER_INPUT" or t == "PLANNER_RESPONSE" or t == "GENERIC" then
+				last = r
+			end
+		end
+		if not last then
+			return nil
+		end
+		return last.type == "PLANNER_RESPONSE" and not (type(last.tool_calls) == "table" and #last.tool_calls > 0)
+	end
+
+	function M.resume_argv(sess)
+		return sess.id and { "agy", "--conversation", sess.id } or nil
 	end
 
 	function M.subagents(sess)

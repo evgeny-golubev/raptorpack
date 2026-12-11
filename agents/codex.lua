@@ -166,8 +166,8 @@ return function(U)
 		return out
 	end
 
-	--- The last rate_limits in the end of a rollout, or nil.
-	function M.last_rate_limits(path)
+	--- The end of a rollout, or nil when it can't be read.
+	local function tail(path)
 		local f = path and io.open(path, "rb")
 		if not f then
 			return nil
@@ -176,6 +176,15 @@ return function(U)
 		f:seek("set", math.max(0, size - 262144))
 		local text = f:read("*a") or ""
 		f:close()
+		return text
+	end
+
+	--- The last rate_limits in the end of a rollout, or nil.
+	function M.last_rate_limits(path)
+		local text = tail(path)
+		if not text then
+			return nil
+		end
 		local last
 		local pos = 1
 		while true do
@@ -249,6 +258,24 @@ return function(U)
 		U.expire(cache, now, M.cache_ttl)
 		cache[key] = { at = now, sess = sess }
 		return sess
+	end
+
+	--- Whether the last turn has ended, from the last task event in the end
+	--- of the rollout; nil when there's none.
+	function M.idle(sess)
+		local idle
+		for t in (tail(sess.transcript) or ""):gmatch('"type":"([%w_]+)"') do
+			if t == "task_started" then
+				idle = false
+			elseif t == "task_complete" or t == "turn_aborted" then
+				idle = true
+			end
+		end
+		return idle
+	end
+
+	function M.resume_argv(sess)
+		return sess.id and { "codex", "resume", sess.id } or nil
 	end
 
 	--- The threads this one spawned, oldest first, looked up again after a

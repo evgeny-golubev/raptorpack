@@ -364,10 +364,10 @@
 
 **Depends on:** none
 
-- [ ] add `M.idle(sess)` to each adapter: `true` when the last turn has ended, `false` while a turn runs, `nil` when unknown. Build it from what each transcript already gives (final message, turn end, tool calls in flight).
-- [ ] add `M.resume_argv(sess)`: `claude --resume <id>`, `codex resume <id>`, `agy --conversation <id>`, `pi --session <transcript>`, `opencode --session <id>`, `cursor-agent --resume <id>`. It returns nil when there's no id.
-- [ ] write tests per adapter with fixtures: idle, busy and unknown, and the resume argv
-- [ ] run tests - must pass
+- [x] add `M.idle(sess)` to each adapter: `true` when the last turn has ended, `false` while a turn runs, `nil` when unknown. Build it from what each transcript already gives (final message, turn end, tool calls in flight).
+- [x] add `M.resume_argv(sess)`: `claude --resume <id>`, `codex resume <id>`, `agy --conversation <id>`, `pi --session <transcript>`, `opencode --session <id>`, `cursor-agent --resume <id>`. It returns nil when there's no id.
+- [x] write tests per adapter with fixtures: idle, busy and unknown, and the resume argv
+- [x] run tests - must pass
 
 ### Task 15: Push delivery
 

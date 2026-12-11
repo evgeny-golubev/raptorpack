@@ -87,11 +87,30 @@ return function(U)
 			name = row.title,
 			started = started,
 			working = busy > idle,
+			busy_at = busy,
+			idle_at = idle,
 			model = model.id,
 			model_label = model.id,
 			effort = model.variant,
 			status = { window = M.window(model.providerID, model.id), limits = {} },
 		}
+	end
+
+	--- Whether the last turn has ended: the session went idle after its last
+	--- busy spell. Nil for a session never busy or idle.
+	function M.idle(sess)
+		local busy, idle = sess.busy_at or 0, sess.idle_at or 0
+		if busy > idle then
+			return false
+		end
+		if idle > 0 then
+			return true
+		end
+		return nil
+	end
+
+	function M.resume_argv(sess)
+		return sess.id and { "opencode", "--session", sess.id } or nil
 	end
 
 	local cache = {}

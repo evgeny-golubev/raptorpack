@@ -97,11 +97,22 @@ return function(U)
 			name = sl.session_name or s.name,
 			started = tonumber(s.startedAt) and s.startedAt / 1000 or nil,
 			working = s.status == "busy",
+			state = s.status,
 			model = model.id or model.display_name,
 			model_label = model.display_name,
 			effort = type(sl.effort) == "table" and sl.effort.level or nil,
 			status = M.status(sl),
 		}
+	end
+
+	--- Whether the last turn has ended, from the status Claude Code keeps in
+	--- its session file; nil for any other status.
+	function M.idle(sess)
+		return ({ idle = true, busy = false })[sess.state]
+	end
+
+	function M.resume_argv(sess)
+		return sess.id and { "claude", "--resume", sess.id } or nil
 	end
 
 	--- The session's subagents, from the folder beside its transcript. A

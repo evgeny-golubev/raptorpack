@@ -569,6 +569,88 @@ local ok, err = pcall(function()
 	cursor.cache_ttl = 3
 	U.home = real_home
 
+	-- Idle: true once the last turn ended, false while one runs, nil when
+	-- unknown; and the command that resumes a session.
+	U.home = tmp
+	local function idle(adapter, sess)
+		return tostring(adapter.idle(sess))
+	end
+	local function argv(adapter, sess)
+		local a = adapter.resume_argv(sess)
+		return a and table.concat(a, " ") or "nil"
+	end
+	write(config .. "/sessions/44.json", rex.json.encode({ sessionId = "sid", cwd = "/src/app", status = "idle" }))
+	equal(idle(claude, claude.session({ pid = 42 })), "false", "claude busy")
+	equal(idle(claude, claude.session({ pid = 44 })), "true", "claude idle")
+	equal(idle(claude, { id = "sid" }), "nil", "claude with no status")
+	equal(argv(claude, cs), "claude --resume sid", "claude resume")
+
+	local function rollout_of(name, events)
+		local path = tmp .. "/" .. name .. ".jsonl"
+		local lines = {}
+		for _, t in ipairs(events) do
+			lines[#lines + 1] = '{"type":"event_msg","payload":{"type":"' .. t .. '"}}'
+		end
+		put(path, table.concat(lines, "\n") .. "\n")
+		return { id = "t1", transcript = path }
+	end
+	equal(idle(codex, { transcript = rollout }), "true", "codex after task_complete")
+	equal(idle(codex, rollout_of("started", { "task_complete", "task_started", "agent_message" })), "false", "codex in a turn")
+	equal(idle(codex, rollout_of("aborted", { "task_started", "turn_aborted" })), "true", "codex after an interrupt")
+	equal(idle(codex, rollout_of("none", { "agent_message" })), "nil", "codex with no task event")
+	equal(idle(codex, { transcript = tmp .. "/none.jsonl" }), "nil", "codex with no rollout")
+	equal(argv(codex, { id = "t1" }), "codex resume t1", "codex resume")
+
+	local function steps(name, text)
+		put(tmp .. "/agy-" .. name .. ".jsonl", text)
+		return { id = "conv-1", transcript = tmp .. "/agy-" .. name .. ".jsonl" }
+	end
+	equal(idle(agy, steps("answered", '{"type":"USER_INPUT"}\n{"type":"PLANNER_RESPONSE","content":"Done"}\n{"type":"CHECKPOINT"}\n')), "true",
+		"agy after a reply without tools")
+	equal(idle(agy, steps("tool", '{"type":"USER_INPUT"}\n{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"view_file"}]}\n')), "false",
+		"agy calling a tool")
+	equal(idle(agy, steps("result", '{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"x"}]}\n{"type":"GENERIC"}\n')), "false", "agy after a tool result")
+	equal(idle(agy, steps("asked", '{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"ask_question"}]}\n')), "false", "agy asking the user")
+	equal(idle(agy, steps("prompt", '{"type":"USER_INPUT"}\n')), "false", "agy after a prompt")
+	equal(idle(agy, steps("empty", "")), "nil", "agy with no step")
+	equal(argv(agy, { id = "conv-1" }), "agy --conversation conv-1", "agy resume")
+
+	local function messages_of(name, records)
+		put(tmp .. "/pi-" .. name .. ".jsonl", '{"type":"session","id":"p"}\n' .. table.concat(records, "\n") .. "\n")
+		return { id = "p", transcript = tmp .. "/pi-" .. name .. ".jsonl" }
+	end
+	local answer = '{"type":"message","message":{"role":"assistant","content":[],"stopReason":"stop"}}'
+	equal(idle(pi, { working = true, transcript = main }), "false", "pi working by the extension")
+	equal(idle(pi, { working = false }), "true", "pi idle by the extension")
+	equal(idle(pi, messages_of("answered", { answer, '{"type":"model_change","modelId":"m-3"}' })), "true", "pi after an answer")
+	equal(idle(pi, messages_of("prompt", { answer, '{"type":"message","message":{"role":"user","content":[]}}' })), "false", "pi after a prompt")
+	put(pi.home() .. "/state/rex/64.json", rex.json.encode({ sessionFile = tmp .. "/pi-prompt.jsonl", working = false }))
+	equal(idle(pi, pi.session({ pid = 64, cwd = "/src/pi" })), "true", "pi idle as the extension recorded")
+	equal(idle(pi, messages_of("tool", { '{"type":"message","message":{"role":"assistant","content":[],"stopReason":"toolUse"}}' })), "false",
+		"pi calling a tool")
+	equal(idle(pi, messages_of("empty", {})), "nil", "pi with no message")
+	equal(argv(pi, { id = "p", transcript = "/s/a b.jsonl" }), "pi --session /s/a b.jsonl", "pi resumes its transcript")
+	equal(argv(pi, { id = "p" }), "nil", "pi without a transcript")
+
+	equal(idle(opencode, os_), "true", "opencode idle after its busy spell")
+	equal(idle(opencode, { busy_at = 9, idle_at = 5 }), "false", "opencode busy")
+	equal(idle(opencode, { busy_at = 0, idle_at = 0 }), "nil", "opencode never busy or idle")
+	equal(argv(opencode, { id = "ses_1" }), "opencode --session ses_1", "opencode resume")
+
+	local function copy(name, lines)
+		put(tmp .. "/cu-" .. name .. ".jsonl", table.concat(lines, "\n") .. "\n")
+		return { id = "c1", transcript = tmp .. "/cu-" .. name .. ".jsonl" }
+	end
+	equal(idle(cursor, copy("answered", { '{"role":"user","content":"go"}', '{"role":"assistant","content":[{"type":"text","text":"Done"}]}' })),
+		"true", "cursor after an answer")
+	equal(idle(cursor, copy("tool", { '{"role":"assistant","content":[{"type":"tool-call","toolCallId":"x"}]}' })), "false", "cursor calling a tool")
+	equal(idle(cursor, copy("result", { '{"role":"tool","content":[]}' })), "false", "cursor after a tool result")
+	equal(idle(cursor, copy("prompt", { '{"role":"user","content":"go"}' })), "false", "cursor after a prompt")
+	equal(idle(cursor, { transcript = tmp .. "/cu-none.jsonl" }), "nil", "cursor with no copy")
+	equal(argv(cursor, { id = "c1" }), "cursor-agent --resume c1", "cursor resume")
+	equal(argv(cursor, {}), "nil", "no id, no resume")
+	U.home = real_home
+
 	-- Cached lookups past their time are dropped, not kept for good.
 	local cached = { old = { at = 90 }, edge = { at = 95 }, fresh = { at = 99 } }
 	U.expire(cached, 100, 5)
