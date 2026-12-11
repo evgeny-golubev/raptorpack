@@ -162,7 +162,7 @@ end
 rex.action({
 	name = "rex_sidecar_auto_show",
 	title = "Sidecar Pane Auto-Show",
-	description = "Turns on or off opening a sidecar pane beside every new coding agent.",
+	description = "Turns on or off opening a sidecar pane in every tab with a coding agent.",
 	category = "Claude Code",
 	args = { on = "boolean?" },
 	run = function(ctx, args)

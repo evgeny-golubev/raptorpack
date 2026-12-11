@@ -15,10 +15,6 @@ local W = {}
 
 local gone_for = 7 * 24 * 3600
 
-local function encode(value)
-	return rex.json.encode(value)
-end
-
 function W.empty()
 	return { workspaces = {} }
 end
@@ -38,17 +34,14 @@ function W.load(path)
 	return value
 end
 
-local saves = 0
-
 --- Writes the state through a temp file in the same folder and a rename.
 function W.save(path, state)
-	saves = saves + 1
-	local tmp = string.format("%s.%d.%d.%d.tmp", path, os.time(), math.random(1, 1000000000), saves)
+	local tmp = path .. ".tmp"
 	local f, err = io.open(tmp, "w")
 	if not f then
 		return nil, err
 	end
-	f:write(encode(state))
+	f:write(rex.json.encode(state))
 	f:close()
 	local ok, rerr = os.rename(tmp, path)
 	if not ok then
