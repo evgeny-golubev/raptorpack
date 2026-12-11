@@ -46,12 +46,15 @@ function W.save(path, state)
 	if not f then
 		return nil, err
 	end
-	f:write(rex.json.encode(state))
-	f:close()
-	local ok, rerr = os.rename(tmp, path)
-	if not ok then
+	local wrote, werr = f:write(rex.json.encode(state))
+	local closed, cerr = f:close()
+	local renamed, rerr = true, nil
+	if wrote and closed then
+		renamed, rerr = os.rename(tmp, path)
+	end
+	if not (wrote and closed and renamed) then
 		os.remove(tmp)
-		return nil, rerr
+		return nil, werr or cerr or rerr
 	end
 	return true
 end

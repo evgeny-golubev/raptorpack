@@ -58,8 +58,13 @@ local function write_heartbeat()
 		rex.log("warn", "rex-flow: writing the heartbeat: " .. tostring(err))
 		return
 	end
-	f:write(rex.json.encode({ pid = pid, at = os.time(), instance_id = instance_id }))
-	f:close()
+	local wrote, werr = f:write(rex.json.encode({ pid = pid, at = os.time(), instance_id = instance_id }))
+	local closed, cerr = f:close()
+	if not (wrote and closed) then
+		os.remove(tmp)
+		rex.log("warn", "rex-flow: writing the heartbeat: " .. tostring(werr or cerr))
+		return
+	end
 	os.rename(tmp, heartbeat_path)
 end
 
@@ -80,6 +85,13 @@ local function heartbeat()
 end
 heartbeat()
 
+local function save_acks(path, acks)
+	local ok, err = P.save_acks(path, acks)
+	if not ok then
+		rex.log("warn", "rex-flow: writing acks: " .. tostring(err))
+	end
+end
+
 local state = W.load(workspaces_path)
 local written = rex.json.encode(state)
 
@@ -91,7 +103,7 @@ local function join(ws_id)
 	local path = P.acks_path(state_dir, ws_id)
 	local acks = P.load_acks(path)
 	if #members > 0 and P.join(acks, members, messages[#messages] and chat.num(messages[#messages].id) or 0) then
-		P.save_acks(path, acks)
+		save_acks(path, acks)
 	end
 	return members, messages, acks, path
 end
@@ -202,7 +214,7 @@ local function deliver_ws(ws_id, ws, views, now)
 					acks = P.load_acks(acks_path)
 					acks[member.name] = acks[member.name] or { joined = 0 }
 					acks[member.name].acked = chat.num(m.id)
-					P.save_acks(acks_path, acks)
+					save_acks(acks_path, acks)
 				else
 					rex.log("warn", "rex-flow: pushing " .. m.id .. " to " .. member.name .. ": " .. tostring(err))
 				end
@@ -584,7 +596,7 @@ local function hub_join(a)
 			local n = chat.num(msg.id)
 			acks[m.name] = acks[m.name] or { joined = n, acked = 0 }
 			acks[m.name].acked = math.max(acks[m.name].acked or 0, n)
-			P.save_acks(path, acks)
+			save_acks(path, acks)
 		else
 			rex.log("warn", "rex-flow: posting " .. m.name .. "'s task: " .. tostring(err))
 		end

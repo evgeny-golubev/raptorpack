@@ -2149,6 +2149,38 @@ f:close()
 equal(next(WS.load(wsfile).workspaces), nil, "a corrupt file reads as empty")
 equal(next(WS.load(wsdir .. "/missing.json").workspaces), nil, "a missing file reads as empty")
 
+--- Runs `fn` with every file opened for writing failing to write, as on a full disk.
+local function disk_full(fn)
+	local open = io.open
+	io.open = function(path, mode)
+		local file, err = open(path, mode)
+		if not file or mode ~= "w" then
+			return file, err
+		end
+		return {
+			write = function()
+				return nil, "No space left on device"
+			end,
+			close = function()
+				return file:close()
+			end,
+		}
+	end
+	local ok, err = pcall(fn)
+	io.open = open
+	if not ok then
+		error(err, 0)
+	end
+end
+equal(WS.save(wsfile, st), true, "saved again")
+disk_full(function()
+	local ok, err = WS.save(wsfile, WS.empty())
+	equal(ok, nil, "a failed write isn't saved")
+	equal(err, "No space left on device", "and says why")
+end)
+equal(WS.load(wsfile).workspaces[x].window_id, "v1", "the good file is kept")
+equal(rex.exec({ "/bin/ls", wsdir }, { timeout = 5 }).stdout, "workspaces.json\n", "and the temp file removed")
+
 -- The watcher registers tabs and agent panes at start and on pane events.
 REX_FLOW_STATE_DIR = tmp .. "/flow-ws"
 local claude_proc = { foreground = { argv0 = "claude", pid = 7, cwd = "/a" } }
@@ -2420,6 +2452,10 @@ equal(read_json(acks_file)["claude-2"].joined, 4, "which joins again at the last
 local a = read_json(acks_file)
 a["claude-2"] = { joined = 0, acked = 1 }
 P.save_acks(acks_file, a)
+disk_full(function()
+	equal(P.save_acks(acks_file, {}), nil, "a failed acks write isn't saved")
+end)
+equal(read_json(acks_file)["claude-2"].acked, 1, "the good acks file is kept")
 w = load_watcher(nil, world)
 equal(typed(), "b2:m4 b2:enter", "after a restart only the unacked message is pushed")
 equal(acked("claude-2"), 4, "and acked")

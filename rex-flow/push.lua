@@ -44,9 +44,17 @@ function P.save_acks(path, acks)
 	if not f then
 		return nil, err
 	end
-	f:write(rex.json.encode(acks))
-	f:close()
-	return os.rename(tmp, path)
+	local wrote, werr = f:write(rex.json.encode(acks))
+	local closed, cerr = f:close()
+	local renamed, rerr = true, nil
+	if wrote and closed then
+		renamed, rerr = os.rename(tmp, path)
+	end
+	if not (wrote and closed and renamed) then
+		os.remove(tmp)
+		return nil, werr or cerr or rerr
+	end
+	return true
 end
 
 --- Gives members seen for the first time an ack entry at the log's last id
