@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests for scripts/review-with.sh with fake rex and agent CLIs on PATH.
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016,SC2034
 set -u
 
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/scripts/review-with.sh"
@@ -410,6 +410,16 @@ export REX_BLOCK=block:1
 printf '1. `MAJOR` b.go:2 — slow — cache it\n' >"$T/state/hub-out"
 run_case auto
 check "markdown-decorated Hub findings are accepted" '[ $RC -eq 0 ] && out_has "MAJOR"'
+
+PLUGIN=$(dirname "$(dirname "$SCRIPT")")
+ROOT=$(cd "$PLUGIN/../.." && pwd)
+reset
+RC=0
+: >"$T/state/stdout"
+: >"$T/state/stderr"
+check "the rex-hub skill ships in rex-flow" '[ -f "$PLUGIN/skills/rex-hub/SKILL.md" ]'
+check "nothing refers to the old rex-hub plugin" \
+	'! grep -rn --exclude=test.sh "plugins/rex-hub" "$ROOT/.claude-plugin" "$ROOT/plugins" "$ROOT/README.md"'
 
 [ "$FAILED" -eq 0 ] || { echo "some tests failed"; exit 1; }
 echo "all tests passed"

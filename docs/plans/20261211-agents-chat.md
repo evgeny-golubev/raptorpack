@@ -208,11 +208,11 @@
 
 **Depends on:** Task 4
 
-- [ ] move the skill, and change its `extensions.rex-hub` text to `extensions.rex-flow`
-- [ ] remove `plugins/rex-hub` from the marketplace, and bump the rex-flow plugin's minor version
-- [ ] update the live links to `plugins/rex-hub` in `README.md` (lines 125, 229 and 419) and `plugins/rex-flow/README.md`
-- [ ] add a test to `plugins/rex-flow/test.sh`: `skills/rex-hub/SKILL.md` exists, and nothing in `.claude-plugin/`, `plugins/` (except `test.sh`) or the two READMEs refers to `plugins/rex-hub`
-- [ ] run tests - must pass
+- [x] move the skill, and change its `extensions.rex-hub` text to `extensions.rex-flow`
+- [x] remove `plugins/rex-hub` from the marketplace, and bump the rex-flow plugin's minor version
+- [x] update the live links to `plugins/rex-hub` in `README.md` (lines 125, 229 and 419) and `plugins/rex-flow/README.md`
+- [x] add a test to `plugins/rex-flow/test.sh`: `skills/rex-hub/SKILL.md` exists, and nothing in `.claude-plugin/`, `plugins/` (except `test.sh`) or the two READMEs refers to `plugins/rex-hub`
+- [x] run tests - must pass
 
 ### Task 6: The rex-flow Dashboard float
 

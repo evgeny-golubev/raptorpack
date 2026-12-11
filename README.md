@@ -122,7 +122,7 @@ When you ask your agent to consult or hand work to another agent ("ask codex
 to review this"), it starts that agent through [rex-hub](#rex-hub) and reads
 its answer. Its own subagents still run the usual way. It needs the rex-hub
 extension in `init.lua`, and also works in `agy`.
-[Details →](plugins/rex-hub/README.md)
+[Details →](plugins/rex-flow/README.md#rex-hub)
 
 ### rex-flow
 
@@ -220,13 +220,12 @@ Quick commands for the three optional setups:
 ```sh
 claude plugin marketplace add evgeny-golubev/rex-extensions
 claude plugin install rex-sidecar-task-list@rex-extensions
-claude plugin install rex-hub@rex-extensions
 claude plugin install rex-flow@rex-extensions
 claude plugin install rex-skill-eval@rex-extensions
 ```
 
 Then restart Claude Code, or run `/reload-plugins` in it. For `agy`, link the
-rex-hub skill [as its README shows](plugins/rex-hub/README.md#antigravity-cli-agy).
+rex-hub skill [as its README shows](plugins/rex-flow/README.md#rex-hub).
 
 ## Update
 
@@ -247,7 +246,6 @@ Skills:
 ```sh
 claude plugin marketplace update rex-extensions
 claude plugin update rex-sidecar-task-list@rex-extensions
-claude plugin update rex-hub@rex-extensions
 claude plugin update rex-flow@rex-extensions
 claude plugin update rex-skill-eval@rex-extensions
 ```
@@ -416,8 +414,7 @@ rex-crab-pond/                    extension
 rex-resume/                       extension
 rex-hub/                          extension
 plugins/rex-sidecar-task-list/    skills, as a plugin
-plugins/rex-hub/                  skill, as a plugin
-plugins/rex-flow/                 skills, agents and scripts, as a plugin
+plugins/rex-flow/                 skills (rex-hub too), agents and scripts, as a plugin
 plugins/rex-skill-eval/           prompt hook, as a plugin
 tools/                            the Lua concat checker, for contributors
 docs/                             pictures

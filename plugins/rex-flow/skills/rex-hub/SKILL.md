@@ -105,4 +105,4 @@ Do not leave finished interactive Hub agents open unless the user asks to keep t
 
 - When a run returns before it ends (`wait=false`, `mode=interactive`, or `status: running` after the 25-second wait), tell the user the delegated agent and run ID in one short line (e.g., *"Started `codex` via Rex Hub (`codex-...`) in a minimized float — click it in Session → HUB to watch or steer."*).
 - The first interactive `claude` or `cursor` run in a new folder stops on the agent's folder-trust question. Tell the user to open the float and answer it once.
-- If `hub_run` fails because `hub_run` is not registered, tell the user that `require("extensions.rex-hub")` needs to be enabled in `~/.config/rex/init.lua` and `rex config reload` run.
+- If `hub_run` fails because `hub_run` is not registered, tell the user that `require("extensions.rex-flow")` needs to be enabled in `~/.config/rex/init.lua` and `rex config reload` run.

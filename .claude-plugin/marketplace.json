@@ -11,11 +11,6 @@
       "description": "Set up the rex-sidecar Google Tasks or Reminders tab step by step, and keep its task lists in step with the work done in a Claude Code session"
     },
     {
-      "name": "rex-hub",
-      "source": "./plugins/rex-hub",
-      "description": "Delegate tasks to other coding agents (Claude, Codex, agy, Pi, OpenCode, Cursor as cursor-agent) in minimized Rex floating panes with Session tab controls"
-    },
-    {
       "name": "rex-flow",
       "source": "./plugins/rex-flow",
       "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through Rex Hub"

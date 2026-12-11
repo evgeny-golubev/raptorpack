@@ -14,6 +14,7 @@ pane you can watch, and optionally to a second agent for a third opinion.
 | [review-pr](#review-pr) | `/rex-flow:review-pr <PR or issue> [quick]` | Reviews a PR or reads an issue, and drafts a comment in your voice |
 | [release](#release) | `/rex-flow:release [patch\|minor\|major\|vX.Y.Z]` | Writes the changelog entry and publishes a GitHub release after you confirm |
 | [council](#council) | `/rex-flow:council <question>` | Debates a question with the external agents for up to 3 rounds, then gives one conclusion |
+| [rex-hub](#rex-hub) | `/rex-flow:rex-hub <task>` | Runs another coding agent in a minimized Rex Hub pane instead of a blind shell command |
 
 Claude also picks a skill by itself when your request fits, such as "let's
 brainstorm", "execute the plan", "review pr 123" or "ask the council".
@@ -28,9 +29,10 @@ claude plugin install rex-flow@rex-extensions
 Restart Claude Code or run `/reload-plugins`, then ask Claude
 "brainstorm <your idea>".
 
-Version 0.1.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
+Version 0.2.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
 agent. review-pr and release need [`gh`](https://cli.github.com), signed in.
-Hub reviews need Rex with the [rex-hub](../../rex-hub/README.md) extension.
+Hub reviews and the rex-hub skill need Rex with the
+[rex-flow](../../rex-flow/README.md) extension.
 
 **On this page:** [Install](#install) · [Settings](#settings) ·
 [Skills](#skills) · [External reviews](#external-reviews) ·
@@ -186,6 +188,21 @@ trust yet stops on that agent's folder-trust question. Open its session in
 don't tell Rex they wait, so for them the round waits the full timeout
 before Claude reads the screen and tells you.
 
+### rex-hub
+
+When you ask Claude to consult or hand work to another agent ("ask codex to
+review this"), it starts that agent through Rex Hub (`rex do hub_run`,
+`hub_send`, `hub_read`, `hub_stop`) and reads its answer. Its own subagents
+still run the usual way. It needs the rex-flow extension in `init.lua`.
+
+For the [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)
+(`agy`), link the skill folder:
+
+```sh
+mkdir -p ~/.gemini/config/skills
+ln -s ~/.config/rex/extensions/plugins/rex-flow/skills/rex-hub ~/.gemini/config/skills/rex-hub
+```
+
 ## External reviews
 
 Every review skill reaches the reviewer through one script,
@@ -280,7 +297,7 @@ allowed to write their one answer file in the council's `/tmp` folder.
 | Path | What it is |
 | --- | --- |
 | `.claude-plugin/plugin.json` | Manifest and the `reviewer`, `third_opinion` and `use_hub` settings |
-| `skills/<name>/SKILL.md` | The six skills |
+| `skills/<name>/SKILL.md` | The skills |
 | `skills/plan/prompts/plan-review.md` | External prompt for plan reviews |
 | `skills/exec/prompts/external-review.md` | External prompt for exec reviews |
 | `skills/review-pr/prompts/external-review.md` | External prompt for PR reviews |
