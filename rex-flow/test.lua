@@ -2563,6 +2563,9 @@ end)
 equal(typed(), "b2:m4 b2:enter b1:m5 b1:enter b3:m5 b3:enter b2:m6 b2:enter b2:m7 b2:enter b2:m8 b2:enter",
 	"a notice whose ack wasn't saved is typed once")
 equal(acked("claude-2"), 7, "though it isn't acked on disk")
+pass()
+equal(acked("claude-2"), 8, "its ack is saved once the disk has room")
+equal(#w.inputs, 12, "without typing it again")
 
 -- Ids count per workspace: a pane moved to another tab gets that tab's messages.
 world.views.s1.windows[1].layers[1].blocks = { pane("b1"), pane("b3") }

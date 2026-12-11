@@ -90,6 +90,7 @@ local function save_acks(path, acks)
 	if not ok then
 		rex.log("warn", "rex-flow: writing acks: " .. tostring(err))
 	end
+	return ok
 end
 
 local state = W.load(workspaces_path)
@@ -219,7 +220,15 @@ local function deliver_ws(ws_id, ws, views, now)
 			sent[sent_key], mine = nil, nil
 		end
 		if mine then
-			ack = { joined = ack and ack.joined, acked = mine }
+			-- A typed notice whose ack wasn't saved: saved now, or the workspace
+			-- isn't left quiet, so a later pass tries again.
+			ack = { joined = ack and ack.joined or 0, acked = mine }
+			acks[member.name] = ack
+			if save_acks(acks_path, acks) then
+				sent[sent_key] = nil
+			else
+				pending = true
+			end
 		end
 		local m = P.next(messages, member.name, ack)
 		if m then
