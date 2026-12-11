@@ -1142,6 +1142,9 @@ local panel = {
 	block_id = os.getenv("REX_BLOCK"),
 	claude = rex.args and rex.args.claude,
 	window = rex.args and rex.args.window,
+	--- The tab's agents (M.members), and the one clicked to stay shown.
+	members = {},
+	pinned = nil,
 	root = rex.args and rex.args.cwd or os.getenv("PWD"),
 	tab = "Session",
 	--- Tab name -> the first line shown.
@@ -1467,6 +1470,10 @@ local function gather_sig()
 	for _, h in ipairs(st.hub_list or {}) do
 		agent_sig[#agent_sig + 1] = h.run.id .. ":" .. tostring(h.run.status) .. ":" .. tostring(h.run.layer_state)
 	end
+	local member_sig = {}
+	for _, m in ipairs(panel.members or {}) do
+		member_sig[#member_sig + 1] = table.concat({ tostring(m.block_id), tostring(m.model), tostring(m.working), tostring(m.title), tostring(m.used) }, ":")
+	end
 	local lim_sig = {}
 	for _, l in ipairs((panel.status and panel.status.limits) or {}) do
 		lim_sig[#lim_sig + 1] = tostring(l.label) .. "=" .. tostring(l.used) .. ":" .. tostring(l.resets_at)
@@ -1489,6 +1496,9 @@ local function gather_sig()
 		tostring(#(panel.processes or {})),
 		table.concat(folded, ","),
 		table.concat(agent_sig, ","),
+		table.concat(member_sig, ","),
+		tostring(panel.claude),
+		tostring(panel.pinned),
 		table.concat(lim_sig, ","),
 		tostring(panel.cols) .. "x" .. tostring(panel.rows),
 	}, "\0")
@@ -1524,22 +1534,62 @@ local function check_visible()
 	return true
 end
 
---- The first tiled pane in the tab `window_id` of `view` that runs an agent,
---- other than the sidecar `self`, and its `process` call.
-function M.tab_agent(view, window_id, self, process_of)
+--- Panes a sidecar never counts as agents, whatever runs in them.
+local function helper_pane(label)
+	label = label or ""
+	return label == "Crabs" or label == "Agent Dashboard" or settings.is_sidecar(label)
+		or label:sub(1, #diff_label) == diff_label or label:sub(1, #view_label) == view_label
+end
+
+--- The tab's agents: every pane in tab `window_id` of `view` that runs one,
+--- the tiled ones first and then the floats (Hub runs among them), other than
+--- the sidecar `self`. Each has the adapter's light state: agent, model,
+--- working or idle, title and context; `session_of` is agents.session.
+function M.members(view, window_id, self, process_of, session_of)
 	local window = settings.window(view, window_id)
+	local tiled, floats = {}, {}
 	for _, l in ipairs(window and window.layers or {}) do
-		if l.kind == "tiled" then
-			for _, b in ipairs(l.blocks or {}) do
-				if b.block_id ~= self and not settings.is_sidecar(b.label) then
-					local process = process_of(b.block_id)
-					if agents.in_process(process) then
-						return b.block_id, process
-					end
+		local list = l.kind == "tiled" and tiled or floats
+		for _, b in ipairs(l.blocks or {}) do
+			if b.block_id ~= self and (b.creator_name == nil or b.creator_name == terminal) and not helper_pane(b.label) then
+				local process = process_of(b.block_id)
+				if agents.in_process(process) then
+					local adapter, sess = session_of(process, b.block_id)
+					local status = sess and sess.status or {}
+					list[#list + 1] = {
+						block_id = b.block_id,
+						label = b.label,
+						float = l.kind ~= "tiled",
+						hub = (b.label or ""):sub(1, 5) == "Hub: ",
+						process = process,
+						adapter = adapter,
+						sess = sess,
+						agent = adapter.id,
+						name = adapter.name,
+						model = sess and sess.model and (ui.model_name(sess.model_label or sess.model) or sess.model) or nil,
+						working = sess and sess.working or false,
+						title = sess and sess.name or nil,
+						used = tonumber(status.used),
+						cwd = sess and sess.cwd or nil,
+					}
 				end
 			end
 		end
 	end
+	for _, m in ipairs(floats) do
+		tiled[#tiled + 1] = m
+	end
+	return tiled
+end
+
+--- The member the panel shows: the pinned one, else the focused one, else the
+--- last one shown, else the first; each only while it's still a member.
+function M.select(members, focused, last, pinned)
+	local by = {}
+	for _, m in ipairs(members) do
+		by[m.block_id] = m
+	end
+	return by[pinned] or by[focused] or by[last] or members[1]
 end
 
 local function gather()
@@ -1559,11 +1609,30 @@ local function gather()
 	local function process_of(id)
 		return rex.block.call(terminal, "process", { session_id = panel.session_id, block_id = id })
 	end
-	local process = panel.claude and process_of(panel.claude)
-	if panel.window and not agents.in_process(process) then
-		panel.claude, process = M.tab_agent(panel.view, panel.window, panel.block_id, process_of)
+	local shown = panel.claude
+	local process, adapter, sess
+	if panel.window then
+		panel.members = M.members(panel.view, panel.window, panel.block_id, process_of, function(p, id)
+			return agents.session(p, panel.session_id, id)
+		end)
+		local window = settings.window(panel.view, panel.window)
+		local chosen = M.select(panel.members, window and window.focused_block_id, panel.claude, panel.pinned)
+		-- With no agent found, for one poll or while it restarts, the last
+		-- one stays on show.
+		if chosen then
+			if chosen.block_id ~= panel.pinned then
+				panel.pinned = nil
+			end
+			panel.claude = chosen.block_id
+			process, adapter, sess = chosen.process, chosen.adapter, chosen.sess
+		end
+	else
+		process = panel.claude and process_of(panel.claude)
+		adapter, sess = agents.session(process, panel.session_id, panel.claude)
 	end
-	local adapter, sess = agents.session(process, panel.session_id, panel.claude)
+	if panel.claude ~= shown and not (sess and sess.transcript) then
+		panel.state, panel.status, panel.processes = M.new_state(adapter and adapter.id), nil, {}
+	end
 	panel.agent = adapter or panel.agent
 	panel.sess = sess
 	local pid = sess and sess.pid or M.agent_pid(process)
@@ -1627,6 +1696,15 @@ local function gather()
 	panel.gathered = true
 	panel.gather_changed = first or (not was_visible and panel.visible) or gather_sig() ~= before
 end
+
+--- Shows member `id` whichever pane has focus; nil goes back to following
+--- the focus.
+local function pin(id)
+	panel.pinned = id
+	panel.cache = nil
+	spawn("gather", gather)
+end
+M.gather, M.pin = gather, pin
 
 -- Tab plugins ---------------------------------------------------------------
 -- Each Lua file in tabs/ and in ~/.config/rex/sidecar-tabs adds a tab; see the
@@ -2168,6 +2246,8 @@ local function act(action)
 	elseif action.kind == "agent" then
 		panel.open_agents[action.id] = not panel.open_agents[action.id] or nil
 		panel.cache = nil
+	elseif action.kind == "member" then
+		pin(action.id)
 	elseif action.kind == "hub_row" then
 		panel.open_hub[action.id] = not panel.open_hub[action.id] or nil
 		panel.cache = nil
@@ -2289,6 +2369,8 @@ local function key(k)
 		next_section(-1)
 	elseif k == "\n" or k == "\r" then
 		fold_focused()
+	elseif k == "escape" and panel.pinned then
+		pin(nil)
 	end
 end
 

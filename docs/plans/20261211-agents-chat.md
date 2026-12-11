@@ -272,11 +272,11 @@
 
 **Depends on:** Task 8
 
-- [ ] build the tab's member list each refresh from its agent panes and floats, using the adapters' light state: agent, model, working or idle, title and context
-- [ ] select the focused agent pane. Focus on a non-agent pane keeps the last one; clicking a member pins it, and `Esc` unpins.
-- [ ] fully parse only the selected agent, and point Changes at its folder and repo
-- [ ] write tests: selection follows focus, non-agent focus keeps it, pin and unpin, Changes follows the selection, others aren't fully parsed
-- [ ] run tests - must pass
+- [x] build the tab's member list each refresh from its agent panes and floats, using the adapters' light state: agent, model, working or idle, title and context
+- [x] select the focused agent pane. Focus on a non-agent pane keeps the last one; clicking a member pins it, and `Esc` unpins.
+- [x] fully parse only the selected agent, and point Changes at its folder and repo
+- [x] write tests: selection follows focus, non-agent focus keeps it, pin and unpin, Changes follows the selection, others aren't fully parsed
+- [x] run tests - must pass
 
 ### Task 10: The new Session look
 

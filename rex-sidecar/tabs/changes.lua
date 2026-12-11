@@ -10,9 +10,10 @@ local red, green, yellow, cyan = colours.red, colours.green, colours.yellow, col
 
 local C = { name = "Changes", interval = 2 }
 
---- What the tab shows, for the repository at `root`.
+--- What the tab shows, for the repository at `root` and the agent pane `agent`.
 local changes = {
 	root = nil,
+	agent = nil,
 	--- From git status: whether it worked, the changed files, the branch, and
 	--- whether the branch has a commit yet.
 	git = false,
@@ -497,9 +498,13 @@ end
 --- Reads `git status`, and the shown scope while the tab is open or before
 --- its first load. Another repository starts at the top with nothing selected.
 function C.refresh()
-	if panel.root ~= changes.root then
-		changes.root, changes.selected, changes.not_git_at = panel.root, {}, nil
-		panel.scroll[C.name] = 0
+	-- Another agent, even in the same repository, has another last turn.
+	if panel.root ~= changes.root or panel.claude ~= changes.agent then
+		if panel.root ~= changes.root then
+			changes.selected, changes.not_git_at = {}, nil
+			panel.scroll[C.name] = 0
+		end
+		changes.root, changes.agent, changes.data = panel.root, panel.claude, nil
 	end
 	if changes.not_git_at and panel.tab ~= C.name and os.clock() - changes.not_git_at < 30 then
 		return

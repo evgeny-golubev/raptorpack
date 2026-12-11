@@ -453,8 +453,8 @@ P.panel.block_id, P.panel.cols, P.panel.rows = nil, 80, 24
 P.load_plugins(dir .. "tabs/")
 local C = P.plugins.Changes.tab
 
--- The panel takes its tab as `window=`, and shows the tab's first tiled agent
--- pane, never a float's or its own.
+-- The panel takes its tab as `window=`. Its members are the tab's agent
+-- panes, tiled first, then floats such as Hub runs; never its own pane.
 do
 	local args = rex.args
 	rex.args = { window = "window:7", cwd = "/src/app" }
@@ -465,23 +465,130 @@ do
 	equal(P2.panel.window, "window:7", "the panel's tab")
 	equal(P2.panel.claude, nil, "no agent pane fixed")
 	equal(P2.panel.root, "/src/app", "its folder")
-	local view = { windows = {
+	local view = { active_window_id = "window:7", windows = {
 		{ window_id = "window:1", layers = { { kind = "tiled", blocks = { { block_id = "x" } } } } },
-		{ window_id = "window:7", layers = {
-			{ kind = "floating", blocks = { { block_id = "hub" } } },
+		{ window_id = "window:7", focused_block_id = "b", layers = {
+			{ kind = "floating", blocks = { { block_id = "hub", label = "Hub: codex · fix" } } },
+			{ kind = "floating", blocks = { { block_id = "diff", label = "Diff: a.lua" } } },
 			{ kind = "tiled", blocks = { { block_id = "self", label = "Sidecar: work" }, { block_id = "shell" }, { block_id = "a" }, { block_id = "b" } } },
 		} },
 	} }
 	local agent = { foreground = { argv0 = "claude" } }
-	local procs = { x = agent, hub = agent, self = agent, a = agent, b = agent, shell = { foreground = { argv0 = "-zsh" } } }
-	local id, process = P.tab_agent(view, "window:7", "self", function(b)
+	local procs = { x = agent, hub = agent, diff = agent, self = agent, a = agent, b = agent, shell = { foreground = { argv0 = "-zsh" } } }
+	local function process_of(b)
 		return procs[b]
+	end
+	local light = {
+		a = { name = "Fix login", model = "claude-opus-5-5", working = true, cwd = "/src/a", status = { used = 40 } },
+		b = { cwd = "/src/b" },
+	}
+	local members = P.members(view, "window:7", "self", process_of, function(_, id)
+		return P.agents.claude, light[id]
 	end)
-	equal(id, "a", "the tab's first agent pane")
-	equal(process, agent, "with its process")
-	equal(P.tab_agent(view, "window:9", "self", function(b)
-		return procs[b]
-	end), nil, "none in an unknown tab")
+	local ids = {}
+	for _, m in ipairs(members) do
+		ids[#ids + 1] = m.block_id .. (m.float and "~" or "") .. (m.hub and "^" or "")
+	end
+	equal(table.concat(ids, " "), "a b hub~^", "the tab's agents, tiled first, a Hub float marked")
+	local m = members[1]
+	equal(table.concat({ m.agent, m.model, tostring(m.working), m.title, m.used, m.cwd }, "|"), "claude|Opus 5.5|true|Fix login|40|/src/a", "a member's light state")
+	equal(members[2].working, false, "idle without a working flag")
+	equal(#P.members(view, "window:9", "self", process_of, function() end), 0, "none in an unknown tab")
+	equal(P.select(members, "b", "a").block_id, "b", "the focused agent")
+	equal(P.select(members, "shell", "a").block_id, "a", "a non-agent focus keeps the last")
+	equal(P.select(members, "b", "a", "hub").block_id, "hub", "a pinned member wins")
+	equal(P.select(members, "self", "gone", "gone").block_id, "a", "else the first")
+
+	-- gather, with Rex and the adapters faked: the selection follows the focus,
+	-- a pin holds it until Esc, only the selected transcript is read, and
+	-- Changes follows the selected agent.
+	local function transcript(text)
+		local path = os.tmpname()
+		local f = assert(io.open(path, "w"))
+		f:write('{"type":"user","timestamp":"2026-12-11T10:00:00Z","message":{"role":"user","content":"' .. text .. '"}}\n')
+		f:close()
+		return path
+	end
+	local paths = { a = transcript("task a"), b = transcript("task b"), hub = transcript("task hub") }
+	local fake = { id = "claude", name = "Claude", subagents = function()
+		return {}
+	end }
+	local session, read_new, hub_dir = P2.agents.session, P2.read_new, REX_HUB_STATE_DIR
+	local read, gits = {}, {}
+	P2.agents.session = function(p, _, id)
+		return P2.agents.claude, { transcript = paths[id], cwd = "/src/" .. id, agent = fake }
+	end
+	P2.read_new = function(state, path)
+		read[#read + 1] = path
+		return read_new(state, path)
+	end
+	P2.load_plugins(dir .. "tabs/")
+	local C2 = P2.plugins.Changes.tab
+	REX_HUB_STATE_DIR = panel_base .. "no-hub"
+	local real_rex = rex
+	rex = setmetatable({
+		call = function(method)
+			if method == "session.view" then
+				return view
+			end
+		end,
+		block = { call = function(_, method, a)
+			if method == "process" then
+				return procs[a.block_id]
+			end
+		end },
+		exec = function(argv)
+			gits[#gits + 1] = argv
+			return { ok = false, stdout = "" }
+		end,
+	}, { __index = real_rex })
+	P2.panel.session_id, P2.panel.block_id = "s", "self"
+	local function step(focus)
+		view.windows[2].focused_block_id = focus
+		read = {}
+		P2.gather()
+	end
+	local ok, err = pcall(function()
+		step("b")
+		equal(P2.panel.claude, "b", "the focused agent pane is shown")
+		equal(#P2.panel.members, 3, "with the tab's three members")
+		equal(table.concat(read, " "), paths.b, "only its transcript is read")
+		equal(P2.panel.state.prompts[1].text, "task b", "its session")
+		equal(P2.panel.root, "/src/b", "Changes' folder is its folder")
+		gits = {}
+		C2.refresh()
+		equal(gits[1] and gits[1][3], "/src/b", "Changes asks git in its folder")
+		step("shell")
+		equal(P2.panel.claude, "b", "a non-agent focus keeps it")
+		procs.a, procs.b, procs.hub = nil, nil, nil
+		step("b")
+		equal(P2.panel.claude .. " " .. P2.panel.state.prompts[1].text, "b task b", "no agent found keeps the last one on show")
+		procs.a, procs.b, procs.hub = agent, agent, agent
+		step("a")
+		equal(P2.panel.claude, "a", "the selection follows the focus")
+		equal(table.concat(read, " "), paths.a, "and only the new one is read")
+		gits = {}
+		C2.refresh()
+		equal(gits[1] and gits[1][3], "/src/a", "Changes follows it")
+		P2.act({ kind = "member", id = "hub" })
+		equal(P2.panel.pinned, "hub", "a clicked member is pinned")
+		step("a")
+		equal(P2.panel.claude, "hub", "and shown")
+		step("b")
+		equal(P2.panel.claude, "hub", "and stays while another pane has focus")
+		P2.key("escape")
+		equal(P2.panel.pinned, nil, "Esc unpins")
+		step("b")
+		equal(P2.panel.claude, "b", "back to the focused pane")
+	end)
+	rex, REX_HUB_STATE_DIR = real_rex, hub_dir
+	P2.agents.session, P2.read_new = session, read_new
+	for _, path in pairs(paths) do
+		os.remove(path)
+	end
+	if not ok then
+		error(err, 0)
+	end
 end
 
 local function plain(lines)
