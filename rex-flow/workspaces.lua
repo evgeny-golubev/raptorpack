@@ -290,6 +290,15 @@ function W.sync(state, session, view, panes, instance_id, now)
 		unbound[position] = bound(state, w.window_id, instance_id) == nil
 	end
 	local matched = matches(state, session, windows, folders, unbound, instance_id)
+	-- Hub members by pane, read before any leave, so one moved to another tab joins there.
+	local hubs = {}
+	for _, ws in pairs(state.workspaces) do
+		for block_id, m in pairs(ws.members or {}) do
+			if m.role and ws.instance_id == instance_id and not ws.gone_at then
+				hubs[block_id] = m
+			end
+		end
+	end
 	local seen = {}
 	for position, w in ipairs(windows) do
 		local id, ws = bound(state, w.window_id, instance_id)
@@ -315,6 +324,9 @@ function W.sync(state, session, view, panes, instance_id, now)
 			local m = ws.members[b.block_id]
 			if p and p.agent and not W.helper(b.label) and not hub_pane(b.label) then
 				W.register(state, id, b.block_id, p.agent, m and m.agent == p.agent and m.role or nil, p.cwd)
+			elseif not m and hubs[b.block_id] and hub_pane(b.label) then
+				local h = hubs[b.block_id]
+				W.register(state, id, b.block_id, h.agent, h.role, h.cwd)
 			elseif m and not m.role and p then
 				ws.members[b.block_id] = nil
 			end

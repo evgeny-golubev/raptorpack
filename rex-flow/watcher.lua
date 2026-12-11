@@ -417,6 +417,11 @@ remember_partners = function()
 			if fresh and fresh.status == "running" and back and fresh.parent_block_id ~= back then
 				fresh.parent_block_id, changed = back, true
 			end
+			-- A partner moved to another tab is a member there, under a new name.
+			local me, my_ws = W.member_of(state, run.child_block_id)
+			if fresh and fresh.status == "running" and me and (fresh.ws_id ~= my_ws or fresh.chat_name ~= me.name) then
+				fresh.ws_id, fresh.chat_name, changed = my_ws, me.name, true
+			end
 			if changed then
 				local ok, err = core.save_run(hub_dir, fresh)
 				if not ok then

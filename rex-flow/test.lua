@@ -2261,6 +2261,28 @@ w.handlers["terminal.process_changed"]({ session_id = "s1" }, {})
 w.timers[#w.timers].fn()
 saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
 equal(names(saved, api), "b2=claude-2 h1=codex-1:partner h2=pi-1:hub h3=pi-2:hub", "a sync keeps Hub members while their panes are there")
+world.views.s1.windows[1].layers[1].blocks[2] = nil
+world.views.s1.windows[1].layers[1].blocks[2] = pane("h2", "Hub: pi")
+world.views.s1.windows[1].layers[1].blocks[3] = pane("h3", "Hub: pi")
+world.views.s1.windows[1].layers[1].blocks[4] = nil
+world.views.s1.windows[2] = tab("w2", "web", { pane("h1", "Hub: codex · Fix") })
+local function sync_s1()
+	w.handlers["terminal.process_changed"]({ session_id = "s1" }, {})
+	for i = #w.timers, 1, -1 do
+		if w.timers[i].seconds == 1 then
+			table.remove(w.timers, i).fn()
+		end
+	end
+end
+sync_s1()
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+equal(names(saved, api), "b2=claude-2 h2=pi-1:hub h3=pi-2:hub", "a Hub pane moved to another tab leaves the old one")
+equal(names(saved, WS.workspace_of(saved, "w2")), "h1=codex-1:partner", "and joins the new one with its role")
+world.views.s1.windows[2] = nil
+world.views.s1.windows[1].layers[1].blocks = { pane("b2"), pane("h1", "Hub: codex · Fix"), pane("h2", "Hub: pi"), pane("h3", "Hub: pi") }
+sync_s1()
+saved = WS.load(REX_FLOW_STATE_DIR .. "/workspaces.json")
+equal(names(saved, api), "b2=claude-2 h1=codex-2:partner h2=pi-1:hub h3=pi-2:hub", "and back again, under a new name")
 jr = hub_join("j4", { session = "s1", window = "w9", block = "h4", agent = "pi", role = "hub" })
 equal(jr.result.name, nil, "a tab without a workspace gets no name")
 w.handlers.client_perform_requested({}, { action = "hub.join", call_id = "j5", args = 5 })
@@ -2787,6 +2809,18 @@ REX_FLOW_STATE_DIR = nil
 	w.timers[1].fn()
 	rex = real_rex
 	equal(restored("p2").parent_block_id, "b1", "an opener back in a new pane is found again by its name")
+	-- A partner moved to another tab: its run follows its member there.
+	local child2 = restored("p2").child_block_id
+	world.views.s1.windows[2] = tab("w3", "docs", { pane(child2, core.hub_label("codex", "Fix p2")) })
+	rex = w.rex
+	w.handlers.client_perform_requested({}, { action = "hub.join", call_id = "mv", args = {
+		session = "s1", window = "w3", block = child2, agent = "codex", role = "partner", cwd = "/a" } })
+	local mv = w.replies[#w.replies].result
+	w.timers[1].fn()
+	rex = real_rex
+	equal(restored("p2").ws_id .. " " .. restored("p2").chat_name, mv.ws .. " " .. mv.name, "a moved partner's run follows it to the new tab")
+	equal(mv.ws ~= "ws-r1", true, "which has its own workspace")
+	world.views.s1.windows[2] = nil
 
 	-- A partner's pane closed by the person while this server runs.
 	write(core.exit_path(restore_hub, "p1"), "stopped 129 " .. now .. "\n")
