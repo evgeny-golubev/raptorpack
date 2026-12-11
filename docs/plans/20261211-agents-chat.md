@@ -133,10 +133,10 @@
 
 **Depends on:** none
 
-- [ ] delete the three files, and remove the `rex_sidecar_view`, `rex_sidecar_view_editor` and `rex_sidecar_view_patterns` actions, the `cmd+ctrl+alt+shift+o` binding and their palette entries from `init.lua`
-- [ ] remove the Artifacts tab, its badge and refresh from `panel.lua`, and the editor and link-pattern settings from `settings.lua`. A saved `tabs` list naming Artifacts loads without it.
-- [ ] remove their tests, and add one that no action, tab or setting for Artifacts or the Search Panel is left
-- [ ] run tests - must pass
+- [x] delete the three files, and remove the `rex_sidecar_view`, `rex_sidecar_view_editor` and `rex_sidecar_view_patterns` actions, the `cmd+ctrl+alt+shift+o` binding and their palette entries from `init.lua`
+- [x] remove the Artifacts tab, its badge and refresh from `panel.lua`, and the editor and link-pattern settings from `settings.lua`. A saved `tabs` list naming Artifacts loads without it.
+- [x] remove their tests, and add one that no action, tab or setting for Artifacts or the Search Panel is left
+- [x] run tests - must pass
 
 ### Task 2: Remove the mention collector
 

@@ -404,7 +404,7 @@ REX_SIDECAR_TEST, REX_SIDECAR_TEST_BASE = nil, nil
 -- Run inside a Rex pane, the panel would take that pane's size; keep it 80x24.
 P.panel.block_id, P.panel.cols, P.panel.rows = nil, 80, 24
 P.load_plugins(dir .. "tabs/")
-local C, A = P.plugins.Changes.tab, P.plugins.Artifacts.tab
+local C = P.plugins.Changes.tab
 
 local function plain(lines)
 	return (table.concat(lines, "\n"):gsub("\27%[[%d;?]*%a", ""))
@@ -1318,59 +1318,6 @@ local ok2, err2 = pcall(function()
 		equal(S.folded(folds).Tests, nil, "unfold saved")
 		equal(S.folded(folds).Open, true, "other folds kept")
 		equal(S.auto_show(folds), false, "other settings kept")
-
-		-- The editor: blank resets it, other settings kept.
-		equal(S.editor(folds), nil, "no editor at first")
-		S.set_editor(folds, "  code -w ")
-		equal(S.editor(folds), "code -w", "editor saved, trimmed")
-		S.set_editor(folds, " ")
-		equal(S.editor(folds), nil, "blank resets")
-		S.set_editor(folds, "nvim")
-		S.set_editor(folds, nil)
-		equal(S.editor(folds), nil, "reset")
-		equal(S.auto_show(folds), false, "the editor keeps other settings")
-
-		-- Link patterns: by directory, a flat one counts for "/".
-		local function rules_of()
-			local out = {}
-			for _, r in ipairs(S.link_pattern_list(folds)) do
-				out[#out + 1] = r.dir .. " " .. r.pattern .. "=" .. r.basis
-			end
-			return table.concat(out, ", ")
-		end
-		local f = assert(io.open(folds .. "settings.json", "w"))
-		f:write('{"auto_show": false, "link_patterns": {"#(%d+)": "https://all.example/", "/w": {"(B%-%d+)": "https://b.example/", "(A%-%d+)": "https://a.example/"}}}')
-		f:close()
-		equal(rules_of(), "/ #(%d+)=https://all.example/, /w (A%-%d+)=https://a.example/, /w (B%-%d+)=https://b.example/", "listed sorted")
-		S.add_link_pattern(folds, "/w", "(C%-%d+)", "https://c.example/")
-		equal(rules_of(), "/ #(%d+)=https://all.example/, /w (A%-%d+)=https://a.example/, /w (B%-%d+)=https://b.example/, /w (C%-%d+)=https://c.example/", "added")
-		equal(S.link_patterns(folds)["/"]["#(%d+)"], "https://all.example/", "a flat pattern saved under /")
-		S.add_link_pattern(folds, "/w", "(A%-%d+)", "https://a2.example/")
-		equal(S.link_patterns(folds)["/w"]["(A%-%d+)"], "https://a2.example/", "added again replaces")
-		S.add_link_pattern(folds, "/w", "(D%-%d+)", "https://d.example/", { dir = "/w", pattern = "(A%-%d+)" })
-		equal(S.link_patterns(folds)["/w"]["(A%-%d+)"], nil, "an edit drops the old pattern")
-		equal(S.link_patterns(folds)["/w"]["(D%-%d+)"], "https://d.example/", "and adds the new one")
-		S.add_link_pattern(folds, "/w", "(A%-%d+)", "https://a2.example/", { dir = "/w", pattern = "(D%-%d+)" })
-		S.remove_link_pattern(folds, "/", "#(%d+)")
-		equal(S.link_patterns(folds)["/"], nil, "an emptied directory is dropped")
-		S.remove_link_pattern(folds, "/w", "(A%-%d+)")
-		S.remove_link_pattern(folds, "/w", "(B%-%d+)")
-		S.remove_link_pattern(folds, "/nowhere", "x")
-		equal(rules_of(), "/w (C%-%d+)=https://c.example/", "removed")
-		S.remove_link_pattern(folds, "/w", "(C%-%d+)")
-		f = assert(io.open(folds .. "settings.json"))
-		equal(rex.json.decode(f:read("*a")).link_patterns, nil, "none left: the key goes")
-		f:close()
-		equal(#S.link_pattern_list(folds), 0, "an empty list")
-		equal(S.auto_show(folds), false, "patterns keep other settings")
-
-		equal(S.pattern_dir("~", "/Users/me"), "/Users/me", "home")
-		equal(S.pattern_dir(" ~/src/app// ", "/Users/me"), "/Users/me/src/app", "under home, no trailing slash")
-		equal(S.pattern_dir("/", "/Users/me"), "/", "every project")
-		equal(S.pattern_dir("///", "/Users/me"), "/", "slashes alone")
-		equal(select(2, S.pattern_dir("src", "/Users/me")), "The directory must start with / or ~/.", "a relative directory")
-		equal(S.valid_basis("https://a.example/"), true, "https basis")
-		equal(S.valid_basis("ftp://a.example/"), false, "other schemes")
 	end)
 	real.exec({ "rm", "-rf", folds })
 	if not ok_fold then
@@ -1464,7 +1411,7 @@ do
 	equal(V.dir_key("/w/x//"), "/w/x", "trailing slashes")
 	equal(V.dir_key("/"), "/", "the root")
 
-	-- The Artifacts tab: categories, newest first, each row once.
+	-- Categories, newest first, each row once.
 	local function row(kind, target, line)
 		return { kind = kind, label = target, target = target, line = line }
 	end
@@ -1484,21 +1431,6 @@ do
 	equal(table.concat(names, " "), "Documents=1 Jira=1 URLs=1 Other=1", "empty categories left out, in order")
 	equal(total, 4, "a row mentioned twice counts once")
 	equal(#V.group({}), 0, "nothing found")
-	local view = A.artifacts_view(groups, 40, {}, nil, nil)
-	local shown = plain(view.lines)
-	has(plain(view.pinned), "Search Panel", "the Search Panel link, pinned")
-	equal(view.hits[1][1].action.kind, "view_panel", "it opens the Search Panel")
-	has(shown, "╭ ▤ Documents", "a category box, with its icon")
-	hasnt(shown, "PRs", "no empty category")
-	has(shown, "/r/app.lua  text", "a file row")
-	local kinds = {}
-	for _, a in pairs(view.actions) do kinds[a.kind] = (kinds[a.kind] or 0) + 1 end
-	equal(kinds.mention, 4, "each row opens")
-	equal(kinds.fold, 4, "each heading folds")
-	equal(#view.sections, 4, "a section a category")
-	hasnt(plain(A.artifacts_view(groups, 40, { Documents = true }).lines), "notes.md", "folded")
-	has(plain(A.artifacts_view({}, 40, {}).lines), "Nothing in Claude's replies yet.", "nothing found")
-	has(plain(A.artifacts_view({}, 40, {}, nil, "boom").pinned), "boom", "a notice under the link")
 	local tsv = V.tsv({ { name = "Other", rows = { { kind = "text", label = "a\tb", target = "/r/a", line = "3" } } } })
 	equal(select(2, tsv:gsub("\t", "")), 3, "tabs only between fields")
 	has(tsv, "Other", "the category as the note")
@@ -1523,41 +1455,6 @@ do
 	local prs = pr_groups[1].rows
 	equal(pr_groups[1].name .. "=" .. #prs .. " " .. pr_total, "PRs=3 3", "one row a PR, counted as one")
 	equal(prs[1].name .. " " .. #prs[1].rows .. " " .. tostring(prs[1].direct), "acme/shop#42 2 true", "a PR's links")
-	local pr_view = plain(A.artifacts_view(pr_groups, 60, {}, nil, nil, { ["https://github.com/acme/shop/pull/42"] = "Add rate-limit guard" }).lines)
-	has(pr_view, "#42 Add rate-limit guard", "a PR's number before its title")
-	has(pr_view, "╭ ⇄ PRs", "the PRs box")
-	has(pr_view, "Add rate-limit guard", "a PR by its title")
-	has(pr_view, "  # 123", "a comment under its PR")
-	has(pr_view, "  files", "the files under their PR")
-	has(pr_view, "│ acme/api#7  ", "a PR with no title yet, and one link")
-	has(pr_view, "acme/web#1  # 8", "a PR's only link, on its row")
-	hasnt(pr_view, "guard  acme/shop#42", "no repository and number beside a title")
-	local pr_actions = {}
-	for _, a in pairs(A.artifacts_view(pr_groups, 60, {}).actions) do
-		if a.kind == "mention" then pr_actions[#pr_actions + 1] = a.row.target end
-	end
-	table.sort(pr_actions)
-	equal(table.concat(pr_actions, " "), table.concat({
-		"https://github.com/acme/api/pull/7", "https://github.com/acme/shop/pull/42",
-		"https://github.com/acme/shop/pull/42#issuecomment-123", "https://github.com/acme/shop/pull/42/files",
-		"https://github.com/acme/web/pull/1#issuecomment-8" }, " "), "each row opens its own link")
-	-- Each category shows its newest 10, then a link to the rest.
-	local many = {}
-	for i = 1, 13 do
-		many[i] = { kind = "link", label = "https://a.example/" .. i, target = "https://a.example/" .. i }
-	end
-	local capped = A.artifacts_view(V.group({ many }), 60, {})
-	has(plain(capped.lines), "a.example/10", "the 10th row")
-	hasnt(plain(capped.lines), "a.example/11", "not the 11th")
-	has(plain(capped.lines), "+3 more · Search Panel", "how many more")
-	local more_kind
-	for _, a in pairs(capped.actions) do
-		if a.kind == "view_panel" then
-			more_kind = a.kind
-		end
-	end
-	equal(more_kind, "view_panel", "the rest open in the Search Panel")
-	has(plain(capped.lines), "13", "the count stays the total")
 
 	-- Jira titles, as the replies wrote them.
 	equal(V.jira_title("Fixed in SHOP-12 (Cart rounding). Next.", "SHOP-12"), "Cart rounding", "in brackets")
@@ -1569,49 +1466,10 @@ do
 	equal(jira_rows[1].title, "Cart rounding", "a found key's title")
 	local jira_groups = V.group({ { { kind = "link", label = "SHOP-12", target = "https://a.atlassian.net/browse/SHOP-12" } }, jira_rows })
 	equal(jira_groups[1].rows[1].title, "Cart rounding", "an older reply's title fills a newer mention's")
-	has(plain(A.artifacts_view(jira_groups, 60, {}).lines), "SHOP-12 Cart rounding", "the key, then the title")
 	local pr_tsv = V.tsv(pr_groups)
 	has(pr_tsv, "acme/shop#42 # 123", "a comment in the Search Panel")
 	has(pr_tsv, "⇄\27[0m acme/shop#42", "a category's icon on each row")
 	equal(select(2, pr_tsv:gsub("\n", "")), 6, "the Search Panel: a row a PR and a row a link into it")
-	-- Links open through the app client, else with open here.
-	local link_saved = { call = rex.call, run = P.run, session = P.panel.session_id }
-	local performed, opened, app_clients, perform_ok
-	rex.call = function(method, args)
-		if method == "client.list" then
-			equal(args.kinds[1], "app", "app clients only")
-			equal(args.session_id, "session:links", "in this session")
-			return { clients = app_clients }
-		elseif method == "client.perform" then
-			performed = args
-			if perform_ok then
-				return {}
-			end
-			return nil, "timeout"
-		end
-		error("unexpected " .. method)
-	end
-	P.run = function(argv)
-		opened = argv
-		return { ok = true }
-	end
-	P.panel.session_id = "session:links"
-	app_clients, perform_ok, performed, opened = { { client_id = "client:app" } }, true, nil, nil
-	A.open_link("https://a.example/x")
-	equal(performed.client_id, "client:app", "the app client is asked")
-	equal(performed.action, "client.url.open", "to open the URL")
-	equal(performed.args.url, "https://a.example/x", "the link")
-	equal(opened, nil, "no open here")
-	app_clients, performed, opened = {}, nil, nil
-	A.open_link("https://a.example/y")
-	equal(performed, nil, "no app client to ask")
-	equal(opened and opened[1], "/usr/bin/open", "open here without one")
-	equal(opened[2], "https://a.example/y", "the link")
-	app_clients, perform_ok, performed, opened = { { client_id = "client:app" } }, false, nil, nil
-	A.open_link("https://a.example/z")
-	equal(performed and performed.args.url, "https://a.example/z", "the app client is asked first")
-	equal(opened and opened[2], "https://a.example/z", "open here when it fails")
-	rex.call, P.run, P.panel.session_id = link_saved.call, link_saved.run, link_saved.session
 
 	-- Background tasks: commands run without blocking, inside a task only.
 	equal(P.run({ "/bin/echo", "hi" }).stdout, "hi\n", "a command outside a task blocks")
@@ -1662,48 +1520,6 @@ do
 	equal(P.spawn("inner 1", function() end), true, "an ended task's name is free again")
 	P.step_tasks()
 	P.panel.notice = nil
-
-	-- PR titles are looked up from the Artifacts tab's refresh, itself a task,
-	-- at most 4 at a time.
-	do
-		local saved = { state = P.panel.state, tab = P.panel.tab, gathered = P.panel.gathered, run = P.run }
-		local looked = 0
-		P.run = function(argv)
-			local number = argv[#argv]:match("/pull/(%d+)$")
-			if not number then
-				return saved.run(argv)
-			end
-			looked = looked + 1
-			coroutine.yield("wait")
-			return { ok = true, code = 0, stdout = "Title " .. number .. "\n" }
-		end
-		local links = {}
-		for i = 1, 6 do
-			links[i] = "https://github.com/acme/shop/pull/" .. (900 + i)
-		end
-		P.panel.state = { responses = { { seq = 1, text = table.concat(links, " ") } }, path = "x" }
-		P.panel.tab, P.panel.gathered = "Artifacts", true
-		for pass = 1, 2 do
-			equal(P.spawn("tab Artifacts", A.refresh), true, "refresh " .. pass .. " starts")
-			-- The lookups the refresh starts run after it, until each has ended.
-			local refreshed, titled = false, 0
-			for _ = 1, 100 do
-				local _, ended_names = P.step_tasks()
-				for name in pairs(ended_names) do
-					refreshed = refreshed or name == "tab Artifacts"
-					titled = titled + (name:match("^title ") and 1 or 0)
-				end
-				if refreshed and titled == (pass == 1 and 4 or 2) then
-					break
-				end
-				rex.sleep(0.01)
-			end
-			equal(looked, pass == 1 and 4 or 6, "refresh " .. pass .. " looks up 4 titles at most")
-		end
-		equal(P.panel.notice, nil, "no lookup was cancelled")
-		has(plain(A.view(80).lines), "#906 Title 906", "every PR gets its title")
-		P.panel.state, P.panel.tab, P.panel.gathered, P.run = saved.state, saved.tab, saved.gathered, saved.run
-	end
 	equal(V.kind("/") , "dir", "a real folder")
 	equal(V.kind(dir .. "test.lua"), "file", "a real file")
 	equal(V.kind(dir .. "no-such-file"), nil, "a missing file")
@@ -1835,7 +1651,6 @@ do
 	local turns = cp.turns(lines, 5)
 	equal(#turns, 1, "codex turns")
 	equal(turns[1], "Fixed it. See https://example.com/pr/1", "codex turn's final message")
-	has(plain(A.artifacts_view({}, 60, {}, nil, nil, {}, "Codex").pinned), "all of Codex's replies", "artifacts name the agent")
 
 	local a = P.new_agent("t2", "codex")
 	for _, r in ipairs({
@@ -2619,15 +2434,15 @@ do
 			f:close()
 		end
 		put("tasks_state.json", { provider = "apple", review = { last = "2026-11-20", streak = 4 } })
-		put("settings.json", { tabs = { order = { "Changes", "Tasks", "Artifacts" }, hidden = {} } })
+		put("settings.json", { tabs = { order = { "Changes", "Tasks", "Dashboard" }, hidden = {} } })
 		providers.migrate(base, settings)
 		equal(providers.read_state(base, "reminders_state.json").review.streak, 4, "Apple's state moves to the Reminders tab")
 		equal(io.open(base .. "tasks_state.json", "rb"), nil, "and leaves Google's file free")
 		local order, hidden = settings.tabs(base)
-		equal(table.concat(order, " "), "Changes Reminders Artifacts", "Reminders takes the Tasks tab's place")
+		equal(table.concat(order, " "), "Changes Reminders Dashboard", "Reminders takes the Tasks tab's place")
 		equal(hidden.Reminders, nil, "and stays shown")
 		providers.migrate(base, settings)
-		equal(table.concat((settings.tabs(base)), " "), "Changes Reminders Artifacts", "a second run changes nothing")
+		equal(table.concat((settings.tabs(base)), " "), "Changes Reminders Dashboard", "a second run changes nothing")
 
 		put("tasks_state.json", { provider = "google" })
 		put("settings.json", { tabs = { order = { "Tasks" }, hidden = { Tasks = true } } })
@@ -3217,13 +3032,11 @@ return {
 	P.key(" ")
 	equal(P.panel.hidden_tabs.Session, nil, "Session cannot be hidden")
 	P.key("j") -- Changes
-	P.key("j") -- Artifacts
-	P.key(" ") -- hide Artifacts
 	P.key("j") -- Dashboard
+	P.key(" ") -- hide Dashboard
 	P.key("j") -- Tasks
 	P.key("K") -- move Tasks above Dashboard
-	P.key("K") -- and above Artifacts
-	has(plain(P.current().lines), "○ Artifacts", "a hidden tab")
+	has(plain(P.current().lines), "○ Dashboard", "a hidden tab")
 	-- Clickable ↑↓ buttons and Shift+arrows reorder tabs too (including Session).
 	local tv = P.current()
 	local tasks_row
@@ -3241,14 +3054,14 @@ return {
 		end
 	end
 	equal(up_action ~= nil, true, "clickable ↑ action on movable tab")
-	P.act(up_action) -- move Tasks above Changes (now Session, Tasks, Changes, Artifacts, ...)
-	P.key("shift_down") -- move Tasks back below Changes (now Session, Changes, Tasks, Artifacts, ...)
+	P.act(up_action) -- move Tasks above Changes (now Session, Tasks, Changes, Dashboard, ...)
+	P.key("shift_down") -- move Tasks back below Changes (now Session, Changes, Tasks, Dashboard, ...)
 	P.key("escape")
-	equal(table.concat(P.tabs, " "), "Session Changes Dashboard a-broken.lua Notes Faulty d-info.lua", "the tabs shown, in order")
+	equal(table.concat(P.tabs, " "), "Session Changes a-broken.lua Notes Faulty d-info.lua", "the tabs shown, in order")
 	local f = assert(io.open(panel_base .. "settings.json", "rb"))
 	local saved = rex.json.decode(f:read("*a"))
 	f:close()
-	equal(saved.tabs.hidden.Artifacts, true, "the hidden tab, saved")
+	equal(saved.tabs.hidden.Dashboard, true, "the hidden tab, saved")
 	equal(saved.tabs.order[3], "Tasks", "the order, saved")
 	equal(saved.tabs.hidden.Tasks, true, "a tab hidden by default, saved hidden")
 	P.key(",")
@@ -3270,6 +3083,26 @@ return {
 	for i = #P.tabs, 1, -1 do
 		P.tabs[i] = tabs[i]
 	end
+
+	-- Nothing of the Artifacts tab or the Search Panel is left, and a saved tab
+	-- list naming Artifacts loads without it.
+	for _, gone in ipairs({ "tabs/artifacts.lua", "view-picker", "view-collect.lua" }) do
+		equal(io.open(dir .. gone, "rb"), nil, gone .. " is removed")
+	end
+	equal(P.plugins.Artifacts, nil, "no Artifacts tab")
+	local init_file = assert(io.open(dir .. "init.lua", "rb"))
+	local init_text = init_file:read("*a")
+	init_file:close()
+	for _, word in ipairs({ "rex_sidecar_view", "shift+o", "Search Panel", "Artifacts", "view-picker" }) do
+		equal(init_text:find(word, 1, true), nil, "init.lua has no " .. word)
+	end
+	for _, name in ipairs({ "editor", "set_editor", "link_patterns", "link_pattern_list", "add_link_pattern", "remove_link_pattern", "pattern_dir", "valid_basis" }) do
+		equal(P.settings[name], nil, "no " .. name .. " setting")
+	end
+	P.settings.set_tabs(P.settings_dir, { "Session", "Changes", "Artifacts" }, { Artifacts = true })
+	P.load_plugins(plugin_dir .. "none/")
+	equal(table.concat(P.panel.tab_order, " "):find("Artifacts", 1, true), nil, "a saved Artifacts tab is left out")
+	equal(table.concat(P.tabs, " ", 1, 2), "Session Changes", "and the rest load as saved")
 	real.exec({ "rm", "-rf", plugin_dir, panel_base })
 end
 do
@@ -3309,7 +3142,7 @@ do
 	bad:write("{not json")
 	bad:close()
 	equal(SL.leaf_ask(base), true, "a corrupt settings file reads as the defaults")
-	equal(table.concat((SL.tabs(base)), " "), "Changes Artifacts", "and the default tabs")
+	equal(table.concat((SL.tabs(base)), " "), "Changes", "and the default tabs")
 	SL.set_folded(base, "Changes", true)
 	equal(SL.folded(base).Changes, true, "and is replaced on the next save")
 	local TP = dofile(dir .. "task-providers.lua")

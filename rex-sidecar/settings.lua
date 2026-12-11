@@ -33,10 +33,6 @@ local function write_json(path, value)
 	end
 end
 
-function M.trim(text)
-	return (text:match("^%s*(.-)%s*$"))
-end
-
 function M.auto_show(base)
 	local settings = read_json(base .. "settings.json") or {}
 	return settings.auto_show ~= false
@@ -107,7 +103,7 @@ end
 function M.tabs(base)
 	local settings = read_json(base .. "settings.json") or {}
 	local tabs = type(settings.tabs) == "table" and settings.tabs or {}
-	local order = type(tabs.order) == "table" and tabs.order or { "Changes", "Artifacts" }
+	local order = type(tabs.order) == "table" and tabs.order or { "Changes" }
 	local hidden = type(tabs.hidden) == "table" and tabs.hidden or {}
 	-- Session was called Info before 1.7.
 	for i, name in ipairs(order) do
@@ -123,118 +119,6 @@ function M.set_tabs(base, order, hidden)
 	local settings = read_json(base .. "settings.json") or {}
 	settings.tabs = { order = order, hidden = hidden }
 	write_json(base .. "settings.json", settings)
-end
-
---- Directory -> { Lua pattern -> link basis }, for the Artifacts tab and the
---- Search Panel.
-function M.link_patterns(base)
-	local settings = read_json(base .. "settings.json") or {}
-	return type(settings.link_patterns) == "table" and settings.link_patterns or {}
-end
-
---- The command Rex View edits files with, or nil for $VISUAL, $EDITOR or vim.
-function M.editor(base)
-	local settings = read_json(base .. "settings.json") or {}
-	return type(settings.editor) == "string" and settings.editor ~= "" and settings.editor or nil
-end
-
---- Blank or nil resets it to the default.
-function M.set_editor(base, command)
-	local settings = read_json(base .. "settings.json") or {}
-	command = command and M.trim(command)
-	settings.editor = command ~= "" and command or nil
-	write_json(base .. "settings.json", settings)
-end
-
---- Directory -> { pattern -> basis }. A pattern saved without a directory
---- counts as one for "/", every project.
-local function pattern_groups(settings)
-	local groups = {}
-	for key, value in pairs(type(settings.link_patterns) == "table" and settings.link_patterns or {}) do
-		if type(value) == "table" then
-			groups[key] = groups[key] or {}
-			for pattern, basis in pairs(value) do
-				groups[key][pattern] = basis
-			end
-		elseif type(value) == "string" then
-			groups["/"] = groups["/"] or {}
-			groups["/"][key] = value
-		end
-	end
-	return groups
-end
-
-local function save_groups(base, settings, groups)
-	for dir, patterns in pairs(groups) do
-		if next(patterns) == nil then
-			groups[dir] = nil
-		end
-	end
-	settings.link_patterns = next(groups) and groups or nil
-	write_json(base .. "settings.json", settings)
-end
-
---- Every link pattern as { dir, pattern, basis }, sorted by directory, then
---- pattern.
-function M.link_pattern_list(base)
-	local list = {}
-	for dir, patterns in pairs(pattern_groups(read_json(base .. "settings.json") or {})) do
-		for pattern, basis in pairs(patterns) do
-			if type(basis) == "string" then
-				list[#list + 1] = { dir = dir, pattern = pattern, basis = basis }
-			end
-		end
-	end
-	table.sort(list, function(a, b)
-		if a.dir ~= b.dir then
-			return a.dir < b.dir
-		end
-		return a.pattern < b.pattern
-	end)
-	return list
-end
-
---- Adds a pattern, or replaces `old` ({ dir, pattern }) with it in the same
---- write, so a failed save never loses the old one.
-function M.add_link_pattern(base, dir, pattern, basis, old)
-	local settings = read_json(base .. "settings.json") or {}
-	local groups = pattern_groups(settings)
-	if old and groups[old.dir] then
-		groups[old.dir][old.pattern] = nil
-	end
-	groups[dir] = groups[dir] or {}
-	groups[dir][pattern] = basis
-	save_groups(base, settings, groups)
-end
-
-function M.remove_link_pattern(base, dir, pattern)
-	local settings = read_json(base .. "settings.json") or {}
-	local groups = pattern_groups(settings)
-	if groups[dir] then
-		groups[dir][pattern] = nil
-	end
-	save_groups(base, settings, groups)
-end
-
---- A directory typed for a link pattern, absolute and without trailing
---- slashes, or nil and why not. `~` stands for `home`.
-function M.pattern_dir(text, home)
-	local dir = M.trim(text or "")
-	if dir == "~" then
-		dir = home
-	elseif dir:sub(1, 2) == "~/" then
-		dir = home .. dir:sub(2)
-	end
-	if dir:sub(1, 1) ~= "/" then
-		return nil, "The directory must start with / or ~/."
-	end
-	dir = dir:gsub("/+$", "")
-	return dir == "" and "/" or dir
-end
-
---- Whether `basis` can start a link.
-function M.valid_basis(basis)
-	return type(basis) == "string" and basis:match("^https?://") ~= nil
 end
 
 --- Every sidecar pane's label starts with this; rex-resume skips them.

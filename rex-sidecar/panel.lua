@@ -1,6 +1,5 @@
--- Runs in a sidecar pane, with three tabs: what changed, by scope (Changes),
--- how the Claude beside it stands (Session), and the files and links Claude's
--- replies mention (Artifacts). The watcher
+-- Runs in a sidecar pane, with tabs such as what changed, by scope (Changes),
+-- and how the Claude beside it stands (Session). The watcher
 -- passes the Claude pane's block ID and its directory (the repository root, in
 -- one) as `claude=` and `cwd=`. The session is read from Claude Code's own
 -- files, so no Claude Code setting is needed. With REX_SIDECAR_TEST set, this
@@ -3495,7 +3494,7 @@ local function act(action)
 		end)
 	elseif action.kind == "hub_view" and action.path then
 		spawn("hub_view", function()
-			-- Opened as the Artifacts tab opens a file: leaf shows the Markdown.
+			-- The viewer shows the Markdown through leaf.
 			open_float(view_label .. (action.path:match("[^/]+$") or action.path), { dir .. "viewer", action.path }, action.path:match("^(.*)/[^/]*$"))
 		end)
 	elseif action.kind == "log_group" then

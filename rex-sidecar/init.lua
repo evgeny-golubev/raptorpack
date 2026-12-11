@@ -24,9 +24,7 @@ local settings = dofile(base .. "settings.lua")
 -- tasks_list, tasks_add and tasks_report_done, for the Tasks tab's list.
 assert(loadfile(base .. "task-actions.lua"))(base)
 
--- Rex View: the Search Panel, a picker for the files, images and links in Claude's replies,
--- in a float over the tab. Its floats share the "View: " label, so each
--- replaces the one before.
+-- Floats opened here share the "View: " label, so each replaces the one before.
 local agents = dofile(base .. "../agents/init.lua")
 local terminal = "com.superlogical.terminal"
 local view_prefix = "View: "
@@ -215,136 +213,6 @@ rex.action({
 	end,
 })
 
-rex.action({
-	name = "rex_sidecar_view",
-	title = "Rex View: Search Panel",
-	description = "Lists the files, images and links in all of the agent's replies, to view, edit or open.",
-	category = "Claude Code",
-	keywords = "rex view open file image link url pr jira editor picker",
-	run = function(ctx)
-		local window = current_window(ctx)
-		local block = tab_claude(ctx, window)
-		if not block then
-			error("Rex View: no coding agent in this tab", 0)
-		end
-		open_float(ctx, window, "Search Panel", { base .. "view-picker", rex_binary, ctx.session_id, block })
-	end,
-})
-
-local function asked_by_person(ctx, title)
-	if not can_prompt(ctx) then
-		error(title .. ": run it from the palette or a key", 0)
-	end
-end
-
-local function shown_dir(dir)
-	if dir == home or dir:sub(1, #home + 1) == home .. "/" then
-		return "~" .. dir:sub(#home + 1)
-	end
-	return dir
-end
-
-rex.action({
-	name = "rex_sidecar_view_editor",
-	title = "Rex View: Set Editor",
-	description = "Sets the command Rex View edits files with.",
-	category = "Claude Code",
-	run = function(ctx)
-		asked_by_person(ctx, "Rex View: Set Editor")
-		local answer, reason = rex.ui.input({
-			title = "Rex View editor, such as nvim, code -w or subl -w; the file is added at the end",
-			placeholder = "Empty: $VISUAL, then $EDITOR, then vim",
-			value = settings.editor(base),
-		})
-		if not answer then
-			return reason
-		end
-		settings.set_editor(base, answer)
-		return { editor = settings.editor(base) or "default" }
-	end,
-})
-
---- The agent's directory, where a new link pattern applies at first.
-local function agent_dir(ctx)
-	local window = current_window(ctx)
-	local block = tab_claude(ctx, window)
-	local process = block and rex.block.call(terminal, "process", { session_id = ctx.session_id, block_id = block })
-	local _, sess = agents.session(process, ctx.session_id, block)
-	return sess and sess.cwd or (process and process.foreground and process.foreground.cwd) or "/"
-end
-
-rex.action({
-	name = "rex_sidecar_view_patterns",
-	title = "Rex View: Edit Link Patterns",
-	description = "Adds, edits and removes the patterns that turn text such as Jira keys or PR numbers into links.",
-	category = "Claude Code",
-	run = function(ctx)
-		local title = "Rex View: Edit Link Patterns"
-		asked_by_person(ctx, title)
-		local rules = settings.link_pattern_list(base)
-		local items = { { id = "add", title = "Add…", subtitle = "Or type a new pattern" } }
-		for i, r in ipairs(rules) do
-			items[#items + 1] = { id = tostring(i), title = r.pattern .. "  →  " .. r.basis, subtitle = shown_dir(r.dir) }
-		end
-		local answer, reason = rex.ui.pick({ title = "Rex View link patterns", items = items, allow_other = true })
-		if not answer then
-			return reason
-		end
-		local old = type(answer) == "string" and rules[tonumber(answer)]
-		local rule = old or { pattern = type(answer) == "table" and answer.text or nil }
-		if old then
-			local choice, why = rex.ui.pick({
-				title = old.pattern .. "  →  " .. old.basis,
-				items = { { id = "edit", title = "Edit" }, { id = "remove", title = "Remove" } },
-			})
-			if choice ~= "edit" then
-				if choice == "remove" then
-					settings.remove_link_pattern(base, old.dir, old.pattern)
-					return "removed"
-				end
-				return why
-			end
-		end
-		local pattern, why = rex.ui.input({ title = "Lua pattern, such as PROJ%-%d+ or acme/web#(%d+)", value = rule.pattern })
-		if not pattern then
-			return why
-		end
-		pattern = settings.trim(pattern)
-		if pattern == "" then
-			error(title .. ": the pattern is empty", 0)
-		end
-		local basis
-		basis, why = rex.ui.input({
-			title = "Link basis: the match, or its capture, is added to its end",
-			placeholder = "https://",
-			value = rule.basis,
-		})
-		if not basis then
-			return why
-		end
-		basis = settings.trim(basis)
-		if not settings.valid_basis(basis) then
-			error(title .. ": the basis must start with http:// or https://", 0)
-		end
-		local start = rule.dir or agent_dir(ctx)
-		local typed
-		typed, why = rex.ui.input({ title = "Directory it applies in, and below it; / for every project", value = shown_dir(start) })
-		if not typed then
-			return why
-		end
-		local dir, err = settings.pattern_dir(typed, home)
-		if not dir then
-			error(title .. ": " .. err, 0)
-		end
-		local exists = rex.exec({ "/bin/test", "-d", dir }, { timeout = 2 })
-		if not (exists and exists.ok) then
-			error(title .. ": there's no directory " .. dir, 0)
-		end
-		settings.add_link_pattern(base, dir, pattern, basis, old)
-		return "saved"
-	end,
-})
-
 -- The Agent Dashboard: the sidecar's Dashboard tab alone, in a large float.
 -- The action opens it, or closes it when this tab already shows it.
 local dashboard_label = "Agent Dashboard"
@@ -422,5 +290,4 @@ rex.action({
 	end,
 })
 
-rex.bind("cmd+ctrl+alt+shift+o", "rex_sidecar_view")
 rex.bind("cmd+ctrl+alt+shift+d", "rex_sidecar_dashboard")
