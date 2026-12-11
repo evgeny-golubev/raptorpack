@@ -265,31 +265,58 @@ post_round() {
 	[ -n "$POSTED" ]
 }
 
-# Posts every finished answer of an agent outside the chat (not the chair's)
-# once, as a note from <agent>-cli; <dir>/.mirrored lists the ones posted.
-# Returns 1 when a post failed; the next call tries it again.
+# Posts every finished answer once, as a note from <agent>-cli, unless the
+# thread has it already: a chat member's reply, or a note whose marker
+# wasn't saved. <dir>/.mirrored lists the ones in the thread. Returns 1 when
+# one isn't there yet; the next call tries it again.
 mirror_answers() {
 	chat_thread || return 0
 	mirror_rc=0
 	r=1
 	while ls "$DIR"/*-r"$r".md >/dev/null 2>&1; do
+		thread_read=false
 		for f in "$DIR"/*-r"$r".md; do
 			who=${f##*/}
 			who=${who%-r"$r".md}
-			if ! known_agent "$who" || [ -n "$(chat_name "$who")" ] || ! finished "$f" "$r" ||
+			if ! known_agent "$who" || ! finished "$f" "$r" ||
 				grep -qxF "$who-r$r" "$DIR/.mirrored" 2>/dev/null; then
 				continue
 			fi
-			if "$CHAT" post --note --thread "$THREAD" --round "$r" --as "$who-cli" <"$f" >/dev/null 2>"$DIR/.chat.err"; then
-				printf '%s\n' "$who-r$r" >>"$DIR/.mirrored"
-			else
-				warn "$(with_last "posting $who's round $r answer to the chat failed" "$DIR/.chat.err")"
+			if [ "$thread_read" = false ]; then
+				if ! "$CHAT" read --thread "$THREAD" --round "$r" --json </dev/null >"$DIR/.chat.read" 2>"$DIR/.chat.err"; then
+					warn "$(with_last "reading round $r of the chat failed" "$DIR/.chat.err")"
+					mirror_rc=1
+					break
+				fi
+				thread_read=true
+			fi
+			"$JQ" -e --arg m "$(chat_name "$who")" --arg c "$who-cli" --argjson r "$r" \
+				'any(.messages[]?; (.round == null or .round == $r) and
+					((.from == $m and .kind == "reply") or (.from == $c and .kind == "note")))' \
+				"$DIR/.chat.read" >/dev/null 2>&1
+			case $? in
+			0) ;;
+			1)
+				if ! "$CHAT" post --note --thread "$THREAD" --round "$r" --as "$who-cli" <"$f" >/dev/null 2>"$DIR/.chat.err"; then
+					warn "$(with_last "posting $who's round $r answer to the chat failed" "$DIR/.chat.err")"
+					mirror_rc=1
+					continue
+				fi
+				;;
+			*)
+				warn "can't read round $r of the chat for $who's answer"
+				mirror_rc=1
+				continue
+				;;
+			esac
+			if ! printf '%s\n' "$who-r$r" >>"$DIR/.mirrored"; then
+				warn "can't record $who's round $r answer in $DIR/.mirrored"
 				mirror_rc=1
 			fi
 		done
 		r=$((r + 1))
 	done
-	rm -f "$DIR/.chat.err"
+	rm -f "$DIR/.chat.err" "$DIR/.chat.read"
 	return "$mirror_rc"
 }
 

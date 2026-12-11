@@ -180,7 +180,8 @@ chat discussion, all in one thread, and reply there. Claude posts its own
 answers to the thread too. [`scripts/council.sh`](scripts/council.sh) copies
 each Hub reply to the round's answer file, `<agent>-rN.md`, so `STATUS` lines
 work as before, and posts each CLI agent's answer once as a note from
-`<agent>-cli`, so everyone in the thread sees every answer. At the end,
+`<agent>-cli`, so everyone in the thread sees every answer. A Hub agent
+that wrote its answer file but never replied gets the same note. At the end,
 `council.sh conclude` posts the conclusion to the thread. You can follow the
 whole debate in the sidecar's CHAT box or the Agent Dashboard. When the chat
 isn't running, Hub agents get each round typed in with `hub_send`, and a

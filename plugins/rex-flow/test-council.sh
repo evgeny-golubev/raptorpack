@@ -99,11 +99,11 @@ esac
 EOF
 # Fake chat command: logs its arguments to $FAKE_DIR/chat.log and each post's
 # text to chat.posts; a post gets the next id m<n>; read prints chat-read.json;
-# FAKE_CHAT=fail fails every call.
+# FAKE_CHAT=fail fails every call, FAKE_CHAT=post only posts.
 cat >"$T/bin/fake-chat" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_DIR/chat.log"
-[ "${FAKE_CHAT:-ok}" = ok ] || { echo "chat: the watcher is down" >&2; exit 1; }
+case ${FAKE_CHAT:-ok}:$1 in ok:* | post:read) ;; *) echo "chat: the watcher is down" >&2; exit 1 ;; esac
 case $1 in
 post)
 	n=$(($(cat "$FAKE_DIR/chat.n" 2>/dev/null || echo 0) + 1))
@@ -815,7 +815,7 @@ check "a CLI answer is posted once" '[ "$(chat_count "--round 1 --as agy-cli")" 
 run stop "$D"
 printf 'The verdict\n' >"$D/conclusion.md"
 grep -vx agy-r2 "$D/.mirrored" >"$T/mirrored" && mv "$T/mirrored" "$D/.mirrored"
-FAKE_CHAT=fail run conclude "$D"
+FAKE_CHAT=post run conclude "$D"
 check "a failed answer post holds back the conclusion, exits 2 and leaves no error file" \
 	'[ $RC -eq 2 ] && err_has "posting agy'"'"'s round 2 answer to the chat failed: chat: the watcher is down" &&
 	err_has "the conclusion waits" && ! grep -qx agy-r2 "$D/.mirrored" && [ "$(tail -n 1 "$T/state/chat.log")" != "post --note --thread m1" ] &&
@@ -825,6 +825,36 @@ unset FAKE_CHAT
 run conclude "$D"
 check "conclude posts the final CLI answer, then the conclusion last" \
 	'[ $RC -eq 0 ] && [ "$(chat_count "--round 2 --as agy-cli")" -eq 1 ] && [ "$(tail -n 1 "$T/state/chat.log")" = "post --note --thread m1" ]'
+
+reset
+export REX_BLOCK=block:1 FAKE_JOIN=all
+run start "$D" auto codex agy
+answer codex-r1 'codex file
+STATUS: DONE'
+reply agy-2 1 'agy answer
+STATUS: DONE'
+run wait "$D" 1
+printf 'The verdict\n' >"$D/conclusion.md"
+: >"$T/state/chat.log"
+FAKE_CHAT=fail run conclude "$D"
+check "a failed thread read holds back the conclusion" \
+	'[ $RC -eq 2 ] && err_has "reading round 1 of the chat failed: chat: the watcher is down" && ! chat_has post && [ ! -e "$D/.chat.read" ]'
+unset FAKE_CHAT
+mkdir "$D/.mirrored"
+: >"$T/state/chat.log"
+run conclude "$D"
+check "a chat member's finished answer missing from the thread is posted, and an unsaved marker holds back the conclusion" \
+	'[ $RC -eq 2 ] && [ "$(chat_count "--round 1 --as codex-cli")" -eq 1 ] && ! chat_has "--as agy-cli" &&
+	err_has "can.t record codex.s round 1 answer" && [ "$(tail -n 1 "$T/state/chat.log")" != "post --note --thread m1" ]'
+rmdir "$D/.mirrored"
+jq '.messages += [{id: "m5", from: "codex-cli", kind: "note", thread: "m1", round: 1, text: "codex file"}]' \
+	"$T/state/chat-read.json" >"$T/state/chat-read.new" && mv "$T/state/chat-read.new" "$T/state/chat-read.json"
+run conclude "$D"
+check "the next conclude finds that answer in the thread and posts only the conclusion" \
+	'[ $RC -eq 0 ] && [ "$(chat_count "--as codex-cli")" -eq 1 ] && [ "$(tail -n 1 "$T/state/chat.log")" = "post --note --thread m1" ] &&
+	[ "$(cat "$D/.mirrored")" = "agy-r1
+codex-r1
+conclusion" ]'
 
 reset
 export REX_BLOCK=block:1 FAKE_JOIN=codex
