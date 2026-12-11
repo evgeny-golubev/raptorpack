@@ -436,6 +436,8 @@ Every adapter has these fields:
 | `matches(p)` | Whether a process from `process` is this agent |
 | `session(pane)` | The pane's session, or nil. `pane` has `pid`, `cwd`, `session_id` and `block_id` |
 | `subagents(sess, now)` | The session's subagents, oldest first |
+| `idle(sess)` | Whether the agent's last turn has ended: true, false, or nil when its files don't say. rex-flow pushes chat tasks into a pane only when it's idle, by this or by the status the agent reports to Rex |
+| `resume_argv(sess)` | The command that resumes this conversation, such as `{ "codex", "resume", <thread> }`, or nil before there is one. rex-flow saves it for Hub partners and runs it after a Rex restart |
 
 A session has `id`, `pid` and `cwd`; `transcript` is a JSONL path when found
 and can be nil while the agent is starting. When
@@ -449,15 +451,15 @@ A subagent has `id`, `transcript`, `type`, `description`, `finished` and
 The sidecar reads each agent's transcript with a parser of the same ID in
 [`rex-sidecar/parsers/`](../rex-sidecar/parsers). A parser writes the panel's
 shared state through its helpers (`add_prompt`, `reply`, `add_hunks`,
-`command_ran`, `log`, `gate_check`, and more). It has `record`, `skip`,
-`agent_record` and `turns`.
+`command_ran`, `log`, `gate_check`, and more). It has `record`, `skip` and
+`agent_record`.
 
 ## Adding an agent
 
 1. Add an adapter file here, with the fields above.
 2. Load it in `init.lua`, add it to `A.list`, and expose it through `A.by_id`.
 3. Add a parser with the same ID in `rex-sidecar/parsers/`, and list it in
-   `panel.lua`.
+   `rex-sidecar/transcript.lua`.
 
 Use `claude.lua` and `codex.lua`, and their matching parsers, as examples of
 two storage formats implementing the same interface. Add adapter cases to

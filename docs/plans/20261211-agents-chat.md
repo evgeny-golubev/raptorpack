@@ -569,19 +569,19 @@
 
 **Depends on:** Task 26
 
-- [ ] root README:
+- [x] root README:
   - the new layout (rex-flow with Hub, chat and the Dashboard; one sidecar per tab; `ui/`);
   - the `init.lua` migration (`extensions.rex-hub` becomes `extensions.rex-flow`, and the shim lasts one release);
   - the merged plugin
-- [ ] `rex-flow/README.md`: workspaces, names, push rules, the `chat` command, partner mode, dock and float, restore, the Dashboard float
-- [ ] `rex-sidecar/README.md`:
+- [x] `rex-flow/README.md`: workspaces, names, push rules, the `chat` command, partner mode, dock and float, restore, the Dashboard float
+- [x] `rex-sidecar/README.md`:
   - one sidecar per tab;
   - the Session look;
   - selection and pinning;
   - Artifacts, the Search Panel and the Dashboard tab removed
-- [ ] `plugins/rex-flow/README.md`: the rex-hub and rex-chat skills, and the council over chat. `rex-resume/README.md`: partners are restored by rex-flow.
-- [ ] delete `docs/search-panel.png` and its references. Check that no file outside `CHANGELOG.md` and `docs/plans/` still refers to Artifacts, the Search Panel or `plugins/rex-hub`, except the shim.
-- [ ] run all suites, the shell tests and the scanner - must pass
+- [x] `plugins/rex-flow/README.md`: the rex-hub and rex-chat skills, and the council over chat. `rex-resume/README.md`: partners are restored by rex-flow.
+- [x] delete `docs/search-panel.png` and its references. Check that no file outside `CHANGELOG.md` and `docs/plans/` still refers to Artifacts, the Search Panel or `plugins/rex-hub`, except the shim.
+- [x] run all suites, the shell tests and the scanner - must pass
 
 ## Post-completion
 - New README screenshots for the sidecar (`docs/rex-sidecar.png`) and the Dashboard (`docs/rex-dashboard.png`), made by hand with made-up data.

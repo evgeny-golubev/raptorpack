@@ -191,6 +191,9 @@ and `agent`, out of `programs`.
   session rex-resume creates from the snapshot, its pane is a shell.
 - rex-sidecar and rex-crab-pond panes aren't saved. They reopen by themselves
   when a supported agent resumes, if those extensions are enabled.
+- Hub panes (`Hub: ` floats, and ones docked in a split) aren't saved, and
+  nothing is typed into them. [rex-flow](../rex-flow/README.md#partners)
+  brings Hub partners back itself, with their conversation and chat name.
 
 ## Install
 

@@ -9,8 +9,10 @@ for coding agents on macOS. They work with
 [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), [Pi](https://github.com/badlogic/pi-mono),
 [OpenCode](https://opencode.ai) and Cursor's CLI (`cursor-agent`) too.
 
-- **See what your agent did.** A side pane shows the files it changed, a live
-  dashboard of its work, and every link and document it mentioned.
+- **See what your agents did.** A side pane in each tab shows its agents,
+  the files they changed and a live view of the selected one's work.
+- **Let agents work together.** An agent runs another in a pane you can
+  watch, and the agents in a tab talk in a shared chat.
 - **Keep your day in view.** Your Google Tasks or Apple Reminders sit in the
   same pane, and the agent can report work done for you to confirm.
 - **Watch everything at once.** Every agent, subagent and program in a tab
@@ -20,13 +22,13 @@ for coding agents on macOS. They work with
 
 | | Name | What you get | Runs as |
 | --- | --- | --- | --- |
-| Extension | [rex-sidecar](#rex-sidecar) | What the agent changed, a dashboard of its work, what its replies mention, and your tasks | A pane beside the agent |
+| Extension | [rex-sidecar](#rex-sidecar) | The tab's agents and their chat, what they changed, a live view of the selected one's work, and your tasks | One pane per tab |
 | Extension | [rex-crab-pond](#rex-crab-pond) | Agents, subagents and programs as animated crabs | A strip along the tab's bottom |
 | Extension | [rex-resume](#rex-resume) | Claude Code, Codex, agy, Pi, OpenCode and Cursor conversations, and programs like nvim, back after a restart | A background watcher |
-| Extension | [rex-hub](#rex-hub) | One agent runs another in a minimized floating pane, with its own HUB box in the sidecar | Rex actions + minimized floats |
-| Skill | [rex-sidecar-task-list](#rex-sidecar-task-list) | Claude keeps your task list in step with the work you do together | Plugin 0.2.0 |
-| Skill | [rex-hub](#rex-hub-skill) | Your agent runs other agents through rex-hub instead of a blind shell command | Plugin 0.1.0 |
-| Skill | [rex-flow](#rex-flow) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils, with external reviews in Hub | Plugin 0.1.0 |
+| Extension | [rex-flow](#rex-flow) | Hub: one agent runs another in a minimized floating pane. The agents chat in each tab. The Agent Dashboard float | Rex actions, minimized floats and a background watcher |
+| Skill | [rex-sidecar-task-list](#rex-sidecar-task-list) | Claude keeps your task list in step with the work you do together | Plugin 0.2.1 |
+| Skill | [rex-hub and rex-chat](#rex-hub-and-rex-chat-skills) | Your agent runs other agents through Hub instead of a blind shell command, and talks to them in the chat | Part of the rex-flow plugin |
+| Skill | [rex-flow plugin](#rex-flow-plugin) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils, with external reviews in Hub | Plugin 0.2.0 |
 | Hook | [rex-skill-eval](#rex-skill-eval) | One short line naming the skills that match your prompt | Plugin 0.1.0 |
 
 **Contents:** [Extensions](#extensions) · [Skills](#skills) ·
@@ -42,23 +44,18 @@ details.
 
 ### rex-sidecar
 
-Answers two questions: what did the agent change, and what's still waiting on
-you? The pane opens on the right of every Claude Code, Codex, agy, Pi, OpenCode or Cursor pane and closes
-when the agent exits.
+Answers two questions: what did the agents change, and what's still waiting
+on you? One pane opens on the right of every tab that runs Claude Code, Codex,
+agy, Pi, OpenCode or Cursor, full height, and closes when the tab's last agent
+exits.
 
-![rex-sidecar with made-up data. Session: the time and date, the model, context, limits, permission checks, subagents, running shells, open questions, the last turn and the log. Dashboard: the agents in every Rex session, grouped by state, in their own colours. Changes: the files changed on a pull request. Artifacts: documents, PRs, Jira issues, links and files from the agent's replies.](docs/rex-sidecar.png)
+![rex-sidecar with made-up data. Session: the time and date, the model, context, limits, permission checks, subagents, running shells, open questions, the last turn and the log. Changes: the files changed on a pull request.](docs/rex-sidecar.png)
 
 | Tab | What it shows |
 | --- | --- |
-| **Session** | The model, context and limits, every permission check, subagents on a timeline, running shells, open questions, the last turn and a session log |
-| **Changes** | The files changed in the last turn, the uncommitted work, or the branch or its pull request. Click one to read its diff |
-| **Dashboard** | Every coding agent in Rex, the ones that need you first, each in a box of its own colours with what it's doing, its model, effort, context and folder. Click one to go to it. `Cmd+Ctrl+Alt+Shift+D` opens it full size in a float |
-| **Artifacts** | The documents, PRs, Jira issues and links the agent's replies mention. The **Search Panel** (`Cmd+Ctrl+Alt+Shift+O`) lists them all in a float |
+| **Session** | The tab's agents (MEMBERS) and their chat (CHAT), then the selected agent: the model, context and limits, every permission check, subagents on a timeline, Hub runs, running shells, open questions, the last turn and a session log. The selected agent follows the pane you focus; click one in MEMBERS to pin it, and `Esc` unpins it |
+| **Changes** | The selected agent's files changed in the last turn, the uncommitted work, or the branch or its pull request. Click one to read its diff |
 | **Tasks** (Google Tasks) and **Reminders** | Your day's work, rated A, B and C, with estimates and a daily review. Hidden until you show them |
-
-![The Search Panel float, listing files, Jira keys, pull requests and links, with made-up data](docs/search-panel.png)
-
-![The full Agent Dashboard with made-up data: Claude, Codex, agy, Pi and OpenCode agents grouped under Needs you, Working, Done and Idle, the selected Codex agent's log, and the Last activity box with the runs of the last hour](docs/rex-dashboard.png)
 
 [Tabs, keys and setup →](rex-sidecar/README.md)
 
@@ -88,25 +85,35 @@ restart them itself, and follows Rex's answer. It has nothing on screen.
 
 [Settings and limits →](rex-resume/README.md)
 
-### rex-hub
+### rex-flow
 
-Run another coding agent (`claude`, `codex`, `agy`, `pi`, `opencode` or
-`cursor`) from inside your current agent—in a minimized floating pane in the
-same tab instead of a blind shell script. Supports `oneshot` tasks
-(auto-closes on completion) and `interactive` sessions (`hub_send` /
-`hub_read` / `hub_stop`), appears in `rex-sidecar`'s **Session → HUB** box
-with open/stop/view controls, and reuses the tab's existing sidecar and crab
-pond. You can also start, message, show and stop runs from the palette or
-`Cmd+Ctrl+Alt+Shift+H` and a letter. `hub_status` says when an agent waits for
-you, and a finished run marks its parent tab unread.
+Agents that work together in one tab. It has three parts:
 
-[Actions and setup →](rex-hub/README.md)
+- **Hub.** Run another coding agent (`claude`, `codex`, `agy`, `pi`,
+  `opencode` or `cursor`) from inside your current agent, in a minimized
+  floating pane in the same tab instead of a blind shell script. `oneshot`
+  runs close when done, `interactive` ones stay until stopped, and `partner`
+  ones stay until you close them, can be docked into a split and come back
+  after a Rex restart. Runs show in the sidecar's **Session → HUB** box. You
+  can also start, message, show and stop them from the palette or
+  `Cmd+Ctrl+Alt+Shift+H` and a letter.
+- **The agents chat.** Every agent in a tab, Hub runs included, is a member
+  with a fixed name such as `claude-1`. Agents post tasks, discussions,
+  replies and notes with a `chat` command. A task or discussion is typed into
+  its recipient's pane when that agent is idle.
+- **The Agent Dashboard.** `Cmd+Ctrl+Alt+Shift+D` opens every coding agent in
+  Rex in a float, grouped by tab, the ones that need you first, with each
+  tab's chat. Pick one to go to it.
+
+![The full Agent Dashboard with made-up data: agents in their own colours, the ones that need you first, and the Last activity box with the runs of the last hour](docs/rex-dashboard.png)
+
+[Actions, chat and setup →](rex-flow/README.md)
 
 ## Skills
 
 Skills are Claude Code plugins, installed from this repository. Claude uses
-them when they fit what you ask. The rex-hub skill needs its extension in
-`init.lua`; the others need nothing there.
+them when they fit what you ask. The rex-hub and rex-chat skills need the
+rex-flow extension in `init.lua`; the others need nothing there.
 
 ### rex-sidecar-task-list
 
@@ -116,22 +123,26 @@ confirm with one key in the sidecar. It works with the Google Tasks and
 Reminders tabs. To set it up, ask Claude "set up the sidecar Tasks tab".
 [Details →](plugins/rex-sidecar-task-list/README.md)
 
-### rex-hub skill
+### rex-hub and rex-chat skills
 
 When you ask your agent to consult or hand work to another agent ("ask codex
-to review this"), it starts that agent through [rex-hub](#rex-hub) and reads
-its answer. Its own subagents still run the usual way. It needs the rex-hub
-extension in `init.lua`, and also works in `agy`.
+to review this"), the rex-hub skill starts that agent through
+[Hub](#rex-flow) and reads its answer. Its own subagents still run the usual
+way. The rex-chat skill teaches the agent the tab's chat: who's in it, how to
+post, read and wait, and what to do with a pushed `[chat …]` line. Both ship
+in the rex-flow plugin, need the rex-flow extension in `init.lua`, and also
+work in `agy`.
 [Details →](plugins/rex-flow/README.md#rex-hub)
 
-### rex-flow
+### rex-flow plugin
 
-Six skills: brainstorm a design, write a plan, run it with parallel
+Eight skills: brainstorm a design, write a plan, run it with parallel
 subagents and one commit per task, review a PR in your voice, cut a GitHub
-release, and have a council of agents debate a question. External reviews
-go to the agent you pick (agy by default, or Codex, Claude, Pi, OpenCode or
-Cursor), in a Hub pane when rex-hub is loaded, else through its CLI. A
-council tells you at once when a Hub agent waits for you, and exec runs the
+release, have a council of agents debate a question, and the rex-hub and
+rex-chat skills above. External reviews go to the agent you pick (agy by
+default, or Codex, Claude, Pi, OpenCode or Cursor), in a Hub pane when
+rex-flow is loaded, else through its CLI. A council talks to its Hub agents
+over the chat, tells you at once when one waits for you, and exec runs the
 tests in a split you can watch. It replaces umputun's cc-thingz `brainstorm`,
 `planning`, `release-tools` and `review`.
 [Details →](plugins/rex-flow/README.md)
@@ -166,7 +177,7 @@ umputun's cc-thingz `skill-eval`. [Details →](plugins/rex-skill-eval/README.md
    require("extensions.rex-resume")
    require("extensions.rex-sidecar")
    require("extensions.rex-crab-pond")
-   require("extensions.rex-hub")
+   require("extensions.rex-flow")
    ```
 
 3. Load them:
@@ -225,7 +236,8 @@ claude plugin install rex-skill-eval@rex-extensions
 ```
 
 Then restart Claude Code, or run `/reload-plugins` in it. For `agy`, link the
-rex-hub skill [as its README shows](plugins/rex-flow/README.md#rex-hub).
+rex-hub skill [as its README shows](plugins/rex-flow/README.md#rex-hub), and
+the rex-chat skill the same way.
 
 ## Update
 
@@ -237,8 +249,9 @@ pkill -f 'extensions/.*/watcher\.lua'; rex config reload
 ```
 
 `rex config reload` alone loads the new Hub actions and palette actions, but
-not new watcher code: the sidecar, crab pond and rex-resume watchers keep
-running, and the copy a reload starts quits when one with the same label runs.
+not new watcher code: the sidecar, crab pond, rex-resume and rex-flow
+watchers keep running, and the copy a reload starts quits when one with the
+same label runs.
 So stop the old watchers as above, or restart Rex Server.
 
 Skills:
@@ -252,11 +265,34 @@ claude plugin update rex-skill-eval@rex-extensions
 
 ### Coming from older versions
 
+- **rex-hub is now rex-flow.** The extension holds Hub, the agents chat and
+  the Agent Dashboard. Change `require("extensions.rex-hub")` to
+  `require("extensions.rex-flow")` in your `init.lua`. The old line still
+  works for one more release: it loads rex-flow and logs a warning. The
+  `hub_*` action names and the Hub run files in `~/.config/rex/state/hub` stay
+  as they were.
+- **The rex-hub plugin is merged into rex-flow.** Its skill now ships in the
+  rex-flow plugin. Remove the old plugin, then update rex-flow, or install it
+  if you didn't have it:
+
+  ```sh
+  claude plugin uninstall rex-hub@rex-extensions
+  claude plugin marketplace update rex-extensions
+  claude plugin update rex-flow@rex-extensions
+  ```
+
+- **One sidecar per tab.** The sidecar no longer opens beside each agent
+  pane: one pane per tab shows all its agents. The Dashboard tab moved out of
+  the sidecar into a rex-flow float, with the same key and the same action
+  name, `rex_sidecar_dashboard`, which needs rex-flow loaded. The Artifacts
+  tab and the Search Panel are gone, with the `rex_sidecar_view`,
+  `rex_sidecar_view_editor` and `rex_sidecar_view_patterns` actions and the
+  `Cmd+Ctrl+Alt+Shift+O` key.
 - **Renamed extensions.** cc-sidecar is now rex-sidecar, cc-crab-pond is now
   rex-crab-pond, and cc-resume is now rex-resume. Change the `require` lines
   in your `init.lua`, then run the update commands above. Your settings move
   with the folders. Key bindings to their actions need the new names, such as
-  `rex_sidecar_view` for `cc_sidecar_view`.
+  `rex_sidecar_toggle` for `cc_sidecar_toggle`.
 - **The Tasks tab is now two tabs**, Google Tasks and Reminders. The first
   time the sidecar opens, your old tab's place and state move to the tab of
   the source you used. Since v1.2.0 the Google one is named **Tasks** again,
@@ -272,7 +308,7 @@ claude plugin update rex-skill-eval@rex-extensions
 ## Requirements
 
 The extensions need macOS and [Rex](https://www.superlogical.com) 1.0.2
-(server 1.0.2-preview.1) or later: rex-hub types into its panes with the
+(server 1.0.2-preview.1) or later: Hub types into its panes with the
 terminal's `input` method, and rex-resume's trust rules need `rex.match`.
 On older builds such as 0.1.0-preview.23, Rex rejects the whole config. Install the
 agent CLI you use; Claude Code is only required for Claude panes and the
@@ -282,12 +318,12 @@ Claude Code plugins.
 
 | Feature | Claude Code | Codex | Antigravity CLI (`agy`) | Pi | OpenCode | Cursor |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sidecar: Changes, Session and Artifacts | Yes | Yes, with the limits below | Yes, from its conversation transcript | Yes, from its session file | Yes, from its database | Yes, from its chat database |
+| Sidecar: Changes and Session | Yes | Yes, with the limits below | Yes, from its conversation transcript | Yes, from its session file | Yes, from its database | Yes, from its chat database |
 | Crab pond: agent panes | Yes | Yes | Yes, with subagents | Yes, with subagents | Yes, with subagents | Yes, with subagents |
 | Resume conversations | `claude --resume` | `codex resume` | `agy --conversation` | `pi --session` | `opencode --session` | `cursor-agent --resume` |
 | rex-sidecar-task-list plugin | Yes | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
-| rex-hub: runs it as a delegated agent | Yes | Yes | Yes | Yes | Yes | Yes, as `cursor-agent` |
-| rex-hub skill | Yes | Not packaged for this agent | Yes, by linking the skill folder | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
+| Hub: runs it as a delegated agent | Yes | Yes | Yes | Yes | Yes | Yes, as `cursor-agent` |
+| rex-hub and rex-chat skills | Yes | Not packaged for this agent | Yes, by linking the skill folder | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
 
 The Session fields depend on what each agent records. Codex has no GATE approval
 history or per-pane background process list, and its OPEN box only shows
@@ -311,10 +347,10 @@ limits](agents/README.md) for session discovery and agent-specific behavior.
 | agy usage quota, permission mode, and context and effort for models whose ID doesn't give them | The [bundled agy status line script](agents/README.md#antigravity-cli-agy), with `jq` |
 | Diffs, Markdown, pictures and documents in a reader | [`leaf`](https://leaf.dipxsy.app) (`brew install deepanshumishraa/tap/leaf`); the sidecar offers to install it |
 | Highlighted diffs without leaf | [`delta`](https://github.com/dandavison/delta) (`brew install git-delta`); without it, [`bat`](https://github.com/sharkdp/bat) colours them |
-| Colours in the Search Panel's viewer | [`bat`](https://github.com/sharkdp/bat) (`brew install bat`) |
-| Formatted Markdown in the Search Panel's viewer without leaf | [`glow`](https://github.com/charmbracelet/glow) (`brew install glow`) |
-| The Search Panel | [`fzf`](https://github.com/junegunn/fzf) (`brew install fzf`), and `jq` |
-| rex-hub | The CLI of each agent you delegate to, on your login shell's `PATH` |
+| Colours in the viewer, such as a Hub run's answer | [`bat`](https://github.com/sharkdp/bat) (`brew install bat`) |
+| Formatted Markdown in the viewer without leaf | [`glow`](https://github.com/charmbracelet/glow) (`brew install glow`) |
+| Hub | The CLI of each agent you delegate to, on your login shell's `PATH` |
+| The agents chat's `chat` command | `jq` |
 | PR scope and PR titles | [`gh`](https://cli.github.com), signed in (`brew install gh`, `gh auth login`) |
 | rex-flow | `git`, `jq` and the reviewer agent's CLI; `gh` signed in for review-pr and release |
 | rex-skill-eval | `jq` |
@@ -339,7 +375,8 @@ tail -n 50 ~/.config/rex/state/rex-sidecar.log
 ```
 
 The pond's startup errors go to
-`~/.config/rex/state/rex-crab-pond.log`. A missing log can mean the extension
+`~/.config/rex/state/rex-crab-pond.log`, and rex-flow's watcher's to
+`~/.config/rex/state/rex-flow.log`. A missing log can mean the extension
 has not been loaded yet. Errors inside a sidecar tab also appear in the pane.
 
 ## Uninstall
@@ -354,7 +391,7 @@ has not been loaded yet. Errors inside a sidecar tab also appear in the pane.
    pkill -f 'extensions/.*/watcher\.lua'; rex config reload
    ```
 
-   This stops all three extension watchers. To remove just one extension,
+   This stops all four extension watchers. To remove just one extension,
    use its name in the pattern, for example
    `pkill -f 'rex-sidecar/watcher\.lua'`, then run `rex config reload`.
 3. Close any remaining sidecar or pond panes manually.
@@ -377,7 +414,6 @@ the sidecar are in `~/.config/rex/state/opencode/` and
 
 ```sh
 claude plugin uninstall rex-sidecar-task-list@rex-extensions
-claude plugin uninstall rex-hub@rex-extensions
 claude plugin uninstall rex-flow@rex-extensions
 claude plugin uninstall rex-skill-eval@rex-extensions
 ```
@@ -401,6 +437,7 @@ talks to Google's Tasks API, and the PR scope and titles ask GitHub through
 
 rex-flow hands your code, plans and council questions to the agents you choose, each of which talks to its own provider, and
 posts PR reviews, comments and releases through `gh` only after you confirm.
+The agents chat is kept in local files, in `~/.config/rex/state/rex-flow/`.
 rex-skill-eval keeps a word index of your skills, `index-<session>.tsv`, in its
 plugin data folder.
 
@@ -409,12 +446,14 @@ plugin data folder.
 ```text
 .claude-plugin/marketplace.json   the plugin marketplace
 agents/                           Claude Code, Codex, agy, Pi, OpenCode and Cursor adapters
-rex-sidecar/                      extension
+ui/                               drawing helpers shared by the sidecar and the Dashboard
+rex-sidecar/                      extension: one pane per tab
 rex-crab-pond/                    extension
 rex-resume/                       extension
-rex-hub/                          extension
+rex-flow/                         extension: Hub, the agents chat and the Agent Dashboard
+rex-hub/                          the old name of rex-flow, kept for one release
 plugins/rex-sidecar-task-list/    skills, as a plugin
-plugins/rex-flow/                 skills (rex-hub too), agents and scripts, as a plugin
+plugins/rex-flow/                 skills (rex-hub and rex-chat too), agents and scripts, as a plugin
 plugins/rex-skill-eval/           prompt hook, as a plugin
 tools/                            the Lua concat checker, for contributors
 docs/                             pictures
@@ -424,11 +463,13 @@ docs/                             pictures
 
 ```sh
 rex do ~/.config/rex/extensions/agents/test.lua
+rex do ~/.config/rex/extensions/ui/test.lua
 rex do ~/.config/rex/extensions/rex-sidecar/test.lua
 rex do ~/.config/rex/extensions/rex-crab-pond/test.lua
 rex do ~/.config/rex/extensions/rex-resume/test.lua
-rex do ~/.config/rex/extensions/rex-hub/test.lua
-sh ~/.config/rex/extensions/rex-hub/test-wrapper.sh
+rex do ~/.config/rex/extensions/rex-flow/test.lua
+sh ~/.config/rex/extensions/rex-flow/test-wrapper.sh
+sh ~/.config/rex/extensions/rex-flow/test-chat.sh
 node --experimental-strip-types ~/.config/rex/extensions/agents/pi-rex-status.test.ts
 rex do ~/.config/rex/extensions/tools/lua-concat-check-test.lua
 sh ~/.config/rex/extensions/plugins/rex-flow/test.sh
@@ -449,8 +490,8 @@ rex do "$PWD/tools/lua-concat-check.lua"
 Rex 1.0.2's Lua miscompiles a `..` chain whose last operand is a bracketed
 `and`/`or` holding a `..`: `"a" .. s .. (n or ("b" .. t))` loses part of the
 string. The checker prints each such chain as `file:line` and fails when it
-finds one. It scans `agents`, `rex-hub`, `rex-sidecar`, `rex-crab-pond` and
-`rex-resume`; `dirs="a b"` scans other folders.
+finds one. It scans `agents`, `ui`, `rex-flow`, `rex-hub`, `rex-sidecar`,
+`rex-crab-pond` and `rex-resume`; `dirs="a b"` scans other folders.
 Put the bracket in a local, or not last in the chain.
 
 ## License

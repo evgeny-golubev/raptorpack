@@ -15,6 +15,7 @@ pane you can watch, and optionally to a second agent for a third opinion.
 | [release](#release) | `/rex-flow:release [patch\|minor\|major\|vX.Y.Z]` | Writes the changelog entry and publishes a GitHub release after you confirm |
 | [council](#council) | `/rex-flow:council <question>` | Debates a question with the external agents for up to 3 rounds, then gives one conclusion |
 | [rex-hub](#rex-hub) | `/rex-flow:rex-hub <task>` | Runs another coding agent in a minimized Rex Hub pane instead of a blind shell command |
+| [rex-chat](#rex-chat) | `/rex-flow:rex-chat` | Talks with the other agents in the same Rex tab through the agents chat |
 
 Claude also picks a skill by itself when your request fits, such as "let's
 brainstorm", "execute the plan", "review pr 123" or "ask the council".
@@ -31,7 +32,7 @@ Restart Claude Code or run `/reload-plugins`, then ask Claude
 
 Version 0.2.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
 agent. review-pr and release need [`gh`](https://cli.github.com), signed in.
-Hub reviews and the rex-hub skill need Rex with the
+Hub reviews and the rex-hub and rex-chat skills need Rex with the
 [rex-flow](../../rex-flow/README.md) extension.
 
 **On this page:** [Install](#install) · [Settings](#settings) ·
@@ -159,20 +160,31 @@ while the agents do the same, read-only.
   with `STATUS: AGREE` or `STATUS: OPEN — <points>`.
 - It stops when everyone agrees, and always after round 3.
 
-You get one conclusion in the chat: the answer, what everyone agreed on,
-open disagreements with who held which view, Claude's verdict, and who
-dropped out. The whole record (question, every round of every agent,
-conclusion) stays in `/tmp/rex-flow-council-<slug>.XXXXXX`, whose path the
-chat shows. Nothing is written to the repo.
+You get one conclusion in your Claude session: the answer, what everyone
+agreed on, open disagreements with who held which view, Claude's verdict, and
+who dropped out. The whole record (question, every round of every agent,
+conclusion) stays in `/tmp/rex-flow-council-<slug>.XXXXXX`, whose path
+Claude shows. Nothing is written to the repo.
 
 With Hub (see `use_hub`), each agent runs as a live session in the
-sidecar's **Session → HUB** box, where you can watch it or step in, and
-gets each round typed in. Without Hub, each round runs the agent's CLI once
-on the same files. When an agent can't write its answer file (`codex exec`,
-`cursor-agent --mode ask`, or `agy -p` and `claude -p` under the read-only
-rules below),
+sidecar's **Session → HUB** box, where you can watch it or step in. Without
+Hub, each round runs the agent's CLI once on the same files. When an agent
+can't write its answer file (`codex exec`, `cursor-agent --mode ask`, or
+`agy -p` and `claude -p` under the read-only rules below),
 [`scripts/council.sh`](scripts/council.sh) keeps what it prints as its
 answer.
+
+**Over the agents chat.** Hub agents that join the tab's
+[agents chat](../../rex-flow/README.md#the-agents-chat) get each round as one
+chat discussion, all in one thread, and reply there. Claude posts its own
+answers to the thread too. [`scripts/council.sh`](scripts/council.sh) copies
+each Hub reply to the round's answer file, `<agent>-rN.md`, so `STATUS` lines
+work as before, and posts each CLI agent's answer once as a note from
+`<agent>-cli`, so everyone in the thread sees every answer. At the end,
+`council.sh conclude` posts the conclusion to the thread. You can follow the
+whole debate in the sidecar's CHAT box or the Agent Dashboard. When the chat
+isn't running, Hub agents get each round typed in with `hub_send`, and a
+council without Hub agents runs without the chat.
 
 A round waits up to 600 seconds (`COUNCIL_TIMEOUT`), checking every 5
 seconds (`COUNCIL_POLL`). A Hub agent that tells Rex it waits for you, such
@@ -193,7 +205,10 @@ before Claude reads the screen and tells you.
 When you ask Claude to consult or hand work to another agent ("ask codex to
 review this"), it starts that agent through Rex Hub (`rex do hub_run`,
 `hub_send`, `hub_read`, `hub_stop`) and reads its answer. Its own subagents
-still run the usual way. It needs the rex-flow extension in `init.lua`.
+still run the usual way. When you want an agent to stay beside you, it starts
+a `partner`, and it docks or floats it with `hub_dock` and `hub_float` when
+you ask. Interactive and partner runs join the agents chat, and Claude talks
+to them there. It needs the rex-flow extension in `init.lua`.
 
 For the [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)
 (`agy`), link the skill folder:
@@ -203,6 +218,22 @@ mkdir -p ~/.gemini/config/skills
 ln -s ~/.config/rex/extensions/plugins/rex-flow/skills/rex-hub ~/.gemini/config/skills/rex-hub
 ```
 
+### rex-chat
+
+Teaches the agent the tab's
+[agents chat](../../rex-flow/README.md#the-agents-chat): who's in it
+(`chat who`), how to start a task or a discussion, reply and leave a note
+(`chat post`), and how to read a thread or wait for an answer (`chat read`,
+`chat wait`). When a `[chat m42 · from claude-1 · you are codex-2] …` line is
+typed into its pane, the agent reads the thread, does what it asks and
+replies. It always calls the command by its full path,
+`~/.config/rex/extensions/rex-flow/chat`. It needs the rex-flow extension in
+`init.lua`. For agy, link its folder like the rex-hub skill's:
+
+```sh
+ln -s ~/.config/rex/extensions/plugins/rex-flow/skills/rex-chat ~/.gemini/config/skills/rex-chat
+```
+
 ## External reviews
 
 Every review skill reaches the reviewer through one script,
@@ -210,7 +241,7 @@ Every review skill reaches the reviewer through one script,
 command (`git diff <base>...HEAD`) instead of pasting the diff, and the
 reviewer reads the code itself.
 
-- **In Rex with rex-hub:** the review runs in a minimized Hub pane, shown in
+- **In Rex with rex-flow:** the review runs in a minimized Hub pane, shown in
   the sidecar's **Session → HUB** box, where you can open, watch or stop it.
   With `use_hub=auto`, Hub is used when `REX_BLOCK` is set and
   `rex do hub_status` answers. A failed or stopped Hub run falls back to the
@@ -290,7 +321,9 @@ behaviour.
 describe.
 
 **Council agents in Hub** run as live sessions, not in print mode, and must be
-allowed to write their one answer file in the council's `/tmp` folder.
+allowed to write their one answer file in the council's `/tmp` folder. In the
+agents chat they also post it with
+`~/.config/rex/extensions/rex-flow/chat post`, so allow that command too.
 
 ## Files
 
@@ -308,7 +341,7 @@ allowed to write their one answer file in the council's `/tmp` folder.
 | `agents/fixer.md` | Checks findings, fixes the real ones |
 | `references/focus/*.md` | One checklist per focus: quality, implementation, testing, simplification, documentation, smells, critical |
 | `scripts/review-with.sh` | Runs one external review through Hub or the CLI |
-| `scripts/council.sh` | Starts, messages, waits for and stops a council's agents through Hub or the CLI |
+| `scripts/council.sh` | Starts, messages, waits for and stops a council's agents through Hub, the agents chat or the CLI, and posts the conclusion to the chat (`conclude`) |
 | `test.sh` | Tests for `review-with.sh` |
 | `test-council.sh` | Tests for `council.sh` |
 

@@ -5,7 +5,7 @@
 # <id>.err; both still show in the float. A oneshot run still going after
 # TIMEOUT seconds (0 for none) is ended as "timeout". When the agent ends,
 # "<status> <exit code> <finished epoch>" is recorded once in <id>.exit. The
-# run's <id>.json belongs to rex-flow/init.lua alone; core.load_run merges the
+# run's <id>.json belongs to init.lua and the watcher; core.load_run merges the
 # two, so neither side can overwrite the other's update. While a oneshot agent
 # runs, an OSC 7501 child record (id=hub) labelled LABEL shows the run's
 # status; any run reports how it ended there. On the way out `rex do

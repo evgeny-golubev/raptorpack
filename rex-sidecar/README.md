@@ -1,42 +1,45 @@
 # Rex Sidecar
 
-**Your coding agent's flight deck, docked right beside it.** It shows what
-changed, what the agent is doing now, and what's still waiting on you. The
-pane opens by itself.
+**Your coding agents' flight deck, docked right beside them.** It shows the
+agents in a tab, what changed, what each one is doing now, and what's still
+waiting on you. The pane opens by itself.
 
+- **One per tab**: a `Sidecar: <tab>` pane opens on the right of every tab
+  that runs a coding agent, full height, and closes when the tab's last agent
+  exits.
+- **Session**: the tab's agents and their chat at the top, then the selected
+  agent, live. Context and limits, every permission check, subagents on a
+  timeline, running shells, open questions and a log.
 - **Changes**: the files touched in the last turn, the uncommitted work, or
   the whole branch or pull request. Click one for a highlighted diff.
-- **Session**: the agent beside it, live. Context and limits, every permission
-  check, subagents on a timeline, running shells, open questions and a log.
-- **Dashboard**: every coding agent in Rex on one screen, the ones that need
-  you first. `Cmd+Ctrl+Alt+Shift+D` opens it full size.
-- **Artifacts**: every doc, PR, Jira issue and link the agent mentioned,
-  titled and one click away. The Search Panel finds the rest.
 - **Tasks** and **Reminders**: the day's work from Google Tasks or
   Apple Reminders. The agent can report a task done, and you confirm it.
-- **Works with Claude Code, Codex, agy** (the [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)), **Pi, OpenCode and Cursor** (`cursor-agent`). A `Sidecar: <folder>` pane opens to the
-  right of every agent pane and closes when the agent exits.
+- **Works with Claude Code, Codex, agy** (the [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)), **Pi, OpenCode and Cursor** (`cursor-agent`).
 
 **Once installed:** add `require("extensions.rex-sidecar")` to
 `~/.config/rex/init.lua`, run `rex config reload`, and start `claude`, `codex`,
 `agy`, `pi`, `opencode` or `cursor-agent` in a tab. [Full install →](#install)
 
-**On this page:** [Changes](#changes) · [Session](#session) · [Artifacts](#artifacts) ·
-[Dashboard](#dashboard) · [Search Panel](#search-panel) · [Task tabs](#task-tabs) ·
-[Keys and mouse](#keys-and-mouse) · [Tab settings](#tab-settings) ·
-[Tab plugins](#tab-plugins) · [Install](#install) ·
-[Troubleshooting](#troubleshooting) · [Files](#files) · [Tests](#tests)
+**On this page:** [Changes](#changes) · [Session](#session) ·
+[Task tabs](#task-tabs) · [Keys and mouse](#keys-and-mouse) ·
+[Tab settings](#tab-settings) · [Tab plugins](#tab-plugins) ·
+[Install](#install) · [Troubleshooting](#troubleshooting) · [Files](#files) ·
+[Tests](#tests)
 
-![Four sidecar panes with made-up data: Session with the time and date, the model, permission checks, agents, running processes and the log; Dashboard with Claude, Codex, agy, Pi and OpenCode agents grouped by state; Changes on a pull request; and Artifacts with documents, PRs, Jira issues and links](../docs/rex-sidecar.png)
+![Sidecar panes with made-up data: Session with the time and date, the model, permission checks, agents, running processes and the log, and Changes on a pull request](../docs/rex-sidecar.png)
 
 If you use Claude Code, turn off its own diff panel with
 `"diffSidebarOpen": false` in `~/.claude.json`.
 
-The Changes and Artifacts tabs work with all six agents. Session only shows
+The Changes tab works with all six agents. Session only shows
 fields the agent records: Codex, agy, Pi, OpenCode and Cursor have no GATE
 approval history or per-pane background process list. See the
 [agent compatibility table](../README.md#agent-compatibility) and
 [adapter details](../agents/README.md).
+
+The Dashboard tab, the Artifacts tab and the Search Panel are gone. The Agent
+Dashboard is now a float in [rex-flow](../rex-flow/README.md#agent-dashboard),
+with the same key, `Cmd+Ctrl+Alt+Shift+D`.
 
 The pane redraws every 2 seconds, and every second while a clock runs. Its
 look follows [Flightdeck](https://github.com/scasella/claude-flightdeck), a
@@ -101,12 +104,30 @@ MultiEdit and Delete. A file changed only
 through a shell command (`sed`, a formatter) may not show there; use
 Uncommitted to see git changes. Outside a git repository, Last Turn is the
 only scope. An agent update that changes its transcript format can empty
-Last Turn, Session or Artifacts.
+Last Turn or Session.
+
+Changes follows the [selected agent](#the-selected-agent): its folder and its
+repository.
 
 ## Session
 
-Session opens first. Its top line shows the time and date, such as
-`◷ 18:04  Sun · 22 Nov 2026`. Every box folds; see [Folding](#folding).
+Session opens first. Its top line shows the time, the tab's name and its
+[workspace](../rex-flow/README.md#the-agents-chat), and how many agents
+need you, work or are idle, such as
+`◷ 18:04  api · ws-3f9a      1 needs you · 2 working`. Without a tab name it
+shows the date. Every box folds; see [Folding](#folding).
+
+The tab's agents and their chat come first:
+
+| Box | What's in it |
+| --- | --- |
+| **MEMBERS** | Every agent in the tab, in its panes and its Hub floats: a dot in its colour, its chat name (such as `claude-1`), model, role, state, title and context. The role is `∞` for a Hub partner, `⇄` for another Hub run, and `⧉` when a Hub run is docked in a split. `▸` marks the [selected agent](#the-selected-agent). Click a row to pin it |
+| **CHAT** | The tab's [agents chat](../rex-flow/README.md#the-agents-chat): the latest messages that fit, replies under their thread, and `+N earlier` when there are more. A task or discussion not yet typed into all its recipients' panes says `waiting`. The box shows `delivery paused` when the rex-flow watcher has stopped. A click on a message, or `Enter` on the box, opens the [Agent Dashboard](../rex-flow/README.md#agent-dashboard) on this tab's workspace |
+
+Without [rex-flow](../rex-flow/README.md), there's no CHAT box, MEMBERS shows
+agent names, and there's no HUB box.
+
+The selected agent's boxes follow:
 
 | Box | What's in it |
 | --- | --- |
@@ -115,7 +136,7 @@ Session opens first. Its top line shows the time and date, such as
 | **GATE** | One dotted cell (`⣿`) per permission check. Green: allowed by a rule or the mode. Cyan: allowed by the auto-mode classifier. Blue: allowed by you. Red ✗: denied. Dim: made inside a subagent. Then the totals by family: click `file`, `shell` or `other`, or press `f`, `s` or `o`, to list that family's last 5 checks |
 | **PLAN** | The plan that Claude runs with `/rex-flow:exec` or `/planning:exec`, while it runs and for 10 minutes after it ends or stops: its checkbox progress, review phase and tasks (✓ done, ● a subagent works on it, ○ waiting). It comes from the transcript and the plan file, so agents report nothing |
 | **AGENTS** | The subagents as lanes on one time axis, newest first: every running one, and the latest past ones up to 5 in all. Hidden while none runs and none is from the last 24 hours. A running one has a pulsing ● and a ticking clock. A team member is done (✓) once it has reported to Claude and nothing came after, or it has been quiet for 5 minutes since. Any other one that hasn't changed for 5 minutes without finishing shows a grey ○. Click a lane for its type, context, steps, last 3 tool calls and the start of its answer |
-| **HUB** | Runs that this agent handed to another agent CLI through [rex-hub](../rex-hub/README.md), newest first (every running one, and the latest past ones up to 5 in all): its number, its mode (→ oneshot, ⇄ interactive), the agent in its colour, the task and how long it ran. ● running, ✓ done, red ✗ failed or timed out, dim ■ stopped. Click a run for its status and float state, **Open** (show and focus its float), **Stop**, **View output** (its answer, opened like an artifact) and the start of its answer. Hidden while none runs and none is from the last 24 hours |
+| **HUB** | Runs that this agent handed to another agent CLI through [Hub](../rex-flow/README.md), newest first (every running one, and the latest past ones up to 5 in all): its number, its mode (→ oneshot, ⇄ interactive, ∞ partner, with ⧉ when docked), the agent in its colour, the task and how long it ran. ● running, ✓ done, red ✗ failed or timed out, dim ■ stopped. Click a run for its status and where its pane is, **Open** (show and focus it), **Stop**, **Dock** or **Float** for a running interactive or partner run, **View output** (its answer, in the viewer) and the start of its answer. Hidden while none runs and none is from the last 24 hours |
 | **PROCESSES** | Claude's background tasks running right now, newest first, as Claude Code's own list shows them: a monitor by its description, a shell by its command. Green for a shell, blue for a monitor, with how long it has run. A task that polls a Hub run with `rex do hub_…` is left out, since the HUB box shows that run. Hidden while none run |
 | **OPEN** | Questions and plans waiting for your answer, questions at the end of Claude's last reply, and unfinished tasks |
 | **Receipt** | The running turn, or the last one: how long it took, the agents it started, its edits and errors. Then tests and failed commands; click either to list the latest 8. A command counts as a test when it's `pytest`, `npm test`, `go test`, or a script named test or spec |
@@ -161,192 +182,15 @@ prompts never fold. `sleep`, Rex's own `rex session rename` and Claude's
 reads of its own spilled tool output are left out, and so are Code Mode's
 `REPL` wrappers, since the calls inside them are logged.
 
-## Artifacts
+### The selected agent
 
-Everything the agent's replies in this session mention, newest first. A reply is
-the agent's final message after one of your prompts; text written between tool
-calls doesn't count. **Search Panel**, pinned at the top, opens the
-[Search Panel](#search-panel).
+The boxes under CHAT show one agent: the one in the pane you focus. Focus on
+a pane that runs no agent, such as a shell, keeps the last one. Click a row in
+MEMBERS to pin that agent, so it stays whatever you focus; `Esc` unpins it.
+Changes follows the selected agent's folder too.
 
-| Section | What's in it |
-| --- | --- |
-| **Documents** | Files that exist with `md`, `txt`, `pdf`, `html`, `csv`, `rtf`, `doc`, `docx`, `xlsx`, `pptx` or `svg`, and images |
-| **PRs** | Links to a GitHub pull request (`/pull/12`) or a GitLab merge request (`/merge_requests/12`) |
-| **Jira** | Links to a Jira issue (`/browse/KEY-12`) |
-| **URLs** | Other `http` and `https` links |
-| **Other** | Other files that exist, such as source code, with an optional `:line` |
-
-**Opening.** Click a row to open it, as `Enter` does in the Search Panel. A
-file or image opens in the viewer in a float: documents and pictures in leaf
-when it's installed, code at its line with `bat`. A link opens in the browser
-of the device you use Rex on, through the Rex app; with no app attached, it
-opens on this Mac with `open`.
-
-**What's listed.**
-
-- Empty sections are hidden, and each section folds.
-- Each section shows its newest 10 rows. A last row says how many more there
-  are and opens the Search Panel.
-- Something mentioned twice is listed once, where it was mentioned last.
-- At most 1,000 rows are kept. The tab's count counts a PR once.
-- [Link patterns](#link-patterns) turn text such as `SHOP-12` or `#12` into
-  Jira and PR links.
-
-**PRs** get one row each: the number in grey, then the title. A PR mentioned
-through several links, such as its page, a comment and its files, lists them
-under it: a comment as `# 123`, other links by their last part, such as
-`files` or `commit abc1234`. Titles come from GitHub through
-[gh](https://cli.github.com), up to 4 at a time, once each. Without `gh`, and
-for GitLab, a PR shows its repository and number.
-
-**Jira issues** show their key in grey, then their title as a reply wrote it:
-a Markdown link's text, words in brackets (`SHOP-12 (Cart rounding)`), text
-after a colon or dash, or the next table cell. Nothing is looked up, so an
-issue without a title in any reply shows its key and site.
-
-Each reply is read once, as it arrives. All of them are read again when the agent
-changes directory or you change the link patterns.
-
-## Dashboard
-
-Every coding agent in Rex, in all sessions, on one tab. Each one gets a box
-like the Session tab's main box, in that agent's colours:
-
-```text
-╭ Claude · Release notes ─────────── ● needs you · 2m ╮
-│ Allow Bash: git push?                               │
-│ Opus 5.5  ▮▮▮▯▯ high              ctx ▰▰▰▱▱▱▱▱ 41% │
-│ ⌂ ~/src/app                              work › api │
-╰─────────────────────────────────────────────────────╯
-```
-
-- **State** comes from the [program status](https://www.superlogical.com/rex/docs/build/program-status)
-  the agent reports to Rex: needs you, failed, working, done or idle, in that
-  order. The pane's main report counts, raised to needs you or failed when
-  any of its reports says so, and in each state the agent that reported last
-  comes first. An agent that reports nothing is working or idle, as its
-  session says. The second line is what it said it's doing or waiting for, and the
-  time on the right is when it said so.
-- **Model, effort, context and folder** come from the agent's session. The
-  effort and context gauges are the Session tab's: the context is green under
-  70%, yellow under 90% and red above. It's `-` when the agent
-  doesn't record it: only Claude Code and agy do, from their status line.
-- The boxes sit under a heading for each state, such as `NEEDS YOU · 2`. The
-  top line counts the agents in each state, and the tab's badge counts the
-  ones that need you or failed. The keys are on the bottom line.
-
-The agent that reported last is selected when the tab opens. Click a box to
-select it, and click it again to go to that agent's pane, in its tab and
-session. `↑` `↓` select too, and `Enter` goes. `a`, or a click on
-the top line, switches between all sessions and this one.
-
-**Full view.** `Cmd+Ctrl+Alt+Shift+D`, or **Agent Dashboard** in the palette,
-opens the same tab in a large float over the tab, and closes it again. The
-states sit side by side, as many as fit. Under them, filling the rest of the
-float, are the selected agent's LOG from its Session tab, read from its
-transcript, and in the last column a **Last activity (1 hour)** box with every
-run of every agent that started in the last hour, and any still going, newest
-first, read like the log. A run is one prompt and the work it set off,
-read from the agent's transcript. Each line has the agent's Rex
-session in its colour, its title and the prompt, then how long the run took,
-`stopped` when the next prompt cut it short, or how long the current one has
-been running.
-
-![The full Agent Dashboard with made-up data: agents grouped under Needs you, Working, Done and Idle, each box in its agent's colours; the selected Codex agent's log; and the Last activity box with the runs of the last hour](../docs/rex-dashboard.png)
-Going to an agent closes the float, and so do `q` and `Esc`. To use another
-key, bind `rex_sidecar_dashboard` in `~/.config/rex/init.lua`:
-
-```lua
-rex.bind("cmd+shift+a", "rex_sidecar_dashboard")
-```
-
-While the tab is open, it reads every agent's session every 3 seconds. While
-another tab is open, it only reads their states, every 15 seconds, for the
-badge. Neither runs while the sidecar is off screen. An agent in a minimized
-[Rex Hub](../rex-hub/README.md) float is listed too, and going to it brings
-the float back. Hide the tab in [tab settings](#tab-settings) if you don't
-use it.
-
-## Search Panel
-
-Press `Cmd+Ctrl+Alt+Shift+O`, run **Rex View: Search Panel** from the palette,
-or click **Search Panel** on Artifacts. A float lists everything the agent's
-replies mention, as Artifacts does, with the category after each row. It reads
-the focused pane's agent, or the first supported agent in the tab.
-
-![The Search Panel float listing files, Jira keys, a pull request and links, with made-up data](../docs/search-panel.png)
-
-| Row | `Enter` | `Ctrl+E` |
-| --- | --- | --- |
-| A text file that exists: absolute, `~/`, or relative to the agent's folder, with an optional `:line` | Views it in a viewer, at the line | Edits it in your editor, in the float |
-| An image: png, jpg, gif or webp | Views it | Views it |
-| An `http` or `https` link | Opens it in your browser | Opens it |
-| Text a link pattern matches | Opens the link it makes | Opens it |
-
-Type to filter. `Ctrl+Y` copies the path or link, and `Esc` closes. Folders
-aren't listed. The list needs [fzf](https://github.com/junegunn/fzf); without
-it, rows are numbered and you type a number. Each float replaces the one
-before.
-
-### Editor
-
-**Rex View: Set Editor** asks, in Rex's prompt, for the command `Ctrl+E` runs, such as `nvim`,
-`code -w` or `subl -w`. The file is added at the end. Without one, it uses
-`$VISUAL`, then `$EDITOR`, then `vim`; leave it empty to go back to that. It's
-saved as `"editor"` in `settings.json`.
-
-### Link patterns
-
-A link pattern turns text in a reply into a link, such as a Jira key or a pull
-request number. There are none until you add some.
-
-**Rex View: Edit Link Patterns** lists them in Rex's picker, each with its
-folder. Pick **Add…**, or type a pattern, to add one; pick a pattern to edit
-or remove it. Rex then asks for the pattern, the link and the folder. A new
-one starts with the folder of the tab's agent. They're saved in `settings.json`: the folder, then a
-[Lua pattern](https://www.lua.org/manual/5.1/manual.html#5.4.1), then the link
-the match is added to.
-
-```json
-{
-  "link_patterns": {
-    "/": {
-      "%W(%u+%-%d+)": "https://acme.atlassian.net/browse/"
-    },
-    "/Users/you/Sites/acme": {
-      "%W#(%d+)": "https://github.com/acme/web/pull/",
-      "acme/web#(%d+)": "https://github.com/acme/web/pull/",
-      "web!(%d+)": "https://gitlab.com/acme/web/-/merge_requests/"
-    },
-    "/Users/you/Sites/acme/mobile": {
-      "%W(%u+%-%d+)": "https://acme-mobile.atlassian.net/browse/"
-    }
-  }
-}
-```
-
-**Which patterns apply.** A pattern applies to agents working in its folder
-or below it; `/` means every project. The sidecar uses the patterns of
-the agent's folder, its parent, and so on up to `/`. If two folders set the same
-pattern, the nearer one wins. Folders match whole path parts, so `acme` doesn't
-cover `acme-old`.
-
-With the example: `PROJ-12` opens `https://acme-mobile.atlassian.net/browse/PROJ-12`
-under `acme/mobile`, and `https://acme.atlassian.net/browse/PROJ-12`
-everywhere else. `acme/web#45` and `#45` open a pull request only under `acme`.
-
-**Writing a pattern.**
-
-- With a capture, only the capture is added: `acme/web#45` opens
-  `https://github.com/acme/web/pull/45`.
-- `%` escapes in Lua patterns: a dash is `%-`, a digit `%d`, a capital `%u`.
-- The link must start with `http://` or `https://`.
-- An invalid pattern matches nothing.
-- Rex's Lua has no `%f` word boundaries. Start a pattern with `%W`, a
-  character that isn't a letter or digit, and capture what follows.
-  `%W(TF%-%d+)` matches `TF-12` but not the `TF-8` in `UTF-8`. `%W#(%d+)`
-  matches `#12` but not `repo#12`. A reply gets a line break added at both
-  ends, so `%W` also matches at its start and end.
+Only the selected agent's transcript is read in full. The other members show
+what their session says: model, working or idle, title and context.
 
 ## Task tabs
 
@@ -661,9 +505,9 @@ picks them up within a couple of seconds.
 
 ## Keys and mouse
 
-You can click a tab, a scope, `≣`, a file, a box's top line, a GATE family, an
-agent lane, tests or failed commands, an Artifacts row, or Search Panel. Keys
-need the pane focused.
+You can click a tab, a scope, `≣`, a file, a box's top line, a member, a chat
+message, a GATE family, an agent lane, a Hub run and its buttons, or tests or
+failed commands. Keys need the pane focused.
 
 | Key | What it does |
 | --- | --- |
@@ -671,10 +515,10 @@ need the pane focused.
 | `s` | Next scope on Changes |
 | `f` `s` `o` | On Session, list the last file, shell or other permission checks |
 | `t` | List or tree on Changes; saved in `settings.json` |
-| `j` `k`, `↑` `↓` | Move the selection on Changes, folders included in the tree, and on Dashboard. Scroll on Session and Artifacts |
-| `n` `p` | Highlight the next or previous box on Session and Artifacts |
-| `Enter` | On Changes, open the selected file's diff, or fold the selected folder. On Session and Artifacts, fold the highlighted box. On Dashboard, go to the selected agent |
-| `a` | On Dashboard, all sessions or this one |
+| `j` `k`, `↑` `↓` | Move the selection on Changes, folders included in the tree. Scroll on Session |
+| `n` `p` | Highlight the next or previous box on Session |
+| `Enter` | On Changes, open the selected file's diff, or fold the selected folder. On Session, fold the highlighted box, or open the Agent Dashboard from CHAT |
+| `Esc` | Unpin the [selected agent](#the-selected-agent), so it follows the focus again |
 | `Space` `b`, `Page Down` `Page Up` | Scroll a page |
 | `g` | Back to the top |
 | `,` | Open the [tab settings](#tab-settings), as the `⚙` at the right of the tab bar does |
@@ -696,14 +540,14 @@ moved like the others.
 - `Esc` or `,` closes the list.
 
 The result is saved in `settings.json` as
-`{"tabs": {"order": [...], "hidden": {"Artifacts": true}}}`, and every sidecar
+`{"tabs": {"order": [...], "hidden": {"Reminders": true}}}`, and every sidecar
 pane picks it up within a couple of seconds. Tabs the order doesn't name, such
 as a new plugin's, come after it. Tasks and Reminders are hidden until
 you show them.
 
 ## Tab plugins
 
-Changes, Artifacts, Tasks and Reminders are tab plugins in this folder's
+Changes, Tasks and Reminders are tab plugins in this folder's
 `tabs/`. The two task tabs share their code in `tasks-core.lua`.
 
 Each `*.lua` file in `tabs/`, then in `~/.config/rex/sidecar-tabs/`, adds a
@@ -743,7 +587,8 @@ Anywhere else it stops the pane for up to 5 seconds. So `view`, `key` and
 and start commands with `spawn`. A task must not call `run` inside `pcall`.
 
 **Drawing.** Use `sidecar.box`, `sidecar.clip`, `sidecar.width`,
-`sidecar.wrap` and `sidecar.colours`. The built-in tabs also use
+`sidecar.wrap` and `sidecar.colours`, which come from the shared
+[`ui/`](../ui/init.lua) module. The built-in tabs also use
 `sidecar.panel`, the pane's state, and other fields the module lists for them.
 
 **Errors.** A file that doesn't load gets a tab, named after the file, showing
@@ -778,7 +623,7 @@ unlock extra Session fields or improve session matching:
 | **Cursor** | None | Works out of the box. [Details →](../agents/README.md#cursor) |
 
 See [dependencies by feature](../README.md#dependencies-by-feature)
-for optional diff, Markdown and search tools.
+for optional diff and Markdown tools.
 
 This isn't a native Rex extension format: a config module starts a separate,
 event-driven `rex do` watcher. `rex config reload` doesn't restart it: the
@@ -791,18 +636,14 @@ pkill -f 'rex-sidecar/watcher\.lua'; rex config reload
 
 **Tip:** for a notification when an agent needs you, turn on notifications
 in Rex's Settings → Program Activity. Rex sends them from the same program
-status the Dashboard shows.
+status that MEMBERS and the Agent Dashboard show.
 
 ## Palette actions
 
 | Action | What it does |
 | --- | --- |
-| Toggle Sidecar Pane | Opens the pane beside the focused supported agent, or the first agent in the tab; closes it when that agent has one or the sidecar itself is focused |
-| Sidecar Pane Auto-Show | Asks On or Off: whether a pane opens by itself when a supported agent starts. On by default. From the CLI: `rex do rex_sidecar_auto_show on=false` |
-| Agent Dashboard | Opens or closes the [Dashboard](#dashboard) in a float; also `Cmd+Ctrl+Alt+Shift+D` |
-| Rex View: Search Panel | The [Search Panel](#search-panel); also `Cmd+Ctrl+Alt+Shift+O` |
-| Rex View: Set Editor | The command that [edits files](#editor), from the palette or a key |
-| Rex View: Edit Link Patterns | Adds, edits and removes [link patterns](#link-patterns), from the palette or a key |
+| Toggle Sidecar Pane | Opens the tab's pane when the tab runs a supported agent, or closes it when it's open |
+| Sidecar Pane Auto-Show | Asks On or Off: whether a pane opens by itself when a supported agent starts in a tab. On by default. From the CLI: `rex do rex_sidecar_auto_show on=false` |
 | Rex View: Install leaf | Installs [leaf](https://leaf.dipxsy.app) with Homebrew, for diffs, Markdown and pictures |
 | Tasks: List Open Tasks, Add Task, Report Task Done | The [task actions](#task-actions) |
 
@@ -810,8 +651,9 @@ status the Dashboard shows.
   from the next agent that starts; open panes stay. No config reload is
   needed.
 - To bind keys with `rex.bind`, the action names are `rex_sidecar_toggle`,
-  `rex_sidecar_auto_show`, `rex_sidecar_dashboard`, `rex_sidecar_view`,
-  `rex_sidecar_view_editor` and `rex_sidecar_view_patterns`.
+  `rex_sidecar_auto_show` and `rex_sidecar_leaf_install`. The Agent
+  Dashboard's `rex_sidecar_dashboard` is now in
+  [rex-flow](../rex-flow/README.md#agent-dashboard).
 
 ## Behavior
 
@@ -819,13 +661,17 @@ status the Dashboard shows.
   the Antigravity CLI by `agy`, Pi by `pi`, OpenCode by `opencode` and Cursor by `cursor-agent` or `agent`, in any case, in the foreground or as the parent of the foreground command. A
   pane started as `rex split -- claude` is found by a second look a second
   after its shell starts.
-- The pane takes 30% of the width. Focus stays on the agent pane.
-- The pane follows the agent's folder. After `/cd`, the scopes and the pane's
-  label switch to the new folder's repository within a couple of seconds. They
-  cover the whole repository, not only the agent's folder.
-- A pane you close stays closed until an agent starts again in that pane, or you
-  run Toggle Sidecar Pane. A pane the toggle opens closes with its agent, like
-  the ones that open by themselves.
+- There's one pane per tab, on the right, full height. It takes 30% of the
+  width, and focus stays where it was. Its label is `Sidecar: ` and the tab's
+  name, or the repository's folder when the tab has no name.
+- Hub agents in floats share their tab's pane: they show in MEMBERS and the
+  HUB box, and never open a pane of their own.
+- Changes follows the selected agent's folder. After `/cd`, the scopes switch
+  to the new folder's repository within a couple of seconds. They cover the
+  whole repository, not only the agent's folder.
+- A pane you close stays closed until the tab has no agent left and one
+  starts again, or you run Toggle Sidecar Pane. A pane the toggle opens closes
+  with the tab's last agent, like the ones that open by themselves.
 - When the watcher starts, it replaces leftover sidecar panes with new ones,
   including `Changes:` panes from before this extension was renamed.
 - rex-resume doesn't save sidecar panes. They come back with the resumed
@@ -835,9 +681,9 @@ status the Dashboard shows.
   second, patched in place.
 - Errors go to `~/.config/rex/state/rex-sidecar.log`. The pane shows its own.
 
-## Where Session and Artifacts get their data
+## Where Session gets its data
 
-Both tabs read the agent's local session files and transcript. Basic parsing
+Session reads the agent's local session files and transcript. Basic parsing
 needs no hook or prompt; optional status line data adds the fields described
 below. For Claude Code:
 
@@ -849,7 +695,6 @@ below. For Claude Code:
 - Context and limits come from the status line's saved input,
   `state/statusline/<session>.json`.
 - Claude's live shells come from `ps`, by program name only.
-- PR titles come from `gh`.
 
 Only events the agent records as data can be shown: a decision made in plain
 conversation does not become an approval event. Parsing uses no AI. For
@@ -883,7 +728,7 @@ Cursor pane has no session until your first prompt.
 
 | Symptom | What to check |
 | --- | --- |
-| The pane stays closed | Run **Toggle Sidecar Pane** with an agent tab focused. A manually closed pane stays closed until the agent restarts; check auto-show for new panes. |
+| The pane stays closed | Run **Toggle Sidecar Pane** with an agent tab focused. A manually closed pane stays closed until the tab has no agent left; check auto-show for new panes. |
 | Last Turn is empty but files changed | Shell edits may not produce file-change events. Use Uncommitted inside a git repository. |
 | Session is missing boxes | Empty boxes are hidden. Check the agent-specific limits above and status line setup before treating this as a parsing failure. |
 | Task tabs are absent | Press `,` and show Tasks or Reminders. Follow that provider's setup above. |
@@ -896,12 +741,14 @@ without deleting them.
 
 ## Files
 
-- `init.lua` starts the watcher, adds the palette actions and binds the Search
-  Panel key.
-- `watcher.lua` opens and closes the panes.
+- `init.lua` starts the watcher and adds the palette actions.
+- `watcher.lua` opens and closes the panes, one per tab.
 - `panel.lua` runs in each pane. It reads git, `gh`, `ps` and the transcript in
   background tasks, so keys keep working, and draws the tabs.
-- `tabs/` holds the Changes, Artifacts, Dashboard, Tasks and Reminders tabs.
+- `transcript.lua` reads an agent's transcript with its parser. The Agent
+  Dashboard in rex-flow uses it too. The drawing helpers are in
+  [`../ui/`](../ui/init.lua).
+- `tabs/` holds the Changes, Tasks and Reminders tabs.
   `tasks-core.lua` is the code the two task tabs share.
 - `task-providers.lua` names the task providers in `providers/`, their tabs
   and state files, and moves the old Tasks tab's settings.
@@ -910,12 +757,11 @@ without deleting them.
 - `../agents/` finds a pane's agent, its session and its subagents.
 - `parsers/claude.lua`, `parsers/codex.lua`, `parsers/agy.lua`, `parsers/pi.lua`,
   `parsers/opencode.lua` and `parsers/cursor.lua` read each agent's transcript.
-- `settings.lua` reads and writes `settings.json` (auto-show, the editor and
-  the link patterns), and finds the sidecar pane beside an agent.
-- `diff-view` draws one diff in the floating pane.
-- `mentions.lua` finds the files, images and links in the agent's replies.
-  `view-collect.lua` writes them as the Search Panel's list, and `view-picker`
-  shows it.
+- `settings.lua` reads and writes `settings.json` (auto-show, tabs and folds),
+  and finds a tab's sidecar pane.
+- `diff-view` draws one diff in the floating pane, and `viewer` shows one
+  file there, such as a Hub run's answer. `leaf.lua` finds and offers
+  [leaf](https://leaf.dipxsy.app).
 
 ## Tests
 
