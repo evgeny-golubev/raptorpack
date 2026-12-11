@@ -467,7 +467,7 @@ do
 	equal(P2.panel.root, "/src/app", "its folder")
 	local view = { active_window_id = "window:7", windows = {
 		{ window_id = "window:1", layers = { { kind = "tiled", blocks = { { block_id = "x" } } } } },
-		{ window_id = "window:7", focused_block_id = "b", layers = {
+		{ window_id = "window:7", label = "work", focused_block_id = "b", layers = {
 			{ kind = "floating", blocks = { { block_id = "hub", label = "Hub: codex · fix" } } },
 			{ kind = "floating", blocks = { { block_id = "diff", label = "Diff: a.lua" } } },
 			{ kind = "tiled", blocks = { { block_id = "self", label = "Sidecar: work" }, { block_id = "shell" }, { block_id = "a" }, { block_id = "b" } } },
@@ -514,7 +514,7 @@ do
 		return {}
 	end }
 	local session, read_new, hub_dir = P2.agents.session, P2.read_new, REX_HUB_STATE_DIR
-	local read, gits = {}, {}
+	local read, gits, statuses = {}, {}, {}
 	P2.agents.session = function(p, _, id)
 		return P2.agents.claude, { transcript = paths[id], cwd = "/src/" .. id, agent = fake }
 	end
@@ -535,6 +535,8 @@ do
 		block = { call = function(_, method, a)
 			if method == "process" then
 				return procs[a.block_id]
+			elseif method == "program_status" then
+				return statuses[a.block_id]
 			end
 		end },
 		exec = function(argv)
@@ -580,6 +582,39 @@ do
 		equal(P2.panel.pinned, nil, "Esc unpins")
 		step("b")
 		equal(P2.panel.claude, "b", "back to the focused pane")
+
+		-- MEMBERS: a click on a row pins that member; program_status says
+		-- which one needs you.
+		statuses.a = { records = { { state = "blocked", msg = "approve?" } } }
+		step("b")
+		equal(P2.panel.members[1].blocked, true, "a blocked member")
+		equal(P2.panel.members[2].blocked, false, "a member without a record")
+		P2.panel.cache = nil
+		local c = P2.current()
+		local text = table.concat(c.lines, "\n"):gsub("\27%[[%d;?]*%a", "")
+		equal(text:find("1 needs you · 2 idle", 1, true) ~= nil, true, "the header's counts")
+		equal(text:find("◷ %d%d:%d%d  work") ~= nil, true, "the clock and the tab's name")
+		local hub_line
+		for i, l in ipairs(c.lines) do
+			if l:find("⇄", 1, true) then
+				hub_line = i
+			end
+		end
+		local layout = { tabs = {}, hits = {}, pinned = 0, actions = c.actions, scroll = 0 }
+		local action = P2.hit(layout, 10, hub_line + 2)
+		equal(action and action.kind .. ":" .. action.id, "member:hub", "a click on the Hub row")
+		P2.act(action)
+		equal(P2.panel.pinned, "hub", "pins it")
+		P2.key("escape")
+		-- A member with no session yet still gets the tab's MEMBERS.
+		local path_a = paths.a
+		paths.a = nil
+		step("a")
+		paths.a = path_a
+		P2.panel.cache = nil
+		local fresh = table.concat(P2.current().lines, "\n")
+		equal(fresh:find("MEMBERS", 1, true) ~= nil, true, "MEMBERS with no transcript")
+		equal(fresh:find("session found", 1, true), nil, "and no notice")
 	end)
 	rex, REX_HUB_STATE_DIR = real_rex, hub_dir
 	P2.agents.session, P2.read_new = session, read_new
@@ -605,6 +640,67 @@ local function hasnt(text, part, what)
 	if text:find(part, 1, true) then
 		error(what .. ": " .. part .. " in:\n" .. text, 2)
 	end
+end
+
+-- The Session look: the header, MEMBERS above the shown agent's boxes, at 80
+-- and 120 columns, with one and four members, with and without rex-flow.
+do
+	local now = 1000
+	local four = {
+		{ block_id = "a", agent = "claude", name = "Claude", model = "Opus 5.5", working = true, title = "Fix login", used = 40 },
+		{ block_id = "b", agent = "codex", name = "Codex", model = "GPT-5", blocked = true, title = "\27]0;pwn\7Needs\27[31m approval\nnow", used = 92 },
+		{ block_id = "c", agent = "claude", name = "Claude", title = string.rep("long title ", 20) },
+		{ block_id = "hub", agent = "codex", name = "Codex", hub = true, float = true, title = "Hub task", used = 5 },
+	}
+	local hub_runs = { { run = { id = "r1", status = "running", agent = "codex", mode = "interactive", started = now - 10, task = "Hub task" } } }
+	local function members_rows(lines)
+		local rows, inside = {}, false
+		for i, l in ipairs(lines) do
+			local text = plain({ l })
+			if text:find("╭ MEMBERS", 1, true) then
+				inside = true
+			elseif inside and text:find("╰", 1, true) then
+				break
+			elseif inside then
+				rows[#rows + 1] = { line = i, text = text, raw = l }
+			end
+		end
+		return rows
+	end
+	for _, cols in ipairs({ 80, 120 }) do
+		local lines = P.info_lines(P.new_state(), cols, { now = now, members = four, selected = "c", tab_name = "work", hub_runs = hub_runs })
+		local text = plain(lines)
+		has(plain({ lines[1] }), "work", cols .. ": the tab's name in the header")
+		has(plain({ lines[1] }), "1 needs you · 1 working · 2 idle", cols .. ": the counts")
+		equal(P.width(lines[1]), cols, cols .. ": the counts flush right")
+		local rows = members_rows(lines)
+		equal(#rows, 4, cols .. ": a row per member")
+		for i, r in ipairs(rows) do
+			equal(P.width(r.raw), cols, cols .. ": row " .. i .. " fills the box")
+			equal(lines.actions[r.line] and lines.actions[r.line].id, four[i].block_id, cols .. ": row " .. i .. " pins its member")
+			equal(r.text:find("▸", 1, true) ~= nil, i == 3, cols .. ": ▸ on the selected only, row " .. i)
+			equal(r.text:find("⇄", 1, true) ~= nil, i == 4, cols .. ": ⇄ on the Hub run only, row " .. i)
+		end
+		has(rows[1].text, "● Claude · Opus 5.5  working  Fix login", cols .. ": the first row")
+		has(rows[1].text, "40% │", cols .. ": its context")
+		has(rows[2].text, "needs you  Needs approval now", cols .. ": a cleaned title")
+		hasnt(table.concat(lines, "\n"), "pwn", cols .. ": no terminal title sequence")
+		has(rows[3].text, "idle  long title", cols .. ": a long title")
+		hasnt(rows[3].text, string.rep("long title ", 20), cols .. ": clipped to the box")
+		local members_at, main_at, hub_at = text:find("MEMBERS", 1, true), text:find("· main", 1, true), text:find("HUB", 1, true)
+		equal(members_at < main_at and main_at < hub_at, true, cols .. ": MEMBERS first, then the agent's boxes")
+		hasnt(text, "CHAT", cols .. ": no CHAT yet")
+		-- Without rex-flow there are no Hub runs, so no HUB box.
+		hasnt(plain(P.info_lines(P.new_state(), cols, { now = now, members = four, selected = "c", tab_name = "work" })), "HUB", cols .. ": no HUB without rex-flow")
+		local one = P.info_lines(P.new_state(), cols, { now = now, members = { four[1] }, selected = "a", tab_name = "work" })
+		local one_rows = members_rows(one)
+		equal(#one_rows, 1, cols .. ": one member, one row")
+		has(one_rows[1].text, "▸ ● Claude", cols .. ": the only member is selected")
+		has(plain({ one[1] }), "1 working", cols .. ": one member's count")
+	end
+	local alone = plain(P.info_lines(P.new_state(), 80, { now = now }))
+	hasnt(alone, "MEMBERS", "no MEMBERS box with no members")
+	has(alone, "·", "the date stands in for a tab name")
 end
 
 local function use(id, name, input)

@@ -286,11 +286,11 @@
 
 **Depends on:** Task 9
 
-- [ ] draw the header: the clock, the tab name, and counts (`1 needs you · 2 working`)
-- [ ] draw MEMBERS: one row per member with a colour dot, the agent's name, model, `⇄` for Hub runs, state, title and context, with `▸` on the selected one. Fixed chat names and the `∞` and `⧉` symbols come in Task 23.
-- [ ] keep the selected agent's main box and GATE, AGENTS, PROCESSES, OPEN, PLAN, HUB, last turn and LOG below MEMBERS, with an empty slot for CHAT
-- [ ] write tests: the layout at 80 and 120 columns, 1 and 4 members, and without rex-flow (no HUB)
-- [ ] run tests - must pass
+- [x] draw the header: the clock, the tab name, and counts (`1 needs you · 2 working`)
+- [x] draw MEMBERS: one row per member with a colour dot, the agent's name, model, `⇄` for Hub runs, state, title and context, with `▸` on the selected one. Fixed chat names and the `∞` and `⧉` symbols come in Task 23.
+- [x] keep the selected agent's main box and GATE, AGENTS, PROCESSES, OPEN, PLAN, HUB, last turn and LOG below MEMBERS, with an empty slot for CHAT
+- [x] write tests: the layout at 80 and 120 columns, 1 and 4 members, and without rex-flow (no HUB)
+- [x] run tests - must pass
 
 ### Task 11: Watcher and the client.perform check
 

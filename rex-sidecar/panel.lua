@@ -945,7 +945,8 @@ end
 --- Everything on the Session tab. opts: status (the status line's saved input),
 --- now, folded, focus, agents, gate (the family open), open_agents, show
 --- ("tests" or "failed"), rows (the tab's height, which the log fills),
---- processes (from M.processes), plan (from plan.lua's view).
+--- processes (from M.processes), plan (from plan.lua's view), members (from
+--- M.members), selected (the shown member's block) and tab_name.
 --- `ticking` is true while a clock runs.
 local week_days = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 local month_names = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
@@ -957,13 +958,93 @@ function M.date_time(now)
 	return string.format("%02d:%02d", t.hour, t.min), string.format("%s · %d %s %d", week_days[t.wday], t.day, month_names[t.month], t.year)
 end
 
+--- One line of text an agent sent, without escape sequences or control
+--- characters, so it can't restyle the screen or move the cursor.
+local function plain(s)
+	s = tostring(s or "")
+		:gsub("\27%][^\7\27]*\7", "")
+		:gsub("\27%][^\27]*\27\\", "")
+		:gsub("\27%[[%d:;<=>?]*[ -/]*[@-~]", "")
+		:gsub("\27[@-_]", "")
+		:gsub("\194[\128-\159]", "")
+		:gsub("[%z\1-\31\127]+", " ")
+	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+--- A member's state, as MEMBERS and the header's counts show it.
+local function member_state(m)
+	return m.blocked and "needs you" or m.working and "working" or "idle"
+end
+
+--- How many members are in each state, as "1 needs you · 2 working".
+local function member_counts(members)
+	local n = {}
+	for _, m in ipairs(members or {}) do
+		local s = member_state(m)
+		n[s] = (n[s] or 0) + 1
+	end
+	local parts = {}
+	for _, s in ipairs({ { "needs you", red }, { "working", blue }, { "idle", grey } }) do
+		if n[s[1]] then
+			parts[#parts + 1] = s[2] .. n[s[1]] .. " " .. s[1] .. reset
+		end
+	end
+	return table.concat(parts, dim .. " · " .. reset)
+end
+
+--- The tab's agents, one row each: a dot in the agent's colour, its name,
+--- model, ⇄ for a Hub run, state, title and context; ▸ marks the one shown.
+--- A click on a row pins that member.
+local function members_box(out, cols, o)
+	local members = o.members or {}
+	if #members == 0 then
+		return
+	end
+	section(out, cols, "Members", { colour = aqua, title = "MEMBERS", right = tostring(#members) }, function(n)
+		for _, m in ipairs(members) do
+			local theme = M.themes[m.agent] or M.themes.claude
+			local mark = m.block_id == o.selected and (bold .. "▸ ") or "  "
+			local state = member_state(m)
+			local state_c = m.blocked and red or m.working and theme.accent or dim
+			local hub = m.hub and (lavender .. " ⇄" .. reset) or ""
+			local model = m.model and (dim .. " · " .. plain(m.model) .. reset) or ""
+			local head = mark .. reset .. theme.accent .. "● " .. reset .. bold .. plain(m.name or m.label or m.agent) .. reset
+				.. model .. hub .. "  " .. state_c .. state .. reset
+			local used = tonumber(m.used)
+			local right = used and (level_colour(used) .. math.floor(used + 0.5) .. "%" .. reset) or ""
+			local room = n - M.width(right) - 1
+			local title = m.title and plain(m.title) or ""
+			local line = head
+			if title ~= "" and room - M.width(head) > 4 then
+				line = head .. "  " .. M.clip(title, room - M.width(head) - 2)
+			end
+			out[#out + 1] = pad(line, room) .. " " .. right
+			out.actions[#out] = { kind = "member", id = m.block_id }
+		end
+	end)
+end
+
+--- The workspace's chat; Task 23 fills it.
+local function chat_box(out, cols, o) end
+
+--- The top of the Session tab: the clock, the tab's name and its members'
+--- counts, then MEMBERS and CHAT. Without a tab name the date stands in.
+local function session_head(out, state, cols, o)
+	local time, date = M.date_time(o.now)
+	local theme = theme_of(state)
+	local name = o.tab_name and (bold .. plain(o.tab_name) .. reset) or (grey .. date .. reset)
+	local left = theme.clock .. "◷ " .. reset .. bold .. time .. reset .. "  " .. name
+	local counts = member_counts(o.members)
+	spread(out, left, counts ~= "" and counts or nil, cols)
+	members_box(out, cols, o)
+	chat_box(out, cols, o)
+end
+
 function M.info_lines(state, cols, opts)
 	local o = opts or {}
 	o.now = o.now or os.time()
 	local out = new_lines(o.folded, o.focus)
-	local time, date = M.date_time(o.now)
-	local theme = theme_of(state)
-	out[#out + 1] = theme.clock .. "◷ " .. reset .. bold .. time .. reset .. "  " .. grey .. date .. reset
+	session_head(out, state, cols, o)
 	main_box(out, state, cols, o)
 	advisor_box(out, state, cols, o)
 	gate_box(out, state, cols, o)
@@ -1472,7 +1553,7 @@ local function gather_sig()
 	end
 	local member_sig = {}
 	for _, m in ipairs(panel.members or {}) do
-		member_sig[#member_sig + 1] = table.concat({ tostring(m.block_id), tostring(m.model), tostring(m.working), tostring(m.title), tostring(m.used) }, ":")
+		member_sig[#member_sig + 1] = table.concat({ tostring(m.block_id), tostring(m.model), tostring(m.working), tostring(m.blocked), tostring(m.title), tostring(m.used) }, ":")
 	end
 	local lim_sig = {}
 	for _, l in ipairs((panel.status and panel.status.limits) or {}) do
@@ -1499,6 +1580,7 @@ local function gather_sig()
 		table.concat(member_sig, ","),
 		tostring(panel.claude),
 		tostring(panel.pinned),
+		tostring(panel.tab_name),
 		table.concat(lim_sig, ","),
 		tostring(panel.cols) .. "x" .. tostring(panel.rows),
 	}, "\0")
@@ -1616,6 +1698,13 @@ local function gather()
 			return agents.session(p, panel.session_id, id)
 		end)
 		local window = settings.window(panel.view, panel.window)
+		panel.tab_name = window and settings.tab_name(window, panel.root)
+		for _, m in ipairs(panel.members) do
+			local status = rex.block.call(terminal, "program_status", { session_id = panel.session_id, block_id = m.block_id })
+			local root, raised = agents.util.root_status(status and status.records)
+			local record = raised or root
+			m.blocked = record ~= nil and record.state == "blocked"
+		end
 		local chosen = M.select(panel.members, window and window.focused_block_id, panel.claude, panel.pinned)
 		-- With no agent found, for one poll or while it restarts, the last
 		-- one stays on show.
@@ -1936,7 +2025,7 @@ local function build(tab)
 		return { lines = lines, pinned = {}, hits = {}, actions = {}, sections = {} }
 	end
 	local lines
-	if not panel.state.path then
+	if not panel.state.path and #panel.members == 0 then
 		lines = { dim .. "No " .. agent_name() .. " session found for this pane." .. reset }
 	else
 		local now_clock = os.clock()
@@ -1962,6 +2051,9 @@ local function build(tab)
 			show = panel.show,
 			rows = M.page(panel.rows, 0),
 			processes = panel.processes,
+			members = panel.members,
+			selected = panel.claude,
+			tab_name = panel.tab_name,
 			now = wall_now(now_clock),
 			clock = now_clock,
 			precise = true,
