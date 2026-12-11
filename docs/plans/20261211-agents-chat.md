@@ -541,14 +541,14 @@
 
 **Depends on:** Task 24, Task 5
 
-- [ ] council skill and prompts:
+- [x] council skill and prompts:
   - the chair and Hub members answer with `…/chat post --reply <thread> --round N < answer.md`, by the command's absolute path;
   - the conclusion step runs `council.sh conclude`;
   - the steps and exit codes stay
-- [ ] add the `rex-chat` skill. It covers `who`, `post`, `read` and `wait`, the pushed `[chat …]` line, and when to post a task or a discussion versus a reply.
-- [ ] add `mode=partner`, `announce`, `chat_name`, `hub_dock` and `hub_float` to the rex-hub skill
-- [ ] extend `plugins/rex-flow/test.sh` to check that the commands and actions the skills name exist
-- [ ] run tests - must pass
+- [x] add the `rex-chat` skill. It covers `who`, `post`, `read` and `wait`, the pushed `[chat …]` line, and when to post a task or a discussion versus a reply.
+- [x] add `mode=partner`, `announce`, `chat_name`, `hub_dock` and `hub_float` to the rex-hub skill
+- [x] extend `plugins/rex-flow/test.sh` to check that the commands and actions the skills name exist
+- [x] run tests - must pass
 
 ### Task 26: Verify acceptance criteria
 

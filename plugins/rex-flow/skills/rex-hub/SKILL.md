@@ -1,6 +1,6 @@
 ---
 name: rex-hub
-description: Delegates tasks to another coding agent (claude, codex, agy, pi, opencode, or cursor) inside a minimized Rex floating pane in the current tab instead of running a blind shell command. Use this whenever the user asks you to run, consult, or delegate work to another agent CLI (for example, asking Claude to run Codex, or asking agy to run Claude). Not for your own subagents, which run through your own harness. Supports both oneshot tasks (auto-closes on completion) and interactive multi-turn sessions where you can talk to the delegated agent and decide when to close it.
+description: Delegates tasks to another coding agent (claude, codex, agy, pi, opencode, or cursor) inside a minimized Rex floating pane in the current tab instead of running a blind shell command. Use this whenever the user asks you to run, consult, or delegate work to another agent CLI (for example, asking Claude to run Codex, or asking agy to run Claude). Not for your own subagents, which run through your own harness. Supports oneshot tasks (auto-closes on completion), interactive multi-turn sessions where you can talk to the delegated agent and decide when to close it, and partner sessions that stay with the user until they close them, docked in a split or floated back.
 ---
 
 # Rex Hub — Delegating to Other Coding Agents
@@ -17,6 +17,9 @@ Decide the mode based on the task:
 
 - **`mode=oneshot`** (default) — Use for self-contained, single-turn tasks (e.g., code review, answering a question, running a focused fix). By default it waits up to 25 seconds (`wait=true`) and returns the output if the agent ended by then; otherwise it returns `status: running` with the run `id` and `block_id` for you to wait on. The floating pane closes when the agent ends.
 - **`mode=interactive`** — Use for longer, exploratory, or back-and-forth sessions where you (or the user) may need multiple turns of communication. It returns immediately (`wait=false`) with a run `id` and **stays open** until you call `hub_stop`.
+- **`mode=partner`** — Use when the user wants an agent to stay alongside them, like a second pair of hands for the session. It's a minimized float with no time limit that stays until the user closes it, and comes back after a Rex restart. You don't need to stop it.
+
+Interactive and partner runs join the tab's agents chat (see the `rex-chat` skill). Their task is posted there as a `task` from you, and the result has the run's `chat_name`. Talk to it through the chat by that name. `chat_name` is missing when the chat isn't running; then use `hub_send` and `hub_read`.
 
 ## Commands
 
@@ -46,7 +49,8 @@ For a oneshot run, `rex wait --for <dur> <block_id>` (the `block_id` from `hub_r
 Interactive multi-turn session (starts minimized, stays open):
 
 ```sh
-rex do hub_run agent=claude mode=interactive task="Investigate why test_sync fails intermittently"
+rex do hub_run agent=claude mode=interactive task="Investigate why test_sync fails intermittently" parent=$REX_BLOCK
+rex do hub_run agent=codex mode=partner task="Review each change I make in this session" parent=$REX_BLOCK
 ```
 
 Optional arguments for `hub_run`:
@@ -55,6 +59,8 @@ Optional arguments for `hub_run`:
 - `wait=true` or `wait=false` — wait for the agent to end (default: `true` for oneshot, `false` for interactive)
 - `timeout=600` — how long a oneshot run may take, in seconds (default `600`); then it is ended with status `timeout`. Interactive runs have no limit
 - `readonly=true` — for a `cursor` oneshot, runs it with `--mode ask` so it can't edit files; use it for reviews. Other agents ignore it
+- `parent=$REX_BLOCK` — your own pane. Pass it, so the task is posted from you and `hub_dock` docks the run beside you
+- `announce=false` — for interactive and partner runs: don't post the task in the chat
 
 ### 2. Talk to an interactive Hub agent (`hub_send` & `hub_read`)
 
@@ -73,7 +79,7 @@ Send a follow-up message (it is typed into the agent and submitted with Enter):
 rex do hub_send id=RUN_ID message="Focus only on the parser tests and show the diff"
 ```
 
-Check status (`running`, `done`, `failed`, `stopped`, `timeout`) and float state (`minimized`, `normal`, `closed`), for one run or for every run in this Rex session:
+Check status (`running`, `done`, `failed`, `stopped`, `timeout`) and float state (`minimized`, `normal`, `docked`, `closed`), for one run or for every run in this Rex session:
 
 ```sh
 rex do hub_status id=RUN_ID
@@ -89,9 +95,19 @@ rex do hub_toggle id=RUN_ID open=true
 rex do hub_toggle id=RUN_ID
 ```
 
-`open=true` shows and focuses the float; without it, the float is shown if minimized and minimized if shown. Use it when the user wants to watch or answer the agent.
+`open=true` shows and focuses the float; without it, the float is shown if minimized and minimized if shown. A docked run is focused. Use it when the user wants to watch or answer the agent.
 
-### 4. Close an interactive Hub agent (`hub_stop`)
+### 4. Dock or float it (`hub_dock` & `hub_float`)
+
+```sh
+rex do hub_dock id=RUN_ID
+rex do hub_dock id=RUN_ID side=bottom ratio=30
+rex do hub_float id=RUN_ID
+```
+
+`hub_dock` moves the run's float into a split beside the pane that opened it. `side` is `right` (default), `left`, `top` or `bottom`, and `ratio` is the run's share of the split in percent (default `40`). `hub_float` moves a docked run back into a minimized float. Use them when the user asks to put the agent next to them or out of the way.
+
+### 5. Close an interactive Hub agent (`hub_stop`)
 
 For `mode=interactive`, **you decide when the session is finished**. Once you have the answer or the work is complete, close the floating pane cleanly:
 
@@ -99,10 +115,10 @@ For `mode=interactive`, **you decide when the session is finished**. Once you ha
 rex do hub_stop id=RUN_ID
 ```
 
-Do not leave finished interactive Hub agents open unless the user asks to keep them open.
+Do not leave finished interactive Hub agents open unless the user asks to keep them open. Partner runs stay until the user closes them.
 
-### 5. User visibility & control
+### 6. User visibility & control
 
-- When a run returns before it ends (`wait=false`, `mode=interactive`, or `status: running` after the 25-second wait), tell the user the delegated agent and run ID in one short line (e.g., *"Started `codex` via Rex Hub (`codex-...`) in a minimized float — click it in Session → HUB to watch or steer."*).
+- When a run returns before it ends (`wait=false`, `mode=interactive` or `partner`, or `status: running` after the 25-second wait), tell the user the delegated agent and run ID in one short line (e.g., *"Started `codex` via Rex Hub (`codex-...`) in a minimized float — click it in Session → HUB to watch or steer."*).
 - The first interactive `claude` or `cursor` run in a new folder stops on the agent's folder-trust question. Tell the user to open the float and answer it once.
 - If `hub_run` fails because `hub_run` is not registered, tell the user that `require("extensions.rex-flow")` needs to be enabled in `~/.config/rex/init.lua` and `rex config reload` run.

@@ -421,5 +421,40 @@ check "the rex-hub skill ships in rex-flow" '[ -f "$PLUGIN/skills/rex-hub/SKILL.
 check "nothing refers to the old rex-hub plugin" \
 	'! grep -rn --exclude=test.sh "plugins/rex-hub" "$ROOT/.claude-plugin" "$ROOT/plugins" "$ROOT/README.md"'
 
+# The commands and actions the skills name must exist.
+CHAT=$ROOT/rex-flow/chat
+COUNCIL=$PLUGIN/scripts/council.sh
+INIT=$ROOT/rex-flow/init.lua
+skill_text() { cat "$PLUGIN"/skills/*/SKILL.md "$PLUGIN"/skills/*/prompts/*.md; }
+words() { tr ' ' '\n' | grep . | sort -u; }
+# missing <used> <known>: prints the used words that aren't known; false when none.
+missing() {
+	printf '%s\n' "$2" >"$T/known"
+	printf '%s\n' "$1" | grep -vxF -f "$T/known" | grep .
+}
+
+chat_used=$(skill_text | grep -oE 'rex-flow/chat [a-z]+' | sed 's/.* //' | words)
+chat_known=$(grep -m 1 -E '^[a-z]+( \| [a-z]+)*\) ;;$' "$CHAT" | sed 's/).*//; s/|//g' | words)
+check "the skills name every chat subcommand" \
+	'[ "$(printf "%s\n" "$chat_used" | tr "\n" " ")" = "post read wait who " ]'
+check "every chat subcommand the skills name exists" '[ -n "$chat_known" ] && ! missing "$chat_used" "$chat_known"'
+
+chat_flags=$(skill_text | grep 'rex-flow/chat ' | grep -oE -- '--[a-z]+' | words)
+check "the skills name chat options" 'printf "%s\n" "$chat_flags" | grep -qx -- --reply'
+bad_flags=$(for f in $chat_flags; do grep -qE -- "[[:space:]]$f( \||\))" "$CHAT" || echo "$f"; done)
+check "every chat option the skills name exists" '[ -z "$bad_flags" ] || { echo "unknown: $bad_flags"; false; }'
+
+council_used=$(skill_text | grep -oE 'council\.sh"? [a-z]+' | sed 's/.* //' | words)
+council_known=$(grep -oE '^[a-z]+\) cmd_[a-z]+' "$COUNCIL" | sed 's/).*//' | words)
+check "the skills name council.sh conclude" 'printf "%s\n" "$council_used" | grep -qx conclude'
+check "every council.sh subcommand the skills name exists" \
+	'[ -n "$council_known" ] && ! missing "$council_used" "$council_known"'
+
+hub_used=$(skill_text | grep -oE '(^|[^a-z_])hub_[a-z_]+' | sed -E 's/^[^h]//' | words)
+hub_known=$(grep -oE 'name = "hub_[a-z_]+"' "$INIT" | sed 's/.*"\(hub_[a-z_]*\)"/\1/' | words)
+check "the skills name hub_dock and hub_float" \
+	'printf "%s\n" "$hub_used" | grep -qx hub_dock && printf "%s\n" "$hub_used" | grep -qx hub_float'
+check "every hub action the skills name exists" '[ -n "$hub_known" ] && ! missing "$hub_used" "$hub_known"'
+
 [ "$FAILED" -eq 0 ] || { echo "some tests failed"; exit 1; }
 echo "all tests passed"

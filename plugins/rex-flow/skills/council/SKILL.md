@@ -7,11 +7,13 @@ allowed-tools: Read, Write, Glob, Grep, Bash, WebSearch, WebFetch
 
 # Council
 
-Debate a question with the external agents and settle on one conclusion. This session is the `chair`: it takes part like the others and writes the conclusion. Files in a fresh `/tmp` folder are the channel; nothing is written to the repo.
+Debate a question with the external agents and settle on one conclusion. This session is the `chair`: it takes part like the others and writes the conclusion. Files in a fresh `/tmp` folder are the channel. Hub agents in this tab's agents chat also get each round there and reply in one thread. Nothing is written to the repo.
 
 The question is `$ARGUMENTS`. When it is empty, ask the user for it and stop.
 
 `council.sh` below means `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh"`. Run it from the project folder (never `cd` into the council folder): the agents work in the folder it runs from.
+
+The chat command is `~/.config/rex/extensions/rex-flow/chat`; always call it by that full path. When `<dir>/chat` has a `thread <id>` line, the council has a chat thread and `<thread>` is that id. Without that line there is no chat, and you post nothing.
 
 ## 1. Agents
 
@@ -32,11 +34,13 @@ Write every file with the Write tool. Never put a prompt or an answer in a shell
 
 1. Start the agents with Bash in the foreground:
    `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" start <dir> '${user_config.use_hub}' <agent>...`
-   Keep the single quotes. Exit 0: `<dir>/runs` lists who started (`<agent> hub <run id>` or `<agent> cli <pid>`); name any agent that the `council:` stderr lines say didn't start. Exit 1 or 2: show the `council:` reason and go to step 7.
+   Keep the single quotes. Exit 0: `<dir>/runs` lists who started (`<agent> hub <run id>` or `<agent> cli <pid>`); name any agent that the `council:` stderr lines say didn't start. Exit 1 or 2: show the `council:` reason and go to step 7. Hub agents in the chat get the round as a chat discussion and reply there; `wait` copies each reply to its answer file.
 2. Run with Bash, `run_in_background: true`:
    `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" wait <dir> 1`
    Never kill it: stopping it stops every agent.
-3. While it runs, research the question yourself (code, docs, web) and write your own answer to `<dir>/chair-r1.md`, ending with `STATUS: DONE`.
+3. While it runs, research the question yourself (code, docs, web) and write your own answer to `<dir>/chair-r1.md`, ending with `STATUS: DONE`. With a chat thread, post it too:
+   `~/.config/rex/extensions/rex-flow/chat post --reply <thread> --round 1 < <dir>/chair-r1.md`
+   A failed post (a `chat:` line) doesn't stop the council: your file counts.
 4. When `wait` ends, it prints `<agent> done|died|timeout` per agent. Exit 4 → step 5 for each agent that isn't `done`. Exit 5: a Hub agent waits for the user and `wait` ended early; it prints `<agent> blocked [<kind>]` for it and `done|died|waiting` for the others → step 5 for each agent that is `blocked` or `died`; `waiting` agents are still working.
 
 ## 4. Rounds 2 and 3
@@ -46,9 +50,10 @@ For round `<N>`:
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/council/prompts/round.md`, replace `{{N}}` (`<N>`), `{{DIR}}` (`<dir>`) and `{{PREVIOUS}}` (the full paths of every finished round `<N-1>` answer, `chair-r<N-1>.md` included, one per line), and save it as `<dir>/round-<N>.md`.
 2. Send it:
    `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" send <dir> <N>`
-   Exit 2: a `council:` line that names an agent's failed send → stop that agent as in step 5. A line that says `runs` can't be written or updated → don't wait; stop the council and go to step 6 with the rounds finished so far. Exit 1 with `every agent … is being stopped`: no agent is left → go to step 6 with the rounds finished so far.
+   Exit 2: a `council:` line that names an agent's failed send (`hub_send to <agent> failed` or `chat post to <agent> failed`) → stop that agent as in step 5. A line that says `runs` can't be written or updated → don't wait; stop the council and go to step 6 with the rounds finished so far. Exit 1 with `every agent … is being stopped`: no agent is left → go to step 6 with the rounds finished so far.
 3. Run `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" wait <dir> <N>` with `run_in_background: true`.
-4. Meanwhile do the round yourself as `round-<N>.md` asks: read the others' answers, argue where you disagree, change your mind where they convince you, and write `<dir>/chair-r<N>.md`, ending with `STATUS: AGREE` or `STATUS: OPEN — <points>`.
+4. Meanwhile do the round yourself as `round-<N>.md` asks: read the others' answers, argue where you disagree, change your mind where they convince you, and write `<dir>/chair-r<N>.md`, ending with `STATUS: AGREE` or `STATUS: OPEN — <points>`. With a chat thread, post it as in round 1:
+   `~/.config/rex/extensions/rex-flow/chat post --reply <thread> --round <N> < <dir>/chair-r<N>.md`
 5. When `wait` ends, handle agents that aren't `done` or `waiting` (step 5). Then read every round `<N>` answer. All end with `STATUS: AGREE` → step 6. Else go on to the next round; after round 3, always step 6.
 
 ## 5. Timeouts and drop-outs
@@ -76,8 +81,11 @@ Use every finished answer, also from agents that dropped out later.
    - open disagreements, with who held which view;
    - your verdict on them and why;
    - who dropped out and in which round.
-3. Show the conclusion in the chat with the folder path, so the user can read every round.
+3. Post it to the chat thread:
+   `"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" conclude <dir>`
+   Exit 0: posted, or there is no chat. Exit 1: `conclusion.md` is missing; write it and run `conclude` again. Exit 2: the post failed; run it once more, then pass on the `council:` line.
+4. Show the conclusion to the user with the folder path, so they can read every round.
 
 ## 7. No council
 
-When no agent starts, or every agent drops out before finishing a round, stop what is left (`"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir>` when `<dir>` exists), pass on any `hub_stop of <agent> failed` line as in step 5, finish your own research and answer from it. Say plainly that the external agents didn't take part and why, and still write `<dir>/conclusion.md` when `<dir>` exists.
+When no agent starts, or every agent drops out before finishing a round, stop what is left (`"${CLAUDE_PLUGIN_ROOT}/scripts/council.sh" stop <dir>` when `<dir>` exists), pass on any `hub_stop of <agent> failed` line as in step 5, finish your own research and answer from it. Say plainly that the external agents didn't take part and why, and still write `<dir>/conclusion.md` when `<dir>` exists, then run `conclude` as in step 6.
