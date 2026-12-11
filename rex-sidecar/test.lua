@@ -14,11 +14,11 @@ local function terminal(id, label, window, float)
 	return { block_id = id, label = label, creator_name = "com.superlogical.terminal", placement = "placed", window_id = window or "window:1", float = float }
 end
 
-local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err, split_err
+local clients, blocks, processes, splits, closed, handlers, timers, stopped, next_id, resized, calls, disown_err, split_err, view_err
 
 local function reset()
 	clients, splits, closed, handlers, timers, stopped, next_id, resized = {}, {}, {}, {}, {}, false, 0, {}
-	calls, disown_err, split_err = {}, nil, nil
+	calls, disown_err, split_err, view_err = {}, nil, nil, nil
 	blocks = {
 		terminal("block:1", "shell"),
 		terminal("block:2", "shell"),
@@ -121,6 +121,9 @@ rex = {
 		elseif method == "session.list_blocks" then
 			return { blocks = blocks }
 		elseif method == "session.view" then
+			if view_err then
+				return nil, view_err
+			end
 			return view()
 		elseif method == "session.new_split" then
 			if split_err then
@@ -309,6 +312,10 @@ local ok, err = pcall(function()
 	equal(closed[9], "block:sidecar8", "tab 1's pane closed when its agent moved away")
 	equal(#splits, 9, "tab 2 gets a pane")
 	equal(splits[9].anchor_id, "split:window:2", "in the tab the agent moved to")
+	view_err = "timeout"
+	emit("session_view_changed", nil, {})
+	view_err = nil
+	equal(#closed, 9, "a failed session.view closes no sidecar")
 	pane("block:1", "window:2", true)
 	emit("session_view_changed", nil, {})
 	equal(closed[10], "block:sidecar9", "closed when the agent went to a float")

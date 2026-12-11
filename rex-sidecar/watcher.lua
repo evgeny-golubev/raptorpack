@@ -190,7 +190,14 @@ local function relayout(session_id)
 	local view
 	for block_id, pane in pairs(claude_panes) do
 		if pane.session_id == session_id then
-			view = view or session_view(session_id)
+			if not view then
+				-- Without a view every pane would read as floating and lose its sidecar.
+				local r = rex.call("session.view", { session_id = session_id })
+				if not r then
+					return
+				end
+				view = r.view or r
+			end
 			local window_id = tiled_in(view, block_id)
 			if window_id ~= pane.window_id then
 				local was = pane.window_id
