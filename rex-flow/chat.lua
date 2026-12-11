@@ -222,25 +222,40 @@ function C.participants(messages, thread, name)
 	return #out > 0 and out or "all"
 end
 
+--- `s` without terminal escape sequences or C1 controls.
+function C.strip_escapes(s)
+	return (tostring(s or "")
+		:gsub("\27%][^\7\27]*\7", "")
+		:gsub("\27%][^\27]*\27\\", "")
+		:gsub("\27%[[%d:;<=>?]*[ -/]*[@-~]", "")
+		:gsub("\27[@-_]", "")
+		:gsub("\194[\128-\159]", ""))
+end
+
+--- One line that can't restyle the screen or send keys; tabs stay.
+local function inert(s)
+	return (C.strip_escapes(s):gsub("[%z\1-\8\10-\31\127]", ""))
+end
+
 local function to_text(to)
-	return type(to) == "table" and table.concat(to, ", ") or tostring(to)
+	return inert(type(to) == "table" and table.concat(to, ", ") or tostring(to))
 end
 
 --- Messages as text: a header line each, then the text indented.
 function C.format(messages)
 	local out = {}
 	for _, m in ipairs(messages) do
-		local about = { m.kind or "?" }
+		local about = { inert(m.kind or "?") }
 		if m.thread and m.thread ~= m.id then
-			about[1] = about[1] .. " in " .. m.thread
+			about[1] = about[1] .. " in " .. inert(m.thread)
 		end
 		if m.round then
-			about[#about + 1] = "round " .. tostring(m.round)
+			about[#about + 1] = "round " .. inert(m.round)
 		end
-		out[#out + 1] = string.format("[%s] %s → %s (%s) %s", m.id, tostring(m.from), to_text(m.to),
+		out[#out + 1] = string.format("[%s] %s → %s (%s) %s", inert(m.id), inert(m.from), to_text(m.to),
 			table.concat(about, ", "), os.date("%H:%M", tonumber(m.ts) or 0))
 		for line in (tostring(m.text or "") .. "\n"):gmatch("([^\n]*)\n") do
-			out[#out + 1] = "  " .. line
+			out[#out + 1] = "  " .. inert(line)
 		end
 		out[#out + 1] = ""
 	end

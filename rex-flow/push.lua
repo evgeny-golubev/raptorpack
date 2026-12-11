@@ -9,6 +9,9 @@
 -- joined is the last id when the watcher first saw the member: older
 -- messages to "all" aren't pushed to it, while ones naming it still are.
 
+local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
+local C = dofile(dir .. "chat.lua")
+
 local P = {}
 
 --- The chat command, as the notice tells agents to run it.
@@ -148,13 +151,7 @@ end
 --- Text that can't restyle the screen or send keys: no escapes or control
 --- characters.
 local function plain(s)
-	s = tostring(s or "")
-		:gsub("\27%][^\7\27]*\7", "")
-		:gsub("\27%][^\27]*\27\\", "")
-		:gsub("\27%[[%d:;<=>?]*[ -/]*[@-~]", "")
-		:gsub("\27[@-_]", "")
-		:gsub("\194[\128-\159]", "")
-		:gsub("[%z\1-\31\127]+", " ")
+	s = C.strip_escapes(s):gsub("[%z\1-\31\127]+", " ")
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 

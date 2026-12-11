@@ -799,6 +799,11 @@ equal(#C.load(alog), 4, "failed posts write nothing")
 local r = actions.chat_read({}, { block = "b2", thread = "m2" })
 equal(ids(r.messages) .. " | " .. r.cursor, "m1 m2 m3 | m4", "chat_read reads a message's whole thread, the cursor past the log's end")
 equal(r.text:match("^%[m1%] claude%-1 → codex%-2 %(discussion, round 1%) %d%d:%d%d\n  Plan%?\n") ~= nil, true, "and gives it as text: " .. r.text)
+local raw = { id = "m9", from = "x\27]0;pwned\7y", to = { "a\rb" }, kind = "note", ts = 0,
+	text = "\27[2J\27[31mred\27[0m\r\n\tcode\8 \194\155\27Pend" }
+equal((C.format({ raw }):gsub("%d%d:%d%d", "T")), "[m9] xy → ab (note) T\n  red\n  \tcode end\n",
+	"text output carries no escapes or control characters; tabs and lines stay")
+equal(raw.text:sub(1, 4), "\27[2J", "and the message itself is unchanged")
 r = actions.chat_read({}, { block = "b2", since = "m4" })
 equal(#r.messages .. " " .. r.cursor, "0 m4", "nothing after the cursor")
 
