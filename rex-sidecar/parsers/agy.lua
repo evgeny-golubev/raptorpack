@@ -277,7 +277,7 @@ return function(P)
 				a.context = context
 			end
 			if type(r.content) == "string" and r.content:match("%S") then
-				a.answer = r.content
+				a.answer = P.trim_answer(r.content)
 			end
 			for _, call in ipairs(type(r.tool_calls) == "table" and r.tool_calls or {}) do
 				if type(call) == "table" and call.name then

@@ -482,7 +482,13 @@ function M.add_prompt(state, text)
 	if latest and latest.text == text and not (state.last_text and state.last_text.seq > latest.seq) then
 		return
 	end
+	if not state.first_prompt_at and state.at then
+		state.first_prompt_at = M.epoch(state.at)
+	end
 	state.prompts[#state.prompts + 1] = { text = text, seq = state.seq, at = state.at }
+	if #state.prompts > 200 then
+		table.remove(state.prompts, 1)
+	end
 	state.runs[#state.runs + 1] = { at = M.epoch(state.at), text = text, seq = state.turn.seq }
 	if #state.runs > 200 then
 		table.remove(state.runs, 1)
@@ -530,9 +536,15 @@ function M.command_ran(state, command, failed, err, skip_log, description)
 	local detail = desc and M.mask(cmd) or nil
 	if test then
 		state.tests[#state.tests + 1] = { command = test, ok = not failed }
+		if #state.tests > 200 then
+			table.remove(state.tests, 1)
+		end
 	end
 	if failed then
 		state.failures[#state.failures + 1] = { command = cmd, error = first_line(err) }
+		if #state.failures > 200 then
+			table.remove(state.failures, 1)
+		end
 		if not skip_log then
 			M.log(state, "main", "✗ " .. (test and M.mask(test) or desc or shown), "error", test and nil or detail)
 		end
@@ -564,6 +576,9 @@ function M.reply(state, text)
 		state.responses[#state.responses] = entry
 	else
 		state.responses[#state.responses + 1] = entry
+		if #state.responses > 100 then
+			table.remove(state.responses, 1)
+		end
 	end
 end
 
@@ -668,6 +683,7 @@ function M.read_new(state, path)
 			return "reset"
 		end
 	end
+	local read_bytes = 0
 	f:seek("set", state.offset)
 	while true do
 		local chunk = f:read(32768)
@@ -675,6 +691,7 @@ function M.read_new(state, path)
 			break
 		end
 		state.offset = state.offset + #chunk
+		read_bytes = read_bytes + #chunk
 		state.tail = (tail .. chunk):sub(-64)
 		tail = state.tail
 		M.feed(state, chunk)
@@ -683,6 +700,9 @@ function M.read_new(state, path)
 		end
 	end
 	f:close()
+	if read_bytes >= 262144 and collectgarbage then
+		collectgarbage("collect")
+	end
 end
 
 -- Subagents ----------------------------------------------------------------
@@ -695,6 +715,14 @@ end
 --- to `gate`, as a subagent's.
 function M.agent_record(a, r, gate)
 	parser_of(a).agent_record(a, r, gate)
+end
+
+--- Truncates a subagent's stored answer because only two wrapped lines are displayed.
+function M.trim_answer(text)
+	if type(text) ~= "string" or #text <= 512 then
+		return text
+	end
+	return text:sub(1, 512)
 end
 
 --- Reads what was added to a subagent's transcript since the last call. A
@@ -723,13 +751,16 @@ function M.read_agent(a, path, gate)
 		end
 		tail = ""
 	end
+	local parser = parser_of(a)
+	local read_bytes = 0
 	f:seek("set", a.offset)
 	while true do
-		local chunk = f:read(1048576)
+		local chunk = f:read(32768)
 		if not chunk then
 			break
 		end
 		a.offset = a.offset + #chunk
+		read_bytes = read_bytes + #chunk
 		a.tail = (tail .. chunk):sub(-64)
 		tail = a.tail
 		local text = a.partial .. chunk
@@ -739,9 +770,12 @@ function M.read_agent(a, path, gate)
 			if not nl then
 				break
 			end
-			local ok, r = pcall(rex.json.decode, text:sub(pos, nl - 1))
-			if ok and type(r) == "table" then
-				M.agent_record(a, r, gate)
+			local line = text:sub(pos, nl - 1)
+			if not (parser.agent_skip and parser.agent_skip(a, line)) then
+				local ok, r = pcall(rex.json.decode, line)
+				if ok and type(r) == "table" then
+					M.agent_record(a, r, gate)
+				end
 			end
 			pos = nl + 1
 		end
@@ -751,6 +785,9 @@ function M.read_agent(a, path, gate)
 		end
 	end
 	f:close()
+	if read_bytes >= 262144 and collectgarbage then
+		collectgarbage("collect")
+	end
 end
 
 local function theme_of(state)

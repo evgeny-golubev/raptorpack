@@ -261,11 +261,11 @@ return function(P)
 				local args = args_of(part)
 				P.agent_tool(a, tostring(part.toolName or ""), P.tool_target(part.toolName, args.glob_pattern and { pattern = args.glob_pattern } or args))
 			elseif part.type == "text" and type(part.text) == "string" and part.text:match("%S") then
-				a.answer = part.text
+				a.answer = P.trim_answer(part.text)
 			end
 		end
 		if type(r.content) == "string" and r.content:match("%S") then
-			a.answer = r.content
+			a.answer = P.trim_answer(r.content)
 		end
 	end
 

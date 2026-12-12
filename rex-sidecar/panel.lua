@@ -489,7 +489,7 @@ local function advisor_box(out, state, cols, o)
 		open = open or c.done == nil
 	end
 	section(out, cols, "Advisor", { colour = purple, title = "ADVISOR · " .. (open and "consulting" or "on call"), right = "consults " .. #consults }, function(n)
-		local from = (state.prompts[1] and M.epoch(state.prompts[1].at)) or consults[1].at or o.now
+		local from = state.first_prompt_at or (state.prompts[1] and M.epoch(state.prompts[1].at)) or consults[1].at or o.now
 		local span = math.max(1, o.now - from)
 		local marks = {}
 		for _, c in ipairs(consults) do
@@ -1665,9 +1665,32 @@ local function read_agents(state, sess, moved)
 			end
 		end
 	end
-	local list = {}
+	local list, finished_list = {}, {}
 	for _, a in pairs(state.agents) do
-		list[#list + 1] = a
+		if not a.pruned then
+			list[#list + 1] = a
+			if a.finished and not a.teammate then
+				finished_list[#finished_list + 1] = a
+			end
+		end
+	end
+	if #finished_list > 20 then
+		table.sort(finished_list, function(x, y)
+			return (x.last or x.start or 0) > (y.last or y.start or 0)
+		end)
+		local prune_set = {}
+		for i = 21, #finished_list do
+			local old = finished_list[i]
+			prune_set[old.id] = true
+			state.agents[old.id] = { id = old.id, finished = true, pruned = true }
+		end
+		local kept = {}
+		for _, a in ipairs(list) do
+			if not prune_set[a.id] then
+				kept[#kept + 1] = a
+			end
+		end
+		list = kept
 	end
 	table.sort(list, function(x, y)
 		return (x.start or 0) < (y.start or 0)
@@ -1910,6 +1933,12 @@ local function gather()
 	local was_visible = panel.visible
 	panel.visible = check_visible()
 	if not panel.visible and panel.gathered then
+		if was_visible then
+			panel.cache = nil
+			if collectgarbage then
+				collectgarbage("collect")
+			end
+		end
 		panel.gather_changed = false
 		return
 	end
@@ -2133,13 +2162,13 @@ function M.load_plugins(path)
 end
 
 --- Starts the refresh of each shown plugin tab that is due, as a task. Non-active
---- tabs refresh at most every 15 seconds so background git polls stay light.
+--- tabs refresh at most every 60 seconds so background git and IPC polls stay light.
 local function refresh_plugins(now)
 	for name, p in pairs(plugins) do
 		if p.tab.refresh and not panel.hidden_tabs[name] and now >= p.due and spawn("tab " .. name, p.tab.refresh) then
 			local interval = p.tab.interval or 60
-			if name ~= panel.tab and interval < 15 then
-				interval = 15
+			if name ~= panel.tab and interval < 60 then
+				interval = 60
 			end
 			p.due = now + interval
 		end
@@ -2751,7 +2780,7 @@ while true do
 			dirty = true
 		end
 	end
-	local gather_every = visible and 2 or 1.5
+	local gather_every = visible and 2 or 5
 	if now - gathered >= gather_every and now - typed >= 1 and spawn("gather", gather) then
 		gathered = now
 		if visible then
@@ -2826,6 +2855,6 @@ while true do
 		end
 	end
 	if not k then
-		rex.sleep(fast and 0.016 or (panel.visible and 0.05 or 0.15))
+		rex.sleep(fast and 0.016 or (panel.visible and 0.05 or 0.5))
 	end
 end
