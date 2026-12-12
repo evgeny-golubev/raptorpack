@@ -169,11 +169,26 @@ function M.on_finish(run)
 	return { unread = not stopped and run.parent_block_id ~= nil, focus_back = stopped }
 end
 
+--- Splits an `args` string on whitespace into a list of words. Quotes are not
+--- interpreted, so a string containing one is rejected.
+function M.split_args(s)
+	s = tostring(s or "")
+	if s:find("[\"']") then
+		return nil, "args takes no quotes: split on spaces only"
+	end
+	local words = {}
+	for word in s:gmatch("%S+") do
+		words[#words + 1] = word
+	end
+	return words
+end
+
 --- Builds the CLI argv for launching `agent` in `oneshot`, `interactive` or
 --- `partner` mode; a partner runs as an interactive agent.
 --- `readonly` keeps a cursor oneshot from editing (`--mode ask`); the other
 --- agents' oneshots are read-only by their own settings.
-function M.build_command(agent, mode, task, model, readonly)
+--- `args` is a string of extra options, put after the model and before the task.
+function M.build_command(agent, mode, task, model, readonly, args)
 	agent = tostring(agent or ""):lower()
 	mode = mode or "oneshot"
 	task = tostring(task or "")
@@ -192,6 +207,10 @@ function M.build_command(agent, mode, task, model, readonly)
 	if agent == "opencode" and mode == "interactive" and model and model ~= "" then
 		return nil, "opencode takes no model in interactive mode (only opencode run does)"
 	end
+	local words, werr = M.split_args(args)
+	if not words then
+		return nil, werr
+	end
 	-- A task starting with "-" would be read as an option, and with "@" as a
 	-- file by pi; a leading space keeps it a plain prompt for every CLI.
 	if task:match("^[%-@]") then
@@ -199,12 +218,14 @@ function M.build_command(agent, mode, task, model, readonly)
 	end
 
 	local argv
+	local at -- the argv index the extra words go after
 	if agent == "claude" then
 		argv = { "claude" }
 		if model and model ~= "" then
 			argv[#argv + 1] = "--model"
 			argv[#argv + 1] = model
 		end
+		at = #argv
 		if mode == "oneshot" then
 			argv[#argv + 1] = "-p"
 			argv[#argv + 1] = task
@@ -221,6 +242,7 @@ function M.build_command(agent, mode, task, model, readonly)
 			argv[#argv + 1] = "-m"
 			argv[#argv + 1] = model
 		end
+		at = #argv
 		if task ~= "" then
 			argv[#argv + 1] = task
 		end
@@ -230,6 +252,7 @@ function M.build_command(agent, mode, task, model, readonly)
 			argv[#argv + 1] = "--model"
 			argv[#argv + 1] = model
 		end
+		at = #argv
 		if mode == "oneshot" then
 			argv[#argv + 1] = "-p"
 			argv[#argv + 1] = task
@@ -243,6 +266,7 @@ function M.build_command(agent, mode, task, model, readonly)
 			argv[#argv + 1] = "--model"
 			argv[#argv + 1] = model
 		end
+		at = #argv
 		if mode == "oneshot" then
 			argv[#argv + 1] = "-p"
 			argv[#argv + 1] = task
@@ -256,9 +280,11 @@ function M.build_command(agent, mode, task, model, readonly)
 				argv[#argv + 1] = "-m"
 				argv[#argv + 1] = model
 			end
+			at = #argv
 			argv[#argv + 1] = task
 		else
 			argv = { "opencode" }
+			at = #argv
 			if task ~= "" then
 				argv[#argv + 1] = "--prompt"
 				argv[#argv + 1] = task
@@ -278,9 +304,13 @@ function M.build_command(agent, mode, task, model, readonly)
 			argv[#argv + 1] = "--model"
 			argv[#argv + 1] = model
 		end
+		at = #argv
 		if task ~= "" then
 			argv[#argv + 1] = task
 		end
+	end
+	for i, word in ipairs(words) do
+		table.insert(argv, at + i, word)
 	end
 	return argv
 end

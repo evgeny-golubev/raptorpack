@@ -56,6 +56,7 @@ rex do hub_run agent=codex mode=partner task="Review each change I make in this 
 Optional arguments for `hub_run`:
 - `cwd=/path/to/dir` — working directory (defaults to the current pane's directory)
 - `model=...` — model override for the target CLI (`opencode` takes none in interactive mode)
+- `args=...` — extra options for the target CLI, split on spaces, no quotes allowed, e.g. `args="--effort medium"`
 - `wait=true` or `wait=false` — wait for the agent to end (default: `true` for oneshot, `false` for interactive)
 - `timeout=600` — how long a oneshot run may take, in seconds (default `600`); then it is ended with status `timeout`. Interactive runs have no limit
 - `readonly=true` — for a `cursor` oneshot, runs it with `--mode ask` so it can't edit files; use it for reviews. Other agents ignore it

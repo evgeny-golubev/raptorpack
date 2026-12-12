@@ -55,7 +55,7 @@ float is open.
 
 | Action | Arguments | What it does |
 | --- | --- | --- |
-| `hub_run` | `agent=claude\|codex\|agy\|pi\|opencode\|cursor` `task=...` `[mode=oneshot\|interactive\|partner]` `[cwd=...]` `[model=...]` `[wait=true\|false]` `[timeout=600]` `[readonly=true]` `[announce=false]` | Starts the agent in a minimized floating pane in the same tab. Defaults to `mode=oneshot`: waits up to 25 s (Rex ends a `rex do` action at 30 s) and returns the answer, or `status: running` with the `id` and `block_id`: wait with `rex wait --for <dur> <block_id>`, then `hub_read`. A oneshot run is ended as `timeout` after `timeout` seconds (default 600). `interactive` and `partner` runs default to `wait=false`, have no time limit, stay open until stopped, and join the tab's chat: the result has their `chat_name`, and the task is posted to them as a chat task unless `announce=false`. `readonly=true` runs a Cursor oneshot with `--mode ask`, so it can't edit files |
+| `hub_run` | `agent=claude\|codex\|agy\|pi\|opencode\|cursor` `task=...` `[mode=oneshot\|interactive\|partner]` `[cwd=...]` `[model=...]` `[args=...]` `[wait=true\|false]` `[timeout=600]` `[readonly=true]` `[announce=false]` | Starts the agent in a minimized floating pane in the same tab. `args` is extra options for the launched CLI, split on spaces, with no quotes allowed; a restored partner keeps them. Defaults to `mode=oneshot`: waits up to 25 s (Rex ends a `rex do` action at 30 s) and returns the answer, or `status: running` with the `id` and `block_id`: wait with `rex wait --for <dur> <block_id>`, then `hub_read`. A oneshot run is ended as `timeout` after `timeout` seconds (default 600). `interactive` and `partner` runs default to `wait=false`, have no time limit, stay open until stopped, and join the tab's chat: the result has their `chat_name`, and the task is posted to them as a chat task unless `announce=false`. `readonly=true` runs a Cursor oneshot with `--mode ask`, so it can't edit files |
 | `hub_send` | `id=...` `message=...` | Types a message into an interactive or partner agent's pane |
 | `hub_read` | `id=...` `[lines=120]` | Reads the saved output (oneshot) or the recent screen (interactive and partner) of a Hub agent. A oneshot answer over 32,000 bytes gives only its end, after a `…(truncated)…` line; the whole answer is the run's `result_file` (from `hub_status`) |
 | `hub_status` | `[id=...]` `[parent=...]` | Reports the status (`running`, `done`, `failed`, `stopped`, `timeout`) and where the pane is (`minimized`, `normal`, `docked`, `closed`). While the pane is open, `agent_state` is what the agent reports to Rex (such as `working` or `blocked`), with `kind` and `msg` when it says why |
@@ -89,6 +89,12 @@ One-shot task (returns the answer when it's done within 25 s, else the run
 
 ```sh
 rex do hub_run agent=codex task="Review auth.lua for race conditions"
+```
+
+Extra CLI options for the launched agent (`args` is split on spaces; quotes are not allowed):
+
+```sh
+rex do hub_run agent=claude model=opus args="--effort medium" task="Review auth.lua for race conditions"
 ```
 
 Interactive session (starts minimized, the parent talks to it, then closes
@@ -136,7 +142,7 @@ beside you all day, or a second agent you hand tasks to.
 - **Closed is closed.** A partner you stopped with `hub_stop`, or whose pane
   you closed while Rex kept running, doesn't come back.
 - A resumed partner runs with the agent's default model, not the `model=` it
-  was started with.
+  was started with, but keeps its `args=`.
 - rex-resume leaves Hub panes alone, docked ones too: rex-flow brings
   partners back itself.
 

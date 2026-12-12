@@ -80,14 +80,21 @@ function R.remember(run, argv, sess, opener_name)
 end
 
 --- The command that opens a partner again: its resume command, or a fresh
---- start with its task and the chat how-to.
+--- start with its task and the chat how-to. Both keep the run's extra args.
 function R.command(core, run, chat_command)
 	if run.resume_argv then
-		return run.resume_argv
+		local argv = {}
+		for _, word in ipairs(run.resume_argv) do
+			argv[#argv + 1] = word
+		end
+		for _, word in ipairs(core.split_args(run.args) or {}) do
+			argv[#argv + 1] = word
+		end
+		return argv
 	end
 	local task = tostring(run.task or "")
 	task = (task ~= "" and task .. "\n\n" or "") .. core.chat_howto(chat_command)
-	return core.build_command(run.agent, "partner", task, run.model)
+	return core.build_command(run.agent, "partner", task, run.model, nil, run.args)
 end
 
 --- The pane to dock beside: the opener's pane when it is in the tab's

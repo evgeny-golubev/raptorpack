@@ -360,6 +360,7 @@ rex.action({
 		mode = "string?",
 		cwd = "string?",
 		model = "string?",
+		args = "string?",
 		wait = "boolean?",
 		timeout = "number?",
 		parent = "string?",
@@ -406,7 +407,7 @@ rex.action({
 		if joins then
 			first_prompt = (task ~= "" and task .. "\n\n" or "") .. core.chat_howto(base .. "chat")
 		end
-		local argv, err = core.build_command(agent, mode, first_prompt, args.model, args.readonly)
+		local argv, err = core.build_command(agent, mode, first_prompt, args.model, args.readonly, args.args)
 		if not argv then
 			error("hub_run: " .. err, 0)
 		end
@@ -442,6 +443,7 @@ rex.action({
 			mode = mode,
 			task = task,
 			model = args.model,
+			args = args.args,
 			cwd = cwd,
 			session_id = session_id,
 			window_id = window.window_id,

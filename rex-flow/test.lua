@@ -127,6 +127,33 @@ local empty, eerr = core.build_command("codex", "oneshot", "")
 equal(empty, nil, "empty oneshot task rejected")
 equal(eerr:find("task is required", 1, true) ~= nil, true, "empty task error")
 
+-- Extra arguments
+do
+	list_equal(core.split_args("--effort medium"), { "--effort", "medium" }, "split args")
+	list_equal(core.split_args("  --effort   low "), { "--effort", "low" }, "split args trims and collapses spaces")
+	list_equal(core.split_args(nil), {}, "nil args")
+	list_equal(core.split_args("   "), {}, "blank args")
+	local quoted, qerr = core.split_args("--agents '{}'")
+	equal(quoted, nil, "quoted args rejected")
+	equal(qerr, "args takes no quotes: split on spaces only", "quoted args error")
+
+	list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus", nil, "--effort medium"), { "claude", "--model", "opus", "--effort", "medium", "-p", "Fix bug" }, "claude oneshot with args")
+	list_equal(core.build_command("claude", "interactive", "Fix bug", nil, nil, "--agent docs"), { "claude", "--agent", "docs", "Fix bug" }, "claude interactive with args")
+	list_equal(core.build_command("codex", "oneshot", "Review", "gpt-5", nil, "--full-auto"), { "codex", "exec", "-m", "gpt-5", "--full-auto", "Review" }, "codex oneshot with args")
+	list_equal(core.build_command("codex", "partner", "Review", nil, nil, "--full-auto"), { "codex", "--full-auto", "Review" }, "codex partner with args")
+	list_equal(core.build_command("agy", "interactive", "Check", nil, nil, "--x"), { "agy", "--x", "-i", "Check" }, "agy interactive with args")
+	list_equal(core.build_command("pi", "oneshot", "Test", nil, nil, "--x"), { "pi", "--x", "-p", "Test" }, "pi oneshot with args")
+	list_equal(core.build_command("opencode", "oneshot", "Audit", "m1", nil, "--agent build --auto"), { "opencode", "run", "-m", "m1", "--agent", "build", "--auto", "Audit" }, "opencode oneshot with args")
+	list_equal(core.build_command("opencode", "interactive", "Audit", nil, nil, "--x"), { "opencode", "--x", "--prompt", "Audit" }, "opencode interactive with args")
+	list_equal(core.build_command("cursor", "oneshot", "Fix", "gpt-5", true, "--force"), { "cursor-agent", "-p", "--trust", "--mode", "ask", "--model", "gpt-5", "--force", "Fix" }, "cursor oneshot with args")
+	list_equal(core.build_command("cursor", "partner", "", nil, nil, "--force"), { "cursor-agent", "--force" }, "cursor partner without a task, with args")
+	list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus", nil, "  "), { "claude", "--model", "opus", "-p", "Fix bug" }, "blank args change nothing")
+	list_equal(core.build_command("claude", "oneshot", "-v", nil, nil, "--effort low"), { "claude", "--effort", "low", "-p", " -v" }, "dash task still guarded with args")
+	local badq, badqerr = core.build_command("claude", "oneshot", "hi", nil, nil, "--x \"y\"")
+	equal(badq, nil, "quoted args rejected by build_command")
+	equal(badqerr, "args takes no quotes: split on spaces only", "quoted args error from build_command")
+end
+
 -- Palette prompts
 local listed = {}
 for _, a in ipairs(core.agents) do
@@ -576,6 +603,17 @@ equal(
 	"the float runs rex-flow's wrapper"
 )
 equal(core.load_run(idir, started.id).instance_id, "i1", "and records the server's instance")
+do
+	calls = {}
+	local with_args = actions.hub_run({}, { agent = "codex", mode = "oneshot", task = "Sum", args = "--full-auto -c x=1", cwd = tmp, session = "sB", wait = false })
+	local acmd = called("session.new_layer").layout.block.options.command
+	equal(table.concat(acmd, " ", 9), "codex exec --full-auto -c x=1 Sum", "hub_run passes args to the agent")
+	equal(core.load_run(idir, with_args.id).args, "--full-auto -c x=1", "and records them")
+	calls = {}
+	ok, err = pcall(actions.hub_run, {}, { agent = "codex", task = "Sum", args = "-c 'x=1'", cwd = tmp, session = "sB", wait = false })
+	equal(not ok and err, "hub_run: args takes no quotes: split on spaces only", "hub_run rejects quoted args")
+	equal(called("session.new_layer"), nil, "before opening a float")
+end
 
 -- Runs are tracked by their pane: one docked in a split stays running.
 local function hub_run_record(id, child, extra)
@@ -2706,10 +2744,10 @@ REX_FLOW_STATE_DIR = nil
 		f:close()
 	end
 	-- Stopped by the wrapper's hang-up as Rex quit, with how it resumes.
-	partner("p1", { chat_name = "codex-1", resume_argv = { "codex", "resume", "t1" } })
+	partner("p1", { chat_name = "codex-1", resume_argv = { "codex", "resume", "t1" }, args = "--full-auto" })
 	write(core.exit_path(restore_hub, "p1"), "stopped 129 " .. (now - 2) .. "\n")
 	-- Docked beside its opener, and never seen with a conversation.
-	partner("p2", { chat_name = "codex-2", placement = "docked", dock_side = "left", dock_ratio = 30, opener_name = "claude-1" })
+	partner("p2", { chat_name = "codex-2", placement = "docked", dock_side = "left", dock_ratio = 30, opener_name = "claude-1", args = "--x y" })
 	-- Closed by the person long before the quit.
 	partner("p3", { chat_name = "pi-1", agent = "pi", status = "stopped", user_closed = true, finished = now - 600 })
 	-- Marked closed by the poke as Rex quit, after the last heartbeat.
@@ -2772,8 +2810,8 @@ REX_FLOW_STATE_DIR = nil
 	local r1 = restored("p1")
 	equal(opened.p1 ~= nil, true, "a partner stopped by the shutdown is opened again")
 	local c1 = opened.p1.layout.block.options.command
-	equal(table.concat(c1, " ", 2), restore_hub .. " p1 partner /a 0 " .. core.hub_label("codex", "Fix p1") .. " -- codex resume t1",
-		"in the wrapper, with no time limit, resuming its conversation")
+	equal(table.concat(c1, " ", 2), restore_hub .. " p1 partner /a 0 " .. core.hub_label("codex", "Fix p1") .. " -- codex resume t1 --full-auto",
+		"in the wrapper, with no time limit, resuming its conversation with its extra args")
 	equal(c1[1], dir .. "run-wrapper.sh", "by the wrapper's path")
 	equal(opened.p1.session_id .. " " .. opened.p1.window_id, "s1 w1", "in its tab's new ids")
 	equal(table.concat({ r1.status, r1.layer_state, r1.instance_id, r1.child_block_id, r1.chat_name, tostring(r1.user_closed) }, " "),
@@ -2787,6 +2825,7 @@ REX_FLOW_STATE_DIR = nil
 	local r2 = restored("p2")
 	local c2 = opened.p2.layout.block.options.command
 	equal(c2[#c2], "Fix p2\n\n" .. core.chat_howto(dir .. "chat"), "with no conversation it starts fresh with its task")
+	equal(c2[#c2 - 3] .. " " .. c2[#c2 - 2] .. " " .. c2[#c2 - 1], "codex --x y", "and its extra args")
 	local move = calls_of("session.move_block")[1]
 	equal(table.concat({ move.block_id, move.anchor_block_id, move.direction, move.side, move.ratio }, " "),
 		r2.child_block_id .. " b1 horizontal before 0.3", "a docked one is docked again beside its opener, as before")
@@ -2861,7 +2900,7 @@ REX_FLOW_STATE_DIR = nil
 	r2 = restored("p2")
 	equal(table.concat(r2.resume_argv, " ") .. " " .. r2.conversation_id .. " " .. r2.transcript .. " " .. r2.opener_name,
 		"codex resume t2 t2 /t/2.jsonl claude-1", "the heartbeat saves how a running partner resumes")
-	equal(restored("p1").resume_argv[3], "t1", "one whose session isn't known keeps what it had")
+	equal(table.concat(restored("p1").resume_argv, " "), "codex resume t1", "one whose session isn't known keeps what it had, without the args")
 	local moved = restored("p2")
 	moved.parent_block_id = "gone-b"
 	assert(core.save_run(restore_hub, moved))
