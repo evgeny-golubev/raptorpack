@@ -223,7 +223,7 @@ return function(P)
 					a.calls[part.id or ""] = { name = part.name, input = part.arguments }
 					P.agent_tool(a, part.name, P.tool_target(part.name, part.arguments))
 				elseif part.type == "text" and type(part.text) == "string" and part.text:match("%S") then
-					a.answer = part.text
+					a.answer = P.trim_answer(part.text)
 				end
 			end
 		end

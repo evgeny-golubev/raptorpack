@@ -601,7 +601,13 @@ function M.add_prompt(state, text)
 	if latest and latest.text == text and not (state.last_text and state.last_text.seq > latest.seq) then
 		return
 	end
+	if not state.first_prompt_at and state.at then
+		state.first_prompt_at = M.epoch(state.at)
+	end
 	state.prompts[#state.prompts + 1] = { text = text, seq = state.seq, at = state.at }
+	if #state.prompts > 200 then
+		table.remove(state.prompts, 1)
+	end
 	state.runs[#state.runs + 1] = { at = M.epoch(state.at), text = text, seq = state.turn.seq }
 	if #state.runs > 200 then
 		table.remove(state.runs, 1)
@@ -649,9 +655,15 @@ function M.command_ran(state, command, failed, err, skip_log, description)
 	local detail = desc and M.mask(cmd) or nil
 	if test then
 		state.tests[#state.tests + 1] = { command = test, ok = not failed }
+		if #state.tests > 200 then
+			table.remove(state.tests, 1)
+		end
 	end
 	if failed then
 		state.failures[#state.failures + 1] = { command = cmd, error = first_line(err) }
+		if #state.failures > 200 then
+			table.remove(state.failures, 1)
+		end
 		if not skip_log then
 			M.log(state, "main", "✗ " .. (test and M.mask(test) or desc or shown), "error", test and nil or detail)
 		end
@@ -683,6 +695,9 @@ function M.reply(state, text)
 		state.responses[#state.responses] = entry
 	else
 		state.responses[#state.responses + 1] = entry
+		if #state.responses > 100 then
+			table.remove(state.responses, 1)
+		end
 	end
 end
 
@@ -778,6 +793,7 @@ function M.read_new(state, path)
 		f:close()
 		return "reset"
 	end
+	local read_bytes = 0
 	f:seek("set", state.offset)
 	while true do
 		local chunk = f:read(32768)
@@ -785,12 +801,16 @@ function M.read_new(state, path)
 			break
 		end
 		state.offset = state.offset + #chunk
+		read_bytes = read_bytes + #chunk
 		M.feed(state, chunk)
 		if coroutine.running() then
 			coroutine.yield()
 		end
 	end
 	f:close()
+	if read_bytes >= 262144 and collectgarbage then
+		collectgarbage("collect")
+	end
 end
 
 -- Processes ---------------------------------------------------------------
@@ -890,19 +910,30 @@ function M.agent_record(a, r, gate)
 	parser_of(a).agent_record(a, r, gate)
 end
 
+--- Truncates a subagent's stored answer because only two wrapped lines are displayed.
+function M.trim_answer(text)
+	if type(text) ~= "string" or #text <= 512 then
+		return text
+	end
+	return text:sub(1, 512)
+end
+
 --- Reads what was added to a subagent's transcript since the last call.
 function M.read_agent(a, path, gate)
 	local f = io.open(path, "rb")
 	if not f then
 		return
 	end
+	local parser = parser_of(a)
+	local read_bytes = 0
 	f:seek("set", a.offset)
 	while true do
-		local chunk = f:read(1048576)
+		local chunk = f:read(32768)
 		if not chunk then
 			break
 		end
 		a.offset = a.offset + #chunk
+		read_bytes = read_bytes + #chunk
 		local text = a.partial .. chunk
 		local pos = 1
 		while true do
@@ -910,9 +941,12 @@ function M.read_agent(a, path, gate)
 			if not nl then
 				break
 			end
-			local ok, r = pcall(rex.json.decode, text:sub(pos, nl - 1))
-			if ok and type(r) == "table" then
-				M.agent_record(a, r, gate)
+			local line = text:sub(pos, nl - 1)
+			if not (parser.agent_skip and parser.agent_skip(a, line)) then
+				local ok, r = pcall(rex.json.decode, line)
+				if ok and type(r) == "table" then
+					M.agent_record(a, r, gate)
+				end
 			end
 			pos = nl + 1
 		end
@@ -922,6 +956,9 @@ function M.read_agent(a, path, gate)
 		end
 	end
 	f:close()
+	if read_bytes >= 262144 and collectgarbage then
+		collectgarbage("collect")
+	end
 end
 
 -- Tabs ----------------------------------------------------------------------
@@ -1522,7 +1559,7 @@ local function advisor_box(out, state, cols, o)
 		open = open or c.done == nil
 	end
 	section(out, cols, "Advisor", { colour = purple, title = "ADVISOR · " .. (open and "consulting" or "on call"), right = "consults " .. #consults }, function(n)
-		local from = (state.prompts[1] and M.epoch(state.prompts[1].at)) or consults[1].at or o.now
+		local from = state.first_prompt_at or (state.prompts[1] and M.epoch(state.prompts[1].at)) or consults[1].at or o.now
 		local span = math.max(1, o.now - from)
 		local marks = {}
 		for _, c in ipairs(consults) do
@@ -2723,9 +2760,32 @@ local function read_agents(state, sess, moved)
 			end
 		end
 	end
-	local list = {}
+	local list, finished_list = {}, {}
 	for _, a in pairs(state.agents) do
-		list[#list + 1] = a
+		if not a.pruned then
+			list[#list + 1] = a
+			if a.finished and not a.teammate then
+				finished_list[#finished_list + 1] = a
+			end
+		end
+	end
+	if #finished_list > 20 then
+		table.sort(finished_list, function(x, y)
+			return (x.last or x.start or 0) > (y.last or y.start or 0)
+		end)
+		local prune_set = {}
+		for i = 21, #finished_list do
+			local old = finished_list[i]
+			prune_set[old.id] = true
+			state.agents[old.id] = { id = old.id, finished = true, pruned = true }
+		end
+		local kept = {}
+		for _, a in ipairs(list) do
+			if not prune_set[a.id] then
+				kept[#kept + 1] = a
+			end
+		end
+		list = kept
 	end
 	table.sort(list, function(x, y)
 		return (x.start or 0) < (y.start or 0)
@@ -2810,6 +2870,12 @@ local function gather()
 	local was_visible = panel.visible
 	panel.visible = check_visible()
 	if not panel.visible and panel.gathered then
+		if was_visible then
+			panel.cache = nil
+			if collectgarbage then
+				collectgarbage("collect")
+			end
+		end
 		panel.gather_changed = false
 		return
 	end
@@ -3002,13 +3068,13 @@ function M.load_plugins(path)
 end
 
 --- Starts the refresh of each shown plugin tab that is due, as a task. Non-active
---- tabs refresh at most every 15 seconds so background git polls stay light.
+--- tabs refresh at most every 60 seconds so background git and IPC polls stay light.
 local function refresh_plugins(now)
 	for name, p in pairs(plugins) do
 		if p.tab.refresh and not panel.hidden_tabs[name] and now >= p.due and spawn("tab " .. name, p.tab.refresh) then
 			local interval = p.tab.interval or 60
-			if name ~= panel.tab and interval < 15 then
-				interval = 15
+			if name ~= panel.tab and interval < 60 then
+				interval = 60
 			end
 			p.due = now + interval
 		end
@@ -3589,7 +3655,7 @@ while true do
 			dirty = true
 		end
 	end
-	local gather_every = visible and 2 or 1.5
+	local gather_every = visible and 2 or 5
 	if now - gathered >= gather_every and now - typed >= 1 and spawn("gather", gather) then
 		gathered = now
 		if visible then
@@ -3664,6 +3730,6 @@ while true do
 		end
 	end
 	if not k then
-		rex.sleep(fast and 0.016 or (panel.visible and 0.05 or 0.15))
+		rex.sleep(fast and 0.016 or (panel.visible and 0.05 or 0.5))
 	end
 end

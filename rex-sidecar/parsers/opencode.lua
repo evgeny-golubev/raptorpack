@@ -204,7 +204,7 @@ return function(P)
 				local s = type(part.state) == "table" and part.state or {}
 				P.agent_tool(a, part.name, P.tool_target(part.name, s.input))
 			elseif part.type == "text" and type(part.text) == "string" and part.text:match("%S") then
-				a.answer = part.text
+				a.answer = P.trim_answer(part.text)
 			end
 		end
 	end

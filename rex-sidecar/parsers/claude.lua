@@ -104,6 +104,28 @@ return function(P)
 		return hunks
 	end
 
+	--- Drops large file or prompt payloads from tool inputs kept until tool_result arrives.
+	local function trim_tool_input(name, input)
+		if type(input) ~= "table" then
+			return {}
+		end
+		if name == "Write" or name == "Edit" or name == "MultiEdit" or name == "NotebookEdit" then
+			return {
+				file_path = input.file_path,
+				notebook_path = input.notebook_path,
+				path = input.path,
+			}
+		end
+		if name == "Agent" or name == "Task" then
+			return {
+				description = input.description,
+				subagent_type = input.subagent_type,
+				name = input.name,
+			}
+		end
+		return input
+	end
+
 	local function tool_result(state, item, record)
 		local id = item.tool_use_id
 		local tool = state.tools[id]
@@ -253,7 +275,7 @@ return function(P)
 				end
 			elseif item.type == "tool_use" then
 				local input = type(item.input) == "table" and item.input or {}
-				state.tools[item.id] = { name = item.name, input = input }
+				state.tools[item.id] = { name = item.name, input = trim_tool_input(item.name, input) }
 				if item.name == "Skill" then
 					start_plan(state, input.skill, input.args)
 				elseif state.plan and not state.plan.done_at then
@@ -389,6 +411,30 @@ return function(P)
 		return typed ~= nil and (typed:match("^api%-request") ~= nil or typed:match("^file%-history") ~= nil)
 	end
 
+	--- Skips decoding large subagent tool_result lines that carry no permissionDecision,
+	--- while still updating last timestamp and freeing the completed call entry.
+	function R.agent_skip(a, line)
+		if #line <= 2048 then
+			return false
+		end
+		if line:find('"permissionDecision"', 1, true) then
+			return false
+		end
+		if not (line:find('"type":"user"', 1, true) and line:find('"tool_result"', 1, true)) then
+			return false
+		end
+		local ts = line:match('"timestamp":"([^"]+)"')
+		local at = ts and P.epoch(ts)
+		if at then
+			a.start = a.start or at
+			a.last = at
+		end
+		for id in line:gmatch('"tool_use_id":"([^"]+)"') do
+			a.calls[id] = nil
+		end
+		return true
+	end
+
 	--- Adds one record of a subagent's transcript to it; its permission
 	--- checks go to `gate`, as a subagent's.
 	function R.agent_record(a, r, gate)
@@ -410,10 +456,10 @@ return function(P)
 			end
 			for _, item in ipairs(content) do
 				if item.type == "tool_use" then
-					a.calls[item.id] = { name = item.name, input = item.input }
+					a.calls[item.id] = { name = item.name, input = trim_tool_input(item.name, item.input) }
 					P.agent_tool(a, item.name, P.tool_target(item.name, item.input))
 				elseif item.type == "text" and item.text and item.text:match("%S") then
-					a.answer = item.text
+					a.answer = P.trim_answer(item.text)
 				elseif item.type == "server_tool_use" and tostring(item.name):lower():match("advisor") then
 					-- A subagent's or team member's own advisor consult.
 					a.consults = a.consults or {}

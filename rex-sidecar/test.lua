@@ -3328,4 +3328,87 @@ do
 	rex.call, rex.block.call, P.agents.session, P.agents.in_process, P.panel.tab = saved.call, saved.block_call, saved.session, saved.in_process, saved.tab
 	D.dash.rows = nil
 end
+
+-- Memory bounds: history caps, trimmed tool inputs, subagent answer cap and large tool_result skip.
+do
+	local capped = P.new_state("claude")
+	capped.at = "2026-01-01T00:00:00Z"
+	for i = 1, 250 do
+		capped.seq = i * 2 - 1
+		if i > 1 then
+			capped.at = string.format("2026-01-01T00:%02d:%02dZ", math.floor(i / 60), i % 60)
+		end
+		P.add_prompt(capped, "prompt " .. i)
+		capped.seq = i * 2
+		P.reply(capped, "reply " .. i)
+		P.command_ran(capped, "go test ./pkg" .. i, true, "fail " .. i)
+	end
+	equal(#capped.prompts, 200, "prompts capped at 200")
+	equal(capped.prompts[1].text, "prompt 51", "oldest kept prompt")
+	equal(capped.first_prompt_at, P.epoch("2026-01-01T00:00:00Z"), "first prompt timestamp preserved after cap")
+	equal(#capped.responses, 100, "responses capped at 100")
+	equal(capped.responses[1].text, "reply 151", "oldest kept response")
+	equal(#capped.tests, 200, "tests capped at 200")
+	equal(#capped.failures, 200, "failures capped at 200")
+
+	local trimmed = P.new_state("claude")
+	P.record(trimmed, {
+		type = "assistant",
+		timestamp = "2026-01-01T00:00:01Z",
+		message = {
+			content = {
+				{ type = "tool_use", id = "w1", name = "Write", input = { file_path = "/src/app/a.go", content = string.rep("x", 10000) } },
+				{ type = "tool_use", id = "m1", name = "SendMessage", input = { to = "lead", content = "ready" } },
+			},
+		},
+	})
+	equal(trimmed.tools["w1"].input.file_path, "/src/app/a.go", "Write retains file_path")
+	equal(trimmed.tools["w1"].input.content, nil, "Write drops large content payload")
+	equal(trimmed.tools["m1"].input.content, "ready", "SendMessage retains content")
+
+	local tmp = os.tmpname()
+	local f = assert(io.open(tmp, "wb"))
+	f:write(real.json.encode({
+		type = "assistant",
+		timestamp = "2026-01-01T00:00:01Z",
+		message = {
+			content = {
+				{ type = "tool_use", id = "c1", name = "Write", input = { file_path = "/src/app/b.go", content = string.rep("y", 5000) } },
+				{ type = "tool_use", id = "c2", name = "Bash", input = { command = "go test ./..." } },
+				{ type = "text", text = string.rep("z", 1200) },
+			},
+		},
+	}) .. "\n")
+	f:write(real.json.encode({
+		type = "user",
+		timestamp = "2026-01-01T00:00:05Z",
+		message = {
+			content = {
+				{ type = "tool_result", tool_use_id = "c1", content = string.rep("output ", 500) },
+			},
+		},
+	}) .. "\n")
+	f:write(real.json.encode({
+		type = "user",
+		timestamp = "2026-01-01T00:00:09Z",
+		permissionDecision = { decision = "accept", source = "config", reasonType = "classifier" },
+		message = {
+			content = {
+				{ type = "tool_result", tool_use_id = "c2", content = string.rep("pass ", 500) },
+			},
+		},
+	}) .. "\n")
+	f:close()
+
+	local sub = P.new_agent("sub1", "claude")
+	local gate = P.new_gate()
+	P.read_agent(sub, tmp, gate)
+	os.remove(tmp)
+	equal(sub.calls["c1"], nil, "skipped large subagent tool_result still frees call entry")
+	equal(sub.calls["c2"], nil, "permissionDecision tool_result decoded and freed")
+	equal(gate.total, 1, "large tool_result with permissionDecision still counted in gate")
+	equal(sub.last, P.epoch("2026-01-01T00:00:09Z"), "subagent last timestamp updated")
+	equal(#sub.answer, 512, "oversized subagent answer truncated to 512 bytes")
+end
+
 return "rex-sidecar: all tests passed"

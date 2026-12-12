@@ -1063,16 +1063,21 @@ local function read_monitors(path)
 		monitors = M.new_monitors()
 		pond.monitors[path] = monitors
 	end
+	local read_bytes = 0
 	f:seek("set", monitors.offset)
 	while true do
-		local chunk = f:read(1048576)
+		local chunk = f:read(65536)
 		if not chunk then
 			break
 		end
 		monitors.offset = monitors.offset + #chunk
+		read_bytes = read_bytes + #chunk
 		M.feed_monitors(monitors, chunk)
 	end
 	f:close()
+	if read_bytes >= 262144 and collectgarbage then
+		collectgarbage("collect")
+	end
 	return monitors.list
 end
 
@@ -1115,9 +1120,16 @@ local function gather()
 		return
 	end
 	-- Skip heavy polling and rendering while this pond lives in a background tab.
+	local was_visible = pond.visible
 	local visible = (not view.active_window_id) or (tab.window_id == view.active_window_id)
 	pond.visible = visible
 	if not visible then
+		if was_visible then
+			pond.last_out = nil
+			if collectgarbage then
+				collectgarbage("collect")
+			end
+		end
 		return
 	end
 
@@ -1208,11 +1220,24 @@ local function gather()
 	pond.dirty = true
 end
 
-local function tick()
+local tick_gen = 0
+local tick
+
+local function schedule_tick(delay)
+	tick_gen = tick_gen + 1
+	local gen = tick_gen
+	rex.after(delay, function()
+		if gen == tick_gen then
+			tick()
+		end
+	end)
+end
+
+tick = function()
 	local now = os.time()
 	local ok, err = pcall(function()
 		local motion = has_motion(pond.view)
-		local gather_every = not pond.visible and 1 or (motion and 2 or 4)
+		local gather_every = not pond.visible and 10 or (motion and 2 or 4)
 		if now - pond.gathered >= gather_every then
 			pond.gathered = now
 			gather()
@@ -1244,7 +1269,8 @@ local function tick()
 		io.write("\27[H\27[2J" .. tostring(err))
 	end
 	pond.frame = pond.frame + 1
-	rex.after(pond.visible and 0.25 or 1.0, tick)
+	local next_delay = not pond.visible and 5.0 or (has_motion(pond.view) and 0.25 or 1.0)
+	schedule_tick(next_delay)
 end
 
 if REX_CRAB_POND_TEST then
@@ -1252,6 +1278,12 @@ if REX_CRAB_POND_TEST then
 end
 
 io.write("\27[?25l\27[2J")
--- A handler keeps the script running between ticks.
+-- A handler keeps the script running between ticks; session_view_changed wakes hidden ponds immediately on tab switch.
 rex.on("block_closed", function() end)
-rex.after(0.1, tick)
+rex.on("session_view_changed", function(_, ev)
+	if not pond.visible and (not ev or not ev.session_id or ev.session_id == pond.session_id) then
+		pond.gathered = 0
+		schedule_tick(0.05)
+	end
+end)
+schedule_tick(0.1)

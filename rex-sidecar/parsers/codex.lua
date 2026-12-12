@@ -286,7 +286,7 @@ return function(P)
 			if item.type == "AgentMessage" then
 				local text = text_of(item.content)
 				if text:match("%S") then
-					a.answer = text
+					a.answer = P.trim_answer(text)
 				end
 			elseif item.type == "CommandExecution" then
 				a.steps = a.steps + 1
