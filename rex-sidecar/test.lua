@@ -523,6 +523,27 @@ do
 	equal(P2.panel.window, "window:7", "the panel's tab")
 	equal(P2.panel.claude, nil, "no agent pane fixed")
 	equal(P2.panel.root, "/src/app", "its folder")
+	-- Focus moving to another agent is seen without waiting for a gather.
+	do
+		local call = rex.call
+		local focused = "b"
+		rex.call = function(method)
+			if method == "session.view" then
+				return { windows = { { window_id = "window:7", focused_block_id = focused } } }
+			end
+			return call(method)
+		end
+		P2.panel.session_id, P2.panel.members, P2.panel.claude = "s", { { block_id = "a" }, { block_id = "b" } }, "a"
+		equal(P2.focus_moved(), true, "focus moved to agent b")
+		P2.panel.claude = "b"
+		equal(P2.focus_moved(), false, "b already on show")
+		focused = "shell"
+		equal(P2.focus_moved(), false, "a non-agent pane keeps the agent")
+		focused, P2.panel.pinned = "a", "b"
+		equal(P2.focus_moved(), false, "a pinned agent stays")
+		rex.call = call
+		P2.panel.session_id, P2.panel.members, P2.panel.claude, P2.panel.pinned = nil, nil, nil, nil
+	end
 	local view = { active_window_id = "window:7", windows = {
 		{ window_id = "window:1", layers = { { kind = "tiled", blocks = { { block_id = "x" } } } } },
 		{ window_id = "window:7", label = "work", focused_block_id = "b", layers = {

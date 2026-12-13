@@ -1386,6 +1386,9 @@ local panel = {
 	--- The tab's last built view; cleared by anything that changes it.
 	cache = nil,
 	state = M.new_state(),
+	--- Transcript path -> parsed state of each member read so far, so going
+	--- back to an agent doesn't read its whole transcript again.
+	states = {},
 }
 
 --- The name of the agent beside the panel.
@@ -1935,6 +1938,7 @@ local function gather()
 	if not panel.visible and panel.gathered then
 		if was_visible then
 			panel.cache = nil
+			panel.states = {}
 			if collectgarbage then
 				collectgarbage("collect")
 			end
@@ -2000,8 +2004,11 @@ local function gather()
 		-- A transcript is read into a state of its own, shown once it's read.
 		local state = panel.state
 		if path ~= state.path then
-			state = M.new_state(adapter.id)
-			state.path = path
+			state = panel.states[path]
+			if not state then
+				state = M.new_state(adapter.id)
+				state.path = path
+			end
 			panel.open_logs = {}
 		end
 		local prev_offset = state.offset
@@ -2012,6 +2019,13 @@ local function gather()
 		end
 		panel.state = state
 		panel.status = sess.status
+		local kept = { [path] = state }
+		for _, m in ipairs(panel.members or {}) do
+			local p = m.sess and m.sess.transcript
+			kept[p or ""] = panel.states[p or ""]
+		end
+		kept[""] = nil
+		panel.states = kept
 		read_agents(state, sess, state.offset ~= prev_offset)
 		-- Read on every poll: run files change without the transcript.
 		read_hub_runs(state)
@@ -2050,6 +2064,27 @@ local function gather()
 	panel.gathered = true
 	panel.gather_changed = first or (not was_visible and panel.visible) or gather_sig() ~= before
 end
+
+--- Whether the tab's focus moved to another agent than the one on show.
+--- Gather runs every 2 seconds, too slow to follow focus by itself.
+local function focus_moved()
+	if not (panel.window and panel.session_id) or panel.pinned then
+		return false
+	end
+	local view = rex.call("session.view", { session_id = panel.session_id })
+	local window = type(view) == "table" and settings.window(view, panel.window)
+	local id = window and window.focused_block_id
+	if id == nil or id == panel.claude then
+		return false
+	end
+	for _, m in ipairs(panel.members or {}) do
+		if m.block_id == id then
+			return true
+		end
+	end
+	return false
+end
+M.focus_moved = focus_moved
 
 --- Shows member `id` whichever pane has focus; nil goes back to following
 --- the focus.
@@ -2765,6 +2800,7 @@ M.load_plugins(home .. "/.config/rex/sidecar-tabs/")
 exec({ "/bin/sh", "-c", "stty -icanon -echo min 0 time 0 </dev/tty" })
 io.write("\27[?1049h\27[?1000h\27[?1006h\27[?25l\27[2J")
 local gathered, drawn, animated, dirty, typed, watched, sized, min_checked, last_minute, last_badges = 0, 0, 0, false, 0, 0, 0, 0, "", ""
+local focus_checked = 0
 while true do
 	local now = os.clock()
 	local visible = panel.visible
@@ -2778,6 +2814,13 @@ while true do
 		local ok, resized = pcall(sync_size)
 		if ok and resized then
 			dirty = true
+		end
+	end
+	if visible and now - focus_checked >= 0.2 then
+		focus_checked = now
+		local ok, moved = pcall(focus_moved)
+		if ok and moved then
+			gathered = -math.huge
 		end
 	end
 	local gather_every = visible and 2 or 5
