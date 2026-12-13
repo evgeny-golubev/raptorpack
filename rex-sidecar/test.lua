@@ -523,6 +523,17 @@ do
 	equal(P2.panel.window, "window:7", "the panel's tab")
 	equal(P2.panel.claude, nil, "no agent pane fixed")
 	equal(P2.panel.root, "/src/app", "its folder")
+	-- The shown agent's parsed transcript stays when it's first read, so
+	-- going back to it doesn't read it again; gone agents' go.
+	do
+		local members = { { sess = { transcript = "/c" } }, { sess = { transcript = "/x" } }, {} }
+		local kept = P2.keep_states({}, members, "/c", "C")
+		equal(kept["/c"], "C", "the shown one is kept")
+		kept = P2.keep_states(kept, members, "/x", "X")
+		equal(kept["/c"], "C", "the one before stays")
+		kept = P2.keep_states({ ["/c"] = "C", ["/gone"] = "G" }, members, "/x", "X")
+		equal(kept["/gone"], nil, "a gone agent's is dropped")
+	end
 	-- Focus moving to another agent is seen without waiting for a gather.
 	do
 		local call = rex.call

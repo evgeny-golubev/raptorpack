@@ -1932,6 +1932,20 @@ local function read_flow()
 	panel.chat.waiting = flow.push.waiting(panel.chat.messages, flow.ws.members(state, id), acks)
 end
 
+--- The parsed transcripts worth keeping: the shown one and those of agents
+--- still in the tab.
+function M.keep_states(states, members, path, state)
+	local kept = {}
+	for _, m in ipairs(members or {}) do
+		local p = m.sess and m.sess.transcript
+		if p then
+			kept[p] = states[p]
+		end
+	end
+	kept[path] = state
+	return kept
+end
+
 local function gather()
 	local was_visible = panel.visible
 	panel.visible = check_visible()
@@ -2019,13 +2033,7 @@ local function gather()
 		end
 		panel.state = state
 		panel.status = sess.status
-		local kept = { [path] = state }
-		for _, m in ipairs(panel.members or {}) do
-			local p = m.sess and m.sess.transcript
-			kept[p or ""] = panel.states[p or ""]
-		end
-		kept[""] = nil
-		panel.states = kept
+		panel.states = M.keep_states(panel.states, panel.members, path, state)
 		read_agents(state, sess, state.offset ~= prev_offset)
 		-- Read on every poll: run files change without the transcript.
 		read_hub_runs(state)
