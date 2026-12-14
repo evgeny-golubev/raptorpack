@@ -1248,6 +1248,9 @@ local function gather()
 			local label = b.label or ""
 			if b.creator_name == terminal and not M.helper_pane(label) then
 				local p = block_call(pond.session_id, b.block_id, "process")
+				if agents.is_hub(label) then
+					p = agents.hub_process(p, agents.util.exec)
+				end
 				local adapter, sess = agents.session(p, pond.session_id, b.block_id)
 				local pid = M.claude_pid(p)
 				if adapter and pid then
