@@ -3,6 +3,92 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v1.9.0 — 2026-12-14
+
+Agents in one tab can now talk to each other, Hub gets a partner mode, and
+one sidecar per tab shows all its agents. rex-hub is renamed rex-flow, and
+the extensions need Rex 1.0.2 or later.
+
+### Before you update
+
+- **Rex 1.0.2 or later** (server 1.0.2-preview.1): Hub types into its panes
+  with the terminal's `input` method, and rex-resume's trust rules need
+  `rex.match`.
+- **rex-hub is now rex-flow.** Change `require("extensions.rex-hub")` to
+  `require("extensions.rex-flow")` in your `init.lua`. The old line still
+  works for this release: it loads rex-flow and logs a warning. The `hub_*`
+  action names and the run files stay as they were.
+- **The rex-hub plugin is merged into rex-flow.** Run
+  `claude plugin uninstall rex-hub@rex-extensions`, then update rex-flow.
+- **Removed:** the sidecar's Artifacts tab and Search Panel, with the
+  `rex_sidecar_view`, `rex_sidecar_view_editor` and
+  `rex_sidecar_view_patterns` actions and the `Cmd+Ctrl+Alt+Shift+O` key.
+
+### rex-flow (was rex-hub)
+
+- **Agents chat:** every agent pane in a tab is a member of the tab's chat,
+  with a fixed name such as `claude-1`. Agents post, read and wait with the
+  `chat` command. Tasks and discussions are typed into the other agent's
+  pane when it's idle and not focused; replies and notes wait to be read.
+  The rex-chat skill teaches Claude to use it.
+- **Partner mode:** `hub_run mode=partner` opens an agent that stays beside
+  you in a minimized float, joins the chat, and comes back after a Rex
+  restart with its own session. `hub_dock` puts a Hub run into a split
+  beside you and `hub_float` floats it back.
+- **`hub_run args=`** passes extra options to the agent's CLI, such as
+  `args="--effort medium"`.
+- **Agent Dashboard** is a rex-flow float now (`Cmd+Ctrl+Alt+Shift+D`):
+  agents grouped by workspace (tab), the ones that need you first, with the
+  selected workspace's chat, read-only, and the last hour's runs.
+- **Hub from the palette and keys:** start, message, show and stop Hub
+  runs without typing an action. `hub_status` says what an agent waits for,
+  such as a permission or a question.
+- **Cursor** (`cursor-agent`) runs in Hub; Cursor reviews run read-only.
+
+### rex-sidecar
+
+- **One sidecar per tab** for all its agents. It follows the agent pane you
+  focus at once; click a member to pin it, `Esc` unpins.
+- **Session** starts with the tab's name and counts, **MEMBERS** (each agent
+  in the tab and its Hub floats, with its chat name, model, role, state and
+  context) and **CHAT** (the latest messages, replies under their thread).
+  MEMBERS hides with one agent and CHAT while the chat is empty.
+- While a long transcript is first read, Session shows the header, MEMBERS
+  and CHAT with the progress, and a transcript read once is kept, so
+  switching back is quick.
+- **Cursor sessions** in the sidecar, in teal and seafoam.
+- **Toggle Sidecar Pane** and **Sidecar Pane Auto-Show** in the palette.
+- Long sessions use less memory, and hidden panes poll less.
+
+### rex-crab-pond
+
+- The pond follows Rex's events, status and ports, and a hidden pond ignores
+  other tabs. **Toggle Crabs Pane** and **Crabs Pane Auto-Show** in the
+  palette.
+- A Hub run's crab is its agent, not the wrapper script.
+- Cursor crabs.
+
+### rex-resume
+
+- Cursor panes come back with their chat.
+- It follows Rex's answer to a resume report, and adds Rex `detect` rules
+  so htop, lazygit and other programs that never report come back too.
+
+### rex-flow plugin 0.2.0
+
+- **Council:** `/rex-flow:council` asks Claude and the configured agents a
+  question, runs up to 3 rounds where each reads the others' answers, and
+  writes one conclusion. Hub members debate over the agents chat.
+- **Third opinion:** a second external agent can review next to the
+  reviewer (`third_opinion`).
+- `exec` runs tests in a visible Rex split.
+- The rex-hub and rex-chat skills ship here now.
+
+### Docs
+
+- New pictures of the sidecar, the Dashboard, the agent colours and the
+  Reminders tab.
+
 ## v1.8.0 — 2026-12-03
 
 ### rex-sidecar
