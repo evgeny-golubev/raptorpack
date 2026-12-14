@@ -138,9 +138,10 @@ do
 	equal(qerr, "args takes no quotes: split on spaces only", "quoted args error")
 
 	list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus", nil, "--effort medium"), { "claude", "--model", "opus", "--effort", "medium", "-p", "Fix bug" }, "claude oneshot with args")
-	list_equal(core.build_command("claude", "interactive", "Fix bug", nil, nil, "--agent docs"), { "claude", "--agent", "docs", "Fix bug" }, "claude interactive with args")
-	list_equal(core.build_command("codex", "oneshot", "Review", "gpt-5", nil, "--full-auto"), { "codex", "exec", "-m", "gpt-5", "--full-auto", "Review" }, "codex oneshot with args")
-	list_equal(core.build_command("codex", "partner", "Review", nil, nil, "--full-auto"), { "codex", "--full-auto", "Review" }, "codex partner with args")
+	list_equal(core.build_command("claude", "interactive", "Fix bug", nil, nil, "--agent docs"), { "claude", "--agent", "docs", "--", "Fix bug" }, "claude interactive with args: -- keeps the task from the options")
+	list_equal(core.build_command("claude", "partner", "Fix bug", nil, nil, "--add-dir /a /b"), { "claude", "--add-dir", "/a", "/b", "--", "Fix bug" }, "a variadic option doesn't take the task")
+	list_equal(core.build_command("codex", "oneshot", "Review", "gpt-5", nil, "--add-dir /tmp"), { "codex", "exec", "-m", "gpt-5", "--add-dir", "/tmp", "--", "Review" }, "codex oneshot with args")
+	list_equal(core.build_command("codex", "partner", "Review", nil, nil, "--search"), { "codex", "--search", "--", "Review" }, "codex partner with args")
 	list_equal(core.build_command("agy", "interactive", "Check", nil, nil, "--x"), { "agy", "--x", "-i", "Check" }, "agy interactive with args")
 	list_equal(core.build_command("pi", "oneshot", "Test", nil, nil, "--x"), { "pi", "--x", "-p", "Test" }, "pi oneshot with args")
 	list_equal(core.build_command("opencode", "oneshot", "Audit", "m1", nil, "--agent build --auto"), { "opencode", "run", "-m", "m1", "--agent", "build", "--auto", "Audit" }, "opencode oneshot with args")
@@ -605,10 +606,10 @@ equal(
 equal(core.load_run(idir, started.id).instance_id, "i1", "and records the server's instance")
 do
 	calls = {}
-	local with_args = actions.hub_run({}, { agent = "codex", mode = "oneshot", task = "Sum", args = "--full-auto -c x=1", cwd = tmp, session = "sB", wait = false })
+	local with_args = actions.hub_run({}, { agent = "codex", mode = "oneshot", task = "Sum", args = "--search -c x=1", cwd = tmp, session = "sB", wait = false })
 	local acmd = called("session.new_layer").layout.block.options.command
-	equal(table.concat(acmd, " ", 9), "codex exec --full-auto -c x=1 Sum", "hub_run passes args to the agent")
-	equal(core.load_run(idir, with_args.id).args, "--full-auto -c x=1", "and records them")
+	equal(table.concat(acmd, " ", 9), "codex exec --search -c x=1 -- Sum", "hub_run passes args to the agent")
+	equal(core.load_run(idir, with_args.id).args, "--search -c x=1", "and records them")
 	calls = {}
 	ok, err = pcall(actions.hub_run, {}, { agent = "codex", task = "Sum", args = "-c 'x=1'", cwd = tmp, session = "sB", wait = false })
 	equal(not ok and err, "hub_run: args takes no quotes: split on spaces only", "hub_run rejects quoted args")
@@ -2825,7 +2826,7 @@ REX_FLOW_STATE_DIR = nil
 	local r2 = restored("p2")
 	local c2 = opened.p2.layout.block.options.command
 	equal(c2[#c2], "Fix p2\n\n" .. core.chat_howto(dir .. "chat"), "with no conversation it starts fresh with its task")
-	equal(c2[#c2 - 3] .. " " .. c2[#c2 - 2] .. " " .. c2[#c2 - 1], "codex --x y", "and its extra args")
+	equal(table.concat(c2, " ", #c2 - 4, #c2 - 1), "codex --x y --", "and its extra args")
 	local move = calls_of("session.move_block")[1]
 	equal(table.concat({ move.block_id, move.anchor_block_id, move.direction, move.side, move.ratio }, " "),
 		r2.child_block_id .. " b1 horizontal before 0.3", "a docked one is docked again beside its opener, as before")

@@ -230,6 +230,10 @@ function M.build_command(agent, mode, task, model, readonly, args)
 			argv[#argv + 1] = "-p"
 			argv[#argv + 1] = task
 		elseif task ~= "" then
+			-- An extra option that takes several values would take the task too.
+			if #words > 0 then
+				argv[#argv + 1] = "--"
+			end
 			argv[#argv + 1] = task
 		end
 	elseif agent == "codex" then
@@ -244,6 +248,9 @@ function M.build_command(agent, mode, task, model, readonly, args)
 		end
 		at = #argv
 		if task ~= "" then
+			if #words > 0 then
+				argv[#argv + 1] = "--"
+			end
 			argv[#argv + 1] = task
 		end
 	elseif agent == "agy" then
