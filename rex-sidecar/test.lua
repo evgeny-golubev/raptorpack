@@ -1126,6 +1126,21 @@ local ok2, err2 = pcall(function()
 	P.feed(state, text:sub(1, 200))
 	P.feed(state, text:sub(201))
 	equal(state.partial, "", "nothing left over")
+	-- A pruned subagent that gets more work is read again from the start.
+	do
+		local st = P.new_state("codex")
+		local path = os.tmpname()
+		local f = assert(io.open(path, "w"))
+		f:write("")
+		f:close()
+		st.agents = { x = { id = "x", finished = true, pruned = true } }
+		local sess = { agent = { id = "codex", subagents = function()
+			return { { id = "x", type = "worker", transcript = path } }
+		end } }
+		P.read_agents(st, sess, true)
+		os.remove(path)
+		equal(tostring(st.agents.x.pruned) .. " " .. tostring(st.agents.x.finished) .. " " .. st.agents.x.offset, "nil false 0", "a pruned subagent back at work")
+	end
 	-- A line longer than many reads is held in pieces and joined once.
 	local many = P.new_state()
 	for i = 1, #text, 7 do

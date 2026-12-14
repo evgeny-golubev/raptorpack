@@ -1668,6 +1668,12 @@ local function read_agents(state, sess, moved)
 		-- Claude marks a finished subagent; a Codex parent's rollout says when
 		-- its subagent finished, or got more work.
 		local finished = sub.finished == true or status[sub.id] == "completed" or status[sub.id] == "interrupted"
+		-- A pruned one that got more work is read again from the start.
+		if a.pruned and not finished then
+			a = M.new_agent(sub.id, sess.agent.id)
+			a.teammate = sub.teammate
+			state.agents[sub.id] = a
+		end
 		if sub.teammate then
 			-- Done once it has reported to the lead and nothing came after, or it has
 			-- been quiet for 5 minutes since.
@@ -1726,6 +1732,7 @@ local function read_agents(state, sess, moved)
 	end)
 	state.agent_list = list
 end
+M.read_agents = read_agents
 
 --- Compact fingerprint of everything gather() changes on Session, so an unchanged
 --- background poll skips rebuilding and redrawing the screen.
@@ -2116,7 +2123,7 @@ end
 --- Whether the tab's focus moved to another agent than the one on show.
 --- Gather runs every 2 seconds, too slow to follow focus by itself.
 local function focus_moved()
-	if not (panel.window and panel.session_id) or panel.pinned then
+	if not (panel.window and panel.session_id) or panel.pinned or #(panel.members or {}) < 2 then
 		return false
 	end
 	local view = rex.call("session.view", { session_id = panel.session_id })
