@@ -792,6 +792,22 @@ ok, err = pcall(function()
 	equal(state.ports["block:2"], ports, "ports kept per pane")
 	equal(state.dirty, true, "dirty after ports change")
 	equal(#due, 3, "gather after ports change")
+	-- A hidden pond ignores other tabs' panes and wakes at once on a tab change.
+	local woke = 0
+	local hidden, hon = { block_id = "block:9", ports = {}, dirty = false, visible = false }, {}
+	P.follow(hidden, function(event, fn)
+		hon[event] = fn
+	end, function()
+		error("a hidden pond doesn't wait for the debounce")
+	end, function()
+		woke = woke + 1
+	end)
+	hon["terminal.process_changed"]({ session_id = "session:1", block_id = "block:2" }, {})
+	hon["terminal.ports_changed"]({ session_id = "session:1", block_id = "block:2" }, ports)
+	equal(woke, 0, "other panes don't wake a hidden pond")
+	equal(hidden.ports["block:2"], ports, "but their ports are kept")
+	hon["active_window_changed"]({ session_id = "session:1" }, { window_id = "window:1" })
+	equal(woke, 1, "a tab change wakes it at once")
 end)
 if not ok then
 	error(err, 0)

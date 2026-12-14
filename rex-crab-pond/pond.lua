@@ -384,13 +384,22 @@ M.events = {
 	"session_view_changed",
 }
 
+local view_events = { active_window_changed = true, session_view_changed = true }
+
 --- Registers handlers with on that mark state dirty and call poke, and keep
 --- each pane's ports in state.ports. Rex sends only this session's events.
 --- The pond's own pane is skipped: the commands gather runs there would
---- otherwise wake it again.
-function M.follow(state, on, poke)
+--- otherwise wake it again. A hidden pond (state.visible false) ignores its
+--- session's other tabs and calls wake at once when the tabs change.
+function M.follow(state, on, poke, wake)
 	for _, event in ipairs(M.events) do
 		on(event, function(ctx)
+			if state.visible == false then
+				if view_events[event] then
+					wake()
+				end
+				return
+			end
 			if event == "terminal.size_changed" or not (ctx and ctx.block_id) or ctx.block_id ~= state.block_id then
 				state.dirty = true
 				poke()
@@ -401,7 +410,9 @@ function M.follow(state, on, poke)
 		if ctx and ctx.block_id then
 			state.ports[ctx.block_id] = ev
 			state.dirty = true
-			poke()
+			if state.visible ~= false then
+				poke()
+			end
 		end
 	end)
 end
@@ -1365,7 +1376,7 @@ if REX_CRAB_POND_TEST then
 end
 
 io.write("\27[?25l\27[2J")
-M.follow(pond, rex.on, M.debounce(rex.after, 1, function()
+local function refresh()
 	pond.gathered = os.time()
 	local ok, err = pcall(gather)
 	if not ok then
@@ -1375,5 +1386,6 @@ M.follow(pond, rex.on, M.debounce(rex.after, 1, function()
 	if pond.visible then
 		schedule_tick(0.05)
 	end
-end))
+end
+M.follow(pond, rex.on, M.debounce(rex.after, 1, refresh), refresh)
 schedule_tick(0.1)
