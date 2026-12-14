@@ -117,11 +117,12 @@ need you, work or are idle, such as
 `◷ 18:04  api · ws-3f9a      1 needs you · 2 working`. Without a tab name it
 shows the date. Every box folds; see [Folding](#folding).
 
-The tab's agents come first:
+The tab's agents and their chat come first:
 
 | Box | What's in it |
 | --- | --- |
 | **MEMBERS** | Every agent in the tab, in its panes and its Hub floats: a dot in its colour, its chat name (such as `claude-1`), model, role, state, title and context. The role is `∞` for a Hub partner, `⇄` for another Hub run, and `⧉` when a Hub run is docked in a split. `▸` marks the [selected agent](#the-selected-agent). Click a row to pin it. Hidden while the tab has one agent |
+| **CHAT** | The tab's [agents chat](../rex-flow/README.md#the-agents-chat): the latest messages that fit, replies under their thread, and `+N earlier` when there are more. A task or discussion not yet typed into all its recipients' panes says `waiting`. The box shows `delivery paused` when the rex-flow watcher has stopped. A click on a message, or `Enter` on the box, opens the [Agent Dashboard](../rex-flow/README.md#agent-dashboard) on this tab's workspace. Hidden while the chat is empty |
 
 Without [rex-flow](../rex-flow/README.md), there's no chat, MEMBERS shows
 agent names, and there's no HUB box.
@@ -139,9 +140,7 @@ The selected agent's boxes follow:
 | **PROCESSES** | Claude's background tasks running right now, newest first, as Claude Code's own list shows them: a monitor by its description, a shell by its command. Green for a shell, blue for a monitor, with how long it has run. A task that polls a Hub run with `rex do hub_…` is left out, since the HUB box shows that run. Hidden while none run |
 | **OPEN** | Questions and plans waiting for your answer, questions at the end of Claude's last reply, and unfinished tasks |
 | **Receipt** | The running turn, or the last one: how long it took, the agents it started, its edits and errors. Then tests and failed commands; click either to list the latest 8. A command counts as a test when it's `pytest`, `npm test`, `go test`, or a script named test or spec |
-| **LOG** / **CHAT** | One box, the log first. Once the tab's chat has messages, a `Log · Chat` row on top switches between them: click a name or press `c`. It fills the space below the other boxes, or a screen of its own when they fill the screen |
-| | **LOG**: what the agent did, for all six agents. Each row has an icon and a colour for its kind; see [The log](#the-log). Times are `HH:MM`, shown once per minute |
-| | **CHAT**: the tab's [agents chat](../rex-flow/README.md#the-agents-chat): the latest messages that fit, replies under their thread, and `+N earlier` when there are more. A task or discussion not yet typed into all its recipients' panes says `waiting`. The box shows `delivery paused` when the rex-flow watcher has stopped. A click on a message, or `Enter` on the box, opens the [Agent Dashboard](../rex-flow/README.md#agent-dashboard) on this tab's workspace |
+| **LOG** | What the agent did, for all six agents. Each row has an icon and a colour for its kind; see [The log](#the-log). Times are `HH:MM`, shown once per minute. It fills the space below the other boxes, or a screen of its own when they fill the screen |
 
 - Context and usage limits depend on the agent: Claude Code and agy need their
   optional status line setup; Pi needs its extension for context % (no usage
@@ -515,7 +514,6 @@ failed commands. Keys need the pane focused.
 | `1` to `9`, `Tab`, `←` `→` | Switch tabs |
 | `s` | Next scope on Changes |
 | `f` `s` `o` | On Session, list the last file, shell or other permission checks |
-| `c` | On Session, switch between the log and the chat |
 | `t` | List or tree on Changes; saved in `settings.json` |
 | `j` `k`, `↑` `↓` | Move the selection on Changes, folders included in the tree. Scroll on Session |
 | `n` `p` | Highlight the next or previous box on Session |
