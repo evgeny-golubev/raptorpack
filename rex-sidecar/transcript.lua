@@ -925,12 +925,12 @@ end
 --- The session log, newest at the bottom: groups HH:MM timestamps, collapses
 --- consecutive exploration bursts (clickable to expand) and identical repeats
 --- (×N), and uses a calm semantic icon palette.
-local function log_box(out, state, cols, o)
+local function log_box(out, state, cols, o, lead)
 	local log = state.log
 	if #log == 0 then
 		return
 	end
-	local frame = cols >= ui.box_min and 3 or 2
+	local frame = (cols >= ui.box_min and 3 or 2) + (lead and 1 or 0)
 	local rows = o.rows or 0
 	local room = rows - #out - frame
 	if room < 3 then
@@ -959,6 +959,9 @@ local function log_box(out, state, cols, o)
 	local theme = theme_of(state)
 	local open_logs = o.open_logs or {}
 	section(out, cols, "Log", { colour = grey, title = "LOG", right = tostring(#log) }, function(n)
+		if lead then
+			lead(n)
+		end
 		local last_hm
 		for i = math.max(1, #grouped - room + 1), #grouped do
 			local e = grouped[i]

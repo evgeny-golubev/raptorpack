@@ -731,7 +731,7 @@ do
 		equal(P2.panel.members[1].chat_name .. " " .. P2.panel.members[3].chat_name .. " " .. P2.panel.members[3].role, "claude-1 codex-1 partner", "chat names and roles")
 		equal(P2.panel.members[2].chat_name, nil, "a pane not yet registered keeps its agent's name")
 		equal(#P2.panel.chat.messages .. " " .. tostring(P2.panel.chat.paused), "1 false", "the chat, delivery running")
-		P2.panel.cache = nil
+		P2.panel.cache, P2.panel.feed = nil, "chat"
 		local shown = table.concat(P2.current().lines, "\n"):gsub("\27%[[%d;?]*%a", "")
 		equal(shown:find("work · ws-ab12", 1, true) ~= nil, true, "the workspace in the header")
 		equal(shown:find("claude-1 → codex-1", 1, true) ~= nil, true, "the CHAT box")
@@ -832,9 +832,7 @@ do
 		-- Without rex-flow there are no Hub runs, so no HUB box.
 		hasnt(plain(P.info_lines(P.new_state(), cols, { now = now, members = four, selected = "c", tab_name = "work" })), "HUB", cols .. ": no HUB without rex-flow")
 		local one = P.info_lines(P.new_state(), cols, { now = now, members = { four[1] }, selected = "a", tab_name = "work" })
-		local one_rows = members_rows(one)
-		equal(#one_rows, 1, cols .. ": one member, one row")
-		has(one_rows[1].text, "▸ ● Claude", cols .. ": the only member is selected")
+		hasnt(plain(one), "MEMBERS", cols .. ": no MEMBERS for one member")
 		has(plain({ one[1] }), "1 working", cols .. ": one member's count")
 	end
 	local alone = plain(P.info_lines(P.new_state(), 80, { now = now }))
@@ -873,7 +871,7 @@ do
 				inside = true
 			elseif inside and text:find("╰", 1, true) then
 				break
-			elseif inside then
+			elseif inside and not text:find("c switches", 1, true) then
 				rows[#rows + 1] = { line = i, text = text, raw = l }
 			end
 		end
@@ -912,23 +910,23 @@ do
 		for i = 1, 12 do
 			many[i] = { id = "m" .. i, from = "claude-1", to = "all", kind = "note", text = "note " .. i }
 		end
-		local tall = P.info_lines(P.new_state(), cols, { now = now, rows = 40, chat = { ws = "w", messages = many } })
+		local tall = P.info_lines(P.new_state(), cols, { now = now, rows = 12, chat = { ws = "w", messages = many } })
 		local tall_rows = box_rows(tall, "CHAT")
-		equal(#tall_rows, 8, cols .. ": the rows that fit")
-		has(tall_rows[8].text, "note 12", cols .. ": the latest last")
-		has(plain(tall), "+4 earlier", cols .. ": how many are left out")
+		equal(#tall <= 12 and #tall_rows < 12, true, cols .. ": the rows that fit the pane")
+		has(tall_rows[#tall_rows].text, "note 12", cols .. ": the latest last")
+		has(plain(tall), "+" .. (12 - #tall_rows) .. " earlier", cols .. ": how many are left out")
 		-- A long thread keeps its first message on top.
 		local thread = { { id = "m1", from = "claude-1", to = "all", thread = "m1", kind = "discussion", text = "Question" } }
 		for i = 2, 11 do
 			thread[i] = { id = "m" .. i, from = "codex-1", thread = "m1", kind = "reply", text = "answer " .. i }
 		end
-		local long = box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = thread } }), "CHAT")
+		local long = box_rows(P.info_lines(P.new_state(), cols, { now = now, rows = 15, chat = { ws = "w", messages = thread } }), "CHAT")
 		equal(#long, 6, cols .. ": a long thread's rows")
 		has(long[1].text, "● claude-1 → all  Question", cols .. ": its first message on top")
 		has(long[2].text, "↳ codex-1  answer 7", cols .. ": then its latest replies")
 		has(long[6].text, "answer 11", cols .. ": the newest last")
 		table.remove(thread, 1)
-		has(box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = thread } }), "CHAT")[1].text, "↳ codex-1  answer 6",
+		has(box_rows(P.info_lines(P.new_state(), cols, { now = now, rows = 15, chat = { ws = "w", messages = thread } }), "CHAT")[1].text, "↳ codex-1  answer 6",
 			cols .. ": a thread whose first message is gone")
 		-- A thread's last reply on top, with a newer thread under it, stays itself.
 		local cut = { { id = "m1", from = "claude-1", to = "all", thread = "m1", kind = "discussion", text = "Old question" },
@@ -936,7 +934,7 @@ do
 		for i = 3, 7 do
 			cut[i] = { id = "m" .. i, from = "claude-1", to = "all", kind = "note", text = "note " .. i }
 		end
-		local cut_rows = box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = cut } }), "CHAT")
+		local cut_rows = box_rows(P.info_lines(P.new_state(), cols, { now = now, rows = 15, chat = { ws = "w", messages = cut } }), "CHAT")
 		equal(#cut_rows, 6, cols .. ": a cut thread's rows")
 		has(cut_rows[1].text, "↳ codex-1  old answer", cols .. ": its last reply, not its first message")
 		-- A task or discussion not yet pushed says `waiting` by its time.
@@ -956,7 +954,26 @@ do
 		hasnt(waits[4].text, "waiting", cols .. ": nor a note")
 		chat.waiting = nil
 		local empty = P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = {} } })
-		has(plain(empty), "No messages yet.", cols .. ": an empty chat")
+		hasnt(plain(empty), "CHAT", cols .. ": no CHAT for an empty chat")
+		-- The log and the chat share one box, the log first; a switch row
+		-- picks the other.
+		local st = P.new_state()
+		st.log[1] = { at = now, who = "claude", kind = "say", text = "ran the tests" }
+		local both = { now = now, rows = 30, chat = { ws = "w", messages = { { id = "m1", from = "claude-1", to = "all", kind = "note", text = "hi" } } } }
+		local log_view = P.info_lines(st, cols, both)
+		has(plain(log_view), "╭ LOG", cols .. ": the log first")
+		hasnt(plain(log_view), "╭ CHAT", cols .. ": not both")
+		has(plain(log_view), "Log 1 · Chat 1", cols .. ": the switch")
+		local switch
+		for i, l in ipairs(log_view) do
+			if plain({ l }):find("c switches", 1, true) then
+				switch = log_view.actions[i]
+			end
+		end
+		equal(switch and switch.ranges[2].action.feed, "chat", cols .. ": a click on Chat picks it")
+		both.feed = "chat"
+		has(plain(P.info_lines(st, cols, both)), "╭ CHAT", cols .. ": the chat when picked")
+		hasnt(plain(P.info_lines(st, cols, { now = now })), "c switches", cols .. ": no switch without a chat")
 		local ends = { { id = "m1", from = "claude-1", to = "all", kind = "note", text = "Done ✓" } }
 		has(box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = ends } }), "CHAT")[1].text,
 			"Done ✓", cols .. ": a short message keeps its last character")
@@ -3912,13 +3929,15 @@ do
 		equal(table.concat(ran, " | "), "hub_dock id=p-1 | hub_float id=d-1 | rex_sidecar_dashboard workspace=ws-ab12", "Dock, Float and the Dashboard")
 		ran = {}
 		local saved = { chat = P.panel.chat, gathered = P.panel.gathered, members = P.panel.members, tab = P.panel.tab, focus = P.panel.focus.Session }
-		P.panel.chat, P.panel.gathered, P.panel.members, P.panel.tab = { ws = "ws-ab12", messages = {} }, true, { { block_id = "z", agent = "claude" } }, "Session"
+		P.panel.chat, P.panel.gathered, P.panel.members, P.panel.tab = { ws = "ws-ab12", messages = { { id = "m1", from = "claude-1", kind = "note", text = "hi" } } }, true, { { block_id = "z", agent = "claude" } }, "Session"
 		P.panel.focus.Session, P.panel.cache = "Chat", nil
+		P.panel.feed = "chat"
 		P.key("\r")
 		drain()
 		equal(table.concat(ran, " | "), "rex_sidecar_dashboard workspace=ws-ab12", "Enter on CHAT opens the Dashboard")
 		P.panel.chat, P.panel.gathered, P.panel.members, P.panel.tab = saved.chat, saved.gathered, saved.members, saved.tab
 		P.panel.focus.Session, P.panel.cache = saved.focus, nil
+		P.panel.feed = nil
 	end)
 	rex.exec.start = start
 	if not ok then

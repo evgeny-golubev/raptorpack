@@ -1025,7 +1025,7 @@ end
 --- ▸ marks the one shown. A click on a row pins that member.
 local function members_box(out, cols, o)
 	local members = o.members or {}
-	if #members == 0 then
+	if #members <= 1 then
 		return
 	end
 	section(out, cols, "Members", { colour = aqua, title = "MEMBERS", right = tostring(#members) }, function(n)
@@ -1101,25 +1101,19 @@ end
 --- rows that fit, replies under their thread (whose first message stays on
 --- top), `waiting` by a message not yet pushed to all its recipients, and
 --- `delivery paused` while the rex-flow watcher is down. A click on a row
---- opens the Dashboard on this workspace.
-local function chat_box(out, cols, o)
+--- opens the Dashboard on this workspace. `lead` draws the Log/Chat switch.
+local function chat_box(out, cols, o, lead)
 	local chat = o.chat
-	if not chat then
-		return
-	end
 	local rows = M.chat_rows(chat.messages or {})
-	local fit = math.max(3, math.min(8, math.floor((o.rows or 24) / 4)))
+	local frame = cols >= M.box_min and 4 or 3
+	local fit = math.max(3, (o.rows or 24) - #out - frame)
 	local open = { kind = "dashboard", ws = chat.ws }
 	local opts = { colour = teal, title = "CHAT", right = #rows > fit and ("+" .. (#rows - fit) .. " earlier") or nil }
 	if chat.paused then
 		opts.status = yellow .. "delivery paused" .. reset
 	end
 	section(out, cols, "Chat", opts, function(n)
-		if #rows == 0 then
-			out[#out + 1] = dim .. "No messages yet." .. reset
-			out.actions[#out] = open
-			return
-		end
+		lead(n)
 		local function row(m, reply)
 			local head
 			if reply then
@@ -1173,7 +1167,32 @@ local function session_head(out, state, cols, o)
 	local counts = member_counts(o.members)
 	spread(out, left, counts ~= "" and counts or nil, cols)
 	members_box(out, cols, o)
-	chat_box(out, cols, o)
+end
+
+--- The log, or the chat when it has messages, in one box with a switch
+--- between them: a click on a name or `c` switches.
+local function feed_box(out, state, cols, o)
+	local chat = o.chat
+	if not (chat and #(chat.messages or {}) > 0) then
+		return log_box(out, state, cols, o)
+	end
+	local show_chat = o.feed == "chat" or #state.log == 0
+	local function lead()
+		local parts, ranges, col = {}, {}, 1
+		for _, f in ipairs({ { "log", "Log " .. #state.log }, { "chat", "Chat " .. #chat.messages } }) do
+			local on = (f[1] == "chat") == show_chat
+			parts[#parts + 1] = (on and (bold .. "\27[4m") or dim) .. f[2] .. reset
+			ranges[#ranges + 1] = { from = col, to = col + M.width(f[2]) - 1, action = { kind = "feed", feed = f[1] } }
+			col = col + M.width(f[2]) + 3
+		end
+		out[#out + 1] = table.concat(parts, dim .. " · " .. reset) .. dim .. "   c switches" .. reset
+		out.actions[#out] = { ranges = ranges }
+	end
+	if show_chat then
+		chat_box(out, cols, o, lead)
+	else
+		log_box(out, state, cols, o, lead)
+	end
 end
 
 function M.info_lines(state, cols, opts)
@@ -1190,7 +1209,7 @@ function M.info_lines(state, cols, opts)
 	processes_box(out, state, cols, o)
 	open_box(out, state, cols)
 	receipt_box(out, state, cols, o)
-	log_box(out, state, cols, o)
+	feed_box(out, state, cols, o)
 	local running = M.running(state)
 	local other = #(o.processes or {}) > 0
 	for _, a in ipairs(o.agents or {}) do
@@ -1815,7 +1834,7 @@ function M.members(view, window_id, self, process_of, session_of)
 		local list = l.kind == "tiled" and tiled or floats
 		for _, b in ipairs(l.blocks or {}) do
 			if b.block_id ~= self and (b.creator_name == nil or b.creator_name == terminal) and not helper_pane(b.label) then
-				local process = process_of(b.block_id)
+				local process = process_of(b.block_id, b.label)
 				if agents.in_process(process) then
 					local adapter, sess = session_of(process, b.block_id)
 					local status = sess and sess.status or {}
@@ -1973,7 +1992,10 @@ local function gather()
 	local shown = panel.claude
 	local process, adapter, sess
 	if panel.window then
-		panel.members = M.members(panel.view, panel.window, panel.block_id, process_of, function(p, id)
+		panel.members = M.members(panel.view, panel.window, panel.block_id, function(id, label)
+			local p = process_of(id)
+			return agents.is_hub(label) and agents.hub_process(p, run) or p
+		end, function(p, id)
 			return agents.session(p, panel.session_id, id)
 		end)
 		local window = settings.window(panel.view, panel.window)
@@ -2364,6 +2386,7 @@ local function build(tab)
 			tab_name = panel.tab_name,
 			workspace = panel.ws,
 			chat = panel.chat,
+			feed = panel.feed,
 			now = wall_now(now_clock),
 			clock = now_clock,
 			precise = true,
@@ -2663,6 +2686,8 @@ local function act(action)
 		panel.cache = nil
 	elseif action.kind == "member" then
 		pin(action.id)
+	elseif action.kind == "feed" then
+		panel.feed, panel.cache = action.feed, nil
 	elseif action.kind == "hub_row" then
 		panel.open_hub[action.id] = not panel.open_hub[action.id] or nil
 		panel.cache = nil
@@ -2776,6 +2801,8 @@ local function key(k)
 		panel.arranging, panel.cache = 1, nil
 	elseif panel.tab == "Session" and (k == "f" or k == "s" or k == "o") then
 		act({ kind = "gate", family = ({ f = "file", s = "shell", o = "other" })[k] })
+	elseif panel.tab == "Session" and k == "c" then
+		panel.feed, panel.cache = panel.feed ~= "chat" and "chat" or "log", nil
 	elseif k == "n" then
 		next_section(1)
 	elseif k == "p" then
