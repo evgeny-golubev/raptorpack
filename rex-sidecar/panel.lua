@@ -1200,6 +1200,13 @@ function M.info_lines(state, cols, opts)
 	o.now = o.now or os.time()
 	local out = new_lines(o.folded, o.focus)
 	session_head(out, state, cols, o)
+	-- While a long transcript is first read, what doesn't come from it shows.
+	if o.reading then
+		out[#out + 1] = ""
+		out[#out + 1] = dim .. "Reading " .. (o.agent_name or "the agent") .. "'s session… " .. math.floor(o.reading * 100) .. "%" .. reset
+		feed_box(out, { log = {} }, cols, o)
+		return out
+	end
 	main_box(out, state, cols, o)
 	advisor_box(out, state, cols, o)
 	gate_box(out, state, cols, o)
@@ -2048,11 +2055,22 @@ local function gather()
 			panel.open_logs = {}
 		end
 		local prev_offset = state.offset
+		if state.offset == 0 then
+			local f = io.open(path, "rb")
+			local size = f and f:seek("end") or 0
+			if f then
+				f:close()
+			end
+			if size > 1048576 then
+				panel.reading = { state = state, size = size }
+			end
+		end
 		if M.read_new(state, path) == "reset" then
 			state = M.new_state(adapter.id)
 			state.path = path
 			M.read_new(state, path)
 		end
+		panel.reading = nil
 		panel.state = state
 		panel.status = sess.status
 		panel.states = M.keep_states(panel.states, panel.members, path, state)
@@ -2350,16 +2368,16 @@ local function build(tab)
 	if plugins[tab] then
 		return plugin_view(plugins[tab].tab)
 	end
-	if not panel.gathered then
+	if not panel.gathered and not panel.reading then
 		local lines = { dim .. "Reading the session…" .. reset }
 		return { lines = lines, pinned = {}, hits = {}, actions = {}, sections = {} }
 	end
 	local lines
-	if not panel.state.path and #panel.members == 0 then
+	if not panel.state.path and #panel.members == 0 and not panel.reading then
 		lines = { dim .. "No " .. agent_name() .. " session found for this pane." .. reset }
 	else
 		local now_clock = os.clock()
-		lines = M.info_lines(panel.state, panel.cols - 1, {
+		lines = M.info_lines(panel.reading and panel.reading.state or panel.state, panel.cols - 1, {
 			status = panel.status,
 			agent_name = agent_name(),
 			session_name = panel.sess and panel.sess.name,
@@ -2387,6 +2405,7 @@ local function build(tab)
 			workspace = panel.ws,
 			chat = panel.chat,
 			feed = panel.feed,
+			reading = panel.reading and math.min(1, panel.reading.state.offset / panel.reading.size),
 			now = wall_now(now_clock),
 			clock = now_clock,
 			precise = true,
@@ -2869,7 +2888,10 @@ while true do
 	if visible and now - typed >= 1 then
 		refresh_plugins(now)
 	end
-	local ended, ended_names = step_tasks(fast and 0.004 or 0.02)
+	if visible and panel.reading and now - drawn >= 0.25 then
+		panel.cache, dirty = nil, true
+	end
+	local ended, ended_names = step_tasks(fast and 0.004 or (panel.reading and 0.04 or 0.02))
 	if ended then
 		local need_draw = panel.visible and panel.tab ~= "Session"
 		if not need_draw and ended_names.gather and panel.gather_changed then
@@ -2933,6 +2955,6 @@ while true do
 		end
 	end
 	if not k then
-		rex.sleep(fast and 0.016 or (panel.visible and 0.05 or 0.5))
+		rex.sleep(fast and 0.016 or panel.reading and 0.005 or (panel.visible and 0.05 or 0.5))
 	end
 end

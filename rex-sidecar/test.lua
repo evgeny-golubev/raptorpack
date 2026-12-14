@@ -974,6 +974,13 @@ do
 		both.feed = "chat"
 		has(plain(P.info_lines(st, cols, both)), "╭ CHAT", cols .. ": the chat when picked")
 		hasnt(plain(P.info_lines(st, cols, { now = now })), "c switches", cols .. ": no switch without a chat")
+		-- While a long transcript is first read, the header, members and chat
+		-- show, with how far the read got.
+		local reading = plain(P.info_lines(st, cols, { now = now, rows = 30, reading = 0.42, agent_name = "Claude", members = members, chat = both.chat }))
+		has(reading, "Reading Claude's session… 42%", cols .. ": the read's progress")
+		has(reading, "MEMBERS", cols .. ": members while reading")
+		has(reading, "╭ CHAT", cols .. ": the chat while reading")
+		hasnt(reading, "ran the tests", cols .. ": not the log")
 		local ends = { { id = "m1", from = "claude-1", to = "all", kind = "note", text = "Done ✓" } }
 		has(box_rows(P.info_lines(P.new_state(), cols, { now = now, chat = { ws = "w", messages = ends } }), "CHAT")[1].text,
 			"Done ✓", cols .. ": a short message keeps its last character")
