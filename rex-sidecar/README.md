@@ -26,7 +26,7 @@ waiting on you. The pane opens by itself.
 [Install](#install) · [Troubleshooting](#troubleshooting) · [Files](#files) ·
 [Tests](#tests)
 
-![Sidecar panes with made-up data: Session with the time and date, the model, permission checks, agents, running processes and the log, and Changes on a pull request](../docs/rex-sidecar.png)
+![Sidecar panes with made-up data: Session, with the tab's header, MEMBERS with a Codex partner and an agy Hub run, CHAT, the main box, GATE, AGENTS, HUB, OPEN, the last turn and the LOG, and Changes on a pull request](../docs/rex-sidecar.png)
 
 If you use Claude Code, turn off its own diff panel with
 `"diffSidebarOpen": false` in `~/.claude.json`.
@@ -57,7 +57,7 @@ runs from teal to seafoam, with seafoam subagents. The
 crab pond uses the same colours, from each adapter's `theme` in
 [`../agents/`](../agents/README.md).
 
-![Four Session tabs with made-up data: a Codex session in blue and indigo, an agy session in Google's four colours, a Pi session in pink and an OpenCode session in silver, each with its open question, last turn and log](../docs/rex-sidecar-themes.png)
+![Four Session tabs with made-up data: a Codex session in blue and indigo, an agy session in Google's four colours, an OpenCode session in silver and a Cursor session in teal, each with its open question and log](../docs/rex-sidecar-themes.png)
 
 ## Changes
 
@@ -184,13 +184,18 @@ reads of its own spilled tool output are left out, and so are Code Mode's
 
 ### The selected agent
 
-The boxes under MEMBERS show one agent: the one in the pane you focus. Focus on
+The boxes under MEMBERS show one agent: the one in the pane you focus. The
+sidecar switches as soon as you focus another agent's pane. Focus on
 a pane that runs no agent, such as a shell, keeps the last one. Click a row in
 MEMBERS to pin that agent, so it stays whatever you focus; `Esc` unpins it.
 Changes follows the selected agent's folder too.
 
 Only the selected agent's transcript is read in full. The other members show
-what their session says: model, working or idle, title and context.
+what their session says: model, working or idle, title and context. A
+transcript read once is kept while its agent is in the tab, so going back to
+it is quick. While a transcript over 1 MB is first read, Session shows the
+header, MEMBERS and CHAT, and a `Reading Claude's session… 42%` line in
+place of the other boxes.
 
 ## Task tabs
 

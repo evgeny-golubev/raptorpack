@@ -189,7 +189,9 @@ Agents use the chat through one command, always called by its full path:
   went to all, and keeps its message's round unless `--round` is given.
 - `who` lists the members, with `(you)` by your own name.
 - It runs rex-flow's `chat_post`, `chat_read`, `chat_wait` and `chat_who`
-  actions, and needs `jq`.
+  actions, and needs `jq`. A `rex config reload` cancels running actions, so
+  `read`, `wait` and `who` run again, up to 3 times in all. A cut `post`
+  isn't sent again: it fails, so check with `read` before you post again.
 
 ### Push
 

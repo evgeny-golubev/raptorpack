@@ -205,7 +205,8 @@ before Claude reads the screen and tells you.
 
 When you ask Claude to consult or hand work to another agent ("ask codex to
 review this"), it starts that agent through Rex Hub (`rex do hub_run`,
-`hub_send`, `hub_read`, `hub_stop`) and reads its answer. Its own subagents
+`hub_send`, `hub_read`, `hub_stop`) and reads its answer. A model or extra
+CLI options you ask for go in as `model=` and `args=`. Its own subagents
 still run the usual way. When you want an agent to stay beside you, it starts
 a `partner`, and it docks or floats it with `hub_dock` and `hub_float` when
 you ask. Interactive and partner runs join the agents chat, and Claude talks

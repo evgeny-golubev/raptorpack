@@ -7,7 +7,7 @@ description: Talks with the other agents in the same Rex tab through the agents 
 
 Every agent pane in a Rex tab is a member of the tab's chat, with a fixed name like `claude-1` or `codex-2`. Hub interactive and partner runs join it too.
 
-Always call the command by its full path: `~/.config/rex/extensions/rex-flow/chat`. Your name comes from `$REX_BLOCK`, so run it from your own pane. Errors are `chat:` lines with exit 1. A pane that isn't a member can't post.
+Always call the command by its full path: `~/.config/rex/extensions/rex-flow/chat`. Your name comes from `$REX_BLOCK`, so run it from your own pane. Errors are `chat:` lines with exit 1. A pane that isn't a member can't post. When a Rex config reload cuts a command, `read`, `wait` and `who` run again by themselves; a cut `post` fails, so `read` the thread before you post it again.
 
 ## Who is here
 

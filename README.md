@@ -49,7 +49,7 @@ on you? One pane opens on the right of every tab that runs Claude Code, Codex,
 agy, Pi, OpenCode or Cursor, full height, and closes when the tab's last agent
 exits.
 
-![rex-sidecar with made-up data. Session: the time and date, the model, context, limits, permission checks, subagents, running shells, open questions, the last turn and the log. Changes: the files changed on a pull request.](docs/rex-sidecar.png)
+![rex-sidecar with made-up data: Session, with the tab's header, MEMBERS with a Codex partner and an agy Hub run, CHAT, the main box, GATE, AGENTS, HUB, OPEN, the last turn and the LOG, and Changes on a pull request](docs/rex-sidecar.png)
 
 | Tab | What it shows |
 | --- | --- |
@@ -105,7 +105,7 @@ Agents that work together in one tab. It has three parts:
   Rex in a float, grouped by tab, the ones that need you first, with each
   tab's chat. Pick one to go to it.
 
-![The full Agent Dashboard with made-up data: agents in their own colours, the ones that need you first, and the Last activity box with the runs of the last hour](docs/rex-dashboard.png)
+![The Agent Dashboard float with made-up data: the WORKSPACES list on the left, and on the right the selected workspace's agents in their own colours, its CHAT and the LAST ACTIVITY box](docs/rex-dashboard.png)
 
 [Actions, chat and setup →](rex-flow/README.md)
 

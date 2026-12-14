@@ -93,7 +93,9 @@ Cursor reports no effort, so it wears the robot outfit. Its subagents, chats
 of their own, get lighter crabs.
 
 Agents are found by program name, in any case: `claude`, `Claude` and
-`CLAUDE` all count. The details come from [`../agents/`](../agents/README.md).
+`CLAUDE` all count. A [Hub](../rex-flow/README.md) run's pane runs the agent
+behind a bash script, `run-wrapper.sh`; its crab is the agent (claude, codex and
+so on), not the shell. The details come from [`../agents/`](../agents/README.md).
 
 ## Subagents
 
@@ -249,7 +251,9 @@ bind a key, use `rex.bind` with `rex_crab_pond_toggle` or `rex_crab_pond_auto_sh
 - A pond in a tab you aren't looking at stops drawing and checking programs,
   and a visible one skips frames where nothing moved, so ponds cost little
   CPU. It looks again soon after Rex reports a change: a pane's size,
-  program, status or ports, or the tab you're on.
+  program, status or ports, or the tab you're on. A hidden pond ignores
+  changes to the panes of other tabs, and looks again at once when you switch
+  tabs.
 - rex-resume doesn't save crab panes. They come back with the resumed agent.
 - Watcher errors go to `~/.config/rex/state/rex-crab-pond.log`. The pane shows
   its own errors.
