@@ -790,6 +790,9 @@ local function collect(scope)
 					if (b.creator_name == nil or b.creator_name == terminal) and not W.helper(b.label) then
 						local where = { session_id = s.session_id, block_id = b.block_id }
 						local process = block_call("process", where)
+						if agents.is_hub(b.label) then
+							process = agents.hub_process(process, agents.util.exec)
+						end
 						local adapter, sess = agents.session(process, s.session_id, b.block_id)
 						if adapter then
 							local status = block_call("program_status", where)

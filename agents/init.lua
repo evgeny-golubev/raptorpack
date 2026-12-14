@@ -67,6 +67,33 @@ function A.in_process(process)
 	return adapter, p, p and p.pid
 end
 
+--- Whether a pane's label is a Hub run's.
+function A.is_hub(label)
+	return tostring(label or ""):sub(1, 5) == "Hub: "
+end
+
+--- A `process` result for a Hub pane, whose agent is a job of run-wrapper.sh,
+--- the pane's foreground, with that agent as the foreground; else `process`.
+--- `exec` (util.exec, or a non-blocking runner) runs pgrep and ps, so callers
+--- going over every pane pass only Hub panes (A.is_hub).
+function A.hub_process(process, exec)
+	local fg = process and process.foreground
+	if not (fg and fg.pid) or A.in_process(process) then
+		return process
+	end
+	local r = exec({ "/usr/bin/pgrep", "-P", tostring(fg.pid) })
+	local pids = r and r.ok and r.stdout:gsub("%s+$", ""):gsub("%s+", ",")
+	local ps = pids and pids ~= "" and exec({ "/bin/ps", "-ww", "-o", "pid=,args=", "-p", pids })
+	for line in (ps and ps.ok and ps.stdout or ""):gmatch("[^\n]+") do
+		local pid, argv0 = line:match("^%s*(%d+)%s+(%S+)")
+		local child = pid and { pid = tonumber(pid), argv0 = argv0, name = argv0:match("[^/]+$"), cwd = fg.cwd }
+		if child and A.of(child) then
+			return { foreground = child, ancestors = { fg } }
+		end
+	end
+	return process
+end
+
 --- A pane's agent and its session, from a `process` call's result.
 function A.session(process, session_id, block_id)
 	local adapter, p = A.in_process(process)

@@ -41,6 +41,34 @@ end
 tmp = real_exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "")
 
 local ok, err = pcall(function()
+	-- A Hub pane's agent is a job of run-wrapper.sh, the pane's foreground.
+	do
+		local wrapper = { pid = 10, argv0 = "bash", cwd = "/src" }
+		local ran = {}
+		local function exec(argv)
+			ran[#ran + 1] = argv[1]
+			if argv[1] == "/usr/bin/pgrep" then
+				equal(argv[3], "10", "children of the wrapper")
+				return { ok = true, stdout = "11\n12\n" }
+			end
+			equal(argv[#argv], "11,12", "both children read")
+			return { ok = true, stdout = "   11 tee /tmp/out\n   12 /opt/bin/codex --full-auto\n" }
+		end
+		local p = A.hub_process({ foreground = wrapper }, exec)
+		equal(A.in_process(p), codex, "the job is codex")
+		equal(p.foreground.pid, 12, "its pid")
+		equal(p.foreground.cwd, "/src", "the wrapper's folder")
+		local direct = { foreground = { pid = 5, argv0 = "claude" } }
+		ran = {}
+		equal(A.hub_process(direct, exec), direct, "an agent in front is kept")
+		equal(#ran, 0, "no command for it")
+		local none = { foreground = wrapper }
+		equal(A.hub_process(none, function()
+			return { ok = true, stdout = "" }
+		end), none, "no agent job keeps the process")
+		equal(A.is_hub("Hub: codex · fix"), true, "a Hub label")
+		equal(A.is_hub("shell"), false, "another label")
+	end
 	-- Which agent a pane runs.
 	equal(A.of({ argv0 = "/opt/homebrew/bin/codex" }), codex, "codex by path")
 	equal(A.of({ argv0 = "claude" }), claude, "claude by name")

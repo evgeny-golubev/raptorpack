@@ -184,7 +184,9 @@ local function pane_of(session_id, view, block_id)
 	local where = { session_id = session_id, block_id = block_id }
 	local status = rex.block.call(terminal, "program_status", where)
 	local root, raised = agents.util.root_status(status and status.records)
-	local adapter, sess = agents.session(rex.block.call(terminal, "process", where), session_id, block_id)
+	-- Members are agent panes, so one without an agent found is a Hub run.
+	local process = agents.hub_process(rex.block.call(terminal, "process", where), agents.util.exec)
+	local adapter, sess = agents.session(process, session_id, block_id)
 	local idle
 	if adapter and sess and adapter.idle then
 		idle = adapter.idle(sess)
@@ -350,6 +352,9 @@ local function scan(session)
 			for _, b in ipairs(l.blocks or {}) do
 				if (b.creator_name == nil or b.creator_name == terminal) and not W.helper(b.label) then
 					local p = rex.block.call(terminal, "process", { session_id = session.session_id, block_id = b.block_id })
+					if agents.is_hub(b.label) then
+						p = agents.hub_process(p, agents.util.exec)
+					end
 					if p then
 						local adapter, proc = agents.in_process(p)
 						local fg = p.foreground or {}
@@ -429,6 +434,7 @@ remember_partners = function()
 	for _, run in ipairs(core.list_runs(hub_dir, { status = "running" })) do
 		if run.mode == "partner" and run.instance_id == instance_id and run.child_block_id and run.session_id then
 			local p = rex.block.call(terminal, "process", { session_id = run.session_id, block_id = run.child_block_id })
+			p = agents.hub_process(p, agents.util.exec)
 			local adapter, sess = agents.session(p, run.session_id, run.child_block_id)
 			local argv = adapter and sess and adapter.resume_argv and adapter.resume_argv(sess)
 			local opener = W.member_of(state, run.parent_block_id)
