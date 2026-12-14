@@ -17,6 +17,11 @@ cat >"$TMP/bin/rex" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$REX_LOG"
 action=$2
+if [ -n "${RELOADS:-}" ] && [ ! -e "$FAKE/reloaded" ]; then
+	: >"$FAKE/reloaded"
+	echo "Error: action \"$action\": the configuration file was reloaded while the action ran: action \"$action\": context canceled" >&2
+	exit 1
+fi
 shift 2
 for a in "$@"; do
 	case $a in
@@ -137,6 +142,12 @@ want="--timeout needs whole seconds" bad wait --thread m1 --timeout 1.5
 want="--timeout needs whole seconds" bad wait --thread m1 --timeout 08
 want="read takes no text: hi" bad read hi
 want="who takes no text: hi" bad who hi
+rm -f "$FAKE/reloaded"
+RELOADS=1 ARRIVES=1 chat wait --thread m1 --timeout 5
+check "a wait cut by a config reload runs again" '[ "$code" -eq 0 ] && [ "$(grep -c chat_wait "$REX_LOG")" -eq 2 ]'
+rm -f "$FAKE/reloaded"
+RELOADS=1 chat post --note hi
+check "a post cut by a reload isn't sent twice" '[ "$code" -ne 0 ] && [ "$(grep -c chat_post "$REX_LOG")" -eq 1 ]'
 BADWAIT=1 chat wait --thread m1 --timeout 5
 check "bad chat_wait output fails" '[ "$code" -eq 1 ] && [ "$err" = "chat: chat_wait gave no messages: oops" ]'
 

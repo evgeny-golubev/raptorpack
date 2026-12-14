@@ -84,11 +84,19 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Runs a chat action for this pane into $TMP/out; its error becomes a chat: line.
+# A config reload cancels running actions, so a read-only one is run again.
 call() {
-	if ! rex do "$@" block="$REX_BLOCK" >"$TMP/out" 2>"$TMP/err"; then
+	tries=3
+	while ! rex do "$@" block="$REX_BLOCK" >"$TMP/out" 2>"$TMP/err"; do
+		tries=$((tries - 1))
+		case $1 in chat_read | chat_wait | chat_who) ;; *) tries=0 ;; esac
+		if [ "$tries" -gt 0 ] && grep -q 'configuration file was reloaded' "$TMP/err"; then
+			sleep 1
+			continue
+		fi
 		msg=$(sed -e 's/^Error: //' -e 's/^chat_[a-z]*: //' "$TMP/err" | grep -m 1 .)
 		die "${msg:-rex do $1 failed}"
-	fi
+	done
 }
 
 # Prints the result: as JSON with empty lists as [] for --json, else its text.
