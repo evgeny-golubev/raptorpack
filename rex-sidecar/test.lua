@@ -1126,6 +1126,15 @@ local ok2, err2 = pcall(function()
 	P.feed(state, text:sub(1, 200))
 	P.feed(state, text:sub(201))
 	equal(state.partial, "", "nothing left over")
+	-- A line longer than many reads is held in pieces and joined once.
+	local many = P.new_state()
+	for i = 1, #text, 7 do
+		P.feed(many, text:sub(i, i + 6))
+	end
+	equal(many.title .. " " .. many.context .. " " .. tostring(many.pending), "Panel tabs 41002 nil", "the same state from tiny pieces")
+	-- An answer cut at its limit doesn't end inside a character.
+	local cut = P.trim_answer(string.rep("a", 511) .. "é tail" .. string.rep("b", 600))
+	equal(cut, string.rep("a", 511), "the cut drops a split character")
 	equal(state.title, "Panel tabs", "title")
 	equal(state.branch, "main", "branch")
 	equal(state.model, "claude-test", "model")

@@ -634,11 +634,27 @@ function M.record(state, r)
 	end_run(state)
 end
 
+--- The text to scan for complete lines: the part line left over, joined with
+--- the chunk; nil while no line ends yet, so a long line is joined only once.
+local function take_lines(holder, chunk)
+	if not chunk:find("\n", 1, true) then
+		holder.pending = holder.pending or {}
+		holder.pending[#holder.pending + 1] = chunk
+		return nil
+	end
+	local text = holder.partial .. (holder.pending and table.concat(holder.pending) or "") .. chunk
+	holder.pending = nil
+	return text
+end
+
 --- Adds the complete lines of a chunk of transcript to the state. The parser
 --- skips large records it doesn't need without decoding them.
 function M.feed(state, chunk)
 	local parser = parser_of(state)
-	local text = state.partial .. chunk
+	local text = take_lines(state, chunk)
+	if not text then
+		return
+	end
 	local pos = 1
 	while true do
 		local nl = text:find("\n", pos, true)
@@ -722,7 +738,8 @@ function M.trim_answer(text)
 	if type(text) ~= "string" or #text <= 512 then
 		return text
 	end
-	return text:sub(1, 512)
+	-- The cut may end inside a character.
+	return (text:sub(1, 512):gsub("[\192-\255][\128-\191]*$", ""))
 end
 
 --- Reads what was added to a subagent's transcript since the last call. A
@@ -763,9 +780,9 @@ function M.read_agent(a, path, gate)
 		read_bytes = read_bytes + #chunk
 		a.tail = (tail .. chunk):sub(-64)
 		tail = a.tail
-		local text = a.partial .. chunk
+		local text = take_lines(a, chunk)
 		local pos = 1
-		while true do
+		while text do
 			local nl = text:find("\n", pos, true)
 			if not nl then
 				break
@@ -779,7 +796,9 @@ function M.read_agent(a, path, gate)
 			end
 			pos = nl + 1
 		end
-		a.partial = text:sub(pos)
+		if text then
+			a.partial = text:sub(pos)
+		end
 		if coroutine.running() then
 			coroutine.yield()
 		end
