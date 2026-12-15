@@ -17,6 +17,7 @@ type command struct {
 
 func commands() []command {
 	return []command{
+		{"daemon", "Run the daemon, --replace takes over; daemon stop ends it", runDaemon},
 		{"help", "Show this list", runHelp},
 		{"version", "Show the version", runVersion},
 	}

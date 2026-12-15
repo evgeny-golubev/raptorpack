@@ -136,13 +136,13 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2, Task 5
 
-- [ ] `raptorpack daemon`: lock (exit 0 when held), 0700 folder, 0600 socket, a stale socket removed only while holding the lock, clean stop on TERM
-- [ ] `daemon --replace`, and `daemon stop`, which succeeds when none runs
-- [ ] a log kept under 5 MB; `config.toml` is read at the start
-- [ ] at the start, `PATH` gets the folders named under "Opening panes" in the design
-- [ ] a client that stops reading is dropped and never blocks the others
-- [ ] write tests for two daemons at once, replace, stop without a daemon, a stale socket, and a slow client
-- [ ] run `make check` - must pass
+- [x] `raptorpack daemon`: lock (exit 0 when held), 0700 folder, 0600 socket, a stale socket removed only while holding the lock, clean stop on TERM
+- [x] `daemon --replace`, and `daemon stop`, which succeeds when none runs
+- [x] a log kept under 5 MB; `config.toml` is read at the start
+- [x] at the start, `PATH` gets the folders named under "Opening panes" in the design
+- [x] a client that stops reading is dropped and never blocks the others
+- [x] write tests for two daemons at once, replace, stop without a daemon, a stale socket, and a slow client
+- [x] run `make check` - must pass
 
 ### Task 7: Finding agents
 
