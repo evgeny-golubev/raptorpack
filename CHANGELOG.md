@@ -3,6 +3,18 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v1.10.0 — 2026-12-15
+
+### rex-flow
+
+- **Oneshot `claude` runs show their progress:** the float used to stay empty
+  until the answer came. It now shows the model, Claude's text and a line per
+  tool call (`● Read rex-flow/core.lua`) as it works. `hub_read` still returns
+  only the final answer, and a run that times out keeps the text it got to.
+  With your own `--output-format` in `args=`, the output is left as it is.
+
+Run `rex config reload` after updating. Thanks to yatsu for the idea (#14).
+
 ## v1.9.2 — 2026-12-15
 
 ### rex-sidecar
