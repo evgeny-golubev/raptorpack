@@ -71,15 +71,13 @@ func TestRexPluginInstallAndRemove(t *testing.T) {
 			editWant(t, h.lua, string(assets.RexPlugin), 0o644)
 
 			installed := h.snapshot()
-			if p, err := h.rexItem().Plan(); err != nil || len(p.Files)+len(p.Links) > 0 {
+			if p, err := h.rexItem().Plan(); err != nil || p.changes() {
 				t.Errorf("a second plan has %v, %v", p, err)
 			}
 			h.rexApply()
 			h.wantSnapshot(installed)
 
-			if err := h.rexItem().Remove(false); err != nil {
-				t.Fatal(err)
-			}
+			h.takeOut(h.rexItem())
 			h.wantSnapshot(before)
 		})
 	}
@@ -112,14 +110,19 @@ func TestRexPluginAfterReturn(t *testing.T) {
 	editPut(t, h.init, rexBlock+"return {}\n", 0o644)
 	h.rexState(Current)
 
-	// With the block gone, raptorpack.lua goes too, and init.lua stays.
+	// With the block gone, it can't be completed, and setup leaves the rest.
 	editPut(t, h.init, "return {}\n", 0o644)
-	h.rexApply()
+	h.rexState(Unavailable)
+	before := h.snapshot()
+	out, err := h.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Rex plugin: can't be changed and stays as it is: "+h.init+" ends with", "Nothing to change.")
+	h.wantSnapshot(before)
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin.")
 	editWant(t, h.init, "return {}\n", 0o644)
 	if _, err := os.Lstat(h.lua); !os.IsNotExist(err) {
 		t.Errorf("raptorpack.lua: %v", err)
 	}
-	h.rexState(Unavailable)
 }
 
 func TestLuaScan(t *testing.T) {

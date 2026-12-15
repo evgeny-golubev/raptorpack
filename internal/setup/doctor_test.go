@@ -168,6 +168,7 @@ func TestDoctorNothingInstalled(t *testing.T) {
 
 func TestDoctorItems(t *testing.T) {
 	const setup = "`raptorpack setup --only "
+	stopped := [2]string{"The daemon isn't running, so the hooks deliver nothing", "`raptorpack daemon`"}
 	for name, c := range map[string]struct {
 		id, program, version string
 		change               func(h itemHome)
@@ -181,7 +182,23 @@ func TestDoctorItems(t *testing.T) {
 		}, [][2]string{{"Claude Code hooks: edited, ", setup + "hooks-claude`"}}},
 		"broken file": {"hooks-claude", "claude", "2.1.347", func(h itemHome) {
 			h.edit(h.json, "{", "")
-		}, [][2]string{{"settings.json", "Correct this, then run "}}},
+		}, [][2]string{{"settings.json", "Correct that, then run "}}},
+		"read-only file": {"hooks-claude", "claude", "2.1.347", func(h itemHome) {
+			h.edit(h.json, "86400", "5")
+			if err := os.Chmod(h.json, 0o400); err != nil {
+				h.t.Fatal(err)
+			}
+		}, [][2]string{{"Claude Code hooks: edited, ", "Correct this, then run "}}},
+		"another folder": {"hooks-claude", "claude", "2.1.347", func(h itemHome) {
+			h.t.Setenv("CLAUDE_CONFIG_DIR", h.t.TempDir())
+		}, [][2]string{{"installed in /", "Set $CLAUDE_CONFIG_DIR in this shell as it was"}}},
+		"linked folder": {"hooks-claude", "claude", "2.1.347", func(h itemHome) {
+			dir := filepath.Dir(h.json)
+			if err := os.Rename(dir, dir+"2"); err != nil {
+				h.t.Fatal(err)
+			}
+			h.link(".claude2", dir)
+		}, [][2]string{{".claude is a link to .claude2", "Correct that"}}},
 		"too old": {"hooks-claude", "claude", "2.1.347", func(h itemHome) {
 			hookStub(h.t, "claude", "2.1.68", "0")
 		}, [][2]string{{"2.1.68 is too old", "`claude update`"}}},
@@ -201,7 +218,7 @@ func TestDoctorItems(t *testing.T) {
 		}, nil},
 		"broken record": {"hooks-claude", "claude", "2.1.347", func(h itemHome) {
 			editPut(h.t, h.Installed(), "{", 0o600)
-		}, [][2]string{{"installed.json", "installed.json.broken'`, then `raptorpack setup`"}}},
+		}, [][2]string{{"installed.json", "installed.json.broken'`, then run the same"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newItemHome(t)
@@ -209,7 +226,11 @@ func TestDoctorItems(t *testing.T) {
 			hookStub(t, c.program, c.version, "0")
 			h.hookApply(c.id, hookBinary)
 			c.change(h)
-			h.problems(h.doctor(), c.want...)
+			want := c.want
+			if name != "broken record" {
+				want = append(want, stopped)
+			}
+			h.problems(h.doctor(), want...)
 		})
 	}
 }

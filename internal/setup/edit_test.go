@@ -116,28 +116,18 @@ func TestWriteChangesAFile(t *testing.T) {
 	home, path := editHome(t, ".agent/settings.json")
 	editPut(t, path, "one", 0o600)
 
-	if created, err := editRead(t, home, path).Write([]byte("two")); err != nil || created != nil {
-		t.Fatalf("created %v, %v", created, err)
+	if err := editRead(t, home, path).Write([]byte("two"), true); err != nil {
+		t.Fatal(err)
 	}
 	editWant(t, path, "two", 0o600)
 	editWant(t, path+backupSuffix, "one", 0o600)
 
-	// The backup stays the first one.
-	if _, err := editRead(t, home, path).Write([]byte("three")); err != nil {
+	if err := editRead(t, home, path).Write([]byte("three"), false); err != nil {
 		t.Fatal(err)
 	}
 	editWant(t, path, "three", 0o600)
 	editWant(t, path+backupSuffix, "one", 0o600)
 	editWantNames(t, path, "settings.json", "settings.json"+backupSuffix)
-}
-
-func TestWriteTheSameWritesNothing(t *testing.T) {
-	home, path := editHome(t, ".agent/settings.json")
-	editPut(t, path, "one", 0o444)
-	if _, err := editRead(t, home, path).Write([]byte("one")); err != nil {
-		t.Fatal(err)
-	}
-	editWantNames(t, path, "settings.json")
 }
 
 func TestWriteAndRemoveAMissingFile(t *testing.T) {
@@ -149,38 +139,32 @@ func TestWriteAndRemoveAMissingFile(t *testing.T) {
 	if f.Exists {
 		t.Fatal("the file exists")
 	}
-	created, err := f.Write([]byte("one"))
-	want := []string{filepath.Join(home, "sub"), filepath.Join(home, "sub", "rex")}
-	if err != nil || !slices.Equal(created, want) {
-		t.Fatalf("created %v, %v", created, err)
+	if err := f.Write([]byte("one"), false); err != nil {
+		t.Fatal(err)
 	}
 	editWant(t, path, "one", 0o644)
 	editWantNames(t, path, "raptorpack.lua")
-
-	if err := editRead(t, home, path).Remove(created); err != nil {
+	if err := editRead(t, home, path).Remove(); err != nil {
 		t.Fatal(err)
 	}
-	editWantNames(t, filepath.Join(home, "sub"))
+	editWantNames(t, path)
 }
 
-func TestRemoveKeepsFoldersInUse(t *testing.T) {
+func TestRemoveDirsKeepsFoldersInUse(t *testing.T) {
 	home, path := editHome(t, "sub/rex/raptorpack.lua")
 	other := filepath.Join(home, "sub", "other")
-	editPut(t, path, "one", 0o644)
 	editPut(t, other, "theirs", 0o644)
-	created := []string{filepath.Join(home, "sub"), filepath.Join(home, "sub", "rex")}
-	if err := editRead(t, home, path).Remove(created); err != nil {
+	if err := fileRemoveDirs([]string{filepath.Dir(other), filepath.Dir(path)}); err != nil {
 		t.Fatal(err)
 	}
 	editWantNames(t, other, "other")
 }
 
-func TestReadRefusesLinks(t *testing.T) {
+func TestReadRefusesLinkedFolders(t *testing.T) {
 	for name, test := range map[string]struct{ link, target, path string }{
-		"file":          {".zshrc", "dotfiles/zshrc", ".zshrc"},
-		"dangling file": {".zshrc", "nowhere", ".zshrc"},
-		"folder":        {".config", "dotfiles", ".config/rex/init.lua"},
-		"home itself":   {"again", ".", "again/init.lua"},
+		"folder":      {".config", "dotfiles", ".config/rex/init.lua"},
+		"broken link": {".config", "nowhere", ".config/rex/init.lua"},
+		"home itself": {"again", ".", "again/init.lua"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home, real := editHome(t, "dotfiles/zshrc")
@@ -195,6 +179,26 @@ func TestReadRefusesLinks(t *testing.T) {
 	}
 }
 
+func TestLinkedFile(t *testing.T) {
+	home, real := editHome(t, "dotfiles/zshrc")
+	editPut(t, real, "one", 0o444)
+	for name, target := range map[string]string{"file": "dotfiles/zshrc", "broken": "nowhere"} {
+		path := filepath.Join(home, name)
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+		f := editRead(t, home, path)
+		if f.Link != target || f.Exists != (name == "file") || f.Exists && string(f.Data) != "one" {
+			t.Errorf("%s: %+v", name, f)
+		}
+		if err := f.Write([]byte("two"), false); err != nil {
+			t.Fatal(err)
+		}
+		editWant(t, path, "two", 0o644)
+	}
+	editWant(t, real, "one", 0o444)
+}
+
 func TestLinksAboveHomeAreFine(t *testing.T) {
 	real, path := editHome(t, ".agent/settings.json")
 	editPut(t, path, "one", 0o644)
@@ -206,23 +210,23 @@ func TestLinksAboveHomeAreFine(t *testing.T) {
 	editRead(t, home, path)
 }
 
-func TestOutsideHomeOnlyTheFileCounts(t *testing.T) {
+// The temporary folders are behind /tmp and /var, which are links on macOS.
+func TestLinksOutsideHome(t *testing.T) {
 	home, _ := editHome(t, "x")
-	outside := t.TempDir()
-	real := filepath.Join(outside, "real", "hooks.json")
-	editPut(t, real, "one", 0o644)
-	folder := filepath.Join(outside, "folder")
-	if err := os.Symlink("real", folder); err != nil {
-		t.Fatal(err)
-	}
-	editRead(t, home, filepath.Join(folder, "hooks.json"))
+	for _, outside := range []string{t.TempDir(), os.Getenv("RAPTORPACK_HOME")} {
+		real := filepath.Join(outside, "real", "sub", "hooks.json")
+		editPut(t, real, "one", 0o644)
+		editRead(t, home, real)
 
-	file := filepath.Join(outside, "file")
-	if err := os.Symlink(real, file); err != nil {
-		t.Fatal(err)
+		folder := filepath.Join(outside, "folder")
+		if err := os.Symlink("real", folder); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"sub/hooks.json", "missing/hooks.json", "hooks.json"} {
+			_, err := ReadFile(home, filepath.Join(folder, name))
+			editWantLink(t, err, folder, "real")
+		}
 	}
-	_, err := ReadFile(home, file)
-	editWantLink(t, err, file, real)
 }
 
 func TestReadRefusesAFolder(t *testing.T) {
@@ -236,14 +240,23 @@ func TestReadOnlyFile(t *testing.T) {
 	home, path := editHome(t, ".agent/settings.json")
 	editPut(t, path, "one", 0o444)
 	f := editRead(t, home, path)
-	if _, err := f.Write([]byte("two")); !errors.Is(err, fs.ErrPermission) {
+	if err := f.Write([]byte("two"), true); !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("Write: %v", err)
 	}
-	if err := f.Remove(nil); !errors.Is(err, fs.ErrPermission) {
+	if err := f.Remove(); !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("Remove: %v", err)
 	}
 	editWant(t, path, "one", 0o444)
 	editWantNames(t, path, "settings.json")
+
+	missing := editRead(t, home, filepath.Join(filepath.Dir(path), "sub", "file"))
+	if err := os.Chmod(filepath.Dir(path), 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(path), 0o755) })
+	if err := missing.check(); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("a file in a read-only folder: %v", err)
+	}
 }
 
 func TestFileChangedMeanwhile(t *testing.T) {
@@ -265,10 +278,10 @@ func TestFileChangedMeanwhile(t *testing.T) {
 			if err := test.change(path); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.Write([]byte("two")); !errors.Is(err, ErrChanged) {
+			if err := f.Write([]byte("two"), true); !errors.Is(err, ErrChanged) {
 				t.Errorf("Write: %v", err)
 			}
-			if err := f.Remove(nil); !errors.Is(err, ErrChanged) {
+			if err := f.Remove(); !errors.Is(err, ErrChanged) {
 				t.Errorf("Remove: %v", err)
 			}
 			if name == "deleted" {
@@ -292,19 +305,19 @@ func TestLinkedMeanwhile(t *testing.T) {
 	if err := errors.Join(os.Remove(path), os.Symlink(real, path)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := f.Write([]byte("two"))
-	editWantLink(t, err, path, real)
+	if err := f.Write([]byte("two"), true); !errors.Is(err, ErrChanged) {
+		t.Errorf("Write: %v", err)
+	}
 	editWant(t, real, "one", 0o644)
 }
 
 func TestFailedWriteLeavesNothing(t *testing.T) {
 	home, path := editHome(t, ".agent/settings.json")
 	editPut(t, path, "one", 0o644)
-	// A link in place of the backup must not be followed or taken for a backup.
 	if err := os.Symlink("elsewhere", path+backupSuffix); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := editRead(t, home, path).Write([]byte("two")); err == nil {
+	if err := editRead(t, home, path).Write([]byte("two"), true); err == nil {
 		t.Fatal("no error")
 	}
 	editWant(t, path, "one", 0o644)

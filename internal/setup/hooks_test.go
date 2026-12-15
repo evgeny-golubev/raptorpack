@@ -129,9 +129,8 @@ func (h itemHome) hookApply(id, binary string) {
 
 func (h itemHome) hookRemove(id string) {
 	h.t.Helper()
-	if err := h.hookItem(id, hookBinary).Remove(false); err != nil {
-		h.t.Fatal(err)
-	}
+	it := h.hookItem(id, hookBinary)
+	h.takeOut(it)
 }
 
 // hookStub puts a program in PATH that prints output and ends with code.
@@ -166,7 +165,7 @@ func TestHooksInstallAndRemove(t *testing.T) {
 			hookWantJSON(t, path, c.after)
 
 			installed := h.snapshot()
-			if p, err := h.hookItem(c.id, hookBinary).Plan(); err != nil || len(p.Files)+len(p.Links) > 0 {
+			if p, err := h.hookItem(c.id, hookBinary).Plan(); err != nil || p.changes() {
 				t.Errorf("a second plan has %v, %v", p, err)
 			}
 			h.hookApply(c.id, hookBinary)

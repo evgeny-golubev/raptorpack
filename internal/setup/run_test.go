@@ -2,7 +2,6 @@ package setup
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,9 +79,13 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	before := h.snapshot()
 
 	out, err := h.setup("", SetupOptions{DryRun: true})
-	runWant(t, out, err, "Pi extension: can't be installed: pi isn't installed", "== Rex plugin\nCreate "+h.lua,
-		"Change "+h.init+"\n@@ -1 +1 @@\n-theirs()\n\\ No newline at end of file\n+theirs()\n+-- raptorpack:begin\n",
+	runWant(t, out, err, "Pi extension: can't be installed: pi isn't installed", "== Rex plugin\nCreate "+h.lua+" (",
+		" lines)\nChange "+h.init+"\n+ -- raptorpack:begin\n+ require(", "\n+ -- raptorpack:end\nThe file as it is now is kept as "+h.init+backupSuffix+"\n",
+		"Change "+h.json+"\n+ hooks.SessionStart: {\"hooks\":[{",
 		"Nothing was changed.")
+	if strings.Contains(out, "theirs") || strings.Contains(out, "local M") {
+		t.Errorf("shows the user's lines or a whole new file:\n%s", out)
+	}
 	h.wantSnapshot(before)
 
 	out, err = h.setup("\nn\n", SetupOptions{})
@@ -96,7 +99,7 @@ func TestRunSetupAndUninstall(t *testing.T) {
 
 	out, err = h.setup("\ny\n", SetupOptions{})
 	runWant(t, out, err, "\nInstalled: Rex plugin, Claude Code hooks, Codex hooks.\n", "\nNext steps:\n- Run `rex config reload`.\n- Trust the hooks in Codex")
-	if strings.Contains(out, "secret") || strings.Contains(out, "opus") {
+	if strings.Contains(out, "secret") || strings.Contains(out, "theirs") {
 		t.Errorf("shows more of settings.json than it needs:\n%s", out)
 	}
 	for _, id := range []string{"rex-plugin", "hooks-claude", "hooks-codex"} {
@@ -109,14 +112,14 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	out, err = h.setup("", SetupOptions{Yes: true})
 	runWant(t, out, err, "Nothing to change.\n")
 	out, err = h.uninstall("n\n", UninstallOptions{})
-	runWant(t, out, err, "Delete "+h.lua+"\n", "Remove all this?")
+	runWant(t, out, err, "Delete "+h.lua+"\n", "\n- hooks.Stop: ", "Remove all this?")
 	if strings.Contains(out, "<stop>") || strings.Contains(out, "secret") {
 		t.Error(out)
 	}
 	h.wantSnapshot(installed)
 
 	out, err = h.uninstall("y\n", UninstallOptions{})
-	runWant(t, out, err, "<stop>\nRemoved: Codex hooks, Claude Code hooks, Rex plugin.\n", "`rex config reload`")
+	runWant(t, out, err, "<stop>\nRemoved: Codex hooks, Claude Code hooks, Rex plugin.\n", "\nNext step: Run `rex config reload`.\n")
 	h.wantSnapshot(before)
 	out, err = h.uninstall("", UninstallOptions{})
 	runWant(t, out, err, "No item is installed.\n<stop>")
@@ -135,6 +138,9 @@ func TestRunChoice(t *testing.T) {
 
 	out, err = h.setup("y\n", SetupOptions{Only: []string{"hooks-claude"}})
 	runWant(t, out, err, "\nInstalled: Claude Code hooks.\n")
+	if strings.Contains(out, "Next steps") {
+		t.Errorf("Claude needs no next step:\n%s", out)
+	}
 	h.hookState("hooks-codex", hookBinary, Current, "")
 
 	before := h.snapshot()
@@ -154,6 +160,36 @@ func TestRunChoice(t *testing.T) {
 }
 
 func TestRunFailureMidway(t *testing.T) {
+	h := newItemHome(t)
+	before := h.snapshot()
+	name := strings.Repeat("x", 250) // too long for the temporary file beside it
+	items := func() []Item {
+		items, err := withRecord(h.Paths, []Item{
+			{ID: "a", Title: "A", changes: []change{wholeFile(h.lua, []byte("a"))}},
+			{ID: "b", Title: "B", changes: []change{wholeFile(filepath.Join(h.Home, name), []byte("b"))}},
+			{ID: "c", Title: "C", changes: []change{jsonEntries(h.json, itemHook("Stop", 1))}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+	var out strings.Builder
+	err := install(items(), SetupOptions{Yes: true}, strings.NewReader(""), &out)
+	runWantErr(t, err, "B: ")
+	runWant(t, out.String(), nil, "Installed: A.\n", "Not done: B, C.\n", "`raptorpack setup --only b,c`")
+	if _, err := os.Lstat(h.json); !os.IsNotExist(err) {
+		t.Errorf("%s: %v", h.json, err)
+	}
+	name = "short"
+	err = install(items(), SetupOptions{Yes: true, Only: []string{"b", "c"}}, strings.NewReader(""), &out)
+	runWant(t, out.String(), err, "Installed: B, C.\n")
+	err = uninstall(items(), h.Paths, UninstallOptions{Yes: true}, func() error { return nil }, strings.NewReader(""), &out)
+	runWant(t, out.String(), err, "Removed: C, B, A.\n")
+	h.wantSnapshot(before)
+}
+
+func TestRunReadOnly(t *testing.T) {
 	h, codex := newRunHome(t)
 	before := h.snapshot()
 	locked := filepath.Dir(h.json)
@@ -165,24 +201,69 @@ func TestRunFailureMidway(t *testing.T) {
 	}
 	chmod(0o500)
 	t.Cleanup(func() { chmod(0o755) })
-	out, err := h.setup("", SetupOptions{Yes: true})
-	runWantErr(t, err, "Claude Code hooks: ")
-	runWant(t, out, nil, "Installed: Rex plugin.\n", "Not done: Claude Code hooks, Codex hooks.\n")
-	editWant(t, codex, "{}", 0o644)
-
+	_, err := h.setup("", SetupOptions{Yes: true})
+	runWantErr(t, err, "nothing was changed. Claude Code hooks: nothing can be written in "+locked)
 	chmod(0o755)
-	out, err = h.setup("", SetupOptions{Yes: true})
-	runWant(t, out, err, "Installed: Claude Code hooks, Codex hooks.\n")
+	h.wantSnapshot(before)
+	if _, err = h.setup("", SetupOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
 
 	// One item that can't be removed doesn't keep the others.
 	chmod(0o500)
-	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWantErr(t, err, "permission denied")
-	runWant(t, out, nil, "Removed: Codex hooks, Rex plugin.\n")
+	out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "still installed: Claude Code hooks")
+	runWant(t, out, nil, "Claude Code hooks can't be removed: nothing can be written in "+locked, "Removed: Codex hooks, Rex plugin.\n")
+	editWant(t, codex, "{}", 0o644)
 	chmod(0o755)
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: Claude Code hooks.\n")
 	h.wantSnapshot(before)
+}
+
+func TestRunInstalledButUnavailable(t *testing.T) {
+	h, _ := newRunHome(t)
+	before := h.snapshot()
+	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	installed := h.snapshot()
+	t.Setenv("CLAUDE_CONFIG_DIR", "rel")
+	const reason = "Claude Code hooks: can't be changed and stays as it is: $CLAUDE_CONFIG_DIR must be a full path"
+	out, err := h.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, reason, "Nothing to change.")
+	_, err = h.setup("", SetupOptions{Yes: true, Only: []string{"hooks-claude"}})
+	runWantErr(t, err, "$CLAUDE_CONFIG_DIR must be a full path")
+	h.wantSnapshot(installed)
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Codex hooks, Claude Code hooks, Rex plugin.")
+	h.wantSnapshot(before)
+}
+
+func TestRunAsksOnlyNeededVersions(t *testing.T) {
+	h, _ := newRunHome(t)
+	var asked []string
+	env := NewEnv(h.Paths, hookBinary)
+	env.Version = func(program string) (string, error) {
+		asked = append(asked, program)
+		return "2.1.347", nil
+	}
+	for _, c := range []struct {
+		only []string
+		want string
+	}{
+		{[]string{"rex-plugin"}, ""},
+		{[]string{"hooks-claude"}, "claude"},
+		{[]string{"hooks-claude"}, ""},
+	} {
+		asked = nil
+		if err := Setup(env, SetupOptions{Yes: true, Only: c.only}, strings.NewReader(""), &strings.Builder{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(asked, " "); got != c.want {
+			t.Errorf("%q asked %q, want %q", c.only, got, c.want)
+		}
+	}
 }
 
 func TestRunEdited(t *testing.T) {
@@ -196,9 +277,9 @@ func TestRunEdited(t *testing.T) {
 	out, err := h.setup("", SetupOptions{Yes: true})
 	runWant(t, out, err, "Rex plugin was edited, so it's left alone: "+h.lua+" was changed", "Nothing to change.")
 	out, err = h.setup("", SetupOptions{DryRun: true})
-	runWant(t, out, err, "-local M = { mine = 1 }\n+local M = {}\n")
+	runWant(t, out, err, "Replace "+h.lua+" (")
 	out, err = h.setup("\nn\n", SetupOptions{})
-	runWant(t, out, err, "Your edits to it are lost.", "Nothing to change.")
+	runWant(t, out, err, "also to what you edited?", "Nothing to change.")
 	h.wantSnapshot(edited)
 	out, err = h.setup("\ny\n", SetupOptions{})
 	runWant(t, out, err, "Installed: Rex plugin.")
@@ -222,24 +303,31 @@ func TestRunEdited(t *testing.T) {
 }
 
 func TestRunLinks(t *testing.T) {
-	h := newItemHome(t)
+	h, _ := newRunHome(t)
 	dot := filepath.Join(h.Home, "dot")
-	editPut(t, filepath.Join(dot, "init.lua"), "theirs()\n", 0o644)
-	dir := filepath.Dir(h.init)
-	h.link("../dot", dir)
-	before := h.snapshot()
-	out, err := h.setup("", SetupOptions{Yes: true})
-	runWant(t, out, err, "Replace the link "+dir+" to ../dot by a folder", "Replace the link "+h.init)
-	editPut(t, filepath.Join(dir, "new.lua"), "new", 0o644)
-	out, err = h.uninstall("y\n", UninstallOptions{})
-	runWantErr(t, err, "move it there and try again")
-	runWant(t, out, nil, "Put back the link "+dir+" to ../dot\n", "Removed: Rex plugin.")
-	if strings.Count(err.Error(), "new.lua") != 1 {
-		t.Errorf("says it more than once: %v", err)
-	}
-	if err := os.Remove(filepath.Join(dir, "new.lua")); err != nil {
+	if err := os.Rename(filepath.Dir(h.json), dot); err != nil {
 		t.Fatal(err)
 	}
+	h.link("dot", filepath.Dir(h.json))
+	if err := os.Rename(h.init, filepath.Join(dot, "init.lua")); err != nil {
+		t.Fatal(err)
+	}
+	h.link("../../dot/init.lua", h.init)
+	before := h.snapshot()
+	out, err := h.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Claude Code hooks: can't be installed: "+filepath.Dir(h.json)+" is a link to dot",
+		"Replace the link "+h.init+" to ../../dot/init.lua by a file\n", "Installed: Rex plugin, Codex hooks.")
+	editWant(t, h.json, runSettings, 0o640)
+
+	h.edit(h.init, "theirs()", "mine()")
+	out, err = h.uninstall("y\n", UninstallOptions{Purge: true})
+	runWantErr(t, err, "nothing was changed")
+	runWant(t, out, nil, "Put back the link "+h.init+" to ../../dot/init.lua\n")
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "copy it there and uninstall again")
+	runWant(t, out, nil, "Removed: Codex hooks, Rex plugin.")
+	editWant(t, h.init, "mine()", 0o644)
+	h.edit(h.init, "mine()", "theirs()")
 	out, err = h.uninstall("y\n", UninstallOptions{})
 	runWant(t, out, err, "Put back the link")
 	h.wantSnapshot(before)
@@ -293,6 +381,22 @@ func TestRunChangedMeanwhile(t *testing.T) {
 		t.Errorf("setup: %v", err)
 	}
 	editWant(t, h.json, changed, 0o640)
+
+	// The user agreed to lose another edit than the one that is there now.
+	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.edit(h.lua, "local M = {}", "local M = { first = 1 }")
+	in = runChange{strings.NewReader("y\ny\n"), func() { editPut(t, h.lua, "newer", 0o644) }}
+	stop := func() error {
+		t.Error("the daemon is stopped although nothing is removed")
+		return nil
+	}
+	if err := Uninstall(env, UninstallOptions{}, stop, in, &out); !errors.Is(err, ErrChanged) {
+		t.Errorf("uninstall: %v", err)
+	}
+	editWant(t, h.lua, "newer", 0o644)
+	h.hookState("hooks-codex", hookBinary, Current, "")
 }
 
 func TestRunPurge(t *testing.T) {
@@ -325,10 +429,27 @@ func TestRunPurge(t *testing.T) {
 	gone(false, h.Settings(), h.Log())
 
 	fill()
+	editPut(t, h.Log()+".old", "", 0o600)
 	out, err = h.uninstall("y\ny\n", UninstallOptions{Purge: true})
-	runWant(t, out, err, "Deleted "+h.Config, "Deleted "+h.State)
+	runWant(t, out, err, "Deleted raptorpack's settings and state.")
+	if strings.Contains(out, "These stay") {
+		t.Error(out)
+	}
 	gone(true, h.Config, h.State)
 	gone(false, other)
+
+	fill()
+	theirs := []string{filepath.Join(h.Config, "app", "x.yml"), filepath.Join(h.State, "cities.csv")}
+	for _, path := range theirs {
+		editPut(t, path, "", 0o600)
+	}
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "These stay, since raptorpack doesn't know them:\n  "+filepath.Dir(theirs[0])+"\n  "+theirs[1]+"\n")
+	gone(true, h.Settings(), h.Log(), h.Installed())
+	gone(false, theirs...)
+	if err := errors.Join(os.RemoveAll(h.Config), os.RemoveAll(h.State)); err != nil {
+		t.Fatal(err)
+	}
 	out, err = h.uninstall("", UninstallOptions{Purge: true})
 	runWant(t, out, err)
 
@@ -340,6 +461,20 @@ func TestRunPurge(t *testing.T) {
 	before := h.snapshot()
 	_, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWantErr(t, err, h.Config+" is a link")
+	h.wantSnapshot(before)
+}
+
+func TestRunLinkedState(t *testing.T) {
+	h, _ := newRunHome(t)
+	real := t.TempDir()
+	own := filepath.Join(t.TempDir(), "own")
+	h.link(real, own)
+	h.Config, h.State = filepath.Join(own, "config"), filepath.Join(own, "state")
+	before := h.snapshot()
+	_, err := h.setup("", SetupOptions{Yes: true})
+	runWantErr(t, err, own+" is a link to "+real)
+	_, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, own+" is a link to "+real)
 	h.wantSnapshot(before)
 }
 
@@ -358,8 +493,14 @@ func TestRunUninstallStops(t *testing.T) {
 	if err := os.Remove(h.Installed()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := h.uninstall("", UninstallOptions{})
-	runWant(t, got, err, "Claude Code hooks: a part of it is there", "`raptorpack setup --only hooks-claude`", "No item is installed.")
+	before = h.snapshot()
+	got, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "still installed: Rex plugin, Claude Code hooks, Codex hooks")
+	runWant(t, got, nil, "Claude Code hooks: a part of it is there", "`raptorpack setup --only hooks-claude`")
+	if strings.Contains(got, "No item is installed") || strings.Contains(got, "<stop>") {
+		t.Error(got)
+	}
+	h.wantSnapshot(before)
 
 	// As hook-checks.md says for a list that is lost.
 	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
@@ -389,23 +530,4 @@ func TestRunUninstallBrokenFile(t *testing.T) {
 	runWant(t, out, nil, "Claude Code hooks can't be removed: ", "Removed: Codex hooks, Rex plugin.")
 	editWant(t, codex, "{}", 0o644)
 	editWant(t, h.json, string(before), 0o640)
-}
-
-func TestLineDiff(t *testing.T) {
-	var long []string
-	for i := range 9 {
-		long = append(long, fmt.Sprintf("%d\n", i+1))
-	}
-	text := strings.Join(long, "")
-	for name, c := range map[string]struct{ before, after, want string }{
-		"same":       {"a\n", "a\n", ""},
-		"new":        {"", "a\nb\n", "@@ -1 +1 @@\n+a\n+b\n"},
-		"two places": {text, "0\n" + strings.Replace(text, "7\n", "", 1), "@@ -1 +1 @@\n+0\n 1\n@@ -6 +7 @@\n 6\n-7\n 8\n"},
-		"line ending": {"a\nb", "a\nb\n",
-			"@@ -1 +1 @@\n a\n-b\n\\ No newline at end of file\n+b\n"},
-	} {
-		if got := lineDiff([]byte(c.before), []byte(c.after)); got != c.want {
-			t.Errorf("%s:\n%s\nwant:\n%s", name, got, c.want)
-		}
-	}
 }

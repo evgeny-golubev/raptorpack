@@ -2,7 +2,6 @@ package setup
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -31,14 +30,14 @@ func jsonMustAdd(t *testing.T, src string, e jsonEntry) (string, []jsonParent) {
 	return string(out), parents
 }
 
-func jsonMustRemove(t *testing.T, src string, e jsonEntry, parents []jsonParent, want string, wantFound bool) {
+func jsonMustRemove(t *testing.T, src string, e jsonEntry, parents []jsonParent, want string) {
 	t.Helper()
-	out, found, err := jsonRemove([]byte(src), e, parents)
+	out, err := jsonRemove([]byte(src), e, parents)
 	if err != nil {
 		t.Fatalf("remove from %q: %v", src, err)
 	}
-	if string(out) != want || found != wantFound {
-		t.Errorf("remove from:\n%s\ngave %v:\n%q\nwant %v:\n%q", src, found, out, wantFound, want)
+	if string(out) != want {
+		t.Errorf("remove from:\n%s\ngave:\n%q\nwant:\n%q", src, out, want)
 	}
 }
 
@@ -94,7 +93,7 @@ func TestJSONAddAndRemove(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("got:\n%q\nwant:\n%q", got, tt.want)
 			}
-			jsonMustRemove(t, got, tt.entry, parents, tt.src, true)
+			jsonMustRemove(t, got, tt.entry, parents, tt.src)
 
 			// As read back from installed.json.
 			var saved jsonEntry
@@ -105,7 +104,7 @@ func TestJSONAddAndRemove(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			jsonMustRemove(t, got, saved, parents, tt.src, true)
+			jsonMustRemove(t, got, saved, parents, tt.src)
 		})
 	}
 }
@@ -125,9 +124,9 @@ func TestJSONSharedParentsInAnyOrder(t *testing.T) {
 					parents = append(parents, more...)
 				}
 				for _, i := range order {
-					out, found, err := jsonRemove([]byte(text), entries[i], parents)
-					if err != nil || !found {
-						t.Fatalf("remove from %q: %v, %v", text, found, err)
+					out, err := jsonRemove([]byte(text), entries[i], parents)
+					if err != nil {
+						t.Fatalf("remove from %q: %v", text, err)
 					}
 					text = string(out)
 				}
@@ -150,31 +149,30 @@ func TestJSONEditsBetweenAddAndRemove(t *testing.T) {
 		name      string
 		parents   []jsonParent
 		src, want string
-		found     bool
 	}{
-		{"unrelated key", parents, strings.Replace(compact, `1,`, `2, "b": [ ],`, 1), `{"a":2, "b": [ ]}`, true},
-		{"before ours", parents, strings.Replace(others, `{"y":2}`, `{"y":2},`+jsonOurs, 1), others, true},
-		{"between", parents, strings.Replace(others, `{"y":2}`, jsonOurs+`,{"y":2}`, 1), others, true},
-		{"after ours", parents, strings.Replace(others, `{"x":1}`, jsonOurs+`, {"x":1}`, 1), others, true},
+		{"unrelated key", parents, strings.Replace(compact, `1,`, `2, "b": [ ],`, 1), `{"a":2, "b": [ ]}`},
+		{"before ours", parents, strings.Replace(others, `{"y":2}`, `{"y":2},`+jsonOurs, 1), others},
+		{"between", parents, strings.Replace(others, `{"y":2}`, jsonOurs+`,{"y":2}`, 1), others},
+		{"after ours", parents, strings.Replace(others, `{"x":1}`, jsonOurs+`, {"x":1}`, 1), others},
 		{"laid out again", parents, "{\n\t\"a\": 1,\n\t\"hooks\": {\n\t\t\"Stop\": [\n\t\t\t" +
-			strings.Replace(jsonOurs, "&&", `\u0026\u0026`, 1) + "\n\t\t]\n\t}\n}\n", "{\n\t\"a\": 1\n}\n", true},
-		{"other event added", parents, strings.Replace(compact, `]}}`, `],"Other":[]}}`, 1), `{"a":1,"hooks":{"Other":[]}}`, true},
-		{"entry changed", parents, strings.Replace(compact, "true", "false", 1), strings.Replace(compact, "true", "false", 1), false},
-		{"entry gone", parents, `{"a":1,"hooks":{"Stop":[]}}`, `{"a":1}`, false},
-		{"event gone", parents, `{"a":1,"hooks":{}}`, `{"a":1}`, false},
-		{"all gone", parents, `{"a":1}`, `{"a":1}`, false},
-		{"parent of another type", parents, `{"hooks":[1]}`, `{"hooks":[1]}`, false},
-		{"file emptied", parents, "", "", false},
-		{"parents that aren't ours", foreign, `{"hooks":{"Stop":[` + jsonOurs + `]}}`, `{"hooks":{"Stop":[]}}`, true},
+			strings.Replace(jsonOurs, "&&", `\u0026\u0026`, 1) + "\n\t\t]\n\t}\n}\n", "{\n\t\"a\": 1\n}\n"},
+		{"other event added", parents, strings.Replace(compact, `]}}`, `],"Other":[]}}`, 1), `{"a":1,"hooks":{"Other":[]}}`},
+		{"entry changed", parents, strings.Replace(compact, "true", "false", 1), strings.Replace(compact, "true", "false", 1)},
+		{"entry gone", parents, `{"a":1,"hooks":{"Stop":[]}}`, `{"a":1}`},
+		{"event gone", parents, `{"a":1,"hooks":{}}`, `{"a":1}`},
+		{"all gone", parents, `{"a":1}`, `{"a":1}`},
+		{"parent of another type", parents, `{"hooks":[1]}`, `{"hooks":[1]}`},
+		{"file emptied", parents, "", ""},
+		{"parents that aren't ours", foreign, `{"hooks":{"Stop":[` + jsonOurs + `]}}`, `{"hooks":{"Stop":[]}}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			jsonMustRemove(t, tt.src, jsonStop, tt.parents, tt.want, tt.found)
+			jsonMustRemove(t, tt.src, jsonStop, tt.parents, tt.want)
 		})
 	}
 
 	named, parents := jsonMustAdd(t, "", jsonNamed)
 	changed := strings.Replace(named, "1", "2", 1)
-	jsonMustRemove(t, changed, jsonNamed, parents, changed, false)
+	jsonMustRemove(t, changed, jsonNamed, parents, changed)
 }
 
 func TestJSONRefusals(t *testing.T) {
@@ -190,7 +188,7 @@ func TestJSONRefusals(t *testing.T) {
 		{"parent array", jsonStop, `{"hooks":[]}`, "hooks is an array, not an object"},
 		{"parent null", jsonStop, `{"hooks":null}`, "hooks is null, not an object"},
 		{"target object", jsonStop, `{"hooks":{"Stop":{}}}`, "hooks.Stop is an object, not an array"},
-		{"key taken", jsonNamed, `{"raptorpack":1}`, "raptorpack is already set to something else"},
+		{"key taken", jsonNamed, `{"raptorpack":1}`, "raptorpack is already set"},
 		{"duplicate key", jsonStop, "{\"a\":1,\n\"\\u0061\":2}", `line 2: the key "a" is there twice`},
 		{"nested duplicate key", jsonStop, `{"b":[{"a":1,"a":1}]}`, `line 1: the key "a" is there twice`},
 		{"comment", jsonStop, "{\n  // note\n  \"a\": 1\n}", "line 2 isn't plain JSON"},
@@ -207,7 +205,7 @@ func TestJSONRefusals(t *testing.T) {
 		})
 	}
 	for _, src := range []string{`{"a":1,"a":2}`, "{/**/}"} {
-		if out, _, err := jsonRemove([]byte(src), jsonStop, nil); err == nil || out != nil {
+		if out, err := jsonRemove([]byte(src), jsonStop, nil); err == nil || out != nil {
 			t.Errorf("remove from %s gave %q and no error", src, out)
 		}
 	}
@@ -221,7 +219,7 @@ func TestJSONAddTwice(t *testing.T) {
 	testenv.Isolate(t)
 	for _, e := range []jsonEntry{jsonStop, jsonNamed} {
 		once, _ := jsonMustAdd(t, "", e)
-		if _, _, err := jsonAdd([]byte(once), e); !errors.Is(err, errJSONExists) {
+		if _, _, err := jsonAdd([]byte(once), e); err == nil || !strings.Contains(err.Error(), "already") {
 			t.Errorf("the second add of %v gave %v", e.Path, err)
 		}
 	}
@@ -235,5 +233,5 @@ func TestJSONKeepsInput(t *testing.T) {
 	if _, _, err := jsonAdd(src, jsonStop); err != nil || !slices.Equal(src, kept) {
 		t.Errorf("the input became %q, error %v", src, err)
 	}
-	jsonMustRemove(t, out, jsonStop, parents, string(src), true)
+	jsonMustRemove(t, out, jsonStop, parents, string(src))
 }
