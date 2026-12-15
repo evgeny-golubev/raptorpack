@@ -1,0 +1,54 @@
+// Package cli holds raptorpack's commands, one file each.
+package cli
+
+import (
+	"fmt"
+	"io"
+)
+
+// version gets the commit from the Makefile.
+var version = "2.0.0-dev"
+
+type command struct {
+	name    string
+	summary string
+	run     func(args []string, stdin io.Reader, stdout, stderr io.Writer) int
+}
+
+func commands() []command {
+	return []command{
+		{"help", "Show this list", runHelp},
+		{"version", "Show the version", runVersion},
+	}
+}
+
+// Main runs the command that args names and returns the exit code.
+func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		return runHelp(nil, stdin, stdout, stderr)
+	}
+	for _, c := range commands() {
+		if c.name == args[0] {
+			return c.run(args[1:], stdin, stdout, stderr)
+		}
+	}
+	printf(stderr, "raptorpack: unknown command %q, see raptorpack help\n", args[0])
+	return 2
+}
+
+func runHelp(_ []string, _ io.Reader, stdout, _ io.Writer) int {
+	printf(stdout, "Usage: raptorpack <command> [arguments]\n\nCommands:\n")
+	for _, c := range commands() {
+		printf(stdout, "  %-10s %s\n", c.name, c.summary)
+	}
+	return 0
+}
+
+func runVersion(_ []string, _ io.Reader, stdout, _ io.Writer) int {
+	printf(stdout, "raptorpack %s\n", version)
+	return 0
+}
+
+func printf(w io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(w, format, args...)
+}

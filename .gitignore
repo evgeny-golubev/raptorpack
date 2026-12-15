@@ -1,5 +1,8 @@
 .DS_Store
-settings.json
+/bin/
+/rex-sidecar/settings.json
+/rex-crab-pond/settings.json
+/rex-resume/settings.json
 tasks_state.json
 reminders_state.json
 *.tmp

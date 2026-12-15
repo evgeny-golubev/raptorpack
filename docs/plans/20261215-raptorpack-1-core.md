@@ -18,7 +18,7 @@
 - The Rex client was tried by hand against the real server before this plan (see "Talking to Rex" in the design), so no task waits for a live check.
 - `internal/setup` is one list of items that all install commands share.
 - In this stage the hooks deliver a text that the hidden command `raptorpack hook-test` puts in. Stage 4 replaces where the text comes from, not the hooks.
-- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+- **Base commit:** `57f8beac82f572843b3ad06bc2225a6cd1f7f908`. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
 ## Testing
 
@@ -48,12 +48,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] create the module; `make build` (`bin/raptorpack`, version `2.0.0-dev` plus the commit until stage 7), `make check`, `make check-isolated`; ignore `bin/`, and limit the `settings.json` pattern in `.gitignore` to the Lua folders that write one
-- [ ] `cli.Main(args, stdin, stdout, stderr) int` with a command table, `help` and `version`; an unknown command exits 2
-- [ ] `paths`: every location in the design's Files table, honouring `RAPTORPACK_HOME` for our own folders only
-- [ ] `testenv.Isolate(t)` as in the design; it also clears `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `OPENCODE_DB`, `XDG_*`, `CLAUDE_CODE_*`, `OSC7577_TOKEN` and `ANTIGRAVITY_ROOT_CONVERSATION_ID`
-- [ ] write tests for the command table and for paths with and without `RAPTORPACK_HOME`
-- [ ] run `make check` - must pass
+- [x] create the module; `make build` (`bin/raptorpack`, version `2.0.0-dev` plus the commit until stage 7), `make check`, `make check-isolated`; ignore `bin/`, and limit the `settings.json` pattern in `.gitignore` to the Lua folders that write one
+- [x] `cli.Main(args, stdin, stdout, stderr) int` with a command table, `help` and `version`; an unknown command exits 2
+- [x] `paths`: every location in the design's Files table, honouring `RAPTORPACK_HOME` for our own folders only
+- [x] `testenv.Isolate(t)` as in the design; it also clears `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `OPENCODE_DB`, `XDG_*`, `CLAUDE_CODE_*`, `OSC7577_TOKEN` and `ANTIGRAVITY_ROOT_CONVERSATION_ID`
+- [x] write tests for the command table and for paths with and without `RAPTORPACK_HOME`
+- [x] run `make check` - must pass
 
 ### Task 2: Settings file
 
