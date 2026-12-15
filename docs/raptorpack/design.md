@@ -334,7 +334,9 @@ works:
 
 Known limits: `asyncRewake` needs Claude Code 2.1.69. agent-hub saw Claude stop
 waking after 8 such exits in a row, and `/restart` leave a waiter that nobody
-reads. Codex hooks must be trusted in `/hooks`. OpenCode isn't installed on the
+reads. Codex hooks must be trusted in `/hooks`. Codex may run hooks from its shared
+`codex app-server`, outside every pane; those find no pane and deliver nothing, so
+the live check decides between hooks and doorbell. OpenCode isn't installed on the
 development Mac.
 
 **Once, and what that means.** A text belongs to an agent process (block ID, PID
@@ -352,12 +354,13 @@ at most 24,000 in all. A longer one is cut, and says so with the command that
 prints the whole: `raptorpack read --request 42`.
 
 **Subagents.** A hook call made by a subagent is ignored, or it would take its
-parent's messages: Claude and Codex send `agent_id` or `agent_type`, and agy sets
+parent's messages: Claude sends `agent_id` (its `agent_type` is also set for
+`claude --agent`), Codex `agent_id` or `agent_type`, and agy sets
 `ANTIGRAVITY_ROOT_CONVERSATION_ID` to another conversation. Hooks do nothing
 without `$REX_BLOCK`.
 
 **Time limits.** Every hook gives up on the daemon after 2 seconds and then exits
-0 with the agent's empty answer. Only the Claude waiter stays longer, up to its
+0 without output. Only the Claude waiter stays longer, up to its
 hook `timeout`, which the installed entry sets to 24 hours; the next `Stop` arms
 a new one.
 

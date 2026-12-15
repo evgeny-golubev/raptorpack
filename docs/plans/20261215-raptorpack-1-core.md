@@ -275,11 +275,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] `raptorpack hook <agent> <event>`: reads the agent's JSON, ignores subagents and panes without `$REX_BLOCK`, claims, prints the design's format for that agent and event, confirms; 2 s for the daemon, always fail-open
-- [ ] `hook pi` and `hook opencode` print `{"id":…,"text":…}` and don't confirm; the plugin file confirms with `hook <agent> done <id>` once its host took the text
-- [ ] `hook claude wait`: prints to stderr and exits 2 when a text comes; reconnects when the daemon restarts, and ends with a silent exit 0 when its Claude process is gone or its time is up; none for `claude -p`
-- [ ] write tests for every agent and event, subagents, a stopped daemon, a text over the limit, a daemon restart while waiting, and a dead parent
-- [ ] run `make check` - must pass
+- [x] `raptorpack hook <agent> <event>`: reads the agent's JSON, ignores subagents and panes without `$REX_BLOCK`, claims, prints the design's format for that agent and event, confirms; 2 s for the daemon, always fail-open
+- [x] `hook pi` and `hook opencode` print `{"id":…,"text":…}` and don't confirm; the plugin file confirms with `hook <agent> done <id>` once its host took the text
+- [x] `hook claude wait`: prints to stderr and exits 2 when a text comes; reconnects when the daemon restarts, and ends with a silent exit 0 when its Claude process is gone or its time is up; none for `claude -p`
+- [x] write tests for every agent and event, subagents, a stopped daemon, a text over the limit, a daemon restart while waiting, and a dead parent
+- [x] run `make check` - must pass
 
 ### Task 15: Hook items for Claude, Codex and agy
 

@@ -1,0 +1,227 @@
+// Package hook is what the agents' own hooks run: it passes on a text that
+// waits for their agent. It must never disturb the agent, so without a text,
+// and with any error, it ends with exit code 0 and no output.
+package hook
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+var errNoAgent = errors.New("the hook wasn't called by its agent")
+
+type Hook struct {
+	version string
+	socket  string
+	stdin   io.Reader
+	stdout  io.Writer
+	stderr  io.Writer
+
+	listing    func(context.Context) (string, error) // every process, as ps prints it
+	limit      time.Duration                         // for all but the waiting
+	waitLimit  time.Duration
+	retry      time.Duration
+	aliveCheck time.Duration
+}
+
+func New(version, socket string, stdin io.Reader, stdout, stderr io.Writer) *Hook {
+	return &Hook{
+		version: version, socket: socket, stdin: stdin, stdout: stdout, stderr: stderr,
+		listing:    processes,
+		limit:      2 * time.Second,
+		waitLimit:  24*time.Hour - time.Minute, // just under the installed hook's timeout
+		retry:      time.Second,
+		aliveCheck: 5 * time.Second,
+	}
+}
+
+// Run is `raptorpack hook` with its arguments, and returns the exit code. Only a
+// text for `claude wait` gives another one than 0.
+func (h *Hook) Run(ctx context.Context, args []string) (code int) {
+	// A panic would exit with 2, which agents take as a decision.
+	defer func() {
+		if recover() != nil {
+			code = 0
+		}
+	}()
+	if len(args) == 0 {
+		return 0
+	}
+	limited, cancel := context.WithTimeout(ctx, h.limit)
+	defer cancel()
+	kind, block := agent.Kind(args[0]), os.Getenv("REX_BLOCK")
+
+	if kind == agent.Pi || kind == agent.OpenCode {
+		switch {
+		case block == "":
+		case len(args) == 1:
+			h.pass(limited, block, kind, "poll", forPlugin)
+		case len(args) == 3 && args[1] == "done":
+			h.confirm(limited, block, args[2])
+		}
+		return 0
+	}
+
+	// Read even when it isn't needed: Claude shows an error when a hook ends
+	// before it took all its input.
+	in, err := h.input(limited)
+	if err != nil || block == "" || len(args) != 2 || in.ignored(kind) {
+		return 0
+	}
+	if kind == agent.Claude && args[1] == "wait" {
+		return h.wait(ctx, block)
+	}
+	if format := formats[kind][args[1]]; format != nil {
+		h.pass(limited, block, kind, args[1], format)
+	}
+	return 0
+}
+
+type input struct {
+	AgentID           string `json:"agent_id"`
+	AgentType         string `json:"agent_type"`
+	ConversationID    string `json:"conversationId"`
+	TerminationReason string `json:"terminationReason"`
+}
+
+func (h *Hook) input(ctx context.Context) (input, error) {
+	var in input
+	read := make(chan error, 1)
+	go func() {
+		data, err := io.ReadAll(h.stdin)
+		if err == nil {
+			err = json.Unmarshal(data, &in)
+		}
+		read <- err
+	}()
+	select {
+	case err := <-read:
+		return in, err
+	case <-ctx.Done():
+		return input{}, ctx.Err()
+	}
+}
+
+// ignored tells whether a subagent called, which would take its parent's text,
+// or whether agy stopped for another reason than being done: a text must not
+// continue what the user cancelled.
+func (in input) ignored(kind agent.Kind) bool {
+	switch kind {
+	case agent.Claude:
+		// The main agent of `claude --agent` has an agent_type too.
+		return in.AgentID != ""
+	case agent.Codex:
+		return in.AgentID != "" || in.AgentType != ""
+	case agent.Agy:
+		root := os.Getenv("ANTIGRAVITY_ROOT_CONVERSATION_ID")
+		return root != "" && root != in.ConversationID ||
+			in.TerminationReason != "" && in.TerminationReason != "NO_TOOL_CALL"
+	}
+	return false
+}
+
+// pass claims a text, prints it and confirms. A plugin confirms by itself.
+func (h *Hook) pass(ctx context.Context, block string, kind agent.Kind, event string, format format) {
+	c, err := h.dial(ctx, block)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	call, _, err := h.caller(ctx, kind, event)
+	if err != nil {
+		return
+	}
+	var got wire.HookText
+	if c.Call(ctx, wire.MethodHookClaim, call, &got) != nil || got.Claim == "" {
+		return
+	}
+	out, err := json.Marshal(format(got.Claim, frame(got)))
+	if err != nil {
+		return
+	}
+	if _, err := h.stdout.Write(append(out, '\n')); err != nil || kind == agent.Pi || kind == agent.OpenCode {
+		return
+	}
+	_ = c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.Claim}, nil)
+}
+
+func (h *Hook) confirm(ctx context.Context, block, claim string) {
+	c, err := h.dial(ctx, block)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	_ = c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: claim}, nil)
+}
+
+func (h *Hook) dial(ctx context.Context, block string) (*wire.Client, error) {
+	return wire.Dial(ctx, h.socket, wire.Hello{Version: h.version, Role: "hook", Block: block})
+}
+
+// caller finds the agent that runs this hook, with its arguments. It is the
+// nearest one above: another kind than the hook's means that an agent runs
+// another one's hooks.
+func (h *Hook) caller(ctx context.Context, kind agent.Kind, event string) (wire.HookCall, []string, error) {
+	out, err := h.listing(ctx)
+	if err != nil {
+		return wire.HookCall{}, nil, err
+	}
+	procs := parseProcesses(out)
+	var above []rex.Proc
+	for pid := os.Getppid(); len(above) < len(procs); {
+		p, ok := procs[pid]
+		if !ok {
+			break
+		}
+		above = append(above, rex.Proc{PID: pid, Argv0: p.args[0]})
+		pid = p.parent
+	}
+	id, _, err := agent.Detect(ctx, rex.Process{Ancestors: above}, func(_ context.Context, pid int) (int64, error) {
+		return procs[pid].started, nil
+	})
+	if err == nil && id.Kind != kind {
+		err = errNoAgent
+	}
+	return wire.HookCall{Agent: string(id.Kind), PID: id.PID, Started: id.Started, Event: event}, procs[id.PID].args, err
+}
+
+type process struct {
+	parent  int
+	started int64 // as agent.Started gives it
+	args    []string
+}
+
+func processes(ctx context.Context) (string, error) {
+	cmd := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "pid=,ppid=,lstart=,args=")
+	cmd.Env = []string{"LC_ALL=C", "TZ=UTC"}
+	out, err := cmd.Output()
+	return string(out), err
+}
+
+func parseProcesses(out string) map[int]process {
+	procs := map[int]process{}
+	for line := range strings.Lines(out) {
+		fields := strings.Fields(line)
+		if len(fields) < 8 {
+			continue
+		}
+		pid, err := strconv.Atoi(fields[0])
+		parent, parentErr := strconv.Atoi(fields[1])
+		started, startErr := time.Parse(time.ANSIC, strings.Join(fields[2:7], " "))
+		if errors.Join(err, parentErr, startErr) == nil {
+			procs[pid] = process{parent, started.Unix(), fields[7:]}
+		}
+	}
+	return procs
+}

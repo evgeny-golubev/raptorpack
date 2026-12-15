@@ -19,6 +19,7 @@ func commands() []command {
 	return []command{
 		{"daemon", "Run the daemon, --replace takes over; daemon stop ends it", runDaemon},
 		{"help", "Show this list", runHelp},
+		{"hook", "Called by the agents' own hooks", runHook},
 		{"status", "Show the daemon, Rex and the agents, --json for scripts", runStatus},
 		{"version", "Show the version", runVersion},
 	}
