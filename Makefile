@@ -1,7 +1,7 @@
 VERSION := 2.0.0-dev+$(shell git rev-parse --short HEAD)
 LDFLAGS := -X github.com/evgeny-golubev/raptorpack/internal/cli.version=$(VERSION)
 
-.PHONY: build check check-isolated check-live
+.PHONY: build check check-isolated check-live check-lua
 
 build:
 	go build -ldflags '$(LDFLAGS)' -o bin/raptorpack ./cmd/raptorpack
@@ -23,3 +23,7 @@ check-isolated:
 # Works in the real Rex, in a session it creates and destroys. Run by hand only.
 check-live:
 	go test -tags live -count=1 -timeout 2m -v -run '^TestLive$$' ./internal/rex
+
+# Runs in the real Rex, with every call faked. Run by hand only.
+check-lua:
+	rex do "$(CURDIR)/assets/rex/test.lua"

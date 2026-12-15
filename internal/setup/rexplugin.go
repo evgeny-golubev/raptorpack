@@ -1,0 +1,84 @@
+package setup
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/evgeny-golubev/raptorpack/assets"
+)
+
+// luaTokens finds the comments, strings and words of Lua code.
+var luaTokens = regexp.MustCompile(`(?s)` + strings.Join([]string{
+	`--\[\[.*?\]\]`, `--\[=\[.*?\]=\]`, `--\[==\[.*?\]==\]`, `--[^\n]*`,
+	`\[\[.*?\]\]`, `\[=\[.*?\]=\]`, `\[==\[.*?\]==\]`,
+	`"(?:\\.|[^"\\\n])*"`, `'(?:\\.|[^'\\\n])*'`,
+	`[A-Za-z_]\w*`,
+}, "|"))
+
+// The other 1.x extensions define no names that raptorpack.lua does.
+var v1Extension = regexp.MustCompile(`rex-(sidecar|flow|hub)\b`)
+
+func rexPlugin(env Env) Item {
+	it := Item{ID: "rex-plugin", Title: "Rex plugin", Note: "Run `rex config reload`."}
+
+	// State and Plan read the file again, and report the error.
+	init, _, _ := look(env.Paths.Home, env.Paths.RexInit())
+	theirs, _ := RemoveBlock(init.Data, "--")
+	usesV1, returns := luaScan(theirs)
+	if returns && len(theirs) == len(init.Data) {
+		// Without changes, so that a half-installed item isn't completed either.
+		it.unavailable = func() string {
+			return env.Paths.RexInit() + " ends with a top-level `return`, and Lua allows nothing after it. Remove that `return`, then run setup again"
+		}
+		return it
+	}
+
+	options := "bin = " + luaString(env.Binary)
+	if !usesV1 {
+		options += ", v1_actions = true"
+	}
+	it.changes = []change{
+		wholeFile(env.Paths.RexPlugin(), assets.RexPlugin),
+		markedBlock(env.Paths.RexInit(), "--", `require("raptorpack").setup{ `+options+` }`),
+	}
+	return it
+}
+
+// luaScan tells whether the code loads a 1.x extension whose actions ours
+// would replace, and whether it has a return outside any function or block.
+func luaScan(code []byte) (usesV1, returns bool) {
+	depth := 0
+	for _, token := range luaTokens.FindAllString(string(code), -1) {
+		switch token {
+		case "function", "do", "if", "repeat":
+			depth++
+		case "end", "until":
+			depth--
+		case "return":
+			returns = returns || depth <= 0
+		default:
+			usesV1 = usesV1 || !strings.HasPrefix(token, "--") && v1Extension.MatchString(token)
+		}
+	}
+	return usesV1, returns
+}
+
+// luaString quotes s for Lua 5.1, which doesn't know all escapes of %q.
+func luaString(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, c := range []byte(s) {
+		switch {
+		case c == '"' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c < ' ' || c == 0x7f:
+			fmt.Fprintf(&b, `\%03d`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}

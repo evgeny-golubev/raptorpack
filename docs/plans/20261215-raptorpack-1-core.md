@@ -236,11 +236,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4, Task 11
 
-- [ ] `raptorpack.lua`: `setup{ bin = … }` starts `raptorpack daemon` detached, once, on every config load; a running one makes it exit 0; a missing binary logs one line and leaves the rest of the config working
-- [ ] item `rex-plugin`: the file, and the marked block with `bin` at the end of `init.lua`, and `v1_actions = true` only when no 1.x `require` line is active
-- [ ] `assets/rex/test.lua` with a fake `rex`, run by `make check-lua` only
-- [ ] write Go tests for the item: a new `init.lua`, one with other plugins' blocks, a second run and removal
-- [ ] run `make check` - must pass
+- [x] `raptorpack.lua`: `setup{ bin = … }` starts `raptorpack daemon` detached, once, on every config load; a running one makes it exit 0; a missing binary logs one line and leaves the rest of the config working
+- [x] item `rex-plugin`: the file, and the marked block with `bin` at the end of `init.lua`, and `v1_actions = true` only when no 1.x `require` line is active
+- [x] `assets/rex/test.lua` with a fake `rex`, run by `make check-lua` only
+- [x] write Go tests for the item: a new `init.lua`, one with other plugins' blocks, a second run and removal
+- [x] run `make check` - must pass
 
 ### Task 13: Texts waiting for hooks
 
