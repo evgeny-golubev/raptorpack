@@ -21,7 +21,7 @@ import (
 
 type frame struct {
 	Type    string          `json:"type"`
-	ID      int             `json:"id"`
+	ID      string          `json:"id"`
 	Seq     uint64          `json:"seq"`
 	Payload json.RawMessage `json:"payload"`
 	Error   *rex.Error      `json:"error"`
@@ -31,7 +31,7 @@ type client struct {
 	t      *testing.T
 	ws     *websocket.Conn
 	id     string
-	lastID int
+	lastID string
 	events []rex.Event // not yet looked at
 }
 
@@ -106,7 +106,7 @@ func (c *client) next() *frame {
 
 func (c *client) send(method string, payload any) {
 	c.t.Helper()
-	c.lastID++
+	c.lastID += "x"
 	c.write(object{"type": "request", "id": c.lastID, "method": method, "payload": payload})
 }
 
@@ -119,7 +119,7 @@ func (c *client) call(method string, payload, out any) (uint64, string) {
 		f = c.next()
 	}
 	if f.ID != c.lastID {
-		c.t.Fatalf("answer to %d, want %d", f.ID, c.lastID)
+		c.t.Fatalf("answer to %s, want %s", f.ID, c.lastID)
 	}
 	if f.Error != nil {
 		return f.Seq, f.Error.Code
@@ -225,6 +225,15 @@ func TestBootstrap(t *testing.T) {
 	connect(t, s).must("session.bootstrap", object{"event_scope": "all"}, &got)
 	if got.SelectedSession == nil || got.SelectedSession.Session.SessionID != first || got.AttachedSessions != nil {
 		t.Errorf("without IDs the server picks one: %+v", got)
+	}
+}
+
+func TestNumberAsID(t *testing.T) {
+	testenv.Isolate(t)
+	c := connect(t, rextest.New(t))
+	c.write(object{"type": "request", "id": 1, "method": "server.status"})
+	if err := c.read(&frame{}); websocket.CloseStatus(err) != -1 || err == nil {
+		t.Errorf("got %v, want a dropped connection", err)
 	}
 }
 

@@ -39,7 +39,10 @@ type Server struct {
 	conns    []*conn
 	calls    []Call
 	before   map[string]func()
+	refusals map[refused]string
 }
+
+type refused struct{ method, id string }
 
 type pane struct {
 	process       rex.Process
@@ -79,10 +82,11 @@ func New(t testing.TB) *Server {
 		}
 	})
 	s := &Server{
-		Socket: filepath.Join(dir, "rex.sock"),
-		t:      t,
-		panes:  map[string]*pane{},
-		before: map[string]func(){},
+		Socket:   filepath.Join(dir, "rex.sock"),
+		t:        t,
+		panes:    map[string]*pane{},
+		before:   map[string]func(){},
+		refusals: map[refused]string{},
 	}
 	s.instance = s.newID("instance")
 
@@ -127,6 +131,14 @@ func (s *Server) BeforeAnswer(method string, f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.before[method] = f
+}
+
+// Refuse fails every call of a method about a session or pane with this code,
+// or about nothing with an empty id, until the code is empty.
+func (s *Server) Refuse(method, id, code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refusals[refused{method, id}] = code
 }
 
 // DropConnections cuts every connection without a goodbye.
@@ -298,11 +310,11 @@ func (s *Server) viewChanged(v *rex.View) {
 func (s *Server) serve(c *conn, data []byte) bool {
 	var req struct {
 		Type    string          `json:"type"`
-		ID      json.RawMessage `json:"id"`
+		ID      string          `json:"id"`
 		Method  string          `json:"method"`
 		Payload json.RawMessage `json:"payload"`
 	}
-	if json.Unmarshal(data, &req) != nil || req.Type != "request" || len(req.ID) == 0 {
+	if json.Unmarshal(data, &req) != nil || req.Type != "request" || req.ID == "" {
 		return false
 	}
 	s.mu.Lock()
@@ -373,6 +385,13 @@ func (s *Server) answer(c *conn, method string, payload json.RawMessage) (string
 	s.calls = append(s.calls, call)
 	if broken != nil {
 		return call.Method, nil, refuse(rex.CodeBadRequest, "%v", broken)
+	}
+	id := p.BlockID
+	if id == "" {
+		id = p.SessionID
+	}
+	if code := s.refusals[refused{call.Method, id}]; code != "" {
+		return call.Method, nil, refuse(code, "the test refuses %s", call.Method)
 	}
 	result, refusal := s.result(c, method, p)
 	return call.Method, result, refusal

@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -44,9 +45,11 @@ func TestLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	testenv.Isolate(t)
-	// Ctrl-C ends the steps, so that the session is still destroyed.
-	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt)
-	defer stop()
+	// These signals only end the steps, so that the session is still destroyed,
+	// and a second one doesn't end that. SIGPIPE comes when `go test` is gone.
+	signal.Ignore(syscall.SIGPIPE)
+	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	t.Cleanup(stop) // before destroy is added, so it runs after it
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 
@@ -59,10 +62,11 @@ func TestLive(t *testing.T) {
 	var version ServerVersion
 	l.call("server.version", nil, &version)
 	t.Logf("Rex %s", version.RexVersion)
-	l.call("session.bootstrap", object{"event_scope": "all", "attach_session_ids": []string{}}, nil)
+	l.bootstrap()
 
 	label := "raptorpack live test " + rand.Text()
-	t.Cleanup(func() { destroy(t, socket, label) }) // first, since a failed create may have worked
+	t.Logf("the session is %q", label)
+	t.Cleanup(func() { l.destroy(socket, label) }) // first, since a failed create may have worked
 	var created Session
 	l.call("session.create", object{"label": label}, &created)
 	if created.SessionID == "" {
@@ -95,7 +99,9 @@ func TestLive(t *testing.T) {
 func (l *trial) panes() {
 	l.Helper()
 	layout := object{"block": object{
-		"flavor": "com.superlogical.terminal.shell", "label": "raptorpack trial", "options": object{"command": []string{"/bin/sh"}},
+		"flavor": "com.superlogical.terminal.shell", "label": "raptorpack trial", "options": object{
+			"command": []string{"/usr/bin/env", "HISTFILE=/dev/null", "/bin/sh"}, // not the user's history
+		},
 	}}
 	bounds := []float64{0.1, 0.1, 0.8, 0.8}
 	type opened struct {
@@ -179,7 +185,9 @@ func (l *trial) reconnect(pane string) {
 	if _, err := l.client.Call(l.ctx, "session.view", l.in(nil), nil); !errors.As(err, &refusal) || refusal.Code != CodeConflict {
 		l.Errorf("session.view on a new connection: %v, want a conflict", err)
 	}
-	l.call("session.bootstrap", object{"event_scope": "all", "attach_session_ids": []string{}}, nil)
+	if !slices.ContainsFunc(l.bootstrap(), func(s Session) bool { return s.SessionID == l.session }) {
+		l.Error("attach_all.sessions in session.bootstrap doesn't have our session")
+	}
 	_, err := l.client.Block(l.ctx, l.session, pane, "process", nil, nil)
 	l.Logf("GUESS a pane's method after bootstrap with scope all, without attach: %v (the fake: conflict)", err)
 	if err == nil {
@@ -190,6 +198,17 @@ func (l *trial) reconnect(pane string) {
 	l.call("session.attach", l.in(nil), nil)
 	l.run(pane, `printf '\033]7501;state=done\033\\'`)
 	l.look("program_status_changed", pane)
+}
+
+// bootstrap gives the sessions of the user too, so they may not be printed.
+func (l *trial) bootstrap() []Session {
+	l.Helper()
+	var b Bootstrap
+	l.call("session.bootstrap", object{"event_scope": "all", "attach_session_ids": []string{}}, &b)
+	if b.ServerStatus.InstanceID == "" {
+		l.Error("session.bootstrap has no server_status.instance_id")
+	}
+	return b.AttachAll.Sessions
 }
 
 func (l *trial) report() {
@@ -325,31 +344,41 @@ func (l *trial) find(ctx context.Context, name, pane string) (Event, bool) {
 }
 
 // destroy has its own connection and time, so it works whatever went wrong.
-func destroy(t *testing.T, socket, label string) {
+func (l *trial) destroy(socket, label string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	failed := func(err error) {
-		t.Errorf("close the session %q by hand: %v", label, err)
+	if err := destroy(ctx, socket, l.session, label); err != nil {
+		l.Errorf("close the session %q by hand if it's still there: %v", label, err)
 	}
+}
+
+// destroy finds the session by its label only when the create gave no ID.
+func destroy(ctx context.Context, socket, session, label string) error {
 	c, err := Dial(ctx, socket)
 	if err != nil {
-		failed(err)
-		return
+		return err
 	}
 	defer c.Close()
-	var list struct{ Sessions []Session }
-	if _, err := c.Call(ctx, "session.list", nil, &list); err != nil {
-		failed(err)
-		return
-	}
-	for _, s := range list.Sessions {
-		if s.Label != label {
-			continue
+	if session == "" {
+		var list struct{ Sessions []Session }
+		if _, err := c.Call(ctx, "session.list", nil, &list); err != nil {
+			return err
 		}
-		if _, err := c.Call(ctx, "session.attach", object{"session_id": s.SessionID}, nil); err != nil {
-			failed(err)
-		} else if _, err := c.Call(ctx, "session.destroy", object{"session_id": s.SessionID}, nil); err != nil {
-			failed(err)
+		i := slices.IndexFunc(list.Sessions, func(s Session) bool { return s.Label == label })
+		if i < 0 {
+			return errors.New("no session has this label")
+		}
+		session = list.Sessions[i].SessionID
+	}
+	for _, method := range []string{"session.attach", "session.destroy"} {
+		_, err := c.Call(ctx, method, object{"session_id": session}, nil)
+		var refusal *Error
+		if errors.As(err, &refusal) && (refusal.Code == CodeSessionNotFound || refusal.Code == CodeNotFound) {
+			return nil // the steps have destroyed it
+		}
+		if err != nil {
+			return err
 		}
 	}
+	return nil
 }

@@ -235,6 +235,18 @@ func TestRefused(t *testing.T) {
 	refuse("welcome", serve(t, answer(`{"type":"welcome","client":{"reconnect_token":"secret`)))
 }
 
+func TestSilentServer(t *testing.T) {
+	ctx := setup(t)
+	rex.TuneHandshake(t, 20*time.Millisecond)
+	socket := serve(t, func(_ int, ws *websocket.Conn) {
+		_, _ = hear(ws)
+		_, _ = hear(ws)
+	})
+	if _, err := rex.Dial(ctx, socket); !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestMessageLimit(t *testing.T) {
 	ctx := setup(t)
 	socket := serve(t, func(n int, ws *websocket.Conn) {
@@ -355,21 +367,21 @@ func TestSlowReceiver(t *testing.T) {
 	for i := range 50 {
 		s.SetTitle(pane, fmt.Sprint(i))
 	}
-	for i := 0; ; i++ {
-		e := next(ctx, t, c)
-		if e.Type == rex.EventLost {
-			// One more than the limit is already on its way to the receiver.
-			if i < 10 || i > 11 {
-				t.Errorf("%d events before the end", i)
-			}
-			break
+	for len(c.Events()) < 11 { // the limit, and the loss
+		if ctx.Err() != nil {
+			t.Fatalf("%d events wait", len(c.Events()))
 		}
-		if want := fmt.Sprintf(`{"title":"%d"}`, i); string(e.Payload) != want {
+		time.Sleep(time.Millisecond)
+	}
+	for i := range 10 {
+		if e, want := next(ctx, t, c), fmt.Sprintf(`{"title":"%d"}`, i); string(e.Payload) != want {
 			t.Fatalf("got %+v, want %s", e, want)
 		}
 	}
-	if e := next(ctx, t, c); e.Type != rex.EventReconnected {
-		t.Errorf("got %+v", e)
+	for _, want := range []string{rex.EventLost, rex.EventReconnected} {
+		if e := next(ctx, t, c); e.Type != want {
+			t.Errorf("got %+v, want %s", e, want)
+		}
 	}
 	bootstrap(ctx, t, c)
 	s.SetTitle(pane, "new")

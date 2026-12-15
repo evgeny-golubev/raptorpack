@@ -15,18 +15,18 @@ import (
 )
 
 const (
-	protocol         = "rex.control.v1"
-	apiRevision      = 37
-	defaultLimit     = 1 << 20
-	handshakeTimeout = 5 * time.Second
-	writeTimeout     = 5 * time.Second
+	protocol     = "rex.control.v1"
+	apiRevision  = 37
+	defaultLimit = 1 << 20
+	writeTimeout = 5 * time.Second
 )
 
 // Variables for the tests.
 var (
-	minRetry  = time.Second
-	maxRetry  = 30 * time.Second
-	maxEvents = 4096 // waiting for the receiver
+	minRetry         = time.Second
+	maxRetry         = 30 * time.Second
+	handshakeTimeout = 5 * time.Second
+	maxEvents        = 4096 // waiting for the receiver
 )
 
 // Client is the API over Rex Server's control connection.
@@ -35,12 +35,10 @@ type Client struct {
 	stop    context.CancelFunc
 	running sync.WaitGroup
 	events  chan Event
-	wake    chan struct{}
 
-	mu      sync.Mutex
-	link    *link // nil without a connection
-	err     error // why there is none
-	waiting []Event
+	mu   sync.Mutex
+	link *link // nil without a connection
+	err  error // why there is none
 }
 
 var _ API = (*Client)(nil)
@@ -53,9 +51,9 @@ func Dial(ctx context.Context, socket string) (*Client, error) {
 		return nil, err
 	}
 	running, stop := context.WithCancel(context.Background())
-	c := &Client{socket: socket, stop: stop, events: make(chan Event), wake: make(chan struct{}, 1), link: l}
+	// With room for EventLost and EventReconnected after a full queue.
+	c := &Client{socket: socket, stop: stop, events: make(chan Event, maxEvents+2), link: l}
 	c.running.Go(func() { c.run(running, l) })
-	c.running.Go(func() { c.deliver(running) })
 	return c, nil
 }
 
@@ -97,7 +95,8 @@ func (c *Client) Block(ctx context.Context, session, block, method string, args,
 }
 
 func (c *Client) run(ctx context.Context, l *link) {
-	defer c.change(nil, net.ErrClosed, "")
+	defer close(c.events)
+	defer c.change(nil, net.ErrClosed)
 	retry := minRetry
 	for {
 		started := time.Now()
@@ -105,7 +104,8 @@ func (c *Client) run(ctx context.Context, l *link) {
 		if ctx.Err() != nil {
 			return
 		}
-		c.change(nil, err, EventLost)
+		c.change(nil, err)
+		c.announce(ctx, EventLost)
 		// Not after every connection, or one that always breaks at once would
 		// be tried every second.
 		if time.Since(started) > maxRetry {
@@ -118,74 +118,37 @@ func (c *Client) run(ctx context.Context, l *link) {
 			case <-time.After(retry):
 			}
 			if l, err = connect(ctx, c.socket); err != nil {
-				c.change(nil, err, "")
+				c.change(nil, err)
 			}
 		}
-		c.change(l, nil, EventReconnected)
+		c.change(l, nil)
+		c.announce(ctx, EventReconnected)
 	}
 }
 
-// change announces the new state in the same step, so the receiver of
-// EventReconnected can make calls.
-func (c *Client) change(l *link, err error, event string) {
+func (c *Client) change(l *link, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.link, c.err = l, err
-	if event != "" {
-		c.add(Event{Type: event})
+}
+
+// announce comes after change, so the receiver of EventReconnected can make
+// calls.
+func (c *Client) announce(ctx context.Context, event string) {
+	select {
+	case c.events <- Event{Type: event}:
+	case <-ctx.Done():
 	}
 }
 
 // push never waits for the receiver: that would also hold up the answers, and
 // a receiver that makes a call would never get its own.
 func (c *Client) push(e Event) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.waiting) >= maxEvents {
+	if len(c.events) >= cap(c.events)-2 {
 		return errors.New("too many Rex events wait to be handled")
 	}
-	c.add(e)
+	c.events <- e
 	return nil
-}
-
-func (c *Client) add(e Event) {
-	c.waiting = append(c.waiting, e)
-	select {
-	case c.wake <- struct{}{}:
-	default:
-	}
-}
-
-func (c *Client) next() (Event, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.waiting) == 0 {
-		return Event{}, false
-	}
-	e := c.waiting[0]
-	c.waiting[0] = Event{}
-	c.waiting = c.waiting[1:]
-	return e, true
-}
-
-func (c *Client) deliver(ctx context.Context) {
-	defer close(c.events)
-	for {
-		e, ok := c.next()
-		if !ok {
-			select {
-			case <-c.wake:
-				continue
-			case <-ctx.Done():
-				return
-			}
-		}
-		select {
-		case c.events <- e:
-		case <-ctx.Done():
-			return
-		}
-	}
 }
 
 // link is one connection. ctx ends with it, and its cause says why.
@@ -193,7 +156,6 @@ type link struct {
 	ws       *websocket.Conn
 	limit    int
 	revision int
-	requests chan []byte
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
 
@@ -234,10 +196,7 @@ func connect(ctx context.Context, socket string) (*link, error) {
 		return nil, fmt.Errorf("connect to Rex: %w", err)
 	}
 	ws.SetReadLimit(int64(limit))
-	l := &link{
-		ws: ws, limit: limit, revision: revision,
-		requests: make(chan []byte), calls: map[string]chan<- response{},
-	}
+	l := &link{ws: ws, limit: limit, revision: revision, calls: map[string]chan<- response{}}
 	l.ctx, l.cancel = context.WithCancelCause(context.Background())
 	return l, nil
 }
@@ -277,10 +236,7 @@ func handshake(ctx context.Context, ws *websocket.Conn) (limit, revision int, er
 // serve returns when the connection has ended, with the reason.
 func (l *link) serve(ctx context.Context, push func(Event) error) error {
 	defer context.AfterFunc(ctx, func() { l.end(net.ErrClosed) })()
-	var writer sync.WaitGroup
-	writer.Go(l.write)
 	l.end(l.read(push))
-	writer.Wait()
 	return context.Cause(l.ctx)
 }
 
@@ -328,25 +284,6 @@ func (l *link) read(push func(Event) error) error {
 	}
 }
 
-// write has its own time limit, since the library closes the connection when
-// the context of a write ends.
-func (l *link) write() {
-	for {
-		select {
-		case <-l.ctx.Done():
-			return
-		case data := <-l.requests:
-			ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
-			err := l.ws.Write(ctx, websocket.MessageText, data)
-			cancel()
-			if err != nil {
-				l.end(err)
-				return
-			}
-		}
-	}
-}
-
 func (l *link) call(ctx context.Context, method string, payload, out any) (uint64, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -374,11 +311,11 @@ func (l *link) call(ctx context.Context, method string, payload, out any) (uint6
 		// Rex would close the connection, and fail every other call with it.
 		return 0, fmt.Errorf("%s: the request has %d bytes and Rex takes %d", method, len(data), l.limit)
 	}
-	select {
-	case l.requests <- data:
-	case <-ctx.Done():
-		return 0, ctx.Err()
-	case <-l.ctx.Done():
+	// Not ctx, since the library closes the connection when a write's context ends.
+	writing, cancel := context.WithTimeout(context.Background(), writeTimeout)
+	defer cancel()
+	if err := l.ws.Write(writing, websocket.MessageText, data); err != nil {
+		l.cancel(err)
 		return 0, l.lost()
 	}
 	var r response

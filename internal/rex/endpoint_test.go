@@ -17,6 +17,12 @@ func Tune(t *testing.T, retry time.Duration, events int) {
 	minRetry, maxRetry, maxEvents = retry, 4*retry, events
 }
 
+func TuneHandshake(t *testing.T, limit time.Duration) {
+	old := handshakeTimeout
+	t.Cleanup(func() { handshakeTimeout = old })
+	handshakeTimeout = limit
+}
+
 func TestEndpoint(t *testing.T) {
 	testenv.Isolate(t)
 	home := t.TempDir()

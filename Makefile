@@ -8,6 +8,7 @@ build:
 
 check:
 	go vet ./...
+	go vet -tags live ./internal/rex
 	golangci-lint run
 	go test ./...
 	@if command -v node >/dev/null; then node --test assets/hooks/hooks.test.mjs; \
@@ -24,7 +25,7 @@ check-isolated:
 
 # Works in the real Rex, in a session it creates and destroys. Run by hand only.
 check-live:
-	go test -tags live -count=1 -timeout 2m -v -run '^TestLive$$' ./internal/rex
+	go test -tags live -count=1 -timeout 3m -v -run '^TestLive$$' ./internal/rex
 
 # Runs in the real Rex, with every call faked. Run by hand only.
 check-lua:
