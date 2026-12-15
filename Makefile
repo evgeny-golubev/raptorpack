@@ -1,7 +1,7 @@
 VERSION := 2.0.0-dev+$(shell git rev-parse --short HEAD)
 LDFLAGS := -X github.com/evgeny-golubev/raptorpack/internal/cli.version=$(VERSION)
 
-.PHONY: build check check-isolated
+.PHONY: build check check-isolated check-live
 
 build:
 	go build -ldflags '$(LDFLAGS)' -o bin/raptorpack ./cmd/raptorpack
@@ -19,3 +19,7 @@ check-isolated:
 	GOLANGCI_LINT_CACHE="$$(golangci-lint cache status | sed -n 's/^Dir: //p')" \
 	GOFLAGS=-count=1 REX_SERVER=unix:///nonexistent/rex.sock HOME=/var/root \
 	$(MAKE) check
+
+# Works in the real Rex, in a session it creates and destroys. Run by hand only.
+check-live:
+	go test -tags live -count=1 -timeout 2m -v -run '^TestLive$$' ./internal/rex

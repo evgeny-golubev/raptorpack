@@ -102,12 +102,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3
 
-- [ ] `Dial(ctx, endpoint)`: handshake, hello, welcome, message size limit, pings, request matching; the reconnect token is never logged or put in an error
-- [ ] reconnect with a delay of 1 to 30 s; calls in flight fail with a typed error, and subscribers are told to start again from `bootstrap`
-- [ ] `Endpoint(env, home)`: `unix://` with percent-encoding, else the default socket; refuses the real socket when `testing.Testing()` is true, except in a build with the tag `live`
-- [ ] `live_test.go` behind the build tag `live`, so an inherited variable can't start it: repeats the design's trial in a session it creates and destroys, and a reconnect; `make check-live` runs it
-- [ ] write tests for a refused protocol, an error answer, events during a call, a message over the limit, a reconnect and the endpoint rules
-- [ ] run `make check` - must pass
+- [x] `Dial(ctx, endpoint)`: handshake, hello, welcome, message size limit, pings, request matching; the reconnect token is never logged or put in an error
+- [x] reconnect with a delay of 1 to 30 s; calls in flight fail with a typed error, and subscribers are told to start again from `bootstrap`
+- [x] `Endpoint(env, home)`: `unix://` with percent-encoding, else the default socket; refuses the real socket when `testing.Testing()` is true, except in a build with the tag `live`
+- [x] `live_test.go` behind the build tag `live`, so an inherited variable can't start it: repeats the design's trial in a session it creates and destroys, and a reconnect; `make check-live` runs it
+- [x] write tests for a refused protocol, an error answer, events during a call, a message over the limit, a reconnect and the endpoint rules
+- [x] run `make check` - must pass
 
 ### Task 5: Messages between the daemon and its clients
 
