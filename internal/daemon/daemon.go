@@ -100,6 +100,9 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 // Stop stops the running daemon, of any version, and waits until it has ended.
 func Stop(ctx context.Context, p paths.Paths) error {
 	err := secureFolder(p.State)
+	if err == nil {
+		_, err = os.Lstat(p.Lock())
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -206,8 +209,10 @@ func askToStop(ctx context.Context, socket string) error {
 // listen replaces a socket that a killed daemon left. Only the one with the
 // lock may call it.
 func listen(socket string) (net.Listener, error) {
-	if err := os.Remove(socket); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+	if info, err := os.Lstat(socket); err == nil && info.Mode().Type() == fs.ModeSocket {
+		if err := os.Remove(socket); err != nil {
+			return nil, err
+		}
 	}
 	listener, err := net.Listen("unix", socket)
 	if err != nil {

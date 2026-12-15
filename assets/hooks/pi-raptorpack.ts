@@ -14,13 +14,15 @@ export default function (pi) {
 	if (!process.env.REX_BLOCK) return;
 	let timer, checking = false, working = false, compactingUntil = 0;
 
+	// Pi loses a message that comes while it compacts.
+	const ready = () => timer && Date.now() >= compactingUntil;
+
 	async function check() {
-		if (checking) return;
+		if (checking || !ready()) return;
 		checking = true;
 		try {
 			const text = JSON.parse((await hook()) || "null");
-			// Pi loses a message that comes while it compacts.
-			if (text && timer && Date.now() >= compactingUntil) {
+			if (text && ready()) {
 				// Pi ignores deliverAs when idle. Without it, a text that meets a turn
 				// just starting fails where we can't see it.
 				pi.sendUserMessage(text.text, { deliverAs: "steer" });

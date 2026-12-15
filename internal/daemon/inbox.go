@@ -33,7 +33,7 @@ type process struct {
 
 type box struct {
 	texts     []*text
-	waiter    chan struct{} // the newest one's, with room for one wake-up
+	waiter    chan struct{} // of the open wait, with room for one wake-up
 	hookEvent string
 	hookAt    time.Time
 }
@@ -84,7 +84,11 @@ func (in *inbox) handle(s *server, status func() wire.Status) {
 		if json.Unmarshal(params, &p) != nil || p.Block == "" || p.Text == "" {
 			return nil, &wire.Error{Code: "bad_params", Message: "a pane and a text are needed"}
 		}
-		agents := status().Agents
+		now := status()
+		if !now.Rex.Connected { // the agent may have ended since
+			return nil, &wire.Error{Code: "no_agent", Message: "the daemon isn't connected to Rex"}
+		}
+		agents := now.Agents
 		i := slices.IndexFunc(agents, func(a wire.AgentPane) bool { return a.BlockID == p.Block })
 		if i < 0 {
 			return nil, &wire.Error{Code: "no_agent", Message: "no agent runs in pane " + p.Block}
@@ -131,11 +135,16 @@ func (in *inbox) add(who process, content string) {
 	wake(b.waiter)
 }
 
-// claim gives the oldest free text, or no claim without one.
+// claim gives the oldest free text, or no claim without one. While a wait is
+// open the texts are for that one.
 func (in *inbox) claim(who process, event string) wire.HookText {
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	got, _ := in.called(who, event).claim(in.limit)
+	b := in.called(who, event)
+	if b.waiter != nil {
+		return wire.HookText{}
+	}
+	got, _ := b.claim(in.limit)
 	return got
 }
 
@@ -147,6 +156,13 @@ func (in *inbox) wait(ctx context.Context, who process, event string) (wire.Hook
 	wake(b.waiter)
 	b.waiter = me
 	in.mu.Unlock()
+	defer func() {
+		in.mu.Lock()
+		defer in.mu.Unlock()
+		if b.waiter == me {
+			b.waiter = nil
+		}
+	}()
 	for {
 		got, next, err := in.tryWait(ctx, b, me)
 		if err != nil || got.Claim != "" || got.Replaced {

@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"maps"
@@ -17,16 +16,28 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-const rexCallTimeout = 5 * time.Second
+var (
+	// terminalMethods together tell all that is shown of a pane.
+	terminalMethods = []string{"process", "program_status", "title"}
+	// methodOf gives the one that an event is about.
+	methodOf = map[string]string{
+		"process_changed":        "process",
+		"program_status_changed": "program_status",
+		"program_status_removed": "program_status",
+		"title_changed":          "title",
+	}
+)
+
+var errNoHubAgent = errors.New("no agent under the Hub's wrapper yet")
 
 // model follows Rex. Only the goroutine of run touches the fields below shown.
 type model struct {
-	daemon   string // its version
-	log      *slog.Logger
-	changed  func() // called after status has the change
-	second   time.Duration
-	children func(context.Context, int) ([]rex.Proc, error)
-	started  func(context.Context, int) (int64, error)
+	daemon    string // its version
+	log       *slog.Logger
+	changed   func() // called after status has the change
+	second    time.Duration
+	limit     time.Duration // of one call to Rex
+	processes func(context.Context, int) (map[int]agent.Process, error)
 
 	mu    sync.Mutex
 	shown wire.Status
@@ -39,12 +50,7 @@ type model struct {
 	version   string
 	attached  map[string]bool // nil until this connection has its bootstrap
 	sessions  map[string]*session
-	lookups   uint64
-
-	background sync.WaitGroup
-	found      chan found
-	again      chan place
-	retry      <-chan time.Time
+	retry     <-chan time.Time
 }
 
 type session struct {
@@ -54,32 +60,26 @@ type session struct {
 }
 
 type pane struct {
-	seq     uint64 // events up to it are already in the fields below
+	seq     map[string]uint64 // by method: events up to it are already in the fields below
 	hub     bool
 	process rex.Process
 	records []rex.StatusRecord
 	title   string
 	agent   agent.Identity
 	folder  string
-	lookup  uint64 // the newest one; the answers of others are out of date
+
+	unknown map[string]error // what couldn't be found out
+	lookAt  time.Time        // when to read it again, or zero
+	delay   time.Duration    // before that look, or 0 when nothing is unknown
 }
 
 type place struct{ session, block string }
 
-type found struct {
-	place
-	lookup uint64
-	agent  agent.Identity
-	folder string
-	err    error
-}
-
 func newModel(version string, log *slog.Logger, changed func()) *model {
 	return &model{
-		daemon: version, log: log, changed: changed, second: time.Second,
-		children: agent.Children, started: agent.Started,
+		daemon: version, log: log, changed: changed,
+		second: time.Second, limit: 5 * time.Second, processes: agent.Processes,
 		shown: wire.Status{Version: version, Agents: []wire.AgentPane{}},
-		found: make(chan found), again: make(chan place),
 	}
 }
 
@@ -113,9 +113,6 @@ func (m *model) run(ctx context.Context, home string) {
 }
 
 func (m *model) follow(ctx context.Context, api rex.API) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer m.background.Wait()
-	defer cancel()
 	m.rex = api
 	m.rebuild(ctx)
 	for {
@@ -128,12 +125,8 @@ func (m *model) follow(ctx context.Context, api rex.API) {
 				return
 			}
 			m.apply(ctx, e)
-		case f := <-m.found:
-			m.use(f)
-		case at := <-m.again:
-			if p := m.pane(at); p != nil && m.attached != nil {
-				m.fail(ctx, m.readPane(ctx, at, p, false))
-			}
+		case <-m.nextLook():
+			m.fail(ctx, m.look(ctx))
 		case <-m.retry:
 			m.rebuild(ctx)
 		}
@@ -225,21 +218,24 @@ func (m *model) readSession(ctx context.Context, id string, missed bool) (*sessi
 	m.attached[id] = true
 
 	for _, b := range blocks(s.view) {
-		at := place{id, b.BlockID}
-		p, known := &pane{hub: agent.IsHub(b.Label)}, m.pane(at)
-		if known != nil {
-			*p = *known
-			p.hub = agent.IsHub(b.Label)
-		}
-		if known == nil || missed {
-			if err := m.readPane(ctx, at, p, missed); err != nil {
+		at, hub := place{id, b.BlockID}, agent.IsHub(b.Label)
+		p := m.pane(at)
+		switch {
+		case p == nil || missed:
+			// Read again soon: the shell of a pane opened with a command becomes
+			// the agent without a process_changed.
+			fresh := &pane{hub: hub, seq: map[string]uint64{}, unknown: map[string]error{}, lookAt: time.Now().Add(m.second)}
+			if p != nil {
+				fresh.process, fresh.agent, fresh.folder = p.process, p.agent, p.folder
+			}
+			p = fresh
+			if err := m.readPane(ctx, at, p, missed, terminalMethods...); err != nil {
 				return nil, err
 			}
-		} else if p.hub != known.hub {
-			m.setProcess(ctx, at, p, p.process, true)
-		}
-		if known == nil {
-			m.lookAgain(ctx, at)
+		case p.hub != hub:
+			p.hub = hub
+			m.setProcess(ctx, at, p, p.process, false)
+			m.lookLater(p)
 		}
 		s.panes[b.BlockID] = p
 	}
@@ -256,47 +252,100 @@ func blocks(v rex.View) []rex.Block {
 	return all
 }
 
-// lookAgain is for a pane opened with a command: its shell becomes the agent
-// without a process_changed.
-func (m *model) lookAgain(ctx context.Context, at place) {
-	m.background.Go(func() {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(m.second):
+// readPane leaves unknown what Rex can't tell, since that may be so for this
+// pane only. With missed, the same PID can be another run.
+func (m *model) readPane(ctx context.Context, at place, p *pane, missed bool, methods ...string) error {
+	for _, method := range methods {
+		var answer struct {
+			rex.Process
+			rex.ProgramStatus
+			Title string `json:"title"`
 		}
-		select {
-		case <-ctx.Done():
-		case m.again <- at:
-		}
-	})
-}
-
-// readPane leaves unknown what Rex doesn't have, as for a pane just closed.
-func (m *model) readPane(ctx context.Context, at place, p *pane, missed bool) error {
-	var process rex.Process
-	var status rex.ProgramStatus
-	var title titleChanged
-	var seqs []uint64
-	for _, part := range []struct {
-		method string
-		out    any
-	}{{"process", &process}, {"program_status", &status}, {"title", &title}} {
-		ctx, cancel := context.WithTimeout(ctx, rexCallTimeout)
-		seq, err := m.rex.Block(ctx, at.session, at.block, part.method, nil, part.out)
+		limited, cancel := context.WithTimeout(ctx, m.limit)
+		seq, err := m.rex.Block(limited, at.session, at.block, method, nil, &answer)
 		cancel()
-		if err != nil && !missing(err) {
+		if ctx.Err() != nil || errors.Is(err, rex.ErrDisconnected) {
 			return err
 		}
-		seqs = append(seqs, seq)
+		p.seq[method] = seq
+		if missing(err) {
+			err = nil
+		}
+		m.note(at, p, method, err)
+		switch method {
+		case "process":
+			m.setProcess(ctx, at, p, answer.Process, missed)
+		case "program_status":
+			p.records = answer.Records
+		case "title":
+			p.title = answer.Title
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			break // the others would take as long
+		}
 	}
-	p.seq, p.records, p.title = slices.Min(seqs), status.Records, title.Title
-	m.setProcess(ctx, at, p, process, missed)
+	m.lookLater(p)
+	return nil
+}
+
+func (m *model) note(at place, p *pane, what string, err error) {
+	if err == nil {
+		delete(p.unknown, what)
+		return
+	}
+	if old := p.unknown[what]; err != errNoHubAgent && (old == nil || old.Error() != err.Error()) {
+		m.log.Warn("pane not fully known", "pane", at.block, "missing", what, "err", err)
+	}
+	p.unknown[what] = err
+}
+
+// lookLater has a pane with something unknown read again, ever later until
+// its foreground program changes.
+func (m *model) lookLater(p *pane) {
+	if len(p.unknown) == 0 && p.delay > 0 {
+		p.delay, p.lookAt = 0, time.Time{}
+	}
+	if len(p.unknown) > 0 && p.lookAt.IsZero() {
+		p.delay = min(max(2*p.delay, m.second), 30*m.second)
+		p.lookAt = time.Now().Add(p.delay)
+	}
+}
+
+func (m *model) nextLook() <-chan time.Time {
+	if m.attached == nil {
+		return nil // the rebuild reads every pane
+	}
+	var next time.Time
+	for _, s := range m.sessions {
+		for _, p := range s.panes {
+			if !p.lookAt.IsZero() && (next.IsZero() || p.lookAt.Before(next)) {
+				next = p.lookAt
+			}
+		}
+	}
+	if next.IsZero() {
+		return nil
+	}
+	return time.After(time.Until(next))
+}
+
+func (m *model) look(ctx context.Context) error {
+	for id, s := range m.sessions {
+		for block, p := range s.panes {
+			if p.lookAt.IsZero() || time.Now().Before(p.lookAt) {
+				continue
+			}
+			p.lookAt = time.Time{}
+			if err := m.readPane(ctx, place{id, block}, p, false, terminalMethods...); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
 func (m *model) call(ctx context.Context, method string, params, out any) (uint64, error) {
-	ctx, cancel := context.WithTimeout(ctx, rexCallTimeout)
+	ctx, cancel := context.WithTimeout(ctx, m.limit)
 	defer cancel()
 	return m.rex.Call(ctx, method, params, out)
 }
@@ -317,41 +366,36 @@ func (m *model) pane(at place) *pane {
 	return nil
 }
 
-// setProcess shows the agent at once, and looks up what needs ps in the
-// background. With missed, the same PID can be another run.
 func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.Process, missed bool) {
-	id, folder, _ := agent.Detect(ctx, process, func(context.Context, int) (int64, error) { return 0, nil })
-	sameWrapper := p.hub && id.Kind == "" && pid(process) != 0 && pid(process) == pid(p.process)
+	sameProgram := pid(process) == pid(p.process)
+	if !sameProgram && p.delay > 0 {
+		p.delay, p.lookAt = 0, time.Time{}
+	}
 	p.process = process
-	m.lookups++
-	p.lookup = m.lookups
-
+	id, folder := agent.Detect(process)
+	var running map[int]agent.Process
+	var err error
 	switch {
-	case sameWrapper: // what it ran may still run
-	case id.Kind == p.agent.Kind && id.PID == p.agent.PID:
-		p.folder = folder
-		if p.agent.Started != 0 && !missed {
-			return
+	case id.Kind != "":
+		if id.Kind == p.agent.Kind && id.PID == p.agent.PID {
+			id.Started = p.agent.Started
 		}
-	default:
-		p.agent, p.folder = id, folder
+		if id.Started == 0 || missed || p.unknown["agent"] != nil {
+			if running, err = m.processes(ctx, id.PID); err == nil {
+				id.Started = running[id.PID].Started
+			}
+		}
+	case p.hub && pid(process) != 0:
+		if running, err = m.processes(ctx, 0); err != nil && sameProgram {
+			id, folder = p.agent, p.folder // what the wrapper ran may still run
+		} else if id, folder = agent.DetectHub(process, running); err == nil && id.Kind == "" {
+			err = errNoHubAgent
+		}
 	}
-	if id.Kind == "" && !p.hub {
-		return
+	p.agent, p.folder = id, folder
+	if ctx.Err() == nil {
+		m.note(at, p, "agent", err)
 	}
-
-	f, hub := found{place: at, lookup: p.lookup}, p.hub
-	m.background.Go(func() {
-		if hub {
-			f.agent, f.folder, f.err = agent.DetectHub(ctx, process, m.children, m.started)
-		} else {
-			f.agent, f.folder, f.err = agent.Detect(ctx, process, m.started)
-		}
-		select {
-		case <-ctx.Done():
-		case m.found <- f:
-		}
-	})
 }
 
 func pid(p rex.Process) int {
@@ -359,18 +403,6 @@ func pid(p rex.Process) int {
 		return 0
 	}
 	return p.Foreground.PID
-}
-
-func (m *model) use(f found) {
-	p := m.pane(f.place)
-	if p == nil || p.lookup != f.lookup || f.err != nil && f.agent.Kind == "" {
-		return
-	}
-	p.agent, p.folder = f.agent, f.folder
-}
-
-type titleChanged struct {
-	Title string `json:"title"`
 }
 
 func (m *model) apply(ctx context.Context, e rex.Event) {
@@ -393,22 +425,17 @@ func (m *model) apply(ctx context.Context, e rex.Event) {
 	if m.attached == nil {
 		return // the rebuild reads it
 	}
-	var err error
-	s := m.sessions[e.SessionID]
-	switch {
-	case e.Type == "session_created" || e.Type == "session_view_changed":
-		if s == nil || e.Seq > s.seq {
-			err = m.update(ctx, e.SessionID)
+	switch e.Type {
+	case "session_created", "session_view_changed", "active_window_changed", "window_label_changed", "session_label_changed":
+		if s := m.sessions[e.SessionID]; s == nil || e.Seq > s.seq {
+			m.fail(ctx, m.update(ctx, e.SessionID))
 		}
-	case s == nil:
-	case e.BlockID != "":
-		if p := s.panes[e.BlockID]; p != nil && e.Seq > p.seq {
-			err = m.applyPane(ctx, p, e)
+	default:
+		at, method := place{e.SessionID, e.BlockID}, methodOf[e.Type]
+		if p := m.pane(at); p != nil && method != "" && e.Seq > p.seq[method] {
+			m.fail(ctx, m.readPane(ctx, at, p, false, method))
 		}
-	case e.Seq > s.seq:
-		err = applyLayout(&s.view, e)
 	}
-	m.fail(ctx, err)
 }
 
 func (m *model) update(ctx context.Context, id string) error {
@@ -421,70 +448,6 @@ func (m *model) update(ctx context.Context, id string) error {
 		m.sessions[id] = s
 	}
 	return err
-}
-
-func applyLayout(v *rex.View, e rex.Event) error {
-	var in struct {
-		WindowID string `json:"window_id"`
-		Label    string `json:"label"`
-	}
-	switch e.Type {
-	case "active_window_changed", "window_label_changed", "session_label_changed":
-		if err := json.Unmarshal(e.Payload, &in); err != nil {
-			return err
-		}
-	}
-	switch e.Type {
-	case "active_window_changed":
-		v.ActiveWindowID = in.WindowID
-	case "session_label_changed":
-		v.Label = in.Label
-	case "window_label_changed":
-		for i := range v.Windows {
-			if v.Windows[i].WindowID == in.WindowID {
-				v.Windows[i].Label = in.Label
-			}
-		}
-	}
-	return nil
-}
-
-func (m *model) applyPane(ctx context.Context, p *pane, e rex.Event) error {
-	switch e.Type {
-	case "process_changed":
-		var process rex.Process
-		if err := json.Unmarshal(e.Payload, &process); err != nil {
-			return err
-		}
-		m.setProcess(ctx, place{e.SessionID, e.BlockID}, p, process, false)
-	case "program_status_changed":
-		var in struct {
-			Record rex.StatusRecord `json:"record"`
-		}
-		if err := json.Unmarshal(e.Payload, &in); err != nil {
-			return err
-		}
-		p.records = append(without(p.records, in.Record.ID), in.Record)
-	case "program_status_removed":
-		var in struct {
-			IDs []string `json:"ids"`
-		}
-		if err := json.Unmarshal(e.Payload, &in); err != nil {
-			return err
-		}
-		p.records = without(p.records, in.IDs...)
-	case "title_changed":
-		var in titleChanged
-		if err := json.Unmarshal(e.Payload, &in); err != nil {
-			return err
-		}
-		p.title = in.Title
-	}
-	return nil
-}
-
-func without(records []rex.StatusRecord, ids ...string) []rex.StatusRecord {
-	return slices.DeleteFunc(slices.Clone(records), func(r rex.StatusRecord) bool { return slices.Contains(ids, r.ID) })
 }
 
 // show tells the subscribers when something they can see has changed.

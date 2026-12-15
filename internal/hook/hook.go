@@ -9,9 +9,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
@@ -28,8 +25,9 @@ type Hook struct {
 	stdout  io.Writer
 	stderr  io.Writer
 
-	listing    func(context.Context) (string, error) // every process, as ps prints it
-	limit      time.Duration                         // for all but the waiting
+	processes  func(context.Context, int) (map[int]agent.Process, error)
+	args       func(context.Context, int) (string, error)
+	limit      time.Duration // for all but the waiting
 	waitLimit  time.Duration
 	retry      time.Duration
 	aliveCheck time.Duration
@@ -38,7 +36,8 @@ type Hook struct {
 func New(version, socket string, stdin io.Reader, stdout, stderr io.Writer) *Hook {
 	return &Hook{
 		version: version, socket: socket, stdin: stdin, stdout: stdout, stderr: stderr,
-		listing:    processes,
+		processes:  agent.Processes,
+		args:       agent.Args,
 		limit:      2 * time.Second,
 		waitLimit:  24*time.Hour - time.Minute, // just under the installed hook's timeout
 		retry:      time.Second,
@@ -138,7 +137,7 @@ func (h *Hook) pass(ctx context.Context, block string, kind agent.Kind, event st
 		return
 	}
 	defer c.Close()
-	call, _, err := h.caller(ctx, kind, event)
+	call, err := h.caller(ctx, kind, event)
 	if err != nil {
 		return
 	}
@@ -169,59 +168,25 @@ func (h *Hook) dial(ctx context.Context, block string) (*wire.Client, error) {
 	return wire.Dial(ctx, h.socket, wire.Hello{Version: h.version, Role: "hook", Block: block})
 }
 
-// caller finds the agent that runs this hook, with its arguments. It is the
-// nearest one above: another kind than the hook's means that an agent runs
-// another one's hooks.
-func (h *Hook) caller(ctx context.Context, kind agent.Kind, event string) (wire.HookCall, []string, error) {
-	out, err := h.listing(ctx)
+// caller finds the agent that runs this hook. It is the nearest one above:
+// another kind than the hook's means that an agent runs another one's hooks.
+func (h *Hook) caller(ctx context.Context, kind agent.Kind, event string) (wire.HookCall, error) {
+	running, err := h.processes(ctx, 0)
 	if err != nil {
-		return wire.HookCall{}, nil, err
+		return wire.HookCall{}, err
 	}
-	procs := parseProcesses(out)
 	var above []rex.Proc
-	for pid := os.Getppid(); len(above) < len(procs); {
-		p, ok := procs[pid]
+	for pid := os.Getppid(); len(above) < len(running); {
+		p, ok := running[pid]
 		if !ok {
 			break
 		}
-		above = append(above, rex.Proc{PID: pid, Argv0: p.args[0]})
-		pid = p.parent
+		above = append(above, rex.Proc{PID: pid, Argv0: p.Argv0})
+		pid = p.Parent
 	}
-	id, _, err := agent.Detect(ctx, rex.Process{Ancestors: above}, func(_ context.Context, pid int) (int64, error) {
-		return procs[pid].started, nil
-	})
-	if err == nil && id.Kind != kind {
-		err = errNoAgent
+	id, _ := agent.Detect(rex.Process{Ancestors: above})
+	if id.Kind != kind {
+		return wire.HookCall{}, errNoAgent
 	}
-	return wire.HookCall{Agent: string(id.Kind), PID: id.PID, Started: id.Started, Event: event}, procs[id.PID].args, err
-}
-
-type process struct {
-	parent  int
-	started int64 // as agent.Started gives it
-	args    []string
-}
-
-func processes(ctx context.Context) (string, error) {
-	cmd := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "pid=,ppid=,lstart=,args=")
-	cmd.Env = []string{"LC_ALL=C", "TZ=UTC"}
-	out, err := cmd.Output()
-	return string(out), err
-}
-
-func parseProcesses(out string) map[int]process {
-	procs := map[int]process{}
-	for line := range strings.Lines(out) {
-		fields := strings.Fields(line)
-		if len(fields) < 8 {
-			continue
-		}
-		pid, err := strconv.Atoi(fields[0])
-		parent, parentErr := strconv.Atoi(fields[1])
-		started, startErr := time.Parse(time.ANSIC, strings.Join(fields[2:7], " "))
-		if errors.Join(err, parentErr, startErr) == nil {
-			procs[pid] = process{parent, started.Unix(), fields[7:]}
-		}
-	}
-	return procs
+	return wire.HookCall{Agent: string(id.Kind), PID: id.PID, Started: running[id.PID].Started, Event: event}, nil
 }

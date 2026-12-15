@@ -29,7 +29,8 @@ const (
 // The hook calls that take a HookCall belong to the pane in Hello.Block.
 const (
 	// MethodHookClaim takes a HookCall and gives a HookText at once, without a
-	// Claim when no text waits. Each call claims one text.
+	// Claim when no text waits or a MethodHookWait of the same agent process is
+	// open. Each call claims one text.
 	MethodHookClaim = "hook_claim"
 	// MethodHookWait is MethodHookClaim, but stays open until a text comes or a
 	// newer wait of the same agent process replaces it. Every error, also the

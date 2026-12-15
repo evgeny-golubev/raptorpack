@@ -2,8 +2,12 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,9 +18,8 @@ import (
 const psTimeout = 5 * time.Second
 
 // Detect finds the agent in a pane's foreground program or the programs it runs
-// under, and the agent's folder. started is Started, except in tests. When it
-// fails, the identity still has its kind and PID.
-func Detect(ctx context.Context, p rex.Process, started func(context.Context, int) (int64, error)) (Identity, string, error) {
+// under, and the agent's folder. Its start time is left unknown.
+func Detect(p rex.Process) (Identity, string) {
 	procs := p.Ancestors
 	var cwd string
 	if p.Foreground != nil {
@@ -24,19 +27,14 @@ func Detect(ctx context.Context, p rex.Process, started func(context.Context, in
 		cwd = p.Foreground.Cwd
 	}
 	for _, proc := range procs {
-		kind := kindOf(proc)
-		if kind == "" {
-			continue
+		if kind := kindOf(proc); kind != "" {
+			if proc.Cwd != "" {
+				cwd = proc.Cwd
+			}
+			return Identity{Kind: kind, PID: proc.PID}, cwd
 		}
-		if proc.Cwd != "" {
-			cwd = proc.Cwd
-		}
-		id := Identity{Kind: kind, PID: proc.PID}
-		var err error
-		id.Started, err = started(ctx, proc.PID)
-		return id, cwd, err
 	}
-	return Identity{}, "", nil
+	return Identity{}, ""
 }
 
 // IsHub tells whether a pane's label is a Hub run's.
@@ -44,22 +42,21 @@ func IsHub(label string) bool {
 	return strings.HasPrefix(label, "Hub: ")
 }
 
-// DetectHub is Detect for a Hub pane, where the agent can also be a child of the
-// wrapper script in the foreground. children is Children, except in tests.
-func DetectHub(
-	ctx context.Context, p rex.Process,
-	children func(context.Context, int) ([]rex.Proc, error),
-	started func(context.Context, int) (int64, error),
-) (Identity, string, error) {
-	id, cwd, err := Detect(ctx, p, started)
-	if id.Kind != "" || p.Foreground == nil || p.Foreground.PID == 0 {
-		return id, cwd, err
+// DetectHub is for a Hub pane without an agent of its own: it looks at the
+// children of the wrapper script in the foreground.
+func DetectHub(p rex.Process, running map[int]Process) (Identity, string) {
+	if p.Foreground == nil || p.Foreground.PID == 0 {
+		return Identity{}, ""
 	}
-	procs, err := children(ctx, p.Foreground.PID)
-	if err != nil {
-		return Identity{}, "", err
+	var children []rex.Proc
+	for _, pid := range slices.Sorted(maps.Keys(running)) {
+		if running[pid].Parent == p.Foreground.PID {
+			children = append(children, rex.Proc{PID: pid, Argv0: running[pid].Argv0})
+		}
 	}
-	return Detect(ctx, rex.Process{Foreground: &rex.Proc{Cwd: p.Foreground.Cwd}, Ancestors: procs}, started)
+	id, cwd := Detect(rex.Process{Foreground: &rex.Proc{Cwd: p.Foreground.Cwd}, Ancestors: children})
+	id.Started = running[id.PID].Started
+	return id, cwd
 }
 
 func kindOf(p rex.Proc) Kind {
@@ -80,22 +77,31 @@ func kindOf(p rex.Proc) Kind {
 	return ""
 }
 
-// Started is when a process started, in seconds since 1970.
-func Started(ctx context.Context, pid int) (int64, error) {
-	out, err := ps(ctx, "-o", "lstart=", "-p", strconv.Itoa(pid))
-	if err != nil {
-		return 0, fmt.Errorf("start time of process %d: %w", pid, err)
-	}
-	return parseStarted(out)
+// Process is a running process as ps shows it.
+type Process struct {
+	Parent  int
+	Started int64 // seconds since 1970
+	Argv0   string
 }
 
-// Children are a process's direct children, with only their PID and Argv0.
-func Children(ctx context.Context, pid int) ([]rex.Proc, error) {
-	out, err := ps(ctx, "-axww", "-o", "pid=,ppid=,args=")
-	if err != nil {
-		return nil, fmt.Errorf("children of process %d: %w", pid, err)
+// Processes are the running processes by PID. With a pid other than 0 it's only
+// that one, which is much faster.
+func Processes(ctx context.Context, pid int) (map[int]Process, error) {
+	which := []string{"-ax"}
+	if pid != 0 {
+		which = []string{"-p", strconv.Itoa(pid)}
 	}
-	return parseChildren(out, pid), nil
+	// comm is all of argv0, but only in the last column.
+	out, err := ps(ctx, append(which, "-ww", "-o", "pid=,ppid=,lstart=,comm=")...)
+	if err != nil {
+		return nil, err
+	}
+	return parseProcesses(out), nil
+}
+
+// Args are a process's arguments, with argv0, joined by spaces.
+func Args(ctx context.Context, pid int) (string, error) {
+	return ps(ctx, "-ww", "-o", "args=", "-p", strconv.Itoa(pid))
 }
 
 func ps(ctx context.Context, args ...string) (string, error) {
@@ -106,27 +112,23 @@ func ps(ctx context.Context, args ...string) (string, error) {
 	// must stay the same when either changes.
 	cmd.Env = []string{"LC_ALL=C", "TZ=UTC"}
 	out, err := cmd.Output()
-	return string(out), err
-}
-
-func parseStarted(out string) (int64, error) {
-	t, err := time.Parse(time.ANSIC, strings.TrimSpace(out))
 	if err != nil {
-		return 0, fmt.Errorf("start time from ps: %w", err)
+		return "", fmt.Errorf("ps: %w", err)
 	}
-	return t.Unix(), nil
+	return string(out), nil
 }
 
-func parseChildren(out string, parent int) []rex.Proc {
-	var procs []rex.Proc
-	for line := range strings.Lines(out) {
-		fields := strings.Fields(line)
-		if len(fields) < 3 || fields[1] != strconv.Itoa(parent) {
-			continue
-		}
-		if pid, err := strconv.Atoi(fields[0]); err == nil {
-			procs = append(procs, rex.Proc{PID: pid, Argv0: fields[2]})
+var processLine = regexp.MustCompile(`(?m)^ *(\d+) +(\d+) +(.{24}) +(.*)$`)
+
+func parseProcesses(out string) map[int]Process {
+	running := map[int]Process{}
+	for _, line := range processLine.FindAllStringSubmatch(out, -1) {
+		pid, err := strconv.Atoi(line[1])
+		parent, parentErr := strconv.Atoi(line[2])
+		started, startErr := time.Parse(time.ANSIC, line[3])
+		if errors.Join(err, parentErr, startErr) == nil {
+			running[pid] = Process{parent, started.Unix(), line[4]}
 		}
 	}
-	return procs
+	return running
 }

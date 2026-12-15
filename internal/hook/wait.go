@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,8 +21,12 @@ const wake = 2
 func (h *Hook) wait(ctx context.Context, block string) int {
 	ctx, cancel := context.WithTimeout(ctx, h.waitLimit)
 	defer cancel()
-	call, args, err := h.caller(ctx, agent.Claude, "wait")
-	if err != nil || printsOnly(args) {
+	call, err := h.caller(ctx, agent.Claude, "wait")
+	if err != nil {
+		return 0
+	}
+	args, err := h.args(ctx, call.PID)
+	if err != nil || printsOnly(strings.Fields(args)) {
 		return 0
 	}
 	go func() {
