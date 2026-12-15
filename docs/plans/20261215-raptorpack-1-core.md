@@ -368,5 +368,5 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 19
 
-- [ ] `developing.md`: building, the `make` targets, running a build beside 1.x, the live checks
-- [ ] correct the design where the code turned out different
+- [x] `developing.md`: building, the `make` targets, running a build beside 1.x, the live checks
+- [x] correct the design where the code turned out different
