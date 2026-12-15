@@ -26,7 +26,7 @@ waiting on you. The pane opens by itself.
 [Install](#install) · [Troubleshooting](#troubleshooting) · [Files](#files) ·
 [Tests](#tests)
 
-![Sidecar panes with made-up data: Session, with the tab's header, MEMBERS with a Codex partner and an agy Hub run, CHAT, the main box, GATE, AGENTS, HUB, OPEN, the last turn and the LOG, and Changes on a pull request](../docs/rex-sidecar.png)
+![Sidecar panes with made-up data: Session, with the tab's header, MEMBERS with a Codex partner and an agy Hub run, CHAT, the main box, GATE, AGENTS with own and external agents, OPEN, the last turn and the LOG, and Changes on a pull request](../docs/rex-sidecar.png)
 
 If you use Claude Code, turn off its own diff panel with
 `"diffSidebarOpen": false` in `~/.claude.json`.

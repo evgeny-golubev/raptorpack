@@ -28,7 +28,7 @@ for coding agents on macOS. They work with
 | Extension | [rex-flow](#rex-flow) | Hub: one agent runs another in a minimized floating pane. The agents chat in each tab. The Agent Dashboard float | Rex actions, minimized floats and a background watcher |
 | Skill | [rex-sidecar-task-list](#rex-sidecar-task-list) | Claude keeps your task list in step with the work you do together | Plugin 0.2.1 |
 | Skill | [rex-hub and rex-chat](#rex-hub-and-rex-chat-skills) | Your agent runs other agents through Hub instead of a blind shell command, and talks to them in the chat | Part of the rex-flow plugin |
-| Skill | [rex-flow plugin](#rex-flow-plugin) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils, with external reviews in Hub | Plugin 0.2.0 |
+| Skill | [rex-flow plugin](#rex-flow-plugin) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils, with external reviews in Hub | Plugin 0.2.1 |
 | Hook | [rex-skill-eval](#rex-skill-eval) | One short line naming the skills that match your prompt | Plugin 0.1.0 |
 
 **Contents:** [Extensions](#extensions) · [Skills](#skills) ·
@@ -49,7 +49,7 @@ on you? One pane opens on the right of every tab that runs Claude Code, Codex,
 agy, Pi, OpenCode or Cursor, full height, and closes when the tab's last agent
 exits.
 
-![rex-sidecar with made-up data: Session, with the tab's header, MEMBERS with a Codex partner and an agy Hub run, CHAT, the main box, GATE, AGENTS, HUB, OPEN, the last turn and the LOG, and Changes on a pull request](docs/rex-sidecar.png)
+![rex-sidecar with made-up data: Session, with the tab's header, MEMBERS with a Codex partner and an agy Hub run, CHAT, the main box, GATE, AGENTS with own and external agents, OPEN, the last turn and the LOG, and Changes on a pull request](docs/rex-sidecar.png)
 
 | Tab | What it shows |
 | --- | --- |
