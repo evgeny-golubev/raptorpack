@@ -662,79 +662,6 @@ local function plan_box(out, state, cols, o)
 	end)
 end
 
---- The subagents as swimlanes on one time axis, the running ones and the
---- latest past ones up to 5, newest first.
---- A running one has a pulsing ● and its lane in lavender. A click on a lane
---- opens its type, context, steps, last tool calls and answer.
-local function agents_box(out, state, cols, o)
-	local agents = o.agents or {}
-	local function is_live(a)
-		return M.agent_running(a, o.now)
-	end
-	if not fresh(agents, is_live, function(a)
-		return a.last or a.start or o.now
-	end, o.now) then
-		return
-	end
-	local running = 0
-	local from, to = math.huge, 0
-	local rows = latest_rows(agents, is_live)
-	for _, i in ipairs(rows) do
-		local a = agents[i]
-		if a.start then
-			from = math.min(from, a.start)
-			to = math.max(to, M.agent_running(a, o.now) and o.now or (a.last or a.start))
-		end
-	end
-	for _, a in ipairs(agents) do
-		if M.agent_running(a, o.now) then
-			running = running + 1
-		end
-	end
-	local agent_c = theme_of(state).agent
-	section(out, cols, "Agents", { colour = agent_c, title = "AGENTS · " .. running .. " running", right = #agents .. " total" }, function(n)
-		local label_w = math.max(8, math.floor(n * 0.4))
-		local time_w = 7
-		local bar_w = n - label_w - time_w - 2
-		for _, i in ipairs(rows) do
-			local a = agents[i]
-			local pulse = math.floor(o.now) % 2 == 0 and (bold .. agent_c .. "●") or (agent_c .. "●")
-			local live = M.agent_running(a, o.now)
-			local mark = a.finished and (mint .. "✓" .. reset) or live and (pulse .. reset) or (dim .. "○" .. reset)
-			local lane = live and agent_c or a.finished and dim .. mint or dim
-			local label = pad(mark .. " " .. i .. ": " .. (a.description or a.type or "agent"), label_w)
-			local stop = live and o.now or (a.last or a.start)
-			local took = a.start and M.clock(stop - a.start) or ""
-			local bar = ""
-			if bar_w >= 4 then
-				local cells_on = {}
-				local span = math.max(1, to - from)
-				local s = a.start and math.floor((a.start - from) / span * (bar_w - 1)) + 1 or 1
-				local e = a.start and math.max(s, math.floor((stop - from) / span * (bar_w - 1)) + 1) or 0
-				for c = 1, bar_w do
-					cells_on[c] = (c >= s and c <= e) and (lane .. (live and "━" or "─") .. reset) or (dim .. "·" .. reset)
-				end
-				bar = " " .. table.concat(cells_on)
-			end
-			out[#out + 1] = label .. bar .. " " .. string.rep(" ", time_w - M.width(took)) .. took
-			out.actions[#out] = { kind = "agent", id = a.id }
-			if o.open_agents and o.open_agents[a.id] then
-				flow(out, {
-					dim .. (a.type or "agent") .. reset,
-					a.context and (dim .. "ctx " .. M.tokens(a.context) .. reset),
-					dim .. (a.steps or 0) .. " steps" .. reset,
-				}, n)
-				for t = math.max(1, #(a.tools or {}) - 2), #(a.tools or {}) do
-					out[#out + 1] = "  " .. agent_c .. "›" .. reset .. " " .. a.tools[t]
-				end
-				if a.answer then
-					add(out, M.wrap(a.answer, n, "  " .. dim, "  " .. dim, 2))
-				end
-			end
-		end
-	end)
-end
-
 --- One line of clickable buttons, each { text, colour, action }.
 local function button_row(out, buttons)
 	local btns, ranges, col = {}, {}, 3
@@ -759,67 +686,148 @@ local function run_buttons(id, colour, docked)
 	}
 end
 
---- AGENT CALLS: this pane's oneshot and interactive Hub runs (partners are in
---- MEMBERS), newest first: the running ones and the latest past ones up to 5,
---- each with its agent, task, mode and time; a click
---- opens its status, controls and the start of its answer. → is a oneshot run,
---- ⇄ an interactive one. No box with none.
-local function hub_box(out, state, cols, o)
-	local runs = o.hub_runs or {}
-	local function is_live(h)
-		return h.run.status == "running"
+--- One of the session's own subagents as an AGENTS row.
+local function own_row(a, o, agent_c)
+	local live = M.agent_running(a, o.now)
+	return {
+		live = live,
+		start = a.start,
+		stop = live and o.now or (a.last or a.start),
+		mark = a.finished and (mint .. "✓") or live and (agent_c .. "●") or (dim .. "○"),
+		lane = live and agent_c or a.finished and dim .. mint or dim,
+		text = a.description or a.type or "agent",
+		action = { kind = "agent", id = a.id },
+		detail = o.open_agents and o.open_agents[a.id] and function(out, n)
+			flow(out, {
+				dim .. (a.type or "agent") .. reset,
+				a.context and (dim .. "ctx " .. M.tokens(a.context) .. reset),
+				dim .. (a.steps or 0) .. " steps" .. reset,
+			}, n)
+			for t = math.max(1, #(a.tools or {}) - 2), #(a.tools or {}) do
+				out[#out + 1] = "  " .. agent_c .. "›" .. reset .. " " .. a.tools[t]
+			end
+			if a.answer then
+				add(out, M.wrap(a.answer, n, "  " .. dim, "  " .. dim, 2))
+			end
+		end,
+	}
+end
+
+--- A task handed to another agent CLI through Hub as an AGENTS row: ↗ and the
+--- agent's name, with ⇄ when interactive and ⧉ when docked.
+local function external_row(h, o)
+	local r = h.run
+	local live = r.status == "running"
+	local failed = r.status == "failed" or r.status == "timeout"
+	local colour = (M.themes[r.agent] and M.themes[r.agent].accent) or lavender
+	local docked = r.layer_state == "docked"
+	local symbols = "↗" .. (r.mode == "interactive" and "⇄" or "") .. (docked and "⧉" or "")
+	local task = M.mask(r.task or ""):gsub("%s+", " ")
+	return {
+		external = true,
+		live = live,
+		start = r.started,
+		stop = live and o.now or (r.finished or r.started),
+		mark = r.status == "done" and (mint .. "✓") or failed and (red .. "✗") or live and (colour .. "●") or (dim .. "■"),
+		lane = live and colour or failed and red or r.status == "done" and dim .. mint or dim,
+		text = colour .. symbols .. " " .. r.agent .. reset .. " " .. task,
+		action = { kind = "hub_row", id = r.id },
+		detail = o.open_hub and o.open_hub[r.id] and function(out, n)
+			local float = r.layer_state == "closed" and "float closed"
+				or docked and "docked"
+				or r.layer_state == "normal" and "float open"
+				or "float minimized"
+			out[#out + 1] = "  " .. dim .. (r.status or "running") .. " · " .. float .. reset
+			local buttons = {}
+			if r.layer_state ~= "closed" then
+				buttons = run_buttons(r.id, colour, docked)
+				if not (live and r.mode == "interactive") then
+					buttons[3] = nil
+				end
+			end
+			if h.has_output then
+				buttons[#buttons + 1] = { "[View output]", teal, { kind = "hub_view", id = r.id, path = r.result_file } }
+			end
+			button_row(out, buttons)
+			if h.answer then
+				add(out, M.wrap(h.answer, n, "  " .. dim, "  " .. dim, 2))
+			end
+		end,
+	}
+end
+
+--- The session's subagents and the tasks it handed to other agent CLIs (↗;
+--- partners are in MEMBERS) as swimlanes on one time axis: the running ones
+--- and the latest past ones up to 5, newest first. A running one has a
+--- pulsing ●. A click on a lane opens its details.
+local function agents_box(out, state, cols, o)
+	local agent_c = theme_of(state).agent
+	local agents = {}
+	for _, a in ipairs(o.agents or {}) do
+		agents[#agents + 1] = own_row(a, o, agent_c)
 	end
-	if not fresh(runs, is_live, function(h)
-		return h.run.finished or h.run.started or o.now
+	local own = #agents
+	for _, h in ipairs(o.hub_runs or {}) do
+		agents[#agents + 1] = external_row(h, o)
+	end
+	local external = #agents - own
+	for i, a in ipairs(agents) do
+		a.order = i
+	end
+	table.sort(agents, function(a, b)
+		local x, y = a.start or a.stop or o.now, b.start or b.stop or o.now
+		if x ~= y then
+			return x < y
+		end
+		return a.order < b.order
+	end)
+	local function is_live(a)
+		return a.live
+	end
+	if not fresh(agents, is_live, function(a)
+		return a.stop or o.now
 	end, o.now) then
 		return
 	end
 	local running = 0
-	for _, h in ipairs(runs) do
-		if h.run.status == "running" then
+	local from, to = math.huge, 0
+	local rows = latest_rows(agents, is_live)
+	for _, i in ipairs(rows) do
+		local a = agents[i]
+		if a.start then
+			from, to = math.min(from, a.start), math.max(to, a.stop)
+		end
+	end
+	for _, a in ipairs(agents) do
+		if a.live then
 			running = running + 1
 		end
 	end
-	section(out, cols, "Hub", { colour = lavender, title = "AGENT CALLS · " .. running .. " running", right = #runs .. " total" }, function(n)
-		for _, i in ipairs(latest_rows(runs, is_live)) do
-			local h = runs[i]
-			local r = h.run
-			local agent_c = (M.themes[r.agent] and M.themes[r.agent].accent) or lavender
-			local live = r.status == "running"
-			local mark = r.status == "done" and (mint .. "✓")
-				or (r.status == "failed" or r.status == "timeout") and (red .. "✗")
-				or r.status == "stopped" and (dim .. "■")
-				or ((math.floor(o.now) % 2 == 0 and bold or "") .. agent_c .. "●")
-			local took = r.started and M.clock((live and o.now or (r.finished or r.started)) - r.started) or ""
-			local mode = r.mode == "interactive" and "⇄" or "→"
-			if r.layer_state == "docked" then
-				mode = mode .. "⧉"
+	local total = external > 0 and (own .. " own · ↗ " .. external .. " external") or (own .. " total")
+	section(out, cols, "Agents", { colour = agent_c, title = "AGENTS · " .. running .. " running", right = total }, function(n)
+		local label_w = math.max(8, math.floor(n * (external > 0 and 0.5 or 0.4)))
+		local time_w = 7
+		local bar_w = n - label_w - time_w - 2
+		for _, i in ipairs(rows) do
+			local a = agents[i]
+			local pulse = a.live and math.floor(o.now) % 2 == 0 and bold or ""
+			local label = pad(pulse .. a.mark .. reset .. " " .. i .. ": " .. a.text, label_w)
+			local took = a.start and M.clock(a.stop - a.start) or ""
+			local bar = ""
+			if bar_w >= 4 then
+				local cells_on = {}
+				local span = math.max(1, to - from)
+				local s = a.start and math.floor((a.start - from) / span * (bar_w - 1)) + 1 or 1
+				local e = a.start and math.max(s, math.floor((a.stop - from) / span * (bar_w - 1)) + 1) or 0
+				for c = 1, bar_w do
+					cells_on[c] = (c >= s and c <= e) and (a.lane .. (a.live and "━" or "─") .. reset) or (dim .. "·" .. reset)
+				end
+				bar = " " .. table.concat(cells_on)
 			end
-			local head = mark .. reset .. " " .. i .. ": " .. dim .. mode .. reset .. " " .. agent_c .. "[" .. r.agent .. "]" .. reset .. " "
-			local room = n - M.width(head) - M.width(took) - 1
-			local task = (r.task or "") ~= "" and M.mask(r.task):gsub("%s+", " ") or "interactive"
-			out[#out + 1] = pad(head .. M.clip(task, math.max(1, room)), n - M.width(took) - 1) .. " " .. took
-			out.actions[#out] = { kind = "hub_row", id = r.id }
-			if o.open_hub and o.open_hub[r.id] then
-				local float = r.layer_state == "closed" and "float closed"
-					or r.layer_state == "docked" and "docked"
-					or r.layer_state == "normal" and "float open"
-					or "float minimized"
-				out[#out + 1] = "  " .. dim .. (r.status or "running") .. " · " .. float .. reset
-				local buttons = {}
-				if r.layer_state ~= "closed" then
-					buttons = run_buttons(r.id, agent_c, r.layer_state == "docked")
-					if not (live and r.mode == "interactive") then
-						buttons[3] = nil
-					end
-				end
-				if h.has_output then
-					buttons[#buttons + 1] = { "[View output]", teal, { kind = "hub_view", id = r.id, path = r.result_file } }
-				end
-				button_row(out, buttons)
-				if h.answer then
-					add(out, M.wrap(h.answer, n, "  " .. dim, "  " .. dim, 2))
-				end
+			out[#out + 1] = label .. bar .. " " .. string.rep(" ", time_w - M.width(took)) .. took
+			out.actions[#out] = a.action
+			if a.detail then
+				a.detail(out, n)
 			end
 		end
 	end)
@@ -1199,7 +1207,6 @@ function M.info_lines(state, cols, opts)
 	gate_box(out, state, cols, o)
 	plan_box(out, state, cols, o)
 	agents_box(out, state, cols, o)
-	hub_box(out, state, cols, o)
 	processes_box(out, state, cols, o)
 	open_box(out, state, cols)
 	receipt_box(out, state, cols, o)

@@ -95,7 +95,7 @@ Agents that work together in one tab. It has three parts:
   runs close when done, `interactive` ones stay until stopped, and `partner`
   ones stay until you close them, can be docked into a split and come back
   after a Rex restart. Runs show in the sidecar's **Session** tab: partners in
-  MEMBERS, the others in AGENT CALLS. You
+  MEMBERS, the others in AGENTS. You
   can also start, message, show and stop them from the palette or
   `Cmd+Ctrl+Alt+Shift+H` and a letter.
 - **The agents chat.** Every agent in a tab, Hub runs included, is a member

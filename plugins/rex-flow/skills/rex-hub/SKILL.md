@@ -5,7 +5,7 @@ description: Delegates tasks to another coding agent (claude, codex, agy, pi, op
 
 # Rex Hub — Delegating to Other Coding Agents
 
-When the user asks you to run another coding agent (`claude`, `codex`, `agy`, `pi`, `opencode`, or `cursor`), **do not** run it directly as a plain shell command (such as `codex exec ...` or `claude -p ...`). Use `agent=cursor` for Cursor; Hub runs it as `cursor-agent`. Always launch it through **Rex Hub** (`rex do hub_*`) so it runs in a minimized floating pane inside the current tab, appears in the sidecar's Session tab (a partner in **MEMBERS**, any other run in **AGENT CALLS**), and lets the user expand, watch, approve, or steer it at any time.
+When the user asks you to run another coding agent (`claude`, `codex`, `agy`, `pi`, `opencode`, or `cursor`), **do not** run it directly as a plain shell command (such as `codex exec ...` or `claude -p ...`). Use `agent=cursor` for Cursor; Hub runs it as `cursor-agent`. Always launch it through **Rex Hub** (`rex do hub_*`) so it runs in a minimized floating pane inside the current tab, appears in the sidecar's Session tab (a partner in **MEMBERS**, any other run in **AGENTS**), and lets the user expand, watch, approve, or steer it at any time.
 
 ## Not for your own subagents
 
@@ -120,6 +120,6 @@ Do not leave finished interactive Hub agents open unless the user asks to keep t
 
 ### 6. User visibility & control
 
-- When a run returns before it ends (`wait=false`, `mode=interactive` or `partner`, or `status: running` after the 25-second wait), tell the user the delegated agent and run ID in one short line (e.g., *"Started `codex` via Rex Hub (`codex-...`) in a minimized float — click it in Session → AGENT CALLS to watch or steer."*; for a partner, Session → MEMBERS).
+- When a run returns before it ends (`wait=false`, `mode=interactive` or `partner`, or `status: running` after the 25-second wait), tell the user the delegated agent and run ID in one short line (e.g., *"Started `codex` via Rex Hub (`codex-...`) in a minimized float — click it in Session → AGENTS to watch or steer."*; for a partner, Session → MEMBERS).
 - The first interactive `claude` or `cursor` run in a new folder stops on the agent's folder-trust question. Tell the user to open the float and answer it once.
 - If `hub_run` fails because `hub_run` is not registered, tell the user that `require("extensions.rex-flow")` needs to be enabled in `~/.config/rex/init.lua` and `rex config reload` run.

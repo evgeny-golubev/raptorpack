@@ -16,7 +16,7 @@ rex-flow holds three things:
 Hub in short:
 
 - **Stay in control:** every Hub agent starts minimized in the same tab.
-  Expand it any time from `rex-sidecar`'s **Session** tab (AGENT CALLS, or
+  Expand it any time from `rex-sidecar`'s **Session** tab (AGENTS, or
   MEMBERS for a partner) or with **Hub: Toggle Delegated Agent** to watch it,
   approve a prompt or steer it, then minimize it again.
 - **Three modes, chosen by the agent that starts it:**

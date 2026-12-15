@@ -839,11 +839,11 @@ do
 		hasnt(table.concat(lines, "\n"), "pwn", cols .. ": no terminal title sequence")
 		has(rows[3].text, "idle  long title", cols .. ": a long title")
 		hasnt(rows[3].text, string.rep("long title ", 20), cols .. ": clipped to the box")
-		local members_at, main_at, hub_at = text:find("MEMBERS", 1, true), text:find("· main", 1, true), text:find("AGENT CALLS", 1, true)
+		local members_at, main_at, hub_at = text:find("MEMBERS", 1, true), text:find("· main", 1, true), text:find("AGENTS", 1, true)
 		equal(members_at < main_at and main_at < hub_at, true, cols .. ": MEMBERS first, then the agent's boxes")
 		hasnt(text, "CHAT", cols .. ": no CHAT without a workspace")
-		-- Without rex-flow there are no Hub runs, so no AGENT CALLS box.
-		hasnt(plain(P.info_lines(P.new_state(), cols, { now = now, members = four, selected = "c", tab_name = "work" })), "AGENT CALLS", cols .. ": no AGENT CALLS without rex-flow")
+		-- Without rex-flow there are no Hub runs, so no AGENTS box.
+		hasnt(plain(P.info_lines(P.new_state(), cols, { now = now, members = four, selected = "c", tab_name = "work" })), "AGENTS", cols .. ": no AGENTS without rex-flow")
 		local one = P.info_lines(P.new_state(), cols, { now = now, members = { four[1] }, selected = "a", tab_name = "work" })
 		hasnt(plain(one), "MEMBERS", cols .. ": no MEMBERS for one member")
 		has(plain({ one[1] }), "1 working", cols .. ": one member's count")
@@ -3771,7 +3771,7 @@ do
 	equal(s.turn.ms, 3500, "a recorded length wins")
 end
 
--- AGENTS and AGENT CALLS: every live row, and past ones up to 5 rows in all.
+-- AGENTS: every live row, and past ones up to 5 rows in all, own and external together.
 do
 	local now = 10000
 	local function boxes(past, live)
@@ -3790,10 +3790,10 @@ do
 		end
 		return n.agent .. "," .. n.hub_row
 	end
-	equal(boxes(9, 0), "5,5", "5 past rows")
-	equal(boxes(9, 2), "5,5", "2 live and 3 past rows")
+	equal(boxes(9, 0), "2,3", "5 past rows")
+	equal(boxes(9, 2), "2,3", "4 live and 1 past row")
 	equal(boxes(9, 7), "7,7", "more than 5 live: all of them, no past ones")
-	equal(boxes(2, 1), "3,3", "a short list whole")
+	equal(boxes(1, 1), "2,2", "a short list whole")
 	now = now + 100000
 	local function old(finished, age)
 		local a = P.new_agent("a1")
@@ -3802,10 +3802,8 @@ do
 		return plain(P.info_lines(P.new_state(), 60, { now = now, agents = { a }, hub_runs = { { run = run } } }))
 	end
 	hasnt(old(true, 86401), "AGENTS", "no AGENTS box with only agents older than 24 hours")
-	hasnt(old(true, 86401), "AGENT CALLS", "nor AGENT CALLS")
 	has(old(true, 86400), "AGENTS", "a box within 24 hours")
-	has(old(true, 86400), "AGENT CALLS", "and AGENT CALLS")
-	has(old(false, 90000), "AGENT CALLS · 1 running", "a running run keeps its box")
+	has(old(false, 90000), "AGENTS · 1 running", "a running run keeps the box")
 end
 
 -- The PLAN box: a run found in the transcript, with its tasks from the file.
@@ -3866,7 +3864,7 @@ do
 	real.exec({ "rm", "-rf", tmp })
 end
 
--- The AGENT CALLS box: delegated runs, newest first, apart from AGENTS.
+-- External agents in AGENTS: Hub runs, newest first, marked ↗ with their agent.
 do
 	local now = 1000
 	local runs = {
@@ -3876,19 +3874,29 @@ do
 	}
 	local lines = P.info_lines(P.new_state(), 60, { now = now, hub_runs = runs, open_hub = { ["agy-2"] = true, ["codex-1"] = true } })
 	local shown = plain(lines)
-	has(shown, "AGENT CALLS · 1 running", "the box's running count")
-	has(shown, "2 total", "and its total")
-	equal(shown:find("[agy]", 1, true) < shown:find("[codex]", 1, true), true, "newest run first")
-	has(shown, "✓ 1: → [codex] Review auth", "a done oneshot run, numbered")
+	has(shown, "AGENTS · 1 running", "the box's running count")
+	has(shown, "0 own · ↗ 2 external", "and how many are own and external")
+	equal(shown:find("agy", 1, true) < shown:find("codex", 1, true), true, "newest run first")
+	has(shown, "✓ 1: ↗ codex Review auth", "a done oneshot run, numbered")
 	has(shown, "1:00", "its time")
-	has(shown, "● 2: ⇄ [agy]", "a running interactive run")
+	has(shown, "● 2: ↗⇄ agy", "a running interactive run")
 	hasnt(shown, "oneshot", "no mode names")
-	has(shown, "TOKEN=•••", "a secret in a task is masked")
+	hasnt(shown, "abc123", "a secret in a task is masked")
 	has(shown, "running · float minimized", "an open run's state")
 	has(shown, "[Open]  [Stop]", "an open run's float controls")
 	has(shown, "[View output]", "a finished run's output")
 	has(shown, "All good.", "the start of its answer")
-	equal(shown:find("AGENTS", 1, true), nil, "Hub runs aren't agents")
+	local mine = P.new_agent("a1")
+	mine.description, mine.start, mine.last, mine.finished = "Audit docs", 970, 990, true
+	local mixed = P.info_lines(P.new_state(), 60, { now = now, agents = { mine }, hub_runs = runs })
+	local text = plain(mixed)
+	has(text, "1 own · ↗ 2 external", "own and external agents counted apart")
+	equal(text:find("3: ↗⇄ agy", 1, true) < text:find("2: Audit docs", 1, true) and text:find("2: Audit docs", 1, true) < text:find("1: ↗ codex", 1, true), true,
+		"in one list by start, the own one without ↗")
+	for i, l in ipairs(mixed) do
+		equal(P.width(l) <= 60, true, "row " .. i .. " fits")
+	end
+	has(plain(P.info_lines(P.new_state(), 60, { now = now, agents = { mine } })), "1 total", "only own agents: just the total")
 	local kinds = {}
 	for _, a in pairs(lines.actions) do
 		if a.kind then
@@ -3905,14 +3913,14 @@ do
 	equal(lines.other_ticking, true, "a running run ticks the clock")
 	local function has_hub(l)
 		for _, sec in ipairs(l.sections) do
-			if sec.name == "Hub" then
+			if sec.name == "Agents" then
 				return true
 			end
 		end
 		return false
 	end
-	equal(has_hub(lines), true, "an AGENT CALLS box with runs")
-	equal(has_hub(P.info_lines(P.new_state(), 60, { now = now })), false, "no AGENT CALLS box without runs")
+	equal(has_hub(lines), true, "an AGENTS box with runs")
+	equal(has_hub(P.info_lines(P.new_state(), 60, { now = now })), false, "no AGENTS box without runs")
 end
 
 -- Interactive runs: their symbols, docked or in a float, and
@@ -3927,8 +3935,8 @@ do
 	local open = { ["i-1"] = true, ["d-1"] = true }
 	local lines = P.info_lines(P.new_state(), 60, { now = now, hub_runs = runs, open_hub = open })
 	local shown = plain(lines)
-	has(shown, "1: ⇄ [codex] Explain", "an interactive run")
-	has(shown, "2: ⇄⧉ [codex] interactive", "a docked one")
+	has(shown, "1: ↗⇄ codex Explain", "an interactive run")
+	has(shown, "2: ↗⇄⧉ codex", "a docked one")
 	has(shown, "running · docked", "its state")
 	hasnt(shown, "→", "no oneshot arrow")
 	local buttons = {}
