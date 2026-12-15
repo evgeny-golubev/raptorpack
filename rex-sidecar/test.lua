@@ -630,6 +630,9 @@ do
 			end
 		end },
 		exec = function(argv)
+			if argv[1] == "/bin/sh" and argv[5] == REX_HUB_STATE_DIR then
+				return real_rex.exec(argv)
+			end
 			gits[#gits + 1] = argv
 			return { ok = false, stdout = "" }
 		end,
@@ -730,6 +733,16 @@ do
 		equal(tostring(P2.panel.tiled_ids.a) .. " " .. tostring(P2.panel.tiled_ids.hub), "true nil", "the tab's tiled panes, for docked runs")
 		equal(P2.panel.members[1].chat_name .. " " .. P2.panel.members[3].chat_name .. " " .. P2.panel.members[3].role, "claude-1 codex-1 partner", "chat names and roles")
 		equal(P2.panel.members[2].chat_name, nil, "a pane not yet registered keeps its agent's name")
+		local hub_state = REX_HUB_STATE_DIR
+		REX_HUB_STATE_DIR = flow .. "/hub"
+		real.exec({ "mkdir", "-p", REX_HUB_STATE_DIR })
+		write(REX_HUB_STATE_DIR .. "/codex-1.json", real.json.encode({ id = "codex-1", agent = "codex", mode = "partner", status = "running", child_block_id = "hub" }))
+		write(REX_HUB_STATE_DIR .. "/codex-2.json", real.json.encode({ id = "codex-2", agent = "codex", mode = "interactive", status = "running", child_block_id = "a" }))
+		step("b")
+		equal(tostring(P2.panel.members[3].partner_run) .. " " .. tostring(P2.panel.members[1].partner_run), "codex-1 nil", "a partner's pane knows its run, for its buttons")
+		equal(P2.panel.gather_changed, true, "which redraws the panel")
+		REX_HUB_STATE_DIR = hub_state
+		step("b")
 		equal(#P2.panel.chat.messages .. " " .. tostring(P2.panel.chat.paused), "1 false", "the chat, delivery running")
 		P2.panel.cache = nil
 		local shown = table.concat(P2.current().lines, "\n"):gsub("\27%[[%d;?]*%a", "")
@@ -826,11 +839,11 @@ do
 		hasnt(table.concat(lines, "\n"), "pwn", cols .. ": no terminal title sequence")
 		has(rows[3].text, "idle  long title", cols .. ": a long title")
 		hasnt(rows[3].text, string.rep("long title ", 20), cols .. ": clipped to the box")
-		local members_at, main_at, hub_at = text:find("MEMBERS", 1, true), text:find("· main", 1, true), text:find("HUB", 1, true)
+		local members_at, main_at, hub_at = text:find("MEMBERS", 1, true), text:find("· main", 1, true), text:find("AGENT CALLS", 1, true)
 		equal(members_at < main_at and main_at < hub_at, true, cols .. ": MEMBERS first, then the agent's boxes")
 		hasnt(text, "CHAT", cols .. ": no CHAT without a workspace")
-		-- Without rex-flow there are no Hub runs, so no HUB box.
-		hasnt(plain(P.info_lines(P.new_state(), cols, { now = now, members = four, selected = "c", tab_name = "work" })), "HUB", cols .. ": no HUB without rex-flow")
+		-- Without rex-flow there are no Hub runs, so no AGENT CALLS box.
+		hasnt(plain(P.info_lines(P.new_state(), cols, { now = now, members = four, selected = "c", tab_name = "work" })), "AGENT CALLS", cols .. ": no AGENT CALLS without rex-flow")
 		local one = P.info_lines(P.new_state(), cols, { now = now, members = { four[1] }, selected = "a", tab_name = "work" })
 		hasnt(plain(one), "MEMBERS", cols .. ": no MEMBERS for one member")
 		has(plain({ one[1] }), "1 working", cols .. ": one member's count")
@@ -858,9 +871,9 @@ do
 	equal(table.concat(order, " "), "m2 m1 m3^ m4", "threads together, newest thread last, replies marked")
 	local members = {
 		{ block_id = "a", agent = "claude", name = "Claude", chat_name = "claude-1" },
-		{ block_id = "p", agent = "codex", name = "Codex", chat_name = "codex-1", role = "partner", hub = true, float = true },
+		{ block_id = "p", agent = "codex", name = "Codex", chat_name = "codex-1", role = "partner", hub = true, float = true, partner_run = "p-1" },
 		{ block_id = "i", agent = "codex", name = "Codex", chat_name = "codex-2", role = "hub", hub = true, float = true },
-		{ block_id = "d", agent = "codex", name = "Codex", chat_name = "codex-3", role = "partner", hub = true, float = false },
+		{ block_id = "d", agent = "codex", name = "Codex", chat_name = "codex-3", role = "partner", hub = true, float = false, partner_run = "d-1" },
 		{ block_id = "x", agent = "claude", name = "Claude" },
 	}
 	local function box_rows(lines, title)
@@ -887,6 +900,18 @@ do
 		has(m[3].text, "● codex-2 ⇄  idle", cols .. ": an interactive run")
 		has(m[4].text, "● codex-3 ∞⧉  idle", cols .. ": a docked partner")
 		has(m[5].text, "● Claude  idle", cols .. ": the agent's name before the chat names one")
+		equal(#m, 5, cols .. ": no buttons while a partner isn't selected")
+		for id, want in pairs({ p = "[Open]  [Stop]  [Dock] hub_open:p-1 hub_stop:p-1 hub_dock:p-1", d = "[Open]  [Stop]  [Float] hub_open:d-1 hub_stop:d-1 hub_float:d-1" }) do
+			local picked = P.info_lines(P.new_state(), cols, { now = now, members = members, selected = id })
+			local rows = box_rows(picked, "MEMBERS")
+			equal(#rows, 6, cols .. ": the selected partner's buttons")
+			local row = rows[id == "p" and 3 or 5]
+			local got = row.text:match("%[Open%].*%[%a+%]")
+			for _, r in ipairs(picked.actions[row.line].ranges) do
+				got = got .. " " .. r.action.kind .. ":" .. r.action.id
+			end
+			equal(got, want, cols .. ": " .. id .. "'s buttons")
+		end
 		local text = plain(lines)
 		equal(text:find("MEMBERS", 1, true) < text:find("CHAT", 1, true), true, cols .. ": CHAT under MEMBERS")
 		has(text, "CHAT", cols .. ": the CHAT box")
@@ -3746,7 +3771,7 @@ do
 	equal(s.turn.ms, 3500, "a recorded length wins")
 end
 
--- AGENTS and HUB: every live row, and past ones up to 5 rows in all.
+-- AGENTS and AGENT CALLS: every live row, and past ones up to 5 rows in all.
 do
 	local now = 10000
 	local function boxes(past, live)
@@ -3777,10 +3802,10 @@ do
 		return plain(P.info_lines(P.new_state(), 60, { now = now, agents = { a }, hub_runs = { { run = run } } }))
 	end
 	hasnt(old(true, 86401), "AGENTS", "no AGENTS box with only agents older than 24 hours")
-	hasnt(old(true, 86401), "HUB", "nor HUB")
+	hasnt(old(true, 86401), "AGENT CALLS", "nor AGENT CALLS")
 	has(old(true, 86400), "AGENTS", "a box within 24 hours")
-	has(old(true, 86400), "HUB", "and HUB")
-	has(old(false, 90000), "HUB · 1 running", "a running run keeps its box")
+	has(old(true, 86400), "AGENT CALLS", "and AGENT CALLS")
+	has(old(false, 90000), "AGENT CALLS · 1 running", "a running run keeps its box")
 end
 
 -- The PLAN box: a run found in the transcript, with its tasks from the file.
@@ -3841,7 +3866,7 @@ do
 	real.exec({ "rm", "-rf", tmp })
 end
 
--- The HUB box: delegated runs, newest first, apart from AGENTS.
+-- The AGENT CALLS box: delegated runs, newest first, apart from AGENTS.
 do
 	local now = 1000
 	local runs = {
@@ -3851,7 +3876,7 @@ do
 	}
 	local lines = P.info_lines(P.new_state(), 60, { now = now, hub_runs = runs, open_hub = { ["agy-2"] = true, ["codex-1"] = true } })
 	local shown = plain(lines)
-	has(shown, "HUB · 1 running", "the HUB box's running count")
+	has(shown, "AGENT CALLS · 1 running", "the box's running count")
 	has(shown, "2 total", "and its total")
 	equal(shown:find("[agy]", 1, true) < shown:find("[codex]", 1, true), true, "newest run first")
 	has(shown, "✓ 1: → [codex] Review auth", "a done oneshot run, numbered")
@@ -3886,26 +3911,24 @@ do
 		end
 		return false
 	end
-	equal(has_hub(lines), true, "a HUB box with runs")
-	equal(has_hub(P.info_lines(P.new_state(), 60, { now = now })), false, "no HUB box without runs")
+	equal(has_hub(lines), true, "an AGENT CALLS box with runs")
+	equal(has_hub(P.info_lines(P.new_state(), 60, { now = now })), false, "no AGENT CALLS box without runs")
 end
 
--- Partner and interactive runs: their symbols, docked or in a float, and
+-- Interactive runs: their symbols, docked or in a float, and
 -- Dock and Float, which call rex-flow's actions; Enter on CHAT and a click on
 -- a chat row open the Dashboard on the workspace.
 do
 	local now = 1000
 	local runs = {
-		{ run = { id = "p-1", agent = "codex", mode = "partner", task = "", status = "running", started = 900, layer_state = "minimized" } },
 		{ run = { id = "i-1", agent = "codex", mode = "interactive", task = "Explain", status = "running", started = 950, layer_state = "minimized" } },
-		{ run = { id = "d-1", agent = "codex", mode = "partner", task = "", status = "running", started = 990, layer_state = "docked" } },
+		{ run = { id = "d-1", agent = "codex", mode = "interactive", task = "", status = "running", started = 990, layer_state = "docked" } },
 	}
-	local open = { ["p-1"] = true, ["i-1"] = true, ["d-1"] = true }
+	local open = { ["i-1"] = true, ["d-1"] = true }
 	local lines = P.info_lines(P.new_state(), 60, { now = now, hub_runs = runs, open_hub = open })
 	local shown = plain(lines)
-	has(shown, "1: ∞ [codex] partner", "a partner")
-	has(shown, "2: ⇄ [codex] Explain", "an interactive run")
-	has(shown, "3: ∞⧉ [codex]", "a docked partner")
+	has(shown, "1: ⇄ [codex] Explain", "an interactive run")
+	has(shown, "2: ⇄⧉ [codex] interactive", "a docked one")
 	has(shown, "running · docked", "its state")
 	hasnt(shown, "→", "no oneshot arrow")
 	local buttons = {}
@@ -3915,11 +3938,11 @@ do
 		end
 	end
 	table.sort(buttons)
-	equal(table.concat(buttons, " "), "hub_dock:i-1 hub_dock:p-1 hub_float:d-1 hub_open:d-1 hub_open:i-1 hub_open:p-1 hub_stop:d-1 hub_stop:i-1 hub_stop:p-1",
+	equal(table.concat(buttons, " "), "hub_dock:i-1 hub_float:d-1 hub_open:d-1 hub_open:i-1 hub_stop:d-1 hub_stop:i-1",
 		"Dock on a float, Float on a docked run")
-	runs[2].run.status = "done"
-	runs[2].run.mode = "oneshot"
-	hasnt(plain(P.info_lines(P.new_state(), 60, { now = now, hub_runs = { runs[2] }, open_hub = open })), "[Dock]", "no Dock on a finished run")
+	runs[1].run.status = "done"
+	runs[1].run.mode = "oneshot"
+	hasnt(plain(P.info_lines(P.new_state(), 60, { now = now, hub_runs = { runs[1] }, open_hub = open })), "[Dock]", "no Dock on a finished run")
 
 	-- The actions run `rex do` in the background; the stub stands in for Rex.
 	-- Other tabs' background commands still run.
@@ -3993,13 +4016,20 @@ do
 	equal(s.hub_list[1].run.status, "running", "a run whose float is there keeps running")
 	-- Docked in a split, its pane is tiled and its float is gone.
 	f = assert(io.open(hub_dir .. "/agy-1.json", "w"))
-	f:write(real.json.encode({ id = "agy-1", agent = "agy", mode = "partner", task = "Review", parent_block_id = "block:p",
+	f:write(real.json.encode({ id = "agy-1", agent = "agy", mode = "interactive", task = "Review", parent_block_id = "block:p",
 		started = 100, status = "running", layer_state = "minimized", layer_id = "layer:gone", child_block_id = "block:c", placement = "docked" }))
 	f:close()
 	P.panel.layer_ids, P.panel.tiled_ids = { ["layer:other"] = true }, { ["block:c"] = true }
 	P.read_hub_runs(s)
 	local r = s.hub_list[1].run
 	equal(r.status .. " " .. r.layer_state, "running docked", "a docked run keeps running, docked")
+	f = assert(io.open(hub_dir .. "/codex-1.json", "w"))
+	f:write(real.json.encode({ id = "codex-1", agent = "codex", mode = "partner", task = "Review", parent_block_id = "block:p",
+		started = 100, status = "running", layer_state = "minimized", child_block_id = "block:q" }))
+	f:close()
+	P.read_hub_runs(s)
+	equal(#s.hub_list .. " " .. s.hub_list[1].run.id, "1 agy-1", "a partner isn't an agent call")
+	real.exec({ "rm", "-f", hub_dir .. "/codex-1.json" })
 	P.panel.layer_ids, P.panel.tiled_ids = nil, nil
 	real.exec({ "rm", "-f", hub_dir .. "/agy-1.json" })
 	P.read_hub_runs(s)

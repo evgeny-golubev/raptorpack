@@ -167,7 +167,7 @@ conclusion) stays in `/tmp/rex-flow-council-<slug>.XXXXXX`, whose path
 Claude shows. Nothing is written to the repo.
 
 With Hub (see `use_hub`), each agent runs as a live session in the
-sidecar's **Session → HUB** box, where you can watch it or step in. Without
+sidecar's **Session → AGENT CALLS** box, where you can watch it or step in. Without
 Hub, each round runs the agent's CLI once on the same files. When an agent
 can't write its answer file (`codex exec`, `cursor-agent --mode ask`, or
 `agy -p` and `claude -p` under the read-only rules below),
@@ -197,7 +197,7 @@ takes part, Claude answers from its own research and says so.
 
 With Hub, the first council in a folder codex, Claude or Cursor doesn't
 trust yet stops on that agent's folder-trust question. Open its session in
-**Session → HUB** and answer once; the agent saves it. Codex and Cursor
+**Session → AGENT CALLS** and answer once; the agent saves it. Codex and Cursor
 don't tell Rex they wait, so for them the round waits the full timeout
 before Claude reads the screen and tells you.
 
@@ -244,7 +244,7 @@ command (`git diff <base>...HEAD`) instead of pasting the diff, and the
 reviewer reads the code itself.
 
 - **In Rex with rex-flow:** the review runs in a minimized Hub pane, shown in
-  the sidecar's **Session → HUB** box, where you can open, watch or stop it.
+  the sidecar's **Session → AGENT CALLS** box, where you can open, watch or stop it.
   With `use_hub=auto`, Hub is used when `REX_BLOCK` is set and
   `rex do hub_status` answers. A failed or stopped Hub run falls back to the
   CLI once.

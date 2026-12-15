@@ -16,9 +16,9 @@ rex-flow holds three things:
 Hub in short:
 
 - **Stay in control:** every Hub agent starts minimized in the same tab.
-  Expand it any time from `rex-sidecar`'s **Session → HUB** box (or with
-  **Hub: Toggle Delegated Agent**) to watch it, approve a prompt or steer
-  it, then minimize it again.
+  Expand it any time from `rex-sidecar`'s **Session** tab (AGENT CALLS, or
+  MEMBERS for a partner) or with **Hub: Toggle Delegated Agent** to watch it,
+  approve a prompt or steer it, then minimize it again.
 - **Three modes, chosen by the agent that starts it:**
   - **`oneshot`**: runs one task, saves the answer, and closes its float
     when done.
@@ -29,8 +29,7 @@ Hub in short:
     can be docked into a split and floated back, and it comes back after a
     Rex restart.
 - **No extra clutter:** Hub agents never open a second `rex-sidecar` or
-  `rex-crab-pond` pane. They show up in the tab's own sidecar (its HUB box)
-  and crab pond.
+  `rex-crab-pond` pane. They show up in the tab's own sidecar and crab pond.
 - **You're told when it ends or waits:** a finished run marks its parent tab
   unread, and `hub_status` says when an agent waits for you.
 
@@ -80,7 +79,7 @@ asking), and `cursor-agent <task>` for an interactive or partner one.
 | `X` | `hub_stop` |
 
 `hub_dock` and `hub_float` have no key. Run them from the palette, the
-sidecar's HUB box, or bind them with `rex.bind`.
+sidecar, or bind them with `rex.bind`.
 
 ### Examples
 
@@ -132,8 +131,9 @@ A partner is an interactive Hub agent meant to stay: a reviewer that sits
 beside you all day, or a second agent you hand tasks to.
 
 - **Dock and float.** `hub_dock` moves the partner's float into a split in
-  the tab, and `hub_float` moves it back into a minimized float. The sidecar's
-  HUB box has **Dock** and **Float** buttons for interactive and partner runs.
+  the tab, and `hub_float` moves it back into a minimized float. In the
+  sidecar, click the partner in MEMBERS for **Open**, **Stop** and **Dock** or
+  **Float**.
 - **After a restart.** The rex-flow watcher keeps how each partner's agent
   resumes, and its conversation, on the run's record. When Rex starts again,
   it opens the partners of the earlier server again, minimized or docked as

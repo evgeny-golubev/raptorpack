@@ -735,8 +735,33 @@ local function agents_box(out, state, cols, o)
 	end)
 end
 
---- Delegated Hub runs of this pane, newest first: the running ones and the
---- latest past ones up to 5, each with its agent, task, mode and time; a click
+--- One line of clickable buttons, each { text, colour, action }.
+local function button_row(out, buttons)
+	local btns, ranges, col = {}, {}, 3
+	for _, b in ipairs(buttons) do
+		local w = M.width(b[1])
+		btns[#btns + 1] = b[2] .. b[1] .. reset
+		ranges[#ranges + 1] = { from = col, to = col + w - 1, action = b[3] }
+		col = col + w + 2
+	end
+	if #btns > 0 then
+		out[#out + 1] = "  " .. table.concat(btns, "  ")
+		out.actions[#out] = { ranges = ranges }
+	end
+end
+
+--- The buttons of a running Hub run's pane.
+local function run_buttons(id, colour, docked)
+	return {
+		{ "[Open]", colour, { kind = "hub_open", id = id } },
+		{ "[Stop]", red, { kind = "hub_stop", id = id } },
+		docked and { "[Float]", teal, { kind = "hub_float", id = id } } or { "[Dock]", teal, { kind = "hub_dock", id = id } },
+	}
+end
+
+--- AGENT CALLS: this pane's oneshot and interactive Hub runs (partners are in
+--- MEMBERS), newest first: the running ones and the latest past ones up to 5,
+--- each with its agent, task, mode and time; a click
 --- opens its status, controls and the start of its answer. → is a oneshot run,
 --- ⇄ an interactive one. No box with none.
 local function hub_box(out, state, cols, o)
@@ -755,7 +780,7 @@ local function hub_box(out, state, cols, o)
 			running = running + 1
 		end
 	end
-	section(out, cols, "Hub", { colour = lavender, title = "HUB · " .. running .. " running", right = #runs .. " total" }, function(n)
+	section(out, cols, "Hub", { colour = lavender, title = "AGENT CALLS · " .. running .. " running", right = #runs .. " total" }, function(n)
 		for _, i in ipairs(latest_rows(runs, is_live)) do
 			local h = runs[i]
 			local r = h.run
@@ -766,13 +791,13 @@ local function hub_box(out, state, cols, o)
 				or r.status == "stopped" and (dim .. "■")
 				or ((math.floor(o.now) % 2 == 0 and bold or "") .. agent_c .. "●")
 			local took = r.started and M.clock((live and o.now or (r.finished or r.started)) - r.started) or ""
-			local mode = r.mode == "partner" and "∞" or r.mode == "interactive" and "⇄" or "→"
+			local mode = r.mode == "interactive" and "⇄" or "→"
 			if r.layer_state == "docked" then
 				mode = mode .. "⧉"
 			end
 			local head = mark .. reset .. " " .. i .. ": " .. dim .. mode .. reset .. " " .. agent_c .. "[" .. r.agent .. "]" .. reset .. " "
 			local room = n - M.width(head) - M.width(took) - 1
-			local task = (r.task or "") ~= "" and M.mask(r.task):gsub("%s+", " ") or (r.mode == "partner" and "partner" or "interactive")
+			local task = (r.task or "") ~= "" and M.mask(r.task):gsub("%s+", " ") or "interactive"
 			out[#out + 1] = pad(head .. M.clip(task, math.max(1, room)), n - M.width(took) - 1) .. " " .. took
 			out.actions[#out] = { kind = "hub_row", id = r.id }
 			if o.open_hub and o.open_hub[r.id] then
@@ -781,34 +806,17 @@ local function hub_box(out, state, cols, o)
 					or r.layer_state == "normal" and "float open"
 					or "float minimized"
 				out[#out + 1] = "  " .. dim .. (r.status or "running") .. " · " .. float .. reset
-				local btns, ranges, col = {}, {}, 3
-				local function add_btn(text, colour, action)
-					if #btns > 0 then
-						col = col + 2
-					end
-					local w = M.width(text)
-					btns[#btns + 1] = colour .. text .. reset
-					ranges[#ranges + 1] = { from = col, to = col + w - 1, action = action }
-					col = col + w
-				end
+				local buttons = {}
 				if r.layer_state ~= "closed" then
-					add_btn("[Open]", agent_c, { kind = "hub_open", id = r.id })
-					add_btn("[Stop]", red, { kind = "hub_stop", id = r.id })
-					if live and (r.mode == "partner" or r.mode == "interactive") then
-						if r.layer_state == "docked" then
-							add_btn("[Float]", teal, { kind = "hub_float", id = r.id })
-						else
-							add_btn("[Dock]", teal, { kind = "hub_dock", id = r.id })
-						end
+					buttons = run_buttons(r.id, agent_c, r.layer_state == "docked")
+					if not (live and r.mode == "interactive") then
+						buttons[3] = nil
 					end
 				end
 				if h.has_output then
-					add_btn("[View output]", teal, { kind = "hub_view", id = r.id, path = r.result_file })
+					buttons[#buttons + 1] = { "[View output]", teal, { kind = "hub_view", id = r.id, path = r.result_file } }
 				end
-				if #btns > 0 then
-					out[#out + 1] = "  " .. table.concat(btns, "  ")
-					out.actions[#out] = { ranges = ranges }
-				end
+				button_row(out, buttons)
 				if h.answer then
 					add(out, M.wrap(h.answer, n, "  " .. dim, "  " .. dim, 2))
 				end
@@ -1022,7 +1030,8 @@ end
 
 --- The tab's agents, one row each: a dot in the agent's colour, its chat
 --- name (else its agent's), model, role symbols, state, title and context;
---- ▸ marks the one shown. A click on a row pins that member.
+--- ▸ marks the one shown. A click on a row pins that member; the one shown has
+--- its pane's buttons under it when it's a partner.
 local function members_box(out, cols, o)
 	local members = o.members or {}
 	if #members <= 1 then
@@ -1049,6 +1058,9 @@ local function members_box(out, cols, o)
 			end
 			out[#out + 1] = pad(line, room) .. " " .. right
 			out.actions[#out] = { kind = "member", id = m.block_id }
+			if m.partner_run and m.block_id == o.selected then
+				button_row(out, run_buttons(m.partner_run, theme.accent, not m.float))
+			end
 		end
 	end)
 end
@@ -1550,7 +1562,7 @@ end
 
 --- The session's subagents, as its agent lists them, oldest first. A
 --- finished one is read no more.
---- This pane's delegated Hub runs, oldest first, in `state.hub_list`.
+--- This pane's oneshot and interactive Hub runs, oldest first, in `state.hub_list`.
 --- Each keeps what was read of its output in `state.hub`, by run id.
 local function read_hub_runs(state)
 	if not (hub_core and panel.claude) then
@@ -1558,7 +1570,13 @@ local function read_hub_runs(state)
 	end
 	local cache, list = state.hub or {}, {}
 	local kept = {}
+	local runs = {}
 	for _, r in ipairs(hub_core.list_runs(nil, { parent_block_id = panel.claude })) do
+		if r.mode ~= "partner" then
+			runs[#runs + 1] = r
+		end
+	end
+	for _, r in ipairs(runs) do
 		local h = cache[r.id] or {}
 		kept[r.id] = h
 		-- A run docked in a split has left its float; rex-flow works that out
@@ -1728,7 +1746,7 @@ local function gather_sig()
 	local member_sig = {}
 	for _, m in ipairs(panel.members or {}) do
 		member_sig[#member_sig + 1] = table.concat({ tostring(m.block_id), tostring(m.model), tostring(m.working), tostring(m.blocked), tostring(m.title), tostring(m.used),
-			tostring(m.float), tostring(m.chat_name), tostring(m.role) }, ":")
+			tostring(m.float), tostring(m.chat_name), tostring(m.role), tostring(m.partner_run) }, ":")
 	end
 	local waiting_sig = {}
 	for _, m in ipairs(panel.chat and panel.chat.messages or {}) do
@@ -1996,6 +2014,17 @@ local function gather()
 			m.blocked = record ~= nil and record.state == "blocked"
 			if record and record.state then
 				m.working = record.state == "working"
+			end
+		end
+		local runs
+		for _, m in ipairs(panel.members) do
+			if m.hub and hub_core then
+				runs = runs or hub_core.list_runs(nil, { status = "running" })
+				for _, r in ipairs(runs) do
+					if r.mode == "partner" and r.child_block_id == m.block_id then
+						m.partner_run = r.id
+					end
+				end
 			end
 		end
 		read_flow()

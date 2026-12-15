@@ -121,11 +121,11 @@ The tab's agents and their chat come first:
 
 | Box | What's in it |
 | --- | --- |
-| **MEMBERS** | Every agent in the tab, in its panes and its Hub floats: a dot in its colour, its chat name (such as `claude-1`), model, role, state, title and context. The role is `∞` for a Hub partner, `⇄` for another Hub run, and `⧉` when a Hub run is docked in a split. `▸` marks the [selected agent](#the-selected-agent). Click a row to pin it. Hidden while the tab has one agent |
+| **MEMBERS** | Every agent in the tab, in its panes and its Hub floats: a dot in its colour, its chat name (such as `claude-1`), model, role, state, title and context. The role is `∞` for a Hub partner, `⇄` for another Hub run, and `⧉` when a Hub run is docked in a split. `▸` marks the [selected agent](#the-selected-agent). Click a row to pin it. A selected partner has its buttons under its row: **Open** (show and focus it), **Stop**, and **Dock** or **Float**. Hidden while the tab has one agent |
 | **CHAT** | The tab's [agents chat](../rex-flow/README.md#the-agents-chat): the latest messages that fit, replies under their thread, and `+N earlier` when there are more. A task or discussion not yet typed into all its recipients' panes says `waiting`. The box shows `delivery paused` when the rex-flow watcher has stopped. A click on a message, or `Enter` on the box, opens the [Agent Dashboard](../rex-flow/README.md#agent-dashboard) on this tab's workspace. Hidden while the chat is empty |
 
 Without [rex-flow](../rex-flow/README.md), there's no chat, MEMBERS shows
-agent names, and there's no HUB box.
+agent names, and there's no AGENT CALLS box.
 
 The selected agent's boxes follow:
 
@@ -136,8 +136,8 @@ The selected agent's boxes follow:
 | **GATE** | One dotted cell (`⣿`) per permission check. Green: allowed by a rule or the mode. Cyan: allowed by the auto-mode classifier. Blue: allowed by you. Red ✗: denied. Dim: made inside a subagent. Then the totals by family: click `file`, `shell` or `other`, or press `f`, `s` or `o`, to list that family's last 5 checks |
 | **PLAN** | The plan that Claude runs with `/rex-flow:exec` or `/planning:exec`, while it runs and for 10 minutes after it ends or stops: its checkbox progress, review phase and tasks (✓ done, ● a subagent works on it, ○ waiting). It comes from the transcript and the plan file, so agents report nothing |
 | **AGENTS** | The subagents as lanes on one time axis, newest first: every running one, and the latest past ones up to 5 in all. Hidden while none runs and none is from the last 24 hours. A running one has a pulsing ● and a ticking clock. A team member is done (✓) once it has reported to Claude and nothing came after, or it has been quiet for 5 minutes since. Any other one that hasn't changed for 5 minutes without finishing shows a grey ○. Click a lane for its type, context, steps, last 3 tool calls and the start of its answer |
-| **HUB** | Runs that this agent handed to another agent CLI through [Hub](../rex-flow/README.md), newest first (every running one, and the latest past ones up to 5 in all): its number, its mode (→ oneshot, ⇄ interactive, ∞ partner, with ⧉ when docked), the agent in its colour, the task and how long it ran. ● running, ✓ done, red ✗ failed or timed out, dim ■ stopped. Click a run for its status and where its pane is, **Open** (show and focus it), **Stop**, **Dock** or **Float** for a running interactive or partner run, **View output** (its answer, in the viewer) and the start of its answer. Hidden while none runs and none is from the last 24 hours |
-| **PROCESSES** | Claude's background tasks running right now, newest first, as Claude Code's own list shows them: a monitor by its description, a shell by its command. Green for a shell, blue for a monitor, with how long it has run. A task that polls a Hub run with `rex do hub_…` is left out, since the HUB box shows that run. Hidden while none run |
+| **AGENT CALLS** | Tasks that this agent handed to another agent CLI through [Hub](../rex-flow/README.md), newest first (every running one, and the latest past ones up to 5 in all): its number, its mode (→ oneshot, ⇄ interactive, with ⧉ when docked), the agent in its colour, the task and how long it ran. ● running, ✓ done, red ✗ failed or timed out, dim ■ stopped. Click a run for its status and where its pane is, **Open** (show and focus it), **Stop**, **Dock** or **Float** for a running interactive run, **View output** (its answer, in the viewer) and the start of its answer. Partners aren't listed here: they're in MEMBERS. Hidden while none runs and none is from the last 24 hours |
+| **PROCESSES** | Claude's background tasks running right now, newest first, as Claude Code's own list shows them: a monitor by its description, a shell by its command. Green for a shell, blue for a monitor, with how long it has run. A task that polls a Hub run with `rex do hub_…` is left out, since AGENT CALLS shows that run. Hidden while none run |
 | **OPEN** | Questions and plans waiting for your answer, questions at the end of Claude's last reply, and unfinished tasks |
 | **Receipt** | The running turn, or the last one: how long it took, the agents it started, its edits and errors. Then tests and failed commands; click either to list the latest 8. A command counts as a test when it's `pytest`, `npm test`, `go test`, or a script named test or spec |
 | **LOG** | What the agent did, for all six agents. Each row has an icon and a colour for its kind; see [The log](#the-log). Times are `HH:MM`, shown once per minute. It fills the space below the other boxes, or a screen of its own when they fill the screen |
@@ -669,8 +669,8 @@ status that MEMBERS and the Agent Dashboard show.
 - There's one pane per tab, on the right, full height. It takes 30% of the
   width, and focus stays where it was. Its label is `Sidecar: ` and the tab's
   name, or the repository's folder when the tab has no name.
-- Hub agents in floats share their tab's pane: they show in MEMBERS and the
-  HUB box, and never open a pane of their own.
+- Hub agents in floats share their tab's pane: they show in MEMBERS, and
+  all but partners in AGENT CALLS, and never open a pane of their own.
 - Changes follows the selected agent's folder. After `/cd`, the scopes switch
   to the new folder's repository within a couple of seconds. They cover the
   whole repository, not only the agent's folder.
