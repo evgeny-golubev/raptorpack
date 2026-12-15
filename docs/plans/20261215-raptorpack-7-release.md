@@ -12,6 +12,10 @@
 - 1.x users cloned `main` into `~/.config/rex/extensions`, so what is on `main` runs in their Rex after a pull.
 - `rex-resume` and `rex-crab-pond` need only `agents/`, checked on 2026-12-15.
 - The repository `evgeny-golubev/homebrew-tap` doesn't exist yet.
+- From stage 1:
+  - `switch-from-1x` and `rex-plugin` both change `init.lua`. A file has one marked block per comment prefix, and no kind of change comments out lines yet.
+  - `Items(env)` reads `init.lua` when it's called: build the items again after the switch, or `v1_actions` is wrong.
+  - `setupEnv()` already keeps the link that raptorpack was called by; build the lasting path on that.
 
 ## Approach
 

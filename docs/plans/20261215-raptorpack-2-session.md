@@ -11,6 +11,10 @@
 - Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
 - Port, don't redesign: `rex-sidecar/{panel,transcript,plan,watcher,settings}.lua`, `rex-sidecar/parsers/*.lua`, `agents/*.lua` and `ui/init.lua` at `v1.10.0` are the reference for what is shown.
 - `rex-sidecar/README.md` describes every box, and `agents/README.md` where each agent keeps its files.
+- From stage 1:
+  - `paths.ClaudeStatusline()` always uses `~/.claude`; the status line task also wants `$CLAUDE_CONFIG_DIR`.
+  - `config.toml` keys match in any letter case, so `config.Set` must not add a second `level`. The file is read only when the daemon starts, until this stage re-reads it.
+  - `wire.Start` doesn't handle a running daemon of another version: the first command that starts the daemon decides between `--replace` and an error.
 
 ## Approach
 

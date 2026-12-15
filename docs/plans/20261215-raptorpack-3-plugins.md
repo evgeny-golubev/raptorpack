@@ -11,6 +11,8 @@
 - Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
 - `rex-sidecar/tabs/changes.lua` (673 lines) and its tests in `rex-sidecar/test.lua` are the reference for Changes; `rex-sidecar/README.md` has its scopes and keys.
 - The protocol tables are in the design, under "Plugins".
+- From stage 1:
+  - `setup` and `--yes` choose every available item, so `plugin-changes` needs a way for an item to be off by default.
 
 ## Approach
 

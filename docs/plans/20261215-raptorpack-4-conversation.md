@@ -11,6 +11,13 @@
 - Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
 - References: `rex-flow/{core,init,watcher,workspaces,chat,push,restore,claude-stream}.lua`, `rex-flow/run-wrapper.sh`, `rex-flow/test.lua`, `rex-flow/test-wrapper.sh`, and `rex-flow/README.md`.
 - `docs/raptorpack/hook-checks.md` has the results of stage 1's live check.
+- From stage 1:
+  - `ask --wait` and `wait` can't exit 2 when the time is up: 2 already means wrong arguments. Choose another code.
+  - `wire.HookText` needs the request number, so the note on a cut text can name `raptorpack read --request N`.
+  - `agent.DetectHub` looks only at a pane's direct children, and the agent of a 1.x oneshot run is a grandchild. Solve it in the new wrapper, or look one level deeper.
+  - The hook inbox is only in memory: put open requests back from the database after a daemon restart.
+  - The documentation task removes the two "Until stage 4" sentences under "Delivery" in the design.
+  - Use a hook route only where `hook-checks.md` says it passed.
 
 ## Approach
 
