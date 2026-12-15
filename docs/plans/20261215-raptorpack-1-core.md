@@ -188,10 +188,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] whole-file installs, and a marked block added to, replaced in or removed from a text file
-- [ ] writes through a temporary file and a rename, keeping the mode, never through a link, refusing when the file changed since it was read, with one backup
-- [ ] write tests: add, run twice, remove gives back the same bytes, CRLF, no newline at the end, a missing file, a linked file and folder, a read-only file, a file changed meanwhile
-- [ ] run `make check` - must pass
+- [x] whole-file installs, and a marked block added to, replaced in or removed from a text file
+- [x] writes through a temporary file and a rename, keeping the mode, never through a link, refusing when the file changed since it was read, with one backup
+- [x] write tests: add, run twice, remove gives back the same bytes, CRLF, no newline at the end, a missing file, a linked file and folder, a read-only file, a file changed meanwhile
+- [x] run `make check` - must pass
 
 ### Task 10: JSON edits
 
