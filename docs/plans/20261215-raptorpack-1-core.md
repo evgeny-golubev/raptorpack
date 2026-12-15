@@ -346,11 +346,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 17
 
-- [ ] `setup [--yes] [--dry-run] [--only id,…]`: a numbered list to turn items on and off, the changes as a diff, one question, then apply; stops at the first failure and says what was done; prints `rex config reload`
-- [ ] `uninstall [--yes] [--purge]`: stops the daemon, removes what `installed.json` lists, asks about files the user edited; settings and state go only with `--purge`
-- [ ] `hook-checks.md`: for each agent and route (busy, idle), the steps with `hook-test`, plus a subagent's hook call, a daemon restart while idle and, for Claude, 10 quick wake-ups in a row, `/restart` and an idle hour; and a table for version, date and result, all "not checked"
-- [ ] write tests in a temporary home: first run, second run changes nothing, dry run writes nothing, a failure midway and the next run, uninstall gives back the original files
-- [ ] run `make check` - must pass
+- [x] `setup [--yes] [--dry-run] [--only id,…]`: a numbered list to turn items on and off, the changes as a diff, one question, then apply; stops at the first failure and says what was done; prints `rex config reload`
+- [x] `uninstall [--yes] [--purge]`: stops the daemon, removes what `installed.json` lists, asks about files the user edited; settings and state go only with `--purge`
+- [x] `hook-checks.md`: for each agent and route (busy, idle), the steps with `hook-test`, plus a subagent's hook call, a daemon restart while idle and, for Claude, 10 quick wake-ups in a row, `/restart` and an idle hour; and a table for version, date and result, all "not checked"
+- [x] write tests in a temporary home: first run, second run changes nothing, dry run writes nothing, a failure midway and the next run, uninstall gives back the original files
+- [x] run `make check` - must pass
 
 ### Task 19: Verify acceptance criteria
 
