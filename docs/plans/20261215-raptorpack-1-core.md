@@ -217,11 +217,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 9, Task 10
 
-- [ ] `Item`: `ID`, `Title`, `State` (the design's five, with a reason), `Plan` (files with before and after), `Apply`, `Remove`
-- [ ] `items.go` has the one list that `setup`, `doctor`, `update` and `uninstall` use; a task that makes an item adds it there and tests it through `--only`
-- [ ] `installed.json` records what is ours, as the design says, and is saved after each item
-- [ ] write tests: each state, unrelated edits in a shared file keep `current`, a failure midway leaves a record that `Remove` can undo
-- [ ] run `make check` - must pass
+- [x] `Item`: `ID`, `Title`, `State` (the design's five, with a reason), `Plan` (files with before and after), `Apply`, `Remove`
+- [x] `items.go` has the one list that `setup`, `doctor`, `update` and `uninstall` use; a task that makes an item adds it there and tests it through `--only`
+- [x] `installed.json` records what is ours, as the design says, and is saved after each item
+- [x] write tests: each state, unrelated edits in a shared file keep `current`, a failure midway leaves a record that `Remove` can undo
+- [x] run `make check` - must pass
 
 ### Task 12: The Rex plugin file
 

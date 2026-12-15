@@ -1,0 +1,54 @@
+package setup
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
+)
+
+// Env is what items need to know about this machine.
+type Env struct {
+	Paths  paths.Paths
+	Binary string // raptorpack's own full path
+	Getenv func(name string) string
+	// Version returns what `<program> --version` prints. The error is
+	// exec.ErrNotFound when the program isn't on PATH.
+	Version func(program string) (string, error)
+}
+
+func NewEnv(p paths.Paths, binary string) Env {
+	return Env{Paths: p, Binary: binary, Getenv: os.Getenv, Version: programVersion}
+}
+
+// Items returns every item, in the order in which setup applies them.
+func Items(env Env) ([]Item, error) {
+	return withRecord(env.Paths, []Item{})
+}
+
+func withRecord(p paths.Paths, items []Item) ([]Item, error) {
+	r, err := loadRecord(p.Installed())
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i].home, items[i].record = p.Home, r
+	}
+	return items, nil
+}
+
+func programVersion(program string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program, "--version")
+	cmd.WaitDelay = time.Second // a child of the program may hold its output open
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("%s --version: %w", program, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
