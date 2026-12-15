@@ -172,13 +172,13 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4, Task 6, Task 7
 
-- [ ] start: subscribe with `bootstrap`, read the views, then apply newer events; attach to sessions created later
-- [ ] layout, label and focus from `session_view_changed`, `active_window_changed`, `window_label_changed` and `session_label_changed`; agents from `process_changed`; state from `program_status_changed` and `_removed`; a second look at a new pane after 1 s
-- [ ] each agent pane has its session, tab, label, title, agent, PID, start time, folder, focus and state, where unknown stays unknown; the model also has Rex's `instance_id`
-- [ ] after a reconnect the model is rebuilt and compared, so subscribers hear only real changes
-- [ ] `raptorpack status [--json]`: daemon and Rex versions, the connection, and the agent panes; without a daemon it says so and exits 1
-- [ ] write tests: an agent starts, works, blocks and exits in an open shell without a layout change, a pane moves to another tab, a change arrives during the start, a session is created and ends, and a reconnect
-- [ ] run `make check` - must pass
+- [x] start: subscribe with `bootstrap`, read the views, then apply newer events; attach to sessions created later
+- [x] layout, label and focus from `session_view_changed`, `active_window_changed`, `window_label_changed` and `session_label_changed`; agents from `process_changed`; state from `program_status_changed` and `_removed`; a second look at a new pane after 1 s
+- [x] each agent pane has its session, tab, label, title, agent, PID, start time, folder, focus and state, where unknown stays unknown; the model also has Rex's `instance_id`
+- [x] after a reconnect the model is rebuilt and compared, so subscribers hear only real changes
+- [x] `raptorpack status [--json]`: daemon and Rex versions, the connection, and the agent panes; without a daemon it says so and exits 1
+- [x] write tests: an agent starts, works, blocks and exits in an open shell without a layout change, a pane moves to another tab, a change arrives during the start, a session is created and ends, and a reconnect
+- [x] run `make check` - must pass
 
 ### Task 9: File edits
 

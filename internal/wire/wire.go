@@ -17,6 +17,14 @@ const MaxLine = 4 << 20
 // MethodSubscribe asks for an event's lines, with Subscription as its params.
 const MethodSubscribe = "subscribe"
 
+const (
+	// MethodStatus gives a Status.
+	MethodStatus = "status"
+	// EventStatus says that the Status changed, without its data. Subscribe
+	// first and then call MethodStatus, or a change in between is missed.
+	EventStatus = "status_changed"
+)
+
 var (
 	ErrTooLong    = errors.New("message over the size limit")
 	ErrBadLine    = errors.New("broken message")
@@ -50,6 +58,38 @@ type Welcome struct {
 
 type Subscription struct {
 	Event string `json:"event"`
+}
+
+// Status is the daemon's view of Rex. Without a connection Agents is the last
+// one it had.
+type Status struct {
+	Version string      `json:"version"`
+	Rex     RexStatus   `json:"rex"`
+	Agents  []AgentPane `json:"agents"`
+}
+
+type RexStatus struct {
+	Connected  bool   `json:"connected"`
+	Error      string `json:"error,omitempty"` // why not
+	Version    string `json:"version,omitempty"`
+	InstanceID string `json:"instance_id,omitempty"` // another one after Rex Server restarts
+}
+
+// AgentPane is a pane that runs an agent. A field that isn't there is unknown.
+type AgentPane struct {
+	SessionID string `json:"session_id"`
+	Session   string `json:"session,omitempty"`
+	TabID     string `json:"tab_id"`
+	Tab       string `json:"tab,omitempty"`
+	BlockID   string `json:"block_id"`
+	Label     string `json:"label,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Agent     string `json:"agent"` // an agent.Kind
+	PID       int    `json:"pid,omitempty"`
+	Started   int64  `json:"started,omitempty"` // seconds since 1970
+	Folder    string `json:"folder,omitempty"`
+	Focused   bool   `json:"focused"` // in its session, so in the active tab
+	State     string `json:"state"`   // a rex.Pane… state, also "unknown"
 }
 
 // Error is the daemon's answer to a request that failed.

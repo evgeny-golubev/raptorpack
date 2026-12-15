@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -74,8 +75,19 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		return nil, nil
 	})
 
+	m := newModel(version, log, func() { s.publish(wire.EventStatus, nil) })
+	s.handle(wire.MethodStatus, func(context.Context, wire.Hello, json.RawMessage) (any, *wire.Error) {
+		return m.status(), nil
+	})
+
 	listener, err := listen(p.Socket())
 	if err == nil {
+		var following sync.WaitGroup
+		following.Go(func() { m.run(ctx, p.Home) })
+		defer func() {
+			stop()
+			waitFor(&following, endTimeout)
+		}()
 		log.Info("started", "version", version, "pid", os.Getpid())
 		err = s.serve(ctx, listener)
 	}
