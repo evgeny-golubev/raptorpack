@@ -1,0 +1,125 @@
+// Package wire holds the messages between the daemon and its clients, and the
+// client.
+package wire
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+)
+
+// MaxLine is the size limit of a line in bytes, with its newline.
+const MaxLine = 4 << 20
+
+// MethodSubscribe asks for an event's lines, with Subscription as its params.
+const MethodSubscribe = "subscribe"
+
+var (
+	ErrTooLong    = errors.New("message over the size limit")
+	ErrBadLine    = errors.New("broken message")
+	ErrNotRunning = errors.New("the raptorpack daemon isn't running")
+	ErrGone       = errors.New("lost the connection to the raptorpack daemon")
+)
+
+// Message is one line. Which fields are set says what it is: Hello, Welcome,
+// ID with Method (a request), ID alone (its answer) or Event.
+type Message struct {
+	Hello   *Hello          `json:"hello,omitempty"`
+	Welcome *Welcome        `json:"welcome,omitempty"`
+	ID      uint64          `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *Error          `json:"error,omitempty"`
+	Event   string          `json:"event,omitempty"`
+	Data    json.RawMessage `json:"data,omitempty"`
+}
+
+type Hello struct {
+	Version string `json:"version"`
+	Role    string `json:"role"`
+	Block   string `json:"block,omitempty"`
+}
+
+type Welcome struct {
+	Version string `json:"version"`
+}
+
+type Subscription struct {
+	Event string `json:"event"`
+}
+
+// Error is the daemon's answer to a request that failed.
+type Error struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+type VersionError struct {
+	Client, Daemon string
+}
+
+func (e *VersionError) Error() string {
+	return fmt.Sprintf("this is raptorpack %s, but the daemon is %s", e.Client, e.Daemon)
+}
+
+// Encode returns m as a line with its newline, or ErrTooLong.
+func Encode(m Message) ([]byte, error) {
+	line, err := json.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	line = append(line, '\n')
+	if len(line) > MaxLine {
+		return nil, fmt.Errorf("%w: %d bytes", ErrTooLong, len(line))
+	}
+	return line, nil
+}
+
+type Reader struct {
+	lines *bufio.Scanner
+}
+
+func NewReader(r io.Reader) *Reader {
+	lines := bufio.NewScanner(r)
+	lines.Buffer(nil, MaxLine)
+	lines.Split(wholeLines)
+	return &Reader{lines}
+}
+
+// Read returns the next line's message. After ErrBadLine the next line can
+// still be read; every other error, such as io.EOF or ErrTooLong, is final.
+func (r *Reader) Read() (Message, error) {
+	if !r.lines.Scan() {
+		err := r.lines.Err()
+		switch {
+		case err == nil:
+			err = io.EOF
+		case errors.Is(err, bufio.ErrTooLong):
+			err = ErrTooLong
+		}
+		return Message{}, err
+	}
+	var m Message
+	if err := json.Unmarshal(r.lines.Bytes(), &m); err != nil {
+		return Message{}, fmt.Errorf("%w: %w", ErrBadLine, err)
+	}
+	return m, nil
+}
+
+// wholeLines is bufio.ScanLines, except that a line cut off by the end is an
+// error and not a line.
+func wholeLines(data []byte, atEOF bool) (int, []byte, error) {
+	if i := bytes.IndexByte(data, '\n'); i >= 0 {
+		return i + 1, data[:i], nil
+	}
+	if atEOF && len(data) > 0 {
+		return 0, nil, io.ErrUnexpectedEOF
+	}
+	return 0, nil, nil
+}

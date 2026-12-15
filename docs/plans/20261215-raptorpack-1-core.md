@@ -118,11 +118,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] the lines in the design's "Daemon and clients", with a size limit and typed errors
-- [ ] a client that connects, calls, subscribes, and reconnects for panes
-- [ ] `Start(bin)` runs `raptorpack daemon` detached and waits up to 5 s for its socket
-- [ ] write tests for a version mismatch, a broken line, a server that goes away mid-call, and unknown fields being ignored
-- [ ] run `make check` - must pass
+- [x] the lines in the design's "Daemon and clients", with a size limit and typed errors
+- [x] a client that connects, calls, subscribes, and reconnects for panes
+- [x] `Start(bin)` runs `raptorpack daemon` detached and waits up to 5 s for its socket
+- [x] write tests for a version mismatch, a broken line, a server that goes away mid-call, and unknown fields being ignored
+- [x] run `make check` - must pass
 
 ### Task 6: Daemon lifecycle and socket
 
