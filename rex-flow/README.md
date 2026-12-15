@@ -21,7 +21,8 @@ Hub in short:
   approve a prompt or steer it, then minimize it again.
 - **Three modes, chosen by the agent that starts it:**
   - **`oneshot`**: runs one task, saves the answer, and closes its float
-    when done.
+    when done. A `claude` run shows its text and tool calls in the float as
+    it works; only the final answer is saved.
   - **`interactive`**: runs the agent's full TUI in the float, so the parent
     agent can talk to it over several turns (`hub_send` / `hub_read`, or the
     chat) and decide when to close it (`hub_stop`).
@@ -95,6 +96,10 @@ Extra CLI options for the launched agent (`args` is split on spaces; quotes are 
 ```sh
 rex do hub_run agent=claude model=opus args="--effort medium" task="Review auth.lua for race conditions"
 ```
+
+A `claude` oneshot runs with `--output-format stream-json --verbose`, which
+`claude-stream.lua` turns into the progress in its float. With your own
+`--output-format` in `args`, the output is shown and saved as it is.
 
 Interactive session (starts minimized, the parent talks to it, then closes
 it):
@@ -298,8 +303,9 @@ the old one. Its errors go to `~/.config/rex/state/rex-flow.log`.
 
 Each Hub run keeps its files in `~/.config/rex/state/hub/`: `<id>.json` with
 the run's details, `<id>.md` with a oneshot run's answer (its standard
-output, which **View output** opens in the viewer), `<id>.err` with its
-errors, and `<id>.exit` with how the agent ended. A oneshot run whose answer
+output, or for `claude` the final answer, or the text so far when it was ended
+early; **View output** opens it in the viewer), `<id>.err` with its errors,
+and `<id>.exit` with how the agent ended. A oneshot run whose answer
 couldn't be saved ends as `failed`, even when the agent itself succeeded.
 Files of runs that ended more than 7 days ago are deleted when the next run
 starts.

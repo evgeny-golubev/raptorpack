@@ -407,7 +407,7 @@ rex.action({
 		if joins then
 			first_prompt = (task ~= "" and task .. "\n\n" or "") .. core.chat_howto(base .. "chat")
 		end
-		local argv, err = core.build_command(agent, mode, first_prompt, args.model, args.readonly, args.args)
+		local argv, err, stream = core.build_command(agent, mode, first_prompt, args.model, args.readonly, args.args)
 		if not argv then
 			error("hub_run: " .. err, 0)
 		end
@@ -431,7 +431,11 @@ rex.action({
 		-- The wrapper ends a oneshot run after `timeout` seconds; the others have none.
 		local limit = mode == "oneshot" and math.max(1, math.floor(args.timeout or 600)) or 0
 		local label = core.hub_label(agent, task)
-		local cmd = { wrapper, dir, id, mode, cwd, tostring(limit), label, "--" }
+		local cmd = { wrapper, dir, id, mode, cwd, tostring(limit), label }
+		if stream then
+			cmd[#cmd + 1] = "--claude-stream"
+		end
+		cmd[#cmd + 1] = "--"
 		for _, a in ipairs(argv) do
 			cmd[#cmd + 1] = a
 		end

@@ -102,7 +102,7 @@ equal(status_of({ { state = "working", kind = "auth" } }), "working|nil|nil", "k
 equal(status_of(nil), "nil", "no records")
 
 -- Command building: oneshot vs interactive for all 6 agents
-list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus"), { "claude", "--model", "opus", "-p", "Fix bug" }, "claude oneshot")
+list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus"), { "claude", "--model", "opus", "--output-format", "stream-json", "--verbose", "-p", "Fix bug" }, "claude oneshot")
 list_equal(core.build_command("claude", "interactive", "Fix bug"), { "claude", "Fix bug" }, "claude interactive")
 list_equal(core.build_command("codex", "oneshot", "Review", "gpt-5"), { "codex", "exec", "-m", "gpt-5", "Review" }, "codex oneshot")
 list_equal(core.build_command("codex", "interactive", "Review"), { "codex", "Review" }, "codex interactive")
@@ -118,6 +118,96 @@ list_equal(core.build_command("cursor", "oneshot", "Fix", nil, true), { "cursor-
 list_equal(core.build_command("cursor", "interactive", "Fix", nil, true), { "cursor-agent", "Fix" }, "read-only leaves interactive alone")
 list_equal(core.build_command("cursor", "interactive", "Fix", "gpt-5"), { "cursor-agent", "--model", "gpt-5", "Fix" }, "cursor interactive with a model")
 list_equal(core.build_command("cursor", "interactive", ""), { "cursor-agent" }, "cursor interactive without a task")
+
+-- Only a claude oneshot streams events, unless its args pick a format
+equal(select(3, core.build_command("claude", "oneshot", "x")), true, "claude oneshot streams")
+equal(select(3, core.build_command("claude", "interactive", "x")), false, "claude interactive doesn't stream")
+equal(select(3, core.build_command("codex", "oneshot", "x")), false, "codex doesn't stream")
+for _, given in ipairs({ "--output-format json", "--output-format=json" }) do
+	local argv, _, stream = core.build_command("claude", "oneshot", "x", nil, nil, given)
+	equal(stream, false, "a given format isn't filtered: " .. given)
+	equal(rex.json.encode(argv):find("stream-json", 1, true), nil, "a given format is kept: " .. given)
+end
+
+-- claude's event stream as float text and a saved answer
+do
+	local stream = dofile(dir .. "claude-stream.lua")
+	local function feed(events)
+		local i, shown, saved = 0, "", ""
+		stream.run(function()
+			i = i + 1
+			local e = events[i]
+			return type(e) == "table" and rex.json.encode(e) or e
+		end, function(text)
+			shown = shown .. text
+		end, function(text, replace)
+			saved = (replace and "" or saved) .. text
+		end)
+		return shown, saved
+	end
+	local function says(text, parent)
+		return { type = "assistant", parent_tool_use_id = parent, message = { content = { { type = "text", text = text } } } }
+	end
+	local function uses(name, input, parent)
+		return { type = "assistant", parent_tool_use_id = parent, message = { content = { { type = "tool_use", name = name, input = input } } } }
+	end
+	local init = { type = "system", subtype = "init", model = "claude-x", cwd = "/w" }
+
+	local shown, saved = feed({
+		{ type = "system", subtype = "hook_started" },
+		init,
+		says("Looking."),
+		uses("Read", { file_path = "/w/a/b.lua" }),
+		uses("Bash", { command = "ls\n\27[31m-l", description = "List" }),
+		uses("Grep", { pattern = "x" }, "t1"),
+		says("inner", "t1"),
+		{ type = "user", message = { content = "tool result" } },
+		says("Done."),
+		{ type = "result", subtype = "success", is_error = false, result = "Done." },
+	})
+	equal(shown, "claude-x\n\nLooking.\n\n● Read a/b.lua\n● Bash ls [31m-l\n  ● Grep x\nDone.\n\n", "progress in the float")
+	equal(saved, "Done.\n", "only the result is saved")
+
+	shown, saved = feed({ init, says("So far."), "not json", "" })
+	equal(saved, "So far.\n\nnot json\n", "a run ended early keeps its text")
+	equal(shown, "claude-x\n\nSo far.\n\nnot json\n", "a line that isn't JSON shows as it is")
+
+	shown, saved = feed({ init, says("So far."), { type = "result", subtype = "error_max_turns", is_error = true, errors = { "Too many turns" } } })
+	equal(saved, "So far.\n\nError: Too many turns\n", "an error without a result is added to the text")
+
+	shown, saved = feed({ init, { type = "result", is_error = true, result = "API Error" } })
+	equal(shown, "claude-x\n\nAPI Error\n", "a result not shown yet is shown")
+	equal(saved, "API Error\n", "and saved")
+
+	shown = feed({ init, uses("Bash", { command = string.rep("é", 200) }) })
+	equal(shown, "claude-x\n\n● Bash " .. string.rep("é", 45) .. "…\n", "a long tool line is cut between characters")
+end
+
+-- Run as a script it saves the answer and returns nothing: `rex do` would fail
+-- on the module's table.
+do
+	local out = "/tmp/rex-flow-test-stream-" .. tostring(os.time()) .. ".md"
+	local real_args, real_stdin, real_stdout = rex.args, io.stdin, io.stdout
+	local lines = {
+		rex.json.encode({ type = "assistant", message = { content = { { type = "text", text = "So far." } } } }),
+		rex.json.encode({ type = "result", is_error = false, result = "Answer" }),
+	}
+	local i = 0
+	rex.args = { out = out }
+	io.stdin = { lines = function()
+		return function()
+			i = i + 1
+			return lines[i]
+		end
+	end }
+	io.stdout = { write = function() end, flush = function() end }
+	local ok, result = pcall(dofile, dir .. "claude-stream.lua")
+	rex.args, io.stdin, io.stdout = real_args, real_stdin, real_stdout
+	equal(ok, true, "the filter runs as a script: " .. tostring(result))
+	equal(result, nil, "and returns nothing")
+	equal(core.read_output_file(out), "Answer", "with only the answer saved")
+	os.remove(out)
+end
 
 local bad, berr = core.build_command("unknown", "oneshot", "hi")
 equal(bad, nil, "unknown agent rejected")
@@ -137,7 +227,7 @@ do
 	equal(quoted, nil, "quoted args rejected")
 	equal(qerr, "args takes no quotes: split on spaces only", "quoted args error")
 
-	list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus", nil, "--effort medium"), { "claude", "--model", "opus", "--effort", "medium", "-p", "Fix bug" }, "claude oneshot with args")
+	list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus", nil, "--effort medium"), { "claude", "--model", "opus", "--effort", "medium", "--output-format", "stream-json", "--verbose", "-p", "Fix bug" }, "claude oneshot with args")
 	list_equal(core.build_command("claude", "interactive", "Fix bug", nil, nil, "--agent docs"), { "claude", "--agent", "docs", "--", "Fix bug" }, "claude interactive with args: -- keeps the task from the options")
 	list_equal(core.build_command("claude", "partner", "Fix bug", nil, nil, "--add-dir /a /b"), { "claude", "--add-dir", "/a", "/b", "--", "Fix bug" }, "a variadic option doesn't take the task")
 	list_equal(core.build_command("codex", "oneshot", "Review", "gpt-5", nil, "--add-dir /tmp"), { "codex", "exec", "-m", "gpt-5", "--add-dir", "/tmp", "--", "Review" }, "codex oneshot with args")
@@ -148,8 +238,8 @@ do
 	list_equal(core.build_command("opencode", "interactive", "Audit", nil, nil, "--x"), { "opencode", "--x", "--prompt", "Audit" }, "opencode interactive with args")
 	list_equal(core.build_command("cursor", "oneshot", "Fix", "gpt-5", true, "--force"), { "cursor-agent", "-p", "--trust", "--mode", "ask", "--model", "gpt-5", "--force", "Fix" }, "cursor oneshot with args")
 	list_equal(core.build_command("cursor", "partner", "", nil, nil, "--force"), { "cursor-agent", "--force" }, "cursor partner without a task, with args")
-	list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus", nil, "  "), { "claude", "--model", "opus", "-p", "Fix bug" }, "blank args change nothing")
-	list_equal(core.build_command("claude", "oneshot", "-v", nil, nil, "--effort low"), { "claude", "--effort", "low", "-p", " -v" }, "dash task still guarded with args")
+	list_equal(core.build_command("claude", "oneshot", "Fix bug", "opus", nil, "  "), { "claude", "--model", "opus", "--output-format", "stream-json", "--verbose", "-p", "Fix bug" }, "blank args change nothing")
+	list_equal(core.build_command("claude", "oneshot", "-v", nil, nil, "--effort low"), { "claude", "--effort", "low", "--output-format", "stream-json", "--verbose", "-p", " -v" }, "dash task still guarded with args")
 	local badq, badqerr = core.build_command("claude", "oneshot", "hi", nil, nil, "--x \"y\"")
 	equal(badq, nil, "quoted args rejected by build_command")
 	equal(badqerr, "args takes no quotes: split on spaces only", "quoted args error from build_command")
@@ -218,7 +308,7 @@ f:close()
 equal(core.read_output_file(tail_path, 5), "…(truncated)…\n" .. "яя", "an output tail starts on a character")
 
 -- Command safety
-list_equal(core.build_command("claude", "oneshot", "-x then @y"), { "claude", "-p", " -x then @y" }, "a task starting with - stays a prompt")
+list_equal(core.build_command("claude", "oneshot", "-x then @y"), { "claude", "--output-format", "stream-json", "--verbose", "-p", " -x then @y" }, "a task starting with - stays a prompt")
 list_equal(core.build_command("pi", "oneshot", "@file"), { "pi", "-p", " @file" }, "a task starting with @ stays a prompt")
 equal(core.build_command("codex", "interative", "x"), nil, "a misspelt mode is rejected")
 equal(core.build_command("opencode", "interactive", "x", "m1"), nil, "opencode's TUI takes no model")
@@ -604,6 +694,12 @@ equal(
 	"the float runs rex-flow's wrapper"
 )
 equal(core.load_run(idir, started.id).instance_id, "i1", "and records the server's instance")
+do
+	calls = {}
+	actions.hub_run({}, { agent = "claude", mode = "oneshot", task = "Sum", cwd = tmp, session = "sB", wait = false })
+	local scmd = called("session.new_layer").layout.block.options.command
+	equal(scmd[8] .. " " .. scmd[9] .. " " .. scmd[10], "--claude-stream -- claude", "a claude oneshot's events go through the filter")
+end
 do
 	calls = {}
 	local with_args = actions.hub_run({}, { agent = "codex", mode = "oneshot", task = "Sum", args = "--search -c x=1", cwd = tmp, session = "sB", wait = false })

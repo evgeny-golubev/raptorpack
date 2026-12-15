@@ -14,6 +14,14 @@ mkdir -p "$TMP/bin" "$TMP/state"
 cat > "$TMP/bin/rex" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$REX_LOG"
+case "$*" in
+	*claude-stream.lua*)
+		[ -z "${STREAM_FAIL:-}" ] || exit 1
+		sed 's/^/shown: /'
+		echo "streamed answer" > "${4#out=}"
+		exit 0
+		;;
+esac
 [ -z "${REX_HANG:-}" ] || sleep 30
 EOF
 cat > "$TMP/bin/agent" <<'EOF'
@@ -48,7 +56,7 @@ check() { if eval "$2"; then pass "$1"; else fail "$1"; fi; }
 
 # The watchdog ends the wrapper's whole process group, so each run gets its own.
 set -m
-# MODE sets the run's mode (oneshot by default); WORK sets the work dir; BROKEN=1 runs with stdout a pipe nobody reads, as
+# MODE sets the run's mode (oneshot by default); STREAM=1 passes --claude-stream; WORK sets the work dir; BROKEN=1 runs with stdout a pipe nobody reads, as
 # for a terminal that went away; HUP=1 hangs up the wrapper once the agent
 # has started.
 run() {
@@ -60,12 +68,12 @@ run() {
 		rm -f "$TMP/fifo"
 		mkfifo "$TMP/fifo"
 		: <"$TMP/fifo" &
-		"$WRAPPER" "$TMP/state" "$run_id" "${MODE:-oneshot}" "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
+		"$WRAPPER" "$TMP/state" "$run_id" "${MODE:-oneshot}" "${WORK:-$TMP}" "$timeout" "$LABEL" ${STREAM:+--claude-stream} -- "$@" \
 			</dev/null >"$TMP/fifo" 2>/dev/null &
 	else
 		# A runner that ignores SIGHUP passes that on, and a shell can't trap
 		# a signal ignored on entry.
-		perl -e '$SIG{HUP} = "DEFAULT"; exec @ARGV' "$WRAPPER" "$TMP/state" "$run_id" "${MODE:-oneshot}" "${WORK:-$TMP}" "$timeout" "$LABEL" -- "$@" \
+		perl -e '$SIG{HUP} = "DEFAULT"; exec @ARGV' "$WRAPPER" "$TMP/state" "$run_id" "${MODE:-oneshot}" "${WORK:-$TMP}" "$timeout" "$LABEL" ${STREAM:+--claude-stream} -- "$@" \
 			</dev/null >"$TMP/$run_id.term" 2>/dev/null &
 	fi
 	pid=$!
@@ -166,6 +174,20 @@ run nosave 0 agent
 check "answer not saved: exit code not 0" '[ "$code" -ne 0 ]'
 check "answer not saved: exit recorded as failed" 'grep -q "^failed [1-9][0-9]* " "$TMP/state/nosave.exit"'
 check "answer not saved: error reported to the terminal" 'grep -qF "${ESC}]7501;state=error:id=hub:app=rex-hub:msg=$LABEL_B64" "$TMP/nosave.term"'
+
+STREAM=1
+run stream 0 agent
+check "stream: exit recorded as done" 'grep -q "^done 0 " "$TMP/state/stream.exit"'
+check "stream: the filter's text shows in the terminal" 'grep -q "shown: the answer" "$TMP/stream.term"'
+check "stream: the filter's answer is the saved one" '[ "$(cat "$TMP/state/stream.md")" = "streamed answer" ]'
+check "stream: stderr still saved" '[ "$(cat "$TMP/state/stream.err")" = "a warning" ]'
+run streambad 0 agent fail
+check "stream: the agent's exit code is kept" 'grep -q "^failed 3 " "$TMP/state/streambad.exit"'
+STREAM_FAIL=1
+export STREAM_FAIL
+run streamlost 0 agent
+unset STREAM STREAM_FAIL
+check "stream: a failed filter fails the run" 'grep -q "^failed [1-9][0-9]* " "$TMP/state/streamlost.exit"'
 
 BROKEN=1
 run closed 0 agent

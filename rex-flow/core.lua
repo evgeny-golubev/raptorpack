@@ -188,6 +188,9 @@ end
 --- `readonly` keeps a cursor oneshot from editing (`--mode ask`); the other
 --- agents' oneshots are read-only by their own settings.
 --- `args` is a string of extra options, put after the model and before the task.
+--- The third result is true when the output is claude's event stream, which
+--- run-wrapper.sh has to turn into text: `claude -p` prints nothing else until
+--- it ends. An output format given in `args` is left alone.
 function M.build_command(agent, mode, task, model, readonly, args)
 	agent = tostring(agent or ""):lower()
 	mode = mode or "oneshot"
@@ -218,6 +221,7 @@ function M.build_command(agent, mode, task, model, readonly, args)
 	end
 
 	local argv
+	local stream = false
 	local at -- the argv index the extra words go after
 	if agent == "claude" then
 		argv = { "claude" }
@@ -227,6 +231,12 @@ function M.build_command(agent, mode, task, model, readonly, args)
 		end
 		at = #argv
 		if mode == "oneshot" then
+			stream = not (" " .. table.concat(words, " ")):find(" --output-format", 1, true)
+			if stream then
+				argv[#argv + 1] = "--output-format"
+				argv[#argv + 1] = "stream-json"
+				argv[#argv + 1] = "--verbose"
+			end
 			argv[#argv + 1] = "-p"
 			argv[#argv + 1] = task
 		elseif task ~= "" then
@@ -319,7 +329,7 @@ function M.build_command(agent, mode, task, model, readonly, args)
 	for i, word in ipairs(words) do
 		table.insert(argv, at + i, word)
 	end
-	return argv
+	return argv, nil, stream
 end
 
 local chat_howto = "This Rex tab has an agent chat. Run its command by its full path, CHAT:"
