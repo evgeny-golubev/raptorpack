@@ -201,11 +201,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] add an array entry or a key at a nested path such as `hooks.Stop`, creating missing parents, as text in the file's own indentation
-- [ ] remove it again, with the parents we created once they are empty; every other byte stays
-- [ ] decode the result and compare it with the expected value; refuse a file or parent of another type
-- [ ] write tests: nested paths, another tool's entries beside ours, odd indentation, CRLF, `{}`, an empty file, unrelated edits between add and remove
-- [ ] run `make check` - must pass
+- [x] add an array entry or a key at a nested path such as `hooks.Stop`, creating missing parents, as text in the file's own indentation
+- [x] remove it again, with the parents we created once they are empty; every other byte stays
+- [x] decode the result and compare it with the expected value; refuse a file or parent of another type
+- [x] write tests: nested paths, another tool's entries beside ours, odd indentation, CRLF, `{}`, an empty file, unrelated edits between add and remove
+- [x] run `make check` - must pass
 
 ### Task 11: Install items and their record
 
