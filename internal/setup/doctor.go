@@ -1,0 +1,309 @@
+package setup
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+const doctorTimeout = 5 * time.Second // for the daemon, and for Rex
+
+// Report is what Doctor found. Something is broken when it has Problems.
+type Report struct {
+	Version  string         `json:"version"`
+	Daemon   DaemonReport   `json:"daemon"`
+	Rex      wire.RexStatus `json:"rex"`
+	Items    []ItemReport   `json:"items"`
+	Agents   []AgentReport  `json:"agents"`
+	Problems []Problem      `json:"problems"`
+	Hints    []string       `json:"hints"`
+}
+
+type DaemonReport struct {
+	Running bool   `json:"running"`
+	Version string `json:"version,omitempty"`
+	Error   string `json:"error,omitempty"` // why it doesn't answer
+}
+
+type ItemReport struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	State  State  `json:"state"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type AgentReport struct {
+	Agent     agent.Kind `json:"agent"`
+	Installed bool       `json:"installed"`
+	Version   string     `json:"version,omitempty"`
+	Error     string     `json:"error,omitempty"` // why the version is unknown
+}
+
+type Problem struct {
+	What string `json:"what"`
+	Fix  string `json:"fix"`
+}
+
+var doctorAgents = []struct {
+	kind          agent.Kind
+	program, item string
+}{
+	{agent.Claude, "claude", "hooks-claude"},
+	{agent.Codex, "codex", "hooks-codex"},
+	{agent.Agy, "agy", "hooks-agy"},
+	{agent.Pi, "pi", "hooks-pi"},
+	{agent.OpenCode, "opencode", "hooks-opencode"},
+	{agent.Cursor, "cursor-agent", ""},
+}
+
+// Doctor checks the installation of this version. It changes nothing and
+// starts nothing but the agents' `--version`.
+func Doctor(ctx context.Context, env Env, version string) Report {
+	r := Report{Version: version, Items: []ItemReport{}, Agents: []AgentReport{}, Problems: []Problem{}, Hints: []string{}}
+	env.Version = r.checkAgents(env.Version)
+	pluginInstalled := r.checkItems(env)
+	status := r.checkDaemon(ctx, env.Paths, pluginInstalled)
+	r.checkRex(ctx, env, status, pluginInstalled)
+	return r
+}
+
+func (r *Report) problem(what, fix string) {
+	r.Problems = append(r.Problems, Problem{What: what, Fix: fix})
+}
+
+// checkAgents returns a lookup in the versions it found, so that the items
+// don't run the programs again.
+func (r *Report) checkAgents(version func(string) (string, error)) func(string) (string, error) {
+	type answer struct {
+		version string
+		err     error
+	}
+	answers := make([]answer, len(doctorAgents))
+	var running sync.WaitGroup
+	for i, a := range doctorAgents {
+		running.Go(func() { answers[i].version, answers[i].err = version(a.program) })
+	}
+	running.Wait()
+
+	known := map[string]answer{}
+	for i, a := range doctorAgents {
+		known[a.program] = answers[i]
+		firstLine, _, _ := strings.Cut(answers[i].version, "\n")
+		report := AgentReport{Agent: a.kind, Version: firstLine}
+		report.Installed = !errors.Is(answers[i].err, exec.ErrNotFound)
+		if report.Installed && answers[i].err != nil {
+			report.Error = answers[i].err.Error()
+		}
+		r.Agents = append(r.Agents, report)
+	}
+	return func(program string) (string, error) {
+		if a, ok := known[program]; ok {
+			return a.version, a.err
+		}
+		return version(program)
+	}
+}
+
+func (r *Report) checkItems(env Env) (pluginInstalled bool) {
+	items, err := Items(env)
+	if err != nil {
+		file := env.Paths.Installed()
+		r.problem("The list of what is installed can't be read: "+err.Error(),
+			fmt.Sprintf("Run `mv %s %s`, then `raptorpack setup`.", shellQuote(file), shellQuote(file+".broken")))
+		return false
+	}
+	for _, it := range items {
+		state, reason := it.State()
+		if state == Current || state == Outdated || state == Edited {
+			pluginInstalled = pluginInstalled || it.ID == "rex-plugin"
+			if unusable := it.unusable(env); unusable != "" {
+				reason = unusable
+				r.problem(it.Title+": "+reason, it.unusableFix())
+			} else if state != Current {
+				r.problem(fmt.Sprintf("%s: %s, %s", it.Title, state, reason), it.repair())
+			}
+			if it.ID == "hooks-codex" {
+				r.Hints = append(r.Hints, it.Note+" Doctor can't see whether you did.")
+			}
+		}
+		r.Items = append(r.Items, ItemReport{ID: it.ID, Title: it.Title, State: state, Reason: reason})
+	}
+	if variable, file := rexConfig(env); pluginInstalled && file != "" {
+		r.problem(fmt.Sprintf("With $%s set, Rex reads %s and doesn't load the Rex plugin in %s",
+			variable, file, filepath.Dir(env.Paths.RexInit())),
+			fmt.Sprintf("Remove $%s from your shell's startup files, run `launchctl unsetenv %s`, then restart Rex.", variable, variable))
+	}
+	return pluginInstalled
+}
+
+// unusable tells why an installed item doesn't work here, such as a plugin for
+// an older agent. An agent that is gone or gives no version isn't a reason.
+func (it Item) unusable(env Env) string {
+	if it.unavailable == nil {
+		return ""
+	}
+	if len(it.changes) == 0 {
+		return it.unavailable()
+	}
+	for _, a := range doctorAgents {
+		if a.item != it.ID {
+			continue
+		}
+		if _, err := env.Version(a.program); err != nil {
+			return ""
+		}
+	}
+	return it.unavailable()
+}
+
+func (it Item) unusableFix() string {
+	switch {
+	case len(it.changes) == 0: // the reason says what to correct
+	case it.ID == "hooks-claude":
+		return "Run `claude update`."
+	case it.ID == "hooks-opencode":
+		return fmt.Sprintf("Run `rm %s`. This OpenCode can't use the plugin.", shellQuote(it.changes[0].path))
+	}
+	return fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID)
+}
+
+func (it Item) repair() string {
+	fix := fmt.Sprintf("Run `raptorpack setup --only %s`.", it.ID)
+	if _, err := it.Plan(); err != nil {
+		fix = fmt.Sprintf("Correct this, then run `raptorpack setup --only %s`: %s.", it.ID, err)
+	}
+	return strings.TrimSpace(fix + " " + it.Note)
+}
+
+// checkDaemon returns nil when the daemon gave no status.
+func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, pluginInstalled bool) *wire.Status {
+	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
+	defer cancel()
+	// Without a version, or a daemon of another one would be refused.
+	c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Role: "doctor"})
+	if errors.Is(err, wire.ErrNotRunning) {
+		if pluginInstalled {
+			r.problem("The daemon isn't running",
+				"Run `rex config reload`, which starts it. If it still doesn't run, "+p.Log()+" says why.")
+		}
+		return nil
+	}
+	var status wire.Status
+	if err == nil {
+		defer c.Close()
+		r.Daemon = DaemonReport{Running: true, Version: c.DaemonVersion()}
+		err = c.Call(ctx, wire.MethodStatus, nil, &status)
+		if r.Daemon.Version != r.Version {
+			r.problem(fmt.Sprintf("The daemon is raptorpack %s, and this is %s", r.Daemon.Version, r.Version),
+				restart(pluginInstalled))
+			if err != nil {
+				return nil
+			}
+		}
+	}
+	if err != nil {
+		r.Daemon.Error = err.Error()
+		r.problem("The daemon doesn't answer: "+err.Error(),
+			restart(pluginInstalled)+" If it can't be stopped, quit raptorpack in Activity Monitor first.")
+		return nil
+	}
+	return &status
+}
+
+func restart(pluginInstalled bool) string {
+	if pluginInstalled {
+		return "Run `raptorpack daemon stop`, then `rex config reload`, which starts it again."
+	}
+	return "Run `raptorpack daemon stop`."
+}
+
+// checkRex asks the daemon's connection, and makes its own when there is none.
+func (r *Report) checkRex(ctx context.Context, env Env, status *wire.Status, pluginInstalled bool) {
+	if status != nil && status.Rex.Connected {
+		r.Rex = status.Rex
+		return
+	}
+	socket, err := rex.Endpoint(env.Getenv, env.Paths.Home)
+	if err != nil {
+		r.Rex.Error = err.Error()
+		r.problem("Rex's address is wrong: "+err.Error(), "Run `unset REX_SERVER`, then `raptorpack doctor` again.")
+		return
+	}
+	if r.Rex, err = askRex(ctx, socket); err != nil {
+		r.Rex.Error = err.Error()
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+			r.problem("Rex can't be reached: "+err.Error(), "Open Rex, or run `rex server start`.")
+		} else {
+			r.problem("Rex refuses the connection: "+err.Error(),
+				"Restart Rex. If that doesn't help, update Rex and raptorpack.")
+		}
+		return
+	}
+	if status != nil {
+		what := "The daemon isn't connected to Rex"
+		if status.Rex.Error != "" {
+			what += ": " + status.Rex.Error
+		}
+		r.problem(what, "It tries again within 30 seconds, so run `raptorpack doctor` again then. If that changes nothing, restart the daemon. "+
+			restart(pluginInstalled))
+	}
+}
+
+// askRex only makes calls that read, and attaches to no session.
+func askRex(ctx context.Context, socket string) (wire.RexStatus, error) {
+	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
+	defer cancel()
+	c, err := rex.Dial(ctx, socket)
+	if err != nil {
+		return wire.RexStatus{}, err
+	}
+	defer c.Close()
+	revision := c.State().Revision
+	var v rex.ServerVersion
+	_, err = c.Call(ctx, "server.version", nil, &v)
+	if refusal, ok := errors.AsType[*rex.Error](err); ok && refusal.Code == rex.CodeMethodNotFound {
+		err = nil
+	}
+	if err != nil {
+		return wire.RexStatus{}, err
+	}
+	return wire.RexStatus{Connected: true, Version: v.RexVersion, Revision: revision}, nil
+}
+
+// rexConfig returns the variable that makes Rex read another file than the one
+// with our block, and that file.
+func rexConfig(env Env) (variable, file string) {
+	if variable, file = "REX_CONFIG", env.Getenv("REX_CONFIG"); file == "" {
+		folder := env.Getenv("XDG_CONFIG_HOME")
+		if folder == "" {
+			return "", ""
+		}
+		variable, file = "XDG_CONFIG_HOME", filepath.Join(folder, "rex", "init.lua")
+	}
+	if filepath.Clean(file) == env.Paths.RexInit() {
+		return "", ""
+	}
+	theirs, err := os.Stat(file)
+	ours, ourErr := os.Stat(env.Paths.RexInit())
+	if err == nil && ourErr == nil && os.SameFile(theirs, ours) {
+		return "", ""
+	}
+	return variable, file
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}

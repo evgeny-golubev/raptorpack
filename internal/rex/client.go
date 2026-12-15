@@ -70,7 +70,11 @@ func (c *Client) Events() <-chan Event { return c.events }
 func (c *Client) State() State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return State{Connected: c.link != nil, Err: c.err}
+	s := State{Connected: c.link != nil, Err: c.err}
+	if c.link != nil {
+		s.Revision = c.link.revision
+	}
+	return s
 }
 
 func (c *Client) Call(ctx context.Context, method string, payload, out any) (uint64, error) {
@@ -188,6 +192,7 @@ func (c *Client) deliver(ctx context.Context) {
 type link struct {
 	ws       *websocket.Conn
 	limit    int
+	revision int
 	requests chan []byte
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
@@ -223,45 +228,50 @@ func connect(ctx context.Context, socket string) (*link, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect to Rex: %w", err)
 	}
-	limit, err := handshake(ctx, ws)
+	limit, revision, err := handshake(ctx, ws)
 	if err != nil {
 		_ = ws.CloseNow()
 		return nil, fmt.Errorf("connect to Rex: %w", err)
 	}
 	ws.SetReadLimit(int64(limit))
-	l := &link{ws: ws, limit: limit, requests: make(chan []byte), calls: map[string]chan<- response{}}
+	l := &link{
+		ws: ws, limit: limit, revision: revision,
+		requests: make(chan []byte), calls: map[string]chan<- response{},
+	}
 	l.ctx, l.cancel = context.WithCancelCause(context.Background())
 	return l, nil
 }
 
-// handshake returns the size limit of messages. The welcome also has a
-// reconnect token, a secret: it isn't decoded, and no error quotes the message.
-func handshake(ctx context.Context, ws *websocket.Conn) (int, error) {
+// handshake returns the size limit of messages and Rex's API revision. The
+// welcome also has a reconnect token, a secret: it isn't decoded, and no error
+// quotes the message.
+func handshake(ctx context.Context, ws *websocket.Conn) (limit, revision int, err error) {
 	if ws.Subprotocol() != protocol {
-		return 0, errors.New("the server doesn't speak " + protocol)
+		return 0, 0, errors.New("the server doesn't speak " + protocol)
 	}
 	hello := fmt.Sprintf(`{"type":"hello","api_revision":%d,"client":{"name":"raptorpack","label":"raptorpack"}}`, apiRevision)
 	if err := ws.Write(ctx, websocket.MessageText, []byte(hello)); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	_, data, err := ws.Read(ctx)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	var welcome struct {
 		Type     string `json:"type"`
 		Protocol string `json:"protocol"`
+		Revision int    `json:"api_server_revision"`
 		Limits   struct {
 			MaxMessageBytes int `json:"max_message_bytes"`
 		} `json:"limits"`
 	}
 	if json.Unmarshal(data, &welcome) != nil || welcome.Type != "welcome" || welcome.Protocol != protocol {
-		return 0, errors.New("the server didn't answer with a welcome for " + protocol)
+		return 0, 0, errors.New("the server didn't answer with a welcome for " + protocol)
 	}
 	if welcome.Limits.MaxMessageBytes <= 0 {
-		return defaultLimit, nil
+		return defaultLimit, welcome.Revision, nil
 	}
-	return welcome.Limits.MaxMessageBytes, nil
+	return welcome.Limits.MaxMessageBytes, welcome.Revision, nil
 }
 
 // serve returns when the connection has ended, with the reason.

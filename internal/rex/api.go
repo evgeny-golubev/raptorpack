@@ -23,6 +23,7 @@ type API interface {
 type State struct {
 	Connected bool
 	Err       error // why not
+	Revision  int   // of the API that Rex speaks, or 0 when unknown
 }
 
 // Types of the client's own events, which have no other field set. After

@@ -35,6 +35,7 @@ type model struct {
 	connected bool
 	failure   string
 	instance  string
+	revision  int
 	version   string
 	attached  map[string]bool // nil until this connection has its bootstrap
 	sessions  map[string]*session
@@ -187,6 +188,7 @@ func (m *model) readAll(ctx context.Context) (map[string]*session, error) {
 			return nil, err
 		}
 		m.instance, m.version, m.attached = b.ServerStatus.InstanceID, v.RexVersion, map[string]bool{}
+		m.revision = m.rex.State().Revision
 		list.Sessions = b.AttachAll.Sessions
 	} else if _, err := m.call(ctx, "session.list", nil, &list); err != nil {
 		return nil, err
@@ -489,8 +491,11 @@ func without(records []rex.StatusRecord, ids ...string) []rex.StatusRecord {
 func (m *model) show() {
 	next := wire.Status{
 		Version: m.daemon,
-		Rex:     wire.RexStatus{Connected: m.connected, Error: m.failure, Version: m.version, InstanceID: m.instance},
-		Agents:  []wire.AgentPane{},
+		Rex: wire.RexStatus{
+			Connected: m.connected, Error: m.failure,
+			Version: m.version, Revision: m.revision, InstanceID: m.instance,
+		},
+		Agents: []wire.AgentPane{},
 	}
 	for _, id := range slices.Sorted(maps.Keys(m.sessions)) {
 		s := m.sessions[id]

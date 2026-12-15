@@ -90,6 +90,7 @@ type RexStatus struct {
 	Connected  bool   `json:"connected"`
 	Error      string `json:"error,omitempty"` // why not
 	Version    string `json:"version,omitempty"`
+	Revision   int    `json:"api_revision,omitempty"`
 	InstanceID string `json:"instance_id,omitempty"` // another one after Rex Server restarts
 }
 

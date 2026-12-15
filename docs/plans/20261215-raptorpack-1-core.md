@@ -329,11 +329,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 16
 
-- [ ] `doctor [--json]`, read-only: each item's state, the daemon, the Rex connection and API revision, the agents' versions; every problem has a command or step that fixes it; exits 1 when something is broken
-- [ ] it connects to Rex itself when the daemon is down, and starts nothing
-- [ ] palette action "raptorpack: Doctor" opens a float that runs it and waits for a key
-- [ ] write tests for a healthy setup, each kind of problem, and no daemon
-- [ ] run `make check` - must pass
+- [x] `doctor [--json]`, read-only: each item's state, the daemon, the Rex connection and API revision, the agents' versions; every problem has a command or step that fixes it; exits 1 when something is broken
+- [x] it connects to Rex itself when the daemon is down, and starts nothing
+- [x] palette action "raptorpack: Doctor" opens a float that runs it and waits for a key
+- [x] write tests for a healthy setup, each kind of problem, and no daemon
+- [x] run `make check` - must pass
 
 ### Task 18: setup and uninstall
 
