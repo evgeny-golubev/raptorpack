@@ -3,6 +3,16 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v1.9.1 — 2026-12-15
+
+### rex-flow
+
+- **No empty floats after a Rex restart:** each Hub partner used to come back
+  twice, once with its agent and once as an empty `Hub: …` float with only a
+  shell in it. The empty one is now closed once the partner is back; a pane
+  you're running something in stays open. Empty floats left by v1.9.0 can be
+  closed by hand.
+
 ## v1.9.0 — 2026-12-14
 
 Agents in one tab can now talk to each other, Hub gets a partner mode, and
