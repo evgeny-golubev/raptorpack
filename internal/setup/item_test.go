@@ -336,13 +336,24 @@ func TestItemSomeoneElsesFile(t *testing.T) {
 	}
 }
 
+// The backup has the user's first file, so there is no place for a second one.
+func TestItemEditedOverABackup(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.lua, "theirs", 0o644)
+	h.apply(h.all("1")...)
+	h.edit(h.lua, "lua", "my lua")
+	if _, err := h.item(h.all("1")...).Plan(); err == nil || !strings.Contains(err.Error(), "can't be backed up") {
+		t.Errorf("plan: %v", err)
+	}
+}
+
 func TestItemLostRecord(t *testing.T) {
 	h := newItemHome(t)
 	h.apply(h.all("1")...)
 	if err := os.Remove(h.Installed()); err != nil {
 		t.Fatal(err)
 	}
-	h.state(Outdated, "in installed.json", h.all("1")...)
+	h.state(Edited, "in installed.json", h.all("1")...)
 	p, err := h.item(h.all("1")...).Plan()
 	if err != nil || p.changes() {
 		t.Errorf("plan %v, %v", p, err)

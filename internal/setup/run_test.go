@@ -399,6 +399,20 @@ func TestRunChangedMeanwhile(t *testing.T) {
 	h.hookState("hooks-codex", hookBinary, Current, "")
 }
 
+func TestRunPutsBackAMissingFile(t *testing.T) {
+	h, _ := newRunHome(t)
+	editPut(t, h.lua, "mine", 0o644)
+	before := h.snapshot()
+	out, err := h.setup("y\n", SetupOptions{Only: []string{"rex-plugin"}})
+	runWant(t, out, err, "Installed: Rex plugin.")
+	if err := os.Remove(h.lua); err != nil {
+		t.Fatal(err)
+	}
+	out, err = h.uninstall("y\n", UninstallOptions{})
+	runWant(t, out, err, "Put back "+h.lua+" from "+h.lua+backupSuffix+"\n")
+	h.wantSnapshot(before)
+}
+
 func TestRunPurge(t *testing.T) {
 	h, _ := newRunHome(t)
 	fill := func() {
@@ -503,9 +517,11 @@ func TestRunUninstallStops(t *testing.T) {
 	h.wantSnapshot(before)
 
 	// As hook-checks.md says for a list that is lost.
-	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
-		t.Fatal(err)
-	}
+	got, err = h.setup("", SetupOptions{Yes: true})
+	runWant(t, got, err, "Claude Code hooks was edited, so it's left alone: ", otherInstall, "Nothing to change.")
+	h.wantSnapshot(before)
+	got, err = h.setup("\ny\ny\ny\n", SetupOptions{})
+	runWant(t, got, err, "Installed: Rex plugin, Claude Code hooks, Codex hooks.")
 	if _, err := h.uninstall("", UninstallOptions{Yes: true}); err != nil {
 		t.Fatal(err)
 	}

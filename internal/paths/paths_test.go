@@ -7,11 +7,14 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
-func checkPaths(t *testing.T, config, state string) {
+func checkPaths(t *testing.T, config, state string, moved bool) {
 	t.Helper()
 	p, err := New()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if p.Moved() != moved {
+		t.Errorf("moved: %t", !moved)
 	}
 	home := os.Getenv("HOME")
 	for _, tt := range []struct{ name, got, want string }{
@@ -43,13 +46,13 @@ func TestDefault(t *testing.T) {
 	testenv.Isolate(t)
 	t.Setenv("RAPTORPACK_HOME", "")
 	home := os.Getenv("HOME")
-	checkPaths(t, home+"/.config/raptorpack", home+"/.local/state/raptorpack")
+	checkPaths(t, home+"/.config/raptorpack", home+"/.local/state/raptorpack", false)
 }
 
 func TestRaptorpackHome(t *testing.T) {
 	testenv.Isolate(t)
 	own := os.Getenv("RAPTORPACK_HOME")
-	checkPaths(t, own+"/config", own+"/state")
+	checkPaths(t, own+"/config", own+"/state", true)
 }
 
 func TestRelativeRaptorpackHome(t *testing.T) {
