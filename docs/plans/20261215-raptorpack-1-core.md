@@ -290,12 +290,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 12, Task 14
 
-- [ ] every entry holds the binary's full path, quoted, and is added after the existing ones: Codex stores a hook's trust by its position
-- [ ] Claude: `SessionStart` and `Stop` run `hook claude wait` with `asyncRewake` and a 24 h `timeout`, `PostToolUse` runs `hook claude post-tool`, in `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`; `unavailable` before 2.1.69
-- [ ] Codex: `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` in `hooks.json` under `$CODEX_HOME` or `~/.codex`; its note says to trust them in `/hooks`, again after each change
-- [ ] agy: the named hook `raptorpack` with `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json`
-- [ ] write tests for install, second run and removal beside another tool's hooks, for each agent, with stub CLIs for versions and a space in the binary's path
-- [ ] run `make check` - must pass
+- [x] every entry holds the binary's full path, quoted, and is added after the existing ones: Codex stores a hook's trust by its position
+- [x] Claude: `SessionStart` and `Stop` run `hook claude wait` with `asyncRewake` and a 24 h `timeout`, `PostToolUse` runs `hook claude post-tool`, in `settings.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`; `unavailable` before 2.1.69
+- [x] Codex: `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` in `hooks.json` under `$CODEX_HOME` or `~/.codex`; its note says to trust them in `/hooks`, again after each change
+- [x] agy: the named hook `raptorpack` with `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json`
+- [x] write tests for install, second run and removal beside another tool's hooks, for each agent, with stub CLIs for versions and a space in the binary's path
+- [x] run `make check` - must pass
 
 ### Task 16: Hook items for Pi and OpenCode
 

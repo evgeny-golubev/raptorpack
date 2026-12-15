@@ -1,0 +1,136 @@
+package setup
+
+import (
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// hookGroup is an item in an event's array of Claude and Codex. Without a
+// matcher it runs for every tool and every kind of start.
+type hookGroup struct {
+	Hooks []hookHandler `json:"hooks"`
+}
+
+// hookHandler is an item in an event's array of agy, which has no groups there.
+type hookHandler struct {
+	Type        string `json:"type"`
+	Command     string `json:"command"`
+	Timeout     int    `json:"timeout,omitempty"` // seconds
+	AsyncRewake bool   `json:"asyncRewake,omitempty"`
+}
+
+// The first version that knows asyncRewake.
+var claudeOldest = []int{2, 1, 69}
+
+var versionNumber = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)`)
+
+func claudeHooks(env Env) Item {
+	wait := hookHandler{
+		Type: "command", Command: hookCommand(env, "claude wait"),
+		Timeout: 24 * 60 * 60, AsyncRewake: true,
+	}
+	postTool := hookHandler{Type: "command", Command: hookCommand(env, "claude post-tool")}
+	return hookItem(env, Item{
+		ID: "hooks-claude", Title: "Claude Code hooks",
+		unavailable: func() string { return claudeUnavailable(env) },
+	}, "CLAUDE_CONFIG_DIR", ".claude", "settings.json",
+		groupEntry("SessionStart", wait),
+		groupEntry("Stop", wait),
+		groupEntry("PostToolUse", postTool),
+	)
+}
+
+func codexHooks(env Env) Item {
+	entry := func(event, ours string) jsonEntry {
+		return groupEntry(event, hookHandler{Type: "command", Command: hookCommand(env, "codex "+ours)})
+	}
+	return hookItem(env, Item{
+		ID: "hooks-codex", Title: "Codex hooks",
+		Note:        "Trust the hooks in Codex: type `/hooks`. Codex skips them until then, and again after each change to them.",
+		unavailable: func() string { return notInstalled(env, "codex") },
+	}, "CODEX_HOME", ".codex", "hooks.json",
+		entry("SessionStart", "session-start"),
+		entry("PreToolUse", "pre-tool"),
+		entry("PostToolUse", "post-tool"),
+		entry("Stop", "stop"),
+	)
+}
+
+func agyHooks(env Env) Item {
+	entry := func(event, ours string) jsonEntry {
+		return jsonEntry{Path: []string{"raptorpack", event}, Item: true,
+			Value: hookHandler{Type: "command", Command: hookCommand(env, "agy "+ours)}}
+	}
+	return Item{
+		ID: "hooks-agy", Title: "Antigravity hooks",
+		changes: []change{jsonEntries(filepath.Join(env.Paths.Home, ".gemini", "config", "hooks.json"),
+			entry("PreInvocation", "pre-invocation"),
+			entry("Stop", "stop"),
+		)},
+		unavailable: func() string { return notInstalled(env, "agy") },
+	}
+}
+
+// hookItem adds the change in the agent's folder, which the variable moves.
+func hookItem(env Env, it Item, variable, folder, file string, entries ...jsonEntry) Item {
+	dir := filepath.Join(env.Paths.Home, folder)
+	if moved := env.Getenv(variable); moved != "" {
+		if !filepath.IsAbs(moved) {
+			it.unavailable = func() string { return fmt.Sprintf("$%s must be a full path, not %q", variable, moved) }
+			return it
+		}
+		dir = moved
+	}
+	it.changes = []change{jsonEntries(filepath.Join(dir, file), entries...)}
+	return it
+}
+
+func groupEntry(event string, h hookHandler) jsonEntry {
+	return jsonEntry{Path: []string{"hooks", event}, Item: true, Value: hookGroup{Hooks: []hookHandler{h}}}
+}
+
+// hookCommand quotes the path for `sh -c`, which Claude and agy use, and for
+// the user's own shell, which Codex uses.
+func hookCommand(env Env, args string) string {
+	return "'" + strings.ReplaceAll(env.Binary, "'", `'\''`) + "' hook " + args
+}
+
+func claudeUnavailable(env Env) string {
+	out, err := env.Version("claude")
+	if errors.Is(err, exec.ErrNotFound) {
+		return "claude isn't installed"
+	}
+	if err != nil {
+		return err.Error()
+	}
+	match := versionNumber.FindStringSubmatch(out)
+	if match == nil {
+		return fmt.Sprintf("can't read the version in %q, which `claude --version` printed", out)
+	}
+	var version []int
+	for _, digits := range match[1:] {
+		n, err := strconv.Atoi(digits)
+		if err != nil {
+			return "claude --version: " + err.Error()
+		}
+		version = append(version, n)
+	}
+	if slices.Compare(version, claudeOldest) < 0 {
+		return "Claude Code " + match[0] + " is too old: its hooks need 2.1.69"
+	}
+	return ""
+}
+
+// notInstalled ignores other errors, since the version doesn't matter.
+func notInstalled(env Env, program string) string {
+	if _, err := env.Version(program); errors.Is(err, exec.ErrNotFound) {
+		return program + " isn't installed"
+	}
+	return ""
+}
