@@ -2,11 +2,9 @@ package setup
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 
 	"github.com/evgeny-golubev/raptorpack/assets"
@@ -15,39 +13,23 @@ import (
 var openCode1 = regexp.MustCompile(`(^|[ v])[01]\.\d+\.\d+`)
 
 func piPlugin(env Env) Item {
-	return pluginItem(env, Item{
+	return agentItem(env, Item{
 		ID: "hooks-pi", Title: "Pi extension",
 		Note:        "Type `/reload` in each Pi that runs, or restart it.",
 		unavailable: func() string { return notInstalled(env, "pi") },
-	}, "PI_CODING_AGENT_DIR", ".pi/agent", "extensions/raptorpack.ts", assets.PiPlugin)
+	}, "PI_CODING_AGENT_DIR", ".pi/agent", plugin(env, "extensions/raptorpack.ts", assets.PiPlugin))
 }
 
 func openCodePlugin(env Env) Item {
-	return pluginItem(env, Item{
+	return agentItem(env, Item{
 		ID: "hooks-opencode", Title: "OpenCode plugin",
 		Note:        "Restart each OpenCode that runs.",
 		unavailable: func() string { return openCodeUnavailable(env) },
-	}, "XDG_CONFIG_HOME", ".config", "opencode/plugins/raptorpack.ts", assets.OpenCodePlugin)
+	}, "XDG_CONFIG_HOME", ".config", plugin(env, "opencode/plugins/raptorpack.ts", assets.OpenCodePlugin))
 }
 
-// pluginItem installs the plugin in the agent's folder, which the variable moves.
-func pluginItem(env Env, it Item, variable, folder, file string, plugin []byte) Item {
-	dir := filepath.Join(env.Paths.Home, folder)
-	if moved := env.Getenv(variable); moved != "" {
-		if !filepath.IsAbs(moved) {
-			it.unavailable = func() string { return fmt.Sprintf("$%s must be a full path, not %q", variable, moved) }
-			return it
-		}
-		dir = moved
-	}
-	binary, err := json.Marshal(env.Binary)
-	if err != nil {
-		it.unavailable = err.Error
-		return it
-	}
-	it.changes = []change{wholeFile(filepath.Join(dir, file),
-		bytes.Replace(plugin, []byte(`"RAPTORPACK_BINARY"`), binary, 1))}
-	return it
+func plugin(env Env, path string, code []byte) change {
+	return wholeFile(path, bytes.Replace(code, []byte(`"RAPTORPACK_BINARY"`), []byte(jsonKey(env.Binary)), 1))
 }
 
 // openCodeUnavailable refuses OpenCode 2: it has another plugin API, and runs

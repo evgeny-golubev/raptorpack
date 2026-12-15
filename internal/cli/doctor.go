@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"flag"
 	"io"
 	"os"
@@ -20,14 +19,8 @@ func runDoctor(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags.Usage = func() { printf(stderr, "Usage: raptorpack doctor [--json]\n") }
 	asJSON := flags.Bool("json", false, "")
 	wait := flags.Bool("wait", false, "") // for the palette's float
-	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
-		return 0
-	} else if err != nil {
-		return 2
-	}
-	if flags.NArg() > 0 {
-		flags.Usage()
-		return 2
+	if code, done := parseFlags(flags, args); done {
+		return code
 	}
 	if *wait {
 		defer func() {

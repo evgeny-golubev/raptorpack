@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -41,6 +42,22 @@ func withRecord(p paths.Paths, items []Item) ([]Item, error) {
 		items[i].home, items[i].record = p.Home, r
 	}
 	return items, nil
+}
+
+// versionOnce runs each program only once, and only when it's asked for.
+func versionOnce(version func(string) (string, error)) func(string) (string, error) {
+	var mu sync.Mutex
+	known := map[string]func() (string, error){}
+	return func(program string) (string, error) {
+		mu.Lock()
+		once := known[program]
+		if once == nil {
+			once = sync.OnceValues(func() (string, error) { return version(program) })
+			known[program] = once
+		}
+		mu.Unlock()
+		return once()
+	}
 }
 
 func programVersion(program string) (string, error) {

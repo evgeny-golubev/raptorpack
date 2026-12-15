@@ -16,6 +16,7 @@ type jsonEntry struct {
 	Path  []string
 	Item  bool // Value is an item of the array at Path, not the value of the key Path
 	Value any
+	Mark  string `json:",omitempty"` // a text in an item that stays ours when the rest is edited
 }
 
 // jsonParent is an object or array that was missing or empty before jsonAdd.
@@ -25,8 +26,6 @@ type jsonParent struct {
 	Created bool
 	Gap     string // the whitespace between the brackets of an empty one, or all of an empty file
 }
-
-var errJSONExists = errors.New("the entry is already there")
 
 // jsonAdd adds e after what is there. The caller keeps the parents of all
 // entries in a file in one list, and gives that list to each jsonRemove.
@@ -50,10 +49,7 @@ func jsonAdd(src []byte, e jsonEntry) ([]byte, []jsonParent, error) {
 	at, depth := nodes[len(nodes)-1], len(nodes)-1
 	missing := e.Path[depth:]
 	if len(missing) == 0 && !e.Item {
-		if jsonSame(at.text(doc), text) {
-			return nil, nil, errJSONExists
-		}
-		return nil, nil, fmt.Errorf("%s is already set to something else", jsonName(e.Path))
+		return nil, nil, fmt.Errorf("%s is already set", jsonName(e.Path))
 	}
 	want := byte('{')
 	if len(missing) == 0 {
@@ -64,7 +60,7 @@ func jsonAdd(src []byte, e jsonEntry) ([]byte, []jsonParent, error) {
 			jsonName(e.Path[:depth]), jsonKind(doc[at.start]), jsonKind(want))
 	}
 	if want == '[' && jsonFind(doc, at, text) >= 0 {
-		return nil, nil, errJSONExists
+		return nil, nil, fmt.Errorf("%s already has this entry", jsonName(e.Path))
 	}
 
 	if len(at.members) == 0 && len(parents) == 0 {
@@ -111,18 +107,18 @@ func jsonAdd(src []byte, e jsonEntry) ([]byte, []jsonParent, error) {
 }
 
 // jsonRemove takes e out, and then the parents we created that are empty, even
-// when e itself is gone or was changed and found is false.
-func jsonRemove(src []byte, e jsonEntry, parents []jsonParent) (out []byte, found bool, err error) {
+// when e itself is gone or was changed.
+func jsonRemove(src []byte, e jsonEntry, parents []jsonParent) ([]byte, error) {
 	if len(bytes.Trim(src, jsonSpace)) == 0 {
-		return src, false, nil
+		return src, nil
 	}
 	text, err := jsonText(e.Value)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	root, err := jsonParse(src)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 
 	parent := e.Path
@@ -139,9 +135,8 @@ func jsonRemove(src []byte, e jsonEntry, parents []jsonParent) (out []byte, foun
 			index = at.index(e.Path[len(e.Path)-1])
 		}
 		if index >= 0 {
-			found = true
 			if src, err = jsonCut(src, at, parent, index, parents); err != nil {
-				return nil, false, err
+				return nil, err
 			}
 		}
 	}
@@ -152,7 +147,7 @@ func jsonRemove(src []byte, e jsonEntry, parents []jsonParent) (out []byte, foun
 			break
 		}
 		if root, err = jsonParse(src); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		nodes := jsonWalk(root, path)
 		if len(nodes) <= depth {
@@ -162,14 +157,14 @@ func jsonRemove(src []byte, e jsonEntry, parents []jsonParent) (out []byte, foun
 			break
 		}
 		if depth == 0 {
-			return []byte(jsonParentAt(parents, path).Gap), found, nil
+			return []byte(jsonParentAt(parents, path).Gap), nil
 		}
 		up := nodes[depth-1]
 		if src, err = jsonCut(src, up, path[:depth-1], up.index(path[depth-1]), parents); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 	}
-	return src, found, nil
+	return src, nil
 }
 
 func jsonInsert(src []byte, root, at *jsonNode, key, value string) ([]byte, error) {

@@ -21,7 +21,7 @@ const (
 // ErrChanged means that the file is no longer what ReadFile returned.
 var ErrChanged = errors.New("the file changed since it was read")
 
-// LinkError means that the file, or a folder that leads to it, is a link.
+// LinkError means that the path, or a folder that leads to it, is a link.
 type LinkError struct {
 	Path   string
 	Target string
@@ -36,22 +36,30 @@ type File struct {
 	Path   string
 	Data   []byte
 	Exists bool
+	Link   string // the target when the file is a link, with the target's Data
 
 	home string
 	mode fs.FileMode
 }
 
-// ReadFile reads a file that may be missing. Links are refused at path and in
-// the folders between home and path; outside home, only at path.
+// ReadFile reads a file that may be missing. A linked folder on the way to it
+// is refused.
 func ReadFile(home, path string) (File, error) {
 	if !filepath.IsAbs(home) || !filepath.IsAbs(path) {
 		return File{}, fmt.Errorf("not a full path: %q in %q", path, home)
 	}
 	f := File{Path: filepath.Clean(path), home: filepath.Clean(home)}
 	if err := fileCheckLinks(f.home, f.Path); err != nil {
-		return File{}, err
+		link, ok := errors.AsType[*LinkError](err)
+		if !ok {
+			return File{}, err
+		}
+		if link.Path != f.Path {
+			return File{}, fmt.Errorf("%w, and nothing is changed behind a linked folder", err)
+		}
+		f.Link = link.Target
 	}
-	info, err := os.Lstat(f.Path)
+	info, err := os.Stat(f.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return f, nil
 	}
@@ -66,74 +74,61 @@ func ReadFile(home, path string) (File, error) {
 	}
 	f.Exists = true
 	f.mode = info.Mode().Perm()
+	if f.Link != "" {
+		f.mode |= 0o200 // a target may be read-only, but its copy is changed again later
+	}
 	return f, nil
 }
 
-// Write replaces the file's content and keeps a backup of the first one. It
-// returns the folders it created, outermost first, for Remove. When it fails,
-// the file is as it was.
-func (f File) Write(data []byte) (created []string, err error) {
-	if err := f.fileUnchanged(); err != nil {
-		return nil, err
+// Write replaces the file, or the link, by a file with data. When it fails, the
+// file is as it was.
+func (f File) Write(data []byte, backup bool) (err error) {
+	if err := f.check(); err != nil {
+		return err
 	}
-	if f.Exists && bytes.Equal(f.Data, data) {
-		return nil, nil
+	if err := os.MkdirAll(filepath.Dir(f.Path), 0o755); err != nil {
+		return err
 	}
-	if err := f.fileWritable(); err != nil {
-		return nil, err
-	}
-
-	dir := filepath.Dir(f.Path)
-	created, err = fileMakeDirs(dir)
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, fileRemoveDirs(created))
-			created = nil
-		}
-	}()
-	if err != nil {
-		return created, err
-	}
-
 	mode := f.mode
 	if !f.Exists {
 		mode = 0o644
 	}
 	temp, err := fileWriteTemp(f.Path, data, mode)
 	if err != nil {
-		return created, err
+		return err
 	}
 	defer func() { _ = os.Remove(temp) }()
 
-	if err := f.fileUnchanged(); err != nil {
-		return created, err
-	}
-	if f.Exists {
+	if backup {
 		if err := f.fileBackup(); err != nil {
-			return created, err
+			return err
 		}
-		// Writing the backup took time in which another program may have saved.
-		if err := f.fileUnchanged(); err != nil {
-			return created, err
-		}
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, os.Remove(f.Path+backupSuffix))
+			}
+		}()
 	}
-	return created, os.Rename(temp, f.Path)
-}
-
-// Remove deletes the file, and those of the created folders that are empty.
-func (f File) Remove(created []string) error {
+	// Writing took time in which another program may have saved.
 	if err := f.fileUnchanged(); err != nil {
 		return err
 	}
-	if f.Exists {
-		if err := f.fileWritable(); err != nil {
-			return err
-		}
-		if err := os.Remove(f.Path); err != nil {
-			return err
-		}
+	return os.Rename(temp, f.Path)
+}
+
+// Remove deletes the file.
+func (f File) Remove() error {
+	if err := f.check(); err != nil || !f.Exists {
+		return err
 	}
-	return fileRemoveDirs(created)
+	return os.Remove(f.Path)
+}
+
+func (f File) check() error {
+	if err := f.fileUnchanged(); err != nil {
+		return err
+	}
+	return f.fileWritable()
 }
 
 func (f File) fileUnchanged() error {
@@ -141,31 +136,37 @@ func (f File) fileUnchanged() error {
 	if err != nil {
 		return err
 	}
-	if now.Exists != f.Exists || now.mode != f.mode || !bytes.Equal(now.Data, f.Data) {
+	if now.Exists != f.Exists || now.Link != f.Link || now.mode != f.mode || !bytes.Equal(now.Data, f.Data) {
 		return fmt.Errorf("%s: %w", f.Path, ErrChanged)
 	}
 	return nil
 }
 
-// A rename would replace a read-only file without any error.
+// fileWritable also asks for the file, since a rename would replace a
+// read-only one without any error.
 func (f File) fileWritable() error {
-	if f.Exists && f.mode&0o200 == 0 {
-		return fmt.Errorf("%s is read-only: %w", f.Path, fs.ErrPermission)
+	const write, search = 2, 1
+	if f.Exists && f.Link == "" {
+		if err := syscall.Access(f.Path, write); err != nil {
+			return fmt.Errorf("%s can't be changed: %w", f.Path, err)
+		}
 	}
-	return nil
+	for dir := filepath.Dir(f.Path); ; dir = filepath.Dir(dir) {
+		err := syscall.Access(dir, write|search)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("nothing can be written in %s: %w", dir, err)
+		}
+		return nil
+	}
 }
 
 func (f File) fileBackup() error {
 	path := f.Path + backupSuffix
-	info, err := os.Lstat(path)
-	if err == nil {
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("%s is in the way of the backup", path)
-		}
-		return nil
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		return err
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s is in the way of a backup", path)
 	}
 	temp, err := fileWriteTemp(path, f.Data, f.mode)
 	if err != nil {
@@ -175,22 +176,20 @@ func (f File) fileBackup() error {
 	return os.Rename(temp, path)
 }
 
-// fileCheckLinks reports the link nearest to home.
+// fileCheckLinks reports the first link on the way from home to path. Outside
+// home that is the first one that isn't root's, as /tmp and /var are on macOS.
 func fileCheckLinks(home, path string) error {
 	// Home may be written in another way than path, such as through /var.
 	homeInfo, err := os.Stat(home)
 	if err != nil {
 		return err
 	}
-	var atPath, nearest *LinkError
+	var first, firstOutside error
 	for current := path; ; current = filepath.Dir(current) {
 		info, err := os.Lstat(current)
 		switch {
 		case current == home || err == nil && os.SameFile(info, homeInfo):
-			if nearest != nil {
-				return nearest
-			}
-			return nil
+			return first
 		case errors.Is(err, fs.ErrNotExist):
 		case err != nil:
 			return err
@@ -199,16 +198,13 @@ func fileCheckLinks(home, path string) error {
 			if err != nil {
 				return err
 			}
-			nearest = &LinkError{Path: current, Target: target}
-			if current == path {
-				atPath = nearest
+			first = &LinkError{Path: current, Target: target}
+			if owner, ok := info.Sys().(*syscall.Stat_t); !ok || owner.Uid != 0 || current == path {
+				firstOutside = first
 			}
 		}
 		if current == filepath.Dir(current) {
-			if atPath != nil {
-				return atPath
-			}
-			return nil
+			return firstOutside
 		}
 	}
 }
@@ -231,20 +227,6 @@ func fileWriteTemp(path string, data []byte, mode fs.FileMode) (name string, err
 		return "", err
 	}
 	return temp.Name(), nil
-}
-
-func fileMakeDirs(dir string) (created []string, err error) {
-	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	created, err = fileMakeDirs(filepath.Dir(dir))
-	if err != nil {
-		return created, err
-	}
-	if err := os.Mkdir(dir, 0o755); err != nil {
-		return created, err
-	}
-	return append(created, dir), nil
 }
 
 func fileRemoveDirs(created []string) error {

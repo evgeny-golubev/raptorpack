@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
-	"reflect"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,7 +51,14 @@ type job struct {
 // Setup shows what it would change, asks, and installs the items. It stops at
 // the first failure.
 func Setup(env Env, o SetupOptions, in io.Reader, out io.Writer) error {
-	env.Version = new(Report).checkAgents(env.Version) // each program runs once
+	if !o.DryRun {
+		lock, err := takeLock(env.Paths)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Close() }()
+	}
+	env.Version = versionOnce(env.Version)
 	items, err := Items(env)
 	if err != nil {
 		return err
@@ -72,9 +80,6 @@ func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
 		d.say("\nNothing to change.\n")
 		return nil
 	}
-	if slices.ContainsFunc(jobs, job.changesFile) {
-		d.say("\nBefore its first change, a file is copied to <file>%s.\n", backupSuffix)
-	}
 	if o.DryRun {
 		d.say("\nNothing was changed.\n")
 		return nil
@@ -85,21 +90,21 @@ func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
 			return err
 		}
 	}
+	if err := check(jobs); err != nil {
+		return fmt.Errorf("nothing was changed. %w", err)
+	}
 
 	written := map[string][]byte{}
 	for i, j := range jobs {
-		p, err := j.planAgain(written)
-		if err == nil {
-			err = j.item.Apply(p)
-		}
-		if err != nil {
+		if err := j.apply(written); err != nil {
 			d.installed(jobs[:i])
-			d.say("\nNot done: %s.\nCorrect the error below, then run `raptorpack setup` again. `raptorpack uninstall` undoes what was done.\n",
-				titles(jobs[i:]))
+			var ids []string
+			for _, j := range jobs[i:] {
+				ids = append(ids, j.item.ID)
+			}
+			d.say("\nNot done: %s.\nCorrect the error below, then run `raptorpack setup --only %s`. `raptorpack uninstall` undoes what was done.\n",
+				titles(jobs[i:]), strings.Join(ids, ","))
 			return fmt.Errorf("%s: %w", j.item.Title, err)
-		}
-		for _, f := range p.Files {
-			written[f.Path] = f.After
 		}
 	}
 	d.installed(jobs)
@@ -110,21 +115,26 @@ func (d dialog) installed(jobs []job) {
 	if len(jobs) == 0 {
 		return
 	}
-	d.say("\nInstalled: %s.\n\nNext steps:\n", titles(jobs))
-	steps := []string{"Run `rex config reload`."}
+	d.say("\nInstalled: %s.\n", titles(jobs))
+	var notes []string
 	for _, j := range jobs {
-		if j.item.Note != "" && !slices.Contains(steps, j.item.Note) {
-			steps = append(steps, j.item.Note)
+		if j.item.Note != "" {
+			notes = append(notes, j.item.Note)
 		}
 	}
-	for _, step := range steps {
-		d.say("- %s\n", step)
+	if len(notes) > 0 {
+		d.say("\nNext steps:\n- %s\n", strings.Join(notes, "\n- "))
 	}
 }
 
 // Uninstall shows what it would remove, asks, calls stop to end the daemon, and
 // removes what installed.json lists.
 func Uninstall(env Env, o UninstallOptions, stop func() error, in io.Reader, out io.Writer) error {
+	lock, err := takeLock(env.Paths)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
 	items, err := Items(env)
 	if err != nil {
 		return err
@@ -134,80 +144,86 @@ func Uninstall(env Env, o UninstallOptions, stop func() error, in io.Reader, out
 
 func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() error, in io.Reader, out io.Writer) error {
 	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, removing: true}
-	var folders []string
+	var own ownFiles
 	if o.Purge {
 		var err error
-		if folders, err = ownFolders(p); err != nil {
+		if own, err = findOwnFiles(p); err != nil {
 			return err
 		}
 	}
 
 	record := items[0].record
 	var recorded []Item
-	for i := range items {
-		it := &items[i]
+	var unlisted []string
+	for _, it := range items {
 		it.unavailable = nil
-		state, _ := it.State()
-		it.changes = nil // so that its plan takes out all that is recorded
-		if len(it.targets()) > 0 {
-			recorded = append(recorded, *it)
-		} else if state == Outdated || state == Edited {
+		if it.recorded() {
+			it.changes = nil
+			recorded = append(recorded, it)
+		} else if state, _ := it.State(); state == Outdated || state == Edited {
 			d.say("\n%s: a part of it is there, but %s doesn't list it. If you installed it with another RAPTORPACK_HOME, "+
-				"set that and uninstall again. Otherwise run `raptorpack setup --only %s` first.\n", it.Title, record.path, it.ID)
+				"set that and uninstall again. Otherwise run `raptorpack setup --only %s` first, then uninstall again.\n", it.Title, record.path, it.ID)
+			unlisted = append(unlisted, it.Title)
 		}
 	}
 	jobs, left, err := d.review(recorded, false)
 	if err != nil {
 		return err
 	}
+	left = append(left, unlisted...)
 	stillInstalled := fmt.Errorf("still installed: %s. The settings and the state are kept too", strings.Join(left, ", "))
-	if len(left) > 0 && len(jobs) == 0 {
-		return stillInstalled
-	}
-	for _, l := range record.Links {
-		d.say("\nPut back the link %s to %s\n", l.Path, l.Target)
+	links := 0
+	for _, path := range slices.Sorted(maps.Keys(record.Links)) {
+		_, used := record.Files[path]
+		if !used || slices.ContainsFunc(jobs, func(j job) bool { return j.changes(path) }) {
+			links++
+			d.say("\nPut back the link %s to %s\n", path, record.Links[path].Target)
+		}
 	}
 	switch {
-	case len(recorded)+len(record.Links) == 0:
+	case len(jobs)+links == 0 && len(left) > 0:
+		return stillInstalled
+	case len(jobs)+links == 0:
 		d.say("\nNo item is installed.\n")
 	case len(jobs) == 0 || slices.ContainsFunc(jobs, job.notAsked):
 		if ok, err := d.ask("\nRemove all this?"); err != nil || !ok {
 			return err
 		}
 	}
-	purge := len(folders) > 0 && len(left) == 0
+	purge := len(own.folders) > 0 && len(left) == 0
 	if purge {
-		d.say("\nSettings and state, with everything in them:\n  %s\n", strings.Join(folders, "\n  "))
-		if purge, err = d.ask("Delete these folders?"); err != nil {
+		d.say("\nSettings and state:\n  %s\n", strings.Join(own.folders, "\n  "))
+		d.foreign(own)
+		if purge, err = d.ask("Delete raptorpack's own files there?"); err != nil {
 			return err
 		}
 	}
 
+	if err := check(jobs); err != nil {
+		return fmt.Errorf("nothing was removed. %w", err)
+	}
 	if err := stop(); err != nil {
 		return fmt.Errorf("nothing was removed: %w", err)
 	}
 	var removed []job
 	var failures []string
 	written := map[string][]byte{}
-	for _, it := range slices.Backward(items) {
-		if slices.Contains(left, it.Title) {
-			continue
-		}
-		i := slices.IndexFunc(jobs, func(j job) bool { return j.item.ID == it.ID })
-		if i < 0 {
-			err = it.Remove(false) // it tries again to put back links
+	for _, j := range slices.Backward(jobs) {
+		if err := j.apply(written); err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v", j.item.Title, err))
 		} else {
-			err = jobs[i].remove(written)
-			if len(it.targets()) == 0 {
-				removed = append(removed, jobs[i])
-			}
-		}
-		if err != nil && !slices.Contains(failures, err.Error()) {
-			failures = append(failures, err.Error())
+			removed = append(removed, j)
 		}
 	}
+	linksLeft, err := record.tidy()
+	if err = errors.Join(linksLeft, err); err != nil {
+		failures = append(failures, err.Error())
+	}
 	if len(removed) > 0 {
-		d.say("\nRemoved: %s.\n\nNext step: run `rex config reload`.\n", titles(removed))
+		d.say("\nRemoved: %s.\n", titles(removed))
+	}
+	if slices.ContainsFunc(removed, func(j job) bool { return j.item.Note == reloadRex }) {
+		d.say("\nNext step: %s\n", reloadRex)
 	}
 	switch {
 	case len(failures) > 0:
@@ -219,53 +235,65 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	case len(record.Files) > 0:
 		return fmt.Errorf("the settings and the state are kept, since another version's files are still in %s", record.path)
 	}
-
-	// Putting back a link may have changed where the folders are.
-	if folders, err = ownFolders(p); err != nil {
-		return err
-	}
-	for _, folder := range folders {
-		if err := os.RemoveAll(folder); err != nil {
-			return err
-		}
-		d.say("Deleted %s\n", folder)
-	}
-	return nil
+	return d.purge(p)
 }
 
-func (j job) remove(written map[string][]byte) error {
-	p, err := j.planAgain(written)
-	if err != nil {
-		return err
-	}
-	err = j.item.Remove(j.edited)
-	for _, f := range p.Files {
-		written[f.Path] = f.After
-	}
-	return err
+// ownFiles is what --purge finds in the folders of the settings and the state.
+type ownFiles struct {
+	folders, files, others []string
 }
 
-// ownFolders returns the folders that purge deletes. A link there may lead to
-// anything, so it is refused.
-func ownFolders(p paths.Paths) ([]string, error) {
-	var folders []string
+// findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
+// with other things in it. A link may lead to anything, so it is refused.
+func findOwnFiles(p paths.Paths) (ownFiles, error) {
+	known := []string{p.Settings(), p.Installed(), p.Socket(), p.Lock(), p.Log(), p.Log() + ".old"}
+	var own ownFiles
 	for _, folder := range []string{p.Config, p.State} {
 		if err := fileCheckLinks(p.Home, folder); err != nil {
-			return nil, fmt.Errorf("--purge deletes nothing behind a link: %w. Run `raptorpack uninstall` without it, then delete %s yourself", err, folder)
+			return own, fmt.Errorf("--purge deletes nothing behind a link: %w. Run `raptorpack uninstall` without it, then delete %s yourself", err, folder)
 		}
-		info, err := os.Lstat(folder)
+		entries, err := os.ReadDir(folder)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return own, err
 		}
-		if !info.IsDir() {
-			return nil, fmt.Errorf("%s isn't a folder", folder)
+		own.folders = append(own.folders, folder)
+		for _, e := range entries {
+			path := filepath.Join(folder, e.Name())
+			if slices.Contains(known, path) && (e.Type().IsRegular() || e.Type() == fs.ModeSocket) {
+				own.files = append(own.files, path)
+			} else {
+				own.others = append(own.others, path)
+			}
 		}
-		folders = append(folders, folder)
 	}
-	return folders, nil
+	return own, nil
+}
+
+func (d dialog) foreign(own ownFiles) {
+	if len(own.others) > 0 {
+		d.say("These stay, since raptorpack doesn't know them:\n  %s\n", strings.Join(own.others, "\n  "))
+	}
+}
+
+func (d dialog) purge(p paths.Paths) error {
+	own, err := findOwnFiles(p) // again, since stopping and removing changed them
+	if err != nil {
+		return err
+	}
+	for _, path := range own.files {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+	if err := fileRemoveDirs(own.folders); err != nil {
+		return err
+	}
+	d.say("\nDeleted raptorpack's settings and state.\n")
+	d.foreign(own)
+	return nil
 }
 
 // choose returns the items to install: those in o.Only, or what the user picks.
@@ -280,11 +308,13 @@ func (d dialog) choose(items []Item, o SetupOptions) ([]Item, error) {
 		}
 	}
 
+	if o.Only != nil {
+		items = slices.DeleteFunc(slices.Clone(items), func(it Item) bool { return !slices.Contains(o.Only, it.ID) })
+	}
 	on, labels := make([]bool, len(items)), make([]string, len(items))
-	unavailable := make([]string, len(items))
+	unavailable := make([]bool, len(items))
 	for i, it := range items {
 		state, reason := it.State()
-		on[i] = o.Only == nil || slices.Contains(o.Only, it.ID)
 		switch state {
 		case Absent:
 			labels[i] = "not installed"
@@ -295,22 +325,21 @@ func (d dialog) choose(items []Item, o SetupOptions) ([]Item, error) {
 		case Edited:
 			labels[i] = "edited: " + reason
 		case Unavailable:
-			if o.Only != nil && on[i] {
-				return nil, fmt.Errorf("%s can't be installed: %s", it.Title, reason)
-			}
-			on[i] = false
-			unavailable[i] = reason
 			labels[i] = "can't be installed: " + reason
-		}
-	}
-
-	if o.Only == nil && (d.yes || o.DryRun) {
-		for i, it := range items {
-			if unavailable[i] != "" {
+			if it.installed() {
+				labels[i] = "can't be changed and stays as it is: " + reason
+			}
+			if o.Only != nil {
+				return nil, fmt.Errorf("%s %s", it.Title, labels[i])
+			}
+			if d.yes || o.DryRun {
 				d.say("%s: %s\n", it.Title, labels[i])
 			}
 		}
+		unavailable[i] = state == Unavailable
+		on[i] = !unavailable[i]
 	}
+
 	for asking := o.Only == nil && !d.yes && !o.DryRun; asking; {
 		d.say("\n")
 		for i, it := range items {
@@ -332,7 +361,7 @@ func (d dialog) choose(items []Item, o SetupOptions) ([]Item, error) {
 			switch {
 			case err != nil || n < 1 || n > len(items):
 				d.say("There is no item %q.\n", text)
-			case unavailable[n-1] != "":
+			case unavailable[n-1]:
 				d.say("%s %s.\n", items[n-1].Title, labels[n-1])
 			default:
 				on[n-1] = !on[n-1]
@@ -376,7 +405,7 @@ func (d dialog) review(items []Item, dryRun bool) (jobs []job, left []string, er
 			d.say("\n%s was edited: %s\n", it.Title, reason)
 			if dryRun {
 				d.say("Without --dry-run, setup asks about it.\n")
-			} else if ok, err := d.ask("Make the change above all the same? Your edits to it are lost."); err != nil {
+			} else if ok, err := d.ask("Make the change above all the same, also to what you edited?"); err != nil {
 				return nil, nil, err
 			} else if !ok {
 				left = append(left, it.Title)
@@ -390,29 +419,36 @@ func (d dialog) review(items []Item, dryRun bool) (jobs []job, left []string, er
 
 func (d dialog) show(it Item, p Plan) {
 	d.say("\n== %s\n", it.Title)
-	for _, l := range p.Links {
-		if l.Folder != "" {
-			d.say("Replace the link %s to %s by a folder with links to what is in it\n", l.Path, l.Target)
-		} else {
-			d.say("Replace the link %s to %s by a file\n", l.Path, l.Target)
+	changed := false
+	for _, s := range p {
+		if !s.changed {
+			continue
 		}
-	}
-	for i, f := range p.Files {
-		if i > 0 {
-			d.say("\n")
+		changed = true
+		path, lines := s.file.Path, len(slices.Collect(strings.Lines(string(s.after))))
+		if s.file.Link != "" {
+			d.say("Replace the link %s to %s by a file\n", path, s.file.Link)
 		}
 		switch {
-		case f.After == nil:
-			d.say("Delete %s\n", f.Path)
-			continue
-		case f.Before == nil:
-			d.say("Create %s\n", f.Path)
+		case s.after == nil:
+			d.say("Delete %s\n", path)
+		case !s.file.Exists:
+			d.say("Create %s (%d lines)\n", path, lines)
+		case s.change.whole != nil && s.change.empty():
+			d.say("Put back %s from %s\n", path, path+backupSuffix)
+		case s.change.whole != nil:
+			d.say("Replace %s (%d lines)\n", path, lines)
 		default:
-			d.say("Change %s\n", f.Path)
+			d.say("Change %s\n", path)
 		}
-		d.say("%s", lineDiff(f.Before, f.After))
+		if s.after != nil && s.diff != nil {
+			d.say("%s\n", strings.Join(s.diff, "\n"))
+		}
+		if s.backup {
+			d.say("The file as it is now is kept as %s\n", path+backupSuffix)
+		}
 	}
-	if len(p.Files) == 0 {
+	if !changed {
 		d.say("Only raptorpack's own list changes: %s\n", it.record.path)
 	}
 }
@@ -420,30 +456,46 @@ func (d dialog) show(it Item, p Plan) {
 // notAsked tells that the question for all has to cover j.
 func (j job) notAsked() bool { return !j.edited }
 
-func (j job) changesFile() bool {
-	return slices.ContainsFunc(j.plan.Files, func(f FileChange) bool { return f.Before != nil })
+func (j job) changes(path string) bool {
+	return slices.ContainsFunc(j.plan, func(s step) bool { return s.file.Path == path })
 }
 
-// planAgain makes the plan for the files as they are now. It must be the one
-// that was shown, except in a file that an earlier job wrote in between.
-func (j job) planAgain(written map[string][]byte) (Plan, error) {
-	now, err := j.item.Plan()
-	if err != nil {
-		return Plan{}, err
-	}
-	for _, f := range now.Files {
-		before, ours := written[f.Path]
-		shown := slices.ContainsFunc(j.plan.Files, func(old FileChange) bool { return reflect.DeepEqual(old, f) })
-		if !shown && (!ours || !bytes.Equal(before, f.Before)) {
-			return Plan{}, fmt.Errorf("%s: %w", f.Path, ErrChanged)
+func check(jobs []job) error {
+	for _, j := range jobs {
+		if err := j.plan.check(); err != nil {
+			return fmt.Errorf("%s: %w", j.item.Title, err)
 		}
 	}
-	for _, l := range now.Links {
-		if !slices.Contains(j.plan.Links, l) {
-			return Plan{}, fmt.Errorf("%s: %w", l.Path, ErrChanged)
+	return nil
+}
+
+// apply applies the plan that was shown. Only for a file that an earlier job
+// wrote, as written has it, the step is planned again.
+func (j job) apply(written map[string][]byte) error {
+	p := slices.Clone(j.plan)
+	for i, s := range p {
+		before, ok := written[s.file.Path]
+		if !ok {
+			continue
+		}
+		again, err := j.item.step(s.change)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(again.file.Data, before) {
+			return fmt.Errorf("%s: %w", s.file.Path, ErrChanged)
+		}
+		p[i] = again
+	}
+	if err := j.item.Apply(p); err != nil {
+		return err
+	}
+	for _, s := range p {
+		if s.changed {
+			written[s.file.Path] = s.after
 		}
 	}
-	return now, nil
+	return nil
 }
 
 func titles(jobs []job) string {
@@ -488,100 +540,4 @@ func (d dialog) ask(question string) (bool, error) {
 	}
 	d.say("It stays as it is.\n")
 	return false, nil
-}
-
-// One line, since what is near a change in a settings file may be a token.
-const diffContext = 1
-
-type diffLine struct {
-	op   byte // ' ', '-' or '+'
-	text string
-}
-
-// lineDiff returns the changed lines as in a unified diff.
-func lineDiff(before, after []byte) string {
-	lines := diffLines(splitLines(before), splitLines(after))
-	near := make([]bool, len(lines))
-	for i, l := range lines {
-		if l.op != ' ' {
-			for k := max(0, i-diffContext); k <= min(len(lines)-1, i+diffContext); k++ {
-				near[k] = true
-			}
-		}
-	}
-
-	var b strings.Builder
-	oldLine, newLine := 1, 1
-	for i, l := range lines {
-		if near[i] {
-			if i == 0 || !near[i-1] {
-				fmt.Fprintf(&b, "@@ -%d +%d @@\n", oldLine, newLine)
-			}
-			b.WriteByte(l.op)
-			b.WriteString(l.text)
-			if !strings.HasSuffix(l.text, "\n") {
-				b.WriteString("\n\\ No newline at end of file\n")
-			}
-		}
-		if l.op != '+' {
-			oldLine++
-		}
-		if l.op != '-' {
-			newLine++
-		}
-	}
-	return b.String()
-}
-
-func splitLines(data []byte) []string {
-	return slices.Collect(strings.Lines(string(data)))
-}
-
-func diffLines(a, b []string) []diffLine {
-	start, end := 0, 0
-	for start < min(len(a), len(b)) && a[start] == b[start] {
-		start++
-	}
-	for end < min(len(a), len(b))-start && a[len(a)-1-end] == b[len(b)-1-end] {
-		end++
-	}
-	x, y := a[start:len(a)-end], b[start:len(b)-end]
-
-	// same[i][j] is how many lines x[i:] and y[j:] can have in common.
-	same := make([][]int, len(x)+1)
-	for i := range same {
-		same[i] = make([]int, len(y)+1)
-	}
-	for i := len(x) - 1; i >= 0; i-- {
-		for j := len(y) - 1; j >= 0; j-- {
-			if x[i] == y[j] {
-				same[i][j] = same[i+1][j+1] + 1
-			} else {
-				same[i][j] = max(same[i+1][j], same[i][j+1])
-			}
-		}
-	}
-
-	var lines []diffLine
-	for _, text := range a[:start] {
-		lines = append(lines, diffLine{' ', text})
-	}
-	for i, j := 0, 0; i < len(x) || j < len(y); {
-		switch {
-		case i < len(x) && j < len(y) && x[i] == y[j]:
-			lines = append(lines, diffLine{' ', x[i]})
-			i++
-			j++
-		case j == len(y) || i < len(x) && same[i+1][j] >= same[i][j+1]:
-			lines = append(lines, diffLine{'-', x[i]})
-			i++
-		default:
-			lines = append(lines, diffLine{'+', y[j]})
-			j++
-		}
-	}
-	for _, text := range a[len(a)-end:] {
-		lines = append(lines, diffLine{' ', text})
-	}
-	return lines
 }

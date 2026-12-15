@@ -73,9 +73,10 @@ var doctorAgents = []struct {
 // starts nothing but the agents' `--version`.
 func Doctor(ctx context.Context, env Env, version string) Report {
 	r := Report{Version: version, Items: []ItemReport{}, Agents: []AgentReport{}, Problems: []Problem{}, Hints: []string{}}
-	env.Version = r.checkAgents(env.Version)
-	pluginInstalled := r.checkItems(env)
-	status := r.checkDaemon(ctx, env.Paths, pluginInstalled)
+	env.Version = versionOnce(env.Version)
+	r.checkAgents(env.Version)
+	installed, pluginInstalled := r.checkItems(env)
+	status := r.checkDaemon(ctx, env.Paths, installed, pluginInstalled)
 	r.checkRex(ctx, env, status, pluginInstalled)
 	return r
 }
@@ -84,52 +85,40 @@ func (r *Report) problem(what, fix string) {
 	r.Problems = append(r.Problems, Problem{What: what, Fix: fix})
 }
 
-// checkAgents returns a lookup in the versions it found, so that the items
-// don't run the programs again.
-func (r *Report) checkAgents(version func(string) (string, error)) func(string) (string, error) {
-	type answer struct {
-		version string
-		err     error
-	}
-	answers := make([]answer, len(doctorAgents))
+func (r *Report) checkAgents(version func(string) (string, error)) {
+	r.Agents = make([]AgentReport, len(doctorAgents))
 	var running sync.WaitGroup
 	for i, a := range doctorAgents {
-		running.Go(func() { answers[i].version, answers[i].err = version(a.program) })
+		running.Go(func() {
+			out, err := version(a.program)
+			firstLine, _, _ := strings.Cut(out, "\n")
+			report := AgentReport{Agent: a.kind, Version: firstLine, Installed: !errors.Is(err, exec.ErrNotFound)}
+			if report.Installed && err != nil {
+				report.Error = err.Error()
+			}
+			r.Agents[i] = report
+		})
 	}
 	running.Wait()
-
-	known := map[string]answer{}
-	for i, a := range doctorAgents {
-		known[a.program] = answers[i]
-		firstLine, _, _ := strings.Cut(answers[i].version, "\n")
-		report := AgentReport{Agent: a.kind, Version: firstLine}
-		report.Installed = !errors.Is(answers[i].err, exec.ErrNotFound)
-		if report.Installed && answers[i].err != nil {
-			report.Error = answers[i].err.Error()
-		}
-		r.Agents = append(r.Agents, report)
-	}
-	return func(program string) (string, error) {
-		if a, ok := known[program]; ok {
-			return a.version, a.err
-		}
-		return version(program)
-	}
 }
 
-func (r *Report) checkItems(env Env) (pluginInstalled bool) {
+func (r *Report) checkItems(env Env) (installed, pluginInstalled bool) {
 	items, err := Items(env)
 	if err != nil {
 		file := env.Paths.Installed()
 		r.problem("The list of what is installed can't be read: "+err.Error(),
-			fmt.Sprintf("Run `mv %s %s`, then `raptorpack setup`.", shellQuote(file), shellQuote(file+".broken")))
-		return false
+			fmt.Sprintf("Run `mv %s %s`, then run the same `raptorpack setup` command as before.", shellQuote(file), shellQuote(file+".broken")))
+		return false, false
 	}
 	for _, it := range items {
 		state, reason := it.State()
-		if state == Current || state == Outdated || state == Edited {
+		if state != Absent && (state != Unavailable || it.installed()) {
+			installed = true
 			pluginInstalled = pluginInstalled || it.ID == "rex-plugin"
-			if unusable := it.unusable(env); unusable != "" {
+			if state == Unavailable {
+				state = Outdated // it is installed, and setup can't change it
+				r.problem(it.Title+": "+reason, fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID))
+			} else if unusable := it.unusable(env); unusable != "" {
 				reason = unusable
 				r.problem(it.Title+": "+reason, it.unusableFix())
 			} else if state != Current {
@@ -146,7 +135,7 @@ func (r *Report) checkItems(env Env) (pluginInstalled bool) {
 			variable, file, filepath.Dir(env.Paths.RexInit())),
 			fmt.Sprintf("Remove $%s from your shell's startup files, run `launchctl unsetenv %s`, then restart Rex.", variable, variable))
 	}
-	return pluginInstalled
+	return installed, pluginInstalled
 }
 
 // unusable tells why an installed item doesn't work here, such as a plugin for
@@ -154,9 +143,6 @@ func (r *Report) checkItems(env Env) (pluginInstalled bool) {
 func (it Item) unusable(env Env) string {
 	if it.unavailable == nil {
 		return ""
-	}
-	if len(it.changes) == 0 {
-		return it.unavailable()
 	}
 	for _, a := range doctorAgents {
 		if a.item != it.ID {
@@ -170,17 +156,19 @@ func (it Item) unusable(env Env) string {
 }
 
 func (it Item) unusableFix() string {
-	switch {
-	case len(it.changes) == 0: // the reason says what to correct
-	case it.ID == "hooks-claude":
+	switch it.ID {
+	case "hooks-claude":
 		return "Run `claude update`."
-	case it.ID == "hooks-opencode":
+	case "hooks-opencode":
 		return fmt.Sprintf("Run `rm %s`. This OpenCode can't use the plugin.", shellQuote(it.changes[0].path))
 	}
 	return fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID)
 }
 
 func (it Item) repair() string {
+	if it.variable != "" && len(it.targets()) > len(it.changes) {
+		return fmt.Sprintf("Set $%s in this shell as it was during setup. Or, to move it, run `raptorpack setup --only %s`.", it.variable, it.ID)
+	}
 	fix := fmt.Sprintf("Run `raptorpack setup --only %s`.", it.ID)
 	if _, err := it.Plan(); err != nil {
 		fix = fmt.Sprintf("Correct this, then run `raptorpack setup --only %s`: %s.", it.ID, err)
@@ -189,7 +177,7 @@ func (it Item) repair() string {
 }
 
 // checkDaemon returns nil when the daemon gave no status.
-func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, pluginInstalled bool) *wire.Status {
+func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, pluginInstalled bool) *wire.Status {
 	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 	defer cancel()
 	// Without a version, or a daemon of another one would be refused.
@@ -198,6 +186,9 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, pluginInstalled
 		if pluginInstalled {
 			r.problem("The daemon isn't running",
 				"Run `rex config reload`, which starts it. If it still doesn't run, "+p.Log()+" says why.")
+		} else if installed {
+			r.problem("The daemon isn't running, so the hooks deliver nothing",
+				"Run `raptorpack setup --only rex-plugin`, so that Rex starts it, or run `raptorpack daemon` in a pane.")
 		}
 		return nil
 	}

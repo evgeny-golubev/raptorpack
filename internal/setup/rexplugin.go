@@ -16,14 +16,16 @@ var luaTokens = regexp.MustCompile(`(?s)` + strings.Join([]string{
 	`[A-Za-z_]\w*`,
 }, "|"))
 
+const reloadRex = "Run `rex config reload`."
+
 // The other 1.x extensions define no names that raptorpack.lua does.
 var v1Extension = regexp.MustCompile(`rex-(sidecar|flow|hub)\b`)
 
 func rexPlugin(env Env) Item {
-	it := Item{ID: "rex-plugin", Title: "Rex plugin", Note: "Run `rex config reload`."}
+	it := Item{ID: "rex-plugin", Title: "Rex plugin", Note: reloadRex}
 
 	// State and Plan read the file again, and report the error.
-	init, _, _ := look(env.Paths.Home, env.Paths.RexInit())
+	init, _ := ReadFile(env.Paths.Home, env.Paths.RexInit())
 	theirs, _ := RemoveBlock(init.Data, "--")
 	usesV1, returns := luaScan(theirs)
 	if returns && len(theirs) == len(init.Data) {

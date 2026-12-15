@@ -13,16 +13,19 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 )
 
-// record is installed.json. All items share one, since they may share a file,
-// a folder or a link.
+// record is installed.json. All items share one, since they may share a file
+// or a folder.
 type record struct {
 	path string
 
 	Files   map[string]fileRecord
-	Links   []Link   // replaced by real files and folders
-	Folders []string // created by us
+	Links   map[string]link // replaced by real files, by path
+	Folders []string        // created by us
 }
 
 type fileRecord struct {
@@ -41,6 +44,31 @@ type ours struct {
 	Entries []jsonEntry `json:",omitempty"`
 }
 
+type link struct {
+	Target string
+	Sum    string // checksum of what it led to
+}
+
+// takeLock keeps two runs from changing the same files. It is on the home folder,
+// which runs with another RAPTORPACK_HOME share, and leaves no file behind.
+func takeLock(p paths.Paths) (*os.File, error) {
+	if err := fileCheckLinks(p.Home, p.State); err != nil {
+		return nil, fmt.Errorf("nothing was changed, since the state folder can't be behind a link: %w", err)
+	}
+	dir, err := os.Open(p.Home)
+	if err != nil {
+		return nil, err
+	}
+	if err = syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
+		return dir, nil
+	}
+	_ = dir.Close()
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return nil, errors.New("another setup or uninstall is running, so nothing was changed")
+	}
+	return nil, fmt.Errorf("lock %s: %w", p.Home, err)
+}
+
 func loadRecord(path string) (*record, error) {
 	r := &record{path: path}
 	data, err := os.ReadFile(path)
@@ -52,6 +80,9 @@ func loadRecord(path string) (*record, error) {
 	}
 	if r.Files == nil {
 		r.Files = map[string]fileRecord{}
+	}
+	if r.Links == nil {
+		r.Links = map[string]link{}
 	}
 	return r, nil
 }
@@ -78,231 +109,139 @@ func (r *record) save() error {
 	return os.Rename(temp, r.path)
 }
 
-// expect records the links and folders that a change of path will replace and
-// create.
-func (r *record) expect(path string, links []Link) {
-	for _, l := range links {
-		r.Links = slices.DeleteFunc(r.Links, func(old Link) bool { return old.Path == l.Path })
-		r.Links = append(r.Links, l)
-	}
-	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
-			return
+// begin records what s is about to do, beside what is there now.
+func (r *record) begin(id string, s step) {
+	f := s.file
+	if s.changed && !s.change.empty() {
+		if f.Link != "" {
+			r.Links[f.Path] = link{f.Link, checksum(f.Data)}
 		}
-		if !slices.Contains(r.Folders, dir) {
-			r.Folders = append(r.Folders, dir)
-			slices.Sort(r.Folders)
+		for dir := filepath.Dir(f.Path); ; dir = filepath.Dir(dir) {
+			if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+				break
+			}
+			if !slices.Contains(r.Folders, dir) {
+				r.Folders = append(r.Folders, dir)
+			}
+		}
+		slices.Sort(r.Folders)
+	}
+
+	rec, recorded := r.Files[f.Path]
+	rec.Items = maps.Clone(rec.Items)
+	if !recorded {
+		rec.Created = !f.Exists
+		rec.Items = map[string]ours{}
+	}
+	if s.backup {
+		rec.Backup = checksum(f.Data)
+	}
+	if want := s.change.ours; !s.change.empty() {
+		was := rec.Items[id]
+		rec.Parents = s.parents
+		rec.Items[id] = ours{
+			Sums:    slices.Concat(was.Sums, want.Sums),
+			Prefix:  want.Prefix,
+			Blocks:  slices.Concat(was.Blocks, want.Blocks),
+			Entries: jsonKnown(was.Entries, want.Entries),
 		}
 	}
+	r.Files[f.Path] = rec
+}
+
+// done records that s was done.
+func (r *record) done(id string, s step) error {
+	path := s.file.Path
+	rec := r.Files[path]
+	if !s.change.empty() {
+		rec.Items[id] = s.change.ours
+		return nil
+	}
+	delete(rec.Items, id)
+	if len(rec.Items) > 0 {
+		return nil
+	}
+	delete(r.Files, path)
+	if data := rec.readBackup(path); data != nil && s.after != nil && bytes.Equal(data, s.after) {
+		return os.Remove(path + backupSuffix)
+	}
+	return nil
 }
 
 // tidy removes the folders and puts back the links that no file of ours needs
 // any more, and saves. A link that can't be put back yet stays recorded, and
 // linksLeft says why.
 func (r *record) tidy() (linksLeft, err error) {
-	var kept []Link
-	unused := func(path string) bool {
-		inside := func(file string) bool {
-			return file == path || strings.HasPrefix(file, path+string(filepath.Separator))
+	unused := func(dir string) bool {
+		for path := range r.Files {
+			if strings.HasPrefix(path, dir+string(filepath.Separator)) {
+				return false
+			}
 		}
-		return !slices.ContainsFunc(slices.Collect(maps.Keys(r.Files)), inside) &&
-			!slices.ContainsFunc(kept, func(l Link) bool { return inside(l.Path) })
+		return true
 	}
-
 	if err = fileRemoveDirs(slices.DeleteFunc(slices.Clone(r.Folders), func(dir string) bool {
 		return !unused(dir)
 	})); err == nil {
 		r.Folders = slices.DeleteFunc(r.Folders, unused)
 	}
 
-	links := slices.SortedFunc(slices.Values(r.Links), func(a, b Link) int {
-		return strings.Compare(b.Path, a.Path) // what is inside a folder before the folder
-	})
-	for _, l := range links {
-		if unused(l.Path) {
-			err := l.putBack()
-			if err == nil {
-				continue
-			}
-			linksLeft = errors.Join(linksLeft, err)
+	for _, path := range slices.Sorted(maps.Keys(r.Links)) {
+		if _, used := r.Files[path]; used {
+			continue
 		}
-		kept = append(kept, l)
+		if err := r.Links[path].putBack(path); err != nil {
+			linksLeft = errors.Join(linksLeft, err)
+		} else {
+			delete(r.Links, path)
+		}
 	}
-	r.Links = kept
 	return linksLeft, errors.Join(err, r.save())
 }
 
-// Link is a link that Apply replaces: one to a file by a file, and one to a
-// folder by a real folder with a link to each thing in the old one.
-type Link struct {
-	Path   string
-	Target string
-	Folder string `json:",omitempty"` // the real folder it leads to
-	Sum    string `json:",omitempty"` // checksum of the file it leads to
-}
-
-// findLinks returns the links to replace before path can be written, outermost
-// first. Below a linked folder that is everything on the way.
-func findLinks(home, path string) ([]Link, error) {
-	steps := []string{path}
-	if rel, err := filepath.Rel(home, path); err == nil && filepath.IsLocal(rel) {
-		steps = nil
-		current := home
-		for name := range strings.SplitSeq(rel, string(filepath.Separator)) {
-			current = filepath.Join(current, name)
-			steps = append(steps, current)
-		}
+// putBack replaces the file by the link that was there, unless that would lose
+// something that is only in the file.
+func (l link) putBack(path string) error {
+	info, err := os.Lstat(path)
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return nil
 	}
-	var links []Link
-	folder := ""
-	for _, current := range steps {
-		info, err := os.Lstat(current)
-		if errors.Is(err, fs.ErrNotExist) {
-			return links, nil
-		}
+	if err == nil {
+		data, err := os.ReadFile(path)
 		if err != nil {
-			return nil, err
-		}
-		l := Link{Path: current}
-		switch {
-		case folder != "":
-			l.Target = filepath.Join(folder, filepath.Base(current))
-		case info.Mode()&fs.ModeSymlink == 0:
-			continue
-		default:
-			if l.Target, err = os.Readlink(current); err != nil {
-				return nil, err
-			}
-		}
-		if current == path {
-			data, err := os.ReadFile(current)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, err
-			}
-			l.Sum = checksum(data)
-		} else {
-			if l.Folder, err = filepath.EvalSymlinks(current); err != nil {
-				return nil, fmt.Errorf("%s is a broken link: %w", current, err)
-			}
-			folder = l.Folder
-		}
-		links = append(links, l)
-	}
-	return links, nil
-}
-
-// expand replaces a link to a folder.
-func (l Link) expand() (err error) {
-	info, err := os.Stat(l.Folder)
-	if err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(l.Folder)
-	if err != nil {
-		return err
-	}
-	temp, err := os.MkdirTemp(filepath.Dir(l.Path), "."+filepath.Base(l.Path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, os.RemoveAll(temp))
-		}
-	}()
-	for _, e := range entries {
-		if err := os.Symlink(filepath.Join(l.Folder, e.Name()), filepath.Join(temp, e.Name())); err != nil {
 			return err
 		}
-	}
-	if err := os.Chmod(temp, info.Mode().Perm()|0o700); err != nil {
-		return err
-	}
-	// A folder can't be renamed over a link.
-	if err := os.Remove(l.Path); err != nil {
-		return err
-	}
-	if err := os.Rename(temp, l.Path); err != nil {
-		return errors.Join(err, os.Symlink(l.Target, l.Path))
-	}
-	return nil
-}
-
-// putBack undoes the replacement, unless that would lose something that is
-// only in the real file or folder.
-func (l Link) putBack() error {
-	info, err := os.Lstat(l.Path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		err = os.Symlink(l.Target, l.Path)
-		if errors.Is(err, fs.ErrNotExist) { // its folder is gone too
-			return nil
-		}
-		return err
-	case err != nil:
-		return err
-	case info.Mode()&fs.ModeSymlink != 0:
-		return nil
-	case l.Folder != "":
-		return l.putBackFolder()
-	}
-
-	data, err := os.ReadFile(l.Path)
-	if err != nil {
-		return err
-	}
-	if checksum(data) != l.Sum {
 		target := l.Target
 		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(l.Path), target)
+			target = filepath.Join(filepath.Dir(path), target)
 		}
-		if now, err := os.ReadFile(target); err != nil || !bytes.Equal(now, data) {
-			return fmt.Errorf("%s was a link to %s and now has other content; copy it there and try again",
-				l.Path, l.Target)
+		now, err := os.ReadFile(target)
+		if err != nil || checksum(data) != l.Sum && !bytes.Equal(now, data) {
+			return fmt.Errorf("%s was a link to %s and now has other content; copy it there and uninstall again",
+				path, l.Target)
 		}
-	}
-	temp, err := os.MkdirTemp(filepath.Dir(l.Path), "."+filepath.Base(l.Path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(temp) }()
-	link := filepath.Join(temp, "link")
-	if err := os.Symlink(l.Target, link); err != nil {
-		return err
-	}
-	return os.Rename(link, l.Path)
-}
-
-func (l Link) putBackFolder() error {
-	entries, err := os.ReadDir(l.Path)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		path := filepath.Join(l.Path, e.Name())
-		if target, err := os.Readlink(path); err != nil || target != filepath.Join(l.Folder, e.Name()) {
-			return fmt.Errorf("%s was a link to %s, which doesn't have %s; move it there and try again",
-				l.Path, l.Target, path)
-		}
-	}
-	temp, err := os.MkdirTemp(filepath.Dir(l.Path), "."+filepath.Base(l.Path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	old := filepath.Join(temp, "old")
-	if err := os.Rename(l.Path, old); err != nil {
-		return errors.Join(err, os.Remove(temp))
-	}
-	if err := os.Symlink(l.Target, l.Path); err != nil {
-		return errors.Join(err, os.Rename(old, l.Path), os.Remove(temp))
-	}
-	// Not RemoveAll: another program may have put a file there since the check.
-	for _, e := range entries {
-		if err := os.Remove(filepath.Join(old, e.Name())); err != nil {
+		if err := os.Remove(path); err != nil {
 			return err
 		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	return errors.Join(os.Remove(old), os.Remove(temp))
+	if err := os.Symlink(l.Target, path); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil // its folder is gone too
+}
+
+// readBackup returns the backup that we made, or nil when it's gone or changed.
+func (rec fileRecord) readBackup(path string) []byte {
+	if rec.Backup == "" {
+		return nil
+	}
+	data, err := os.ReadFile(path + backupSuffix)
+	if err != nil || checksum(data) != rec.Backup {
+		return nil
+	}
+	return data
 }
 
 func checksum(data []byte) string {

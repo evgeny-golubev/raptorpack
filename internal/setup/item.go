@@ -19,12 +19,9 @@ const (
 	Absent      State = "absent"
 	Current     State = "current"
 	Outdated    State = "outdated"    // ours, but not what this binary would write
-	Edited      State = "edited"      // not what we wrote: ask before Apply or Remove
-	Unavailable State = "unavailable" // can't be installed here
+	Edited      State = "edited"      // not what we wrote: ask before Apply
+	Unavailable State = "unavailable" // can't be installed or changed here
 )
-
-// ErrEdited means that Remove would delete what the user changed.
-var ErrEdited = errors.New("edited since it was installed")
 
 // Item is one thing that setup can install: one or more changes to files.
 type Item struct {
@@ -32,10 +29,12 @@ type Item struct {
 	Title string
 	Note  string // what the user has to do after installing it
 
+	// Without changes, the plan takes out everything that is recorded.
 	changes []change
-	// unavailable returns why the item can't be installed, or "". It is only
-	// asked when nothing is installed, and may run programs.
+	// unavailable returns why the item can't be installed, or "". With changes
+	// it is only asked when nothing is installed, and may run programs.
 	unavailable func() string
+	variable    string // moves the agent's folder
 
 	home   string
 	record *record
@@ -62,60 +61,50 @@ func jsonEntries(path string, entries ...jsonEntry) change {
 	return change{path: filepath.Clean(path), ours: ours{Entries: entries}}
 }
 
-// Plan is what Apply will do. Nothing else is changed.
-type Plan struct {
-	Links []Link
-	Files []FileChange
-	steps []step
-}
-
-type FileChange struct {
-	Path   string
-	Before []byte // nil when the file is missing
-	After  []byte // nil when it is deleted
-}
+// Plan is what Apply will do, in this order. Nothing else is changed.
+type Plan []step
 
 type step struct {
+	change  change // empty when the item is taken out, then whole is the backup to put back
 	file    File
-	links   []Link
-	after   []byte
-	changed bool
-	backup  bool  // false when the old content is ours, or was saved before
-	ours    *ours // nil when the item is taken out of the file
+	after   []byte // nil for no file
 	parents []jsonParent
+	diff    []string // what of ours comes and goes in a shared file
+	changed bool
+	backup  bool
 }
 
 // State returns the item's state, and the reason unless it's absent or current.
 func (it Item) State() (State, string) {
+	if len(it.changes) == 0 && it.unavailable != nil {
+		return Unavailable, it.unavailable()
+	}
 	var current, missing int
 	outdated, absent := "", ""
 	for _, c := range it.targets() {
-		was, recorded := it.record.Files[c.path].Items[it.ID]
-		f, _, err := look(it.home, c.path)
-		if err == nil {
-			var s State
-			var reason string
-			s, reason, err = judge(f, was, c.ours)
-			reason = c.path + " " + reason
-			switch s {
-			case Edited:
-				return Edited, reason
-			case Outdated:
-				outdated = reason
-			case Current:
-				current++
-			case Absent:
-				if !c.empty() {
-					missing++
-					absent = c.path + " lacks our part"
-				}
-			}
-		}
+		f, err := ReadFile(it.home, c.path)
 		if err != nil {
-			if recorded {
-				return Edited, err.Error()
-			}
 			return Unavailable, err.Error()
+		}
+		s, reason, err := judge(f, it.record.Files[c.path].Items[it.ID], c.ours)
+		if err != nil {
+			return Unavailable, err.Error()
+		}
+		switch s {
+		case Edited:
+			return Edited, c.path + " " + reason
+		case Outdated:
+			outdated = c.path + " " + reason
+			if c.empty() && it.variable != "" && len(it.changes) > 0 {
+				outdated = fmt.Sprintf("it is installed in %s, but this shell points to %s", c.path, it.changes[0].path)
+			}
+		case Current:
+			current++
+		case Absent:
+			if !c.empty() {
+				missing++
+				absent = c.path + " lacks our part"
+			}
 		}
 	}
 	switch {
@@ -138,310 +127,151 @@ func (it Item) State() (State, string) {
 // Edited, the caller asks before it applies the plan.
 func (it Item) Plan() (Plan, error) {
 	if s, reason := it.State(); s == Unavailable {
-		return Plan{}, fmt.Errorf("%s is unavailable: %s", it.ID, reason)
+		return nil, errors.New(reason)
 	}
-	return it.plan(it.targets())
-}
-
-// Apply does what p shows. It returns ErrChanged when a file or link isn't as
-// it was then. After an error, what was done is recorded and Remove undoes it.
-func (it Item) Apply(p Plan) error {
-	// A link that an earlier Remove couldn't put back is none of its business.
-	_, err := it.apply(p)
-	return err
-}
-
-func (it Item) apply(p Plan) (linksLeft, err error) {
-	for _, s := range p.steps {
-		if _, _, err := s.check(it.home); err != nil {
+	var p Plan
+	for _, c := range it.targets() {
+		s, err := it.step(c)
+		if err != nil {
 			return nil, err
 		}
+		p = append(p, s)
 	}
-	for _, s := range p.steps {
-		if err := it.run(s); err != nil {
-			linksLeft, tidied := it.record.tidy()
-			return linksLeft, errors.Join(err, tidied)
-		}
-	}
-	return it.record.tidy()
+	return p, nil
 }
 
-// Remove takes out what the record lists. When the user edited any of that, it
-// changes nothing and returns ErrEdited, unless edited is true. It also tries
-// again to put back links that an earlier Remove of any item couldn't.
-func (it Item) Remove(edited bool) error {
-	var targets []change
-	for _, c := range it.targets() {
-		was, recorded := it.record.Files[c.path].Items[it.ID]
-		if !recorded {
-			continue
-		}
-		f, _, err := look(it.home, c.path)
-		if err != nil {
-			return err
-		}
-		s, reason, err := judge(f, was, ours{})
-		if err != nil {
-			return err
-		}
-		if s == Edited && !edited {
-			return fmt.Errorf("%s %s: %w", c.path, reason, ErrEdited)
-		}
-		targets = append(targets, change{path: c.path})
-	}
-	slices.Reverse(targets)
-	p, err := it.plan(targets)
-	if err != nil {
+// Apply does what p shows, or returns ErrChanged when a file isn't as it was
+// then. After an error, what was done is recorded, so it can be taken out.
+func (it Item) Apply(p Plan) error {
+	if err := p.check(); err != nil {
 		return err
 	}
-	linksLeft, err := it.apply(p)
-	return errors.Join(err, linksLeft)
-}
-
-// targets returns the recorded files that the item no longer wants, as empty
-// changes, and then the item's changes.
-func (it Item) targets() []change {
-	var targets []change
-	for _, path := range slices.Sorted(maps.Keys(it.record.Files)) {
-		_, recorded := it.record.Files[path].Items[it.ID]
-		if recorded && !slices.ContainsFunc(it.changes, func(c change) bool { return c.path == path }) {
-			targets = append(targets, change{path: path})
+	r := it.record
+	before := maps.Clone(r.Files)
+	for _, s := range p {
+		r.begin(it.ID, s)
+	}
+	// Saved first, so that a crash can't leave a change that isn't recorded.
+	err := r.save()
+	for _, s := range p {
+		if err == nil {
+			err = s.write()
+		}
+		if err == nil {
+			err = r.done(it.ID, s)
+		} else if old, recorded := before[s.file.Path]; recorded {
+			r.Files[s.file.Path] = old
+		} else {
+			delete(r.Files, s.file.Path)
 		}
 	}
-	return append(targets, it.changes...)
+	// A link that an earlier plan couldn't put back is none of its business.
+	_, tidied := r.tidy()
+	return errors.Join(err, tidied)
+}
+
+// check tells whether every step can still be done.
+func (p Plan) check() error {
+	for _, s := range p {
+		check := s.file.fileUnchanged
+		if s.changed {
+			check = s.file.check
+		}
+		if err := check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s step) write() error {
+	switch {
+	case !s.changed:
+		return nil
+	case s.after == nil:
+		return s.file.Remove()
+	}
+	return s.file.Write(s.after, s.backup)
+}
+
+// targets returns the item's changes, and as empty ones the recorded files that
+// it no longer wants. Our own files go last, since a shared one may load them.
+func (it Item) targets() []change {
+	var shared, own []change
+	for _, path := range slices.Sorted(maps.Keys(it.record.Files)) {
+		was, recorded := it.record.Files[path].Items[it.ID]
+		switch {
+		case !recorded || slices.ContainsFunc(it.changes, func(c change) bool { return c.path == path }):
+		case len(was.Sums) > 0:
+			own = append(own, change{path: path})
+		default:
+			shared = append(shared, change{path: path})
+		}
+	}
+	return slices.Concat(shared, it.changes, own)
+}
+
+func (it Item) recorded() bool {
+	for _, rec := range it.record.Files {
+		if _, ok := rec.Items[it.ID]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// installed tells whether something recorded is still there, or may be.
+func (it Item) installed() bool {
+	it.changes, it.unavailable = nil, nil
+	s, _ := it.State()
+	return s != Absent
 }
 
 func (c change) empty() bool {
 	return len(c.ours.Sums)+len(c.ours.Blocks)+len(c.ours.Entries) == 0
 }
 
-func (it Item) plan(targets []change) (Plan, error) {
-	var p Plan
-	for _, c := range targets {
-		s, err := it.step(c)
-		if err != nil {
-			return Plan{}, err
-		}
-		p.steps = append(p.steps, s)
-		if !s.changed {
-			continue
-		}
-		p.Files = append(p.Files, FileChange{Path: c.path, Before: s.file.Data, After: s.after})
-		for _, l := range s.links {
-			if !slices.Contains(p.Links, l) {
-				p.Links = append(p.Links, l)
-			}
-		}
-	}
-	return p, nil
-}
-
 func (it Item) step(c change) (step, error) {
-	f, links, err := look(it.home, c.path)
+	f, err := ReadFile(it.home, c.path)
 	if err != nil {
 		return step{}, err
 	}
 	rec, recorded := it.record.Files[c.path]
 	was := rec.Items[it.ID]
-	s := step{file: f, links: links}
-
+	s := step{change: c, file: f}
 	if c.empty() {
-		if s.after, err = takeOut(f, rec, was, len(links) > 0); err != nil {
-			return step{}, fmt.Errorf("%s: %w", c.path, err)
-		}
+		err = s.takeOut(rec, was)
 	} else {
-		state, _, err := judge(f, was, c.ours)
-		if err != nil {
-			return step{}, err
-		}
-		s.ours = &c.ours
-		s.backup = state == Edited || !recorded
-		if s.after, s.parents, err = putIn(f, rec, it.ID, c); err != nil {
-			return step{}, fmt.Errorf("%s: %w", c.path, err)
-		}
-		if state == Edited && c.whole != nil && len(links) == 0 {
-			if _, err := os.Lstat(c.path + backupSuffix); !errors.Is(err, fs.ErrNotExist) {
-				return step{}, fmt.Errorf("%s isn't ours and can't be backed up: move %s away first",
-					c.path, c.path+backupSuffix)
-			}
-		}
+		err = s.putIn(rec, it.ID)
+	}
+	if err != nil {
+		return step{}, fmt.Errorf("%s: %w", c.path, err)
+	}
+	s.changed = f.Exists != (s.after != nil) || !bytes.Equal(f.Data, s.after)
+	if !s.changed {
+		return s, nil
+	}
+	if c.empty() && f.Link != "" {
+		return step{}, fmt.Errorf("take our part out of %s by hand: it is a link to %s", c.path, f.Link)
+	}
+	if err := f.fileWritable(); err != nil {
+		return step{}, err
 	}
 
-	s.changed = f.Exists != (s.after != nil) || !bytes.Equal(f.Data, s.after)
-	if s.changed && c.empty() && len(links) > 0 {
-		return step{}, fmt.Errorf("take our part out of %s by hand: %w",
-			c.path, &LinkError{Path: links[0].Path, Target: links[0].Target})
+	if c.empty() || !f.Exists || f.Link != "" {
+		return s, nil // a link's target keeps the old content
+	}
+	state, _, err := judge(f, was, c.ours)
+	if err != nil || recorded && state != Edited {
+		return s, err
+	}
+	info, err := os.Lstat(c.path + backupSuffix)
+	s.backup = errors.Is(err, fs.ErrNotExist)
+	// In a shared file, the first backup is enough.
+	if !s.backup && (err != nil || c.whole != nil || !info.Mode().IsRegular()) {
+		return step{}, fmt.Errorf("%s can't be backed up: move %s away first", c.path, c.path+backupSuffix)
 	}
 	return s, nil
-}
-
-// check looks at the file again. Links may be gone, replaced by an earlier step.
-func (s step) check(home string) (File, []Link, error) {
-	f, links, err := look(home, s.file.Path)
-	if err != nil {
-		return File{}, nil, err
-	}
-	same := f.Exists == s.file.Exists && f.mode == s.file.mode && bytes.Equal(f.Data, s.file.Data)
-	for _, l := range links {
-		same = same && slices.Contains(s.links, l)
-	}
-	if !same {
-		return File{}, nil, fmt.Errorf("%s: %w", s.file.Path, ErrChanged)
-	}
-	return f, links, nil
-}
-
-func (it Item) run(s step) (err error) {
-	f, links, err := s.check(it.home)
-	if err != nil {
-		return err
-	}
-	r := it.record
-	old, recorded := r.Files[f.Path]
-	written := false
-	defer func() {
-		if err == nil || written {
-			return
-		}
-		if recorded {
-			r.Files[f.Path] = old
-		} else {
-			delete(r.Files, f.Path)
-		}
-	}()
-
-	next := old
-	next.Items = maps.Clone(old.Items)
-	if !recorded {
-		next.Created = !f.Exists
-		next.Items = map[string]ours{}
-	}
-	backup := false
-	if s.changed {
-		r.expect(f.Path, links)
-		linked := len(links) > 0 && links[len(links)-1].Path == f.Path
-		_, err := os.Lstat(f.Path + backupSuffix)
-		backup = f.Exists && !linked && errors.Is(err, fs.ErrNotExist)
-		if backup && s.backup {
-			next.Backup = checksum(f.Data)
-		}
-	}
-	if s.ours != nil {
-		// Saved first, so that a crash can't leave a change that isn't recorded.
-		was := old.Items[it.ID]
-		next.Parents = s.parents
-		next.Items[it.ID] = ours{
-			Sums:    slices.Concat(was.Sums, s.ours.Sums),
-			Prefix:  s.ours.Prefix,
-			Blocks:  slices.Concat(was.Blocks, s.ours.Blocks),
-			Entries: jsonKnown(was.Entries, s.ours.Entries),
-		}
-		r.Files[f.Path] = next
-		if err := r.save(); err != nil {
-			return err
-		}
-	}
-
-	if s.changed {
-		err := s.write(f, links)
-		if backup && (err != nil || !s.backup) {
-			if gone := os.Remove(f.Path + backupSuffix); !errors.Is(gone, fs.ErrNotExist) {
-				err = errors.Join(err, gone)
-			}
-		}
-		if err != nil {
-			return err
-		}
-	}
-	written = true
-
-	if s.ours != nil {
-		next.Items = maps.Clone(next.Items)
-		next.Items[it.ID] = *s.ours
-		r.Files[f.Path] = next
-		return r.save()
-	}
-	delete(next.Items, it.ID)
-	r.Files[f.Path] = next
-	if len(next.Items) == 0 {
-		delete(r.Files, f.Path)
-		if data := next.readBackup(f.Path); data != nil && s.after != nil && bytes.Equal(data, s.after) {
-			if err := os.Remove(f.Path + backupSuffix); err != nil {
-				return err
-			}
-		}
-	}
-	return r.save()
-}
-
-func (s step) write(f File, links []Link) error {
-	for _, l := range links {
-		if l.Folder != "" {
-			if err := l.expand(); err != nil {
-				return err
-			}
-			continue
-		}
-		mode := f.mode
-		if !f.Exists {
-			mode = 0o644
-		}
-		// No backup: the link's target still has the old content.
-		temp, err := fileWriteTemp(f.Path, s.after, mode)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = os.Remove(temp) }()
-		return os.Rename(temp, f.Path)
-	}
-	if s.after == nil {
-		return f.Remove(nil)
-	}
-	_, err := f.Write(s.after)
-	return err
-}
-
-// readBackup returns the backup that we made, or nil when it's gone or changed.
-func (rec fileRecord) readBackup(path string) []byte {
-	if rec.Backup == "" {
-		return nil
-	}
-	data, err := os.ReadFile(path + backupSuffix)
-	if err != nil || checksum(data) != rec.Backup {
-		return nil
-	}
-	return data
-}
-
-// look reads a file through links, which ReadFile refuses.
-func look(home, path string) (File, []Link, error) {
-	home = filepath.Clean(home)
-	links, err := findLinks(home, path)
-	if err != nil {
-		return File{}, nil, err
-	}
-	if len(links) == 0 {
-		f, err := ReadFile(home, path)
-		return f, nil, err
-	}
-	f := File{Path: path, home: home}
-	info, err := os.Stat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return f, links, nil
-	}
-	if err != nil {
-		return File{}, nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return File{}, nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	if f.Data, err = os.ReadFile(path); err != nil {
-		return File{}, nil, err
-	}
-	f.Exists = true
-	// A target may be read-only, but its copy has to be changed again later.
-	f.mode = info.Mode().Perm() | 0o200
-	return f, links, nil
 }
 
 // judge compares a file with what we recorded and what we want. An empty want
@@ -521,95 +351,139 @@ func judgeEntries(f File, was, want []jsonEntry) (State, string, error) {
 	return Outdated, "has entries from another version", nil
 }
 
-// takeOut returns the file without what is ours, or nil for no file.
-func takeOut(f File, rec fileRecord, was ours, linked bool) ([]byte, error) {
+// takeOut plans the file without what is ours, or no file.
+func (s *step) takeOut(rec fileRecord, was ours) (err error) {
+	f := s.file
 	if len(was.Sums) > 0 {
-		if linked && !slices.Contains(was.Sums, checksum(f.Data)) {
-			return f.Data, nil // the user put a link in the place of our file
+		isOurs := slices.Contains(was.Sums, checksum(f.Data))
+		backup := rec.readBackup(f.Path)
+		switch {
+		case f.Link != "" && !isOurs:
+			s.after = f.Data // the user put a link in the place of our file
+		case rec.Created || rec.Backup == "":
+			s.after = nil
+		case backup == nil && isOurs:
+			return fmt.Errorf("the file that was there before can't be put back, since %s is gone or was changed. "+
+				"Put it back yourself, then uninstall again", f.Path+backupSuffix)
+		case backup == nil:
+			s.after = f.Data
+		default:
+			s.after, s.change.whole = backup, backup
 		}
-		if rec.Created {
-			return nil, nil
-		}
-		return rec.readBackup(f.Path), nil
+		return nil
 	}
 	if !f.Exists {
-		return nil, nil
+		return nil
 	}
-	out, err := f.Data, error(nil)
 	if was.Prefix != "" {
-		out, err = RemoveBlock(out, was.Prefix)
+		s.diff = blockDiff("- ", f.Data, was.Prefix)
+		s.after, err = RemoveBlock(f.Data, was.Prefix)
 	} else {
-		out, _, err = jsonDrop(out, was.Entries, nil, rec.Parents)
+		var gone []jsonEntry
+		s.after, _, gone, err = jsonDrop(f.Data, was.Entries, nil, rec.Parents)
+		s.diff = entryDiff("- ", gone)
 	}
-	if err != nil || len(out) == 0 && rec.Created {
-		return nil, err
+	if len(s.after) == 0 && rec.Created {
+		s.after = nil
 	}
-	return out, nil
+	return err
 }
 
-// putIn returns the file with what c wants, and the JSON parents to record.
-func putIn(f File, rec fileRecord, id string, c change) ([]byte, []jsonParent, error) {
-	if c.whole != nil {
-		return c.whole, nil, nil
+// putIn plans the file with what the change wants.
+func (s *step) putIn(rec fileRecord, id string) (err error) {
+	f, want := s.file, s.change.ours
+	if s.change.whole != nil {
+		s.after = s.change.whole
+		return nil
 	}
-	if c.ours.Prefix != "" {
-		out, err := SetBlock(f.Data, c.ours.Prefix, c.ours.Blocks[0])
-		return out, nil, err
+	if want.Prefix != "" {
+		if s.after, err = SetBlock(f.Data, want.Prefix, want.Blocks[0]); err != nil {
+			return err
+		}
+		s.diff = append(blockDiff("- ", f.Data, want.Prefix), blockDiff("+ ", s.after, want.Prefix)...)
+		return nil
 	}
 
-	out, kept, err := jsonDrop(f.Data, rec.Items[id].Entries, c.ours.Entries, rec.Parents)
+	out, kept, gone, err := jsonDrop(f.Data, rec.Items[id].Entries, want.Entries, rec.Parents)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	parents := slices.Clone(rec.Parents)
+	s.diff = entryDiff("- ", gone)
+	s.parents = slices.Clone(rec.Parents)
 	others := maps.Clone(rec.Items)
 	delete(others, id)
 	if len(kept) == 0 && len(others) == 0 {
-		parents = nil
+		s.parents = nil
 	}
-	for _, e := range c.ours.Entries {
+	for _, e := range want.Entries {
 		if jsonHas(kept, e) {
 			continue
 		}
 		var added []jsonParent
 		if out, added, err = jsonAdd(out, e); err != nil {
-			return nil, nil, err
+			return err
 		}
+		s.diff = append(s.diff, entryDiff("+ ", []jsonEntry{e})...)
 		for _, p := range added {
-			parents = slices.DeleteFunc(parents, func(old jsonParent) bool { return slices.Equal(old.Path, p.Path) })
-			parents = append(parents, p)
+			s.parents = slices.DeleteFunc(s.parents, func(old jsonParent) bool { return slices.Equal(old.Path, p.Path) })
+			s.parents = append(s.parents, p)
 		}
 	}
-	return out, parents, nil
+	s.after = out
+	return nil
+}
+
+// The two below show nothing of the user's: a line beside ours, or the rest of
+// a line that we change, may hold a token.
+
+func blockDiff(sign string, data []byte, prefix string) (lines []string) {
+	start, end, err := blockFind(data, prefix)
+	if err != nil || start < 0 {
+		return nil
+	}
+	for line := range strings.Lines(string(data[start:end])) {
+		lines = append(lines, sign+strings.TrimRight(line, "\r\n"))
+	}
+	return lines
+}
+
+func entryDiff(sign string, entries []jsonEntry) (lines []string) {
+	for _, e := range entries {
+		text, _ := jsonText(e.Value) // it was encoded before
+		lines = append(lines, sign+jsonName(e.Path)+": "+string(text))
+	}
+	return lines
 }
 
 // jsonDrop takes out our entries, also those that the user changed, but keeps
-// the ones that are just as wanted: Codex trusts a hook by its position.
-func jsonDrop(src []byte, was, want []jsonEntry, parents []jsonParent) (out []byte, kept []jsonEntry, err error) {
+// the ones that are just as wanted: Codex trusts a hook by its position too.
+func jsonDrop(src []byte, was, want []jsonEntry, parents []jsonParent) (out []byte, kept, gone []jsonEntry, err error) {
 	out = src
 	known := jsonKnown(was, want)
 	for _, e := range known {
 		now, found, exact, err := jsonOnDisk(out, e, known)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if exact && jsonHas(want, e) {
 			kept = append(kept, e)
 			continue
 		}
-		if !found {
+		if found {
+			gone = append(gone, now)
+		} else {
 			now = e // for the empty parents
 		}
-		if out, _, err = jsonRemove(out, now, parents); err != nil {
-			return nil, nil, err
+		if out, err = jsonRemove(out, now, parents); err != nil {
+			return nil, nil, nil, err
 		}
 	}
-	return out, kept, nil
+	return out, kept, gone, nil
 }
 
 // jsonOnDisk finds e, or what the user made of it: another value at its key, or
-// an array item that still has its longest text, which is a hook's command.
-// Anything that equals an entry in known is that entry, not a changed e.
+// an array item that still has its mark. Anything that equals an entry in known
+// is that entry, not a changed e.
 func jsonOnDisk(src []byte, e jsonEntry, known []jsonEntry) (now jsonEntry, found, exact bool, err error) {
 	if len(bytes.Trim(src, jsonSpace)) == 0 {
 		return e, false, false, nil
@@ -639,23 +513,24 @@ func jsonOnDisk(src []byte, e jsonEntry, known []jsonEntry) (now jsonEntry, foun
 	} else if jsonSame(at.text(src), text) {
 		return e, true, true, nil
 	}
-
-	mark := ""
-	for _, s := range jsonStrings(text) {
-		if len(s) > len(mark) {
-			mark = s
-		}
-	}
 	for _, n := range candidates {
 		now := jsonEntry{Path: e.Path, Item: e.Item, Value: json.RawMessage(n.text(src))}
-		resembles := !e.Item || mark != "" && slices.ContainsFunc(jsonStrings(n.text(src)), func(s string) bool {
-			return strings.Contains(s, mark)
-		})
-		if resembles && !jsonHas(known, now) {
+		if (!e.Item || jsonHolds(n.text(src), e.Mark)) && !jsonHas(known, now) {
 			return now, true, false, nil
 		}
 	}
 	return e, false, false, nil
+}
+
+// jsonHolds looks for mark in src's texts, however src escapes them.
+func jsonHolds(src []byte, mark string) bool {
+	v, err := jsonDecode(src)
+	if err != nil || mark == "" {
+		return false
+	}
+	text, err := jsonText(v)
+	key := jsonKey(mark)
+	return err == nil && strings.Contains(string(text), key[1:len(key)-1])
 }
 
 func jsonKnown(was, want []jsonEntry) []jsonEntry {
@@ -675,29 +550,4 @@ func jsonHas(entries []jsonEntry, e jsonEntry) bool {
 		otherText, err := jsonText(other.Value)
 		return err == nil && e.Item == other.Item && slices.Equal(e.Path, other.Path) && jsonSame(text, otherText)
 	})
-}
-
-func jsonStrings(src []byte) []string {
-	v, err := jsonDecode(src)
-	if err != nil {
-		return nil
-	}
-	var found []string
-	var walk func(v any)
-	walk = func(v any) {
-		switch v := v.(type) {
-		case string:
-			found = append(found, v)
-		case []any:
-			for _, item := range v {
-				walk(item)
-			}
-		case map[string]any:
-			for _, item := range v {
-				walk(item)
-			}
-		}
-	}
-	walk(v)
-	return found
 }

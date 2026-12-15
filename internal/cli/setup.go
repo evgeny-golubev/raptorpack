@@ -55,14 +55,8 @@ func runUninstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 // parseInstall is done when the arguments are wrong, or when there is nobody to
 // ask and none of the silent flags is set.
 func parseInstall(flags *flag.FlagSet, args []string, stdin io.Reader, stderr io.Writer, silent ...*bool) (code int, done bool) {
-	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
-		return 0, true
-	} else if err != nil {
-		return 2, true
-	}
-	if flags.NArg() > 0 {
-		flags.Usage()
-		return 2, true
+	if code, done := parseFlags(flags, args); done {
+		return code, true
 	}
 	for _, set := range silent {
 		if *set {
@@ -78,6 +72,20 @@ func parseInstall(flags *flag.FlagSet, args []string, stdin io.Reader, stderr io
 	}
 	printf(stderr, "raptorpack %s: it can't ask here: %s\n", flags.Name(), hint)
 	return 2, true
+}
+
+// parseFlags is done when the arguments are wrong or only ask for help.
+func parseFlags(flags *flag.FlagSet, args []string) (code int, done bool) {
+	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+		return 0, true
+	} else if err != nil {
+		return 2, true
+	}
+	if flags.NArg() > 0 {
+		flags.Usage()
+		return 2, true
+	}
+	return 0, false
 }
 
 func installCode(name string, err error, stderr io.Writer) int {

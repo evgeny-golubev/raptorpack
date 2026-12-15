@@ -25,14 +25,8 @@ func runStatus(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { printf(stderr, "Usage: raptorpack status [--json]\n") }
 	asJSON := flags.Bool("json", false, "")
-	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
-		return 0
-	} else if err != nil {
-		return 2
-	}
-	if flags.NArg() > 0 {
-		flags.Usage()
-		return 2
+	if code, done := parseFlags(flags, args); done {
+		return code
 	}
 
 	raw, err := fetchStatus()
