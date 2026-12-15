@@ -1,0 +1,297 @@
+package daemon
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+// claude is an agent in pane b whose process runs, as boxes of others are dropped.
+func claude(started int64) process {
+	return process{"b", agent.Identity{Kind: agent.Claude, PID: os.Getpid(), Started: started}}
+}
+
+func expectText(t *testing.T, what string, got wire.HookText, want string) {
+	t.Helper()
+	if got.Text != want || (got.Claim != "") != (want != "") || got.Replaced {
+		t.Errorf("%s: got %+v, want text %q", what, got, want)
+	}
+}
+
+// waiting starts a wait, and returns once it blocks or has ended.
+func waiting(ctx context.Context, in *inbox, who process) <-chan wire.HookText {
+	got := make(chan wire.HookText, 1)
+	go func() {
+		if text, err := in.wait(ctx, who, "wait"); err == nil {
+			got <- text
+		}
+		close(got)
+	}()
+	synctest.Wait()
+	return got
+}
+
+func stillWaits(t *testing.T, what string, waiter <-chan wire.HookText) {
+	t.Helper()
+	synctest.Wait()
+	select {
+	case got := <-waiter:
+		t.Fatalf("%s: the wait ended with %+v", what, got)
+	default:
+	}
+}
+
+func TestClaims(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in, who := newInbox(), claude(1)
+		claim := func() wire.HookText { return in.claim(who, "post-tool") }
+		expectText(t, "an empty inbox", claim(), "")
+		in.add(who, "one")
+		in.add(who, "two")
+
+		first, second := claim(), claim()
+		expectText(t, "the first hook", first, "one")
+		expectText(t, "another hook at once", second, "two")
+		expectText(t, "a third hook", claim(), "")
+		in.confirm(second.Claim)
+
+		time.Sleep(10*time.Second - time.Nanosecond)
+		expectText(t, "just before the claim ends", claim(), "")
+		time.Sleep(time.Nanosecond)
+		again := claim()
+		expectText(t, "never confirmed", again, "one")
+		in.confirm(first.Claim)
+		time.Sleep(10 * time.Second)
+		last := claim()
+		expectText(t, "confirmed by an older claim", last, "one")
+
+		time.Sleep(time.Minute)
+		in.confirm(last.Claim)
+		in.confirm(last.Claim)
+		expectText(t, "confirmed late, but claimed by nobody since", claim(), "")
+	})
+}
+
+func TestHooksAtOnce(t *testing.T) {
+	in, who := newInbox(), claude(1)
+	in.add(who, "one")
+	got := make(chan wire.HookText)
+	for range 20 {
+		go func() { got <- in.claim(who, "post-tool") }()
+	}
+	claims := 0
+	for range 20 {
+		if (<-got).Claim != "" {
+			claims++
+		}
+	}
+	if claims != 1 {
+		t.Errorf("%d hooks got the text", claims)
+	}
+}
+
+func TestWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in, who := newInbox(), claude(1)
+		old := waiting(t.Context(), in, who)
+		waiter := waiting(t.Context(), in, who)
+		if got, ok := <-old; !ok || got != (wire.HookText{Replaced: true}) {
+			t.Errorf("the replaced waiter: %+v", got)
+		}
+		other := waiting(t.Context(), in, claude(2))
+		stillWaits(t, "another process waits too", waiter)
+
+		in.add(who, "one")
+		expectText(t, "a text came", <-waiter, "one")
+		stillWaits(t, "the text of another process", other)
+
+		waiter = waiting(t.Context(), in, who)
+		time.Sleep(10*time.Second - time.Nanosecond)
+		stillWaits(t, "the text is claimed", waiter)
+		start := time.Now()
+		expectText(t, "the claim ended", <-waiter, "one")
+		if waited := time.Since(start); waited != time.Nanosecond {
+			t.Errorf("it came %v late", waited)
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		left := waiting(ctx, in, claude(2))
+		cancel()
+		if got, ok := <-left; ok {
+			t.Errorf("after its caller left: %+v", got)
+		}
+		in.add(claude(2), "two")
+		expectText(t, "nobody took it", in.claim(claude(2), "post-tool"), "two")
+	})
+}
+
+func TestNewAgentInThePane(t *testing.T) {
+	in := newInbox()
+	in.add(claude(1), "old")
+	expectText(t, "a new run", in.claim(claude(2), "start"), "")
+	codex := claude(1)
+	codex.agent.Kind = agent.Codex
+	expectText(t, "another agent", in.claim(codex, "start"), "")
+	expectText(t, "the old one", in.claim(claude(1), "stop"), "old")
+}
+
+func TestEndedAgentsAreDropped(t *testing.T) {
+	in, ended := newInbox(), claude(1)
+	ended.agent.PID = 1 << 30 // over the highest PID
+	in.add(ended, "old")
+	in.add(claude(1), "new")
+	if len(in.boxes) != 1 || in.boxes[claude(1)] == nil {
+		t.Errorf("%d boxes", len(in.boxes))
+	}
+}
+
+func hook(t *testing.T, socket, block string) *wire.Client {
+	t.Helper()
+	c, err := wire.Dial(testContext(t), socket, wire.Hello{Version: "1", Role: "hook", Block: block})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	return c
+}
+
+func TestHookMethods(t *testing.T) {
+	var log bytes.Buffer
+	status := wire.Status{Agents: []wire.AgentPane{
+		{BlockID: "b", Agent: "claude", PID: os.Getpid(), Started: 5},
+		{BlockID: "new", Agent: "claude", PID: os.Getpid()},
+	}}
+	in := newInbox()
+	_, socket := serve(t, &log, func(s *server) { in.handle(s, func() wire.Status { return status }) })
+	ctx, c := testContext(t), hook(t, socket, "b")
+	call := wire.HookCall{Agent: "claude", PID: os.Getpid(), Started: 5, Event: "post-tool"}
+
+	noBlock := hook(t, socket, "")
+	for what, failing := range map[string]struct {
+		c      *wire.Client
+		method string
+		params any
+		code   string
+	}{
+		"no block":           {noBlock, wire.MethodHookClaim, call, "bad_params"},
+		"no process":         {c, wire.MethodHookWait, wire.HookCall{Agent: "claude", Event: "wait"}, "bad_params"},
+		"no claim":           {c, wire.MethodHookConfirm, nil, "bad_params"},
+		"no text":            {c, wire.MethodHookTest, wire.HookTest{Block: "b"}, "bad_params"},
+		"a broken text":      {c, wire.MethodHookTest, map[string]any{"block": 1, "text": "secret"}, "bad_params"},
+		"no agent":           {c, wire.MethodHookTest, wire.HookTest{Block: "c", Text: "secret"}, "no_agent"},
+		"unknown start time": {c, wire.MethodHookTest, wire.HookTest{Block: "new", Text: "secret"}, "no_agent"},
+	} {
+		err, ok := errors.AsType[*wire.Error](failing.c.Call(ctx, failing.method, failing.params, nil))
+		if !ok || err.Code != failing.code || strings.Contains(err.Message, "secret") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+
+	if err := c.Call(ctx, wire.MethodHookTest, wire.HookTest{Block: "b", Text: "secret"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var got wire.HookText
+	if err := c.Call(ctx, wire.MethodHookClaim, call, &got); err != nil {
+		t.Fatal(err)
+	}
+	expectText(t, "claimed", got, "secret")
+	if err := c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.Claim}, nil); err != nil {
+		t.Fatal(err)
+	}
+	in.mu.Lock()
+	if left := len(in.boxes[process{"b", agent.Identity{Kind: "claude", PID: os.Getpid(), Started: 5}}].texts); left != 0 {
+		t.Errorf("%d texts are left", left)
+	}
+	in.mu.Unlock()
+
+	var shown json.RawMessage
+	if err := c.Call(ctx, wire.MethodStatus, nil, &shown); err != nil {
+		t.Fatal(err)
+	}
+	var s wire.Status
+	if err := json.Unmarshal(shown, &s); err != nil {
+		t.Fatal(err)
+	}
+	if a := s.Agents[0]; a.HookEvent != "post-tool" || time.Since(time.Unix(a.HookAt, 0)) > time.Minute {
+		t.Errorf("the last hook call: %+v", a)
+	}
+	if s.Agents[1].HookEvent != "" || status.Agents[0].HookEvent != "" {
+		t.Error("a hook call is shown where it doesn't belong")
+	}
+	if strings.Contains(string(shown)+log.String(), "secret") {
+		t.Error("the text is in the status or the log")
+	}
+}
+
+func TestHooksInTheDaemon(t *testing.T) {
+	p := isolate(t)
+	fake := rextest.New(t)
+	_, pane := fake.AddTab(fake.AddSession("work"), "editor")
+	fake.SetProcess(pane, program(os.Getpid(), "claude", "/src"))
+	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
+	start(t, p, "1", false)
+	c, ctx := hook(t, p.Socket(), pane), testContext(t)
+	shown := func() wire.AgentPane {
+		var s wire.Status
+		if err := c.Call(ctx, wire.MethodStatus, nil, &s); err != nil {
+			t.Fatal(err)
+		}
+		if len(s.Agents) == 0 {
+			return wire.AgentPane{}
+		}
+		return s.Agents[0]
+	}
+	eventually(t, "the agent", func() bool { return shown().Started != 0 })
+	started, err := agent.Started(ctx, os.Getpid()) // as a hook finds it
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type answer struct {
+		text wire.HookText
+		err  error
+	}
+	answers := make(chan answer, 1)
+	wait := func(event string) {
+		call := wire.HookCall{Agent: "claude", PID: os.Getpid(), Started: started, Event: event}
+		go func() {
+			var a answer
+			a.err = c.Call(ctx, wire.MethodHookWait, call, &a.text)
+			answers <- a
+		}()
+		eventually(t, "the wait", func() bool { return shown().HookEvent == event })
+	}
+	wait("first")
+	if err := c.Call(ctx, wire.MethodHookTest, wire.HookTest{Block: pane, Text: "secret"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := result(t, "the text", answers)
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	expectText(t, "the waiter", got.text, "secret")
+	if err := c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.text.Claim}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	wait("second")
+	if err := Stop(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if got := result(t, "the end of the wait", answers); got.err == nil {
+		t.Errorf("the daemon stopped, but the wait gave %+v", got.text)
+	}
+	if strings.Contains(readLog(t, p), "secret") {
+		t.Error("the text is in the log")
+	}
+}

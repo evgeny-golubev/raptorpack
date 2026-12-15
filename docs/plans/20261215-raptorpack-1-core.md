@@ -256,11 +256,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 8
 
-- [ ] an inbox per agent process: claim, confirm, and a claim that ends after 10 s, as the design's "Once" says
-- [ ] one waiter per agent process; a new one ends the old one
-- [ ] hidden `raptorpack hook-test <pane> "text"` adds a text; `status` shows each pane's last hook call
-- [ ] write tests: a claim never confirmed, a confirm after the claim ended, two hooks at once, two waiters, and a new agent in the same pane
-- [ ] run `make check` - must pass
+- [x] an inbox per agent process: claim, confirm, and a claim that ends after 10 s, as the design's "Once" says
+- [x] one waiter per agent process; a new one ends the old one
+- [x] hidden `raptorpack hook-test <pane> "text"` adds a text; `status` shows each pane's last hook call
+- [x] write tests: a claim never confirmed, a confirm after the claim ended, two hooks at once, two waiters, and a new agent in the same pane
+- [x] run `make check` - must pass
 
 ### Task 14: Hook command
 

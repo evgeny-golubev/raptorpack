@@ -76,9 +76,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	})
 
 	m := newModel(version, log, func() { s.publish(wire.EventStatus, nil) })
-	s.handle(wire.MethodStatus, func(context.Context, wire.Hello, json.RawMessage) (any, *wire.Error) {
-		return m.status(), nil
-	})
+	newInbox().handle(s, m.status)
 
 	listener, err := listen(p.Socket())
 	if err == nil {

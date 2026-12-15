@@ -21,8 +21,26 @@ const (
 	// MethodStatus gives a Status.
 	MethodStatus = "status"
 	// EventStatus says that the Status changed, without its data. Subscribe
-	// first and then call MethodStatus, or a change in between is missed.
+	// first and then call MethodStatus, or a change in between is missed. A
+	// hook call alone doesn't send it.
 	EventStatus = "status_changed"
+)
+
+// The hook calls that take a HookCall belong to the pane in Hello.Block.
+const (
+	// MethodHookClaim takes a HookCall and gives a HookText at once, without a
+	// Claim when no text waits. Each call claims one text.
+	MethodHookClaim = "hook_claim"
+	// MethodHookWait is MethodHookClaim, but stays open until a text comes or a
+	// newer wait of the same agent process replaces it. Every error, also the
+	// daemon's "stopping", means that the wait is lost and can be tried again,
+	// except "bad_params".
+	MethodHookWait = "hook_wait"
+	// MethodHookConfirm takes a HookConfirm once the agent has the text. A claim
+	// that isn't confirmed within 10 seconds ends, and the text is offered again.
+	MethodHookConfirm = "hook_confirm"
+	// MethodHookTest takes a HookTest, and fails with "no_agent" without one.
+	MethodHookTest = "hook_test"
 )
 
 var (
@@ -90,6 +108,32 @@ type AgentPane struct {
 	Folder    string `json:"folder,omitempty"`
 	Focused   bool   `json:"focused"` // in its session, so in the active tab
 	State     string `json:"state"`   // a rex.Pane… state, also "unknown"
+	HookEvent string `json:"hook_event,omitempty"`
+	HookAt    int64  `json:"hook_at,omitempty"` // its last hook call, in seconds since 1970
+}
+
+// HookCall says which agent process called a hook: the nearest agent above the
+// hook, as agent.Detect finds it. All fields are needed.
+type HookCall struct {
+	Agent   string `json:"agent"` // an agent.Kind
+	PID     int    `json:"pid"`
+	Started int64  `json:"started"`
+	Event   string `json:"event"`
+}
+
+type HookText struct {
+	Claim    string `json:"claim,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Replaced bool   `json:"replaced,omitempty"` // by a newer wait, so don't try again
+}
+
+type HookConfirm struct {
+	Claim string `json:"claim"`
+}
+
+type HookTest struct {
+	Block string `json:"block"`
+	Text  string `json:"text"`
 }
 
 // Error is the daemon's answer to a request that failed.

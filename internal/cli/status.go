@@ -89,14 +89,17 @@ func printStatus(w io.Writer, s wire.Status) {
 		return
 	}
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	printf(table, "AGENT\tSTATE\tSESSION\tTAB\tPANE\tPID\tSTARTED\tFOLDER\tTITLE\n")
+	printf(table, "AGENT\tSTATE\tSESSION\tTAB\tPANE\tPID\tSTARTED\tLAST HOOK\tFOLDER\tTITLE\n")
 	for _, a := range s.Agents {
-		pid, started, pane := "", "", a.BlockID
+		pid, started, hook, pane := "", "", "", a.BlockID
 		if a.PID != 0 {
 			pid = strconv.Itoa(a.PID)
 		}
 		if a.Started != 0 {
 			started = time.Unix(a.Started, 0).Format("01-02 15:04")
+		}
+		if a.HookEvent != "" {
+			hook = time.Unix(a.HookAt, 0).Format("01-02 15:04:05") + " " + a.HookEvent
 		}
 		if a.Label != "" {
 			pane += " " + a.Label
@@ -104,7 +107,7 @@ func printStatus(w io.Writer, s wire.Status) {
 		if a.Focused {
 			pane += " *"
 		}
-		cells := []string{agent.Kind(a.Agent).Name(), a.State, a.Session, a.Tab, pane, pid, started, a.Folder, a.Title}
+		cells := []string{agent.Kind(a.Agent).Name(), a.State, a.Session, a.Tab, pane, pid, started, hook, a.Folder, a.Title}
 		for i := range cells {
 			if cells[i] = plain(cells[i]); cells[i] == "" {
 				cells[i] = "-"

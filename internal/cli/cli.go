@@ -24,12 +24,19 @@ func commands() []command {
 	}
 }
 
+// hidden are the commands that help doesn't list.
+func hidden() []command {
+	return []command{
+		{"hook-test", "Give a pane's agent a text through its hooks", runHookTest},
+	}
+}
+
 // Main runs the command that args names and returns the exit code.
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return runHelp(nil, stdin, stdout, stderr)
 	}
-	for _, c := range commands() {
+	for _, c := range append(commands(), hidden()...) {
 		if c.name == args[0] {
 			return c.run(args[1:], stdin, stdout, stderr)
 		}
