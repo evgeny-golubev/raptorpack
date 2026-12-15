@@ -10,6 +10,8 @@ check:
 	go vet ./...
 	golangci-lint run
 	go test ./...
+	@if command -v node >/dev/null; then node --test assets/hooks/hooks.test.mjs; \
+	else echo "Skipped the tests in assets/hooks: node isn't installed"; fi
 
 # HOME is root's, which a user can't read. -count=1, since a cached result
 # proves nothing here.

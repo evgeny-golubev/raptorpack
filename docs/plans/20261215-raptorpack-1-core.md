@@ -311,11 +311,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 12, Task 15
 
-- [ ] Pi: on `agent_start`, `tool_execution_end`, `turn_end` and `agent_end`, and every 5 s while idle, runs `hook pi` and passes the text to `sendUserMessage`, with `deliverAs: "steer"` while it works; installed in `$PI_CODING_AGENT_DIR/extensions/` or `~/.pi/agent/extensions/`
-- [ ] OpenCode: on `session.idle` of a session without a parent, runs `hook opencode` and calls `client.session.prompt`; installed in `$XDG_CONFIG_HOME/opencode/plugins/` or `~/.config/opencode/plugins/`
-- [ ] the installed file holds the binary's full path; Cursor has no item
-- [ ] write tests with a fake host for both files, run by Node in `make check` and skipped with a message without Node, and Go tests for the items
-- [ ] run `make check` - must pass
+- [x] Pi: on `agent_start`, `tool_execution_end`, `turn_end` and `agent_end`, and every 5 s while idle, runs `hook pi` and passes the text to `sendUserMessage`, with `deliverAs: "steer"` while it works; installed in `$PI_CODING_AGENT_DIR/extensions/` or `~/.pi/agent/extensions/`
+- [x] OpenCode: on `session.idle` of a session without a parent, runs `hook opencode` and calls `client.session.prompt`; installed in `$XDG_CONFIG_HOME/opencode/plugins/` or `~/.config/opencode/plugins/`
+- [x] the installed file holds the binary's full path; Cursor has no item
+- [x] write tests with a fake host for both files, run by Node in `make check` and skipped with a message without Node, and Go tests for the items
+- [x] run `make check` - must pass
 
 ### Task 17: doctor
 

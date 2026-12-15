@@ -27,7 +27,9 @@ func NewEnv(p paths.Paths, binary string) Env {
 
 // Items returns every item, in the order in which setup applies them.
 func Items(env Env) ([]Item, error) {
-	return withRecord(env.Paths, []Item{rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env)})
+	return withRecord(env.Paths, []Item{
+		rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env), piPlugin(env), openCodePlugin(env),
+	})
 }
 
 func withRecord(p paths.Paths, items []Item) ([]Item, error) {

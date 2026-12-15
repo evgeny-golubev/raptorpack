@@ -328,8 +328,9 @@ works:
 | Claude Code | `PostToolUse` prints `hookSpecificOutput.additionalContext` | A `SessionStart` and `Stop` hook with `asyncRewake` waits, then exits 2 with the text on stderr |
 | Codex | `PreToolUse` and `PostToolUse` print `hookSpecificOutput.additionalContext` as JSON; plain text is ignored there | `Stop` prints `{"decision":"block","reason":…}` for text that came in during the turn. Later: doorbell |
 | agy | `PreInvocation` prints `{"injectSteps":[{"systemMessage":{"systemMessage":…}}]}` | `Stop` prints `{"decision":"continue","reason":…}`. Later: doorbell |
-| OpenCode | — | A plugin calls `client.session.prompt` on `session.idle`. Later: doorbell |
-| Pi | The extension calls `pi.sendUserMessage(text, { deliverAs: "steer" })` | The same call without `deliverAs` |
+| OpenCode 1 | — | A plugin calls `client.session.promptAsync` on `session.idle`. Later: doorbell |
+| OpenCode 2 | — | Doorbell: it runs no version 1 plugins, and its own run in one server outside the panes |
+| Pi | The extension calls `pi.sendUserMessage(text, { deliverAs: "steer" })` | The same call; Pi ignores `deliverAs` then |
 | Cursor | — | Doorbell |
 
 Known limits: `asyncRewake` needs Claude Code 2.1.69. agent-hub saw Claude stop
