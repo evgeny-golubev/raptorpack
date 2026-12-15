@@ -1,0 +1,534 @@
+# raptorpack stage 2: the sidecar with Session
+
+## Overview
+
+- A sidecar pane opens in every tab with an agent and shows its Session tab, for all six agents.
+- It replaces four Lua processes' reading with one daemon.
+- CHAT, member names and Hub agents come in stage 4.
+
+## Context
+
+- Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
+- Port, don't redesign: `rex-sidecar/{panel,transcript,plan,watcher,settings}.lua`, `rex-sidecar/parsers/*.lua`, `agents/*.lua` and `ui/init.lua` at `v1.10.0` are the reference for what is shown.
+- `rex-sidecar/README.md` describes every box, and `agents/README.md` where each agent keeps its files.
+
+## Approach
+
+- The daemon sends data, and the pane makes rows from it. Both use `internal/session`.
+- Fixtures come first, so all parsers are checked against what the Lua tests expect.
+- `modernc.org/sqlite` comes in here, since Codex, OpenCode, Cursor and agy keep their sessions in SQLite.
+- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+
+## Testing
+
+- `make check` after every task. The rules under "Tests" in the design apply: no test may reach the real Rex, the real home folder, an agent CLI or the network.
+
+## Live checks
+
+Run by the user, or with the user's OK, after the plan is done. They block no task. Correct the design with what they show.
+
+1. Beside 1.x, as the design's "Trying it beside 1.x" says: own `RAPTORPACK_HOME`, `sidecar.auto_show = false`, a pane labelled `raptorpack trial`. Compare its Session tab with the 1.x one for a running Claude, Codex, agy, Pi and Cursor.
+2. Memory of the daemon and one pane after an hour, beside today's Lua processes (about 510 MB).
+
+## Tasks
+
+### Task 1: Fixture format
+
+**Files:**
+- Create: `internal/transcript/testdata/README.md`
+- Create: `internal/transcript/testdata/claude/basic.jsonl`
+
+**Depends on:** none
+
+- [ ] `testdata/README.md`: one folder per agent, one JSONL file per case with the expected state beside it as JSON, and the Lua test each case comes from; only made-up transcripts, never a real one
+- [ ] one small Claude case as the example; each parser task adds its own agent's cases from `rex-sidecar/test.lua` (inline strings and tables, about lines 482-3750)
+- [ ] run `make check` - must pass
+
+### Task 2: Text helpers for transcripts
+
+**Files:**
+- Create: `internal/transcript/text.go`
+- Create: `internal/transcript/text_test.go`
+- Create: `internal/transcript/command.go`
+- Create: `internal/transcript/command_test.go`
+
+**Depends on:** Task 1
+
+- [ ] from `rex-sidecar/transcript.lua`: lines, first line, short paths, URLs and MCP names, time stamps
+- [ ] masking of secrets in shown commands (`M.mask`), which must not get weaker than in 1.x
+- [ ] recognising test commands and read-only commands (`M.test_command`, `split_shell_segments`, `M.is_read_command`)
+- [ ] write tests with the matching cases in `rex-sidecar/test.lua`, every masking case included
+- [ ] run `make check` - must pass
+
+### Task 3: Transcript state
+
+**Files:**
+- Create: `internal/transcript/state.go`
+- Create: `internal/transcript/state_test.go`
+
+**Depends on:** Task 2
+
+- [ ] `State` with what `M.new_state` holds: prompts, turns, gate, tools, tasks, tests, failures, log, hunks; and the functions that change it
+- [ ] `Parser` interface
+- [ ] background tasks that only poll Hub are marked, for `rex do hub_*`, `raptorpack hub …`, `ask --wait` and `wait`, or they'd show twice
+- [ ] write tests for state changes with the cases in `rex-sidecar/test.lua`
+- [ ] run `make check` - must pass
+
+### Task 4: Reading transcripts
+
+**Files:**
+- Create: `internal/transcript/reader.go`
+- Create: `internal/transcript/reader_test.go`
+
+**Depends on:** Task 3
+
+- [ ] a reader that goes on from its last offset and keeps half a line; it starts again when the file shrank, was replaced, or the bytes just before the offset changed, as `M.read_new` does
+- [ ] subagents' own transcripts (`M.new_agent`, `M.read_agent`) through the same reader
+- [ ] a line that can't be parsed is counted and skipped; a file where nothing parses gives a state that says so
+- [ ] write tests for half lines, a replaced and a shrunk file, a rewrite to the same and to a larger size, and broken lines
+- [ ] run `make check` - must pass
+
+### Task 5: Plan tracking and diff hunks
+
+**Files:**
+- Create: `internal/transcript/plan.go`
+- Create: `internal/transcript/plan_test.go`
+- Create: `internal/transcript/hunks.go`
+- Create: `internal/transcript/hunks_test.go`
+
+**Depends on:** Task 3
+
+- [ ] from `rex-sidecar/plan.lua`: start, touch and finish events, finding, reading and parsing the plan file, its progress; parsers call it, so it lives here and not in `internal/session`
+- [ ] one reader for unified diffs and one for replaced text, which the Codex, OpenCode, agy and Cursor parsers share
+- [ ] write tests with the plan and hunk cases in `rex-sidecar/test.lua`
+- [ ] run `make check` - must pass
+
+### Task 6: Claude transcripts: prompts, replies and turns
+
+**Files:**
+- Create: `internal/transcript/claude.go`
+- Create: `internal/transcript/claude_test.go`
+- Create: `internal/transcript/testdata/claude/`
+
+**Depends on:** Task 4, Task 5
+
+- [ ] from `rex-sidecar/parsers/claude.lua`: records, prompts, replies, turns, usage, compaction and questions
+- [ ] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
+- [ ] run `make check` - must pass
+
+### Task 7: Claude transcripts: tools and subagents
+
+**Files:**
+- Create: `internal/transcript/claude_tools.go`
+- Create: `internal/transcript/claude_tools_test.go`
+- Modify: `internal/transcript/testdata/claude/`
+
+**Depends on:** Task 6
+
+- [ ] the rest of `rex-sidecar/parsers/claude.lua`: tools, edits, the gate, tasks, plan events, subagents and teammates
+- [ ] write fixtures and tests from these cases in `rex-sidecar/test.lua`, in `testdata/claude/`
+- [ ] run `make check` - must pass
+
+### Task 8: Codex transcripts
+
+**Files:**
+- Create: `internal/transcript/codex.go`
+- Create: `internal/transcript/codex_test.go`
+- Create: `internal/transcript/testdata/codex/`
+
+**Depends on:** Task 4, Task 5
+
+- [ ] port `rex-sidecar/parsers/codex.lua` as a `Parser` that feeds `State`
+- [ ] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
+- [ ] run `make check` - must pass
+
+### Task 9: agy transcripts
+
+**Files:**
+- Create: `internal/transcript/agy.go`
+- Create: `internal/transcript/agy_test.go`
+- Create: `internal/transcript/testdata/agy/`
+
+**Depends on:** Task 4, Task 5
+
+- [ ] port `rex-sidecar/parsers/agy.lua` as a `Parser` that feeds `State`
+- [ ] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
+- [ ] run `make check` - must pass
+
+### Task 10: Pi transcripts
+
+**Files:**
+- Create: `internal/transcript/pi.go`
+- Create: `internal/transcript/pi_test.go`
+- Create: `internal/transcript/testdata/pi/`
+
+**Depends on:** Task 4, Task 5
+
+- [ ] port `rex-sidecar/parsers/pi.lua` as a `Parser` that feeds `State`
+- [ ] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
+- [ ] run `make check` - must pass
+
+### Task 11: OpenCode transcripts
+
+**Files:**
+- Create: `internal/transcript/opencode.go`
+- Create: `internal/transcript/opencode_test.go`
+- Create: `internal/transcript/testdata/opencode/`
+
+**Depends on:** Task 4, Task 5
+
+- [ ] port `rex-sidecar/parsers/opencode.lua` as a `Parser` that feeds `State`
+- [ ] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
+- [ ] run `make check` - must pass
+
+### Task 12: Cursor transcripts
+
+**Files:**
+- Create: `internal/transcript/cursor.go`
+- Create: `internal/transcript/cursor_test.go`
+- Create: `internal/transcript/testdata/cursor/`
+
+**Depends on:** Task 4, Task 5
+
+- [ ] port `rex-sidecar/parsers/cursor.lua` as a `Parser` that feeds `State`
+- [ ] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
+- [ ] run `make check` - must pass
+
+### Task 13: Adapter interface and shared reading
+
+**Files:**
+- Modify: `internal/agent/agent.go`
+- Create: `internal/agent/sqlite.go`
+- Create: `internal/agent/sqlite_test.go`
+- Create: `internal/agent/files.go`
+- Create: `internal/agent/files_test.go`
+- Modify: `go.mod`
+- Modify: `go.sum`
+
+**Depends on:** Task 3
+
+- [ ] `Adapter`: `Session(pane)` (ID, transcript, folder, title, model, effort, context, limits, working or idle), `Subagents(session)`, `ResumeArgv(session)` for partners in stage 4, `Theme`; `pane` has the process, folder and terminal title
+- [ ] read-only SQLite over `modernc.org/sqlite`, with a short busy timeout, for the agents' own databases
+- [ ] tail of a file, process arguments and start time, as `agents/util.lua` does
+- [ ] results are cached, so asking for every member of a tab every 2 s stays cheap
+- [ ] write tests for a locked database, a missing table and a large file's tail
+- [ ] run `make check` - must pass
+
+### Task 14: Claude sessions
+
+**Files:**
+- Create: `internal/agent/claude.go`
+- Create: `internal/agent/claude_test.go`
+
+**Depends on:** Task 13
+
+- [ ] session file `sessions/<pid>.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, the transcript, the `subagents` folder, and the saved status line input, from `agents/claude.lua`
+- [ ] working or idle, as `agents/claude.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [ ] write tests with the Claude cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [ ] run `make check` - must pass
+
+### Task 15: Codex sessions
+
+**Files:**
+- Create: `internal/agent/codex.go`
+- Create: `internal/agent/codex_test.go`
+
+**Depends on:** Task 13
+
+- [ ] the thread named in the pane's title, else the folder's only one, else none, as `agents/codex.lua` decides; its rollout, child threads and usage limits
+- [ ] working or idle, as `agents/codex.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [ ] write tests with the Codex cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [ ] run `make check` - must pass
+
+### Task 16: agy sessions
+
+**Files:**
+- Create: `internal/agent/agy.go`
+- Create: `internal/agent/agy_test.go`
+
+**Depends on:** Task 13
+
+- [ ] the conversation whose lock the process holds, else `cache/last_conversations.json`; its transcript, titles and subagents from `conversation_summaries.db`, and the saved status line input, from `agents/agy.lua`
+- [ ] working or idle, as `agents/agy.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [ ] write tests with the agy cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [ ] run `make check` - must pass
+
+### Task 17: Pi sessions
+
+**Files:**
+- Create: `internal/agent/pi.go`
+- Create: `internal/agent/pi_test.go`
+
+**Depends on:** Task 13
+
+- [ ] the session the Pi extension recorded, else the folder's newest, and the subagent runs beside it, from `agents/pi.lua`
+- [ ] working or idle, as `agents/pi.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [ ] write tests with the Pi cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [ ] run `make check` - must pass
+
+### Task 18: OpenCode sessions
+
+**Files:**
+- Create: `internal/agent/opencode.go`
+- Create: `internal/agent/opencode_test.go`
+
+**Depends on:** Task 13
+
+- [ ] the folder's newest session and child sessions from its database, from `agents/opencode.lua`
+- [ ] copy its messages to `transcripts/opencode/` in the state folder when one changed; an unfinished message with an open question is copied too, and its answer replaces it
+- [ ] working or idle, as `agents/opencode.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [ ] write tests with the OpenCode cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [ ] run `make check` - must pass
+
+### Task 19: Cursor sessions
+
+**Files:**
+- Create: `internal/agent/cursor.go`
+- Create: `internal/agent/cursor_test.go`
+
+**Depends on:** Task 13
+
+- [ ] the chat named with `--resume`, else the folder's newest, and chats that name it as parent, from `agents/cursor.lua`
+- [ ] copy its messages to `transcripts/cursor/` in the state folder when one changed; with blobs missing the last complete copy stays; a chat that was only guessed is never given to two panes
+- [ ] working or idle, as `agents/cursor.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [ ] write tests with the Cursor cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [ ] run `make check` - must pass
+
+### Task 20: Drawing helpers
+
+**Files:**
+- Create: `internal/ui/text.go`
+- Create: `internal/ui/box.go`
+- Create: `internal/ui/theme.go`
+- Create: `internal/ui/ui_test.go`
+- Modify: `go.mod`
+- Modify: `go.sum`
+
+**Depends on:** Task 13
+
+- [ ] `Row` is a list of spans with text, colour and click ID, so the pane finds clicks without a second layout
+- [ ] from `ui/init.lua`: widths, clipping, padding, short paths, boxes that fold, sections, bars, gradients, model names
+- [ ] the six agents' themes, from each adapter's `theme` in `agents/*.lua`
+- [ ] write tests with the cases of `ui/test.lua`, wide characters and emoji, and a width of 20
+- [ ] run `make check` - must pass
+
+### Task 21: Session: snapshot, header and main box
+
+**Files:**
+- Create: `internal/session/snapshot.go`
+- Create: `internal/session/main.go`
+- Create: `internal/session/main_test.go`
+
+**Depends on:** Task 20
+
+- [ ] `Snapshot`: everything the whole tab draws, as data the daemon sends, with the fields for all boxes in this stage
+- [ ] header, turn line and main box, from `session_head`, `M.turn_box_lines` and `main_box` in `rex-sidecar/panel.lua`
+- [ ] an agent whose files can't be read shows the reason in its box, and the other boxes stay
+- [ ] write golden tests at 40 and 80 columns: idle, working, needs you, finished, and unreadable
+- [ ] run `make check` - must pass
+
+### Task 22: Session: ADVISOR, GATE and PLAN
+
+**Files:**
+- Create: `internal/session/gate.go`
+- Create: `internal/session/plan.go`
+- Create: `internal/session/gate_test.go`
+
+**Depends on:** Task 21
+
+- [ ] `advisor_box`, `gate_box` with its family lists, and `plan_box`
+- [ ] write golden tests for each box open, folded and empty
+- [ ] run `make check` - must pass
+
+### Task 23: Session: AGENTS, PROCESSES, OPEN, Receipt
+
+**Files:**
+- Create: `internal/session/agents.go`
+- Create: `internal/session/open.go`
+- Create: `internal/session/receipt.go`
+- Create: `internal/session/boxes_test.go`
+
+**Depends on:** Task 21
+
+- [ ] `agents_box` for the agent's own subagents; external Hub agents follow in stage 4
+- [ ] `processes_box` with the matching of live shells from `M.processes`, `open_box` and `receipt_box`
+- [ ] write golden tests for each box, and tests for matching shells to background tasks
+- [ ] run `make check` - must pass
+
+### Task 24: Session: MEMBERS and LOG
+
+**Files:**
+- Create: `internal/session/members.go`
+- Create: `internal/session/log.go`
+- Create: `internal/session/members_test.go`
+- Create: `internal/session/log_test.go`
+
+**Depends on:** Task 21
+
+- [ ] `members_box` with counts, states, model and context, and `M.select`: pinned, else focused, else the last one, else the first; names and CHAT follow in stage 4
+- [ ] `log_box`, its grouped entries and its colours, from `rex-sidecar/transcript.lua`
+- [ ] write golden tests for both, and tests for the choice of agent
+- [ ] run `make check` - must pass
+
+### Task 25: Session: the whole tab
+
+**Files:**
+- Create: `internal/session/session.go`
+- Create: `internal/session/session_test.go`
+
+**Depends on:** Task 22, Task 23, Task 24
+
+- [ ] `Rows(snapshot, cols, now, folds)` calls every box in the order of `M.info_lines`
+- [ ] write a golden test of the whole tab at 40 and 80 columns, with every box filled and with none
+- [ ] run `make check` - must pass
+
+### Task 26: Following the selected agent
+
+**Files:**
+- Create: `internal/daemon/follow.go`
+- Create: `internal/daemon/follow_test.go`
+- Create: `internal/daemon/gather.go`
+- Create: `internal/daemon/gather_test.go`
+
+**Depends on:** Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 25
+
+- [ ] one follower per connected `pane session`, also one started by hand: its tab comes from the block in its hello
+- [ ] branch, plan and `ps` as `gather` in `rex-sidecar/panel.lua` reads them; nothing while its tab isn't shown
+- [ ] a snapshot goes out when what it shows changed, at most 5 times a second; a finished turn at once
+- [ ] for each other agent in the tab `Adapter.Session`, whose working or idle fills in when Rex's state is unknown
+- [ ] write tests: focus moves, a pinned agent leaves, an agent is replaced in its pane, a hidden tab, and a transcript that keeps growing
+- [ ] run `make check` - must pass
+
+### Task 27: Opening panes
+
+**Files:**
+- Create: `internal/daemon/open.go`
+- Create: `internal/daemon/open_test.go`
+- Create: `internal/daemon/uistate.go`
+- Create: `internal/daemon/uistate_test.go`
+
+**Depends on:** none
+
+- [ ] the one helper under "Opening panes" in the design: split or float, disown exactly the new block, the running binary's path, `RAPTORPACK_HOME`, and the share again after 0.5 s
+- [ ] `ui.json` with our panes and their Rex `instance_id`, sidecars the user closed, and folds
+- [ ] write tests: the command line with and without `RAPTORPACK_HOME`, a path with spaces, a failed disown, and records of an earlier Rex server
+- [ ] run `make check` - must pass
+
+### Task 28: Changing one setting
+
+**Files:**
+- Create: `internal/config/edit.go`
+- Create: `internal/config/edit_test.go`
+
+**Depends on:** none
+
+- [ ] `config.Set`: changes or adds one key in `config.toml` and keeps comments and the rest; a broken file is refused, not overwritten
+- [ ] write tests for a missing file, a new table, comments, and a broken file
+- [ ] run `make check` - must pass
+
+### Task 29: Sidecar panes
+
+**Files:**
+- Create: `internal/daemon/sidecar.go`
+- Create: `internal/daemon/sidecar_test.go`
+- Modify: `internal/daemon/daemon.go`
+- Modify: `internal/daemon/server.go`
+- Modify: `internal/wire/wire.go`
+- Modify: `internal/config/config.go`
+- Modify: `internal/config/config_test.go`
+
+**Depends on:** Task 26, Task 27, Task 28
+
+- [ ] settings `sidecar.auto_show` and `sidecar.width` (30); `config.toml` is read again when it changes
+- [ ] open, label, resize and close one pane per tab, with the rules of `rex-sidecar/watcher.lua`: focus stays, a pane the user closed stays closed, floats and Hub agents open none, two agents share one
+- [ ] a restarted daemon knows its own panes and the sidecars the user closed from `ui.json`; `Sidecar: ` panes that aren't in it are left alone
+- [ ] daemon methods for toggle and auto-show, which saves with `config.Set`; folds are saved too
+- [ ] write tests with the fake Rex server for each rule, a restart after the user closed a sidecar, and two daemons with their own `RAPTORPACK_HOME` on one server
+- [ ] run `make check` - must pass
+
+### Task 30: The Session pane
+
+**Files:**
+- Create: `internal/pane/pane.go`
+- Create: `internal/pane/pane_test.go`
+- Create: `internal/pane/session.go`
+- Create: `internal/pane/session_test.go`
+- Create: `internal/cli/pane.go`
+- Modify: `internal/cli/cli.go`
+- Modify: `go.mod`
+- Modify: `go.sum`
+
+**Depends on:** Task 29
+
+- [ ] `raptorpack pane session`: a Bubble Tea program that draws the last snapshot, scrolls, and reconnects with a message when the daemon is gone
+- [ ] the Session keys and clicks of 1.x: folds, members, GATE lists, subagent lanes, the tests and failed commands in Receipt, log; the turn line moves by the pane's own clock
+- [ ] text from agents is stripped of control characters before it's drawn
+- [ ] write tests: keys, clicks by span ID, resize, a lost daemon, and an escape sequence in a reply
+- [ ] run `make check` - must pass
+
+### Task 31: Toggle and the Rex plugin file
+
+**Files:**
+- Create: `internal/cli/sidecar.go`
+- Modify: `internal/cli/cli.go`
+- Modify: `assets/rex/raptorpack.lua`
+- Modify: `assets/rex/test.lua`
+- Create: `internal/cli/sidecar_test.go`
+
+**Depends on:** Task 30
+
+- [ ] `raptorpack sidecar toggle|auto-show on|off [--session] [--block]`: the Rex actions pass both, since an action has no `$REX_BLOCK`
+- [ ] palette actions "raptorpack: Toggle Sidecar" and "raptorpack: Sidecar Auto-Show"
+- [ ] `rex_sidecar_toggle` and `rex_sidecar_auto_show` with their 1.x arguments, only with `v1_actions = true`
+- [ ] write Go tests for the command and Lua cases for both settings of `v1_actions`
+- [ ] run `make check` - must pass
+
+### Task 32: Status lines
+
+**Files:**
+- Create: `internal/cli/statusline.go`
+- Create: `internal/cli/statusline_test.go`
+- Modify: `internal/cli/cli.go`
+- Create: `internal/setup/extras.go`
+- Create: `internal/setup/extras_test.go`
+- Modify: `internal/setup/items.go`
+
+**Depends on:** Task 31
+
+- [ ] `raptorpack statusline claude|agy`: saves its input where 1.x does, since the crab pond reads it there (`state/statusline/` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and under `~/.gemini/antigravity-cli`), and prints model and context
+- [ ] items `statusline-claude` and `statusline-agy`, only when no status line is set; else `doctor` shows the one line to add to the user's own script
+- [ ] write tests: no status line, an existing one, and a session ID with path characters
+- [ ] run `make check` - must pass
+
+### Task 33: Pi's state
+
+**Files:**
+- Create: `assets/hooks/pi-rex-status.ts`
+- Modify: `assets/assets.go`
+- Create: `internal/setup/pistatus.go`
+- Create: `internal/setup/pistatus_test.go`
+- Modify: `internal/setup/items.go`
+
+**Depends on:** Task 32
+
+- [ ] item `pi-status` from `agents/pi-rex-status.ts`; an installed copy that 1.x users made by hand counts as `current` when it's the same
+- [ ] write tests for install, an older copy, a linked copy and removal
+- [ ] run `make check` - must pass
+
+### Task 34: Verify acceptance criteria
+
+**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21, Task 22, Task 23, Task 24, Task 25, Task 26, Task 27, Task 28, Task 29, Task 30, Task 31, Task 32, Task 33
+
+- [ ] check each Overview point against the code
+- [ ] run `make check` and `make check-isolated` - must pass
+
+### Task 35: Update documentation
+
+**Files:**
+- Modify: `docs/raptorpack/developing.md`
+- Modify: `docs/raptorpack/design.md`
+
+**Depends on:** Task 34
+
+- [ ] `developing.md`: how to add an agent, refresh golden files and add a fixture
+- [ ] correct the design where the code turned out different
