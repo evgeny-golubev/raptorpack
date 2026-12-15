@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -282,6 +284,91 @@ func TestChangesWithoutTheirEvent(t *testing.T) {
 	if n := len(s.Calls("session.bootstrap")); n != 1 {
 		t.Errorf("%d bootstraps on one connection", n)
 	}
+}
+
+// A launcher in an open shell becomes the agent under its own PID, which Rex
+// doesn't tell.
+func TestLauncherBecomesTheAgent(t *testing.T) {
+	const second = 50 * time.Millisecond
+	for became := range agentLooks + 1 { // the look that finds it, or 0 for none
+		t.Run(fmt.Sprint("look ", became), func(t *testing.T) {
+			t.Parallel()
+			m := newModel("1", slog.New(slog.DiscardHandler), func() {})
+			m.second = second
+			var lookups int
+			m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
+				lookups++
+				return map[int]agent.Process{pid: {Started: 70}}, nil
+			}
+			fake := &launcher{argv0: "/bin/zsh", pid: 1}
+			m.rex, m.attached = fake, map[string]bool{}
+			at := place{"s", "b"}
+			p := &pane{seq: map[string]uint64{}, unknown: map[string]error{}}
+			m.sessions = map[string]*session{"s": {panes: map[string]*pane{"b": p}}}
+			changed := func(argv0 string, pid int) {
+				fake.argv0, fake.pid = argv0, pid
+				m.apply(t.Context(), rex.Event{Type: "process_changed", SessionID: at.session, BlockID: at.block, Seq: fake.seq + 1})
+			}
+			// looks returns how many there are until they stop.
+			looks := func(before func(n int)) int {
+				for n := 1; ; n++ {
+					next := m.nextLook()
+					if next == nil {
+						return n - 1
+					}
+					if n > 10 {
+						t.Fatal("the looks don't stop")
+					}
+					<-next
+					before(n)
+					calls := len(fake.calls)
+					if err := m.look(t.Context()); err != nil {
+						t.Fatal(err)
+					}
+					if got := fake.calls[calls:]; !slices.Equal(got, []string{"process"}) {
+						t.Errorf("look %d called %q", n, got)
+					}
+				}
+			}
+			changed("/bin/zsh", 1)
+			if n := looks(func(int) {}); n != agentLooks {
+				t.Errorf("%d looks at a shell, want %d", n, agentLooks)
+			}
+
+			changed("bash", 7)
+			n := looks(func(n int) {
+				if n == became {
+					fake.argv0 = "/x/cursor-agent"
+				}
+			})
+			want, found := became, agent.Cursor
+			if became == 0 {
+				want, found = agentLooks, ""
+			}
+			if n != want || p.agent.Kind != found || (lookups > 0) != (became > 0) {
+				t.Errorf("%d looks, %d lookups with ps, agent %+v", n, lookups, p.agent)
+			}
+		})
+	}
+}
+
+// launcher is a Rex that only knows the process of one pane.
+type launcher struct {
+	rex.API
+	argv0 string
+	pid   int
+	seq   uint64
+	calls []string
+}
+
+func (l *launcher) Block(_ context.Context, _, _, method string, _, out any) (uint64, error) {
+	l.calls = append(l.calls, method)
+	l.seq++
+	data, err := json.Marshal(program(l.pid, l.argv0, "/src"))
+	if err != nil {
+		return 0, err
+	}
+	return l.seq, json.Unmarshal(data, out)
 }
 
 func TestStartTimeFails(t *testing.T) {

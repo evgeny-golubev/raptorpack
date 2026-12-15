@@ -28,6 +28,11 @@ var (
 	}
 )
 
+// agentLooks is how often a pane without an agent is read again, after 1, 2 and
+// 3 more seconds: a shell or a launcher becomes the agent under the same PID,
+// without a process_changed.
+const agentLooks = 3
+
 var errNoHubAgent = errors.New("no agent under the Hub's wrapper yet")
 
 // model follows Rex. Only the goroutine of run touches the fields below shown.
@@ -71,6 +76,7 @@ type pane struct {
 	unknown map[string]error // what couldn't be found out
 	lookAt  time.Time        // when to read it again, or zero
 	delay   time.Duration    // before that look, or 0 when nothing is unknown
+	looks   int              // left for an agent to appear
 }
 
 type place struct{ session, block string }
@@ -222,9 +228,7 @@ func (m *model) readSession(ctx context.Context, id string, missed bool) (*sessi
 		p := m.pane(at)
 		switch {
 		case p == nil || missed:
-			// Read again soon: the shell of a pane opened with a command becomes
-			// the agent without a process_changed.
-			fresh := &pane{hub: hub, seq: map[string]uint64{}, unknown: map[string]error{}, lookAt: time.Now().Add(m.second)}
+			fresh := &pane{hub: hub, seq: map[string]uint64{}, unknown: map[string]error{}, looks: agentLooks}
 			if p != nil {
 				fresh.process, fresh.agent, fresh.folder = p.process, p.agent, p.folder
 			}
@@ -300,14 +304,19 @@ func (m *model) note(at place, p *pane, what string, err error) {
 }
 
 // lookLater has a pane with something unknown read again, ever later until
-// its foreground program changes.
+// its foreground program changes, and one without an agent only a few times.
 func (m *model) lookLater(p *pane) {
-	if len(p.unknown) == 0 && p.delay > 0 {
+	if len(p.unknown) == 0 && (p.delay > 0 || p.agent.Kind != "") {
 		p.delay, p.lookAt = 0, time.Time{}
 	}
-	if len(p.unknown) > 0 && p.lookAt.IsZero() {
+	switch {
+	case !p.lookAt.IsZero():
+	case len(p.unknown) > 0:
 		p.delay = min(max(2*p.delay, m.second), 30*m.second)
 		p.lookAt = time.Now().Add(p.delay)
+	case p.agent.Kind == "" && p.looks > 0:
+		p.lookAt = time.Now().Add(time.Duration(agentLooks+1-p.looks) * m.second)
+		p.looks--
 	}
 }
 
@@ -336,7 +345,11 @@ func (m *model) look(ctx context.Context) error {
 				continue
 			}
 			p.lookAt = time.Time{}
-			if err := m.readPane(ctx, place{id, block}, p, false, terminalMethods...); err != nil {
+			methods := terminalMethods
+			if len(p.unknown) == 0 {
+				methods = []string{"process"}
+			}
+			if err := m.readPane(ctx, place{id, block}, p, false, methods...); err != nil {
 				return err
 			}
 		}
@@ -370,6 +383,12 @@ func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.P
 	sameProgram := pid(process) == pid(p.process)
 	if !sameProgram && p.delay > 0 {
 		p.delay, p.lookAt = 0, time.Time{}
+	}
+	if !reflect.DeepEqual(process, p.process) {
+		p.looks = agentLooks
+		if p.delay == 0 {
+			p.lookAt = time.Time{}
+		}
 	}
 	p.process = process
 	id, folder := agent.Detect(process)
