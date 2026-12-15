@@ -65,10 +65,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] `Load(path)` with `log.level` as the only key; each later stage adds the keys it uses
-- [ ] an unknown key or a wrong type is an error that names the key and line; the caller keeps its old settings
-- [ ] write tests for defaults, a missing file, an unknown key and a wrong type
-- [ ] run `make check` - must pass
+- [x] `Load(path)` with `log.level` as the only key; each later stage adds the keys it uses
+- [x] an unknown key or a wrong type is an error that names the key and line; the caller keeps its old settings
+- [x] write tests for defaults, a missing file, an unknown key and a wrong type
+- [x] run `make check` - must pass
 
 ### Task 3: Rex types and the fake server
 
