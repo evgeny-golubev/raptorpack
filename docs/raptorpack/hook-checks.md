@@ -30,6 +30,9 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
   install the Rex plugin into `~/.config/rex`. Rex doesn't know the trial's
   `RAPTORPACK_HOME`, so the plugin would start a daemon with your normal state
   folder.
+- **Don't install the same agent's hooks in the trial and normally at the same time.**
+  Uninstall one before you set up the other. When setup says "If another install of
+  raptorpack put this there, uninstall that one first", and one did, answer `n` and do that.
 
 ## Start the trial
 
@@ -220,7 +223,9 @@ Cursor has no hooks of ours, so there is nothing to check here.
    about the trial's settings and state. Answer `y` both times. It also stops the
    trial's daemon.
 3. If it names something that is still installed, do what it says and run it
-   again.
+   again. A part that your normal raptorpack installed, such as the Rex plugin, can
+   stay. When only such parts are left, stop the trial's daemon with Ctrl-C if it
+   still runs, delete `~/.raptorpack-trial` by hand and skip step 5.
 4. Look for `<file>.raptorpack-backup` beside each file in the table at the top. One
    is left when you or the agent changed the file during the trial. Compare it with
    the file, then delete it.
@@ -229,10 +234,11 @@ Cursor has no hooks of ours, so there is nothing to check here.
 Codex keeps the trust in `[hooks.state]` in `~/.codex/config.toml`, and uninstall
 leaves that. The old entries can stay, or delete them by hand.
 
-Don't delete `~/.raptorpack-trial` by hand before that: the list of what is installed
+Otherwise don't delete `~/.raptorpack-trial` by hand: the list of what is installed
 is in there. If it's gone, run `raptorpack setup --only hooks-<agent>` for each
-agent, with the same `export` lines and the same build folder, and then uninstall
-as above. That takes our hooks out too, but some things stay:
+agent, with the same `export` lines and the same build folder. It says that the
+hooks were edited, since no list has them. Answer `y`, unless they are from your
+normal raptorpack, and then uninstall as above. That takes our hooks out too, but some things stay:
 
 - Empty lists such as `"SessionStart": []`. If `hooks.json` wasn't there before the
   trial and now has only empty lists, delete it.

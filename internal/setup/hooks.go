@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // hookGroup is an item in an event's array of Claude and Codex. Without a
@@ -39,15 +40,15 @@ func claudeHooks(env Env) Item {
 		ID: "hooks-claude", Title: "Claude Code hooks",
 		unavailable: func() string { return claudeUnavailable(env) },
 	}, "CLAUDE_CONFIG_DIR", ".claude", jsonEntries("settings.json",
-		groupEntry("SessionStart", wait),
-		groupEntry("Stop", wait),
-		groupEntry("PostToolUse", postTool),
+		groupEntry(env, "SessionStart", wait),
+		groupEntry(env, "Stop", wait),
+		groupEntry(env, "PostToolUse", postTool),
 	))
 }
 
 func codexHooks(env Env) Item {
 	entry := func(event, ours string) jsonEntry {
-		return groupEntry(event, hookHandler{Type: "command", Command: hookCommand(env, "codex "+ours)})
+		return groupEntry(env, event, hookHandler{Type: "command", Command: hookCommand(env, "codex "+ours)})
 	}
 	return agentItem(env, Item{
 		ID: "hooks-codex", Title: "Codex hooks",
@@ -65,7 +66,7 @@ func agyHooks(env Env) Item {
 	entry := func(event, ours string) jsonEntry {
 		command := hookCommand(env, "agy "+ours)
 		return jsonEntry{Path: []string{"raptorpack", event}, Item: true,
-			Value: hookHandler{Type: "command", Command: command}, Mark: command}
+			Value: hookHandler{Type: "command", Command: command}, Mark: hookMark(env, command)}
 	}
 	return Item{
 		ID: "hooks-agy", Title: "Antigravity hooks",
@@ -93,8 +94,14 @@ func agentItem(env Env, it Item, variable, folder string, c change) Item {
 	return it
 }
 
-func groupEntry(event string, h hookHandler) jsonEntry {
-	return jsonEntry{Path: []string{"hooks", event}, Item: true, Value: hookGroup{Hooks: []hookHandler{h}}, Mark: h.Command}
+func groupEntry(env Env, event string, h hookHandler) jsonEntry {
+	return jsonEntry{Path: []string{"hooks", event}, Item: true, Value: hookGroup{Hooks: []hookHandler{h}}, Mark: hookMark(env, h.Command)}
+}
+
+// hookMark is the command without the binary's folder, so that the hook of an
+// install from another folder is found too.
+func hookMark(env Env, command string) string {
+	return strings.TrimPrefix(command, "'"+strings.ReplaceAll(filepath.Dir(env.Binary), "'", `'\''`))
 }
 
 // hookCommand quotes the path for `sh -c`, which Claude and agy use, and for

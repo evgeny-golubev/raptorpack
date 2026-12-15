@@ -19,7 +19,7 @@ const (
 	Absent      State = "absent"
 	Current     State = "current"
 	Outdated    State = "outdated"    // ours, but not what this binary would write
-	Edited      State = "edited"      // not what we wrote: ask before Apply
+	Edited      State = "edited"      // not what installed.json lists: ask before Apply
 	Unavailable State = "unavailable" // can't be installed or changed here
 )
 
@@ -227,6 +227,14 @@ func (it Item) installed() bool {
 	return s != Absent
 }
 
+// replacesOurs tells whether f is a whole file of raptorpack's, from whatever
+// version or install: its first line says so.
+func (c change) replacesOurs(f File) bool {
+	header, _, _ := bytes.Cut(c.whole, []byte("\n"))
+	now, _, _ := bytes.Cut(f.Data, []byte("\n"))
+	return c.whole != nil && bytes.Equal(now, header)
+}
+
 func (c change) empty() bool {
 	return len(c.ours.Sums)+len(c.ours.Blocks)+len(c.ours.Entries) == 0
 }
@@ -261,9 +269,17 @@ func (it Item) step(c change) (step, error) {
 	if c.empty() || !f.Exists || f.Link != "" {
 		return s, nil // a link's target keeps the old content
 	}
+	if !recorded && c.replacesOurs(f) {
+		return s, nil
+	}
 	state, _, err := judge(f, was, c.ours)
-	if err != nil || recorded && state != Edited {
+	// After a crash, a backup that is listed may not have been made yet.
+	listed := rec.Backup == checksum(f.Data) || state == Absent && rec.Backup != ""
+	if err != nil || recorded && state != Edited && !listed {
 		return s, err
+	}
+	if backup := rec.readBackup(c.path); backup != nil && bytes.Equal(backup, f.Data) {
+		return s, nil
 	}
 	info, err := os.Lstat(c.path + backupSuffix)
 	s.backup = errors.Is(err, fs.ErrNotExist)
@@ -275,8 +291,20 @@ func (it Item) step(c change) (step, error) {
 }
 
 // judge compares a file with what we recorded and what we want. An empty want
-// only tells whether ours is there, as Outdated.
+// only tells whether ours is there, as Outdated. A part that isn't recorded may
+// be another install's, so it is never ours without asking.
 func judge(f File, was, want ours) (State, string, error) {
+	state, reason, err := judgeContent(f, was, want)
+	unfinished := was.Unfinished != "" && state != Absent && (state != Edited || was.Unfinished == checksum(f.Data))
+	if err == nil && unfinished {
+		return Outdated, "has a change that wasn't finished", nil
+	}
+	return state, reason, err
+}
+
+const notListed = "has content that isn't in installed.json"
+
+func judgeContent(f File, was, want ours) (State, string, error) {
 	if !f.Exists {
 		return Absent, "", nil
 	}
@@ -288,7 +316,7 @@ func judge(f File, was, want ours) (State, string, error) {
 			prefix = was.Prefix
 		}
 		if prefix == "" {
-			return judgeEntries(f, was.Entries, want.Entries)
+			return judgeEntries(f, was, want.Entries)
 		}
 		body, found, err := Block(f.Data, prefix)
 		if err != nil {
@@ -299,54 +327,49 @@ func judge(f File, was, want ours) (State, string, error) {
 		}
 		now, recorded, wanted = body, was.Blocks, want.Blocks
 	}
-	switch isOurs, isWanted := slices.Contains(recorded, now), slices.Contains(wanted, now); {
-	case isOurs && isWanted:
-		return Current, "", nil
-	case isOurs:
-		return Outdated, "is from another version", nil
-	case isWanted:
-		return Outdated, "isn't in installed.json", nil
+	switch {
 	case len(recorded) == 0:
-		return Edited, "has content that isn't in installed.json", nil
+		return Edited, notListed, nil
+	case !slices.Contains(recorded, now):
+		return Edited, "was changed", nil
+	case slices.Contains(wanted, now):
+		return Current, "", nil
 	}
-	return Edited, "was changed", nil
+	return Outdated, "is from another version", nil
 }
 
-func judgeEntries(f File, was, want []jsonEntry) (State, string, error) {
-	known := jsonKnown(was, want)
-	var same, gone, old int
-	current := len(want) > 0
+func judgeEntries(f File, was ours, want []jsonEntry) (State, string, error) {
+	known := jsonKnown(was.Entries, want)
+	var same, old, gone, missing int
 	for _, e := range known {
 		_, found, exact, err := jsonOnDisk(f.Data, e, known)
 		if err != nil {
 			return "", "", fmt.Errorf("%s: %w", f.Path, err)
 		}
-		recorded, wanted := jsonHas(was, e), jsonHas(want, e)
+		recorded := jsonHas(was.Entries, e)
 		switch {
 		case found && !exact:
 			return Edited, "has another " + jsonName(e.Path) + " entry of ours", nil
+		case exact && !recorded:
+			return Edited, notListed, nil
 		case exact:
 			same++
-			current = current && recorded
-			if !wanted {
+			if !jsonHas(want, e) {
 				old++
 			}
+		case recorded:
+			gone++
 		default:
-			current = current && !wanted
-			if recorded {
-				gone++
-			}
+			missing++
 		}
 	}
 	switch {
 	case same == 0:
 		return Absent, "", nil
-	case current && old == 0:
-		return Current, "", nil
-	case gone > 0:
+	case gone > 0 && was.Unfinished == "":
 		return Edited, "has only some of our entries", nil
-	case len(was) == 0:
-		return Outdated, "has entries that aren't in installed.json", nil
+	case old+gone+missing == 0:
+		return Current, "", nil
 	}
 	return Outdated, "has entries from another version", nil
 }

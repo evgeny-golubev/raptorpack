@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/evgeny-golubev/raptorpack/assets"
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 )
 
 // luaTokens finds the comments, strings and words of Lua code.
@@ -45,6 +46,12 @@ func rexPlugin(env Env) Item {
 		markedBlock(env.Paths.RexInit(), "--", `require("raptorpack").setup{ `+options+` }`),
 	}
 	return it
+}
+
+// isNormalRexPlugin is for a trial, where the Rex plugin can only be the normal
+// install's: Rex would start its daemon without the trial's RAPTORPACK_HOME.
+func (it Item) isNormalRexPlugin(p paths.Paths) bool {
+	return it.ID == "rex-plugin" && p.Moved() && !it.recorded()
 }
 
 // luaScan tells whether the code loads a 1.x extension whose actions ours

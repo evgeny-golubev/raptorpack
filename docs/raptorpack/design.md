@@ -227,11 +227,14 @@ files decide; unknown never counts as idle.
 pane's foreground program is looked at first, then the programs it runs under,
 nearest first. In a pane labelled `Hub: …` the direct children of the foreground
 program count too, but nothing below them. An agent process is its kind, PID and
-start time, which comes from `ps`, so a reused PID isn't the same agent. A new
-pane is read again after 1 second, since one opened with a command becomes the
-agent without a `process_changed`. A Hub pane without an agent, and a pane where
-something couldn't be read, are read again after 1, 2, 4 … 30 seconds. What Rex
-can't say about one pane is unknown for that pane only.
+start time, which comes from `ps`, so a reused PID isn't the same agent. A shell or
+a launcher (Cursor, Pi) can become the agent under the same PID without a
+`process_changed`. So a new pane without an agent, and one whose process changed,
+gets three more looks, 1, 3 and 6 seconds later, or until the agent is found. Each
+is one call to Rex, and `ps` runs only for an agent that was found. A Hub pane
+without an agent, and a pane where something couldn't be read, are read again after
+1, 2, 4 … 30 seconds. What Rex can't say about one pane is unknown for that pane
+only.
 
 **Labels** keep their 1.x prefixes, since the Lua that stays reads them:
 
@@ -539,8 +542,8 @@ that one list:
 | --- | --- |
 | `absent` | Nothing of it is there |
 | `current` | It is what this binary writes |
-| `outdated` | It is ours, but from another version, without one of its files, or not in `installed.json` |
-| `edited` | It isn't what we wrote, or has only some of our entries |
+| `outdated` | It is ours, but from another version, without one of its files, or with a change that a crash cut off |
+| `edited` | It isn't what `installed.json` lists, or has only some of our entries |
 | `unavailable` | It can't be installed here, with the reason |
 
 - An item is `unavailable` when its agent isn't installed or is too old (Claude Code
@@ -576,6 +579,12 @@ that one list:
   and written through a temporary file and a rename. A link's target keeps the old
   content, so it needs no backup. `uninstall` deletes the backup when the file is
   the same again.
+- A part of raptorpack that `installed.json` doesn't list counts as edited, so
+  `setup` asks before it takes it over, and `--yes` leaves it alone. It belongs to
+  an install with another `RAPTORPACK_HOME`, which has to be uninstalled first, or
+  the list was lost. A hook of ours is known by its command without the folder, a
+  plugin file by its first line. Such a file isn't backed up, and `uninstall`
+  deletes it once it was taken over. Two installs at the same time aren't supported.
 - A file that the user edited is never overwritten without asking. One that is
   read-only, or that changed since it was shown, isn't written at all. All files
   are checked for that before the first one is written.
@@ -584,7 +593,9 @@ that one list:
 - `installed.json` records what is ours: a whole file's checksum, or the exact
   block or JSON entries in a shared file, the links we replaced, and which files,
   folders and empty parents we created. It is saved before and after the changes of
-  each item, so a failure midway can be undone. `setup` stops at the first one.
+  each item. In between it lists the old and the new, and the checksum of the file
+  without the change. So after a crash the next `setup` finishes the change, and
+  `uninstall` undoes it, both also with `--yes`. `setup` stops at the first failure.
 - Only one `setup` or `uninstall` runs at a time. The lock is on the home folder,
   since runs with another `RAPTORPACK_HOME` change the same agents' files.
 - `uninstall` stops the daemon first. It takes our part out of shared files before
@@ -593,10 +604,12 @@ that one list:
   installed, also one that `installed.json` doesn't list, and never through a link.
   It deletes only files that it knows by name, and the two folders when they are
   empty then. It names what stays. A stage that adds a file there adds its name to
-  `findOwnFiles` in `internal/setup/run.go`.
+  `findOwnFiles` in `internal/setup/run.go`. A part of another install can stay, and
+  the message says which folders to delete by hand then.
 - `doctor` changes nothing, and starts nothing but the agents' `--version`. Each
-  problem it finds has its fix. It also says when `$REX_CONFIG` or
-  `$XDG_CONFIG_HOME` makes Rex read another `init.lua` than ours.
+  problem it finds has its fix. It also says when something that is listed is gone,
+  and when `$REX_CONFIG` or `$XDG_CONFIG_HOME` makes Rex read another `init.lua`
+  than ours.
 - With the Rex plugin, `setup` and `uninstall` print `rex config reload`. They never
   run it.
 
@@ -649,7 +662,9 @@ then:
   trial pane afterwards, since rex-resume would save it.
 - In such a trial, install hooks with `setup --only hooks-<agent>` and never the
   item `rex-plugin`: Rex doesn't have the trial's `RAPTORPACK_HOME`, so the plugin
-  would start a daemon with the normal folders.
+  would start a daemon with the normal folders. `doctor` and `uninstall` don't
+  suggest it there.
+- Uninstall the trial before a normal `setup`, and the other way round.
 - Start the trial's agents from a shell that has the same `RAPTORPACK_HOME`, or
   their hooks look for the normal daemon.
 - Don't delete the trial's folder before `uninstall`, since its `installed.json` is

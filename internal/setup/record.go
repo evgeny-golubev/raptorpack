@@ -29,7 +29,7 @@ type record struct {
 }
 
 type fileRecord struct {
-	Created bool   // missing before us
+	Created bool   // missing before us, or another raptorpack's
 	Backup  string `json:",omitempty"` // checksum of the backup that we made
 	Parents []jsonParent
 	Items   map[string]ours
@@ -42,6 +42,8 @@ type ours struct {
 	Prefix  string      `json:",omitempty"`
 	Blocks  []string    `json:",omitempty"`
 	Entries []jsonEntry `json:",omitempty"`
+	// Only while a change is being made: checksum of the file without it.
+	Unfinished string `json:",omitempty"`
 }
 
 type link struct {
@@ -130,22 +132,29 @@ func (r *record) begin(id string, s step) {
 	rec, recorded := r.Files[f.Path]
 	rec.Items = maps.Clone(rec.Items)
 	if !recorded {
-		rec.Created = !f.Exists
+		rec.Created = !f.Exists || s.change.replacesOurs(f)
 		rec.Items = map[string]ours{}
 	}
 	if s.backup {
 		rec.Backup = checksum(f.Data)
 	}
-	if want := s.change.ours; !s.change.empty() {
-		was := rec.Items[id]
-		rec.Parents = s.parents
-		rec.Items[id] = ours{
-			Sums:    slices.Concat(was.Sums, want.Sums),
-			Prefix:  want.Prefix,
-			Blocks:  slices.Concat(was.Blocks, want.Blocks),
-			Entries: jsonKnown(was.Entries, want.Entries),
+	was := rec.Items[id]
+	if want := s.change.ours; s.change.empty() {
+		was.Unfinished = checksum(s.after)
+	} else {
+		old := slices.DeleteFunc(slices.Clone(rec.Parents), func(p jsonParent) bool {
+			return slices.ContainsFunc(s.parents, func(now jsonParent) bool { return slices.Equal(now.Path, p.Path) })
+		})
+		rec.Parents = slices.Concat(s.parents, old)
+		was = ours{
+			Sums:       slices.Concat(was.Sums, want.Sums),
+			Prefix:     want.Prefix,
+			Blocks:     slices.Concat(was.Blocks, want.Blocks),
+			Entries:    jsonKnown(was.Entries, want.Entries),
+			Unfinished: checksum(f.Data),
 		}
 	}
+	rec.Items[id] = was
 	r.Files[f.Path] = rec
 }
 
@@ -155,6 +164,8 @@ func (r *record) done(id string, s step) error {
 	rec := r.Files[path]
 	if !s.change.empty() {
 		rec.Items[id] = s.change.ours
+		rec.Parents = s.parents
+		r.Files[path] = rec
 		return nil
 	}
 	delete(rec.Items, id)

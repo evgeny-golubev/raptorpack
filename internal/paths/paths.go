@@ -34,6 +34,9 @@ func New() (Paths, error) {
 	return p, nil
 }
 
+// Moved tells whether $RAPTORPACK_HOME moved our own folders, as for a trial.
+func (p Paths) Moved() bool { return p.State != filepath.Join(p.Home, ".local", "state", "raptorpack") }
+
 func (p Paths) Settings() string          { return filepath.Join(p.Config, "config.toml") }
 func (p Paths) Plugins() string           { return filepath.Join(p.Config, "plugins") }
 func (p Paths) Plugin(name string) string { return filepath.Join(p.Plugins(), name) }

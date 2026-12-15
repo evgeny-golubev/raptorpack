@@ -32,6 +32,8 @@ type UninstallOptions struct {
 	Purge bool
 }
 
+const otherInstall = "If another install of raptorpack put this there, uninstall that one first."
+
 // dialog asks all its questions before anything is written.
 type dialog struct {
 	in  *bufio.Reader
@@ -161,8 +163,11 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 			it.changes = nil
 			recorded = append(recorded, it)
 		} else if state, _ := it.State(); state == Outdated || state == Edited {
-			d.say("\n%s: a part of it is there, but %s doesn't list it. If you installed it with another RAPTORPACK_HOME, "+
-				"set that and uninstall again. Otherwise run `raptorpack setup --only %s` first, then uninstall again.\n", it.Title, record.path, it.ID)
+			d.say("\n%s: a part of it is there, but %s doesn't list it. If a raptorpack with another RAPTORPACK_HOME installed it, "+
+				"it can stay. Once only such parts are left, you can delete %s and %s by hand.\n", it.Title, record.path, p.Config, p.State)
+			if !it.isNormalRexPlugin(p) {
+				d.say("Otherwise run `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.ID)
+			}
 			unlisted = append(unlisted, it.Title)
 		}
 	}
@@ -387,7 +392,7 @@ func (d dialog) review(items []Item, dryRun bool) (jobs []job, left []string, er
 			continue
 		}
 		if state == Edited && d.yes {
-			d.say("\n%s was edited, so it's left alone: %s\n", it.Title, reason)
+			d.say("\n%s was edited, so it's left alone: %s\n%s\n", it.Title, reason, otherInstall)
 			left = append(left, it.Title)
 			continue
 		}
@@ -402,7 +407,7 @@ func (d dialog) review(items []Item, dryRun bool) (jobs []job, left []string, er
 		}
 		d.show(it, p)
 		if state == Edited {
-			d.say("\n%s was edited: %s\n", it.Title, reason)
+			d.say("\n%s was edited: %s\n%s\n", it.Title, reason, otherInstall)
 			if dryRun {
 				d.say("Without --dry-run, setup asks about it.\n")
 			} else if ok, err := d.ask("Make the change above all the same, also to what you edited?"); err != nil {
@@ -432,10 +437,10 @@ func (d dialog) show(it Item, p Plan) {
 		switch {
 		case s.after == nil:
 			d.say("Delete %s\n", path)
-		case !s.file.Exists:
-			d.say("Create %s (%d lines)\n", path, lines)
 		case s.change.whole != nil && s.change.empty():
 			d.say("Put back %s from %s\n", path, path+backupSuffix)
+		case !s.file.Exists:
+			d.say("Create %s (%d lines)\n", path, lines)
 		case s.change.whole != nil:
 			d.say("Replace %s (%d lines)\n", path, lines)
 		default:

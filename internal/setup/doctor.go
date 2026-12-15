@@ -107,22 +107,37 @@ func (r *Report) checkItems(env Env) (installed, pluginInstalled bool) {
 	if err != nil {
 		file := env.Paths.Installed()
 		r.problem("The list of what is installed can't be read: "+err.Error(),
-			fmt.Sprintf("Run `mv %s %s`, then run the same `raptorpack setup` command as before.", shellQuote(file), shellQuote(file+".broken")))
+			fmt.Sprintf("Run `mv %s %s`, then run the same `raptorpack setup` command as before, without `--yes`, and answer `y`.", shellQuote(file), shellQuote(file+".broken")))
 		return false, false
 	}
 	for _, it := range items {
+		problem := func(what, fix string) {
+			if it.ID == "rex-plugin" && env.Paths.Moved() {
+				fix = "Run `raptorpack uninstall`. The Rex plugin doesn't belong in a trial, since Rex doesn't have its RAPTORPACK_HOME."
+			}
+			r.problem(it.Title+": "+what, fix)
+		}
 		state, reason := it.State()
+		if state == Edited && it.isNormalRexPlugin(env.Paths) {
+			state, reason = Absent, ""
+		} else if state == Absent && it.recorded() {
+			problem("it was installed, but nothing of it is there", it.repair())
+		}
 		if state != Absent && (state != Unavailable || it.installed()) {
 			installed = true
 			pluginInstalled = pluginInstalled || it.ID == "rex-plugin"
 			if state == Unavailable {
 				state = Outdated // it is installed, and setup can't change it
-				r.problem(it.Title+": "+reason, fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID))
+				problem(reason, fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID))
 			} else if unusable := it.unusable(env); unusable != "" {
 				reason = unusable
-				r.problem(it.Title+": "+reason, it.unusableFix())
+				problem(reason, it.unusableFix())
 			} else if state != Current {
-				r.problem(fmt.Sprintf("%s: %s, %s", it.Title, state, reason), it.repair())
+				fix := it.repair()
+				if state == Edited {
+					fix += " " + otherInstall
+				}
+				problem(fmt.Sprintf("%s, %s", state, reason), fix)
 			}
 			if it.ID == "hooks-codex" {
 				r.Hints = append(r.Hints, it.Note+" Doctor can't see whether you did.")
@@ -187,8 +202,11 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 			r.problem("The daemon isn't running",
 				"Run `rex config reload`, which starts it. If it still doesn't run, "+p.Log()+" says why.")
 		} else if installed {
-			r.problem("The daemon isn't running, so the hooks deliver nothing",
-				"Run `raptorpack setup --only rex-plugin`, so that Rex starts it, or run `raptorpack daemon` in a pane.")
+			fix := "Run `raptorpack daemon` in a pane."
+			if !p.Moved() {
+				fix = "Run `raptorpack setup --only rex-plugin`, so that Rex starts it, or run `raptorpack daemon` in a pane."
+			}
+			r.problem("The daemon isn't running, so the hooks deliver nothing", fix)
 		}
 		return nil
 	}
