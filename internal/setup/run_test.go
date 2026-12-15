@@ -1,0 +1,411 @@
+package setup
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+const runSettings = `{
+  "env": {
+    "TOKEN": "secret",
+    "OTHER": "1"
+  },
+  "hooks": {
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "theirs"}]}
+    ]
+  },
+  "model": "opus"
+}
+`
+
+// newRunHome has Claude and Codex installed, with files of their own.
+func newRunHome(t *testing.T) (h itemHome, codex string) {
+	t.Helper()
+	h = newItemHome(t)
+	hookStub(t, "claude", "2.1.347 (Claude Code)", "0")
+	hookStub(t, "codex", "codex-cli 0.177.4", "0")
+	codex = filepath.Join(h.Home, ".codex", "hooks.json")
+	editPut(t, h.json, runSettings, 0o640)
+	editPut(t, h.init, "theirs()", 0o644)
+	editPut(t, codex, "{}", 0o644)
+	return h, codex
+}
+
+func (h itemHome) setup(answers string, o SetupOptions) (string, error) {
+	h.t.Helper()
+	var out strings.Builder
+	err := Setup(NewEnv(h.Paths, hookBinary), o, strings.NewReader(answers), &out)
+	return out.String(), err
+}
+
+func (h itemHome) uninstall(answers string, o UninstallOptions) (string, error) {
+	h.t.Helper()
+	var out strings.Builder
+	stop := func() error {
+		out.WriteString("<stop>")
+		return nil
+	}
+	err := Uninstall(NewEnv(h.Paths, hookBinary), o, stop, strings.NewReader(answers), &out)
+	return out.String(), err
+}
+
+func runWant(t *testing.T, out string, err error, parts ...string) {
+	t.Helper()
+	if err != nil {
+		t.Errorf("%v after:\n%s", err, out)
+	}
+	for _, part := range parts {
+		if !strings.Contains(out, part) {
+			t.Errorf("%q is missing in:\n%s", part, out)
+		}
+	}
+}
+
+func runWantErr(t *testing.T, err error, part string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), part) {
+		t.Errorf("got the error %v, want %q", err, part)
+	}
+}
+
+func TestRunSetupAndUninstall(t *testing.T) {
+	h, _ := newRunHome(t)
+	before := h.snapshot()
+
+	out, err := h.setup("", SetupOptions{DryRun: true})
+	runWant(t, out, err, "Pi extension: can't be installed: pi isn't installed", "== Rex plugin\nCreate "+h.lua,
+		"Change "+h.init+"\n@@ -1 +1 @@\n-theirs()\n\\ No newline at end of file\n+theirs()\n+-- raptorpack:begin\n",
+		"Nothing was changed.")
+	h.wantSnapshot(before)
+
+	out, err = h.setup("\nn\n", SetupOptions{})
+	runWant(t, out, err, "  1 [x] Rex plugin         not installed\n", "  5 [ ] Pi extension       can't be installed: pi isn't installed\n")
+	h.wantSnapshot(before)
+	for _, answers := range []string{"", "\n", "\ny"} {
+		_, err = h.setup(answers, SetupOptions{})
+		runWantErr(t, err, "nothing was changed")
+		h.wantSnapshot(before)
+	}
+
+	out, err = h.setup("\ny\n", SetupOptions{})
+	runWant(t, out, err, "\nInstalled: Rex plugin, Claude Code hooks, Codex hooks.\n", "\nNext steps:\n- Run `rex config reload`.\n- Trust the hooks in Codex")
+	if strings.Contains(out, "secret") || strings.Contains(out, "opus") {
+		t.Errorf("shows more of settings.json than it needs:\n%s", out)
+	}
+	for _, id := range []string{"rex-plugin", "hooks-claude", "hooks-codex"} {
+		h.hookState(id, hookBinary, Current, "")
+	}
+
+	installed := h.snapshot()
+	out, err = h.setup("\n", SetupOptions{})
+	runWant(t, out, err, "Claude Code hooks  installed\n", "Nothing to change.\n")
+	out, err = h.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Nothing to change.\n")
+	out, err = h.uninstall("n\n", UninstallOptions{})
+	runWant(t, out, err, "Delete "+h.lua+"\n", "Remove all this?")
+	if strings.Contains(out, "<stop>") || strings.Contains(out, "secret") {
+		t.Error(out)
+	}
+	h.wantSnapshot(installed)
+
+	out, err = h.uninstall("y\n", UninstallOptions{})
+	runWant(t, out, err, "<stop>\nRemoved: Codex hooks, Claude Code hooks, Rex plugin.\n", "`rex config reload`")
+	h.wantSnapshot(before)
+	out, err = h.uninstall("", UninstallOptions{})
+	runWant(t, out, err, "No item is installed.\n<stop>")
+	h.wantSnapshot(before)
+}
+
+func TestRunChoice(t *testing.T) {
+	h, codex := newRunHome(t)
+	out, err := h.setup("1, 9 5 2\n\ny\n", SetupOptions{})
+	runWant(t, out, err, `There is no item "9".`, "Pi extension can't be installed: pi isn't installed.", "  2 [ ] Claude", "\nInstalled: Codex hooks.\n")
+	editWant(t, h.json, runSettings, 0o640)
+	editWant(t, h.init, "theirs()", 0o644)
+	if err := os.Remove(filepath.Join(os.Getenv("PATH"), "codex")); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err = h.setup("y\n", SetupOptions{Only: []string{"hooks-claude"}})
+	runWant(t, out, err, "\nInstalled: Claude Code hooks.\n")
+	h.hookState("hooks-codex", hookBinary, Current, "")
+
+	before := h.snapshot()
+	for _, only := range [][]string{{""}, {"rex-plugin", "nope"}} {
+		_, err = h.setup("", SetupOptions{Yes: true, Only: only})
+		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode")
+		if !errors.Is(err, ErrUnknownItem) {
+			t.Errorf("%q: %v", only, err)
+		}
+	}
+	_, err = h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin", "hooks-agy"}})
+	runWantErr(t, err, "Antigravity hooks can't be installed: agy isn't installed")
+	h.wantSnapshot(before)
+	if _, err := os.Stat(codex); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestRunFailureMidway(t *testing.T) {
+	h, codex := newRunHome(t)
+	before := h.snapshot()
+	locked := filepath.Dir(h.json)
+	chmod := func(mode os.FileMode) {
+		t.Helper()
+		if err := os.Chmod(locked, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chmod(0o500)
+	t.Cleanup(func() { chmod(0o755) })
+	out, err := h.setup("", SetupOptions{Yes: true})
+	runWantErr(t, err, "Claude Code hooks: ")
+	runWant(t, out, nil, "Installed: Rex plugin.\n", "Not done: Claude Code hooks, Codex hooks.\n")
+	editWant(t, codex, "{}", 0o644)
+
+	chmod(0o755)
+	out, err = h.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Installed: Claude Code hooks, Codex hooks.\n")
+
+	// One item that can't be removed doesn't keep the others.
+	chmod(0o500)
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "permission denied")
+	runWant(t, out, nil, "Removed: Codex hooks, Rex plugin.\n")
+	chmod(0o755)
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Claude Code hooks.\n")
+	h.wantSnapshot(before)
+}
+
+func TestRunEdited(t *testing.T) {
+	h, _ := newRunHome(t)
+	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.edit(h.lua, "local M = {}", "local M = { mine = 1 }")
+	edited := h.snapshot()
+
+	out, err := h.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Rex plugin was edited, so it's left alone: "+h.lua+" was changed", "Nothing to change.")
+	out, err = h.setup("", SetupOptions{DryRun: true})
+	runWant(t, out, err, "-local M = { mine = 1 }\n+local M = {}\n")
+	out, err = h.setup("\nn\n", SetupOptions{})
+	runWant(t, out, err, "Your edits to it are lost.", "Nothing to change.")
+	h.wantSnapshot(edited)
+	out, err = h.setup("\ny\n", SetupOptions{})
+	runWant(t, out, err, "Installed: Rex plugin.")
+	h.hookState("rex-plugin", hookBinary, Current, "")
+
+	h.edit(h.lua, "local M = {}", "local M = { mine = 1 }")
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "still installed: Rex plugin. The settings and the state are kept too")
+	runWant(t, out, nil, "Removed: Codex hooks, Claude Code hooks.")
+	h.hookState("rex-plugin", hookBinary, Edited, "")
+	out, err = h.uninstall("n\n", UninstallOptions{})
+	runWantErr(t, err, "still installed: Rex plugin")
+	if strings.Contains(out, "<stop>") {
+		t.Error("the daemon is stopped although nothing is removed")
+	}
+	out, err = h.uninstall("y\n", UninstallOptions{})
+	runWant(t, out, err, "Removed: Rex plugin.")
+	if _, err := os.Lstat(h.lua); !os.IsNotExist(err) {
+		t.Errorf("%s: %v", h.lua, err)
+	}
+}
+
+func TestRunLinks(t *testing.T) {
+	h := newItemHome(t)
+	dot := filepath.Join(h.Home, "dot")
+	editPut(t, filepath.Join(dot, "init.lua"), "theirs()\n", 0o644)
+	dir := filepath.Dir(h.init)
+	h.link("../dot", dir)
+	before := h.snapshot()
+	out, err := h.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Replace the link "+dir+" to ../dot by a folder", "Replace the link "+h.init)
+	editPut(t, filepath.Join(dir, "new.lua"), "new", 0o644)
+	out, err = h.uninstall("y\n", UninstallOptions{})
+	runWantErr(t, err, "move it there and try again")
+	runWant(t, out, nil, "Put back the link "+dir+" to ../dot\n", "Removed: Rex plugin.")
+	if strings.Count(err.Error(), "new.lua") != 1 {
+		t.Errorf("says it more than once: %v", err)
+	}
+	if err := os.Remove(filepath.Join(dir, "new.lua")); err != nil {
+		t.Fatal(err)
+	}
+	out, err = h.uninstall("y\n", UninstallOptions{})
+	runWant(t, out, err, "Put back the link")
+	h.wantSnapshot(before)
+}
+
+func TestRunSharedFile(t *testing.T) {
+	h := newItemHome(t)
+	items := func() []Item {
+		items, err := withRecord(h.Paths, []Item{
+			{ID: "a", Title: "A", changes: []change{jsonEntries(h.json, itemHook("Stop", 1))}},
+			{ID: "b", Title: "B", changes: []change{jsonEntries(h.json, itemHook("Start", 1))}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+	before := h.snapshot()
+	var out strings.Builder
+	err := install(items(), SetupOptions{Only: []string{"a", "b"}}, strings.NewReader("y\n"), &out)
+	runWant(t, out.String(), err, "Installed: A, B.")
+	for _, it := range items() {
+		if s, reason := it.State(); s != Current {
+			t.Errorf("%s: %s, %s", it.ID, s, reason)
+		}
+	}
+	stop := func() error { return nil }
+	err = uninstall(items(), h.Paths, UninstallOptions{}, stop, strings.NewReader("y\n"), &out)
+	runWant(t, out.String(), err, "Removed: B, A.")
+	h.wantSnapshot(before)
+}
+
+// runChange changes a file while the last question is open.
+type runChange struct {
+	answer *strings.Reader
+	change func()
+}
+
+func (r runChange) Read(p []byte) (int, error) {
+	r.change()
+	return r.answer.Read(p)
+}
+
+func TestRunChangedMeanwhile(t *testing.T) {
+	h, _ := newRunHome(t)
+	var out strings.Builder
+	changed := strings.Replace(runSettings, "opus", "fable", 1)
+	in := runChange{strings.NewReader("y\n"), func() { editPut(t, h.json, changed, 0o640) }}
+	env := NewEnv(h.Paths, hookBinary)
+	if err := Setup(env, SetupOptions{Only: []string{"hooks-claude"}}, in, &out); !errors.Is(err, ErrChanged) {
+		t.Errorf("setup: %v", err)
+	}
+	editWant(t, h.json, changed, 0o640)
+}
+
+func TestRunPurge(t *testing.T) {
+	h, _ := newRunHome(t)
+	fill := func() {
+		t.Helper()
+		if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
+			t.Fatal(err)
+		}
+		editPut(t, h.Settings(), "", 0o600)
+		editPut(t, h.Log(), "", 0o600)
+	}
+	gone := func(want bool, folders ...string) {
+		t.Helper()
+		for _, folder := range folders {
+			if _, err := os.Lstat(folder); os.IsNotExist(err) != want {
+				t.Errorf("%s: %v", folder, err)
+			}
+		}
+	}
+	other := filepath.Join(os.Getenv("RAPTORPACK_HOME"), "other")
+	editPut(t, other, "", 0o600)
+
+	fill()
+	out, err := h.uninstall("y\n", UninstallOptions{})
+	runWant(t, out, err)
+	gone(false, h.Settings(), h.Log())
+	out, err = h.uninstall("n\n", UninstallOptions{Purge: true})
+	runWant(t, out, err, "  "+h.Config+"\n  "+h.State+"\n", "It stays as it is.")
+	gone(false, h.Settings(), h.Log())
+
+	fill()
+	out, err = h.uninstall("y\ny\n", UninstallOptions{Purge: true})
+	runWant(t, out, err, "Deleted "+h.Config, "Deleted "+h.State)
+	gone(true, h.Config, h.State)
+	gone(false, other)
+	out, err = h.uninstall("", UninstallOptions{Purge: true})
+	runWant(t, out, err)
+
+	fill()
+	if err := os.Rename(h.Config, h.Home+"/elsewhere"); err != nil {
+		t.Fatal(err)
+	}
+	h.link(h.Home+"/elsewhere", h.Config)
+	before := h.snapshot()
+	_, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, h.Config+" is a link")
+	h.wantSnapshot(before)
+}
+
+func TestRunUninstallStops(t *testing.T) {
+	h, _ := newRunHome(t)
+	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	before := h.snapshot()
+	var out strings.Builder
+	stop := func() error { return wire.ErrNotRunning }
+	err := Uninstall(NewEnv(h.Paths, hookBinary), UninstallOptions{Yes: true, Purge: true}, stop, strings.NewReader(""), &out)
+	runWantErr(t, err, "nothing was removed")
+	h.wantSnapshot(before)
+
+	if err := os.Remove(h.Installed()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.uninstall("", UninstallOptions{})
+	runWant(t, got, err, "Claude Code hooks: a part of it is there", "`raptorpack setup --only hooks-claude`", "No item is installed.")
+
+	// As hook-checks.md says for a list that is lost.
+	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.uninstall("", UninstallOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing tells any more that the empty lists were ours.
+	want := strings.Replace(runSettings, "    ]\n  },", "    ],\n    \"SessionStart\": [],\n    \"PostToolUse\": []\n  },", 1)
+	editWant(t, h.json, want, 0o640)
+	editWant(t, h.json+backupSuffix, runSettings, 0o640)
+}
+
+func TestRunUninstallBrokenFile(t *testing.T) {
+	h, codex := newRunHome(t)
+	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.edit(h.json, "{", "")
+	before, err := os.ReadFile(h.json)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.uninstall("y\n", UninstallOptions{})
+	runWantErr(t, err, "still installed: Claude Code hooks")
+	runWant(t, out, nil, "Claude Code hooks can't be removed: ", "Removed: Codex hooks, Rex plugin.")
+	editWant(t, codex, "{}", 0o644)
+	editWant(t, h.json, string(before), 0o640)
+}
+
+func TestLineDiff(t *testing.T) {
+	var long []string
+	for i := range 9 {
+		long = append(long, fmt.Sprintf("%d\n", i+1))
+	}
+	text := strings.Join(long, "")
+	for name, c := range map[string]struct{ before, after, want string }{
+		"same":       {"a\n", "a\n", ""},
+		"new":        {"", "a\nb\n", "@@ -1 +1 @@\n+a\n+b\n"},
+		"two places": {text, "0\n" + strings.Replace(text, "7\n", "", 1), "@@ -1 +1 @@\n+0\n 1\n@@ -6 +7 @@\n 6\n-7\n 8\n"},
+		"line ending": {"a\nb", "a\nb\n",
+			"@@ -1 +1 @@\n a\n-b\n\\ No newline at end of file\n+b\n"},
+	} {
+		if got := lineDiff([]byte(c.before), []byte(c.after)); got != c.want {
+			t.Errorf("%s:\n%s\nwant:\n%s", name, got, c.want)
+		}
+	}
+}
