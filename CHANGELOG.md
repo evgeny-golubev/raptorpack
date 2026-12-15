@@ -3,6 +3,25 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v1.9.2 — 2026-12-15
+
+### rex-sidecar
+
+- **One AGENTS box:** the HUB box is gone, and AGENTS now lists the agent's
+  own subagents and the tasks it handed to other agent CLIs on one timeline.
+  External agents have a `↗` and their name in their colour (`↗ codex`), with
+  `⇄` when interactive and `⧉` when docked. The header counts both, such as
+  `2 own · ↗ 2 external`. The box shows every running agent, and past ones up
+  to 5 rows in all.
+- **Partners are only in MEMBERS.** Click a partner there for **Open**,
+  **Stop** and **Dock** or **Float** under its row. A stopped or failed
+  partner no longer shows in the sidecar; `rex do hub_status` still lists it.
+
+### rex-flow plugin 0.2.1
+
+- The council and rex-hub skills point to AGENTS and MEMBERS instead of the
+  HUB box.
+
 ## v1.9.1 — 2026-12-15
 
 ### rex-flow
