@@ -153,11 +153,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3
 
-- [ ] `Detect(process)`: the six agents from the foreground program or its ancestors, with the `matches` rules in `agents/*.lua`
-- [ ] `DetectHub(process, children)` for panes labelled `Hub: ` only: looks at the wrapper's children, as `A.hub_process` does
-- [ ] a process start time with each PID, so a reused PID or pane isn't taken for the same agent
-- [ ] write tests with the process cases in `agents/test.lua`, including a wrapped Hub agent and each agent's near misses
-- [ ] run `make check` - must pass
+- [x] `Detect(process)`: the six agents from the foreground program or its ancestors, with the `matches` rules in `agents/*.lua`
+- [x] `DetectHub(process, children)` for panes labelled `Hub: ` only: looks at the wrapper's children, as `A.hub_process` does
+- [x] a process start time with each PID, so a reused PID or pane isn't taken for the same agent
+- [x] write tests with the process cases in `agents/test.lua`, including a wrapped Hub agent and each agent's near misses
+- [x] run `make check` - must pass
 
 ### Task 8: Live view of Rex
 
