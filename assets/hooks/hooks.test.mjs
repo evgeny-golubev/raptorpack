@@ -136,21 +136,31 @@ test("Pi gets nothing after a shutdown during the call", async (t) => {
 	assert.deepEqual(called(), ["hook pi"]);
 });
 
-test("Pi gets nothing while it compacts", async (t) => {
+test("Pi doesn't ask while it compacts", async (t) => {
 	const pi = await startPi(t);
 	pi.fire("session_before_compact");
-	waits("1", "early");
+	waits("1", "hello");
 	pi.fire("agent_end");
-	await until(() => called().length === 1 && !existsSync(answer));
+	await quiet();
+	assert.deepEqual(called(), []);
+
+	pi.fire("session_compact");
+	mock.timers.tick(5_000);
+	await until(() => called().length === 2);
+	assert.deepEqual(pi.sent, [["hello", steer]]);
+});
+
+test("Pi gets nothing when it starts to compact during the call", async (t) => {
+	const pi = await startPi(t);
+	writeFileSync(gate, "");
+	waits("1", "late");
+	pi.fire("turn_end");
+	await until(() => called().length === 1);
+	pi.fire("session_before_compact");
+	rmSync(gate);
 	await quiet();
 	assert.deepEqual(pi.sent, []);
 	assert.deepEqual(called(), ["hook pi"]);
-
-	pi.fire("session_compact");
-	waits("1", "again");
-	mock.timers.tick(5_000);
-	await until(() => called().length === 3);
-	assert.deepEqual(pi.sent, [["again", steer]]);
 });
 
 test("a text that Pi refuses isn't confirmed", async (t) => {

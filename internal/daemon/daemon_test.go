@@ -214,6 +214,25 @@ func TestStopWithoutDaemon(t *testing.T) {
 	if err := Stop(testContext(t), p); err != nil {
 		t.Error(err)
 	}
+	if _, err := os.Lstat(p.Lock()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the stop made a lock file: %v", err)
+	}
+}
+
+func TestOnlyASocketIsReplaced(t *testing.T) {
+	p := isolate(t)
+	if err := os.MkdirAll(p.State, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.Socket(), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(testContext(t), p, "1", false); err == nil {
+		t.Error("no error")
+	}
+	if data, err := os.ReadFile(p.Socket()); err != nil || string(data) != "mine" {
+		t.Errorf("the file is now %q, %v", data, err)
+	}
 }
 
 func TestStaleSocket(t *testing.T) {

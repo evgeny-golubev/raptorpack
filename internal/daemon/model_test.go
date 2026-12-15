@@ -8,11 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -28,8 +31,12 @@ func followed(t *testing.T, s *rextest.Server, adjust func(*model), wrap func(re
 	isolate(t)
 	var changes atomic.Int64
 	m := newModel("1", slog.New(slog.NewTextHandler(io.Discard, nil)), func() { changes.Add(1) })
-	m.started = func(_ context.Context, pid int) (int64, error) { return int64(pid) * 10, nil }
-	m.children = func(context.Context, int) ([]rex.Proc, error) { return nil, errors.New("not in this test") }
+	m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
+		if pid == 0 {
+			return nil, errors.New("not in this test")
+		}
+		return map[int]agent.Process{pid: {Started: int64(pid) * 10}}, nil
+	}
 	if adjust != nil {
 		adjust(m)
 	}
@@ -156,7 +163,7 @@ func TestChangesDuringTheStart(t *testing.T) {
 	s.BeforeAnswer("process", func() { s.SetProcess(pane, program(7, "claude", "/src")) })
 	s.BeforeAnswer("program_status", func() { s.SetStatus(pane, rex.StatusRecord{State: "working"}) })
 	s.BeforeAnswer("title", func() { s.SetTitle(pane, "Fix it") })
-	m, _ := followed(t, s, nil, nil)
+	m, _ := followed(t, s, func(m *model) { m.second = time.Hour }, nil) // no second look
 
 	both := []wire.AgentPane{{
 		SessionID: session, Session: "work", TabID: tab, Tab: "new", BlockID: pane, Label: "shell", Title: "Fix it",
@@ -190,9 +197,9 @@ func TestReconnect(t *testing.T) {
 	var run atomic.Int64 // another process with the same PID
 	lookups := make(chan struct{}, 10)
 	m, changes := followed(t, s, func(m *model) {
-		m.started = func(context.Context, int) (int64, error) {
+		m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
 			lookups <- struct{}{}
-			return 70 + run.Load(), nil
+			return map[int]agent.Process{pid: {Started: 70 + run.Load()}}, nil
 		}
 	}, nil)
 	eventually(t, "the agent", func() bool { a := m.status().Agents; return len(a) == 1 && a[0].Started == 70 })
@@ -222,6 +229,23 @@ func TestReconnect(t *testing.T) {
 	expect(t, m, "changed while disconnected", want)
 }
 
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *syncBuffer) Write(data []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(data)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 // edited is a connection whose events a test leaves out or adds.
 type edited struct {
 	rex.API
@@ -234,6 +258,8 @@ func TestChangesWithoutTheirEvent(t *testing.T) {
 	s := rextest.New(t)
 	session := s.AddSession("work")
 	_, pane := s.AddTab(session, "tab")
+	// After the first look at the process, and before the only second one.
+	s.BeforeAnswer("title", func() { s.SetProcess(pane, program(7, "claude", "/src")) })
 	events := make(chan rex.Event)
 	m, _ := followed(t, s, func(m *model) { m.second = 50 * time.Millisecond }, func(api rex.API) rex.API {
 		go func() {
@@ -249,7 +275,6 @@ func TestChangesWithoutTheirEvent(t *testing.T) {
 	has := func(kind string) func() bool {
 		return func() bool { a := m.status().Agents; return len(a) == 1 && a[0].Agent == kind }
 	}
-	s.SetProcess(pane, program(7, "claude", "/src"))
 	eventually(t, "the second look", has("claude"))
 	s.SetProcess(pane, program(7, "codex", "/src"))
 	events <- rex.Event{Type: "event_dropped"}
@@ -259,50 +284,156 @@ func TestChangesWithoutTheirEvent(t *testing.T) {
 	}
 }
 
-func TestLateStartTime(t *testing.T) {
+func TestStartTimeFails(t *testing.T) {
 	s := rextest.New(t)
 	_, pane := s.AddTab(s.AddSession("work"), "tab")
-	answer, answered := make(chan struct{}), make(chan struct{})
+	s.SetProcess(pane, program(7, "claude", "/src"))
+	s.SetTitle(pane, "secret")
+	var log syncBuffer
+	var broken atomic.Bool
+	broken.Store(true)
+	var lookups atomic.Int64
 	m, _ := followed(t, s, func(m *model) {
-		m.started = func(_ context.Context, pid int) (int64, error) {
-			if pid == 7 {
-				<-answer
-				defer close(answered)
+		m.second = 20 * time.Millisecond
+		m.log = slog.New(slog.NewTextHandler(&log, nil))
+		m.processes = func(context.Context, int) (map[int]agent.Process, error) {
+			lookups.Add(1)
+			if broken.Load() {
+				return nil, errors.New("no ps")
 			}
-			return int64(pid) * 10, nil
+			return map[int]agent.Process{7: {Started: 70}}, nil
 		}
 	}, nil)
-	agents := func() []wire.AgentPane { return m.status().Agents }
-	s.SetProcess(pane, program(7, "claude", "/src"))
-	eventually(t, "the agent before its start time", func() bool { a := agents(); return len(a) == 1 && a[0].Started == 0 })
-	s.SetProcess(pane, program(8, "claude", "/src"))
-	eventually(t, "the next agent", func() bool { a := agents(); return len(a) == 1 && a[0].Started == 80 })
-	close(answer)
-	result(t, "the late answer", answered)
-	s.SetTitle(pane, "later")
-	eventually(t, "a later event", func() bool { return agents()[0].Title == "later" })
-	if a := agents()[0]; a.PID != 8 || a.Started != 80 {
-		t.Errorf("the late answer was used: %+v", a)
+	started := func(at int64) func() bool {
+		return func() bool {
+			a := m.status().Agents
+			return m.status().Rex.Connected && len(a) == 1 && a[0].PID == 7 && a[0].Started == at
+		}
 	}
+	eventually(t, "the agent without its start time", started(0))
+	eventually(t, "more lookups", func() bool { return lookups.Load() >= 3 })
+	broken.Store(false)
+	eventually(t, "the start time", started(70))
+
+	broken.Store(true)
+	before := lookups.Load()
+	s.DropConnections()
+	eventually(t, "the check after a reconnect", func() bool { return lookups.Load() > before+1 })
+	if !started(70)() {
+		t.Errorf("the known start time is gone: %+v", m.status())
+	}
+	if got := log.String(); !strings.Contains(got, "no ps") || strings.Contains(got, "secret") {
+		t.Errorf("log: %s", got)
+	}
+}
+
+func TestPaneThatRexCannotDescribe(t *testing.T) {
+	for what, trouble := range map[string]func(s *rextest.Server, pane string) (end func()){
+		"refused": func(s *rextest.Server, pane string) func() {
+			s.Refuse("process", pane, rex.CodeBadRequest)
+			return func() { s.Refuse("process", pane, "") }
+		},
+		"no answer": func(s *rextest.Server, _ string) func() {
+			wait := make(chan struct{})
+			s.BeforeAnswer("process", func() { <-wait })
+			return func() { close(wait) }
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			s := rextest.New(t)
+			session := s.AddSession("work")
+			_, bad := s.AddTab(session, "one")
+			_, good := s.AddTab(session, "two")
+			s.SetProcess(bad, program(7, "claude", "/src"))
+			s.SetProcess(good, program(8, "codex", "/src"))
+			end := trouble(s, bad)
+			m, _ := followed(t, s, func(m *model) { m.second, m.limit = 100*time.Millisecond, 500*time.Millisecond }, nil)
+			if a := m.status().Agents; !slices.ContainsFunc(a, func(a wire.AgentPane) bool { return a.PID == 8 }) {
+				t.Errorf("the first picture: %+v", a)
+			}
+			end()
+			eventually(t, "both agents", func() bool { return len(m.status().Agents) == 2 })
+		})
+	}
+}
+
+func TestRefusedSession(t *testing.T) {
+	s := rextest.New(t)
+	session := s.AddSession("work")
+	tab, pane := s.AddTab(session, "old")
+	s.SetProcess(pane, program(7, "claude", "/src"))
+	m, _ := followed(t, s, func(m *model) { m.second = 20 * time.Millisecond }, nil)
+	s.Refuse("session.view", session, rex.CodeBadRequest)
+	s.LabelTab(tab, "new")
+	eventually(t, "the error", func() bool {
+		now := m.status()
+		return !now.Rex.Connected && strings.Contains(now.Rex.Error, rex.CodeBadRequest) && len(now.Agents) == 1
+	})
+	s.Refuse("session.view", session, "")
+	eventually(t, "the new label", func() bool {
+		now := m.status()
+		return now.Rex.Connected && now.Rex.Error == "" && now.Agents[0].Tab == "new"
+	})
 }
 
 func TestHubPane(t *testing.T) {
 	s := rextest.New(t)
 	_, pane := s.AddTab(s.AddSession("work"), "tab")
 	s.SetProcess(pane, program(6, "bash", "/src"))
+	var running atomic.Bool
+	var listings atomic.Int64
 	m, _ := followed(t, s, func(m *model) {
-		m.children = func(_ context.Context, parent int) ([]rex.Proc, error) {
-			return []rex.Proc{{PID: parent + 1, Argv0: "codex"}}, nil
+		m.second = 10 * time.Millisecond
+		m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
+			if pid != 0 {
+				t.Errorf("looked up process %d", pid)
+			}
+			listings.Add(1)
+			if !running.Load() {
+				return map[int]agent.Process{}, nil
+			}
+			return map[int]agent.Process{7: {Parent: 6, Started: 70, Argv0: "codex"}}, nil
 		}
 	}, nil)
 	expect(t, m, "not a Hub pane")
+	if n := listings.Load(); n != 0 {
+		t.Errorf("%d listings without a Hub pane", n)
+	}
 	s.LabelPane(pane, "Hub: Codex")
+	eventually(t, "several looks", func() bool { return listings.Load() >= 4 })
+	running.Store(true)
 	eventually(t, "the wrapper's agent", func() bool {
 		a := m.status().Agents
 		return len(a) == 1 && a[0].Agent == "codex" && a[0].PID == 7 && a[0].Started == 70 && a[0].Folder == "/src"
 	})
+	found := listings.Load()
+	time.Sleep(50 * time.Millisecond)
+	if n := listings.Load(); n != found {
+		t.Errorf("%d listings after the agent was found", n-found)
+	}
 	s.SetProcess(pane, rex.Process{})
 	expect(t, m, "ended")
+}
+
+func TestLooksSlowDown(t *testing.T) {
+	m := newModel("1", slog.New(slog.DiscardHandler), func() {})
+	p := &pane{unknown: map[string]error{"agent": errNoHubAgent}}
+	for _, want := range []time.Duration{1, 2, 4, 8, 16, 30, 30} {
+		p.lookAt = time.Time{}
+		m.lookLater(p)
+		at := p.lookAt
+		m.lookLater(p) // as after an event
+		if p.delay != want*time.Second || p.lookAt != at {
+			t.Errorf("delay %v, want %ds", p.delay, want)
+		}
+	}
+	m.processes = func(context.Context, int) (map[int]agent.Process, error) { return nil, nil }
+	p.hub = true
+	m.setProcess(t.Context(), place{}, p, program(6, "bash", ""), false)
+	m.lookLater(p)
+	if p.delay != time.Second {
+		t.Errorf("delay %v after another program came", p.delay)
+	}
 }
 
 func TestDaemonStartsBeforeRex(t *testing.T) {

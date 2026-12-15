@@ -91,6 +91,20 @@ func TestWaitAcrossARestart(t *testing.T) {
 	expectEnd(t, "after the restart", ended, result{2, "", frame(wire.HookText{Claim: "claim-1", Text: "after"})})
 }
 
+func TestWaitRefused(t *testing.T) {
+	d := newFakeDaemon(t)
+	d.set(func() { d.refusal = "stopping" })
+	ended := waiting(t, d.socket, nil)
+	d.waits(t, 2)
+	d.stop()
+	d.set(func() { d.texts = []string{"after"} })
+	d.start(t)
+	expectEnd(t, "the daemon stopped", ended, result{2, "", frame(wire.HookText{Claim: "claim-1", Text: "after"})})
+
+	d.set(func() { d.refusal = "bad_params" })
+	expectEnd(t, "a call the daemon doesn't take", waiting(t, d.socket, nil), result{})
+}
+
 func TestWaitEndsSilently(t *testing.T) {
 	d := newFakeDaemon(t)
 	ended := waiting(t, d.socket, func(h *Hook) { h.waitLimit = 50 * time.Millisecond })
@@ -130,7 +144,7 @@ func TestWaitEndsWithClaude(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ended := waiting(t, d.socket, func(h *Hook) { h.listing = listed(claude.Process.Pid, started, "claude") })
+	ended := waiting(t, d.socket, func(h *Hook) { h.processes = listed(claude.Process.Pid, started, "claude") })
 	eventually(t, "the wait", func() bool { return len(d.called()) == 1 })
 	select {
 	case got := <-ended:

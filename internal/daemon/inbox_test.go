@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -112,7 +113,15 @@ func TestWait(t *testing.T) {
 		stillWaits(t, "another process waits too", waiter)
 
 		in.add(who, "one")
+		expectText(t, "another hook before the waiter", in.claim(who, "post-tool"), "")
+		if got := in.boxes[who].hookEvent; got != "post-tool" {
+			t.Errorf("the last hook call is %q", got)
+		}
 		expectText(t, "a text came", <-waiter, "one")
+		in.add(who, "two")
+		second := in.claim(who, "wait")
+		expectText(t, "once the wait is over", second, "two")
+		in.confirm(second.Claim)
 		stillWaits(t, "the text of another process", other)
 
 		waiter = waiting(t.Context(), in, who)
@@ -167,7 +176,7 @@ func hook(t *testing.T, socket, block string) *wire.Client {
 
 func TestHookMethods(t *testing.T) {
 	var log bytes.Buffer
-	status := wire.Status{Agents: []wire.AgentPane{
+	status := wire.Status{Rex: wire.RexStatus{Connected: true}, Agents: []wire.AgentPane{
 		{BlockID: "b", Agent: "claude", PID: os.Getpid(), Started: 5},
 		{BlockID: "new", Agent: "claude", PID: os.Getpid()},
 	}}
@@ -197,6 +206,17 @@ func TestHookMethods(t *testing.T) {
 		}
 	}
 
+	waiter, who := hook(t, socket, "b"), process{"b", agent.Identity{Kind: "claude", PID: os.Getpid(), Started: 5}}
+	go func() { _ = waiter.Call(ctx, wire.MethodHookWait, call, nil) }()
+	open := func() bool {
+		in.mu.Lock()
+		defer in.mu.Unlock()
+		return in.boxes[who] != nil && in.boxes[who].waiter != nil
+	}
+	eventually(t, "the wait", open)
+	waiter.Close()
+	eventually(t, "the end of the wait", func() bool { return !open() })
+
 	if err := c.Call(ctx, wire.MethodHookTest, wire.HookTest{Block: "b", Text: "secret"}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -204,12 +224,12 @@ func TestHookMethods(t *testing.T) {
 	if err := c.Call(ctx, wire.MethodHookClaim, call, &got); err != nil {
 		t.Fatal(err)
 	}
-	expectText(t, "claimed", got, "secret")
+	expectText(t, "claimed after a waiter's connection dropped", got, "secret")
 	if err := c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.Claim}, nil); err != nil {
 		t.Fatal(err)
 	}
 	in.mu.Lock()
-	if left := len(in.boxes[process{"b", agent.Identity{Kind: "claude", PID: os.Getpid(), Started: 5}}].texts); left != 0 {
+	if left := len(in.boxes[who].texts); left != 0 {
 		t.Errorf("%d texts are left", left)
 	}
 	in.mu.Unlock()
@@ -252,10 +272,11 @@ func TestHooksInTheDaemon(t *testing.T) {
 		return s.Agents[0]
 	}
 	eventually(t, "the agent", func() bool { return shown().Started != 0 })
-	started, err := agent.Started(ctx, os.Getpid()) // as a hook finds it
+	me, err := agent.Processes(ctx, os.Getpid()) // as a hook finds it
 	if err != nil {
 		t.Fatal(err)
 	}
+	started := me[os.Getpid()].Started
 
 	type answer struct {
 		text wire.HookText
@@ -293,5 +314,15 @@ func TestHooksInTheDaemon(t *testing.T) {
 	}
 	if strings.Contains(readLog(t, p), "secret") {
 		t.Error("the text is in the log")
+	}
+}
+
+func TestHookTestWithoutRex(t *testing.T) {
+	in := newInbox()
+	status := wire.Status{Agents: []wire.AgentPane{{BlockID: "b", Agent: "claude", PID: os.Getpid(), Started: 5}}}
+	_, socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }) })
+	err := hook(t, socket, "b").Call(testContext(t), wire.MethodHookTest, wire.HookTest{Block: "b", Text: "text"}, nil)
+	if failed, ok := errors.AsType[*wire.Error](err); !ok || failed.Code != "no_agent" {
+		t.Errorf("got %v", err)
 	}
 }

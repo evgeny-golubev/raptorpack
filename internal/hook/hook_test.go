@@ -34,7 +34,8 @@ type fakeDaemon struct {
 
 	mu      sync.Mutex
 	version string
-	replace bool // the next wait
+	replace bool   // the next wait
+	refusal string // the code that the next wait gets
 	texts   []string
 	given   int
 	calls   []string
@@ -103,10 +104,13 @@ func (d *fakeDaemon) serve(conn net.Conn) {
 		d.mu.Lock()
 		d.calls = append(d.calls, fmt.Sprintf("%s %s %s", hello.Hello.Block, m.Method, m.Params))
 		var got wire.HookText
+		var refused *wire.Error
 		switch {
 		case m.Method == wire.MethodHookConfirm:
 		case m.Method == wire.MethodHookWait && d.replace:
 			got.Replaced = true
+		case m.Method == wire.MethodHookWait && d.refusal != "":
+			refused, d.refusal = &wire.Error{Code: d.refusal}, ""
 		case len(d.texts) > 0:
 			d.given++
 			got = wire.HookText{Claim: fmt.Sprintf("claim-%d", d.given), Text: d.texts[0]}
@@ -117,7 +121,7 @@ func (d *fakeDaemon) serve(conn net.Conn) {
 		}
 		d.mu.Unlock()
 		raw, _ := json.Marshal(got)
-		send(wire.Message{ID: m.ID, Result: raw})
+		send(wire.Message{ID: m.ID, Result: raw, Error: refused})
 	}
 }
 
@@ -139,19 +143,24 @@ type result struct {
 	stdout, stderr string
 }
 
-// listed is a listing where the hook runs in a shell, under process pid.
-func listed(pid int, started, args string) func(context.Context) (string, error) {
-	return func(context.Context) (string, error) {
-		return fmt.Sprintf("%5d %5d %s     /bin/sh -c hook\n%5d     1 %s     %s\n    1     0 %[3]s /sbin/launchd\n",
-			os.Getppid(), pid, started, pid, started, args), nil
+// listed has the hook run in a shell, under process pid.
+func listed(pid int, started int64, argv0 string) func(context.Context, int) (map[int]agent.Process, error) {
+	return func(context.Context, int) (map[int]agent.Process, error) {
+		return map[int]agent.Process{
+			os.Getppid(): {Parent: pid, Started: started, Argv0: "/bin/sh"},
+			pid:          {Parent: 1, Started: started, Argv0: argv0},
+			1:            {Started: started, Argv0: "/sbin/launchd"},
+		}, nil
 	}
 }
 
-const started = "Thu Jan  1 00:01:40 1970" // 100
+const started = 100
 
 func newHook(socket, stdin, args string, stdout, stderr io.Writer) *Hook {
 	h := New("1", socket, strings.NewReader(stdin), stdout, stderr)
-	h.listing = listed(os.Getpid(), started, args)
+	argv0, _, _ := strings.Cut(args, " ")
+	h.processes = listed(os.Getpid(), started, argv0)
+	h.args = func(context.Context, int) (string, error) { return args + "\n", nil }
 	h.retry, h.aliveCheck = 5*time.Millisecond, 5*time.Millisecond
 	return h
 }
@@ -283,10 +292,10 @@ func TestTrouble(t *testing.T) {
 
 	var out strings.Builder
 	h := hook(&out)
-	h.listing = func(context.Context) (string, error) { return "", errors.New("no ps") }
+	h.processes = func(context.Context, int) (map[int]agent.Process, error) { return nil, errors.New("no ps") }
 	expectNothing("no ps", h, &out)
 	h = hook(&out)
-	h.listing = func(context.Context) (string, error) { panic("broken") }
+	h.processes = func(context.Context, int) (map[int]agent.Process, error) { panic("broken") }
 	expectNothing("a panic", h, &out)
 	h = hook(&out)
 	open, writer := io.Pipe()
@@ -339,23 +348,6 @@ func TestFrame(t *testing.T) {
 	}
 }
 
-// The hook and the model have to find the same identity.
-func TestProcesses(t *testing.T) {
-	testenv.Isolate(t)
-	out, err := processes(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	started, err := agent.Started(t.Context(), os.Getpid())
-	if err != nil {
-		t.Fatal(err)
-	}
-	me := parseProcesses(out)[os.Getpid()]
-	if me.parent != os.Getppid() || me.started != started || len(me.args) == 0 || me.args[0] != os.Args[0] {
-		t.Errorf("got parent %d, start %d, want %d, %d", me.parent, me.started, os.Getppid(), started)
-	}
-}
-
 func TestWithTheDaemon(t *testing.T) {
 	testenv.Isolate(t)
 	p, err := paths.New()
@@ -385,13 +377,13 @@ func TestWithTheDaemon(t *testing.T) {
 		return c.Call(t.Context(), wire.MethodHookTest, wire.HookTest{Block: pane, Text: "secret"}, nil) == nil
 	})
 
-	at, err := agent.Started(t.Context(), os.Getpid())
+	me, err := agent.Processes(t.Context(), os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var stdout strings.Builder
 	h := newHook(p.Socket(), "{}", "", &stdout, io.Discard)
-	h.listing = listed(os.Getpid(), time.Unix(at, 0).UTC().Format(time.ANSIC), "claude")
+	h.processes = listed(os.Getpid(), me[os.Getpid()].Started, "claude")
 	if code := h.Run(t.Context(), []string{"claude", "post-tool"}); code != 0 || !strings.Contains(stdout.String(), "secret") {
 		t.Errorf("%d, %q", code, stdout.String())
 	}

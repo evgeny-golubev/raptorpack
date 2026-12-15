@@ -30,7 +30,7 @@ func TestHookTest(t *testing.T) {
 			t.Errorf("%d arguments: %d, %q, %q", len(args), got, stdout.String(), stderr.String())
 		}
 	}
-	usage := "Usage: raptorpack hook-test <pane> \"text\"\n"
+	usage := "Usage: raptorpack hook-test <pane> 'text'\n"
 	expect(2, usage)
 	expect(2, usage, "b", "--secret", "more")
 	expect(1, "raptorpack hook-test: the raptorpack daemon isn't running\n", "b", "secret")
