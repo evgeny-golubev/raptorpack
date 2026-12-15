@@ -18,7 +18,7 @@ Hooks and `hook-test` refuse a daemon of another version, but two builds of the
 same commit look the same. So restart the daemon after every build.
 
 `assets/` is embedded in the binary. After a change there, build again and run
-`setup` again.
+`setup --only <item>` again for the item that you changed.
 
 ## Make targets
 
@@ -54,7 +54,7 @@ Your Rex may run the 1.x Lua from another checkout. Give the build its own folde
 
 ```sh
 make build
-export RAPTORPACK_HOME=/tmp/raptorpack-trial
+export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
 bin/raptorpack daemon
 ```
 
@@ -66,8 +66,9 @@ bin/raptorpack status
 bin/raptorpack doctor
 ```
 
-The log is `/tmp/raptorpack-trial/state/raptorpack.log`, and the settings file is
-`/tmp/raptorpack-trial/config/config.toml`.
+The log is `~/.raptorpack-trial/state/raptorpack.log`, and the settings file is
+`~/.raptorpack-trial/config/config.toml`. Don't use a folder in `/tmp`: macOS deletes
+old files there, and with them the list of what is installed.
 
 - `RAPTORPACK_HOME` moves only raptorpack's own files. `setup` still changes the
   real files of Rex and the agents. `setup --dry-run` shows what it would change.

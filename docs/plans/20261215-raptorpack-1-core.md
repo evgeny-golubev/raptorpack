@@ -29,7 +29,7 @@
 Run by the user, or with the user's OK, after the plan is done. They block no task. Correct the design and `hook-checks.md` with what they show.
 
 1. `make check-live`: the Rex client in a session that the test creates and destroys.
-2. Delivery for each agent. `export RAPTORPACK_HOME=/tmp/raptorpack-trial`, run `raptorpack daemon`, then `raptorpack setup --only hooks-<agent>`, which changes that agent's real settings. Start the agent from the same shell, so its hooks find the trial daemon, and follow `docs/raptorpack/hook-checks.md`. Afterwards run `raptorpack uninstall --purge`. Stage 4 uses a route only when it passed here. OpenCode isn't installed on this Mac, so it stays "not checked" until it is.
+2. Delivery for each agent. `export RAPTORPACK_HOME="$HOME/.raptorpack-trial"`, run `raptorpack daemon`, then `raptorpack setup --only hooks-<agent>`, which changes that agent's real settings. Start the agent from the same shell, so its hooks find the trial daemon, and follow `docs/raptorpack/hook-checks.md`. Afterwards run `raptorpack uninstall --purge`. Stage 4 uses a route only when it passed here. OpenCode isn't installed on this Mac, so it stays "not checked" until it is.
 
 ## Tasks
 

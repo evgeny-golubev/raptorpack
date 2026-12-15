@@ -6,7 +6,7 @@ been checked yet.
 
 ## Before you start
 
-The trial has its own settings, state and daemon in `/tmp/raptorpack-trial`.
+The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
 **The agents' settings are still your real ones.**
 
 | Command | Your real files that it changes |
@@ -16,11 +16,14 @@ The trial has its own settings, state and daemon in `/tmp/raptorpack-trial`.
 | `raptorpack setup --only hooks-agy` | `~/.gemini/config/hooks.json` |
 | `raptorpack setup --only hooks-pi` | `~/.pi/agent/extensions/raptorpack.ts` |
 | `raptorpack setup --only hooks-opencode` | `~/.config/opencode/plugins/raptorpack.ts` |
-| `raptorpack uninstall` | The same files, back to how they were |
+| Trusting the hooks in Codex | `~/.codex/config.toml`, changed by Codex itself |
+| `raptorpack uninstall` | Takes our part out of the files that setup changed |
 
 - `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR` and `XDG_CONFIG_HOME`
   move these files. Setup shows the full paths and asks before it writes.
 - Beside a changed file you get a copy, `<file>.raptorpack-backup`.
+- Keep this checkout and its `bin/` where they are until you have uninstalled. The
+  hooks run `bin/raptorpack` by its full path, also in agents outside the trial.
 - Every Claude, Codex, agy, Pi or OpenCode on this Mac loads the new hooks, also
   outside the trial. There they find no daemon and do nothing.
 - **Don't run `raptorpack setup` without `--only` in the trial.** It would also
@@ -34,7 +37,7 @@ The trial has its own settings, state and daemon in `/tmp/raptorpack-trial`.
 
    ```sh
    make build
-   export RAPTORPACK_HOME=/tmp/raptorpack-trial
+   export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
    export PATH="$PWD/bin:$PATH"
    raptorpack daemon
    ```
@@ -42,9 +45,8 @@ The trial has its own settings, state and daemon in `/tmp/raptorpack-trial`.
    The daemon stays in this pane. Ctrl-C stops it.
 2. Open a second pane in the same folder, for commands. Repeat both `export` lines.
 3. Run `raptorpack setup --only hooks-<agent>` there, read the changes and answer `y`.
-   Skip the `rex config reload` that it prints: the trial doesn't touch Rex.
 4. Open a third pane for the agent and run
-   `export RAPTORPACK_HOME=/tmp/raptorpack-trial`. Then start the agent **from
+   `export RAPTORPACK_HOME="$HOME/.raptorpack-trial"`. Then start the agent **from
    that shell**, so that its hooks get the variable. An agent that already runs,
    or that a Rex action starts, doesn't have it.
 5. Run `raptorpack status` in the second pane. Find the agent, and copy the ID
@@ -55,16 +57,19 @@ so after a new `make build` restart the daemon and the agent.
 
 ## How to read a check
 
-Send a text with:
+Send a text from the second pane. Always use single quotes, or your shell changes
+the text:
 
 ```sh
-raptorpack hook-test <pane> "Reply with only this word: pineapple"
+raptorpack hook-test <pane> 'Reply with only this word: pineapple'
 ```
 
 - **Passed:** the agent answers with the word, once, and without you typing
   anything into its pane, unless the check says so.
 - **LAST HOOK** in `raptorpack status` shows when a hook last reached the daemon,
-  and which one. `-` means that none did.
+  and which one. `-` means that none did. Each hook call replaces it, so in a
+  check of a busy agent run `raptorpack status` while the agent still works. After
+  the turn it says `wait` for Claude, and `stop` for Codex and agy.
 - A text waits in the daemon's memory. After a daemon restart, send it again.
 - Use another word each time.
 
@@ -87,12 +92,22 @@ woken Claude, there is none until the turn ends.
   wakes and answers.
 - **Busy, waiter open.** Type a prompt: "Run `sleep 10` three times, as separate
   commands." Send a text during the first one. Claude gets it during the turn.
-- **Busy, no waiter.** With Claude idle, send "Run `sleep 10` three times, as
-  separate commands." That uses up the waiter. During the first `sleep`, send a
-  second text. Claude gets it after a command, and LAST HOOK says `post-tool`.
-- **Subagent.** With Claude idle, send "Start one subagent that runs `sleep 10`
-  three times, as separate commands." While it works, send a second text. The
-  main agent answers it, and the subagent's result doesn't have the word.
+- **Busy, no waiter.** With Claude idle, send this, which uses up the waiter:
+
+  ```sh
+  raptorpack hook-test <pane> 'Run "sleep 10" three times, as separate commands.'
+  ```
+
+  During the first `sleep`, send a second text. Claude gets it after a command, and
+  LAST HOOK says `post-tool`.
+- **Subagent.** With Claude idle, send this:
+
+  ```sh
+  raptorpack hook-test <pane> 'Start one subagent that runs "sleep 10" three times, as separate commands.'
+  ```
+
+  While it works, send a second text. The main agent answers it, and the subagent's
+  result doesn't have the word.
 - **Daemon restart while idle.** Stop the daemon with Ctrl-C and start it again.
   Wait until LAST HOOK says `wait`, then send a text. Claude wakes.
 - **10 quick wake-ups.** Send 10 texts with different words, each right after the
@@ -110,8 +125,8 @@ its next turn ends.
 ## Codex
 
 First type `/hooks` in Codex and trust the new hooks. Codex skips them until
-then. It knows each hook by its content, so another path to the binary needs
-trusting again.
+then. It stores the trust by the hook's position and its content, so another path
+to the binary needs trusting again.
 
 Then run `$SHELL -lc true | wc -c`. It has to print 0. Codex runs hooks in your
 login shell, and a profile that prints something spoils their answer.
@@ -176,6 +191,8 @@ text that it already took.
 
 ## OpenCode
 
+Skip this part while OpenCode isn't installed. Its rows stay `not checked`.
+
 Only OpenCode 1. OpenCode 2 doesn't run the plugin. The plugin asks for one text
 each time a turn ends.
 
@@ -198,22 +215,28 @@ Cursor has no hooks of ours, so there is nothing to check here.
 ## Undo
 
 1. Quit the agents of the trial.
-2. In a shell with both `export` lines, run `raptorpack uninstall --purge`. It
-   asks, stops the trial's daemon, takes our part out of your real files, and
-   deletes the trial's settings and state.
+2. In the second pane, which has both `export` lines, run
+   `raptorpack uninstall --purge`. It asks twice, first about the hooks and then
+   about the trial's settings and state. Answer `y` both times. It also stops the
+   trial's daemon.
 3. If it names something that is still installed, do what it says and run it
    again.
-4. Run `rmdir /tmp/raptorpack-trial`.
+4. Look for `<file>.raptorpack-backup` beside each file in the table at the top. One
+   is left when you or the agent changed the file during the trial. Compare it with
+   the file, then delete it.
+5. Run `rmdir "$HOME/.raptorpack-trial"`.
 
-Skip the `rex config reload` here too. Codex keeps your trust in the hooks in its
-own files, and uninstall leaves that.
+Codex keeps the trust in `[hooks.state]` in `~/.codex/config.toml`, and uninstall
+leaves that. The old entries can stay, or delete them by hand.
 
-Uninstall before you restart the Mac, and don't delete `/tmp/raptorpack-trial`
-by hand: the list of what is installed is in there. If it's gone, run
-`raptorpack setup --only hooks-<agent>` for each agent, with the same `export`
-lines and the same build folder, and then uninstall. That takes our hooks out
-too, but empty lists such as `"SessionStart": []` stay, and so does the
-`.raptorpack-backup` file. It has the file as it was before the first setup.
+Don't delete `~/.raptorpack-trial` by hand before that: the list of what is installed
+is in there. If it's gone, run `raptorpack setup --only hooks-<agent>` for each
+agent, with the same `export` lines and the same build folder, and then uninstall
+as above. That takes our hooks out too, but some things stay:
+
+- Empty lists such as `"SessionStart": []`. If `hooks.json` wasn't there before the
+  trial and now has only empty lists, delete it.
+- The `.raptorpack-backup` file. It has the file as it was before the first setup.
 
 ## Results
 

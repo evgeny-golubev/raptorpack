@@ -10,6 +10,9 @@
 - Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
 - References: `rex-flow/{dashboard,dashboard-view}.lua`, the Agent Dashboard section in `rex-flow/README.md`, and `plugins/rex-flow/`.
 - `raptorpack ask`, `hub` and the CHAT rows come from stage 4.
+- From stage 1:
+  - An item behind a linked folder is `unavailable`; only a linked file is replaced and put back. This also goes for linked skills.
+  - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
 
 ## Approach
 

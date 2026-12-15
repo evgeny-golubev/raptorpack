@@ -13,6 +13,7 @@
 - The protocol tables are in the design, under "Plugins".
 - From stage 1:
   - `setup` and `--yes` choose every available item, so `plugin-changes` needs a way for an item to be off by default.
+  - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
 
 ## Approach
 

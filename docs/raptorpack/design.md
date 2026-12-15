@@ -192,12 +192,9 @@ prints what Rex does:
   started, so events up to it are already in the answer.
 - Whether calls and events of a pane also work after `bootstrap` with
   `event_scope` `all` and without `session.attach`. Attaching works either way.
-- The root record has no `id`, or an empty one, in `program_status_changed` and
-  in the `ids` of `program_status_removed`.
-- The fields of `session_created`, `session_destroyed`, `session_view_changed`,
-  `active_window_changed`, `process_changed`, `program_status_changed`,
-  `program_status_removed` and `title_changed`.
-- The fields of `window_label_changed` and `session_label_changed`.
+- The root record has no `id`, or an empty one, in the answer of `program_status`.
+- The fields of `session_created`, `session_destroyed` and `session_view_changed`.
+  Of all other events the daemon uses only the type, session, pane and `seq`.
 - Without `attach_session_ids`, or with `null`, `bootstrap` attaches a session that
   Rex picks.
 - A request's `id` has to be a string. Rex closes the connection over a number.
@@ -212,9 +209,10 @@ breaks it, the same `rex.API` can be implemented over `rex api call` and
 The client answers Rex's pings and reconnects with a delay growing from 1 to 30
 seconds. It doesn't repeat a call that was in flight: that fails with
 `rex.ErrDisconnected`, and may still have run. The daemon subscribes first, then
-reads the views, then applies the events that came in between, so nothing is
-missed while it starts. It skips an event whose `seq` isn't above that of the
-answer it has, and applying one twice does no harm.
+reads the views, then handles the events that came in between, so nothing is
+missed while it starts. An event about a pane, a label or the active tab makes it
+read that part again with one call. It skips an event whose `seq` isn't above that
+of the answer it has.
 
 **Pane state** follows 1.x (`U.root_status` in `agents/util.lua`): any blocked
 record wins, then any in error, then the root record, the one without an `id`.
@@ -231,7 +229,9 @@ nearest first. In a pane labelled `Hub: …` the direct children of the foregrou
 program count too, but nothing below them. An agent process is its kind, PID and
 start time, which comes from `ps`, so a reused PID isn't the same agent. A new
 pane is read again after 1 second, since one opened with a command becomes the
-agent without a `process_changed`.
+agent without a `process_changed`. A Hub pane without an agent, and a pane where
+something couldn't be read, are read again after 1, 2, 4 … 30 seconds. What Rex
+can't say about one pane is unknown for that pane only.
 
 **Labels** keep their 1.x prefixes, since the Lua that stays reads them:
 
@@ -271,7 +271,7 @@ Fields are only ever added, and unknown ones are ignored.
 | `subscribe` | `event` | None. The event's lines follow, without the state so far |
 | `status` | | `version`, `rex`, `agents` |
 | `stop` | | None. Never changes, since a daemon of another version has to know it |
-| `hook_claim` | `agent`, `pid`, `started`, `event` | `claim` and `text`, or neither when nothing waits |
+| `hook_claim` | `agent`, `pid`, `started`, `event` | `claim` and `text`, or neither when nothing waits or a `hook_wait` of the same process is open |
 | `hook_wait` | The same | The same, once a text comes; `replaced` when a newer wait took its place |
 | `hook_confirm` | `claim` | None |
 | `hook_test` | `block`, `text` | None |
@@ -281,7 +281,8 @@ Fields are only ever added, and unknown ones are ignored.
 
 The event `status_changed` has no data: subscribe, call `status`, and call it again
 after each event. A hook call alone doesn't send it. Error codes are
-`unknown_method`, `bad_params`, `bad_result`, `stopping` and `no_agent`.
+`unknown_method`, `bad_params`, `bad_result`, `stopping` and `no_agent`, which also
+comes while the daemon isn't connected to Rex.
 
 - The client compares the versions, and fails when they differ. `status`, `doctor`,
   `daemon stop` and `daemon --replace` send an empty version and accept any daemon.
@@ -441,7 +442,7 @@ a hook prints nothing. The names of the events in `raptorpack hook <agent> <even
 - **agy:** `Stop` does nothing when agy gives a `terminationReason` other than
   `NO_TOOL_CALL`, so a text doesn't continue what the user cancelled.
 - **Pi:** the extension asks when Pi starts or stops working, when a turn or a tool
-  ends, and every 5 seconds while Pi is idle. It holds a text back while Pi
+  ends, and every 5 seconds while Pi is idle. It doesn't ask while Pi
   compacts, for at most 120 seconds.
 - **OpenCode 1:** only a session without a parent is asked for. The text goes in
   with the agent and model of the user's last message.
@@ -544,23 +545,30 @@ that one list:
 
 - An item is `unavailable` when its agent isn't installed or is too old (Claude Code
   before 2.1.69) or too new (OpenCode 2), when its agent's variable isn't a full
-  path, when a file can't be read, and for `rex-plugin` when `init.lua` has a
-  top-level `return`, since nothing may follow it. The agent is only looked at
-  while nothing of the item is installed. For an installed one `doctor` looks.
+  path, when a file can't be read or is behind a linked folder, and for
+  `rex-plugin` when `init.lua` has a top-level `return`, since nothing may follow
+  it. The agent is only looked at while nothing of the item is installed, and only
+  for the chosen items. For an installed one `doctor` looks.
+- When an installed item becomes `unavailable`, `setup` says why and leaves it as it
+  is. `uninstall` still removes it, unless its file can't be read.
 - `setup` offers every available item, and the user turns them on and off.
   `--only` names the items instead.
-- Every file to be changed is shown first. `--yes` skips the questions and leaves
-  edited items alone, `--dry-run` only shows. Without a terminal `setup` needs one
-  of them, and `uninstall` needs `--yes`.
-- A file or folder that is a link is never written through. The change shown is the
-  link being replaced: a link to a file by a real file, and a link to a folder by a
-  real folder with a link to each thing in the old one.
-- `uninstall` puts the link back. When the new file or folder has something that
-  the link's target lacks, it stays, and the message says what to copy or move
-  there. The next `uninstall` then puts the link back.
+- Every file to be changed is shown first, with the block or the JSON entries of
+  ours that come and go. Nothing else in the file is shown, since it may hold a
+  token. For a whole file there is only its path and its number of lines. `--yes`
+  skips the questions and leaves edited items alone, `--dry-run` only shows.
+  Without a terminal `setup` needs one of them, and `uninstall` needs `--yes`.
+- Nothing is written through a link. A link to a file is replaced by a real file,
+  and `uninstall` puts the link back. When the new file has something that the
+  link's target lacks, it stays, and the message says to copy it there. The next
+  `uninstall` then puts the link back.
+- A linked folder is left alone, and the item is `unavailable`. That covers every
+  folder below home, and outside it every one that an agent's variable leads
+  through, except for links that belong to root, such as `/tmp` and `/var` on macOS.
+  `setup` and `uninstall` don't run when the state folder is behind such a link.
 - In a shared file, only our marked block or our JSON entries change, and every
   other byte stays. Our entries come after the ones that are there, since Codex
-  stores a hook's trust by its position.
+  stores a hook's trust by its position and its content.
 - A hook's command has the binary's full path in quotes. Claude's and Codex's
   entries are groups, `{"hooks":[{"type":"command","command":…}]}`, without a
   `matcher`, so they run for every tool. agy's are the inner object alone.
@@ -569,17 +577,28 @@ that one list:
   content, so it needs no backup. `uninstall` deletes the backup when the file is
   the same again.
 - A file that the user edited is never overwritten without asking. One that is
-  read-only, or that changed since it was shown, isn't written at all.
+  read-only, or that changed since it was shown, isn't written at all. All files
+  are checked for that before the first one is written.
+- When a whole file of the user's was replaced and its backup is gone or changed,
+  `uninstall` leaves the item and says so.
 - `installed.json` records what is ours: a whole file's checksum, or the exact
   block or JSON entries in a shared file, the links we replaced, and which files,
-  folders and empty parents we created. It is saved before and after each change,
-  so a failure midway can be undone. `setup` stops at the first one.
-- `uninstall` stops the daemon first. `--purge` also deletes the settings and the
-  state, but not while an item is still installed, and never through a link.
+  folders and empty parents we created. It is saved before and after the changes of
+  each item, so a failure midway can be undone. `setup` stops at the first one.
+- Only one `setup` or `uninstall` runs at a time. The lock is on the home folder,
+  since runs with another `RAPTORPACK_HOME` change the same agents' files.
+- `uninstall` stops the daemon first. It takes our part out of shared files before
+  it deletes a whole file, so `init.lua` never loads a missing `raptorpack.lua`.
+- `--purge` also deletes the settings and the state, but not while an item is still
+  installed, also one that `installed.json` doesn't list, and never through a link.
+  It deletes only files that it knows by name, and the two folders when they are
+  empty then. It names what stays. A stage that adds a file there adds its name to
+  `findOwnFiles` in `internal/setup/run.go`.
 - `doctor` changes nothing, and starts nothing but the agents' `--version`. Each
   problem it finds has its fix. It also says when `$REX_CONFIG` or
   `$XDG_CONFIG_HOME` makes Rex read another `init.lua` than ours.
-- `setup` prints `rex config reload` and never runs it.
+- With the Rex plugin, `setup` and `uninstall` print `rex config reload`. They never
+  run it.
 
 ## When something fails
 
@@ -624,8 +643,8 @@ The user's Rex runs the 1.x Lua from another checkout until stage 7. So until
 then:
 
 - Work only in the `raptorpack` worktree, on the `raptorpack` branch.
-- Run a build with its own `RAPTORPACK_HOME` and `sidecar.auto_show = false`,
-  and open its pane by hand, labelled `raptorpack trial`. Not `Sidecar: …`:
+- Run a build with its own `RAPTORPACK_HOME` and, from stage 2 on,
+  `sidecar.auto_show = false`, and open its pane by hand, labelled `raptorpack trial`. Not `Sidecar: …`:
   the 1.x watcher closes or takes over a second pane with that label. Close the
   trial pane afterwards, since rex-resume would save it.
 - In such a trial, install hooks with `setup --only hooks-<agent>` and never the

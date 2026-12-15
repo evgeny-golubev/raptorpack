@@ -18,6 +18,7 @@
   - The hook inbox is only in memory: put open requests back from the database after a daemon restart.
   - The documentation task removes the two "Until stage 4" sentences under "Delivery" in the design.
   - Use a hook route only where `hook-checks.md` says it passed.
+  - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
 
 ## Approach
 

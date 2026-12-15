@@ -10,6 +10,8 @@
 - Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
 - References: `rex-sidecar/{tasks-core,task-actions,task-providers}.lua`, `rex-sidecar/providers/`, `rex-sidecar/tabs/{google-tasks,reminders}.lua`, the Task tabs section in `rex-sidecar/README.md`, and the task tests in `rex-sidecar/test.lua`.
 - The protocol's `ask_input`, `data_dir` and actions were defined in stage 3.
+- From stage 1:
+  - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
 
 ## Approach
 

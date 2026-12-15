@@ -15,6 +15,8 @@
   - `paths.ClaudeStatusline()` always uses `~/.claude`; the status line task also wants `$CLAUDE_CONFIG_DIR`.
   - `config.toml` keys match in any letter case, so `config.Set` must not add a second `level`. The file is read only when the daemon starts, until this stage re-reads it.
   - `wire.Start` doesn't handle a running daemon of another version: the first command that starts the daemon decides between `--replace` and an error.
+  - An item behind a linked folder is `unavailable`; only a linked file is replaced and put back. This also goes for the linked Pi copy.
+  - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
 
 ## Approach
 
