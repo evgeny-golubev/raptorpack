@@ -1,0 +1,346 @@
+# raptorpack stage 4: threads, asks and Hub
+
+## Overview
+
+- Agents in a tab talk in threads; a question to an agent is tracked until it's answered.
+- An asked agent is woken through its hook where that was proven, else by one typed line.
+- Hub works from the command line as before, without the 30-second limit.
+
+## Context
+
+- Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
+- References: `rex-flow/{core,init,watcher,workspaces,chat,push,restore,claude-stream}.lua`, `rex-flow/run-wrapper.sh`, `rex-flow/test.lua`, `rex-flow/test-wrapper.sh`, and `rex-flow/README.md`.
+- `docs/raptorpack/hook-checks.md` has the results of stage 1's live check.
+
+## Approach
+
+- The doorbell alone is enough for all six agents, so this stage doesn't wait for hook checks. A route is turned on by one line in `routes.go`.
+- The daemon reopens partners itself; Rex's own resume isn't used.
+- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+
+## Testing
+
+- `make check` after every task. The rules under "Tests" in the design apply: no test may reach the real Rex, the real home folder, an agent CLI or the network.
+
+## Live checks
+
+Run by the user, or with the user's OK, after the plan is done. They block no task. Correct the design with what they show.
+
+1. Beside 1.x, in a tab whose agents weren't started by 1.x Hub: ask a second agent something while it's idle, while it works, and while its pane has the focus.
+2. One oneshot, one interactive and one partner run. Dock the partner and float it back.
+3. With the user's OK, since it ends all panes: restart Rex Server with a partner open.
+4. For each route that passed in stage 1, one ask with the route on.
+
+## Tasks
+
+### Task 1: Database
+
+**Files:**
+- Create: `internal/store/store.go`
+- Create: `internal/store/schema.sql`
+- Create: `internal/store/store_test.go`
+
+**Depends on:** none
+
+- [ ] open `raptorpack.db` (WAL, 0600), with numbered schema steps in one transaction each; a newer schema than the program's is refused with a clear message
+- [ ] tables: tabs, members, threads, posts, requests, thread guests, wake-ups, hub runs
+- [ ] closed threads and ended tabs are deleted after 30 days
+- [ ] write tests for a new file, an upgrade, a newer schema, a full disk error and the cleaning
+- [ ] run `make check` - must pass
+
+### Task 2: Tabs and names
+
+**Files:**
+- Create: `internal/threads/members.go`
+- Create: `internal/threads/members_test.go`
+
+**Depends on:** Task 1
+
+- [ ] names such as `claude-1` per tab, from `rex-flow/workspaces.lua`: numbered per agent and never given out again in that tab
+- [ ] a tab is found again after a Rex restart by its folders and panes, and an agent that comes back gets its old name, as `W.sync` and `reclaim` do; a new Hub run never takes a name that waits for its owner
+- [ ] a tab's address is its label; two tabs with the same label need `session/tab`
+- [ ] write tests with the workspace cases in `rex-flow/test.lua`, and an open request that reaches its agent after a pane and after a Rex restart
+- [ ] run `make check` - must pass
+
+### Task 3: Threads and requests
+
+**Files:**
+- Create: `internal/threads/threads.go`
+- Create: `internal/threads/threads_test.go`
+- Create: `internal/threads/requests.go`
+- Create: `internal/threads/requests_test.go`
+- Create: `internal/threads/limits.go`
+
+**Depends on:** Task 2
+
+- [ ] the rules in the design's "Conversation": posts, one request per agent asked, who may read a thread, guests from another tab
+- [ ] request states and the allowed changes between them, each in one transaction; `delivered` is set once, whichever way wins
+- [ ] the limits, the hops, and expiry after 24 hours, counted as the design says; a note in the thread tells the asker about an expired request or a closed agent
+- [ ] a request to an agent that closed waits for that name until it expires
+- [ ] write tests for every allowed and refused change, two deliveries at once, each limit, expiry, a guest reading another thread, and a restart
+- [ ] run `make check` - must pass
+
+### Task 4: What an agent is told
+
+**Files:**
+- Create: `internal/deliver/frame.go`
+- Create: `internal/deliver/frame_test.go`
+
+**Depends on:** Task 3
+
+- [ ] the text for a request: from whom, its number, the question, how to answer, and that it isn't the user's approval; cut at 8,000 bytes as the design says
+- [ ] the doorbell line, one line of plain text of at most 300 characters with the command that reads the rest
+- [ ] control characters, escape sequences and look-alike frames in a post can't change the frame or type keys
+- [ ] write tests with hostile posts: newlines, escapes, a copied frame, and very long text
+- [ ] run `make check` - must pass
+
+### Task 5: Conversation in the daemon
+
+**Files:**
+- Create: `internal/daemon/talk.go`
+- Create: `internal/daemon/talk_test.go`
+- Modify: `internal/daemon/daemon.go`
+- Modify: `internal/daemon/server.go`
+- Modify: `internal/wire/wire.go`
+
+**Depends on:** Task 3, Task 4
+
+- [ ] methods for everything in the design's "Conversation", with `thread` for going on in one
+- [ ] who speaks and in which tab, as "Who speaks" says: checked against the live panes, else `unknown`; only a raptorpack pane's own connection can be the user
+- [ ] waiting ends early when an agent is blocked, held or closed, and goes on after a daemon restart
+- [ ] other agents' text leaves through `internal/deliver/frame.go` only
+- [ ] write tests: several rounds in one thread, a nested ask after a restart, a cleared `$REX_BLOCK`, another pane's block, a plain shell, and a blocked agent during a wait
+- [ ] run `make check` - must pass
+
+### Task 6: Conversation commands
+
+**Files:**
+- Create: `internal/cli/talk.go`
+- Create: `internal/cli/talk_test.go`
+- Modify: `internal/cli/cli.go`
+
+**Depends on:** Task 5
+
+- [ ] `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read [--thread|--request] [--since]` and `who`, with `--thread`, `--tab`, `--json` and long text on standard input
+- [ ] `ask --wait 60` and `wait` exit 0 when all answered, 2 when the time is up, 3 when an agent is blocked, held or closed; the request stays open
+- [ ] write tests for each command, its exit codes, an unknown name with the known ones listed, and hostile posts in `read`
+- [ ] run `make check` - must pass
+
+### Task 7: Delivery
+
+**Files:**
+- Create: `internal/deliver/deliver.go`
+- Create: `internal/deliver/deliver_test.go`
+- Create: `internal/deliver/routes.go`
+- Create: `internal/deliver/doorbell.go`
+- Create: `internal/deliver/doorbell_test.go`
+- Modify: `internal/daemon/inbox.go`
+- Modify: `internal/daemon/inbox_test.go`
+- Modify: `internal/daemon/daemon.go`
+- Modify: `internal/daemon/talk.go`
+
+**Depends on:** Task 4, Task 6
+
+- [ ] `routes.go`: a table of agent, busy or idle, and route, where only those passed in `docs/raptorpack/hook-checks.md` are on; unchecked means doorbell
+- [ ] open requests fill the inbox from stage 1, and a hook's confirmation marks them delivered
+- [ ] the doorbell with the rules of `P.decide` in `rex-flow/push.lua` and the design: idle by Rex or, when that's unknown, by the adapter; unfocused, not blocked, not in error; once in 10 s per pane; nothing while Rex is disconnected
+- [ ] 30 wake-ups an hour per agent; over it the request waits
+- [ ] pasted and sent are saved one after the other, with Enter 0.5 s later, as `type_line` in `rex-flow/watcher.lua` does; after a focus change or a daemon restart only Enter is still to do
+- [ ] a new ask and a change of state start it at once
+- [ ] write tests: each state, focus between paste and Enter, a new agent in the pane by then, a restart in between, hook and doorbell at once, the limit, and a host that refused the text
+- [ ] run `make check` - must pass
+
+### Task 8: CHAT and names in Session
+
+**Files:**
+- Create: `internal/session/chat.go`
+- Create: `internal/session/chat_test.go`
+- Modify: `internal/session/snapshot.go`
+- Modify: `internal/session/session.go`
+- Modify: `internal/session/members.go`
+- Modify: `internal/session/members_test.go`
+- Modify: `internal/daemon/follow.go`
+- Modify: `internal/session/open.go`
+
+**Depends on:** Task 5
+
+- [ ] the CHAT box of 1.x with replies under their question, and each request's state
+- [ ] names and open requests in MEMBERS; held requests also in OPEN
+- [ ] write golden tests for a thread, a council, a held request and an empty tab
+- [ ] run `make check` - must pass
+
+### Task 9: Agent command lines
+
+**Files:**
+- Create: `internal/hub/command.go`
+- Create: `internal/hub/command_test.go`
+
+**Depends on:** none
+
+- [ ] `M.build_command` of `rex-flow/core.lua` for six agents, three modes, model, read-only and extra arguments
+- [ ] interactive and partner agents are told their name and how to talk, as `M.chat_howto` does, now with `raptorpack ask` and `answer`
+- [ ] write tests with every command case in `rex-flow/test.lua`
+- [ ] run `make check` - must pass
+
+### Task 10: Claude's event stream
+
+**Files:**
+- Create: `internal/hub/claudestream.go`
+- Create: `internal/hub/claudestream_test.go`
+
+**Depends on:** none
+
+- [ ] `claude`'s event stream as readable text, with only the answer saved, from `rex-flow/claude-stream.lua`
+- [ ] write tests with the stream cases in `rex-flow/test.lua`
+- [ ] run `make check` - must pass
+
+### Task 11: The run's wrapper
+
+**Files:**
+- Create: `internal/hub/exec.go`
+- Create: `internal/hub/exec_test.go`
+- Create: `internal/cli/hubexec.go`
+- Modify: `internal/cli/cli.go`
+
+**Depends on:** Task 6, Task 9, Task 10
+
+- [ ] `raptorpack hub-exec`: what `rex-flow/run-wrapper.sh` does, and as carefully: output to `<id>.md` and `.err`, one `.exit` record, the time limit, signals to the whole process group, the OSC 7501 child record, no `OSC7577_TOKEN`
+- [ ] it works without the daemon, so a run survives a daemon restart
+- [ ] write tests with the cases of `rex-flow/test-wrapper.sh`, with stub agents
+- [ ] run `make check` - must pass
+
+### Task 12: Hub runs
+
+**Files:**
+- Create: `internal/hub/runs.go`
+- Create: `internal/hub/runs_test.go`
+- Create: `internal/daemon/hub.go`
+- Create: `internal/daemon/hub_test.go`
+- Modify: `internal/daemon/daemon.go`
+- Modify: `internal/daemon/server.go`
+- Modify: `internal/wire/wire.go`
+
+**Depends on:** Task 7, Task 11
+
+- [ ] start a run in a minimized float labelled `Hub: …` through the pane helper and the user's login shell, which also finds out whether the agent is installed; an unknown agent or folder is refused
+- [ ] status from the `.exit` file, the pane and the live model, read when a pane closes, at the start and every 2 s while a run is open, so an instant end isn't missed; runs and files deleted after 7 days
+- [ ] interactive and partner agents join the tab's conversation; their first task is posted there once, already delivered, unless `announce` is off
+- [ ] `hub read` gives a oneshot's saved answer, or the screen through `format`, as `capture_block` does; a finished run marks its tab unread and `hub stop` goes back, through `client.perform`
+- [ ] write tests: each mode, an agent that isn't installed, an end during the start, a closed float, a timeout, a daemon that was down when the run ended, and no Rex.app connected
+- [ ] run `make check` - must pass
+
+### Task 13: Moving and talking to runs
+
+**Files:**
+- Create: `internal/hub/place.go`
+- Create: `internal/hub/place_test.go`
+- Modify: `internal/daemon/hub.go`
+- Modify: `internal/daemon/hub_test.go`
+- Modify: `internal/daemon/server.go`
+- Modify: `internal/wire/wire.go`
+
+**Depends on:** Task 12
+
+- [ ] send (paste, then Enter 0.5 s later), show, minimize, dock at a side with a share, and float back, as `hub_send`, `hub_toggle`, `hub_dock` and `hub_float` do
+- [ ] write tests for each side, a run that's already there, a closed pane, and a tab that is too small
+- [ ] run `make check` - must pass
+
+### Task 14: Using CHAT and OPEN
+
+**Files:**
+- Modify: `internal/pane/session.go`
+- Modify: `internal/pane/session_test.go`
+- Modify: `internal/daemon/floats.go`
+- Modify: `internal/daemon/floats_test.go`
+- Modify: `internal/daemon/talk.go`
+- Modify: `internal/daemon/server.go`
+- Modify: `internal/wire/wire.go`
+
+**Depends on:** Task 8, Task 13
+
+- [ ] a click on a message opens the whole post in a float
+- [ ] a held request in OPEN is answered through the one-line input of stage 3, or cancelled; this is the user speaking
+- [ ] `View` floats may also open Hub answers in the state folder
+- [ ] write tests for each click through to the daemon, a cancelled input, and a request that was answered meanwhile
+- [ ] run `make check` - must pass
+
+### Task 15: Hub commands
+
+**Files:**
+- Create: `internal/cli/hub.go`
+- Create: `internal/cli/hub_test.go`
+- Modify: `internal/cli/cli.go`
+
+**Depends on:** Task 11, Task 13
+
+- [ ] `hub run|send|read|status|toggle|stop|dock|float`, with `--wait` for as long as asked, every argument of today's actions (`model`, `cwd`, `readonly`, `args`, `timeout`, `announce`), `--session` and `--parent` for the Rex actions, and `--json` with today's fields
+- [ ] write tests for each command, waiting past 30 s with a fake clock, and an agent's failed run
+- [ ] run `make check` - must pass
+
+### Task 16: Partners after a restart
+
+**Files:**
+- Create: `internal/hub/restore.go`
+- Create: `internal/hub/restore_test.go`
+- Modify: `internal/daemon/hub.go`
+
+**Depends on:** Task 13
+
+- [ ] remember how each partner resumes (`ResumeArgv`), and open it again after a Rex restart: same run, same name, minimized or docked, from `rex-flow/restore.lua`
+- [ ] how a run ended is stored with Rex's `instance_id` and the time the daemon last saw that server, as `R.wanted` uses them: Rex going down brings a partner back; `hub stop` and a pane the user closed don't; a daemon restart alone opens nothing
+- [ ] the leftover shell of a docked partner is closed first (`R.leftover`), and the new attempt gets its own exit record
+- [ ] write tests with the restore cases in `rex-flow/test.lua`
+- [ ] run `make check` - must pass
+
+### Task 17: Hub agents in Session
+
+**Files:**
+- Create: `internal/session/external.go`
+- Create: `internal/session/external_test.go`
+- Modify: `internal/session/agents.go`
+- Modify: `internal/session/snapshot.go`
+- Modify: `internal/daemon/follow.go`
+- Modify: `internal/pane/session.go`
+- Modify: `internal/session/members.go`
+- Modify: `internal/session/members_test.go`
+- Modify: `internal/pane/session_test.go`
+
+**Depends on:** Task 13, Task 14, Task 15
+
+- [ ] external agents in the AGENTS box beside the agent's own, and partners in MEMBERS, with the buttons and marks of 1.x
+- [ ] clicks show, dock, stop or read a run
+- [ ] write golden tests for running, waiting for the user, done and failed runs, and tests for the clicks
+- [ ] run `make check` - must pass
+
+### Task 18: Rex actions and keys for Hub
+
+**Files:**
+- Modify: `assets/rex/raptorpack.lua`
+- Modify: `assets/rex/test.lua`
+
+**Depends on:** Task 15
+
+- [ ] with `v1_actions = true`: `hub_*` with today's names, arguments and result fields, each running the binary; `hub_run` waits at most 25 s
+- [ ] the 1.x keys for run, send, show and stop (`rex-flow/init.lua`, from line 1308), also only with `v1_actions`; the `chat_*` actions aren't carried over
+- [ ] palette actions "raptorpack: Hub …" for run, send, show, dock, float and stop with `rex.ui` pickers, in every setup; each passes its session and pane
+- [ ] write Lua cases for each action's arguments and results
+- [ ] run `make check` - must pass
+
+### Task 19: Verify acceptance criteria
+
+**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18
+
+- [ ] check each Overview point against the code
+- [ ] check that no text from an agent reaches `input` without `internal/deliver/frame.go` or an explicit `hub send`
+- [ ] run `make check` and `make check-isolated` - must pass
+
+### Task 20: Update documentation
+
+**Files:**
+- Modify: `docs/raptorpack/developing.md`
+- Modify: `docs/raptorpack/design.md`
+
+**Depends on:** Task 19
+
+- [ ] `developing.md`: how to turn a delivery route on, and where a run's files are
+- [ ] correct the design where the code turned out different
