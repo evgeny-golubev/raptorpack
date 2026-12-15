@@ -137,8 +137,9 @@ beside you all day, or a second agent you hand tasks to.
 - **After a restart.** The rex-flow watcher keeps how each partner's agent
   resumes, and its conversation, on the run's record. When Rex starts again,
   it opens the partners of the earlier server again, minimized or docked as
-  before, with the same run ID and chat name. A partner whose conversation
-  wasn't known yet starts again with its task.
+  before, with the same run ID and chat name. The old pane, which Rex brings
+  back with only a shell in it, is closed unless something runs there. A
+  partner whose conversation wasn't known yet starts again with its task.
 - **Closed is closed.** A partner you stopped with `hub_stop`, or whose pane
   you closed while Rex kept running, doesn't come back.
 - A resumed partner runs with the agent's default model, not the `model=` it

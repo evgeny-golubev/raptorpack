@@ -2715,6 +2715,7 @@ REX_FLOW_STATE_DIR = nil
 	REX_FLOW_STATE_DIR = tmp .. "/flow-restore"
 	rex.exec({ "/bin/mkdir", "-p", restore_hub, REX_FLOW_STATE_DIR }, { timeout = 5 })
 	local now = os.time()
+	local idle_proc = { foreground = { argv0 = "-zsh", name = "zsh", pid = 9, cwd = "/a" } }
 	WS.save(REX_FLOW_STATE_DIR .. "/workspaces.json", { workspaces = { ["ws-r1"] = {
 		session_id = "old-s", session_label = "work", window_id = "old-w", label = "api", position = 1,
 		instance_id = "inst-0", counters = { claude = 1, codex = 2, pi = 1 },
@@ -2773,8 +2774,11 @@ REX_FLOW_STATE_DIR = nil
 
 	world = {
 		sessions = { { session_id = "s1", label = "work" } },
-		views = { s1 = { windows = { tab("w1", "api", { pane("b0"), pane("b1") }) } } },
-		procs = { b0 = shell_proc, b1 = claude_proc },
+		views = { s1 = { windows = { tab("w1", "api", { pane("b0"), pane("b1"), pane("old-p1", "Hub: codex · Fix p1"),
+			pane("old-p2", "Hub: codex · Fix p2"), pane("old-p4", "Hub: codex · Fix p4"), pane("old-p5", "Hub: pi · Broken") }) } } },
+		-- Rex brings the old panes back with a shell: idle, still starting, or in use.
+		procs = { b0 = shell_proc, b1 = claude_proc, ["old-p1"] = idle_proc, ["old-p4"] = { foreground = { argv0 = "vim", name = "vim", pid = 10 } },
+			["old-p5"] = idle_proc },
 		hub_dir = restore_hub,
 		fail_label = core.hub_label("pi", "Broken"),
 		on_new_layer = function(params)
@@ -2831,6 +2835,34 @@ REX_FLOW_STATE_DIR = nil
 	equal(table.concat({ move.block_id, move.anchor_block_id, move.direction, move.side, move.ratio }, " "),
 		r2.child_block_id .. " b1 horizontal before 0.3", "a docked one is docked again beside its opener, as before")
 	equal(r2.layer_state .. " " .. r2.parent_block_id .. " " .. r2.placement, "docked b1 docked", "and is docked")
+
+	local function closed_panes()
+		local ids = {}
+		for _, c in ipairs(calls_of("block.close")) do
+			ids[#ids + 1] = c.block_id
+		end
+		return table.concat(ids, " ")
+	end
+	equal(closed_panes(), "old-p1", "the old pane Rex brought back with an idle shell is closed; one in use or of a failed run stays")
+	local function look_again()
+		for i, t in ipairs(w.timers) do
+			if t.seconds == 1 then
+				table.remove(w.timers, i)
+				rex = w.rex
+				t.fn()
+				rex = real_rex
+				return
+			end
+		end
+		error("a pane whose shell is starting isn't looked at again", 0)
+	end
+	world.procs["old-p2"] = { foreground = { name = "login", pid = 11 } }
+	look_again()
+	equal(closed_panes(), "old-p1", "login isn't the shell yet")
+	world.procs["old-p2"] = idle_proc
+	local timers_left = #w.timers - 1
+	look_again()
+	equal(closed_panes() .. " " .. #w.timers, "old-p1 old-p2 " .. timers_left, "and closed once its shell is up")
 
 	equal(opened.p3, nil, "a partner the person closed isn't opened")
 	equal(restored("p3").status .. " " .. tostring(restored("p3").user_closed), "stopped true", "and is left as it was")

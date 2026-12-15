@@ -119,6 +119,25 @@ function R.anchor(view, window_id, opener)
 	return first
 end
 
+--- What to do with the pane Rex brought back for a partner's old pane, with
+--- only a shell in it: "close" it at its idle login shell, "wait" while the
+--- shell starts, or nil to leave it (gone, renamed or running something).
+function R.leftover(view, window_id, block_id, process)
+	for _, w in ipairs(view.windows or {}) do
+		for _, l in ipairs(w.window_id == window_id and w.layers or {}) do
+			for _, b in ipairs(l.blocks or {}) do
+				if b.block_id == block_id and (b.label or ""):sub(1, 5) == "Hub: " then
+					local fg = process and process.foreground
+					if not fg or fg.name == "login" then
+						return "wait"
+					end
+					return (fg.argv0 or ""):sub(1, 1) == "-" and "close" or nil
+				end
+			end
+		end
+	end
+end
+
 --- Opens `run` again in the window `o.window_id` of session `o.session_id`
 --- with the argv `o.command` (wrapper first), docked beside `o.anchor` when
 --- it was docked, else minimized. Returns the layer and block IDs and the

@@ -479,6 +479,24 @@ local function fail(run, why)
 	end
 end
 
+--- Closes the pane Rex brought back for a partner's old pane, looking again
+--- each second, up to `tries` times, while its shell starts.
+local function close_leftover(session_id, window_id, block_id, tries)
+	local view = view_of(session_id)
+	local where = { session_id = session_id, block_id = block_id }
+	local what = not view and "wait" or R.leftover(view, window_id, block_id, rex.block.call(terminal, "process", where))
+	if what == "close" then
+		local _, err = rex.call("block.close", where)
+		if err ~= nil then
+			log_failure("closing the old pane " .. block_id .. ": " .. tostring(err))
+		end
+	elseif what == "wait" and tries > 1 then
+		rex.after(1, function()
+			close_leftover(session_id, window_id, block_id, tries - 1)
+		end)
+	end
+end
+
 --- Opens a partner of an earlier server again in its tab, as the same run
 --- and member. Returns whether it joined the workspace.
 local function restore(run)
@@ -518,6 +536,7 @@ local function restore(run)
 	os.remove(core.exit_path(hub_dir, run.id))
 	run.status, run.instance_id, run.restored = "running", instance_id, os.time()
 	run.session_id, run.window_id, run.parent_block_id = ws.session_id, ws.window_id, opener or run.parent_block_id
+	local old_block = run.child_block_id
 	run.layer_id, run.child_block_id, run.layer_state = nil, nil, "minimized"
 	run.finished, run.exit_code, run.finish_seen, run.user_closed, run.error = nil, nil, nil, nil, nil
 	local saved, serr = core.save_run(hub_dir, run)
@@ -536,6 +555,9 @@ local function restore(run)
 	if not placed then
 		fail(run, err)
 		return false
+	end
+	if old_block then
+		close_leftover(ws.session_id, ws.window_id, old_block, 20)
 	end
 	if dock_err then
 		log_failure("docking partner " .. run.id .. " again: " .. dock_err)
