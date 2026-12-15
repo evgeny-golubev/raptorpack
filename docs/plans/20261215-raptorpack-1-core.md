@@ -83,12 +83,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2
 
-- [ ] `API` interface: `Call(ctx, method, payload, out)`, `Block(ctx, session, block, method, args, out)`, `Events()`, `State()`; typed errors with Rex's `code`
-- [ ] types for sessions, views, windows, layers, blocks, `process` and `program_status`, and events with both wrappings removed and their `seq` kept
-- [ ] `PaneState(records)`: blocked, then error, then the root record, else unknown, with `kind` and `msg`
-- [ ] `rextest.Server`: sessions, tabs, panes, `bootstrap`, `conflict` before attach, block methods, `title`, `format`, `server.status`, `client.list` and `client.perform`, pane ownership with `disown_block`, events with `seq`, dropped connections, and a record of every call; an empty `disown_block` list fails the test
-- [ ] write tests for decoding each event in the design, for `PaneState` with the cases in `agents/test.lua` and `rex-flow/test.lua`, and for the fake's attach rules
-- [ ] run `make check` - must pass
+- [x] `API` interface: `Call(ctx, method, payload, out)`, `Block(ctx, session, block, method, args, out)`, `Events()`, `State()`; typed errors with Rex's `code`
+- [x] types for sessions, views, windows, layers, blocks, `process` and `program_status`, and events with both wrappings removed and their `seq` kept
+- [x] `PaneState(records)`: blocked, then error, then the root record, else unknown, with `kind` and `msg`
+- [x] `rextest.Server`: sessions, tabs, panes, `bootstrap`, `conflict` before attach, block methods, `title`, `format`, `server.status`, `client.list` and `client.perform`, pane ownership with `disown_block`, events with `seq`, dropped connections, and a record of every call; an empty `disown_block` list fails the test
+- [x] write tests for decoding each event in the design, for `PaneState` with the cases in `agents/test.lua` and `rex-flow/test.lua`, and for the fake's attach rules
+- [x] run `make check` - must pass
 
 ### Task 4: Rex control client
 
