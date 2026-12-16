@@ -14,8 +14,9 @@ bin/raptorpack help
 ```
 
 The version is `2.0.0-dev` plus the commit. Uncommitted changes don't show in it.
-Hooks and `hook-test` refuse a daemon of another version, but two builds of the
-same commit look the same. So restart the daemon after every build.
+Hooks, panes, `sidecar` and `hook-test` refuse a daemon of another version, but two
+builds of the same commit look the same. So after every build, restart the daemon
+and open its panes again.
 
 `assets/` is embedded in the binary. After a change there, build again and run
 `setup --only <item>` again for the item that you changed.
@@ -48,13 +49,69 @@ For one package: `go test -race ./internal/daemon`.
 - `assets/rex/test.lua` replaces `rex` and everything that could start a program
   or write a file, before it calls the plugin's `setup`.
 
+## Golden files
+
+The rows of the Session tab are compared with `internal/session/testdata/`, at 40
+and 80 columns. The files have the text without colours. After a change that you
+want, write them again and read the diff before you commit:
+
+```sh
+go test ./internal/session -update
+git diff internal/session/testdata
+```
+
+For one test, add `-run '^TestName$'`. A file that no test uses any more stays, so
+delete it yourself.
+
+## Transcript fixtures
+
+Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
+`<case>.jsonl`, and what the parser must make of it, `<case>.json`. The
+[README](../../internal/transcript/testdata/README.md) there has the format.
+
+1. Write both files by hand. Never copy from a real transcript, and never take the
+   expected state from the parser's output.
+2. Keep the transcript near 3 KB. It is read again for a split at every byte, so a
+   long one is slow.
+3. Run `go test -run 'TestCases/<agent>/<case>' -v ./internal/transcript` and check
+   that the case ran.
+
+## Adding an agent
+
+`opencode` is a good example of every step: `git grep -il opencode internal`.
+
+1. **Detection:** the ID, `Name` and `Theme` in `internal/agent/agent.go`, the
+   program's file name in `kindOf` in `detect.go`, and the agent in `TestThemes`.
+2. **Sessions:** `internal/agent/<agent>.go` with an `Adapter`, which adds itself to
+   `adapters` in an `init`. Read databases with `queryDB`, and keep what is slow to
+   read in a `cache`. An agent without transcript files needs a copy of its messages
+   in JSONL, as `copies` writes it, and its folder in `findOwnFiles` in
+   `internal/setup/run.go`.
+3. **Transcripts:** `internal/transcript/<agent>.go` with a `Parser`, which adds
+   itself to `parsers` in an `init`. Without one the agent's files are read as
+   Claude's. Add the ID to the list in `TestCases`, and fixtures. Mask commands and
+   errors before they go into the `State`. `log` doesn't mask. A new kind of log
+   entry needs its icon in `logEntry` in `internal/session/log.go`.
+4. **Doctor:** the program in `doctorAgents` in `internal/setup/doctor.go`.
+5. **Tests:** the agent's variables in `cleared` in `internal/testenv/testenv.go`,
+   and a trial in `TestEveryAgent` in `internal/pane/e2e_test.go`, which goes from
+   the agent's files to the drawn pane.
+6. **Hooks,** if it has any: an item in `internal/setup/items.go`, its output in
+   `internal/hook/`, and its checks in [hook-checks.md](hook-checks.md).
+7. **Design:** "Finding agents" and the tables with one row per agent.
+
 ## Running a build beside 1.x
 
-Your Rex may run the 1.x Lua from another checkout. Give the build its own folder:
+Your Rex may run the 1.x Lua from another checkout. Give the build its own folder,
+and turn its own sidecars off before the daemon of this build starts. "Trying it
+beside 1.x" in the design says why. If the folder already has a `config.toml`, add
+the setting there by hand, since `printf` here writes the file anew.
 
 ```sh
 make build
 export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
+mkdir -p "$RAPTORPACK_HOME/config"
+printf '[sidecar]\nauto_show = false\n' > "$RAPTORPACK_HOME/config/config.toml"
 bin/raptorpack daemon
 ```
 
@@ -65,6 +122,9 @@ same `export`:
 bin/raptorpack status
 bin/raptorpack doctor
 ```
+
+To see the Session tab, open a split beside an agent, label it `raptorpack trial`,
+and run `bin/raptorpack pane session` there, again with the same `export`.
 
 The log is `~/.raptorpack-trial/state/raptorpack.log`, and the settings file is
 `~/.raptorpack-trial/config/config.toml`. Don't use a folder in `/tmp`: macOS deletes

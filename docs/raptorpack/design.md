@@ -28,13 +28,14 @@ One binary, `raptorpack`:
 | `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read`, `who` | Agents' conversation |
 | `hub run\|send\|read\|status\|toggle\|stop\|dock\|float` | Agents running other agents |
 | `dashboard [--tab\|--float]` | Opens or focuses the Dashboard |
-| `sidecar toggle\|auto-show` | Opens or closes the tab's sidecar |
+| `sidecar toggle [--session <id>] [--block <id>]` | Opens or closes the tab's sidecar |
+| `sidecar auto-show [on\|off]` | Says or changes whether sidecars open by themselves |
 | `plugin list\|enable\|disable\|install\|remove\|call` | Sidecar plugins |
 | `hook <agent> [<event>]`, `hook <agent> done <id>` | Called by the agents' own hooks, see Delivery |
 | `setup [--yes] [--dry-run] [--only <id>,…]`, `uninstall [--yes] [--purge]`, `update` | Installation |
 | `doctor`, `status`, `settings` | What is installed, what runs, and the settings |
 | `help`, `version` | The list of commands, and the version |
-| `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats |
+| `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents |
 | `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks |
 
 Commands that report something print text, or JSON with `--json`. A command that
@@ -112,8 +113,8 @@ the standard `flag` package.
 | Database | `~/.local/state/raptorpack/raptorpack.db` |
 | Hub answers | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit` |
 | Folds, answered questions, our open panes, sidecars the user closed | `~/.local/state/raptorpack/ui.json` |
-| Saved status line input | Where 1.x has it, since the crab pond reads it: `~/.claude/state/statusline/`, `~/.gemini/antigravity-cli/state/statusline/` |
-| OpenCode and Cursor messages, copied from their databases | `~/.local/state/raptorpack/transcripts/<agent>/` |
+| Saved status line input | Where 1.x has it, since the crab pond reads it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
+| OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
 | A plugin's own data | `~/.local/state/raptorpack/plugins/<name>/` |
 
 `RAPTORPACK_HOME=<dir>` moves raptorpack's own config and state to
@@ -124,18 +125,27 @@ files follow `$HOME` or the agent's own variable. A `RAPTORPACK_HOME` exported i
 a shell doesn't reach the Rex plugin, so the daemon that the plugin starts uses
 the normal folders.
 
-The state folder is 0700, and the socket, the lock and `installed.json` are 0600,
-as is a log that the daemon creates. The daemon doesn't start when its state
-folder is a link or belongs to another user.
+The state folder is 0700. The socket, the lock, `installed.json`, `ui.json` and the
+copied messages are 0600, as is a log that the daemon creates. The daemon doesn't
+start when its state folder is a link or belongs to another user.
 
 The daemon is the only writer of the state folder, except that the install
 commands write `installed.json`, `setup --import` writes while the daemon is
 stopped, the Rex plugin logs that it can't start the daemon, a Hub run's wrapper
 writes that run's output files, and a plugin writes its own folder.
 
-`config.toml` has `log.level` (`debug`, `info`, `warn` or `error`), and each stage
-adds the keys it uses. An unknown key or a wrong type is an error that names the
-key and its line.
+Each stage adds the keys it uses to `config.toml`:
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `log.level` | `debug`, `info`, `warn` or `error` | `info` |
+| `sidecar.auto_show` | `true` or `false`, see Sidecar | `true` |
+| `sidecar.width` | 10 to 90, in percent of the tab's width | 30 |
+
+An unknown key or a wrong type is an error that names the key and its line. The
+daemon reads the file again every 2 seconds. `sidecar auto-show on|off` changes
+only its own key. When it can't, such as in a broken or read-only file, it fails
+and the file stays as it is.
 
 ## Talking to Rex
 
@@ -278,14 +288,36 @@ Fields are only ever added, and unknown ones are ignored.
 | `hook_wait` | The same | The same, once a text comes; `replaced` when a newer wait took its place |
 | `hook_confirm` | `claim` | None |
 | `hook_test` | `block`, `text` | None |
+| `sidecar_toggle` | `tab_id`, `block_id` or `session_id`, and `started` | `shown` |
+| `sidecar_auto_show` | `on`, or nothing to only ask | `on` |
+| `session_follow` | | `folded`: the names of the folded boxes. From then on this client gets `session_snapshot` and `session_hidden` |
+| `session_pin` | `block` | None. Shows this agent whichever pane has the focus, until it leaves the tab. An empty `block` follows the focus again |
+| `session_fold` | `box`, `folded` | None. Saved, and the same in all sidecars |
 
 `hook_claim` and `hook_wait` are about the pane in the hello's `block`.
-`hook_confirm` needs no block, so another process can confirm.
+`hook_confirm` needs no block, so another process can confirm. `session_follow`
+and `session_pin` are about the hello's `block` and this connection, and a pin
+comes after `session_follow`.
 
-The event `status_changed` has no data: subscribe, call `status`, and call it again
-after each event. A hook call alone doesn't send it. Error codes are
-`unknown_method`, `bad_params`, `bad_result`, `stopping` and `no_agent`, which also
-comes while the daemon isn't connected to Rex.
+`sidecar_toggle` takes the tab by its ID, else by a pane in it, else the one that
+the session shows. `started` says that the caller started the daemon for this: a
+sidecar that the new daemon opened by itself then stays, or the toggle would hide
+it.
+
+| Event | Data | Goes to |
+| --- | --- | --- |
+| `status_changed` | None | Subscribers |
+| `folds_changed` | `folded` | Subscribers |
+| `session_snapshot` | All that the Session tab shows | The client that called `session_follow`, without a subscription |
+| `session_hidden` | `hidden`: whether the pane's tab is behind another one | The same. Until it comes, the tab is shown |
+
+For the status, subscribe, call `status`, and call it again after each event. A
+hook call alone doesn't send one. For the folds, subscribe before
+`session_follow`.
+
+Error codes are `unknown_method`, `bad_params`, `bad_result`, `stopping`, `failed`,
+whose message says why, and `no_agent`, which also comes while the daemon isn't
+connected to Rex.
 
 - The client compares the versions, and fails when they differ. `status`, `doctor`,
   `daemon stop` and `daemon --replace` send an empty version and accept any daemon.
@@ -293,18 +325,33 @@ comes while the daemon isn't connected to Rex.
 - Commands that need the daemon start it when it isn't running: `pane`,
   `dashboard`, `sidecar`, `plugin enable|disable|call`, the conversation and
   `hub` commands.
-  `status`, `hook`, `hook-test`, `doctor`, `setup`, `update`, `uninstall`,
-  `daemon stop`, `help` and `version` never do.
+  `status`, `hook`, `hook-test`, `statusline`, `doctor`, `setup`, `update`,
+  `uninstall`, `daemon stop`, `help` and `version` never do, and neither does a
+  pane that is open already.
 - A lock on `daemon.lock` keeps it to one; a second `daemon` exits 0.
   `daemon --replace` asks the old one to stop, then takes over. `daemon stop`
   waits until it has ended, and also succeeds when none runs. Both give up after
   5 seconds. Hub agents live in Rex panes, so they keep running.
 - A pane gets a whole new snapshot when something it shows changed, at most 5
-  times a second. The daemon builds data, and the pane builds rows from it at
-  its own width.
+  times a second, and at once when a turn ends. The daemon builds data, and the
+  pane builds rows from it at its own width. Clocks move in the pane, without a
+  snapshot.
 - Only the selected agent of each open sidecar has its transcript read in full.
   For the tab's other agents the adapter reads the session: title, model, context
   and whether it's working, which also fills in for an unknown Rex state.
+
+**How often it reads:**
+
+| What | When |
+| --- | --- |
+| The selected agent's transcript | Every 0.2 s while it works, else every second, at most 1 MiB at a time |
+| The session of each agent in the tab, and the selected one's branch and plan | Every 2 s. An adapter may keep what it read for up to 5 s, and Codex's usage limits for 30 s |
+| `ps`, for the selected agent's background tasks | Every 2 s while one is open, shared by all sidecars |
+| The selected agent's subagents | Every 2 s while it or one of them works or its transcript grows, else every 10 s |
+| The tabs of each session that has an agent, for opening and closing sidecars | Every 2 s, and after each change in Rex |
+
+All but the last is only read while the pane's tab is shown. The active tab of
+every Rex session counts as shown, also of one that you don't look at.
 
 ## Sidecar
 
@@ -312,6 +359,39 @@ One pane on the right of each tab that has an agent. Only the Session tab by
 default, and no tab bar until a plugin is on. Session keeps the 1.x boxes:
 header, MEMBERS, CHAT, the main box, ADVISOR, GATE, PLAN, AGENTS, PROCESSES,
 OPEN, Receipt and LOG, as `rex-sidecar/README.md` describes them at `v1.10.0`.
+
+**Opening and closing.** Only agents in a split count, not those in floats, in
+`Hub: …` panes or in our own and the crab pond's panes.
+
+- With `sidecar.auto_show`, a sidecar opens once the tab has an agent: on the right
+  of the whole tab, `sidecar.width` wide, and without taking the focus. A daemon
+  that starts does the same in the tabs that have an agent already.
+- A tab gets this one chance until its last agent has left. So turning the
+  setting on later opens nothing in a tab that has an agent.
+- It closes with the tab's last agent.
+- One that the user closed, by hand or with the toggle, stays closed until the tab
+  has no agent any more or the toggle opens it, also after a daemon restart. One
+  whose program failed counts as closed by the user.
+- The toggle works whatever the setting is, but only in a tab with such an agent.
+  Turning the setting off closes nothing.
+- A changed `sidecar.width` resizes the open ones. Until then a width that the user
+  dragged stays.
+- Only panes that `ui.json` lists for the running Rex Server are closed or resized.
+  Other `Sidecar: …` panes, such as those of 1.x, are left alone. After a restart of
+  Rex Server that list starts anew, so if Rex brings an old sidecar back, a second
+  one may open beside it. This isn't checked live yet.
+
+**Masking.** Credentials are shown as `•••` in commands and their descriptions and
+errors, tests, searches, URLs, permission checks and the questions in OPEN. Not
+masked are prompts, subagents' descriptions and replies, session titles, the texts
+of plans and tasks, and most file paths.
+
+Masking goes by names and shapes, so it misses a secret that has neither:
+
+- short options (`-ppw`, `-uuser:pw`), and names such as `pass`, `pin` and `sig`
+- a secret after a space only ("the password is x"), and later items of a list
+- encoded text (`token%3Dx`), logins without `://`, and most of a private key's text
+- unusual quoting, such as a space right after a quote that opens inside a value
 
 ## Plugins
 
@@ -541,6 +621,9 @@ that one list:
 | `hooks-agy` | The named hook `raptorpack` with `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json` |
 | `hooks-pi` | `extensions/raptorpack.ts` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent` |
 | `hooks-opencode` | `opencode/plugins/raptorpack.ts` in `$XDG_CONFIG_HOME` or `~/.config` |
+| `statusline-claude` | `statusLine` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
+| `statusline-agy` | `statusLine` in `~/.gemini/antigravity-cli/settings.json` |
+| `pi-status` | `extensions/rex-status.ts` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent`, which tells Rex and the sidecar Pi's session and state |
 
 | State | Means |
 | --- | --- |
@@ -557,6 +640,11 @@ that one list:
   it, or a long bracket with three or more `=`, which setup can't read. The agent
   is only looked at while nothing of the item is installed, and only for the chosen
   items. For an installed one `doctor` looks.
+- A status line item is also `unavailable` when the user has a status line of their
+  own. `setup` and `doctor` then show the one line to add to its script, so that the
+  sidecar gets its input too. When the user replaces ours, theirs stays.
+- `pi-status` is the file that 1.x users installed by hand. The same copy counts as
+  `current`, and `uninstall` leaves it.
 - A `return` after our block does no harm, but such a bracket counts anywhere in
   `init.lua`, also when the plugin is installed.
 - When an installed item becomes `unavailable`, `setup` says why and leaves it as it
@@ -616,10 +704,12 @@ that one list:
   it deletes a whole file, so `init.lua` never loads a missing `raptorpack.lua`.
 - `--purge` also deletes the settings and the state, but not while an item is still
   installed, also one that `installed.json` doesn't list, and never through a link.
-  It deletes only files that it knows by name and kind, and the two folders when
-  they are empty then. It names what stays. A stage that adds a file there adds its
-  name to `findOwnFiles` in `internal/setup/run.go`. A part of another install can stay, and
-  the message says which folders to delete by hand then.
+  It deletes only files that it knows by name and kind, and their folders when
+  they are empty then. It names what stays there. The status lines saved in the
+  agents' own folders stay too, since 1.x uses the same files. A stage that adds a
+  file to the settings or the state adds its name to `findOwnFiles` in
+  `internal/setup/run.go`. A part of another install can stay, and the message says
+  which folders to delete by hand then.
 - `doctor` changes nothing, and starts nothing but the agents' `--version`. Each
   problem it finds has its fix. It also says when something that is listed is gone,
   and when `$REX_CONFIG` or `$XDG_CONFIG_HOME` makes Rex read another `init.lua`
@@ -632,8 +722,9 @@ that one list:
 | What | Then |
 | --- | --- |
 | The daemon is down | Panes keep the last picture and say `reconnecting`. Hooks do nothing. Open asks are in SQLite |
+| The daemon has another version, as after an update | Open panes keep the last picture and name both versions. They have to be opened again |
 | Rex refuses the connection | Logged, shown in the panes and explained by `doctor`. Nothing is typed |
-| `config.toml` has an error | Logged with its line. The settings from before stay, or the defaults at the start |
+| `config.toml` has an error | Logged with its line. The settings from before stay, or the defaults at the start, so `sidecar.auto_show` is on then |
 | The Rex plugin can't start the daemon | One line in `raptorpack.log`. `doctor` says that the daemon isn't running |
 | An agent's files change format | Only that agent's boxes show an error |
 | An agent closes with an open ask | The asker is told. The request waits for its return until it expires |
@@ -670,10 +761,14 @@ The user's Rex runs the 1.x Lua from another checkout until stage 7. So until
 then:
 
 - Work only in the `raptorpack` worktree, on the `raptorpack` branch.
-- Run a build with its own `RAPTORPACK_HOME` and, from stage 2 on,
-  `sidecar.auto_show = false`, and open its pane by hand, labelled `raptorpack trial`. Not `Sidecar: …`:
-  the 1.x watcher closes or takes over a second pane with that label. Close the
-  trial pane afterwards, since rex-resume would save it.
+- Run a build with its own `RAPTORPACK_HOME`, and with `sidecar.auto_show = false` in
+  the trial's `config.toml` before its daemon starts. Otherwise the daemon opens a
+  `Sidecar: …` pane in every tab with an agent, beside the one of 1.x, and the 1.x
+  watcher closes it or takes it over. Write the file by hand: `sidecar auto-show off`
+  starts the daemon first, and turning the setting off later closes nothing.
+- Open the trial's pane by hand with `pane session`, labelled `raptorpack trial`, and
+  not with `sidecar toggle`, which uses the label `Sidecar: …`. Close it afterwards,
+  since rex-resume would save it.
 - In such a trial, install hooks with `setup --only hooks-<agent>` and never the
   item `rex-plugin`: Rex doesn't have the trial's `RAPTORPACK_HOME`, so the plugin
   would start a daemon with the normal folders. `doctor` and `uninstall` don't

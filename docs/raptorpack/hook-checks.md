@@ -42,9 +42,13 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
    make build
    export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
    export PATH="$PWD/bin:$PATH"
+   mkdir -p "$RAPTORPACK_HOME/config"
+   printf '[sidecar]\nauto_show = false\n' > "$RAPTORPACK_HOME/config/config.toml"
    raptorpack daemon
    ```
 
+   Without `auto_show = false` the daemon opens sidecars beside those of 1.x. If
+   the folder already has a `config.toml`, add the setting there by hand instead.
    The daemon stays in this pane. Ctrl-C stops it.
 2. Open a second pane in the same folder, for commands. Repeat both `export` lines.
 3. Run `raptorpack setup --only hooks-<agent>` there, read the changes and answer `y`.
