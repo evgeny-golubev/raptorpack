@@ -304,11 +304,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] the chat named with `--resume`, else the folder's newest, and chats that name it as parent, from `agents/cursor.lua`
-- [ ] copy its messages to `transcripts/cursor/` in the state folder when one changed; with blobs missing the last complete copy stays; a chat that was only guessed is never given to two panes
-- [ ] working or idle, as `agents/cursor.lua` tells it, and `ResumeArgv` (its `resume_argv`)
-- [ ] write tests with the Cursor cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
-- [ ] run `make check` - must pass
+- [x] the chat named with `--resume`, else the folder's newest, and chats that name it as parent, from `agents/cursor.lua`
+- [x] copy its messages to `transcripts/cursor/` in the state folder when one changed; with blobs missing the last complete copy stays; a chat that was only guessed is never given to two panes
+- [x] working or idle, as `agents/cursor.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [x] write tests with the Cursor cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [x] run `make check` - must pass
 
 ### Task 20: Drawing helpers
 
