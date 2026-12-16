@@ -50,10 +50,19 @@ func TestStatuslineInstallUpdateRemove(t *testing.T) {
 	}
 }
 
+// statuslineInline is the user's own status line with the line that we tell them
+// to add, all in settings.json.
+func statuslineInline(program string) string {
+	return `{"type": "command", "command": "input=$(cat); printf '%s' \"$input\" | '/opt/my tools/raptorpack' statusline ` +
+		program + ` >/dev/null; mine"}`
+}
+
 // The user's own status line stays, and what is shown works as a line of its script.
 func TestStatuslineOfTheUser(t *testing.T) {
 	for _, c := range statuslineCases {
-		for _, theirs := range []string{`{"type": "command", "command": "mine"}`, `"mine"`, `null`} {
+		for _, theirs := range []string{
+			`{"type": "command", "command": "mine"}`, `"mine"`, `null`, statuslineInline(c.program),
+		} {
 			t.Run(c.id+" "+theirs, func(t *testing.T) {
 				h := newItemHome(t)
 				doctorRex(t)
@@ -90,21 +99,36 @@ func TestStatuslineOfTheUser(t *testing.T) {
 
 func TestStatuslineReplacedByTheUser(t *testing.T) {
 	for _, c := range statuslineCases {
-		t.Run(c.id, func(t *testing.T) {
-			h := newItemHome(t)
-			doctorRex(t)
-			hookStub(t, c.program, "2.1.347", "0")
-			h.hookApply(c.id, hookBinary)
-			path := filepath.Join(h.Home, c.file)
-			const settings = `{"statusLine": {"type": "command", "command": "mine"}}`
-			editPut(t, path, settings, 0o644)
+		for name, theirs := range map[string]string{
+			"another": `{"type": "command", "command": "mine"}`,
+			"inline":  statuslineInline(c.program),
+			"a pipe into ours": `{"type": "command", "command": "'/bin/tee' /tmp/x | '/opt/my tools/raptorpack' statusline ` +
+				c.program + `"}`,
+		} {
+			t.Run(c.id+" "+name, func(t *testing.T) {
+				h := newItemHome(t)
+				doctorRex(t)
+				hookStub(t, c.program, "2.1.347", "0")
+				h.hookApply(c.id, hookBinary)
+				path := filepath.Join(h.Home, c.file)
+				settings := `{"statusLine": ` + theirs + `}`
+				editPut(t, path, settings, 0o644)
 
-			h.problems(h.doctor())
-			h.hookState(c.id, hookBinary, Unavailable, "has a status line of your own")
-			out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-			runWant(t, out, err, "Deleted raptorpack's settings and state.")
-			editWant(t, path, settings, 0o644)
-		})
+				h.problems(h.doctor())
+				h.hookState(c.id, hookBinary, Unavailable, "has a status line of your own")
+				out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+				runWant(t, out, err, "Deleted raptorpack's settings and state.")
+				editWant(t, path, settings, 0o644)
+			})
+		}
+	}
+}
+
+func TestStatuslineOfAMissingAgent(t *testing.T) {
+	for _, c := range statuslineCases {
+		h := newItemHome(t)
+		editPut(t, filepath.Join(h.Home, c.file), `{"statusLine": "mine"}`, 0o600)
+		h.hookState(c.id, hookBinary, Unavailable, c.program+" isn't installed")
 	}
 }
 

@@ -1,8 +1,10 @@
 package setup
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 )
 
 const statuslineKey = "statusLine"
@@ -34,7 +36,11 @@ func statusline(env Env, it Item, agent, variable, folder string) Item {
 	// State and Plan read the file again, and report the error.
 	if f, _ := ReadFile(env.Paths.Home, path); statuslineIsTheirs(f.Data, mark) {
 		it.changes = nil
+		missing := it.unavailable
 		it.unavailable = func() string {
+			if reason := missing(); reason != "" {
+				return reason
+			}
 			return fmt.Sprintf("%s has a status line of your own. Unless its script saves its input for the sidecar already, "+
 				`add this line to it, after the input was read into $input: printf '%%s' "$input" | %s >/dev/null`, path, command)
 		}
@@ -42,13 +48,22 @@ func statusline(env Env, it Item, agent, variable, folder string) Item {
 	return it
 }
 
+// statuslineIsTheirs also says so of a command that only calls ours among others,
+// as the user may put the line that we tell them to add into the settings.
 func statuslineIsTheirs(settings []byte, mark string) bool {
 	root, err := jsonParse(settings)
 	if err != nil {
 		return false
 	}
 	i := root.index(statuslineKey)
-	return i >= 0 && !jsonHolds(root.members[i].text(settings), mark)
+	if i < 0 {
+		return false
+	}
+	var now struct{ Command string }
+	_ = json.Unmarshal(root.members[i].text(settings), &now) // theirs when it has no command
+	folder, isOurs := strings.CutSuffix(now.Command, mark)
+	folder, quoted := strings.CutPrefix(folder, "'")
+	return !isOurs || !quoted || strings.Contains(strings.ReplaceAll(folder, `'\''`, ""), "'")
 }
 
 // statuslinesForget takes a status line of ours that the user replaced by
@@ -57,7 +72,10 @@ func statuslinesForget(home string, r *record) {
 	for path, rec := range r.Files {
 		for _, id := range []string{idClaudeStatusline, idAgyStatusline} {
 			was := rec.Items[id].Entries
-			if f, _ := ReadFile(home, path); len(was) == 0 || !statuslineIsTheirs(f.Data, was[0].Mark) {
+			if len(was) == 0 {
+				continue
+			}
+			if f, _ := ReadFile(home, path); !statuslineIsTheirs(f.Data, was[0].Mark) {
 				continue
 			}
 			delete(rec.Items, id)
