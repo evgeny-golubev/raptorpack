@@ -35,6 +35,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 1. Beside 1.x, as the design's "Trying it beside 1.x" says: own `RAPTORPACK_HOME`, `sidecar.auto_show = false`, a pane labelled `raptorpack trial`. Compare its Session tab with the 1.x one for a running Claude, Codex, agy, Pi and Cursor.
 2. Memory of the daemon and one pane after an hour, beside today's Lua processes (about 510 MB).
+3. Real sidecars, with 1.x's turned off and `sidecar.auto_show = true`: one opens beside an agent in a tab with one pane and in one with several, `sidecar.width` wide. A changed width resizes it. It closes with the last agent, and after the toggle. One closed by hand and then toggled on again comes once, also after Rex's undo.
 
 ## Tasks
 

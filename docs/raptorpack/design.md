@@ -38,9 +38,10 @@ One binary, `raptorpack`:
 | `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents |
 | `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks |
 
-Commands that report something print text, or JSON with `--json`. A command that
-fails exits 1, and one with wrong arguments 2. `status` exits 1 without a daemon,
-and `doctor` when something is broken. `hook` has its own rules, see Delivery.
+Commands that report something print text, or JSON with `--json`; `sidecar` prints
+one word. A command that fails exits 1, and one with wrong arguments 2. `status`
+exits 1 without a daemon, and `doctor` when something is broken. `hook` has its own
+rules, see Delivery, and `statusline` always exits 0.
 
 The Rex plugin is one Lua file that starts the daemon and registers palette
 actions and keys. An action may ask with `rex.ui.pick` and `rex.ui.input`, which
@@ -211,6 +212,10 @@ prints what Rex does:
 - `event_dropped` means that events were lost, so everything is read again.
 - `server.version` has the version as `rex_version`. Without this method the version
   stays unknown, and all else works.
+- `session.view` has the `layout` tree with its `split_id`s, and `session.new_split`
+  takes one of those as its `anchor_id`.
+- `block.close` closes one pane, and also ends one that Rex keeps for an undo.
+- A pane whose client has lost its connection can be disowned and sized like ours.
 
 Only `internal/rex` knows this protocol, since a Rex update may change it. If one
 breaks it, the same `rex.API` can be implemented over `rex api call` and
@@ -312,7 +317,7 @@ it.
 | `session_hidden` | `hidden`: whether the pane's tab is behind another one | The same. Until it comes, the tab is shown |
 
 For the status, subscribe, call `status`, and call it again after each event. A
-hook call alone doesn't send one. For the folds, subscribe before
+hook call or a pane's title alone doesn't send one. For the folds, subscribe before
 `session_follow`.
 
 Error codes are `unknown_method`, `bad_params`, `bad_result`, `stopping`, `failed`,
@@ -348,7 +353,7 @@ connected to Rex.
 | The session of each agent in the tab, and the selected one's branch and plan | Every 2 s. An adapter may keep what it read for up to 5 s, and Codex's usage limits for 30 s |
 | `ps`, for the selected agent's background tasks | Every 2 s while one is open, shared by all sidecars |
 | The selected agent's subagents | Every 2 s while it or one of them works or its transcript grows, else every 10 s |
-| The tabs of each session that has an agent, for opening and closing sidecars | Every 2 s, and after each change in Rex |
+| The tabs of each session that has an agent, for opening and closing sidecars | Every 2 s, and after each change in Rex except a pane's title |
 
 All but the last is only read while the pane's tab is shown. The active tab of
 every Rex session counts as shown, also of one that you don't look at.
@@ -359,6 +364,8 @@ One pane on the right of each tab that has an agent. Only the Session tab by
 default, and no tab bar until a plugin is on. Session keeps the 1.x boxes:
 header, MEMBERS, CHAT, the main box, ADVISOR, GATE, PLAN, AGENTS, PROCESSES,
 OPEN, Receipt and LOG, as `rex-sidecar/README.md` describes them at `v1.10.0`.
+OpenCode's sessions are read from version 2 only. Version 1 has the hooks but no
+Session.
 
 **Opening and closing.** Only agents in a split count, not those in floats, in
 `Hub: …` panes or in our own and the crab pond's panes.
@@ -369,6 +376,8 @@ OPEN, Receipt and LOG, as `rex-sidecar/README.md` describes them at `v1.10.0`.
 - A tab gets this one chance until its last agent has left. So turning the
   setting on later opens nothing in a tab that has an agent.
 - It closes with the tab's last agent.
+- When Rex's answer to opening one is lost, the daemon takes over the new pane with
+  the same label that runs its own binary. Until it knows, it opens no second one.
 - One that the user closed, by hand or with the toggle, stays closed until the tab
   has no agent any more or the toggle opens it, also after a daemon restart. One
   whose program failed counts as closed by the user.

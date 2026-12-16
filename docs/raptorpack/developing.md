@@ -69,8 +69,7 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
 `<case>.jsonl`, and what the parser must make of it, `<case>.json`. The
 [README](../../internal/transcript/testdata/README.md) there has the format.
 
-1. Write both files by hand. Never copy from a real transcript, and never take the
-   expected state from the parser's output.
+1. Write both files by hand, by the README's rules.
 2. Keep the transcript near 3 KB. It is read again for a split at every byte, so a
    long one is slow.
 3. Run `go test -run 'TestCases/<agent>/<case>' -v ./internal/transcript` and check
@@ -81,7 +80,9 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
 `opencode` is a good example of every step: `git grep -il opencode internal`.
 
 1. **Detection:** the ID, `Name` and `Theme` in `internal/agent/agent.go`, the
-   program's file name in `kindOf` in `detect.go`, and the agent in `TestThemes`.
+   program's file name in `kindOf` in `detect.go`, and the agent in both tests named
+   `TestThemes`: `internal/agent/files_test.go`, which also counts them, and
+   `internal/ui/ui_test.go`.
 2. **Sessions:** `internal/agent/<agent>.go` with an `Adapter`, which adds itself to
    `adapters` in an `init`. Read databases with `queryDB`, and keep what is slow to
    read in a `cache`. An agent without transcript files needs a copy of its messages
