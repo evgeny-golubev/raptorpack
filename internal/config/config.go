@@ -12,7 +12,8 @@ import (
 )
 
 type Config struct {
-	Log Log `toml:"log"`
+	Log     Log     `toml:"log"`
+	Sidecar Sidecar `toml:"sidecar"`
 }
 
 type Log struct {
@@ -38,24 +39,44 @@ func (l *Level) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// Load reads the settings at path. A missing file gives the defaults.
+type Sidecar struct {
+	AutoShow bool  `toml:"auto_show"` // in each tab where an agent starts
+	Width    Width `toml:"width"`
+}
+
+// Width is a percentage of the tab's width.
+type Width int
+
+func (w *Width) UnmarshalTOML(value any) error {
+	percent, ok := value.(int64)
+	if !ok || percent < 10 || percent > 90 {
+		return fmt.Errorf("must be a whole number from 10 to 90, not %v", value)
+	}
+	*w = Width(percent)
+	return nil
+}
+
+func defaults() Config { return Config{Sidecar: Sidecar{AutoShow: true, Width: 30}} }
+
+// Load reads the settings at path. A missing file gives the defaults, and so
+// does every error.
 func Load(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{}, nil
+		return defaults(), nil
 	}
 	if err != nil {
-		return Config{}, err
+		return defaults(), err
 	}
 	c, err := parse(string(data))
 	if err != nil {
-		return Config{}, fmt.Errorf("%s: %w", path, err)
+		return defaults(), fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil
 }
 
 func parse(data string) (Config, error) {
-	var c Config
+	c := defaults()
 	md, err := toml.Decode(data, &c)
 	if err != nil {
 		return Config{}, err

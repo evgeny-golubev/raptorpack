@@ -25,6 +25,35 @@ func TestMissingFile(t *testing.T) {
 	if c.Log.Level.Level != slog.LevelInfo {
 		t.Errorf("log.level is %v, want info", c.Log.Level)
 	}
+	if c.Sidecar != (Sidecar{AutoShow: true, Width: 30}) {
+		t.Errorf("sidecar is %+v", c.Sidecar)
+	}
+}
+
+func TestSidecar(t *testing.T) {
+	for text, want := range map[string]Sidecar{
+		"[sidecar]\n":                               {true, 30},
+		"[sidecar]\nauto_show = false\n":            {false, 30},
+		"sidecar.width = 45\n":                      {true, 45},
+		"sidecar = { auto_show = true, width = 10}": {true, 10},
+	} {
+		if c, err := load(t, text); err != nil || c.Sidecar != want {
+			t.Errorf("%q gives %+v, %v", text, c.Sidecar, err)
+		}
+	}
+}
+
+func TestSetRefusesABadWidth(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Set(path, "sidecar.width", 95); err == nil {
+		t.Error("no error")
+	}
+	if err := Set(path, "sidecar.width", 40); err != nil {
+		t.Error(err)
+	}
+	if c, err := Load(path); err != nil || c.Sidecar.Width != 40 {
+		t.Errorf("width %d, %v", c.Sidecar.Width, err)
+	}
 }
 
 func TestUnreadableFile(t *testing.T) {
@@ -66,6 +95,9 @@ func TestErrors(t *testing.T) {
 		{"number as level", "\n[log]\nlevel = 5\n", []string{"line 3 ", `"log.level"`, "debug, info, warn or error"}},
 		{"list as level", "\n[log]\nlevel = [\"debug\"]\n", []string{"line 3 ", `"log.level"`, "incompatible types"}},
 		{"unknown level", "\n[log]\nlevel = \"loud\"\n", []string{"line 3 ", `"log.level"`, `"loud"`}},
+		{"too wide", "\n[sidecar]\nwidth = 91\n", []string{"line 3 ", `"sidecar.width"`, "from 10 to 90", "91"}},
+		{"part of a percent", "\n[sidecar]\nwidth = 30.5\n", []string{"line 3 ", `"sidecar.width"`, "whole number"}},
+		{"word as a switch", "\n[sidecar]\nauto_show = \"no\"\n", []string{"line 3 ", `"sidecar.auto_show"`, "incompatible types"}},
 		{"string as table", "\nlog = \"debug\"\n", []string{"line 2 ", `"log"`, "expected table"}},
 		{"broken file", "[log]\nlevel = \n", []string{"line 2 "}},
 	} {
@@ -74,7 +106,7 @@ func TestErrors(t *testing.T) {
 			if err == nil {
 				t.Fatal("no error")
 			}
-			if c != (Config{}) {
+			if c != defaults() {
 				t.Errorf("settings %v came with the error", c)
 			}
 			for _, want := range append(tt.want, "config.toml: ") {
