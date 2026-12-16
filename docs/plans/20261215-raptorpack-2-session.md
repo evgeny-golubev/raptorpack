@@ -322,11 +322,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] `Row` is a list of spans with text, colour and click ID, so the pane finds clicks without a second layout
-- [ ] from `ui/init.lua`: widths, clipping, padding, short paths, boxes that fold, sections, bars, gradients, model names
-- [ ] the six agents' themes, from each adapter's `theme` in `agents/*.lua`
-- [ ] write tests with the cases of `ui/test.lua`, wide characters and emoji, and a width of 20
-- [ ] run `make check` - must pass
+- [x] `Row` is a list of spans with text, colour and click ID, so the pane finds clicks without a second layout
+- [x] from `ui/init.lua`: widths, clipping, padding, short paths, boxes that fold, sections, bars, gradients, model names
+- [x] the six agents' themes, from each adapter's `theme` in `agents/*.lua`
+- [x] write tests with the cases of `ui/test.lua`, wide characters and emoji, and a width of 20
+- [x] run `make check` - must pass
 
 ### Task 21: Session: snapshot, header and main box
 
