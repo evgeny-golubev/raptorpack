@@ -79,10 +79,10 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
 
 `opencode` is a good example of every step: `git grep -il opencode internal`.
 
-1. **Detection:** the ID, `Name` and `Theme` in `internal/agent/agent.go`, the
-   program's file name in `kindOf` in `detect.go`, and the agent in both tests named
-   `TestThemes`: `internal/agent/files_test.go`, which also counts them, and
-   `internal/ui/ui_test.go`.
+1. **Detection:** the ID and `Name` in `internal/agent/agent.go`, the program's file
+   name in `kindOf` in `detect.go`, its colours in `ThemeOf` in
+   `internal/ui/theme.go`, and the agent in `TestThemes` in `ui_test.go` beside it,
+   which also counts them.
 2. **Sessions:** `internal/agent/<agent>.go` with an `Adapter`, which adds itself to
    `adapters` in an `init`. Read databases with `queryDB`, and keep what is slow to
    read in a `cache`. An agent without transcript files needs a copy of its messages

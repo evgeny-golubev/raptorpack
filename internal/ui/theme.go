@@ -108,13 +108,29 @@ type Theme struct {
 	Ink                  Ink // the accent with the agent's gradient
 }
 
+// ThemeOf is the agent's theme, or Claude's for an unknown one.
 func ThemeOf(kind agent.Kind) Theme {
-	t := kind.Theme()
-	ink := Ink{Colour: Colour(t.Accent)}
-	for _, hex := range t.Gradient {
+	switch kind {
+	case agent.Codex:
+		return newTheme("#4B7BFF", "#93A8FF", "#60A5FA", "#3B82F6", "#6366F1")
+	case agent.Agy:
+		return newTheme("#4285F4", "#8AB4F8", "#4285F4", "#4285F4", "#EA4335", "#FBBC05", "#34A853")
+	case agent.Pi:
+		return newTheme("#E06C9F", "#EE9BC0", "#F472B6", "#E06C9F", "#F472B6", "#C084FC")
+	case agent.OpenCode:
+		return newTheme("#C9D1D9", "#E4E8EC", "#94A3B8", "#94A3B8", "#C9D1D9", "#E4E8EC")
+	case agent.Cursor:
+		return newTheme("#2DD4BF", "#99F6E4", "#14B8A6", "#0D9488", "#2DD4BF", "#99F6E4")
+	}
+	return newTheme("#D97757", "#E89A7F", "#6A9BCC", "#C96442", "#D97757", "#E89A7F")
+}
+
+func newTheme(accent, agent, clock Colour, gradient ...string) Theme {
+	ink := Ink{Colour: accent}
+	for _, hex := range gradient {
 		ink.Gradient = append(ink.Gradient, rgb(hex))
 	}
-	return Theme{Accent: Colour(t.Accent), Agent: Colour(t.Agent), Clock: Colour(t.Clock), Ink: ink}
+	return Theme{Accent: accent, Agent: agent, Clock: clock, Ink: ink}
 }
 
 func rgb(hex string) [3]float64 {

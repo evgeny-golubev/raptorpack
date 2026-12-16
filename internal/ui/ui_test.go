@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -123,15 +124,23 @@ func TestModelName(t *testing.T) {
 }
 
 func TestThemes(t *testing.T) {
+	colour := regexp.MustCompile(`^#[0-9A-F]{6}$`)
+	accents := map[Colour]bool{}
 	for _, kind := range []agent.Kind{agent.Claude, agent.Codex, agent.Agy, agent.Pi, agent.OpenCode, agent.Cursor} {
-		theme, source := ThemeOf(kind), kind.Theme()
-		equal(t, string(kind)+" accent", theme.Accent, Colour(source.Accent))
-		equal(t, string(kind)+" agent", theme.Agent, Colour(source.Agent))
-		equal(t, string(kind)+" clock", theme.Clock, Colour(source.Clock))
+		theme := ThemeOf(kind)
+		accents[theme.Accent] = true
+		for _, c := range []Colour{theme.Accent, theme.Agent, theme.Clock} {
+			equal(t, string(kind)+" colour "+string(c), colour.MatchString(string(c)), true)
+		}
 		equal(t, string(kind)+" ink", theme.Ink.Colour, theme.Accent)
-		equal(t, string(kind)+" start", theme.Ink.at(0, 40, 0), Colour(source.Gradient[0]))
-		equal(t, string(kind)+" end", theme.Ink.at(39, 40, 0), Colour(source.Gradient[len(source.Gradient)-1]))
+		equal(t, string(kind)+" gradient", len(theme.Ink.Gradient) >= 2 && !slices.Contains(theme.Ink.Gradient, rgb("")), true)
 	}
+	equal(t, "different accents", len(accents), 6)
+	equal(t, "an unknown agent", ThemeOf("other").Accent, ThemeOf(agent.Claude).Accent)
+
+	codex := ThemeOf(agent.Codex).Ink
+	equal(t, "the gradient's start", codex.at(0, 40, 0), "#3B82F6")
+	equal(t, "the gradient's end", codex.at(39, 40, 0), "#6366F1")
 }
 
 func TestGradient(t *testing.T) {
