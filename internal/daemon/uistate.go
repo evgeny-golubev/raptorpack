@@ -1,0 +1,142 @@
+package daemon
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"slices"
+	"sync"
+)
+
+// uiState is ui.json: what has to outlive the daemon. Panes and closed sidecars
+// belong to one Rex server, whose instance_id every call about them names. The
+// first change under another one forgets them. After a failed save the change
+// still counts, and the next one saves both.
+type uiState struct {
+	path string
+
+	mu   sync.Mutex
+	data uiData
+}
+
+type uiData struct {
+	Instance string            `json:"instance_id"`
+	Panes    map[string]uiPane `json:"panes"`           // ours, by block ID
+	Closed   []string          `json:"closed_sidecars"` // tabs where the user closed it
+	Folded   []string          `json:"folded"`          // sections
+}
+
+type uiPane struct {
+	Session string `json:"session_id"`
+	Tab     string `json:"tab_id"` // where it was opened
+	Label   string `json:"label"`
+}
+
+// loadUI always returns a usable state, an empty one with an error.
+func loadUI(path string) (*uiState, error) {
+	u := &uiState{path: path}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return u, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &u.data)
+	}
+	if err != nil {
+		u.data = uiData{}
+		return u, fmt.Errorf("%s not used: %w", path, err)
+	}
+	return u, nil
+}
+
+// panes are the ones we opened in this Rex server, by block ID.
+func (u *uiState) panes(instance string) map[string]uiPane {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.data.Instance != instance {
+		return nil
+	}
+	return maps.Clone(u.data.Panes)
+}
+
+func (u *uiState) addPane(instance, block string, p uiPane) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.follow(instance)
+	if u.data.Panes == nil {
+		u.data.Panes = map[string]uiPane{}
+	}
+	u.data.Panes[block] = p
+	return u.save()
+}
+
+func (u *uiState) removePane(instance, block string) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if _, ours := u.data.Panes[block]; !ours || u.data.Instance != instance {
+		return nil
+	}
+	delete(u.data.Panes, block)
+	return u.save()
+}
+
+// sidecarClosed tells whether the user closed the tab's sidecar.
+func (u *uiState) sidecarClosed(instance, tab string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.data.Instance == instance && slices.Contains(u.data.Closed, tab)
+}
+
+func (u *uiState) setSidecarClosed(instance, tab string, closed bool) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.follow(instance)
+	return u.set(&u.data.Closed, tab, closed)
+}
+
+func (u *uiState) folded() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.Clone(u.data.Folded)
+}
+
+func (u *uiState) setFolded(section string, folded bool) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.set(&u.data.Folded, section, folded)
+}
+
+func (u *uiState) follow(instance string) {
+	if u.data.Instance != instance {
+		u.data.Instance, u.data.Panes, u.data.Closed = instance, nil, nil
+	}
+}
+
+func (u *uiState) set(list *[]string, name string, on bool) error {
+	i := slices.Index(*list, name)
+	switch {
+	case on == (i >= 0):
+		return nil
+	case on:
+		*list = append(*list, name)
+	default:
+		*list = slices.Delete(*list, i, i+1)
+	}
+	return u.save()
+}
+
+// save can use one name for the new file, as only the daemon writes it.
+func (u *uiState) save() error {
+	data, err := json.MarshalIndent(u.data, "", "  ")
+	if err != nil {
+		return err
+	}
+	temp := u.path + ".tmp"
+	if err := os.WriteFile(temp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(temp, u.path)
+}

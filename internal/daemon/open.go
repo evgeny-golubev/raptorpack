@@ -1,0 +1,133 @@
+package daemon
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+)
+
+// opener opens every pane of ours.
+type opener struct {
+	rex    rex.API
+	log    *slog.Logger
+	ui     *uiState
+	binary string        // the running one
+	settle time.Duration // until Rex.app has evened out a new split
+	limit  time.Duration // of one call to Rex
+}
+
+// openPane is a pane that runs `raptorpack <args>`: a split to the right of
+// anchor, or without an anchor a float in the tab.
+type openPane struct {
+	instance string // Rex's
+	session  string
+	tab      string
+	label    string
+	folder   string
+	args     []string
+	focus    bool
+
+	anchor string  // a pane or a split
+	beside string  // the pane on the left whose share is set again
+	share  float64 // of what is on the left
+
+	bounds [4]float64 // of a float: x, y, width and height, as parts of the tab
+}
+
+func newOpener(api rex.API, log *slog.Logger, ui *uiState) (*opener, error) {
+	binary, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return &opener{
+		rex: api, log: log, ui: ui, binary: binary,
+		settle: 500 * time.Millisecond, limit: 5 * time.Second,
+	}, nil
+}
+
+// open returns the ID of the new pane. A split's share is set again after open
+// has returned, unless ctx ends first.
+func (o *opener) open(ctx context.Context, p openPane) (string, error) {
+	params := map[string]any{
+		"session_id": p.session,
+		"focus":      p.focus,
+		"layout": map[string]any{"block": map[string]any{
+			"flavor": "com.superlogical.terminal.shell",
+			"label":  p.label,
+			"options": map[string]any{
+				"command": openCommand(o.binary, os.Getenv("RAPTORPACK_HOME"), p.args),
+				"shell":   "none",
+				"cwd":     p.folder,
+			},
+		}},
+	}
+	method := "session.new_layer"
+	if p.anchor != "" {
+		method = "session.new_split"
+		params["anchor_id"], params["direction"], params["side"] = p.anchor, "horizontal", "after"
+		params["ratio"] = p.share
+	} else {
+		params["window_id"], params["bounds"] = p.tab, p.bounds
+	}
+	var opened struct {
+		BlockIDs []string `json:"block_ids"`
+	}
+	if err := o.call(ctx, method, params, &opened); err != nil {
+		return "", fmt.Errorf("open %q: %w", p.label, err)
+	}
+	// Disowning without an ID would give up every pane of the session.
+	if len(opened.BlockIDs) != 1 || opened.BlockIDs[0] == "" {
+		return "", fmt.Errorf("open %q: Rex named %d new panes instead of one", p.label, len(opened.BlockIDs))
+	}
+	block := opened.BlockIDs[0]
+
+	if err := o.ui.addPane(p.instance, block, uiPane{Session: p.session, Tab: p.tab, Label: p.label}); err != nil {
+		o.log.Warn("pane not recorded", "pane", block, "err", err)
+	}
+	// Rex.app sizes only panes that no other client owns.
+	disown := map[string]any{"session_id": p.session, "block_ids": []string{block}}
+	if err := o.call(ctx, "session.disown_block", disown, nil); err != nil {
+		o.log.Warn("pane not handed to Rex.app", "pane", block, "err", err)
+	}
+	if p.anchor != "" {
+		go func() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(o.settle):
+			}
+			if err := o.resize(ctx, p.session, p.beside, block, p.share); err != nil && ctx.Err() == nil {
+				o.log.Warn("pane not resized", "pane", block, "err", err)
+			}
+		}()
+	}
+	return block, nil
+}
+
+// resize gives the left one of two panes side by side its share of their width.
+func (o *opener) resize(ctx context.Context, session, left, right string, share float64) error {
+	return o.call(ctx, "session.resize_pane", map[string]any{
+		"session_id": session, "direction": "horizontal",
+		"before_block_id": left, "after_block_id": right, "ratio": share,
+	}, nil)
+}
+
+func (o *opener) call(ctx context.Context, method string, params, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, o.limit)
+	defer cancel()
+	_, err := o.rex.Call(ctx, method, params, out)
+	return err
+}
+
+// openCommand passes RAPTORPACK_HOME on, since Rex starts the pane and not we.
+func openCommand(binary, home string, args []string) []string {
+	var command []string
+	if home != "" {
+		command = []string{"/usr/bin/env", "RAPTORPACK_HOME=" + home}
+	}
+	return append(append(command, binary), args...)
+}

@@ -415,10 +415,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] the one helper under "Opening panes" in the design: split or float, disown exactly the new block, the running binary's path, `RAPTORPACK_HOME`, and the share again after 0.5 s
-- [ ] `ui.json` with our panes and their Rex `instance_id`, sidecars the user closed, and folds
-- [ ] write tests: the command line with and without `RAPTORPACK_HOME`, a path with spaces, a failed disown, and records of an earlier Rex server
-- [ ] run `make check` - must pass
+- [x] the one helper under "Opening panes" in the design: split or float, disown exactly the new block, the running binary's path, `RAPTORPACK_HOME`, and the share again after 0.5 s
+- [x] `ui.json` with our panes and their Rex `instance_id`, sidecars the user closed, and folds
+- [x] write tests: the command line with and without `RAPTORPACK_HOME`, a path with spaces, a failed disown, and records of an earlier Rex server
+- [x] run `make check` - must pass
 
 ### Task 28: Changing one setting
 
