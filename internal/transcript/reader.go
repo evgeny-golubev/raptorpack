@@ -35,6 +35,11 @@ func (r *Reader) Read() (left int64, err error) {
 	return r.file.read(func() { r.State = NewState(r.State.Parser) }, r.line)
 }
 
+// Percent is how much of the file has been read, after a Read without an error.
+func (r *Reader) Percent() int {
+	return int(100 * r.file.offset / max(1, r.file.info.Size()))
+}
+
 func (r *Reader) line(line []byte) {
 	r.State.record(stripColours(line))
 }

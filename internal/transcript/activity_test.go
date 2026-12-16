@@ -96,7 +96,7 @@ func TestBackgroundTasks(t *testing.T) {
 	}
 	running := func(now int64, ages ...int64) string {
 		var names []string
-		for _, task := range s.RunningTasks(now, ages) {
+		for _, task := range RunningTasks(s.TasksBG, now, ages) {
 			names = append(names, task.Name)
 		}
 		return strings.Join(names, ", ")

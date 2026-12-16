@@ -59,7 +59,7 @@ type cursorEdit struct {
 
 func (cursorParser) Record(s *State, line []byte) error {
 	var r cursorRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	if r.RexAt > 0 {
@@ -83,7 +83,7 @@ func (cursorParser) Record(s *State, line []byte) error {
 
 func (cursorParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 	var r cursorRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	parts := cursorParts(r.Content)
@@ -106,7 +106,7 @@ func (cursorParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 				in = ToolInput{Pattern: args.GlobPattern}
 			}
 			a.usedTool(part.ToolName, in.target())
-		case part.says():
+		case part.Type == "text" && hasText(part.Text):
 			a.Answer = trimAnswer(part.Text)
 		}
 	}
@@ -118,11 +118,11 @@ func (cursorParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 func cursorParts(content json.RawMessage) []cursorPart {
 	if bytes.HasPrefix(content, []byte(`"`)) {
 		part := cursorPart{Type: "text"}
-		_ = decode(content, &part.Text)
+		_ = Decode(content, &part.Text)
 		return []cursorPart{part}
 	}
 	var parts []cursorPart
-	_ = decode(content, &parts)
+	_ = Decode(content, &parts)
 	return parts
 }
 
@@ -136,17 +136,13 @@ func cursorText(parts []cursorPart) string {
 	return strings.Join(texts, "\n")
 }
 
-func (p cursorPart) says() bool {
-	return p.Type == "text" && strings.Trim(p.Text, space) != ""
-}
-
 func (p cursorPart) args() cursorArgs {
 	raw := p.Args
 	if !bytes.HasPrefix(raw, []byte("{")) {
 		raw = p.Input
 	}
 	var args cursorArgs
-	_ = decode(raw, &args)
+	_ = Decode(raw, &args)
 	return args
 }
 
@@ -186,7 +182,7 @@ func (s *State) cursorAssistant(parts []cursorPart, stamped bool) {
 	answered, called := false, false
 	for _, part := range parts {
 		switch {
-		case part.says():
+		case part.Type == "text" && hasText(part.Text):
 			s.reply(part.Text)
 			answered = true
 		case part.Type == "tool-call" && part.ToolCallID != "":
@@ -194,7 +190,7 @@ func (s *State) cursorAssistant(parts []cursorPart, stamped bool) {
 			called = true
 		}
 	}
-	if !answered || called || s.Turn.At == 0 || s.Turn.MS != nil {
+	if !answered || called || !s.Turn.Running() {
 		return
 	}
 	// An answer without calls ends the turn. Without a time of its own the turn's
@@ -242,21 +238,15 @@ func (s *State) cursorResult(part cursorPart) {
 			s.edited("Delete", path, nil, false).Deleted = true
 		}
 	case "Read":
-		if path != "" {
-			s.log("main", "read "+ShortPath(path, s.Root), "explore")
-		}
+		s.hasRead(path)
 	case "Grep", "Glob":
 		if pattern := cmp.Or(args.Pattern, args.GlobPattern); pattern != "" {
 			s.log("main", strings.ToLower(call.Name)+" "+Mask(pattern), "explore")
 		}
 	case "WebFetch", "Fetch":
-		if args.URL != "" {
-			s.log("main", shortURL(args.URL), "web")
-		}
+		s.visited(args.URL)
 	case "WebSearch":
-		if query := cmp.Or(args.Query, args.SearchTerm); query != "" {
-			s.log("main", Mask(query), "search")
-		}
+		s.searched(cmp.Or(args.Query, args.SearchTerm))
 	}
 }
 

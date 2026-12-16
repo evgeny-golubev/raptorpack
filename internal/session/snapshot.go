@@ -154,7 +154,7 @@ func (s *Snapshot) Fill(session *agent.Session, state *transcript.State) {
 	if state.Branch != "HEAD" {
 		s.Branch = state.Branch
 	}
-	s.Requests, s.WorkedMS = state.Requests, state.ClaudeMS
+	s.Requests, s.WorkedMS = state.Requests, state.WorkedMS
 	s.Context, s.Compactions = state.Context, state.Compactions
 	s.Window = cmp.Or(session.Status.Window, recorded.Window)
 	s.Limits = session.Status.Limits

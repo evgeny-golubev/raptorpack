@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -681,12 +680,5 @@ func TestFollowThroughRex(t *testing.T) {
 	eventually(t, "the tab is behind", func() bool { return !m.tab(side).active })
 	if tab := m.tab("unknown"); tab.id != "" || tab.active {
 		t.Errorf("an unknown pane has tab %+v", tab)
-	}
-}
-
-func TestFollowPrivacy(t *testing.T) {
-	err := brief("/Users/me/secret/1.jsonl", &fs.PathError{Op: "open", Path: "/Users/me/secret/1.jsonl", Err: fs.ErrPermission})
-	if got := err.Error(); got != "1.jsonl: permission denied" {
-		t.Errorf("got %q", got)
 	}
 }

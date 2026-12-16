@@ -3,7 +3,6 @@ package transcript
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,7 +41,7 @@ func TestCodexTurns(t *testing.T) {
 	equal(t, "another turn without a prompt", msText(s.Turn.MS), "none")
 	s.record([]byte(codexEventLine(30, `{"type":"turn_aborted","started_at":20,"completed_at":23}`)))
 	equal(t, "an interrupted turn", msText(s.Turn.MS), "3000")
-	equal(t, "the working time of both", s.ClaudeMS, 8000)
+	equal(t, "the working time of both", s.WorkedMS, 8000)
 	equal(t, "the log", logText(s), "main||› Go|\nmain||interrupted|")
 
 	s = codexState(prompt, codexEventLine(2, `{"type":"task_complete"}`))
@@ -150,7 +149,7 @@ func TestCodexOddRecords(t *testing.T) {
 			if err := json.Unmarshal([]byte(line), &record); err != nil {
 				t.Fatal(err)
 			}
-			codexChangeEach(record, func() {
+			oddValues(record, func() {
 				odd := caseJSON(record)
 				s, a, gate := NewState("codex"), NewAgent("t2", "codex"), newGate()
 				s.record(odd)
@@ -159,31 +158,6 @@ func TestCodexOddRecords(t *testing.T) {
 					t.Errorf("%s: %v", odd, err)
 				}
 			})
-		}
-	}
-}
-
-// codexChangeEach calls check with each value inside v gone or replaced in turn.
-func codexChangeEach(v any, check func()) {
-	odd := []any{nil, "x", "", -1, 1.5, 1e300, true, []any{}, []any{nil, 1, "x"}, map[string]any{}, map[string]any{"x": 1}}
-	switch v := v.(type) {
-	case map[string]any:
-		for key, value := range maps.Clone(v) {
-			delete(v, key)
-			check()
-			for _, v[key] = range odd {
-				check()
-			}
-			v[key] = value
-			codexChangeEach(value, check)
-		}
-	case []any:
-		for i, value := range v {
-			for _, v[i] = range odd {
-				check()
-			}
-			v[i] = value
-			codexChangeEach(value, check)
 		}
 	}
 }

@@ -83,9 +83,8 @@ func (s *State) PlanView(root string, running []*Agent, working bool, now int64)
 	if p == nil {
 		return nil
 	}
-	turnRuns := s.Turn.At != 0 && s.Turn.MS == nil
 	// The agent can work without a new turn: a task notice wakes Claude.
-	active := turnRuns && p.Last >= s.Turn.At || working && now-p.Last <= planRecent
+	active := s.Turn.Running() && p.Last >= s.Turn.At || working && now-p.Last <= planRecent
 	runningTasks := map[string]bool{}
 	for _, a := range running {
 		if a.Start < p.At-5 {

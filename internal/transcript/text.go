@@ -13,6 +13,8 @@ import (
 // Lua's %s. Go's \s lacks \v, and unicode.IsSpace has more.
 const space = " \t\n\v\f\r"
 
+func hasText(s string) bool { return strings.Trim(s, space) != "" }
+
 // firstLine is the first line that isn't blank, trimmed.
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimLeft(s, space), "\n")

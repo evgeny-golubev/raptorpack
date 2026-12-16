@@ -7,12 +7,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 func TestGatherGitAnswer(t *testing.T) {
@@ -253,5 +255,46 @@ func TestGatherCancelledProcesses(t *testing.T) {
 	}
 	if runs != 2 {
 		t.Errorf("%d runs", runs)
+	}
+}
+
+func TestShellAges(t *testing.T) {
+	const now = 100_000
+	running := map[int]agent.Process{
+		100: {Parent: 1, Started: now - 3600, Argv0: "/bin/zsh"},
+		200: {Parent: 100, Started: now - 600, Argv0: "/Applications/Claude"},
+		300: {Parent: 200, Started: now - 125, Argv0: "/bin/zsh"},
+		301: {Parent: 300, Started: now - 125, Argv0: "npm"},
+		302: {Parent: 301, Started: now - 124, Argv0: "sh"},
+		310: {Parent: 200, Started: now - 30, Argv0: "-bash"},
+		320: {Parent: 200, Started: now - 5, Argv0: "/opt/my tools/fish"},
+		330: {Parent: 200, Started: now - 120, Argv0: "caffeinate"},
+		400: {Parent: 1, Started: now - 300, Argv0: "/bin/zsh"},
+	}
+	ages := shellAges(200, running, now)
+	if !slices.Equal(ages, []int64{5, 30, 125}) {
+		t.Errorf("the agent's own shells: %v", ages)
+	}
+	if none := shellAges(301, nil, now); len(none) != 0 {
+		t.Errorf("without processes: %v", none)
+	}
+
+	tasks := map[string]transcript.BackgroundTask{}
+	for id, task := range map[string]transcript.BackgroundTask{
+		"dev":     {Name: "npm run dev", At: now - 127},
+		"watch":   {Name: "Watch the build", At: now - 31, Monitor: true, Expires: now + 60},
+		"expired": {Name: "Expired watch", At: now - 6, Monitor: true, Expires: now - 1},
+		"gone":    {Name: "ended while Claude restarted", At: now - 300},
+		"second":  {Name: "shares the shell of dev", At: now - 128},
+	} {
+		task.ID = id
+		tasks[id] = task
+	}
+	var names []string
+	for _, task := range transcript.RunningTasks(tasks, now, ages) {
+		names = append(names, task.Name)
+	}
+	if got := strings.Join(names, ", "); got != "Watch the build, npm run dev" {
+		t.Errorf("tasks with a shell of their own: %s", got)
 	}
 }

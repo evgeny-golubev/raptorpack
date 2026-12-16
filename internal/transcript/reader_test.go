@@ -32,7 +32,7 @@ type titleParser struct{}
 
 func (titleParser) Record(s *State, line []byte) error {
 	var r struct{ T string }
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	s.Title += r.T
@@ -41,7 +41,7 @@ func (titleParser) Record(s *State, line []byte) error {
 
 func (titleParser) RecordAgent(a *Agent, line []byte, gate *Gate) error {
 	var r struct{ T string }
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	a.Answer += r.T

@@ -2,7 +2,6 @@ package transcript
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -37,18 +36,18 @@ func TestAgyTurnGoesOn(t *testing.T) {
 	equal(t, "a reply ends the turn", msText(s.Turn.MS), "60000")
 	agyRecord(t, s, 70, `"type":"PLANNER_RESPONSE","tool_calls":[{"name":"run_command","args":{"CommandLine":"ls"}}]`)
 	equal(t, "a call goes on with it", msText(s.Turn.MS), "none")
-	equal(t, "the working time meanwhile", s.ClaudeMS, 0)
+	equal(t, "the working time meanwhile", s.WorkedMS, 0)
 	agyRecord(t, s, 80, `"type":"PLANNER_RESPONSE","content":"Nearly."`)
 	agyRecord(t, s, 90, `"type":"PLANNER_RESPONSE","content":"Built."`)
 	equal(t, "the turn's second end", msText(s.Turn.MS), "90000")
-	equal(t, "the working time, each second once", s.ClaudeMS, 90000)
+	equal(t, "the working time, each second once", s.WorkedMS, 90000)
 	equal(t, "the turn's last text", s.LastText.Text, "Built.")
 	equal(t, "the prompt's run", msText(s.Runs[0].MS), "90000")
 
 	agyRecord(t, s, 100, `"type":"USER_INPUT","content":"Thanks"`)
 	agyRecord(t, s, 100, `"type":"PLANNER_RESPONSE","tool_calls":[{"name":"ask_question","args":{"questions":["Ship it?",{"question":"When?"}]}}]`)
 	equal(t, "a question that ends the turn at once", msText(s.Turn.MS), "0")
-	equal(t, "the working time of both turns", s.ClaudeMS, 90000)
+	equal(t, "the working time of both turns", s.WorkedMS, 90000)
 	equal(t, "the questions", fmt.Sprint(s.Tools["7:1"].Input.Questions), "[{Ship it?} {When?}]")
 }
 
@@ -156,9 +155,10 @@ func TestAgyOddRecords(t *testing.T) {
 	for _, c := range cases {
 		lines := bytes.Split(bytes.TrimSpace(c.transcript), []byte("\n"))
 		for i, line := range lines {
-			agyVariants(caseValue(line), func(v any) {
+			record := []any{caseValue(line)} // in a list, to replace it whole too
+			oddValues(record, func() {
 				s, a, gate := NewState("agy"), NewAgent("sub", "agy"), newGate()
-				odd := caseJSON(v)
+				odd := caseJSON(record[0])
 				for j, other := range lines {
 					if j == i {
 						other = odd
@@ -173,27 +173,6 @@ func TestAgyOddRecords(t *testing.T) {
 				}
 				caseJSON(s)
 			})
-		}
-	}
-}
-
-// agyVariants calls use with v after each single change to a value in it.
-func agyVariants(v any, use func(any)) {
-	for _, odd := range []any{nil, true, "", "x", -1, json.Number("1e300"), json.Number("9223372036854775807"), []any{}, []any{nil, 7}, map[string]any{}} {
-		use(odd)
-	}
-	switch v := v.(type) {
-	case map[string]any:
-		for key, value := range v {
-			agyVariants(value, func(odd any) { v[key] = odd; use(v) })
-			delete(v, key)
-			use(v)
-			v[key] = value
-		}
-	case []any:
-		for i, value := range v {
-			agyVariants(value, func(odd any) { v[i] = odd; use(v) })
-			v[i] = value
 		}
 	}
 }

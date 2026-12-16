@@ -3,15 +3,15 @@ package daemon
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
@@ -67,11 +67,7 @@ func (v *view) open() {
 // is more and whether what is shown changed.
 func (v *view) read() (more, changed bool) {
 	before, seq := v.reader.State, v.reader.State.Seq
-	var left int64
-	size, err := fileSize(v.path)
-	if err == nil {
-		left, err = v.reader.Read()
-	}
+	left, err := v.reader.Read()
 	if v.reader.State != before { // rewritten
 		v.open()
 		return true, false
@@ -81,13 +77,13 @@ func (v *view) read() (more, changed bool) {
 	}
 	failed := v.err
 	if v.err = nil; err != nil {
-		v.err, left = brief(v.path, err), 0
+		v.err, left = files.Briefly(v.path, err), 0
 	}
 	switch {
 	case v.state == v.reader.State:
 		return left > 0, v.state.Seq != seq || (failed == nil) != (v.err == nil)
 	case left > 0:
-		percent := int(100 * max(0, size-left) / max(1, size))
+		percent := v.reader.Percent()
 		changed = v.state == nil && percent != v.percent
 		v.percent = percent
 		return true, changed
@@ -98,29 +94,8 @@ func (v *view) read() (more, changed bool) {
 	return false, true
 }
 
-// fileSize is of a regular file: a path from an agent's files could name a pipe,
-// and reading it would never end.
-func fileSize(path string) (int64, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return 0, err
-	}
-	if !info.Mode().IsRegular() {
-		return 0, errors.New("not a file")
-	}
-	return info.Size(), nil
-}
-
-// brief names only the file of a path, since the pane shows it.
-func brief(path string, err error) error {
-	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		err = failed.Err
-	}
-	return fmt.Errorf("%s: %w", filepath.Base(path), err)
-}
-
 func (v *view) turnRuns() bool {
-	return v.state != nil && v.state.Turn.At != 0 && v.state.Turn.MS == nil
+	return v.state != nil && v.state.Turn.Running()
 }
 
 type subagent struct {
@@ -203,12 +178,7 @@ func (v *view) readAgent() {
 		if a.reader == nil {
 			a.reader = transcript.NewAgentReader(path, a.Agent)
 		}
-		_, err := fileSize(path)
-		var left int64
-		if err == nil {
-			left, err = a.reader.Read(&v.state.Gate)
-		}
-		if err == nil && left > 0 {
+		if left, err := a.reader.Read(&v.state.Gate); err == nil && left > 0 {
 			return
 		}
 	}
@@ -258,10 +228,9 @@ func (v *view) openTasks() map[string]transcript.BackgroundTask {
 // run forever.
 func (v *view) matchTasks(pid int, running map[int]agent.Process) {
 	now := time.Now().Unix()
-	open := v.openTasks()
 	// Without the ended ones, which could take the shell of another task.
-	tasks := transcript.State{TasksBG: open}
-	v.processes = tasks.RunningTasks(now, sessiontab.ShellAges(pid, running, now))
+	open := v.openTasks()
+	v.processes = transcript.RunningTasks(open, now, shellAges(pid, running, now))
 	for _, task := range v.processes {
 		delete(open, task.ID)
 	}
@@ -270,6 +239,24 @@ func (v *view) matchTasks(pid int, running map[int]agent.Process) {
 			v.ended[id] = true
 		}
 	}
+}
+
+// shellAges are the ages in seconds of the shells that the agent with this PID
+// runs at now, newest first.
+func shellAges(pid int, running map[int]agent.Process, now int64) []int64 {
+	var ages []int64
+	for _, p := range running {
+		if p.Parent != pid {
+			continue
+		}
+		// Claude also starts caffeinate, which isn't one of its commands.
+		switch strings.TrimPrefix(filepath.Base(p.Argv0), "-") {
+		case "zsh", "bash", "sh", "fish":
+			ages = append(ages, now-p.Started)
+		}
+	}
+	slices.Sort(ages)
+	return ages
 }
 
 // liveProcesses leaves out what waits for a Hub agent, and what ended since the

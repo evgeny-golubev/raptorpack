@@ -63,7 +63,7 @@ type claudeID string
 func (id *claudeID) UnmarshalJSON(data []byte) error {
 	switch c := data[0]; {
 	case c == '"':
-		return decode(data, (*string)(id))
+		return Decode(data, (*string)(id))
 	case c == '-' || '0' <= c && c <= '9':
 		*id = claudeID(data)
 	}
@@ -76,10 +76,10 @@ type claudeMessage string
 
 func (m *claudeMessage) UnmarshalJSON(data []byte) error {
 	if data[0] == '"' {
-		return decode(data, (*string)(m))
+		return Decode(data, (*string)(m))
 	}
 	var object struct{ Reason, Content, Type string }
-	err := decode(data, &object)
+	err := Decode(data, &object)
 	*m = claudeMessage(cmp.Or(object.Reason, object.Content, object.Type))
 	return err
 }
@@ -89,10 +89,10 @@ type claudeResultText string
 
 func (t *claudeResultText) UnmarshalJSON(data []byte) error {
 	if data[0] == '"' {
-		return decode(data, (*string)(t))
+		return Decode(data, (*string)(t))
 	}
 	var items []struct{ Text string }
-	err := decode(data, &items)
+	err := Decode(data, &items)
 	var texts []string
 	for _, item := range items {
 		if item.Text != "" {
@@ -227,28 +227,24 @@ func (p claudeParser) toolDone(s *State, tool Tool, result claudeResult, text st
 		}
 	case "Read":
 		// Claude Code keeps long results in files that Claude reads again.
-		if in.FilePath != "" && !strings.Contains(in.FilePath, "/tool-results/") {
-			s.log("main", "read "+ShortPath(in.FilePath, s.Root), "explore")
+		if !strings.Contains(in.FilePath, "/tool-results/") {
+			s.hasRead(in.FilePath)
 		}
 	case "Grep", "Glob":
 		if what := cmp.Or(in.Pattern, in.Path); what != "" {
 			s.log("main", strings.ToLower(tool.Name)+" "+Mask(what), "explore")
 		}
 	case "WebSearch":
-		if args.Query != "" {
-			s.log("main", Mask(args.Query), "search")
-		}
+		s.searched(args.Query)
 	case "WebFetch":
-		if in.URL != "" {
-			s.log("main", shortURL(in.URL), "web")
-		}
+		s.visited(in.URL)
 	case "SendMessage":
 		p.messageSent(s, args)
 	default:
 		switch {
 		case !strings.HasPrefix(tool.Name, "mcp__"):
 		case strings.Contains(tool.Name, "navigate") && in.URL != "":
-			s.log("main", shortURL(in.URL), "web")
+			s.visited(in.URL)
 		default:
 			s.log("main", shortMCP(tool.Name, ""), "mcp")
 		}
@@ -368,7 +364,7 @@ func (claudeParser) RecordAgent(a *Agent, line []byte, gate *Gate) error {
 		return nil
 	}
 	var r claudeRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	at := epoch(r.Timestamp)
@@ -385,7 +381,7 @@ func (claudeParser) RecordAgent(a *Agent, line []byte, gate *Gate) error {
 				a.Calls[item.ID] = Tool{Name: item.Name, Input: item.Input.ToolInput}
 				a.usedTool(item.Name, item.Input.target())
 			case item.Type == "text":
-				if strings.Trim(item.Text, space) != "" {
+				if hasText(item.Text) {
 					a.Answer = trimAnswer(item.Text)
 				}
 			case item.asksAdvisor():

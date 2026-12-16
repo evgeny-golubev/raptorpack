@@ -13,7 +13,7 @@ type stepParser map[string]func(*State)
 
 func (p stepParser) Record(s *State, line []byte) error {
 	var r struct{ At, Do string }
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	s.At = r.At
@@ -25,7 +25,7 @@ func (p stepParser) Record(s *State, line []byte) error {
 
 func (p stepParser) RecordAgent(a *Agent, line []byte, gate *Gate) error {
 	var r struct{ At string }
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	a.seen(epoch(r.At))
@@ -74,11 +74,11 @@ func TestDecode(t *testing.T) {
 		A struct{ N int }
 		B string
 	}
-	if err := decode([]byte(`{"a":{"n":"x"},"b":"ok"}`), &r); err != nil || r.B != "ok" {
+	if err := Decode([]byte(`{"a":{"n":"x"},"b":"ok"}`), &r); err != nil || r.B != "ok" {
 		t.Errorf("a value of another type: got %+v, %v", r, err)
 	}
 	for _, line := range []string{``, `{"a":{"n":"x"},"b":`, `nope`} {
-		if decode([]byte(line), &r) == nil {
+		if Decode([]byte(line), &r) == nil {
 			t.Errorf("%q: got no error", line)
 		}
 	}

@@ -94,7 +94,7 @@ type opencodeState struct {
 
 func (opencodeParser) Record(s *State, line []byte) error {
 	var r opencodeRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	if at := r.Data.at(); at != 0 {
@@ -131,7 +131,7 @@ func (opencodeParser) Record(s *State, line []byte) error {
 
 func (opencodeParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 	var r opencodeRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	a.seen(r.Data.at())
@@ -150,7 +150,7 @@ func (opencodeParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 			a.usedTool(part.Name, ToolInput{
 				Command: in.Command, FilePath: in.FilePath, Path: in.Path, Pattern: in.Pattern, URL: in.URL, Description: in.Description,
 			}.target())
-		case part.hasText():
+		case part.Type == "text" && hasText(part.Text):
 			a.Answer = trimAnswer(part.Text)
 		}
 	}
@@ -169,10 +169,6 @@ func (d opencodeData) at() int64 {
 
 func (d opencodeData) context() int64 {
 	return d.Tokens.Input + d.Tokens.Cache.Read + d.Tokens.Cache.Write
-}
-
-func (p opencodePart) hasText() bool {
-	return p.Type == "text" && strings.Trim(p.Text, space) != ""
 }
 
 func opencodeMessage(s *State, r opencodeRecord) {
@@ -195,13 +191,13 @@ func opencodeMessage(s *State, r opencodeRecord) {
 		case part.Type == "tool":
 			ended = false
 			opencodeTool(s, part)
-		case part.hasText():
+		case part.Type == "text" && hasText(part.Text):
 			s.reply(part.Text)
 		}
 	}
 	if ms, ok := s.elapsed(); ok && ended && s.Turn.MS == nil {
 		s.Turn.MS = &ms
-		s.ClaudeMS += ms
+		s.WorkedMS += ms
 	}
 }
 
@@ -254,7 +250,7 @@ func opencodeTool(s *State, part opencodePart) {
 		}
 	case "read":
 		if target := cmp.Or(path, in.Pattern); target != "" {
-			s.log("main", "read "+ShortPath(s.absolute(target), s.Root), "explore")
+			s.hasRead(s.absolute(target))
 		}
 	case "grep", "glob":
 		if target := cmp.Or(path, in.Pattern); target != "" {
@@ -263,17 +259,12 @@ func opencodeTool(s *State, part opencodePart) {
 	case "execute":
 		s.log("main", "execute", "workflow")
 	case "webfetch":
-		if in.URL != "" {
-			s.log("main", shortURL(in.URL), "web")
-		}
+		s.visited(in.URL)
 	case "websearch":
-		if in.Query != "" {
-			s.log("main", Mask(in.Query), "search")
-		}
+		s.searched(in.Query)
 	}
 }
 
-// text is a tool's output.
 func (t opencodeState) text() string {
 	var texts []string
 	for _, c := range t.Content {

@@ -117,7 +117,7 @@ func (codexParser) Record(s *State, line []byte) error {
 		return nil
 	}
 	var r codexRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	s.At = cmp.Or(r.Timestamp, s.At)
@@ -189,7 +189,7 @@ func (s *State) codexTurnEnded(p *codexPayload) {
 		ms = (p.CompletedAt - p.StartedAt) * 1000
 	}
 	ms = max(0, ms)
-	s.ClaudeMS += ms
+	s.WorkedMS += ms
 	s.Turn.At = cmp.Or(s.Turn.At, s.now())
 	s.Turn.MS = &ms
 }
@@ -212,7 +212,7 @@ func (s *State) codexItem(item *codexItem) {
 	case "UserMessage":
 		s.addPrompt(item.text())
 	case "AgentMessage":
-		if text := item.text(); firstLine(text) != "" {
+		if text := item.text(); hasText(text) {
 			s.reply(text)
 		}
 	case "CommandExecution":
@@ -267,11 +267,11 @@ func (s *State) codexCommandRan(item *codexItem) {
 func (s *State) codexSearched(item *codexItem) {
 	switch {
 	case item.Action.Type == "openPage" && item.Action.URL != "":
-		s.log("main", shortURL(item.Action.URL), "web")
+		s.visited(item.Action.URL)
 	case urlScheme.MatchString(item.Query):
-		s.log("main", shortURL(item.Query), "web")
-	case item.Query != "":
-		s.log("main", Mask(item.Query), "search")
+		s.visited(item.Query)
+	default:
+		s.searched(item.Query)
 	}
 }
 
@@ -314,7 +314,7 @@ func (s *State) codexSubagent(item *codexItem) {
 
 func (codexParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 	var r codexRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	a.seen(epoch(r.Timestamp))
@@ -337,7 +337,7 @@ func (codexParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 func (a *Agent) codexItem(item *codexItem) {
 	switch item.Type {
 	case "AgentMessage":
-		if text := item.text(); firstLine(text) != "" {
+		if text := item.text(); hasText(text) {
 			a.Answer = trimAnswer(text)
 		}
 	case "CommandExecution":
@@ -388,7 +388,7 @@ func codexCommand(command any) string {
 // CodexLimits are the usage limits in a token_count line of a rollout.
 func CodexLimits(line []byte) []Limit {
 	var r codexRecord
-	if decode(line, &r) != nil || r.Payload.RateLimits == nil {
+	if Decode(line, &r) != nil || r.Payload.RateLimits == nil {
 		return nil
 	}
 	return r.Payload.RateLimits.limits()

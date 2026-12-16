@@ -71,7 +71,7 @@ type agyReplacement struct {
 
 func (p agyParser) Record(s *State, line []byte) error {
 	var step agyStep
-	if err := decode(line, &step); err != nil {
+	if err := Decode(line, &step); err != nil {
 		return err
 	}
 	s.At = cmp.Or(step.CreatedAt, s.At)
@@ -94,7 +94,7 @@ func (p agyParser) Record(s *State, line []byte) error {
 
 func (agyParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 	var step agyStep
-	if err := decode(line, &step); err != nil {
+	if err := Decode(line, &step); err != nil {
 		return err
 	}
 	a.seen(epoch(step.CreatedAt))
@@ -105,7 +105,7 @@ func (agyParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 	if context := step.context(); context > 0 {
 		a.Context = context
 	}
-	if step.hasText() {
+	if hasText(step.Content) {
 		a.Answer = trimAnswer(step.Content)
 	}
 	for _, call := range step.calls() {
@@ -130,10 +130,6 @@ func (step agyStep) context() int64 {
 	return step.InputTokens + step.CacheReadTokens
 }
 
-func (step agyStep) hasText() bool {
-	return strings.Trim(step.Content, space) != ""
-}
-
 func (step agyStep) failed() bool {
 	return step.Status == "ERROR" || step.Status == "FAILED"
 }
@@ -142,7 +138,7 @@ func (step agyStep) calls() []agyCall {
 	calls := make([]agyCall, len(step.ToolCalls))
 	for i, raw := range step.ToolCalls {
 		// Valid JSON already, and a value of another type leaves the call empty.
-		_ = decode(raw, &calls[i])
+		_ = Decode(raw, &calls[i])
 	}
 	return calls
 }
@@ -156,7 +152,7 @@ func (p agyParser) response(s *State, step agyStep) {
 	if context := step.context(); context > 0 {
 		s.Context = context
 	}
-	if step.hasText() {
+	if hasText(step.Content) {
 		s.reply(step.Content)
 	}
 
@@ -174,14 +170,14 @@ func (p agyParser) response(s *State, step agyStep) {
 	}
 }
 
-// agySetTurn sets the turn's length, or nil when it goes on, and keeps ClaudeMS
+// agySetTurn sets the turn's length, or nil when it goes on, and keeps WorkedMS
 // the sum of the ended turns.
 func agySetTurn(s *State, ms *int64) {
 	if s.Turn.MS != nil {
-		s.ClaudeMS -= *s.Turn.MS
+		s.WorkedMS -= *s.Turn.MS
 	}
 	if ms != nil {
-		s.ClaudeMS += *ms
+		s.WorkedMS += *ms
 	}
 	s.Turn.MS = ms
 	// Else endRun would keep the run's first end.
@@ -217,14 +213,10 @@ func (agyParser) call(s *State, call agyCall, id string) {
 		s.log("main", "Workflow → "+Mask(args.workflow()), "")
 		return
 	case "read_file":
-		if path := args.path(); path != "" {
-			s.log("main", "read "+ShortPath(path, s.Root), "explore")
-		}
+		s.hasRead(args.path())
 		return
 	case "search_web":
-		if args.Query != "" {
-			s.log("main", Mask(args.Query), "search")
-		}
+		s.searched(args.Query)
 		return
 	case "call_mcp_tool":
 		if args.ToolName != "" {

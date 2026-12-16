@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// claudeParser reads Claude Code's transcripts.
 type claudeParser struct{}
 
 func init() { parsers["claude"] = claudeParser{} }
@@ -81,12 +80,11 @@ func (i claudeItem) asksAdvisor() bool {
 func (c *claudeContent) UnmarshalJSON(data []byte) error {
 	if data[0] == '"' {
 		c.IsText = true
-		return decode(data, &c.Text)
+		return Decode(data, &c.Text)
 	}
-	return decode(data, &c.Items)
+	return Decode(data, &c.Items)
 }
 
-// text is all of the content's text.
 func (c claudeContent) text() string {
 	if c.IsText {
 		return c.Text
@@ -105,7 +103,7 @@ func (p claudeParser) Record(s *State, line []byte) error {
 		return nil
 	}
 	var r claudeRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	if r.IsSidechain {
@@ -178,7 +176,7 @@ func (p claudeParser) assistant(s *State, r *claudeRecord) {
 	for _, item := range r.Message.Content.Items {
 		switch {
 		case item.Type == "text":
-			if strings.Trim(item.Text, space) != "" {
+			if hasText(item.Text) {
 				s.reply(item.Text)
 				p.reviewPhase(s, item.Text)
 			}
@@ -217,7 +215,7 @@ func (claudeParser) turnDuration(s *State, ms *int64) {
 	if ms == nil || *ms < 0 {
 		return
 	}
-	s.ClaudeMS += *ms
+	s.WorkedMS += *ms
 	if s.Turn.At != 0 && (s.Turn.MS == nil || s.Turn.Final != "") {
 		s.Turn.MS = ms
 		s.Turn.Final = ""

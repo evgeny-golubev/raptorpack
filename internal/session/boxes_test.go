@@ -145,41 +145,6 @@ func TestAgentsTimes(t *testing.T) {
 	has(t, text, "····         │")
 }
 
-func TestShellAges(t *testing.T) {
-	const now = 100_000
-	running := map[int]agent.Process{
-		100: {Parent: 1, Started: now - 3600, Argv0: "/bin/zsh"},
-		200: {Parent: 100, Started: now - 600, Argv0: "/Applications/Claude"},
-		300: {Parent: 200, Started: now - 125, Argv0: "/bin/zsh"},
-		301: {Parent: 300, Started: now - 125, Argv0: "npm"},
-		302: {Parent: 301, Started: now - 124, Argv0: "sh"},
-		310: {Parent: 200, Started: now - 30, Argv0: "-bash"},
-		320: {Parent: 200, Started: now - 5, Argv0: "/opt/my tools/fish"},
-		330: {Parent: 200, Started: now - 120, Argv0: "caffeinate"},
-		400: {Parent: 1, Started: now - 300, Argv0: "/bin/zsh"},
-	}
-	ages := ShellAges(200, running, now)
-	equal(t, "only the agent's own shells", fmt.Sprint(ages), "[5 30 125]")
-	equal(t, "another process", len(ShellAges(301, map[int]agent.Process{}, now)), 0)
-
-	state := transcript.NewState("claude")
-	for id, task := range map[string]transcript.BackgroundTask{
-		"dev":     {Name: "npm run dev", At: now - 127},
-		"watch":   {Name: "Watch the build", At: now - 31, Monitor: true, Expires: now + 60},
-		"expired": {Name: "Expired watch", At: now - 6, Monitor: true, Expires: now - 1},
-		"gone":    {Name: "ended while Claude restarted", At: now - 300},
-		"second":  {Name: "shares the shell of dev", At: now - 128},
-	} {
-		task.ID = id
-		state.TasksBG[id] = task
-	}
-	var names []string
-	for _, task := range state.RunningTasks(now, ages) {
-		names = append(names, task.Name)
-	}
-	equal(t, "tasks with a shell of their own", strings.Join(names, ", "), "Watch the build, npm run dev")
-}
-
 func TestProcessesGolden(t *testing.T) {
 	s := Snapshot{Processes: []transcript.BackgroundTask{
 		{Name: "Watch the build", At: ago(31), Monitor: true},

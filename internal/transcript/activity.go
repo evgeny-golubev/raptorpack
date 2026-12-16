@@ -134,7 +134,7 @@ func (q *questionText) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	var object struct{ Question, Prompt, Header string }
-	err := decode(data, &object)
+	err := Decode(data, &object)
 	*q = questionText(cmp.Or(object.Question, object.Prompt, object.Header))
 	return err
 }
@@ -262,12 +262,12 @@ func (s *State) taskStarted(id, tool string, in ToolInput, timeoutMS int64, pers
 	s.TasksBG[id] = task
 }
 
-// RunningTasks are the background tasks that still run, newest first. Each needs
-// its own live shell of Claude's, of the ages in seconds, that started within 10
+// RunningTasks are the tasks of all that still run, newest first. Each needs its
+// own live shell of Claude's, of the ages in seconds, that started within 10
 // seconds of it: when Claude restarts, the transcript never gets a task's end.
-func (s *State) RunningTasks(now int64, shellAges []int64) []BackgroundTask {
+func RunningTasks(all map[string]BackgroundTask, now int64, shellAges []int64) []BackgroundTask {
 	var tasks []BackgroundTask
-	for _, task := range s.TasksBG {
+	for _, task := range all {
 		if task.At != 0 && (task.Expires == 0 || now <= task.Expires) {
 			tasks = append(tasks, task)
 		}

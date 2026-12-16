@@ -40,7 +40,7 @@ func TestOpenCodeTurnEnds(t *testing.T) {
 	equal(t, "neither reasoning nor a blank text is a reply", s.LastText.Text, "Let me look.")
 	s.record([]byte(strings.ReplaceAll(done, "17638296259", "17638296309")))
 	equal(t, "a turn ends once", msText(s.Turn.MS), "10000")
-	equal(t, "the working time", s.ClaudeMS, 10000)
+	equal(t, "the working time", s.WorkedMS, 10000)
 
 	s = openCodeRead(openCodePrompt, `{"type":"assistant","data":{"time":{"created":1,"completed":2}}}`)
 	equal(t, "a turn that ends without a real time", msText(s.Turn.MS), "0")
@@ -183,13 +183,12 @@ func TestOpenCodeOddRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	odd := []any{nil, true, "", "x", -1.5, 1e300, []any{}, []any{nil, "x", map[string]any{}}, map[string]any{}}
 	for line := range strings.Lines(string(transcript)) {
 		var record any
 		if err := json.Unmarshal([]byte(line), &record); err != nil {
 			t.Fatal(err)
 		}
-		check := func() {
+		oddValues(record, func() {
 			data := caseJSON(record)
 			s := openCodeRead(openCodeSession, openCodePrompt, openCodeQuestion, string(data), openCodePrompt)
 			if s.Broken != 0 || len(s.Prompts) == 0 {
@@ -200,34 +199,7 @@ func TestOpenCodeOddRecords(t *testing.T) {
 			if err := a.record(data, &gate); err != nil {
 				t.Errorf("%s: %v", data, err)
 			}
-		}
-		var walk func(v any)
-		walk = func(v any) {
-			switch v := v.(type) {
-			case map[string]any:
-				for _, key := range slices.Collect(maps.Keys(v)) {
-					value := v[key]
-					delete(v, key)
-					check()
-					for _, o := range odd {
-						v[key] = o
-						check()
-					}
-					v[key] = value
-					walk(value)
-				}
-			case []any:
-				for i, value := range v {
-					for _, o := range odd {
-						v[i] = o
-						check()
-					}
-					v[i] = value
-					walk(value)
-				}
-			}
-		}
-		walk(record)
+		})
 	}
 
 	s := openCodeRead(openCodePrompt, openCodeTools(`5`, `{"type":"tool","name":7,"state":"x"}`,

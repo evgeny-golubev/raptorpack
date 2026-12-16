@@ -29,9 +29,9 @@ func parserOf(agent string) Parser {
 	return parsers["claude"]
 }
 
-// decode is json.Unmarshal that leaves out a value of an unexpected type, where
+// Decode is json.Unmarshal that leaves out a value of an unexpected type, where
 // the rest of the record is still good.
-func decode(data []byte, v any) error {
+func Decode(data []byte, v any) error {
 	err := json.Unmarshal(data, v)
 	var wrongType *json.UnmarshalTypeError
 	if errors.As(err, &wrongType) {
@@ -60,7 +60,7 @@ type State struct {
 	Status      *Status `json:"status,omitempty"`
 	Requests    int     `json:"requests,omitempty"`
 	Compactions int     `json:"compactions,omitempty"`
-	ClaudeMS    int64   `json:"claude_ms,omitempty"` // any agent's working time
+	WorkedMS    int64   `json:"claude_ms,omitempty"`
 
 	Prompts       []Prompt `json:"prompts,omitempty"`
 	FirstPromptAt int64    `json:"first_prompt_at,omitempty"`
@@ -111,8 +111,7 @@ type Reply struct {
 	Seq  int    `json:"seq"`
 }
 
-// Turn is what the agent did since the latest prompt. With At and without MS it
-// still runs.
+// Turn is what the agent did since the latest prompt.
 type Turn struct {
 	At      int64                `json:"at,omitempty"`
 	Seq     int                  `json:"seq,omitempty"`
@@ -127,6 +126,8 @@ type Turn struct {
 
 	hunkBytes int // of all Files, up to hunkLimit
 }
+
+func (t Turn) Running() bool { return t.At != 0 && t.MS == nil }
 
 type FileEdit struct {
 	Hunks   []Hunk `json:"hunks,omitempty"`
@@ -294,7 +295,6 @@ func (s *State) addPrompt(text string) {
 	s.LastPrompt = s.Seq
 }
 
-// reply adds the agent's words.
 func (s *State) reply(text string) {
 	s.LastText = Reply{Text: text, Seq: s.Seq}
 }
@@ -341,6 +341,26 @@ func (s *State) absolute(path string) string {
 		return path
 	}
 	return s.Root + "/" + strings.TrimPrefix(path, "./")
+}
+
+// hasRead, searched and visited log what the agent looked at, unless it's empty.
+// Queries and URLs are masked, and paths aren't.
+func (s *State) hasRead(path string) {
+	if path != "" {
+		s.log("main", "read "+ShortPath(path, s.Root), "explore")
+	}
+}
+
+func (s *State) searched(query string) {
+	if query != "" {
+		s.log("main", Mask(query), "search")
+	}
+}
+
+func (s *State) visited(url string) {
+	if url != "" {
+		s.log("main", shortURL(url), "web")
+	}
 }
 
 func (s *State) compacted() {

@@ -64,7 +64,7 @@ func (c *piContent) UnmarshalJSON(data []byte) error {
 		*c = piContent{{Type: "text", Text: text}}
 		return nil
 	}
-	return decode(data, (*[]piPart)(c))
+	return Decode(data, (*[]piPart)(c))
 }
 
 func (c piContent) text() string {
@@ -79,7 +79,7 @@ func (c piContent) text() string {
 
 func (piParser) Record(s *State, line []byte) error {
 	var r piRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	s.At = cmp.Or(r.Timestamp, s.At)
@@ -136,7 +136,7 @@ func piAssistant(s *State, m piMessage) {
 	s.Context = cmp.Or(m.context(), s.Context)
 	for _, part := range m.Content {
 		switch {
-		case part.Type == "text" && strings.Trim(part.Text, space) != "":
+		case part.Type == "text" && hasText(part.Text):
 			s.reply(part.Text)
 		case part.Type == "toolCall" && part.ID != "":
 			piToolCall(s, part)
@@ -147,7 +147,7 @@ func piAssistant(s *State, m piMessage) {
 	}
 	if ms, ok := s.elapsed(); ok {
 		s.Turn.MS = &ms
-		s.ClaudeMS += ms
+		s.WorkedMS += ms
 	}
 }
 
@@ -206,7 +206,7 @@ func piToolResult(s *State, m piMessage) {
 	case "write":
 		s.edited("Write", path, createdHunks(args), true)
 	case "read":
-		s.log("main", "read "+ShortPath(path, s.Root), "explore")
+		s.hasRead(path)
 	}
 }
 
@@ -263,7 +263,7 @@ func piDiffHunks(diff string) []Hunk {
 
 func (piParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 	var r piRecord
-	if err := decode(line, &r); err != nil {
+	if err := Decode(line, &r); err != nil {
 		return err
 	}
 	a.seen(epoch(r.Timestamp))
@@ -278,7 +278,7 @@ func (piParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 		switch {
 		case part.Type == "toolCall":
 			a.usedTool(part.Name, part.Arguments.target())
-		case part.Type == "text" && strings.Trim(part.Text, space) != "":
+		case part.Type == "text" && hasText(part.Text):
 			a.Answer = trimAnswer(part.Text)
 		}
 	}

@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"math"
-	"path"
 	"slices"
 	"strings"
 
-	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -136,25 +134,6 @@ func agentsDetail(a *transcript.Agent, colour ui.Colour, n int) []ui.Row {
 	return append(out, wrap(a.Answer, n, plain("  "), plain("  "), ui.Style{Dim: true}, 2)...)
 }
 
-// ShellAges are the ages in seconds of the shells that the agent with this PID
-// runs at now, newest first, for State.RunningTasks.
-func ShellAges(pid int, running map[int]agent.Process, now int64) []int64 {
-	var ages []int64
-	for _, p := range running {
-		if p.Parent != pid {
-			continue
-		}
-		// Claude also starts caffeinate, which isn't one of its commands.
-		switch strings.TrimPrefix(path.Base(p.Argv0), "-") {
-		case "zsh", "bash", "sh", "fish":
-			ages = append(ages, now-p.Started)
-		}
-	}
-	slices.Sort(ages)
-	return ages
-}
-
-// processesBox has the background tasks that run.
 func processesBox(s *Snapshot, v view) []ui.Row {
 	if len(s.Processes) == 0 {
 		return nil

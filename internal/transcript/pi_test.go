@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strings"
 	"testing"
 )
@@ -41,7 +40,7 @@ func TestPiTurn(t *testing.T) {
 	s.record([]byte(piMessageAt(20, `{"role":"assistant","stopReason":"stop","content":[]}`)))
 	equal(t, "an ended turn", msText(s.Turn.MS), "9000")
 	equal(t, "its run", msText(s.Runs[0].MS), "9000")
-	equal(t, "working time", s.ClaudeMS, 9000)
+	equal(t, "working time", s.WorkedMS, 9000)
 
 	s.record([]byte(piMessageAt(30, `{"role":"user","content":"Again"}`)))
 	s.record([]byte(piMessageAt(30, `{"role":"assistant","stopReason":"stop","content":[]}`)))
@@ -171,30 +170,6 @@ func TestPiSubagent(t *testing.T) {
 	}
 }
 
-// piVariants calls try after each change of one value inside v.
-func piVariants(v any, try func()) {
-	change := func(value any, set func(any)) {
-		for _, other := range []any{nil, "", "x", -1, 1.5, 1e300, true, []any{}, []any{nil, 1, "x"}, map[string]any{}} {
-			set(other)
-			try()
-		}
-		set(value)
-		piVariants(value, try)
-	}
-	switch v := v.(type) {
-	case map[string]any:
-		for key, value := range maps.Clone(v) {
-			delete(v, key)
-			try()
-			change(value, func(other any) { v[key] = other })
-		}
-	case []any:
-		for i, value := range v {
-			change(value, func(other any) { v[i] = other })
-		}
-	}
-}
-
 func TestPiDamagedRecords(t *testing.T) {
 	cases, err := loadCases("testdata/pi")
 	if err != nil {
@@ -205,7 +180,7 @@ func TestPiDamagedRecords(t *testing.T) {
 		for line := range bytes.Lines(c.transcript) {
 			records = append(records, caseValue(line))
 		}
-		piVariants(records, func() {
+		oddValues(records, func() {
 			s, a, gate := NewState("pi"), NewAgent("sub", "pi"), newGate()
 			for _, r := range records {
 				line := caseJSON(r)
