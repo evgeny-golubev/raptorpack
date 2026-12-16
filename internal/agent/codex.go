@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -22,8 +19,8 @@ const (
 	codexTTL       = 5 * time.Second
 	codexLimitsTTL = 30 * time.Second
 	codexTail      = 256 << 10
-	// A subagent whose thread moved this recently is running.
-	codexRunningWindow = 5 * time.Minute
+	// A thread may seem this many seconds older than the program that created it.
+	codexStartSlack = 5
 )
 
 func init() {
@@ -49,14 +46,14 @@ type codexAdapter struct {
 // codexKey has the thread's name and not the title, whose spinner moves while
 // Codex works.
 type codexKey struct {
-	Identity
-	folder, name string
-	cut          bool
+	paneKey
+	name string
+	cut  bool
 }
 
 func (c *codexAdapter) Session(ctx context.Context, p Pane) (*Session, error) {
 	name, cut := codexTitleName(p.Title)
-	found, err := c.sessions.get(codexKey{p.Identity, p.Folder, name, cut}, func() (*Session, error) {
+	found, err := c.sessions.get(codexKey{paneKey{p.Identity, p.Folder}, name, cut}, func() (*Session, error) {
 		return c.read(ctx, p, name, cut)
 	})
 	if err != nil || found == nil {
@@ -76,7 +73,7 @@ func (c *codexAdapter) read(ctx context.Context, p Pane, name string, cut bool) 
 	if err != nil || thread == nil {
 		return nil, err
 	}
-	if !validID(thread.text("id")) {
+	if !ValidID(thread.text("id")) {
 		return nil, fmt.Errorf("%.40q isn't a thread's ID", thread.text("id"))
 	}
 	limits, _ := c.limits.get(db, func() ([]transcript.Limit, error) { return codexLatestLimits(ctx, db) })
@@ -98,12 +95,9 @@ var codexDBName = regexp.MustCompile(`^state_(\d+)\.sqlite$`)
 // db is the state database with the highest number, or empty without one.
 func (c *codexAdapter) db() (string, error) {
 	home := envPath("CODEX_HOME", filepath.Join(c.host.paths.Home, ".codex"))
-	entries, err := os.ReadDir(home)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
+	entries, err := readDir(home)
 	if err != nil {
-		return "", briefly(home, err)
+		return "", err
 	}
 	newest, path := -1, ""
 	for _, e := range entries {
@@ -191,7 +185,7 @@ func (c *codexAdapter) findThread(ctx context.Context, db string, p Pane, name s
 	}
 	// Two threads could be this pane's or another's that started in the same
 	// folder; no guess then, until Codex names the thread.
-	rows, err := queryDB(ctx, db, codexThreads+"cwd = ? and created_at >= ? limit 2", p.Folder, p.Started-5)
+	rows, err := queryDB(ctx, db, codexThreads+"cwd = ? and created_at >= ? limit 2", p.Folder, p.Started-codexStartSlack)
 	if err != nil || len(rows) != 1 {
 		return nil, err
 	}
@@ -237,37 +231,32 @@ func codexLimits(text []byte) []transcript.Limit {
 	return transcript.CodexLimits(line)
 }
 
-// Subagents are the threads this one spawned. Codex leaves their spawn edges
-// open, so one runs while its thread keeps changing; only the parent's rollout
-// says when it finished.
+// Subagents are the threads this one spawned. None is marked as finished: Codex
+// leaves their spawn edges open, and only the parent's rollout says when one is.
 func (c *codexAdapter) Subagents(ctx context.Context, s *Session, _ map[string]bool) ([]Subagent, error) {
 	return c.subagents.get(s.ID, func() ([]Subagent, error) {
 		db, err := c.db()
 		if err != nil || db == "" {
 			return nil, err
 		}
-		rows, err := queryDB(ctx, db, `select t.id, t.rollout_path, t.agent_path, t.agent_nickname, t.agent_role, t.model,
-			t.created_at, t.updated_at from thread_spawn_edges e join threads t on t.id = e.child_thread_id
+		rows, err := queryDB(ctx, db, `select t.id, t.rollout_path, t.agent_path, t.agent_nickname, t.agent_role
+			from thread_spawn_edges e join threads t on t.id = e.child_thread_id
 			where e.parent_thread_id = ? order by t.created_at`, s.ID)
 		if err != nil {
 			return nil, err
 		}
 		var all []Subagent
 		for _, r := range rows {
-			if !validID(r.text("id")) {
+			if !ValidID(r.text("id")) {
 				continue
 			}
-			path, nickname, updated := r.text("agent_path"), r.text("agent_nickname"), r.number("updated_at")
+			path, nickname := r.text("agent_path"), r.text("agent_nickname")
 			task := strings.ReplaceAll(path[strings.LastIndex(path, "/")+1:], "_", " ")
 			all = append(all, Subagent{
 				ID:          r.text("id"),
 				Transcript:  r.text("rollout_path"),
 				Type:        cmp.Or(r.text("agent_role"), nickname),
 				Description: cmp.Or(task, nickname),
-				Model:       r.text("model"),
-				Started:     r.number("created_at"),
-				Updated:     updated,
-				Running:     time.Now().Unix()-updated <= int64(codexRunningWindow/time.Second),
 			})
 		}
 		return all, nil
@@ -275,7 +264,7 @@ func (c *codexAdapter) Subagents(ctx context.Context, s *Session, _ map[string]b
 }
 
 func (c *codexAdapter) ResumeArgv(s *Session) []string {
-	if !validID(s.ID) {
+	if !ValidID(s.ID) {
 		return nil
 	}
 	return []string{"codex", "resume", s.ID}

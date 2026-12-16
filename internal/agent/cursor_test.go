@@ -401,8 +401,8 @@ func TestCursorSubagents(t *testing.T) {
 	p := e.pane(98, "/src/sub", 60, "")
 	e.wantChat("a subagent's chat isn't a pane's", p, "parent")
 	want := []Subagent{
-		{ID: "child", Transcript: e.copies.path("child"), Type: "generalPurpose", Description: "Check hub", Started: e.now - 10, Running: true},
-		{ID: "a-later-child", Transcript: e.copies.path("a-later-child"), Started: e.now - 5, Running: true},
+		{ID: "child", Transcript: e.copies.path("child"), Type: "generalPurpose", Description: "Check hub"},
+		{ID: "a-later-child", Transcript: e.copies.path("a-later-child")},
 	}
 	if got := e.children(e.get(p)); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -411,7 +411,7 @@ func TestCursorSubagents(t *testing.T) {
 		t.Errorf("a subagent's copy: %s", got)
 	}
 	parent.add(`{"role":"tool","content":[{"type":"tool-result","toolCallId":"t1","toolName":"Task","result":"ok"}]}`)
-	if got := e.children(e.get(p)); !got[0].Finished || got[0].Running || got[1].Finished {
+	if got := e.children(e.get(p)); !got[0].Finished || got[1].Finished {
 		t.Errorf("once the parent has the result: %+v", got)
 	}
 

@@ -17,13 +17,14 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/files"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 const (
-	cursorTTL = 3 * time.Second
-	// A chat may seem this many seconds older than the program that created it.
-	cursorStartSlack = 2
-	cursorSpace      = " \t\n\v\f\r"
+	cursorTTL   = 3 * time.Second
+	cursorSpace = " \t\n\v\f\r"
 )
 
 func init() {
@@ -33,7 +34,7 @@ func init() {
 			copies:    copies{folder: h.paths.Transcripts(string(Cursor))},
 			copied:    map[string]string{},
 			holds:     map[int]cursorHold{},
-			sessions:  cache[cursorPane, *Session]{ttl: cursorTTL},
+			sessions:  cache[paneKey, *Session]{ttl: cursorTTL},
 			subagents: cache[cursorParent, []Subagent]{ttl: cursorTTL},
 		}
 	}
@@ -47,13 +48,8 @@ type cursorAdapter struct {
 	copies    copies
 	copied    map[string]string // the root blob each chat was last copied at
 	holds     map[int]cursorHold
-	sessions  cache[cursorPane, *Session]
+	sessions  cache[paneKey, *Session]
 	subagents cache[cursorParent, []Subagent]
-}
-
-type cursorPane struct {
-	Identity
-	folder string
 }
 
 type cursorParent struct {
@@ -111,7 +107,7 @@ func (c *cursorAdapter) Session(ctx context.Context, p Pane) (*Session, error) {
 	if p.Folder == "" {
 		return nil, nil
 	}
-	return c.sessions.get(cursorPane{p.Identity, p.Folder}, func() (*Session, error) { return c.read(ctx, p) })
+	return c.sessions.get(paneKey{p.Identity, p.Folder}, func() (*Session, error) { return c.read(ctx, p) })
 }
 
 func (c *cursorAdapter) read(ctx context.Context, p Pane) (*Session, error) {
@@ -143,7 +139,7 @@ var cursorResume = regexp.MustCompile(`\s--resume[= ]+([A-Za-z0-9][A-Za-z0-9-]*)
 
 // cursorResumeID is the chat given with --resume on a command line, or empty.
 func cursorResumeID(args string) string {
-	if m := cursorResume.FindStringSubmatch(args); m != nil && validID(m[1]) {
+	if m := cursorResume.FindStringSubmatch(args); m != nil && ValidID(m[1]) {
 		return m[1]
 	}
 	return ""
@@ -169,7 +165,7 @@ func (c *cursorAdapter) find(ctx context.Context, p Pane) (*cursorChat, error) {
 		return nil, nil
 	}
 
-	since := p.Started - cursorStartSlack
+	since := p.Started - startSlack
 	chats, err := c.recent(ctx, p.Folder, since)
 	if err != nil {
 		return nil, err
@@ -223,7 +219,7 @@ func (c *cursorAdapter) hold(id Identity, chat string, choices int) {
 	for pid, h := range c.holds {
 		if pid != id.PID && h.chat == chat && h.choices > 0 {
 			delete(c.holds, pid)
-			maps.DeleteFunc(c.sessions.hits, func(p cursorPane, _ cached[*Session]) bool { return p.PID == pid })
+			maps.DeleteFunc(c.sessions.hits, func(p paneKey, _ cached[*Session]) bool { return p.PID == pid })
 		}
 	}
 	c.holds[id.PID] = cursorHold{id, chat, choices}
@@ -232,17 +228,14 @@ func (c *cursorAdapter) hold(id Identity, chat string, choices int) {
 // recent are the chats of a workspace that changed since then, newest first.
 func (c *cursorAdapter) recent(ctx context.Context, workspace string, since int64) ([]cursorChat, error) {
 	folder := c.folder(workspace)
-	entries, err := os.ReadDir(folder)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+	entries, err := readDir(folder)
 	if err != nil {
-		return nil, briefly(folder, err)
+		return nil, err
 	}
 	var chats []cursorChat
 	for _, e := range entries {
 		db := filepath.Join(folder, e.Name(), "store.db")
-		if !e.IsDir() || !validID(e.Name()) || !cursorChanged(db, since) && !cursorChanged(db+"-wal", since) {
+		if !e.IsDir() || !ValidID(e.Name()) || !cursorChanged(db, since) && !cursorChanged(db+"-wal", since) {
 			continue
 		}
 		chat := cursorChat{id: e.Name(), db: db}
@@ -259,7 +252,7 @@ func cursorChanged(path string, since int64) bool {
 	return err == nil && info.ModTime().Unix() >= since
 }
 
-func cursorUnknown(db string) error { return briefly(db, errors.New("unknown format")) }
+func cursorUnknown(db string) error { return files.Briefly(db, errors.New("unknown format")) }
 
 // cursorReadMeta is empty for a chat that Cursor has only begun to create.
 func cursorReadMeta(ctx context.Context, db string) (meta cursorMeta, err error) {
@@ -268,18 +261,10 @@ func cursorReadMeta(ctx context.Context, db string) (meta cursorMeta, err error)
 		return meta, err
 	}
 	data, err := hex.DecodeString(rows[0].text("value"))
-	if err != nil || !cursorDecode(data, &meta) {
+	if err != nil || transcript.Decode(data, &meta) != nil {
 		return cursorMeta{}, cursorUnknown(db)
 	}
 	return meta, nil
-}
-
-// cursorDecode leaves out values of an unexpected type. It's false for what
-// isn't JSON.
-func cursorDecode(data []byte, v any) bool {
-	err := json.Unmarshal(data, v)
-	_, wrongType := errors.AsType[*json.UnmarshalTypeError](err)
-	return err == nil || wrongType
 }
 
 // cursorMessageIDs are those a root blob starts with: protobuf field 1, 32 bytes
@@ -312,7 +297,7 @@ func (c *cursorAdapter) sync(ctx context.Context, chat *cursorChat) (string, err
 	if errors.Is(err, fs.ErrNotExist) {
 		kept = ""
 	} else if err != nil {
-		return "", briefly(path, err)
+		return "", files.Briefly(path, err)
 	}
 	rows, err := queryDB(ctx, chat.db, "SELECT data FROM blobs WHERE id = ?", root)
 	if err != nil {
@@ -388,7 +373,7 @@ func cursorLine(id, stamp, text string) []byte {
 // cursorParts is empty for a plain text.
 func cursorParts(content json.RawMessage) []cursorPart {
 	var parts []cursorPart
-	cursorDecode(content, &parts)
+	_ = transcript.Decode(content, &parts)
 	return parts
 }
 
@@ -410,14 +395,14 @@ func cursorState(path string) State {
 		}
 	}
 	var last cursorMessage
-	if !cursorDecode(line, &last) {
+	if transcript.Decode(line, &last) != nil {
 		return Unknown
 	}
 	if last.Role != "assistant" {
 		return Working
 	}
 	var answer string
-	cursorDecode(last.Content, &answer)
+	_ = transcript.Decode(last.Content, &answer)
 	for _, part := range cursorParts(last.Content) {
 		switch part.Type {
 		case "tool-call":
@@ -443,7 +428,7 @@ func cursorTask(parent []byte, call string) (description string, done bool) {
 			continue
 		}
 		var m cursorMessage
-		cursorDecode(line, &m)
+		_ = transcript.Decode(line, &m)
 		for _, part := range cursorParts(m.Content) {
 			if part.CallID != call {
 				continue
@@ -468,13 +453,13 @@ func (c *cursorAdapter) Subagents(ctx context.Context, s *Session, done map[stri
 		return nil, nil
 	}
 	return c.subagents.get(cursorParent{s.ID, s.Folder, s.Started}, func() ([]Subagent, error) {
-		chats, err := c.recent(ctx, s.Folder, cmp.Or(s.Started, time.Now().Unix())-cursorStartSlack)
+		chats, err := c.recent(ctx, s.Folder, cmp.Or(s.Started, time.Now().Unix())-startSlack)
 		if err != nil || len(chats) == 0 {
 			return nil, err
 		}
 		parent, err := os.ReadFile(s.Transcript)
 		if err != nil {
-			return nil, briefly(s.Transcript, err)
+			return nil, files.Briefly(s.Transcript, err)
 		}
 		var all []Subagent
 		for _, chat := range slices.Backward(chats) {
@@ -494,9 +479,7 @@ func (c *cursorAdapter) Subagents(ctx context.Context, s *Session, done map[stri
 				Transcript:  path,
 				Type:        info.Type,
 				Description: description,
-				Started:     int64(chat.meta.Created / 1000),
 				Finished:    finished,
-				Running:     !finished,
 			})
 		}
 		return all, ctx.Err()
@@ -504,7 +487,7 @@ func (c *cursorAdapter) Subagents(ctx context.Context, s *Session, done map[stri
 }
 
 func (c *cursorAdapter) ResumeArgv(s *Session) []string {
-	if !validID(s.ID) {
+	if !ValidID(s.ID) {
 		return nil
 	}
 	return []string{"cursor-agent", "--resume", s.ID}

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
@@ -27,7 +28,7 @@ func init() {
 	adapters[OpenCode] = func(h *host) Adapter {
 		return &opencodeAdapter{
 			host:     h,
-			sessions: cache[opencodeKey, *Session]{ttl: opencodeTTL},
+			sessions: cache[paneKey, *Session]{ttl: opencodeTTL},
 			windows:  cache[string, int64]{ttl: opencodeWindowTTL},
 			copies:   copies{folder: h.paths.Transcripts(string(OpenCode))},
 			copied:   map[string]int64{},
@@ -41,16 +42,11 @@ func init() {
 // a session.
 type opencodeAdapter struct {
 	host     *host
-	sessions cache[opencodeKey, *Session]
+	sessions cache[paneKey, *Session]
 	windows  cache[string, int64] // by the model's path in the list of models
 	copies   copies
 	copied   map[string]int64 // each session's time_updated when it was copied
 	copyTime time.Duration    // of one call of copy
-}
-
-type opencodeKey struct {
-	Identity
-	folder string
 }
 
 func (o *opencodeAdapter) db() string {
@@ -59,7 +55,7 @@ func (o *opencodeAdapter) db() string {
 }
 
 func (o *opencodeAdapter) Session(ctx context.Context, p Pane) (*Session, error) {
-	return o.sessions.get(opencodeKey{p.Identity, p.Folder}, func() (*Session, error) { return o.read(ctx, p) })
+	return o.sessions.get(paneKey{p.Identity, p.Folder}, func() (*Session, error) { return o.read(ctx, p) })
 }
 
 var opencodeSessionArg = regexp.MustCompile(`\s(?:--session|-s)[= ]+(ses_[A-Za-z0-9]+)`)
@@ -90,7 +86,7 @@ func (o *opencodeAdapter) read(ctx context.Context, p Pane) (*Session, error) {
 		return nil, err
 	}
 	r := rows[0]
-	if id == "" && r.number("time_updated")/1000 < p.Started-2 {
+	if id == "" && r.number("time_updated")/1000 < p.Started-startSlack {
 		return nil, nil
 	}
 	if _, err := o.copy(ctx, r); err != nil {
@@ -166,7 +162,7 @@ func (o *opencodeAdapter) copy(ctx context.Context, session row) (whole bool, er
 	}
 	line, last, err := opencodeCopied(path)
 	if err != nil {
-		return false, briefly(path, err)
+		return false, files.Briefly(path, err)
 	}
 	// Before the messages, or an answer that ends meanwhile could seem cut off.
 	rows, err := queryDB(ctx, o.db(), "select max(seq) as seq from session_message where session_id = ? and type = 'assistant'", id)
@@ -204,7 +200,7 @@ func (o *opencodeAdapter) copy(ctx context.Context, session row) (whole bool, er
 			}
 		}
 		if err := appendFile(path, lines); err != nil {
-			return false, briefly(path, err)
+			return false, files.Briefly(path, err)
 		}
 		if ended {
 			o.copied[id] = updated
@@ -366,7 +362,7 @@ func opencodeString(s string) string {
 
 // Subagents are the session's child sessions.
 func (o *opencodeAdapter) Subagents(ctx context.Context, s *Session, done map[string]bool) ([]Subagent, error) {
-	rows, err := queryDB(ctx, o.db(), `select id, title, agent, time_created, time_updated, time_busy, time_idle
+	rows, err := queryDB(ctx, o.db(), `select id, title, agent, time_updated, time_busy, time_idle
 		from session_v2 where parent_id = ? order by time_created`, s.ID)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -377,7 +373,7 @@ func (o *opencodeAdapter) Subagents(ctx context.Context, s *Session, done map[st
 	var all []Subagent
 	for _, r := range rows {
 		id := r.text("id")
-		if !validID(id) {
+		if !ValidID(id) {
 			continue
 		}
 		finished := done[id]
@@ -393,17 +389,14 @@ func (o *opencodeAdapter) Subagents(ctx context.Context, s *Session, done map[st
 			Transcript:  o.copies.path(id),
 			Type:        r.text("agent"),
 			Description: r.text("title"),
-			Started:     r.number("time_created") / 1000,
-			Updated:     r.number("time_updated") / 1000,
 			Finished:    finished,
-			Running:     !finished,
 		})
 	}
 	return all, nil
 }
 
 func (o *opencodeAdapter) ResumeArgv(s *Session) []string {
-	if !validID(s.ID) {
+	if !ValidID(s.ID) {
 		return nil
 	}
 	return []string{"opencode", "--session", s.ID}

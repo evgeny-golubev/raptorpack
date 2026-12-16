@@ -189,10 +189,10 @@ func TestClaudeSubagents(t *testing.T) {
 	want := []Subagent{
 		{ID: "a3", Transcript: path("a3"), Type: "Plan"},
 		{ID: "a2", Transcript: path("a2"), Type: "Plan", Finished: true},
-		{ID: "a1", Transcript: path("a1"), Type: "Explore", Description: "find it", Running: true},
-		{ID: "a4", Transcript: path("a4"), Teammate: "critic", Running: true},
-		{ID: "a5", Transcript: path("a5"), Running: true},
-		{ID: "a6", Transcript: path("a6"), Running: true},
+		{ID: "a1", Transcript: path("a1"), Type: "Explore", Description: "find it"},
+		{ID: "a4", Transcript: path("a4"), Teammate: "critic"},
+		{ID: "a5", Transcript: path("a5")},
+		{ID: "a6", Transcript: path("a6")},
 	}
 	if got := get(nil); !slices.Equal(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)

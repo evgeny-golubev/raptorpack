@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
@@ -66,7 +65,7 @@ func (c *claudeAdapter) Session(_ context.Context, p Pane) (*Session, error) {
 		name := strconv.Itoa(p.PID) + ".json"
 		var s claudeSession
 		err := readJSON(filepath.Join(dir, "sessions", name), &s)
-		if err == nil && !validID(s.ID) {
+		if err == nil && !ValidID(s.ID) {
 			err = fmt.Errorf("%s: no session ID", name)
 		}
 		if err == nil {
@@ -137,29 +136,22 @@ func claudeTranscript(projects string, s claudeSession) string {
 	return ""
 }
 
-// A subagent stopped by a crash or a resume never gets `finished`, so only one
-// whose transcript moved lately counts as running.
-const claudeRecent = 10 * time.Minute
-
 // Subagents reads the folder beside the session's transcript.
 func (c *claudeAdapter) Subagents(_ context.Context, s *Session, done map[string]bool) ([]Subagent, error) {
 	if s.Transcript == "" {
 		return nil, nil
 	}
 	folder := filepath.Join(strings.TrimSuffix(s.Transcript, ".jsonl"), "subagents")
-	entries, err := os.ReadDir(folder)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+	entries, err := readDir(folder)
 	if err != nil {
-		return nil, briefly(folder, err)
+		return nil, err
 	}
 	var all []Subagent
 	created := map[string]int64{}
 	for _, e := range entries {
 		id, isAgent := strings.CutPrefix(e.Name(), "agent-")
 		id, isTranscript := strings.CutSuffix(id, ".jsonl")
-		if !isAgent || !isTranscript || !validID(id) {
+		if !isAgent || !isTranscript || !ValidID(id) {
 			continue
 		}
 		path := filepath.Join(folder, e.Name())
@@ -184,7 +176,6 @@ func (c *claudeAdapter) Subagents(_ context.Context, s *Session, done map[string
 			if meta.TaskKind == "in_process_teammate" {
 				sub.Teammate = meta.Name
 			}
-			sub.Running = !sub.Finished && time.Since(info.ModTime()) < claudeRecent
 		}
 		all = append(all, sub)
 	}
@@ -193,7 +184,7 @@ func (c *claudeAdapter) Subagents(_ context.Context, s *Session, done map[string
 }
 
 func (c *claudeAdapter) ResumeArgv(s *Session) []string {
-	if !validID(s.ID) {
+	if !ValidID(s.ID) {
 		return nil
 	}
 	return []string{"claude", "--resume", s.ID}

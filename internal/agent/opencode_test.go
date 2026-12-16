@@ -444,9 +444,9 @@ func TestOpenCodeSubagents(t *testing.T) {
 			('ses_e', 'ses_a', '/src/oc', 'Its own', null, 1, 1, 1, 2)`,
 		`insert into session_message values ('m1', 'ses_a', 'assistant', 1, '{"model":{"id":"big"},"error":"x"}')`)
 	want := []Subagent{
-		{ID: "ses_a", Transcript: o.copies.path("ses_a"), Type: "plan", Description: "Plan", Started: 10, Updated: 15, Finished: true},
-		{ID: "ses_b", Transcript: o.copies.path("ses_b"), Type: "explore", Description: "Explore", Started: 20, Updated: 30, Running: true},
-		{ID: "ses_c", Transcript: o.copies.path("ses_c"), Description: "New", Started: 30, Updated: 30, Running: true},
+		{ID: "ses_a", Transcript: o.copies.path("ses_a"), Type: "plan", Description: "Plan", Finished: true},
+		{ID: "ses_b", Transcript: o.copies.path("ses_b"), Type: "explore", Description: "Explore"},
+		{ID: "ses_c", Transcript: o.copies.path("ses_c"), Description: "New"},
 	}
 	check := func(done map[string]bool) {
 		t.Helper()
@@ -464,7 +464,7 @@ func TestOpenCodeSubagents(t *testing.T) {
 	testDB(t, db, "update session_v2 set time_updated = 40000 where id = 'ses_b'",
 		"insert into session_message values ('m2', 'ses_b', 'user', 1, '{}')")
 	before := testRead(t, want[1].Transcript)
-	want[1].Updated, want[1].Finished, want[1].Running = 40, true, false
+	want[1].Finished = true
 	check(map[string]bool{"ses_b": true})
 	if testRead(t, want[1].Transcript) != before {
 		t.Error("copied a finished subagent again")

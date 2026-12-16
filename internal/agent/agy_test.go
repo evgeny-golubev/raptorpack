@@ -200,7 +200,7 @@ func TestAgyDatabase(t *testing.T) {
 	}
 	want := []Subagent{
 		{ID: "sub-1", Transcript: agyTranscript(home, "sub-1"), Type: "subagent", Finished: true},
-		{ID: "sub-2", Transcript: agyTranscript(home, "sub-2"), Type: "reviewer", Description: "Review it", Running: true},
+		{ID: "sub-2", Transcript: agyTranscript(home, "sub-2"), Type: "reviewer", Description: "Review it"},
 		// SQLite turns the 7 into text, as the column is.
 		{ID: "sub-3", Transcript: agyTranscript(home, "sub-3"), Type: "7", Description: "hi", Finished: true},
 	}

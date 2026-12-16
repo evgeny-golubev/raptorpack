@@ -3,7 +3,6 @@ package agent
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +14,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
@@ -40,6 +40,16 @@ func (h *host) running(ctx context.Context, id Identity) bool {
 	return ok && (id.Started == 0 || p.Started == id.Started)
 }
 
+// startSlack is how many seconds older than its program a session may seem that
+// the program created.
+const startSlack = 2
+
+// paneKey is for a cache of what a pane shows.
+type paneKey struct {
+	Identity
+	folder string
+}
+
 // envPath is the full path in an agent's environment variable, else fallback.
 func envPath(name, fallback string) string {
 	if path := os.Getenv(name); filepath.IsAbs(path) {
@@ -52,9 +62,9 @@ const idChars = `[A-Za-z0-9][A-Za-z0-9_-]{0,127}`
 
 var idPattern = regexp.MustCompile(`^` + idChars + `$`)
 
-// validID tells whether an ID from an agent's files is safe as a file name and
+// ValidID tells whether an ID from an agent's files is safe as a file name and
 // as an argument of a command.
-func validID(id string) bool { return idPattern.MatchString(id) }
+func ValidID(id string) bool { return idPattern.MatchString(id) }
 
 // fileInfo is of a regular file with a full path, also behind a link. A path
 // from an agent's files could name a pipe, which would never end.
@@ -64,7 +74,7 @@ func fileInfo(path string) (fs.FileInfo, error) {
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, briefly(path, err)
+		return nil, files.Briefly(path, err)
 	}
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s isn't a file", filepath.Base(path))
@@ -72,13 +82,13 @@ func fileInfo(path string) (fs.FileInfo, error) {
 	return info, nil
 }
 
-// briefly names only the file of a full path, for an error that a narrow pane
-// shows.
-func briefly(path string, err error) error {
-	if failed, ok := errors.AsType[*fs.PathError](err); ok {
-		err = failed.Err
+// readDir has no entries for a folder that doesn't exist.
+func readDir(path string) ([]fs.DirEntry, error) {
+	entries, err := os.ReadDir(path)
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return entries, nil
 	}
-	return fmt.Errorf("%s: %w", filepath.Base(path), err)
+	return nil, files.Briefly(path, err)
 }
 
 func openFile(path string) (*os.File, error) {
@@ -87,7 +97,7 @@ func openFile(path string) (*os.File, error) {
 	}
 	f, _, err := transcript.OpenFile(path) // again a regular file: it can have changed since
 	if err != nil {
-		return nil, briefly(path, err)
+		return nil, files.Briefly(path, err)
 	}
 	return f, nil
 }
@@ -101,10 +111,10 @@ func readJSON(path string, v any) error {
 	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(f)
 	if err == nil {
-		err = json.Unmarshal(data, v)
+		err = transcript.Decode(data, v)
 	}
-	if _, wrongType := errors.AsType[*json.UnmarshalTypeError](err); err != nil && !wrongType {
-		return briefly(path, err)
+	if err != nil {
+		return files.Briefly(path, err)
 	}
 	return nil
 }
@@ -118,11 +128,11 @@ func tail(path string, size int64) ([]byte, error) {
 	defer func() { _ = f.Close() }()
 	end, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
-		return nil, briefly(path, err)
+		return nil, files.Briefly(path, err)
 	}
 	text, err := io.ReadAll(io.NewSectionReader(f, max(0, end-size), size))
 	if err != nil {
-		return nil, briefly(path, err)
+		return nil, files.Briefly(path, err)
 	}
 	return text, nil
 }
@@ -171,11 +181,11 @@ func (c *copies) path(id string) string { return filepath.Join(c.folder, id+".js
 // prepare makes the folder ready for a session's copy. It may delete that copy
 // when it's old.
 func (c *copies) prepare(id string) error {
-	if !validID(id) {
+	if !ValidID(id) {
 		return fmt.Errorf("%q isn't a session's ID", id)
 	}
 	if err := os.MkdirAll(c.folder, 0o700); err != nil {
-		return briefly(c.folder, err)
+		return files.Briefly(c.folder, err)
 	}
 	if time.Since(c.pruned) >= pruneEvery {
 		c.pruned = time.Now()
@@ -195,10 +205,10 @@ func (c *copies) write(id string, data []byte) error {
 	if err == nil && bytes.HasPrefix(data, old) {
 		err = appendFile(path, data[len(old):])
 	} else if err == nil || errors.Is(err, fs.ErrNotExist) {
-		err = replaceFile(path, data)
+		err = files.Replace(path, data)
 	}
 	if err != nil {
-		return briefly(path, err)
+		return files.Briefly(path, err)
 	}
 	return nil
 }
@@ -226,19 +236,4 @@ func appendFile(path string, data []byte) error {
 	}
 	_, err = f.Write(data)
 	return errors.Join(err, f.Close())
-}
-
-func replaceFile(path string, data []byte) error {
-	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = temp.Write(data)
-	if err = errors.Join(err, temp.Close()); err == nil {
-		err = os.Rename(temp.Name(), path)
-	}
-	if err != nil {
-		_ = os.Remove(temp.Name())
-	}
-	return err
 }

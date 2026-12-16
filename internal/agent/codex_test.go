@@ -272,9 +272,9 @@ func TestCodexSubagents(t *testing.T) {
 		"update threads set agent_nickname = 'Kant', agent_role = 'explorer' where id = 's2'",
 		"insert into thread_spawn_edges values ('t1', 's1', 'open'), ('t1', 's2', 'open'), ('t1', 's3', 'open'), ('s1', 'unrelated', 'open')")
 	want := []Subagent{
-		{ID: "s1", Transcript: "/none.jsonl", Type: "Hume", Description: "review parser", Model: "gpt-test", Started: 10, Updated: now - 100, Running: true},
-		{ID: "s2", Transcript: "/none.jsonl", Type: "explorer", Description: "Kant", Started: 20, Updated: now - 1000},
-		{ID: "s3", Transcript: "/none.jsonl", Started: 30, Updated: 100},
+		{ID: "s1", Transcript: "/none.jsonl", Type: "Hume", Description: "review parser"},
+		{ID: "s2", Transcript: "/none.jsonl", Type: "explorer", Description: "Kant"},
+		{ID: "s3", Transcript: "/none.jsonl"},
 	}
 	check := func(what string) {
 		t.Helper()

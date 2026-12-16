@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -75,29 +74,6 @@ func testRead(t *testing.T, path string) string {
 	return string(text)
 }
 
-func TestThemes(t *testing.T) {
-	colour := regexp.MustCompile(`^#[0-9A-F]{6}$`)
-	accents := map[string]bool{}
-	for _, kind := range []Kind{Claude, Codex, Agy, Pi, OpenCode, Cursor} {
-		theme := kind.Theme()
-		accents[theme.Accent] = true
-		for _, c := range append([]string{theme.Accent, theme.Agent, theme.Clock}, theme.Gradient...) {
-			if !colour.MatchString(c) {
-				t.Errorf("%s: %q", kind, c)
-			}
-		}
-		if len(theme.Gradient) < 2 {
-			t.Errorf("%s: gradient %v", kind, theme.Gradient)
-		}
-	}
-	if len(accents) != 6 {
-		t.Errorf("accents %v", accents)
-	}
-	if got := Kind("other").Theme().Accent; got != Claude.Theme().Accent {
-		t.Errorf("an unknown agent's accent %s", got)
-	}
-}
-
 func TestRunning(t *testing.T) {
 	processes := map[int]testProcess{7: {started: 100, args: "codex resume x"}}
 	h := testHost(t, processes)
@@ -147,7 +123,7 @@ func TestValidID(t *testing.T) {
 		"": false, "-rf": false, "_a": false, ".": false, "..": false, "../x": false, "a/b": false, "a.b": false,
 		"x;touch y": false, "a\n": false, "é": false, strings.Repeat("a", 129): false,
 	} {
-		if validID(id) != want {
+		if ValidID(id) != want {
 			t.Errorf("%q: want %v", id, want)
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 
 	"modernc.org/sqlite"
@@ -63,7 +64,7 @@ func queryDB(ctx context.Context, path, query string, args ...any) ([]row, error
 	}
 	real, err := filepath.EvalSymlinks(path) // SQLite keeps its other files beside this one
 	if err != nil {
-		return nil, briefly(path, err)
+		return nil, files.Briefly(path, err)
 	}
 
 	// Reading a database in WAL mode creates its -wal and -shm files when they
@@ -144,5 +145,5 @@ func sqliteReason(path string, err error) error {
 	if failed, ok := errors.AsType[*sqlite.Error](err); ok {
 		err = errors.New(sqliteNoise.ReplaceAllString(failed.Error(), ""))
 	}
-	return briefly(path, err)
+	return files.Briefly(path, err)
 }

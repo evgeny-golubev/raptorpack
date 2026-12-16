@@ -39,29 +39,6 @@ func (k Kind) Name() string {
 	return string(k)
 }
 
-// Theme has an agent's colours as "#rrggbb".
-type Theme struct {
-	Accent, Agent, Clock string
-	Gradient             []string // at least two
-}
-
-// Theme is the agent's, or Claude's for an unknown one.
-func (k Kind) Theme() Theme {
-	switch k {
-	case Codex:
-		return Theme{"#4B7BFF", "#93A8FF", "#60A5FA", []string{"#3B82F6", "#6366F1"}}
-	case Agy:
-		return Theme{"#4285F4", "#8AB4F8", "#4285F4", []string{"#4285F4", "#EA4335", "#FBBC05", "#34A853"}}
-	case Pi:
-		return Theme{"#E06C9F", "#EE9BC0", "#F472B6", []string{"#E06C9F", "#F472B6", "#C084FC"}}
-	case OpenCode:
-		return Theme{"#C9D1D9", "#E4E8EC", "#94A3B8", []string{"#94A3B8", "#C9D1D9", "#E4E8EC"}}
-	case Cursor:
-		return Theme{"#2DD4BF", "#99F6E4", "#14B8A6", []string{"#0D9488", "#2DD4BF", "#99F6E4"}}
-	}
-	return Theme{"#D97757", "#E89A7F", "#6A9BCC", []string{"#C96442", "#D97757", "#E89A7F"}}
-}
-
 // Identity is one run of an agent. A reused PID has another start time, so two
 // identities are the same run only when they are equal. The zero value is no
 // agent.
@@ -123,11 +100,7 @@ type Subagent struct {
 	Type        string
 	Description string
 	Teammate    string // its name, when it's a member of a Claude team
-	Model       string
-	Started     int64 // seconds since 1970, 0 when unknown
-	Updated     int64
-	Finished    bool
-	Running     bool // not simply the opposite: a crashed one is neither
+	Finished    bool   // also false for one that crashed
 }
 
 // adapters has each agent's constructor. Each adapter's file adds its own, in

@@ -227,7 +227,7 @@ func TestPiUnknownFormat(t *testing.T) {
 		}
 		testWrite(t, strings.TrimSuffix(path, ".jsonl")+"/ab12/run-0/s.jsonl", text)
 		subs, err := a.Subagents(t.Context(), got, nil)
-		if err != nil || len(subs) != 1 || subs[0].Description != "run 0" || !subs[0].Running {
+		if err != nil || len(subs) != 1 || subs[0].Description != "run 0" || subs[0].Finished {
 			t.Errorf("subagent %d: got %+v, %v", i, subs, err)
 		}
 	}
@@ -255,31 +255,31 @@ func TestPiSubagents(t *testing.T) {
 	}
 
 	now := time.Now()
-	add := func(name string, age time.Duration, records string) (string, int64) {
+	add := func(name string, age time.Duration, records string) string {
 		t.Helper()
-		path, at := filepath.Join(folder, name), now.Add(-age)
+		path := filepath.Join(folder, name)
 		testWrite(t, path, records)
-		piTouch(t, path, at)
-		return path, at.Unix()
+		piTouch(t, path, now.Add(-age))
+		return path
 	}
 	task := `{"type":"message","message":{"role":"user","content":[{"type":"text","text":"Task: [Read from: /x]\n\nMap the code"}]}}` + "\n"
-	answered, at0 := add("ab12/run-0/t_a.jsonl", time.Minute, task+piAnswer)
-	calling, at1 := add("ab12/run-1/t_b.jsonl", 2*time.Minute, piToolCall)
-	stopped, at2 := add("ab12/run-2/t_c.jsonl", 11*time.Minute, task+piToolCall)
+	answered := add("ab12/run-0/t_a.jsonl", time.Minute, task+piAnswer)
+	calling := add("ab12/run-1/t_b.jsonl", 2*time.Minute, piToolCall)
+	stopped := add("ab12/run-2/t_c.jsonl", 11*time.Minute, task+piToolCall)
 	add("ab12/run-x/t.jsonl", 0, piAnswer)
 	add("a_b/run-1/t.jsonl", 0, piAnswer)
 	add("ab12/run-3/notes.txt", 0, "")
 	add("ab12/t.jsonl", 0, piAnswer)
 
 	want := []Subagent{
-		{ID: "ab12-2", Transcript: stopped, Type: "subagent", Description: "Map the code", Updated: at2},
-		{ID: "ab12-1", Transcript: calling, Type: "subagent", Description: "run 1", Updated: at1, Running: true},
-		{ID: "ab12-0", Transcript: answered, Type: "subagent", Description: "Map the code", Updated: at0, Finished: true},
+		{ID: "ab12-2", Transcript: stopped, Type: "subagent", Description: "Map the code"},
+		{ID: "ab12-1", Transcript: calling, Type: "subagent", Description: "run 1"},
+		{ID: "ab12-0", Transcript: answered, Type: "subagent", Description: "Map the code", Finished: true},
 	}
 	if got := get(nil); !slices.Equal(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
-	want[1].Finished, want[1].Running, want[1].Description = true, false, ""
+	want[1].Finished, want[1].Description = true, ""
 	if got := get(map[string]bool{"ab12-1": true}); !slices.Equal(got, want) {
 		t.Errorf("known finished: got %+v, want %+v", got, want)
 	}

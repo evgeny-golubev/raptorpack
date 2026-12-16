@@ -1,20 +1,16 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
-
-// The same IDs as in internal/agent. The ID becomes a file name, so a path in
-// it must not get through.
-var statuslineID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 
 const statuslineMax = 4 << 20
 
@@ -35,8 +31,7 @@ func runStatusline(args []string, stdin io.Reader, stdout, _ io.Writer) int {
 			Used float64 `json:"used_percentage"`
 		} `json:"context_window"`
 	}
-	err = json.Unmarshal(input, &line)
-	if _, wrongType := errors.AsType[*json.UnmarshalTypeError](err); err != nil && !wrongType {
+	if transcript.Decode(input, &line) != nil {
 		return 0
 	}
 
@@ -50,7 +45,7 @@ func runStatusline(args []string, stdin io.Reader, stdout, _ io.Writer) int {
 	default:
 		return 0
 	}
-	if p, err := paths.New(); err == nil && statuslineID.MatchString(id) {
+	if p, err := paths.New(); err == nil && agent.ValidID(id) {
 		_ = statuslineSave(filepath.Join(folder(p), id+".json"), input)
 	}
 	if line.Model.DisplayName != "" {
@@ -65,14 +60,5 @@ func statuslineSave(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(temp.Name()) }()
-	_, err = temp.Write(data)
-	if err = errors.Join(err, temp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), path)
+	return files.Replace(path, data)
 }

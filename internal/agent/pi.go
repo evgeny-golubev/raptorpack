@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
@@ -23,13 +24,11 @@ const (
 	piTTL  = 5 * time.Second
 	piHead = 32 << 10
 	piTail = 256 << 10
-	// An unfinished subagent whose transcript moved this recently is running.
-	piRunningWindow = 10 * time.Minute
 )
 
 func init() {
 	adapters[Pi] = func(h *host) Adapter {
-		return &piAdapter{host: h, sessions: cache[piKey, *Session]{ttl: piTTL}}
+		return &piAdapter{host: h, sessions: cache[paneKey, *Session]{ttl: piTTL}}
 	}
 }
 
@@ -37,12 +36,7 @@ func init() {
 // by naming its process "pi".
 type piAdapter struct {
 	host     *host
-	sessions cache[piKey, *Session]
-}
-
-type piKey struct {
-	Identity
-	folder string
+	sessions cache[paneKey, *Session]
 }
 
 // piStatus is what our Pi extension writes for each running Pi, in
@@ -81,7 +75,7 @@ func piDecode(line []byte) piRecord {
 }
 
 func (a *piAdapter) Session(_ context.Context, p Pane) (*Session, error) {
-	found, err := a.sessions.get(piKey{p.Identity, p.Folder}, func() (*Session, error) { return a.read(p) })
+	found, err := a.sessions.get(paneKey{p.Identity, p.Folder}, func() (*Session, error) { return a.read(p) })
 	if err != nil || found == nil {
 		return nil, err
 	}
@@ -99,7 +93,7 @@ func (a *piAdapter) read(p Pane) (*Session, error) {
 	// without it. A file from before the start is of a Pi that crashed and had the
 	// same PID.
 	recorded := filepath.Join(home, "state", "rex", strconv.Itoa(p.PID)+".json")
-	if info, err := fileInfo(recorded); err == nil && info.ModTime().Unix() >= p.Started-2 {
+	if info, err := fileInfo(recorded); err == nil && info.ModTime().Unix() >= p.Started-startSlack {
 		_ = readJSON(recorded, &status)
 	}
 
@@ -122,7 +116,7 @@ func (a *piAdapter) read(p Pane) (*Session, error) {
 	}
 	line, _, _ := bytes.Cut(text, []byte("\n"))
 	header, latest := piDecode(line), piLatest(path)
-	if !validID(header.ID) {
+	if !ValidID(header.ID) {
 		header.ID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
 		if saved == "" { // <time>_<ID>
 			header.ID = header.ID[strings.LastIndex(header.ID, "_")+1:]
@@ -157,12 +151,9 @@ func piSessions(home, cwd string) string {
 // piNewest is the transcript in folder that changed last, or empty when that
 // was before this Pi started.
 func piNewest(folder string, started int64) (string, error) {
-	entries, err := os.ReadDir(folder)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
+	entries, err := readDir(folder)
 	if err != nil {
-		return "", briefly(folder, err)
+		return "", err
 	}
 	newest, changed := "", time.Time{}
 	for _, e := range entries {
@@ -174,7 +165,7 @@ func piNewest(folder string, started int64) (string, error) {
 			newest, changed = path, info.ModTime()
 		}
 	}
-	if changed.Unix() < started-2 {
+	if changed.Unix() < started-startSlack {
 		return "", nil
 	}
 	return newest, nil
@@ -189,7 +180,7 @@ func piStart(path string) ([]byte, error) {
 	defer func() { _ = f.Close() }()
 	text, err := io.ReadAll(io.LimitReader(f, piHead))
 	if err != nil {
-		return nil, briefly(path, err)
+		return nil, files.Briefly(path, err)
 	}
 	return text, nil
 }
@@ -239,16 +230,17 @@ func (a *piAdapter) Subagents(_ context.Context, s *Session, done map[string]boo
 	folder := strings.TrimSuffix(s.Transcript, ".jsonl")
 	names, err := fs.Glob(os.DirFS(folder), "*/run-*/*.jsonl")
 	if err != nil {
-		return nil, briefly(folder, err)
+		return nil, files.Briefly(folder, err)
 	}
 	var all []Subagent
+	changed := map[string]time.Time{} // by transcript, as two runs can have the same ID
 	for _, name := range names {
 		run := piRun.FindStringSubmatch(name)
 		if run == nil {
 			continue
 		}
 		id := run[1] + "-" + run[2]
-		if !validID(id) {
+		if !ValidID(id) {
 			continue
 		}
 		path := filepath.Join(folder, name)
@@ -256,6 +248,7 @@ func (a *piAdapter) Subagents(_ context.Context, s *Session, done map[string]boo
 		if err != nil {
 			continue
 		}
+		changed[path] = info.ModTime()
 		finished, description := done[id], ""
 		if !finished {
 			finished, description = piFinished(path), cmp.Or(piTask(path), "run "+run[2])
@@ -265,12 +258,12 @@ func (a *piAdapter) Subagents(_ context.Context, s *Session, done map[string]boo
 			Transcript:  path,
 			Type:        "subagent",
 			Description: description,
-			Updated:     info.ModTime().Unix(),
 			Finished:    finished,
-			Running:     !finished && time.Since(info.ModTime()) < piRunningWindow,
 		})
 	}
-	slices.SortStableFunc(all, func(a, b Subagent) int { return cmp.Compare(a.Updated, b.Updated) })
+	slices.SortStableFunc(all, func(a, b Subagent) int {
+		return cmp.Compare(changed[a.Transcript].Unix(), changed[b.Transcript].Unix())
+	})
 	return all, nil
 }
 

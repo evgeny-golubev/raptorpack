@@ -20,19 +20,14 @@ import (
 
 func init() {
 	adapters[Agy] = func(h *host) Adapter {
-		return &agyAdapter{host: h, openFiles: agyOpenFiles, sessions: cache[agyPane, *Session]{ttl: 5 * time.Second}}
+		return &agyAdapter{host: h, openFiles: agyOpenFiles, sessions: cache[paneKey, *Session]{ttl: 5 * time.Second}}
 	}
 }
 
 type agyAdapter struct {
 	*host
 	openFiles func(context.Context, int) (string, error)
-	sessions  cache[agyPane, *Session]
-}
-
-type agyPane struct {
-	Identity
-	folder string
+	sessions  cache[paneKey, *Session]
 }
 
 // agyStatusline is the input of agy's status line command, as `raptorpack
@@ -83,7 +78,7 @@ func (a *agyAdapter) transcript(id string) string {
 // Session has a new State at every call: an old "idle" would look like the end
 // of a turn that has only begun.
 func (a *agyAdapter) Session(ctx context.Context, p Pane) (*Session, error) {
-	found, err := a.sessions.get(agyPane{p.Identity, p.Folder}, func() (*Session, error) { return a.read(ctx, p) })
+	found, err := a.sessions.get(paneKey{p.Identity, p.Folder}, func() (*Session, error) { return a.read(ctx, p) })
 	if found == nil || err != nil {
 		return nil, err
 	}
@@ -141,7 +136,7 @@ func (a *agyAdapter) conversation(ctx context.Context, p Pane) (string, error) {
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
-	if lock := agyLock.FindStringSubmatch(files); err == nil && lock != nil && validID(lock[1]) {
+	if lock := agyLock.FindStringSubmatch(files); err == nil && lock != nil && ValidID(lock[1]) {
 		return lock[1], nil
 	}
 
@@ -156,13 +151,13 @@ func (a *agyAdapter) conversation(ctx context.Context, p Pane) (string, error) {
 		return "", fmt.Errorf("%s: unknown format", filepath.Base(path))
 	}
 	id := last[p.Folder]
-	if !validID(id) || p.Started == 0 {
+	if !ValidID(id) || p.Started == 0 {
 		return "", nil
 	}
 	// A new agy has no conversation until its first prompt, and the folder's last
 	// one is then from an earlier run.
 	info, err := fileInfo(a.transcript(id))
-	if err != nil || info.ModTime().Unix() < p.Started-2 {
+	if err != nil || info.ModTime().Unix() < p.Started-startSlack {
 		return "", nil
 	}
 	return id, nil
@@ -257,28 +252,26 @@ func (a *agyAdapter) Subagents(ctx context.Context, s *Session, _ map[string]boo
 	var all []Subagent
 	for _, r := range rows {
 		id := r.text("conversation_id")
-		if !validID(id) {
+		if !ValidID(id) {
 			continue
 		}
 		path := a.transcript(id)
 		if _, err := fileInfo(path); err != nil {
 			continue
 		}
-		running := r.text("status") == "CASCADE_RUN_STATUS_RUNNING"
 		all = append(all, Subagent{
 			ID:          id,
 			Transcript:  path,
 			Type:        cmp.Or(r.text("agent_name"), "subagent"),
 			Description: r.text("title"),
-			Finished:    !running,
-			Running:     running,
+			Finished:    r.text("status") != "CASCADE_RUN_STATUS_RUNNING",
 		})
 	}
 	return all, nil
 }
 
 func (a *agyAdapter) ResumeArgv(s *Session) []string {
-	if !validID(s.ID) {
+	if !ValidID(s.ID) {
 		return nil
 	}
 	return []string{"agy", "--conversation", s.ID}
