@@ -3,6 +3,7 @@ package setup
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -478,6 +479,9 @@ func TestRunPurge(t *testing.T) {
 	fill()
 	for _, path := range []string{
 		h.Log() + ".old", h.UI(), h.UI() + ".tmp", filepath.Join(h.Config, ".config.toml.1234.tmp"),
+		filepath.Join(h.State, ".installed.json.1234.tmp"),
+		filepath.Join(h.Transcripts("opencode"), "ses_1.jsonl"), filepath.Join(h.Transcripts("opencode"), ".ses_1.jsonl.1234.tmp"),
+		filepath.Join(h.Transcripts("cursor"), "ab-12.jsonl"),
 	} {
 		editPut(t, path, "", 0o600)
 	}
@@ -518,6 +522,38 @@ func TestRunPurge(t *testing.T) {
 	_, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWantErr(t, err, h.Config+" is a link")
 	h.wantSnapshot(before)
+}
+
+func TestRunPurgeTranscripts(t *testing.T) {
+	h, _ := newRunHome(t)
+	copies, elsewhere := h.Transcripts("opencode"), t.TempDir()
+	ours := []string{filepath.Join(copies, "ses_1.jsonl"), filepath.Join(copies, ".ses_1.jsonl.12.tmp")}
+	linked := filepath.Join(elsewhere, "ab-12.jsonl")
+	theirs := []string{
+		filepath.Join(h.State, ".installed.json.tmp"), filepath.Join(h.State, ".installed.json.x.tmp"), filepath.Join(h.State, "ses_1.jsonl"),
+		filepath.Join(copies, ".ses_1.jsonl.tmp"), filepath.Join(copies, ".ses_1.jsonl.x.tmp"), filepath.Join(copies, ".a b.jsonl.1.tmp"),
+		filepath.Join(copies, ".installed.json.1.tmp"), filepath.Join(copies, "a.b.jsonl"), filepath.Join(copies, "-a.jsonl"),
+		filepath.Join(copies, "notes.txt"), filepath.Join(copies, "installed.json"), filepath.Join(copies, "folder.jsonl", "x.jsonl"),
+		filepath.Join(filepath.Dir(copies), "x.jsonl"), filepath.Join(h.Transcripts("claude"), "x.jsonl"),
+	}
+	for _, path := range append(append([]string{linked}, ours...), theirs...) {
+		editPut(t, path, "", 0o600)
+	}
+	h.link(elsewhere, h.Transcripts("cursor"))
+	h.link(linked, filepath.Join(copies, "linked.jsonl"))
+
+	out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Deleted raptorpack's settings and state.", "  "+h.Transcripts("cursor")+"\n", "  "+h.Transcripts("claude")+"\n")
+	for _, path := range ours {
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s stays: %v", path, err)
+		}
+	}
+	for _, path := range append(theirs, linked, h.Transcripts("cursor"), filepath.Join(copies, "linked.jsonl")) {
+		if _, err := os.Lstat(path); err != nil {
+			t.Error(err)
+		}
+	}
 }
 
 func TestRunLinkedState(t *testing.T) {

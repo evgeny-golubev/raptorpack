@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -257,12 +258,23 @@ type ownFiles struct {
 	folders, files, others []string
 }
 
+// What a crash leaves of a file that was being replaced.
+var unfinishedFile = regexp.MustCompile(`^\.(.+)\.[0-9]+\.tmp$`)
+
+// The copy of a session, whose name is an ID as internal/agent takes it.
+var transcriptCopy = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.jsonl$`)
+
 // findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
 // with other things in it. A link may lead to anything, so it is refused.
 func findOwnFiles(p paths.Paths) (ownFiles, error) {
-	known := []string{p.Settings(), p.Installed(), p.Socket(), p.Lock(), p.Log(), p.Log() + ".old", p.UI(), p.UI() + ".tmp"}
+	replaced := []string{p.Settings(), p.Installed()}
+	known := []string{p.Socket(), p.Lock(), p.Log(), p.Log() + ".old", p.UI(), p.UI() + ".tmp"}
+	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
+	inside := append([]string{filepath.Dir(copies[0])}, copies...)
 	var own ownFiles
-	for _, folder := range []string{p.Config, p.State} {
+	folders := []string{p.Config, p.State}
+	for i := 0; i < len(folders); i++ {
+		folder := folders[i]
 		if err := fileCheckLinks(p.Home, folder); err != nil {
 			return own, fmt.Errorf("--purge deletes nothing behind a link: %w. Run `raptorpack uninstall` without it, then delete %s yourself", err, folder)
 		}
@@ -276,14 +288,21 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 		own.folders = append(own.folders, folder)
 		for _, e := range entries {
 			path := filepath.Join(folder, e.Name())
+			if e.IsDir() && slices.Contains(inside, path) {
+				folders = append(folders, path)
+				continue
+			}
 			var want fs.FileMode // a regular file
 			if path == p.Socket() {
 				want = fs.ModeSocket
 			}
-			// A crash while config.Set writes leaves such a file.
-			unfinished, _ := filepath.Match("."+filepath.Base(p.Settings())+".*.tmp", e.Name())
-			unfinished = unfinished && folder == p.Config
-			if (slices.Contains(known, path) || unfinished) && e.Type() == want {
+			final := path
+			if m := unfinishedFile.FindStringSubmatch(e.Name()); m != nil {
+				final = filepath.Join(folder, m[1])
+			}
+			ours := slices.Contains(known, path) || slices.Contains(replaced, final) ||
+				slices.Contains(copies, folder) && transcriptCopy.MatchString(filepath.Base(final))
+			if ours && e.Type() == want {
 				own.files = append(own.files, path)
 			} else {
 				own.others = append(own.others, path)

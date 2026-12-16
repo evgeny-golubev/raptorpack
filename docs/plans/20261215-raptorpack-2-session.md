@@ -289,12 +289,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] the folder's newest session and child sessions from its database, from `agents/opencode.lua`
-- [ ] copy its messages to `transcripts/opencode/` in the state folder when one changed; an unfinished message with an open question is copied too, and its answer replaces it
-- [ ] `findOwnFiles` covers `transcripts/<agent>/` and the files a crash leaves there and beside `installed.json`
-- [ ] working or idle, as `agents/opencode.lua` tells it, and `ResumeArgv` (its `resume_argv`)
-- [ ] write tests with the OpenCode cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
-- [ ] run `make check` - must pass
+- [x] the folder's newest session and child sessions from its database, from `agents/opencode.lua`
+- [x] copy its messages to `transcripts/opencode/` in the state folder when one changed; an unfinished message with an open question is copied too, and its answer replaces it
+- [x] `findOwnFiles` covers `transcripts/<agent>/` and the files a crash leaves there and beside `installed.json`
+- [x] working or idle, as `agents/opencode.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [x] write tests with the OpenCode cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [x] run `make check` - must pass
 
 ### Task 19: Cursor sessions
 
