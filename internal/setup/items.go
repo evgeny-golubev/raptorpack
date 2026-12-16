@@ -12,6 +12,16 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 )
 
+// The IDs of the items, for --only and installed.json.
+const (
+	idRexPlugin      = "rex-plugin"
+	idClaudeHooks    = "hooks-claude"
+	idCodexHooks     = "hooks-codex"
+	idAgyHooks       = "hooks-agy"
+	idPiPlugin       = "hooks-pi"
+	idOpenCodePlugin = "hooks-opencode"
+)
+
 // Env is what items need to know about this machine.
 type Env struct {
 	Paths  paths.Paths

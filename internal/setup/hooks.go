@@ -37,7 +37,7 @@ func claudeHooks(env Env) Item {
 	}
 	postTool := hookHandler{Type: "command", Command: hookCommand(env, "claude post-tool")}
 	return agentItem(env, Item{
-		ID: "hooks-claude", Title: "Claude Code hooks",
+		ID: idClaudeHooks, Title: "Claude Code hooks", program: "claude",
 		unavailable: func() string { return claudeUnavailable(env) },
 	}, "CLAUDE_CONFIG_DIR", ".claude", jsonEntries("settings.json",
 		groupEntry(env, "SessionStart", wait),
@@ -51,7 +51,7 @@ func codexHooks(env Env) Item {
 		return groupEntry(env, event, hookHandler{Type: "command", Command: hookCommand(env, "codex "+ours)})
 	}
 	return agentItem(env, Item{
-		ID: "hooks-codex", Title: "Codex hooks",
+		ID: idCodexHooks, Title: "Codex hooks", program: "codex",
 		Note:        "Trust the hooks in Codex: type `/hooks`. Codex skips them until then, and again after each change to them.",
 		unavailable: func() string { return notInstalled(env, "codex") },
 	}, "CODEX_HOME", ".codex", jsonEntries("hooks.json",
@@ -69,7 +69,7 @@ func agyHooks(env Env) Item {
 			Value: hookHandler{Type: "command", Command: command}, Mark: hookMark(env, command)}
 	}
 	return Item{
-		ID: "hooks-agy", Title: "Antigravity hooks",
+		ID: idAgyHooks, Title: "Antigravity hooks", program: "agy",
 		changes: []change{jsonEntries(filepath.Join(env.Paths.Home, ".gemini", "config", "hooks.json"),
 			entry("PreInvocation", "pre-invocation"),
 			entry("Stop", "stop"),
@@ -131,7 +131,7 @@ func claudeUnavailable(env Env) string {
 		version = append(version, n)
 	}
 	if slices.Compare(version, claudeOldest) < 0 {
-		return "Claude Code " + match[0] + " is too old: its hooks need 2.1.69"
+		return fmt.Sprintf("Claude Code %s is too old: its hooks need %d.%d.%d", match[0], claudeOldest[0], claudeOldest[1], claudeOldest[2])
 	}
 	return ""
 }

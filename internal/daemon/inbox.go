@@ -74,7 +74,7 @@ func (in *inbox) handle(s *server, status func() wire.Status) {
 	s.handle(wire.MethodHookConfirm, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.HookConfirm
 		if json.Unmarshal(params, &p) != nil || p.Claim == "" {
-			return nil, &wire.Error{Code: "bad_params", Message: "a confirmation needs a claim"}
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a confirmation needs a claim"}
 		}
 		in.confirm(p.Claim)
 		return nil, nil
@@ -82,30 +82,32 @@ func (in *inbox) handle(s *server, status func() wire.Status) {
 	s.handle(wire.MethodHookTest, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.HookTest
 		if json.Unmarshal(params, &p) != nil || p.Block == "" || p.Text == "" {
-			return nil, &wire.Error{Code: "bad_params", Message: "a pane and a text are needed"}
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a pane and a text are needed"}
 		}
-		now := status()
-		if !now.Rex.Connected { // the agent may have ended since
-			return nil, &wire.Error{Code: "no_agent", Message: "the daemon isn't connected to Rex"}
-		}
-		agents := now.Agents
-		i := slices.IndexFunc(agents, func(a wire.AgentPane) bool { return a.BlockID == p.Block })
-		if i < 0 {
-			return nil, &wire.Error{Code: "no_agent", Message: "no agent runs in pane " + p.Block}
-		}
-		if agents[i].Started == 0 {
-			return nil, &wire.Error{Code: "no_agent", Message: "the start time of the agent in pane " + p.Block + " isn't known yet, try again"}
-		}
-		in.add(processIn(agents[i]), p.Text)
-		return nil, nil
+		return nil, in.test(status(), p)
 	})
+}
+
+func (in *inbox) test(now wire.Status, p wire.HookTest) *wire.Error {
+	if !now.Rex.Connected { // the agent may have ended since
+		return &wire.Error{Code: wire.CodeNoAgent, Message: "the daemon isn't connected to Rex"}
+	}
+	i := slices.IndexFunc(now.Agents, func(a wire.AgentPane) bool { return a.BlockID == p.Block })
+	if i < 0 {
+		return &wire.Error{Code: wire.CodeNoAgent, Message: "no agent runs in pane " + p.Block}
+	}
+	if now.Agents[i].Started == 0 {
+		return &wire.Error{Code: wire.CodeNoAgent, Message: "the start time of the agent in pane " + p.Block + " isn't known yet, try again"}
+	}
+	in.add(processIn(now.Agents[i]), p.Text)
+	return nil
 }
 
 func hookCall(hello wire.Hello, params json.RawMessage) (process, string, *wire.Error) {
 	var p wire.HookCall
 	if json.Unmarshal(params, &p) != nil || hello.Block == "" || p.Agent == "" || p.PID <= 0 || p.Started == 0 || p.Event == "" {
 		return process{}, "", &wire.Error{
-			Code: "bad_params", Message: "a hook call needs its block, its event and its agent with PID and start time",
+			Code: wire.CodeBadParams, Message: "a hook call needs its block, its event and its agent with PID and start time",
 		}
 	}
 	return process{hello.Block, agent.Identity{Kind: agent.Kind(p.Agent), PID: p.PID, Started: p.Started}}, p.Event, nil

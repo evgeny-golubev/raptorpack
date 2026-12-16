@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -33,7 +32,7 @@ func sendHookTest(test wire.HookTest) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Version: version, Role: "hook-test"})
 	if err != nil {

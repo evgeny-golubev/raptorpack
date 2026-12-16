@@ -101,7 +101,7 @@ func (f File) Write(data []byte, backup bool) (err error) {
 	defer func() { _ = os.Remove(temp) }()
 
 	if backup {
-		if err := f.fileBackup(); err != nil {
+		if err := f.backUp(); err != nil {
 			return err
 		}
 		defer func() {
@@ -111,13 +111,12 @@ func (f File) Write(data []byte, backup bool) (err error) {
 		}()
 	}
 	// Writing took time in which another program may have saved.
-	if err := f.fileUnchanged(); err != nil {
+	if err := f.unchanged(); err != nil {
 		return err
 	}
 	return fileRename(temp, f.Path)
 }
 
-// Remove deletes the file.
 func (f File) Remove() error {
 	if err := f.check(); err != nil || !f.Exists {
 		return err
@@ -126,13 +125,13 @@ func (f File) Remove() error {
 }
 
 func (f File) check() error {
-	if err := f.fileUnchanged(); err != nil {
+	if err := f.unchanged(); err != nil {
 		return err
 	}
-	return f.fileWritable()
+	return f.writable()
 }
 
-func (f File) fileUnchanged() error {
+func (f File) unchanged() error {
 	now, err := ReadFile(f.home, f.Path)
 	if err != nil {
 		return err
@@ -143,9 +142,9 @@ func (f File) fileUnchanged() error {
 	return nil
 }
 
-// fileWritable also asks for the file, since a rename would replace a
+// writable also asks for the file, since a rename would replace a
 // read-only one without any error.
-func (f File) fileWritable() error {
+func (f File) writable() error {
 	const write, search = 2, 1
 	if f.Exists && f.Link == "" {
 		if err := syscall.Access(f.Path, write); err != nil {
@@ -164,7 +163,7 @@ func (f File) fileWritable() error {
 	}
 }
 
-func (f File) fileBackup() error {
+func (f File) backUp() error {
 	path := f.Path + backupSuffix
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%s is in the way of a backup", path)
@@ -278,10 +277,7 @@ func SetBlock(data []byte, prefix, body string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	eol := "\n"
-	if i := bytes.IndexByte(data, '\n'); i > 0 && data[i-1] == '\r' {
-		eol = "\r\n"
-	}
+	eol := lineEnding(data)
 	block := prefix + " " + blockBegin + "\n" + body + "\n" + prefix + " " + blockEnd
 	block = strings.ReplaceAll(block, "\n", eol)
 
@@ -301,6 +297,14 @@ func SetBlock(data []byte, prefix, body string) ([]byte, error) {
 		return nil, errors.New("the text can't be put in a marked block")
 	}
 	return out, nil
+}
+
+// lineEnding returns the ending of the first line.
+func lineEnding(data []byte) string {
+	if i := bytes.IndexByte(data, '\n'); i > 0 && data[i-1] == '\r' {
+		return "\r\n"
+	}
+	return "\n"
 }
 
 // RemoveBlock undoes SetBlock. Without a block it returns data.

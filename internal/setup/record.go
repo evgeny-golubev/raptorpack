@@ -141,13 +141,11 @@ func (r *record) begin(id string, s step) {
 		rec.Backup = checksum(f.Data)
 	}
 	was := rec.Items[id]
-	if want := s.change.ours; s.change.empty() {
+	if s.change.empty() {
 		was.Unfinished = checksum(s.after)
 	} else {
-		old := slices.DeleteFunc(slices.Clone(rec.Parents), func(p jsonParent) bool {
-			return slices.ContainsFunc(s.parents, func(now jsonParent) bool { return slices.Equal(now.Path, p.Path) })
-		})
-		rec.Parents = slices.Concat(s.parents, old)
+		want := s.change.ours
+		rec.Parents = jsonParentsMerge(rec.Parents, s.parents)
 		unfinished := f.Data
 		if s.edited {
 			unfinished = s.after
@@ -164,7 +162,6 @@ func (r *record) begin(id string, s step) {
 	r.Files[f.Path] = rec
 }
 
-// done records that s was done.
 func (r *record) done(id string, s step) error {
 	path := s.file.Path
 	rec := r.Files[path]
@@ -189,18 +186,16 @@ func (r *record) done(id string, s step) error {
 // any more, and saves. A link that can't be put back yet stays recorded, and
 // linksLeft says why.
 func (r *record) tidy() (linksLeft, err error) {
-	unused := func(dir string) bool {
-		for path := range r.Files {
-			if strings.HasPrefix(path, dir+string(filepath.Separator)) {
-				return false
-			}
+	var used, unused []string
+	for _, dir := range r.Folders {
+		if r.usesFolder(dir) {
+			used = append(used, dir)
+		} else {
+			unused = append(unused, dir)
 		}
-		return true
 	}
-	if err = fileRemoveDirs(slices.DeleteFunc(slices.Clone(r.Folders), func(dir string) bool {
-		return !unused(dir)
-	})); err == nil {
-		r.Folders = slices.DeleteFunc(r.Folders, unused)
+	if err = fileRemoveDirs(unused); err == nil {
+		r.Folders = used
 	}
 
 	for _, path := range slices.Sorted(maps.Keys(r.Links)) {
@@ -214,6 +209,15 @@ func (r *record) tidy() (linksLeft, err error) {
 		}
 	}
 	return linksLeft, errors.Join(err, r.save())
+}
+
+func (r *record) usesFolder(dir string) bool {
+	for path := range r.Files {
+		if strings.HasPrefix(path, dir+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // putBack replaces the file by the link that was there, unless that would lose

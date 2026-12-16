@@ -62,7 +62,7 @@ func (h *Hook) waitOn(ctx context.Context, c *wire.Client, call wire.HookCall) (
 	var got wire.HookText
 	if err := c.Call(ctx, wire.MethodHookWait, call, &got); err != nil {
 		refused, ok := errors.AsType[*wire.Error](err)
-		return 0, ok && refused.Code == "bad_params"
+		return 0, ok && refused.Code == wire.CodeBadParams
 	}
 	if got.Claim == "" {
 		return 0, got.Replaced

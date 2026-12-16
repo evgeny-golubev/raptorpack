@@ -175,10 +175,7 @@ func jsonInsert(src []byte, root, at *jsonNode, key, value string) ([]byte, erro
 	if unit == "" {
 		unit = "  "
 	}
-	newline := "\n"
-	if i := bytes.IndexByte(src, '\n'); i > 0 && src[i-1] == '\r' {
-		newline = "\r\n"
-	}
+	newline := lineEnding(src)
 
 	compact, spaced := value, ""
 	if key != "" {
@@ -247,6 +244,14 @@ func jsonParentAt(parents []jsonParent, path []string) jsonParent {
 		}
 	}
 	return jsonParent{}
+}
+
+// jsonParentsMerge returns both, with the added one where both have a path.
+func jsonParentsMerge(old, added []jsonParent) []jsonParent {
+	kept := slices.DeleteFunc(slices.Clone(old), func(p jsonParent) bool {
+		return slices.ContainsFunc(added, func(a jsonParent) bool { return slices.Equal(a.Path, p.Path) })
+	})
+	return append(kept, added...)
 }
 
 func jsonSplice(src []byte, from, to int, text string) []byte {

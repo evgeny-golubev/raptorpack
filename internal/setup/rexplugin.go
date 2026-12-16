@@ -23,7 +23,7 @@ const reloadRex = "Run `rex config reload`."
 var v1Extension = regexp.MustCompile(`rex-(sidecar|flow|hub)\b`)
 
 func rexPlugin(env Env) Item {
-	it := Item{ID: "rex-plugin", Title: "Rex plugin", Note: reloadRex}
+	it := Item{ID: idRexPlugin, Title: "Rex plugin", Note: reloadRex}
 
 	// State and Plan read the file again, and report the error.
 	init, _ := ReadFile(env.Paths.Home, env.Paths.RexInit())
@@ -51,7 +51,7 @@ func rexPlugin(env Env) Item {
 // isNormalRexPlugin is for a trial, where the Rex plugin can only be the normal
 // install's: Rex would start its daemon without the trial's RAPTORPACK_HOME.
 func (it Item) isNormalRexPlugin(p paths.Paths) bool {
-	return it.ID == "rex-plugin" && p.Moved() && !it.recorded()
+	return it.ID == idRexPlugin && p.Moved() && !it.recorded()
 }
 
 // luaScan tells whether the code loads a 1.x extension whose actions ours

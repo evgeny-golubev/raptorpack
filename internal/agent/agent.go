@@ -12,7 +12,6 @@ const (
 	Cursor   Kind = "cursor"
 )
 
-// Name is the name to show.
 func (k Kind) Name() string {
 	switch k {
 	case Claude:

@@ -14,7 +14,7 @@ var openCode1 = regexp.MustCompile(`(^|[ v])[01]\.\d+\.\d+`)
 
 func piPlugin(env Env) Item {
 	return agentItem(env, Item{
-		ID: "hooks-pi", Title: "Pi extension",
+		ID: idPiPlugin, Title: "Pi extension", program: "pi",
 		Note:        "Type `/reload` in each Pi that runs, or restart it.",
 		unavailable: func() string { return notInstalled(env, "pi") },
 	}, "PI_CODING_AGENT_DIR", ".pi/agent", plugin(env, "extensions/raptorpack.ts", assets.PiPlugin))
@@ -22,7 +22,7 @@ func piPlugin(env Env) Item {
 
 func openCodePlugin(env Env) Item {
 	return agentItem(env, Item{
-		ID: "hooks-opencode", Title: "OpenCode plugin",
+		ID: idOpenCodePlugin, Title: "OpenCode plugin", program: "opencode",
 		Note:        "Restart each OpenCode that runs.",
 		unavailable: func() string { return openCodeUnavailable(env) },
 	}, "XDG_CONFIG_HOME", ".config", plugin(env, "opencode/plugins/raptorpack.ts", assets.OpenCodePlugin))

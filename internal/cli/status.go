@@ -18,7 +18,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-const statusTimeout = 5 * time.Second
+const callTimeout = 5 * time.Second // of a call to the daemon
 
 func runStatus(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("status", flag.ContinueOnError)
@@ -56,7 +56,7 @@ func fetchStatus() (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), statusTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Role: "status"})
 	if err != nil {

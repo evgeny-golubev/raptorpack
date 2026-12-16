@@ -104,7 +104,6 @@ func handshake(conn net.Conn, reader *Reader, hello Hello) (string, error) {
 	return m.Welcome.Version, nil
 }
 
-// DaemonVersion is the version in the daemon's welcome.
 func (c *Client) DaemonVersion() string { return c.daemon }
 
 // Events gives the subscribed events, and is closed when the connection ends.

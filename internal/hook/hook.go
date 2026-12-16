@@ -61,7 +61,7 @@ func (h *Hook) Run(ctx context.Context, args []string) (code int) {
 	defer cancel()
 	kind, block := agent.Kind(args[0]), os.Getenv("REX_BLOCK")
 
-	if kind == agent.Pi || kind == agent.OpenCode {
+	if isPlugin(kind) {
 		switch {
 		case block == "":
 		case len(args) == 1:
@@ -86,6 +86,8 @@ func (h *Hook) Run(ctx context.Context, args []string) (code int) {
 	}
 	return 0
 }
+
+func isPlugin(kind agent.Kind) bool { return kind == agent.Pi || kind == agent.OpenCode }
 
 type input struct {
 	AgentID           string `json:"agent_id"`
@@ -149,7 +151,7 @@ func (h *Hook) pass(ctx context.Context, block string, kind agent.Kind, event st
 	if err != nil {
 		return
 	}
-	if _, err := h.stdout.Write(append(out, '\n')); err != nil || kind == agent.Pi || kind == agent.OpenCode {
+	if _, err := h.stdout.Write(append(out, '\n')); err != nil || isPlugin(kind) {
 		return
 	}
 	_ = c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.Claim}, nil)

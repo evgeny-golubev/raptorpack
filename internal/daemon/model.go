@@ -392,7 +392,6 @@ func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.P
 	}
 	p.process = process
 	id, folder := agent.Detect(process)
-	var running map[int]agent.Process
 	var err error
 	switch {
 	case id.Kind != "":
@@ -400,21 +399,30 @@ func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.P
 			id.Started = p.agent.Started
 		}
 		if id.Started == 0 || missed || p.unknown["agent"] != nil {
+			var running map[int]agent.Process
 			if running, err = m.processes(ctx, id.PID); err == nil {
 				id.Started = running[id.PID].Started
 			}
 		}
 	case p.hub && pid(process) != 0:
-		if running, err = m.processes(ctx, 0); err != nil && sameProgram {
-			id, folder = p.agent, p.folder // what the wrapper ran may still run
-		} else if id, folder = agent.DetectHub(process, running); err == nil && id.Kind == "" {
-			err = errNoHubAgent
-		}
+		id, folder, err = m.hubAgent(ctx, p, process, sameProgram)
 	}
 	p.agent, p.folder = id, folder
 	if ctx.Err() == nil {
 		m.note(at, p, "agent", err)
 	}
+}
+
+func (m *model) hubAgent(ctx context.Context, p *pane, process rex.Process, sameProgram bool) (agent.Identity, string, error) {
+	running, err := m.processes(ctx, 0)
+	if err != nil && sameProgram {
+		return p.agent, p.folder, err // what the wrapper ran may still run
+	}
+	id, folder := agent.DetectHub(process, running)
+	if err == nil && id.Kind == "" {
+		err = errNoHubAgent
+	}
+	return id, folder, err
 }
 
 func pid(p rex.Process) int {

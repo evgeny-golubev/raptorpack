@@ -58,15 +58,15 @@ type Problem struct {
 }
 
 var doctorAgents = []struct {
-	kind          agent.Kind
-	program, item string
+	kind    agent.Kind
+	program string
 }{
-	{agent.Claude, "claude", "hooks-claude"},
-	{agent.Codex, "codex", "hooks-codex"},
-	{agent.Agy, "agy", "hooks-agy"},
-	{agent.Pi, "pi", "hooks-pi"},
-	{agent.OpenCode, "opencode", "hooks-opencode"},
-	{agent.Cursor, "cursor-agent", ""},
+	{agent.Claude, "claude"},
+	{agent.Codex, "codex"},
+	{agent.Agy, "agy"},
+	{agent.Pi, "pi"},
+	{agent.OpenCode, "opencode"},
+	{agent.Cursor, "cursor-agent"},
 }
 
 // Doctor checks the installation of this version. It changes nothing and
@@ -111,39 +111,10 @@ func (r *Report) checkItems(env Env) (installed, pluginInstalled bool) {
 		return false, false
 	}
 	for _, it := range items {
-		problem := func(what, fix string) {
-			if it.ID == "rex-plugin" && env.Paths.Moved() {
-				fix = "Run `raptorpack uninstall`. The Rex plugin doesn't belong in a trial, since Rex doesn't have its RAPTORPACK_HOME."
-			}
-			r.problem(it.Title+": "+what, fix)
-		}
-		state, reason := it.State()
-		if state == Edited && it.isNormalRexPlugin(env.Paths) {
-			state, reason = Absent, ""
-		} else if state == Absent && it.recorded() {
-			problem("it was installed, but nothing of it is there", it.repair())
-		}
-		if state != Absent && (state != Unavailable || it.installed()) {
-			installed = true
-			pluginInstalled = pluginInstalled || it.ID == "rex-plugin"
-			if state == Unavailable {
-				state = Outdated // it is installed, and setup can't change it
-				problem(reason, fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID))
-			} else if unusable := it.unusable(env); unusable != "" {
-				reason = unusable
-				problem(reason, it.unusableFix())
-			} else if state != Current {
-				fix := it.repair()
-				if state == Edited {
-					fix += " " + otherInstall
-				}
-				problem(fmt.Sprintf("%s, %s", state, reason), fix)
-			}
-			if it.ID == "hooks-codex" {
-				r.Hints = append(r.Hints, it.Note+" Doctor can't see whether you did.")
-			}
-		}
-		r.Items = append(r.Items, ItemReport{ID: it.ID, Title: it.Title, State: state, Reason: reason})
+		report, there := r.checkItem(env, it)
+		r.Items = append(r.Items, report)
+		installed = installed || there
+		pluginInstalled = pluginInstalled || there && it.ID == idRexPlugin
 	}
 	if variable, file := rexConfig(env); pluginInstalled && file != "" {
 		r.problem(fmt.Sprintf("With $%s set, Rex reads %s and doesn't load the Rex plugin in %s",
@@ -153,17 +124,52 @@ func (r *Report) checkItems(env Env) (installed, pluginInstalled bool) {
 	return installed, pluginInstalled
 }
 
+// checkItem also tells whether the item is installed.
+func (r *Report) checkItem(env Env, it Item) (report ItemReport, installed bool) {
+	problem := func(what, fix string) {
+		if it.ID == idRexPlugin && env.Paths.Moved() {
+			fix = "Run `raptorpack uninstall`. The Rex plugin doesn't belong in a trial, since Rex doesn't have its RAPTORPACK_HOME."
+		}
+		r.problem(it.Title+": "+what, fix)
+	}
+	state, reason := it.State()
+	if state == Edited && it.isNormalRexPlugin(env.Paths) {
+		state, reason = Absent, ""
+	} else if state == Absent && it.recorded() {
+		problem("it was installed, but nothing of it is there", it.repair())
+	}
+	report = ItemReport{ID: it.ID, Title: it.Title, State: state, Reason: reason}
+	if state == Absent || state == Unavailable && !it.installed() {
+		return report, false
+	}
+
+	if state == Unavailable {
+		report.State = Outdated // it is installed, and setup can't change it
+		problem(reason, fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID))
+	} else if unusable := it.unusable(env); unusable != "" {
+		report.Reason = unusable
+		problem(unusable, it.unusableFix())
+	} else if state != Current {
+		fix := it.repair()
+		if state == Edited {
+			fix += " " + otherInstall
+		}
+		problem(fmt.Sprintf("%s, %s", state, reason), fix)
+	}
+	if it.ID == idCodexHooks {
+		r.Hints = append(r.Hints, it.Note+" Doctor can't see whether you did.")
+	}
+	return report, true
+}
+
 // unusable tells why an installed item doesn't work here, such as a plugin for
 // an older agent. An agent that is gone or gives no version isn't a reason.
 func (it Item) unusable(env Env) string {
 	if it.unavailable == nil {
 		return ""
 	}
-	for _, a := range doctorAgents {
-		if a.item != it.ID {
-			continue
-		}
-		if _, err := env.Version(a.program); err != nil {
+	if it.program != "" {
+		if _, err := env.Version(it.program); err != nil {
 			return ""
 		}
 	}
@@ -172,9 +178,9 @@ func (it Item) unusable(env Env) string {
 
 func (it Item) unusableFix() string {
 	switch it.ID {
-	case "hooks-claude":
+	case idClaudeHooks:
 		return "Run `claude update`."
-	case "hooks-opencode":
+	case idOpenCodePlugin:
 		return fmt.Sprintf("Run `rm %s`. This OpenCode can't use the plugin.", shellQuote(it.changes[0].path))
 	}
 	return fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID)

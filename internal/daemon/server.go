@@ -63,7 +63,7 @@ func (s *server) publish(event string, data any) {
 func (s *server) subscribe(c *client, params json.RawMessage) *wire.Error {
 	var sub wire.Subscription
 	if err := json.Unmarshal(params, &sub); err != nil || sub.Event == "" {
-		return &wire.Error{Code: "bad_params", Message: "subscribe needs an event"}
+		return &wire.Error{Code: wire.CodeBadParams, Message: "subscribe needs an event"}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

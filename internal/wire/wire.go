@@ -35,13 +35,19 @@ const (
 	// MethodHookWait is MethodHookClaim, but stays open until a text comes or a
 	// newer wait of the same agent process replaces it. Every error, also the
 	// daemon's "stopping", means that the wait is lost and can be tried again,
-	// except "bad_params".
+	// except CodeBadParams.
 	MethodHookWait = "hook_wait"
 	// MethodHookConfirm takes a HookConfirm once the agent has the text. A claim
 	// that isn't confirmed within 10 seconds ends, and the text is offered again.
 	MethodHookConfirm = "hook_confirm"
-	// MethodHookTest takes a HookTest, and fails with "no_agent" without one.
+	// MethodHookTest takes a HookTest, and fails with CodeNoAgent without one.
 	MethodHookTest = "hook_test"
+)
+
+// Codes of an Error.
+const (
+	CodeBadParams = "bad_params"
+	CodeNoAgent   = "no_agent"
 )
 
 var (

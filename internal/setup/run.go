@@ -39,6 +39,8 @@ type dialog struct {
 	in  *bufio.Reader
 	out io.Writer
 	yes bool
+	// dryRun shows an edited item without asking about it.
+	dryRun bool
 	// removing goes on without an item that can't be planned.
 	removing bool
 }
@@ -69,12 +71,12 @@ func Setup(env Env, o SetupOptions, in io.Reader, out io.Writer) error {
 }
 
 func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
-	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes}
-	chosen, err := d.choose(items, o)
+	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, dryRun: o.DryRun}
+	chosen, err := d.choose(items, o.Only)
 	if err != nil {
 		return err
 	}
-	jobs, _, err := d.review(chosen, o.DryRun)
+	jobs, _, err := d.review(chosen)
 	if err != nil {
 		return err
 	}
@@ -87,7 +89,7 @@ func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
 		return nil
 	}
 	// What was edited has its own question.
-	if slices.ContainsFunc(jobs, job.notAsked) {
+	if anyUnedited(jobs) {
 		if ok, err := d.ask("\nMake these changes?"); err != nil || !ok {
 			return err
 		}
@@ -155,23 +157,8 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	}
 
 	record := items[0].record
-	var recorded []Item
-	var unlisted []string
-	for _, it := range items {
-		it.unavailable = nil
-		if it.recorded() {
-			it.changes = nil
-			recorded = append(recorded, it)
-		} else if state, _ := it.State(); state == Outdated || state == Edited {
-			d.say("\n%s: a part of it is there, but %s doesn't list it. If a raptorpack with another RAPTORPACK_HOME installed it, "+
-				"it can stay. Once only such parts are left, you can delete %s and %s by hand.\n", it.Title, record.path, p.Config, p.State)
-			if !it.isNormalRexPlugin(p) {
-				d.say("Otherwise run `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.ID)
-			}
-			unlisted = append(unlisted, it.Title)
-		}
-	}
-	jobs, left, err := d.review(recorded, false)
+	recorded, unlisted := d.findInstalled(items, p)
+	jobs, left, err := d.review(recorded)
 	if err != nil {
 		return err
 	}
@@ -180,7 +167,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	links := 0
 	for _, path := range slices.Sorted(maps.Keys(record.Links)) {
 		_, used := record.Files[path]
-		if !used || slices.ContainsFunc(jobs, func(j job) bool { return j.changes(path) }) {
+		if !used || slices.ContainsFunc(jobs, func(j job) bool { return j.touches(path) }) {
 			links++
 			d.say("\nPut back the link %s to %s\n", path, record.Links[path].Target)
 		}
@@ -190,7 +177,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		return stillInstalled
 	case len(jobs)+links == 0:
 		d.say("\nNo item is installed.\n")
-	case len(jobs) == 0 || slices.ContainsFunc(jobs, job.notAsked):
+	case len(jobs) == 0 || anyUnedited(jobs):
 		if ok, err := d.ask("\nRemove all this?"); err != nil || !ok {
 			return err
 		}
@@ -227,7 +214,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	if len(removed) > 0 {
 		d.say("\nRemoved: %s.\n", titles(removed))
 	}
-	if slices.ContainsFunc(removed, func(j job) bool { return j.item.Note == reloadRex }) {
+	if slices.ContainsFunc(removed, func(j job) bool { return j.item.ID == idRexPlugin }) {
 		d.say("\nNext step: %s\n", reloadRex)
 	}
 	switch {
@@ -241,6 +228,28 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		return fmt.Errorf("the settings and the state are kept, since another version's files are still in %s", record.path)
 	}
 	return d.purge(p)
+}
+
+// findInstalled returns what can be removed, and the titles of the items that
+// are there without being listed, after it explained those.
+func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unlisted []string) {
+	for _, it := range items {
+		if it.recorded() {
+			recorded = append(recorded, it.asRemoval())
+			continue
+		}
+		it.unavailable = nil
+		if state, _ := it.State(); state != Outdated && state != Edited {
+			continue
+		}
+		d.say("\n%s: a part of it is there, but %s doesn't list it. If a raptorpack with another RAPTORPACK_HOME installed it, "+
+			"it can stay. Once only such parts are left, you can delete %s and %s by hand.\n", it.Title, it.record.path, p.Config, p.State)
+		if !it.isNormalRexPlugin(p) {
+			d.say("Otherwise run `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.ID)
+		}
+		unlisted = append(unlisted, it.Title)
+	}
+	return recorded, unlisted
 }
 
 // ownFiles is what --purge finds in the folders of the settings and the state.
@@ -301,91 +310,113 @@ func (d dialog) purge(p paths.Paths) error {
 	return nil
 }
 
-// choose returns the items to install: those in o.Only, or what the user picks.
-func (d dialog) choose(items []Item, o SetupOptions) ([]Item, error) {
+// choice is a line of the menu.
+type choice struct {
+	item      Item
+	label     string
+	available bool
+	on        bool
+}
+
+// choose returns the items to install: those in only, or what the user picks.
+func (d dialog) choose(items []Item, only []string) ([]Item, error) {
 	var ids []string
 	for _, it := range items {
 		ids = append(ids, it.ID)
 	}
-	for _, id := range o.Only {
+	for _, id := range only {
 		if !slices.Contains(ids, id) {
 			return nil, fmt.Errorf("%w %q, the items are %s", ErrUnknownItem, id, strings.Join(ids, ", "))
 		}
 	}
 
-	if o.Only != nil {
-		items = slices.DeleteFunc(slices.Clone(items), func(it Item) bool { return !slices.Contains(o.Only, it.ID) })
-	}
-	on, labels := make([]bool, len(items)), make([]string, len(items))
-	unavailable := make([]bool, len(items))
-	for i, it := range items {
-		state, reason := it.State()
-		switch state {
-		case Absent:
-			labels[i] = "not installed"
-		case Current:
-			labels[i] = "installed"
-		case Outdated:
-			labels[i] = "needs an update"
-		case Edited:
-			labels[i] = "edited: " + reason
-		case Unavailable:
-			labels[i] = "can't be installed: " + reason
-			if it.installed() {
-				labels[i] = "can't be changed and stays as it is: " + reason
-			}
-			if o.Only != nil {
-				return nil, fmt.Errorf("%s %s", it.Title, labels[i])
-			}
-			if d.yes || o.DryRun {
-				d.say("%s: %s\n", it.Title, labels[i])
-			}
+	var choices []choice
+	for _, it := range items {
+		if only != nil && !slices.Contains(only, it.ID) {
+			continue
 		}
-		unavailable[i] = state == Unavailable
-		on[i] = !unavailable[i]
-	}
-
-	for asking := o.Only == nil && !d.yes && !o.DryRun; asking; {
-		d.say("\n")
-		for i, it := range items {
-			mark := " "
-			if on[i] {
-				mark = "x"
-			}
-			d.say("%3d [%s] %-18s %s\n", i+1, mark, it.Title, labels[i])
+		label, available := it.label()
+		if !available && only != nil {
+			return nil, fmt.Errorf("%s %s", it.Title, label)
 		}
-		d.say("\nSetup leaves an item that is off as it is.\n")
-		line, err := d.line("Numbers to turn on or off, or only Enter to go on: ")
-		if err != nil {
+		if !available && (d.yes || d.dryRun) {
+			d.say("%s: %s\n", it.Title, label)
+		}
+		choices = append(choices, choice{item: it, label: label, available: available, on: available})
+	}
+	if only == nil && !d.yes && !d.dryRun {
+		if err := d.menu(choices); err != nil {
 			return nil, err
-		}
-		numbers := strings.FieldsFunc(line, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
-		asking = len(numbers) > 0
-		for _, text := range numbers {
-			n, err := strconv.Atoi(text)
-			switch {
-			case err != nil || n < 1 || n > len(items):
-				d.say("There is no item %q.\n", text)
-			case unavailable[n-1]:
-				d.say("%s %s.\n", items[n-1].Title, labels[n-1])
-			default:
-				on[n-1] = !on[n-1]
-			}
 		}
 	}
 
 	var chosen []Item
-	for i, it := range items {
-		if on[i] {
-			chosen = append(chosen, it)
+	for _, c := range choices {
+		if c.on {
+			chosen = append(chosen, c.item)
 		}
 	}
 	return chosen, nil
 }
 
+// label describes the item's state, and tells whether setup can install it.
+func (it Item) label() (label string, available bool) {
+	state, reason := it.State()
+	switch state {
+	case Absent:
+		return "not installed", true
+	case Current:
+		return "installed", true
+	case Outdated:
+		return "needs an update", true
+	case Edited:
+		return "edited: " + reason, true
+	}
+	if it.installed() {
+		return "can't be changed and stays as it is: " + reason, false
+	}
+	return "can't be installed: " + reason, false
+}
+
+// menu lets the user turn choices on and off.
+func (d dialog) menu(choices []choice) error {
+	for {
+		d.say("\n")
+		for i, c := range choices {
+			mark := " "
+			if c.on {
+				mark = "x"
+			}
+			d.say("%3d [%s] %-18s %s\n", i+1, mark, c.item.Title, c.label)
+		}
+		d.say("\nSetup leaves an item that is off as it is.\n")
+		line, err := d.line("Numbers to turn on or off, or only Enter to go on: ")
+		if err != nil {
+			return err
+		}
+		numbers := strings.FieldsFunc(line, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+		if len(numbers) == 0 {
+			return nil
+		}
+		for _, text := range numbers {
+			n, err := strconv.Atoi(text)
+			if err != nil || n < 1 || n > len(choices) {
+				d.say("There is no item %q.\n", text)
+				continue
+			}
+			c := &choices[n-1]
+			if c.available {
+				c.on = !c.on
+			} else {
+				d.say("%s %s.\n", c.item.Title, c.label)
+			}
+		}
+	}
+}
+
 // review shows what each item would change. It asks about the edited ones, and
 // left has the titles of those that stay.
-func (d dialog) review(items []Item, dryRun bool) (jobs []job, left []string, err error) {
+func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 	for _, it := range items {
 		state, reason := it.State()
 		if state == Current {
@@ -408,7 +439,7 @@ func (d dialog) review(items []Item, dryRun bool) (jobs []job, left []string, er
 		d.show(it, p)
 		if state == Edited {
 			d.say("\n%s was edited: %s\n%s\n", it.Title, reason, otherInstall)
-			if dryRun {
+			if d.dryRun {
 				d.say("Without --dry-run, setup asks about it.\n")
 			} else if ok, err := d.ask("Make the change above all the same, also to what you edited?"); err != nil {
 				return nil, nil, err
@@ -437,7 +468,7 @@ func (d dialog) show(it Item, p Plan) {
 		switch {
 		case s.after == nil:
 			d.say("Delete %s\n", path)
-		case s.change.whole != nil && s.change.empty():
+		case s.restored:
 			d.say("Put back %s from %s\n", path, path+backupSuffix)
 		case !s.file.Exists:
 			d.say("Create %s (%d lines)\n", path, lines)
@@ -458,10 +489,11 @@ func (d dialog) show(it Item, p Plan) {
 	}
 }
 
-// notAsked tells that the question for all has to cover j.
-func (j job) notAsked() bool { return !j.edited }
+func anyUnedited(jobs []job) bool {
+	return slices.ContainsFunc(jobs, func(j job) bool { return !j.edited })
+}
 
-func (j job) changes(path string) bool {
+func (j job) touches(path string) bool {
 	return slices.ContainsFunc(j.plan, func(s step) bool { return s.file.Path == path })
 }
 
@@ -483,7 +515,7 @@ func (j job) apply(written map[string][]byte) error {
 		if !ok {
 			continue
 		}
-		again, err := j.item.step(s.change)
+		again, err := j.item.planStep(s.change)
 		if err != nil {
 			return err
 		}
