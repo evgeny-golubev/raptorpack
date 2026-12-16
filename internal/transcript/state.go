@@ -151,7 +151,7 @@ type Run struct {
 	At   int64  `json:"at,omitempty"`
 	Text string `json:"text"`
 	Seq  int    `json:"seq"`
-	MS   *int64 `json:"ms,omitempty"` // nil while it runs, and when it was stopped
+	MS   *int64 `json:"ms,omitempty"` // nil while it runs, and when its length is unknown
 }
 
 type Todo struct {

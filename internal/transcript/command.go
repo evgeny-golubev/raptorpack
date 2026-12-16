@@ -46,8 +46,8 @@ const hidden = "•••"
 // Mask replaces what looks like a credential with •••: the value after a name
 // that says token, key, password and the like, a bearer token, the login in a
 // URL, and long runs of key-like characters. It also runs on prose, but when in
-// doubt it hides. It runs on everything that is shown, so it reads text byte by
-// byte: regexps took half a second for 1 MB.
+// doubt it hides. It runs on every command, so it reads text byte by byte: regexps
+// took half a second for 1 MB.
 func Mask(text string) string {
 	text = maskLogins(strings.TrimRight(text, space))
 	text = maskValues(text)
