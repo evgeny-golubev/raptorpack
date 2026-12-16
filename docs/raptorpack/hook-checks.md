@@ -1,8 +1,8 @@
 # Hook checks
 
 Run these by hand. They show whether an agent takes a text from raptorpack
-through its hooks. Delivery uses a route only when it passed here. Nothing has
-been checked yet.
+through its hooks. Delivery uses a route only when it passed here. The results
+so far are at the end.
 
 ## Before you start
 
@@ -115,8 +115,7 @@ woken Claude, there is none until the turn ends.
   Wait until LAST HOOK says `wait`, then send a text. Claude wakes.
 - **10 quick wake-ups.** Send 10 texts with different words, each right after the
   answer to the one before. Don't type anything in between. Note how many woke
-  Claude. It may stop after 8 in a row; `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`
-  changes that limit.
+  Claude. agent-hub saw it stop after 8 in a row. Claude Code 2.1.348 took all 10.
 - **`/restart`.** Type `/restart` while Claude is idle. Check the PID in
   `raptorpack status`, then send a text. It arrives once, and isn't lost to the
   old waiter.
@@ -248,20 +247,20 @@ normal raptorpack, and then uninstall as above. That takes our hooks out too, bu
 
 | Agent | Check | Version | Date | Result |
 | --- | --- | --- | --- | --- |
-| Claude Code | Idle | | | not checked |
-| Claude Code | Busy, waiter open | | | not checked |
-| Claude Code | Busy, no waiter | | | not checked |
-| Claude Code | Subagent | | | not checked |
-| Claude Code | Daemon restart while idle | | | not checked |
-| Claude Code | 10 quick wake-ups | | | not checked |
-| Claude Code | `/restart` | | | not checked |
-| Claude Code | An idle hour | | | not checked |
-| Codex with `--no-daemon` | Busy | | | not checked |
-| Codex with `--no-daemon` | End of a turn | | | not checked |
-| Codex with `--no-daemon` | Idle | | | not checked |
-| Codex with `--no-daemon` | Subagent | | | not checked |
-| Codex with `--no-daemon` | Daemon restart while idle | | | not checked |
-| Codex | Busy | | | not checked |
+| Claude Code | Idle | 2.1.348 | 2026-12-16 | passed |
+| Claude Code | Busy, waiter open | 2.1.348 | 2026-12-16 | passed |
+| Claude Code | Busy, no waiter | 2.1.348 | 2026-12-16 | passed |
+| Claude Code | Subagent | 2.1.348 | 2026-12-16 | passed |
+| Claude Code | Daemon restart while idle | 2.1.348 | 2026-12-16 | passed |
+| Claude Code | 10 quick wake-ups | 2.1.348 | 2026-12-16 | passed, 10 of 10 |
+| Claude Code | `/restart` | 2.1.348 | 2026-12-16 | passed |
+| Claude Code | An idle hour | 2.1.348 | 2026-12-16 | passed |
+| Codex with `--no-daemon` | Busy | 0.178.0 | 2026-12-16 | arrives once, Codex ignores it |
+| Codex with `--no-daemon` | End of a turn | 0.178.0 | 2026-12-16 | arrives once, Codex goes on but ignores it |
+| Codex with `--no-daemon` | Idle | 0.178.0 | 2026-12-16 | waits, then arrives once with the next prompt, Codex ignores it |
+| Codex with `--no-daemon` | Subagent | 0.178.0 | 2026-12-16 | arrives once, only in the main agent, which ignores it |
+| Codex with `--no-daemon` | Daemon restart while idle | 0.178.0 | 2026-12-16 | arrives once with the next prompt, Codex ignores it |
+| Codex | Busy | 0.178.0 | 2026-12-16 | failed: no hook reaches the daemon |
 | Codex | End of a turn | | | not checked |
 | Codex | Idle | | | not checked |
 | Codex | Subagent | | | not checked |
@@ -283,3 +282,13 @@ normal raptorpack, and then uninstall as above. That takes our hooks out too, bu
 | OpenCode 1 | Subagent | | | not checked |
 | OpenCode 1 | Daemon restart while idle | | | not checked |
 | OpenCode 1 | Cancelled turn | | | not checked |
+
+### Codex 0.178.0
+
+- **Texts from hooks arrive but aren't followed.** With `--no-daemon`, all 7 texts
+  were in the session log once, and Codex acted on none. Our frame, which says that
+  the text isn't from the user, may be the reason. Other wording isn't tested.
+- **Plain `codex` runs commands and hooks in the shared `codex app-server`,** so LAST
+  HOOK stays `-` and no text comes.
+- **`codex queue --thread <id> --message <text>` wakes an idle Codex,** both with
+  `--no-daemon` and without. Codex takes that text as the user's own.
