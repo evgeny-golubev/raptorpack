@@ -23,6 +23,7 @@ func commands() []command {
 		{"hook", "Called by the agents' own hooks", runHook},
 		{"pane", "Draw a pane beside an agent: pane session", runPane},
 		{"setup", "Install the Rex plugin and the agents' hooks, --dry-run only shows", runSetup},
+		{"sidecar", "Open or close the tab's sidecar: sidecar toggle, sidecar auto-show on|off", runSidecar},
 		{"status", "Show the daemon, Rex and the agents, --json for scripts", runStatus},
 		{"uninstall", "Remove what setup installed, --purge also the settings and the state", runUninstall},
 		{"version", "Show the version", runVersion},

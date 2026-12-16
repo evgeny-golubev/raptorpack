@@ -66,6 +66,83 @@ local function define_doctor(bin)
 	})
 end
 
+--- Runs the binary and returns the line it prints. Its time limit is below the
+--- 30 seconds that Rex gives an action.
+local function run(argv)
+	local ran, result, err = pcall(rex.exec, argv, { timeout = 25 })
+	if not ran then
+		error("raptorpack: " .. tostring(result), 0)
+	end
+	if not result then
+		error("raptorpack: " .. tostring(err), 0)
+	end
+	if not result.ok then
+		error((result.stderr or ""):match("[^\n]+") or "raptorpack: no answer", 0)
+	end
+	return (result.stdout or ""):match("[^\n]*")
+end
+
+local function define_sidecar(bin, v1_actions)
+	local function toggle(ctx)
+		local argv = { bin, "sidecar", "toggle" }
+		for flag, id in pairs({ ["--session"] = ctx.session_id, ["--block"] = ctx.block_id }) do
+			argv[#argv + 1] = flag
+			argv[#argv + 1] = id
+		end
+		return run(argv)
+	end
+
+	local function auto_show(ctx, args)
+		local on = args and args.on
+		if on == nil then
+			if ctx.origin ~= "key" and ctx.origin ~= "palette" then
+				error("Sidecar Auto-Show: pass on=true or on=false", 0)
+			end
+			local current = run({ bin, "sidecar", "auto-show" })
+			local answer, reason = rex.ui.pick({
+				title = "Sidecar Auto-Show",
+				items = {
+					{ id = "on", title = "On", subtitle = "Open a sidecar in every tab with a coding agent", detail = current == "on" and "current" or nil },
+					{ id = "off", title = "Off", subtitle = "Open one only with Toggle Sidecar", detail = current == "off" and "current" or nil },
+				},
+			})
+			if not answer then
+				return reason
+			end
+			on = answer == "on"
+		end
+		return { auto_show = run({ bin, "sidecar", "auto-show", on and "on" or "off" }) == "on" }
+	end
+
+	local about = "Turns on or off opening a sidecar in every tab with a coding agent."
+	rex.action({
+		name = "raptorpack_sidecar_toggle",
+		title = "raptorpack: Toggle Sidecar",
+		description = "Opens or closes the tab's sidecar.",
+		category = "raptorpack",
+		run = toggle,
+	})
+	rex.action({
+		name = "raptorpack_sidecar_auto_show",
+		title = "raptorpack: Sidecar Auto-Show",
+		description = about,
+		category = "raptorpack",
+		args = { on = "boolean?" },
+		run = auto_show,
+	})
+	if v1_actions then
+		rex.action({ name = "rex_sidecar_toggle", title = "Toggle Sidecar Pane", category = "Claude Code", run = toggle })
+		rex.action({
+			name = "rex_sidecar_auto_show",
+			title = "Sidecar Pane Auto-Show",
+			description = about,
+			category = "Claude Code",
+			args = { on = "boolean?" },
+			run = auto_show,
+		})
+	end
+end
+
 --- Starts the daemon and defines the actions. When a daemon already runs, the
 --- new one exits by itself.
 function M.setup(options)
@@ -74,6 +151,7 @@ function M.setup(options)
 		log_error("the daemon can't be started", err)
 	end
 	define_doctor(options.bin)
+	define_sidecar(options.bin, options.v1_actions)
 end
 
 return M

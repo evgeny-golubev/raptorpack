@@ -513,11 +513,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 30
 
-- [ ] `raptorpack sidecar toggle|auto-show on|off [--session] [--block]`: the Rex actions pass both, since an action has no `$REX_BLOCK`
-- [ ] palette actions "raptorpack: Toggle Sidecar" and "raptorpack: Sidecar Auto-Show"
-- [ ] `rex_sidecar_toggle` and `rex_sidecar_auto_show` with their 1.x arguments, only with `v1_actions = true`
-- [ ] write Go tests for the command and Lua cases for both settings of `v1_actions`
-- [ ] run `make check` - must pass
+- [x] `raptorpack sidecar toggle|auto-show on|off [--session] [--block]`: the Rex actions pass both, since an action has no `$REX_BLOCK`
+- [x] palette actions "raptorpack: Toggle Sidecar" and "raptorpack: Sidecar Auto-Show"
+- [x] `rex_sidecar_toggle` and `rex_sidecar_auto_show` with their 1.x arguments, only with `v1_actions = true`
+- [x] write Go tests for the command and Lua cases for both settings of `v1_actions`
+- [x] run `make check` - must pass
 
 ### Task 32: Status lines
 
