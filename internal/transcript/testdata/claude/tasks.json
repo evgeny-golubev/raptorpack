@@ -1,0 +1,25 @@
+{
+  "lua": "`records`: \"open task\", \"completed task\" and \"todo in progress\"",
+  "state": {
+    "tasks": {
+      "1": {
+        "text": "Write the parser",
+        "status": "completed"
+      },
+      "2": {
+        "text": "Draw the tabs",
+        "status": "pending"
+      }
+    },
+    "task_order": [
+      "1",
+      "2"
+    ],
+    "todos": [
+      {
+        "content": "Update the README",
+        "status": "in_progress"
+      }
+    ]
+  }
+}

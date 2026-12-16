@@ -1,0 +1,4 @@
+{"type":"assistant","timestamp":"2026-11-24T10:00:00Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Agent","input":{"description":"Review PR 1","name":"rev-1"}}]}}
+{"type":"user","timestamp":"2026-11-24T10:00:00Z","toolUseResult":{"status":"teammate_spawned","name":"rev-1"},"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"Spawned"}]}}
+{"type":"assistant","timestamp":"2026-11-24T10:01:00Z","message":{"content":[{"type":"tool_use","id":"t2","name":"Agent","input":{"description":"Map the cart","name":"rev-1"}}]}}
+{"type":"user","timestamp":"2026-11-24T10:01:00Z","toolUseResult":{"status":"async_launched","agentId":"a77"},"message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":"Spawned"}]}}

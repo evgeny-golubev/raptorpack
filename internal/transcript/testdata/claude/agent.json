@@ -1,0 +1,26 @@
+{
+  "lua": "\"Subagents: lanes on one time axis\": \"an agent's steps\", \"subagent completed tool calls freed from memory\", \"an agent's check, as a subagent's\"",
+  "agent": {
+    "steps": 2,
+    "calls": {},
+    "tools": [
+      "Read /r/a.lua"
+    ],
+    "context": 12000,
+    "answer": "All good.",
+    "start": 1794909600,
+    "last": 1794909642
+  },
+  "gate": {
+    "total": 1,
+    "checks": [
+      {
+        "verdict": "allowed",
+        "family": "file",
+        "tool": "Read",
+        "target": "/r/a.lua",
+        "sub": true
+      }
+    ]
+  }
+}

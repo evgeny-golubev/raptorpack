@@ -1,0 +1,7 @@
+{"type":"assistant","timestamp":"1970-01-01T00:01:00Z","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"TOKEN=abc ./batch.sh all","run_in_background":true}}]}}
+{"type":"user","timestamp":"1970-01-01T00:01:00Z","toolUseResult":{"backgroundTaskId":"bt1"},"message":{"content":[{"type":"tool_result","tool_use_id":"b1","content":"started"}]}}
+{"type":"assistant","timestamp":"1970-01-01T00:02:00Z","message":{"content":[{"type":"tool_use","id":"m2","name":"Monitor","input":{"description":"Watch the batch"}}]}}
+{"type":"user","timestamp":"1970-01-01T00:02:00Z","toolUseResult":{"taskId":"mt2","timeoutMs":600000},"message":{"content":[{"type":"tool_result","tool_use_id":"m2","content":"started"}]}}
+{"type":"assistant","timestamp":"1970-01-01T00:03:00Z","message":{"content":[{"type":"tool_use","id":"b3","name":"Bash","input":{"command":"npm test","run_in_background":true}}]}}
+{"type":"user","timestamp":"1970-01-01T00:03:00Z","toolUseResult":{"backgroundTaskId":"bt3"},"message":{"content":[{"type":"tool_result","tool_use_id":"b3","content":"started"}]}}
+{"type":"user","timestamp":"1970-01-01T00:04:00Z","message":{"content":"<system-reminder>\n<task-notification>\n<task-id>bt3</task-id>\n<status>completed</status>\n</task-notification>"}}

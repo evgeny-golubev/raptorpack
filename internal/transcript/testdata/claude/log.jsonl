@@ -1,0 +1,5 @@
+{"type":"user","timestamp":"2026-11-17T10:00:01Z","message":{"content":"Fix the cart"}}
+{"type":"assistant","timestamp":"2026-11-17T10:00:02Z","message":{"content":[{"type":"tool_use","id":"g1","name":"Agent","input":{"description":"Map the cart"}}]}}
+{"type":"user","timestamp":"2026-11-17T10:00:03Z","message":{"content":[{"type":"tool_result","tool_use_id":"g1","content":"done"}]}}
+{"type":"assistant","timestamp":"2026-11-17T10:00:04Z","message":{"content":[{"type":"tool_use","id":"w1","name":"Write","input":{"file_path":"/w/a.lua"}}]}}
+{"type":"user","timestamp":"2026-11-17T10:00:05Z","permissionDecision":{"decision":"reject","source":"user_reject"},"message":{"content":[{"type":"tool_result","tool_use_id":"w1","content":"no","is_error":true}]}}

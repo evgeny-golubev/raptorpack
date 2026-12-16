@@ -1,0 +1,13 @@
+{
+  "lua": "\"a monitor from the transcript\" and \"its description, start and timeout\"",
+  "state": {
+    "monitors": [
+      {
+        "description": "Watch the build",
+        "at": 601,
+        "expires": 661
+      }
+    ],
+    "tasks_bg": {}
+  }
+}

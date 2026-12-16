@@ -1,0 +1,11 @@
+{
+  "lua": "\"the path from a later call when the skill got none\"",
+  "state": {
+    "plan": {
+      "path": "/src/app/docs/plans/20261202-tabs.md",
+      "cwd": "/src/app",
+      "at": 1796205601,
+      "last": 1796205602
+    }
+  }
+}

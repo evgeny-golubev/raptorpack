@@ -9,6 +9,8 @@ import (
 // claudeParser reads Claude Code's transcripts.
 type claudeParser struct{}
 
+func init() { parsers["claude"] = claudeParser{} }
+
 type claudeRecord struct {
 	Type             string `json:"type"`
 	Subtype          string `json:"subtype"`
@@ -37,6 +39,10 @@ type claudeRecord struct {
 		Content    claudeContent `json:"content"`
 		Usage      claudeUsage   `json:"usage"`
 	} `json:"message"`
+
+	// Of the tool results in the message.
+	ToolUseResult      claudeResult `json:"toolUseResult"`
+	PermissionDecision Decision     `json:"permissionDecision"`
 }
 
 type claudeUsage struct {
@@ -57,12 +63,19 @@ type claudeContent struct {
 }
 
 type claudeItem struct {
-	Type      string    `json:"type"`
-	Text      string    `json:"text"`
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Input     ToolInput `json:"input"`
-	ToolUseID string    `json:"tool_use_id"`
+	Type      string           `json:"type"`
+	Text      string           `json:"text"`
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	Input     claudeInput      `json:"input"`
+	ToolUseID string           `json:"tool_use_id"`
+	Content   claudeResultText `json:"content"`
+	IsError   bool             `json:"is_error"`
+}
+
+// asksAdvisor says whether Claude asks the advisor, a tool on the server.
+func (i claudeItem) asksAdvisor() bool {
+	return i.Type == "server_tool_use" && strings.Contains(strings.ToLower(i.Name), "advisor")
 }
 
 func (c *claudeContent) UnmarshalJSON(data []byte) error {
@@ -108,9 +121,16 @@ func (p claudeParser) Record(s *State, line []byte) error {
 	case "user":
 		p.user(s, &r)
 	case "attachment":
-		if prompt := r.Attachment.Prompt.text(); r.Attachment.Type == "queued_command" && !strings.Contains(prompt, "<task-notification>") {
-			p.prompt(s, prompt)
+		if r.Attachment.Type != "queued_command" {
+			break
 		}
+		prompt := r.Attachment.Prompt.text()
+		if strings.Contains(prompt, "<task-notification>") {
+			p.taskNotice(s, prompt)
+			break
+		}
+		p.teammateNotice(s, prompt)
+		p.prompt(s, prompt)
 	case "permission-mode":
 		s.Mode = cmp.Or(r.PermissionMode, s.Mode)
 	case "repl-mode":
@@ -125,11 +145,6 @@ func (p claudeParser) Record(s *State, line []byte) error {
 			p.turnDuration(s, r.DurationMS)
 		}
 	}
-	return nil
-}
-
-// RecordAgent reads nothing yet.
-func (claudeParser) RecordAgent(*Agent, []byte, *Gate) error {
 	return nil
 }
 
@@ -161,13 +176,19 @@ func (p claudeParser) assistant(s *State, r *claudeRecord) {
 		s.Context = context
 	}
 	for _, item := range r.Message.Content.Items {
-		switch item.Type {
-		case "text":
+		switch {
+		case item.Type == "text":
 			if strings.Trim(item.Text, space) != "" {
 				s.reply(item.Text)
+				p.reviewPhase(s, item.Text)
 			}
-		case "tool_use":
+		case item.asksAdvisor():
+			s.Consults = append(s.Consults, Consult{ID: item.ID, At: s.now()})
+			s.log("advisor", "consulted", "")
+		case item.Type == "tool_use":
 			p.toolUse(s, item)
+		case claudeAdvised(s.Consults, item, s.now()):
+			s.log("advisor", "advice returned", "")
 		}
 	}
 	p.finalMessage(s, r)
@@ -214,6 +235,8 @@ func (p claudeParser) user(s *State, r *claudeRecord) {
 		}
 	}
 	text := content.text()
+	p.taskNotice(s, text)
+	p.teammateNotice(s, text)
 	if content.IsText {
 		// A command Claude Code runs itself, such as /reload-plugins, follows a
 		// caveat and starts no turn.
@@ -238,6 +261,7 @@ func (claudeParser) prompt(s *State, text string) {
 	}
 	if command, ok := claudeTag(text, "command-name"); ok {
 		args, _ := claudeTag(text, "command-args")
+		s.startPlan(command, args)
 		s.addPrompt(command + " " + args)
 	} else if !interrupted && !strings.HasPrefix(text, "<") {
 		s.addPrompt(text)
@@ -249,17 +273,4 @@ func claudeTag(text, name string) (string, bool) {
 	_, rest, _ := strings.Cut(text, "<"+name+">")
 	body, _, ok := strings.Cut(rest, "</"+name+">")
 	return body, ok
-}
-
-// toolUse notes a call, which waits for its result.
-func (claudeParser) toolUse(s *State, item claudeItem) {
-	s.Tools[item.ID] = Tool{Name: item.Name, Input: item.Input}
-	if item.Name == "AskUserQuestion" || item.Name == "ExitPlanMode" {
-		s.Waiting[item.ID] = true
-	}
-}
-
-func (claudeParser) toolResult(s *State, _ *claudeRecord, item claudeItem) {
-	delete(s.Tools, item.ToolUseID)
-	delete(s.Waiting, item.ToolUseID)
 }

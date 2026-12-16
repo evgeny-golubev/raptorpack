@@ -1,0 +1,37 @@
+{
+  "lua": "\"Team members and background subagents end later than their Agent call\"",
+  "state": {
+    "teammate_desc": {
+      "rev-1": "Review PR 1",
+      "task:a77": null
+    },
+    "teammate_report": {
+      "rev-1": 1795514940
+    },
+    "teammate_done": {
+      "rev-1": 1795514730
+    },
+    "log": [
+      {
+        "who": "agent",
+        "text": "started · Review PR 1"
+      },
+      {
+        "who": "agent",
+        "text": "started · Map the cart"
+      },
+      {
+        "who": "agent",
+        "text": "done · Review PR 1"
+      },
+      {
+        "who": "main",
+        "text": "› Another Claude session sent a message:"
+      },
+      {
+        "who": "agent",
+        "text": "done · Map the cart"
+      }
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "lua": "\"prompt, agent start and end, denial\"",
+  "state": {
+    "turn": {
+      "agents": 1,
+      "errors": 1
+    },
+    "log": [
+      {
+        "at": 1794909601,
+        "who": "main",
+        "text": "› Fix the cart"
+      },
+      {
+        "at": 1794909602,
+        "who": "agent",
+        "text": "started · Map the cart"
+      },
+      {
+        "at": 1794909603,
+        "who": "agent",
+        "text": "done · Map the cart"
+      },
+      {
+        "at": 1794909605,
+        "who": "gate",
+        "text": "✗ Write /w/a.lua"
+      }
+    ]
+  }
+}

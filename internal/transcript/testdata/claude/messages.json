@@ -1,0 +1,17 @@
+{
+  "lua": "\"Claude SendMessage: hide opaque hex agent IDs, prefer summary/message; keep readable names\"",
+  "state": {
+    "log": [
+      {
+        "who": "agent",
+        "text": "msg · Follow-up config questions",
+        "kind": "agent"
+      },
+      {
+        "who": "agent",
+        "text": "msg · disco-search: Keep dob only",
+        "kind": "agent"
+      }
+    ]
+  }
+}

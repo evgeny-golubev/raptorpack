@@ -1,0 +1,4 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"sm1","name":"SendMessage","input":{"to":"a788bf8a9b8107fe1","summary":"Follow-up config questions","message":"Long body"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"sm1","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"sm2","name":"SendMessage","input":{"to":"disco-search","message":"Keep dob only"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"sm2","content":"ok"}]}}

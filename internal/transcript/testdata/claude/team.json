@@ -1,0 +1,19 @@
+{
+  "lua": "\"a spawned team member isn't done yet\" and \"a background subagent isn't done yet\"",
+  "state": {
+    "teammate_desc": {
+      "rev-1": "Review PR 1",
+      "task:a77": "Map the cart"
+    },
+    "log": [
+      {
+        "who": "agent",
+        "text": "started · Review PR 1"
+      },
+      {
+        "who": "agent",
+        "text": "started · Map the cart"
+      }
+    ]
+  }
+}

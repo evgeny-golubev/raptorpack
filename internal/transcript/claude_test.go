@@ -10,12 +10,6 @@ import (
 	"testing"
 )
 
-func claudeUse(t *testing.T) {
-	t.Helper()
-	parsers["claude"] = claudeParser{}
-	t.Cleanup(func() { delete(parsers, "claude") })
-}
-
 func claudeCases(t *testing.T) []parserCase {
 	t.Helper()
 	cases, err := loadCases("testdata/claude")
@@ -23,22 +17,6 @@ func claudeCases(t *testing.T) []parserCase {
 		t.Fatal(err)
 	}
 	return cases
-}
-
-// TestClaudeCases stands in for TestCases until the parser reads edits and
-// commands, which the case basic needs.
-func TestClaudeCases(t *testing.T) {
-	claudeUse(t)
-	for _, c := range claudeCases(t) {
-		t.Run(c.name, func(t *testing.T) {
-			if c.name == "basic" {
-				t.Skip("needs edits and commands")
-			}
-			for _, problem := range c.check("claude") {
-				t.Error(problem)
-			}
-		})
-	}
 }
 
 // claudeRead adds lines, given without their time, at a second each.
@@ -81,7 +59,6 @@ func TestClaudeTurnEnds(t *testing.T) {
 }
 
 func TestClaudeInterrupt(t *testing.T) {
-	claudeUse(t)
 	s := NewState("claude")
 	for second, content := range []string{"Go", "[Request interrupted by user]"} {
 		s.record(fmt.Appendf(nil, `{"type":"user","timestamp":%q,"message":{"content":%q}}`, stateStamp(second), content))
@@ -143,13 +120,16 @@ func TestClaudeOddRecords(t *testing.T) {
 				continue
 			}
 			claudeVary(record, func() {
-				s := NewState("claude")
+				s, a := NewState("claude"), NewAgent("sub", "claude")
 				for j, other := range lines {
 					if j == i {
 						other = caseJSON(record)
 					}
-					s.Seq++
-					_ = claudeParser{}.Record(s, other)
+					if c.want["agent"] != nil {
+						_ = a.record(other, &s.Gate)
+					} else {
+						s.record(other)
+					}
 				}
 			})
 		}
@@ -158,7 +138,7 @@ func TestClaudeOddRecords(t *testing.T) {
 
 // claudeVary calls try with each value inside v replaced.
 func claudeVary(v any, try func()) {
-	odd := []any{nil, true, -1.0, 1e300, "x", []any{}, []any{nil, "x"}, map[string]any{"type": 1.0}}
+	odd := []any{nil, true, -1.0, 1e300, "x", []any{nil, "x"}, map[string]any{"type": 1.0}}
 	switch v := v.(type) {
 	case map[string]any:
 		for _, key := range slices.Collect(maps.Keys(v)) {

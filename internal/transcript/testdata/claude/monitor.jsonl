@@ -1,0 +1,2 @@
+{"type":"assistant","timestamp":"1970-01-01T00:10:00Z","message":{"content":[{"type":"tool_use","id":"m1","name":"Monitor","input":{"description":"Watch the build"}}]}}
+{"type":"user","timestamp":"1970-01-01T00:10:01Z","toolUseResult":{"timeoutMs":60000},"message":{"content":[{"type":"tool_result","tool_use_id":"m1","content":"started"}]}}

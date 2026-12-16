@@ -1,0 +1,2 @@
+{"type":"assistant","timestamp":"1970-01-01T00:05:00Z","message":{"content":[{"type":"tool_use","id":"b5","name":"Bash","input":{"command":"until ! rex do hub_status id=agy-1 | grep -q running; do sleep 20; done","run_in_background":true}}]}}
+{"type":"user","timestamp":"1970-01-01T00:05:00Z","toolUseResult":{"backgroundTaskId":"bt5"},"message":{"content":[{"type":"tool_result","tool_use_id":"b5","content":"started"}]}}

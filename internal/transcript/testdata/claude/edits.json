@@ -1,0 +1,60 @@
+{
+  "lua": "\"Last Turn: edits since the last prompt, with Claude Code's hunks\"",
+  "state": {
+    "turn": {
+      "edits": 3,
+      "order": [
+        "/src/app/a.lua",
+        "/src/app/new.lua"
+      ],
+      "files": {
+        "/src/app/old.lua": null,
+        "/src/app/a.lua": {
+          "added": 2,
+          "removed": 2,
+          "created": false,
+          "hunks": [
+            {
+              "oldStart": 3,
+              "oldLines": 2,
+              "newStart": 3,
+              "newLines": 2,
+              "lines": [
+                " k",
+                "-a",
+                "+b",
+                "+c"
+              ]
+            },
+            {
+              "oldStart": 9,
+              "oldLines": 1,
+              "newStart": 9,
+              "newLines": 0,
+              "lines": [
+                "-z"
+              ]
+            }
+          ]
+        },
+        "/src/app/new.lua": {
+          "added": 2,
+          "removed": 0,
+          "created": true,
+          "hunks": [
+            {
+              "oldStart": 0,
+              "oldLines": 0,
+              "newStart": 1,
+              "newLines": 2,
+              "lines": [
+                "+one",
+                "+two"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,4 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"r1","name":"Bash","input":{"command":"rm -rf build"}}]}}
+{"type":"user","permissionDecision":{"decision":"reject","source":"user_reject"},"message":{"content":[{"type":"tool_result","tool_use_id":"r1","content":"The user doesn't want to proceed with this tool use.","is_error":true}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"e3","name":"Write","input":{"file_path":"/src/app/gone.lua"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"e3","content":"denied","is_error":true}]}}

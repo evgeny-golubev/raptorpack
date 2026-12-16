@@ -1,0 +1,19 @@
+{
+  "lua": "\"Claude Bash description + click-to-peek raw command + plumbing filtering\" and \"a command that only names a test file\"",
+  "state": {
+    "tests": [],
+    "log": [
+      {
+        "who": "main",
+        "text": "Summarise hot threads",
+        "kind": "cmd",
+        "detail": "d=~/out; python3 summarize.py"
+      },
+      {
+        "who": "main",
+        "text": "cat test.lua",
+        "kind": "explore"
+      }
+    ]
+  }
+}

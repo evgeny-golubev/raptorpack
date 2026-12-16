@@ -138,9 +138,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 6
 
-- [ ] the rest of `rex-sidecar/parsers/claude.lua`: tools, edits, the gate, tasks, plan events, subagents and teammates
-- [ ] write fixtures and tests from these cases in `rex-sidecar/test.lua`, in `testdata/claude/`
-- [ ] run `make check` - must pass
+- [x] the rest of `rex-sidecar/parsers/claude.lua`: tools, edits, the gate, tasks, plan events, subagents and teammates
+- [x] write fixtures and tests from these cases in `rex-sidecar/test.lua`, in `testdata/claude/`
+- [x] run `make check` - must pass
 
 ### Task 8: Codex transcripts
 

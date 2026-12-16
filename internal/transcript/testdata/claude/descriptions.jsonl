@@ -1,0 +1,8 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b_ren","name":"Bash","input":{"command":"rex session rename \"$REX_SESSION\" foo","description":"Name session"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b_ren","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b_rd","name":"Read","input":{"file_path":"/src/.claude/projects/p/s/tool-results/abc123.txt"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b_rd","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b_desc","name":"Bash","input":{"command":"d=~/out; python3 summarize.py","description":"Summarise hot threads"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b_desc","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b2","name":"Bash","input":{"command":"cat test.lua"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b2","content":"ok"}]}}

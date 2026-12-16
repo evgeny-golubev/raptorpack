@@ -1,0 +1,9 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x1","name":"Edit","input":{"file_path":"/src/app/old.lua"}}]}}
+{"type":"user","toolUseResult":{"structuredPatch":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"lines":["-a","+b"]}]},"message":{"content":[{"type":"tool_result","tool_use_id":"x1","content":"ok"}]}}
+{"type":"user","message":{"content":"Next task"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x2","name":"Edit","input":{"file_path":"/src/app/a.lua"}}]}}
+{"type":"user","toolUseResult":{"structuredPatch":[{"oldStart":3,"oldLines":2,"newStart":3,"newLines":2,"lines":[" k","-a","+b","+c"]}]},"message":{"content":[{"type":"tool_result","tool_use_id":"x2","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x3","name":"Edit","input":{"file_path":"/src/app/a.lua"}}]}}
+{"type":"user","toolUseResult":{"structuredPatch":[{"oldStart":9,"oldLines":1,"newStart":9,"newLines":0,"lines":["-z"]}]},"message":{"content":[{"type":"tool_result","tool_use_id":"x3","content":"ok"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x4","name":"Write","input":{"file_path":"/src/app/new.lua"}}]}}
+{"type":"user","toolUseResult":{"type":"create","content":"one\ntwo\n","structuredPatch":[]},"message":{"content":[{"type":"tool_result","tool_use_id":"x4","content":"ok"}]}}

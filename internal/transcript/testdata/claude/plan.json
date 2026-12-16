@@ -1,0 +1,13 @@
+{
+  "lua": "\"The PLAN box: a run found in the transcript\": \"the review phase\" and \"the move ends the run\"",
+  "state": {
+    "plan": {
+      "path": "docs/plans/20261202-tabs.md",
+      "cwd": "/src/app",
+      "at": 1796205601,
+      "last": 1796205690,
+      "done_at": 1796205691,
+      "phase": "review 2: Smells"
+    }
+  }
+}

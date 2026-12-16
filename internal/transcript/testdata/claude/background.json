@@ -1,0 +1,23 @@
+{
+  "lua": "\"Background tasks: started by Bash or Monitor, ended by a notification\"",
+  "state": {
+    "prompts": [],
+    "tasks_bg": {
+      "bt1": {
+        "id": "bt1",
+        "name": "TOKEN=••• ./batch.sh all",
+        "at": 60,
+        "monitor": false,
+        "hub": false
+      },
+      "mt2": {
+        "id": "mt2",
+        "name": "Watch the batch",
+        "at": 120,
+        "monitor": true,
+        "expires": 720
+      },
+      "bt3": null
+    }
+  }
+}

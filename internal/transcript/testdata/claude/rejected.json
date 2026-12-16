@@ -1,0 +1,39 @@
+{
+  "lua": "`records`: \"the rejected command, denied at the gate\", \"gate families\" and \"failed write\"",
+  "state": {
+    "tools": {},
+    "gate": {
+      "total": 1,
+      "verdicts": {
+        "denied": 1
+      },
+      "families": {
+        "file": 0,
+        "shell": 1,
+        "other": 0
+      },
+      "checks": [
+        {
+          "verdict": "denied",
+          "family": "shell",
+          "tool": "Bash",
+          "target": "rm -rf build",
+          "sub": false
+        }
+      ]
+    },
+    "turn": {
+      "errors": 2,
+      "edits": 0,
+      "files": {}
+    },
+    "tests": [],
+    "failures": [],
+    "log": [
+      {
+        "who": "gate",
+        "text": "✗ Bash rm -rf build"
+      }
+    ]
+  }
+}

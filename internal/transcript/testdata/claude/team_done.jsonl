@@ -1,0 +1,7 @@
+{"type":"assistant","timestamp":"2026-11-24T10:00:00Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Agent","input":{"description":"Review PR 1","name":"rev-1"}}]}}
+{"type":"user","timestamp":"2026-11-24T10:00:00Z","toolUseResult":{"status":"teammate_spawned","name":"rev-1"},"message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"Spawned"}]}}
+{"type":"assistant","timestamp":"2026-11-24T10:01:00Z","message":{"content":[{"type":"tool_use","id":"t2","name":"Agent","input":{"description":"Map the cart","name":"rev-1"}}]}}
+{"type":"user","timestamp":"2026-11-24T10:01:00Z","toolUseResult":{"status":"async_launched","agentId":"a77"},"message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":"Spawned"}]}}
+{"type":"user","timestamp":"2026-11-24T10:05:00Z","message":{"content":"Another Claude session sent a message:\n<teammate-message teammate_id=\"rev-1\" color=\"blue\">\n{\"type\":\"idle_notification\",\"from\":\"rev-1\",\"timestamp\":\"2026-11-24T10:05:30.000Z\",\"idleReason\":\"available\",\"result\":\"ok\"}\n</teammate-message>"}}
+{"type":"user","timestamp":"2026-11-24T10:06:00Z","message":{"content":"<task-notification><task-id>a77</task-id><status>completed</status></task-notification>"}}
+{"type":"user","timestamp":"2026-11-24T10:09:00Z","message":{"content":"<teammate-message teammate_id=\"rev-1\" color=\"blue\" summary=\"Fixed\">\nAll fixed\n</teammate-message>"}}
