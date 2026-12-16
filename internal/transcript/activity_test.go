@@ -48,6 +48,7 @@ func TestCommandsAreMasked(t *testing.T) {
 	s.commandRan(commandRun{Command: "deploy --token abc", Description: "Deploy"})
 	s.commandRan(commandRun{Command: "deploy --token abc", Failed: true})
 	s.addTest("PASSWORD=abc vitest", true)
+	s.commandRan(commandRun{Command: "./get", Description: "Get https://me:abc@x.example/?token=abc&b=1"})
 
 	equal(t, "a test", s.Tests[0], TestRun{Command: "API_KEY=••• go test ./..."})
 	equal(t, "a parser's test", s.Tests[1], TestRun{Command: "PASSWORD=••• vitest", OK: true})
@@ -56,6 +57,7 @@ func TestCommandsAreMasked(t *testing.T) {
 		"main|error|✗ API_KEY=••• go test ./...|",
 		"main|cmd|Deploy|deploy --token •••",
 		"main|error|✗ deploy --token •••|",
+		"main|cmd|Get https://•••@x.example/?token=•••&b=1|./get",
 	}, "\n"))
 }
 
@@ -109,6 +111,10 @@ func TestBackgroundTasks(t *testing.T) {
 	equal(t, "matched by its start", running(300, 250), "TOKEN=••• ./batch.sh all")
 	equal(t, "no shell near it", running(300, 251, 10), "")
 	equal(t, "no shells", running(300), "")
+
+	start(2, "mt4", "Monitor", ToolInput{Description: "Poll with token=abc"}, 0, false)
+	equal(t, "a monitor, masked", s.TasksBG["mt4"].Name, "Poll with token=•••")
+	delete(s.TasksBG, "mt4")
 
 	start(2, "mt3", "Monitor", ToolInput{}, 600000, true)
 	equal(t, "a persistent one has no timeout", s.TasksBG["mt3"].Expires, 0)

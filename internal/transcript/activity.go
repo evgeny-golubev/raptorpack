@@ -20,7 +20,8 @@ type LogEntry struct {
 
 // log adds the first line of text to the session log. who is main, agent, gate
 // or advisor. kind is "" or one of test_ok, cmd, explore, error, web, search,
-// mcp, workflow, agent and lifecycle. Mask commands and errors first.
+// mcp, workflow, agent and lifecycle. Mask commands, URLs and errors first, and a
+// URL before it's shortened.
 func (s *State) log(who, text, kind string) {
 	s.logDetail(who, text, kind, "")
 }
@@ -70,7 +71,7 @@ func (s *State) commandRan(run commandRun) {
 		return
 	}
 
-	text, detail := firstLine(run.Description), Mask(command)
+	text, detail := Mask(firstLine(run.Description)), Mask(command)
 	if text == "" {
 		text, detail = Mask(displayCommand(run.Command, s.Root)), ""
 	}
@@ -101,9 +102,10 @@ type Tool struct {
 }
 
 // ToolInput has what is shown of a call, with Claude Code's names. Leave out
-// large values, such as a file's new text.
+// large values, such as a file's new text. The text is as the agent wrote it, and
+// masked only in JSON.
 type ToolInput struct {
-	Command      string     `json:"command,omitempty"` // as the agent wrote it, masked only in JSON
+	Command      string     `json:"command,omitempty"`
 	FilePath     string     `json:"file_path,omitempty"`
 	NotebookPath string     `json:"notebook_path,omitempty"`
 	Path         string     `json:"path,omitempty"`
@@ -120,10 +122,16 @@ type Question struct {
 	Question string `json:"question"`
 }
 
-// MarshalJSON masks the command, since JSON is what leaves the daemon.
+// MarshalJSON masks the agent's text, since JSON is what leaves the daemon.
 func (in ToolInput) MarshalJSON() ([]byte, error) {
 	type plain ToolInput
-	in.Command = Mask(in.Command)
+	for _, text := range []*string{&in.Command, &in.FilePath, &in.NotebookPath, &in.Path, &in.Pattern, &in.URL, &in.Description, &in.Plan} {
+		*text = Mask(*text)
+	}
+	in.Questions = slices.Clone(in.Questions)
+	for i := range in.Questions {
+		in.Questions[i].Question = Mask(in.Questions[i].Question)
+	}
 	return json.Marshal(plain(in))
 }
 
@@ -198,6 +206,12 @@ type Monitor struct {
 	Expires     int64  `json:"expires"`
 }
 
+func (m Monitor) MarshalJSON() ([]byte, error) {
+	type plain Monitor
+	m.Description = Mask(m.Description)
+	return json.Marshal(plain(m))
+}
+
 // BackgroundTask is a shell or monitor that Claude started in the background.
 type BackgroundTask struct {
 	ID      string `json:"id"`
@@ -224,7 +238,7 @@ func (s *State) taskStarted(id, tool string, in ToolInput, timeoutMS int64, pers
 		Hub:     hubCommand.MatchString(in.Command),
 	}
 	if task.Monitor {
-		task.Name = cmp.Or(in.Description, "monitor")
+		task.Name = cmp.Or(Mask(in.Description), "monitor")
 		if task.At != 0 && timeoutMS > 0 && !persistent {
 			task.Expires = task.At + timeoutMS/1000
 		}

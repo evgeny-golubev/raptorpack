@@ -43,81 +43,406 @@ func displayCommand(cmd, root string) string {
 
 const hidden = "•••"
 
-var (
-	secretWords = []string{"token", "secret", "password", "passwd", "pwd", "auth", "key", "credential", "cookie"}
+// Mask replaces what looks like a credential with •••: the value after a name
+// that says token, key, password and the like, a bearer token, the login in a
+// URL, and long runs of key-like characters. It also runs on prose, but when in
+// doubt it hides. It runs on everything that is shown, so it reads text byte by
+// byte: regexps took half a second for 1 MB.
+func Mask(text string) string {
+	text = maskLogins(strings.TrimRight(text, space))
+	text = maskValues(text)
+	short := maskLongKeys(text)
+	if short == text {
+		return text
+	}
+	// A long name is gone too, and what it stood before may read differently now.
+	return maskValues(short)
+}
 
-	assigned = regexp.MustCompile(`^([\w.-]+)[=:]`)
-	option   = regexp.MustCompile(`^--?[\w-]+$`)
-	longKey  = regexp.MustCompile(`[\w+/=-]{32}`)
-)
+// maskLogins hides user:password in each URL, and a login without a password
+// with http, where it's a token.
+func maskLogins(text string) string {
+	var out strings.Builder
+	written, noneBefore := 0, 0
+	for i := 0; ; {
+		next := strings.Index(text[i:], "://")
+		if next < 0 {
+			break
+		}
+		scheme := text[written : i+next]
+		i += next + len("://")
+		end := i
+		at, colon := -1, -1
+		for ; end < len(text) && text[end] != '/' && !isSpace(text[end]); end++ {
+			if text[end] == '@' {
+				at = end
+			} else if text[end] == ':' && colon < 0 && at < 0 {
+				colon = end
+			}
+		}
+		isHTTP := hasSuffixFold(scheme, "http") || hasSuffixFold(scheme, "https")
+		if at < 0 && colon >= 0 && i >= noneBefore && strings.Trim(text[colon+1:end], "0123456789") != "" {
+			// Not a port, so maybe a password with a slash in it.
+			wordEnd := runUntil(text, end, func(c byte) bool { return c == '@' || isSpace(c) })
+			if wordEnd < len(text) && text[wordEnd] == '@' {
+				at = wordEnd
+			}
+			noneBefore = wordEnd
+		}
+		if at >= 0 && (colon >= 0 || isHTTP) {
+			out.WriteString(text[written:i] + hidden)
+			i, written = at, at
+		}
+	}
+	return out.String() + text[written:]
+}
 
-func secretName(name string) bool {
-	name = strings.ToLower(name)
+func hasSuffixFold(s, suffix string) bool {
+	return len(s) >= len(suffix) && strings.EqualFold(s[len(s)-len(suffix):], suffix)
+}
+
+// maskLongKeys hides each word with 32 key-like characters in a row, unless it
+// has a slash, as a path does.
+func maskLongKeys(text string) string {
+	var out strings.Builder
+	written := 0
+	for i := 0; i < len(text); {
+		if isSpace(text[i]) {
+			i++
+			continue
+		}
+		end := runUntil(text, i, isSpace)
+		if isLongKey(text[i:end]) {
+			out.WriteString(text[written:i] + hidden)
+			written = end
+		}
+		i = end
+	}
+	return out.String() + text[written:]
+}
+
+func isLongKey(word string) bool {
+	run := 0
+	for i := 0; i < len(word) && run < 32; i++ {
+		if c := word[i]; isWordByte(c) || c == '+' || c == '/' || c == '=' || c == '-' {
+			run++
+		} else {
+			run = 0
+		}
+	}
+	return run == 32 && !strings.Contains(word, "/")
+}
+
+func maskValues(text string) string {
+	var out strings.Builder
+	apostrophe := lastClosingApostrophe(text)
+	written := 0
+	wordStart, wordEnd, longWord := 0, 0, false // the word with the latest value
+	for i := 0; i < len(text); {
+		if !isNameByte(text[i]) {
+			i++
+			continue
+		}
+		nameEnd := runWhile(text, i, isNameByte)
+		value, inURL := credentialAfter(text, i, nameEnd)
+		if value < 0 {
+			i = nameEnd
+			continue
+		}
+		if value >= wordEnd {
+			wordStart = strings.LastIndexAny(text[:value], space) + 1
+			wordEnd = runUntil(text, value, isSpace)
+			longWord = isLongKey(text[wordStart:wordEnd])
+		}
+		from, end := value, valueEnd(text, value, apostrophe, inURL)
+		// A word with a long key is hidden whole, but not a name that it starts with.
+		if longWord && (i != wordStart || nameEnd+1 != value) {
+			from, end = wordStart, max(end, wordEnd)
+		}
+		out.WriteString(text[written:max(written, from)] + hidden)
+		i, written = end, end
+	}
+	return out.String() + text[written:]
+}
+
+// credentialAfter is where the credential starts that text[start:end], a name or
+// option, stands before, or -1. inURL is true for a parameter of a URL.
+func credentialAfter(text string, start, end int) (value int, inURL bool) {
+	name := text[start:end]
+	lower := strings.ToLower(name)
+	if isSecretName(lower) {
+		return namedValue(text, start, end, lower)
+	}
+	at := end
+	switch {
+	case lower == "-u" && (start == 0 || strings.IndexByte(space+"\"'`([", text[start-1]) >= 0):
+		if strings.HasPrefix(text[at:], `",`) || strings.HasPrefix(text[at:], "',") {
+			at += 2
+		}
+		if value = runWhile(text, at, isSpace); value > at && value < len(text) {
+			return value, false
+		}
+	case lower == "bearer":
+		if strings.HasPrefix(text[at:], ":") {
+			at++
+		}
+		value = runWhile(text, at, isSpace)
+		if value > at && value < len(text) && (name[0] == 'B' || !isBearerProse(text[value:])) {
+			return value, false
+		}
+	}
+	return -1, false
+}
+
+// namedValue is credentialAfter for a name that says it's secret.
+func namedValue(text string, start, end int, lower string) (value int, inURL bool) {
+	at := runWhile(text, end, func(c byte) bool { return isQuote(c) || strings.IndexByte(`,\]*`, c) >= 0 })
+	closing := text[end:at]
+	separator := runWhile(text, at, func(c byte) bool { return c == ' ' || c == '\t' })
+	if separator == len(text) {
+		return -1, false
+	}
+	blank := separator > at // before the separator
+	sign := text[separator]
+	if sign != '=' && sign != ':' {
+		value = runWhile(text, separator, isSpace)
+		isOption := lower[0] == '-' && (closing == "" || strings.HasSuffix(closing, `",`) || strings.HasSuffix(closing, "',"))
+		if value == at || !isOption {
+			return -1, false
+		}
+		return value, false
+	}
+
+	signEnd := separator + 1
+	if blank { // as in `key := value` and `key => value`
+		signEnd = runWhile(text, separator, func(c byte) bool { return c == '=' || c == ':' })
+		if strings.HasPrefix(text[signEnd:], ">") {
+			signEnd++
+		}
+	}
+	if strings.HasPrefix(text[signEnd:], "** ") { // bold in Markdown
+		signEnd += 2
+	}
+	value = runWhile(text, signEnd, isSpace)
+	spaced := value > signEnd && (blank || sign == ':')
+	if spaced {
+		value = skipIntroducer(text, skipListMark(text, value))
+	} else {
+		value = separator + 1
+		if value == len(text) || isSpace(text[value]) { // NAME= and no value
+			return -1, false
+		}
+	}
+
+	joined := closing == "" && !blank && !spaced // NAME=value
+	first := start == 0 || isSpace(text[start-1])
+	switch {
+	case joined && first:
+		return value, false
+	case isCount(lower, text[value:]), isAuthor(lower):
+		return -1, false
+	case !joined || first:
+		return value, false
+	}
+	before := text[start-1]
+	switch {
+	case before == '/' && sign == ':' && isPortOrLine(text[value:]):
+		return -1, false
+	case isQuote(before) && text[value] == before && (value+1 == len(text) || closesQuote(text[value+1])):
+		return -1, false // a quoted name, as in `Authorization:`
+	}
+	return value, sign == '=' && (before == '?' || before == '&' || before == '#')
+}
+
+var secretWords = []string{"token", "secret", "password", "passwd", "pwd", "auth", "key", "credential", "cookie"}
+
+func isSecretName(lower string) bool {
 	for _, word := range secretWords {
-		if strings.Contains(name, word) {
+		if strings.Contains(lower, word) {
 			return true
 		}
 	}
 	return false
 }
 
-// Mask replaces what looks like a credential with •••: the value of a NAME=,
-// name: or --name whose name says token, key, password and the like, a bearer
-// token, and long runs of key-like characters.
-func Mask(text string) string {
-	var out strings.Builder
-	hideNext := false
-	for {
-		rest := strings.TrimLeft(text, space)
-		if rest == "" {
-			return out.String()
-		}
-		out.WriteString(text[:len(text)-len(rest)])
-
-		end := strings.IndexAny(rest, space)
-		if end < 0 {
-			end = len(rest)
-		}
-		word := rest[:end]
-		shown := word
-		name := assigned.FindStringSubmatch(word)
-		switch {
-		case hideNext:
-			hideNext = false
-			shown, end = hidden, valueEnd(rest)
-		case name != nil && secretName(name[1]) && len(word) > len(name[0]):
-			shown = name[0] + hidden
-			end = len(name[0]) + valueEnd(rest[len(name[0]):])
-		case option.MatchString(word) && secretName(word), word == "Bearer", word == "-u", word == "-U":
-			hideNext = true
-		case longKey.MatchString(word) && !strings.Contains(word, "/"):
-			shown = hidden
-		}
-		out.WriteString(shown)
-		text = rest[end:]
+// isBearerProse tells whether "bearer" before text is only a word, as in "a
+// bearer token".
+func isBearerProse(text string) bool {
+	switch strings.TrimRight(text[:runWhile(text, 0, isNameByte)], ".-") {
+	case "token", "tokens", "auth", "authentication", "authorization":
+		return true
 	}
+	return false
 }
 
-// valueEnd is where the value at the start of s ends: at a space, but not at one
-// inside the quotes of a quoted value. With a quote left open it's all of s.
-func valueEnd(s string) int {
-	quoted := s[0] == '"' || s[0] == '\''
-	var quote byte
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote == 0 && strings.IndexByte(space, c) >= 0:
-			return i
-		case !quoted:
-		case c == '\\' && quote != '\'':
-			i++
-		case c == quote:
-			quote = 0
-		case quote == 0 && (c == '"' || c == '\''):
-			quote = c
+// isCount tells whether a name and its value are a number of tokens.
+func isCount(lower, value string) bool {
+	if !strings.HasSuffix(lower, "tokens") && !strings.HasSuffix(lower, "count") {
+		return false
+	}
+	value = strings.TrimPrefix(value, "~")
+	if value == "" || value[0] < '0' || value[0] > '9' {
+		return false
+	}
+	value = strings.TrimLeft(value, "0123456789.,_")
+	if value != "" && strings.IndexByte("kKmM", value[0]) >= 0 {
+		value = value[1:]
+	}
+	return value == "" || !isWordByte(value[0])
+}
+
+func isAuthor(lower string) bool {
+	for _, word := range []string{"author", "authors", "authored", "authored-by"} {
+		if strings.HasSuffix(lower, word) {
+			return true
 		}
 	}
-	return len(s)
+	return false
+}
+
+func isPortOrLine(value string) bool {
+	digits := runWhile(value, 0, func(c byte) bool { return '0' <= c && c <= '9' })
+	return 0 < digits && digits <= 5 && (digits == len(value) || !isWordByte(value[digits]) && value[digits] != '@')
+}
+
+// skipListMark skips what YAML or Markdown put before a value on its own line.
+func skipListMark(text string, i int) int {
+	at := i
+	if at < len(text) && strings.IndexByte("-*|>", text[at]) >= 0 {
+		at++
+		if at < len(text) && text[at] == '-' {
+			at++
+		}
+		if value := runWhile(text, at, isSpace); value > at {
+			return value
+		}
+	}
+	return i
+}
+
+// skipIntroducer skips an auth scheme or a secret's option at i: after a secret
+// name it isn't the value, but comes before it.
+func skipIntroducer(text string, i int) int {
+	end := runWhile(text, i, isNameByte)
+	value := runWhile(text, end, isSpace)
+	if end == i || value == end {
+		return i
+	}
+	switch word := strings.ToLower(text[i:end]); word {
+	case "bearer", "basic", "token", "digest", "-u":
+		return value
+	default:
+		if word[0] == '-' && isSecretName(word) {
+			return value
+		}
+	}
+	return i
+}
+
+func skipIntroducers(text string, i int) int {
+	for next := skipIntroducer(text, i); next > i; next = skipIntroducer(text, i) {
+		i = next
+	}
+	return i
+}
+
+// valueEnd is where the value at i ends: at a space that is neither quoted nor
+// escaped, or in a URL at the next parameter. A value that starts with a quote
+// that is never closed takes all the text. apostrophe is the text's
+// lastClosingApostrophe.
+func valueEnd(text string, i, apostrophe int, inURL bool) int {
+	if !inURL {
+		i = skipIntroducers(text, i)
+	}
+	start := i
+	var quote byte
+	depth := 0 // backslashes before the opening quote
+	for i < len(text) {
+		if quote == 0 && isSpace(text[i]) {
+			return i
+		}
+		at := runWhile(text, i, func(c byte) bool { return c == '\\' })
+		if at == len(text) {
+			return at
+		}
+		c := text[at]
+		switch {
+		case quote == 0 && inURL && c == '&':
+			return i
+		case quote == 0 && isQuote(c):
+			first := i == start || isSpace(text[i-1]) || text[start:i] == "$"
+			// Else it may close a quote from before the value, or be an apostrophe.
+			opens := at+1 < len(text) && !closesQuote(text[at+1]) && (c != '\'' || at < apostrophe)
+			if first || opens {
+				quote, depth = c, at-i
+			}
+		case quote != 0 && c == quote && at-i <= depth:
+			if strings.HasPrefix(text[at:], `'\''`) {
+				at += 3
+			} else {
+				quote = 0
+			}
+		}
+		i = at + 1
+		inURL = inURL && !isSpace(c)
+		if quote == 0 && isSpace(c) { // escaped
+			if c == '\r' || c == '\n' {
+				i = runWhile(text, i, isSpace)
+			}
+			i = skipIntroducers(text, i)
+		}
+	}
+	return len(text)
+}
+
+// closesQuote tells whether a quote before c is more likely a closing one.
+func closesQuote(c byte) bool {
+	return isSpace(c) || isQuote(c) || strings.IndexByte(",;:.)]}|&>", c) >= 0
+}
+
+// lastClosingApostrophe is where the last ' that isn't between two letters is, or -1.
+func lastClosingApostrophe(text string) int {
+	for i := len(text) - 1; i >= 0; i-- {
+		if text[i] == '\'' && (i == 0 || i == len(text)-1 || !isLetter(text[i-1]) || !isLetter(text[i+1])) {
+			return i
+		}
+	}
+	return -1
+}
+
+// runWhile is where the bytes from i on that are in a class end.
+func runWhile(text string, i int, in func(byte) bool) int {
+	for i < len(text) && in(text[i]) {
+		i++
+	}
+	return i
+}
+
+func runUntil(text string, i int, stop func(byte) bool) int {
+	for i < len(text) && !stop(text[i]) {
+		i++
+	}
+	return i
+}
+
+func isSpace(c byte) bool {
+	return c == ' ' || '\t' <= c && c <= '\r'
+}
+
+func isQuote(c byte) bool {
+	return c == '"' || c == '\'' || c == '`'
+}
+
+func isLetter(c byte) bool {
+	return 'a' <= c|0x20 && c|0x20 <= 'z'
+}
+
+func isWordByte(c byte) bool {
+	return isLetter(c) || '0' <= c && c <= '9' || c == '_'
+}
+
+func isNameByte(c byte) bool {
+	return isWordByte(c) || c == '.' || c == '-'
 }
 
 func set(words string) map[string]bool {

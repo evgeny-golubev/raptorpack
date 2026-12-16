@@ -75,6 +75,7 @@ func TestShortURL(t *testing.T) {
 	checkText(t, "shortURL", shortURL, []textCase{
 		{"https://developers.openai.com/codex/cli/", "developers.openai.com/codex/cli"},
 		{"http://a.example//", "a.example"},
+		{"https://me:abc@a.example/x?token=abc&b=1", "•••@a.example/x?token=•••&b=1"},
 		{"see https://a.example", "see https://a.example"},
 		{"", ""},
 	})

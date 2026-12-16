@@ -1,9 +1,11 @@
 package transcript
 
 import (
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCommandLine(t *testing.T) {
@@ -55,12 +57,14 @@ func TestMask(t *testing.T) {
 		{"curl -u me:pw -U me:pw x", "curl -u ••• -U ••• x"},
 		{"TOKEN= ls", "TOKEN= ls"},
 		{"--password", "--password"},
-		{"--token --password x y", "--token ••• x y"},
+		{"--no-auth --password x y", "--no-auth ••• y"},
 		{"NAME=abc --name abc", "NAME=abc --name abc"},
 
 		// Long runs of key-like characters.
 		{"echo " + long + " x", "echo ••• x"},
 		{"echo '" + long + "'; x", "echo ••• x"},
+		{"pw:abc,TOKEN=" + long + " x", "••• x"},
+		{`{"tokens":5,"token":"` + long + `"} x`, "••• x"},
 		{"echo " + long[1:], "echo " + long[1:]},
 		{"cat /a/" + long, "cat /a/" + long},
 
@@ -76,7 +80,7 @@ func TestMask(t *testing.T) {
 
 		// Several lines, and spaces that the shell doesn't split at.
 		{"TOKEN=\"one\ntwo\"\nrun", "TOKEN=•••\nrun"},
-		{"run \\\n\t--password \\\n x", "run \\\n\t--password •••\n x"},
+		{"run \\\n\t--password \\\n x", "run \\\n\t--password •••"},
 		{"--password\nabc\nTOKEN=abc\r\nls", "--password\n•••\nTOKEN=•••\r\nls"},
 		{"TOKEN=one two run", "TOKEN=••• run"},
 		{"TOKEN=one\xfftwo\vrun", "TOKEN=•••\vrun"},
@@ -84,6 +88,129 @@ func TestMask(t *testing.T) {
 		{"", ""},
 		{"  é  TOKEN=é  ", "  é  TOKEN=•••"},
 	})
+}
+
+func TestMaskForms(t *testing.T) {
+	checkText(t, "Mask", Mask, []textCase{
+		// Punctuation around the name.
+		{`"TOKEN=abc" x`, `"TOKEN=••• x`},
+		{`{"token":"abc"}`, `{"token":•••`},
+		{`{"token": "abc", "n": 1}`, `{"token": ••• "n": 1}`},
+		{`{"user":"me","token":"a b"} x`, `{"user":"me","token":••• x`},
+		{`'password': 'a b' x`, `'password': ••• x`},
+		{`{\"token\":\"abc\"} x`, `{\"token\":••• x`},
+		{`{\"token\": \"a b\"} x`, `{\"token\": ••• x`},
+		{`bash -c "TOKEN=\"a b\" run" x`, `bash -c "TOKEN=••• run" x`},
+		{`env["api_key"] = "a b" x`, `env["api_key"] = ••• x`},
+		{`["--password", "a b"] x`, `["--password", ••• x`},
+		{"https://a.example/?token=abc x", "https://a.example/?token=••• x"},
+
+		// The value after a space.
+		{"X-Api-Key: abc x", "X-Api-Key: ••• x"},
+		{"password: abc", "password: •••"},
+		{`curl -H "X-Api-Key: abc" -H "Accept: a/b" x`, `curl -H "X-Api-Key: ••• -H "Accept: a/b" x`},
+		{"api_key = abc x", "api_key = ••• x"},
+		{"token := `a b` x", "token := ••• x"},
+		{"--password = abc x", "--password = ••• x"},
+		{"**Token:** abc x", "**Token:** ••• x"},
+		{"- **API key**: `abc` x", "- **API key**: ••• x"},
+		{"password:\nabc x", "password:\n••• x"},
+		{"keys:\n  - abc\n", "keys:\n  - •••"},
+		{"key: |\n  abc\nx", "key: |\n  •••\nx"},
+
+		// Auth schemes.
+		{"bearer abc x", "bearer ••• x"},
+		{`"Bearer abc" x`, `"Bearer ••• x`},
+		{"Authorization: Basic abc x", "Authorization: Basic ••• x"},
+		{"Authorization:Bearer abc x", "Authorization:••• x"},
+		{"--auth-header Bearer abc x", "--auth-header ••• x"},
+		{"Authorization: token abc x", "Authorization: token ••• x"},
+		{"Auth:\n--password abc x", "Auth:\n--password ••• x"},
+		{"AUTH=token --password abc x", "AUTH=••• x"},
+		{"Author: --password abc x", "Author: --password ••• x"},
+		{`{"Authorization": "Bearer abc", "a": "b"}`, `{"Authorization": ••• "a": "b"}`},
+
+		// Logins in URLs.
+		{"git clone https://user:pass@host/x y", "git clone https://•••@host/x y"},
+		{"https://abc123@host", "https://•••@host"},
+		{"postgres://me:p/w@host:5432/db", "postgres://•••@host:5432/db"},
+		{"redis://:p@ss@host", "redis://•••@host"},
+		{"https://x.example/a?token=abc&b=1 x", "https://x.example/a?token=•••&b=1 x"},
+		{`curl "https://x.example/cb?a=1&client_secret=abc&b=1#access_token=abc" -H "a: b"`,
+			`curl "https://x.example/cb?a=1&client_secret=•••&b=1#access_token=••• -H "a: b"`},
+		{"https://me:pw@x.example/a?api_key=abc#frag", "https://•••@x.example/a?api_key=•••"},
+		{`curl https://x.example/a?key=abc\&b=1`, `curl https://x.example/a?key=•••\&b=1`},
+		{"TOKEN=https://x.example/a?key=abc&b=1 x", "TOKEN=••• x"},
+		{"ssh://git@host/x http://host:80/@scope/x", "ssh://git@host/x http://host:80/@scope/x"},
+
+		// Quotes later in the value, and escapes.
+		{`TOKEN=x"a b" y`, "TOKEN=••• y"},
+		{`TOKEN=x'a b' y`, "TOKEN=••• y"},
+		{`TOKEN=$'a b' y`, "TOKEN=••• y"},
+		{`TOKEN=$'a b`, "TOKEN=•••"},
+		{`TOKEN=a\ b y`, "TOKEN=••• y"},
+		{`curl -u me:"a b" y`, "curl -u ••• y"},
+		{`TOKEN="a"'b c'"d e" y`, "TOKEN=••• y"},
+		{"TOKEN=a\\\nb y", "TOKEN=••• y"},
+	})
+}
+
+func TestMaskProse(t *testing.T) {
+	for _, text := range []string{
+		"the token count: 5 files",
+		"tokens: 1200",
+		"input_tokens: 1,200 of 2k",
+		`{"max_tokens":4096}`,
+		"a basic token for a token basic check",
+		"it needs a bearer token here",
+		"don't open it, it's the user's key",
+		"Author: Ann Smith",
+		"see internal/auth/token.go:42 and http://auth.local:3000/x",
+		"the `Authorization:` header isn't sent, nor is `--token` here",
+		"TOKEN= ls",
+	} {
+		if got := Mask(text); got != text {
+			t.Errorf("got %q, want %q", got, text)
+		}
+	}
+	checkText(t, "Mask", Mask, []textCase{
+		{"password: don't tell, it's ours", "password: ••• tell, it's ours"},
+		{"don't set TOKEN=abc, it's old", "don't set TOKEN=••• it's old"},
+		{"Run `TOKEN=abc` and `make`, it's fine", "Run `TOKEN=••• and `make`, it's fine"},
+	})
+}
+
+func TestMaskTwice(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	parts := strings.Split("TOKEN token key: : = := == --password -u Bearer bearer Basic Authorization: \" ' ` \\ \\\" abc x don't 12 tokens: , } { - | https://a:b@c ://a:b/c@d ?key=1&b=2 /a.key:1 count author: "+strings.Repeat("k", 32), " ")
+	for range 50000 {
+		var b strings.Builder
+		for range 1 + r.IntN(10) {
+			b.WriteString(parts[r.IntN(len(parts))])
+			b.WriteString([]string{"", " ", " ", "\n"}[r.IntN(4)])
+		}
+		once := Mask(b.String())
+		if twice := Mask(once); twice != once {
+			t.Fatalf("%q: got %q, then %q", b.String(), once, twice)
+		}
+	}
+}
+
+func TestMaskLongText(t *testing.T) {
+	const size = 1 << 18
+	for _, part := range []string{
+		"a", " ", "\\", "'", "\"", "key", "key ", "key=", "key: ", "key:x ", "key=x'a ", "key=x\"a ", "key=\\\"a ",
+		"--key ", "bearer ", "bearer token ", "tokens: 1 ", "://a:", "://a:b,/key:1,", "https://a:b@", "https://a", "-u ", "key=\\\n",
+		"?key=a&", "key=a&", "\"key\":1,", strings.Repeat("k", 31) + ".",
+	} {
+		text := strings.Repeat(part, size/len(part))
+		start := time.Now()
+		Mask(text)
+		// Takes milliseconds, and a scan that is quadratic much longer than this.
+		if took := time.Since(start); took > 3*time.Second {
+			t.Errorf("%q: took %v", part, took)
+		}
+	}
 }
 
 func TestMaskDisplayCommand(t *testing.T) {

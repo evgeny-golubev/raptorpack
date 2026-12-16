@@ -287,6 +287,13 @@ func TestStateJSON(t *testing.T) {
 	s.addPrompt("Go")
 	s.Tools["b1"] = Tool{Name: "Bash", Input: ToolInput{Command: "TOKEN=abc ./run", Args: "API_KEY=abc"}}
 	s.AgyPending = []Tool{s.Tools["b1"]}
+	const url = "https://me:abc@x.example/a?token=abc&b=1"
+	fetch := ToolInput{
+		URL: url, FilePath: url, NotebookPath: url, Path: url, Pattern: url, Description: url, Plan: url,
+		Questions: []Question{{"Use " + url + " ?"}},
+	}
+	s.Tools["w1"] = Tool{Name: "WebFetch", Input: fetch}
+	s.Monitors = []Monitor{{Description: url}}
 	send := func() (State, string) {
 		data, err := json.Marshal(s)
 		if err != nil {
@@ -303,6 +310,11 @@ func TestStateJSON(t *testing.T) {
 	equal(t, "a running turn", msText(got.Turn.MS), "none")
 	equal(t, "a command", got.Tools["b1"].Input.Command, "TOKEN=••• ./run")
 	equal(t, "the parser's own command", s.Tools["b1"].Input.Command, "TOKEN=abc ./run")
+	const masked = "https://•••@x.example/a?token=•••&b=1"
+	equal(t, "a URL", got.Tools["w1"].Input.URL, masked)
+	equal(t, "a question", got.Tools["w1"].Input.Questions[0].Question, "Use "+masked+" ?")
+	equal(t, "the parser's own question", fetch.Questions[0].Question, "Use "+url+" ?")
+	equal(t, "a URL as the target", fetch.target(), masked)
 	if strings.Contains(data, "abc") {
 		t.Errorf("a secret in %s", data)
 	}

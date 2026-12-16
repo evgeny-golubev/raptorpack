@@ -61,7 +61,7 @@ func ShortPath(path, root string) string {
 var urlScheme = regexp.MustCompile(`^https?://`)
 
 func shortURL(url string) string {
-	return strings.TrimRight(urlScheme.ReplaceAllString(url, ""), "/")
+	return strings.TrimRight(urlScheme.ReplaceAllString(Mask(url), ""), "/")
 }
 
 var mcpName = regexp.MustCompile(`(?s)^mcp__([^_].*?)__(.+)$`)
