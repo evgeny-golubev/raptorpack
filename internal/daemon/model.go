@@ -35,7 +35,7 @@ const agentLooks = 3
 
 var errNoHubAgent = errors.New("no agent under the Hub's wrapper yet")
 
-// model follows Rex. Only the goroutine of run touches the fields below shown.
+// model follows Rex. Only the goroutine of run touches the fields below watchers.
 type model struct {
 	daemon    string // its version
 	log       *slog.Logger
@@ -44,8 +44,10 @@ type model struct {
 	limit     time.Duration // of one call to Rex
 	processes func(context.Context, int) (map[int]agent.Process, error)
 
-	mu    sync.Mutex
-	shown wire.Status
+	mu       sync.Mutex
+	shown    wire.Status
+	tabs     map[string]tab // by each of their panes
+	watchers map[chan struct{}]bool
 
 	rex       rex.API
 	connected bool
@@ -81,11 +83,20 @@ type pane struct {
 
 type place struct{ session, block string }
 
+// tab is what the sidecar in a tab needs to know of it.
+type tab struct {
+	id, label string
+	active    bool             // the one that its session shows
+	focused   string           // a block ID
+	agents    []wire.AgentPane // the tiled ones first; never change the list
+}
+
 func newModel(version string, log *slog.Logger, changed func()) *model {
 	return &model{
 		daemon: version, log: log, changed: changed,
 		second: time.Second, limit: 5 * time.Second, processes: agent.Processes,
-		shown: wire.Status{Version: version, Agents: []wire.AgentPane{}},
+		shown:    wire.Status{Version: version, Agents: []wire.AgentPane{}},
+		watchers: map[chan struct{}]bool{},
 	}
 }
 
@@ -93,6 +104,37 @@ func (m *model) status() wire.Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.shown
+}
+
+// tab is the one with this pane, or the zero tab.
+func (m *model) tab(block string) tab {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.tabs[block]
+}
+
+// watch wakes woken after each change of a tab, until stop.
+func (m *model) watch(woken chan struct{}) (stop func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.watchers[woken] = true
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(m.watchers, woken)
+	}
+}
+
+func (m *model) setTabs(tabs map[string]tab) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if reflect.DeepEqual(tabs, m.tabs) {
+		return
+	}
+	m.tabs = tabs
+	for woken := range m.watchers {
+		wake(woken)
+	}
 }
 
 // run follows Rex until ctx ends.
@@ -488,26 +530,44 @@ func (m *model) show() {
 		},
 		Agents: []wire.AgentPane{},
 	}
+	tabs := map[string]tab{}
 	for _, id := range slices.Sorted(maps.Keys(m.sessions)) {
 		s := m.sessions[id]
 		for _, w := range s.view.Windows {
+			var panes []string
+			var tiled, floats []wire.AgentPane
 			for _, l := range w.Layers {
 				for _, b := range l.Blocks {
+					panes = append(panes, b.BlockID)
 					p := s.panes[b.BlockID]
 					if p == nil || p.agent.Kind == "" {
 						continue
 					}
-					next.Agents = append(next.Agents, wire.AgentPane{
+					found := wire.AgentPane{
 						SessionID: id, Session: s.view.Label, TabID: w.WindowID, Tab: w.Label,
 						BlockID: b.BlockID, Label: b.Label, Title: p.title,
 						Agent: string(p.agent.Kind), PID: p.agent.PID, Started: p.agent.Started, Folder: p.folder,
 						Focused: s.view.ActiveWindowID == w.WindowID && w.FocusedBlockID == b.BlockID,
 						State:   rex.PaneState(p.records).State,
-					})
+					}
+					next.Agents = append(next.Agents, found)
+					if l.Kind == rex.LayerTiled {
+						tiled = append(tiled, found)
+					} else {
+						floats = append(floats, found)
+					}
+				}
+			}
+			for _, block := range panes {
+				tabs[block] = tab{
+					id: w.WindowID, label: w.Label, focused: w.FocusedBlockID,
+					active: s.view.ActiveWindowID == "" || s.view.ActiveWindowID == w.WindowID,
+					agents: slices.Concat(tiled, floats),
 				}
 			}
 		}
 	}
+	m.setTabs(tabs)
 	if reflect.DeepEqual(next, m.status()) {
 		return
 	}

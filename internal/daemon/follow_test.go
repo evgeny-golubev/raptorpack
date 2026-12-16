@@ -1,0 +1,568 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+// followAdapter knows sessions by the agent's PID.
+type followAdapter struct {
+	mu        sync.Mutex
+	sessions  map[int]agent.Session
+	errs      map[int]error
+	slow      map[int]bool // answer only at the time limit
+	subagents []agent.Subagent
+	asked     int
+}
+
+func (a *followAdapter) Session(ctx context.Context, p agent.Pane) (*agent.Session, error) {
+	a.mu.Lock()
+	a.asked++
+	s, found := a.sessions[p.PID]
+	err, slow := a.errs[p.PID], a.slow[p.PID]
+	a.mu.Unlock()
+	if slow {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if err != nil || !found {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (a *followAdapter) Subagents(context.Context, *agent.Session, map[string]bool) ([]agent.Subagent, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.subagents, nil
+}
+
+func (a *followAdapter) ResumeArgv(*agent.Session) []string { return nil }
+
+func (a *followAdapter) set(change func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	change()
+}
+
+type followSent struct {
+	sessiontab.Snapshot
+	at time.Time
+}
+
+// followTrial is a follower of the pane "side" with everything around it faked.
+// In a synctest bubble its time is fake too.
+type followTrial struct {
+	t       *testing.T
+	folder  string
+	adapter *followAdapter
+	model   *model
+	from    *sources
+	stop    context.CancelFunc
+
+	mu      sync.Mutex
+	sent    []followSent
+	psRuns  []time.Time
+	running map[int]agent.Process
+}
+
+func followModel() *model {
+	return newModel("1", slog.New(slog.NewTextHandler(io.Discard, nil)), func() {})
+}
+
+func newFollowTrial(t *testing.T, m *model) *followTrial {
+	t.Helper()
+	trial := &followTrial{
+		t: t, folder: t.TempDir(), model: m,
+		adapter: &followAdapter{sessions: map[int]agent.Session{}, errs: map[int]error{}, slow: map[int]bool{}},
+	}
+	trial.from = &sources{
+		adapters: map[agent.Kind]agent.Adapter{agent.Claude: trial.adapter, agent.Codex: trial.adapter},
+		git:      func(context.Context, string) (string, error) { return "", errors.New("no repository") },
+		processes: func(context.Context, int) (map[int]agent.Process, error) {
+			trial.mu.Lock()
+			defer trial.mu.Unlock()
+			trial.psRuns = append(trial.psRuns, time.Now())
+			return maps.Clone(trial.running), nil
+		},
+	}
+	return trial
+}
+
+func (f *followTrial) follow(block string) *follower {
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	follower := newFollower(f.model, f.from, block, func(data json.RawMessage) {
+		sent := followSent{at: time.Now()}
+		if err := json.Unmarshal(data, &sent.Snapshot); err != nil {
+			f.t.Error(err)
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.sent = append(f.sent, sent)
+	})
+	f.stop = func() { cancel(); <-ended }
+	go func() { follower.run(ctx); close(ended) }()
+	f.t.Cleanup(f.stop)
+	return follower
+}
+
+func (f *followTrial) all() []followSent {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]followSent(nil), f.sent...)
+}
+
+// last is the latest snapshot, or an empty one.
+func (f *followTrial) last() followSent {
+	if all := f.all(); len(all) > 0 {
+		return all[len(all)-1]
+	}
+	return followSent{}
+}
+
+// expect checks what is shown by the selected pane and the last line of its log.
+func (f *followTrial) expect(what, selected, log string) {
+	f.t.Helper()
+	got, text := f.last(), ""
+	if n := len(got.Log); n > 0 {
+		text = got.Log[n-1].Text
+	}
+	if got.Selected != selected || text != log {
+		f.t.Errorf("%s: %q shows %q, want %q with %q", what, got.Selected, text, selected, log)
+	}
+}
+
+func (f *followTrial) write(name string, lines ...string) string {
+	f.t.Helper()
+	path := filepath.Join(f.folder, name)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	_, err = file.WriteString(strings.Join(lines, "\n") + "\n")
+	if err = errors.Join(err, file.Close()); err != nil {
+		f.t.Fatal(err)
+	}
+	return path
+}
+
+// session gives the agent with this PID a session whose transcript has a prompt.
+func (f *followTrial) session(pid int, prompt string) string {
+	f.t.Helper()
+	path := f.write(fmt.Sprintf("%d.jsonl", pid), followPrompt(prompt))
+	f.adapter.set(func() { f.adapter.sessions[pid] = agent.Session{ID: prompt, Transcript: path, Folder: "/src/app"} })
+	return path
+}
+
+func followStamp() string { return time.Now().UTC().Format(time.RFC3339) }
+
+func followPrompt(text string) string {
+	return fmt.Sprintf(`{"type":"user","timestamp":%q,"message":{"role":"user","content":%q}}`, followStamp(), text)
+}
+
+func followReply(text string) string {
+	return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"id":"m1","role":"assistant","model":"claude-test","stop_reason":"end_turn","content":[{"type":"text","text":%q}]}}`, followStamp(), text)
+}
+
+func followAgent(block string, pid int) wire.AgentPane {
+	return wire.AgentPane{BlockID: block, Agent: "claude", PID: pid, Started: 1, Folder: "/src/app", State: rex.PaneUnknown}
+}
+
+// tab is what the model then knows of the tab "work".
+func (f *followTrial) tab(active bool, focused string, agents ...wire.AgentPane) {
+	f.model.setTabs(map[string]tab{"side": {id: "t", label: "work", active: active, focused: focused, agents: agents}})
+}
+
+// followWait lets time pass, in a bubble.
+func followWait(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+func inBubble(t *testing.T, test func(*testing.T, *followTrial)) {
+	t.Helper()
+	isolate(t)
+	synctest.Test(t, func(t *testing.T) { test(t, newFollowTrial(t, followModel())) })
+}
+
+func TestFollowFocusAndPin(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "task a")
+		f.session(2, "task b")
+		a, b := followAgent("a", 1), followAgent("b", 2)
+		diff := followAgent("diff", 3)
+		diff.Label = "Diff: a.go"
+		f.tab(true, "b", a, b, diff, followAgent("side", 4))
+		follower := f.follow("side")
+		followWait(time.Second)
+		f.expect("at the start", "b", "› task b")
+		if got := f.last(); len(got.Members) != 2 || got.Tab != "work" || got.Agent != agent.Claude {
+			t.Errorf("got members %+v in tab %q of %q", got.Members, got.Tab, got.Agent)
+		}
+
+		f.tab(true, "a", a, b)
+		followWait(sendEvery)
+		f.expect("focus moved", "a", "› task a")
+		f.tab(true, "shell", a, b)
+		followWait(sendEvery)
+		f.expect("focus on no agent", "a", "› task a")
+
+		follower.pin("b")
+		followWait(sendEvery)
+		f.expect("pinned", "b", "› task b")
+		f.tab(true, "a", a, b)
+		followWait(sendEvery)
+		f.expect("pinned, focus elsewhere", "b", "› task b")
+		follower.pin("")
+		followWait(sendEvery)
+		f.expect("unpinned", "a", "› task a")
+
+		follower.pin("b")
+		followWait(sendEvery)
+		f.tab(true, "a", a)
+		followWait(sendEvery)
+		f.expect("the pinned one left", "a", "› task a")
+		f.tab(true, "a", a, b)
+		followWait(sendEvery)
+		f.expect("it came back", "a", "› task a")
+	})
+}
+
+func TestFollowReplacedAgent(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "old")
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(time.Second)
+		f.expect("the first", "a", "› old")
+
+		f.tab(true, "a")
+		followWait(5 * time.Second)
+		f.expect("it left, so the last one stays", "a", "› old")
+		if n := len(f.last().Members); n != 0 {
+			t.Errorf("%d members after the last one left", n)
+		}
+
+		f.tab(true, "a", followAgent("a", 2))
+		followWait(2 * time.Second)
+		f.expect("another without a session", "a", "")
+		f.session(2, "new")
+		followWait(3 * time.Second)
+		f.expect("another with one", "a", "› new")
+
+		f.tab(true, "a", followAgent("a", 5))
+		followWait(2 * time.Second)
+		f.expect("replaced between two looks", "a", "")
+
+		f.session(3, "codex")
+		next := followAgent("a", 3)
+		next.Agent = "codex"
+		f.tab(true, "a", next)
+		followWait(time.Second)
+		if got := f.last(); got.Agent != agent.Codex {
+			t.Errorf("another kind: got %q", got.Agent)
+		}
+	})
+}
+
+func TestFollowHiddenTab(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "one")
+		a := followAgent("a", 1)
+		f.tab(false, "a", a)
+		f.follow("side")
+		followWait(time.Minute)
+		if f.adapter.asked != 0 || len(f.all()) != 0 {
+			t.Fatalf("hidden from the start: %d readings, %d snapshots", f.adapter.asked, len(f.all()))
+		}
+		f.tab(true, "a", a)
+		followWait(time.Second)
+		f.expect("shown", "a", "› one")
+
+		f.tab(false, "a", a)
+		synctest.Wait()
+		asked, sent := f.adapter.asked, len(f.all())
+		f.write("1.jsonl", followPrompt("two"))
+		a.State = rex.PaneWorking
+		f.tab(false, "a", a)
+		followWait(time.Minute)
+		if f.adapter.asked != asked || len(f.all()) != sent {
+			t.Errorf("hidden: %d more readings, %d more snapshots", f.adapter.asked-asked, len(f.all())-sent)
+		}
+		f.tab(true, "a", a)
+		synctest.Wait()
+		f.expect("shown again, at once", "a", "› two")
+	})
+}
+
+func TestFollowGrowingTranscript(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "go")
+		a := followAgent("a", 1)
+		a.State = rex.PaneWorking
+		f.tab(true, "a", a)
+		f.follow("side")
+		followWait(time.Second)
+		before := len(f.all())
+		for i := range 100 {
+			f.write("1.jsonl", fmt.Sprintf(`{"type":"user","timestamp":%q,"message":{"content":"prompt %d"}}`, followStamp(), i))
+			time.Sleep(20 * time.Millisecond)
+		}
+		all := f.all()
+		if n := len(all) - before; n < 8 || n > 11 {
+			t.Errorf("%d snapshots in 2 seconds", n)
+		}
+		for i := 1; i < len(all); i++ {
+			if gap := all[i].at.Sub(all[i-1].at); gap < sendEvery {
+				t.Errorf("snapshot %d came %v after the one before", i, gap)
+			}
+		}
+
+		// A change that has just been sent doesn't hold up the end of the turn.
+		followWait(time.Second)
+		a.State = rex.PaneBlocked
+		f.tab(true, "a", a)
+		followWait(10 * time.Millisecond)
+		f.write("1.jsonl", followReply("Done."))
+		a.State = rex.PaneIdle
+		f.tab(true, "a", a)
+		synctest.Wait()
+		if turn := f.last().Turn; turn.At == 0 || turn.MS == nil {
+			t.Errorf("the turn's end wasn't sent at once: %+v", turn)
+		}
+
+		sent := len(f.all())
+		followWait(time.Minute)
+		if n := len(f.all()) - sent; n != 0 {
+			t.Errorf("%d snapshots without a change", n)
+		}
+	})
+}
+
+func TestFollowLongTranscript(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		path := f.session(1, "first")
+		line := `{"type":"system","note":"` + strings.Repeat("x", 64<<10) + `"}`
+		for range 80 { // 5 MiB
+			f.write("1.jsonl", line)
+		}
+		f.write("1.jsonl", followPrompt("last"))
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(time.Second)
+		first := f.all()[0]
+		if first.Reading == nil || *first.Reading <= 0 || *first.Reading >= 100 || len(first.Log) != 0 || first.Selected != "a" {
+			t.Errorf("while it's read: %+v", first.Snapshot)
+		}
+		f.expect("read whole", "a", "› last")
+		if f.last().Reading != nil {
+			t.Error("still reading at the end")
+		}
+
+		v := newView(agent.Claude, &agent.Session{Transcript: path})
+		steps, percent := 1, 0
+		for more, _ := v.read(); more; more, _ = v.read() {
+			if steps++; v.percent <= percent || v.state != nil {
+				t.Errorf("step %d: %d%% after %d%%", steps, v.percent, percent)
+			}
+			percent = v.percent
+		}
+		if steps != 6 {
+			t.Errorf("read in %d steps", steps)
+		}
+	})
+}
+
+func TestFollowStates(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		used := 40.0
+		f.adapter.sessions[1] = agent.Session{State: agent.Working, Title: "Fix it", Model: "claude-opus-5-5", Used: &used}
+		f.adapter.sessions[2] = agent.Session{State: agent.Idle}
+		f.adapter.sessions[3] = agent.Session{State: agent.Working}
+		blocked := followAgent("c", 3)
+		blocked.State = rex.PaneBlocked
+		f.tab(true, "a", followAgent("a", 1), followAgent("b", 2), blocked, followAgent("d", 4))
+		f.follow("side")
+		followWait(time.Second)
+		got := f.last().Members
+		for i, want := range []string{rex.PaneWorking, rex.PaneIdle, rex.PaneBlocked, rex.PaneUnknown} {
+			if got[i].State != want {
+				t.Errorf("%s is %s, want %s", got[i].Block, got[i].State, want)
+			}
+		}
+		if m := got[0]; m.Title != "Fix it" || m.Model != "Opus 5.5" || m.Used == nil || *m.Used != used {
+			t.Errorf("got %+v", m)
+		}
+	})
+}
+
+func TestFollowFailures(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		path := f.session(1, "one")
+		f.session(2, "two")
+		f.adapter.slow[2] = true
+		f.tab(true, "a", followAgent("a", 1), followAgent("b", 2))
+		f.follow("side")
+		followWait(time.Second)
+		f.expect("beside a slow one", "a", "› one")
+
+		f.adapter.set(func() { f.adapter.errs[1] = errors.New("state.db: locked") })
+		followWait(pollEvery)
+		if got := f.last(); got.Error != "" {
+			t.Errorf("a single failure shows %q", got.Error)
+		}
+		followWait(pollEvery)
+		if got := f.last(); got.Error != "state.db: locked" || len(got.Log) == 0 {
+			t.Errorf("after two failures: %q with %d lines of log", got.Error, len(got.Log))
+		}
+		f.adapter.set(func() { delete(f.adapter.errs, 1) })
+		followWait(pollEvery)
+		if got := f.last(); got.Error != "" {
+			t.Errorf("after it worked again: %q", got.Error)
+		}
+
+		if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o700)); err != nil {
+			t.Fatal(err)
+		}
+		followWait(pollEvery)
+		if got := f.last(); got.Error != "1.jsonl: not a file" || len(got.Log) == 0 {
+			t.Errorf("a transcript that can't be read: %q", got.Error)
+		}
+
+		f.tab(true, "b", followAgent("a", 1), followAgent("b", 2))
+		followWait(sourceLimit + time.Second)
+		if got := f.last(); got.Selected != "b" || got.Error != "that took too long" {
+			t.Errorf("the slow one: %q with %q", got.Selected, got.Error)
+		}
+	})
+}
+
+const followStarted = `{"type":"assistant","timestamp":%[1]q,"message":{"role":"assistant","content":[{"type":"tool_use","id":"u1","name":"Bash","input":{"command":"npm test","run_in_background":true}}]}}
+{"type":"user","timestamp":%[1]q,"toolUseResult":{"backgroundTaskId":"b1"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"u1","content":"started"}]}}`
+
+func TestFollowBackgroundTest(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "test it")
+		f.write("1.jsonl", fmt.Sprintf(followStarted, followStamp()))
+		f.running = map[int]agent.Process{50: {Parent: 1, Started: time.Now().Unix(), Argv0: "/bin/zsh"}}
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		f.model.setTabs(map[string]tab{
+			"side":  f.model.tab("side"),
+			"other": {id: "t2", active: true, focused: "a", agents: []wire.AgentPane{followAgent("a", 1)}},
+		})
+		f.follow("other")
+		followWait(20 * time.Second)
+		if got := f.last(); len(got.Processes) != 1 || got.Processes[0].Name != "npm test" {
+			t.Fatalf("while it runs: %+v", got.Processes)
+		}
+
+		f.mu.Lock()
+		f.running = nil
+		f.mu.Unlock()
+		followWait(2 * pollEvery)
+		got := f.last()
+		if len(got.Processes) != 0 || got.TestsPassed+got.TestsFailed != 0 {
+			t.Errorf("its shell ended: %+v, %d passed", got.Processes, got.TestsPassed)
+		}
+		runs := len(f.psRuns)
+		followWait(time.Minute)
+		if n := len(f.psRuns) - runs; n != 0 {
+			t.Errorf("ps ran %d times for an ended task", n)
+		}
+		for i := 1; i < runs; i++ {
+			if gap := f.psRuns[i].Sub(f.psRuns[i-1]); gap < processesEvery {
+				t.Errorf("ps ran again after %v", gap)
+			}
+		}
+
+		f.write("1.jsonl", followPrompt(`<task-notification><task-id>b1</task-id><status>completed</status><summary>Background command "npm test" completed (exit code 0)</summary></task-notification>`))
+		followWait(2 * time.Second)
+		if got := f.last(); got.TestsPassed != 1 {
+			t.Errorf("after its notice %d tests passed", got.TestsPassed)
+		}
+	})
+}
+
+func TestFollowEndsInTheMiddle(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.adapter.slow[1] = true
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		synctest.Wait()
+		f.stop()
+		if n := len(f.model.watchers); n != 0 {
+			t.Errorf("%d watchers left", n)
+		}
+	})
+}
+
+// The whole way from Rex to the snapshot.
+func TestFollowThroughRex(t *testing.T) {
+	s := rextest.New(t)
+	rexSession := s.AddSession("work")
+	one, a := s.AddTab(rexSession, "one")
+	b, side, float := s.AddSplit(a), s.AddSplit(a), s.AddFloat(one)
+	_, other := s.AddTab(rexSession, "two")
+	for pid, pane := range map[int]string{1: a, 2: b, 3: float} {
+		s.SetProcess(pane, program(pid, "claude", "/src"))
+	}
+	s.Focus(other)
+	m, _ := followed(t, s, nil, nil)
+	f := newFollowTrial(t, m)
+	f.session(1, "task a")
+	f.session(2, "task b")
+	f.follow(side)
+	shows := func(pane, log string) func() bool {
+		return func() bool {
+			got := f.last()
+			return got.Selected == pane && len(got.Log) == 1 && got.Log[0].Text == log
+		}
+	}
+	eventually(t, "the model has the agents", func() bool { return len(m.tab(side).agents) == 3 })
+	if m.tab(side).active || len(f.all()) != 0 {
+		t.Fatal("the tab behind is shown")
+	}
+	s.Focus(a)
+	eventually(t, "a is shown", shows(a, "› task a"))
+	if got := f.last().Members; len(got) != 3 || got[2].Block != float {
+		t.Errorf("a float isn't last: %+v", got)
+	}
+	s.Focus(b)
+	eventually(t, "b is shown", shows(b, "› task b"))
+	// Neither tab has a focused agent here, so the daemon's status stays the same.
+	s.Focus(side)
+	eventually(t, "the sidecar has focus", func() bool { return m.tab(side).focused == side })
+	s.Focus(other)
+	eventually(t, "the tab is behind", func() bool { return !m.tab(side).active })
+	if tab := m.tab("unknown"); tab.id != "" || tab.active {
+		t.Errorf("an unknown pane has tab %+v", tab)
+	}
+}
+
+func TestFollowPrivacy(t *testing.T) {
+	err := brief("/Users/me/secret/1.jsonl", &fs.PathError{Op: "open", Path: "/Users/me/secret/1.jsonl", Err: fs.ErrPermission})
+	if got := err.Error(); got != "1.jsonl: permission denied" {
+		t.Errorf("got %q", got)
+	}
+}

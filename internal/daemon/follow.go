@@ -1,0 +1,470 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+const (
+	sendEvery   = 200 * time.Millisecond
+	readWorking = 200 * time.Millisecond // the transcript, while the agent works
+	readIdle    = time.Second
+	pollEvery   = 2 * time.Second // the rest
+	sourceLimit = 5 * time.Second // of one reading in the background
+	firstLook   = time.Second     // to find a new agent's session before it's shown without
+)
+
+// follower keeps one Session pane up to date. It reads nothing while the pane's
+// tab isn't shown.
+type follower struct {
+	model *model
+	from  *sources
+	block string // the pane's
+	send  func(json.RawMessage)
+	woken chan struct{}
+
+	mu     sync.Mutex
+	pinned string // a block ID, or empty to follow the focus
+
+	// Only the goroutine of run touches these.
+	tab     tab
+	members map[string]*member // by block ID
+	shown   *member            // stays after its agent has left, until there is another one
+	busy    map[job]bool
+	done    chan func()
+	pollAt  time.Time
+	readAt  time.Time
+	sentAt  time.Time // when sent was last compared
+	sent    []byte
+	turn    int64 // when the running turn in sent began, or 0
+	dirty   bool
+}
+
+// member is one run of an agent in the tab.
+type member struct {
+	pane     wire.AgentPane
+	since    time.Time
+	looked   bool           // the adapter has answered
+	session  *agent.Session // the last one it found
+	err      error
+	failures int // in a row
+	git      gitState
+	view     *view // nil before its first transcript
+}
+
+// job is a reading in the background, of which a member has one of each kind at
+// a time.
+type job struct {
+	member *member
+	what   string
+}
+
+// newFollower is for the pane with this block ID. send gets the JSON of each new
+// sessiontab.Snapshot and must not wait.
+func newFollower(m *model, from *sources, block string, send func(json.RawMessage)) *follower {
+	return &follower{
+		model: m, from: from, block: block, send: send, woken: make(chan struct{}, 1),
+		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
+	}
+}
+
+// pin shows this member whichever pane has focus, until it leaves the tab. An
+// empty ID follows the focus again.
+func (f *follower) pin(block string) {
+	f.mu.Lock()
+	f.pinned = block
+	f.mu.Unlock()
+	wake(f.woken)
+}
+
+// run follows until ctx ends.
+func (f *follower) run(ctx context.Context) {
+	defer f.model.watch(f.woken)()
+	for ctx.Err() == nil {
+		var next <-chan time.Time
+		if at := f.step(ctx); !at.IsZero() {
+			next = time.After(time.Until(at))
+		}
+		select {
+		case <-ctx.Done():
+		case <-f.woken:
+		case apply := <-f.done:
+			apply()
+		case <-next:
+		}
+	}
+}
+
+// step does what is due and returns when it has to be called again, or zero when
+// only a change of the tab matters. It reads at most one part of one transcript.
+func (f *follower) step(ctx context.Context) time.Time {
+	now := time.Now()
+	f.look(ctx, now)
+	if !f.tab.active {
+		return time.Time{}
+	}
+	if !now.Before(f.pollAt) {
+		f.pollAt = now.Add(pollEvery)
+		for _, m := range f.members {
+			f.findSession(ctx, m)
+		}
+	}
+	next := f.pollAt
+	if m := f.shown; m != nil && m.view != nil {
+		next = earlier(next, f.read(ctx, m, now))
+	}
+	if f.dirty {
+		if at := f.sendAt(); at.After(time.Now()) {
+			next = earlier(next, at)
+		} else {
+			f.publish()
+		}
+	}
+	return next
+}
+
+func earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+// look takes over what the model knows of the tab, and chooses the member to show.
+func (f *follower) look(ctx context.Context, now time.Time) {
+	before := f.tab
+	f.tab = f.model.tab(f.block)
+	if f.tab.id != before.id {
+		f.members, f.shown = map[string]*member{}, nil
+	}
+	if !f.tab.active {
+		for _, m := range f.members {
+			if m != f.shown {
+				m.view = nil // it can be large, and is read again when needed
+			}
+		}
+		return
+	}
+	if !before.active || f.tab.id != before.id {
+		f.pollAt, f.readAt, f.dirty = now, now, true
+	}
+	f.dirty = f.dirty || f.tab.label != before.label
+
+	members, list := map[string]*member{}, []sessiontab.Member{}
+	for _, p := range f.tab.agents {
+		if p.BlockID == f.block || helperPane(p.Label) {
+			continue
+		}
+		m := f.members[p.BlockID]
+		if m == nil || m.pane.Agent != p.Agent || m.pane.PID != p.PID || m.pane.Started != p.Started {
+			m = &member{since: now}
+			f.pollAt, f.dirty = now, true
+		}
+		if m.pane.State != p.State {
+			f.dirty = true
+			if m == f.shown {
+				f.readAt = now
+			}
+		}
+		m.pane = p
+		members[p.BlockID] = m
+		list = append(list, sessiontab.Member{Block: p.BlockID})
+	}
+	f.dirty = f.dirty || len(members) != len(f.members)
+	f.members = members
+
+	last := ""
+	if f.shown != nil {
+		last = f.shown.pane.BlockID
+	}
+	f.mu.Lock()
+	chosen := sessiontab.Select(list, f.pinned, f.tab.focused, last)
+	if chosen != "" && chosen != f.pinned {
+		f.pinned = ""
+	}
+	f.mu.Unlock()
+	if m := members[chosen]; m != nil && m != f.shown {
+		f.shown, f.readAt, f.dirty = m, now, true
+		f.gather(ctx, m)
+	}
+}
+
+// helperPane tells the panes that never count as an agent's, whatever runs there.
+func helperPane(label string) bool {
+	return label == "Crabs" || label == "Agent Dashboard" || slices.ContainsFunc(
+		[]string{"Sidecar: ", "Diff: ", "View: "}, func(prefix string) bool { return strings.HasPrefix(label, prefix) })
+}
+
+// start reads something without holding up the pane, unless the last reading of it
+// still goes on. What read returns then runs in the goroutine of run.
+func (f *follower) start(ctx context.Context, j job, read func(context.Context) func()) {
+	if f.busy[j] {
+		return
+	}
+	f.busy[j] = true
+	go func() {
+		limited, cancel := context.WithTimeout(ctx, sourceLimit)
+		defer cancel()
+		apply := read(limited)
+		select {
+		case f.done <- func() { delete(f.busy, j); apply() }:
+		case <-ctx.Done():
+		}
+	}()
+}
+
+func (f *follower) findSession(ctx context.Context, m *member) {
+	kind := agent.Kind(m.pane.Agent)
+	pane := agent.Pane{
+		Identity: agent.Identity{Kind: kind, PID: m.pane.PID, Started: m.pane.Started},
+		Folder:   m.pane.Folder, Title: m.pane.Title,
+	}
+	f.start(ctx, job{m, "session"}, func(limited context.Context) func() {
+		var found *agent.Session
+		var err error
+		if adapter := f.from.adapters[kind]; adapter != nil {
+			found, err = adapter.Session(limited, pane)
+		}
+		return func() { f.foundSession(ctx, m, found, err) }
+	})
+}
+
+func (f *follower) foundSession(ctx context.Context, m *member, found *agent.Session, err error) {
+	problem := m.problem()
+	if m.err = err; err != nil {
+		m.failures++
+	} else {
+		m.failures = 0
+		f.dirty = f.dirty || !reflect.DeepEqual(found, m.session)
+		m.session = found
+		if found != nil && found.Transcript != "" && (m.view == nil || m.view.path != found.Transcript) {
+			m.view = newView(agent.Kind(m.pane.Agent), found)
+			if m == f.shown {
+				f.readAt = time.Time{}
+			}
+		}
+	}
+	f.dirty = f.dirty || !m.looked || m.problem() != problem
+	m.looked = true
+	if m == f.shown && f.tab.active {
+		f.gather(ctx, m)
+	}
+}
+
+// problem is why the member's files can't be read. A single failure can be a
+// short lock of a database, so the session from before it stays.
+func (m *member) problem() string {
+	err := m.err
+	if m.failures == 1 && m.session != nil {
+		err = nil
+	}
+	if err == nil && m.view != nil {
+		err = m.view.err
+	}
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, context.DeadlineExceeded):
+		return "that took too long"
+	}
+	return err.Error()
+}
+
+func (m *member) folder() string {
+	if m.session != nil && m.session.Folder != "" {
+		return m.session.Folder
+	}
+	return m.pane.Folder
+}
+
+func (m *member) working() bool { return m.session != nil && m.session.State == agent.Working }
+
+// gather reads what is shown of the selected member beside its transcript. It
+// follows each reading of its session, so every 2 seconds.
+func (f *follower) gather(ctx context.Context, m *member) {
+	if folder := m.folder(); filepath.IsAbs(folder) {
+		old := m.git
+		f.start(ctx, job{m, "git"}, func(limited context.Context) func() {
+			state := f.from.gitState(limited, old, folder)
+			return func() {
+				f.dirty = f.dirty || state != m.git
+				m.git = state
+			}
+		})
+	}
+
+	v, found := m.view, m.session
+	if v == nil || v.state == nil {
+		return
+	}
+	plan := v.planView(cmp.Or(m.git.root, m.folder()), m.working())
+	f.dirty = f.dirty || !reflect.DeepEqual(plan, v.plan)
+	v.plan = plan
+
+	state := v.state
+	current := func() bool { return m.view == v && v.state == state }
+	adapter := f.from.adapters[agent.Kind(m.pane.Agent)]
+	if adapter != nil && found != nil && found.Transcript == v.path && v.agentsDue(m.working()) {
+		done := v.finishedIDs()
+		f.start(ctx, job{m, "subagents"}, func(limited context.Context) func() {
+			subagents, err := adapter.Subagents(limited, found, done)
+			return func() {
+				if err == nil && current() {
+					v.list(subagents)
+				}
+			}
+		})
+	}
+	if m.pane.PID != 0 && len(v.openTasks()) > 0 {
+		f.start(ctx, job{m, "processes"}, func(limited context.Context) func() {
+			running, err := f.from.allProcesses(limited)
+			return func() {
+				if err != nil || !current() {
+					return
+				}
+				before := v.processes
+				v.matchTasks(m.pane.PID, running)
+				f.dirty = f.dirty || !slices.Equal(before, v.processes)
+			}
+		})
+	}
+}
+
+// read reads on in the member's transcript when that is due, else in one of its
+// subagents', and returns when to read again.
+func (f *follower) read(ctx context.Context, m *member, now time.Time) time.Time {
+	v := m.view
+	if now.Before(f.readAt) {
+		if len(v.unread) == 0 {
+			return f.readAt
+		}
+		v.readAgent()
+		f.dirty = true
+	} else {
+		state := v.state
+		more, changed := v.read()
+		f.dirty = f.dirty || changed
+		if v.state != state {
+			f.gather(ctx, m)
+		}
+		every := readIdle
+		switch {
+		case more:
+			every = 0
+		case v.turnRuns() || m.working() || m.pane.State == rex.PaneWorking:
+			every = readWorking
+		}
+		f.readAt = now.Add(every)
+	}
+	if len(v.unread) > 0 {
+		return now
+	}
+	return f.readAt
+}
+
+// sendAt is when a change may go out: at most 5 times a second, but the end of a
+// turn at once, and an agent that just appeared once its session is known.
+func (f *follower) sendAt() time.Time {
+	at := f.sentAt.Add(sendEvery)
+	m := f.shown
+	if m == nil {
+		return at
+	}
+	if first := m.since.Add(firstLook); !m.looked && first.After(at) {
+		return first
+	}
+	if v := m.view; f.turn != 0 && v != nil && v.state != nil && v.state.Turn.At == f.turn && v.state.Turn.MS != nil {
+		return time.Time{}
+	}
+	return at
+}
+
+func (f *follower) publish() {
+	f.dirty, f.sentAt = false, time.Now()
+	s := f.snapshot()
+	// At once, since the Snapshot shares lists that the next reading changes.
+	data, err := json.Marshal(s)
+	if err != nil {
+		f.model.log.Error("snapshot not sent", "pane", f.block, "err", err)
+		return
+	}
+	f.turn = 0
+	if s.Turn.MS == nil {
+		f.turn = s.Turn.At
+	}
+	if slices.Equal(data, f.sent) {
+		return
+	}
+	f.sent = data
+	f.send(data)
+}
+
+// unnamedTab is Rex's own label for one.
+var unnamedTab = regexp.MustCompile(`^Window [0-9A-Fa-f]+$`)
+
+func (f *follower) snapshot() sessiontab.Snapshot {
+	var s sessiontab.Snapshot
+	if !unnamedTab.MatchString(f.tab.label) {
+		s.Tab = f.tab.label
+	}
+	for _, p := range f.tab.agents {
+		if m := f.members[p.BlockID]; m != nil {
+			s.Members = append(s.Members, m.snapshot())
+		}
+	}
+	m := f.shown
+	if m == nil {
+		return s
+	}
+
+	var state *transcript.State
+	v := m.view
+	if v != nil {
+		state = v.state
+	}
+	s.Error = m.problem()
+	s.Fill(m.session, state)
+	s.Selected, s.Agent = m.pane.BlockID, agent.Kind(m.pane.Agent)
+	if root := cmp.Or(m.git.root, m.folder()); s.Tab == "" && root != "" {
+		s.Tab = filepath.Base(root)
+	}
+	s.Branch = cmp.Or(m.git.branch, s.Branch)
+	s.Worktree, s.Repo = m.git.worktree, m.git.repo
+	switch {
+	case v == nil:
+	case state == nil:
+		percent := v.percent
+		s.Reading = &percent
+	default:
+		s.Plan, s.Agents, s.Processes = v.plan, v.lanes, v.liveProcesses()
+	}
+	return s
+}
+
+func (m *member) snapshot() sessiontab.Member {
+	shown := sessiontab.Member{Block: m.pane.BlockID, Agent: agent.Kind(m.pane.Agent), State: m.pane.State}
+	if found := m.session; found != nil {
+		shown.Title, shown.Used = found.Title, found.Used
+		shown.Model = ui.ModelName(cmp.Or(found.ModelLabel, found.Model))
+		if shown.State == rex.PaneUnknown && found.State != agent.Unknown {
+			shown.State = string(found.State) // the same words
+		}
+	}
+	return shown
+}

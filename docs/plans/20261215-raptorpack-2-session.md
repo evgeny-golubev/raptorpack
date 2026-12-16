@@ -408,12 +408,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 25
 
-- [ ] one follower per connected `pane session`, also one started by hand: its tab comes from the block in its hello
-- [ ] branch, plan and `ps` as `gather` in `rex-sidecar/panel.lua` reads them; nothing while its tab isn't shown
-- [ ] a snapshot goes out when what it shows changed, at most 5 times a second; a finished turn at once
-- [ ] for each other agent in the tab `Adapter.Session`, whose working or idle fills in when Rex's state is unknown
-- [ ] write tests: focus moves, a pinned agent leaves, an agent is replaced in its pane, a hidden tab, and a transcript that keeps growing
-- [ ] run `make check` - must pass
+- [x] one follower per connected `pane session`, also one started by hand: its tab comes from the block in its hello
+- [x] branch, plan and `ps` as `gather` in `rex-sidecar/panel.lua` reads them; nothing while its tab isn't shown
+- [x] a snapshot goes out when what it shows changed, at most 5 times a second; a finished turn at once
+- [x] for each other agent in the tab `Adapter.Session`, whose working or idle fills in when Rex's state is unknown
+- [x] write tests: focus moves, a pinned agent leaves, an agent is replaced in its pane, a hidden tab, and a transcript that keeps growing
+- [x] run `make check` - must pass
 
 ### Task 27: Opening panes
 
@@ -470,6 +470,8 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/wire/wire.go`
 - Modify: `internal/config/config.go`
 - Modify: `internal/config/config_test.go`
+- Modify: `internal/session/snapshot.go`
+- Modify: `internal/daemon/follow.go`
 
 **Depends on:** Task 26, Task 27, Task 28, Task 36
 
