@@ -432,6 +432,24 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - [x] write tests for a missing file, a new table, comments, and a broken file
 - [x] run `make check` - must pass
 
+### Task 36: What the sidecar needs from Rex and from uninstall
+
+**Files:**
+- Modify: `internal/rex/types.go`
+- Modify: `internal/rex/types_test.go`
+- Modify: `internal/rex/rextest/server.go`
+- Modify: `internal/rex/rextest/server_test.go`
+- Modify: `internal/setup/run.go`
+- Modify: `internal/setup/run_test.go`
+
+**Depends on:** Task 27, Task 28
+
+- [ ] a tab's top split, as `tab_root` in `rex-sidecar/settings.lua` finds it, so a sidecar spans the whole tab
+- [ ] the fake Rex knows `session.resize_pane`, `block.close`, `session.close_layer`, and a split as `anchor_id`
+- [ ] `findOwnFiles` covers `ui.json` and the files a crash leaves beside it and beside `config.toml`
+- [ ] write tests for each
+- [ ] run `make check` - must pass
+
 ### Task 29: Sidecar panes
 
 **Files:**
@@ -443,7 +461,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/config/config.go`
 - Modify: `internal/config/config_test.go`
 
-**Depends on:** Task 26, Task 27, Task 28
+**Depends on:** Task 26, Task 27, Task 28, Task 36
 
 - [ ] settings `sidecar.auto_show` and `sidecar.width` (30); `config.toml` is read again when it changes
 - [ ] open, label, resize and close one pane per tab, with the rules of `rex-sidecar/watcher.lua`: focus stays, a pane the user closed stays closed, floats and Hub agents open none, two agents share one
@@ -523,7 +541,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 ### Task 34: Verify acceptance criteria
 
-**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21, Task 22, Task 23, Task 24, Task 25, Task 26, Task 27, Task 28, Task 29, Task 30, Task 31, Task 32, Task 33
+**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21, Task 22, Task 23, Task 24, Task 25, Task 26, Task 27, Task 28, Task 29, Task 30, Task 31, Task 32, Task 33, Task 36
 
 - [ ] check each Overview point against the code
 - [ ] run `make check` and `make check-isolated` - must pass
