@@ -156,7 +156,7 @@ func maskValues(text string) string {
 		from := value
 		var end int
 		if kind == headerValue {
-			end = headerEnd(text, i, nameEnd, value)
+			end = headerEnd(text, i, nameEnd, value, apostrophe)
 		} else {
 			end = valueEnd(text, value, apostrophe, kind == urlValue)
 		}
@@ -171,7 +171,10 @@ func maskValues(text string) string {
 		i = end
 		if kind == headerValue && end < len(text) && isQuote(text[end]) {
 			// What follows the closing quote directly belongs to the same argument.
-			end = valueEnd(text, i+1, apostrophe, false)
+			end = len(text)
+			if !goesOn(text, i+1) {
+				end = valueEnd(text, i+1, apostrophe, false)
+			}
 			if strings.Trim(text[i:end], closers) != "" {
 				out.WriteString(text[written:i+1] + hidden)
 				written = end
@@ -395,8 +398,7 @@ func valueEnd(text string, i, apostrophe int, inURL bool) int {
 	}
 	start := i
 	var quote byte
-	depth := 0   // backslashes before the opening quote
-	closed := -1 // the end of the latest quoted part
+	depth := 0 // backslashes before the opening quote
 	for i < len(text) {
 		if quote == 0 && isSpace(text[i]) {
 			return i
@@ -410,18 +412,17 @@ func valueEnd(text string, i, apostrophe int, inURL bool) int {
 		case quote == 0 && inURL && c == '&':
 			return i
 		case quote == 0 && isQuote(c):
-			if i == closed && at > i { // escaped, so part of the value
-				closed = at + 1
-				break
-			}
-			first := i == start || i == closed && c != '`' || isSpace(text[i-1]) || text[start:i] == "$"
+			first := i == start || isSpace(text[i-1]) || text[start:i] == "$"
 			// Else it may close a quote from before the value, or be an apostrophe.
 			opens := at+1 < len(text) && !closesQuote(text[at+1]) && (c != '\'' || at < apostrophe)
 			if first || opens {
 				quote, depth = c, at-i
 			}
 		case quote != 0 && c == quote && at-i <= depth:
-			quote, closed = 0, at+1
+			if goesOn(text, at+1) {
+				return len(text)
+			}
+			quote = 0
 		}
 		i = at + 1
 		inURL = inURL && !isSpace(c)
@@ -435,13 +436,19 @@ func valueEnd(text string, i, apostrophe int, inURL bool) int {
 	return len(text)
 }
 
+// goesOn tells whether a quoted part that ended before i goes on with another
+// quote or an escaped one. Where that ends isn't worth finding out: hide the rest.
+func goesOn(text string, i int) bool {
+	return i < len(text) && strings.IndexByte("\"'\\", text[i]) >= 0
+}
+
 // headerEnd is where a header's value ends: at the quote that encloses the
 // header text[name:nameEnd], or else with the line. A line goes on after a backslash,
 // and after an option that takes a value.
-func headerEnd(text string, name, nameEnd, value int) int {
+func headerEnd(text string, name, nameEnd, value, apostrophe int) int {
 	if name == 0 || !isQuote(text[name-1]) || strings.IndexByte(": \t", text[nameEnd]) < 0 {
 		word := value // the latest one of the line
-		for i := value; i < len(text); i++ {
+		for i := valueEnd(text, value, apostrophe, false); i < len(text); i++ {
 			switch {
 			case text[i] == '\n' && !strings.HasSuffix(strings.TrimSuffix(text[value:i], "\r"), `\`):
 				next := skipIntroducer(text, word)

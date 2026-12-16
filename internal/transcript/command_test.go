@@ -73,7 +73,7 @@ func TestMask(t *testing.T) {
 		{`TOKEN='one two'; run`, "TOKEN=••• run"},
 		{`--password "one two  three" run`, "--password ••• run"},
 		{`PASSWORD="one \" two" run`, "PASSWORD=••• run"},
-		{`PASSWORD='one'\'' two' run`, "PASSWORD=••• run"},
+		{`PASSWORD='one'\'' two' run`, "PASSWORD=•••"},
 		{`PASSWORD="it's" run`, "PASSWORD=••• run"},
 		{`A_KEY="one two" B_KEY='three four' --secret "five six" run`, "A_KEY=••• B_KEY=••• --secret ••• run"},
 		{`TOKEN="one two`, "TOKEN=•••"},
@@ -137,12 +137,13 @@ func TestMaskForms(t *testing.T) {
 		{`-H 'Authorization: Digest username="a", nonce="b c", response="d"' x`, `-H 'Authorization: Digest •••' x`},
 		{`-d "{\"Cookie: a=\\\"x y\\\"; b=y\"}" x`, `-d "{\"Cookie: •••"}" x`},
 		{`["Authorization: ApiKey abc", "x"]`, `["Authorization: •••", "x"]`},
-		{`-H 'Authorization: ApiKey '"$a b" x`, `-H 'Authorization: •••'••• x`},
+		{`-H 'Authorization: ApiKey '"$a b" x`, `-H 'Authorization: •••'•••`},
 		{"curl -H Cookie:a \\\n -u \\\n abc\nx", "curl -H Cookie:•••\nx"},
 		{"Cookie: a -u\nabc\nx", "Cookie: •••\nx"},
+		{"Cookie: \"a\nb\" x\ny", "Cookie: •••\ny"},
 		{`-H "Cookie: a=x; b=y`, `-H "Cookie: •••`},
 		{"'Authorization': ApiKey abc\n'Host': x", "'Authorization': •••\n'Host': x"},
-		{`-H 'Authorization: '"$a b" x`, `-H 'Authorization: '••• x`},
+		{`-H 'Authorization: '"$a b" x`, `-H 'Authorization: '•••`},
 
 		// A quoted name with a quoted value next to it.
 		{`'password='"abc" x`, `'password='••• x`},
@@ -168,11 +169,15 @@ func TestMaskForms(t *testing.T) {
 		{`TOKEN=$'a b`, "TOKEN=•••"},
 		{`TOKEN=a\ b y`, "TOKEN=••• y"},
 		{`curl -u me:"a b" y`, "curl -u ••• y"},
-		{`TOKEN="a"'b c'"d e" y`, "TOKEN=••• y"},
-		{`PASSWORD='ab'"'"' cd ef' run`, "PASSWORD=••• run"},
-		{`TOKEN="ab"'; cd ef' run`, "TOKEN=••• run"},
-		{`TOKEN="ab"" cd ef" run`, "TOKEN=••• run"},
-		{`TOKEN="ab"\"" cd ef" run`, "TOKEN=••• run"},
+
+		// A quoted part that goes on with another quote hides all the rest.
+		{`TOKEN="a"'b c'"d e" y`, "TOKEN=•••"},
+		{`PASSWORD='ab'"'"' cd ef' run`, "PASSWORD=•••"},
+		{`TOKEN="ab"'; cd ef' run`, "TOKEN=•••"},
+		{`TOKEN="ab"" cd ef" run`, "TOKEN=•••"},
+		{`TOKEN="ab"\"" cd ef" run`, "TOKEN=•••"},
+		{`bash -c "TOKEN=\"a\"\"b c\" run"`, `bash -c "TOKEN=•••`},
+		{`-H 'Cookie: a'\''b c' x`, `-H 'Cookie: •••'•••`},
 		{"TOKEN=a\\\nb y", "TOKEN=••• y"},
 	})
 }
