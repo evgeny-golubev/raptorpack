@@ -362,6 +362,36 @@ func TestOpenCodeCopyInParts(t *testing.T) {
 	}
 }
 
+// The cleanup of old copies must not take the messages of one still in use.
+func TestOpenCodeOldCopy(t *testing.T) {
+	for name, more := range map[string]string{
+		"only looked at": "",
+		"goes on":        `insert into session_message values ('m3', 'ses_1', 'user', 3, '{"text":"three"}')`,
+	} {
+		h := testHost(t, nil)
+		start := func() *opencodeAdapter { return adapters[OpenCode](h).(*opencodeAdapter) }
+		o := start()
+		testDB(t, o.db(), opencodeTestTables, opencodeTestSession,
+			`insert into session_message values ('m1', 'ses_1', 'user', 1, '{"text":"one"}'), ('m2', 'ses_1', 'user', 2, '{"text":"two"}')`)
+		opencodeTestRead(t, o)
+		path := o.copies.path("ses_1")
+		want := testRead(t, path)
+		long := time.Now().Add(-copiesKept - 24*time.Hour)
+		if err := os.Chtimes(path, long, long); err != nil {
+			t.Fatal(err)
+		}
+		if more != "" {
+			testDB(t, o.db(), opencodeTestTouch, more)
+			want += `{"type":"user","seq":3,"id":"m3","data":{"text":"three"},"parts":[]}` + "\n"
+		}
+
+		opencodeTestRead(t, start())
+		if got := testRead(t, path); got != want {
+			t.Errorf("%s: got\n%swant\n%s", name, got, want)
+		}
+	}
+}
+
 func TestOpenCodeOddOrder(t *testing.T) {
 	o, db := opencodeTestAdapter(t, nil, opencodeTestSession)
 	testDB(t, db, `insert into session_message values ('m1', 'ses_1', 'user', 'first', '{"text":"one"}')`)

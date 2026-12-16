@@ -168,7 +168,8 @@ type copies struct {
 
 func (c *copies) path(id string) string { return filepath.Join(c.folder, id+".jsonl") }
 
-// prepare makes the folder ready for a session's copy.
+// prepare makes the folder ready for a session's copy. It may delete that copy
+// when it's old.
 func (c *copies) prepare(id string) error {
 	if !validID(id) {
 		return fmt.Errorf("%q isn't a session's ID", id)
@@ -179,17 +180,6 @@ func (c *copies) prepare(id string) error {
 	if time.Since(c.pruned) >= pruneEvery {
 		c.pruned = time.Now()
 		c.prune()
-	}
-	return nil
-}
-
-// add puts data at the end of the copy.
-func (c *copies) add(id string, data []byte) error {
-	if err := c.prepare(id); err != nil {
-		return err
-	}
-	if err := appendFile(c.path(id), data); err != nil {
-		return briefly(c.path(id), err)
 	}
 	return nil
 }

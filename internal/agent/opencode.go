@@ -154,14 +154,15 @@ func (o *opencodeAdapter) window(ctx context.Context, provider, model string) in
 // wait meanwhile: whole says that nothing is left.
 func (o *opencodeAdapter) copy(ctx context.Context, session row) (whole bool, err error) {
 	id, updated := session.text("id"), session.number("time_updated")
-	if !validID(id) {
-		return false, fmt.Errorf("%q isn't a session's ID", id)
-	}
 	path := o.copies.path(id)
 	if at, ok := o.copied[id]; ok && at == updated && updated != 0 {
 		if _, err := fileInfo(path); err == nil {
 			return true, nil
 		}
+	}
+	// Before the copy is read: the cleanup may delete it, and it starts again then.
+	if err := o.copies.prepare(id); err != nil {
+		return false, err
 	}
 	line, last, err := opencodeCopied(path)
 	if err != nil {
@@ -202,8 +203,8 @@ func (o *opencodeAdapter) copy(ctx context.Context, session row) (whole bool, er
 				lines = append(lines, question+"\n"...)
 			}
 		}
-		if err := o.copies.add(id, lines); err != nil {
-			return false, err
+		if err := appendFile(path, lines); err != nil {
+			return false, briefly(path, err)
 		}
 		if ended {
 			o.copied[id] = updated
