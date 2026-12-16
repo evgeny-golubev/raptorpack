@@ -237,10 +237,10 @@ func (p *pane) nextCall() tea.Cmd {
 	if p.calling || len(p.calls) == 0 {
 		return nil
 	}
-	client, next := p.client, p.calls[0]
+	client, next, limit := p.client, p.calls[0], callTimeout
 	p.calls, p.calling = p.calls[1:], true
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		var result json.RawMessage
 		err := client.Call(ctx, next.method, next.params, &result)
