@@ -240,7 +240,7 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 			continue
 		}
 		it.unavailable = nil
-		if state, _ := it.State(); state != Outdated && state != Edited {
+		if state, _ := it.State(); it.byHand || state != Outdated && state != Edited {
 			continue
 		}
 		d.say("\n%s: a part of it is there, but %s doesn't list it. If a raptorpack with another RAPTORPACK_HOME installed it, "+

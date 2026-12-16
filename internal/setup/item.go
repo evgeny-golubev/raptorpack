@@ -37,6 +37,7 @@ type Item struct {
 	unavailable func() string
 	variable    string // moves the agent's folder
 	program     string // the agent's
+	byHand      bool   // 1.x users made the same file themselves, and it stays theirs
 
 	home   string
 	record *record
@@ -327,7 +328,10 @@ func (c change) needsBackup(f File, rec fileRecord, recorded bool, state State) 
 // only tells whether ours is there, as Outdated. A part that isn't recorded may
 // be another install's, so it is never ours without asking.
 func (it Item) judge(f File, want ours) (State, string, error) {
-	was := it.record.Files[f.Path].Items[it.ID]
+	was, recorded := it.record.Files[f.Path].Items[it.ID]
+	if it.byHand && !recorded && f.Exists && slices.Contains(want.Sums, checksum(f.Data)) {
+		return Current, "", nil
+	}
 	state, reason, err := judgeContent(f, was, want)
 	if err != nil || state == Absent || was.Unfinished == "" {
 		return state, reason, err

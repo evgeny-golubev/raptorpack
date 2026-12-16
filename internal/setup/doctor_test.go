@@ -109,7 +109,7 @@ func TestDoctorHealthy(t *testing.T) {
 		hookStub(t, program, version, "0")
 	}
 	items := []string{"rex-plugin", "hooks-claude", "hooks-codex", "hooks-agy", "hooks-pi", "hooks-opencode",
-		"statusline-claude", "statusline-agy"}
+		"statusline-claude", "statusline-agy", "pi-status"}
 	for _, id := range items {
 		h.hookApply(id, hookBinary)
 	}

@@ -13,3 +13,8 @@ var PiPlugin []byte
 
 //go:embed hooks/opencode-raptorpack.ts
 var OpenCodePlugin []byte
+
+// PiStatus is the same as agents/pi-rex-status.ts, which 1.x users installed by hand.
+//
+//go:embed hooks/pi-rex-status.ts
+var PiStatus []byte

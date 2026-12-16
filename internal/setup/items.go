@@ -23,6 +23,8 @@ const (
 
 	idClaudeStatusline = "statusline-claude"
 	idAgyStatusline    = "statusline-agy"
+
+	idPiStatus = "pi-status"
 )
 
 // Env is what items need to know about this machine.
@@ -44,6 +46,7 @@ func Items(env Env) ([]Item, error) {
 	items, err := withRecord(env.Paths, []Item{
 		rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env), piPlugin(env), openCodePlugin(env),
 		claudeStatusline(env), agyStatusline(env),
+		piStatus(env),
 	})
 	if err != nil {
 		return nil, err

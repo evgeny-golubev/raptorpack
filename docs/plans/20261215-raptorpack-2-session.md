@@ -549,9 +549,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 32
 
-- [ ] item `pi-status` from `agents/pi-rex-status.ts`; an installed copy that 1.x users made by hand counts as `current` when it's the same
-- [ ] write tests for install, an older copy, a linked copy and removal
-- [ ] run `make check` - must pass
+- [x] item `pi-status` from `agents/pi-rex-status.ts`; an installed copy that 1.x users made by hand counts as `current` when it's the same
+- [x] write tests for install, an older copy, a linked copy and removal
+- [x] run `make check` - must pass
 
 ### Task 34: Verify acceptance criteria
 
