@@ -559,8 +559,8 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 19, Task 20, Task 21, Task 22, Task 23, Task 24, Task 25, Task 26, Task 27, Task 28, Task 29, Task 30, Task 31, Task 32, Task 33, Task 36
 
-- [ ] check each Overview point against the code
-- [ ] run `make check` and `make check-isolated` - must pass
+- [x] check each Overview point against the code
+- [x] run `make check` and `make check-isolated` - must pass
 
 ### Task 35: Update documentation
 
@@ -570,5 +570,5 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 34
 
-- [ ] `developing.md`: how to add an agent, refresh golden files and add a fixture
-- [ ] correct the design where the code turned out different
+- [x] `developing.md`: how to add an agent, refresh golden files and add a fixture
+- [x] correct the design where the code turned out different
