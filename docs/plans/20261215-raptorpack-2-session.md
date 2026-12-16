@@ -109,10 +109,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3
 
-- [ ] from `rex-sidecar/plan.lua`: start, touch and finish events, finding, reading and parsing the plan file, its progress; parsers call it, so it lives here and not in `internal/session`
-- [ ] one reader for unified diffs and one for replaced text, which the Codex, OpenCode, agy and Cursor parsers share
-- [ ] write tests with the plan and hunk cases in `rex-sidecar/test.lua`
-- [ ] run `make check` - must pass
+- [x] from `rex-sidecar/plan.lua`: start, touch and finish events, finding, reading and parsing the plan file, its progress; parsers call it, so it lives here and not in `internal/session`
+- [x] one reader for unified diffs and one for replaced text, which the Codex, OpenCode, agy and Cursor parsers share
+- [x] write tests with the plan and hunk cases in `rex-sidecar/test.lua`
+- [x] run `make check` - must pass
 
 ### Task 6: Claude transcripts: prompts, replies and turns
 

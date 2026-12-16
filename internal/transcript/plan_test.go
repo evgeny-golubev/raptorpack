@@ -1,0 +1,222 @@
+package transcript
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+)
+
+const (
+	planTestPath = "docs/plans/20261202-tabs.md"
+	planTestText = "# Tabs\n\n### Task 1: Parser\n- [x] a\n#### Notes\n- [x] b\n\n### Task 2: Draw\n- [ ] a\n\n### Task 3b: Docs\n- [ ] a\n\n## Post\n- [ ] manual\n"
+)
+
+// planState is a session in root that runs a plan from second 1 of its turn.
+func planState(root, args string) *State {
+	s := NewState("test")
+	s.Root, s.At = root, stateStamp(0)
+	s.addPrompt("Run it")
+	s.At = stateStamp(1)
+	s.startPlan("rex-flow:exec", args)
+	return s
+}
+
+func planWrite(t *testing.T, name, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func planText(v *PlanView) string {
+	if v == nil {
+		return "none"
+	}
+	out := []string{v.Name, v.State, v.Phase}
+	for _, task := range v.Tasks {
+		out = append(out, task.ID+" "+task.Title+" "+task.State)
+	}
+	return strings.Join(out, "|")
+}
+
+func TestPlanView(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, planTestPath)
+	planWrite(t, file, planTestText)
+	start := epoch(stateStamp(0))
+	worker := []*Agent{{Description: "Task 2: Draw", Start: start + 10}}
+	s := planState(root, planTestPath)
+	view := func(second int64, running []*Agent) string {
+		return planText(s.PlanView(root, running, false, start+second))
+	}
+
+	const name = "20261202-tabs"
+	v := s.PlanView(root, worker, false, start+20)
+	if v == nil {
+		t.Fatal("got no plan")
+	}
+	equal(t, "checkboxes done, without those after the tasks", v.Done, 2)
+	equal(t, "checkboxes", v.Total, 4)
+	equal(t, "a running plan", planText(v), name+"|running||1 Parser done|2 Draw running|3b Docs waiting")
+	equal(t, "a subagent from before the plan", view(20, []*Agent{{Description: "Task 2", Start: start - 60}}),
+		name+"|running||1 Parser done|2 Draw waiting|3b Docs waiting")
+
+	later := planState(root, "")
+	equal(t, "a plan without a path", planText(later.PlanView(root, nil, false, start+2)), "none")
+	later.touchPlan(file)
+	equal(t, "the path from a later call", planText(later.PlanView(root, nil, false, start+20)),
+		name+"|running||1 Parser done|2 Draw waiting|3b Docs waiting")
+	later.At = stateStamp(30)
+	later.addPrompt("Something else")
+	equal(t, "a later turn without the plan", planText(later.PlanView(root, nil, false, start+40)),
+		name+"|paused||1 Parser done|2 Draw waiting|3b Docs waiting")
+
+	s.Plan.Phase = "review 2: Smells"
+	ms := int64(60000)
+	s.Turn.MS = &ms
+	const waiting = "|review 2: Smells|1 Parser done|2 Draw waiting|3b Docs waiting"
+	equal(t, "nothing runs", view(70, nil), name+"|paused"+waiting)
+	equal(t, "the agent says it works", planText(s.PlanView(root, nil, true, start+70)), name+"|running"+waiting)
+	equal(t, "a quiet plan", view(700, nil), "none")
+	equal(t, "a quiet plan of a working agent", planText(s.PlanView(root, nil, true, start+700)), "none")
+	equal(t, "a quiet plan with a subagent", view(700, worker),
+		name+"|running|review 2: Smells|1 Parser done|2 Draw running|3b Docs waiting")
+
+	s.At = stateStamp(91)
+	s.finishPlan("git mv " + planTestPath + " docs/plans/completed/")
+	equal(t, "the move ends the run", s.Plan.DoneAt, start+91)
+	moved := filepath.Join(root, "docs/plans/completed", filepath.Base(file))
+	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(file, moved); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "a moved plan", view(100, worker), name+"|done||1 Parser done|2 Draw waiting|3b Docs waiting")
+	equal(t, "a moved plan after 10 minutes", view(800, worker), "none")
+	equal(t, "no plan", planText(NewState("test").PlanView(root, nil, true, start)), "none")
+}
+
+func TestStartPlan(t *testing.T) {
+	for _, c := range []struct{ skill, args, want string }{
+		{"rex-flow:exec", planTestPath, planTestPath},
+		{"/planning:exec", "run '/src/my.md' now", "/src/my.md"},
+		{"rex-flow:exec", "", ""},
+		{"rex-flow:plan", "x.md", "no plan"},
+		{"exec", "x.md", "no plan"},
+	} {
+		s := NewState("test")
+		s.Root, s.At = "/src/app", stateStamp(1)
+		s.startPlan(c.skill, c.args)
+		got := "no plan"
+		if p := s.Plan; p != nil {
+			got = p.Path
+			equal(t, "folder", p.Cwd, "/src/app")
+			equal(t, "start", p.At, s.now())
+			equal(t, "latest work", p.Last, s.now())
+		}
+		equal(t, c.skill+" "+c.args, got, c.want)
+	}
+
+	s := planState("/src/app", planTestPath)
+	s.startPlan("rex-flow:plan", "x.md")
+	equal(t, "another skill keeps the plan", s.Plan.Path, planTestPath)
+}
+
+func TestTouchPlan(t *testing.T) {
+	NewState("test").touchPlan(planTestPath)
+
+	s := planState("/src/app", "")
+	start := epoch(stateStamp(0))
+	touch := func(second int, texts ...string) int64 {
+		s.At = stateStamp(second)
+		s.touchPlan(texts...)
+		return s.Plan.Last - start
+	}
+	equal(t, "another file", touch(2, "/src/app/README.md"), 1)
+	equal(t, "the first call that names a plan", touch(3, "", "cat `/src/app/"+planTestPath+"`"), 3)
+	equal(t, "its path", s.Plan.Path, "/src/app/"+planTestPath)
+	equal(t, "another plan", touch(4, "docs/plans/other.md"), 3)
+	equal(t, "a subagent's prompt", touch(5, "", "", "Do Task 2 of 20261202-tabs.md"), 5)
+	s.At = ""
+	s.touchPlan(planTestPath)
+	equal(t, "an unknown time", s.Plan.Last-start, 5)
+	s.Plan.DoneAt = start + 6
+	equal(t, "after its end", touch(7, planTestPath), 5)
+}
+
+func TestFinishPlan(t *testing.T) {
+	NewState("test").finishPlan("mv a docs/plans/completed/")
+	for command, want := range map[string]bool{
+		"mv " + planTestPath + " docs/plans/completed/": true,
+		"cd /src && (mv x docs/plans/completed/)":       true,
+		"mkdir -p docs/plans/completed;mv x $_":         true,
+		"ls docs/plans/completed":                       false,
+		"mv " + planTestPath + " /tmp/":                 false,
+		"rmv x docs/plans/completed/":                   false,
+	} {
+		s := planState("/src/app", planTestPath)
+		s.finishPlan(command)
+		equal(t, command, s.Plan.DoneAt != 0, want)
+	}
+	s := planState("/src/app", "")
+	s.finishPlan("mv x docs/plans/completed/")
+	equal(t, "a plan without a path", s.Plan.DoneAt, 0)
+}
+
+func TestReadPlan(t *testing.T) {
+	root, cwd := t.TempDir(), t.TempDir()
+	plan := &Plan{Path: planTestPath, Cwd: cwd}
+	read := func(root string) string {
+		text, completed, ok := plan.read(root)
+		switch {
+		case !ok:
+			return "none"
+		case completed:
+			return text + " completed"
+		}
+		return text
+	}
+	completed := "docs/plans/completed/" + filepath.Base(planTestPath)
+
+	equal(t, "no file", read(root), "none")
+	planWrite(t, filepath.Join(cwd, planTestPath), "cwd")
+	equal(t, "the run's folder", read(root), "cwd")
+	equal(t, "without a root", read(""), "cwd")
+	planWrite(t, filepath.Join(root, completed), "root")
+	equal(t, "the root before the run's folder", read(root), "root completed")
+	planWrite(t, filepath.Join(root, planTestPath), "open")
+	equal(t, "open before completed", read(root), "open")
+	plan.Path = filepath.Join(cwd, planTestPath)
+	equal(t, "an absolute path", read(root), "cwd")
+	plan.Path = ""
+	equal(t, "no path", read(root), "none")
+	planWrite(t, filepath.Join(root, "notes.txt"), "notes")
+	plan.Path = "notes.txt"
+	equal(t, "not Markdown", read(root), "none")
+}
+
+func TestReadPlanFile(t *testing.T) {
+	dir := t.TempDir()
+	folder, pipe, large := filepath.Join(dir, "folder.md"), filepath.Join(dir, "pipe.md"), filepath.Join(dir, "large.md")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{folder, pipe} {
+		if _, ok := readPlanFile(name); ok {
+			t.Errorf("read %s", filepath.Base(name))
+		}
+	}
+	planWrite(t, large, strings.Repeat("x", planFileLimit+1))
+	text, ok := readPlanFile(large)
+	equal(t, "a large file is read", ok, true)
+	equal(t, "up to the limit", len(text), planFileLimit)
+}
