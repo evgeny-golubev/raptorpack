@@ -261,10 +261,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] the conversation whose lock the process holds, else `cache/last_conversations.json`; its transcript, titles and subagents from `conversation_summaries.db`, and the saved status line input, from `agents/agy.lua`
-- [ ] working or idle, as `agents/agy.lua` tells it, and `ResumeArgv` (its `resume_argv`)
-- [ ] write tests with the agy cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
-- [ ] run `make check` - must pass
+- [x] the conversation whose lock the process holds, else `cache/last_conversations.json`; its transcript, titles and subagents from `conversation_summaries.db`, and the saved status line input, from `agents/agy.lua`
+- [x] working or idle, as `agents/agy.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [x] write tests with the agy cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [x] run `make check` - must pass
 
 ### Task 17: Pi sessions
 
