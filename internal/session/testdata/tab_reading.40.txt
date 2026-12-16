@@ -1,0 +1,11 @@
+◷ 18:04  api
+1 needs you · 1 working · 2 idle
+
+╭ MEMBERS ────────────────────────── 4 ╮
+│ ▸ ● Claude · Opus 5.5  working   40% │
+│   ● Codex · GPT-5  needs you     92% │
+│   ● Claude  idle  long title long t  │
+│   ● Antigravity  idle             0% │
+╰──────────────────────────────────────╯
+
+Reading Claude's session… 42%

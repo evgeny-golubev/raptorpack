@@ -394,9 +394,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 22, Task 23, Task 24
 
-- [ ] `Rows(snapshot, cols, now, folds)` calls every box in the order of `M.info_lines`
-- [ ] write a golden test of the whole tab at 40 and 80 columns, with every box filled and with none
-- [ ] run `make check` - must pass
+- [x] `Rows(snapshot, cols, now, folds)` calls every box in the order of `M.info_lines`
+- [x] write a golden test of the whole tab at 40 and 80 columns, with every box filled and with none
+- [x] run `make check` - must pass
 
 ### Task 26: Following the selected agent
 
