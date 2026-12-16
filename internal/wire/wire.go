@@ -63,6 +63,9 @@ const (
 	// without a subscription.
 	MethodSessionFollow  = "session_follow"
 	EventSessionSnapshot = "session_snapshot"
+	// EventSessionHidden brings a SessionHidden in the same way. A hidden pane gets
+	// no snapshots. Without this event the pane's tab is shown.
+	EventSessionHidden = "session_hidden"
 	// MethodSessionPin takes a SessionPin, after MethodSessionFollow.
 	MethodSessionPin = "session_pin"
 	// MethodSessionFold takes a SessionFold and saves it. EventFolds brings every
@@ -192,6 +195,11 @@ type SidecarAutoShow struct {
 // leaves the tab. An empty Block follows the focus again.
 type SessionPin struct {
 	Block string `json:"block"`
+}
+
+// SessionHidden says whether the pane's tab is behind another one.
+type SessionHidden struct {
+	Hidden bool `json:"hidden"`
 }
 
 type SessionFold struct {

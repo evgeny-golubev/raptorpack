@@ -26,7 +26,9 @@ type sessionTab struct {
 	// What the log and the lanes in state.Open belong to.
 	selected, session string
 
-	folds bool // this connection has sent the folds as an event
+	// What this connection has said.
+	folds  bool // an event with the folds came
+	hidden bool // the tab is behind another one
 }
 
 func newSessionTab() *sessionTab {
@@ -42,9 +44,9 @@ func (t *sessionTab) rows(cols, height int, now time.Time) []ui.Row {
 }
 
 // wait is the time to the next picture of the turn line. Where nobody sees it
-// move, the clocks only need one a second.
+// move, the clocks only need one a second, and a hidden tab hardly any.
 func (t *sessionTab) wait(p *pane, now time.Time) time.Duration {
-	if t.last == nil {
+	if t.last == nil || p.client != nil && t.hidden {
 		return maxWait
 	}
 	wait := session.NextRedraw(t.last, now)
@@ -80,7 +82,7 @@ func boxOf(row ui.Row) string {
 }
 
 func (t *sessionTab) connected(p *pane) {
-	t.folds = false
+	t.folds, t.hidden = false, false
 	p.call(wire.MethodSessionFollow, nil, func(result json.RawMessage) {
 		// An event is never older than this answer, even when it came first.
 		if !t.folds {
@@ -103,6 +105,11 @@ func (t *sessionTab) event(p *pane, e wire.Event) {
 		var s session.Snapshot
 		if p.decode(e.Data, &s) {
 			t.show(&s)
+		}
+	case wire.EventSessionHidden:
+		var tab wire.SessionHidden
+		if p.decode(e.Data, &tab) {
+			t.hidden = tab.Hidden
 		}
 	case wire.EventStatus:
 		t.askStatus(p)

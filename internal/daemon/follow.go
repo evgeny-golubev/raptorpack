@@ -36,7 +36,7 @@ type follower struct {
 	model *model
 	from  *sources
 	block string // the pane's
-	send  func(json.RawMessage)
+	send  func(event string, data json.RawMessage)
 	woken chan struct{}
 
 	mu     sync.Mutex
@@ -44,6 +44,7 @@ type follower struct {
 
 	// Only the goroutine of run touches these.
 	tab     tab
+	hidden  bool               // as the pane knows it
 	members map[string]*member // by block ID
 	shown   *member            // stays after its agent has left, until there is another one
 	busy    map[job]bool
@@ -75,9 +76,9 @@ type job struct {
 	what   string
 }
 
-// newFollower is for the pane with this block ID. send gets the JSON of each new
-// sessiontab.Snapshot and must not wait.
-func newFollower(m *model, from *sources, block string, send func(json.RawMessage)) *follower {
+// newFollower is for the pane with this block ID. send gets the pane's events and
+// must not wait.
+func newFollower(m *model, from *sources, block string, send func(event string, data json.RawMessage)) *follower {
 	return &follower{
 		model: m, from: from, block: block, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
@@ -91,7 +92,7 @@ func handleSession(s *server, m *model, from *sources, ui *uiState) {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "only a Rex pane can follow a session"}
 		}
 		if c.follower == nil {
-			f := newFollower(m, from, c.hello.Block, func(data json.RawMessage) { c.sendEvent(wire.EventSessionSnapshot, data) })
+			f := newFollower(m, from, c.hello.Block, c.sendEvent)
 			c.follower = f
 			c.calls.Go(func() { f.run(ctx) })
 		}
@@ -153,7 +154,12 @@ func (f *follower) run(ctx context.Context) {
 func (f *follower) step(ctx context.Context) time.Time {
 	now := time.Now()
 	f.look(ctx, now)
-	if !f.tab.active {
+	if hidden := !f.tab.active; hidden != f.hidden {
+		f.hidden = hidden
+		data, _ := json.Marshal(wire.SessionHidden{Hidden: hidden}) // a bool can't fail
+		f.send(wire.EventSessionHidden, data)
+	}
+	if f.hidden {
 		return time.Time{}
 	}
 	if !now.Before(f.pollAt) {
@@ -449,7 +455,7 @@ func (f *follower) publish() {
 		return
 	}
 	f.sent = data
-	f.send(data)
+	f.send(wire.EventSessionSnapshot, data)
 }
 
 // unnamedTab is Rex's own label for one.

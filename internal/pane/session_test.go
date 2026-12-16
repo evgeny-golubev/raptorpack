@@ -273,6 +273,60 @@ func TestLogMakesRoomForTheNotice(t *testing.T) {
 	has(t, p, "reconnecting…")
 }
 
+func TestHiddenTab(t *testing.T) {
+	testenv.Isolate(t)
+	results := map[string]string{wire.MethodSessionFollow: `{"folded":null}`, wire.MethodStatus: rexUp}
+	fake := startFake(t, "1", results)
+	tab := newSessionTab()
+	d := drive(t, tab, wire.EventFolds)
+	conn := <-fake.conns
+	hide := func(hidden bool) {
+		t.Helper()
+		send(conn, wire.Message{Event: wire.EventSessionHidden, Data: encode(t, wire.SessionHidden{Hidden: hidden})})
+		d.untilTrue("hidden", func() bool { return tab.hidden == hidden })
+	}
+	// wait is the time that the pane would sleep now.
+	wait := func(what string, least, most time.Duration) {
+		t.Helper()
+		if got := tab.wait(d.p, time.Unix(time.Now().Unix(), 0)); got < least || got > most {
+			t.Errorf("%s: %v", what, got)
+		}
+	}
+	const fast = 100 * time.Millisecond
+
+	hide(true)
+	s := full()
+	s.Turn = session.Turn{At: time.Now().Unix() - 5}
+	d.update(snapshot(t, s))
+	wait("hidden at the start", maxWait, maxWait)
+	hide(false)
+	wait("shown", 0, fast)
+
+	hide(true)
+	wait("hidden again", maxWait, maxWait)
+	d.p.due = time.Now().Add(maxWait) // the timer that then runs
+	before := screen(t, d.p)
+	time.Sleep(150 * time.Millisecond)
+	hide(false)
+	if strings.Join(before, "\n") == strings.Join(screen(t, d.p), "\n") {
+		t.Error("the turn line is still old when the tab is shown")
+	}
+	if left := time.Until(d.p.due); left > fast {
+		t.Errorf("the turn line moves only in %v", left)
+	}
+
+	hide(true)
+	fake.stop(conn)
+	d.until("reconnecting…")
+	wait("without a daemon", 900*time.Millisecond, time.Second)
+	fake = startFake(t, "1", results)
+	conn = <-fake.conns
+	d.untilTrue("connected", func() bool { return d.p.client != nil })
+	wait("connected, not told yet", 0, fast)
+	hide(true)
+	wait("connected while hidden", maxWait, maxWait)
+}
+
 const rexUp = `{"version":"1","rex":{"connected":true},"agents":[]}`
 
 func TestSessionConnection(t *testing.T) {

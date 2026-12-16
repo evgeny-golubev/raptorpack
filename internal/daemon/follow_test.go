@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -81,6 +82,7 @@ type followTrial struct {
 
 	mu      sync.Mutex
 	sent    []followSent
+	hidden  []string // the data of each EventSessionHidden
 	psRuns  []time.Time
 	running map[int]agent.Process
 }
@@ -111,7 +113,13 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 func (f *followTrial) follow(block string) *follower {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan struct{})
-	follower := newFollower(f.model, f.from, block, func(data json.RawMessage) {
+	follower := newFollower(f.model, f.from, block, func(event string, data json.RawMessage) {
+		if event == wire.EventSessionHidden {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.hidden = append(f.hidden, string(data))
+			return
+		}
 		sent := followSent{at: time.Now()}
 		if err := json.Unmarshal(data, &sent.Snapshot); err != nil {
 			f.t.Error(err)
@@ -287,6 +295,15 @@ func TestFollowReplacedAgent(t *testing.T) {
 
 func TestFollowHiddenTab(t *testing.T) {
 	inBubble(t, func(t *testing.T, f *followTrial) {
+		const hidden, shown = `{"hidden":true}`, `{"hidden":false}`
+		told := func(want ...string) {
+			t.Helper()
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if !slices.Equal(f.hidden, want) {
+				t.Errorf("told %s, want %s", f.hidden, want)
+			}
+		}
 		f.session(1, "one")
 		a := followAgent("a", 1)
 		f.tab(false, "a", a)
@@ -295,7 +312,10 @@ func TestFollowHiddenTab(t *testing.T) {
 		if f.adapter.asked != 0 || len(f.all()) != 0 {
 			t.Fatalf("hidden from the start: %d readings, %d snapshots", f.adapter.asked, len(f.all()))
 		}
+		told(hidden)
 		f.tab(true, "a", a)
+		synctest.Wait()
+		told(hidden, shown)
 		followWait(time.Second)
 		f.expect("shown", "a", "› one")
 
@@ -309,9 +329,18 @@ func TestFollowHiddenTab(t *testing.T) {
 		if f.adapter.asked != asked || len(f.all()) != sent {
 			t.Errorf("hidden: %d more readings, %d more snapshots", f.adapter.asked-asked, len(f.all())-sent)
 		}
+		told(hidden, shown, hidden)
 		f.tab(true, "a", a)
 		synctest.Wait()
 		f.expect("shown again, at once", "a", "› two")
+		told(hidden, shown, hidden, shown)
+
+		f.stop()
+		f.hidden = nil
+		f.tab(false, "a", a)
+		f.follow("side") // the pane connects again
+		synctest.Wait()
+		told(hidden)
 	})
 }
 
