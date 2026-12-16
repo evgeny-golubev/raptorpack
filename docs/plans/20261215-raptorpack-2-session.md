@@ -352,9 +352,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 21
 
-- [ ] `advisor_box`, `gate_box` with its family lists, and `plan_box`
-- [ ] write golden tests for each box open, folded and empty
-- [ ] run `make check` - must pass
+- [x] `advisor_box`, `gate_box` with its family lists, and `plan_box`
+- [x] write golden tests for each box open, folded and empty
+- [x] run `make check` - must pass
 
 ### Task 23: Session: AGENTS, PROCESSES, OPEN, Receipt
 

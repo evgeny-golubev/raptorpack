@@ -1,0 +1,13 @@
+╭ PLAN ───────────────────── ● running ╮
+│ 20261202-tabs                        │
+│ ▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱ 9/24            │
+│ review 2: Smells                     │
+│ ● 5 Draw part 5 of the tab bar and i │
+│ ○ 6 Draw part 6 of the tab bar and i │
+│ ○ 7 Draw part 7 of the tab bar and i │
+│ ○ 8 Draw part 8 of the tab bar and i │
+│ ○ 9 Draw part 9 of the tab bar and i │
+│ ○ 10 Draw part 10 of the tab bar and │
+│ ○ 11 Draw part 11 of the tab bar and │
+│ +1 waiting · +4 done                 │
+╰──────────────────────────────────────╯

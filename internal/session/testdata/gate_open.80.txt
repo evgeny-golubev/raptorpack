@@ -1,0 +1,11 @@
+╭ GATE · permissions ────────────────────────────────────────────── 100 checks ╮
+│ ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿✗⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿ │
+│ ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿✗⣿⣿⣿⣿                                                     │
+│ ■ 60 allowed  ■ 28 classifier  ■ 10 you  ✗ 2 denied                          │
+│ f: file 60  s: shell 30  o: other 10                                         │
+│ ✓ Bash npm test -- page98 --reporter=dot --coverage --run                    │
+│ ✗ Bash npm test -- page95 --reporter=dot --coverage --run                    │
+│ ✓ Bash npm test -- page92 --reporter=dot --coverage --run                    │
+│ ✓ Bash npm test -- page88 --reporter=dot --coverage --run                    │
+│ ✓ Bash npm test -- page85 --reporter=dot --coverage --run                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
