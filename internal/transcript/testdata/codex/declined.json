@@ -1,0 +1,4 @@
+{
+  "lua": "\"a command that didn't run isn't a test run\", \"nor an error\"",
+  "state": { "tests": [], "failures": [], "turn": { "errors": 0 }, "log": [] }
+}

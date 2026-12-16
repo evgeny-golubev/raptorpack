@@ -1,0 +1,58 @@
+{
+  "lua": "\"Codex: a rollout read through its parser into the same state\"",
+  "state": {
+    "broken": 0,
+    "model": "gpt-test",
+    "effort": "high",
+    "mode": "on-request · workspace-write",
+    "branch": "feature",
+    "root": "/src/app",
+    "prompts": [{ "text": "Fix the parser", "at": "2026-11-18T04:19:39.000Z" }],
+    "responses": [{ "text": "Fixed it. See https://example.com/pr/1" }],
+    "requests": 1,
+    "compactions": 1,
+    "claude_ms": 65000,
+    "context": 50000,
+    "status": {
+      "window": 200000,
+      "limits": [{ "label": "5h", "used": 40, "resets_at": 2000 }, { "label": "7d", "used": 10, "resets_at": 0 }]
+    },
+    "tests": [{ "command": "pytest -q tests", "ok": false }],
+    "failures": [{ "error": "exit 1: 1 failed" }],
+    "gate": { "total": 0 },
+    "subagent_status": { "t2": "started" },
+    "turn": {
+      "at": 1794975579,
+      "ms": 65000,
+      "edits": 3,
+      "errors": 2,
+      "agents": 1,
+      "order": ["/src/app/a.lua", "/src/app/b.lua", "/src/app/c.lua"],
+      "files": {
+        "/src/app/a.lua": {
+          "added": 2,
+          "removed": 1,
+          "created": false,
+          "deleted": false,
+          "hunks": [
+            { "oldStart": 1, "oldLines": 2, "newStart": 1, "newLines": 2, "lines": [" x", "-old", "+new"] },
+            { "oldStart": 10, "oldLines": 1, "newStart": 10, "newLines": 2, "lines": [" y", "+z"] }
+          ]
+        },
+        "/src/app/b.lua": { "added": 2, "removed": 0, "created": true, "deleted": false },
+        "/src/app/c.lua": { "added": 0, "removed": 1, "created": false, "deleted": true }
+      }
+    },
+    "log": [
+      { "who": "main", "text": "› Fix the parser" },
+      { "who": "main", "text": "✗ pytest -q tests", "kind": "error" },
+      { "who": "main", "text": "ls", "kind": "explore" },
+      { "who": "main", "text": "Edit → a.lua" },
+      { "who": "main", "text": "Write → b.lua" },
+      { "who": "main", "text": "Delete → c.lua" },
+      { "who": "agent", "text": "started · review_parser" },
+      { "who": "main", "text": "✗ linear.get_issue", "kind": "error" },
+      { "who": "main", "text": "Compacted context", "kind": "lifecycle" }
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["pytest"],"status":"declined"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["false"],"status":"failed"}}}

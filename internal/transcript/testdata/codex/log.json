@@ -1,0 +1,12 @@
+{
+  "lua": "Codex parsed_cmd read + web.search Extension + McpToolCall logging",
+  "state": {
+    "turn": { "errors": 0 },
+    "failures": [],
+    "log": [
+      { "who": "main", "text": "read /x/SKILL.md", "kind": "explore" },
+      { "who": "main", "text": "which codex", "kind": "cmd" },
+      { "who": "main", "text": "developers.openai.com/codex/cli", "kind": "web" }
+    ]
+  }
+}

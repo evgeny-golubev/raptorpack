@@ -1,0 +1,8 @@
+{
+  "lua": "\"a failure without an exit code\"",
+  "state": {
+    "tests": [],
+    "failures": [{ "command": "false", "error": "status failed" }],
+    "turn": { "errors": 1 }
+  }
+}

@@ -1,0 +1,4 @@
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","rg parser"],"status":"completed","exit_code":0}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","status":"completed","changes":{"/src/app/a.lua":{"type":"update","unified_diff":""}}}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":1234}}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Looks right."}]}}}

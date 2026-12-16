@@ -1,0 +1,17 @@
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"session_meta","payload":{"cwd":"/src/app","git":{"branch":"feature"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"turn_context","payload":{"cwd":"/src/app","model":"gpt-test","effort":"high","approval_policy":"on-request","sandbox_policy":{"type":"workspace-write"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"task_started"}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Fix the parser"}]}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Looking."}],"phase":"commentary"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","cd /src/app && pytest -q tests"],"status":"failed","exit_code":1,"aggregated_output":"1 failed\nmore"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","command":["/bin/zsh","-lc","ls"],"status":"completed","exit_code":0,"aggregated_output":""}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","status":"completed","changes":{"/src/app/a.lua":{"type":"update","unified_diff":"@@ -1,2 +1,2 @@\n x\n-old\n+new\n\n@@ -10 +10,2 @@\n y\n+z\n"},"/src/app/b.lua":{"type":"add","content":"one\ntwo\n"},"/src/app/c.lua":{"type":"delete","content":"gone\n"}}}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"SubAgentActivity","kind":"started","agent_path":"/root/review_parser","agent_thread_id":"t2"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","server":"linear","tool":"get_issue","status":"failed"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"ContextCompaction"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":50000},"model_context_window":200000},"rate_limits":{"primary":{"used_percent":40,"window_minutes":300,"resets_at":2000},"secondary":{"used_percent":10,"window_minutes":10080}}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Fixed it. See https://example.com/pr/1"}],"phase":"final_answer"}}}
+{"timestamp":"2026-11-18T04:19:39.000Z","type":"event_msg","payload":{"type":"task_complete","duration_ms":65000}}
+{"timestamp":"2026-11-18T04:19:39.000Z","ordinal":40,"type":"token_usage_record","payload":{}}
+{"timestamp":"2026-11-18T04:19:39.000Z","ordinal":41,"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"SHOULD NOT APPEAR"}]}}
+{"timestamp":"2026-11-18T04:19:39.000Z","ordinal":42,"type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning"}}}

@@ -1,0 +1,4 @@
+{
+  "lua": "\"a finished subagent\"",
+  "state": { "subagent_status": { "t2": "completed" }, "turn": { "at": 1794975579, "agents": 0 } }
+}
