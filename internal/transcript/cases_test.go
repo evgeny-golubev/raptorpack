@@ -220,6 +220,35 @@ func caseValue(data []byte) any {
 	return v
 }
 
+// oddValues calls try with each value inside v gone, and then with one of each
+// kind in its place.
+func oddValues(v any, try func()) {
+	odd := []any{
+		nil, true, "", "x", -1, 1.5, 1e300, json.Number("9223372036854775807"),
+		[]any{}, []any{nil, 7, "x", map[string]any{}}, map[string]any{}, map[string]any{"x": 1, "type": 1},
+	}
+	switch v := v.(type) {
+	case map[string]any:
+		for key, value := range maps.Clone(v) {
+			delete(v, key)
+			try()
+			for _, v[key] = range odd {
+				try()
+			}
+			v[key] = value
+			oddValues(value, try)
+		}
+	case []any:
+		for i, value := range v {
+			for _, v[i] = range odd {
+				try()
+			}
+			v[i] = value
+			oddValues(value, try)
+		}
+	}
+}
+
 func prefixed(how string, problems []string) []string {
 	for i, problem := range problems {
 		problems[i] = how + ": " + problem

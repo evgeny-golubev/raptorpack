@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -139,7 +137,7 @@ func TestClaudeOddRecords(t *testing.T) {
 			if json.Unmarshal(line, &record) != nil {
 				continue
 			}
-			claudeVary(record, func() {
+			oddValues(record, func() {
 				s, a := NewState("claude"), NewAgent("sub", "claude")
 				for j, other := range lines {
 					if j == i {
@@ -152,32 +150,6 @@ func TestClaudeOddRecords(t *testing.T) {
 					}
 				}
 			})
-		}
-	}
-}
-
-// claudeVary calls try with each value inside v replaced.
-func claudeVary(v any, try func()) {
-	odd := []any{nil, true, -1.0, 1e300, "x", []any{nil, "x"}, map[string]any{"type": 1.0}}
-	switch v := v.(type) {
-	case map[string]any:
-		for _, key := range slices.Collect(maps.Keys(v)) {
-			value := v[key]
-			for _, v[key] = range odd {
-				try()
-			}
-			delete(v, key)
-			try()
-			v[key] = value
-			claudeVary(value, try)
-		}
-	case []any:
-		for i, value := range v {
-			for _, v[i] = range odd {
-				try()
-			}
-			v[i] = value
-			claudeVary(value, try)
 		}
 	}
 }

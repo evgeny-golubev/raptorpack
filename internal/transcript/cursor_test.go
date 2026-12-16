@@ -3,10 +3,8 @@ package transcript
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -96,35 +94,6 @@ func TestCursorRewrittenSubagent(t *testing.T) {
 	}
 }
 
-// cursorVariants calls use with v's JSON, once for each value in it left out or
-// replaced.
-func cursorVariants(v any, use func()) {
-	odd := []any{nil, "", "x", -1.0, 1e300, true, []any{}, []any{nil, "x"}, map[string]any{}, map[string]any{"x": 1.0}}
-	switch v := v.(type) {
-	case map[string]any:
-		for _, key := range slices.Sorted(maps.Keys(v)) {
-			value := v[key]
-			cursorVariants(value, use)
-			delete(v, key)
-			use()
-			for _, other := range odd {
-				v[key] = other
-				use()
-			}
-			v[key] = value
-		}
-	case []any:
-		for i, value := range v {
-			cursorVariants(value, use)
-			for _, other := range odd {
-				v[i] = other
-				use()
-			}
-			v[i] = value
-		}
-	}
-}
-
 func TestCursorOddRecords(t *testing.T) {
 	var records []any
 	for _, name := range []string{"no_time", "tools", "subagent"} {
@@ -137,7 +106,7 @@ func TestCursorOddRecords(t *testing.T) {
 		}
 	}
 	for i, record := range records {
-		cursorVariants(record, func() {
+		oddValues(record, func() {
 			s, a := NewState("cursor"), NewAgent("sub", "cursor")
 			// The records around it, since a result needs its call.
 			for _, r := range records[max(0, i-1):min(len(records), i+2)] {
