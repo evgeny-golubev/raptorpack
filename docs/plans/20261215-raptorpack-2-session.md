@@ -60,11 +60,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] from `rex-sidecar/transcript.lua`: lines, first line, short paths, URLs and MCP names, time stamps
-- [ ] masking of secrets in shown commands (`M.mask`), which must not get weaker than in 1.x
-- [ ] recognising test commands and read-only commands (`M.test_command`, `split_shell_segments`, `M.is_read_command`)
-- [ ] write tests with the matching cases in `rex-sidecar/test.lua`, every masking case included
-- [ ] run `make check` - must pass
+- [x] from `rex-sidecar/transcript.lua`: lines, first line, short paths, URLs and MCP names, time stamps
+- [x] masking of secrets in shown commands (`M.mask`), which must not get weaker than in 1.x
+- [x] recognising test commands and read-only commands (`M.test_command`, `split_shell_segments`, `M.is_read_command`)
+- [x] write tests with the matching cases in `rex-sidecar/test.lua`, every masking case included
+- [x] run `make check` - must pass
 
 ### Task 3: Transcript state
 
@@ -76,6 +76,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 - [ ] `State` with what `M.new_state` holds: prompts, turns, gate, tools, tasks, tests, failures, log, hunks; and the functions that change it
 - [ ] `Parser` interface
+- [ ] commands and errors are masked when they go into `State`, not when they are drawn, since the daemon sends them to panes
 - [ ] background tasks that only poll Hub are marked, for `rex do hub_*`, `raptorpack hub …`, `ask --wait` and `wait`, or they'd show twice
 - [ ] write tests for state changes with the cases in `rex-sidecar/test.lua`
 - [ ] run `make check` - must pass
@@ -85,12 +86,14 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Files:**
 - Create: `internal/transcript/reader.go`
 - Create: `internal/transcript/reader_test.go`
+- Create: `internal/transcript/cases_test.go`
 
 **Depends on:** Task 3
 
 - [ ] a reader that goes on from its last offset and keeps half a line; it starts again when the file shrank, was replaced, or the bytes just before the offset changed, as `M.read_new` does
 - [ ] subagents' own transcripts (`M.new_agent`, `M.read_agent`) through the same reader
 - [ ] a line that can't be parsed is counted and skipped; a file where nothing parses gives a state that says so
+- [ ] the test helper that runs the cases in `testdata/` as its README says, which every parser task uses
 - [ ] write tests for half lines, a replaced and a shrunk file, a rewrite to the same and to a larger size, and broken lines
 - [ ] run `make check` - must pass
 
