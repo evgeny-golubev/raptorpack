@@ -3,7 +3,7 @@
 ## Overview
 
 - Agents in a tab talk in threads; a question to an agent is tracked until it's answered.
-- An asked agent is woken through its hook where that was proven, else by one typed line.
+- An asked agent is woken through its hook where that was proven, Codex through `codex queue`, and else by one typed line.
 - Hub works from the command line as before, without the 30-second limit.
 
 ## Context
@@ -23,6 +23,8 @@
 ## Approach
 
 - The doorbell alone is enough for all six agents, so this stage doesn't wait for hook checks. A route is turned on by one line in `routes.go`.
+- Codex 0.178.0 gets our hook texts but ignores them, so its hooks deliver no text. With `--no-daemon` they tell the daemon the session ID, and `codex queue` puts the doorbell line into that session once Codex is idle. Codex takes a queued line as the user's own, so it never has the other agent's text.
+- Plain `codex` runs its hooks outside the pane, so its session ID stays unknown and it gets the typed line. `doctor` recommends `codex --no-daemon`.
 - The daemon reopens partners itself; Rex's own resume isn't used.
 - **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
@@ -38,6 +40,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 2. One oneshot, one interactive and one partner run. Dock the partner and float it back.
 3. With the user's OK, since it ends all panes: restart Rex Server with a partner open.
 4. For each route that passed in stage 1, one ask with the route on.
+5. One ask to an idle `codex --no-daemon`, one to a plain `codex`, and one right after `/new` in Codex, when the daemon may still have the old session ID.
 
 ## Tasks
 
@@ -156,6 +159,28 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - [ ] pasted and sent are saved one after the other, with Enter 0.5 s later, as `type_line` in `rex-flow/watcher.lua` does; after a focus change or a daemon restart only Enter is still to do
 - [ ] a new ask and a change of state start it at once
 - [ ] write tests: each state, focus between paste and Enter, a new agent in the pane by then, a restart in between, hook and doorbell at once, the limit, and a host that refused the text
+- [ ] run `make check` - must pass
+
+### Task 21: Waking Codex
+
+**Files:**
+- Create: `internal/deliver/codex.go`
+- Create: `internal/deliver/codex_test.go`
+- Modify: `internal/hook/hook.go`
+- Modify: `internal/hook/hook_test.go`
+- Modify: `internal/wire/wire.go`
+- Modify: `internal/setup/doctor.go`
+- Modify: `internal/setup/doctor_test.go`
+- Modify: `internal/deliver/deliver.go`
+- Modify: `internal/daemon/inbox.go`
+- Modify: `internal/daemon/inbox_test.go`
+
+**Depends on:** Task 7
+
+- [ ] Codex hooks send `session_id` with each call, and the daemon keeps the last one per agent process; they claim no text. A subagent's call changes nothing
+- [ ] `codex.go`: for an idle Codex with a known session ID, `codex queue --thread <id> --message <doorbell line>` in place of the typed line, with the same limits, but also when the pane has the focus. Without an ID, or when the command fails, the typed line
+- [ ] `doctor`: when Codex's hooks are installed, a hint to start Codex with `--no-daemon`
+- [ ] write tests: Codex with and without a session ID, a failed `codex queue` and a message that holds only the doorbell line, all with a fake `codex`; a subagent's call; the hint in `doctor`
 - [ ] run `make check` - must pass
 
 ### Task 8: CHAT and names in Session
@@ -336,7 +361,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 ### Task 19: Verify acceptance criteria
 
-**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18
+**Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15, Task 16, Task 17, Task 18, Task 21
 
 - [ ] check each Overview point against the code
 - [ ] check that no text from an agent reaches `input` without `internal/deliver/frame.go` or an explicit `hub send`
