@@ -235,10 +235,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] session file `sessions/<pid>.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, the transcript, the `subagents` folder, and the saved status line input, from `agents/claude.lua`
-- [ ] working or idle, as `agents/claude.lua` tells it, and `ResumeArgv` (its `resume_argv`)
-- [ ] write tests with the Claude cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
-- [ ] run `make check` - must pass
+- [x] session file `sessions/<pid>.json` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, the transcript, the `subagents` folder, and the saved status line input, from `agents/claude.lua`
+- [x] working or idle, as `agents/claude.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [x] write tests with the Claude cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [x] run `make check` - must pass
 
 ### Task 15: Codex sessions
 
