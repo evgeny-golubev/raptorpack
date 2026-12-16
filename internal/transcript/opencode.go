@@ -260,7 +260,7 @@ func opencodeTool(s *State, part opencodePart) {
 		}
 	case "grep", "glob":
 		if target := cmp.Or(path, in.Pattern); target != "" {
-			s.log("main", part.Name+" "+target, "explore")
+			s.log("main", part.Name+" "+Mask(target), "explore")
 		}
 	case "execute":
 		s.log("main", "execute", "workflow")
@@ -270,7 +270,7 @@ func opencodeTool(s *State, part opencodePart) {
 		}
 	case "websearch":
 		if in.Query != "" {
-			s.log("main", in.Query, "search")
+			s.log("main", Mask(in.Query), "search")
 		}
 	}
 }
