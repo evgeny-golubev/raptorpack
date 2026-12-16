@@ -386,6 +386,15 @@ func codexCommand(command any) string {
 	return strings.Join(args, " ")
 }
 
+// CodexLimits are the usage limits in a token_count line of a rollout.
+func CodexLimits(line []byte) []Limit {
+	var r codexRecord
+	if decode(line, &r) != nil || r.Payload.RateLimits == nil {
+		return nil
+	}
+	return r.Payload.RateLimits.limits()
+}
+
 func (r *codexRateLimits) limits() []Limit {
 	var limits []Limit
 	for _, l := range []codexRateLimit{r.Primary, r.Secondary} {

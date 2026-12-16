@@ -248,10 +248,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] the thread named in the pane's title, else the folder's only one, else none, as `agents/codex.lua` decides; its rollout, child threads and usage limits
-- [ ] working or idle, as `agents/codex.lua` tells it, and `ResumeArgv` (its `resume_argv`)
-- [ ] write tests with the Codex cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
-- [ ] run `make check` - must pass
+- [x] the thread named in the pane's title, else the folder's only one, else none, as `agents/codex.lua` decides; its rollout, child threads and usage limits
+- [x] working or idle, as `agents/codex.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [x] write tests with the Codex cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [x] run `make check` - must pass
 
 ### Task 16: agy sessions
 
