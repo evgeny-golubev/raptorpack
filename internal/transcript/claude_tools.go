@@ -29,6 +29,7 @@ type claudeArgs struct {
 	To           string        `json:"to"`
 	Summary      string        `json:"summary"`
 	Message      claudeMessage `json:"message"`
+	Background   bool          `json:"run_in_background"`
 }
 
 // claudeResult is what Claude Code records of a tool's result for itself.
@@ -175,7 +176,8 @@ func (p claudeParser) toolResult(s *State, r *claudeRecord, item claudeItem) {
 		}
 	}
 	if tool.Name == "Bash" {
-		p.bashResult(s, in, item)
+		args, _ := in.Args.(claudeArgs)
+		p.bashResult(s, in, item, args.Background || task != "")
 	} else if !item.IsError {
 		p.toolDone(s, tool, result, string(item.Content))
 	}
@@ -183,7 +185,7 @@ func (p claudeParser) toolResult(s *State, r *claudeRecord, item claudeItem) {
 
 var claudeExitCode = regexp.MustCompile(`^Exit code (\d+)\n?`)
 
-func (claudeParser) bashResult(s *State, in ToolInput, item claudeItem) {
+func (claudeParser) bashResult(s *State, in ToolInput, item claudeItem, background bool) {
 	if !item.IsError {
 		s.finishPlan(in.Command)
 	}
@@ -193,6 +195,7 @@ func (claudeParser) bashResult(s *State, in ToolInput, item claudeItem) {
 		Description: in.Description,
 		Failed:      item.IsError,
 		Error:       strings.Clone(firstLine(output)), // a copy, or all of it would stay in memory
+		Background:  background,
 	})
 }
 
@@ -314,12 +317,34 @@ func (claudeParser) taskNotice(s *State, text string) {
 		if id == "" || status == "" || status == "running" {
 			continue
 		}
+		if test := s.TasksBG[id].Test; test != "" {
+			summary, _ := claudeTag(m[1], "summary")
+			if ok, known := claudePassed(status, summary); known {
+				s.addTest(test, ok)
+			}
+		}
 		delete(s.TasksBG, id)
 		if description, ok := s.TeammateDesc["task:"+id]; ok {
 			delete(s.TeammateDesc, "task:"+id)
 			s.log("agent", "done · "+description, "")
 		}
 	}
+}
+
+var claudeNoticeCode = regexp.MustCompile(`\bcode (\d+)`)
+
+// claudePassed says whether a background command succeeded, if its notice tells.
+// The summary is such as `Background command "npm test" completed (exit code 0)`.
+func claudePassed(status, summary string) (ok, known bool) {
+	if status == "failed" {
+		return false, true
+	}
+	// The quoted command or description can name an exit code too.
+	m := claudeNoticeCode.FindStringSubmatch(summary[strings.LastIndex(summary, `"`)+1:])
+	if status != "completed" || m == nil {
+		return false, false
+	}
+	return strings.Trim(m[1], "0") == "", true
 }
 
 var claudeTeammateNotice = regexp.MustCompile(`(?s)<teammate-message teammate_id="([^"]+)"[^>]*>(.*?)</teammate-message>`)

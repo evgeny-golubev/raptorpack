@@ -1,0 +1,17 @@
+{
+  "lua": "no case in 1.x, which counted a background test as passed when it started",
+  "state": {
+    "tasks_bg": {},
+    "failures": [],
+    "tests": [
+      {
+        "command": "go test ./...",
+        "ok": false
+      },
+      {
+        "command": "npm test",
+        "ok": true
+      }
+    ]
+  }
+}

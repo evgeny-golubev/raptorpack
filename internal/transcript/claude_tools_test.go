@@ -142,3 +142,47 @@ func TestClaudeAgentLargeResults(t *testing.T) {
 	equal(t, "last", a.Last, epoch(stateStamp(9)))
 	equal(t, "answer", len(a.Answer), 512)
 }
+
+func TestClaudeBackgroundTests(t *testing.T) {
+	const (
+		flagged = `{"command":"TOKEN=abc npm test","run_in_background":true}`
+		plain   = `{"command":"TOKEN=abc npm test"}`
+		started = `"toolUseResult":{"backgroundTaskId":"b1"},`
+	)
+	for _, c := range []struct{ name, input, result, status, summary, want string }{
+		{"one that runs", flagged, started, "running", "", ""},
+		{"a pass", flagged, started, "completed", `Background command "Run" completed (exit code 0)`, "true"},
+		{"moved to the background", plain, started, "completed", `Background command "Run" completed (exit code 0)`, "true"},
+		{"another exit code", flagged, started, "completed", `Background command "Run" completed (exit code 10)`, "false"},
+		{"a failure", flagged, started, "failed", `Background command "Run" failed with exit code 1`, "false"},
+		{"a failure without a code", flagged, started, "failed", "", "false"},
+		{"a killed one", flagged, started, "killed", `Background command "Run" was stopped`, ""},
+		{"no exit code", flagged, started, "completed", `Background command "Expect exit code 0" completed`, ""},
+		{"no summary", flagged, started, "completed", "", ""},
+		{"no task", flagged, "", "completed", "(exit code 0)", ""},
+		{"no test", `{"command":"make","run_in_background":true}`, started, "completed", "(exit code 0)", ""},
+	} {
+		s := NewState("claude")
+		claudeRead(t, s, 0, claudeCall("Bash", c.input, c.result)...)
+		equal(t, c.name+", tests at its start", len(s.Tests), 0)
+		notice := fmt.Sprintf("<task-notification><task-id>b1</task-id><status>%s</status><summary>%s</summary></task-notification>", c.status, c.summary)
+		line := fmt.Sprintf(`{"type":"user","message":{"content":%q}}`, notice)
+		claudeRead(t, s, 2, line, line)
+		got := ""
+		for _, test := range s.Tests {
+			equal(t, c.name+", command", test.Command, "TOKEN=••• npm test")
+			got += fmt.Sprint(test.OK)
+		}
+		equal(t, c.name, got, c.want)
+	}
+}
+
+func TestClaudeBackgroundTestLog(t *testing.T) {
+	s := NewState("claude")
+	call := claudeCall("Bash", `{"command":"npm test","run_in_background":true}`, "")
+	claudeRead(t, s, 0, call...)
+	claudeRead(t, s, 2, call[0], strings.Replace(call[1], `"content":"ok"`, `"content":"no shell","is_error":true`, 1))
+	equal(t, "log", logText(s), "main|cmd|npm test|\nmain|error|✗ npm test|")
+	equal(t, "tests", len(s.Tests), 0)
+	equal(t, "failures", len(s.Failures), 1)
+}

@@ -56,11 +56,15 @@ type commandRun struct {
 	Failed      bool
 	Error       string
 	Logged      bool // the parser has put it in the log already
+	Background  bool // it only started, or failed to, so it's no test run
 }
 
 func (s *State) commandRan(run commandRun) {
 	command := commandLine(run.Command)
-	test := testCommand(run.Command)
+	test := ""
+	if !run.Background {
+		test = testCommand(run.Command)
+	}
 	if test != "" {
 		s.addTest(test, !run.Failed)
 	}
@@ -220,6 +224,7 @@ type BackgroundTask struct {
 	Monitor bool   `json:"monitor,omitempty"`
 	Hub     bool   `json:"hub,omitempty"` // waits for a Hub agent, which AGENTS shows already
 	Expires int64  `json:"expires,omitempty"`
+	Test    string `json:"-"` // a shell's test command, whose result comes at its end
 }
 
 // The last one skips quoted text, or a `;` in the question would end the search.
@@ -242,6 +247,9 @@ func (s *State) taskStarted(id, tool string, in ToolInput, timeoutMS int64, pers
 		if task.At != 0 && timeoutMS > 0 && !persistent {
 			task.Expires = task.At + timeoutMS/1000
 		}
+	} else {
+		// A copy, or the whole command would stay in memory.
+		task.Test = strings.Clone(testCommand(in.Command))
 	}
 	s.TasksBG[id] = task
 }
