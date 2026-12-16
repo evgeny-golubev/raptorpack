@@ -152,3 +152,41 @@ func TestSidecar(t *testing.T) {
 		t.Errorf("%d starts", *starts)
 	}
 }
+
+func TestToggleAfterAutoShow(t *testing.T) {
+	testenv.Isolate(t)
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "one")
+	s.SetProcess(pane, rex.Process{Foreground: &rex.Proc{PID: os.Getpid(), Argv0: "claude", Cwd: "/src"}})
+	t.Setenv("REX_SERVER", "unix://"+s.Socket)
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	running := false
+	sidecarStub(t, func() {
+		running = true
+		go func() { ended <- daemon.Run(ctx, p, version, false) }()
+		for end := time.Now().Add(10 * time.Second); len(s.Calls("session.disown_block")) == 0; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Error("no sidecar by itself")
+				return
+			}
+		}
+	})
+	t.Cleanup(func() {
+		cancel()
+		if running {
+			if err := <-ended; err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	for _, want := range []string{"shown\n", "hidden\n"} {
+		if code, stdout, stderr := sidecar("toggle", "--block", pane); code != 0 || stdout != want {
+			t.Errorf("%d, %q, %q, want %q", code, stdout, stderr, want)
+		}
+	}
+}

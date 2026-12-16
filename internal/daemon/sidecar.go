@@ -42,6 +42,7 @@ type sidecars struct {
 	instance string     // Rex's
 	width    int
 	tries    map[string]int    // by tab with an agent; none are left once it's decided
+	auto     map[string]bool   // our panes that opened without a toggle
 	failures map[string]string // logged ones, by what failed
 }
 
@@ -68,7 +69,7 @@ func newSidecars(m *model, from *sources, current *settings, ui *uiState, home s
 	}
 	return &sidecars{
 		model: m, from: from, settings: current, ui: ui, opener: o, log: m.log, home: home,
-		every: sidecarEvery, woken: woken, failures: map[string]string{},
+		every: sidecarEvery, woken: woken, auto: map[string]bool{}, failures: map[string]string{},
 	}, nil
 }
 
@@ -234,8 +235,11 @@ func (s *sidecars) update(ctx context.Context) {
 			s.tries[id] = sidecarTries
 			continue
 		}
-		err := s.open(ctx, id, l.tabs[id], int(current.Width))
+		block, err := s.open(ctx, id, l.tabs[id], int(current.Width))
 		s.note("open in "+id, err)
+		if err == nil {
+			s.auto[block] = true
+		}
 		if sidecarRefused(err, rex.CodeNotFound) || errors.Is(err, rex.ErrDisconnected) {
 			s.tries[id]++ // another pane that opened at once can have replaced the anchor
 		} else {
@@ -288,10 +292,10 @@ func sidecarNeighbour(w rex.Window, pane string) string {
 	return ""
 }
 
-func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width int) error {
+func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width int) (block string, err error) {
 	anchor := tab.window.Top()
 	if anchor == "" { // the opener would make it a float
-		return errors.New("the tab has no layout")
+		return "", errors.New("the tab has no layout")
 	}
 	beside := tab.agents[0]
 	for _, a := range tab.agents {
@@ -310,14 +314,14 @@ func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width in
 	if name == "" || unnamedTab.MatchString(name) {
 		name = filepath.Base(root)
 	}
-	_, err := s.opener.open(ctx, openPane{
+	block, err = s.opener.open(ctx, openPane{
 		instance: s.instance, session: tab.session, tab: id, label: sidecarLabel + name, folder: root,
 		args: []string{"pane", "session"}, anchor: anchor, beside: beside.BlockID, share: sidecarShare(width),
 	})
 	if err == nil {
 		s.setClosed(id, false)
 	}
-	return err
+	return block, err
 }
 
 // close is only for a pane that ui.json lists. It also ends one that Rex keeps
@@ -368,6 +372,12 @@ func (s *sidecars) toggle(ctx context.Context, p wire.SidecarToggle) (bool, *wir
 		return false, &wire.Error{Code: wire.CodeNoAgent, Message: "no agent runs in a split of this tab"}
 	}
 
+	for block, pane := range ours {
+		if p.Started && pane.Tab == id && l.panes[block] && s.auto[block] {
+			return true, nil
+		}
+	}
+
 	// A pane that the user closed goes for good, or an undo would bring a second one.
 	shown := false
 	for block, pane := range ours {
@@ -381,7 +391,7 @@ func (s *sidecars) toggle(ctx context.Context, p wire.SidecarToggle) (bool, *wir
 	}
 	if shown {
 		s.setClosed(id, true)
-	} else if err := s.open(ctx, id, tab, int(s.settings.load().Sidecar.Width)); err != nil {
+	} else if _, err := s.open(ctx, id, tab, int(s.settings.load().Sidecar.Width)); err != nil {
 		return false, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
 	}
 	s.tries[id] = sidecarTries

@@ -265,7 +265,8 @@ func (v *view) matchTasks(pid int, running map[int]agent.Process) {
 	}
 }
 
-// liveProcesses leaves out what AGENTS shows, and what ended since the last ps.
+// liveProcesses leaves out what waits for a Hub agent, and what ended since the
+// last ps.
 func (v *view) liveProcesses() []transcript.BackgroundTask {
 	var live []transcript.BackgroundTask
 	for _, task := range v.processes {

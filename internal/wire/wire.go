@@ -181,6 +181,9 @@ type SidecarToggle struct {
 	Tab     string `json:"tab_id,omitempty"`
 	Block   string `json:"block_id,omitempty"`
 	Session string `json:"session_id,omitempty"`
+	// Started says that the caller started the daemon for this. A sidecar that the
+	// daemon opened by itself since then stays, or the toggle would hide it.
+	Started bool `json:"started,omitempty"`
 }
 
 type SidecarShown struct {

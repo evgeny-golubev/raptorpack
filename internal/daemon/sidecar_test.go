@@ -454,6 +454,32 @@ func TestSidecarToggle(t *testing.T) {
 	}
 }
 
+func TestToggleThatStartedTheDaemon(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.look(a)
+	own := d.own(tab)
+	toggle := func(what string, started, want bool) {
+		t.Helper()
+		shown, failed := d.toggle(testContext(t), wire.SidecarToggle{Block: a, Started: started})
+		if failed != nil || shown != want || (d.own(tab) != "") != want {
+			t.Errorf("%s: shown %v, %v, pane %q", what, shown, failed, d.own(tab))
+		}
+	}
+	toggle("the daemon was faster", true, true)
+	if d.own(tab) != own {
+		t.Error("opened a second one")
+	}
+	toggle("the next one", false, false)
+	toggle("shown again", false, true)
+
+	d.stop()
+	d = startSidecars(t, s, p)
+	d.look(a)
+	toggle("one from an earlier daemon", true, false)
+}
+
 func TestChangedSettings(t *testing.T) {
 	s, p, session, one, a, _ := sidecarTab1(t)
 	two, b := s.AddTab(session, "two")
@@ -509,7 +535,7 @@ func TestSidecarThatCantOpen(t *testing.T) {
 	s.SetProcess(a, program(8, "claude", "/src"))
 	d.look(a)
 	d.expectCalls("a limit", 3, 0)
-	if err := d.open(testContext(t), tab, sidecarTab{session: session, agents: d.model.status().Agents}, 30); err == nil {
+	if _, err := d.open(testContext(t), tab, sidecarTab{session: session, agents: d.model.status().Agents}, 30); err == nil {
 		t.Error("opened one in a tab without a layout")
 	}
 	if len(s.Calls("session.new_layer")) != 0 {

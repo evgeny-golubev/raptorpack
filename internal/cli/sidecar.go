@@ -110,6 +110,10 @@ func callSidecar(method string, params, result any) error {
 		return err
 	}
 	defer c.Close()
+	if tab, ok := params.(wire.SidecarToggle); ok {
+		tab.Started = started
+		params = tab
+	}
 
 	for end := time.Now().Add(sidecarReady); ; time.Sleep(sidecarAgain) {
 		err := c.Call(ctx, method, params, result)
