@@ -1,0 +1,7 @@
+{"type":"ai-title","aiTitle":"Panel tabs"}
+{"type":"user","timestamp":"2026-12-11T10:00:00Z","cwd":"/src/app","gitBranch":"main","message":{"role":"user","content":"fix the bug"}}
+{"type":"assistant","timestamp":"2026-12-11T10:00:05Z","message":{"role":"assistant","model":"claude-test","content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/src/app/panel.lua"}}]}}
+{"type":"user","timestamp":"2026-12-11T10:00:06Z","toolUseResult":{"structuredPatch":[{"oldStart":3,"oldLines":2,"newStart":3,"newLines":3,"lines":[" k","-a","+b","+c"]}]},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"e1","content":"ok"}]}}
+{"type":"assistant","timestamp":"2026-12-11T10:00:10Z","message":{"role":"assistant","model":"claude-test","content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"cd /src/app && rex do test.lua"}}]}}
+{"type":"user","timestamp":"2026-12-11T10:00:12Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b1","content":"Exit code 1\nboom: parser","is_error":true}]}}
+{"type":"assistant","timestamp":"2026-12-11T10:00:20Z","message":{"id":"m1","role":"assistant","model":"claude-test","stop_reason":"end_turn","content":[{"type":"text","text":"Done."}],"usage":{"input_tokens":2,"cache_read_input_tokens":40000,"cache_creation_input_tokens":1000}}}

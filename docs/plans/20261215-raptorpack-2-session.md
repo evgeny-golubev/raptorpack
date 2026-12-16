@@ -46,9 +46,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] `testdata/README.md`: one folder per agent, one JSONL file per case with the expected state beside it as JSON, and the Lua test each case comes from; only made-up transcripts, never a real one
-- [ ] one small Claude case as the example; each parser task adds its own agent's cases from `rex-sidecar/test.lua` (inline strings and tables, about lines 482-3750)
-- [ ] run `make check` - must pass
+- [x] `testdata/README.md`: one folder per agent, one JSONL file per case with the expected state beside it as JSON, and the Lua test each case comes from; only made-up transcripts, never a real one
+- [x] one small Claude case as the example; each parser task adds its own agent's cases from `rex-sidecar/test.lua` (inline strings and tables, about lines 482-3750)
+- [x] run `make check` - must pass
 
 ### Task 2: Text helpers for transcripts
 
