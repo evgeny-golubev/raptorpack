@@ -44,7 +44,7 @@ type sidecars struct {
 	tries    map[string]int // by tab with an agent; none are left once it's decided
 	lost     map[string]lostSidecar
 	auto     map[string]bool   // our panes that opened without a toggle
-	failures map[string]string // logged ones, by what failed
+	failures map[string]string // the logged ones, by the message
 }
 
 // sidecarTab is a tab as Rex has it now.
@@ -168,7 +168,7 @@ func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[s
 		if refused(err, rex.CodeSessionNotFound) {
 			err = nil
 		}
-		s.note("read session "+id, err)
+		s.note("session "+id+" not read", err)
 		if err != nil {
 			l.complete = false
 			continue
@@ -197,14 +197,14 @@ func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[s
 }
 
 // note logs a failure once, as most things are tried again.
-func (s *sidecars) note(what string, err error) {
+func (s *sidecars) note(problem string, err error) {
 	switch {
 	case err == nil:
-		delete(s.failures, what)
+		delete(s.failures, problem)
 	case errors.Is(err, rex.ErrDisconnected) || errors.Is(err, context.Canceled):
-	case s.failures[what] != err.Error():
-		s.failures[what] = err.Error()
-		s.log.Warn("sidecar", "failed", what, "err", err)
+	case s.failures[problem] != err.Error():
+		s.failures[problem] = err.Error()
+		s.log.Warn(problem, "err", err)
 	}
 }
 
@@ -233,7 +233,7 @@ func (s *sidecars) update(ctx context.Context) {
 		switch {
 		case !l.sessions[p.Session]:
 		case empty(p.Tab):
-			s.note("close "+block, s.close(ctx, p.Session, block))
+			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
 		case !inUse(p.Tab):
 		case l.panes[block]:
 			open[p.Tab] = block
@@ -264,7 +264,7 @@ func (s *sidecars) update(ctx context.Context) {
 			continue
 		}
 		block, err := s.open(ctx, id, l.tabs[id], int(current.Width))
-		s.note("open in "+id, err)
+		s.note("no sidecar opened in "+id, err)
 		if err == nil {
 			s.auto[block], ours[block] = true, uiPane{Session: l.tabs[id].session, Tab: id}
 		}
@@ -341,7 +341,7 @@ func (s *sidecars) resize(ctx context.Context, l sidecarLayout, ours map[string]
 		tab := l.tabs[id]
 		if left := sidecarNeighbour(tab.window, block); left != "" {
 			err := s.opener.resize(ctx, tab.session, left, block, sidecarShare(width))
-			s.note("resize "+block, err)
+			s.note("pane "+block+" not resized", err)
 			if err != nil {
 				continue
 			}
@@ -431,22 +431,12 @@ func (s *sidecars) close(ctx context.Context, session, block string) error {
 	if err != nil && !refused(err, rex.CodeNotFound, rex.CodeSessionNotFound) {
 		return err
 	}
-	s.note("save ui.json", s.ui.removePane(s.instance, block))
+	s.note("ui.json not saved", s.ui.removePane(s.instance, block))
 	return nil
 }
 
 func (s *sidecars) setClosed(tab string, closed bool) {
-	s.note("save ui.json", s.ui.setSidecarClosed(s.instance, tab, closed))
-}
-
-// closedSidecars are the tabs where the user closed it.
-func (u *uiState) closedSidecars(instance string) []string {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.data.Instance != instance {
-		return nil
-	}
-	return slices.Clone(u.data.Closed)
+	s.note("ui.json not saved", s.ui.setSidecarClosed(s.instance, tab, closed))
 }
 
 // toggle tells whether the tab has a sidecar now.

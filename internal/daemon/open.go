@@ -93,7 +93,7 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 // own records a pane that open made, hands it to Rex.app, and sets its share.
 func (o *opener) own(ctx context.Context, p openPane, block string) {
 	if err := o.ui.addPane(p.instance, block, uiPane{Session: p.session, Tab: p.tab, Label: p.label}); err != nil {
-		o.log.Warn("pane not recorded", "pane", block, "err", err)
+		o.log.Warn("ui.json not saved", "pane", block, "err", err)
 	}
 	// Rex.app sizes only panes that no other client owns.
 	disown := map[string]any{"session_id": p.session, "block_ids": []string{block}}

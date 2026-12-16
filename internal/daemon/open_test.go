@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +9,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -38,25 +36,8 @@ func TestOpenCommand(t *testing.T) {
 	}
 }
 
-type openedLog struct {
-	mu   sync.Mutex
-	text bytes.Buffer
-}
-
-func (l *openedLog) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.text.Write(p)
-}
-
-func (l *openedLog) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.text.String()
-}
-
 // openTrial is an opener on a fake Rex with one tab, and a split to open there.
-func openTrial(t *testing.T) (*rextest.Server, *opener, openPane, *openedLog) {
+func openTrial(t *testing.T) (*rextest.Server, *opener, openPane, *syncBuffer) {
 	t.Helper()
 	p := isolate(t)
 	uiMust(t, os.MkdirAll(p.State, 0o700))
@@ -66,7 +47,7 @@ func openTrial(t *testing.T) (*rextest.Server, *opener, openPane, *openedLog) {
 	client, err := rex.Dial(testContext(t), s.Socket)
 	uiMust(t, err)
 	t.Cleanup(client.Close)
-	log := &openedLog{}
+	log := &syncBuffer{}
 	o, err := newOpener(client, slog.New(slog.NewTextHandler(log, nil)), uiLoad(t, p.UI()))
 	uiMust(t, err)
 	o.settle = 10 * time.Millisecond
@@ -238,7 +219,7 @@ func TestShareOfANewSplit(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				api, log := &openShares{errs: c.errs}, &openedLog{}
+				api, log := &openShares{errs: c.errs}, &syncBuffer{}
 				o := &opener{rex: api, log: slog.New(slog.NewTextHandler(log, nil)), settle: time.Second, limit: time.Second}
 				start := time.Now()
 				o.settleShare(t.Context(), openPane{}, "block:1")

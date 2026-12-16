@@ -117,7 +117,7 @@ func handleSession(s *server, m *model, from *sources, ui *uiState) {
 		folding.Lock()
 		defer folding.Unlock()
 		if err := ui.setFolded(p.Box, p.Folded); err != nil {
-			s.log.Warn("fold not saved", "err", err)
+			s.log.Warn("ui.json not saved", "err", err)
 		}
 		s.publish(wire.EventFolds, wire.Folds{Folded: ui.folded()})
 		return nil, nil

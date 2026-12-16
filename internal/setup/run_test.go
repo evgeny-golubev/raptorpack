@@ -479,7 +479,7 @@ func TestRunPurge(t *testing.T) {
 
 	fill()
 	for _, path := range []string{
-		h.Log() + ".old", h.UI(), h.UI() + ".tmp", filepath.Join(h.Config, ".config.toml.1234.tmp"),
+		h.Log() + ".old", h.UI(), filepath.Join(h.State, ".ui.json.1234.tmp"), filepath.Join(h.Config, ".config.toml.1234.tmp"),
 		filepath.Join(h.State, ".installed.json.1234.tmp"),
 		filepath.Join(h.Transcripts("opencode"), "ses_1.jsonl"), filepath.Join(h.Transcripts("opencode"), ".ses_1.jsonl.1234.tmp"),
 		filepath.Join(h.Transcripts("cursor"), "ab-12.jsonl"),
@@ -497,15 +497,15 @@ func TestRunPurge(t *testing.T) {
 	fill()
 	theirs := []string{
 		filepath.Join(h.Config, "app", "x.yml"), filepath.Join(h.Config, "my.config.toml.1.tmp"),
-		filepath.Join(h.State, ".config.toml.1.tmp"), filepath.Join(h.State, "cities.csv"), h.Socket(),
-		filepath.Join(h.UI()+".tmp", "x"),
+		filepath.Join(h.State, ".config.toml.1.tmp"), filepath.Join(h.State, ".ui.json.1.tmp", "x"),
+		filepath.Join(h.State, "cities.csv"), h.Socket(),
 	}
 	for _, path := range theirs {
 		editPut(t, path, "", 0o600)
 	}
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWant(t, out, err, "These stay, since raptorpack doesn't know them:\n  "+filepath.Dir(theirs[0])+"\n  "+
-		strings.Join(theirs[1:5], "\n  ")+"\n  "+filepath.Dir(theirs[5])+"\n")
+		strings.Join(theirs[1:3], "\n  ")+"\n  "+filepath.Dir(theirs[3])+"\n  "+strings.Join(theirs[4:], "\n  ")+"\n")
 	gone(true, h.Settings(), h.Log(), h.Installed())
 	gone(false, theirs...)
 	if err := errors.Join(os.RemoveAll(h.Config), os.RemoveAll(h.State)); err != nil {

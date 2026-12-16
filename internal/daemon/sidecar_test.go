@@ -29,14 +29,14 @@ type sidecarTrial struct {
 	t    *testing.T
 	rex  *rextest.Server
 	p    paths.Paths
-	logs *openedLog
+	logs *syncBuffer
 	stop func()
 }
 
 func startSidecars(t *testing.T, s *rextest.Server, p paths.Paths) *sidecarTrial {
 	t.Helper()
 	uiMust(t, os.MkdirAll(p.State, 0o700), os.MkdirAll(p.Config, 0o700))
-	logs := &openedLog{}
+	logs := &syncBuffer{}
 	log := slog.New(slog.NewTextHandler(logs, nil))
 	m := newModel("1", log, func() {})
 	m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
@@ -526,7 +526,7 @@ func TestSidecarThatCantOpen(t *testing.T) {
 	d.look(a)
 	d.look(a)
 	d.expectCalls("the anchor is gone", 2, 0)
-	if n := strings.Count(d.logs.String(), "failed=\"open in"); n != 1 {
+	if n := strings.Count(d.logs.String(), "no sidecar opened in"); n != 1 {
 		t.Errorf("logged %d times: %s", n, d.logs)
 	}
 	sidecarShell(s, a)

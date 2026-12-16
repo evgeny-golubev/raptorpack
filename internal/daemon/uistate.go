@@ -9,6 +9,8 @@ import (
 	"os"
 	"slices"
 	"sync"
+
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 )
 
 // uiState is ui.json: what has to outlive the daemon. Panes and closed sidecars
@@ -26,7 +28,7 @@ type uiData struct {
 	Instance string            `json:"instance_id"`
 	Panes    map[string]uiPane `json:"panes"`           // ours, by block ID
 	Closed   []string          `json:"closed_sidecars"` // tabs where the user closed it
-	Folded   []string          `json:"folded"`          // sections
+	Folded   []string          `json:"folded"`          // boxes
 }
 
 type uiPane struct {
@@ -83,11 +85,19 @@ func (u *uiState) removePane(instance, block string) error {
 	return u.save()
 }
 
-// sidecarClosed tells whether the user closed the tab's sidecar.
 func (u *uiState) sidecarClosed(instance, tab string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return u.data.Instance == instance && slices.Contains(u.data.Closed, tab)
+}
+
+func (u *uiState) closedSidecars(instance string) []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.data.Instance != instance {
+		return nil
+	}
+	return slices.Clone(u.data.Closed)
 }
 
 func (u *uiState) setSidecarClosed(instance, tab string, closed bool) error {
@@ -103,10 +113,10 @@ func (u *uiState) folded() []string {
 	return slices.Clone(u.data.Folded)
 }
 
-func (u *uiState) setFolded(section string, folded bool) error {
+func (u *uiState) setFolded(box string, folded bool) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.set(&u.data.Folded, section, folded)
+	return u.set(&u.data.Folded, box, folded)
 }
 
 func (u *uiState) follow(instance string) {
@@ -128,15 +138,10 @@ func (u *uiState) set(list *[]string, name string, on bool) error {
 	return u.save()
 }
 
-// save can use one name for the new file, as only the daemon writes it.
 func (u *uiState) save() error {
 	data, err := json.MarshalIndent(u.data, "", "  ")
 	if err != nil {
 		return err
 	}
-	temp := u.path + ".tmp"
-	if err := os.WriteFile(temp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(temp, u.path)
+	return files.Replace(u.path, data)
 }
