@@ -169,12 +169,7 @@ func TestToggleAfterAutoShow(t *testing.T) {
 	sidecarStub(t, func() {
 		running = true
 		go func() { ended <- daemon.Run(ctx, p, version, false) }()
-		for end := time.Now().Add(10 * time.Second); len(s.Calls("session.disown_block")) == 0; time.Sleep(5 * time.Millisecond) {
-			if time.Now().After(end) {
-				t.Error("no sidecar by itself")
-				return
-			}
-		}
+		testenv.Eventually(t, "a sidecar by itself", func() bool { return len(s.Calls("session.disown_block")) > 0 })
 	})
 	t.Cleanup(func() {
 		cancel()

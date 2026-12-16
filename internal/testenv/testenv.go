@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 var cleared = []string{
@@ -47,5 +48,16 @@ func unset(t *testing.T, name string) {
 	t.Setenv(name, "") // so the old value comes back after the test
 	if err := os.Unsetenv(name); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Eventually waits until ok, for up to 10 seconds. Call it from the test's own
+// goroutine.
+func Eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("not in time: %s", what)
+		}
 	}
 }

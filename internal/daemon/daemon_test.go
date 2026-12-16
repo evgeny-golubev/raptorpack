@@ -55,14 +55,7 @@ func testContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func eventually(t *testing.T, what string, ok func() bool) {
-	t.Helper()
-	for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatalf("not in time: %s", what)
-		}
-	}
-}
+var eventually = testenv.Eventually
 
 func result[T any](t *testing.T, what string, from <-chan T) T {
 	t.Helper()

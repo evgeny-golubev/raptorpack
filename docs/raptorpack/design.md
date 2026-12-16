@@ -69,10 +69,11 @@ the Lua until stage 7.
 | `cmd/raptorpack/main.go` | Calls `cli.Main` | 1 |
 | `internal/cli/` | One file per command | 1– |
 | `internal/paths/` | Every file location | 1 |
+| `internal/files/` | Replacing a file whole, and short errors about files | 2 |
 | `internal/config/` | `config.toml` | 1 |
 | `internal/rex/` | The control client and the Rex types | 1 |
 | `internal/rex/rextest/` | The fake Rex server for tests | 1 |
-| `internal/testenv/` | `Isolate(t)`, see Tests | 1 |
+| `internal/testenv/` | `Isolate(t)`, see Tests, and `Eventually` | 1 |
 | `internal/wire/` | Messages between the daemon and its clients, and the client | 1 |
 | `internal/daemon/` | Lifecycle, socket server, live state | 1– |
 | `internal/hook/` | `raptorpack hook`: who called, the claim, each agent's output, Claude's waiter | 1 |
@@ -357,6 +358,15 @@ connected to Rex.
 
 All but the last is only read while the pane's tab is shown. The active tab of
 every Rex session counts as shown, also of one that you don't look at.
+
+**Limits of what it reads:**
+
+- A transcript line may have 32 MiB, since a prompt can hold several pictures. A
+  longer one is skipped and counts as a broken line.
+- A turn keeps 4 MiB of changes. What doesn't fit still counts in a file's added
+  and removed lines.
+- An OpenCode answer that never ended is left out once a later one exists, since
+  OpenCode was killed meanwhile.
 
 ## Sidecar
 

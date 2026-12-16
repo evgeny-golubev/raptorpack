@@ -260,11 +260,7 @@ func TestEnds(t *testing.T) {
 				ended <- run(context.Background(), o, &listing{every: time.Hour}, "event")
 			}()
 			// By then run has its signal handler.
-			for end := time.Now().Add(10 * time.Second); !strings.Contains(written(), "\x1b[?1049h"); time.Sleep(5 * time.Millisecond) {
-				if time.Now().After(end) {
-					t.Fatal("nothing drawn")
-				}
-			}
+			testenv.Eventually(t, "the first picture", func() bool { return strings.Contains(written(), "\x1b[?1049h") })
 			c.end(keyboard)
 			select {
 			case err := <-ended:
