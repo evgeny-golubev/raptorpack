@@ -303,6 +303,233 @@ func TestEvents(t *testing.T) {
 	heard("session ends", "block_closed", "block_closed", "session_destroyed")
 }
 
+// layoutText writes a split as (before|after) or (before/after) with its share,
+// and fails when the blocks aren't in layout order.
+func layoutText(t *testing.T, l rex.Layer) string {
+	t.Helper()
+	var blocks []string
+	var text func(n *rex.Layout) string
+	text = func(n *rex.Layout) string {
+		switch {
+		case n == nil:
+			return ""
+		case n.Split == nil:
+			blocks = append(blocks, n.BlockID)
+			return n.BlockID
+		}
+		sign := "|"
+		if n.Split.Direction == rex.SplitVertical {
+			sign = "/"
+		}
+		return fmt.Sprintf("(%s%s%s %v)", text(n.Split.Before), sign, text(n.Split.After), n.Split.Ratio)
+	}
+	got := text(l.Layout)
+	if !slices.EqualFunc(l.Blocks, blocks, func(b rex.Block, id string) bool { return b.BlockID == id }) {
+		t.Errorf("layout %s, blocks %+v", got, l.Blocks)
+	}
+	return got
+}
+
+func (c *client) tabs(session string) []rex.Window {
+	c.t.Helper()
+	var view rex.View
+	c.must("session.view", object{"session_id": session}, &view)
+	return view.Windows
+}
+
+type opened struct {
+	LayerID  string   `json:"layer_id"`
+	BlockIDs []string `json:"block_ids"`
+}
+
+func TestLayout(t *testing.T) {
+	testenv.Isolate(t)
+	s := rextest.New(t)
+	work := s.AddSession("work")
+	tab, a := s.AddTab(work, "")
+	c := follow(t, s, work)
+	want := func(format string, panes ...any) rex.Window {
+		t.Helper()
+		w := c.tabs(work)[0]
+		if got := layoutText(t, w.Layers[0]); got != fmt.Sprintf(format, panes...) {
+			t.Errorf("layout %s, want "+format, append([]any{got}, panes...)...)
+		}
+		return w
+	}
+	split := func(anchor, direction, side string, ratio float64) (string, string) {
+		t.Helper()
+		var out opened
+		payload := object{
+			"session_id": work, "anchor_id": anchor, "direction": direction, "side": side,
+			"layout": object{"block": object{"flavor": "com.superlogical.terminal.shell"}},
+		}
+		if ratio != 0 {
+			payload["ratio"] = ratio
+		}
+		if _, code := c.call("session.new_split", payload, &out); code != "" {
+			return "", code
+		}
+		return out.BlockIDs[0], ""
+	}
+	resize := func(direction, before, after string, ratio float64) string {
+		t.Helper()
+		_, code := c.call("session.resize_pane", object{
+			"session_id": work, "direction": direction, "before_block_id": before, "after_block_id": after, "ratio": ratio,
+		}, nil)
+		return code
+	}
+
+	if got := want("%s", a).Top(); got != a {
+		t.Errorf("top %s", got)
+	}
+	b, _ := split(a, "vertical", "after", 0)
+	top := want("(%s/%s 0.5)", a, b).Top()
+	c.types()
+	side, _ := split(top, "horizontal", "after", 0.7)
+	if got := c.types(); !slices.Equal(got, []string{"block_created", "block_owner_changed", "session_view_changed"}) {
+		t.Errorf("split events %v", got)
+	}
+	w := want("((%s/%s 0.5)|%s 0.7)", a, b, side)
+	if root := w.Layers[0].Layout.Split; w.Top() != root.SplitID || root.SplitID == top || root.Before.Split.SplitID != top {
+		t.Errorf("the old top %s isn't below the new one: %+v", top, root)
+	}
+	first, _ := split(top, "horizontal", "before", 0.2)
+	want("((%s|(%s/%s 0.5) 0.2)|%s 0.7)", first, a, b, side)
+
+	// The border is the one between the two panes, wherever they are.
+	if code := resize("horizontal", b, side, 0.6); code != "" {
+		t.Errorf("resize gave %q", code)
+	}
+	if got := c.types(); !slices.Contains(got, "session_view_changed") {
+		t.Errorf("resize events %v", got)
+	}
+	want("((%s|(%s/%s 0.5) 0.2)|%s 0.6)", first, a, b, side)
+	if code := resize("vertical", a, b, 0.4); code != "" {
+		t.Errorf("resize gave %q", code)
+	}
+	want("((%s|(%s/%s 0.4) 0.2)|%s 0.6)", first, a, b, side)
+
+	float := s.AddFloat(tab)
+	for what, got := range map[string][2]string{
+		"the same pane":   {resize("horizontal", a, a, 0.5), rex.CodeBadRequest},
+		"no share":        {resize("horizontal", a, side, 0), rex.CodeBadRequest},
+		"a whole share":   {resize("horizontal", a, side, 1), rex.CodeBadRequest},
+		"wrong sides":     {resize("horizontal", side, a, 0.5), rex.CodeBadRequest},
+		"wrong direction": {resize("vertical", a, side, 0.5), rex.CodeBadRequest},
+		"another layer":   {resize("horizontal", a, float, 0.5), rex.CodeBadRequest},
+		"a gone pane":     {resize("horizontal", a, "gone", 0.5), rex.CodeNotFound},
+	} {
+		if got[0] != got[1] {
+			t.Errorf("resize with %s gave %q, want %q", what, got[0], got[1])
+		}
+	}
+	for _, bad := range []struct {
+		anchor, direction, side string
+		ratio                   float64
+		want                    string
+	}{
+		{"split:gone", "horizontal", "after", 0.5, rex.CodeNotFound},
+		{top, "sideways", "after", 0.5, rex.CodeBadRequest},
+		{top, "horizontal", "left", 0.5, rex.CodeBadRequest},
+		{top, "horizontal", "after", 1, rex.CodeBadRequest},
+	} {
+		if _, code := split(bad.anchor, bad.direction, bad.side, bad.ratio); code != bad.want {
+			t.Errorf("split %+v gave %q", bad, code)
+		}
+	}
+
+	_, other := s.AddTab(work, "")
+	s.MovePane(other, tab)
+	want("(((%s|(%s/%s 0.4) 0.2)|%s 0.6)|%s 0.5)", first, a, b, side, other)
+	s.ClosePane(a)
+	want("(((%s|%s 0.2)|%s 0.6)|%s 0.5)", first, b, side, other)
+}
+
+func TestClose(t *testing.T) {
+	testenv.Isolate(t)
+	s := rextest.New(t)
+	work := s.AddSession("work")
+	tab, a := s.AddTab(work, "")
+	b := s.AddSplit(a)
+	side := s.AddSplit(b)
+	c := follow(t, s, work)
+	refused := func(method string, payload object, want string) {
+		t.Helper()
+		payload["session_id"] = work
+		if _, code := c.call(method, payload, nil); code != want {
+			t.Errorf("%s %v gave %q, want %q", method, payload, code, want)
+		}
+	}
+	heard := func(want ...string) {
+		t.Helper()
+		if got := c.types(); !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	}
+	closeBlock := func(pane string) {
+		t.Helper()
+		var out struct {
+			BlockID  string `json:"block_id"`
+			Revision uint64 `json:"revision"`
+		}
+		c.must("block.close", object{"session_id": work, "block_id": pane}, &out)
+		if out.BlockID != pane || out.Revision == 0 {
+			t.Errorf("closed %+v", out)
+		}
+	}
+
+	s.Focus(b)
+	c.types()
+	closeBlock(side)
+	if len(c.events) == 0 || !strings.Contains(string(c.events[0].Payload), `"reason":"request"`) {
+		t.Errorf("events %+v", c.events)
+	}
+	heard("block_closed", "session_view_changed")
+	refused("block.close", object{"block_id": side}, rex.CodeNotFound)
+	refused("block.close", object{}, rex.CodeBadRequest)
+	refused("block.close", object{"block_id": a, "keep_last": true}, rex.CodeBadRequest)
+
+	// A float with two panes closes as a whole, and the focus goes back.
+	layout := object{"block": object{"flavor": "com.superlogical.terminal.shell"}}
+	var float opened
+	c.must("session.new_layer", object{
+		"session_id": work, "window_id": tab, "bounds": []float64{0, 0, 1, 1}, "layout": layout, "focus": true,
+	}, &float)
+	s.AddSplit(float.BlockIDs[0])
+	c.types()
+	w := c.tabs(work)[0]
+	if len(w.Layers) != 2 || len(w.Layers[1].Blocks) != 2 || w.FocusedBlockID != float.BlockIDs[0] {
+		t.Fatalf("tab %+v", w)
+	}
+	refused("session.close_layer", object{"layer_id": w.Layers[0].LayerID}, rex.CodeBadRequest)
+	refused("session.close_layer", object{"layer_id": "gone"}, rex.CodeNotFound)
+	c.must("session.close_layer", object{"session_id": work, "layer_id": float.LayerID}, nil)
+	heard("block_closed", "block_closed", "session_view_changed")
+	w = c.tabs(work)[0]
+	if len(w.Layers) != 1 || w.FocusedBlockID != b || layoutText(t, w.Layers[0]) != fmt.Sprintf("(%s|%s 0.5)", a, b) {
+		t.Errorf("tab %+v", w)
+	}
+
+	closeBlock(b)
+	if w = c.tabs(work)[0]; w.Top() != a || w.FocusedBlockID != a {
+		t.Errorf("tab %+v", w)
+	}
+
+	// A float keeps its tab open, until it closes too.
+	last := s.AddFloat(tab)
+	closeBlock(a)
+	w = c.tabs(work)[0]
+	if w.Top() != "" || w.Layers[0].Layout != nil || w.FocusedBlockID != last {
+		t.Errorf("tab %+v", w)
+	}
+	c.types()
+	c.must("session.close_layer", object{"session_id": work, "layer_id": w.Layers[1].LayerID}, nil)
+	heard("block_closed", "window_closed", "session_view_changed")
+	if tabs := c.tabs(work); len(tabs) != 0 {
+		t.Errorf("tabs %+v", tabs)
+	}
+}
+
 func TestSeq(t *testing.T) {
 	testenv.Isolate(t)
 	s := rextest.New(t)

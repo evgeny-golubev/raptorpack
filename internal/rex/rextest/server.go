@@ -1,5 +1,5 @@
 // Package rextest is a fake Rex Server for tests. It knows sessions, tabs,
-// panes and floats but not their sizes, and does what Rex's documentation says.
+// panes, floats and the shares of splits, and does what Rex's documentation says.
 package rextest
 
 import (
@@ -35,6 +35,7 @@ type Server struct {
 	instance string
 	sessions []*rex.View
 	panes    map[string]*pane
+	focused  []string // every pane that got the focus, the latest last
 	apps     []string
 	conns    []*conn
 	calls    []Call
@@ -353,13 +354,20 @@ type request struct {
 
 	AnchorID string `json:"anchor_id"`
 	WindowID string `json:"window_id"`
-	Side     string `json:"side"`
+	LayerID  string `json:"layer_id"`
 	Focus    bool   `json:"focus"`
 	Layout   struct {
 		Block *struct {
 			Label string `json:"label"`
 		} `json:"block"`
 	} `json:"layout"`
+
+	Direction string  `json:"direction"`
+	Side      string  `json:"side"`
+	Ratio     float64 `json:"ratio"`
+	BeforeID  string  `json:"before_block_id"`
+	AfterID   string  `json:"after_block_id"`
+	KeepLast  bool    `json:"keep_last"`
 
 	BlockIDs []string `json:"block_ids"`
 	Kinds    []string `json:"kinds"`
@@ -417,7 +425,8 @@ func (s *Server) result(c *conn, method string, p request) (any, *rex.Error) {
 			return nil, refuse(rex.CodeNotSupported, "%s performs no actions", p.ClientID)
 		}
 		return nil, refuse(rex.CodeNotFound, "no client %q", p.ClientID)
-	case "session.attach", "session.view", "session.new_split", "session.new_layer", "session.disown_block", "block.method":
+	case "session.attach", "session.view", "session.new_split", "session.new_layer", "session.resize_pane",
+		"session.close_layer", "session.disown_block", "block.close", "block.method":
 	default:
 		return nil, refuse(rex.CodeMethodNotFound, "the fake server has no %q", method)
 	}
@@ -438,8 +447,14 @@ func (s *Server) result(c *conn, method string, p request) (any, *rex.Error) {
 		return v, nil
 	case "session.new_split", "session.new_layer":
 		return s.open(c, v, method, p)
+	case "session.resize_pane":
+		return s.resize(v, p)
+	case "session.close_layer":
+		return s.closeLayer(v, p.LayerID)
 	case "session.disown_block":
 		return s.disown(c, v, p.BlockIDs)
+	case "block.close":
+		return s.closeBlock(v, p)
 	default:
 		return s.terminal(v, p)
 	}
@@ -527,17 +542,91 @@ func (s *Server) open(c *conn, v *rex.View, method string, p request) (any, *rex
 	if w := windowOf(v, window); anchor == "" && w != nil {
 		anchor = w.FocusedBlockID
 	}
-	at, found := s.find(anchor)
+	if p.Ratio == 0 {
+		p.Ratio = 0.5
+	}
+	w, l := layerWith(v, anchor)
 	switch {
-	case !found || at.view != v:
-		return nil, refuse(rex.CodeNotFound, "no block %q", anchor)
+	case l == nil:
+		return nil, refuse(rex.CodeNotFound, "no block or split %q", anchor)
+	case p.AnchorID != "" && p.WindowID != "":
+		return nil, refuse(rex.CodeBadRequest, "both anchor_id and window_id")
+	case p.Direction != rex.SplitHorizontal && p.Direction != rex.SplitVertical:
+		return nil, refuse(rex.CodeBadRequest, "direction is %q", p.Direction)
 	case p.Side != "before" && p.Side != "after":
 		return nil, refuse(rex.CodeBadRequest, "side is %q", p.Side)
-	case p.Side == "after":
-		at.index++
+	case p.Ratio <= 0 || p.Ratio >= 1:
+		return nil, refuse(rex.CodeBadRequest, "ratio is %v", p.Ratio)
 	}
-	id := s.addPane(v, at.window, at.layer, at.index, c.id, p.Layout.Block.Label, p.Focus)
+	where := beside{anchor, p.Direction, p.Side, p.Ratio}
+	id := s.addPane(v, w, l, where, c.id, p.Layout.Block.Label, p.Focus)
 	return object{"anchor_id": anchor, "block_ids": []string{id}, "revision": v.Revision}, nil
+}
+
+func (s *Server) resize(v *rex.View, p request) (any, *rex.Error) {
+	if p.BeforeID == p.AfterID || p.Ratio <= 0 || p.Ratio >= 1 {
+		return nil, refuse(rex.CodeBadRequest, "blocks %q and %q, ratio %v", p.BeforeID, p.AfterID, p.Ratio)
+	}
+	before, found := s.find(p.BeforeID)
+	after, alsoFound := s.find(p.AfterID)
+	if !found || !alsoFound || before.view != v || after.view != v {
+		return nil, refuse(rex.CodeNotFound, "no block %q or %q", p.BeforeID, p.AfterID)
+	}
+	split := border(before.layer.Layout, p)
+	if split == nil {
+		return nil, refuse(rex.CodeBadRequest, "no %s split with %s before %s", p.Direction, p.BeforeID, p.AfterID)
+	}
+	split.Ratio = p.Ratio
+	s.viewChanged(v)
+	return object{"revision": v.Revision}, nil
+}
+
+// border is the split between the two blocks of a resize, if it has the
+// direction and the sides that p names.
+func border(n *rex.Layout, p request) *rex.Split {
+	if n == nil || n.Split == nil {
+		return nil
+	}
+	split := n.Split
+	if split.Direction == p.Direction && nodeIn(split.Before, p.BeforeID) != nil && nodeIn(split.After, p.AfterID) != nil {
+		return split
+	}
+	if inner := border(split.Before, p); inner != nil {
+		return inner
+	}
+	return border(split.After, p)
+}
+
+func (s *Server) closeBlock(v *rex.View, p request) (any, *rex.Error) {
+	if p.BlockID == "" || p.WindowID != "" || p.KeepLast {
+		return nil, refuse(rex.CodeBadRequest, "the fake server closes only by block_id, without keep_last")
+	}
+	at, found := s.find(p.BlockID)
+	if !found || at.view != v {
+		return nil, refuse(rex.CodeNotFound, "no block %q", p.BlockID)
+	}
+	s.closePane(at, "request")
+	s.viewChanged(v)
+	return object{"block_id": p.BlockID, "revision": v.Revision}, nil
+}
+
+func (s *Server) closeLayer(v *rex.View, id string) (any, *rex.Error) {
+	for _, w := range v.Windows {
+		for _, l := range w.Layers {
+			if l.LayerID != id {
+				continue
+			}
+			if l.Kind == rex.LayerTiled {
+				return nil, refuse(rex.CodeBadRequest, "%s is the tiled layer", id)
+			}
+			for _, block := range blocksIn(l.Layout) {
+				s.closePane(s.mustFind(block), "request")
+			}
+			s.viewChanged(v)
+			return object{"revision": v.Revision}, nil
+		}
+	}
+	return nil, refuse(rex.CodeNotFound, "no layer %q", id)
 }
 
 func (s *Server) disown(c *conn, v *rex.View, ids []string) (any, *rex.Error) {
@@ -645,16 +734,16 @@ func (s *Server) AddTab(session, label string) (tab, pane string) {
 	})
 	w := windowOf(v, tab)
 	s.sessionEvent(session, "window_created", object{"window_id": tab, "label": label})
-	return tab, s.addPane(v, w, &w.Layers[0], 0, "", "", true)
+	return tab, s.addPane(v, w, &w.Layers[0], beside{}, "", "", true)
 }
 
-// AddSplit adds a pane after another one, without the focus.
+// AddSplit adds a pane to the right of another one, without the focus.
 func (s *Server) AddSplit(pane string) string {
 	s.t.Helper()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	at := s.mustFind(pane)
-	return s.addPane(at.view, at.window, at.layer, at.index+1, "", "", false)
+	return s.addPane(at.view, at.window, at.layer, rightOf(pane), "", "", false)
 }
 
 // AddFloat adds a float with one pane in front of a tab, without the focus.
@@ -682,13 +771,11 @@ func (s *Server) ClosePane(pane string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	at := s.mustFind(pane)
-	block := *at.block()
-	s.closed(at.view, block, "exit")
-	s.take(at)
+	s.closePane(at, "exit")
 	s.viewChanged(at.view)
 }
 
-// MovePane moves a pane to the end of another tab of its session.
+// MovePane moves a pane to the right of all others in another tab of its session.
 func (s *Server) MovePane(pane, tab string) {
 	s.t.Helper()
 	s.mu.Lock()
@@ -700,7 +787,7 @@ func (s *Server) MovePane(pane, tab string) {
 	block := *at.block()
 	s.take(at)
 	_, w := s.mustTab(tab)
-	w.Layers[0].Blocks = append(w.Layers[0].Blocks, block)
+	s.put(&w.Layers[0], block, rightOf(w.Top()))
 	s.viewChanged(at.view)
 }
 
@@ -872,17 +959,101 @@ func (s *Server) mustTab(id string) (*rex.View, *rex.Window) {
 func (s *Server) addFloat(v *rex.View, w *rex.Window, owner, label string, focus bool) (pane, layer string) {
 	layer = s.newID("layer")
 	w.Layers = append(w.Layers, rex.Layer{LayerID: layer, Kind: rex.LayerFloating})
-	return s.addPane(v, w, &w.Layers[len(w.Layers)-1], 0, owner, label, focus), layer
+	return s.addPane(v, w, &w.Layers[len(w.Layers)-1], beside{}, owner, label, focus), layer
 }
 
-func (s *Server) addPane(v *rex.View, w *rex.Window, l *rex.Layer, index int, owner, label string, focus bool) string {
+// beside is where a new pane goes: next to a pane or a split, or nowhere in
+// particular in an empty layer.
+type beside struct {
+	anchor, direction, side string
+	ratio                   float64
+}
+
+func rightOf(anchor string) beside { return beside{anchor, rex.SplitHorizontal, "after", 0.5} }
+
+// put gives a block a part of the anchor's space.
+func (s *Server) put(l *rex.Layer, b rex.Block, where beside) {
+	added := &rex.Layout{BlockID: b.BlockID}
+	if node := nodeIn(l.Layout, where.anchor); node == nil {
+		l.Layout = added
+	} else {
+		old := *node
+		split := &rex.Split{
+			SplitID: s.newID("split"), Direction: where.direction, Ratio: where.ratio, Before: &old, After: added,
+		}
+		if where.side == "before" {
+			split.Before, split.After = added, &old
+		}
+		*node = rex.Layout{Split: split}
+	}
+	l.Blocks = slices.Insert(l.Blocks, slices.Index(blocksIn(l.Layout), b.BlockID), b)
+}
+
+// nodeIn finds a pane or a split.
+func nodeIn(n *rex.Layout, id string) *rex.Layout {
+	switch {
+	case n == nil || n.Split == nil && n.BlockID != id:
+		return nil
+	case n.Split == nil || n.Split.SplitID == id:
+		return n
+	}
+	if found := nodeIn(n.Split.Before, id); found != nil {
+		return found
+	}
+	return nodeIn(n.Split.After, id)
+}
+
+// layerWith finds the layer that has a pane or a split.
+func layerWith(v *rex.View, id string) (*rex.Window, *rex.Layer) {
+	for w := range v.Windows {
+		window := &v.Windows[w]
+		for l := range window.Layers {
+			if nodeIn(window.Layers[l].Layout, id) != nil {
+				return window, &window.Layers[l]
+			}
+		}
+	}
+	return nil, nil
+}
+
+// blocksIn has the IDs in layout order.
+func blocksIn(n *rex.Layout) []string {
+	switch {
+	case n == nil:
+		return nil
+	case n.Split == nil:
+		return []string{n.BlockID}
+	}
+	return append(blocksIn(n.Split.Before), blocksIn(n.Split.After)...)
+}
+
+// without gives the space of a pane to the other part of its split.
+func without(n *rex.Layout, pane string) *rex.Layout {
+	if n.Split == nil {
+		if n.BlockID == pane {
+			return nil
+		}
+		return n
+	}
+	before, after := without(n.Split.Before, pane), without(n.Split.After, pane)
+	switch {
+	case before == nil:
+		return after
+	case after == nil:
+		return before
+	}
+	n.Split.Before, n.Split.After = before, after
+	return n
+}
+
+func (s *Server) addPane(v *rex.View, w *rex.Window, l *rex.Layer, where beside, owner, label string, focus bool) string {
 	id := s.newID("block")
 	if label == "" {
 		label = "shell"
 	}
 	shell := rex.Proc{PID: 1000 + s.lastID, Name: "zsh", Argv0: "-zsh", Cwd: "/"}
 	s.panes[id] = &pane{process: rex.Process{Foreground: &shell, Child: &shell}}
-	l.Blocks = slices.Insert(l.Blocks, index, rex.Block{BlockID: id, Label: label, Owner: owner})
+	s.put(l, rex.Block{BlockID: id, Label: label, Owner: owner}, where)
 	s.sessionEvent(v.SessionID, "block_created", object{"block_id": id, "label": label})
 	if owner != "" {
 		s.sessionEvent(v.SessionID, "block_owner_changed", object{"block_id": id, "owner": owner, "reason": "create"})
@@ -896,6 +1067,7 @@ func (s *Server) addPane(v *rex.View, w *rex.Window, l *rex.Layer, index int, ow
 
 func (s *Server) focus(v *rex.View, w *rex.Window, pane string) {
 	w.FocusedBlockID = pane
+	s.focused = append(s.focused, pane)
 	s.activate(v, w.WindowID)
 }
 
@@ -904,6 +1076,11 @@ func (s *Server) activate(v *rex.View, window string) {
 		v.ActiveWindowID = window
 		s.sessionEvent(v.SessionID, "active_window_changed", object{"window_id": window})
 	}
+}
+
+func (s *Server) closePane(at place, reason string) {
+	s.closed(at.view, *at.block(), reason)
+	s.take(at)
 }
 
 func (s *Server) closed(v *rex.View, b rex.Block, reason string) {
@@ -915,15 +1092,25 @@ func (s *Server) closed(v *rex.View, b rex.Block, reason string) {
 func (s *Server) take(at place) {
 	v, w, id := at.view, at.window, at.block().BlockID
 	at.layer.Blocks = slices.Delete(at.layer.Blocks, at.index, at.index+1)
+	at.layer.Layout = without(at.layer.Layout, id)
 	w.Layers = slices.DeleteFunc(w.Layers, func(l rex.Layer) bool {
 		return l.Kind == rex.LayerFloating && len(l.Blocks) == 0
 	})
-	for _, l := range w.Layers {
-		if w.FocusedBlockID == id && len(l.Blocks) > 0 {
-			w.FocusedBlockID = l.Blocks[0].BlockID
-		}
-	}
 	if w.FocusedBlockID != id {
+		return
+	}
+	var rest []string
+	for _, l := range w.Layers {
+		rest = append(rest, blocksIn(l.Layout)...)
+	}
+	if len(rest) > 0 {
+		w.FocusedBlockID = rest[0]
+		for _, pane := range slices.Backward(s.focused) {
+			if slices.Contains(rest, pane) {
+				w.FocusedBlockID = pane
+				break
+			}
+		}
 		return
 	}
 

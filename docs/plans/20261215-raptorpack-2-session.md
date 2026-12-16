@@ -447,11 +447,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 27, Task 28
 
-- [ ] a tab's top split, as `tab_root` in `rex-sidecar/settings.lua` finds it, so a sidecar spans the whole tab
-- [ ] the fake Rex knows `session.resize_pane`, `block.close`, `session.close_layer`, and a split as `anchor_id`
-- [ ] `findOwnFiles` covers `ui.json` and the files a crash leaves beside it and beside `config.toml`
-- [ ] write tests for each
-- [ ] run `make check` - must pass
+- [x] a tab's top split, as `tab_root` in `rex-sidecar/settings.lua` finds it, so a sidecar spans the whole tab
+- [x] the fake Rex knows `session.resize_pane`, `block.close`, `session.close_layer`, and a split as `anchor_id`
+- [x] `findOwnFiles` covers `ui.json` and the files a crash leaves beside it and beside `config.toml`
+- [x] write tests for each
+- [x] run `make check` - must pass
 
 ### Task 29: Sidecar panes
 

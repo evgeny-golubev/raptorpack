@@ -104,7 +104,7 @@ func openView(t *testing.T, o *opener, session string) rex.Window {
 }
 
 func TestOpenSplit(t *testing.T) {
-	s, o, p, log := openTrial(t)
+	s, o, p, _ := openTrial(t)
 	if binary, _ := os.Executable(); o.binary != binary {
 		t.Errorf("binary %q", o.binary)
 	}
@@ -133,8 +133,6 @@ func TestOpenSplit(t *testing.T) {
 	}); !reflect.DeepEqual(got, want) {
 		t.Errorf("resize %v", got)
 	}
-	// The fake server can't resize.
-	eventually(t, "the failed resize in the log", func() bool { return strings.Contains(log.String(), "pane not resized") })
 
 	want := uiPane{Session: p.session, Tab: p.tab, Label: "Sidecar: tab"}
 	if got := uiLoad(t, o.ui.path).panes("rex:1"); len(got) != 1 || got[block] != want {

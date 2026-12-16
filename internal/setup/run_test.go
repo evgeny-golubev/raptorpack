@@ -476,7 +476,11 @@ func TestRunPurge(t *testing.T) {
 	gone(false, h.Settings(), h.Log())
 
 	fill()
-	editPut(t, h.Log()+".old", "", 0o600)
+	for _, path := range []string{
+		h.Log() + ".old", h.UI(), h.UI() + ".tmp", filepath.Join(h.Config, ".config.toml.1234.tmp"),
+	} {
+		editPut(t, path, "", 0o600)
+	}
 	out, err = h.uninstall("y\ny\n", UninstallOptions{Purge: true})
 	runWant(t, out, err, "Deleted raptorpack's settings and state.")
 	if strings.Contains(out, "These stay") {
@@ -486,12 +490,17 @@ func TestRunPurge(t *testing.T) {
 	gone(false, other)
 
 	fill()
-	theirs := []string{filepath.Join(h.Config, "app", "x.yml"), filepath.Join(h.State, "cities.csv"), h.Socket()}
+	theirs := []string{
+		filepath.Join(h.Config, "app", "x.yml"), filepath.Join(h.Config, "my.config.toml.1.tmp"),
+		filepath.Join(h.State, ".config.toml.1.tmp"), filepath.Join(h.State, "cities.csv"), h.Socket(),
+		filepath.Join(h.UI()+".tmp", "x"),
+	}
 	for _, path := range theirs {
 		editPut(t, path, "", 0o600)
 	}
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWant(t, out, err, "These stay, since raptorpack doesn't know them:\n  "+filepath.Dir(theirs[0])+"\n  "+theirs[1]+"\n  "+theirs[2]+"\n")
+	runWant(t, out, err, "These stay, since raptorpack doesn't know them:\n  "+filepath.Dir(theirs[0])+"\n  "+
+		strings.Join(theirs[1:5], "\n  ")+"\n  "+filepath.Dir(theirs[5])+"\n")
 	gone(true, h.Settings(), h.Log(), h.Installed())
 	gone(false, theirs...)
 	if err := errors.Join(os.RemoveAll(h.Config), os.RemoveAll(h.State)); err != nil {

@@ -260,7 +260,7 @@ type ownFiles struct {
 // findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
 // with other things in it. A link may lead to anything, so it is refused.
 func findOwnFiles(p paths.Paths) (ownFiles, error) {
-	known := []string{p.Settings(), p.Installed(), p.Socket(), p.Lock(), p.Log(), p.Log() + ".old"}
+	known := []string{p.Settings(), p.Installed(), p.Socket(), p.Lock(), p.Log(), p.Log() + ".old", p.UI(), p.UI() + ".tmp"}
 	var own ownFiles
 	for _, folder := range []string{p.Config, p.State} {
 		if err := fileCheckLinks(p.Home, folder); err != nil {
@@ -280,7 +280,10 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 			if path == p.Socket() {
 				want = fs.ModeSocket
 			}
-			if slices.Contains(known, path) && e.Type() == want {
+			// A crash while config.Set writes leaves such a file.
+			unfinished, _ := filepath.Match("."+filepath.Base(p.Settings())+".*.tmp", e.Name())
+			unfinished = unfinished && folder == p.Config
+			if (slices.Contains(known, path) || unfinished) && e.Type() == want {
 				own.files = append(own.files, path)
 			} else {
 				own.others = append(own.others, path)

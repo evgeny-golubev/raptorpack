@@ -28,6 +28,21 @@ type Window struct {
 	Layers         []Layer `json:"layers"`
 }
 
+// Top is the ID of the split at the top of the tiled layer, or of its only
+// pane. A pane opened beside it spans the whole tab.
+func (w Window) Top() string {
+	for _, l := range w.Layers {
+		if l.Kind != LayerTiled || l.Layout == nil {
+			continue
+		}
+		if l.Layout.Split != nil {
+			return l.Layout.Split.SplitID
+		}
+		return l.Layout.BlockID
+	}
+	return ""
+}
+
 const (
 	LayerTiled    = "tiled"
 	LayerFloating = "floating"
@@ -37,7 +52,27 @@ type Layer struct {
 	LayerID string  `json:"layer_id"`
 	Kind    string  `json:"kind"`
 	State   string  `json:"state,omitempty"` // "minimized" or empty
+	Layout  *Layout `json:"layout"`          // nil for an empty layer
 	Blocks  []Block `json:"blocks"`          // in layout order
+}
+
+// Layout is a part of a layer: one block, or a split with two parts.
+type Layout struct {
+	BlockID string `json:"block_id,omitempty"`
+	Split   *Split `json:"split,omitempty"`
+}
+
+const (
+	SplitHorizontal = "horizontal" // side by side
+	SplitVertical   = "vertical"
+)
+
+type Split struct {
+	SplitID   string  `json:"split_id"`
+	Direction string  `json:"direction"`
+	Ratio     float64 `json:"ratio"` // the share of Before
+	Before    *Layout `json:"before"`
+	After     *Layout `json:"after"`
 }
 
 type Block struct {

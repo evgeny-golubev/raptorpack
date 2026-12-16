@@ -68,15 +68,25 @@ func TestDecodeEvent(t *testing.T) {
 func TestDecodeAnswers(t *testing.T) {
 	view := `{"revision":3,"session_id":"session:1","label":"work","active_window_id":"window:1","windows":[
 		{"window_id":"window:1","label":"editor","focused_block_id":"block:1","layers":[
-			{"layer_id":"layer:1","kind":"tiled","bounds":[0,0,1,1],"layout":{"rect":[0,0,1,1],"block_id":"block:1"},
-				"blocks":[{"block_id":"block:1","label":"shell","creator_name":"com.superlogical.terminal","owner":"client:1"}]},
+			{"layer_id":"layer:1","kind":"tiled","bounds":[0,0,1,1],
+				"layout":{"rect":[0,0,1,1],"split":{"split_id":"split:1","direction":"horizontal","ratio":0.7,
+					"before":{"rect":[0,0,0.7,1],"block_id":"block:1"},"after":{"rect":[0.7,0,0.3,1],"block_id":"block:2"}}},
+				"blocks":[{"block_id":"block:1","label":"shell","creator_name":"com.superlogical.terminal","owner":"client:1"},
+					{"block_id":"block:2"}]},
 			{"layer_id":"layer:2","kind":"floating","state":"minimized","bounds":[0,0,1,1],"layout":null,"blocks":null}]}]}`
 	wantView := View{
 		SessionID: "session:1", Label: "work", Revision: 3, ActiveWindowID: "window:1",
 		Windows: []Window{{
 			WindowID: "window:1", Label: "editor", FocusedBlockID: "block:1",
 			Layers: []Layer{
-				{LayerID: "layer:1", Kind: LayerTiled, Blocks: []Block{{BlockID: "block:1", Label: "shell", Owner: "client:1"}}},
+				{
+					LayerID: "layer:1", Kind: LayerTiled,
+					Layout: &Layout{Split: &Split{
+						SplitID: "split:1", Direction: SplitHorizontal, Ratio: 0.7,
+						Before: &Layout{BlockID: "block:1"}, After: &Layout{BlockID: "block:2"},
+					}},
+					Blocks: []Block{{BlockID: "block:1", Label: "shell", Owner: "client:1"}, {BlockID: "block:2"}},
+				},
 				{LayerID: "layer:2", Kind: LayerFloating, State: "minimized"},
 			},
 		}},
@@ -120,6 +130,27 @@ func decode[T any](t *testing.T, text string, want T) {
 	var got T
 	if err := json.Unmarshal([]byte(text), &got); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v, %v\nwant %+v", got, err, want)
+	}
+}
+
+func TestTop(t *testing.T) {
+	one := &Layout{BlockID: "block:1"}
+	float := Layer{Kind: LayerFloating, Layout: &Layout{BlockID: "block:9"}}
+	for _, c := range []struct {
+		name   string
+		layers []Layer
+		want   string
+	}{
+		{"a split tab", []Layer{{Kind: LayerTiled, Layout: &Layout{Split: &Split{
+			SplitID: "split:1", Before: one, After: &Layout{Split: &Split{SplitID: "split:2", Before: one, After: one}},
+		}}}, float}, "split:1"},
+		{"a tab of one pane", []Layer{{Kind: LayerTiled, Layout: one}}, "block:1"},
+		{"only a float has a pane", []Layer{{Kind: LayerTiled}, float}, ""},
+		{"no tab", nil, ""},
+	} {
+		if got := (Window{Layers: c.layers}).Top(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 
