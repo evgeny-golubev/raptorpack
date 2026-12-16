@@ -81,8 +81,7 @@ func maskLogins(text string) string {
 			}
 		}
 		isHTTP := hasSuffixFold(scheme, "http") || hasSuffixFold(scheme, "https")
-		if at < 0 && colon >= 0 && i >= noneBefore && strings.Trim(text[colon+1:end], "0123456789") != "" {
-			// Not a port, so maybe a password with a slash in it.
+		if at < 0 && colon >= 0 && i >= noneBefore { // maybe a password with a slash
 			wordEnd := runUntil(text, end, func(c byte) bool { return c == '@' || isSpace(c) })
 			if wordEnd < len(text) && text[wordEnd] == '@' {
 				at = wordEnd
@@ -144,7 +143,7 @@ func maskValues(text string) string {
 			continue
 		}
 		nameEnd := runWhile(text, i, isNameByte)
-		value, inURL := credentialAfter(text, i, nameEnd)
+		value, kind := credentialAfter(text, i, nameEnd)
 		if value < 0 {
 			i = nameEnd
 			continue
@@ -154,20 +153,46 @@ func maskValues(text string) string {
 			wordEnd = runUntil(text, value, isSpace)
 			longWord = isLongKey(text[wordStart:wordEnd])
 		}
-		from, end := value, valueEnd(text, value, apostrophe, inURL)
+		from := value
+		var end int
+		if kind == headerValue {
+			end = headerEnd(text, i, nameEnd, value)
+		} else {
+			end = valueEnd(text, value, apostrophe, kind == urlValue)
+		}
 		// A word with a long key is hidden whole, but not a name that it starts with.
-		if longWord && (i != wordStart || nameEnd+1 != value) {
+		if longWord && wordStart < value && (i != wordStart || nameEnd+1 != value) {
 			from, end = wordStart, max(end, wordEnd)
 		}
-		out.WriteString(text[written:max(written, from)] + hidden)
-		i, written = end, end
+		if end > value {
+			out.WriteString(text[written:max(written, from)] + hidden)
+			written = end
+		}
+		i = end
+		if kind == headerValue && end < len(text) && isQuote(text[end]) {
+			// What follows the closing quote directly belongs to the same argument.
+			end = valueEnd(text, i+1, apostrophe, false)
+			if strings.Trim(text[i:end], closers) != "" {
+				out.WriteString(text[written:i+1] + hidden)
+				written = end
+			}
+			i = end
+		}
 	}
 	return out.String() + text[written:]
 }
 
+type valueKind int
+
+const (
+	plainValue  valueKind = iota
+	urlValue              // a parameter in a URL
+	headerValue           // of a header that may have several words
+)
+
 // credentialAfter is where the credential starts that text[start:end], a name or
-// option, stands before, or -1. inURL is true for a parameter of a URL.
-func credentialAfter(text string, start, end int) (value int, inURL bool) {
+// option, stands before, or -1.
+func credentialAfter(text string, start, end int) (value int, kind valueKind) {
 	name := text[start:end]
 	lower := strings.ToLower(name)
 	if isSecretName(lower) {
@@ -180,7 +205,7 @@ func credentialAfter(text string, start, end int) (value int, inURL bool) {
 			at += 2
 		}
 		if value = runWhile(text, at, isSpace); value > at && value < len(text) {
-			return value, false
+			return value, plainValue
 		}
 	case lower == "bearer":
 		if strings.HasPrefix(text[at:], ":") {
@@ -188,19 +213,19 @@ func credentialAfter(text string, start, end int) (value int, inURL bool) {
 		}
 		value = runWhile(text, at, isSpace)
 		if value > at && value < len(text) && (name[0] == 'B' || !isBearerProse(text[value:])) {
-			return value, false
+			return value, plainValue
 		}
 	}
-	return -1, false
+	return -1, plainValue
 }
 
 // namedValue is credentialAfter for a name that says it's secret.
-func namedValue(text string, start, end int, lower string) (value int, inURL bool) {
+func namedValue(text string, start, end int, lower string) (value int, kind valueKind) {
 	at := runWhile(text, end, func(c byte) bool { return isQuote(c) || strings.IndexByte(`,\]*`, c) >= 0 })
 	closing := text[end:at]
 	separator := runWhile(text, at, func(c byte) bool { return c == ' ' || c == '\t' })
 	if separator == len(text) {
-		return -1, false
+		return -1, plainValue
 	}
 	blank := separator > at // before the separator
 	sign := text[separator]
@@ -208,9 +233,9 @@ func namedValue(text string, start, end int, lower string) (value int, inURL boo
 		value = runWhile(text, separator, isSpace)
 		isOption := lower[0] == '-' && (closing == "" || strings.HasSuffix(closing, `",`) || strings.HasSuffix(closing, "',"))
 		if value == at || !isOption {
-			return -1, false
+			return -1, plainValue
 		}
-		return value, false
+		return value, plainValue
 	}
 
 	signEnd := separator + 1
@@ -230,28 +255,42 @@ func namedValue(text string, start, end int, lower string) (value int, inURL boo
 	} else {
 		value = separator + 1
 		if value == len(text) || isSpace(text[value]) { // NAME= and no value
-			return -1, false
+			return -1, plainValue
 		}
+	}
+
+	bare := strings.TrimLeft(text[value:], `\`)
+	quotedValue := bare != "" && isQuote(bare[0]) || strings.HasPrefix(bare, hidden) // masked already
+	if sign == ':' && (strings.HasSuffix(lower, "authorization") || strings.HasSuffix(lower, "cookie")) &&
+		(closing == "" || !quotedValue) {
+		kind = headerValue
 	}
 
 	joined := closing == "" && !blank && !spaced // NAME=value
 	first := start == 0 || isSpace(text[start-1])
 	switch {
 	case joined && first:
-		return value, false
+		return value, kind
 	case isCount(lower, text[value:]), isAuthor(lower):
-		return -1, false
+		return -1, plainValue
 	case !joined || first:
-		return value, false
+		return value, kind
 	}
 	before := text[start-1]
 	switch {
 	case before == '/' && sign == ':' && isPortOrLine(text[value:]):
-		return -1, false
-	case isQuote(before) && text[value] == before && (value+1 == len(text) || closesQuote(text[value+1])):
-		return -1, false // a quoted name, as in `Authorization:`
+		return -1, plainValue
+	case isQuote(before) && text[value] == before: // a quoted name
+		if value+1 == len(text) || closesQuote(text[value+1]) && !isQuote(text[value+1]) {
+			return -1, plainValue // as in `Authorization:`
+		}
+		if kind != headerValue {
+			return value + 1, plainValue
+		}
+	case sign == '=' && (before == '?' || before == '&' || before == '#'):
+		return value, urlValue
 	}
-	return value, sign == '=' && (before == '?' || before == '&' || before == '#')
+	return value, kind
 }
 
 var secretWords = []string{"token", "secret", "password", "passwd", "pwd", "auth", "key", "credential", "cookie"}
@@ -356,7 +395,8 @@ func valueEnd(text string, i, apostrophe int, inURL bool) int {
 	}
 	start := i
 	var quote byte
-	depth := 0 // backslashes before the opening quote
+	depth := 0   // backslashes before the opening quote
+	closed := -1 // the end of the latest quoted part
 	for i < len(text) {
 		if quote == 0 && isSpace(text[i]) {
 			return i
@@ -370,18 +410,18 @@ func valueEnd(text string, i, apostrophe int, inURL bool) int {
 		case quote == 0 && inURL && c == '&':
 			return i
 		case quote == 0 && isQuote(c):
-			first := i == start || isSpace(text[i-1]) || text[start:i] == "$"
+			if i == closed && at > i { // escaped, so part of the value
+				closed = at + 1
+				break
+			}
+			first := i == start || i == closed && c != '`' || isSpace(text[i-1]) || text[start:i] == "$"
 			// Else it may close a quote from before the value, or be an apostrophe.
 			opens := at+1 < len(text) && !closesQuote(text[at+1]) && (c != '\'' || at < apostrophe)
 			if first || opens {
 				quote, depth = c, at-i
 			}
 		case quote != 0 && c == quote && at-i <= depth:
-			if strings.HasPrefix(text[at:], `'\''`) {
-				at += 3
-			} else {
-				quote = 0
-			}
+			quote, closed = 0, at+1
 		}
 		i = at + 1
 		inURL = inURL && !isSpace(c)
@@ -395,9 +435,48 @@ func valueEnd(text string, i, apostrophe int, inURL bool) int {
 	return len(text)
 }
 
+// headerEnd is where a header's value ends: at the quote that encloses the
+// header text[name:nameEnd], or else with the line. A line goes on after a backslash,
+// and after an option that takes a value.
+func headerEnd(text string, name, nameEnd, value int) int {
+	if name == 0 || !isQuote(text[name-1]) || strings.IndexByte(": \t", text[nameEnd]) < 0 {
+		word := value // the latest one of the line
+		for i := value; i < len(text); i++ {
+			switch {
+			case text[i] == '\n' && !strings.HasSuffix(strings.TrimSuffix(text[value:i], "\r"), `\`):
+				next := skipIntroducer(text, word)
+				if next <= i {
+					return i
+				}
+				i, word = next-1, next
+			case !isSpace(text[i]) && isSpace(text[i-1]):
+				word = i
+			}
+		}
+		return len(text)
+	}
+	quote := text[name-1]
+	depth := name - 1 - len(strings.TrimRight(text[:name-1], `\`))
+	slashes := 0
+	for i := value; i < len(text); i++ {
+		switch {
+		case text[i] == quote && slashes <= depth:
+			return i
+		case text[i] == '\\':
+			slashes++
+		default:
+			slashes = 0
+		}
+	}
+	return len(text)
+}
+
+// closers are what may stand between a quoted text and the space after it.
+const closers = ",;:.)]}|&>\"'`\\"
+
 // closesQuote tells whether a quote before c is more likely a closing one.
 func closesQuote(c byte) bool {
-	return isSpace(c) || isQuote(c) || strings.IndexByte(",;:.)]}|&>", c) >= 0
+	return isSpace(c) || c != '\\' && strings.IndexByte(closers, c) >= 0
 }
 
 // lastClosingApostrophe is where the last ' that isn't between two letters is, or -1.

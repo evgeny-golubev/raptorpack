@@ -46,14 +46,14 @@ func TestMask(t *testing.T) {
 		// From the Lua tests.
 		{"TOKEN=abc123 run --password hunter2 ok", "TOKEN=••• run --password ••• ok"},
 		{"git push origin main", "git push origin main"},
-		{"curl -H 'Authorization: Bearer abc' x", "curl -H 'Authorization: Bearer ••• x"},
+		{"curl -H 'Authorization: Bearer abc' x", "curl -H 'Authorization: Bearer •••' x"},
 		{"TOKEN=abc ./batch.sh all", "TOKEN=••• ./batch.sh all"},
 		{"Explain TOKEN=abc123", "Explain TOKEN=•••"},
 		{"Done: all good TOKEN=abc123", "Done: all good TOKEN=•••"},
 
 		// Names and separators.
 		{"--api-key=abc AWS_SECRET_ACCESS_KEY=a=b= my.auth:x", "--api-key=••• AWS_SECRET_ACCESS_KEY=••• my.auth:•••"},
-		{"Cookie:a=1;b=2 x", "Cookie:••• x"},
+		{"Set-Cookie:a=1;b=2 x", "Set-Cookie:•••"},
 		{"curl -u me:pw -U me:pw x", "curl -u ••• -U ••• x"},
 		{"TOKEN= ls", "TOKEN= ls"},
 		{"--password", "--password"},
@@ -121,14 +121,32 @@ func TestMaskForms(t *testing.T) {
 		// Auth schemes.
 		{"bearer abc x", "bearer ••• x"},
 		{`"Bearer abc" x`, `"Bearer ••• x`},
-		{"Authorization: Basic abc x", "Authorization: Basic ••• x"},
-		{"Authorization:Bearer abc x", "Authorization:••• x"},
+		{"Authorization: Basic abc x", "Authorization: Basic •••"},
+		{"Authorization:Bearer abc x", "Authorization:•••"},
 		{"--auth-header Bearer abc x", "--auth-header ••• x"},
-		{"Authorization: token abc x", "Authorization: token ••• x"},
+		{"Authorization: token abc x", "Authorization: token •••"},
 		{"Auth:\n--password abc x", "Auth:\n--password ••• x"},
 		{"AUTH=token --password abc x", "AUTH=••• x"},
 		{"Author: --password abc x", "Author: --password ••• x"},
 		{`{"Authorization": "Bearer abc", "a": "b"}`, `{"Authorization": ••• "a": "b"}`},
+
+		// Headers are hidden whole.
+		{`curl -H "Cookie: a=x; b=y" https://a.example`, `curl -H "Cookie: •••" https://a.example`},
+		{"Authorization: ApiKey abc", "Authorization: •••"},
+		{"> Proxy-Authorization: ApiKey abc\n> Host: x", "> Proxy-Authorization: •••\n> Host: x"},
+		{`-H 'Authorization: Digest username="a", nonce="b c", response="d"' x`, `-H 'Authorization: Digest •••' x`},
+		{`-d "{\"Cookie: a=\\\"x y\\\"; b=y\"}" x`, `-d "{\"Cookie: •••"}" x`},
+		{`["Authorization: ApiKey abc", "x"]`, `["Authorization: •••", "x"]`},
+		{`-H 'Authorization: ApiKey '"$a b" x`, `-H 'Authorization: •••'••• x`},
+		{"curl -H Cookie:a \\\n -u \\\n abc\nx", "curl -H Cookie:•••\nx"},
+		{"Cookie: a -u\nabc\nx", "Cookie: •••\nx"},
+		{`-H "Cookie: a=x; b=y`, `-H "Cookie: •••`},
+		{"'Authorization': ApiKey abc\n'Host': x", "'Authorization': •••\n'Host': x"},
+		{`-H 'Authorization: '"$a b" x`, `-H 'Authorization: '••• x`},
+
+		// A quoted name with a quoted value next to it.
+		{`'password='"abc" x`, `'password='••• x`},
+		{`"token="'a b' x`, `"token="••• x`},
 
 		// Logins in URLs.
 		{"git clone https://user:pass@host/x y", "git clone https://•••@host/x y"},
@@ -141,7 +159,7 @@ func TestMaskForms(t *testing.T) {
 		{"https://me:pw@x.example/a?api_key=abc#frag", "https://•••@x.example/a?api_key=•••"},
 		{`curl https://x.example/a?key=abc\&b=1`, `curl https://x.example/a?key=•••\&b=1`},
 		{"TOKEN=https://x.example/a?key=abc&b=1 x", "TOKEN=••• x"},
-		{"ssh://git@host/x http://host:80/@scope/x", "ssh://git@host/x http://host:80/@scope/x"},
+		{"ftp://me:12/3@host/x ssh://git@host/x", "ftp://•••@host/x ssh://git@host/x"},
 
 		// Quotes later in the value, and escapes.
 		{`TOKEN=x"a b" y`, "TOKEN=••• y"},
@@ -151,6 +169,10 @@ func TestMaskForms(t *testing.T) {
 		{`TOKEN=a\ b y`, "TOKEN=••• y"},
 		{`curl -u me:"a b" y`, "curl -u ••• y"},
 		{`TOKEN="a"'b c'"d e" y`, "TOKEN=••• y"},
+		{`PASSWORD='ab'"'"' cd ef' run`, "PASSWORD=••• run"},
+		{`TOKEN="ab"'; cd ef' run`, "TOKEN=••• run"},
+		{`TOKEN="ab"" cd ef" run`, "TOKEN=••• run"},
+		{`TOKEN="ab"\"" cd ef" run`, "TOKEN=••• run"},
 		{"TOKEN=a\\\nb y", "TOKEN=••• y"},
 	})
 }
@@ -182,7 +204,7 @@ func TestMaskProse(t *testing.T) {
 
 func TestMaskTwice(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
-	parts := strings.Split("TOKEN token key: : = := == --password -u Bearer bearer Basic Authorization: \" ' ` \\ \\\" abc x don't 12 tokens: , } { - | https://a:b@c ://a:b/c@d ?key=1&b=2 /a.key:1 count author: "+strings.Repeat("k", 32), " ")
+	parts := strings.Split("TOKEN token key: : = := == --password -u Bearer bearer Basic Authorization: \" ' ` \\ \\\" abc x don't 12 tokens: , } { - | https://a:b@c ://a:b/c@d ?key=1&b=2 /a.key:1 count author: Cookie: \"Cookie: \"Cookie\": 'Authorization: "+strings.Repeat("k", 32), " ")
 	for range 50000 {
 		var b strings.Builder
 		for range 1 + r.IntN(10) {
@@ -201,7 +223,7 @@ func TestMaskLongText(t *testing.T) {
 	for _, part := range []string{
 		"a", " ", "\\", "'", "\"", "key", "key ", "key=", "key: ", "key:x ", "key=x'a ", "key=x\"a ", "key=\\\"a ",
 		"--key ", "bearer ", "bearer token ", "tokens: 1 ", "://a:", "://a:b,/key:1,", "https://a:b@", "https://a", "-u ", "key=\\\n",
-		"?key=a&", "key=a&", "\"key\":1,", strings.Repeat("k", 31) + ".",
+		"?key=a&", "key=a&", "Cookie: a\n", "'Cookie: a ", "'Cookie: a'b ", "key='a''b' ", "\"key\":1,", strings.Repeat("k", 31) + ".",
 	} {
 		text := strings.Repeat(part, size/len(part))
 		start := time.Now()
