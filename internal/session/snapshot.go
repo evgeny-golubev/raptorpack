@@ -1,0 +1,318 @@
+// Package session is the Session tab: what the daemon sends of it, and the rows
+// that a pane draws from that.
+package session
+
+import (
+	"cmp"
+	"encoding/json"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
+)
+
+// Snapshot is everything the tab shows, as data. Nothing in it changes with the
+// clock alone: times are in seconds since 1970, 0 when unknown, and the pane
+// counts from them. Its JSON cuts every list and text to the limits below.
+type Snapshot struct {
+	// The header and MEMBERS.
+	Tab      string   `json:"tab,omitempty"` // the tab's name, or empty for the date
+	Members  []Member `json:"members,omitempty"`
+	Selected string   `json:"selected,omitempty"` // the block ID of the member that the rest is about
+
+	Agent   agent.Kind `json:"agent,omitempty"`   // empty without an agent
+	Error   string     `json:"error,omitempty"`   // why the agent's files can't be read
+	Reading *int       `json:"reading,omitempty"` // percent, while a long transcript is first read
+
+	// The main box.
+	Title       string             `json:"title,omitempty"`
+	Model       string             `json:"model,omitempty"` // as shown
+	Effort      string             `json:"effort,omitempty"`
+	Mode        string             `json:"mode,omitempty"`
+	CodeMode    bool               `json:"code_mode,omitempty"`
+	Branch      string             `json:"branch,omitempty"`
+	Worktree    string             `json:"worktree,omitempty"` // the folder of a linked worktree
+	Repo        string             `json:"repo,omitempty"`     // the folder of the repository it belongs to
+	Requests    int                `json:"requests,omitempty"`
+	WorkedMS    int64              `json:"worked_ms,omitempty"`
+	Context     int64              `json:"context,omitempty"` // tokens
+	Window      int64              `json:"window,omitempty"`
+	Compactions int                `json:"compactions,omitempty"`
+	Limits      []transcript.Limit `json:"limits,omitempty"`
+
+	// ADVISOR, with the Consults of Agents.
+	Consults      []transcript.Consult `json:"consults,omitempty"`
+	FirstPromptAt int64                `json:"first_prompt_at,omitempty"`
+
+	// GATE. Only each family's latest 5 checks have their Tool and Target.
+	Gate transcript.Gate `json:"gate"`
+
+	Plan *transcript.PlanView `json:"plan,omitempty"`
+
+	// AGENTS: the agent's own subagents, oldest first. Their JSON has only what
+	// is drawn.
+	Agents []*transcript.Agent `json:"agents,omitempty"`
+
+	// PROCESSES: the background tasks that run, newest first, without those that
+	// wait for a Hub agent.
+	Processes []transcript.BackgroundTask `json:"processes,omitempty"`
+
+	// OPEN.
+	Questions []string          `json:"questions,omitempty"` // also plans to approve
+	Tasks     []transcript.Task `json:"tasks,omitempty"`     // unfinished ones
+
+	// The Receipt, with the latest 8 tests and failed commands, oldest first.
+	Turn        Turn                 `json:"turn"`
+	TestsPassed int                  `json:"tests_passed,omitempty"`
+	TestsFailed int                  `json:"tests_failed,omitempty"`
+	Tests       []transcript.TestRun `json:"tests,omitempty"`
+	FailedTotal int                  `json:"failed_total,omitempty"`
+	Failed      []transcript.Failure `json:"failed,omitempty"`
+
+	Log []transcript.LogEntry `json:"log,omitempty"`
+}
+
+// Member is an agent in the tab.
+type Member struct {
+	Block string     `json:"block"`
+	Agent agent.Kind `json:"agent"`
+	Model string     `json:"model,omitempty"` // as shown
+	State string     `json:"state"`           // a rex.Pane… state
+	Title string     `json:"title,omitempty"`
+	Used  *float64   `json:"used,omitempty"` // percent of the context window
+}
+
+// Turn is the running turn or the last one. With At and without MS it runs.
+type Turn struct {
+	At      int64  `json:"at,omitempty"`
+	MS      *int64 `json:"ms,omitempty"`
+	Stopped bool   `json:"stopped,omitempty"`
+	Agents  int    `json:"agents,omitempty"`
+	Edits   int    `json:"edits,omitempty"`
+	Errors  int    `json:"errors,omitempty"`
+}
+
+func (t Turn) running() bool { return t.At != 0 && t.MS == nil }
+
+// Limits of the JSON, so that it stays well under wire.MaxLine: list items, and
+// bytes of a text.
+const (
+	maxMembers   = 30
+	maxLimits    = 10
+	maxConsults  = 300
+	maxChecks    = 400 // as many as a transcript.State keeps
+	maxPlanTasks = 100
+	maxAgents    = 50
+	maxTools     = 3 // of a subagent
+	maxProcesses = 50
+	maxQuestions = 20
+	maxTasks     = 100
+	maxLog       = 300 // the same
+
+	listed       = 8 // tests and failed commands
+	familyChecks = 5
+
+	maxText     = 300
+	maxQuestion = 1000 // shown whole, over several lines
+	maxAnswer   = 512  // as transcript cuts it
+)
+
+// Fill sets what comes from the agent's session and transcript, where either can
+// be nil. The daemon sets the other fields itself: Tab to Reading, Worktree,
+// Repo, Plan, Agents and Processes, and Branch after Fill when git tells it. Use a
+// new Snapshot each time, and encode it before the transcript is read on, since it
+// shares the State's lists.
+func (s *Snapshot) Fill(session *agent.Session, state *transcript.State) {
+	if session == nil {
+		session = &agent.Session{}
+	}
+	if state == nil {
+		state = &transcript.State{}
+	}
+	if state.Unreadable() {
+		s.Error = cmp.Or(s.Error, "its transcript has an unknown format")
+	}
+	recorded := transcript.Status{}
+	if state.Status != nil {
+		recorded = *state.Status
+	}
+
+	s.Title = cmp.Or(state.Title, session.Title)
+	s.Effort = cmp.Or(state.Effort, session.Effort)
+	s.Model = cmp.Or(session.ModelLabel, ui.ModelName(state.Model))
+	if s.Effort != "" {
+		s.Model = effortSuffix.ReplaceAllString(s.Model, "")
+	}
+	s.Mode = cmp.Or(state.Mode, session.Mode)
+	s.CodeMode = state.CodeMode
+	if state.Branch != "HEAD" {
+		s.Branch = state.Branch
+	}
+	s.Requests, s.WorkedMS = state.Requests, state.ClaudeMS
+	s.Context, s.Compactions = state.Context, state.Compactions
+	s.Window = cmp.Or(session.Status.Window, recorded.Window)
+	s.Limits = session.Status.Limits
+	if len(s.Limits) == 0 {
+		s.Limits = recorded.Limits
+	}
+
+	s.Consults, s.FirstPromptAt = state.Consults, state.FirstPromptAt
+	s.Gate = state.Gate
+	s.Questions = slices.Concat(waitingQuestions(state), replyQuestions(state))
+	s.Tasks = openTasks(state)
+
+	turn := state.Turn
+	s.Turn = Turn{At: turn.At, MS: turn.MS, Stopped: turn.Stopped, Agents: turn.Agents, Edits: turn.Edits, Errors: turn.Errors}
+	s.TestsPassed, s.TestsFailed = 0, 0
+	for _, t := range state.Tests {
+		if t.OK {
+			s.TestsPassed++
+		} else {
+			s.TestsFailed++
+		}
+	}
+	s.Tests = state.Tests
+	s.Failed, s.FailedTotal = state.Failures, len(state.Failures)
+	s.Log = state.Log
+}
+
+// effortSuffix is the "(High)" in "Gemini 4 Neon (High)".
+var effortSuffix = regexp.MustCompile(`\s*\([A-Za-z]+\)\s*$`)
+
+func waitingQuestions(state *transcript.State) []string {
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(state.Waiting)) {
+		tool, ok := state.Tools[id]
+		switch {
+		case !ok:
+		case tool.Name == "AskUserQuestion":
+			for _, q := range tool.Input.Questions {
+				out = append(out, transcript.Mask(q.Question))
+			}
+		default:
+			out = append(out, "Plan awaiting approval: "+transcript.Mask(transcript.PlanTitle(tool.Input.Plan)))
+		}
+	}
+	return out
+}
+
+var (
+	listMark = regexp.MustCompile(`^\s*[-*>\d.)]*\s*`)
+	emphasis = strings.NewReplacer("**", "", "`", "")
+)
+
+// replyQuestions are the questions in the agent's last reply, until the user
+// writes again.
+func replyQuestions(state *transcript.State) []string {
+	if state.LastText.Seq < state.LastPrompt {
+		return nil
+	}
+	var out []string
+	for line := range strings.SplitSeq(state.LastText.Text, "\n") {
+		question := strings.TrimSpace(emphasis.Replace(listMark.ReplaceAllString(line, "")))
+		if strings.HasSuffix(question, "?") {
+			out = append(out, transcript.Mask(question))
+		}
+	}
+	return out
+}
+
+func openTasks(state *transcript.State) []transcript.Task {
+	var all []transcript.Task
+	for _, id := range state.TaskOrder {
+		if task := state.Tasks[id]; task != nil {
+			all = append(all, *task)
+		}
+	}
+	for _, todo := range state.Todos {
+		all = append(all, transcript.Task{Text: cmp.Or(todo.Content, todo.Subject), Status: todo.Status})
+	}
+	return slices.DeleteFunc(all, func(t transcript.Task) bool {
+		return t.Status == "completed" || t.Status == "deleted"
+	})
+}
+
+// AgentRunning says whether a subagent still runs. A crashed one never gets
+// Finished, so one that has been quiet for 5 minutes doesn't count.
+func AgentRunning(a *transcript.Agent, now time.Time) bool {
+	return !a.Finished && (a.Last == 0 || now.Unix()-a.Last <= 300)
+}
+
+// MarshalJSON applies the limits to a copy, and leaves what a Snapshot shares
+// with a transcript.State as it is.
+func (s Snapshot) MarshalJSON() ([]byte, error) {
+	short := func(texts ...*string) {
+		for _, text := range texts {
+			*text = cut(*text, maxText)
+		}
+	}
+	short(&s.Tab, &s.Error, &s.Title, &s.Model, &s.Effort, &s.Mode, &s.Branch, &s.Worktree, &s.Repo)
+	s.Members = limited(firstN(s.Members, maxMembers), func(m *Member) { short(&m.Model, &m.Title) })
+	s.Limits = limited(firstN(s.Limits, maxLimits), func(l *transcript.Limit) { short(&l.Label) })
+	s.Consults = limited(lastN(s.Consults, maxConsults), dropConsultID)
+	s.Gate.Checks = limited(lastN(s.Gate.Checks, maxChecks), func(c *transcript.Check) { short(&c.Tool, &c.Target) })
+	inFamily := map[string]int{}
+	for i := len(s.Gate.Checks) - 1; i >= 0; i-- {
+		c := &s.Gate.Checks[i]
+		if inFamily[c.Family]++; inFamily[c.Family] > familyChecks {
+			c.Tool, c.Target = "", ""
+		}
+	}
+	if s.Plan != nil {
+		plan := *s.Plan
+		short(&plan.Name, &plan.Phase)
+		plan.Tasks = limited(firstN(plan.Tasks, maxPlanTasks), func(t *transcript.PlanTask) { short(&t.ID, &t.Title) })
+		s.Plan = &plan
+	}
+	s.Agents = limited(lastN(s.Agents, maxAgents), func(a **transcript.Agent) {
+		// Only these, since an Agent also holds its open calls.
+		sent := transcript.Agent{
+			ID: (*a).ID, Type: (*a).Type, Description: (*a).Description, Finished: (*a).Finished,
+			Steps: (*a).Steps, Start: (*a).Start, Last: (*a).Last, Context: (*a).Context,
+			Tools:    limited(lastN((*a).Tools, maxTools), func(tool *string) { short(tool) }),
+			Answer:   cut((*a).Answer, maxAnswer),
+			Consults: limited(lastN((*a).Consults, maxConsults/10), dropConsultID),
+		}
+		short(&sent.Type, &sent.Description)
+		*a = &sent
+	})
+	s.Processes = limited(firstN(s.Processes, maxProcesses), func(p *transcript.BackgroundTask) {
+		*p = transcript.BackgroundTask{Name: cut(p.Name, maxText), At: p.At, Monitor: p.Monitor}
+	})
+	s.Questions = limited(firstN(s.Questions, maxQuestions), func(q *string) { *q = cut(*q, maxQuestion) })
+	s.Tasks = limited(firstN(s.Tasks, maxTasks), func(t *transcript.Task) { short(&t.Text, &t.Status) })
+	s.Tests = limited(lastN(s.Tests, listed), func(t *transcript.TestRun) { short(&t.Command) })
+	s.Failed = limited(lastN(s.Failed, listed), func(f *transcript.Failure) { short(&f.Command, &f.Error) })
+	s.Log = limited(lastN(s.Log, maxLog), func(e *transcript.LogEntry) { short(&e.Text, &e.Detail) })
+
+	type plain Snapshot
+	return json.Marshal(plain(s))
+}
+
+func dropConsultID(c *transcript.Consult) { c.ID = "" }
+
+func firstN[T any](list []T, n int) []T { return list[:min(n, len(list))] }
+
+func lastN[T any](list []T, n int) []T { return list[max(0, len(list)-n):] }
+
+// limited is a copy of the list with each item changed.
+func limited[T any](list []T, change func(*T)) []T {
+	list = slices.Clone(list)
+	for i := range list {
+		change(&list[i])
+	}
+	return list
+}
+
+// cut shortens text to n bytes and an ellipsis.
+func cut(text string, n int) string {
+	if len(text) <= n {
+		return text
+	}
+	return strings.ToValidUTF8(text[:n], "") + "…"
+}

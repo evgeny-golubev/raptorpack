@@ -337,11 +337,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 20
 
-- [ ] `Snapshot`: everything the whole tab draws, as data the daemon sends, with the fields for all boxes in this stage
-- [ ] header, turn line and main box, from `session_head`, `M.turn_box_lines` and `main_box` in `rex-sidecar/panel.lua`
-- [ ] an agent whose files can't be read shows the reason in its box, and the other boxes stay
-- [ ] write golden tests at 40 and 80 columns: idle, working, needs you, finished, and unreadable
-- [ ] run `make check` - must pass
+- [x] `Snapshot`: everything the whole tab draws, as data the daemon sends, with the fields for all boxes in this stage
+- [x] header, turn line and main box, from `session_head`, `M.turn_box_lines` and `main_box` in `rex-sidecar/panel.lua`
+- [x] an agent whose files can't be read shows the reason in its box, and the other boxes stay
+- [x] write golden tests at 40 and 80 columns: idle, working, needs you, finished, and unreadable
+- [x] run `make check` - must pass
 
 ### Task 22: Session: ADVISOR, GATE and PLAN
 
