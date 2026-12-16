@@ -1,0 +1,45 @@
+{
+  "lua": "\"OpenCode: the copy agents/opencode.lua writes, read through its parser\", up to the question",
+  "state": {
+    "root": "/src/oc",
+    "at": "2025-11-22T16:40:20Z",
+    "model": "big",
+    "effort": "high",
+    "context": 1000,
+    "requests": 1,
+    "prompts": [{ "text": "Fix it", "at": "2025-11-22T16:40:15Z" }],
+    "responses": [],
+    "turn": {
+      "at": 1763829615,
+      "edits": 2,
+      "errors": 1,
+      "order": ["/src/oc/a.go", "/src/oc/n.md"],
+      "files": {
+        "/src/oc/a.go": {
+          "added": 1,
+          "removed": 1,
+          "created": false,
+          "hunks": [{ "oldStart": 3, "oldLines": 2, "newStart": 3, "newLines": 2, "lines": [" keep", "-old", "+new"] }]
+        },
+        "/src/oc/n.md": {
+          "added": 2,
+          "removed": 0,
+          "created": true,
+          "hunks": [{ "oldStart": 0, "oldLines": 0, "newStart": 1, "newLines": 2, "lines": ["+x", "+y"] }]
+        }
+      }
+    },
+    "tools": { "q1": { "name": "AskUserQuestion", "input": { "questions": [{ "question": "Colour?" }] } } },
+    "waiting": { "q1": true },
+    "tests": [{ "command": "go test ./...", "ok": true }],
+    "failures": [{ "command": "go vet", "error": "exit 1:" }],
+    "gate": { "total": 0 },
+    "log": [
+      { "at": 1763829615, "who": "main", "text": "› Fix it" },
+      { "at": 1763829620, "who": "main", "text": "go test ./...", "kind": "test_ok" },
+      { "at": 1763829620, "who": "main", "text": "✗ go vet", "kind": "error" },
+      { "at": 1763829620, "who": "main", "text": "Edit → a.go" },
+      { "at": 1763829620, "who": "main", "text": "Write → n.md" }
+    ]
+  }
+}

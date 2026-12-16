@@ -1,0 +1,9 @@
+{
+  "lua": "\"an answer ends the question\", of OpenCode",
+  "state": {
+    "prompts": [{ "text": "Fix it" }, { "text": "blue", "at": "2025-11-22T16:40:25Z" }],
+    "tools": {},
+    "waiting": {},
+    "turn": { "at": 1763829625, "edits": 0, "errors": 0, "order": [], "files": {} }
+  }
+}
