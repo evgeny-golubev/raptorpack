@@ -92,12 +92,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3
 
-- [ ] a reader that goes on from its last offset and keeps half a line; it starts again when the file shrank, was replaced, or the bytes just before the offset changed, as `M.read_new` does
-- [ ] subagents' own transcripts (`M.new_agent`, `M.read_agent`) through the same reader
-- [ ] a line that can't be parsed is counted and skipped; a file where nothing parses gives a state that says so
-- [ ] the test helper that runs the cases in `testdata/` as its README says, which every parser task uses
-- [ ] write tests for half lines, a replaced and a shrunk file, a rewrite to the same and to a larger size, and broken lines
-- [ ] run `make check` - must pass
+- [x] a reader that goes on from its last offset and keeps half a line; it starts again when the file shrank, was replaced, or the bytes just before the offset changed, as `M.read_new` does
+- [x] subagents' own transcripts (`M.new_agent`, `M.read_agent`) through the same reader
+- [x] a line that can't be parsed is counted and skipped; a file where nothing parses gives a state that says so
+- [x] the test helper that runs the cases in `testdata/` as its README says, which every parser task uses
+- [x] write tests for half lines, a replaced and a shrunk file, a rewrite to the same and to a larger size, and broken lines
+- [x] run `make check` - must pass
 
 ### Task 5: Plan tracking and diff hunks
 
