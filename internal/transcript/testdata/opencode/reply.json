@@ -5,7 +5,6 @@
     "effort": "high",
     "context": 1000,
     "requests": 2,
-    "responses": [{ "text": "Blue it is." }],
     "last_text": { "text": "Blue it is." },
     "turn": { "at": 1763829625, "ms": 9000 },
     "claude_ms": 9000,

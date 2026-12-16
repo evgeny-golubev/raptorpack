@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -128,14 +129,73 @@ func TestReadChangedFile(t *testing.T) {
 				write(t, path, c.text)
 				readAll(t, r.Read)
 				equal(t, "title", r.State.Title, c.title)
-				equal(t, "read again", r.State != before, c.again)
+				again := c.again || how == "replaced"
+				equal(t, "read again", r.State != before, again)
 				equal(t, "parser", r.State.Parser, "test")
-				if c.again {
+				if again {
 					equal(t, "the old state", before.Title, title)
 				}
 			})
 		}
 	}
+}
+
+// The bytes before the old end are the same, and only an earlier line differs.
+func TestReadReplacedFileWithTheSameEnd(t *testing.T) {
+	r, path := newTestReader(t, titleLines("abcdefghijklmnop"))
+	readAll(t, r.Read)
+	replaceTranscript(t, path, titleLines("XbcdefghijklmnopQ"))
+	readAll(t, r.Read)
+	equal(t, "title", r.State.Title, "XbcdefghijklmnopQ")
+}
+
+func TestReadHugeLine(t *testing.T) {
+	r, path := newTestReader(t, titleLines("a"))
+	// A hole, so that the line is never written.
+	if err := os.Truncate(path, 3*lineLimit); err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, r.Read)
+	equal(t, "kept of the line", cap(r.file.partial), 0)
+	equal(t, "lines", r.State.Seq, 2)
+	equal(t, "broken", r.State.Broken, 1)
+
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err == nil {
+		_, err = f.WriteString("end\n" + titleLines("b"))
+		err = errors.Join(err, f.Close())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, r.Read)
+	equal(t, "title", r.State.Title, "ab")
+	equal(t, "lines after it", r.State.Seq, 3)
+	equal(t, "broken after it", r.State.Broken, 1)
+
+	// A prompt with several pictures is long, but not too long.
+	writeTranscript(t, path, `{"x":"`+strings.Repeat("x", 20<<20)+`","t":"c"}`+"\n")
+	readAll(t, r.Read)
+	equal(t, "title of a long line", r.State.Title, "c")
+}
+
+func TestReadPipe(t *testing.T) {
+	r, path := newTestReader(t, titleLines("a"))
+	readAll(t, r.Read)
+	err := os.Remove(path)
+	if err == nil {
+		err = syscall.Mkfifo(path, 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{path, "/dev/zero", t.TempDir()} {
+		r.file.path = path
+		if _, err := r.Read(); err == nil {
+			t.Errorf("read %s", path)
+		}
+	}
+	equal(t, "title", r.State.Title, "a")
 }
 
 func TestReadMissingFile(t *testing.T) {

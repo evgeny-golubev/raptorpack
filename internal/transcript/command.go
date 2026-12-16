@@ -21,15 +21,15 @@ var (
 	spaces = regexp.MustCompile(`[\s\v]+`)
 	// The value is read with its quotes: cut at a `;` inside them, the rest of a
 	// secret would be shown without the name that makes Mask hide it.
-	setup = regexp.MustCompile(`^[A-Za-z_]\w*=(?:\\.|"(?:\\.|[^"\\])*"|'[^']*'|[^;"'\\])+; *([^ ].*)$`)
+	setup = regexp.MustCompile(`^[A-Za-z_]\w*=(?:\\.|"(?:\\.|[^"\\])*"|'[^']*'|[^;"'\\])+; *`)
 )
 
 // displayCommand is a command as the log shows it without a description: no
 // leading `cd DIR &&` and `NAME=value;`, and short paths. Mask it before it's shown.
 func displayCommand(cmd, root string) string {
 	line := commandLine(cmd)
-	for m := setup.FindStringSubmatch(line); m != nil; m = setup.FindStringSubmatch(line) {
-		line = m[1]
+	for at := setup.FindStringIndex(line); at != nil && at[1] < len(line); at = setup.FindStringIndex(line) {
+		line = line[at[1]:]
 	}
 	if root != "" {
 		line = strings.ReplaceAll(line, root+"/", "")
@@ -47,16 +47,17 @@ const hidden = "•••"
 // that says token, key, password and the like, a bearer token, the login in a
 // URL, and long runs of key-like characters. It also runs on prose, but when in
 // doubt it hides. It runs on every command, so it reads text byte by byte: regexps
-// took half a second for 1 MB.
+// took half a second for 1 MB. The result is a copy, or all of a tool's output
+// would stay in memory with its first line.
 func Mask(text string) string {
 	text = maskLogins(strings.TrimRight(text, space))
 	text = maskValues(text)
 	short := maskLongKeys(text)
 	if short == text {
-		return text
+		return strings.Clone(text)
 	}
 	// A long name is gone too, and what it stood before may read differently now.
-	return maskValues(short)
+	return strings.Clone(maskValues(short))
 }
 
 // maskLogins hides user:password in each URL, and a login without a password
@@ -215,7 +216,7 @@ func credentialAfter(text string, start, end int) (value int, kind valueKind) {
 			at++
 		}
 		value = runWhile(text, at, isSpace)
-		if value > at && value < len(text) && (name[0] == 'B' || !isBearerProse(text[value:])) {
+		if value > end && value < len(text) && (name[0] == 'B' || !isBearerProse(text[value:])) {
 			return value, plainValue
 		}
 	}
@@ -646,11 +647,14 @@ var (
 	harmlessRedirects = strings.NewReplacer("2>/dev/null", "", "2>&1", "", "2>&-", "")
 )
 
+// The time to look into a command grows with the square of its length.
+const readCommandLimit = 4 << 10
+
 // isReadCommand tells whether a command only looks at things: it is one line,
 // each part of it is known to change nothing, and no output goes to a file.
 func isReadCommand(cmd string) bool {
 	cmd = strings.Trim(cmd, space)
-	if strings.Contains(cmd, "\n") {
+	if len(cmd) > readCommandLimit || strings.Contains(cmd, "\n") {
 		return false
 	}
 	cmd = harmlessRedirects.Replace(cmd)

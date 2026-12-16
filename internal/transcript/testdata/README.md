@@ -36,6 +36,9 @@ A subagent's own transcript is a case too. It has `agent` instead of `state`,
 with the fields of `M.new_agent`. If its permission checks matter, `gate` beside
 it has the session's gate after them.
 
+`claude/team_done` has a notice that starts with "Another Claude session sent a
+message:" as a prompt. 1.x does the same, and it's kept on purpose.
+
 Write the expected state by hand from what the Lua test checks. Never generate
 it from the Go parser's output.
 

@@ -65,7 +65,6 @@ type State struct {
 	Prompts       []Prompt `json:"prompts,omitempty"`
 	FirstPromptAt int64    `json:"first_prompt_at,omitempty"`
 	LastPrompt    int      `json:"last_prompt,omitempty"` // its Seq
-	Responses     []Reply  `json:"responses,omitempty"`   // the last text of each turn
 	LastText      Reply    `json:"last_text,omitzero"`
 	Turn          Turn     `json:"turn"`
 	Runs          []Run    `json:"runs,omitempty"`
@@ -84,8 +83,7 @@ type State struct {
 	Log      []LogEntry `json:"log,omitempty"`
 	LogSeq   int        `json:"log_seq,omitempty"`
 
-	TasksBG  map[string]BackgroundTask `json:"tasks_bg,omitempty"`
-	Monitors []Monitor                 `json:"monitors,omitempty"`
+	TasksBG map[string]BackgroundTask `json:"tasks_bg,omitempty"`
 
 	// Claude only: team members by name, and background subagents as "task:<id>".
 	TeammateDesc   map[string]string `json:"teammate_desc,omitempty"`
@@ -126,10 +124,13 @@ type Turn struct {
 	Edits   int                  `json:"edits,omitempty"`
 	Errors  int                  `json:"errors,omitempty"`
 	Agents  int                  `json:"agents,omitempty"`
+
+	hunkBytes int // of all Files, up to hunkLimit
 }
 
 type FileEdit struct {
 	Hunks   []Hunk `json:"hunks,omitempty"`
+	Cut     bool   `json:"cut,omitempty"` // hunks are missing, as the turn has too many
 	Added   int    `json:"added,omitempty"`
 	Removed int    `json:"removed,omitempty"`
 	Created bool   `json:"created,omitempty"`
@@ -271,7 +272,8 @@ func (s *State) stopTurn() {
 // addPrompt starts a new turn with a prompt the user wrote. Text that the agent
 // adds itself must not get here.
 func (s *State) addPrompt(text string) {
-	text = strings.Trim(text, space)
+	// A copy, or what the agent added around it would stay in memory.
+	text = strings.Clone(strings.Trim(text, space))
 	if text == "" {
 		return
 	}
@@ -292,15 +294,14 @@ func (s *State) addPrompt(text string) {
 	s.LastPrompt = s.Seq
 }
 
-// reply adds the agent's words. The last ones of a turn are its response.
+// reply adds the agent's words.
 func (s *State) reply(text string) {
 	s.LastText = Reply{Text: text, Seq: s.Seq}
-	if n := len(s.Responses); n > 0 && s.Responses[n-1].Seq > s.LastPrompt {
-		s.Responses[n-1] = s.LastText
-		return
-	}
-	s.Responses = appendLimited(s.Responses, s.LastText, 100)
 }
+
+// hunkLimit is how much of a turn's changes stays in memory: it can go on for
+// hours and write whole files.
+const hunkLimit = 4 << 20
 
 // edited adds an edit of a file to the turn and the log, where verb is such as
 // "Edit" or "Write". created only counts for the file's first edit in the turn.
@@ -311,9 +312,10 @@ func (s *State) edited(verb, path string, hunks []Hunk, created bool) *FileEdit 
 		s.Turn.Files[path] = f
 		s.Turn.Order = append(s.Turn.Order, path)
 	}
-	f.Hunks = append(f.Hunks, hunks...)
 	for _, hunk := range hunks {
+		size := 0
 		for _, line := range hunk.Lines {
+			size += len(line) + 16 // of the string's header
 			switch {
 			case strings.HasPrefix(line, "+"):
 				f.Added++
@@ -321,6 +323,12 @@ func (s *State) edited(verb, path string, hunks []Hunk, created bool) *FileEdit 
 				f.Removed++
 			}
 		}
+		if s.Turn.hunkBytes+size > hunkLimit {
+			f.Cut = true
+			continue
+		}
+		s.Turn.hunkBytes += size
+		f.Hunks = append(f.Hunks, hunk)
 	}
 	s.Turn.Edits++
 	s.log("main", verb+" → "+ShortPath(path, s.Root), "")

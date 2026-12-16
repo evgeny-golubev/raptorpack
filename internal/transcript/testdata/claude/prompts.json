@@ -12,7 +12,6 @@
       { "text": "/review high", "seq": 6 },
       { "text": "Also add a hint", "seq": 7 }
     ],
-    "responses": [],
     "turn": { "seq": 8 },
     "log": [
       { "who": "main", "text": "› Add tabs to the panel" },

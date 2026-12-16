@@ -17,13 +17,6 @@
         "ms": null
       }
     ],
-    "responses": [
-      {
-        "text": "Clean."
-      },
-      {
-        "text": "Again."
-      }
-    ]
+    "last_text": { "text": "Again." }
   }
 }

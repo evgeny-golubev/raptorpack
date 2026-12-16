@@ -3,6 +3,7 @@ package transcript
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -107,8 +108,6 @@ func TestPromptsAndReplies(t *testing.T) {
 	say("queued", "")
 	say("queued", "")
 
-	equal(t, "responses, one a turn", len(s.Responses), 3)
-	equal(t, "a turn's last text", s.Responses[0].Text, "first reply")
 	equal(t, "prompts, without the repeated record", len(s.Prompts), 4)
 	equal(t, "a prompt is trimmed", s.Prompts[0].Text, "first go")
 	equal(t, "runs", len(s.Runs), 4)
@@ -118,7 +117,7 @@ func TestPromptsAndReplies(t *testing.T) {
 
 	long := strings.Repeat("é", 3000)
 	say("", long)
-	equal(t, "a long response is whole", s.Responses[3].Text, long)
+	equal(t, "a long reply is whole", s.LastText.Text, long)
 }
 
 func TestLimits(t *testing.T) {
@@ -135,8 +134,6 @@ func TestLimits(t *testing.T) {
 	equal(t, "oldest prompt", s.Prompts[0].Text, "prompt 51")
 	equal(t, "first prompt's time", s.FirstPromptAt, epoch(stateStamp(1)))
 	equal(t, "runs", len(s.Runs), 200)
-	equal(t, "responses", len(s.Responses), 100)
-	equal(t, "oldest response", s.Responses[0].Text, "reply 151")
 	equal(t, "tests", len(s.Tests), 200)
 	equal(t, "failures", len(s.Failures), 200)
 	equal(t, "log", len(s.Log), 300)
@@ -255,6 +252,64 @@ func TestEdited(t *testing.T) {
 	equal(t, "without a root", NewState("test").absolute("a"), "a")
 }
 
+// A turn of many hours must not keep all the text that it wrote.
+func TestHunkLimit(t *testing.T) {
+	s := NewState("test")
+	big := createdHunks(strings.Repeat(strings.Repeat("x", 99)+"\n", hunkLimit/200))
+	var f *FileEdit
+	for range 5 {
+		f = s.edited("Write", "/a", big, true)
+	}
+	equal(t, "hunks", len(f.Hunks), 1)
+	equal(t, "cut", f.Cut, true)
+	equal(t, "added, with those left out", f.Added, 5*(hunkLimit/200))
+	small := s.edited("Edit", "/b", replacedHunks("a", "b"), false)
+	equal(t, "a small edit still fits", fmt.Sprint(len(small.Hunks), small.Cut), "1 false")
+	equal(t, "empty lines count too", s.edited("Write", "/c", createdHunks(strings.Repeat("\n", hunkLimit/4)), true).Cut, true)
+
+	s.Seq++
+	s.addPrompt("More")
+	equal(t, "the next turn", s.edited("Write", "/a", big, true).Cut, false)
+}
+
+// What is kept of a long text must not hold all of it in memory.
+func TestKeptTextIsSmall(t *testing.T) {
+	const long = 64 << 10
+	output := "boom\\n" + strings.Repeat("x", long)
+	for name, records := range map[string][]string{
+		"pi": piCall("bash", `{"command":"run"}`, `,"isError":true,"content":"`+output+`"`),
+		"agy": {`{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"run_command","args":{"CommandLine":"run"}}]}`,
+			`{"type":"GENERIC","status":"ERROR","content":"` + output + `"}`},
+		"claude": {`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"1","name":"Bash","input":{"command":"run <<E\n` + output + `"}}]}}`,
+			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"1","is_error":true,"content":"` + output + `"}]}}`},
+		"codex": {codexItemLine(1, `{"type":"CommandExecution","status":"failed","command":"run","aggregated_output":"`+output+`"}`)},
+		"cursor": {`{"role":"assistant","content":[{"type":"tool-call","toolCallId":"1","toolName":"Shell","args":{"command":"run"}}]}`,
+			`{"role":"tool","content":[{"type":"tool-result","toolCallId":"1","isError":true,"result":"` + output + `"}]}`},
+		"opencode": {openCodeTools(`{"type":"tool","id":"1","name":"shell","state":{"status":"error","input":{"command":"run"},"content":[{"text":"` + output + `"}]}}`)},
+	} {
+		s := NewState(name)
+		before := heapInUse()
+		for range 100 {
+			for _, record := range records {
+				s.record([]byte(record))
+			}
+		}
+		grown := heapInUse() - before
+		equal(t, name+": failures", len(s.Failures), 100)
+		if grown > 20*long {
+			t.Errorf("%s: kept %d KB", name, grown>>10)
+		}
+		runtime.KeepAlive(s)
+	}
+}
+
+func heapInUse() int64 {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapAlloc)
+}
+
 func TestCompacted(t *testing.T) {
 	s := NewState("test")
 	s.compacted()
@@ -293,7 +348,6 @@ func TestStateJSON(t *testing.T) {
 		Questions: []Question{{"Use " + url + " ?"}},
 	}
 	s.Tools["w1"] = Tool{Name: "WebFetch", Input: fetch}
-	s.Monitors = []Monitor{{Description: url}}
 	send := func() (State, string) {
 		data, err := json.Marshal(s)
 		if err != nil {

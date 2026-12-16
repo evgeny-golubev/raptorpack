@@ -10,7 +10,6 @@
       "q2": { "name": "AskUserQuestion", "input": { "questions": [{ "question": "Ship it now?" }] } }
     },
     "waiting": { "q1": null, "p1": null, "q2": true },
-    "responses": [{ "text": "Done.\n- **Should I also add a third tab?**" }],
     "last_text": { "text": "Done.\n- **Should I also add a third tab?**", "seq": 7 }
   }
 }

@@ -31,6 +31,26 @@ func claudeRead(t *testing.T, s *State, second int, lines ...string) {
 	}
 }
 
+// Claude ended while its question was open, so that never gets a result.
+func TestClaudeQuestionAfterACrash(t *testing.T) {
+	for _, tool := range []string{"AskUserQuestion", "ExitPlanMode"} {
+		s := NewState("claude")
+		read := func(line string) { s.record([]byte(line)) }
+		read(`{"type":"user","message":{"content":"Go"}}`)
+		read(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"q1","name":"` + tool + `","input":{}}]}}`)
+		for _, line := range []string{
+			`{"type":"user","isMeta":true,"message":{"content":"Caveat"}}`,
+			`{"type":"user","message":{"content":"<system-reminder>x</system-reminder>"}}`,
+			`{"type":"attachment","attachment":{"type":"queued_command","prompt":"And then?"}}`,
+		} {
+			read(line)
+			equal(t, tool+" waits after "+line, s.Waiting["q1"], true)
+		}
+		read(`{"type":"user","message":{"content":"Go on"}}`)
+		equal(t, tool+" waits after a new prompt", s.Waiting["q1"], false)
+	}
+}
+
 func TestClaudeTurnEnds(t *testing.T) {
 	const prompt = `{"type":"user","message":{"content":"Go"}}`
 	say := func(id, reason string) string {

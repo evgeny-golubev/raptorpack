@@ -151,7 +151,7 @@ func (p agyParser) response(s *State, step agyStep) {
 	s.Requests++
 	if step.Model != "" {
 		s.Model = step.Model
-		s.Effort = cmp.Or(agyEffort(step.Model), s.Effort)
+		s.Effort = cmp.Or(AgyEffort(step.Model), s.Effort)
 	}
 	if context := step.context(); context > 0 {
 		s.Context = context
@@ -184,12 +184,16 @@ func agySetTurn(s *State, ms *int64) {
 		s.ClaudeMS += *ms
 	}
 	s.Turn.MS = ms
+	// Else endRun would keep the run's first end.
+	if n := len(s.Runs); n > 0 && s.Runs[n-1].Seq == s.Turn.Seq {
+		s.Runs[n-1].MS = nil
+	}
 }
 
 var agyEfforts = set("low medium high xhigh max")
 
-// agyEffort is the effort at the end of a model ID, as in gemini-4-neon-high.
-func agyEffort(model string) string {
+// AgyEffort is the effort at the end of a model ID, as in gemini-4-neon-high.
+func AgyEffort(model string) string {
 	suffix := strings.ToLower(model[strings.LastIndex(model, "-")+1:])
 	if agyEfforts[suffix] {
 		return suffix
@@ -365,7 +369,7 @@ func (agyParser) result(s *State, step agyStep) {
 		}
 	case "invoke_subagent":
 		if m := agySubagentID.FindStringSubmatch(step.Content); m != nil && call.Input.Description != "" {
-			s.AgyRoles[m[1]] = call.Input.Description
+			s.AgyRoles[strings.Clone(m[1])] = call.Input.Description
 		}
 	}
 	if failed {

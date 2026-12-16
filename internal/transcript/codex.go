@@ -249,8 +249,7 @@ func (s *State) codexCommandRan(item *codexItem) {
 	}
 	if run.Failed {
 		s.Turn.Errors++
-		// The first line only, or the whole output would stay in memory.
-		run.Error = strings.Clone(cmp.Or(firstLine(item.Output), "status "+item.Status))
+		run.Error = cmp.Or(firstLine(item.Output), "status "+item.Status)
 		if item.ExitCode != nil {
 			run.Error = fmt.Sprintf("exit %d: %s", *item.ExitCode, run.Error)
 		}

@@ -5,7 +5,6 @@
     "claude_ms": 60000,
     "prompts": [{ "text": "Fix the parser" }, { "text": "yes" }],
     "last_text": { "text": "Done. See https://example.com/pr/2" },
-    "responses": [{ "text": "Done. See https://example.com/pr/2" }],
     "turn": { "at": 1795365615, "ms": 0, "edits": 0, "errors": 0 },
     "tools": {},
     "waiting": {},

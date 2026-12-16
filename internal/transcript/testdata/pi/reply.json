@@ -3,7 +3,6 @@
   "state": {
     "requests": 3,
     "context": 1100,
-    "last_text": { "text": "Done.", "seq": 11 },
-    "responses": [{ "text": "Done.", "seq": 11 }]
+    "last_text": { "text": "Done.", "seq": 11 }
   }
 }

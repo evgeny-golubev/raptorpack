@@ -65,19 +65,16 @@ type opencodePart struct {
 type opencodeState struct {
 	Status string `json:"status"`
 	Input  struct {
-		Command     string `json:"command"`
-		Description string `json:"description"`
-		Path        string `json:"path"`
-		FilePath    string `json:"filePath"`
-		Content     string `json:"content"`
-		Pattern     string `json:"pattern"`
-		URL         string `json:"url"`
-		Query       string `json:"query"`
-		Agent       string `json:"agent"`
-		Questions   []struct {
-			Question string `json:"question"`
-			Header   string `json:"header"`
-		} `json:"questions"`
+		Command     string         `json:"command"`
+		Description string         `json:"description"`
+		Path        string         `json:"path"`
+		FilePath    string         `json:"filePath"`
+		Content     string         `json:"content"`
+		Pattern     string         `json:"pattern"`
+		URL         string         `json:"url"`
+		Query       string         `json:"query"`
+		Agent       string         `json:"agent"`
+		Questions   []questionText `json:"questions"`
 	} `json:"input"`
 	Content []struct {
 		Text string `json:"text"`
@@ -113,7 +110,7 @@ func (opencodeParser) Record(s *State, line []byte) error {
 	case "assistant":
 		opencodeMessage(s, r)
 	case "shell":
-		opencodeCommand(s, commandRun{
+		s.commandRan(commandRun{
 			Command: r.Data.Command,
 			Failed:  r.Data.Exit != nil && *r.Data.Exit != 0,
 			Error:   r.Data.Output,
@@ -121,13 +118,13 @@ func (opencodeParser) Record(s *State, line []byte) error {
 	case "compaction":
 		s.compacted()
 	case "question":
-		id := cmp.Or(r.Data.ID, r.ID)
-		var in ToolInput
-		for _, q := range r.Data.State.Input.Questions {
-			in.Questions = append(in.Questions, Question{Question: cmp.Or(q.Question, q.Header)})
+		// In the place of the one before. Without an ID none is open any more.
+		clear(s.Waiting)
+		clear(s.Tools)
+		if id := cmp.Or(r.Data.ID, r.ID); id != "" {
+			s.Tools[id] = Tool{Name: "AskUserQuestion", Input: ToolInput{Questions: questionsOf(r.Data.State.Input.Questions)}}
+			s.Waiting[id] = true
 		}
-		s.Tools[id] = Tool{Name: "AskUserQuestion", Input: in}
-		s.Waiting[id] = true
 	}
 	return nil
 }
@@ -151,7 +148,7 @@ func (opencodeParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 		case part.Type == "tool":
 			in := part.State.Input
 			a.usedTool(part.Name, ToolInput{
-				Command: in.Command, Path: in.Path, Pattern: in.Pattern, URL: in.URL, Description: in.Description,
+				Command: in.Command, FilePath: in.FilePath, Path: in.Path, Pattern: in.Pattern, URL: in.URL, Description: in.Description,
 			}.target())
 		case part.hasText():
 			a.Answer = trimAnswer(part.Text)
@@ -179,6 +176,9 @@ func (p opencodePart) hasText() bool {
 }
 
 func opencodeMessage(s *State, r opencodeRecord) {
+	// A question is one of the unfinished message after all others, so it's over now.
+	clear(s.Waiting)
+	clear(s.Tools)
 	s.Requests++
 	s.Model = cmp.Or(r.Data.Model.ID, s.Model)
 	s.Effort = cmp.Or(r.Data.Model.Variant, s.Effort)
@@ -206,8 +206,6 @@ func opencodeMessage(s *State, r opencodeRecord) {
 }
 
 func opencodeTool(s *State, part opencodePart) {
-	delete(s.Tools, part.ID)
-	delete(s.Waiting, part.ID)
 	in, meta := part.State.Input, part.State.Metadata
 	failed := part.State.Status == "error"
 	if failed {
@@ -225,7 +223,7 @@ func opencodeTool(s *State, part opencodePart) {
 			}
 		}
 		run.Error += part.State.text()
-		opencodeCommand(s, run)
+		s.commandRan(run)
 		return
 	case "subagent", "task":
 		s.Turn.Agents++
@@ -273,13 +271,6 @@ func opencodeTool(s *State, part opencodePart) {
 			s.log("main", Mask(in.Query), "search")
 		}
 	}
-}
-
-// opencodeCommand adds a command with only the first line of its output. A copy,
-// or the whole output would stay in memory.
-func opencodeCommand(s *State, run commandRun) {
-	run.Error = strings.Clone(firstLine(run.Error))
-	s.commandRan(run)
 }
 
 // text is a tool's output.

@@ -68,6 +68,15 @@ func TestCursorTurn(t *testing.T) {
 	}
 }
 
+func TestCursorSubagentPath(t *testing.T) {
+	a, gate := NewAgent("kid", "cursor"), newGate()
+	line := `{"role":"assistant","content":[{"type":"tool-call","toolCallId":"r","toolName":"Read","args":{"target_file":"/src/a.lua"}}]}`
+	if err := a.record([]byte(line), &gate); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "tool", a.Tools[0], "Read /src/a.lua")
+}
+
 func TestCursorRewrittenSubagent(t *testing.T) {
 	step := func(text string) string {
 		return fmt.Sprintf(`{"rexAt":100,"role":"assistant","content":[{"type":"text","text":%q}]}`+"\n", text)

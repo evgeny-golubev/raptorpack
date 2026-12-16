@@ -7,7 +7,7 @@
     "model": "claude-test",
     "context": 41002,
     "prompts": [{ "text": "fix the bug", "at": "2026-12-11T10:00:00Z" }],
-    "responses": [{ "text": "Done." }],
+    "last_text": { "text": "Done." },
     "turn": {
       "at": 1796983200,
       "ms": 20000,

@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"regexp"
+	"syscall"
 )
 
 const (
 	readLimit = 1 << 20  // of one Read
 	readChunk = 32 << 10 // in memory at once, beside an unfinished line
+	lineLimit = 32 << 20 // of one line: a prompt can hold several pictures of some MB
 	tailSize  = 64
 )
 
@@ -82,25 +85,42 @@ func stripColours(line []byte) []byte {
 
 // lineReader reads the lines that are new in a file since its last read.
 type lineReader struct {
-	path    string
-	offset  int64
-	tail    []byte // the last bytes before offset
-	partial []byte // a line without its end yet
+	path     string
+	info     fs.FileInfo // of the file read so far
+	offset   int64
+	tail     []byte // the last bytes before offset
+	partial  []byte // a line without its end yet
+	skipping bool   // the rest of a line over lineLimit
+}
+
+// OpenFile opens only a regular file, for a path that an agent wrote: a named pipe
+// or a device could block or never end.
+func OpenFile(path string) (*os.File, fs.FileInfo, error) {
+	// Without O_NONBLOCK, opening a named pipe would wait for its writer.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = &fs.PathError{Op: "open", Path: path, Err: errors.New("not a file")}
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
 }
 
 // read calls line for each new complete line, and restart before them when the
 // file is no longer the one read so far.
 func (r *lineReader) read(restart func(), line func([]byte)) (left int64, err error) {
-	f, err := os.Open(r.path)
+	f, info, err := OpenFile(r.path)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return 0, err
-	}
-	same, err := r.same(f, info.Size())
+	same, err := r.same(f, info)
 	if err != nil {
 		return 0, err
 	}
@@ -108,6 +128,7 @@ func (r *lineReader) read(restart func(), line func([]byte)) (left int64, err er
 		*r = lineReader{path: r.path}
 		restart()
 	}
+	r.info = info
 
 	size := info.Size()
 	section := io.NewSectionReader(f, r.offset, min(size-r.offset, readLimit))
@@ -128,11 +149,10 @@ func (r *lineReader) read(restart func(), line func([]byte)) (left int64, err er
 	return size - r.offset, nil
 }
 
-// same says whether the file still has what was read last, just before offset. It
-// doesn't look at the inode, since the copy of a Cursor chat is replaced by a
-// longer one at each change.
-func (r *lineReader) same(f io.ReaderAt, size int64) (bool, error) {
-	if size < r.offset {
+// same says whether this is still the file read so far, with what was read last
+// just before offset.
+func (r *lineReader) same(f io.ReaderAt, info fs.FileInfo) (bool, error) {
+	if r.info != nil && !os.SameFile(r.info, info) || info.Size() < r.offset {
 		return false, nil
 	}
 	tail := make([]byte, len(r.tail))
@@ -143,10 +163,15 @@ func (r *lineReader) same(f io.ReaderAt, size int64) (bool, error) {
 	return bytes.Equal(tail[:n], r.tail), nil
 }
 
+// feed passes an empty line, which counts as broken, for one over lineLimit.
 func (r *lineReader) feed(chunk []byte, line func([]byte)) {
 	for {
 		head, rest, ended := bytes.Cut(chunk, []byte("\n"))
-		if len(r.partial) > 0 || !ended {
+		if !r.skipping && len(r.partial)+len(head) > lineLimit {
+			r.partial, r.skipping = nil, true
+			line(nil)
+		}
+		if !r.skipping && (len(r.partial) > 0 || !ended) {
 			r.partial = append(r.partial, head...)
 			head = r.partial
 		}
@@ -154,7 +179,10 @@ func (r *lineReader) feed(chunk []byte, line func([]byte)) {
 			return
 		}
 		r.partial = nil
-		line(head)
+		if !r.skipping {
+			line(head)
+		}
+		r.skipping = false
 		chunk = rest
 	}
 }

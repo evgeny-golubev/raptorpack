@@ -101,6 +101,7 @@ func (cursorParser) RecordAgent(a *Agent, line []byte, _ *Gate) error {
 		case part.Type == "tool-call":
 			args := part.args()
 			in := args.ToolInput
+			in.Path = cmp.Or(in.Path, args.TargetFile)
 			if args.GlobPattern != "" {
 				in = ToolInput{Pattern: args.GlobPattern}
 			}
@@ -171,8 +172,7 @@ func (s *State) cursorUser(text string) {
 	// Without <user_query>, such text is from Cursor itself.
 	if _, rest, ok := strings.Cut(text, "<user_query>"); ok {
 		if query, _, ok := strings.Cut(rest, "</user_query>"); ok {
-			// A copy, or the files attached beside it would stay in memory.
-			s.addPrompt(strings.Clone(query))
+			s.addPrompt(query)
 			return
 		}
 	}
@@ -283,8 +283,7 @@ func cursorShellResult(result string) (failed bool, line string) {
 			output = fenced
 		}
 	}
-	// A copy, or the whole output would stay in memory.
-	return cursorExitFailed.MatchString(result), strings.Clone(firstLine(output))
+	return cursorExitFailed.MatchString(result), firstLine(output)
 }
 
 var cursorTimestamp = regexp.MustCompile(

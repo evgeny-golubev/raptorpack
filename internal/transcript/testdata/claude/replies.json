@@ -2,6 +2,6 @@
   "lua": "\"Responses: a turn's last text, whole\"",
   "state": {
     "prompts": [{ "text": "first go" }, { "text": "go" }, { "text": "go" }, { "text": "queued" }],
-    "responses": [{ "text": "first reply" }, { "text": "second reply" }, { "text": "third reply" }]
+    "last_text": { "text": "third reply" }
   }
 }

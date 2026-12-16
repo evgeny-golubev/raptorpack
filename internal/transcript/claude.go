@@ -246,8 +246,14 @@ func (p claudeParser) user(s *State, r *claudeRecord) {
 			return
 		}
 	}
-	if !r.IsMeta {
-		p.prompt(s, text)
+	if r.IsMeta {
+		return
+	}
+	p.prompt(s, text)
+	// Only Claude's end can leave a question open behind a prompt. A queued prompt
+	// doesn't come here: that one can be older than the question.
+	if s.Turn.Seq == s.Seq {
+		clear(s.Waiting)
 	}
 }
 

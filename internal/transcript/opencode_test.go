@@ -49,6 +49,23 @@ func TestOpenCodeTurnEnds(t *testing.T) {
 	equal(t, "parts inside the message", s.LastText.Text, "Hi.")
 }
 
+func TestOpenCodeQuestionChanges(t *testing.T) {
+	waits := func(s *State) string {
+		ids := slices.Sorted(maps.Keys(s.Waiting))
+		equal(t, "tools", len(s.Tools), len(ids))
+		return strings.Join(ids, ",")
+	}
+	s := openCodeRead(openCodePrompt, openCodeQuestion, strings.ReplaceAll(openCodeQuestion, "q1", "q2"))
+	equal(t, "replaced", waits(s), "q2")
+	s.record([]byte(`{"type":"question","seq":1,"id":"","data":{}}`))
+	equal(t, "withdrawn", waits(s), "")
+	s = openCodeRead(openCodePrompt, openCodeQuestion, openCodeTools(`{"type":"text","text":"Never mind."}`))
+	equal(t, "gone from its message", waits(s), "")
+
+	s = openCodeRead(strings.Replace(openCodeQuestion, `{"header":"Size"}`, `"Size?"`, 1))
+	equal(t, "a question that is only a text", s.Tools["q1"].Input.Questions[1].Question, "Size?")
+}
+
 func TestOpenCodeQuestions(t *testing.T) {
 	s := openCodeRead(openCodePrompt, openCodeQuestion)
 	equal(t, "questions", len(s.Tools["q1"].Input.Questions), 2)
@@ -152,6 +169,12 @@ func TestOpenCodeSubagent(t *testing.T) {
 	equal(t, "the latest tools", strings.Join(a.Tools, "|"), "shell TOKEN=••• make|grep x y|execute")
 	equal(t, "answer", a.Answer, "Found it.")
 	equal(t, "gate", gate.Total, 0)
+
+	line := openCodeTools(`{"type":"tool","name":"edit","state":{"input":{"filePath":"/src/oc/b.go"}}}`)
+	if err := a.record([]byte(line), &gate); err != nil {
+		t.Fatal(err)
+	}
+	equal(t, "a path under its other name", a.Tools[2], "edit /src/oc/b.go")
 }
 
 // Each value of a real line is replaced by one of every type, or left out.

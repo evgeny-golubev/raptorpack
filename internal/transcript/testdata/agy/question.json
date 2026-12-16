@@ -6,7 +6,6 @@
     "requests": 2,
     "claude_ms": 60000,
     "prompts": [{ "text": "Fix the parser", "at": "2026-11-22T16:40:15Z" }],
-    "responses": [],
     "turn": {
       "at": 1795365615,
       "ms": 60000,

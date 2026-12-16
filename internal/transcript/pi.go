@@ -52,7 +52,7 @@ type piArguments struct {
 	Agent     string // of subagent
 	Question  string
 	Prompt    string
-	Questions []piQuestion `json:"questions"` // the tag hides the one in ToolInput
+	Questions []questionText `json:"questions"` // the tag hides the one in ToolInput
 }
 
 // piContent is a list of parts, or only a text.
@@ -75,19 +75,6 @@ func (c piContent) text() string {
 		}
 	}
 	return strings.Join(texts, "\n")
-}
-
-// piQuestion is an object with the question, or only its text.
-type piQuestion string
-
-func (q *piQuestion) UnmarshalJSON(data []byte) error {
-	if json.Unmarshal(data, (*string)(q)) == nil {
-		return nil
-	}
-	var object struct{ Question, Prompt string }
-	err := decode(data, &object)
-	*q = piQuestion(cmp.Or(object.Question, object.Prompt))
-	return err
 }
 
 func (piParser) Record(s *State, line []byte) error {
@@ -171,12 +158,9 @@ func piToolCall(s *State, call piPart) {
 	case "ask_user", "ask_user_question", "question":
 		questions := args.Questions
 		if questions == nil {
-			questions = []piQuestion{piQuestion(cmp.Or(args.Question, args.Prompt))}
+			questions = []questionText{questionText(cmp.Or(args.Question, args.Prompt))}
 		}
-		tool = Tool{Name: "AskUserQuestion"}
-		for _, q := range questions {
-			tool.Input.Questions = append(tool.Input.Questions, Question{Question: string(q)})
-		}
+		tool = Tool{Name: "AskUserQuestion", Input: ToolInput{Questions: questionsOf(questions)}}
 		s.Waiting[call.ID] = true
 	case "write":
 		tool.Input.Args = args.Content

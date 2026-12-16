@@ -126,6 +126,27 @@ type Question struct {
 	Question string `json:"question"`
 }
 
+// questionText is a question that an agent recorded as an object or only as a text.
+type questionText string
+
+func (q *questionText) UnmarshalJSON(data []byte) error {
+	if json.Unmarshal(data, (*string)(q)) == nil {
+		return nil
+	}
+	var object struct{ Question, Prompt, Header string }
+	err := decode(data, &object)
+	*q = questionText(cmp.Or(object.Question, object.Prompt, object.Header))
+	return err
+}
+
+func questionsOf(texts []questionText) []Question {
+	var questions []Question
+	for _, text := range texts {
+		questions = append(questions, Question{Question: string(text)})
+	}
+	return questions
+}
+
 // MarshalJSON masks the agent's text, since JSON is what leaves the daemon.
 func (in ToolInput) MarshalJSON() ([]byte, error) {
 	type plain ToolInput
@@ -201,19 +222,6 @@ func (d Decision) verdict() string {
 		return "classifier"
 	}
 	return "allowed" // by a rule or the mode
-}
-
-// Monitor is a Monitor call of Claude's, which ends at its timeout.
-type Monitor struct {
-	Description string `json:"description"`
-	At          int64  `json:"at"`
-	Expires     int64  `json:"expires"`
-}
-
-func (m Monitor) MarshalJSON() ([]byte, error) {
-	type plain Monitor
-	m.Description = Mask(m.Description)
-	return json.Marshal(plain(m))
 }
 
 // BackgroundTask is a shell or monitor that Claude started in the background.

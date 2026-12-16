@@ -2,11 +2,9 @@ package transcript
 
 import (
 	"io"
-	"os"
 	"path"
 	"regexp"
 	"strings"
-	"syscall"
 )
 
 const (
@@ -157,17 +155,12 @@ func (p *Plan) read(root string) (text string, completed, ok bool) {
 	return "", false, false
 }
 
-// readPlanFile reads only a regular file, since the path comes from a transcript.
 func readPlanFile(name string) (string, bool) {
-	// Without O_NONBLOCK, opening a named pipe would wait for its writer.
-	f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, _, err := OpenFile(name)
 	if err != nil {
 		return "", false
 	}
 	defer func() { _ = f.Close() }()
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return "", false
-	}
 	data, err := io.ReadAll(io.LimitReader(f, planFileLimit))
 	return string(data), err == nil
 }

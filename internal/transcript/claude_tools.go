@@ -151,13 +151,6 @@ func (p claudeParser) toolResult(s *State, r *claudeRecord, item claudeItem) {
 	task := result.BackgroundTaskID
 	if tool.Name == "Monitor" {
 		task = cmp.Or(task, result.TaskID)
-		if now := s.now(); now != 0 && result.TimeoutMS > 0 {
-			s.Monitors = appendLimited(s.Monitors, Monitor{
-				Description: cmp.Or(in.Description, "monitor"),
-				At:          now,
-				Expires:     now + result.TimeoutMS/1000,
-			}, 100)
-		}
 	}
 	if task != "" {
 		s.taskStarted(task, tool.Name, in, result.TimeoutMS, result.Persistent)
@@ -194,7 +187,7 @@ func (claudeParser) bashResult(s *State, in ToolInput, item claudeItem, backgrou
 		Command:     in.Command,
 		Description: in.Description,
 		Failed:      item.IsError,
-		Error:       strings.Clone(firstLine(output)), // a copy, or all of it would stay in memory
+		Error:       output,
 		Background:  background,
 	})
 }

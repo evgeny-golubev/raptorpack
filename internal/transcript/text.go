@@ -85,7 +85,7 @@ func shortMCP(name, server string) string {
 	return strings.ToLower(server) + "·" + name
 }
 
-var timestamp = regexp.MustCompile(`^(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+)[.\d]*(?:([+-]\d\d):?(\d\d)$)?`)
+var timestamp = regexp.MustCompile(`^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)[.\d]*(?:([+-]\d\d):?(\d\d)$)?`)
 
 // epoch is a transcript's time stamp in whole seconds since 1970, or 0 when it
 // isn't one. A numeric offset counts; anything else after the time is UTC.

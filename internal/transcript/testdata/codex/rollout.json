@@ -8,7 +8,7 @@
     "branch": "feature",
     "root": "/src/app",
     "prompts": [{ "text": "Fix the parser", "at": "2026-11-18T04:19:39.000Z" }],
-    "responses": [{ "text": "Fixed it. See https://example.com/pr/1" }],
+    "last_text": { "text": "Fixed it. See https://example.com/pr/1" },
     "requests": 1,
     "compactions": 1,
     "claude_ms": 65000,

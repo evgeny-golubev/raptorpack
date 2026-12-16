@@ -121,6 +121,9 @@ func TestMaskForms(t *testing.T) {
 		// Auth schemes.
 		{"bearer abc x", "bearer ••• x"},
 		{`"Bearer abc" x`, `"Bearer ••• x`},
+		{"Bearer:abc x", "Bearer:••• x"},
+		{"bearer:abc x", "bearer:••• x"},
+		{"Bearer: abc x", "Bearer: ••• x"},
 		{"Authorization: Basic abc x", "Authorization: Basic •••"},
 		{"Authorization:Bearer abc x", "Authorization:•••"},
 		{"--auth-header Bearer abc x", "--auth-header ••• x"},
@@ -238,6 +241,26 @@ func TestMaskLongText(t *testing.T) {
 			t.Errorf("%q: took %v", part, took)
 		}
 	}
+}
+
+func TestLongCommands(t *testing.T) {
+	const size = 1 << 18
+	for name, cmd := range map[string]string{
+		"assignments":   strings.Repeat("A=1; ", size/5) + "ls",
+		"environment":   strings.Repeat("A=1 ", size/4) + "ls",
+		"substitutions": strings.Repeat("A=$(", size/5) + "ls" + strings.Repeat(")", size/5),
+		"git folders":   "git " + strings.Repeat("-C a ", size/5) + "log",
+		"spaces":        "A=1;" + strings.Repeat(" ", size) + "ls",
+	} {
+		start := time.Now()
+		s := NewState("test")
+		s.commandRan(commandRun{Command: cmd})
+		// Takes milliseconds, and a scan that is quadratic much longer than this.
+		if took := time.Since(start); took > 3*time.Second {
+			t.Errorf("%s: took %v", name, took)
+		}
+	}
+	equal(t, "what is shown", displayCommand(strings.Repeat("A=1; ", 1000)+"ls -l", ""), "ls -l")
 }
 
 func TestMaskDisplayCommand(t *testing.T) {

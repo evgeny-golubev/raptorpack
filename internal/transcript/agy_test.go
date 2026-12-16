@@ -42,13 +42,24 @@ func TestAgyTurnGoesOn(t *testing.T) {
 	agyRecord(t, s, 90, `"type":"PLANNER_RESPONSE","content":"Built."`)
 	equal(t, "the turn's second end", msText(s.Turn.MS), "90000")
 	equal(t, "the working time, each second once", s.ClaudeMS, 90000)
-	equal(t, "the turn's response", s.Responses[0].Text, "Built.")
+	equal(t, "the turn's last text", s.LastText.Text, "Built.")
+	equal(t, "the prompt's run", msText(s.Runs[0].MS), "90000")
 
 	agyRecord(t, s, 100, `"type":"USER_INPUT","content":"Thanks"`)
 	agyRecord(t, s, 100, `"type":"PLANNER_RESPONSE","tool_calls":[{"name":"ask_question","args":{"questions":["Ship it?",{"question":"When?"}]}}]`)
 	equal(t, "a question that ends the turn at once", msText(s.Turn.MS), "0")
 	equal(t, "the working time of both turns", s.ClaudeMS, 90000)
 	equal(t, "the questions", fmt.Sprint(s.Tools["7:1"].Input.Questions), "[{Ship it?} {When?}]")
+}
+
+func TestAgyEffort(t *testing.T) {
+	for model, want := range map[string]string{
+		"gemini-4-neon-high": "high", "gemini-4-MAX": "max", "gemini-4-neon": "", "high": "high", "gemini-": "", "": "",
+	} {
+		if got := AgyEffort(model); got != want {
+			t.Errorf("%q: got %q", model, got)
+		}
+	}
 }
 
 func TestAgyLog(t *testing.T) {
