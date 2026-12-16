@@ -123,15 +123,17 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4, Task 5
 
-- [ ] from `rex-sidecar/parsers/claude.lua`: records, prompts, replies, turns, usage, compaction and questions
-- [ ] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
-- [ ] run `make check` - must pass
+- [x] from `rex-sidecar/parsers/claude.lua`: records, prompts, replies, turns, usage, compaction and questions
+- [x] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
+- [x] run `make check` - must pass
 
 ### Task 7: Claude transcripts: tools and subagents
 
 **Files:**
 - Create: `internal/transcript/claude_tools.go`
 - Create: `internal/transcript/claude_tools_test.go`
+- Modify: `internal/transcript/claude.go`
+- Modify: `internal/transcript/claude_test.go`
 - Modify: `internal/transcript/testdata/claude/`
 
 **Depends on:** Task 6

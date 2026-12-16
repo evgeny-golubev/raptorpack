@@ -1,0 +1,2 @@
+{"type":"user","message":{"content":"Add tabs to the panel"}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"p1","name":"ExitPlanMode","input":{"plan":"# Tabbed panel\nsteps"}}]}}

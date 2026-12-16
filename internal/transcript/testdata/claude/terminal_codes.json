@@ -1,0 +1,4 @@
+{
+  "lua": "\"transcript text without terminal codes\"",
+  "state": { "prompts": [{ "text": "hi there" }] }
+}

@@ -1,0 +1,9 @@
+{
+  "lua": "\"an interrupt ends the turn\"",
+  "state": {
+    "prompts": [{ "text": "Fix it" }, { "text": "Go on" }],
+    "turn": { "at": 1796205670, "ms": 20000, "stopped": true },
+    "runs": [{ "text": "Fix it", "ms": 5000 }, { "text": "Go on", "ms": null }],
+    "claude_ms": 5000
+  }
+}

@@ -1,0 +1,7 @@
+{"type":"user","timestamp":"2026-12-02T10:00:00Z","message":{"content":"Fix it"}}
+{"type":"system","subtype":"turn_duration","durationMs":5000,"timestamp":"2026-12-02T10:00:05Z"}
+{"type":"user","isMeta":true,"timestamp":"2026-12-02T10:01:00Z","message":{"content":"<local-command-caveat>Caveat</local-command-caveat>"}}
+{"type":"user","timestamp":"2026-12-02T10:01:00Z","message":{"content":"<command-name>/reload-plugins</command-name>"}}
+{"type":"system","subtype":"local_command","timestamp":"2026-12-02T10:01:00Z","content":"<local-command-stdout>ok</local-command-stdout>"}
+{"type":"user","timestamp":"2026-12-02T10:01:10Z","message":{"content":"Go on"}}
+{"type":"user","timestamp":"2026-12-02T10:01:30Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}

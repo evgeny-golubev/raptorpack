@@ -1,0 +1,7 @@
+{
+  "lua": "`records`, up to the call of ExitPlanMode",
+  "state": {
+    "tools": { "p1": { "name": "ExitPlanMode", "input": { "plan": "# Tabbed panel\nsteps" } } },
+    "waiting": { "p1": true }
+  }
+}

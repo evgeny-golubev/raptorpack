@@ -1,0 +1,9 @@
+{
+  "lua": "\"a local command starts no turn\"",
+  "state": {
+    "prompts": [{ "text": "Fix it", "at": "2026-12-02T10:00:00Z" }],
+    "turn": { "at": 1796205600, "ms": 5000 },
+    "runs": [{ "at": 1796205600, "text": "Fix it", "ms": 5000 }],
+    "claude_ms": 5000
+  }
+}

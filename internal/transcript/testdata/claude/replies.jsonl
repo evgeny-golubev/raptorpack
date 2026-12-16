@@ -1,0 +1,10 @@
+{"type":"user","message":{"content":"first go"}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"thinking"}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"first reply"}]}}
+{"type":"user","message":{"content":"go"}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"second reply"}]}}
+{"type":"user","message":{"content":"go"}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"third reply"}]}}
+{"type":"user","message":{"content":"queued"}}
+{"type":"user","message":{"content":"queued"}}
+{"type":"user","isCompactSummary":true,"message":{"content":"## Next step\nplan\n"}}

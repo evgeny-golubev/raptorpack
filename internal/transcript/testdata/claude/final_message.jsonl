@@ -1,0 +1,6 @@
+{"type":"user","timestamp":"2026-12-02T21:18:00Z","message":{"content":"Improve my notes"}}
+{"type":"assistant","timestamp":"2026-12-02T21:18:04Z","message":{"id":"m1","stop_reason":"tool_use","content":[{"type":"tool_use","id":"t4","name":"Read","input":{}}]}}
+{"type":"assistant","timestamp":"2026-12-02T21:18:08Z","message":{"id":"m2","stop_reason":"end_turn","content":[{"type":"thinking","text":"x"}]}}
+{"type":"assistant","timestamp":"2026-12-02T21:18:16Z","message":{"id":"m2","stop_reason":"end_turn","content":[{"type":"text","text":"x"}]}}
+{"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-02T21:18:16Z"}
+{"type":"assistant","timestamp":"2026-12-02T21:18:50Z","message":{"id":"m3","stop_reason":"end_turn","content":[{"type":"text","text":"x"}]}}

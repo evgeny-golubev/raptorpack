@@ -1,0 +1,8 @@
+{
+  "lua": "\"a recorded length wins\"",
+  "state": {
+    "turn": { "at": 1796246331, "ms": 3500, "final": "" },
+    "runs": [{ "ms": 16000 }, { "text": "Again", "ms": 4000 }],
+    "claude_ms": 3500
+  }
+}

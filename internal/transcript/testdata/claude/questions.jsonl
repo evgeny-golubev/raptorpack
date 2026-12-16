@@ -1,0 +1,7 @@
+{"type":"user","message":{"content":"Add tabs to the panel"}}
+{"type":"assistant","message":{"model":"claude-test","content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion","input":{"questions":[{"question":"Which tabs?"}]}}]}}
+{"type":"user","toolUseResult":{"answers":{"Which tabs?":"Diff and Context"}},"message":{"content":[{"type":"tool_result","tool_use_id":"q1","content":"answered"}]}}
+{"type":"assistant","message":{"model":"claude-test","content":[{"type":"tool_use","id":"p1","name":"ExitPlanMode","input":{"plan":"# Tabbed panel\nsteps"}}]}}
+{"type":"user","toolUseResult":{},"message":{"content":[{"type":"tool_result","tool_use_id":"p1","content":"approved"}]}}
+{"type":"assistant","message":{"model":"claude-test","content":[{"type":"tool_use","id":"q2","name":"AskUserQuestion","input":{"questions":[{"question":"Ship it now?"}]}}]}}
+{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Done.\n- **Should I also add a third tab?**"}],"usage":{"input_tokens":2,"cache_read_input_tokens":40000,"cache_creation_input_tokens":1000}}}

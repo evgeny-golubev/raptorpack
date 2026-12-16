@@ -1,0 +1,7 @@
+{
+  "lua": "\"A turn ends with Claude's final message, with or without a turn_duration\", up to \"a later message, woken by a notice, leaves it\"",
+  "state": {
+    "turn": { "at": 1796246280, "ms": 16000 },
+    "runs": [{ "at": 1796246280, "text": "Improve my notes", "ms": 16000 }]
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "lua": "\"repl-mode false clears code_mode\"",
+  "state": { "mode": "auto", "code_mode": false }
+}

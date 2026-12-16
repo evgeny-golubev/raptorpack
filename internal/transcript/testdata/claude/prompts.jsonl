@@ -1,0 +1,12 @@
+{"type":"ai-title","aiTitle":"Panel tabs"}
+{"type":"api-request-blob","message":broken
+{"type":"user","gitBranch":"main","message":{"content":"Add tabs to the panel"}}
+{"type":"user","isMeta":true,"message":{"content":"skill text"}}
+{"type":"user","message":{"content":"<task-notification>done</task-notification>"}}
+{"type":"user","message":{"content":"<command-name>/review</command-name><command-args>high</command-args>"}}
+{"type":"attachment","attachment":{"type":"queued_command","prompt":"Also add a hint"}}
+{"type":"user","message":{"content":[{"type":"text","text":"Also add a hint"}]}}
+{"type":"user","isSidechain":true,"gitBranch":"other","message":{"content":"subagent prompt"}}
+{"type":"system","subtype":"compact_boundary"}
+{"type":"system","subtype":"turn_duration","durationMs":125000}
+{"type":"user","isCompactSummary":true,"message":{"content":"Summary:\n## Requests\n- old\n## Current state\n- parser done\n\nIf you need specific details from before compaction, read it."}}
