@@ -27,6 +27,7 @@ const (
 // to it. Only its follower's goroutine uses it.
 type view struct {
 	path, root string
+	session    string // its ID
 	kind       agent.Kind
 	reader     *transcript.Reader
 	state      *transcript.State // nil until the transcript has been read to its end
@@ -39,6 +40,9 @@ type view struct {
 	listedAt  time.Time
 	listedSeq int
 
+	agentsErr    error // of the last look for subagents
+	agentsFailed int   // in a row
+
 	processes []transcript.BackgroundTask
 	// ended has the background tasks whose shell is gone. They stay in the State,
 	// whose parser needs them when their notice comes.
@@ -47,7 +51,7 @@ type view struct {
 }
 
 func newView(kind agent.Kind, s *agent.Session) *view {
-	v := &view{path: s.Transcript, root: s.Folder, kind: kind}
+	v := &view{path: s.Transcript, root: s.Folder, session: s.ID, kind: kind}
 	v.open()
 	return v
 }
@@ -122,6 +126,7 @@ func (v *view) turnRuns() bool {
 type subagent struct {
 	*transcript.Agent
 	found  agent.Subagent
+	since  int64 // when it was first listed
 	reader *transcript.AgentReader
 	pruned bool
 }
@@ -159,7 +164,7 @@ func (v *view) list(found []agent.Subagent) {
 		})
 		if i < 0 {
 			i = len(v.agents)
-			v.agents = append(v.agents, &subagent{Agent: transcript.NewAgent(f.ID, string(v.kind))})
+			v.agents = append(v.agents, &subagent{Agent: transcript.NewAgent(f.ID, string(v.kind)), since: v.listedAt.Unix()})
 		}
 		a := v.agents[i]
 		f.Transcript = cmp.Or(f.Transcript, a.found.Transcript)
@@ -168,7 +173,7 @@ func (v *view) list(found []agent.Subagent) {
 			continue
 		}
 		if a.pruned {
-			*a = subagent{Agent: transcript.NewAgent(f.ID, string(v.kind)), found: f}
+			*a = subagent{Agent: transcript.NewAgent(f.ID, string(v.kind)), found: f, since: v.listedAt.Unix()}
 		}
 		a.Type, a.Teammate = f.Type, f.Teammate
 		a.Description = cmp.Or(f.Description, v.state.AgyRoles[f.ID])
@@ -210,6 +215,8 @@ func (v *view) readAgent() {
 	v.unread = v.unread[1:]
 	if a.Finished = v.finished(a); a.Finished {
 		clear(a.Calls)
+	} else if a.Last == 0 && a.Teammate == "" {
+		a.Last = a.since // or one that crashed before its first line would run forever
 	}
 	if len(v.unread) == 0 {
 		v.arrange()

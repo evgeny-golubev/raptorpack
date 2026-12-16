@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,8 +41,12 @@ func (s *sources) allProcesses(ctx context.Context) (map[int]agent.Process, erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.at.IsZero() || time.Since(s.at) >= processesEvery {
-		s.at = time.Now()
-		s.running, s.err = s.processes(ctx, 0)
+		at := time.Now()
+		running, err := s.processes(ctx, 0)
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return nil, ctx.Err() // only this pane has gone
+		}
+		s.at, s.running, s.err = at, running, err
 	}
 	return s.running, s.err
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -207,15 +208,54 @@ func TestOpenWithoutABlockID(t *testing.T) {
 	}
 }
 
-func TestNoResizeAfterTheEnd(t *testing.T) {
-	s, o, p, log := openTrial(t)
-	o.settle = 50 * time.Millisecond
-	ctx, cancel := context.WithCancel(testContext(t))
-	_, err := o.open(ctx, p)
-	uiMust(t, err)
-	cancel()
-	time.Sleep(3 * o.settle)
-	if n := len(s.Calls("session.resize_pane")); n != 0 || log.String() != "" {
-		t.Errorf("%d resizes, log %s", n, log)
+// openShares answers only session.resize_pane, with errs one after the other.
+type openShares struct {
+	rex.API
+	errs []error
+	at   []time.Time
+}
+
+func (o *openShares) Call(context.Context, string, any, any) (uint64, error) {
+	o.at = append(o.at, time.Now())
+	if len(o.errs) < len(o.at) {
+		return 0, nil
+	}
+	return 0, o.errs[len(o.at)-1]
+}
+
+func TestShareOfANewSplit(t *testing.T) {
+	lost, refusal := rex.ErrDisconnected, &rex.Error{Code: rex.CodeNotFound}
+	for _, c := range []struct {
+		name  string
+		errs  []error
+		calls int
+		log   bool
+	}{
+		{"done", nil, 1, false},
+		{"lost twice", []error{lost, context.DeadlineExceeded}, 3, false},
+		{"always lost", []error{lost, lost, lost, lost, lost}, 4, true},
+		{"refused", []error{refusal}, 1, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				api, log := &openShares{errs: c.errs}, &openedLog{}
+				o := &opener{rex: api, log: slog.New(slog.NewTextHandler(log, nil)), settle: time.Second, limit: time.Second}
+				start := time.Now()
+				o.settleShare(t.Context(), openPane{}, "block:1")
+				if len(api.at) != c.calls || api.at[0].Sub(start) != o.settle || (log.String() != "") != c.log {
+					t.Errorf("%d calls, log %s", len(api.at), log)
+				}
+
+				ctx, cancel := context.WithCancel(t.Context())
+				ended := false
+				go func() { o.settleShare(ctx, openPane{}, "block:1"); ended = true }()
+				synctest.Wait()
+				cancel()
+				synctest.Wait()
+				if !ended || len(api.at) != c.calls {
+					t.Errorf("after the daemon's end: ended %v, %d calls", ended, len(api.at))
+				}
+			})
+		})
 	}
 }

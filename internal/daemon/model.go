@@ -122,7 +122,20 @@ func (m *model) tab(block string) tab {
 	return m.tabs[block]
 }
 
-// watch wakes woken after each change of a tab, until stop.
+// inTab gives a tab's panes and its agents, both from one moment.
+func (m *model) inTab(id string) (panes map[string]bool, agents []wire.AgentPane) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	panes = map[string]bool{}
+	for block, t := range m.tabs {
+		if t.id == id {
+			panes[block], agents = true, t.agents
+		}
+	}
+	return panes, agents
+}
+
+// watch wakes woken after each change of a tab but a title's, until stop.
 func (m *model) watch(woken chan struct{}) (stop func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -137,13 +150,24 @@ func (m *model) watch(woken chan struct{}) (stop func()) {
 func (m *model) setTabs(tabs map[string]tab) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if reflect.DeepEqual(tabs, m.tabs) {
+	same := maps.EqualFunc(tabs, m.tabs, func(a, b tab) bool {
+		return a.id == b.id && a.label == b.label && a.active == b.active && a.focused == b.focused &&
+			slices.EqualFunc(a.agents, b.agents, sameButTitle)
+	})
+	m.tabs = tabs
+	if same {
 		return
 	}
-	m.tabs = tabs
 	for woken := range m.watchers {
 		wake(woken)
 	}
+}
+
+// sameButTitle tells whether nothing else changed. Codex animates its title while
+// it works, and nobody needs each picture of that.
+func sameButTitle(a, b wire.AgentPane) bool {
+	a.Title = b.Title
+	return a == b
 }
 
 // run follows Rex until ctx ends.
@@ -425,19 +449,19 @@ func (m *model) call(ctx context.Context, method string, params, out any) (uint6
 	return m.rex.Call(ctx, method, params, out)
 }
 
-// gone tells that Rex no longer has the session or pane.
-func gone(err error) bool {
+// refused tells whether Rex's answer is one of these codes.
+func refused(err error, codes ...string) bool {
 	refusal, ok := errors.AsType[*rex.Error](err)
-	return ok && slices.Contains([]string{rex.CodeNotFound, rex.CodeSessionNotFound}, refusal.Code)
+	return ok && slices.Contains(codes, refusal.Code)
 }
+
+// gone tells that Rex no longer has the session or pane.
+func gone(err error) bool { return refused(err, rex.CodeNotFound, rex.CodeSessionNotFound) }
 
 // missing tells that Rex doesn't have what was asked for, so asking again is
 // no use.
 func missing(err error) bool {
-	refusal, ok := errors.AsType[*rex.Error](err)
-	return ok && slices.Contains([]string{
-		rex.CodeNotFound, rex.CodeSessionNotFound, rex.CodeMethodNotFound, rex.CodeNotSupported,
-	}, refusal.Code)
+	return gone(err) || refused(err, rex.CodeMethodNotFound, rex.CodeNotSupported)
 }
 
 func (m *model) pane(at place) *pane {
@@ -546,7 +570,7 @@ func (m *model) update(ctx context.Context, id string) error {
 	return err
 }
 
-// show tells the subscribers when something they can see has changed.
+// show tells the subscribers when something other than a title has changed.
 func (m *model) show() {
 	next := wire.Status{
 		Version: m.daemon,
@@ -594,11 +618,11 @@ func (m *model) show() {
 		}
 	}
 	m.setTabs(tabs)
-	if reflect.DeepEqual(next, m.status()) {
-		return
-	}
+	old := m.status()
 	m.mu.Lock()
 	m.shown = next
 	m.mu.Unlock()
-	m.changed()
+	if next.Rex != old.Rex || !slices.EqualFunc(next.Agents, old.Agents, sameButTitle) {
+		m.changed()
+	}
 }

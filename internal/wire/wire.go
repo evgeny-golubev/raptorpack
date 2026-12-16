@@ -22,7 +22,7 @@ const (
 	MethodStatus = "status"
 	// EventStatus says that the Status changed, without its data. Subscribe
 	// first and then call MethodStatus, or a change in between is missed. A
-	// hook call alone doesn't send it.
+	// hook call or a pane's title alone doesn't send it.
 	EventStatus = "status_changed"
 )
 

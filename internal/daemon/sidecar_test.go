@@ -572,6 +572,186 @@ func TestSidecarThatCantOpen(t *testing.T) {
 	}
 }
 
+// The model is behind Rex: it knows neither that the agent's pane is gone nor that
+// another agent has started.
+func TestSidecarWhileTheModelIsBehind(t *testing.T) {
+	for _, closed := range []bool{false, true} {
+		s, p, _, tab, a, b := sidecarTab1(t)
+		s.SetProcess(a, program(7, "claude", "/src"))
+		d := startSidecars(t, s, p)
+		d.look(a)
+		pane := d.own(tab)
+		if closed {
+			s.ClosePane(pane)
+			d.look(a)
+		}
+
+		asked, release := make(chan struct{}), make(chan struct{})
+		s.BeforeAnswer("process", func() { close(asked); <-release })
+		s.SetProcess(b, program(8, "claude", "/src"))
+		result(t, "the model's question", asked)
+		s.ClosePane(a)
+		d.update(testContext(t))
+		close(release)
+		d.look(b)
+		d.expectCalls("another agent took over", 1, 0)
+		if (d.own(tab) == pane) == closed || d.ui.sidecarClosed(d.instance, tab) != closed {
+			t.Errorf("closed by the user %v: pane %q, ui.json %+v", closed, d.own(tab), d.ui.data)
+		}
+	}
+}
+
+// sidecarBlocks are the panes with a sidecar's label.
+func sidecarBlocks(t *testing.T, s *rextest.Server) (found []string) {
+	t.Helper()
+	for _, w := range sidecarWindows(t, s) {
+		for _, b := range w.Layers[0].Blocks {
+			if strings.HasPrefix(b.Label, sidecarLabel) {
+				found = append(found, b.BlockID)
+			}
+		}
+	}
+	return found
+}
+
+func TestSidecarWithoutAnAnswer(t *testing.T) {
+	for _, what := range []string{"disconnected", "too slow", "another program's", "without its agent"} {
+		t.Run(what, func(t *testing.T) {
+			s, p, _, tab, a, _ := sidecarTab1(t)
+			d := startSidecars(t, s, p)
+			d.look()
+			s.SetProcess(a, program(7, "claude", "/src"))
+			eventually(t, "the agent", func() bool { return len(d.model.status().Agents) == 1 })
+			notStarted := func() { s.SetProcess(sidecarBlocks(t, s)[0], rex.Process{}) }
+			if what == "too slow" {
+				d.opener.limit = 300 * time.Millisecond
+				release := make(chan struct{})
+				s.BeforeAnswer("session.new_split", func() { <-release })
+				d.update(testContext(t))
+				close(release)
+				notStarted()
+			} else {
+				s.BeforeAnswer("session.new_split", func() { notStarted(); s.DropConnections() })
+				d.update(testContext(t))
+				eventually(t, "the reconnect", func() bool {
+					return len(s.Calls("session.bootstrap")) == 2 && d.model.status().Rex.Connected
+				})
+			}
+			if len(sidecarPanes(t, p)) != 0 {
+				t.Fatal("already known")
+			}
+
+			d.look(a)
+			d.expectCalls("the pane's program hasn't started", 1, 0)
+			if _, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: tab}); failed == nil || failed.Code != wire.CodeFailed {
+				t.Errorf("toggle: %v", failed)
+			}
+			panes := sidecarBlocks(t, s)
+			if len(panes) != 1 {
+				t.Fatalf("panes %q", panes)
+			}
+			if what == "another program's" {
+				s.SetProcess(panes[0], program(9, "/usr/bin/lua", "/src"))
+				d.look(a)
+				d.expectCalls("not ours", 2, 0)
+				if own := d.own(tab); own == "" || own == panes[0] {
+					t.Errorf("our sidecar is %q", own)
+				}
+				return
+			}
+			if what == "without its agent" {
+				sidecarShell(s, a)
+				d.look()
+				s.SetProcess(panes[0], program(9, d.opener.binary, "/src"))
+				d.look()
+				d.expectCalls("the agent left first", 1, 1)
+				return
+			}
+			s.SetProcess(panes[0], program(9, d.opener.binary, "/src"))
+			d.look(a)
+			d.expectCalls("found", 1, 0)
+			if d.own(tab) != panes[0] || d.ui.sidecarClosed(d.instance, tab) {
+				t.Errorf("ui.json has %+v", d.ui.data)
+			}
+			eventually(t, "its share", func() bool { return len(s.Calls("session.resize_pane")) == 1 })
+			sidecarShell(s, a)
+			d.look()
+			d.expectCalls("the agent left", 1, 1)
+		})
+	}
+}
+
+func TestSidecarNeighbour(t *testing.T) {
+	pane := func(id string) *rex.Layout { return &rex.Layout{BlockID: id} }
+	split := func(direction string, before, after *rex.Layout) *rex.Layout {
+		return &rex.Layout{Split: &rex.Split{Direction: direction, Before: before, After: after}}
+	}
+	const h, v = rex.SplitHorizontal, rex.SplitVertical
+	for _, c := range []struct {
+		name   string
+		layout *rex.Layout
+		want   string
+	}{
+		{"one pane", split(h, pane("a"), pane("side")), "a"},
+		{"two beside each other", split(h, split(h, pane("a"), pane("b")), pane("side")), "a"},
+		{"two above each other", split(h, split(v, pane("a"), pane("b")), pane("side")), "a"},
+		{"deeper on the left", split(h, split(v, split(h, pane("a"), pane("b")), pane("c")), pane("side")), "a"},
+		{"nested on the right", split(v, pane("a"), split(h, pane("b"), pane("side"))), "b"},
+		{"nested on the left", split(h, split(h, pane("a"), pane("side")), pane("b")), "a"},
+		{"on the left", split(h, pane("side"), pane("a")), ""},
+		{"below", split(v, pane("a"), pane("side")), ""},
+		{"above another pane", split(h, pane("a"), split(v, pane("side"), pane("b"))), ""},
+		{"alone", pane("side"), ""},
+	} {
+		float := rex.Layer{Kind: rex.LayerFloating, Layout: split(h, pane("x"), pane("side"))}
+		w := rex.Window{Layers: []rex.Layer{{Kind: rex.LayerTiled, Layout: c.layout}, float}}
+		if got := sidecarNeighbour(w, "side"); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestChangedWidth(t *testing.T) {
+	s, p, session, _, a, b := sidecarTab1(t)
+	other := s.AddSession("other")
+	_, c := s.AddTab(other, "two")
+	s.SetProcess(a, program(7, "claude", "/src"))
+	s.SetProcess(c, program(8, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.look(a, c)
+	resizes := func() int { return len(s.Calls("session.resize_pane")) }
+	eventually(t, "the first shares", func() bool { return resizes() == 2 })
+	ratio := func(pane string) float64 { return sidecarWindow(t, s, pane).Layers[0].Layout.Split.Ratio }
+
+	s.Refuse("session.view", session, rex.CodeConflict)
+	s.Refuse("session.resize_pane", other, rex.CodeConflict)
+	d.config("sidecar.width = 40\n")
+	d.look(a, c)
+	if ratio(a) != 0.7 || ratio(c) != 0.7 {
+		t.Fatalf("shares %v and %v", ratio(a), ratio(c))
+	}
+	s.Refuse("session.view", session, "")
+	s.Refuse("session.resize_pane", other, "")
+	d.look(a, c)
+	if ratio(a) != 0.6 || ratio(c) != 0.6 {
+		t.Errorf("shares %v and %v", ratio(a), ratio(c))
+	}
+	if got := sidecarWindow(t, s, b).Layers[0].Layout.Split.Before.Split.Ratio; got != 0.5 {
+		t.Errorf("the user's own split has %v", got)
+	}
+}
+
+func TestToggleBeforeRexIsThere(t *testing.T) {
+	p := isolate(t)
+	m := followModel()
+	current := &settings{path: p.Settings(), log: m.log, level: &slog.LevelVar{}}
+	d, err := newSidecars(m, &sources{}, current, uiLoad(t, p.UI()), "/home/me", make(chan struct{}, 1))
+	uiMust(t, err)
+	if _, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: "t"}); failed == nil || failed.Code != wire.CodeNoAgent {
+		t.Errorf("toggle: %v", failed)
+	}
+}
+
 // The whole daemon, with its own loop.
 func TestSidecarInTheDaemon(t *testing.T) {
 	s, p, session, tab, a, _ := sidecarTab1(t)
@@ -650,6 +830,14 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	if !toggled.Shown || len(ui()) != 1 {
 		t.Error("not shown again")
 	}
+
+	// Only the timer sees a changed file.
+	resizes := func() int { return len(s.Calls("session.resize_pane")) }
+	eventually(t, "the second one's share", func() bool { return resizes() == 2 })
+	time.Sleep(300 * time.Millisecond)
+	uiMust(t, os.WriteFile(p.Settings(), []byte("sidecar.width = 40\n"), 0o600))
+	eventually(t, "the new width", func() bool { return resizes() == 3 })
+
 	sidecarShell(s, a)
 	eventually(t, "no sidecar", func() bool { return len(ui()) == 0 })
 	if n := len(sidecarWindows(t, s)[0].Layers[0].Blocks); n != 2 {

@@ -485,7 +485,7 @@ func TestFailedReadKeepsTheAgent(t *testing.T) {
 				var run atomic.Int64 // another process with the same PID
 				var log syncBuffer
 				m, _ := followed(t, s, func(m *model) {
-					m.second, m.limit, m.log = 200*time.Millisecond, 300*time.Millisecond, slog.New(slog.NewTextHandler(&log, nil))
+					m.second, m.limit, m.log = 200*time.Millisecond, time.Second, slog.New(slog.NewTextHandler(&log, nil))
 					m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
 						return map[int]agent.Process{pid: {Started: 70 + run.Load()}}, nil
 					}
@@ -671,4 +671,28 @@ func TestDaemonStartsBeforeRex(t *testing.T) {
 	if log := readLog(t, p); strings.Contains(log, "secret") || !strings.Contains(log, "following Rex") {
 		t.Errorf("log: %s", log)
 	}
+}
+
+// Codex animates its title while it works.
+func TestTitleAloneWakesNobody(t *testing.T) {
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "tab")
+	s.SetProcess(pane, program(7, "codex", "/src"))
+	m, changes := followed(t, s, nil, nil)
+	woken := make(chan struct{}, 1)
+	defer m.watch(woken)()
+	before := changes.Load()
+	title := func(want string) func() bool {
+		return func() bool { return m.status().Agents[0].Title == want && m.tab(pane).agents[0].Title == want }
+	}
+	s.SetTitle(pane, "⠋ Fix it")
+	eventually(t, "the title", title("⠋ Fix it"))
+	s.SetTitle(pane, "⠙ Fix it")
+	eventually(t, "the next title", title("⠙ Fix it"))
+	if n := changes.Load() - before; n != 0 || len(woken) != 0 {
+		t.Errorf("%d events, %d woken", n, len(woken))
+	}
+	s.SetStatus(pane, rex.StatusRecord{State: "working"})
+	result(t, "a wake for the state", woken)
+	eventually(t, "an event for the state", func() bool { return changes.Load() == before+1 })
 }

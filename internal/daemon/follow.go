@@ -30,6 +30,8 @@ const (
 	firstLook   = time.Second     // to find a new agent's session before it's shown without
 )
 
+var snapshotLimit = wire.MaxLine - 1024 // with room for the rest of its line; smaller in a test
+
 // follower keeps one Session pane up to date. It reads nothing while the pane's
 // tab isn't shown.
 type follower struct {
@@ -296,6 +298,11 @@ func (f *follower) foundSession(ctx context.Context, m *member, found *agent.Ses
 		m.failures = 0
 		f.dirty = f.dirty || !reflect.DeepEqual(found, m.session)
 		m.session = found
+		// Without any session the old one stays: an adapter that can't tell which one
+		// it is also finds none.
+		if found != nil && found.Transcript == "" && m.view != nil && m.view.session != found.ID {
+			m.view = nil // a new one, as after /clear, before its first message
+		}
 		if found != nil && found.Transcript != "" && (m.view == nil || m.view.path != found.Transcript) {
 			m.view = newView(agent.Kind(m.pane.Agent), found)
 			if m == f.shown {
@@ -317,16 +324,19 @@ func (m *member) problem() string {
 	if m.failures == 1 && m.session != nil {
 		err = nil
 	}
-	if err == nil && m.view != nil {
-		err = m.view.err
+	what := ""
+	if v := m.view; err == nil && v != nil {
+		if err = v.err; err == nil && v.agentsFailed > 1 {
+			what, err = "subagents: ", v.agentsErr
+		}
 	}
 	switch {
 	case err == nil:
 		return ""
 	case errors.Is(err, context.DeadlineExceeded):
-		return "that took too long"
+		return what + "that took too long"
 	}
-	return err.Error()
+	return what + err.Error()
 }
 
 func (m *member) folder() string {
@@ -368,9 +378,17 @@ func (f *follower) gather(ctx context.Context, m *member) {
 		f.start(ctx, job{m, "subagents"}, func(limited context.Context) func() {
 			subagents, err := adapter.Subagents(limited, found, done)
 			return func() {
-				if err == nil && current() {
+				if !current() {
+					return
+				}
+				problem := m.problem()
+				if v.agentsErr = err; err != nil {
+					v.agentsFailed++
+				} else {
+					v.agentsFailed = 0
 					v.list(subagents)
 				}
+				f.dirty = f.dirty || m.problem() != problem
 			}
 		})
 	}
@@ -451,8 +469,18 @@ func (f *follower) publish() {
 	if s.Turn.MS == nil {
 		f.turn = s.Turn.At
 	}
+	size := len(data)
+	if size > snapshotLimit {
+		// The limits of a Snapshot leave out IDs, which come from the agents' files.
+		data, _ = json.Marshal(sessiontab.Snapshot{ // all that can fail was encoded above
+			Selected: s.Selected, Agent: s.Agent, Error: "this session has too much to show",
+		})
+	}
 	if slices.Equal(data, f.sent) {
 		return
+	}
+	if size > snapshotLimit {
+		f.model.log.Warn("snapshot too large", "pane", f.block, "bytes", size)
 	}
 	f.sent = data
 	f.send(wire.EventSessionSnapshot, data)

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -85,6 +86,12 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 	}
 	block := opened.BlockIDs[0]
 
+	o.own(ctx, p, block)
+	return block, nil
+}
+
+// own records a pane that open made, hands it to Rex.app, and sets its share.
+func (o *opener) own(ctx context.Context, p openPane, block string) {
 	if err := o.ui.addPane(p.instance, block, uiPane{Session: p.session, Tab: p.tab, Label: p.label}); err != nil {
 		o.log.Warn("pane not recorded", "pane", block, "err", err)
 	}
@@ -94,18 +101,32 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 		o.log.Warn("pane not handed to Rex.app", "pane", block, "err", err)
 	}
 	if p.anchor != "" {
-		go func() {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(o.settle):
-			}
-			if err := o.resize(ctx, p.session, p.beside, block, p.share); err != nil && ctx.Err() == nil {
-				o.log.Warn("pane not resized", "pane", block, "err", err)
-			}
-		}()
+		go o.settleShare(ctx, p, block)
 	}
-	return block, nil
+}
+
+// settleShare tries again when Rex gave no answer. A refusal is final.
+func (o *opener) settleShare(ctx context.Context, p openPane, block string) {
+	for try := range 4 {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(o.settle << try):
+		}
+		err := o.resize(ctx, p.session, p.beside, block, p.share)
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		if !unanswered(err) || try == 3 {
+			o.log.Warn("pane not resized", "pane", block, "err", err)
+			return
+		}
+	}
+}
+
+// unanswered tells that Rex may have done what it was asked, or not.
+func unanswered(err error) bool {
+	return errors.Is(err, rex.ErrDisconnected) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // resize gives the left one of two panes side by side its share of their width.

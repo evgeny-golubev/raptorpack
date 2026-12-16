@@ -233,3 +233,25 @@ func TestGatherTasksWithOneShell(t *testing.T) {
 		t.Error("the parser lost a task")
 	}
 }
+
+// A pane that closes while ps runs is no reason for the others to go without.
+func TestGatherCancelledProcesses(t *testing.T) {
+	runs := 0
+	s := &sources{processes: func(ctx context.Context, _ int) (map[int]agent.Process, error) {
+		runs++
+		return map[int]agent.Process{1: {}}, ctx.Err()
+	}}
+	closing, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.allProcesses(closing); !errors.Is(err, context.Canceled) {
+		t.Errorf("the pane that closes: %v", err)
+	}
+	for range 2 {
+		if running, err := s.allProcesses(t.Context()); err != nil || len(running) != 1 {
+			t.Errorf("another pane: %v, %v", running, err)
+		}
+	}
+	if runs != 2 {
+		t.Errorf("%d runs", runs)
+	}
+}

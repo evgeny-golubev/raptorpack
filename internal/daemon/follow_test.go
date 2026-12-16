@@ -32,6 +32,7 @@ type followAdapter struct {
 	errs      map[int]error
 	slow      map[int]bool // answer only at the time limit
 	subagents []agent.Subagent
+	failed    error // of Subagents
 	asked     int
 }
 
@@ -54,7 +55,7 @@ func (a *followAdapter) Session(ctx context.Context, p agent.Pane) (*agent.Sessi
 func (a *followAdapter) Subagents(context.Context, *agent.Session, map[string]bool) ([]agent.Subagent, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.subagents, nil
+	return a.subagents, a.failed
 }
 
 func (a *followAdapter) ResumeArgv(*agent.Session) []string { return nil }
@@ -482,6 +483,100 @@ func TestFollowFailures(t *testing.T) {
 		followWait(sourceLimit + time.Second)
 		if got := f.last(); got.Selected != "b" || got.Error != "that took too long" {
 			t.Errorf("the slow one: %q with %q", got.Selected, got.Error)
+		}
+	})
+}
+
+func TestFollowNewSessionWithoutATranscript(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "old")
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(time.Second)
+		f.expect("the first", "a", "› old")
+
+		old := f.adapter.sessions[1]
+		f.adapter.set(func() { delete(f.adapter.sessions, 1) })
+		followWait(5 * pollEvery)
+		f.expect("no answer which session it is", "a", "› old")
+		f.adapter.set(func() { f.adapter.sessions[1] = agent.Session{ID: "new", Title: "New one"} })
+		followWait(2 * pollEvery)
+		f.expect("a new session", "a", "")
+		if got := f.last(); got.Session != "new" || got.Title != "New one" || got.Turn.At != 0 {
+			t.Errorf("got %+v", got.Snapshot)
+		}
+		f.adapter.set(func() { f.adapter.sessions[1] = old })
+		followWait(2 * pollEvery)
+		f.expect("the first one resumed", "a", "› old")
+	})
+}
+
+func TestFollowMissingTranscript(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.adapter.sessions[1] = agent.Session{ID: "s", Transcript: filepath.Join(f.folder, "1.jsonl")}
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(2 * pollEvery)
+		if got := f.last(); got.Error != "" || got.Selected != "a" {
+			t.Errorf("before the first message: %+v", got.Snapshot)
+		}
+		f.write("1.jsonl", followPrompt("hello"))
+		followWait(readIdle)
+		f.expect("with one", "a", "› hello")
+	})
+}
+
+func TestFollowSubagentFailures(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "go")
+		f.adapter.sessions[1] = agent.Session{ID: "s", Transcript: f.adapter.sessions[1].Transcript, State: agent.Working}
+		f.adapter.subagents = []agent.Subagent{{ID: "x", Description: "one"}}
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(time.Second)
+		f.adapter.set(func() { f.adapter.failed = errors.New("state.db: locked") })
+		followWait(pollEvery)
+		if got := f.last(); got.Error != "" {
+			t.Errorf("a single failure shows %q", got.Error)
+		}
+		followWait(pollEvery)
+		if got := f.last(); got.Error != "subagents: state.db: locked" || len(got.Agents) != 1 {
+			t.Errorf("after two: %q with %d subagents", got.Error, len(got.Agents))
+		}
+		f.adapter.set(func() { f.adapter.failed = nil })
+		followWait(pollEvery)
+		if got := f.last(); got.Error != "" {
+			t.Errorf("after it worked again: %q", got.Error)
+		}
+
+		// It crashed before its first line.
+		if !sessiontab.AgentRunning(f.last().Agents[0], time.Now()) {
+			t.Error("a new subagent doesn't run")
+		}
+		followWait(6 * time.Minute)
+		if sessiontab.AgentRunning(f.last().Agents[0], time.Now()) {
+			t.Error("a subagent that never wrote a line runs forever")
+		}
+	})
+}
+
+func TestFollowTooLargeSnapshot(t *testing.T) {
+	old := snapshotLimit
+	t.Cleanup(func() { snapshotLimit = old })
+	snapshotLimit = 1000
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "go")
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(time.Second)
+		f.expect("a small one", "a", "› go")
+		before := len(f.all())
+		for i := range 20 {
+			f.write("1.jsonl", followPrompt(fmt.Sprint(i, strings.Repeat("x", 200))))
+		}
+		followWait(time.Minute)
+		if got := f.last(); got.Error != "this session has too much to show" || got.Selected != "a" || len(f.all()) != before+1 {
+			t.Errorf("%d more snapshots, the last with %q", len(f.all())-before, got.Error)
 		}
 	})
 }
