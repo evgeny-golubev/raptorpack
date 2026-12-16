@@ -107,9 +107,8 @@ func (l agentsLane) row(colour ui.Colour, from, to int64, n int, pulse bool) ui.
 	if cells := n - nameCols - timeCols - 2; cells >= 4 {
 		before, on := cells, 0
 		if l.start != 0 {
-			at := func(t int64) int { return int((t - from) * int64(cells-1) / max(1, to-from)) }
-			before = at(l.start)
-			on = max(before, at(l.stop)) - before + 1
+			before = column(l.start, from, to, cells)
+			on = max(before, column(l.stop, from, to, cells)) - before + 1
 		}
 		rest := func(n int) ui.Row { return dim(strings.Repeat("·", n)) }
 		row = slices.Concat(row, plain(" "), rest(before), styled(strings.Repeat(line, on), bar), rest(cells-before-on))
@@ -127,7 +126,7 @@ func agentsDetail(a *transcript.Agent, colour ui.Colour, n int) []ui.Row {
 	}
 	out := flow([]ui.Row{dim(cmp.Or(a.Type, "agent")), context, dim(fmt.Sprintf("%d steps", a.Steps))}, n)
 	for _, tool := range a.Tools {
-		name, target, found := strings.Cut(tool, " ")
+		name, target, found := strings.Cut(ui.Clean(tool), " ")
 		row := slices.Concat(coloured("  ›", colour), plain(" "+name))
 		if found {
 			row = append(row, dim(" "+target)...)

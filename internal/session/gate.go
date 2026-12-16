@@ -76,8 +76,7 @@ func advisorTimeline(consults []advisorConsult, from, to int64, n int) ui.Row {
 		if c.At == 0 {
 			continue
 		}
-		i := int((c.At - from) * int64(n-1) / max(1, to-from))
-		i = max(0, min(i, n-1))
+		i := column(c.At, from, to, n)
 		// The agent's own consult wins a shared column.
 		if !c.sub {
 			marks[i] = coloured("♦", ui.Purple)

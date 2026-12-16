@@ -106,6 +106,13 @@ func wrap(text string, n int, first, rest ui.Row, style ui.Style, maxRows int) [
 	return out
 }
 
+// column is where t is on a line of n columns between two times. In floats, as a
+// time from a file can be any number, and a product of two would overflow.
+func column(t, from, to int64, n int) int {
+	at := (float64(t) - float64(from)) * float64(n-1) / max(1, float64(to)-float64(from))
+	return int(max(0, min(at, float64(n-1))))
+}
+
 func tokens(n int64) string {
 	switch {
 	case n >= 999500:

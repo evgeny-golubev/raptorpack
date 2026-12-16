@@ -145,7 +145,7 @@ func (s *Snapshot) Fill(session *agent.Session, state *transcript.State) {
 
 	s.Title = cmp.Or(state.Title, session.Title)
 	s.Effort = cmp.Or(state.Effort, session.Effort)
-	s.Model = cmp.Or(session.ModelLabel, ui.ModelName(state.Model))
+	s.Model = ui.ModelName(cmp.Or(session.ModelLabel, state.Model))
 	if s.Effort != "" {
 		s.Model = effortSuffix.ReplaceAllString(s.Model, "")
 	}

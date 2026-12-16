@@ -2,6 +2,8 @@ package session
 
 import (
 	"fmt"
+	"math"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strings"
@@ -148,6 +150,103 @@ func TestTabWithHostileText(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// tabNumbers are setters for every number and time in v.
+func tabNumbers(v reflect.Value) []func(whole int64, real float64) {
+	var all []func(int64, float64)
+	switch v.Kind() {
+	case reflect.Int, reflect.Int64:
+		all = append(all, func(whole int64, _ float64) { v.SetInt(whole) })
+	case reflect.Float64:
+		all = append(all, func(_ int64, real float64) { v.SetFloat(real) })
+	case reflect.Slice:
+		for i := range v.Len() {
+			all = append(all, tabNumbers(v.Index(i))...)
+		}
+	case reflect.Pointer:
+		if !v.IsNil() {
+			all = append(all, tabNumbers(v.Elem())...)
+		}
+	case reflect.Map:
+		for _, key := range v.MapKeys() {
+			all = append(all, func(whole int64, _ float64) { v.SetMapIndex(key, reflect.ValueOf(int(whole))) })
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			all = append(all, tabNumbers(v.Field(i))...)
+		}
+	}
+	return all
+}
+
+// The numbers come from files that an agent wrote, or somebody else.
+func TestTabWithExtremeNumbers(t *testing.T) {
+	values := []struct {
+		whole int64
+		real  float64
+	}{
+		{1, 0.5}, {99_999_999_999, 1e6}, {math.MinInt64 + 1, -1e18}, // only mixed
+		{0, 0}, {-1, -1}, {testNow.AddDate(8000, 0, 0).Unix(), 1e18},
+		{math.MinInt64, -math.MaxFloat64}, {math.MaxInt64, math.MaxFloat64},
+	}
+	draw := func(what string, s Snapshot, widths ...int) {
+		t.Helper()
+		defer func() {
+			if problem := recover(); problem != nil {
+				t.Errorf("%s: %v", what, problem)
+			}
+		}()
+		s = sent(t, s)
+		pane := Pane{Rows: 60, Open: map[string]bool{ShowPrefix + "tests": true, GatePrefix + "file": true}}
+		for _, a := range s.Agents {
+			pane.Open[AgentPrefix+a.ID] = true
+		}
+		for _, e := range s.Log {
+			pane.Open[LogPrefix+fmt.Sprint(e.ID)] = true
+		}
+		for _, cols := range widths {
+			for _, row := range Rows(&s, cols, testNow, pane) {
+				if row.Width() > cols {
+					t.Errorf("%s: %d columns in %d: %q", what, row.Width(), cols, row)
+				}
+			}
+		}
+		if wait := NextRedraw(&s, testNow); wait <= 0 || wait > time.Minute {
+			t.Errorf("%s: draws again after %v", what, wait)
+		}
+	}
+	fresh := func() (Snapshot, []func(int64, float64)) {
+		s := tabFull()
+		s.Members[0].Used, s.Turn.MS = ptr(5.0), nil
+		s.Agents[0].Consults = []transcript.Consult{{At: ago(40), Done: ago(30)}, {At: ago(20)}}
+		return s, tabNumbers(reflect.ValueOf(&s).Elem())
+	}
+	_, numbers := fresh()
+	for i := range numbers {
+		for _, value := range values[3:] {
+			s, numbers := fresh()
+			numbers[i](value.whole, value.real)
+			draw(fmt.Sprintf("number %d is %d or %g", i, value.whole, value.real), s, 45+i%2*38)
+		}
+	}
+	random := rand.New(rand.NewPCG(1, 2))
+	for i := range 20 {
+		s, numbers := fresh()
+		for _, set := range numbers {
+			if value := values[random.IntN(len(values))]; random.IntN(3) > 0 {
+				set(value.whole, value.real)
+			}
+		}
+		if i%2 == 0 {
+			s.Turn.MS = ptr(values[random.IntN(len(values))].whole)
+		}
+		var widths []int
+		for cols := i % 7; cols < 130; cols += 7 {
+			widths = append(widths, cols)
+		}
+		draw(fmt.Sprintf("mix %d", i), s, widths...)
 	}
 }
 

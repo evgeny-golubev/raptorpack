@@ -185,6 +185,11 @@ func TestMainBox(t *testing.T) {
 	has(t, drawMain(Snapshot{}, 60), "Claude · main")
 	has(t, drawMain(Snapshot{}, 30), "▾ Claude · main ○ idle\nNothing from Claude yet.")
 
+	for _, title := range []string{" ", "\x1b[0m\n"} {
+		text = drawMain(Snapshot{Title: title, Branch: "main"}, 60)
+		equal(t, "rows with a blank title", strings.Count(text, "\n"), 3)
+	}
+
 	s = claudeSession()
 	rows := mainBox(&s, view{cols: 60, now: testNow, Pane: Pane{Folded: map[string]bool{"Main": true}, Focus: "Main"}})
 	equal(t, "folded", len(rows), 1)
@@ -292,6 +297,8 @@ func TestFill(t *testing.T) {
 	s = Snapshot{}
 	s.Fill(&agent.Session{ModelLabel: "Neon (High)"}, nil)
 	equal(t, "label without an effort", s.Model, "Neon (High)")
+	s.Fill(&agent.Session{ModelLabel: "gemini-4-neon-high"}, nil)
+	equal(t, "an ID as label, as MEMBERS has it", s.Model, "Gemini 4 Neon")
 	s.Fill(nil, &transcript.State{Seq: 2, Broken: 2})
 	equal(t, "unreadable", s.Error, "its transcript has an unknown format")
 }
@@ -311,7 +318,7 @@ func TestAgentRunning(t *testing.T) {
 }
 
 // fixedFields are the fields with IDs and words that no agent writes.
-var fixedFields = []string{"ID", "Block", "Selected", "Agent", "State", "Verdict", "Family", "Who", "Kind"}
+var fixedFields = []string{"ID", "Block", "Selected", "Session", "Agent", "State", "Verdict", "Family", "Who", "Kind"}
 
 // fillAll puts n items in every list and long text in every string that v holds.
 func fillAll(v reflect.Value, n int, long string) {

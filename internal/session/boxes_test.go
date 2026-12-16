@@ -74,6 +74,11 @@ func TestAgentsBox(t *testing.T) {
 	equal(t, "done", boxesStyle(t, rows, "✓"), ui.Style{Colour: ui.Mint})
 	equal(t, "a tool's target", boxesStyle(t, rows, " /r/a.lua"), ui.Style{Dim: true})
 
+	s.Agents[0].Tools = []string{"\x1b]0;hidden words\aRead /r/b.lua"}
+	text = ui.Plain(agentsBox(&s, boxesOpen(AgentPrefix+"a1")))
+	has(t, text, "› Read /r/b.lua")
+	hasnt(t, text, "words")
+
 	s.Agents = boxesAgents()
 	text = ui.Plain(agentsBox(&s, boxesOpen()))
 	for _, part := range []string{"AGENTS · 1 running", "3 total", "○ 1: Translate", " 1:40 "} {

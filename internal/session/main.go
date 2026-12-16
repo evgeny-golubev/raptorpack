@@ -156,8 +156,8 @@ func agentName(s *Snapshot) string {
 // places are the session's title, branch and worktree.
 func places(s *Snapshot, theme ui.Theme, n int) []ui.Row {
 	var out []ui.Row
-	if s.Title != "" {
-		out = append(out, plain(s.Title))
+	if title := strings.TrimSpace(ui.Clean(s.Title)); title != "" {
+		out = append(out, plain(title))
 	}
 	var branch, worktree ui.Row
 	if s.Branch != "" {

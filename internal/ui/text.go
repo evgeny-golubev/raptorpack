@@ -46,7 +46,7 @@ var (
 func Clean(s string) string {
 	s = escapes.ReplaceAllString(strings.ToValidUTF8(s, "�"), "")
 	return controls.ReplaceAllStringFunc(s, func(run string) string {
-		if strings.ContainsAny(run, "\t\n\v\f\r\u0085  ") {
+		if strings.ContainsAny(run, "\t\n\v\f\r\u0085\u2028\u2029") {
 			return " "
 		}
 		return ""
