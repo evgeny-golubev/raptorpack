@@ -1,0 +1,43 @@
+{
+  "lua": "\"agy: an Antigravity CLI transcript read through its parser\", up to \"asking ends the turn\"",
+  "state": {
+    "model": "gemini-test",
+    "context": 1200,
+    "requests": 2,
+    "claude_ms": 60000,
+    "prompts": [{ "text": "Fix the parser", "at": "2026-11-22T16:40:15Z" }],
+    "responses": [],
+    "turn": {
+      "at": 1795365615,
+      "ms": 60000,
+      "edits": 2,
+      "errors": 1,
+      "order": ["/src/app/new.lua", "/src/app/a.lua"],
+      "files": {
+        "/src/app/new.lua": {
+          "added": 2,
+          "removed": 0,
+          "created": true,
+          "hunks": [{ "oldStart": 0, "oldLines": 0, "newStart": 1, "newLines": 2, "lines": ["+one", "+two"] }]
+        },
+        "/src/app/a.lua": {
+          "added": 1,
+          "removed": 1,
+          "created": false,
+          "hunks": [{ "oldStart": 1, "oldLines": 1, "newStart": 1, "newLines": 1, "lines": ["-old", "+new"] }]
+        }
+      }
+    },
+    "tools": { "7:1": { "name": "AskUserQuestion", "input": { "questions": [{ "question": "Keep the old API?" }] } } },
+    "waiting": { "7:1": true },
+    "tests": [{ "command": "pytest -q", "ok": true }],
+    "failures": [{ "command": "make lint", "error": "exit 2: lint failed" }],
+    "log": [
+      { "at": 1795365615, "who": "main", "text": "› Fix the parser" },
+      { "who": "main", "text": "Write → /src/app/new.lua" },
+      { "who": "main", "text": "Edit → /src/app/a.lua" },
+      { "who": "main", "text": "pytest -q", "kind": "test_ok" },
+      { "who": "main", "text": "✗ make lint", "kind": "error" }
+    ]
+  }
+}

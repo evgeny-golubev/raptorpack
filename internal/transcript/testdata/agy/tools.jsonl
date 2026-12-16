@@ -1,0 +1,9 @@
+{"type":"USER_INPUT","created_at":"2026-11-22T16:40:15Z","status":"DONE","content":"<USER_REQUEST>Update files</USER_REQUEST>"}
+{"type":"CHECKPOINT","created_at":"2026-11-22T16:40:15Z","status":"DONE","content":"compacted"}
+{"type":"PLANNER_RESPONSE","created_at":"2026-11-22T16:40:15Z","status":"DONE","model":"gemini-4-neon-high","input_tokens":200000,"tool_calls":[{"name":"write_file","args":{"Path":"/src/app/new.ts","Content":"a\nb\n"}},{"name":"edit_file","args":{"Path":"/src/app/old.ts","Target":"old1\nold2","Replacement":"new1"}},{"name":"run_command","args":{"CommandLine":"ls"}},{"name":"run_workflow","args":{"Description":"Run vitest","Script":"bunx vitest run"}},{"name":"run_workflow","args":{"Description":"Background build","Script":"vite build"}},{"name":"invoke_subagent","args":{"Role":"Reviewer","TypeName":"self"}}]}
+{"type":"GENERIC","created_at":"2026-11-22T16:40:15Z","status":"DONE","content":"Created file."}
+{"type":"GENERIC","created_at":"2026-11-22T16:40:15Z","status":"DONE","content":"Edited file."}
+{"type":"GENERIC","created_at":"2026-11-22T16:40:15Z","status":"ERROR","content":"no such directory"}
+{"type":"GENERIC","created_at":"2026-11-22T16:40:15Z","status":"DONE","content":"3 passed"}
+{"type":"GENERIC","created_at":"2026-11-22T16:40:15Z","status":"RUNNING","content":"Tool is running as a background task"}
+{"type":"GENERIC","created_at":"2026-11-22T16:40:15Z","status":"DONE","content":"{\"conversationId\": \"sub-1\"}"}

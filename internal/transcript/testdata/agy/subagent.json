@@ -1,0 +1,11 @@
+{
+  "lua": "\"agy subagent transcript parsed\"",
+  "agent": {
+    "steps": 1,
+    "context": 500,
+    "answer": "Looks good",
+    "start": 1795365615,
+    "last": 1795365615,
+    "tools": ["read_file /src/app/a.ts"]
+  }
+}

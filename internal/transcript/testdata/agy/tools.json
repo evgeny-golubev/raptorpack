@@ -1,0 +1,40 @@
+{
+  "lua": "\"CLI edit_file / write_file hunks, model effort, CHECKPOINT, subagents, workflows, and run_command without exit code\"",
+  "state": {
+    "model": "gemini-4-neon-high",
+    "effort": "high",
+    "context": 200000,
+    "requests": 1,
+    "compactions": 1,
+    "turn": {
+      "at": 1795365615,
+      "edits": 2,
+      "errors": 1,
+      "agents": 1,
+      "order": ["/src/app/new.ts", "/src/app/old.ts"],
+      "files": {
+        "/src/app/new.ts": { "added": 2, "removed": 0, "created": true },
+        "/src/app/old.ts": {
+          "added": 1,
+          "removed": 2,
+          "created": false,
+          "hunks": [{ "oldStart": 1, "oldLines": 2, "newStart": 1, "newLines": 1, "lines": ["-old1", "-old2", "+new1"] }]
+        }
+      }
+    },
+    "agy_pending": [],
+    "agy_roles": { "sub-1": "Reviewer" },
+    "tests": [{ "command": "Run vitest", "ok": true }],
+    "failures": [{ "command": "ls", "error": "no such directory" }],
+    "log": [
+      { "who": "main", "text": "› Update files" },
+      { "who": "main", "text": "Compacted context", "kind": "lifecycle" },
+      { "who": "main", "text": "Write → /src/app/new.ts" },
+      { "who": "main", "text": "Edit → /src/app/old.ts" },
+      { "who": "main", "text": "Workflow → Run vitest" },
+      { "who": "main", "text": "Workflow → Background build" },
+      { "who": "agent", "text": "started · Reviewer", "kind": "agent" },
+      { "who": "main", "text": "✗ ls", "kind": "error" }
+    ]
+  }
+}
