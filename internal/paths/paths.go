@@ -58,8 +58,13 @@ func (p Paths) HubExit(id string) string   { return filepath.Join(p.State, "hub"
 func (p Paths) Transcripts(agent string) string { return filepath.Join(p.State, "transcripts", agent) }
 func (p Paths) PluginData(name string) string   { return filepath.Join(p.State, "plugins", name) }
 
+// ClaudeStatusline is in $CLAUDE_CONFIG_DIR when Claude's own folder is moved.
 func (p Paths) ClaudeStatusline() string {
-	return filepath.Join(p.Home, ".claude", "state", "statusline")
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(p.Home, ".claude")
+	}
+	return filepath.Join(dir, "state", "statusline")
 }
 
 func (p Paths) AgyStatusline() string {

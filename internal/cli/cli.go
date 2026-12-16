@@ -32,6 +32,7 @@ func commands() []command {
 func hidden() []command {
 	return []command{
 		{"hook-test", "Give a pane's agent a text through its hooks", runHookTest},
+		{"statusline", "Called by the agents' own status lines", runStatusline},
 	}
 }
 

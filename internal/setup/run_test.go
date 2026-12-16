@@ -22,7 +22,8 @@ const runSettings = `{
       {"hooks": [{"type": "command", "command": "theirs"}]}
     ]
   },
-  "model": "opus"
+  "model": "opus",
+  "statusLine": {"type": "command", "command": "mine"}
 }
 `
 
@@ -148,7 +149,7 @@ func TestRunChoice(t *testing.T) {
 	before := h.snapshot()
 	for _, only := range [][]string{{""}, {"rex-plugin", "nope"}} {
 		_, err = h.setup("", SetupOptions{Yes: true, Only: only})
-		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode")
+		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy")
 		if !errors.Is(err, ErrUnknownItem) {
 			t.Errorf("%q: %v", only, err)
 		}

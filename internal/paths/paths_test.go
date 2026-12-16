@@ -62,3 +62,20 @@ func TestRelativeRaptorpackHome(t *testing.T) {
 		t.Error("a relative RAPTORPACK_HOME was accepted")
 	}
 }
+
+func TestClaudeStatuslineInAMovedFolder(t *testing.T) {
+	testenv.Isolate(t)
+	p, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for config, want := range map[string]string{
+		"/moved":      "/moved/state/statusline",
+		"some/folder": p.Home + "/.claude/state/statusline",
+	} {
+		t.Setenv("CLAUDE_CONFIG_DIR", config)
+		if got := p.ClaudeStatusline(); got != want {
+			t.Errorf("with %q it is %s, want %s", config, got, want)
+		}
+	}
+}

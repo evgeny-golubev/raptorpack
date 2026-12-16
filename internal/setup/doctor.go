@@ -113,7 +113,7 @@ func (r *Report) checkItems(env Env) (installed, pluginInstalled bool) {
 	for _, it := range items {
 		report, there := r.checkItem(env, it)
 		r.Items = append(r.Items, report)
-		installed = installed || there
+		installed = installed || there && strings.HasPrefix(it.ID, "hooks-")
 		pluginInstalled = pluginInstalled || there && it.ID == idRexPlugin
 	}
 	if variable, file := rexConfig(env); pluginInstalled && file != "" {

@@ -526,13 +526,15 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/setup/extras.go`
 - Create: `internal/setup/extras_test.go`
 - Modify: `internal/setup/items.go`
+- Modify: `internal/setup/doctor.go`
+- Modify: `internal/paths/paths.go`
 
-**Depends on:** Task 31
+**Depends on:** none
 
-- [ ] `raptorpack statusline claude|agy`: saves its input where 1.x does, since the crab pond reads it there (`state/statusline/` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and under `~/.gemini/antigravity-cli`), and prints model and context
-- [ ] items `statusline-claude` and `statusline-agy`, only when no status line is set; else `doctor` shows the one line to add to the user's own script
-- [ ] write tests: no status line, an existing one, and a session ID with path characters
-- [ ] run `make check` - must pass
+- [x] `raptorpack statusline claude|agy`: saves its input where 1.x does, since the crab pond reads it there (`state/statusline/` under `$CLAUDE_CONFIG_DIR` or `~/.claude`, and under `~/.gemini/antigravity-cli`), and prints model and context
+- [x] items `statusline-claude` and `statusline-agy`, only when no status line is set; else `doctor` shows the one line to add to the user's own script
+- [x] write tests: no status line, an existing one, and a session ID with path characters
+- [x] run `make check` - must pass
 
 ### Task 33: Pi's state
 
@@ -542,6 +544,8 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/setup/pistatus.go`
 - Create: `internal/setup/pistatus_test.go`
 - Modify: `internal/setup/items.go`
+- Modify: `internal/setup/item.go`
+- Modify: `internal/setup/run.go`
 
 **Depends on:** Task 32
 
