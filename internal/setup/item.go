@@ -72,6 +72,7 @@ type step struct {
 	diff    []string // what of ours comes and goes in a shared file
 	changed bool
 	backup  bool
+	edited  bool // the user changed our part of the file
 }
 
 // State returns the item's state, and the reason unless it's absent or current.
@@ -86,7 +87,7 @@ func (it Item) State() (State, string) {
 		if err != nil {
 			return Unavailable, err.Error()
 		}
-		s, reason, err := judge(f, it.record.Files[c.path].Items[it.ID], c.ours)
+		s, reason, err := it.judge(f, c.ours)
 		if err != nil {
 			return Unavailable, err.Error()
 		}
@@ -245,7 +246,7 @@ func (it Item) step(c change) (step, error) {
 		return step{}, err
 	}
 	rec, recorded := it.record.Files[c.path]
-	was := rec.Items[it.ID]
+	was, installed := rec.Items[it.ID]
 	s := step{change: c, file: f}
 	if c.empty() {
 		err = s.takeOut(rec, was)
@@ -272,7 +273,8 @@ func (it Item) step(c change) (step, error) {
 	if !recorded && c.replacesOurs(f) {
 		return s, nil
 	}
-	state, _, err := judge(f, was, c.ours)
+	state, _, err := it.judge(f, c.ours)
+	s.edited = installed && state == Edited
 	// After a crash, a backup that is listed may not have been made yet.
 	listed := rec.Backup == checksum(f.Data) || state == Absent && rec.Backup != ""
 	if err != nil || recorded && state != Edited && !listed {
@@ -293,13 +295,19 @@ func (it Item) step(c change) (step, error) {
 // judge compares a file with what we recorded and what we want. An empty want
 // only tells whether ours is there, as Outdated. A part that isn't recorded may
 // be another install's, so it is never ours without asking.
-func judge(f File, was, want ours) (State, string, error) {
+func (it Item) judge(f File, want ours) (State, string, error) {
+	was := it.record.Files[f.Path].Items[it.ID]
 	state, reason, err := judgeContent(f, was, want)
-	unfinished := was.Unfinished != "" && state != Absent && (state != Edited || was.Unfinished == checksum(f.Data))
-	if err == nil && unfinished {
-		return Outdated, "has a change that wasn't finished", nil
+	if err != nil || state == Absent || was.Unfinished == "" {
+		return state, reason, err
 	}
-	return state, reason, err
+	if state == Edited && f.Link != "" && f.Link == it.record.Links[f.Path].Target {
+		return Absent, "", nil // the user's own link, still or again
+	}
+	if state == Edited && was.Unfinished != checksum(f.Data) {
+		return state, reason, nil
+	}
+	return Outdated, "has a change that wasn't finished", nil
 }
 
 const notListed = "has content that isn't in installed.json"

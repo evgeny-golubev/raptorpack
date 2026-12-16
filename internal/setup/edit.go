@@ -14,6 +14,7 @@ import (
 
 const (
 	backupSuffix = ".raptorpack-backup"
+	linkSuffix   = ".raptorpack-link" // of a link that is about to replace its file
 	blockBegin   = "raptorpack:begin"
 	blockEnd     = "raptorpack:end"
 )
@@ -113,7 +114,7 @@ func (f File) Write(data []byte, backup bool) (err error) {
 	if err := f.fileUnchanged(); err != nil {
 		return err
 	}
-	return os.Rename(temp, f.Path)
+	return fileRename(temp, f.Path)
 }
 
 // Remove deletes the file.
@@ -121,7 +122,7 @@ func (f File) Remove() error {
 	if err := f.check(); err != nil || !f.Exists {
 		return err
 	}
-	return os.Remove(f.Path)
+	return fileRemove(f.Path)
 }
 
 func (f File) check() error {
@@ -173,7 +174,7 @@ func (f File) fileBackup() error {
 		return err
 	}
 	defer func() { _ = os.Remove(temp) }()
-	return os.Rename(temp, path)
+	return fileRename(temp, path)
 }
 
 // fileCheckLinks reports the first link on the way from home to path. Outside
@@ -229,8 +230,22 @@ func fileWriteTemp(path string, data []byte, mode fs.FileMode) (name string, err
 	return temp.Name(), nil
 }
 
+// crashPoint is called before each change on the disk. Tests stop there.
+var crashPoint = func() {}
+
+func fileRename(from, to string) error {
+	crashPoint()
+	return os.Rename(from, to)
+}
+
+func fileRemove(path string) error {
+	crashPoint()
+	return os.Remove(path)
+}
+
 func fileRemoveDirs(created []string) error {
 	for i := len(created) - 1; i >= 0; i-- {
+		crashPoint()
 		// Not os.Remove: it would also delete a file or link put there since.
 		err := syscall.Rmdir(created[i])
 		// ErrExist is also what a folder that isn't empty gives.

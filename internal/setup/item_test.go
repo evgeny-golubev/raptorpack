@@ -2,7 +2,6 @@ package setup
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -500,36 +499,6 @@ func TestItemRecordIsSavedFirst(t *testing.T) {
 		t.Errorf("apply: %v", err)
 	}
 	h.wantSnapshot(before)
-}
-
-func TestItemCrash(t *testing.T) {
-	for written := range 4 {
-		t.Run(fmt.Sprintf("after %d files", written), func(t *testing.T) {
-			h := newItemHome(t)
-			h.t = t
-			editPut(t, filepath.Join(h.Home, "dot.lua"), "a", 0o644)
-			h.link(filepath.Join(h.Home, "dot.lua"), h.init)
-			editPut(t, h.json, itemJSON, 0o644)
-			before := h.snapshot()
-			it := h.item(h.all("1")...)
-			p, err := it.Plan()
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, s := range p {
-				it.record.begin(it.ID, s)
-			}
-			err = it.record.save()
-			for _, s := range p[:written] {
-				err = errors.Join(err, s.write())
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			h.remove()
-			h.wantSnapshot(before)
-		})
-	}
 }
 
 func TestItemLostBackup(t *testing.T) {

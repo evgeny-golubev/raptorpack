@@ -595,7 +595,10 @@ that one list:
   folders and empty parents we created. It is saved before and after the changes of
   each item. In between it lists the old and the new, and the checksum of the file
   without the change. So after a crash the next `setup` finishes the change, and
-  `uninstall` undoes it, both also with `--yes`. `setup` stops at the first failure.
+  `uninstall` undoes it, both also with `--yes`. Only a file that the user edited,
+  and that the change didn't reach, still counts as edited: without `--yes` both
+  ask again, and with it they leave the item alone and name the file.
+- `setup` stops at the first failure.
 - Only one `setup` or `uninstall` runs at a time. The lock is on the home folder,
   since runs with another `RAPTORPACK_HOME` change the same agents' files.
 - `uninstall` stops the daemon first. It takes our part out of shared files before

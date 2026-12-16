@@ -42,7 +42,9 @@ type ours struct {
 	Prefix  string      `json:",omitempty"`
 	Blocks  []string    `json:",omitempty"`
 	Entries []jsonEntry `json:",omitempty"`
-	// Only while a change is being made: checksum of the file without it.
+	// Only while a change is being made: checksum of the file without it. If the
+	// user edited our part, it is of the file with the change, so that after a
+	// crash the edit isn't taken for ours.
 	Unfinished string `json:",omitempty"`
 }
 
@@ -91,7 +93,7 @@ func loadRecord(path string) (*record, error) {
 
 func (r *record) save() error {
 	if len(r.Files)+len(r.Links)+len(r.Folders) == 0 {
-		if err := os.Remove(r.path); !errors.Is(err, fs.ErrNotExist) {
+		if err := fileRemove(r.path); !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		return nil
@@ -108,7 +110,7 @@ func (r *record) save() error {
 		return err
 	}
 	defer func() { _ = os.Remove(temp) }()
-	return os.Rename(temp, r.path)
+	return fileRename(temp, r.path)
 }
 
 // begin records what s is about to do, beside what is there now.
@@ -146,12 +148,16 @@ func (r *record) begin(id string, s step) {
 			return slices.ContainsFunc(s.parents, func(now jsonParent) bool { return slices.Equal(now.Path, p.Path) })
 		})
 		rec.Parents = slices.Concat(s.parents, old)
+		unfinished := f.Data
+		if s.edited {
+			unfinished = s.after
+		}
 		was = ours{
 			Sums:       slices.Concat(was.Sums, want.Sums),
 			Prefix:     want.Prefix,
 			Blocks:     slices.Concat(was.Blocks, want.Blocks),
 			Entries:    jsonKnown(was.Entries, want.Entries),
-			Unfinished: checksum(f.Data),
+			Unfinished: checksum(unfinished),
 		}
 	}
 	rec.Items[id] = was
@@ -174,7 +180,7 @@ func (r *record) done(id string, s step) error {
 	}
 	delete(r.Files, path)
 	if data := rec.readBackup(path); data != nil && s.after != nil && bytes.Equal(data, s.after) {
-		return os.Remove(path + backupSuffix)
+		return fileRemove(path + backupSuffix)
 	}
 	return nil
 }
@@ -211,7 +217,8 @@ func (r *record) tidy() (linksLeft, err error) {
 }
 
 // putBack replaces the file by the link that was there, unless that would lose
-// something that is only in the file.
+// something that is only in the file. The path is never missing meanwhile:
+// setup would take that for a user without settings.
 func (l link) putBack(path string) error {
 	info, err := os.Lstat(path)
 	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
@@ -231,16 +238,18 @@ func (l link) putBack(path string) error {
 			return fmt.Errorf("%s was a link to %s and now has other content; copy it there and uninstall again",
 				path, l.Target)
 		}
-		if err := os.Remove(path); err != nil {
-			return err
-		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.Symlink(l.Target, path); !errors.Is(err, fs.ErrNotExist) {
+	temp := path + linkSuffix
+	_ = os.Remove(temp) // from a crash
+	if err := os.Symlink(l.Target, temp); errors.Is(err, fs.ErrNotExist) {
+		return nil // its folder is gone too
+	} else if err != nil {
 		return err
 	}
-	return nil // its folder is gone too
+	defer func() { _ = os.Remove(temp) }()
+	return fileRename(temp, path)
 }
 
 // readBackup returns the backup that we made, or nil when it's gone or changed.
