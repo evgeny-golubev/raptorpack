@@ -1,0 +1,11 @@
+╭ AGENTS · 1 running ───────────────────────────────────────────────── 3 total ╮
+│ ● 3: Map the hooks             ···································━━    0:20 │
+│ agent  0 steps                                                               │
+│ ✓ 2: Review the parser         ··································──·    0:42 │
+│ Explore  ctx 12k  2 steps                                                    │
+│   › Read /r/a.lua                                                            │
+│   › TodoWrite                                                                │
+│   All good. The parser keeps half a line until the rest of it comes. The     │
+│   parser keeps half a line until the rest of it comes. The parser keeps ha … │
+│ ○ 1: Translate listings        ────·································    1:40 │
+╰──────────────────────────────────────────────────────────────────────────────╯

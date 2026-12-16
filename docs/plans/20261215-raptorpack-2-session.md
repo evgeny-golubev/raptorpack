@@ -366,10 +366,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 21
 
-- [ ] `agents_box` for the agent's own subagents; external Hub agents follow in stage 4
-- [ ] `processes_box` with the matching of live shells from `M.processes`, `open_box` and `receipt_box`
-- [ ] write golden tests for each box, and tests for matching shells to background tasks
-- [ ] run `make check` - must pass
+- [x] `agents_box` for the agent's own subagents; external Hub agents follow in stage 4
+- [x] `processes_box` with the matching of live shells from `M.processes`, `open_box` and `receipt_box`
+- [x] write golden tests for each box, and tests for matching shells to background tasks
+- [x] run `make check` - must pass
 
 ### Task 24: Session: MEMBERS and LOG
 

@@ -1,0 +1,11 @@
+╭ AGENTS · 1 running ───────── 3 total ╮
+│ ● 3: Map the h ···········━━    0:20 │
+│ agent  0 steps                       │
+│ ✓ 2: Review th ···········─·    0:42 │
+│ Explore  ctx 12k  2 steps            │
+│   › Read /r/a.lua                    │
+│   › TodoWrite                        │
+│   All good. The parser keeps half a  │
+│   line until the rest of it comes. … │
+│ ○ 1: Translate ──···········    1:40 │
+╰──────────────────────────────────────╯

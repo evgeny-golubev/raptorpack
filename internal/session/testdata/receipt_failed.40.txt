@@ -1,0 +1,20 @@
+╭ ✓ last turn 2m37s ───────────────────╮
+│ 1 agent  4 edits  1 error            │
+│ tests 12 ✓9 ✗3  failed commands 12   │
+│ ✗ make step12                        │
+│   exit status 12                     │
+│ ✗ make step11                        │
+│   exit status 11                     │
+│ ✗ make step10                        │
+│   exit status 10                     │
+│ ✗ make step9                         │
+│   exit status 9                      │
+│ ✗ make step8                         │
+│   exit status 8                      │
+│ ✗ make step7                         │
+│   exit status 7                      │
+│ ✗ make step6                         │
+│   exit status 6                      │
+│ ✗ make step5                         │
+│   exit status 5                      │
+╰──────────────────────────────────────╯
