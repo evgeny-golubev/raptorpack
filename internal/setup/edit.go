@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 )
 
 const (
@@ -98,7 +100,7 @@ func (f File) Write(data []byte, backup bool) (err error) {
 			mode = info.Mode().Perm()
 		}
 	}
-	temp, err := fileWriteTemp(f.Path, data, mode)
+	temp, err := files.WriteTemp(f.Path, data, mode)
 	if err != nil {
 		return err
 	}
@@ -172,7 +174,7 @@ func (f File) backUp() error {
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%s is in the way of a backup", path)
 	}
-	temp, err := fileWriteTemp(path, f.Data, f.mode)
+	temp, err := files.WriteTemp(path, f.Data, f.mode)
 	if err != nil {
 		return err
 	}
@@ -211,26 +213,6 @@ func fileCheckLinks(home, path string) error {
 			return firstOutside
 		}
 	}
-}
-
-// fileWriteTemp writes a file beside path, to be renamed to it.
-func fileWriteTemp(path string, data []byte, mode fs.FileMode) (name string, err error) {
-	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return "", err
-	}
-	_, err = temp.Write(data)
-	if err == nil {
-		err = temp.Chmod(mode)
-	}
-	if err == nil {
-		err = temp.Sync()
-	}
-	if err = errors.Join(err, temp.Close()); err != nil {
-		_ = os.Remove(temp.Name())
-		return "", err
-	}
-	return temp.Name(), nil
 }
 
 // crashPoint is called before each change on the disk. Tests stop there.

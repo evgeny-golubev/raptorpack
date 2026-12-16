@@ -12,6 +12,8 @@ import (
 	"syscall"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 )
 
 var errChanged = errors.New("it was changed by another program at the same moment, so nothing was saved. Try again")
@@ -69,29 +71,18 @@ func editOpen(path string) (editFile, error) {
 // write replaces the file, unless it's no longer as f has it: an editor may have
 // saved in the meantime.
 func (f editFile) write(path, data string) error {
-	folder := filepath.Dir(f.target)
-	if err := os.MkdirAll(folder, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(f.target), 0o755); err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(folder, "."+filepath.Base(f.target)+".*.tmp")
+	temp, err := files.WriteTemp(f.target, []byte(data), f.mode)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(temp.Name()) }()
-	_, err = temp.WriteString(data)
-	if err == nil {
-		err = temp.Chmod(f.mode)
-	}
-	if err == nil {
-		err = temp.Sync()
-	}
-	if err = errors.Join(err, temp.Close()); err != nil {
-		return err
-	}
+	defer func() { _ = os.Remove(temp) }()
 	if now, err := editOpen(path); err != nil || now != f {
 		return errors.Join(errChanged, err)
 	}
-	return os.Rename(temp.Name(), f.target)
+	return os.Rename(temp, f.target)
 }
 
 var (

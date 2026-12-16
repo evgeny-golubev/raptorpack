@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 )
 
@@ -123,7 +124,7 @@ func (r *record) save() error {
 	if err := os.MkdirAll(filepath.Dir(r.path), 0o700); err != nil {
 		return err
 	}
-	temp, err := fileWriteTemp(r.path, data, 0o600)
+	temp, err := files.WriteTemp(r.path, data, 0o600)
 	if err != nil {
 		return err
 	}
