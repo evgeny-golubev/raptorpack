@@ -84,6 +84,43 @@ func newFollower(m *model, from *sources, block string, send func(json.RawMessag
 	}
 }
 
+// handleSession adds the Session pane's methods.
+func handleSession(s *server, m *model, from *sources, ui *uiState) {
+	s.handleInOrder(wire.MethodSessionFollow, func(ctx context.Context, c *client, _ json.RawMessage) (any, *wire.Error) {
+		if c.hello.Block == "" {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "only a Rex pane can follow a session"}
+		}
+		if c.follower == nil {
+			f := newFollower(m, from, c.hello.Block, func(data json.RawMessage) { c.sendEvent(wire.EventSessionSnapshot, data) })
+			c.follower = f
+			c.calls.Go(func() { f.run(ctx) })
+		}
+		return wire.Folds{Folded: ui.folded()}, nil
+	})
+	s.handleInOrder(wire.MethodSessionPin, func(_ context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
+		var p wire.SessionPin
+		if json.Unmarshal(params, &p) != nil || c.follower == nil {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a pin needs a pane, after " + wire.MethodSessionFollow}
+		}
+		c.follower.pin(p.Block)
+		return nil, nil
+	})
+	var folding sync.Mutex // so that the last event has the last change
+	s.handle(wire.MethodSessionFold, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.SessionFold
+		if json.Unmarshal(params, &p) != nil || p.Box == "" {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a fold needs its box"}
+		}
+		folding.Lock()
+		defer folding.Unlock()
+		if err := ui.setFolded(p.Box, p.Folded); err != nil {
+			s.log.Warn("fold not saved", "err", err)
+		}
+		s.publish(wire.EventFolds, wire.Folds{Folded: ui.folded()})
+		return nil, nil
+	})
+}
+
 // pin shows this member whichever pane has focus, until it leaves the tab. An
 // empty ID follows the focus again.
 func (f *follower) pin(block string) {
@@ -441,6 +478,9 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	s.Error = m.problem()
 	s.Fill(m.session, state)
 	s.Selected, s.Agent = m.pane.BlockID, agent.Kind(m.pane.Agent)
+	if m.session != nil {
+		s.Session = m.session.ID
+	}
 	if root := cmp.Or(m.git.root, m.folder()); s.Tab == "" && root != "" {
 		s.Tab = filepath.Base(root)
 	}

@@ -58,15 +58,18 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	}
 	defer func() { _ = lock.Close() }()
 
-	cfg, configErr := config.Load(p.Settings())
 	file, err := openLog(p.Log())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	log := slog.New(slog.NewTextHandler(file, &slog.HandlerOptions{Level: cfg.Log.Level.Level}))
-	if configErr != nil {
-		log.Error("settings not used", "err", configErr)
+	level := &slog.LevelVar{}
+	log := slog.New(slog.NewTextHandler(file, &slog.HandlerOptions{Level: level}))
+	current := &settings{path: p.Settings(), log: log, level: level}
+	current.load()
+	ui, err := loadUI(p.UI())
+	if err != nil {
+		log.Warn("folds and open panes forgotten", "err", err)
 	}
 
 	s := newServer(version, log)
@@ -75,13 +78,25 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		return nil, nil
 	})
 
-	m := newModel(version, log, func() { s.publish(wire.EventStatus, nil) })
+	woken := make(chan struct{}, 1)
+	m := newModel(version, log, func() {
+		s.publish(wire.EventStatus, nil)
+		wake(woken)
+	})
 	newInbox().handle(s, m.status)
+	from := newSources(p)
+	handleSession(s, m, from, ui)
+	sidecars, err := newSidecars(m, from, current, ui, p.Home, woken)
+	if err != nil {
+		return err
+	}
+	sidecars.handle(ctx, s)
 
 	listener, err := listen(p.Socket())
 	if err == nil {
 		var following sync.WaitGroup
 		following.Go(func() { m.run(ctx, p.Home) })
+		following.Go(func() { sidecars.run(ctx) })
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)
@@ -95,6 +110,44 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// settings is config.toml. Every change of ours goes through it.
+type settings struct {
+	path  string
+	log   *slog.Logger
+	level *slog.LevelVar
+
+	mu      sync.Mutex
+	current config.Config
+	failure string
+}
+
+// load reads the file again. With an error in it the settings from before stay,
+// or the defaults at the start.
+func (s *settings) load() config.Config {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := config.Load(s.path)
+	failure := ""
+	if err != nil {
+		failure = err.Error()
+	}
+	if failure != "" && failure != s.failure {
+		s.log.Error("settings not used", "err", err)
+	}
+	s.failure = failure
+	if err == nil || s.current == (config.Config{}) {
+		s.current = next
+		s.level.Set(next.Log.Level.Level)
+	}
+	return s.current
+}
+
+func (s *settings) setAutoShow(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return config.Set(s.path, "sidecar.auto_show", on)
 }
 
 // Stop stops the running daemon, of any version, and waits until it has ended.

@@ -25,7 +25,8 @@ type Snapshot struct {
 	Members  []Member `json:"members,omitempty"`
 	Selected string   `json:"selected,omitempty"` // the block ID of the member that the rest is about
 
-	Agent   agent.Kind `json:"agent,omitempty"`   // empty without an agent
+	Agent   agent.Kind `json:"agent,omitempty"` // empty without an agent
+	Session string     `json:"session_id,omitempty"`
 	Error   string     `json:"error,omitempty"`   // why the agent's files can't be read
 	Reading *int       `json:"reading,omitempty"` // percent, while a long transcript is first read
 

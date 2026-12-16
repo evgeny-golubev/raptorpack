@@ -1,0 +1,389 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"maps"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+const (
+	sidecarLabel = "Sidecar: "
+	sidecarEvery = 2 * time.Second // for changed settings, and an agent's pane that became a float
+	sidecarTries = 2               // to open one in a tab
+)
+
+// sidecars opens one Session pane in each tab with an agent, and closes it with
+// the tab's last one. Only panes that ui.json lists are ever closed or resized,
+// since 1.x and other daemons use the same label.
+type sidecars struct {
+	model    *model
+	from     *sources
+	settings *settings
+	ui       *uiState
+	opener   *opener
+	log      *slog.Logger
+	home     string
+	every    time.Duration
+	woken    chan struct{}
+
+	mu       sync.Mutex // held for a whole update or toggle
+	instance string     // Rex's
+	width    int
+	tries    map[string]int    // by tab with an agent; none are left once it's decided
+	failures map[string]string // logged ones, by what failed
+}
+
+// sidecarTab is a tab as Rex has it now.
+type sidecarTab struct {
+	session string
+	window  rex.Window
+	agents  []wire.AgentPane // those that a sidecar is for
+}
+
+type sidecarLayout struct {
+	tabs     map[string]sidecarTab
+	panes    map[string]bool
+	sessions map[string]bool // those that could be read
+	complete bool
+}
+
+// newSidecars gets the channel that is also woken when the model's status
+// changes, as the model wakes its watchers before that.
+func newSidecars(m *model, from *sources, current *settings, ui *uiState, home string, woken chan struct{}) (*sidecars, error) {
+	o, err := newOpener(nil, m.log, ui)
+	if err != nil {
+		return nil, err
+	}
+	return &sidecars{
+		model: m, from: from, settings: current, ui: ui, opener: o, log: m.log, home: home,
+		every: sidecarEvery, woken: woken, failures: map[string]string{},
+	}, nil
+}
+
+// handle adds the sidecar's methods. ctx is the daemon's: what a toggle began
+// goes on when its client leaves.
+func (s *sidecars) handle(ctx context.Context, to *server) {
+	to.handle(wire.MethodSidecarToggle, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.SidecarToggle
+		if json.Unmarshal(params, &p) != nil || p == (wire.SidecarToggle{}) {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a tab, a pane or a session is needed"}
+		}
+		shown, failed := s.toggle(ctx, p)
+		if failed != nil {
+			return nil, failed
+		}
+		return wire.SidecarShown{Shown: shown}, nil
+	})
+	to.handle(wire.MethodSidecarAutoShow, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.SidecarAutoShow
+		if len(params) > 0 && json.Unmarshal(params, &p) != nil {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "on must be true or false"}
+		}
+		if p.On != nil {
+			if err := s.settings.setAutoShow(*p.On); err != nil {
+				return nil, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
+			}
+		}
+		on := s.settings.load().Sidecar.AutoShow
+		return wire.SidecarAutoShow{On: &on}, nil
+	})
+}
+
+func (s *sidecars) run(ctx context.Context) {
+	defer s.model.watch(s.woken)()
+	for ctx.Err() == nil {
+		s.update(ctx)
+		select {
+		case <-ctx.Done():
+		case <-s.woken:
+		case <-time.After(s.every):
+		}
+	}
+}
+
+// ready gives the model's agents and our sidecars, unless Rex isn't connected.
+func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
+	now := s.model.status()
+	if !now.Rex.Connected {
+		return nil, nil, false
+	}
+	if s.opener.rex == nil {
+		// Set once, before the first status that is connected.
+		s.opener.rex = s.model.rex
+	}
+	if s.instance != now.Rex.InstanceID || s.tries == nil {
+		s.instance, s.tries = now.Rex.InstanceID, map[string]int{}
+	}
+	ours := s.ui.panes(s.instance)
+	maps.DeleteFunc(ours, func(_ string, p uiPane) bool { return !strings.HasPrefix(p.Label, sidecarLabel) })
+	return now.Agents, ours, true
+}
+
+// look asks Rex itself, since the model may be behind and doesn't tell splits
+// from floats.
+func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[string]uiPane) sidecarLayout {
+	byPane, sessions := map[string]wire.AgentPane{}, map[string]bool{}
+	for _, a := range agents {
+		byPane[a.BlockID], sessions[a.SessionID] = a, true
+	}
+	for _, p := range ours {
+		sessions[p.Session] = true
+	}
+	l := sidecarLayout{
+		tabs: map[string]sidecarTab{}, panes: map[string]bool{}, sessions: map[string]bool{}, complete: true,
+	}
+	for id := range sessions {
+		var view rex.View
+		err := s.opener.call(ctx, "session.view", map[string]any{"session_id": id}, &view)
+		if sidecarRefused(err, rex.CodeSessionNotFound) {
+			err = nil
+		}
+		s.note("read session "+id, err)
+		if err != nil {
+			l.complete = false
+			continue
+		}
+		l.sessions[id] = true
+		for _, w := range view.Windows {
+			tab := sidecarTab{session: id, window: w}
+			for _, layer := range w.Layers {
+				for _, b := range layer.Blocks {
+					l.panes[b.BlockID] = true
+					a, found := byPane[b.BlockID]
+					if found && layer.Kind == rex.LayerTiled && !agent.IsHub(b.Label) && !helperPane(b.Label) {
+						tab.agents = append(tab.agents, a)
+					}
+				}
+			}
+			l.tabs[w.WindowID] = tab
+		}
+	}
+	return l
+}
+
+func sidecarRefused(err error, codes ...string) bool {
+	refusal, ok := errors.AsType[*rex.Error](err)
+	return ok && slices.Contains(codes, refusal.Code)
+}
+
+// note logs a failure once, as most things are tried again.
+func (s *sidecars) note(what string, err error) {
+	switch {
+	case err == nil:
+		delete(s.failures, what)
+	case errors.Is(err, rex.ErrDisconnected) || errors.Is(err, context.Canceled):
+	case s.failures[what] != err.Error():
+		s.failures[what] = err.Error()
+		s.log.Warn("sidecar", "failed", what, "err", err)
+	}
+}
+
+func (s *sidecars) update(ctx context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current := s.settings.load().Sidecar
+	agents, ours, ok := s.ready()
+	if !ok {
+		return
+	}
+	l := s.look(ctx, agents, ours)
+	inUse := func(tab string) bool { return len(l.tabs[tab].agents) > 0 }
+
+	open := map[string]string{} // our panes by tab
+	for block, p := range ours {
+		switch {
+		case !l.sessions[p.Session]:
+		case !inUse(p.Tab):
+			s.note("close "+block, s.close(ctx, p.Session, block))
+		case l.panes[block]:
+			open[p.Tab] = block
+			s.setClosed(p.Tab, false)
+		case !s.ui.sidecarClosed(s.instance, p.Tab):
+			// Its record stays, since Rex can bring back a pane that a person closed.
+			s.log.Info("sidecar closed in its tab", "pane", block)
+			s.setClosed(p.Tab, true)
+		}
+	}
+	if l.complete {
+		for _, tab := range s.ui.closedSidecars(s.instance) {
+			if !inUse(tab) {
+				s.setClosed(tab, false)
+			}
+		}
+		maps.DeleteFunc(s.tries, func(tab string, _ int) bool { return !inUse(tab) })
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(l.tabs)) {
+		if !inUse(id) || s.tries[id] == sidecarTries {
+			continue
+		}
+		// This is the tab's one chance, so a setting turned on later or a program
+		// that fails at once opens nothing.
+		if open[id] != "" || !current.AutoShow || s.ui.sidecarClosed(s.instance, id) {
+			s.tries[id] = sidecarTries
+			continue
+		}
+		err := s.open(ctx, id, l.tabs[id], int(current.Width))
+		s.note("open in "+id, err)
+		if sidecarRefused(err, rex.CodeNotFound) || errors.Is(err, rex.ErrDisconnected) {
+			s.tries[id]++ // another pane that opened at once can have replaced the anchor
+		} else {
+			s.tries[id] = sidecarTries
+		}
+	}
+	s.resize(ctx, l, open, int(current.Width))
+}
+
+// resize follows a changed setting. Until then a width that the user dragged stays.
+func (s *sidecars) resize(ctx context.Context, l sidecarLayout, open map[string]string, width int) {
+	if s.width != 0 && s.width != width {
+		for id, block := range open {
+			tab := l.tabs[id]
+			if left := sidecarNeighbour(tab.window, block); left != "" {
+				s.note("resize "+block, s.opener.resize(ctx, tab.session, left, block, sidecarShare(width)))
+			}
+		}
+	}
+	s.width = width
+}
+
+// sidecarShare is what the sidecar leaves to the panes on its left.
+func sidecarShare(width int) float64 { return float64(100-width) / 100 }
+
+// sidecarNeighbour is a pane on the left of the split whose right side is pane
+// alone, or empty when the user has arranged them in another way.
+func sidecarNeighbour(w rex.Window, pane string) string {
+	var find func(*rex.Layout) string
+	find = func(n *rex.Layout) string {
+		if n == nil || n.Split == nil {
+			return ""
+		}
+		if n.Split.Direction == rex.SplitHorizontal && n.Split.After != nil && n.Split.After.BlockID == pane {
+			left := n.Split.Before
+			for left != nil && left.Split != nil {
+				left = left.Split.Before
+			}
+			if left != nil {
+				return left.BlockID
+			}
+		}
+		return cmp.Or(find(n.Split.Before), find(n.Split.After))
+	}
+	for _, l := range w.Layers {
+		if left := find(l.Layout); l.Kind == rex.LayerTiled && left != "" {
+			return left
+		}
+	}
+	return ""
+}
+
+func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width int) error {
+	anchor := tab.window.Top()
+	if anchor == "" { // the opener would make it a float
+		return errors.New("the tab has no layout")
+	}
+	beside := tab.agents[0]
+	for _, a := range tab.agents {
+		if a.BlockID == tab.window.FocusedBlockID {
+			beside = a
+		}
+	}
+	folder := beside.Folder
+	if !filepath.IsAbs(folder) {
+		folder = s.home
+	}
+	limited, cancel := context.WithTimeout(ctx, sourceLimit)
+	root := s.from.gitState(limited, gitState{}, folder).root
+	cancel()
+	name := tab.window.Label
+	if name == "" || unnamedTab.MatchString(name) {
+		name = filepath.Base(root)
+	}
+	_, err := s.opener.open(ctx, openPane{
+		instance: s.instance, session: tab.session, tab: id, label: sidecarLabel + name, folder: root,
+		args: []string{"pane", "session"}, anchor: anchor, beside: beside.BlockID, share: sidecarShare(width),
+	})
+	if err == nil {
+		s.setClosed(id, false)
+	}
+	return err
+}
+
+// close is only for a pane that ui.json lists. It also ends one that Rex keeps
+// for an undo.
+func (s *sidecars) close(ctx context.Context, session, block string) error {
+	err := s.opener.call(ctx, "block.close", map[string]any{"session_id": session, "block_id": block}, nil)
+	if err != nil && !sidecarRefused(err, rex.CodeNotFound, rex.CodeSessionNotFound) {
+		return err
+	}
+	s.note("save ui.json", s.ui.removePane(s.instance, block))
+	return nil
+}
+
+func (s *sidecars) setClosed(tab string, closed bool) {
+	s.note("save ui.json", s.ui.setSidecarClosed(s.instance, tab, closed))
+}
+
+// closedSidecars are the tabs where the user closed it.
+func (u *uiState) closedSidecars(instance string) []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.data.Instance != instance {
+		return nil
+	}
+	return slices.Clone(u.data.Closed)
+}
+
+// toggle tells whether the tab has a sidecar now.
+func (s *sidecars) toggle(ctx context.Context, p wire.SidecarToggle) (bool, *wire.Error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	agents, ours, ok := s.ready()
+	if !ok {
+		return false, &wire.Error{Code: wire.CodeNoAgent, Message: "the daemon isn't connected to Rex"}
+	}
+	id := cmp.Or(p.Tab, s.model.tab(p.Block).id)
+	for _, a := range agents {
+		if id == "" && a.SessionID == p.Session && s.model.tab(a.BlockID).active {
+			id = a.TabID
+		}
+	}
+	l := s.look(ctx, agents, ours)
+	tab, found := l.tabs[id]
+	if !found && !l.complete {
+		return false, &wire.Error{Code: wire.CodeFailed, Message: "Rex didn't show its tabs, try again"}
+	}
+	if len(tab.agents) == 0 {
+		return false, &wire.Error{Code: wire.CodeNoAgent, Message: "no agent runs in a split of this tab"}
+	}
+
+	shown := false
+	for block, pane := range ours {
+		if pane.Tab != id {
+			continue
+		}
+		if err := s.close(ctx, pane.Session, block); err != nil {
+			return false, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
+		}
+		shown = shown || l.panes[block]
+	}
+	if shown {
+		s.setClosed(id, true)
+	} else if err := s.open(ctx, id, tab, int(s.settings.load().Sidecar.Width)); err != nil {
+		return false, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
+	}
+	s.tries[id] = sidecarTries
+	return !shown, nil
+}

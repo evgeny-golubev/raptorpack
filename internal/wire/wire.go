@@ -44,10 +44,38 @@ const (
 	MethodHookTest = "hook_test"
 )
 
+const (
+	// MethodSidecarToggle takes a SidecarToggle and gives a SidecarShown. It
+	// opens or closes the tab's sidecar, and fails with CodeNoAgent in a tab
+	// without an agent in a split.
+	MethodSidecarToggle = "sidecar_toggle"
+	// MethodSidecarAutoShow takes a SidecarAutoShow, saves it, and gives the
+	// setting as it is then. Open sidecars stay, and a tab that has an agent gets
+	// none.
+	MethodSidecarAutoShow = "sidecar_auto_show"
+)
+
+// The Session calls of a pane. The first two belong to the pane in Hello.Block
+// and to this connection.
+const (
+	// MethodSessionFollow gives the saved Folds. From then on EventSessionSnapshot
+	// brings a session.Snapshot after each change, to this client only and
+	// without a subscription.
+	MethodSessionFollow  = "session_follow"
+	EventSessionSnapshot = "session_snapshot"
+	// MethodSessionPin takes a SessionPin, after MethodSessionFollow.
+	MethodSessionPin = "session_pin"
+	// MethodSessionFold takes a SessionFold and saves it. EventFolds brings every
+	// subscriber the new Folds, which all panes share.
+	MethodSessionFold = "session_fold"
+	EventFolds        = "folds_changed"
+)
+
 // Codes of an Error.
 const (
 	CodeBadParams = "bad_params"
 	CodeNoAgent   = "no_agent"
+	CodeFailed    = "failed" // the message says why
 )
 
 var (
@@ -142,6 +170,38 @@ type HookConfirm struct {
 type HookTest struct {
 	Block string `json:"block"`
 	Text  string `json:"text"`
+}
+
+// SidecarToggle names a tab: by its ID, else by a pane in it, else as the one
+// that the session shows. A pane that Rex no longer has counts as left out.
+type SidecarToggle struct {
+	Tab     string `json:"tab_id,omitempty"`
+	Block   string `json:"block_id,omitempty"`
+	Session string `json:"session_id,omitempty"`
+}
+
+type SidecarShown struct {
+	Shown bool `json:"shown"`
+}
+
+type SidecarAutoShow struct {
+	On *bool `json:"on,omitempty"` // nil only asks
+}
+
+// SessionPin shows one member of the tab whichever pane has focus, until it
+// leaves the tab. An empty Block follows the focus again.
+type SessionPin struct {
+	Block string `json:"block"`
+}
+
+type SessionFold struct {
+	Box    string `json:"box"` // a ui.Box's Name
+	Folded bool   `json:"folded"`
+}
+
+// Folds are the names of the folded boxes.
+type Folds struct {
+	Folded []string `json:"folded"`
 }
 
 // Error is the daemon's answer to a request that failed.

@@ -21,10 +21,15 @@ const (
 // and ctx ends when the client leaves or the daemon stops.
 type handler func(ctx context.Context, hello wire.Hello, params json.RawMessage) (any, *wire.Error)
 
+// orderedHandler answers a request about the connection itself before the next
+// one is read, so it must not block. ctx ends as for a handler.
+type orderedHandler func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error)
+
 type server struct {
 	version  string
 	log      *slog.Logger
 	handlers map[string]handler
+	ordered  map[string]orderedHandler
 
 	mu          sync.Mutex
 	subscribers map[string]map[*client]bool
@@ -35,12 +40,15 @@ func newServer(version string, log *slog.Logger) *server {
 		version:     version,
 		log:         log,
 		handlers:    map[string]handler{},
+		ordered:     map[string]orderedHandler{},
 		subscribers: map[string]map[*client]bool{},
 	}
 }
 
 // handle adds a method. All of them are added before serve.
 func (s *server) handle(method string, h handler) { s.handlers[method] = h }
+
+func (s *server) handleInOrder(method string, h orderedHandler) { s.ordered[method] = h }
 
 // publish sends an event to its subscribers and never waits for them.
 func (s *server) publish(event string, data any) {
@@ -138,7 +146,6 @@ func (s *server) serveClient(ctx context.Context, conn net.Conn) {
 	finished, written := make(chan struct{}), make(chan struct{})
 	go func() { c.write(finished); close(written) }()
 
-	var calls sync.WaitGroup
 	for {
 		m, err := reader.Read()
 		if err != nil {
@@ -149,26 +156,32 @@ func (s *server) serveClient(ctx context.Context, conn net.Conn) {
 		case m.Method == wire.MethodSubscribe:
 			// Not in a goroutine, so the client's next call already has it.
 			c.sendMessage(wire.Message{ID: m.ID, Error: s.subscribe(c, m.Params)})
+		case s.ordered[m.Method] != nil:
+			result, failed := s.ordered[m.Method](ctx, c, m.Params)
+			c.sendMessage(answerTo(m, result, failed))
 		default:
-			calls.Go(func() { c.sendMessage(s.call(ctx, c.hello, m)) })
+			c.calls.Go(func() { c.sendMessage(s.call(ctx, c.hello, m)) })
 		}
 	}
 	cancel()
 	s.unsubscribe(c)
-	calls.Wait()
+	c.calls.Wait()
 	_ = conn.SetWriteDeadline(time.Now().Add(flushTimeout))
 	close(finished)
 	<-written
 }
 
 func (s *server) call(ctx context.Context, hello wire.Hello, m wire.Message) wire.Message {
-	answer := wire.Message{ID: m.ID}
 	h := s.handlers[m.Method]
 	if h == nil {
-		answer.Error = &wire.Error{Code: "unknown_method", Message: "the daemon doesn't know " + m.Method}
-		return answer
+		return answerTo(m, nil, &wire.Error{Code: "unknown_method", Message: "the daemon doesn't know " + m.Method})
 	}
 	result, failed := h(ctx, hello, m.Params)
+	return answerTo(m, result, failed)
+}
+
+func answerTo(m wire.Message, result any, failed *wire.Error) wire.Message {
+	answer := wire.Message{ID: m.ID}
 	if failed != nil {
 		answer.Error = failed
 		return answer
@@ -188,6 +201,19 @@ type client struct {
 	log   *slog.Logger
 	queue chan []byte
 	drop  sync.Once
+	calls sync.WaitGroup // all that runs for it
+
+	follower *follower // only for ordered handlers
+}
+
+// sendEvent sends an event to this client alone.
+func (c *client) sendEvent(event string, data json.RawMessage) {
+	line, err := wire.Encode(wire.Message{Event: event, Data: data})
+	if err != nil {
+		c.log.Error("event not sent", "event", event, "err", err)
+		return
+	}
+	c.send(line)
 }
 
 func (c *client) sendMessage(m wire.Message) {

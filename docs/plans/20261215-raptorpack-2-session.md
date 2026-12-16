@@ -475,12 +475,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 26, Task 27, Task 28, Task 36
 
-- [ ] settings `sidecar.auto_show` and `sidecar.width` (30); `config.toml` is read again when it changes
-- [ ] open, label, resize and close one pane per tab, with the rules of `rex-sidecar/watcher.lua`: focus stays, a pane the user closed stays closed, floats and Hub agents open none, two agents share one
-- [ ] a restarted daemon knows its own panes and the sidecars the user closed from `ui.json`; `Sidecar: ` panes that aren't in it are left alone
-- [ ] daemon methods for toggle and auto-show, which saves with `config.Set`; folds are saved too
-- [ ] write tests with the fake Rex server for each rule, a restart after the user closed a sidecar, and two daemons with their own `RAPTORPACK_HOME` on one server
-- [ ] run `make check` - must pass
+- [x] settings `sidecar.auto_show` and `sidecar.width` (30); `config.toml` is read again when it changes
+- [x] open, label, resize and close one pane per tab, with the rules of `rex-sidecar/watcher.lua`: focus stays, a pane the user closed stays closed, floats and Hub agents open none, two agents share one
+- [x] a restarted daemon knows its own panes and the sidecars the user closed from `ui.json`; `Sidecar: ` panes that aren't in it are left alone
+- [x] daemon methods for toggle and auto-show, which saves with `config.Set`; folds are saved too
+- [x] write tests with the fake Rex server for each rule, a restart after the user closed a sidecar, and two daemons with their own `RAPTORPACK_HOME` on one server
+- [x] run `make check` - must pass
 
 ### Task 30: The Session pane
 
