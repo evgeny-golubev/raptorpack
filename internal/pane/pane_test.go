@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -292,7 +293,10 @@ type fakeDaemon struct {
 	listener net.Listener
 	calls    chan string // a method and its params
 	conns    chan net.Conn
-	results  map[string]string
+
+	mu      sync.Mutex
+	results map[string]string
+	mute    string // a method whose next call gets no answer
 }
 
 func startFake(t *testing.T, version string, results map[string]string) *fakeDaemon {
@@ -301,7 +305,9 @@ func startFake(t *testing.T, version string, results map[string]string) *fakeDae
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &fakeDaemon{t, listener, make(chan string, 100), make(chan net.Conn, 10), results}
+	d := &fakeDaemon{
+		t: t, listener: listener, calls: make(chan string, 100), conns: make(chan net.Conn, 10), results: results,
+	}
 	t.Cleanup(func() { _ = listener.Close() })
 	go func() {
 		for {
@@ -329,8 +335,22 @@ func (d *fakeDaemon) serve(conn net.Conn, version string) {
 			return
 		}
 		d.calls <- strings.TrimSpace(m.Method + " " + string(m.Params))
-		send(conn, wire.Message{ID: m.ID, Result: json.RawMessage(d.results[m.Method])})
+		d.mu.Lock()
+		result, mute := d.results[m.Method], d.mute == m.Method
+		if mute {
+			d.mute = ""
+		}
+		d.mu.Unlock()
+		if !mute {
+			send(conn, wire.Message{ID: m.ID, Result: json.RawMessage(result)})
+		}
 	}
+}
+
+func (d *fakeDaemon) set(change func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	change()
 }
 
 func send(conn net.Conn, m wire.Message) {

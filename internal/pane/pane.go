@@ -2,6 +2,7 @@
 package pane
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,8 +20,9 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
+var callTimeout = 5 * time.Second // shorter in a test
+
 const (
-	callTimeout = 5 * time.Second
 	// A timer stands still while the Mac sleeps, so none is set for longer.
 	maxWait    = 5 * time.Second
 	wheelRows  = 3
@@ -126,7 +128,8 @@ type pane struct {
 	scroll        int      // rows above the first one shown
 	drawn         []ui.Row // all rows, without padding
 	picture       string
-	notice        string // at the bottom
+	notice        string // at the bottom: no connection, or an error until the next key or click
+	noRex         string // there without a notice
 	due           time.Time
 
 	client  *wire.Client // nil without a connection
@@ -150,7 +153,7 @@ func (p *pane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		p.due = time.Time{}
 	case connectedMsg:
-		p.client, p.notice = msg.client, ""
+		p.client, p.notice, p.noRex = msg.client, "", ""
 		p.content.connected(p)
 	case lostMsg:
 		p.client, p.calls, p.calling = nil, nil, false
@@ -167,6 +170,7 @@ func (p *pane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+c" {
 			return p, tea.Quit
 		}
+		p.noticeSeen()
 		p.key(msg.String())
 	case tea.MouseWheelMsg:
 		switch msg.Button {
@@ -176,7 +180,9 @@ func (p *pane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.scroll += wheelRows
 		}
 	case tea.MouseClickMsg:
-		if id := p.at(msg.X, msg.Y); id != "" && msg.Button == tea.MouseLeft {
+		id := p.at(msg.X, msg.Y)
+		p.noticeSeen()
+		if id != "" && msg.Button == tea.MouseLeft {
 			p.content.click(p, id)
 		}
 	default:
@@ -193,6 +199,12 @@ func lostNotice(err error) string {
 		return "No raptorpack daemon, reconnecting…"
 	}
 	return "Reconnecting to the daemon: " + err.Error()
+}
+
+func (p *pane) noticeSeen() {
+	if p.client != nil {
+		p.notice = ""
+	}
 }
 
 func (p *pane) key(key string) {
@@ -259,10 +271,11 @@ func (p *pane) decode(data json.RawMessage, into any) bool {
 func (p *pane) cols() int { return max(1, p.width-1) }
 
 func (p *pane) noticeLines() []string {
-	if p.notice == "" {
+	notice := cmp.Or(p.notice, p.noRex)
+	if notice == "" {
 		return nil
 	}
-	lines := strings.Split(ansi.Wrap(ui.Clean(p.notice), p.cols(), ""), "\n")
+	lines := strings.Split(ansi.Wrap(ui.Clean(notice), p.cols(), ""), "\n")
 	return lines[:min(len(lines), noticeRows, max(0, p.height-1))]
 }
 

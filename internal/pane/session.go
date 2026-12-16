@@ -134,9 +134,9 @@ func (t *sessionTab) askStatus(p *pane) {
 		if !p.decode(result, &status) {
 			return
 		}
-		p.notice = ""
+		p.noRex = ""
 		if !status.Rex.Connected {
-			p.notice = strings.TrimSuffix("Not connected to Rex: "+status.Rex.Error, ": ")
+			p.noRex = strings.TrimSuffix("Not connected to Rex: "+status.Rex.Error, ": ")
 		}
 	})
 }

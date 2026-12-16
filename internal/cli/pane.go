@@ -44,6 +44,8 @@ func drawSession(stdin io.Reader, stdout io.Writer) error {
 	return pane.Session(ctx, pane.Options{Socket: p.Socket(), Version: version, Block: block, Input: in, Output: out})
 }
 
+var runDaemonProgram = wire.Start // replaced in tests, where the binary is the test
+
 // startDaemon starts the daemon when none runs. Whatever else is wrong with it
 // shows at the next connection.
 func startDaemon(ctx context.Context, socket string) error {
@@ -58,5 +60,5 @@ func startDaemon(ctx context.Context, socket string) error {
 	if err != nil {
 		return err
 	}
-	return wire.Start(ctx, binary, socket)
+	return runDaemonProgram(ctx, binary, socket)
 }

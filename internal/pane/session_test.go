@@ -327,7 +327,56 @@ func TestHiddenTab(t *testing.T) {
 	wait("connected while hidden", maxWait, maxWait)
 }
 
-const rexUp = `{"version":"1","rex":{"connected":true},"agents":[]}`
+const (
+	rexUp   = `{"version":"1","rex":{"connected":true},"agents":[]}`
+	rexDown = `{"version":"1","rex":{"connected":false,"error":"refused"},"agents":[]}`
+)
+
+func TestRexComesAndGoes(t *testing.T) {
+	testenv.Isolate(t)
+	fake := startFake(t, "1", map[string]string{wire.MethodSessionFollow: `{"folded":null}`, wire.MethodStatus: rexUp})
+	d := drive(t, newSessionTab(), wire.EventFolds)
+	conn := <-fake.conns
+	d.untilTrue("connected", func() bool { return d.p.client != nil })
+	d.idle()
+	status := func(result string) {
+		t.Helper()
+		fake.set(func() { fake.results[wire.MethodStatus] = result })
+		send(conn, wire.Message{Event: wire.EventStatus})
+	}
+	status(rexDown)
+	d.until("Not connected to Rex: refused")
+
+	// Another error goes first, and a status doesn't take it away.
+	refuse := func() {
+		d.p.Update(answerMsg{client: d.p.client, err: &wire.Error{Code: wire.CodeFailed, Message: "no"}})
+		has(t, d.p, "The daemon says: no")
+	}
+	refuse()
+	keys(d.p, "j")
+	has(t, d.p, "Not connected to Rex: refused")
+	refuse()
+	status(rexUp)
+	d.untilTrue("the status", func() bool { return d.p.noRex == "" })
+	has(t, d.p, "The daemon says: no")
+	press(d.p, 1, 1)
+	hasnt(t, d.p, "The daemon says")
+}
+
+func TestDaemonThatDoesntAnswer(t *testing.T) {
+	testenv.Isolate(t)
+	old := callTimeout
+	t.Cleanup(func() { callTimeout = old })
+	callTimeout = 200 * time.Millisecond
+	fake := startFake(t, "1", map[string]string{wire.MethodSessionFollow: `{"folded":["Gate"]}`, wire.MethodStatus: rexUp})
+	fake.set(func() { fake.mute = wire.MethodSessionFollow })
+	tab := newSessionTab()
+	d := drive(t, tab, wire.EventFolds)
+	d.untilTrue("the folds", func() bool { return tab.state.Folded["Gate"] })
+	if len(fake.conns) != 2 {
+		t.Errorf("%d connections", len(fake.conns))
+	}
+}
 
 func TestSessionConnection(t *testing.T) {
 	testenv.Isolate(t)
