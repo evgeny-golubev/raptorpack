@@ -71,15 +71,17 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Files:**
 - Create: `internal/transcript/state.go`
 - Create: `internal/transcript/state_test.go`
+- Create: `internal/transcript/activity.go`
+- Create: `internal/transcript/activity_test.go`
 
 **Depends on:** Task 2
 
-- [ ] `State` with what `M.new_state` holds: prompts, turns, gate, tools, tasks, tests, failures, log, hunks; and the functions that change it
-- [ ] `Parser` interface
-- [ ] commands and errors are masked when they go into `State`, not when they are drawn, since the daemon sends them to panes
-- [ ] background tasks that only poll Hub are marked, for `rex do hub_*`, `raptorpack hub …`, `ask --wait` and `wait`, or they'd show twice
-- [ ] write tests for state changes with the cases in `rex-sidecar/test.lua`
-- [ ] run `make check` - must pass
+- [x] `State` with what `M.new_state` holds: prompts, turns, gate, tools, tasks, tests, failures, log, hunks; and the functions that change it
+- [x] `Parser` interface
+- [x] commands and errors are masked when they go into `State`, not when they are drawn, since the daemon sends them to panes
+- [x] background tasks that only poll Hub are marked, for `rex do hub_*`, `raptorpack hub …`, `ask --wait` and `wait`, or they'd show twice
+- [x] write tests for state changes with the cases in `rex-sidecar/test.lua`
+- [x] run `make check` - must pass
 
 ### Task 4: Reading transcripts
 
