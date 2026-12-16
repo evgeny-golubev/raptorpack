@@ -14,64 +14,73 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
+var errChanged = errors.New("it was changed by another program at the same moment, so nothing was saved. Try again")
+
 // Set changes one key, such as "log.level", in the settings file at path, or
 // adds it. Everything else in the file stays. A file that can't be changed this
 // way, or that Load would refuse afterwards, is left as it is.
 func Set[T string | bool | int](path, key string, value T) error {
-	target, mode, err := editTarget(path)
+	f, err := editOpen(path)
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(target)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	edited, err := editText(string(data), key, value)
+	edited, err := editText(f.data, key, value)
 	if err == nil {
 		_, err = parse(edited)
+	}
+	if err == nil && edited != f.data {
+		err = f.write(path, edited)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if edited == string(data) {
-		return nil
-	}
-	return editWrite(target, edited, mode)
+	return nil
 }
 
-// editTarget follows links, so that a rename replaces the file and not its link.
-func editTarget(path string) (string, fs.FileMode, error) {
+// editFile is the settings file as it was read.
+type editFile struct {
+	target string // behind links, so that a rename replaces the file and not its link
+	exists bool
+	mode   fs.FileMode
+	data   string
+}
+
+func editOpen(path string) (editFile, error) {
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		return path, 0o644, nil
+		return editFile{target: path, mode: 0o644}, nil
 	}
 	target, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "", 0, err
+		return editFile{}, err
 	}
 	info, err := os.Stat(target)
 	if err != nil {
-		return "", 0, err
+		return editFile{}, err
 	}
 	// A rename would replace a read-only file without any error.
 	const write = 2
 	if err := syscall.Access(target, write); err != nil {
-		return "", 0, fmt.Errorf("%s can't be changed: %w", path, err)
+		return editFile{}, fmt.Errorf("%s can't be changed: %w", path, err)
 	}
-	return target, info.Mode().Perm(), nil
+	data, err := os.ReadFile(target)
+	return editFile{target, true, info.Mode().Perm(), string(data)}, err
 }
 
-func editWrite(path, data string, mode fs.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+// write replaces the file, unless it's no longer as f has it: an editor may have
+// saved in the meantime.
+func (f editFile) write(path, data string) error {
+	folder := filepath.Dir(f.target)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	temp, err := os.CreateTemp(folder, "."+filepath.Base(f.target)+".*.tmp")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(temp.Name()) }()
 	_, err = temp.WriteString(data)
 	if err == nil {
-		err = temp.Chmod(mode)
+		err = temp.Chmod(f.mode)
 	}
 	if err == nil {
 		err = temp.Sync()
@@ -79,7 +88,10 @@ func editWrite(path, data string, mode fs.FileMode) error {
 	if err = errors.Join(err, temp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(temp.Name(), path)
+	if now, err := editOpen(path); err != nil || now != f {
+		return errors.Join(errChanged, err)
+	}
+	return os.Rename(temp.Name(), f.target)
 }
 
 var (

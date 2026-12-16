@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -187,5 +188,64 @@ func TestSetRefusesLinkToNothing(t *testing.T) {
 	}
 	if _, err := os.Readlink(path); err != nil {
 		t.Error(err)
+	}
+}
+
+// Another program changes the file after it was read and before it's replaced.
+func TestSetKeepsAnotherProgramsChange(t *testing.T) {
+	const before, theirs = "[log]\nlevel = \"info\"\n", "[log]\nlevel = \"debug\" # mine\n"
+	put := func(t *testing.T, path, data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		name   string
+		exists bool
+		change func(t *testing.T, path string)
+		want   string
+	}{
+		{"saved in place", true, func(t *testing.T, path string) { put(t, path, theirs) }, theirs},
+		{"replaced", true, func(t *testing.T, path string) {
+			put(t, path+"~", theirs)
+			if err := os.Rename(path+"~", path); err != nil {
+				t.Fatal(err)
+			}
+		}, theirs},
+		{"created", false, func(t *testing.T, path string) { put(t, path, theirs) }, theirs},
+		{"linked to another file", true, func(t *testing.T, path string) {
+			put(t, path+".other", before)
+			if err := errors.Join(os.Remove(path), os.Symlink(path+".other", path)); err != nil {
+				t.Fatal(err)
+			}
+		}, before},
+		{"deleted", true, func(t *testing.T, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if tt.exists {
+				put(t, path, before)
+			}
+			f, err := editOpen(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt.change(t, path)
+			if err := f.write(path, "[sidecar]\nwidth = 40\n"); !errors.Is(err, errChanged) {
+				t.Errorf("the error is %v", err)
+			}
+			data, err := os.ReadFile(path)
+			if string(data) != tt.want || err != nil && tt.want != "" {
+				t.Errorf("the file is %q, %v", data, err)
+			}
+			if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".*.tmp")); len(left) != 0 {
+				t.Errorf("files were left behind: %v", left)
+			}
+		})
 	}
 }
