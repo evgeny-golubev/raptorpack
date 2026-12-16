@@ -274,10 +274,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] the session the Pi extension recorded, else the folder's newest, and the subagent runs beside it, from `agents/pi.lua`
-- [ ] working or idle, as `agents/pi.lua` tells it, and `ResumeArgv` (its `resume_argv`)
-- [ ] write tests with the Pi cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
-- [ ] run `make check` - must pass
+- [x] the session the Pi extension recorded, else the folder's newest, and the subagent runs beside it, from `agents/pi.lua`
+- [x] working or idle, as `agents/pi.lua` tells it, and `ResumeArgv` (its `resume_argv`)
+- [x] write tests with the Pi cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
+- [x] run `make check` - must pass
 
 ### Task 18: OpenCode sessions
 
