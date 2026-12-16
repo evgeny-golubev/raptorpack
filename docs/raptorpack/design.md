@@ -484,9 +484,9 @@ kind, an agent runs another one's hooks, and the call is ignored.
 
 **Subagents.** A hook call made by a subagent is ignored, or it would take its
 parent's messages: Claude sends `agent_id` (its `agent_type` is also set for
-`claude --agent`), Codex `agent_id` or `agent_type`, and agy sets
-`ANTIGRAVITY_ROOT_CONVERSATION_ID` to another conversation. Hooks do nothing
-without `$REX_BLOCK`.
+`claude --agent`), Codex `agent_id` or `agent_type`, and agy a `rootConversationId`
+that differs from `conversationId`. Without that field, before agy 1.5.22, its hooks
+do nothing. Hooks do nothing without `$REX_BLOCK`.
 
 **Time limits.** Every hook gives up on the daemon after 2 seconds and then exits
 0 without output, also when the daemon has another version. Only the Claude

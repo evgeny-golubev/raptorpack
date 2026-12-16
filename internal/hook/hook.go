@@ -93,6 +93,7 @@ type input struct {
 	AgentID           string `json:"agent_id"`
 	AgentType         string `json:"agent_type"`
 	ConversationID    string `json:"conversationId"`
+	RootConversation  string `json:"rootConversationId"`
 	TerminationReason string `json:"terminationReason"`
 }
 
@@ -125,8 +126,8 @@ func (in input) ignored(kind agent.Kind) bool {
 	case agent.Codex:
 		return in.AgentID != "" || in.AgentType != ""
 	case agent.Agy:
-		root := os.Getenv("ANTIGRAVITY_ROOT_CONVERSATION_ID")
-		return root != "" && root != in.ConversationID ||
+		// agy before 1.5.22 sends no root, so a subagent can't be told apart.
+		return in.RootConversation == "" || in.RootConversation != in.ConversationID ||
 			in.TerminationReason != "" && in.TerminationReason != "NO_TOOL_CALL"
 	}
 	return false

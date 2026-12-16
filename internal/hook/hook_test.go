@@ -190,14 +190,13 @@ func TestEvents(t *testing.T) {
 		{"codex", "pre-tool", `{}`, `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":%s}}`},
 		{"codex", "post-tool", `{}`, `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":%s}}`},
 		{"codex", "stop", `{}`, `{"decision":"block","reason":%s}`},
-		{"agy", "pre-invocation", `{"conversationId":"root"}`, `{"injectSteps":[{"systemMessage":{"systemMessage":%s}}]}`},
-		{"agy", "stop", `{"conversationId":"root","terminationReason":"NO_TOOL_CALL"}`, `{"decision":"continue","reason":%s}`},
+		{"agy", "pre-invocation", `{"conversationId":"root","rootConversationId":"root"}`, `{"injectSteps":[{"systemMessage":{"systemMessage":%s}}]}`},
+		{"agy", "stop", `{"conversationId":"root","rootConversationId":"root","terminationReason":"NO_TOOL_CALL"}`, `{"decision":"continue","reason":%s}`},
 		{"pi", "", "", `{"id":"claim-1","text":%s}`},
 		{"opencode", "", "", `{"id":"claim-1","text":%s}`},
 	} {
 		t.Run(c.agent+" "+c.event, func(t *testing.T) {
 			d := newFakeDaemon(t, "Look at <this> & \"that\"\nnow")
-			t.Setenv("ANTIGRAVITY_ROOT_CONVERSATION_ID", "root")
 			args, event, calls := []string{c.agent, c.event}, c.event, 2
 			if c.event == "" {
 				args, event, calls = args[:1], "poll", 1
@@ -242,23 +241,23 @@ func TestIgnored(t *testing.T) {
 		args, stdin, process string
 		env                  [2]string
 	}{
-		"Claude's subagent":          {args: "claude post-tool", stdin: `{"agent_id":"a","agent_type":"reviewer"}`},
-		"a waiter of a subagent":     {args: "claude wait", stdin: `{"agent_id":"a"}`},
-		"Codex's subagent":           {args: "codex stop", stdin: `{"agent_id":"a"}`},
-		"Codex's subagent by type":   {args: "codex stop", stdin: `{"agent_type":"worker"}`},
-		"agy's subagent":             {args: "agy stop", stdin: `{"conversationId":"sub"}`, env: [2]string{"ANTIGRAVITY_ROOT_CONVERSATION_ID", "root"}},
-		"agy without a conversation": {args: "agy stop", stdin: `{}`, env: [2]string{"ANTIGRAVITY_ROOT_CONVERSATION_ID", "root"}},
-		"agy was cancelled":          {args: "agy stop", stdin: `{"terminationReason":"USER_CANCELED"}`},
-		"no pane":                    {args: "claude post-tool", stdin: `{}`, env: [2]string{"REX_BLOCK", ""}},
-		"a plugin without a pane":    {args: "pi", env: [2]string{"REX_BLOCK", ""}},
-		"broken input":               {args: "claude post-tool", stdin: `{"agent_id":`},
-		"no input":                   {args: "claude post-tool"},
-		"another agent's hooks":      {args: "claude post-tool", stdin: `{}`, process: "cursor-agent"},
-		"no agent":                   {args: "claude post-tool", stdin: `{}`, process: "-zsh"},
-		"an unknown event":           {args: "claude stop", stdin: `{}`},
-		"an unknown agent":           {args: "cursor stop", stdin: `{}`},
-		"claude -p":                  {args: "claude wait", stdin: `{}`, process: "claude --model opus -p hi"},
-		"no arguments":               {},
+		"Claude's subagent":        {args: "claude post-tool", stdin: `{"agent_id":"a","agent_type":"reviewer"}`},
+		"a waiter of a subagent":   {args: "claude wait", stdin: `{"agent_id":"a"}`},
+		"Codex's subagent":         {args: "codex stop", stdin: `{"agent_id":"a"}`},
+		"Codex's subagent by type": {args: "codex stop", stdin: `{"agent_type":"worker"}`},
+		"agy's subagent":           {args: "agy stop", stdin: `{"conversationId":"sub","rootConversationId":"root"}`},
+		"agy without a root":       {args: "agy stop", stdin: `{"conversationId":"a"}`},
+		"agy was cancelled":        {args: "agy stop", stdin: `{"conversationId":"root","rootConversationId":"root","terminationReason":"USER_CANCELED"}`},
+		"no pane":                  {args: "claude post-tool", stdin: `{}`, env: [2]string{"REX_BLOCK", ""}},
+		"a plugin without a pane":  {args: "pi", env: [2]string{"REX_BLOCK", ""}},
+		"broken input":             {args: "claude post-tool", stdin: `{"agent_id":`},
+		"no input":                 {args: "claude post-tool"},
+		"another agent's hooks":    {args: "claude post-tool", stdin: `{}`, process: "cursor-agent"},
+		"no agent":                 {args: "claude post-tool", stdin: `{}`, process: "-zsh"},
+		"an unknown event":         {args: "claude stop", stdin: `{}`},
+		"an unknown agent":         {args: "cursor stop", stdin: `{}`},
+		"claude -p":                {args: "claude wait", stdin: `{}`, process: "claude --model opus -p hi"},
+		"no arguments":             {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if c.env[0] != "" {
