@@ -156,11 +156,8 @@ login shell, and a profile that prints something spoils their answer.
 
 - **Without a text.** Do a turn while no text waits. It ends normally, and agy
   shows no hook error: our hooks then print nothing.
-- **Main conversation.** After that turn, LAST HOOK isn't `-`. If it is,
-  `ANTIGRAVITY_ROOT_CONVERSATION_ID` may differ from the hook's `conversationId`
-  in the main conversation too, and our hook takes it for a subagent. Note the
-  agy version: 1.5.22 and later also send `rootConversationId`, which could
-  replace the variable.
+- **Main conversation.** After that turn, LAST HOOK isn't `-`. If it is, agy may be older
+  than 1.5.22: it sends no `rootConversationId`, and our hook then does nothing.
 - **Busy.** Type "Run `sleep 10` three times, as separate commands." Send a text
   during the first one. LAST HOOK says `pre-invocation`.
 - **End of a turn.** Type "Count to 200 in words, without commands." Send a text
@@ -265,18 +262,18 @@ normal raptorpack, and then uninstall as above. That takes our hooks out too, bu
 | Codex | Idle | | | not checked |
 | Codex | Subagent | | | not checked |
 | Codex | Daemon restart while idle | | | not checked |
-| agy | Without a text | | | not checked |
-| agy | Main conversation | | | not checked |
-| agy | Busy | | | not checked |
-| agy | End of a turn | | | not checked |
-| agy | Idle | | | not checked |
-| agy | Subagent | | | not checked |
-| agy | Daemon restart while idle | | | not checked |
-| Pi | Idle | | | not checked |
-| Pi | Busy | | | not checked |
-| Pi | Subagent | | | not checked |
-| Pi | Daemon restart while idle | | | not checked |
-| Pi | Compacting | | | not checked |
+| agy | Without a text | 1.5.32 | 2026-12-16 | passed |
+| agy | Main conversation | 1.5.32 | 2026-12-16 | passed |
+| agy | Busy | 1.5.32 | 2026-12-16 | passed, but agy answered twice |
+| agy | End of a turn | 1.5.32 | 2026-12-16 | passed |
+| agy | Idle | 1.5.32 | 2026-12-16 | passed |
+| agy | Subagent | 1.5.32 | 2026-12-16 | passed after a fix, see below |
+| agy | Daemon restart while idle | 1.5.32 | 2026-12-16 | passed |
+| Pi | Idle | 0.62.0 | 2026-12-16 | arrives once, GPT-6.2 Sol doesn't follow it |
+| Pi | Busy | 0.62.0 | 2026-12-16 | arrives once, not followed |
+| Pi | Subagent | 0.62.0 | 2026-12-16 | arrives once, only in the main agent, not followed |
+| Pi | Daemon restart while idle | 0.62.0 | 2026-12-16 | arrives once, not followed |
+| Pi | Compacting | 0.62.0 | 2026-12-16 | arrives once, after it, not followed |
 | OpenCode 1 | End of a turn | | | not checked |
 | OpenCode 1 | Idle | | | not checked |
 | OpenCode 1 | Subagent | | | not checked |
@@ -292,3 +289,17 @@ normal raptorpack, and then uninstall as above. That takes our hooks out too, bu
   HOOK stays `-` and no text comes.
 - **`codex queue --thread <id> --message <text>` wakes an idle Codex,** both with
   `--no-daemon` and without. Codex takes that text as the user's own.
+
+### agy 1.5.32
+
+- **A subagent took the main agent's text.** agy doesn't set
+  `ANTIGRAVITY_ROOT_CONVERSATION_ID` for hooks, so ours couldn't see the subagent. It
+  now compares `rootConversationId` with `conversationId` from the hook's input, and
+  the check passes.
+
+### Pi 0.62.0 with `gpt-6.2-sol`
+
+- **Every text arrived once, and the model followed none.** It answered "I received the
+  other agent's message. What would you like me to do with it?" So the route works,
+  and our frame is probably what stops GPT models. Claude and Gemini follow the same texts.
+- `pi-subagents` was installed for the subagent check.
