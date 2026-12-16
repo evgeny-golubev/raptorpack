@@ -35,7 +35,8 @@ const agentLooks = 3
 
 var errNoHubAgent = errors.New("no agent under the Hub's wrapper yet")
 
-// model follows Rex. Only the goroutine of run touches the fields below watchers.
+// model follows Rex. Only the goroutine of run touches the fields below watchers,
+// except for connection.
 type model struct {
 	daemon    string // its version
 	log       *slog.Logger
@@ -69,6 +70,7 @@ type session struct {
 type pane struct {
 	seq     map[string]uint64 // by method: events up to it are already in the fields below
 	hub     bool
+	checked bool // since the last missed events, after which the same PID can be another run
 	process rex.Process
 	records []rex.StatusRecord
 	title   string
@@ -104,6 +106,13 @@ func (m *model) status() wire.Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.shown
+}
+
+// connection is the one to Rex, or nil before the first.
+func (m *model) connection() rex.API {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.rex
 }
 
 // tab is the one with this pane, or the zero tab.
@@ -161,7 +170,9 @@ func (m *model) run(ctx context.Context, home string) {
 }
 
 func (m *model) follow(ctx context.Context, api rex.API) {
+	m.mu.Lock()
 	m.rex = api
+	m.mu.Unlock()
 	m.rebuild(ctx)
 	for {
 		m.show()
@@ -228,6 +239,9 @@ func (m *model) readAll(ctx context.Context) (map[string]*session, error) {
 		if _, err := m.call(ctx, "server.version", nil, &v); err != nil && !missing(err) {
 			return nil, err
 		}
+		if b.ServerStatus.InstanceID != m.instance {
+			m.sessions = nil // nothing of another server is worth keeping
+		}
 		m.instance, m.version, m.attached = b.ServerStatus.InstanceID, v.RexVersion, map[string]bool{}
 		m.revision = m.rex.State().Revision
 		list.Sessions = b.AttachAll.Sessions
@@ -240,7 +254,7 @@ func (m *model) readAll(ctx context.Context) (map[string]*session, error) {
 		read, err := m.readSession(ctx, s.SessionID, true)
 		if err == nil {
 			sessions[s.SessionID] = read
-		} else if !missing(err) {
+		} else if !gone(err) {
 			return nil, err
 		}
 	}
@@ -273,14 +287,15 @@ func (m *model) readSession(ctx context.Context, id string, missed bool) (*sessi
 			fresh := &pane{hub: hub, seq: map[string]uint64{}, unknown: map[string]error{}, looks: agentLooks}
 			if p != nil {
 				fresh.process, fresh.agent, fresh.folder = p.process, p.agent, p.folder
+				fresh.records, fresh.title = p.records, p.title
 			}
 			p = fresh
-			if err := m.readPane(ctx, at, p, missed, terminalMethods...); err != nil {
+			if err := m.readPane(ctx, at, p, terminalMethods...); err != nil {
 				return nil, err
 			}
 		case p.hub != hub:
 			p.hub = hub
-			m.setProcess(ctx, at, p, p.process, false)
+			m.setProcess(ctx, at, p, p.process)
 			m.lookLater(p)
 		}
 		s.panes[b.BlockID] = p
@@ -298,9 +313,9 @@ func blocks(v rex.View) []rex.Block {
 	return all
 }
 
-// readPane leaves unknown what Rex can't tell, since that may be so for this
-// pane only. With missed, the same PID can be another run.
-func (m *model) readPane(ctx context.Context, at place, p *pane, missed bool, methods ...string) error {
+// readPane leaves what Rex can't tell as it was, and notes it as unknown, since
+// that may be so for this pane only.
+func (m *model) readPane(ctx context.Context, at place, p *pane, methods ...string) error {
 	for _, method := range methods {
 		var answer struct {
 			rex.Process
@@ -314,20 +329,25 @@ func (m *model) readPane(ctx context.Context, at place, p *pane, missed bool, me
 			return err
 		}
 		p.seq[method] = seq
-		if missing(err) {
+		known := method == "process" && p.agent.Kind != ""
+		if gone(err) || missing(err) && !known {
 			err = nil
 		}
 		m.note(at, p, method, err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			break // the others would take as long
+		}
+		if err != nil {
+			continue
+		}
 		switch method {
 		case "process":
-			m.setProcess(ctx, at, p, answer.Process, missed)
+			m.setProcess(ctx, at, p, answer.Process)
+			p.checked = true
 		case "program_status":
 			p.records = answer.Records
 		case "title":
 			p.title = answer.Title
-		}
-		if errors.Is(err, context.DeadlineExceeded) {
-			break // the others would take as long
 		}
 	}
 	m.lookLater(p)
@@ -391,7 +411,7 @@ func (m *model) look(ctx context.Context) error {
 			if len(p.unknown) == 0 {
 				methods = []string{"process"}
 			}
-			if err := m.readPane(ctx, place{id, block}, p, false, methods...); err != nil {
+			if err := m.readPane(ctx, place{id, block}, p, methods...); err != nil {
 				return err
 			}
 		}
@@ -403,6 +423,12 @@ func (m *model) call(ctx context.Context, method string, params, out any) (uint6
 	ctx, cancel := context.WithTimeout(ctx, m.limit)
 	defer cancel()
 	return m.rex.Call(ctx, method, params, out)
+}
+
+// gone tells that Rex no longer has the session or pane.
+func gone(err error) bool {
+	refusal, ok := errors.AsType[*rex.Error](err)
+	return ok && slices.Contains([]string{rex.CodeNotFound, rex.CodeSessionNotFound}, refusal.Code)
 }
 
 // missing tells that Rex doesn't have what was asked for, so asking again is
@@ -421,7 +447,7 @@ func (m *model) pane(at place) *pane {
 	return nil
 }
 
-func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.Process, missed bool) {
+func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.Process) {
 	sameProgram := pid(process) == pid(p.process)
 	if !sameProgram && p.delay > 0 {
 		p.delay, p.lookAt = 0, time.Time{}
@@ -440,7 +466,7 @@ func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.P
 		if id.Kind == p.agent.Kind && id.PID == p.agent.PID {
 			id.Started = p.agent.Started
 		}
-		if id.Started == 0 || missed || p.unknown["agent"] != nil {
+		if id.Started == 0 || !p.checked || p.unknown["agent"] != nil {
 			var running map[int]agent.Process
 			if running, err = m.processes(ctx, id.PID); err == nil {
 				id.Started = running[id.PID].Started
@@ -503,14 +529,14 @@ func (m *model) apply(ctx context.Context, e rex.Event) {
 	default:
 		at, method := place{e.SessionID, e.BlockID}, methodOf[e.Type]
 		if p := m.pane(at); p != nil && method != "" && e.Seq > p.seq[method] {
-			m.fail(ctx, m.readPane(ctx, at, p, false, method))
+			m.fail(ctx, m.readPane(ctx, at, p, method))
 		}
 	}
 }
 
 func (m *model) update(ctx context.Context, id string) error {
 	s, err := m.readSession(ctx, id, false)
-	if missing(err) {
+	if gone(err) {
 		delete(m.sessions, id)
 		return nil
 	}

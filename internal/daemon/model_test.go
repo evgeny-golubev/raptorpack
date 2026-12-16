@@ -452,23 +452,121 @@ func TestPaneThatRexCannotDescribe(t *testing.T) {
 	}
 }
 
+// A failed read says nothing about the pane, so what was known stays.
+func TestFailedReadKeepsTheAgent(t *testing.T) {
+	for what, reconnect := range map[string]bool{"after an event": false, "after a reconnect": true} {
+		for reason, trouble := range map[string]func(s *rextest.Server, pane string) (end func()){
+			"not supported": func(s *rextest.Server, pane string) func() {
+				s.Refuse("process", pane, rex.CodeNotSupported)
+				return func() { s.Refuse("process", pane, "") }
+			},
+			"refused": func(s *rextest.Server, pane string) func() {
+				for _, method := range terminalMethods {
+					s.Refuse(method, pane, rex.CodeBadRequest)
+				}
+				return func() {
+					for _, method := range terminalMethods {
+						s.Refuse(method, pane, "")
+					}
+				}
+			},
+			"no answer": func(s *rextest.Server, _ string) func() {
+				wait := make(chan struct{})
+				s.BeforeAnswer("process", func() { <-wait })
+				return func() { close(wait) }
+			},
+		} {
+			t.Run(what+" "+reason, func(t *testing.T) {
+				s := rextest.New(t)
+				_, pane := s.AddTab(s.AddSession("work"), "tab")
+				s.SetProcess(pane, program(7, "claude", "/src"))
+				s.SetStatus(pane, rex.StatusRecord{State: "working"})
+				s.SetTitle(pane, "Fix it")
+				var run atomic.Int64 // another process with the same PID
+				var log syncBuffer
+				m, _ := followed(t, s, func(m *model) {
+					m.second, m.limit, m.log = 200*time.Millisecond, 300*time.Millisecond, slog.New(slog.NewTextHandler(&log, nil))
+					m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
+						return map[int]agent.Process{pid: {Started: 70 + run.Load()}}, nil
+					}
+				}, nil)
+				before := m.status().Agents
+				if len(before) != 1 || before[0].State != "working" || before[0].Title != "Fix it" {
+					t.Fatalf("at the start: %+v", before)
+				}
+				end := trouble(s, pane)
+				if reconnect {
+					run.Store(1)
+					s.DropConnections()
+				} else {
+					s.SetProcess(pane, program(1, "-zsh", "/"))
+				}
+				eventually(t, "the failed read", func() bool { return strings.Contains(log.String(), "missing=process") })
+				expect(t, m, "after a failed read", before...)
+				end()
+				if reconnect {
+					before[0].Started = 71
+					expect(t, m, "the next run under the same PID", before...)
+					s.SetProcess(pane, program(1, "-zsh", "/"))
+				}
+				expect(t, m, "a read without an agent")
+			})
+		}
+	}
+}
+
+func TestNewServerForgetsTheOldAgents(t *testing.T) {
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "tab")
+	s.SetProcess(pane, program(7, "claude", "/src"))
+	m, _ := followed(t, s, nil, nil)
+	before := m.status()
+	if len(before.Agents) != 1 {
+		t.Fatalf("at the start: %+v", before)
+	}
+	s.Refuse("process", pane, rex.CodeBadRequest)
+	s.Restart()
+	eventually(t, "the new server", func() bool {
+		now := m.status()
+		return now.Rex.Connected && now.Rex.InstanceID != before.Rex.InstanceID
+	})
+	if got := m.status().Agents; len(got) != 0 {
+		t.Errorf("still has %+v", got)
+	}
+}
+
 func TestRefusedSession(t *testing.T) {
+	for _, code := range []string{rex.CodeBadRequest, rex.CodeNotSupported} {
+		t.Run(code, func(t *testing.T) { testRefusedSession(t, code) })
+	}
+}
+
+func testRefusedSession(t *testing.T, code string) {
 	s := rextest.New(t)
 	session := s.AddSession("work")
 	tab, pane := s.AddTab(session, "old")
 	s.SetProcess(pane, program(7, "claude", "/src"))
 	m, _ := followed(t, s, func(m *model) { m.second = 20 * time.Millisecond }, nil)
-	s.Refuse("session.view", session, rex.CodeBadRequest)
+	s.Refuse("session.view", session, code)
 	s.LabelTab(tab, "new")
 	eventually(t, "the error", func() bool {
 		now := m.status()
-		return !now.Rex.Connected && strings.Contains(now.Rex.Error, rex.CodeBadRequest) && len(now.Agents) == 1
+		return !now.Rex.Connected && strings.Contains(now.Rex.Error, code) && len(now.Agents) == 1
 	})
 	s.Refuse("session.view", session, "")
 	eventually(t, "the new label", func() bool {
 		now := m.status()
 		return now.Rex.Connected && now.Rex.Error == "" && now.Agents[0].Tab == "new"
 	})
+
+	s.Refuse("session.attach", session, code)
+	s.DropConnections()
+	eventually(t, "the error after a reconnect", func() bool {
+		now := m.status()
+		return !now.Rex.Connected && strings.Contains(now.Rex.Error, code) && len(now.Agents) == 1
+	})
+	s.Refuse("session.attach", session, "")
+	eventually(t, "the session", func() bool { now := m.status(); return now.Rex.Connected && len(now.Agents) == 1 })
 }
 
 func TestHubPane(t *testing.T) {
@@ -524,7 +622,7 @@ func TestLooksSlowDown(t *testing.T) {
 	}
 	m.processes = func(context.Context, int) (map[int]agent.Process, error) { return nil, nil }
 	p.hub = true
-	m.setProcess(t.Context(), place{}, p, program(6, "bash", ""), false)
+	m.setProcess(t.Context(), place{}, p, program(6, "bash", ""))
 	m.lookLater(p)
 	if p.delay != time.Second {
 		t.Errorf("delay %v after another program came", p.delay)

@@ -276,6 +276,31 @@ func TestSidecarThatTheUserClosed(t *testing.T) {
 	}
 }
 
+func TestSidecarStaysWhenRexCantTell(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.look(a)
+	pane := d.own(tab)
+	s.Refuse("process", a, rex.CodeBadRequest)
+	s.DropConnections()
+	eventually(t, "the failed read", func() bool {
+		return strings.Contains(d.logs.String(), "missing=process") && d.model.status().Rex.Connected
+	})
+	d.look(a)
+	d.expectCalls("an unreadable pane", 1, 0)
+	s.ClosePane(pane)
+	d.look(a)
+	if !d.ui.sidecarClosed(d.instance, tab) {
+		t.Error("forgot that the user closed it")
+	}
+	s.ClosePane(a)
+	d.look()
+	if d.ui.sidecarClosed(d.instance, tab) {
+		t.Error("the agent's pane is gone, but it still counts")
+	}
+}
+
 func TestSidecarsOfAStoppedDaemon(t *testing.T) {
 	s, p, session, one, a, _ := sidecarTab1(t)
 	two, b := s.AddTab(session, "two")
@@ -404,9 +429,15 @@ func TestSidecarToggle(t *testing.T) {
 	eventually(t, "the tab is active", func() bool { return d.model.tab(a).active })
 	toggle(true, wire.SidecarToggle{Session: session, Block: "block:gone"})
 
-	s.ClosePane(d.own(one))
+	// Closed by hand: Rex may keep the pane for an undo, which must not bring a
+	// second sidecar.
+	byHand := d.own(one)
+	s.ClosePane(byHand)
 	d.look(a)
 	toggle(true, wire.SidecarToggle{Tab: one})
+	if calls := s.Calls("block.close"); calls[len(calls)-1].BlockID != byHand || d.own(one) == byHand {
+		t.Errorf("the last one closed is %s, not %s", calls[len(calls)-1].BlockID, byHand)
+	}
 	if got := sidecarPanes(t, p); len(got) != 1 {
 		t.Errorf("ui.json has %v", got)
 	}

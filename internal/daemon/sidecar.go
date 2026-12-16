@@ -120,8 +120,7 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 		return nil, nil, false
 	}
 	if s.opener.rex == nil {
-		// Set once, before the first status that is connected.
-		s.opener.rex = s.model.rex
+		s.opener.rex = s.model.connection()
 	}
 	if s.instance != now.Rex.InstanceID || s.tries == nil {
 		s.instance, s.tries = now.Rex.InstanceID, map[string]int{}
@@ -369,6 +368,7 @@ func (s *sidecars) toggle(ctx context.Context, p wire.SidecarToggle) (bool, *wir
 		return false, &wire.Error{Code: wire.CodeNoAgent, Message: "no agent runs in a split of this tab"}
 	}
 
+	// A pane that the user closed goes for good, or an undo would bring a second one.
 	shown := false
 	for block, pane := range ours {
 		if pane.Tab != id {
