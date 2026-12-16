@@ -1,0 +1,8 @@
+{
+  "lua": "\"Pi: a Pi session transcript read through its parser\", up to \"a skill by its name\"",
+  "state": {
+    "waiting": {},
+    "prompts": [{ "text": "Tidy the code" }, { "text": "/skill:review", "seq": 10 }],
+    "turn": { "at": 1795365615, "seq": 10, "edits": 0, "errors": 0, "files": {} }
+  }
+}

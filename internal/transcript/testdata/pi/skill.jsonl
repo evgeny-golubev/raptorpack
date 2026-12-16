@@ -1,0 +1,10 @@
+{"type":"session","cwd":"/src/pi","timestamp":"2026-11-22T16:40:00Z"}
+{"type":"thinking_level_change","thinkingLevel":"high"}
+{"type":"message","timestamp":"2026-11-22T16:40:15Z","message":{"role":"user","content":[{"type":"text","text":"Tidy the code"}]}}
+{"type":"message","timestamp":"2026-11-22T16:40:15Z","message":{"role":"assistant","model":"claude-x","usage":{"input":10,"cacheRead":1000,"cacheWrite":90},"stopReason":"toolUse","content":[{"type":"toolCall","id":"c1","name":"bash","arguments":{"command":"npm test"}},{"type":"toolCall","id":"c2","name":"edit","arguments":{"path":"a.ts","oldText":"old line","newText":"new line"}},{"type":"toolCall","id":"c3","name":"write","arguments":{"path":"/src/pi/b.md","content":"one\ntwo\n"}},{"type":"toolCall","id":"c4","name":"bash","arguments":{"command":"make lint"}}]}}
+{"type":"message","timestamp":"2026-11-22T16:40:15Z","message":{"role":"toolResult","toolCallId":"c1","toolName":"bash","isError":false,"content":[{"type":"text","text":"3 passed"}]}}
+{"type":"message","timestamp":"2026-11-22T16:40:15Z","message":{"role":"toolResult","toolCallId":"c2","toolName":"edit","isError":false,"details":{"diff":"    ...\n  9 keep\n-10 old line\n+10 new line\n 11 after\n    ...\n 40 x\n+41 added\n    ..."}}}
+{"type":"message","timestamp":"2026-11-22T16:40:15Z","message":{"role":"toolResult","toolCallId":"c3","toolName":"write","isError":false}}
+{"type":"message","timestamp":"2026-11-22T16:40:15Z","message":{"role":"toolResult","toolCallId":"c4","toolName":"bash","isError":true,"content":[{"type":"text","text":"lint failed"}]}}
+{"type":"message","timestamp":"2026-11-22T16:41:15Z","message":{"role":"assistant","model":"claude-x","stopReason":"toolUse","content":[{"type":"toolCall","id":"c5","name":"ask_user","arguments":{"question":"Keep the old API?"}}]}}
+{"type":"message","timestamp":"2026-11-22T16:40:15Z","message":{"role":"user","content":[{"type":"text","text":"<skill name=\"review\" location=\"/x\">body</skill>"}]}}

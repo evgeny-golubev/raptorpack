@@ -1,0 +1,49 @@
+{
+  "lua": "\"Pi: a Pi session transcript read through its parser\", up to \"pi's question waits in Open\"",
+  "state": {
+    "root": "/src/pi",
+    "model": "claude-x",
+    "effort": "high",
+    "context": 1100,
+    "requests": 2,
+    "prompts": [{ "text": "Tidy the code", "seq": 3, "at": "2026-11-22T16:40:15Z" }],
+    "responses": [],
+    "turn": {
+      "at": 1795365615,
+      "edits": 2,
+      "errors": 1,
+      "order": ["/src/pi/a.ts", "/src/pi/b.md"],
+      "files": {
+        "/src/pi/a.ts": {
+          "added": 2,
+          "removed": 1,
+          "created": false,
+          "hunks": [
+            { "oldStart": 9, "oldLines": 3, "newStart": 9, "newLines": 3, "lines": [" keep", "-old line", "+new line", " after"] },
+            { "oldStart": 40, "oldLines": 1, "newStart": 40, "newLines": 2, "lines": [" x", "+added"] }
+          ]
+        },
+        "/src/pi/b.md": {
+          "added": 2,
+          "removed": 0,
+          "created": true,
+          "hunks": [{ "oldStart": 0, "oldLines": 0, "newStart": 1, "newLines": 2, "lines": ["+one", "+two"] }]
+        }
+      }
+    },
+    "tools": {
+      "c1": null, "c2": null, "c3": null, "c4": null,
+      "c5": { "name": "AskUserQuestion", "input": { "questions": [{ "question": "Keep the old API?" }] } }
+    },
+    "waiting": { "c5": true },
+    "tests": [{ "command": "npm test", "ok": true }],
+    "failures": [{ "command": "make lint", "error": "lint failed" }],
+    "log": [
+      { "at": 1795365615, "who": "main", "text": "› Tidy the code" },
+      { "at": 1795365615, "who": "main", "text": "npm test", "kind": "test_ok" },
+      { "at": 1795365615, "who": "main", "text": "Edit → a.ts" },
+      { "at": 1795365615, "who": "main", "text": "Write → b.md" },
+      { "at": 1795365615, "who": "main", "text": "✗ make lint", "kind": "error" }
+    ]
+  }
+}
