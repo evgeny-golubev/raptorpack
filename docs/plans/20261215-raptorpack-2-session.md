@@ -381,10 +381,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 21
 
-- [ ] `members_box` with counts, states, model and context, and `M.select`: pinned, else focused, else the last one, else the first; names and CHAT follow in stage 4
-- [ ] `log_box`, its grouped entries and its colours, from `rex-sidecar/transcript.lua`
-- [ ] write golden tests for both, and tests for the choice of agent
-- [ ] run `make check` - must pass
+- [x] `members_box` with counts, states, model and context, and `M.select`: pinned, else focused, else the last one, else the first; names and CHAT follow in stage 4
+- [x] `log_box`, its grouped entries and its colours, from `rex-sidecar/transcript.lua`
+- [x] write golden tests for both, and tests for the choice of agent
+- [x] run `make check` - must pass
 
 ### Task 25: Session: the whole tab
 

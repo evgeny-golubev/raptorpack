@@ -1,0 +1,5 @@
+╭ LOG ───────────────────────────── 24 ╮
+│ 18:03 ◎ go slices package            │
+│       ⬡ atlassian·createJiraIssue    │
+│       ▷ execute                      │
+╰──────────────────────────────────────╯
