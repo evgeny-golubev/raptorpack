@@ -218,12 +218,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3
 
-- [ ] `Adapter`: `Session(pane)` (ID, transcript, folder, title, model, effort, context, limits, working or idle), `Subagents(session)`, `ResumeArgv(session)` for partners in stage 4, `Theme`; `pane` has the process, folder and terminal title
-- [ ] read-only SQLite over `modernc.org/sqlite`, with a short busy timeout, for the agents' own databases
-- [ ] tail of a file, process arguments and start time, as `agents/util.lua` does
-- [ ] results are cached, so asking for every member of a tab every 2 s stays cheap
-- [ ] write tests for a locked database, a missing table and a large file's tail
-- [ ] run `make check` - must pass
+- [x] `Adapter`: `Session(pane)` (ID, transcript, folder, title, model, effort, context, limits, working or idle), `Subagents(session)`, `ResumeArgv(session)` for partners in stage 4, `Theme`; `pane` has the process, folder and terminal title
+- [x] read-only SQLite over `modernc.org/sqlite`, with a short busy timeout, for the agents' own databases
+- [x] tail of a file, process arguments and start time, as `agents/util.lua` does
+- [x] results are cached, so asking for every member of a tab every 2 s stays cheap
+- [x] write tests for a locked database, a missing table and a large file's tail
+- [x] run `make check` - must pass
 
 ### Task 14: Claude sessions
 
@@ -282,11 +282,14 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Files:**
 - Create: `internal/agent/opencode.go`
 - Create: `internal/agent/opencode_test.go`
+- Modify: `internal/setup/run.go`
+- Modify: `internal/setup/run_test.go`
 
 **Depends on:** Task 13
 
 - [ ] the folder's newest session and child sessions from its database, from `agents/opencode.lua`
 - [ ] copy its messages to `transcripts/opencode/` in the state folder when one changed; an unfinished message with an open question is copied too, and its answer replaces it
+- [ ] `findOwnFiles` covers `transcripts/<agent>/` and the files a crash leaves there and beside `installed.json`
 - [ ] working or idle, as `agents/opencode.lua` tells it, and `ResumeArgv` (its `resume_argv`)
 - [ ] write tests with the OpenCode cases in `agents/test.lua`, a resume command, a missing folder and a file in an unknown format
 - [ ] run `make check` - must pass
