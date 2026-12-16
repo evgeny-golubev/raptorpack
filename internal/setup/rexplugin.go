@@ -17,6 +17,9 @@ var luaTokens = regexp.MustCompile(`(?s)` + strings.Join([]string{
 	`[A-Za-z_]\w*`,
 }, "|"))
 
+// luaTokens doesn't know these, and would take what is in them for code.
+var luaLongBracket = regexp.MustCompile(`\[={3,}\[`)
+
 const reloadRex = "Run `rex config reload`."
 
 // The other 1.x extensions define no names that raptorpack.lua does.
@@ -29,11 +32,15 @@ func rexPlugin(env Env) Item {
 	init, _ := ReadFile(env.Paths.Home, env.Paths.RexInit())
 	theirs, _ := RemoveBlock(init.Data, "--")
 	usesV1, returns := luaScan(theirs)
-	if returns && len(theirs) == len(init.Data) {
+	reason := ""
+	if luaLongBracket.Match(theirs) {
+		reason = " has a long bracket with three or more `=`, such as `[===[`, and setup can't tell what is in it. Use fewer, then run setup again"
+	} else if returns {
+		reason = " ends with a top-level `return`, and Lua allows nothing after it. Remove that `return`, then run setup again"
+	}
+	if reason != "" && len(theirs) == len(init.Data) {
 		// Without changes, so that a half-installed item isn't completed either.
-		it.unavailable = func() string {
-			return env.Paths.RexInit() + " ends with a top-level `return`, and Lua allows nothing after it. Remove that `return`, then run setup again"
-		}
+		it.unavailable = func() string { return env.Paths.RexInit() + reason }
 		return it
 	}
 

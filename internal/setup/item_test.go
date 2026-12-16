@@ -251,7 +251,7 @@ func TestItemLinkedFileKeepsEdits(t *testing.T) {
 	h.apply(h.all("1")...)
 	h.edit(h.json, `"a": 1`, `"a": 2`)
 	h.remove()
-	if left, err := h.item().record.tidy(); err != nil || left == nil || !strings.Contains(left.Error(), target) {
+	if left, err := h.item().record.tidy(true); err != nil || left == nil || !strings.Contains(left.Error(), target) {
 		t.Errorf("link left: %v, %v", left, err)
 	}
 	edited := strings.Replace(itemJSON, `"a": 1`, `"a": 2`, 1)
@@ -263,6 +263,53 @@ func TestItemLinkedFileKeepsEdits(t *testing.T) {
 	h.remove()
 	editWant(t, h.json, edited, 0o644)
 	editPut(t, target, edited, 0o644)
+	h.remove()
+	if got, err := os.Readlink(h.json); err != nil || got != target {
+		t.Errorf("link %q, %v", got, err)
+	}
+}
+
+func TestItemLinkIsPutBackWithCare(t *testing.T) {
+	h := newItemHome(t)
+	target := filepath.Join(h.Home, "dot.json")
+	editPut(t, target, itemJSON, 0o644)
+	h.link(target, h.json)
+	h.apply(h.all("1")...)
+	h.edit(h.json, `"a": 1`, `"a": 2`)
+	h.remove()
+	h.edit(h.json, `"a": 2`, `"a": 1`)
+
+	stays := func(reason string) {
+		t.Helper()
+		left, err := h.item().record.tidy(true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runWantErr(t, left, reason)
+		editWant(t, h.json, itemJSON, 0o644)
+	}
+
+	// Setup doesn't show the link, so it leaves it.
+	other := wholeFile(filepath.Join(h.Home, "other"), []byte("x"))
+	h.apply(other)
+	editWant(t, h.json, itemJSON, 0o644)
+
+	dir := filepath.Dir(h.json)
+	if err := os.Rename(dir, dir+"2"); err != nil {
+		t.Fatal(err)
+	}
+	h.link(dir+"2", dir)
+	stays(dir + " is a link to " + dir + "2")
+	if err := errors.Join(os.Remove(dir), os.Rename(dir+"2", dir)); err != nil {
+		t.Fatal(err)
+	}
+
+	editPut(t, h.json+linkSuffix, "theirs", 0o644)
+	stays(h.json + linkSuffix)
+	editWant(t, h.json+linkSuffix, "theirs", 0o644)
+	if err := os.Remove(h.json + linkSuffix); err != nil {
+		t.Fatal(err)
+	}
 	h.remove()
 	if got, err := os.Readlink(h.json); err != nil || got != target {
 		t.Errorf("link %q, %v", got, err)

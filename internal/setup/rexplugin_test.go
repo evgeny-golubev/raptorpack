@@ -125,6 +125,14 @@ func TestRexPluginAfterReturn(t *testing.T) {
 	}
 }
 
+func TestRexPluginUnreadableInit(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "--[===[\nwhile x do\n]===]\nreturn {}\n", 0o644)
+	if _, err := h.rexItem().Plan(); err == nil || !strings.Contains(err.Error(), "long bracket") {
+		t.Errorf("plan: %v", err)
+	}
+}
+
 func TestLuaScan(t *testing.T) {
 	for code, want := range map[string]struct{ usesV1, returns bool }{
 		``:                                  {},

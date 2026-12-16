@@ -2,6 +2,7 @@ package setup
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -302,6 +303,38 @@ func TestRunEdited(t *testing.T) {
 	}
 }
 
+// An edit may hold a token, so it isn't shown.
+func TestRunHidesEdits(t *testing.T) {
+	h, _ := newRunHome(t)
+	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.edit(h.json, "hook claude wait\"", "hook claude wait\", \"env\": \"hidden\"")
+	h.edit(h.init, "v1_actions = true", "v1_actions = true, token = \"hidden\"")
+	want := []string{"\n- hooks.Stop: " + editedPart + "\n", "Change " + h.init + "\n- " + editedPart + "\n"}
+	out, err := h.setup("", SetupOptions{DryRun: true})
+	runWant(t, out, err, want...)
+	removing, err := h.uninstall("n\nn\nn\n", UninstallOptions{})
+	runWant(t, removing, err, want...)
+	if strings.Contains(out+removing, "hidden") {
+		t.Errorf("shows the edit:\n%s%s", out, removing)
+	}
+}
+
+// The user saves between the two times that review reads the file.
+func TestRunEditedDuringReview(t *testing.T) {
+	h := newItemHome(t)
+	it := h.item(h.all("1")...)
+	it.unavailable = func() string {
+		editPut(t, h.lua, "mine", 0o644)
+		return ""
+	}
+	jobs, left, err := dialog{out: io.Discard, yes: true}.review([]Item{it})
+	if err != nil || len(jobs) != 0 || len(left) != 1 {
+		t.Errorf("%d jobs, left %q, %v", len(jobs), left, err)
+	}
+}
+
 func TestRunLinks(t *testing.T) {
 	h, _ := newRunHome(t)
 	dot := filepath.Join(h.Home, "dot")
@@ -401,7 +434,7 @@ func TestRunChangedMeanwhile(t *testing.T) {
 
 func TestRunPutsBackAMissingFile(t *testing.T) {
 	h, _ := newRunHome(t)
-	editPut(t, h.lua, "mine", 0o644)
+	editPut(t, h.lua, "mine", 0o600)
 	before := h.snapshot()
 	out, err := h.setup("y\n", SetupOptions{Only: []string{"rex-plugin"}})
 	runWant(t, out, err, "Installed: Rex plugin.")
@@ -453,12 +486,12 @@ func TestRunPurge(t *testing.T) {
 	gone(false, other)
 
 	fill()
-	theirs := []string{filepath.Join(h.Config, "app", "x.yml"), filepath.Join(h.State, "cities.csv")}
+	theirs := []string{filepath.Join(h.Config, "app", "x.yml"), filepath.Join(h.State, "cities.csv"), h.Socket()}
 	for _, path := range theirs {
 		editPut(t, path, "", 0o600)
 	}
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWant(t, out, err, "These stay, since raptorpack doesn't know them:\n  "+filepath.Dir(theirs[0])+"\n  "+theirs[1]+"\n")
+	runWant(t, out, err, "These stay, since raptorpack doesn't know them:\n  "+filepath.Dir(theirs[0])+"\n  "+theirs[1]+"\n  "+theirs[2]+"\n")
 	gone(true, h.Settings(), h.Log(), h.Installed())
 	gone(false, theirs...)
 	if err := errors.Join(os.RemoveAll(h.Config), os.RemoveAll(h.State)); err != nil {

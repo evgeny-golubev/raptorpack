@@ -44,7 +44,7 @@ func Items(env Env) ([]Item, error) {
 }
 
 func withRecord(p paths.Paths, items []Item) ([]Item, error) {
-	r, err := loadRecord(p.Installed())
+	r, err := loadRecord(p.Home, p.Installed())
 	if err != nil {
 		return nil, err
 	}

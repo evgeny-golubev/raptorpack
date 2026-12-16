@@ -207,7 +207,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 			removed = append(removed, j)
 		}
 	}
-	linksLeft, err := record.tidy()
+	linksLeft, err := record.tidy(true)
 	if err = errors.Join(linksLeft, err); err != nil {
 		failures = append(failures, err.Error())
 	}
@@ -276,7 +276,11 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 		own.folders = append(own.folders, folder)
 		for _, e := range entries {
 			path := filepath.Join(folder, e.Name())
-			if slices.Contains(known, path) && (e.Type().IsRegular() || e.Type() == fs.ModeSocket) {
+			var want fs.FileMode // a regular file
+			if path == p.Socket() {
+				want = fs.ModeSocket
+			}
+			if slices.Contains(known, path) && e.Type() == want {
 				own.files = append(own.files, path)
 			} else {
 				own.others = append(own.others, path)
@@ -418,6 +422,9 @@ func (d dialog) menu(choices []choice) error {
 // left has the titles of those that stay.
 func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 	for _, it := range items {
+		// Planned first: an edit since then shows in the state, and a later one
+		// fails the check before anything is written.
+		p, err := it.Plan()
 		state, reason := it.State()
 		if state == Current {
 			continue
@@ -427,7 +434,6 @@ func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 			left = append(left, it.Title)
 			continue
 		}
-		p, err := it.Plan()
 		if err != nil && d.removing {
 			d.say("\n%s can't be removed: %v\n", it.Title, err)
 			left = append(left, it.Title)

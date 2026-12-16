@@ -164,8 +164,9 @@ func (it Item) Apply(p Plan) error {
 			delete(r.Files, path)
 		}
 	}
-	// A link that an earlier plan couldn't put back is none of its business.
-	_, tidied := r.tidy()
+	// Setup doesn't show the links that an earlier uninstall left, so it leaves
+	// them. One that can't be put back is none of this item's business.
+	_, tidied := r.tidy(len(it.changes) == 0)
 	return errors.Join(err, tidied)
 }
 
@@ -438,12 +439,10 @@ func (s *step) takeOut(rec fileRecord, was ours) (err error) {
 		return nil
 	}
 	if was.Prefix != "" {
-		s.diff = blockDiff("- ", f.Data, was.Prefix)
+		s.diff = blockDiff("- ", f.Data, was.Prefix, was.Blocks)
 		s.after, err = RemoveBlock(f.Data, was.Prefix)
 	} else {
-		var gone []jsonEntry
-		s.after, _, gone, err = jsonDrop(f.Data, was.Entries, nil, rec.Parents)
-		s.diff = entryDiff("- ", gone)
+		s.after, _, s.diff, err = jsonDrop(f.Data, was.Entries, nil, rec.Parents)
 	}
 	if len(s.after) == 0 && rec.Created {
 		s.after = nil
@@ -462,15 +461,16 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 		if s.after, err = SetBlock(f.Data, want.Prefix, want.Blocks[0]); err != nil {
 			return err
 		}
-		s.diff = append(blockDiff("- ", f.Data, want.Prefix), blockDiff("+ ", s.after, want.Prefix)...)
+		known := slices.Concat(rec.Items[id].Blocks, want.Blocks)
+		s.diff = append(blockDiff("- ", f.Data, want.Prefix, known), blockDiff("+ ", s.after, want.Prefix, known)...)
 		return nil
 	}
 
-	out, kept, gone, err := jsonDrop(f.Data, rec.Items[id].Entries, want.Entries, rec.Parents)
+	out, kept, diff, err := jsonDrop(f.Data, rec.Items[id].Entries, want.Entries, rec.Parents)
 	if err != nil {
 		return err
 	}
-	s.diff = entryDiff("- ", gone)
+	s.diff = diff
 	s.parents = slices.Clone(rec.Parents)
 	others := maps.Clone(rec.Items)
 	delete(others, id)
@@ -485,20 +485,24 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 		if out, added, err = jsonAdd(out, e); err != nil {
 			return err
 		}
-		s.diff = append(s.diff, entryDiff("+ ", []jsonEntry{e})...)
+		s.diff = append(s.diff, entryDiff("+ ", e))
 		s.parents = jsonParentsMerge(s.parents, added)
 	}
 	s.after = out
 	return nil
 }
 
-// The two below show nothing of the user's: a line beside ours, or the rest of
-// a line that we change, may hold a token.
+// What is shown has nothing of the user's: a line beside ours, or an edit of
+// ours, may hold a token.
+const editedPart = "our part, with the changes that were made to it"
 
-func blockDiff(sign string, data []byte, prefix string) (lines []string) {
+func blockDiff(sign string, data []byte, prefix string, known []string) (lines []string) {
 	start, end, err := blockFind(data, prefix)
 	if err != nil || start < 0 {
 		return nil
+	}
+	if body, _, _ := Block(data, prefix); !slices.Contains(known, body) {
+		return []string{sign + editedPart}
 	}
 	for line := range strings.Lines(string(data[start:end])) {
 		lines = append(lines, sign+strings.TrimRight(line, "\r\n"))
@@ -506,17 +510,14 @@ func blockDiff(sign string, data []byte, prefix string) (lines []string) {
 	return lines
 }
 
-func entryDiff(sign string, entries []jsonEntry) (lines []string) {
-	for _, e := range entries {
-		text, _ := jsonText(e.Value) // it was encoded before
-		lines = append(lines, sign+jsonName(e.Path)+": "+string(text))
-	}
-	return lines
+func entryDiff(sign string, e jsonEntry) string {
+	text, _ := jsonText(e.Value) // it was encoded before
+	return sign + jsonName(e.Path) + ": " + string(text)
 }
 
 // jsonDrop takes out our entries, also those that the user changed, but keeps
 // the ones that are just as wanted: Codex trusts a hook by its position too.
-func jsonDrop(src []byte, was, want []jsonEntry, parents []jsonParent) (out []byte, kept, gone []jsonEntry, err error) {
+func jsonDrop(src []byte, was, want []jsonEntry, parents []jsonParent) (out []byte, kept []jsonEntry, diff []string, err error) {
 	out = src
 	known := jsonKnown(was, want)
 	for _, e := range known {
@@ -528,16 +529,19 @@ func jsonDrop(src []byte, was, want []jsonEntry, parents []jsonParent) (out []by
 			kept = append(kept, e)
 			continue
 		}
-		if found {
-			gone = append(gone, now)
-		} else {
+		switch {
+		case exact:
+			diff = append(diff, entryDiff("- ", e))
+		case found:
+			diff = append(diff, "- "+jsonName(e.Path)+": "+editedPart)
+		default:
 			now = e // for the empty parents
 		}
 		if out, err = jsonRemove(out, now, parents); err != nil {
 			return nil, nil, nil, err
 		}
 	}
-	return out, kept, gone, nil
+	return out, kept, diff, nil
 }
 
 // jsonOnDisk finds e, or what the user made of it: another value at its key, or

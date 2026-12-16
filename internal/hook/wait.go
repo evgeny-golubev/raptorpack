@@ -40,7 +40,9 @@ func (h *Hook) wait(ctx context.Context, block string) int {
 
 	start, connected := time.Now(), false
 	for ctx.Err() == nil {
-		c, err := h.dial(ctx, block)
+		dialing, cancel := context.WithTimeout(ctx, h.limit)
+		c, err := h.dial(dialing, block)
+		cancel()
 		if err == nil {
 			connected = true
 			code, done := h.waitOn(ctx, c, call)

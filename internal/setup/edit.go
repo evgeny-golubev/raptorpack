@@ -93,6 +93,10 @@ func (f File) Write(data []byte, backup bool) (err error) {
 	mode := f.mode
 	if !f.Exists {
 		mode = 0o644
+		// The user's own file was here before ours, and may have been private.
+		if info, err := os.Stat(f.Path + backupSuffix); err == nil {
+			mode = info.Mode().Perm()
+		}
 	}
 	temp, err := fileWriteTemp(f.Path, data, mode)
 	if err != nil {

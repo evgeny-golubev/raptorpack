@@ -2,6 +2,7 @@ package hook
 
 import (
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"slices"
@@ -82,10 +83,10 @@ func TestWaitLimit(t *testing.T) {
 func TestWaitAcrossARestart(t *testing.T) {
 	d := newFakeDaemon(t)
 	// Longer away than a waiter looks for a daemon at its start.
-	ended := waiting(t, d.socket, func(h *Hook) { h.limit = 30 * time.Millisecond })
+	ended := waiting(t, d.socket, func(h *Hook) { h.limit = 300 * time.Millisecond })
 	d.waits(t, 1)
 	d.stop()
-	time.Sleep(60 * time.Millisecond)
+	time.Sleep(600 * time.Millisecond)
 	d.set(func() { d.texts = []string{"after"} })
 	d.start(t)
 	expectEnd(t, "after the restart", ended, result{2, "", frame(wire.HookText{Claim: "claim-1", Text: "after"})})
@@ -130,7 +131,18 @@ func TestWaitEndsSilently(t *testing.T) {
 	}
 
 	d.stop()
-	expectEnd(t, "no daemon", waiting(t, d.socket, func(h *Hook) { h.limit = 20 * time.Millisecond }), result{})
+	short := func(h *Hook) { h.limit = 20 * time.Millisecond }
+	expectEnd(t, "no daemon", waiting(t, d.socket, short), result{})
+	silent, err := net.Listen("unix", d.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = silent.Close() }()
+	start := time.Now()
+	expectEnd(t, "a daemon that doesn't answer", waiting(t, d.socket, short), result{})
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("took %s", took)
+	}
 }
 
 func TestWaitEndsWithClaude(t *testing.T) {

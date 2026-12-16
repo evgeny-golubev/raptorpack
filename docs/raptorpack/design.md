@@ -489,7 +489,7 @@ without `$REX_BLOCK`.
 0 without output, also when the daemon has another version. Only the Claude
 waiter stays longer, up to its hook `timeout`, which the installed entry sets to
 24 hours; the next `Stop` arms a new one. It connects again when the daemon
-restarts. It ends when its Claude is gone, when no daemon runs at its start, or
+restarts. It ends when its Claude is gone, when no daemon answers at its start, or
 when the daemon has another version. So after an update an idle Claude has no
 waiter until its next `Stop`.
 
@@ -550,21 +550,24 @@ that one list:
   before 2.1.69) or too new (OpenCode 2), when its agent's variable isn't a full
   path, when a file can't be read or is behind a linked folder, and for
   `rex-plugin` when `init.lua` has a top-level `return`, since nothing may follow
-  it. The agent is only looked at while nothing of the item is installed, and only
-  for the chosen items. For an installed one `doctor` looks.
+  it, or a long bracket with three or more `=`, which setup can't read. The agent
+  is only looked at while nothing of the item is installed, and only for the chosen
+  items. For an installed one `doctor` looks.
 - When an installed item becomes `unavailable`, `setup` says why and leaves it as it
   is. `uninstall` still removes it, unless its file can't be read.
 - `setup` offers every available item, and the user turns them on and off.
   `--only` names the items instead.
 - Every file to be changed is shown first, with the block or the JSON entries of
   ours that come and go. Nothing else in the file is shown, since it may hold a
-  token. For a whole file there is only its path and its number of lines. `--yes`
+  token. Of a part of ours that was edited, only its name is shown, for the same
+  reason. For a whole file there is only its path and its number of lines. `--yes`
   skips the questions and leaves edited items alone, `--dry-run` only shows.
   Without a terminal `setup` needs one of them, and `uninstall` needs `--yes`.
 - Nothing is written through a link. A link to a file is replaced by a real file,
   and `uninstall` puts the link back. When the new file has something that the
   link's target lacks, it stays, and the message says to copy it there. The next
-  `uninstall` then puts the link back.
+  `uninstall` then puts the link back. `setup` never does, since it doesn't show it.
+  A link whose folder is now behind a link stays in the list, with a message.
 - A linked folder is left alone, and the item is `unavailable`. That covers every
   folder below home, and outside it every one that an agent's variable leads
   through, except for links that belong to root, such as `/tmp` and `/var` on macOS.
@@ -578,7 +581,7 @@ that one list:
 - A file is backed up once as `<file>.raptorpack-backup` before its first change,
   and written through a temporary file and a rename. A link's target keeps the old
   content, so it needs no backup. `uninstall` deletes the backup when the file is
-  the same again.
+  the same again. A file that is gone is written again with its backup's permissions.
 - A part of raptorpack that `installed.json` doesn't list counts as edited, so
   `setup` asks before it takes it over, and `--yes` leaves it alone. It belongs to
   an install with another `RAPTORPACK_HOME`, which has to be uninstalled first, or
@@ -605,9 +608,9 @@ that one list:
   it deletes a whole file, so `init.lua` never loads a missing `raptorpack.lua`.
 - `--purge` also deletes the settings and the state, but not while an item is still
   installed, also one that `installed.json` doesn't list, and never through a link.
-  It deletes only files that it knows by name, and the two folders when they are
-  empty then. It names what stays. A stage that adds a file there adds its name to
-  `findOwnFiles` in `internal/setup/run.go`. A part of another install can stay, and
+  It deletes only files that it knows by name and kind, and the two folders when
+  they are empty then. It names what stays. A stage that adds a file there adds its
+  name to `findOwnFiles` in `internal/setup/run.go`. A part of another install can stay, and
   the message says which folders to delete by hand then.
 - `doctor` changes nothing, and starts nothing but the agents' `--version`. Each
   problem it finds has its fix. It also says when something that is listed is gone,
