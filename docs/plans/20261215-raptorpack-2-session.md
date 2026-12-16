@@ -496,11 +496,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 29
 
-- [ ] `raptorpack pane session`: a Bubble Tea program that draws the last snapshot, scrolls, and reconnects with a message when the daemon is gone
-- [ ] the Session keys and clicks of 1.x: folds, members, GATE lists, subagent lanes, the tests and failed commands in Receipt, log; the turn line moves by the pane's own clock
-- [ ] text from agents is stripped of control characters before it's drawn
-- [ ] write tests: keys, clicks by span ID, resize, a lost daemon, and an escape sequence in a reply
-- [ ] run `make check` - must pass
+- [x] `raptorpack pane session`: a Bubble Tea program that draws the last snapshot, scrolls, and reconnects with a message when the daemon is gone
+- [x] the Session keys and clicks of 1.x: folds, members, GATE lists, subagent lanes, the tests and failed commands in Receipt, log; the turn line moves by the pane's own clock
+- [x] text from agents is stripped of control characters before it's drawn
+- [x] write tests: keys, clicks by span ID, resize, a lost daemon, and an escape sequence in a reply
+- [x] run `make check` - must pass
 
 ### Task 31: Toggle and the Rex plugin file
 

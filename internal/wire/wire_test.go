@@ -450,8 +450,11 @@ func TestFollower(t *testing.T) {
 		Hello:     Hello{Version: "1", Role: "test"},
 		Event:     "snapshot",
 		Connected: func(c *Client) { client = c; got = append(got, "connected") },
-		Data: func(data json.RawMessage) {
-			got = append(got, string(data))
+		Data: func(e Event) {
+			got = append(got, e.Name+string(e.Data))
+			if e.Name != "snapshot" {
+				return
+			}
 			if err := client.Call(testContext(t), "key", nil, nil); err != nil {
 				t.Errorf("a call from Data: %v", err)
 			}
@@ -467,7 +470,7 @@ func TestFollower(t *testing.T) {
 	if _, ok := errors.AsType[*VersionError](err); !ok {
 		t.Errorf("Run ended with %v", err)
 	}
-	if want := "connected 1 lost connected 2 lost"; strings.Join(got, " ") != want {
+	if want := "connected other snapshot1 lost connected other snapshot2 lost"; strings.Join(got, " ") != want {
 		t.Errorf("got %v, want %s", got, want)
 	}
 }
@@ -482,7 +485,7 @@ func TestFollowerStops(t *testing.T) {
 	f := Follower{
 		Socket:    socket,
 		Connected: func(*Client) { cancel() },
-		Data:      func(json.RawMessage) {},
+		Data:      func(Event) {},
 		Lost:      func(err error) { t.Errorf("lost: %v", err) },
 	}
 	if err := f.Run(ctx); !errors.Is(err, context.Canceled) {

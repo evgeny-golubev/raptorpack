@@ -242,16 +242,16 @@ func (c *Client) Subscribe(ctx context.Context, event string) error {
 	return c.Call(ctx, MethodSubscribe, Subscription{Event: event}, nil)
 }
 
-// Follower keeps a pane subscribed to one event. Its functions are called one
-// at a time, from Run.
+// Follower keeps a pane connected and subscribed to one event. Its functions are
+// called one at a time, from Run.
 type Follower struct {
 	Socket string
 	Hello  Hello
 	Event  string
 
 	Connected func(*Client) // the client is for calls, until Lost
-	Data      func(json.RawMessage)
-	Lost      func(error) // also after every failed attempt to connect
+	Data      func(Event)   // also the events that calls asked for
+	Lost      func(error)   // also after every failed attempt to connect
 }
 
 // Run reconnects until ctx ends or the daemon has another version. It never
@@ -296,9 +296,7 @@ func (f Follower) follow(ctx context.Context) (connected bool, err error) {
 		if ctx.Err() != nil {
 			break
 		}
-		if event.Name == f.Event {
-			f.Data(event.Data)
-		}
+		f.Data(event)
 	}
 	return true, c.Err()
 }
