@@ -1,0 +1,29 @@
+{
+  "lua": "\"Cursor's times: a prompt's <timestamp> starts the turn\", \"an answer with no time: no length\"",
+  "state": {
+    "turn": {
+      "at": 0,
+      "ms": null
+    },
+    "runs": [
+      {
+        "at": 1796589180,
+        "text": "refresh",
+        "ms": 90000
+      },
+      {
+        "at": 1796589180,
+        "text": "again",
+        "ms": null
+      }
+    ],
+    "responses": [
+      {
+        "text": "Clean."
+      },
+      {
+        "text": "Again."
+      }
+    ]
+  }
+}

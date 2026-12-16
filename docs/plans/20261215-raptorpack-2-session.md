@@ -203,9 +203,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4, Task 5
 
-- [ ] port `rex-sidecar/parsers/cursor.lua` as a `Parser` that feeds `State`
-- [ ] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
-- [ ] run `make check` - must pass
+- [x] port `rex-sidecar/parsers/cursor.lua` as a `Parser` that feeds `State`
+- [x] write fixtures and tests from this agent's cases in `rex-sidecar/test.lua`, read whole and in pieces
+- [x] run `make check` - must pass
 
 ### Task 13: Adapter interface and shared reading
 

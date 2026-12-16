@@ -1,0 +1,108 @@
+{
+  "lua": "none: the tools of parsers/cursor.lua that its test leaves out",
+  "state": {
+    "prompts": [
+      {
+        "text": "Clean up"
+      }
+    ],
+    "tools": {
+      "d": null,
+      "e": null,
+      "s": null
+    },
+    "failures": [
+      {
+        "command": "API_KEY=••• ./deploy",
+        "error": "API_KEY=••• is bad"
+      }
+    ],
+    "turn": {
+      "edits": 3,
+      "errors": 2,
+      "order": [
+        "/src/cur/old.go",
+        "/src/cur/a.go",
+        "/src/cur/c.go"
+      ],
+      "files": {
+        "/src/cur/old.go": {
+          "deleted": true,
+          "hunks": []
+        },
+        "/src/cur/a.go": {
+          "added": 1,
+          "removed": 3,
+          "hunks": [
+            {
+              "oldStart": 1,
+              "oldLines": 1,
+              "newStart": 1,
+              "newLines": 1,
+              "lines": [
+                "-a",
+                "+b"
+              ]
+            },
+            {
+              "oldStart": 1,
+              "oldLines": 2,
+              "newStart": 1,
+              "newLines": 0,
+              "lines": [
+                "-c",
+                "-d"
+              ]
+            }
+          ]
+        },
+        "/src/cur/c.go": {
+          "added": 1,
+          "created": true
+        }
+      }
+    },
+    "log": [
+      {
+        "who": "main",
+        "text": "› Clean up",
+        "kind": ""
+      },
+      {
+        "who": "main",
+        "text": "Delete → old.go",
+        "kind": ""
+      },
+      {
+        "who": "main",
+        "text": "Edit → a.go",
+        "kind": ""
+      },
+      {
+        "who": "main",
+        "text": "Write → c.go",
+        "kind": ""
+      },
+      {
+        "who": "main",
+        "text": "glob *.md",
+        "kind": "explore"
+      },
+      {
+        "who": "main",
+        "text": "•••@x.example/doc/?token=•••",
+        "kind": "web"
+      },
+      {
+        "who": "main",
+        "text": "go json",
+        "kind": "search"
+      },
+      {
+        "who": "main",
+        "text": "✗ API_KEY=••• ./deploy",
+        "kind": "error"
+      }
+    ]
+  }
+}

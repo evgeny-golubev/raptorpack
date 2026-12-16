@@ -1,0 +1,36 @@
+{
+  "lua": "\"Cursor's times: a prompt's <timestamp> starts the turn\", \"the answer ends the turn\"",
+  "state": {
+    "at": "2026-12-06T20:34:30Z",
+    "prompts": [
+      {
+        "text": "refresh",
+        "at": "2026-12-06T20:33:00Z"
+      }
+    ],
+    "first_prompt_at": 1796589180,
+    "turn": {
+      "at": 1796589180,
+      "ms": 90000
+    },
+    "runs": [
+      {
+        "at": 1796589180,
+        "text": "refresh",
+        "ms": 90000
+      }
+    ],
+    "log": [
+      {
+        "at": 1796589180,
+        "who": "main",
+        "text": "› refresh"
+      },
+      {
+        "at": 1796589240,
+        "who": "main",
+        "text": "git status"
+      }
+    ]
+  }
+}

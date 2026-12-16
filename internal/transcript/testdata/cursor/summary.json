@@ -1,0 +1,51 @@
+{
+  "lua": "\"Cursor: the copy agents/cursor.lua writes, one AI-SDK message per line\", \"a summary is a compaction, not a prompt\"",
+  "state": {
+    "prompts": [
+      {
+        "text": "Fix the build"
+      }
+    ],
+    "compactions": 1,
+    "log": [
+      {
+        "who": "main",
+        "text": "› Fix the build"
+      },
+      {
+        "who": "main",
+        "text": "make test",
+        "kind": "test_ok"
+      },
+      {
+        "who": "main",
+        "text": "✗ Vet",
+        "kind": "error",
+        "detail": "go vet ./..."
+      },
+      {
+        "who": "main",
+        "text": "read src/a.go",
+        "kind": "explore"
+      },
+      {
+        "who": "main",
+        "text": "grep TODO",
+        "kind": "explore"
+      },
+      {
+        "who": "main",
+        "text": "Edit → a.go"
+      },
+      {
+        "who": "main",
+        "text": "Write → b.md"
+      },
+      {
+        "who": "main",
+        "text": "Compacted context",
+        "kind": "lifecycle"
+      }
+    ]
+  }
+}

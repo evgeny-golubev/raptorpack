@@ -1,0 +1,6 @@
+{"rexId":"01","role":"user","content":[{"type":"text","text":"<timestamp>Sunday, Dec 6, 2026, 9:33 PM (UTC+1)</timestamp>\n<user_query>\nrefresh\n</user_query>"}]}
+{"rexId":"02","rexAt":1796589210,"role":"assistant","content":[{"type":"text","text":"Checking."},{"type":"tool-call","toolCallId":"s1","toolName":"Shell","args":{"command":"git status"}}]}
+{"rexId":"03","rexAt":1796589240,"role":"tool","content":[{"type":"tool-result","toolCallId":"s1","toolName":"Shell","result":"Exit code: 0"}]}
+{"rexId":"04","rexAt":1796589270,"role":"assistant","content":[{"type":"reasoning","text":"done"},{"type":"text","text":"Clean."}]}
+{"rexId":"01","role":"user","content":[{"type":"text","text":"<timestamp>Sunday, Dec 6, 2026, 9:33 PM (UTC+1)</timestamp>\n<user_query>\nagain\n</user_query>"}]}
+{"rexId":"02","role":"assistant","content":"Again."}

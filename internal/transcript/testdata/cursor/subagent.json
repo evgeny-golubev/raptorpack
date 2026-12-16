@@ -1,0 +1,16 @@
+{
+  "lua": "\"Cursor's times: a prompt's <timestamp> starts the turn\", \"a subagent's times and steps\"",
+  "agent": {
+    "start": 1796589180,
+    "last": 1796589220,
+    "steps": 2,
+    "answer": "All good.",
+    "tools": [
+      "Glob README*",
+      "Read /src/a.lua"
+    ]
+  },
+  "gate": {
+    "total": 0
+  }
+}

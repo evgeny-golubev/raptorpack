@@ -1,0 +1,116 @@
+{
+  "lua": "\"Cursor: the copy agents/cursor.lua writes, one AI-SDK message per line\"",
+  "state": {
+    "root": "/src/cur",
+    "requests": 3,
+    "prompts": [
+      {
+        "text": "Fix the build"
+      }
+    ],
+    "responses": [
+      {
+        "text": "Fixed the build."
+      }
+    ],
+    "last_text": {
+      "text": "Fixed the build."
+    },
+    "turn": {
+      "edits": 2,
+      "errors": 1,
+      "order": [
+        "/src/cur/a.go",
+        "/src/cur/b.md"
+      ],
+      "files": {
+        "/src/cur/a.go": {
+          "added": 1,
+          "removed": 1,
+          "created": false,
+          "hunks": [
+            {
+              "oldStart": 1,
+              "oldLines": 1,
+              "newStart": 1,
+              "newLines": 1,
+              "lines": [
+                "-old",
+                "+new"
+              ]
+            }
+          ]
+        },
+        "/src/cur/b.md": {
+          "added": 2,
+          "removed": 0,
+          "created": true,
+          "hunks": [
+            {
+              "oldStart": 0,
+              "oldLines": 0,
+              "newStart": 1,
+              "newLines": 2,
+              "lines": [
+                "+x",
+                "+y"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "tools": {},
+    "tests": [
+      {
+        "command": "make test",
+        "ok": true
+      }
+    ],
+    "failures": [
+      {
+        "command": "go vet ./...",
+        "error": "vet: bad thing"
+      }
+    ],
+    "compactions": 0,
+    "gate": {
+      "total": 0
+    },
+    "log": [
+      {
+        "who": "main",
+        "text": "› Fix the build"
+      },
+      {
+        "who": "main",
+        "text": "make test",
+        "kind": "test_ok"
+      },
+      {
+        "who": "main",
+        "text": "✗ Vet",
+        "kind": "error",
+        "detail": "go vet ./..."
+      },
+      {
+        "who": "main",
+        "text": "read src/a.go",
+        "kind": "explore"
+      },
+      {
+        "who": "main",
+        "text": "grep TODO",
+        "kind": "explore"
+      },
+      {
+        "who": "main",
+        "text": "Edit → a.go"
+      },
+      {
+        "who": "main",
+        "text": "Write → b.md"
+      }
+    ]
+  }
+}
