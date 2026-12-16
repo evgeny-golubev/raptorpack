@@ -23,7 +23,7 @@
 - The daemon sends data, and the pane makes rows from it. Both use `internal/session`.
 - Fixtures come first, so all parsers are checked against what the Lua tests expect.
 - `modernc.org/sqlite` comes in here, since Codex, OpenCode, Cursor and agy keep their sessions in SQLite.
-- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+- **Base commit:** `49ece6c`. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
 ## Testing
 
