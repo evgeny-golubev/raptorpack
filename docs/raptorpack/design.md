@@ -402,7 +402,7 @@ per sender, 20 open requests per sender, 30 wake-ups an hour per agent, 200,000
 bytes per post. Over the wake-up limit nothing is lost: the request waits.
 
 Text from another agent is always framed as such, in hooks and in what `read` and
-`wait` print, and the frame says that it is never the user's approval.
+`wait` print: a request to act on, not from the user, and never the user's approval.
 
 ## Delivery
 
@@ -412,7 +412,8 @@ works:
 1. **A hook or plugin,** where the live check in `hook-checks.md` passed for that
    agent and that route (idle or busy).
 2. **`codex queue`,** for an idle Codex whose session ID its hooks have told us. It
-   carries only the doorbell line, since Codex takes it as the user's own words.
+   carries only the doorbell line, since Codex takes it as the user's own words. The
+   line says to read the request and act on it; reading alone isn't enough.
 3. **The doorbell:** one typed line and Enter, into a pane that is idle,
    unfocused, and neither blocked nor in error, at most one every 10 seconds.
    This works for all six agents and is the baseline.
@@ -421,7 +422,7 @@ works:
 | Agent | Busy | Idle |
 | --- | --- | --- |
 | Claude Code | `PostToolUse` prints `hookSpecificOutput.additionalContext` | A `SessionStart` and `Stop` hook with `asyncRewake` waits, then exits 2 with the text on stderr |
-| Codex | `SessionStart`, `PreToolUse` and `PostToolUse` print `hookSpecificOutput.additionalContext` as JSON; plain text is ignored there. Codex doesn't follow these texts, so from stage 4 its hooks only tell the session ID | `Stop` prints `{"decision":"block","reason":…}` for text that came in during the turn. Later: `codex queue` with `--no-daemon`, else doorbell |
+| Codex | `SessionStart`, `PreToolUse` and `PostToolUse` print `hookSpecificOutput.additionalContext` as JSON; plain text is ignored there. From stage 4 Codex's hooks only tell the session ID | `Stop` prints `{"decision":"block","reason":…}` for text that came in during the turn. Later: `codex queue` with `--no-daemon`, else doorbell |
 | agy | `PreInvocation` prints `{"injectSteps":[{"systemMessage":{"systemMessage":…}}]}` | `Stop` prints `{"decision":"continue","reason":…}`. Later: doorbell |
 | OpenCode 1 | — | A plugin calls `client.session.promptAsync` on `session.idle`. Later: doorbell |
 | OpenCode 2 | — | Doorbell: it runs no version 1 plugins, and its own run in one server outside the panes |
@@ -454,8 +455,8 @@ a hook prints nothing. The names of the events in `raptorpack hook <agent> <even
 
 Known limits: `asyncRewake` needs Claude Code 2.1.69. agent-hub saw Claude stop
 waking after 8 such exits in a row, and `/restart` leave a waiter that nobody reads;
-neither happened with Claude Code 2.1.348. Codex 0.178.0 gets our hook texts but
-doesn't follow them, see `hook-checks.md`. Codex hooks must be trusted in `/hooks`.
+neither happened with Claude Code 2.1.348. Codex 0.178.0 doesn't
+follow a text at the end of a turn, see `hook-checks.md`. Codex hooks must be trusted in `/hooks`.
 Codex may run hooks from its shared `codex app-server`, outside every pane; those
 find no pane and deliver nothing, so the live check decides between hooks and
 doorbell. OpenCode isn't installed on the development Mac.

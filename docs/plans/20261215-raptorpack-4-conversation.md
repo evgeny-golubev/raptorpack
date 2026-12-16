@@ -23,7 +23,7 @@
 ## Approach
 
 - The doorbell alone is enough for all six agents, so this stage doesn't wait for hook checks. A route is turned on by one line in `routes.go`.
-- Codex 0.178.0 gets our hook texts but ignores them, so its hooks deliver no text. With `--no-daemon` they tell the daemon the session ID, and `codex queue` puts the doorbell line into that session once Codex is idle. Codex takes a queued line as the user's own, so it never has the other agent's text.
+- Codex 0.178.0 follows a hook's text during a turn but not at its end, so for one simple route its hooks deliver no text. With `--no-daemon` they tell the daemon the session ID, and `codex queue` puts the doorbell line into that session once Codex is idle. Codex takes a queued line as the user's own, so it never has the other agent's text. The line says to read the request with the command and act on it: told only to read, Codex did only that.
 - Plain `codex` runs its hooks outside the pane, so its session ID stays unknown and it gets the typed line. `doctor` recommends `codex --no-daemon`.
 - The daemon reopens partners itself; Rex's own resume isn't used.
 - **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
