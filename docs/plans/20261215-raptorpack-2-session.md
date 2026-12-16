@@ -428,9 +428,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] `config.Set`: changes or adds one key in `config.toml` and keeps comments and the rest; a broken file is refused, not overwritten
-- [ ] write tests for a missing file, a new table, comments, and a broken file
-- [ ] run `make check` - must pass
+- [x] `config.Set`: changes or adds one key in `config.toml` and keeps comments and the rest; a broken file is refused, not overwritten
+- [x] write tests for a missing file, a new table, comments, and a broken file
+- [x] run `make check` - must pass
 
 ### Task 29: Sidecar panes
 
