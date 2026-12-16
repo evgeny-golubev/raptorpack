@@ -553,6 +553,8 @@ that one list:
   it, or a long bracket with three or more `=`, which setup can't read. The agent
   is only looked at while nothing of the item is installed, and only for the chosen
   items. For an installed one `doctor` looks.
+- A `return` after our block does no harm, but such a bracket counts anywhere in
+  `init.lua`, also when the plugin is installed.
 - When an installed item becomes `unavailable`, `setup` says why and leaves it as it
   is. `uninstall` still removes it, unless its file can't be read.
 - `setup` offers every available item, and the user turns them on and off.
@@ -572,6 +574,8 @@ that one list:
   folder below home, and outside it every one that an agent's variable leads
   through, except for links that belong to root, such as `/tmp` and `/var` on macOS.
   `setup` and `uninstall` don't run when the state folder is behind such a link.
+- When an agent's variable names the installed folder in another way, such as
+  `/private/tmp/x` for `/tmp/x`, the recorded path is used, so nothing moves.
 - In a shared file, only our marked block or our JSON entries change, and every
   other byte stays. Our entries come after the ones that are there, since Codex
   stores a hook's trust by its position and its content.

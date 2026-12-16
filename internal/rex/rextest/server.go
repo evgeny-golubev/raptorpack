@@ -596,12 +596,24 @@ func (s *Server) terminal(v *rex.View, p request) (any, *rex.Error) {
 func (s *Server) AddSession(label string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := &rex.View{SessionID: s.newID("session"), Label: label}
-	s.sessions = append(s.sessions, v)
-	s.serverEvent("session_created", object{"session": rex.Session{SessionID: v.SessionID, Label: label}})
-	return v.SessionID
+	id := s.newID("session")
+	s.addSession(id, label)
+	return id
 }
 
+// ReopenSession brings a removed session back under its old ID, without tabs.
+func (s *Server) ReopenSession(id, label string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.addSession(id, label)
+}
+
+func (s *Server) addSession(id, label string) {
+	s.sessions = append(s.sessions, &rex.View{SessionID: id, Label: label})
+	s.serverEvent("session_created", object{"session": rex.Session{SessionID: id, Label: label}})
+}
+
+// RemoveSession also detaches every client from the session.
 func (s *Server) RemoveSession(id string) {
 	s.t.Helper()
 	s.mu.Lock()
@@ -615,6 +627,9 @@ func (s *Server) RemoveSession(id string) {
 		}
 	}
 	s.sessions = slices.DeleteFunc(s.sessions, func(other *rex.View) bool { return other == v })
+	for _, c := range s.conns {
+		delete(c.attached, id)
+	}
 	s.serverEvent("session_destroyed", object{"session_id": id})
 }
 

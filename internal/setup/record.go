@@ -91,6 +91,24 @@ func loadRecord(home, path string) (*record, error) {
 	return r, nil
 }
 
+// knownPath returns the path under which the item's file is recorded, when that
+// is the same file by another name, such as /tmp/x and /private/tmp/x.
+func (r *record) knownPath(id, path string) string {
+	dir, err := os.Stat(filepath.Dir(path))
+	if _, recorded := r.Files[path]; recorded || err != nil {
+		return path
+	}
+	for known, rec := range r.Files {
+		if _, ours := rec.Items[id]; !ours || filepath.Base(known) != filepath.Base(path) {
+			continue
+		}
+		if knownDir, err := os.Stat(filepath.Dir(known)); err == nil && os.SameFile(dir, knownDir) {
+			return known
+		}
+	}
+	return path
+}
+
 func (r *record) save() error {
 	if len(r.Files)+len(r.Links)+len(r.Folders) == 0 {
 		if err := fileRemove(r.path); !errors.Is(err, fs.ErrNotExist) {

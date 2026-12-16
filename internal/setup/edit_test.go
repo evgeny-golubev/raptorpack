@@ -107,6 +107,13 @@ func TestBlockDamaged(t *testing.T) {
 			}
 		})
 	}
+	for _, marker := range []string{blockBegin, blockEnd} {
+		_, _, err := Block([]byte("a\nkey = 'secret' -- "+marker+"\n"), "--")
+		if err == nil || !strings.Contains(err.Error(), "line 2: ") || !strings.Contains(err.Error(), marker) ||
+			strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s beside a secret: %v", marker, err)
+		}
+	}
 	if got, err := SetBlock(nil, "--", "x\n-- raptorpack:end"); err == nil {
 		t.Errorf("a body with a marker gave %q", got)
 	}

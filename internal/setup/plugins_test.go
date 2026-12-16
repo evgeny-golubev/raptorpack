@@ -71,6 +71,34 @@ func TestPluginsInAMovedFolder(t *testing.T) {
 	}
 }
 
+func TestPluginsInAFolderWithTwoNames(t *testing.T) {
+	for _, c := range pluginCases {
+		t.Run(c.id, func(t *testing.T) {
+			h := newItemHome(t)
+			hookStub(t, c.program, c.version, "0")
+			short := t.TempDir()
+			full, err := filepath.EvalSymlinks(short)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if full == short {
+				t.Skip("the temporary folder has only one name here")
+			}
+			t.Setenv(c.variable, short)
+			h.hookApply(c.id, hookBinary)
+			installed := h.snapshot()
+
+			t.Setenv(c.variable, full)
+			h.hookState(c.id, hookBinary, Current, "")
+			h.hookApply(c.id, hookBinary)
+			h.wantSnapshot(installed)
+			pluginWantBinary(t, filepath.Join(full, c.file), hookBinary)
+			h.hookRemove(c.id)
+			editWantNames(t, filepath.Join(full, "any"))
+		})
+	}
+}
+
 func TestOpenCodeVersions(t *testing.T) {
 	h := newItemHome(t)
 	for version, want := range map[string]State{

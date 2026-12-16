@@ -50,6 +50,9 @@ func withRecord(p paths.Paths, items []Item) ([]Item, error) {
 	}
 	for i := range items {
 		items[i].home, items[i].record = p.Home, r
+		for j, c := range items[i].changes {
+			items[i].changes[j].path = r.knownPath(items[i].ID, c.path)
+		}
 	}
 	return items, nil
 }

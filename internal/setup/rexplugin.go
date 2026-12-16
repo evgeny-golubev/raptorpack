@@ -33,12 +33,14 @@ func rexPlugin(env Env) Item {
 	theirs, _ := RemoveBlock(init.Data, "--")
 	usesV1, returns := luaScan(theirs)
 	reason := ""
-	if luaLongBracket.Match(theirs) {
+	unreadable := luaLongBracket.Match(theirs)
+	if unreadable {
 		reason = " has a long bracket with three or more `=`, such as `[===[`, and setup can't tell what is in it. Use fewer, then run setup again"
 	} else if returns {
 		reason = " ends with a top-level `return`, and Lua allows nothing after it. Remove that `return`, then run setup again"
 	}
-	if reason != "" && len(theirs) == len(init.Data) {
+	// A return after our block does no harm.
+	if unreadable || returns && len(theirs) == len(init.Data) {
 		// Without changes, so that a half-installed item isn't completed either.
 		it.unavailable = func() string { return env.Paths.RexInit() + reason }
 		return it

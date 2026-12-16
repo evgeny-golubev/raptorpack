@@ -131,6 +131,20 @@ func TestRexPluginUnreadableInit(t *testing.T) {
 	if _, err := h.rexItem().Plan(); err == nil || !strings.Contains(err.Error(), "long bracket") {
 		t.Errorf("plan: %v", err)
 	}
+
+	// Also when our block is already there.
+	editPut(t, h.init, "", 0o644)
+	h.rexApply()
+	theirs := "--[===[\nrequire(\"extensions.rex-flow\")\n]===]\n"
+	editPut(t, h.init, theirs+rexBlock, 0o644)
+	h.rexState(Unavailable)
+	before := h.snapshot()
+	out, err := h.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Rex plugin: can't be changed and stays as it is: ", "long bracket", "Nothing to change.")
+	h.wantSnapshot(before)
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin.")
+	editWant(t, h.init, theirs, 0o644)
 }
 
 func TestLuaScan(t *testing.T) {

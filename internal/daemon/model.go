@@ -447,6 +447,7 @@ func (m *model) apply(ctx context.Context, e rex.Event) {
 		return
 	case "session_destroyed":
 		delete(m.sessions, e.SessionID)
+		delete(m.attached, e.SessionID) // it can come back with the same ID
 		return
 	}
 	if m.attached == nil {

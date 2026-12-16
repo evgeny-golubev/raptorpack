@@ -343,7 +343,12 @@ func blockFind(data []byte, prefix string) (start, end int, err error) {
 		case text == prefix+" "+blockEnd && start >= 0 && end < 0:
 			end = pos + len(text)
 		case strings.Contains(text, blockBegin) || strings.Contains(text, blockEnd):
-			return -1, -1, fmt.Errorf("line %d: damaged raptorpack marker %q", number, text)
+			marker := blockBegin
+			if !strings.Contains(text, marker) {
+				marker = blockEnd
+			}
+			// Not the line itself, since it may hold a token.
+			return -1, -1, fmt.Errorf("line %d: damaged %q marker", number, marker)
 		}
 		pos += len(line)
 	}

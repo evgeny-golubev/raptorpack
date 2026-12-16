@@ -189,6 +189,14 @@ func TestSessionComesAndGoes(t *testing.T) {
 	})
 	s.RemoveSession(session)
 	expect(t, m, "ended")
+
+	s.ReopenSession(session, "new")
+	tab, pane = s.AddTab(session, "tab")
+	s.SetProcess(pane, program(8, "agy", "/src"))
+	expect(t, m, "reopened", wire.AgentPane{
+		SessionID: session, Session: "new", TabID: tab, Tab: "tab", BlockID: pane, Label: "shell",
+		Agent: "agy", PID: 8, Started: 80, Folder: "/src", Focused: true, State: "unknown",
+	})
 }
 
 func TestReconnect(t *testing.T) {
