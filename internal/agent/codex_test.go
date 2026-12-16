@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -289,6 +290,30 @@ func TestCodexSubagents(t *testing.T) {
 	check("read again")
 	if got, err := c.Subagents(t.Context(), &Session{ID: "s2"}, nil); err != nil || len(got) != 0 {
 		t.Errorf("without subagents: got %v, %v", got, err)
+	}
+}
+
+// The IDs go into file names and commands.
+func TestCodexOddIDs(t *testing.T) {
+	c, db := codexTestAdapter(t, nil, "'../x', '/src', 'Odd', 1, 1", "'t1', '/src', null, 1, 1", "'--y', '/src', null, 1, 1")
+	testDB(t, db, "insert into thread_spawn_edges values ('t1', '../x', 'open'), ('t1', '--y', 'open')")
+	if s, err := c.Session(t.Context(), codexTestPane(1, 0, "/src", "Odd | src")); err == nil {
+		t.Errorf("a session: got %+v", s)
+	}
+	if got, err := c.Subagents(t.Context(), &Session{ID: "t1"}, nil); err != nil || len(got) != 0 {
+		t.Errorf("subagents: got %+v, %v", got, err)
+	}
+}
+
+func TestCodexCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	c, db := codexTestAdapter(t, nil)
+	c.host.args = func(context.Context, int) (string, error) {
+		cancel()
+		return "", ctx.Err()
+	}
+	if _, err := c.findThread(ctx, db, codexTestPane(1, 0, "", ""), "", false); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
 	}
 }
 

@@ -73,12 +73,15 @@ func TestAgyConversation(t *testing.T) {
 		t.Errorf("the folder's last conversation: got %+v", got)
 	}
 	locks[53] = "conv-3"
+	want = &Session{ID: "conv-3", Folder: "/src/app", Started: 5}
+	if got := agyGet(t, a, agyTestPane(53, "/src/app", 5)); !reflect.DeepEqual(got, want) {
+		t.Errorf("a lock before the transcript: got %+v, want %+v", got, want)
+	}
 	for name, p := range map[string]Pane{
 		"another folder":                 agyTestPane(52, "/elsewhere", now-10),
 		"a path as ID":                   agyTestPane(52, "/bad", now-10),
 		"a number as ID":                 agyTestPane(52, "/number", now-10),
 		"no transcript":                  agyTestPane(52, "/gone", now-10),
-		"a lock before the transcript":   agyTestPane(53, "/src/app", now-10),
 		"an unknown start":               agyTestPane(52, "/src/app", 0),
 		"an older conversation than agy": agyTestPane(52, "/src/app", now+100),
 	} {
@@ -122,6 +125,12 @@ func TestAgyStatusline(t *testing.T) {
 		t.Errorf("another model: got %+v", got)
 	}
 
+	// An infinite percentage isn't JSON, and no pane would get its picture.
+	got = get(`{"model":{"id":"claude-x"},"quota":{"3p-5h":{"remaining_fraction":-1e308},"3p-weekly":{"remaining_fraction":1e308}}}`)
+	if want := []transcript.Limit{{Label: "5h", Used: 100}, {Label: "7d", Used: 0}}; !reflect.DeepEqual(got.Status.Limits, want) {
+		t.Errorf("impossible quotas: got %+v", got.Status)
+	}
+
 	for _, text := range []string{``, `{"model":`, `[]`, `{}`,
 		`{"conversation_title":7,"cycle_mode":{},"model":"x","context_window":{"context_window_size":"x","used_percentage":"x"},"quota":[1]}`,
 		`{"conversation_title":" ","quota":{"gemini-5h":7,"gemini-weekly":{"remaining_fraction":null}}}`,
@@ -130,16 +139,6 @@ func TestAgyStatusline(t *testing.T) {
 		if got.Model != "gemini-b-high" || got.Effort != "high" || got.Title != "" || got.Mode != "" || got.Used != nil ||
 			!reflect.DeepEqual(got.Status, transcript.Status{Window: 1048576}) {
 			t.Errorf("status line %s: got %+v", text, got)
-		}
-	}
-}
-
-func TestAgyEffort(t *testing.T) {
-	for model, want := range map[string]string{
-		"gemini-4-neon-high": "high", "gemini-4-MAX": "max", "gemini-4-neon": "", "high": "", "gemini-": "", "": "",
-	} {
-		if got := agyEffort(model); got != want {
-			t.Errorf("%q: got %q", model, got)
 		}
 	}
 }
@@ -156,7 +155,9 @@ func TestAgyState(t *testing.T) {
 		{"with an empty list of calls", `{"type":"PLANNER_RESPONSE","tool_calls":[]}`, Idle},
 		{"calling a tool", `{"type":"USER_INPUT"}` + "\n" + `{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"view_file"}]}` + "\n", Working},
 		{"after a tool result", `{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"x"}]}` + "\n" + `{"type":"GENERIC"}` + "\n", Working},
-		{"asking the user", `{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"ask_question"}]}` + "\n", Working},
+		{"asking the user", `{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"ask_question"}]}` + "\n", Blocked},
+		{"asking the user beside a tool", `{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"ask_question"},{"name":"x"}]}` + "\n", Working},
+		{"after the user's answer", `{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"ask_question"}]}` + "\n" + `{"type":"USER_INPUT"}` + "\n", Working},
 		{"after a prompt", `{"type":"USER_INPUT"}` + "\n", Working},
 		{"after a long step", `{"type":"USER_INPUT","content":"` + strings.Repeat("x", 70<<10) + `"}` + "\n" + `{"type":"PLANNER_RESPONSE"}` + "\n", Idle},
 		{"with no step", "", Unknown},

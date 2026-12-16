@@ -179,7 +179,7 @@ func (c *cursorAdapter) find(ctx context.Context, p Pane) (*cursorChat, error) {
 	choices := 0
 	for _, chat := range chats {
 		if chat.err != nil {
-			if c.holds[p.PID].chat == chat.id {
+			if held := c.holds[p.PID]; held.Identity == p.Identity && held.chat == chat.id {
 				return nil, chat.err // or the pane would change to another chat
 			}
 			failed = cmp.Or(failed, chat.err)

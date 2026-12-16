@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -233,6 +234,7 @@ func TestOpenCodeCopyRepairs(t *testing.T) {
 		"half of the first line":       opencodeLineSession[:20],
 		"empty":                        "",
 		"another format":               "not JSON\n",
+		"no record":                    "null\n",
 	} {
 		testWrite(t, path, before)
 		clear(o.copied)
@@ -253,6 +255,123 @@ func TestOpenCodeCopyRepairs(t *testing.T) {
 	}
 }
 
+// opencodeTestState is what the parser makes of the session's copy.
+func opencodeTestState(t *testing.T, o *opencodeAdapter) *transcript.State {
+	t.Helper()
+	r := transcript.NewReader(opencodeTestRead(t, o).Transcript, string(OpenCode))
+	if left, err := r.Read(); err != nil || left != 0 || r.State.Broken != 0 {
+		t.Fatalf("%d bytes left, %d broken lines, %v", left, r.State.Broken, err)
+	}
+	return r.State
+}
+
+const opencodeTestTouch = "update session_v2 set time_updated = time_updated + 1"
+
+func TestOpenCodeQuestionChanges(t *testing.T) {
+	o, db := opencodeTestAdapter(t, nil, opencodeTestSession,
+		`insert into session_message values ('msg_1', 'ses_1', 'user', 1, '{"text":"hi"}'), ('msg_2', 'ses_1', 'assistant', 2, '{}')`)
+	part := func(id, status, question string) string {
+		return fmt.Sprintf(`('msg_2', 1, 'tool', '{"id":"%s","name":"question","state":{"status":"%s","input":{"questions":[{"question":"%s"}]}}}')`, id, status, question)
+	}
+	before := 0
+	for _, step := range []struct {
+		name, parts, want string
+		lines             int // added
+	}{
+		{"asked", part("q1", "running", "One?"), "One?", 3},
+		{"still open", part("q1", "running", "One?"), "One?", 0},
+		{"changed", part("q1", "running", "One or two?"), "One or two?", 1},
+		{"another", part("q1", "error", "One or two?") + "," + part("q2", "running", "Two?"), "Two?", 1},
+		{"answered, and its message goes on", part("q2", "completed", "Two?"), "", 1},
+		{"still none", part("q2", "completed", "Two?"), "", 0},
+		{"a later one", part("q3", "pending", "Three?"), "Three?", 1},
+		{"its message is gone", "", "", 1},
+	} {
+		testDB(t, db, opencodeTestTouch, "delete from session_part")
+		if step.parts == "" {
+			testDB(t, db, "delete from session_message where id = 'msg_2'")
+		} else {
+			testDB(t, db, "insert into session_part values "+step.parts)
+		}
+		state := opencodeTestState(t, o)
+		got := ""
+		for id := range state.Waiting {
+			got += state.Tools[id].Input.Questions[0].Question
+		}
+		if got != step.want || state.Seq-before != step.lines {
+			t.Errorf("%s: %q waits after %d more lines, want %q after %d", step.name, got, state.Seq-before, step.want, step.lines)
+		}
+		before = state.Seq
+	}
+}
+
+// OpenCode was killed in the middle of an answer, and the session went on later.
+func TestOpenCodeAnswerThatNeverEnds(t *testing.T) {
+	o, db := opencodeTestAdapter(t, nil, opencodeTestSession,
+		`insert into session_message values ('m1', 'ses_1', 'user', 1, '{"text":"one"}'), ('m2', 'ses_1', 'assistant', 2, '{}'),
+			('m3', 'ses_1', 'user', 3, '{"text":"two"}')`,
+		`insert into session_part values ('m2', 1, 'tool', '`+opencodeTestQuestion+`')`)
+	// The second prompt may be queued while the answer still goes on.
+	if s := opencodeTestState(t, o); len(s.Prompts) != 1 || len(s.Waiting) != 1 {
+		t.Errorf("before the next answer: %+v", s)
+	}
+	testDB(t, db, opencodeTestTouch, `insert into session_message values ('m4', 'ses_1', 'assistant', 4, '{}')`)
+	if s := opencodeTestState(t, o); len(s.Prompts) != 2 || s.Requests != 0 || len(s.Waiting) != 0 {
+		t.Errorf("once the next answer has begun: %+v", s)
+	}
+	testDB(t, db, opencodeTestTouch, `update session_message set data = '{"error":"x"}' where id = 'm4'`)
+	if s := opencodeTestState(t, o); len(s.Prompts) != 2 || s.Requests != 1 {
+		t.Errorf("after the next answer: %+v", s)
+	}
+}
+
+func TestOpenCodeCopyInParts(t *testing.T) {
+	o, db := opencodeTestAdapter(t, nil, opencodeTestSession,
+		"insert into session_v2 (id, parent_id, time_updated, time_busy, time_idle) values ('ses_2', 'ses_1', 5, 1, 2)")
+	const count = 3*opencodeBatch - 1
+	var messages, parts []string
+	for _, session := range []string{"1", "2"} {
+		for i := 1; i <= count; i++ {
+			messages = append(messages, fmt.Sprintf(`('%s-%d', 'ses_%s', 'assistant', %d, '{"error":"x"}')`, session, i, session, i))
+			parts = append(parts, fmt.Sprintf(`('%s-%d', 1, 'text', '{"text":"%d"}')`, session, i, i))
+		}
+	}
+	testDB(t, db, "insert into session_message values "+strings.Join(messages, ","), "insert into session_part values "+strings.Join(parts, ","))
+
+	o.copyTime = 0
+	for i, want := range []int{opencodeBatch, 2 * opencodeBatch, count, count} {
+		s := opencodeTestState(t, o)
+		if s.Requests != want || s.LastText.Text != fmt.Sprint(want) {
+			t.Errorf("reading %d: %d messages, the last %q, want %d", i+1, s.Requests, s.LastText.Text, want)
+		}
+		subagents, err := o.Subagents(t.Context(), &Session{ID: "ses_1"}, nil)
+		if err != nil || len(subagents) != 1 || subagents[0].Finished != (want == count) {
+			t.Errorf("reading %d: got %+v, %v", i+1, subagents, err)
+		}
+	}
+
+	o.copyTime = time.Minute
+	path := o.copies.path("ses_1")
+	before := testRead(t, path)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	opencodeTestRead(t, o)
+	if testRead(t, path) != before {
+		t.Error("a copy that was deleted differs at once")
+	}
+}
+
+func TestOpenCodeOddOrder(t *testing.T) {
+	o, db := opencodeTestAdapter(t, nil, opencodeTestSession)
+	testDB(t, db, `insert into session_message values ('m1', 'ses_1', 'user', 'first', '{"text":"one"}')`)
+	for range 2 {
+		if s, err := o.Session(t.Context(), opencodeTestPane(1, 0, "/src/oc")); err == nil {
+			t.Errorf("got %+v", s)
+		}
+	}
+}
+
 func TestOpenCodeLines(t *testing.T) {
 	message := func(kind, data string) []row {
 		return []row{{"id": "m", "type": kind, "seq": int64(8), "data": data}}
@@ -260,6 +379,7 @@ func TestOpenCodeLines(t *testing.T) {
 	line := func(kind, data string) string {
 		return `{"type":"` + kind + `","seq":8,"id":"m","data":` + data + `,"parts":[]}` + "\n"
 	}
+	first := func(lines []byte, _ int64, _ []string, _ bool) []byte { return lines }
 	for name, test := range map[string]struct{ kind, data, want string }{
 		"completed":             {"assistant", `{"time":{"completed":1}}`, line("assistant", `{"time":{"completed":1}}`)},
 		"failed":                {"assistant", `{"error":{"name":"x"}}`, line("assistant", `{"error":{"name":"x"}}`)},
@@ -270,7 +390,7 @@ func TestOpenCodeLines(t *testing.T) {
 		"a prompt without JSON": {"user", "hi", line("user", "{}")},
 		"a list":                {"user", "[1]", line("user", "{}")},
 	} {
-		if got := string(opencodeLines(opencodeLine{}, message(test.kind, test.data), nil)); got != test.want {
+		if got := string(first(opencodeLines(message(test.kind, test.data), nil, 0, 0))); got != test.want {
 			t.Errorf("%s: got %s", name, got)
 		}
 	}
@@ -280,8 +400,8 @@ func TestOpenCodeLines(t *testing.T) {
 		`{"name":"question","state":{"status":"error"}}`: "", `{"name":"shell"}`: "",
 	} {
 		data := strings.Replace(part, "{", `{"id":"q",`, 1)
-		if id, _ := opencodeQuestion([]string{"{}", data}); id != want {
-			t.Errorf("%s: got %q", part, id)
+		if line := opencodeQuestion(5, []string{"{}", data}); !strings.HasPrefix(line, `{"type":"question","seq":5,"id":"`+want+`"`) {
+			t.Errorf("%s: got %s", part, line)
 		}
 	}
 }

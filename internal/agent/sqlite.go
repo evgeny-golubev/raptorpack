@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
+
 	"modernc.org/sqlite"
 )
 
@@ -86,7 +88,7 @@ func closedWAL(path string) (fs.FileInfo, bool) {
 	if _, err := os.Lstat(path + "-wal"); !errors.Is(err, fs.ErrNotExist) {
 		return nil, false
 	}
-	f, err := os.Open(path)
+	f, _, err := transcript.OpenFile(path)
 	if err != nil {
 		return nil, false
 	}

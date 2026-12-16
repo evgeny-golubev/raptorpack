@@ -378,6 +378,16 @@ func TestCursorTwoPanes(t *testing.T) {
 	e.wantChat("nobody else has it", late, "only")
 }
 
+func TestCursorReusedPID(t *testing.T) {
+	e := cursorTest(t)
+	old := e.chat("/src/re", "old", 20, nil, cursorTestUser)
+	e.chat("/src/re", "new", 10, nil, cursorTestUser)
+	p := e.pane(93, "/src/re", 60, "")
+	e.holds[93] = cursorHold{Identity{Cursor, 93, p.Started - 5000}, "old", 1}
+	testDB(t, old.db, "UPDATE meta SET value = 'xyz'")
+	e.wantChat("not the dead process's chat", p, "new")
+}
+
 func TestCursorSubagents(t *testing.T) {
 	e := cursorTest(t)
 	child := func(parent, call, kind string) map[string]any {

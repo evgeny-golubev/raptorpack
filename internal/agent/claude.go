@@ -32,7 +32,8 @@ type claudeSession struct {
 	StartedAt float64 `json:"startedAt"` // milliseconds
 }
 
-// claudeStatusline is the input of the status line, as the user's script saves it.
+// claudeStatusline is the input of the status line, as `raptorpack statusline` or
+// the user's own script saves it.
 type claudeStatusline struct {
 	SessionName string `json:"session_name"`
 	Model       struct {

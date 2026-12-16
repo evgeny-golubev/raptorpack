@@ -96,8 +96,12 @@ func (a *piAdapter) read(p Pane) (*Session, error) {
 	home := envPath("PI_CODING_AGENT_DIR", filepath.Join(a.host.paths.Home, ".pi", "agent"))
 	var status piStatus
 	// Not every user has the extension, and the folder's newest session does
-	// without it.
-	_ = readJSON(filepath.Join(home, "state", "rex", strconv.Itoa(p.PID)+".json"), &status)
+	// without it. A file from before the start is of a Pi that crashed and had the
+	// same PID.
+	recorded := filepath.Join(home, "state", "rex", strconv.Itoa(p.PID)+".json")
+	if info, err := fileInfo(recorded); err == nil && info.ModTime().Unix() >= p.Started-2 {
+		_ = readJSON(recorded, &status)
+	}
 
 	path := status.SessionFile
 	if path == "" && p.Folder != "" {
@@ -110,20 +114,23 @@ func (a *piAdapter) read(p Pane) (*Session, error) {
 		return nil, nil
 	}
 	text, err := piStart(path)
+	saved := path
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil // Pi names the file before it saves the first message
-	}
-	if err != nil {
+		saved = "" // Pi names the file before it saves the first message
+	} else if err != nil {
 		return nil, err
 	}
 	line, _, _ := bytes.Cut(text, []byte("\n"))
 	header, latest := piDecode(line), piLatest(path)
 	if !validID(header.ID) {
 		header.ID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
+		if saved == "" { // <time>_<ID>
+			header.ID = header.ID[strings.LastIndex(header.ID, "_")+1:]
+		}
 	}
 	s := &Session{
 		ID:         header.ID,
-		Transcript: path,
+		Transcript: saved,
 		Folder:     cmp.Or(status.Cwd, header.Cwd, p.Folder),
 		Started:    p.Started,
 		Model:      cmp.Or(status.Model.ID, latest.model),
@@ -249,12 +256,15 @@ func (a *piAdapter) Subagents(_ context.Context, s *Session, done map[string]boo
 		if err != nil {
 			continue
 		}
-		finished := done[id] || piFinished(path)
+		finished, description := done[id], ""
+		if !finished {
+			finished, description = piFinished(path), cmp.Or(piTask(path), "run "+run[2])
+		}
 		all = append(all, Subagent{
 			ID:          id,
 			Transcript:  path,
 			Type:        "subagent",
-			Description: cmp.Or(piTask(path), "run "+run[2]),
+			Description: description,
 			Updated:     info.ModTime().Unix(),
 			Finished:    finished,
 			Running:     !finished && time.Since(info.ModTime()) < piRunningWindow,

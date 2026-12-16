@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 // host is what the adapters read from. Tests replace the functions.
@@ -47,7 +48,9 @@ func envPath(name, fallback string) string {
 	return fallback
 }
 
-var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+const idChars = `[A-Za-z0-9][A-Za-z0-9_-]{0,127}`
+
+var idPattern = regexp.MustCompile(`^` + idChars + `$`)
 
 // validID tells whether an ID from an agent's files is safe as a file name and
 // as an argument of a command.
@@ -82,7 +85,7 @@ func openFile(path string) (*os.File, error) {
 	if _, err := fileInfo(path); err != nil {
 		return nil, err
 	}
-	f, err := os.Open(path)
+	f, _, err := transcript.OpenFile(path) // again a regular file: it can have changed since
 	if err != nil {
 		return nil, briefly(path, err)
 	}
@@ -151,29 +154,51 @@ func (c *cache[K, V]) get(key K, read func() (V, error)) (V, error) {
 	return value, err
 }
 
-const copiesKept = 30 * 24 * time.Hour
+const (
+	copiesKept = 30 * 24 * time.Hour
+	pruneEvery = 24 * time.Hour
+)
 
 // copies is the folder for the messages of an agent that has them in a
 // database, with one JSONL file per session.
 type copies struct {
 	folder string
-	pruned bool
+	pruned time.Time
 }
 
 func (c *copies) path(id string) string { return filepath.Join(c.folder, id+".jsonl") }
 
-// write makes data the whole copy. When it only adds to the copy, the file
-// stays the same one, so that its reader can go on from where it was.
-func (c *copies) write(id string, data []byte) error {
+// prepare makes the folder ready for a session's copy.
+func (c *copies) prepare(id string) error {
 	if !validID(id) {
 		return fmt.Errorf("%q isn't a session's ID", id)
 	}
 	if err := os.MkdirAll(c.folder, 0o700); err != nil {
 		return briefly(c.folder, err)
 	}
-	if !c.pruned {
-		c.pruned = true
+	if time.Since(c.pruned) >= pruneEvery {
+		c.pruned = time.Now()
 		c.prune()
+	}
+	return nil
+}
+
+// add puts data at the end of the copy.
+func (c *copies) add(id string, data []byte) error {
+	if err := c.prepare(id); err != nil {
+		return err
+	}
+	if err := appendFile(c.path(id), data); err != nil {
+		return briefly(c.path(id), err)
+	}
+	return nil
+}
+
+// write makes data the whole copy. When it only adds to the copy, the file
+// stays the same one, so that its reader can go on from where it was.
+func (c *copies) write(id string, data []byte) error {
+	if err := c.prepare(id); err != nil {
+		return err
 	}
 	path := c.path(id)
 	old, err := os.ReadFile(path)
@@ -188,9 +213,16 @@ func (c *copies) write(id string, data []byte) error {
 	return nil
 }
 
+// copyName is the name of a copy, or of one that a crash left half written.
+var copyName = regexp.MustCompile(`^(?:` + idChars + `\.jsonl|\.` + idChars + `\.jsonl\.\d+\.tmp)$`)
+
+// prune deletes old copies, and no file that somebody else put there.
 func (c *copies) prune() {
 	entries, _ := os.ReadDir(c.folder)
 	for _, e := range entries {
+		if !copyName.MatchString(e.Name()) {
+			continue
+		}
 		if info, err := e.Info(); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > copiesKept {
 			_ = os.Remove(filepath.Join(c.folder, e.Name()))
 		}
@@ -198,10 +230,7 @@ func (c *copies) prune() {
 }
 
 func appendFile(path string, data []byte) error {
-	if len(data) == 0 {
-		return nil
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}

@@ -250,12 +250,18 @@ func TestCache(t *testing.T) {
 func TestCopies(t *testing.T) {
 	h := testHost(t, nil)
 	c := copies{folder: h.paths.Transcripts("cursor")}
-	old := c.path("old")
-	testWrite(t, old, "x")
-	long := time.Now().Add(-copiesKept - time.Hour)
-	if err := os.Chtimes(old, long, long); err != nil {
-		t.Fatal(err)
+	theirs := []string{"notes.txt", "my notes.jsonl", ".hidden.jsonl", "a.b.jsonl", ".x.jsonl.y.tmp", "old.json"}
+	putOld := func(names ...string) {
+		t.Helper()
+		long := time.Now().Add(-copiesKept - time.Hour)
+		for _, name := range names {
+			testWrite(t, filepath.Join(c.folder, name), "x")
+			if err := os.Chtimes(filepath.Join(c.folder, name), long, long); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
+	putOld(append([]string{"old.jsonl", ".old.jsonl.1234.tmp"}, theirs...)...)
 	write := func(text string, same bool) {
 		t.Helper()
 		before, _ := os.Stat(c.path("a-1"))
@@ -275,8 +281,20 @@ func TestCopies(t *testing.T) {
 	write("1\n2\n", true)
 	write("1\n3\n", false)
 	write("", false)
-	if files := testFolder(t, c.folder); !slices.Equal(files, []string{"a-1.jsonl"}) {
+	kept := slices.Sorted(slices.Values(append([]string{"a-1.jsonl"}, theirs...)))
+	if files := testFolder(t, c.folder); !slices.Equal(slices.Sorted(slices.Values(files)), kept) {
 		t.Errorf("files %v", files)
+	}
+
+	putOld("old.jsonl")
+	write("1\n", true)
+	if _, err := os.Stat(c.path("old")); err != nil {
+		t.Errorf("looked for old copies again at once: %v", err)
+	}
+	c.pruned = c.pruned.Add(-pruneEvery)
+	write("1\n2\n", true)
+	if _, err := os.Stat(c.path("old")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("an old copy stays in a daemon that runs for days: %v", err)
 	}
 	for _, id := range []string{"", "../a", "a/b"} {
 		if err := c.write(id, nil); err == nil {

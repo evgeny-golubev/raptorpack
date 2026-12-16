@@ -35,8 +35,8 @@ type agyPane struct {
 	folder string
 }
 
-// agyStatusline is the input of agy's status line command, as
-// agy-statusline.sh saves it. Used and Remaining are any, since a pointer is
+// agyStatusline is the input of agy's status line command, as `raptorpack
+// statusline` or the user's own script saves it. Used and Remaining are any, since a pointer is
 // 0 instead of nil after a value of another type.
 type agyStatusline struct {
 	Title string `json:"conversation_title"`
@@ -99,7 +99,7 @@ func (a *agyAdapter) read(ctx context.Context, p Pane) (*Session, error) {
 	}
 	path := a.transcript(id)
 	if _, err := fileInfo(path); errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		path = "" // the lock can come before the first message
 	} else if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (a *agyAdapter) read(ctx context.Context, p Pane) (*Session, error) {
 		Started:    p.Started,
 		Model:      model,
 		ModelLabel: cmp.Or(line.Model.DisplayName, model),
-		Effort:     cmp.Or(line.Model.Effort, agyEffort(model)),
+		Effort:     cmp.Or(line.Model.Effort, transcript.AgyEffort(model)),
 		Mode:       line.Mode,
 		Status:     agyStatus(line, cmp.Or(line.Model.ID, line.Model.DisplayName, model)),
 	}
@@ -169,9 +169,8 @@ func (a *agyAdapter) conversation(ctx context.Context, p Pane) (string, error) {
 }
 
 // agyLastSteps is the model of the last model step near a transcript's end, and
-// whether the last turn has ended: the last step is then a model reply that
-// calls no tools. A question to the user is a call in flight, as typed input
-// would answer it.
+// the state after the last step. A model reply that calls no tools ends the turn,
+// and one that only asks the user waits for the answer.
 func agyLastSteps(path string) (model string, state State) {
 	text, err := tail(path, 64<<10)
 	if err != nil {
@@ -194,22 +193,16 @@ func agyLastSteps(path string) (model string, state State) {
 			if len(step.ToolCalls) > 0 {
 				state = Working
 			}
+			if len(step.ToolCalls) == 1 {
+				var call struct{ Name string }
+				_ = json.Unmarshal(step.ToolCalls[0], &call)
+				if call.Name == "ask_question" {
+					state = Blocked
+				}
+			}
 		}
 	}
 	return model, state
-}
-
-// agyEffort is the effort at the end of a model ID, as in gemini-4-neon-high.
-func agyEffort(model string) string {
-	dash := strings.LastIndex(model, "-")
-	if dash < 0 {
-		return ""
-	}
-	switch suffix := strings.ToLower(model[dash+1:]); suffix {
-	case "low", "medium", "high", "xhigh", "max":
-		return suffix
-	}
-	return ""
 }
 
 // agyStatus is the context window and the quota used. Gemini models draw on the
@@ -227,7 +220,7 @@ func agyStatus(line agyStatusline, model string) transcript.Status {
 		if !ok {
 			continue
 		}
-		limit := transcript.Limit{Label: bucket.label, Used: (1 - remaining) * 100}
+		limit := transcript.Limit{Label: bucket.label, Used: (1 - max(0, min(remaining, 1))) * 100}
 		if resets, err := time.Parse(time.RFC3339, quota.ResetTime); err == nil {
 			limit.ResetsAt = resets.Unix()
 		}

@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -74,6 +75,9 @@ func (c *codexAdapter) read(ctx context.Context, p Pane, name string, cut bool) 
 	thread, err := c.findThread(ctx, db, p, name, cut)
 	if err != nil || thread == nil {
 		return nil, err
+	}
+	if !validID(thread.text("id")) {
+		return nil, fmt.Errorf("%.40q isn't a thread's ID", thread.text("id"))
 	}
 	limits, _ := c.limits.get(db, func() ([]transcript.Limit, error) { return codexLatestLimits(ctx, db) })
 	return &Session{
@@ -174,6 +178,9 @@ func (c *codexAdapter) findThread(ctx context.Context, db string, p Pane, name s
 		}
 	}
 	args, _ := c.host.args(ctx, p.PID)
+	if ctx.Err() != nil {
+		return nil, ctx.Err() // or the cache would keep that there is none
+	}
 	if id := codexResumeID(args); id != "" {
 		if thread, err := first("id = ?", id); err != nil || thread != nil {
 			return thread, err
@@ -247,6 +254,9 @@ func (c *codexAdapter) Subagents(ctx context.Context, s *Session, _ map[string]b
 		}
 		var all []Subagent
 		for _, r := range rows {
+			if !validID(r.text("id")) {
+				continue
+			}
 			path, nickname, updated := r.text("agent_path"), r.text("agent_nickname"), r.number("updated_at")
 			task := strings.ReplaceAll(path[strings.LastIndex(path, "/")+1:], "_", " ")
 			all = append(all, Subagent{

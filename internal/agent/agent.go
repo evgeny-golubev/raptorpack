@@ -113,6 +113,7 @@ type State string
 const (
 	Unknown State = "" // never counts as idle
 	Working State = "working"
+	Blocked State = "blocked" // on a question to the user, so not idle: typed text would answer it
 	Idle    State = "idle"
 )
 

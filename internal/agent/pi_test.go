@@ -132,11 +132,34 @@ func TestPiRecordedSession(t *testing.T) {
 	if got := piGet(t, a, piPane(71, 0)); got.State != Idle {
 		t.Errorf("idle by the extension: got %+v", got)
 	}
-	status(69, `{"sessionFile":"`+folder+`/unsaved.jsonl","working":false}`)
-	piNone(t, a, piPane(69, 0))
+	status(69, `{"sessionFile":"`+folder+`/2026-01-03T00-00-00-000Z_unsaved.jsonl","model":{"id":"m-9"},"working":false}`)
+	want = &Session{ID: "unsaved", Folder: "/src/pi", Model: "m-9", ModelLabel: "m-9", State: Idle}
+	if got := piGet(t, a, piPane(69, 0)); !reflect.DeepEqual(got, want) {
+		t.Errorf("before the first message: got %+v, want %+v", got, want)
+	}
 	status(70, `{"sessionFile":"`+folder+`"}`)
 	if s, err := a.Session(t.Context(), piPane(70, 0)); s != nil || err == nil {
 		t.Errorf("a folder: got %v, %v", s, err)
+	}
+}
+
+// Pi crashed and left its file, and a new one has its PID.
+func TestPiStaleRecord(t *testing.T) {
+	a, home := piTest(t)
+	started := time.Now().Add(-time.Minute)
+	testWrite(t, home+"/sessions/--src-pi--/new.jsonl", `{"type":"session","id":"new"}`+"\n"+piAnswer)
+	old := home + "/sessions/--src-pi--/old.jsonl"
+	testWrite(t, old, `{"type":"session","id":"old"}`+"\n"+piAnswer)
+	piTouch(t, old, started.Add(-time.Hour))
+	record := home + "/state/rex/63.json"
+	testWrite(t, record, `{"sessionFile":"`+old+`","model":{"id":"m-9"},"working":true}`)
+
+	if got := piGet(t, a, piPane(63, started.Unix())); got.ID != "old" || got.State != Working {
+		t.Errorf("recorded since the start: got %+v", got)
+	}
+	piTouch(t, record, started.Add(-time.Minute))
+	if got := piGet(t, a, piPane(63, started.Unix()+1)); got.ID != "new" || got.Model != "m-2" || got.State != Idle {
+		t.Errorf("recorded before the start: got %+v", got)
 	}
 }
 
@@ -256,7 +279,7 @@ func TestPiSubagents(t *testing.T) {
 	if got := get(nil); !slices.Equal(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
-	want[1].Finished, want[1].Running = true, false
+	want[1].Finished, want[1].Running, want[1].Description = true, false, ""
 	if got := get(map[string]bool{"ab12-1": true}); !slices.Equal(got, want) {
 		t.Errorf("known finished: got %+v, want %+v", got, want)
 	}

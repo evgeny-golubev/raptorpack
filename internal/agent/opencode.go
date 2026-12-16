@@ -20,6 +20,7 @@ import (
 const (
 	opencodeTTL       = 3 * time.Second
 	opencodeWindowTTL = time.Hour
+	opencodeBatch     = 100 // messages read at once
 )
 
 func init() {
@@ -30,6 +31,7 @@ func init() {
 			windows:  cache[string, int64]{ttl: opencodeWindowTTL},
 			copies:   copies{folder: h.paths.Transcripts(string(OpenCode))},
 			copied:   map[string]int64{},
+			copyTime: time.Second,
 		}
 	}
 }
@@ -43,6 +45,7 @@ type opencodeAdapter struct {
 	windows  cache[string, int64] // by the model's path in the list of models
 	copies   copies
 	copied   map[string]int64 // each session's time_updated when it was copied
+	copyTime time.Duration    // of one call of copy
 }
 
 type opencodeKey struct {
@@ -90,7 +93,7 @@ func (o *opencodeAdapter) read(ctx context.Context, p Pane) (*Session, error) {
 	if id == "" && r.number("time_updated")/1000 < p.Started-2 {
 		return nil, nil
 	}
-	if err := o.copy(ctx, r); err != nil {
+	if _, err := o.copy(ctx, r); err != nil {
 		return nil, err
 	}
 
@@ -147,46 +150,94 @@ func (o *opencodeAdapter) window(ctx context.Context, provider, model string) in
 
 // copy adds a session_v2 row's new final messages to its session's copy, and the
 // question that it waits on. Without a change since the last time it does
-// nothing.
-func (o *opencodeAdapter) copy(ctx context.Context, session row) error {
+// nothing. A very long session takes several calls, as the panes of all others
+// wait meanwhile: whole says that nothing is left.
+func (o *opencodeAdapter) copy(ctx context.Context, session row) (whole bool, err error) {
 	id, updated := session.text("id"), session.number("time_updated")
 	if !validID(id) {
-		return fmt.Errorf("%q isn't a session's ID", id)
+		return false, fmt.Errorf("%q isn't a session's ID", id)
 	}
+	path := o.copies.path(id)
 	if at, ok := o.copied[id]; ok && at == updated && updated != 0 {
-		return nil
+		if _, err := fileInfo(path); err == nil {
+			return true, nil
+		}
 	}
-	old, err := os.ReadFile(o.copies.path(id))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return briefly(o.copies.path(id), err)
-	}
-	old, last := opencodeCopied(old)
-
-	const since = "session_message where session_id = ? and seq > ?"
-	messages, err := queryDB(ctx, o.db(), "select id, type, seq, data from "+since+" order by seq", id, last.Seq)
+	line, last, err := opencodeCopied(path)
 	if err != nil {
-		return err
+		return false, briefly(path, err)
+	}
+	// Before the messages, or an answer that ends meanwhile could seem cut off.
+	rows, err := queryDB(ctx, o.db(), "select max(seq) as seq from session_message where session_id = ? and type = 'assistant'", id)
+	if err != nil {
+		return false, err
+	}
+	var latest int64
+	if len(rows) > 0 {
+		latest = rows[0].number("seq")
+	}
+
+	var lines []byte
+	if folder := session.text("directory"); last.Type == "" && folder != "" {
+		lines = fmt.Appendf(nil, `{"type":"session","seq":0,"id":%s,"data":{"directory":%s}}`+"\n",
+			opencodeString(id), opencodeString(folder))
+	}
+	for start, seq := time.Now(), last.Seq; ; lines = nil {
+		messages, parts, err := o.messages(ctx, id, seq)
+		if err != nil {
+			return false, err
+		}
+		final, upTo, open, ended := opencodeLines(messages, parts, seq, latest)
+		seq, lines = upTo, append(lines, final...)
+		if len(lines) > 0 {
+			line = nil
+		}
+		ended = ended || len(messages) < opencodeBatch
+		if ended {
+			asked := opencodeQuestion(seq, nil)
+			if line != nil && last.Type == "question" {
+				asked = string(line)
+			}
+			if question := opencodeQuestion(seq, open); question != asked {
+				lines = append(lines, question+"\n"...)
+			}
+		}
+		if err := o.copies.add(id, lines); err != nil {
+			return false, err
+		}
+		if ended {
+			o.copied[id] = updated
+			return true, nil
+		}
+		if time.Since(start) >= o.copyTime {
+			return false, nil
+		}
+	}
+}
+
+// messages are the session's next ones after seq, with the parts of each.
+func (o *opencodeAdapter) messages(ctx context.Context, id string, seq int64) ([]row, map[string][]string, error) {
+	messages, err := queryDB(ctx, o.db(), "select id, type, seq, data from session_message where session_id = ? and seq > ? order by seq limit ?",
+		id, seq, opencodeBatch)
+	if err != nil || len(messages) == 0 {
+		return nil, nil, err
+	}
+	if messages[0].number("seq") <= seq { // a text, and the copy would never end
+		return nil, nil, fmt.Errorf("%s: unknown format", filepath.Base(o.db()))
 	}
 	// After the messages, so that a final one has all its parts.
-	rows, err := queryDB(ctx, o.db(), `select message_id, type, data from session_part
-		where message_id in (select id from `+since+") order by message_id, ordinal", id, last.Seq)
+	rows, err := queryDB(ctx, o.db(), `select message_id, type, data from session_part where message_id in
+		(select id from session_message where session_id = ? and seq > ? and seq <= ?) order by message_id, ordinal`,
+		id, seq, messages[len(messages)-1].number("seq"))
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	parts := map[string][]string{}
 	for _, r := range rows {
 		message := r.text("message_id")
 		parts[message] = append(parts[message], opencodePart(r))
 	}
-	if folder := session.text("directory"); len(old) == 0 && folder != "" {
-		old = fmt.Appendf(nil, `{"type":"session","seq":0,"id":%s,"data":{"directory":%s}}`+"\n",
-			opencodeString(id), opencodeString(folder))
-	}
-	if err := o.copies.write(id, append(old, opencodeLines(last, messages, parts)...)); err != nil {
-		return err
-	}
-	o.copied[id] = updated
-	return nil
+	return messages, parts, nil
 }
 
 // opencodeLine is what a line of the copy starts with.
@@ -196,39 +247,59 @@ type opencodeLine struct {
 	ID   string `json:"id"`
 }
 
-// opencodeCopied is a copy without what a crash left of a line, and its last
-// line. One that can't be read is started again.
-func opencodeCopied(data []byte) ([]byte, opencodeLine) {
-	data = data[:bytes.LastIndexByte(data, '\n')+1]
-	lines := bytes.TrimSuffix(data, []byte("\n"))
-	var last opencodeLine
-	if json.Unmarshal(lines[bytes.LastIndexByte(lines, '\n')+1:], &last) != nil {
-		return nil, opencodeLine{}
+// opencodeCopied is a copy's last line, read from the file's end until it's whole.
+// It cuts off what a crash left of another one. A copy that can't be read is
+// deleted, to start again.
+func opencodeCopied(path string) (line []byte, last opencodeLine, err error) {
+	for size := int64(64 << 10); ; size *= 8 {
+		text, err := tail(path, size)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && len(text) == 0 {
+			return nil, last, nil
+		}
+		if err != nil {
+			return nil, last, err
+		}
+		whole := text[:bytes.LastIndexByte(text, '\n')+1]
+		line = bytes.TrimSuffix(whole, []byte("\n"))
+		start := bytes.LastIndexByte(line, '\n') + 1
+		if start == 0 && int64(len(text)) == size {
+			continue
+		}
+		line = line[start:]
+		if json.Unmarshal(line, &last) != nil || last.Type == "" {
+			return nil, opencodeLine{}, os.Remove(path)
+		}
+		if rest := len(text) - len(whole); rest > 0 {
+			info, err := os.Stat(path)
+			if err != nil {
+				return nil, last, err
+			}
+			return line, last, os.Truncate(path, info.Size()-int64(rest))
+		}
+		return line, last, nil
 	}
-	return data, last
 }
 
-// opencodeLines are what transcript's OpenCode parser reads. They end before the
-// first message that isn't final. Its open question comes instead, unless that
-// is the copy's last line already.
-func opencodeLines(last opencodeLine, messages []row, parts map[string][]string) []byte {
+// opencodeLines are what transcript's OpenCode parser reads of these messages,
+// which come after seq. They end before the first answer that isn't final: upTo is
+// the message before it, and open its parts. One with a later answer, up to latest,
+// never becomes final, since OpenCode was killed meanwhile, and is left out.
+func opencodeLines(messages []row, parts map[string][]string, seq, latest int64) (lines []byte, upTo int64, open []string, ended bool) {
 	var out bytes.Buffer
-	seq := last.Seq
 	for _, m := range messages {
 		id, data := m.text("id"), opencodeObject(m.text("data"))
 		if m.text("type") == "assistant" && !opencodeFinal(data) {
-			question, data := opencodeQuestion(parts[id])
-			asked := out.Len() == 0 && last.Type == "question" && last.ID == question
-			if data != "" && !asked {
-				fmt.Fprintf(&out, `{"type":"question","seq":%d,"id":%s,"data":%s}`+"\n", seq, opencodeString(question), data)
+			if m.number("seq") >= latest {
+				return out.Bytes(), seq, parts[id], true
 			}
-			break
+			seq = m.number("seq")
+			continue
 		}
 		seq = m.number("seq")
 		fmt.Fprintf(&out, `{"type":%s,"seq":%d,"id":%s,"data":%s,"parts":[%s]}`+"\n",
 			opencodeString(m.text("type")), seq, opencodeString(id), data, strings.Join(parts[id], ","))
 	}
-	return out.Bytes()
+	return out.Bytes(), seq, nil, false
 }
 
 // opencodeFinal tells whether an assistant's message completed or failed.
@@ -243,8 +314,10 @@ func opencodeFinal(data string) bool {
 	return message.Time.Completed != nil || message.Error != nil
 }
 
-// opencodeQuestion is the first of these parts that waits for an answer.
-func opencodeQuestion(parts []string) (id, data string) {
+// opencodeQuestion is the line for the first of these parts that waits for an
+// answer. Without one it has no ID, which ends the question before it.
+func opencodeQuestion(seq int64, parts []string) string {
+	id, question := "", "{}"
 	for _, data := range parts {
 		var part struct {
 			ID    string `json:"id"`
@@ -255,10 +328,11 @@ func opencodeQuestion(parts []string) (id, data string) {
 		}
 		_ = json.Unmarshal([]byte(data), &part)
 		if part.Name == "question" && part.State.Status != "completed" && part.State.Status != "error" {
-			return part.ID, data
+			id, question = part.ID, data
+			break
 		}
 	}
-	return "", ""
+	return fmt.Sprintf(`{"type":"question","seq":%d,"id":%s,"data":%s}`, seq, opencodeString(id), question)
 }
 
 // opencodePart is a part's JSON. Its type is a column of its own, and may be
@@ -305,12 +379,14 @@ func (o *opencodeAdapter) Subagents(ctx context.Context, s *Session, done map[st
 		if !validID(id) {
 			continue
 		}
-		if !done[id] {
-			if err := o.copy(ctx, r); err != nil {
+		finished := done[id]
+		if !finished {
+			whole, err := o.copy(ctx, r)
+			if err != nil {
 				return nil, err
 			}
+			finished = whole && opencodeState(r) == Idle // a finished one isn't copied again
 		}
-		finished := done[id] || opencodeState(r) == Idle
 		all = append(all, Subagent{
 			ID:          id,
 			Transcript:  o.copies.path(id),
