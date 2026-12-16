@@ -370,3 +370,19 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 - [x] `developing.md`: building, the `make` targets, running a build beside 1.x, the live checks
 - [x] correct the design where the code turned out different
+
+## Open after this stage
+
+Not checked in a real Rex or agent yet:
+
+- `make check-live`, and everything in `docs/raptorpack/hook-checks.md`.
+- The Rex plugin file has only run against a fake `rex`: the daemon's start on a config load, and the palette action "raptorpack: Doctor". Does the Doctor float get the login shell's `PATH`? If not, it shows every agent as not installed.
+
+Known limits:
+
+- Plain `raptorpack setup --yes` in a trial also installs the Rex plugin, which doesn't work with a trial's `RAPTORPACK_HOME`.
+- A hard kill between writing a temporary file and renaming it leaves a hidden `.<name>.*.tmp` beside the file.
+- `uninstall` says "still installed" when the user has a file of their own at one of our paths.
+- When an agent's variable moves its folder, a link that we replaced in the old folder comes back only at the next `uninstall`.
+- If Rex drops a `session_destroyed` event and the session is then reopened, the daemon may stay "not connected" until it reconnects.
+- An edit saved in the moment between the last check and our write or delete is lost.
