@@ -365,13 +365,17 @@ type driver struct {
 
 func drive(t *testing.T, c content, event string) *driver {
 	t.Helper()
+	return driveAt(t, Options{Socket: socketPath(), Version: "1", Block: "me"}, c, event)
+}
+
+func driveAt(t *testing.T, o Options, c content, event string) *driver {
+	t.Helper()
 	d := &driver{t, &pane{content: c}, make(chan tea.Msg, 100)}
 	d.update(tea.WindowSizeMsg{Width: 61, Height: 60})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		o := Options{Socket: socketPath(), Version: "1", Block: "me"}
 		follow(ctx, o, event, func(m tea.Msg) {
 			select {
 			case d.msgs <- m:

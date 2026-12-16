@@ -40,8 +40,8 @@ func decode(data []byte, v any) error {
 	return err
 }
 
-// State is what a transcript tells about a session. Its JSON goes to the panes
-// and has the names of the 1.x state. Times are in seconds since 1970 and 0 when
+// State is what a transcript tells about a session. Its JSON, for the test cases,
+// has the names of the 1.x state. Times are in seconds since 1970 and 0 when
 // unknown, but At and Prompt.At are the transcript's own time stamps.
 type State struct {
 	Parser string `json:"parser,omitempty"` // the agent's ID

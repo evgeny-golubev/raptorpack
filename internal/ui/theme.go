@@ -14,19 +14,16 @@ import (
 type Colour string
 
 const (
-	Red      Colour = "1"
-	Green    Colour = "2"
-	Yellow   Colour = "3"
-	Cyan     Colour = "6"
-	Blue     Colour = "75"
-	Teal     Colour = "80"
-	Aqua     Colour = "87"
-	Mint     Colour = "114"
-	Purple   Colour = "141"
-	Lavender Colour = "147"
-	Orange   Colour = "209"
-	Gold     Colour = "221"
-	Grey     Colour = "245"
+	Red    Colour = "1"
+	Green  Colour = "2"
+	Yellow Colour = "3"
+	Blue   Colour = "75"
+	Teal   Colour = "80"
+	Aqua   Colour = "87"
+	Mint   Colour = "114"
+	Purple Colour = "141"
+	Gold   Colour = "221"
+	Grey   Colour = "245"
 )
 
 // LevelColour is for a gauge that gets worse as it fills.

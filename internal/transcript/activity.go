@@ -222,7 +222,7 @@ type BackgroundTask struct {
 	Name    string `json:"name"`
 	At      int64  `json:"at,omitempty"`
 	Monitor bool   `json:"monitor,omitempty"`
-	Hub     bool   `json:"hub,omitempty"` // waits for a Hub agent, which AGENTS shows already
+	Hub     bool   `json:"hub,omitempty"` // waits for a Hub agent, so it isn't shown as a process
 	Expires int64  `json:"expires,omitempty"`
 	Test    string `json:"-"` // a shell's test command, whose result comes at its end
 }
