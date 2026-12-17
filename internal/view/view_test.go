@@ -396,17 +396,25 @@ func TestFloatCloses(t *testing.T) {
 	testenv.Isolate(t)
 	temp := t.TempDir()
 	t.Setenv("TMPDIR", temp)
-	stub(t, "leaf", lives)
+	stub(t, "leaf", strings.Replace(lives, "done", "echo still; done", 1))
 	stub(t, "less", "")
 	patch := filepath.Join(t.TempDir(), "patch")
 	write(t, patch, change, 0o600)
-	out := &signalled{when: "up\n", does: func() {
-		// Ctrl+C doesn't end it, and HUP does.
+	closed := false
+	out := &signalled{when: "up\n"}
+	out.does = func() {
+		// Ctrl+C doesn't end it, so it goes on for a while, and HUP does.
 		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
-		_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)
-	}}
+		out.when, out.next = strings.Repeat("still\n", 20), func() {
+			closed = true
+			_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)
+		}
+	}
 	if err := (Diff{Mode: "patch", Path: patch}).Show(t.Context(), Screen{Out: out}); err != nil {
 		t.Error(err)
+	}
+	if !closed {
+		t.Errorf("Ctrl+C ended it: %q", out.text.String())
 	}
 	if strings.Contains(out.text.String(), "less") {
 		t.Errorf("went on after the float closed: %q", out.text.String())
@@ -416,18 +424,18 @@ func TestFloatCloses(t *testing.T) {
 	}
 }
 
-// signalled does something once a text was written to it.
+// signalled does something once a text was written to it, and then may do more.
 type signalled struct {
-	text bytes.Buffer
-	when string
-	does func()
+	text       bytes.Buffer
+	when       string
+	does, next func()
 }
 
 func (s *signalled) Write(data []byte) (int, error) {
 	n, err := s.text.Write(data)
 	if s.does != nil && strings.Contains(s.text.String(), s.when) {
 		s.does()
-		s.does = nil
+		s.does, s.next = s.next, nil
 	}
 	return n, err
 }

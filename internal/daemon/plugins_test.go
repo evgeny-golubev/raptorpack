@@ -385,6 +385,29 @@ func TestPluginInATabBehind(t *testing.T) {
 	d.gets("echo", `{"type":"visible","visible":true}`)
 	d.tab(false, "a", a)
 	d.gets("echo", `{"type":"visible","visible":false}`)
+	if got := d.lines("echo", "visible"); len(got) != 2 {
+		t.Errorf("started behind another tab, as it got %s", got)
+	}
+}
+
+// Neither the agent's session nor its repository is ever found.
+func TestPluginOfASlowAgent(t *testing.T) {
+	d := newPluginTrial(t)
+	d.from.git = func(ctx context.Context, _ string) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	d.tab(true, "a", pluginAgent("a", 1))
+	d.open()
+	began := time.Now()
+	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 40, Rows: 50})
+	d.until("a context", func() bool { return len(d.lines("echo", "context")) > 0 })
+	if got := d.context("echo"); got.Agent != "claude" || got.Cwd != "/src/app" || got.Repo != "" {
+		t.Errorf("got %+v", got)
+	}
+	if took := time.Since(began); took > sourceLimit-time.Second {
+		t.Errorf("it waited for git, %v", took)
+	}
 }
 
 func TestPluginWithoutAnAgent(t *testing.T) {
@@ -550,6 +573,19 @@ func TestPluginsInTheDaemon(t *testing.T) {
 	eventually(t, "the float", func() bool { return len(s.Calls("session.new_layer")) == 1 })
 	if label := openPayload(t, s, "session.new_layer")["layout"].(map[string]any)["block"].(map[string]any)["label"]; label != "View: a.md" {
 		t.Errorf("a float %q", label)
+	}
+
+	// Half of a change changes nothing.
+	settings, err := os.ReadFile(p.Settings())
+	uiMust(t, err, os.WriteFile(p.Settings(), append(settings, "plugins = ["...), 0o600))
+	eventually(t, "the error in the log", func() bool {
+		log, _ := os.ReadFile(p.Log())
+		return strings.Contains(string(log), "settings not used")
+	})
+	uiMust(t, second.Call(ctx, wire.MethodPluginKey, wire.PluginKey{Key: "y"}, nil))
+	right.gets("echo", `{"type":"key","key":"y"}`)
+	if len(right.tabs) != 1 || right.pid("echo") != rightPID {
+		t.Errorf("with broken settings the tabs are %+v", right.tabs)
 	}
 
 	first.Close()

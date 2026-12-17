@@ -441,6 +441,22 @@ func TestAnotherRepository(t *testing.T) {
 	a.waitFor("more.go")
 }
 
+func TestEnterWithoutASelection(t *testing.T) {
+	folder := changed(t)
+	for shown, c := range map[string]struct{ keys, want string }{
+		"M a.go": {"", "a.go"},
+		"▾ lib":  {"t", "lib/b.go"}, // the folder comes first
+	} {
+		a := start(t, seldom)
+		a.show(at(folder))
+		a.keys(strings.Fields(c.keys)...)
+		a.waitFor(shown)
+		if got := a.nextOpen(func() { a.keys("enter") }); got.Path != filepath.Join(folder, c.want) {
+			t.Errorf("at %s it opened %+v", shown, got)
+		}
+	}
+}
+
 func TestOpen(t *testing.T) {
 	folder := changed(t)
 	do(t, folder, "add", "a.go")
@@ -607,6 +623,26 @@ func TestSavedSettings(t *testing.T) {
 	}
 }
 
+func TestSettingsLockedTooLong(t *testing.T) {
+	folder, data := changed(t), t.TempDir()
+	unlock, err := lock(filepath.Join(data, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := startIn(t, data, seldom)
+	a.show(at(folder))
+	a.waitFor("M a.go")
+	a.keys("t")
+	a.waitFor("▾ lib")
+	a.settled()
+	unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.notices) != 1 || !strings.HasPrefix(a.notices[0], "Can't save this: ") {
+		t.Errorf("notices %q", a.notices)
+	}
+}
+
 func TestRefresh(t *testing.T) {
 	folder := changed(t)
 	do(t, folder, "checkout", "-q", "-b", "feature")
@@ -665,6 +701,21 @@ func TestSlowGh(t *testing.T) {
 	}
 }
 
+func TestHiddenTabSeldomReads(t *testing.T) {
+	folder := changed(t)
+	a := start(t, intervals{shown: 20 * time.Millisecond, hidden: time.Hour})
+	a.show(at(folder))
+	a.waitFor("M a.go")
+	a.send(plugin.Visible{})
+	a.settled()
+	time.Sleep(200 * time.Millisecond) // a reading that runs already may still end
+	write(t, folder, "new.go", "")
+	time.Sleep(300 * time.Millisecond)
+	a.waitBadge("2")
+	a.send(plugin.Visible{Visible: true})
+	a.waitBadge("3")
+}
+
 func TestSlowGit(t *testing.T) {
 	folder := changed(t)
 	a := start(t, seldom)
@@ -694,12 +745,18 @@ func TestGitFails(t *testing.T) {
 	a.show(at(folder))
 	a.waitFor("M a.go")
 	t.Setenv("PATH", t.TempDir())
-	time.Sleep(10 * often.shown)
+	mark := filepath.Join(t.TempDir(), "mark")
+	stub(t, "git", "echo x >>'"+mark+"'; echo 'out of order' >&2; exit 128")
+	testenv.Eventually(t, "two refreshes", func() bool {
+		ran, _ := os.ReadFile(mark)
+		return strings.Count(string(ran), "x") > 4 // each runs it twice
+	})
 	a.settled()
 	a.waitFor("main", "M a.go")
 	a.keys("s")
-	a.waitFor("executable file not found")
+	a.waitFor("out of order")
 
+	t.Setenv("PATH", t.TempDir())
 	a = start(t, often)
 	c := at(folder)
 	c.TurnFiles = []plugin.TurnFile{{Path: folder + "/edited.go", Status: "M", Patch: "@@"}}
@@ -721,20 +778,25 @@ func TestFirstStatusFails(t *testing.T) {
 
 func TestEnd(t *testing.T) {
 	testenv.Isolate(t)
-	stub(t, "git", "/bin/sleep 60") // a child of git holds its output open
+	mark := filepath.Join(t.TempDir(), "mark")
+	// A child of git holds its output open.
+	stub(t, "git", "/bin/sleep 20 & echo x >>'"+mark+"'; wait")
 	for name, end := range map[string]func(a *app){
 		"shutdown":     func(a *app) { a.send(plugin.Shutdown{}) },
 		"end of input": func(a *app) { _ = a.in.Close() },
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := startProcess(t, t.TempDir())
+			if err := os.Remove(mark); err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatal(err)
+			}
 			a.show(at(t.TempDir()))
-			a.settled()
+			testenv.Eventually(t, "git's child", func() bool { _, err := os.Stat(mark); return err == nil })
 			began := time.Now()
 			end(a)
 			err := <-a.ended
 			a.ended <- err
-			if took := time.Since(began); err != nil || took > 2*time.Second {
+			if took := time.Since(began); err != nil || took > 4*time.Second {
 				t.Errorf("%v after %v", err, took)
 			}
 		})

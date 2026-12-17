@@ -206,6 +206,19 @@ func TestKey(t *testing.T) {
 	}
 }
 
+func TestSizeOfATerminal(t *testing.T) {
+	p := newPerson(t, nil)
+	if err := unix.IoctlSetWinsize(int(p.keyboard.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 30, Col: 100}); err != nil {
+		t.Fatal(err)
+	}
+	if got := (Screen{Out: p.terminal}).now(); got != (size{rows: 30, cols: 100}) {
+		t.Errorf("got %+v", got)
+	}
+	if got := (Screen{Out: p}).now(); got != (size{}) {
+		t.Errorf("without a terminal: %+v", got)
+	}
+}
+
 func TestFloatClosesWhileItAsks(t *testing.T) {
 	testenv.Isolate(t)
 	programs(t, "brew bat less", "")
