@@ -307,8 +307,8 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13, Task 14, Task 15
 
-- [ ] check each Overview point against the code
-- [ ] run `make check` and `make check-isolated` - must pass
+- [x] check each Overview point against the code
+- [x] run `make check` and `make check-isolated` - must pass
 
 ### Task 17: Update documentation
 
