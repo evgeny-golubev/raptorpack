@@ -241,13 +241,18 @@ type talker struct {
 type talkMethod func(ctx context.Context, who talker, params json.RawMessage) (any, error)
 
 func (t *talk) handle(to *server) {
-	for method, do := range map[string]talkMethod{
+	t.serve(to, map[string]talkMethod{
 		wire.MethodTalkAsk: taking(t.ask), wire.MethodTalkSay: taking(t.say),
 		wire.MethodTalkAnswer: taking(t.answer), wire.MethodTalkHold: taking(t.hold), wire.MethodTalkCancel: taking(t.cancel),
 		wire.MethodTalkRead: taking(t.read), wire.MethodTalkWait: taking(t.wait), wire.MethodTalkWho: taking(t.who),
 		wire.MethodHeldAnswer: taking(t.answerHeld), wire.MethodHeldCancel: taking(t.cancelHeld),
 		wire.MethodViewOpen: taking(t.view),
-	} {
+	})
+}
+
+// serve adds methods that find out who calls.
+func (t *talk) serve(to *server, methods map[string]talkMethod) {
+	for method, do := range methods {
 		to.handleClient(method, func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
 			if len(params) == 0 {
 				params = json.RawMessage("{}")

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/deliver"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -61,45 +62,22 @@ func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kin
 	}
 }
 
-// hubMethod gets the pane that the call came from. Only who is proven.
-type hubMethod func(who talker, pane string, params json.RawMessage) (any, error)
-
-func hubTaking[P any](do func(talker, string, P) (any, error)) hubMethod {
-	return func(who talker, pane string, params json.RawMessage) (any, error) {
-		var p P
-		if json.Unmarshal(params, &p) != nil {
-			return nil, errBadTalk
-		}
-		return do(who, pane, p)
-	}
+func (h *hubs) handle(to *server) {
+	h.talk.serve(to, map[string]talkMethod{
+		wire.MethodHubStart: h.locked(taking(h.start)), wire.MethodHubRead: h.locked(taking(h.read)),
+		wire.MethodHubStatus: h.locked(taking(h.status)), wire.MethodHubStop: h.locked(taking(h.stop)),
+		wire.MethodHubSend: h.locked(taking(h.send)), wire.MethodHubToggle: h.locked(taking(h.toggle)),
+		wire.MethodHubDock: h.locked(taking(h.dock)), wire.MethodHubFloat: h.locked(taking(h.float)),
+	})
 }
 
-func (h *hubs) handle(to *server) {
-	for method, do := range map[string]hubMethod{
-		wire.MethodHubStart: hubTaking(h.start), wire.MethodHubRead: hubTaking(h.read),
-		wire.MethodHubStatus: hubTaking(h.status), wire.MethodHubStop: hubTaking(h.stop),
-		wire.MethodHubSend: hubTaking(h.send), wire.MethodHubToggle: hubTaking(h.toggle),
-		wire.MethodHubDock: hubTaking(h.dock), wire.MethodHubFloat: hubTaking(h.float),
-	} {
-		to.handleClient(method, func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
-			if len(params) == 0 {
-				params = json.RawMessage("{}")
-			}
-			result, err := h.talk.call(ctx, c, method, params, func(_ context.Context, who talker, params json.RawMessage) (any, error) {
-				h.mu.Lock()
-				defer h.mu.Unlock()
-				return do(who, c.hello.Block, params)
-			})
-			switch {
-			case err == nil:
-				return result, nil
-			case errors.Is(err, errBadTalk):
-				return nil, &wire.Error{Code: wire.CodeBadParams, Message: err.Error()}
-			case ctx.Err() != nil:
-				return nil, &wire.Error{Code: "stopping", Message: "the daemon is stopping"}
-			}
-			return nil, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
-		})
+// locked holds mu for the whole call. The method works with the daemon's ctx, so that a
+// change is never left half done.
+func (h *hubs) locked(do talkMethod) talkMethod {
+	return func(ctx context.Context, who talker, params json.RawMessage) (any, error) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return do(ctx, who, params)
 	}
 }
 
@@ -249,7 +227,7 @@ func (h *hubs) reopen(run hub.Run, server wire.RexStatus) error {
 		return err
 	}
 	if run.DockSide != "" {
-		_, err = h.dock(talker{}, "", wire.HubDock{ID: run.ID, Side: run.DockSide, Share: run.DockShare})
+		_, err = h.dock(h.ctx, talker{}, wire.HubDock{ID: run.ID, Side: run.DockSide, Share: run.DockShare})
 	}
 	return err
 }
@@ -401,7 +379,7 @@ func (h *hubs) perform(action string, args map[string]any, all bool) {
 	}
 }
 
-func (h *hubs) start(who talker, pane string, p wire.HubStart) (any, error) {
+func (h *hubs) start(_ context.Context, who talker, p wire.HubStart) (any, error) {
 	kind, mode := agent.Kind(strings.ToLower(p.Agent)), cmp.Or(hub.Mode(p.Mode), hub.Oneshot)
 	command := hub.Command{Agent: kind, Mode: mode, Task: p.Task, Model: p.Model, Args: p.Args, ReadOnly: p.ReadOnly}
 	_, _, err := command.Argv()
@@ -419,7 +397,7 @@ func (h *hubs) start(who talker, pane string, p wire.HubStart) (any, error) {
 	if !server.Connected {
 		return nil, errNoRex
 	}
-	parent := cmp.Or(p.Parent, pane)
+	parent := cmp.Or(p.Parent, who.pane)
 	session, window, err := h.where(parent, p.Session)
 	if err != nil {
 		return nil, err
@@ -687,7 +665,7 @@ func (h *hubs) reported(run hub.Run, at hubPlace, unknown error) wire.HubRun {
 	return shown
 }
 
-func (h *hubs) status(who talker, pane string, p wire.HubStatus) (any, error) {
+func (h *hubs) status(_ context.Context, who talker, p wire.HubStatus) (any, error) {
 	if p.ID != "" {
 		run, err := h.shown(p.ID)
 		return wire.HubRuns{Runs: []wire.HubRun{run}}, err
@@ -722,7 +700,7 @@ func (h *hubs) list(who talker, p wire.HubStatus) ([]hub.Run, error) {
 	return h.runs.Beside(h.ctx, who.tab.ID)
 }
 
-func (h *hubs) read(_ talker, _ string, p wire.HubRead) (any, error) {
+func (h *hubs) read(_ context.Context, _ talker, p wire.HubRead) (any, error) {
 	if p.Lines < 0 {
 		return nil, errBadTalk
 	}
@@ -759,7 +737,7 @@ func (h *hubs) screen(run hub.Run, at hubPlace, lines int) (string, error) {
 }
 
 // stop also keeps a partner that has ended from coming back.
-func (h *hubs) stop(_ talker, _ string, p wire.HubStop) (any, error) {
+func (h *hubs) stop(_ context.Context, _ talker, p wire.HubStop) (any, error) {
 	run, at, err := h.now(p.ID)
 	if err != nil && (run.Status == hub.Running || !errors.Is(err, errHubUnknown)) {
 		return nil, err
@@ -826,7 +804,7 @@ func (h *hubs) wait(d time.Duration) {
 
 // send goes ahead when the pane has the focus or the agent works, since the sender chose
 // this run.
-func (h *hubs) send(_ talker, _ string, p wire.HubSend) (any, error) {
+func (h *hubs) send(_ context.Context, _ talker, p wire.HubSend) (any, error) {
 	// An escape sequence could end the paste, and what follows would be typed keys.
 	text := strings.Trim(hub.Plain(p.Message), "\n")
 	switch {
@@ -881,15 +859,10 @@ func (h *hubs) ready(run hub.Run, at hubPlace) error {
 	if err := h.block(run, at, "process", nil, &process); err != nil {
 		return err
 	}
-	// Not one that the foreground program runs under, as while its editor is open.
-	inFront, _ := agent.Detect(rex.Process{Foreground: process.Foreground})
-	if inFront.Kind == "" {
-		inFront, _ = agent.DetectHub(process, running)
-	}
+	inFront := deliver.InFront(process, running, true)
 	if inFront.Kind != run.Agent {
 		return errors.New("the agent isn't in front in its pane: it's still starting, has ended, or runs another program there")
 	}
-	inFront.Started = running[inFront.PID].Started
 	own := h.ownState(run.Block, inFront)
 	var reported rex.ProgramStatus
 	if err := h.block(run, at, "program_status", nil, &reported); err != nil {
@@ -940,7 +913,7 @@ func (h *hubs) noDoorbell(run hub.Run) error {
 	return err
 }
 
-func (h *hubs) toggle(who talker, _ string, p wire.HubToggle) (any, error) {
+func (h *hubs) toggle(_ context.Context, who talker, p wire.HubToggle) (any, error) {
 	id := p.ID
 	if id == "" {
 		var err error
@@ -995,7 +968,7 @@ func (h *hubs) setFloat(at hubPlace, layer, state string, focus bool) error {
 
 // dock saves the place once the pane has moved, so a run that is docked but didn't get its
 // share comes back with it after a restart of Rex.
-func (h *hubs) dock(_ talker, _ string, p wire.HubDock) (any, error) {
+func (h *hubs) dock(_ context.Context, _ talker, p wire.HubDock) (any, error) {
 	place, err := hub.NewDock(p.Side, p.Share)
 	if err != nil {
 		return nil, err
@@ -1035,7 +1008,7 @@ func (h *hubs) dock(_ talker, _ string, p wire.HubDock) (any, error) {
 	return docked, err
 }
 
-func (h *hubs) float(_ talker, _ string, p wire.HubFloat) (any, error) {
+func (h *hubs) float(_ context.Context, _ talker, p wire.HubFloat) (any, error) {
 	run, at, err := h.opened(p.ID)
 	if err != nil {
 		return nil, err

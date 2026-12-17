@@ -194,13 +194,13 @@ func (d *Delivery) ready(ctx context.Context, pane wire.AgentPane, focusAllowed 
 	if _, err := api.Call(ctx, "session.view", map[string]any{"session_id": pane.SessionID}, &view); err != nil {
 		return false, err
 	}
-	same := inFront(process, running, hub) == agent.Identity{Kind: agent.Kind(pane.Agent), PID: pane.PID, Started: pane.Started}
+	same := InFront(process, running, hub) == agent.Identity{Kind: agent.Kind(pane.Agent), PID: pane.PID, Started: pane.Started}
 	return same && mayType(rex.PaneState(status.Records).State, own) && (focusAllowed || unfocused(view, pane.BlockID)), nil
 }
 
-// inFront is the agent that gets what is typed. One that the foreground program runs
+// InFront is the agent that gets what is typed. One that the foreground program runs
 // under doesn't, as while its editor is open.
-func inFront(p rex.Process, running map[int]agent.Process, hub bool) agent.Identity {
+func InFront(p rex.Process, running map[int]agent.Process, hub bool) agent.Identity {
 	id, _ := agent.Detect(rex.Process{Foreground: p.Foreground})
 	id.Started = running[id.PID].Started
 	if id.Kind == "" && hub {
