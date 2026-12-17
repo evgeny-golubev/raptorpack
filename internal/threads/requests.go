@@ -196,12 +196,12 @@ func (t *Threads) MarkDelivered(ctx context.Context, request int64, now time.Tim
 
 // MarkPasted saves the doorbell's first step. A request that ended just before still has
 // its line in the pane, which needs Enter. It's false when this process of the agent has
-// the line already, or the request had a line before it ended.
+// the line already, or the request's line got its Enter.
 func (t *Threads) MarkPasted(ctx context.Context, request int64, pid int, started int64, now time.Time) (bool, error) {
 	var pasted int64
 	err := t.change(ctx, request, now, func(tx *sql.Tx, r Request) error {
 		result, err := tx.ExecContext(ctx, `UPDATE requests SET pasted_at = ?1, pasted_pid = ?2, pasted_started = ?3, sent_at = NULL
-			WHERE id = ?4 AND (state = 'pending' OR pasted_at IS NULL) AND NOT (pasted_pid IS ?2 AND pasted_started IS ?3)`,
+			WHERE id = ?4 AND sent_at IS NULL AND NOT (pasted_pid IS ?2 AND pasted_started IS ?3)`,
 			now.Unix(), pid, started, r.ID)
 		if err != nil {
 			return err

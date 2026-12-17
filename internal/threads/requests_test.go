@@ -425,6 +425,17 @@ func TestDoorbell(t *testing.T) {
 	want(fmt.Sprintf("%d cancelled from claude-1 for codex-1 in b: why?+", late.ID))
 	send(late.ID, false)
 	want("")
+
+	// And one that an earlier process had a line of.
+	again := k.one()
+	paste(again.ID, k.panes["b"].PID, true)
+	k.panes["b"] = k.runs("b", "/x", "codex")
+	k.show()
+	if err := k.Cancel(t.Context(), k.by("a"), again.ID, k.now); err != nil {
+		t.Fatal(err)
+	}
+	paste(again.ID, k.panes["b"].PID, true)
+	want(fmt.Sprintf("%d cancelled from claude-1 for codex-1 in b: why?+", again.ID))
 }
 
 func (k *talk) hops(r Request) int {
