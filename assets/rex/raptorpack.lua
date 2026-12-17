@@ -82,14 +82,18 @@ local function run(argv)
 	return (result.stdout or ""):match("[^\n]*")
 end
 
+--- Runs a command about the tab that `from` names by its session and pane.
+local function run_in_tab(argv, from)
+	for flag, id in pairs({ ["--session"] = from.session_id, ["--block"] = from.block_id }) do
+		argv[#argv + 1] = flag
+		argv[#argv + 1] = id
+	end
+	return run(argv)
+end
+
 local function define_sidecar(bin, v1_actions)
 	local function toggle(ctx)
-		local argv = { bin, "sidecar", "toggle" }
-		for flag, id in pairs({ ["--session"] = ctx.session_id, ["--block"] = ctx.block_id }) do
-			argv[#argv + 1] = flag
-			argv[#argv + 1] = id
-		end
-		return run(argv)
+		return run_in_tab({ bin, "sidecar", "toggle" }, ctx)
 	end
 
 	local function auto_show(ctx, args)
@@ -143,6 +147,44 @@ local function define_sidecar(bin, v1_actions)
 	end
 end
 
+--- The daemon opens these floats.
+local function define_floats(bin, v1_actions)
+	rex.action({
+		name = "raptorpack_settings",
+		title = "raptorpack: Settings",
+		description = "Opens the settings: when sidecars open, their width and their plugins.",
+		category = "raptorpack",
+		run = function(ctx)
+			run_in_tab({ bin, "settings" }, ctx)
+		end,
+	})
+	local about = "Installs leaf with Homebrew, which shows diffs, Markdown, pictures and documents better."
+	local function install_leaf(ctx, args)
+		args = args or {}
+		run_in_tab({ bin, "install-leaf" }, {
+			session_id = args.session_id or ctx.session_id,
+			block_id = args.block_id or ctx.block_id,
+		})
+	end
+	rex.action({
+		name = "raptorpack_install_leaf",
+		title = "raptorpack: Install leaf",
+		description = about,
+		category = "raptorpack",
+		run = install_leaf,
+	})
+	if v1_actions then
+		rex.action({
+			name = "rex_sidecar_leaf_install",
+			title = "Rex View: Install leaf",
+			description = about,
+			category = "Claude Code",
+			args = { session_id = "string?", block_id = "string?" },
+			run = install_leaf,
+		})
+	end
+end
+
 --- Starts the daemon and defines the actions. When a daemon already runs, the
 --- new one exits by itself.
 function M.setup(options)
@@ -152,6 +194,7 @@ function M.setup(options)
 	end
 	define_doctor(options.bin)
 	define_sidecar(options.bin, options.v1_actions)
+	define_floats(options.bin, options.v1_actions)
 end
 
 return M

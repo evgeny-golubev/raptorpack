@@ -27,7 +27,7 @@ func TestPaneErrors(t *testing.T) {
 	}
 	defer func() { _ = null.Close() }()
 
-	const usage, terminal = "Usage: raptorpack pane session\n", "raptorpack pane: this needs a terminal\n"
+	const usage, terminal = "Usage: raptorpack pane session|settings\n", "raptorpack pane: this needs a terminal\n"
 	for _, c := range []struct {
 		name, block string
 		args        []string
@@ -39,6 +39,7 @@ func TestPaneErrors(t *testing.T) {
 		{"too many", "b", []string{"session", "more"}, 2, usage},
 		{"no block", "", []string{"session"}, 1, "raptorpack pane: $REX_BLOCK isn't set, run this in a Rex pane\n"},
 		{"no terminal", "b", []string{"session"}, 1, terminal},
+		{"settings without a terminal", "b", []string{"settings"}, 1, terminal},
 	} {
 		t.Setenv("REX_BLOCK", c.block)
 		var stdout, stderr strings.Builder
@@ -47,7 +48,7 @@ func TestPaneErrors(t *testing.T) {
 			t.Errorf("%s: %d, %q, %q", c.name, code, stdout.String(), stderr.String())
 		}
 	}
-	if err := drawSession(null, null); err == nil || err.Error() != "this needs a terminal" {
+	if err := drawPane(drawSettings, null, null); err == nil || err.Error() != "this needs a terminal" {
 		t.Errorf("with %s: %v", os.DevNull, err)
 	}
 	if _, err := os.Stat(p.State); !errors.Is(err, fs.ErrNotExist) {

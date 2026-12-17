@@ -266,10 +266,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 5, Task 8, Task 9, Task 12
 
-- [ ] `raptorpack settings [--session] [--block]`: the daemon opens a float with the settings so far (auto-show, width, plugins and their order), saved with `config.Set`
-- [ ] a palette action opens it, and another runs `view --install-leaf`
-- [ ] write tests: change, reorder, a broken `config.toml` is shown and not overwritten
-- [ ] run `make check` - must pass
+- [x] `raptorpack settings [--session] [--block]`: the daemon opens a float with the settings so far (auto-show, width, plugins and their order), saved with `config.Set`
+- [x] a palette action opens it, and another runs `view --install-leaf`
+- [x] write tests: change, reorder, a broken `config.toml` is shown and not overwritten
+- [x] run `make check` - must pass
 
 ### Task 14: Settings from the sidecar
 

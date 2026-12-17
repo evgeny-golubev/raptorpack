@@ -12,18 +12,19 @@ import (
 )
 
 func runPane(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) != 1 || args[0] != "session" {
-		printf(stderr, "Usage: raptorpack pane session\n")
+	draw := map[string]func(context.Context, pane.Options) error{"session": pane.Session, "settings": drawSettings}
+	if len(args) != 1 || draw[args[0]] == nil {
+		printf(stderr, "Usage: raptorpack pane session|settings\n")
 		return 2
 	}
-	if err := drawSession(stdin, stdout); err != nil {
+	if err := drawPane(draw[args[0]], stdin, stdout); err != nil {
 		printf(stderr, "raptorpack pane: %s\n", plain(err.Error()))
 		return 1
 	}
 	return 0
 }
 
-func drawSession(stdin io.Reader, stdout io.Writer) error {
+func drawPane(draw func(context.Context, pane.Options) error, stdin io.Reader, stdout io.Writer) error {
 	block := os.Getenv("REX_BLOCK")
 	if block == "" {
 		return errors.New("$REX_BLOCK isn't set, run this in a Rex pane")
@@ -41,7 +42,7 @@ func drawSession(stdin io.Reader, stdout io.Writer) error {
 	if err := startDaemon(ctx, p.Socket()); err != nil {
 		return err
 	}
-	return pane.Session(ctx, pane.Options{Socket: p.Socket(), Version: version, Block: block, Input: in, Output: out})
+	return draw(ctx, pane.Options{Socket: p.Socket(), Version: version, Block: block, Input: in, Output: out})
 }
 
 var runDaemonProgram = wire.Start // replaced in tests, where the binary is the test

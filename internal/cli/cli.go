@@ -21,8 +21,9 @@ func commands() []command {
 		{"doctor", "Check the installation and say how to fix it, --json for scripts", runDoctor},
 		{"help", "Show this list", runHelp},
 		{"hook", "Called by the agents' own hooks", runHook},
-		{"pane", "Draw a pane beside an agent: pane session", runPane},
+		{"pane", "Draw a pane beside an agent: pane session, pane settings", runPane},
 		{"plugin", "Turn the sidecar's plugins on and off, install and remove them: plugin list", runPlugin},
+		{"settings", "Open the settings in a float over the tab", runSettings},
 		{"setup", "Install the Rex plugin, the agents' hooks and status lines, --dry-run only shows", runSetup},
 		{"sidecar", "Open or close the tab's sidecar: sidecar toggle, sidecar auto-show on|off", runSidecar},
 		{"status", "Show the daemon, Rex and the agents, --json for scripts", runStatus},
@@ -36,6 +37,7 @@ func hidden() []command {
 	return []command{
 		{"diff", "Show a diff in a float", runDiff},
 		{"hook-test", "Give a pane's agent a text through its hooks", runHookTest},
+		{"install-leaf", "Open view --install-leaf in a float", runInstallLeaf},
 		{"plugin-run", "Run a built-in plugin for the daemon", runPluginRun},
 		{"statusline", "Called by the agents' own status lines", runStatusline},
 		{"view", "Show a file in a float", runView},

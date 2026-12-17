@@ -133,7 +133,7 @@ local ok, err = pcall(function()
 	equal(starts[1].options.stderr, false, "no errors are kept")
 	equal(#opened, 0, "nothing to log")
 
-	equal(count, 3, "the actions without v1_actions")
+	equal(count, 5, "the actions without v1_actions")
 	for name in pairs(defined) do
 		equal(name:match("^raptorpack_") ~= nil, true, name .. " isn't a name of 1.x")
 	end
@@ -228,10 +228,36 @@ local ok, err = pcall(function()
 	equal(defined.raptorpack_sidecar_auto_show.title, "raptorpack: Sidecar Auto-Show", "the setting's title")
 	sidecar(defined.raptorpack_sidecar_toggle, defined.raptorpack_sidecar_auto_show)
 
+	local function float(action, command)
+		answers({ ok = true, code = 0, stdout = "", stderr = "" })
+		equal(action.run({ session_id = "s1", block_id = "b2" }), nil, command .. " has no result")
+		local argv = runs[#runs].argv
+		equal(#argv, 6, "no shell")
+		equal(argv[1] .. " " .. argv[2], bin .. " " .. command, "the command")
+		local ids = { [argv[3]] = argv[4], [argv[5]] = argv[6] }
+		equal(ids["--session"], "s1", "the session")
+		equal(ids["--block"], "b2", "the pane")
+		answers({ ok = false, code = 1, stdout = "", stderr = "raptorpack: no tab\n" })
+		equal(failure_of(action, { session_id = "s1" }), "raptorpack: no tab", "the binary's reason")
+		equal(last_run(), bin .. " " .. command .. " --session s1", "without a pane")
+	end
+	equal(defined.raptorpack_settings.title, "raptorpack: Settings", "the settings' title")
+	equal(defined.raptorpack_install_leaf.title, "raptorpack: Install leaf", "leaf's title")
+	local floats_before = #layers
+	float(defined.raptorpack_settings, "settings")
+	float(defined.raptorpack_install_leaf, "install-leaf")
+	equal(#layers, floats_before, "the daemon opens the floats")
+
 	defined, count = setup({ bin = bin, v1_actions = true })
 	equal(#starts, 2, "every config load starts it")
-	equal(count, 5, "the actions with v1_actions")
+	equal(count, 8, "the actions with v1_actions")
 	sidecar(defined.rex_sidecar_toggle, defined.rex_sidecar_auto_show)
+	local leaf = defined.rex_sidecar_leaf_install
+	equal(leaf.args.session_id .. leaf.args.block_id, "string?string?", "the arguments of 1.x")
+	float(leaf, "install-leaf")
+	answers({ ok = true, code = 0, stdout = "", stderr = "" })
+	leaf.run({ session_id = "s1" }, { session_id = "s2" })
+	equal(last_run(), bin .. " install-leaf --session s2", "the argument wins")
 	equal(#starts, 2, "the actions start no daemon themselves")
 
 	start_error = "no such file:\n\"raptorpack\""
