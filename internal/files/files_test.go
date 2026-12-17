@@ -56,6 +56,25 @@ func TestWriteTemp(t *testing.T) {
 	}
 }
 
+func TestFollowLinks(t *testing.T) {
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, nothing := filepath.Join(t.TempDir(), "link"), filepath.Join(folder, "nothing")
+	if err := errors.Join(os.Symlink(folder, link), os.Symlink("nowhere", nothing)); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{link: folder, filepath.Join(link, "gone", "a"): filepath.Join(folder, "gone", "a")} {
+		if got, err := FollowLinks(path); err != nil || got != want {
+			t.Errorf("%s: got %s, %v, want %s", path, got, err, want)
+		}
+	}
+	if got, err := FollowLinks(filepath.Join(link, "nothing", "a")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("behind a link to nothing: %s, %v", got, err)
+	}
+}
+
 func TestBriefly(t *testing.T) {
 	path := "/Users/me/secret/1.jsonl"
 	for want, err := range map[string]error{

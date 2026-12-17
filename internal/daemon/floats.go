@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -314,14 +313,14 @@ func pluginFloat(o plugin.Open, c plugin.Context, data string) (float, error) {
 // it is in none of the folders. With read, the file that it links to has to be in
 // there too.
 func pathInside(path string, folders []string, read bool) (string, error) {
-	parent, err := followLinks(filepath.Dir(path))
+	parent, err := files.FollowLinks(filepath.Dir(path))
 	if err != nil {
 		return "", files.Briefly(path, err)
 	}
 	path = filepath.Join(parent, filepath.Base(path))
 	target := path
 	if read {
-		if target, err = followLinks(path); err != nil {
+		if target, err = files.FollowLinks(path); err != nil {
 			return "", files.Briefly(path, err)
 		}
 	}
@@ -329,7 +328,7 @@ func pathInside(path string, folders []string, read bool) (string, error) {
 		if !filepath.IsAbs(folder) {
 			continue // not known
 		}
-		if folder, err := followLinks(folder); err == nil && inside(path, folder) && inside(target, folder) {
+		if folder, err := files.FollowLinks(folder); err == nil && inside(path, folder) && inside(target, folder) {
 			return path, nil
 		}
 	}
@@ -339,18 +338,4 @@ func pathInside(path string, folders []string, read bool) (string, error) {
 func inside(path, folder string) bool {
 	relative, err := filepath.Rel(folder, path)
 	return err == nil && filepath.IsLocal(relative)
-}
-
-// followLinks also takes a path that doesn't exist, such as a deleted file's, and
-// follows the links up to its nearest folder that does.
-func followLinks(path string) (string, error) {
-	real, err := filepath.EvalSymlinks(path)
-	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
-		return real, err
-	}
-	if _, found := os.Lstat(path); found == nil {
-		return "", err // a link to nothing, which can be anywhere
-	}
-	parent, err := followLinks(filepath.Dir(path))
-	return filepath.Join(parent, filepath.Base(path)), err
 }

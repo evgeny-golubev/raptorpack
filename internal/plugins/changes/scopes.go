@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
@@ -146,9 +147,9 @@ func turnListing(c plugin.Context, s status) listing {
 	var rows []row
 	for _, f := range c.TurnFiles {
 		// git knows a file by its path without links.
-		path := filepath.Join(realFolder(filepath.Dir(f.Path)), filepath.Base(f.Path))
-		if !strings.HasPrefix(path, folder+"/") {
-			path = f.Path
+		path := f.Path
+		if parent, err := files.FollowLinks(filepath.Dir(path)); err == nil && strings.HasPrefix(parent+"/", folder+"/") {
+			path = filepath.Join(parent, filepath.Base(path))
 		}
 		r := row{path: transcript.ShortPath(path, folder), mark: f.Status, mode: patchMode, turn: f}
 		changed := slices.IndexFunc(s.files, func(f file) bool { return f.path == r.path })
@@ -161,16 +162,6 @@ func turnListing(c plugin.Context, s status) listing {
 	}
 	out.groups = groupsOf(group{"Changed", rows})
 	return out
-}
-
-// realFolder follows links, also on the way to a folder that is gone.
-func realFolder(path string) string {
-	real, err := filepath.EvalSymlinks(path)
-	parent := filepath.Dir(path)
-	if err == nil || parent == path {
-		return cmp.Or(real, path)
-	}
-	return filepath.Join(realFolder(parent), filepath.Base(path))
 }
 
 // mode is the one that shows all of a file's uncommitted changes.

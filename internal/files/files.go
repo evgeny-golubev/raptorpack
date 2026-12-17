@@ -1,4 +1,5 @@
-// Package files replaces files whole, so that a reader never sees half of one.
+// Package files replaces files whole, so that a reader never sees half of one, and
+// follows links.
 package files
 
 import (
@@ -7,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // WriteTemp writes a file beside path, for the caller to rename to it.
@@ -56,4 +58,18 @@ func Briefly(path string, err error) error {
 		err = failed.Err
 	}
 	return fmt.Errorf("%s: %w", filepath.Base(path), err)
+}
+
+// FollowLinks also takes a path that doesn't exist, such as a deleted file's, and
+// follows the links up to its nearest folder that does.
+func FollowLinks(path string) (string, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+		return real, err
+	}
+	if _, found := os.Lstat(path); found == nil {
+		return "", err // a link to nothing, which can be anywhere
+	}
+	parent, err := FollowLinks(filepath.Dir(path))
+	return filepath.Join(parent, filepath.Base(path)), err
 }
