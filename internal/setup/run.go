@@ -186,6 +186,9 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	purge := len(own.folders) > 0 && len(left) == 0
 	if purge {
 		d.say("\nSettings and state:\n  %s\n", strings.Join(own.folders, "\n  "))
+		if len(own.trees) > 0 {
+			d.say("Deleted with all that is in them:\n  %s\n", strings.Join(own.trees, "\n  "))
+		}
 		d.foreign(own)
 		if purge, err = d.ask("Delete raptorpack's own files there?"); err != nil {
 			return err
@@ -255,8 +258,17 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 
 // ownFiles is what --purge finds in the folders of the settings and the state.
 type ownFiles struct {
-	folders, files, others []string
+	folders, files []string
+	trees          []string // deleted with all that is in them
+	plugins        []string // installed ones, which stay
+	others         []string // stay too
 }
+
+// PluginCopy is the pattern of a folder in paths.Plugins for a plugin that isn't
+// installed yet. A crash leaves it there.
+const PluginCopy = ".install.*.tmp"
+
+var pluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // What a crash leaves of a file that was being replaced.
 var unfinishedFile = regexp.MustCompile(`^\.(.+)\.[0-9]+\.tmp$`)
@@ -270,7 +282,8 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 	replaced := []string{p.Settings(), p.Installed(), p.UI()}
 	known := []string{p.Socket(), p.Lock(), p.Log(), p.Log() + ".old"}
 	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
-	inside := append([]string{filepath.Dir(copies[0])}, copies...)
+	pluginData := p.PluginData("")
+	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData}, copies...)
 	var own ownFiles
 	folders := []string{p.Config, p.State}
 	for i := 0; i < len(folders); i++ {
@@ -290,6 +303,15 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 			path := filepath.Join(folder, e.Name())
 			if e.IsDir() && slices.Contains(inside, path) {
 				folders = append(folders, path)
+				continue
+			}
+			unfinishedPlugin, _ := filepath.Match(PluginCopy, e.Name())
+			if e.IsDir() && (folder == pluginData && pluginName.MatchString(e.Name()) || folder == p.Plugins() && unfinishedPlugin) {
+				own.trees = append(own.trees, path)
+				continue
+			}
+			if folder == p.Plugins() && !e.Type().IsRegular() {
+				own.plugins = append(own.plugins, path)
 				continue
 			}
 			var want fs.FileMode // a regular file
@@ -313,6 +335,9 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 }
 
 func (d dialog) foreign(own ownFiles) {
+	if len(own.plugins) > 0 {
+		d.say("The installed plugins stay. `raptorpack plugin remove <name>` deletes one:\n  %s\n", strings.Join(own.plugins, "\n  "))
+	}
 	if len(own.others) > 0 {
 		d.say("These stay, since raptorpack doesn't know them:\n  %s\n", strings.Join(own.others, "\n  "))
 	}
@@ -325,6 +350,11 @@ func (d dialog) purge(p paths.Paths) error {
 	}
 	for _, path := range own.files {
 		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+	for _, folder := range own.trees {
+		if err := os.RemoveAll(folder); err != nil {
 			return err
 		}
 	}

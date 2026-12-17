@@ -557,6 +557,49 @@ func TestRunPurgeTranscripts(t *testing.T) {
 	}
 }
 
+func TestRunPurgePlugins(t *testing.T) {
+	h, _ := newRunHome(t)
+	elsewhere := t.TempDir()
+	linked := filepath.Join(elsewhere, "keep")
+	unfinished, err := os.MkdirTemp(t.TempDir(), PluginCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours := []string{h.PluginData("notes"), h.PluginData("gone"), filepath.Join(h.Plugins(), filepath.Base(unfinished))}
+	plugins := []string{h.Plugin("notes"), h.Plugin("own")}
+	theirs := []string{
+		filepath.Join(h.Plugins(), ".config.toml.1.tmp"), filepath.Join(h.Plugins(), "read.me"),
+		h.PluginData("My data"), filepath.Join(h.PluginData(""), "file"), h.PluginData("linked"),
+	}
+	for _, path := range []string{
+		linked, filepath.Join(ours[0], "deep", "x"), filepath.Join(ours[1], "x"), filepath.Join(ours[2], "plugin.toml"),
+		filepath.Join(plugins[0], "plugin.toml"), theirs[0], theirs[1], filepath.Join(theirs[2], "x"), theirs[3],
+	} {
+		editPut(t, path, "", 0o600)
+	}
+	h.link(elsewhere, plugins[1])
+	h.link(elsewhere, theirs[4])
+	h.link(elsewhere, filepath.Join(ours[0], "linked"))
+
+	out, err := h.uninstall("n\n", UninstallOptions{Purge: true})
+	runWant(t, out, err, "Deleted with all that is in them:\n  "+ours[2]+"\n  "+ours[1]+"\n  "+ours[0]+"\n",
+		"The installed plugins stay. `raptorpack plugin remove <name>` deletes one:\n  "+strings.Join(plugins, "\n  ")+"\n")
+	exist := func(want bool, paths ...string) {
+		t.Helper()
+		for _, path := range paths {
+			if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) == want {
+				t.Errorf("%s: %v", path, err)
+			}
+		}
+	}
+	exist(true, ours...)
+
+	out, err = h.uninstall("y\n", UninstallOptions{Purge: true})
+	runWant(t, out, err, "Deleted raptorpack's settings and state.\nThe installed plugins stay.")
+	exist(false, ours...)
+	exist(true, append(append(plugins, theirs...), linked)...)
+}
+
 func TestRunLinkedState(t *testing.T) {
 	h, _ := newRunHome(t)
 	real := t.TempDir()
