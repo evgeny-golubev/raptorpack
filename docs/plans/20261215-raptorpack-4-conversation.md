@@ -219,10 +219,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] `M.build_command` of `rex-flow/core.lua` for six agents, three modes, model, read-only and extra arguments
-- [ ] interactive and partner agents are told their name and how to talk, as `M.chat_howto` does, now with `raptorpack ask` and `answer`
-- [ ] write tests with every command case in `rex-flow/test.lua`
-- [ ] run `make check` - must pass
+- [x] `M.build_command` of `rex-flow/core.lua` for six agents, three modes, model, read-only and extra arguments
+- [x] interactive and partner agents are told their name and how to talk, as `M.chat_howto` does, now with `raptorpack ask` and `answer`
+- [x] write tests with every command case in `rex-flow/test.lua`
+- [x] run `make check` - must pass
 
 ### Task 10: Claude's event stream
 
