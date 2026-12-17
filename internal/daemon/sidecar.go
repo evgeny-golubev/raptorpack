@@ -61,10 +61,9 @@ type sidecarTab struct {
 // lostSidecar is a call to open one in a tab that got no answer, so Rex may have
 // opened it.
 type lostSidecar struct {
-	pane   openPane
-	width  int
-	before map[string]bool // the tab's panes
-	until  time.Time       // no other is opened before
+	pane  openPane
+	width int
+	until time.Time // no other is opened before
 }
 
 type sidecarLayout struct {
@@ -296,7 +295,7 @@ func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[strin
 		waiting[id] = time.Now().Before(lost.until)
 		for _, layer := range tab.window.Layers {
 			for _, b := range layer.Blocks {
-				if _, known := ours[b.BlockID]; known || lost.before[b.BlockID] || b.Label != lost.pane.label {
+				if _, known := ours[b.BlockID]; known || b.Label != lost.pane.label {
 					continue
 				}
 				if s.connected(b.BlockID) {
@@ -304,7 +303,8 @@ func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[strin
 					s.opener.own(ctx, lost.pane, b.BlockID)
 					ours[b.BlockID] = uiPane{Session: tab.session, Tab: id, Label: b.Label}
 					s.widths[b.BlockID], s.auto[b.BlockID] = lost.width, true
-					delete(s.lost, id)
+					lost.until = time.Time{} // but an earlier one may still come
+					s.lost[id] = lost
 					delete(waiting, id)
 				}
 			}
@@ -401,13 +401,7 @@ func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width in
 		s.widths[block] = width
 		s.setClosed(id, false)
 	case unanswered(err):
-		lost := lostSidecar{pane: pane, width: width, before: map[string]bool{}, until: time.Now().Add(sidecarWait)}
-		for _, layer := range tab.window.Layers {
-			for _, b := range layer.Blocks {
-				lost.before[b.BlockID] = true
-			}
-		}
-		s.lost[id] = lost
+		s.lost[id] = lostSidecar{pane: pane, width: width, until: time.Now().Add(sidecarWait)}
 	}
 	return block, err
 }

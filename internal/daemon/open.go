@@ -105,7 +105,8 @@ func (o *opener) own(ctx context.Context, p openPane, block string) {
 	}
 }
 
-// settleShare tries again when Rex gave no answer. A refusal is final.
+// settleShare tries again when Rex gave no answer, or when the share changed
+// meanwhile, as the new one may have been set first. A refusal is final.
 func (o *opener) settleShare(ctx context.Context, p openPane, block string) {
 	for try := range 4 {
 		select {
@@ -113,11 +114,12 @@ func (o *opener) settleShare(ctx context.Context, p openPane, block string) {
 			return
 		case <-time.After(o.settle << try):
 		}
-		err := o.resize(ctx, p.session, p.beside, block, p.share())
-		if err == nil || ctx.Err() != nil {
+		share := p.share()
+		err := o.resize(ctx, p.session, p.beside, block, share)
+		if ctx.Err() != nil || err == nil && p.share() == share {
 			return
 		}
-		if !unanswered(err) || try == 3 {
+		if err != nil && (!unanswered(err) || try == 3) {
 			o.log.Warn("pane not resized", "pane", block, "err", err)
 			return
 		}

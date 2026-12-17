@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -692,15 +693,15 @@ func sidecarGiveUp(d *sidecarTrial, tab string) {
 	d.lost[tab] = lost
 }
 
-// sidecarLate loses the first request for a split on its way to Rex.
+// sidecarLate loses the first requests for a split on their way to Rex.
 type sidecarLate struct {
 	rex.API
-	lost bool
+	losses int
 }
 
 func (l *sidecarLate) Call(ctx context.Context, method string, payload, out any) (uint64, error) {
-	if method == "session.new_split" && !l.lost {
-		l.lost = true
+	if method == "session.new_split" && l.losses > 0 {
+		l.losses--
 		return 0, context.DeadlineExceeded
 	}
 	return l.API.Call(ctx, method, payload, out)
@@ -712,7 +713,7 @@ func TestSidecarThatOpensLate(t *testing.T) {
 	d.config("sidecar.auto_show = false\n")
 	s.SetProcess(a, program(7, "claude", "/src"))
 	d.look(a)
-	d.opener.rex = &sidecarLate{API: d.opener.rex}
+	d.opener.rex = &sidecarLate{d.opener.rex, 1}
 	toggle := func() *wire.Error {
 		_, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: tab})
 		return failed
@@ -741,6 +742,32 @@ func TestSidecarThatOpensLate(t *testing.T) {
 	d.look()
 	if got := sidecarBlocks(t, s); len(got) != 0 {
 		t.Errorf("left without an agent: %q", got)
+	}
+}
+
+func TestTwoSidecarsWithoutAnAnswer(t *testing.T) {
+	s, p, _, tab, a, b := sidecarTab1(t)
+	d := startSidecars(t, s, p)
+	d.config("sidecar.auto_show = false\n")
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d.look(a)
+	d.opener.rex = &sidecarLate{d.opener.rex, 2}
+	var late []string
+	for range 2 {
+		if _, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: tab}); failed == nil {
+			t.Fatal("no error without an answer")
+		}
+		sidecarGiveUp(d, tab)
+		pane := s.AddSplit(b)
+		s.LabelPane(pane, "Sidecar: editor")
+		late = append(late, pane)
+	}
+	for i, pane := range late {
+		d.programs[pane] = true
+		d.look(a)
+		if got := sidecarPanes(t, p); len(got) != i+1 || got[pane].Tab != tab {
+			t.Errorf("pane %d: ui.json has %v", i+1, got)
+		}
 	}
 }
 
@@ -816,6 +843,40 @@ func TestWidthChangedWhileOneOpens(t *testing.T) {
 	if got := sidecarWindow(t, s, a).Layers[0].Layout.Split.Ratio; got != 0.6 {
 		t.Errorf("share %v", got)
 	}
+}
+
+// beforeResize runs f once, when a width is read but not sent yet.
+type beforeResize struct {
+	rex.API
+	once sync.Once
+	f    func()
+}
+
+func (b *beforeResize) Call(ctx context.Context, method string, payload, out any) (uint64, error) {
+	if method == "session.resize_pane" {
+		first := false
+		b.once.Do(func() { first = true })
+		if first {
+			b.f()
+		}
+	}
+	return b.API.Call(ctx, method, payload, out)
+}
+
+func TestWidthChangedDuringAResize(t *testing.T) {
+	s, p, _, _, a, _ := sidecarTab1(t)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.opener.settle = 100 * time.Millisecond
+	d.opener.rex = &beforeResize{API: d.model.connection(), f: func() {
+		d.config("sidecar.width = 40\n")
+		d.update(testContext(t))
+	}}
+	d.look(a)
+	eventually(t, "the old width", func() bool { return len(s.Calls("session.resize_pane")) >= 2 })
+	eventually(t, "the new width again", func() bool {
+		return sidecarWindow(t, s, a).Layers[0].Layout.Split.Ratio == 0.6
+	})
 }
 
 func TestToggleBeforeRexIsThere(t *testing.T) {
