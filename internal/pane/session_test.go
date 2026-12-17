@@ -16,6 +16,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
@@ -695,9 +696,18 @@ func TestLongQuestionFromAnAgent(t *testing.T) {
 	}
 }
 
-// TestUserAnswersThroughTheDaemon has everything real but Rex and the agent: the clicks
-// and keys in the sidecar that the daemon opened, the daemon, and its database.
-func TestUserAnswersThroughTheDaemon(t *testing.T) {
+// realSidecar has everything real but Rex and the agents: the sidecar that the daemon
+// opened, the daemon, and its database.
+type realSidecar struct {
+	*driver
+	t     *testing.T
+	paths paths.Paths
+	rex   *rextest.Server
+	shell *wire.Client // in the pane of claude-1
+}
+
+func newRealSidecar(t *testing.T) *realSidecar {
+	t.Helper()
 	testenv.Isolate(t)
 	t.Setenv("TMPDIR", t.TempDir())
 	server := rextest.New(t)
@@ -713,26 +723,42 @@ func TestUserAnswersThroughTheDaemon(t *testing.T) {
 	ended := make(chan error, 1)
 	go func() { ended <- daemon.Run(ctx, p, "1", false) }()
 	t.Cleanup(func() { stop(); must(t, <-ended) })
-	// panes are ours, by label.
-	panes := func() map[string]string {
-		var ui struct {
-			Panes map[string]struct{ Label string }
-		}
-		data, _ := os.ReadFile(p.UI())
-		_ = json.Unmarshal(data, &ui) // there is none before the sidecar
-		found := map[string]string{}
-		for block, pane := range ui.Panes {
-			found[pane.Label] = block
-		}
-		return found
-	}
-	testenv.Eventually(t, "the sidecar", func() bool { return panes()["Sidecar: api"] != "" })
-	sidecar := panes()["Sidecar: api"]
+	r := &realSidecar{t: t, paths: p, rex: server}
+	testenv.Eventually(t, "the sidecar", func() bool { return r.panes()["Sidecar: api"] != "" })
+	sidecar := r.panes()["Sidecar: api"]
 	server.SetProcess(sidecar, ourselves("raptorpack"))
-
-	shell, err := wire.Dial(t.Context(), p.Socket(), wire.Hello{Version: "1", Role: "cli", Block: asked})
+	r.shell, err = wire.Dial(t.Context(), p.Socket(), wire.Hello{Version: "1", Role: "cli", Block: asked})
 	must(t, err)
-	defer shell.Close()
+	t.Cleanup(r.shell.Close)
+	r.driver = driveAt(t, Options{Socket: p.Socket(), Version: "1", Block: sidecar}, newSessionTab(), wire.EventFolds)
+	r.update(tea.WindowSizeMsg{Width: 100, Height: 60})
+	return r
+}
+
+// panes are ours, by label.
+func (r *realSidecar) panes() map[string]string {
+	var ui struct {
+		Panes map[string]struct{ Label string }
+	}
+	data, _ := os.ReadFile(r.paths.UI())
+	_ = json.Unmarshal(data, &ui) // there is none before the sidecar
+	found := map[string]string{}
+	for block, pane := range ui.Panes {
+		found[pane.Label] = block
+	}
+	return found
+}
+
+func (r *realSidecar) click(id string) {
+	r.t.Helper()
+	r.idle()
+	r.update(clickOn(r.t, r.p, id))
+	r.idle()
+}
+
+func TestUserAnswersThroughTheDaemon(t *testing.T) {
+	d := newRealSidecar(t)
+	shell, panes, click := d.shell, d.panes, d.click
 	holds := func(question string) (request int64) {
 		t.Helper()
 		var posted wire.TalkPosted
@@ -751,15 +777,7 @@ func TestUserAnswersThroughTheDaemon(t *testing.T) {
 	}
 
 	first := holds("drop the table?")
-	d := driveAt(t, Options{Socket: p.Socket(), Version: "1", Block: sidecar}, newSessionTab(), wire.EventFolds)
-	d.update(tea.WindowSizeMsg{Width: 100, Height: 60})
 	d.until("holds request")
-	click := func(id string) {
-		t.Helper()
-		d.idle()
-		d.update(clickOn(t, d.p, id))
-		d.idle()
-	}
 	click("post:1")
 	if panes()["View: post 1"] == "" {
 		t.Errorf("no float in %v", panes())
@@ -809,4 +827,125 @@ func TestUserAnswersThroughTheDaemon(t *testing.T) {
 	if failed, ok := errors.AsType[*wire.Error](err); !ok || !strings.Contains(failed.Message, "already cancelled") {
 		t.Errorf("an answer after that gives %v", err)
 	}
+}
+
+// withRuns is full with Hub runs, where b is the pane of a partner.
+func withRuns() session.Snapshot {
+	s := full()
+	now := time.Now().Unix()
+	s.Runs = []session.Run{
+		{ID: "agy-1", External: true, Agent: agent.Agy, State: hub.Done, Start: now - 50, End: now - 20, Answer: true, Output: "All good."},
+		{ID: "codex-1", External: true, Agent: agent.Codex, Kind: hub.Interactive, State: hub.Running, Start: now - 40, Open: true, Docked: true},
+		{ID: "codex-2", External: true, Agent: agent.Codex, Kind: hub.Interactive, State: hub.Running, Start: now - 30, Open: true, Minimized: true},
+		{ID: "codex-p", Block: "b", Agent: agent.Codex, Kind: hub.Partner, State: hub.Running, Start: now - 30, Open: true},
+	}
+	return s
+}
+
+func TestClicksOnRuns(t *testing.T) {
+	s := newSidecar(t, 61, 60)
+	s.Update(snapshot(t, withRuns()))
+	for _, id := range []string{"agy-1", "codex-1", "codex-2"} {
+		clickID(t, s.pane, "run:"+id)
+	}
+	s.called() // only opens the lane
+	has(t, s.pane, "All good.")
+	for _, c := range []struct{ id, calls string }{
+		{"run-open:codex-1", `hub_toggle {"id":"codex-1","open":true}`},
+		{"run-float:codex-1", `hub_float {"id":"codex-1"}`},
+		{"run-dock:codex-2", `hub_dock {"id":"codex-2"}`},
+		{"run-stop:codex-2", `hub_stop {"id":"codex-2"}`},
+		{"run-read:agy-1", `view_open {"run":"agy-1"}`},
+	} {
+		clickID(t, s.pane, c.id)
+		s.called(c.calls)
+	}
+
+	stop := clickOn(t, s.pane, "run-stop:codex-2")
+	s.Update(tea.MouseClickMsg{X: stop.X - 1, Y: stop.Y, Button: tea.MouseLeft}) // between two buttons
+	s.called()
+	clickID(t, s.pane, "run-stop:codex-2")
+	s.answers(nil, &wire.Error{Code: "failed", Message: "the run's pane didn't close"})
+	has(t, s.pane, "The daemon says: the run's pane didn't close")
+
+	clickID(t, s.pane, "run:agy-1")
+	hasnt(t, s.pane, "All good.")
+
+	partner := withRuns()
+	partner.Selected = "b"
+	s.Update(snapshot(t, partner))
+	clickID(t, s.pane, "run-stop:codex-p")
+	s.called(`hub_stop {"id":"codex-p"}`)
+
+	// Another session starts with closed lanes.
+	partner.Session = "s2"
+	s.Update(snapshot(t, partner))
+	hasnt(t, s.pane, "run-float")
+	hasnt(t, s.pane, "[Float]")
+}
+
+// The keys and clicks of the input for a held request stay its own beside open lanes.
+func TestRunsBesideAnOpenInput(t *testing.T) {
+	s := opensHeld(t)
+	both := talking()
+	both.Runs = withRuns().Runs
+	s.Update(snapshot(t, both))
+	keys(s.pane, "n", "o")
+	clickID(t, s.pane, "run:codex-2")
+	clickID(t, s.pane, "run-stop:codex-2")
+	s.called(`hub_stop {"id":"codex-2"}`)
+	has(t, s.pane, "› no▏")
+}
+
+func TestHubRunsThroughTheDaemon(t *testing.T) {
+	d := newRealSidecar(t)
+	starts := func(task string) string {
+		t.Helper()
+		var run wire.HubStarted
+		testenv.Eventually(t, "a run", func() bool {
+			return d.shell.Call(t.Context(), wire.MethodHubStart, wire.HubStart{Agent: "codex", Task: task}, &run) == nil
+		})
+		return run.ID
+	}
+	ends := func(run, how string) {
+		t.Helper()
+		must(t, os.MkdirAll(d.paths.Hub(), 0o700))
+		must(t, os.WriteFile(d.paths.HubExit(run), fmt.Appendf(nil, "%s %d\n", how, time.Now().Unix()), 0o600))
+	}
+
+	first := starts("review")
+	d.until("● 1: ↗ codex review")
+	click := d.click
+	click("run:" + first)
+	d.until("  running · float open")
+	must(t, os.MkdirAll(d.paths.Hub(), 0o700))
+	must(t, os.WriteFile(d.paths.HubAnswer(first), []byte("All good.\n"), 0o600))
+	ends(first, "done 0")
+	d.until("✓ 1: ↗ codex review")
+	d.until("  All good.")
+	click("run-read:" + first)
+	if d.panes()["View: answer of "+first] == "" {
+		t.Errorf("no float in %v", d.panes())
+	}
+
+	second := starts("look")
+	d.until("● 2: ↗ codex look")
+	click("run:" + second)
+	d.until("  running · float open")
+	click("run-stop:" + second)
+	must(t, d.shell.Call(t.Context(), wire.MethodHubStop, wire.HubStop{ID: second}, nil)) // as a second click would
+	d.until("■ 2: ↗ codex look")
+	d.until("  stopped · float closed")
+	var found wire.HubRuns
+	must(t, d.shell.Call(t.Context(), wire.MethodHubStatus, wire.HubStatus{ID: second}, &found))
+	if got := found.Runs[0]; got.Status != "stopped" || got.StoppedBy != "hub" || got.Layer != "closed" {
+		t.Errorf("after the click it is %+v", got)
+	}
+
+	third := starts("fix")
+	must(t, os.WriteFile(d.paths.HubErr(third), []byte("Reading\nno access\n"), 0o600))
+	ends(third, "failed 1")
+	d.until("✗ 3: ↗ codex fix")
+	click("run:" + third)
+	d.until("  no access")
 }

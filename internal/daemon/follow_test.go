@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
@@ -105,6 +107,7 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 	}
 	trial.talk = newTalk(context.Background(), filepath.Join(t.TempDir(), "raptorpack.db"), m, nil, "")
 	uiMust(t, trial.talk.broken)
+	trial.talk.answerFile = func(run string) string { return filepath.Join(trial.folder, run+".md") }
 	t.Cleanup(trial.talk.close)
 	trial.from = &sources{
 		adapters: map[agent.Kind]agent.Adapter{agent.Claude: trial.adapter, agent.Codex: trial.adapter},
@@ -799,6 +802,189 @@ func TestFollowConversation(t *testing.T) {
 		followWait(talkWait)
 		if got := f.last(); got.chat() != "" || got.Talk.Held != nil || got.Members[0].Name != "" {
 			t.Errorf("in another tab: %+v", got.Talk)
+		}
+	})
+}
+
+// followRex only knows the floats of its one tab.
+type followRex struct {
+	rex.API
+	mu     sync.Mutex
+	asked  int
+	layers []rex.Layer
+}
+
+func (r *followRex) Call(_ context.Context, method string, _, out any) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked++
+	view, ok := out.(*rex.View)
+	if !ok || method != "session.view" {
+		return 0, fmt.Errorf("%s was called", method)
+	}
+	view.Windows = []rex.Window{{WindowID: "t", Layers: slices.Clone(r.layers)}}
+	return 0, nil
+}
+
+// has puts each pane into a layer of its own.
+func (r *followRex) has(layers ...rex.Layer) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.layers = layers
+}
+
+func followFloat(block, state string) rex.Layer {
+	return rex.Layer{Kind: rex.LayerFloating, State: state, Blocks: []rex.Block{{BlockID: block}}}
+}
+
+// opens saves a run in the tab, opened by the agent in a pane.
+func (f *followTrial) opens(tab int64, opener string, run hub.Run) {
+	f.t.Helper()
+	runs, block := hub.NewRuns(f.talk.store, f.folder), run.Block
+	run.Tab, run.OpenerBlock, run.Started = tab, opener, time.Now().Unix()
+	run.Instance = cmp.Or(run.Instance, "i")
+	uiMust(f.t, runs.Add(f.t.Context(), run), runs.SetPane(f.t.Context(), run.ID, block))
+}
+
+func (f *followTrial) ends(run string, status hub.Status) {
+	f.t.Helper()
+	_, err := hub.NewRuns(f.talk.store, f.folder).End(f.t.Context(), run, hub.End{Status: status, At: time.Now().Unix()})
+	uiMust(f.t, err)
+	f.talk.tell()
+}
+
+// runs has one part for each run, the oldest first.
+func (s followSent) runs() string {
+	var all []string
+	for _, r := range s.Runs {
+		text := r.ID + " " + string(r.State)
+		for word, set := range map[string]bool{
+			"external": r.External, "blocked": r.Blocked, "open": r.Open, "docked": r.Docked, "minimized": r.Minimized, "answer": r.Answer,
+		} {
+			if set {
+				text += " " + word
+			}
+		}
+		words := strings.Fields(text)
+		slices.Sort(words[2:])
+		all = append(all, strings.Join(words, " "))
+	}
+	return strings.Join(all, " | ")
+}
+
+func TestFollowHubRuns(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		api := &followRex{}
+		f.model.rex, f.model.shown.Rex = api, wire.RexStatus{Connected: true, InstanceID: "i"}
+		f.session(1, "task a")
+		a, b, p := followAgent("a", 1), followAgent("b", 2), followAgent("p", 3)
+		b.Agent, b.Label, p.Label = "codex", "Hub: codex · fix", "Hub: claude"
+		tabID := f.followTalk()
+		f.opens(tabID, "a", hub.Run{ID: "agy-old", Agent: agent.Agy, Mode: hub.Oneshot, Block: "b", Instance: "before"})
+		f.ends("agy-old", hub.Done)
+		f.opens(tabID, "a", hub.Run{ID: "codex-1", Agent: agent.Codex, Mode: hub.Interactive, Block: "b", Task: "fix TOKEN=abc"})
+		f.opens(tabID, "a", hub.Run{ID: "claude-1", Agent: agent.Claude, Mode: hub.Partner, Block: "p"})
+		f.opens(tabID, "elsewhere", hub.Run{ID: "pi-1", Agent: agent.Pi, Mode: hub.Oneshot, Block: "x"})
+		api.has(followFloat("b", "minimized"), followFloat("p", ""))
+		f.tab(true, "a", a, b, p)
+		follower := f.follow("side")
+		wants := func(what, want string) {
+			t.Helper()
+			if got := f.last().runs(); got != want {
+				t.Errorf("%s:\n%s\nwant\n%s", what, got, want)
+			}
+		}
+		followWait(time.Second)
+		wants("at the start", "agy-old done external | codex-1 running external minimized open | claude-1 running open")
+		if got := f.last(); got.Runs[1].Task != "fix TOKEN=•••" || got.Members[0].Hub || !got.Members[1].Hub {
+			t.Errorf("the task is %q, the members %+v", got.Runs[1].Task, got.Members)
+		}
+
+		b.State = rex.PaneBlocked
+		f.tab(true, "a", a, b, p)
+		followWait(sendEvery)
+		wants("it waits for the user", "agy-old done external | codex-1 running blocked external minimized open | claude-1 running open")
+
+		// The user moves them, which nobody tells.
+		followWait(5 * time.Second)
+		api.has(rex.Layer{Kind: rex.LayerTiled, Blocks: []rex.Block{{BlockID: "b"}}}, followFloat("p", "minimized"))
+		followWait(pollEvery + sendEvery)
+		wants("moved", "agy-old done external | codex-1 running blocked docked external open | claude-1 running minimized open")
+
+		follower.pin("p")
+		followWait(sendEvery)
+		wants("another agent is selected", "codex-1 running blocked docked open | claude-1 running minimized open")
+		follower.pin("a")
+		followWait(sendEvery)
+
+		f.tab(false, "a", a, b, p)
+		synctest.Wait()
+		asked, sent := api.asked, len(f.all())
+		f.write("codex-1.err", "Reading", "no access, TOKEN=abc")
+		f.ends("codex-1", hub.Failed)
+		api.has(followFloat("p", "minimized"))
+		followWait(time.Minute)
+		if api.asked != asked || len(f.all()) != sent {
+			t.Errorf("hidden: %d more questions to Rex, %d more snapshots", api.asked-asked, len(f.all())-sent)
+		}
+		f.tab(true, "a", a, p)
+		followWait(time.Second)
+		wants("shown again", "agy-old done external | codex-1 failed external | claude-1 running minimized open")
+		if got := f.last().Runs[1].Output; got != "no access, TOKEN=•••" {
+			t.Errorf("a failed run says %q", got)
+		}
+
+		f.opens(tabID, "a", hub.Run{ID: "agy-2", Agent: agent.Agy, Mode: hub.Oneshot, Block: "c"})
+		f.write("agy-2.md", "All good.", "Ship it.")
+		f.ends("agy-2", hub.Done)
+		f.ends("claude-1", hub.Done)
+		f.tab(true, "a", a)
+		followWait(2 * talkWait)
+		wants("done", "agy-old done external | codex-1 failed external | agy-2 done answer external")
+		if got := f.last().Runs[2].Output; got != "All good. Ship it." {
+			t.Errorf("an answer starts with %q", got)
+		}
+
+		quiet := len(f.all())
+		followWait(time.Minute)
+		if n := len(f.all()) - quiet; n != 0 {
+			t.Errorf("%d snapshots without a change", n)
+		}
+
+		// The tab went behind another one while the conversation was read.
+		f.stop()
+		asked = api.asked
+		follower.tab.active = false
+		follower.findPlaces(t.Context())
+		synctest.Wait()
+		if api.asked != asked {
+			t.Error("Rex was asked for a hidden tab")
+		}
+	})
+}
+
+// A long history costs no more readings of files than AGENTS has rows.
+func TestFollowManyHubRuns(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.model.shown.Rex = wire.RexStatus{Connected: true, InstanceID: "i"}
+		tabID := f.followTalk()
+		for i := range 30 {
+			id := fmt.Sprintf("agy-%d", i)
+			f.opens(tabID, "a", hub.Run{ID: id, Agent: agent.Agy, Mode: hub.Oneshot})
+			f.write(id+".md", "Answer.")
+			f.ends(id, hub.Done)
+		}
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(time.Second)
+		answers, runs := 0, f.last().Runs
+		for _, r := range runs {
+			if r.Answer {
+				answers++
+			}
+		}
+		if len(runs) != 20 || runs[19].ID != "agy-29" || answers != hubOutputs || !runs[19].Answer {
+			t.Errorf("%d runs with %d answers: %+v", len(runs), answers, runs)
 		}
 	})
 }

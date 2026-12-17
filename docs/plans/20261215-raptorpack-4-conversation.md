@@ -359,10 +359,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13, Task 14, Task 15
 
-- [ ] external agents in the AGENTS box beside the agent's own, and partners in MEMBERS, with the buttons and marks of 1.x
-- [ ] clicks show, dock, stop or read a run
-- [ ] write golden tests for running, waiting for the user, done and failed runs, and tests for the clicks
-- [ ] run `make check` - must pass
+- [x] external agents in the AGENTS box beside the agent's own, and partners in MEMBERS, with the buttons and marks of 1.x
+- [x] clicks show, dock, stop or read a run
+- [x] write golden tests for running, waiting for the user, done and failed runs, and tests for the clicks
+- [x] run `make check` - must pass
 
 ### Task 18: Rex actions and keys for Hub
 

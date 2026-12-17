@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
@@ -33,6 +35,7 @@ const (
 	firstLook   = time.Second     // to find a new agent's session before it's shown without
 
 	talkThreads = 20 // the latest, for CHAT
+	hubOutputs  = 5  // the latest that ended, of each agent: AGENTS shows no more
 )
 
 var snapshotLimit = wire.MaxLine - 1024 // with room for the rest of its line; smaller in a test
@@ -68,8 +71,9 @@ type follower struct {
 	dirty   bool
 
 	said   tabTalk
-	saidAt time.Time       // when it was last read
-	news   <-chan struct{} // closed once it may have changed since. Nil when it has to be read
+	saidAt time.Time           // when it was last read
+	news   <-chan struct{}     // closed once it may have changed since. Nil when it has to be read
+	places map[string]runPlace // of the open panes of Hub runs, by block ID
 
 	// The last turn for the plugins, which is only made again when turnKey changes.
 	turnKey   turnKey
@@ -87,7 +91,17 @@ type tabTalk struct {
 	sessiontab.Talk
 	names map[string]string // of the agents here, by block ID
 	asked map[string]int    // their open requests
+	runs  []tabRun          // those of its agents, oldest first
 }
+
+// tabRun is a Hub run that an agent in the tab opened, or that runs in the tab.
+type tabRun struct {
+	sessiontab.Run
+	opener  string // a block ID
+	session string // Rex's
+}
+
+type runPlace struct{ docked, minimized bool }
 
 // member is one run of an agent in the tab.
 type member struct {
@@ -208,6 +222,7 @@ func (f *follower) step(ctx context.Context) time.Time {
 		for _, m := range f.members {
 			f.findSession(ctx, m)
 		}
+		f.findPlaces(ctx) // nobody tells when the user moves a float
 	}
 	next := earlier(f.pollAt, f.readTalk(ctx, now))
 	if m := f.shown; m != nil && m.view != nil {
@@ -276,7 +291,7 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	f.tab = f.model.tab(f.block)
 	if f.tab.id != before.id {
 		f.members, f.shown = map[string]*member{}, nil
-		f.said, f.saidAt, f.news = tabTalk{}, time.Time{}, nil
+		f.said, f.saidAt, f.news, f.places = tabTalk{}, time.Time{}, nil, nil
 	}
 	if !f.tab.active {
 		for _, m := range f.members {
@@ -342,8 +357,15 @@ func (f *follower) readTalk(ctx context.Context, now time.Time) time.Time {
 	}
 	f.saidAt, f.news = now, f.talk.next()
 	tab := f.tab.id
+	var panes []string
+	for _, p := range f.tab.agents {
+		panes = append(panes, p.BlockID)
+	}
+	if f.shown != nil { // also after its agent has left
+		panes = append(panes, f.shown.pane.BlockID)
+	}
 	f.start(ctx, j, func(limited context.Context) func() {
-		said, err := f.talk.inTab(limited, tab)
+		said, err := f.talk.inTab(limited, tab, panes)
 		return func() {
 			if f.tab.id != tab {
 				return
@@ -354,13 +376,47 @@ func (f *follower) readTalk(ctx context.Context, now time.Time) time.Time {
 			}
 			f.dirty = f.dirty || !reflect.DeepEqual(said, f.said)
 			f.said = said
+			f.findPlaces(ctx)
 		}
 	})
 	return f.pollAt
 }
 
-// inTab reads what the tab with Rex's ID shows. It is empty while the tab isn't known yet.
-func (t *talk) inTab(ctx context.Context, id string) (tabTalk, error) {
+// findPlaces asks Rex where the panes of the Hub runs are.
+func (f *follower) findPlaces(ctx context.Context) {
+	i := slices.IndexFunc(f.said.runs, func(r tabRun) bool { return r.Block != "" })
+	api := f.model.connection()
+	if i < 0 || api == nil || !f.tab.active {
+		return
+	}
+	tab, session := f.tab.id, f.said.runs[i].session
+	f.start(ctx, job{what: "places"}, func(limited context.Context) func() {
+		var view rex.View
+		_, err := api.Call(limited, "session.view", map[string]any{"session_id": session}, &view)
+		places := map[string]runPlace{}
+		for _, w := range view.Windows {
+			for _, l := range w.Layers {
+				for _, b := range l.Blocks {
+					places[b.BlockID] = runPlace{l.Kind == rex.LayerTiled, l.State == "minimized"}
+				}
+			}
+		}
+		return func() {
+			if err != nil || f.tab.id != tab {
+				return
+			}
+			maps.DeleteFunc(places, func(block string, _ runPlace) bool {
+				return !slices.ContainsFunc(f.said.runs, func(r tabRun) bool { return r.Block == block })
+			})
+			f.dirty = f.dirty || !maps.Equal(places, f.places)
+			f.places = places
+		}
+	})
+}
+
+// inTab reads what the tab with Rex's ID shows, with the Hub runs of these panes. It is
+// empty while the tab isn't known yet.
+func (t *talk) inTab(ctx context.Context, id string, panes []string) (tabTalk, error) {
 	said := tabTalk{names: map[string]string{}, asked: map[string]int{}}
 	if t.broken != nil {
 		said.Error = "Not available: run raptorpack who" // it prints the long reason
@@ -405,7 +461,35 @@ func (t *talk) inTab(ctx context.Context, id string) (tabTalk, error) {
 		}
 		said.Held = append(said.Held, sessiontab.NewHeld(r, about.Posts))
 	}
-	return said, nil
+	said.runs, err = t.runsOf(ctx, tab.ID, panes)
+	return said, err
+}
+
+// runsOf gives the Hub runs that were opened from these panes or run in them.
+func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun, error) {
+	all := hub.NewRuns(t.store, filepath.Dir(t.answerFile("")))
+	found, err := all.Beside(ctx, tab)
+	instance := t.model.status().Rex.InstanceID
+	var runs []tabRun
+	ended := map[string]int{} // by the pane that opened them
+	for _, run := range slices.Backward(found) {
+		if run.Instance != instance {
+			run.Block = "" // after a restart of Rex it can be another program's
+		}
+		if !slices.Contains(panes, run.OpenerBlock) && !slices.Contains(panes, run.Block) {
+			continue
+		}
+		saved, answer := "", false
+		if run.Status != hub.Running && run.Mode != hub.Partner {
+			if ended[run.OpenerBlock]++; ended[run.OpenerBlock] <= hubOutputs {
+				_, missing := answerFloat(run.ID, t.answerFile(run.ID))
+				saved, answer = all.Saved(run), missing == nil
+			}
+		}
+		runs = append(runs, tabRun{sessiontab.NewRun(run, saved, answer), run.OpenerBlock, run.Session})
+	}
+	slices.Reverse(runs)
+	return runs, err
 }
 
 // helperPane tells the panes that never count as an agent's, whatever runs there.
@@ -660,11 +744,13 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 		if m := f.members[p.BlockID]; m != nil {
 			shown := m.snapshot()
 			shown.Name, shown.Asked = f.said.names[p.BlockID], f.said.asked[p.BlockID]
+			shown.Hub = agent.IsHub(p.Label)
 			s.Members = append(s.Members, shown)
 		}
 	}
 	s.Talk = f.said.Talk
 	m := f.shown
+	s.Runs = f.shownRuns()
 	if m == nil {
 		return s
 	}
@@ -694,6 +780,24 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 		s.Plan, s.Agents, s.Processes = v.plan, v.lanes, v.liveProcesses()
 	}
 	return s
+}
+
+// shownRuns are for AGENTS those of the selected agent, where partners don't count, and
+// for MEMBERS those in its panes.
+func (f *follower) shownRuns() []sessiontab.Run {
+	var runs []sessiontab.Run
+	for _, r := range f.said.runs {
+		in := f.members[r.Block]
+		r.External = f.shown != nil && r.opener == f.shown.pane.BlockID && r.Kind != hub.Partner
+		if in == nil && !r.External {
+			continue
+		}
+		place, open := f.places[r.Block]
+		r.Open, r.Docked, r.Minimized = open, place.docked, place.minimized
+		r.Blocked = in != nil && in.snapshot().State == rex.PaneBlocked
+		runs = append(runs, r.Run)
+	}
+	return runs
 }
 
 func (m *member) snapshot() sessiontab.Member {

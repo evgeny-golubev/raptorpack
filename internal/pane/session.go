@@ -204,6 +204,7 @@ func (t *sessionTab) show(s *session.Snapshot) {
 		t.session, t.selected = s.Session, s.Selected
 		t.close(session.LogPrefix)
 		t.close(session.AgentPrefix)
+		t.close(session.RunPrefix)
 	}
 	// The daemon has dropped the pin of a member that left the tab.
 	if len(s.Members) > 0 && !slices.ContainsFunc(s.Members, func(m session.Member) bool { return m.Block == t.pinned }) {
@@ -289,12 +290,22 @@ func (t *sessionTab) click(p *pane, id string) {
 	case session.GatePrefix, session.ShowPrefix:
 		t.close(kind) // one at a time
 		t.state.Open[id] = !open
-	case session.AgentPrefix, session.LogPrefix:
+	case session.AgentPrefix, session.RunPrefix, session.LogPrefix:
 		t.state.Open[id] = !open
 	case session.PostPrefix:
 		p.call(wire.MethodViewOpen, wire.ViewOpen{Post: number(what)}, nil)
 	case questionPrefix:
 		p.call(wire.MethodViewOpen, wire.ViewOpen{Request: number(what)}, nil)
+	case session.RunOpenPrefix:
+		p.call(wire.MethodHubToggle, wire.HubToggle{ID: what, Open: true}, nil)
+	case session.RunStopPrefix:
+		p.call(wire.MethodHubStop, wire.HubStop{ID: what}, nil)
+	case session.RunDockPrefix:
+		p.call(wire.MethodHubDock, wire.HubDock{ID: what}, nil)
+	case session.RunFloatPrefix:
+		p.call(wire.MethodHubFloat, wire.HubFloat{ID: what}, nil)
+	case session.RunReadPrefix:
+		p.call(wire.MethodViewOpen, wire.ViewOpen{Run: what}, nil)
 	case session.HeldPrefix:
 		t.openHeld(p, number(what))
 	case cancelPrefix:
