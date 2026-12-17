@@ -78,12 +78,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2
 
-- [ ] start in the plugin's folder with its `data_dir`, send `init`, then `context`, `resize` and `visible`; standard error goes to the log
-- [ ] `shutdown`, then TERM after 2 s, then KILL; its whole process group ends
-- [ ] a crash is shown with its last error line and restarted at most 3 times, with a growing delay; showing the tab again starts the count anew
-- [ ] a plugin that stops reading or floods is ended the same way and never blocks the daemon
-- [ ] write tests with small test programs: normal, crashing, silent, flooding, and one that ignores TERM; and a built-in with an empty `PATH` and a space in the binary's path
-- [ ] run `make check` - must pass
+- [x] start in the plugin's folder with its `data_dir`, send `init`, then `context`, `resize` and `visible`; standard error goes to the log
+- [x] `shutdown`, then TERM after 2 s, then KILL; its whole process group ends
+- [x] a crash is shown with its last error line and restarted at most 3 times, with a growing delay; showing the tab again starts the count anew
+- [x] a plugin that stops reading or floods is ended the same way and never blocks the daemon
+- [x] write tests with small test programs: normal, crashing, silent, flooding, and one that ignores TERM; and a built-in with an empty `PATH` and a space in the binary's path
+- [x] run `make check` - must pass
 
 ### Task 4: Plugins in the sidecar
 

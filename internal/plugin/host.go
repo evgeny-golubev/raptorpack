@@ -1,0 +1,435 @@
+package plugin
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
+)
+
+const (
+	maxRestarts = 3
+	maxWaiting  = 256 // keys, clicks, inputs and calls for a slow plugin
+	maxText     = 500 // bytes of a plugin's text in the log or in Crashed
+	maxLogged   = 100 // of its texts in the log, each minute
+
+	// A held key that renders the largest tab 30 times a second stays below it.
+	maxFlood    = 400_000_000 // bytes in floodTime
+	floodTime   = 10 * time.Second
+	messageCost = 100_000 // bytes that each message counts for on top, as short ones take time too
+)
+
+var (
+	errUnread = errors.New("it doesn't read its messages")
+	errFlood  = errors.New("it writes too much")
+)
+
+// Host runs one process of a plugin and starts it again after a crash. Make it
+// with NewHost, call Run once, and Send from any goroutine.
+type Host struct {
+	plugin   Plugin
+	dataDir  string
+	log      *slog.Logger
+	received func(Message)
+	crashed  func(text string, final bool)
+
+	grace    time.Duration // to end by itself, then half of it after TERM
+	unread   time.Duration // for the plugin to take one message
+	delay    time.Duration // before the first restart, doubled for each one after it
+	maxFlood int           // bytes in floodTime
+
+	logged rate
+	woken  chan struct{} // there is a message to write
+	shown  chan struct{} // the tab is shown again
+
+	mu      sync.Mutex
+	open    bool // messages are taken: it runs or is about to
+	waiting []Message
+	crashes int // since the tab was last shown
+	context Context
+	size    Resize
+	visible Visible
+}
+
+// NewHost doesn't start anything yet. What is sent before Run is there when the
+// plugin starts.
+//
+// received gets every message for the sidecar: Render, Unused, Badge, Open,
+// AskInput, Result and Notify. crashed gets one line about why the plugin ended,
+// and final when it isn't started again until its tab is shown. Both are called
+// by Run, so they must not wait for it, and the plugin waits for received.
+func NewHost(p Plugin, dataDir string, log *slog.Logger, received func(Message), crashed func(text string, final bool)) *Host {
+	return &Host{
+		plugin: p, dataDir: dataDir, log: log.With("plugin", p.Name), received: received, crashed: crashed,
+		grace: 2 * time.Second, unread: 10 * time.Second, delay: time.Second, maxFlood: maxFlood,
+		logged: rate{per: time.Minute}, woken: make(chan struct{}, 1), shown: make(chan struct{}, 1),
+		open: true,
+	}
+}
+
+// Send never blocks. A Context, Resize or Visible replaces the one before it, and
+// a restarted plugin gets the last ones again, so don't change a sent Context.
+// Every other message is lost when Send returns false: the plugin doesn't run, or
+// has too many to read.
+func (h *Host) Send(m Message) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch m := m.(type) {
+	case Context:
+		h.context = m
+	case Resize:
+		h.size = m
+	case Visible:
+		if m.Visible && !h.visible.Visible {
+			h.crashes = 0
+			wake(h.shown)
+		}
+		h.visible = m
+	}
+	if !h.open {
+		return false
+	}
+	if isState(m) {
+		h.waiting = slices.DeleteFunc(h.waiting, func(old Message) bool { return old.kind() == m.kind() })
+	} else if len(h.waiting) >= maxWaiting {
+		return false
+	}
+	h.waiting = append(h.waiting, m)
+	wake(h.woken)
+	return true
+}
+
+func isState(m Message) bool {
+	switch m.(type) {
+	case Context, Resize, Visible:
+		return true
+	}
+	return false
+}
+
+func wake(waiter chan struct{}) {
+	select {
+	case waiter <- struct{}{}:
+	default:
+	}
+}
+
+// Run runs the plugin until ctx ends, and returns when its process group is gone.
+// That takes up to twice the grace, 4 seconds.
+func (h *Host) Run(ctx context.Context) {
+	for {
+		why := h.runOnce(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		delay, final := h.countCrash()
+		h.log.Warn("plugin ended", "why", why, "final", final)
+		h.crashed(why, final)
+		var restart <-chan time.Time
+		if !final {
+			restart = time.After(delay)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-restart:
+		case <-h.shown:
+		}
+		h.reopen()
+	}
+}
+
+func (h *Host) countCrash() (delay time.Duration, final bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.open, h.waiting = false, nil
+	select {
+	case <-h.shown: // before this crash
+	default:
+	}
+	h.crashes++
+	return h.delay << (h.crashes - 1), h.crashes > maxRestarts
+}
+
+func (h *Host) reopen() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.open = true
+}
+
+// begin puts what a new process needs before the messages that wait already.
+func (h *Host) begin() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.waiting = append([]Message{
+		Init{Protocol: protocolVersion, Theme: h.context.Agent, Cols: h.size.Cols, Rows: h.size.Rows, DataDir: h.dataDir},
+		h.context, h.size, h.visible,
+	}, slices.DeleteFunc(h.waiting, isState)...)
+}
+
+// next waits for a message. It's Shutdown once ctx has ended.
+func (h *Host) next(ctx context.Context) Message {
+	for ctx.Err() == nil {
+		if m := h.take(); m != nil {
+			return m
+		}
+		select {
+		case <-ctx.Done():
+		case <-h.woken:
+		}
+	}
+	return Shutdown{}
+}
+
+func (h *Host) take() Message {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.waiting) == 0 {
+		return nil
+	}
+	m := h.waiting[0]
+	h.waiting = h.waiting[1:]
+	return m
+}
+
+// runOnce returns why the process ended.
+func (h *Host) runOnce(ctx context.Context) string {
+	p, err := h.start()
+	if err != nil {
+		return clip(err.Error())
+	}
+	ending, end := context.WithCancelCause(ctx)
+	defer end(nil)
+
+	used := &rate{per: floodTime}
+	var lastError string
+	var reading, writing sync.WaitGroup
+	reading.Go(func() { end(h.receive(ctx, metered{p.stdout, used, h.maxFlood})) })
+	reading.Go(func() {
+		var err error
+		if lastError, err = h.readErrors(metered{p.stderr, used, h.maxFlood}); err != nil {
+			end(err)
+		}
+	})
+	writing.Go(func() { h.write(ending, p.stdin, end) })
+
+	select {
+	case <-p.exited:
+	case <-ending.Done(): // so write sends Shutdown
+		if !p.endsWithin(h.grace) {
+			p.signal(syscall.SIGTERM)
+			p.endsWithin(h.grace / 2)
+		}
+	}
+	p.signal(syscall.SIGKILL) // also for what the plugin started and left behind
+	<-p.exited
+
+	_ = p.stdin.Close()
+	// A program that left the process group may hold the output open.
+	late := time.AfterFunc(h.grace/2, p.closeOutput)
+	reading.Wait()
+	late.Stop()
+	p.closeOutput()
+	end(nil)
+	writing.Wait()
+
+	if why := context.Cause(ending); !errors.Is(why, context.Canceled) {
+		return why.Error()
+	}
+	return cmp.Or(lastError, "ended with "+p.state)
+}
+
+type process struct {
+	pid            int
+	stdin          io.WriteCloser
+	stdout, stderr io.ReadCloser
+	exited         chan struct{}
+	state          string // once exited is closed, such as "exit status 1"
+}
+
+func (h *Host) start() (*process, error) {
+	if err := os.MkdirAll(h.dataDir, 0o700); err != nil {
+		return nil, err
+	}
+	argv, err := h.plugin.Argv()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = cmp.Or(h.plugin.Folder, h.dataDir)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	p := &process{exited: make(chan struct{})}
+	if p.stdin, err = cmd.StdinPipe(); err != nil {
+		return nil, err
+	}
+	if p.stdout, err = cmd.StdoutPipe(); err != nil {
+		return nil, err
+	}
+	if p.stderr, err = cmd.StderrPipe(); err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	p.pid = cmd.Process.Pid
+	go func() {
+		// cmd.Wait would close the pipes before the last error line is read.
+		state, err := cmd.Process.Wait()
+		if p.state = state.String(); err != nil {
+			p.state = err.Error()
+		}
+		close(p.exited)
+	}()
+	return p, nil
+}
+
+func (p *process) endsWithin(limit time.Duration) bool {
+	select {
+	case <-p.exited:
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
+// signal reaches the whole process group. An error means that it's gone.
+func (p *process) signal(s syscall.Signal) { _ = syscall.Kill(-p.pid, s) }
+
+func (p *process) closeOutput() {
+	_ = p.stdout.Close()
+	_ = p.stderr.Close()
+}
+
+// write sends what waits, until ctx ends or the plugin has closed its
+// input. It calls end when the plugin must be ended.
+func (h *Host) write(ctx context.Context, stdin io.WriteCloser, end context.CancelCauseFunc) {
+	defer func() { _ = stdin.Close() }() // some plugins only wait for this
+	h.begin()
+	for {
+		m := h.next(ctx)
+		stuck := time.AfterFunc(h.unread, func() { end(errUnread) })
+		err := Send(stdin, m)
+		stuck.Stop()
+		if errors.Is(err, ErrTooLong) {
+			h.note("message not sent to the plugin", m.kind()+": "+err.Error())
+			continue
+		}
+		if _, last := m.(Shutdown); last || err != nil {
+			end(nil)
+			return
+		}
+	}
+}
+
+// receive reads until the plugin closes its output, or returns why it must be
+// ended. What comes after ctx has ended is dropped.
+func (h *Host) receive(ctx context.Context, stdout metered) error {
+	for r := NewReader(stdout); ; {
+		m, err := r.Read()
+		if err != nil && !errors.Is(err, ErrBadLine) {
+			return unlessClosed(err)
+		}
+		if err := stdout.spend(messageCost); err != nil {
+			return err
+		}
+		if err != nil {
+			h.note("broken message from the plugin", err.Error())
+			continue
+		}
+		switch m := m.(type) {
+		case Log:
+			h.note("plugin's message", m.Text)
+		case Render, Unused, Badge, Open, AskInput, Result, Notify:
+			if ctx.Err() == nil {
+				h.received(m)
+			}
+		}
+	}
+}
+
+// readErrors logs standard error and returns its last line that isn't empty.
+func (h *Host) readErrors(stderr io.Reader) (last string, err error) {
+	for r := bufio.NewReader(stderr); ; {
+		line, more, err := r.ReadLine()
+		if err != nil {
+			return last, unlessClosed(err)
+		}
+		if text := clip(string(line)); strings.TrimSpace(text) != "" {
+			last = text
+			h.note("plugin's standard error", text)
+		}
+		for more && err == nil {
+			_, more, err = r.ReadLine()
+		}
+	}
+}
+
+func unlessClosed(err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, os.ErrClosed) {
+		return nil
+	}
+	return err
+}
+
+func (h *Host) note(what, text string) {
+	switch logged := h.logged.add(1); {
+	case logged <= maxLogged:
+		h.log.Info(what, "text", clip(text))
+	case logged == maxLogged+1:
+		h.log.Warn("plugin logs too much, so the rest of this minute is left out")
+	}
+}
+
+func clip(text string) string { return ui.Clean(text[:min(len(text), maxText)]) }
+
+// metered is a plugin's output, which fails with errFlood over max.
+type metered struct {
+	io.Reader
+	used *rate
+	max  int
+}
+
+func (m metered) Read(b []byte) (int, error) {
+	n, err := m.Reader.Read(b)
+	if flood := m.spend(n); flood != nil {
+		return 0, flood
+	}
+	return n, err
+}
+
+func (m metered) spend(n int) error {
+	if m.used.add(n) > m.max {
+		return errFlood
+	}
+	return nil
+}
+
+// rate adds up what is used in each span of time.
+type rate struct {
+	per time.Duration
+
+	mu    sync.Mutex
+	since time.Time
+	used  int
+}
+
+func (r *rate) add(n int) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if now := time.Now(); now.Sub(r.since) > r.per {
+		r.since, r.used = now, 0
+	}
+	r.used += n
+	return r.used
+}
