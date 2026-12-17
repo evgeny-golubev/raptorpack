@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,20 @@ func TestEditText(t *testing.T) {
 		{"new key and text in a string", "x = '''\n[a]\n'''\n[a]\n", "a.y", 2, "x = '''\n[a]\n'''\n[a]\ny = 2\n"},
 		{"same value", "log = { level = \"info\" }", "log.level", "info", "log = { level = \"info\" }"},
 		{"special characters", "[a]\nx = \"\\\"\"\n", "a.x", "\"\\\n$1#", "[a]\nx = \"\\\"\\\\\\n$1#\"\n"},
+		{"new list", "# x\n[log]\n", "plugins", []string{"a", "b"}, "plugins = [\"a\", \"b\"]\n# x\n[log]\n"},
+		{"list on one line", "# x\nplugins = [ 'a', \"b\", ]  # [\"y\"]\nz = 1\n", "plugins", []string{"b"},
+			"# x\nplugins = [\"b\"]  # [\"y\"]\nz = 1\n"},
+		{"list emptied", "plugins = [\"a\"]\n", "plugins", []string(nil), "plugins = []\n"},
+		{"empty list", "plugins = []\n[log]\n", "plugins", []string{"a"}, "plugins = [\"a\"]\n[log]\n"},
+		{"list over lines", "# x\nplugins = [\n\t\"a\",\n\t\"b\"\n] # y\n\n[log]\n", "plugins", []string{"b", "c"},
+			"# x\nplugins = [\n  \"b\",\n  \"c\",\n] # y\n\n[log]\n"},
+		{"comments in a list", "plugins = [ # ]\n  \"a\", # it's \"b\"\n  # \"c\",\n]\n", "plugins", []string{"a", "d"},
+			"plugins = [\n  # ]\n  # it's \"b\"\n  # \"c\",\n  \"a\",\n  \"d\",\n]\n"},
+		{"list over lines, Windows", "plugins = [\r\n  \"a\", # x\r\n]\r\n", "plugins", []string{},
+			"plugins = [\r\n  # x\r\n]\r\n"},
+		{"right list", "x = [\"a\"]\nplugins = [\"a\"]\n[b]\nplugins = [\"a\"]\n", "plugins", []string{"#]", "\""},
+			"x = [\"a\"]\nplugins = [\"#]\", \"\\\"\"]\n[b]\nplugins = [\"a\"]\n"},
+		{"same list", "plugins = [\n\"a\" ]", "plugins", []string{"a"}, "plugins = [\n\"a\" ]"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := editText(tt.data, tt.key, tt.value)
@@ -175,6 +190,21 @@ func TestSetRefuses(t *testing.T) {
 				t.Errorf("files were left behind: %v", entries)
 			}
 		})
+	}
+}
+
+func TestSetPlugins(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	for _, names := range [][]string{{"a", "b"}, {"b"}, {}} {
+		if err := Set(path, "plugins", names); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := Load(path); err != nil || !slices.Equal(c.Plugins, names) {
+			t.Errorf("%v became %v, %v", names, c.Plugins, err)
+		}
+	}
+	if err := Set(path, "plugins", []string{"../b"}); err == nil {
+		t.Error("a path was saved as a name")
 	}
 }
 

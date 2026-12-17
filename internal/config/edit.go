@@ -20,8 +20,9 @@ var errChanged = errors.New("it was changed by another program at the same momen
 
 // Set changes one key, such as "log.level", in the settings file at path, or
 // adds it. Everything else in the file stays. A file that can't be changed this
-// way, or that Load would refuse afterwards, is left as it is.
-func Set[T string | bool | int](path, key string, value T) error {
+// way, or that Load would refuse afterwards, is left as it is. Comments inside a
+// changed list come first in the new one.
+func Set[T string | bool | int | []string](path, key string, value T) error {
 	f, err := editOpen(path)
 	if err != nil {
 		return err
@@ -86,7 +87,10 @@ func (f editFile) write(path, data string) error {
 }
 
 var (
-	editValueLine  = regexp.MustCompile(`(?m)^[^=#\n]+=[ \t]*("(?:[^"\\\n]|\\.)*"|'[^'\n]*'|[^\s"'#\[{]+)[ \t]*(?:#.*)?\r?$`)
+	editValueLine = regexp.MustCompile(`(?m)^[^=#\n]+=[ \t]*("(?:[^"\\\n]|\\.)*"|'[^'\n]*'|[^\s"'#\[{]+)[ \t]*(?:#.*)?\r?$`)
+	// A list without another one in it, also over several lines.
+	editList       = regexp.MustCompile(`(?m)^[^=#\n]+=[ \t]*(\[(?:[^\[\]"'#]|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'|#.*\n)*\])[ \t]*(?:#.*)?\r?$`)
+	editListToken  = regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"|'[^'\n]*'|#[^\r\n]*`)
 	editHeaderLine = regexp.MustCompile(`(?m)^([ \t]*\[.*?)\r?$`)
 )
 
@@ -140,6 +144,10 @@ func editText(data, key string, value any) (string, error) {
 		return err == nil && reflect.DeepEqual(got, want)
 	}
 
+	eol := "\n"
+	if strings.Contains(data, "\r\n") {
+		eol = "\r\n"
+	}
 	if exists {
 		_, text, _ := strings.Cut(line, " = ")
 		for _, at := range editValueLine.FindAllStringSubmatchIndex(data, -1) {
@@ -147,12 +155,12 @@ func editText(data, key string, value any) (string, error) {
 				return edited, nil
 			}
 		}
+		for _, at := range editList.FindAllStringSubmatchIndex(data, -1) {
+			if edited := data[:at[2]] + editLayout(data[at[2]:at[3]], text, eol) + data[at[3]:]; right(edited) {
+				return edited, nil
+			}
+		}
 		return "", fmt.Errorf("%q can't be changed where it is, change it by hand", key)
-	}
-
-	eol := "\n"
-	if strings.Contains(data, "\r\n") {
-		eol = "\r\n"
 	}
 	for _, at := range editHeaderLine.FindAllStringSubmatchIndex(data, -1) {
 		if edited := data[:at[3]] + eol + line + data[at[3]:]; right(edited) {
@@ -177,6 +185,24 @@ func editText(data, key string, value any) (string, error) {
 	return "", fmt.Errorf("%q can't be added, add it by hand", key)
 }
 
+// editLayout writes the list next over several lines when old is, and keeps
+// old's comments.
+func editLayout(old, next, eol string) string {
+	if !strings.Contains(old, "\n") {
+		return next
+	}
+	var comments, items string
+	for _, token := range editListToken.FindAllString(old, -1) {
+		if token[0] == '#' {
+			comments += "  " + token + eol
+		}
+	}
+	for _, token := range editListToken.FindAllString(next, -1) {
+		items += "  " + token + "," + eol
+	}
+	return "[" + eol + comments + items + "]"
+}
+
 // editName returns the name as the table has it, since Load takes any letter case.
 func editName(table map[string]any, name string) (string, error) {
 	found := ""
@@ -197,6 +223,9 @@ func editName(table map[string]any, name string) (string, error) {
 
 // editLine returns "name = value" and the value as it is read back.
 func editLine(name string, value any) (line string, read any, err error) {
+	if list, ok := value.([]string); ok && list == nil {
+		value = []string{} // a nil list would be left out
+	}
 	text, err := toml.Marshal(map[string]any{name: value})
 	if err != nil {
 		return "", nil, err

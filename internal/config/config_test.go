@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,6 +41,18 @@ func TestSidecar(t *testing.T) {
 	} {
 		if c, err := load(t, text); err != nil || c.Sidecar != want {
 			t.Errorf("%q gives %+v, %v", text, c.Sidecar, err)
+		}
+	}
+}
+
+func TestPlugins(t *testing.T) {
+	for text, want := range map[string][]string{
+		"":                                   nil,
+		"plugins = []\n":                     {},
+		"plugins = [\"b-2\", \"changes\"]\n": {"b-2", "changes"},
+	} {
+		if c, err := load(t, text); err != nil || !slices.Equal(c.Plugins, want) {
+			t.Errorf("%q gives %v, %v", text, c.Plugins, err)
 		}
 	}
 }
@@ -98,6 +112,11 @@ func TestErrors(t *testing.T) {
 		{"too wide", "\n[sidecar]\nwidth = 91\n", []string{"line 3 ", `"sidecar.width"`, "from 10 to 90", "91"}},
 		{"part of a percent", "\n[sidecar]\nwidth = 30.5\n", []string{"line 3 ", `"sidecar.width"`, "whole number"}},
 		{"word as a switch", "\n[sidecar]\nauto_show = \"no\"\n", []string{"line 3 ", `"sidecar.auto_show"`, "incompatible types"}},
+		{"string as plugins", "\nplugins = \"a\"\n", []string{"line 2 ", `"plugins"`, "a list of names"}},
+		{"number as a plugin", "\nplugins = [1]\n", []string{"line 2 ", `"plugins"`, "not 1"}},
+		{"path as a plugin", "\nplugins = [\"a\", \"../b\"]\n", []string{"line 2 ", `"plugins"`, `not "../b"`}},
+		{"plugin without a name", "\nplugins = [\"\"]\n", []string{"line 2 ", `"plugins"`, `not ""`}},
+		{"plugin twice", "\nplugins = [\"a\", \"a\"]\n", []string{"line 2 ", `"plugins"`, `"a" twice`}},
 		{"string as table", "\nlog = \"debug\"\n", []string{"line 2 ", `"log"`, "expected table"}},
 		{"broken file", "[log]\nlevel = \n", []string{"line 2 "}},
 	} {
@@ -106,7 +125,7 @@ func TestErrors(t *testing.T) {
 			if err == nil {
 				t.Fatal("no error")
 			}
-			if c != defaults() {
+			if !reflect.DeepEqual(c, defaults()) {
 				t.Errorf("settings %v came with the error", c)
 			}
 			for _, want := range append(tt.want, "config.toml: ") {

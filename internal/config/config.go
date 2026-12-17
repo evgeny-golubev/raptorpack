@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"regexp"
+	"slices"
 
 	"github.com/BurntSushi/toml"
 )
@@ -14,6 +16,7 @@ import (
 type Config struct {
 	Log     Log     `toml:"log"`
 	Sidecar Sidecar `toml:"sidecar"`
+	Plugins Plugins `toml:"plugins"`
 }
 
 type Log struct {
@@ -53,6 +56,32 @@ func (w *Width) UnmarshalTOML(value any) error {
 		return fmt.Errorf("must be a whole number from 10 to 90, not %v", value)
 	}
 	*w = Width(percent)
+	return nil
+}
+
+// Plugins are the names of the sidecar's plugins, in the order of their tabs.
+type Plugins []string
+
+// A name is also a folder's, so it must not lead to another one.
+var pluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+func (p *Plugins) UnmarshalTOML(value any) error {
+	list, ok := value.([]any)
+	if !ok {
+		return fmt.Errorf("must be a list of names, not %v", value)
+	}
+	names := make(Plugins, 0, len(list))
+	for _, item := range list {
+		name, _ := item.(string)
+		if !pluginName.MatchString(name) {
+			return fmt.Errorf("must have names of a-z, 0-9 and -, not %#v", item)
+		}
+		if slices.Contains(names, name) {
+			return fmt.Errorf("has %q twice", name)
+		}
+		names = append(names, name)
+	}
+	*p = names
 	return nil
 }
 
