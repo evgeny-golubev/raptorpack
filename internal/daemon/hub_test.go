@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -411,6 +412,23 @@ func TestHubRefuses(t *testing.T) {
 	}
 	if all, err := d.h.runs.Beside(t.Context(), 0); err != nil || len(all) != 0 {
 		t.Errorf("saved %+v, %v", all, err)
+	}
+}
+
+func TestHubCallerThatLeft(t *testing.T) {
+	h := &hubs{}
+	ran := false
+	do := h.locked(func(context.Context, talker, json.RawMessage) (any, error) {
+		ran = true
+		return nil, nil
+	})
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	if _, err := do(gone, talker{}, nil); !errors.Is(err, context.Canceled) || ran {
+		t.Errorf("for a client that left: ran %v, %v", ran, err)
+	}
+	if _, err := do(t.Context(), talker{}, nil); err != nil || !ran {
+		t.Errorf("for a client that waits: ran %v, %v", ran, err)
 	}
 }
 

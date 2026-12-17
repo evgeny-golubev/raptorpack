@@ -72,11 +72,15 @@ func (h *hubs) handle(to *server) {
 }
 
 // locked holds mu for the whole call. The method works with the daemon's ctx, so that a
-// change is never left half done.
+// change is never left half done. A client that left while it waited for mu gets nothing
+// done, as it may have told its user to try again.
 func (h *hubs) locked(do talkMethod) talkMethod {
 	return func(ctx context.Context, who talker, params json.RawMessage) (any, error) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return do(ctx, who, params)
 	}
 }
