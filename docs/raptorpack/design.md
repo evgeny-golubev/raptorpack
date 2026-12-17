@@ -434,7 +434,7 @@ shown. JSON lines, each with a `type`:
 | To the plugin | Fields |
 | --- | --- |
 | `init` | `protocol`, `theme`, `cols`, `rows`, `data_dir` |
-| `context` | `agent`, `cwd`, `repo`, `turn_files` (each `path`, `added`, `removed`, `patch`), `last_prompt_at`, `session_id`, `window_id` |
+| `context` | `agent`, `cwd`, `repo`, `turn_files` (each `path`, `added`, `removed`, `patch`, and `cut` when some of the patch is missing), `last_prompt_at`, `session_id`, `window_id` |
 | `resize` | `cols`, `rows` |
 | `visible` | `visible` |
 | `key` | `key` |

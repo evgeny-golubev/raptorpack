@@ -11,21 +11,21 @@
 - Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
 - `rex-sidecar/tabs/changes.lua` (673 lines) and its tests in `rex-sidecar/test.lua` are the reference for Changes; `rex-sidecar/README.md` has its scopes and keys.
 - The protocol tables are in the design, under "Plugins".
-- From stage 1:
-  - `setup` and `--yes` choose every available item, so `plugin-changes` needs a way for an item to be off by default.
-  - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
-- From stage 2, to settle before the first task:
-  - `config.Set` takes a string, a whole number or a bool. Tasks 9, 13 and 15 save the `plugins` list, so one of them also changes `internal/config/edit.go`.
-  - Task 5 also changes `internal/pane/pane.go`, where the scroll keys come before those of the content.
-  - Methods are wired in `Run` in `internal/daemon/daemon.go`, so add it to the files of tasks 7, 8 and 13.
-  - A turn keeps at most 4 MiB of hunks; `FileEdit.Cut` says that some are missing, and Changes has to show it.
+- Settled before the first task, from what stages 1 and 2 left:
+  - **Items of setup** are changes to files, and `--yes` takes every available one. `plugin-changes` is another kind: it turns a setting on with `config.Set`, isn't in `installed.json`, and is off by default. So Task 15 also changes `item.go`, `run.go` and `internal/cli/setup.go`.
+  - **`config.Set`** takes a list of strings from Task 4 on, for `plugins`. `editValueLine` finds no value with `[`, so a list on one line and on several has to be covered.
+  - **Who saves the setting:** commands call `config.Set` themselves, since the daemon reads `config.toml` again when it changes.
+  - **Keys:** `internal/pane/pane.go` takes the scroll keys before its content sees them, so Task 5 changes it.
+  - **Wiring:** methods are added in `Run` in `internal/daemon/daemon.go`, so each task with a new one has that file.
+  - **Cut patches:** a turn keeps at most 4 MiB of hunks, and a line of the protocol at most 1 MB. `turn_files` gets `cut`, true when hunks or the whole patch are missing. The daemon leaves out the largest patches until the line fits. Changes says so in the row and opens the file's diff to `HEAD` instead.
+  - **Folders:** installed plugins are in `plugins/<name>/` in the config folder (`paths.Plugin`), their data in `plugins/<name>/` in the state folder (`paths.PluginData`). `uninstall --purge` deletes the data folders with all that is in them, and leaves installed plugins and names them, as someone may have written one there by hand. Task 9 does both in `findOwnFiles`.
 
 ## Approach
 
 - Changes gets no special way in: if it needs something, the protocol gets it.
 - A plugin is a program the user trusts, as any other they install. There is no sandbox, and `plugin install` says so.
 - `ask_input`, actions and `data_dir` are part of protocol 1, as Tasks needs them in stage 6. `plugin call` follows there.
-- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+- **Base commit:** `4e2dd64a422dc9a72006e615cf12547d6ee4adf3`. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
 ## Testing
 
@@ -95,12 +95,17 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/wire/wire.go`
 - Modify: `internal/config/config.go`
 - Modify: `internal/config/config_test.go`
+- Modify: `internal/config/edit.go`
+- Modify: `internal/config/edit_test.go`
+- Modify: `internal/daemon/follow.go`
+- Modify: `internal/daemon/follow_test.go`
 
 **Depends on:** Task 3
 
 - [ ] setting `plugins`, the enabled ones in tab order; changes apply to open sidecars at once
+- [ ] `config.Set` changes a list of strings, on one line and on several, with comments around it kept
 - [ ] one process per open sidecar, started when its tab is first shown and ended with the sidecar
-- [ ] `context` from the selected agent, with every field in the design; a patch per file of the last turn
+- [ ] `context` from the selected agent, with every field in the design; a patch per file of the last turn, within the line's limit and with `cut`
 - [ ] keys, clicks and input go to the shown tab's plugin, and its rows and badge to that sidecar only
 - [ ] write tests: enable and disable while open, two sidecars, the agent changes, and a crash
 - [ ] run `make check` - must pass
@@ -112,6 +117,8 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/pane/tabs_test.go`
 - Modify: `internal/pane/session.go`
 - Modify: `internal/pane/session_test.go`
+- Modify: `internal/pane/pane.go`
+- Modify: `internal/pane/pane_test.go`
 
 **Depends on:** Task 4
 
@@ -144,6 +151,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/daemon/floats_test.go`
 - Modify: `internal/daemon/plugins.go`
 - Modify: `internal/daemon/server.go`
+- Modify: `internal/daemon/daemon.go`
 
 **Depends on:** Task 4, Task 6
 
@@ -165,6 +173,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/daemon/uistate_test.go`
 - Modify: `internal/daemon/server.go`
 - Modify: `internal/wire/wire.go`
+- Modify: `internal/daemon/daemon.go`
 
 **Depends on:** Task 7
 
@@ -179,12 +188,15 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/cli/plugin.go`
 - Create: `internal/cli/plugin_test.go`
 - Modify: `internal/cli/cli.go`
+- Modify: `internal/setup/run.go`
+- Modify: `internal/setup/run_test.go`
 
 **Depends on:** Task 4, Task 6
 
 - [ ] `plugin list [--json]`, `plugin enable|disable <name>`, and the hidden `plugin-run <name>`
 - [ ] `plugin install <git URL or folder>`: takes a copy first, checks that copy, shows its name, command, needs and files, says that a plugin runs as the user, and asks; `--yes` is needed without a terminal
 - [ ] the checked copy moves into place in one rename, also for an update, so a failure leaves the old one; `plugin remove <name>`
+- [ ] `uninstall --purge` deletes plugins' data folders, and leaves installed plugins and names them
 - [ ] `git clone` gets `--` before the URL; `.git` isn't copied, and a link that leaves the folder is refused
 - [ ] write tests for each command, a git repository in a temporary folder, a source that changes after the question, a URL starting with `-`, a refused question, and a wrong manifest
 - [ ] run `make check` - must pass
@@ -214,7 +226,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Depends on:** Task 10
 
 - [ ] the branch line, scope bar, list and folder tree of `C.changes_view`, as protocol rows with click IDs
-- [ ] folded folders with their file counts; the selected row
+- [ ] folded folders with their file counts; the selected row; a mark on a file whose patch is cut
 - [ ] write golden tests for list, tree, folds, a long path and an empty scope
 - [ ] run `make check` - must pass
 
@@ -249,6 +261,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/daemon/floats_test.go`
 - Modify: `internal/daemon/server.go`
 - Modify: `internal/wire/wire.go`
+- Modify: `internal/daemon/daemon.go`
 
 **Depends on:** Task 5, Task 8, Task 9, Task 12
 
@@ -277,6 +290,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/setup/pluginitem.go`
 - Create: `internal/setup/pluginitem_test.go`
 - Modify: `internal/setup/items.go`
+- Modify: `internal/setup/item.go`
+- Modify: `internal/setup/run.go`
+- Modify: `internal/setup/run_test.go`
+- Modify: `internal/cli/setup.go`
+- Modify: `internal/cli/setup_test.go`
 
 **Depends on:** Task 9, Task 12
 

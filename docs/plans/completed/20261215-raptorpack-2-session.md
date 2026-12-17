@@ -582,7 +582,7 @@ Run in the real Rex 1.0.2-preview.2, and in a second Rex Server with its own soc
 - **Memory:** 26 MB for the daemon and 22 MB for a pane.
 - **Real sidecars:** opening in tabs with one pane and several, the focus, the width, the toggle, closing by hand, a daemon restart, two agents, the last agent leaving and the next one coming.
 - **`make check-lua`** passes, and the plugin file starts the daemon and its palette actions work.
-- **Fixed:** a consult without an answer stayed "consulting" for ever; agy's answered question stayed in OPEN; a Rex restart left the old sidecar as a shell beside a new one; `--help` was an unknown command.
+- **Fixed:** a consult without an answer stayed "consulting" for ever; agy's answered question stayed in OPEN; a Rex restart left the old sidecar as a shell beside a new one (after the fix the second restart closed the one sidecar that `ui.json` still knew; two older leftovers stayed, as they were from before the fix); `--help` was an unknown command.
 
 ## Open after this stage
 
