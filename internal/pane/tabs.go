@@ -167,7 +167,7 @@ func (t *tabs) key(p *pane, msg tea.KeyPressMsg) bool {
 		return false
 	}
 	p.back = true
-	p.call(wire.MethodPluginKey, wire.PluginKey{Key: key}, nil)
+	p.call(wire.MethodPluginKey, plugin.Key{Key: key}, nil)
 	return true
 }
 
@@ -205,13 +205,13 @@ func (t *tabs) click(p *pane, id string) bool {
 	}
 	if id, ok := strings.CutPrefix(id, pluginPrefix); ok {
 		p.back = true
-		p.call(wire.MethodPluginClick, wire.PluginClick{ID: id}, nil)
+		p.call(wire.MethodPluginClick, plugin.Click{ID: id}, nil)
 		return true
 	}
 	return false
 }
 
-func (t *tabs) paste(p *pane, text string) {
+func (t *tabs) paste(text string) {
 	if tab := t.plugin(); tab != nil && tab.question != nil {
 		tab.question.add(strings.TrimRight(text, "\r\n"))
 	}
@@ -316,7 +316,7 @@ func (t *pluginTab) typed(p *pane, msg tea.KeyPressMsg) {
 // answer closes the question. The text is nil when the user cancelled it.
 func (t *pluginTab) answer(p *pane, text *string) {
 	p.back = true
-	p.call(wire.MethodPluginInput, wire.PluginInput{ID: t.question.id, Text: text}, nil)
+	p.call(wire.MethodPluginInput, plugin.Input{ID: t.question.id, Text: text}, nil)
 	t.question = nil
 }
 

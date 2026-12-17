@@ -81,11 +81,11 @@ const (
 	// shown plugin's size changes. The plugin starts with its first one. The other
 	// calls are for the plugin shown last, and do nothing while that is Session.
 	MethodPluginShow = "plugin_show"
-	// MethodPluginKey takes a PluginKey. EventPluginUnused brings back a key that
+	// MethodPluginKey takes a plugin.Key. EventPluginUnused brings back a key that
 	// the plugin has no use for, or can't get as it doesn't run.
 	MethodPluginKey   = "plugin_key"
-	MethodPluginClick = "plugin_click" // takes a PluginClick
-	MethodPluginInput = "plugin_input" // takes a PluginInput, also for a cancelled one
+	MethodPluginClick = "plugin_click" // takes a plugin.Click
+	MethodPluginInput = "plugin_input" // takes a plugin.Input, also for a cancelled one
 
 	// These events come without a subscription. When one of a plugin would follow
 	// another of the same name at once, only the last is sent.
@@ -286,19 +286,6 @@ type PluginShow struct {
 	// empty, and the rows without the tab bar.
 	Cols int `json:"cols"`
 	Rows int `json:"rows"`
-}
-
-type PluginKey struct {
-	Key string `json:"key"`
-}
-
-type PluginClick struct {
-	ID string `json:"id"` // of a plugin.Span
-}
-
-type PluginInput struct {
-	ID   string  `json:"id"`             // of the PluginQuestion
-	Text *string `json:"text,omitempty"` // nil when cancelled
 }
 
 type PluginRender struct {

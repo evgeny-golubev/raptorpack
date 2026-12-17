@@ -228,17 +228,17 @@ func (t *pluginTabs) tellVisible() {
 }
 
 // key gives the key back when no process can take it.
-func (t *pluginTabs) key(p wire.PluginKey) {
+func (t *pluginTabs) key(k plugin.Key) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if tab := t.tab(t.shown); tab != nil && (tab.host == nil || !tab.host.Send(plugin.Key{Key: p.Key})) {
-		t.unused(tab, p.Key)
+	if tab := t.tab(t.shown); tab != nil && (tab.host == nil || !tab.host.Send(k)) {
+		t.unused(tab, k.Key)
 	}
 }
 
-func (t *pluginTabs) click(p wire.PluginClick) { t.toShown(plugin.Click{ID: p.ID}) }
+func (t *pluginTabs) click(c plugin.Click) { t.toShown(c) }
 
-func (t *pluginTabs) input(p wire.PluginInput) { t.toShown(plugin.Input{ID: p.ID, Text: p.Text}) }
+func (t *pluginTabs) input(i plugin.Input) { t.toShown(i) }
 
 func (t *pluginTabs) toShown(m plugin.Message) {
 	t.mu.Lock()

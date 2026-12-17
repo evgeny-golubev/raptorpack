@@ -234,7 +234,7 @@ func (t *sessionTab) commonKey(p *pane, key string) {
 // openSettings has the daemon open the settings over this pane's tab.
 func openSettings(p *pane) { p.call(wire.MethodSettingsOpen, nil, nil) }
 
-func (t *sessionTab) paste(p *pane, text string) { t.tabs.paste(p, text) }
+func (t *sessionTab) paste(_ *pane, text string) { t.tabs.paste(text) }
 
 func (t *sessionTab) sessionKey(p *pane, key string) {
 	switch key {

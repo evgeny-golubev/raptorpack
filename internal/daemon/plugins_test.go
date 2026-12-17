@@ -252,11 +252,11 @@ func TestPluginTalksToThePane(t *testing.T) {
 	if got := d.side.list().Plugins; !reflect.DeepEqual(got, []wire.PluginTab{{Name: "echo", Title: "The echo"}}) {
 		t.Errorf("tabs at the start: %+v", got)
 	}
-	if d.side.key(wire.PluginKey{Key: "lost"}); d.side.used() {
+	if d.side.key(plugin.Key{Key: "lost"}); d.side.used() {
 		t.Error("it runs before it's shown")
 	}
 	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 40, Rows: 50})
-	d.side.key(wire.PluginKey{Key: "early"})
+	d.side.key(plugin.Key{Key: "early"})
 	d.gets("echo", `{"type":"key","key":"early"}`)
 	data := d.paths.PluginData("echo")
 	want := []string{
@@ -276,14 +276,14 @@ func TestPluginTalksToThePane(t *testing.T) {
 	}
 
 	text := "new <name>"
-	d.side.click(wire.PluginClick{ID: "row"})
-	d.side.input(wire.PluginInput{ID: "q", Text: &text})
-	d.side.input(wire.PluginInput{ID: "q"})
+	d.side.click(plugin.Click{ID: "row"})
+	d.side.input(plugin.Input{ID: "q", Text: &text})
+	d.side.input(plugin.Input{ID: "q"})
 	d.gets("echo", `{"type":"click","id":"row"}`)
 	d.gets("echo", `{"type":"input","id":"q","text":"new <name>"}`)
 	d.gets("echo", `{"type":"input","id":"q"}`)
 	for _, key := range []string{"x", "b", "a", "n"} {
-		d.side.key(wire.PluginKey{Key: key})
+		d.side.key(plugin.Key{Key: key})
 	}
 	d.until("all it says", func() bool {
 		return d.notice == "hello" && len(d.unused) == 1 && len(d.asks) == 1 && len(d.tabs) == 1 && d.tabs[0].Badge == "3"
@@ -293,11 +293,11 @@ func TestPluginTalksToThePane(t *testing.T) {
 	}
 
 	d.side.show(wire.PluginShow{})
-	d.side.key(wire.PluginKey{Key: "session's"})
+	d.side.key(plugin.Key{Key: "session's"})
 	d.gets("echo", `{"type":"visible","visible":false}`)
 	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 41, Rows: 50})
 	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 41, Rows: 50})
-	d.side.key(wire.PluginKey{Key: "last"})
+	d.side.key(plugin.Key{Key: "last"})
 	d.gets("echo", `{"type":"key","key":"last"}`)
 	if sizes, visible, keys := d.lines("echo", "resize"), d.lines("echo", "visible"), d.lines("echo", "key"); len(sizes) != 2 || len(visible) != 3 || len(keys) != 6 {
 		t.Errorf("got %s, %s and %s", sizes, visible, keys)
@@ -427,15 +427,15 @@ func TestPluginCrash(t *testing.T) {
 	d.open()
 	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 40, Rows: 50})
 	pid := d.pid("echo")
-	d.side.key(wire.PluginKey{Key: "b"})
-	d.side.key(wire.PluginKey{Key: "a"})
+	d.side.key(plugin.Key{Key: "b"})
+	d.side.key(plugin.Key{Key: "a"})
 	d.until("badge and input", func() bool { return len(d.asks) == 1 && d.tabs[0].Badge == "3" })
-	d.side.key(wire.PluginKey{Key: "c"})
+	d.side.key(plugin.Key{Key: "c"})
 	d.until("the error", func() bool { return len(d.asks) == 2 && d.tabs[0].Error != "" })
 	if got := d.tabs[0]; got != (wire.PluginTab{Name: "echo", Title: "The echo", Error: "it broke"}) || d.asks[1] != nil {
 		t.Errorf("crashed: %+v, asks %+v", got, d.asks[1])
 	}
-	d.side.key(wire.PluginKey{Key: ","})
+	d.side.key(plugin.Key{Key: ","})
 	d.until("the key", func() bool { return slices.Equal(d.unused, []string{","}) })
 	d.until("the next one's last rows", func() bool {
 		return d.tabs[0].Error == "" && d.pid("echo") != pid && len(d.lines("echo", "visible")) == 1
@@ -470,14 +470,14 @@ func TestPluginsTurnedOnAndOff(t *testing.T) {
 			t.Errorf("got %+v, want %+v", got, want)
 		}
 	}
-	d.side.key(wire.PluginKey{Key: "still"})
+	d.side.key(plugin.Key{Key: "still"})
 	d.gets("echo", `{"type":"key","key":"still"}`)
 	if d.pid("echo") != first {
 		t.Error("it was started again")
 	}
 
 	d.side.show(wire.PluginShow{Plugin: "absent"})
-	d.side.key(wire.PluginKey{Key: ","})
+	d.side.key(plugin.Key{Key: ","})
 	d.until("the key", func() bool { return slices.Equal(d.unused, []string{","}) })
 	pluginInstall(t, d.paths, "absent", "absent")
 	d.side.show(wire.PluginShow{Plugin: "absent", Cols: 40, Rows: 50})
@@ -506,16 +506,16 @@ func TestPluginDrawsTooMuch(t *testing.T) {
 	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 40, Rows: 50})
 	d.pid("echo")
 	before := d.drawn
-	d.side.key(wire.PluginKey{Key: "f"})
+	d.side.key(plugin.Key{Key: "f"})
 	d.gets("echo", `{"type":"key","key":"f"}`)
-	d.side.key(wire.PluginKey{Key: "j"})
+	d.side.key(plugin.Key{Key: "j"})
 	d.gets("echo", `{"type":"key","key":"j"}`)
 	if n := d.drawn - before; n > 250 {
 		t.Errorf("%d of 501 renders were sent", n)
 	}
-	d.side.key(wire.PluginKey{Key: "h"})
+	d.side.key(plugin.Key{Key: "h"})
 	d.until("the error", func() bool { return len(d.tabs) == 1 && d.tabs[0].Error == "this plugin has too much to show" })
-	d.side.key(wire.PluginKey{Key: "j"})
+	d.side.key(plugin.Key{Key: "j"})
 	d.until("rows again", func() bool { return d.tabs[0].Error == "" })
 }
 
@@ -558,9 +558,9 @@ func TestPluginsInTheDaemon(t *testing.T) {
 		t.Error("both have the same process")
 	}
 	uiMust(t,
-		first.Call(ctx, wire.MethodPluginKey, wire.PluginKey{Key: "b"}, nil),
-		second.Call(ctx, wire.MethodPluginClick, wire.PluginClick{ID: "row"}, nil),
-		second.Call(ctx, wire.MethodPluginInput, wire.PluginInput{ID: "q"}, nil),
+		first.Call(ctx, wire.MethodPluginKey, plugin.Key{Key: "b"}, nil),
+		second.Call(ctx, wire.MethodPluginClick, plugin.Click{ID: "row"}, nil),
+		second.Call(ctx, wire.MethodPluginInput, plugin.Input{ID: "q"}, nil),
 	)
 	left.gets("echo", `{"type":"key","key":"b"}`)
 	left.until("its badge", func() bool { return left.tabs[0].Badge == "3" })
@@ -569,7 +569,7 @@ func TestPluginsInTheDaemon(t *testing.T) {
 		t.Error("one sidecar got what is the other's")
 	}
 
-	uiMust(t, second.Call(ctx, wire.MethodPluginKey, wire.PluginKey{Key: "o"}, nil))
+	uiMust(t, second.Call(ctx, wire.MethodPluginKey, plugin.Key{Key: "o"}, nil))
 	eventually(t, "the float", func() bool { return len(s.Calls("session.new_layer")) == 1 })
 	if label := openPayload(t, s, "session.new_layer")["layout"].(map[string]any)["block"].(map[string]any)["label"]; label != "View: a.md" {
 		t.Errorf("a float %q", label)
@@ -582,7 +582,7 @@ func TestPluginsInTheDaemon(t *testing.T) {
 		log, _ := os.ReadFile(p.Log())
 		return strings.Contains(string(log), "settings not used")
 	})
-	uiMust(t, second.Call(ctx, wire.MethodPluginKey, wire.PluginKey{Key: "y"}, nil))
+	uiMust(t, second.Call(ctx, wire.MethodPluginKey, plugin.Key{Key: "y"}, nil))
 	right.gets("echo", `{"type":"key","key":"y"}`)
 	if len(right.tabs) != 1 || right.pid("echo") != rightPID {
 		t.Errorf("with broken settings the tabs are %+v", right.tabs)
@@ -590,7 +590,7 @@ func TestPluginsInTheDaemon(t *testing.T) {
 
 	first.Close()
 	pluginGone(t, leftPID)
-	uiMust(t, second.Call(ctx, wire.MethodPluginKey, wire.PluginKey{Key: "s"}, nil))
+	uiMust(t, second.Call(ctx, wire.MethodPluginKey, plugin.Key{Key: "s"}, nil))
 	right.until("it ignores its end", func() bool { return right.notice == "stubborn" })
 	uiMust(t, second.Call(ctx, methodStop, nil, nil), result(t, "the daemon's end", ended))
 	if !errors.Is(syscall.Kill(rightPID, 0), syscall.ESRCH) {
