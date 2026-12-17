@@ -31,7 +31,7 @@
 - Plain `codex` runs its hooks outside the pane, so its session ID stays unknown and it gets the typed line. `doctor` recommends `codex --no-daemon`.
 - The daemon reopens partners itself; Rex's own resume isn't used.
 - The external rounds come before the last critical review, so that it sees every fix.
-- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+- **Base commit:** `a47d649627eeaac0af5db25f19efa763a195e9ec`. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
 ## Testing
 
