@@ -3,6 +3,7 @@ package threads
 import (
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -416,13 +417,22 @@ func TestDoorbell(t *testing.T) {
 	want("")
 }
 
+func (k *talk) hops(r Request) int {
+	k.t.Helper()
+	hops, err := strconv.Atoi(k.query(`SELECT hops FROM requests WHERE id = ?`, r.ID))
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return hops
+}
+
 func TestHops(t *testing.T) {
 	k := newTalk(t)
 	hop := func(who, agents string, want int) Request {
 		t.Helper()
 		r := k.ask(k.by(who), 0, agents).Requests[0]
-		if r.Hops != want {
-			t.Errorf("the ask of %s has %d hops, want %d", who, r.Hops, want)
+		if got := k.hops(r); got != want {
+			t.Errorf("the ask of %s has %d hops, want %d", who, got, want)
 		}
 		return r
 	}
@@ -432,11 +442,11 @@ func TestHops(t *testing.T) {
 	k.restartDaemon()
 	second := hop("b", "pi-1", 2)
 	k.deliver(second.ID, true)
-	if r := k.ask(k.user(), 0, "claude-1").Requests[0]; r.Hops != 1 {
-		t.Errorf("the user's ask has %d hops", r.Hops)
+	if got := k.hops(k.ask(k.user(), 0, "claude-1").Requests[0]); got != 1 {
+		t.Errorf("the user's ask has %d hops", got)
 	}
-	if r := k.ask(k.unknown(), 0, "claude-1").Requests[0]; r.Hops != 3 {
-		t.Errorf("an unknown ask has %d hops", r.Hops)
+	if got := k.hops(k.ask(k.unknown(), 0, "claude-1").Requests[0]); got != 3 {
+		t.Errorf("an unknown ask has %d hops", got)
 	}
 	third := hop("c", "web/agy-1", 3)
 	k.deliver(third.ID, true)

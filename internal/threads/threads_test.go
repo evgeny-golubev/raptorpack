@@ -118,7 +118,7 @@ func TestCouncil(t *testing.T) {
 		t.Fatalf("got %+v", first)
 	}
 	if r := first.Requests[1]; r.Name != "pi-1" || r.Member != pi.Member || r.Thread != first.Thread || r.From.Name != "claude-1" ||
-		r.State != Pending || r.Hops != 1 || r.Expires != k.now.Add(24*time.Hour).Unix() || r.Closed {
+		r.State != Pending || r.Expires != k.now.Add(24*time.Hour).Unix() || r.Closed {
 		t.Errorf("got %+v", r)
 	}
 	for i, who := range []Caller{codex, pi} {

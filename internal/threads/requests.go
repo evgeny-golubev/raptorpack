@@ -38,7 +38,6 @@ type Request struct {
 	State   RequestState
 	Changed int64 // when it got this state
 	Expires int64
-	Hops    int
 	Closed  bool // the agent asked isn't running. A Hub agent that still has to start isn't closed
 }
 
@@ -405,10 +404,10 @@ func requestsFor(ctx context.Context, tx *sql.Tx, own int64, where string, args 
 func loadRequests(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Request, error) {
 	return load(ctx, tx, func(r *Request) []any {
 		return []any{
-			&r.ID, &r.Thread, &r.Post, &r.From.Author, &r.From.Member, &r.Member, &r.State, &r.Changed, &r.Expires, &r.Hops, &r.Closed,
+			&r.ID, &r.Thread, &r.Post, &r.From.Author, &r.From.Member, &r.Member, &r.State, &r.Changed, &r.Expires, &r.Closed,
 		}
 	}, `SELECT r.id, p.thread_id, r.post_id, p.author, coalesce(p.member_id, 0), r.member_id, r.state, r.changed_at, r.expires_at,
-			r.hops, `+closed+`
+			`+closed+`
 		FROM requests r JOIN posts p ON p.id = r.post_id JOIN members m ON m.id = r.member_id JOIN tabs mt ON mt.id = m.tab_id
 		WHERE `+where+` ORDER BY r.id`, args...)
 }

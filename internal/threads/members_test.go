@@ -149,6 +149,15 @@ func (w *world) setPane(member int64, block string) {
 	}
 }
 
+func (w *world) find(own int64, address string) (Member, error) {
+	var found Member
+	err := w.store.Tx(w.t.Context(), func(tx *sql.Tx) (err error) {
+		found, err = findMember(w.t.Context(), tx, own, address)
+		return err
+	})
+	return found, err
+}
+
 func (w *world) query(query string, args ...any) string {
 	w.t.Helper()
 	var value string
@@ -475,7 +484,7 @@ func TestRequestReachesItsAgent(t *testing.T) {
 	w := newWorld(t)
 	asker := w.runs("a", "/a", "claude")
 	w.work("i1", tab("w1", "api", asker, w.runs("b", "/x", "claude")))
-	m, err := w.FindMember(t.Context(), w.id("w1"), "claude-2")
+	m, err := w.find(w.id("w1"), "claude-2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +565,7 @@ func TestAddresses(t *testing.T) {
 	for address, block := range map[string]string{
 		"codex-1": "b", "pi-1": "c", "play/api/codex-1": "d", "play/work/api/agy-1": "e", "feat/web/pi-1": "c", "work/api/claude-1": "a",
 	} {
-		if m, err := w.FindMember(t.Context(), own, address); err != nil || m.Block != block {
+		if m, err := w.find(own, address); err != nil || m.Block != block {
 			t.Errorf("%s is %+v and %v", address, m, err)
 		}
 	}
@@ -567,7 +576,7 @@ func TestAddresses(t *testing.T) {
 		"api/codex-1":       `2 tabs are called "api": "play/api", "work/api"`,
 		"nowhere/codex-1":   `no tab "nowhere", only ` + all,
 	} {
-		if _, err := w.FindMember(t.Context(), own, address); err == nil || err.Error() != want {
+		if _, err := w.find(own, address); err == nil || err.Error() != want {
 			t.Errorf("%q gives the error %v", address, err)
 		}
 	}

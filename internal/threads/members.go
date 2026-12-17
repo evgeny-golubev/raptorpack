@@ -431,17 +431,6 @@ func (t *Threads) FindTab(ctx context.Context, address string) (Tab, error) {
 	return found, err
 }
 
-// FindMember takes a name in the caller's own tab, such as codex-1, or one with
-// another tab's address before it, such as backend/codex-1.
-func (t *Threads) FindMember(ctx context.Context, own int64, address string) (Member, error) {
-	var found Member
-	err := t.store.Tx(ctx, func(tx *sql.Tx) (err error) {
-		found, err = findMember(ctx, tx, own, address)
-		return err
-	})
-	return found, err
-}
-
 func findTab(ctx context.Context, tx *sql.Tx, address string) (Tab, error) {
 	tabs, err := openTabs(ctx, tx)
 	if err != nil {
@@ -484,6 +473,8 @@ func findTab(ctx context.Context, tx *sql.Tx, address string) (Tab, error) {
 	return Tab{}, fmt.Errorf("%d tabs are called %q: %s", len(found), address, strings.Join(addresses, ", "))
 }
 
+// findMember takes a name in the caller's own tab, such as codex-1, or one with
+// another tab's address before it, such as backend/codex-1.
 func findMember(ctx context.Context, tx *sql.Tx, own int64, address string) (Member, error) {
 	name, where := address, "this tab"
 	if i := strings.LastIndex(address, "/"); i >= 0 {
