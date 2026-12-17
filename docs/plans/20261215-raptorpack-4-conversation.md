@@ -14,7 +14,7 @@
 - From stage 1:
   - `ask --wait` and `wait` exit 4 when the time is up, since 2 already means wrong arguments.
   - `wire.HookText` needs the request number, so the note on a cut text can name `raptorpack read --request N`.
-  - `agent.DetectHub` looks only at a pane's direct children, and the agent of a 1.x oneshot run is a grandchild. `raptorpack hub-exec` starts the agent as its direct child, so the search stays as it is.
+  - `agent.DetectHub` looks only at a pane's direct children, and the agent of a 1.x oneshot run is a grandchild. `raptorpack hub-exec` starts the agent as its direct child, so the search stays as it is. That holds only while `hub-exec` is the pane's foreground process: the login shell must `exec` it.
   - The hook inbox is only in memory: put open requests back from the database after a daemon restart.
   - The documentation task removes the two "Until stage 4" sentences under "Delivery" in the design.
   - Use a hook route only where `hook-checks.md` says it passed.
@@ -30,6 +30,7 @@
 - Codex 0.178.0 follows a hook's text during a turn but not at its end, so for one simple route its hooks deliver no text. With `--no-daemon` they tell the daemon the session ID, and `codex queue` puts the doorbell line into that session once Codex is idle. Codex takes a queued line as the user's own, so it never has the other agent's text. The line says to read the request with the command and act on it: told only to read, Codex did only that.
 - Plain `codex` runs its hooks outside the pane, so its session ID stays unknown and it gets the typed line. `doctor` recommends `codex --no-daemon`.
 - The daemon reopens partners itself; Rex's own resume isn't used.
+- The external rounds come before the last critical review, so that it sees every fix.
 - **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
 ## Testing
@@ -41,7 +42,7 @@
 Run by the user, or with the user's OK, after the plan is done. They block no task. Correct the design with what they show.
 
 1. Beside 1.x, in a tab whose agents weren't started by 1.x Hub: ask a second agent something while it's idle, while it works, and while its pane has the focus.
-2. One oneshot, one interactive and one partner run. Dock the partner and float it back.
+2. One oneshot, one interactive and one partner run, each shown with its agent in `raptorpack status`. Dock the partner and float it back.
 3. With the user's OK, since it ends all panes: restart Rex Server with a partner open.
 4. For each route that passed in stage 1, one ask with the route on.
 5. One ask to an idle `codex --no-daemon`, one to a plain `codex`, and one right after `/new` in Codex, when the daemon may still have the old session ID.
@@ -247,6 +248,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 - [ ] `raptorpack hub-exec`: what `rex-flow/run-wrapper.sh` does, and as carefully: output to `<id>.md` and `.err`, one `.exit` record, the time limit, signals to the whole process group, the OSC 7501 child record, no `OSC7577_TOKEN`
 - [ ] it works without the daemon, so a run survives a daemon restart
+- [ ] the agent is a direct child of `hub-exec`, in every mode, so that `agent.DetectHub` finds it
 - [ ] write tests with the cases of `rex-flow/test-wrapper.sh`, with stub agents
 - [ ] run `make check` - must pass
 
@@ -268,11 +270,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 7, Task 11
 
-- [ ] start a run in a minimized float labelled `Hub: …` through the pane helper and the user's login shell, which also finds out whether the agent is installed; an unknown agent or folder is refused
+- [ ] start a run in a minimized float labelled `Hub: …` through the pane helper and the user's login shell, which `exec`s `raptorpack hub-exec` and also finds out whether the agent is installed; an unknown agent or folder is refused
 - [ ] status from the `.exit` file, the pane and the live model, read when a pane closes, at the start and every 2 s while a run is open, so an instant end isn't missed; runs and files deleted after 7 days, and by `uninstall --purge`
 - [ ] interactive and partner agents join the tab's conversation; their first task is posted there once, already delivered, unless `announce` is off
 - [ ] `hub read` gives a oneshot's saved answer, or the screen through `format`, as `capture_block` does; a finished run marks its tab unread and `hub stop` goes back, through `client.perform`
-- [ ] write tests: each mode, an agent that isn't installed, an end during the start, a closed float, a timeout, a daemon that was down when the run ended, and no Rex.app connected
+- [ ] write tests: each mode, the command line with its `exec`, `DetectHub` with the processes of a real `hub-exec` and a stub agent, an agent that isn't installed, an end during the start, a closed float, a timeout, a daemon that was down when the run ended, and no Rex.app connected
 - [ ] run `make check` - must pass
 
 ### Task 13: Moving and talking to runs
