@@ -78,6 +78,7 @@ type Run struct {
 	Ended       int64
 	ExitCode    *int
 	Error       string
+	Resume      string // how its agent resumes, as a JSON list, or empty
 	Session     string // Rex's, of its tab
 	Window      string
 }
@@ -233,7 +234,7 @@ func (r *Runs) load(ctx context.Context, where string, args ...any) ([]Run, erro
 		rows, err := tx.QueryContext(ctx, `SELECT r.id, r.tab_id, coalesce(r.member_id, 0), coalesce(m.name, ''), coalesce(r.opener_id, 0),
 				r.opener_block, r.agent, r.mode, r.task, r.model, r.args, r.folder, r.block_id, coalesce(r.dock_side, ''),
 				coalesce(r.dock_share, 0), r.instance_id, r.rex_seen_at, r.started_at, r.status, coalesce(r.stopped_by, ''),
-				coalesce(r.ended_at, 0), r.exit_code, r.error, t.session_id, t.window_id
+				coalesce(r.ended_at, 0), r.exit_code, r.error, coalesce(r.resume_argv, ''), t.session_id, t.window_id
 			FROM hub_runs r JOIN tabs t ON t.id = r.tab_id LEFT JOIN members m ON m.id = r.member_id
 			WHERE `+where+` ORDER BY r.started_at, r.rowid`, args...)
 		if err != nil {
@@ -244,7 +245,7 @@ func (r *Runs) load(ctx context.Context, where string, args ...any) ([]Run, erro
 			var o Run
 			if err := rows.Scan(&o.ID, &o.Tab, &o.Member, &o.Name, &o.Opener, &o.OpenerBlock, &o.Agent, &o.Mode, &o.Task, &o.Model,
 				&o.Args, &o.Folder, &o.Block, &o.DockSide, &o.DockShare, &o.Instance, &o.RexSeen, &o.Started, &o.Status, &o.StoppedBy,
-				&o.Ended, &o.ExitCode, &o.Error, &o.Session, &o.Window); err != nil {
+				&o.Ended, &o.ExitCode, &o.Error, &o.Resume, &o.Session, &o.Window); err != nil {
 				return err
 			}
 			all = append(all, o)
