@@ -287,13 +287,13 @@ func (p hubPlace) open() bool { return p.layer.LayerID != "" }
 func (p hubPlace) state() string {
 	switch {
 	case !p.open():
-		return "closed"
+		return wire.LayerClosed
 	case p.layer.Kind == rex.LayerTiled:
-		return "docked"
+		return wire.LayerDocked
 	case p.layer.State == "minimized":
-		return "minimized"
+		return wire.LayerMinimized
 	}
-	return "normal"
+	return wire.LayerNormal
 }
 
 // look gives a function that finds the panes of runs as they are now. It asks Rex itself,
@@ -930,9 +930,9 @@ func (h *hubs) toggle(_ context.Context, who talker, p wire.HubToggle) (any, err
 		return nil, err
 	}
 	switch state := at.state(); {
-	case state == "docked":
+	case state == wire.LayerDocked:
 		err = h.call("session.focus_block", map[string]any{"session_id": at.session, "block_id": run.Block}, nil)
-	case p.Open || state == "minimized":
+	case p.Open || state == wire.LayerMinimized:
 		err = h.setFloat(at, at.layer.LayerID, "normal", true)
 	default:
 		err = h.setFloat(at, at.layer.LayerID, "minimized", false)
@@ -981,7 +981,7 @@ func (h *hubs) dock(_ context.Context, _ talker, p wire.HubDock) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if at.state() == "docked" {
+	if at.state() == wire.LayerDocked {
 		return nil, errors.New("the run is docked already")
 	}
 	anchor := hub.Anchor(at.tab, run.OpenerBlock)
@@ -993,7 +993,7 @@ func (h *hubs) dock(_ context.Context, _ talker, p wire.HubDock) (any, error) {
 	}
 	if err := h.call("session.move_block", place.Move(at.session, run.Block, anchor), nil); err != nil {
 		// Without an answer it can have moved.
-		if now, _ := h.look()(run); now.state() != "docked" {
+		if now, _ := h.look()(run); now.state() != wire.LayerDocked {
 			_ = h.setFloat(at, at.layer.LayerID, at.state(), false)
 			return nil, fmt.Errorf("the run wasn't docked: %w", unsure(err))
 		}
@@ -1017,7 +1017,7 @@ func (h *hubs) float(_ context.Context, _ talker, p wire.HubFloat) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	if at.state() != "docked" {
+	if at.state() != wire.LayerDocked {
 		return nil, errors.New("the run isn't docked")
 	}
 	var floated struct {
@@ -1027,7 +1027,7 @@ func (h *hubs) float(_ context.Context, _ talker, p wire.HubFloat) (any, error) 
 	if err := h.call("session.float_block", move, &floated); err != nil {
 		// Without an answer it can have moved.
 		now, _ := h.look()(run)
-		if !now.open() || now.state() == "docked" {
+		if !now.open() || now.state() == wire.LayerDocked {
 			return nil, fmt.Errorf("the run stays docked: %w", unsure(err))
 		}
 		floated.LayerID = now.layer.LayerID

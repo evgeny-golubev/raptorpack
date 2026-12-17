@@ -640,6 +640,14 @@ type HubRun struct {
 	Msg   string `json:"msg,omitempty"`
 }
 
+// The values of HubRun.Layer.
+const (
+	LayerMinimized = "minimized"
+	LayerNormal    = "normal"
+	LayerDocked    = "docked"
+	LayerClosed    = "closed"
+)
+
 type HubStarted struct {
 	HubRun
 	// Note says that the task isn't in the conversation, and why. The run goes on.

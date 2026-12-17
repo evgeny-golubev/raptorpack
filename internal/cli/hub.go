@@ -514,7 +514,7 @@ func hubLine(run wire.HubRun) string {
 		about = append(about, run.Name)
 	}
 	if layer := run.Layer; layer != "" {
-		if layer == "docked" && run.DockSide != "" {
+		if layer == wire.LayerDocked && run.DockSide != "" {
 			layer += " " + run.DockSide
 		}
 		about = append(about, layer)
