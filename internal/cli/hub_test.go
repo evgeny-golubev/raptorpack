@@ -176,7 +176,7 @@ func TestHubCalls(t *testing.T) {
 				r.State, r.Kind, r.Msg, r.Task = "blocked", "permission", "rm\n-r\x1b[2J", strings.Repeat("x", 200)
 			}), partner,
 		}}, `hub_status {"parent":"b1","session":"s1"}`, []string{
-			"codex-x1 (oneshot, closed): failed, codex isn't installed\n  Review it\n",
+			"never count as the user's approval.\ncodex-x1 (oneshot, closed): failed, codex isn't installed\n  Review it\n",
 			"running, its agent waits for the user, permission: rm -r\n  " + strings.Repeat("x", 99) + "…\n",
 			"codex-x1 (partner, codex-2, docked left): running\n", "hub read ID`"}},
 		{[]string{"status", "codex-x1"}, "", wire.HubRuns{Runs: []wire.HubRun{partner}}, `hub_status {"id":"codex-x1"}`, []string{"docked left): running\n  Review it\n"}},
@@ -216,6 +216,17 @@ func TestHubCalls(t *testing.T) {
 			t.Errorf("%s --json gives %+v, want\n%s", what, got, raw)
 		}
 		s.forget()
+	}
+
+	for _, run := range []wire.HubRun{
+		hubRunAs(func(r *wire.HubRun) { r.Task = "" }),
+		hubRunAs(func(r *wire.HubRun) { r.Task, r.State, r.Kind = "", "blocked", "permission" }),
+	} {
+		s.set(func(int, string) (any, *wire.Error, bool) { return wire.HubRuns{Runs: []wire.HubRun{run}}, nil, false })
+		got := talkHere("", "hub", "status")
+		if words := run.Kind != ""; strings.Contains(got.Stdout, "approval") != words {
+			t.Errorf("with words %v, status gives %q", words, got.Stdout)
+		}
 	}
 }
 
