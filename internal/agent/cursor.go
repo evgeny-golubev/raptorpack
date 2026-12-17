@@ -115,8 +115,11 @@ func (c *cursorAdapter) read(ctx context.Context, p Pane) (*Session, error) {
 	if chat == nil || err != nil {
 		return nil, err
 	}
+	if chat.id == "" {
+		return &Session{}, nil
+	}
 	path, err := c.sync(ctx, chat)
-	if path == "" || err != nil {
+	if err != nil {
 		return nil, err
 	}
 	label := chat.meta.Model
@@ -146,7 +149,8 @@ func cursorResumeID(args string) string {
 }
 
 // find is the chat named on the pane's command line, else the folder's newest
-// one since the program started that isn't a subagent's and is free.
+// one since the program started that isn't a subagent's and is free. It has no ID
+// when other panes have them all.
 func (c *cursorAdapter) find(ctx context.Context, p Pane) (*cursorChat, error) {
 	// Without the command line a resumed chat could be missed for a guess.
 	args, err := c.host.args(ctx, p.PID)
@@ -188,6 +192,9 @@ func (c *cursorAdapter) find(ctx context.Context, p Pane) (*cursorChat, error) {
 		if best == nil && c.free(ctx, chat.id, p.Identity) {
 			best = &chat
 		}
+	}
+	if best == nil && choices > 0 {
+		return &cursorChat{}, nil
 	}
 	if best == nil {
 		return nil, failed

@@ -271,9 +271,13 @@ func TestCursorMissingBlob(t *testing.T) {
 	chat = e.chat("/src/cu", "chat", 30, nil)
 	chat.ids = []string{e.blobID()}
 	chat.setRoot("")
-	e.wantChat("never complete", e.pane(81, "/src/cu", 60, ""), "")
+	if s := e.get(e.pane(81, "/src/cu", 60, "")); s == nil || s.ID != "chat" || s.Transcript != "" || s.State != Unknown {
+		t.Errorf("never complete: %+v", s)
+	}
 	testDB(t, chat.db, "UPDATE blobs SET data = x''")
-	e.wantChat("no message yet", e.pane(81, "/src/cu", 60, ""), "")
+	if s := e.get(e.pane(81, "/src/cu", 60, "")); s == nil || s.ID != "chat" || s.Transcript != "" {
+		t.Errorf("no message yet: %+v", s)
+	}
 }
 
 func TestCursorFind(t *testing.T) {
@@ -370,6 +374,14 @@ func TestCursorTwoPanes(t *testing.T) {
 	one, two := e.pane(97, "/src/one", 5, " --resume only"), e.pane(98, "/src/one", 4, " --resume only")
 	e.wantChat("resumed", one, "only")
 	e.wantChat("no longer guessed", late, "")
+	if s := e.get(late); s == nil {
+		t.Error("a chat that is another's now counts as not known")
+	}
+	elsewhere := late
+	elsewhere.Folder = "/src/one/sub"
+	if s := e.get(elsewhere); s != nil {
+		t.Errorf("a folder without chats tells nothing, but got %+v", s)
+	}
 	e.wantChat("resumed twice", two, "only")
 	e.sessions.ttl = 0
 	delete(e.running, 98)

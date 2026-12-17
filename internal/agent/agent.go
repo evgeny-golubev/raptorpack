@@ -59,7 +59,8 @@ type Pane struct {
 // be shared, so callers don't change it. An error says in a few words why the
 // agent's files can't be read.
 type Adapter interface {
-	// Session is the pane's session, or nil when the agent has none yet.
+	// Session is the pane's session, or nil when none is known, which can pass. One
+	// without an ID says that the session from before is another pane's now.
 	Session(context.Context, Pane) (*Session, error)
 	// Subagents are the session's, oldest first. The files of those in done,
 	// which the caller knows finished, may be left unread.

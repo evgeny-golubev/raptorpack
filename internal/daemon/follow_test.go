@@ -507,6 +507,9 @@ func TestFollowNewSessionWithoutATranscript(t *testing.T) {
 		f.adapter.set(func() { f.adapter.sessions[1] = old })
 		followWait(2 * pollEvery)
 		f.expect("the first one resumed", "a", "› old")
+		f.adapter.set(func() { f.adapter.sessions[1] = agent.Session{} })
+		followWait(2 * pollEvery)
+		f.expect("another agent's now", "a", "")
 	})
 }
 
