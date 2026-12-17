@@ -207,7 +207,7 @@ type job struct {
 	context plugin.Context
 	status  status // the last one
 	scope   scope
-	listing bool // not only the status, for the badge
+	visible bool // else only the status is read, for the badge
 	prs     map[place]lookup
 }
 
@@ -227,7 +227,7 @@ func (t *tab) refresh() {
 	// Other sidecars fold too.
 	t.saved.Folded = readSaved(t.dataDir).Folded
 	j := job{
-		context: t.context, status: t.status, scope: t.want, listing: t.visible,
+		context: t.context, status: t.status, scope: t.want, visible: t.visible,
 		prs: maps.Clone(t.prs),
 	}
 	j.ctx, t.stop = context.WithCancel(t.ctx)
@@ -250,7 +250,7 @@ func (j job) do() (r result) {
 	if err == nil {
 		r.status = s
 	}
-	if j.listing {
+	if j.visible {
 		pr := j.prs[place{folderOf(j.context), r.status.branch}].found
 		r.listing, r.err = list(j.ctx, j.context, r.status, pr, j.scope)
 	}
@@ -269,11 +269,11 @@ func (t *tab) finish(r result) {
 	if !outdated {
 		t.status = r.status
 		t.sendBadge()
-		if r.job.listing {
+		if r.visible {
 			t.askPullRequest()
 		}
 		switch {
-		case !r.job.listing:
+		case !r.visible:
 		case r.err == nil:
 			t.listing, t.known = r.listing, true
 		case !t.known:
