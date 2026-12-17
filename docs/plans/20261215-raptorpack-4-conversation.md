@@ -141,10 +141,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 5
 
-- [ ] `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read [--thread|--request] [--since]` and `who`, with `--thread`, `--tab`, `--json` and long text on standard input
-- [ ] `ask --wait 60` and `wait` exit 0 when all answered, 4 when the time is up, 3 when an agent is blocked, held or closed; the request stays open
-- [ ] write tests for each command, its exit codes, an unknown name with the known ones listed, and hostile posts in `read`
-- [ ] run `make check` - must pass
+- [x] `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read [--thread|--request] [--since]` and `who`, with `--thread`, `--tab`, `--json` and long text on standard input
+- [x] `ask --wait 60` and `wait` exit 0 when all answered, 4 when the time is up, 3 when an agent is blocked, held or closed; the request stays open
+- [x] write tests for each command, its exit codes, an unknown name with the known ones listed, and hostile posts in `read`
+- [x] run `make check` - must pass
 
 ### Task 7: Delivery
 
@@ -202,6 +202,8 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/session/members.go`
 - Modify: `internal/session/members_test.go`
 - Modify: `internal/daemon/follow.go`
+- Modify: `internal/daemon/follow_test.go`
+- Modify: `internal/daemon/daemon.go`
 - Modify: `internal/session/open.go`
 
 **Depends on:** Task 5

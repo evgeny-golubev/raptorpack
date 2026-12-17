@@ -17,18 +17,26 @@ type command struct {
 
 func commands() []command {
 	return []command{
+		{"answer", "Answer a request: answer 42 \"text\"", runAnswer},
+		{"ask", "Ask other agents: ask codex-1 \"text\", --wait 60 waits for the answers", runAsk},
+		{"cancel", "Take a request back: cancel 42", runCancel},
 		{"daemon", "Run the daemon, --replace takes over; daemon stop ends it", runDaemon},
 		{"doctor", "Check the installation and say how to fix it, --json for scripts", runDoctor},
 		{"help", "Show this list", runHelp},
+		{"hold", "Leave a request to the user: hold 42 \"why\"", runHold},
 		{"hook", "Called by the agents' own hooks", runHook},
 		{"pane", "Draw a pane beside an agent: pane session, pane settings", runPane},
 		{"plugin", "Turn the sidecar's plugins on and off, install and remove them: plugin list", runPlugin},
+		{"read", "Show the newest messages, --thread t7 or --request 42 only those", runRead},
+		{"say", "Add a note for the other agents, which wakes nobody: say \"text\"", runSay},
 		{"settings", "Open the settings in a float over the tab", runSettings},
 		{"setup", "Install the Rex plugin, the agents' hooks and status lines, --dry-run only shows", runSetup},
 		{"sidecar", "Open or close the tab's sidecar: sidecar toggle, sidecar auto-show on|off", runSidecar},
 		{"status", "Show the daemon, Rex and the agents, --json for scripts", runStatus},
 		{"uninstall", "Remove what setup installed, --purge also the settings and the state", runUninstall},
 		{"version", "Show the version", runVersion},
+		{"wait", "Wait for the answers to requests: wait 42, wait t7", runWait},
+		{"who", "List the tab's agents and say which one you are", runWho},
 	}
 }
 
