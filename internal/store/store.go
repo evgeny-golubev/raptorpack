@@ -114,8 +114,8 @@ func (s *Store) Tx(ctx context.Context, do func(*sql.Tx) error) error {
 }
 
 // Clean deletes the threads that had no open request and nothing new for 30 days,
-// and the tabs that ended that long ago. A tab stays while a Hub run or a thread of
-// another tab still names it or its agents.
+// and the tabs that ended that long ago. A tab stays while a thread of it is kept, or a
+// Hub run or a thread of another tab still names it or its agents.
 func (s *Store) Clean(ctx context.Context, now time.Time) error {
 	before := now.Add(-keepFor).Unix()
 	return s.Tx(ctx, func(tx *sql.Tx) error {
@@ -131,6 +131,7 @@ func (s *Store) Clean(ctx context.Context, now time.Time) error {
 		}
 		_, err := tx.ExecContext(ctx, `
 			DELETE FROM tabs WHERE ended_at < ?
+			AND NOT EXISTS (SELECT 1 FROM threads WHERE tab_id = tabs.id)
 			AND NOT EXISTS (
 				SELECT 1 FROM hub_runs r LEFT JOIN members m ON m.id IN (r.member_id, r.opener_id)
 				WHERE tabs.id IN (r.tab_id, m.tab_id))

@@ -256,22 +256,24 @@ func TestClean(t *testing.T) {
 
 	t.Run("tabs", func(t *testing.T) {
 		s := newStore(t)
-		for id, endedAt := range []any{nil, ago(31), ago(29), ago(31), ago(31), ago(31), ago(31), ago(31), ago(31)} {
+		for id, endedAt := range []any{nil, ago(31), ago(29), ago(31), ago(31), ago(31), ago(31), ago(31), ago(31), ago(31)} {
 			s.addTab(t, id+1, endedAt)
 		}
-		s.addAsk(t, 1, 2, 2, "pending", ago(31), ago(31)) // goes with its tab
+		s.addAsk(t, 1, 2, 2, "expired", ago(31), ago(31)) // goes, and then its tab
 		s.addAsk(t, 2, 1, 4, "answered", ago(2), ago(2))  // asks an agent of tab 4
 		s.addAsk(t, 3, 1, 1, "answered", ago(2), ago(2))
 		s.addAsk(t, 4, 1, 9, "answered", ago(40), ago(40)) // gone itself
-		s.exec(t, `INSERT INTO posts (thread_id, author, member_id, kind, text, created_at) VALUES (3, 'agent', 5, 'say', 'also', ?)`, ago(2))
-		s.exec(t, `INSERT INTO thread_guests VALUES (2, 4), (3, 5), (4, 9)`)
+		s.addAsk(t, 5, 10, 10, "answered", ago(40), ago(40)) // where an agent of tab 1 goes on
+		s.exec(t, `INSERT INTO posts (thread_id, author, member_id, kind, text, created_at) VALUES (3, 'agent', 5, 'say', 'also', ?1),
+			(5, 'agent', 1, 'say', 'more', ?1)`, ago(2))
+		s.exec(t, `INSERT INTO thread_guests VALUES (2, 4), (3, 5), (4, 9), (5, 1)`)
 		s.exec(t, `INSERT INTO wakeups VALUES (2, ?)`, now.Unix())
 		s.exec(t, `INSERT INTO hub_runs (id, tab_id, member_id, opener_id, agent, mode, folder, instance_id, rex_seen_at, started_at)
 			VALUES ('a', 6, NULL, NULL, 'pi', 'oneshot', '/x', 'i1', 1, 1), ('b', 1, 7, 8, 'pi', 'partner', '/x', 'i1', 1, 1)`)
 		clean(s)
-		s.want(t, "SELECT id FROM tabs", "1 3 4 5 6 7 8")
-		s.want(t, "SELECT id FROM members", "1 3 4 5 6 7 8")
-		s.want(t, "SELECT id FROM threads", "2 3")
+		s.want(t, "SELECT id FROM tabs ORDER BY id", "1 3 4 5 6 7 8 10")
+		s.want(t, "SELECT id FROM members", "1 3 4 5 6 7 8 10")
+		s.want(t, "SELECT id FROM threads", "2 3 5")
 
 		s.exec(t, `DELETE FROM hub_runs`)
 		s.exec(t, `UPDATE posts SET created_at = 1`)
