@@ -723,6 +723,9 @@ func (h *hubs) list(who talker, p wire.HubStatus) ([]hub.Run, error) {
 }
 
 func (h *hubs) read(_ talker, _ string, p wire.HubRead) (any, error) {
+	if p.Lines < 0 {
+		return nil, errBadTalk
+	}
 	run, at, unknown := h.now(p.ID)
 	if unknown != nil && !errors.Is(unknown, errHubUnknown) {
 		return nil, unknown
@@ -761,13 +764,15 @@ func (h *hubs) stop(_ talker, _ string, p wire.HubStop) (any, error) {
 	if err != nil && (run.Status == hub.Running || !errors.Is(err, errHubUnknown)) {
 		return nil, err
 	}
+	// A pane that went down with Rex can come back with only a shell, which its entry in
+	// ui.json has closed then.
 	if at.open() {
 		err := h.call("block.close", map[string]any{"session_id": at.session, "block_id": run.Block}, nil)
 		if err != nil && !gone(err) {
 			return nil, fmt.Errorf("the run's pane didn't close: %w", err)
 		}
+		h.forget(run)
 	}
-	h.forget(run)
 	if err := errors.Join(h.runs.Stop(h.ctx, run.ID, h.talk.now()), h.update()); err != nil {
 		return nil, err
 	}

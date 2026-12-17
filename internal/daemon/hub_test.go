@@ -1101,6 +1101,20 @@ func TestHubNotStopped(t *testing.T) {
 	}
 }
 
+// The pane of a partner can come back with only a shell after a restart of Rex, which
+// its entry in ui.json has closed then.
+func TestHubStopKeepsAClosedPane(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.starts(wire.HubStart{Agent: "codex", Task: "x", Mode: "partner"})
+	d.rex.ClosePane(run.BlockID)
+	d.wantStatus(run.ID, "stopped user")
+	uiMust(t, d.asks(d.claude, wire.MethodHubStop, wire.HubStop{ID: run.ID}, nil))
+	d.wantStatus(run.ID, "stopped hub")
+	if _, kept := d.h.ui.panes(d.h.model.status().Rex.InstanceID)[run.BlockID]; !kept {
+		t.Error("ui.json has lost the pane")
+	}
+}
+
 func TestHubRead(t *testing.T) {
 	d := newHubTrial(t)
 	run := d.starts(wire.HubStart{Agent: "codex", Task: "x"})
@@ -1127,6 +1141,7 @@ func TestHubRead(t *testing.T) {
 	d.api.screen = ""
 	d.api.mu.Unlock()
 
+	wantRefused(t, "fewer than no lines", d.asks(d.claude, wire.MethodHubRead, wire.HubRead{ID: run.ID, Lines: -1}, nil), wire.CodeBadParams, "")
 	d.rex.Refuse("format", run.BlockID, rex.CodeConflict)
 	wantRefused(t, "a pane that can't be read", d.asks(d.claude, wire.MethodHubRead, wire.HubRead{ID: run.ID}, nil), wire.CodeFailed, "wasn't read")
 	// Ended, with the pane still there.
@@ -1280,21 +1295,20 @@ func TestHubSendWaitsBeforeEnter(t *testing.T) {
 	}
 	run := d.partner("idle")
 	var at [2]time.Time
+	// A second sender, who comes after the first one's paste, has to wait for its Enter.
+	second := make(chan error, 1)
 	d.rex.BeforeAnswer("input", func() {
 		at[0] = time.Now()
 		d.rex.BeforeAnswer("input", func() { at[1] = time.Now() })
+		go func() {
+			c, err := wire.Dial(context.Background(), d.socket, wire.Hello{Version: "1", Role: "hook", Block: d.claude.block})
+			if err == nil {
+				defer c.Close()
+				err = c.Call(context.Background(), wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "two"}, nil)
+			}
+			second <- err
+		}()
 	})
-	// A second sender has to wait for the Enter of the first.
-	second := make(chan error, 1)
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		c, err := wire.Dial(context.Background(), d.socket, wire.Hello{Version: "1", Role: "hook", Block: d.claude.block})
-		if err == nil {
-			defer c.Close()
-			err = c.Call(context.Background(), wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "two"}, nil)
-		}
-		second <- err
-	}()
 	uiMust(t, d.asks(d.claude, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "one"}, nil))
 	uiMust(t, result(t, "the second message", second))
 	if pause := at[1].Sub(at[0]); pause < d.h.pause {

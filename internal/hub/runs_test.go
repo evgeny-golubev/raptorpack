@@ -381,6 +381,9 @@ func TestSaved(t *testing.T) {
 	want("an answer", Failed, "the answer\n\tmore")
 	d.put("pi-1.md", "x"+strings.Repeat("é", 16_000)+"y")
 	want("a long one", Done, "…(truncated)…\n"+strings.Repeat("é", 15_999)+"y")
+	huge := strings.Repeat("a line\n", 1_000_000) + "the end"
+	d.put("pi-1.md", "\x1b[1m"+huge+"\n")
+	want("a huge one", Done, "…(truncated)…\n"+huge[len(huge)-maxAnswer:])
 }
 
 func TestScreen(t *testing.T) {

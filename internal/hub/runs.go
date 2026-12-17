@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -330,11 +332,27 @@ func (r *Runs) Saved(run Run) string {
 	return text
 }
 
+// savedText reads only the end of a file, which a runaway agent can make huge. Escape
+// sequences and spaces take room there too, so it reads more than the limit.
 func savedText(path string, limit int) string {
-	data, _ := os.ReadFile(path)
+	file, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return ""
+	}
+	window := int64(4 * limit)
+	start := max(0, info.Size()-window)
+	data, _ := io.ReadAll(io.NewSectionReader(file, start, window))
+	if i := bytes.IndexByte(data, '\n'); start > 0 && i >= 0 {
+		data = data[i+1:] // a cut escape sequence would show
+	}
 	text := strings.TrimSpace(Plain(string(data)))
-	if len(text) > limit {
-		text = "…(truncated)…\n" + wholeStart(text[len(text)-limit:])
+	if text != "" && (start > 0 || len(text) > limit) {
+		text = "…(truncated)…\n" + wholeStart(text[max(0, len(text)-limit):])
 	}
 	return text
 }
