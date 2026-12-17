@@ -99,6 +99,15 @@ const (
 	EventPluginNotice = "plugin_notice" // a PluginNotice
 )
 
+// Installing leaf, which the floats with files and diffs ask about.
+const (
+	// MethodLeafOffer gives a LeafOffer for the float in Hello.Block. With Ask, it
+	// counts as asked in the float's tab from then on.
+	MethodLeafOffer = "leaf_offer"
+	// MethodLeafNever takes a LeafNever and saves it, for all tabs.
+	MethodLeafNever = "leaf_never"
+)
+
 // Codes of an Error.
 const (
 	CodeBadParams = "bad_params"
@@ -310,6 +319,15 @@ type PluginQuestion struct {
 type PluginNotice struct {
 	Plugin string `json:"plugin"`
 	Text   string `json:"text"`
+}
+
+type LeafOffer struct {
+	Ask bool `json:"ask"`
+}
+
+// LeafNever says whether leaf is never offered again.
+type LeafNever struct {
+	On bool `json:"on"`
 }
 
 // Error is the daemon's answer to a request that failed.

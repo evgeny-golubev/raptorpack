@@ -30,6 +30,9 @@ type Screen struct {
 	In       io.Reader
 	Out, Err io.Writer
 
+	// Daemon makes one call to the daemon. Without it leaf isn't offered.
+	Daemon func(ctx context.Context, method string, params, result any) error
+
 	size func() size // replaced in tests
 }
 
@@ -64,12 +67,15 @@ func (s Screen) file(ctx context.Context, path string, line int) error {
 	if err != nil {
 		return s.notice(ctx, "Can't show "+files.Briefly(path, err).Error())
 	}
+	if line == 0 && leafReads(path) {
+		s.offerLeaf(ctx)
+	}
 	leaf := find("leaf")
 	if leaf && line == 0 && leafReads(path) && s.run(ctx, nil, "leaf", "open", path) == nil {
 		return nil
 	}
 	if binary && !leaf && leafReads(path) {
-		return s.notice(ctx, filepath.Base(path)+" needs leaf to be shown: brew install deepanshumishraa/tap/leaf")
+		return s.notice(ctx, filepath.Base(path)+" needs leaf to be shown: brew install "+leafFormula)
 	}
 	if binary {
 		return s.notice(ctx, "This is a binary file, so it isn't shown: "+filepath.Base(path))
@@ -218,8 +224,11 @@ func (s Screen) diff(ctx context.Context, d Diff) error {
 		return s.notice(ctx, "No differences.")
 	}
 
-	if find("leaf") && hunk.Match(text) && s.leafDiff(ctx, text) == nil {
-		return nil
+	if hunk.Match(text) {
+		s.offerLeaf(ctx)
+		if find("leaf") && s.leafDiff(ctx, text) == nil {
+			return nil
+		}
 	}
 	if find("delta") {
 		return s.deltaDiff(ctx, text)

@@ -74,7 +74,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	current.load()
 	ui, err := loadUI(p.UI())
 	if err != nil {
-		log.Warn("folds and open panes forgotten", "err", err)
+		log.Warn("folds, open panes and answers forgotten", "err", err)
 	}
 
 	s := newServer(version, log)
@@ -95,6 +95,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	from := newSources(p)
 	handleSession(s, m, from, plugins, ui)
 	handlePlugins(s)
+	ui.handleLeaf(s)
 	sidecars, err := newSidecars(m, from, current, ui, p.Home, woken)
 	if err != nil {
 		return err

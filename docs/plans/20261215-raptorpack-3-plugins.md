@@ -179,10 +179,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 7
 
-- [ ] the float asks once, when leaf could show the file better: install with Homebrew, not now, or don't ask again; the daemon saves the answer in `ui.json`
-- [ ] `raptorpack view --install-leaf` for the palette
-- [ ] write tests for the three answers, an earlier "don't ask again", and Homebrew missing
-- [ ] run `make check` - must pass
+- [x] the float asks once, when leaf could show the file better: install with Homebrew, not now, or don't ask again; the daemon saves the answer in `ui.json`
+- [x] `raptorpack view --install-leaf` for the palette
+- [x] write tests for the three answers, an earlier "don't ask again", and Homebrew missing
+- [x] run `make check` - must pass
 
 ### Task 9: Plugin commands
 
