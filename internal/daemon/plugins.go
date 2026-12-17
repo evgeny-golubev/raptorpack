@@ -130,7 +130,6 @@ type pluginTab struct {
 	end     context.CancelFunc // nil until the host runs
 	size    plugin.Resize
 	visible bool
-	asks    bool           // an input is open
 	pending map[string]any // the data of events to send, by their name
 }
 
@@ -247,9 +246,6 @@ func (t *pluginTabs) toShown(m plugin.Message) {
 	if tab == nil || tab.host == nil {
 		return
 	}
-	if _, answered := m.(plugin.Input); answered {
-		tab.asks = false
-	}
 	tab.host.Send(m)
 }
 
@@ -307,7 +303,6 @@ func (t *pluginTabs) received(tab *pluginTab, m plugin.Message) {
 	case plugin.Unused:
 		t.unused(tab, m.Key)
 	case plugin.AskInput:
-		tab.asks = true
 		t.later(tab, wire.EventPluginAsk, wire.PluginAsk{
 			Plugin: tab.Name, Question: &wire.PluginQuestion{ID: m.ID, Title: m.Title, Value: m.Value},
 		})
@@ -361,10 +356,7 @@ func (t *pluginTabs) crashed(tab *pluginTab, text string, final bool) {
 	defer t.mu.Unlock()
 	tab.Error, tab.Stopped, tab.Badge = text, final, ""
 	t.listChanged()
-	if tab.asks {
-		tab.asks = false
-		t.later(tab, wire.EventPluginAsk, wire.PluginAsk{Plugin: tab.Name})
-	}
+	t.later(tab, wire.EventPluginAsk, wire.PluginAsk{Plugin: tab.Name})
 }
 
 func (t *pluginTabs) unused(tab *pluginTab, key string) {

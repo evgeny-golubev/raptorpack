@@ -431,10 +431,13 @@ func TestPluginCrash(t *testing.T) {
 	d.side.key(plugin.Key{Key: "b"})
 	d.side.key(plugin.Key{Key: "a"})
 	d.until("badge and input", func() bool { return len(d.asks) == 1 && d.tabs[0].Badge == "3" })
+	d.side.key(plugin.Key{Key: "a"})
+	d.until("another input", func() bool { return len(d.asks) == 2 })
+	d.side.input(plugin.Input{ID: "q"}) // to the first one, as it was on its way
 	d.side.key(plugin.Key{Key: "c"})
-	d.until("the error", func() bool { return len(d.asks) == 2 && d.tabs[0].Error != "" })
-	if got := d.tabs[0]; got != (wire.PluginTab{Name: "echo", Title: "The echo", Error: "it broke"}) || d.asks[1] != nil {
-		t.Errorf("crashed: %+v, asks %+v", got, d.asks[1])
+	d.until("the error", func() bool { return len(d.asks) == 3 && d.tabs[0].Error != "" })
+	if got := d.tabs[0]; got != (wire.PluginTab{Name: "echo", Title: "The echo", Error: "it broke"}) || d.asks[2] != nil {
+		t.Errorf("crashed: %+v, asks %+v", got, d.asks[2])
 	}
 	d.side.key(plugin.Key{Key: ","})
 	d.until("the key", func() bool { return slices.Equal(d.unused, []string{","}) })
