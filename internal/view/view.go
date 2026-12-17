@@ -109,15 +109,7 @@ func leafReads(path string) bool {
 }
 
 func isBinary(path string) (bool, error) {
-	// Opening a pipe would wait for its other end.
-	info, err := os.Stat(path)
-	if err != nil {
-		return false, err
-	}
-	if !info.Mode().IsRegular() {
-		return false, errors.New("not a file")
-	}
-	f, err := os.Open(path)
+	f, _, err := transcript.OpenFile(path)
 	if err != nil {
 		return false, err
 	}
