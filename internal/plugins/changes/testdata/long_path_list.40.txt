@@ -1,0 +1,10 @@
+╭ feature/long-long- ─ +12345 −6789  ≣ ╮
+│  Last Turn   Uncommitted   Branch    │
+╰──────────────────────────────────────╯
+
+╭ Changed 4 ───────────────────────────╮
+│   M a "b" 'ü' 1.txt  a long fold cut │
+│   A 日本語日本語日本語日本語日本語日 │
+│   D short                        cut │
+│   A red  /tmp                        │
+╰──────────────────────────────────────╯

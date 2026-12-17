@@ -226,10 +226,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 10
 
-- [ ] the branch line, scope bar, list and folder tree of `C.changes_view`, as protocol rows with click IDs
-- [ ] folded folders with their file counts; the selected row; a mark on a file whose patch is cut
-- [ ] write golden tests for list, tree, folds, a long path and an empty scope
-- [ ] run `make check` - must pass
+- [x] the branch line, scope bar, list and folder tree of `C.changes_view`, as protocol rows with click IDs
+- [x] folded folders with their file counts; the selected row; a mark on a file whose patch is cut
+- [x] write golden tests for list, tree, folds, a long path and an empty scope
+- [x] run `make check` - must pass
 
 ### Task 12: Changes: the plugin
 

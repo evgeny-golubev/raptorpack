@@ -1,0 +1,6 @@
+╭ feature/x ──────────────────────── ≣ ╮
+│  Last Turn   Uncommitted   Branch    │
+╰──────────────────────────────────────╯
+
+No main or master branch to compare
+with.
