@@ -43,7 +43,7 @@ func serve(in io.Reader, out io.Writer, every intervals) (err error) {
 	ctx, end := context.WithCancel(context.Background())
 	t := &tab{
 		ctx: ctx, out: out, every: every, want: uncommitted,
-		selected: map[scope]string{}, loaded: make(chan result, 1),
+		selected: map[scope]string{}, loaded: make(chan result, 1), asked: make(chan lookup, 1),
 	}
 	defer t.loading.Wait()
 	defer end()
@@ -62,6 +62,9 @@ func serve(in io.Reader, out io.Writer, every intervals) (err error) {
 			t.take(m.Message)
 		case r := <-t.loaded:
 			t.finish(r)
+		case t.pr = <-t.asked:
+			t.asking = false
+			t.refresh()
 		case <-t.due:
 			t.refresh()
 		}
@@ -125,13 +128,16 @@ type tab struct {
 	lastRender plugin.Render
 	lastBadge  string
 
-	loader  loader // belongs to the load that runs
 	loading sync.WaitGroup
 	loaded  chan result
 	stop    context.CancelFunc // of the load that runs, or nil
 	again   bool               // load once more after it
-	forget  bool               // the pull request
 	due     <-chan time.Time   // the next load
+
+	// The rows never wait for the pull request, as gh can take long.
+	pr     lookup
+	asking bool
+	asked  chan lookup
 }
 
 func (t *tab) folder() string { return folderOf(t.context) }
@@ -182,7 +188,6 @@ func (t *tab) setVisible(visible bool) {
 	}
 	t.visible = visible
 	if visible {
-		t.forget = true
 		t.restart()
 	} else if t.due != nil {
 		t.due = time.After(t.every.hidden)
@@ -201,7 +206,7 @@ type job struct {
 	status  status // the last one
 	scope   scope
 	listing bool // not only the status, for the badge
-	forget  bool
+	pr      lookup
 }
 
 type result struct {
@@ -220,11 +225,11 @@ func (t *tab) refresh() {
 	// Other sidecars fold too.
 	t.saved.Folded = readSaved(t.dataDir).Folded
 	j := job{
-		context: t.context, status: t.status, scope: t.want, listing: t.visible, forget: t.forget,
+		context: t.context, status: t.status, scope: t.want, listing: t.visible, pr: t.pr,
 	}
 	j.ctx, t.stop = context.WithCancel(t.ctx)
-	t.due, t.again, t.forget = nil, false, false
-	t.loading.Go(func() { t.loaded <- t.loader.do(j) })
+	t.due, t.again = nil, false
+	t.loading.Go(func() { t.loaded <- j.do() })
 }
 
 // restart is refresh for when the load that runs is of no use any more.
@@ -235,18 +240,15 @@ func (t *tab) restart() {
 	t.refresh()
 }
 
-func (l *loader) do(j job) (r result) {
+func (j job) do() (r result) {
 	r.job = j
 	defer recovered(&r.broken)
-	if j.forget {
-		l.prs = pullRequests{}
-	}
 	s, err := readStatus(j.ctx, folderOf(j.context))
 	if err == nil {
 		r.status = s
 	}
 	if j.listing {
-		r.listing, r.err = l.load(j.ctx, j.context, r.status, j.scope)
+		r.listing, r.err = list(j.ctx, j.context, r.status, j.pr, j.scope)
 	}
 	// Last Turn still has what the agent told.
 	if err != nil && r.status.branch == "" && len(r.listing.groups) == 0 {
@@ -263,6 +265,9 @@ func (t *tab) finish(r result) {
 	if !outdated {
 		t.status = r.status
 		t.sendBadge()
+		if r.job.listing {
+			t.askPullRequest()
+		}
 		switch {
 		case !r.job.listing:
 		case r.err == nil:
@@ -278,6 +283,15 @@ func (t *tab) finish(r result) {
 	if t.again {
 		t.refresh()
 	}
+}
+
+func (t *tab) askPullRequest() {
+	folder, branch := t.folder(), t.status.branch
+	if t.asking || !t.pr.due(folder, t.status) {
+		return
+	}
+	t.asking = true
+	t.loading.Go(func() { t.asked <- lookUp(t.ctx, folder, branch) })
 }
 
 func (t *tab) sendBadge() {

@@ -36,7 +36,7 @@ func run(ctx context.Context, limit time.Duration, folder, program string, args 
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = folder
 	cmd.Env = append(cmd.Environ(), "LC_ALL=C") // readStatus looks into git's messages
-	cmd.WaitDelay = time.Second                // a child of the program may hold its output open
+	cmd.WaitDelay = time.Second                 // a child of the program may hold its output open
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
 		err = ctx.Err()
@@ -215,29 +215,31 @@ type pullRequest struct {
 	base   string // a branch
 }
 
-// pullRequests looks up the open pull request of one branch, and remembers it
-// for prEvery. A zero value looks it up anew.
-type pullRequests struct {
+// lookup is the last answer about the open pull request of one branch.
+type lookup struct {
 	folder, branch string
 	at             time.Time
-	last           *pullRequest
+	found          *pullRequest
 }
 
-// find gives nil without an open pull request, and also without gh, without a
+// lookUp finds nothing without an open pull request, and also without gh, without a
 // login and offline.
-func (p *pullRequests) find(ctx context.Context, folder, branch string) *pullRequest {
-	if branch == "" || branch == detached {
+func lookUp(ctx context.Context, folder, branch string) lookup {
+	out, _ := run(ctx, runLimit, folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
+	return lookup{folder, branch, time.Now(), parsePullRequest(out)}
+}
+
+// of gives nil for a branch that isn't looked up yet.
+func (l lookup) of(folder, branch string) *pullRequest {
+	if l.folder != folder || l.branch != branch {
 		return nil
 	}
-	if p.folder == folder && p.branch == branch && time.Since(p.at) < prEvery {
-		return p.last
-	}
-	out, _ := run(ctx, runLimit, folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
-	found := parsePullRequest(out)
-	if ctx.Err() == nil {
-		*p = pullRequests{folder, branch, time.Now(), found}
-	}
-	return found
+	return l.found
+}
+
+func (l lookup) due(folder string, s status) bool {
+	return s.commits && s.branch != detached &&
+		(l.folder != folder || l.branch != s.branch || time.Since(l.at) >= prEvery)
 }
 
 // The base becomes an argument of git, so it must not read as an option.

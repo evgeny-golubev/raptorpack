@@ -85,13 +85,14 @@ func stub(t *testing.T, name, script string) {
 	}
 }
 
-// stubGh prints answer, and returns how often it ran in folder.
+// stubGh prints answer once there is no file $GH_CALLS.wait, and returns how often it
+// ran in folder.
 func stubGh(t *testing.T, folder, answer string) func() int {
 	t.Helper()
 	calls := filepath.Join(t.TempDir(), "calls")
 	t.Setenv("GH_CALLS", calls)
 	t.Setenv("GH_ANSWER", answer)
-	stub(t, "gh", `echo "$PWD $*" >> "$GH_CALLS"; printf '%s' "$GH_ANSWER"`)
+	stub(t, "gh", `echo "$PWD $*" >> "$GH_CALLS"; while [ -e "$GH_CALLS.wait" ]; do /bin/sleep 0.02; done; printf '%s' "$GH_ANSWER"`)
 	return func() int {
 		t.Helper()
 		data, err := os.ReadFile(calls)
@@ -295,50 +296,41 @@ func TestParsePullRequest(t *testing.T) {
 	}
 }
 
-func TestPullRequestLookups(t *testing.T) {
+func TestPullRequestLookup(t *testing.T) {
 	testenv.Isolate(t)
-	// gh sees the folder without links, such as macOS's /var.
-	folder, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+	folder := t.TempDir()
+	if got := lookUp(t.Context(), folder, "x"); got.found != nil || got.due(folder, status{branch: "x", commits: true}) {
+		t.Errorf("without gh: %+v", got)
 	}
-	other, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var prs pullRequests
-	if prs.find(t.Context(), folder, "x") != nil {
-		t.Error("a pull request without gh")
-	}
-	prs = pullRequests{}
 	calls := stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
-	check := func(what, branch string, number, want int) {
-		t.Helper()
-		pr, got := prs.find(t.Context(), folder, branch), 0
-		if pr != nil {
-			got = pr.number
-		}
-		if got != number || calls() != want {
-			t.Errorf("%s: #%d after %d calls, want #%d after %d", what, got, calls(), number, want)
+	got := lookUp(t.Context(), folder, "x")
+	if pr := got.of(folder, "x"); pr == nil || pr.number != 12 || calls() != 1 {
+		t.Errorf("found %+v after %d calls", pr, calls())
+	}
+	if got.of(folder, "y") != nil || got.of("/other", "x") != nil {
+		t.Error("another branch has it too")
+	}
+
+	old := got
+	old.at = old.at.Add(-prEvery)
+	for _, c := range []struct {
+		name   string
+		last   lookup
+		folder string
+		s      status
+		due    bool
+	}{
+		{"first", lookup{}, folder, status{branch: "x", commits: true}, true},
+		{"known", got, folder, status{branch: "x", commits: true}, false},
+		{"5 minutes later", old, folder, status{branch: "x", commits: true}, true},
+		{"another branch", got, folder, status{branch: "y", commits: true}, true},
+		{"another repository", got, "/other", status{branch: "x", commits: true}, true},
+		{"detached", got, folder, status{branch: detached, commits: true}, false},
+		{"no commits", got, folder, status{branch: "y"}, false},
+		{"outside git", lookup{}, folder, status{}, false},
+	} {
+		if due := c.last.due(c.folder, c.s); due != c.due {
+			t.Errorf("%s: due is %t", c.name, due)
 		}
 	}
-	check("detached", detached, 0, 0)
-	check("no branch", "", 0, 0)
-	check("first", "x", 12, 1)
-	check("again", "x", 12, 1)
-	check("another branch", "y", 12, 2)
-	prs.at = prs.at.Add(-prEvery)
-	t.Setenv("GH_ANSWER", "none")
-	check("5 minutes later", "y", 0, 3)
-	check("none is remembered too", "y", 0, 3)
-
-	ended, cancel := context.WithCancel(t.Context())
-	cancel()
-	prs = pullRequests{}
-	prs.find(ended, folder, "x")
-	check("after a cancelled one", "x", 0, 4)
-
-	folder = other
-	calls = stubGh(t, folder, `{"number":13,"baseRefName":"develop","state":"OPEN"}`)
-	check("another repository", "x", 13, 1)
 }

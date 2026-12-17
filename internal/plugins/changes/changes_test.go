@@ -592,9 +592,7 @@ func TestRefresh(t *testing.T) {
 	write(t, folder, "new.go", "")
 	a.waitFor("A new.go")
 	a.waitBadge("3")
-	if got := calls(); got != 1 {
-		t.Errorf("gh ran %d times while shown", got)
-	}
+	testenv.Eventually(t, "a call of gh", func() bool { return calls() == 1 })
 
 	a.send(plugin.Visible{})
 	a.settled()
@@ -610,8 +608,35 @@ func TestRefresh(t *testing.T) {
 	a.mu.Unlock()
 	a.send(plugin.Visible{Visible: true})
 	a.waitFor("No uncommitted changes.")
-	if got := calls(); got != 2 {
+	if got := calls(); got != 1 {
 		t.Errorf("gh ran %d times after showing the tab again", got)
+	}
+}
+
+func TestSlowGh(t *testing.T) {
+	folder := changed(t)
+	do(t, folder, "branch", "develop")
+	do(t, folder, "checkout", "-q", "-b", "feature")
+	calls := stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
+	wait := os.Getenv("GH_CALLS") + ".wait"
+	write(t, filepath.Dir(wait), filepath.Base(wait), "")
+	a := start(t, often)
+	a.show(at(folder))
+	a.waitFor("M a.go", "Branch")
+	testenv.Eventually(t, "a call of gh", func() bool { return calls() == 1 })
+	write(t, folder, "new.go", "")
+	a.waitFor("A new.go")
+	a.keys("s")
+	a.waitFor("vs main", "A new.go")
+	a.send(plugin.Visible{}, plugin.Visible{Visible: true})
+	write(t, folder, "more.go", "")
+	a.waitFor("vs main", "A more.go")
+	if err := os.Remove(wait); err != nil {
+		t.Fatal(err)
+	}
+	a.waitFor("PR", "vs develop · #12", "A more.go")
+	if got := calls(); got != 1 {
+		t.Errorf("gh ran %d times", got)
 	}
 }
 

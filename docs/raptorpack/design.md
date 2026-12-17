@@ -489,8 +489,9 @@ protocol. It is off by default, and `setup` offers it. Tasks and Reminders follo
 stage 6.
 
 - It reads git 2 seconds after the last reading while it's shown, and else once a
-  minute for its badge. `gh` is asked at every visit of the tab, and then at most
-  every 5 minutes.
+  minute for its badge. `gh` is asked once for each branch while the tab is shown, and
+  then at most every 5 minutes. The rows never wait for it, so a pull request shows as
+  Branch until the answer comes.
 - Whether it shows the tree, and the folds by repository, are in `settings.json` in its
   `data_dir`. All sidecars share that file, so it's written under a lock.
 - For a file whose patch is cut it opens the uncommitted changes from git instead, when

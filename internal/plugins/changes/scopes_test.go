@@ -1,7 +1,6 @@
 package changes
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -37,9 +36,14 @@ func wantRows(t *testing.T, what string, got []string, want ...string) {
 	}
 }
 
-func load(t *testing.T, l *loader, c plugin.Context, want scope) listing {
+func load(t *testing.T, c plugin.Context, want scope) listing {
 	t.Helper()
-	out, err := l.load(t.Context(), c, statusOf(t, folderOf(c)), want)
+	return loadPR(t, c, lookup{}, want)
+}
+
+func loadPR(t *testing.T, c plugin.Context, pr lookup, want scope) listing {
+	t.Helper()
+	out, err := list(t.Context(), c, statusOf(t, folderOf(c)), pr, want)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +155,7 @@ func TestLoadOutsideGit(t *testing.T) {
 	repository(t)
 	c := plugin.Context{Cwd: t.TempDir()}
 	c.TurnFiles = []plugin.TurnFile{{Path: c.Cwd + "/a", Status: "M"}}
-	got := load(t, &loader{}, c, uncommitted)
+	got := load(t, c, uncommitted)
 	if got.scope != lastTurn || len(got.scopes) != 1 {
 		t.Errorf("%q of %q", got.scope, got.scopes)
 	}
@@ -160,19 +164,18 @@ func TestLoadOutsideGit(t *testing.T) {
 
 func TestLoadWithoutCommits(t *testing.T) {
 	folder := repository(t)
-	calls := stubGh(t, folder, "")
 	write(t, folder, "staged", "1\n2\n")
 	do(t, folder, "add", ".")
 	write(t, folder, "new", "1\n")
 	write(t, folder, "staged", "1\n2\nnot staged\n")
-	got := load(t, &loader{}, plugin.Context{Repo: folder}, uncommitted)
-	if len(got.scopes) != 2 || calls() != 0 {
-		t.Errorf("scopes %q, %d calls of gh", got.scopes, calls())
+	got := load(t, plugin.Context{Repo: folder}, uncommitted)
+	if len(got.scopes) != 2 {
+		t.Errorf("scopes %q", got.scopes)
 	}
 	wantRows(t, "tree", showRows(got.merged), "M base staged", "A untracked new")
 	wantTotals(t, got, 4, 0)
 	for _, s := range []scope{uncommitted, lastTurn} {
-		base := load(t, &loader{}, plugin.Context{Repo: folder}, s).base
+		base := load(t, plugin.Context{Repo: folder}, s).base
 		if diff := do(t, folder, "diff", base, "--", "staged"); !strings.Contains(diff, "+2\n+not staged") {
 			t.Errorf("%s compares with %q, which gives %q", s, base, diff)
 		}
@@ -185,7 +188,7 @@ func TestLoadDefaultBranch(t *testing.T) {
 	write(t, folder, "binary", "\x00\n1")
 	commit(t, folder)
 	c := plugin.Context{Repo: folder}
-	got := load(t, &loader{}, c, uncommitted)
+	got := load(t, c, uncommitted)
 	if len(got.scopes) != 2 || len(got.groups) != 0 {
 		t.Errorf("a clean one: %+v", got)
 	}
@@ -194,7 +197,7 @@ func TestLoadDefaultBranch(t *testing.T) {
 	write(t, folder, "binary", "\x00\n2\n3")
 	write(t, folder, awkward, "1\n")
 	write(t, folder, "more.bin", "\x00\n")
-	got = load(t, &loader{}, c, uncommitted)
+	got = load(t, c, uncommitted)
 	wantRows(t, "rows", show(got.groups), "Unstaged",
 		"M unstaged binary", "M unstaged text", "A untracked "+awkward, "A untracked more.bin")
 	wantTotals(t, got, 3, 1)
@@ -219,7 +222,7 @@ func TestLoadBranch(t *testing.T) {
 	write(t, folder, "new", "1\n")
 
 	c := plugin.Context{Repo: folder}
-	got := load(t, &loader{}, c, onPR)
+	got := load(t, c, onPR)
 	if got.scope != onBranch || got.base != base || got.versus != "main" {
 		t.Errorf("%q since %q, %q", got.scope, got.base, got.versus)
 	}
@@ -227,24 +230,24 @@ func TestLoadBranch(t *testing.T) {
 	wantTotals(t, got, 1, 1)
 
 	do(t, folder, "checkout", "-q", "--detach", "main")
-	if got := load(t, &loader{}, c, onBranch); got.scope != onBranch {
+	if got := load(t, c, onBranch); got.scope != onBranch {
 		t.Errorf("without a branch: %q", got.scopes)
 	}
 
 	do(t, folder, "stash", "-qu")
 	do(t, folder, "checkout", "-q", "feature")
 	do(t, folder, "branch", "-m", "main", "trunk")
-	got = load(t, &loader{}, c, onBranch)
+	got = load(t, c, onBranch)
 	if got.problem != "No main or master branch to compare with." || got.groups != nil {
 		t.Errorf("nothing to compare with: %+v", got)
 	}
 	do(t, folder, "update-ref", "refs/remotes/origin/trunk", "trunk")
 	do(t, folder, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
-	if got = load(t, &loader{}, c, onBranch); got.versus != "trunk" || got.base != base {
+	if got = load(t, c, onBranch); got.versus != "trunk" || got.base != base {
 		t.Errorf("with origin/HEAD: %+v", got)
 	}
 	do(t, folder, "checkout", "-q", "trunk")
-	if got = load(t, &loader{}, c, onBranch); got.scope != lastTurn || len(got.scopes) != 2 {
+	if got = load(t, c, onBranch); got.scope != lastTurn || len(got.scopes) != 2 {
 		t.Errorf("on the default branch: %q", got.scopes)
 	}
 }
@@ -256,32 +259,20 @@ func TestLoadPullRequest(t *testing.T) {
 	do(t, folder, "branch", "develop")
 	write(t, folder, "a", "1\n")
 	commit(t, folder)
-	answer := func(base string) string {
-		return fmt.Sprintf(`{"number":12,"baseRefName":%q,"state":"OPEN"}`, base)
-	}
-	resolved, err := filepath.EvalSymlinks(folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stubGh(t, resolved, answer("develop"))
+	pr := func(base string) lookup { return lookup{folder: folder, branch: "main", found: &pullRequest{12, base}} }
 
 	c := plugin.Context{Repo: folder}
-	got := load(t, &loader{}, c, onBranch)
+	got := loadPR(t, c, pr("develop"), onBranch)
 	if got.scope != onPR || got.base != base || got.versus != "develop · #12" {
 		t.Errorf("%q since %q, %q", got.scope, got.base, got.versus)
 	}
 	wantRows(t, "rows", show(got.groups), "Changed", "A base a")
 
 	do(t, folder, "update-ref", "refs/remotes/origin/develop", "HEAD")
-	if got = load(t, &loader{}, c, onPR); got.base == base || len(got.groups) != 0 || got.note == "" {
+	if got = loadPR(t, c, pr("develop"), onPR); got.base == base || len(got.groups) != 0 || got.note == "" {
 		t.Errorf("origin/develop comes first: %+v", got)
 	}
-	t.Setenv("GH_ANSWER", answer("gone"))
-	if got = load(t, &loader{}, c, onPR); got.problem != "No gone branch to compare with." {
+	if got = loadPR(t, c, pr("gone"), onPR); got.problem != "No gone branch to compare with." {
 		t.Errorf("a base that isn't here: %+v", got)
-	}
-	t.Setenv("GH_ANSWER", answer("--output=x"))
-	if got = load(t, &loader{}, c, onPR); len(got.scopes) != 2 {
-		t.Errorf("an option as the base: %q", got.scopes)
 	}
 }

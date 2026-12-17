@@ -53,16 +53,11 @@ type listing struct {
 // folderOf is where git runs for the selected agent.
 func folderOf(c plugin.Context) string { return cmp.Or(c.Repo, c.Cwd) }
 
-// loader isn't safe for use by several goroutines.
-type loader struct {
-	prs pullRequests
-}
-
-// load reads the wanted scope, or the one that takes its place when it isn't
+// list reads the wanted scope, or the one that takes its place when it isn't
 // there. s is the status of folderOf(c).
-func (l *loader) load(ctx context.Context, c plugin.Context, s status, want scope) (listing, error) {
+func list(ctx context.Context, c plugin.Context, s status, pr lookup, want scope) (listing, error) {
 	folder := folderOf(c)
-	t, err := l.target(ctx, folder, s)
+	t, err := findTarget(ctx, folder, s, pr.of(folder, s.branch))
 	if err != nil {
 		return listing{}, err
 	}
@@ -119,11 +114,11 @@ type target struct {
 	missing string // the branches that were looked for
 }
 
-func (l *loader) target(ctx context.Context, folder string, s status) (target, error) {
+func findTarget(ctx context.Context, folder string, s status, pr *pullRequest) (target, error) {
 	if !s.commits {
 		return target{}, nil
 	}
-	if pr := l.prs.find(ctx, folder, s.branch); pr != nil {
+	if pr != nil {
 		t := target{onPR, "origin/" + pr.base, fmt.Sprintf("%s · #%d", pr.base, pr.number), pr.base}
 		found, err := exists(ctx, folder, t.ref)
 		if !found {
