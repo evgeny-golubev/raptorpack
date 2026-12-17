@@ -24,6 +24,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -31,7 +32,9 @@ import (
 const shownFiles = 40 // of a plugin, before the question
 
 // builtInPrograms are the programs of plugin.BuiltIn, by their name.
-var builtInPrograms = map[string]func(in io.Reader, out io.Writer) error{}
+var builtInPrograms = map[string]func(in io.Reader, out io.Writer) error{
+	"changes": changes.Run,
+}
 
 func runPluginRun(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 1 {

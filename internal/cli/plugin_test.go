@@ -108,6 +108,9 @@ func TestPluginRun(t *testing.T) {
 	if code := Main([]string{"plugin-run"}, strings.NewReader(""), &out, &failed); code != 2 {
 		t.Errorf("exit code %d without a name", code)
 	}
+	if code := Main([]string{"plugin-run", "changes"}, strings.NewReader(`{"type":"shutdown"}`+"\n"), &out, &failed); code != 0 {
+		t.Errorf("exit code %d of changes", code)
+	}
 	check(t, "stdout", out.String(), "")
 }
 

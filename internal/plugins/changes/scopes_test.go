@@ -101,16 +101,17 @@ func TestBranchRows(t *testing.T) {
 
 func TestLastTurn(t *testing.T) {
 	t.Setenv("HOME", "/home/u")
-	c := plugin.Context{Repo: "/src/app", Cwd: "/src/app/lib", TurnFiles: []plugin.TurnFile{
+	c := plugin.Context{Agent: "claude", Repo: "/src/app", Cwd: "/src/app/lib", TurnFiles: []plugin.TurnFile{
 		{Path: "/src/app/lib/" + awkward, Status: "M", Added: 3, Removed: 2, Patch: "@@"},
 		{Path: "/src/app/changed", Status: "M", Added: 1, Cut: true},
 		{Path: "/src/app/new", Status: "A", Added: 1, Cut: true},
 		{Path: "/home/u/notes", Status: "D", Removed: 1, Cut: true},
+		{Path: "/src/app/committed", Status: "M", Cut: true},
 	}}
-	s := status{branch: "main", commits: true, files: []file{{"?", "?", "new"}}}
+	s := status{branch: "main", commits: true, files: []file{{" ", "M", "changed"}, {"?", "?", "new"}}}
 	got := turnListing(c, s)
 	wantRows(t, "rows", show(got.groups), "Changed",
-		"M patch lib/"+awkward, "M head changed", "A untracked new", "D patch ~/notes")
+		"M patch lib/"+awkward, "M head changed", "A untracked new", "D patch ~/notes", "M patch committed")
 	if row := got.groups[0].rows[1]; !reflect.DeepEqual(row.turn, c.TurnFiles[1]) {
 		t.Errorf("the row has %+v", row.turn)
 	}
@@ -120,9 +121,30 @@ func TestLastTurn(t *testing.T) {
 	wantRows(t, "without commits", showRows(turnListing(c, s).groups[0].rows[1:2]), "M staged changed")
 	c.Repo, c.Cwd = "", "/src/app"
 	wantRows(t, "outside git", showRows(turnListing(c, status{}).groups[0].rows[1:2]), "M patch changed")
-	if got := turnListing(plugin.Context{}, s); len(got.groups) != 0 || got.note == "" {
+	c.TurnFiles = nil
+	if got := turnListing(c, s); len(got.groups) != 0 || got.note != "No edits since your last prompt." {
 		t.Errorf("no edits: %+v", got)
 	}
+	if got := turnListing(plugin.Context{}, s); got.note != "No agent is selected." {
+		t.Errorf("no agent: %+v", got)
+	}
+}
+
+func TestLastTurnBehindALink(t *testing.T) {
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(folder, link); err != nil {
+		t.Fatal(err)
+	}
+	c := plugin.Context{Repo: folder, Cwd: link, TurnFiles: []plugin.TurnFile{
+		{Path: link + "/a", Status: "M", Cut: true},
+		{Path: link + "/gone/b", Status: "D", Cut: true},
+	}}
+	s := status{branch: "main", commits: true, files: []file{{" ", "M", "a"}, {" ", "D", "gone/b"}}}
+	wantRows(t, "rows", showRows(turnListing(c, s).groups[0].rows), "M head a", "D head gone/b")
 }
 
 func TestLoadOutsideGit(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -133,12 +134,21 @@ func (l *loader) target(ctx context.Context, folder string, s status) (target, e
 
 func turnListing(c plugin.Context, s status) listing {
 	out := listing{note: "No edits since your last prompt."}
+	if c.Agent == "" {
+		out.note = "No agent is selected."
+	}
 	folder := folderOf(c)
 	var rows []row
 	for _, f := range c.TurnFiles {
-		r := row{path: transcript.ShortPath(f.Path, folder), mark: f.Status, mode: patchMode, turn: f}
-		if f.Cut && s.branch != "" && strings.HasPrefix(f.Path, folder+"/") {
-			r.mode = s.modeOf(r.path)
+		// git knows a file by its path without links.
+		path := filepath.Join(realFolder(filepath.Dir(f.Path)), filepath.Base(f.Path))
+		if !strings.HasPrefix(path, folder+"/") {
+			path = f.Path
+		}
+		r := row{path: transcript.ShortPath(path, folder), mark: f.Status, mode: patchMode, turn: f}
+		changed := slices.IndexFunc(s.files, func(f file) bool { return f.path == r.path })
+		if f.Cut && changed >= 0 {
+			r.mode = s.mode(s.files[changed])
 		}
 		rows = append(rows, r)
 		out.added += f.Added
@@ -148,15 +158,17 @@ func turnListing(c plugin.Context, s status) listing {
 	return out
 }
 
-// modeOf is the mode that shows all of a file's uncommitted changes.
-func (s status) modeOf(path string) string {
-	i := slices.IndexFunc(s.files, func(f file) bool { return f.path == path })
-	if i < 0 {
-		return s.mode(file{})
+// realFolder follows links, also on the way to a folder that is gone.
+func realFolder(path string) string {
+	real, err := filepath.EvalSymlinks(path)
+	parent := filepath.Dir(path)
+	if err == nil || parent == path {
+		return cmp.Or(real, path)
 	}
-	return s.mode(s.files[i])
+	return filepath.Join(realFolder(parent), filepath.Base(path))
 }
 
+// mode is the one that shows all of a file's uncommitted changes.
 func (s status) mode(f file) string {
 	switch {
 	case f.untracked():

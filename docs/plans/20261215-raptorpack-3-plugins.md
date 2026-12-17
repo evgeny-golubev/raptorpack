@@ -238,16 +238,15 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/plugins/changes/changes.go`
 - Create: `internal/plugins/changes/changes_test.go`
 - Modify: `internal/cli/plugin.go`
-- Modify: `internal/plugin/manifest.go`
 
 **Depends on:** Task 7, Task 9, Task 11
 
-- [ ] keys and clicks of 1.x: `s`, `t`, `j`, `k`, `Enter`, `≣`, scopes, files and folders; the badge counts uncommitted files
-- [ ] opening a row sends the diff mode that `C.diff_args` would choose; Last Turn writes its patch to `data_dir` first
-- [ ] refresh while shown, when the context changes and when git changed; once started, every 60 s while hidden for the badge. Before its first visit the tab has no badge, since nothing runs yet
-- [ ] the tree setting and folds per repository are kept in `data_dir`, written through a lock and a rename, since each sidecar runs its own process
-- [ ] write tests that drive it through the protocol only: first rows, scope change, agent in another repository, open, and two processes saving folds
-- [ ] run `make check` - must pass
+- [x] keys and clicks of 1.x: `s`, `t`, `j`, `k`, `Enter`, `≣`, scopes, files and folders; the badge counts uncommitted files
+- [x] opening a row sends the diff mode that `C.diff_args` would choose; Last Turn writes its patch to `data_dir` first
+- [x] refresh while shown, when the context changes and when git changed; once started, every 60 s while hidden for the badge. Before its first visit the tab has no badge, since nothing runs yet
+- [x] the tree setting and folds per repository are kept in `data_dir`, written through a lock and a rename, since each sidecar runs its own process
+- [x] write tests that drive it through the protocol only: first rows, scope change, agent in another repository, open, and two processes saving folds
+- [x] run `make check` - must pass
 
 ### Task 13: Settings screen
 
