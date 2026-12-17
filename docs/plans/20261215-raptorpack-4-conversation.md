@@ -325,9 +325,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 11, Task 13
 
-- [ ] `hub run|send|read|status|toggle|stop|dock|float`, with `--wait` for as long as asked, every argument of today's actions (`model`, `cwd`, `readonly`, `args`, `timeout`, `announce`), `--session` and `--parent` for the Rex actions, and `--json` with today's fields
-- [ ] write tests for each command, waiting past 30 s with a fake clock, and an agent's failed run
-- [ ] run `make check` - must pass
+- [x] `hub run|send|read|status|toggle|stop|dock|float`, with `--wait` for as long as asked, every argument of today's actions (`model`, `cwd`, `readonly`, `args`, `timeout`, `announce`), `--session` and `--parent` for the Rex actions, and `--json` with today's fields
+- [x] write tests for each command, waiting past 30 s with a fake clock, and an agent's failed run
+- [x] run `make check` - must pass
 
 ### Task 16: Partners after a restart
 
