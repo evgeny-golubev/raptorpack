@@ -92,7 +92,7 @@ func (d *talkTrial) start() {
 	shown := newFloats(ctx, m, d.binary, d.ui)
 	d.floats, d.answerFile = shown, d.p.HubAnswer
 	m.showed = func() { d.look(m.seen()) }
-	d.processes, d.every = d.ps, 10*time.Millisecond
+	d.processes, d.every, d.waitLook = d.ps, 10*time.Millisecond, 10*time.Millisecond
 	d.now = func() time.Time {
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -199,6 +199,18 @@ func wantRefused(t *testing.T, what string, err error, code, part string) {
 	t.Helper()
 	if failed, ok := errors.AsType[*wire.Error](err); !ok || failed.Code != code || !strings.Contains(failed.Message, part) {
 		t.Errorf("%s: got %v, want %s with %q", what, err, code, part)
+	}
+}
+
+func TestReadAHeldRequest(t *testing.T) {
+	d := newTalkTrial(t)
+	request := d.ask(d.claude, 0, "codex-1").Requests[0].ID
+	uiMust(t, d.call(d.codex, wire.MethodTalkHold, wire.TalkReply{Request: request, Text: "costs money"}, nil))
+	text := d.reads(d.codex, wire.TalkRead{Request: request})
+	for _, part := range []string{"why?", "codex-1 holds request", "costs money", "answer it with"} {
+		if !strings.Contains(text, part) {
+			t.Errorf("the request has no %q:\n%s", part, text)
+		}
 	}
 }
 

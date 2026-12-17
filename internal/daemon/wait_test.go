@@ -2,10 +2,13 @@ package daemon
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -116,8 +119,8 @@ func TestWaitEndsEarly(t *testing.T) {
 	wantEnd(t, "still blocked", wait(), "stopped: codex-1 pending blocked, pi-1 pending")
 	d.rex.SetStatus(d.codex.block, rex.StatusRecord{State: "working"})
 	eventually(t, "it works again", func() bool {
-		blocked, err := d.blocked(testContext(t))
-		return err == nil && len(blocked) == 0
+		agents := d.model.status().Agents
+		return slices.ContainsFunc(agents, func(a wire.AgentPane) bool { return a.BlockID == d.codex.block && a.State != rex.PaneBlocked })
 	})
 
 	ended = wait()
@@ -139,6 +142,19 @@ func TestWaitEndsEarly(t *testing.T) {
 	d.late = 25 * time.Hour
 	d.mu.Unlock()
 	wantEnd(t, "expired", ended, "stopped: pi-1 cancelled, codex-1 expired", note, fmt.Sprintf("raptorpack note: Request %d to codex-1 expired without an answer.", again))
+}
+
+// Some agents tell a question to the user only in their own files.
+func TestWaitEndsWhenTheFilesSayBlocked(t *testing.T) {
+	d := newTalkTrial(t)
+	var state atomic.Value
+	state.Store(agent.Idle)
+	d.files = agentFiles{agent.Pi: filesAdapter{read: func(agent.Pane) agent.State { return state.Load().(agent.State) }}}
+	asked := d.ask(d.claude, 0, "codex-1,pi-1")
+	ended := d.waits(d.claude, wire.TalkWait{Thread: asked.Thread})
+	wantWaiting(t, "pi-1 is idle", ended)
+	state.Store(agent.Blocked)
+	wantEnd(t, "blocked", ended, "stopped: codex-1 pending, pi-1 pending blocked")
 }
 
 func TestWaitGoesOnAfterARestart(t *testing.T) {

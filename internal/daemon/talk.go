@@ -46,6 +46,7 @@ type talk struct {
 	now       func() time.Time
 	every     time.Duration
 	patience  time.Duration // for the first picture of Rex
+	waitLook  time.Duration // at the agents' own files while a wait goes on, as no event comes from them
 
 	floats     *floats // nil in some tests, as the next two
 	files      agentFiles
@@ -73,7 +74,7 @@ type talk struct {
 func newTalk(ctx context.Context, path string, m *model, ui *uiState, binary string) *talk {
 	t := &talk{
 		model: m, ui: ui, log: m.log, binary: binary, processes: agent.Processes, now: time.Now,
-		every: talkEvery, patience: talkStart,
+		every: talkEvery, patience: talkStart, waitLook: 2 * time.Second,
 		woken: make(chan struct{}, 1), first: make(chan struct{}), news: make(chan struct{}),
 	}
 	var err error
@@ -506,7 +507,8 @@ func (t *talk) read(ctx context.Context, who talker, p wire.TalkRead) (any, erro
 	return t.posts(found, p.JSON)
 }
 
-// readRequest tells the agent asked what to do, as long as it can answer.
+// readRequest tells the agent asked what to do, as long as it can answer and nothing more
+// was said, such as why it was held.
 func (t *talk) readRequest(ctx context.Context, who talker, p wire.TalkRead) (any, error) {
 	requests, err := t.threads.Requests(ctx, who.Caller, p.Request)
 	if err != nil {
@@ -517,7 +519,7 @@ func (t *talk) readRequest(ctx context.Context, who talker, p wire.TalkRead) (an
 		return nil, err
 	}
 	r := requests[0]
-	if asked := who.Author == threads.Unknown || who.Member == r.Member; asked && r.State.Open() && !p.JSON {
+	if asked := who.Author == threads.Unknown || who.Member == r.Member; asked && r.State.Open() && len(thread.Posts) == 1 && !p.JSON {
 		return wire.TalkPosts{Text: deliver.WholeRequest(r, thread.Posts[0].Text, t.binary)}, nil
 	}
 	return t.posts([]threads.Thread{thread}, p.JSON)

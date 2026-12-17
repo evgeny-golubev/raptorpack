@@ -415,6 +415,16 @@ func TestDoorbell(t *testing.T) {
 	want(strings.Replace(web, "pending", "delivered", 1) + "+")
 	send(first.ID, false)
 	want("")
+
+	// One cancelled just before its paste was saved.
+	late := k.one()
+	if err := k.Cancel(t.Context(), k.by("a"), late.ID, k.now); err != nil {
+		t.Fatal(err)
+	}
+	paste(late.ID, k.panes["b"].PID, true)
+	want(fmt.Sprintf("%d cancelled from claude-1 for codex-1 in b: why?+", late.ID))
+	send(late.ID, false)
+	want("")
 }
 
 func (k *talk) hops(r Request) int {

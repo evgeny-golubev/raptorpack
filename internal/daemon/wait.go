@@ -37,7 +37,7 @@ func (t *talk) wait(ctx context.Context, who talker, p wire.TalkWait) (any, erro
 		if err != nil {
 			return nil, err
 		}
-		blocked, err := t.blocked(ctx)
+		blocked, err := t.blocked(ctx, requests)
 		if err != nil {
 			return nil, err
 		}
@@ -61,6 +61,7 @@ func (t *talk) wait(ctx context.Context, who talker, p wire.TalkWait) (any, erro
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-changed:
+		case <-time.After(t.waitLook):
 		case <-timer:
 			timeUp = true
 		}
@@ -98,18 +99,28 @@ func (t *talk) askedIn(ctx context.Context, who talker, thread int64) ([]int64, 
 	return ids, nil
 }
 
-// blocked are the agents that wait for the user, by their member ID.
-func (t *talk) blocked(ctx context.Context) (map[int64]bool, error) {
+// blocked are the agents asked in requests that wait for the user, by their member ID.
+// Some tell that only in their own files.
+func (t *talk) blocked(ctx context.Context, requests []threads.Request) (map[int64]bool, error) {
 	found, now := map[int64]bool{}, t.model.status()
+	if !now.Rex.Connected {
+		return found, nil
+	}
+	var asked []wire.AgentPane
+	var members []int64
 	for _, a := range now.Agents {
-		if !now.Rex.Connected || a.State != rex.PaneBlocked {
-			continue
-		}
 		m, err := t.threads.MemberIn(ctx, a.BlockID)
 		if err != nil {
 			return nil, err
 		}
-		found[m.ID] = true
+		if slices.ContainsFunc(requests, func(r threads.Request) bool { return r.Member == m.ID && r.State.Open() }) {
+			asked, members = append(asked, a), append(members, m.ID)
+		}
+	}
+	for i, a := range t.files.withStates(ctx, asked) {
+		if a.State == rex.PaneBlocked {
+			found[members[i]] = true
+		}
 	}
 	return found, nil
 }
