@@ -20,7 +20,8 @@ import (
 	"syscall"
 	"time"
 	"unicode"
-	"unsafe"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -402,12 +403,11 @@ func (s Screen) now() size {
 	if !ok {
 		return size{}
 	}
-	var window struct{ rows, cols, width, height uint16 }
-	_, _, failed := syscall.Syscall(syscall.SYS_IOCTL, file.Fd(), syscall.TIOCGWINSZ, uintptr(unsafe.Pointer(&window)))
-	if failed != 0 {
+	window, err := unix.IoctlGetWinsize(int(file.Fd()), unix.TIOCGWINSZ)
+	if err != nil {
 		return size{}
 	}
-	return size{window.rows, window.cols}
+	return size{window.Row, window.Col}
 }
 
 // settle waits until the float has had its size for 150 ms. Rex opens it with 80
