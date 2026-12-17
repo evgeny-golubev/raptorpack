@@ -91,6 +91,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	if plugins.floats, err = newFloats(ctx, m, ui); err != nil {
 		return err
 	}
+	plugins.floats.handle(s, p.Home)
 	newInbox().handle(s, m.status)
 	from := newSources(p)
 	handleSession(s, m, from, plugins, ui)

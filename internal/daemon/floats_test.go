@@ -288,7 +288,7 @@ func TestFloatWhoseSidecarIsGone(t *testing.T) {
 	}
 
 	d.ask(d.patch("a.go.patch"))
-	if text := d.notice(); text != "the sidecar's tab wasn't found" || !floatGone(patch.Path) {
+	if text := d.notice(); text != "the tab wasn't found" || !floatGone(patch.Path) {
 		t.Errorf("notice %q", text)
 	}
 }
@@ -456,11 +456,84 @@ func TestFloatStaysWhileRexIsAway(t *testing.T) {
 	d.expectFocus("closed after that", 1)
 }
 
+// ownFloats calls the methods that open our own floats, from a pane.
+func ownFloats(t *testing.T, f *floats, from string) func(method, params string) *wire.Error {
+	t.Helper()
+	s := newServer("1", slog.New(slog.DiscardHandler))
+	f.handle(s, "/home")
+	return func(method, params string) *wire.Error {
+		_, failed := s.handlers[method](t.Context(), wire.Hello{Block: from}, json.RawMessage(params))
+		return failed
+	}
+}
+
+func TestOwnFloats(t *testing.T) {
+	d := newFloatTrial(t)
+	call := ownFloats(t, d.floats, d.sidecar)
+	ok := func(method, params string) {
+		t.Helper()
+		if failed := call(method, params); failed != nil {
+			t.Fatalf("%s %s: %v", method, params, failed)
+		}
+	}
+	ok(wire.MethodSettingsOpen, "") // from the sidecar, without params
+	settings := d.shows("raptorpack: Settings")
+	options := openPayload(t, d.rex, "session.new_layer")["layout"].(map[string]any)["block"].(map[string]any)["options"].(map[string]any)
+	command := options["command"].([]any)
+	if options["cwd"] != "/home" || !reflect.DeepEqual(command[len(command)-3:], []any{d.opener.binary, "pane", "settings"}) {
+		t.Errorf("runs %v", options)
+	}
+
+	// All floats of ours replace each other.
+	ok(wire.MethodSettingsOpen, "null")
+	eventually(t, "the second one", func() bool { return d.recorded()["raptorpack: Settings"] != settings })
+	d.ask(plugin.Open{Kind: "file", Path: "sub/a.go"})
+	d.shows("View: a.go")
+	ok(wire.MethodLeafInstall, `{"block_id": "`+d.sidecar+`", "session_id": "none"}`)
+	d.shows("View: Install leaf")
+	ok(wire.MethodSettingsOpen, `{"block_id": "`+d.sidecar+`"}`)
+	last := d.shows("raptorpack: Settings")
+	if n := len(d.window(last).Layers); n != 2 {
+		t.Errorf("%d layers in the tab", n)
+	}
+	d.expectFocus("replaced", 0)
+	d.rex.ClosePane(last)
+	d.ends()
+	d.expectFocus("closed", 1)
+
+	for params, code := range map[string]string{
+		"3": wire.CodeBadParams, `{"block_id": "block:none"}`: wire.CodeFailed, `{"session_id": "none"}`: wire.CodeFailed,
+	} {
+		if failed := call(wire.MethodSettingsOpen, params); failed == nil || failed.Code != code {
+			t.Errorf("%s: %v", params, failed)
+		}
+	}
+	if failed := ownFloats(t, d.floats, "")(wire.MethodSettingsOpen, ""); failed == nil || failed.Code != wire.CodeBadParams {
+		t.Errorf("without a pane: %v", failed)
+	}
+}
+
+func TestOwnFloatOverTheShownTab(t *testing.T) {
+	d := newFloatTrial(t)
+	d.rex.AddTab(d.session, "behind")
+	d.rex.AddTab(d.rex.AddSession("other"), "of another session")
+	d.rex.Focus(d.sidecar)
+	if failed := ownFloats(t, d.floats, "block:none")(wire.MethodSettingsOpen, `{"session_id": "`+d.session+`"}`); failed != nil {
+		t.Fatal(failed)
+	}
+	d.rex.ClosePane(d.shows("raptorpack: Settings"))
+	d.ends()
+	d.expectFocus("the pane that had it", 1)
+}
+
 func TestFloatWithoutRex(t *testing.T) {
 	m := newModel("1", slog.New(slog.DiscardHandler), func() {})
 	f, err := newFloats(t.Context(), m, uiLoad(t, filepath.Join(t.TempDir(), "ui.json")))
 	uiMust(t, err)
 	if err := f.open(float{pane: "block:1"}); err == nil || err.Error() != "the daemon isn't connected to Rex" {
 		t.Errorf("got %v", err)
+	}
+	if failed := ownFloats(t, f, "block:1")(wire.MethodSettingsOpen, ""); failed == nil || failed.Code != wire.CodeNoAgent {
+		t.Errorf("got %v", failed)
 	}
 }

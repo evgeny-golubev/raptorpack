@@ -99,6 +99,13 @@ const (
 	EventPluginNotice = "plugin_notice" // a PluginNotice
 )
 
+// These open a float of ours. Both take a FloatOver, also none from the pane that
+// the float goes over, and fail with CodeNoAgent without a connection to Rex.
+const (
+	MethodSettingsOpen = "settings_open" // the settings screen
+	MethodLeafInstall  = "leaf_install"  // the question whether to install leaf
+)
+
 // Installing leaf, which the floats with files and diffs ask about.
 const (
 	// MethodLeafOffer gives a LeafOffer for the float in Hello.Block. With Ask, it
@@ -319,6 +326,14 @@ type PluginQuestion struct {
 type PluginNotice struct {
 	Plugin string `json:"plugin"`
 	Text   string `json:"text"`
+}
+
+// FloatOver names the tab that a float goes over: by a pane in it, which gets the
+// focus back, else as the one that the session shows. Without both it's the tab of
+// the pane in Hello.Block.
+type FloatOver struct {
+	Block   string `json:"block_id,omitempty"`
+	Session string `json:"session_id,omitempty"`
 }
 
 type LeafOffer struct {

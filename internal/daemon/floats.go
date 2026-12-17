@@ -3,6 +3,7 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -22,11 +23,16 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	viewer "github.com/evgeny-golubev/raptorpack/internal/view"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
+var errNoRex = errors.New("the daemon isn't connected to Rex")
+
 const (
-	viewLabel  = "View: "
-	diffLabel  = "Diff: "
+	viewLabel     = "View: "
+	diffLabel     = "Diff: "
+	settingsLabel = "raptorpack: Settings"
+
 	floatEvery = 2 * time.Second // for a float's end that came without an event
 )
 
@@ -47,11 +53,12 @@ type floats struct {
 
 // float is one that runs `raptorpack <args>`.
 type float struct {
-	pane   string // it goes over this one's tab, and gives it the focus back
-	label  string // starts with viewLabel or diffLabel
-	folder string
-	args   []string
-	patch  string // a file to delete after use, or empty
+	pane    string // it goes over this one's tab, and gives it the focus back
+	session string // without a pane, the session whose shown tab and focused pane it takes
+	label   string // starts with viewLabel or diffLabel, or is settingsLabel
+	folder  string
+	args    []string
+	patch   string // a file to delete after use, or empty
 }
 
 // openFloat is where a float is.
@@ -67,6 +74,34 @@ func newFloats(ctx context.Context, m *model, ui *uiState) (*floats, error) {
 	}, nil
 }
 
+// handle adds the methods that open our own floats.
+func (f *floats) handle(to *server, home string) {
+	for method, p := range map[string]float{
+		wire.MethodSettingsOpen: {label: settingsLabel, args: []string{"pane", "settings"}},
+		wire.MethodLeafInstall:  {label: viewLabel + "Install leaf", args: []string{"view", "--install-leaf"}},
+	} {
+		to.handle(method, func(_ context.Context, hello wire.Hello, params json.RawMessage) (any, *wire.Error) {
+			var over wire.FloatOver
+			broken := len(params) > 0 && json.Unmarshal(params, &over) != nil
+			if over == (wire.FloatOver{}) {
+				over.Block = hello.Block
+			}
+			if broken || over == (wire.FloatOver{}) {
+				return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a pane or a session is needed"}
+			}
+			opened := p
+			opened.pane, opened.session, opened.folder = over.Block, over.Session, home
+			switch err := f.open(opened); {
+			case errors.Is(err, errNoRex):
+				return nil, &wire.Error{Code: wire.CodeNoAgent, Message: err.Error()}
+			case err != nil:
+				return nil, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
+			}
+			return nil, nil
+		})
+	}
+}
+
 // open replaces the float that is over the tab. It waits for Rex.
 func (f *floats) open(p float) error {
 	f.mu.Lock()
@@ -75,16 +110,16 @@ func (f *floats) open(p float) error {
 
 	now := f.model.status().Rex
 	if !now.Connected {
-		return errors.New("the daemon isn't connected to Rex")
+		return errNoRex
 	}
 	if f.opener.rex == nil {
 		f.opener.rex = f.model.connection()
 	}
-	session, shown, err := f.find(p.pane)
+	pane, session, shown, err := f.find(p)
 	if err != nil {
 		return err
 	}
-	tab, _ := paneIn(shown, p.pane)
+	tab, _ := paneIn(shown, pane)
 	for block, old := range f.ours(now.InstanceID) {
 		at, layer := paneIn(shown, block)
 		over := at.WindowID == tab.WindowID && layer == rex.LayerFloating
@@ -111,26 +146,36 @@ func (f *floats) open(p float) error {
 	if p.patch != "" {
 		f.patches[block] = p.patch
 	}
-	f.running.Go(func() { f.watch(openFloat{now.InstanceID, session, block, p.pane}) })
+	f.running.Go(func() { f.watch(openFloat{now.InstanceID, session, block, pane}) })
 	return nil
 }
 
-// find asks Rex itself, since the model may be behind.
-func (f *floats) find(pane string) (session string, shown rex.View, err error) {
+// find gives the pane that the float goes over, and its session. It asks Rex
+// itself, since the model may be behind.
+func (f *floats) find(p float) (pane, session string, shown rex.View, err error) {
 	var list struct {
 		Sessions []rex.Session `json:"sessions"`
 	}
 	if err := f.opener.call(f.ctx, "session.list", nil, &list); err != nil {
-		return "", rex.View{}, err
+		return "", "", rex.View{}, err
 	}
 	for _, s := range list.Sessions {
+		if p.pane == "" && s.SessionID != p.session {
+			continue
+		}
 		var v rex.View
 		err := f.opener.call(f.ctx, "session.view", map[string]any{"session_id": s.SessionID}, &v)
+		pane := p.pane
+		for _, w := range v.Windows {
+			if pane == "" && w.WindowID == v.ActiveWindowID {
+				pane = w.FocusedBlockID
+			}
+		}
 		if _, layer := paneIn(v, pane); err == nil && layer != "" {
-			return s.SessionID, v, nil
+			return pane, s.SessionID, v, nil
 		}
 	}
-	return "", rex.View{}, errors.New("the sidecar's tab wasn't found")
+	return "", "", rex.View{}, errors.New("the tab wasn't found")
 }
 
 // paneIn gives the pane's tab and the kind of its layer, which is empty when the
@@ -154,7 +199,7 @@ func inFront(v rex.View, tab rex.Window) bool {
 func (f *floats) ours(instance string) map[string]uiPane {
 	panes := f.ui.panes(instance)
 	maps.DeleteFunc(panes, func(_ string, p uiPane) bool {
-		return !strings.HasPrefix(p.Label, viewLabel) && !strings.HasPrefix(p.Label, diffLabel)
+		return p.Label != settingsLabel && !strings.HasPrefix(p.Label, viewLabel) && !strings.HasPrefix(p.Label, diffLabel)
 	})
 	return panes
 }
