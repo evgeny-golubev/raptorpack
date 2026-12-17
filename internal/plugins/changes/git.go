@@ -232,7 +232,10 @@ type lookup struct {
 func (l lookup) again(ctx context.Context, at place) lookup {
 	out, err := run(ctx, runLimit, at.folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
 	next := lookup{place: at, at: time.Now(), found: parsePullRequest(out)}
-	if err != nil && !strings.Contains(err.Error(), "no pull requests found") {
+	failed := err != nil && !strings.Contains(err.Error(), "no pull requests found")
+	// gh looks up the branch itself, which may be another one than at.branch by now.
+	branch, err := git(ctx, at.folder, "branch", "--show-current")
+	if failed || err != nil || strings.TrimSpace(branch) != at.branch {
 		next.found, next.retry = l.found, min(max(2*l.retry, prRetry), prEvery)
 	}
 	return next

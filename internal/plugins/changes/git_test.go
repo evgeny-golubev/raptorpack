@@ -287,8 +287,8 @@ func TestParsePullRequest(t *testing.T) {
 }
 
 func TestPullRequestLookup(t *testing.T) {
-	testenv.Isolate(t)
-	folder := t.TempDir()
+	folder := repository(t)
+	do(t, folder, "checkout", "-q", "-b", "x")
 	at := place{folder, "x"}
 	if got := (lookup{}).again(t.Context(), at); got.found != nil || got.due(status{branch: "x", commits: true}) {
 		t.Errorf("without gh: %+v", got)
@@ -320,9 +320,25 @@ func TestPullRequestLookup(t *testing.T) {
 	}
 }
 
+func TestBranchChangesDuringGh(t *testing.T) {
+	folder := repository(t)
+	commit(t, folder)
+	do(t, folder, "branch", "other")
+	at := place{folder, "main"}
+	stub(t, "gh", `git checkout -q other; echo '{"number":12,"baseRefName":"develop","state":"OPEN"}'`)
+	if got := (lookup{}).again(t.Context(), at); got.found != nil || got.retry != prRetry {
+		t.Errorf("the other branch's pull request: %+v", got)
+	}
+	do(t, folder, "checkout", "-q", "main")
+	known := lookup{place: at, found: &pullRequest{5, "main"}}
+	if got := known.again(t.Context(), at); got.found != known.found {
+		t.Errorf("what was known became %+v", got)
+	}
+}
+
 func TestFailedGh(t *testing.T) {
-	testenv.Isolate(t)
-	folder := t.TempDir()
+	folder := repository(t)
+	do(t, folder, "checkout", "-q", "-b", "x")
 	at, x := place{folder, "x"}, status{branch: "x", commits: true}
 	expect := func(what string, l lookup, known bool, wait time.Duration) {
 		t.Helper()
