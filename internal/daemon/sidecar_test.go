@@ -51,7 +51,7 @@ func startSidecars(t *testing.T, s *rextest.Server, p paths.Paths) *sidecarTrial
 		}
 		return "/src/app\n/src/app/.git\n/src/app/.git\nmain\n", nil
 	}}
-	current := &settings{path: p.Settings(), log: log, level: &slog.LevelVar{}}
+	current := &settings{path: p.Settings(), log: log, level: &slog.LevelVar{}, plugins: newPlugins(p, "", log)}
 	side := newSidecars(m, from, current, uiLoad(t, p.UI()), "/bin/raptorpack", "/home/me", make(chan struct{}, 1))
 	side.opener.settle = time.Millisecond
 
@@ -1058,7 +1058,7 @@ func TestWidthChangedDuringAResize(t *testing.T) {
 func TestToggleBeforeRexIsThere(t *testing.T) {
 	p := isolate(t)
 	m := followModel()
-	current := &settings{path: p.Settings(), log: m.log, level: &slog.LevelVar{}}
+	current := &settings{path: p.Settings(), log: m.log, level: &slog.LevelVar{}, plugins: newPlugins(p, "", m.log)}
 	d := newSidecars(m, &sources{}, current, uiLoad(t, p.UI()), "/bin/raptorpack", "/home/me", make(chan struct{}, 1))
 	if _, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: "t"}); failed == nil || failed.Code != wire.CodeNoAgent {
 		t.Errorf("toggle: %v", failed)

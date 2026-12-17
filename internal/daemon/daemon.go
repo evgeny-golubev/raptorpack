@@ -125,7 +125,7 @@ type settings struct {
 	path    string
 	log     *slog.Logger
 	level   *slog.LevelVar
-	plugins *plugins // nil in some tests
+	plugins *plugins
 
 	mu      sync.Mutex
 	loaded  bool
@@ -150,9 +150,7 @@ func (s *settings) load() config.Config {
 	if err == nil || !s.loaded {
 		s.current, s.loaded = next, true
 		s.level.Set(next.Log.Level.Level)
-		if s.plugins != nil {
-			s.plugins.enable(next.Plugins)
-		}
+		s.plugins.enable(next.Plugins)
 	}
 	return s.current
 }
