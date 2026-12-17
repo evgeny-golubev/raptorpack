@@ -129,6 +129,10 @@ func TestLastTurn(t *testing.T) {
 	if got := turnListing(c, s); len(got.groups) != 0 || got.note != "No edits since your last prompt." {
 		t.Errorf("no edits: %+v", got)
 	}
+	c.TurnUnknown = true
+	if got := turnListing(c, s); !strings.Contains(got.note, "isn't known") {
+		t.Errorf("an unknown turn: %+v", got)
+	}
 	if got := turnListing(plugin.Context{}, s); got.note != "No agent is selected." {
 		t.Errorf("no agent: %+v", got)
 	}

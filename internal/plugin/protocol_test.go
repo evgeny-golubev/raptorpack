@@ -34,10 +34,10 @@ func TestMessages(t *testing.T) {
 	}{
 		{Init{1, "claude", 40, 50, "/data"}, `{"type":"init","protocol":1,"theme":"claude","cols":40,"rows":50,"data_dir":"/data"}`},
 		{
-			Context{"claude", "/repo/sub", "/repo", []TurnFile{{"/repo/a", "M", 1, 2, "<a> & b\n", false}, {Path: "/repo/b", Status: "A", Cut: true}}, 5, "s", "w"},
+			Context{"claude", "/repo/sub", "/repo", []TurnFile{{"/repo/a", "M", 1, 2, "<a> & b\n", false}, {Path: "/repo/b", Status: "A", Cut: true}}, 5, "s", "w", true},
 			`{"type":"context","agent":"claude","cwd":"/repo/sub","repo":"/repo","turn_files":[` +
 				`{"path":"/repo/a","status":"M","added":1,"removed":2,"patch":"<a> & b\n"},{"path":"/repo/b","status":"A","added":0,"removed":0,"patch":"","cut":true}],` +
-				`"last_prompt_at":5,"session_id":"s","window_id":"w"}`,
+				`"last_prompt_at":5,"session_id":"s","window_id":"w","turn_unknown":true}`,
 		},
 		{Resize{40, 50}, `{"type":"resize","cols":40,"rows":50}`},
 		{Visible{true}, `{"type":"visible","visible":true}`},

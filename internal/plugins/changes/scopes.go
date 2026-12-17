@@ -136,8 +136,11 @@ func findTarget(ctx context.Context, folder string, s status, pr *pullRequest) (
 
 func turnListing(c plugin.Context, s status) listing {
 	out := listing{note: "No edits since your last prompt."}
-	if c.Agent == "" {
+	switch {
+	case c.Agent == "":
 		out.note = "No agent is selected."
+	case c.TurnUnknown:
+		out.note = "The last turn isn't known: the agent's session wasn't found, or is still being read."
 	}
 	folder := folderOf(c)
 	var rows []row

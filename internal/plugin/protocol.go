@@ -45,6 +45,7 @@ type (
 		LastPromptAt int64      `json:"last_prompt_at"` // seconds since 1970
 		SessionID    string     `json:"session_id"`
 		WindowID     string     `json:"window_id"`
+		TurnUnknown  bool       `json:"turn_unknown,omitempty"` // so TurnFiles says nothing
 	}
 	TurnFile struct {
 		Path    string `json:"path"`

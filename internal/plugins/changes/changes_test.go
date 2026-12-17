@@ -430,6 +430,10 @@ func TestAnotherRepository(t *testing.T) {
 	c.SessionID, c.TurnFiles = "2", []plugin.TurnFile{{Path: folder + "/its.go", Status: "A"}}
 	a.keys("s")
 	a.waitFor("No edits")
+	unknown := at(folder)
+	unknown.TurnUnknown = true
+	a.send(unknown)
+	a.waitFor("The last turn isn't known")
 	a.send(c)
 	a.waitFor("its.go")
 	c.TurnFiles = append(c.TurnFiles[:1:1], plugin.TurnFile{Path: folder + "/more.go", Status: "A"})

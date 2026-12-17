@@ -229,6 +229,8 @@ func (f *follower) context(now time.Time) *plugin.Context {
 		c.Repo = m.git.root
 	}
 	if m.view == nil || m.view.state == nil {
+		// Before its first message a session has no transcript, and no turn either.
+		c.TurnUnknown = m.session == nil || m.session.Transcript != ""
 		return c
 	}
 	state := m.view.state

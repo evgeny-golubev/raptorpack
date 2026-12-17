@@ -230,6 +230,7 @@ in `resize`. `data_dir` exists already.
 | `cwd` | The folder that the agent works in |
 | `repo` | The top folder of its git repository. Empty outside git |
 | `turn_files` | The files that the agent changed in its last turn, or so far in the running one. Always a list |
+| `turn_unknown` | `true` while raptorpack has not found or not read the agent's session, so `turn_files` is empty. Else it isn't there |
 | `last_prompt_at` | When the user last sent a prompt, in seconds since 1970, or 0 |
 | `session_id`, `window_id` | Rex's IDs of the session and the tab |
 

@@ -261,7 +261,7 @@ func TestPluginTalksToThePane(t *testing.T) {
 	data := d.paths.PluginData("echo")
 	want := []string{
 		`{"type":"init","protocol":1,"theme":"claude","cols":40,"rows":50,"data_dir":"` + data + `"}`,
-		`{"type":"context","agent":"claude","cwd":"/src/app","repo":"","turn_files":[],"last_prompt_at":0,"session_id":"session:1","window_id":"t"}`,
+		`{"type":"context","agent":"claude","cwd":"/src/app","repo":"","turn_files":[],"last_prompt_at":0,"session_id":"session:1","window_id":"t","turn_unknown":true}`,
 		`{"type":"resize","cols":40,"rows":50}`,
 		`{"type":"visible","visible":true}`,
 		`{"type":"key","key":"early"}`,
@@ -366,7 +366,7 @@ func TestPluginContext(t *testing.T) {
 
 	d.tab(true, "b", pluginAgent("a", 1), b)
 	d.until("the other agent", func() bool { return d.context("echo").Agent == "codex" })
-	if got := d.context("echo"); got.Cwd != "/tmp/b" || got.Repo != "" || len(got.TurnFiles) != 0 || got.LastPromptAt != 0 {
+	if got := d.context("echo"); got.Cwd != "/tmp/b" || got.Repo != "" || len(got.TurnFiles) != 0 || got.TurnUnknown || got.LastPromptAt != 0 {
 		t.Errorf("the other agent's: %+v", got)
 	}
 }
@@ -393,7 +393,7 @@ func TestPluginWithoutAnAgent(t *testing.T) {
 	d.open()
 	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 40, Rows: 50})
 	d.until("a context", func() bool { return len(d.lines("echo", "context")) > 0 })
-	if got := d.context("echo"); got.WindowID != "t" || got.Agent != "" {
+	if got := d.context("echo"); got.WindowID != "t" || got.Agent != "" || got.TurnUnknown {
 		t.Errorf("got %+v", got)
 	}
 }

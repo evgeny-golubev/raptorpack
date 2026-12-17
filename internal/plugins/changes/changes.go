@@ -177,7 +177,7 @@ func (t *tab) follow(c plugin.Context) {
 	case moved || c.Agent != old.Agent || c.SessionID != old.SessionID:
 		t.empty(t.listing.scope)
 		t.restart()
-	case !reflect.DeepEqual(c.TurnFiles, old.TurnFiles):
+	case c.TurnUnknown != old.TurnUnknown || !reflect.DeepEqual(c.TurnFiles, old.TurnFiles):
 		t.refresh()
 	}
 }
