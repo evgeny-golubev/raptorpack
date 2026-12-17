@@ -1,8 +1,9 @@
 # Hook checks
 
 Run these by hand. They show whether an agent takes a text from raptorpack
-through its hooks. Delivery uses a route only when it passed here. The results
-so far are at the end.
+through its hooks, and for Codex whether `codex queue` wakes it. Delivery uses a
+route only when it passed here. The results so far are at the end, with those of
+real requests.
 
 ## Before you start
 
@@ -30,6 +31,11 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
   install the Rex plugin into `~/.config/rex`. Rex doesn't know the trial's
   `RAPTORPACK_HOME`, so the plugin would start a daemon with your normal state
   folder.
+- **Start Codex only as `codex --no-daemon` in the trial, and never approve a
+  raptorpack command of a plain `codex`.** A plain Codex runs its commands in its
+  shared `codex app-server`, which doesn't have the trial's `RAPTORPACK_HOME`. Such
+  a command starts a daemon with your normal state folder, which works on your real
+  Rex.
 - **Don't install the same agent's hooks in the trial and normally at the same time.**
   Uninstall one before you set up the other. When setup says "If another install of
   raptorpack put this there, uninstall that one first", and one did, answer `n` and do that.
@@ -130,6 +136,11 @@ its next turn ends.
 
 ## Codex
 
+Codex's hooks take no text. They only tell the daemon Codex's session, so that
+`codex queue` can wake it, and `hook-test` refuses Codex. So these checks send a real
+request with `raptorpack ask`, from the second pane, which has to be in Codex's tab.
+`raptorpack who` there shows Codex's name, such as `codex-1`.
+
 First type `/hooks` in Codex and trust the new hooks. Codex skips them until
 then. It stores the trust by the hook's position and its content, so another path
 to the binary needs trusting again.
@@ -137,24 +148,30 @@ to the binary needs trusting again.
 Then run `$SHELL -lc true | wc -c`. It has to print 0. Codex runs hooks in your
 login shell, and a profile that prints something spoils their answer.
 
-- **Busy.** Type "Run `sleep 10` three times, as separate commands." Send a text
-  during the first one. Codex gets it at the next command, and LAST HOOK says
-  `pre-tool` or `post-tool`.
-- **End of a turn.** Type "Count to 200 in words, without commands." Send a text
-  while Codex writes. It goes on with the text after that, and LAST HOOK says `stop`.
-- **Idle.** Send a text while Codex is idle. Nothing happens, which is right: it
-  has no hook for that. Type any prompt. Codex gets the text during that turn or
-  at its end.
+Start Codex as `codex --no-daemon` only, see "Before you start". Its sandbox asks
+before each raptorpack command: allow each one once.
+
+```sh
+raptorpack ask codex-1 'Reply with only this word: pineapple'
+raptorpack wait <request>
+```
+
+- **Passed:** Codex reads the request, answers it with `raptorpack answer`, and
+  `wait` prints the answer with the word.
+- **Before the first prompt.** Start Codex and leave its pane focused. Send a
+  request. Nothing comes, which is right: the daemon doesn't know the session yet.
+  Type any prompt. Afterwards LAST HOOK isn't `-`, and the request arrives once
+  Codex is idle.
+- **Idle.** Send a request while Codex is idle, once with its pane focused and once
+  not. A line arrives as if you had typed it.
+- **Busy.** Type "Run `sleep 10` three times, as separate commands." Send a request
+  during the first one. It arrives after the turn.
 - **Subagent.** Type "Start one subagent that runs `sleep 10` three times, as
-  separate commands, and wait for it." Send a text meanwhile. The main agent
-  answers it, and not the subagent.
-- **Daemon restart while idle.** Restart the daemon, send a text, then type any
-  prompt. Codex gets the text.
-- **With and without `--no-daemon`.** Do all the checks once with
-  `codex --no-daemon` and once with plain `codex`. On 2026-12-15, Codex 0.177.4
-  had a shared `codex app-server` outside every pane. Hooks that it runs don't
-  belong to the pane's Codex, and may not have `RAPTORPACK_HOME`. LAST HOOK then
-  stays `-`, or no text comes.
+  separate commands, and wait for it." After the turn, send a request. The main
+  agent gets it.
+- **Daemon restart while idle.** Restart the daemon, then send a request with
+  Codex's pane not focused. It arrives as a typed line.
+- **After `/new`.** Type `/new`, then send a request. It arrives in the new session.
 
 ## Antigravity (agy)
 
@@ -213,7 +230,8 @@ each time a turn ends.
 
 ## Cursor
 
-Cursor has no hooks of ours, so there is nothing to check here.
+Cursor has no hooks of ours, so there is nothing to check here. It gets a request
+as a typed line, see the results.
 
 ## Undo
 
@@ -256,16 +274,12 @@ normal raptorpack, and then uninstall as above. That takes our hooks out too, bu
 | Claude Code | 10 quick wake-ups | 2.1.348 | 2026-12-16 | passed, 10 of 10 |
 | Claude Code | `/restart` | 2.1.348 | 2026-12-16 | passed |
 | Claude Code | An idle hour | 2.1.348 | 2026-12-16 | passed |
-| Codex with `--no-daemon` | Busy | 0.178.0 | 2026-12-16 | passed with the new wording |
-| Codex with `--no-daemon` | End of a turn | 0.178.0 | 2026-12-16 | arrives once, Codex doesn't follow it |
-| Codex with `--no-daemon` | Idle | 0.178.0 | 2026-12-16 | waits, then arrives once with the next prompt, not followed with the old wording |
-| Codex with `--no-daemon` | Subagent | 0.178.0 | 2026-12-16 | arrives once, only in the main agent, not followed with the old wording |
-| Codex with `--no-daemon` | Daemon restart while idle | 0.178.0 | 2026-12-16 | arrives once with the next prompt, not followed with the old wording |
-| Codex | Busy | 0.178.0 | 2026-12-16 | failed: no hook reaches the daemon |
-| Codex | End of a turn | | | not checked |
-| Codex | Idle | | | not checked |
-| Codex | Subagent | | | not checked |
-| Codex | Daemon restart while idle | | | not checked |
+| Codex with `--no-daemon` | Before the first prompt | | 2026-12-17 | with its pane focused nothing came until the first prompt, then it arrived through `codex queue`. Whether Codex answered wasn't noted |
+| Codex with `--no-daemon` | Idle | | 2026-12-17 | arrives through `codex queue`, also while focused. Whether Codex answered wasn't noted |
+| Codex with `--no-daemon` | Busy | | | not checked |
+| Codex with `--no-daemon` | Subagent | | | not checked |
+| Codex with `--no-daemon` | Daemon restart while idle | | | not checked |
+| Codex with `--no-daemon` | After `/new` | | 2026-12-17 | the request showed in the Codex on screen, and wasn't answered before the test ended |
 | agy | Without a text | 1.5.32 | 2026-12-16 | passed |
 | agy | Main conversation | 1.5.32 | 2026-12-16 | passed |
 | agy | Busy | 1.5.32 | 2026-12-16 | passed, but agy answered twice |
@@ -286,14 +300,43 @@ normal raptorpack, and then uninstall as above. That takes our hooks out too, bu
 
 ### Codex 0.178.0
 
-- **During a turn, Codex follows a text, with the new wording below.** At the end of a
-  turn it gets the text but asks the user to send it directly, also in a fresh session.
+These were checks of the hooks' texts with `hook-test`, before Codex's hooks took
+none.
+
+- **During a turn, Codex followed a text, with the new wording below.** At the end of a
+  turn it got the text but asked the user to send it directly, also in a fresh
+  session. So its hooks now carry no text.
 - **Plain `codex` runs commands and hooks in the shared `codex app-server`,** so LAST
   HOOK stays `-` and no text comes.
 - **`codex queue --thread <id> --message <text>` wakes an idle Codex,** both with
   `--no-daemon` and without. Codex takes that text as the user's own.
   A queued line that says to read a file with a request and act on it worked 2 of 2
   times. A line that only says to read it isn't enough.
+
+### Requests with `raptorpack ask`
+
+Real requests between agents in one tab, on 2026-12-17, with test builds and not in
+the trial above, and without noting the agents' versions. Rex.app's window wasn't
+looked at. Codex, agy and Cursor asked before each raptorpack command, and each was
+allowed once.
+
+| Asker and asked | Way | Result |
+| --- | --- | --- |
+| Pi asks an idle Claude | waiter | answered, the first time in 3.8 seconds |
+| Claude asks an idle agy | typed line | answered |
+| Claude asks an idle `codex --no-daemon` | typed line, before `codex queue` was used | answered |
+| Claude asks Pi | | Pi held it with `hold`. CHAT, `?1` in MEMBERS and the request in OPEN showed it |
+| An asked agent waits for the user's approval | | `wait` ended with exit 3, and the asker said why |
+| Hub partners Pi and Claude, asked together | | both answered. Pi answered its first task with `answer` |
+| A Hub partner Codex | | answered |
+| A Hub partner Cursor, while its first turn waits for an approval | | nothing typed, which is right |
+| A new Cursor, idle | typed line | arrived |
+| A plain `codex`, idle | typed line | arrived, and Codex acted on it. Its commands went to a daemon with the normal folders, see "Before you start" |
+| The user answers and cancels held requests in a sidecar that the daemon opened | | saved, and shown as `you` |
+
+Not tried yet: OpenCode; a request to a busy Claude, Pi or agy through its hooks; a plain
+Codex that answers as an `unknown` caller; asking an agent of another tab; whether
+the typed line waits while the pane has the focus.
 
 ### agy 1.5.32
 

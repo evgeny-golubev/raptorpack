@@ -38,10 +38,12 @@ One binary, `raptorpack`:
 | `help`, `version` | The list of commands, and the version |
 | `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents |
 | `install-leaf [--session <id>] [--block <id>]` | Internal: opens `view --install-leaf` in a float, for the Rex plugin |
-| `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks |
+| `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks, but not Codex's |
 
 Commands that report something print text, or JSON with `--json`; `sidecar` prints
-one word. A command that fails exits 1, and one with wrong arguments 2. `status`
+one word. A command that fails exits 1, and one with wrong arguments 2. `ask --wait`,
+`wait`, `hub run` and `hub read` also exit 3 when what they wait for can't go on by
+itself, and 4 when the time of `--wait` is up, see Conversation and Hub. `status`
 exits 1 without a daemon, and `doctor` when something is broken. `hook` has its own
 rules, see Delivery, and `statusline` always exits 0.
 
@@ -54,7 +56,11 @@ gives them a short `PATH`, so the marked block in `init.lua` passes the binary's
 full path: `require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack" }`.
 It is the path that `setup` was called by, with links kept, so Homebrew's stays
 right after an update. The palette has Toggle Sidecar, Sidecar Auto-Show, Settings,
-Install leaf and Doctor.
+Install leaf, Doctor, and Hub Run Agent, Hub Send Message, Hub Show Agent, Hub Stop
+Agent, Hub Dock Agent and Hub Float Agent. Hub Run Agent passes its session and pane as
+`--session` and `--parent`, and Hub Show Agent its session when it has no run. The
+others that need a run take its ID, and without one pick one of the session's open
+runs with `rex.ui.pick`.
 
 Every load of Rex's config runs `raptorpack daemon` with `rex.exec.start`,
 detached. When a daemon runs already, the new one exits 0. When the binary can't
@@ -116,8 +122,9 @@ the standard `flag` package.
 | Installed items and their checksums | `~/.local/state/raptorpack/installed.json` |
 | Daemon socket and lock | `~/.local/state/raptorpack/daemon.sock`, `daemon.lock` |
 | Log, and the one before it | `~/.local/state/raptorpack/raptorpack.log`, `raptorpack.log.old`, together under 5 MB |
-| Database | `~/.local/state/raptorpack/raptorpack.db` |
-| Hub answers | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit` |
+| Database: conversations and Hub runs | `~/.local/state/raptorpack/raptorpack.db`, with its `-wal` and `-shm` files |
+| A Hub run's answer, errors and end, see Hub | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit`, and `.<id>.exit.tmp` while the end is written |
+| A post or request that a float shows | `raptorpack-*.txt` in the temporary folder, deleted with the float, but left by a daemon that was killed |
 | Folds, our open panes, sidecars the user closed, and whether to offer leaf | `~/.local/state/raptorpack/ui.json` |
 | Saved status line input | Where 1.x has it, since the crab pond reads it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
 | OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
@@ -131,7 +138,8 @@ files follow `$HOME` or the agent's own variable. A `RAPTORPACK_HOME` exported i
 a shell doesn't reach the Rex plugin, so the daemon that the plugin starts uses
 the normal folders.
 
-The state folder is 0700. The socket, the lock, `installed.json`, `ui.json` and the
+The state folder and `hub/` are 0700. The socket, the lock, `installed.json`,
+`ui.json`, the database with its `-wal` and `-shm` files, a Hub run's files and the
 copied messages are 0600, as is a log that the daemon creates. The daemon doesn't
 start when its state folder is a link or belongs to another user.
 
@@ -228,6 +236,10 @@ prints what Rex does:
   takes one of those as its `anchor_id`.
 - `block.close` closes one pane, and also ends one that Rex keeps for an undo.
 - A pane whose client has lost its connection can be disowned and sized like ours.
+- What Rex.app does for Hub: `client.list` with `kinds` `app`, a tab marked unread
+  and the way back after `hub stop`, evening out a docked run, and the pickers of
+  the palette actions. The Hub calls to the server itself were tried live, but
+  without Rex.app connected.
 
 Only `internal/rex` knows this protocol, since a Rex update may change it. If one
 breaks it, the same `rex.API` can be implemented over `rex api call` and
@@ -253,7 +265,9 @@ files decide; unknown never counts as idle.
 `codex`, `agy`, `pi`, `opencode` or `.opencode`, `cursor-agent` or `agent`. The
 pane's foreground program is looked at first, then the programs it runs under,
 nearest first. In a pane labelled `Hub: …` the direct children of the foreground
-program count too, but nothing below them. An agent process is its kind, PID and
+program count too. Rex starts that pane's program under `login`, which stays in
+the foreground, so then the children of its child count, and nothing below them.
+Rex can't tell such an agent's folder, so `lsof` does. An agent process is its kind, PID and
 start time, which comes from `ps`, so a reused PID isn't the same agent. A shell or
 a launcher (Cursor, Pi) can become the agent under the same PID without a
 `process_changed`. So a new pane without an agent, and one whose process changed,
@@ -279,14 +293,16 @@ rex-resume's `is_helper`.
 it disowns exactly the new block, starts our own programs by the running binary's
 full path, and passes `RAPTORPACK_HOME` on when it's set, since Rex starts the
 pane and the daemon's environment doesn't reach it. Hub agents start through the
-user's login shell, which knows their `PATH`. The daemon adds `/opt/homebrew/bin`,
+user's login shell, which knows their `PATH`: `$SHELL -l -c 'exec …'`, with
+`/bin/zsh` when `$SHELL` isn't zsh, bash, fish, sh, ksh or dash. fish wasn't tried.
+The daemon adds `/opt/homebrew/bin`,
 `/usr/local/bin`, `~/.local/bin` and `~/.cargo/bin` to its own `PATH`, for `git`,
 `gh`, viewers and plugins.
 
 **Whose pane.** Opened panes are recorded with Rex's `instance_id` in `ui.json`,
 so a restarted daemon knows its own, also beside 1.x, which uses the same labels.
 A `raptorpack pane` that someone started by hand works too: its tab is found from
-the block in its hello.
+the block in its hello. But it doesn't speak for the user, see Conversation.
 
 ## Daemon and clients
 
@@ -300,12 +316,13 @@ Fields are only ever added, and unknown ones are ignored.
 | Method | Params | Result |
 | --- | --- | --- |
 | `subscribe` | `event` | None. The event's lines follow, without the state so far |
-| `status` | | `version`, `rex`, `agents` |
+| `status` | `own_states`: also read the agents' own files for the states that Rex doesn't know | `version`, `rex`, `agents` |
 | `stop` | | None. Never changes, since a daemon of another version has to know it |
 | `hook_claim` | `agent`, `pid`, `started`, `event` | `claim` and `text`, or neither when nothing waits or a `hook_wait` of the same process is open |
 | `hook_wait` | The same | The same, once a text comes; `replaced` when a newer wait took its place |
 | `hook_confirm` | `claim` | None |
-| `hook_test` | `block`, `text` | None |
+| `hook_session` | As `hook_claim`, and `session_id` | None. For Codex, whose hooks take no text: the session that `codex queue` can wake |
+| `hook_test` | `block`, `text` | None. Fails for Codex |
 | `sidecar_toggle` | `tab_id`, `block_id` or `session_id`, and `started` | `shown` |
 | `sidecar_auto_show` | `on`, or nothing to only ask | `on` |
 | `session_follow` | | `folded`: the names of the folded boxes, and `plugins` as in `plugin_tabs`. From then on this client gets `session_snapshot`, `session_hidden` and the plugins' events |
@@ -317,12 +334,29 @@ Fields are only ever added, and unknown ones are ignored.
 | `settings_open`, `leaf_install` | `block_id`, else `session_id`, else the hello's `block` | None. Opens the settings, or the question about leaf, in a float over that tab |
 | `leaf_offer` | | `ask`: whether this float may offer leaf. It then counts as asked in its tab |
 | `leaf_never` | `on` | None. Saved: whether leaf is never offered again |
+| `talk_ask` | `agents`, such as `"codex-1, backend/agy-1"`, `text`, and `thread` or none for a new one | `thread`, `post`, and `requests`, one for each agent asked |
+| `talk_say` | `text`, `thread` | `thread`, `post` |
+| `talk_answer`, `talk_hold` | `request`, `text` | `thread`, `post` |
+| `talk_cancel` | `request` | None |
+| `talk_read` | `thread` or `request` or neither, `since`, `json` | `text` to print as it is, or `threads` with `json` |
+| `talk_wait` | `requests` or `thread`, `seconds` or none for no limit, `json` | `ended`: `answered`, `stopped` or `time_up`, the `requests`, and the answers and notes as in `talk_read` |
+| `talk_who` | | `you`, `tab`, and `members` with their open requests |
+| `held_answer`, `held_cancel` | As `talk_answer` and `talk_cancel` | The same. Fail when the request isn't held, and for every caller but the program of a sidecar that the daemon opened |
+| `view_open` | `post` or `request` of the tab, or `run` | None. Opens it in a float over the tab of the hello's `block` |
+| `hub_start` | `agent`, `mode`, `task`, `model`, `args`, `readonly`, `cwd`, `timeout`, `announce`, `parent`, `session` | The run, and `note` when its task isn't in the conversation |
+| `hub_read` | `id`, `lines` | The run and its `output` |
+| `hub_status` | `id`, else `parent`, else `session` | `runs`, the oldest first |
+| `hub_send` | `id`, `message` | The run and `sent` |
+| `hub_toggle` | `id`, or `session` for its newest open run, and `open` | The run |
+| `hub_dock` | `id`, `side`, `ratio` | The run and `anchor_block_id` |
+| `hub_float`, `hub_stop` | `id` | The run |
 
-`hook_claim` and `hook_wait` are about the pane in the hello's `block`.
-`hook_confirm` needs no block, so another process can confirm. `session_follow`,
-`session_pin` and the `plugin_…` methods are about the hello's `block` and this
-connection, and `session_follow` comes first. `leaf_offer` is about the float in the
-hello's `block`.
+`hook_claim`, `hook_wait` and `hook_session` are about the pane in the hello's
+`block`. `hook_confirm` needs no block, so another process can confirm.
+`session_follow`, `session_pin` and the `plugin_…` methods are about the hello's
+`block` and this connection, and `session_follow` comes first. `leaf_offer` is about
+the float in the hello's `block`. The `talk_…`, `held_…` and `hub_…` methods also
+take `tab`, and find out who calls themselves, see Conversation.
 
 `sidecar_toggle` takes the tab by its ID, else by a pane in it, else the one that
 the session shows. `started` says that the caller started the daemon for this: a
@@ -347,18 +381,27 @@ hook call or a pane's title alone doesn't send one. For the folds, subscribe bef
 
 Error codes are `unknown_method`, `bad_params`, `bad_result`, `stopping`, `failed`,
 whose message says why, and `no_agent`, which also comes while the daemon isn't
-connected to Rex.
+connected to Rex. After `stopping` a `talk_…` call has saved nothing, but a
+`hub_…` call may be half done. A command then doesn't try again, and says what to
+look at first, as it does when the connection was lost during a change.
 
 - The client compares the versions, and fails when they differ. `status`, `doctor`,
   `daemon stop` and `daemon --replace` send an empty version and accept any daemon.
 - The daemon never waits for a client: one with 64 unread lines is dropped.
 - Commands that need the daemon start it when it isn't running: `pane`,
   `dashboard`, `sidecar`, `settings`, `install-leaf`, `plugin call`, the conversation
-  and `hub` commands. The other `plugin` commands only change files, and `view` and
-  `diff` work without a daemon.
+  and `hub` commands. The other `plugin` commands only change files, and `view`,
+  `diff` and `hub-exec` work without a daemon. `wait`, `ask --wait` and
+  `hub read --wait` start one only for their first call. When the daemon goes away
+  later, they wait up to 10 seconds for it to come back, and then fail.
   `status`, `hook`, `hook-test`, `statusline`, `doctor`, `setup`, `update`,
   `uninstall`, `daemon stop`, `help` and `version` never do, and neither does a
   pane that is open already.
+- The sandboxes of Codex and agy don't let a command reach the daemon's socket.
+  A command there fails with "Run the same command again outside the sandbox", and
+  `doctor` says the same, so the agent asks the user before each raptorpack command.
+  Both agents can allow a command for good, which wasn't tried. `setup` writes no
+  such rule.
 - A lock on `daemon.lock` keeps it to one; a second `daemon` exits 0.
   `daemon --replace` asks the old one to stop, then takes over. `daemon stop`
   waits until it has ended, and also succeeds when none runs. Both give up after
@@ -379,9 +422,12 @@ connected to Rex.
 | The session of each agent in the tab, and the selected one's branch and plan | Every 2 s. An adapter may keep what it read for up to 5 s, and Codex's usage limits for 30 s |
 | `ps`, for the selected agent's background tasks | Every 2 s while one is open, shared by all sidecars |
 | The selected agent's subagents | Every 2 s while it or one of them works or its transcript grows, else every 10 s |
+| The tab's conversation and the Hub runs of its agents | After each change of them or of an agent, at most once a second |
+| Where the panes of those runs are | Every 2 s, since moving a float sends no event |
 | The tabs of each session that has an agent, for opening and closing sidecars | Every 2 s, and after each change in Rex except a pane's title |
+| Whether a Hub run has ended | At the start, after each change of the runs or of Rex, and every 2 s while a run is open or ended in the last minute |
 
-All but the last is only read while the pane's tab is shown. The active tab of
+All but the last two are only read while the pane's tab is shown. The active tab of
 every Rex session counts as shown, also of one that you don't look at.
 
 **Limits of what it reads:**
@@ -425,8 +471,9 @@ Session.
 - Only panes that `ui.json` lists for the running Rex Server are closed or resized.
   Other `Sidecar: …` panes, such as those of 1.x, are left alone.
 - A restart of Rex Server brings sidecars and our floats back as plain shells with the
-  same block IDs. The daemon closes those that are idle login shells, and opens new
-  sidecars as usual, but no floats. It waits up to 20 seconds for Rex to bring them
+  same block IDs, and so does a Hub run's float. The daemon closes those that are
+  idle login shells, and opens new sidecars as usual. Of the floats it opens only
+  partners again, see Hub. It waits up to 20 seconds for Rex to bring them
   back and start their shells. One that runs something else is in use and stays. Which
   sidecars the user had closed is forgotten.
 
@@ -446,17 +493,44 @@ the daemon takes it over when it reads the file again. The screen reads the file
 second and before each change. While `config.toml` is broken it shows the error and
 changes nothing. A plugin that can't be loaded can't be turned on.
 
-**Floats.** Files, diffs and the settings open in a float over the sidecar's tab, with one
+**Floats.** Files, diffs, posts, a Hub run's saved answer and the settings open in a
+float over the sidecar's tab, with one
 per tab: a new one replaces the one before. When it closes, the pane that it was opened
 for gets the focus back, if its tab is still in front. That is the sidecar, or for the
 palette and the commands the named pane. With only a session it is the pane that had the
 focus. Floats outlast their sidecar and the daemon. Only those in `ui.json` are closed,
 so the floats of 1.x stay.
 
+**Conversation and Hub.** These boxes show the tab's conversation and Hub runs. A
+click on a button never asks first, also not `[Stop]`.
+
+- MEMBERS has the agents of the tab with their names, such as `claude-1`, and `?2`
+  for two open requests to one. It shows only with two agents or more. `⇄` marks a
+  Hub agent, `∞` a partner, and `⧉` a docked run. Under the selected member's row are
+  the buttons of the run in its pane.
+- CHAT shows the newest lines of the tab's threads, 3 to 8 of them, and how many
+  came before: each post, and under a question what was said about each request. A request without an answer shows its
+  state, or `away` while its agent isn't running. A click opens the whole post in a
+  float. A thread of another tab that asks an agent here isn't in CHAT. Its request
+  shows only as `?1` and, when held, in OPEN.
+- AGENTS has, beside the selected agent's own subagents, the interactive and oneshot
+  runs that it opened. `↗` marks one, `⇄` an interactive one, and `⧉` a docked one.
+  The mark is `●` while it runs, `?` while it waits for the user, `✓` when done, `✗`
+  when failed or out of time, and `■` when stopped. A click opens its detail: state,
+  place, `[Open]` and `[Stop]` while its pane is open, `[Dock]` or `[Float]` while
+  an interactive run or a partner runs there, and `[View output]` for a saved answer. A snapshot has at most 20
+  runs, and the start of the output only for the latest 5 that ended of each agent.
+  Partners are only in MEMBERS.
+- OPEN has up to 10 held requests. A click opens an input with the question above
+  it: Enter answers, `✗ Cancel the request` cancels, and Esc closes it. The answer
+  is the user's, see Conversation.
+
 **Masking.** Credentials are shown as `•••` in commands and their descriptions and
-errors, tests, searches, URLs, permission checks and the questions in OPEN. Not
-masked are prompts, subagents' descriptions and replies, session titles, the texts
-of plans and tasks, and most file paths.
+errors, tests, searches, URLs, permission checks, the questions in OPEN, CHAT, held
+requests, posts opened in a float, and the tasks, outputs and errors of Hub runs.
+Not masked are prompts, the agent's own subagents' descriptions and replies, session
+titles, the texts of plans and tasks, a Hub pane's label, an answer opened with
+`[View output]`, what the commands print, and most file paths.
 
 Masking goes by names and shapes, so it misses a secret that has neither:
 
@@ -520,36 +594,87 @@ A conversation is a thread, and a question inside it is tracked.
   `ask` and `say` start a new one, or go on in one with `--thread t7`.
 - `say "…"` adds a note and wakes nobody.
 - `ask codex-1,agy-1 "…" [--wait 60]` adds one post that everyone can read, and
-  one tracked request per agent asked.
+  one tracked request per agent asked. With a name that it doesn't know it asks
+  nobody, and lists the names there are.
 - `answer 42 "…"` answers request 42 in the same thread. `hold 42 "why"` parks
-  it until the user decides.
+  it until the user decides. `cancel 42` takes it back.
 - `ask backend/codex-1 "…"` asks an agent in the tab named `backend`. That agent
   can read that thread only.
+- `read` prints the tab's 10 newest threads, `--thread t7` one thread, and
+  `--request 42` one request with what was said about it. `--since 9` leaves out
+  the posts up to 9. `who` lists the tab's agents, their states and the open
+  requests to them, and `who --tab backend` those of another tab.
 - A single question is a thread with one ask. A council is a thread with one ask
   per round.
 
-- `wait 42` or `wait t7`, like `ask --wait`, returns when every asked agent has
-  answered, and early when one is blocked, held or closed, with each one's state.
-- Nobody is woken by an answer. The asker waits or reads. When a request expires
-  or its agent closes, the thread gets a note that says so.
+- `wait 42 43` or `wait t7`, like `ask --wait`, returns when every asked agent has
+  answered, and early when one is blocked, held or closed, or when a request ends
+  without an answer during the wait. It prints each one's state and the answers.
+  `--wait` sets a limit in seconds. It exits 0 when all have answered, 3 when it
+  ended early and 4 when the time is up, and the requests stay open. A wait for a
+  thread is for its last ask, or the caller's own last one there, and for all its
+  open requests, but never for those to the caller.
+- Nobody is woken by an answer, also not by the user's. The asker waits or reads.
+  When a request expires or fails, or its agent closes, raptorpack adds a note to
+  the thread that says so.
 
-**Who speaks.** An agent is known by the pane it calls from. Only what the user
-does in a raptorpack pane counts as the user. Everything else, such as a command
-in a plain shell or without `$REX_BLOCK`, is `unknown` and framed like an agent,
-or an agent could speak as the user by clearing a variable. It still has a tab:
-its pane's, or `--tab`.
+**Who speaks.** The daemon looks at the process at the other end of the socket,
+which a caller can't change as it can the hello.
 
-A request is `pending`, `delivered`, `answered`, `held`, `failed`, `expired` or
-`cancelled`. Open ones expire after 24 hours, and the asker is told. Names such
-as `claude-1` are numbered per tab and never given out again there.
+- An agent is the one in the pane that `$REX_BLOCK` names, and only when the
+  caller runs under that same agent process. It can name only its own tab, except
+  for `who`.
+- The user is only the program of a sidecar that the daemon opened. Not covered:
+  an agent that types into that sidecar with Rex, or edits `ui.json`.
+- Everything else is `unknown` and framed like an agent, or an agent could speak as
+  the user by clearing a variable: a command in a plain shell or without
+  `$REX_BLOCK`, a `pane session` started by hand, and a plain `codex`, which runs
+  its commands outside its pane. It still has a tab: its pane's, or `--tab`.
+
+An asked agent can be `unknown`, such as a plain Codex. So an unknown caller may
+read every thread by its number, answer or hold every open request, and cancel
+those that unknown callers made. A known agent answers or holds only the requests
+to it, held ones too, and cancels only its own. The user answers or cancels held
+requests in OPEN, and nobody else can do that as the user.
+
+**Requests** expire 24 hours after the ask, also held ones, and the asker is told.
+
+| State | Means |
+| --- | --- |
+| `pending` | Its agent doesn't have it yet |
+| `delivered` | A hook passed it on, `codex queue` took its line, or the typed line got its Enter. It's never given again, also not to the agent's next process |
+| `held` | The agent left it to the user |
+| `answered` | It has its one answer. A later one is refused |
+| `failed` | Its Hub agent won't come back |
+| `expired` | Nobody answered it in time |
+| `cancelled` | The asker or the user took it back |
+
+A request to an agent that isn't running waits for that name until it expires.
+
+**Names** such as `claude-1` are numbered per tab and kind, and never given out
+again there. An agent that ends keeps its name for the next one of its kind in that
+pane. After a restart of Rex a tab is found again by its panes, folders and label,
+and an agent gets its old name by its pane, else by its kind and folder, else by its
+kind. A pane that moved to another tab gets a new name there, and the requests to
+the old name stay with that. A Hub agent gets its name before its pane opens. A tab
+is called by its label, or by `session/tab` when another tab has the same label.
 
 Limits: 3 hops (an ask by an agent that has a delivered, open request counts one
-hop more than that request), 30 new requests a minute
-per sender, 20 open requests per sender, 30 wake-ups an hour per agent, 200,000
-bytes per post. Over the wake-up limit nothing is lost: the request waits.
+hop more than that request, and one by an unknown caller one more than the highest
+of its tab), 30 new requests a minute and 20 open ones per agent, and per tab for
+the user and unknown callers, 30 wake-ups an hour per agent, 200,000 bytes per post.
+Over the wake-up limit nothing is lost: the request waits. A thread is deleted when
+it has had no open request and no change for 30 days.
 
-Text from another agent is always framed as such, in hooks and in what `read` and
-`wait` print: a request to act on, not from the user, and never the user's approval.
+Text from another agent is framed as such, in hooks and in what `read`, `wait` and
+`hub read` print: a request to act on, not from the user, and never the user's
+approval. Each text is indented under a line of ours that says who wrote it, between
+two lines with a random marker. `--json` is the exception, for a program: `read`
+and `wait` give the posts as they are, with the writer in `from.author` (`agent`,
+`user`, `unknown` or `raptorpack`) and `from.name`, and `hub read` gives the agent's
+`output` as it is. `hub status` prints a line that what follows can be other agents'
+words when it shows a task or an agent's message, and with `--json` gives them as
+they are.
 
 ## Delivery
 
@@ -557,26 +682,48 @@ Only asked agents are woken. For each request the daemon uses the first way that
 works:
 
 1. **A hook or plugin,** where the live check in `hook-checks.md` passed for that
-   agent and that route (idle or busy).
-2. **`codex queue`,** for an idle Codex whose session ID its hooks have told us. It
-   carries only the doorbell line, since Codex takes it as the user's own words. The
-   line says to read the request and act on it; reading alone isn't enough.
-3. **The doorbell:** one typed line and Enter, into a pane that is idle,
-   unfocused, and neither blocked nor in error, at most one every 10 seconds.
-   This works for all six agents and is the baseline.
-4. Else the request waits.
+   agent and that route (idle or busy). The routes are in
+   `internal/deliver/routes.go`. An agent with a hook route gets each of its
+   requests offered to its hooks. With an idle hook route, as for Claude and Pi, the
+   typed line waits 10 seconds for them.
+2. **`codex queue --thread <session> --message <line>`,** for an idle Codex whose
+   session ID its hooks have told, also while its pane has the focus. It carries
+   only the doorbell's line, since Codex takes it as the user's own words. The line
+   says to read the request and act on it; reading alone isn't enough. When the
+   command fails or takes over 5 seconds, that request is typed for that Codex
+   instead. After a timeout Codex can then have it twice.
+3. **The doorbell:** one typed line and Enter. This works for all six agents and is
+   the baseline.
+4. Else the request waits, also while an agent without a busy route works.
+
+The doorbell's line has the asker's name, the number and the command that reads the
+request, and at most 300 characters. It has nothing that another agent wrote, also
+not a tab's label: an agent of another tab is "claude-1 of another tab". The daemon
+types it only while Rex is connected, into a pane that is
+
+- idle by Rex, or by the agent's own files while Rex doesn't know, and whose agent
+  doesn't ask the user something by its files either
+- not the focused pane of the shown tab
+- running the asked agent process itself in the foreground, so not while it runs an
+  editor or another program
+- free: no other line or `hub send` is just being typed there, and none was typed
+  in the last 10 seconds
+
+Rex is asked again right before the paste and before Enter. The two steps are saved
+one after the other, with Enter 0.5 seconds after the paste. A request that was
+cancelled in between still gets its Enter, since its line is in the pane. Not
+covered: a draft that the user left in an unfocused pane goes out with the line,
+and when Rex's answer to the paste is lost, the line can be pasted twice.
 
 | Agent | Busy | Idle |
 | --- | --- | --- |
-| Claude Code | `PostToolUse` prints `hookSpecificOutput.additionalContext` | A `SessionStart` and `Stop` hook with `asyncRewake` waits, then exits 2 with the text on stderr |
-| Codex | `SessionStart`, `PreToolUse` and `PostToolUse` print `hookSpecificOutput.additionalContext` as JSON; plain text is ignored there. From stage 4 Codex's hooks only tell the session ID | `Stop` prints `{"decision":"block","reason":…}` for text that came in during the turn. Later: `codex queue` with `--no-daemon`, else doorbell |
-| agy | `PreInvocation` prints `{"injectSteps":[{"systemMessage":{"systemMessage":…}}]}` | `Stop` prints `{"decision":"continue","reason":…}`. Later: doorbell |
-| OpenCode 1 | — | A plugin calls `client.session.promptAsync` on `session.idle`. Later: doorbell |
-| OpenCode 2 | — | Doorbell: it runs no version 1 plugins, and its own run in one server outside the panes |
-| Pi | The extension calls `pi.sendUserMessage(text, { deliverAs: "steer" })` | The same call; Pi ignores `deliverAs` then |
-| Cursor | — | Doorbell |
-
-A row that hasn't passed in `hook-checks.md` isn't checked live.
+| Claude Code | `PostToolUse` prints `hookSpecificOutput.additionalContext` | A `SessionStart` and `Stop` hook with `asyncRewake` waits, then exits 2 with the text on stderr. Else the doorbell |
+| Codex | Waits. Its hooks take no text: `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` only tell the session ID | `codex queue`, else the doorbell |
+| agy | `PreInvocation` prints `{"injectSteps":[{"systemMessage":{"systemMessage":…}}]}`, and `Stop` prints `{"decision":"continue","reason":…}` for a text that came in during the turn | Doorbell |
+| OpenCode 1 | Waits | Doorbell. The plugin calls `client.session.promptAsync` on `session.idle`, but only for `hook-test`, since its check didn't run |
+| OpenCode 2 | Waits | Doorbell: it runs no version 1 plugins, and its own run in one server outside the panes |
+| Pi | The extension calls `pi.sendUserMessage(text, { deliverAs: "steer" })` | The same call; Pi ignores `deliverAs` then. Else the doorbell |
+| Cursor | Waits | Doorbell |
 
 `hookSpecificOutput` also has the event's name as `hookEventName`. Without a text
 a hook prints nothing. The names of the events in `raptorpack hook <agent> <event>`:
@@ -599,14 +746,20 @@ a hook prints nothing. The names of the events in `raptorpack hook <agent> <even
   compacts, for at most 120 seconds.
 - **OpenCode 1:** only a session without a parent is asked for. The text goes in
   with the agent and model of the user's last message.
+- **Codex:** the daemon keeps the last session ID of each Codex process in memory.
+  So a new Codex, and every Codex after a daemon restart, gets the typed line until
+  its next hook call, which comes with its next prompt. While its pane has the
+  focus, such a Codex gets nothing until then.
 
 Known limits: `asyncRewake` needs Claude Code 2.1.69. agent-hub saw Claude stop
 waking after 8 such exits in a row, and `/restart` leave a waiter that nobody reads;
-neither happened with Claude Code 2.1.348. Codex 0.178.0 doesn't
-follow a text at the end of a turn, see `hook-checks.md`. Codex hooks must be trusted in `/hooks`.
-Codex may run hooks from its shared `codex app-server`, outside every pane; those
-find no pane and deliver nothing, so the live check decides between hooks and
-doorbell. OpenCode isn't installed on the development Mac.
+neither happened with Claude Code 2.1.348. Codex 0.178.0 doesn't follow a text at
+the end of a turn, see `hook-checks.md`, so its hooks carry none. Codex hooks must be
+trusted in `/hooks`. A plain `codex` runs its hooks and commands in its shared
+`codex app-server`, outside every pane and with that server's environment. Its hooks
+find no pane, so it only gets the typed line, and its commands are `unknown`
+callers. Once Codex's hooks are installed, `doctor` recommends `codex --no-daemon`.
+OpenCode isn't installed on the development Mac.
 
 **Once, and what that means.** A text belongs to an agent process (block ID, PID
 and start time), not just a pane, so a new agent in the same pane doesn't get
@@ -615,15 +768,15 @@ Pi and OpenCode the plugin file confirms, once its host took the text. Without a
 confirmation within 10 seconds, the claim ends and the text is offered again. A
 late confirmation still counts, unless the text was claimed again. So a hook that
 dies between printing and confirming can deliver twice, but a text is never lost
-silently. Until stage 4 the texts come only from `hook-test` and are kept in the
-daemon's memory, so a restart loses them. The doorbell is two saved steps, pasted
-and sent. If the pane gets the focus in between, Enter waits for the next chance
-and nothing is pasted twice.
+silently. After a daemon restart the pending requests are offered again from the
+database. Only the texts of `hook-test` are kept in memory, so a restart loses them.
+The doorbell is two saved steps, pasted and sent. If the pane gets the focus in
+between, Enter waits for the next chance and nothing is pasted twice. A wake-up
+counts once per request, whichever way delivers it.
 
-**Long texts.** A hook carries at most 8,000 bytes of a request, and the waiter
-at most 24,000 in all. A longer one is cut, and says so with the command that
-prints the whole: `raptorpack read --request 42`. Until stage 4 there is no such
-command, and the note only gives the two sizes.
+**Long texts.** A hook carries at most 8,000 bytes of a request, with the indents,
+and the waiter at most 24,000 in all. A longer one is cut, and says so with the
+command that prints the whole: `raptorpack read --request 42`.
 
 **Who called.** A hook knows its pane from `$REX_BLOCK`, and its agent from the
 processes above it: the nearest agent there. Its kind, PID and start time must be
@@ -631,10 +784,10 @@ those that the daemon found in the pane. When the nearest agent is of another
 kind, an agent runs another one's hooks, and the call is ignored.
 
 **Subagents.** A hook call made by a subagent is ignored, or it would take its
-parent's messages: Claude sends `agent_id` (its `agent_type` is also set for
-`claude --agent`), Codex `agent_id` or `agent_type`, and agy a `rootConversationId`
-that differs from `conversationId`. Without that field, before agy 1.5.22, its hooks
-do nothing. Hooks do nothing without `$REX_BLOCK`.
+parent's messages or tell its own session: Claude sends `agent_id` (its `agent_type`
+is also set for `claude --agent`), Codex `agent_id` or `agent_type`, and agy a
+`rootConversationId` that differs from `conversationId`. Without that field, before
+agy 1.5.22, its hooks do nothing. Hooks do nothing without `$REX_BLOCK`.
 
 **Time limits.** Every hook gives up on the daemon after 2 seconds and then exits
 0 without output, also when the daemon has another version. Only the Claude
@@ -647,20 +800,100 @@ waiter until its next `Stop`.
 ## Hub
 
 `oneshot`, `interactive` and `partner` as in 1.x, with docking, live `claude`
-progress, run files deleted after 7 days, and partners opened again after a Rex
-restart. The daemon reopens them itself, as `rex-flow/restore.lua` does: Rex's own
-resume (OSC 7577) isn't proven for minimized floats.
+progress, and partners opened again after a Rex restart. The daemon reopens them
+itself, as `rex-flow/restore.lua` does: Rex's own resume (OSC 7577) isn't proven for
+minimized floats, so `hub-exec` keeps `OSC7577_TOKEN` from the agent.
+
+**A run** has an ID of its agent and 10 random letters and digits, such as
+`codex-k3n7q2xw4a`, which also names its files. `hub run` opens a minimized float labelled `Hub: <agent> · <task>`
+in the caller's tab, or in that of `--parent`, or in the tab that `--session` shows.
+The agent works in `--cwd`, else in the folder of the caller's pane, else in home.
+The float's login shell runs `raptorpack hub-exec`, which runs the agent as its
+direct child in every mode and works without the daemon, so a run outlasts a daemon
+restart. An unknown agent or folder is refused, and an agent that isn't installed
+fails with exit code 127.
+
+- A **oneshot** does its task and ends, and its float closes. Its output goes to
+  `<id>.md` as it shows in the pane. `claude` prints its events, which the pane shows
+  as text while `.md` gets only the answer. The agent's errors go to `<id>.err`, and
+  in every mode so does `hub-exec`'s own reason for a failed start. `--timeout` ends
+  it, after 600 seconds by default.
+- An **interactive** run and a **partner** stay until they are stopped or closed,
+  and join the tab's conversation under a name. Their first prompt is the task and
+  how to talk there: `who`, `read`, `ask --wait 60`, `wait`, `answer` and `hold`, by
+  the binary's full path. The task is posted to them as a request that is already
+  delivered, unless `--announce false`, and the prompt says to look for it with
+  `read` once the task is done and answer it by its number. Codex starts with
+  `--no-daemon`.
+- A Codex task always comes after `--`. A oneshot's task that is one lower-case
+  word, such as `review` or `status`, gets a space in front, so that Codex or Cursor
+  don't take it for one of their own commands.
+- A **partner** also comes back after a restart of Rex, see below.
+
+**The end.** `hub-exec` writes `<status> <exit code> <seconds since 1970>` to
+`<id>.exit`, and only the first record counts: `done` with 0, `failed` with the
+agent's code, `timeout` with 124, and `stopped` with 128 plus the signal. The daemon
+reads it when a pane closes, at its start, and every 2 seconds while a run is open,
+so an end at once isn't missed. A run without a record whose pane is gone is
+`stopped`. `stopped_by` says who: `hub` for `hub stop`, `rex` when Rex Server ended,
+and `user` for a pane that was closed, also in the last 10 seconds before Rex Server
+ended, which a partner counts as that end. A run that ends by itself marks its
+opener's tab unread. `hub stop` closes the pane, and when that had the focus, goes
+back. Runs and their files are deleted 7 days after their end, and by
+`uninstall --purge`.
+
+**What a run says,** in `hub status --json` and the other commands' `--json`:
+`status`; `stopped_by`; `exit_code`; `error`, why it couldn't be opened;
+`layer_state`, which is `minimized`, `normal`, `docked` or `closed`, or missing while
+Rex can't tell; `dock_side` and `dock_ratio`; `chat_name`; `result_file`, the whole
+answer of a oneshot that ended; and while the pane is open, `agent_state` with
+`kind` and `msg`, from Rex or else from the agent's own files. `hub status` lists the
+session's runs of the last 7 days.
+
+- `hub read` gives a oneshot's answer once it ended, its last 32,000 bytes after a
+  `…(truncated)…` line, or else its errors. Otherwise it gives the last 120 lines of
+  the screen, or `--lines`. The output of a run that was stopped or ran out of time
+  can still grow for 2 seconds.
+- `hub run --wait 600` and `hub read ID --wait 600` wait for a oneshot as long as
+  asked. They exit 0 when it's done, 3 when it failed, was stopped, ran out of time
+  or waits for the user, and 4 when the time is up and it goes on.
+- `hub send` types a message into an interactive run or a partner: paste, and Enter
+  0.5 seconds later. It goes ahead while the agent works or its pane has the focus,
+  since the sender chose this run. Escape sequences and control characters are left
+  out, and the agent takes the message for the user's. It's refused for a oneshot,
+  when the agent isn't in front in its pane, when Rex or its files say that it asks
+  the user something, when neither knows its state, as just after its start, and
+  while a request's line is typed there.
+- `hub toggle` shows a minimized float with the focus, minimizes a shown one, and
+  gives a docked one the focus. Without an ID it takes the session's newest open run.
+- `hub dock` moves the float into a split on the right, left, top or bottom of the
+  opener's pane, or of the tab's first split when the opener isn't in one. The run
+  gets 40 percent by default, and its share is set again 0.5 seconds later.
+  `hub float` puts it back into a minimized float. The place is saved for a restart
+  of Rex. A move whose answer is lost is checked against where the pane is.
+
+**Partners after a restart of Rex.** Once the new Rex Server has the partner's tab
+back, the daemon opens the same run again: same ID, name and folder, minimized or
+docked where it was. The agent resumes its session with the run's `args`, Codex
+with `--no-daemon`, and doesn't get its task again. The command is saved while the
+partner runs, once its session has a message. Without one the agent starts again
+with its task and how to talk, as in 1.x, but the task isn't posted again. Either
+way its first request stays `delivered`, and it can still answer it. A partner that `hub stop` ended, that the user
+closed, or that ended by itself doesn't come back, and neither do the other modes.
+A daemon restart alone opens nothing. A partner is claimed before its pane opens, so
+that it never runs twice: when the opening fails or the daemon ends meanwhile,
+`error` says to look for its float, and it comes back only after the next restart.
 
 `rex do hub_*`, `tasks_*` and `rex_sidecar_*` keep working through the Lua file,
 which defines them, and the 1.x keys, only with `setup{ v1_actions = true }`. The
 installer sets that when no 1.x `require` line is active, so the two versions never
 define the same names. When those lines come or go, the item `rex-plugin` is
 `outdated` until `setup` runs again. The `chat_*` actions are gone: agents that
-started under 1.x have to be restarted. A command waits as long as asked; only the
-Rex actions stop at 25 seconds.
-
-A run has a record of how it ended: by itself, stopped, closed by the user, or by
-Rex going down. Only partners of the last kind come back.
+started under 1.x have to be restarted. A command waits as long as asked. The Rex
+actions give a command 25 seconds, and `hub_run` 28, of which it waits at most 22 for
+an answer, as Rex ends an action at 30. `hub_status` also gives 1.x's
+`child_block_id`, `placement`, `user_closed` and `explicit_stop`. What only 1.x's
+own Lua read, such as `instance_id` and `finish_seen`, is gone.
 
 ## Viewer
 
@@ -804,14 +1037,17 @@ would make, and, except for `plugin-changes`, how to undo it. `setup`, `doctor`,
 
 | What | Then |
 | --- | --- |
-| The daemon is down | Panes keep the last picture and say `reconnecting`. Hooks do nothing. Open asks are in SQLite |
+| The daemon is down | Panes keep the last picture and say `reconnecting`. Hooks do nothing. Open asks are in SQLite. Hub runs go on, and their ends are read at the next start |
 | The daemon has another version, as after an update | Open panes keep the last picture and name both versions. They have to be opened again |
 | Rex refuses the connection | Logged, shown in the panes and explained by `doctor`. Nothing is typed |
 | `config.toml` has an error | Logged with its line. The settings from before stay, or the defaults at the start, so `sidecar.auto_show` is on then and no plugin. `doctor` and the settings screen show the error |
 | A plugin crashes or can't be loaded | Its tab shows why. After a crash it is started again up to 3 times, and then when its tab is shown again |
 | The Rex plugin can't start the daemon | One line in `raptorpack.log`. `doctor` says that the daemon isn't running |
 | An agent's files change format | Only that agent's boxes show an error |
-| An agent closes with an open ask | The asker is told. The request waits for its return until it expires |
+| An agent closes with an open ask | The asker gets a note in the thread. The request waits for its return until it expires, and fails when a Hub agent won't come back |
+| The database can't be opened | Logged. The conversation and `hub` commands say why, CHAT says `Not available: run raptorpack who`, and the rest works |
+| A command runs in an agent's sandbox | It can't reach the daemon, and says to run it again outside the sandbox. `doctor` says the same |
+| A Hub agent isn't installed | Its run fails with exit code 127, and `hub` says so |
 
 ## Tests
 
@@ -860,6 +1096,12 @@ then:
 - Uninstall the trial before a normal `setup`, and the other way round.
 - Start the trial's agents from a shell that has the same `RAPTORPACK_HOME`, or
   their hooks look for the normal daemon.
+- Start Codex there only as `codex --no-daemon`, and never approve a raptorpack
+  command of a plain `codex`. Plain Codex runs its commands in its shared
+  `codex app-server`, which has the user's normal environment, so the command starts
+  a second daemon with the normal folders, and that one works on the real Rex.
+- A pane opened by hand doesn't speak for the user, so held requests can't be
+  answered or cancelled from the trial's pane.
 - Don't delete the trial's folder before `uninstall`, since its `installed.json` is
   the list of what to undo.
 - Don't edit `~/.config/rex/init.lua`, agents' settings or hooks, and don't

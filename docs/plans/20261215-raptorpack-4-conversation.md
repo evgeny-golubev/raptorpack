@@ -394,5 +394,5 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 19
 
-- [ ] `developing.md`: how to turn a delivery route on, and where a run's files are
-- [ ] correct the design where the code turned out different
+- [x] `developing.md`: how to turn a delivery route on, and where a run's files are
+- [x] correct the design where the code turned out different

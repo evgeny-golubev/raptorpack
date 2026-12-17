@@ -14,9 +14,10 @@ bin/raptorpack help
 ```
 
 The version is `2.0.0-dev` plus the commit. Uncommitted changes don't show in it.
-Hooks, panes, `sidecar`, `settings`, `install-leaf` and `hook-test` refuse a daemon
-of another version, but two builds of the same commit look the same. So after every
-build, restart the daemon and open its panes again.
+Hooks, panes, `sidecar`, `settings`, `install-leaf`, `hook-test`, and the
+conversation and `hub` commands refuse a daemon of another version, but two builds
+of the same commit look the same. So after every build, restart the daemon and open
+its panes again.
 
 `assets/` is embedded in the binary. After a change there, build again and run
 `setup --only <item>` again for the item that you changed.
@@ -106,6 +107,19 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
    `internal/hook/`, and its checks in [hook-checks.md](hook-checks.md).
 7. **Design:** "Finding agents" and the tables with one row per agent.
 
+## Turning on a delivery route
+
+Without a route of its own, an agent gets a request as a typed line. A hook route
+goes on only once its checks in [hook-checks.md](hook-checks.md) have passed.
+
+1. Run the agent's checks there, and fill in its results.
+2. Add one line to `routes` in `internal/deliver/routes.go`, such as
+   `{agent.OpenCode, busy}: byHook`. With `busy` or `idle` the agent's hooks get
+   each of its requests. `idle` also has the typed line wait 10 seconds for them
+   while the agent is idle.
+3. Change the agent in `TestRoutes` in `internal/deliver/deliver_test.go`, and its
+   row in the table under "Delivery" in the design.
+
 ## Running a build beside 1.x
 
 Your Rex may run the 1.x Lua from another checkout. Give the build its own folder,
@@ -133,14 +147,23 @@ To see the Session tab, open a split beside an agent, label it `raptorpack trial
 and run `bin/raptorpack pane session` there, again with the same `export`.
 
 The log is `~/.raptorpack-trial/state/raptorpack.log`, and the settings file is
-`~/.raptorpack-trial/config/config.toml`. Don't use a folder in `/tmp`: macOS deletes
-old files there, and with them the list of what is installed.
+`~/.raptorpack-trial/config/config.toml`. The conversations and Hub runs are in
+`~/.raptorpack-trial/state/raptorpack.db`. A Hub run's files are in
+`~/.raptorpack-trial/state/hub/`: `<id>.md` has a oneshot's answer, `<id>.err` its
+errors and `hub-exec`'s own, and `<id>.exit` how the run ended. The ID is in
+`raptorpack hub status`. Don't use a folder in `/tmp`: macOS deletes old files
+there, and with them the list of what is installed.
 
 - `RAPTORPACK_HOME` moves only raptorpack's own files. `setup` still changes the
   real files of Rex and the agents. `setup --dry-run` shows what it would change.
 - Don't run `setup` without `--only` in a trial. It would install the Rex plugin,
   and Rex doesn't have your `RAPTORPACK_HOME`, so the plugin would start a daemon
   with the normal folders.
+- **Never start a plain `codex` in a trial or a test with its own
+  `RAPTORPACK_HOME`, only `codex --no-daemon`.** A plain Codex runs its commands in
+  the shared `codex app-server`, which has your normal environment. A raptorpack
+  command there starts a second daemon with the normal folders, and that one works
+  on your real Rex, where it can open sidecars.
 - Run `bin/raptorpack uninstall --purge` at the end. Don't delete the folder before
   that: the list of what is installed is in it.
 
