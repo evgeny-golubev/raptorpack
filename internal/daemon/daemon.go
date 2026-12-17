@@ -239,6 +239,9 @@ func takeLock(ctx context.Context, p paths.Paths, replace bool) (*os.File, error
 			if refused, ok := errors.AsType[*wire.Error](err); ok {
 				return nil, fmt.Errorf("the running daemon doesn't stop: %w", refused)
 			}
+			if errors.Is(err, wire.ErrSandboxed) {
+				return nil, err
+			}
 		} else if conn, dialErr := net.Dial("unix", p.Socket()); dialErr == nil {
 			_ = conn.Close()
 			return nil, errRunning

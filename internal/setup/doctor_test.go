@@ -319,6 +319,22 @@ func TestDoctorDaemon(t *testing.T) {
 			t.Errorf("rex %+v, daemon %+v", r.Rex, r.Daemon)
 		}
 	})
+	t.Run("in a sandbox", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root may do everything")
+		}
+		h := newItemHome(t)
+		doctorRex(t)
+		h.doctorListen(func(net.Listener) {})
+		if err := os.Chmod(h.Socket(), 0); err != nil {
+			t.Fatal(err)
+		}
+		r := Doctor(t.Context(), NewEnv(h.Paths, hookBinary), doctorVersion)
+		h.problems(r, [2]string{wire.ErrSandboxed.Error(), "Run the same command again outside the sandbox."})
+		if len(r.Problems) == 1 && strings.Contains(r.Problems[0].Fix, "daemon") {
+			t.Errorf("fix %q", r.Problems[0].Fix)
+		}
+	})
 	t.Run("not connected", func(t *testing.T) {
 		h := newItemHome(t)
 		t.Setenv("REX_SERVER", "unix:///tmp/raptorpack-none/rex.sock")

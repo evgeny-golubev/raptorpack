@@ -237,8 +237,11 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 	}
 	if err != nil {
 		r.Daemon.Error = err.Error()
-		r.problem("The daemon doesn't answer: "+err.Error(),
-			restart(pluginInstalled)+" If it can't be stopped, quit raptorpack in Activity Monitor first.")
+		fix := restart(pluginInstalled) + " If it can't be stopped, quit raptorpack in Activity Monitor first."
+		if errors.Is(err, wire.ErrSandboxed) {
+			fix = "Run the same command again outside the sandbox."
+		}
+		r.problem("The daemon doesn't answer: "+err.Error(), fix)
 		return nil
 	}
 	return &status

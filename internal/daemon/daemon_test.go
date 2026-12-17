@@ -212,6 +212,26 @@ func TestStopWithoutDaemon(t *testing.T) {
 	}
 }
 
+func TestStopInASandbox(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may do everything")
+	}
+	p := isolate(t)
+	start(t, p, "1", false)
+	if err := os.Chmod(p.Socket(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := Stop(testContext(t), p); !errors.Is(err, wire.ErrSandboxed) {
+		t.Errorf("got %v", err)
+	}
+	if err := os.Chmod(p.Socket(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := runningVersion(p); got != "1" {
+		t.Errorf("version %q runs", got)
+	}
+}
+
 func TestOnlyASocketIsReplaced(t *testing.T) {
 	p := isolate(t)
 	if err := os.MkdirAll(p.State, 0o700); err != nil {
