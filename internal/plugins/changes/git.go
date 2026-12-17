@@ -217,39 +217,29 @@ type pullRequest struct {
 	base   string // a branch
 }
 
+type place struct{ folder, branch string }
+
 // lookup is the last answer about the open pull request of one branch.
 type lookup struct {
-	folder, branch string
-	at             time.Time
-	found          *pullRequest
-	retry          time.Duration // until the next call when gh failed, or zero
+	place
+	at    time.Time
+	found *pullRequest
+	retry time.Duration // until the next call when gh failed, or zero
 }
 
 // again asks gh. When that fails, what was known of the branch stays. Without gh or
 // a login, or outside GitHub, it always fails, so the calls get rarer.
-func (l lookup) again(ctx context.Context, folder, branch string) lookup {
-	if l.folder != folder || l.branch != branch {
-		l = lookup{}
-	}
-	out, err := run(ctx, runLimit, folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
-	next := lookup{folder: folder, branch: branch, at: time.Now(), found: parsePullRequest(out)}
+func (l lookup) again(ctx context.Context, at place) lookup {
+	out, err := run(ctx, runLimit, at.folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
+	next := lookup{place: at, at: time.Now(), found: parsePullRequest(out)}
 	if err != nil && !strings.Contains(err.Error(), "no pull requests found") {
 		next.found, next.retry = l.found, min(max(2*l.retry, prRetry), prEvery)
 	}
 	return next
 }
 
-// of gives nil for a branch that isn't looked up yet.
-func (l lookup) of(folder, branch string) *pullRequest {
-	if l.folder != folder || l.branch != branch {
-		return nil
-	}
-	return l.found
-}
-
-func (l lookup) due(folder string, s status) bool {
-	return s.commits && s.branch != detached &&
-		(l.folder != folder || l.branch != s.branch || time.Since(l.at) >= cmp.Or(l.retry, prEvery))
+func (l lookup) due(s status) bool {
+	return s.commits && s.branch != detached && time.Since(l.at) >= cmp.Or(l.retry, prEvery)
 }
 
 // The base becomes an argument of git, so it must not read as an option.

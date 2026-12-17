@@ -701,6 +701,48 @@ func TestSlowGh(t *testing.T) {
 	}
 }
 
+func TestPullRequestAfterAnotherBranch(t *testing.T) {
+	folder, other := changed(t), changed(t)
+	do(t, folder, "branch", "develop")
+	do(t, folder, "checkout", "-q", "-b", "feature")
+	do(t, other, "checkout", "-q", "-b", "x")
+	stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
+	a := start(t, seldom)
+	a.show(at(folder))
+	a.waitFor("M a.go", "PR")
+
+	log := filepath.Join(t.TempDir(), "log")
+	stub(t, "gh", "echo \"$PWD\" >> '"+log+"'; exit 1")
+	failures := func() string {
+		text, _ := os.ReadFile(log)
+		return string(text)
+	}
+	checkout := func(args ...string) {
+		do(t, folder, append([]string{"checkout", "-q"}, args...)...)
+		a.send(plugin.Visible{}, plugin.Visible{Visible: true})
+	}
+	want := ""
+	for _, c := range []struct {
+		folder       string
+		leave, again func()
+	}{
+		{other, func() { a.send(at(other)) }, func() { a.send(at(folder)) }},
+		{folder, func() { checkout("-b", "y") }, func() { checkout("feature") }},
+	} {
+		c.leave()
+		a.waitFor("M a.go", "Branch")
+		want += c.folder + "\n"
+		testenv.Eventually(t, "a failed call of gh", func() bool { return failures() == want })
+		a.settled()
+		c.again()
+		a.waitFor("M a.go", "PR")
+	}
+	a.settled()
+	if got := failures(); got != want {
+		t.Errorf("gh ran in %q, want %q", got, want)
+	}
+}
+
 func TestHiddenTabSeldomReads(t *testing.T) {
 	folder := changed(t)
 	a := start(t, intervals{shown: 20 * time.Millisecond, hidden: time.Hour})

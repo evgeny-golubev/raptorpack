@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -43,7 +44,8 @@ func serve(in io.Reader, out io.Writer, every intervals) (err error) {
 	ctx, end := context.WithCancel(context.Background())
 	t := &tab{
 		ctx: ctx, out: out, every: every, want: uncommitted,
-		selected: map[scope]string{}, loaded: make(chan result, 1), asked: make(chan lookup, 1),
+		selected: map[scope]string{}, loaded: make(chan result, 1),
+		prs: map[place]lookup{}, asked: make(chan lookup, 1),
 	}
 	defer t.loading.Wait()
 	defer end()
@@ -62,8 +64,8 @@ func serve(in io.Reader, out io.Writer, every intervals) (err error) {
 			t.take(m.Message)
 		case r := <-t.loaded:
 			t.finish(r)
-		case t.pr = <-t.asked:
-			t.asking = false
+		case l := <-t.asked:
+			t.prs[l.place], t.asking = l, false
 			t.refresh()
 		case <-t.due:
 			t.refresh()
@@ -135,7 +137,7 @@ type tab struct {
 	due     <-chan time.Time   // the next load
 
 	// The rows never wait for the pull request, as gh can take long.
-	pr     lookup
+	prs    map[place]lookup
 	asking bool
 	asked  chan lookup
 }
@@ -206,7 +208,7 @@ type job struct {
 	status  status // the last one
 	scope   scope
 	listing bool // not only the status, for the badge
-	pr      lookup
+	prs     map[place]lookup
 }
 
 type result struct {
@@ -225,7 +227,8 @@ func (t *tab) refresh() {
 	// Other sidecars fold too.
 	t.saved.Folded = readSaved(t.dataDir).Folded
 	j := job{
-		context: t.context, status: t.status, scope: t.want, listing: t.visible, pr: t.pr,
+		context: t.context, status: t.status, scope: t.want, listing: t.visible,
+		prs: maps.Clone(t.prs),
 	}
 	j.ctx, t.stop = context.WithCancel(t.ctx)
 	t.due, t.again = nil, false
@@ -248,7 +251,8 @@ func (j job) do() (r result) {
 		r.status = s
 	}
 	if j.listing {
-		r.listing, r.err = list(j.ctx, j.context, r.status, j.pr, j.scope)
+		pr := j.prs[place{folderOf(j.context), r.status.branch}].found
+		r.listing, r.err = list(j.ctx, j.context, r.status, pr, j.scope)
 	}
 	// Last Turn still has what the agent told.
 	if err != nil && r.status.branch == "" && len(r.listing.groups) == 0 {
@@ -286,13 +290,13 @@ func (t *tab) finish(r result) {
 }
 
 func (t *tab) askPullRequest() {
-	folder, branch := t.folder(), t.status.branch
-	if t.asking || !t.pr.due(folder, t.status) {
+	at := place{t.folder(), t.status.branch}
+	last := t.prs[at]
+	if t.asking || !last.due(t.status) {
 		return
 	}
 	t.asking = true
-	last := t.pr
-	t.loading.Go(func() { t.asked <- last.again(t.ctx, folder, branch) })
+	t.loading.Go(func() { t.asked <- last.again(t.ctx, at) })
 }
 
 func (t *tab) sendBadge() {

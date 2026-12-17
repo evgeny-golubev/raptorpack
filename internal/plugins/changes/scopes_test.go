@@ -38,10 +38,10 @@ func wantRows(t *testing.T, what string, got []string, want ...string) {
 
 func load(t *testing.T, c plugin.Context, want scope) listing {
 	t.Helper()
-	return loadPR(t, c, lookup{}, want)
+	return loadPR(t, c, nil, want)
 }
 
-func loadPR(t *testing.T, c plugin.Context, pr lookup, want scope) listing {
+func loadPR(t *testing.T, c plugin.Context, pr *pullRequest, want scope) listing {
 	t.Helper()
 	out, err := list(t.Context(), c, statusOf(t, folderOf(c)), pr, want)
 	if err != nil {
@@ -263,7 +263,7 @@ func TestLoadPullRequest(t *testing.T) {
 	do(t, folder, "branch", "develop")
 	write(t, folder, "a", "1\n")
 	commit(t, folder)
-	pr := func(base string) lookup { return lookup{folder: folder, branch: "main", found: &pullRequest{12, base}} }
+	pr := func(base string) *pullRequest { return &pullRequest{12, base} }
 
 	c := plugin.Context{Repo: folder}
 	got := loadPR(t, c, pr("develop"), onBranch)

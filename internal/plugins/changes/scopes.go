@@ -56,9 +56,9 @@ func folderOf(c plugin.Context) string { return cmp.Or(c.Repo, c.Cwd) }
 
 // list reads the wanted scope, or the one that takes its place when it isn't
 // there. s is the status of folderOf(c).
-func list(ctx context.Context, c plugin.Context, s status, pr lookup, want scope) (listing, error) {
+func list(ctx context.Context, c plugin.Context, s status, pr *pullRequest, want scope) (listing, error) {
 	folder := folderOf(c)
-	t, err := findTarget(ctx, folder, s, pr.of(folder, s.branch))
+	t, err := findTarget(ctx, folder, s, pr)
 	if err != nil {
 		return listing{}, err
 	}

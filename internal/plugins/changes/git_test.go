@@ -289,37 +289,32 @@ func TestParsePullRequest(t *testing.T) {
 func TestPullRequestLookup(t *testing.T) {
 	testenv.Isolate(t)
 	folder := t.TempDir()
-	if got := (lookup{}).again(t.Context(), folder, "x"); got.found != nil || got.due(folder, status{branch: "x", commits: true}) {
+	at := place{folder, "x"}
+	if got := (lookup{}).again(t.Context(), at); got.found != nil || got.due(status{branch: "x", commits: true}) {
 		t.Errorf("without gh: %+v", got)
 	}
 	calls := stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
-	got := lookup{}.again(t.Context(), folder, "x")
-	if pr := got.of(folder, "x"); pr == nil || pr.number != 12 || calls() != 1 {
-		t.Errorf("found %+v after %d calls", pr, calls())
-	}
-	if got.of(folder, "y") != nil || got.of("/other", "x") != nil {
-		t.Error("another branch has it too")
+	got := lookup{}.again(t.Context(), at)
+	if got.place != at || got.found == nil || got.found.number != 12 || calls() != 1 {
+		t.Errorf("found %+v after %d calls", got, calls())
 	}
 
 	old := got
 	old.at = old.at.Add(-prEvery)
 	for _, c := range []struct {
-		name   string
-		last   lookup
-		folder string
-		s      status
-		due    bool
+		name string
+		last lookup
+		s    status
+		due  bool
 	}{
-		{"first", lookup{}, folder, status{branch: "x", commits: true}, true},
-		{"known", got, folder, status{branch: "x", commits: true}, false},
-		{"5 minutes later", old, folder, status{branch: "x", commits: true}, true},
-		{"another branch", got, folder, status{branch: "y", commits: true}, true},
-		{"another repository", got, "/other", status{branch: "x", commits: true}, true},
-		{"detached", got, folder, status{branch: detached, commits: true}, false},
-		{"no commits", got, folder, status{branch: "y"}, false},
-		{"outside git", lookup{}, folder, status{}, false},
+		{"first", lookup{}, status{branch: "x", commits: true}, true},
+		{"known", got, status{branch: "x", commits: true}, false},
+		{"5 minutes later", old, status{branch: "x", commits: true}, true},
+		{"detached", lookup{}, status{branch: detached, commits: true}, false},
+		{"no commits", lookup{}, status{branch: "y"}, false},
+		{"outside git", lookup{}, status{}, false},
 	} {
-		if due := c.last.due(c.folder, c.s); due != c.due {
+		if due := c.last.due(c.s); due != c.due {
 			t.Errorf("%s: due is %t", c.name, due)
 		}
 	}
@@ -328,34 +323,31 @@ func TestPullRequestLookup(t *testing.T) {
 func TestFailedGh(t *testing.T) {
 	testenv.Isolate(t)
 	folder := t.TempDir()
-	x := status{branch: "x", commits: true}
+	at, x := place{folder, "x"}, status{branch: "x", commits: true}
 	expect := func(what string, l lookup, known bool, wait time.Duration) {
 		t.Helper()
-		if got := l.of(folder, "x") != nil; got != known {
+		if got := l.found != nil; got != known {
 			t.Errorf("%s: a pull request is known: %t", what, got)
 		}
 		l.at = time.Now().Add(10*time.Second - wait)
-		early := l.due(folder, x)
+		early := l.due(x)
 		l.at = time.Now().Add(-wait)
-		if early || !l.due(folder, x) {
+		if early || !l.due(x) {
 			t.Errorf("%s: the next call isn't after %v", what, wait)
 		}
 	}
 	stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
-	answered := lookup{}.again(t.Context(), folder, "x")
+	answered := lookup{}.again(t.Context(), at)
 	expect("an answer", answered, true, prEvery)
 
 	stub(t, "gh", "echo 'error connecting to api.github.com' >&2; exit 1")
 	l := answered
 	for _, wait := range []time.Duration{prRetry, 2 * prRetry, 4 * prRetry, 8 * prRetry, prEvery, prEvery} {
-		l = l.again(t.Context(), folder, "x")
+		l = l.again(t.Context(), at)
 		expect("offline", l, true, wait)
 	}
-	expect("offline at the start", lookup{}.again(t.Context(), folder, "x"), false, prRetry)
-	if other := l.again(t.Context(), folder, "y"); other.found != nil || other.retry != prRetry {
-		t.Errorf("another branch begins with %+v", other)
-	}
+	expect("offline at the start", lookup{}.again(t.Context(), at), false, prRetry)
 
 	stub(t, "gh", `echo 'no pull requests found for branch "x"' >&2; exit 1`)
-	expect("none any more", l.again(t.Context(), folder, "x"), false, prEvery)
+	expect("none any more", l.again(t.Context(), at), false, prEvery)
 }
