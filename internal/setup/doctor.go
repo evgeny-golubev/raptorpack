@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -75,6 +76,9 @@ func Doctor(ctx context.Context, env Env, version string) Report {
 	r := Report{Version: version, Items: []ItemReport{}, Agents: []AgentReport{}, Problems: []Problem{}, Hints: []string{}}
 	env.Version = versionOnce(env.Version)
 	r.checkAgents(env.Version)
+	if _, err := config.Load(env.Paths.Settings()); err != nil {
+		r.problem("The settings can't be read: "+err.Error(), "Correct the file.")
+	}
 	installed, pluginInstalled := r.checkItems(env)
 	status := r.checkDaemon(ctx, env.Paths, installed, pluginInstalled)
 	r.checkRex(ctx, env, status, pluginInstalled)

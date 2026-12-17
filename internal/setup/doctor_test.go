@@ -249,6 +249,30 @@ func TestDoctorOpenCode2Fixed(t *testing.T) {
 	h.problems(h.doctor())
 }
 
+func TestDoctorSettings(t *testing.T) {
+	h := newItemHome(t)
+	doctorRex(t)
+	h.problems(h.doctor()) // without the file
+	for text, line := range map[string]string{
+		"[log]\nlevel = \"debug\"\n":    "",
+		"plugins = []\nbroken\n":        "line 2",
+		"\n[sidecar]\nwidth = 200\n":    "line 3",
+		"plugins = []\n\nnope = true\n": "line 3",
+	} {
+		editPut(t, h.Settings(), text, 0o644)
+		r := h.doctor()
+		if line == "" {
+			h.problems(r)
+			continue
+		}
+		h.problems(r, [2]string{"The settings can't be read: " + h.Settings() + ": ", "Correct the file."})
+		if p := r.Problems[0]; !strings.Contains(p.What, line) || strings.Contains(p.Fix, "setup") {
+			t.Errorf("%q: %q, want %s", text, p, line)
+		}
+		editWant(t, h.Settings(), text, 0o644)
+	}
+}
+
 func TestDoctorRexReadsAnotherFile(t *testing.T) {
 	h := newItemHome(t)
 	doctorRex(t)
