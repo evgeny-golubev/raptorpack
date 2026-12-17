@@ -160,6 +160,21 @@ func TestTabBar(t *testing.T) {
 	}
 }
 
+func TestTabsWithoutRoom(t *testing.T) {
+	s := newSidecar(t, 25, 20, changes, tasks, wire.PluginTab{Name: "notes", Title: "Notes"})
+	s.shows(" Session   Changes    ⚙")
+	keys(s.pane, "2")
+	s.shows(" Session   Changes    ⚙")
+	keys(s.pane, "3")
+	s.shows("…  Tasks 12   Notes   ⚙")
+	if press(s.pane, 15, 0); s.tab.tabs.shown != "notes" {
+		t.Errorf("a click shows %q", s.tab.tabs.shown)
+	}
+	s.shows("…  Notes              ⚙")
+	keys(s.pane, "1")
+	s.shows(" Session   Changes    ⚙")
+}
+
 func TestPluginRows(t *testing.T) {
 	s := newSidecar(t, 45, 8, changes, tasks)
 	keys(s.pane, "2")

@@ -231,8 +231,12 @@ func (t *tabs) bar(cols int, position string) ui.Row {
 		if tab.Badge != "" {
 			text += " " + tab.Badge
 		}
+		next := label(tab.Name, text)
+		if tab.Name == t.shown && bar.Width()+1+next.Width() > room {
+			bar = ui.Row{ui.Text("…", ui.Style{Dim: true})} // those before have no room
+		}
 		bar = append(bar, ui.Text(" ", ui.Style{}))
-		bar = append(bar, label(tab.Name, text)...)
+		bar = append(bar, next...)
 	}
 	if position != "" && bar.Width()+2+ui.Width(position) <= room {
 		bar = append(bar.Pad(room-ui.Width(position)), ui.Text(position, ui.Style{Dim: true}))

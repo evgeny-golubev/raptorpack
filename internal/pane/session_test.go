@@ -387,6 +387,26 @@ func TestDaemonThatDoesntAnswer(t *testing.T) {
 	}
 }
 
+func TestSettingsMayOpenSlowly(t *testing.T) {
+	testenv.Isolate(t)
+	old := callTimeout
+	t.Cleanup(func() { callTimeout = old })
+	callTimeout = 200 * time.Millisecond
+	fake := startFake(t, "1", map[string]string{wire.MethodSessionFollow: `{"folded":[]}`, wire.MethodStatus: rexUp})
+	fake.set(func() { fake.mute = wire.MethodSettingsOpen })
+	d := drive(t, newSessionTab(), wire.EventFolds)
+	<-fake.conns
+	d.untilTrue("connected", func() bool { return d.p.client != nil })
+	d.idle()
+	d.update(tea.KeyPressMsg{Code: ',', Text: ","})
+	began, limit := time.Now(), 2*callTimeout
+	d.start(func() tea.Msg { time.Sleep(limit); return nil })
+	d.untilTrue("more than the usual limit", func() bool { return time.Since(began) >= limit })
+	if !d.p.calling {
+		t.Error("it didn't wait for the answer")
+	}
+}
+
 func TestSessionConnection(t *testing.T) {
 	testenv.Isolate(t)
 	fake := startFake(t, "1", map[string]string{
