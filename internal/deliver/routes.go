@@ -1,0 +1,44 @@
+package deliver
+
+import "github.com/evgeny-golubev/raptorpack/internal/agent"
+
+type when string
+
+const (
+	busy when = "busy"
+	idle when = "idle"
+)
+
+type route string
+
+const (
+	byHook     route = "hook"
+	byDoorbell route = "doorbell" // which waits for a busy agent
+)
+
+type agentWhen struct {
+	agent agent.Kind
+	when  when
+}
+
+// routes are those that passed in docs/raptorpack/hook-checks.md. All others are
+// byDoorbell.
+var routes = map[agentWhen]route{
+	{agent.Claude, busy}: byHook,
+	{agent.Claude, idle}: byHook,
+	{agent.Agy, busy}:    byHook, // an idle agy runs no hook
+	{agent.Pi, busy}:     byHook,
+	{agent.Pi, idle}:     byHook,
+}
+
+func routeOf(kind agent.Kind, when when) route {
+	if r := routes[agentWhen{kind, when}]; r != "" {
+		return r
+	}
+	return byDoorbell
+}
+
+// hasHooks tells whether its hooks may ever take a request.
+func hasHooks(kind agent.Kind) bool {
+	return routeOf(kind, busy) == byHook || routeOf(kind, idle) == byHook
+}
