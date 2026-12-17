@@ -443,8 +443,9 @@ When the user closes it, the sidecar gets the focus back.
 
 **Paths.** A path is a full one, or relative to `repo`, or to `cwd` outside git. A
 `file` or `diff` has to be in `repo`, in `cwd` or in your `data_dir`, and a `patch` in
-`data_dir`. Links are followed first, so a link that leads outside is refused. A
-deleted file can have a diff. When raptorpack refuses to open something, it says why at
+`data_dir`. Links are followed first, so a `file` or `patch` that leads outside is
+refused. The `diff` of a link only shows where it leads, so only the folder of the link
+counts. A deleted file can have a diff. When raptorpack refuses to open something, it says why at
 the bottom of the sidecar.
 
 **Patch files.** Each patch needs a file of its own, with a full path in `data_dir`.

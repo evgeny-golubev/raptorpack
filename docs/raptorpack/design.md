@@ -478,11 +478,13 @@ This section is about raptorpack's side.
 - A line has at most 1 MiB. In `context` the daemon leaves out the largest patches
   until it fits, with `cut`, and then the last files.
 - `open` only takes files in the agent's repository or folder or in the plugin's
-  `data_dir`, after links are resolved. The daemon deletes a patch file when its float
-  has closed or can't open, or when it stops. A daemon that was killed leaves them.
+  `data_dir`, after links are resolved. Of a link that it shows a diff of, only the
+  folder counts. The daemon deletes a patch file when its float has closed or can't
+  open, or when it stops. A daemon that was killed leaves them.
 - `plugin install` checks a copy beside the installed plugins and moves that same copy
   into place in one step, also for an update. So a source that changes after the
-  question changes nothing. `git clone` runs no hooks and takes no submodules.
+  question changes nothing. `git clone` runs no hooks, and takes no submodules and no
+  `ext::` URLs.
 
 Changes is in the binary as `raptorpack plugin-run changes`, and uses only this
 protocol. It is off by default, and `setup` offers it. Tasks and Reminders follow in

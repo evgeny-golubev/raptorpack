@@ -71,6 +71,9 @@ func TestPluginFloat(t *testing.T) {
 		{"name with an escape", plugin.Open{Kind: "diff", Path: "\x1b[31m-x y", Mode: "untracked"}, repository, "Diff: -x y", []string{"diff", "untracked", filepath.Join(repo, "\x1b[31m-x y")}, ""},
 		{"own data, without an agent", plugin.Open{Kind: "file", Path: filepath.Join(data, "a.go")}, plugin.Context{}, "View: a.go", []string{"view", filepath.Join(data, "a.go")}, ""},
 
+		{"diff of a link outside", plugin.Open{Kind: "diff", Path: "out.go", Mode: "untracked"}, repository, "Diff: out.go", []string{"diff", "untracked", filepath.Join(repo, "out.go")}, ""},
+		{"diff of a link to nothing", plugin.Open{Kind: "diff", Path: "nothing", Mode: "head"}, repository, "Diff: nothing", []string{"diff", "head", filepath.Join(repo, "nothing")}, ""},
+
 		{"option as base", plugin.Open{Kind: "diff", Path: file, Mode: "base", Base: "--output=x"}, repository, "", nil, "can't be a commit"},
 		{"space in base", plugin.Open{Kind: "diff", Path: file, Mode: "base", Base: "main x"}, repository, "", nil, "can't be a commit"},
 		{"outside", plugin.Open{Kind: "file", Path: filepath.Join(other, "a.go")}, repository, "", nil, "a.go isn't in the agent's repository or folder"},

@@ -167,7 +167,7 @@ func (f *floats) find(p float) (pane, session string, shown rex.View, err error)
 		err := f.opener.call(f.ctx, "session.view", map[string]any{"session_id": s.SessionID}, &v)
 		pane := p.pane
 		for _, w := range v.Windows {
-			if pane == "" && w.WindowID == v.ActiveWindowID {
+			if pane == "" && inFront(v, w) {
 				pane = w.FocusedBlockID
 			}
 		}
@@ -289,7 +289,7 @@ func pluginFloat(o plugin.Open, c plugin.Context, data string) (float, error) {
 		folders, where = []string{data}, "the plugin's data folder"
 	}
 	name := ui.Clean(filepath.Base(path))
-	path, err := pathInside(path, folders)
+	path, err := pathInside(path, folders, o.Kind != "diff") // git shows where a link leads, and not the file there
 	if err != nil {
 		return float{}, err
 	}
@@ -314,17 +314,20 @@ func pluginFloat(o plugin.Open, c plugin.Context, data string) (float, error) {
 }
 
 // pathInside gives path with the links on the way to it followed, or nothing when
-// it or the file that it links to is in none of the folders.
-func pathInside(path string, folders []string) (string, error) {
-	target, err := followLinks(path)
-	if err != nil {
-		return "", files.Briefly(path, err)
-	}
+// it is in none of the folders. With read, the file that it links to has to be in
+// there too.
+func pathInside(path string, folders []string, read bool) (string, error) {
 	parent, err := followLinks(filepath.Dir(path))
 	if err != nil {
 		return "", files.Briefly(path, err)
 	}
 	path = filepath.Join(parent, filepath.Base(path))
+	target := path
+	if read {
+		if target, err = followLinks(path); err != nil {
+			return "", files.Briefly(path, err)
+		}
+	}
 	for _, folder := range folders {
 		if !filepath.IsAbs(folder) {
 			continue // not known
