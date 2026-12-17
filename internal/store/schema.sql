@@ -25,7 +25,7 @@ CREATE TABLE members (
   -- here: in its pane. away: the name waits for its owner. gone: for good.
   state    TEXT NOT NULL CHECK (state IN ('here', 'away', 'gone')),
   block_id TEXT NOT NULL DEFAULT '', -- the last pane, once it had one
-  pid      INTEGER NOT NULL DEFAULT 0,
+  pid      INTEGER NOT NULL DEFAULT 0, -- away with 0: it ended with its tab or Rex, or never ran
   started  INTEGER NOT NULL DEFAULT 0,
   folder   TEXT NOT NULL DEFAULT '',
   UNIQUE (tab_id, agent, number),

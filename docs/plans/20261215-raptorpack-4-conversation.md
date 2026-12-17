@@ -76,11 +76,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] names such as `claude-1` per tab, from `rex-flow/workspaces.lua`: numbered per agent and never given out again in that tab
-- [ ] a tab is found again after a Rex restart by its folders and panes, and an agent that comes back gets its old name, as `W.sync` and `reclaim` do; a new Hub run never takes a name that waits for its owner
-- [ ] a tab's address is its label; two tabs with the same label need `session/tab`
-- [ ] write tests with the workspace cases in `rex-flow/test.lua`, and an open request that reaches its agent after a pane and after a Rex restart
-- [ ] run `make check` - must pass
+- [x] names such as `claude-1` per tab, from `rex-flow/workspaces.lua`: numbered per agent and never given out again in that tab
+- [x] a tab is found again after a Rex restart by its folders and panes, and an agent that comes back gets its old name, as `W.sync` and `reclaim` do; a new Hub run never takes a name that waits for its owner
+- [x] a tab's address is its label; two tabs with the same label need `session/tab`
+- [x] write tests with the workspace cases in `rex-flow/test.lua`, and an open request that reaches its agent after a pane and after a Rex restart
+- [x] run `make check` - must pass
 
 ### Task 3: Threads and requests
 
