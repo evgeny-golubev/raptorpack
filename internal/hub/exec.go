@@ -30,6 +30,9 @@ const (
 	lateSignal = 100 * time.Millisecond
 
 	streamOption = "--claude-stream"
+
+	// ExitNotFound is a shell's exit code for a command that it can't find.
+	ExitNotFound = 127
 )
 
 // Exec is a run as `raptorpack hub-exec` gets it.
@@ -112,7 +115,7 @@ func (e Exec) Run(stdin, stdout, stderr *os.File) int {
 	var code int
 	var saveErr error
 	stopped := false
-	stop := func(status string, stopCode int, s syscall.Signal) (recorded bool) {
+	stop := func(status Status, stopCode int, s syscall.Signal) (recorded bool) {
 		stopped, code = true, stopCode
 		// First of all, since Rex kills a closed pane a second after its SIGHUP.
 		recorded = e.record(status, stopCode)
@@ -131,10 +134,10 @@ func (e Exec) Run(stdin, stdout, stderr *os.File) int {
 			case e.Mode != Oneshot && (s == syscall.SIGINT || s == syscall.SIGQUIT):
 				// Typed for the agent, which may go on.
 			default:
-				stop("stopped", 128+int(s), s)
+				stop(Stopped, 128+int(s), s)
 			}
 		case <-limit:
-			if !stopped && stop("timeout", 124, syscall.SIGTERM) {
+			if !stopped && stop(Timeout, 124, syscall.SIGTERM) {
 				e.report(stdout, "error")
 			}
 		case agentCode := <-agent.ended:
@@ -275,9 +278,9 @@ func (e Exec) path(extension string) string { return filepath.Join(e.Dir, e.ID+e
 
 // finish records how the agent ended by itself, and returns the code.
 func (e Exec) finish(stdout *os.File, code int) int {
-	status, state := "done", "done"
+	status, state := Done, "done"
 	if code != 0 {
-		status, state = "failed", "error"
+		status, state = Failed, "error"
 	}
 	if e.record(status, code) {
 		e.report(stdout, state)
@@ -287,7 +290,7 @@ func (e Exec) finish(stdout *os.File, code int) int {
 
 // record writes "<status> <exit code> <seconds since 1970>" to <ID>.exit, whole or
 // not at all. The first record stays, and for any other it returns false.
-func (e Exec) record(status string, code int) bool {
+func (e Exec) record(status Status, code int) bool {
 	// Without a sync, which can take longer than Rex leaves us.
 	temp := filepath.Join(e.Dir, "."+e.ID+".exit.tmp")
 	defer func() { _ = os.Remove(temp) }()
@@ -316,7 +319,7 @@ func (e Exec) complain(stderr *os.File, why error) {
 // startCode is a shell's exit code for a command that didn't start.
 func startCode(err error) int {
 	if _, ok := errors.AsType[*exec.Error](err); ok || errors.Is(err, exec.ErrNotFound) {
-		return 127
+		return ExitNotFound
 	}
 	return 1
 }

@@ -427,7 +427,7 @@ func hubText(out wire.HubOutput) string {
 	switch {
 	case running && out.Mode == string(hub.Oneshot):
 		printf(&text, "It isn't done yet. Wait for its answer with `%s`.\n", hubWaitOn(out.ID, hubAgain))
-	case !running && strings.HasPrefix(out.Output, "…(truncated)…\n"):
+	case !running && strings.HasPrefix(out.Output, hub.Truncated):
 		if p, err := paths.New(); err == nil {
 			file := p.HubAnswer(out.ID)
 			if info, err := os.Stat(file); err != nil || info.Size() == 0 {
@@ -539,7 +539,7 @@ func hubState(run wire.HubRun) string {
 		switch {
 		case run.Error != "":
 			return "failed, " + run.Error
-		case run.ExitCode != nil && *run.ExitCode == 127:
+		case run.ExitCode != nil && *run.ExitCode == hub.ExitNotFound:
 			return "failed, " + run.Agent + " isn't installed"
 		case run.ExitCode != nil:
 			return fmt.Sprintf("failed with exit code %d", *run.ExitCode)

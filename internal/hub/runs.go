@@ -52,6 +52,9 @@ const (
 	maxLabel  = 36 // characters of the task
 	maxAnswer = 32_000
 	maxErrors = 8_000
+
+	// Truncated starts a saved text of which only the end is shown.
+	Truncated = "…(truncated)…\n"
 )
 
 // Run is what the database has of a run. The times are in seconds since 1970.
@@ -348,7 +351,7 @@ func savedText(path string, limit int) string {
 	data, _ := io.ReadAll(io.NewSectionReader(file, start, window))
 	text := strings.TrimSpace(Plain(string(data)))
 	if text != "" && (start > 0 || len(text) > limit) {
-		text = "…(truncated)…\n" + wholeStart(text[max(0, len(text)-limit):])
+		text = Truncated + wholeStart(text[max(0, len(text)-limit):])
 	}
 	return text
 }
