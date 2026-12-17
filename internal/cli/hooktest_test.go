@@ -70,7 +70,7 @@ func TestHookTest(t *testing.T) {
 	defer c.Close()
 	var text wire.HookText
 	call := wire.HookCall{Agent: "claude", PID: os.Getpid(), Started: got.Agents[0].Started, Event: "post-tool"}
-	if err := c.Call(t.Context(), wire.MethodHookClaim, call, &text); err != nil || text.Text != "--secret" {
+	if err := c.Call(t.Context(), wire.MethodHookClaim, call, &text); err != nil || !strings.Contains(text.Text, "\n  --secret\n") {
 		t.Errorf("claimed %+v, %v", text, err)
 	}
 	_, stdout, _ := status(t)

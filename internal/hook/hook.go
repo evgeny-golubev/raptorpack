@@ -148,7 +148,7 @@ func (h *Hook) pass(ctx context.Context, block string, kind agent.Kind, event st
 	if c.Call(ctx, wire.MethodHookClaim, call, &got) != nil || got.Claim == "" {
 		return
 	}
-	out, err := json.Marshal(format(got.Claim, frame(got)))
+	out, err := json.Marshal(format(got.Claim, got.Text))
 	if err != nil {
 		return
 	}

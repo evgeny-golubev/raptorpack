@@ -581,6 +581,67 @@ func TestConversationInTheDaemon(t *testing.T) {
 	})
 }
 
+// TestDeliveryInTheDaemon has a Claude that is this process and a Codex that is the one
+// above it, so that the daemon finds both with ps.
+func TestDeliveryInTheDaemon(t *testing.T) {
+	p := isolate(t)
+	fake := rextest.New(t)
+	_, shell := fake.AddTab(fake.AddSession("work"), "api")
+	claude, codex := fake.AddSplit(shell), fake.AddSplit(shell)
+	fake.SetProcess(claude, program(os.Getpid(), "claude", "/src"))
+	fake.SetProcess(codex, program(os.Getppid(), "codex", "/src"))
+	fake.SetStatus(claude, rex.StatusRecord{State: "working"})
+	fake.SetStatus(codex, rex.StatusRecord{State: "working"})
+	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
+	start(t, p, "1", false)
+	me, err := agent.Processes(testContext(t), os.Getpid())
+	uiMust(t, err)
+	call := wire.HookCall{Agent: "claude", PID: os.Getpid(), Started: me[os.Getpid()].Started, Event: "post-tool"}
+
+	var asked wire.TalkPosted
+	eventually(t, "the ask", func() bool {
+		return hook(t, p.Socket(), shell).Call(testContext(t), wire.MethodTalkAsk, wire.TalkAsk{Agents: "claude-1,codex-1", Text: "why?"}, &asked) == nil
+	})
+	states := func() string {
+		var found wire.TalkPosts
+		uiMust(t, hook(t, p.Socket(), shell).Call(testContext(t), wire.MethodTalkRead, wire.TalkRead{Thread: asked.Thread, JSON: true}, &found))
+		return talkLines(found)
+	}
+	claim := func() (got wire.HookText) {
+		eventually(t, "the hook's text", func() bool {
+			uiMust(t, hook(t, p.Socket(), claude).Call(testContext(t), wire.MethodHookClaim, call, &got))
+			return got.Claim != ""
+		})
+		return got
+	}
+	claim()
+	uiMust(t, Stop(testContext(t), p))
+	start(t, p, "1", false)
+	got := claim() // the restart ended the old claim
+	if !strings.Contains(got.Text, "\n  why?\n") || !strings.Contains(got.Text, fmt.Sprintf("answer %d ", asked.Requests[0].ID)) {
+		t.Errorf("Claude is told %s", got.Text)
+	}
+	if got := states(); got != "unknown ask: why? [claude-1 pending] [codex-1 pending]" {
+		t.Errorf("before the confirmation: %s", got)
+	}
+	uiMust(t, hook(t, p.Socket(), claude).Call(testContext(t), wire.MethodHookConfirm, wire.HookConfirm{Claim: got.Claim}, nil))
+	if got := states(); got != "unknown ask: why? [claude-1 delivered] [codex-1 pending]" || len(fake.Calls("input")) != 0 {
+		t.Errorf("after it: %s, and %d inputs", got, len(fake.Calls("input")))
+	}
+
+	fake.SetStatus(codex, rex.StatusRecord{State: "idle"})
+	eventually(t, "the doorbell", func() bool { return states() == "unknown ask: why? [claude-1 delivered] [codex-1 delivered]" })
+	calls := fake.Calls("input")
+	if len(calls) != 2 || calls[0].BlockID != codex || calls[1].BlockID != codex ||
+		!strings.Contains(string(calls[0].Payload), fmt.Sprintf("read --request %d", asked.Requests[1].ID)) ||
+		string(calls[1].Payload) != `{"parts":[{"key":"enter"}]}` {
+		t.Errorf("typed %+v", calls)
+	}
+	if strings.Contains(readLog(t, p), "why?") {
+		t.Error("the question is in the log")
+	}
+}
+
 func TestDaemonWithoutItsDatabase(t *testing.T) {
 	p := isolate(t)
 	uiMust(t, os.MkdirAll(p.State, 0o700))

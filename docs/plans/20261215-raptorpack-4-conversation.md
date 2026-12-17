@@ -161,14 +161,14 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4, Task 6
 
-- [ ] `routes.go`: a table of agent, busy or idle, and route, where only those passed in `docs/raptorpack/hook-checks.md` are on; unchecked means doorbell
-- [ ] open requests fill the inbox from stage 1, and a hook's confirmation marks them delivered
-- [ ] the doorbell with the rules of `P.decide` in `rex-flow/push.lua` and the design: idle by Rex or, when that's unknown, by the adapter; unfocused, not blocked, not in error; once in 10 s per pane; nothing while Rex is disconnected
-- [ ] 30 wake-ups an hour per agent; over it the request waits
-- [ ] pasted and sent are saved one after the other, with Enter 0.5 s later, as `type_line` in `rex-flow/watcher.lua` does; after a focus change or a daemon restart only Enter is still to do
-- [ ] a new ask and a change of state start it at once
-- [ ] write tests: each state, focus between paste and Enter, a new agent in the pane by then, a restart in between, hook and doorbell at once, the limit, and a host that refused the text
-- [ ] run `make check` - must pass
+- [x] `routes.go`: a table of agent, busy or idle, and route, where only those passed in `docs/raptorpack/hook-checks.md` are on; unchecked means doorbell
+- [x] open requests fill the inbox from stage 1, and a hook's confirmation marks them delivered
+- [x] the doorbell with the rules of `P.decide` in `rex-flow/push.lua` and the design: idle by Rex or, when that's unknown, by the adapter; unfocused, not blocked, not in error; once in 10 s per pane; nothing while Rex is disconnected
+- [x] 30 wake-ups an hour per agent; over it the request waits
+- [x] pasted and sent are saved one after the other, with Enter 0.5 s later, as `type_line` in `rex-flow/watcher.lua` does; after a focus change or a daemon restart only Enter is still to do
+- [x] a new ask and a change of state start it at once
+- [x] write tests: each state, focus between paste and Enter, a new agent in the pane by then, a restart in between, hook and doorbell at once, the limit, and a host that refused the text
+- [x] run `make check` - must pass
 
 ### Task 21: Waking Codex
 

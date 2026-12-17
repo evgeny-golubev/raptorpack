@@ -148,6 +148,27 @@ func (t *talk) next() <-chan struct{} {
 	return t.news
 }
 
+// deliver gets the requests to their agents until ctx ends.
+func (t *talk) deliver(ctx context.Context, texts *inbox, adapters map[agent.Kind]agent.Adapter) {
+	if t.broken != nil {
+		return
+	}
+	deliver.New(deliver.Parts{
+		Threads: t.threads, Inbox: texts, Status: t.model.status, Rex: t.model.connection,
+		Adapters: adapters, Processes: t.model.processes, Next: t.next, Tell: t.tell,
+		Delivered: t.delivered, Now: t.now, Log: t.log, Binary: t.binary,
+	}).Run(ctx)
+}
+
+// delivered saves that a hook has given a request to its agent.
+func (t *talk) delivered(ctx context.Context, request int64) error {
+	_, err := t.threads.MarkDelivered(ctx, request, t.now())
+	if err == nil {
+		t.tell()
+	}
+	return err
+}
+
 func (t *talk) run(ctx context.Context) {
 	if t.broken != nil {
 		return

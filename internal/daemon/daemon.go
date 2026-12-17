@@ -96,7 +96,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	conversation.handle(s)
 	plugins.floats = newFloats(ctx, m, binary, ui)
 	plugins.floats.handle(s, p.Home)
-	newInbox().handle(s, m.status)
+	texts := newInbox()
+	texts.handle(s, m.status, conversation.delivered)
 	from := newSources(p)
 	handleSession(s, m, from, plugins, ui)
 	handlePlugins(s)
@@ -110,6 +111,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { m.run(ctx, p.Home) })
 		following.Go(func() { sidecars.run(ctx) })
 		following.Go(func() { conversation.run(ctx) })
+		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)

@@ -7,19 +7,21 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/deliver"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 // claude is an agent in pane b whose process runs, as boxes of others are dropped.
 func claude(started int64) process {
-	return process{"b", agent.Identity{Kind: agent.Claude, PID: os.Getpid(), Started: started}}
+	return process{Block: "b", Agent: agent.Identity{Kind: agent.Claude, PID: os.Getpid(), Started: started}}
 }
 
 func expectText(t *testing.T, what string, got wire.HookText, want string) {
@@ -149,18 +151,100 @@ func TestNewAgentInThePane(t *testing.T) {
 	in.add(claude(1), "old")
 	expectText(t, "a new run", in.claim(claude(2), "start"), "")
 	codex := claude(1)
-	codex.agent.Kind = agent.Codex
+	codex.Agent.Kind = agent.Codex
 	expectText(t, "another agent", in.claim(codex, "start"), "")
 	expectText(t, "the old one", in.claim(claude(1), "stop"), "old")
 }
 
 func TestEndedAgentsAreDropped(t *testing.T) {
 	in, ended := newInbox(), claude(1)
-	ended.agent.PID = 1 << 30 // over the highest PID
+	ended.Agent.PID = 1 << 30 // over the highest PID
 	in.add(ended, "old")
 	in.add(claude(1), "new")
 	if len(in.boxes) != 1 || in.boxes[claude(1)] == nil {
 		t.Errorf("%d boxes", len(in.boxes))
+	}
+}
+
+func TestOffers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in, who := newInbox(), claude(1)
+		offer := func(request int64, text string) deliver.Offer {
+			return deliver.Offer{Request: request, To: who, Text: text}
+		}
+		claim := func() wire.HookText { return in.claim(who, "post-tool") }
+		waiter := waiting(t.Context(), in, who)
+		in.add(who, "test")
+		expectText(t, "a hook-test", <-waiter, "test")
+		waiter = waiting(t.Context(), in, who)
+		in.Offer([]deliver.Offer{offer(1, "one"), offer(2, "two")})
+		first := <-waiter
+		expectText(t, "the waiter", first, "one")
+		in.Offer([]deliver.Offer{offer(1, "one again"), offer(2, "two again")})
+		second := claim()
+		expectText(t, "only what is free, with its first text", second, "two")
+		expectText(t, "all are claimed", claim(), "")
+
+		// Each confirmation is for one request. An Offer from before it brings nothing back.
+		if got := in.confirm(second.Claim); got != 2 {
+			t.Errorf("confirmed request %d", got)
+		}
+		if taken := in.Offer([]deliver.Offer{offer(1, "one"), offer(2, "two")}); !slices.Equal(taken, []int64{2}) {
+			t.Errorf("taken are %v", taken)
+		}
+		time.Sleep(10 * time.Second)
+		expectText(t, "the hook-test again", claim(), "test")
+		expectText(t, "the claim of the first ended", claim(), "one")
+		expectText(t, "the second is taken", claim(), "")
+		if taken := in.Offer(nil); taken != nil {
+			t.Errorf("none is left, but taken are %v", taken)
+		}
+		time.Sleep(10 * time.Second)
+		expectText(t, "only the hook-test is left", claim(), "test")
+		expectText(t, "nothing else", claim(), "")
+
+		in.Offer([]deliver.Offer{offer(3, "three")})
+		newer := claude(2)
+		in.Offer([]deliver.Offer{{Request: 3, To: newer, Text: "three"}})
+		expectText(t, "the old process", claim(), "")
+		expectText(t, "the new one", in.claim(newer, "post-tool"), "three")
+	})
+}
+
+func TestWithdraw(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in, who := newInbox(), claude(1)
+		offer := []deliver.Offer{{Request: 1, To: who, Text: "one"}}
+		withdraw := func(what string, want bool) {
+			t.Helper()
+			if got := in.Withdraw(1); got != want {
+				t.Errorf("%s: withdrawn is %v", what, got)
+			}
+		}
+		withdraw("not there", true)
+		in.Offer(offer)
+		withdraw("free", true)
+		expectText(t, "withdrawn", in.claim(who, "post-tool"), "")
+		in.Offer(offer)
+		in.claim(who, "post-tool")
+		withdraw("claimed", false)
+		time.Sleep(10 * time.Second)
+		late := in.claim(who, "post-tool")
+		in.confirm(late.Claim)
+		time.Sleep(time.Minute)
+		withdraw("taken", false)
+	})
+}
+
+func TestHookAndDoorbellAtOnce(t *testing.T) {
+	for range 200 {
+		in, who := newInbox(), claude(1)
+		in.Offer([]deliver.Offer{{Request: 1, To: who, Text: "one"}})
+		claimed := make(chan bool)
+		go func() { claimed <- in.claim(who, "post-tool").Claim != "" }()
+		if rings := in.Withdraw(1); rings == <-claimed {
+			t.Fatalf("the doorbell rings: %v, and the hook has the same", rings)
+		}
 	}
 }
 
@@ -181,7 +265,13 @@ func TestHookMethods(t *testing.T) {
 		{BlockID: "new", Agent: "claude", PID: os.Getpid()},
 	}}
 	in := newInbox()
-	_, socket := serve(t, &log, func(s *server) { in.handle(s, func() wire.Status { return status }) })
+	saved := make(chan int64, 1)
+	_, socket := serve(t, &log, func(s *server) {
+		in.handle(s, func() wire.Status { return status }, func(_ context.Context, request int64) error {
+			saved <- request
+			return errors.New("not saved")
+		})
+	})
 	ctx, c := testContext(t), hook(t, socket, "b")
 	call := wire.HookCall{Agent: "claude", PID: os.Getpid(), Started: 5, Event: "post-tool"}
 
@@ -206,7 +296,7 @@ func TestHookMethods(t *testing.T) {
 		}
 	}
 
-	waiter, who := hook(t, socket, "b"), process{"b", agent.Identity{Kind: "claude", PID: os.Getpid(), Started: 5}}
+	waiter, who := hook(t, socket, "b"), process{Block: "b", Agent: agent.Identity{Kind: "claude", PID: os.Getpid(), Started: 5}}
 	go func() { _ = waiter.Call(ctx, wire.MethodHookWait, call, nil) }()
 	open := func() bool {
 		in.mu.Lock()
@@ -224,7 +314,9 @@ func TestHookMethods(t *testing.T) {
 	if err := c.Call(ctx, wire.MethodHookClaim, call, &got); err != nil {
 		t.Fatal(err)
 	}
-	expectText(t, "claimed after a waiter's connection dropped", got, "secret")
+	if got.Claim == "" || !strings.Contains(got.Text, "not from the user") || !strings.Contains(got.Text, "\n  secret\n") {
+		t.Errorf("claimed after a waiter's connection dropped: %+v", got)
+	}
 	if err := c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.Claim}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -233,6 +325,23 @@ func TestHookMethods(t *testing.T) {
 		t.Errorf("%d texts are left", left)
 	}
 	in.mu.Unlock()
+
+	offer := []deliver.Offer{{Request: 7, To: who, Text: "a request"}}
+	in.Offer(offer)
+	got = wire.HookText{}
+	if err := c.Call(ctx, wire.MethodHookClaim, call, &got); err != nil {
+		t.Fatal(err)
+	}
+	expectText(t, "a request", got, "a request")
+	if err := c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.Claim}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if request := result(t, "the confirmed request", saved); request != 7 {
+		t.Errorf("confirmed request %d", request)
+	}
+	if taken := in.Offer(offer); !slices.Equal(taken, []int64{7}) {
+		t.Errorf("it wasn't saved, but taken are %v", taken)
+	}
 
 	var shown json.RawMessage
 	if err := c.Call(ctx, wire.MethodStatus, nil, &shown); err != nil {
@@ -300,7 +409,9 @@ func TestHooksInTheDaemon(t *testing.T) {
 	if got.err != nil {
 		t.Fatal(got.err)
 	}
-	expectText(t, "the waiter", got.text, "secret")
+	if !strings.Contains(got.text.Text, "\n  secret\n") {
+		t.Errorf("the waiter: %+v", got.text)
+	}
 	if err := c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.text.Claim}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +431,7 @@ func TestHooksInTheDaemon(t *testing.T) {
 func TestHookTestWithoutRex(t *testing.T) {
 	in := newInbox()
 	status := wire.Status{Agents: []wire.AgentPane{{BlockID: "b", Agent: "claude", PID: os.Getpid(), Started: 5}}}
-	_, socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }) })
+	_, socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
 	err := hook(t, socket, "b").Call(testContext(t), wire.MethodHookTest, wire.HookTest{Block: "b", Text: "text"}, nil)
 	if failed, ok := errors.AsType[*wire.Error](err); !ok || failed.Code != "no_agent" {
 		t.Errorf("got %v", err)

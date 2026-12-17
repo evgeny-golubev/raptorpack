@@ -74,13 +74,13 @@ func (h *Hook) waitOn(ctx context.Context, c *wire.Client, call wire.HookCall) (
 	// wake-ups in a row.
 	limited, cancel := context.WithTimeout(ctx, h.limit)
 	defer cancel()
-	out, claims := frame(got), []string{got.Claim}
-	for len(out)+maxText+maxFrame <= maxWait {
+	out, claims := got.Text, []string{got.Claim}
+	for len(out)+wire.MaxHookText <= maxWait {
 		var next wire.HookText
 		if c.Call(limited, wire.MethodHookClaim, call, &next) != nil || next.Claim == "" {
 			break
 		}
-		out += frame(next)
+		out += next.Text
 		claims = append(claims, next.Claim)
 	}
 	if ctx.Err() != nil {

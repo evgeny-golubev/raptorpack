@@ -59,9 +59,8 @@ func (d *fakeDaemon) waits(t *testing.T, count int) {
 }
 
 func TestWaitGivesTheText(t *testing.T) {
-	d := newFakeDaemon(t, "one", "two")
-	want := frame(wire.HookText{Claim: "claim-1", Text: "one"}) + frame(wire.HookText{Claim: "claim-2", Text: "two"})
-	expectEnd(t, "two texts", waiting(t, d.socket, nil), result{2, "", want})
+	d := newFakeDaemon(t, "one\n", "two\n")
+	expectEnd(t, "two texts", waiting(t, d.socket, nil), result{2, "", "one\ntwo\n"})
 	claim := callLine("hook_claim", "claude", "wait")
 	if called := d.called(); !slices.Equal(called, []string{
 		callLine("hook_wait", "claude", "wait"), claim, claim, confirmLine, `b hook_confirm {"claim":"claim-2"}`,
@@ -71,11 +70,11 @@ func TestWaitGivesTheText(t *testing.T) {
 }
 
 func TestWaitLimit(t *testing.T) {
-	long := strings.Repeat("a", maxText+1)
+	long := strings.Repeat("a", wire.MaxHookText)
 	d := newFakeDaemon(t, long, long, long)
 	got := <-waiting(t, d.socket, nil)
 	calls := len(d.called()) // a wait, a claim and two confirmations
-	if got.code != 2 || len(got.stderr) > maxWait || strings.Count(got.stderr, "too long") != 2 || calls != 4 {
+	if got.code != 2 || got.stderr != long+long || len(got.stderr) > maxWait || calls != 4 {
 		t.Errorf("%d, %d bytes, %d calls", got.code, len(got.stderr), calls)
 	}
 }
@@ -89,7 +88,7 @@ func TestWaitAcrossARestart(t *testing.T) {
 	time.Sleep(600 * time.Millisecond)
 	d.set(func() { d.texts = []string{"after"} })
 	d.start(t)
-	expectEnd(t, "after the restart", ended, result{2, "", frame(wire.HookText{Claim: "claim-1", Text: "after"})})
+	expectEnd(t, "after the restart", ended, result{2, "", "after"})
 }
 
 func TestWaitRefused(t *testing.T) {
@@ -100,7 +99,7 @@ func TestWaitRefused(t *testing.T) {
 	d.stop()
 	d.set(func() { d.texts = []string{"after"} })
 	d.start(t)
-	expectEnd(t, "the daemon stopped", ended, result{2, "", frame(wire.HookText{Claim: "claim-1", Text: "after"})})
+	expectEnd(t, "the daemon stopped", ended, result{2, "", "after"})
 
 	d.set(func() { d.refusal = "bad_params" })
 	expectEnd(t, "a call the daemon doesn't take", waiting(t, d.socket, nil), result{})

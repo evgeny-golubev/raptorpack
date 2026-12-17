@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/deliver"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -26,10 +27,7 @@ type inbox struct {
 
 // process is an agent in its pane. Agents run by that agent have the same
 // block, and a later agent in the pane too, but never the same identity.
-type process struct {
-	block string
-	agent agent.Identity
-}
+type process = deliver.Process
 
 type box struct {
 	texts     []*text
@@ -39,17 +37,22 @@ type box struct {
 }
 
 type text struct {
-	text  string
-	claim string    // the newest one, also after it ended
-	until time.Time // when the claim ends
+	request int64 // or 0 for a hook-test
+	text    string
+	claim   string    // the newest one, also after it ended
+	until   time.Time // when the claim ends
+	// taken is a confirmed request. It stays until Offer leaves it out, or an Offer from
+	// before the confirmation would bring it back.
+	taken bool
 }
 
 func newInbox() *inbox {
 	return &inbox{limit: 10 * time.Second, boxes: map[process]*box{}}
 }
 
-// handle adds the methods for hooks, and the status with their last calls.
-func (in *inbox) handle(s *server, status func() wire.Status) {
+// handle adds the methods for hooks, and the status with their last calls. delivered
+// saves that an agent has its request.
+func (in *inbox) handle(s *server, status func() wire.Status, delivered func(context.Context, int64) error) {
 	s.handle(wire.MethodStatus, func(context.Context, wire.Hello, json.RawMessage) (any, *wire.Error) {
 		return in.withHooks(status()), nil
 	})
@@ -71,12 +74,14 @@ func (in *inbox) handle(s *server, status func() wire.Status) {
 		}
 		return got, nil
 	})
-	s.handle(wire.MethodHookConfirm, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+	s.handle(wire.MethodHookConfirm, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.HookConfirm
 		if json.Unmarshal(params, &p) != nil || p.Claim == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a confirmation needs a claim"}
 		}
-		in.confirm(p.Claim)
+		if request := in.confirm(p.Claim); request != 0 {
+			_ = delivered(ctx, request) // the next Offer gives it again
+		}
 		return nil, nil
 	})
 	s.handle(wire.MethodHookTest, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
@@ -99,7 +104,7 @@ func (in *inbox) test(now wire.Status, p wire.HookTest) *wire.Error {
 	if now.Agents[i].Started == 0 {
 		return &wire.Error{Code: wire.CodeNoAgent, Message: "the start time of the agent in pane " + p.Block + " isn't known yet, try again"}
 	}
-	in.add(processIn(now.Agents[i]), p.Text)
+	in.add(processIn(now.Agents[i]), deliver.TestText(p.Text))
 	return nil
 }
 
@@ -110,11 +115,11 @@ func hookCall(hello wire.Hello, params json.RawMessage) (process, string, *wire.
 			Code: wire.CodeBadParams, Message: "a hook call needs its block, its event and its agent with PID and start time",
 		}
 	}
-	return process{hello.Block, agent.Identity{Kind: agent.Kind(p.Agent), PID: p.PID, Started: p.Started}}, p.Event, nil
+	return process{Block: hello.Block, Agent: agent.Identity{Kind: agent.Kind(p.Agent), PID: p.PID, Started: p.Started}}, p.Event, nil
 }
 
 func processIn(a wire.AgentPane) process {
-	return process{a.BlockID, agent.Identity{Kind: agent.Kind(a.Agent), PID: a.PID, Started: a.Started}}
+	return process{Block: a.BlockID, Agent: agent.Identity{Kind: agent.Kind(a.Agent), PID: a.PID, Started: a.Started}}
 }
 
 func (in *inbox) withHooks(s wire.Status) wire.Status {
@@ -132,9 +137,54 @@ func (in *inbox) withHooks(s wire.Status) wire.Status {
 func (in *inbox) add(who process, content string) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
+	in.put(who, &text{text: content})
+}
+
+func (in *inbox) put(who process, t *text) {
 	b := in.box(who)
-	b.texts = append(b.texts, &text{text: content})
+	b.texts = append(b.texts, t)
 	wake(b.waiter)
+}
+
+// Offer keeps the text and the claim of a request that is there already.
+func (in *inbox) Offer(offers []deliver.Offer) (taken []int64) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	there := map[int64]bool{}
+	for who, b := range in.boxes {
+		b.texts = slices.DeleteFunc(b.texts, func(t *text) bool {
+			there[t.request] = t.request == 0 || slices.ContainsFunc(offers, func(o deliver.Offer) bool {
+				return o.Request == t.request && o.To == who
+			})
+			if t.taken && there[t.request] {
+				taken = append(taken, t.request)
+			}
+			return !there[t.request]
+		})
+	}
+	for _, o := range offers {
+		if !there[o.Request] {
+			in.put(o.To, &text{request: o.Request, text: o.Text})
+		}
+	}
+	return taken
+}
+
+// Withdraw also works after a claim that wasn't confirmed has ended.
+func (in *inbox) Withdraw(request int64) bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	held := false
+	for _, b := range in.boxes {
+		b.texts = slices.DeleteFunc(b.texts, func(t *text) bool {
+			if t.request != request {
+				return false
+			}
+			held = t.taken || time.Now().Before(t.until)
+			return !held
+		})
+	}
+	return !held
 }
 
 // claim gives the oldest free text, or no claim without one. While a wait is
@@ -195,14 +245,21 @@ func (in *inbox) tryWait(ctx context.Context, b *box, me chan struct{}) (wire.Ho
 	return got, next, nil
 }
 
-// confirm removes the claim's text. That also works after the claim ended, as
-// long as nobody else has claimed the text since.
-func (in *inbox) confirm(claim string) {
+// confirm keeps the claim's text from the next hook, and gives its request. That also
+// works after the claim ended, as long as nobody else has claimed the text since.
+func (in *inbox) confirm(claim string) (request int64) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	for _, b := range in.boxes {
-		b.texts = slices.DeleteFunc(b.texts, func(t *text) bool { return t.claim == claim })
+		b.texts = slices.DeleteFunc(b.texts, func(t *text) bool {
+			if t.claim != claim {
+				return false
+			}
+			t.taken, request = true, t.request
+			return request == 0
+		})
 	}
+	return request
 }
 
 // box also drops the boxes of agents that ended, when it makes a new one.
@@ -210,7 +267,7 @@ func (in *inbox) box(who process) *box {
 	b := in.boxes[who]
 	if b == nil {
 		maps.DeleteFunc(in.boxes, func(p process, _ *box) bool {
-			return errors.Is(syscall.Kill(p.agent.PID, 0), syscall.ESRCH)
+			return errors.Is(syscall.Kill(p.Agent.PID, 0), syscall.ESRCH)
 		})
 		b = &box{}
 		in.boxes[who] = b
@@ -228,6 +285,9 @@ func (in *inbox) called(who process, event string) *box {
 func (b *box) claim(limit time.Duration) (got wire.HookText, next time.Time) {
 	now := time.Now()
 	for _, t := range b.texts {
+		if t.taken {
+			continue
+		}
 		if !now.Before(t.until) {
 			// Random, so one from before a restart can't confirm another text.
 			t.claim, t.until = rand.Text(), now.Add(limit)

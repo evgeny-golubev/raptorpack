@@ -218,8 +218,13 @@ type HookCall struct {
 	Event   string `json:"event"`
 }
 
+// MaxHookText is the size limit of a HookText's Text in bytes.
+const MaxHookText = 9000
+
 type HookText struct {
-	Claim    string `json:"claim,omitempty"`
+	Claim string `json:"claim,omitempty"`
+	// Text is all that the agent is told. It says by itself that another agent wrote it,
+	// so a hook passes it on as it is.
 	Text     string `json:"text,omitempty"`
 	Replaced bool   `json:"replaced,omitempty"` // by a newer wait, so don't try again
 }

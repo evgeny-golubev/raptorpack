@@ -15,7 +15,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
@@ -179,7 +178,7 @@ func callLine(method, kind, event string) string {
 const confirmLine = `b hook_confirm {"claim":"claim-1"}`
 
 func TestEvents(t *testing.T) {
-	text := frame(wire.HookText{Claim: "claim-1", Text: "Look at <this> & \"that\"\nnow"})
+	const text = "Look at <this> & \"that\"\nnow"
 	quoted, err := json.Marshal(text)
 	if err != nil {
 		t.Fatal(err)
@@ -196,7 +195,7 @@ func TestEvents(t *testing.T) {
 		{"opencode", "", "", `{"id":"claim-1","text":%s}`},
 	} {
 		t.Run(c.agent+" "+c.event, func(t *testing.T) {
-			d := newFakeDaemon(t, "Look at <this> & \"that\"\nnow")
+			d := newFakeDaemon(t, text)
 			args, event, calls := []string{c.agent, c.event}, c.event, 2
 			if c.event == "" {
 				args, event, calls = args[:1], "poll", 1
@@ -323,28 +322,6 @@ func TestTrouble(t *testing.T) {
 	}
 	defer func() { _ = silent.Close() }()
 	expectNothing("a daemon that doesn't answer", hook(&out), &out)
-}
-
-func TestFrame(t *testing.T) {
-	id := strings.Repeat("X", 26) // as long as a real claim
-	long := "a" + strings.Repeat("é", maxText)
-	got := frame(wire.HookText{Claim: id, Text: long})
-	want := "a" + strings.Repeat("é", maxText/2-1)
-	if !strings.Contains(got, "--- "+id+"\n"+want+"\n--- "+id+"\n") || !utf8.ValidString(got) {
-		t.Errorf("cut to %d bytes", len(got))
-	}
-	if !strings.Contains(got, "only the first 7999 of its 16001 bytes") {
-		t.Errorf("starts with %q", got[:400])
-	}
-	if extra := len(got) - len(want); extra > maxFrame {
-		t.Errorf("the frame has %d bytes", extra)
-	}
-
-	fits := strings.Repeat("a", maxText)
-	got = frame(wire.HookText{Claim: id, Text: fits})
-	if !strings.Contains(got, fits) || strings.Contains(got, "too long") || !strings.Contains(got, "not from the user") {
-		t.Errorf("starts with %q", got[:400])
-	}
 }
 
 func TestWithTheDaemon(t *testing.T) {
