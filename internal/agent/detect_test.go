@@ -1,9 +1,11 @@
 package agent
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -82,16 +84,32 @@ func TestIsHub(t *testing.T) {
 
 func TestDetectHub(t *testing.T) {
 	wrapper := rex.Process{Foreground: &rex.Proc{PID: 10, Argv0: "bash", Cwd: "/src"}}
+	var login rex.Process // Rex's answer for a Hub pane
+	if err := json.Unmarshal([]byte(`{"last_exit":null,
+		"child":{"pid":61192,"user_id":0,"user":"root","name":"login","path":"/usr/bin/login"},
+		"foreground":{"pid":61192,"user_id":0,"user":"root","name":"login","path":"/usr/bin/login"},"home":"/Users/me"}`), &login); err != nil {
+		t.Fatal(err)
+	}
 	for name, c := range map[string]struct {
 		process rex.Process
 		running map[int]Process
 		want    Identity
 		cwd     string
 	}{
-		"wrapped":    {wrapper, map[int]Process{11: {10, 90, "tee"}, 12: {10, 100, "/opt/bin/codex"}}, Identity{Codex, 12, 100}, "/src"},
-		"two agents": {wrapper, map[int]Process{13: {10, 90, "pi"}, 12: {10, 100, "codex"}}, Identity{Codex, 12, 100}, "/src"},
-		"no agent":   {process: wrapper, running: map[int]Process{11: {10, 90, "tee"}, 12: {99, 100, "claude"}}},
-		"no process": {running: map[int]Process{12: {0, 100, "claude"}}},
+		"wrapped":       {wrapper, map[int]Process{11: {10, 90, "tee"}, 12: {10, 100, "/opt/bin/codex"}}, Identity{Codex, 12, 100}, "/src"},
+		"two agents":    {wrapper, map[int]Process{13: {10, 90, "pi"}, 12: {10, 100, "codex"}}, Identity{Codex, 12, 100}, "/src"},
+		"no agent":      {process: wrapper, running: map[int]Process{11: {10, 90, "tee"}, 12: {99, 100, "claude"}}},
+		"no process":    {running: map[int]Process{12: {0, 100, "claude"}}},
+		"its own agent": {wrapper, map[int]Process{11: {10, 90, "node"}, 12: {11, 100, "codex"}}, Identity{}, ""},
+
+		"under login": {login, map[int]Process{
+			61192: {58293, 80, "/usr/bin/login"}, 61204: {61192, 90, "/x/raptorpack"}, 61820: {61204, 100, "claude"},
+			100: {61820, 110, "codex"}, 101: {61820, 110, "/bin/zsh"}, 102: {101, 120, "pi"},
+		}, Identity{Claude, 61820, 100}, ""},
+		"right under login":     {login, map[int]Process{61204: {61192, 90, "claude"}, 100: {61204, 100, "codex"}}, Identity{Claude, 61204, 90}, ""},
+		"not yet under login":   {login, map[int]Process{61204: {61192, 90, "/x/raptorpack"}}, Identity{}, ""},
+		"too deep under login":  {login, map[int]Process{61204: {61192, 90, "/x/raptorpack"}, 61820: {61204, 100, "node"}, 100: {61820, 110, "codex"}}, Identity{}, ""},
+		"under another's login": {login, map[int]Process{7: {1, 80, "login"}, 8: {7, 90, "/x/raptorpack"}, 9: {8, 100, "claude"}}, Identity{}, ""},
 	} {
 		if id, cwd := DetectHub(c.process, c.running); id != c.want || cwd != c.cwd {
 			t.Errorf("%s: got %+v in %q", name, id, cwd)
@@ -135,6 +153,33 @@ func TestProcesses(t *testing.T) {
 	}
 	if none, err := Processes(t.Context(), 1<<30); err == nil { // over the highest PID
 		t.Errorf("no process: got %+v", none)
+	}
+}
+
+func TestFolder(t *testing.T) {
+	for _, name := range []string{"plain", "é a\\b 漢"} {
+		folder, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		folder = filepath.Join(folder, name)
+		if err := os.Mkdir(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("/bin/sleep", "60")
+		cmd.Dir = folder
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Folder(t.Context(), cmd.Process.Pid)
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		if err != nil || got != folder {
+			t.Errorf("got %q and %v, want %q", got, err, folder)
+		}
+	}
+	if got, err := Folder(t.Context(), 1<<30); err == nil {
+		t.Errorf("no process: got %q", got)
 	}
 }
 

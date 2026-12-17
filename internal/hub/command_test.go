@@ -149,8 +149,14 @@ func TestFirstPrompt(t *testing.T) {
 		t.Errorf("a placeholder is left in %q", howTo)
 	}
 
+	if strings.Contains(howTo, "the task above") {
+		t.Errorf("without a task: %q", howTo)
+	}
+
 	// What looks like a placeholder in a task stays.
-	if got, want := FirstPrompt("Review NAME", "codex-3", "/opt/bin/raptorpack"), "Review NAME\n\n"+howTo; got != want {
+	if got, want := FirstPrompt("Review NAME of RAPTORPACK", "codex-3", "/opt/bin/raptorpack"), "Review NAME of RAPTORPACK\n\n"+howTo+
+		" When you are done with the task above, look with `/opt/bin/raptorpack read` whether it is there as a request to you,"+
+		" and if so, answer it with its number."; got != want {
 		t.Errorf("with a task: got %q, want %q", got, want)
 	}
 	if got := FirstPrompt("", "pi-1", "/Users/o'neil/my apps/raptorpack"); !strings.Contains(got, `'/Users/o'\''neil/my apps/raptorpack' who`) {

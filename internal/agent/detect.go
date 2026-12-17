@@ -42,21 +42,37 @@ func IsHub(label string) bool {
 	return strings.HasPrefix(label, "Hub: ")
 }
 
-// DetectHub is for a Hub pane without an agent of its own: it looks at the
-// children of the wrapper script in the foreground.
+// DetectHub is for a Hub pane without an agent of its own: it looks at the children of
+// the wrapper in the foreground. Rex starts that under login, which stays in the
+// foreground, and whose folder it can't tell.
 func DetectHub(p rex.Process, running map[int]Process) (Identity, string) {
 	if p.Foreground == nil || p.Foreground.PID == 0 {
 		return Identity{}, ""
 	}
-	var children []rex.Proc
+	below := children(running, p.Foreground.PID)
+	id, _ := Detect(rex.Process{Ancestors: below})
+	if id.Kind == "" && p.Foreground.Name == "login" {
+		var wrappers []int
+		for _, wrapper := range below {
+			wrappers = append(wrappers, wrapper.PID)
+		}
+		id, _ = Detect(rex.Process{Ancestors: children(running, wrappers...)})
+	}
+	if id.Kind == "" {
+		return Identity{}, ""
+	}
+	id.Started = running[id.PID].Started
+	return id, p.Foreground.Cwd
+}
+
+func children(running map[int]Process, parents ...int) []rex.Proc {
+	var found []rex.Proc
 	for _, pid := range slices.Sorted(maps.Keys(running)) {
-		if running[pid].Parent == p.Foreground.PID {
-			children = append(children, rex.Proc{PID: pid, Argv0: running[pid].Argv0})
+		if slices.Contains(parents, running[pid].Parent) {
+			found = append(found, rex.Proc{PID: pid, Argv0: running[pid].Argv0})
 		}
 	}
-	id, cwd := Detect(rex.Process{Foreground: &rex.Proc{Cwd: p.Foreground.Cwd}, Ancestors: children})
-	id.Started = running[id.PID].Started
-	return id, cwd
+	return found
 }
 
 func kindOf(p rex.Proc) Kind {
@@ -102,6 +118,25 @@ func Processes(ctx context.Context, pid int) (map[int]Process, error) {
 // Args are a process's arguments, with argv0, joined by spaces.
 func Args(ctx context.Context, pid int) (string, error) {
 	return ps(ctx, "-ww", "-o", "args=", "-p", strconv.Itoa(pid))
+}
+
+// Folder is the one that a process works in, for when Rex can't tell.
+func Folder(ctx context.Context, pid int) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, psTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-a", "-d", "cwd", "-Fn", "-p", strconv.Itoa(pid))
+	cmd.Env = []string{"LC_ALL=en_US.UTF-8"} // else it changes every letter that isn't ASCII
+	// lsof has a child of its own, which could keep the output open.
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("lsof: %w", err)
+	}
+	_, path, _ := strings.Cut(string(out), "\nn/")
+	if path == "" {
+		return "", errors.New("lsof doesn't tell the folder")
+	}
+	return "/" + strings.ReplaceAll(strings.TrimSuffix(path, "\n"), `\\`, `\`), nil
 }
 
 func ps(ctx context.Context, args ...string) (string, error) {

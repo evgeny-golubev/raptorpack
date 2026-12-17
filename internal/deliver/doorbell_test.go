@@ -117,6 +117,35 @@ func TestHubPane(t *testing.T) {
 	d.wantState(request, threads.Delivered)
 }
 
+// Rex runs the wrapper under login, which it shows instead.
+func TestHubPaneUnderLogin(t *testing.T) {
+	for name, c := range map[string]struct {
+		first string // the wrapper's first child
+		agent agent.Process
+		want  string
+	}{
+		"the same agent":     {"tee", agent.Process{Parent: 50, Started: 1010, Argv0: "codex"}, rung},
+		"a later agent":      {"tee", agent.Process{Parent: 50, Started: 1011, Argv0: "codex"}, ""},
+		"an agent's own one": {"claude", agent.Process{Parent: 51, Started: 1010, Argv0: "codex"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newTrial(t, agent.Codex)
+			p := d.panes[0]
+			d.ask("codex-1")
+			p.label = "Hub: codex"
+			d.server.LabelPane(p.block, p.label)
+			d.running[40] = agent.Process{Parent: 1, Argv0: "/usr/bin/login"}
+			d.running[50] = agent.Process{Parent: 40, Argv0: "raptorpack"}
+			d.running[51] = agent.Process{Parent: 50, Argv0: c.first}
+			d.running[p.pid] = c.agent
+			d.server.SetProcess(p.block, rex.Process{Foreground: &rex.Proc{PID: 40, Name: "login", Path: "/usr/bin/login"}})
+			d.sync()
+			d.looks()
+			d.want(name, c.want)
+		})
+	}
+}
+
 // TestBetweenPasteAndEnter changes something right after the paste.
 func TestBetweenPasteAndEnter(t *testing.T) {
 	for _, c := range []struct {

@@ -63,15 +63,22 @@ func TestLoginShell(t *testing.T) {
 	}
 }
 
-// The shell becomes hub-exec, so the agent is right under the pane's own program.
+// The shell becomes hub-exec. Rex runs the shell under login, which stays above it.
 func TestAgentOfALoginCommandIsFound(t *testing.T) {
+	for name, script := range map[string]string{"alone": `exec "$@"`, "under login": `"$@"; exit`} {
+		t.Run(name, func(t *testing.T) { testAgentOfALoginCommand(t, name == "under login", script) })
+	}
+}
+
+func testAgentOfALoginCommand(t *testing.T, login bool, script string) {
 	r := newExecRun(t, Oneshot, "")
 	if err := os.Symlink("/bin/sleep", filepath.Join(os.Getenv("PATH"), "claude")); err != nil {
 		t.Fatal(err)
 	}
 	r.Argv = []string{"claude", "60"}
-	line := LoginCommand("/bin/sh", append([]string{"/usr/bin/env", "RAPTORPACK_HOME=/x", r.cmd.Path}, r.Args()...))[3]
-	r.cmd = exec.Command("/bin/sh", "-c", line)
+	command := LoginCommand("/bin/sh", append([]string{"/usr/bin/env", "RAPTORPACK_HOME=/x", r.cmd.Path}, r.Args()...))
+	// Without -l, which reads the files of the real system.
+	r.cmd = exec.Command("/bin/sh", "-c", script, "sh", command[0], command[2], command[3])
 	r.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := r.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -80,14 +87,30 @@ func TestAgentOfALoginCommandIsFound(t *testing.T) {
 		_ = syscall.Kill(-r.cmd.Process.Pid, syscall.SIGKILL)
 		_ = r.cmd.Wait()
 	})
+	front := &rex.Proc{PID: r.cmd.Process.Pid, Name: "raptorpack", Argv0: "raptorpack"}
+	if login {
+		front = &rex.Proc{PID: r.cmd.Process.Pid, Name: "login", Path: "/usr/bin/login"}
+	}
+	var found agent.Identity
 	testenv.Eventually(t, "the agent", func() bool {
 		running, err := agent.Processes(t.Context(), 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		found, _ := agent.DetectHub(rex.Process{Foreground: &rex.Proc{PID: r.cmd.Process.Pid, Argv0: "raptorpack"}}, running)
-		return found.Kind == agent.Claude && running[found.PID].Parent == r.cmd.Process.Pid
+		found, _ = agent.DetectHub(rex.Process{Foreground: front}, running)
+		wrapper := running[found.PID].Parent
+		if login {
+			wrapper = running[wrapper].Parent
+		}
+		return found.Kind == agent.Claude && wrapper == r.cmd.Process.Pid
 	})
+	want, err := filepath.EvalSymlinks(r.work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := agent.Folder(t.Context(), found.PID); err != nil || got != want {
+		t.Errorf("the agent's folder is %q and %v, want %q", got, err, want)
+	}
 }
 
 // runsTrial has two tabs of one session and one of another, with a partner in the first.

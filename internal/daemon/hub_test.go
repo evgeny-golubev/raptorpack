@@ -234,7 +234,7 @@ func TestHubStart(t *testing.T) {
 			if strings.Contains(c.agent, "stream-json") {
 				stream = "'--claude-stream' "
 			}
-			howTo := strings.ReplaceAll(hub.FirstPrompt("", c.name, "/bin/raptorpack"), "'", `'\''`)
+			howTo := strings.ReplaceAll(strings.TrimPrefix(hub.FirstPrompt(c.p.Task, c.name, "/bin/raptorpack"), c.p.Task+"\n\n"), "'", `'\''`)
 			line := fmt.Sprintf("exec '/usr/bin/env' 'RAPTORPACK_HOME=%s' '/bin/raptorpack' 'hub-exec' '%s' '%s' '%s' '%s' '%s' '%s' %s'--' %s",
 				os.Getenv("RAPTORPACK_HOME"), d.p.Hub(), run.ID, c.mode, folder, c.limit, strings.ReplaceAll(c.label, "'", `'\''`), stream,
 				strings.ReplaceAll(c.agent, "HOWTO", howTo))

@@ -608,6 +608,54 @@ func TestHubPane(t *testing.T) {
 	expect(t, m, "ended")
 }
 
+// Rex runs the wrapper under login, and can't tell the folder of that.
+func TestHubPaneUnderLogin(t *testing.T) {
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "tab")
+	s.LabelPane(pane, "Hub: claude")
+	s.SetProcess(pane, rex.Process{Foreground: &rex.Proc{PID: 61192, Name: "login", Path: "/usr/bin/login"}})
+	var asked atomic.Int64
+	var broken atomic.Bool
+	broken.Store(true)
+	m, _ := followed(t, s, func(m *model) {
+		m.second = 10 * time.Millisecond
+		m.processes = func(context.Context, int) (map[int]agent.Process, error) {
+			return map[int]agent.Process{
+				61192: {Parent: 58293, Started: 80, Argv0: "/usr/bin/login"}, 61204: {Parent: 61192, Started: 90, Argv0: "/x/raptorpack"},
+				61820: {Parent: 61204, Started: 100, Argv0: "claude"}, 100: {Parent: 61820, Started: 110, Argv0: "codex"},
+			}, nil
+		}
+		m.folder = func(_ context.Context, pid int) (string, error) {
+			asked.Add(1)
+			if pid != 61820 || broken.Load() {
+				return "", errors.New("not told")
+			}
+			return "/src", nil
+		}
+	}, nil)
+	agentIn := func(folder string) func() bool {
+		return func() bool {
+			a := m.status().Agents
+			return len(a) == 1 && a[0].Agent == "claude" && a[0].PID == 61820 && a[0].Started == 100 && a[0].Folder == folder
+		}
+	}
+	eventually(t, "the agent, also without its folder", agentIn(""))
+	broken.Store(false)
+	eventually(t, "its folder", agentIn("/src"))
+	n := asked.Load()
+	time.Sleep(50 * time.Millisecond)
+	if again := asked.Load() - n; again != 0 {
+		t.Errorf("asked %d times after the folder was found", again)
+	}
+	// A failure later keeps what was known.
+	broken.Store(true)
+	s.SetProcess(pane, rex.Process{Foreground: &rex.Proc{PID: 61192, Name: "login"}})
+	eventually(t, "another look", func() bool { return asked.Load() > n })
+	if !agentIn("/src")() {
+		t.Errorf("the agents are %+v", m.status().Agents)
+	}
+}
+
 func TestLooksSlowDown(t *testing.T) {
 	m := newModel("1", slog.New(slog.DiscardHandler), func() {})
 	p := &pane{unknown: map[string]error{"agent": errNoHubAgent}}

@@ -45,6 +45,7 @@ type model struct {
 	second    time.Duration
 	limit     time.Duration // of one call to Rex
 	processes func(context.Context, int) (map[int]agent.Process, error)
+	folder    func(context.Context, int) (string, error) // a process's
 
 	mu       sync.Mutex
 	shown    wire.Status
@@ -97,7 +98,7 @@ type tab struct {
 func newModel(version string, log *slog.Logger, changed func()) *model {
 	return &model{
 		daemon: version, log: log, changed: changed,
-		second: time.Second, limit: 5 * time.Second, processes: agent.Processes,
+		second: time.Second, limit: 5 * time.Second, processes: agent.Processes, folder: agent.Folder,
 		shown:    wire.Status{Version: version, Agents: []wire.AgentPane{}},
 		watchers: map[chan struct{}]bool{},
 	}
@@ -500,9 +501,16 @@ func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.P
 	case p.hub && pid(process) != 0:
 		id, folder, err = m.hubAgent(ctx, p, process, sameProgram)
 	}
+	var folderErr error
+	if p.hub && id.Kind != "" && folder == "" {
+		if folder, folderErr = m.folder(ctx, id.PID); folderErr != nil && id == p.agent {
+			folder = p.folder
+		}
+	}
 	p.agent, p.folder = id, folder
 	if ctx.Err() == nil {
 		m.note(at, p, "agent", err)
+		m.note(at, p, "folder", folderErr)
 	}
 }
 
