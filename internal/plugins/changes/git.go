@@ -1,0 +1,239 @@
+// Package changes is the Changes plugin: what the agent changed in its last
+// turn, what isn't committed, and what is on the branch or its pull request.
+package changes
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	runLimit = 10 * time.Second
+	prEvery  = 5 * time.Minute
+
+	// Untracked files are read to count their lines, so not all of them.
+	countedFiles = 50
+	countedSize  = 1 << 20
+
+	detached = "HEAD (no branch)" // as git status says it
+)
+
+// run starts a program from PATH, which the daemon has made long enough.
+func run(ctx context.Context, limit time.Duration, folder, program string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program, args...)
+	cmd.Dir = folder
+	cmd.WaitDelay = time.Second // a child of the program may hold its output open
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	if failed, ok := errors.AsType[*exec.ExitError](err); ok && len(failed.Stderr) > 0 {
+		err = fmt.Errorf("%w: %s", err, bytes.TrimSpace(failed.Stderr))
+	}
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", program, err)
+	}
+	return string(out), nil
+}
+
+func git(ctx context.Context, folder string, args ...string) (string, error) {
+	return run(ctx, runLimit, folder, "git", append([]string{"--no-pager", "--no-optional-locks"}, args...)...)
+}
+
+// askGit is git for a question that it may answer with a failure, such as for a
+// branch that isn't there. The answer is empty then.
+func askGit(ctx context.Context, folder string, args ...string) (string, error) {
+	out, err := git(ctx, folder, args...)
+	if failed, ok := errors.AsType[*exec.ExitError](err); ok && failed.Exited() {
+		return "", nil
+	}
+	return strings.TrimSpace(out), err
+}
+
+// status is what git status tells. It is empty outside a repository.
+type status struct {
+	branch  string // empty outside a repository
+	commits bool   // whether the branch has one yet
+	files   []file
+}
+
+type file struct {
+	x, y string // git's letters for the staged and the unstaged change
+	path string // from the top of the repository
+}
+
+func (f file) untracked() bool { return f.x == "?" }
+
+// readStatus gives an error only when git gave no answer, so the last status may
+// still be right.
+func readStatus(ctx context.Context, folder string) (status, error) {
+	if folder == "" {
+		return status{}, nil
+	}
+	out, err := askGit(ctx, folder, "status", "--porcelain", "--branch", "-z", "--untracked-files=all")
+	if err != nil || out == "" {
+		return status{}, err
+	}
+	return parseStatus(out), nil
+}
+
+func parseStatus(out string) status {
+	fields := split(out)
+	branch, unborn := strings.CutPrefix(strings.TrimPrefix(fields[0], "## "), "No commits yet on ")
+	branch, _, _ = strings.Cut(branch, "...")
+	s := status{branch: branch, commits: !unborn}
+	for i := 1; i < len(fields); i++ {
+		field := fields[i]
+		if len(field) < len("XY p") {
+			continue
+		}
+		f := file{x: field[:1], y: field[1:2], path: field[3:]}
+		s.files = append(s.files, f)
+		if renamed(f.x) || renamed(f.y) {
+			i++ // the old path
+		}
+	}
+	return s
+}
+
+// split gives the fields of git's -z output.
+func split(out string) []string {
+	return strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+}
+
+// renamed tells whether git names two paths for a change with this letter.
+func renamed(mark string) bool { return mark == "R" || mark == "C" }
+
+// countLines reads git diff --numstat -z.
+func countLines(out string) (added, removed int) {
+	fields := split(out)
+	for i := 0; i < len(fields); i++ {
+		parts := strings.SplitN(fields[i], "\t", 3)
+		if len(parts) < 3 {
+			continue
+		}
+		// A binary file has "-" for both.
+		a, _ := strconv.Atoi(parts[0])
+		r, _ := strconv.Atoi(parts[1])
+		added, removed = added+a, removed+r
+		if parts[2] == "" {
+			i += 2 // a rename has its two paths in fields of their own
+		}
+	}
+	return added, removed
+}
+
+// untrackedLines counts the lines of the untracked files, which git diff leaves
+// out.
+func untrackedLines(folder string, files []file) int {
+	total, read := 0, 0
+	for _, f := range files {
+		if read == countedFiles {
+			break
+		}
+		if f.untracked() {
+			read++
+			total += linesIn(filepath.Join(folder, f.path))
+		}
+	}
+	return total
+}
+
+func linesIn(path string) int {
+	// Opening a pipe would wait for its other end.
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > countedSize {
+		return 0
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	text, err := io.ReadAll(io.LimitReader(f, countedSize))
+	if err != nil || len(text) == 0 || bytes.IndexByte(text, 0) >= 0 {
+		return 0
+	}
+	lines := bytes.Count(text, []byte("\n"))
+	if text[len(text)-1] != '\n' {
+		lines++
+	}
+	return lines
+}
+
+// defaultBranch is where origin/HEAD points, or else main or master, or empty.
+func defaultBranch(ctx context.Context, folder string) (string, error) {
+	ref, err := askGit(ctx, folder, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+	if err != nil || ref != "" {
+		return ref, err
+	}
+	for _, name := range []string{"main", "master"} {
+		if found, err := exists(ctx, folder, name); err != nil || found {
+			return name, err
+		}
+	}
+	return "", nil
+}
+
+func exists(ctx context.Context, folder, ref string) (bool, error) {
+	commit, err := askGit(ctx, folder, "rev-parse", "--verify", "--quiet", ref)
+	return commit != "", err
+}
+
+type pullRequest struct {
+	number int
+	base   string // a branch
+}
+
+// pullRequests looks up the open pull request of one branch, and remembers it
+// for prEvery. A zero value looks it up anew.
+type pullRequests struct {
+	folder, branch string
+	at             time.Time
+	last           *pullRequest
+}
+
+// find gives nil without an open pull request, and also without gh, without a
+// login and offline.
+func (p *pullRequests) find(ctx context.Context, folder, branch string) *pullRequest {
+	if branch == "" || branch == detached {
+		return nil
+	}
+	if p.folder == folder && p.branch == branch && time.Since(p.at) < prEvery {
+		return p.last
+	}
+	out, _ := run(ctx, runLimit, folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
+	found := parsePullRequest(out)
+	if ctx.Err() == nil {
+		*p = pullRequests{folder, branch, time.Now(), found}
+	}
+	return found
+}
+
+// The base becomes an argument of git, so it must not read as an option.
+var branchName = regexp.MustCompile(`^[^-\s]\S*$`)
+
+func parsePullRequest(out string) *pullRequest {
+	var pr struct {
+		Number int    `json:"number"`
+		Base   string `json:"baseRefName"`
+		State  string `json:"state"`
+	}
+	if json.Unmarshal([]byte(out), &pr) != nil || pr.State != "OPEN" || pr.Number < 1 || !branchName.MatchString(pr.Base) {
+		return nil
+	}
+	return &pullRequest{pr.Number, pr.Base}
+}

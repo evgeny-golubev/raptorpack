@@ -1,0 +1,258 @@
+package changes
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/internal/plugin"
+)
+
+// show gives each row as "mark mode path", under the titles of the groups.
+func show(groups []group) []string {
+	var out []string
+	for _, g := range groups {
+		out = append(out, g.title)
+		out = append(out, showRows(g.rows)...)
+	}
+	return out
+}
+
+func showRows(rows []row) []string {
+	var out []string
+	for _, r := range rows {
+		out = append(out, r.mark+" "+r.mode+" "+r.path)
+	}
+	return out
+}
+
+func wantRows(t *testing.T, what string, got []string, want ...string) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Errorf("%s:\ngot  %q\nwant %q", what, got, want)
+	}
+}
+
+func load(t *testing.T, l *loader, c plugin.Context, want scope) listing {
+	t.Helper()
+	out, err := l.load(t.Context(), c, statusOf(t, folderOf(c)), want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func wantTotals(t *testing.T, l listing, added, removed int) {
+	t.Helper()
+	if l.added != added || l.removed != removed {
+		t.Errorf("%s: +%d -%d, want +%d -%d", l.scope, l.added, l.removed, added, removed)
+	}
+}
+
+func TestScopes(t *testing.T) {
+	inGit := status{branch: "x"}
+	for _, c := range []struct {
+		s     status
+		third scope
+		want  scope
+		shown scope
+		count int
+	}{
+		{status{}, "", uncommitted, lastTurn, 1},
+		{inGit, "", uncommitted, uncommitted, 2},
+		{inGit, "", onBranch, lastTurn, 2},
+		{inGit, onPR, onBranch, onPR, 3},
+		{inGit, onBranch, onPR, onBranch, 3},
+		{inGit, onBranch, lastTurn, lastTurn, 3},
+		{inGit, onBranch, "", lastTurn, 3},
+	} {
+		scopes := scopesOf(c.s, c.third)
+		if got := pick(scopes, c.want); got != c.shown || len(scopes) != c.count {
+			t.Errorf("%+v: %q of %q", c, got, scopes)
+		}
+	}
+}
+
+func TestUncommittedRows(t *testing.T) {
+	s := parseStatus("## main\x00 M a\x00R  new\x00old\x00?? x\x00MD both\x00")
+	got := s.uncommitted()
+	wantRows(t, "groups", show(got.groups),
+		"Staged", "R staged new", "M staged both",
+		"Unstaged", "M unstaged a", "A untracked x", "D unstaged both")
+	wantRows(t, "tree", showRows(got.merged), "M head a", "R head new", "A untracked x", "D head both")
+	s.commits = false
+	wantRows(t, "tree without commits", showRows(s.uncommitted().merged),
+		"M staged a", "R staged new", "A untracked x", "D staged both")
+	if got := (status{}).uncommitted(); len(got.groups) != 0 || got.note == "" {
+		t.Errorf("nothing changed: %+v", got)
+	}
+}
+
+func TestBranchRows(t *testing.T) {
+	untracked := []file{{"?", "?", "c"}, {" ", "M", "z"}}
+	wantRows(t, "rows", showRows(branchRows("R100\x00old\x00new\x00M\x00z\x00D\x00b\x00", untracked)),
+		"D base b", "A untracked c", "R base new", "M base z")
+	wantRows(t, "none", showRows(branchRows("", nil)))
+}
+
+func TestLastTurn(t *testing.T) {
+	t.Setenv("HOME", "/home/u")
+	c := plugin.Context{Repo: "/src/app", Cwd: "/src/app/lib", TurnFiles: []plugin.TurnFile{
+		{Path: "/src/app/lib/" + awkward, Status: "M", Added: 3, Removed: 2, Patch: "@@"},
+		{Path: "/src/app/changed", Status: "M", Added: 1, Cut: true},
+		{Path: "/src/app/new", Status: "A", Added: 1, Cut: true},
+		{Path: "/home/u/notes", Status: "D", Removed: 1, Cut: true},
+	}}
+	s := status{branch: "main", commits: true, files: []file{{"?", "?", "new"}}}
+	got := turnListing(c, s)
+	wantRows(t, "rows", show(got.groups), "Changed",
+		"M patch lib/"+awkward, "M head changed", "A untracked new", "D patch ~/notes")
+	if row := got.groups[0].rows[1]; !reflect.DeepEqual(row.turn, c.TurnFiles[1]) {
+		t.Errorf("the row has %+v", row.turn)
+	}
+	wantTotals(t, got, 5, 3)
+
+	s.commits = false
+	wantRows(t, "without commits", showRows(turnListing(c, s).groups[0].rows[1:2]), "M staged changed")
+	c.Repo, c.Cwd = "", "/src/app"
+	wantRows(t, "outside git", showRows(turnListing(c, status{}).groups[0].rows[1:2]), "M patch changed")
+	if got := turnListing(plugin.Context{}, s); len(got.groups) != 0 || got.note == "" {
+		t.Errorf("no edits: %+v", got)
+	}
+}
+
+func TestLoadOutsideGit(t *testing.T) {
+	repository(t)
+	c := plugin.Context{Cwd: t.TempDir()}
+	c.TurnFiles = []plugin.TurnFile{{Path: c.Cwd + "/a", Status: "M"}}
+	got := load(t, &loader{}, c, uncommitted)
+	if got.scope != lastTurn || len(got.scopes) != 1 {
+		t.Errorf("%q of %q", got.scope, got.scopes)
+	}
+	wantRows(t, "rows", show(got.groups), "Changed", "M patch a")
+}
+
+func TestLoadWithoutCommits(t *testing.T) {
+	folder := repository(t)
+	calls := stubGh(t, folder, "")
+	write(t, folder, "staged", "1\n2\n")
+	do(t, folder, "add", ".")
+	write(t, folder, "new", "1\n")
+	got := load(t, &loader{}, plugin.Context{Repo: folder}, uncommitted)
+	if len(got.scopes) != 2 || calls() != 0 {
+		t.Errorf("scopes %q, %d calls of gh", got.scopes, calls())
+	}
+	wantRows(t, "tree", showRows(got.merged), "A staged staged", "A untracked new")
+	wantTotals(t, got, 3, 0)
+}
+
+func TestLoadDefaultBranch(t *testing.T) {
+	folder := repository(t)
+	write(t, folder, "text", "1\n2\n")
+	write(t, folder, "binary", "\x00\n1")
+	commit(t, folder)
+	c := plugin.Context{Repo: folder}
+	got := load(t, &loader{}, c, uncommitted)
+	if len(got.scopes) != 2 || len(got.groups) != 0 {
+		t.Errorf("a clean one: %+v", got)
+	}
+
+	write(t, folder, "text", "1\n3\n4\n")
+	write(t, folder, "binary", "\x00\n2\n3")
+	write(t, folder, awkward, "1\n")
+	write(t, folder, "more.bin", "\x00\n")
+	got = load(t, &loader{}, c, uncommitted)
+	wantRows(t, "rows", show(got.groups), "Unstaged",
+		"M unstaged binary", "M unstaged text", "A untracked "+awkward, "A untracked more.bin")
+	wantTotals(t, got, 3, 1)
+}
+
+func TestLoadBranch(t *testing.T) {
+	folder := repository(t)
+	write(t, folder, "old", strings.Repeat("line\n", 20))
+	write(t, folder, "gone", "1\n")
+	commit(t, folder)
+	base := do(t, folder, "rev-parse", "HEAD")
+	do(t, folder, "checkout", "-q", "-b", "feature")
+	do(t, folder, "mv", "old", awkward)
+	commit(t, folder)
+	do(t, folder, "checkout", "-q", "main")
+	write(t, folder, "only on main", "1\n")
+	commit(t, folder)
+	do(t, folder, "checkout", "-q", "feature")
+	if err := os.Remove(filepath.Join(folder, "gone")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, folder, "new", "1\n")
+
+	c := plugin.Context{Repo: folder}
+	got := load(t, &loader{}, c, onPR)
+	if got.scope != onBranch || got.base != base || got.versus != "main" {
+		t.Errorf("%q since %q, %q", got.scope, got.base, got.versus)
+	}
+	wantRows(t, "rows", show(got.groups), "Changed", "R base "+awkward, "D base gone", "A untracked new")
+	wantTotals(t, got, 1, 1)
+
+	do(t, folder, "checkout", "-q", "--detach", "main")
+	if got := load(t, &loader{}, c, onBranch); got.scope != onBranch {
+		t.Errorf("without a branch: %q", got.scopes)
+	}
+
+	do(t, folder, "stash", "-qu")
+	do(t, folder, "checkout", "-q", "feature")
+	do(t, folder, "branch", "-m", "main", "trunk")
+	got = load(t, &loader{}, c, onBranch)
+	if got.problem != "No main or master branch to compare with." || got.groups != nil {
+		t.Errorf("nothing to compare with: %+v", got)
+	}
+	do(t, folder, "update-ref", "refs/remotes/origin/trunk", "trunk")
+	do(t, folder, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+	if got = load(t, &loader{}, c, onBranch); got.versus != "trunk" || got.base != base {
+		t.Errorf("with origin/HEAD: %+v", got)
+	}
+	do(t, folder, "checkout", "-q", "trunk")
+	if got = load(t, &loader{}, c, onBranch); got.scope != lastTurn || len(got.scopes) != 2 {
+		t.Errorf("on the default branch: %q", got.scopes)
+	}
+}
+
+func TestLoadPullRequest(t *testing.T) {
+	folder := repository(t)
+	commit(t, folder)
+	base := do(t, folder, "rev-parse", "HEAD")
+	do(t, folder, "branch", "develop")
+	write(t, folder, "a", "1\n")
+	commit(t, folder)
+	answer := func(base string) string {
+		return fmt.Sprintf(`{"number":12,"baseRefName":%q,"state":"OPEN"}`, base)
+	}
+	resolved, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stubGh(t, resolved, answer("develop"))
+
+	c := plugin.Context{Repo: folder}
+	got := load(t, &loader{}, c, onBranch)
+	if got.scope != onPR || got.base != base || got.versus != "develop · #12" {
+		t.Errorf("%q since %q, %q", got.scope, got.base, got.versus)
+	}
+	wantRows(t, "rows", show(got.groups), "Changed", "A base a")
+
+	do(t, folder, "update-ref", "refs/remotes/origin/develop", "HEAD")
+	if got = load(t, &loader{}, c, onPR); got.base == base || len(got.groups) != 0 || got.note == "" {
+		t.Errorf("origin/develop comes first: %+v", got)
+	}
+	t.Setenv("GH_ANSWER", answer("gone"))
+	if got = load(t, &loader{}, c, onPR); got.problem != "No gone branch to compare with." {
+		t.Errorf("a base that isn't here: %+v", got)
+	}
+	t.Setenv("GH_ANSWER", answer("--output=x"))
+	if got = load(t, &loader{}, c, onPR); len(got.scopes) != 2 {
+		t.Errorf("an option as the base: %q", got.scopes)
+	}
+}

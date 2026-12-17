@@ -212,11 +212,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2
 
-- [ ] from `rex-sidecar/tabs/changes.lua`: branch, numstat, status, untracked files, the base branch, and the pull request through `gh`, looked up at most every 5 minutes; a base that reads as an option is refused, as in `C.pr_info`
-- [ ] the scopes Last Turn, Uncommitted, PR or Branch, and which of them exist
-- [ ] git runs with a time limit, without a pager and without taking locks (`--no-optional-locks`)
-- [ ] write tests in temporary repositories: default branch, feature branch, renames, untracked, binary, no commits, outside git, and a stub `gh`
-- [ ] run `make check` - must pass
+- [x] from `rex-sidecar/tabs/changes.lua`: branch, numstat, status, untracked files, the base branch, and the pull request through `gh`, looked up at most every 5 minutes; a base that reads as an option is refused, as in `C.pr_info`
+- [x] the scopes Last Turn, Uncommitted, PR or Branch, and which of them exist
+- [x] git runs with a time limit, without a pager and without taking locks (`--no-optional-locks`)
+- [x] write tests in temporary repositories: default branch, feature branch, renames, untracked, binary, no commits, outside git, and a stub `gh`
+- [x] run `make check` - must pass
 
 ### Task 11: Changes: list and tree
 
