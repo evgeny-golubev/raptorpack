@@ -573,3 +573,19 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 - [x] `developing.md`: how to add an agent, refresh golden files and add a fixture
 - [x] correct the design where the code turned out different
+
+## Open after this stage
+
+- The live checks above.
+- `make check-lua`: the changed Rex plugin file ran only in a Lua interpreter outside Rex.
+- agy's second review: its quota ran out. Its first one is handled.
+- More to look at by hand:
+  - Sidecar: toggle and auto-show from the palette and with `rex do`; where the focus goes after one closes; whether a restart of Rex Server brings back an old one beside a new one; a pane whose daemon lost its connection while it opened.
+  - Drawing: the width of emoji, and colours without `COLORTERM=truecolor`.
+  - Status lines: the time per redraw, and whether agy runs `statusLine.command` through a shell.
+  - agy: finding its files with `lsof`, "needs you" during `ask_question`, `/new` before the first message.
+  - Pi: `/new` before the first message.
+  - Cursor: a brand-new chat, `/new` before the first message, `--resume` of a chat that another pane shows, a test started in the background.
+  - OpenCode: an answer killed midway and then a new prompt, undo, a command without an exit code (counts as passed).
+  - Codex and OpenCode: the column types in their databases.
+- Known limits: the active tab of another Rex session counts as shown; a file rewritten in place with the same last 64 bytes isn't noticed; a tab renamed between two unanswered openings can keep one sidecar to close by hand.

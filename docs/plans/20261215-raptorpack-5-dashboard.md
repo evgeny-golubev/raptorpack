@@ -13,6 +13,9 @@
 - From stage 1:
   - An item behind a linked folder is `unavailable`; only a linked file is replaced and put back. This also goes for linked skills.
   - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
+- From stage 2, to settle before the first task:
+  - Methods are wired in `Run` in `internal/daemon/daemon.go`, so add it to the files of tasks 1, 2 and 6.
+  - The Dashboard implements `content` in `internal/pane` and starts with `run`.
 
 ## Approach
 

@@ -14,6 +14,11 @@
 - From stage 1:
   - `setup` and `--yes` choose every available item, so `plugin-changes` needs a way for an item to be off by default.
   - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
+- From stage 2, to settle before the first task:
+  - `config.Set` takes a string, a whole number or a bool. Tasks 9, 13 and 15 save the `plugins` list, so one of them also changes `internal/config/edit.go`.
+  - Task 5 also changes `internal/pane/pane.go`, where the scroll keys come before those of the content.
+  - Methods are wired in `Run` in `internal/daemon/daemon.go`, so add it to the files of tasks 7, 8 and 13.
+  - A turn keeps at most 4 MiB of hunks; `FileEdit.Cut` says that some are missing, and Changes has to show it.
 
 ## Approach
 

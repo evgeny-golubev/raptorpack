@@ -16,6 +16,9 @@
   - `switch-from-1x` and `rex-plugin` both change `init.lua`. A file has one marked block per comment prefix, and no kind of change comments out lines yet.
   - `Items(env)` reads `init.lua` when it's called: build the items again after the switch, or `v1_actions` is wrong.
   - `setupEnv()` already keeps the link that raptorpack was called by; build the lasting path on that.
+- From stage 2, to settle before the first task:
+  - Task 6: most time cases for Cursor are already in the stage 2 tests.
+  - After an update, open panes say that the daemon is another version and must be opened again by hand.
 
 ## Approach
 

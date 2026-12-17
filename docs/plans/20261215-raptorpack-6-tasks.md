@@ -12,6 +12,8 @@
 - The protocol's `ask_input`, `data_dir` and actions were defined in stage 3.
 - From stage 1:
   - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
+- From stage 2, to settle before the first task:
+  - Methods are wired in `Run` in `internal/daemon/daemon.go`, so add it to the files of task 12.
 
 ## Approach
 

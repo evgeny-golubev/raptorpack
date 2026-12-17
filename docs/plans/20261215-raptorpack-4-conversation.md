@@ -19,6 +19,10 @@
   - The documentation task removes the two "Until stage 4" sentences under "Delivery" in the design.
   - Use a hook route only where `hook-checks.md` says it passed.
   - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
+- From stage 2, to settle before the first task:
+  - Task 12 also changes `internal/daemon/open.go`: it can't open a minimized float and runs only our own binary, without a shell. `openPane.share` is a function that reads the setting when it is used.
+  - Methods are wired in `Run` in `internal/daemon/daemon.go`, so add it to the files of tasks 13 and 14.
+  - A snapshot has about 1.2 MiB left for CHAT.
 
 ## Approach
 
