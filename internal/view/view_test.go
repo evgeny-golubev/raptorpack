@@ -132,6 +132,20 @@ func TestFileThatCannotBeShown(t *testing.T) {
 	}
 }
 
+func TestPatchIsAPipe(t *testing.T) {
+	testenv.Isolate(t)
+	stub(t, "less", copies)
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	err := (Diff{Mode: "patch", Path: pipe}).Show(t.Context(), Screen{Out: &out})
+	if err != nil || !strings.HasSuffix(out.String(), "\n  Can't show the diff: pipe: not a file\n") {
+		t.Errorf("%q, %v", out.String(), err)
+	}
+}
+
 func TestDiffViewers(t *testing.T) {
 	const (
 		less     = "less [-cR~] [-Pq closes]\n"

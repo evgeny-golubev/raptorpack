@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/evgeny-golubev/raptorpack/internal/files"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
@@ -239,11 +240,12 @@ func (d Diff) folderLink() string {
 
 func (d Diff) read(ctx context.Context) ([]byte, error) {
 	if d.Mode == "patch" {
-		text, err := os.ReadFile(d.Path)
+		file, _, err := transcript.OpenFile(d.Path)
 		if err != nil {
 			return nil, files.Briefly(d.Path, err)
 		}
-		return text, nil
+		defer func() { _ = file.Close() }()
+		return io.ReadAll(file)
 	}
 	if d.Mode == "untracked" {
 		if text := d.folderLink(); text != "" {
