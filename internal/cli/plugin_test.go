@@ -412,24 +412,13 @@ func TestPluginInstallStopped(t *testing.T) {
 }
 
 func TestPluginInstallGit(t *testing.T) {
-	program, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git isn't installed")
-	}
 	s := pluginTest(t)
+	testenv.Git(t)
 	marker := filepath.Join(t.TempDir(), "marker")
 	template := t.TempDir()
 	pluginWrite(t, filepath.Join(template, "hooks", "post-checkout"), "#!/bin/sh\n: > '"+marker+"'\n", 0o755)
 	settings := filepath.Join(t.TempDir(), "gitconfig")
 	pluginWrite(t, settings, "[init]\n\ttemplateDir = "+template+"\n[core]\n\thooksPath = "+template+"/hooks\n[submodule]\n\trecurse = true\n[protocol \"ext\"]\n\tallow = always\n", 0o644)
-	for name, value := range map[string]string{
-		"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.DevNull,
-		"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com",
-		"GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@example.com",
-	} {
-		t.Setenv(name, value)
-	}
-	pluginLink(t, program, filepath.Join(os.Getenv("PATH"), "git"))
 	repository := pluginFolder(t, t.TempDir(), "notes", "Notes")
 	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-q", "-m", "x"}} {
 		cmd := exec.Command("git", args...)

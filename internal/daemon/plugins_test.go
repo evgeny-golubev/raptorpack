@@ -22,6 +22,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -624,14 +625,10 @@ func TestTurnFiles(t *testing.T) {
 }
 
 func TestRepositoryWithoutCommits(t *testing.T) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git isn't installed")
-	}
 	p := isolate(t)
-	t.Setenv("PATH", filepath.Dir(git))
+	testenv.Git(t)
 	folder, err := filepath.EvalSymlinks(t.TempDir())
-	uiMust(t, err, exec.Command(git, "init", "-q", folder).Run(), os.Mkdir(filepath.Join(folder, "sub"), 0o700))
+	uiMust(t, err, exec.Command("git", "init", "-q", folder).Run(), os.Mkdir(filepath.Join(folder, "sub"), 0o700))
 	if g := newSources(p).gitState(t.Context(), gitState{}, filepath.Join(folder, "sub")); g.root != folder || g.dir != filepath.Join(folder, ".git") {
 		t.Errorf("got %+v", g)
 	}

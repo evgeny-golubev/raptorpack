@@ -3,6 +3,8 @@ package testenv
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +44,27 @@ func Isolate(t *testing.T) {
 	t.Setenv("RAPTORPACK_HOME", own)
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
+}
+
+var git, gitErr = exec.LookPath("git") // before Isolate takes PATH away
+
+// Git puts the real git on the PATH that Isolate made, without the user's settings.
+// The test is skipped when git isn't installed.
+func Git(t *testing.T) {
+	t.Helper()
+	if gitErr != nil {
+		t.Skip("git isn't installed")
+	}
+	for name, value := range map[string]string{
+		"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.DevNull,
+		"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com",
+		"GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@example.com",
+	} {
+		t.Setenv(name, value)
+	}
+	if err := os.Symlink(git, filepath.Join(os.Getenv("PATH"), "git")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func unset(t *testing.T, name string) {

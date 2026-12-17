@@ -21,21 +21,8 @@ const awkward = "a \"b\"\n'ü'\t1.txt"
 // user's. There is no gh until stubGh.
 func repository(t *testing.T) string {
 	t.Helper()
-	program, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git isn't installed")
-	}
 	testenv.Isolate(t)
-	for name, value := range map[string]string{
-		"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.DevNull,
-		"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com",
-		"GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@example.com",
-	} {
-		t.Setenv(name, value)
-	}
-	if err := os.Symlink(program, filepath.Join(os.Getenv("PATH"), "git")); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Git(t)
 	folder := t.TempDir()
 	do(t, folder, "init", "-q", "-b", "main")
 	return folder

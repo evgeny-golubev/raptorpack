@@ -226,14 +226,8 @@ func TestDiffArguments(t *testing.T) {
 
 // TestGit has the real git, in a repository of its own.
 func TestGit(t *testing.T) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git isn't installed")
-	}
 	testenv.Isolate(t)
-	if err := os.Symlink(git, filepath.Join(os.Getenv("PATH"), "git")); err != nil {
-		t.Fatal(err)
-	}
+	testenv.Git(t)
 	stub(t, "less", copies)
 	// As a float's folder can be, which the paths from the daemon aren't.
 	link := filepath.Join(t.TempDir(), "link")
@@ -247,7 +241,7 @@ func TestGit(t *testing.T) {
 	}
 	run := func(args ...string) {
 		t.Helper()
-		out, err := exec.Command("git", append([]string{"-c", "user.name=a", "-c", "user.email=a@example.com"}, args...)...).CombinedOutput()
+		out, err := exec.Command("git", args...).CombinedOutput()
 		if err != nil {
 			t.Fatalf("git %q: %v\n%s", args, err, out)
 		}

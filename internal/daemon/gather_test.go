@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
@@ -63,12 +64,8 @@ func TestGatherGitAnswer(t *testing.T) {
 }
 
 func TestGatherRealGit(t *testing.T) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git isn't installed")
-	}
 	p := isolate(t)
-	t.Setenv("PATH", filepath.Dir(git))
+	testenv.Git(t)
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -76,10 +73,10 @@ func TestGatherRealGit(t *testing.T) {
 	app, tree := filepath.Join(folder, "app"), filepath.Join(folder, "tree")
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main", app},
-		{"-C", app, "-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-q", "--allow-empty", "-m", "first"},
+		{"-C", app, "commit", "-q", "--allow-empty", "-m", "first"},
 		{"-C", app, "worktree", "add", "-q", "-b", "fix", tree},
 	} {
-		if out, err := exec.Command(git, args...).CombinedOutput(); err != nil {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %s: %v\n%s", args[0], err, out)
 		}
 	}
