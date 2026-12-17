@@ -87,7 +87,9 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
    `adapters` in an `init`. Read databases with `queryDB`, and keep what is slow to
    read in a `cache`. An agent without transcript files needs a copy of its messages
    in JSONL, as `copies` writes it, and its folder in `findOwnFiles` in
-   `internal/setup/run.go`.
+   `internal/setup/run.go`. `Session` returns nil while it knows none, and the pane
+   keeps its picture then. One with another ID, or with none when the old session is
+   another pane's now, clears it.
 3. **Transcripts:** `internal/transcript/<agent>.go` with a `Parser`, which adds
    itself to `parsers` in an `init`. Without one the agent's files are read as
    Claude's. Add the ID to the list in `TestCases`, and fixtures. Mask commands and

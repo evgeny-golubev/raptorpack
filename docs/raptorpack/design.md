@@ -388,6 +388,8 @@ Session.
 - It closes with the tab's last agent.
 - When Rex's answer to opening one is lost, the daemon takes over the new pane with
   the same label whose program connects to it. For 5 seconds it opens no second one.
+  One that comes later than that is a second sidecar in the tab: the toggle hides
+  both, and the tab counts as closed only when both are gone.
 - One that the user closed, by hand or with the toggle, stays closed until the tab
   has no agent any more or the toggle opens it, also after a daemon restart. One
   whose program failed counts as closed by the user.

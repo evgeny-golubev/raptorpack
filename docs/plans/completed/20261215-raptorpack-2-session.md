@@ -588,4 +588,5 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
   - Cursor: a brand-new chat, `/new` before the first message, `--resume` of a chat that another pane shows, a test started in the background.
   - OpenCode: an answer killed midway and then a new prompt, undo, a command without an exit code (counts as passed).
   - Codex and OpenCode: the column types in their databases.
-- Known limits: the active tab of another Rex session counts as shown; a file rewritten in place with the same last 64 bytes isn't noticed; a tab renamed between two unanswered openings can keep one sidecar to close by hand.
+- `TestRexComesAndGoes` failed twice while two people changed its package, and never since (over 150 runs). The cause isn't known.
+- Known limits: a new sidecar can count as hidden for a moment before its first picture; the active tab of another Rex session counts as shown; a file rewritten in place with the same last 64 bytes isn't noticed; a tab renamed between two unanswered openings can keep one sidecar to close by hand.
