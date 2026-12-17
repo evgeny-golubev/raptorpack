@@ -85,10 +85,13 @@ func (l *lastFailure) isNew(err error) bool {
 	return *l != "" && *l != before
 }
 
+// EnterPause comes between a paste and its Enter, which Cursor drops right after a paste.
+const EnterPause = 500 * time.Millisecond
+
 func New(parts Parts) *Delivery {
 	return &Delivery{
 		Parts: parts, every: 2 * time.Second, patience: 10 * time.Second, cooldown: 10 * time.Second,
-		pause: 500 * time.Millisecond, limit: 5 * time.Second,
+		pause: EnterPause, limit: 5 * time.Second,
 	}
 }
 

@@ -14,7 +14,7 @@ const (
 	maxRecent  = 30 // new requests a minute per sender
 	maxOpen    = 20 // open requests per sender
 	maxWakeups = 30 // an hour per agent
-	maxPost    = 200_000
+	MaxPost    = 200_000
 	expireIn   = 24 * time.Hour
 )
 
@@ -22,8 +22,8 @@ func checkText(text string) error {
 	if strings.TrimSpace(text) == "" {
 		return errors.New("the text is empty")
 	}
-	if len(text) > maxPost {
-		return fmt.Errorf("the text has %d bytes, and a post can have %d at most", len(text), maxPost)
+	if len(text) > MaxPost {
+		return fmt.Errorf("the text has %d bytes, and a post can have %d at most", len(text), MaxPost)
 	}
 	return nil
 }

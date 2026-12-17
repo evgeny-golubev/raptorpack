@@ -27,8 +27,8 @@ const (
 	hubEvery     = 2 * time.Second // while a run is open, for an end that came without an event
 	hubTimeout   = 600             // seconds
 	hubLines     = 120
-	hubMaxTask   = 200_000 // bytes, as of a post. A command line can't have much more
-	hubShownTask = 1_000   // characters, in a list
+	hubMaxTask   = threads.MaxPost // bytes, as the task is posted. A command line can't have much more
+	hubShownTask = 1_000           // characters, in a list
 )
 
 var hubBounds = [4]float64{0.1, 0.08, 0.8, 0.78} // of its float: x, y, width and height, as parts of the tab
@@ -58,7 +58,7 @@ func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kin
 	return &hubs{
 		ctx: ctx, talk: t, model: t.model, ui: t.ui, opener: newOpener(nil, t.binary, t.log, t.ui), log: t.log,
 		runs: hub.NewRuns(t.store, p.Hub()), dir: p.Hub(), home: p.Home, shell: hub.LoginShell(os.Getenv("SHELL")),
-		every: hubEvery, pause: 500 * time.Millisecond, woken: make(chan struct{}, 1), adapters: adapters,
+		every: hubEvery, pause: deliver.EnterPause, woken: make(chan struct{}, 1), adapters: adapters,
 	}
 }
 
