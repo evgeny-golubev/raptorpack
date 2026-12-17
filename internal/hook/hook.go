@@ -82,12 +82,9 @@ func (h *Hook) Run(ctx context.Context, args []string) (code int) {
 	if kind == agent.Claude && args[1] == "wait" {
 		return h.wait(ctx, block)
 	}
-	format := formats[kind][args[1]]
-	switch {
-	case format == nil:
-	case kind == agent.Codex:
+	if kind == agent.Codex && codexEvents[args[1]] {
 		h.tellSession(limited, block, args[1], in.SessionID)
-	default:
+	} else if format := formats[kind][args[1]]; format != nil {
 		h.pass(limited, block, kind, args[1], format)
 	}
 	return 0

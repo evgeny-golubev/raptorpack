@@ -9,32 +9,20 @@ type object = map[string]any
 // format makes what an agent reads from the hook's output.
 type format func(claim, text string) any
 
-// formats are the agents' events. Codex and agy ignore an output with a field
-// they don't know.
+// formats are the agents' events. agy ignores an output with a field it doesn't know.
 var formats = map[agent.Kind]map[string]format{
-	agent.Claude: {"post-tool": addContext("PostToolUse")},
-	agent.Codex: {
-		"session-start": addContext("SessionStart"),
-		"pre-tool":      addContext("PreToolUse"),
-		"post-tool":     addContext("PostToolUse"),
-		"stop":          goOn("block"),
-	},
+	agent.Claude: {"post-tool": func(_, text string) any {
+		return object{"hookSpecificOutput": object{"hookEventName": "PostToolUse", "additionalContext": text}}
+	}},
 	agent.Agy: {
 		"pre-invocation": func(_, text string) any {
 			return object{"injectSteps": []object{{"systemMessage": object{"systemMessage": text}}}}
 		},
-		"stop": goOn("continue"),
+		"stop": func(_, text string) any { return object{"decision": "continue", "reason": text} },
 	},
 }
 
-func addContext(event string) format {
-	return func(_, text string) any {
-		return object{"hookSpecificOutput": object{"hookEventName": event, "additionalContext": text}}
-	}
-}
-
-func goOn(decision string) format {
-	return func(_, text string) any { return object{"decision": decision, "reason": text} }
-}
+// codexEvents only tell the daemon Codex's session.
+var codexEvents = map[string]bool{"session-start": true, "pre-tool": true, "post-tool": true, "stop": true}
 
 func forPlugin(claim, text string) any { return object{"id": claim, "text": text} }
