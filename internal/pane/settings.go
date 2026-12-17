@@ -176,33 +176,20 @@ func (s *settingsScreen) toggle() {
 	if plugin == nil {
 		return
 	}
-	names := []string(slices.Clone(s.current.Plugins))
-	switch at := slices.Index(names, plugin.Name); {
-	case at >= 0:
-		names = slices.Delete(names, at, at+1)
-	case plugin.Error != "":
+	on := !slices.Contains(s.current.Plugins, plugin.Name)
+	if on && plugin.Error != "" {
 		s.failed = plugin.Name + " can't be turned on until its problem is solved."
 		return
-	default:
-		names = append(names, plugin.Name)
 	}
-	s.saved(config.Set(s.path, "plugins", names))
+	_, err := config.SetPlugin(s.path, plugin.Name, on)
+	s.saved(err)
 }
 
 // reorder moves the selected plugin's tab. One that is off has no place.
 func (s *settingsScreen) reorder(step int) {
-	plugin := s.plugin()
-	if plugin == nil {
-		return
+	if plugin := s.plugin(); plugin != nil {
+		s.saved(config.MovePlugin(s.path, plugin.Name, step))
 	}
-	names := []string(slices.Clone(s.current.Plugins))
-	at := slices.Index(names, plugin.Name)
-	to := at + step
-	if at < 0 || to < 0 || to >= len(names) {
-		return
-	}
-	names[at], names[to] = names[to], names[at]
-	s.saved(config.Set(s.path, "plugins", names))
 }
 
 func (s *settingsScreen) widen(step int) {

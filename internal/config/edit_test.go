@@ -2,11 +2,13 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -205,6 +207,68 @@ func TestSetPlugins(t *testing.T) {
 	}
 	if err := Set(path, "plugins", []string{"../b"}); err == nil {
 		t.Error("a path was saved as a name")
+	}
+}
+
+func TestPluginChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	step := func(want string, change func() (bool, error), wantChanged bool) {
+		t.Helper()
+		changed, err := change()
+		c, loadErr := Load(path)
+		if got := strings.Join(c.Plugins, " "); got != want || changed != wantChanged || err != nil || loadErr != nil {
+			t.Errorf("%q, changed %t, %v, %v, want %q", got, changed, err, loadErr, want)
+		}
+	}
+	set := func(name string, on bool) func() (bool, error) {
+		return func() (bool, error) { return SetPlugin(path, name, on) }
+	}
+	move := func(name string, by int) func() (bool, error) {
+		return func() (bool, error) { return false, MovePlugin(path, name, by) }
+	}
+	step("", set("a", false), false)
+	if _, err := os.Stat(path); err == nil {
+		t.Error("a file for no change")
+	}
+	step("a", set("a", true), true)
+	step("a b", set("b", true), true)
+	step("a b", set("a", true), false)
+	step("b a", move("b", -1), false)
+	step("b a", move("b", -1), false)
+	step("b a", move("a", 1), false)
+	step("b a", move("off", 1), false)
+	step("a", set("b", false), true)
+
+	if changed, err := SetPlugin(path, "../b", true); err == nil || changed {
+		t.Errorf("a path was saved as a name: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("plugins = 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := SetPlugin(path, "a", true); err == nil || changed || !strings.Contains(err.Error(), path) {
+		t.Errorf("in a broken file: %v", err)
+	}
+}
+
+func TestChangesAtOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new", "config.toml")
+	const each = 10
+	var writers sync.WaitGroup
+	for _, side := range []string{"a", "b", "c"} {
+		writers.Go(func() {
+			for i := range each {
+				if _, err := SetPlugin(path, fmt.Sprint(side, i), true); err != nil {
+					t.Error(err)
+				}
+				if err := Set(path, "sidecar.width", 10+i); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	writers.Wait()
+	if c, err := Load(path); err != nil || len(c.Plugins) != 3*each {
+		t.Errorf("%d of %d plugins are on, %v", len(c.Plugins), 3*each, err)
 	}
 }
 

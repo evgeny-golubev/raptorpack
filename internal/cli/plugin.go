@@ -265,21 +265,15 @@ func (s pluginStore) enable(name string, out io.Writer) error {
 	if _, err := s.find(name); err != nil {
 		return err
 	}
-	enabled, err := s.enabled()
-	if err != nil {
+	if _, err := config.SetPlugin(s.Settings(), name, true); err != nil {
 		return err
-	}
-	if !slices.Contains(enabled, name) {
-		if err := config.Set(s.Settings(), "plugins", append(enabled, name)); err != nil {
-			return err
-		}
 	}
 	printf(out, "%s is on.\n", name)
 	return nil
 }
 
 func (s pluginStore) disable(name string, out io.Writer) error {
-	wasOn, err := s.turnOff(name)
+	wasOn, err := config.SetPlugin(s.Settings(), name, false)
 	if err == nil && !wasOn {
 		_, err = s.find(name) // a wrong name isn't off
 	}
@@ -290,15 +284,6 @@ func (s pluginStore) disable(name string, out io.Writer) error {
 	return nil
 }
 
-func (s pluginStore) turnOff(name string) (wasOn bool, err error) {
-	enabled, err := s.enabled()
-	if err != nil || !slices.Contains(enabled, name) {
-		return false, err
-	}
-	rest := slices.DeleteFunc(enabled, func(other string) bool { return other == name })
-	return true, config.Set(s.Settings(), "plugins", rest)
-}
-
 func (s pluginStore) remove(name string, out io.Writer) error {
 	if _, ok := s.builtIn(name); ok {
 		return fmt.Errorf("%s is a part of raptorpack. Turn it off with `raptorpack plugin disable %s`", name, name)
@@ -306,7 +291,7 @@ func (s pluginStore) remove(name string, out io.Writer) error {
 	if err := s.checkInstalled(name); err != nil {
 		return err
 	}
-	if _, err := s.turnOff(name); err != nil {
+	if _, err := config.SetPlugin(s.Settings(), name, false); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(s.Plugin(name)); err != nil {

@@ -25,11 +25,8 @@ func (it Item) pluginState() (State, string) {
 }
 
 func (it Item) pluginTurnOn() error {
-	c, err := config.Load(it.settings)
-	if err != nil || slices.Contains(c.Plugins, it.plugin) {
-		return err
-	}
-	return config.Set(it.settings, "plugins", append([]string(c.Plugins), it.plugin))
+	_, err := config.SetPlugin(it.settings, it.plugin, true)
+	return err
 }
 
 // settingsWritable follows links, as config.Set does.

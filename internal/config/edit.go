@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -23,11 +24,63 @@ var errChanged = errors.New("it was changed by another program at the same momen
 // way, or that Load would refuse afterwards, is left as it is. Comments inside a
 // changed list come first in the new one.
 func Set[T string | bool | int | []string](path, key string, value T) error {
+	return edit(path, func(data string) (string, error) { return editText(data, key, value) })
+}
+
+// SetPlugin turns the plugin on, with its tab after the others, or off. It keeps
+// what others change in the list at the same time.
+func SetPlugin(path, name string, on bool) (changed bool, err error) {
+	err = editPlugins(path, func(names []string) []string {
+		at := slices.Index(names, name)
+		switch changed = on != (at >= 0); {
+		case !changed:
+			return names
+		case on:
+			return append(names, name)
+		}
+		return slices.Delete(names, at, at+1)
+	})
+	return changed && err == nil, err
+}
+
+// MovePlugin moves the plugin's tab by step places. One that is off has none.
+func MovePlugin(path, name string, step int) error {
+	return editPlugins(path, func(names []string) []string {
+		at := slices.Index(names, name)
+		if to := at + step; at >= 0 && to >= 0 && to < len(names) {
+			names[at], names[to] = names[to], names[at]
+		}
+		return names
+	})
+}
+
+func editPlugins(path string, change func(names []string) []string) error {
+	return edit(path, func(data string) (string, error) {
+		c, err := parse(data)
+		if err != nil {
+			return "", err
+		}
+		names := change(slices.Clone(c.Plugins))
+		if slices.Equal(names, c.Plugins) {
+			return data, nil
+		}
+		return editText(data, "plugins", names)
+	})
+}
+
+// edit changes the file's text under a lock, so that no change of another
+// raptorpack process is lost.
+func edit(path string, change func(data string) (string, error)) error {
+	unlock, err := editLock(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	f, err := editOpen(path)
 	if err != nil {
 		return err
 	}
-	edited, err := editText(f.data, key, value)
+	edited, err := change(f.data)
 	if err == nil {
 		_, err = parse(edited)
 	}
@@ -38,6 +91,28 @@ func Set[T string | bool | int | []string](path, key string, value T) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
+}
+
+// editLock locks the folder itself, so that it gets no file for this.
+func editLock(folder string) (unlock func(), err error) {
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.Open(folder)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("lock %s: %w", folder, err)
+	}
+	return func() { _ = f.Close() }, nil
 }
 
 // editFile is the settings file as it was read.
