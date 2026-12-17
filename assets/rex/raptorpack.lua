@@ -160,11 +160,9 @@ local function define_floats(bin, v1_actions)
 	})
 	local about = "Installs leaf with Homebrew, which shows diffs, Markdown, pictures and documents better."
 	local function install_leaf(ctx, args)
-		args = args or {}
-		run_in_tab({ bin, "install-leaf" }, {
-			session_id = args.session_id or ctx.session_id,
-			block_id = args.block_id or ctx.block_id,
-		})
+		-- Not mixed, since the pane of ctx would win over the session of args.
+		local named = args and (args.session_id or args.block_id)
+		run_in_tab({ bin, "install-leaf" }, named and args or ctx)
 	end
 	rex.action({
 		name = "raptorpack_install_leaf",
