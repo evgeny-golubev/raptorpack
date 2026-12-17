@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -55,13 +53,11 @@ func drawSettings(ctx context.Context, o pane.Options) error {
 	return pane.Settings(ctx, o, store.Settings(), store.forSettings)
 }
 
-// forSettings has what `plugin list` shows.
 func (s pluginStore) forSettings() ([]pane.Plugin, error) {
-	var text bytes.Buffer
-	if err := s.list(true, &text); err != nil {
-		return nil, err
+	infos, err := s.infos()
+	var list []pane.Plugin
+	for _, i := range infos {
+		list = append(list, pane.Plugin{Name: i.Name, Title: i.Title, Error: i.Error})
 	}
-	var list struct{ Plugins []pane.Plugin }
-	err := json.Unmarshal(text.Bytes(), &list)
-	return list.Plugins, err
+	return list, err
 }

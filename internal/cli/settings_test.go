@@ -117,8 +117,8 @@ func TestPluginsForTheSettings(t *testing.T) {
 	pluginWrite(t, s.Settings(), `plugins = ["notes", "gone"]`, 0o644)
 	got, err := s.forSettings()
 	want := []pane.Plugin{
-		{Name: "notes", Title: "Notes", Enabled: true},
-		{Name: "gone", Enabled: true, Error: `the plugin "gone" isn't installed`},
+		{Name: "notes", Title: "Notes"},
+		{Name: "gone", Error: `the plugin "gone" isn't installed`},
 		{Name: "changes", Title: "Changes"},
 	}
 	if err != nil || !slices.Equal(got, want) {

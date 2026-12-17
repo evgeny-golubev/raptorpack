@@ -176,15 +176,15 @@ type pluginInfo struct {
 	Error   string `json:"error,omitempty"`
 }
 
-// list has the enabled plugins first, in the order of their tabs.
-func (s pluginStore) list(asJSON bool, out io.Writer) error {
+// infos has the enabled plugins first, in the order of their tabs.
+func (s pluginStore) infos() ([]pluginInfo, error) {
 	enabled, err := s.enabled()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	others, err := s.installed()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, p := range plugin.BuiltIn(s.binary) {
 		others = append(others, p.Name)
@@ -205,6 +205,14 @@ func (s pluginStore) list(asJSON bool, out io.Writer) error {
 			info.Error = err.Error()
 		}
 		infos = append(infos, info)
+	}
+	return infos, nil
+}
+
+func (s pluginStore) list(asJSON bool, out io.Writer) error {
+	infos, err := s.infos()
+	if err != nil {
+		return err
 	}
 	if asJSON {
 		text, err := json.MarshalIndent(map[string]any{"plugins": infos}, "", "  ")

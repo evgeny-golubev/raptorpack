@@ -49,7 +49,7 @@ func (s *settingsTrial) list() ([]Plugin, error) {
 	for _, name := range append(slices.Clone(c.Plugins), "changes", "notes", "old", "tasks") {
 		if !slices.ContainsFunc(list, func(p Plugin) bool { return p.Name == name }) {
 			plugin := known[name]
-			plugin.Name, plugin.Enabled = name, slices.Contains(c.Plugins, name)
+			plugin.Name = name
 			list = append(list, plugin)
 		}
 	}

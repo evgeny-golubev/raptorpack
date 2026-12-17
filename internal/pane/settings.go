@@ -32,10 +32,9 @@ const (
 
 // Plugin is one that the settings can turn on and off.
 type Plugin struct {
-	Name    string
-	Title   string
-	Enabled bool
-	Error   string // why it can't be loaded, or empty
+	Name  string
+	Title string
+	Error string // why it can't be loaded, or empty
 }
 
 // Settings draws the settings screen until the user closes it. path is the
@@ -255,7 +254,7 @@ func (s *settingsScreen) layout(_ *pane, cols, _ int, _ time.Time) layout {
 				down = button("↓", moveDownPrefix+plugin.Name)
 			}
 			id := pluginPrefix + plugin.Name
-			item := []ui.Row{s.row(id, cols, ui.Row{onOff(plugin.Enabled), ui.Text(name, ui.Style{})}, append(up, down...))}
+			item := []ui.Row{s.row(id, cols, ui.Row{onOff(at >= 0), ui.Text(name, ui.Style{})}, append(up, down...))}
 			if plugin.Error != "" {
 				for _, line := range wrap(plugin.Error, max(1, cols-4), ui.Style{Colour: ui.Red}) {
 					item = append(item, append(ui.Row{ui.Text("    ", ui.Style{})}, line...))
