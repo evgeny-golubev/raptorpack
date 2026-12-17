@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -22,6 +24,9 @@ const (
 	maxRetry         = 2 * time.Second
 	eventQueue       = 64
 )
+
+// ErrSandboxed is for agents, which run their commands in a sandbox.
+var ErrSandboxed = errors.New("the sandbox that this command runs in doesn't let raptorpack reach its daemon. Run the same command again outside the sandbox")
 
 type Event struct {
 	Name string
@@ -45,8 +50,9 @@ type Client struct {
 }
 
 // Dial connects and says hello. It fails with ErrNotRunning without a daemon,
-// and with a VersionError when the daemon has another version. An empty
-// hello.Version accepts every daemon, which stopping an older one needs.
+// with ErrSandboxed when it isn't allowed to connect, and with a VersionError
+// when the daemon has another version. An empty hello.Version accepts every
+// daemon, which stopping an older one needs.
 func Dial(ctx context.Context, socket string, hello Hello) (*Client, error) {
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
@@ -80,7 +86,14 @@ func connect(ctx context.Context, socket string) (net.Conn, error) {
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
 		return nil, fmt.Errorf("%w: %w", ErrNotRunning, err)
 	}
-	return conn, err
+	return conn, explainDenied(err)
+}
+
+func explainDenied(err error) error {
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("%w (%w)", ErrSandboxed, err)
+	}
+	return err
 }
 
 func handshake(conn net.Conn, reader *Reader, hello Hello) (string, error) {
@@ -320,11 +333,17 @@ func Start(ctx context.Context, bin, socket string) error {
 		if err == nil {
 			return conn.Close()
 		}
+		if errors.Is(err, ErrSandboxed) {
+			return err
+		}
 		select {
 		case exit := <-exited:
 			// With exit code 0 another daemon holds the lock, and may be
 			// about to listen.
 			if exit != nil {
+				if err := tryToListen(filepath.Dir(socket)); errors.Is(err, fs.ErrPermission) {
+					return explainDenied(err)
+				}
 				return fmt.Errorf("the raptorpack daemon stopped at once: %w", exit)
 			}
 		case <-ctx.Done():
@@ -332,4 +351,18 @@ func Start(ctx context.Context, bin, socket string) error {
 		case <-time.After(startPoll):
 		}
 	}
+}
+
+// tryToListen does in the state folder what the daemon needs there. The daemon
+// runs in the same sandbox, and its own error goes nowhere.
+func tryToListen(folder string) error {
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	// No longer than the daemon's own name, as a socket's path is limited.
+	listener, err := net.Listen("unix", filepath.Join(folder, fmt.Sprintf("%d.sock", os.Getpid())))
+	if err != nil {
+		return err
+	}
+	return listener.Close()
 }

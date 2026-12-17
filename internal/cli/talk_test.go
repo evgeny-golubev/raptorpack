@@ -501,6 +501,36 @@ func TestTalkWithoutDaemon(t *testing.T) {
 	newer.want(t, "a newer daemon")
 }
 
+func TestTalkInASandbox(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may do everything")
+	}
+	testenv.Isolate(t)
+	starts := sidecarStub(t, func() {})
+	s := newTalkStub(t, func(int, string) (any, *wire.Error, bool) { return nil, nil, false })
+	talkMust(t, os.Chmod(talkPaths(t).Socket(), 0))
+	for _, args := range [][]string{
+		{"read"}, {"ask", "codex-1", "why?"}, {"wait", "t7"}, {"status"}, {"hook-test", "b", "text"}, {"sidecar", "auto-show"},
+	} {
+		got := talkHere("", args...)
+		got.want(t, args[0], 1, "raptorpack "+args[0]+": "+wire.ErrSandboxed.Error()+" (dial unix ")
+		if strings.Count(got.Stderr, "sandbox") != 2 || strings.Count(got.Stderr, "\n") != 1 {
+			t.Errorf("%s: the message isn't there once:\n%s", args[0], got.Stderr)
+		}
+	}
+	t.Setenv("REX_BLOCK", "b")
+	for _, hook := range []string{"claude post-tool", "codex stop", "pi"} {
+		got := talkHere("{}", append([]string{"hook"}, strings.Fields(hook)...)...)
+		if got != (talkResult{}) {
+			t.Errorf("hook %s: %+v", hook, got)
+		}
+	}
+	if *starts != 0 {
+		t.Error("started a second daemon")
+	}
+	s.want(t, "a daemon out of reach")
+}
+
 // What the agents are told has to work as it is written.
 func TestToldCommands(t *testing.T) {
 	testenv.Isolate(t)
