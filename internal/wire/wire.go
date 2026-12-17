@@ -136,13 +136,17 @@ const (
 	MethodTalkWho  = "talk_who" // takes a TalkWho and gives TalkMembers
 )
 
-// The Hub runs. A CodeFailed says why. Starting and stopping go on when the client leaves,
-// so after a lost connection ask for the runs before trying again.
+// The Hub runs. A CodeFailed says why. Every change goes on when the client leaves, so
+// after a lost connection look at the runs before trying again.
 const (
 	MethodHubStart  = "hub_start"  // takes a HubStart and gives a HubStarted
 	MethodHubRead   = "hub_read"   // takes a HubRead and gives a HubOutput
 	MethodHubStatus = "hub_status" // takes a HubStatus and gives HubRuns. Call it again to wait for a run
 	MethodHubStop   = "hub_stop"   // takes a HubStop and gives a HubRun
+	MethodHubSend   = "hub_send"   // takes a HubSend and gives a HubSent
+	MethodHubToggle = "hub_toggle" // takes a HubToggle and gives a HubRun
+	MethodHubDock   = "hub_dock"   // takes a HubDock and gives a HubDocked
+	MethodHubFloat  = "hub_float"  // takes a HubFloat and gives a HubRun, minimized
 )
 
 // Codes of an Error.
@@ -536,6 +540,45 @@ type HubStop struct {
 	ID string `json:"id"`
 }
 
+// HubSend types a message into the pane of an interactive agent or a partner, also one
+// that works or has the focus. It isn't marked as another agent's, so the agent takes it
+// for the user's. It's refused while the agent asks the user something.
+type HubSend struct {
+	ID      string `json:"id"`
+	Message string `json:"message"` // sent without escape sequences and control characters
+}
+
+type HubSent struct {
+	HubRun
+	Sent bool `json:"sent"` // always true
+}
+
+// HubToggle shows a minimized float with the focus, and minimizes a shown one. A docked
+// pane only gets the focus.
+type HubToggle struct {
+	// ID is empty for the newest open run in the session, as HubStatus finds that.
+	ID      string `json:"id,omitempty"`
+	Session string `json:"session,omitempty"`
+	Open    bool   `json:"open,omitempty"` // never minimizes
+}
+
+// HubDock moves a float into a split beside the pane that opened it, or beside the tab's
+// first one when that isn't in a split there. It takes half a second.
+type HubDock struct {
+	ID    string `json:"id"`
+	Side  string `json:"side,omitempty"`  // right, left, top or bottom, or empty for right
+	Share int    `json:"ratio,omitempty"` // the run's, from 1 to 99 percent, or 0 for 40
+}
+
+type HubDocked struct {
+	HubRun
+	Anchor string `json:"anchor_block_id"` // the pane beside it
+}
+
+type HubFloat struct {
+	ID string `json:"id"`
+}
+
 type HubRuns struct {
 	Runs []HubRun `json:"runs"` // the oldest first
 }
@@ -555,7 +598,10 @@ type HubRun struct {
 	BlockID   string `json:"block_id,omitempty"`
 	LayerID   string `json:"layer_id,omitempty"`
 	// Layer is minimized, normal, docked or closed, or empty while Rex can't tell.
-	Layer     string `json:"layer_state,omitempty"`
+	Layer string `json:"layer_state,omitempty"`
+	// Where hub_dock put it, until hub_float. After a restart of Rex a partner goes there.
+	DockSide  string `json:"dock_side,omitempty"`
+	DockShare int    `json:"dock_ratio,omitempty"` // in percent
 	Status    string `json:"status"`               // a hub.Status
 	StoppedBy string `json:"stopped_by,omitempty"` // hub, user or rex, or empty until that is known
 	Error     string `json:"error,omitempty"`      // why it couldn't be opened

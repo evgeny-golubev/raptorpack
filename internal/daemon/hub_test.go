@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -28,38 +30,131 @@ type hubTrial struct {
 	api    *hubRex
 	socket string
 	end    func()
+	own    agent.State // what Codex's files say, under mu
+	front  rex.Process // what Rex says of a partner's pane
 }
 
-// hubRex adds to the fake Rex what it doesn't know: minimized floats and long screens.
+// hubFolder is where a partner works.
+const hubFolder = "/usr/lib"
+
+// underLogin has Rex start the runs as it really does: it only shows its login, with the
+// wrapper below that and the agent below the wrapper.
+func (d *hubTrial) underLogin() {
+	login := &rex.Proc{PID: 200, Name: "login", Path: "/usr/bin/login"}
+	d.front = rex.Process{Foreground: login, Child: login}
+	one := d.model.processes
+	d.processes = func(ctx context.Context, pid int) (map[int]agent.Process, error) {
+		running, err := d.ps(ctx, pid)
+		if a, runs := running[201]; runs {
+			a.Parent = 210
+			running[201], running[210] = a, agent.Process{Parent: 200, Argv0: "raptorpack"}
+		}
+		return running, err
+	}
+	all := d.processes
+	d.model.processes = func(ctx context.Context, pid int) (map[int]agent.Process, error) {
+		if pid == 0 {
+			return all(ctx, 0)
+		}
+		return one(ctx, pid)
+	}
+	d.model.folder = func(_ context.Context, pid int) (string, error) {
+		if pid != 201 {
+			return "", fmt.Errorf("asked for the folder of %d", pid)
+		}
+		return hubFolder, nil
+	}
+}
+
+type hubAgents struct {
+	agent.Adapter
+	d *hubTrial
+}
+
+func (a hubAgents) Session(_ context.Context, p agent.Pane) (*agent.Session, error) {
+	a.d.mu.Lock()
+	defer a.d.mu.Unlock()
+	if want := (agent.Pane{Identity: agent.Identity{Kind: agent.Codex, PID: 201, Started: 2010}, Folder: hubFolder, Title: "its title"}); p != want {
+		return nil, fmt.Errorf("asked for %+v", p)
+	}
+	return &agent.Session{State: a.d.own}, nil
+}
+
+// hubRex adds to the fake Rex what it doesn't know: minimized and moved panes, and long
+// screens. The fake still records these calls, and refuses them when the test says so.
 type hubRex struct {
 	rex.API
 	mu     sync.Mutex
-	hidden map[string]bool // layers
-	screen string          // a long one, or empty for the fake's own
-	calls  []string        // the methods that the fake doesn't know, with what they were asked
+	hidden map[string]bool           // layers
+	docked map[string]map[string]any // by pane, what moved it or gave it its share last
+	floats map[string]string         // by pane, the new layer of one that was docked
+	lose   map[string]bool           // methods whose answer gets lost
+	screen string                    // a long one, or empty for the fake's own
+	calls  []string                  // the methods that the fake doesn't know, with what they were asked
 }
 
 func (r *hubRex) Call(ctx context.Context, method string, payload, out any) (uint64, error) {
-	if method == "session.set_layer_state" {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		p := payload.(map[string]any)
-		r.hidden[p["layer_id"].(string)] = p["state"] == "minimized"
-		return 0, nil
-	}
 	seq, err := r.API.Call(ctx, method, payload, out)
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if view, ok := out.(*rex.View); ok {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		for _, w := range view.Windows {
-			for i := range w.Layers {
-				if r.hidden[w.Layers[i].LayerID] {
-					w.Layers[i].State = "minimized"
-				}
+		for i := range view.Windows {
+			r.arrange(&view.Windows[i])
+		}
+		return seq, err
+	}
+	p, _ := payload.(map[string]any)
+	block, _ := p["block_id"].(string)
+	if method == "session.resize_pane" {
+		for _, side := range []string{"before_block_id", "after_block_id"} {
+			if moved := r.docked[p[side].(string)]; moved != nil && refused(err, rex.CodeBadRequest) {
+				moved["ratio"], err = p["ratio"], nil
 			}
 		}
 	}
-	return seq, err
+	if !refused(err, rex.CodeMethodNotFound) {
+		return seq, err
+	}
+	switch method {
+	case "session.set_layer_state":
+		r.hidden[p["layer_id"].(string)] = p["state"] == "minimized"
+	case "session.move_block":
+		r.docked[block] = maps.Clone(p)
+	case "session.float_block":
+		delete(r.docked, block)
+		r.floats[block] = "layer of " + block
+		if out != nil && !r.lose[method] {
+			err = json.Unmarshal(fmt.Appendf(nil, `{"layer_id":%q}`, r.floats[block]), out)
+			return 0, err
+		}
+	case "session.focus_block":
+	default:
+		return seq, err
+	}
+	if r.lose[method] {
+		return 0, context.DeadlineExceeded
+	}
+	return 0, nil
+}
+
+// arrange shows a tab with its moved panes.
+func (r *hubRex) arrange(w *rex.Window) {
+	var kept []rex.Layer
+	for _, l := range w.Layers {
+		block := l.Blocks[0]
+		if moved := r.docked[block.BlockID]; moved != nil && l.Kind == rex.LayerFloating {
+			kept[0].Blocks = append(kept[0].Blocks, block)
+			continue
+		}
+		if layer := r.floats[block.BlockID]; layer != "" {
+			l.LayerID = layer
+		}
+		if r.hidden[l.LayerID] {
+			l.State = "minimized"
+		}
+		kept = append(kept, l)
+	}
+	w.Layers = kept
 }
 
 func (r *hubRex) Block(ctx context.Context, session, block, method string, args, out any) (uint64, error) {
@@ -85,7 +180,7 @@ func (r *hubRex) Block(ctx context.Context, session, block, method string, args,
 func newHubTrial(t *testing.T) *hubTrial {
 	t.Helper()
 	t.Setenv("SHELL", "/bin/zsh")
-	d := &hubTrial{talkTrial: newTalkTrial(t)}
+	d := &hubTrial{talkTrial: newTalkTrial(t), front: program(200, "raptorpack", hubFolder)}
 	d.serve()
 	eventually(t, "Rex", func() bool { return d.model.status().Rex.Connected })
 	return d
@@ -95,10 +190,13 @@ func newHubTrial(t *testing.T) *hubTrial {
 func (d *hubTrial) serve() {
 	d.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	d.h = newHubs(ctx, d.talk, d.p)
-	d.h.every = 10 * time.Millisecond
+	d.h = newHubs(ctx, d.talk, d.p, map[agent.Kind]agent.Adapter{agent.Codex: hubAgents{d: d}})
+	d.h.every, d.h.pause, d.h.opener.settle = 10*time.Millisecond, time.Millisecond, time.Millisecond
 	eventually(d.t, "the connection", func() bool { return d.h.model.connection() != nil })
-	d.api = &hubRex{API: d.h.model.connection(), hidden: map[string]bool{}}
+	d.api = &hubRex{
+		API: d.h.model.connection(), hidden: map[string]bool{}, docked: map[string]map[string]any{},
+		floats: map[string]string{}, lose: map[string]bool{},
+	}
 	d.h.opener.rex = d.api
 	s := newServer("1", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	d.h.handle(s)
@@ -234,7 +332,8 @@ func TestHubStart(t *testing.T) {
 			if strings.Contains(c.agent, "stream-json") {
 				stream = "'--claude-stream' "
 			}
-			howTo := strings.ReplaceAll(strings.TrimPrefix(hub.FirstPrompt(c.p.Task, c.name, "/bin/raptorpack"), c.p.Task+"\n\n"), "'", `'\''`)
+			howTo := strings.TrimPrefix(hub.FirstPrompt(c.p.Task, c.name, "/bin/raptorpack"), c.p.Task+"\n\n")
+			howTo = strings.ReplaceAll(howTo, "'", `'\''`)
 			line := fmt.Sprintf("exec '/usr/bin/env' 'RAPTORPACK_HOME=%s' '/bin/raptorpack' 'hub-exec' '%s' '%s' '%s' '%s' '%s' '%s' %s'--' %s",
 				os.Getenv("RAPTORPACK_HOME"), d.p.Hub(), run.ID, c.mode, folder, c.limit, strings.ReplaceAll(c.label, "'", `'\''`), stream,
 				strings.ReplaceAll(c.agent, "HOWTO", howTo))
@@ -555,8 +654,12 @@ func TestHubAfterARexRestart(t *testing.T) {
 	d.rex.AddApp()
 	killed := d.starts(wire.HubStart{Agent: "codex", Task: "x", Mode: "partner"})
 	stopped := d.starts(wire.HubStart{Agent: "pi", Task: "x", Mode: "partner"})
+	before := d.h.model.status().Rex
+	d.h.mu.Lock() // a look while the old server seems to run would take it for the user's doing
 	d.exits(stopped.ID, "stopped", 143)
 	d.rex.Restart() // the panes are back with the same IDs, but only with a shell
+	eventually(t, "the restart", func() bool { return d.h.model.status().Rex != before })
+	d.h.mu.Unlock()
 	d.wantStatus(killed.ID, "stopped rex")
 	if got := d.wantStatus(stopped.ID, "stopped rex"); got.Layer != "closed" || got.State != "" {
 		t.Errorf("the run is %+v", got)
@@ -697,5 +800,467 @@ func TestHubWithoutRex(t *testing.T) {
 	uiMust(t, Stop(testContext(t), p), result(t, "the daemon's end", ended))
 	if log := readLog(t, p); strings.Contains(log, "Hub runs") {
 		t.Errorf("logged: %s", log)
+	}
+}
+
+// partner starts a Codex partner, whose agent runs when the state isn't empty.
+func (d *hubTrial) partner(state string) wire.HubStarted {
+	d.t.Helper()
+	run := d.starts(wire.HubStart{Agent: "codex", Task: "x", Mode: "partner"})
+	if state != "" {
+		d.mu.Lock()
+		d.hub = true
+		d.mu.Unlock()
+		d.rex.SetProcess(run.BlockID, d.front)
+		d.rex.SetTitle(run.BlockID, "its title")
+		d.rex.SetStatus(run.BlockID, rex.StatusRecord{State: state})
+		eventually(d.t, "the agent", func() bool {
+			return slices.ContainsFunc(d.h.model.status().Agents, func(a wire.AgentPane) bool {
+				return a.BlockID == run.BlockID && a.PID == 201 && a.Title == "its title"
+			})
+		})
+	}
+	return run
+}
+
+func (d *hubTrial) says(state agent.State) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.own = state
+}
+
+// typed lists what a pane got: a pasted text or a key.
+func (d *hubTrial) typed(block string) []string {
+	d.t.Helper()
+	var all []string
+	for _, c := range d.rex.Calls("input") {
+		var p struct{ Parts []struct{ Paste, Key string } }
+		uiMust(d.t, json.Unmarshal(c.Payload, &p))
+		if c.BlockID != block || len(p.Parts) != 1 {
+			d.t.Errorf("%s got %s", c.BlockID, c.Payload)
+			continue
+		}
+		all = append(all, p.Parts[0].Paste+p.Parts[0].Key)
+	}
+	return all
+}
+
+func TestHubSend(t *testing.T) {
+	for _, c := range []struct {
+		name, message, want string
+	}{
+		{"a line", "do it", "do it"},
+		{"lines", "\none\r\n\ttwo\rthree\n", "one\n\ttwo\nthree"},
+		{"keys", "a\x1b[201~\x03b\x1b[1mc\u009bd\x00", "abcd"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := newHubTrial(t)
+			run := d.partner("working")
+			d.rex.Focus(run.BlockID)
+			var sent wire.HubSent
+			uiMust(t, d.asks(d.shell, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: c.message}, &sent))
+			if got := d.typed(run.BlockID); !slices.Equal(got, []string{c.want, "enter"}) {
+				t.Errorf("typed %q", got)
+			}
+			if !sent.Sent || sent.ID != run.ID || sent.Status != "running" || sent.State != "working" {
+				t.Errorf("the answer is %+v", sent)
+			}
+		})
+	}
+}
+
+// Only the agent's files tell its state here, and they are found by its folder.
+func TestHubSendUnderLogin(t *testing.T) {
+	d := newHubTrial(t)
+	d.underLogin()
+	run := d.partner("idle")
+	d.rex.SetStatus(run.BlockID)
+	send := wire.HubSend{ID: run.ID, Message: "x"}
+	d.says(agent.Blocked)
+	wantRefused(t, "a question", d.asks(d.claude, wire.MethodHubSend, send, nil), wire.CodeFailed, "waits for the user")
+	d.says(agent.Idle)
+	uiMust(t, d.asks(d.claude, wire.MethodHubSend, send, nil))
+	if got := d.typed(run.BlockID); !slices.Equal(got, []string{"x", "enter"}) {
+		t.Errorf("typed %q", got)
+	}
+	d.mu.Lock()
+	d.hub = false
+	d.mu.Unlock()
+	wantRefused(t, "no agent", d.asks(d.claude, wire.MethodHubSend, send, nil), wire.CodeFailed, "isn't in front")
+}
+
+func TestHubStartedByAHubAgent(t *testing.T) {
+	d := newHubTrial(t)
+	d.underLogin()
+	parent := d.partner("idle")
+	if run := d.starts(wire.HubStart{Agent: "pi", Task: "x", Parent: parent.BlockID}); run.Folder != hubFolder || run.Parent != parent.BlockID {
+		t.Errorf("the run is %+v", run)
+	}
+}
+
+func TestHubSendWaitsBeforeEnter(t *testing.T) {
+	d := newHubTrial(t)
+	if d.h.pause = 100 * time.Millisecond; newHubs(t.Context(), d.talk, d.p, nil).pause != 500*time.Millisecond {
+		t.Error("Enter doesn't come 0.5 s later")
+	}
+	run := d.partner("idle")
+	var at [2]time.Time
+	d.rex.BeforeAnswer("input", func() {
+		at[0] = time.Now()
+		d.rex.BeforeAnswer("input", func() { at[1] = time.Now() })
+	})
+	// A second sender has to wait for the Enter of the first.
+	second := make(chan error, 1)
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		c, err := wire.Dial(context.Background(), d.socket, wire.Hello{Version: "1", Role: "hook", Block: d.claude.block})
+		if err == nil {
+			defer c.Close()
+			err = c.Call(context.Background(), wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "two"}, nil)
+		}
+		second <- err
+	}()
+	uiMust(t, d.asks(d.claude, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "one"}, nil))
+	uiMust(t, result(t, "the second message", second))
+	if pause := at[1].Sub(at[0]); pause < d.h.pause {
+		t.Errorf("Enter came after %v", pause)
+	}
+	if got := d.typed(run.BlockID); !slices.Equal(got, []string{"one", "enter", "two", "enter"}) {
+		t.Errorf("typed %q", got)
+	}
+}
+
+func TestHubNotSent(t *testing.T) {
+	wrapper := program(200, "raptorpack", "/src")
+	for _, c := range []struct {
+		name  string
+		state string // by Rex
+		own   agent.State
+		since func(d *hubTrial, block string)
+		want  string // empty when it is sent
+	}{
+		{name: "working", state: "working"},
+		{name: "in error", state: "error"},
+		{name: "only known by its files", state: "nothing", own: agent.Working},
+		{name: "blocked", state: "blocked", own: agent.Idle, want: "waits for the user"},
+		{name: "blocked by its files", state: "idle", own: agent.Blocked, want: "waits for the user"},
+		{name: "unknown", state: "nothing", want: "can't tell whether"},
+		{name: "a shell", state: "idle", want: "isn't in front", since: func(d *hubTrial, block string) {
+			d.rex.SetProcess(block, program(1, "-zsh", "/src"))
+		}},
+		{name: "its editor", state: "idle", want: "isn't in front", since: func(d *hubTrial, block string) {
+			d.rex.SetProcess(block, rex.Process{
+				Foreground: &rex.Proc{PID: 9, Argv0: "vim"}, Ancestors: []rex.Proc{{PID: 201, Argv0: "codex"}, *wrapper.Foreground},
+			})
+		}},
+		{name: "not started", state: "idle", want: "isn't in front", since: func(d *hubTrial, _ string) {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			d.hub = false
+		}},
+	} {
+		for _, pasted := range []bool{false, true} { // whether it's so only after the paste
+			t.Run(fmt.Sprintf("%s, pasted %v", c.name, pasted), func(t *testing.T) {
+				d := newHubTrial(t)
+				run := d.partner("idle")
+				change := func() {
+					if c.state == "nothing" {
+						d.rex.SetStatus(run.BlockID)
+					} else {
+						d.rex.SetStatus(run.BlockID, rex.StatusRecord{State: c.state})
+					}
+					d.says(c.own)
+					if c.since != nil {
+						c.since(d, run.BlockID)
+					}
+				}
+				if pasted {
+					d.rex.BeforeAnswer("input", change)
+				} else {
+					change()
+				}
+				err := d.asks(d.claude, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "yes"}, nil)
+				var want []string
+				switch {
+				case c.want == "":
+					uiMust(t, err)
+					want = []string{"yes", "enter"}
+				case pasted:
+					wantRefused(t, "Enter", err, wire.CodeFailed, "without Enter")
+					want = []string{"yes"}
+				default:
+					wantRefused(t, "the paste", err, wire.CodeFailed, "nothing was typed: ")
+				}
+				if c.want != "" {
+					wantRefused(t, "the message", err, wire.CodeFailed, c.want)
+				}
+				if got := d.typed(run.BlockID); !slices.Equal(got, want) {
+					t.Errorf("typed %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestHubSendBesideADoorbell(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("idle")
+	eventually(t, "the agent's name", func() bool { return strings.HasSuffix(d.names(), "codex-2 here") })
+	request := d.ask(d.claude, 0, "codex-2").Requests[0].ID
+	if saved, err := d.threads.MarkPasted(t.Context(), request, 201, 2010, time.Now()); err != nil || !saved {
+		t.Fatalf("pasted %v, %v", saved, err)
+	}
+	send := wire.HubSend{ID: run.ID, Message: "x"}
+	wantRefused(t, "before its Enter", d.asks(d.claude, wire.MethodHubSend, send, nil), wire.CodeFailed, "just being typed")
+	if _, err := d.threads.MarkSent(t.Context(), request, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	uiMust(t, d.asks(d.claude, wire.MethodHubSend, send, nil))
+}
+
+func TestHubSendRefuses(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("idle")
+	oneshot := d.starts(wire.HubStart{Agent: "codex", Task: "x"})
+	for want, p := range map[string]wire.HubSend{
+		"no message to send": {ID: run.ID, Message: " \n\x1b[0m\x07"},
+		"200001 bytes":       {ID: run.ID, Message: strings.Repeat("a", hubMaxTask+1)},
+		"a oneshot takes no": {ID: oneshot.ID, Message: "x"},
+		`no Hub run "pi-0"`:  {ID: "pi-0", Message: "x"},
+	} {
+		wantRefused(t, want, d.asks(d.claude, wire.MethodHubSend, p, nil), wire.CodeFailed, want)
+	}
+	if got := d.typed(run.BlockID); len(got) != 0 {
+		t.Errorf("typed %q", got)
+	}
+	d.rex.Refuse("input", run.BlockID, rex.CodeConflict)
+	wantRefused(t, "a refused paste", d.asks(d.claude, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "x"}, nil), wire.CodeFailed, "wasn't typed")
+	if got := d.typed(run.BlockID); !slices.Equal(got, []string{"x"}) {
+		t.Errorf("after the refusal: %q", got)
+	}
+}
+
+// moves lists the calls that change where panes are, without what is the same in each.
+func (d *hubTrial) moves() []string {
+	d.t.Helper()
+	var all []string
+	for _, c := range d.rex.Calls("session.set_layer_state", "session.focus_block", "session.move_block", "session.float_block", "session.resize_pane") {
+		var p map[string]any
+		uiMust(d.t, json.Unmarshal(c.Payload, &p))
+		if p["session_id"] == nil {
+			d.t.Errorf("%s without a session", c.Method)
+		}
+		delete(p, "session_id")
+		rest, err := json.Marshal(p)
+		uiMust(d.t, err)
+		all = append(all, strings.TrimPrefix(c.Method, "session.")+" "+string(rest))
+	}
+	return all
+}
+
+func (d *hubTrial) wantMoves(what string, before int, want ...string) {
+	d.t.Helper()
+	if got := d.moves()[before:]; !slices.Equal(got, want) {
+		d.t.Errorf("%s: Rex got\n%s\nwant\n%s", what, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func layerState(layer, state string) string {
+	if state == "focus" {
+		return fmt.Sprintf(`set_layer_state {"focus":true,"layer_id":%q,"state":"normal"}`, layer)
+	}
+	return fmt.Sprintf(`set_layer_state {"layer_id":%q,"state":%q}`, layer, state)
+}
+
+func TestHubToggle(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("")
+	toggle := func(p wire.HubToggle, layer, want string) {
+		t.Helper()
+		before := len(d.moves())
+		news := d.next()
+		var got wire.HubRun
+		uiMust(t, d.asks(d.claude, wire.MethodHubToggle, p, &got))
+		if got.ID != run.ID || got.Layer != layer {
+			t.Errorf("%+v gives %+v, want %s", p, got, layer)
+		}
+		d.wantMoves(fmt.Sprintf("%+v", p), before, want)
+		result(t, "the news", news)
+	}
+	shows, hides := layerState(run.LayerID, "focus"), layerState(run.LayerID, "minimized")
+	toggle(wire.HubToggle{ID: run.ID}, "normal", shows)
+	toggle(wire.HubToggle{ID: run.ID}, "minimized", hides)
+	toggle(wire.HubToggle{ID: run.ID, Open: true}, "normal", shows)
+	toggle(wire.HubToggle{ID: run.ID, Open: true}, "normal", shows)
+
+	uiMust(t, d.asks(d.claude, wire.MethodHubDock, wire.HubDock{ID: run.ID}, nil))
+	focus := fmt.Sprintf(`focus_block {"block_id":%q}`, run.BlockID)
+	toggle(wire.HubToggle{ID: run.ID}, "docked", focus)
+	toggle(wire.HubToggle{ID: run.ID, Open: true}, "docked", focus)
+
+	d.rex.Refuse("session.focus_block", run.BlockID, rex.CodeConflict)
+	wantRefused(t, "a refusal", d.asks(d.claude, wire.MethodHubToggle, wire.HubToggle{ID: run.ID}, nil), wire.CodeFailed, "didn't change")
+}
+
+func TestHubToggleNewest(t *testing.T) {
+	d := newHubTrial(t)
+	none := func(what string, p wire.HubToggle) {
+		t.Helper()
+		wantRefused(t, what, d.asks(d.claude, wire.MethodHubToggle, p, nil), wire.CodeFailed, "no Hub run is open")
+	}
+	none("without a run", wire.HubToggle{})
+	first, second := d.partner(""), d.partner("")
+	want := func(id string, p wire.HubToggle) {
+		t.Helper()
+		var got wire.HubRun
+		uiMust(t, d.asks(d.claude, wire.MethodHubToggle, p, &got))
+		if got.ID != id {
+			t.Errorf("%+v takes %s, want %s", p, got.ID, id)
+		}
+	}
+	want(second.ID, wire.HubToggle{})
+	d.rex.ClosePane(second.BlockID)
+	want(first.ID, wire.HubToggle{})
+	want(first.ID, wire.HubToggle{Session: first.SessionID})
+	none("another session", wire.HubToggle{Session: "session:0"})
+}
+
+func TestHubDock(t *testing.T) {
+	for _, c := range []struct {
+		p     wire.HubDock
+		move  string // how it is docked beside the opener
+		first bool   // the run's pane comes before that
+		side  string
+		share int
+	}{
+		{wire.HubDock{}, `"direction":"horizontal","ratio":0.6,"side":"after"`, false, "right", 40},
+		{wire.HubDock{Side: "right", Share: 25}, `"direction":"horizontal","ratio":0.75,"side":"after"`, false, "right", 25},
+		{wire.HubDock{Side: "left", Share: 30}, `"direction":"horizontal","ratio":0.3,"side":"before"`, true, "left", 30},
+		{wire.HubDock{Side: "top", Share: 1}, `"direction":"vertical","ratio":0.01,"side":"before"`, true, "top", 1},
+		{wire.HubDock{Side: "bottom", Share: 99}, `"direction":"vertical","ratio":0.01,"side":"after"`, false, "bottom", 99},
+	} {
+		t.Run(fmt.Sprintf("%s %d", c.side, c.share), func(t *testing.T) {
+			d := newHubTrial(t)
+			run := d.partner("")
+			before := len(d.moves())
+			c.p.ID = run.ID
+			var got wire.HubDocked
+			uiMust(t, d.asks(d.codex, wire.MethodHubDock, c.p, &got))
+			if got.Layer != "docked" || got.Anchor != d.claude.block || got.DockSide != c.side || got.DockShare != c.share {
+				t.Errorf("the run is %+v", got)
+			}
+			left, right := d.claude.block, run.BlockID
+			if c.first {
+				left, right = right, left
+			}
+			how := strings.Split(c.move, `,"side"`)[0]
+			d.wantMoves("docking", before,
+				layerState(run.LayerID, "normal"),
+				fmt.Sprintf(`move_block {"anchor_block_id":%q,"block_id":%q,%s}`, d.claude.block, run.BlockID, c.move),
+				fmt.Sprintf(`resize_pane {"after_block_id":%q,"before_block_id":%q,%s}`, right, left, how))
+
+			before = len(d.moves())
+			wantRefused(t, "docking twice", d.asks(d.claude, wire.MethodHubDock, wire.HubDock{ID: run.ID, Side: "left"}, nil), wire.CodeFailed, "docked already")
+			d.wantMoves("docking twice", before)
+
+			var floats wire.HubRun
+			uiMust(t, d.asks(d.claude, wire.MethodHubFloat, wire.HubFloat{ID: run.ID}, &floats))
+			layer := "layer of " + run.BlockID
+			if floats.Layer != "minimized" || floats.LayerID != layer || floats.DockSide != "" || floats.DockShare != 0 || floats.Status != "running" {
+				t.Errorf("afterwards the run is %+v", floats)
+			}
+			d.wantMoves("floating", before,
+				fmt.Sprintf(`float_block {"block_id":%q,"bounds":[0.1,0.08,0.8,0.78]}`, run.BlockID), layerState(layer, "minimized"))
+
+			before = len(d.moves())
+			wantRefused(t, "floating twice", d.asks(d.claude, wire.MethodHubFloat, wire.HubFloat{ID: run.ID}, nil), wire.CodeFailed, "isn't docked")
+			d.wantMoves("floating twice", before)
+		})
+	}
+}
+
+func TestHubDockBesideTheFirstPane(t *testing.T) {
+	d := newHubTrial(t)
+	var run wire.HubStarted
+	// Opened from a float, which would take the run into itself.
+	float := d.rex.AddFloat(d.tab)
+	uiMust(t, d.asks(d.claude, wire.MethodHubStart, wire.HubStart{Agent: "codex", Task: "x", Mode: "partner", Parent: float}, &run))
+	var got wire.HubDocked
+	uiMust(t, d.asks(d.claude, wire.MethodHubDock, wire.HubDock{ID: run.ID}, &got))
+	if got.Anchor != d.claude.block || got.Layer != "docked" {
+		t.Errorf("the run is %+v", got)
+	}
+}
+
+func TestHubClosedPane(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("idle")
+	d.rex.ClosePane(run.BlockID)
+	before := len(d.moves())
+	for method, p := range map[string]any{
+		wire.MethodHubSend: wire.HubSend{ID: run.ID, Message: "x"}, wire.MethodHubToggle: wire.HubToggle{ID: run.ID},
+		wire.MethodHubDock: wire.HubDock{ID: run.ID}, wire.MethodHubFloat: wire.HubFloat{ID: run.ID},
+	} {
+		wantRefused(t, method, d.asks(d.claude, method, p, nil), wire.CodeFailed, "is closed")
+	}
+	d.wantMoves("a closed pane", before)
+	if got := d.typed(run.BlockID); len(got) != 0 {
+		t.Errorf("typed %q", got)
+	}
+}
+
+// As when the tab is too small.
+func TestHubNotDocked(t *testing.T) {
+	for _, shown := range []bool{false, true} {
+		d := newHubTrial(t)
+		run := d.partner("")
+		state := "minimized"
+		if shown {
+			state = "normal"
+			uiMust(t, d.asks(d.claude, wire.MethodHubToggle, wire.HubToggle{ID: run.ID}, nil))
+		}
+		before := len(d.moves())
+		for _, p := range []wire.HubDock{{Side: "middle"}, {Share: 100}, {Share: -1}} {
+			p.ID = run.ID
+			wantRefused(t, "a wrong place", d.asks(d.claude, wire.MethodHubDock, p, nil), wire.CodeFailed, "must be")
+		}
+		d.wantMoves("a wrong place", before)
+
+		d.rex.Refuse("session.move_block", run.BlockID, rex.CodeConflict)
+		wantRefused(t, "a refused move", d.asks(d.claude, wire.MethodHubDock, wire.HubDock{ID: run.ID}, nil), wire.CodeFailed, "the test refuses")
+		if got := d.moves()[before:]; len(got) != 3 || got[0] != layerState(run.LayerID, "normal") || got[2] != layerState(run.LayerID, state) {
+			t.Errorf("Rex got %q", got)
+		}
+		if got := d.gets(run.ID); got.Layer != state || got.DockSide != "" || got.Status != "running" {
+			t.Errorf("the run is %+v", got)
+		}
+	}
+}
+
+// What has moved is saved, also when the rest fails or the answer is lost.
+func TestHubHalfMoved(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("")
+	d.rex.Refuse("session.resize_pane", run.SessionID, rex.CodeConflict)
+	d.api.mu.Lock()
+	d.api.lose["session.move_block"], d.api.lose["session.float_block"] = true, true
+	d.api.mu.Unlock()
+	var docked wire.HubDocked
+	uiMust(t, d.asks(d.claude, wire.MethodHubDock, wire.HubDock{ID: run.ID, Side: "top", Share: 20}, &docked))
+	if docked.Layer != "docked" || docked.DockSide != "top" || docked.DockShare != 20 {
+		t.Errorf("docked without its share: %+v", docked)
+	}
+
+	d.rex.Refuse("session.float_block", run.BlockID, rex.CodeConflict)
+	wantRefused(t, "a refused float", d.asks(d.claude, wire.MethodHubFloat, wire.HubFloat{ID: run.ID}, nil), wire.CodeFailed, "stays docked")
+	if got := d.gets(run.ID); got.Layer != "docked" || got.DockSide != "top" {
+		t.Errorf("not floated: %+v", got)
+	}
+	d.rex.Refuse("session.float_block", run.BlockID, "")
+	d.rex.Refuse("session.set_layer_state", run.SessionID, rex.CodeConflict)
+	var floats wire.HubRun
+	uiMust(t, d.asks(d.claude, wire.MethodHubFloat, wire.HubFloat{ID: run.ID}, &floats))
+	if floats.Layer != "normal" || floats.DockSide != "" || floats.DockShare != 0 {
+		t.Errorf("floated but not minimized: %+v", floats)
 	}
 }

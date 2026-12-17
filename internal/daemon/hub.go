@@ -30,6 +30,8 @@ const (
 	hubShownTask = 1_000   // characters, in a list
 )
 
+var hubBounds = [4]float64{0.1, 0.08, 0.8, 0.78} // of its float: x, y, width and height, as parts of the tab
+
 // hubs are the Hub runs. Their panes are in ui.json too.
 type hubs struct {
 	ctx    context.Context // the daemon's, so that a start is never left half done
@@ -43,16 +45,19 @@ type hubs struct {
 	home   string
 	shell  string // the user's login shell
 	every  time.Duration
+	pause  time.Duration // before Enter, which Cursor drops right after a paste
 	woken  chan struct{}
 
-	mu sync.Mutex // held for a whole start, stop or look
+	adapters map[agent.Kind]agent.Adapter
+
+	mu sync.Mutex // held for a whole call or look, so also from a paste to its Enter
 }
 
-func newHubs(ctx context.Context, t *talk, p paths.Paths) *hubs {
+func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kind]agent.Adapter) *hubs {
 	return &hubs{
 		ctx: ctx, talk: t, model: t.model, ui: t.ui, opener: newOpener(nil, t.binary, t.log, t.ui), log: t.log,
 		runs: hub.NewRuns(t.store, p.Hub()), dir: p.Hub(), home: p.Home, shell: hub.LoginShell(os.Getenv("SHELL")),
-		every: hubEvery, woken: make(chan struct{}, 1),
+		every: hubEvery, pause: 500 * time.Millisecond, woken: make(chan struct{}, 1), adapters: adapters,
 	}
 }
 
@@ -73,6 +78,8 @@ func (h *hubs) handle(to *server) {
 	for method, do := range map[string]hubMethod{
 		wire.MethodHubStart: hubTaking(h.start), wire.MethodHubRead: hubTaking(h.read),
 		wire.MethodHubStatus: hubTaking(h.status), wire.MethodHubStop: hubTaking(h.stop),
+		wire.MethodHubSend: hubTaking(h.send), wire.MethodHubToggle: hubTaking(h.toggle),
+		wire.MethodHubDock: hubTaking(h.dock), wire.MethodHubFloat: hubTaking(h.float),
 	} {
 		to.handleClient(method, func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
 			if len(params) == 0 {
@@ -371,7 +378,7 @@ func (h *hubs) start(who talker, pane string, p wire.HubStart) (any, error) {
 	defer func() { h.talk.tell(); wake(h.woken) }()
 	run.Block, err = h.opener.open(h.ctx, openPane{
 		instance: server.InstanceID, session: session, tab: window, label: e.Label, folder: folder,
-		args: e.Args(), shell: h.shell, bounds: [4]float64{0.1, 0.08, 0.8, 0.78}, minimized: true,
+		args: e.Args(), shell: h.shell, bounds: hubBounds, minimized: true,
 	})
 	if unanswered(err) {
 		err = fmt.Errorf("%w. Rex gave no answer, so look for a float %q before you try again", err, e.Label)
@@ -479,6 +486,11 @@ func (h *hubs) folder(named, session, parent string) (string, error) {
 	if h.block(hub.Run{Block: parent}, at, "process", nil, &process) == nil && process.Foreground != nil && isFolder(process.Foreground.Cwd) {
 		return process.Foreground.Cwd, nil
 	}
+	for _, a := range h.model.status().Agents {
+		if a.BlockID == parent && isFolder(a.Folder) { // Rex can't tell that of a Hub agent
+			return a.Folder, nil
+		}
+	}
 	return h.home, nil
 }
 
@@ -514,7 +526,7 @@ func (h *hubs) wire(run hub.Run, at hubPlace, unknown error) wire.HubRun {
 		ID: run.ID, Agent: string(run.Agent), Mode: string(run.Mode), Task: run.Task, Model: run.Model, Args: run.Args,
 		Folder: run.Folder, Name: run.Name, SessionID: run.Session, TabID: run.Window, Parent: run.OpenerBlock,
 		BlockID: run.Block, Status: string(run.Status), StoppedBy: run.StoppedBy, Error: run.Error, ExitCode: run.ExitCode,
-		Started: run.Started, Finished: run.Ended,
+		Started: run.Started, Finished: run.Ended, DockSide: run.DockSide, DockShare: run.DockShare,
 	}
 	if unknown != nil {
 		return shown
@@ -537,19 +549,7 @@ func (h *hubs) status(who talker, pane string, p wire.HubStatus) (any, error) {
 		run, err := h.shown(p.ID)
 		return wire.HubRuns{Runs: []wire.HubRun{run}}, err
 	}
-	if err := h.update(); err != nil {
-		return nil, err
-	}
-	var found []hub.Run
-	var err error
-	switch {
-	case p.Parent != "":
-		found, err = h.runs.OpenedFrom(h.ctx, p.Parent)
-	case p.Session != "":
-		found, err = h.runs.In(h.ctx, p.Session)
-	default:
-		found, err = h.runs.Beside(h.ctx, who.tab.ID)
-	}
+	found, err := h.list(who, p)
 	if err != nil {
 		return nil, err
 	}
@@ -562,6 +562,20 @@ func (h *hubs) status(who talker, pane string, p wire.HubStatus) (any, error) {
 		all.Runs = append(all.Runs, h.wire(run, at, unknown))
 	}
 	return all, nil
+}
+
+// list finds the runs that p asks for without an ID.
+func (h *hubs) list(who talker, p wire.HubStatus) ([]hub.Run, error) {
+	if err := h.update(); err != nil {
+		return nil, err
+	}
+	switch {
+	case p.Parent != "":
+		return h.runs.OpenedFrom(h.ctx, p.Parent)
+	case p.Session != "":
+		return h.runs.In(h.ctx, p.Session)
+	}
+	return h.runs.Beside(h.ctx, who.tab.ID)
 }
 
 func (h *hubs) read(_ talker, _ string, p wire.HubRead) (any, error) {
@@ -634,4 +648,256 @@ func (h *hubs) lostFocus(run hub.Run, was hubPlace) bool {
 	}
 	after, layer := paneIn(now, run.OpenerBlock)
 	return layer != "" && after.FocusedBlockID != run.OpenerBlock
+}
+
+// opened is a run whose pane is there.
+func (h *hubs) opened(id string) (hub.Run, hubPlace, error) {
+	run, at, err := h.now(id)
+	if err == nil && !at.open() {
+		err = fmt.Errorf("the pane of %s is closed", id)
+	}
+	return run, at, err
+}
+
+// unsure is for a failed change, which a lost answer can hide.
+func unsure(err error) error {
+	if unanswered(err) {
+		return fmt.Errorf("%w. Rex gave no answer, so look at the run before you try again", err)
+	}
+	return err
+}
+
+// wait ends early with the daemon.
+func (h *hubs) wait(d time.Duration) {
+	select {
+	case <-h.ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+// send goes ahead when the pane has the focus or the agent works, since the sender chose
+// this run.
+func (h *hubs) send(_ talker, _ string, p wire.HubSend) (any, error) {
+	// An escape sequence could end the paste, and what follows would be typed keys.
+	text := strings.Trim(hub.Plain(p.Message), "\n")
+	switch {
+	case strings.TrimSpace(text) == "":
+		return nil, errors.New("there is no message to send")
+	case len(text) > hubMaxTask:
+		return nil, fmt.Errorf("the message has %d bytes, and it can have %d at most: save it in a file and name that", len(text), hubMaxTask)
+	}
+	run, at, err := h.opened(p.ID)
+	switch {
+	case err != nil:
+		return nil, err
+	case run.Mode == hub.Oneshot:
+		return nil, errors.New("a oneshot takes no messages: start an interactive agent or a partner for that")
+	}
+	defer h.talk.tell() // looking for a doorbell can let requests expire
+	if err := cmp.Or(h.ready(run, at), h.noDoorbell(run)); err != nil {
+		return nil, fmt.Errorf("nothing was typed: %w", err)
+	}
+	if err := h.input(run, at, map[string]any{"paste": text}); err != nil {
+		return nil, fmt.Errorf("the message wasn't typed: %w", unsure(err))
+	}
+	h.wait(h.pause)
+	if err = h.ready(run, at); err == nil {
+		err = h.input(run, at, map[string]any{"key": "enter"})
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the message is in the agent's input, but without Enter, so look at the run before you send it again: %w", err)
+	}
+	return wire.HubSent{HubRun: h.wire(run, at, nil), Sent: true}, nil
+}
+
+func (h *hubs) input(run hub.Run, at hubPlace, part map[string]any) error {
+	return h.block(run, at, "input", map[string]any{"parts": []any{part}}, nil)
+}
+
+// ready asks Rex itself right before a step: another program would run the text, and
+// Enter answers a question. The slow parts come first.
+func (h *hubs) ready(run hub.Run, at hubPlace) error {
+	if run.Status != hub.Running {
+		return errors.New("the agent has ended")
+	}
+	running, err := h.talk.processes(h.ctx, 0)
+	if err != nil {
+		return err
+	}
+	var process rex.Process
+	if err := h.block(run, at, "process", nil, &process); err != nil {
+		return err
+	}
+	// Not one that the foreground program runs under, as while its editor is open.
+	inFront, _ := agent.Detect(rex.Process{Foreground: process.Foreground})
+	if inFront.Kind == "" {
+		inFront, _ = agent.DetectHub(process, running)
+	}
+	if inFront.Kind != run.Agent {
+		return errors.New("the agent isn't in front in its pane: it's still starting, has ended, or runs another program there")
+	}
+	inFront.Started = running[inFront.PID].Started
+	own := h.ownState(run.Block, inFront)
+	var reported rex.ProgramStatus
+	if err := h.block(run, at, "program_status", nil, &reported); err != nil {
+		return err
+	}
+	switch state := rex.PaneState(reported.Records).State; {
+	case state == rex.PaneBlocked || own == agent.Blocked:
+		return errors.New("the agent waits for the user, and a message would answer its question. Open its pane for that")
+	case state == rex.PaneUnknown && own == agent.Unknown:
+		return errors.New("can't tell whether the agent waits for the user, as when it has just started: try again, or open its pane")
+	}
+	return nil
+}
+
+// ownState is what the agent's files say, as some don't tell Rex about a question. It's
+// unknown until the model has found the agent.
+func (h *hubs) ownState(block string, id agent.Identity) agent.State {
+	for _, a := range h.model.status().Agents {
+		adapter := h.adapters[id.Kind]
+		if a.BlockID != block || adapter == nil || id != (agent.Identity{Kind: agent.Kind(a.Agent), PID: a.PID, Started: a.Started}) {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(h.ctx, h.opener.limit)
+		defer cancel()
+		if found, err := adapter.Session(ctx, agent.Pane{Identity: id, Folder: a.Folder, Title: a.Title}); err == nil && found != nil {
+			return found.State
+		}
+	}
+	return agent.Unknown
+}
+
+// noDoorbell fails while a request's line is in the pane without its Enter.
+func (h *hubs) noDoorbell(run hub.Run) error {
+	waiting, err := h.talk.threads.Waiting(h.ctx, h.talk.now())
+	if slices.ContainsFunc(waiting, func(w threads.Waiting) bool { return w.Pasted != 0 && w.To.Block == run.Block }) {
+		return errors.New("a request from the conversation is just being typed there, so try again")
+	}
+	return err
+}
+
+func (h *hubs) toggle(who talker, _ string, p wire.HubToggle) (any, error) {
+	id := p.ID
+	if id == "" {
+		var err error
+		if id, err = h.newest(who, p.Session); err != nil {
+			return nil, err
+		}
+	}
+	run, at, err := h.opened(id)
+	if err != nil {
+		return nil, err
+	}
+	switch state := at.state(); {
+	case state == "docked":
+		err = h.call("session.focus_block", map[string]any{"session_id": at.session, "block_id": run.Block}, nil)
+	case p.Open || state == "minimized":
+		err = h.setFloat(at, at.layer.LayerID, "normal", true)
+	default:
+		err = h.setFloat(at, at.layer.LayerID, "minimized", false)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the run's pane didn't change: %w", unsure(err))
+	}
+	h.talk.tell()
+	return h.shown(id)
+}
+
+// newest is the last run opened in the session that still has its pane.
+func (h *hubs) newest(who talker, session string) (string, error) {
+	found, err := h.list(who, wire.HubStatus{Session: session})
+	if err != nil {
+		return "", err
+	}
+	find := h.look()
+	for _, run := range slices.Backward(found) {
+		if at, err := find(run); err != nil {
+			return "", err
+		} else if at.open() {
+			return run.ID, nil
+		}
+	}
+	return "", errors.New("no Hub run is open here")
+}
+
+// setFloat is never for a tiled layer, which is the whole tab.
+func (h *hubs) setFloat(at hubPlace, layer, state string, focus bool) error {
+	params := map[string]any{"session_id": at.session, "layer_id": layer, "state": state}
+	if focus {
+		params["focus"] = true
+	}
+	return h.call("session.set_layer_state", params, nil)
+}
+
+// dock saves the place once the pane has moved, so a run that is docked but didn't get its
+// share comes back with it after a restart of Rex.
+func (h *hubs) dock(_ talker, _ string, p wire.HubDock) (any, error) {
+	place, err := hub.NewDock(p.Side, p.Share)
+	if err != nil {
+		return nil, err
+	}
+	run, at, err := h.opened(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if at.state() == "docked" {
+		return nil, errors.New("the run is docked already")
+	}
+	anchor := hub.Anchor(at.tab, run.OpenerBlock)
+	if anchor == "" {
+		return nil, errors.New("there is no pane in the tab to dock beside")
+	}
+	if err := h.setFloat(at, at.layer.LayerID, "normal", false); err != nil {
+		return nil, fmt.Errorf("the run wasn't docked: %w", unsure(err))
+	}
+	if err := h.call("session.move_block", place.Move(at.session, run.Block, anchor), nil); err != nil {
+		// Without an answer it can have moved.
+		if now, _ := h.look()(run); now.state() != "docked" {
+			_ = h.setFloat(at, at.layer.LayerID, at.state(), false)
+			return nil, fmt.Errorf("the run wasn't docked: %w", unsure(err))
+		}
+	}
+	err = h.runs.SetDock(h.ctx, run.ID, place)
+	h.talk.tell()
+	h.wait(h.opener.settle) // until Rex.app has evened out the new split
+	if err := h.call("session.resize_pane", place.Resize(at.session, run.Block, anchor), nil); err != nil && h.ctx.Err() == nil {
+		h.log.Warn("docked run not resized", "run", run.ID, "err", err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the run is docked, but that wasn't saved, so after a restart of Rex it floats: %w", err)
+	}
+	docked := wire.HubDocked{Anchor: anchor}
+	docked.HubRun, err = h.shown(run.ID)
+	return docked, err
+}
+
+func (h *hubs) float(_ talker, _ string, p wire.HubFloat) (any, error) {
+	run, at, err := h.opened(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if at.state() != "docked" {
+		return nil, errors.New("the run isn't docked")
+	}
+	var floated struct {
+		LayerID string `json:"layer_id"`
+	}
+	move := map[string]any{"session_id": at.session, "block_id": run.Block, "bounds": hubBounds}
+	if err := h.call("session.float_block", move, &floated); err != nil {
+		// Without an answer it can have moved.
+		now, _ := h.look()(run)
+		if !now.open() || now.state() == "docked" {
+			return nil, fmt.Errorf("the run stays docked: %w", unsure(err))
+		}
+		floated.LayerID = now.layer.LayerID
+	}
+	err = h.runs.SetDock(h.ctx, run.ID, hub.Dock{})
+	// Rex refuses this for the last pane that the tab shows, and then the float stays open.
+	_ = h.setFloat(at, floated.LayerID, "minimized", false)
+	h.talk.tell()
+	if err != nil {
+		return nil, fmt.Errorf("the run floats, but that wasn't saved, so after a restart of Rex it's docked: %w", err)
+	}
+	return h.shown(run.ID)
 }

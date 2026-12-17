@@ -292,9 +292,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 12
 
-- [ ] send (paste, then Enter 0.5 s later), show, minimize, dock at a side with a share, and float back, as `hub_send`, `hub_toggle`, `hub_dock` and `hub_float` do
-- [ ] write tests for each side, a run that's already there, a closed pane, and a tab that is too small
-- [ ] run `make check` - must pass
+- [x] send (paste, then Enter 0.5 s later), show, minimize, dock at a side with a share, and float back, as `hub_send`, `hub_toggle`, `hub_dock` and `hub_float` do
+- [x] write tests for each side, a run that's already there, a closed pane, and a tab that is too small
+- [x] run `make check` - must pass
 
 ### Task 14: Using CHAT and OPEN
 
