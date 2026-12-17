@@ -3,8 +3,10 @@ package pane
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,6 +14,8 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -35,6 +39,7 @@ type sessionTab struct {
 	hidden bool // the tab is behind another one
 
 	tabs tabs
+	held *heldInput // nil while the user answers no held request
 }
 
 func newSessionTab() *sessionTab {
@@ -59,7 +64,10 @@ func (t *sessionTab) layout(p *pane, cols, height int, now time.Time) layout {
 		show.Plugin, show.Cols = tab.Name, cols
 		l, show.Rows = tab.layout(cols, height, kind)
 	} else {
-		l.rows = t.rows(cols, height, now)
+		if t.held != nil {
+			l.bottom = t.held.rows(p, cols, height, ui.ThemeOf(t.last.Agent))
+		}
+		l.rows = t.rows(cols, max(1, height-len(l.bottom)), now)
 	}
 	if len(t.tabs.plugins) > 0 {
 		l.bar = func(position string) ui.Row { return t.tabs.bar(cols, position) }
@@ -209,6 +217,8 @@ func (t *sessionTab) close(prefix string) {
 
 func (t *sessionTab) key(p *pane, msg tea.KeyPressMsg) {
 	switch key := msg.String(); {
+	case t.tabs.shown == "" && t.held != nil:
+		t.heldKey(p, msg)
 	case t.tabs.key(p, msg):
 	case t.tabs.shown == "":
 		t.sessionKey(p, key)
@@ -234,7 +244,13 @@ func (t *sessionTab) commonKey(p *pane, key string) {
 // openSettings has the daemon open the settings over this pane's tab.
 func openSettings(p *pane) { p.call(wire.MethodSettingsOpen, nil, nil) }
 
-func (t *sessionTab) paste(_ *pane, text string) { t.tabs.paste(text) }
+func (t *sessionTab) paste(p *pane, text string) {
+	if t.tabs.shown == "" && t.held != nil {
+		t.held.add(p, strings.TrimRight(text, "\r\n"))
+		return
+	}
+	t.tabs.paste(text)
+}
 
 func (t *sessionTab) sessionKey(p *pane, key string) {
 	switch key {
@@ -275,7 +291,20 @@ func (t *sessionTab) click(p *pane, id string) {
 		t.state.Open[id] = !open
 	case session.AgentPrefix, session.LogPrefix:
 		t.state.Open[id] = !open
+	case session.PostPrefix:
+		p.call(wire.MethodViewOpen, wire.ViewOpen{Post: number(what)}, nil)
+	case questionPrefix:
+		p.call(wire.MethodViewOpen, wire.ViewOpen{Request: number(what)}, nil)
+	case session.HeldPrefix:
+		t.openHeld(p, number(what))
+	case cancelPrefix:
+		t.cancelHeld(p)
 	}
+}
+
+func number(id string) int64 {
+	n, _ := strconv.ParseInt(id, 10, 64)
+	return n
 }
 
 func (t *sessionTab) pin(p *pane, block string) {
@@ -309,4 +338,142 @@ func (t *sessionTab) moveFocus(p *pane, step int) {
 	if top < p.scroll || top >= p.scroll+p.page {
 		p.scroll = top
 	}
+}
+
+// Click IDs in the input for a held request, with its number.
+const (
+	questionPrefix = "question:"
+	cancelPrefix   = "cancel:"
+)
+
+const maxAsks = 4000 // columns of a question, more than has room above the input
+
+// heldInput is where the user answers a held request.
+type heldInput struct {
+	session.Held
+	asks  string // the start of the question, on one line
+	input question
+	sent  bool // an answer or a cancel, which may have failed since
+}
+
+// openHeld opens the input once there is the question to show above it.
+func (t *sessionTab) openHeld(p *pane, request int64) {
+	i := slices.IndexFunc(t.last.Talk.Held, func(h session.Held) bool { return h.Request == request })
+	if i < 0 || t.keepsHeld(p, request) {
+		return
+	}
+	h := &heldInput{Held: t.last.Talk.Held[i]}
+	p.call(wire.MethodTalkRead, wire.TalkRead{Request: request, JSON: true}, func(result json.RawMessage) {
+		var found wire.TalkPosts
+		if !p.decode(result, &found) || t.keepsHeld(p, request) {
+			return
+		}
+		state := "gone"
+		for _, thread := range found.Threads {
+			for _, post := range thread.Posts {
+				for _, r := range post.Requests {
+					if r.ID == request {
+						state, h.asks = r.State, transcript.Mask(ui.Clean(post.Text))
+					}
+				}
+			}
+		}
+		if state != string(threads.Held) {
+			p.notice = fmt.Sprintf("Request %d is already %s.", request, state)
+			return
+		}
+		if start := ui.Clip(h.asks, maxAsks); start != h.asks {
+			h.asks = start + " …"
+		}
+		t.held = h
+	})
+}
+
+// keepsHeld tells whether the open input has to stay for what is typed there.
+func (t *sessionTab) keepsHeld(p *pane, request int64) bool {
+	if t.held == nil || t.held.input.text == "" {
+		return false
+	}
+	if t.held.Request != request {
+		p.notice = fmt.Sprintf("Send or close your answer to request %d first.", t.held.Request)
+	}
+	return true
+}
+
+func (t *sessionTab) heldKey(p *pane, msg tea.KeyPressMsg) {
+	h := t.held
+	switch msg.String() {
+	case "esc":
+		t.held = nil
+	case "enter":
+		if strings.TrimSpace(h.input.text) != "" {
+			t.sendHeld(p, "answered", wire.MethodHeldAnswer, wire.TalkReply{Request: h.Request, Text: h.input.text})
+		}
+	case "backspace":
+		if !h.sending(p) {
+			h.input.text = h.input.text[:lastChar(h.input.text)]
+		}
+	default:
+		h.add(p, msg.Text)
+	}
+}
+
+func (t *sessionTab) cancelHeld(p *pane) {
+	if t.held != nil {
+		t.sendHeld(p, "cancelled", wire.MethodHeldCancel, wire.TalkCancel{Request: t.held.Request})
+	}
+}
+
+// sendHeld keeps the input until the daemon has saved it, so that a refusal or a lost
+// connection loses no text.
+func (t *sessionTab) sendHeld(p *pane, done, method string, params any) {
+	h := t.held
+	if h.sending(p) {
+		return
+	}
+	h.sent = true
+	p.call(method, params, func(json.RawMessage) {
+		p.notice = "" // such as that of add
+		p.say(fmt.Sprintf("Request %d is %s.", h.Request, done))
+		if t.held == h {
+			t.held = nil
+		}
+	})
+}
+
+// sending is over when no call waits for its answer, whatever that was.
+func (h *heldInput) sending(p *pane) bool {
+	h.sent = h.sent && (p.calling || len(p.calls) > 0)
+	return h.sent
+}
+
+func (h *heldInput) add(p *pane, text string) {
+	switch {
+	case text == "":
+	case h.sending(p):
+		p.notice = "The daemon hasn't answered yet, so this wasn't added."
+	case len(h.input.text)+len(text) > maxTyped:
+		p.notice = fmt.Sprintf("An answer can have %d bytes here, so this wasn't added.", maxTyped)
+	default:
+		h.input.add(text)
+	}
+}
+
+func (h *heldInput) rows(p *pane, cols, height int, theme ui.Theme) []ui.Row {
+	dim, hint := ui.Style{Dim: true}, "Enter answers · Esc closes"
+	if h.sending(p) {
+		hint = "Sending…"
+	}
+	rows := ui.Wrap(fmt.Sprintf("%s asks %s · request %d", h.From, h.Name, h.Request), cols, ui.Style{Colour: theme.Accent, Bold: true})
+	asks, most := ui.Wrap(h.asks, cols, ui.Style{}), max(1, height/4)
+	if len(asks) > most {
+		asks = append(asks[:most], ui.Wrap("… click to read it all", cols, dim)...)
+	}
+	for _, row := range asks {
+		rows = append(rows, row.WithID(questionPrefix+fmt.Sprint(h.Request)))
+	}
+	rows = append(rows, h.input.rows(cols, theme)[1])
+	rows = append(rows, ui.Wrap(hint, cols, dim)...)
+	cancel := ui.Row{ui.Text("✗ Cancel the request", ui.Style{Colour: ui.Red})}.WithID(cancelPrefix + fmt.Sprint(h.Request))
+	return append(rows, append(cancel, ui.Text(" ", ui.Style{}))) // so that the rest of the row isn't clickable
 }

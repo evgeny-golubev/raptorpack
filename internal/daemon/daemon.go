@@ -99,6 +99,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	hubs.handle(s)
 	plugins.floats = newFloats(ctx, m, binary, ui)
 	plugins.floats.handle(s, p.Home)
+	conversation.floats, conversation.answerFile = plugins.floats, p.HubAnswer
 	texts := newInbox()
 	texts.handle(s, m.status, conversation.delivered)
 	handleSession(s, m, conversation, from, plugins, ui)

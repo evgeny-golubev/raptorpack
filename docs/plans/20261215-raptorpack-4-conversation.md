@@ -310,11 +310,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 8, Task 13
 
-- [ ] a click on a message opens the whole post in a float
-- [ ] a held request in OPEN is answered through the one-line input of stage 3, or cancelled; this is the user speaking
-- [ ] `View` floats may also open Hub answers in the state folder
-- [ ] write tests for each click through to the daemon, a cancelled input, and a request that was answered meanwhile
-- [ ] run `make check` - must pass
+- [x] a click on a message opens the whole post in a float
+- [x] a held request in OPEN is answered through the one-line input of stage 3, or cancelled; this is the user speaking
+- [x] `View` floats may also open Hub answers in the state folder
+- [x] write tests for each click through to the daemon, a cancelled input, and a request that was answered meanwhile
+- [x] run `make check` - must pass
 
 ### Task 15: Hub commands
 

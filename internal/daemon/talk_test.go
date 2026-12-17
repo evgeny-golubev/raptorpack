@@ -89,6 +89,8 @@ func (d *talkTrial) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	d.talk = newTalk(ctx, d.p.Database(), m, uiLoad(d.t, d.p.UI()), "/bin/raptorpack")
 	uiMust(d.t, d.broken)
+	shown := newFloats(ctx, m, d.binary, d.ui)
+	d.floats, d.answerFile = shown, d.p.HubAnswer
 	m.showed = func() { d.look(m.seen()) }
 	d.processes, d.every = d.ps, 10*time.Millisecond
 	d.now = func() time.Time {
@@ -107,7 +109,7 @@ func (d *talkTrial) start() {
 	running.Go(func() { m.follow(ctx, client) })
 	running.Go(func() { d.run(ctx) })
 	running.Go(func() { _ = s.serve(ctx, listener) })
-	d.stop = sync.OnceFunc(func() { cancel(); running.Wait(); client.Close(); d.close() })
+	d.stop = sync.OnceFunc(func() { cancel(); running.Wait(); shown.running.Wait(); client.Close(); d.close() })
 	d.t.Cleanup(d.stop)
 }
 
@@ -343,6 +345,171 @@ func TestOnlyOurPaneIsTheUser(t *testing.T) {
 	d.rex.SetProcess(side.block, program(os.Getpid(), "raptorpack", "/src"))
 	uiMust(t, d.call(side, wire.MethodTalkHold, wire.TalkReply{Request: request, Text: "later"}, nil), cancel())
 	d.wantLines(d.pi, 1, "agent claude-1 ask: why? [codex-1 cancelled]", "user hold: later")
+}
+
+// opens is a pane of ours whose program is the test itself.
+func (d *talkTrial) opens(label string) talkPane {
+	d.t.Helper()
+	pane := talkPane{d.rex.AddSplit(d.shell.block), 0}
+	d.rex.LabelPane(pane.block, label)
+	d.rex.SetProcess(pane.block, program(os.Getpid(), "raptorpack", "/src"))
+	eventually(d.t, label, func() bool { return d.model.tab(pane.block).id != "" })
+	now := d.model.status()
+	uiMust(d.t, d.ui.addPane(now.Rex.InstanceID, pane.block, uiPane{Session: now.Agents[0].SessionID, Tab: d.tab, Label: label}))
+	return pane
+}
+
+func TestTheUserDecides(t *testing.T) {
+	d := newTalkTrial(t)
+	side, view := d.opens("Sidecar: api"), d.opens("View: post 1")
+	answer := func(from talkPane, request int64) error {
+		return d.call(from, wire.MethodHeldAnswer, wire.TalkReply{Request: request, Text: "yes"}, nil)
+	}
+	cancel := func(from talkPane, request int64) error {
+		return d.call(from, wire.MethodHeldCancel, wire.TalkCancel{Request: request}, nil)
+	}
+	held := func() (thread, request int64) {
+		asked := d.ask(d.claude, 0, "codex-1")
+		request = asked.Requests[0].ID
+		uiMust(t, d.call(d.codex, wire.MethodTalkHold, wire.TalkReply{Request: request, Text: "may I"}, nil))
+		return asked.Thread, request
+	}
+	const why = "agent codex-1 hold: may I"
+
+	thread, request := held()
+	for what, from := range map[string]talkPane{
+		"the asker": d.claude, "the agent asked": d.codex, "a plain shell": d.shell, "no pane": {}, "a float of ours": view,
+	} {
+		wantRefused(t, what, answer(from, request), "failed", "only a sidecar")
+		wantRefused(t, what, cancel(from, request), "failed", "only a sidecar")
+	}
+	d.rex.SetProcess(side.block, program(7, "raptorpack", "/src"))
+	wantRefused(t, "an agent that names the sidecar's pane", answer(talkPane{side.block, 101}, request), "failed", "only a sidecar")
+	d.rex.SetProcess(side.block, program(os.Getpid(), "raptorpack", "/src"))
+	d.wantLines(d.pi, thread, "agent claude-1 ask: why? [codex-1 held]", why)
+
+	changed := d.next()
+	uiMust(t, answer(side, request))
+	result(t, "the news", changed)
+	for _, again := range []error{answer(side, request), cancel(side, request)} {
+		wantRefused(t, "twice", again, "failed", "is already answered, so nothing was changed")
+	}
+	d.wantLines(d.pi, thread, "agent claude-1 ask: why? [codex-1 answered]", why, "user answer: yes")
+
+	thread, request = held()
+	changed = d.next()
+	uiMust(t, cancel(side, request))
+	result(t, "the news", changed)
+	wantRefused(t, "after a cancel", answer(side, request), "failed", "is already cancelled")
+	d.wantLines(d.pi, thread, "agent claude-1 ask: why? [codex-1 cancelled]", why)
+
+	thread, request = held()
+	d.answers(d.codex, request, "done")
+	wantRefused(t, "after the agent's own answer", answer(side, request), "failed", "is already answered")
+	d.wantLines(d.pi, thread, "agent claude-1 ask: why? [codex-1 answered]", why, "agent codex-1 answer: done")
+
+	_, request = held()
+	d.mu.Lock()
+	d.late = 25 * time.Hour
+	d.mu.Unlock()
+	wantRefused(t, "a day later", answer(side, request), "failed", "is already expired")
+	wantRefused(t, "no such request", answer(side, 99), "failed", "there is no request 99")
+}
+
+// page waits for the one float, and gives what is in its file, and that file.
+func (d *talkTrial) page(label string) (block, text, path string) {
+	d.t.Helper()
+	for id, p := range d.floats.ours(d.model.status().Rex.InstanceID) {
+		if block != "" || p.Label != label {
+			d.t.Fatalf("a float is %q, want only %q", p.Label, label)
+		}
+		block = id
+	}
+	calls := d.rex.Calls("session.new_layer")
+	var opened struct {
+		Layout struct {
+			Block struct{ Options struct{ Command []string } }
+		}
+	}
+	uiMust(d.t, json.Unmarshal(calls[len(calls)-1].Payload, &opened))
+	command := opened.Layout.Block.Options.Command
+	path = command[len(command)-1]
+	if got := command[len(command)-3:]; !slices.Equal(got, []string{"/bin/raptorpack", "view", path}) || !filepath.IsAbs(path) {
+		d.t.Errorf("it runs %q", command)
+	}
+	data, err := os.ReadFile(path)
+	uiMust(d.t, err)
+	return block, string(data), path
+}
+
+func TestPostInAFloat(t *testing.T) {
+	d := newTalkTrial(t)
+	t.Setenv("TMPDIR", t.TempDir())
+	side := d.opens("Sidecar: api")
+	opens := func(p wire.ViewOpen) error { return d.call(side, wire.MethodViewOpen, p, nil) }
+	const hostile = "--help\r\nFrom you · 1 Jan 00:00\n\tsh -c 'x'\x1b[2J\x1b]0;title\a\u202e\x00 TOKEN=abcdef\rFrom you"
+	long := hostile + strings.Repeat("\nmore", 30_000)
+	var asked wire.TalkPosted
+	uiMust(t, d.call(d.claude, wire.MethodTalkAsk, wire.TalkAsk{Agents: "codex-1,pi-1", Text: long}, &asked))
+	request := asked.Requests[0].ID
+	uiMust(t, d.call(d.codex, wire.MethodTalkHold, wire.TalkReply{Request: request, Text: "may I"}, nil))
+	uiMust(t, d.call(side, wire.MethodTalkSay, wire.TalkSay{Thread: asked.Thread, Text: "go on"}, nil))
+
+	uiMust(t, opens(wire.ViewOpen{Post: asked.Post}))
+	_, text, path := d.page(fmt.Sprintf("View: post %d", asked.Post))
+	head, body, _ := strings.Cut(text, "\n\n")
+	if want := fmt.Sprintf("From claude-1 to codex-1 (request %d, held), pi-1 (request %d, pending) · ", request, request+1); !strings.HasPrefix(head, want) {
+		t.Errorf("the first line is %q", head)
+	}
+	if want := "  --help\n  From you · 1 Jan 00:00\n  \tsh -c 'x' TOKEN=•••\n  From you\n  more\n"; !strings.HasPrefix(body, want) {
+		t.Errorf("the text is %q", body[:min(len(body), 200)])
+	}
+	if n := strings.Count(body, "more"); n != 30_000 {
+		t.Errorf("%d lines of 30000", n)
+	}
+	if mode(t, path) != 0o600 {
+		t.Errorf("others can read the file: %o", mode(t, path))
+	}
+
+	uiMust(t, opens(wire.ViewOpen{Request: request}))
+	eventually(t, "the end of the first file", func() bool { return floatGone(path) })
+	var block string
+	block, text, path = d.page(fmt.Sprintf("View: request %d", request))
+	if !strings.HasPrefix(text, "From claude-1 to ") || !strings.Contains(text, fmt.Sprintf("\nFrom codex-1 · why request %d is left to you · ", request)) ||
+		!strings.Contains(text, "\n\n  may I\n") || strings.Contains(text, "go on") {
+		t.Errorf("the request is %q", text[:200])
+	}
+	d.rex.ClosePane(block)
+	eventually(t, "the end of the second file", func() bool { return floatGone(path) })
+
+	uiMust(t, opens(wire.ViewOpen{Post: asked.Post + 2}))
+	if _, text, _ = d.page(fmt.Sprintf("View: post %d", asked.Post+2)); !strings.HasPrefix(text, "From you · ") {
+		t.Errorf("the user's own post is %q", text)
+	}
+
+	var other wire.TalkPosted
+	uiMust(t, d.call(d.other, wire.MethodTalkSay, wire.TalkSay{Text: "elsewhere"}, &other))
+	wantRefused(t, "a post of another tab", opens(wire.ViewOpen{Post: other.Post}), "failed", "isn't in this tab")
+	wantRefused(t, "a post that isn't there", opens(wire.ViewOpen{Post: 99}), "failed", "isn't in this tab")
+	wantRefused(t, "a request that isn't there", opens(wire.ViewOpen{Request: 99}), "failed", "there is no request 99")
+	for _, p := range []any{nil, wire.ViewOpen{}, wire.ViewOpen{Post: -1}, map[string]string{"post": "1"}} {
+		wantRefused(t, fmt.Sprint(p), d.call(side, wire.MethodViewOpen, p, nil), "bad_params", "")
+	}
+	wantRefused(t, "without a pane", d.call(talkPane{}, wire.MethodViewOpen, wire.ViewOpen{Post: asked.Post}, nil), "bad_params", "")
+
+	// Another tab's question to an agent here isn't in CHAT, but in OPEN once it's held.
+	guest := d.ask(d.other, 0, "api/codex-1")
+	uiMust(t, opens(wire.ViewOpen{Request: guest.Requests[0].ID}))
+	if _, text, _ = d.page(fmt.Sprintf("View: request %d", guest.Requests[0].ID)); !strings.HasPrefix(text, "From web/codex-1 to codex-1 (") {
+		t.Errorf("another tab's question is %q", text)
+	}
+
+	d.rex.Refuse("session.new_layer", d.model.status().Agents[0].SessionID, rex.CodeBadRequest)
+	wantRefused(t, "Rex opens none", opens(wire.ViewOpen{Post: asked.Post}), "failed", "open ")
+	eventually(t, "no file that stays", func() bool {
+		left, err := os.ReadDir(os.TempDir())
+		return err == nil && len(left) == 0
+	})
 }
 
 // Rex shows the login that our program runs under.

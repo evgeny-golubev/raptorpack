@@ -1,8 +1,13 @@
 package pane
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +15,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/daemon"
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
@@ -75,15 +84,20 @@ func sessionPane(t *testing.T, s session.Snapshot) (*pane, *sessionTab) {
 // clickID clicks the first span on the screen with this ID.
 func clickID(t *testing.T, p *pane, id string) {
 	t.Helper()
+	p.Update(clickOn(t, p, id))
+}
+
+func clickOn(t *testing.T, p *pane, id string) tea.MouseClickMsg {
+	t.Helper()
 	for y := range p.height {
 		for x := range p.width {
 			if p.at(x, y) == id {
-				press(p, x, y)
-				return
+				return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}
 			}
 		}
 	}
 	t.Fatalf("nothing to click for %s in:\n%s", id, strings.Join(screen(t, p), "\n"))
+	return tea.MouseClickMsg{}
 }
 
 func TestSessionClicks(t *testing.T) {
@@ -483,5 +497,316 @@ func TestSessionConnection(t *testing.T) {
 	case <-fake.conns:
 		t.Error("connected again")
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// talking is full with a conversation, where two requests wait for the user.
+func talking() session.Snapshot {
+	s := full()
+	s.Talk = session.Talk{
+		Chat: []session.ChatLine{
+			{Post: 7, From: "claude-1", To: "codex-1", Asked: 1, Text: "May I drop it?"},
+			{Post: 8, Reply: true, From: "codex-1", State: "held", Text: "ask the user"},
+		},
+		Held: []session.Held{
+			{Request: 42, Name: "codex-1", From: "claude-1", Why: "ask the user"},
+			{Request: 43, Name: "pi-1", From: "claude-1", Why: "too risky"},
+		},
+	}
+	return s
+}
+
+func newTalking(t *testing.T) *sidecar {
+	t.Helper()
+	s := newSidecar(t, 61, 60)
+	s.Update(snapshot(t, talking()))
+	return s
+}
+
+// answers gives the last call its answer, or with an error a refusal.
+func (s *sidecar) answers(result any, err error) {
+	s.t.Helper()
+	c := s.calls[len(s.calls)-1]
+	s.calls = s.calls[:len(s.calls)-1]
+	s.Update(answerMsg{client: s.client, call: c, result: encode(s.t, result), err: err})
+	s.calling = true // so that the next call stays in the list too
+}
+
+func question42(state, text string) wire.TalkPosts {
+	return wire.TalkPosts{Threads: []wire.TalkThread{{ID: 3, Posts: []wire.TalkPost{
+		{ID: 7, Kind: "ask", Text: text, Requests: []wire.TalkRequest{{ID: 41, State: "answered"}, {ID: 42, State: state}}},
+		{ID: 8, Kind: "hold", Request: 42, Text: "ask the user"},
+	}}}}
+}
+
+const readsHeld = `talk_read {"request":42,"json":true}`
+
+// opensHeld is a pane with the input for request 42.
+func opensHeld(t *testing.T) *sidecar {
+	t.Helper()
+	s := newTalking(t)
+	clickID(t, s.pane, "held:42")
+	s.answers(question42("held", "May I drop it?"), nil)
+	has(t, s.pane, "claude-1 asks codex-1 · request 42\nMay I drop it?\n› ▏\n")
+	return s
+}
+
+func TestClickOnAMessage(t *testing.T) {
+	s := newTalking(t)
+	clickID(t, s.pane, "post:8")
+	s.called(`view_open {"post":8}`)
+	clickID(t, s.pane, "post:7")
+	s.answers(nil, &wire.Error{Code: "failed", Message: "post 7 isn't in this tab"})
+	has(t, s.pane, "The daemon says: post 7 isn't in this tab")
+}
+
+func TestAnswerAHeldRequest(t *testing.T) {
+	s := newTalking(t)
+	clickID(t, s.pane, "held:42")
+	hasnt(t, s.pane, "› ▏") // not before there is the question
+	s.called(readsHeld)
+	s = opensHeld(t)
+
+	// Every key is text, also those of the tabs and of Session.
+	s.plugins(changes)
+	keys(s.pane, "y", "space", "1", ",", "f", "é", "tab", "left", "backspace")
+	s.Update(tea.PasteMsg{Content: "o\x1b[2Jk\n"})
+	s.calls = slices.DeleteFunc(s.calls, func(c call) bool { return c.method == wire.MethodPluginShow })
+	s.called()
+	has(t, s.pane, "› y 1,fok▏")
+
+	// Another tab has its own keys, and a new snapshot changes nothing.
+	clickID(t, s.pane, "tab:changes")
+	hasnt(t, s.pane, "› y 1,fok▏")
+	keys(s.pane, "1")
+	s.Update(snapshot(t, full()))
+	has(t, s.pane, "› y 1,fok▏")
+	s.calls = nil
+
+	keys(s.pane, "enter", "enter", "x", "backspace")
+	s.Update(tea.PasteMsg{Content: "more"})
+	has(t, s.pane, "Sending…")
+	has(t, s.pane, "The daemon hasn't answered yet, so this wasn't added.")
+	if len(s.calls) != 1 || s.calls[0].params != (wire.TalkReply{Request: 42, Text: "y 1,fok"}) || s.calls[0].method != "held_answer" {
+		t.Fatalf("calls %+v", s.calls)
+	}
+	s.answers(wire.TalkPosted{}, nil)
+	has(t, s.pane, "Request 42 is answered.")
+	hasnt(t, s.pane, "y 1,fok")
+	keys(s.pane, "f")
+	has(t, s.pane, "gate-file")
+}
+
+func TestCancelledInput(t *testing.T) {
+	s := opensHeld(t)
+	keys(s.pane, "n", "o", "esc")
+	hasnt(t, s.pane, "May I drop it?\n›")
+	keys(s.pane, "enter")
+	s.called()
+
+	// Nothing is sent without a text either.
+	s = opensHeld(t)
+	keys(s.pane, "space", "enter", "backspace", "backspace", "enter")
+	s.called()
+	has(t, s.pane, "› ▏")
+}
+
+func TestCancelAHeldRequest(t *testing.T) {
+	s := opensHeld(t)
+	press(s.pane, 50, s.height-1) // beside the words
+	s.called()
+	clickID(t, s.pane, "cancel:42")
+	clickID(t, s.pane, "cancel:42")
+	if len(s.calls) != 1 {
+		t.Errorf("%d calls", len(s.calls))
+	}
+	s.answers(nil, nil)
+	has(t, s.pane, "Request 42 is cancelled.")
+	hasnt(t, s.pane, "✗ Cancel")
+
+	s = opensHeld(t)
+	clickID(t, s.pane, "cancel:42")
+	s.called(`held_cancel {"request":42}`)
+}
+
+func TestRequestAnsweredMeanwhile(t *testing.T) {
+	for _, state := range []string{"answered", "cancelled", "expired"} {
+		s := newTalking(t)
+		clickID(t, s.pane, "held:42")
+		s.answers(question42(state, "May I drop it?"), nil)
+		has(t, s.pane, "Request 42 is already "+state+".")
+		hasnt(t, s.pane, "› ▏")
+	}
+
+	// What is typed stays, also when nobody knows whether it was saved.
+	s := opensHeld(t)
+	keys(s.pane, "n", "o", "enter")
+	s.answers(nil, &wire.Error{Code: "failed", Message: "request 42 is already answered, so nothing was changed"})
+	has(t, s.pane, "The daemon says: request 42 is already answered")
+	has(t, s.pane, "› no▏")
+	has(t, s.pane, "Enter answers")
+	keys(s.pane, "!", "enter")
+	s.Update(lostMsg{wire.ErrGone})
+	has(t, s.pane, "reconnecting…")
+	keys(s.pane, "!", "enter")
+	has(t, s.pane, "› no!!▏")
+	s.client, s.calling = &wire.Client{}, true
+	keys(s.pane, "enter")
+	s.called(`held_answer {"request":42,"text":"no!!"}`)
+}
+
+func TestTypedAnswerIsKept(t *testing.T) {
+	s := opensHeld(t)
+	clickID(t, s.pane, "held:43") // without a text the other one takes its place
+	s.called(`talk_read {"request":43,"json":true}`)
+	keys(s.pane, "n", "o")
+	clickID(t, s.pane, "held:43")
+	has(t, s.pane, "Send or close your answer to request 42 first.")
+	clickID(t, s.pane, "held:42")
+	s.called()
+	has(t, s.pane, "› no▏")
+
+	s.Update(tea.PasteMsg{Content: strings.Repeat("a", maxTyped)})
+	has(t, s.pane, "An answer can have 10000 bytes here, so this wasn't added.")
+	has(t, s.pane, "› no▏")
+
+	// The text was typed between the click and the question.
+	s = opensHeld(t)
+	clickID(t, s.pane, "held:42")
+	keys(s.pane, "n", "o")
+	s.answers(question42("held", "May I drop it?"), nil)
+	has(t, s.pane, "› no▏")
+}
+
+func TestLongQuestionFromAnAgent(t *testing.T) {
+	s := newTalking(t)
+	clickID(t, s.pane, "held:42")
+	s.answers(question42("held", "a\x1b[2Jb\u202e\x00 TOKEN=abcdef\r\nend "+strings.Repeat("word ", 40_000)), nil)
+	has(t, s.pane, "\nab TOKEN=••• end word")
+	has(t, s.pane, "\n… click to read it all\n› ▏\n")
+	clickID(t, s.pane, "question:42")
+	s.called(`view_open {"request":42}`)
+	has(t, s.pane, "› ▏")
+	for _, size := range [][2]int{{1, 1}, {3, 2}, {12, 8}, {200, 300}} {
+		s.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		if got := screen(t, s.pane); len(got) != size[1] {
+			t.Errorf("%d rows of %d", len(got), size[1])
+		}
+	}
+}
+
+// TestUserAnswersThroughTheDaemon has everything real but Rex and the agent: the clicks
+// and keys in the sidecar that the daemon opened, the daemon, and its database.
+func TestUserAnswersThroughTheDaemon(t *testing.T) {
+	testenv.Isolate(t)
+	t.Setenv("TMPDIR", t.TempDir())
+	server := rextest.New(t)
+	t.Setenv("REX_SERVER", "unix://"+server.Socket)
+	p, err := paths.New()
+	must(t, err)
+	_, asked := server.AddTab(server.AddSession("work"), "api")
+	ourselves := func(argv0 string) rex.Process {
+		return rex.Process{Foreground: &rex.Proc{PID: os.Getpid(), Argv0: argv0, Cwd: p.Home}}
+	}
+	server.SetProcess(asked, ourselves("claude"))
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	go func() { ended <- daemon.Run(ctx, p, "1", false) }()
+	t.Cleanup(func() { stop(); must(t, <-ended) })
+	// panes are ours, by label.
+	panes := func() map[string]string {
+		var ui struct {
+			Panes map[string]struct{ Label string }
+		}
+		data, _ := os.ReadFile(p.UI())
+		_ = json.Unmarshal(data, &ui) // there is none before the sidecar
+		found := map[string]string{}
+		for block, pane := range ui.Panes {
+			found[pane.Label] = block
+		}
+		return found
+	}
+	testenv.Eventually(t, "the sidecar", func() bool { return panes()["Sidecar: api"] != "" })
+	sidecar := panes()["Sidecar: api"]
+	server.SetProcess(sidecar, ourselves("raptorpack"))
+
+	shell, err := wire.Dial(t.Context(), p.Socket(), wire.Hello{Version: "1", Role: "cli", Block: asked})
+	must(t, err)
+	defer shell.Close()
+	holds := func(question string) (request int64) {
+		t.Helper()
+		var posted wire.TalkPosted
+		testenv.Eventually(t, "the agent's name", func() bool {
+			return shell.Call(t.Context(), wire.MethodTalkAsk, wire.TalkAsk{Agents: "claude-1", Text: question}, &posted) == nil
+		})
+		request = posted.Requests[0].ID
+		must(t, shell.Call(t.Context(), wire.MethodTalkHold, wire.TalkReply{Request: request, Text: "may I"}, nil))
+		return request
+	}
+	last := func(request int64) wire.TalkPost {
+		t.Helper()
+		var found wire.TalkPosts
+		must(t, shell.Call(t.Context(), wire.MethodTalkRead, wire.TalkRead{Request: request, JSON: true}, &found))
+		return found.Threads[0].Posts[len(found.Threads[0].Posts)-1]
+	}
+
+	first := holds("drop the table?")
+	d := driveAt(t, Options{Socket: p.Socket(), Version: "1", Block: sidecar}, newSessionTab(), wire.EventFolds)
+	d.update(tea.WindowSizeMsg{Width: 100, Height: 60})
+	d.until("holds request")
+	click := func(id string) {
+		t.Helper()
+		d.idle()
+		d.update(clickOn(t, d.p, id))
+		d.idle()
+	}
+	click("post:1")
+	if panes()["View: post 1"] == "" {
+		t.Errorf("no float in %v", panes())
+	}
+	pages, err := filepath.Glob(filepath.Join(os.TempDir(), "raptorpack-*.txt"))
+	if must(t, err); len(pages) != 1 {
+		t.Fatalf("%d files", len(pages))
+	}
+	if text, err := os.ReadFile(pages[0]); err != nil || !strings.Contains(string(text), "\n  drop the table?\n") {
+		t.Errorf("the float shows %q, %v", text, err)
+	}
+
+	types := func(text string) {
+		for _, key := range text {
+			d.update(tea.KeyPressMsg{Code: key, Text: string(key)})
+		}
+	}
+	click(fmt.Sprintf("held:%d", first))
+	has(t, d.p, "drop the table?\n› ▏")
+	types("no, keep it")
+	d.update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	d.until(fmt.Sprintf("Request %d is answered.", first))
+	if got := last(first); got.From.Author != "user" || got.Kind != "answer" || got.Text != "no, keep it" {
+		t.Errorf("saved %+v", got)
+	}
+	d.until("↳ you  no, keep it")
+
+	second := holds("and now?")
+	d.until(fmt.Sprintf("holds request %d", second))
+	click(fmt.Sprintf("held:%d", second))
+	types("yes")
+	must(t, shell.Call(t.Context(), wire.MethodTalkAnswer, wire.TalkReply{Request: second, Text: "done"}, nil))
+	d.update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	d.until(fmt.Sprintf("request %d is already answered, so nothing was changed", second))
+	has(t, d.p, "› yes▏")
+	if got := last(second); got.Text != "done" {
+		t.Errorf("saved %+v", got)
+	}
+	d.update(tea.KeyPressMsg{Code: tea.KeyEscape})
+
+	third := holds("sure?")
+	d.until(fmt.Sprintf("holds request %d", third))
+	click(fmt.Sprintf("held:%d", third))
+	click(fmt.Sprintf("cancel:%d", third))
+	d.until(fmt.Sprintf("Request %d is cancelled.", third))
+	err = shell.Call(t.Context(), wire.MethodTalkAnswer, wire.TalkReply{Request: third, Text: "late"}, nil)
+	if failed, ok := errors.AsType[*wire.Error](err); !ok || !strings.Contains(failed.Message, "already cancelled") {
+		t.Errorf("an answer after that gives %v", err)
 	}
 }

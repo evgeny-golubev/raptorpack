@@ -134,7 +134,16 @@ const (
 	// After a lost connection the same call goes on with it.
 	MethodTalkWait = "talk_wait"
 	MethodTalkWho  = "talk_who" // takes a TalkWho and gives TalkMembers
+
+	// How the user decides about a held request. Both fail when it isn't held any more,
+	// and for everyone but the program of a sidecar that the daemon opened.
+	MethodHeldAnswer = "held_answer" // takes a TalkReply and gives a TalkPosted
+	MethodHeldCancel = "held_cancel" // takes a TalkCancel
 )
+
+// MethodViewOpen takes a ViewOpen, and shows that in a float over the tab of the pane in
+// Hello.Block, which gets the focus back.
+const MethodViewOpen = "view_open"
 
 // The Hub runs. A CodeFailed says why. Every change goes on when the client leaves, so
 // after a lost connection look at the runs before trying again.
@@ -362,6 +371,13 @@ type PluginNotice struct {
 type FloatOver struct {
 	Block   string `json:"block_id,omitempty"`
 	Session string `json:"session_id,omitempty"`
+}
+
+// ViewOpen names one thing to show.
+type ViewOpen struct {
+	Post    int64  `json:"post,omitempty"`    // of a thread of the pane's tab
+	Request int64  `json:"request,omitempty"` // its question, and what was said about it
+	Run     string `json:"run,omitempty"`     // the ID of a Hub run, for its saved answer
 }
 
 type LeafOffer struct {

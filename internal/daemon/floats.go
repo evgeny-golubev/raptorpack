@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,8 +20,11 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/files"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	viewer "github.com/evgeny-golubev/raptorpack/internal/view"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -338,4 +343,68 @@ func pathInside(path string, folders []string, read bool) (string, error) {
 func inside(path, folder string) bool {
 	relative, err := filepath.Rel(folder, path)
 	return err == nil && filepath.IsLocal(relative)
+}
+
+// hubRun is an ID of hub.NewID, which can't lead out of the runs' folder.
+var hubRun = regexp.MustCompile(`^[a-z]+-[a-z0-9]+$`)
+
+// answerFloat shows the answer that a Hub run saved in the file at path.
+func answerFloat(run, path string) (float, error) {
+	folder, err := os.Lstat(filepath.Dir(path))
+	file, missing := os.Lstat(path)
+	if err != nil || missing != nil || !folder.IsDir() || !file.Mode().IsRegular() || file.Size() == 0 {
+		return float{}, fmt.Errorf("%s has no saved answer", run)
+	}
+	return float{label: viewLabel + "answer of " + run, folder: filepath.Dir(path), args: []string{"view", path}}, nil
+}
+
+// postsFloat shows posts from a file of their own. It's plain text, or leaf would draw what
+// an agent wrote as Markdown.
+func postsFloat(name string, posts []threads.Post) (float, error) {
+	file, err := os.CreateTemp("", "raptorpack-*.txt")
+	if err != nil {
+		return float{}, err
+	}
+	_, err = file.WriteString(postsPage(posts))
+	if err = errors.Join(err, file.Close()); err != nil {
+		_ = os.Remove(file.Name())
+		return float{}, err
+	}
+	return float{
+		label: viewLabel + name, folder: filepath.Dir(file.Name()), args: []string{"view", file.Name()}, patch: file.Name(),
+	}, nil
+}
+
+// postsPage indents each text under our line that says who wrote it, so that nothing in
+// it can pass for such a line.
+func postsPage(posts []threads.Post) string {
+	var page strings.Builder
+	for _, p := range posts {
+		text := transcript.Mask(hub.Plain(p.Text))
+		fmt.Fprintf(&page, "%s\n\n  %s\n\n", postHead(p), strings.ReplaceAll(text, "\n", "\n  "))
+	}
+	return page.String()
+}
+
+func postHead(p threads.Post) string {
+	from := cmp.Or(p.From.Name, string(p.From.Author))
+	if p.From.Author == threads.User {
+		from = "you"
+	}
+	about := ""
+	switch p.Kind {
+	case threads.KindAsk:
+		var asked []string
+		for _, r := range p.Requests {
+			asked = append(asked, fmt.Sprintf("%s (request %d, %s)", r.Name, r.ID, r.State))
+		}
+		about = " to " + strings.Join(asked, ", ")
+	case threads.KindAnswer:
+		about = fmt.Sprintf(" · answer to request %d", p.Request)
+	case threads.KindHold:
+		about = fmt.Sprintf(" · why request %d is left to you", p.Request)
+	case threads.KindNote:
+		about = fmt.Sprintf(" · about request %d", p.Request)
+	}
+	return ui.Clean("From " + from + about + " · " + time.Unix(p.At, 0).Format("2 Jan 15:04"))
 }

@@ -539,3 +539,46 @@ func TestFloatWithoutRex(t *testing.T) {
 		t.Errorf("got %v", failed)
 	}
 }
+
+func TestHubAnswerInAFloat(t *testing.T) {
+	d := newTalkTrial(t)
+	side := d.opens("Sidecar: api")
+	opens := func(run string) error {
+		return d.call(side, wire.MethodViewOpen, wire.ViewOpen{Run: run}, nil)
+	}
+	wantRefused(t, "no folder yet", opens("codex-a1"), "failed", "codex-a1 has no saved answer")
+
+	folder := d.p.Hub()
+	outside := filepath.Join(d.p.State, "notes.md")
+	uiMust(t,
+		os.MkdirAll(filepath.Join(folder, "agy-folder.md"), 0o700),
+		os.WriteFile(outside, []byte("x"), 0o600),
+		os.WriteFile(d.p.HubAnswer("codex-a1"), []byte("# Done"), 0o600),
+		os.WriteFile(d.p.HubErr("codex-err"), []byte("x"), 0o600),
+		os.WriteFile(d.p.HubAnswer("codex-empty"), nil, 0o600),
+		os.Symlink(d.p.Database(), d.p.HubAnswer("codex-link")),
+		os.Symlink(d.p.HubAnswer("codex-a1"), d.p.HubAnswer("codex-near")),
+	)
+	for _, run := range []string{"codex-none", "codex-err", "codex-empty", "codex-link", "codex-near", "agy-folder"} {
+		wantRefused(t, run, opens(run), "failed", run+" has no saved answer")
+	}
+	for _, run := range []string{"../notes", "..", ".", "/etc/passwd", "codex-a1.md", "codex-a1/../codex-a1", "--install-leaf", "-a", "codex-a1\n", "Codex-a1"} {
+		wantRefused(t, run, opens(run), "bad_params", "")
+	}
+	if n := len(d.rex.Calls("session.new_layer")); n != 0 {
+		t.Fatalf("%d floats", n)
+	}
+
+	uiMust(t, opens("codex-a1"))
+	block, text, path := d.page("View: answer of codex-a1")
+	if path != d.p.HubAnswer("codex-a1") || text != "# Done" {
+		t.Errorf("shows %s with %q", path, text)
+	}
+	d.rex.ClosePane(block)
+	if !waitFor(&d.floats.running, 10*time.Second) || floatGone(path) {
+		t.Error("the answer was deleted with its float, or the float is still watched")
+	}
+
+	uiMust(t, os.Rename(folder, folder+"-moved"), os.Symlink(folder+"-moved", folder))
+	wantRefused(t, "behind a linked folder", opens("codex-a1"), "failed", "no saved answer")
+}

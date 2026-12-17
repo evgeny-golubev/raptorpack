@@ -47,6 +47,9 @@ type talk struct {
 	every     time.Duration
 	patience  time.Duration // for the first picture of Rex
 
+	floats     *floats                 // nil in some tests, as answerFile
+	answerFile func(run string) string // where a Hub run saves its answer
+
 	store   *store.Store
 	threads *threads.Threads
 	broken  error // why there are none
@@ -228,6 +231,7 @@ type talker struct {
 	threads.Caller
 	name string      // only an agent's
 	tab  threads.Tab // that of the pane, or the one that was named
+	pane string      // only what the client says
 }
 
 type talkMethod func(ctx context.Context, who talker, params json.RawMessage) (any, error)
@@ -237,6 +241,8 @@ func (t *talk) handle(to *server) {
 		wire.MethodTalkAsk: taking(t.ask), wire.MethodTalkSay: taking(t.say),
 		wire.MethodTalkAnswer: taking(t.answer), wire.MethodTalkHold: taking(t.hold), wire.MethodTalkCancel: taking(t.cancel),
 		wire.MethodTalkRead: taking(t.read), wire.MethodTalkWait: taking(t.wait), wire.MethodTalkWho: taking(t.who),
+		wire.MethodHeldAnswer: taking(t.answerHeld), wire.MethodHeldCancel: taking(t.cancelHeld),
+		wire.MethodViewOpen: taking(t.view),
 	} {
 		to.handleClient(method, func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
 			if len(params) == 0 {
@@ -308,7 +314,8 @@ func (t *talk) call(ctx context.Context, c *client, method string, params json.R
 // pane that it names. Nothing that the client says is enough, since every agent could
 // say it.
 func (t *talk) caller(ctx context.Context, c *client) (talker, error) {
-	who, block := talker{Caller: threads.Caller{Author: threads.Unknown}}, c.hello.Block
+	block := c.hello.Block
+	who := talker{Caller: threads.Caller{Author: threads.Unknown}, pane: block}
 	if block == "" {
 		return who, nil
 	}
@@ -408,6 +415,72 @@ func (t *talk) hold(ctx context.Context, who talker, p wire.TalkReply) (any, err
 func (t *talk) cancel(ctx context.Context, who talker, p wire.TalkCancel) (any, error) {
 	defer t.tell()
 	return nil, t.threads.Cancel(ctx, who.Caller, p.Request, t.now())
+}
+
+func (t *talk) answerHeld(ctx context.Context, who talker, p wire.TalkReply) (any, error) {
+	if err := t.mayDecide(ctx, who, p.Request); err != nil {
+		return nil, err
+	}
+	return t.answer(ctx, who, p)
+}
+
+func (t *talk) cancelHeld(ctx context.Context, who talker, p wire.TalkCancel) (any, error) {
+	if err := t.mayDecide(ctx, who, p.Request); err != nil {
+		return nil, err
+	}
+	return t.cancel(ctx, who, p)
+}
+
+// mayDecide keeps an answer of the user from being saved as that of an unknown caller.
+func (t *talk) mayDecide(ctx context.Context, who talker, request int64) error {
+	if who.Author != threads.User {
+		return errors.New("only a sidecar that raptorpack opened can speak for you, so nothing was changed")
+	}
+	found, err := t.threads.Requests(ctx, who.Caller, request)
+	if err == nil && found[0].State != threads.Held {
+		err = fmt.Errorf("request %d is already %s, so nothing was changed", request, found[0].State)
+	}
+	return err
+}
+
+// view opens a float over the caller's pane.
+func (t *talk) view(ctx context.Context, who talker, p wire.ViewOpen) (any, error) {
+	if who.pane == "" {
+		return nil, errBadTalk
+	}
+	shown, err := t.viewed(ctx, who, p)
+	if err != nil {
+		return nil, err
+	}
+	shown.pane = who.pane
+	return nil, t.floats.open(shown)
+}
+
+func (t *talk) viewed(ctx context.Context, who talker, p wire.ViewOpen) (float, error) {
+	switch {
+	case p.Post > 0:
+		found, err := t.threads.Latest(ctx, who.Caller, p.Post-1, talkThreads) // as many as CHAT can show
+		if err != nil {
+			return float{}, err
+		}
+		for _, thread := range found {
+			for _, post := range thread.Posts {
+				if post.ID == p.Post {
+					return postsFloat(fmt.Sprintf("post %d", p.Post), []threads.Post{post})
+				}
+			}
+		}
+		return float{}, fmt.Errorf("post %d isn't in this tab", p.Post)
+	case p.Request > 0:
+		thread, err := t.threads.ReadRequest(ctx, who.Caller, p.Request)
+		if err != nil {
+			return float{}, err
+		}
+		return postsFloat(fmt.Sprintf("request %d", p.Request), thread.Posts)
+	case hubRun.MatchString(p.Run):
+		return answerFloat(p.Run, t.answerFile(p.Run))
+	}
+	return float{}, errBadTalk
 }
 
 func (t *talk) read(ctx context.Context, who talker, p wire.TalkRead) (any, error) {
