@@ -338,7 +338,9 @@ func (s *Server) serve(c *conn, data []byte) bool {
 		f()
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.send(c, message)
+		if slices.Contains(s.conns, c) { // f can have dropped it
+			s.send(c, message)
+		}
 	}()
 	return true
 }

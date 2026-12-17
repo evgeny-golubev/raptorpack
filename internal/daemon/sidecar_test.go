@@ -236,6 +236,10 @@ func TestSidecarFollowsAMovedAgent(t *testing.T) {
 	d := startSidecars(t, s, p)
 	d.look(a)
 	s.MovePane(a, two)
+	eventually(t, "the move", func() bool {
+		_, agents := d.model.inTab(two)
+		return len(agents) == 1
+	})
 	d.look(a)
 	d.expectCalls("moved", 2, 1)
 	pane := d.own(two)
