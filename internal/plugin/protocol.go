@@ -1,0 +1,354 @@
+package plugin
+
+import (
+	"bufio"
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
+)
+
+// MaxLine is the size limit of a line in bytes, with its newline.
+const MaxLine = 1 << 20
+
+var (
+	ErrTooLong = errors.New("message over the size limit")
+	ErrBadLine = errors.New("broken message")
+)
+
+// Message is one JSON line to or from a plugin: one of the structs below, as a
+// value.
+type Message interface {
+	kind() string // its "type"
+}
+
+// The messages to a plugin.
+type (
+	Init struct {
+		Protocol int    `json:"protocol"`
+		Theme    string `json:"theme"` // an agent.Kind
+		Cols     int    `json:"cols"`
+		Rows     int    `json:"rows"`
+		DataDir  string `json:"data_dir"`
+	}
+	// Context is about the selected agent. What is unknown is empty or 0.
+	Context struct {
+		Agent        string     `json:"agent"` // an agent.Kind
+		Cwd          string     `json:"cwd"`
+		Repo         string     `json:"repo"`
+		TurnFiles    []TurnFile `json:"turn_files"`
+		LastPromptAt int64      `json:"last_prompt_at"` // seconds since 1970
+		SessionID    string     `json:"session_id"`
+		WindowID     string     `json:"window_id"`
+	}
+	TurnFile struct {
+		Path    string `json:"path"`
+		Status  string `json:"status"` // as in git: "A", "M" or "D"
+		Added   int    `json:"added"`
+		Removed int    `json:"removed"`
+		Patch   string `json:"patch"`
+		Cut     bool   `json:"cut,omitempty"` // some or all of the patch is missing
+	}
+	Resize struct {
+		Cols int `json:"cols"`
+		Rows int `json:"rows"`
+	}
+	Visible struct {
+		Visible bool `json:"visible"`
+	}
+	Key struct {
+		Key string `json:"key"`
+	}
+	Click struct {
+		ID string `json:"id"` // of a Span
+	}
+	Input struct {
+		ID   string  `json:"id"`             // of the AskInput
+		Text *string `json:"text,omitempty"` // nil when cancelled
+	}
+	Call struct {
+		ID     string            `json:"id"`
+		Action string            `json:"action"`
+		Args   map[string]string `json:"args,omitempty"`
+	}
+	Shutdown struct{}
+)
+
+// The messages from a plugin. Render is in rows.go.
+type (
+	Unused struct {
+		Key string `json:"key"`
+	}
+	Badge struct {
+		Text string `json:"text"` // empty for none
+	}
+	Open struct {
+		Kind string `json:"kind"`           // "file", "diff" or "patch"
+		Path string `json:"path"`           // for "patch" in Init.DataDir
+		Line int    `json:"line,omitempty"` // of a "file", from 1
+		Mode string `json:"mode,omitempty"` // of a "diff": "staged", "unstaged", "head", "base" or "untracked"
+		Base string `json:"base,omitempty"` // for the mode "base"
+	}
+	AskInput struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+		Value string `json:"value,omitempty"`
+	}
+	Result struct {
+		ID     string          `json:"id"` // of the Call
+		Result json.RawMessage `json:"result,omitempty"`
+		Error  string          `json:"error,omitempty"`
+	}
+	Notify struct {
+		Text string `json:"text"`
+	}
+	Log struct {
+		Text string `json:"text"`
+	}
+)
+
+// Unknown has a type that this version doesn't know. Ignore it.
+type Unknown struct {
+	Type string `json:"-"`
+}
+
+func (Init) kind() string      { return "init" }
+func (Context) kind() string   { return "context" }
+func (Resize) kind() string    { return "resize" }
+func (Visible) kind() string   { return "visible" }
+func (Key) kind() string       { return "key" }
+func (Click) kind() string     { return "click" }
+func (Input) kind() string     { return "input" }
+func (Call) kind() string      { return "call" }
+func (Shutdown) kind() string  { return "shutdown" }
+func (Render) kind() string    { return "render" }
+func (Unused) kind() string    { return "unused" }
+func (Badge) kind() string     { return "badge" }
+func (Open) kind() string      { return "open" }
+func (AskInput) kind() string  { return "ask_input" }
+func (Result) kind() string    { return "result" }
+func (Notify) kind() string    { return "notify" }
+func (Log) kind() string       { return "log" }
+func (u Unknown) kind() string { return u.Type }
+
+var decoders = map[string]func(line []byte) (Message, error){
+	"init":      decode[Init],
+	"context":   decode[Context],
+	"resize":    decode[Resize],
+	"visible":   decode[Visible],
+	"key":       decode[Key],
+	"click":     decode[Click],
+	"input":     decode[Input],
+	"call":      decode[Call],
+	"shutdown":  decode[Shutdown],
+	"render":    decode[Render],
+	"unused":    decode[Unused],
+	"badge":     decode[Badge],
+	"open":      decode[Open],
+	"ask_input": decode[AskInput],
+	"result":    decode[Result],
+	"notify":    decode[Notify],
+	"log":       decode[Log],
+}
+
+func decode[M Message](line []byte) (Message, error) {
+	var m M
+	err := json.Unmarshal(line, &m)
+	return m, err
+}
+
+// Encode returns m as a line with its newline, or ErrTooLong. A Context loses
+// its largest patches until it fits, and then its last files. A Render loses its
+// last rows.
+func Encode(m Message) ([]byte, error) {
+	switch long := m.(type) {
+	case Context:
+		m = long.fit()
+	case Render:
+		m = long.fit()
+	}
+	line, err := encode(m)
+	if err == nil && len(line) > MaxLine {
+		return nil, fmt.Errorf("%w: %d bytes", ErrTooLong, len(line))
+	}
+	return line, err
+}
+
+// Send writes m in a single Write, so several goroutines can send to one
+// os.File.
+func Send(w io.Writer, m Message) error {
+	line, err := Encode(m)
+	if err == nil {
+		_, err = w.Write(line)
+	}
+	return err
+}
+
+func encode(m Message) ([]byte, error) {
+	fields, err := marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	line := fmt.Appendf(nil, `{"type":%q`, m.kind())
+	if len(fields) > len("{}\n") {
+		line = append(line, ',')
+	}
+	return append(line, fields[1:]...), nil
+}
+
+// marshal gives a line of JSON. It leaves <, > and & alone, which json.Marshal
+// makes six bytes each.
+func marshal(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	err := e.Encode(v)
+	return b.Bytes(), err
+}
+
+// size is for values that always encode.
+func size(v any) int {
+	line, _ := marshal(v)
+	return len(line)
+}
+
+// room is how many bytes m's line has left.
+func room(m Message) int {
+	line, _ := encode(m)
+	return MaxLine - len(line)
+}
+
+func (c Context) fit() Context {
+	if c.TurnFiles == nil {
+		c.TurnFiles = []TurnFile{} // never null in the JSON
+	}
+	if room(c) >= 0 {
+		return c
+	}
+	whole := c.TurnFiles
+	c.TurnFiles = slices.Clone(whole)
+	var patched []int
+	for i, f := range whole {
+		if f.Patch != "" {
+			patched = append(patched, i)
+			c.TurnFiles[i].Patch, c.TurnFiles[i].Cut = "", true
+		}
+	}
+	for room(c) < 0 && len(c.TurnFiles) > 0 {
+		c.TurnFiles = c.TurnFiles[:len(c.TurnFiles)*9/10]
+	}
+	left := room(c)
+	slices.SortStableFunc(patched, func(a, b int) int {
+		return cmp.Compare(len(whole[a].Patch), len(whole[b].Patch))
+	})
+	for _, i := range patched {
+		if i >= len(c.TurnFiles) {
+			continue
+		}
+		if left -= size(whole[i].Patch); left < 0 {
+			break
+		}
+		c.TurnFiles[i] = whole[i]
+	}
+	return c
+}
+
+type Reader struct {
+	lines *bufio.Scanner
+}
+
+func NewReader(r io.Reader) *Reader {
+	lines := bufio.NewScanner(r)
+	lines.Buffer(nil, MaxLine)
+	return &Reader{lines}
+}
+
+// Read returns the next line's message, checked and with its text cleaned. After
+// ErrBadLine the next line can still be read; every other error, such as io.EOF
+// or ErrTooLong, is final.
+func (r *Reader) Read() (Message, error) {
+	if !r.lines.Scan() {
+		err := r.lines.Err()
+		switch {
+		case err == nil:
+			err = io.EOF
+		case errors.Is(err, bufio.ErrTooLong):
+			err = ErrTooLong
+		}
+		return nil, err
+	}
+	m, err := parseLine(r.lines.Bytes())
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBadLine, err)
+	}
+	return m, nil
+}
+
+func parseLine(line []byte) (Message, error) {
+	var head struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(line, &head); err != nil {
+		return nil, err
+	}
+	if head.Type == "" {
+		return nil, errors.New("type is missing")
+	}
+	decode := decoders[head.Type]
+	if decode == nil {
+		return Unknown{Type: head.Type}, nil
+	}
+	m, err := decode(line)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", head.Type, err)
+	}
+	switch m := m.(type) {
+	case Open:
+		return m, m.check()
+	case Render:
+		return m.clean(), nil
+	case Badge:
+		m.Text = ui.Clean(m.Text)
+		return m, nil
+	case AskInput:
+		m.Title, m.Value = ui.Clean(m.Title), ui.Clean(m.Value)
+		return m, nil
+	case Result:
+		m.Error = ui.Clean(m.Error)
+		return m, nil
+	case Notify:
+		m.Text = ui.Clean(m.Text)
+		return m, nil
+	case Log:
+		m.Text = ui.Clean(m.Text)
+		return m, nil
+	}
+	return m, nil
+}
+
+func (o Open) check() error {
+	switch o.Kind {
+	case "file", "patch":
+	case "diff":
+		if !slices.Contains([]string{"staged", "unstaged", "head", "base", "untracked"}, o.Mode) {
+			return fmt.Errorf("open: mode must be staged, unstaged, head, base or untracked, not %q", o.Mode)
+		}
+		if o.Mode == "base" && o.Base == "" {
+			return errors.New("open: base is missing")
+		}
+	default:
+		return fmt.Errorf("open: kind must be file, diff or patch, not %q", o.Kind)
+	}
+	if o.Path == "" {
+		return errors.New("open: path is missing")
+	}
+	if o.Line < 0 {
+		return fmt.Errorf("open: line must be 1 or more, not %d", o.Line)
+	}
+	return nil
+}

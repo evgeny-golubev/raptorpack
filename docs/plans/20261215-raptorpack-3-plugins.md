@@ -19,6 +19,7 @@
   - **Wiring:** methods are added in `Run` in `internal/daemon/daemon.go`, so each task with a new one has that file.
   - **Cut patches:** a turn keeps at most 4 MiB of hunks, and a line of the protocol at most 1 MB. `turn_files` gets `cut`, true when hunks or the whole patch are missing. The daemon leaves out the largest patches until the line fits. Changes says so in the row and opens the file's diff to `HEAD` instead.
   - **Folders:** installed plugins are in `plugins/<name>/` in the config folder (`paths.Plugin`), their data in `plugins/<name>/` in the state folder (`paths.PluginData`). `uninstall --purge` deletes the data folders with all that is in them, and leaves installed plugins and names them, as someone may have written one there by hand. Task 9 does both in `findOwnFiles`.
+  - **Paths:** `path` in `turn_files` is a full path. In `open` it's a full path, or one relative to the context's `repo`, else to `cwd`. `turn_files` also has `status` (`A`, `M`, `D`), since a cut patch can't tell it.
 
 ## Approach
 
@@ -63,11 +64,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] the messages in the design's two tables, one JSON line each, at most 1 MB; unknown types are ignored; `open` is checked by kind and mode
-- [ ] rows from a plugin: known style names only, control characters removed, at most 5,000 rows
-- [ ] a small Go helper for plugins written in Go: read messages, send rows
-- [ ] write tests for each message, an unknown type, a line over the limit and an escape sequence in a row
-- [ ] run `make check` - must pass
+- [x] the messages in the design's two tables, one JSON line each, at most 1 MB; unknown types are ignored; `open` is checked by kind and mode
+- [x] rows from a plugin: known style names only, control characters removed, at most 5,000 rows
+- [x] a small Go helper for plugins written in Go: read messages, send rows
+- [x] write tests for each message, an unknown type, a line over the limit and an escape sequence in a row
+- [x] run `make check` - must pass
 
 ### Task 3: Running a plugin
 
