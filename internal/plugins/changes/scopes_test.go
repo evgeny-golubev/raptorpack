@@ -256,6 +256,29 @@ func TestLoadBranch(t *testing.T) {
 	}
 }
 
+func TestFilesNamedLikeRevisions(t *testing.T) {
+	folder := repository(t)
+	write(t, folder, "a", "1\n")
+	commit(t, folder)
+	base := do(t, folder, "rev-parse", "HEAD")
+	do(t, folder, "update-ref", "refs/remotes/origin/main", "main")
+	do(t, folder, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	do(t, folder, "checkout", "-q", "-b", "feature")
+	write(t, folder, "a", "2\n")
+	names := []string{"HEAD", base, "feature", "main", "origin/main/b"}
+	for _, name := range names {
+		write(t, folder, name, "1\n")
+	}
+	c := plugin.Context{Repo: folder}
+	for _, want := range []scope{uncommitted, onBranch} {
+		got := load(t, c, want)
+		if got.scope != want || len(got.groups) != 1 || len(got.groups[0].rows) != 1+len(names) {
+			t.Errorf("%s: %+v", want, got)
+		}
+		wantTotals(t, got, 1+len(names), 1)
+	}
+}
+
 func TestLoadWithoutATarget(t *testing.T) {
 	folder := repository(t)
 	commit(t, folder)

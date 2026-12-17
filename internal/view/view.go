@@ -216,7 +216,7 @@ func (d Diff) fromHere() string {
 // oldPath is the one that git finds the file was renamed from, or empty.
 func (d Diff) oldPath(ctx context.Context) string {
 	args := d.gitArgs()
-	args = append(args[:len(args)-2], "--name-status", "-z", "--diff-filter=R")
+	args = append(args[:len(args)-2], "--name-status", "-z", "--diff-filter=R", "--")
 	out, _ := exec.CommandContext(ctx, "git", args...).Output()
 	fields, path := strings.Split(string(out), "\x00"), d.fromHere()
 	for i := 0; i+2 < len(fields); i += 3 {

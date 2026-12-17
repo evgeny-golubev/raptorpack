@@ -293,6 +293,9 @@ func TestGit(t *testing.T) {
 	write(t, "new "+awkward, "new\n", 0o600)
 	write(t, "none", "", 0o600)
 	write(t, "-", "dash\n", 0o600)
+	for _, revision := range []string{"HEAD", "start"} {
+		write(t, revision, "a file\n", 0o600)
+	}
 	if err := os.Mkdir("sub", 0o700); err != nil {
 		t.Fatal(err)
 	}

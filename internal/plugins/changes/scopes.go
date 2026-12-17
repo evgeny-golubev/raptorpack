@@ -228,7 +228,7 @@ func targetListing(ctx context.Context, folder string, s status, t target) (list
 	if base == "" {
 		return listing{problem: "No " + t.missing + " branch to compare with."}, nil
 	}
-	names, err := git(ctx, folder, "diff", "--name-status", "-z", base)
+	names, err := git(ctx, folder, "diff", "--name-status", "-z", base, "--")
 	if err != nil {
 		return listing{}, err
 	}
@@ -267,7 +267,7 @@ func branchRows(names string, files []file) []row {
 
 // totals counts the changed lines since against, uncommitted ones included.
 func totals(ctx context.Context, folder string, s status, against string) (added, removed int, err error) {
-	out, err := git(ctx, folder, "diff", "--numstat", "-z", against)
+	out, err := git(ctx, folder, "diff", "--numstat", "-z", against, "--")
 	if err != nil {
 		return 0, 0, err
 	}
