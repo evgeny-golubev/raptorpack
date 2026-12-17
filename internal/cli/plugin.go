@@ -113,13 +113,7 @@ func runPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
-	if err != nil {
-		for line := range strings.SplitSeq(strings.TrimSpace(err.Error()), "\n") {
-			printf(stderr, "raptorpack plugin: %s\n", ui.Clean(line))
-		}
-		return 1
-	}
-	return 0
+	return installCode("plugin", err, stderr)
 }
 
 // pluginStore is where plugins are: in our own binary and in the config folder.

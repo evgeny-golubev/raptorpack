@@ -8,6 +8,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/pane"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -18,7 +19,7 @@ func runPane(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if err := drawPane(draw[args[0]], stdin, stdout); err != nil {
-		printf(stderr, "raptorpack pane: %s\n", plain(err.Error()))
+		printf(stderr, "raptorpack pane: %s\n", ui.Clean(err.Error()))
 		return 1
 	}
 	return 0

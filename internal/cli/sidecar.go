@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -59,7 +60,7 @@ func runSidecar(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if err != nil {
-		printf(stderr, "raptorpack sidecar: %s\n", plain(err.Error()))
+		printf(stderr, "raptorpack sidecar: %s\n", ui.Clean(err.Error()))
 		return 1
 	}
 	printf(stdout, "%s\n", word)

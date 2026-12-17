@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -21,7 +22,7 @@ func runHookTest(args []string, _ io.Reader, _, stderr io.Writer) int {
 		err = wire.ErrNotRunning // without the socket's path
 	}
 	if err != nil {
-		printf(stderr, "raptorpack hook-test: %s\n", plain(err.Error()))
+		printf(stderr, "raptorpack hook-test: %s\n", ui.Clean(err.Error()))
 		return 1
 	}
 	return 0

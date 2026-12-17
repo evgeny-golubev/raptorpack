@@ -10,6 +10,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
 const statuslineMax = 4 << 20
@@ -49,7 +50,7 @@ func runStatusline(args []string, stdin io.Reader, stdout, _ io.Writer) int {
 		_ = statuslineSave(filepath.Join(folder(p), id+".json"), input)
 	}
 	if line.Model.DisplayName != "" {
-		model = plain(line.Model.DisplayName)
+		model = ui.Clean(line.Model.DisplayName)
 	}
 	printf(stdout, "%s · ctx %.0f%%\n", model, math.Floor(line.ContextWindow.Used))
 	return 0

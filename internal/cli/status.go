@@ -11,10 +11,10 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
-	"unicode"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -77,7 +77,7 @@ func printStatus(w io.Writer, s wire.Status) {
 			connection += ": " + s.Rex.Error
 		}
 	}
-	printf(w, "Rex     %s\n\n", plain(strings.TrimSpace(s.Rex.Version+" "+connection)))
+	printf(w, "Rex     %s\n\n", ui.Clean(strings.TrimSpace(s.Rex.Version+" "+connection)))
 	if len(s.Agents) == 0 {
 		printf(w, "No agents\n")
 		return
@@ -103,7 +103,7 @@ func printStatus(w io.Writer, s wire.Status) {
 		}
 		cells := []string{agent.Kind(a.Agent).Name(), a.State, a.Session, a.Tab, pane, pid, started, hook, a.Folder, a.Title}
 		for i := range cells {
-			if cells[i] = plain(cells[i]); cells[i] == "" {
+			if cells[i] = ui.Clean(cells[i]); cells[i] == "" {
 				cells[i] = "-"
 			}
 		}
@@ -111,14 +111,4 @@ func printStatus(w io.Writer, s wire.Status) {
 	}
 	_ = table.Flush()
 	printf(w, "\n* has its session's focus\n")
-}
-
-// plain keeps a title or label from controlling the user's terminal.
-func plain(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, s)
 }

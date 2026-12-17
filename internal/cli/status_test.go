@@ -89,7 +89,7 @@ func TestStatus(t *testing.T) {
 		t.Errorf("%d, %q", code, stderr)
 	}
 	for _, want := range []string{
-		"Daemon  1.2.3\n", "Rex     0.0.0-fake connected\n", "Claude", "blocked", "work", "editor", pane + " shell *", "/src", "Fix[2J it",
+		"Daemon  1.2.3\n", "Rex     0.0.0-fake connected\n", "Claude", "blocked", "work", "editor", pane + " shell *", "/src", "Fix it",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("%q is missing in:\n%s", want, stdout)

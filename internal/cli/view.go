@@ -11,6 +11,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/view"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -41,7 +42,7 @@ func runView(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 func runDiff(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	diff, err := view.ParseDiff(args)
 	if err != nil {
-		printf(stderr, "raptorpack diff: %s\n", plain(err.Error()))
+		printf(stderr, "raptorpack diff: %s\n", ui.Clean(err.Error()))
 		printf(stderr, "Usage: raptorpack diff staged|unstaged|head|untracked <path>\n"+
 			"       raptorpack diff base <path> <commit>\n       raptorpack diff patch <file>\n")
 		return 2
@@ -60,7 +61,7 @@ func show(name string, stdin io.Reader, stdout, stderr io.Writer, run func(view.
 		}
 	}
 	if err != nil {
-		printf(stderr, "raptorpack %s: %s\n", name, plain(err.Error()))
+		printf(stderr, "raptorpack %s: %s\n", name, ui.Clean(err.Error()))
 		return 1
 	}
 	return 0

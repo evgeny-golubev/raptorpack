@@ -11,6 +11,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
 func runDoctor(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -76,7 +77,7 @@ func printReport(w io.Writer, r setup.Report) {
 	if r.Rex.Connected {
 		rex = strings.TrimSpace(r.Rex.Version + " connected")
 	}
-	printf(w, "raptorpack  %s\nDaemon      %s\nRex         %s", r.Version, plain(daemon), plain(rex))
+	printf(w, "raptorpack  %s\nDaemon      %s\nRex         %s", r.Version, ui.Clean(daemon), ui.Clean(rex))
 	if r.Rex.Revision != 0 {
 		printf(w, ", API revision %d", r.Rex.Revision)
 	}
@@ -88,7 +89,7 @@ func printReport(w io.Writer, r setup.Report) {
 		if it.State == setup.Absent || it.State == setup.Unavailable {
 			state = "not installed"
 		}
-		printf(table, "%s\t%s\t%s\n", it.Title, state, plain(it.Reason))
+		printf(table, "%s\t%s\t%s\n", it.Title, state, ui.Clean(it.Reason))
 	}
 	_ = table.Flush()
 	printf(table, "\nAGENT\tVERSION\n")
@@ -99,17 +100,17 @@ func printReport(w io.Writer, r setup.Report) {
 		} else if a.Error != "" {
 			agentVersion = "unknown: " + a.Error
 		}
-		printf(table, "%s\t%s\n", a.Agent.Name(), plain(agentVersion))
+		printf(table, "%s\t%s\n", a.Agent.Name(), ui.Clean(agentVersion))
 	}
 	_ = table.Flush()
 
 	for _, hint := range r.Hints {
-		printf(w, "\nNote: %s\n", plain(hint))
+		printf(w, "\nNote: %s\n", ui.Clean(hint))
 	}
 	if len(r.Problems) == 0 {
 		printf(w, "\nNothing is broken.\n")
 	}
 	for _, p := range r.Problems {
-		printf(w, "\nProblem: %s\n    Fix: %s\n", plain(p.What), plain(p.Fix))
+		printf(w, "\nProblem: %s\n    Fix: %s\n", ui.Clean(p.What), ui.Clean(p.Fix))
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
 func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -92,8 +93,8 @@ func installCode(name string, err error, stderr io.Writer) int {
 	if err == nil {
 		return 0
 	}
-	for line := range strings.Lines(err.Error()) {
-		printf(stderr, "raptorpack %s: %s\n", name, plain(line))
+	for line := range strings.SplitSeq(strings.TrimSpace(err.Error()), "\n") {
+		printf(stderr, "raptorpack %s: %s\n", name, ui.Clean(line))
 	}
 	if errors.Is(err, setup.ErrUnknownItem) {
 		return 2

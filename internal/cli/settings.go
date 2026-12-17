@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/evgeny-golubev/raptorpack/internal/pane"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -39,7 +40,7 @@ func openFloat(command, method string, args []string, stderr io.Writer) int {
 		err = callSidecar(method, over, nil)
 	}
 	if err != nil {
-		printf(stderr, "raptorpack %s: %s\n", command, plain(err.Error()))
+		printf(stderr, "raptorpack %s: %s\n", command, ui.Clean(err.Error()))
 		return 1
 	}
 	return 0
