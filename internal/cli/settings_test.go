@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,14 +72,6 @@ func TestSettingsFloat(t *testing.T) {
 	starts := sidecarStub(t, func() {
 		running = true
 		go func() { ended <- daemon.Run(ctx, p, version, false) }()
-		// The socket's file is there a moment before the daemon listens.
-		testenv.Eventually(t, "the daemon", func() bool {
-			conn, err := net.Dial("unix", p.Socket())
-			if err == nil {
-				_ = conn.Close()
-			}
-			return err == nil
-		})
 	})
 
 	open := func(command string, args ...string) (tab, label, program string) {

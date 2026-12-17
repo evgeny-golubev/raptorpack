@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"net"
 	"os"
 	"strings"
 	"testing"
@@ -30,8 +31,9 @@ func sidecarStub(t *testing.T, start func()) *int {
 		count++
 		start()
 		for ctx.Err() == nil {
-			if _, err := os.Stat(socket); err == nil {
-				return nil
+			// The socket's file is there a moment before the daemon listens.
+			if conn, err := net.Dial("unix", socket); err == nil {
+				return conn.Close()
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
