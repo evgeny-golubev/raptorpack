@@ -267,15 +267,15 @@ pane's foreground program is looked at first, then the programs it runs under,
 nearest first. In a pane labelled `Hub: …` the direct children of the foreground
 program count too. Rex starts that pane's program under `login`, which stays in
 the foreground, so then the children of its child count, and nothing below them.
-Rex can't tell such an agent's folder, so `lsof` does. An agent process is its kind, PID and
-start time, which comes from `ps`, so a reused PID isn't the same agent. A shell or
-a launcher (Cursor, Pi) can become the agent under the same PID without a
-`process_changed`. So a new pane without an agent, and one whose process changed,
-gets three more looks, 1, 3 and 6 seconds later, or until the agent is found. Each
-is one call to Rex, and `ps` runs only for an agent that was found. A Hub pane
-without an agent, and a pane where something couldn't be read, are read again after
-1, 2, 4 … 30 seconds. What Rex can't say about one pane is unknown for that pane
-only.
+Rex can't tell such an agent's folder, so `lsof` does. An agent process is its
+kind, PID and start time, which comes from `ps`, so a reused PID isn't the same
+agent. A shell or a launcher (Cursor, Pi) can become the agent under the same PID
+without a `process_changed`. So a new pane without an agent, and one whose process
+changed, gets three more looks, 1, 3 and 6 seconds later, or until the agent is
+found. Each is one call to Rex, and `ps` runs only for an agent that was found. A
+Hub pane without an agent, and a pane where something couldn't be read, are read
+again after 1, 2, 4 … 30 seconds. What Rex can't say about one pane is unknown for
+that pane only.
 
 **Labels** keep their 1.x prefixes, since the Lua that stays reads them:
 
@@ -391,9 +391,10 @@ look at first, as it does when the connection was lost during a change.
 - Commands that need the daemon start it when it isn't running: `pane`,
   `dashboard`, `sidecar`, `settings`, `install-leaf`, `plugin call`, the conversation
   and `hub` commands. The other `plugin` commands only change files, and `view`,
-  `diff` and `hub-exec` work without a daemon. `wait`, `ask --wait` and
-  `hub read --wait` start one only for their first call. When the daemon goes away
-  later, they wait up to 10 seconds for it to come back, and then fail.
+  `diff` and `hub-exec` work without a daemon. `wait`, `ask --wait`,
+  `hub run --wait` and `hub read --wait` start one only for their first call. When
+  the daemon goes away later, they wait up to 10 seconds for it to come back, and
+  then fail.
   `status`, `hook`, `hook-test`, `statusline`, `doctor`, `setup`, `update`,
   `uninstall`, `daemon stop`, `help` and `version` never do, and neither does a
   pane that is open already.
@@ -509,18 +510,20 @@ click on a button never asks first, also not `[Stop]`.
   Hub agent, `∞` a partner, and `⧉` a docked run. Under the selected member's row are
   the buttons of the run in its pane.
 - CHAT shows the newest lines of the tab's threads, 3 to 8 of them, and how many
-  came before: each post, and under a question what was said about each request. A request without an answer shows its
-  state, or `away` while its agent isn't running. A click opens the whole post in a
-  float. A thread of another tab that asks an agent here isn't in CHAT. Its request
-  shows only as `?1` and, when held, in OPEN.
+  came before: each post, and under a question what was said about each request. A
+  request without an answer shows its state, or `away` while its agent isn't
+  running. A click opens the whole post in a float. A thread of another tab that
+  asks an agent here isn't in CHAT. Its request shows only as `?1` and, when held,
+  in OPEN.
 - AGENTS has, beside the selected agent's own subagents, the interactive and oneshot
-  runs that it opened. `↗` marks one, `⇄` an interactive one, and `⧉` a docked one.
-  The mark is `●` while it runs, `?` while it waits for the user, `✓` when done, `✗`
-  when failed or out of time, and `■` when stopped. A click opens its detail: state,
-  place, `[Open]` and `[Stop]` while its pane is open, `[Dock]` or `[Float]` while
-  an interactive run or a partner runs there, and `[View output]` for a saved answer. A snapshot has at most 20
-  runs, and the start of the output only for the latest 5 that ended of each agent.
-  Partners are only in MEMBERS.
+  runs that it opened. `↗` marks a run that the agent opened, `⇄` an interactive
+  one, and `⧉` a docked one. The mark is `●` while it runs, `?` while it waits for
+  the user, `✓` when done, `✗` when failed or out of time, and `■` when stopped. A
+  click opens its detail: state, place, `[Open]` and `[Stop]` while its pane is
+  open, `[Dock]` or `[Float]` while an interactive run or a partner runs there, and
+  `[View output]` for a saved answer. A snapshot has at most 20 runs, and the start
+  of the output only for the latest 5 that ended of each agent. Partners are only in
+  MEMBERS.
 - OPEN has up to 10 held requests. A click opens an input with the question above
   it: Enter answers, `✗ Cancel the request` cancels, and Esc closes it. The answer
   is the user's, see Conversation.
@@ -602,8 +605,9 @@ A conversation is a thread, and a question inside it is tracked.
   can read that thread only.
 - `read` prints the tab's 10 newest threads, `--thread t7` one thread, and
   `--request 42` one request with what was said about it. `--since 9` leaves out
-  the posts up to 9. `who` lists the tab's agents, their states and the open
-  requests to them, and `who --tab backend` those of another tab.
+  the posts up to 9, but not with `--request`. `who` lists the tab's agents, their
+  states and the open requests to them, and `who --tab backend` those of another
+  tab.
 - A single question is a thread with one ask. A council is a thread with one ask
   per round.
 
@@ -692,8 +696,9 @@ works:
    says to read the request and act on it; reading alone isn't enough. When the
    command fails or takes over 5 seconds, that request is typed for that Codex
    instead. After a timeout Codex can then have it twice.
-3. **The doorbell:** one typed line and Enter. This works for all six agents and is
-   the baseline.
+3. **The doorbell:** one typed line and Enter. It needs no hook, so it's the
+   baseline. It was tried with agy, Codex and Cursor, not yet with Claude, Pi or
+   OpenCode.
 4. Else the request waits, also while an agent without a busy route works.
 
 The doorbell's line has the asker's name, the number and the command that reads the
@@ -802,11 +807,13 @@ waiter until its next `Stop`.
 `oneshot`, `interactive` and `partner` as in 1.x, with docking, live `claude`
 progress, and partners opened again after a Rex restart. The daemon reopens them
 itself, as `rex-flow/restore.lua` does: Rex's own resume (OSC 7577) isn't proven for
-minimized floats, so `hub-exec` keeps `OSC7577_TOKEN` from the agent.
+minimized floats, so `hub-exec` removes `OSC7577_TOKEN` from the agent's
+environment.
 
 **A run** has an ID of its agent and 10 random letters and digits, such as
-`codex-k3n7q2xw4a`, which also names its files. `hub run` opens a minimized float labelled `Hub: <agent> · <task>`
-in the caller's tab, or in that of `--parent`, or in the tab that `--session` shows.
+`codex-k3n7q2xw4a`, which also names its files. `hub run` opens a minimized float
+labelled `Hub: <agent> · <task>` in the caller's tab, or in that of `--parent`, or
+in the tab that `--session` shows.
 The agent works in `--cwd`, else in the folder of the caller's pane, else in home.
 The float's login shell runs `raptorpack hub-exec`, which runs the agent as its
 direct child in every mode and works without the daemon, so a run outlasts a daemon
@@ -836,11 +843,11 @@ agent's code, `timeout` with 124, and `stopped` with 128 plus the signal. The da
 reads it when a pane closes, at its start, and every 2 seconds while a run is open,
 so an end at once isn't missed. A run without a record whose pane is gone is
 `stopped`. `stopped_by` says who: `hub` for `hub stop`, `rex` when Rex Server ended,
-and `user` for a pane that was closed, also in the last 10 seconds before Rex Server
-ended, which a partner counts as that end. A run that ends by itself marks its
-opener's tab unread. `hub stop` closes the pane, and when that had the focus, goes
-back. Runs and their files are deleted 7 days after their end, and by
-`uninstall --purge`.
+and `user` for a pane that was closed. A partner closed in the last 10 seconds
+before Rex Server ended still comes back, as if Rex had ended it. A run that ends
+by itself marks its opener's tab unread. `hub stop` closes the pane, and when that
+had the focus, goes back. Runs and their files are deleted 7 days after their end,
+and by `uninstall --purge`.
 
 **What a run says,** in `hub status --json` and the other commands' `--json`:
 `status`; `stopped_by`; `exit_code`; `error`, why it couldn't be opened;
@@ -878,8 +885,9 @@ docked where it was. The agent resumes its session with the run's `args`, Codex
 with `--no-daemon`, and doesn't get its task again. The command is saved while the
 partner runs, once its session has a message. Without one the agent starts again
 with its task and how to talk, as in 1.x, but the task isn't posted again. Either
-way its first request stays `delivered`, and it can still answer it. A partner that `hub stop` ended, that the user
-closed, or that ended by itself doesn't come back, and neither do the other modes.
+way its first request stays `delivered`, and it can still answer it. A partner that
+`hub stop` ended, that the user closed more than 10 seconds before Rex ended, or
+that ended by itself doesn't come back, and neither do the other modes.
 A daemon restart alone opens nothing. A partner is claimed before its pane opens, so
 that it never runs twice: when the opening fails or the daemon ends meanwhile,
 `error` says to look for its float, and it comes back only after the next restart.

@@ -114,7 +114,7 @@ goes on only once its checks in [hook-checks.md](hook-checks.md) have passed.
 
 1. Run the agent's checks there, and fill in its results.
 2. Add one line to `routes` in `internal/deliver/routes.go`, such as
-   `{agent.OpenCode, busy}: byHook`. With `busy` or `idle` the agent's hooks get
+   `{agent.OpenCode, idle}: byHook`. With `busy` or `idle` the agent's hooks get
    each of its requests. `idle` also has the typed line wait 10 seconds for them
    while the agent is idle.
 3. Change the agent in `TestRoutes` in `internal/deliver/deliver_test.go`, and its

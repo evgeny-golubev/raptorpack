@@ -2,8 +2,9 @@
 
 Run these by hand. They show whether an agent takes a text from raptorpack
 through its hooks, and for Codex whether `codex queue` wakes it. Delivery uses a
-route only when it passed here. The results so far are at the end, with those of
-real requests.
+hook route only when it passed here. The route through `codex queue` rests on the
+notes for Codex 0.178.0 below, as its checks don't say yet whether Codex answered.
+The results so far are at the end, with those of real requests.
 
 ## Before you start
 
@@ -274,12 +275,12 @@ normal raptorpack, and then uninstall as above. That takes our hooks out too, bu
 | Claude Code | 10 quick wake-ups | 2.1.348 | 2026-12-16 | passed, 10 of 10 |
 | Claude Code | `/restart` | 2.1.348 | 2026-12-16 | passed |
 | Claude Code | An idle hour | 2.1.348 | 2026-12-16 | passed |
-| Codex with `--no-daemon` | Before the first prompt | | 2026-12-17 | with its pane focused nothing came until the first prompt, then it arrived through `codex queue`. Whether Codex answered wasn't noted |
-| Codex with `--no-daemon` | Idle | | 2026-12-17 | arrives through `codex queue`, also while focused. Whether Codex answered wasn't noted |
+| Codex with `--no-daemon` | Before the first prompt | 0.178.0 | 2026-12-17 | with its pane focused nothing came until the first prompt, then it arrived through `codex queue`. Whether Codex answered wasn't noted |
+| Codex with `--no-daemon` | Idle | 0.178.0 | 2026-12-17 | arrives through `codex queue`, also while focused. Whether Codex answered wasn't noted |
 | Codex with `--no-daemon` | Busy | | | not checked |
 | Codex with `--no-daemon` | Subagent | | | not checked |
 | Codex with `--no-daemon` | Daemon restart while idle | | | not checked |
-| Codex with `--no-daemon` | After `/new` | | 2026-12-17 | the request showed in the Codex on screen, and wasn't answered before the test ended |
+| Codex with `--no-daemon` | After `/new` | 0.178.0 | 2026-12-17 | the request showed in the Codex on screen, and wasn't answered before the test ended |
 | agy | Without a text | 1.5.32 | 2026-12-16 | passed |
 | agy | Main conversation | 1.5.32 | 2026-12-16 | passed |
 | agy | Busy | 1.5.32 | 2026-12-16 | passed, but agy answered twice |
@@ -334,9 +335,9 @@ allowed once.
 | A plain `codex`, idle | typed line | arrived, and Codex acted on it. Its commands went to a daemon with the normal folders, see "Before you start" |
 | The user answers and cancels held requests in a sidecar that the daemon opened | | saved, and shown as `you` |
 
-Not tried yet: OpenCode; a request to a busy Claude, Pi or agy through its hooks; a plain
-Codex that answers as an `unknown` caller; asking an agent of another tab; whether
-the typed line waits while the pane has the focus.
+Not tried yet: OpenCode; a request to a busy Claude, Pi or agy through its hooks;
+a plain Codex that answers as an `unknown` caller; asking an agent of another tab;
+whether the typed line waits while the pane has the focus.
 
 ### agy 1.5.32
 

@@ -22,8 +22,8 @@ type agentWhen struct {
 	when  when
 }
 
-// routes are those that passed in docs/raptorpack/hook-checks.md. All others are
-// byDoorbell.
+// routes are the hook routes that passed in docs/raptorpack/hook-checks.md, and Codex's
+// queue, which rests on the notes there for Codex 0.178.0. All others are byDoorbell.
 var routes = map[agentWhen]route{
 	{agent.Claude, busy}: byHook,
 	{agent.Claude, idle}: byHook,

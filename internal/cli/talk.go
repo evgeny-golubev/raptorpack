@@ -51,6 +51,10 @@ func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *tal
 		if strings.Contains(usage, `"`) {
 			printf(stderr, "Without a text, or with - for it, the text is read from standard input. After -- nothing is an option.\n")
 		}
+		if strings.Contains(usage, "--wait") {
+			printf(stderr, "Exit codes: 0 all answered, 1 the command failed, 2 wrong arguments, 3 the wait ended early, as a request "+
+				"is held or ended without an answer, or its agent waits for the user or has closed, 4 the time of --wait is up.\n")
+		}
 	}
 	t.flags.StringVar(&t.tab.Tab, "tab", "", "")
 	t.flags.BoolVar(&t.json, "json", false, "")

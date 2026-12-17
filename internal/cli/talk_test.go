@@ -279,6 +279,7 @@ func TestTalkArguments(t *testing.T) {
 	}{
 		{0, []string{"answer", "42", "--help"}, "Usage: raptorpack answer REQUEST"},
 		{0, []string{"who", "-h"}, "Usage: raptorpack who [--tab name] [--json]"},
+		{0, []string{"wait", "-h"}, "3 the wait ended early"},
 		{2, []string{"who", "codex-1"}, "--tab"},
 		{2, []string{"ask"}, "an argument is missing"},
 		{2, []string{"ask", "codex-1"}, "the text is missing"},
