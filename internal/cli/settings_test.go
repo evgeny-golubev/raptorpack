@@ -93,6 +93,9 @@ func TestSettingsFloat(t *testing.T) {
 			t.Fatal(err)
 		}
 		words := p.Layout.Block.Options.Command
+		if binary, err := os.Executable(); err != nil || words[len(words)-3] != binary {
+			t.Errorf("it runs %q, not %s", words, binary)
+		}
 		return p.Window, p.Layout.Block.Label, strings.Join(words[len(words)-2:], " ")
 	}
 	// A daemon that just started isn't connected to Rex yet.

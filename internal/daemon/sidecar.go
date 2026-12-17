@@ -86,15 +86,11 @@ func (l sidecarLayout) has(block string) bool {
 
 // newSidecars gets the channel that is also woken when the model's status
 // changes, as the model wakes its watchers before that.
-func newSidecars(m *model, from *sources, current *settings, ui *uiState, home string, woken chan struct{}) (*sidecars, error) {
-	o, err := newOpener(nil, m.log, ui)
-	if err != nil {
-		return nil, err
-	}
+func newSidecars(m *model, from *sources, current *settings, ui *uiState, binary, home string, woken chan struct{}) *sidecars {
 	return &sidecars{
-		model: m, from: from, settings: current, ui: ui, opener: o, log: m.log, home: home,
+		model: m, from: from, settings: current, ui: ui, opener: newOpener(nil, binary, m.log, ui), log: m.log, home: home,
 		every: sidecarEvery, woken: woken, lost: map[string]lostSidecar{}, auto: map[string]bool{}, failures: map[string]string{},
-	}, nil
+	}
 }
 
 // handle adds the sidecar's methods. ctx is the daemon's: what a toggle began

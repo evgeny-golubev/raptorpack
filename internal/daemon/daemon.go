@@ -88,19 +88,14 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		s.publish(wire.EventStatus, nil)
 		wake(woken)
 	})
-	if plugins.floats, err = newFloats(ctx, m, ui); err != nil {
-		return err
-	}
+	plugins.floats = newFloats(ctx, m, binary, ui)
 	plugins.floats.handle(s, p.Home)
 	newInbox().handle(s, m.status)
 	from := newSources(p)
 	handleSession(s, m, from, plugins, ui)
 	handlePlugins(s)
 	ui.handleLeaf(s)
-	sidecars, err := newSidecars(m, from, current, ui, p.Home, woken)
-	if err != nil {
-		return err
-	}
+	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
 	sidecars.handle(ctx, s)
 
 	listener, err := listen(p.Socket())

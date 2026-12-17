@@ -48,8 +48,7 @@ func openTrial(t *testing.T) (*rextest.Server, *opener, openPane, *syncBuffer) {
 	uiMust(t, err)
 	t.Cleanup(client.Close)
 	log := &syncBuffer{}
-	o, err := newOpener(client, slog.New(slog.NewTextHandler(log, nil)), uiLoad(t, p.UI()))
-	uiMust(t, err)
+	o := newOpener(client, "/bin/raptorpack", slog.New(slog.NewTextHandler(log, nil)), uiLoad(t, p.UI()))
 	o.settle = 10 * time.Millisecond
 	uiMust(t, o.call(testContext(t), "session.attach", map[string]any{"session_id": session}, nil))
 	return s, o, openPane{
@@ -87,9 +86,6 @@ func openView(t *testing.T, o *opener, session string) rex.Window {
 
 func TestOpenSplit(t *testing.T) {
 	s, o, p, _ := openTrial(t)
-	if binary, _ := os.Executable(); o.binary != binary {
-		t.Errorf("binary %q", o.binary)
-	}
 	block, err := o.open(testContext(t), p)
 	uiMust(t, err)
 

@@ -39,15 +39,11 @@ type openPane struct {
 	bounds [4]float64 // of a float: x, y, width and height, as parts of the tab
 }
 
-func newOpener(api rex.API, log *slog.Logger, ui *uiState) (*opener, error) {
-	binary, err := os.Executable()
-	if err != nil {
-		return nil, err
-	}
+func newOpener(api rex.API, binary string, log *slog.Logger, ui *uiState) *opener {
 	return &opener{
 		rex: api, log: log, ui: ui, binary: binary,
 		settle: 500 * time.Millisecond, limit: 5 * time.Second,
-	}, nil
+	}
 }
 
 // open returns the ID of the new pane. A split's share is set again after open

@@ -64,14 +64,11 @@ type float struct {
 // openFloat is where a float is.
 type openFloat struct{ instance, session, block, pane string }
 
-func newFloats(ctx context.Context, m *model, ui *uiState) (*floats, error) {
-	o, err := newOpener(nil, m.log, ui)
-	if err != nil {
-		return nil, err
-	}
+func newFloats(ctx context.Context, m *model, binary string, ui *uiState) *floats {
 	return &floats{
-		ctx: ctx, model: m, ui: ui, opener: o, log: m.log, every: floatEvery, patches: map[string]string{},
-	}, nil
+		ctx: ctx, model: m, ui: ui, opener: newOpener(nil, binary, m.log, ui), log: m.log, every: floatEvery,
+		patches: map[string]string{},
+	}
 }
 
 // handle adds the methods that open our own floats.

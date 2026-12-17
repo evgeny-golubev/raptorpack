@@ -146,8 +146,7 @@ func (d *floatTrial) start() {
 	d.t.Helper()
 	m := newModel("1", slog.New(slog.DiscardHandler), func() {})
 	ctx, cancel := context.WithCancel(context.Background())
-	f, err := newFloats(ctx, m, uiLoad(d.t, d.paths.UI()))
-	uiMust(d.t, err)
+	f := newFloats(ctx, m, "/bin/raptorpack", uiLoad(d.t, d.paths.UI()))
 	client, err := rex.Dial(testContext(d.t), d.rex.Socket)
 	uiMust(d.t, err)
 	done := make(chan struct{})
@@ -531,8 +530,7 @@ func TestOwnFloatOverTheShownTab(t *testing.T) {
 
 func TestFloatWithoutRex(t *testing.T) {
 	m := newModel("1", slog.New(slog.DiscardHandler), func() {})
-	f, err := newFloats(t.Context(), m, uiLoad(t, filepath.Join(t.TempDir(), "ui.json")))
-	uiMust(t, err)
+	f := newFloats(t.Context(), m, "/bin/raptorpack", uiLoad(t, filepath.Join(t.TempDir(), "ui.json")))
 	if err := f.open(float{pane: "block:1"}); err == nil || err.Error() != "the daemon isn't connected to Rex" {
 		t.Errorf("got %v", err)
 	}
