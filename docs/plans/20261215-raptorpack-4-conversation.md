@@ -108,11 +108,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3
 
-- [ ] the text for a request: from whom, its number, the question, how to answer, and that it isn't the user's approval; cut at 8,000 bytes as the design says
-- [ ] the doorbell line, one line of plain text of at most 300 characters with the command that reads the rest
-- [ ] control characters, escape sequences and look-alike frames in a post can't change the frame or type keys
-- [ ] write tests with hostile posts: newlines, escapes, a copied frame, and very long text
-- [ ] run `make check` - must pass
+- [x] the text for a request: from whom, its number, the question, how to answer, and that it isn't the user's approval; cut at 8,000 bytes as the design says
+- [x] the doorbell line, one line of plain text of at most 300 characters with the command that reads the rest
+- [x] control characters, escape sequences and look-alike frames in a post can't change the frame or type keys
+- [x] write tests with hostile posts: newlines, escapes, a copied frame, and very long text
+- [x] run `make check` - must pass
 
 ### Task 5: Conversation in the daemon
 
