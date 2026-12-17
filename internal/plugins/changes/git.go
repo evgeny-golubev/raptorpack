@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 const (
@@ -165,12 +167,11 @@ func untrackedLines(folder string, files []file) int {
 }
 
 func linesIn(path string) int {
-	// Opening a pipe would wait for its other end.
-	info, err := os.Lstat(path)
+	info, err := os.Lstat(path) // a link has no lines of its own
 	if err != nil || !info.Mode().IsRegular() || info.Size() > countedSize {
 		return 0
 	}
-	f, err := os.Open(path)
+	f, _, err := transcript.OpenFile(path)
 	if err != nil {
 		return 0
 	}
