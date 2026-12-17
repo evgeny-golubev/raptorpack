@@ -232,7 +232,7 @@ func (s *sidecars) update(ctx context.Context) {
 		return !inUse(tab) && !l.tabs[tab].stale
 	}
 
-	open := map[string]string{} // our panes by tab
+	open, gone := map[string][]string{}, map[string]string{} // our panes by tab
 	for block, p := range ours {
 		switch {
 		case !l.sessions[p.Session]:
@@ -240,12 +240,17 @@ func (s *sidecars) update(ctx context.Context) {
 			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
 		case !inUse(p.Tab):
 		case l.panes[block]:
-			open[p.Tab] = block
+			open[p.Tab] = append(open[p.Tab], block)
 			s.setClosed(p.Tab, false)
-		case !s.ui.sidecarClosed(s.instance, p.Tab):
+		default:
+			gone[p.Tab] = block
+		}
+	}
+	for tab, block := range gone {
+		if len(open[tab]) == 0 && !s.ui.sidecarClosed(s.instance, tab) {
 			// Its record stays, since Rex can bring back a pane that a person closed.
 			s.log.Info("sidecar closed in its tab", "pane", block)
-			s.setClosed(p.Tab, true)
+			s.setClosed(tab, true)
 		}
 	}
 	if l.complete {
@@ -263,7 +268,7 @@ func (s *sidecars) update(ctx context.Context) {
 		}
 		// This is the tab's one chance, so a setting turned on later or a program
 		// that fails at once opens nothing.
-		if open[id] != "" || !current.AutoShow || s.ui.sidecarClosed(s.instance, id) {
+		if len(open[id]) > 0 || !current.AutoShow || s.ui.sidecarClosed(s.instance, id) {
 			s.tries[id] = sidecarTries
 			continue
 		}
@@ -282,7 +287,7 @@ func (s *sidecars) update(ctx context.Context) {
 }
 
 // findLost takes over the sidecars that Rex opened without our getting to know.
-// The tabs it returns may still get theirs, so they get no other. Only a pane's
+// The tabs it returns may still get one, so they get no other. Only a pane's
 // connection tells whose it is, as 1.x and other daemons use the same label.
 func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[string]uiPane) (waiting map[string]bool) {
 	waiting = map[string]bool{}
@@ -303,9 +308,6 @@ func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[strin
 					s.opener.own(ctx, lost.pane, b.BlockID)
 					ours[b.BlockID] = uiPane{Session: tab.session, Tab: id, Label: b.Label}
 					s.widths[b.BlockID], s.auto[b.BlockID] = lost.width, true
-					lost.until = time.Time{} // but an earlier one may still come
-					s.lost[id] = lost
-					delete(waiting, id)
 				}
 			}
 		}
@@ -315,26 +317,28 @@ func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[strin
 
 // resize follows a changed setting, and tries again what failed. Until a change a
 // width that the user dragged stays, also one from before this daemon.
-func (s *sidecars) resize(ctx context.Context, l sidecarLayout, ours map[string]uiPane, open map[string]string, width int) {
+func (s *sidecars) resize(ctx context.Context, l sidecarLayout, ours map[string]uiPane, open map[string][]string, width int) {
 	maps.DeleteFunc(s.widths, func(block string, _ int) bool { _, found := ours[block]; return !found })
 	for block := range ours {
 		if s.widths[block] == 0 {
 			s.widths[block] = width
 		}
 	}
-	for id, block := range open {
-		if s.widths[block] == width {
-			continue
-		}
+	for id, blocks := range open {
 		tab := l.tabs[id]
-		if left := sidecarNeighbour(tab.window, block); left != "" {
-			err := s.opener.resize(ctx, tab.session, left, block, sidecarShare(width))
-			s.note("pane "+block+" not resized", err)
-			if err != nil {
+		for _, block := range blocks {
+			if s.widths[block] == width {
 				continue
 			}
+			if left := sidecarNeighbour(tab.window, block); left != "" {
+				err := s.opener.resize(ctx, tab.session, left, block, sidecarShare(width))
+				s.note("pane "+block+" not resized", err)
+				if err != nil {
+					continue
+				}
+			}
+			s.widths[block] = width
 		}
-		s.widths[block] = width
 	}
 }
 
@@ -445,9 +449,6 @@ func (s *sidecars) toggle(ctx context.Context, p wire.SidecarToggle) (bool, *wir
 		return false, &wire.Error{Code: wire.CodeNoAgent, Message: "no agent runs in a split of this tab"}
 	}
 
-	if waiting[id] {
-		return false, &wire.Error{Code: wire.CodeFailed, Message: "a sidecar is just opening here, try again"}
-	}
 	for block, pane := range ours {
 		if p.Started && pane.Tab == id && l.panes[block] && s.auto[block] {
 			return true, nil
@@ -467,6 +468,8 @@ func (s *sidecars) toggle(ctx context.Context, p wire.SidecarToggle) (bool, *wir
 	}
 	if shown {
 		s.setClosed(id, true)
+	} else if waiting[id] {
+		return false, &wire.Error{Code: wire.CodeFailed, Message: "a sidecar is just opening here, try again"}
 	} else if _, err := s.open(ctx, id, tab, int(s.settings.load().Sidecar.Width)); err != nil {
 		return false, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
 	}

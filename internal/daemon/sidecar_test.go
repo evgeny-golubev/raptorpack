@@ -769,6 +769,54 @@ func TestTwoSidecarsWithoutAnAnswer(t *testing.T) {
 			t.Errorf("pane %d: ui.json has %v", i+1, got)
 		}
 	}
+
+	before := len(s.Calls("session.resize_pane"))
+	d.config("sidecar.auto_show = false\nsidecar.width = 40\n")
+	d.update(testContext(t))
+	resized := map[string]bool{}
+	for _, c := range s.Calls("session.resize_pane")[before:] {
+		var p struct {
+			After string  `json:"after_block_id"`
+			Ratio float64 `json:"ratio"`
+		}
+		uiMust(t, json.Unmarshal(c.Payload, &p))
+		resized[p.After] = resized[p.After] || p.Ratio == 0.6
+	}
+	if !resized[late[0]] || !resized[late[1]] {
+		t.Errorf("resized %v", resized)
+	}
+
+	s.ClosePane(late[0])
+	for range 10 {
+		d.update(testContext(t))
+	}
+	if d.ui.sidecarClosed(d.instance, tab) || strings.Contains(d.logs.String(), "sidecar closed in its tab") {
+		t.Errorf("one of two closed by hand: log %s", d.logs)
+	}
+}
+
+// The first opening completes while the second one is still awaited.
+func TestToggleBetweenTwoLateSidecars(t *testing.T) {
+	s, p, _, tab, a, b := sidecarTab1(t)
+	d := startSidecars(t, s, p)
+	d.config("sidecar.auto_show = false\n")
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d.look(a)
+	d.opener.rex = &sidecarLate{d.opener.rex, 2}
+	toggle := func() (bool, *wire.Error) { return d.toggle(testContext(t), wire.SidecarToggle{Tab: tab}) }
+	_, _ = toggle()
+	sidecarGiveUp(d, tab)
+	_, _ = toggle()
+	first := s.AddSplit(b)
+	s.LabelPane(first, "Sidecar: editor")
+	d.programs[first] = true
+	d.look(a)
+	if shown, failed := toggle(); shown || failed != nil || sidecarWindow(t, s, first).WindowID != "" {
+		t.Errorf("hiding the first: shown %v, %v", shown, failed)
+	}
+	if _, failed := toggle(); failed == nil {
+		t.Error("opened a third one while the second may still come")
+	}
 }
 
 func TestSidecarNeighbour(t *testing.T) {
