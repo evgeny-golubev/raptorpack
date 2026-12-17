@@ -92,9 +92,7 @@ func (c Command) Argv() (argv []string, stream bool, err error) {
 		} else if !slices.Contains(args, noDaemon) {
 			argv = append(argv, noDaemon)
 		}
-		if len(args) > 0 {
-			beforeTask = []string{"--"}
-		}
+		beforeTask = []string{"--"} // else a one-word task such as "review" is taken as a subcommand
 	case agent.Agy:
 		beforeTask = []string{"-i"}
 		if oneshot {
@@ -132,14 +130,17 @@ func (c Command) Argv() (argv []string, stream bool, err error) {
 	return argv, stream, nil
 }
 
-// plainPrompt keeps a task that starts with "-" from being read as an option,
-// and by Pi one with "@" as a file.
+// plainPrompt keeps a task that starts with "-" from being read as an option, by Pi one
+// with "@" as a file, and one word such as "status" as a subcommand: Cursor looks for one
+// even after "--".
 func plainPrompt(task string) string {
-	if strings.HasPrefix(task, "-") || strings.HasPrefix(task, "@") {
+	if strings.HasPrefix(task, "-") || strings.HasPrefix(task, "@") || commandLike.MatchString(task) {
 		return " " + task
 	}
 	return task
 }
+
+var commandLike = regexp.MustCompile(`^[a-z][a-z-]*$`)
 
 func splitArgs(args string) ([]string, error) {
 	if strings.ContainsAny(args, `"'`) {

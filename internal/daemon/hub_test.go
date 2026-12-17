@@ -321,14 +321,14 @@ func TestHubStart(t *testing.T) {
 			"Hub: codex · it's $HOME", "", `'codex' 'exec' '-m' 'm' '--x' 'y' '--' 'it'\''s $HOME'`},
 		{wire.HubStart{Agent: "claude", Task: "fix\nit", Mode: "interactive", Timeout: 5}, "interactive", "0",
 			"Hub: claude · fix it", "claude-2", "'claude' 'fix\nit\n\nHOWTO'"},
-		{wire.HubStart{Agent: "codex", Mode: "partner"}, "partner", "0", "Hub: codex", "codex-2", "'codex' '--no-daemon' 'HOWTO'"},
+		{wire.HubStart{Agent: "codex", Mode: "partner"}, "partner", "0", "Hub: codex", "codex-2", "'codex' '--no-daemon' '--' 'HOWTO'"},
 		{wire.HubStart{Agent: "claude", Task: "fix it"}, "oneshot", "600", "Hub: claude · fix it", "",
 			"'claude' '--output-format' 'stream-json' '--verbose' '-p' 'fix it'"},
 		{wire.HubStart{Agent: "cursor-agent", Task: "look", ReadOnly: true}, "", "", "", "", ""},
 	} {
 		if c.mode == "" {
 			c.p.Agent, c.mode, c.limit, c.label = "cursor", "oneshot", "600", "Hub: cursor · look"
-			c.agent = "'cursor-agent' '-p' '--trust' '--mode' 'ask' 'look'"
+			c.agent = "'cursor-agent' '-p' '--trust' '--mode' 'ask' ' look'"
 		}
 		t.Run(c.p.Agent+" "+c.mode, func(t *testing.T) {
 			d := newHubTrial(t)
