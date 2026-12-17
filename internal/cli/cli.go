@@ -33,8 +33,10 @@ func commands() []command {
 // hidden are the commands that help doesn't list.
 func hidden() []command {
 	return []command{
+		{"diff", "Show a diff in a float", runDiff},
 		{"hook-test", "Give a pane's agent a text through its hooks", runHookTest},
 		{"statusline", "Called by the agents' own status lines", runStatusline},
+		{"view", "Show a file in a float", runView},
 	}
 }
 

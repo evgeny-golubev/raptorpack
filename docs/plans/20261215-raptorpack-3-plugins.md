@@ -140,10 +140,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] `raptorpack view <file> [line]` and `raptorpack diff <mode> …`, from `rex-sidecar/viewer` and `rex-sidecar/diff-view`, with what the design's "Viewer" leaves out: leaf, then delta or bat, then less, and waiting for the float's final size
-- [ ] paths are passed as arguments, never through a shell
-- [ ] write tests with stub programs: each viewer present and missing, a line number, an empty diff, a binary file, and a name with spaces and quotes
-- [ ] run `make check` - must pass
+- [x] `raptorpack view <file> [line]` and `raptorpack diff <mode> …`, from `rex-sidecar/viewer` and `rex-sidecar/diff-view`, with what the design's "Viewer" leaves out: leaf, then delta or bat, then less, and waiting for the float's final size
+- [x] paths are passed as arguments, never through a shell
+- [x] write tests with stub programs: each viewer present and missing, a line number, an empty diff, a binary file, and a name with spaces and quotes
+- [x] run `make check` - must pass
 
 ### Task 7: Opening floats for plugins
 
