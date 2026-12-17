@@ -1,0 +1,4 @@
+{"type":"USER_INPUT","created_at":"1970-01-01T00:00:10Z","content":"<USER_REQUEST>ask me</USER_REQUEST>"}
+{"type":"PLANNER_RESPONSE","created_at":"1970-01-01T00:00:11Z","tool_calls":[{"name":"ask_question","args":{"questions":[{"question":"Tea or coffee?","options":["Tea","Coffee"]}]}}]}
+{"type":"GENERIC","status":"DONE","created_at":"1970-01-01T00:00:15Z","content":"A1: Tea"}
+{"type":"PLANNER_RESPONSE","created_at":"1970-01-01T00:00:20Z","content":"Tea it is."}

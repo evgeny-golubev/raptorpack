@@ -144,6 +144,9 @@ func (step agyStep) calls() []agyCall {
 }
 
 func (p agyParser) response(s *State, step agyStep) {
+	// agy goes on only after the answer to its question, which comes as a result.
+	clear(s.Waiting)
+	clear(s.Tools)
 	s.Requests++
 	if step.Model != "" {
 		s.Model = step.Model

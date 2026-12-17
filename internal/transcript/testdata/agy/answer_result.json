@@ -1,0 +1,7 @@
+{
+  "lua": "none: an answer that agy records as the tool's result, which 1.x misses",
+  "state": {
+    "waiting": {},
+    "tools": {}
+  }
+}
