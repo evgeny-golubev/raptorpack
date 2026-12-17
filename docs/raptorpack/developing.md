@@ -14,9 +14,9 @@ bin/raptorpack help
 ```
 
 The version is `2.0.0-dev` plus the commit. Uncommitted changes don't show in it.
-Hooks, panes, `sidecar` and `hook-test` refuse a daemon of another version, but two
-builds of the same commit look the same. So after every build, restart the daemon
-and open its panes again.
+Hooks, panes, `sidecar`, `settings`, `install-leaf` and `hook-test` refuse a daemon
+of another version, but two builds of the same commit look the same. So after every
+build, restart the daemon and open its panes again.
 
 `assets/` is embedded in the binary. After a change there, build again and run
 `setup --only <item>` again for the item that you changed.
@@ -42,8 +42,8 @@ For one package: `go test -race ./internal/daemon`.
 - Start a test with `testenv.Isolate(t)` when its package could reach Rex, the
   home folder or an agent. It gives the test an empty `HOME`, its own
   `RAPTORPACK_HOME` and a `PATH` with one empty folder, and clears the variables
-  of Rex and the agents.
-- Put stub programs into that folder.
+  of Rex, the agents and git.
+- Put stub programs into that folder. `testenv.Git(t)` puts the real git there.
 - Use `rextest.New(t)` as Rex. In a test `rex.Endpoint` refuses every socket
   outside the temporary folders.
 - `assets/rex/test.lua` replaces `rex` and everything that could start a program
@@ -59,6 +59,9 @@ want, write them again and read the diff before you commit:
 go test ./internal/session -update
 git diff internal/session/testdata
 ```
+
+Those of Changes are in `internal/plugins/changes/testdata/`, at 30, 40 and 80
+columns: `go test ./internal/plugins/changes -update`.
 
 For one test, add `-run '^TestName$'`. A file that no test uses any more stays, so
 delete it yourself.

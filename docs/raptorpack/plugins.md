@@ -179,6 +179,9 @@ started in a session of its own isn't reached.
 | A plugin has to take each message within 10 seconds | It is ended, as a crash. Do slow work in another thread |
 | 400 MB in 10 seconds. Each message counts as 100,000 bytes more, so that is about 4,000 short messages | It is ended, as a crash |
 | A tab has at most 5,000 rows | The rest is left out |
+| At most 256 keys, clicks and answers wait for a slow plugin | Later ones are lost, and a key does what it does on Session |
+| The text of an input has at most 10,000 bytes, also its `value` | The rest is cut |
+| A `notify` shows at most 4 rows | The rest is cut |
 
 **The log** is `~/.local/state/raptorpack/raptorpack.log`. Standard error, `log`
 messages and lines that raptorpack couldn't read go there, up to 500 bytes of each
@@ -527,6 +530,6 @@ for line in sys.stdin:
     draw()
 ```
 
-The diff comes from git, so it also has changes from before the last turn, and is
-empty once the agent has committed them. To show only the turn, save the file's
-`patch` as above, unless it has `cut`.
+The diff comes from git, so it also has changes from before the last turn. Once the
+agent has committed, that of a changed file is empty, but a new file always shows
+whole. To show only the turn, save the file's `patch` as above, unless it has `cut`.

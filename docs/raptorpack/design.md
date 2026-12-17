@@ -201,6 +201,10 @@ with Rex 1.0.2-preview.2:
   `rex-flow/core.lua` does.
 - A new connection with the old reconnect token got a new client ID and no
   attached sessions, so a reconnect always starts from `bootstrap`.
+- `session.focus_block` with `{session_id, block_id}` gives a pane the focus. The
+  daemon calls it when one of our floats closes (checked on 2026-12-17).
+- After a restart of Rex Server, floats come back as plain shells, as splits do, and
+  the daemon closes ours (checked on 2026-12-17).
 
 **Not checked live yet.** This comes from Rex's docs or is assumed, and the code
 and the fake server in `rextest` rely on it. For the first four, `make check-live`
@@ -224,9 +228,6 @@ prints what Rex does:
   takes one of those as its `anchor_id`.
 - `block.close` closes one pane, and also ends one that Rex keeps for an undo.
 - A pane whose client has lost its connection can be disowned and sized like ours.
-- `session.focus_block` with `{session_id, block_id}` gives a pane the focus, as 1.x
-  uses it. The daemon calls it when one of our floats closes.
-- After a restart of Rex Server, floats come back as plain shells, as splits do.
 
 Only `internal/rex` knows this protocol, since a Rex update may change it. If one
 breaks it, the same `rex.API` can be implemented over `rex api call` and
@@ -443,12 +444,14 @@ no room, a `…` takes the place of those before it.
 plugins, which can be turned on and off and moved. Each change is saved at once, and
 the daemon takes it over when it reads the file again. The screen reads the file every
 second and before each change. While `config.toml` is broken it shows the error and
-changes nothing. A plugin that can't be loaded can only be turned off.
+changes nothing. A plugin that can't be loaded can't be turned on.
 
 **Floats.** Files, diffs and the settings open in a float over the sidecar's tab, with one
-per tab: a new one replaces the one before. When it closes, the sidecar gets the focus
-back if its tab is still in front. They outlast their sidecar and the daemon. Only those
-in `ui.json` are closed, so the floats of 1.x stay.
+per tab: a new one replaces the one before. When it closes, the pane that it was opened
+for gets the focus back, if its tab is still in front. That is the sidecar, or for the
+palette and the commands the named pane. With only a session it is the pane that had the
+focus. Floats outlast their sidecar and the daemon. Only those in `ui.json` are closed,
+so the floats of 1.x stay.
 
 **Masking.** Credentials are shown as `•••` in commands and their descriptions and
 errors, tests, searches, URLs, permission checks and the questions in OPEN. Not
