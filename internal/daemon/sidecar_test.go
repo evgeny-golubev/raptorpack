@@ -31,6 +31,8 @@ type sidecarTrial struct {
 	p    paths.Paths
 	logs *syncBuffer
 	stop func()
+
+	programs map[string]bool // the panes whose program is connected to this daemon
 }
 
 func startSidecars(t *testing.T, s *rextest.Server, p paths.Paths) *sidecarTrial {
@@ -58,7 +60,8 @@ func startSidecars(t *testing.T, s *rextest.Server, p paths.Paths) *sidecarTrial
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { m.follow(ctx, client); close(done) }()
-	trial := &sidecarTrial{sidecars: side, t: t, rex: s, p: p, logs: logs}
+	trial := &sidecarTrial{sidecars: side, t: t, rex: s, p: p, logs: logs, programs: map[string]bool{}}
+	side.connected = func(block string) bool { return trial.programs[block] }
 	trial.stop = func() { cancel(); <-done; client.Close() }
 	t.Cleanup(trial.stop)
 	eventually(t, "the first picture", func() bool { return m.status().Rex.Connected })
@@ -615,23 +618,21 @@ func sidecarBlocks(t *testing.T, s *rextest.Server) (found []string) {
 }
 
 func TestSidecarWithoutAnAnswer(t *testing.T) {
-	for _, what := range []string{"disconnected", "too slow", "another program's", "without its agent"} {
+	for _, what := range []string{"disconnected", "too slow", "another daemon's", "without its agent"} {
 		t.Run(what, func(t *testing.T) {
 			s, p, _, tab, a, _ := sidecarTab1(t)
 			d := startSidecars(t, s, p)
 			d.look()
 			s.SetProcess(a, program(7, "claude", "/src"))
 			eventually(t, "the agent", func() bool { return len(d.model.status().Agents) == 1 })
-			notStarted := func() { s.SetProcess(sidecarBlocks(t, s)[0], rex.Process{}) }
 			if what == "too slow" {
 				d.opener.limit = 300 * time.Millisecond
 				release := make(chan struct{})
 				s.BeforeAnswer("session.new_split", func() { <-release })
 				d.update(testContext(t))
 				close(release)
-				notStarted()
 			} else {
-				s.BeforeAnswer("session.new_split", func() { notStarted(); s.DropConnections() })
+				s.BeforeAnswer("session.new_split", s.DropConnections)
 				d.update(testContext(t))
 				eventually(t, "the reconnect", func() bool {
 					return len(s.Calls("session.bootstrap")) == 2 && d.model.status().Rex.Connected
@@ -650,8 +651,11 @@ func TestSidecarWithoutAnAnswer(t *testing.T) {
 			if len(panes) != 1 {
 				t.Fatalf("panes %q", panes)
 			}
-			if what == "another program's" {
-				s.SetProcess(panes[0], program(9, "/usr/bin/lua", "/src"))
+			if what == "another daemon's" {
+				s.SetProcess(panes[0], program(9, d.opener.binary, "/src"))
+				d.look(a)
+				d.expectCalls("maybe ours", 1, 0)
+				sidecarGiveUp(d, tab)
 				d.look(a)
 				d.expectCalls("not ours", 2, 0)
 				if own := d.own(tab); own == "" || own == panes[0] {
@@ -662,12 +666,12 @@ func TestSidecarWithoutAnAnswer(t *testing.T) {
 			if what == "without its agent" {
 				sidecarShell(s, a)
 				d.look()
-				s.SetProcess(panes[0], program(9, d.opener.binary, "/src"))
+				d.programs[panes[0]] = true
 				d.look()
 				d.expectCalls("the agent left first", 1, 1)
 				return
 			}
-			s.SetProcess(panes[0], program(9, d.opener.binary, "/src"))
+			d.programs[panes[0]] = true
 			d.look(a)
 			d.expectCalls("found", 1, 0)
 			if d.own(tab) != panes[0] || d.ui.sidecarClosed(d.instance, tab) {
@@ -678,6 +682,65 @@ func TestSidecarWithoutAnAnswer(t *testing.T) {
 			d.look()
 			d.expectCalls("the agent left", 1, 1)
 		})
+	}
+}
+
+// sidecarGiveUp lets the time pass in which a lost sidecar may still appear.
+func sidecarGiveUp(d *sidecarTrial, tab string) {
+	lost := d.lost[tab]
+	lost.until = time.Now()
+	d.lost[tab] = lost
+}
+
+// sidecarLate loses the first request for a split on its way to Rex.
+type sidecarLate struct {
+	rex.API
+	lost bool
+}
+
+func (l *sidecarLate) Call(ctx context.Context, method string, payload, out any) (uint64, error) {
+	if method == "session.new_split" && !l.lost {
+		l.lost = true
+		return 0, context.DeadlineExceeded
+	}
+	return l.API.Call(ctx, method, payload, out)
+}
+
+func TestSidecarThatOpensLate(t *testing.T) {
+	s, p, _, tab, a, b := sidecarTab1(t)
+	d := startSidecars(t, s, p)
+	d.config("sidecar.auto_show = false\n")
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d.look(a)
+	d.opener.rex = &sidecarLate{API: d.opener.rex}
+	toggle := func() *wire.Error {
+		_, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: tab})
+		return failed
+	}
+	if toggle() == nil {
+		t.Fatal("no error without an answer")
+	}
+	if toggle() == nil {
+		t.Error("opened a second one while the first may still come")
+	}
+	d.expectCalls("at once", 0, 0)
+	sidecarGiveUp(d, tab)
+	if failed := toggle(); failed != nil {
+		t.Errorf("later: %v", failed)
+	}
+	d.expectCalls("later", 1, 0)
+
+	late := s.AddSplit(b)
+	s.LabelPane(late, "Sidecar: editor")
+	d.programs[late] = true
+	d.look(a)
+	if got := sidecarPanes(t, p); len(got) != 2 || got[late].Tab != tab {
+		t.Errorf("ui.json has %v", got)
+	}
+	sidecarShell(s, a)
+	d.look()
+	if got := sidecarBlocks(t, s); len(got) != 0 {
+		t.Errorf("left without an agent: %q", got)
 	}
 }
 
@@ -741,6 +804,20 @@ func TestChangedWidth(t *testing.T) {
 	}
 }
 
+func TestWidthChangedWhileOneOpens(t *testing.T) {
+	s, p, _, _, a, _ := sidecarTab1(t)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.opener.settle = 300 * time.Millisecond
+	d.look(a)
+	d.config("sidecar.width = 40\n")
+	d.look(a)
+	eventually(t, "both resizes", func() bool { return len(s.Calls("session.resize_pane")) == 2 })
+	if got := sidecarWindow(t, s, a).Layers[0].Layout.Split.Ratio; got != 0.6 {
+		t.Errorf("share %v", got)
+	}
+}
+
 func TestToggleBeforeRexIsThere(t *testing.T) {
 	p := isolate(t)
 	m := followModel()
@@ -796,6 +873,9 @@ func TestSidecarInTheDaemon(t *testing.T) {
 		t.Errorf("event %s %s", event.Name, event.Data)
 	}
 	event = result(t, "a snapshot", pane.Events())
+	for event.Name == wire.EventSessionHidden { // the model may not know the pane yet
+		event = result(t, "a snapshot", pane.Events())
+	}
 	var shown sessiontab.Snapshot
 	uiMust(t, json.Unmarshal(event.Data, &shown))
 	if event.Name != wire.EventSessionSnapshot || shown.Selected != a || shown.Tab != "editor" {
@@ -826,7 +906,9 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	if toggled.Shown || sidecarWindow(t, s, side).WindowID != "" {
 		t.Error("still shown")
 	}
-	uiMust(t, plain.Call(ctx, wire.MethodSidecarToggle, wire.SidecarToggle{Block: a}, &toggled))
+	leaving := dial(t, p.Socket(), "sidecar")
+	uiMust(t, leaving.Call(ctx, wire.MethodSidecarToggle, wire.SidecarToggle{Block: a}, &toggled))
+	leaving.Close()
 	if !toggled.Shown || len(ui()) != 1 {
 		t.Error("not shown again")
 	}
@@ -842,6 +924,21 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	eventually(t, "no sidecar", func() bool { return len(ui()) == 0 })
 	if n := len(sidecarWindows(t, s)[0].Layers[0].Blocks); n != 2 {
 		t.Errorf("%d panes in the tab", n)
+	}
+}
+
+func TestLostSidecarInTheDaemon(t *testing.T) {
+	s, p, _, _, a, _ := sidecarTab1(t)
+	t.Setenv("REX_SERVER", "unix://"+s.Socket)
+	s.SetProcess(a, program(os.Getpid(), "claude", "/src"))
+	s.BeforeAnswer("session.new_split", s.DropConnections)
+	start(t, p, "1", false)
+	eventually(t, "the sidecar", func() bool { return len(s.Calls("session.new_split")) == 1 })
+	side := sidecarBlocks(t, s)[0]
+	uiMust(t, hook(t, p.Socket(), side).Subscribe(testContext(t), wire.EventFolds))
+	eventually(t, "its record", func() bool { return len(sidecarPanes(t, p)) == 1 })
+	if _, ours := sidecarPanes(t, p)[side]; !ours {
+		t.Error("opened another one")
 	}
 }
 

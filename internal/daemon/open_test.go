@@ -54,7 +54,7 @@ func openTrial(t *testing.T) (*rextest.Server, *opener, openPane, *syncBuffer) {
 	uiMust(t, o.call(testContext(t), "session.attach", map[string]any{"session_id": session}, nil))
 	return s, o, openPane{
 		instance: "rex:1", session: session, tab: tab, label: "Sidecar: tab", folder: "/my src",
-		args: []string{"pane", "session"}, anchor: shell, beside: shell, share: 0.7,
+		args: []string{"pane", "session"}, anchor: shell, beside: shell, share: func() float64 { return 0.7 },
 	}, log
 }
 
@@ -124,7 +124,7 @@ func TestOpenSplit(t *testing.T) {
 
 func TestOpenFloat(t *testing.T) {
 	s, o, p, _ := openTrial(t)
-	p.anchor, p.beside, p.share = "", "", 0
+	p.anchor, p.beside, p.share = "", "", nil
 	p.label, p.focus, p.bounds = "View: a.md", true, [4]float64{0.1, 0.075, 0.8, 0.85}
 	block, err := o.open(testContext(t), p)
 	uiMust(t, err)
@@ -220,16 +220,17 @@ func TestShareOfANewSplit(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				api, log := &openShares{errs: c.errs}, &syncBuffer{}
+				split := openPane{share: func() float64 { return 0.7 }}
 				o := &opener{rex: api, log: slog.New(slog.NewTextHandler(log, nil)), settle: time.Second, limit: time.Second}
 				start := time.Now()
-				o.settleShare(t.Context(), openPane{}, "block:1")
+				o.settleShare(t.Context(), split, "block:1")
 				if len(api.at) != c.calls || api.at[0].Sub(start) != o.settle || (log.String() != "") != c.log {
 					t.Errorf("%d calls, log %s", len(api.at), log)
 				}
 
 				ctx, cancel := context.WithCancel(t.Context())
 				ended := false
-				go func() { o.settleShare(ctx, openPane{}, "block:1"); ended = true }()
+				go func() { o.settleShare(ctx, split, "block:1"); ended = true }()
 				synctest.Wait()
 				cancel()
 				synctest.Wait()

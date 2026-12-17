@@ -32,9 +32,9 @@ type openPane struct {
 	args     []string
 	focus    bool
 
-	anchor string  // a pane or a split
-	beside string  // the pane on the left whose share is set again
-	share  float64 // of what is on the left
+	anchor string         // a pane or a split
+	beside string         // the pane on the left whose share is set again
+	share  func() float64 // of what is on the left, by the settings as they are now
 
 	bounds [4]float64 // of a float: x, y, width and height, as parts of the tab
 }
@@ -70,7 +70,7 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 	if p.anchor != "" {
 		method = "session.new_split"
 		params["anchor_id"], params["direction"], params["side"] = p.anchor, "horizontal", "after"
-		params["ratio"] = p.share
+		params["ratio"] = p.share()
 	} else {
 		params["window_id"], params["bounds"] = p.tab, p.bounds
 	}
@@ -113,7 +113,7 @@ func (o *opener) settleShare(ctx context.Context, p openPane, block string) {
 			return
 		case <-time.After(o.settle << try):
 		}
-		err := o.resize(ctx, p.session, p.beside, block, p.share)
+		err := o.resize(ctx, p.session, p.beside, block, p.share())
 		if err == nil || ctx.Err() != nil {
 			return
 		}

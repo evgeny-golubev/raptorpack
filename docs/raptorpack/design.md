@@ -387,7 +387,7 @@ Session.
   setting on later opens nothing in a tab that has an agent.
 - It closes with the tab's last agent.
 - When Rex's answer to opening one is lost, the daemon takes over the new pane with
-  the same label that runs its own binary. Until it knows, it opens no second one.
+  the same label whose program connects to it. For 5 seconds it opens no second one.
 - One that the user closed, by hand or with the toggle, stays closed until the tab
   has no agent any more or the toggle opens it, also after a daemon restart. One
   whose program failed counts as closed by the user.

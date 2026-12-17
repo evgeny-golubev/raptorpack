@@ -22,6 +22,7 @@ const (
 	sidecarLabel = "Sidecar: "
 	sidecarEvery = 2 * time.Second // for changed settings, and an agent's pane that became a float
 	sidecarTries = 2               // to open one in a tab
+	sidecarWait  = 5 * time.Second // for one whose opening got no answer
 )
 
 // sidecars opens one Session pane in each tab with an agent, and closes it with
@@ -37,6 +38,8 @@ type sidecars struct {
 	home     string
 	every    time.Duration
 	woken    chan struct{}
+
+	connected func(block string) bool // a pane's program to this daemon
 
 	mu       sync.Mutex     // held for a whole update or toggle
 	instance string         // Rex's
@@ -61,6 +64,7 @@ type lostSidecar struct {
 	pane   openPane
 	width  int
 	before map[string]bool // the tab's panes
+	until  time.Time       // no other is opened before
 }
 
 type sidecarLayout struct {
@@ -86,6 +90,7 @@ func newSidecars(m *model, from *sources, current *settings, ui *uiState, home s
 // handle adds the sidecar's methods. ctx is the daemon's: what a toggle began
 // goes on when its client leaves.
 func (s *sidecars) handle(ctx context.Context, to *server) {
+	s.connected = to.paneConnected
 	to.handle(wire.MethodSidecarToggle, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.SidecarToggle
 		if json.Unmarshal(params, &p) != nil || p == (wire.SidecarToggle{}) {
@@ -278,51 +283,34 @@ func (s *sidecars) update(ctx context.Context) {
 }
 
 // findLost takes over the sidecars that Rex opened without our getting to know.
-// The tabs it returns have a new pane that may be one, so they get no other.
+// The tabs it returns may still get theirs, so they get no other. Only a pane's
+// connection tells whose it is, as 1.x and other daemons use the same label.
 func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[string]uiPane) (waiting map[string]bool) {
 	waiting = map[string]bool{}
 	for id, lost := range s.lost {
 		tab, found := l.tabs[id]
 		if !found && l.sessions[lost.pane.session] {
 			delete(s.lost, id)
+			continue
 		}
+		waiting[id] = time.Now().Before(lost.until)
 		for _, layer := range tab.window.Layers {
 			for _, b := range layer.Blocks {
 				if _, known := ours[b.BlockID]; known || lost.before[b.BlockID] || b.Label != lost.pane.label {
 					continue
 				}
-				mine, sure := s.runsOurs(ctx, tab.session, b.BlockID)
-				if !sure {
-					waiting[id] = true
-				}
-				if mine {
+				if s.connected(b.BlockID) {
 					s.log.Info("found the sidecar that got no answer", "pane", b.BlockID)
 					s.opener.own(ctx, lost.pane, b.BlockID)
 					ours[b.BlockID] = uiPane{Session: tab.session, Tab: id, Label: b.Label}
 					s.widths[b.BlockID], s.auto[b.BlockID] = lost.width, true
 					delete(s.lost, id)
+					delete(waiting, id)
 				}
 			}
 		}
 	}
 	return waiting
-}
-
-// runsOurs tells whether the pane runs this binary, as 1.x and other daemons open
-// panes with the same label. It isn't sure before the program has started.
-func (s *sidecars) runsOurs(ctx context.Context, session, block string) (mine, sure bool) {
-	limited, cancel := context.WithTimeout(ctx, s.opener.limit)
-	defer cancel()
-	var p rex.Process
-	_, err := s.opener.rex.Block(limited, session, block, "process", nil, &p)
-	if err != nil || p.Foreground == nil || filepath.Base(p.Foreground.Argv0) == "env" {
-		return false, false
-	}
-	real, _ := filepath.EvalSymlinks(s.opener.binary)
-	for _, path := range []string{p.Foreground.Argv0, p.Foreground.Path, p.Foreground.InvokedPath} {
-		mine = mine || path != "" && (path == s.opener.binary || path == real)
-	}
-	return mine, true
 }
 
 // resize follows a changed setting, and tries again what failed. Until a change a
@@ -404,16 +392,16 @@ func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width in
 	}
 	pane := openPane{
 		instance: s.instance, session: tab.session, tab: id, label: sidecarLabel + name, folder: root,
-		args: []string{"pane", "session"}, anchor: anchor, beside: beside.BlockID, share: sidecarShare(width),
+		args: []string{"pane", "session"}, anchor: anchor, beside: beside.BlockID,
+		share: func() float64 { return sidecarShare(int(s.settings.load().Sidecar.Width)) },
 	}
 	block, err = s.opener.open(ctx, pane)
 	switch {
 	case err == nil:
-		delete(s.lost, id)
 		s.widths[block] = width
 		s.setClosed(id, false)
 	case unanswered(err):
-		lost := lostSidecar{pane: pane, width: width, before: map[string]bool{}}
+		lost := lostSidecar{pane: pane, width: width, before: map[string]bool{}, until: time.Now().Add(sidecarWait)}
 		for _, layer := range tab.window.Layers {
 			for _, b := range layer.Blocks {
 				lost.before[b.BlockID] = true

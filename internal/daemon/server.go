@@ -82,6 +82,20 @@ func (s *server) subscribe(c *client, params json.RawMessage) *wire.Error {
 	return nil
 }
 
+// paneConnected tells whether a subscriber runs in this pane.
+func (s *server) paneConnected(block string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, clients := range s.subscribers {
+		for c := range clients {
+			if c.hello.Block == block {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *server) unsubscribe(c *client) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
