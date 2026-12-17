@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -30,8 +32,10 @@ type hubTrial struct {
 	api    *hubRex
 	socket string
 	end    func()
-	own    agent.State // what Codex's files say, under mu
-	front  rex.Process // what Rex says of a partner's pane
+	limit  time.Duration // of one call to Rex, for the next serve
+	own    agent.State   // what Codex's files say, under mu
+	saved  string        // the ID of its session, under mu
+	front  rex.Process   // what Rex says of a partner's pane
 }
 
 // hubFolder is where a partner works.
@@ -77,7 +81,14 @@ func (a hubAgents) Session(_ context.Context, p agent.Pane) (*agent.Session, err
 	if want := (agent.Pane{Identity: agent.Identity{Kind: agent.Codex, PID: 201, Started: 2010}, Folder: hubFolder, Title: "its title"}); p != want {
 		return nil, fmt.Errorf("asked for %+v", p)
 	}
-	return &agent.Session{State: a.d.own}, nil
+	return &agent.Session{State: a.d.own, ID: a.d.saved, Transcript: "/t.jsonl"}, nil
+}
+
+func (a hubAgents) ResumeArgv(s *agent.Session) []string {
+	if s.ID == "" {
+		return nil
+	}
+	return []string{"codex", "resume", s.ID}
 }
 
 // hubRex adds to the fake Rex what it doesn't know: minimized and moved panes, and long
@@ -192,6 +203,7 @@ func (d *hubTrial) serve() {
 	ctx, cancel := context.WithCancel(context.Background())
 	d.h = newHubs(ctx, d.talk, d.p, map[agent.Kind]agent.Adapter{agent.Codex: hubAgents{d: d}})
 	d.h.every, d.h.pause, d.h.opener.settle = 10*time.Millisecond, time.Millisecond, time.Millisecond
+	d.h.opener.limit = cmp.Or(d.limit, d.h.opener.limit)
 	eventually(d.t, "the connection", func() bool { return d.h.model.connection() != nil })
 	d.api = &hubRex{
 		API: d.h.model.connection(), hidden: map[string]bool{}, docked: map[string]map[string]any{},
@@ -647,33 +659,364 @@ func TestHubWithoutTheDaemon(t *testing.T) {
 	if got := d.performed(); !slices.Equal(got, []string{"client.tab.unread " + d.claude.block}) {
 		t.Errorf("Rex.app got %q", got)
 	}
+	if n := len(d.rex.Calls("session.new_layer")); n != 3 {
+		t.Errorf("the new daemon opened %d panes", n-3)
+	}
+}
+
+// restarts has Rex bring the panes back, those of the runs with only a shell. What happens
+// as it goes down is seen when it's back.
+func (d *hubTrial) restarts(down func()) {
+	d.t.Helper()
+	d.h.mu.Lock()
+	defer d.h.mu.Unlock()
+	before := d.h.model.status().Rex.InstanceID
+	for block := range d.h.ui.panes(before) {
+		if d.h.model.tab(block).id != "" {
+			d.rex.SetProcess(block, program(1, "-zsh", "/"))
+		}
+	}
+	if down != nil {
+		down()
+	}
+	d.rex.Restart()
+	eventually(d.t, "the restart", func() bool {
+		now := d.h.model.status().Rex
+		return now.Connected && now.InstanceID != before
+	})
+}
+
+// again waits until a partner runs in this Rex Server.
+func (d *hubTrial) again(id string) hub.Run {
+	d.t.Helper()
+	var run hub.Run
+	eventually(d.t, "the partner "+id, func() bool {
+		var err error
+		run, err = d.h.runs.Get(d.t.Context(), id)
+		uiMust(d.t, err)
+		return run.Status == hub.Running && run.Instance == d.h.model.status().Rex.InstanceID
+	})
+	return run
+}
+
+// opens are the command lines that a run was opened with so far, after some more looks.
+func (d *hubTrial) opens(id string) []string {
+	d.t.Helper()
+	time.Sleep(50 * time.Millisecond)
+	var all []string
+	for _, c := range d.rex.Calls("session.new_layer") {
+		var p struct {
+			Layout struct {
+				Block struct {
+					Options struct {
+						Command []string `json:"command"`
+					} `json:"options"`
+				} `json:"block"`
+			} `json:"layout"`
+		}
+		uiMust(d.t, json.Unmarshal(c.Payload, &p))
+		if line := p.Layout.Block.Options.Command[3]; strings.Contains(line, "'"+id+"'") {
+			_, rest, _ := strings.Cut(line, "'"+id+"' ")
+			all = append(all, rest)
+		}
+	}
+	return all
+}
+
+func (d *hubTrial) resumes(session string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.saved = session
+}
+
+func (d *hubTrial) wantResume(id, want string) {
+	d.t.Helper()
+	eventually(d.t, "the session "+want, func() bool {
+		run, err := d.h.runs.Get(d.t.Context(), id)
+		uiMust(d.t, err)
+		return run.Resume == want
+	})
 }
 
 func TestHubAfterARexRestart(t *testing.T) {
 	d := newHubTrial(t)
 	d.rex.AddApp()
-	killed := d.starts(wire.HubStart{Agent: "codex", Task: "x", Mode: "partner"})
-	stopped := d.starts(wire.HubStart{Agent: "pi", Task: "x", Mode: "partner"})
-	before := d.h.model.status().Rex
-	d.h.mu.Lock() // a look while the old server seems to run would take it for the user's doing
-	d.exits(stopped.ID, "stopped", 143)
-	d.rex.Restart() // the panes are back with the same IDs, but only with a shell
-	eventually(t, "the restart", func() bool { return d.h.model.status().Rex != before })
-	d.h.mu.Unlock()
-	d.wantStatus(killed.ID, "stopped rex")
-	if got := d.wantStatus(stopped.ID, "stopped rex"); got.Layer != "closed" || got.State != "" {
-		t.Errorf("the run is %+v", got)
+	partner := func(task string) wire.HubStarted {
+		return d.starts(wire.HubStart{Agent: "pi", Task: task, Mode: "partner", Model: "m", Args: "--x y"})
 	}
-	if got := d.names(); !strings.Contains(got, "codex-2 away") || !strings.Contains(got, "pi-2 away") {
-		t.Errorf("the partners' names: %s", got)
+	resumed := d.starts(wire.HubStart{Agent: "codex", Task: "Fix it", Mode: "partner", Model: "m", Args: "--x y"})
+	d.resumes("t1")
+	d.agentIn(resumed.BlockID, "idle")
+	d.wantResume(resumed.ID, `["codex","resume","t1"]`)
+	eventually(t, "the agent's name", func() bool { return strings.Contains(d.names(), "codex-2 here") })
+	request := d.ask(d.claude, 0, "codex-2")
+
+	fresh := partner("Look around")
+	closed := partner("closed before")
+	d.rex.ClosePane(closed.BlockID)
+	d.wantStatus(closed.ID, "stopped user")
+	eventually(t, "Rex stays", func() bool {
+		d.mu.Lock()
+		d.late += 5 * time.Second
+		d.mu.Unlock()
+		wake(d.h.woken)
+		return !strings.Contains(d.names(), "pi-3")
+	})
+	closing := partner("closed by the end of Rex")
+	d.rex.ClosePane(closing.BlockID)
+	d.wantStatus(closing.ID, "stopped user")
+	stopped := partner("stopped")
+	uiMust(t, d.asks(d.claude, wire.MethodHubStop, wire.HubStop{ID: stopped.ID}, nil))
+	done := partner("done")
+	interactive := d.starts(wire.HubStart{Agent: "pi", Task: "x", Mode: "interactive"})
+
+	closes := len(d.rex.Calls("block.close"))
+	d.restarts(func() {
+		d.exits(resumed.ID, "stopped", 129)
+		d.file(filepath.Join(d.p.Hub(), "."+resumed.ID+".exit.tmp"), "")
+		d.exits(done.ID, "done", 0)
+	})
+	howTo := func(name string) string {
+		return "'" + strings.ReplaceAll(hub.FirstPrompt("", name, "/bin/raptorpack"), "'", `'\''`) + "'"
 	}
-	if got := d.performed(); len(got) != 0 {
+	for _, c := range []struct {
+		run   wire.HubStarted
+		name  string
+		agent string
+	}{
+		{resumed, "codex-2", "'0' 'Hub: codex · Fix it' '--' 'codex' 'resume' 't1' '--x' 'y'"},
+		{fresh, "pi-2", "'0' 'Hub: pi · Look around' '--' 'pi' '--model' 'm' '--x' 'y' " + howTo("pi-2")},
+		{closing, "pi-4", "'0' 'Hub: pi · closed by the end of Rex' '--' 'pi' '--model' 'm' '--x' 'y' " + howTo("pi-4")},
+	} {
+		run := d.again(c.run.ID)
+		if run.Name != c.name || run.Block == c.run.BlockID || run.Ended != 0 || run.StoppedBy != "" || run.Error != "" || run.ExitCode != nil {
+			t.Errorf("%s is %+v", c.name, run)
+		}
+		if got, want := d.opens(run.ID), "'partner' '"+c.run.Folder+"' "+c.agent; len(got) != 2 || got[1] != want {
+			t.Errorf("%s was opened with\n%s\nwant last\n%s", c.name, strings.Join(got, "\n"), want)
+		}
+		if got := d.gets(run.ID); got.Layer != "minimized" || got.TabID != d.tab || got.Started != c.run.Started {
+			t.Errorf("%s is shown as %+v", c.name, got)
+		}
+		if !strings.Contains(d.names(), c.name+" away") {
+			t.Errorf("%s isn't waited for: %s", c.name, d.names())
+		}
+	}
+	for what, run := range map[string]wire.HubStarted{
+		"stopped user": closed, "stopped hub": stopped, "done": done, "stopped rex": interactive,
+	} {
+		d.wantStatus(run.ID, what)
+		if got := d.opens(run.ID); len(got) != 1 {
+			t.Errorf("%s was opened %d times", what, len(got))
+		}
+	}
+	if files, err := filepath.Glob(filepath.Join(d.p.Hub(), "*"+resumed.ID+".exit*")); err != nil || len(files) != 0 {
+		t.Errorf("the record before is still there: %q, %v", files, err)
+	}
+	if n := len(d.rex.Calls("block.close")); n != closes {
+		t.Errorf("closed %d panes", n-closes)
+	}
+
+	block := d.again(resumed.ID).Block
+	d.agentIn(block, "idle")
+	eventually(t, "its name again", func() bool {
+		m, err := d.threads.MemberIn(t.Context(), block)
+		uiMust(t, err)
+		return m.Name == "codex-2" && m.Role == threads.Partner
+	})
+	if got := d.lines(d.claude, request.Thread); !strings.HasPrefix(got, "agent claude-1 ask: why? [codex-2 pending]") {
+		t.Errorf("the request is gone: %s", got)
+	}
+	d.exits(resumed.ID, "failed", 3)
+	d.rex.ClosePane(block)
+	if got := d.wantStatus(resumed.ID, "failed"); *got.ExitCode != 3 {
+		t.Errorf("the end of the new attempt is %+v", got)
+	}
+}
+
+func TestHubSessionOfAPartner(t *testing.T) {
+	d := newHubTrial(t)
+	d.resumes("t1")
+	run := d.partner("idle")
+	d.wantResume(run.ID, `["codex","resume","t1"]`)
+	d.resumes("t2")
+	d.wantResume(run.ID, `["codex","resume","t2"]`)
+	d.resumes("") // now it's another pane's
+	d.wantResume(run.ID, "")
+}
+
+// Whatever becomes of the new pane, there is at most one in each Rex Server.
+func TestHubPartnerComesBackOnce(t *testing.T) {
+	t.Run("no answer", func(t *testing.T) {
+		d := newHubTrial(t)
+		run := d.partner("")
+		d.end()
+		d.limit = 200 * time.Millisecond
+		d.serve()
+		answer := make(chan struct{})
+		d.restarts(func() { d.rex.BeforeAnswer("session.new_layer", func() { <-answer }) })
+		eventually(t, "the second pane", func() bool { return len(d.opens(run.ID)) == 2 })
+		d.gets(run.ID) // waits until the daemon has given up
+		close(answer)
+		d.end()
+		d.serve()
+		if got := d.gets(run.ID); got.Status != "stopped" || !strings.Contains(got.Error, "look for its float") || got.Layer != "closed" {
+			t.Errorf("the run is %+v", got)
+		}
+		if n := len(d.opens(run.ID)); n != 2 {
+			t.Errorf("opened %d times", n)
+		}
+		if !strings.Contains(d.names(), "codex-2 away") {
+			t.Errorf("its name is gone: %s", d.names())
+		}
+		d.restarts(nil)
+		if again := d.again(run.ID); again.Error != "" || len(d.opens(run.ID)) != 3 {
+			t.Errorf("after the next restart: %+v", again)
+		}
+	})
+	t.Run("Rex restarts again", func(t *testing.T) {
+		d := newHubTrial(t)
+		run := d.partner("")
+		d.restarts(func() { d.rex.BeforeAnswer("session.new_layer", d.rex.Restart) })
+		eventually(t, "the third pane", func() bool { return len(d.opens(run.ID)) == 3 })
+		d.again(run.ID)
+		if n := len(d.opens(run.ID)); n != 3 {
+			t.Errorf("opened %d times", n)
+		}
+	})
+	t.Run("the daemon ends meanwhile", func(t *testing.T) {
+		d := newHubTrial(t)
+		run := d.partner("")
+		ended := make(chan struct{})
+		d.restarts(func() { d.rex.BeforeAnswer("session.new_layer", func() { d.end(); close(ended) }) })
+		result(t, "the daemon's end", ended)
+		d.stop()
+		d.start()
+		d.serve()
+		d.wantStatus(run.ID, "stopped rex")
+		if n := len(d.opens(run.ID)); n != 2 {
+			t.Errorf("opened %d times", n)
+		}
+	})
+	t.Run("the daemon was down", func(t *testing.T) {
+		d := newHubTrial(t)
+		run := d.partner("")
+		for range 2 {
+			d.end()
+			d.stop()
+			if len(d.opens(run.ID)) == 1 {
+				d.rex.Restart()
+			}
+			d.start()
+			d.serve()
+			d.again(run.ID)
+		}
+		if n := len(d.opens(run.ID)); n != 2 {
+			t.Errorf("opened %d times", n)
+		}
+	})
+	t.Run("refused", func(t *testing.T) {
+		d := newHubTrial(t)
+		run := d.partner("")
+		d.restarts(func() { d.rex.Refuse("session.new_layer", run.SessionID, rex.CodeConflict) })
+		if got := d.wantStatus(run.ID, "failed"); !strings.Contains(got.Error, "the test refuses") || len(d.opens(run.ID)) != 2 {
+			t.Errorf("opened %d times: %+v", len(d.opens(run.ID)), got)
+		}
+		if strings.Contains(d.names(), "codex-2") {
+			t.Errorf("still there: %s", d.names())
+		}
+	})
+}
+
+func TestHubPartnerWaitsForItsTab(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("")
+	d.restarts(func() { d.rex.RemoveSession(run.SessionID) })
+	eventually(t, "its end", func() bool {
+		saved, err := d.h.runs.Get(t.Context(), run.ID)
+		uiMust(t, err)
+		return saved.StoppedBy == hub.ByRex
+	})
+	if n := len(d.opens(run.ID)); n != 1 {
+		t.Errorf("opened %d times without its tab", n)
+	}
+	d.rex.Refuse("session.view", run.SessionID, rex.CodeConflict)
+	d.rex.ReopenSession(run.SessionID, "work")
+	tab, _ := d.rex.AddTab(run.SessionID, "api")
+	if n := len(d.opens(run.ID)); n != 1 {
+		t.Errorf("opened %d times while Rex doesn't show the tab", n)
+	}
+	d.rex.Refuse("session.view", run.SessionID, "")
+	if got := d.again(run.ID); got.Window != tab || got.Name != run.Name || len(d.opens(run.ID)) != 2 {
+		t.Errorf("the partner is %+v", got)
+	}
+}
+
+func TestHubDockedPartnerComesBack(t *testing.T) {
+	for _, gone := range []bool{false, true} { // the opener's pane
+		d := newHubTrial(t)
+		run := d.starts(wire.HubStart{Agent: "codex", Task: "x", Mode: "partner", Parent: d.codex.block})
+		uiMust(t, d.asks(d.claude, wire.MethodHubDock, wire.HubDock{ID: run.ID, Side: "left", Share: 30}, nil))
+		before, anchor := len(d.moves()), d.codex.block
+		d.restarts(func() {
+			if gone {
+				d.rex.ClosePane(d.codex.block)
+				anchor = d.claude.block
+			}
+		})
+		d.again(run.ID)
+		eventually(t, "its share", func() bool { return len(d.moves()) == before+4 })
+		got := d.gets(run.ID)
+		if got.Layer != "docked" || got.DockSide != "left" || got.DockShare != 30 {
+			t.Errorf("the run is %+v", got)
+		}
+		moves := d.moves()[before:]
+		if want := []string{
+			fmt.Sprintf(`move_block {"anchor_block_id":%q,"block_id":%q,"direction":"horizontal","ratio":0.3,"side":"before"}`, anchor, got.BlockID),
+			fmt.Sprintf(`resize_pane {"after_block_id":%q,"before_block_id":%q,"direction":"horizontal","ratio":0.3}`, anchor, got.BlockID),
+		}; !slices.Equal(moves[2:], want) || !strings.Contains(moves[0], `"minimized"`) || !strings.Contains(moves[1], `"normal"`) {
+			t.Errorf("Rex got\n%s", strings.Join(moves, "\n"))
+		}
+	}
+}
+
+func TestHubMovedPartnerComesBack(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("idle")
+	web := d.h.model.tab(d.other.block).id
+	d.rex.MovePane(run.BlockID, web)
+	eventually(t, "the other tab", func() bool { return d.gets(run.ID).TabID == web })
+	eventually(t, "its name there", func() bool {
+		saved, err := d.h.runs.Get(t.Context(), run.ID)
+		uiMust(t, err)
+		return saved.Window == web
+	})
+	d.restarts(nil)
+	if got := d.again(run.ID); got.Window != web || got.Name != "codex-2" {
+		t.Errorf("the partner is %+v", got)
+	}
+}
+
+// A run that ended before this daemon can mark its tab only once Rex is there.
+func TestHubWaitsForRex(t *testing.T) {
+	d := newHubTrial(t)
+	d.rex.AddApp()
+	run := d.starts(wire.HubStart{Agent: "codex", Task: "x"})
+	d.end()
+	d.stop()
+	d.exits(run.ID, "done", 0)
+	answer := make(chan struct{})
+	d.rex.BeforeAnswer("session.bootstrap", func() { <-answer })
+	d.start()
+	d.serve()
+	time.Sleep(50 * time.Millisecond)
+	if saved, err := d.h.runs.Get(t.Context(), run.ID); err != nil || saved.Status != hub.Running {
+		t.Errorf("ended without Rex: %+v, %v", saved, err)
+	}
+	close(answer)
+	d.wantStatus(run.ID, "done")
+	if got := d.performed(); !slices.Equal(got, []string{"client.tab.unread " + d.claude.block}) {
 		t.Errorf("Rex.app got %q", got)
-	}
-	var run wire.HubRun
-	uiMust(t, d.asks(d.claude, wire.MethodHubStop, wire.HubStop{ID: stopped.ID}, &run))
-	if run.StoppedBy != "hub" || strings.Contains(d.names(), "pi-2") || len(d.rex.Calls("block.close")) != 0 {
-		t.Errorf("stopped again: %+v, %s", run, d.names())
 	}
 }
 
@@ -808,19 +1151,25 @@ func (d *hubTrial) partner(state string) wire.HubStarted {
 	d.t.Helper()
 	run := d.starts(wire.HubStart{Agent: "codex", Task: "x", Mode: "partner"})
 	if state != "" {
-		d.mu.Lock()
-		d.hub = true
-		d.mu.Unlock()
-		d.rex.SetProcess(run.BlockID, d.front)
-		d.rex.SetTitle(run.BlockID, "its title")
-		d.rex.SetStatus(run.BlockID, rex.StatusRecord{State: state})
-		eventually(d.t, "the agent", func() bool {
-			return slices.ContainsFunc(d.h.model.status().Agents, func(a wire.AgentPane) bool {
-				return a.BlockID == run.BlockID && a.PID == 201 && a.Title == "its title"
-			})
-		})
+		d.agentIn(run.BlockID, state)
 	}
 	return run
+}
+
+// agentIn has Codex run in a run's pane.
+func (d *hubTrial) agentIn(block, state string) {
+	d.t.Helper()
+	d.mu.Lock()
+	d.hub = true
+	d.mu.Unlock()
+	d.rex.SetProcess(block, d.front)
+	d.rex.SetTitle(block, "its title")
+	d.rex.SetStatus(block, rex.StatusRecord{State: state})
+	eventually(d.t, "the agent", func() bool {
+		return slices.ContainsFunc(d.h.model.status().Agents, func(a wire.AgentPane) bool {
+			return a.BlockID == block && a.PID == 201 && a.Title == "its title"
+		})
+	})
 }
 
 func (d *hubTrial) says(state agent.State) {

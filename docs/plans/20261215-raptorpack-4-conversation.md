@@ -338,11 +338,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] remember how each partner resumes (`ResumeArgv`), and open it again after a Rex restart: same run, same name, minimized or docked, from `rex-flow/restore.lua`
-- [ ] how a run ended is stored with Rex's `instance_id` and the time the daemon last saw that server, as `R.wanted` uses them: Rex going down brings a partner back; `hub stop` and a pane the user closed don't; a daemon restart alone opens nothing
-- [ ] the leftover shell of a docked partner needs no closing of its own (`R.leftover`): the daemon closes every pane in `ui.json` that came back as an idle shell. The new attempt gets its own exit record
-- [ ] write tests with the restore cases in `rex-flow/test.lua`
-- [ ] run `make check` - must pass
+- [x] remember how each partner resumes (`ResumeArgv`), and open it again after a Rex restart: same run, same name, minimized or docked, from `rex-flow/restore.lua`
+- [x] how a run ended is stored with Rex's `instance_id` and the time the daemon last saw that server, as `R.wanted` uses them: Rex going down brings a partner back; `hub stop` and a pane the user closed don't; a daemon restart alone opens nothing
+- [x] the leftover shell of a docked partner needs no closing of its own (`R.leftover`): the daemon closes every pane in `ui.json` that came back as an idle shell. The new attempt gets its own exit record
+- [x] write tests with the restore cases in `rex-flow/test.lua`
+- [x] run `make check` - must pass
 
 ### Task 17: Hub agents in Session
 

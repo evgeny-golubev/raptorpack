@@ -109,13 +109,26 @@ func (h *hubs) run(ctx context.Context) {
 		return
 	}
 	defer h.model.watch(h.woken)()
+	// Without Rex nothing could mark the tab of a run that ended before this daemon.
+	select {
+	case <-ctx.Done():
+	case <-h.talk.first:
+	case <-time.After(h.talk.patience):
+	}
 	var cleaned time.Time
 	failure := ""
 	for ctx.Err() == nil {
+		news := h.talk.next() // also tells that the tabs are back after a restart of Rex
 		now := h.talk.now()
 		h.mu.Lock()
 		err := h.update()
+		if err == nil {
+			err = h.restore()
+		}
 		h.mu.Unlock()
+		if err == nil {
+			err = h.remember()
+		}
 		if err == nil && now.Sub(cleaned) >= cleanEvery {
 			if err = h.runs.Clean(ctx, now); err == nil {
 				cleaned = now
@@ -135,9 +148,32 @@ func (h *hubs) run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-h.woken:
+		case <-news:
 		case <-time.After(again):
 		}
 	}
+}
+
+// remember saves how the partners' agents resume, which is known only while they run.
+func (h *hubs) remember() error {
+	open, err := h.runs.Open(h.ctx)
+	now := h.model.status()
+	for _, run := range open {
+		if run.Mode != hub.Partner || run.Instance != now.Rex.InstanceID {
+			continue
+		}
+		for _, a := range now.Agents {
+			if a.BlockID != run.Block || a.Agent != string(run.Agent) {
+				continue
+			}
+			found := h.session(a)
+			if found == nil || found.ID != "" && found.Transcript == "" {
+				continue // without a message in it an agent can't resume it
+			}
+			err = cmp.Or(err, h.runs.SetResume(h.ctx, run.ID, h.adapters[run.Agent].ResumeArgv(found)))
+		}
+	}
+	return err
 }
 
 // update finds the runs that have ended. Hold mu, as for all that follow.
@@ -159,7 +195,63 @@ func (h *hubs) update() error {
 		failed = cmp.Or(failed, h.talk.update(h.ctx))
 		h.talk.tell()
 	}
-	return cmp.Or(err, failed)
+	return cmp.Or(err, failed, h.runs.Follow(h.ctx))
+}
+
+// restore opens the partners again that went down with Rex.
+func (h *hubs) restore() error {
+	server := h.model.status().Rex
+	if !server.Connected {
+		return nil
+	}
+	wanted, err := h.runs.Wanted(h.ctx, server.InstanceID)
+	for _, run := range wanted {
+		if failed := h.reopen(run, server); failed != nil {
+			err = errors.Join(err, fmt.Errorf("partner %s after a restart of Rex: %w", run.ID, failed))
+		}
+	}
+	return err
+}
+
+func (h *hubs) reopen(run hub.Run, server wire.RexStatus) error {
+	argv, err := run.ArgvAgain(h.talk.binary)
+	if err != nil {
+		return err
+	}
+	// A refused pane is final, so first see whether Rex is ready.
+	var view rex.View
+	if err := h.call("session.view", map[string]any{"session_id": run.Session}, &view); err != nil {
+		return err
+	}
+	// A pane saved for another Rex Server than the one it's in would be opened once more.
+	if h.model.status().Rex != server || !slices.ContainsFunc(view.Windows, func(w rex.Window) bool { return w.WindowID == run.Window }) {
+		return nil
+	}
+	if err := h.runs.Claim(h.ctx, run.ID, server.InstanceID, h.talk.now()); err != nil {
+		return err
+	}
+	e := hub.Exec{Dir: h.dir, ID: run.ID, Mode: run.Mode, Folder: run.Folder, Label: hub.Label(run.Agent, run.Task), Argv: argv}
+	run.Instance = server.InstanceID
+	run.Block, err = h.opener.open(h.ctx, h.pane(run, e))
+	if unanswered(err) {
+		return err
+	}
+	if failed := h.runs.Reopened(h.ctx, run.ID, run.Block); failed != nil {
+		if err == nil {
+			h.closeUnsaved(run)
+		}
+		return cmp.Or(err, failed)
+	}
+	if err != nil {
+		return h.notStarted(run, err)
+	}
+	if err := h.arrive(run); err != nil {
+		return err
+	}
+	if run.DockSide != "" {
+		_, err = h.dock(talker{}, "", wire.HubDock{ID: run.ID, Side: run.DockSide, Share: run.DockShare})
+	}
+	return err
 }
 
 // settle saves the end of a run, if it has ended.
@@ -348,10 +440,15 @@ func (h *hubs) start(who talker, pane string, p wire.HubStart) (any, error) {
 		return nil, err
 	}
 
+	// As in reopen: a partner saved for an earlier Rex Server would be opened once more.
+	if h.model.status().Rex != server {
+		return nil, errNoRex
+	}
 	now := h.talk.now().Unix()
 	run := hub.Run{
 		ID: hub.NewID(kind), Tab: tab.ID, Opener: opener.ID, OpenerBlock: parent, Agent: kind, Mode: mode, Task: p.Task,
 		Model: p.Model, Args: p.Args, Folder: folder, Instance: server.InstanceID, RexSeen: now, Started: now,
+		Session: session, Window: window,
 	}
 	var member threads.Member
 	if mode != hub.Oneshot {
@@ -376,10 +473,7 @@ func (h *hubs) start(who talker, pane string, p wire.HubStart) (any, error) {
 		return nil, err
 	}
 	defer func() { h.talk.tell(); wake(h.woken) }()
-	run.Block, err = h.opener.open(h.ctx, openPane{
-		instance: server.InstanceID, session: session, tab: window, label: e.Label, folder: folder,
-		args: e.Args(), shell: h.shell, bounds: hubBounds, minimized: true,
-	})
+	run.Block, err = h.opener.open(h.ctx, h.pane(run, e))
 	if unanswered(err) {
 		err = fmt.Errorf("%w. Rex gave no answer, so look for a float %q before you try again", err, e.Label)
 	}
@@ -387,9 +481,7 @@ func (h *hubs) start(who talker, pane string, p wire.HubStart) (any, error) {
 		return nil, h.notStarted(run, err)
 	}
 	if err := h.runs.SetPane(h.ctx, run.ID, run.Block); err != nil {
-		// Nothing could find the pane later.
-		_ = h.call("block.close", map[string]any{"session_id": session, "block_id": run.Block}, nil)
-		h.forget(run)
+		h.closeUnsaved(run)
 		return nil, h.notStarted(run, err)
 	}
 
@@ -404,6 +496,19 @@ func (h *hubs) start(who talker, pane string, p wire.HubStart) (any, error) {
 		return nil, err
 	}
 	return started, nil
+}
+
+func (h *hubs) pane(run hub.Run, e hub.Exec) openPane {
+	return openPane{
+		instance: run.Instance, session: run.Session, tab: run.Window, label: e.Label, folder: run.Folder,
+		args: e.Args(), shell: h.shell, bounds: hubBounds, minimized: true,
+	}
+}
+
+// closeUnsaved closes a new pane that isn't in the database, as nothing could find it later.
+func (h *hubs) closeUnsaved(run hub.Run) {
+	_ = h.call("block.close", map[string]any{"session_id": run.Session, "block_id": run.Block}, nil)
+	h.forget(run)
 }
 
 // notStarted ends a run whose pane didn't open.
@@ -429,14 +534,19 @@ func (h *hubs) join(who talker, tab threads.Tab, member threads.Member, run hub.
 		}
 		failed = err
 	}
-	err := h.talk.threads.SetPane(h.ctx, member.ID, run.Block)
+	return cmp.Or(failed, h.arrive(run))
+}
+
+// arrive gives a run's name to the agent in its new pane.
+func (h *hubs) arrive(run hub.Run) error {
+	err := h.talk.threads.SetPane(h.ctx, run.Member, run.Block)
 	// The last picture of Rex can have the agent already.
 	h.talk.updating.Lock()
 	h.talk.synced = nil
 	h.talk.updating.Unlock()
 	err = cmp.Or(err, h.talk.update(h.ctx))
 	h.talk.tell()
-	return cmp.Or(failed, err)
+	return err
 }
 
 // where finds the parent's tab, else the one that the session shows.
@@ -755,17 +865,33 @@ func (h *hubs) ready(run hub.Run, at hubPlace) error {
 // unknown until the model has found the agent.
 func (h *hubs) ownState(block string, id agent.Identity) agent.State {
 	for _, a := range h.model.status().Agents {
-		adapter := h.adapters[id.Kind]
-		if a.BlockID != block || adapter == nil || id != (agent.Identity{Kind: agent.Kind(a.Agent), PID: a.PID, Started: a.Started}) {
+		if a.BlockID != block || id != identity(a) {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(h.ctx, h.opener.limit)
-		defer cancel()
-		if found, err := adapter.Session(ctx, agent.Pane{Identity: id, Folder: a.Folder, Title: a.Title}); err == nil && found != nil {
+		if found := h.session(a); found != nil {
 			return found.State
 		}
 	}
 	return agent.Unknown
+}
+
+func identity(a wire.AgentPane) agent.Identity {
+	return agent.Identity{Kind: agent.Kind(a.Agent), PID: a.PID, Started: a.Started}
+}
+
+// session is nil when none is known, or its files can't be read.
+func (h *hubs) session(a wire.AgentPane) *agent.Session {
+	adapter := h.adapters[agent.Kind(a.Agent)]
+	if adapter == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(h.ctx, h.opener.limit)
+	defer cancel()
+	found, err := adapter.Session(ctx, agent.Pane{Identity: identity(a), Folder: a.Folder, Title: a.Title})
+	if err != nil {
+		return nil
+	}
+	return found
 }
 
 // noDoorbell fails while a request's line is in the pane without its Enter.
