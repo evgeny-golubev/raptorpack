@@ -125,12 +125,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3, Task 4
 
-- [ ] methods for everything in the design's "Conversation", with `thread` for going on in one
-- [ ] who speaks and in which tab, as "Who speaks" says: checked against the live panes, else `unknown`; only a raptorpack pane's own connection can be the user
-- [ ] waiting ends early when an agent is blocked, held or closed, and goes on after a daemon restart
-- [ ] other agents' text leaves through `internal/deliver/frame.go` only
-- [ ] write tests: several rounds in one thread, a nested ask after a restart, a cleared `$REX_BLOCK`, another pane's block, a plain shell, and a blocked agent during a wait
-- [ ] run `make check` - must pass
+- [x] methods for everything in the design's "Conversation", with `thread` for going on in one
+- [x] who speaks and in which tab, as "Who speaks" says: checked against the live panes, else `unknown`; only a raptorpack pane's own connection can be the user
+- [x] waiting ends early when an agent is blocked, held or closed, and goes on after a daemon restart
+- [x] other agents' text leaves through `internal/deliver/frame.go` only
+- [x] write tests: several rounds in one thread, a nested ask after a restart, a cleared `$REX_BLOCK`, another pane's block, a plain shell, and a blocked agent during a wait
+- [x] run `make check` - must pass
 
 ### Task 6: Conversation commands
 

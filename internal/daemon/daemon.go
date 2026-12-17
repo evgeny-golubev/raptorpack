@@ -84,10 +84,16 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	})
 
 	woken := make(chan struct{}, 1)
-	m := newModel(version, log, func() {
+	var m *model
+	var conversation *talk
+	m = newModel(version, log, func() {
 		s.publish(wire.EventStatus, nil)
 		wake(woken)
+		conversation.look(m.seen())
 	})
+	conversation = newTalk(ctx, p.Database(), m, ui, binary)
+	defer conversation.close()
+	conversation.handle(s)
 	plugins.floats = newFloats(ctx, m, binary, ui)
 	plugins.floats.handle(s, p.Home)
 	newInbox().handle(s, m.status)
@@ -103,6 +109,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		var following sync.WaitGroup
 		following.Go(func() { m.run(ctx, p.Home) })
 		following.Go(func() { sidecars.run(ctx) })
+		following.Go(func() { conversation.run(ctx) })
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)
