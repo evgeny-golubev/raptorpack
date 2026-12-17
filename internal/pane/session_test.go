@@ -910,7 +910,7 @@ func TestHubRunsThroughTheDaemon(t *testing.T) {
 	ends := func(run, how string) {
 		t.Helper()
 		must(t, os.MkdirAll(d.paths.Hub(), 0o700))
-		must(t, os.WriteFile(d.paths.HubExit(run), fmt.Appendf(nil, "%s %d\n", how, time.Now().Unix()), 0o600))
+		must(t, os.WriteFile(filepath.Join(d.paths.Hub(), run+".exit"), fmt.Appendf(nil, "%s %d\n", how, time.Now().Unix()), 0o600))
 	}
 
 	first := starts("review")

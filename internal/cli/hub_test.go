@@ -516,7 +516,7 @@ func TestHubRun(t *testing.T) {
 
 	waiting := claude.start("", "hub", "read", run.ID, "--wait", "60")
 	talkMust(t, os.MkdirAll(p.Hub(), 0o700), os.WriteFile(p.HubAnswer(run.ID), []byte("no races\n"), 0o600),
-		os.WriteFile(p.HubExit(run.ID), fmt.Appendf(nil, "done 0 %d\n", time.Now().Unix()), 0o600))
+		os.WriteFile(filepath.Join(p.Hub(), run.ID+".exit"), fmt.Appendf(nil, "done 0 %d\n", time.Now().Unix()), 0o600))
 	fake.ClosePane(run.BlockID)
 	(<-waiting).want(t, "the answer", 0, run.ID+" (oneshot, closed): done\n", "\n  no races\n")
 

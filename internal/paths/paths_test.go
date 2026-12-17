@@ -30,7 +30,6 @@ func checkPaths(t *testing.T, config, state string, moved bool) {
 		{"UI", p.UI(), state + "/ui.json"},
 		{"HubAnswer", p.HubAnswer("7"), state + "/hub/7.md"},
 		{"HubErr", p.HubErr("7"), state + "/hub/7.err"},
-		{"HubExit", p.HubExit("7"), state + "/hub/7.exit"},
 		{"Transcripts", p.Transcripts("cursor"), state + "/transcripts/cursor"},
 		{"PluginData", p.PluginData("tasks"), state + "/plugins/tasks"},
 		{"ClaudeStatusline", p.ClaudeStatusline(), home + "/.claude/state/statusline"},

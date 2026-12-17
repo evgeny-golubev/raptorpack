@@ -263,7 +263,7 @@ func (d *hubTrial) file(path, text string) {
 
 func (d *hubTrial) exits(id, status string, code int) {
 	d.t.Helper()
-	d.file(d.p.HubExit(id), fmt.Sprintf("%s %d %d\n", status, code, time.Now().Unix()))
+	d.file(filepath.Join(d.p.Hub(), id+".exit"), fmt.Sprintf("%s %d %d\n", status, code, time.Now().Unix()))
 }
 
 func (d *hubTrial) wantStatus(id, want string) wire.HubRun {
@@ -584,7 +584,7 @@ func TestHubEndDuringStart(t *testing.T) {
 			return
 		}
 		_ = os.MkdirAll(d.p.Hub(), 0o700)
-		_ = os.WriteFile(d.p.HubExit(open[0].ID), []byte("failed 2 5\n"), 0o600)
+		_ = os.WriteFile(filepath.Join(d.p.Hub(), open[0].ID+".exit"), []byte("failed 2 5\n"), 0o600)
 		for _, w := range sidecarWindows(t, d.rex) {
 			for _, l := range w.Layers {
 				if l.Kind == rex.LayerFloating {

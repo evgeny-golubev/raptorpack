@@ -484,7 +484,7 @@ func TestRunPurge(t *testing.T) {
 		filepath.Join(h.Transcripts("opencode"), "ses_1.jsonl"), filepath.Join(h.Transcripts("opencode"), ".ses_1.jsonl.1234.tmp"),
 		filepath.Join(h.Transcripts("cursor"), "ab-12.jsonl"),
 		h.Database(), h.Database() + "-wal", h.Database() + "-shm",
-		h.HubAnswer("pi-1"), h.HubErr("pi-1"), h.HubExit("pi-1"), filepath.Join(h.Hub(), ".pi-1.exit.tmp"),
+		h.HubAnswer("pi-1"), h.HubErr("pi-1"), filepath.Join(h.Hub(), "pi-1.exit"), filepath.Join(h.Hub(), ".pi-1.exit.tmp"),
 	} {
 		editPut(t, path, "", 0o600)
 	}
