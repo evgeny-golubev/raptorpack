@@ -48,11 +48,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] read and check `plugin.toml` as in the design: name (`a-z`, `0-9`, `-`), protocol 1, title, command, needs, actions with their arguments
-- [ ] a command path stays inside the plugin's folder or is a program on `PATH`
-- [ ] the built-in list: `changes`, started as `plugin-run changes` with the running binary's full path, never by name
-- [ ] write tests for each wrong field, a path with `..`, a link out of the folder, and a name that is already built in
-- [ ] run `make check` - must pass
+- [x] read and check `plugin.toml` as in the design: name (`a-z`, `0-9`, `-`), protocol 1, title, command, needs, actions with their arguments
+- [x] a command path stays inside the plugin's folder or is a program on `PATH`
+- [x] the built-in list: `changes`, started as `plugin-run changes` with the running binary's full path, never by name
+- [x] write tests for each wrong field, a path with `..`, a link out of the folder, and a name that is already built in
+- [x] run `make check` - must pass
 
 ### Task 2: Protocol messages
 

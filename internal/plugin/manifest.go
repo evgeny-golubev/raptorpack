@@ -1,0 +1,202 @@
+// Package plugin reads, starts and talks to the sidecar's plugins.
+package plugin
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/BurntSushi/toml"
+)
+
+const protocolVersion = 1
+
+// Manifest is a plugin.toml.
+type Manifest struct {
+	Name     string   `toml:"name"`
+	Version  string   `toml:"version"` // may be empty
+	Protocol int      `toml:"protocol"`
+	Title    string   `toml:"title"`
+	Command  []string `toml:"command"` // as written, see Plugin.Argv
+	Needs    []string `toml:"needs"`   // "agent", "repo" and "actions"
+	Actions  []Action `toml:"actions"`
+}
+
+type Action struct {
+	Name string   `toml:"name"`
+	Args []string `toml:"args"` // names only, the values are strings
+}
+
+type Plugin struct {
+	Manifest
+	Folder string // empty for a built-in plugin
+}
+
+// BuiltIn lists the plugins in our own binary, which is a full path.
+func BuiltIn(binary string) []Plugin {
+	return []Plugin{{Manifest: Manifest{
+		Name:     "changes",
+		Protocol: protocolVersion,
+		Title:    "Changes",
+		Command:  []string{binary, "plugin-run", "changes"},
+		Needs:    []string{"agent", "repo"},
+	}}}
+}
+
+// Load reads and checks the plugin in folder, a full path. The folder may have
+// another name than the plugin, as a copy that isn't installed yet does.
+func Load(folder string) (Plugin, error) {
+	path := filepath.Join(folder, "plugin.toml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Plugin{}, err
+	}
+	m, err := parse(string(data))
+	p := Plugin{Manifest: m, Folder: folder}
+	if err == nil {
+		_, err = p.Argv()
+	}
+	if err != nil {
+		return Plugin{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return p, nil
+}
+
+// Argv is the command with the full path of its program, as it is right now.
+func (p Plugin) Argv() ([]string, error) {
+	if p.Folder == "" {
+		return p.Command, nil
+	}
+	find := findOnPath
+	if strings.Contains(p.Command[0], "/") {
+		find = p.findInFolder
+	}
+	program, err := find(p.Command[0])
+	if err != nil {
+		return nil, fmt.Errorf("command: %w", err)
+	}
+	return append([]string{program}, p.Command[1:]...), nil
+}
+
+func findOnPath(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return "", fmt.Errorf(`%q isn't a program on PATH. One in the plugin's folder is written "./name"`, name)
+	}
+	return path, nil
+}
+
+func (p Plugin) findInFolder(name string) (string, error) {
+	outside := fmt.Errorf("%q must be inside the plugin's folder, or the name of a program on PATH", name)
+	if !filepath.IsLocal(name) {
+		return "", outside
+	}
+	path := filepath.Join(p.Folder, name)
+	target, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("%q isn't in the plugin's folder", name)
+	}
+	if err != nil {
+		return "", err
+	}
+	folder, err := filepath.EvalSymlinks(p.Folder)
+	if err != nil {
+		return "", err
+	}
+	if inside, err := filepath.Rel(folder, target); err != nil || !filepath.IsLocal(inside) {
+		return "", outside
+	}
+	if _, err := exec.LookPath(path); err != nil {
+		return "", fmt.Errorf("%q must be a program. Use chmod +x if it is one", name)
+	}
+	return path, nil
+}
+
+func parse(data string) (Manifest, error) {
+	var m Manifest
+	md, err := toml.Decode(data, &m)
+	if err != nil {
+		return Manifest{}, err
+	}
+	if unknown := md.Undecoded(); len(unknown) > 0 {
+		return Manifest{}, fmt.Errorf("unknown key %q", unknown[0])
+	}
+	for _, key := range []string{"name", "protocol", "title", "command"} {
+		if !md.IsDefined(key) {
+			return Manifest{}, fmt.Errorf("%s is missing", key)
+		}
+	}
+	return m, m.check()
+}
+
+var (
+	pluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	actionName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+)
+
+func (m Manifest) check() error {
+	if !pluginName.MatchString(m.Name) {
+		return fmt.Errorf("name may only have a-z, 0-9 and -, and start with a letter or digit, so %q is wrong", m.Name)
+	}
+	if slices.ContainsFunc(BuiltIn(""), func(p Plugin) bool { return p.Name == m.Name }) {
+		return fmt.Errorf("name %q belongs to a built-in plugin, choose another", m.Name)
+	}
+	if m.Protocol != protocolVersion {
+		return fmt.Errorf("protocol must be %d, not %d", protocolVersion, m.Protocol)
+	}
+	if strings.TrimSpace(m.Title) == "" {
+		return errors.New("title is empty")
+	}
+	if strings.ContainsFunc(m.Title, unicode.IsControl) {
+		return fmt.Errorf("title must not have control characters, as in %q", m.Title)
+	}
+	if strings.ContainsFunc(m.Version, unicode.IsControl) {
+		return fmt.Errorf("version must not have control characters, as in %q", m.Version)
+	}
+	if len(m.Command) == 0 || m.Command[0] == "" {
+		return errors.New("command must start with a program")
+	}
+	for _, need := range m.Needs {
+		if !slices.Contains([]string{"agent", "repo", "actions"}, need) {
+			return fmt.Errorf("needs may only have agent, repo and actions, not %q", need)
+		}
+	}
+	return m.checkActions()
+}
+
+func (m Manifest) checkActions() error {
+	needed := slices.Contains(m.Needs, "actions")
+	if needed && len(m.Actions) == 0 {
+		return errors.New(`needs has "actions", but there is no [[actions]]`)
+	}
+	if !needed && len(m.Actions) > 0 {
+		return errors.New(`needs must have "actions", since there are [[actions]]`)
+	}
+	names := make([]string, len(m.Actions))
+	for i, a := range m.Actions {
+		names[i] = a.Name
+		if err := checkNames(fmt.Sprintf("args of action %q", a.Name), a.Args); err != nil {
+			return err
+		}
+	}
+	return checkNames("names of actions", names)
+}
+
+func checkNames(what string, names []string) error {
+	for i, name := range names {
+		if !actionName.MatchString(name) {
+			return fmt.Errorf("%s may only have a-z, 0-9, _ and -, and start with a letter or digit, so %q is wrong", what, name)
+		}
+		if slices.Contains(names[:i], name) {
+			return fmt.Errorf("%s must differ, and %q is there twice", what, name)
+		}
+	}
+	return nil
+}
