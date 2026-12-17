@@ -281,6 +281,11 @@ func TestGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join("sub", "new"), "new\n", 0o600)
+	for name, target := range map[string]string{"to a folder": "sub", "to a file": "same"} {
+		if err := os.Symlink(target, name); err != nil {
+			t.Fatal(err)
+		}
+	}
 	outside := filepath.Join(t.TempDir(), "outside")
 	write(t, outside, "outside\n", 0o600)
 	if err := os.Remove("gone"); err != nil {
@@ -304,6 +309,8 @@ func TestGit(t *testing.T) {
 		{Diff{Mode: "unstaged", Path: "same"}, "\n  No differences.\n", ""},
 		{Diff{Mode: "untracked", Path: "new " + awkward}, "\n+new\n", "Can't"},
 		{Diff{Mode: "untracked", Path: filepath.Join(here, "sub", "new")}, "\n+++ b/sub/new\n", "Can't"},
+		{Diff{Mode: "untracked", Path: filepath.Join(here, "to a folder")}, "\n+++ b/to a folder\n@@ -0,0 +1 @@\n+sub\n", "Can't"},
+		{Diff{Mode: "untracked", Path: "to a file"}, "@@ -0,0 +1 @@\n+same\n", "Can't"},
 		{Diff{Mode: "untracked", Path: outside}, "+outside\n", "Can't"},
 		{Diff{Mode: "staged", Path: filepath.Join(here, "moved "+awkward)}, "\n+more\n", "+line"},
 		{Diff{Mode: "head", Path: "moved " + awkward}, "\nrename from old\n", "+line"},

@@ -221,6 +221,17 @@ func (d Diff) oldPath(ctx context.Context) string {
 	return ""
 }
 
+// folderLink is the patch of a new link that leads to a folder, or empty. git would
+// look for a file named null in there.
+func (d Diff) folderLink() string {
+	target, err := os.Readlink(d.Path)
+	if info, gone := os.Stat(d.Path); err != nil || gone != nil || !info.IsDir() {
+		return ""
+	}
+	return fmt.Sprintf("diff --git a/%[1]s b/%[1]s\nnew file mode 120000\n--- /dev/null\n+++ b/%[1]s\n"+
+		"@@ -0,0 +1 @@\n+%[2]s\n\\ No newline at end of file\n", ui.Clean(cmp.Or(d.fromHere(), d.Path)), ui.Clean(target))
+}
+
 func (d Diff) read(ctx context.Context) ([]byte, error) {
 	if d.Mode == "patch" {
 		text, err := os.ReadFile(d.Path)
@@ -228,6 +239,11 @@ func (d Diff) read(ctx context.Context) ([]byte, error) {
 			return nil, files.Briefly(d.Path, err)
 		}
 		return text, nil
+	}
+	if d.Mode == "untracked" {
+		if text := d.folderLink(); text != "" {
+			return []byte(text), nil
+		}
 	}
 	args := d.gitArgs()
 	text, err := exec.CommandContext(ctx, "git", args...).Output()
