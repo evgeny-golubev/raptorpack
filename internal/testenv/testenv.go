@@ -12,10 +12,11 @@ var cleared = []string{
 	"REX_", "XDG_",
 	"CLAUDE", "CODEX_", "PI_", "OPENCODE", "CURSOR_", "GEMINI_", "ANTIGRAVITY_", "AI_AGENT",
 	"OSC7577_TOKEN",
+	"GIT_", // a git hook sets some, which lead to the repository of this code
 }
 
 // Isolate gives the test an empty HOME, RAPTORPACK_HOME and PATH, and clears
-// the variables of Rex and the agents. PATH is one folder, for the test's stubs.
+// the variables of Rex, the agents and git. PATH is one folder, for the test's stubs.
 func Isolate(t *testing.T) {
 	t.Helper()
 	for _, entry := range os.Environ() {

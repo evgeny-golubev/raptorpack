@@ -13,9 +13,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
+
+// Else the tests would find the programs of this Mac, such as its agents.
+func init() { morePath = func(path, _ string) string { return path } }
 
 func pluginManifest(name, title string) string {
 	return fmt.Sprintf("name = %q\nversion = \"1.0\"\nprotocol = 1\ntitle = %q\ncommand = [\"./run\", \"--fast\"]\nneeds = [\"agent\", \"repo\"]\n", name, title)
@@ -184,6 +188,20 @@ func TestPluginEnableDisable(t *testing.T) {
 	pluginRun(t, 1, "", "config.toml", "remove", "notes")
 	s.wantSettings(t, broken)
 	s.wantInstalled(t, "notes")
+}
+
+func TestPluginProgramOutsideOfPATH(t *testing.T) {
+	old := morePath
+	t.Cleanup(func() { morePath = old })
+	morePath = daemon.Path
+	s := pluginTest(t)
+	const program = "raptorpack-test-program"
+	pluginWrite(t, filepath.Join(os.Getenv("HOME"), ".local", "bin", program), "", 0o755)
+	manifest := strings.Replace(pluginManifest("notes", "Notes"), "./run", program, 1)
+	pluginWrite(t, filepath.Join(s.Plugin("notes"), "plugin.toml"), manifest, 0o644)
+	// newPluginStore has made PATH longer for this one already.
+	t.Setenv("PATH", t.TempDir())
+	pluginRun(t, 0, "notes is on.\n", "", "enable", "notes")
 }
 
 func TestPluginRemove(t *testing.T) {
@@ -404,13 +422,6 @@ func TestPluginInstallGit(t *testing.T) {
 	pluginWrite(t, filepath.Join(template, "hooks", "post-checkout"), "#!/bin/sh\n: > '"+marker+"'\n", 0o755)
 	settings := filepath.Join(t.TempDir(), "gitconfig")
 	pluginWrite(t, settings, "[init]\n\ttemplateDir = "+template+"\n[core]\n\thooksPath = "+template+"/hooks\n[submodule]\n\trecurse = true\n", 0o644)
-	// Set in a git hook, where they would lead to the repository of this code.
-	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"} {
-		t.Setenv(name, "")
-		if err := os.Unsetenv(name); err != nil {
-			t.Fatal(err)
-		}
-	}
 	for name, value := range map[string]string{
 		"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.DevNull,
 		"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com",

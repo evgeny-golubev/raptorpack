@@ -66,13 +66,15 @@ func show(name string, stdin io.Reader, stdout, stderr io.Writer, run func(view.
 	return 0
 }
 
+var morePath = daemon.Path // replaced in tests
+
 // addPath finds the viewers, since Rex starts a float with a short PATH.
 func addPath() error {
 	p, err := paths.New()
 	if err != nil {
 		return err
 	}
-	return os.Setenv("PATH", daemon.Path(os.Getenv("PATH"), p.Home))
+	return os.Setenv("PATH", morePath(os.Getenv("PATH"), p.Home))
 }
 
 // callDaemon never starts the daemon, since the viewers work without it.
