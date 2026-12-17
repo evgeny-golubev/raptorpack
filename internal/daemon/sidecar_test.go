@@ -984,6 +984,11 @@ func TestChangedWidth(t *testing.T) {
 	eventually(t, "the first shares", func() bool { return resizes() == 2 })
 	ratio := func(pane string) float64 { return sidecarWindow(t, s, pane).Layers[0].Layout.Split.Ratio }
 
+	// The next daemon has no change of the tabs to read, which would fail here and
+	// stop it for 5 seconds, and no share that it still sets.
+	d.stop()
+	d = startSidecars(t, s, p)
+	d.look(a, c)
 	s.Refuse("session.view", session, rex.CodeConflict)
 	s.Refuse("session.resize_pane", other, rex.CodeConflict)
 	d.config("sidecar.width = 40\n")
