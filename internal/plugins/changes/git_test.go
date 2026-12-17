@@ -182,6 +182,27 @@ func TestReadStatus(t *testing.T) {
 	}
 }
 
+func TestRepositoryThatCameWithAClone(t *testing.T) {
+	inner := filepath.Join(repository(t), "docs", "inner")
+	mark := filepath.Join(t.TempDir(), "ran")
+	hook := filepath.Join(t.TempDir(), "hook")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\n: > '"+mark+"'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	do(t, "", "init", "-q", "--bare", inner)
+	for name, value := range map[string]string{"core.bare": "false", "core.worktree": inner, "core.fsmonitor": hook} {
+		do(t, "", "config", "--file", filepath.Join(inner, "config"), name, value)
+	}
+
+	got, err := readStatus(t.Context(), inner)
+	if err != nil || got.branch != "" {
+		t.Errorf("status %+v, %v", got, err)
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("a repository inside the project started a program")
+	}
+}
+
 func TestNoAnswer(t *testing.T) {
 	testenv.Isolate(t)
 	if _, err := readStatus(t.Context(), t.TempDir()); !errors.Is(err, exec.ErrNotFound) {
@@ -195,7 +216,7 @@ func TestNoAnswer(t *testing.T) {
 	}
 	stub(t, "git", `echo "$*"`)
 	out, err := git(t.Context(), t.TempDir(), "status")
-	if want := "--no-pager --no-optional-locks status\n"; out != want || err != nil {
+	if want := "-c safe.bareRepository=explicit --no-pager --no-optional-locks status\n"; out != want || err != nil {
 		t.Errorf("git runs with %q, %v", out, err)
 	}
 	stub(t, "git", "echo broken >&2; exit 3")

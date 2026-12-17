@@ -201,7 +201,7 @@ func TestDiffArguments(t *testing.T) {
 		if back, err := ParseDiff(args[1:]); err != nil || back != c.diff {
 			t.Errorf("%q gives %+v, %v", args, back, err)
 		}
-		const all = "--no-optional-locks|--literal-pathspecs|diff|--no-color|--no-ext-diff|"
+		const all = "-c|safe.bareRepository=explicit|--no-optional-locks|--literal-pathspecs|diff|--no-color|--no-ext-diff|"
 		if got := strings.Join(c.diff.gitArgs(), "|"); c.git != "" && got != all+c.git {
 			t.Errorf("%+v: git %s", c.diff, got)
 		}

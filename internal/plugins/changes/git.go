@@ -49,8 +49,11 @@ func run(ctx context.Context, limit time.Duration, folder, program string, args 
 	return string(out), nil
 }
 
+// git refuses a bare repository inside a project: a clone can bring one, and its
+// settings can name programs that git then starts.
 func git(ctx context.Context, folder string, args ...string) (string, error) {
-	return run(ctx, runLimit, folder, "git", append([]string{"--no-pager", "--no-optional-locks"}, args...)...)
+	safe := []string{"-c", "safe.bareRepository=explicit", "--no-pager", "--no-optional-locks"}
+	return run(ctx, runLimit, folder, "git", append(safe, args...)...)
 }
 
 // askGit is git for a question that it may answer with a failure, such as for a

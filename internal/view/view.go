@@ -162,7 +162,8 @@ func (d Diff) check() error {
 func (d Diff) gitArgs() []string {
 	// A name such as [id].tsx is no pattern, and the user's own diff program
 	// gives no patch.
-	args := []string{"--no-optional-locks", "--literal-pathspecs", "diff", "--no-color", "--no-ext-diff"}
+	// A bare repository that came with a clone could start programs of its own.
+	args := []string{"-c", "safe.bareRepository=explicit", "--no-optional-locks", "--literal-pathspecs", "diff", "--no-color", "--no-ext-diff"}
 	switch d.Mode {
 	case "staged":
 		args = append(args, "--cached")
