@@ -32,6 +32,18 @@ type Command struct {
 	ReadOnly bool
 }
 
+// noDaemon is for a Codex that stays open: without it its hooks run outside the pane, and
+// find no agent there.
+const noDaemon = "--no-daemon"
+
+// ResumeArgv is an adapter's command that resumes a session, for a run with these args.
+func ResumeArgv(kind agent.Kind, args string, argv []string) []string {
+	if kind != agent.Codex || len(argv) == 0 || slices.Contains(strings.Fields(args), noDaemon) {
+		return argv
+	}
+	return slices.Insert(argv, 2, noDaemon) // after "codex resume"
+}
+
 // Argv is the agent's command line. With stream its output is Claude's events,
 // since `claude -p` prints nothing else until it ends.
 func (c Command) Argv() (argv []string, stream bool, err error) {
@@ -77,9 +89,8 @@ func (c Command) Argv() (argv []string, stream bool, err error) {
 		modelOption = "-m"
 		if oneshot {
 			argv = append(argv, "exec")
-		} else if !slices.Contains(args, "--no-daemon") {
-			// Plain codex runs its hooks outside the pane, and they find no agent there.
-			argv = append(argv, "--no-daemon")
+		} else if !slices.Contains(args, noDaemon) {
+			argv = append(argv, noDaemon)
 		}
 		if len(args) > 0 {
 			beforeTask = []string{"--"}

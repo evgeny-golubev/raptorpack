@@ -47,12 +47,15 @@ type talk struct {
 	every     time.Duration
 	patience  time.Duration // for the first picture of Rex
 
-	floats     *floats                 // nil in some tests, as answerFile
+	floats     *floats // nil in some tests, as the next two
+	files      agentFiles
 	answerFile func(run string) string // where a Hub run saves its answer
 
 	store   *store.Store
 	threads *threads.Threads
 	broken  error // why there are none
+
+	typing sync.Map // see deliver.Parts
 
 	updating sync.Mutex
 	synced   *threads.Seen // what the database has
@@ -159,7 +162,7 @@ func (t *talk) deliver(ctx context.Context, texts *inbox, adapters map[agent.Kin
 	deliver.New(deliver.Parts{
 		Threads: t.threads, Inbox: texts, Status: t.model.status, Rex: t.model.connection,
 		Adapters: adapters, Processes: t.model.processes, Next: t.next, Tell: t.tell,
-		Delivered: t.delivered, Now: t.now, Log: t.log, Binary: t.binary,
+		Delivered: t.delivered, Typing: &t.typing, Now: t.now, Log: t.log, Binary: t.binary,
 	}).Run(ctx)
 }
 
@@ -555,8 +558,11 @@ func (t *talk) who(ctx context.Context, who talker, _ wire.TalkWho) (any, error)
 	if err != nil {
 		return nil, err
 	}
+	here := slices.DeleteFunc(slices.Clone(t.model.status().Agents), func(a wire.AgentPane) bool {
+		return !slices.ContainsFunc(members, func(m threads.Member) bool { return m.State == threads.Here && m.Block == a.BlockID })
+	})
 	states := map[string]string{}
-	for _, a := range t.model.status().Agents {
+	for _, a := range t.files.withStates(ctx, here) {
 		states[a.BlockID] = a.State
 	}
 	found := wire.TalkMembers{You: who.name, Tab: who.tab.Address, Members: []wire.TalkMember{}}

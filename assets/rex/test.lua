@@ -526,9 +526,10 @@ local ok, err = pcall(function()
 	hub_show(defined.hub_toggle, "")
 	hub(defined.hub_toggle, from, { id = "pi-1", open = true }, says({ id = "pi-1" }), "toggle --json --open -- pi-1")
 
-	local output = { id = "pi-1", agent = "pi", mode = "oneshot", status = "failed", layer_state = "closed", exit_code = 1, output = "no", cwd = "/a" }
+	local output = { id = "pi-1", agent = "pi", mode = "oneshot", status = "failed", layer_state = "closed", exit_code = 1, output = "no", cwd = "/a",
+		result_file = "/s/pi-1.md" }
 	local read = hub(defined.hub_read, from, { id = "pi-1" }, says(output, 3), "read --json -- pi-1")
-	equal(shown(read), "agent=pi exit_code=1 id=pi-1 layer_state=closed mode=oneshot output=no status=failed", "a failed run's answer")
+	equal(shown(read), "agent=pi exit_code=1 id=pi-1 layer_state=closed mode=oneshot output=no result_file=/s/pi-1.md status=failed", "a failed run's answer")
 	hub(defined.hub_read, from, { id = "pi-1", lines = 20.5 }, says(output), "read --json --lines 20 -- pi-1")
 
 	local function status_of(record)
@@ -537,6 +538,7 @@ local ok, err = pcall(function()
 	equal(status_of({ id = "pi-1", block_id = "b7", layer_state = "docked", dock_side = "left", dock_ratio = 30, agent_state = "blocked" }),
 		"agent_state=blocked block_id=b7 child_block_id=b7 dock_ratio=30 dock_side=left id=pi-1 layer_state=docked placement=docked",
 		"a docked run with the names of 1.x")
+	equal(status_of({ id = "pi-1", result_file = "/s/pi-1.md" }), "id=pi-1 result_file=/s/pi-1.md", "the file with a oneshot's answer")
 	equal(status_of({ stopped_by = "hub" }), "explicit_stop=true stopped_by=hub user_closed=true", "stopped with hub_stop")
 	equal(status_of({ stopped_by = "user" }), "stopped_by=user user_closed=true", "closed by the user")
 	equal(status_of({ stopped_by = "rex" }), "stopped_by=rex user_closed=false", "ended with Rex")

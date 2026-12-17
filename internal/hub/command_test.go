@@ -163,3 +163,20 @@ func TestFirstPrompt(t *testing.T) {
 		t.Errorf("a path that needs quotes: %q", got)
 	}
 }
+
+func TestResumeArgv(t *testing.T) {
+	for _, c := range []struct {
+		kind         agent.Kind
+		args         string
+		resume, want []string
+	}{
+		{agent.Codex, "", []string{"codex", "resume", "s"}, []string{"codex", "resume", "--no-daemon", "s"}},
+		{agent.Codex, "--search --no-daemon", []string{"codex", "resume", "s"}, []string{"codex", "resume", "s"}},
+		{agent.Codex, "", nil, nil},
+		{agent.Claude, "", []string{"claude", "--resume", "s"}, []string{"claude", "--resume", "s"}},
+	} {
+		if got := ResumeArgv(c.kind, c.args, c.resume); !slices.Equal(got, c.want) {
+			t.Errorf("%s with %q: %q, want %q", c.kind, c.args, got, c.want)
+		}
+	}
+}

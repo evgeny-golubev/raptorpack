@@ -371,7 +371,7 @@ local function define_hub(bin, v1_actions)
 		local argv = { bin, "hub", "read", "--json" }
 		add_option(argv, "--lines", whole(args.lines))
 		add_words(argv, args.id)
-		return fields(run_hub(argv), "id agent mode status layer_state exit_code output")
+		return fields(run_hub(argv), "id agent mode status layer_state exit_code output result_file")
 	end
 
 	local function status(ctx, args)

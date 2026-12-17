@@ -201,7 +201,7 @@ func (r *Runs) Unsettled(ctx context.Context, now time.Time) (bool, error) {
 func (r *Runs) Get(ctx context.Context, id string) (Run, error) {
 	found, err := r.load(ctx, `r.id = ?`, id)
 	if err == nil && len(found) == 0 {
-		err = fmt.Errorf("there is no Hub run %q", id)
+		err = fmt.Errorf("there is no Hub run %q. `raptorpack hub status` lists them", id)
 	}
 	if err != nil {
 		return Run{}, err
@@ -309,6 +309,15 @@ func (r *Runs) Clean(ctx context.Context, now time.Time) error {
 		failed = cmp.Or(failed, kept)
 	}
 	return failed
+}
+
+// AnswerFile has the whole answer of a oneshot that ended. It's empty when there is no such file.
+func (r *Runs) AnswerFile(run Run) string {
+	path := r.path(run.ID, ".md")
+	if _, err := os.Stat(path); err != nil || run.Mode != Oneshot || run.Status == Running {
+		return ""
+	}
+	return path
 }
 
 // Saved is a oneshot's answer, or why a run gave none. Both can grow for 2 seconds after

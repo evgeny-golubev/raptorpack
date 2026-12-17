@@ -49,9 +49,13 @@ type Parts struct {
 	Next      func() <-chan struct{} // closed at the next change of a request or an agent
 	Tell      func()                 // says that a request changed
 	Delivered func(ctx context.Context, request int64) error
-	Now       func() time.Time
-	Log       *slog.Logger
-	Binary    string // raptorpack's full path
+	// Typing has the panes, by block ID, where a text waits for its Enter or is just being
+	// typed. Who finds a pane there leaves it alone and doesn't wait, or two texts would
+	// become one message.
+	Typing *sync.Map
+	Now    func() time.Time
+	Log    *slog.Logger
+	Binary string // raptorpack's full path
 }
 
 // Delivery gets each pending request to its agent: through a hook where that route is

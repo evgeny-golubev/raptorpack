@@ -421,3 +421,21 @@ func TestScreen(t *testing.T) {
 		t.Error("a text without an end gives no error")
 	}
 }
+
+func TestAnswerFile(t *testing.T) {
+	d := newRunsTrial(t)
+	path := filepath.Join(d.dir, "pi-1.md")
+	want := func(what string, run Run, want string) {
+		t.Helper()
+		run.ID = "pi-1"
+		if got := d.AnswerFile(run); got != want {
+			t.Errorf("%s: %q, want %q", what, got, want)
+		}
+	}
+	want("without the file", Run{Mode: Oneshot, Status: Done}, "")
+	d.put("pi-1.md", "the answer")
+	want("done", Run{Mode: Oneshot, Status: Done}, path)
+	want("failed", Run{Mode: Oneshot, Status: Failed}, path)
+	want("running", Run{Mode: Oneshot, Status: Running}, "")
+	want("a partner", Run{Mode: Partner, Status: Done}, "")
+}

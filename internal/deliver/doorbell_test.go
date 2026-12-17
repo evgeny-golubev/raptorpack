@@ -335,3 +335,24 @@ func TestFullDisk(t *testing.T) {
 	d.want("Enter isn't sent twice", want)
 	d.wantState(second, threads.Delivered)
 }
+
+// As while a text of `hub send` waits for its Enter.
+func TestPaneWhereSomeoneTypes(t *testing.T) {
+	d := newTrial(t, agent.Codex, agent.Cursor)
+	d.ask("codex-1")
+	d.ask("cursor-1")
+	block := d.panes[0].block
+	d.Typing.Store(block, true)
+	d.looks()
+	before := "cursor-1 gets 2, cursor-1 gets enter"
+	d.want("only the other pane", before)
+
+	d.Typing.Delete(block)
+	kept := false
+	d.server.BeforeAnswer("input", func() { _, kept = d.Typing.Load(block) })
+	d.looks()
+	d.want("the pane is free", before+", "+rung)
+	if _, still := d.Typing.Load(block); !kept || still {
+		t.Errorf("kept for itself from the paste on: %v, and after Enter: %v", kept, still)
+	}
+}

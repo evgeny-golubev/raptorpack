@@ -86,7 +86,12 @@ func TestUIStateOfAnEarlierRexServer(t *testing.T) {
 		t.Errorf("another server's pane went: %v", got)
 	}
 
-	uiMust(t, u.addPane("rex:2", "block:2", uiPane{Tab: "tab:1"}))
+	for range 2 { // also once the new server has panes
+		if got := u.earlierPanes("rex:2"); len(got) != 1 || got["block:1"].Tab != "tab:1" {
+			t.Errorf("the earlier server's panes are %v", got)
+		}
+		uiMust(t, u.addPane("rex:2", "block:2", uiPane{Tab: "tab:1"}))
+	}
 	u = uiLoad(t, path)
 	if got := u.panes("rex:2"); len(got) != 1 || got["block:2"].Tab != "tab:1" {
 		t.Errorf("panes %v", got)

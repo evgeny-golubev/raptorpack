@@ -48,7 +48,7 @@ type hubs struct {
 	pause  time.Duration // before Enter, which Cursor drops right after a paste
 	woken  chan struct{}
 
-	adapters map[agent.Kind]agent.Adapter
+	adapters agentFiles
 
 	mu sync.Mutex // held for a whole call or look, so also from a paste to its Enter
 }
@@ -170,7 +170,7 @@ func (h *hubs) remember() error {
 			if found == nil || found.ID != "" && found.Transcript == "" {
 				continue // without a message in it an agent can't resume it
 			}
-			err = cmp.Or(err, h.runs.SetResume(h.ctx, run.ID, h.adapters[run.Agent].ResumeArgv(found)))
+			err = cmp.Or(err, h.runs.SetResume(h.ctx, run.ID, hub.ResumeArgv(run.Agent, run.Args, h.adapters[run.Agent].ResumeArgv(found))))
 		}
 	}
 	return err
@@ -632,11 +632,43 @@ func (h *hubs) now(id string) (hub.Run, hubPlace, error) {
 }
 
 func (h *hubs) wire(run hub.Run, at hubPlace, unknown error) wire.HubRun {
+	shown := []wire.HubRun{h.reported(run, at, unknown)}
+	h.addOwnStates(shown)
+	return shown[0]
+}
+
+// addOwnStates has all runs read at once, since they share one time limit.
+func (h *hubs) addOwnStates(runs []wire.HubRun) {
+	var panes []wire.AgentPane
+	var of []*wire.HubRun
+	agents := h.model.status().Agents
+	for i := range runs {
+		run := &runs[i]
+		if run.LayerID == "" || run.State != "" {
+			continue
+		}
+		for _, a := range agents {
+			if a.BlockID == run.BlockID && a.Agent == run.Agent {
+				a.State = rex.PaneUnknown // as Rex has just said
+				panes, of = append(panes, a), append(of, run)
+			}
+		}
+	}
+	for i, a := range h.adapters.withStates(h.ctx, panes) {
+		if a.State != rex.PaneUnknown {
+			of[i].State = a.State
+		}
+	}
+}
+
+// reported is a run with what Rex says of its pane.
+func (h *hubs) reported(run hub.Run, at hubPlace, unknown error) wire.HubRun {
 	shown := wire.HubRun{
 		ID: run.ID, Agent: string(run.Agent), Mode: string(run.Mode), Task: run.Task, Model: run.Model, Args: run.Args,
 		Folder: run.Folder, Name: run.Name, SessionID: run.Session, TabID: run.Window, Parent: run.OpenerBlock,
 		BlockID: run.Block, Status: string(run.Status), StoppedBy: run.StoppedBy, Error: run.Error, ExitCode: run.ExitCode,
-		Started: run.Started, Finished: run.Ended, DockSide: run.DockSide, DockShare: run.DockShare,
+		Started: run.Started, Finished: run.Ended, ResultFile: h.runs.AnswerFile(run),
+		DockSide: run.DockSide, DockShare: run.DockShare,
 	}
 	if unknown != nil {
 		return shown
@@ -648,8 +680,9 @@ func (h *hubs) wire(run hub.Run, at hubPlace, unknown error) wire.HubRun {
 	shown.SessionID, shown.TabID, shown.LayerID = at.session, at.tab.WindowID, at.layer.LayerID
 	var reported rex.ProgramStatus
 	if h.block(run, at, "program_status", nil, &reported) == nil {
-		state := rex.PaneState(reported.Records)
-		shown.State, shown.Kind, shown.Msg = state.State, state.Kind, state.Msg
+		if state := rex.PaneState(reported.Records); state.State != rex.PaneUnknown {
+			shown.State, shown.Kind, shown.Msg = state.State, state.Kind, state.Msg
+		}
 	}
 	return shown
 }
@@ -669,8 +702,9 @@ func (h *hubs) status(who talker, pane string, p wire.HubStatus) (any, error) {
 			run.Task = string(task[:hubShownTask-1]) + "…"
 		}
 		at, unknown := find(run)
-		all.Runs = append(all.Runs, h.wire(run, at, unknown))
+		all.Runs = append(all.Runs, h.reported(run, at, unknown))
 	}
+	h.addOwnStates(all.Runs)
 	return all, nil
 }
 
@@ -803,7 +837,11 @@ func (h *hubs) send(_ talker, _ string, p wire.HubSend) (any, error) {
 	case run.Mode == hub.Oneshot:
 		return nil, errors.New("a oneshot takes no messages: start an interactive agent or a partner for that")
 	}
-	defer h.talk.tell() // looking for a doorbell can let requests expire
+	defer h.talk.tell() // looking for a doorbell can let requests expire, and one can have waited for this
+	if _, busy := h.talk.typing.LoadOrStore(run.Block, true); busy {
+		return nil, fmt.Errorf("nothing was typed: %w", errDoorbell)
+	}
+	defer h.talk.typing.Delete(run.Block)
 	if err := cmp.Or(h.ready(run, at), h.noDoorbell(run)); err != nil {
 		return nil, fmt.Errorf("nothing was typed: %w", err)
 	}
@@ -881,24 +919,18 @@ func identity(a wire.AgentPane) agent.Identity {
 
 // session is nil when none is known, or its files can't be read.
 func (h *hubs) session(a wire.AgentPane) *agent.Session {
-	adapter := h.adapters[agent.Kind(a.Agent)]
-	if adapter == nil {
-		return nil
-	}
 	ctx, cancel := context.WithTimeout(h.ctx, h.opener.limit)
 	defer cancel()
-	found, err := adapter.Session(ctx, agent.Pane{Identity: identity(a), Folder: a.Folder, Title: a.Title})
-	if err != nil {
-		return nil
-	}
-	return found
+	return h.adapters.session(ctx, a)
 }
+
+var errDoorbell = errors.New("a request from the conversation is just being typed there, so try again")
 
 // noDoorbell fails while a request's line is in the pane without its Enter.
 func (h *hubs) noDoorbell(run hub.Run) error {
 	waiting, err := h.talk.threads.Waiting(h.ctx, h.talk.now())
 	if slices.ContainsFunc(waiting, func(w threads.Waiting) bool { return w.Pasted != 0 && w.To.Block == run.Block }) {
-		return errors.New("a request from the conversation is just being typed there, so try again")
+		return errDoorbell
 	}
 	return err
 }

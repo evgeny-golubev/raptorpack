@@ -364,7 +364,7 @@ func TestHubStart(t *testing.T) {
 			want := wire.HubRun{
 				ID: run.ID, Agent: strings.ToLower(c.p.Agent), Mode: c.mode, Task: c.p.Task, Model: c.p.Model, Args: c.p.Args, Folder: folder,
 				Name: c.name, SessionID: run.SessionID, TabID: d.tab, Parent: d.claude.block, BlockID: run.BlockID, LayerID: run.LayerID,
-				Layer: "minimized", Status: "running", Started: run.Started, State: "unknown",
+				Layer: "minimized", Status: "running", Started: run.Started,
 			}
 			if run.HubRun != want || run.Note != "" || run.BlockID == "" || run.LayerID == "" || time.Since(time.Unix(run.Started, 0)) > time.Minute {
 				t.Errorf("the run is\n%+v\nwant\n%+v", run, want)
@@ -532,6 +532,9 @@ func TestHubEnds(t *testing.T) {
 			got := d.wantStatus(run.ID, c.status)
 			if *got.ExitCode != c.code || got.Finished == 0 || got.Layer != "closed" || got.State != "" {
 				t.Errorf("the run is %+v", got)
+			}
+			if got.ResultFile != d.p.HubAnswer(run.ID) {
+				t.Errorf("the whole answer is in %q", got.ResultFile)
 			}
 			if out := d.output(run.ID); out != "the answer" {
 				t.Errorf("the output is %q", out)
@@ -747,7 +750,7 @@ func TestHubAfterARexRestart(t *testing.T) {
 	resumed := d.starts(wire.HubStart{Agent: "codex", Task: "Fix it", Mode: "partner", Model: "m", Args: "--x y"})
 	d.resumes("t1")
 	d.agentIn(resumed.BlockID, "idle")
-	d.wantResume(resumed.ID, `["codex","resume","t1"]`)
+	d.wantResume(resumed.ID, `["codex","resume","--no-daemon","t1"]`)
 	eventually(t, "the agent's name", func() bool { return strings.Contains(d.names(), "codex-2 here") })
 	request := d.ask(d.claude, 0, "codex-2")
 
@@ -784,7 +787,7 @@ func TestHubAfterARexRestart(t *testing.T) {
 		name  string
 		agent string
 	}{
-		{resumed, "codex-2", "'0' 'Hub: codex · Fix it' '--' 'codex' 'resume' 't1' '--x' 'y'"},
+		{resumed, "codex-2", "'0' 'Hub: codex · Fix it' '--' 'codex' 'resume' '--no-daemon' 't1' '--x' 'y'"},
 		{fresh, "pi-2", "'0' 'Hub: pi · Look around' '--' 'pi' '--model' 'm' '--x' 'y' " + howTo("pi-2")},
 		{closing, "pi-4", "'0' 'Hub: pi · closed by the end of Rex' '--' 'pi' '--model' 'm' '--x' 'y' " + howTo("pi-4")},
 	} {
@@ -838,9 +841,9 @@ func TestHubSessionOfAPartner(t *testing.T) {
 	d := newHubTrial(t)
 	d.resumes("t1")
 	run := d.partner("idle")
-	d.wantResume(run.ID, `["codex","resume","t1"]`)
+	d.wantResume(run.ID, `["codex","resume","--no-daemon","t1"]`)
 	d.resumes("t2")
-	d.wantResume(run.ID, `["codex","resume","t2"]`)
+	d.wantResume(run.ID, `["codex","resume","--no-daemon","t2"]`)
 	d.resumes("") // now it's another pane's
 	d.wantResume(run.ID, "")
 }
@@ -1365,6 +1368,67 @@ func TestHubSendBesideADoorbell(t *testing.T) {
 		t.Fatal(err)
 	}
 	uiMust(t, d.asks(d.claude, wire.MethodHubSend, send, nil))
+}
+
+// The pane's focus keeps the request away until the message is in the pane.
+func TestHubSendAndADoorbellAtOnce(t *testing.T) {
+	d := newHubTrial(t)
+	d.h.pause = time.Second
+	run := d.partner("idle")
+	d.rex.Focus(run.BlockID)
+	eventually(t, "the focus", func() bool {
+		return slices.ContainsFunc(d.model.status().Agents, func(a wire.AgentPane) bool { return a.BlockID == run.BlockID && a.Focused })
+	})
+	eventually(t, "the agent's name", func() bool { return strings.HasSuffix(d.names(), "codex-2 here") })
+	request := d.ask(d.claude, 0, "codex-2").Requests[0].ID
+	ctx, stop := context.WithCancel(t.Context())
+	var delivering sync.WaitGroup
+	delivering.Go(func() { d.deliver(ctx, newInbox(), nil) })
+	defer delivering.Wait()
+	defer stop()
+
+	d.rex.BeforeAnswer("input", func() { d.rex.Focus(d.shell.block) })
+	uiMust(t, d.asks(d.claude, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "x"}, nil))
+	eventually(t, "the request", func() bool { return len(d.typed(run.BlockID)) == 4 })
+	got := d.typed(run.BlockID)
+	if !slices.Equal(got[:2], []string{"x", "enter"}) || !strings.Contains(got[2], fmt.Sprintf("--request %d", request)) || got[3] != "enter" {
+		t.Errorf("typed %q", got)
+	}
+}
+
+func TestHubSendWhileTheDoorbellRings(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("idle")
+	send := wire.HubSend{ID: run.ID, Message: "x"}
+	d.typing.Store(run.BlockID, true)
+	wantRefused(t, "before it's saved", d.asks(d.claude, wire.MethodHubSend, send, nil), wire.CodeFailed, "nothing was typed: a request from the conversation is just being typed")
+	if got := d.typed(run.BlockID); len(got) != 0 {
+		t.Errorf("typed %q", got)
+	}
+	d.typing.Delete(run.BlockID)
+	uiMust(t, d.asks(d.claude, wire.MethodHubSend, send, nil), d.asks(d.claude, wire.MethodHubSend, send, nil))
+}
+
+// Rex doesn't know the state of some agents.
+func TestHubStateFromTheAgentsFiles(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("working")
+	d.says(agent.Idle)
+	if got := d.gets(run.ID); got.State != "working" {
+		t.Errorf("Rex knows it, and it's %q", got.State)
+	}
+	d.rex.SetStatus(run.BlockID)
+	for own, want := range map[agent.State]string{agent.Idle: "idle", agent.Blocked: "blocked", agent.Unknown: ""} {
+		d.says(own)
+		if got := d.gets(run.ID); got.State != want {
+			t.Errorf("%q gives %q", own, got.State)
+		}
+		var all wire.HubRuns
+		uiMust(t, d.asks(d.claude, wire.MethodHubStatus, nil, &all))
+		if len(all.Runs) != 1 || all.Runs[0].State != want {
+			t.Errorf("%q gives in the list %+v", own, all.Runs)
+		}
+	}
 }
 
 func TestHubSendRefuses(t *testing.T) {

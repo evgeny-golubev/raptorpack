@@ -20,6 +20,7 @@ import (
 // they never go into a log or an error.
 type inbox struct {
 	limit time.Duration // of a claim that isn't confirmed
+	files agentFiles    // for the status. Nil in some tests
 
 	mu    sync.Mutex
 	boxes map[process]*box
@@ -54,8 +55,16 @@ func newInbox() *inbox {
 // handle adds the methods for hooks, and the status with their last calls. delivered
 // saves that an agent has its request.
 func (in *inbox) handle(s *server, status func() wire.Status, delivered func(context.Context, int64) error) {
-	s.handle(wire.MethodStatus, func(context.Context, wire.Hello, json.RawMessage) (any, *wire.Error) {
-		return in.withHooks(status()), nil
+	s.handle(wire.MethodStatus, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.StatusAsk
+		if len(params) > 0 && json.Unmarshal(params, &p) != nil {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "own_states must be true or false"}
+		}
+		now := in.withHooks(status())
+		if p.OwnStates {
+			now.Agents = in.files.withStates(ctx, now.Agents)
+		}
+		return now, nil
 	})
 	s.handle(wire.MethodHookClaim, func(_ context.Context, hello wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		who, event, failed := hookCall(hello, params)

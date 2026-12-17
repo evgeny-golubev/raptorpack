@@ -22,8 +22,9 @@ import (
 type uiState struct {
 	path string
 
-	mu   sync.Mutex
-	data uiData
+	mu      sync.Mutex
+	data    uiData
+	earlier map[string]uiPane // Panes of the Rex server before, once data belongs to this one
 }
 
 type uiData struct {
@@ -74,7 +75,7 @@ func (u *uiState) earlierPanes(instance string) map[string]uiPane {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.data.Instance == instance {
-		return nil
+		return maps.Clone(u.earlier)
 	}
 	return maps.Clone(u.data.Panes)
 }
@@ -180,6 +181,7 @@ func (u *uiState) handleLeaf(to *server) {
 
 func (u *uiState) follow(instance string) {
 	if u.data.Instance != instance {
+		u.earlier = u.data.Panes
 		u.data.Instance, u.data.Panes, u.data.Closed, u.data.LeafAsked = instance, nil, nil, nil
 	}
 }

@@ -137,7 +137,7 @@ func (d *trial) start() {
 	told := make(chan struct{})
 	all := threads.New(d.store)
 	d.Delivery = New(Parts{
-		Threads: all, Inbox: d.hooks, Adapters: adapters, Binary: "/bin/raptorpack",
+		Threads: all, Inbox: d.hooks, Adapters: adapters, Binary: "/bin/raptorpack", Typing: &sync.Map{},
 		Status: func() wire.Status { return d.status }, Rex: func() rex.API { return d.client },
 		Processes: func(_ context.Context, pid int) (map[int]agent.Process, error) { return maps.Clone(d.running), nil },
 		Next:      func() <-chan struct{} { return told }, Tell: func() { d.told.Add(1) },

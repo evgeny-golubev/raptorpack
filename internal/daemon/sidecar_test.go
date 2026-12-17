@@ -427,6 +427,15 @@ func TestRestoredSidecarWaitsForItsShell(t *testing.T) {
 	d.expectCalls("an idle shell", 1, 1)
 }
 
+// A partner can be open again before the sidecars look.
+func TestRestoredSidecarAfterANewPane(t *testing.T) {
+	d, session, old := restoredSidecar(t)
+	uiMust(t, d.ui.addPane(d.model.status().Rex.InstanceID, "block:partner", uiPane{Session: session, Label: "Hub: pi"}))
+	sidecarShell(d.rex, old)
+	d.look()
+	d.expectCalls("an idle shell", 1, 1)
+}
+
 func TestRestoredSidecarInUse(t *testing.T) {
 	for _, argv0 := range []string{"vim", "bash"} {
 		d, _, old := restoredSidecar(t)

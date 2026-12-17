@@ -708,6 +708,19 @@ func TestMembers(t *testing.T) {
 	}
 	want := fmt.Sprintf("claude-1 in api, claude-1 unknown, codex-1 blocked (%d from claude-1), pi-1 away", request)
 	eventually(t, want, func() bool { return show(wire.TalkWho{}) == want })
+	asked := map[int]bool{} // by PID
+	d.files = agentFiles{agent.Claude: filesAdapter{read: func(p agent.Pane) agent.State {
+		asked[p.PID] = true
+		return agent.Idle
+	}}, agent.Codex: filesAdapter{read: func(agent.Pane) agent.State {
+		t.Error("read the files of an agent whose state is known, or of another tab")
+		return agent.Idle
+	}}}
+	want = strings.Replace(want, "claude-1 unknown", "claude-1 idle", 1)
+	if got := show(wire.TalkWho{}); got != want || !asked[101] {
+		t.Errorf("with a state from the agent's files: %s", got)
+	}
+	d.files = nil
 	want = fmt.Sprintf("claude-1 in web, codex-1 unknown (%d from api/claude-1)", request-1)
 	if got := show(wire.TalkWho{TalkTab: wire.TalkTab{Tab: "web"}}); got != want {
 		t.Errorf("another tab: %s", got)

@@ -61,6 +61,10 @@ func (d *Delivery) ring(ctx context.Context, b *bell, pane wire.AgentPane, j *jo
 // typeLine goes on where the line is. Each step is saved after it's done: a crash in
 // between repeats it, while the other order could lose the request.
 func (d *Delivery) typeLine(ctx context.Context, pane wire.AgentPane, j *job) error {
+	if _, busy := d.Typing.LoadOrStore(pane.BlockID, true); busy {
+		return nil
+	}
+	defer d.Typing.Delete(pane.BlockID)
 	if j.line == nothing {
 		if ready, err := d.ready(ctx, pane, false); !ready || err != nil {
 			return err

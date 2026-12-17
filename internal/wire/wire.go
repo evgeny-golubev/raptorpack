@@ -18,7 +18,7 @@ const MaxLine = 4 << 20
 const MethodSubscribe = "subscribe"
 
 const (
-	// MethodStatus gives a Status.
+	// MethodStatus takes a StatusAsk and gives a Status.
 	MethodStatus = "status"
 	// EventStatus says that the Status changed, without its data. Subscribe
 	// first and then call MethodStatus, or a change in between is missed. A
@@ -206,6 +206,13 @@ type Status struct {
 	Version string      `json:"version"`
 	Rex     RexStatus   `json:"rex"`
 	Agents  []AgentPane `json:"agents"`
+}
+
+// StatusAsk can be left out.
+type StatusAsk struct {
+	// OwnStates also reads the files of agents whose state Rex doesn't know. It's for a
+	// person who looks, and not for a pane that asks after each change.
+	OwnStates bool `json:"own_states,omitempty"`
 }
 
 type RexStatus struct {
@@ -624,7 +631,10 @@ type HubRun struct {
 	ExitCode  *int   `json:"exit_code,omitempty"`  // 127 when the agent isn't installed
 	Started   int64  `json:"started"`              // in seconds since 1970, as Finished
 	Finished  int64  `json:"finished,omitempty"`
-	// What the pane's programs report, while it's open. It's a rex.PaneStatus.
+	// ResultFile has the whole answer of a oneshot that ended.
+	ResultFile string `json:"result_file,omitempty"`
+	// What the pane's programs report, while it's open. It's a rex.PaneStatus, but State can
+	// come from the agent's own files, and is empty when neither knows it.
 	State string `json:"agent_state,omitempty"`
 	Kind  string `json:"kind,omitempty"`
 	Msg   string `json:"msg,omitempty"`
