@@ -232,9 +232,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] `claude`'s event stream as readable text, with only the answer saved, from `rex-flow/claude-stream.lua`
-- [ ] write tests with the stream cases in `rex-flow/test.lua`
-- [ ] run `make check` - must pass
+- [x] `claude`'s event stream as readable text, with only the answer saved, from `rex-flow/claude-stream.lua`
+- [x] write tests with the stream cases in `rex-flow/test.lua`
+- [x] run `make check` - must pass
 
 ### Task 11: The run's wrapper
 
