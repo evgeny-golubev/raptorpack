@@ -29,8 +29,7 @@ func runSidecar(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	flags.Usage = func() {
 		printf(stderr, "Usage: raptorpack sidecar toggle [--session id] [--block id]\n       raptorpack sidecar auto-show [on|off]\n")
 	}
-	session := flags.String("session", "", "")
-	block := flags.String("block", "", "")
+	here := tabFlags(flags)
 	action := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		action, args = args[0], args[1:]
@@ -48,11 +47,10 @@ func runSidecar(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	var err error
 	switch action {
 	case "toggle":
-		// A flag replaces both variables, or --session would lose to this pane.
-		if *session == "" && *block == "" {
-			*session, *block = os.Getenv("REX_SESSION"), os.Getenv("REX_BLOCK")
+		var session, block string
+		if session, block, err = here(); err == nil {
+			word, err = toggleSidecar(wire.SidecarToggle{Session: session, Block: block})
 		}
-		word, err = toggleSidecar(wire.SidecarToggle{Session: *session, Block: *block})
 	case "auto-show":
 		word, err = autoShowSidecar(auto)
 	default:
@@ -67,10 +65,23 @@ func runSidecar(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func toggleSidecar(tab wire.SidecarToggle) (string, error) {
-	if tab == (wire.SidecarToggle{}) {
-		return "", errors.New("$REX_BLOCK isn't set, run this in a Rex pane or pass --block")
+// tabFlags adds the flags that name a tab. Once they are parsed, here gives them,
+// or else this pane's.
+func tabFlags(flags *flag.FlagSet) (here func() (session, block string, err error)) {
+	session, block := flags.String("session", "", ""), flags.String("block", "", "")
+	return func() (string, string, error) {
+		if *session != "" || *block != "" {
+			return *session, *block, nil // without this pane's other one, or --session would lose to it
+		}
+		s, b := os.Getenv("REX_SESSION"), os.Getenv("REX_BLOCK")
+		if s == "" && b == "" {
+			return "", "", errors.New("$REX_BLOCK isn't set, run this in a Rex pane or pass --block")
+		}
+		return s, b, nil
 	}
+}
+
+func toggleSidecar(tab wire.SidecarToggle) (string, error) {
 	var now wire.SidecarShown
 	if err := callSidecar(wire.MethodSidecarToggle, tab, &now); err != nil {
 		return "", err
