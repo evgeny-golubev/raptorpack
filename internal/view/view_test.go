@@ -191,6 +191,7 @@ func TestDiffArguments(t *testing.T) {
 		{Diff{Mode: "head", Path: "a"}, "head|a", "HEAD|--|a"},
 		{Diff{Mode: "base", Path: "a", Base: "origin/main"}, "base|a|origin/main", "origin/main|--|a"},
 		{Diff{Mode: "untracked", Path: "a"}, "untracked|a", "--no-index|--|/dev/null|a"},
+		{Diff{Mode: "untracked", Path: "-"}, "untracked|-", "--no-index|--|/dev/null|./-"},
 		{Diff{Mode: "patch", Path: "/a"}, "patch|/a", ""},
 	} {
 		args, err := c.diff.Args()
@@ -277,6 +278,7 @@ func TestGit(t *testing.T) {
 	write(t, "pic", "\x00second", 0o600)
 	write(t, "new "+awkward, "new\n", 0o600)
 	write(t, "none", "", 0o600)
+	write(t, "-", "dash\n", 0o600)
 	if err := os.Mkdir("sub", 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -312,6 +314,9 @@ func TestGit(t *testing.T) {
 		{Diff{Mode: "untracked", Path: filepath.Join(here, "to a folder")}, "\n+++ b/to a folder\n@@ -0,0 +1 @@\n+sub\n", "Can't"},
 		{Diff{Mode: "untracked", Path: "to a file"}, "@@ -0,0 +1 @@\n+same\n", "Can't"},
 		{Diff{Mode: "untracked", Path: outside}, "+outside\n", "Can't"},
+		{Diff{Mode: "untracked", Path: "./-"}, "\n+dash\n", "Can't"},
+		{Diff{Mode: "untracked", Path: filepath.Join(here, "-")}, "\n+dash\n", "Can't"},
+		{Diff{Mode: "untracked", Path: filepath.Join(here, "sub")}, "\n  Can't show the diff: sub is a folder", "null"},
 		{Diff{Mode: "staged", Path: filepath.Join(here, "moved "+awkward)}, "\n+more\n", "+line"},
 		{Diff{Mode: "head", Path: "moved " + awkward}, "\nrename from old\n", "+line"},
 		{Diff{Mode: "base", Path: "moved " + awkward, Base: "start"}, "\n+more\n", "+line"},

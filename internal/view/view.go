@@ -181,14 +181,19 @@ func (d Diff) gitArgs() []string {
 	case "base":
 		args = append(args, d.Base)
 	case "untracked":
-		// git shows the path as it's written here.
-		return append(args, "--no-index", "--", os.DevNull, cmp.Or(d.fromHere(), d.Path))
+		// git shows the path as it's written here, and would read "-" from its
+		// standard input.
+		path := cmp.Or(d.fromHere(), d.Path)
+		if path == "-" {
+			path = "./-"
+		}
+		return append(args, "--no-index", "--", os.DevNull, path)
 	}
 	return append(args, "--", d.Path)
 }
 
 // fromHere is the path as seen from the current folder, or empty when it isn't in
-// there. With --no-index git would read "-" from its standard input.
+// there.
 func (d Diff) fromHere() string {
 	if !filepath.IsAbs(d.Path) {
 		return filepath.Clean(d.Path)
@@ -201,7 +206,7 @@ func (d Diff) fromHere() string {
 		return ""
 	}
 	path, err := filepath.Rel(here, d.Path)
-	if err != nil || !filepath.IsLocal(path) || path == "-" {
+	if err != nil || !filepath.IsLocal(path) {
 		return ""
 	}
 	return path
@@ -243,6 +248,9 @@ func (d Diff) read(ctx context.Context) ([]byte, error) {
 	if d.Mode == "untracked" {
 		if text := d.folderLink(); text != "" {
 			return []byte(text), nil
+		}
+		if info, err := os.Lstat(d.Path); err == nil && info.IsDir() {
+			return nil, fmt.Errorf("%s is a folder, such as another repository inside this one", filepath.Base(d.Path))
 		}
 	}
 	args := d.gitArgs()
