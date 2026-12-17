@@ -71,6 +71,12 @@ func play(part string) {
 				os.Exit(3)
 			}
 		}
+	case "late":
+		say(Notify{"ready"})
+		for m := Message(nil); m != (Shutdown{}); {
+			m, _ = messages.Read()
+		}
+		say(Notify{"too late"})
 	case "end":
 	case "deaf":
 		time.Sleep(time.Minute)
@@ -264,6 +270,38 @@ while read -r line; do :; done
 	r.expect(folder + " --fast")
 }
 
+func TestHostStartsTheInstalledVersion(t *testing.T) {
+	isolateHost(t)
+	folder := folderWith(t, good)
+	write(t, filepath.Join(folder, "notes"), "#!/bin/sh\nexit 1\n", 0o755)
+	p, err := Load(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newHost(t, p)
+	r.delay = time.Hour
+	r.run()
+	r.expectCrash(crash{"ended with exit status 1", false})
+	write(t, filepath.Join(folder, "new"), `#!/bin/sh
+echo '{"type":"notify","text":"new"}'
+while read -r line; do :; done
+`, 0o755)
+	write(t, filepath.Join(folder, "plugin.toml"), strings.Replace(good, "./notes", "./new", 1), 0o600)
+	r.Send(Visible{true})
+	r.expect("new")
+}
+
+func TestHostDropsWhatComesTooLate(t *testing.T) {
+	isolateHost(t)
+	r := newHost(t, playing(t, "late"))
+	r.run()
+	r.expect("ready")
+	r.stop()
+	if len(r.got) > 0 {
+		t.Errorf("after the end came %+v", <-r.got)
+	}
+}
+
 func TestHostSilent(t *testing.T) {
 	isolateHost(t)
 	r := newHost(t, playing(t, "silent"))
@@ -350,10 +388,13 @@ func TestHostWaiting(t *testing.T) {
 	r.Send(Call{ID: "early"})
 	r.Send(Visible{true})
 	r.Send(Context{Agent: "pi"})
-	r.begin()
-	want := []Message{Init{Protocol: 1, Theme: "pi", DataDir: r.dataDir}, Context{Agent: "pi"}, Resize{}, Visible{true}, Call{ID: "early"}}
-	if !reflect.DeepEqual(r.waiting, want) {
-		t.Errorf("at the start: %+v", r.waiting)
+	first := r.begin()
+	r.Send(Context{Agent: "codex"}) // before the first ones are written
+	if want := []Message{Init{Protocol: 1, Theme: "pi", DataDir: r.dataDir}, Context{Agent: "pi"}, Resize{}, Visible{true}}; !reflect.DeepEqual(first, want) {
+		t.Errorf("at the start: %+v", first)
+	}
+	if want := []Message{Call{ID: "early"}, Context{Agent: "codex"}}; !reflect.DeepEqual(r.waiting, want) {
+		t.Errorf("after the first ones: %+v", r.waiting)
 	}
 	r.waiting = nil
 

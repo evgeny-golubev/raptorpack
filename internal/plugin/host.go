@@ -168,14 +168,16 @@ func (h *Host) reopen() {
 	h.open = true
 }
 
-// begin puts what a new process needs before the messages that wait already.
-func (h *Host) begin() {
+// begin gives what a new process needs before the messages that wait already. These
+// four don't wait with them, where Send would replace one and so change the order.
+func (h *Host) begin() []Message {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.waiting = append([]Message{
+	h.waiting = slices.DeleteFunc(h.waiting, isState)
+	return []Message{
 		Init{Protocol: protocolVersion, Theme: h.context.Agent, Cols: h.size.Cols, Rows: h.size.Rows, DataDir: h.dataDir},
 		h.context, h.size, h.visible,
-	}, slices.DeleteFunc(h.waiting, isState)...)
+	}
 }
 
 // next waits for a message. It's Shutdown once ctx has ended.
@@ -262,6 +264,13 @@ func (h *Host) start() (*process, error) {
 	if err := os.MkdirAll(h.dataDir, 0o700); err != nil {
 		return nil, err
 	}
+	if h.plugin.Folder != "" { // another version may have been installed since
+		p, err := Load(h.plugin.Folder)
+		if err != nil {
+			return nil, err
+		}
+		h.plugin = p
+	}
 	argv, err := h.plugin.Argv()
 	if err != nil {
 		return nil, err
@@ -315,9 +324,13 @@ func (p *process) closeOutput() {
 // input. It calls end when the plugin must be ended.
 func (h *Host) write(ctx context.Context, stdin io.WriteCloser, end context.CancelCauseFunc) {
 	defer func() { _ = stdin.Close() }() // some plugins only wait for this
-	h.begin()
-	for {
-		m := h.next(ctx)
+	for first := h.begin(); ; {
+		var m Message
+		if len(first) > 0 {
+			m, first = first[0], first[1:]
+		} else {
+			m = h.next(ctx)
+		}
 		stuck := time.AfterFunc(h.unread, func() { end(errUnread) })
 		err := Send(stdin, m)
 		stuck.Stop()
