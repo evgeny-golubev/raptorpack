@@ -46,7 +46,7 @@ type listing struct {
 	merged         []row   // in Uncommitted, each file once, for the tree
 	added, removed int
 	note           string // for when there are no groups
-	problem        string // why the scope can't be shown
+	problem        string // why there are no groups, or why they may be old
 	base           string // the commit for rows with the mode "base"
 	versus         string // what base is, as shown
 }
@@ -55,29 +55,28 @@ type listing struct {
 func folderOf(c plugin.Context) string { return cmp.Or(c.Repo, c.Cwd) }
 
 // list reads the wanted scope, or the one that takes its place when it isn't
-// there. s is the status of folderOf(c).
+// there. s is the status of folderOf(c). With an error, the listing still has its
+// scopes.
 func list(ctx context.Context, c plugin.Context, s status, pr *pullRequest, want scope) (listing, error) {
 	folder := folderOf(c)
 	t, targetErr := findTarget(ctx, folder, s, pr)
 	head, err := "HEAD", error(nil)
 	if s.branch != "" && !s.commits {
-		if head, err = emptyTree(ctx, folder); err != nil {
-			return listing{}, err
-		}
+		head, err = emptyTree(ctx, folder)
 	}
 	scopes := scopesOf(s, t.scope)
 	var out listing
 	picked := pick(scopes, want)
-	switch picked {
-	case lastTurn:
-		out = turnListing(c, s)
+	switch {
+	case picked == lastTurn:
+		out, err = turnListing(c, s), nil // the agent told it, so it's there without git
 		out.base = head
-	case uncommitted:
+	case err != nil:
+	case picked == uncommitted:
 		out, err = uncommittedListing(ctx, folder, s, head)
+	case targetErr != nil:
+		err = targetErr
 	default:
-		if targetErr != nil {
-			return listing{}, targetErr
-		}
 		out, err = targetListing(ctx, folder, s, t)
 	}
 	out.scopes, out.scope = scopes, picked

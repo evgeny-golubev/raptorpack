@@ -124,7 +124,7 @@ type tab struct {
 
 	status  status
 	listing listing
-	known   bool   // listing is what load gave, not a note that stands in for it
+	known   bool   // listing was read without an error, so a later error leaves its rows
 	items   []item // as drawn last
 
 	lastRender plugin.Render
@@ -254,8 +254,11 @@ func (j job) do() (r result) {
 		pr := j.prs[place{folderOf(j.context), r.status.branch}].found
 		r.listing, r.err = list(j.ctx, j.context, r.status, pr, j.scope)
 	}
-	// Last Turn still has what the agent told.
-	if err != nil && r.status.branch == "" && len(r.listing.groups) == 0 {
+	switch {
+	case err == nil:
+	case r.listing.scope != lastTurn:
+		r.err = err
+	case r.status.branch == "" && len(r.listing.groups) == 0:
 		r.listing.problem = err.Error()
 	}
 	return r
@@ -271,13 +274,12 @@ func (t *tab) finish(r result) {
 		t.sendBadge()
 		if r.visible {
 			t.askPullRequest()
-		}
-		switch {
-		case !r.visible:
-		case r.err == nil:
-			t.listing, t.known = r.listing, true
-		case !t.known:
-			t.listing.problem = r.err.Error()
+			if r.err == nil || !t.known {
+				t.listing, t.known = r.listing, r.err == nil
+			}
+			if r.err != nil {
+				t.listing.problem = r.err.Error()
+			}
 		}
 	}
 	t.due = time.After(t.every.hidden)

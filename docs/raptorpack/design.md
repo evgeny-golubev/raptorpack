@@ -500,6 +500,8 @@ stage 6.
   answer for the branch stays, and the next call comes after 30 seconds, then twice as
   long each time, up to 5 minutes. The rows never wait for it, so a pull request shows as
   Branch until the answer comes.
+- When git fails, its error shows above the last rows, which stay. Last Turn comes from
+  the agent, so it shows that error only when it has no rows and git never answered.
 - Whether it shows the tree, and the folds by repository, are in `settings.json` in its
   `data_dir`. All sidecars share that file, so it's written under a lock.
 - For a file whose patch is cut it opens the uncommitted changes from git instead, when

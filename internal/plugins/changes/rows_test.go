@@ -161,6 +161,9 @@ func TestEmptyGolden(t *testing.T) {
 	v := branchView()
 	v.problem = "No main or master branch to compare with."
 	golden(t, "problem", v)
+	v = branchView("src/a.ts")
+	v.problem = "git: exit status 128: fatal: bad object HEAD"
+	golden(t, "problem_and_rows", v)
 	golden(t, "outside_git", view{title: "notes", listing: listing{
 		scopes: []scope{lastTurn}, scope: lastTurn, note: "No edits since your last prompt.",
 	}})

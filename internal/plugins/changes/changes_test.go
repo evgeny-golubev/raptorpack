@@ -789,6 +789,7 @@ func TestGitFails(t *testing.T) {
 	a := start(t, often)
 	a.show(at(folder))
 	a.waitFor("M a.go")
+	works := os.Getenv("PATH")
 	t.Setenv("PATH", t.TempDir())
 	mark := filepath.Join(t.TempDir(), "mark")
 	stub(t, "git", "echo x >>'"+mark+"'; echo 'out of order' >&2; exit 128")
@@ -797,11 +798,15 @@ func TestGitFails(t *testing.T) {
 		return strings.Count(string(ran), "x") > 6 // each runs it three times
 	})
 	a.settled()
-	a.waitFor("main", "M a.go")
+	a.waitFor("main", "+2 −2", "out of order", "M a.go")
 	a.keys("s")
 	a.waitFor("No edits since your last prompt.")
 	a.keys("s")
 	a.waitFor("out of order")
+	t.Setenv("PATH", works)
+	a.wait("no error any more", func(screen string) bool {
+		return strings.Contains(screen, "M a.go") && !strings.Contains(screen, "out of order")
+	})
 
 	t.Setenv("PATH", t.TempDir())
 	a = start(t, often)
@@ -809,6 +814,46 @@ func TestGitFails(t *testing.T) {
 	c.TurnFiles = []plugin.TurnFile{{Path: folder + "/edited.go", Status: "M", Patch: "@@"}}
 	a.show(c)
 	a.waitFor("M edited.go")
+}
+
+// failing makes git fail when its arguments have the word.
+func failing(t *testing.T, word string) {
+	t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	stub(t, "git", `case " $* " in *" `+word+` "*) echo 'out of order' >&2; exit 128;; esac; exec '`+git+`' "$@"`)
+}
+
+func TestOnlyStatusFails(t *testing.T) {
+	folder := changed(t)
+	a := start(t, often)
+	a.show(at(folder))
+	a.waitFor("M a.go")
+	failing(t, "status")
+	a.waitFor("+2 −2", "out of order", "M a.go")
+}
+
+func TestFirstListingFails(t *testing.T) {
+	for word, commits := range map[string]bool{"--numstat": true, "hash-object": false} {
+		t.Run(word, func(t *testing.T) {
+			folder := repository(t)
+			if commits {
+				commit(t, folder)
+			}
+			write(t, folder, "a.go", "")
+			failing(t, word)
+			a := start(t, seldom)
+			c := at(folder)
+			c.TurnFiles = []plugin.TurnFile{{Path: folder + "/edited.go", Status: "M", Patch: "@@"}}
+			a.show(c)
+			a.waitFor("Last Turn", "Uncommitted", "out of order")
+			a.keys("s")
+			a.waitFor("M edited.go")
+		})
+	}
 }
 
 func TestFirstStatusFails(t *testing.T) {

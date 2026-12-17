@@ -71,11 +71,10 @@ func (v view) draw(cols int) (plugin.Render, []item) {
 		for _, line := range ui.Wrap(cmp.Or(v.problem, v.note), cols, dim) {
 			rows = append(rows, line.Clip(cols))
 		}
-		groups = nil
 	}
 	var shown []item
 	for i, g := range groups {
-		if i > 0 {
+		if i > 0 || v.problem != "" {
 			rows = append(rows, nil)
 		}
 		items := v.items(g)
