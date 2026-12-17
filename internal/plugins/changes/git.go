@@ -4,6 +4,7 @@ package changes
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 const (
 	runLimit = 10 * time.Second
 	prEvery  = 5 * time.Minute
+	prRetry  = 30 * time.Second // after a failure, then twice as long each time up to prEvery
 
 	// Untracked files are read to count their lines, so not all of them.
 	countedFiles = 50
@@ -220,13 +222,21 @@ type lookup struct {
 	folder, branch string
 	at             time.Time
 	found          *pullRequest
+	retry          time.Duration // until the next call when gh failed, or zero
 }
 
-// lookUp finds nothing without an open pull request, and also without gh, without a
-// login and offline.
-func lookUp(ctx context.Context, folder, branch string) lookup {
-	out, _ := run(ctx, runLimit, folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
-	return lookup{folder, branch, time.Now(), parsePullRequest(out)}
+// again asks gh. When that fails, what was known of the branch stays. Without gh or
+// a login, or outside GitHub, it always fails, so the calls get rarer.
+func (l lookup) again(ctx context.Context, folder, branch string) lookup {
+	if l.folder != folder || l.branch != branch {
+		l = lookup{}
+	}
+	out, err := run(ctx, runLimit, folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
+	next := lookup{folder: folder, branch: branch, at: time.Now(), found: parsePullRequest(out)}
+	if err != nil && !strings.Contains(err.Error(), "no pull requests found") {
+		next.found, next.retry = l.found, min(max(2*l.retry, prRetry), prEvery)
+	}
+	return next
 }
 
 // of gives nil for a branch that isn't looked up yet.
@@ -239,7 +249,7 @@ func (l lookup) of(folder, branch string) *pullRequest {
 
 func (l lookup) due(folder string, s status) bool {
 	return s.commits && s.branch != detached &&
-		(l.folder != folder || l.branch != s.branch || time.Since(l.at) >= prEvery)
+		(l.folder != folder || l.branch != s.branch || time.Since(l.at) >= cmp.Or(l.retry, prEvery))
 }
 
 // The base becomes an argument of git, so it must not read as an option.

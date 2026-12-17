@@ -289,11 +289,11 @@ func TestParsePullRequest(t *testing.T) {
 func TestPullRequestLookup(t *testing.T) {
 	testenv.Isolate(t)
 	folder := t.TempDir()
-	if got := lookUp(t.Context(), folder, "x"); got.found != nil || got.due(folder, status{branch: "x", commits: true}) {
+	if got := (lookup{}).again(t.Context(), folder, "x"); got.found != nil || got.due(folder, status{branch: "x", commits: true}) {
 		t.Errorf("without gh: %+v", got)
 	}
 	calls := stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
-	got := lookUp(t.Context(), folder, "x")
+	got := lookup{}.again(t.Context(), folder, "x")
 	if pr := got.of(folder, "x"); pr == nil || pr.number != 12 || calls() != 1 {
 		t.Errorf("found %+v after %d calls", pr, calls())
 	}
@@ -323,4 +323,39 @@ func TestPullRequestLookup(t *testing.T) {
 			t.Errorf("%s: due is %t", c.name, due)
 		}
 	}
+}
+
+func TestFailedGh(t *testing.T) {
+	testenv.Isolate(t)
+	folder := t.TempDir()
+	x := status{branch: "x", commits: true}
+	expect := func(what string, l lookup, known bool, wait time.Duration) {
+		t.Helper()
+		if got := l.of(folder, "x") != nil; got != known {
+			t.Errorf("%s: a pull request is known: %t", what, got)
+		}
+		l.at = time.Now().Add(10*time.Second - wait)
+		early := l.due(folder, x)
+		l.at = time.Now().Add(-wait)
+		if early || !l.due(folder, x) {
+			t.Errorf("%s: the next call isn't after %v", what, wait)
+		}
+	}
+	stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
+	answered := lookup{}.again(t.Context(), folder, "x")
+	expect("an answer", answered, true, prEvery)
+
+	stub(t, "gh", "echo 'error connecting to api.github.com' >&2; exit 1")
+	l := answered
+	for _, wait := range []time.Duration{prRetry, 2 * prRetry, 4 * prRetry, 8 * prRetry, prEvery, prEvery} {
+		l = l.again(t.Context(), folder, "x")
+		expect("offline", l, true, wait)
+	}
+	expect("offline at the start", lookup{}.again(t.Context(), folder, "x"), false, prRetry)
+	if other := l.again(t.Context(), folder, "y"); other.found != nil || other.retry != prRetry {
+		t.Errorf("another branch begins with %+v", other)
+	}
+
+	stub(t, "gh", `echo 'no pull requests found for branch "x"' >&2; exit 1`)
+	expect("none any more", l.again(t.Context(), folder, "x"), false, prEvery)
 }

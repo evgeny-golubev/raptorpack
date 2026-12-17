@@ -291,7 +291,8 @@ func (t *tab) askPullRequest() {
 		return
 	}
 	t.asking = true
-	t.loading.Go(func() { t.asked <- lookUp(t.ctx, folder, branch) })
+	last := t.pr
+	t.loading.Go(func() { t.asked <- last.again(t.ctx, folder, branch) })
 }
 
 func (t *tab) sendBadge() {
