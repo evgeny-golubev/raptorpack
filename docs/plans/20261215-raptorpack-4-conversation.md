@@ -248,11 +248,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 6, Task 9, Task 10
 
-- [ ] `raptorpack hub-exec`: what `rex-flow/run-wrapper.sh` does, and as carefully: output to `<id>.md` and `.err`, one `.exit` record, the time limit, signals to the whole process group, the OSC 7501 child record, no `OSC7577_TOKEN`
-- [ ] it works without the daemon, so a run survives a daemon restart
-- [ ] the agent is a direct child of `hub-exec`, in every mode, so that `agent.DetectHub` finds it
-- [ ] write tests with the cases of `rex-flow/test-wrapper.sh`, with stub agents
-- [ ] run `make check` - must pass
+- [x] `raptorpack hub-exec`: what `rex-flow/run-wrapper.sh` does, and as carefully: output to `<id>.md` and `.err`, one `.exit` record, the time limit, signals to the whole process group, the OSC 7501 child record, no `OSC7577_TOKEN`
+- [x] it works without the daemon, so a run survives a daemon restart
+- [x] the agent is a direct child of `hub-exec`, in every mode, so that `agent.DetectHub` finds it
+- [x] write tests with the cases of `rex-flow/test-wrapper.sh`, with stub agents
+- [x] run `make check` - must pass
 
 ### Task 12: Hub runs
 

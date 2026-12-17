@@ -45,6 +45,7 @@ func hidden() []command {
 	return []command{
 		{"diff", "Show a diff in a float", runDiff},
 		{"hook-test", "Give a pane's agent a text through its hooks", runHookTest},
+		{"hub-exec", "Run a Hub agent in its pane", runHubExec},
 		{"install-leaf", "Open view --install-leaf in a float", runInstallLeaf},
 		{"plugin-run", "Run a built-in plugin for the daemon", runPluginRun},
 		{"statusline", "Called by the agents' own status lines", runStatusline},
