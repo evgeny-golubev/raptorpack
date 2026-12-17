@@ -50,10 +50,15 @@ type Sidecar struct {
 // Width is a percentage of the tab's width.
 type Width int
 
+const (
+	MinWidth = 10
+	MaxWidth = 90
+)
+
 func (w *Width) UnmarshalTOML(value any) error {
 	percent, ok := value.(int64)
-	if !ok || percent < 10 || percent > 90 {
-		return fmt.Errorf("must be a whole number from 10 to 90, not %v", value)
+	if !ok || percent < MinWidth || percent > MaxWidth {
+		return fmt.Errorf("must be a whole number from %d to %d, not %v", MinWidth, MaxWidth, value)
 	}
 	*w = Width(percent)
 	return nil

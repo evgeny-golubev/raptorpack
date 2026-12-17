@@ -1,6 +1,7 @@
 package pane
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -194,7 +195,7 @@ func (s *settingsScreen) reorder(step int) {
 func (s *settingsScreen) widen(step int) {
 	if s.selected == widthID {
 		width := int(s.current.Sidecar.Width) + step
-		s.saved(config.Set(s.path, "sidecar.width", max(10, min(width, 90)))) // what config takes
+		s.saved(config.Set(s.path, "sidecar.width", max(config.MinWidth, min(width, config.MaxWidth))))
 	}
 }
 
@@ -239,28 +240,8 @@ func (s *settingsScreen) layout(_ *pane, cols, _ int, _ time.Time) layout {
 	})
 	l.rows = append(l.rows, nil)
 	box("Plugins", ui.Row{ui.Text("in the order of their tabs", dim)}, func(cols int, add func(string, ...ui.Row)) {
-		last := len(s.current.Plugins) - 1
 		for _, plugin := range s.list {
-			at := slices.Index(s.current.Plugins, plugin.Name)
-			name := plugin.Title
-			if name == "" {
-				name = plugin.Name
-			}
-			up, down := ui.Row{ui.Text("  ", ui.Style{})}, ui.Row{ui.Text("  ", ui.Style{})}
-			if at > 0 {
-				up = button("↑", moveUpPrefix+plugin.Name)
-			}
-			if at >= 0 && at < last {
-				down = button("↓", moveDownPrefix+plugin.Name)
-			}
-			id := pluginPrefix + plugin.Name
-			item := []ui.Row{s.row(id, cols, ui.Row{onOff(at >= 0), ui.Text(name, ui.Style{})}, append(up, down...))}
-			if plugin.Error != "" {
-				for _, line := range ui.Wrap(plugin.Error, max(1, cols-4), ui.Style{Colour: ui.Red}) {
-					item = append(item, append(ui.Row{ui.Text("    ", ui.Style{})}, line...))
-				}
-			}
-			add(id, item...)
+			add(pluginPrefix+plugin.Name, s.pluginRows(plugin, cols)...)
 		}
 	})
 
@@ -269,6 +250,25 @@ func (s *settingsScreen) layout(_ *pane, cols, _ int, _ time.Time) layout {
 	}
 	l.bottom = append(l.bottom, ui.Wrap("Space on/off · ←/→ width · J/K move a plugin · Esc close", cols, dim)...)
 	return l
+}
+
+func (s *settingsScreen) pluginRows(plugin Plugin, cols int) []ui.Row {
+	at := slices.Index(s.current.Plugins, plugin.Name)
+	up, down := ui.Row{ui.Text("  ", ui.Style{})}, ui.Row{ui.Text("  ", ui.Style{})}
+	if at > 0 {
+		up = button("↑", moveUpPrefix+plugin.Name)
+	}
+	if at >= 0 && at < len(s.current.Plugins)-1 {
+		down = button("↓", moveDownPrefix+plugin.Name)
+	}
+	left := ui.Row{onOff(at >= 0), ui.Text(cmp.Or(plugin.Title, plugin.Name), ui.Style{})}
+	rows := []ui.Row{s.row(pluginPrefix+plugin.Name, cols, left, append(up, down...))}
+	if plugin.Error != "" {
+		for _, line := range ui.Wrap(plugin.Error, max(1, cols-4), ui.Style{Colour: ui.Red}) {
+			rows = append(rows, append(ui.Row{ui.Text("    ", ui.Style{})}, line...))
+		}
+	}
+	return rows
 }
 
 // row has right at its end. A click anywhere else in it is one on id.
