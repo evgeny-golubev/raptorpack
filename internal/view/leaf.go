@@ -62,7 +62,10 @@ func (s Screen) askLeaf(ctx context.Context, limit time.Duration, note string) e
 	if answer != 'i' && answer != 'd' {
 		return nil
 	}
-	err := s.Daemon(ctx, wire.MethodLeafNever, wire.LeafNever{On: answer == 'd'}, nil)
+	err := wire.ErrNotRunning
+	if s.Daemon != nil {
+		err = s.Daemon(ctx, wire.MethodLeafNever, wire.LeafNever{On: answer == 'd'}, nil)
+	}
 	if answer == 'i' {
 		s.installLeaf(ctx, limit)
 		return nil

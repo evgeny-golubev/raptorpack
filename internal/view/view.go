@@ -4,6 +4,7 @@ package view
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -165,6 +166,7 @@ func (d Diff) check() error {
 	return nil
 }
 
+// gitArgs end with "--" and the path.
 func (d Diff) gitArgs() []string {
 	// A name such as [id].tsx is no pattern, and the user's own diff program
 	// gives no patch.
@@ -178,9 +180,44 @@ func (d Diff) gitArgs() []string {
 	case "base":
 		args = append(args, d.Base)
 	case "untracked":
-		return append(args, "--no-index", "--", os.DevNull, d.Path)
+		// git shows the path as it's written here.
+		return append(args, "--no-index", "--", os.DevNull, cmp.Or(d.fromHere(), d.Path))
 	}
 	return append(args, "--", d.Path)
+}
+
+// fromHere is the path as seen from the current folder, or empty when it isn't in
+// there. With --no-index git would read "-" from its standard input.
+func (d Diff) fromHere() string {
+	if !filepath.IsAbs(d.Path) {
+		return filepath.Clean(d.Path)
+	}
+	here, err := os.Getwd()
+	if err == nil {
+		here, err = filepath.EvalSymlinks(here)
+	}
+	if err != nil {
+		return ""
+	}
+	path, err := filepath.Rel(here, d.Path)
+	if err != nil || !filepath.IsLocal(path) || path == "-" {
+		return ""
+	}
+	return path
+}
+
+// oldPath is the one that git finds the file was renamed from, or empty.
+func (d Diff) oldPath(ctx context.Context) string {
+	args := d.gitArgs()
+	args = append(args[:len(args)-2], "--name-status", "-z", "--diff-filter=R")
+	out, _ := exec.CommandContext(ctx, "git", args...).Output()
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i+2 < len(fields); i += 3 {
+		if fields[i+2] == d.fromHere() {
+			return fields[i+1]
+		}
+	}
+	return ""
 }
 
 func (d Diff) read(ctx context.Context) ([]byte, error) {
@@ -191,7 +228,14 @@ func (d Diff) read(ctx context.Context) ([]byte, error) {
 		}
 		return text, nil
 	}
-	text, err := exec.CommandContext(ctx, "git", d.gitArgs()...).Output()
+	args := d.gitArgs()
+	text, err := exec.CommandContext(ctx, "git", args...).Output()
+	if d.Mode != "untracked" && bytes.Contains(text, []byte("\nnew file mode ")) {
+		// With only the new path, all of a renamed file would show as new.
+		if old := d.oldPath(ctx); old != "" {
+			text, err = exec.CommandContext(ctx, "git", append(args, old)...).Output()
+		}
+	}
 	if failed, ok := errors.AsType[*exec.ExitError](err); ok {
 		// With --no-index, 1 only says that the files differ.
 		if failed.ExitCode() == 1 && len(text) > 0 {

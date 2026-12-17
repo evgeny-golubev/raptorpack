@@ -235,7 +235,16 @@ func TestGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub(t, "less", copies)
-	t.Chdir(t.TempDir())
+	// As a float's folder can be, which the paths from the daemon aren't.
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(link)
+	here, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		t.Fatal(err)
+	}
 	run := func(args ...string) {
 		t.Helper()
 		out, err := exec.Command("git", append([]string{"-c", "user.name=a", "-c", "user.email=a@example.com"}, args...)...).CombinedOutput()
@@ -256,6 +265,8 @@ func TestGit(t *testing.T) {
 	for _, name := range []string{awkward, "[id].tsx", "i.tsx", "gone", "same"} {
 		write(t, name, "first\n", 0o600)
 	}
+	long := strings.Repeat("line\n", 20)
+	write(t, "old", long, 0o600)
 	write(t, "pic", "\x00first", 0o600)
 	run("add", ".")
 	run("commit", "-qm", "first")
@@ -263,6 +274,8 @@ func TestGit(t *testing.T) {
 	write(t, awkward, "second\n", 0o600)
 	run("commit", "-qam", "second")
 	write(t, awkward, "third\n", 0o600)
+	run("mv", "old", "moved "+awkward)
+	write(t, "moved "+awkward, long+"more\n", 0o600)
 	run("add", ".")
 	for _, name := range []string{awkward, "[id].tsx", "i.tsx"} {
 		write(t, name, "fourth\n", 0o600)
@@ -270,6 +283,12 @@ func TestGit(t *testing.T) {
 	write(t, "pic", "\x00second", 0o600)
 	write(t, "new "+awkward, "new\n", 0o600)
 	write(t, "none", "", 0o600)
+	if err := os.Mkdir("sub", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join("sub", "new"), "new\n", 0o600)
+	outside := filepath.Join(t.TempDir(), "outside")
+	write(t, outside, "outside\n", 0o600)
 	if err := os.Remove("gone"); err != nil {
 		t.Fatal(err)
 	}
@@ -290,6 +309,11 @@ func TestGit(t *testing.T) {
 		{Diff{Mode: "unstaged", Path: "pic"}, "Binary files", ""},
 		{Diff{Mode: "unstaged", Path: "same"}, "\n  No differences.\n", ""},
 		{Diff{Mode: "untracked", Path: "new " + awkward}, "\n+new\n", "Can't"},
+		{Diff{Mode: "untracked", Path: filepath.Join(here, "sub", "new")}, "\n+++ b/sub/new\n", "Can't"},
+		{Diff{Mode: "untracked", Path: outside}, "+outside\n", "Can't"},
+		{Diff{Mode: "staged", Path: filepath.Join(here, "moved "+awkward)}, "\n+more\n", "+line"},
+		{Diff{Mode: "head", Path: "moved " + awkward}, "\nrename from old\n", "+line"},
+		{Diff{Mode: "base", Path: "moved " + awkward, Base: "start"}, "\n+more\n", "+line"},
 		{Diff{Mode: "untracked", Path: "none"}, "new file mode", "Can't"},
 		{Diff{Mode: "untracked", Path: "nowhere"}, "\n  Can't show the diff: ", ""},
 		{Diff{Mode: "base", Path: "a", Base: "nowhere"}, "\n  Can't show the diff: fatal: ", ""},

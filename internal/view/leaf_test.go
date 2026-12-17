@@ -246,9 +246,18 @@ func TestInstallLeaf(t *testing.T) {
 
 	testenv.Isolate(t)
 	stubBrew(t)
+	programs(t, "less", "")
 	p := newPerson(t, map[string]string{asks: "d"})
 	s := Screen{In: p.terminal, Out: p, Daemon: func(context.Context, string, any, any) error { return wire.ErrNotRunning }}
 	if err := InstallLeaf(t.Context(), s); !errors.Is(err, wire.ErrNotRunning) {
 		t.Errorf("an answer that nobody saved: %v", err)
+	}
+	s.Daemon = nil
+	if err := InstallLeaf(t.Context(), s); !errors.Is(err, wire.ErrNotRunning) {
+		t.Errorf("without a daemon: %v", err)
+	}
+	p.keys = map[string]string{asks: "i"}
+	if err := InstallLeaf(t.Context(), s); err != nil || !find("leaf") {
+		t.Errorf("installed without a daemon: %v, %q", err, p.text.String())
 	}
 }
