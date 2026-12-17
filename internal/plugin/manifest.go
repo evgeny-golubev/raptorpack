@@ -14,6 +14,8 @@ import (
 	"unicode"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 )
 
 const protocolVersion = 1
@@ -48,6 +50,28 @@ func BuiltIn(binary string) []Plugin {
 		Command:  []string{binary, "plugin-run", "changes"},
 		Needs:    []string{"agent", "repo"},
 	}}}
+}
+
+// Find gives the plugin with this name: a built-in one, or the one in
+// its folder in plugins.
+func Find(binary, plugins, name string) (Plugin, error) {
+	for _, p := range BuiltIn(binary) {
+		if p.Name == name {
+			return p, nil
+		}
+	}
+	if !config.PluginName.MatchString(name) { // before it becomes a path
+		return Plugin{}, fmt.Errorf("the plugin %q isn't installed: a name may only have a-z, 0-9 and -", name)
+	}
+	folder := filepath.Join(plugins, name)
+	if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
+		return Plugin{}, fmt.Errorf("the plugin %q isn't installed", name)
+	}
+	p, err := Load(folder)
+	if err == nil && p.Name != name {
+		err = fmt.Errorf("%s has the plugin %q, so the folder needs that name", folder, p.Name)
+	}
+	return p, err
 }
 
 // Load reads and checks the plugin in folder, a full path. The folder may have
@@ -136,13 +160,10 @@ func parse(data string) (Manifest, error) {
 	return m, m.check()
 }
 
-var (
-	pluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	actionName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
-)
+var actionName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 func (m Manifest) check() error {
-	if !pluginName.MatchString(m.Name) {
+	if !config.PluginName.MatchString(m.Name) {
 		return fmt.Errorf("name may only have a-z, 0-9 and -, and start with a letter or digit, so %q is wrong", m.Name)
 	}
 	if slices.ContainsFunc(BuiltIn(""), func(p Plugin) bool { return p.Name == m.Name }) {

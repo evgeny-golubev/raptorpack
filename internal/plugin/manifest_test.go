@@ -32,7 +32,7 @@ func folderWith(t *testing.T, manifest string) string {
 
 func write(t *testing.T, path, text string, mode fs.FileMode) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(text), mode); err != nil {
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(text), mode)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -60,6 +60,28 @@ func TestLoad(t *testing.T) {
 	}
 	if argv, err := p.Argv(); err != nil || !slices.Equal(argv, []string{folder + "/notes", "--fast"}) {
 		t.Errorf("starts as %q, %v", argv, err)
+	}
+}
+
+func TestFind(t *testing.T) {
+	testenv.Isolate(t)
+	plugins := t.TempDir()
+	for folder, manifest := range map[string]string{"notes": good, "other": good, "Upper": good, "empty": ""} {
+		write(t, filepath.Join(plugins, folder, "plugin.toml"), manifest, 0o644)
+		write(t, filepath.Join(plugins, folder, "notes"), "", 0o755)
+	}
+	for name, folder := range map[string]string{"changes": "", "notes": filepath.Join(plugins, "notes")} {
+		if p, err := Find("/bin/raptorpack", plugins, name); err != nil || p.Name != name || p.Folder != folder {
+			t.Errorf("%s: %+v, %v", name, p, err)
+		}
+	}
+	for name, want := range map[string]string{
+		"other": `has the plugin "notes"`, "empty": "name is missing", "gone": "isn't installed",
+		"Upper": "isn't installed", "": "isn't installed", ".": "isn't installed", "../" + filepath.Base(plugins) + "/notes": "isn't installed",
+	} {
+		if p, err := Find("/bin/raptorpack", plugins, name); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %+v, %v", name, p, err)
+		}
 	}
 }
 

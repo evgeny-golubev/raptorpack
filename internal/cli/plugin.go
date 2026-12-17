@@ -141,16 +141,11 @@ func newPluginStore() (pluginStore, error) {
 	return pluginStore{p, binary}, addPath()
 }
 
-func (s pluginStore) builtIn(name string) (plugin.Plugin, bool) {
-	all := plugin.BuiltIn(s.binary)
-	i := slices.IndexFunc(all, func(p plugin.Plugin) bool { return p.Name == name })
-	if i < 0 {
-		return plugin.Plugin{}, false
-	}
-	return all[i], true
+func (s pluginStore) find(name string) (plugin.Plugin, error) {
+	return plugin.Find(s.binary, s.Plugins(), name)
 }
 
-// installed are the names in the plugins' folder. Only these may become a path.
+// installed are the names in the plugins' folder.
 func (s pluginStore) installed() ([]string, error) {
 	entries, err := os.ReadDir(s.Plugins())
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -164,29 +159,6 @@ func (s pluginStore) installed() ([]string, error) {
 		}
 	}
 	return names, nil
-}
-
-func (s pluginStore) checkInstalled(name string) error {
-	names, err := s.installed()
-	if err == nil && !slices.Contains(names, name) {
-		err = fmt.Errorf("the plugin %q isn't installed", name)
-	}
-	return err
-}
-
-// find loads a plugin as the daemon does.
-func (s pluginStore) find(name string) (plugin.Plugin, error) {
-	if p, ok := s.builtIn(name); ok {
-		return p, nil
-	}
-	if err := s.checkInstalled(name); err != nil {
-		return plugin.Plugin{}, err
-	}
-	p, err := plugin.Load(s.Plugin(name))
-	if err == nil && p.Name != name {
-		err = fmt.Errorf("%s has the plugin %q, so the folder needs that name", s.Plugin(name), p.Name)
-	}
-	return p, err
 }
 
 func (s pluginStore) enabled() ([]string, error) {
@@ -225,10 +197,9 @@ func (s pluginStore) list(asJSON bool, out io.Writer) error {
 			continue
 		}
 		p, err := s.find(name)
-		_, builtIn := s.builtIn(name)
 		info := pluginInfo{
 			Name: name, Title: p.Title, Version: p.Version, Folder: p.Folder,
-			Enabled: slices.Contains(enabled, name), BuiltIn: builtIn,
+			Enabled: slices.Contains(enabled, name), BuiltIn: err == nil && p.Folder == "",
 		}
 		if err != nil {
 			info.Error = err.Error()
@@ -285,11 +256,16 @@ func (s pluginStore) disable(name string, out io.Writer) error {
 }
 
 func (s pluginStore) remove(name string, out io.Writer) error {
-	if _, ok := s.builtIn(name); ok {
+	if p, err := s.find(name); err == nil && p.Folder == "" {
 		return fmt.Errorf("%s is a part of raptorpack. Turn it off with `raptorpack plugin disable %s`", name, name)
 	}
-	if err := s.checkInstalled(name); err != nil {
+	// Also one that can't be loaded. Only a name from the folder may become a path.
+	names, err := s.installed()
+	if err != nil {
 		return err
+	}
+	if !slices.Contains(names, name) {
+		return fmt.Errorf("the plugin %q isn't installed", name)
 	}
 	if _, err := config.SetPlugin(s.Settings(), name, false); err != nil {
 		return err

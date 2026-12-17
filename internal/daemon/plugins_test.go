@@ -463,7 +463,7 @@ func TestPluginsTurnedOnAndOff(t *testing.T) {
 		{Name: "changes", Title: "Changes"},
 		{Name: "more", Title: "The more"},
 		{Name: "copy", Title: "copy", Stopped: true, Error: d.paths.Plugin("copy") + ` has the plugin "other", so the folder needs that name`},
-		{Name: "absent", Title: "absent", Stopped: true, Error: d.paths.Plugin("absent") + " has no plugin"},
+		{Name: "absent", Title: "absent", Stopped: true, Error: `the plugin "absent" isn't installed`},
 		{Name: "echo", Title: "The echo"},
 	} {
 		if got := d.tabs[i]; got != want {

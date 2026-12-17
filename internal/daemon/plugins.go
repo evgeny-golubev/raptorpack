@@ -3,9 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"path/filepath"
 	"reflect"
@@ -55,23 +53,6 @@ func (p *plugins) enable(names []string) {
 	for t := range p.sidecars {
 		t.enable(names)
 	}
-}
-
-func (p *plugins) load(name string) (plugin.Plugin, error) {
-	for _, builtIn := range plugin.BuiltIn(p.binary) {
-		if builtIn.Name == name {
-			return builtIn, nil
-		}
-	}
-	folder := p.paths.Plugin(name)
-	found, err := plugin.Load(folder)
-	if errors.Is(err, fs.ErrNotExist) {
-		return plugin.Plugin{}, fmt.Errorf("%s has no plugin", folder)
-	}
-	if err == nil && found.Name != name {
-		return plugin.Plugin{}, fmt.Errorf("%s has the plugin %q, so the folder needs that name", folder, found.Name)
-	}
-	return found, err
 }
 
 // open is for a new sidecar, until close. send gets its events and must not wait,
@@ -181,7 +162,7 @@ func (t *pluginTabs) enable(names []string) {
 
 // load reads the plugin again, as it may have been installed since.
 func (t *pluginTabs) load(tab *pluginTab) (p plugin.Plugin, ok bool) {
-	p, err := t.shared.load(tab.Name)
+	p, err := plugin.Find(t.shared.binary, t.shared.paths.Plugins(), tab.Name)
 	next := wire.PluginTab{Name: tab.Name, Title: p.Title}
 	if err != nil {
 		next = wire.PluginTab{Name: tab.Name, Title: tab.Name, Error: ui.Clean(err.Error()), Stopped: true}

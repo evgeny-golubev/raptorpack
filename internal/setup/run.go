@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 )
 
@@ -273,8 +274,6 @@ type ownFiles struct {
 // installed yet. A crash leaves it there.
 const PluginCopy = ".install.*.tmp"
 
-var pluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-
 // What a crash leaves of a file that was being replaced.
 var unfinishedFile = regexp.MustCompile(`^\.(.+)\.[0-9]+\.tmp$`)
 
@@ -311,7 +310,7 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 				continue
 			}
 			unfinishedPlugin, _ := filepath.Match(PluginCopy, e.Name())
-			if e.IsDir() && (folder == pluginData && pluginName.MatchString(e.Name()) || folder == p.Plugins() && unfinishedPlugin) {
+			if e.IsDir() && (folder == pluginData && config.PluginName.MatchString(e.Name()) || folder == p.Plugins() && unfinishedPlugin) {
 				own.trees = append(own.trees, path)
 				continue
 			}
