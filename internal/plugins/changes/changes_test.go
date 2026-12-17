@@ -657,6 +657,18 @@ func TestGitFails(t *testing.T) {
 	a.waitFor("M edited.go")
 }
 
+func TestFirstStatusFails(t *testing.T) {
+	testenv.Isolate(t)
+	stub(t, "git", "echo 'fatal: detected dubious ownership' >&2; exit 128")
+	a := start(t, seldom)
+	c := at(t.TempDir())
+	a.show(c)
+	a.waitFor("Last Turn", "detected dubious ownership")
+	c.TurnFiles = []plugin.TurnFile{{Path: c.Cwd + "/edited.go", Status: "M", Patch: "@@"}}
+	a.send(c)
+	a.waitFor("M edited.go")
+}
+
 func TestEnd(t *testing.T) {
 	testenv.Isolate(t)
 	stub(t, "git", "/bin/sleep 60") // a child of git holds its output open

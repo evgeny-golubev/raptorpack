@@ -241,11 +241,16 @@ func (l *loader) do(j job) (r result) {
 	if j.forget {
 		l.prs = pullRequests{}
 	}
-	if s, err := readStatus(j.ctx, folderOf(j.context)); err == nil {
+	s, err := readStatus(j.ctx, folderOf(j.context))
+	if err == nil {
 		r.status = s
 	}
 	if j.listing {
 		r.listing, r.err = l.load(j.ctx, j.context, r.status, j.scope)
+	}
+	// Last Turn still has what the agent told.
+	if err != nil && r.status.branch == "" && len(r.listing.groups) == 0 {
+		r.listing.problem = err.Error()
 	}
 	return r
 }

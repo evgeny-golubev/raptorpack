@@ -66,14 +66,21 @@ func (l *loader) load(ctx context.Context, c plugin.Context, s status, want scop
 	if err != nil {
 		return listing{}, err
 	}
+	head := "HEAD"
+	if s.branch != "" && !s.commits {
+		if head, err = emptyTree(ctx, folder); err != nil {
+			return listing{}, err
+		}
+	}
 	scopes := scopesOf(s, t.scope)
 	var out listing
 	picked := pick(scopes, want)
 	switch picked {
 	case lastTurn:
 		out = turnListing(c, s)
+		out.base = head
 	case uncommitted:
-		out, err = uncommittedListing(ctx, folder, s)
+		out, err = uncommittedListing(ctx, folder, s, head)
 	default:
 		out, err = targetListing(ctx, folder, s, t)
 	}
@@ -174,19 +181,16 @@ func (s status) mode(f file) string {
 	case f.untracked():
 		return "untracked"
 	case !s.commits:
-		return "staged" // there is no HEAD to compare with
+		return "base" // the empty tree
 	}
 	return "head"
 }
 
-func uncommittedListing(ctx context.Context, folder string, s status) (listing, error) {
+func uncommittedListing(ctx context.Context, folder string, s status, head string) (listing, error) {
 	out := s.uncommitted()
-	against := "HEAD"
-	if !s.commits {
-		against = "--cached"
-	}
+	out.base = head
 	var err error
-	out.added, out.removed, err = totals(ctx, folder, s, against)
+	out.added, out.removed, err = totals(ctx, folder, s, head)
 	return out, err
 }
 
@@ -226,11 +230,12 @@ func groupsOf(groups ...group) []group {
 // included.
 func targetListing(ctx context.Context, folder string, s status, t target) (listing, error) {
 	base := ""
-	if t.ref != "" {
-		var err error
-		if base, err = askGit(ctx, folder, "merge-base", "HEAD", t.ref); err != nil {
-			return listing{}, err
-		}
+	found, err := exists(ctx, folder, t.ref)
+	if found {
+		base, err = askGit(ctx, folder, "merge-base", "HEAD", t.ref)
+	}
+	if err != nil {
+		return listing{}, err
 	}
 	if base == "" {
 		return listing{problem: "No " + t.missing + " branch to compare with."}, nil

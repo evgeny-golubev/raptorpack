@@ -35,7 +35,8 @@ func run(ctx context.Context, limit time.Duration, folder, program string, args 
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = folder
-	cmd.WaitDelay = time.Second // a child of the program may hold its output open
+	cmd.Env = append(cmd.Environ(), "LC_ALL=C") // readStatus looks into git's messages
+	cmd.WaitDelay = time.Second                // a child of the program may hold its output open
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
 		err = ctx.Err()
@@ -56,11 +57,11 @@ func git(ctx context.Context, folder string, args ...string) (string, error) {
 	return run(ctx, runLimit, folder, "git", append(safe, args...)...)
 }
 
-// askGit is git for a question that it may answer with a failure, such as for a
-// branch that isn't there. The answer is empty then.
+// askGit is git for a question that it answers with exit code 1 for no, such as for
+// a branch that isn't there. The answer is empty then.
 func askGit(ctx context.Context, folder string, args ...string) (string, error) {
 	out, err := git(ctx, folder, args...)
-	if failed, ok := errors.AsType[*exec.ExitError](err); ok && failed.Exited() {
+	if failed, ok := errors.AsType[*exec.ExitError](err); ok && failed.ExitCode() == 1 {
 		return "", nil
 	}
 	return strings.TrimSpace(out), err
@@ -80,14 +81,20 @@ type file struct {
 
 func (f file) untracked() bool { return f.x == "?" }
 
-// readStatus gives an error only when git gave no answer, so the last status may
-// still be right.
+// readStatus gives an error when git can't tell. The last status may still be right
+// then.
 func readStatus(ctx context.Context, folder string) (status, error) {
 	if folder == "" {
 		return status{}, nil
 	}
-	out, err := askGit(ctx, folder, "status", "--porcelain", "--branch", "-z", "--untracked-files=all")
-	if err != nil || out == "" {
+	out, err := git(ctx, folder, "status", "--porcelain", "--branch", "-z", "--untracked-files=all")
+	if err != nil {
+		// The second one is git's refusal of a bare repository.
+		for _, outside := range []string{"not a git repository (", "safe.bareRepository"} {
+			if strings.Contains(err.Error(), outside) {
+				return status{}, nil
+			}
+		}
 		return status{}, err
 	}
 	return parseStatus(out), nil
@@ -194,6 +201,13 @@ func defaultBranch(ctx context.Context, folder string) (string, error) {
 func exists(ctx context.Context, folder, ref string) (bool, error) {
 	commit, err := askGit(ctx, folder, "rev-parse", "--verify", "--quiet", ref)
 	return commit != "", err
+}
+
+// emptyTree stands in for HEAD in a repository without commits. Its name depends on
+// the repository's kind of hash.
+func emptyTree(ctx context.Context, folder string) (string, error) {
+	out, err := git(ctx, folder, "hash-object", "-t", "tree", os.DevNull)
+	return strings.TrimSpace(out), err
 }
 
 type pullRequest struct {

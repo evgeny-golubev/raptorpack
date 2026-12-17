@@ -86,7 +86,7 @@ func TestUncommittedRows(t *testing.T) {
 	wantRows(t, "tree", showRows(got.merged), "M head a", "R head new", "A untracked x", "D head both")
 	s.commits = false
 	wantRows(t, "tree without commits", showRows(s.uncommitted().merged),
-		"M staged a", "R staged new", "A untracked x", "D staged both")
+		"M base a", "R base new", "A untracked x", "D base both")
 	if got := (status{}).uncommitted(); len(got.groups) != 0 || got.note == "" {
 		t.Errorf("nothing changed: %+v", got)
 	}
@@ -118,7 +118,7 @@ func TestLastTurn(t *testing.T) {
 	wantTotals(t, got, 5, 3)
 
 	s.commits = false
-	wantRows(t, "without commits", showRows(turnListing(c, s).groups[0].rows[1:2]), "M staged changed")
+	wantRows(t, "without commits", showRows(turnListing(c, s).groups[0].rows[1:2]), "M base changed")
 	c.Repo, c.Cwd = "", "/src/app"
 	wantRows(t, "outside git", showRows(turnListing(c, status{}).groups[0].rows[1:2]), "M patch changed")
 	c.TurnFiles = nil
@@ -164,12 +164,19 @@ func TestLoadWithoutCommits(t *testing.T) {
 	write(t, folder, "staged", "1\n2\n")
 	do(t, folder, "add", ".")
 	write(t, folder, "new", "1\n")
+	write(t, folder, "staged", "1\n2\nnot staged\n")
 	got := load(t, &loader{}, plugin.Context{Repo: folder}, uncommitted)
 	if len(got.scopes) != 2 || calls() != 0 {
 		t.Errorf("scopes %q, %d calls of gh", got.scopes, calls())
 	}
-	wantRows(t, "tree", showRows(got.merged), "A staged staged", "A untracked new")
-	wantTotals(t, got, 3, 0)
+	wantRows(t, "tree", showRows(got.merged), "M base staged", "A untracked new")
+	wantTotals(t, got, 4, 0)
+	for _, s := range []scope{uncommitted, lastTurn} {
+		base := load(t, &loader{}, plugin.Context{Repo: folder}, s).base
+		if diff := do(t, folder, "diff", base, "--", "staged"); !strings.Contains(diff, "+2\n+not staged") {
+			t.Errorf("%s compares with %q, which gives %q", s, base, diff)
+		}
+	}
 }
 
 func TestLoadDefaultBranch(t *testing.T) {

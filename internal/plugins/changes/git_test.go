@@ -218,6 +218,17 @@ func TestNoAnswer(t *testing.T) {
 	}
 }
 
+func TestGitCantTell(t *testing.T) {
+	testenv.Isolate(t)
+	stub(t, "git", "echo 'fatal: detected dubious ownership' >&2; exit 128")
+	if got, err := readStatus(t.Context(), t.TempDir()); err == nil {
+		t.Errorf("the status is %+v", got)
+	}
+	if got, err := defaultBranch(t.Context(), t.TempDir()); err == nil {
+		t.Errorf("the default branch is %q", got)
+	}
+}
+
 func TestUntrackedLines(t *testing.T) {
 	folder := t.TempDir()
 	write(t, folder, awkward, "1\n2\nno newline")
