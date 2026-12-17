@@ -450,12 +450,13 @@ func writePatch(dataDir, name, patch string) (string, error) {
 
 // removePatches leaves what another sidecar's process may be about to use.
 func removePatches(dataDir string) {
-	folders, _ := filepath.Glob(filepath.Join(dataDir, patchFolder+"*"))
-	for _, folder := range folders {
-		info, err := os.Lstat(folder)
-		if err != nil {
+	entries, _ := os.ReadDir(dataDir)
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !strings.HasPrefix(e.Name(), patchFolder) {
 			continue
 		}
+		folder := filepath.Join(dataDir, e.Name())
 		switch age := time.Since(info.ModTime()); {
 		case age > 24*time.Hour:
 			_ = os.RemoveAll(folder)

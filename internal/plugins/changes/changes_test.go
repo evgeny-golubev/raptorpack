@@ -461,7 +461,10 @@ func TestOpen(t *testing.T) {
 	folder := changed(t)
 	do(t, folder, "add", "a.go")
 	write(t, folder, "new.go", "")
-	data := t.TempDir()
+	data := filepath.Join(t.TempDir(), "a[") // no valid pattern
+	if err := os.Mkdir(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	a := startIn(t, data, seldom)
 	c := at(folder)
 	c.TurnFiles = []plugin.TurnFile{
