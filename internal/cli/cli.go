@@ -40,7 +40,7 @@ func hidden() []command {
 
 // Main runs the command that args names and returns the exit code.
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		return runHelp(nil, stdin, stdout, stderr)
 	}
 	for _, c := range append(commands(), hidden()...) {

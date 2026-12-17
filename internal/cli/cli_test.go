@@ -17,6 +17,7 @@ func TestMainCommands(t *testing.T) {
 	}{
 		{"no command", nil, 0, "Usage: raptorpack", ""},
 		{"help", []string{"help"}, 0, "Usage: raptorpack", ""},
+		{"help flag", []string{"--help"}, 0, "Usage: raptorpack", ""},
 		{"version", []string{"version"}, 0, "raptorpack " + version + "\n", ""},
 		{"unknown", []string{"nope"}, 2, "", `unknown command "nope"`},
 	}
