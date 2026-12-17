@@ -132,7 +132,7 @@ func TestDoctorHealthy(t *testing.T) {
 	if len(r.Agents) != 6 || r.Agents[0].Version != "2.1.347 (Claude Code)" || r.Agents[5].Version != "2026.11.01" {
 		t.Errorf("agents %+v", r.Agents)
 	}
-	if len(r.Hints) != 1 || !strings.Contains(r.Hints[0], "`/hooks`") {
+	if len(r.Hints) != 2 || !strings.Contains(r.Hints[0], "`/hooks`") || !strings.Contains(r.Hints[1], "`codex --no-daemon`") {
 		t.Errorf("hints %q", r.Hints)
 	}
 }

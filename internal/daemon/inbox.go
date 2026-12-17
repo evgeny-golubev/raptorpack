@@ -34,6 +34,7 @@ type box struct {
 	waiter    chan struct{} // of the open wait, with room for one wake-up
 	hookEvent string
 	hookAt    time.Time
+	session   string // the last one that a hook told
 }
 
 type text struct {
@@ -74,6 +75,18 @@ func (in *inbox) handle(s *server, status func() wire.Status, delivered func(con
 		}
 		return got, nil
 	})
+	s.handle(wire.MethodHookSession, func(_ context.Context, hello wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		who, event, failed := hookCall(hello, params)
+		if failed != nil {
+			return nil, failed
+		}
+		var p wire.HookCall
+		if json.Unmarshal(params, &p) != nil || p.SessionID != "" && !agent.ValidID(p.SessionID) {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "that isn't a session's ID"}
+		}
+		in.tellSession(who, event, p.SessionID)
+		return nil, nil
+	})
 	s.handle(wire.MethodHookConfirm, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.HookConfirm
 		if json.Unmarshal(params, &p) != nil || p.Claim == "" {
@@ -100,6 +113,9 @@ func (in *inbox) test(now wire.Status, p wire.HookTest) *wire.Error {
 	i := slices.IndexFunc(now.Agents, func(a wire.AgentPane) bool { return a.BlockID == p.Block })
 	if i < 0 {
 		return &wire.Error{Code: wire.CodeNoAgent, Message: "no agent runs in pane " + p.Block}
+	}
+	if now.Agents[i].Agent == string(agent.Codex) {
+		return &wire.Error{Code: wire.CodeFailed, Message: "Codex's hooks take no text, they only tell its session. Try `raptorpack ask` instead"}
 	}
 	if now.Agents[i].Started == 0 {
 		return &wire.Error{Code: wire.CodeNoAgent, Message: "the start time of the agent in pane " + p.Block + " isn't known yet, try again"}
@@ -260,6 +276,23 @@ func (in *inbox) confirm(claim string) (request int64) {
 		})
 	}
 	return request
+}
+
+func (in *inbox) tellSession(who process, event, session string) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if b := in.called(who, event); session != "" {
+		b.session = session
+	}
+}
+
+func (in *inbox) Session(of process) string {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if b := in.boxes[of]; b != nil {
+		return b.session
+	}
+	return ""
 }
 
 // box also drops the boxes of agents that ended, when it makes a new one.

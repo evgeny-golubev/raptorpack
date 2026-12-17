@@ -1,6 +1,7 @@
 // Package hook is what the agents' own hooks run: it passes on a text that
-// waits for their agent. It must never disturb the agent, so without a text,
-// and with any error, it ends with exit code 0 and no output.
+// waits for their agent, or for Codex only tells its session. It must never
+// disturb the agent, so without a text, and with any error, it ends with exit
+// code 0 and no output.
 package hook
 
 import (
@@ -81,7 +82,12 @@ func (h *Hook) Run(ctx context.Context, args []string) (code int) {
 	if kind == agent.Claude && args[1] == "wait" {
 		return h.wait(ctx, block)
 	}
-	if format := formats[kind][args[1]]; format != nil {
+	format := formats[kind][args[1]]
+	switch {
+	case format == nil:
+	case kind == agent.Codex:
+		h.tellSession(limited, block, args[1], in.SessionID)
+	default:
 		h.pass(limited, block, kind, args[1], format)
 	}
 	return 0
@@ -92,6 +98,7 @@ func isPlugin(kind agent.Kind) bool { return kind == agent.Pi || kind == agent.O
 type input struct {
 	AgentID           string `json:"agent_id"`
 	AgentType         string `json:"agent_type"`
+	SessionID         string `json:"session_id"`
 	ConversationID    string `json:"conversationId"`
 	RootConversation  string `json:"rootConversationId"`
 	TerminationReason string `json:"terminationReason"`
@@ -115,9 +122,9 @@ func (h *Hook) input(ctx context.Context) (input, error) {
 	}
 }
 
-// ignored tells whether a subagent called, which would take its parent's text,
-// or whether agy stopped for another reason than being done: a text must not
-// continue what the user cancelled.
+// ignored tells whether a subagent called, which would take its parent's text or
+// tell its own session, or whether agy stopped for another reason than being
+// done: a text must not continue what the user cancelled.
 func (in input) ignored(kind agent.Kind) bool {
 	switch kind {
 	case agent.Claude:
@@ -156,6 +163,22 @@ func (h *Hook) pass(ctx context.Context, block string, kind agent.Kind, event st
 		return
 	}
 	_ = c.Call(ctx, wire.MethodHookConfirm, wire.HookConfirm{Claim: got.Claim}, nil)
+}
+
+// tellSession tells the daemon which session `codex queue` can wake. Codex doesn't follow
+// a text at the end of its turn, so its hooks take none.
+func (h *Hook) tellSession(ctx context.Context, block, event, session string) {
+	c, err := h.dial(ctx, block)
+	if err != nil {
+		return
+	}
+	defer c.Close()
+	call, err := h.caller(ctx, agent.Codex, event)
+	if err != nil {
+		return
+	}
+	call.SessionID = session
+	_ = c.Call(ctx, wire.MethodHookSession, call, nil)
 }
 
 func (h *Hook) confirm(ctx context.Context, block, claim string) {

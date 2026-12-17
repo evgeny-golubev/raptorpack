@@ -40,7 +40,11 @@ const (
 	// MethodHookConfirm takes a HookConfirm once the agent has the text. A claim
 	// that isn't confirmed within 10 seconds ends, and the text is offered again.
 	MethodHookConfirm = "hook_confirm"
-	// MethodHookTest takes a HookTest, and fails with CodeNoAgent without one.
+	// MethodHookSession takes a HookCall of an agent whose hooks take no text. Its
+	// SessionID replaces the one before it, and without one that stays.
+	MethodHookSession = "hook_session"
+	// MethodHookTest takes a HookTest, and fails with CodeNoAgent without an agent, or
+	// with CodeFailed when its hooks take no text.
 	MethodHookTest = "hook_test"
 )
 
@@ -210,12 +214,14 @@ type AgentPane struct {
 }
 
 // HookCall says which agent process called a hook: the nearest agent above the
-// hook, as agent.Detect finds it. All fields are needed.
+// hook, as agent.Detect finds it. Only the SessionID may be left out.
 type HookCall struct {
 	Agent   string `json:"agent"` // an agent.Kind
 	PID     int    `json:"pid"`
 	Started int64  `json:"started"`
 	Event   string `json:"event"`
+	// SessionID is only for MethodHookSession.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // MaxHookText is the size limit of a HookText's Text in bytes.

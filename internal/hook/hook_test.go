@@ -105,7 +105,7 @@ func (d *fakeDaemon) serve(conn net.Conn) {
 		var got wire.HookText
 		var refused *wire.Error
 		switch {
-		case m.Method == wire.MethodHookConfirm:
+		case m.Method == wire.MethodHookConfirm, m.Method == wire.MethodHookSession:
 		case m.Method == wire.MethodHookWait && d.replace:
 			got.Replaced = true
 		case m.Method == wire.MethodHookWait && d.refusal != "":
@@ -185,10 +185,6 @@ func TestEvents(t *testing.T) {
 	}
 	for _, c := range []struct{ agent, event, stdin, want string }{
 		{"claude", "post-tool", `{"agent_type":"reviewer"}`, `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":%s}}`},
-		{"codex", "session-start", `{}`, `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":%s}}`},
-		{"codex", "pre-tool", `{}`, `{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":%s}}`},
-		{"codex", "post-tool", `{}`, `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":%s}}`},
-		{"codex", "stop", `{}`, `{"decision":"block","reason":%s}`},
 		{"agy", "pre-invocation", `{"conversationId":"root","rootConversationId":"root"}`, `{"injectSteps":[{"systemMessage":{"systemMessage":%s}}]}`},
 		{"agy", "stop", `{"conversationId":"root","rootConversationId":"root","terminationReason":"NO_TOOL_CALL"}`, `{"decision":"continue","reason":%s}`},
 		{"pi", "", "", `{"id":"claim-1","text":%s}`},
@@ -222,6 +218,24 @@ func TestEvents(t *testing.T) {
 	}
 }
 
+func TestCodexOnlyTellsItsSession(t *testing.T) {
+	d := newFakeDaemon(t, "text")
+	var want []string
+	for _, event := range []string{"session-start", "pre-tool", "post-tool", "stop"} {
+		if got := run(t, d.socket, `{"session_id":"0199-aa"}`, "codex", "codex", event); got != (result{}) {
+			t.Errorf("%s: got %+v", event, got)
+		}
+		want = append(want, strings.TrimSuffix(callLine("hook_session", "codex", event), "}")+`,"session_id":"0199-aa"}`)
+	}
+	if got := run(t, d.socket, `{}`, "codex", "codex", "stop"); got != (result{}) {
+		t.Errorf("without a session: got %+v", got)
+	}
+	want = append(want, callLine("hook_session", "codex", "stop"))
+	if called := d.called(); !slices.Equal(called, want) {
+		t.Errorf("calls: %q", called)
+	}
+}
+
 func TestPluginConfirms(t *testing.T) {
 	d := newFakeDaemon(t, "text")
 	for _, kind := range []string{"pi", "opencode"} {
@@ -242,8 +256,8 @@ func TestIgnored(t *testing.T) {
 	}{
 		"Claude's subagent":        {args: "claude post-tool", stdin: `{"agent_id":"a","agent_type":"reviewer"}`},
 		"a waiter of a subagent":   {args: "claude wait", stdin: `{"agent_id":"a"}`},
-		"Codex's subagent":         {args: "codex stop", stdin: `{"agent_id":"a"}`},
-		"Codex's subagent by type": {args: "codex stop", stdin: `{"agent_type":"worker"}`},
+		"Codex's subagent":         {args: "codex stop", stdin: `{"agent_id":"a","session_id":"sub"}`},
+		"Codex's subagent by type": {args: "codex stop", stdin: `{"agent_type":"worker","session_id":"sub"}`},
 		"agy's subagent":           {args: "agy stop", stdin: `{"conversationId":"sub","rootConversationId":"root"}`},
 		"agy without a root":       {args: "agy stop", stdin: `{"conversationId":"a"}`},
 		"agy was cancelled":        {args: "agy stop", stdin: `{"conversationId":"root","rootConversationId":"root","terminationReason":"USER_CANCELED"}`},
@@ -254,6 +268,7 @@ func TestIgnored(t *testing.T) {
 		"another agent's hooks":    {args: "claude post-tool", stdin: `{}`, process: "cursor-agent"},
 		"no agent":                 {args: "claude post-tool", stdin: `{}`, process: "-zsh"},
 		"an unknown event":         {args: "claude stop", stdin: `{}`},
+		"Codex's unknown event":    {args: "codex wait", stdin: `{"session_id":"a"}`},
 		"an unknown agent":         {args: "cursor stop", stdin: `{}`},
 		"claude -p":                {args: "claude wait", stdin: `{}`, process: "claude --model opus -p hi"},
 		"no arguments":             {},

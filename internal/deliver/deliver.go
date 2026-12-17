@@ -34,6 +34,8 @@ type Inbox interface {
 	// Withdraw keeps a request from the hooks until the next Offer. It's false when a
 	// hook has it.
 	Withdraw(request int64) bool
+	// Session is the ID of the agent's session that its hooks have told, or empty.
+	Session(of Process) string
 }
 
 // Parts is what a Delivery works with.
@@ -53,7 +55,7 @@ type Parts struct {
 }
 
 // Delivery gets each pending request to its agent: through a hook where that route is
-// on, else with the doorbell. Only the goroutine of Run may use it.
+// on, else with `codex queue` or the doorbell. Only the goroutine of Run may use it.
 type Delivery struct {
 	Parts
 
@@ -94,8 +96,9 @@ type job struct {
 	counted   bool   // as a wake-up
 	idleSince time.Time
 
-	line   step // what to has got, also when that couldn't be saved
-	lineTo Process
+	line        step // what to has got, also when that couldn't be saved
+	lineTo      Process
+	queueFailed bool // for lineTo
 }
 
 // Run delivers until ctx ends.
@@ -156,7 +159,7 @@ func (j *job) update(w threads.Waiting) {
 	j.Waiting = w
 	j.to = Process{w.To.Block, agent.Identity{Kind: agent.Kind(w.To.Agent), PID: w.To.PID, Started: w.To.Started}}
 	if j.lineTo != j.to {
-		j.line, j.lineTo, j.idleSince = nothing, j.to, time.Time{}
+		j.line, j.lineTo, j.queueFailed, j.idleSince = nothing, j.to, false, time.Time{}
 	}
 	if j.line == nothing && w.Pasted != 0 {
 		j.line = pasted

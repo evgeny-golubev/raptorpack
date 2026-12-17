@@ -59,6 +59,8 @@ type testInbox struct {
 	offers []Offer
 	held   map[int64]bool // by a claim
 	taken  []int64
+
+	sessions map[Process]string
 }
 
 func (in *testInbox) Offer(offers []Offer) []int64 {
@@ -67,6 +69,8 @@ func (in *testInbox) Offer(offers []Offer) []int64 {
 }
 
 func (in *testInbox) Withdraw(request int64) bool { return !in.held[request] }
+
+func (in *testInbox) Session(of Process) string { return in.sessions[of] }
 
 type testAdapter struct {
 	agent.Adapter
@@ -275,7 +279,7 @@ func (d *trial) offered() string {
 func TestRoutes(t *testing.T) {
 	for kind, want := range map[agent.Kind][2]route{
 		agent.Claude: {byHook, byHook}, agent.Pi: {byHook, byHook}, agent.Agy: {byHook, byDoorbell},
-		agent.Codex: {byDoorbell, byDoorbell}, agent.OpenCode: {byDoorbell, byDoorbell}, agent.Cursor: {byDoorbell, byDoorbell},
+		agent.Codex: {byDoorbell, byQueue}, agent.OpenCode: {byDoorbell, byDoorbell}, agent.Cursor: {byDoorbell, byDoorbell},
 	} {
 		if got := [2]route{routeOf(kind, busy), routeOf(kind, idle)}; got != want {
 			t.Errorf("%s: busy and idle are %v, want %v", kind, got, want)

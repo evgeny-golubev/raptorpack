@@ -186,11 +186,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 7
 
-- [ ] Codex hooks send `session_id` with each call, and the daemon keeps the last one per agent process; they claim no text. A subagent's call changes nothing
-- [ ] `codex.go`: for an idle Codex with a known session ID, `codex queue --thread <id> --message <doorbell line>` in place of the typed line, with the same limits, but also when the pane has the focus. Without an ID, or when the command fails, the typed line
-- [ ] `doctor`: when Codex's hooks are installed, a hint to start Codex with `--no-daemon`
-- [ ] write tests: Codex with and without a session ID, a failed `codex queue` and a message that holds only the doorbell line, all with a fake `codex`; a subagent's call; the hint in `doctor`
-- [ ] run `make check` - must pass
+- [x] Codex hooks send `session_id` with each call, and the daemon keeps the last one per agent process; they claim no text. A subagent's call changes nothing
+- [x] `codex.go`: for an idle Codex with a known session ID, `codex queue --thread <id> --message <doorbell line>` in place of the typed line, with the same limits, but also when the pane has the focus. Without an ID, or when the command fails, the typed line
+- [x] `doctor`: when Codex's hooks are installed, a hint to start Codex with `--no-daemon`
+- [x] write tests: Codex with and without a session ID, a failed `codex queue` and a message that holds only the doorbell line, all with a fake `codex`; a subagent's call; the hint in `doctor`
+- [x] run `make check` - must pass
 
 ### Task 8: CHAT and names in Session
 

@@ -16,6 +16,7 @@ const (
 	nothing step = iota
 	pasted
 	sent
+	queued // by codex queue, in place of the other two
 )
 
 // bell is the doorbell of one pane.
@@ -24,13 +25,15 @@ type bell struct {
 	failed    lastFailure
 }
 
-// ring types the line of j, or what is missing of it, once the agent is idle.
+// ring types the line of j, or what is missing of it, once the agent is idle. Codex can
+// get it without typing.
 func (d *Delivery) ring(ctx context.Context, b *bell, pane wire.AgentPane, j *job) {
 	if d.Now().Before(b.restUntil) {
 		return
 	}
-	if j.line != sent {
-		if !d.isIdle(ctx, pane) {
+	session := d.queueSession(j)
+	if j.line != sent && j.line != queued {
+		if pane.Focused && session == "" || !d.isIdle(ctx, pane) {
 			j.idleSince = time.Time{}
 			return
 		}
@@ -41,11 +44,16 @@ func (d *Delivery) ring(ctx context.Context, b *bell, pane wire.AgentPane, j *jo
 			return
 		}
 	}
-	err := d.typeLine(ctx, pane, j)
+	var err error
+	if session != "" || j.line == queued {
+		err = d.queueLine(ctx, pane, j, session)
+	} else {
+		err = d.typeLine(ctx, pane, j)
+	}
 	if b.failed.isNew(err) && ctx.Err() == nil {
 		d.Log.Warn("doorbell not rung", "pane", pane.BlockID, "request", j.ID, "err", err)
 	}
-	if err != nil || j.line == sent {
+	if err != nil || j.line == sent || j.line == queued {
 		b.restUntil = d.Now().Add(d.cooldown)
 	}
 }
@@ -54,7 +62,7 @@ func (d *Delivery) ring(ctx context.Context, b *bell, pane wire.AgentPane, j *jo
 // between repeats it, while the other order could lose the request.
 func (d *Delivery) typeLine(ctx context.Context, pane wire.AgentPane, j *job) error {
 	if j.line == nothing {
-		if ready, err := d.ready(ctx, pane); !ready || err != nil {
+		if ready, err := d.ready(ctx, pane, false); !ready || err != nil {
 			return err
 		}
 		if counted, err := d.count(ctx, j); !counted || err != nil {
@@ -77,7 +85,7 @@ func (d *Delivery) typeLine(ctx context.Context, pane wire.AgentPane, j *job) er
 			return nil
 		case <-time.After(d.pause):
 		}
-		if ready, err := d.ready(ctx, pane); !ready || err != nil {
+		if ready, err := d.ready(ctx, pane, false); !ready || err != nil {
 			return err
 		}
 		if err := d.input(ctx, pane, map[string]any{"key": "enter"}); err != nil {
@@ -120,7 +128,7 @@ func (d *Delivery) finish(ctx context.Context) (context.Context, context.CancelF
 
 // isIdle goes by the last picture of Rex, so ready comes before anything is typed.
 func (d *Delivery) isIdle(ctx context.Context, pane wire.AgentPane) bool {
-	if pane.Focused || !mayType(pane.State, agent.Idle) {
+	if !mayType(pane.State, agent.Idle) {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, d.limit)
@@ -157,7 +165,7 @@ func (d *Delivery) ownState(ctx context.Context, pane wire.AgentPane) agent.Stat
 
 // ready asks Rex itself right before a step: the line runs a command when a shell gets
 // it, and Enter answers a question. The slow parts come first.
-func (d *Delivery) ready(ctx context.Context, pane wire.AgentPane) (bool, error) {
+func (d *Delivery) ready(ctx context.Context, pane wire.AgentPane, focusAllowed bool) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.limit)
 	defer cancel()
 	own := d.ownState(ctx, pane)
@@ -183,7 +191,7 @@ func (d *Delivery) ready(ctx context.Context, pane wire.AgentPane) (bool, error)
 		return false, err
 	}
 	same := inFront(process, running, hub) == agent.Identity{Kind: agent.Kind(pane.Agent), PID: pane.PID, Started: pane.Started}
-	return same && mayType(rex.PaneState(status.Records).State, own) && unfocused(view, pane.BlockID), nil
+	return same && mayType(rex.PaneState(status.Records).State, own) && (focusAllowed || unfocused(view, pane.BlockID)), nil
 }
 
 // inFront is the agent that gets what is typed. One that the foreground program runs

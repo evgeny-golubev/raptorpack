@@ -161,7 +161,9 @@ func (r *Report) checkItem(env Env, it Item) (report ItemReport, installed bool)
 		problem(fmt.Sprintf("%s, %s", state, reason), fix)
 	}
 	if it.ID == idCodexHooks {
-		r.Hints = append(r.Hints, it.Note+" Doctor can't see whether you did.")
+		r.Hints = append(r.Hints, it.Note+" Doctor can't see whether you did.",
+			"Start Codex with `codex --no-daemon`. Plain `codex` runs its hooks outside its pane, so a request only reaches it "+
+				"as a typed line, and not while its pane has the focus.")
 	}
 	return report, true
 }

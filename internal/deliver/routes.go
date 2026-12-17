@@ -13,6 +13,7 @@ type route string
 
 const (
 	byHook     route = "hook"
+	byQueue    route = "queue"    // `codex queue`, or byDoorbell when the session isn't known
 	byDoorbell route = "doorbell" // which waits for a busy agent
 )
 
@@ -29,6 +30,7 @@ var routes = map[agentWhen]route{
 	{agent.Agy, busy}:    byHook, // an idle agy runs no hook
 	{agent.Pi, busy}:     byHook,
 	{agent.Pi, idle}:     byHook,
+	{agent.Codex, idle}:  byQueue,
 }
 
 func routeOf(kind agent.Kind, when when) route {

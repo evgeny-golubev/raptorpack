@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/deliver"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -359,6 +361,77 @@ func TestHookMethods(t *testing.T) {
 	}
 	if strings.Contains(string(shown)+log.String(), "secret") {
 		t.Error("the text is in the status or the log")
+	}
+}
+
+func TestCodexSession(t *testing.T) {
+	status := wire.Status{Rex: wire.RexStatus{Connected: true}, Agents: []wire.AgentPane{
+		{BlockID: "b", Agent: "codex", PID: os.Getpid(), Started: 5},
+	}}
+	in := newInbox()
+	_, socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
+	ctx, c := testContext(t), hook(t, socket, "b")
+	tell := func(started int64, session string) error {
+		return c.Call(ctx, wire.MethodHookSession, wire.HookCall{
+			Agent: "codex", PID: os.Getpid(), Started: started, Event: "stop", SessionID: session,
+		}, nil)
+	}
+	want := func(what string, started int64, session string) {
+		t.Helper()
+		if got := in.Session(process{Block: "b", Agent: agent.Identity{Kind: agent.Codex, PID: os.Getpid(), Started: started}}); got != session {
+			t.Errorf("%s: the session is %q, want %q", what, got, session)
+		}
+	}
+	want("before its first hook", 5, "")
+	uiMust(t, tell(5, "one"), tell(5, "two"), tell(5, ""))
+	want("the last one", 5, "two")
+	for _, bad := range []string{"--help", "a b", "a\n", strings.Repeat("a", 200)} {
+		wantRefused(t, bad, tell(5, bad), wire.CodeBadParams, "isn't a session's ID")
+	}
+	want("after a bad one", 5, "two")
+	want("a new Codex in the pane", 6, "")
+	uiMust(t, tell(6, "three"))
+	want("its own", 6, "three")
+	want("the old one's", 5, "two")
+
+	if got := in.withHooks(status).Agents[0].HookEvent; got != "stop" {
+		t.Errorf("the last hook call is %q", got)
+	}
+	err := c.Call(ctx, wire.MethodHookTest, wire.HookTest{Block: "b", Text: "secret"}, nil)
+	wantRefused(t, "a hook-test", err, wire.CodeFailed, "Codex's hooks take no text")
+}
+
+// TestQueueInTheDaemon has a Codex that is this process.
+func TestQueueInTheDaemon(t *testing.T) {
+	p := isolate(t)
+	calls := filepath.Join(os.Getenv("PATH"), "codex.calls")
+	uiMust(t, os.WriteFile(filepath.Join(os.Getenv("PATH"), "codex"), []byte("#!/bin/sh\necho \"$@\" >>\"$0.calls\"\n"), 0o755))
+	fake := rextest.New(t)
+	_, shell := fake.AddTab(fake.AddSession("work"), "api")
+	codex := fake.AddSplit(shell)
+	fake.SetProcess(codex, program(os.Getpid(), "codex", "/src"))
+	fake.SetStatus(codex, rex.StatusRecord{State: "working"})
+	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
+	start(t, p, "1", false)
+	me, err := agent.Processes(testContext(t), os.Getpid())
+	uiMust(t, err)
+	uiMust(t, hook(t, p.Socket(), codex).Call(testContext(t), wire.MethodHookSession, wire.HookCall{
+		Agent: "codex", PID: os.Getpid(), Started: me[os.Getpid()].Started, Event: "stop", SessionID: "0199-aa",
+	}, nil))
+	eventually(t, "the ask", func() bool {
+		return hook(t, p.Socket(), shell).Call(testContext(t), wire.MethodTalkAsk, wire.TalkAsk{Agents: "codex-1", Text: "why?"}, nil) == nil
+	})
+	fake.SetStatus(codex, rex.StatusRecord{State: "idle"})
+	eventually(t, "the delivery", func() bool {
+		var found wire.TalkPosts
+		uiMust(t, hook(t, p.Socket(), shell).Call(testContext(t), wire.MethodTalkRead, wire.TalkRead{JSON: true}, &found))
+		return talkLines(found) == "unknown ask: why? [codex-1 delivered]"
+	})
+	got, err := os.ReadFile(calls)
+	uiMust(t, err)
+	if line := string(got); !strings.HasPrefix(line, "queue --thread 0199-aa --message raptorpack: a request from ") ||
+		strings.Count(line, "\n") != 1 || strings.Contains(line, "why?") || len(fake.Calls("input")) != 0 {
+		t.Errorf("codex was called with %s, and %d inputs were typed", line, len(fake.Calls("input")))
 	}
 }
 
