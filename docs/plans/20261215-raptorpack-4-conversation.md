@@ -93,12 +93,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2
 
-- [ ] the rules in the design's "Conversation": posts, one request per agent asked, who may read a thread, guests from another tab
-- [ ] request states and the allowed changes between them, each in one transaction; `delivered` is set once, whichever way wins
-- [ ] the limits, the hops, and expiry after 24 hours, counted as the design says; a note in the thread tells the asker about an expired request or a closed agent
-- [ ] a request to an agent that closed waits for that name until it expires
-- [ ] write tests for every allowed and refused change, two deliveries at once, each limit, expiry, a guest reading another thread, and a restart
-- [ ] run `make check` - must pass
+- [x] the rules in the design's "Conversation": posts, one request per agent asked, who may read a thread, guests from another tab
+- [x] request states and the allowed changes between them, each in one transaction; `delivered` is set once, whichever way wins
+- [x] the limits, the hops, and expiry after 24 hours, counted as the design says; a note in the thread tells the asker about an expired request or a closed agent
+- [x] a request to an agent that closed waits for that name until it expires
+- [x] write tests for every allowed and refused change, two deliveries at once, each limit, expiry, a guest reading another thread, and a restart
+- [x] run `make check` - must pass
 
 ### Task 4: What an agent is told
 
