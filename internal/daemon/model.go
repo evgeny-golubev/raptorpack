@@ -41,6 +41,7 @@ type model struct {
 	daemon    string // its version
 	log       *slog.Logger
 	changed   func() // called after status has the change
+	showed    func() // called after each look at Rex, also when nothing changed. Can be nil
 	second    time.Duration
 	limit     time.Duration // of one call to Rex
 	processes func(context.Context, int) (map[int]agent.Process, error)
@@ -624,5 +625,8 @@ func (m *model) show() {
 	m.mu.Unlock()
 	if next.Rex != old.Rex || !slices.EqualFunc(next.Agents, old.Agents, sameButTitle) {
 		m.changed()
+	}
+	if m.showed != nil {
+		m.showed()
 	}
 }

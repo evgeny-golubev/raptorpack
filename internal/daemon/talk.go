@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -86,7 +87,7 @@ func (t *talk) close() {
 }
 
 // seen is all that the conversation has to know of Rex. Only for the model's goroutine,
-// which also calls changed.
+// which also calls showed.
 func (m *model) seen() *threads.Seen {
 	seen := &threads.Seen{Connected: m.connected, Instance: m.instance}
 	for _, id := range slices.Sorted(maps.Keys(m.sessions)) {
@@ -116,18 +117,22 @@ func (m *model) seen() *threads.Seen {
 	return seen
 }
 
-// look takes a new picture of Rex. It never waits, as the model calls it.
+// look takes a new picture of Rex, unless it's the same as the last one, as after a
+// change of a title or a state. It never waits, as the model calls it.
 func (t *talk) look(seen *threads.Seen) {
 	t.mu.Lock()
+	defer t.mu.Unlock()
+	if reflect.DeepEqual(seen, t.seen) {
+		return
+	}
 	if t.seen == nil {
 		close(t.first)
 	}
 	t.seen = seen
-	t.mu.Unlock()
 	wake(t.woken)
 }
 
-// tell wakes all that wait for a change.
+// tell wakes all that wait for a change, also of an agent's state.
 func (t *talk) tell() {
 	t.mu.Lock()
 	defer t.mu.Unlock()

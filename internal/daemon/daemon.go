@@ -84,14 +84,14 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	})
 
 	woken := make(chan struct{}, 1)
-	var m *model
 	var conversation *talk
-	m = newModel(version, log, func() {
+	m := newModel(version, log, func() {
 		s.publish(wire.EventStatus, nil)
 		wake(woken)
-		conversation.look(m.seen())
+		conversation.tell()
 	})
 	conversation = newTalk(ctx, p.Database(), m, ui, binary)
+	m.showed = func() { conversation.look(m.seen()) }
 	defer conversation.close()
 	conversation.handle(s)
 	plugins.floats = newFloats(ctx, m, binary, ui)

@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +23,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -41,6 +44,7 @@ type talkTrial struct {
 	above   int // the process that it seems to run under
 	looked  int // how often someone asked
 	late    time.Duration
+	hub     bool // the wrapper with PID 200 runs an agent
 }
 
 // talkPane is where a call seems to come from.
@@ -74,13 +78,18 @@ func newTalkTrial(t *testing.T) *talkTrial {
 func (d *talkTrial) start() {
 	d.t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	m := newModel("1", log, func() { d.look(d.model.seen()) })
-	m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
+	m := newModel("1", log, func() { d.tell() })
+	m.second = 20 * time.Millisecond
+	m.processes = func(ctx context.Context, pid int) (map[int]agent.Process, error) {
+		if pid == 0 {
+			return d.ps(ctx, 0)
+		}
 		return map[int]agent.Process{pid: {Started: int64(pid) * 10}}, nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d.talk = newTalk(ctx, d.p.Database(), m, uiLoad(d.t, d.p.UI()), "/bin/raptorpack")
 	uiMust(d.t, d.broken)
+	m.showed = func() { d.look(m.seen()) }
 	d.processes, d.every = d.ps, 10*time.Millisecond
 	d.now = func() time.Time {
 		d.mu.Lock()
@@ -111,6 +120,9 @@ func (d *talkTrial) ps(context.Context, int) (map[int]agent.Process, error) {
 		running[pid] = agent.Process{Parent: 1, Started: int64(pid) * 10, Argv0: argv0}
 	}
 	running[105] = agent.Process{Parent: 102, Started: 1050, Argv0: "claude"} // run by codex-1
+	if d.hub {
+		running[201] = agent.Process{Parent: 200, Started: 2010, Argv0: "codex"}
+	}
 	return running, nil
 }
 
@@ -356,6 +368,126 @@ func TestNestedAskAfterARestart(t *testing.T) {
 		"agent pi-1 ask: why? [claude-1 answered]", "agent claude-1 answer: c", "agent pi-1 answer: b", "agent codex-1 answer: a")
 }
 
+// wantSynced waits until the database has a picture of Rex that is as wanted.
+func (d *talkTrial) wantSynced(what string, ok func(tabs []threads.SeenTab) bool) {
+	d.t.Helper()
+	eventually(d.t, what, func() bool {
+		d.updating.Lock()
+		defer d.updating.Unlock()
+		return d.synced != nil && ok(d.synced.Tabs)
+	})
+}
+
+func (d *talkTrial) wantPane(what, block string, want *threads.SeenPane) {
+	d.t.Helper()
+	d.wantSynced(what, func(tabs []threads.SeenTab) bool {
+		for _, tab := range tabs {
+			for _, p := range tab.Panes {
+				if p.ID == block {
+					return want != nil && p == *want
+				}
+			}
+		}
+		return want == nil
+	})
+}
+
+// TestEveryChangeIsSynced has only changes that leave the agents as they are.
+func TestEveryChangeIsSynced(t *testing.T) {
+	d := newTalkTrial(t)
+	d.wantPane("the start", d.shell.block, &threads.SeenPane{ID: d.shell.block, Folder: "/"})
+	before := d.model.status()
+
+	fresh, pane := d.rex.AddTab(d.rex.AddSession("play"), "fresh")
+	shell := talkPane{pane, 0}
+	d.wantPane("a session with only a shell", pane, &threads.SeenPane{ID: pane, Folder: "/"})
+	tabOf := func(from talkPane) string {
+		var who wire.TalkMembers
+		uiMust(t, d.call(from, wire.MethodTalkWho, nil, &who))
+		return who.Tab
+	}
+	if got := tabOf(shell); got != "fresh" {
+		t.Errorf("the shell is in the tab %q", got)
+	}
+	d.rex.LabelTab(fresh, "backend")
+	d.wantSynced("the label", func(tabs []threads.SeenTab) bool {
+		return slices.ContainsFunc(tabs, func(tab threads.SeenTab) bool { return tab.Label == "backend" })
+	})
+	if got := tabOf(shell); got != "backend" {
+		t.Errorf("after the change of its label the tab is %q", got)
+	}
+
+	d.rex.Refuse("process", pane, "internal")
+	d.rex.SetProcess(pane, program(9, "-zsh", "/new"))
+	d.wantPane("a program that Rex can't tell", pane, &threads.SeenPane{ID: pane, Folder: "/", Unknown: true})
+	d.rex.Refuse("process", pane, "")
+	d.wantPane("the program is known again", pane, &threads.SeenPane{ID: pane, Folder: "/new"})
+
+	second := d.rex.AddSplit(pane)
+	d.wantPane("a new pane", second, &threads.SeenPane{ID: second, Folder: "/"})
+	d.rex.ClosePane(second)
+	d.wantPane("a closed pane", second, nil)
+	d.rex.ClosePane(pane)
+	d.wantPane("a closed tab", pane, nil)
+	wantRefused(t, "the closed tab", d.call(d.claude, wire.MethodTalkWho, wire.TalkWho{TalkTab: wire.TalkTab{Tab: "backend"}}, nil), "failed", "no tab")
+
+	if got := d.model.status(); !reflect.DeepEqual(got, before) {
+		t.Errorf("an agent changed, so this proves nothing:\n%+v\n%+v", got, before)
+	}
+}
+
+func TestTitlesAndStatesAreNotSynced(t *testing.T) {
+	d := newTalkTrial(t)
+	d.ask(d.claude, 0, "codex-1")
+	picture := func() *threads.Seen {
+		d.talk.mu.Lock()
+		defer d.talk.mu.Unlock()
+		return d.seen
+	}
+	before := picture()
+	d.rex.SetStatus(d.codex.block, rex.StatusRecord{State: "working"})
+	for _, title := range []string{"Fix it", "Fixed"} { // the second shows that the first is through
+		d.rex.SetTitle(d.codex.block, title)
+		eventually(t, title, func() bool {
+			return slices.ContainsFunc(d.model.status().Agents, func(a wire.AgentPane) bool { return a.Title == title })
+		})
+	}
+	if picture() != before {
+		t.Error("a title or a state made a new picture")
+	}
+}
+
+// TestHubPaneClosesAfterItsAgent has a wrapper that outlives its agent for a moment, so
+// nothing about an agent changes when the pane closes.
+func TestHubPaneClosesAfterItsAgent(t *testing.T) {
+	d := newTalkTrial(t)
+	pane := d.rex.AddFloat(d.tab)
+	d.rex.LabelPane(pane, "Hub: codex")
+	d.wantPane("the pane", pane, &threads.SeenPane{ID: pane, Folder: "/", Hub: true, Unknown: true})
+	own, err := d.threads.MemberIn(testContext(t), d.claude.block)
+	uiMust(t, err)
+	m, err := d.threads.AddHub(testContext(t), own.Tab, "codex", threads.Hub, "/src")
+	uiMust(t, err, d.threads.SetPane(testContext(t), m.ID, pane))
+
+	runs := func(agent bool) {
+		d.mu.Lock()
+		d.hub = agent
+		d.mu.Unlock()
+		d.rex.SetProcess(pane, program(200, "raptorpack", "/src"))
+	}
+	runs(true)
+	d.wantPane("the agent", pane, &threads.SeenPane{ID: pane, Folder: "/src", Hub: true, Agent: "codex", PID: 201, Started: 2010})
+	ended := d.waits(d.claude, wire.TalkWait{Requests: []int64{d.ask(d.claude, 0, m.Name).Requests[0].ID}})
+	runs(false)
+	d.wantPane("only the wrapper", pane, &threads.SeenPane{ID: pane, Folder: "/src", Hub: true, Unknown: true})
+	wantWaiting(t, "the wrapper still runs", ended)
+	d.rex.ClosePane(pane)
+	got := result(t, "the closed pane", ended)
+	if got.err != nil || got.Ended != wire.TalkStopped || !got.Requests[0].Closed {
+		t.Errorf("the wait gives %+v", got)
+	}
+}
+
 func TestMembers(t *testing.T) {
 	d := newTalkTrial(t)
 	request := d.ask(d.claude, 0, "web/codex-1, codex-1").Requests[1].ID
@@ -440,6 +572,13 @@ func TestConversationInTheDaemon(t *testing.T) {
 	if who.You != "" || len(who.Members) != 1 {
 		t.Errorf("another process in the pane is %+v", who)
 	}
+
+	_, shell := fake.AddTab(fake.AddSession("play"), "fresh")
+	c := hook(t, p.Socket(), shell)
+	eventually(t, "a new tab with only a shell", func() bool {
+		var who wire.TalkMembers
+		return c.Call(testContext(t), wire.MethodTalkWho, nil, &who) == nil && who.Tab == "fresh"
+	})
 }
 
 func TestDaemonWithoutItsDatabase(t *testing.T) {
