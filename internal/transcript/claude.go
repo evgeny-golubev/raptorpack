@@ -181,7 +181,7 @@ func (p claudeParser) assistant(s *State, r *claudeRecord) {
 				p.reviewPhase(s, item.Text)
 			}
 		case item.asksAdvisor():
-			s.Consults = append(s.Consults, Consult{ID: item.ID, At: s.now()})
+			s.Consults = claudeConsulted(s.Consults, item.ID, s.now())
 			s.log("advisor", "consulted", "")
 		case item.Type == "tool_use":
 			p.toolUse(s, item)
@@ -248,10 +248,11 @@ func (p claudeParser) user(s *State, r *claudeRecord) {
 		return
 	}
 	p.prompt(s, text)
-	// Only Claude's end can leave a question open behind a prompt. A queued prompt
+	// Only Claude's end can leave a question or a consult open behind a prompt. A queued prompt
 	// doesn't come here: that one can be older than the question.
 	if s.Turn.Seq == s.Seq {
 		clear(s.Waiting)
+		endConsults(s.Consults, s.now())
 	}
 }
 
