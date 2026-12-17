@@ -354,7 +354,8 @@ func agentAbove(pid int, running map[int]agent.Process) agent.Identity {
 }
 
 // isUser tells whether the program of a sidecar that we opened has connected itself. An
-// agent can open a pane of its own, but not become the program in ours.
+// agent can open a pane of its own, but not become the program in ours. Rex can show the
+// login that it runs the program under instead, which has no other child.
 func (t *talk) isUser(ctx context.Context, c *client) (bool, error) {
 	pane, ours := onlySidecars(t.ui.panes(t.model.status().Rex.InstanceID))[c.hello.Block]
 	if !ours || c.pid == 0 {
@@ -366,7 +367,12 @@ func (t *talk) isUser(ctx context.Context, c *client) (bool, error) {
 	if _, err := t.model.connection().Block(ctx, pane.Session, c.hello.Block, "process", nil, &process); err != nil {
 		return false, err
 	}
-	return pid(process) == c.pid, nil
+	front := process.Foreground
+	if front == nil || front.PID == 0 || front.Name != "login" {
+		return pid(process) == c.pid, nil
+	}
+	running, err := t.processes(ctx, c.pid)
+	return err == nil && running[c.pid].Parent == front.PID, err
 }
 
 func (t *talk) ask(ctx context.Context, who talker, p wire.TalkAsk) (any, error) {

@@ -345,6 +345,40 @@ func TestOnlyOurPaneIsTheUser(t *testing.T) {
 	d.wantLines(d.pi, 1, "agent claude-1 ask: why? [codex-1 cancelled]", "user hold: later")
 }
 
+// Rex shows the login that our program runs under.
+func TestOurPaneUnderLoginIsTheUser(t *testing.T) {
+	d := newTalkTrial(t)
+	thread := d.ask(d.claude, 0, "codex-1").Thread
+	side := d.rex.AddSplit(d.shell.block)
+	d.rex.LabelPane(side, "Sidecar: api")
+	eventually(t, "the pane", func() bool { return d.model.tab(side).id != "" })
+	now := d.model.status()
+	uiMust(t, d.ui.addPane(now.Rex.InstanceID, side, uiPane{Session: now.Agents[0].SessionID, Tab: d.tab, Label: "Sidecar: api"}))
+	// The test's own process runs under 50, and that under above.
+	for _, c := range []struct {
+		what  string
+		front string // what Rex says
+		above int
+		want  string
+	}{
+		{"the program right under it", `{"pid":50,"name":"login"}`, 1, "user"},
+		{"one deeper", `{"pid":70535,"name":"login"}`, 70535, "unknown"},
+		{"an agent's command one deeper", `{"pid":101,"name":"login"}`, 101, "unknown"},
+		{"under another login", `{"pid":70535,"name":"login"}`, 1, "unknown"},
+		{"under another program", `{"pid":50,"name":"zsh","argv0":"-zsh"}`, 1, "unknown"},
+		{"a login without a PID", `{"name":"login"}`, 1, "unknown"},
+	} {
+		var process rex.Process
+		uiMust(t, json.Unmarshal([]byte(`{"child":`+c.front+`,"foreground":`+c.front+`}`), &process))
+		d.rex.SetProcess(side, process)
+		uiMust(t, d.call(talkPane{side, c.above}, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: c.what}, nil))
+		lines := strings.Split(d.lines(d.claude, thread), "\n")
+		if got := lines[len(lines)-1]; got != c.want+" say: "+c.what {
+			t.Errorf("%s: got %q, want %s", c.what, got, c.want)
+		}
+	}
+}
+
 func TestNestedAskAfterARestart(t *testing.T) {
 	d := newTalkTrial(t)
 	asked := d.ask(d.claude, 0, "codex-1")
