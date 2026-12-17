@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -21,6 +23,9 @@ const (
 // and ctx ends when the client leaves or the daemon stops.
 type handler func(ctx context.Context, hello wire.Hello, params json.RawMessage) (any, *wire.Error)
 
+// clientHandler is a handler that needs to know more of the connection.
+type clientHandler func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error)
+
 // orderedHandler answers a request about the connection itself before the next
 // one is read, so it must not block. ctx ends as for a handler.
 type orderedHandler func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error)
@@ -29,6 +34,7 @@ type server struct {
 	version  string
 	log      *slog.Logger
 	handlers map[string]handler
+	clients  map[string]clientHandler
 	ordered  map[string]orderedHandler
 
 	mu          sync.Mutex
@@ -40,6 +46,7 @@ func newServer(version string, log *slog.Logger) *server {
 		version:     version,
 		log:         log,
 		handlers:    map[string]handler{},
+		clients:     map[string]clientHandler{},
 		ordered:     map[string]orderedHandler{},
 		subscribers: map[string]map[*client]bool{},
 	}
@@ -47,6 +54,8 @@ func newServer(version string, log *slog.Logger) *server {
 
 // handle adds a method. All of them are added before serve.
 func (s *server) handle(method string, h handler) { s.handlers[method] = h }
+
+func (s *server) handleClient(method string, h clientHandler) { s.clients[method] = h }
 
 func (s *server) handleInOrder(method string, h orderedHandler) { s.ordered[method] = h }
 
@@ -149,12 +158,13 @@ func (s *server) serveClient(ctx context.Context, conn net.Conn) {
 	// Ends the reading, but answers can still be written.
 	context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })
 
+	pid := peerPID(conn)
 	reader := wire.NewReader(conn)
 	m, err := reader.Read()
 	if err != nil || m.Hello == nil {
 		return
 	}
-	c := &client{hello: *m.Hello, conn: conn, log: s.log, queue: make(chan []byte, clientQueue)}
+	c := &client{hello: *m.Hello, pid: pid, conn: conn, log: s.log, queue: make(chan []byte, clientQueue)}
 	c.sendMessage(wire.Message{Welcome: &wire.Welcome{Version: s.version}})
 
 	finished, written := make(chan struct{}), make(chan struct{})
@@ -174,7 +184,7 @@ func (s *server) serveClient(ctx context.Context, conn net.Conn) {
 			result, failed := s.ordered[m.Method](ctx, c, m.Params)
 			c.sendMessage(answerTo(m, result, failed))
 		default:
-			c.calls.Go(func() { c.sendMessage(s.call(ctx, c.hello, m)) })
+			c.calls.Go(func() { c.sendMessage(s.call(ctx, c, m)) })
 		}
 	}
 	cancel()
@@ -185,12 +195,33 @@ func (s *server) serveClient(ctx context.Context, conn net.Conn) {
 	<-written
 }
 
-func (s *server) call(ctx context.Context, hello wire.Hello, m wire.Message) wire.Message {
+// peerPID is the process at the other end, which can't be forged as the hello can. It's
+// 0 when that has ended already.
+func peerPID(conn net.Conn) (pid int) {
+	socket, ok := conn.(*net.UnixConn)
+	if !ok {
+		return 0
+	}
+	raw, err := socket.SyscallConn()
+	if err != nil {
+		return 0
+	}
+	if raw.Control(func(fd uintptr) { pid, err = unix.GetsockoptInt(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERPID) }) != nil || err != nil {
+		return 0
+	}
+	return pid
+}
+
+func (s *server) call(ctx context.Context, c *client, m wire.Message) wire.Message {
+	if h := s.clients[m.Method]; h != nil {
+		result, failed := h(ctx, c, m.Params)
+		return answerTo(m, result, failed)
+	}
 	h := s.handlers[m.Method]
 	if h == nil {
 		return answerTo(m, nil, &wire.Error{Code: "unknown_method", Message: "the daemon doesn't know " + m.Method})
 	}
-	result, failed := h(ctx, hello, m.Params)
+	result, failed := h(ctx, c.hello, m.Params)
 	return answerTo(m, result, failed)
 }
 
@@ -211,6 +242,7 @@ func answerTo(m wire.Message, result any, failed *wire.Error) wire.Message {
 
 type client struct {
 	hello wire.Hello
+	pid   int // of the process that connected, or 0
 	conn  net.Conn
 	log   *slog.Logger
 	queue chan []byte

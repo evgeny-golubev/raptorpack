@@ -115,6 +115,23 @@ const (
 	MethodLeafNever = "leaf_never"
 )
 
+// The agents' conversation. The daemon finds out by itself who calls: from the process
+// at the other end of the connection and the pane in Hello.Block. The message of a
+// CodeFailed is written for an agent to act on. The error "stopping" means that nothing
+// was saved, but a connection that was lost during a call leaves that open.
+const (
+	MethodTalkAsk    = "talk_ask"    // takes a TalkAsk and gives a TalkPosted
+	MethodTalkSay    = "talk_say"    // takes a TalkSay and gives a TalkPosted
+	MethodTalkAnswer = "talk_answer" // takes a TalkReply and gives a TalkPosted
+	MethodTalkHold   = "talk_hold"   // the same, with why as the text
+	MethodTalkCancel = "talk_cancel" // takes a TalkCancel
+	MethodTalkRead   = "talk_read"   // takes a TalkRead and gives TalkPosts
+	// MethodTalkWait takes a TalkWait and gives a TalkWaited, which can take hours.
+	// After a lost connection the same call goes on with it.
+	MethodTalkWait = "talk_wait"
+	MethodTalkWho  = "talk_who" // takes a TalkWho and gives TalkMembers
+)
+
 // Codes of an Error.
 const (
 	CodeBadParams = "bad_params"
@@ -330,6 +347,138 @@ type LeafOffer struct {
 // LeafNever says whether leaf is never offered again.
 type LeafNever struct {
 	On bool `json:"on"`
+}
+
+// TalkTab is part of all params of the conversation.
+type TalkTab struct {
+	// Tab is the address of the caller's tab, for a caller whose pane doesn't tell it.
+	// An agent that the daemon knows can only name its own.
+	Tab string `json:"tab,omitempty"`
+}
+
+type TalkAsk struct {
+	TalkTab
+	Thread int64  `json:"thread,omitempty"` // 0 starts a new one
+	Agents string `json:"agents"`           // such as "codex-1, backend/agy-1"
+	Text   string `json:"text"`
+}
+
+type TalkSay struct {
+	TalkTab
+	Thread int64  `json:"thread,omitempty"` // 0 starts a new one
+	Text   string `json:"text"`
+}
+
+type TalkReply struct {
+	TalkTab
+	Request int64  `json:"request"`
+	Text    string `json:"text"`
+}
+
+type TalkCancel struct {
+	TalkTab
+	Request int64 `json:"request"`
+}
+
+// TalkRead names a thread or a request, or neither for the newest threads of the tab.
+type TalkRead struct {
+	TalkTab
+	Thread  int64 `json:"thread,omitempty"`
+	Request int64 `json:"request,omitempty"`
+	Since   int64 `json:"since,omitempty"` // only posts after this one, but not with Request
+	JSON    bool  `json:"json,omitempty"`  // as in TalkPosts
+}
+
+// TalkWait names requests or a thread. A thread's are those of its last ask, which is
+// the caller's own if it has one there, and all that are still open, but none to the
+// caller itself.
+type TalkWait struct {
+	TalkTab
+	Requests []int64 `json:"requests,omitempty"`
+	Thread   int64   `json:"thread,omitempty"`
+	Seconds  int64   `json:"seconds,omitempty"` // 0 waits without a limit
+	JSON     bool    `json:"json,omitempty"`    // as in TalkPosts
+}
+
+type TalkWho struct {
+	TalkTab // here an agent can also name another tab
+}
+
+type TalkPosted struct {
+	Thread   int64         `json:"thread"`
+	Post     int64         `json:"post"`
+	Requests []TalkRequest `json:"requests,omitempty"` // of an ask, one for each agent asked
+}
+
+// TalkPosts has the posts as a text that can be printed as it is, and says in it what
+// comes from other agents. With JSON in the params it has Threads instead. Both are
+// empty without posts.
+type TalkPosts struct {
+	Text    string       `json:"text,omitempty"`
+	Threads []TalkThread `json:"threads,omitempty"`
+}
+
+type TalkThread struct {
+	ID    int64      `json:"id"`
+	Posts []TalkPost `json:"posts"` // the oldest first
+}
+
+type TalkPost struct {
+	ID       int64         `json:"id"`
+	From     TalkSpeaker   `json:"from"`
+	Kind     string        `json:"kind"`              // a threads.PostKind
+	Request  int64         `json:"request,omitempty"` // what an answer, a hold or a note is about
+	At       int64         `json:"at"`                // in seconds since 1970
+	Requests []TalkRequest `json:"requests,omitempty"`
+	// Text is what From wrote, so unless that is the user or raptorpack it's another
+	// agent's and not the user's word. It can have control characters.
+	Text string `json:"text"`
+}
+
+// TalkSpeaker has a Name only when it's an agent. The name of one in another tab starts
+// with that tab's label, which anyone can write, so clean it before it's shown.
+type TalkSpeaker struct {
+	Author string `json:"author"` // a threads.Author
+	Name   string `json:"name,omitempty"`
+}
+
+type TalkRequest struct {
+	ID     int64       `json:"id"`
+	Thread int64       `json:"thread"`
+	From   TalkSpeaker `json:"from"`
+	To     string      `json:"to"`    // a name, as in TalkSpeaker
+	State  string      `json:"state"` // a threads.RequestState
+	// Both only of an open request. Blocked is only in TalkWaited and TalkMembers.
+	Closed  bool  `json:"closed,omitempty"`  // the agent asked isn't running
+	Blocked bool  `json:"blocked,omitempty"` // it waits for the user
+	Changed int64 `json:"changed"`           // when it got its State, in seconds since 1970
+	Expires int64 `json:"expires"`
+}
+
+// Why a wait ended.
+const (
+	TalkAnswered = "answered" // all of them
+	TalkStopped  = "stopped"  // one can't be answered now: its agent is blocked or closed, or it's held or over
+	TalkTimeUp   = "time_up"
+)
+
+type TalkWaited struct {
+	Ended     string        `json:"ended"`
+	Requests  []TalkRequest `json:"requests"`
+	TalkPosts               // the answers, and raptorpack's and the agents' notes about the requests
+}
+
+type TalkMembers struct {
+	You     string       `json:"you,omitempty"` // the caller's name, if the daemon knows it as an agent
+	Tab     string       `json:"tab"`           // its address, which anyone can write, so clean it before it's shown
+	Members []TalkMember `json:"members"`
+}
+
+type TalkMember struct {
+	Name     string        `json:"name"`
+	Agent    string        `json:"agent"`              // an agent.Kind
+	State    string        `json:"state"`              // a rex.Pane… state, or "away" while it doesn't run
+	Requests []TalkRequest `json:"requests,omitempty"` // to it, those that are open
 }
 
 // Error is the daemon's answer to a request that failed.
