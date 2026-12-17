@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -277,6 +278,10 @@ func TestNextRedraw(t *testing.T) {
 		{"a running subagent", Snapshot{Agent: agent.Claude, Agents: running}, 700 * time.Millisecond},
 		{"a finished subagent", Snapshot{Agent: agent.Claude, Agents: []*transcript.Agent{{Start: ago(20), Last: ago(1), Finished: true}}}, 39700 * time.Millisecond},
 		{"a process", Snapshot{Agent: agent.Claude, Processes: []transcript.BackgroundTask{{Name: "dev", At: ago(5)}}}, 700 * time.Millisecond},
+		{"a running Hub agent", Snapshot{Agent: agent.Claude, Runs: []Run{{External: true, State: hub.Running, Start: ago(20)}}}, 700 * time.Millisecond},
+		{"one that has ended, and a partner", Snapshot{Agent: agent.Claude, Runs: []Run{
+			{External: true, State: hub.Done, Start: ago(20), End: ago(1)}, {Kind: hub.Partner, State: hub.Running, Start: ago(20)},
+		}}, 39700 * time.Millisecond},
 		{"a limit", Snapshot{Agent: agent.Claude, Limits: []transcript.Limit{{Label: "5h", ResetsAt: ago(-630)}}}, 9700 * time.Millisecond},
 		{"a limit that resets", Snapshot{Agent: agent.Claude, Limits: []transcript.Limit{{Label: "5h", Used: 50, ResetsAt: ago(-21)}}}, 700 * time.Millisecond},
 		{"a limit that was reset", Snapshot{Agent: agent.Claude, Limits: []transcript.Limit{{Label: "5h", ResetsAt: ago(0)}}}, 39700 * time.Millisecond},

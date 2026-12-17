@@ -1,0 +1,20 @@
+◷ 18:04  api
+1 needs you · 2 working · 1 idle
+
+╭ MEMBERS ────────────────────────── 4 ╮
+│ ▸ ● claude-1  working                │
+│   ● codex-1 ⇄⧉  working              │
+│   ● codex-2 ⇄  needs you      ?2 40% │
+│   ● codex-3 ∞  idle                  │
+╰──────────────────────────────────────╯
+
+╭ Claude · main ─────────────── ○ idle ╮
+│ Nothing from Claude yet.             │
+╰──────────────────────────────────────╯
+
+╭ AGENTS · 2 running ───────── 0 · ↗ 4 ╮
+│ ? 4: ↗⇄ codex-2 Ex ······━━━    0:42 │
+│ ● 3: ↗⇄⧉ codex-1 F ····━━━━━    2:05 │
+│ ✗ 2: ↗ pi Map the  ·─·······    0:10 │
+│ ✓ 1: ↗ agy Review  ───······    1:40 │
+╰──────────────────────────────────────╯

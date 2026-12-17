@@ -33,13 +33,18 @@ func membersBox(s *Snapshot, v view) []ui.Row {
 	return box.Rows(v.cols, func(n int) []ui.Row {
 		var out []ui.Row
 		for _, m := range s.Members {
-			out = append(out, memberRow(m, m.Block == s.Selected, n).WithID(MemberPrefix+m.Block))
+			r, selected := s.runIn(m.Block), m.Block == s.Selected
+			out = append(out, memberRow(m, r, selected, n).WithID(MemberPrefix+m.Block))
+			if r != nil && selected {
+				out = append(out, runButtons(*r, ui.ThemeOf(m.Agent).Accent, n)...)
+			}
 		}
 		return out
 	})
 }
 
-func memberRow(m Member, selected bool, n int) ui.Row {
+// memberRow takes the Hub run in the member's pane, or nil.
+func memberRow(m Member, r *Run, selected bool, n int) ui.Row {
 	accent := ui.ThemeOf(m.Agent).Accent
 	mark := plain("  ")
 	if selected {
@@ -66,10 +71,11 @@ func memberRow(m Member, selected bool, n int) ui.Row {
 
 	right := join(plain(" "), []ui.Row{asked, used})
 	room := n - right.Width() - 1
+	marks := runMarks(m, r)
 	name := slices.Concat(mark, coloured("● ", accent), bold(cmp.Or(m.Name, m.Agent.Name())))
-	row := slices.Concat(name, model, plain("  "), shown)
+	row := slices.Concat(name, model, marks, plain("  "), shown)
 	if row.Width() > room { // the state matters more than the model
-		row = slices.Concat(name, plain("  "), shown)
+		row = slices.Concat(name, marks, plain("  "), shown)
 	}
 	title := strings.TrimSpace(ui.Clean(m.Title))
 	if left := room - row.Width(); title != "" && left > 4 {

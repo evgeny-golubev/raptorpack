@@ -6,32 +6,59 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
-// agentsLane is a subagent's row in AGENTS. Its times are 0 when unknown.
+// agentsLane is an agent's row in AGENTS. Its times are 0 when unknown.
 type agentsLane struct {
-	*transcript.Agent
+	id          string // for a click, which opens its detail
 	number      int
 	live        bool
 	start, stop int64
+	mark, text  ui.Row
+	bar         ui.Style
+	detail      func(cols int) []ui.Row
 }
 
-// agentsBox has the subagents as lanes on one time axis, newest first.
+// ownLane is one of the agent's own subagents.
+func ownLane(a *transcript.Agent, colour ui.Colour, now time.Time) agentsLane {
+	lane := agentsLane{
+		id: AgentPrefix + a.ID, live: AgentRunning(a, now), start: a.Start, stop: cmp.Or(a.Last, a.Start),
+		mark: dim("○"), text: plain(cmp.Or(a.Description, a.Type, "agent")), bar: ui.Style{Dim: true},
+		detail: func(n int) []ui.Row { return agentsDetail(a, colour, n) },
+	}
+	switch {
+	case a.Finished:
+		lane.mark, lane.bar = coloured("✓", ui.Mint), ui.Style{Colour: ui.Mint, Dim: true}
+	case lane.live:
+		lane.stop = now.Unix()
+		lane.mark, lane.bar = styled("●", ui.Style{Colour: colour, Bold: now.Unix()%2 == 0}), ui.Style{Colour: colour}
+	}
+	return lane
+}
+
+// agentsBox has the agent's own subagents and those it opened through Hub as lanes on
+// one time axis, newest first.
 func agentsBox(s *Snapshot, v view) []ui.Row {
-	now := v.now.Unix()
+	now, colour := v.now.Unix(), ui.ThemeOf(s.Agent).Agent
 	var lanes []agentsLane
-	running, recent := 0, false
 	for _, a := range s.Agents {
-		lane := agentsLane{Agent: a, live: AgentRunning(a, v.now), start: a.Start, stop: cmp.Or(a.Last, a.Start)}
+		lanes = append(lanes, ownLane(a, colour, v.now))
+	}
+	for _, r := range s.Runs {
+		if r.External {
+			lanes = append(lanes, runLane(r, now))
+		}
+	}
+	running, recent := 0, false
+	for _, lane := range lanes {
 		if lane.live {
-			lane.stop = now
 			running++
 		}
 		recent = recent || now-cmp.Or(lane.stop, now) <= 86400
-		lanes = append(lanes, lane)
 	}
 	if !recent {
 		return nil
@@ -51,16 +78,26 @@ func agentsBox(s *Snapshot, v view) []ui.Row {
 		}
 	}
 
-	colour := ui.ThemeOf(s.Agent).Agent
-	box := v.box("Agents", fmt.Sprintf("AGENTS · %d running", running), ui.Ink{Colour: colour})
-	box.Right = dim(fmt.Sprintf("%d total", len(lanes)))
+	title, own := fmt.Sprintf("AGENTS · %d running", running), len(s.Agents)
+	total, external := fmt.Sprintf("%d total", own), len(lanes)-own
+	if external > 0 {
+		total = fmt.Sprintf("%d own · ↗ %d external", own, external)
+		if ui.Width(title)+ui.Width(total)+8 > v.cols { // with the frame around them
+			total = fmt.Sprintf("%d · ↗ %d", own, external)
+		}
+	}
+	box := v.box("Agents", title, ui.Ink{Colour: colour})
+	box.Right = dim(total)
 	return box.Rows(v.cols, func(n int) []ui.Row {
+		nameCols := max(8, n*2/5)
+		if external > 0 {
+			nameCols = max(8, n/2)
+		}
 		var out []ui.Row
 		for _, lane := range shown {
-			id := AgentPrefix + lane.ID
-			out = append(out, lane.row(colour, from, to, n, now%2 == 0).WithID(id))
-			if v.Open[id] {
-				out = append(out, agentsDetail(lane.Agent, colour, n)...)
+			out = append(out, lane.row(from, to, n, nameCols).WithID(lane.id))
+			if v.Open[lane.id] {
+				out = append(out, lane.detail(n)...)
 			}
 		}
 		return out
@@ -84,19 +121,15 @@ func agentsShown(lanes []agentsLane, running int) []agentsLane {
 	return out
 }
 
-// row is the lane in n columns: mark, name, bar between from and to, and time.
-func (l agentsLane) row(colour ui.Colour, from, to int64, n int, pulse bool) ui.Row {
-	mark, bar, line := dim("○"), ui.Style{Dim: true}, "─"
-	switch {
-	case l.Finished:
-		mark, bar = coloured("✓", ui.Mint), ui.Style{Colour: ui.Mint, Dim: true}
-	case l.live:
-		mark, bar, line = styled("●", ui.Style{Colour: colour, Bold: pulse}), ui.Style{Colour: colour}, "━"
-	}
+// row is the lane in n columns: mark and name in nameCols, bar between from and to, and
+// time.
+func (l agentsLane) row(from, to int64, n, nameCols int) ui.Row {
 	const timeCols = 7
-	nameCols := max(8, n*2/5)
-	name := fmt.Sprintf(" %d: %s", l.number, cmp.Or(l.Description, l.Type, "agent"))
-	row := slices.Concat(mark, plain(name)).Pad(nameCols)
+	line := "─"
+	if l.live {
+		line = "━"
+	}
+	row := slices.Concat(l.mark, plain(fmt.Sprintf(" %d: ", l.number)), l.text).Pad(nameCols)
 
 	took := ""
 	if l.start != 0 {
@@ -109,7 +142,7 @@ func (l agentsLane) row(colour ui.Colour, from, to int64, n int, pulse bool) ui.
 			on = max(before, column(l.stop, from, to, cells)) - before + 1
 		}
 		rest := func(n int) ui.Row { return dim(strings.Repeat("·", n)) }
-		row = slices.Concat(row, plain(" "), rest(before), styled(strings.Repeat(line, on), bar), rest(cells-before-on))
+		row = slices.Concat(row, plain(" "), rest(before), styled(strings.Repeat(line, on), l.bar), rest(cells-before-on))
 	}
 	// From 10 hours on, the time takes the space before it too.
 	return append(row, plain(fmt.Sprintf("%*s", timeCols+1, took))...)

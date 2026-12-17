@@ -1,0 +1,16 @@
+╭ AGENTS · 2 running ───────── 0 · ↗ 4 ╮
+│ ? 4: ↗⇄ codex-2 Ex ······━━━    0:42 │
+│   needs you · float minimized        │
+│   [Open]  [Stop]  [Dock]             │
+│ ● 3: ↗⇄⧉ codex-1 F ····━━━━━    2:05 │
+│   running · docked                   │
+│   [Open]  [Stop]  [Float]            │
+│ ✗ 2: ↗ pi Map the  ·─·······    0:10 │
+│   failed · float closed              │
+│   pi: command not found              │
+│ ✓ 1: ↗ agy Review  ───······    1:40 │
+│   done · float closed                │
+│   [View output]                      │
+│   All good. The parser keeps half a  │
+│   line until the rest comes.         │
+╰──────────────────────────────────────╯

@@ -59,7 +59,8 @@ func NextRedraw(s *Snapshot, now time.Time) time.Duration {
 	if s.Turn.running() {
 		return turnFrame
 	}
-	if len(s.Processes) > 0 || slices.ContainsFunc(s.Agents, func(a *transcript.Agent) bool { return AgentRunning(a, now) }) {
+	if len(s.Processes) > 0 || slices.ContainsFunc(s.Agents, func(a *transcript.Agent) bool { return AgentRunning(a, now) }) ||
+		slices.ContainsFunc(s.Runs, func(r Run) bool { return r.External && r.Running() }) {
 		return untilSecond
 	}
 	for _, limit := range s.Limits {

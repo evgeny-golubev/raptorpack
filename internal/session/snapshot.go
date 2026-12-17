@@ -61,6 +61,10 @@ type Snapshot struct {
 	// is drawn.
 	Agents []*transcript.Agent `json:"agents,omitempty"`
 
+	// Runs are those that the selected agent opened, for AGENTS, and those in the panes
+	// of members, oldest first.
+	Runs []Run `json:"runs,omitempty"`
+
 	// PROCESSES: the background tasks that run, newest first, without those that
 	// wait for a Hub agent.
 	Processes []transcript.BackgroundTask `json:"processes,omitempty"`
@@ -90,6 +94,7 @@ type Member struct {
 	Used  *float64   `json:"used,omitempty"`  // percent of the context window
 	Name  string     `json:"name,omitempty"`  // in the conversation, such as claude-1
 	Asked int        `json:"asked,omitempty"` // open requests to it
+	Hub   bool       `json:"hub,omitempty"`   // by its pane's label, also before its Run is known
 }
 
 // Turn is the running turn or the last one. With At and without MS it runs.
@@ -115,6 +120,7 @@ const (
 	maxPlanTasks = 100
 	maxAgents    = 50
 	maxTools     = 3 // of a subagent
+	maxRuns      = 20
 	maxProcesses = 50
 	maxQuestions = 20
 	MaxHeld      = 10
@@ -127,11 +133,15 @@ const (
 	maxText     = 300
 	maxQuestion = 1000 // shown whole, over several lines
 	maxAnswer   = 512  // as transcript cuts it
+
+	maxRunName   = 40
+	maxRunTask   = 120
+	maxRunOutput = 240
 )
 
 // Fill sets what comes from the agent's session and transcript, where either can
 // be nil. The daemon sets the other fields itself: Tab to Reading, Worktree,
-// Repo, Plan, Agents and Processes, and Branch after Fill when git tells it. Use a
+// Repo, Plan, Agents, Runs and Processes, and Branch after Fill when git tells it. Use a
 // new Snapshot each time, and encode it before the transcript is read on, since it
 // shares the State's lists.
 func (s *Snapshot) Fill(session *agent.Session, state *transcript.State) {
@@ -293,6 +303,9 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 		}
 		short(&sent.Type, &sent.Description)
 		*a = &sent
+	})
+	s.Runs = limited(keptRuns(s.Runs), func(r *Run) {
+		r.Name, r.Task, r.Output = cut(r.Name, maxRunName), cut(r.Task, maxRunTask), cut(r.Output, maxRunOutput)
 	})
 	s.Processes = limited(firstN(s.Processes, maxProcesses), func(p *transcript.BackgroundTask) {
 		*p = transcript.BackgroundTask{Name: cut(p.Name, maxText), At: p.At, Monitor: p.Monitor}
