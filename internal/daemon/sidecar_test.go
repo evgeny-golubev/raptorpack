@@ -450,6 +450,46 @@ func TestRestoredSidecarThatComesTooLate(t *testing.T) {
 	d.expectCalls("after the limit", 1, 0)
 }
 
+// TestRestoredFloats has the floats of the daemon before, which it recorded as it
+// does the sidecars, and one of 1.x.
+func TestRestoredFloats(t *testing.T) {
+	s, p, session, tab, a, _ := sidecarTab1(t)
+	floats := map[string]string{} // by label
+	for _, label := range []string{"View: a.md", "Diff: a.go", "View: in use", "View: of 1.x"} {
+		floats[label] = s.AddFloat(tab)
+		s.LabelPane(floats[label], label)
+		sidecarShell(s, floats[label])
+	}
+	s.SetProcess(floats["View: in use"], program(5, "vim", "/src"))
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.look(a)
+	old := d.own(tab)
+	for label, block := range floats {
+		if label != "View: of 1.x" {
+			uiMust(t, d.ui.addPane(d.instance, block, uiPane{Session: session, Tab: tab, Label: label}))
+		}
+	}
+	d.look(a)
+	d.expectCalls("before the restart", 1, 0)
+	d.stop()
+	s.Restart()
+	sidecarShell(s, old)
+
+	d = startSidecars(t, s, p)
+	d.look(a)
+	d.expectCalls("the new server", 2, 3)
+	for label, block := range floats {
+		stays := label == "View: in use" || label == "View: of 1.x"
+		if got := sidecarWindow(t, s, block).WindowID != ""; got != stays {
+			t.Errorf("%s: there %v, want %v", label, got, stays)
+		}
+	}
+	if got := d.own(tab); got == "" || got == old {
+		t.Errorf("sidecar %q after %q", got, old)
+	}
+}
+
 func TestTwoDaemonsOnOneRex(t *testing.T) {
 	s, p, _, tab, a, _ := sidecarTab1(t)
 	other := paths.Paths{Home: p.Home, Config: filepath.Join(p.Config, "other"), State: filepath.Join(p.State, "other")}

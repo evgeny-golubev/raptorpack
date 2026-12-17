@@ -50,7 +50,8 @@ type sidecars struct {
 	auto     map[string]bool   // our panes that opened without a toggle
 	failures map[string]string // the logged ones, by the message
 
-	// Sidecars of the Rex server before, which a restart brings back as plain shells.
+	// Our panes in the Rex server before, floats too, which a restart brings back as
+	// plain shells.
 	restored   map[string]uiPane
 	restoredBy time.Time // one that isn't back by then is left alone
 }
@@ -150,7 +151,7 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 	if s.instance != now.Rex.InstanceID || s.tries == nil {
 		s.instance, s.tries, s.widths = now.Rex.InstanceID, map[string]int{}, map[string]int{}
 		clear(s.lost)
-		s.restored, s.restoredBy = onlySidecars(s.ui.earlierPanes(s.instance)), time.Now().Add(restoreWait)
+		s.restored, s.restoredBy = s.ui.earlierPanes(s.instance), time.Now().Add(restoreWait)
 	}
 	return now.Agents, onlySidecars(s.ui.panes(s.instance)), true
 }
