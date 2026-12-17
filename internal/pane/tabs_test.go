@@ -118,7 +118,7 @@ func TestTabBar(t *testing.T) {
 	for _, c := range []struct {
 		x     int
 		shown string
-	}{{10, "changes"}, {9, "changes"}, {29, "tasks"}, {39, "tasks"}, {0, ""}} {
+	}{{10, "changes"}, {9, "changes"}, {29, "tasks"}, {36, "tasks"}, {0, ""}} {
 		if press(s.pane, c.x, 0); s.tab.tabs.shown != c.shown {
 			t.Errorf("after a click at %d: %q", c.x, s.tab.tabs.shown)
 		}
@@ -132,7 +132,14 @@ func TestTabBar(t *testing.T) {
 		`plugin_show {"plugin":"tasks","cols":40,"rows":18}`, `plugin_show {"plugin":"","cols":0,"rows":0}`,
 	)
 
+	press(s.pane, 38, 0)
+	s.called("settings_open null")
 	keys(s.pane, "3")
+	press(s.pane, 38, 0)
+	s.called(`plugin_show {"plugin":"tasks","cols":40,"rows":18}`, "settings_open null")
+	if s.tab.tabs.shown != "tasks" {
+		t.Error("the gear shows another tab")
+	}
 	s.plugins(changes)
 	if s.tab.tabs.shown != "" {
 		t.Error("a plugin that was turned off is still shown")
@@ -259,11 +266,12 @@ func TestPluginKeys(t *testing.T) {
 	s.tab.pinned = "a"
 	keys(s.pane, "2")
 	s.render("changes", plugin.Render{Rows: numbered(30)})
-	keys(s.pane, "j", "space", "f", "esc", "enter", "5")
+	keys(s.pane, "j", "space", "f", "esc", "enter", ",", "5")
 	s.shows(" Session   Changes   Tasks 12         ⚙", "", "row 0")
 	s.called(
 		`plugin_show {"plugin":"changes","cols":40,"rows":6}`, `plugin_key {"key":"j"}`, `plugin_key {"key":"space"}`,
 		`plugin_key {"key":"f"}`, `plugin_key {"key":"esc"}`, `plugin_key {"key":"enter"}`,
+		`plugin_key {"key":","}`,
 	)
 	unused := func(name string, names ...string) {
 		s.event(wire.EventPluginUnused, wire.PluginUnused{Plugin: name, Keys: names})
@@ -285,11 +293,13 @@ func TestPluginKeys(t *testing.T) {
 		t.Error("a key of Session worked on a plugin")
 	}
 	unused("changes", "esc")
-	s.called(`session_pin {"block":""}`)
+	unused("changes", ",")
+	unused("tasks", ",") // too late, its tab is behind
+	s.called(`session_pin {"block":""}`, "settings_open null")
 
 	// Without a daemon the keys do what they can.
 	s.Update(lostMsg{wire.ErrGone})
-	keys(s.pane, "g", "j", "j")
+	keys(s.pane, "g", "j", "j", ",")
 	s.shows(" Session   Changes   Tasks 12         ⚙", "", "row 2")
 	s.called()
 }

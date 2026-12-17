@@ -15,12 +15,14 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-// Click IDs start with one of these on the tab bar and in a plugin's rows, so
-// that no plugin can make one of the pane's own.
+// Click IDs start with one of these on the tabs and in a plugin's rows, so that
+// no plugin can make one of the pane's own.
 const (
 	tabPrefix    = "tab:"
 	pluginPrefix = "plugin:"
 )
+
+const gearID = "settings" // the click ID of the ⚙
 
 const maxTyped = 10_000 // bytes
 
@@ -193,6 +195,10 @@ func (t *tabs) tabKey(p *pane, key string) bool {
 
 // click is false for an ID of Session.
 func (t *tabs) click(p *pane, id string) bool {
+	if id == gearID {
+		openSettings(p)
+		return true
+	}
 	if name, ok := strings.CutPrefix(id, tabPrefix); ok {
 		t.show(p, name)
 		return true
@@ -213,7 +219,7 @@ func (t *tabs) paste(p *pane, text string) {
 
 // bar has the tabs, the position in the rows when there is room, and the gear.
 func (t *tabs) bar(cols int, position string) ui.Row {
-	gear := ui.Row{ui.Text(" ", ui.Style{}), ui.Text("⚙", ui.Style{Dim: true}), ui.Text(" ", ui.Style{})}
+	gear := ui.Row{ui.Text(" ", ui.Style{}), ui.Text("⚙", ui.Style{Dim: true}), ui.Text(" ", ui.Style{})}.WithID(gearID)
 	room := max(0, cols-gear.Width())
 	label := func(name, text string) ui.Row {
 		style := ui.Style{Dim: name != t.shown, Reverse: name == t.shown}

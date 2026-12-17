@@ -281,9 +281,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] `,` and the `⚙` open the settings; without a tab bar only `,` does
-- [ ] write tests for the key on Session and on a plugin that doesn't use it, and for the click
-- [ ] run `make check` - must pass
+- [x] `,` and the `⚙` open the settings; without a tab bar only `,` does
+- [x] write tests for the key on Session and on a plugin that doesn't use it, and for the click
+- [x] run `make check` - must pass
 
 ### Task 15: Offer Changes in setup
 

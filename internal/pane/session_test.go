@@ -167,6 +167,15 @@ func TestSessionKeys(t *testing.T) {
 	focus("Members")
 }
 
+func TestSettingsKey(t *testing.T) {
+	s := newSidecar(t, 41, 20)
+	keys(s.pane, ",")
+	s.called("settings_open null")
+	s.plugins(changes)
+	keys(s.pane, ",")
+	s.called("settings_open null")
+}
+
 func TestWhatASessionKeeps(t *testing.T) {
 	p, tab := sessionPane(t, full())
 	for _, id := range []string{"gate:file", "agent:lane", "show:tests", "log:1", "member:a"} {
