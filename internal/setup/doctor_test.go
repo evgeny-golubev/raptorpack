@@ -373,6 +373,18 @@ func TestDoctorRex(t *testing.T) {
 	t.Cleanup(func() { _ = server.Close() })
 	t.Setenv("REX_SERVER", "unix://"+socket)
 	h.problems(h.doctor(), [2]string{"Rex refuses the connection", "update Rex and raptorpack"})
+
+	if os.Geteuid() == 0 {
+		t.Skip("root may do everything")
+	}
+	if err := os.Chmod(socket, 0); err != nil {
+		t.Fatal(err)
+	}
+	r := h.doctor()
+	h.problems(r, [2]string{"doesn't let raptorpack reach Rex", leaveSandbox})
+	if strings.Contains(r.Problems[0].Fix, "Rex") {
+		t.Errorf("fix %q", r.Problems[0].Fix)
+	}
 }
 
 func TestDoctorRunsEachProgramOnce(t *testing.T) {

@@ -203,6 +203,8 @@ func (it Item) repair() string {
 	return strings.TrimSpace(fix + " " + it.Note)
 }
 
+const leaveSandbox = "Run the same command again outside the sandbox."
+
 // checkDaemon returns nil when the daemon gave no status.
 func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, pluginInstalled bool) *wire.Status {
 	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
@@ -239,7 +241,7 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 		r.Daemon.Error = err.Error()
 		fix := restart(pluginInstalled) + " If it can't be stopped, quit raptorpack in Activity Monitor first."
 		if errors.Is(err, wire.ErrSandboxed) {
-			fix = "Run the same command again outside the sandbox."
+			fix = leaveSandbox
 		}
 		r.problem("The daemon doesn't answer: "+err.Error(), fix)
 		return nil
@@ -268,9 +270,12 @@ func (r *Report) checkRex(ctx context.Context, env Env, status *wire.Status, plu
 	}
 	if r.Rex, err = askRex(ctx, socket); err != nil {
 		r.Rex.Error = err.Error()
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+		switch {
+		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED):
 			r.problem("Rex can't be reached: "+err.Error(), "Open Rex, or run `rex server start`.")
-		} else {
+		case errors.Is(err, fs.ErrPermission):
+			r.problem("The sandbox that this command runs in doesn't let raptorpack reach Rex: "+err.Error(), leaveSandbox)
+		default:
 			r.problem("Rex refuses the connection: "+err.Error(),
 				"Restart Rex. If that doesn't help, update Rex and raptorpack.")
 		}
