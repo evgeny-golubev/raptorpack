@@ -64,7 +64,7 @@ func fetchStatus() (json.RawMessage, error) {
 	}
 	defer c.Close()
 	var raw json.RawMessage
-	err = c.Call(ctx, wire.MethodStatus, nil, &raw)
+	err = c.Call(ctx, wire.MethodStatus, wire.StatusAsk{OwnStates: true}, &raw)
 	return raw, err
 }
 

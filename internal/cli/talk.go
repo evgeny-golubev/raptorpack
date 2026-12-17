@@ -95,13 +95,14 @@ func (t *talk) parse(args []string) (rest []string, code int, done bool) {
 			return append(rest, args[1:]...), 0, false
 		}
 		name, _, hasValue := strings.Cut(strings.TrimLeft(args[0], "-"), "=")
-		known := t.flags.Lookup(name) != nil
+		option := t.flags.Lookup(name)
+		known := option != nil
 		if !looksLikeOption.MatchString(args[0]) || !known && strings.ContainsAny(args[0], " \t\n") {
 			rest, args = append(rest, args[0]), args[1:]
 			continue
 		}
 		n := 1
-		if known && !hasValue && name != "json" {
+		if known && !hasValue && !isBool(option.Value) {
 			n = min(2, len(args)) // with its value
 		}
 		if code, done := parseFlags(t.flags, args[:n]); done {
@@ -110,6 +111,12 @@ func (t *talk) parse(args []string) (rest []string, code int, done bool) {
 		args = args[n:]
 	}
 	return rest, 0, false
+}
+
+// isBool tells the options that take no value.
+func isBool(v flag.Value) bool {
+	b, ok := v.(interface{ IsBoolFlag() bool })
+	return ok && b.IsBoolFlag()
 }
 
 // wrong is the end of a command with wrong arguments.
@@ -162,9 +169,10 @@ func daemonAway(err error) bool {
 	return ok && refusal.Code == "stopping" || errors.Is(err, wire.ErrGone) || errors.Is(err, wire.ErrNotRunning)
 }
 
-// call tries again while the daemon restarts. A call that saves something isn't sent
-// again when it may have been saved.
-func (t *talk) call(method string, params any, saves bool) (json.RawMessage, error) {
+// call tries again while the daemon restarts. A call that changes something isn't sent
+// again when it may have been done. The command to look with comes after "raptorpack", and
+// is empty for a call that changes nothing.
+func (t *talk) call(method string, params any, look string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), talkLimit)
 	defer cancel()
 	for {
@@ -177,11 +185,14 @@ func (t *talk) call(method string, params any, saves bool) (json.RawMessage, err
 			if err == nil {
 				return raw, nil
 			}
-			unsure = saves && (errors.Is(err, wire.ErrGone) || ctx.Err() != nil)
+			// A daemon that says it's stopping has saved no message, but it may have started
+			// an agent or typed a text.
+			halfDone := strings.HasPrefix(method, "hub_") && daemonAway(err)
+			unsure = look != "" && (halfDone || errors.Is(err, wire.ErrGone) || ctx.Err() != nil)
 		}
 		if unsure {
-			return nil, fmt.Errorf("%w. It may have been saved all the same, so don't send it again before you have looked with `%s read`",
-				readable(err), talkProgram())
+			return nil, fmt.Errorf("%w. It may have been done all the same, so look with `%s %s` before you try again",
+				readable(err), talkProgram(), look)
 		}
 		if !daemonAway(err) {
 			return nil, readable(err)
@@ -207,8 +218,8 @@ func readable(err error) error {
 }
 
 // run calls the daemon and prints the result as JSON or with show.
-func (t *talk) run(method string, params any, saves bool, show func(json.RawMessage) error) int {
-	raw, err := t.call(method, params, saves)
+func (t *talk) run(method string, params any, look string, show func(json.RawMessage) error) int {
+	raw, err := t.call(method, params, look)
 	switch {
 	case err != nil:
 	case t.json:
@@ -261,7 +272,7 @@ func runAsk(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	p.TalkTab, p.Agents = t.tab, rest[0]
 
 	var asked wire.TalkPosted
-	raw, err := t.call(wire.MethodTalkAsk, p, true)
+	raw, err := t.call(wire.MethodTalkAsk, p, "read")
 	if err == nil {
 		err = json.Unmarshal(raw, &asked)
 	}
@@ -483,7 +494,7 @@ func runSay(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return t.wrong("%v", err)
 	}
 	p.TalkTab = t.tab
-	return t.run(wire.MethodTalkSay, p, true, func(raw json.RawMessage) error {
+	return t.run(wire.MethodTalkSay, p, "read", func(raw json.RawMessage) error {
 		var posted wire.TalkPosted
 		err := json.Unmarshal(raw, &posted)
 		if err == nil {
@@ -519,7 +530,7 @@ func (t *talk) reply(args []string, method, result string) int {
 	if p.Text, err = t.text(rest, 1); err != nil {
 		return t.wrong("%v", err)
 	}
-	return t.run(method, p, true, func(json.RawMessage) error {
+	return t.run(method, p, "read", func(json.RawMessage) error {
 		printf(t.stdout, result, p.Request)
 		return nil
 	})
@@ -539,7 +550,7 @@ func runCancel(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if p.Request, err = parseNumber(rest[0]); err != nil {
 		return t.wrong("%v: name the request by its number", err)
 	}
-	return t.run(wire.MethodTalkCancel, p, true, func(json.RawMessage) error {
+	return t.run(wire.MethodTalkCancel, p, "read", func(json.RawMessage) error {
 		printf(stdout, "Request %d is cancelled.\n", p.Request)
 		return nil
 	})
@@ -561,7 +572,7 @@ func runRead(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return t.wrong("--request goes without --thread and --since")
 	}
 	p.TalkTab, p.JSON = t.tab, t.json
-	return t.run(wire.MethodTalkRead, p, false, func(raw json.RawMessage) error {
+	return t.run(wire.MethodTalkRead, p, "", func(raw json.RawMessage) error {
 		var posts wire.TalkPosts
 		err := json.Unmarshal(raw, &posts)
 		switch {
@@ -586,7 +597,7 @@ func runWho(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(rest) > 0 {
 		return t.wrong("name another tab with --tab")
 	}
-	return t.run(wire.MethodTalkWho, wire.TalkWho{TalkTab: t.tab}, false, func(raw json.RawMessage) error {
+	return t.run(wire.MethodTalkWho, wire.TalkWho{TalkTab: t.tab}, "", func(raw json.RawMessage) error {
 		var found wire.TalkMembers
 		err := json.Unmarshal(raw, &found)
 		if err == nil {

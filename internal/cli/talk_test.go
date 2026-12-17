@@ -421,7 +421,7 @@ func TestTalkWhenTheDaemonRestarts(t *testing.T) {
 
 	s.set(func(n int, _ string) (any, *wire.Error, bool) { return wire.TalkPosts{Text: "hi\n"}, nil, n == 0 })
 	for _, args := range [][]string{{"ask", "codex-1", "why?"}, {"say", "text"}, {"answer", "42", "text"}, {"hold", "42", "text"}, {"cancel", "42"}} {
-		talkHere("", args...).want(t, args[0], 1, "lost the connection", "It may have been saved", "read`")
+		talkHere("", args...).want(t, args[0], 1, "lost the connection", "It may have been done", " read` before you try again")
 		s.want(t, args[0], "talk_"+args[0])
 	}
 	talkHere("", "read").want(t, "read", 0, "hi\n")

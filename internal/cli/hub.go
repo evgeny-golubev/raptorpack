@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -158,26 +157,9 @@ func newHub(a hubAction, stdin io.Reader, stdout, stderr io.Writer) *talk {
 	return t
 }
 
-// hubParse is parse with more options than --json that take no value.
-func (t *talk) hubParse(args []string) (rest []string, code int, done bool) {
-	args = slices.Clone(args)
-	for i := 0; i < len(args) && args[i] != "--"; i++ {
-		option := t.flags.Lookup(strings.TrimLeft(args[i], "-"))
-		if option == nil || !looksLikeOption.MatchString(args[i]) {
-			continue
-		}
-		if alone, ok := option.Value.(interface{ IsBoolFlag() bool }); ok && alone.IsBoolFlag() {
-			args[i] += "=true"
-		} else {
-			i++ // its value
-		}
-	}
-	return t.parse(args)
-}
-
-// hubID is hubParse for a command that takes only a run's ID.
+// hubID is parse for a command that takes only a run's ID.
 func (t *talk) hubID(args []string) (id string, code int, done bool) {
-	rest, code, done := t.hubParse(args)
+	rest, code, done := t.parse(args)
 	if !done && len(rest) != 1 {
 		return "", t.wrong("name one run by its ID, which `%s hub status` shows", talkProgram()), true
 	}
@@ -187,27 +169,10 @@ func (t *talk) hubID(args []string) (id string, code int, done bool) {
 	return rest[0], 0, false
 }
 
-// hubChange sends a call once, since it could start a second agent or type a message
-// again. Even a daemon that says it's stopping may have done it. The command to look with
-// comes after "raptorpack hub".
-func hubChange(method string, params any, look string) (raw json.RawMessage, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), talkLimit)
-	defer cancel()
-	c, err := talkDial(ctx, true)
-	if err != nil {
-		return nil, readable(err)
-	}
-	defer c.Close()
-	err = c.Call(ctx, method, params, &raw)
-	if daemonAway(err) || errors.Is(err, context.DeadlineExceeded) {
-		err = fmt.Errorf("%w. It may have been done all the same, so look with `%s hub %s` before you try again", readable(err), talkProgram(), look)
-	}
-	return raw, err
-}
-
-// hubMoved is a change that gives a run, and prints where that is now.
+// hubMoved is a change that gives a run, and prints where that is now. The command to look
+// with comes after "raptorpack hub".
 func (t *talk) hubMoved(method string, params any, look, next string) int {
-	raw, err := hubChange(method, params, look)
+	raw, err := t.call(method, params, "hub "+look)
 	var run wire.HubRun
 	if err == nil {
 		err = json.Unmarshal(raw, &run)
@@ -240,7 +205,7 @@ func hubRun(t *talk, args []string) int {
 		}
 		return err
 	})
-	rest, code, done := t.hubParse(args)
+	rest, code, done := t.parse(args)
 	oneshot := p.Mode == "" || p.Mode == string(hub.Oneshot)
 	switch {
 	case done:
@@ -264,7 +229,7 @@ func hubRun(t *talk, args []string) int {
 	}
 
 	began := hubNow()
-	raw, err := hubChange(wire.MethodHubStart, p, "status")
+	raw, err := t.call(wire.MethodHubStart, p, "hub status")
 	var run wire.HubStarted
 	if err == nil {
 		err = json.Unmarshal(raw, &run)
@@ -427,7 +392,7 @@ func hubRead(t *talk, args []string) int {
 }
 
 func (t *talk) hubOutput(id string, lines int) int {
-	raw, err := t.call(wire.MethodHubRead, wire.HubRead{ID: id, Lines: lines}, false)
+	raw, err := t.call(wire.MethodHubRead, wire.HubRead{ID: id, Lines: lines}, "")
 	var out wire.HubOutput
 	if err == nil {
 		err = json.Unmarshal(raw, &out)
@@ -477,7 +442,7 @@ func hubStatus(t *talk, args []string) int {
 	var p wire.HubStatus
 	t.flags.StringVar(&p.Parent, "parent", "", "")
 	t.flags.StringVar(&p.Session, "session", "", "")
-	rest, code, done := t.hubParse(args)
+	rest, code, done := t.parse(args)
 	switch {
 	case done:
 		return code
@@ -486,7 +451,7 @@ func hubStatus(t *talk, args []string) int {
 	case len(rest) == 1:
 		p.ID = rest[0]
 	}
-	raw, err := t.call(wire.MethodHubStatus, p, false)
+	raw, err := t.call(wire.MethodHubStatus, p, "")
 	var found wire.HubRuns
 	if err == nil {
 		err = json.Unmarshal(raw, &found)
@@ -573,7 +538,7 @@ func hubState(run wire.HubRun) string {
 }
 
 func hubSend(t *talk, args []string) int {
-	rest, code, done := t.hubParse(args)
+	rest, code, done := t.parse(args)
 	if done {
 		return code
 	}
@@ -594,7 +559,7 @@ func hubToggle(t *talk, args []string) int {
 	var p wire.HubToggle
 	t.flags.BoolVar(&p.Open, "open", false, "")
 	t.flags.StringVar(&p.Session, "session", "", "")
-	rest, code, done := t.hubParse(args)
+	rest, code, done := t.parse(args)
 	switch {
 	case done:
 		return code

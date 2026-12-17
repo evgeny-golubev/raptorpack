@@ -99,3 +99,15 @@ func TestStatus(t *testing.T) {
 		t.Errorf("output: %q", stdout)
 	}
 }
+
+// Only this command has the agents' own files read, and no pane does.
+func TestStatusAsksForOwnStates(t *testing.T) {
+	testenv.Isolate(t)
+	s := newTalkStub(t, func(int, string) (any, *wire.Error, bool) {
+		return wire.Status{Agents: []wire.AgentPane{{Agent: "cursor", State: "idle"}}}, nil, false
+	})
+	if code, stdout, _ := status(t); code != 0 || !strings.Contains(stdout, "idle") {
+		t.Errorf("%d, %s", code, stdout)
+	}
+	s.want(t, "status", `status {"own_states":true}`)
+}

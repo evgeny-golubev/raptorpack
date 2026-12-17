@@ -492,7 +492,7 @@ func TestHubRun(t *testing.T) {
 
 	claude.run("hub", "run", "nobody", "x").want(t, "an unknown agent", 1, "raptorpack hub run: unsupported agent: nobody (expected claude")
 	claude.run("hub", "status").want(t, "no runs", 0, "No Hub runs.")
-	claude.run("hub", "read", "codex-none").want(t, "an unknown run", 1, `there is no Hub run "codex-none"`)
+	claude.run("hub", "read", "codex-none").want(t, "an unknown run", 1, `there is no Hub run "codex-none"`, "hub status` lists them")
 
 	started := claude.run("hub", "run", "codex", "Review it", "--cwd", "/usr/lib", "--json")
 	var run wire.HubRun
@@ -500,7 +500,7 @@ func TestHubRun(t *testing.T) {
 	if started.Code != 0 || run.Parent != first || run.Folder != "/usr/lib" || run.Status != "running" {
 		t.Fatalf("hub run gives %+v", started)
 	}
-	claude.run("hub", "status").want(t, "a run", 0, run.ID+" (oneshot, ", "): running", "\n  Review it\n")
+	claude.run("hub", "status").want(t, "a run", 0, run.ID+" (oneshot, ", "): running\n  Review it\n")
 	claude.run("hub", "read", run.ID, "--wait", "1").want(t, "the time is up", exitTimeUp, "hub read "+run.ID+" --wait 1`")
 
 	waiting := claude.start("", "hub", "read", run.ID, "--wait", "60")

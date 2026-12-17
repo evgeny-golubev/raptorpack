@@ -280,7 +280,7 @@ func (p *pane) nextCall() tea.Cmd {
 		return nil
 	}
 	client, next, limit := p.client, p.calls[0], callTimeout
-	if next.method == wire.MethodSettingsOpen {
+	if next.method == wire.MethodSettingsOpen || next.method == wire.MethodViewOpen {
 		limit = floatTimeout
 	}
 	p.calls, p.calling = p.calls[1:], true

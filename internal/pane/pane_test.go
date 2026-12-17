@@ -460,3 +460,24 @@ func (d *driver) idle() {
 	d.t.Helper()
 	d.untilTrue("answers", func() bool { return !d.p.calling && len(d.p.calls) == 0 })
 }
+
+func TestViewMayOpenSlowly(t *testing.T) {
+	testenv.Isolate(t)
+	old := callTimeout
+	t.Cleanup(func() { callTimeout = old })
+	callTimeout = 200 * time.Millisecond
+	fake := startFake(t, "1", map[string]string{wire.MethodSessionFollow: `{"folded":[]}`, wire.MethodStatus: rexUp})
+	fake.set(func() { fake.mute = wire.MethodViewOpen })
+	d := drive(t, newSessionTab(), wire.EventFolds)
+	<-fake.conns
+	d.untilTrue("connected", func() bool { return d.p.client != nil })
+	d.idle()
+	d.p.call(wire.MethodViewOpen, wire.ViewOpen{Post: 1}, nil)
+	d.update(tea.MouseWheelMsg{}) // which sends it
+	began, limit := time.Now(), 2*callTimeout
+	d.start(func() tea.Msg { time.Sleep(limit); return nil })
+	d.untilTrue("more than the usual limit", func() bool { return time.Since(began) >= limit })
+	if !d.p.calling {
+		t.Error("it didn't wait for the answer")
+	}
+}
