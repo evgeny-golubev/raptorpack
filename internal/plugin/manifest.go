@@ -4,6 +4,7 @@ package plugin
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -16,9 +17,13 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
-const protocolVersion = 1
+const (
+	protocolVersion = 1
+	maxManifest     = 1 << 20 // bytes
+)
 
 // Manifest is a plugin.toml.
 type Manifest struct {
@@ -78,11 +83,11 @@ func Find(binary, plugins, name string) (Plugin, error) {
 // another name than the plugin, as a copy that isn't installed yet does.
 func Load(folder string) (Plugin, error) {
 	path := filepath.Join(folder, "plugin.toml")
-	data, err := os.ReadFile(path)
+	data, err := readManifest(path)
 	if err != nil {
 		return Plugin{}, err
 	}
-	m, err := parse(string(data))
+	m, err := parse(data)
 	p := Plugin{Manifest: m, Folder: folder}
 	if err == nil {
 		_, err = p.Argv()
@@ -91,6 +96,19 @@ func Load(folder string) (Plugin, error) {
 		return Plugin{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return p, nil
+}
+
+func readManifest(path string) (string, error) {
+	f, _, err := transcript.OpenFile(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxManifest+1))
+	if err == nil && len(data) > maxManifest {
+		err = fmt.Errorf("%s is larger than 1 MiB", path)
+	}
+	return string(data), err
 }
 
 // Argv is the command with the full path of its program, as it is right now.

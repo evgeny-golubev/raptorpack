@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
@@ -172,6 +173,26 @@ func TestNoManifest(t *testing.T) {
 	testenv.Isolate(t)
 	if _, err := Load(t.TempDir()); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "plugin.toml") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestManifestThatIsNoFile(t *testing.T) {
+	testenv.Isolate(t)
+	folder := t.TempDir()
+	if err := syscall.Mkfifo(filepath.Join(folder, "plugin.toml"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() {
+		_, err := Load(folder)
+		ended <- err
+	}()
+	if err := wait(t, "the end of Load", ended); err == nil || !strings.Contains(err.Error(), "plugin.toml: not a file") {
+		t.Errorf("a pipe: %v", err)
+	}
+	folder = folderWith(t, good+strings.Repeat("#", maxManifest))
+	if _, err := Load(folder); err == nil || !strings.Contains(err.Error(), "larger than 1 MiB") {
+		t.Errorf("a large file: %v", err)
 	}
 }
 
