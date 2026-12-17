@@ -51,9 +51,10 @@ func (p Paths) Log() string       { return filepath.Join(p.State, "raptorpack.lo
 func (p Paths) Database() string  { return filepath.Join(p.State, "raptorpack.db") }
 func (p Paths) UI() string        { return filepath.Join(p.State, "ui.json") }
 
-func (p Paths) HubAnswer(id string) string { return filepath.Join(p.State, "hub", id+".md") }
-func (p Paths) HubErr(id string) string    { return filepath.Join(p.State, "hub", id+".err") }
-func (p Paths) HubExit(id string) string   { return filepath.Join(p.State, "hub", id+".exit") }
+func (p Paths) Hub() string                { return filepath.Join(p.State, "hub") }
+func (p Paths) HubAnswer(id string) string { return filepath.Join(p.Hub(), id+".md") }
+func (p Paths) HubErr(id string) string    { return filepath.Join(p.Hub(), id+".err") }
+func (p Paths) HubExit(id string) string   { return filepath.Join(p.Hub(), id+".exit") }
 
 func (p Paths) Transcripts(agent string) string { return filepath.Join(p.State, "transcripts", agent) }
 func (p Paths) PluginData(name string) string   { return filepath.Join(p.State, "plugins", name) }

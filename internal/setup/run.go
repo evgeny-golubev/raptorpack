@@ -280,6 +280,9 @@ var unfinishedFile = regexp.MustCompile(`^\.(.+)\.[0-9]+\.tmp$`)
 // The copy of a session, whose name is an ID as internal/agent takes it.
 var transcriptCopy = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.jsonl$`)
 
+// The answer, the errors and the end of a Hub run.
+var hubFile = regexp.MustCompile(`^([A-Za-z0-9_-]+\.(md|err|exit)|\.[A-Za-z0-9_-]+\.exit\.tmp)$`)
+
 // findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
 // with other things in it. A link may lead to anything, so it is refused.
 func findOwnFiles(p paths.Paths) (ownFiles, error) {
@@ -290,7 +293,7 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 	}
 	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
 	pluginData := p.PluginData("")
-	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData}, copies...)
+	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData, p.Hub()}, copies...)
 	var own ownFiles
 	folders := []string{p.Config, p.State}
 	for i := 0; i < len(folders); i++ {
@@ -330,7 +333,8 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 				final = filepath.Join(folder, m[1])
 			}
 			ours := slices.Contains(known, path) || slices.Contains(replaced, final) ||
-				slices.Contains(copies, folder) && transcriptCopy.MatchString(filepath.Base(final))
+				slices.Contains(copies, folder) && transcriptCopy.MatchString(filepath.Base(final)) ||
+				folder == p.Hub() && hubFile.MatchString(e.Name())
 			if ours && e.Type() == want {
 				own.files = append(own.files, path)
 			} else {
