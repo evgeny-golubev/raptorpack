@@ -94,6 +94,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	m.showed = func() { conversation.look(m.seen()) }
 	defer conversation.close()
 	conversation.handle(s)
+	hubs := newHubs(ctx, conversation, p)
+	hubs.handle(s)
 	plugins.floats = newFloats(ctx, m, binary, ui)
 	plugins.floats.handle(s, p.Home)
 	texts := newInbox()
@@ -112,6 +114,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { sidecars.run(ctx) })
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
+		following.Go(func() { hubs.run(ctx) })
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)

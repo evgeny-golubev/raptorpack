@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 )
 
@@ -36,7 +37,10 @@ type openPane struct {
 	beside string         // the pane on the left whose share is set again
 	share  func() float64 // of what is on the left, by the settings as they are now
 
-	bounds [4]float64 // of a float: x, y, width and height, as parts of the tab
+	bounds    [4]float64 // of a float: x, y, width and height, as parts of the tab
+	minimized bool       // only for a float
+
+	shell string // a login shell to start it through, for a program that needs the user's PATH
 }
 
 func newOpener(api rex.API, binary string, log *slog.Logger, ui *uiState) *opener {
@@ -49,6 +53,10 @@ func newOpener(api rex.API, binary string, log *slog.Logger, ui *uiState) *opene
 // open returns the ID of the new pane. A split's share is set again after open
 // has returned, unless ctx ends first.
 func (o *opener) open(ctx context.Context, p openPane) (string, error) {
+	command := openCommand(o.binary, os.Getenv("RAPTORPACK_HOME"), p.args)
+	if p.shell != "" {
+		command = hub.LoginCommand(p.shell, command)
+	}
 	params := map[string]any{
 		"session_id": p.session,
 		"focus":      p.focus,
@@ -56,7 +64,7 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 			"flavor": "com.superlogical.terminal.shell",
 			"label":  p.label,
 			"options": map[string]any{
-				"command": openCommand(o.binary, os.Getenv("RAPTORPACK_HOME"), p.args),
+				"command": command,
 				"shell":   "none",
 				"cwd":     p.folder,
 			},
@@ -71,6 +79,7 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 		params["window_id"], params["bounds"] = p.tab, p.bounds
 	}
 	var opened struct {
+		LayerID  string   `json:"layer_id"`
 		BlockIDs []string `json:"block_ids"`
 	}
 	if err := o.call(ctx, method, params, &opened); err != nil {
@@ -82,6 +91,12 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 	}
 	block := opened.BlockIDs[0]
 
+	if p.minimized {
+		hide := map[string]any{"session_id": p.session, "layer_id": opened.LayerID, "state": "minimized"}
+		if err := o.call(ctx, "session.set_layer_state", hide, nil); err != nil {
+			o.log.Warn("float not minimized", "pane", block, "err", err)
+		}
+	}
 	o.own(ctx, p, block)
 	return block, nil
 }

@@ -272,12 +272,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 7, Task 11
 
-- [ ] start a run in a minimized float labelled `Hub: …` through the pane helper and the user's login shell, which `exec`s `raptorpack hub-exec` and also finds out whether the agent is installed; an unknown agent or folder is refused
-- [ ] status from the `.exit` file, the pane and the live model, read when a pane closes, at the start and every 2 s while a run is open, so an instant end isn't missed; runs and files deleted after 7 days, and by `uninstall --purge`
-- [ ] interactive and partner agents join the tab's conversation; their first task is posted there once, already delivered, unless `announce` is off
-- [ ] `hub read` gives a oneshot's saved answer, or the screen through `format`, as `capture_block` does; a finished run marks its tab unread and `hub stop` goes back, through `client.perform`
-- [ ] write tests: each mode, the command line with its `exec`, `DetectHub` with the processes of a real `hub-exec` and a stub agent, an agent that isn't installed, an end during the start, a closed float, a timeout, a daemon that was down when the run ended, and no Rex.app connected
-- [ ] run `make check` - must pass
+- [x] start a run in a minimized float labelled `Hub: …` through the pane helper and the user's login shell, which `exec`s `raptorpack hub-exec` and also finds out whether the agent is installed; an unknown agent or folder is refused
+- [x] status from the `.exit` file, the pane and the live model, read when a pane closes, at the start and every 2 s while a run is open, so an instant end isn't missed; runs and files deleted after 7 days, and by `uninstall --purge`
+- [x] interactive and partner agents join the tab's conversation; their first task is posted there once, already delivered, unless `announce` is off
+- [x] `hub read` gives a oneshot's saved answer, or the screen through `format`, as `capture_block` does; a finished run marks its tab unread and `hub stop` goes back, through `client.perform`
+- [x] write tests: each mode, the command line with its `exec`, `DetectHub` with the processes of a real `hub-exec` and a stub agent, an agent that isn't installed, an end during the start, a closed float, a timeout, a daemon that was down when the run ended, and no Rex.app connected
+- [x] run `make check` - must pass
 
 ### Task 13: Moving and talking to runs
 

@@ -136,6 +136,15 @@ const (
 	MethodTalkWho  = "talk_who" // takes a TalkWho and gives TalkMembers
 )
 
+// The Hub runs. A CodeFailed says why. Starting and stopping go on when the client leaves,
+// so after a lost connection ask for the runs before trying again.
+const (
+	MethodHubStart  = "hub_start"  // takes a HubStart and gives a HubStarted
+	MethodHubRead   = "hub_read"   // takes a HubRead and gives a HubOutput
+	MethodHubStatus = "hub_status" // takes a HubStatus and gives HubRuns. Call it again to wait for a run
+	MethodHubStop   = "hub_stop"   // takes a HubStop and gives a HubRun
+)
+
 // Codes of an Error.
 const (
 	CodeBadParams = "bad_params"
@@ -490,6 +499,86 @@ type TalkMember struct {
 	Agent    string        `json:"agent"`              // an agent.Kind
 	State    string        `json:"state"`              // a rex.Pane… state, or "away" while it doesn't run
 	Requests []TalkRequest `json:"requests,omitempty"` // to it, those that are open
+}
+
+type HubStart struct {
+	Agent    string `json:"agent"`              // an agent.Kind, in any case
+	Mode     string `json:"mode,omitempty"`     // a hub.Mode, or empty for a oneshot
+	Task     string `json:"task,omitempty"`     // only a oneshot needs one
+	Model    string `json:"model,omitempty"`    // the agent's own name for it
+	Args     string `json:"args,omitempty"`     // more of the agent's options, split on spaces
+	ReadOnly bool   `json:"readonly,omitempty"` // only for a Cursor oneshot
+	// Folder is a full path, or empty for the one that Parent works in.
+	Folder  string `json:"cwd,omitempty"`
+	Timeout int64  `json:"timeout,omitempty"` // of a oneshot in seconds, or 0 for 10 minutes
+	// Announce false keeps the task of an agent that joins the conversation out of it.
+	Announce *bool `json:"announce,omitempty"`
+	// Parent is the pane that the run belongs to, or empty for the one in Hello.Block. The
+	// run opens in its tab, or if Session is set and doesn't have it, in the tab shown there.
+	Parent  string `json:"parent,omitempty"`
+	Session string `json:"session,omitempty"`
+}
+
+type HubRead struct {
+	ID    string `json:"id"`
+	Lines int    `json:"lines,omitempty"` // of the pane's text, or 0 for 120
+}
+
+// HubStatus names a run, else a pane that opened runs, else a session. Without any it's
+// the session of the pane in Hello.Block, or every session when that isn't known.
+type HubStatus struct {
+	ID      string `json:"id,omitempty"`
+	Parent  string `json:"parent,omitempty"`
+	Session string `json:"session,omitempty"`
+}
+
+type HubStop struct {
+	ID string `json:"id"`
+}
+
+type HubRuns struct {
+	Runs []HubRun `json:"runs"` // the oldest first
+}
+
+type HubRun struct {
+	ID        string `json:"id"`
+	Agent     string `json:"agent"`          // an agent.Kind
+	Mode      string `json:"mode"`           // a hub.Mode
+	Task      string `json:"task,omitempty"` // in HubRuns only its start
+	Model     string `json:"model,omitempty"`
+	Args      string `json:"args,omitempty"`
+	Folder    string `json:"cwd"`
+	Name      string `json:"chat_name,omitempty"` // in the conversation
+	SessionID string `json:"session_id"`
+	TabID     string `json:"window_id"`
+	Parent    string `json:"parent_block_id,omitempty"`
+	BlockID   string `json:"block_id,omitempty"`
+	LayerID   string `json:"layer_id,omitempty"`
+	// Layer is minimized, normal, docked or closed, or empty while Rex can't tell.
+	Layer     string `json:"layer_state,omitempty"`
+	Status    string `json:"status"`               // a hub.Status
+	StoppedBy string `json:"stopped_by,omitempty"` // hub, user or rex, or empty until that is known
+	Error     string `json:"error,omitempty"`      // why it couldn't be opened
+	ExitCode  *int   `json:"exit_code,omitempty"`  // 127 when the agent isn't installed
+	Started   int64  `json:"started"`              // in seconds since 1970, as Finished
+	Finished  int64  `json:"finished,omitempty"`
+	// What the pane's programs report, while it's open. It's a rex.PaneStatus.
+	State string `json:"agent_state,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+	Msg   string `json:"msg,omitempty"`
+}
+
+type HubStarted struct {
+	HubRun
+	// Note says that the task isn't in the conversation, and why. The run goes on.
+	Note string `json:"note,omitempty"`
+}
+
+// HubOutput has a finished oneshot's answer, or the end of the pane's text. It's what an
+// agent wrote and not the user's word. It can grow for 2 seconds after Finished.
+type HubOutput struct {
+	HubRun
+	Output string `json:"output"`
 }
 
 // Error is the daemon's answer to a request that failed.

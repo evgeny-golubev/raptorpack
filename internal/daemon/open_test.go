@@ -168,6 +168,29 @@ func TestFailedOpen(t *testing.T) {
 	}
 }
 
+func TestOpenMinimizedThroughALoginShell(t *testing.T) {
+	s, o, p, log := openTrial(t)
+	p.anchor, p.bounds, p.minimized, p.shell = "", [4]float64{0.1, 0.08, 0.8, 0.78}, true, "/bin/bash"
+	block, err := o.open(testContext(t), p)
+	uiMust(t, err)
+
+	options := openPayload(t, s, "session.new_layer")["layout"].(map[string]any)["block"].(map[string]any)["options"]
+	if want := (map[string]any{"shell": "none", "cwd": "/my src", "command": []any{"/bin/bash", "-l", "-c",
+		"exec '/usr/bin/env' 'RAPTORPACK_HOME=" + os.Getenv("RAPTORPACK_HOME") + "' '/bin/raptorpack' 'pane' 'session'"}}); !reflect.DeepEqual(options, want) {
+		t.Errorf("options\ngot  %v\nwant %v", options, want)
+	}
+	layer := openView(t, o, p.session).Layers[1].LayerID
+	if got, want := openPayload(t, s, "session.set_layer_state"), (map[string]any{
+		"session_id": p.session, "layer_id": layer, "state": "minimized",
+	}); !reflect.DeepEqual(got, want) {
+		t.Errorf("minimized\ngot  %v\nwant %v", got, want)
+	}
+	// The fake doesn't know that method, and the pane counts all the same.
+	if len(o.ui.panes("rex:1")) != 1 || block == "" || !strings.Contains(log.String(), "float not minimized") {
+		t.Errorf("pane %q in %v, log %s", block, o.ui.panes("rex:1"), log)
+	}
+}
+
 type openNothing struct{ rex.API }
 
 func (openNothing) Call(_ context.Context, method string, _, out any) (uint64, error) {
