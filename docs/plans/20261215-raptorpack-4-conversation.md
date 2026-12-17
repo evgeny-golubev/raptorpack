@@ -12,16 +12,16 @@
 - References: `rex-flow/{core,init,watcher,workspaces,chat,push,restore,claude-stream}.lua`, `rex-flow/run-wrapper.sh`, `rex-flow/test.lua`, `rex-flow/test-wrapper.sh`, and `rex-flow/README.md`.
 - `docs/raptorpack/hook-checks.md` has the results of stage 1's live check.
 - From stage 1:
-  - `ask --wait` and `wait` can't exit 2 when the time is up: 2 already means wrong arguments. Choose another code.
+  - `ask --wait` and `wait` exit 4 when the time is up, since 2 already means wrong arguments.
   - `wire.HookText` needs the request number, so the note on a cut text can name `raptorpack read --request N`.
-  - `agent.DetectHub` looks only at a pane's direct children, and the agent of a 1.x oneshot run is a grandchild. Solve it in the new wrapper, or look one level deeper.
+  - `agent.DetectHub` looks only at a pane's direct children, and the agent of a 1.x oneshot run is a grandchild. `raptorpack hub-exec` starts the agent as its direct child, so the search stays as it is.
   - The hook inbox is only in memory: put open requests back from the database after a daemon restart.
   - The documentation task removes the two "Until stage 4" sentences under "Delivery" in the design.
   - Use a hook route only where `hook-checks.md` says it passed.
   - Every new file in the config or state folder goes into `findOwnFiles` in `internal/setup/run.go`, or `uninstall --purge` leaves it.
-- From stage 2, to settle before the first task:
-  - Task 12 also changes `internal/daemon/open.go`: it can't open a minimized float and runs only our own binary, without a shell. `openPane.share` is a function that reads the setting when it is used.
-  - Methods are wired in `Run` in `internal/daemon/daemon.go`, so add it to the files of tasks 13 and 14.
+- From stage 2:
+  - Task 12 also changes `internal/daemon/open.go`: today it can't open a minimized float and runs only our own binary, without a shell. It learns both there. `openPane.share` is a function that reads the setting when it is used.
+  - Methods are wired in `Run` in `internal/daemon/daemon.go`, so tasks 13 and 14 change it too.
   - A snapshot has about 1.2 MiB left for CHAT.
 
 ## Approach
@@ -54,13 +54,17 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/store/store.go`
 - Create: `internal/store/schema.sql`
 - Create: `internal/store/store_test.go`
+- Modify: `internal/paths/paths.go`
+- Modify: `internal/setup/run.go`
+- Modify: `internal/setup/run_test.go`
 
 **Depends on:** none
 
 - [ ] open `raptorpack.db` (WAL, 0600), with numbered schema steps in one transaction each; a newer schema than the program's is refused with a clear message
 - [ ] tables: tabs, members, threads, posts, requests, thread guests, wake-ups, hub runs
 - [ ] closed threads and ended tabs are deleted after 30 days
-- [ ] write tests for a new file, an upgrade, a newer schema, a full disk error and the cleaning
+- [ ] `uninstall --purge` also deletes the database with its `-wal` and `-shm` files
+- [ ] write tests for a new file, an upgrade, a newer schema, a full disk error, the cleaning and the purge
 - [ ] run `make check` - must pass
 
 ### Task 2: Tabs and names
@@ -137,7 +141,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Depends on:** Task 5
 
 - [ ] `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read [--thread|--request] [--since]` and `who`, with `--thread`, `--tab`, `--json` and long text on standard input
-- [ ] `ask --wait 60` and `wait` exit 0 when all answered, 2 when the time is up, 3 when an agent is blocked, held or closed; the request stays open
+- [ ] `ask --wait 60` and `wait` exit 0 when all answered, 4 when the time is up, 3 when an agent is blocked, held or closed; the request stays open
 - [ ] write tests for each command, its exit codes, an unknown name with the known ones listed, and hostile posts in `read`
 - [ ] run `make check` - must pass
 
@@ -253,6 +257,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/hub/runs_test.go`
 - Create: `internal/daemon/hub.go`
 - Create: `internal/daemon/hub_test.go`
+- Modify: `internal/daemon/open.go`
+- Modify: `internal/daemon/open_test.go`
+- Modify: `internal/paths/paths.go`
+- Modify: `internal/setup/run.go`
+- Modify: `internal/setup/run_test.go`
 - Modify: `internal/daemon/daemon.go`
 - Modify: `internal/daemon/server.go`
 - Modify: `internal/wire/wire.go`
@@ -260,7 +269,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Depends on:** Task 7, Task 11
 
 - [ ] start a run in a minimized float labelled `Hub: …` through the pane helper and the user's login shell, which also finds out whether the agent is installed; an unknown agent or folder is refused
-- [ ] status from the `.exit` file, the pane and the live model, read when a pane closes, at the start and every 2 s while a run is open, so an instant end isn't missed; runs and files deleted after 7 days
+- [ ] status from the `.exit` file, the pane and the live model, read when a pane closes, at the start and every 2 s while a run is open, so an instant end isn't missed; runs and files deleted after 7 days, and by `uninstall --purge`
 - [ ] interactive and partner agents join the tab's conversation; their first task is posted there once, already delivered, unless `announce` is off
 - [ ] `hub read` gives a oneshot's saved answer, or the screen through `format`, as `capture_block` does; a finished run marks its tab unread and `hub stop` goes back, through `client.perform`
 - [ ] write tests: each mode, an agent that isn't installed, an end during the start, a closed float, a timeout, a daemon that was down when the run ended, and no Rex.app connected
@@ -273,6 +282,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/hub/place_test.go`
 - Modify: `internal/daemon/hub.go`
 - Modify: `internal/daemon/hub_test.go`
+- Modify: `internal/daemon/daemon.go`
 - Modify: `internal/daemon/server.go`
 - Modify: `internal/wire/wire.go`
 
@@ -290,6 +300,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/daemon/floats.go`
 - Modify: `internal/daemon/floats_test.go`
 - Modify: `internal/daemon/talk.go`
+- Modify: `internal/daemon/daemon.go`
 - Modify: `internal/daemon/server.go`
 - Modify: `internal/wire/wire.go`
 
