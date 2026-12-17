@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -266,6 +267,9 @@ func (h *Host) start() (*process, error) {
 	}
 	if h.plugin.Folder != "" { // another version may have been installed since
 		p, err := Load(h.plugin.Folder)
+		if err == nil && p.Name != h.plugin.Name {
+			err = fmt.Errorf("%s has the plugin %q now, and not %q", p.Folder, p.Name, h.plugin.Name)
+		}
 		if err != nil {
 			return nil, err
 		}

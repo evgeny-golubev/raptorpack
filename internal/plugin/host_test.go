@@ -291,6 +291,21 @@ while read -r line; do :; done
 	r.expect("new")
 }
 
+func TestHostRefusesAnotherPlugin(t *testing.T) {
+	isolateHost(t)
+	folder := folderWith(t, good)
+	write(t, filepath.Join(folder, "notes"), "#!/bin/sh\nexit 1\n", 0o755)
+	p, err := Load(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(folder, "plugin.toml"), strings.Replace(good, `"notes"`, `"other"`, 1), 0o600)
+	r := newHost(t, p)
+	r.delay = time.Hour
+	r.run()
+	r.expectCrash(crash{folder + ` has the plugin "other" now, and not "notes"`, false})
+}
+
 func TestHostDropsWhatComesTooLate(t *testing.T) {
 	isolateHost(t)
 	r := newHost(t, playing(t, "late"))
