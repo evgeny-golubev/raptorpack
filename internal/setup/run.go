@@ -25,7 +25,7 @@ var ErrUnknownItem = errors.New("unknown item")
 type SetupOptions struct {
 	Yes    bool
 	DryRun bool
-	Only   []string // IDs; nil asks, or takes every item with Yes or DryRun
+	Only   []string // IDs; nil asks, or with Yes or DryRun takes every item but the plugins
 }
 
 type UninstallOptions struct {
@@ -171,6 +171,11 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		if !used || slices.ContainsFunc(jobs, func(j job) bool { return j.touches(path) }) {
 			links++
 			d.say("\nPut back the link %s to %s\n", path, record.Links[path].Target)
+		}
+	}
+	for _, it := range items {
+		if it.plugin != "" && it.installed() && !o.Purge {
+			d.say("\n%s: it stays on in %s, since only --purge deletes the settings.\n", it.Title, it.settings)
 		}
 	}
 	switch {
@@ -398,7 +403,8 @@ func (d dialog) choose(items []Item, only []string) ([]Item, error) {
 		if !available && (d.yes || d.dryRun) {
 			d.say("%s: %s\n", it.Title, label)
 		}
-		choices = append(choices, choice{item: it, label: label, available: available, on: available})
+		on := available && (only != nil || it.plugin == "" || it.installed())
+		choices = append(choices, choice{item: it, label: label, available: available, on: on})
 	}
 	if only == nil && !d.yes && !d.dryRun {
 		if err := d.menu(choices); err != nil {
@@ -513,6 +519,14 @@ func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 
 func (d dialog) show(it Item, p Plan) {
 	d.say("\n== %s\n", it.Title)
+	if it.plugin != "" {
+		verb := "Change"
+		if _, err := os.Lstat(it.settings); errors.Is(err, fs.ErrNotExist) {
+			verb = "Create"
+		}
+		d.say("%s %s\n+ plugins: %q\n", verb, it.settings, it.plugin)
+		return
+	}
 	changed := false
 	for _, s := range p {
 		if !s.changed {

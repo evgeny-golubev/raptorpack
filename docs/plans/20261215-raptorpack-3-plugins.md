@@ -299,9 +299,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 9, Task 12
 
-- [ ] item `plugin-changes`: turns it on in `config.toml`; off by default, so `--yes` alone doesn't choose it, and `--only plugin-changes` does
-- [ ] write tests through `setup`: `--only plugin-changes`, `--yes` alone, off again, and an existing `plugins` list
-- [ ] run `make check` - must pass
+- [x] item `plugin-changes`: turns it on in `config.toml`; off by default, so `--yes` alone doesn't choose it, and `--only plugin-changes` does
+- [x] write tests through `setup`: `--only plugin-changes`, `--yes` alone, off again, and an existing `plugins` list
+- [x] run `make check` - must pass
 
 ### Task 16: Verify acceptance criteria
 

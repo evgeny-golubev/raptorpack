@@ -66,7 +66,7 @@ func parseInstall(flags *flag.FlagSet, args []string, stdin io.Reader, stderr io
 	if isTerminal(stdin) {
 		return 0, false
 	}
-	hint := "run it in a terminal, or use --yes to change everything without questions"
+	hint := "run it in a terminal, or use --yes to go on without questions"
 	if flags.Name() == "setup" {
 		hint += ", or --dry-run to only see the changes"
 	}

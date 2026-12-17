@@ -24,7 +24,8 @@ const (
 	Unavailable State = "unavailable" // can't be installed or changed here
 )
 
-// Item is one thing that setup can install: one or more changes to files.
+// Item is one thing that setup can install: one or more changes to files, or a
+// plugin that it turns on.
 type Item struct {
 	ID    string
 	Title string
@@ -38,6 +39,11 @@ type Item struct {
 	variable    string // moves the agent's folder
 	program     string // the agent's
 	byHand      bool   // 1.x users made the same file themselves, and it stays theirs
+
+	// An item with a plugin has no changes and is never recorded. It is off
+	// until the user chooses it, and uninstall leaves the setting.
+	plugin   string
+	settings string // the file that the plugin is turned on in
 
 	home   string
 	record *record
@@ -81,6 +87,9 @@ type step struct {
 
 // State returns the item's state, and the reason unless it's absent or current.
 func (it Item) State() (State, string) {
+	if it.plugin != "" {
+		return it.pluginState()
+	}
 	if len(it.changes) == 0 && it.unavailable != nil {
 		return Unavailable, it.unavailable()
 	}
@@ -129,10 +138,13 @@ func (it Item) State() (State, string) {
 }
 
 // Plan returns what Apply would change. It changes nothing. When the state is
-// Edited, the caller asks before it applies the plan.
+// Edited, the caller asks before it applies the plan. A plugin's plan is empty.
 func (it Item) Plan() (Plan, error) {
 	if s, reason := it.State(); s == Unavailable {
 		return nil, errors.New(reason)
+	}
+	if it.plugin != "" {
+		return nil, it.settingsWritable()
 	}
 	var p Plan
 	for _, c := range it.targets() {
@@ -148,6 +160,9 @@ func (it Item) Plan() (Plan, error) {
 // Apply does what p shows, or returns ErrChanged when a file isn't as it was
 // then. After an error, what was done is recorded, so it can be taken out.
 func (it Item) Apply(p Plan) error {
+	if it.plugin != "" {
+		return it.pluginTurnOn()
+	}
 	if err := p.check(); err != nil {
 		return err
 	}
@@ -241,6 +256,9 @@ func (it Item) recorded() bool {
 // installed tells whether something recorded is still there, or may be.
 func (it Item) installed() bool {
 	s, _ := it.asRemoval().State()
+	if it.plugin != "" {
+		return s == Current // settings that can't be read turn nothing on
+	}
 	return s != Absent
 }
 

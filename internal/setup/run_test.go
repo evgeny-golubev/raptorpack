@@ -131,8 +131,8 @@ func TestRunSetupAndUninstall(t *testing.T) {
 
 func TestRunChoice(t *testing.T) {
 	h, codex := newRunHome(t)
-	out, err := h.setup("1, 10 5 2\n\ny\n", SetupOptions{})
-	runWant(t, out, err, `There is no item "10".`, "Pi extension can't be installed: pi isn't installed.", "  2 [ ] Claude", "\nInstalled: Codex hooks.\n")
+	out, err := h.setup("1, 11 5 2\n\ny\n", SetupOptions{})
+	runWant(t, out, err, `There is no item "11".`, "Pi extension can't be installed: pi isn't installed.", "  2 [ ] Claude", "\nInstalled: Codex hooks.\n")
 	editWant(t, h.json, runSettings, 0o640)
 	editWant(t, h.init, "theirs()", 0o644)
 	if err := os.Remove(filepath.Join(os.Getenv("PATH"), "codex")); err != nil {
@@ -149,7 +149,7 @@ func TestRunChoice(t *testing.T) {
 	before := h.snapshot()
 	for _, only := range [][]string{{""}, {"rex-plugin", "nope"}} {
 		_, err = h.setup("", SetupOptions{Yes: true, Only: only})
-		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status")
+		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status, plugin-changes")
 		if !errors.Is(err, ErrUnknownItem) {
 			t.Errorf("%q: %v", only, err)
 		}

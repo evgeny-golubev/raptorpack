@@ -33,7 +33,7 @@ func TestSetupAndUninstall(t *testing.T) {
 		}
 	}
 
-	run(2, "", "use --yes to change everything without questions, or --dry-run", "setup")
+	run(2, "", "use --yes to go on without questions, or --dry-run", "setup")
 	run(2, "", "use --yes", "uninstall", "--purge")
 	run(2, "", "Usage: raptorpack setup", "setup", "--yes", "more")
 	run(2, "", `unknown item "", the items are rex-plugin`, "setup", "--yes", "--only", "")
@@ -43,6 +43,21 @@ func TestSetupAndUninstall(t *testing.T) {
 	exists(true)
 	run(0, "Removed: Rex plugin.", "", "uninstall", "--yes")
 	exists(false)
+
+	changes := func(want string) {
+		t.Helper()
+		pluginRun(t, 0, "\nchanges  "+want+" ", "", "list")
+	}
+	run(0, "Installed: Changes plugin.", "", "setup", "--yes", "--only", "plugin-changes")
+	changes("on")
+	run(0, "Nothing to change.", "", "setup", "--yes", "--only", "plugin-changes")
+	pluginRun(t, 0, "changes is off.", "", "disable", "changes")
+	run(0, "Installed: Rex plugin.", "", "setup", "--yes")
+	changes("off")
+	pluginRun(t, 0, "changes is on.", "", "enable", "changes")
+	run(0, "Changes plugin: it stays on in ", "", "uninstall", "--yes")
+	changes("on")
+
 	run(0, "No item is installed.", "", "uninstall", "--yes", "--purge")
 	left, err := os.ReadDir(os.Getenv("RAPTORPACK_HOME"))
 	if err != nil || len(left) > 0 {
