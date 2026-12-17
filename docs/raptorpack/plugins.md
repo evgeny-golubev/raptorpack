@@ -119,8 +119,8 @@ This version of raptorpack reads and checks actions, but doesn't call them yet.
 - A git URL has a `:`, such as `https://…` or `git@host:…`. Only the newest commit is
   fetched, without submodules.
 - **To update,** install it again. The new copy replaces the whole folder, so never
-  save anything there. An open sidecar that runs the plugin keeps the old version
-  until you open the sidecar again.
+  save anything there. A process of the old version that still runs has lost its
+  files, so close each open sidecar that runs the plugin and open it again.
 - The setting is the list `plugins` in `~/.config/raptorpack/config.toml`, in the
   order of the tabs. Press `,` in the sidecar to turn plugins on and off and to move
   them. Open sidecars follow a change within a few seconds.

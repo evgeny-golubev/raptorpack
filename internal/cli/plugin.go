@@ -363,7 +363,7 @@ func (s pluginStore) install(ctx context.Context, o installOptions, in io.Reader
 		return fmt.Errorf("nothing was installed: %w", err)
 	}
 	if update {
-		printf(out, "Updated %s. A sidecar that runs it already keeps the old version until you open the sidecar again.\n", p.Name)
+		printf(out, "Updated %s. Close each sidecar that runs it and open it again, as the old version has lost its files.\n", p.Name)
 	} else {
 		printf(out, "Installed %s.\n", p.Name)
 	}
@@ -431,7 +431,7 @@ func clonePlugin(ctx context.Context, o installOptions, to string) error {
 	if host, _, ok := strings.Cut(o.source, ":"); !ok || strings.Contains(host, "/") {
 		return fmt.Errorf("%q is neither a folder nor a git URL", o.source)
 	}
-	cmd := exec.CommandContext(ctx, "git", "-c", "core.hooksPath="+os.DevNull, "clone",
+	cmd := exec.CommandContext(ctx, "git", "-c", "core.hooksPath="+os.DevNull, "-c", "protocol.ext.allow=never", "clone",
 		"--quiet", "--depth=1", "--no-recurse-submodules", "--template=", "--", o.source, to)
 	cmd.WaitDelay = time.Second
 	if !o.terminal {

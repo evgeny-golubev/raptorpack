@@ -345,7 +345,7 @@ func TestPluginUpdate(t *testing.T) {
 	}
 
 	out := pluginRun(t, 0, "It replaces "+s.Plugin("notes")+", with all that is in that folder.", "", "install", "--yes", second)
-	check(t, "stdout", out, "Updated notes. A sidecar that runs it already keeps the old version")
+	check(t, "stdout", out, "Updated notes. Close each sidecar that runs it and open it again")
 	if strings.Contains(out, "Turn it on") {
 		t.Error(out)
 	}
@@ -421,7 +421,7 @@ func TestPluginInstallGit(t *testing.T) {
 	template := t.TempDir()
 	pluginWrite(t, filepath.Join(template, "hooks", "post-checkout"), "#!/bin/sh\n: > '"+marker+"'\n", 0o755)
 	settings := filepath.Join(t.TempDir(), "gitconfig")
-	pluginWrite(t, settings, "[init]\n\ttemplateDir = "+template+"\n[core]\n\thooksPath = "+template+"/hooks\n[submodule]\n\trecurse = true\n", 0o644)
+	pluginWrite(t, settings, "[init]\n\ttemplateDir = "+template+"\n[core]\n\thooksPath = "+template+"/hooks\n[submodule]\n\trecurse = true\n[protocol \"ext\"]\n\tallow = always\n", 0o644)
 	for name, value := range map[string]string{
 		"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.DevNull,
 		"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.com",
@@ -429,7 +429,7 @@ func TestPluginInstallGit(t *testing.T) {
 	} {
 		t.Setenv(name, value)
 	}
-	pluginLink(t, program, filepath.Join(strings.Split(os.Getenv("PATH"), ":")[0], "git"))
+	pluginLink(t, program, filepath.Join(os.Getenv("PATH"), "git"))
 	repository := pluginFolder(t, t.TempDir(), "notes", "Notes")
 	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-q", "-m", "x"}} {
 		cmd := exec.Command("git", args...)
@@ -450,6 +450,7 @@ func TestPluginInstallGit(t *testing.T) {
 	}
 
 	t.Chdir(filepath.Dir(marker))
+	pluginLink(t, "/usr/bin/touch", filepath.Join(os.Getenv("PATH"), "touch"))
 	pluginRun(t, 1, "", "git clone failed", "install", "--yes", "file://"+repository+"/gone")
 	pluginRun(t, 1, "", "git clone failed", "install", "--yes", "--", "--upload-pack=touch marker;:x")
 	pluginRun(t, 1, "", "git clone failed", "install", "--yes", "ext::touch "+marker)
