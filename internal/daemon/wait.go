@@ -113,7 +113,12 @@ func (t *talk) blocked(ctx context.Context, requests []threads.Request) (map[int
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(requests, func(r threads.Request) bool { return r.Member == m.ID && r.State.Open() }) {
+		switch {
+		case !slices.ContainsFunc(requests, func(r threads.Request) bool { return r.Member == m.ID && r.State.Open() }):
+		case a.State == rex.PaneBlocked:
+			found[m.ID] = true
+		default:
+			a.State = rex.PaneUnknown // so that the files are read, also when Rex says idle
 			asked, members = append(asked, a), append(members, m.ID)
 		}
 	}

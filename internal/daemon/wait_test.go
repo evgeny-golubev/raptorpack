@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -146,15 +147,22 @@ func TestWaitEndsEarly(t *testing.T) {
 
 // Some agents tell a question to the user only in their own files.
 func TestWaitEndsWhenTheFilesSayBlocked(t *testing.T) {
-	d := newTalkTrial(t)
-	var state atomic.Value
-	state.Store(agent.Idle)
-	d.files = agentFiles{agent.Pi: filesAdapter{read: func(agent.Pane) agent.State { return state.Load().(agent.State) }}}
-	asked := d.ask(d.claude, 0, "codex-1,pi-1")
-	ended := d.waits(d.claude, wire.TalkWait{Thread: asked.Thread})
-	wantWaiting(t, "pi-1 is idle", ended)
-	state.Store(agent.Blocked)
-	wantEnd(t, "blocked", ended, "stopped: codex-1 pending, pi-1 pending blocked")
+	for _, byRex := range []string{"", "idle"} {
+		t.Run("Rex says "+cmp.Or(byRex, "nothing"), func(t *testing.T) {
+			d := newTalkTrial(t)
+			if byRex != "" {
+				d.rex.SetStatus(d.pi.block, rex.StatusRecord{State: byRex})
+			}
+			var state atomic.Value
+			state.Store(agent.Idle)
+			d.files = agentFiles{agent.Pi: filesAdapter{read: func(agent.Pane) agent.State { return state.Load().(agent.State) }}}
+			asked := d.ask(d.claude, 0, "codex-1,pi-1")
+			ended := d.waits(d.claude, wire.TalkWait{Thread: asked.Thread})
+			wantWaiting(t, "pi-1 is idle", ended)
+			state.Store(agent.Blocked)
+			wantEnd(t, "blocked", ended, "stopped: codex-1 pending, pi-1 pending blocked")
+		})
+	}
 }
 
 func TestWaitGoesOnAfterARestart(t *testing.T) {

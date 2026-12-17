@@ -288,11 +288,11 @@ local ok, err = pcall(function()
 	local palette = { session_id = "s1", block_id = "b2", origin = "palette" }
 	local listed = {
 		runs = {
-			{ id = "cursor-0", agent = "cursor", mode = "oneshot", status = "done" }, -- the daemon couldn't ask Rex
 			{ id = "pi-1", agent = "pi", mode = "oneshot", status = "done", layer_state = "closed" },
 			{ id = "agy-2", agent = "agy", mode = "oneshot", task = "  Review\n the  diff", status = "running", layer_state = "minimized" },
 			{ id = "codex-3", agent = "codex", mode = "partner", chat_name = "codex-1", status = "running", agent_state = "blocked", layer_state = "docked" },
 			{ id = "claude-4", agent = "claude", mode = "interactive", task = ("я"):rep(61), status = "running", layer_state = "normal" },
+			{ id = "cursor-5", agent = "cursor", mode = "oneshot", status = "done" }, -- the daemon couldn't ask Rex
 		},
 	}
 

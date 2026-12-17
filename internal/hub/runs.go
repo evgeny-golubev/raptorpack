@@ -1,7 +1,6 @@
 package hub
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -347,9 +346,6 @@ func savedText(path string, limit int) string {
 	window := int64(4 * limit)
 	start := max(0, info.Size()-window)
 	data, _ := io.ReadAll(io.NewSectionReader(file, start, window))
-	if i := bytes.IndexByte(data, '\n'); start > 0 && i >= 0 {
-		data = data[i+1:] // a cut escape sequence would show
-	}
 	text := strings.TrimSpace(Plain(string(data)))
 	if text != "" && (start > 0 || len(text) > limit) {
 		text = "…(truncated)…\n" + wholeStart(text[max(0, len(text)-limit):])
