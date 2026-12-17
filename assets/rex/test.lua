@@ -17,6 +17,7 @@ local starts, opened, written, closed = {}, {}, {}, 0
 local env, start_error, no_folder = {}, nil, false
 local actions, layers, view, layer_error = {}, {}, nil, nil
 local runs, exec, pick, picked = {}, nil, nil, nil
+local input, asked, keys = nil, nil, {}
 
 local function forbidden(name)
 	return function()
@@ -26,7 +27,7 @@ end
 
 --- Runs setup with no actions from before and returns the new ones by name.
 local function setup(options)
-	actions, exec = {}, nil
+	actions, exec, keys = {}, nil, {}
 	M.setup(options)
 	local by_name, count = {}, 0
 	for _, action in ipairs(actions) do
@@ -71,7 +72,7 @@ local ok, err = pcall(function()
 					error("rex.exec was called", 2)
 				end
 				runs[#runs + 1] = { argv = argv, options = options }
-				return exec()
+				return exec(argv)
 			end,
 		}),
 		ui = {
@@ -79,7 +80,15 @@ local ok, err = pcall(function()
 				picked = args
 				return pick()
 			end,
+			input = function(args)
+				asked = args
+				return input()
+			end,
 		},
+		json = real_rex.json,
+		bind = function(key, name)
+			keys[#keys + 1] = key .. " " .. name
+		end,
 		action = function(action)
 			actions[#actions + 1] = action
 		end,
@@ -133,7 +142,8 @@ local ok, err = pcall(function()
 	equal(starts[1].options.stderr, false, "no errors are kept")
 	equal(#opened, 0, "nothing to log")
 
-	equal(count, 5, "the actions without v1_actions")
+	equal(count, 11, "the actions without v1_actions")
+	equal(#keys, 0, "no keys without v1_actions")
 	for name in pairs(defined) do
 		equal(name:match("^raptorpack_") ~= nil, true, name .. " isn't a name of 1.x")
 	end
@@ -248,9 +258,241 @@ local ok, err = pcall(function()
 	float(defined.raptorpack_install_leaf, "install-leaf")
 	equal(#layers, floats_before, "the daemon opens the floats")
 
+	--- The answer to a Hub command, as the binary prints it.
+	local function says(value, code)
+		return { ok = not code, code = code or 0, stdout = rex.json.encode(value, { indent = true }) .. "\n", stderr = "" }
+	end
+
+	--- What one action gives for an answer of the binary, whose argv must be `command`.
+	local function hub(action, ctx, args, answer, command)
+		local before = #runs
+		answers(answer)
+		local result = action.run(ctx, args)
+		equal(#runs, before + 1, command .. " is one call")
+		equal(last_run(), bin .. " hub " .. command, "the command")
+		equal(runs[#runs].options.timeout < 30, true, "Rex ends an action after 30 seconds")
+		return result
+	end
+
+	--- An action's result as "name=value", sorted.
+	local function shown(result)
+		local parts = {}
+		for name, value in pairs(result) do
+			parts[#parts + 1] = name .. "=" .. tostring(value)
+		end
+		table.sort(parts)
+		return table.concat(parts, " ")
+	end
+
+	local from = { session_id = "s1", block_id = "b2", origin = "api" }
+	local palette = { session_id = "s1", block_id = "b2", origin = "palette" }
+	local listed = {
+		runs = {
+			{ id = "pi-1", agent = "pi", mode = "oneshot", status = "done", layer_state = "closed" },
+			{ id = "agy-2", agent = "agy", mode = "oneshot", task = "  Review\n the  diff", status = "running", layer_state = "minimized" },
+			{ id = "codex-3", agent = "codex", mode = "partner", chat_name = "codex-1", status = "running", agent_state = "blocked", layer_state = "docked" },
+			{ id = "claude-4", agent = "claude", mode = "interactive", task = ("я"):rep(61), status = "running", layer_state = "normal" },
+		},
+	}
+
+	--- Answers with the runs to a question for them, and else with `answer`.
+	local function lists(answer)
+		exec = function(argv)
+			return says(argv[3] == "status" and listed or answer)
+		end
+	end
+
+	local function chooses(id, reason)
+		pick = function()
+			return id, reason
+		end
+	end
+
+	local function offered()
+		local ids = {}
+		for _, item in ipairs(picked.items) do
+			ids[#ids + 1] = item.id
+		end
+		return table.concat(ids, " ")
+	end
+
+	local function hub_run(run)
+		pick, input = forbidden("rex.ui.pick"), forbidden("rex.ui.input")
+		local ids = "--session s1 --parent b2"
+		local started = {
+			id = "codex-1", agent = "codex", mode = "oneshot", status = "running", layer_id = "l1", block_id = "b7",
+			cwd = "/a", started = 5, session_id = "s1", window_id = "w1", layer_state = "minimized", note = "Wait on",
+		}
+		local result = hub(run, from, { agent = "codex", task = "-h" }, says(started, 4),
+			"run --json --mode oneshot " .. ids .. " --wait 22 -- codex -h")
+		equal(shown(result), "agent=codex block_id=b7 id=codex-1 layer_id=l1 mode=oneshot note=Wait on status=running", "a run that goes on")
+		local argv = runs[#runs].argv
+		equal(argv[#argv], "-h", "the task is one argument after the options")
+
+		local ended = { id = "codex-1", agent = "codex", mode = "oneshot", status = "failed", exit_code = 127, output = "a\nb", cwd = "/a" }
+		result = hub(run, from, { agent = "codex", task = "x", wait = true }, says(ended, 3),
+			"run --json --mode oneshot " .. ids .. " --wait 22 -- codex x")
+		equal(shown(result), "agent=codex exit_code=127 id=codex-1 mode=oneshot output=a\nb status=failed", "a failed run is a result")
+
+		local all = {
+			agent = "claude", task = "Fix $(it) \"now\"", mode = "oneshot", cwd = "/a b", model = "opus", args = "--effort high",
+			wait = false, timeout = 90.7, parent = "b9", session = "s9", readonly = true, announce = false,
+		}
+		hub(run, from, all, says(started), "run --json --mode oneshot --session s9 --parent b9 --cwd /a b --model opus"
+			.. " --args --effort high --timeout 90 --readonly --announce false -- claude Fix $(it) \"now\"")
+		equal(#runs[#runs].argv, 24, "no shell, and one argument for each value")
+		hub(run, from, { agent = "codex", task = "x", wait = false, timeout = 0.5, readonly = false, announce = true }, says(started),
+			"run --json --mode oneshot " .. ids .. " --timeout 1 -- codex x")
+
+		local partner = { id = "pi-2", agent = "pi", mode = "partner", status = "running", layer_id = "l2", block_id = "b8", chat_name = "pi-1" }
+		result = hub(run, from, { agent = "pi", mode = "partner", wait = true }, says(partner),
+			"run --json --mode partner " .. ids .. " -- pi ")
+		equal(shown(result), "agent=pi block_id=b8 chat_name=pi-1 id=pi-2 layer_id=l2 mode=partner status=running", "a partner isn't waited for")
+		hub(run, {}, { agent = "pi", task = "-" }, says(started), "run --json --mode oneshot --wait 22 -- pi  -")
+
+		local before = #runs
+		equal(failure_of(run, from, {}), "Hub: pass the agent to run, such as agent=codex", "no agent and nobody to ask")
+		equal(failure_of(run, from, { agent = "pi", cwd = "src" }), "Hub: cwd must be the full path of a folder", "a relative folder")
+		equal(#runs, before, "nothing ran")
+
+		answers({ ok = false, code = 2, stdout = "", stderr = "raptorpack hub run: name the agent\nUsage: raptorpack hub run AGENT\n" })
+		equal(failure_of(run, from, { agent = "x" }), "raptorpack hub run: name the agent", "only the reason")
+		local progress = "codex-1 (oneshot, minimized): running\nIt goes on. Wait with `/opt/raptorpack hub read codex-1 --wait 600`.\n"
+		answers({ ok = false, code = 1, stdout = "", stderr = progress .. "raptorpack hub run: lost. The run goes on\n" })
+		equal(failure_of(run, from, { agent = "x" }), "raptorpack hub run: lost. The run goes on", "the reason after the progress")
+		answers({ ok = false, code = -1, timed_out = true, stdout = "", stderr = progress })
+		equal(failure_of(run, from, { agent = "x" }), progress, "a command that was cut off names its run")
+		answers({ ok = true, code = 0, stdout = "", stderr = "" })
+		equal(failure_of(run, from, { agent = "x" }), "raptorpack: no answer", "no JSON")
+
+		chooses("agy")
+		input = function()
+			return "Check it"
+		end
+		hub(run, palette, {}, says(partner), "run --json --mode interactive " .. ids .. " -- agy Check it")
+		equal(table.concat(picked.items, " "), "claude codex agy pi opencode cursor", "the agents to pick from")
+		equal(asked.title, "Hub: Task for agy", "the question for the task")
+		hub(run, palette, { agent = "pi", task = "x", mode = "oneshot" }, says(started), "run --json --mode oneshot " .. ids .. " -- pi x")
+		before = #runs
+		input = function()
+			return nil, "timeout"
+		end
+		equal(run.run(palette, {}), nil, "no task")
+		chooses(nil, "cancelled")
+		equal(run.run(palette, {}), nil, "no agent")
+		chooses(nil, "busy")
+		equal(failure_of(run, palette, {}), "Hub: the palette gave no answer: busy", "a palette that can't ask")
+		equal(#runs, before, "nothing ran")
+	end
+
+	--- What all actions do that pick one run. `ids` are the runs to pick from.
+	local function picks(action, ids, args)
+		pick = forbidden("rex.ui.pick")
+		local before = #runs
+		equal(failure_of(action, from, {}), "Hub: pass the run's id", "no run and nobody to ask")
+		equal(#runs, before, "nothing ran")
+		chooses(nil, "cancelled")
+		lists({})
+		equal(action.run(palette, args), nil, "no run picked")
+		equal(last_run(), bin .. " hub status --json --session s1", "it only asked for the session's runs")
+		equal(offered(), ids, action.name .. " offers these, the newest first")
+		answers(says({ runs = {} }))
+		equal(failure_of(action, palette, args), "Hub: there is no open agent for this in the session", "nothing to pick")
+	end
+
+	local function hub_send(send)
+		local sent = { id = "codex-3", sent = true, status = "running", mode = "partner" }
+		local result = hub(send, from, { id = "codex-3", message = "--json" }, says(sent), "send --json -- codex-3 --json")
+		equal(shown(result), "id=codex-3 sent=true status=running", "a sent message")
+		hub(send, from, { id = "codex-3", message = "-" }, says(sent), "send --json -- codex-3  -")
+		equal(failure_of(send, from, { id = "codex-3" }), "Hub: pass the message", "no message and nobody to ask")
+		picks(send, "claude-4 codex-3", {})
+		lists(sent)
+		chooses("codex-3")
+		input = function()
+			return "Go on"
+		end
+		send.run({ session_id = "s1", origin = "key" }, {})
+		equal(last_run(), bin .. " hub send --json -- codex-3 Go on", "the picked run and the message")
+		equal(asked.title, "Hub: Message to codex-3", "the question for the message")
+		equal(picked.items[1].title .. " " .. picked.items[1].detail, "claude running", "a run without a name")
+		equal(picked.items[1].subtitle, ("я"):rep(60) .. "…", "a long task is cut between letters")
+		equal(picked.items[2].title .. " " .. picked.items[2].detail, "codex-1 blocked", "a name, and what the agent reports")
+		input = function()
+			return nil, "cancelled"
+		end
+		equal(send.run(palette, {}), nil, "no message")
+		equal(last_run(), bin .. " hub status --json --session s1", "nothing was sent")
+	end
+
+	local function hub_stop(stop)
+		local result = hub(stop, from, { id = "pi-1" }, says({ id = "pi-1", status = "stopped", layer_state = "closed", mode = "partner" }),
+			"stop --json -- pi-1")
+		equal(shown(result), "id=pi-1 layer_state=closed status=stopped", "a stopped run")
+		picks(stop, "claude-4 codex-3 agy-2", {})
+		equal(picked.items[3].subtitle, " Review the diff", "a task on one line")
+		lists({ id = "agy-2" })
+		chooses("agy-2")
+		stop.run(palette, {})
+		equal(last_run(), bin .. " hub stop --json -- agy-2", "the picked run")
+	end
+
+	local function hub_dock(dock)
+		local docked = { id = "pi-1", layer_state = "docked", anchor_block_id = "b2", dock_side = "left" }
+		local result = hub(dock, from, { id = "pi-1", side = "left", ratio = 33.4 }, says(docked), "dock --json --side left --ratio 33 -- pi-1")
+		equal(shown(result), "anchor_block_id=b2 id=pi-1 layer_state=docked", "a docked run")
+		hub(dock, from, { id = "pi-1" }, says(docked), "dock --json -- pi-1")
+		equal(failure_of(dock, from, { id = "pi-1", ratio = 0 }), "Hub: ratio must be from 1 to 99", "no share")
+		picks(dock, "claude-4 agy-2", {})
+	end
+
+	local function hub_float(to_float)
+		local result = hub(to_float, from, { id = "pi-1" }, says({ id = "pi-1", layer_state = "minimized", layer_id = "l3", block_id = "b1" }),
+			"float --json -- pi-1")
+		equal(shown(result), "id=pi-1 layer_id=l3 layer_state=minimized", "a run in a float")
+		picks(to_float, "codex-3", {})
+	end
+
+	--- `options` is what the action always passes.
+	local function hub_show(show, options)
+		local visible = { id = "pi-1", layer_state = "normal", layer_id = "l3" }
+		local result = hub(show, from, { id = "pi-1" }, says(visible), "toggle --json" .. options .. " -- pi-1")
+		equal(shown(result), "id=pi-1 layer_state=normal", "a shown run")
+		hub(show, from, {}, says(visible), "toggle --json" .. options .. " --session s1")
+		lists(visible)
+		chooses("agy-2")
+		show.run(palette, {})
+		equal(offered(), "claude-4 codex-3 agy-2", "it asks for one of several")
+		equal(last_run(), bin .. " hub toggle --json" .. options .. " -- agy-2", "the picked run")
+		chooses(nil, "cancelled")
+		equal(show.run(palette, {}), nil, "no run picked")
+		pick = forbidden("rex.ui.pick")
+		exec = function(argv)
+			return says(argv[3] == "status" and { runs = { listed.runs[1], listed.runs[2] } } or visible)
+		end
+		show.run(palette, {})
+		equal(last_run(), bin .. " hub toggle --json" .. options .. " --session s1", "it doesn't ask for the only one")
+	end
+
+	local function hub_changes(prefix, by_name)
+		hub_run(by_name[prefix .. "run"])
+		hub_send(by_name[prefix .. "send"])
+		hub_stop(by_name[prefix .. "stop"])
+		hub_dock(by_name[prefix .. "dock"])
+		hub_float(by_name[prefix .. "float"])
+	end
+
+	hub_changes("raptorpack_hub_", defined)
+	hub_show(defined.raptorpack_hub_show, " --open")
+	for name, action in pairs(defined) do
+		if name:match("^raptorpack_hub_") then
+			equal(action.title:match("^raptorpack: Hub ") ~= nil, true, name .. " has its title in the palette")
+		end
+	end
+
 	defined, count = setup({ bin = bin, v1_actions = true })
 	equal(#starts, 2, "every config load starts it")
-	equal(count, 8, "the actions with v1_actions")
+	equal(count, 22, "the actions with v1_actions")
 	sidecar(defined.rex_sidecar_toggle, defined.rex_sidecar_auto_show)
 	local leaf = defined.rex_sidecar_leaf_install
 	equal(leaf.args.session_id .. leaf.args.block_id, "string?string?", "the arguments of 1.x")
@@ -262,6 +504,47 @@ local ok, err = pcall(function()
 	equal(last_run(), bin .. " install-leaf --block b2", "the pane of the arguments")
 	leaf.run({ session_id = "s1" }, {})
 	equal(last_run(), bin .. " install-leaf --session s1", "no arguments")
+
+	--- An action's arguments as "name:type", sorted.
+	local function takes(name)
+		return (shown(defined[name].args):gsub("=", ":"))
+	end
+	equal(takes("hub_run"), "agent:string? announce:boolean? args:string? cwd:string? mode:string? model:string? parent:string?"
+		.. " readonly:boolean? session:string? task:string? timeout:number? wait:boolean?", "the arguments of 1.x for run")
+	equal(takes("hub_send"), "id:string? message:string?", "and for send")
+	equal(takes("hub_read"), "id:string lines:number?", "and for read")
+	equal(takes("hub_status"), "id:string? parent:string?", "and for status")
+	equal(takes("hub_toggle"), "id:string? open:boolean?", "and for toggle")
+	equal(takes("hub_stop"), "id:string?", "and for stop")
+	equal(takes("hub_dock"), "id:string? ratio:number? side:string?", "and for dock")
+	equal(takes("hub_float"), "id:string?", "and for float")
+	local hyper_h = "cmd+ctrl+alt+shift+h>"
+	equal(table.concat(keys, ", "), hyper_h .. "r hub_run, " .. hyper_h .. "s hub_send, " .. hyper_h .. "t hub_toggle, "
+		.. hyper_h .. "x hub_stop", "the keys of 1.x")
+
+	hub_changes("hub_", defined)
+	hub_show(defined.hub_toggle, "")
+	hub(defined.hub_toggle, from, { id = "pi-1", open = true }, says({ id = "pi-1" }), "toggle --json --open -- pi-1")
+
+	local output = { id = "pi-1", agent = "pi", mode = "oneshot", status = "failed", layer_state = "closed", exit_code = 1, output = "no", cwd = "/a" }
+	local read = hub(defined.hub_read, from, { id = "pi-1" }, says(output, 3), "read --json -- pi-1")
+	equal(shown(read), "agent=pi exit_code=1 id=pi-1 layer_state=closed mode=oneshot output=no status=failed", "a failed run's answer")
+	hub(defined.hub_read, from, { id = "pi-1", lines = 20.5 }, says(output), "read --json --lines 20 -- pi-1")
+
+	local function status_of(record)
+		return shown(hub(defined.hub_status, from, { id = "pi-1" }, says(record), "status --json -- pi-1"))
+	end
+	equal(status_of({ id = "pi-1", block_id = "b7", layer_state = "docked", dock_side = "left", dock_ratio = 30, agent_state = "blocked" }),
+		"agent_state=blocked block_id=b7 child_block_id=b7 dock_ratio=30 dock_side=left id=pi-1 layer_state=docked placement=docked",
+		"a docked run with the names of 1.x")
+	equal(status_of({ stopped_by = "hub" }), "explicit_stop=true stopped_by=hub user_closed=true", "stopped with hub_stop")
+	equal(status_of({ stopped_by = "user" }), "stopped_by=user user_closed=true", "closed by the user")
+	equal(status_of({ stopped_by = "rex" }), "stopped_by=rex user_closed=false", "ended with Rex")
+	local two = { runs = { { id = "pi-1", block_id = "b7" }, { id = "pi-2", block_id = "b8" } } }
+	local all = hub(defined.hub_status, from, {}, says(two), "status --json --session s1")
+	equal(#all.runs .. " " .. all.runs[2].child_block_id, "2 b8", "the session's runs")
+	hub(defined.hub_status, from, { parent = "b9" }, says(two), "status --json --parent b9")
+	equal(#hub(defined.hub_status, {}, {}, says({}), "status --json").runs, 0, "no runs")
 	equal(#starts, 2, "the actions start no daemon themselves")
 
 	start_error = "no such file:\n\"raptorpack\""

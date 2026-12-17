@@ -372,11 +372,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 15
 
-- [ ] with `v1_actions = true`: `hub_*` with today's names, arguments and result fields, each running the binary; `hub_run` waits at most 25 s
-- [ ] the 1.x keys for run, send, show and stop (`rex-flow/init.lua`, from line 1308), also only with `v1_actions`; the `chat_*` actions aren't carried over
-- [ ] palette actions "raptorpack: Hub …" for run, send, show, dock, float and stop with `rex.ui` pickers, in every setup; each passes its session and pane
-- [ ] write Lua cases for each action's arguments and results
-- [ ] run `make check` - must pass
+- [x] with `v1_actions = true`: `hub_*` with today's names, arguments and result fields, each running the binary; `hub_run` waits at most 25 s
+- [x] the 1.x keys for run, send, show and stop (`rex-flow/init.lua`, from line 1308), also only with `v1_actions`; the `chat_*` actions aren't carried over
+- [x] palette actions "raptorpack: Hub …" for run, send, show, dock, float and stop with `rex.ui` pickers, in every setup; each passes its session and pane
+- [x] write Lua cases for each action's arguments and results
+- [x] run `make check` - must pass
 
 ### Task 19: Verify acceptance criteria
 
