@@ -156,7 +156,10 @@ func TestReadStatus(t *testing.T) {
 	if got := statusOf(t, folder); got.branch != detached {
 		t.Errorf("branch %q without one", got.branch)
 	}
-	for _, outside := range []string{"", t.TempDir()} {
+	bare := t.TempDir() // with its worktrees in folders beside .bare
+	do(t, "", "init", "-q", "--bare", filepath.Join(bare, ".bare"))
+	write(t, bare, ".git", "gitdir: ./.bare\n")
+	for _, outside := range []string{"", t.TempDir(), bare} {
 		if got := statusOf(t, outside); !reflect.DeepEqual(got, status{}) {
 			t.Errorf("in %q: %+v", outside, got)
 		}

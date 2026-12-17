@@ -89,8 +89,8 @@ func readStatus(ctx context.Context, folder string) (status, error) {
 	}
 	out, err := git(ctx, folder, "status", "--porcelain", "--branch", "-z", "--untracked-files=all")
 	if err != nil {
-		// The second one is git's refusal of a bare repository.
-		for _, outside := range []string{"not a git repository (", "safe.bareRepository"} {
+		// The last two are about a bare repository, also one that a .git file points to.
+		for _, outside := range []string{"not a git repository (", "safe.bareRepository", "must be run in a work tree"} {
 			if strings.Contains(err.Error(), outside) {
 				return status{}, nil
 			}
