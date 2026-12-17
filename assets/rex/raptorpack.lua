@@ -278,7 +278,8 @@ local function define_hub(bin, v1_actions)
 		local argv, open = { bin, "hub", "status", "--json" }, {}
 		add_option(argv, "--session", ctx.session_id)
 		for _, r in ipairs(run_hub(argv).runs or {}) do
-			if r.layer_state ~= "closed" and (not fits or fits(r)) then
+			-- Without Rex the daemon can't tell, and leaves layer_state out.
+			if r.layer_state and r.layer_state ~= "closed" and (not fits or fits(r)) then
 				open[#open + 1] = r
 			end
 		end
@@ -325,8 +326,13 @@ local function define_hub(bin, v1_actions)
 			wait = not asks
 		end
 		local argv = { bin, "hub", "run", "--json", "--mode", mode }
-		add_option(argv, "--session", args.session or ctx.session_id)
-		add_option(argv, "--parent", args.parent or ctx.block_id)
+		-- Not mixed, as the daemon looks for the parent only in the session.
+		local session, parent = args.session, args.parent
+		if session == nil and parent == nil then
+			session, parent = ctx.session_id, ctx.block_id
+		end
+		add_option(argv, "--session", session)
+		add_option(argv, "--parent", parent)
 		add_option(argv, "--cwd", args.cwd)
 		add_option(argv, "--model", args.model)
 		add_option(argv, "--args", args.args)
@@ -546,6 +552,10 @@ local function define_hub(bin, v1_actions)
 			run = float,
 		},
 	}) do
+		-- A key or the palette can give no args.
+		local function run(ctx, args)
+			return action.run(ctx, args or {})
+		end
 		if action.name then
 			rex.action({
 				name = action.name,
@@ -553,7 +563,7 @@ local function define_hub(bin, v1_actions)
 				description = action.about,
 				category = "raptorpack",
 				args = action.args,
-				run = action.run,
+				run = run,
 			})
 		end
 		if action.v1_name and v1_actions then
@@ -563,7 +573,7 @@ local function define_hub(bin, v1_actions)
 				description = action.about,
 				category = "Hub",
 				args = action.args,
-				run = action.run,
+				run = run,
 			})
 		end
 	end

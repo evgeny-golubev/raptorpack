@@ -288,6 +288,7 @@ local ok, err = pcall(function()
 	local palette = { session_id = "s1", block_id = "b2", origin = "palette" }
 	local listed = {
 		runs = {
+			{ id = "cursor-0", agent = "cursor", mode = "oneshot", status = "done" }, -- the daemon couldn't ask Rex
 			{ id = "pi-1", agent = "pi", mode = "oneshot", status = "done", layer_state = "closed" },
 			{ id = "agy-2", agent = "agy", mode = "oneshot", task = "  Review\n the  diff", status = "running", layer_state = "minimized" },
 			{ id = "codex-3", agent = "codex", mode = "partner", chat_name = "codex-1", status = "running", agent_state = "blocked", layer_state = "docked" },
@@ -343,6 +344,8 @@ local ok, err = pcall(function()
 		equal(#runs[#runs].argv, 24, "no shell, and one argument for each value")
 		hub(run, from, { agent = "codex", task = "x", wait = false, timeout = 0.5, readonly = false, announce = true }, says(started),
 			"run --json --mode oneshot " .. ids .. " --timeout 1 -- codex x")
+		hub(run, from, { agent = "codex", task = "x", wait = false, parent = "b9" }, says(started), "run --json --mode oneshot --parent b9 -- codex x")
+		hub(run, from, { agent = "codex", task = "x", wait = false, session = "s9" }, says(started), "run --json --mode oneshot --session s9 -- codex x")
 
 		local partner = { id = "pi-2", agent = "pi", mode = "partner", status = "running", layer_id = "l2", block_id = "b8", chat_name = "pi-1" }
 		result = hub(run, from, { agent = "pi", mode = "partner", wait = true }, says(partner),
@@ -435,6 +438,8 @@ local ok, err = pcall(function()
 		chooses("agy-2")
 		stop.run(palette, {})
 		equal(last_run(), bin .. " hub stop --json -- agy-2", "the picked run")
+		stop.run(palette, nil)
+		equal(last_run(), bin .. " hub stop --json -- agy-2", "the picked run, from a key without args")
 	end
 
 	local function hub_dock(dock)

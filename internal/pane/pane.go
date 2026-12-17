@@ -23,8 +23,8 @@ import (
 
 var (
 	callTimeout = 5 * time.Second // shorter in a test
-	// The daemon makes several calls to Rex for a float. Without an answer in time
-	// the pane connects again, which ends all plugins.
+	// The daemon makes several calls to Rex for a float or a Hub run. Without an answer
+	// in time the pane connects again, which ends all plugins.
 	floatTimeout = 20 * time.Second
 )
 
@@ -280,7 +280,8 @@ func (p *pane) nextCall() tea.Cmd {
 		return nil
 	}
 	client, next, limit := p.client, p.calls[0], callTimeout
-	if next.method == wire.MethodSettingsOpen || next.method == wire.MethodViewOpen {
+	switch next.method {
+	case wire.MethodSettingsOpen, wire.MethodViewOpen, wire.MethodHubToggle, wire.MethodHubStop, wire.MethodHubDock, wire.MethodHubFloat:
 		limit = floatTimeout
 	}
 	p.calls, p.calling = p.calls[1:], true
