@@ -349,6 +349,27 @@ func TestKeysAndClicks(t *testing.T) {
 	}
 }
 
+func TestSelectionStays(t *testing.T) {
+	folder := changed(t)
+	write(t, folder, "new.go", "")
+	a := start(t, often)
+	a.show(at(folder))
+	a.waitFor("A new.go")
+	a.keys("t")
+	a.waitFor("▾ lib")
+	a.keys("j", "j", "j", "j")
+	a.waitFor("› new.go")
+	if got := a.nextOpen(func() { a.keys("enter") }); got.Mode != "untracked" {
+		t.Errorf("opened %+v", got)
+	}
+	do(t, folder, "add", "new.go")
+	write(t, folder, "later.go", "")
+	a.waitFor("later.go", "› new.go")
+	if got := a.nextOpen(func() { a.keys("enter") }); got.Mode != "head" || filepath.Base(got.Path) != "new.go" {
+		t.Errorf("opened %+v", got)
+	}
+}
+
 func TestScopeChange(t *testing.T) {
 	folder := repository(t)
 	commit(t, folder)

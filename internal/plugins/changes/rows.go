@@ -196,12 +196,21 @@ func (v view) itemRow(it item, cols int) ui.Row {
 // items are the group's files, and in the tree also the folders, without what is
 // in a folded one.
 func (v view) items(g group) []item {
-	if v.tree {
-		return v.branches(nil, g, g.rows, "", 0)
-	}
 	var out []item
-	for _, r := range g.rows {
-		out = append(out, fileItem(g, r, 0))
+	if v.tree {
+		out = v.branches(nil, g, g.rows, "", 0)
+	} else {
+		for _, r := range g.rows {
+			out = append(out, fileItem(g, r, 0))
+		}
+	}
+	// After git rm --cached a path is there twice, as deleted and as untracked.
+	seen := map[string]bool{}
+	for i := range out {
+		for seen[out[i].id] {
+			out[i].id += "+"
+		}
+		seen[out[i].id] = true
 	}
 	return out
 }
@@ -246,7 +255,8 @@ func firstFolder(path string) string {
 }
 
 func fileItem(g group, r row, depth int) item {
-	return item{id: itemID("file", g.title, r.mode, r.path), row: r, depth: depth}
+	// Without the mode, which git add changes while the user has the file selected.
+	return item{id: itemID("file", g.title, r.path), row: r, depth: depth}
 }
 
 // itemID is a hash, since a path can be long, and JSON changes one that isn't
