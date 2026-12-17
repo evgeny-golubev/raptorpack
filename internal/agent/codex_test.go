@@ -73,7 +73,8 @@ func TestCodexTitleName(t *testing.T) {
 
 func TestCodexResumeID(t *testing.T) {
 	for args, want := range map[string]string{
-		"/x/codex resume 01a1e306-06f5-79d2-8798-94017387b6ca\n": "01a1e306-06f5-79d2-8798-94017387b6ca",
+		"/x/codex resume 01a1e306-06f5-79d2-8798-94017387b6ca\n":           "01a1e306-06f5-79d2-8798-94017387b6ca",
+		"/x/codex resume --no-daemon 01a1e306-06f5-79d2-8798-94017387b6ca": "01a1e306-06f5-79d2-8798-94017387b6ca",
 		"/x/codex":               "",
 		"/x/codex resume --last": "",
 	} {

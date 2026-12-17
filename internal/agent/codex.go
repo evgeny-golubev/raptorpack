@@ -131,9 +131,10 @@ func codexTitleName(title string) (name string, cut bool) {
 	return name, cut
 }
 
-var codexResume = regexp.MustCompile(`\sresume\s+([0-9A-Fa-f]+(?:-[0-9A-Fa-f]+){4})`)
+var codexResume = regexp.MustCompile(`\sresume(?:\s+-\S+)*\s+([0-9A-Fa-f]+(?:-[0-9A-Fa-f]+){4})`)
 
-// codexResumeID is the thread in a `codex resume <id>` command line, or empty.
+// codexResumeID is the thread in a `codex resume <id>` command line, or empty. A partner
+// resumes with `codex resume --no-daemon <id>`.
 func codexResumeID(args string) string {
 	if m := codexResume.FindStringSubmatch(args); m != nil {
 		return m[1]

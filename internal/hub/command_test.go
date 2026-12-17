@@ -128,6 +128,7 @@ func TestCommandRefused(t *testing.T) {
 		{Command{Agent: agent.OpenCode, Mode: Interactive, Task: "x", Model: "m1"}, "opencode takes no model in interactive mode (only opencode run does)"},
 		{Command{Agent: agent.Claude, Mode: Oneshot, Task: "hi", Args: `--x "y"`}, "args takes no quotes: split on spaces only"},
 		{Command{Agent: agent.Claude, Mode: Oneshot, Task: "hi", Args: "--agents '{}'"}, "args takes no quotes: split on spaces only"},
+		{Command{Agent: agent.Claude, Mode: Oneshot, Task: "hi", Args: "--allowedTools Bash --"}, `args takes no "--"`},
 	} {
 		if argv, _, err := c.command.Argv(); argv != nil || err == nil || err.Error() != c.want {
 			t.Errorf("%+v: got %q, %v, want %q", c.command, argv, err, c.want)

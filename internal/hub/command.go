@@ -142,11 +142,16 @@ func plainPrompt(task string) string {
 
 var commandLike = regexp.MustCompile(`^[a-z][a-z-]*$`)
 
+// splitArgs refuses "--", after which the options that come next would be words of the task.
 func splitArgs(args string) ([]string, error) {
-	if strings.ContainsAny(args, `"'`) {
+	fields := strings.Fields(args)
+	switch {
+	case strings.ContainsAny(args, `"'`):
 		return nil, errors.New("args takes no quotes: split on spaces only")
+	case slices.Contains(fields, "--"):
+		return nil, errors.New(`args takes no "--"`)
 	}
-	return strings.Fields(args), nil
+	return fields, nil
 }
 
 // FirstPrompt is the task, which may be empty, and how an agent with this name
