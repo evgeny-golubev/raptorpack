@@ -276,7 +276,7 @@ func (f *floats) deletePatch(path string) {
 // folder.
 func pluginFloat(o plugin.Open, c plugin.Context, data string) (float, error) {
 	root := cmp.Or(c.Repo, c.Cwd)
-	path := o.Path
+	path := filepath.Clean(o.Path) // a slash at the end would hide the name from Dir
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}

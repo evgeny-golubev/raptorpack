@@ -66,6 +66,7 @@ func TestPluginFloat(t *testing.T) {
 
 		{"deleted", plugin.Open{Kind: "diff", Path: filepath.Join(link, "gone", "b.go"), Mode: "head"}, repository, "Diff: b.go", []string{"diff", "head", filepath.Join(repo, "gone", "b.go")}, ""},
 		{"a file now in place of its folder", plugin.Open{Kind: "diff", Path: "sub/a.go/b.go", Mode: "head"}, repository, "Diff: b.go", []string{"diff", "head", filepath.Join(file, "b.go")}, ""},
+		{"slash at the end", plugin.Open{Kind: "diff", Path: filepath.Join(repo, "sub") + "/", Mode: "untracked"}, repository, "Diff: sub", []string{"diff", "untracked", filepath.Join(repo, "sub")}, ""},
 		{"folder behind a link", plugin.Open{Kind: "file", Path: "sub/a.go"}, plugin.Context{Cwd: link}, "View: a.go", []string{"view", file}, ""},
 		{"link inside", plugin.Open{Kind: "file", Path: "in.go"}, repository, "View: in.go", []string{"view", filepath.Join(repo, "in.go")}, ""},
 		{"name with an escape", plugin.Open{Kind: "diff", Path: "\x1b[31m-x y", Mode: "untracked"}, repository, "Diff: -x y", []string{"diff", "untracked", filepath.Join(repo, "\x1b[31m-x y")}, ""},
