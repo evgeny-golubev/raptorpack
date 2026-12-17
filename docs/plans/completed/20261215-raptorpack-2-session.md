@@ -574,17 +574,24 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - [x] `developing.md`: how to add an agent, refresh golden files and add a fixture
 - [x] correct the design where the code turned out different
 
+## Live results, 2026-12-17
+
+Run in the real Rex 1.0.2-preview.2, and in a second Rex Server with its own socket, state and config (`rex server run --listen … --state-dir … --config …`), where real sidecars could open without 1.x's watcher.
+
+- **Beside 1.x:** Claude, Codex, agy, Pi and Cursor show the same as 1.x, also focus, pin, folds, failures, a question, and `/new`. GATE counts about 95 checks more than 1.x in a long session, and the transcripts say that the new count is right.
+- **Memory:** 26 MB for the daemon and 22 MB for a pane.
+- **Real sidecars:** opening in tabs with one pane and several, the focus, the width, the toggle, closing by hand, a daemon restart, two agents, the last agent leaving and the next one coming.
+- **`make check-lua`** passes, and the plugin file starts the daemon and its palette actions work.
+- **Fixed:** a consult without an answer stayed "consulting" for ever; agy's answered question stayed in OPEN; a Rex restart left the old sidecar as a shell beside a new one; `--help` was an unknown command.
+
 ## Open after this stage
 
-- The live checks above.
-- `make check-lua`: the changed Rex plugin file ran only in a Lua interpreter outside Rex.
 - agy's second review: its quota ran out. Its first one is handled.
 - More to look at by hand:
-  - Sidecar: toggle and auto-show from the palette and with `rex do`; where the focus goes after one closes; whether a restart of Rex Server brings back an old one beside a new one; a pane whose daemon lost its connection while it opened.
+  - Sidecar: auto-show from the palette; Rex's undo after one closes; a pane whose daemon lost its connection while it opened.
   - Drawing: the width of emoji, and colours without `COLORTERM=truecolor`.
-  - Status lines: the time per redraw, and whether agy runs `statusLine.command` through a shell.
-  - agy: finding its files with `lsof`, "needs you" during `ask_question`, `/new` before the first message.
-  - Pi: `/new` before the first message.
+  - Status lines: whether agy runs `statusLine.command` through a shell.
+  - agy: finding its files with `lsof`.
   - Cursor: a brand-new chat, `/new` before the first message, `--resume` of a chat that another pane shows, a test started in the background.
   - OpenCode: an answer killed midway and then a new prompt, undo, a command without an exit code (counts as passed).
   - Codex and OpenCode: the column types in their databases.
