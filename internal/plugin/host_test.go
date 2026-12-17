@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -462,6 +463,30 @@ func TestHostEndsBadPlugins(t *testing.T) {
 				t.Error("the log doesn't tell that lines are missing")
 			}
 		})
+	}
+}
+
+// TestFloodInALongLine has a plugin that writes too much amid a line and then
+// nothing more.
+func TestFloodInALongLine(t *testing.T) {
+	isolateHost(t)
+	h := newHost(t, playing(t, "polite"))
+	for _, first := range []int{100, 4096} { // less than bufio.Reader has room for, and all of it
+		out, plugin := io.Pipe()
+		t.Cleanup(func() { _ = plugin.Close() })
+		ended := make(chan error, 1)
+		go func() {
+			_, err := h.readErrors(metered{out, &rate{per: time.Hour}, first + 50})
+			ended <- err
+		}()
+		for _, n := range []int{first, 100} {
+			if _, err := plugin.Write(bytes.Repeat([]byte("x"), n)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := wait(t, "the end", ended); !errors.Is(err, errFlood) {
+			t.Errorf("%d bytes and then 100: %v", first, err)
+		}
 	}
 }
 

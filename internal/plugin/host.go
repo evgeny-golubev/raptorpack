@@ -418,6 +418,10 @@ type metered struct {
 }
 
 func (m metered) Read(b []byte) (int, error) {
+	// bufio.Reader.ReadLine may have dropped the error of the last call.
+	if flood := m.spend(0); flood != nil {
+		return 0, flood
+	}
 	n, err := m.Reader.Read(b)
 	if flood := m.spend(n); flood != nil {
 		return 0, flood
