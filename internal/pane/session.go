@@ -8,12 +8,16 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-// Session draws the Session tab of the tab that the pane is in.
+// Session draws the sidecar of the tab that the pane is in: Session and the
+// plugins.
 func Session(ctx context.Context, o Options) error {
 	return run(ctx, o, newSessionTab(), wire.EventFolds)
 }
@@ -29,10 +33,39 @@ type sessionTab struct {
 	// What this connection has said.
 	folds  bool // an event with the folds came
 	hidden bool // the tab is behind another one
+
+	tabs tabs
 }
 
 func newSessionTab() *sessionTab {
-	return &sessionTab{state: session.Pane{Folded: map[string]bool{}, Open: map[string]bool{}}}
+	return &sessionTab{
+		state: session.Pane{Folded: map[string]bool{}, Open: map[string]bool{}},
+		tabs:  tabs{positions: map[string]position{}},
+	}
+}
+
+// layout is the shown tab, under a tab bar while there is a plugin.
+func (t *sessionTab) layout(p *pane, cols, height int, now time.Time) layout {
+	if len(t.tabs.plugins) > 0 {
+		height = max(1, height-barRows)
+	}
+	var l layout
+	var show wire.PluginShow
+	if tab := t.tabs.plugin(); tab != nil {
+		var kind agent.Kind
+		if t.last != nil {
+			kind = t.last.Agent
+		}
+		show.Plugin, show.Cols = tab.Name, cols
+		l, show.Rows = tab.layout(cols, height, kind)
+	} else {
+		l.rows = t.rows(cols, height, now)
+	}
+	if len(t.tabs.plugins) > 0 {
+		l.bar = func(position string) ui.Row { return t.tabs.bar(cols, position) }
+	}
+	t.tabs.tell(p, show)
+	return l
 }
 
 func (t *sessionTab) rows(cols, height int, now time.Time) []ui.Row {
@@ -44,9 +77,10 @@ func (t *sessionTab) rows(cols, height int, now time.Time) []ui.Row {
 }
 
 // wait is the time to the next picture of the turn line. Where nobody sees it
-// move, the clocks only need one a second, and a hidden tab hardly any.
+// move, the clocks only need one a second, and a hidden tab hardly any. A plugin
+// sends its rows itself.
 func (t *sessionTab) wait(p *pane, now time.Time) time.Duration {
-	if t.last == nil || p.client != nil && t.hidden {
+	if t.last == nil || t.tabs.shown != "" || p.client != nil && t.hidden {
 		return maxWait
 	}
 	wait := session.NextRedraw(t.last, now)
@@ -67,7 +101,7 @@ func (t *sessionTab) turnInView(p *pane) bool {
 	for end < len(p.drawn) && len(p.drawn[end]) > 0 {
 		end++
 	}
-	return top < p.scroll+p.page() && end > p.scroll
+	return top < p.scroll+p.page && end > p.scroll
 }
 
 // boxOf is the name of the box that this is the top row of, or "".
@@ -83,10 +117,14 @@ func boxOf(row ui.Row) string {
 
 func (t *sessionTab) connected(p *pane) {
 	t.folds, t.hidden = false, false
+	t.tabs.connected()
 	p.call(wire.MethodSessionFollow, nil, func(result json.RawMessage) {
 		// An event is never older than this answer, even when it came first.
 		if !t.folds {
 			t.setFolds(p, result)
+		}
+		if !t.tabs.listed {
+			t.tabs.setPlugins(p, result)
 		}
 	})
 	if t.pinned != "" {
@@ -113,6 +151,16 @@ func (t *sessionTab) event(p *pane, e wire.Event) {
 		}
 	case wire.EventStatus:
 		t.askStatus(p)
+	case wire.EventPluginUnused:
+		var unused wire.PluginUnused
+		if p.decode(e.Data, &unused) && unused.Plugin == t.tabs.shown {
+			p.back = false
+			for _, key := range unused.Keys {
+				t.commonKey(p, key)
+			}
+		}
+	default:
+		t.tabs.event(p, e)
 	}
 }
 
@@ -159,7 +207,31 @@ func (t *sessionTab) close(prefix string) {
 	maps.DeleteFunc(t.state.Open, func(id string, _ bool) bool { return strings.HasPrefix(id, prefix) })
 }
 
-func (t *sessionTab) key(p *pane, key string) {
+func (t *sessionTab) key(p *pane, msg tea.KeyPressMsg) {
+	switch key := msg.String(); {
+	case t.tabs.key(p, msg):
+	case t.tabs.shown == "":
+		t.sessionKey(p, key)
+	default: // the plugin can't be reached
+		t.commonKey(p, key)
+	}
+}
+
+// commonKey does what a key does on every tab that has no other use for it.
+func (t *sessionTab) commonKey(p *pane, key string) {
+	switch key {
+	case "esc":
+		if t.pinned != "" {
+			t.pin(p, "")
+		}
+	default:
+		p.scrollKey(key)
+	}
+}
+
+func (t *sessionTab) paste(p *pane, text string) { t.tabs.paste(p, text) }
+
+func (t *sessionTab) sessionKey(p *pane, key string) {
 	switch key {
 	case "f":
 		t.click(p, session.GatePrefix+"file")
@@ -177,14 +249,15 @@ func (t *sessionTab) key(p *pane, key string) {
 		} else {
 			t.moveFocus(p, 1)
 		}
-	case "esc":
-		if t.pinned != "" {
-			t.pin(p, "")
-		}
+	default:
+		t.commonKey(p, key)
 	}
 }
 
 func (t *sessionTab) click(p *pane, id string) {
+	if t.tabs.click(p, id) {
+		return
+	}
 	kind, what, _ := strings.Cut(id, ":")
 	open := t.state.Open[id]
 	switch kind += ":"; kind {
@@ -228,7 +301,7 @@ func (t *sessionTab) moveFocus(p *pane, step int) {
 	}
 	top := tops[max(0, min(at+step, len(tops)-1))]
 	t.state.Focus = boxOf(p.drawn[top])
-	if top < p.scroll || top >= p.scroll+p.page() {
+	if top < p.scroll || top >= p.scroll+p.page {
 		p.scroll = top
 	}
 }

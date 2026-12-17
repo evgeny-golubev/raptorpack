@@ -124,12 +124,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4
 
-- [ ] no tab bar while only Session is there; else the 1.x bar with badges and the `⚙`, and `1`-`9`, `Tab`, `←`, `→`
-- [ ] draw a plugin's rows and footer, keep its pinned rows on top and all selected rows in view, and scroll the rest
-- [ ] a one-line input for `ask_input`; `Esc` cancels; keys go to it and not to the plugin
-- [ ] a plugin gets a key before the pane, except tab keys; a key it answers with `unused` does what it does on Session (`,`, page keys, `g`, `Esc`, `j`, `k`); `notify` shows for 5 s at the bottom
-- [ ] write tests: bar shown and hidden, clicks on tabs and rows, input, scrolling, and an error from a plugin
-- [ ] run `make check` - must pass
+- [x] no tab bar while only Session is there; else the 1.x bar with badges and the `⚙`, and `1`-`9`, `Tab`, `←`, `→`
+- [x] draw a plugin's rows and footer, keep its pinned rows on top and all selected rows in view, and scroll the rest
+- [x] a one-line input for `ask_input`; `Esc` cancels; keys go to it and not to the plugin
+- [x] a plugin gets a key before the pane, except tab keys; a key it answers with `unused` does what it does on Session (`,`, page keys, `g`, `Esc`, `j`, `k`); `notify` shows for 5 s at the bottom
+- [x] write tests: bar shown and hidden, clicks on tabs and rows, input, scrolling, and an error from a plugin
+- [x] run `make check` - must pass
 
 ### Task 6: Showing files and diffs
 

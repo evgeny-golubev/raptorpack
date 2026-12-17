@@ -32,10 +32,10 @@ type listing struct {
 	keys    []string
 }
 
-func (l *listing) rows(int, int, time.Time) []ui.Row {
-	var out []ui.Row
+func (l *listing) layout(*pane, int, int, time.Time) layout {
+	var out layout
 	for i := range l.count {
-		out = append(out, ui.Row{ui.Text(fmt.Sprintf("row %d", i), ui.Style{})}.WithID(fmt.Sprint(i)))
+		out.rows = append(out.rows, ui.Row{ui.Text(fmt.Sprintf("row %d", i), ui.Style{})}.WithID(fmt.Sprint(i)))
 	}
 	return out
 }
@@ -43,8 +43,16 @@ func (l *listing) rows(int, int, time.Time) []ui.Row {
 func (l *listing) wait(*pane, time.Time) time.Duration { return l.every }
 func (l *listing) connected(*pane)                     {}
 func (l *listing) event(*pane, wire.Event)             {}
-func (l *listing) key(_ *pane, key string)             { l.keys = append(l.keys, key) }
+func (l *listing) paste(*pane, string)                 {}
 func (l *listing) click(_ *pane, id string)            { l.clicked = append(l.clicked, id) }
+
+func (l *listing) key(p *pane, msg tea.KeyPressMsg) {
+	if msg.String() == "x" {
+		l.keys = append(l.keys, "x")
+	} else {
+		p.scrollKey(msg.String())
+	}
+}
 
 var ours = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
@@ -82,10 +90,13 @@ func keys(p *pane, names ...string) {
 	named := map[string]rune{
 		"space": tea.KeySpace, "pgdown": tea.KeyPgDown, "pgup": tea.KeyPgUp,
 		"down": tea.KeyDown, "up": tea.KeyUp, "enter": tea.KeyEnter, "esc": tea.KeyEscape,
+		"left": tea.KeyLeft, "right": tea.KeyRight, "tab": tea.KeyTab, "backspace": tea.KeyBackspace,
 	}
 	for _, name := range names {
 		key := tea.KeyPressMsg{Code: named[name]}
-		if key.Code == 0 {
+		if name == "space" {
+			key.Text = " "
+		} else if key.Code == 0 {
 			key.Code, key.Text = []rune(name)[0], name
 		}
 		p.Update(key)

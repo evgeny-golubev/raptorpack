@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/signal"
 	"strconv"
@@ -27,6 +28,8 @@ const (
 	maxWait    = 5 * time.Second
 	wheelRows  = 3
 	noticeRows = 4 // at most
+	barRows    = 2 // a tab bar and the blank row under it
+	sayTime    = 5 * time.Second
 )
 
 // Options say where a pane is, and where its daemon.
@@ -40,12 +43,29 @@ type Options struct {
 
 // content is what one kind of pane shows. All of it runs in Update.
 type content interface {
-	rows(cols, height int, now time.Time) []ui.Row
+	layout(p *pane, cols, height int, now time.Time) layout
 	wait(p *pane, now time.Time) time.Duration // until the rows look different
 	connected(p *pane)
 	event(p *pane, e wire.Event)
-	key(p *pane, key string)
+	key(p *pane, msg tea.KeyPressMsg)
+	paste(p *pane, text string)
 	click(p *pane, id string)
+}
+
+// layout is what there is to draw, from top to bottom.
+type layout struct {
+	bar      func(position string) ui.Row // nil without tabs
+	pinned   []ui.Row
+	rows     []ui.Row // the part that scrolls
+	selected *[2]int  // the first and last of rows to keep in view, or nil
+	bottom   []ui.Row
+}
+
+// position is where the user is in the rows that scroll.
+type position struct {
+	scroll int  // rows above the first one shown
+	away   bool // the user scrolled the selected rows out of view
+	back   bool // and has used a key or a click since, so another selection comes into view
 }
 
 // run draws c until the user, a signal or the end of the terminal stops it. The
@@ -125,12 +145,16 @@ type call struct {
 type pane struct {
 	content       content
 	width, height int
-	scroll        int      // rows above the first one shown
-	drawn         []ui.Row // all rows, without padding
-	picture       string
-	notice        string // at the bottom: no connection, or an error until the next key or click
-	noRex         string // there without a notice
-	due           time.Time
+	position
+	drawn   []ui.Row // all rows of the part that scrolls, without padding
+	page    int      // how many of them show at once
+	lines   []ui.Row // the whole screen
+	picture string
+	notice  string // at the bottom: no connection, or an error until the next key or click
+	said    string // there without a notice, until saidEnd
+	saidEnd time.Time
+	noRex   string // there without both
+	due     time.Time
 
 	client  *wire.Client // nil without a connection
 	calls   []call       // that wait for the one before
@@ -171,13 +195,16 @@ func (p *pane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return p, tea.Quit
 		}
 		p.noticeSeen()
-		p.key(msg.String())
+		p.content.key(p, msg)
+	case tea.PasteMsg:
+		p.noticeSeen()
+		p.content.paste(p, msg.Content)
 	case tea.MouseWheelMsg:
 		switch msg.Button {
 		case tea.MouseWheelUp:
-			p.scroll -= wheelRows
+			p.scrollBy(-wheelRows)
 		case tea.MouseWheelDown:
-			p.scroll += wheelRows
+			p.scrollBy(wheelRows)
 		}
 	case tea.MouseClickMsg:
 		id := p.at(msg.X, msg.Y)
@@ -188,7 +215,8 @@ func (p *pane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	default:
 		return p, nil
 	}
-	return p, tea.Batch(p.nextCall(), p.draw())
+	timer := p.draw() // can make a call
+	return p, tea.Batch(p.nextCall(), timer)
 }
 
 func lostNotice(err error) string {
@@ -207,22 +235,31 @@ func (p *pane) noticeSeen() {
 	}
 }
 
-func (p *pane) key(key string) {
-	page := max(1, p.page()-1)
+// say shows text at the bottom for a while.
+func (p *pane) say(text string) {
+	p.said, p.saidEnd = text, time.Now().Add(sayTime)
+}
+
+// scrollKey is for the keys that the content has no other use for.
+func (p *pane) scrollKey(key string) {
+	page := max(1, p.page-1)
 	switch key {
 	case "j", "down":
-		p.scroll++
+		p.scrollBy(1)
 	case "k", "up":
-		p.scroll--
+		p.scrollBy(-1)
 	case "space", "pgdown":
-		p.scroll += page
+		p.scrollBy(page)
 	case "b", "pgup":
-		p.scroll -= page
+		p.scrollBy(-page)
 	case "g":
-		p.scroll = 0
-	default:
-		p.content.key(p, key)
+		p.scrollBy(-p.scroll)
 	}
+}
+
+func (p *pane) scrollBy(rows int) {
+	p.scroll += rows
+	p.away, p.back = true, false
 }
 
 // call sends a request once the ones before have their answers, so that the last
@@ -270,40 +307,66 @@ func (p *pane) decode(data json.RawMessage, into any) bool {
 // cols leaves the last column empty, as the boxes of 1.x do.
 func (p *pane) cols() int { return max(1, p.width-1) }
 
-func (p *pane) noticeLines() []string {
-	notice := cmp.Or(p.notice, p.noRex)
+func (p *pane) noticeLines() []ui.Row {
+	notice := cmp.Or(p.notice, p.said, p.noRex)
 	if notice == "" {
 		return nil
 	}
-	lines := strings.Split(ansi.Wrap(ui.Clean(notice), p.cols(), ""), "\n")
+	lines := wrap(notice, p.cols(), ui.Style{Colour: ui.Yellow})
 	return lines[:min(len(lines), noticeRows, max(0, p.height-1))]
 }
 
-// page is how many rows show at once.
-func (p *pane) page() int { return max(1, p.height-len(p.noticeLines())) }
+func wrap(text string, cols int, style ui.Style) []ui.Row {
+	var rows []ui.Row
+	for line := range strings.SplitSeq(ansi.Wrap(ui.Clean(text), cols, ""), "\n") {
+		rows = append(rows, ui.Row{ui.Text(line, style)})
+	}
+	return rows
+}
 
 // draw makes the picture and, when no earlier one is set, the timer for the next.
 func (p *pane) draw() tea.Cmd {
 	if p.width <= 0 || p.height <= 0 {
 		return nil
 	}
-	now, cols, page := time.Now(), p.cols(), p.page()
-	p.drawn = p.content.rows(cols, page, now)
-	p.scroll = max(0, min(p.scroll, len(p.drawn)-page))
+	now, cols := time.Now(), p.cols()
+	if !now.Before(p.saidEnd) {
+		p.said = ""
+	}
+	notice := p.noticeLines()
+	height := p.height - len(notice)
+	l := p.content.layout(p, cols, height, now)
+	above := len(l.pinned)
+	if l.bar != nil {
+		above += barRows
+	}
+	p.drawn, p.page = l.rows, max(1, height-above-len(l.bottom))
+	p.place(l.selected)
+	last := min(len(p.drawn), p.scroll+p.page)
 
-	lines := make([]string, 0, p.height)
-	for _, row := range p.drawn[p.scroll:min(len(p.drawn), p.scroll+page)] {
-		lines = append(lines, paint(row.Pad(cols)))
+	lines := make([]ui.Row, 0, above+p.page+len(l.bottom)+len(notice))
+	if l.bar != nil {
+		shown := ""
+		if len(p.drawn) > p.page {
+			shown = fmt.Sprintf("%d–%d of %d", p.scroll+1, last, len(p.drawn))
+		}
+		lines = append(lines, l.bar(shown), nil)
 	}
-	for len(lines) < page {
-		lines = append(lines, "")
+	lines = append(append(lines, l.pinned...), p.drawn[p.scroll:last]...)
+	lines = append(lines, make([]ui.Row, p.page-(last-p.scroll))...)
+	lines = append(append(lines, l.bottom...), notice...)
+	p.lines = lines[len(lines)-p.height:] // in a tiny pane the top has no room
+
+	painted := make([]string, p.height)
+	for i, line := range p.lines {
+		painted[i] = paint(line.Pad(cols))
 	}
-	for _, line := range p.noticeLines() {
-		lines = append(lines, paint(ui.Row{ui.Text(line, ui.Style{Colour: ui.Yellow})}))
-	}
-	p.picture = strings.Join(lines, "\n")
+	p.picture = strings.Join(painted, "\n")
 
 	wait := min(p.content.wait(p, now), maxWait)
+	if p.said != "" {
+		wait = min(wait, p.saidEnd.Sub(now))
+	}
 	due := now.Add(wait)
 	if !p.due.IsZero() && !p.due.After(due) {
 		return nil
@@ -312,13 +375,23 @@ func (p *pane) draw() tea.Cmd {
 	return tea.Tick(wait, func(time.Time) tea.Msg { return tickMsg(due) })
 }
 
+// place scrolls as far as there are rows, and to the selected ones.
+func (p *pane) place(selected *[2]int) {
+	if selected != nil && !p.away {
+		p.scroll = max(selected[1]-p.page+1, min(p.scroll, selected[0]))
+	}
+	p.scroll = max(0, min(p.scroll, len(p.drawn)-p.page))
+	if selected == nil || selected[0] >= p.scroll && selected[1] < p.scroll+p.page {
+		p.away = false
+	}
+}
+
 // at is the click ID in a column and row of the screen, counted from 0.
 func (p *pane) at(x, y int) string {
-	i := p.scroll + y
-	if y < 0 || y >= p.page() || i >= len(p.drawn) {
+	if y < 0 || y >= len(p.lines) {
 		return ""
 	}
-	for _, span := range p.drawn[i].Pad(p.cols()) {
+	for _, span := range p.lines[y].Pad(p.cols()) {
 		if x -= ui.Width(span.Text()); x < 0 {
 			return span.ID
 		}
