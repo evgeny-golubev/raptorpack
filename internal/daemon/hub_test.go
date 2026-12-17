@@ -779,8 +779,8 @@ func TestHubAfterARexRestart(t *testing.T) {
 		d.file(filepath.Join(d.p.Hub(), "."+resumed.ID+".exit.tmp"), "")
 		d.exits(done.ID, "done", 0)
 	})
-	howTo := func(name string) string {
-		return "'" + strings.ReplaceAll(hub.FirstPrompt("", name, "/bin/raptorpack"), "'", `'\''`) + "'"
+	prompt := func(task, name string) string {
+		return "'" + strings.ReplaceAll(hub.FirstPrompt(task, name, "/bin/raptorpack"), "'", `'\''`) + "'"
 	}
 	for _, c := range []struct {
 		run   wire.HubStarted
@@ -788,8 +788,8 @@ func TestHubAfterARexRestart(t *testing.T) {
 		agent string
 	}{
 		{resumed, "codex-2", "'0' 'Hub: codex · Fix it' '--' 'codex' 'resume' '--no-daemon' 't1' '--x' 'y'"},
-		{fresh, "pi-2", "'0' 'Hub: pi · Look around' '--' 'pi' '--model' 'm' '--x' 'y' " + howTo("pi-2")},
-		{closing, "pi-4", "'0' 'Hub: pi · closed by the end of Rex' '--' 'pi' '--model' 'm' '--x' 'y' " + howTo("pi-4")},
+		{fresh, "pi-2", "'0' 'Hub: pi · Look around' '--' 'pi' '--model' 'm' '--x' 'y' " + prompt("Look around", "pi-2")},
+		{closing, "pi-4", "'0' 'Hub: pi · closed by the end of Rex' '--' 'pi' '--model' 'm' '--x' 'y' " + prompt("closed by the end of Rex", "pi-4")},
 	} {
 		run := d.again(c.run.ID)
 		if run.Name != c.name || run.Block == c.run.BlockID || run.Ended != 0 || run.StoppedBy != "" || run.Error != "" || run.ExitCode != nil {
@@ -834,6 +834,29 @@ func TestHubAfterARexRestart(t *testing.T) {
 	d.rex.ClosePane(block)
 	if got := d.wantStatus(resumed.ID, "failed"); *got.ExitCode != 3 {
 		t.Errorf("the end of the new attempt is %+v", got)
+	}
+}
+
+func TestHubPartnerWithoutASessionAnswersItsTask(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.partner("idle")
+	eventually(t, "the agent's name", func() bool { return strings.Contains(d.names(), "codex-2 here") })
+	d.restarts(nil)
+	block := d.again(run.ID).Block
+	d.agentIn(block, "idle")
+	eventually(t, "its name again", func() bool { return strings.Contains(d.names(), "codex-2 here") })
+
+	tab, err := d.threads.TabOf(t.Context(), d.tab)
+	uiMust(t, err)
+	open, err := d.threads.OpenRequests(t.Context(), tab.ID)
+	uiMust(t, err)
+	if len(open) != 1 || open[0].State != threads.Delivered {
+		t.Fatalf("the open requests are %+v", open)
+	}
+	d.answers(talkPane{block, 201}, open[0].ID, "done")
+	if got := d.lines(d.claude, open[0].Thread); !strings.HasPrefix(got, "agent claude-1 ask: x [codex-2 answered]") ||
+		!strings.HasSuffix(got, "agent codex-2 answer: done") {
+		t.Errorf("the thread is\n%s", got)
 	}
 }
 

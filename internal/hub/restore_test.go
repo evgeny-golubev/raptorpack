@@ -127,7 +127,7 @@ func TestArgvAgain(t *testing.T) {
 		kind   agent.Kind
 		resume []string
 		args   string
-		want   []string // without one the how-to comes last
+		want   []string // without a session the task and the how-to come last
 	}{
 		{agent.Claude, []string{"claude", "--resume", "s"}, "--x y", []string{"claude", "--resume", "s", "--x", "y"}},
 		{agent.Codex, []string{"codex", "resume", "s"}, "--x", []string{"codex", "resume", "s", "--x"}},
@@ -141,7 +141,7 @@ func TestArgvAgain(t *testing.T) {
 		run := d.get(id)
 		want := c.want
 		if c.resume == nil {
-			want = append(want, FirstPrompt("", run.Name, "/bin/raptorpack"))
+			want = append(want, FirstPrompt("do it", run.Name, "/bin/raptorpack"))
 		}
 		if got, err := run.ArgvAgain("/bin/raptorpack"); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: %q and %v, want %q", id, got, err, want)

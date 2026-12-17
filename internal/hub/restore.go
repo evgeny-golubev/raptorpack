@@ -27,11 +27,11 @@ func (r *Runs) SetResume(ctx context.Context, id string, argv []string) error {
 	return r.change(ctx, `UPDATE hub_runs SET resume_argv = ?1 WHERE id = ?2 AND resume_argv IS NOT ?1`, saved, id)
 }
 
-// ArgvAgain is the agent's command line for a partner that is opened again. It had its task
-// already, so that isn't given once more.
+// ArgvAgain is the agent's command line for a partner that is opened again. Only one without
+// a saved session gets its task once more, as its new agent knows nothing of it.
 func (run Run) ArgvAgain(binary string) ([]string, error) {
 	if run.Resume == "" {
-		fresh := Command{Agent: run.Agent, Mode: run.Mode, Task: FirstPrompt("", run.Name, binary), Model: run.Model, Args: run.Args}
+		fresh := Command{Agent: run.Agent, Mode: run.Mode, Task: FirstPrompt(run.Task, run.Name, binary), Model: run.Model, Args: run.Args}
 		argv, _, err := fresh.Argv()
 		return argv, err
 	}
