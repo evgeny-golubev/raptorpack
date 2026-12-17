@@ -195,13 +195,13 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4, Task 6
 
-- [ ] `plugin list [--json]`, `plugin enable|disable <name>`, and the hidden `plugin-run <name>`
-- [ ] `plugin install <git URL or folder>`: takes a copy first, checks that copy, shows its name, command, needs and files, says that a plugin runs as the user, and asks; `--yes` is needed without a terminal
-- [ ] the checked copy moves into place in one rename, also for an update, so a failure leaves the old one; `plugin remove <name>`
-- [ ] `uninstall --purge` deletes plugins' data folders, and leaves installed plugins and names them
-- [ ] `git clone` gets `--` before the URL; `.git` isn't copied, and a link that leaves the folder is refused
-- [ ] write tests for each command, a git repository in a temporary folder, a source that changes after the question, a URL starting with `-`, a refused question, and a wrong manifest
-- [ ] run `make check` - must pass
+- [x] `plugin list [--json]`, `plugin enable|disable <name>`, and the hidden `plugin-run <name>`
+- [x] `plugin install <git URL or folder>`: takes a copy first, checks that copy, shows its name, command, needs and files, says that a plugin runs as the user, and asks; `--yes` is needed without a terminal
+- [x] the checked copy moves into place in one rename, also for an update, so a failure leaves the old one; `plugin remove <name>`
+- [x] `uninstall --purge` deletes plugins' data folders, and leaves installed plugins and names them
+- [x] `git clone` gets `--` before the URL; `.git` isn't copied, and a link that leaves the folder is refused
+- [x] write tests for each command, a git repository in a temporary folder, a source that changes after the question, a URL starting with `-`, a refused question, and a wrong manifest
+- [x] run `make check` - must pass
 
 ### Task 10: Changes: reading git
 
