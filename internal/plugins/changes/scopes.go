@@ -58,11 +58,8 @@ func folderOf(c plugin.Context) string { return cmp.Or(c.Repo, c.Cwd) }
 // there. s is the status of folderOf(c).
 func list(ctx context.Context, c plugin.Context, s status, pr *pullRequest, want scope) (listing, error) {
 	folder := folderOf(c)
-	t, err := findTarget(ctx, folder, s, pr)
-	if err != nil {
-		return listing{}, err
-	}
-	head := "HEAD"
+	t, targetErr := findTarget(ctx, folder, s, pr)
+	head, err := "HEAD", error(nil)
 	if s.branch != "" && !s.commits {
 		if head, err = emptyTree(ctx, folder); err != nil {
 			return listing{}, err
@@ -78,6 +75,9 @@ func list(ctx context.Context, c plugin.Context, s status, pr *pullRequest, want
 	case uncommitted:
 		out, err = uncommittedListing(ctx, folder, s, head)
 	default:
+		if targetErr != nil {
+			return listing{}, targetErr
+		}
 		out, err = targetListing(ctx, folder, s, t)
 	}
 	out.scopes, out.scope = scopes, picked

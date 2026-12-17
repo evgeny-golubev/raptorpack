@@ -794,10 +794,12 @@ func TestGitFails(t *testing.T) {
 	stub(t, "git", "echo x >>'"+mark+"'; echo 'out of order' >&2; exit 128")
 	testenv.Eventually(t, "two refreshes", func() bool {
 		ran, _ := os.ReadFile(mark)
-		return strings.Count(string(ran), "x") > 4 // each runs it twice
+		return strings.Count(string(ran), "x") > 6 // each runs it three times
 	})
 	a.settled()
 	a.waitFor("main", "M a.go")
+	a.keys("s")
+	a.waitFor("No edits since your last prompt.")
 	a.keys("s")
 	a.waitFor("out of order")
 

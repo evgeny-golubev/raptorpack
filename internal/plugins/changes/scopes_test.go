@@ -256,6 +256,19 @@ func TestLoadBranch(t *testing.T) {
 	}
 }
 
+func TestLoadWithoutATarget(t *testing.T) {
+	folder := repository(t)
+	commit(t, folder)
+	write(t, folder, "new", "1\n")
+	write(t, folder, ".git/refs/remotes/origin/HEAD", "broken\n")
+	c := plugin.Context{Repo: folder, TurnFiles: []plugin.TurnFile{{Path: folder + "/edited", Status: "M"}}}
+	wantRows(t, "the last turn", show(load(t, c, lastTurn).groups), "Changed", "M patch edited")
+	wantRows(t, "uncommitted", show(load(t, c, uncommitted).groups), "Unstaged", "A untracked new")
+	if got, err := list(t.Context(), c, statusOf(t, folder), nil, onBranch); err == nil {
+		t.Errorf("the branch: %+v", got)
+	}
+}
+
 func TestLoadPullRequest(t *testing.T) {
 	folder := repository(t)
 	commit(t, folder)
