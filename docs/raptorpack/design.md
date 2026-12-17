@@ -33,9 +33,11 @@ One binary, `raptorpack`:
 | `plugin list\|enable\|disable\|install\|remove\|call` | Sidecar plugins |
 | `hook <agent> [<event>]`, `hook <agent> done <id>` | Called by the agents' own hooks, see Delivery |
 | `setup [--yes] [--dry-run] [--only <id>,…]`, `uninstall [--yes] [--purge]`, `update` | Installation |
-| `doctor`, `status`, `settings` | What is installed, what runs, and the settings |
+| `doctor`, `status` | What is installed, and what runs |
+| `settings [--session <id>] [--block <id>]` | Opens the settings in a float over the tab, see Sidecar |
 | `help`, `version` | The list of commands, and the version |
 | `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents |
+| `install-leaf [--session <id>] [--block <id>]` | Internal: opens `view --install-leaf` in a float, for the Rex plugin |
 | `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks |
 
 Commands that report something print text, or JSON with `--json`; `sidecar` prints
@@ -51,7 +53,8 @@ it, so that it works without the daemon. Rex ends actions after 30 seconds and
 gives them a short `PATH`, so the marked block in `init.lua` passes the binary's
 full path: `require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack" }`.
 It is the path that `setup` was called by, with links kept, so Homebrew's stays
-right after an update.
+right after an update. The palette has Toggle Sidecar, Sidecar Auto-Show, Settings,
+Install leaf and Doctor.
 
 Every load of Rex's config runs `raptorpack daemon` with `rex.exec.start`,
 detached. When a daemon runs already, the new one exits 0. When the binary can't
@@ -96,6 +99,7 @@ the Lua until stage 7.
 Dependencies, and no others without a reason in the plan:
 `github.com/coder/websocket`, `github.com/BurntSushi/toml`,
 `charm.land/bubbletea/v2`, `github.com/charmbracelet/x/ansi`,
+`golang.org/x/sys` (a terminal's modes, and swapping two folders in one step),
 `modernc.org/sqlite` (pure Go, so the binary stays static; from stage 2, which
 reads the agents' own databases). Command lines use
 the standard `flag` package.
@@ -105,7 +109,7 @@ the standard `flag` package.
 | What | Where |
 | --- | --- |
 | Settings | `~/.config/raptorpack/config.toml` |
-| Plugins | `~/.config/raptorpack/plugins/<name>/` |
+| Plugins | `~/.config/raptorpack/plugins/<name>/`, and `.install.*.tmp` there while one is installed |
 | Rex plugin | `~/.config/rex/raptorpack.lua`, loaded by a marked block in `~/.config/rex/init.lua` |
 | Agents' hooks | In the agents' own folders, see Installing |
 | Backup of a file that setup changed | `<file>.raptorpack-backup` beside it |
@@ -114,7 +118,7 @@ the standard `flag` package.
 | Log, and the one before it | `~/.local/state/raptorpack/raptorpack.log`, `raptorpack.log.old`, together under 5 MB |
 | Database | `~/.local/state/raptorpack/raptorpack.db` |
 | Hub answers | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit` |
-| Folds, answered questions, our open panes, sidecars the user closed | `~/.local/state/raptorpack/ui.json` |
+| Folds, our open panes, sidecars the user closed, and whether to offer leaf | `~/.local/state/raptorpack/ui.json` |
 | Saved status line input | Where 1.x has it, since the crab pond reads it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
 | OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
 | A plugin's own data | `~/.local/state/raptorpack/plugins/<name>/` |
@@ -143,11 +147,14 @@ Each stage adds the keys it uses to `config.toml`:
 | `log.level` | `debug`, `info`, `warn` or `error` | `info` |
 | `sidecar.auto_show` | `true` or `false`, see Sidecar | `true` |
 | `sidecar.width` | 10 to 90, in percent of the tab's width | 30 |
+| `plugins` | The names of the plugins that are on, in the order of their tabs | None |
 
 An unknown key or a wrong type is an error that names the key and its line. The
-daemon reads the file again every 2 seconds. `sidecar auto-show on|off` changes
-only its own key. When it can't, such as in a broken or read-only file, it fails
-and the file stays as it is.
+daemon reads the file again every 2 seconds. It writes the file only for
+`sidecar auto-show on|off`. The `plugin` commands, the settings screen and `setup`
+write it themselves. Each changes only its own key. When it can't, such as in a
+broken or read-only file, it fails and the file stays as it is. Comments inside a
+changed list move to the list's top.
 
 ## Talking to Rex
 
@@ -217,6 +224,9 @@ prints what Rex does:
   takes one of those as its `anchor_id`.
 - `block.close` closes one pane, and also ends one that Rex keeps for an undo.
 - A pane whose client has lost its connection can be disowned and sized like ours.
+- `session.focus_block` with `{session_id, block_id}` gives a pane the focus, as 1.x
+  uses it. The daemon calls it when one of our floats closes.
+- After a restart of Rex Server, floats come back as plain shells, as splits do.
 
 Only `internal/rex` knows this protocol, since a Rex update may change it. If one
 breaks it, the same `rex.API` can be implemented over `rex api call` and
@@ -259,6 +269,7 @@ only.
 | `Sidecar: <tab>` | Skips it | Skips it |
 | `Hub: <agent> …` | Skips it | Draws its agent |
 | `Agent Dashboard`, `View: …`, `Diff: …` | Saves it when it's in a split or tab | Skips it |
+| `raptorpack: Settings` | The same | Has no rule for it, as no agent runs there |
 
 Stage 5 opens the Dashboard in a tab, so it adds `Agent Dashboard` to
 rex-resume's `is_helper`.
@@ -296,14 +307,21 @@ Fields are only ever added, and unknown ones are ignored.
 | `hook_test` | `block`, `text` | None |
 | `sidecar_toggle` | `tab_id`, `block_id` or `session_id`, and `started` | `shown` |
 | `sidecar_auto_show` | `on`, or nothing to only ask | `on` |
-| `session_follow` | | `folded`: the names of the folded boxes. From then on this client gets `session_snapshot` and `session_hidden` |
+| `session_follow` | | `folded`: the names of the folded boxes, and `plugins` as in `plugin_tabs`. From then on this client gets `session_snapshot`, `session_hidden` and the plugins' events |
 | `session_pin` | `block` | None. Shows this agent whichever pane has the focus, until it leaves the tab. An empty `block` follows the focus again |
 | `session_fold` | `box`, `folded` | None. Saved, and the same in all sidecars |
+| `plugin_show` | `plugin`, empty for Session, `cols`, `rows` | None. Says which tab is shown, and how much room it has. The first one starts the plugin |
+| `plugin_key`, `plugin_click` | `key`, or `id` | None. For the plugin shown last |
+| `plugin_input` | `id`, and `text` unless it was cancelled | None. The same |
+| `settings_open`, `leaf_install` | `block_id`, else `session_id`, else the hello's `block` | None. Opens the settings, or the question about leaf, in a float over that tab |
+| `leaf_offer` | | `ask`: whether this float may offer leaf. It then counts as asked in its tab |
+| `leaf_never` | `on` | None. Saved: whether leaf is never offered again |
 
 `hook_claim` and `hook_wait` are about the pane in the hello's `block`.
-`hook_confirm` needs no block, so another process can confirm. `session_follow`
-and `session_pin` are about the hello's `block` and this connection, and a pin
-comes after `session_follow`.
+`hook_confirm` needs no block, so another process can confirm. `session_follow`,
+`session_pin` and the `plugin_…` methods are about the hello's `block` and this
+connection, and `session_follow` comes first. `leaf_offer` is about the float in the
+hello's `block`.
 
 `sidecar_toggle` takes the tab by its ID, else by a pane in it, else the one that
 the session shows. `started` says that the caller started the daemon for this: a
@@ -316,6 +334,11 @@ it.
 | `folds_changed` | `folded` | Subscribers |
 | `session_snapshot` | All that the Session tab shows | The client that called `session_follow`, without a subscription |
 | `session_hidden` | `hidden`: whether the pane's tab is behind another one | The same. Until it comes, the tab is shown |
+| `plugin_tabs` | `plugins`, each with `name`, `title`, `badge`, `error` and `stopped` | The same |
+| `plugin_render` | `plugin`, and `render` as the plugin sent it, cleaned | The same |
+| `plugin_unused` | `plugin`, `keys` | The same |
+| `plugin_ask` | `plugin`, and `question`, or `null` to close the open one | The same |
+| `plugin_notice` | `plugin`, `text` | The same |
 
 For the status, subscribe, call `status`, and call it again after each event. A
 hook call or a pane's title alone doesn't send one. For the folds, subscribe before
@@ -329,8 +352,9 @@ connected to Rex.
   `daemon stop` and `daemon --replace` send an empty version and accept any daemon.
 - The daemon never waits for a client: one with 64 unread lines is dropped.
 - Commands that need the daemon start it when it isn't running: `pane`,
-  `dashboard`, `sidecar`, `plugin enable|disable|call`, the conversation and
-  `hub` commands.
+  `dashboard`, `sidecar`, `settings`, `install-leaf`, `plugin call`, the conversation
+  and `hub` commands. The other `plugin` commands only change files, and `view` and
+  `diff` work without a daemon.
   `status`, `hook`, `hook-test`, `statusline`, `doctor`, `setup`, `update`,
   `uninstall`, `daemon stop`, `help` and `version` never do, and neither does a
   pane that is open already.
@@ -371,7 +395,7 @@ every Rex session counts as shown, also of one that you don't look at.
 ## Sidecar
 
 One pane on the right of each tab that has an agent. Only the Session tab by
-default, and no tab bar until a plugin is on. Session keeps the 1.x boxes:
+default. Session keeps the 1.x boxes:
 header, MEMBERS, CHAT, the main box, ADVISOR, GATE, PLAN, AGENTS, PROCESSES,
 OPEN, Receipt and LOG, as `rex-sidecar/README.md` describes them at `v1.10.0`.
 OpenCode's sessions are read from version 2 only. Version 1 has the hooks but no
@@ -399,11 +423,31 @@ Session.
   dragged stays.
 - Only panes that `ui.json` lists for the running Rex Server are closed or resized.
   Other `Sidecar: …` panes, such as those of 1.x, are left alone.
-- A restart of Rex Server brings sidecars back as plain shells with the same block
-  IDs. The daemon closes those that are idle login shells, and opens new ones as
-  usual. It waits up to 20 seconds for Rex to bring them back and start their shells.
-  One that runs something else is in use and stays. Which ones the user had closed
-  is forgotten.
+- A restart of Rex Server brings sidecars and our floats back as plain shells with the
+  same block IDs. The daemon closes those that are idle login shells, and opens new
+  sidecars as usual, but no floats. It waits up to 20 seconds for Rex to bring them
+  back and start their shells. One that runs something else is in use and stays. Which
+  sidecars the user had closed is forgotten.
+
+**Tabs.** While a plugin is on, a tab bar shows Session, the plugins with their badges,
+the place in the rows when there are more than fit, and the `⚙`.
+
+- `1` to `9`, `Tab`, `←` and `→` change the tab, and never reach a plugin. Every other
+  key goes to the shown plugin first. What it gives back does the same as on Session.
+- Each tab keeps its own place while another one is shown.
+- `,` opens the settings on every tab whose plugin has no other use for it, and so does a
+  click on the `⚙`. Without a tab bar only `,` does.
+
+**Settings.** `pane settings` in a float: auto-show, the width in steps of 5, and the
+plugins, which can be turned on and off and moved. Each change is saved at once, and
+the daemon takes it over when it reads the file again. The screen reads the file every
+second and before each change. While `config.toml` is broken it shows the error and
+changes nothing. A plugin that can't be loaded can only be turned off.
+
+**Floats.** Files, diffs and the settings open in a float over the sidecar's tab, with one
+per tab: a new one replaces the one before. When it closes, the sidecar gets the focus
+back if its tab is still in front. They outlast their sidecar and the daemon. Only those
+in `ui.json` are closed, so the floats of 1.x stay.
 
 **Masking.** Credentials are shown as `•••` in commands and their descriptions and
 errors, tests, searches, URLs, permission checks and the questions in OPEN. Not
@@ -419,55 +463,43 @@ Masking goes by names and shapes, so it misses a secret that has neither:
 
 ## Plugins
 
-A folder with `plugin.toml`:
+A plugin is a folder with `plugin.toml` and a program that speaks JSON lines. The
+manifest, all messages, the limits and an example are in [plugins.md](plugins.md).
+This section is about raptorpack's side.
 
-```toml
-name = "changes"
-version = "1.0.0"
-protocol = 1
-title = "Changes"
-command = ["./changes"]
-needs = ["agent", "repo"]   # also "actions"
-```
+- The app draws the rows, so themes, scrolling and clicks work the same in every tab.
+- There is no sandbox. A plugin is a program that the user trusts, and
+  `plugin install` says so.
+- The daemon runs one process per open sidecar, from the first visit of the tab on. It
+  starts once the agent's folder and repository are known, or after a second without
+  them. Nothing in the daemon waits for a plugin, except its own end: up to 4.5 seconds.
+- A sidecar gets a plugin's events at most every 50 ms, and of each kind only the last.
+  Keys that come back are all kept.
+- A line has at most 1 MiB. In `context` the daemon leaves out the largest patches
+  until it fits, with `cut`, and then the last files.
+- `open` only takes files in the agent's repository or folder or in the plugin's
+  `data_dir`, after links are resolved. The daemon deletes a patch file when its float
+  has closed or can't open, or when it stops. A daemon that was killed leaves them.
+- `plugin install` checks a copy beside the installed plugins and moves that same copy
+  into place in one step, also for an update. So a source that changes after the
+  question changes nothing. `git clone` runs no hooks and takes no submodules.
 
-The daemon runs one process per open sidecar, starting it when its tab is first
-shown. JSON lines, each with a `type`:
+Changes is in the binary as `raptorpack plugin-run changes`, and uses only this
+protocol. It is off by default, and `setup` offers it. Tasks and Reminders follow in
+stage 6.
 
-| To the plugin | Fields |
-| --- | --- |
-| `init` | `protocol`, `theme`, `cols`, `rows`, `data_dir` |
-| `context` | `agent`, `cwd`, `repo`, `turn_files` (each `path`, `added`, `removed`, `patch`, and `cut` when some of the patch is missing), `last_prompt_at`, `session_id`, `window_id` |
-| `resize` | `cols`, `rows` |
-| `visible` | `visible` |
-| `key` | `key` |
-| `click` | `id` |
-| `input` | `id`, `text` (absent when cancelled) |
-| `call` | `id`, `action`, `args` |
-| `shutdown` | |
+- It reads git 2 seconds after the last reading while it's shown, and else once a
+  minute for its badge. `gh` is asked at every visit of the tab, and then at most
+  every 5 minutes.
+- Whether it shows the tree, and the folds by repository, are in `settings.json` in its
+  `data_dir`. All sidecars share that file, so it's written under a lock.
+- For a file whose patch is cut it opens the uncommitted changes from git instead, when
+  git lists the file as changed. Else it shows what there is of the patch.
 
-| From the plugin | Fields |
-| --- | --- |
-| `render` | `rows` and `footer` (lists of `{text, style, id}`), `pinned` (rows kept on top), `selected` (first and last row) |
-| `unused` | `key`: the plugin has no use for it, so the pane may take it |
-| `badge` | `text` |
-| `open` | `kind`: `file` with `path`, `line`; `diff` with `path`, `mode` (`staged`, `unstaged`, `head`, `base`, `untracked`) and `base`; `patch` with a `path` in `data_dir` |
-| `ask_input` | `id`, `title`, `value` |
-| `result` | `id`, and `result` or `error` |
-| `notify` | `text` |
-| `log` | `text` |
-
-The app draws the rows, so themes, scrolling and clicks work the same in every
-tab. A style is one or more names (`accent`, `dim`, `add`, `del`, `warn`,
-`error`, `bold`, `reverse`), never escape codes; the app strips control characters from `text`. A plugin that
-crashes shows its error in its tab and is restarted at most 3 times.
-
-A plugin with `needs = ["actions"]` lists its actions in `plugin.toml`, each with
-a name and its arguments. `raptorpack plugin call <plugin> <action> key=value…`
-sends a `call` and prints the `result`. For actions the daemon runs one process
-per plugin without a sidecar, started when needed.
-
-Changes, Tasks and Reminders are in the binary as `raptorpack plugin-run <name>`
-and use only this protocol. All are off by default; `setup` offers Changes.
+**Actions** come in stage 6. `raptorpack plugin call <plugin> <action> key=value…`
+sends a `call` and prints the `result`. For actions the daemon runs one process per
+plugin without a sidecar, started when needed. Until then the manifest's actions are
+only checked.
 
 ## Conversation
 
@@ -624,7 +656,15 @@ Rex going down. Only partners of the last kind come back.
 `raptorpack view` and `diff` use leaf, else delta or bat, else less. Two things of
 1.x are left out: Markdown through `glow` and pictures through the Kitty protocol.
 Without leaf, Markdown shows as coloured text, and a picture says that it needs
-leaf. The first file that leaf could show better offers to install it.
+leaf.
+
+The first file or diff that leaf could show better asks whether to install it with
+Homebrew: `i` now, `n` not now, `d` don't ask again. After 30 seconds without an answer
+it opens without leaf. It asks once per tab until Rex Server restarts, and only with
+Homebrew, with the daemon and in a float that the daemon opened. The answers are in
+`ui.json`, as `leaf_asked` and `leaf_never`. `view --install-leaf`, which the palette
+opens, also asks after "don't ask again". The import in stage 7 turns `leaf_ask = false`
+of 1.x into `leaf_never`.
 
 ## Dashboard
 
@@ -634,8 +674,8 @@ one. Its tab gets no sidecar.
 ## Installing
 
 `setup` works from a list of items. Each one can say its state, the exact change it
-would make, and how to undo it. `setup`, `doctor`, `update` and `uninstall` all use
-that one list:
+would make, and, except for `plugin-changes`, how to undo it. `setup`, `doctor`,
+`update` and `uninstall` all use that one list:
 
 | Item | What it installs |
 | --- | --- |
@@ -648,6 +688,7 @@ that one list:
 | `statusline-claude` | `statusLine` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `statusline-agy` | `statusLine` in `~/.gemini/antigravity-cli/settings.json` |
 | `pi-status` | `extensions/rex-status.ts` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent`, which tells Rex and the sidecar Pi's session and state |
+| `plugin-changes` | No file: it turns Changes on, in `plugins` in `config.toml` |
 
 | State | Means |
 | --- | --- |
@@ -675,6 +716,12 @@ that one list:
   is. `uninstall` still removes it, unless its file can't be read.
 - `setup` offers every available item, and the user turns them on and off.
   `--only` names the items instead.
+- `plugin-changes` is a setting and not a file of ours, so it isn't in `installed.json`.
+  It is off until the user chooses it: `--yes` and `--dry-run` alone leave it out, and
+  `--only plugin-changes` takes it. Its state is `current` when Changes is on,
+  `unavailable` when `config.toml` is broken, and else `absent`. `uninstall` leaves
+  Changes on and says so. `update` must not choose such an item, or it would turn on
+  what the user has turned off.
 - Every file to be changed is shown first, with the block or the JSON entries of
   ours that come and go. Nothing else in the file is shown, since it may hold a
   token. Of a part of ours that was edited, only its name is shown, for the same
@@ -729,15 +776,16 @@ that one list:
 - `--purge` also deletes the settings and the state, but not while an item is still
   installed, also one that `installed.json` doesn't list, and never through a link.
   It deletes only files that it knows by name and kind, and their folders when
-  they are empty then. It names what stays there. The status lines saved in the
-  agents' own folders stay too, since 1.x uses the same files. A stage that adds a
-  file to the settings or the state adds its name to `findOwnFiles` in
-  `internal/setup/run.go`. A part of another install can stay, and the message says
-  which folders to delete by hand then.
+  they are empty then. The plugins' data folders go with all that is in them.
+  Installed plugins stay, since someone may have written one there by hand. It names
+  what stays there. The status lines saved in the agents' own folders stay too, since
+  1.x uses the same files. A stage that adds a file to the settings or the state adds
+  its name to `findOwnFiles` in `internal/setup/run.go`. A part of another install can
+  stay, and the message says which folders to delete by hand then.
 - `doctor` changes nothing, and starts nothing but the agents' `--version`. Each
   problem it finds has its fix. It also says when something that is listed is gone,
-  and when `$REX_CONFIG` or `$XDG_CONFIG_HOME` makes Rex read another `init.lua`
-  than ours.
+  when `config.toml` can't be read, and when `$REX_CONFIG` or `$XDG_CONFIG_HOME` makes
+  Rex read another `init.lua` than ours.
 - With the Rex plugin, `setup` and `uninstall` print `rex config reload`. They never
   run it.
 
@@ -748,7 +796,8 @@ that one list:
 | The daemon is down | Panes keep the last picture and say `reconnecting`. Hooks do nothing. Open asks are in SQLite |
 | The daemon has another version, as after an update | Open panes keep the last picture and name both versions. They have to be opened again |
 | Rex refuses the connection | Logged, shown in the panes and explained by `doctor`. Nothing is typed |
-| `config.toml` has an error | Logged with its line. The settings from before stay, or the defaults at the start, so `sidecar.auto_show` is on then |
+| `config.toml` has an error | Logged with its line. The settings from before stay, or the defaults at the start, so `sidecar.auto_show` is on then and no plugin. `doctor` and the settings screen show the error |
+| A plugin crashes or can't be loaded | Its tab shows why. After a crash it is started again up to 3 times, and then when its tab is shown again |
 | The Rex plugin can't start the daemon | One line in `raptorpack.log`. `doctor` says that the daemon isn't running |
 | An agent's files change format | Only that agent's boxes show an error |
 | An agent closes with an open ask | The asker is told. The request waits for its return until it expires |

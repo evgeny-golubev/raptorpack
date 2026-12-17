@@ -318,5 +318,5 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 16
 
-- [ ] `plugins.md`: the manifest, every message with an example, styles, and a complete small plugin
-- [ ] correct the design where the code turned out different
+- [x] `plugins.md`: the manifest, every message with an example, styles, and a complete small plugin
+- [x] correct the design where the code turned out different

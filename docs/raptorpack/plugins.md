@@ -1,0 +1,530 @@
+# Writing a sidecar plugin
+
+A plugin is a tab in raptorpack's sidecar, beside Session. It is a folder with a
+`plugin.toml` and a program in any language. The program reads JSON lines from its
+standard input and writes JSON lines to its standard output. raptorpack draws the
+tab, so the program never has to know anything about terminals.
+
+A plugin is a program that runs as you. It can read and change all that you can,
+and nothing limits it. So install only what you would also run by hand.
+
+## A small one
+
+`plugin.toml`:
+
+```toml
+name = "hello"
+protocol = 1
+title = "Hello"
+command = ["python3", "hello.py"]
+```
+
+`hello.py`, in the same folder:
+
+```python
+import json, sys
+
+def send(**message):
+    print(json.dumps(message), flush=True)
+
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["type"] == "context":
+        send(type="render", rows=[[{"text": "Agent: " + (message["agent"] or "none")}]])
+    elif message["type"] == "key":
+        send(type="unused", key=message["key"])
+```
+
+Install it and turn it on:
+
+```sh
+raptorpack plugin install ./hello
+raptorpack plugin enable hello
+```
+
+A few seconds later each open sidecar has a tab Hello. In a tab with an agent but
+without a sidecar, `raptorpack sidecar toggle` opens one.
+
+You can also try it without raptorpack:
+
+```sh
+echo '{"type":"context","agent":"claude","turn_files":[]}' | python3 hello.py
+```
+
+## The manifest
+
+`plugin.toml` has these keys, all in lower case. Any other key is an error.
+
+| Key | Value |
+| --- | --- |
+| `name` | Needed. `a-z`, `0-9` and `-`, starting with a letter or digit. Not `changes`, which is built in |
+| `protocol` | Needed. Always `1` |
+| `title` | Needed. The text of the tab |
+| `command` | Needed. The program and its arguments, as a list |
+| `version` | Any text. `plugin list` shows it |
+| `needs` | A list with `"agent"`, `"repo"` or `"actions"`. The first two only tell the user at the installation what the plugin is about |
+| `[[actions]]` | Only with `"actions"` in `needs`, and then at least one |
+
+The first word of `command` is one of these:
+
+- **With a `/`,** such as `./hello`: a file in the plugin's folder. It must be
+  executable (`chmod +x`). It can't be a full path, or lead out of the folder, also
+  not through a link.
+- **Without a `/`,** such as `python3`: a program on `PATH`.
+
+The plugin starts in its own folder, so `["python3", "hello.py"]` finds its file. No
+shell is used.
+
+The `PATH`, like all other variables, is that of raptorpack's daemon, which Rex
+starts. It isn't the one of your shell. raptorpack adds `/opt/homebrew/bin`,
+`/usr/local/bin`, `~/.local/bin` and `~/.cargo/bin`. `plugin install` also looks on
+your shell's `PATH`. So it can accept a program, for example one from nvm, that the
+daemon doesn't find later. The tab says so then.
+
+An action has a `name` and the names of its arguments. Both may have `a-z`, `0-9`,
+`-` and `_`, and start with a letter or digit. No name may be there twice. The values
+of arguments are always text.
+
+```toml
+name = "notes"
+version = "1.2.0"
+protocol = 1
+title = "Notes"
+command = ["python3", "notes.py"]
+needs = ["repo", "actions"]
+
+[[actions]]
+name = "add"
+args = ["text", "due_date"]
+
+[[actions]]
+name = "list"
+```
+
+This version of raptorpack reads and checks actions, but doesn't call them yet.
+
+## Installing
+
+| Command | What it does |
+| --- | --- |
+| `raptorpack plugin install <folder or git URL>` | Copies the plugin, checks the copy, shows what is in it, and asks. `--yes` skips the question, and is needed without a terminal |
+| `raptorpack plugin enable <name>` | Adds its tab after the others |
+| `raptorpack plugin disable <name>` | Removes the tab and ends the plugin. Its files stay |
+| `raptorpack plugin remove <name>` | Turns it off and deletes its folder, without a question. Its data stays |
+| `raptorpack plugin list [--json]` | Shows all plugins, and why one can't be loaded |
+
+- The installed copy is in `~/.config/raptorpack/plugins/<name>/`. `.git` isn't
+  copied. A link that has a full path, or leads out of the plugin's folder or to
+  nothing, is refused.
+- A git URL has a `:`, such as `https://…` or `git@host:…`. Only the newest commit is
+  fetched, without submodules.
+- **To update,** install it again. The new copy replaces the whole folder, so never
+  save anything there. An open sidecar that runs the plugin keeps the old version
+  until you open the sidecar again.
+- The setting is the list `plugins` in `~/.config/raptorpack/config.toml`, in the
+  order of the tabs. Press `,` in the sidecar to turn plugins on and off and to move
+  them. Open sidecars follow a change within a few seconds.
+- The plugin's own data is in `~/.local/state/raptorpack/plugins/<name>/`, its
+  `data_dir`. It stays after an update and after `plugin remove`, which prints the
+  folder. `raptorpack uninstall --purge` deletes the data of all plugins, and leaves
+  the installed plugins.
+
+**While you work on a plugin,** link your folder instead of copying it. The link
+needs the plugin's name:
+
+```sh
+mkdir -p ~/.config/raptorpack/plugins
+ln -s "$PWD/hello" ~/.config/raptorpack/plugins/hello
+raptorpack plugin enable hello
+```
+
+After a change, close the sidecar and open it again.
+
+## The life of the process
+
+**One process per open sidecar.** It starts when the user first shows the plugin's
+tab in that sidecar, and runs until the sidecar closes, the plugin is turned off or
+the daemon stops. So before the first visit a tab has no badge. All processes of a
+plugin share one `data_dir`: write files there through a lock, or through a temporary
+file and a rename.
+
+**The start.** The first four messages are always `init`, `context`, `resize` and
+`visible`. Then come keys, clicks and the other messages as they happen. Until the
+first `render` the tab says `Starting Hello…`.
+
+**While the tab is hidden** the process goes on. It can still send a badge or new
+rows, but should do less. While the sidecar itself is behind another tab of Rex, no
+new `context` comes.
+
+**The end.** The plugin gets `shutdown`, and then its input ends. A program that
+reads until the end of its input needs nothing else. After 2 seconds raptorpack
+sends `TERM` to the plugin's process group, and 1 second later `KILL`. The same group
+is ended when the program ends and leaves others behind. A program that the plugin
+started in a session of its own isn't reached.
+
+**A crash** is every end that raptorpack didn't ask for, also one with exit code 0.
+
+- The tab shows the last line that the program wrote to standard error, else the exit
+  code. So write the reason last. The error stays until the next `render`.
+- The plugin starts again after 1, 2 and 4 seconds, with the same first messages. The
+  fourth crash is final.
+- When the user shows another tab and then this one again, or comes back from another
+  tab of Rex, it starts at once and the count begins anew.
+
+**Limits:**
+
+| Limit | Then |
+| --- | --- |
+| A line has at most 1 MiB (1,048,576 bytes), with its line end | A longer one from the plugin ends it, as a crash |
+| A plugin has to take each message within 10 seconds | It is ended, as a crash. Do slow work in another thread |
+| 400 MB in 10 seconds. Each message counts as 100,000 bytes more, so that is about 4,000 short messages | It is ended, as a crash |
+| A tab has at most 5,000 rows | The rest is left out |
+
+**The log** is `~/.local/state/raptorpack/raptorpack.log`. Standard error, `log`
+messages and lines that raptorpack couldn't read go there, up to 500 bytes of each
+and up to 100 a minute.
+
+## Messages
+
+Each message is one line of JSON in UTF-8 with a `type`. Send a line end after each,
+and flush your output, as many languages keep it back when it goes to a program.
+Ignore types and fields that you don't know, since later versions may add some.
+raptorpack does the same with yours. A line that isn't JSON, or has a wrong value in
+a field, is only logged.
+
+### To the plugin
+
+| Type | When |
+| --- | --- |
+| `init` | First, once |
+| `context` | At the start, and when something in it changes |
+| `resize` | At the start, and when the room for rows changes |
+| `visible` | At the start, and when the tab is shown or hidden |
+| `key` | A key was pressed in the tab |
+| `click` | A part of a row with an `id` was clicked |
+| `input` | The user answered an `ask_input` |
+| `call` | An action is called. This version never sends it |
+| `shutdown` | The plugin has to end |
+
+A `context`, `resize` or `visible` that you haven't read yet is replaced by a newer
+one.
+
+**`init`**
+
+```json
+{"type":"init","protocol":1,"theme":"claude","cols":52,"rows":40,"data_dir":"/Users/me/.local/state/raptorpack/plugins/hello"}
+```
+
+`theme` is the agent at the start, as in `context`. `cols` and `rows` are the same as
+in `resize`. `data_dir` exists already.
+
+**`context`** is about the agent that the sidecar shows.
+
+```json
+{"type":"context","agent":"claude","cwd":"/work/shop/api","repo":"/work/shop","turn_files":[{"path":"/work/shop/api/cart.go","status":"M","added":1,"removed":1,"patch":"diff --git a/api/cart.go b/api/cart.go\n--- a/api/cart.go\n+++ b/api/cart.go\n@@ -3,1 +3,1 @@\n-const limit = 10\n+const limit = 20\n"},{"path":"/work/shop/api/cart_test.go","status":"A","added":4000,"removed":0,"patch":"","cut":true}],"last_prompt_at":1797512400,"session_id":"s1","window_id":"w3"}
+```
+
+| Field | Value |
+| --- | --- |
+| `agent` | `claude`, `codex`, `agy`, `pi`, `opencode` or `cursor`. Empty without an agent |
+| `cwd` | The folder that the agent works in |
+| `repo` | The top folder of its git repository. Empty outside git |
+| `turn_files` | The files that the agent changed in its last turn, or so far in the running one. Always a list |
+| `last_prompt_at` | When the user last sent a prompt, in seconds since 1970, or 0 |
+| `session_id`, `window_id` | Rex's IDs of the session and the tab |
+
+What isn't known is empty or 0. Each of `turn_files` has:
+
+| Field | Value |
+| --- | --- |
+| `path` | The full path |
+| `status` | As in git: `A` for a new file, `M` for a changed one, `D` for a deleted one |
+| `added`, `removed` | Numbers of lines |
+| `patch` | What changed, as a unified diff that can be saved as a file |
+| `cut` | `true` when some or all of the patch is missing. Else it isn't there |
+
+A patch is cut when the turn changed a lot, when the message would be over 1 MiB, or
+when the agent didn't say what it changed. With very many files the last ones are
+missing too. `repo` has links resolved and `path` may not, so resolve both before you
+compare them.
+
+**`resize`**
+
+```json
+{"type":"resize","cols":52,"rows":39}
+```
+
+`cols` is how wide a row can be, and raptorpack cuts a longer one. `rows` is how many
+of your rows fit at once, with the pinned ones and without the footer. So the first
+`footer` brings a `resize` with one row less. An open input and a notice also change
+`rows` for a moment.
+
+**`visible`**
+
+```json
+{"type":"visible","visible":false}
+```
+
+**`key`**
+
+```json
+{"type":"key","key":"enter"}
+```
+
+**`click`** has the `id` from the row.
+
+```json
+{"type":"click","id":"file-3"}
+```
+
+**`input`** has the `id` of the `ask_input`. There is no `text` when the user
+cancelled it. An empty answer has an empty `text`.
+
+```json
+{"type":"input","id":"rename","text":"New name"}
+{"type":"input","id":"rename"}
+```
+
+**`call`** asks for an action. Answer with a `result` that has the same `id`.
+
+```json
+{"type":"call","id":"7","action":"add","args":{"text":"Buy milk"}}
+```
+
+**`shutdown`**
+
+```json
+{"type":"shutdown"}
+```
+
+### From the plugin
+
+| Type | What it does |
+| --- | --- |
+| `render` | Sets all that the tab shows |
+| `unused` | Gives a key back to raptorpack |
+| `badge` | Sets a short text beside the tab's title |
+| `open` | Shows a file or a diff in a float |
+| `ask_input` | Asks the user for a line of text |
+| `notify` | Shows a text at the bottom of the sidecar for 5 seconds |
+| `log` | Writes a line to raptorpack's log |
+| `result` | Answers a `call` |
+
+**`render`** always has the whole tab, also the rows that don't fit. raptorpack
+scrolls.
+
+```json
+{"type":"render","rows":[[{"text":"main","style":"accent bold"}],[{"text":"cart.go ","style":"reverse","id":"file-1"},{"text":"+1","style":"add reverse","id":"file-1"}],[]],"footer":[{"text":"Enter opens the diff","style":"dim"}],"pinned":1,"selected":[1,1]}
+```
+
+| Field | Value |
+| --- | --- |
+| `rows` | A list of rows. A row is a list of parts, and an empty list is an empty row |
+| `footer` | One row that stays at the bottom |
+| `pinned` | How many of the first rows stay on top while the others scroll. With too little room they scroll too |
+| `selected` | The first and the last selected row, counted from 0, with the pinned ones. raptorpack scrolls them into view, but doesn't mark them: give them a style yourself |
+
+Only `rows` is needed. A part has a `text`, and can have a `style` and an `id`.
+Control characters and escape codes are removed from texts, and a tab or a line end
+becomes a space.
+
+When the user scrolls the selected rows out of view, they stay out of view until a
+key or a click selects something else.
+
+When several `render` come within 50 ms, only the last one is drawn. The same goes
+for `badge`, `ask_input` and `notify`. Of several `open` at once, only the last one
+opens.
+
+**Styles** are names with spaces between them:
+
+| Name | Looks |
+| --- | --- |
+| `accent` | The colour of the shown agent, such as orange for Claude and blue for Codex |
+| `add` | Green |
+| `del`, `error` | Red |
+| `warn` | Yellow |
+| `bold`, `dim`, `reverse` | Can be combined with a colour |
+
+The last colour wins, and unknown names do nothing. When another agent is shown,
+raptorpack draws `accent` in its colour without a new `render`.
+
+**Clicks.** A left click on a part with an `id` sends a `click`. Any text can be an
+`id`, and several parts can have the same one. When all parts of a row have the same
+`id`, the empty rest of the row belongs to it too.
+
+**`unused`** has to follow every `key` that your plugin has no use for. Else scrolling
+and the settings key don't work in your tab.
+
+```json
+{"type":"unused","key":"pgdown"}
+```
+
+raptorpack then does what the key does on Session:
+
+| Key | What it does |
+| --- | --- |
+| `j`, `down`, `k`, `up` | Scroll by a row |
+| `space`, `pgdown`, `b`, `pgup` | Scroll by a page |
+| `g` | Goes to the top |
+| `esc` | Shows the agent of the focused pane again |
+| `,` | Opens the settings |
+
+These keys never reach a plugin: `1` to `9`, `tab`, `left` and `right`, which change
+the tab, and `ctrl+c`, which closes the sidecar.
+
+A letter or sign is the key itself, also a capital one: `a`, `A`, `?`. Others have
+names: `enter`, `esc`, `space`, `backspace`, `delete`, `up`, `down`, `home`, `end`,
+`pgup`, `pgdown`, `f1`. With modifiers they are `ctrl+a`, `alt+enter`, `shift+up`,
+`shift+tab`. Pasted text only goes into an open input.
+
+**`badge`** has at most 20 columns. An empty text removes it.
+
+```json
+{"type":"badge","text":"3"}
+```
+
+**`ask_input`** opens an input in place of the footer. `value` is the text to start
+with, and can be left out.
+
+```json
+{"type":"ask_input","id":"rename","title":"New name","value":"Old name"}
+```
+
+Until it is answered, all keys go to the input. `Enter` accepts, and `Esc` or a change
+of the tab cancels. When your tab is hidden, the input waits there. A second
+`ask_input` replaces the open one, which then gets no `input`.
+
+**`notify`** also shows while another tab of the sidecar is shown. It doesn't say which
+plugin it is from.
+
+```json
+{"type":"notify","text":"Saved the notes"}
+```
+
+**`log`**
+
+```json
+{"type":"log","text":"fetched 12 items"}
+```
+
+**`result`** has the `id` of the `call`, and any JSON as `result` or a text as `error`.
+
+```json
+{"type":"result","id":"7","result":{"added":true}}
+{"type":"result","id":"7","error":"there is no list with this name"}
+```
+
+### Opening files and diffs
+
+**`open`** shows something in a float over the tab. A second one replaces the first.
+When the user closes it, the sidecar gets the focus back.
+
+```json
+{"type":"open","kind":"file","path":"/work/shop/README.md","line":12}
+{"type":"open","kind":"diff","path":"api/cart.go","mode":"head"}
+{"type":"open","kind":"diff","path":"api/cart.go","mode":"base","base":"origin/main"}
+{"type":"open","kind":"patch","path":"/Users/me/.local/state/raptorpack/plugins/hello/patch-x1/cart.go.patch"}
+```
+
+| `kind` | Shows |
+| --- | --- |
+| `file` | The file, from `line` on when there is one. Lines count from 1 |
+| `diff` | What git says about the file, by `mode` |
+| `patch` | A patch file that your plugin wrote |
+
+| `mode` | Compares |
+| --- | --- |
+| `staged` | The index with the last commit |
+| `unstaged` | The file with the index |
+| `head` | The file with the last commit. Fails in a repository without commits |
+| `base` | The file with the commit in `base`, which can also be a branch. It can't start with `-` or have a space |
+| `untracked` | The file with nothing, so all of it is new. For files that git doesn't have yet |
+
+**Paths.** A path is a full one, or relative to `repo`, or to `cwd` outside git. A
+`file` or `diff` has to be in `repo`, in `cwd` or in your `data_dir`, and a `patch` in
+`data_dir`. Links are followed first, so a link that leads outside is refused. A
+deleted file can have a diff. When raptorpack refuses to open something, it says why at
+the bottom of the sidecar.
+
+**Patch files.** Each patch needs a file of its own, with a full path in `data_dir`.
+raptorpack deletes it when the float closes or can't open, so a file that you use
+again could be deleted too early. The float's title is the file's name without
+`.patch`. To have a nice one, give each patch its own folder:
+
+```python
+import os, tempfile
+
+def open_patch(data_dir, name, patch):
+    folder = tempfile.mkdtemp(prefix="patch-", dir=data_dir)
+    path = os.path.join(folder, name + ".patch")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(patch)
+    send(type="open", kind="patch", path=path)
+```
+
+raptorpack deletes only the file. Your plugin has to remove the empty folders, for
+example before the next patch. Leave folders that are less than a minute old, since
+the process of another sidecar may be about to use one.
+
+## A complete plugin
+
+It shows the agent and the files of its last turn. `j` and `k` select a file, and
+`Enter` or a click opens its diff.
+
+`plugin.toml`:
+
+```toml
+name = "last-turn"
+version = "1.0.0"
+protocol = 1
+title = "Last turn"
+command = ["./last-turn.py"]
+needs = ["agent", "repo"]
+```
+
+`last-turn.py`, after `chmod +x last-turn.py`:
+
+```python
+#!/usr/bin/env python3
+import json, os, sys
+
+agent, files, at = "", [], 0
+
+def send(**message):
+    print(json.dumps(message), flush=True)
+
+def draw():
+    rows = [[{"text": agent or "No agent", "style": "accent bold"}], []]
+    for f in files:
+        here = " reverse" if f is files[at] else ""
+        parts = [(f["status"] + " ", "dim"), (os.path.basename(f["path"]), ""),
+                 (f" +{f['added']}", "add"), (f" -{f['removed']}", "del")]
+        rows.append([{"text": t, "style": s + here, "id": f["path"]} for t, s in parts])
+    chosen = {"selected": [at + 2, at + 2]} if files else {}
+    send(type="render", rows=rows, pinned=2, footer=[{"text": "Enter opens", "style": "dim"}], **chosen)
+
+def open_file():
+    mode = "untracked" if files[at]["status"] == "A" else "head"
+    send(type="open", kind="diff", path=files[at]["path"], mode=mode)
+
+for line in sys.stdin:
+    message = json.loads(line)
+    kind, key = message["type"], message.get("key")
+    if kind == "context":
+        agent, files = message["agent"], message["turn_files"]
+        at = max(0, min(at, len(files) - 1))
+    elif kind == "key" and files and key in ("j", "k"):
+        at = max(0, min(at + (1 if key == "j" else -1), len(files) - 1))
+    elif kind == "key" and files and key == "enter":
+        open_file()
+    elif kind == "key":
+        send(type="unused", key=key)
+    elif kind == "click" and message["id"] in [f["path"] for f in files]:
+        at = [f["path"] for f in files].index(message["id"])
+        open_file()
+    draw()
+```
+
+The diff comes from git, so it also has changes from before the last turn, and is
+empty once the agent has committed them. To show only the turn, save the file's
+`patch` as above, unless it has `cut`.
