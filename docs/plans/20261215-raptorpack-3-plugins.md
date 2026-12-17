@@ -98,18 +98,19 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/config/config_test.go`
 - Modify: `internal/config/edit.go`
 - Modify: `internal/config/edit_test.go`
+- Modify: `internal/daemon/gather.go`
 - Modify: `internal/daemon/follow.go`
 - Modify: `internal/daemon/follow_test.go`
 
 **Depends on:** Task 3
 
-- [ ] setting `plugins`, the enabled ones in tab order; changes apply to open sidecars at once
-- [ ] `config.Set` changes a list of strings, on one line and on several, with comments around it kept
-- [ ] one process per open sidecar, started when its tab is first shown and ended with the sidecar
-- [ ] `context` from the selected agent, with every field in the design; a patch per file of the last turn, within the line's limit and with `cut`
-- [ ] keys, clicks and input go to the shown tab's plugin, and its rows and badge to that sidecar only
-- [ ] write tests: enable and disable while open, two sidecars, the agent changes, and a crash
-- [ ] run `make check` - must pass
+- [x] setting `plugins`, the enabled ones in tab order; changes apply to open sidecars at once
+- [x] `config.Set` changes a list of strings, on one line and on several, with comments around it kept
+- [x] one process per open sidecar, started when its tab is first shown and ended with the sidecar
+- [x] `context` from the selected agent, with every field in the design; a patch per file of the last turn, within the line's limit and with `cut`
+- [x] keys, clicks and input go to the shown tab's plugin, and its rows and badge to that sidecar only
+- [x] write tests: enable and disable while open, two sidecars, the agent changes, and a crash
+- [x] run `make check` - must pass
 
 ### Task 5: Tabs in the pane
 

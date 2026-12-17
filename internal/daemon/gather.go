@@ -80,9 +80,9 @@ func (s *sources) gitState(ctx context.Context, old gitState, folder string) git
 		}
 	}
 	g := gitState{folder: folder, root: folder, at: time.Now()}
-	out, err := s.git(ctx, folder)
+	out, _ := s.git(ctx, folder) // also fails without commits, after all 4 lines
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if err != nil || len(lines) != 4 {
+	if len(lines) != 4 {
 		return g
 	}
 	g.root, g.dir, g.branch = lines[0], lines[1], lines[3]

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
@@ -41,6 +42,8 @@ type follower struct {
 	send  func(event string, data json.RawMessage)
 	woken chan struct{}
 
+	plugins *pluginTabs
+
 	mu     sync.Mutex
 	pinned string // a block ID, or empty to follow the focus
 
@@ -49,6 +52,7 @@ type follower struct {
 	hidden  bool               // as the pane knows it
 	members map[string]*member // by block ID
 	shown   *member            // stays after its agent has left, until there is another one
+	shownAt time.Time          // when it was selected
 	busy    map[job]bool
 	done    chan func()
 	pollAt  time.Time
@@ -57,6 +61,16 @@ type follower struct {
 	sent    []byte
 	turn    int64 // when the running turn in sent began, or 0
 	dirty   bool
+
+	// The last turn for the plugins, which is only made again when turnKey changes.
+	turnKey   turnKey
+	turnFiles []plugin.TurnFile
+}
+
+type turnKey struct {
+	state      *transcript.State
+	seq, edits int
+	cwd, root  string
 }
 
 // member is one run of an agent in the tab.
@@ -80,25 +94,27 @@ type job struct {
 
 // newFollower is for the pane with this block ID. send gets the pane's events and
 // must not wait.
-func newFollower(m *model, from *sources, block string, send func(event string, data json.RawMessage)) *follower {
-	return &follower{
+func newFollower(m *model, from *sources, plugins *plugins, block string, send func(event string, data json.RawMessage)) *follower {
+	f := &follower{
 		model: m, from: from, block: block, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
+	f.plugins = plugins.open(block, send, f.woken)
+	return f
 }
 
 // handleSession adds the Session pane's methods.
-func handleSession(s *server, m *model, from *sources, ui *uiState) {
+func handleSession(s *server, m *model, from *sources, plugins *plugins, ui *uiState) {
 	s.handleInOrder(wire.MethodSessionFollow, func(ctx context.Context, c *client, _ json.RawMessage) (any, *wire.Error) {
 		if c.hello.Block == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "only a Rex pane can follow a session"}
 		}
 		if c.follower == nil {
-			f := newFollower(m, from, c.hello.Block, c.sendEvent)
+			f := newFollower(m, from, plugins, c.hello.Block, c.sendEvent)
 			c.follower = f
 			c.calls.Go(func() { f.run(ctx) })
 		}
-		return wire.Folds{Folded: ui.folded()}, nil
+		return wire.SessionFollowed{Folds: wire.Folds{Folded: ui.folded()}, PluginTabs: c.follower.plugins.list()}, nil
 	})
 	s.handleInOrder(wire.MethodSessionPin, func(_ context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
 		var p wire.SessionPin
@@ -136,6 +152,10 @@ func (f *follower) pin(block string) {
 // run follows until ctx ends.
 func (f *follower) run(ctx context.Context) {
 	defer f.model.watch(f.woken)()
+	defer f.plugins.shared.close(f.plugins)
+	var sending sync.WaitGroup
+	defer sending.Wait()
+	sending.Go(func() { f.plugins.run(ctx) })
 	for ctx.Err() == nil {
 		var next <-chan time.Time
 		if at := f.step(ctx); !at.IsZero() {
@@ -162,6 +182,7 @@ func (f *follower) step(ctx context.Context) time.Time {
 		f.send(wire.EventSessionHidden, data)
 	}
 	if f.hidden {
+		f.plugins.follow(ctx, false, nil)
 		return time.Time{}
 	}
 	if !now.Before(f.pollAt) {
@@ -181,7 +202,45 @@ func (f *follower) step(ctx context.Context) time.Time {
 			f.publish()
 		}
 	}
+	var known *plugin.Context
+	if f.plugins.used() {
+		if known = f.context(now); known == nil {
+			next = earlier(next, f.shownAt.Add(firstLook))
+		}
+	}
+	f.plugins.follow(ctx, true, known)
 	return next
+}
+
+// context is what the plugins get to know of the selected agent. It's nil for a
+// moment after the agent was selected, until its folder and repository are known.
+func (f *follower) context(now time.Time) *plugin.Context {
+	c := &plugin.Context{WindowID: f.tab.id}
+	m := f.shown
+	if m == nil {
+		return c
+	}
+	if known := m.looked && m.git.folder == m.folder(); !known && now.Before(f.shownAt.Add(firstLook)) {
+		return nil
+	}
+	c.Agent, c.SessionID = m.pane.Agent, m.pane.SessionID
+	c.Cwd = cmp.Or(m.git.folder, m.folder()) // the one that Repo is for
+	if m.git.dir != "" {
+		c.Repo = m.git.root
+	}
+	if m.view == nil || m.view.state == nil {
+		return c
+	}
+	state := m.view.state
+	key := turnKey{state, state.Turn.Seq, state.Turn.Edits, c.Cwd, cmp.Or(c.Repo, c.Cwd)}
+	if key != f.turnKey {
+		f.turnKey, f.turnFiles = key, turnFiles(state.Turn, key.cwd, key.root)
+	}
+	c.TurnFiles = f.turnFiles
+	if n := len(state.Runs); n > 0 {
+		c.LastPromptAt = state.Runs[n-1].At // a Turn can begin without a prompt
+	}
+	return c
 }
 
 func earlier(a, b time.Time) time.Time {
@@ -245,7 +304,7 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	}
 	f.mu.Unlock()
 	if m := members[chosen]; m != nil && m != f.shown {
-		f.shown, f.readAt, f.dirty = m, now, true
+		f.shown, f.shownAt, f.readAt, f.dirty = m, now, now, true
 		f.gather(ctx, m)
 	}
 }

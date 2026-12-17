@@ -65,7 +65,12 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	defer func() { _ = file.Close() }()
 	level := &slog.LevelVar{}
 	log := slog.New(slog.NewTextHandler(file, &slog.HandlerOptions{Level: level}))
-	current := &settings{path: p.Settings(), log: log, level: level}
+	binary, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	plugins := newPlugins(p, binary, log)
+	current := &settings{path: p.Settings(), log: log, level: level, plugins: plugins}
 	current.load()
 	ui, err := loadUI(p.UI())
 	if err != nil {
@@ -85,7 +90,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	})
 	newInbox().handle(s, m.status)
 	from := newSources(p)
-	handleSession(s, m, from, ui)
+	handleSession(s, m, from, plugins, ui)
+	handlePlugins(s)
 	sidecars, err := newSidecars(m, from, current, ui, p.Home, woken)
 	if err != nil {
 		return err
@@ -100,6 +106,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)
+			waitFor(&plugins.running, pluginsEnd)
 		}()
 		log.Info("started", "version", version, "pid", os.Getpid())
 		err = s.serve(ctx, listener)
@@ -114,11 +121,13 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 
 // settings is config.toml. Every change of ours goes through it.
 type settings struct {
-	path  string
-	log   *slog.Logger
-	level *slog.LevelVar
+	path    string
+	log     *slog.Logger
+	level   *slog.LevelVar
+	plugins *plugins // nil in some tests
 
 	mu      sync.Mutex
+	loaded  bool
 	current config.Config
 	failure string
 }
@@ -137,9 +146,12 @@ func (s *settings) load() config.Config {
 		s.log.Error("settings not used", "err", err)
 	}
 	s.failure = failure
-	if err == nil || s.current == (config.Config{}) {
-		s.current = next
+	if err == nil || !s.loaded {
+		s.current, s.loaded = next, true
 		s.level.Set(next.Log.Level.Level)
+		if s.plugins != nil {
+			s.plugins.enable(next.Plugins)
+		}
 	}
 	return s.current
 }

@@ -58,7 +58,7 @@ const (
 // The Session calls of a pane. The first two belong to the pane in Hello.Block
 // and to this connection.
 const (
-	// MethodSessionFollow gives the saved Folds. From then on EventSessionSnapshot
+	// MethodSessionFollow gives a SessionFollowed. From then on EventSessionSnapshot
 	// brings a session.Snapshot after each change, to this client only and
 	// without a subscription.
 	MethodSessionFollow  = "session_follow"
@@ -72,6 +72,31 @@ const (
 	// subscriber the new Folds, which all panes share.
 	MethodSessionFold = "session_fold"
 	EventFolds        = "folds_changed"
+)
+
+// The plugins of a sidecar. All of it belongs to this connection, which has its
+// own process of each plugin, and comes after MethodSessionFollow.
+const (
+	// MethodPluginShow takes a PluginShow: when another tab is shown, and when the
+	// shown plugin's size changes. The plugin starts with its first one. The other
+	// calls are for the plugin shown last, and do nothing while that is Session.
+	MethodPluginShow = "plugin_show"
+	// MethodPluginKey takes a PluginKey. EventPluginUnused brings back a key that
+	// the plugin has no use for, or can't get as it doesn't run.
+	MethodPluginKey   = "plugin_key"
+	MethodPluginClick = "plugin_click" // takes a PluginClick
+	MethodPluginInput = "plugin_input" // takes a PluginInput, also for a cancelled one
+
+	// These events come without a subscription. When one of a plugin would follow
+	// another of the same name at once, only the last is sent.
+
+	// EventPluginTabs brings the PluginTabs after each change. A plugin that isn't
+	// in it any more was turned off, and Session is shown instead.
+	EventPluginTabs   = "plugin_tabs"
+	EventPluginRender = "plugin_render" // a PluginRender, also of a tab behind
+	EventPluginUnused = "plugin_unused" // a PluginUnused
+	EventPluginAsk    = "plugin_ask"    // a PluginAsk
+	EventPluginNotice = "plugin_notice" // a PluginNotice
 )
 
 // Codes of an Error.
@@ -213,6 +238,78 @@ type SessionFold struct {
 // Folds are the names of the folded boxes.
 type Folds struct {
 	Folded []string `json:"folded"`
+}
+
+// SessionFollowed is how it is when a pane starts to follow. An event is never
+// older than that.
+type SessionFollowed struct {
+	Folds
+	PluginTabs
+}
+
+// PluginTabs are the plugins that are on, in the order of their tabs.
+type PluginTabs struct {
+	Plugins []PluginTab `json:"plugins"`
+}
+
+type PluginTab struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Badge string `json:"badge,omitempty"`
+	// Error is why the plugin can't be loaded, has ended, or can't be shown. It
+	// stands in for the rows, until there are new ones.
+	Error string `json:"error,omitempty"`
+	// Stopped says that the plugin only starts again when another tab has been
+	// shown and then this one.
+	Stopped bool `json:"stopped,omitempty"`
+}
+
+type PluginShow struct {
+	Plugin string `json:"plugin"` // a PluginTab's Name, or empty for Session
+	// What the tab has for rows: the columns without the last one, which stays
+	// empty, and the rows without the tab bar.
+	Cols int `json:"cols"`
+	Rows int `json:"rows"`
+}
+
+type PluginKey struct {
+	Key string `json:"key"`
+}
+
+type PluginClick struct {
+	ID string `json:"id"` // of a plugin.Span
+}
+
+type PluginInput struct {
+	ID   string  `json:"id"`             // of the PluginQuestion
+	Text *string `json:"text,omitempty"` // nil when cancelled
+}
+
+type PluginRender struct {
+	Plugin string          `json:"plugin"`
+	Render json.RawMessage `json:"render"` // a plugin.Render
+}
+
+type PluginUnused struct {
+	Plugin string   `json:"plugin"`
+	Keys   []string `json:"keys"` // in the order they were pressed
+}
+
+// PluginAsk opens a one-line input in the plugin's tab.
+type PluginAsk struct {
+	Plugin   string          `json:"plugin"`
+	Question *PluginQuestion `json:"question"` // nil closes the open one, as its plugin has ended
+}
+
+type PluginQuestion struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Value string `json:"value,omitempty"` // to start with
+}
+
+type PluginNotice struct {
+	Plugin string `json:"plugin"`
+	Text   string `json:"text"`
 }
 
 // Error is the daemon's answer to a request that failed.
