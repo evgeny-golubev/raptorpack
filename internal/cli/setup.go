@@ -32,7 +32,7 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err == nil {
 		err = setup.Setup(env, o, stdin, stdout)
 	}
-	return installCode("setup", err, stderr)
+	return exitCode("setup", err, stderr)
 }
 
 func runUninstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -50,7 +50,7 @@ func runUninstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		stop := func() error { return daemon.Stop(context.Background(), env.Paths) }
 		err = setup.Uninstall(env, o, stop, stdin, stdout)
 	}
-	return installCode("uninstall", err, stderr)
+	return exitCode("uninstall", err, stderr)
 }
 
 // parseInstall is done when the arguments are wrong, or when there is nobody to
@@ -89,7 +89,7 @@ func parseFlags(flags *flag.FlagSet, args []string) (code int, done bool) {
 	return 0, false
 }
 
-func installCode(name string, err error, stderr io.Writer) int {
+func exitCode(name string, err error, stderr io.Writer) int {
 	if err == nil {
 		return 0
 	}

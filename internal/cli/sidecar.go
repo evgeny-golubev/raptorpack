@@ -83,7 +83,7 @@ func tabFlags(flags *flag.FlagSet) (here func() (session, block string, err erro
 
 func toggleSidecar(tab wire.SidecarToggle) (string, error) {
 	var now wire.SidecarShown
-	if err := callSidecar(wire.MethodSidecarToggle, tab, &now); err != nil {
+	if err := callOrStart(wire.MethodSidecarToggle, tab, &now); err != nil {
 		return "", err
 	}
 	if now.Shown {
@@ -94,7 +94,7 @@ func toggleSidecar(tab wire.SidecarToggle) (string, error) {
 
 func autoShowSidecar(auto wire.SidecarAutoShow) (string, error) {
 	var now wire.SidecarAutoShow
-	if err := callSidecar(wire.MethodSidecarAutoShow, auto, &now); err != nil {
+	if err := callOrStart(wire.MethodSidecarAutoShow, auto, &now); err != nil {
 		return "", err
 	}
 	if now.On != nil && *now.On {
@@ -103,7 +103,7 @@ func autoShowSidecar(auto wire.SidecarAutoShow) (string, error) {
 	return "off", nil
 }
 
-func callSidecar(method string, params, result any) error {
+func callOrStart(method string, params, result any) error {
 	p, err := paths.New()
 	if err != nil {
 		return err

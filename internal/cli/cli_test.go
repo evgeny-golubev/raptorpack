@@ -7,6 +7,12 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
+func runMain(args ...string) (code int, stdout, stderr string) {
+	var out, failed strings.Builder
+	code = Main(args, strings.NewReader(""), &out, &failed)
+	return code, out.String(), failed.String()
+}
+
 func TestMainCommands(t *testing.T) {
 	testenv.Isolate(t)
 	tests := []struct {
@@ -23,13 +29,12 @@ func TestMainCommands(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var stdout, stderr strings.Builder
-			code := Main(tt.args, strings.NewReader(""), &stdout, &stderr)
+			code, stdout, stderr := runMain(tt.args...)
 			if code != tt.code {
 				t.Errorf("exit code %d, want %d", code, tt.code)
 			}
-			check(t, "stdout", stdout.String(), tt.stdout)
-			check(t, "stderr", stderr.String(), tt.stderr)
+			check(t, "stdout", stdout, tt.stdout)
+			check(t, "stderr", stderr, tt.stderr)
 		})
 	}
 }
@@ -43,15 +48,14 @@ func check(t *testing.T, name, got, want string) {
 
 func TestHelpListsEveryCommand(t *testing.T) {
 	testenv.Isolate(t)
-	var stdout, stderr strings.Builder
-	Main([]string{"help"}, strings.NewReader(""), &stdout, &stderr)
+	_, stdout, _ := runMain("help")
 	seen := map[string]bool{}
 	for _, c := range commands() {
 		if seen[c.name] {
 			t.Errorf("%s is in the table twice", c.name)
 		}
 		seen[c.name] = true
-		if !strings.Contains(stdout.String(), "  "+c.name+" ") {
+		if !strings.Contains(stdout, "  "+c.name+" ") {
 			t.Errorf("help doesn't list %s", c.name)
 		}
 	}

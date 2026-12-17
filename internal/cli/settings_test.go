@@ -17,12 +17,6 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
-func settingsRun(args ...string) (code int, stdout, stderr string) {
-	var out, failed strings.Builder
-	code = Main(args, strings.NewReader(""), &out, &failed)
-	return code, out.String(), failed.String()
-}
-
 func TestSettingsArguments(t *testing.T) {
 	testenv.Isolate(t)
 	sidecarStub(t, func() { t.Error("started") })
@@ -38,7 +32,7 @@ func TestSettingsArguments(t *testing.T) {
 			{"--nope", 2, usage},
 			{"", 1, "raptorpack " + command + ": $REX_BLOCK isn't set"},
 		} {
-			code, stdout, stderr := settingsRun(append([]string{command}, strings.Fields(c.args)...)...)
+			code, stdout, stderr := runMain(append([]string{command}, strings.Fields(c.args)...)...)
 			if code != c.code || stdout != "" {
 				t.Errorf("%s %s: %d, %q", command, c.args, code, stdout)
 			}
@@ -76,7 +70,7 @@ func TestSettingsFloat(t *testing.T) {
 
 	open := func(command string, args ...string) (tab, label, program string) {
 		t.Helper()
-		if code, stdout, stderr := settingsRun(append([]string{command}, args...)...); code != 0 || stdout+stderr != "" {
+		if code, stdout, stderr := runMain(append([]string{command}, args...)...); code != 0 || stdout+stderr != "" {
 			t.Fatalf("%s %v: %d, %q, %q", command, args, code, stdout, stderr)
 		}
 		calls := s.Calls("session.new_layer")
@@ -106,7 +100,7 @@ func TestSettingsFloat(t *testing.T) {
 	if tab, label, program := open("install-leaf"); tab == two || label != "View: Install leaf" || program != "view --install-leaf" {
 		t.Errorf("over %s, %q runs %q", tab, label, program)
 	}
-	if code, _, stderr := settingsRun("settings", "--block", "block:none"); code != 1 || stderr != "raptorpack settings: the tab wasn't found\n" {
+	if code, _, stderr := runMain("settings", "--block", "block:none"); code != 1 || stderr != "raptorpack settings: the tab wasn't found\n" {
 		t.Errorf("a pane that isn't there: %d, %q", code, stderr)
 	}
 	if *starts != 1 {

@@ -113,7 +113,7 @@ func runPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
-	return installCode("plugin", err, stderr)
+	return exitCode("plugin", err, stderr)
 }
 
 // pluginStore is where plugins are: in our own binary and in the config folder.

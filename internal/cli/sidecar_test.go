@@ -16,9 +16,7 @@ import (
 )
 
 func sidecar(args ...string) (code int, stdout, stderr string) {
-	var out, failed strings.Builder
-	code = Main(append([]string{"sidecar"}, args...), strings.NewReader(""), &out, &failed)
-	return code, out.String(), failed.String()
+	return runMain(append([]string{"sidecar"}, args...)...)
 }
 
 // sidecarStub makes the command start start instead of the binary, and counts.

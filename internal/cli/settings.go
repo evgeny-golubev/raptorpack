@@ -28,9 +28,9 @@ func openFloat(command, method string, args []string, stderr io.Writer) int {
 	}
 	session, block, err := here()
 	if err == nil {
-		err = callSidecar(method, wire.FloatOver{Session: session, Block: block}, nil)
+		err = callOrStart(method, wire.FloatOver{Session: session, Block: block}, nil)
 	}
-	return installCode(command, err, stderr)
+	return exitCode(command, err, stderr)
 }
 
 func drawSettings(ctx context.Context, o pane.Options) error {
