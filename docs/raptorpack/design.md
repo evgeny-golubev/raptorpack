@@ -430,7 +430,8 @@ Session.
   sidecars the user had closed is forgotten.
 
 **Tabs.** While a plugin is on, a tab bar shows Session, the plugins with their badges,
-the place in the rows when there are more than fit, and the `⚙`.
+the place in the rows when there are more than fit, and the `⚙`. When the shown tab has
+no room, a `…` takes the place of those before it.
 
 - `1` to `9`, `Tab`, `←` and `→` change the tab, and never reach a plugin. Every other
   key goes to the shown plugin first. What it gives back does the same as on Session.
