@@ -33,6 +33,7 @@ type plugins struct {
 	binary  string // ours, which has the built-in ones
 	log     *slog.Logger
 	running sync.WaitGroup // the processes, which can outlast their sidecar by some seconds
+	floats  *floats        // nil in some tests
 
 	mu       sync.Mutex
 	enabled  []string // in the order of their tabs
@@ -129,6 +130,17 @@ type pluginTabs struct {
 	shown   string         // a name, or empty for Session
 	active  bool           // the sidecar's tab in Rex isn't behind another one
 	context plugin.Context // the last one for the plugins
+	toOpen  []pluginOpen
+
+	opening sync.Mutex // held while a float opens, without mu
+}
+
+// pluginOpen is a wish of a plugin, with what was known when it came.
+type pluginOpen struct {
+	tab *pluginTab
+	plugin.Open
+	context plugin.Context
+	data    string // the plugin's folder
 }
 
 type pluginTab struct {
@@ -326,9 +338,42 @@ func (t *pluginTabs) received(tab *pluginTab, m plugin.Message) {
 }
 
 // open shows a file or a diff for a plugin. It holds mu, so it must not wait.
-func (t *pluginTabs) open(tab *pluginTab, _ plugin.Open) {
-	t.later(tab, wire.EventPluginNotice, wire.PluginNotice{Plugin: tab.Name, Text: "Files can't be opened yet."})
+func (t *pluginTabs) open(tab *pluginTab, o plugin.Open) {
+	t.toOpen = append(t.toOpen, pluginOpen{tab, o, t.context, t.shared.paths.PluginData(tab.Name)})
+	if len(t.toOpen) == 1 {
+		t.shared.running.Go(t.openLast)
+	}
 }
+
+// openLast skips all but the last, as each would replace the one before.
+func (t *pluginTabs) openLast() {
+	t.opening.Lock()
+	defer t.opening.Unlock()
+	t.mu.Lock()
+	all := t.toOpen
+	t.toOpen = nil
+	t.mu.Unlock()
+
+	last := len(all) - 1
+	p, err := all[last].float()
+	if err == nil {
+		p.pane = t.block
+		err = t.shared.floats.open(p)
+	}
+	for _, o := range all[:last] {
+		if p, err := o.float(); err == nil {
+			t.shared.floats.discard(p)
+		}
+	}
+	if err != nil {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		tab := all[last].tab
+		t.later(tab, wire.EventPluginNotice, wire.PluginNotice{Plugin: tab.Name, Text: ui.Clean(err.Error())})
+	}
+}
+
+func (o pluginOpen) float() (float, error) { return pluginFloat(o.Open, o.context, o.data) }
 
 func (t *pluginTabs) crashed(tab *pluginTab, text string, final bool) {
 	t.mu.Lock()

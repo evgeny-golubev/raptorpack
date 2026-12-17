@@ -1,0 +1,311 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/files"
+	"github.com/evgeny-golubev/raptorpack/internal/plugin"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
+	viewer "github.com/evgeny-golubev/raptorpack/internal/view"
+)
+
+const (
+	viewLabel  = "View: "
+	diffLabel  = "Diff: "
+	floatEvery = 2 * time.Second // for a float's end that came without an event
+)
+
+// floats opens our floats, one over a tab. Only those that ui.json lists are ever
+// closed, since 1.x uses the same labels.
+type floats struct {
+	ctx     context.Context // the daemon's, as a float can outlast its sidecar
+	model   *model
+	ui      *uiState
+	opener  *opener
+	log     *slog.Logger
+	every   time.Duration
+	running sync.WaitGroup // one for each open float
+
+	mu      sync.Mutex        // held for a whole open or look
+	patches map[string]string // the files to delete after use, by the float's block ID
+}
+
+// float is one that runs `raptorpack <args>`.
+type float struct {
+	pane   string // it goes over this one's tab, and gives it the focus back
+	label  string // starts with viewLabel or diffLabel
+	folder string
+	args   []string
+	patch  string // a file to delete after use, or empty
+}
+
+// openFloat is where a float is.
+type openFloat struct{ instance, session, block, pane string }
+
+func newFloats(ctx context.Context, m *model, ui *uiState) (*floats, error) {
+	o, err := newOpener(nil, m.log, ui)
+	if err != nil {
+		return nil, err
+	}
+	return &floats{
+		ctx: ctx, model: m, ui: ui, opener: o, log: m.log, every: floatEvery, patches: map[string]string{},
+	}, nil
+}
+
+// open replaces the float that is over the tab. It waits for Rex.
+func (f *floats) open(p float) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	defer f.deletePatch(p.patch) // does nothing once the float has it
+
+	now := f.model.status().Rex
+	if !now.Connected {
+		return errors.New("the daemon isn't connected to Rex")
+	}
+	if f.opener.rex == nil {
+		f.opener.rex = f.model.connection()
+	}
+	session, shown, err := f.find(p.pane)
+	if err != nil {
+		return err
+	}
+	tab, _ := paneIn(shown, p.pane)
+	for block, old := range f.ours(now.InstanceID) {
+		at, layer := paneIn(shown, block)
+		over := at.WindowID == tab.WindowID && layer == rex.LayerFloating
+		if old.Session != session || layer != "" && !over {
+			continue
+		}
+		if over {
+			err := f.opener.call(f.ctx, "block.close", map[string]any{"session_id": session, "block_id": block}, nil)
+			if err != nil && !gone(err) {
+				return fmt.Errorf("close %q: %w", old.Label, err)
+			}
+		}
+		f.forget(now.InstanceID, block)
+	}
+
+	block, err := f.opener.open(f.ctx, openPane{
+		instance: now.InstanceID, session: session, tab: tab.WindowID,
+		label: p.label, folder: p.folder, args: p.args,
+		focus: inFront(shown, tab), bounds: [4]float64{0.1, 0.075, 0.8, 0.85},
+	})
+	if err != nil {
+		return err
+	}
+	if p.patch != "" {
+		f.patches[block] = p.patch
+	}
+	f.running.Go(func() { f.watch(openFloat{now.InstanceID, session, block, p.pane}) })
+	return nil
+}
+
+// find asks Rex itself, since the model may be behind.
+func (f *floats) find(pane string) (session string, shown rex.View, err error) {
+	var list struct {
+		Sessions []rex.Session `json:"sessions"`
+	}
+	if err := f.opener.call(f.ctx, "session.list", nil, &list); err != nil {
+		return "", rex.View{}, err
+	}
+	for _, s := range list.Sessions {
+		var v rex.View
+		err := f.opener.call(f.ctx, "session.view", map[string]any{"session_id": s.SessionID}, &v)
+		if _, layer := paneIn(v, pane); err == nil && layer != "" {
+			return s.SessionID, v, nil
+		}
+	}
+	return "", rex.View{}, errors.New("the sidecar's tab wasn't found")
+}
+
+// paneIn gives the pane's tab and the kind of its layer, which is empty when the
+// session doesn't have the pane.
+func paneIn(v rex.View, block string) (tab rex.Window, layer string) {
+	for _, w := range v.Windows {
+		for _, l := range w.Layers {
+			if slices.ContainsFunc(l.Blocks, func(b rex.Block) bool { return b.BlockID == block }) {
+				return w, l.Kind
+			}
+		}
+	}
+	return rex.Window{}, ""
+}
+
+func inFront(v rex.View, tab rex.Window) bool {
+	return v.ActiveWindowID == "" || v.ActiveWindowID == tab.WindowID
+}
+
+// ours are the recorded floats, by block ID.
+func (f *floats) ours(instance string) map[string]uiPane {
+	panes := f.ui.panes(instance)
+	maps.DeleteFunc(panes, func(_ string, p uiPane) bool {
+		return !strings.HasPrefix(p.Label, viewLabel) && !strings.HasPrefix(p.Label, diffLabel)
+	})
+	return panes
+}
+
+func (f *floats) forget(instance, block string) {
+	if err := f.ui.removePane(instance, block); err != nil {
+		f.log.Warn("ui.json not saved", "pane", block, "err", err)
+	}
+}
+
+func (f *floats) watch(o openFloat) {
+	woken := make(chan struct{}, 1)
+	defer f.model.watch(woken)()
+	for !f.ended(o) {
+		select {
+		case <-f.ctx.Done():
+		case <-woken:
+		case <-time.After(f.every):
+		}
+	}
+}
+
+// ended tells whether the float has closed or the daemon stops, and then cleans up.
+func (f *floats) ended(o openFloat) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var shown rex.View
+	err := f.opener.call(f.ctx, "session.view", map[string]any{"session_id": o.session}, &shown)
+	stopping := f.ctx.Err() != nil
+	if _, layer := paneIn(shown, o.block); !stopping && (layer != "" || err != nil && !gone(err)) {
+		return false
+	}
+	patch := f.patches[o.block]
+	delete(f.patches, o.block)
+	f.deletePatch(patch)
+	if stopping {
+		return true // its record is for the next daemon
+	}
+	f.forget(o.instance, o.block)
+
+	tab, layer := paneIn(shown, o.pane)
+	if layer == "" || !inFront(shown, tab) {
+		return true
+	}
+	for block := range f.ours(o.instance) {
+		if at, layer := paneIn(shown, block); at.WindowID == tab.WindowID && layer == rex.LayerFloating {
+			return true // it was replaced
+		}
+	}
+	// Rex gives the focus to whichever pane it picks.
+	focus := map[string]any{"session_id": o.session, "block_id": o.pane}
+	if err := f.opener.call(f.ctx, "session.focus_block", focus, nil); err != nil {
+		f.log.Warn("focus not given back", "pane", o.pane, "err", err)
+	}
+	return true
+}
+
+// discard is for a float that isn't opened after all.
+func (f *floats) discard(p float) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deletePatch(p.patch)
+}
+
+// deletePatch leaves one that another open float has, as a plugin may use the same
+// name again.
+func (f *floats) deletePatch(path string) {
+	if path == "" || slices.Contains(slices.Collect(maps.Values(f.patches)), path) {
+		return
+	}
+	// os.Remove would also delete an empty folder.
+	if err := syscall.Unlink(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		f.log.Warn("patch not deleted", "path", path, "err", err)
+	}
+}
+
+// pluginFloat is what a plugin asked for, when it may have it. data is its own
+// folder.
+func pluginFloat(o plugin.Open, c plugin.Context, data string) (float, error) {
+	root := cmp.Or(c.Repo, c.Cwd)
+	path := o.Path
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, path)
+	}
+	folders, where := []string{c.Repo, c.Cwd, data}, "the agent's repository or folder"
+	if o.Kind == "patch" {
+		folders, where = []string{data}, "the plugin's data folder"
+	}
+	name := ui.Clean(filepath.Base(path))
+	path, err := pathInside(path, folders)
+	if err != nil {
+		return float{}, err
+	}
+	if path == "" {
+		return float{}, fmt.Errorf("%s isn't in %s", name, where)
+	}
+
+	p := float{label: diffLabel + name, folder: cmp.Or(root, data)}
+	switch o.Kind {
+	case "file":
+		p.label, p.args = viewLabel+name, []string{"view", path}
+		if o.Line > 0 {
+			p.args = append(p.args, strconv.Itoa(o.Line))
+		}
+	case "patch":
+		p.label, p.patch = diffLabel+strings.TrimSuffix(name, ".patch"), path
+		p.args, err = viewer.Diff{Mode: "patch", Path: path}.Args()
+	default:
+		p.args, err = viewer.Diff{Mode: o.Mode, Path: path, Base: o.Base}.Args()
+	}
+	return p, err
+}
+
+// pathInside gives path with the links on the way to it followed, or nothing when
+// it or the file that it links to is in none of the folders.
+func pathInside(path string, folders []string) (string, error) {
+	target, err := followLinks(path)
+	if err != nil {
+		return "", files.Briefly(path, err)
+	}
+	parent, err := followLinks(filepath.Dir(path))
+	if err != nil {
+		return "", files.Briefly(path, err)
+	}
+	path = filepath.Join(parent, filepath.Base(path))
+	for _, folder := range folders {
+		if !filepath.IsAbs(folder) {
+			continue // not known
+		}
+		if folder, err := followLinks(folder); err == nil && inside(path, folder) && inside(target, folder) {
+			return path, nil
+		}
+	}
+	return "", nil
+}
+
+func inside(path, folder string) bool {
+	relative, err := filepath.Rel(folder, path)
+	return err == nil && filepath.IsLocal(relative)
+}
+
+// followLinks also takes a path that doesn't exist, such as a deleted file's, and
+// follows the links up to its nearest folder that does.
+func followLinks(path string) (string, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+		return real, err
+	}
+	if _, found := os.Lstat(path); found == nil {
+		return "", err // a link to nothing, which can be anywhere
+	}
+	parent, err := followLinks(filepath.Dir(path))
+	return filepath.Join(parent, filepath.Base(path)), err
+}

@@ -43,10 +43,14 @@ func pluginPlay() {
 		}
 	}
 	shown := plugin.Render{Footer: plugin.Row{{Text: strconv.Itoa(os.Getpid())}}}
+	data := ""
 	for messages := plugin.NewReader(os.Stdin); ; {
 		m, err := messages.Read()
 		if err != nil || m == (plugin.Shutdown{}) {
 			return
+		}
+		if start, ok := m.(plugin.Init); ok {
+			data = start.DataDir
 		}
 		line, _ := plugin.Encode(m)
 		shown.Rows = append(shown.Rows, plugin.Row{{Text: strings.TrimSpace(string(line))}})
@@ -59,6 +63,8 @@ func pluginPlay() {
 			say(plugin.AskInput{ID: "q", Title: "Name", Value: "old"})
 		case plugin.Key{Key: "n"}:
 			say(plugin.Notify{Text: "hello"})
+		case plugin.Key{Key: "o"}:
+			say(plugin.Open{Kind: "file", Path: filepath.Join(data, "a.md"), Line: 3})
 		case plugin.Key{Key: "c"}:
 			fmt.Fprintln(os.Stderr, "it broke")
 			os.Exit(3)
@@ -538,6 +544,12 @@ func TestPluginsInTheDaemon(t *testing.T) {
 	right.gets("echo", `{"type":"input","id":"q"}`)
 	if len(right.lines("echo", "key")) != 0 || len(left.lines("echo", "click")) != 0 || right.tabs[0].Badge != "" {
 		t.Error("one sidecar got what is the other's")
+	}
+
+	uiMust(t, second.Call(ctx, wire.MethodPluginKey, wire.PluginKey{Key: "o"}, nil))
+	eventually(t, "the float", func() bool { return len(s.Calls("session.new_layer")) == 1 })
+	if label := openPayload(t, s, "session.new_layer")["layout"].(map[string]any)["block"].(map[string]any)["label"]; label != "View: a.md" {
+		t.Errorf("a float %q", label)
 	}
 
 	first.Close()

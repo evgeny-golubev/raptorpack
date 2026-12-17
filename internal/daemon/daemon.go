@@ -88,6 +88,9 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		s.publish(wire.EventStatus, nil)
 		wake(woken)
 	})
+	if plugins.floats, err = newFloats(ctx, m, ui); err != nil {
+		return err
+	}
 	newInbox().handle(s, m.status)
 	from := newSources(p)
 	handleSession(s, m, from, plugins, ui)
@@ -107,6 +110,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 			stop()
 			waitFor(&following, endTimeout)
 			waitFor(&plugins.running, pluginsEnd)
+			waitFor(&plugins.floats.running, endTimeout)
 		}()
 		log.Info("started", "version", version, "pid", os.Getpid())
 		err = s.serve(ctx, listener)

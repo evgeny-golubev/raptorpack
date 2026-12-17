@@ -157,12 +157,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4, Task 6
 
-- [ ] `open` runs `raptorpack view` or `diff` through the pane helper, in a float over the sidecar's tab, labelled `View: …` or `Diff: …`; a second one replaces the first
-- [ ] files are only opened inside the agent's repository or folder, or the plugin's own data folder, after links are resolved; a patch is deleted after use only inside `data_dir`
-- [ ] each diff mode has its fixed git arguments, as `C.diff_args`; `base` starting with `-` or holding a space is refused, and `--` comes before paths
-- [ ] when the float closes, the sidecar gets the focus back only while its tab is still the active one
-- [ ] write tests: every mode, a deleted file, a replaced float, a link that leads outside, an option as `base`, and closing after a change of tab
-- [ ] run `make check` - must pass
+- [x] `open` runs `raptorpack view` or `diff` through the pane helper, in a float over the sidecar's tab, labelled `View: …` or `Diff: …`; a second one replaces the first
+- [x] files are only opened inside the agent's repository or folder, or the plugin's own data folder, after links are resolved; a patch is deleted after use only inside `data_dir`
+- [x] each diff mode has its fixed git arguments, as `C.diff_args`; `base` starting with `-` or holding a space is refused, and `--` comes before paths
+- [x] when the float closes, the sidecar gets the focus back only while its tab is still the active one
+- [x] write tests: every mode, a deleted file, a replaced float, a link that leads outside, an option as `base`, and closing after a change of tab
+- [x] run `make check` - must pass
 
 ### Task 8: Offering leaf
 
