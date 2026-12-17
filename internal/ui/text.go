@@ -85,6 +85,15 @@ func Clip(s string, n int) string {
 	return s[:end]
 }
 
+// Wrap cleans text and breaks it into rows for n columns.
+func Wrap(text string, n int, style Style) []Row {
+	var rows []Row
+	for line := range strings.SplitSeq(ansi.Wrap(Clean(text), n, ""), "\n") {
+		rows = append(rows, Row{Text(line, style)})
+	}
+	return rows
+}
+
 func (r Row) String() string {
 	var b strings.Builder
 	for _, s := range r {

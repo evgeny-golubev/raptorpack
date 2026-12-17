@@ -320,16 +320,8 @@ func (p *pane) noticeLines() []ui.Row {
 	if notice == "" {
 		return nil
 	}
-	lines := wrap(notice, p.cols(), ui.Style{Colour: ui.Yellow})
+	lines := ui.Wrap(notice, p.cols(), ui.Style{Colour: ui.Yellow})
 	return lines[:min(len(lines), noticeRows, max(0, p.height-1))]
-}
-
-func wrap(text string, cols int, style ui.Style) []ui.Row {
-	var rows []ui.Row
-	for line := range strings.SplitSeq(ansi.Wrap(ui.Clean(text), cols, ""), "\n") {
-		rows = append(rows, ui.Row{ui.Text(line, style)})
-	}
-	return rows
 }
 
 // draw makes the picture and, when no earlier one is set, the timer for the next.

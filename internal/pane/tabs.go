@@ -291,10 +291,10 @@ func pluginRow(row plugin.Row, theme ui.Theme) ui.Row {
 }
 
 func (t *pluginTab) problem(cols int) []ui.Row {
-	rows := wrap(t.Error, cols, ui.Style{Colour: ui.Red})
+	rows := ui.Wrap(t.Error, cols, ui.Style{Colour: ui.Red})
 	if t.Stopped {
 		rows = append(rows, nil)
-		rows = append(rows, wrap("To start it again, show another tab and then this one.", cols, ui.Style{Dim: true})...)
+		rows = append(rows, ui.Wrap("To start it again, show another tab and then this one.", cols, ui.Style{Dim: true})...)
 	}
 	return rows
 }

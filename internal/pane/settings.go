@@ -208,9 +208,9 @@ func (s *settingsScreen) layout(_ *pane, cols, _ int, _ time.Time) layout {
 	s.read()
 	dim := ui.Style{Dim: true}
 	if s.err != nil {
-		rows := append(wrap(s.err.Error(), cols, ui.Style{Colour: ui.Red}), nil)
-		rows = append(rows, wrap("Nothing can be changed here until that is right. This screen looks again every second.", cols, dim)...)
-		return layout{rows: rows, bottom: wrap("Esc closes", cols, dim)}
+		rows := append(ui.Wrap(s.err.Error(), cols, ui.Style{Colour: ui.Red}), nil)
+		rows = append(rows, ui.Wrap("Nothing can be changed here until that is right. This screen looks again every second.", cols, dim)...)
+		return layout{rows: rows, bottom: ui.Wrap("Esc closes", cols, dim)}
 	}
 
 	var l layout
@@ -256,7 +256,7 @@ func (s *settingsScreen) layout(_ *pane, cols, _ int, _ time.Time) layout {
 			id := pluginPrefix + plugin.Name
 			item := []ui.Row{s.row(id, cols, ui.Row{onOff(at >= 0), ui.Text(name, ui.Style{})}, append(up, down...))}
 			if plugin.Error != "" {
-				for _, line := range wrap(plugin.Error, max(1, cols-4), ui.Style{Colour: ui.Red}) {
+				for _, line := range ui.Wrap(plugin.Error, max(1, cols-4), ui.Style{Colour: ui.Red}) {
 					item = append(item, append(ui.Row{ui.Text("    ", ui.Style{})}, line...))
 				}
 			}
@@ -265,9 +265,9 @@ func (s *settingsScreen) layout(_ *pane, cols, _ int, _ time.Time) layout {
 	})
 
 	if s.failed != "" {
-		l.bottom = wrap(s.failed, cols, ui.Style{Colour: ui.Red})
+		l.bottom = ui.Wrap(s.failed, cols, ui.Style{Colour: ui.Red})
 	}
-	l.bottom = append(l.bottom, wrap("Space on/off · ←/→ width · J/K move a plugin · Esc close", cols, dim)...)
+	l.bottom = append(l.bottom, ui.Wrap("Space on/off · ←/→ width · J/K move a plugin · Esc close", cols, dim)...)
 	return l
 }
 

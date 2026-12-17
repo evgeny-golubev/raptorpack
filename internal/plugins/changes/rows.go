@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -70,8 +68,8 @@ func (v view) draw(cols int) (plugin.Render, []item) {
 		groups = []group{{"Changed", v.merged}}
 	}
 	if v.problem != "" || len(groups) == 0 {
-		for line := range strings.SplitSeq(ansi.Wrap(ui.Clean(cmp.Or(v.problem, v.note)), cols, ""), "\n") {
-			rows = append(rows, text(line, dim).Clip(cols))
+		for _, line := range ui.Wrap(cmp.Or(v.problem, v.note), cols, dim) {
+			rows = append(rows, line.Clip(cols))
 		}
 		groups = nil
 	}
