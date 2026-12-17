@@ -10,7 +10,7 @@
 
 - Design and shared names: `docs/raptorpack/design.md`. Read it first. Files that earlier stages create are in their plans, under `docs/plans/` or `docs/plans/completed/`.
 - `rex-sidecar/tabs/changes.lua` (673 lines) and its tests in `rex-sidecar/test.lua` are the reference for Changes; `rex-sidecar/README.md` has its scopes and keys.
-- The protocol tables are in the design, under "Plugins".
+- The protocol tables are in `docs/raptorpack/plugins.md`, under "Messages".
 - Settled before the first task, from what stages 1 and 2 left:
   - **Items of setup** are changes to files, and `--yes` takes every available one. `plugin-changes` is another kind: it turns a setting on with `config.Set`, isn't in `installed.json`, and is off by default. So Task 15 also changes `item.go`, `run.go` and `internal/cli/setup.go`.
   - **`config.Set`** takes a list of strings from Task 4 on, for `plugins`. `editValueLine` finds no value with `[`, so a list on one line and on several has to be covered.
@@ -64,7 +64,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [x] the messages in the design's two tables, one JSON line each, at most 1 MB; unknown types are ignored; `open` is checked by kind and mode
+- [x] the messages in the two tables of `plugins.md`, one JSON line each, at most 1 MB; unknown types are ignored; `open` is checked by kind and mode
 - [x] rows from a plugin: known style names only, control characters removed, at most 5,000 rows
 - [x] a small Go helper for plugins written in Go: read messages, send rows
 - [x] write tests for each message, an unknown type, a line over the limit and an escape sequence in a row

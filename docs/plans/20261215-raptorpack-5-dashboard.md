@@ -124,7 +124,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Depends on:** Task 5
 
 - [ ] `raptorpack dashboard [--tab|--float] [--for <block>]`; with `--for` it opens on that pane's tab
-- [ ] labelled `Agent Dashboard`; opening it again focuses the one in `ui.json`, wherever it is, and never a 1.x one; its tab gets no sidecar
+- [ ] labelled `Agent Dashboard`; opening it again focuses the one in `ui.json`, wherever it is, and never a 1.x one; its tab gets no sidecar. After a restart of Rex Server there is none to focus: the daemon closes every pane in `ui.json` that came back as an idle shell
 - [ ] write tests: float, tab, open again from another session and for another tab, a 1.x Dashboard beside it, and a closed tab
 - [ ] run `make check` - must pass
 

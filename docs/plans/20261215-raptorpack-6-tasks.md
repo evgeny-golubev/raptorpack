@@ -216,7 +216,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Depends on:** Task 6, Task 11, Task 12
 
 - [ ] built-in plugins `tasks` and `reminders`: the same code with the settings of `rex-sidecar/tabs/google-tasks.lua` and `reminders.lua`
-- [ ] `raptorpack plugin-run tasks login` and `import-client <file>`
+- [ ] `raptorpack plugin-run tasks login` and `import-client <file>`; `plugin-run` takes only a name so far, so it has to pass its other arguments on to the built-in program
 - [ ] actions `list`, `add` and `report_done`, from `rex-sidecar/task-actions.lua`, without hidden lists; a report only waits for the user, and never completes a task
 - [ ] write tests through the protocol: first rows, sign-in needed, each action, a hidden list, and an unknown list
 - [ ] run `make check` - must pass
