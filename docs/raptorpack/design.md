@@ -400,8 +400,10 @@ Session.
 - Only panes that `ui.json` lists for the running Rex Server are closed or resized.
   Other `Sidecar: …` panes, such as those of 1.x, are left alone.
 - A restart of Rex Server brings sidecars back as plain shells with the same block
-  IDs. The daemon closes those first, and then opens new ones as usual. Which ones
-  the user had closed is forgotten.
+  IDs. The daemon closes those that are idle login shells, and opens new ones as
+  usual. It waits up to 20 seconds for Rex to bring them back and start their shells.
+  One that runs something else is in use and stays. Which ones the user had closed
+  is forgotten.
 
 **Masking.** Credentials are shown as `•••` in commands and their descriptions and
 errors, tests, searches, URLs, permission checks and the questions in OPEN. Not

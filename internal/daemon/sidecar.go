@@ -20,9 +20,10 @@ import (
 
 const (
 	sidecarLabel = "Sidecar: "
-	sidecarEvery = 2 * time.Second // for changed settings, and an agent's pane that became a float
-	sidecarTries = 2               // to open one in a tab
-	sidecarWait  = 5 * time.Second // for one whose opening got no answer
+	sidecarEvery = 2 * time.Second  // for changed settings, and an agent's pane that became a float
+	sidecarTries = 2                // to open one in a tab
+	sidecarWait  = 5 * time.Second  // for one whose opening got no answer
+	restoreWait  = 20 * time.Second // for Rex to bring the old ones back after its start
 )
 
 // sidecars opens one Session pane in each tab with an agent, and closes it with
@@ -50,7 +51,8 @@ type sidecars struct {
 	failures map[string]string // the logged ones, by the message
 
 	// Sidecars of the Rex server before, which a restart brings back as plain shells.
-	restored map[string]uiPane
+	restored   map[string]uiPane
+	restoredBy time.Time // one that isn't back by then is left alone
 }
 
 // sidecarTab is a tab as Rex has it now.
@@ -148,7 +150,7 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 	if s.instance != now.Rex.InstanceID || s.tries == nil {
 		s.instance, s.tries, s.widths = now.Rex.InstanceID, map[string]int{}, map[string]int{}
 		clear(s.lost)
-		s.restored = onlySidecars(s.ui.earlierPanes(s.instance))
+		s.restored, s.restoredBy = onlySidecars(s.ui.earlierPanes(s.instance)), time.Now().Add(restoreWait)
 	}
 	return now.Agents, onlySidecars(s.ui.panes(s.instance)), true
 }
@@ -308,10 +310,11 @@ func (s *sidecars) update(ctx context.Context) {
 // closeRestored says whether it closed any.
 func (s *sidecars) closeRestored(ctx context.Context, l sidecarLayout) (closed bool) {
 	for block, p := range s.restored {
-		if !l.sessions[p.Session] {
+		idle, known := s.restoredShell(ctx, l, block, p)
+		if !l.sessions[p.Session] || !known && time.Now().Before(s.restoredBy) {
 			continue
 		}
-		if l.labels[block] == p.Label {
+		if idle {
 			err := s.close(ctx, p.Session, block)
 			s.note("pane "+block+" not closed", err)
 			if err != nil {
@@ -322,6 +325,23 @@ func (s *sidecars) closeRestored(ctx context.Context, l sidecarLayout) (closed b
 		delete(s.restored, block)
 	}
 	return closed
+}
+
+// restoredShell tells whether the pane is back as an idle login shell. Known is
+// false while it isn't back, its shell still starts, or Rex can't tell.
+func (s *sidecars) restoredShell(ctx context.Context, l sidecarLayout, block string, p uiPane) (idle, known bool) {
+	if l.labels[block] != p.Label {
+		return false, false
+	}
+	limited, cancel := context.WithTimeout(ctx, s.opener.limit)
+	defer cancel()
+	var process rex.Process
+	_, err := s.opener.rex.Block(limited, p.Session, block, "process", nil, &process)
+	s.note("program of pane "+block+" not read", err)
+	if err != nil || process.Foreground == nil || process.Foreground.Name == "login" {
+		return false, false
+	}
+	return strings.HasPrefix(process.Foreground.Argv0, "-"), true
 }
 
 // findLost takes over the sidecars that Rex opened without our getting to know.

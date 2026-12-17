@@ -376,21 +376,78 @@ func TestSidecarOfAnEarlierRexServer(t *testing.T) {
 	}
 }
 
-func TestSidecarsRestoredWithoutAgents(t *testing.T) {
-	s, p, _, tab, a, _ := sidecarTab1(t)
+func TestSidecarWhoseSessionComesBackLater(t *testing.T) {
+	s, p, session, tab, a, _ := sidecarTab1(t)
 	s.SetProcess(a, program(7, "claude", "/src"))
 	d := startSidecars(t, s, p)
 	d.look(a)
 	old := d.own(tab)
 	d.stop()
 	s.Restart()
-	sidecarShell(s, a)
+	s.Refuse("session.view", session, rex.CodeSessionNotFound)
 	d = startSidecars(t, s, p)
-	d.look()
-	d.expectCalls("the new server", 1, 1)
-	if sidecarWindow(t, s, old).WindowID != "" {
-		t.Error("the old sidecar is still there")
+	d.look(a)
+	d.expectCalls("before the session is back", 1, 0)
+	s.Refuse("session.view", session, "")
+	d.look(a)
+	d.expectCalls("the session is back", 2, 1)
+	if got := d.own(tab); got == "" || sidecarWindow(t, s, old).WindowID != "" {
+		t.Errorf("sidecar %q, and the old one may still be there", got)
 	}
+}
+
+// restoredSidecar is a new daemon on a restarted Rex without agents, which brought
+// the sidecar of the daemon before back.
+func restoredSidecar(t *testing.T) (d *sidecarTrial, session, old string) {
+	t.Helper()
+	s, p, session, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d = startSidecars(t, s, p)
+	d.look(a)
+	old = d.own(tab)
+	d.stop()
+	s.Restart()
+	sidecarShell(s, a)
+	return startSidecars(t, s, p), session, old
+}
+
+func TestRestoredSidecarWaitsForItsShell(t *testing.T) {
+	d, _, old := restoredSidecar(t)
+	d.rex.SetProcess(old, rex.Process{})
+	d.look()
+	d.expectCalls("without a program", 1, 0)
+	d.rex.SetProcess(old, rex.Process{Foreground: &rex.Proc{PID: 1, Name: "login"}})
+	d.look()
+	d.expectCalls("at the login", 1, 0)
+	sidecarShell(d.rex, old)
+	d.rex.Refuse("process", old, rex.CodeBadRequest)
+	d.look()
+	d.expectCalls("unreadable", 1, 0)
+	d.rex.Refuse("process", old, "")
+	d.look()
+	d.expectCalls("an idle shell", 1, 1)
+}
+
+func TestRestoredSidecarInUse(t *testing.T) {
+	for _, argv0 := range []string{"vim", "bash"} {
+		d, _, old := restoredSidecar(t)
+		d.rex.SetProcess(old, program(5, argv0, "/src"))
+		d.look()
+		sidecarShell(d.rex, old)
+		d.look()
+		d.expectCalls("the user ran "+argv0, 1, 0)
+	}
+}
+
+func TestRestoredSidecarThatComesTooLate(t *testing.T) {
+	d, session, _ := restoredSidecar(t)
+	d.rex.Refuse("session.view", session, rex.CodeSessionNotFound)
+	d.look()
+	d.restoredBy = time.Now()
+	d.look()
+	d.rex.Refuse("session.view", session, "")
+	d.look()
+	d.expectCalls("after the limit", 1, 0)
 }
 
 func TestTwoDaemonsOnOneRex(t *testing.T) {
