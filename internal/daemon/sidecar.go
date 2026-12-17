@@ -48,6 +48,9 @@ type sidecars struct {
 	lost     map[string]lostSidecar
 	auto     map[string]bool   // our panes that opened without a toggle
 	failures map[string]string // the logged ones, by the message
+
+	// Sidecars of the Rex server before, which a restart brings back as plain shells.
+	restored map[string]uiPane
 }
 
 // sidecarTab is a tab as Rex has it now.
@@ -68,9 +71,14 @@ type lostSidecar struct {
 
 type sidecarLayout struct {
 	tabs     map[string]sidecarTab
-	panes    map[string]bool
-	sessions map[string]bool // those that could be read
+	labels   map[string]string // by pane
+	sessions map[string]bool   // those that could be read
 	complete bool
+}
+
+func (l sidecarLayout) has(block string) bool {
+	_, found := l.labels[block]
+	return found
 }
 
 // newSidecars gets the channel that is also woken when the model's status
@@ -140,14 +148,19 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 	if s.instance != now.Rex.InstanceID || s.tries == nil {
 		s.instance, s.tries, s.widths = now.Rex.InstanceID, map[string]int{}, map[string]int{}
 		clear(s.lost)
+		s.restored = onlySidecars(s.ui.earlierPanes(s.instance))
 	}
-	ours := map[string]uiPane{}
-	for block, p := range s.ui.panes(s.instance) {
+	return now.Agents, onlySidecars(s.ui.panes(s.instance)), true
+}
+
+func onlySidecars(panes map[string]uiPane) map[string]uiPane {
+	found := map[string]uiPane{}
+	for block, p := range panes {
 		if strings.HasPrefix(p.Label, sidecarLabel) {
-			ours[block] = p
+			found[block] = p
 		}
 	}
-	return now.Agents, ours, true
+	return found
 }
 
 // look asks Rex itself, since the model may be behind and doesn't tell splits
@@ -160,11 +173,14 @@ func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[s
 	for _, p := range ours {
 		sessions[p.Session] = true
 	}
+	for _, p := range s.restored {
+		sessions[p.Session] = true
+	}
 	for _, lost := range s.lost {
 		sessions[lost.pane.session] = true
 	}
 	l := sidecarLayout{
-		tabs: map[string]sidecarTab{}, panes: map[string]bool{}, sessions: map[string]bool{}, complete: true,
+		tabs: map[string]sidecarTab{}, labels: map[string]string{}, sessions: map[string]bool{}, complete: true,
 	}
 	for id := range sessions {
 		var view rex.View
@@ -184,7 +200,7 @@ func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[s
 			panes := 0
 			for _, layer := range w.Layers {
 				for _, b := range layer.Blocks {
-					l.panes[b.BlockID] = true
+					l.labels[b.BlockID] = b.Label
 					panes++
 					tab.stale = tab.stale || !known[b.BlockID]
 					i := slices.IndexFunc(inTab, func(a wire.AgentPane) bool { return a.BlockID == b.BlockID })
@@ -221,6 +237,9 @@ func (s *sidecars) update(ctx context.Context) {
 		return
 	}
 	l := s.look(ctx, agents, ours)
+	if s.closeRestored(ctx, l) {
+		l = s.look(ctx, agents, ours)
+	}
 	waiting := s.findLost(ctx, l, ours)
 	inUse := func(tab string) bool { return len(l.tabs[tab].agents) > 0 }
 	// The model wakes us once it has caught up.
@@ -239,7 +258,7 @@ func (s *sidecars) update(ctx context.Context) {
 		case empty(p.Tab):
 			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
 		case !inUse(p.Tab):
-		case l.panes[block]:
+		case l.has(block):
 			open[p.Tab] = append(open[p.Tab], block)
 			s.setClosed(p.Tab, false)
 		default:
@@ -284,6 +303,25 @@ func (s *sidecars) update(ctx context.Context) {
 		}
 	}
 	s.resize(ctx, l, ours, open, int(current.Width))
+}
+
+// closeRestored says whether it closed any.
+func (s *sidecars) closeRestored(ctx context.Context, l sidecarLayout) (closed bool) {
+	for block, p := range s.restored {
+		if !l.sessions[p.Session] {
+			continue
+		}
+		if l.labels[block] == p.Label {
+			err := s.close(ctx, p.Session, block)
+			s.note("pane "+block+" not closed", err)
+			if err != nil {
+				continue
+			}
+			closed = true
+		}
+		delete(s.restored, block)
+	}
+	return closed
 }
 
 // findLost takes over the sidecars that Rex opened without our getting to know.
@@ -450,7 +488,7 @@ func (s *sidecars) toggle(ctx context.Context, p wire.SidecarToggle) (bool, *wir
 	}
 
 	for block, pane := range ours {
-		if p.Started && pane.Tab == id && l.panes[block] && s.auto[block] {
+		if p.Started && pane.Tab == id && l.has(block) && s.auto[block] {
 			return true, nil
 		}
 	}
@@ -464,7 +502,7 @@ func (s *sidecars) toggle(ctx context.Context, p wire.SidecarToggle) (bool, *wir
 		if err := s.close(ctx, pane.Session, block); err != nil {
 			return false, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
 		}
-		shown = shown || l.panes[block]
+		shown = shown || l.has(block)
 	}
 	if shown {
 		s.setClosed(id, true)

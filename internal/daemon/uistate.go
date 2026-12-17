@@ -64,6 +64,16 @@ func (u *uiState) panes(instance string) map[string]uiPane {
 	return maps.Clone(u.data.Panes)
 }
 
+// earlierPanes are the ones we opened in the Rex server before this one.
+func (u *uiState) earlierPanes(instance string) map[string]uiPane {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.data.Instance == instance {
+		return nil
+	}
+	return maps.Clone(u.data.Panes)
+}
+
 func (u *uiState) addPane(instance, block string, p uiPane) error {
 	u.mu.Lock()
 	defer u.mu.Unlock()

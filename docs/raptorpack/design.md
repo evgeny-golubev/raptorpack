@@ -398,9 +398,10 @@ Session.
 - A changed `sidecar.width` resizes the open ones. Until then a width that the user
   dragged stays.
 - Only panes that `ui.json` lists for the running Rex Server are closed or resized.
-  Other `Sidecar: …` panes, such as those of 1.x, are left alone. After a restart of
-  Rex Server that list starts anew, so if Rex brings an old sidecar back, a second
-  one may open beside it. This isn't checked live yet.
+  Other `Sidecar: …` panes, such as those of 1.x, are left alone.
+- A restart of Rex Server brings sidecars back as plain shells with the same block
+  IDs. The daemon closes those first, and then opens new ones as usual. Which ones
+  the user had closed is forgotten.
 
 **Masking.** Credentials are shown as `•••` in commands and their descriptions and
 errors, tests, searches, URLs, permission checks and the questions in OPEN. Not

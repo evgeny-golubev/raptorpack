@@ -350,6 +350,8 @@ func TestSidecarOfAnEarlierRexServer(t *testing.T) {
 	d := startSidecars(t, s, p)
 	d.look(a)
 	before, old := d.instance, d.own(tab)
+	foreign := s.AddSplit(b)
+	s.LabelPane(foreign, "Sidecar: editor")
 	s.Restart()
 	eventually(t, "the new server", func() bool {
 		now := d.model.status().Rex
@@ -359,10 +361,31 @@ func TestSidecarOfAnEarlierRexServer(t *testing.T) {
 	if got := d.own(tab); got == "" || got == old {
 		t.Errorf("sidecar %q after %q", got, old)
 	}
+	if sidecarWindow(t, s, old).WindowID != "" {
+		t.Error("the old sidecar, a plain shell now, is still there")
+	}
+	d.expectCalls("the new server", 2, 1)
 	sidecarShell(s, a)
 	d.look()
-	if d.own(tab) != "" || sidecarWindow(t, s, old).WindowID == "" || sidecarWindow(t, s, b).WindowID == "" {
+	if d.own(tab) != "" || sidecarWindow(t, s, foreign).WindowID == "" || sidecarWindow(t, s, b).WindowID == "" {
 		t.Error("closed the wrong pane")
+	}
+}
+
+func TestSidecarsRestoredWithoutAgents(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.look(a)
+	old := d.own(tab)
+	d.stop()
+	s.Restart()
+	sidecarShell(s, a)
+	d = startSidecars(t, s, p)
+	d.look()
+	d.expectCalls("the new server", 1, 1)
+	if sidecarWindow(t, s, old).WindowID != "" {
+		t.Error("the old sidecar is still there")
 	}
 }
 
