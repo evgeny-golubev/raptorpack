@@ -25,6 +25,8 @@ type Snapshot struct {
 	Members  []Member `json:"members,omitempty"`
 	Selected string   `json:"selected,omitempty"` // the block ID of the member that the rest is about
 
+	Talk Talk `json:"talk"` // CHAT, and the held requests in OPEN
+
 	Agent   agent.Kind `json:"agent,omitempty"` // empty without an agent
 	Session string     `json:"session_id,omitempty"`
 	Error   string     `json:"error,omitempty"`   // why the agent's files can't be read
@@ -85,7 +87,9 @@ type Member struct {
 	Model string     `json:"model,omitempty"` // as shown
 	State string     `json:"state"`           // a rex.Pane… state
 	Title string     `json:"title,omitempty"`
-	Used  *float64   `json:"used,omitempty"` // percent of the context window
+	Used  *float64   `json:"used,omitempty"`  // percent of the context window
+	Name  string     `json:"name,omitempty"`  // in the conversation, such as claude-1
+	Asked int        `json:"asked,omitempty"` // open requests to it
 }
 
 // Turn is the running turn or the last one. With At and without MS it runs.
@@ -104,6 +108,7 @@ func (t Turn) running() bool { return t.At != 0 && t.MS == nil }
 // bytes of a text.
 const (
 	maxMembers   = 30
+	maxChat      = 30 // lines
 	maxLimits    = 10
 	maxConsults  = 300
 	maxChecks    = 400 // as many as a transcript.State keeps
@@ -112,6 +117,7 @@ const (
 	maxTools     = 3 // of a subagent
 	maxProcesses = 50
 	maxQuestions = 20
+	MaxHeld      = 10
 	maxTasks     = 100
 	maxLog       = 300 // the same
 
@@ -253,7 +259,13 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 		}
 	}
 	short(&s.Tab, &s.Error, &s.Title, &s.Model, &s.Effort, &s.Mode, &s.Branch, &s.Worktree, &s.Repo)
-	s.Members = limited(firstN(s.Members, maxMembers), func(m *Member) { short(&m.Model, &m.Title) })
+	s.Members = limited(firstN(s.Members, maxMembers), func(m *Member) { short(&m.Model, &m.Title, &m.Name) })
+	s.Talk.Error = cut(s.Talk.Error, maxQuestion)
+	s.Talk.Chat = limited(lastN(s.Talk.Chat, maxChat), func(l *ChatLine) { short(&l.From, &l.To, &l.Text) })
+	s.Talk.Held = limited(firstN(s.Talk.Held, MaxHeld), func(h *Held) {
+		short(&h.Name, &h.From)
+		h.Why = cut(h.Why, maxQuestion)
+	})
 	s.Limits = limited(firstN(s.Limits, maxLimits), func(l *transcript.Limit) { short(&l.Label) })
 	s.Consults = limited(lastN(s.Consults, maxConsults), dropConsultID)
 	s.Gate.Checks = limited(lastN(s.Gate.Checks, maxChecks), func(c *transcript.Check) { short(&c.Tool, &c.Target) })

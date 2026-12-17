@@ -26,6 +26,7 @@ func Rows(s *Snapshot, cols int, now time.Time, pane Pane) []ui.Row {
 		}
 	}
 	add(membersBox(s, v))
+	add(chatBox(s, v))
 	if s.Reading != nil {
 		add([]ui.Row{dim(fmt.Sprintf("Reading %s's session… %d%%", agentName(s), *s.Reading)).Clip(cols)})
 		return out

@@ -208,10 +208,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 5
 
-- [ ] the CHAT box of 1.x with replies under their question, and each request's state
-- [ ] names and open requests in MEMBERS; held requests also in OPEN
-- [ ] write golden tests for a thread, a council, a held request and an empty tab
-- [ ] run `make check` - must pass
+- [x] the CHAT box of 1.x with replies under their question, and each request's state
+- [x] names and open requests in MEMBERS; held requests also in OPEN
+- [x] write golden tests for a thread, a council, a held request and an empty tab
+- [x] run `make check` - must pass
 
 ### Task 9: Agent command lines
 

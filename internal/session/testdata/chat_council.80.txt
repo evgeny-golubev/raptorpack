@@ -1,0 +1,7 @@
+╭ CHAT ────────────────────────────────────────────────────────────────────────╮
+│ ● you → claude-1, codex-1, pi-1, web/agy-1  Which cache do we take?    18:01 │
+│   ↳ claude-1                                                 delivered 18:03 │
+│   ↳ unknown for codex-1  Redis, we run it already                      18:02 │
+│   ↳ pi-1                                                          away 18:03 │
+│   ↳ web/agy-1                                                  expired 18:03 │
+╰──────────────────────────────────────────────────────────────────────────────╯

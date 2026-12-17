@@ -99,7 +99,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	texts := newInbox()
 	texts.handle(s, m.status, conversation.delivered)
 	from := newSources(p)
-	handleSession(s, m, from, plugins, ui)
+	handleSession(s, m, conversation, from, plugins, ui)
 	handlePlugins(s)
 	ui.handleLeaf(s)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)

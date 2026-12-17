@@ -17,6 +17,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -26,9 +27,12 @@ const (
 	sendEvery   = 200 * time.Millisecond
 	readWorking = 200 * time.Millisecond // the transcript, while the agent works
 	readIdle    = time.Second
+	talkWait    = time.Second     // between two readings of the conversation
 	pollEvery   = 2 * time.Second // the rest
 	sourceLimit = 5 * time.Second // of one reading in the background
 	firstLook   = time.Second     // to find a new agent's session before it's shown without
+
+	talkThreads = 20 // the latest, for CHAT
 )
 
 var snapshotLimit = wire.MaxLine - 1024 // with room for the rest of its line; smaller in a test
@@ -37,6 +41,7 @@ var snapshotLimit = wire.MaxLine - 1024 // with room for the rest of its line; s
 // tab isn't shown.
 type follower struct {
 	model *model
+	talk  *talk
 	from  *sources
 	block string // the pane's
 	send  func(event string, data json.RawMessage)
@@ -62,6 +67,10 @@ type follower struct {
 	turn    int64 // when the running turn in sent began, or 0
 	dirty   bool
 
+	said   tabTalk
+	saidAt time.Time       // when it was last read
+	news   <-chan struct{} // closed once it may have changed since. Nil when it has to be read
+
 	// The last turn for the plugins, which is only made again when turnKey changes.
 	turnKey   turnKey
 	turnFiles []plugin.TurnFile
@@ -71,6 +80,13 @@ type turnKey struct {
 	state      *transcript.State
 	seq, edits int
 	cwd, root  string
+}
+
+// tabTalk is what a tab shows of its conversation.
+type tabTalk struct {
+	sessiontab.Talk
+	names map[string]string // of the agents here, by block ID
+	asked map[string]int    // their open requests
 }
 
 // member is one run of an agent in the tab.
@@ -86,7 +102,7 @@ type member struct {
 }
 
 // job is a reading in the background, of which a member has one of each kind at
-// a time.
+// a time. The conversation's has no member.
 type job struct {
 	member *member
 	what   string
@@ -94,9 +110,9 @@ type job struct {
 
 // newFollower is for the pane with this block ID. send gets the pane's events and
 // must not wait.
-func newFollower(m *model, from *sources, plugins *plugins, block string, send func(event string, data json.RawMessage)) *follower {
+func newFollower(m *model, t *talk, from *sources, plugins *plugins, block string, send func(event string, data json.RawMessage)) *follower {
 	f := &follower{
-		model: m, from: from, block: block, send: send, woken: make(chan struct{}, 1),
+		model: m, talk: t, from: from, block: block, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
 	f.plugins = plugins.open(block, send, f.woken)
@@ -104,13 +120,13 @@ func newFollower(m *model, from *sources, plugins *plugins, block string, send f
 }
 
 // handleSession adds the Session pane's methods.
-func handleSession(s *server, m *model, from *sources, plugins *plugins, ui *uiState) {
+func handleSession(s *server, m *model, t *talk, from *sources, plugins *plugins, ui *uiState) {
 	s.handleInOrder(wire.MethodSessionFollow, func(ctx context.Context, c *client, _ json.RawMessage) (any, *wire.Error) {
 		if c.hello.Block == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "only a Rex pane can follow a session"}
 		}
 		if c.follower == nil {
-			f := newFollower(m, from, plugins, c.hello.Block, c.sendEvent)
+			f := newFollower(m, t, from, plugins, c.hello.Block, c.sendEvent)
 			c.follower = f
 			c.calls.Go(func() { f.run(ctx) })
 		}
@@ -164,6 +180,8 @@ func (f *follower) run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-f.woken:
+		case <-f.news:
+			f.news = nil
 		case apply := <-f.done:
 			apply()
 		case <-next:
@@ -191,7 +209,7 @@ func (f *follower) step(ctx context.Context) time.Time {
 			f.findSession(ctx, m)
 		}
 	}
-	next := f.pollAt
+	next := earlier(f.pollAt, f.readTalk(ctx, now))
 	if m := f.shown; m != nil && m.view != nil {
 		next = earlier(next, f.read(ctx, m, now))
 	}
@@ -258,6 +276,7 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	f.tab = f.model.tab(f.block)
 	if f.tab.id != before.id {
 		f.members, f.shown = map[string]*member{}, nil
+		f.said, f.saidAt, f.news = tabTalk{}, time.Time{}, nil
 	}
 	if !f.tab.active {
 		for _, m := range f.members {
@@ -309,6 +328,84 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 		f.shown, f.shownAt, f.readAt, f.dirty = m, now, now, true
 		f.gather(ctx, m)
 	}
+}
+
+// readTalk reads the tab's conversation when it may have changed, which a change of any
+// agent's state also counts as. It returns when to call it again.
+func (f *follower) readTalk(ctx context.Context, now time.Time) time.Time {
+	j := job{what: "conversation"}
+	if f.news != nil || f.busy[j] {
+		return f.pollAt
+	}
+	if at := f.saidAt.Add(talkWait); at.After(now) {
+		return at
+	}
+	f.saidAt, f.news = now, f.talk.next()
+	tab := f.tab.id
+	f.start(ctx, j, func(limited context.Context) func() {
+		said, err := f.talk.inTab(limited, tab)
+		return func() {
+			if f.tab.id != tab {
+				return
+			}
+			if err != nil {
+				said, f.news = f.said, nil
+				said.Error = reason(err)
+			}
+			f.dirty = f.dirty || !reflect.DeepEqual(said, f.said)
+			f.said = said
+		}
+	})
+	return f.pollAt
+}
+
+// inTab reads what the tab with Rex's ID shows. It is empty while the tab isn't known yet.
+func (t *talk) inTab(ctx context.Context, id string) (tabTalk, error) {
+	said := tabTalk{names: map[string]string{}, asked: map[string]int{}}
+	if t.broken != nil {
+		said.Error = "Not available: run raptorpack who" // it prints the long reason
+		return said, nil
+	}
+	tab, err := t.threads.TabOf(ctx, id)
+	if err != nil || tab.ID == 0 {
+		return said, err
+	}
+	user := threads.Caller{Author: threads.User, Tab: tab.ID}
+	latest, err := t.threads.Latest(ctx, user, 0, talkThreads)
+	if err != nil {
+		return said, err
+	}
+	said.SetChat(latest)
+	members, err := t.threads.Members(ctx, tab.ID)
+	if err != nil {
+		return said, err
+	}
+	open, err := t.threads.OpenRequests(ctx, tab.ID)
+	if err != nil {
+		return said, err
+	}
+	for _, m := range members {
+		if m.State != threads.Here {
+			continue
+		}
+		said.names[m.Block] = m.Name
+		for _, r := range open {
+			if r.Member == m.ID {
+				said.asked[m.Block]++
+			}
+		}
+	}
+	for _, r := range open {
+		if r.State != threads.Held || len(said.Held) == sessiontab.MaxHeld {
+			continue
+		}
+		about, err := t.threads.ReadRequest(ctx, user, r.ID)
+		if err != nil {
+			return said, err
+		}
+		said.Held = append(said.Held, sessiontab.NewHeld(r, about.Posts))
+	}
+	return said, nil
 }
 
 // helperPane tells the panes that never count as an agent's, whatever runs there.
@@ -391,13 +488,17 @@ func (m *member) problem() string {
 			what, err = "subagents: ", v.agentsErr
 		}
 	}
-	switch {
-	case err == nil:
+	if err == nil {
 		return ""
-	case errors.Is(err, context.DeadlineExceeded):
-		return what + "that took too long"
 	}
-	return what + err.Error()
+	return what + reason(err)
+}
+
+func reason(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "that took too long"
+	}
+	return err.Error()
 }
 
 func (m *member) folder() string {
@@ -557,9 +658,12 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	}
 	for _, p := range f.tab.agents {
 		if m := f.members[p.BlockID]; m != nil {
-			s.Members = append(s.Members, m.snapshot())
+			shown := m.snapshot()
+			shown.Name, shown.Asked = f.said.names[p.BlockID], f.said.asked[p.BlockID]
+			s.Members = append(s.Members, shown)
 		}
 	}
+	s.Talk = f.said.Talk
 	m := f.shown
 	if m == nil {
 		return s

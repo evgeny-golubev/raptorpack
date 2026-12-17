@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -44,7 +45,7 @@ func memberRow(m Member, selected bool, n int) ui.Row {
 	if selected {
 		mark = bold("▸ ")
 	}
-	var model, used ui.Row
+	var model, asked, used ui.Row
 	if m.Model != "" {
 		model = dim(" · " + m.Model)
 	}
@@ -56,15 +57,23 @@ func memberRow(m Member, selected bool, n int) ui.Row {
 	case working:
 		shown = coloured(state, accent)
 	}
+	if m.Asked > 0 {
+		asked = coloured(fmt.Sprintf("?%d", m.Asked), ui.Yellow)
+	}
 	if m.Used != nil {
 		used = coloured(percent(*m.Used), ui.LevelColour(*m.Used))
 	}
 
-	row := slices.Concat(mark, coloured("● ", accent), bold(m.Agent.Name()), model, plain("  "), shown)
-	room := n - used.Width() - 1
+	right := join(plain(" "), []ui.Row{asked, used})
+	room := n - right.Width() - 1
+	name := slices.Concat(mark, coloured("● ", accent), bold(cmp.Or(m.Name, m.Agent.Name())))
+	row := slices.Concat(name, model, plain("  "), shown)
+	if row.Width() > room { // the state matters more than the model
+		row = slices.Concat(name, plain("  "), shown)
+	}
 	title := strings.TrimSpace(ui.Clean(m.Title))
 	if left := room - row.Width(); title != "" && left > 4 {
 		row = slices.Concat(row, plain("  "), plain(title).Clip(left-2))
 	}
-	return slices.Concat(row.Pad(room), plain(" "), used)
+	return slices.Concat(row.Pad(room), plain(" "), right)
 }

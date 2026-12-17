@@ -22,6 +22,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -78,6 +79,7 @@ type followTrial struct {
 	folder  string
 	adapter *followAdapter
 	model   *model
+	talk    *talk
 	from    *sources
 	plugins *plugins
 	events  chan wire.Event // those about plugins
@@ -101,6 +103,9 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 		adapter: &followAdapter{sessions: map[int]agent.Session{}, errs: map[int]error{}, slow: map[int]bool{}},
 		plugins: newPlugins(paths.Paths{}, "", m.log), events: make(chan wire.Event, 1000),
 	}
+	trial.talk = newTalk(context.Background(), filepath.Join(t.TempDir(), "raptorpack.db"), m, nil, "")
+	uiMust(t, trial.talk.broken)
+	t.Cleanup(trial.talk.close)
 	trial.from = &sources{
 		adapters: map[agent.Kind]agent.Adapter{agent.Claude: trial.adapter, agent.Codex: trial.adapter},
 		git:      func(context.Context, string) (string, error) { return "", errors.New("no repository") },
@@ -117,7 +122,7 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 func (f *followTrial) follow(block string) *follower {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan struct{})
-	follower := newFollower(f.model, f.from, f.plugins, block, func(event string, data json.RawMessage) {
+	follower := newFollower(f.model, f.talk, f.from, f.plugins, block, func(event string, data json.RawMessage) {
 		if strings.HasPrefix(event, "plugin_") {
 			f.events <- wire.Event{Name: event, Data: data}
 			return
@@ -691,5 +696,200 @@ func TestFollowThroughRex(t *testing.T) {
 	eventually(t, "the tab is behind", func() bool { return !m.tab(side).active })
 	if tab := m.tab("unknown"); tab.id != "" || tab.active {
 		t.Errorf("an unknown pane has tab %+v", tab)
+	}
+}
+
+// followTalk puts the tab "work" with claude-1 and codex-1 into the database, and gives
+// its ID there.
+func (f *followTrial) followTalk() int64 {
+	f.t.Helper()
+	seen := threads.Seen{Connected: true, Instance: "i", Tabs: []threads.SeenTab{{ID: "t", Label: "work", Panes: []threads.SeenPane{
+		{ID: "a", Agent: "claude", PID: 1, Started: 1}, {ID: "b", Agent: "codex", PID: 2, Started: 1},
+	}}}}
+	uiMust(f.t, f.talk.threads.Sync(f.t.Context(), seen, time.Now()))
+	f.talk.tell()
+	tab, err := f.talk.threads.TabOf(f.t.Context(), "t")
+	uiMust(f.t, err)
+	return tab.ID
+}
+
+// chat has one part for each line of CHAT.
+func (s followSent) chat() string {
+	var all []string
+	for _, l := range s.Talk.Chat {
+		all = append(all, strings.Join(strings.Fields(fmt.Sprint(l.From, " ", l.State, " ", l.Text)), " "))
+	}
+	return strings.Join(all, " | ")
+}
+
+func TestFollowConversation(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "task a")
+		f.session(2, "task b")
+		a, b := followAgent("a", 1), followAgent("b", 2)
+		b.Agent = "codex"
+		f.tab(true, "a", a, b)
+		f.follow("side")
+		followWait(5 * time.Second)
+		if got := f.last(); got.Talk.Chat != nil || got.Members[0].Name != "" || len(got.Members) != 2 {
+			t.Errorf("a tab that isn't in the database yet: %+v", got.Snapshot)
+		}
+
+		tabID := f.followTalk()
+		user := threads.Caller{Author: threads.User, Tab: tabID}
+		ctx, now := t.Context(), time.Now()
+		followWait(sendEvery)
+		if got := f.last().Members; got[0].Name != "claude-1" || got[1].Name != "codex-1" {
+			t.Errorf("the names are %+v", got)
+		}
+
+		followWait(5 * time.Second)
+		asked, err := f.talk.threads.Ask(ctx, user, 0, []string{"codex-1", "claude-1"}, "why?", now)
+		uiMust(t, err)
+		f.talk.tell()
+		followWait(sendEvery)
+		if got := f.last(); got.chat() != "you why? | codex-1 pending | claude-1 pending" || got.Members[1].Asked != 1 {
+			t.Errorf("after the ask: %s, %+v", got.chat(), got.Members)
+		}
+
+		// The next reading comes only a second after the last one.
+		_, err = f.talk.threads.Answer(ctx, user, asked.Requests[1].ID, strings.Repeat("x ", 99_999), now)
+		uiMust(t, err)
+		_, err = f.talk.threads.Hold(ctx, user, asked.Requests[0].ID, "may I\nTOKEN=abc", now)
+		uiMust(t, err)
+		f.talk.tell()
+		followWait(sendEvery)
+		if got := f.last(); len(got.Talk.Held) != 0 {
+			t.Errorf("read again after %v", sendEvery)
+		}
+		followWait(talkWait)
+		got := f.last()
+		if want := (sessiontab.Held{Request: asked.Requests[0].ID, Name: "codex-1", From: "you", Why: "may I TOKEN=•••"}); len(got.Talk.Held) != 1 || got.Talk.Held[0] != want {
+			t.Errorf("held is %+v, want %+v", got.Talk.Held, want)
+		}
+		if got.Members[0].Asked != 0 || got.Members[1].Asked != 1 || len(got.chat()) > 1000 {
+			t.Errorf("after an answer: %+v and %d bytes of chat", got.Members, len(got.chat()))
+		}
+
+		sent := len(f.all())
+		for range 100 {
+			f.talk.tell()
+			followWait(100 * time.Millisecond)
+		}
+		if n := len(f.all()) - sent; n != 0 {
+			t.Errorf("%d snapshots without a change", n)
+		}
+
+		f.tab(false, "a", a, b)
+		synctest.Wait()
+		_, err = f.talk.threads.Say(ctx, user, 0, "later", now)
+		uiMust(t, err)
+		f.talk.tell()
+		followWait(time.Minute)
+		if n := len(f.all()) - sent; n != 0 {
+			t.Errorf("%d snapshots while hidden", n)
+		}
+		f.tab(true, "a", a, b)
+		followWait(sendEvery)
+		if got := f.last().chat(); !strings.HasSuffix(got, " | you later") {
+			t.Errorf("shown again: %s", got)
+		}
+
+		f.model.setTabs(map[string]tab{"side": {id: "t2", label: "play", active: true, focused: "a", agents: []wire.AgentPane{a}}})
+		followWait(talkWait)
+		if got := f.last(); got.chat() != "" || got.Talk.Held != nil || got.Members[0].Name != "" {
+			t.Errorf("in another tab: %+v", got.Talk)
+		}
+	})
+}
+
+func TestFollowHeldInAnotherTabsThread(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		ctx, now := t.Context(), time.Now()
+		seen := threads.Seen{Connected: true, Instance: "i", Tabs: []threads.SeenTab{
+			{ID: "t", Label: "work", Panes: []threads.SeenPane{{ID: "a", Agent: "claude", PID: 1, Started: 1}}},
+			{ID: "t2", Label: "web", Panes: []threads.SeenPane{{ID: "b", Agent: "codex", PID: 2, Started: 1}}},
+		}}
+		uiMust(t, f.talk.threads.Sync(ctx, seen, now))
+		codex, err := f.talk.threads.MemberIn(ctx, "b")
+		uiMust(t, err)
+		asked, err := f.talk.threads.Ask(ctx, threads.Caller{Author: threads.Agent, Member: codex.ID, Tab: codex.Tab}, 0, []string{"work/claude-1"}, "why?", now)
+		uiMust(t, err)
+		_, err = f.talk.threads.Hold(ctx, threads.Caller{Author: threads.Unknown}, asked.Requests[0].ID, "may I", now)
+		uiMust(t, err)
+		f.talk.tell()
+		followWait(2 * talkWait)
+		got := f.last()
+		if want := (sessiontab.Held{Request: asked.Requests[0].ID, Name: "claude-1", From: "web/codex-1", Why: "may I"}); len(got.Talk.Held) != 1 || got.Talk.Held[0] != want {
+			t.Errorf("held is %+v, want %+v", got.Talk.Held, want)
+		}
+		if got.Members[0].Asked != 1 || got.Talk.Chat != nil {
+			t.Errorf("got %+v and %+v", got.Members, got.Talk.Chat)
+		}
+	})
+}
+
+func TestFollowWithoutTheDatabase(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "task a")
+		f.followTalk()
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(time.Second)
+		f.talk.close()
+		f.talk.tell()
+		followWait(2 * talkWait)
+		f.expect("after a failed reading", "a", "› task a")
+		if got := f.last(); got.Talk.Error == "" || got.Members[0].Name != "claude-1" {
+			t.Errorf("a failed reading shows %q and %+v", got.Talk.Error, got.Members)
+		}
+		sent := len(f.all())
+		followWait(time.Minute)
+		if n := len(f.all()) - sent; n != 0 {
+			t.Errorf("%d snapshots for the same failure", n)
+		}
+		f.stop()
+
+		f.talk = newTalk(t.Context(), filepath.Join(f.folder, "missing", "raptorpack.db"), f.model, nil, "")
+		f.follow("side")
+		followWait(time.Second)
+		f.expect("without a database", "a", "› task a")
+		if got := f.last().Talk.Error; got != "Not available: run raptorpack who" {
+			t.Errorf("without a database it shows %q", got)
+		}
+	})
+}
+
+// The whole way from a command to the pane.
+func TestFollowConversationInTheDaemon(t *testing.T) {
+	p := isolate(t)
+	fake := rextest.New(t)
+	_, shell := fake.AddTab(fake.AddSession("work"), "api")
+	claude := fake.AddSplit(shell)
+	fake.SetProcess(claude, program(os.Getpid(), "claude", "/src"))
+	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
+	start(t, p, "1", false)
+
+	pane := hook(t, p.Socket(), shell)
+	uiMust(t, pane.Call(testContext(t), wire.MethodSessionFollow, nil, nil))
+	eventually(t, "the ask", func() bool {
+		return hook(t, p.Socket(), shell).Call(testContext(t), wire.MethodTalkAsk, wire.TalkAsk{Agents: "claude-1", Text: "why?"}, nil) == nil
+	})
+	late := time.After(10 * time.Second)
+	for {
+		select {
+		case e := <-pane.Events():
+			var got followSent
+			if e.Name == wire.EventSessionSnapshot {
+				uiMust(t, json.Unmarshal(e.Data, &got.Snapshot))
+			}
+			if strings.HasPrefix(got.chat(), "unknown why? | claude-1 ") {
+				return
+			}
+		case <-late:
+			t.Fatal("the pane doesn't get the conversation")
+		}
 	}
 }

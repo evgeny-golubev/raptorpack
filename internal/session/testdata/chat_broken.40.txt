@@ -1,0 +1,9 @@
+╭ CHAT ────────────────────────────────╮
+│ ✗ no database: a long reason a long  │
+│   reason a long reason a long reas … │
+│ ● claude-1 → codex-1  Is the p 18:01 │
+│   ↳ codex-1  Yes, I ran it wit 18:02 │
+│ ● claude-1 → codex-1  And afte 18:01 │
+│   ↳ codex-1          delivered 18:03 │
+│   ↳ claude-1  I go on with the 18:04 │
+╰──────────────────────────────────────╯
