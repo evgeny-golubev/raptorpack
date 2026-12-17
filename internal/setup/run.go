@@ -284,7 +284,10 @@ var transcriptCopy = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.jsonl
 // with other things in it. A link may lead to anything, so it is refused.
 func findOwnFiles(p paths.Paths) (ownFiles, error) {
 	replaced := []string{p.Settings(), p.Installed(), p.UI()}
-	known := []string{p.Socket(), p.Lock(), p.Log(), p.Log() + ".old"}
+	known := []string{
+		p.Socket(), p.Lock(), p.Log(), p.Log() + ".old",
+		p.Database(), p.Database() + "-wal", p.Database() + "-shm",
+	}
 	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
 	pluginData := p.PluginData("")
 	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData}, copies...)

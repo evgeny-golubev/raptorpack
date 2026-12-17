@@ -61,12 +61,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] open `raptorpack.db` (WAL, 0600), with numbered schema steps in one transaction each; a newer schema than the program's is refused with a clear message
-- [ ] tables: tabs, members, threads, posts, requests, thread guests, wake-ups, hub runs
-- [ ] closed threads and ended tabs are deleted after 30 days
-- [ ] `uninstall --purge` also deletes the database with its `-wal` and `-shm` files
-- [ ] write tests for a new file, an upgrade, a newer schema, a full disk error, the cleaning and the purge
-- [ ] run `make check` - must pass
+- [x] open `raptorpack.db` (WAL, 0600), with numbered schema steps in one transaction each; a newer schema than the program's is refused with a clear message
+- [x] tables: tabs, members, threads, posts, requests, thread guests, wake-ups, hub runs
+- [x] closed threads and ended tabs are deleted after 30 days
+- [x] `uninstall --purge` also deletes the database with its `-wal` and `-shm` files
+- [x] write tests for a new file, an upgrade, a newer schema, a full disk error, the cleaning and the purge
+- [x] run `make check` - must pass
 
 ### Task 2: Tabs and names
 
