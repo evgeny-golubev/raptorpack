@@ -97,6 +97,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	from := newSources(p)
 	hubs := newHubs(ctx, conversation, p, from.adapters)
 	hubs.handle(s)
+	hubs.handleJump(s)
 	plugins.floats = newFloats(ctx, m, binary, ui)
 	plugins.floats.handle(s, p.Home)
 	conversation.floats, conversation.answerFile, conversation.files = plugins.floats, p.HubAnswer, from.adapters

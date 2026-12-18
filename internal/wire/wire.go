@@ -85,7 +85,16 @@ const (
 const (
 	MethodDashboardFollow  = "dashboard_follow"
 	EventDashboardSnapshot = "dashboard_snapshot"
+	// MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
+	// back its minimized float, gives it the focus, and has each Rex.app show its session
+	// and tab. It fails with CodeFailed when Rex has no such agent, and with CodeNoAgent
+	// without a connection to Rex.
+	MethodDashboardJump = "dashboard_jump"
 )
+
+type DashboardJump struct {
+	Block string `json:"block_id"`
+}
 
 // The plugins of a sidecar. All of it belongs to this connection, which has its
 // own process of each plugin, and comes after MethodSessionFollow.

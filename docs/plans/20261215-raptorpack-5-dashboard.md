@@ -67,9 +67,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] as `D.jump`: bring back a minimized float, focus the pane, and have each Rex.app select its session and tab through `client.perform`
-- [ ] write tests: the same tab, another session, a minimized float, a pane that's gone, and no Rex.app connected
-- [ ] run `make check` - must pass
+- [x] as `D.jump`: bring back a minimized float, focus the pane, and have each Rex.app select its session and tab through `client.perform`
+- [x] write tests: the same tab, another session, a minimized float, a pane that's gone, and no Rex.app connected
+- [x] run `make check` - must pass
 
 ### Task 3: Cards and spaces
 
