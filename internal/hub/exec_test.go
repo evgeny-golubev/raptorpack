@@ -312,6 +312,17 @@ func TestExecLimitOfStubbornAgent(t *testing.T) {
 	r.reported(r.shown(), "working", "error")
 }
 
+// What the agent left running ends with a run that ran out of time, also when it ignores
+// the signal and has no output open.
+func TestExecLimitOfStubbornLeftover(t *testing.T) {
+	r := newExecRun(t, Oneshot, `(trap '' TERM; while :; do /bin/sleep 0.1; done) >/dev/null 2>&1 & echo $! > child; wait`)
+	r.Limit = time.Second
+	r.start()
+	_ = r.cmd.Wait() // killed with its group
+	r.recorded("timeout", 124)
+	r.gone(r.waitFor("child"))
+}
+
 func TestExecNoLimitForInteractive(t *testing.T) {
 	r := newExecRun(t, Interactive, `/bin/sleep 1.5`)
 	r.Limit = time.Second

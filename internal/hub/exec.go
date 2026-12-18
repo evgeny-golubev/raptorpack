@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
@@ -150,6 +152,10 @@ func (e Exec) Run(stdin, stdout, stderr *os.File) int {
 			open--
 		case <-settled:
 			if stopped {
+				if othersInGroup() {
+					// They ignored the signal, and the SIGKILL of stop ends them and us.
+					time.Sleep(endGrace)
+				}
 				return code
 			}
 			if code == 0 && saveErr != nil {
@@ -322,6 +328,15 @@ func startCode(err error) int {
 		return ExitNotFound
 	}
 	return 1
+}
+
+// othersInGroup tells whether a process other than us is left in our process group.
+func othersInGroup() bool {
+	const zombie = 5 // SZOMB of macOS, an ended process that waits for its parent
+	group, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", syscall.Getpgrp())
+	return err != nil || slices.ContainsFunc(group, func(p unix.KinfoProc) bool {
+		return int(p.Proc.P_pid) != os.Getpid() && p.Proc.P_stat != zombie
+	})
 }
 
 func exitCode(state *os.ProcessState) int {
