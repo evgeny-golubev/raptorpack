@@ -412,6 +412,9 @@ func TestRefresh(t *testing.T) {
 // changes nothing.
 func TestRefreshLock(t *testing.T) {
 	h := refreshHome(t)
+	was := handedLock
+	handedLock = -1 // the lock below may get descriptor 3
+	t.Cleanup(func() { handedLock = was })
 	lock, err := takeLock(h.Paths)
 	if err != nil {
 		t.Fatal(err)
@@ -427,9 +430,7 @@ func TestRefreshLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	was := handedLock
 	handedLock = fd
-	t.Cleanup(func() { handedLock = was })
 	out, _, err = h.refreshWith("", true, func() (bool, error) {
 		if other, err := takeLock(h.Paths); err == nil {
 			_ = other.Close()

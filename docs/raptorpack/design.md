@@ -1336,8 +1336,10 @@ only reads 1.x's files: `settings.json`, `tasks_state.json` and
 `~/.config/rex/state/rex-flow`. A plain `setup` finds 1.x too, lists what it would
 copy, and asks, and after a yes it reads 1.x again, so what 1.x wrote meanwhile is
 copied too; with `--yes` it lists them and names `setup --import`, and with
-`--only` it says nothing. `--dry-run` lists the parts and copies nothing. The import comes
-before the items are installed.
+`--only` it says nothing. When nothing is left to copy, a plain `setup` says
+nothing either, since what is left out stays so as long as 1.x's files don't
+change, and `setup --import` names it. `--dry-run` lists the parts and copies
+nothing. The import comes before the items are installed.
 
 - Each part is copied in one step, and looks again at what raptorpack has, so a
   part copied before changes nothing. After a failure the message names what was
@@ -1446,8 +1448,9 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
   off again, it also gives a current Rex plugin the 1.x actions. It never chooses a
   `plugin-…` item. The note of `hooks-codex` says that Codex needs trust again. When
   this fails, the message says to run `update` again.
-- It replaces a daemon of another version, also when the refresh failed: it stops
-  that one and starts its own. A daemon of its own version stays. Whether one ran
+- It replaces a daemon of another version, also when the refresh failed, but not
+  when another `setup`, `update` or `uninstall` holds the lock: it stops that one
+  and starts its own. A daemon of its own version stays. Whether one ran
   is told by the daemon's lock, so one that is starting and doesn't listen yet is
   replaced too. Hub agents keep running. Open sidecars, Dashboards and settings
   name both versions and have to be opened again.
