@@ -25,6 +25,7 @@ func TestWrap(t *testing.T) {
 		{"a long word", "abcdefghij", 6, 0, "> abcd|  efgh|  ij"},
 		{"a long word between others", "a bcdefgh i", 6, 0, "> a|  bcde|  fgh|  i"},
 		{"paragraphs", "a\n\nb", 9, 0, "> a|  b"},
+		{"no-break spaces", "a b\u00a0c", 6, 0, "> a|  b\u00a0c"},
 		{"max rows", "a\nb\nc", 9, 2, "> a|  b …"},
 		{"max rows on a full row", "abcdef ghijkl mnopqr", 8, 2, "> abcdef|  ghij …"},
 		{"wide characters", "日本語", 6, 0, "> 日本|  語"},

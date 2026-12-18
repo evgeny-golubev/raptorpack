@@ -67,7 +67,7 @@ func chatLines(thread threads.Thread) []ChatLine {
 		line := ChatLine{Post: p.ID, Reply: i > 0 && p.Kind != threads.KindAsk, From: speaker(p.From), At: p.At, Text: p.Text}
 		var asked []string
 		for _, r := range p.Requests {
-			asked = append(asked, r.Name)
+			asked = append(asked, ChatName(r.Name))
 		}
 		line.To, line.Asked = strings.Join(asked, ", "), len(asked)
 		lines = append(lines, line)

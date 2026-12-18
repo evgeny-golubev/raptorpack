@@ -191,6 +191,25 @@ func TestChatTexts(t *testing.T) {
 	contains(t, text, "No posts yet.", false)
 }
 
+// Only the user's lines say "you": a row with a name of a tab called "you" and
+// blanks shows more of the name, or ends in "…".
+func TestChatCutRows(t *testing.T) {
+	for _, blank := range []string{" ", "⠀", "　"} {
+		name := "you" + strings.Repeat(blank, 40) + "/codex-1"
+		ask := wireAsk(1, wireAgent("claude-1"), "hi", "x delivered")
+		ask.Requests[0].To = name
+		c := chatOf([]wire.TalkPost{ask, wireSay(2, wireAgent(name), "hi again")})
+		contains(t, chatText(c, Snapshot{}, 80, 20), "claude-1 → you /codex-1", blank != "⠀")
+		for _, cols := range []int{30, 40, 80} {
+			for line := range strings.SplitSeq(chatText(c, Snapshot{}, cols, 20), "\n") {
+				if strings.Contains(line, "you") && !strings.Contains(line, "/codex-1") && !strings.Contains(line, "…") {
+					t.Errorf("%q at %d columns: %q", blank, cols, line)
+				}
+			}
+		}
+	}
+}
+
 func TestChatNarrow(t *testing.T) {
 	for _, height := range []int{12, 30} {
 		rows := Details(chatOf(threadPosts(), councilPosts()), runsSnapshot(), 30, height, chatNow)

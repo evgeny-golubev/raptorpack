@@ -1,5 +1,5 @@
 ╭ CHAT ────────────────────────────────╮
-│ 18:01 you → claude-1, codex-1, pi-1, │
+│ 18:01 you → claude-1, codex-1, pi-1… │
 │     A long post that goes on and on. │
 │     A long post that goes on and on. │
 │     A long post that goes on and on. │

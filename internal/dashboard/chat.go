@@ -134,8 +134,15 @@ func chatHead(l session.ChatLine, zone *time.Location, n int) ui.Row {
 		left = slices.Concat(cardText(at+" ", cardDim), from, cardText(" → "+cmp.Or(l.To, "all"), cardDim))
 	}
 	var right ui.Row
+	room := n
 	if l.State != "" {
 		right = cardText(string(l.State), session.StateStyle(l.State))
+		if n-right.Width() >= 8 { // as in cardSpread
+			room = n - right.Width() - 2
+		}
+	}
+	if left.Width() > room { // a cut name, such as "you" and blanks, must not pass for the user's
+		left = slices.Concat(left.Clip(room-1), cardText("…", cardDim))
 	}
 	return cardSpread(left, right, n)
 }

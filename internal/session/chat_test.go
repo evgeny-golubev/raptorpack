@@ -224,8 +224,10 @@ func TestChatNameOfAnotherTab(t *testing.T) {
 			chatSay(2, chatAgent(name), "hi again"),
 			chatAsk(3, chatAgent("claude-1"), "?", threads.Request{Name: name, State: threads.Delivered}),
 		})
-		for _, cols := range []int{40, 60, 100} {
-			for _, row := range chatBox(&s, view{cols: cols, now: testNow, Pane: Pane{Rows: 40}}) {
+		s.Talk.Held = []Held{{Request: 30, Name: name, From: name, Why: "may I"}}
+		for cols := 20; cols <= 100; cols++ {
+			v := view{cols: cols, now: testNow, Pane: Pane{Rows: 40}}
+			for _, row := range chatAndOpen(&s, v) {
 				if text := ui.Plain([]ui.Row{row}); strings.Contains(text, "you") && !strings.Contains(text, "/codex-1") && !strings.Contains(text, "…") {
 					t.Errorf("%q at %d columns: %q", blank, cols, text)
 				}

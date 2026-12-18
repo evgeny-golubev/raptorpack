@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -27,8 +28,16 @@ func openBox(s *Snapshot, v view) []ui.Row {
 		for _, question := range s.Questions {
 			out = append(out, item(coloured("?", ui.Yellow), question)...)
 		}
+		// A name stays on one row, so that a row can't end in "you" from "you /codex-1".
+		name := func(s string) string {
+			s = ChatName(s)
+			if ui.Width(s) > n-3 { // beside the indent and a ":"
+				s = ui.Clip(s, n-4) + "…"
+			}
+			return strings.ReplaceAll(s, " ", string(noBreak))
+		}
 		for _, h := range s.Talk.Held {
-			text := fmt.Sprintf("%s holds request %d from %s: %s", h.Name, h.Request, h.From, h.Why)
+			text := fmt.Sprintf("%s holds request %d from %s: %s", name(h.Name), h.Request, name(h.From), h.Why)
 			for _, row := range item(coloured("?", ui.Yellow), text) {
 				out = append(out, row.WithID(HeldPrefix+fmt.Sprint(h.Request)))
 			}

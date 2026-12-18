@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -65,9 +66,9 @@ func flow(parts []ui.Row, n int) []ui.Row {
 	return out
 }
 
-// wrap breaks text into rows of n columns, each paragraph on a new one. The first
-// row starts with first, the others with rest. With a maxRows, a longer text ends
-// in "…"; 0 is no limit.
+// wrap breaks text into rows of n columns, each paragraph on a new one, but not at
+// a no-break space. The first row starts with first, the others with rest. With a
+// maxRows, a longer text ends in "…"; 0 is no limit.
 func wrap(text string, n int, first, rest ui.Row, style ui.Style, maxRows int) []ui.Row {
 	var out []ui.Row
 	start, line := first, ""
@@ -77,7 +78,7 @@ func wrap(text string, n int, first, rest ui.Row, style ui.Style, maxRows int) [
 		start, line = rest, ""
 	}
 	for paragraph := range strings.SplitSeq(text, "\n") {
-		for _, word := range strings.Fields(ui.Clean(paragraph)) {
+		for _, word := range strings.FieldsFunc(ui.Clean(paragraph), breaks) {
 			if line != "" && ui.Width(line)+1+ui.Width(word) > room() {
 				end()
 			}
@@ -105,6 +106,10 @@ func wrap(text string, n int, first, rest ui.Row, style ui.Style, maxRows int) [
 	}
 	return out
 }
+
+func breaks(r rune) bool { return unicode.IsSpace(r) && r != noBreak }
+
+const noBreak = '\u00a0'
 
 // column is where t is on a line of n columns between two times. In floats, as a
 // time from a file can be any number, and a product of two would overflow.
