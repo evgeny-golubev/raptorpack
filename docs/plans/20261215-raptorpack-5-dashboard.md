@@ -208,12 +208,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 10
 
-- [ ] a council is one thread: start the agents as interactive Hub runs, then one `ask --wait` per round, at most 3 rounds, and the conclusion as a `say`
-- [ ] an agent that waits for the user is named to the user, one that closes is left out, and the runs it started are stopped at the end, on an abort and when only some started
-- [ ] the 658 lines of `council.sh` go: waiting, files and drop-outs are what requests do now
-- [ ] without raptorpack or with `use_hub` off there are no external agents: Claude answers alone and says so. 1.x could also run a council through the agents' command lines; the README and the option's text say that this is gone
-- [ ] check the skill by hand against a list of cases in its own text: all agree, one blocked, one closed, none started
-- [ ] run `make check` - must pass
+- [x] a council is one thread: start the agents as interactive Hub runs, then one `ask --wait` per round, at most 3 rounds, and the conclusion as a `say`
+- [x] an agent that waits for the user is named to the user, one that closes is left out, and the runs it started are stopped at the end, on an abort and when only some started
+- [x] the 658 lines of `council.sh` go: waiting, files and drop-outs are what requests do now
+- [x] without raptorpack or with `use_hub` off there are no external agents: Claude answers alone and says so. 1.x could also run a council through the agents' command lines; the README and the option's text say that this is gone
+- [x] check the skill by hand against a list of cases in its own text: all agree, one blocked, one closed, none started
+- [x] run `make check` - must pass
 
 ### Task 12: External reviews
 
