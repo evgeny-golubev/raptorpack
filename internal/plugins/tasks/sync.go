@@ -214,7 +214,7 @@ func (s *syncer) Update(listID, id string, c change) {
 	o := &op{kind: opUpdate, listID: listID, id: id, c: c}
 	if c.Status != nil && *c.Status == statusCompleted {
 		s.mu.Lock()
-		o.report, o.hasReport = s.saved.Proposals[id]
+		o.report, o.hasReport = s.saved.Proposals[s.resolve(id)]
 		s.mu.Unlock()
 	}
 	s.enqueue(o)

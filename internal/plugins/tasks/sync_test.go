@@ -460,6 +460,15 @@ func TestSyncNewIDKeepsRecords(t *testing.T) {
 		synctest.Wait()
 		expectCalls(t, f, "add l2 Plan parent= previous=moved-1", "add l2 After parent= previous=real-2", "tasks")
 		expectShown(t, s, "l1: t2 Read; l2: moved-1 Write, real-2 Plan, real-3 After")
+
+		// A completion by the ID that the tab had before the move drops the report.
+		f.hold("tasks")
+		s.Update("l2", "t1", change{Status: ptr(statusCompleted)})
+		synctest.Wait()
+		expectCalls(t, f, "update l2 moved-1", "tasks")
+		if got := readState(path).Proposals; len(got) > 0 {
+			t.Errorf("reports after the completion %v", got)
+		}
 	})
 }
 
