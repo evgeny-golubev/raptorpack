@@ -208,7 +208,7 @@ func TestStateUnreadableFileStays(t *testing.T) {
 
 func TestStateLockWaits(t *testing.T) {
 	dir := t.TempDir()
-	unlock, err := stateLock(dir)
+	unlock, err := StateLock(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

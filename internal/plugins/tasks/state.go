@@ -7,14 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 )
 
-// The state files in data_dir have the names and fields of 1.x, so that stage 7
-// can copy them.
+// The state files in data_dir have the names and fields of 1.x, so that
+// `setup --import` can copy them.
 const (
 	googleStateFile    = "tasks_state.json"
 	remindersStateFile = "reminders_state.json"
@@ -164,7 +163,7 @@ func readStateFile(path string) (s savedState, broken bool, err error) {
 // agents' actions write it too, applies update and writes it back. A broken file
 // is kept aside as <file>.broken, replacing an earlier one.
 func changeState(path string, update func(*savedState)) (savedState, error) {
-	unlock, err := stateLock(filepath.Dir(path))
+	unlock, err := StateLock(filepath.Dir(path))
 	if err != nil {
 		return savedState{}, files.Briefly(path, err)
 	}
@@ -189,23 +188,10 @@ func changeState(path string, update func(*savedState)) (savedState, error) {
 	return s, nil
 }
 
-// stateLock locks the folder itself, which a rename of the file doesn't replace,
-// and which needs no lock file beside the state files.
-func stateLock(folder string) (unlock func(), err error) {
-	f, err := os.Open(folder)
-	if err != nil {
-		return nil, err
-	}
-	for end := time.Now().Add(stateLockLimit); ; time.Sleep(5 * time.Millisecond) {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			return func() { _ = f.Close() }, nil
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) || time.Now().After(end) {
-			_ = f.Close()
-			return nil, err
-		}
-	}
+// StateLock locks the folder itself, which a rename of the file doesn't replace,
+// and which needs no lock file beside the state files. setup --import takes it too.
+func StateLock(folder string) (unlock func(), err error) {
+	return files.LockFolder(folder, stateLockLimit)
 }
 
 // noteMoves counts the due-day changes of open tasks since the last fetch, and

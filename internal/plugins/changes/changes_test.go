@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -544,7 +545,7 @@ func TestOpen(t *testing.T) {
 // settings reads what is saved in data.
 func settings(t *testing.T, data string) string {
 	t.Helper()
-	text, err := os.ReadFile(settingsFile(data))
+	text, err := os.ReadFile(SettingsFile(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -628,7 +629,7 @@ func TestSavedSettings(t *testing.T) {
 
 func TestSettingsLockedTooLong(t *testing.T) {
 	folder, data := changed(t), t.TempDir()
-	unlock, err := lock(filepath.Join(data, "lock"))
+	unlock, err := files.Lock(filepath.Join(data, "lock"), lockLimit)
 	if err != nil {
 		t.Fatal(err)
 	}

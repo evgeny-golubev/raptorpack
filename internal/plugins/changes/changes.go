@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/files"
@@ -86,7 +85,7 @@ type tab struct {
 
 	want     scope // the one that the user chose, also while another stands in for it
 	selected map[scope]string
-	saved    saved
+	saved    Saved
 
 	status  status
 	listing listing
@@ -118,7 +117,7 @@ func (t *tab) take(m plugin.Message) {
 	switch m := m.(type) {
 	case plugin.Init:
 		t.dataDir, t.cols = m.DataDir, m.Cols
-		t.saved = readSaved(t.dataDir)
+		t.saved = ReadSaved(t.dataDir)
 	case plugin.Context:
 		t.follow(m)
 	case plugin.Resize:
@@ -191,7 +190,7 @@ func (t *tab) refresh() {
 		return
 	}
 	// Other sidecars fold too.
-	t.saved.Folded = readSaved(t.dataDir).Folded
+	t.saved.Folded = ReadSaved(t.dataDir).Folded
 	j := job{
 		context: t.context, status: t.status, scope: t.want, visible: t.visible,
 		prs: maps.Clone(t.prs),
@@ -378,7 +377,7 @@ func (t *tab) open(it item) {
 	t.selected[t.listing.scope] = it.id
 	if it.folder != "" {
 		repository, folded := t.folder(), !t.saved.Folded[t.folder()][it.folder]
-		t.save(func(s *saved) { s.fold(repository, it.folder, folded) })
+		t.save(func(s *Saved) { s.fold(repository, it.folder, folded) })
 		return
 	}
 	name := filepath.Base(it.row.path)
@@ -436,25 +435,26 @@ func removePatches(dataDir string) {
 
 func (t *tab) toggleTree() {
 	tree := !t.saved.Tree
-	t.save(func(s *saved) { s.Tree = tree })
+	t.save(func(s *Saved) { s.Tree = tree })
 }
 
 // save makes the change here and in the file, where other sidecars may have
 // changed something else.
-func (t *tab) save(change func(*saved)) {
+func (t *tab) save(change func(*Saved)) {
 	change(&t.saved)
-	if err := changeSaved(t.dataDir, change); err != nil {
-		t.notify("Can't save this: " + files.Briefly(settingsFile(t.dataDir), err).Error())
+	if err := ChangeSaved(t.dataDir, change); err != nil {
+		t.notify("Can't save this: " + files.Briefly(SettingsFile(t.dataDir), err).Error())
 	}
 }
 
-// saved is settings.json in data_dir, which all sidecars share.
-type saved struct {
-	Tree   bool                       `json:"tree"`
-	Folded map[string]map[string]bool `json:"folded,omitempty"` // by repository and folder
+// Saved is settings.json in data_dir, which all sidecars share.
+type Saved struct {
+	Tree     bool                       `json:"tree"`
+	Folded   map[string]map[string]bool `json:"folded,omitempty"`   // by repository and folder
+	Imported bool                       `json:"imported,omitempty"` // setup --import copied 1.x's settings, which it does once
 }
 
-func (s *saved) fold(repository, folder string, folded bool) {
+func (s *Saved) fold(repository, folder string, folded bool) {
 	if !folded {
 		delete(s.Folded[repository], folder)
 		return
@@ -468,25 +468,28 @@ func (s *saved) fold(repository, folder string, folded bool) {
 	s.Folded[repository][folder] = true
 }
 
-func settingsFile(dataDir string) string { return filepath.Join(dataDir, "settings.json") }
+// SettingsFile is where Saved is.
+func SettingsFile(dataDir string) string { return filepath.Join(dataDir, "settings.json") }
 
-// readSaved starts anew when the file is missing or broken.
-func readSaved(dataDir string) saved {
-	var s saved
-	data, err := os.ReadFile(settingsFile(dataDir))
+// ReadSaved starts anew when the file is missing or broken.
+func ReadSaved(dataDir string) Saved {
+	var s Saved
+	data, err := os.ReadFile(SettingsFile(dataDir))
 	if err != nil || json.Unmarshal(data, &s) != nil {
-		return saved{}
+		return Saved{}
 	}
 	return s
 }
 
-func changeSaved(dataDir string, change func(*saved)) error {
-	unlock, err := lock(filepath.Join(dataDir, "lock"))
+// ChangeSaved changes the file under the lock that every sidecar takes. It drops
+// the folds of a repository that is gone.
+func ChangeSaved(dataDir string, change func(*Saved)) error {
+	unlock, err := files.Lock(filepath.Join(dataDir, "lock"), lockLimit)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	s := readSaved(dataDir)
+	s := ReadSaved(dataDir)
 	change(&s)
 	for repository, folders := range s.Folded {
 		if _, err := os.Stat(repository); len(folders) == 0 || errors.Is(err, fs.ErrNotExist) {
@@ -497,23 +500,5 @@ func changeSaved(dataDir string, change func(*saved)) error {
 	if err != nil {
 		return err
 	}
-	return files.Replace(settingsFile(dataDir), append(data, '\n'))
-}
-
-// lock waits for other sidecars, but never so long that the app ends the plugin.
-func lock(path string) (unlock func(), err error) {
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	for end := time.Now().Add(lockLimit); ; time.Sleep(5 * time.Millisecond) {
-		err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			return func() { _ = file.Close() }, nil
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(end) {
-			_ = file.Close()
-			return nil, err
-		}
-	}
+	return files.Replace(SettingsFile(dataDir), append(data, '\n'))
 }
