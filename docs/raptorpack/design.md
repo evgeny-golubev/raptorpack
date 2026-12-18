@@ -259,7 +259,8 @@ Of several blocked records, or several in error, the root record comes first.
 `msg` is kept, and for a blocked record its `kind`: `permission`, `question` or
 `auth`. A state that we don't know counts as idle, as Rex's docs ask. Without a
 blocked, failed or root record the pane's state is unknown, and the agent's own
-files decide; unknown never counts as idle.
+files decide; unknown never counts as idle. A question to the user that only the
+files tell makes the pane blocked whatever Rex says, where the files are read.
 
 **Finding agents.** Only the file name in `argv0` counts, in any case: `claude`,
 `codex`, `agy`, `pi`, `opencode` or `.opencode`, `cursor-agent` or `agent`. The
@@ -316,7 +317,7 @@ Fields are only ever added, and unknown ones are ignored.
 | Method | Params | Result |
 | --- | --- | --- |
 | `subscribe` | `event` | None. The event's lines follow, without the state so far |
-| `status` | `own_states`: also read the agents' own files for the states that Rex doesn't know | `version`, `rex`, `agents` |
+| `status` | `own_states`: also read the agents' own files, for the states that Rex doesn't know and for a question to the user | `version`, `rex`, `agents` |
 | `stop` | | None. Never changes, since a daemon of another version has to know it |
 | `hook_claim` | `agent`, `pid`, `started`, `event` | `claim` and `text`, or neither when nothing waits or a `hook_wait` of the same process is open |
 | `hook_wait` | The same | The same, once a text comes; `replaced` when a newer wait took its place |

@@ -210,8 +210,9 @@ type Status struct {
 
 // StatusAsk can be left out.
 type StatusAsk struct {
-	// OwnStates also reads the files of agents whose state Rex doesn't know. It's for a
-	// person who looks, and not for a pane that asks after each change.
+	// OwnStates also reads the agents' own files, for the states that Rex doesn't know
+	// and for a question to the user that only the files tell. It's for a person who
+	// looks, and not for a pane that asks after each change.
 	OwnStates bool `json:"own_states,omitempty"`
 }
 

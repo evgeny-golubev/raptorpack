@@ -28,8 +28,9 @@ func (f agentFiles) session(ctx context.Context, a wire.AgentPane) *agent.Sessio
 	return found
 }
 
-// withStates gives the panes with the states that Rex doesn't know but the files tell. It
-// reads them anew, so it's only for an answer that someone waits for.
+// withStates gives the panes with the states that the files tell when Rex doesn't know.
+// Some agents tell a question to the user only in their files, so that wins over Rex
+// too. It reads them anew, so it's only for an answer that someone waits for.
 func (f agentFiles) withStates(ctx context.Context, panes []wire.AgentPane) []wire.AgentPane {
 	ctx, cancel := context.WithTimeout(ctx, agentFilesLimit)
 	defer cancel()
@@ -39,7 +40,7 @@ func (f agentFiles) withStates(ctx context.Context, panes []wire.AgentPane) []wi
 	}
 	answers, asked := make(chan answer, len(panes)), 0
 	for i, a := range panes {
-		if a.State != rex.PaneUnknown {
+		if a.State == rex.PaneBlocked {
 			continue
 		}
 		asked++
@@ -50,7 +51,10 @@ func (f agentFiles) withStates(ctx context.Context, panes []wire.AgentPane) []wi
 	for range asked {
 		select {
 		case got := <-answers:
-			if got.found != nil && got.found.State != agent.Unknown {
+			if got.found == nil || got.found.State == agent.Unknown {
+				continue
+			}
+			if got.found.State == agent.Blocked || all[got.pane].State == rex.PaneUnknown {
 				all[got.pane].State = string(got.found.State) // the same words
 			}
 		case <-ctx.Done():

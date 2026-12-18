@@ -49,8 +49,9 @@ func TestStatesFromTheAgentsFiles(t *testing.T) {
 		panes := []wire.AgentPane{
 			{Agent: "cursor", State: "unknown"}, {Agent: "cursor", State: "working"}, {Agent: "agy", State: "unknown"},
 			{Agent: "pi", State: "unknown"}, {Agent: "codex", State: "unknown"}, {Agent: "opencode", State: "unknown"},
+			{Agent: "agy", State: "idle"}, {Agent: "claude", State: "blocked"},
 		}
-		want := []string{"idle", "working", "blocked", "unknown", "unknown", "unknown"}
+		want := []string{"idle", "working", "blocked", "unknown", "unknown", "unknown", "blocked", "blocked"}
 		began := time.Now()
 		if got := paneStates(files.withStates(t.Context(), panes)); !slices.Equal(got, want) || time.Since(began) != 0 {
 			t.Errorf("after %s: %q, want %q", time.Since(began), got, want)

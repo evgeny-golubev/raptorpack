@@ -720,17 +720,25 @@ func TestMembers(t *testing.T) {
 	}
 	want := fmt.Sprintf("claude-1 in api, claude-1 unknown, codex-1 blocked (%d from claude-1), pi-1 away", request)
 	eventually(t, want, func() bool { return show(wire.TalkWho{}) == want })
-	asked := map[int]bool{} // by PID
+	asked, own := map[int]bool{}, agent.Idle // by PID
 	d.files = agentFiles{agent.Claude: filesAdapter{read: func(p agent.Pane) agent.State {
 		asked[p.PID] = true
-		return agent.Idle
+		return own
 	}}, agent.Codex: filesAdapter{read: func(agent.Pane) agent.State {
-		t.Error("read the files of an agent whose state is known, or of another tab")
+		t.Error("read the files of an agent that Rex calls blocked, or of another tab")
 		return agent.Idle
 	}}}
 	want = strings.Replace(want, "claude-1 unknown", "claude-1 idle", 1)
 	if got := show(wire.TalkWho{}); got != want || !asked[101] {
 		t.Errorf("with a state from the agent's files: %s", got)
+	}
+	d.rex.SetStatus(d.claude.block, rex.StatusRecord{State: "working"})
+	want = strings.Replace(want, "claude-1 idle", "claude-1 working", 1)
+	eventually(t, want, func() bool { return show(wire.TalkWho{}) == want })
+	own = agent.Blocked
+	want = strings.Replace(want, "claude-1 working", "claude-1 blocked", 1)
+	if got := show(wire.TalkWho{}); got != want {
+		t.Errorf("with a question that only the agent's files tell: %s", got)
 	}
 	d.files = nil
 	want = fmt.Sprintf("claude-1 in web, codex-1 unknown (%d from api/claude-1)", request-1)
