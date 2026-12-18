@@ -207,6 +207,42 @@ func TestSwitchUninstallLeavesEditedLines(t *testing.T) {
 	h.switchState(Absent, "")
 }
 
+// Uninstall leaves a marked line that would no longer be a statement of its
+// own where it is now, and says so.
+func TestSwitchUninstallLeavesALineThatWouldBreakTheCode(t *testing.T) {
+	const (
+		flow    = "require(\"extensions.rex-flow\")\n"
+		sidecar = "require(\"extensions.rex-sidecar\")\n"
+		off     = "-- raptorpack:off "
+		note    = "! It leaves line 3 commented out, since the code around changed and putting 1.x back there would break it."
+	)
+	h := newItemHome(t)
+	editPut(t, h.init, flow+sidecar, 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	h.edit(h.init, off+sidecar, "local x =\n"+off+sidecar+"  42\n")
+	h.switchState(Current, "")
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Change "+h.init+"\n- "+off+"require(\"extensions.rex-flow\")\n+ require(\"extensions.rex-flow\")\n"+note,
+		"Removed: Rex plugin, Switch from 1.x.")
+	editWant(t, h.init, flow+"local x =\n"+off+sidecar+"  42\n", 0o644)
+	h.switchState(Edited, notListed)
+
+	t.Run("only that line", func(t *testing.T) {
+		h := newItemHome(t)
+		editPut(t, h.init, flow, 0o644)
+		out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+		runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+		h.edit(h.init, off+flow, "local x =\n"+off+flow+"  42\n")
+
+		out, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "Leave "+h.init+" as it is\n! It leaves line 2 commented out, ",
+			"Removed: Rex plugin, Switch from 1.x.")
+		editWant(t, h.init, "local x =\n"+off+flow+"  42\n", 0o644)
+	})
+}
+
 // The 1.x lines stay commented out while the Rex plugin stays.
 func TestSwitchStaysWithTheRexPlugin(t *testing.T) {
 	h := newItemHome(t)

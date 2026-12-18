@@ -1399,7 +1399,9 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   1.x actions to 1.x, also after `update --refresh`.
 - `uninstall` takes the marker away again, only from a marked line that is still
   the `require` that the switch commented out, as `installed.json` lists it. An
-  edited one stays as it is, also after a later `setup` comments out more lines.
+  edited one stays as it is, also after a later `setup` comments out more lines. So
+  does one that would no longer be a statement of its own where it is now, as after
+  a `local x =` that the user wrote above it, and `uninstall` names its line.
   When the Rex plugin stays, as an edited one with `--yes`, the switch stays too,
   since 1.x would define the same actions.
 - Once the switch is accepted, also an edited one, and `init.lua` as the switch

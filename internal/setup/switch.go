@@ -94,18 +94,13 @@ func scanV1(data []byte) v1Lines {
 	if err != nil {
 		ownStart, ownEnd = -1, -1
 	}
-	code := []byte(text) // without the comments, for standsAlone
+	code := withoutComments(text)
 	active := map[int]bool{}
 	var found v1Lines
 	for _, at := range luaTokens.FindAllStringIndex(text, -1) {
 		token := text[at[0]:at[1]]
 		switch {
 		case strings.HasPrefix(token, "--"):
-			for k := at[0]; k < at[1]; k++ {
-				if code[k] != '\n' {
-					code[k] = ' '
-				}
-			}
 		case at[0] >= ownStart && at[0] < ownEnd:
 		case v1Extension.MatchString(token):
 			active[strings.Count(text[:at[0]], "\n")] = true
@@ -129,6 +124,22 @@ func scanV1(data []byte) v1Lines {
 		pos += len(line)
 	}
 	return found
+}
+
+// withoutComments is text with spaces for its comments, for standsAlone.
+func withoutComments(text string) []byte {
+	code := []byte(text)
+	for _, at := range luaTokens.FindAllStringIndex(text, -1) {
+		if !strings.HasPrefix(text[at[0]:at[1]], "--") {
+			continue
+		}
+		for k := at[0]; k < at[1]; k++ {
+			if code[k] != '\n' {
+				code[k] = ' '
+			}
+		}
+	}
+	return code
 }
 
 // offLines are the lines that the switch commented out, as installed.json has them.
@@ -204,16 +215,30 @@ func switchOff(data []byte) (after []byte, diff []string) {
 	return after, diff
 }
 
-// switchOn undoes switchOff for the lines in off.
+// switchOn undoes switchOff for the lines in off. A line that would no longer
+// be a statement of its own where it is now stays, and is named.
 func switchOn(data []byte, off []string) (after []byte, diff []string) {
+	code := withoutComments(string(data))
 	after = make([]byte, 0, len(data)) // nil would delete the file
+	var stay []int
+	i, pos := 0, 0
 	for line := range bytes.Lines(data) {
 		// An edited one stays, since it may hold anything.
 		if text, ok := switchedOff(line); ok && slices.Contains(off, switchMarker+text) {
-			diff = append(diff, "- "+switchMarker+text, "+ "+text)
-			line = line[len(switchMarker):]
+			if standsAlone(code, pos, pos+len(line)) {
+				diff = append(diff, "- "+switchMarker+text, "+ "+text)
+				line = line[len(switchMarker):]
+			} else {
+				stay = append(stay, i+1)
+			}
 		}
 		after = append(after, line...)
+		i++
+		pos += len(line)
+	}
+	if len(stay) > 0 {
+		diff = append(diff, "! It leaves "+lineNumbers(stay)+" commented out, since the code around changed "+
+			"and putting 1.x back there would break it. Put it back by hand where it fits")
 	}
 	return after, diff
 }
@@ -235,6 +260,12 @@ func judgeOff(f File, was, want ours) (State, string) {
 }
 
 func loadsV1Otherwise(lines []int) string {
+	return "loads 1.x in another way on " + lineNumbers(lines) +
+		", which setup leaves alone. Comment that out by hand, then run setup again"
+}
+
+// lineNumbers is "line 3" or "lines 3, 5".
+func lineNumbers(lines []int) string {
 	numbers := make([]string, len(lines))
 	for i, n := range lines {
 		numbers[i] = strconv.Itoa(n)
@@ -243,6 +274,5 @@ func loadsV1Otherwise(lines []int) string {
 	if len(lines) > 1 {
 		where = "lines "
 	}
-	return "loads 1.x in another way on " + where + strings.Join(numbers, ", ") +
-		", which setup leaves alone. Comment that out by hand, then run setup again"
+	return where + strings.Join(numbers, ", ")
 }

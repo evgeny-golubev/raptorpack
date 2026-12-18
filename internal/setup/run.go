@@ -585,6 +585,11 @@ func (d dialog) show(it Item, p Plan) {
 	changed := false
 	for _, s := range p {
 		if !s.changed {
+			// A note, such as of the lines that uninstall leaves commented out.
+			notes := slices.DeleteFunc(slices.Clone(s.diff), func(line string) bool { return !strings.HasPrefix(line, "! ") })
+			if len(notes) > 0 {
+				d.say("Leave %s as it is\n%s\n", s.file.Path, strings.Join(notes, "\n"))
+			}
 			continue
 		}
 		changed = true
