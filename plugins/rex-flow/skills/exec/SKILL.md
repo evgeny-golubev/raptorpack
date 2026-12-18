@@ -18,6 +18,7 @@ The plan's checkboxes are the only state. A stopped run is resumed by running `/
 3. **Branch.** `<name>` is the plan's file name without `.md` and the date prefix (`20260329-auth-fix.md` → `auth-fix`). Find the default branch (`git symbolic-ref --short refs/remotes/origin/HEAD`, minus `origin/`; else `main` or `master`, whichever exists).
    - On the default branch: if the user asked for a worktree, call EnterWorktree with `<name>`, then `git branch -m <name>` inside it; else `git checkout <name>` when that branch exists (a resumed run), or `git checkout -b <name>`.
    - On another branch: stay there.
+   - **Review base.** `<base>` is the commit on the plan's `**Base commit:**` line when it has one, else `<default>`.
 4. **Test command.** Take it from the plan (Testing section or run-tests items), else CLAUDE.md, else the project's usual one (`Makefile`, `package.json`, `go test ./...`). Note it, or note that there is none. Run it once and note the tests that already fail.
    - **How tests run.** Inside Rex (`REX_BLOCK` is set), close the previous test split first (`rex block close <block>`), then run `rex split -b "$REX_BLOCK" -c "$PWD" --keep-open --focus=false --json -- sh -c '<cmd>'` and note the new block's id (`block_ids[0]` in its JSON). `rex wait --for 9m <block>` (Bash `timeout: 600000`) returns the tests' exit status; exit 1 at the limit while the block's process still runs means they timed out. Read the result with `rex capture -b <block> --unwrap`; when the tests fail, `rex zoom -b <block> --on` so the user sees them. Outside Rex, run them with Bash as before.
 
@@ -47,7 +48,7 @@ Keep every `[decision]` and `[deviation]` line the workers report, with its task
 
 ## 3. Reviews
 
-Runs after all tasks are done and before the finish. The diff is always `git diff <default>...HEAD` (`<default>` from Start step 3); prompts name that command and never paste the diff. Announce each phase as `--- Review phase N: <name> ---`.
+Runs after all tasks are done and before the finish. The diff is always `git diff <base>...HEAD` (`<base>` from Start step 3); prompts name that command and never paste the diff. Announce each phase as `--- Review phase N: <name> ---`.
 
 **Reviewer.** A `rex-flow:reviewer` agent whose prompt names the focus file `${CLAUDE_PLUGIN_ROOT}/references/focus/<focus>.md`, the diff command and the plan path.
 
@@ -73,7 +74,7 @@ Delete `/tmp/rex-flow-external-review-<name>.md` when the phases are done.
 1. **Close the test split** if one is open (`rex block close <block>`).
 2. **Move the plan.** `mkdir -p docs/plans/completed`, `git mv <plan> docs/plans/completed/`, commit `docs: complete <plan name> plan`.
 3. **Summary** for the user:
-   - tasks done and the commits made (`git log --oneline <default>..HEAD`);
+   - tasks done and the commits made (`git log --oneline <base>..HEAD`);
    - review findings fixed and rejected, with reasons;
    - anything left open: failed tasks, stray changes, external reviews that didn't run;
    - every `[decision]` and `[deviation]` from the workers, or "no decisions or deviations were reported";
