@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -21,9 +22,12 @@ func activityBox(s Snapshot, cols, height int, now time.Time) []ui.Row {
 			running++
 		}
 	}
-	right := fmt.Sprintf("%d runs", total)
+	var right []string
 	if running > 0 {
-		right = fmt.Sprintf("%d running · %s", running, right)
+		right = append(right, fmt.Sprintf("%d running", running))
+	}
+	if !s.RunsCut {
+		right = append(right, fmt.Sprintf("%d runs", total))
 	}
 	if len(lines) == 0 {
 		text := "Loading runs…"
@@ -36,7 +40,7 @@ func activityBox(s Snapshot, cols, height int, now time.Time) []ui.Row {
 		lines = []ui.Row{cardText(text, cardDim)}
 	}
 	lines = lines[:min(len(lines), body)]
-	box := ui.Box{Title: "LAST ACTIVITY (1 HOUR)", Ink: ui.Ink{Colour: ui.Grey}, Right: cardText(right, cardDim)}
+	box := ui.Box{Title: "LAST ACTIVITY (1 HOUR)", Ink: ui.Ink{Colour: ui.Grey}, Right: cardText(strings.Join(right, " · "), cardDim)}
 	return box.Rows(cols, func(int) []ui.Row {
 		return append(lines, make([]ui.Row, body-len(lines))...)
 	})
