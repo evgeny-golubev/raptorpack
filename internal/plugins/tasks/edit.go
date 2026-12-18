@@ -170,12 +170,15 @@ func (t *tab) pick(m *dayModel, s screen, at int, makeDefault bool) {
 			st.DefaultList = id
 			delete(st.HiddenLists, id)
 		})
-	case !s.saved.HiddenLists[id] && len(t.shownLists(s.lists, s.saved)) <= 1:
-		t.notice = "At least one list stays shown."
 	default:
+		// Under the lock, as another sidecar may have hidden a list meanwhile.
 		t.changeState(func(st *savedState) {
 			if st.HiddenLists[id] {
 				delete(st.HiddenLists, id)
+				return
+			}
+			if len(t.shownLists(s.lists, *st)) <= 1 {
+				t.notice = "At least one list stays shown."
 				return
 			}
 			if st.HiddenLists == nil {

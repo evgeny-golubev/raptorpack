@@ -420,6 +420,16 @@ func TestKeysLists(t *testing.T) {
 			t.Error("Esc doesn't close the picker")
 		}
 		expectSent(t, tb.key("esc"), "render, unused esc")
+
+		// Another sidecar hid Personal, and this one hasn't read that yet.
+		if _, err := changeState(tb.sync.statePath, func(st *savedState) { st.HiddenLists = map[string]bool{"L1": true} }); err != nil {
+			t.Fatal(err)
+		}
+		press(t, tb, "l", "j", "space")
+		has(t, shownText(t, tb), "At least one list stays shown.", "the last list shown elsewhere")
+		if got := readState(tb.sync.statePath).HiddenLists; got["L2"] || !got["L1"] {
+			t.Errorf("hidden %v", got)
+		}
 	})
 }
 
