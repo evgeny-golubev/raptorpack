@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -113,7 +115,8 @@ func (d *dashboards) run(ctx context.Context) {
 }
 
 // collect reads what the Dashboard shows and sends it. Before a transcript has
-// been read once, it sends the agents without their runs first.
+// been read once, it sends the agents without their runs first. The context in
+// use comes from the adapter, else from the transcript, as in Session.
 func (d *dashboards) collect(ctx context.Context) {
 	status := d.model.status()
 	api := d.model.connection()
@@ -144,16 +147,18 @@ func (d *dashboards) collect(ctx context.Context) {
 	}
 	d.readers, d.sessions = readers, sessions
 	dashboard.Sort(shown.Agents)
-	addRuns := func() {
+	addTranscripts := func() {
 		now := time.Now().Unix()
 		for i, a := range shown.Agents {
 			if path := paths[a.BlockID]; path != "" {
-				shown.Agents[i].Runs = dashboard.Runs(readers[path].State.Runs, a.State, now)
+				state, known := readers[path].State, sessions[a.BlockID].session
+				shown.Agents[i].Runs = dashboard.Runs(state.Runs, a.State, now)
+				shown.Agents[i].Used = cmp.Or(known.Used, sessiontab.ContextUsed(state.Context, sessiontab.ContextWindow(known, state)))
 			}
 		}
 	}
 	if fresh {
-		addRuns()
+		addTranscripts()
 		d.send(shown)
 	}
 
@@ -171,7 +176,7 @@ func (d *dashboards) collect(ctx context.Context) {
 		}
 	}
 	d.unread = unread
-	addRuns()
+	addTranscripts()
 	shown.RunsRead = ctx.Err() == nil && len(unread) == 0
 	d.send(shown)
 }

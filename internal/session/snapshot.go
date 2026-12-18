@@ -172,7 +172,7 @@ func (s *Snapshot) Fill(session *agent.Session, state *transcript.State) {
 	}
 	s.Requests, s.WorkedMS = state.Requests, state.WorkedMS
 	s.Context, s.Compactions = state.Context, state.Compactions
-	s.Window = cmp.Or(session.Status.Window, recorded.Window)
+	s.Window = ContextWindow(session, state)
 	s.Limits = session.Status.Limits
 	if len(s.Limits) == 0 {
 		s.Limits = recorded.Limits
@@ -196,6 +196,25 @@ func (s *Snapshot) Fill(session *agent.Session, state *transcript.State) {
 	s.Tests = state.Tests
 	s.Failed, s.FailedTotal = state.Failures, len(state.Failures)
 	s.Log = state.Log
+}
+
+// ContextWindow is the session's context window in tokens, else the one that its
+// transcript records, or 0.
+func ContextWindow(session *agent.Session, state *transcript.State) int64 {
+	if state.Status == nil {
+		return session.Status.Window
+	}
+	return cmp.Or(session.Status.Window, state.Status.Window)
+}
+
+// ContextUsed is the percent of the context window that the context fills, or nil
+// when either is unknown.
+func ContextUsed(context, window int64) *float64 {
+	if context <= 0 || window <= 0 {
+		return nil
+	}
+	used := float64(context) / float64(window) * 100
+	return &used
 }
 
 // effortSuffix is the "(High)" in "Gemini 4 Neon (High)".

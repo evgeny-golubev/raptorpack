@@ -1040,7 +1040,9 @@ close. One in a tab stays. When it fails, the Dashboard stays and says why.
 **Its data.** While at least one Dashboard follows (`dashboard_follow`), the daemon
 reads every 3 seconds, for each agent: its `program_status` from Rex, one call each,
 its session through the adapters that the sidecars use, and its transcript from where
-the last reading stopped, for the runs of the last hour. A transcript's first reading
+the last reading stopped, for the runs of the last hour. When the adapter doesn't say
+how much of the context is in use, the transcript's tokens and window tell, as in
+Session's main box. A transcript's first reading
 can take a while, so the agents come once without runs before. Each Dashboard gets
 the same `dashboard_snapshot` when it changed. Texts are kept to 200 characters. What
 a card masks is put on one line and masked before that cut, so a cut can't leave part

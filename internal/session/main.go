@@ -197,10 +197,9 @@ func meters(s *Snapshot, v view, theme ui.Theme, n int) []ui.Row {
 	out := spread(dots(effort, mode), dots(requests, worked), n)
 
 	var context, size, compactions ui.Row
-	switch {
-	case s.Context > 0 && s.Window > 0:
-		used := float64(s.Context) / float64(s.Window) * 100
-		context = slices.Concat(dim("ctx "), gauge(used, 8), bold(" "+percent(used)))
+	switch used := ContextUsed(s.Context, s.Window); {
+	case used != nil:
+		context = slices.Concat(dim("ctx "), gauge(*used, 8), bold(" "+percent(*used)))
 		size = dim(tokens(s.Context) + "/" + tokens(s.Window))
 	case s.Context > 0:
 		context = slices.Concat(dim("ctx "), plain(tokens(s.Context)))

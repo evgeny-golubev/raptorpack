@@ -20,6 +20,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -505,5 +506,40 @@ func TestDashboardCancelled(t *testing.T) {
 	d.collect(ctx)
 	if got := d.last(); got.RunsRead || len(got.Agents) != 1 {
 		t.Errorf("a reading that was cut off: %+v", got)
+	}
+}
+
+func codexTokens(input, window int) string {
+	return fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":%d},"model_context_window":%d}}}`,
+		dashStamp(time.Minute), input, window)
+}
+
+func TestDashboardContextFromTranscript(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t, dashPane(agent.Codex, "a", 1, "t1"), dashPane(agent.Codex, "b", 2, "t1"),
+		dashPane(agent.Codex, "c", 3, "t1"), dashPane(agent.Codex, "d", 4, "t1"))
+	used := 40.0
+	recorded, bare := d.write("a.jsonl", codexTokens(25000, 100000)), d.write("b.jsonl", codexTokens(25000, 0))
+	d.adapter.set(func() {
+		d.adapter.sessions[1] = agent.Session{Transcript: recorded}
+		d.adapter.sessions[2] = agent.Session{Transcript: bare, Status: transcript.Status{Window: 50000}}
+		d.adapter.sessions[3] = agent.Session{Transcript: recorded, Used: &used}
+		d.adapter.sessions[4] = agent.Session{Transcript: bare}
+	})
+	for _, block := range []string{"a", "b", "c", "d"} {
+		d.status(block, `{"state":"idle"}`)
+	}
+	d.follow()
+	d.collect(testContext(t))
+	for _, c := range []struct {
+		block string
+		want  float64
+	}{{"a", 25}, {"b", 50}, {"c", 40}} {
+		if got := d.find(c.block).Used; got == nil || *got != c.want {
+			t.Errorf("%s: used %v, want %v", c.block, got, c.want)
+		}
+	}
+	if got := d.find("d").Used; got != nil {
+		t.Errorf("without a window: used %v, want none", *got)
 	}
 }
