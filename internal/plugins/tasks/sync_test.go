@@ -28,6 +28,7 @@ type fakeProvider struct {
 	holds    map[string]chan struct{}
 	newIDs   int
 	loginErr error
+	onMove   func() // runs under the lock once a move is done
 }
 
 func newFakeProvider(lists ...list) *fakeProvider {
@@ -145,6 +146,9 @@ func (f *fakeProvider) Move(ctx context.Context, listID, id, toListID string) (s
 		newID = f.newID("moved")
 		t.ID = newID
 		to.Tasks = append(to.Tasks, t)
+		if f.onMove != nil {
+			f.onMove()
+		}
 	})
 	return newID, err
 }
@@ -429,6 +433,12 @@ func TestSyncNewIDKeepsRecords(t *testing.T) {
 		defer s.Close()
 		s.SetVisible(true)
 		synctest.Wait()
+		// Another sidecar fetches after the move, before the tab saves the new ID.
+		f.onMove = func() {
+			if _, err := changeState(path, func(st *savedState) { st.noteMoves(f.lists, time.Now()) }); err != nil {
+				t.Error(err)
+			}
+		}
 		s.Move("l1", "t1", "l2")
 		synctest.Wait()
 		expectCalls(t, f, "tasks", "move l1 t1 l2", "tasks")
@@ -440,7 +450,7 @@ func TestSyncNewIDKeepsRecords(t *testing.T) {
 			Snoozed:   map[string]string{"slip moved-1": today, "review": today},
 		}
 		if !maps.Equal(st.Dues, want.Dues) || !maps.Equal(st.Moves, want.Moves) ||
-			!maps.Equal(st.Proposals, want.Proposals) || !maps.Equal(st.Snoozed, want.Snoozed) {
+			!maps.Equal(st.Proposals, want.Proposals) || !maps.Equal(st.Snoozed, want.Snoozed) || len(st.Moving) > 0 {
 			t.Errorf("state %+v, want %+v", st, want)
 		}
 		if got := s.View().Saved.Proposals["moved-1"]; got != "shipped" {

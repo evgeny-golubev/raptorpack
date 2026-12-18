@@ -382,7 +382,11 @@ func (s *syncer) sendNext() bool {
 	case o.kind == opUpdate:
 		err = s.provider.Update(s.ctx, o.listID, id, o.c)
 	case o.kind == opMove:
-		newID, err = s.provider.Move(s.ctx, o.listID, id, o.toListID)
+		// Under the lock before the move, as another sidecar may fetch while
+		// the task is under neither ID.
+		if _, err = changeState(s.statePath, func(st *savedState) { st.Moving[id] = time.Now().Unix() }); err == nil {
+			newID, err = s.provider.Move(s.ctx, o.listID, id, o.toListID)
+		}
 	default:
 		err = s.provider.Delete(s.ctx, o.listID, id)
 	}
@@ -402,6 +406,7 @@ func (s *syncer) sendNext() bool {
 			if newID != "" {
 				st.rekey(id, newID)
 			}
+			delete(st.Moving, id)
 			// A recurring reminder may stay open with its ID once completed. A
 			// report that came since the completion was queued stays.
 			if note, ok := st.Proposals[id]; ok && o.hasReport && note == o.report {

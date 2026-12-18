@@ -148,6 +148,7 @@ func TestStateFrom1x(t *testing.T) {
 		Dues:        map[string]string{"a1": "2026-12-18"},
 		Moves:       map[string]int{"a1": 2},
 		Proposals:   map[string]string{"a1": "swam", "b2": ""},
+		Moving:      map[string]int64{},
 		HiddenLists: map[string]bool{"L2": true},
 		DefaultList: "L1",
 		ChangedAt:   1766000000,
@@ -229,8 +230,10 @@ func TestStateNoteMoves(t *testing.T) {
 	s := readState(filepath.Join(t.TempDir(), googleStateFile))
 	s.Dues = map[string]string{"moved": "2026-12-17", "first": "", "cleared": "2026-12-17", "same": "2026-12-18", "closed": "2026-12-10", "gone": "2026-12-01"}
 	s.Moves = map[string]int{"moved": 1, "closed": 3, "gone": 2}
-	s.Proposals = map[string]string{"moved": "", "closed": "did it"}
+	s.Proposals = map[string]string{"moved": "", "closed": "did it", "moving": "shipped", "was moving": "shipped"}
 	s.Snoozed = map[string]string{"slip moved": "2026-12-18", "split first": "2026-12-17"}
+	// Another process is moving one task, and a move of the other ended long ago.
+	s.Moving = map[string]int64{"moving": today.Add(-time.Minute).Unix(), "was moving": today.Add(-time.Hour).Unix()}
 	s.noteMoves([]list{{ID: "L1", Tasks: []task{
 		{ID: "moved", Due: "2026-12-19", Status: statusOpen},
 		{ID: "first", Due: "2026-12-20", Status: statusOpen},
@@ -245,8 +248,9 @@ func TestStateNoteMoves(t *testing.T) {
 	}{
 		{"dues", s.Dues, map[string]string{"moved": "2026-12-19", "first": "2026-12-20", "cleared": "", "same": "2026-12-18", "new": "2026-12-21"}},
 		{"moves", s.Moves, map[string]int{"moved": 2}},
-		{"proposals", s.Proposals, map[string]string{"moved": ""}},
+		{"proposals", s.Proposals, map[string]string{"moved": "", "moving": "shipped"}},
 		{"snoozed", s.Snoozed, map[string]string{"slip moved": "2026-12-18"}},
+		{"moving", s.Moving, map[string]int64{"moving": today.Add(-time.Minute).Unix()}},
 	} {
 		if !reflect.DeepEqual(c.got, c.want) {
 			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)

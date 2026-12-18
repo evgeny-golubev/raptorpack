@@ -24,6 +24,10 @@ const (
 // app ends the plugin.
 const stateLockLimit = time.Second
 
+// movingLimit keeps a moving task's records under its old ID, longer than a
+// move with its state writes can take.
+const movingLimit = 2 * time.Minute
+
 // savedState is a source's state file, which every sidecar and the agents'
 // actions share.
 type savedState struct {
@@ -33,6 +37,7 @@ type savedState struct {
 	Dues        map[string]string // open task's ID → its due day at the last fetch
 	Moves       map[string]int    // open task's ID → its due-day changes
 	Proposals   map[string]string // task's ID → the note of an agent's report
+	Moving      map[string]int64  // task's ID → when its move to another list started, in seconds since 1970
 	HiddenLists map[string]bool
 	DefaultList string
 	ChangedAt   int64 // seconds since 1970 of the last change of tasks, by an agent or a tab, so tabs fetch at once
@@ -58,6 +63,7 @@ func (s *savedState) UnmarshalJSON(data []byte) error {
 	decodeStateField(fields, "dues", &s.Dues)
 	decodeStateField(fields, "moves", &s.Moves)
 	decodeStateField(fields, "proposals", &proposals)
+	decodeStateField(fields, "moving", &s.Moving)
 	decodeStateField(fields, "hidden_lists", &s.HiddenLists)
 	decodeStateField(fields, "default_list", &s.DefaultList)
 	decodeStateField(fields, "changed_at", &s.ChangedAt)
@@ -99,6 +105,9 @@ func (s savedState) MarshalJSON() ([]byte, error) {
 	if s.Prompted != "" {
 		fields["prompted"] = s.Prompted
 	}
+	if len(s.Moving) > 0 {
+		fields["moving"] = s.Moving
+	}
 	if len(s.HiddenLists) > 0 {
 		fields["hidden_lists"] = s.HiddenLists
 	}
@@ -124,6 +133,9 @@ func (s *savedState) fill() {
 	}
 	if s.Proposals == nil {
 		s.Proposals = map[string]string{}
+	}
+	if s.Moving == nil {
+		s.Moving = map[string]int64{}
 	}
 }
 
@@ -197,9 +209,18 @@ func stateLock(folder string) (unlock func(), err error) {
 }
 
 // noteMoves counts the due-day changes of open tasks since the last fetch, and
-// forgets closed tasks, their reports and the snoozes of earlier days.
+// forgets closed tasks, their reports and the snoozes of earlier days. A task
+// that another process is moving keeps its records under its old ID until it
+// moves them to the new one, though its list in Reminders may lack it already.
 func (s *savedState) noteMoves(lists []list, today time.Time) {
 	open := map[string]bool{}
+	for id, started := range s.Moving {
+		if today.Sub(time.Unix(started, 0)) < movingLimit {
+			open[id] = true
+		} else {
+			delete(s.Moving, id)
+		}
+	}
 	for _, l := range lists {
 		for _, t := range l.Tasks {
 			if t.Status == statusCompleted {

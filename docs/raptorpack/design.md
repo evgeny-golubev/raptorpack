@@ -668,10 +668,11 @@ and the keys are in [tasks.md](tasks.md).
   program.
 - **State.** Each source has one JSON file in its plugin's `data_dir`,
   `tasks_state.json` or `reminders_state.json`, with the fields of the 1.x files, so
-  stage 7 can copy them. Fields it doesn't know are kept. Each sidecar runs its own
-  process, and the actions write too, so every change reads the file again under a
-  `flock` on the folder, waiting up to 1 second, and replaces it through a rename. A
-  file that isn't JSON is kept aside as `<file>.broken`.
+  stage 7 can copy them, and `moving` while a task moves. Fields it doesn't know are
+  kept. Each sidecar runs its own process, and the actions write too, so every
+  change reads the file again under a `flock` on the folder, waiting up to 1 second,
+  and replaces it through a rename. A file that isn't JSON is kept aside as
+  `<file>.broken`.
 - **Fetching.** A shown tab fetches every 60 seconds, and for `changed_at`. Every tab
   reads its state file every 5, so a hidden one's badge shows an agent's report. A
   hidden tab that fetched before fetches again only for a report of a task that its
@@ -681,7 +682,9 @@ and the keys are in [tasks.md](tasks.md).
   sends the changes in order, so a fetch never overlaps a change. A failed change is
   dropped, which undoes it in the view, and the tab says why. A task added while the
   tab showed it gets its real ID afterwards, and its records follow it, as do those
-  of a task moved in Reminders.
+  of a task moved in Reminders. A move is noted in `moving` in the state file before
+  it starts, so a fetch in another sidecar that no longer has the old ID keeps the
+  task's records. The note goes once the move is saved, or after 2 minutes.
 - **`changed_at`** in the state file tells the tabs to fetch at once. The `add` and
   `report_done` actions set it, and so does a tab after each change that it sent
   successfully. It always grows, also within one second. So a shown tab in another
