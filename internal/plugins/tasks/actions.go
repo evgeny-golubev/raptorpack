@@ -10,7 +10,12 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
+
+// actionLimit ends an action before the daemon stops waiting for its result,
+// so that a task it adds is rarely there after the agent saw it fail.
+const actionLimit = wire.ActionLimit - 5*time.Second
 
 // actions are what agents call with `raptorpack plugin call`, as the tasks_*
 // actions of 1.x. They see the lists that the tab shows, and ask the provider
@@ -35,6 +40,8 @@ type actionTask struct {
 }
 
 func (a actions) call(ctx context.Context, c plugin.Call) plugin.Result {
+	ctx, cancel := context.WithTimeout(ctx, actionLimit)
+	defer cancel()
 	var result any
 	var err error
 	switch c.Action {

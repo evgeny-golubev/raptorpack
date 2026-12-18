@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 // call calls an action and gives its result's JSON, or its error.
@@ -227,5 +228,23 @@ func TestActionProblems(t *testing.T) {
 	pluginTest(t, true, keysReminders, nil, func(t *testing.T, a *app) {
 		a.f.fail("tasks", ErrSignIn)
 		a.expectError("report_done", map[string]string{"id": "a1"}, "access to Reminders needed: press L in the Reminders tab")
+	})
+}
+
+func TestActionTimeLimit(t *testing.T) {
+	pluginTest(t, false, keysGoogle, nil, func(t *testing.T, a *app) {
+		// The plugin answers before the daemon stops waiting.
+		a.f.hold("add")
+		a.send(plugin.Call{ID: "1", Action: "add", Args: map[string]string{"title": "A. Plan", "due": "today"}})
+		time.Sleep(wire.ActionLimit - time.Second)
+		var got []plugin.Result
+		for _, m := range a.take() {
+			if r, ok := m.(plugin.Result); ok {
+				got = append(got, r)
+			}
+		}
+		if len(got) != 1 || got[0].Error != "Google Tasks failed: context deadline exceeded" {
+			t.Errorf("results %+v", got)
+		}
 	})
 }
