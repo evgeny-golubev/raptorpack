@@ -93,9 +93,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] the selected space's CHAT with each request's state, and LAST ACTIVITY, as `D.details` lays them out
-- [ ] write golden tests for threads, a held request, long posts and an empty hour
-- [ ] run `make check` - must pass
+- [x] the selected space's CHAT with each request's state, and LAST ACTIVITY, as `D.details` lays them out
+- [x] write golden tests for threads, a held request, long posts and an empty hour
+- [x] run `make check` - must pass
 
 ### Task 5: The Dashboard pane
 

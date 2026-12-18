@@ -1,0 +1,30 @@
+╭ CHAT ────────────────────────────────╮
+│ 18:01 you → claude-1, codex-1, pi-1, │
+│     A long post that goes on and on. │
+│     A long post that goes on and on. │
+│     A long post that goes on and on. │
+│     A long post that goes on and on. │
+│     A long post that goes on and on. │
+│     A long post that goes on and on. │
+│     A long post that goes on and on. │
+│     A long post that goes on and on. │
+│     A long post that goes on and on. │
+│     A l…                             │
+│   ↳ 18:03 claude-1         delivered │
+│   ↳ 18:02 codex-1                    │
+│     See                              │
+│     /Users/me/src/app/internal/very/ │
+│     deeply/nested/folder/with/a/long │
+│     /path/to/the_file_that_changed.g │
+│     o                                │
+│   ↳ 18:03 pi-1             delivered │
+│   ↳ 18:03 agy-1            delivered │
+╰──────────────────────────────────────╯
+
+╭ LAST ACTIVITY (1 HOUR) ────── 0 runs ╮
+│ Loading runs…                        │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+╰──────────────────────────────────────╯

@@ -1,0 +1,30 @@
+╭ CHAT ────────────────────────────────────────────────────────────────────────╮
+│ 18:01 claude-1 → codex-1                                                     │
+│     Is the parser safe with half a line?                                     │
+│   ↳ 18:02 codex-1                                                            │
+│     Yes, I ran it with TOKEN=••• and half a line                             │
+│                                                                              │
+│ 18:01 claude-1 → codex-1                                                     │
+│     And after a restart?                                                     │
+│   ↳ 18:03 codex-1                                                  delivered │
+│   ↳ 18:04 claude-1                                                           │
+│     I go on with the tests meanwhile                                         │
+│                                                                              │
+│ 18:01 you → claude-1, codex-1, pi-1, web/agy-1                               │
+│     Which cache do we take?                                                  │
+│   ↳ 18:03 claude-1                                                 delivered │
+│   ↳ 18:02 unknown for codex-1                                                │
+│     Redis, we run it already                                                 │
+│   ↳ 18:03 pi-1                                                          away │
+│   ↳ 18:03 web/agy-1                                                  expired │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ LAST ACTIVITY (1 HOUR) ────────────────────────────────── 1 running · 5 runs ╮
+│ 18:03 ● docs · guide › Add v1 docs                                running 1m │
+│ 18:02 ○ docs · guide › Fix the links                                 stopped │
+│ 17:49 ✓ Codex · Review with TOKEN=••• › Add a guard                      30s │
+│       ✓ docs · guide › Write the guide                                   12m │
+│ 15:34 ● work · claude-1 › Long job                                 needs you │
+╰──────────────────────────────────────────────────────────────────────────────╯
