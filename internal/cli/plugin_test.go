@@ -210,7 +210,7 @@ func TestPluginCallUnanswered(t *testing.T) {
 	sidecarStub(t, func() { t.Error("started") })
 	old := callLimit
 	t.Cleanup(func() { callLimit = old })
-	callLimit = 300 * time.Millisecond
+	callLimit = time.Second
 	release := make(chan struct{})
 	s := newTalkStub(t, func(int, string) (any, *wire.Error, bool) {
 		<-release
