@@ -167,7 +167,7 @@ func (d *dashboards) collect(ctx context.Context) {
 	}
 	d.unread = unread
 	addRuns()
-	shown.RunsRead = ctx.Err() == nil
+	shown.RunsRead = ctx.Err() == nil && len(unread) == 0
 	d.send(shown)
 }
 

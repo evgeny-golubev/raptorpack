@@ -414,28 +414,38 @@ func TestDashboardFailures(t *testing.T) {
 	isolate(t)
 	pane := dashPane(agent.Claude, "a", 1, "t1")
 	pane.State = rex.PaneWorking
-	d := newDashTrial(t, pane)
+	other := dashPane(agent.Claude, "b", 2, "t1")
+	d := newDashTrial(t, pane, other)
 	log := d.logged()
 	path := d.write("claude.jsonl", claudePrompt("Work", time.Minute))
-	d.adapter.set(func() { d.adapter.sessions[1] = agent.Session{Title: "full", Transcript: path} })
+	locked := d.write("locked.jsonl", claudePrompt("Locked", time.Minute))
+	uiMust(t, os.Chmod(locked, 0))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o600) })
+	d.adapter.set(func() {
+		d.adapter.sessions[1] = agent.Session{Title: "full", Transcript: path}
+		d.adapter.sessions[2] = agent.Session{Transcript: locked}
+	})
 	d.rex.records["a"] = "not JSON" // an answer that fails, but not as a gone pane
+	d.status("b", `{"state":"idle"}`)
 	d.follow()
 	ctx := testContext(t)
 	d.collect(ctx)
 	if a := d.find("a"); a.State != rex.PaneWorking || runTexts(a) != "Work" {
 		t.Errorf("the model's state stands in: %+v", a)
 	}
-
-	uiMust(t, os.Chmod(path, 0))
-	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
 	d.collect(ctx)
-	d.collect(ctx)
-	if a := d.find("a"); runTexts(a) != "Work" {
-		t.Errorf("a transcript that can't be read any more keeps its runs: %+v", a)
+	if b := d.find("b"); d.last().RunsRead || b.Runs != nil {
+		t.Errorf("a transcript that can't be read: %+v", d.last())
 	}
 	if n := strings.Count(log.String(), "can't read a transcript"); n != 1 {
 		t.Errorf("logged %d times, want once:\n%s", n, log)
 	}
+	uiMust(t, os.Chmod(locked, 0o600))
+	d.collect(ctx)
+	if b := d.find("b"); !d.last().RunsRead || runTexts(b) != "Locked" {
+		t.Errorf("once it can be read: %+v", d.last())
+	}
+	d.agents(pane)
 
 	// Another agent in the same pane gets nothing of the one before.
 	pane.PID = 9
@@ -446,6 +456,15 @@ func TestDashboardFailures(t *testing.T) {
 		t.Errorf("a new agent with the old one's session: %+v", a)
 	}
 
+	seen := threads.Seen{Connected: true, Instance: "i1", Tabs: []threads.SeenTab{{
+		ID: "t1", Label: "api", SessionID: "s1", Session: "work",
+		Panes: []threads.SeenPane{{ID: "a", Agent: "claude", PID: 9, Started: 1}},
+	}}}
+	uiMust(t, d.talk.threads.Sync(ctx, seen, time.Now()))
+	d.collect(ctx)
+	if a := d.find("a"); a.Name != "claude-1" || a.Chat != "api" {
+		t.Errorf("with its conversation: %+v", a)
+	}
 	d.talk.close()
 	d.collect(ctx)
 	d.collect(ctx)

@@ -1040,7 +1040,8 @@ the last reading stopped, for the runs of the last hour. A transcript's first re
 can take a while, so the agents come once without runs before. Each Dashboard gets
 the same `dashboard_snapshot` when it changed. Texts are kept to 200 characters, and
 a snapshot over the line limit goes without runs, which the log says. A transcript
-that can't be read keeps the runs read before, and the log says so once. While no
+that can't be read keeps the runs read before, the log says so once, and LAST
+ACTIVITY doesn't say there were no runs. While no
 Dashboard is open, nothing is read.
 
 ## Installing
