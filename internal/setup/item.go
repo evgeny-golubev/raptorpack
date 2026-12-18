@@ -526,7 +526,11 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 	}
 	if len(want.Off) > 0 {
 		s.after, s.diff = switchOff(f.Data)
-		s.change.ours.Off = offLines(s.after) // the file may have changed since the items were made
+		// The file may have changed since the items were made. Empty Off would
+		// make it a change that takes the item out.
+		if off := offLines(s.after); len(off) > 0 {
+			s.change.ours.Off = off
+		}
 		return nil
 	}
 	if want.Prefix != "" {

@@ -213,6 +213,7 @@ func TestSwitchUninstallLeavesALineEditedToAnother(t *testing.T) {
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
 	editWant(t, h.init, "-- raptorpack:off require(\"extensions.rex-hub\")\nrequire(\"extensions.rex-sidecar\")\n", 0o644)
+	h.switchState(Edited, notListed)
 }
 
 // A line that the user adds while setup asks is commented out and listed, so
