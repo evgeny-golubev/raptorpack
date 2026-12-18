@@ -173,6 +173,36 @@ func TestSkillsEdited(t *testing.T) {
 	editWantNames(t, chat, "rex-chat")
 }
 
+// A user's own skill in the folder of ours starts as ours does, and is kept. One
+// with our front matter is ours, from another version, and goes without a backup.
+func TestSkillsOfTheSameName(t *testing.T) {
+	front, _, _ := strings.Cut(string(skillFiles[0].data), "\n---\n")
+	for text, ours := range map[string]bool{
+		"---\nname: rex-chat\ndescription: Mine.\n---\n\nMy own notes\n": false,
+		front + "\n---\n\nAn older body\n":                               true,
+	} {
+		h, chat := newSkillHome(t)
+		path := filepath.Join(chat, "SKILL.md")
+		editPut(t, path, text, 0o644)
+		before := h.snapshot()
+		out, err := h.setup("y\n", SetupOptions{Only: []string{"skills-agy"}})
+		runWant(t, out, err, "Installed: agy skills.")
+		skillWant(t, filepath.Join(h.Home, ".gemini/config"))
+		if ours {
+			editWantNames(t, path, "SKILL.md")
+		} else {
+			editWant(t, path+backupSuffix, text, 0o644)
+		}
+		out, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "Removed: agy skills.")
+		if ours {
+			editWantNames(t, path)
+		} else {
+			h.wantSnapshot(before)
+		}
+	}
+}
+
 // Pi's whole skills folder may be a link, as to ~/.agents/skills.
 func TestSkillsInALinkedSkillsFolder(t *testing.T) {
 	h := newItemHome(t)

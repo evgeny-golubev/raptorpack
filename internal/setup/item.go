@@ -289,11 +289,22 @@ func (it Item) asRemoval() Item {
 }
 
 // replacesOurs tells whether f is a whole file of raptorpack's, from whatever
-// version or install: its first line says so.
+// version or install: its header says so.
 func (c change) replacesOurs(f File) bool {
-	header, _, _ := bytes.Cut(c.whole, []byte("\n"))
-	now, _, _ := bytes.Cut(f.Data, []byte("\n"))
-	return c.whole != nil && bytes.Equal(now, header)
+	return c.whole != nil && bytes.Equal(header(f.Data), header(c.whole))
+}
+
+// header is a file's first line, or a skill's whole front matter: a user's own
+// skill in the folder of ours starts with the same "---" and name.
+func header(data []byte) []byte {
+	first, _, _ := bytes.Cut(data, []byte("\n"))
+	if string(first) != "---" {
+		return first
+	}
+	if end := bytes.Index(data, []byte("\n---\n")); end >= 0 {
+		return data[:end]
+	}
+	return data
 }
 
 func (c change) empty() bool {
