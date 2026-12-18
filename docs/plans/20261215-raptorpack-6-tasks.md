@@ -69,10 +69,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2
 
-- [ ] one JSON file per source in the plugin's `data_dir`, with the fields of `tasks_state.json` and `reminders_state.json`, so stage 7 can copy them
-- [ ] every change reads the file again under a lock and writes it through a rename, since each sidecar runs its own process
-- [ ] write tests for two processes changing it, a broken file kept aside, and unknown fields kept
-- [ ] run `make check` - must pass
+- [x] one JSON file per source in the plugin's `data_dir`, with the fields of `tasks_state.json` and `reminders_state.json`, so stage 7 can copy them
+- [x] every change reads the file again under a lock and writes it through a rename, since each sidecar runs its own process
+- [x] write tests for two processes changing it, a broken file kept aside, and unknown fields kept
+- [x] run `make check` - must pass
 
 ### Task 4: Provider interface and Reminders
 
