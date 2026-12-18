@@ -228,6 +228,26 @@ func TestSidecarOnlyForAgentsInSplits(t *testing.T) {
 	d.expectCalls("only others left", 1, 1)
 }
 
+func TestSidecarNotInTheDashboardsTab(t *testing.T) {
+	s, p, session, tab, a, _ := sidecarTab1(t)
+	dashboards, dashboard := s.AddTab(session, dashboardLabel)
+	s.LabelPane(dashboard, dashboardLabel)
+	b := s.AddSplit(dashboard)
+	float := s.AddFloat(tab) // over an agent's tab, as ours or one of 1.x
+	s.LabelPane(float, dashboardLabel)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	s.SetProcess(b, program(8, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.look(a, b)
+	d.expectCalls("beside the Dashboard", 1, 0)
+	if d.own(dashboards) != "" || d.own(tab) == "" {
+		t.Error("a sidecar in the Dashboard's tab, or none beside its float")
+	}
+	if _, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: dashboards}); failed == nil || failed.Code != wire.CodeNoAgent {
+		t.Errorf("toggle: %v", failed)
+	}
+}
+
 func TestSidecarFollowsAMovedAgent(t *testing.T) {
 	s, p, session, one, a, _ := sidecarTab1(t)
 	two, _ := s.AddTab(session, "Window 2f")
@@ -459,23 +479,26 @@ func TestRestoredSidecarThatComesTooLate(t *testing.T) {
 }
 
 // TestRestoredFloats has the floats of the daemon before, which it recorded as it
-// does the sidecars, and one of 1.x.
+// does the sidecars, its Dashboard in a tab, and floats of 1.x.
 func TestRestoredFloats(t *testing.T) {
 	s, p, session, tab, a, _ := sidecarTab1(t)
 	floats := map[string]string{} // by label
-	for _, label := range []string{"View: a.md", "Diff: a.go", "View: in use", "View: of 1.x"} {
+	for _, label := range []string{"View: a.md", "Diff: a.go", "View: in use", "View: of 1.x", dashboardLabel, "Agent Dashboard of 1.x"} {
 		floats[label] = s.AddFloat(tab)
-		s.LabelPane(floats[label], label)
+		s.LabelPane(floats[label], strings.TrimSuffix(label, " of 1.x"))
 		sidecarShell(s, floats[label])
 	}
+	_, floats["Agent Dashboard in a tab"] = s.AddTab(session, dashboardLabel)
+	s.LabelPane(floats["Agent Dashboard in a tab"], dashboardLabel)
+	sidecarShell(s, floats["Agent Dashboard in a tab"])
 	s.SetProcess(floats["View: in use"], program(5, "vim", "/src"))
 	s.SetProcess(a, program(7, "claude", "/src"))
 	d := startSidecars(t, s, p)
 	d.look(a)
 	old := d.own(tab)
 	for label, block := range floats {
-		if label != "View: of 1.x" {
-			uiMust(t, d.ui.addPane(d.instance, block, uiPane{Session: session, Tab: tab, Label: label}))
+		if !strings.HasSuffix(label, " of 1.x") {
+			uiMust(t, d.ui.addPane(d.instance, block, uiPane{Session: session, Tab: tab, Label: strings.TrimSuffix(label, " in a tab")}))
 		}
 	}
 	d.look(a)
@@ -486,9 +509,9 @@ func TestRestoredFloats(t *testing.T) {
 
 	d = startSidecars(t, s, p)
 	d.look(a)
-	d.expectCalls("the new server", 2, 3)
+	d.expectCalls("the new server", 2, 5)
 	for label, block := range floats {
-		stays := label == "View: in use" || label == "View: of 1.x"
+		stays := label == "View: in use" || strings.HasSuffix(label, " of 1.x")
 		if got := sidecarWindow(t, s, block).WindowID != ""; got != stays {
 			t.Errorf("%s: there %v, want %v", label, got, stays)
 		}

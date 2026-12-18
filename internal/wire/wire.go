@@ -90,10 +90,28 @@ const (
 	// and tab. It fails with CodeFailed when Rex has no such agent, and with CodeNoAgent
 	// without a connection to Rex.
 	MethodDashboardJump = "dashboard_jump"
+	// MethodDashboardOpen takes a DashboardOpen. It focuses our open Dashboard wherever
+	// it is, and has each Rex.app show it, or else opens one. One that has to select
+	// another tab first is closed and opened again by the pane. It fails with
+	// CodeNoAgent without a connection to Rex.
+	MethodDashboardOpen = "dashboard_open"
 )
 
 type DashboardJump struct {
 	Block string `json:"block_id"`
+}
+
+// Where a Dashboard opens.
+const (
+	DashboardFloat = "float" // over the pane's tab
+	DashboardTab   = "tab"   // in a tab of its own, in the pane's session
+)
+
+// DashboardOpen needs Block or For.
+type DashboardOpen struct {
+	Block string `json:"block_id,omitempty"` // it opens by this pane
+	For   string `json:"for,omitempty"`      // or by this one, and selects its tab first
+	Place string `json:"place,omitempty"`    // DashboardFloat, DashboardTab, or empty for the default
 }
 
 // The plugins of a sidecar. All of it belongs to this connection, which has its

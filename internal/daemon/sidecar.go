@@ -196,17 +196,21 @@ func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[s
 		for _, w := range view.Windows {
 			tab := sidecarTab{session: id, window: w}
 			known, inTab := s.model.inTab(w.WindowID)
-			panes := 0
+			panes, dashboard := 0, false
 			for _, layer := range w.Layers {
 				for _, b := range layer.Blocks {
 					l.labels[b.BlockID] = b.Label
 					panes++
 					tab.stale = tab.stale || !known[b.BlockID]
+					dashboard = dashboard || layer.Kind == rex.LayerTiled && b.Label == dashboardLabel
 					i := slices.IndexFunc(inTab, func(a wire.AgentPane) bool { return a.BlockID == b.BlockID })
 					if i >= 0 && layer.Kind == rex.LayerTiled && !agent.IsHub(b.Label) && !helperPane(b.Label) {
 						tab.agents = append(tab.agents, inTab[i])
 					}
 				}
+			}
+			if dashboard { // the Dashboard's own tab
+				tab.agents = nil
 			}
 			tab.stale = tab.stale || panes != len(known)
 			l.tabs[w.WindowID] = tab
