@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -373,4 +374,98 @@ func TestDashboardFollow(t *testing.T) {
 	}
 	c.Close()
 	eventually(t, "the Dashboard left", func() bool { return !d.open() })
+}
+
+// logged gives the trial's log, from now on.
+func (d *dashTrial) logged() *syncBuffer {
+	log := &syncBuffer{}
+	d.model.log = slog.New(slog.NewTextHandler(log, nil))
+	return log
+}
+
+func TestDashboardTooLarge(t *testing.T) {
+	isolate(t)
+	old := snapshotLimit
+	t.Cleanup(func() { snapshotLimit = old })
+	snapshotLimit = 1000
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"), dashPane(agent.Claude, "b", 2, "t1"))
+	log := d.logged()
+	var prompts []string
+	for i := range 20 {
+		prompts = append(prompts, claudePrompt(fmt.Sprintf("Prompt %d with a long text to fill the line", i), time.Minute))
+	}
+	path := d.write("claude.jsonl", prompts...)
+	d.adapter.set(func() { d.adapter.sessions[1] = agent.Session{Transcript: path} })
+	d.status("a", `{"state":"idle"}`)
+	d.status("b", `{"state":"idle"}`)
+	d.follow()
+	ctx := testContext(t)
+	d.collect(ctx)
+	d.collect(ctx)
+	if got := d.last(); len(got.Agents) != 2 || len(got.Agents[0].Runs)+len(got.Agents[1].Runs) != 0 || !got.RunsRead {
+		t.Errorf("sent %+v, want both agents without runs", got)
+	}
+	if n := strings.Count(log.String(), "too large"); n != 1 {
+		t.Errorf("logged %d times, want once while it stays the same:\n%s", n, log)
+	}
+}
+
+func TestDashboardFailures(t *testing.T) {
+	isolate(t)
+	pane := dashPane(agent.Claude, "a", 1, "t1")
+	pane.State = rex.PaneWorking
+	d := newDashTrial(t, pane)
+	log := d.logged()
+	path := d.write("claude.jsonl", claudePrompt("Work", time.Minute))
+	d.adapter.set(func() { d.adapter.sessions[1] = agent.Session{Title: "full", Transcript: path} })
+	d.rex.records["a"] = "not JSON" // an answer that fails, but not as a gone pane
+	d.follow()
+	ctx := testContext(t)
+	d.collect(ctx)
+	if a := d.find("a"); a.State != rex.PaneWorking || runTexts(a) != "Work" {
+		t.Errorf("the model's state stands in: %+v", a)
+	}
+
+	uiMust(t, os.Chmod(path, 0))
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	d.collect(ctx)
+	d.collect(ctx)
+	if a := d.find("a"); runTexts(a) != "Work" {
+		t.Errorf("a transcript that can't be read any more keeps its runs: %+v", a)
+	}
+	if n := strings.Count(log.String(), "can't read a transcript"); n != 1 {
+		t.Errorf("logged %d times, want once:\n%s", n, log)
+	}
+
+	// Another agent in the same pane gets nothing of the one before.
+	pane.PID = 9
+	d.agents(pane)
+	d.adapter.set(func() { d.adapter.errs[9] = errors.New("locked") })
+	d.collect(ctx)
+	if a := d.find("a"); a.Title != "" || a.Runs != nil {
+		t.Errorf("a new agent with the old one's session: %+v", a)
+	}
+
+	d.talk.close()
+	d.collect(ctx)
+	d.collect(ctx)
+	if a := d.find("a"); a.Name != "" || a.Chat != "" {
+		t.Errorf("without its conversation: %+v", a)
+	}
+	if n := strings.Count(log.String(), "shows no names"); n != 1 {
+		t.Errorf("logged %d times, want once:\n%s", n, log)
+	}
+}
+
+func TestDashboardCancelled(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"))
+	d.status("a", `{"state":"idle"}`)
+	d.follow()
+	ctx, cancel := context.WithCancel(testContext(t))
+	cancel()
+	d.collect(ctx)
+	if got := d.last(); got.RunsRead || len(got.Agents) != 1 {
+		t.Errorf("a reading that was cut off: %+v", got)
+	}
 }

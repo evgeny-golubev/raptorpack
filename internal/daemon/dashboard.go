@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"sync"
 	"time"
 
@@ -24,7 +26,6 @@ type dashboards struct {
 	model *model
 	talk  *talk
 	from  *sources
-	every time.Duration
 	woken chan struct{}
 
 	mu      sync.Mutex
@@ -35,6 +36,7 @@ type dashboards struct {
 	readers  map[string]*transcript.Reader // by transcript
 	sessions map[string]knownSession       // by block ID
 	failure  string                        // the logged one
+	unread   map[string]string             // the logged failure of each transcript
 }
 
 // knownSession is what an adapter found last for an agent, kept for a failure.
@@ -45,7 +47,7 @@ type knownSession struct {
 
 func newDashboards(m *model, t *talk, from *sources) *dashboards {
 	return &dashboards{
-		model: m, talk: t, from: from, every: dashboardEvery, woken: make(chan struct{}, 1),
+		model: m, talk: t, from: from, woken: make(chan struct{}, 1),
 		clients: map[*client]func(string, json.RawMessage){},
 	}
 }
@@ -100,11 +102,11 @@ func (d *dashboards) run(ctx context.Context) {
 		}
 		next = nil
 		if !d.open() {
-			d.readers, d.sessions = nil, nil // they can be large
+			d.readers, d.sessions, d.unread = nil, nil, nil // they can be large
 			continue
 		}
 		d.collect(ctx)
-		next = time.After(d.every)
+		next = time.After(dashboardEvery)
 	}
 }
 
@@ -153,9 +155,17 @@ func (d *dashboards) collect(ctx context.Context) {
 		d.send(shown)
 	}
 
-	for _, r := range readers {
-		readToEnd(ctx, r)
+	unread := map[string]string{}
+	for path, r := range readers {
+		err := readToEnd(ctx, r)
+		if err == nil || ctx.Err() != nil {
+			continue
+		}
+		if unread[path] = err.Error(); d.unread[path] != unread[path] {
+			d.model.log.Warn("the Dashboard can't read a transcript", "err", err)
+		}
 	}
+	d.unread = unread
 	addRuns()
 	shown.RunsRead = ctx.Err() == nil
 	d.send(shown)
@@ -206,12 +216,17 @@ func (d *dashboards) session(ctx context.Context, p wire.AgentPane) knownSession
 
 // readToEnd reads on from where the reader stopped, also when the file was
 // rewritten. A missing file has no runs yet.
-func readToEnd(ctx context.Context, r *transcript.Reader) {
+func readToEnd(ctx context.Context, r *transcript.Reader) error {
 	for ctx.Err() == nil {
-		if left, err := r.Read(); err != nil || left == 0 {
-			return
+		left, err := r.Read()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || left == 0 {
+			return err
 		}
 	}
+	return nil
 }
 
 // conversation gives the agents' names by block ID, the tabs' addresses by Rex's ID,
@@ -270,8 +285,8 @@ func (d *dashboards) readConversation(ctx context.Context, status wire.Status, n
 // send gives each Dashboard the snapshot, unless it has it already.
 func (d *dashboards) send(s dashboard.Snapshot) {
 	data, err := json.Marshal(s)
-	if err == nil && len(data) > snapshotLimit {
-		d.model.log.Warn("Dashboard snapshot too large, sent without runs", "bytes", len(data))
+	size := len(data)
+	if err == nil && size > snapshotLimit {
 		for i := range s.Agents {
 			s.Agents[i].Runs = nil
 		}
@@ -285,6 +300,9 @@ func (d *dashboards) send(s dashboard.Snapshot) {
 	defer d.mu.Unlock()
 	if bytes.Equal(data, d.sent) {
 		return
+	}
+	if size > snapshotLimit {
+		d.model.log.Warn("Dashboard snapshot too large, sent without runs", "bytes", size)
 	}
 	d.sent = data
 	for _, send := range d.clients {
