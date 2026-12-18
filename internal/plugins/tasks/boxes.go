@@ -55,7 +55,7 @@ type screen struct {
 
 // render is the tab's content; m is nil until the first fetch.
 func (s screen) render(m *dayModel, cols int) plugin.Render {
-	if errors.Is(s.problem, ErrSignIn) || errors.Is(s.problem, ErrNotSetUp) {
+	if signInProblem(s.problem) {
 		return s.problemRender(cols)
 	}
 	var notice []ui.Row
@@ -69,7 +69,7 @@ func (s screen) render(m *dayModel, cols int) plugin.Render {
 	pinned := len(p.rows)
 	n, _ := ui.BoxInner(cols, 0)
 	if s.help {
-		p.box(s.helpBox(m, n))
+		p.box(keysBox(s.keyGroups(m), n))
 	}
 	switch {
 	case s.picker != nil:
@@ -421,21 +421,7 @@ type keyGroup struct {
 
 // keyGroups are the keys that work on the screen shown.
 func (s screen) keyGroups(m *dayModel) []keyGroup {
-	var task []keyHelp
-	if it := m.byID[s.selected]; it != nil && !it.task.Pending {
-		task = []keyHelp{
-			{"x", "mark the task done"}, {"t", "plan it for today"}, {"d", "give it a new date"},
-			{"e", "estimate how long it takes"}, {"E", "edit its title, rating, estimate or date"},
-			{"D", "delete it, after y to confirm"}, {"A B C", "rate it A, B or C"},
-		}
-		if m.hasSteps {
-			task = append(task, keyHelp{"s", "split it into steps"})
-		}
-		if s.reminders {
-			task = append(task, keyHelp{"m", "move it to another list"})
-		}
-	}
-	task = append(task, keyHelp{"a", "add a new task"})
+	task := append(taskKeys(m, s.reminders, m.byID[s.selected]), keyHelp{"a", "add a new task"})
 	if len(s.rows(m)) > 1 {
 		task = append(task, keyHelp{"j k", "select another task"})
 	}
@@ -457,18 +443,43 @@ func (s screen) keyGroups(m *dayModel) []keyGroup {
 		groups = append(groups, keyGroup{"Warnings", keys})
 	}
 
-	views := []keyHelp{{"V", "switch between Now, Today and All"}, {"v", "start the daily review"}}
-	if s.reminders {
-		views = append(views, keyHelp{"l", "choose the lists shown and the list for new tasks"})
-	}
-	views = append(views, keyHelp{"r", "fetch the tasks now"}, keyHelp{"?", "close this list"})
+	views := append([]keyHelp{{"V", "switch between Now, Today and All"}, {"v", "start the daily review"}}, viewKeys(s.reminders)...)
 	return append(groups, keyGroup{"Views", views})
 }
 
-func (s screen) helpBox(m *dayModel, n int) (ui.Box, lines) {
+// taskKeys are the keys that act on it, none for no task or one being added.
+func taskKeys(m *dayModel, reminders bool, it *item) []keyHelp {
+	if it == nil || it.task.Pending {
+		return nil
+	}
+	keys := []keyHelp{
+		{"x", "mark the task done"}, {"t", "plan it for today"}, {"d", "give it a new date"},
+		{"e", "estimate how long it takes"}, {"E", "edit its title, rating, estimate or date"},
+		{"D", "delete it, after y to confirm"}, {"A B C", "rate it A, B or C"},
+	}
+	if m.hasSteps {
+		keys = append(keys, keyHelp{"s", "split it into steps"})
+	}
+	if reminders {
+		keys = append(keys, keyHelp{"m", "move it to another list"})
+	}
+	return keys
+}
+
+// viewKeys end the Views group, in the review too.
+func viewKeys(reminders bool) []keyHelp {
+	var keys []keyHelp
+	if reminders {
+		keys = append(keys, keyHelp{"l", "choose the lists shown and the list for new tasks"})
+	}
+	return append(keys, keyHelp{"r", "fetch the tasks now"}, keyHelp{"?", "close this list"})
+}
+
+// keysBox draws key groups, each key with what it does.
+func keysBox(groups []keyGroup, n int) (ui.Box, lines) {
 	box := ui.Box{Title: "Keys", Right: rowText("? closes", dimStyle)}
 	var l lines
-	for i, g := range s.keyGroups(m) {
+	for i, g := range groups {
 		if i > 0 {
 			l.add(nil)
 		}

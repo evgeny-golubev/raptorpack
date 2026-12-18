@@ -334,20 +334,7 @@ func (run *reviewRun) todayBox(m *dayModel, s screen, n int) (ui.Box, lines) {
 // keyGroups are the keys that work in the review's stage; it is the task they
 // act on.
 func (run *reviewRun) keyGroups(m *dayModel, s screen, it *item) []keyGroup {
-	var task []keyHelp
-	if it != nil && !it.task.Pending {
-		task = []keyHelp{
-			{"x", "mark the task done"}, {"t", "plan it for today"}, {"d", "give it a new date"},
-			{"e", "estimate how long it takes"}, {"E", "edit its title, rating, estimate or date"},
-			{"D", "delete it, after y to confirm"}, {"A B C", "rate it A, B or C"},
-		}
-		if m.hasSteps {
-			task = append(task, keyHelp{"s", "split it into steps"})
-		}
-		if s.reminders {
-			task = append(task, keyHelp{"m", "move it to another list"})
-		}
-	}
+	task := taskKeys(m, s.reminders, it)
 	var groups []keyGroup
 	if run.stage == stageLate {
 		task = append(task, keyHelp{"-", "drop it: complete it with a note"})
@@ -369,30 +356,5 @@ func (run *reviewRun) keyGroups(m *dayModel, s screen, it *item) []keyGroup {
 			{"Review", []keyHelp{{"Enter", next}, {"Esc", "leave the review"}}},
 		}
 	}
-	var views []keyHelp
-	if s.reminders {
-		views = append(views, keyHelp{"l", "choose the lists shown and the list for new tasks"})
-	}
-	views = append(views, keyHelp{"r", "fetch the tasks now"}, keyHelp{"?", "close this list"})
-	return append(groups, keyGroup{"Views", views})
-}
-
-// keysBox draws key groups as screen.helpBox does.
-func keysBox(groups []keyGroup, n int) (ui.Box, lines) {
-	box := ui.Box{Title: "Keys", Right: rowText("? closes", dimStyle)}
-	var l lines
-	for i, g := range groups {
-		if i > 0 {
-			l.add(nil)
-		}
-		l.add(rowText(g.title, boldStyle))
-		for _, k := range g.keys {
-			key := ui.Row{ui.Text("  ", ui.Style{}), ui.Text(k.key, boldStyle), ui.Text(strings.Repeat(" ", max(1, 7-ui.Width(k.key))), ui.Style{})}
-			for _, line := range ui.Wrap(k.what, max(1, n-9), ui.Style{}) {
-				l.add(slices.Concat(key, line))
-				key = rowText(strings.Repeat(" ", 9), ui.Style{})
-			}
-		}
-	}
-	return box, l
+	return append(groups, keyGroup{"Views", viewKeys(s.reminders)})
 }
