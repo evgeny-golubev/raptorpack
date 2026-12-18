@@ -23,6 +23,15 @@ type Box struct {
 	Focus  bool // highlights the title
 }
 
+// BoxInner is the columns and the rows, at least one, inside the frame of a box
+// that is cols wide and height rows in all.
+func BoxInner(cols, height int) (n, body int) {
+	if cols < BoxMin {
+		return cols, max(1, height-1)
+	}
+	return cols - 4, max(1, height-2)
+}
+
 // Rows draws the box in cols columns. body gets the columns inside the frame,
 // and isn't called for a folded box.
 func (b Box) Rows(cols int, body func(cols int) []Row) []Row {

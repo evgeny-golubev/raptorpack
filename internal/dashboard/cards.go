@@ -29,6 +29,10 @@ type Options struct {
 
 const orange ui.Colour = "209"
 
+// spreadMin is the fewest columns that cardSpread leaves the left of a row
+// beside the right.
+const spreadMin = 8
+
 type stateLook struct {
 	colour ui.Colour
 	dot    string
@@ -66,7 +70,7 @@ func maskedText(s string) string { return transcript.Mask(cleanText(s)) }
 // left one gives way, so that a row stays one row.
 func cardSpread(left, right ui.Row, n int) ui.Row {
 	room := n - right.Width()
-	if len(right) == 0 || room < 8 {
+	if len(right) == 0 || room < spreadMin {
 		return left.Clip(n)
 	}
 	return slices.Concat(left.Pad(room-2), cardText("  ", ui.Style{}), right)

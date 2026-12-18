@@ -13,10 +13,7 @@ import (
 // activityBox is LAST ACTIVITY, height rows in all: the newest runs at the top,
 // and the oldest give way.
 func activityBox(s Snapshot, cols, height int, now time.Time) []ui.Row {
-	n, body := cols, max(1, height-1)
-	if cols >= ui.BoxMin {
-		n, body = cols-4, max(1, height-2)
-	}
+	n, body := ui.BoxInner(cols, height)
 	lines, total := activityLines(s.Agents, n, now)
 	running := 0
 	for _, a := range s.Agents {
@@ -55,8 +52,7 @@ func activityLines(agents []Agent, n int, now time.Time) ([]ui.Row, int) {
 	for i := range agents {
 		a := &agents[i]
 		for _, r := range a.Runs {
-			current := r.Last && (a.State == rex.PaneWorking || a.State == rex.PaneBlocked)
-			if r.At != 0 && (r.At >= now.Unix()-Hour || current) {
+			if shownRun(r.At, r.Last, a.State, now.Unix()) {
 				runs = append(runs, agentRun{r, a})
 			}
 		}
@@ -93,10 +89,9 @@ func runEnd(r Run, state string, theme ui.Theme, now int64) (mark, right ui.Row)
 	switch {
 	case r.Last && state == rex.PaneWorking:
 		return coloured("●", theme.Accent), coloured("running "+runLength(now-r.At), theme.Accent)
-	case r.Last && state == rex.PaneBlocked:
-		return coloured("●", ui.Red), coloured(Label(rex.PaneBlocked), ui.Red)
-	case r.Last && state == rex.PaneError:
-		return coloured("✕", orange), coloured(Label(rex.PaneError), orange)
+	case r.Last && (state == rex.PaneBlocked || state == rex.PaneError):
+		look := looks[state]
+		return coloured(look.dot, look.colour), coloured(Label(state), look.colour)
 	case r.MS != nil:
 		return coloured("✓", ui.Green), cardText(runLength(*r.MS/1000), cardDim)
 	case r.Last && state == rex.PaneDone:

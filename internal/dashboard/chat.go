@@ -68,10 +68,7 @@ func Details(c *Chat, s Snapshot, cols, height int, now time.Time) []ui.Row {
 
 // box shows the rows that end Scroll rows above the newest.
 func (c *Chat) box(cols, height int, zone *time.Location) []ui.Row {
-	n, body := cols, max(1, height-1)
-	if cols >= ui.BoxMin {
-		n, body = cols-4, max(1, height-2)
-	}
+	n, body := ui.BoxInner(cols, height)
 	lines := c.rows(n, zone)
 	c.Page = body
 	c.Scroll = max(0, min(c.Scroll, len(lines)-body))
@@ -137,7 +134,7 @@ func chatHead(l session.ChatLine, zone *time.Location, n int) ui.Row {
 	room := n
 	if l.State != "" {
 		right = cardText(string(l.State), session.StateStyle(l.State))
-		if n-right.Width() >= 8 { // as in cardSpread
+		if n-right.Width() >= spreadMin {
 			room = n - right.Width() - 2
 		}
 	}

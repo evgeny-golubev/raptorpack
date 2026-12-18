@@ -160,13 +160,18 @@ func Runs(all []transcript.Run, state string, now int64) []Run {
 	var runs []Run
 	for i, r := range all {
 		last := i == len(all)-1
-		current := last && (state == rex.PaneWorking || state == rex.PaneBlocked)
-		if r.At == 0 || r.At < now-Hour && !current {
-			continue
+		if shownRun(r.At, last, state, now) {
+			runs = append(runs, Run{At: r.At, Text: Clip(r.Text), MS: r.MS, Last: last})
 		}
-		runs = append(runs, Run{At: r.At, Text: Clip(r.Text), MS: r.MS, Last: last})
 	}
 	return runs
+}
+
+// shownRun tells whether a run that began at at counts: one of the last hour, or
+// the agent's last one while that still goes on.
+func shownRun(at int64, last bool, state string, now int64) bool {
+	current := last && (state == rex.PaneWorking || state == rex.PaneBlocked)
+	return at != 0 && (at >= now-Hour || current)
 }
 
 // Sort orders agents by state, in the order of States; in a state the latest
