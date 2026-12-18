@@ -161,6 +161,10 @@ func (it Item) Plan() (Plan, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A user's own copy of ours stays theirs, so uninstall leaves it.
+		if _, recorded := it.record.Files[c.path].Items[it.ID]; it.byHand && !recorded && !s.changed {
+			continue
+		}
 		p = append(p, s)
 	}
 	return p, nil

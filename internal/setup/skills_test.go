@@ -203,6 +203,22 @@ func TestSkillsOfTheSameName(t *testing.T) {
 	}
 }
 
+// A 1.x user's copy of one skill stays theirs when setup adds the other.
+func TestSkillsOneByHand(t *testing.T) {
+	h, chat := newSkillHome(t)
+	path := filepath.Join(chat, "SKILL.md")
+	editPut(t, path, string(skillFiles[0].data), 0o644)
+	before := h.snapshot()
+	h.hookState("skills-agy", hookBinary, Outdated, "lacks our part")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"skills-agy"}})
+	runWant(t, out, err, "Installed: agy skills.")
+	skillWant(t, filepath.Join(h.Home, ".gemini/config"))
+	h.hookState("skills-agy", hookBinary, Current, "")
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: agy skills.")
+	h.wantSnapshot(before)
+}
+
 // Pi's whole skills folder may be a link, as to ~/.agents/skills.
 func TestSkillsInALinkedSkillsFolder(t *testing.T) {
 	h := newItemHome(t)
