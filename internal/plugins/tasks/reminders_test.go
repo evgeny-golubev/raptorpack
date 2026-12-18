@@ -204,8 +204,12 @@ func TestRemindersFailures(t *testing.T) {
 
 	stubOsascript(t, "", "\nNo such list: L9\nmore\n", 1)
 	_, err := reminders{}.Add(t.Context(), "L9", task{Title: "x"}, "")
-	if err == nil || err.Error() != "No such list: L9" {
+	if err == nil || err.Error() != "No such list: L9" || !errors.As(err, new(refused)) {
 		t.Errorf("the script's message: %v", err)
+	}
+	stubOsascript(t, "", "killed\n", 2)
+	if _, err := (reminders{}).Add(t.Context(), "L1", task{Title: "x"}, ""); err == nil || err.Error() != "killed" || errors.As(err, new(refused)) {
+		t.Errorf("another exit code: %v", err)
 	}
 
 	stubOsascript(t, "", "", 1)

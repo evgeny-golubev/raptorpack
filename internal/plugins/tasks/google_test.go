@@ -242,6 +242,24 @@ func TestGoogleAddNoID(t *testing.T) {
 	}
 }
 
+// Only Google's 4xx answer is a refusal: after the others the task may be there.
+func TestGoogleAddRefused(t *testing.T) {
+	for status, want := range map[int]bool{
+		http.StatusBadRequest: true, http.StatusUnauthorized: true, http.StatusTooManyRequests: true,
+		http.StatusInternalServerError: false, http.StatusServiceUnavailable: false, http.StatusOK: false,
+	} {
+		body := `{"error":{"message":"no"}}`
+		if status == http.StatusOK {
+			body = "<html>"
+		}
+		stubGoogleAPI(t, googleAnswer(status, body))
+		_, err := google{}.Add(t.Context(), "L1", task{Title: "x"}, "")
+		if err == nil || errors.As(err, new(refused)) != want {
+			t.Errorf("HTTP %d: error %v, refused %v", status, err, !want)
+		}
+	}
+}
+
 func TestGoogleUpdate(t *testing.T) {
 	for _, c := range []struct {
 		name   string

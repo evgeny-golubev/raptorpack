@@ -18,6 +18,12 @@ var (
 	ErrNotSetUp = errors.New("not set up")
 )
 
+// refused marks the provider's own refusal: Google's HTTP 4xx answers and the
+// errors that the Reminders script reports. An add refused so added nothing.
+type refused struct{ error }
+
+func (r refused) Unwrap() error { return r.error }
+
 // list is a provider's list: its open tasks in the user's order, then the
 // completed ones that were asked for.
 type list struct {

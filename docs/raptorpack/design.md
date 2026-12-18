@@ -697,10 +697,12 @@ and the keys are in [tasks.md](tasks.md).
   shown and never fetches. They see the lists that the tab shows, so lists hidden in
   Reminders are left out. A sign-in error says how to sign in. An action ends after
   15 seconds, before the daemon stops waiting, so a task that it adds is rarely there
-  after the agent saw it fail. When `add` runs out of time, or its request gets no
-  answer, the error says that the action may have been done, but not when the
-  provider answered with an error. That also lets a 1.x action that asks both providers
-  answer within Rex's 30 seconds when one of them is slow.
+  after the agent saw it fail. That also lets a 1.x action that asks both providers
+  answer within Rex's 30 seconds when one of them is slow. A failed `add` says that
+  the action may have been done, unless the provider plainly refused it: a sign-in
+  error, Google's HTTP 4xx, or an error from the Reminders script, which all come
+  before anything is saved. A 5xx, a lost or unreadable answer and a run out of
+  time may come after the task was saved.
 - **The daily review** is offered after a key in the tab or a prompt to the
   sidecar's agent that day, from `last_prompt_at`. `prompted` in the state file then
   makes the other sidecars offer it too.

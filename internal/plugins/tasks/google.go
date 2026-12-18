@@ -271,10 +271,15 @@ func googleError(status int, body []byte, token string) error {
 	if token != "" {
 		message = strings.ReplaceAll(message, token, "[token]")
 	}
-	if message == "" {
-		return fmt.Errorf("google tasks answered HTTP %d", status)
+	err := fmt.Errorf("google tasks answered HTTP %d", status)
+	if message != "" {
+		err = fmt.Errorf("google tasks answered HTTP %d: %s", status, message)
 	}
-	return fmt.Errorf("google tasks answered HTTP %d: %s", status, message)
+	// A 5xx answer may come after Google did the change.
+	if status >= 400 && status <= 499 {
+		return refused{err}
+	}
+	return err
 }
 
 func googleTaskPath(listID, id string) string {

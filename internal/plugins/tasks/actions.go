@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -166,12 +165,12 @@ func (a actions) add(ctx context.Context, args map[string]string) (map[string]st
 	}
 	id, err := a.src.provider.Add(ctx, listID, t, "")
 	if err != nil {
-		// A request cut off before its answer may have added the task: an agent
-		// that adds it again would add it twice.
-		if ctx.Err() != nil || errors.As(err, new(*url.Error)) {
-			return nil, fmt.Errorf("%w. %s", a.providerError(err), plugin.MayBeDone)
+		// Only a definite refusal added nothing: after any other error an agent
+		// that adds the task again may add it twice.
+		if errors.Is(err, ErrSignIn) || errors.Is(err, ErrNotSetUp) || errors.As(err, new(refused)) {
+			return nil, a.providerError(err)
 		}
-		return nil, a.providerError(err)
+		return nil, fmt.Errorf("%w. %s", a.providerError(err), plugin.MayBeDone)
 	}
 	// The task is there, so a state file that can't be written only delays the
 	// tabs until their next fetch.

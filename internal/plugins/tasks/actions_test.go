@@ -134,8 +134,8 @@ func TestActionAddRefuses(t *testing.T) {
 		} {
 			a.expectError("add", c.args, c.want)
 		}
-		a.f.fail("add", errors.New("quota exceeded\nmore"))
-		a.expectError("add", map[string]string{"title": "A. Plan", "due": "today"}, "Google Tasks failed: quota exceeded")
+		a.f.fail("add", googleError(429, []byte(`{"error":{"message":"quota exceeded\nmore"}}`), ""))
+		a.expectError("add", map[string]string{"title": "A. Plan", "due": "today"}, "Google Tasks failed: google tasks answered HTTP 429: quota exceeded more")
 		for _, call := range a.f.takeCalls() {
 			if strings.HasPrefix(call, "add") && !strings.HasSuffix(call, "A. Plan parent= previous=") {
 				t.Errorf("called %q", call)
@@ -264,16 +264,33 @@ func TestActionTimeLimit(t *testing.T) {
 	})
 }
 
-// An add that got no answer may have added the task, but one that the provider
-// refused hasn't.
+// An add may have added the task unless the provider refused it.
 func TestActionAddUnanswered(t *testing.T) {
 	pluginTest(t, false, keysGoogle, nil, func(t *testing.T, a *app) {
 		args := map[string]string{"title": "A. Plan", "due": "today"}
-		a.f.fail("add", fmt.Errorf("google tasks: %w", &url.Error{Op: "Post", URL: "https://tasks", Err: errors.New("connection reset")}))
-		a.expectError("add", args, "Google Tasks failed: google tasks: Post \"https://tasks\": connection reset. "+plugin.MayBeDone)
-		a.f.fail("add", errors.New("google tasks answered HTTP 400: Invalid value"))
-		a.expectError("add", args, "Google Tasks failed: google tasks answered HTTP 400: Invalid value")
-		a.f.fail("add", ErrSignIn)
-		a.expectError("add", args, "sign-in needed: press L in the Tasks tab, or run `raptorpack plugin-run tasks login`")
+		for err, want := range map[error]string{
+			fmt.Errorf("google tasks: %w", &url.Error{Op: "Post", URL: "https://tasks", Err: errors.New("connection reset")}): "google tasks: Post \"https://tasks\": connection reset",
+			errors.New("google tasks: unexpected EOF"):            "google tasks: unexpected EOF",
+			errors.New("google tasks: the answer has no task ID"): "google tasks: the answer has no task ID",
+			googleError(503, nil, ""):                             "google tasks answered HTTP 503",
+		} {
+			a.f.fail("add", err)
+			a.expectError("add", args, "Google Tasks failed: "+want+". "+plugin.MayBeDone)
+		}
+		for err, want := range map[error]string{
+			googleError(400, []byte(`{"error":{"message":"Invalid value"}}`), ""): "Google Tasks failed: google tasks answered HTTP 400: Invalid value",
+			ErrSignIn:   "sign-in needed: press L in the Tasks tab, or run `raptorpack plugin-run tasks login`",
+			ErrNotSetUp: "Google Tasks is not set up: see the Tasks tab",
+		} {
+			a.f.fail("add", err)
+			a.expectError("add", args, want)
+		}
+	})
+	pluginTest(t, true, keysReminders, nil, func(t *testing.T, a *app) {
+		args := map[string]string{"title": "A. Plan", "due": "today"}
+		a.f.fail("add", refused{errors.New("No such list: L1")})
+		a.expectError("add", args, "Reminders failed: No such list: L1")
+		a.f.fail("add", errors.New("reminders: signal: killed"))
+		a.expectError("add", args, "Reminders failed: reminders: signal: killed. "+plugin.MayBeDone)
 	})
 }

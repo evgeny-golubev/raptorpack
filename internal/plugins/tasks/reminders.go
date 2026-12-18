@@ -124,6 +124,11 @@ func runReminders(ctx context.Context, limit time.Duration, args ...string) ([]b
 	if err != nil {
 		if exited {
 			if line := firstLine(failed.Stderr, out); line != "" {
+				// The script ends with code 1 after its own error, but a signal
+				// may stop osascript at any point.
+				if failed.ExitCode() == 1 {
+					return nil, refused{errors.New(line)}
+				}
 				return nil, errors.New(line)
 			}
 		}
