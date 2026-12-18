@@ -99,10 +99,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 4
 
-- [ ] the same Keychain entries (`google-tasks-client`), so a sign-in from 1.x still works; secrets go to `security -i` on standard input with the rules of `keychain_write`: quotes escaped, line breaks and lines over 4,000 bytes refused
-- [ ] import of a client file, and sign-in through the browser with PKCE, a checked `state`, and a listener on 127.0.0.1 only, which ends after 5 minutes
-- [ ] write tests with a stub `security` and a local HTTP server: a hostile client file and token, a wrong `state`, a timeout, and no secret in any argument or error text
-- [ ] run `make check` - must pass
+- [x] the same Keychain entries (`google-tasks-client`), so a sign-in from 1.x still works; secrets go to `security -i` on standard input with the rules of `keychain_write`: quotes escaped, line breaks and lines over 4,000 bytes refused
+- [x] import of a client file, and sign-in through the browser with PKCE, a checked `state`, and a listener on 127.0.0.1 only, which ends after 5 minutes
+- [x] write tests with a stub `security` and a local HTTP server: a hostile client file and token, a wrong `state`, a timeout, and no secret in any argument or error text
+- [x] run `make check` - must pass
 
 ### Task 6: Google Tasks
 
