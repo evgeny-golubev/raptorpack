@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"io"
 
@@ -30,16 +29,15 @@ func runUpdate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	ctx := context.Background()
 	if *refresh {
 		replace := func() (bool, error) {
-			c, err := wire.Dial(ctx, env.Paths.Socket(), wire.Hello{Role: "stop"})
-			if errors.Is(err, wire.ErrNotRunning) {
+			// Only the dial's success counts, since a daemon that is starting
+			// doesn't listen yet: Stop knows it by the lock.
+			if c, err := wire.Dial(ctx, env.Paths.Socket(), wire.Hello{Version: version, Role: "update"}); err == nil {
+				c.Close()
 				return false, nil
 			}
-			if err != nil {
-				return false, err
-			}
-			c.Close()
-			if err := daemon.Stop(ctx, env.Paths); err != nil {
-				return true, err
+			ran, err := daemon.Stop(ctx, env.Paths)
+			if err != nil || !ran {
+				return ran, err
 			}
 			return true, startDaemon(ctx, env.Paths.Socket())
 		}

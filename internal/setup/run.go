@@ -30,9 +30,10 @@ type SetupOptions struct {
 	// Import copies the data of 1.x without asking. Without it, setup asks when it
 	// finds some, but not with Yes or Only.
 	Import bool
-	// StopDaemon stops a running daemon for the import, and tells whether one
-	// ran. StartDaemon starts it again then. Without them no daemon runs.
-	StopDaemon  func() (ran bool, err error)
+	// StopDaemon stops a running daemon for the import, keeps another from
+	// starting until unlock, and tells whether one ran. StartDaemon starts it
+	// again then. Without them no daemon runs.
+	StopDaemon  func() (unlock func(), ran bool, err error)
 	StartDaemon func() error
 }
 

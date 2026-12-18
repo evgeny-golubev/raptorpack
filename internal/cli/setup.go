@@ -11,7 +11,6 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
-	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -33,13 +32,12 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	env, err := setupEnv()
 	if err == nil {
 		ctx := context.Background()
-		o.StopDaemon = func() (bool, error) {
-			ran := false
-			if c, err := wire.Dial(ctx, env.Paths.Socket(), wire.Hello{Role: "stop"}); err == nil {
-				ran = true
-				c.Close()
+		o.StopDaemon = func() (func(), bool, error) {
+			lock, ran, err := daemon.StopAndHold(ctx, env.Paths)
+			if err != nil {
+				return nil, ran, err
 			}
-			return ran, daemon.Stop(ctx, env.Paths)
+			return func() { _ = lock.Close() }, ran, nil
 		}
 		o.StartDaemon = func() error { return startDaemon(ctx, env.Paths.Socket()) }
 		err = setup.Setup(env, o, stdin, stdout)
@@ -59,7 +57,10 @@ func runUninstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	}
 	env, err := setupEnv()
 	if err == nil {
-		stop := func() error { return daemon.Stop(context.Background(), env.Paths) }
+		stop := func() error {
+			_, err := daemon.Stop(context.Background(), env.Paths)
+			return err
+		}
 		err = setup.Uninstall(env, o, stop, stdin, stdout)
 	}
 	return exitCode("uninstall", err, stderr)

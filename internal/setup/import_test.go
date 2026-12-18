@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -102,9 +101,9 @@ func (h v1Home) v1Snapshot() string {
 func (h v1Home) run(answers string, o SetupOptions, running bool) (string, error) {
 	h.t.Helper()
 	var out strings.Builder
-	o.StopDaemon = func() (bool, error) {
+	o.StopDaemon = func() (func(), bool, error) {
 		out.WriteString("<stop>")
-		return running, nil
+		return func() { out.WriteString("<unlock>") }, running, nil
 	}
 	o.StartDaemon = func() error {
 		out.WriteString("<start>")
@@ -192,7 +191,7 @@ func TestImportAll(t *testing.T) {
 	h.wantSnapshot(before)
 
 	out, err = h.run("", SetupOptions{Yes: true, Import: true}, true)
-	runWant(t, out, err, "<stop>\nCopied from 1.x:\n  - auto-show off", "<start>")
+	runWant(t, out, err, "<stop>\nCopied from 1.x:\n  - auto-show off", "<unlock><start>")
 	if strings.Index(out, "<start>") > strings.Index(out, "== Rex plugin") {
 		t.Errorf("the daemon starts after the items:\n%s", out)
 	}
@@ -475,7 +474,7 @@ func TestImportDaemon(t *testing.T) {
 
 	var out strings.Builder
 	o := SetupOptions{Yes: true, Import: true}
-	o.StopDaemon = func() (bool, error) { return true, errors.New("it doesn't answer") }
+	o.StopDaemon = func() (func(), bool, error) { return nil, true, errors.New("it doesn't answer") }
 	o.StartDaemon = func() error {
 		out.WriteString("<start>")
 		return nil
@@ -487,33 +486,12 @@ func TestImportDaemon(t *testing.T) {
 	}
 	h.wantSnapshot(before)
 
-	// A daemon that a command started again meanwhile has the lock.
-	if err := os.MkdirAll(h.State, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	lock, err := os.OpenFile(h.Lock(), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		t.Fatal(err)
-	}
-	got, err := h.run("", SetupOptions{Yes: true, Import: true}, true)
-	runWantErr(t, err, "nothing was copied: a daemon started again meanwhile")
-	runWant(t, got, nil, "<stop><start>")
-	if leafNever(h.UI()) {
-		t.Error("wrote beside the daemon")
-	}
-	if err := lock.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	o.StopDaemon = func() (bool, error) {
+	o.StopDaemon = func() (func(), bool, error) {
 		if _, err := os.Stat(h.UI()); err == nil {
 			t.Error("wrote before the daemon stopped")
 		}
 		out.WriteString("<stop>")
-		return true, nil
+		return func() { out.WriteString("<unlock>") }, true, nil
 	}
 	o.StartDaemon = func() error {
 		if !leafNever(h.UI()) {
@@ -523,7 +501,7 @@ func TestImportDaemon(t *testing.T) {
 	}
 	out.Reset()
 	err = Setup(NewEnv(h.Paths, hookBinary), o, strings.NewReader(""), &out)
-	runWant(t, out.String(), err, "<stop>\nCopied from 1.x:", "The daemon didn't start again: no binary.")
+	runWant(t, out.String(), err, "<stop>\nCopied from 1.x:", "<unlock>The daemon didn't start again: no binary.")
 }
 
 func TestImportQuestion(t *testing.T) {

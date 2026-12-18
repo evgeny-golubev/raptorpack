@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -123,24 +122,20 @@ func (d dialog) skips(v1 v1Data) {
 // copyV1 is the one time that setup writes the state, so the daemon is stopped
 // and its lock is held meanwhile, and it starts again when it ran.
 func (d dialog) copyV1(p paths.Paths, o SetupOptions, parts []importPart) (err error) {
-	ran := false
 	if o.StopDaemon != nil {
-		if ran, err = o.StopDaemon(); err != nil {
+		unlock, ran, err := o.StopDaemon()
+		if err != nil {
 			return fmt.Errorf("nothing was copied, since the daemon doesn't stop: %w", err)
 		}
+		if ran && o.StartDaemon != nil {
+			defer func() {
+				if startErr := o.StartDaemon(); startErr != nil {
+					d.say("The daemon didn't start again: %v. The commands that need it start it.\n", startErr)
+				}
+			}()
+		}
+		defer unlock() // before the start
 	}
-	if ran && o.StartDaemon != nil {
-		defer func() {
-			if startErr := o.StartDaemon(); startErr != nil {
-				d.say("The daemon didn't start again: %v. The commands that need it start it.\n", startErr)
-			}
-		}()
-	}
-	unlock, err := holdDaemonLock(p)
-	if err != nil {
-		return fmt.Errorf("nothing was copied: %w", err)
-	}
-	defer unlock()
 
 	r := &importRun{ctx: context.Background(), p: p}
 	defer func() {
@@ -167,26 +162,6 @@ func whatOf(parts []importPart) string {
 		all = append(all, part.what)
 	}
 	return strings.Join(all, "\n  - ")
-}
-
-// holdDaemonLock keeps a daemon that a command starts meanwhile from writing the
-// state too: it finds the lock taken and ends.
-func holdDaemonLock(p paths.Paths) (unlock func(), err error) {
-	if err := os.MkdirAll(p.State, 0o700); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(p.Lock(), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errors.New("a daemon started again meanwhile. Try again")
-		}
-		return nil, err
-	}
-	return func() { _ = f.Close() }, nil
 }
 
 // findV1 lists the parts that raptorpack doesn't have yet.

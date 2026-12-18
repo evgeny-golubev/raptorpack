@@ -828,7 +828,7 @@ func TestConversationInTheDaemon(t *testing.T) {
 		return who.You
 	}
 	eventually(t, "the agent knows its name", func() bool { return you() == "claude-1" })
-	uiMust(t, Stop(testContext(t), p))
+	uiMust(t, stopped(t, p))
 	start(t, p, "1", false)
 	if got := you(); got != "claude-1" {
 		t.Errorf("right after a restart it is %q", got)
@@ -882,7 +882,7 @@ func TestDeliveryInTheDaemon(t *testing.T) {
 		return got
 	}
 	claim()
-	uiMust(t, Stop(testContext(t), p))
+	uiMust(t, stopped(t, p))
 	start(t, p, "1", false)
 	got := claim() // the restart ended the old claim
 	if !strings.Contains(got.Text, "\n  why?\n") || !strings.Contains(got.Text, fmt.Sprintf("answer %d ", asked.Requests[0].ID)) {

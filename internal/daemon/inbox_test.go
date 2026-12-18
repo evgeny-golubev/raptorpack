@@ -490,7 +490,7 @@ func TestHooksInTheDaemon(t *testing.T) {
 	}
 
 	wait("second")
-	if err := Stop(ctx, p); err != nil {
+	if _, err := Stop(ctx, p); err != nil {
 		t.Fatal(err)
 	}
 	if got := result(t, "the end of the wait", answers); got.err == nil {

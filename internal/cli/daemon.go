@@ -31,7 +31,7 @@ func runDaemon(args []string, _ io.Reader, _, stderr io.Writer) int {
 
 	p, err := paths.New()
 	if err == nil && stop {
-		err = daemon.Stop(context.Background(), p)
+		_, err = daemon.Stop(context.Background(), p)
 	} else if err == nil {
 		// Not in daemon.Run, or its tests would find the real programs.
 		err = os.Setenv("PATH", daemon.Path(os.Getenv("PATH"), p.Home))

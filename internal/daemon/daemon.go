@@ -181,23 +181,46 @@ func (s *settings) setAutoShow(on bool) error {
 	return config.Set(s.path, "sidecar.auto_show", on)
 }
 
-// Stop stops the running daemon, of any version, and waits until it has ended.
-func Stop(ctx context.Context, p paths.Paths) error {
-	err := secureFolder(p.State)
+// Stop stops the running daemon, of any version, waits until it has ended, and
+// tells whether one ran.
+func Stop(ctx context.Context, p paths.Paths) (ran bool, err error) {
+	err = secureFolder(p.State)
 	if err == nil {
 		_, err = os.Lstat(p.Lock())
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
+	}
+	lock, ran, err := stop(ctx, p)
+	if err != nil {
+		return ran, err
+	}
+	return ran, lock.Close()
+}
+
+// StopAndHold is Stop that keeps the lock, so that no daemon starts until its
+// Close.
+func StopAndHold(ctx context.Context, p paths.Paths) (lock *os.File, ran bool, err error) {
+	if err := os.MkdirAll(p.State, 0o700); err != nil {
+		return nil, false, err
+	}
+	if err := secureFolder(p.State); err != nil {
+		return nil, false, err
+	}
+	return stop(ctx, p)
+}
+
+// stop tells by the lock whether a daemon ran, since one that is starting has
+// the lock before it listens.
+func stop(ctx context.Context, p paths.Paths) (*os.File, bool, error) {
+	if lock, err := tryLock(p.Lock()); !errors.Is(err, errRunning) {
+		return lock, false, err
 	}
 	lock, err := takeLock(ctx, p, true)
-	if err != nil {
-		return err
-	}
-	return lock.Close()
+	return lock, true, err
 }
 
 // Path adds the folders where git, gh, viewers and plugins may be to path,

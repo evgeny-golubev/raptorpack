@@ -1210,7 +1210,7 @@ func TestHubWithoutRex(t *testing.T) {
 		t.Errorf("the runs are %+v", found)
 	}
 	wantRefused(t, "a start", c.Call(testContext(t), wire.MethodHubStart, wire.HubStart{Agent: "pi", Task: "x"}, nil), wire.CodeFailed, errNoRex.Error())
-	uiMust(t, Stop(testContext(t), p), result(t, "the daemon's end", ended))
+	uiMust(t, stopped(t, p), result(t, "the daemon's end", ended))
 	if log := readLog(t, p); strings.Contains(log, "Hub runs") {
 		t.Errorf("logged: %s", log)
 	}

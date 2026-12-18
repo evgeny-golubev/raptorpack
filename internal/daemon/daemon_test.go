@@ -181,8 +181,8 @@ func TestReplaceAndStop(t *testing.T) {
 	if err := result(t, "the first daemon's end", first); err != nil {
 		t.Errorf("the first daemon: %v", err)
 	}
-	if err := Stop(testContext(t), p); err != nil {
-		t.Fatal(err)
+	if ran, err := Stop(testContext(t), p); err != nil || !ran {
+		t.Fatalf("Stop: %v, %v", ran, err)
 	}
 	if err := result(t, "the second daemon's end", second); err != nil {
 		t.Errorf("the second daemon: %v", err)
@@ -195,8 +195,8 @@ func TestReplaceAndStop(t *testing.T) {
 
 func TestStopWithoutDaemon(t *testing.T) {
 	p := isolate(t)
-	if err := Stop(testContext(t), p); err != nil {
-		t.Error(err)
+	if ran, err := Stop(testContext(t), p); err != nil || ran {
+		t.Errorf("Stop: %v, %v", ran, err)
 	}
 	if _, err := os.Lstat(p.State); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the stop made a state folder: %v", err)
@@ -204,12 +204,48 @@ func TestStopWithoutDaemon(t *testing.T) {
 	if err := os.MkdirAll(p.State, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := Stop(testContext(t), p); err != nil {
-		t.Error(err)
+	if ran, err := Stop(testContext(t), p); err != nil || ran {
+		t.Errorf("Stop: %v, %v", ran, err)
 	}
 	if _, err := os.Lstat(p.Lock()); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the stop made a lock file: %v", err)
 	}
+}
+
+// A daemon that starts meanwhile waits for the lock.
+func TestStopAndHold(t *testing.T) {
+	p := isolate(t)
+	lock, ran, err := StopAndHold(testContext(t), p)
+	if err != nil || ran {
+		t.Fatalf("without a daemon: %v, %v", ran, err)
+	}
+	if _, err := tryLock(p.Lock()); !errors.Is(err, errRunning) {
+		t.Errorf("the lock isn't held: %v", err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- Run(testContext(t), p, "1", false) }()
+	time.Sleep(10 * lockPoll)
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "daemon 1", func() bool { return runningVersion(p) == "1" })
+
+	lock, ran, err = StopAndHold(testContext(t), p)
+	if err != nil || !ran {
+		t.Fatalf("with a daemon: %v, %v", ran, err)
+	}
+	if err := result(t, "the daemon's end", ended); err != nil {
+		t.Errorf("the daemon: %v", err)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func stopped(t *testing.T, p paths.Paths) error {
+	t.Helper()
+	_, err := Stop(testContext(t), p)
+	return err
 }
 
 func TestStopInASandbox(t *testing.T) {
@@ -221,7 +257,7 @@ func TestStopInASandbox(t *testing.T) {
 	if err := os.Chmod(p.Socket(), 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := Stop(testContext(t), p); !errors.Is(err, wire.ErrSandboxed) {
+	if _, err := Stop(testContext(t), p); !errors.Is(err, wire.ErrSandboxed) {
 		t.Errorf("got %v", err)
 	}
 	if err := os.Chmod(p.Socket(), 0o600); err != nil {
