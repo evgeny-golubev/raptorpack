@@ -18,19 +18,19 @@ const dashboardLabel = "Agent Dashboard"
 
 var dashboardBounds = [4]float64{0.05, 0.06, 0.9, 0.86} // of its float, as in 1.x
 
-// dashboardPlace is where a Dashboard opens when its caller doesn't say.
-func dashboardPlace(asked string) string { return cmp.Or(asked, wire.DashboardFloat) }
-
 // dashOpener opens our Dashboard and finds it again. Only those that ui.json lists
 // count, since 1.x uses the same label. It has no watcher: a record whose pane is
 // gone is dropped at the next open, and no pane gets the focus back when it closes,
 // as that would undo a jump.
 type dashOpener struct {
-	h     *hubs             // for its connection and lock
-	asked map[string]string // by our Dashboard's pane, the tab that it selected first; under h.mu
+	h        *hubs // for its connection and lock
+	settings *settings
+	asked    map[string]string // by our Dashboard's pane, the tab that it selected first; under h.mu
 }
 
-func newDashOpener(h *hubs) *dashOpener { return &dashOpener{h: h, asked: map[string]string{}} }
+func newDashOpener(h *hubs, current *settings) *dashOpener {
+	return &dashOpener{h: h, settings: current, asked: map[string]string{}}
+}
 
 func (d *dashOpener) handle(to *server) {
 	to.handle(wire.MethodDashboardOpen, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
@@ -78,7 +78,7 @@ func (d *dashOpener) open(ctx context.Context, p wire.DashboardOpen) error {
 	block, at := d.find(server.InstanceID, views)
 	switch {
 	case block == "":
-		return d.start(server.InstanceID, by, dashboardPlace(p.Place) == wire.DashboardFloat, tab)
+		return d.start(server.InstanceID, by, d.place(p.Place) == wire.DashboardFloat, tab)
 	case tab != "" && p.For != block && d.asked[block] != tab:
 		// Closed first, or Rex would give the focus away as it closes.
 		if err := d.close(server.InstanceID, at.session, block); err != nil {
@@ -87,6 +87,11 @@ func (d *dashOpener) open(ctx context.Context, p wire.DashboardOpen) error {
 		return d.start(server.InstanceID, by, at.layer.Kind != rex.LayerTiled, tab)
 	}
 	return d.show(at, block)
+}
+
+// place is where a Dashboard opens: where its caller asks, or else by the settings.
+func (d *dashOpener) place(asked string) string {
+	return cmp.Or(asked, string(d.settings.load().Dashboard.Open))
 }
 
 // views are all sessions as Rex has them now.

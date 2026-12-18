@@ -108,6 +108,9 @@ func TestSettingsShown(t *testing.T) {
 │   ○ Tasks                                                │
 ╰──────────────────────────────────────────────────────────╯
 
+╭ Dashboard ───────────────────────────────────────────────╮
+│     Opens in  without --tab or --float           a float │
+╰──────────────────────────────────────────────────────────╯
 
 
 
@@ -115,10 +118,7 @@ func TestSettingsShown(t *testing.T) {
 
 
 
-
-
-
-Space on/off · ←/→ width · J/K move a plugin · Esc close`)
+Space change · ←/→ width · J/K move a plugin · Esc close`)
 }
 
 func TestSettingsChange(t *testing.T) {
@@ -141,7 +141,7 @@ func TestSettingsChange(t *testing.T) {
 	s.press("left", "left") // also right before a change
 	s.file("sidecar.width = 10\n")
 
-	s.press("j", "space", "j", "j", "j", "j", "j", "space", "k")
+	s.press("j", "space", "j", "j", "j", "space", "k")
 	s.file("plugins = [\"changes\", \"tasks\"]\nsidecar.width = 10\n")
 	s.press("k", "k", "k", "k", "k")
 	has(t, s.pane, "› ✓ Auto-show")
@@ -151,6 +151,25 @@ func TestSettingsChange(t *testing.T) {
 	}
 	s.file("sidecar.auto_show = false\nplugins = [\"tasks\", \"notes\"]\nsidecar.width = 20\n")
 	has(t, s.pane, "› ✓ My notes")
+}
+
+func TestSettingsDashboard(t *testing.T) {
+	s := newSettings(t, "")
+	s.press("j", "j", "j", "j", "j", "j", "j", "j") // past the plugins
+	has(t, s.pane, "›   Opens in  without --tab or --float           a float")
+	s.press("space")
+	s.file("[dashboard]\nopen = \"tab\"\n")
+	has(t, s.pane, "a tab")
+	s.press("enter")
+	s.file("[dashboard]\nopen = \"float\"\n")
+
+	s.write("dashboard.open = \"tab\" # mine\n")
+	s.look()
+	has(t, s.pane, "a tab")
+	s.press("k")
+	clickID(t, s.pane, dashboardID)
+	s.file("dashboard.open = \"float\" # mine\n")
+	has(t, s.pane, "›   Opens in")
 }
 
 func TestSettingsReorder(t *testing.T) {

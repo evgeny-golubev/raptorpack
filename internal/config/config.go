@@ -14,9 +14,10 @@ import (
 )
 
 type Config struct {
-	Log     Log     `toml:"log"`
-	Sidecar Sidecar `toml:"sidecar"`
-	Plugins Plugins `toml:"plugins"`
+	Log       Log       `toml:"log"`
+	Sidecar   Sidecar   `toml:"sidecar"`
+	Plugins   Plugins   `toml:"plugins"`
+	Dashboard Dashboard `toml:"dashboard"`
 }
 
 type Log struct {
@@ -64,6 +65,27 @@ func (w *Width) UnmarshalTOML(value any) error {
 	return nil
 }
 
+type Dashboard struct {
+	Open Open `toml:"open"` // when the command says neither --tab nor --float
+}
+
+// Open is where the Dashboard opens.
+type Open string
+
+const (
+	Float Open = "float"
+	Tab   Open = "tab"
+)
+
+func (o *Open) UnmarshalText(text []byte) error {
+	switch open := Open(text); open {
+	case Float, Tab:
+		*o = open
+		return nil
+	}
+	return fmt.Errorf("must be float or tab, not %q", text)
+}
+
 // Plugins are the names of the sidecar's plugins, in the order of their tabs.
 type Plugins []string
 
@@ -91,7 +113,9 @@ func (p *Plugins) UnmarshalTOML(value any) error {
 	return nil
 }
 
-func defaults() Config { return Config{Sidecar: Sidecar{AutoShow: true, Width: 30}} }
+func defaults() Config {
+	return Config{Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}}
+}
 
 // Load reads the settings at path. A missing file gives the defaults, and so
 // does every error.

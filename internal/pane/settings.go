@@ -20,11 +20,12 @@ const (
 	widthStep     = 5
 )
 
-// Click IDs. The first two and pluginPrefix with a name are also what can be
+// Click IDs. The first three and pluginPrefix with a name are also what can be
 // selected.
 const (
 	autoShowID     = "auto_show"
 	widthID        = "width"
+	dashboardID    = "dashboard"
 	narrowerID     = "narrower"
 	widerID        = "wider"
 	moveUpPrefix   = "up:"
@@ -75,6 +76,7 @@ func (s *settingsScreen) read() {
 	for _, plugin := range list {
 		ids = append(ids, pluginPrefix+plugin.Name)
 	}
+	ids = append(ids, dashboardID)
 	if at := slices.Index(ids, s.selected); at >= 0 {
 		s.at = at
 	}
@@ -168,8 +170,16 @@ func (s *settingsScreen) plugin() *Plugin {
 }
 
 func (s *settingsScreen) toggle() {
-	if s.selected == autoShowID {
+	switch s.selected {
+	case autoShowID:
 		s.saved(config.Set(s.path, "sidecar.auto_show", !s.current.Sidecar.AutoShow))
+		return
+	case dashboardID:
+		open := config.Tab
+		if s.current.Dashboard.Open == config.Tab {
+			open = config.Float
+		}
+		s.saved(config.Set(s.path, "dashboard.open", string(open)))
 		return
 	}
 	plugin := s.plugin()
@@ -244,11 +254,17 @@ func (s *settingsScreen) layout(_ *pane, cols, _ int, _ time.Time) layout {
 			add(pluginPrefix+plugin.Name, s.pluginRows(plugin, cols)...)
 		}
 	})
+	l.rows = append(l.rows, nil)
+	box("Dashboard", nil, func(cols int, add func(string, ...ui.Row)) {
+		add(dashboardID, s.row(dashboardID, cols, ui.Row{
+			ui.Text("  Opens in", ui.Style{}), ui.Text("  without --tab or --float", dim),
+		}, button("a "+string(s.current.Dashboard.Open), dashboardID)))
+	})
 
 	if s.failed != "" {
 		l.bottom = ui.Wrap(s.failed, cols, ui.Style{Colour: ui.Red})
 	}
-	l.bottom = append(l.bottom, ui.Wrap("Space on/off · ←/→ width · J/K move a plugin · Esc close", cols, dim)...)
+	l.bottom = append(l.bottom, ui.Wrap("Space change · ←/→ width · J/K move a plugin · Esc close", cols, dim)...)
 	return l
 }
 

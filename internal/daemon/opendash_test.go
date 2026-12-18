@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -68,7 +69,9 @@ func newOpenDash(t *testing.T) *openDashTrial {
 	d.h.mu.Unlock()
 	d.socket = filepath.Join(d.p.State, "dash.sock")
 	s := newServer("1", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	newDashOpener(d.h).handle(s)
+	current := &settings{path: d.p.Settings(), log: d.h.log, level: &slog.LevelVar{}, plugins: newPlugins(d.p, "", d.h.log)}
+	current.load() // as the daemon does at its start, so a change comes after it
+	newDashOpener(d.h, current).handle(s)
 	listener, err := listen(d.socket)
 	uiMust(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -79,6 +82,12 @@ func newOpenDash(t *testing.T) *openDashTrial {
 	at := d.at(d.claude.block)
 	d.session, d.web = at.session, d.at(d.other.block).tab.WindowID
 	return d
+}
+
+func (d *openDashTrial) settle(file string) {
+	d.t.Helper()
+	uiMust(d.t, os.MkdirAll(filepath.Dir(d.p.Settings()), 0o700))
+	uiMust(d.t, os.WriteFile(d.p.Settings(), []byte(file), 0o600))
 }
 
 func (d *openDashTrial) opens(p wire.DashboardOpen) error {
@@ -234,6 +243,28 @@ func TestDashboardInATab(t *testing.T) {
 	uiMust(t, d.opens(wire.DashboardOpen{Block: d.other.block}))
 	d.wantCount("again as a float", 0, 1)
 	d.wantShown("again", block)
+}
+
+// Each case opens a new Dashboard, after the daemon has started.
+func TestDashboardOpenBySettings(t *testing.T) {
+	for _, tt := range []struct{ name, file, place, want string }{
+		{"a tab by the settings", "dashboard.open = \"tab\"\n", "", wire.DashboardTab},
+		{"a float by the settings", "dashboard.open = \"float\"\n", "", wire.DashboardFloat},
+		{"a float asked for", "dashboard.open = \"tab\"\n", wire.DashboardFloat, wire.DashboardFloat},
+		{"a tab asked for", "dashboard.open = \"float\"\n", wire.DashboardTab, wire.DashboardTab},
+		{"a broken file", "dashboard.open = \"side\"\n", "", wire.DashboardFloat},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d := newOpenDash(t)
+			d.settle(tt.file)
+			uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block, Place: tt.place}))
+			if tt.want == wire.DashboardTab {
+				d.wantCount(tt.name, 0, 1)
+			} else {
+				d.wantCount(tt.name, 1, 0)
+			}
+		})
+	}
 }
 
 func TestDashboardFromAnotherSession(t *testing.T) {

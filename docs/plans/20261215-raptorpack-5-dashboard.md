@@ -143,9 +143,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 6
 
-- [ ] setting `dashboard.open` (`float` or `tab`), also on the settings screen
-- [ ] write tests for both values and for a flag that overrides them
-- [ ] run `make check` - must pass
+- [x] setting `dashboard.open` (`float` or `tab`), also on the settings screen
+- [x] write tests for both values and for a flag that overrides them
+- [x] run `make check` - must pass
 
 ### Task 8: The Dashboard from CHAT
 
