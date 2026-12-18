@@ -378,13 +378,16 @@ func TestDayModelWithoutSteps(t *testing.T) {
 	if got := itemIDs(m.sortedItems(nil)); got != "a1,b1,d1,w1,c1,e1" {
 		t.Errorf("All %q", got)
 	}
-	if got := m.badge(false, false); got != "4" {
+	if got := m.badge(false, nil); got != "4" {
 		t.Errorf("badge %q, want 4 without an alert", got)
 	}
-	if got := m.badge(false, true); got != "4!" {
+	if got := m.badge(false, map[string]string{"a1": ""}); got != "4!" {
 		t.Errorf("badge %q, want 4! with a report", got)
 	}
-	if got := m.badge(true, false); got != "4!" {
+	if got := m.badge(false, map[string]string{"gone": ""}); got != "4" {
+		t.Errorf("badge %q, want 4 with a report that Attention doesn't show", got)
+	}
+	if got := m.badge(true, nil); got != "4!" {
 		t.Errorf("badge %q, want 4! with the review due", got)
 	}
 }
@@ -408,7 +411,7 @@ func TestDayModelReports(t *testing.T) {
 	if got := attentionKeys(m.attention(false, map[string]string{"done report": "2026-11-21"}, proposals)); got != "done site,slip report,slip site" {
 		t.Errorf("attention with a snoozed report %q", got)
 	}
-	if got := m.badge(false, false); got != "4!" {
+	if got := m.badge(false, nil); got != "4!" {
 		t.Errorf("badge %q, want 4! for the slipping tasks", got)
 	}
 }

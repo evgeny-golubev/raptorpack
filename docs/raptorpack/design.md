@@ -683,7 +683,9 @@ and the keys are in [tasks.md](tasks.md).
 - **Reports.** `report_done` only keeps the agent's note in `proposals` in the state
   file, and never completes a task. The Now view's Attention shows the report: `y`
   completes the task, and `n` drops the report. A report of a task that is no longer
-  open goes at the next fetch.
+  open goes at the next fetch. Attention shows only top-level tasks, so
+  `report_done` refuses a step, and the badge's `!` counts only the reports that
+  Attention shows.
 - **Actions** ask the provider themselves, since a process for actions alone is never
   shown and never fetches. They see the lists that the tab shows, so lists hidden in
   Reminders are left out. A sign-in error says how to sign in.

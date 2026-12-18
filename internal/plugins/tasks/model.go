@@ -389,11 +389,13 @@ func (m *dayModel) attention(reviewDue bool, snoozed, proposals map[string]strin
 }
 
 // badge is the tab's badge: the number of tasks due by today, with "!" when
-// the review is due, an agent reported a task done, or an A task slips.
-func (m *dayModel) badge(reviewDue, reported bool) string {
-	alert := reviewDue || reported
+// the review is due, an agent reported a task that Attention shows done, or an
+// A task slips.
+func (m *dayModel) badge(reviewDue bool, proposals map[string]string) string {
+	alert := reviewDue
 	for _, it := range m.open {
-		alert = alert || m.slipping(it)
+		_, reported := proposals[it.task.ID]
+		alert = alert || reported || m.slipping(it)
 	}
 	s := strconv.Itoa(len(m.todayItems()))
 	if alert {

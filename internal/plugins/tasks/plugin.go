@@ -238,7 +238,7 @@ func (p *program) show() {
 	badge := ""
 	// No badge while the tab asks to sign in or to be set up.
 	if m, s := p.tab.current(); m != nil && !signInProblem(s.problem) {
-		badge = m.badge(s.reviewDue, len(s.saved.Proposals) > 0)
+		badge = m.badge(s.reviewDue, s.saved.Proposals)
 	}
 	if badge != p.lastBadge {
 		p.lastBadge = badge

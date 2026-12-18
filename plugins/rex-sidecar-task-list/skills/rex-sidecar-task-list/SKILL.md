@@ -50,7 +50,8 @@ has its `rating`. To see which plugins are on, run `raptorpack plugin list`.
 ## When work ends
 
 When the work is finished and verified, run `report_done` on the task's
-plugin, with the task ID and a one-sentence note on the result. This does not
+plugin, with the task ID and a one-sentence note on the result. Report the
+task, not a step: the action refuses a step's ID. This does not
 complete the task: the report waits in the Attention section of the task's
 tab, where the user presses `y` to mark it done or `n` to keep it open. Tell
 the user in one line that the report is waiting there.

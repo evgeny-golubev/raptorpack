@@ -196,6 +196,8 @@ func TestActionReportDone(t *testing.T) {
 		a.expectError("report_done", nil, "the ID of a task is required")
 		a.expectError("report_done", map[string]string{"id": "nope"}, `no open task with ID "nope"`)
 		a.expectError("report_done", map[string]string{"id": "done1"}, `no open task with ID "done1"`)
+		a.expectError("report_done", map[string]string{"id": "step1"},
+			`"step1" is a step of the task "reply": report that task done once its steps are done`)
 	})
 }
 

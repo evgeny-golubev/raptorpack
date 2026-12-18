@@ -205,6 +205,10 @@ func (a actions) reportDone(ctx context.Context, args map[string]string) (map[st
 	if l == nil {
 		return nil, fmt.Errorf("no open task with ID %q", id)
 	}
+	// Attention shows reports of top-level tasks only.
+	if parent := l.Tasks[i].Parent; parent != "" {
+		return nil, fmt.Errorf("%q is a step of the task %q: report that task done once its steps are done", id, parent)
+	}
 	// changed_at makes the open tabs read the report at once.
 	if _, err := changeState(a.statePath, func(st *savedState) {
 		st.Proposals[id] = args["note"]

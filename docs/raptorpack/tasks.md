@@ -252,7 +252,7 @@ teaches Claude Code to use them.
 | --- | --- |
 | `list` | The open tasks of every shown list, as JSON: each list with its `id`, `title` and `tasks`, each task with its `id`, `title`, and its `due`, `parent` and `rating` when it has them |
 | `add title=… due=… [list=…] [notes=…] [parent=…]` | Adds a task and returns its `id`, `list` and `title`. The title must start with a rating, unless it's a step under `parent`. `due` is `today`, `tomorrow` or `YYYY-MM-DD`. `parent` is for Google Tasks only |
-| `report_done id=… [note=…]` | Reports an open task done, and returns `reported` and `title`. The report waits in the tab's Attention for `y` or `n`. Nothing is completed until you press `y` |
+| `report_done id=… [note=…]` | Reports an open task done, and returns `reported` and `title`. It refuses a step: report its task. The report waits in the tab's Attention for `y` or `n`. Nothing is completed until you press `y` |
 
 - A new task goes to `list`, else to its parent's list, else in Reminders to the
   default list, else to the first list.
