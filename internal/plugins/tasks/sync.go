@@ -98,6 +98,7 @@ type syncer struct {
 	base      []list            // the last good fetch
 	ops       []*op             // the changes that base may lack, in order
 	sending   *op               // the change being sent
+	lost      []*op             // the changes that failed once Drain began
 	ids       map[string]string // a task's earlier ID → its next one
 	pending   int               // pending IDs given so far
 	err       error
@@ -140,20 +141,27 @@ func (s *syncer) Drain(limit time.Duration, log io.Writer) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, o := range s.ops {
-		if o.sent {
-			continue
-		}
-		what := "wasn't sent"
-		if o == s.sending {
-			what = "was cut off, and may have been done all the same"
-		}
-		task := "a new task"
-		if id := s.resolve(o.id); !pendingID(id) {
-			task = "the task " + id
-		}
-		_, _ = fmt.Fprintf(log, "The plugin ended, and a change %s: %s, %s in the list %s\n", what, o.label(), task, o.listID)
+	for _, o := range s.lost {
+		s.logLost(log, o, "failed")
 	}
+	for _, o := range s.ops {
+		switch {
+		case o.sent:
+		case o == s.sending:
+			s.logLost(log, o, "was cut off, and may have been done all the same")
+		default:
+			s.logLost(log, o, "wasn't sent")
+		}
+	}
+}
+
+// logLost names a change by its IDs alone, as the log is no place for a task.
+func (s *syncer) logLost(log io.Writer, o *op, what string) {
+	task := "a new task"
+	if id := s.resolve(o.id); !pendingID(id) {
+		task = "the task " + id
+	}
+	_, _ = fmt.Fprintf(log, "The plugin ended, and a change %s: %s, %s in the list %s\n", what, o.label(), task, o.listID)
 }
 
 // Close stops the syncer and waits for its provider calls to end. Changes not
@@ -299,7 +307,7 @@ func (s *syncer) run() {
 	defer tick.Stop()
 	for s.quit.Err() == nil {
 		s.poll()
-		for s.sendNext() {
+		for s.ctx.Err() == nil && s.sendNext() {
 		}
 		if s.quit.Err() == nil && s.takeFetch() {
 			s.fetch()
@@ -468,6 +476,9 @@ func (s *syncer) sendNext() bool {
 	s.sending = nil
 	if err != nil {
 		s.ops = slices.DeleteFunc(s.ops, func(x *op) bool { return x == o })
+		if s.quit.Err() != nil {
+			s.lost = append(s.lost, o)
+		}
 		// The failed add before it has the notice that says why.
 		if !errors.Is(err, errNotAdded) {
 			s.notice = o.label() + " failed: " + errLine(err)

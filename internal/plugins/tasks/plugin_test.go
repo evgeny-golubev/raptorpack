@@ -255,6 +255,73 @@ func TestPluginEnds(t *testing.T) {
 	}
 }
 
+// shutdownTest runs a shown Google Tasks plugin with provider, presses x, which
+// marks a task done, and gives how long the plugin took to end after shutdown.
+func shutdownTest(t *testing.T, provider func(f *fakeProvider) Provider, prepare func(f *fakeProvider)) (f *fakeProvider, statePath string, took time.Duration) {
+	testenv.Isolate(t)
+	dataDir := t.TempDir()
+	statePath = filepath.Join(dataDir, googleStateFile)
+	synctest.Test(t, func(t *testing.T) {
+		f = newFakeProvider(keysGoogle(time.Now().Format(dateLayout))...)
+		in, toPlugin := io.Pipe()
+		ended := make(chan error, 1)
+		go func() {
+			err := serve(source{provider: provider(f), stateFile: googleStateFile}, in, io.Discard)
+			_ = in.Close()
+			ended <- err
+		}()
+		send := func(m plugin.Message) {
+			if err := plugin.Send(toPlugin, m); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+		}
+		send(plugin.Init{Protocol: 1, Theme: "claude", Cols: 80, Rows: 40, DataDir: dataDir})
+		send(plugin.Visible{Visible: true})
+		f.takeCalls()
+		prepare(f)
+		send(plugin.Key{Key: "x"})
+		start := time.Now()
+		send(plugin.Shutdown{})
+		if err := <-ended; err != nil {
+			t.Errorf("the plugin ended with %v", err)
+		}
+		took = time.Since(start)
+		_ = toPlugin.Close()
+		time.Sleep(plugin.Grace) // for what the plugin left behind to end
+	})
+	return f, statePath, took
+}
+
+func TestPluginShutdownSendsChanges(t *testing.T) {
+	asIs := func(f *fakeProvider) Provider { return f }
+	f, statePath, took := shutdownTest(t, asIs, func(f *fakeProvider) {
+		release := f.hold("update")
+		time.AfterFunc(time.Second, func() { close(release) })
+	})
+	if calls := f.takeCalls(); len(calls) != 1 || !strings.HasPrefix(calls[0], "update L ") {
+		t.Errorf("calls %q", calls)
+	}
+	if took != time.Second || readState(statePath).ChangedAt == 0 {
+		t.Errorf("ended after %v, state %+v", took, readState(statePath))
+	}
+}
+
+func TestPluginShutdownLeavesHungProvider(t *testing.T) {
+	var release chan struct{} // made in the bubble, so a wait for it counts as blocked
+	deaf := func(f *fakeProvider) Provider {
+		release = make(chan struct{})
+		return deafProvider{f, release}
+	}
+	// The update ends once the plugin did, so the bubble can end.
+	_, _, took := shutdownTest(t, deaf, func(*fakeProvider) {
+		time.AfterFunc(plugin.Grace, func() { close(release) })
+	})
+	if took != drainLimit+endLimit {
+		t.Errorf("ended after %v", took)
+	}
+}
+
 func TestRunArguments(t *testing.T) {
 	g := stubGoogle(t)
 	g.keychain.store("client", "")

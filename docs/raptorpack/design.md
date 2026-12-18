@@ -685,8 +685,8 @@ and the keys are in [tasks.md](tasks.md).
   fetching and has 1.5 seconds, within the host's 2-second grace, to send the changes
   still queued and save them in the state file. A change done just as that time ends
   is saved too. The rest are dropped: the plugin's standard error, which goes to the
-  daemon's log, names each one by its kind and IDs, and says which one was cut off and
-  may have been done. The tab is gone by then, so nothing else says so. A task added
+  daemon's log, names each one by its kind and IDs, and says whether it failed, wasn't
+  sent, or was cut off and may have been done. The tab is gone by then, so nothing else says so. A task added
   while the tab showed it gets its real ID afterwards, and its records follow it, as do those
   of a task moved in Reminders. A move is noted in `moving` in the state file before
   it starts, so a fetch in another sidecar that no longer has the old ID keeps the

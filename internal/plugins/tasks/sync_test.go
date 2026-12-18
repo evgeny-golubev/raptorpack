@@ -808,6 +808,24 @@ func TestSyncDrainCutsOff(t *testing.T) {
 	})
 }
 
+func TestSyncDrainLogsFailed(t *testing.T) {
+	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
+		release := f.hold("add")
+		f.fail("add", errors.New("google tasks: 503"))
+		time.AfterFunc(time.Second, func() { close(release) })
+		id := s.Add("l1", task{Title: "Secret plan"}, "")
+		s.Update("l1", id, change{Title: ptr("Secret plan B")})
+		synctest.Wait()
+		var log strings.Builder
+		s.Drain(drainLimit, &log)
+		want := "The plugin ended, and a change failed: Adding the task, a new task in the list l1\n" +
+			"The plugin ended, and a change failed: Changing the task, a new task in the list l1\n"
+		if log.String() != want {
+			t.Errorf("log:\n%s\nwant:\n%s", log.String(), want)
+		}
+	})
+}
+
 func TestSyncDrainEndsFetch(t *testing.T) {
 	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
 		f.hold("tasks")
@@ -842,10 +860,15 @@ func TestSyncDrainNeverShown(t *testing.T) {
 	})
 }
 
-// deafProvider's moves don't end with their context.
+// deafProvider's updates and moves don't end with their context.
 type deafProvider struct {
 	*fakeProvider
 	release chan struct{}
+}
+
+func (d deafProvider) Update(_ context.Context, listID, id string, c change) error {
+	<-d.release
+	return d.fakeProvider.Update(context.Background(), listID, id, c)
 }
 
 func (d deafProvider) Move(_ context.Context, listID, id, toListID string) (string, error) {

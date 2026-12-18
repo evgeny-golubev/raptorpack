@@ -136,8 +136,9 @@ counts for the streak, which is the number of days in a row with a review.
   the background, in order. A change that fails is undone in the tab, which says
   why under its header.
 - When the sidecar closes, the changes not yet sent get about 1.5 seconds to go
-  out. Any still unsent after that are lost, and only the daemon's log says so,
-  so after a quick change and a close, look at the tasks before you trust it.
+  out. Any that fail, or are still unsent after that, are lost, and only the
+  daemon's log says so. After a quick change and a close, look at the tasks before
+  you trust it.
 - While a tab is shown, it fetches the tasks every 60 seconds. It reads its state
   file every 5 seconds, also while hidden, so its badge shows an agent's report. A
   change from an agent, or from a tab in another sidecar, makes a shown tab fetch
