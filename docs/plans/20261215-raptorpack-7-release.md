@@ -24,7 +24,7 @@
 
 - Nothing in this plan pushes, tags, renames or publishes. Those are the release steps below.
 - Removing the old Lua is the last change to it, so every earlier stage can still compare with it on this branch.
-- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+- **Base commit:** `9125a57344fcbeb748eff1aebdb90ceafabace31`. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
 ## Testing
 
