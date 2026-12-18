@@ -212,11 +212,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 7
 
-- [ ] what raptorpack is, install, first run, the sidecar, plugins, talking, Hub, Dashboard, tasks, settings, privacy and uninstall; details stay in `docs/raptorpack/`
-- [ ] "Coming from rex-extensions 1.x": one command, what is copied, what stays, restarting running agents, and how to stay on 1.x: the checkout and the Claude Code marketplace both on branch `v1`
-- [ ] rex-resume and rex-crab-pond keep their own install steps, with the new repository name
-- [ ] list the pictures to take again; they come from the live check
-- [ ] run `make check` - must pass
+- [x] what raptorpack is, install, first run, the sidecar, plugins, talking, Hub, Dashboard, tasks, settings, privacy and uninstall; details stay in `docs/raptorpack/`
+- [x] "Coming from rex-extensions 1.x": one command, what is copied, what stays, restarting running agents, and how to stay on 1.x: the checkout and the Claude Code marketplace both on branch `v1`
+- [x] rex-resume and rex-crab-pond keep their own install steps, with the new repository name
+- [x] list the pictures to take again; they come from the live check
+- [x] run `make check` - must pass
 
 ### Task 9: Changelog and marketplace
 

@@ -189,11 +189,11 @@ and `agent`, out of `programs`.
 - Quitting a resumed program leaves you in the shell it was typed into.
 - Claude Code only comes back in sessions Rex brings back itself. In a
   session rex-resume creates from the snapshot, its pane is a shell.
-- rex-sidecar and rex-crab-pond panes aren't saved. They reopen by themselves
-  when a supported agent resumes, if those extensions are enabled.
+- raptorpack's sidecars and rex-crab-pond panes aren't saved. They reopen by
+  themselves when a supported agent resumes, if you use them.
 - Hub panes (`Hub: ` floats, and ones docked in a split) aren't saved, and
-  nothing is typed into them. [rex-flow](../rex-flow/README.md#partners)
-  brings Hub partners back itself, with their conversation and chat name.
+  nothing is typed into them. [raptorpack](../README.md#hub) brings Hub
+  partners back itself, with their conversation and chat name.
 - Agent Dashboard panes aren't saved, also in a split or a tab of their own.
 
 ## Install
@@ -203,8 +203,26 @@ lack `rex.match` and then reject the whole config) and the CLI for each agent
 you want to resume. Claude Code is optional when you only use Codex, agy, Pi,
 OpenCode, Cursor or ordinary programs.
 
-1. Follow the [repository install guide](../README.md#install), keeping
-   `agents/` beside this folder at `~/.config/rex/extensions/`.
+rex-resume doesn't need raptorpack. It needs only the `agents/` folder beside
+it, so it runs from a checkout of the repository.
+
+1. Clone the repository into Rex's config folder:
+
+   ```sh
+   git clone https://github.com/evgeny-golubev/raptorpack.git ~/.config/rex/extensions
+   ```
+
+   To keep the code somewhere else, clone it there and link the folder
+   instead:
+
+   ```sh
+   git clone https://github.com/evgeny-golubev/raptorpack.git ~/Sites/raptorpack
+   ln -s ~/Sites/raptorpack ~/.config/rex/extensions
+   ```
+
+   A checkout of rex-extensions 1.x works too: after a `git pull` it is this
+   repository.
+
 2. Add this line to `~/.config/rex/init.lua`:
 
    ```lua
@@ -244,6 +262,25 @@ pkill -f 'cc-resume/watcher\.lua'; rex config reload
 
 The snapshot stays where it was, so nothing is lost.
 
+### Update
+
+```sh
+git -C ~/.config/rex/extensions pull
+pkill -f 'rex-resume/watcher\.lua'; rex config reload
+```
+
+### Uninstall
+
+1. Remove `require("extensions.rex-resume")` from `~/.config/rex/init.lua`.
+2. Stop the watcher, then reload the config:
+
+   ```sh
+   pkill -f 'rex-resume/watcher\.lua'; rex config reload
+   ```
+
+The snapshots and `settings.json` stay, so adding the line back brings it all
+back. Delete the checkout only when no other extension in it is loaded.
+
 ## Troubleshooting
 
 | Symptom | What to check |
@@ -256,7 +293,7 @@ The snapshot stays where it was, so nothing is lost.
 | The watcher does not start | Inspect `tail -n 50 ~/.config/rex/state/sessions.log` and verify the install path and `require` line. |
 
 Keep `sessions.json` and `sessions.json.prev` when diagnosing restoration;
-the latter is the snapshot used on the last restore. See [uninstall](../README.md#uninstall)
+the latter is the snapshot used on the last restore. See [Uninstall](#uninstall)
 to disable the extension while preserving both snapshots and your settings.
 
 ## Files

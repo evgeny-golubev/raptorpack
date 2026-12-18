@@ -93,9 +93,9 @@ Cursor reports no effort, so it wears the robot outfit. Its subagents, chats
 of their own, get lighter crabs.
 
 Agents are found by program name, in any case: `claude`, `Claude` and
-`CLAUDE` all count. A [Hub](../rex-flow/README.md) run's pane runs the agent
-behind a bash script, `run-wrapper.sh`; its crab is the agent (claude, codex and
-so on), not the shell. The details come from [`../agents/`](../agents/README.md).
+`CLAUDE` all count. A pane of a raptorpack [Hub](../README.md#hub) run,
+labelled `Hub: …`, gets the crab of its agent (claude, codex and so on), not
+of the shell. The details come from [`../agents/`](../agents/README.md).
 
 ## Subagents
 
@@ -189,15 +189,34 @@ Nothing is sent anywhere.
 ## Install
 
 Requires macOS, Rex and the CLI for the agent you use. Claude Code is optional
-for Codex, agy, Pi, OpenCode or Cursor panes. Follow the [repository install guide](../README.md#install),
-keeping `agents/` beside this folder under `~/.config/rex/extensions/`, and add
-this line to `~/.config/rex/init.lua`:
+for Codex, agy, Pi, OpenCode or Cursor panes. The pond doesn't need
+raptorpack. It needs only the `agents/` folder beside it, so it runs from a
+checkout of the repository.
 
-```lua
-require("extensions.rex-crab-pond")
-```
+1. Clone the repository into Rex's config folder:
 
-Run `rex config reload`.
+   ```sh
+   git clone https://github.com/evgeny-golubev/raptorpack.git ~/.config/rex/extensions
+   ```
+
+   To keep the code somewhere else, clone it there and link the folder
+   instead:
+
+   ```sh
+   git clone https://github.com/evgeny-golubev/raptorpack.git ~/Sites/raptorpack
+   ln -s ~/Sites/raptorpack ~/.config/rex/extensions
+   ```
+
+   A checkout of rex-extensions 1.x works too: after a `git pull` it is this
+   repository.
+
+2. Add this line to `~/.config/rex/init.lua`:
+
+   ```lua
+   require("extensions.rex-crab-pond")
+   ```
+
+3. Run `rex config reload`.
 
 ### Agent setup
 
@@ -224,6 +243,28 @@ pkill -f 'rex-crab-pond/watcher\.lua'; rex config reload
 Coming from cc-crab-pond, its earlier name: change the `require` line, then run
 `pkill -f 'cc-crab-pond/watcher\.lua'; rex config reload`. The palette actions
 are now named `rex_crab_pond_toggle` and `rex_crab_pond_auto_show`.
+
+### Update
+
+```sh
+git -C ~/.config/rex/extensions pull
+pkill -f 'rex-crab-pond/watcher\.lua'; rex config reload
+```
+
+### Uninstall
+
+1. Remove `require("extensions.rex-crab-pond")` from `~/.config/rex/init.lua`,
+   along with any bindings to its actions.
+2. Stop the watcher, then reload the config:
+
+   ```sh
+   pkill -f 'rex-crab-pond/watcher\.lua'; rex config reload
+   ```
+
+3. Close any crab panes that are still open.
+
+`settings.json` stays, so adding the line back keeps your choice. Delete the
+checkout only when no other extension in it is loaded.
 
 ## Palette actions
 
@@ -276,7 +317,7 @@ Clawd, Claude Code's mascot by Anthropic.
 | Updated art or watcher code does not appear | Run the watcher restart command under Install, or restart Rex Server, so the crab panes reopen. |
 
 Inspect watcher errors with `tail -n 50 ~/.config/rex/state/rex-crab-pond.log`.
-Pane errors appear in the pane itself. See [uninstall](../README.md#uninstall)
+Pane errors appear in the pane itself. See [Uninstall](#uninstall)
 to disable the pond while preserving its settings.
 
 ## Files

@@ -1,11 +1,17 @@
 # Agent adapters
 
-**One sidecar, one pond, any coding agent.** rex-sidecar and rex-crab-pond ask
-this folder which agent a pane runs and where its session is, so they never
-name an agent themselves. rex-resume uses it to find a Codex, agy, Pi,
-OpenCode or Cursor pane's conversation. Six adapters ship today: Claude Code, Codex, the
+**One pond, any coding agent.** rex-crab-pond asks this folder which agent a
+pane runs and where its session is, so it never names an agent itself.
+rex-resume uses it to find a Codex, agy, Pi, OpenCode or Cursor pane's
+conversation. raptorpack's sidecar has its own adapters in Go, in
+`internal/agent/` and `internal/transcript/`. The "What the sidecar reads"
+notes below were written for rex-sidecar 1.x. raptorpack reads the same
+records, and keeps its copies of OpenCode's and Cursor's messages in
+`~/.local/state/raptorpack/transcripts/`.
+
+Six adapters ship today: Claude Code, Codex, the
 [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), Pi, OpenCode and Cursor's CLI (`cursor-agent`). Adding another takes
-[one adapter and one parser](#adding-an-agent).
+[one adapter here](#adding-an-agent).
 
 **On this page:** [What ships](#what-ships) ·
 [Setup at a glance](#setup-at-a-glance) · [Claude Code](#claude-code) ·
@@ -16,7 +22,8 @@ OpenCode or Cursor pane's conversation. Six adapters ship today: Claude Code, Co
 
 This is a shared library loaded by the extensions, with no separate install
 or `require` line in your Rex config. Keep `agents/` beside the extension
-folders when installing. See the [repository install guide](../README.md#install).
+folders when installing, as the [rex-crab-pond](../rex-crab-pond/README.md#install)
+and [rex-resume](../rex-resume/README.md#install) install steps do.
 
 ## What ships
 
@@ -53,7 +60,10 @@ exact session tracking):
 
 Session discovery and transcripts need no setup. For model, effort, context
 capacity, 5h/7d usage limits, pond outfits and monitor descriptions, save
-Claude Code's status line JSON input (`jq` is required: `brew install jq`):
+Claude Code's status line JSON input (`jq` is required: `brew install jq`).
+With raptorpack, `raptorpack setup --only statusline-claude` installs a status
+line that saves it, or shows the line to add to your own; then skip the rest
+of this step.
 
 If you already have a status line script (`"statusLine"` in
 `~/.claude/settings.json`), add the save lines after it reads stdin into
@@ -63,7 +73,7 @@ If you already have a status line script (`"statusLine"` in
 # Read JSON input from stdin
 input=$(cat)
 
-# Save the input for rex-sidecar and rex-crab-pond
+# Save the input for the sidecar and rex-crab-pond
 sid=$(echo "$input" | jq -r '.session_id // empty')
 [ -n "$sid" ] && mkdir -p ~/.claude/state/statusline && printf '%s' "$input" > ~/.claude/state/statusline/"$sid".json
 ```
@@ -92,7 +102,7 @@ the settings, script and saved status line files. Claude Code runs the command
 as the session updates, so a running session picks it up after its next reply.
 Delete `~/.claude/state/statusline/` any time to clear saved files.
 
-If you use `rex-sidecar`, also disable Claude Code's built-in diff panel so you
+If you use raptorpack's sidecar, also disable Claude Code's built-in diff panel so you
 don't get two sidebars: set `"diffSidebarOpen": false` in `~/.claude.json`.
 
 ### How it works
@@ -182,7 +192,9 @@ suffix, configure the bundled status line script in
 Use the full path to your home folder in place of `/Users/you` (don't use `~`).
 The script needs `jq` (`brew install jq`), saves the JSON to
 `~/.gemini/antigravity-cli/state/statusline/<conversation>.json`, and displays
-the model name and context percentage.
+the model name and context percentage. With raptorpack,
+`raptorpack setup --only statusline-agy` installs a status line that saves the
+same file, without `jq`.
 
 ### How it works
 
@@ -243,7 +255,7 @@ rex-resume brings an agy pane back with `agy --conversation <conversation>`.
 ### Setup
 
 Basic discovery needs no setup, but linking the bundled Pi extension is
-recommended so `rex-sidecar`, `rex-crab-pond` and `rex-resume` always know each
+recommended so raptorpack's sidecar, `rex-crab-pond` and `rex-resume` always know each
 pane's exact session (including `--session` and `/resume`), context window
 percentage and thinking level:
 
@@ -253,7 +265,8 @@ ln -s ~/.config/rex/extensions/agents/pi-rex-status.ts ~/.pi/agent/extensions/re
 ```
 
 Then restart Pi. If you set `PI_CODING_AGENT_DIR`, link into
-`$PI_CODING_AGENT_DIR/extensions/` instead.
+`$PI_CODING_AGENT_DIR/extensions/` instead. With raptorpack,
+`raptorpack setup --only pi-status` installs the same extension.
 
 The extension also tells Rex how to resume Pi (`pi --session <file>`), so Rex
 can restart it by itself after a restart; see
@@ -432,12 +445,12 @@ Every adapter has these fields:
 | Field | What it is |
 | --- | --- |
 | `id`, `name` | `"codex"`, `"Codex"` |
-| `theme` | Hex palette `{ accent, agent, clock, gradient }` shared by `rex-sidecar` and `rex-crab-pond` |
+| `theme` | Hex palette `{ accent, agent, clock, gradient }`, the same colours as raptorpack's sidecar |
 | `matches(p)` | Whether a process from `process` is this agent |
 | `session(pane)` | The pane's session, or nil. `pane` has `pid`, `cwd`, `session_id` and `block_id` |
 | `subagents(sess, now)` | The session's subagents, oldest first |
-| `idle(sess)` | Whether the agent's last turn has ended: true, false, or nil when its files don't say. rex-flow pushes chat tasks into a pane only when it's idle, by this or by the status the agent reports to Rex |
-| `resume_argv(sess)` | The command that resumes this conversation, such as `{ "codex", "resume", <thread> }`, or nil before there is one. rex-flow saves it for Hub partners and runs it after a Rex restart |
+| `idle(sess)` | Whether the agent's last turn has ended: true, false, or nil when its files don't say. rex-flow 1.x used it; only `test.lua` calls it now |
+| `resume_argv(sess)` | The command that resumes this conversation, such as `{ "codex", "resume", <thread> }`, or nil before there is one. rex-flow 1.x used it for Hub partners; only `test.lua` calls it now |
 
 A session has `id`, `pid` and `cwd`; `transcript` is a JSONL path when found
 and can be nil while the agent is starting. When
@@ -448,24 +461,21 @@ started), `working`, `model`, `model_label`, `effort`, and
 A subagent has `id`, `transcript`, `type`, `description`, `finished` and
 `running`. When known, it also has `model`, `started` and `updated`.
 
-The sidecar reads each agent's transcript with a parser of the same ID in
-[`rex-sidecar/parsers/`](../rex-sidecar/parsers). A parser writes the panel's
-shared state through its helpers (`add_prompt`, `reply`, `add_hunks`,
-`command_ran`, `log`, `gate_check`, and more). It has `record`, `skip` and
-`agent_record`.
+raptorpack's sidecar reads each agent's transcript with a Go parser of the
+same ID in [`internal/transcript/`](../internal/transcript), not with these
+adapters.
 
 ## Adding an agent
 
 1. Add an adapter file here, with the fields above.
 2. Load it in `init.lua`, add it to `A.list`, and expose it through `A.by_id`.
-3. Add a parser with the same ID in `rex-sidecar/parsers/`, and list it in
-   `rex-sidecar/transcript.lua`.
 
-Use `claude.lua` and `codex.lua`, and their matching parsers, as examples of
-two storage formats implementing the same interface. Add adapter cases to
-`test.lua` and parsing cases to `../rex-sidecar/test.lua`. An adapter and
-parser enable sidecar and pond integration; conversation restoration also
-needs an entry in rex-resume's `resumable` table.
+Use `claude.lua` and `codex.lua` as examples of two storage formats
+implementing the same interface. Add adapter cases to `test.lua`. An adapter
+enables pond integration; conversation restoration also needs an entry in
+rex-resume's `resumable` table. raptorpack's sidecar needs the agent in Go
+too: see [Adding an agent](../docs/raptorpack/developing.md#adding-an-agent)
+in the developer guide.
 
 ## Tests
 
