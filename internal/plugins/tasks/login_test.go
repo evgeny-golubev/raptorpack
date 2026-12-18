@@ -141,11 +141,13 @@ func stubGoogle(t *testing.T) *fakeGoogle {
 			return err
 		}
 		sent := u.Query()
-		// The browser asks for the icon first, which isn't the answer.
-		for _, request := range []string{sent.Get("redirect_uri") + "favicon.ico", sent.Get("redirect_uri") + "?" + g.answer(sent)} {
-			if strings.HasSuffix(request, "?") {
-				break
-			}
+		// The browser asks for the icon first, which isn't the answer. An answer
+		// may hold more than one query, one per line.
+		requests := []string{sent.Get("redirect_uri") + "favicon.ico"}
+		for query := range strings.Lines(g.answer(sent)) {
+			requests = append(requests, sent.Get("redirect_uri")+"?"+strings.TrimSpace(query))
+		}
+		for _, request := range requests {
 			resp, err := http.Get(request)
 			if err != nil {
 				return err
@@ -276,9 +278,6 @@ func TestGoogleLoginFails(t *testing.T) {
 		want   string
 		tokens int // requests to the token endpoint
 	}{
-		{name: "wrong state", answer: func(url.Values) string { return "code=the-code&state=wrong" },
-			want: "did not match"},
-		{name: "no state", answer: func(url.Values) string { return "code=the-code" }, want: "did not match"},
 		{name: "access denied", answer: func(sent url.Values) string {
 			return url.Values{"error": {"access_denied"}, "state": {sent.Get("state")}}.Encode()
 		}, want: "Test users at https://console.cloud.google.com/auth/audience"},
@@ -316,6 +315,26 @@ func TestGoogleLoginFails(t *testing.T) {
 			g.checkSecrets(t, err, "rtsecret", "atsecret", "secret page")
 			closed(t, g.sent(t).Get("redirect_uri"))
 		})
+	}
+}
+
+func TestGoogleLoginWrongState(t *testing.T) {
+	// Requests without the right state, from anything else on this computer,
+	// don't end the sign-in.
+	g := stubGoogle(t)
+	g.body = `{"refresh_token":"rtsecret-token"}`
+	g.answer = func(sent url.Values) string {
+		return "error=access_denied&state=wrong\ncode=other-code\n" +
+			url.Values{"code": {"the-code"}, "state": {sent.Get("state")}}.Encode()
+	}
+	if err := googleLogin(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if forms := g.tokenForms(); len(forms) != 1 || forms[0].Get("code") != "the-code" {
+		t.Errorf("token requests %v", forms)
+	}
+	if got, want := g.keychain.input(), addLine("refresh_token", "rtsecret-token"); got != want {
+		t.Errorf("standard input %q, want %q", got, want)
 	}
 }
 

@@ -144,8 +144,10 @@ func googleLogin(ctx context.Context) error {
 	server := &http.Server{
 		ReadHeaderTimeout: 10 * time.Second,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Anything on this computer may ask, so only the answer with the
+			// request's state ends the wait.
 			query := r.URL.Query()
-			if !query.Has("code") && !query.Has("error") {
+			if query.Get("state") != state || !query.Has("code") && !query.Has("error") {
 				http.NotFound(w, r)
 				return
 			}
@@ -187,8 +189,6 @@ func googleLogin(ctx context.Context) error {
 	_ = server.Close()
 
 	switch {
-	case answer.Get("state") != state:
-		return errors.New("sign-in failed: the answer did not match the request")
 	case answer.Get("error") == "access_denied":
 		return errors.New("sign-in failed: access denied. Add your Google account under Test users at " + audienceURL + ", then sign in again")
 	case answer.Get("code") == "":
