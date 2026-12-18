@@ -391,6 +391,23 @@ func TestImportNoSettings(t *testing.T) {
 	h.wantSettings(true, "changes")
 }
 
+// 1.x reads null as nil, so these stay on.
+func TestImportNull(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": null, "leaf_ask": null, "tabs": {"hidden": {"Changes": null}}}`)
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n")
+	for _, unwanted := range []string{"auto-show", "leaf"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("%q in:\n%s", unwanted, out)
+		}
+	}
+	h.wantSettings(true, "changes")
+	if leafNever(h.UI()) {
+		t.Error("leaf_ask null became leaf_never")
+	}
+}
+
 // What the user changes after an import stays.
 func TestImportOnce(t *testing.T) {
 	h := newV1Home(t)

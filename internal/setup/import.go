@@ -227,12 +227,21 @@ func (v1 *v1Data) readJSON(path string) map[string]json.RawMessage {
 	return fields
 }
 
-// v1Field takes a field of the wrong type as missing. 1.x's JSON writes an empty
-// table as [], also where an object belongs, and any number may end in .0.
+// v1Field takes a field of the wrong type as missing, and null too, as 1.x reads
+// it as nil. 1.x's JSON writes an empty table as [], also where an object
+// belongs, and any number may end in .0.
 func v1Field[T any](fields map[string]json.RawMessage, name string) (T, bool) {
-	var v T
 	raw, ok := fields[name]
-	if !ok || json.Unmarshal(raw, &v) != nil {
+	if !ok {
+		return *new(T), false
+	}
+	return v1Value[T](raw)
+}
+
+// v1Value is raw as a T. Go would take null for a zero value.
+func v1Value[T any](raw json.RawMessage) (T, bool) {
+	var v T
+	if string(bytes.TrimSpace(raw)) == "null" || json.Unmarshal(raw, &v) != nil {
 		return *new(T), false
 	}
 	return v, true
@@ -245,8 +254,7 @@ func v1Object[T any](raw json.RawMessage) map[string]T {
 	var values map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &values)
 	for key, value := range values {
-		var v T
-		if json.Unmarshal(value, &v) == nil {
+		if v, ok := v1Value[T](value); ok {
 			out[key] = v
 		}
 	}
