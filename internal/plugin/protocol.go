@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"runtime/debug"
 	"slices"
 
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -288,6 +290,44 @@ func (r *Reader) Read() (Message, error) {
 		return nil, fmt.Errorf("%w: %w", ErrBadLine, err)
 	}
 	return m, nil
+}
+
+// Received is a message that Messages read, or the error that ended the reading.
+type Received struct {
+	Message
+	Err error
+}
+
+// Messages reads in for a plugin's program, without the broken lines, until in
+// ends or ctx is done. The last one it sends has an error, such as io.EOF.
+func Messages(ctx context.Context, in io.Reader) <-chan Received {
+	out := make(chan Received)
+	go func() {
+		for r := NewReader(in); ; {
+			m, err := r.Read()
+			if errors.Is(err, ErrBadLine) {
+				continue
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case out <- Received{m, err}:
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return out
+}
+
+// Recovered, deferred by a plugin's program, makes a panic an error, as the app
+// shows the last line of standard error. The trace before it is for the log.
+func Recovered(err *error) {
+	if p := recover(); p != nil {
+		debug.PrintStack()
+		*err = fmt.Errorf("it broke: %v", p)
+	}
 }
 
 func parseLine(line []byte) (Message, error) {

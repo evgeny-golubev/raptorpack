@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -107,6 +108,22 @@ func TestReader(t *testing.T) {
 	}
 	if _, err := r.Read(); err != io.EOF {
 		t.Errorf("end: %v", err)
+	}
+}
+
+func TestReceived(t *testing.T) {
+	testenv.Isolate(t)
+	in := strings.NewReader("{\"type\":\"key\",\"key\":\"a\"}\n{oops\n{\"type\":\"shutdown\"}\n")
+	var got []Received
+	for m := range Messages(context.Background(), in) {
+		got = append(got, m)
+		if m.Err != nil {
+			break
+		}
+	}
+	want := []Received{{Message: Key{"a"}}, {Message: Shutdown{}}, {Err: io.EOF}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

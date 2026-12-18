@@ -9,7 +9,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
-	"runtime/debug"
 	"sync"
 	"syscall"
 
@@ -76,22 +75,21 @@ func RunReminders(args []string, in io.Reader, out io.Writer) error {
 
 // serve speaks the protocol until in ends or says shutdown.
 func serve(src source, in io.Reader, out io.Writer) (err error) {
-	defer recovered(&err)
+	defer plugin.Recovered(&err)
 	ctx, end := context.WithCancel(context.Background())
 	p := &program{src: src, out: out, ctx: ctx, results: make(chan plugin.Result)}
 	defer p.close()
 	defer end()
 
-	messages := make(chan message)
-	go read(ctx, in, messages)
+	messages := plugin.Messages(ctx, in)
 	for p.err == nil {
 		select {
 		case m := <-messages:
-			if errors.Is(m.err, io.EOF) || m.Message == (plugin.Shutdown{}) {
+			if errors.Is(m.Err, io.EOF) || m.Message == (plugin.Shutdown{}) {
 				return nil
 			}
-			if m.err != nil {
-				return m.err
+			if m.Err != nil {
+				return m.Err
 			}
 			p.take(m.Message)
 		case r := <-p.results:
@@ -101,37 +99,6 @@ func serve(src source, in io.Reader, out io.Writer) (err error) {
 		p.show()
 	}
 	return p.err
-}
-
-// recovered makes a panic an error, as the app shows the last line of standard
-// error. The trace before it is for the log.
-func recovered(err *error) {
-	if p := recover(); p != nil {
-		debug.PrintStack()
-		*err = fmt.Errorf("it broke: %v", p)
-	}
-}
-
-type message struct {
-	plugin.Message
-	err error
-}
-
-func read(ctx context.Context, in io.Reader, to chan<- message) {
-	for r := plugin.NewReader(in); ; {
-		m, err := r.Read()
-		if errors.Is(err, plugin.ErrBadLine) {
-			continue
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case to <- message{m, err}:
-		}
-		if err != nil {
-			return
-		}
-	}
 }
 
 // program is the plugin's state, which belongs to the goroutine of serve. The

@@ -5,14 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,7 +38,7 @@ func Run(in io.Reader, out io.Writer) error {
 }
 
 func serve(in io.Reader, out io.Writer, every intervals) (err error) {
-	defer recovered(&err)
+	defer plugin.Recovered(&err)
 	ctx, end := context.WithCancel(context.Background())
 	t := &tab{
 		ctx: ctx, out: out, every: every, want: uncommitted,
@@ -50,16 +48,15 @@ func serve(in io.Reader, out io.Writer, every intervals) (err error) {
 	defer t.loading.Wait()
 	defer end()
 
-	messages := make(chan message)
-	go read(ctx, in, messages)
+	messages := plugin.Messages(ctx, in)
 	for t.err == nil {
 		select {
 		case m := <-messages:
-			if errors.Is(m.err, io.EOF) || m.Message == (plugin.Shutdown{}) {
+			if errors.Is(m.Err, io.EOF) || m.Message == (plugin.Shutdown{}) {
 				return nil
 			}
-			if m.err != nil {
-				return m.err
+			if m.Err != nil {
+				return m.Err
 			}
 			t.take(m.Message)
 		case r := <-t.loaded:
@@ -73,37 +70,6 @@ func serve(in io.Reader, out io.Writer, every intervals) (err error) {
 		t.show()
 	}
 	return t.err
-}
-
-// recovered makes a panic an error, as the app shows the last line of standard
-// error. The trace before it is for the log.
-func recovered(err *error) {
-	if p := recover(); p != nil {
-		debug.PrintStack()
-		*err = fmt.Errorf("it broke: %v", p)
-	}
-}
-
-type message struct {
-	plugin.Message
-	err error
-}
-
-func read(ctx context.Context, in io.Reader, to chan<- message) {
-	for r := plugin.NewReader(in); ; {
-		m, err := r.Read()
-		if errors.Is(err, plugin.ErrBadLine) {
-			continue
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case to <- message{m, err}:
-		}
-		if err != nil {
-			return
-		}
-	}
 }
 
 // tab is the plugin's state, which belongs to the goroutine of serve.
@@ -245,7 +211,7 @@ func (t *tab) restart() {
 
 func (j job) do() (r result) {
 	r.job = j
-	defer recovered(&r.broken)
+	defer plugin.Recovered(&r.broken)
 	s, err := readStatus(j.ctx, folderOf(j.context))
 	if err == nil {
 		r.status = s
