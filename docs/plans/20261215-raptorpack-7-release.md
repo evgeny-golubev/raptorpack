@@ -136,11 +136,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2, Task 3
 
-- [ ] each stub loads without an error on any Rex version that 1.x supports, defines nothing, and logs one line: it moved to raptorpack, how to install it, and that tag `v1.10.0` and branch `v1` keep the old one
-- [ ] a stub never stops the user's other config from loading
-- [ ] `rex-sidecar/panel.lua` becomes a short notice, since a watcher that still runs after a `git pull` opens it for new tabs; the log line gives the command that stops the two old watchers
-- [ ] write `tools/stubs-test.lua`, which loads all three with a fake `rex`; run by hand with `make check-lua`
-- [ ] run `make check` - must pass
+- [x] each stub loads without an error on any Rex version that 1.x supports, defines nothing, and logs one line: it moved to raptorpack, how to install it, and that tag `v1.10.0` and branch `v1` keep the old one
+- [x] a stub never stops the user's other config from loading
+- [x] `rex-sidecar/panel.lua` becomes a short notice, since a watcher that still runs after a `git pull` opens it for new tabs; the log line gives the command that stops the two old watchers
+- [x] write `tools/stubs-test.lua`, which loads all three with a fake `rex`; run by hand with `make check-lua`
+- [x] run `make check` - must pass
 
 ### Task 6: Remove the old sidecar
 
