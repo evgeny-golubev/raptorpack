@@ -142,7 +142,7 @@ func (t *sessionTab) connected(p *pane) {
 		p.call(wire.MethodSessionPin, wire.SessionPin{Block: t.pinned}, nil)
 	}
 	p.call(wire.MethodSubscribe, wire.Subscription{Event: wire.EventStatus}, nil)
-	t.askStatus(p)
+	p.askStatus()
 }
 
 func (t *sessionTab) event(p *pane, e wire.Event) {
@@ -161,7 +161,7 @@ func (t *sessionTab) event(p *pane, e wire.Event) {
 			t.hidden = tab.Hidden
 		}
 	case wire.EventStatus:
-		t.askStatus(p)
+		p.askStatus()
 	case wire.EventPluginUnused:
 		var unused wire.PluginUnused
 		if p.decode(e.Data, &unused) && unused.Plugin == t.tabs.shown {
@@ -184,20 +184,6 @@ func (t *sessionTab) setFolds(p *pane, data json.RawMessage) {
 	for _, name := range folds.Folded {
 		t.state.Folded[name] = true
 	}
-}
-
-// askStatus has the pane say that the daemon has lost Rex.
-func (t *sessionTab) askStatus(p *pane) {
-	p.call(wire.MethodStatus, nil, func(result json.RawMessage) {
-		var status wire.Status
-		if !p.decode(result, &status) {
-			return
-		}
-		p.noRex = ""
-		if !status.Rex.Connected {
-			p.noRex = strings.TrimSuffix("Not connected to Rex: "+status.Rex.Error, ": ")
-		}
-	})
 }
 
 func (t *sessionTab) show(s *session.Snapshot) {

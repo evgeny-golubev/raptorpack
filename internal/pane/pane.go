@@ -317,6 +317,20 @@ func (p *pane) answered(msg answerMsg) {
 }
 
 // decode reads what the daemon sent, and says so when it can't.
+// askStatus has the pane say that the daemon has lost Rex.
+func (p *pane) askStatus() {
+	p.call(wire.MethodStatus, nil, func(result json.RawMessage) {
+		var status wire.Status
+		if !p.decode(result, &status) {
+			return
+		}
+		p.noRex = ""
+		if !status.Rex.Connected {
+			p.noRex = strings.TrimSuffix("Not connected to Rex: "+status.Rex.Error, ": ")
+		}
+	})
+}
+
 func (p *pane) decode(data json.RawMessage, into any) bool {
 	if err := json.Unmarshal(data, into); err != nil {
 		p.notice = "Can't read the daemon's message: " + err.Error()

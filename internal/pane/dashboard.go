@@ -248,7 +248,7 @@ func (d *dashboardView) wait(_ *pane, now time.Time) time.Duration {
 func (d *dashboardView) connected(p *pane) {
 	d.reading, d.chatAt = false, time.Time{} // a read lost with the connection gets no answer
 	p.call(wire.MethodDashboardFollow, nil, nil)
-	d.askStatus(p)
+	p.askStatus()
 }
 
 func (d *dashboardView) event(p *pane, e wire.Event) {
@@ -259,22 +259,8 @@ func (d *dashboardView) event(p *pane, e wire.Event) {
 			d.last = &s
 		}
 	case wire.EventStatus:
-		d.askStatus(p)
+		p.askStatus()
 	}
-}
-
-// askStatus has the pane say that the daemon has lost Rex.
-func (d *dashboardView) askStatus(p *pane) {
-	p.call(wire.MethodStatus, nil, func(result json.RawMessage) {
-		var status wire.Status
-		if !p.decode(result, &status) {
-			return
-		}
-		p.noRex = ""
-		if !status.Rex.Connected {
-			p.noRex = strings.TrimSuffix("Not connected to Rex: "+status.Rex.Error, ": ")
-		}
-	})
 }
 
 func (d *dashboardView) key(p *pane, msg tea.KeyPressMsg) {
