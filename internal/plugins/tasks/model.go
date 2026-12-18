@@ -389,8 +389,8 @@ func (m *dayModel) attention(reviewDue bool, snoozed, proposals map[string]strin
 }
 
 // badge is the tab's badge: the number of tasks due by today, with "!" when
-// the review is due, an agent reported a task that Attention shows done, or an
-// A task slips.
+// the review is due, an agent reported an open top-level task done, or an A
+// task slips, even when Attention hides it until tomorrow.
 func (m *dayModel) badge(reviewDue bool, proposals map[string]string) string {
 	alert := reviewDue
 	for _, it := range m.open {

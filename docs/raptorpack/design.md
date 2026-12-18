@@ -656,8 +656,9 @@ and the keys are in [tasks.md](tasks.md).
   refresh token are in 1.x's Keychain entries, service `google-tasks-client`, accounts
   `client` and `refresh_token`, so a 1.x sign-in still works. Secrets go to
   `security -i` on standard input, never in an argument, and a value with a line
-  break or over 4,000 bytes is refused. An expired or refused refresh token is a
-  sign-in error. `plugin-run tasks import-client <file>` stores a Desktop app client.
+  break, or whose `security -i` command line passes 4,000 bytes, is refused. An
+  expired or refused refresh token is a sign-in error.
+  `plugin-run tasks import-client <file>` stores a Desktop app client.
   `L` in the tab, or `plugin-run tasks login`, signs in through the browser, with
   PKCE, a checked `state` and a listener on 127.0.0.1 only, which gives up after 5
   minutes. `plugin-run` passes the arguments after the name on to the built-in
@@ -686,8 +687,8 @@ and the keys are in [tasks.md](tasks.md).
   tab showed last, not on one that came since. A confirmed report goes once the
   completion is sent, so a failed one keeps it. A report of a task that is no longer
   open goes at the next fetch. Attention shows only top-level tasks, so
-  `report_done` refuses a step, and the badge's `!` counts only the reports that
-  Attention shows.
+  `report_done` refuses a step, and the badge's `!` counts only the reports of open
+  top-level tasks. A warning hidden with `z` still counts.
 - **Actions** ask the provider themselves, since a process for actions alone is never
   shown and never fetches. They see the lists that the tab shows, so lists hidden in
   Reminders are left out. A sign-in error says how to sign in. An action ends after
