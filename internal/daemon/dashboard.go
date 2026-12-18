@@ -276,7 +276,7 @@ func (d *dashboards) readConversation(ctx context.Context, status wire.Status, n
 	runs, err := hub.NewRuns(d.talk.store, "").Open(ctx)
 	for _, r := range runs {
 		if r.Block != "" && r.Instance == status.Rex.InstanceID {
-			tasks[r.Block] = dashboard.Clip(r.Task)
+			tasks[r.Block] = dashboard.ClipMasked(r.Task)
 		}
 	}
 	return err

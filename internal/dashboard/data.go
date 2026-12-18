@@ -44,7 +44,7 @@ func rank(state string) int {
 }
 
 // Snapshot is all that the daemon sends a Dashboard. Its texts are as the agents
-// wrote them, so clean them before they're shown.
+// wrote them, but for Msg and Task, so clean them before they're shown.
 type Snapshot struct {
 	Agents []Agent `json:"agents"` // in the order of Sort
 	// RunsRead says that every transcript has been read to its end, so an agent
@@ -66,9 +66,9 @@ type Agent struct {
 	// doesn't know the tab.
 	Chat    string   `json:"chat,omitempty"`
 	Title   string   `json:"title,omitempty"` // of its session
-	Task    string   `json:"task,omitempty"`  // of its Hub run
+	Task    string   `json:"task,omitempty"`  // of its Hub run, as ClipMasked has it
 	State   string   `json:"state"`           // one of States
-	Msg     string   `json:"msg,omitempty"`   // what it reports to Rex that it does or needs
+	Msg     string   `json:"msg,omitempty"`   // what it reports to Rex that it does or needs, as ClipMasked has it
 	Updated int64    `json:"updated,omitempty"`
 	Model   string   `json:"model,omitempty"`
 	Effort  string   `json:"effort,omitempty"`
@@ -105,7 +105,7 @@ func NewAgent(p wire.AgentPane, records []Record, s *agent.Session) Agent {
 	a := Agent{
 		SessionID: p.SessionID, Session: p.Session, TabID: p.TabID, Tab: p.Tab, BlockID: p.BlockID,
 		Agent: agent.Kind(p.Agent), Hub: agent.IsHub(p.Label), Folder: p.Folder,
-		State: status.State, Msg: Clip(status.Msg),
+		State: status.State, Msg: ClipMasked(status.Msg),
 	}
 	if status.State != rex.PaneUnknown {
 		// The record that is the state: a root one wins over a child's that says the same.
@@ -151,6 +151,10 @@ func Clip(s string) string {
 	}
 	return s
 }
+
+// ClipMasked is Clip of a text on one line without credentials. It masks before it
+// cuts, since a cut can leave a secret without the end that the mask knows it by.
+func ClipMasked(s string) string { return Clip(maskedText(s)) }
 
 // Runs are those of a transcript's runs that began in the hour before now, and
 // the latest one when it still goes on, whenever it began: the agent's state

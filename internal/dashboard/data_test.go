@@ -52,7 +52,7 @@ func TestStatesAndOrder(t *testing.T) {
 	equal(t, "idle ones in their order", agents[2].Title, "idle one")
 	equal(t, "an unknown state is idle", agents[3].Order, 3)
 	asks := agents[0]
-	equal(t, "what it waits for", asks.Msg, "Run\x1b[2J rm?\nyes")
+	equal(t, "what it waits for, on one line", asks.Msg, "Run rm? yes")
 	equal(t, "when it reported", asks.Updated, 1796062640)
 	equal(t, "its context", *asks.Used, 14)
 	equal(t, "the model by its name", agents[1].Model, ui.ModelName("gemini-4-neon-high"))
@@ -104,6 +104,9 @@ func TestRecords(t *testing.T) {
 	equal(t, "the pane's folder without a session", run.Folder, "/src/pane")
 	long := NewAgent(where, []Record{record("", "working", "", strings.Repeat("é", 500), "")}, nil)
 	equal(t, "a long report is cut", len([]rune(long.Msg)), textLimit)
+	secret := strings.Repeat("s", 300)
+	login := NewAgent(where, []Record{record("", "working", "", "Pushing to https://bot:"+secret+"@git.example/repo", "")}, nil)
+	equal(t, "a password that the cut would split is masked first", strings.Contains(login.Msg, "sss"), false)
 }
 
 func TestSortByReport(t *testing.T) {

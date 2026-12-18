@@ -220,7 +220,7 @@ func TestDashboardAgents(t *testing.T) {
 	tab, err := d.talk.threads.TabOf(ctx, "t1")
 	uiMust(t, err)
 	runs := hub.NewRuns(d.talk.store, d.folder)
-	review := hub.Run{ID: "claude-review", Tab: tab.ID, Agent: agent.Claude, Mode: hub.Oneshot, Task: "Review the plan in full", Instance: "i1", Started: time.Now().Unix()}
+	review := hub.Run{ID: "claude-review", Tab: tab.ID, Agent: agent.Claude, Mode: hub.Oneshot, Task: "Review the plan in full at https://bot:" + strings.Repeat("s", 300) + "@git.example", Instance: "i1", Started: time.Now().Unix()}
 	uiMust(t, runs.Add(ctx, review), runs.SetPane(ctx, review.ID, "h"))
 
 	d.follow()
@@ -250,7 +250,7 @@ func TestDashboardAgents(t *testing.T) {
 	if c := d.find("c"); c.Msg != "Allow?" || c.State != rex.PaneBlocked || c.Name != "codex-1" {
 		t.Errorf("a blocked child raises the agent: %+v", c)
 	}
-	if h := d.find("h"); !h.Hub || h.Task != "Review the plan in full" || h.Msg != "" || h.Name != "" {
+	if h := d.find("h"); !h.Hub || !strings.HasPrefix(h.Task, "Review the plan in full at https://") || strings.Contains(h.Task, "sss") || h.Msg != "" || h.Name != "" {
 		t.Errorf("a Hub run: %+v", h)
 	}
 	if o := d.find("o"); o.Title != "parser" || o.Chat != "" || runTexts(o) != "Fix the parser" || o.Runs[0].MS != nil {
