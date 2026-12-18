@@ -23,7 +23,7 @@ type opener struct {
 }
 
 // openPane is a pane that runs `raptorpack <args>`: a split to the right of
-// anchor, or without an anchor a float in the tab.
+// anchor, a tab of its own, or else a float in the tab.
 type openPane struct {
 	instance string // Rex's
 	session  string
@@ -36,6 +36,8 @@ type openPane struct {
 	anchor string         // a pane or a split
 	beside string         // the pane on the left whose share is set again
 	share  func() float64 // of what is on the left, by the settings as they are now
+
+	newTab bool // a tab of its own in the session, with the pane's label
 
 	bounds    [4]float64 // of a float: x, y, width and height, as parts of the tab
 	minimized bool       // only for a float
@@ -59,7 +61,6 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 	}
 	params := map[string]any{
 		"session_id": p.session,
-		"focus":      p.focus,
 		"layout": map[string]any{"block": map[string]any{
 			"flavor": "com.superlogical.terminal.shell",
 			"label":  p.label,
@@ -71,12 +72,16 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 		}},
 	}
 	method := "session.new_layer"
-	if p.anchor != "" {
+	switch {
+	case p.newTab:
+		method = "session.new_window"
+		params["window_label"] = p.label
+	case p.anchor != "":
 		method = "session.new_split"
 		params["anchor_id"], params["direction"], params["side"] = p.anchor, "horizontal", "after"
-		params["ratio"] = p.share()
-	} else {
-		params["window_id"], params["bounds"] = p.tab, p.bounds
+		params["ratio"], params["focus"] = p.share(), p.focus
+	default:
+		params["window_id"], params["bounds"], params["focus"] = p.tab, p.bounds, p.focus
 	}
 	var opened struct {
 		LayerID  string   `json:"layer_id"`

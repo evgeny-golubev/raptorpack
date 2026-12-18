@@ -54,18 +54,27 @@ func (h *hubs) jump(ctx context.Context, block string) error {
 	case !at.open():
 		return errNoAgentPane
 	}
-	if at.state() == wire.LayerMinimized {
-		if err := h.setFloat(at, at.layer.LayerID, "normal", true); err != nil {
-			return fmt.Errorf("the agent's float didn't come back: %w", err)
-		}
+	minimized := at.state() == wire.LayerMinimized
+	err = h.show(at, block, "the agent")
+	if minimized {
 		h.talk.tell()
 	}
-	err = h.call("session.focus_block", map[string]any{"session_id": at.session, "block_id": block}, nil)
-	switch {
-	case gone(err):
+	if gone(err) {
 		return errNoAgentPane
-	case err != nil:
-		return fmt.Errorf("the agent's pane didn't get the focus: %w", err)
+	}
+	return err
+}
+
+// show brings back the pane's minimized float, gives the pane the focus, and has
+// each Rex.app show its session and tab. name is the pane's, for an error.
+func (h *hubs) show(at hubPlace, block, name string) error {
+	if at.state() == wire.LayerMinimized {
+		if err := h.setFloat(at, at.layer.LayerID, "normal", true); err != nil {
+			return fmt.Errorf("%s's float didn't come back: %w", name, err)
+		}
+	}
+	if err := h.call("session.focus_block", map[string]any{"session_id": at.session, "block_id": block}, nil); err != nil {
+		return fmt.Errorf("%s didn't get the focus: %w", name, err)
 	}
 	h.perform("session.select", map[string]any{"session_id": at.session, "window_id": at.tab.WindowID}, true)
 	return nil

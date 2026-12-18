@@ -329,17 +329,14 @@ func (h *hubs) look() func(hub.Run) (hubPlace, error) {
 			if gone(seen.err) {
 				seen.err = nil
 			}
+			seen.view.SessionID = session
 			views[session] = seen
 		}
 		if seen.err != nil {
 			return hubPlace{}, seen.err
 		}
-		for _, tab := range seen.view.Windows {
-			for _, layer := range tab.Layers {
-				if slices.ContainsFunc(layer.Blocks, func(b rex.Block) bool { return b.BlockID == run.Block }) {
-					return hubPlace{session, seen.view, tab, layer}, nil
-				}
-			}
+		if at := paneAt([]rex.View{seen.view}, run.Block); at.open() {
+			return at, nil
 		}
 		if h.model.status().Rex != server.Rex {
 			return hubPlace{}, errNoRex

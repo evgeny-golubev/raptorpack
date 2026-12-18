@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -86,7 +85,7 @@ func (d *dashOpener) open(ctx context.Context, p wire.DashboardOpen) error {
 		}
 		return d.start(server.InstanceID, by, at.layer.Kind != rex.LayerTiled, tab)
 	}
-	return d.show(at, block)
+	return d.h.show(at, block, "the Dashboard")
 }
 
 // place is where a Dashboard opens: where its caller asks, or else by the settings.
@@ -161,15 +160,10 @@ func (d *dashOpener) start(instance string, at hubPlace, float bool, tab string)
 	if tab != "" {
 		args = append(args, "--tab", tab)
 	}
-	pane := openPane{
+	block, err := d.h.opener.open(d.h.ctx, openPane{
 		instance: instance, session: at.session, tab: at.tab.WindowID, label: dashboardLabel,
-		folder: d.h.home, args: args, focus: true, bounds: dashboardBounds,
-	}
-	open := d.openTab
-	if float {
-		open = func(p openPane) (string, error) { return d.h.opener.open(d.h.ctx, p) }
-	}
-	block, err := open(pane)
+		folder: d.h.home, args: args, focus: true, newTab: !float, bounds: dashboardBounds,
+	})
 	if err != nil {
 		return err
 	}
@@ -179,54 +173,11 @@ func (d *dashOpener) start(instance string, at hubPlace, float bool, tab string)
 		return err
 	}
 	v.SessionID = at.session
-	return d.show(paneAt([]rex.View{v}, block), block)
-}
-
-// openTab opens the pane in a new tab, which the opener doesn't do.
-func (d *dashOpener) openTab(p openPane) (string, error) {
-	params := map[string]any{
-		"session_id":   p.session,
-		"window_label": p.label,
-		"layout": map[string]any{"block": map[string]any{
-			"flavor": "com.superlogical.terminal.shell",
-			"label":  p.label,
-			"options": map[string]any{
-				"command": openCommand(d.h.opener.binary, os.Getenv("RAPTORPACK_HOME"), p.args),
-				"shell":   "none",
-				"cwd":     p.folder,
-			},
-		}},
-	}
-	var opened struct {
-		BlockIDs []string `json:"block_ids"`
-	}
-	if err := d.h.call("session.new_window", params, &opened); err != nil {
-		return "", fmt.Errorf("open %q: %w", p.label, err)
-	}
-	// Disowning without an ID would give up every pane of the session.
-	if len(opened.BlockIDs) != 1 || opened.BlockIDs[0] == "" {
-		return "", fmt.Errorf("open %q: Rex named %d new panes instead of one", p.label, len(opened.BlockIDs))
-	}
-	d.h.opener.own(d.h.ctx, p, opened.BlockIDs[0])
-	return opened.BlockIDs[0], nil
-}
-
-// show brings back the Dashboard's minimized float, gives it the focus, and has each
-// Rex.app show its session and tab.
-func (d *dashOpener) show(at hubPlace, block string) error {
-	if !at.open() {
+	opened := paneAt([]rex.View{v}, block)
+	if !opened.open() {
 		return errors.New("the Dashboard closed at once")
 	}
-	if at.state() == wire.LayerMinimized {
-		if err := d.h.setFloat(at, at.layer.LayerID, "normal", true); err != nil {
-			return fmt.Errorf("the Dashboard's float didn't come back: %w", err)
-		}
-	}
-	if err := d.h.call("session.focus_block", map[string]any{"session_id": at.session, "block_id": block}, nil); err != nil {
-		return fmt.Errorf("the Dashboard didn't get the focus: %w", err)
-	}
-	d.h.perform("session.select", map[string]any{"session_id": at.session, "window_id": at.tab.WindowID}, true)
-	return nil
+	return d.h.show(opened, block, "the Dashboard")
 }
 
 // close is for the Dashboard that a new one replaces.
