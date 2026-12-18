@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -25,21 +26,36 @@ const (
 	maxBadge     = 20                      // columns
 )
 
+var (
+	actionLimit = wire.ActionLimit // for the result of an action
+	actionIdle  = 5 * time.Minute  // before a plugin's own process for actions ends
+)
+
 // plugins is what all open sidecars share of the plugins.
 type plugins struct {
 	paths   paths.Paths
 	binary  string // ours, which has the built-in ones
 	log     *slog.Logger
-	running sync.WaitGroup // the processes, which can outlast their sidecar by some seconds
-	floats  *floats        // nil in some tests
+	running sync.WaitGroup  // the processes, which can outlast their sidecar by some seconds
+	floats  *floats         // nil in some tests
+	daemon  context.Context // ends the processes for actions; nil in tests without them
 
 	mu       sync.Mutex
 	enabled  []string // in the order of their tabs
 	sidecars map[*pluginTabs]bool
+	actions  map[string]*actionProcess // by the plugin's name
+}
+
+// actionProcess runs a plugin for actions while no sidecar runs it.
+type actionProcess struct {
+	host   *plugin.Host
+	end    context.CancelFunc
+	busy   int // calls that wait for it
+	rested int // times that busy came down to 0, so an older timer leaves it
 }
 
 func newPlugins(p paths.Paths, binary string, log *slog.Logger) *plugins {
-	return &plugins{paths: p, binary: binary, log: log, sidecars: map[*pluginTabs]bool{}}
+	return &plugins{paths: p, binary: binary, log: log, sidecars: map[*pluginTabs]bool{}, actions: map[string]*actionProcess{}}
 }
 
 // enable takes the setting, also an unchanged one.
@@ -53,6 +69,116 @@ func (p *plugins) enable(names []string) {
 	for t := range p.sidecars {
 		t.enable(names)
 	}
+	for name, a := range p.actions {
+		if !slices.Contains(names, name) {
+			p.endActions(name, a)
+		}
+	}
+}
+
+// call runs an action in a process of an open sidecar, else in one of its own.
+func (p *plugins) call(ctx context.Context, c wire.PluginCall) (json.RawMessage, error) {
+	found, err := plugin.Find(p.binary, p.paths.Plugins(), c.Plugin)
+	if err == nil {
+		err = found.CheckCall(c.Action, c.Args)
+	}
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeoutCause(ctx, actionLimit, fmt.Errorf("the plugin %q didn't answer within %v", c.Plugin, actionLimit))
+	defer cancel()
+	hosts, err := p.sidecarHosts(c.Plugin)
+	if err != nil {
+		return nil, err
+	}
+	for _, host := range hosts {
+		if result, err := host.Call(ctx, c.Action, c.Args); !errors.Is(err, plugin.ErrNotTaken) {
+			return result, err
+		}
+	}
+	a, err := p.actionProcess(found)
+	if err != nil {
+		return nil, err
+	}
+	defer p.rest(c.Plugin, a)
+	return a.host.Call(ctx, c.Action, c.Args)
+}
+
+func (p *plugins) isOn(name string) error {
+	if !slices.Contains(p.enabled, name) {
+		return fmt.Errorf("the plugin %q is off, so its actions can't be called", name)
+	}
+	return nil
+}
+
+// sidecarHosts are the processes of the plugin that run in open sidecars.
+func (p *plugins) sidecarHosts(name string) ([]*plugin.Host, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var hosts []*plugin.Host
+	for t := range p.sidecars {
+		t.mu.Lock()
+		// Only one that runs: a host that never starts, as its tab is behind, would keep the call.
+		if tab := t.tab(name); tab != nil && tab.end != nil {
+			hosts = append(hosts, tab.host)
+		}
+		t.mu.Unlock()
+	}
+	return hosts, p.isOn(name)
+}
+
+// actionProcess starts the plugin's own process when it has none.
+func (p *plugins) actionProcess(found plugin.Plugin) (*actionProcess, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.isOn(found.Name); err != nil { // it may have been turned off meanwhile
+		return nil, err
+	}
+	a := p.actions[found.Name]
+	if a == nil {
+		ctx, end := context.WithCancel(p.daemon)
+		a = &actionProcess{end: end}
+		// After a crash the next call starts a new one. The host would wait for a
+		// tab to be shown after the last of its restarts.
+		a.host = plugin.NewHost(found, p.paths.PluginData(found.Name), p.log.With("for", "actions"),
+			func(plugin.Message) {},
+			func(string, bool) { p.ended(found.Name, a) })
+		p.actions[found.Name] = a
+		p.running.Go(func() { a.host.Run(ctx) })
+	}
+	a.busy++
+	return a, nil
+}
+
+// rest ends the process after actionIdle without a call.
+func (p *plugins) rest(name string, a *actionProcess) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if a.busy--; a.busy > 0 {
+		return
+	}
+	a.rested++
+	rested := a.rested
+	time.AfterFunc(actionIdle, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if a.busy == 0 && a.rested == rested {
+			p.endActions(name, a)
+		}
+	})
+}
+
+func (p *plugins) ended(name string, a *actionProcess) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.endActions(name, a)
+}
+
+func (p *plugins) endActions(name string, a *actionProcess) {
+	if p.actions[name] == a {
+		delete(p.actions, name)
+	}
+	a.end()
 }
 
 // open is for a new sidecar, until close. send gets its events and must not wait,
@@ -76,12 +202,27 @@ func (p *plugins) close(t *pluginTabs) {
 	delete(p.sidecars, t)
 }
 
-// handlePlugins adds the methods for a sidecar's plugins.
-func handlePlugins(s *server) {
+// handlePlugins adds the methods for a sidecar's plugins, and for their actions.
+func handlePlugins(s *server, current *settings) {
 	handlePlugin(s, wire.MethodPluginShow, (*pluginTabs).show)
 	handlePlugin(s, wire.MethodPluginKey, (*pluginTabs).key)
 	handlePlugin(s, wire.MethodPluginClick, (*pluginTabs).click)
 	handlePlugin(s, wire.MethodPluginInput, (*pluginTabs).input)
+	s.handle(wire.MethodPluginCall, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var c wire.PluginCall
+		if json.Unmarshal(params, &c) != nil || c.Plugin == "" || c.Action == "" {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: wire.MethodPluginCall + " needs a plugin and an action"}
+		}
+		current.load() // so a plugin that was just turned off doesn't run
+		result, err := current.plugins.call(ctx, c)
+		switch {
+		case err == nil:
+			return result, nil
+		case ctx.Err() != nil:
+			return nil, &wire.Error{Code: "stopping", Message: "the daemon is stopping"}
+		}
+		return nil, &wire.Error{Code: wire.CodeFailed, Message: ui.Clean(err.Error())}
+	})
 }
 
 func handlePlugin[P any](s *server, method string, do func(*pluginTabs, P)) {

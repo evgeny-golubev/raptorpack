@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -226,6 +227,33 @@ func (m Manifest) checkActions() error {
 		}
 	}
 	return checkNames("names of actions", names)
+}
+
+// CheckCall tells why the plugin has no such action, or the action no such
+// argument. An argument may always be left out.
+func (m Manifest) CheckCall(action string, args map[string]string) error {
+	i := slices.IndexFunc(m.Actions, func(a Action) bool { return a.Name == action })
+	if i < 0 {
+		if len(m.Actions) == 0 {
+			return fmt.Errorf("the plugin %q has no actions", m.Name)
+		}
+		names := make([]string, len(m.Actions))
+		for i, a := range m.Actions {
+			names[i] = a.Name
+		}
+		return fmt.Errorf("the plugin %q has no action %q. Its actions are %s", m.Name, action, strings.Join(names, ", "))
+	}
+	known := m.Actions[i].Args
+	for _, name := range slices.Sorted(maps.Keys(args)) {
+		switch {
+		case slices.Contains(known, name):
+		case len(known) == 0:
+			return fmt.Errorf("the action %q takes no arguments, so %q is wrong", action, name)
+		default:
+			return fmt.Errorf("the action %q has no argument %q. Its arguments are %s", action, name, strings.Join(known, ", "))
+		}
+	}
+	return nil
 }
 
 func checkNames(what string, names []string) error {

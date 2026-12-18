@@ -15,6 +15,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
@@ -96,10 +97,49 @@ func TestPluginArguments(t *testing.T) {
 	for args, code := range map[string]int{
 		"": 2, "--help": 0, "nope": 2, "nope x": 2, "list x": 2, "list --yes": 2, "enable": 2, "enable a b": 2,
 		"remove --yes x": 2, "install": 2, "install --yes": 2, "install a b": 2, "install a -- b": 2, "install -u:x": 2,
+		"call": 2, "call notes": 2, "call --help": 0,
 	} {
 		t.Run(args, func(t *testing.T) { pluginRun(t, code, "", usage, strings.Fields(args)...) })
 	}
 	pluginRun(t, 2, "", "use --yes", "install", "x")
+	pluginRun(t, 2, "", `raptorpack plugin: "text" must be key=value, with each key once`, "call", "notes", "add", "text")
+	pluginRun(t, 2, "", `"=x" must be key=value`, "call", "notes", "add", "=x")
+	pluginRun(t, 2, "", `"a=2" must be key=value`, "call", "notes", "add", "a=1", "a=2")
+}
+
+// pluginCaller answers each call with the line that it got.
+const pluginCaller = `#!/bin/sh
+while read -r line; do
+	case $line in
+	*'"type":"call"'*)
+		id=${line#*'"id":"'}
+		id=${id%%'"'*}
+		printf '{"type":"result","id":"%s","result":{"got":%s}}\n' "$id" "$line" ;;
+	esac
+done
+`
+
+// With the real daemon, which the first call starts.
+func TestPluginCall(t *testing.T) {
+	s := pluginTest(t)
+	fake := rextest.New(t)
+	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
+	pluginWrite(t, s.Settings(), "[sidecar]\nauto_show = false\n", 0o600)
+	pluginWrite(t, filepath.Join(s.Plugin("notes"), "plugin.toml"),
+		"name = \"notes\"\nprotocol = 1\ntitle = \"Notes\"\ncommand = [\"./run\"]\nneeds = [\"actions\"]\n[[actions]]\nname = \"add\"\nargs = [\"text\"]\n", 0o644)
+	pluginWrite(t, filepath.Join(s.Plugin("notes"), "run"), pluginCaller, 0o755)
+	p := talkPaths(t)
+	starts := sidecarStub(t, func() { talkDaemon(t, p) })
+
+	pluginRun(t, 1, "", "raptorpack plugin: the plugin \"notes\" is off, so its actions can't be called\n", "call", "notes", "add", "text=milk")
+	pluginRun(t, 0, "notes is on.\n", "", "enable", "notes")
+	pluginRun(t, 0, `{"got":{"type":"call","id":"1","action":"add","args":{"text":"-milk = 2"}}}`+"\n", "", "call", "notes", "add", "text=-milk = 2")
+	pluginRun(t, 1, "", `raptorpack plugin: the action "add" has no argument "due". Its arguments are text`, "call", "notes", "add", "due=today")
+	pluginRun(t, 0, "notes is off.\n", "", "disable", "notes")
+	pluginRun(t, 1, "", "is off", "call", "notes", "add")
+	if *starts != 1 {
+		t.Errorf("%d starts", *starts)
+	}
 }
 
 func TestPluginRun(t *testing.T) {

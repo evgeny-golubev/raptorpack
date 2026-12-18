@@ -27,9 +27,13 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-const shownFiles = 40 // of a plugin, before the question
+const (
+	shownFiles = 40                               // of a plugin, before the question
+	callLimit  = wire.ActionLimit + 5*time.Second // also to start the daemon
+)
 
 // builtInPrograms are the programs of plugin.BuiltIn, by their name.
 var builtInPrograms = map[string]func(in io.Reader, out io.Writer) error{
@@ -59,11 +63,15 @@ func runPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags.Usage = func() {
 		printf(stderr, "Usage: raptorpack plugin list [--json]\n"+
 			"       raptorpack plugin enable|disable|remove <name>\n"+
-			"       raptorpack plugin install [--yes] <git URL or folder>\n")
+			"       raptorpack plugin install [--yes] <git URL or folder>\n"+
+			"       raptorpack plugin call <name> <action> [key=value…]\n")
 	}
 	action := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		action, args = args[0], args[1:]
+	}
+	if action == "call" && (len(args) != 1 || !strings.HasPrefix(args[0], "-")) { // a value may start with -
+		return runPluginCall(args, stdout, stderr, flags.Usage)
 	}
 	var asJSON, yes bool
 	wanted := 1
@@ -114,6 +122,38 @@ func runPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 	return exitCode("plugin", err, stderr)
+}
+
+func runPluginCall(args []string, stdout, stderr io.Writer, usage func()) int {
+	if len(args) < 2 {
+		usage()
+		return 2
+	}
+	call := wire.PluginCall{Plugin: args[0], Action: args[1], Args: map[string]string{}}
+	for _, arg := range args[2:] {
+		key, value, ok := strings.Cut(arg, "=")
+		if _, twice := call.Args[key]; !ok || key == "" || twice {
+			printf(stderr, "raptorpack plugin: %q must be key=value, with each key once\n", ui.Clean(arg))
+			return 2
+		}
+		call.Args[key] = value
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callLimit)
+	defer cancel()
+	c, err := talkDial(ctx, true)
+	if err == nil {
+		var result json.RawMessage
+		err = c.Call(ctx, wire.MethodPluginCall, call, &result)
+		c.Close()
+		if err == nil {
+			printf(stdout, "%s\n", result)
+			return 0
+		}
+	}
+	if daemonAway(err) && !errors.Is(err, wire.ErrNotRunning) {
+		err = fmt.Errorf("%w. The action may have been done all the same", readable(err))
+	}
+	return exitCode("plugin", readable(err), stderr)
 }
 
 // pluginStore is where plugins are: in our own binary and in the config folder.

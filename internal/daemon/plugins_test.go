@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -36,7 +37,7 @@ func init() {
 }
 
 // pluginPlay shows every line that it gets, with its process ID as the footer. Some
-// keys make it do more.
+// keys and calls make it do more.
 func pluginPlay() {
 	say := func(m plugin.Message) {
 		if plugin.Send(os.Stdout, m) != nil {
@@ -55,6 +56,18 @@ func pluginPlay() {
 		}
 		line, _ := plugin.Encode(m)
 		shown.Rows = append(shown.Rows, plugin.Row{{Text: strings.TrimSpace(string(line))}})
+		if c, ok := m.(plugin.Call); ok {
+			switch c.Action {
+			case "pid":
+				args, _ := json.Marshal(c.Args)
+				say(plugin.Result{ID: c.ID, Result: fmt.Appendf(nil, `{"pid":%d,"args":%s}`, os.Getpid(), args)})
+			case "fail":
+				say(plugin.Result{ID: c.ID, Error: "no such list"})
+			case "crash":
+				fmt.Fprintln(os.Stderr, "it broke")
+				os.Exit(3)
+			}
+		}
 		switch m {
 		case plugin.Key{Key: "x"}:
 			say(plugin.Unused{Key: "x"})
@@ -97,7 +110,10 @@ func pluginIsolate(t *testing.T) paths.Paths {
 
 func pluginInstall(t *testing.T, p paths.Paths, folder, name string) {
 	t.Helper()
-	manifest := fmt.Sprintf("name = %q\nprotocol = 1\ntitle = \"The %s\"\ncommand = [\"player\"]\n", name, name)
+	manifest := fmt.Sprintf("name = %q\nprotocol = 1\ntitle = \"The %s\"\ncommand = [\"player\"]\nneeds = [\"actions\"]\n", name, name)
+	for _, action := range []string{"pid", "fail", "crash", "slow"} {
+		manifest += fmt.Sprintf("[[actions]]\nname = %q\nargs = [\"text\"]\n", action)
+	}
 	uiMust(t, os.MkdirAll(p.Plugin(folder), 0o700),
 		os.WriteFile(filepath.Join(p.Plugin(folder), "plugin.toml"), []byte(manifest), 0o600))
 }
@@ -599,6 +615,142 @@ func TestPluginsInTheDaemon(t *testing.T) {
 	uiMust(t, second.Call(ctx, methodStop, nil, nil), result(t, "the daemon's end", ended))
 	if !errors.Is(syscall.Kill(rightPID, 0), syscall.ESRCH) {
 		t.Error("a plugin outlives the daemon")
+	}
+}
+
+// pluginCalls runs the plugins' own processes until the test ends.
+func pluginCalls(t *testing.T, shared *plugins) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	shared.daemon = ctx
+	t.Cleanup(func() {
+		cancel()
+		if !waitFor(&shared.running, 10*time.Second) {
+			t.Error("a plugin still runs")
+		}
+		actionLimit, actionIdle = wire.ActionLimit, 5*time.Minute
+	})
+}
+
+func echoCall(action string, args map[string]string) wire.PluginCall {
+	return wire.PluginCall{Plugin: "echo", Action: action, Args: args}
+}
+
+// callPID gives the process that answered.
+func callPID(t *testing.T, shared *plugins) int {
+	t.Helper()
+	result, err := shared.call(t.Context(), echoCall("pid", map[string]string{"text": "hi"}))
+	var got struct {
+		PID  int
+		Args map[string]string
+	}
+	uiMust(t, err, json.Unmarshal(result, &got))
+	if got.Args["text"] != "hi" {
+		t.Errorf("the plugin got %+v", got.Args)
+	}
+	return got.PID
+}
+
+func callFails(t *testing.T, shared *plugins, c wire.PluginCall, want string) {
+	t.Helper()
+	if _, err := shared.call(t.Context(), c); err == nil || err.Error() != want {
+		t.Errorf("%s %s: %v, want %s", c.Plugin, c.Action, err, want)
+	}
+}
+
+func (p *plugins) hasOwn(name string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.actions[name] != nil
+}
+
+func TestPluginCallWithoutSidecar(t *testing.T) {
+	p := pluginIsolate(t)
+	pluginInstall(t, p, "echo", "echo")
+	shared := newPlugins(p, "/bin/raptorpack", slog.New(slog.DiscardHandler))
+	pluginCalls(t, shared)
+	callFails(t, shared, echoCall("pid", nil), `the plugin "echo" is off, so its actions can't be called`)
+	shared.enable([]string{"echo"})
+	callFails(t, shared, wire.PluginCall{Plugin: "absent", Action: "pid"}, `the plugin "absent" isn't installed`)
+	callFails(t, shared, echoCall("nope", nil), `the plugin "echo" has no action "nope". Its actions are pid, fail, crash, slow`)
+	callFails(t, shared, echoCall("pid", map[string]string{"txt": ""}), `the action "pid" has no argument "txt". Its arguments are text`)
+	if shared.hasOwn("echo") {
+		t.Error("started for a wrong call")
+	}
+
+	first := callPID(t, shared)
+	if callPID(t, shared) != first {
+		t.Error("the second call has another process")
+	}
+	callFails(t, shared, echoCall("fail", nil), "no such list")
+	actionLimit = 200 * time.Millisecond
+	callFails(t, shared, echoCall("slow", nil), `the plugin "echo" didn't answer within 200ms`)
+	actionLimit = wire.ActionLimit
+	if callPID(t, shared) != first {
+		t.Error("a slow answer ended the process")
+	}
+
+	callFails(t, shared, echoCall("crash", nil), "it broke")
+	pluginGone(t, first)
+	second := callPID(t, shared)
+	if second == first {
+		t.Error("no new process after the crash")
+	}
+	actionIdle = 50 * time.Millisecond
+	callPID(t, shared)
+	pluginGone(t, second)
+	eventually(t, "the process is forgotten", func() bool { return !shared.hasOwn("echo") })
+}
+
+func TestPluginCallTurnedOff(t *testing.T) {
+	p := pluginIsolate(t)
+	pluginInstall(t, p, "echo", "echo")
+	shared := newPlugins(p, "/bin/raptorpack", slog.New(slog.DiscardHandler))
+	pluginCalls(t, shared)
+	shared.enable([]string{"echo"})
+	pid := callPID(t, shared)
+	answer := make(chan error, 1)
+	go func() {
+		_, err := shared.call(context.Background(), echoCall("slow", nil))
+		answer <- err
+	}()
+	eventually(t, "the slow call", func() bool {
+		shared.mu.Lock()
+		defer shared.mu.Unlock()
+		return shared.actions["echo"].busy == 1
+	})
+	shared.enable(nil)
+	pluginGone(t, pid)
+	if err := result(t, "the slow call", answer); fmt.Sprint(err) != "the plugin has ended" {
+		t.Errorf("the slow call: %v", err)
+	}
+	callFails(t, shared, echoCall("pid", nil), `the plugin "echo" is off, so its actions can't be called`)
+	if shared.hasOwn("echo") {
+		t.Error("a plugin that is off runs")
+	}
+}
+
+func TestPluginCallWithSidecar(t *testing.T) {
+	d := newPluginTrial(t)
+	pluginCalls(t, d.plugins)
+	d.tab(true, "a", pluginAgent("a", 1))
+	d.open()
+	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 40, Rows: 50})
+	sidecar := d.pid("echo")
+	if got := callPID(t, d.plugins); got != sidecar {
+		t.Errorf("answered by %d, not by the sidecar's %d", got, sidecar)
+	}
+	d.gets("echo", `{"type":"call","id":"1","action":"pid","args":{"text":"hi"}}`)
+	if d.plugins.hasOwn("echo") {
+		t.Error("a process of its own beside the sidecar's")
+	}
+	callFails(t, d.plugins, echoCall("crash", nil), "it broke")
+	d.until("the error", func() bool { return len(d.tabs) == 1 && d.tabs[0].Error == "it broke" })
+
+	d.stop()
+	pluginGone(t, sidecar)
+	if own := callPID(t, d.plugins); own == sidecar || !d.plugins.hasOwn("echo") {
+		t.Error("not answered by a process of its own once the sidecar has closed")
 	}
 }
 

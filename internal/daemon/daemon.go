@@ -70,6 +70,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		return err
 	}
 	plugins := newPlugins(p, binary, log)
+	plugins.daemon = ctx
 	current := &settings{path: p.Settings(), log: log, level: level, plugins: plugins}
 	current.load()
 	ui, err := loadUI(p.UI())
@@ -108,7 +109,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	handleSession(s, m, conversation, from, plugins, ui)
 	dashes := newDashboards(m, conversation, from)
 	dashes.handle(s)
-	handlePlugins(s)
+	handlePlugins(s, current)
 	ui.handleLeaf(s)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
 	sidecars.handle(ctx, s)

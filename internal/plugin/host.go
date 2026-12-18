@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -34,6 +36,10 @@ const (
 var (
 	errUnread = errors.New("it doesn't read its messages")
 	errFlood  = errors.New("it writes too much")
+	errEnded  = errors.New("the plugin has ended")
+
+	// ErrNotTaken is when Send would return false.
+	ErrNotTaken = errors.New("the plugin doesn't run, or has too many messages to read")
 )
 
 // Host runs one process of a plugin and starts it again after a crash. Make it
@@ -61,13 +67,15 @@ type Host struct {
 	context Context
 	size    Resize
 	visible Visible
+	calls   map[string]chan Result // by the ID of the Call
+	called  int                    // calls so far, for their IDs
 }
 
 // NewHost doesn't start anything yet. What is sent before Run is there when the
 // plugin starts.
 //
 // received gets every message for the sidecar: Render, Unused, Badge, Open,
-// AskInput, Result and Notify. crashed gets one line about why the plugin ended,
+// AskInput and Notify. crashed gets one line about why the plugin ended,
 // and final when it isn't started again until its tab is shown. Both are called
 // by Run, so they must not wait for it, and the plugin waits for received.
 func NewHost(p Plugin, dataDir string, log *slog.Logger, received func(Message), crashed func(text string, final bool)) *Host {
@@ -75,7 +83,7 @@ func NewHost(p Plugin, dataDir string, log *slog.Logger, received func(Message),
 		plugin: p, dataDir: dataDir, log: log.With("plugin", p.Name), received: received, crashed: crashed,
 		grace: 2 * time.Second, unread: 10 * time.Second, delay: time.Second, maxFlood: maxFlood,
 		logged: rate{per: time.Minute}, woken: make(chan struct{}, 1), shown: make(chan struct{}, 1),
-		open: true,
+		open: true, calls: map[string]chan Result{},
 	}
 }
 
@@ -86,6 +94,10 @@ func NewHost(p Plugin, dataDir string, log *slog.Logger, received func(Message),
 func (h *Host) Send(m Message) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.sendLocked(m)
+}
+
+func (h *Host) sendLocked(m Message) bool {
 	switch m := m.(type) {
 	case Context:
 		h.context = m
@@ -111,6 +123,57 @@ func (h *Host) Send(m Message) bool {
 	return true
 }
 
+// Call asks for an action and waits for its result, until ctx ends with its cause.
+// It fails with ErrNotTaken when Send would return false, and with the reason when
+// the process ends before it answers.
+func (h *Host) Call(ctx context.Context, action string, args map[string]string) (json.RawMessage, error) {
+	h.mu.Lock()
+	h.called++
+	id := strconv.Itoa(h.called)
+	if !h.sendLocked(Call{ID: id, Action: action, Args: args}) {
+		h.mu.Unlock()
+		return nil, ErrNotTaken
+	}
+	answer := make(chan Result, 1)
+	h.calls[id] = answer
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		delete(h.calls, id)
+	}()
+
+	select {
+	case r := <-answer:
+		if r.Error != "" {
+			return nil, errors.New(r.Error)
+		}
+		return r.Result, nil
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
+}
+
+// answer drops a result that nobody waits for, as one that came too late.
+func (h *Host) answer(r Result) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if waiting := h.calls[r.ID]; waiting != nil {
+		waiting <- r
+		delete(h.calls, r.ID)
+	}
+}
+
+// failCalls is for the end of a process, which answers none of them any more.
+func (h *Host) failCalls(why string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for id, waiting := range h.calls {
+		waiting <- Result{ID: id, Error: why}
+		delete(h.calls, id)
+	}
+}
+
 func isState(m Message) bool {
 	switch m.(type) {
 	case Context, Resize, Visible:
@@ -127,8 +190,9 @@ func wake(waiter chan struct{}) {
 }
 
 // Run runs the plugin until ctx ends, and returns when its process group is gone.
-// That takes up to twice the grace, 4 seconds.
+// That takes up to twice the grace, 4 seconds. From then on nothing is taken.
 func (h *Host) Run(ctx context.Context) {
+	defer h.close()
 	for {
 		why := h.runOnce(ctx)
 		if ctx.Err() != nil {
@@ -137,6 +201,7 @@ func (h *Host) Run(ctx context.Context) {
 		delay, final := h.countCrash()
 		h.log.Warn("plugin ended", "why", why, "final", final)
 		h.crashed(why, final)
+		h.failCalls(why) // after crashed, so a caller that tries again finds what crashed did
 		var restart <-chan time.Time
 		if !final {
 			restart = time.After(delay)
@@ -161,6 +226,13 @@ func (h *Host) countCrash() (delay time.Duration, final bool) {
 	}
 	h.crashes++
 	return h.delay << (h.crashes - 1), h.crashes > maxRestarts
+}
+
+func (h *Host) close() {
+	h.mu.Lock()
+	h.open, h.waiting = false, nil
+	h.mu.Unlock()
+	h.failCalls(errEnded.Error())
 }
 
 func (h *Host) reopen() {
@@ -367,7 +439,9 @@ func (h *Host) receive(ctx context.Context, stdout metered) error {
 		switch m := m.(type) {
 		case Log:
 			h.note("plugin's message", m.Text)
-		case Render, Unused, Badge, Open, AskInput, Result, Notify:
+		case Result:
+			h.answer(m)
+		case Render, Unused, Badge, Open, AskInput, Notify:
 			if ctx.Err() == nil {
 				h.received(m)
 			}

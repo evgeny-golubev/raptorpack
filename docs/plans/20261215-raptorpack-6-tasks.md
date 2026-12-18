@@ -199,10 +199,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] `plugin call <plugin> <action> key=value…` as in the design, with a process of its own when no sidecar runs one, ended after 5 idle minutes
-- [ ] a plugin that's off is refused, so no agent can make it run
-- [ ] write tests with a stub plugin: with and without a sidecar, off, an unknown action, a wrong argument, a crash and a slow answer
-- [ ] run `make check` - must pass
+- [x] `plugin call <plugin> <action> key=value…` as in the design, with a process of its own when no sidecar runs one, ended after 5 idle minutes
+- [x] a plugin that's off is refused, so no agent can make it run
+- [x] write tests with a stub plugin: with and without a sidecar, off, an unknown action, a wrong argument, a crash and a slow answer
+- [x] run `make check` - must pass
 
 ### Task 13: The Tasks and Reminders plugins
 

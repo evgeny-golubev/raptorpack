@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -271,5 +272,29 @@ func TestBuiltIn(t *testing.T) {
 	}
 	if argv, err := plugins[0].Argv(); err != nil || !slices.Equal(argv, []string{binary, "plugin-run", "changes"}) {
 		t.Errorf("starts as %q, %v", argv, err)
+	}
+}
+
+func TestCheckCall(t *testing.T) {
+	m := Manifest{Name: "notes", Actions: []Action{{Name: "add", Args: []string{"text", "due_date"}}, {Name: "list"}}}
+	for _, tt := range []struct {
+		action string
+		args   map[string]string
+		wrong  string
+	}{
+		{"add", map[string]string{"text": "milk", "due_date": "today"}, ""},
+		{"add", nil, ""},
+		{"list", map[string]string{}, ""},
+		{"remove", nil, `the plugin "notes" has no action "remove". Its actions are add, list`},
+		{"add", map[string]string{"text": "milk", "zz": "", "due": ""}, `the action "add" has no argument "due". Its arguments are text, due_date`},
+		{"list", map[string]string{"all": "yes"}, `the action "list" takes no arguments, so "all" is wrong`},
+	} {
+		err := m.CheckCall(tt.action, tt.args)
+		if got := fmt.Sprint(err); tt.wrong == "" && err != nil || tt.wrong != "" && got != tt.wrong {
+			t.Errorf("%s %v: %v", tt.action, tt.args, err)
+		}
+	}
+	if err := (Manifest{Name: "changes"}).CheckCall("add", nil); fmt.Sprint(err) != `the plugin "changes" has no actions` {
+		t.Errorf("without actions: %v", err)
 	}
 }

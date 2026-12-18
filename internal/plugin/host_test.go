@@ -78,6 +78,26 @@ func play(part string) {
 			m, _ = messages.Read()
 		}
 		say(Notify{"too late"})
+	case "actions":
+		for {
+			m, err := messages.Read()
+			if err != nil {
+				os.Exit(8)
+			}
+			c, ok := m.(Call)
+			switch {
+			case !ok:
+			case c.Action == "echo":
+				say(Render{}) // for the sidecar alone
+				say(Result{ID: "0", Error: "nobody asked"})
+				say(Result{ID: c.ID, Result: []byte(`{"text":"` + c.Args["text"] + `"}`)})
+			case c.Action == "fail":
+				say(Result{ID: c.ID, Error: "\x1b[31mno\x1b[0m list"})
+			case c.Action == "crash":
+				fmt.Fprint(os.Stderr, "it broke\n")
+				os.Exit(3)
+			}
+		}
 	case "end":
 	case "deaf":
 		time.Sleep(time.Minute)
@@ -395,6 +415,70 @@ func TestHostCannotStart(t *testing.T) {
 	r.run()
 	if got := wait(t, "the failure", r.crashes); !strings.Contains(got.text, "no such file") || got.final {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestHostCall(t *testing.T) {
+	isolateHost(t)
+	r := newHost(t, playing(t, "actions"))
+	r.delay = time.Millisecond
+	r.run()
+	ctx := t.Context()
+	if result, err := r.Call(ctx, "echo", map[string]string{"text": "milk"}); err != nil || string(result) != `{"text":"milk"}` {
+		t.Errorf("echo: %s, %v", result, err)
+	}
+	if got := wait(t, "the render", r.got); !reflect.DeepEqual(got, Render{}) || len(r.got) > 0 {
+		t.Errorf("for the sidecar came %+v, and %d more", got, len(r.got))
+	}
+	if _, err := r.Call(ctx, "fail", nil); fmt.Sprint(err) != "no list" {
+		t.Errorf("an error: %v", err)
+	}
+	slow, cancel := context.WithTimeoutCause(ctx, 50*time.Millisecond, errors.New("too slow"))
+	defer cancel()
+	if _, err := r.Call(slow, "nothing", nil); fmt.Sprint(err) != "too slow" {
+		t.Errorf("no answer: %v", err)
+	}
+	if _, err := r.Call(ctx, "crash", nil); fmt.Sprint(err) != "it broke" {
+		t.Errorf("a crash: %v", err)
+	}
+	r.expectCrash(crash{"it broke", false})
+	var result []byte
+	var err error
+	testenv.Eventually(t, "the restart", func() bool {
+		result, err = r.Call(ctx, "echo", map[string]string{"text": "again"})
+		return !errors.Is(err, ErrNotTaken)
+	})
+	if err != nil || string(result) != `{"text":"again"}` {
+		t.Errorf("after the restart: %s, %v", result, err)
+	}
+
+	r.stop()
+	if _, err := r.Call(ctx, "echo", nil); !errors.Is(err, ErrNotTaken) {
+		t.Errorf("after the end: %v", err)
+	}
+	if r.Send(Key{"j"}) {
+		t.Error("a key was taken after the end")
+	}
+}
+
+// TestHostCallEnds has a call wait while the host ends.
+func TestHostCallEnds(t *testing.T) {
+	isolateHost(t)
+	r := newHost(t, playing(t, "actions"))
+	r.run()
+	answer := make(chan error, 1)
+	go func() {
+		_, err := r.Call(t.Context(), "nothing", nil)
+		answer <- err
+	}()
+	testenv.Eventually(t, "the call", func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return len(r.calls) == 1
+	})
+	r.stop()
+	if err := wait(t, "the answer", answer); fmt.Sprint(err) != errEnded.Error() {
+		t.Errorf("got %v", err)
 	}
 }
 

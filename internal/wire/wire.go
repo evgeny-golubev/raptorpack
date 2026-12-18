@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 )
 
 // MaxLine is the size limit of a line in bytes, with its newline.
@@ -138,6 +139,15 @@ const (
 	EventPluginAsk    = "plugin_ask"    // a PluginAsk
 	EventPluginNotice = "plugin_notice" // a PluginNotice
 )
+
+// MethodPluginCall takes a PluginCall, and gives the action's result: any JSON. It
+// needs no sidecar, and refuses a plugin that is off. A CodeFailed says why, also
+// in the plugin's own words.
+const MethodPluginCall = "plugin_call"
+
+// ActionLimit is how long the daemon waits for an action's result. The Rex plugin
+// gives a command 25 seconds.
+const ActionLimit = 20 * time.Second
 
 // These open a float of ours. Both take a FloatOver, also none from the pane that
 // the float goes over, and fail with CodeNoAgent without a connection to Rex.
@@ -405,6 +415,12 @@ type PluginQuestion struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Value string `json:"value,omitempty"` // to start with
+}
+
+type PluginCall struct {
+	Plugin string            `json:"plugin"`
+	Action string            `json:"action"`
+	Args   map[string]string `json:"args,omitempty"`
 }
 
 type PluginNotice struct {
