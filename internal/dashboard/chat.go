@@ -9,55 +9,23 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/session"
-	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
-	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 // Chat is the CHAT box of the selected space, which the pane keeps.
 type Chat struct {
-	// Address is the space's Chat, for talk_read, or empty while the conversation
-	// doesn't know its tab.
+	// Address is the space's Chat, or empty while the conversation doesn't know its tab.
 	Address string
-	Error   string // why talk_read failed
+	Error   string // why talk_chat failed
 	Scroll  int    // rows back from the newest; Details keeps it in range
 	Page    int    // rows of posts that the box shows, which Details sets for Page Up and Down
 	Focus   bool   // the keys scroll it
 	talk    session.Talk
 }
 
-// SetThreads takes the threads that talk_read gave for Address, the newest first.
-// Session's CHAT makes the lines, so both show requests and clean texts alike.
-func (c *Chat) SetThreads(found []wire.TalkThread) {
-	all := make([]threads.Thread, len(found))
-	for i, t := range found {
-		all[i] = threadOf(t)
-	}
-	c.talk.SetChat(all)
-}
-
-func threadOf(t wire.TalkThread) threads.Thread {
-	thread := threads.Thread{ID: t.ID}
-	for _, p := range t.Posts {
-		post := threads.Post{
-			ID: p.ID, Thread: t.ID, From: speakerOf(p.From), Kind: threads.PostKind(p.Kind),
-			Request: p.Request, Text: p.Text, At: p.At,
-		}
-		for _, r := range p.Requests {
-			post.Requests = append(post.Requests, threads.Request{
-				ID: r.ID, Thread: r.Thread, Post: p.ID, From: speakerOf(r.From), Name: r.To,
-				State: threads.RequestState(r.State), Changed: r.Changed, Expires: r.Expires, Closed: r.Closed,
-			})
-		}
-		thread.Posts = append(thread.Posts, post)
-	}
-	return thread
-}
-
-func speakerOf(s wire.TalkSpeaker) threads.Speaker {
-	return threads.Speaker{Author: threads.Author(s.Author), Name: s.Name}
-}
+// SetTalk takes what talk_chat gave, which the daemon makes as for Session's CHAT.
+func (c *Chat) SetTalk(talk session.Talk) { c.talk = talk }
 
 // Details is the selected space's CHAT over LAST ACTIVITY, height rows in all.
 func Details(c *Chat, s Snapshot, cols, height int, now time.Time) []ui.Row {

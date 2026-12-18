@@ -8,6 +8,8 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -46,16 +48,40 @@ func wireSay(id int64, from wire.TalkSpeaker, text string) wire.TalkPost {
 	return wire.TalkPost{ID: id, From: from, Kind: "say", At: chatAgo(0), Text: text}
 }
 
-// chatOf takes the threads from the oldest to the newest, and gives them to the Chat
-// as talk_read does, the newest first.
+// chatOf takes the threads from the oldest to the newest, and gives the Chat their
+// lines as talk_chat does.
 func chatOf(found ...[]wire.TalkPost) *Chat {
-	var all []wire.TalkThread
+	var all []threads.Thread
 	for i, posts := range found {
-		all = append([]wire.TalkThread{{ID: int64(i + 1), Posts: posts}}, all...)
+		all = append([]threads.Thread{threadOf(int64(i+1), posts)}, all...)
 	}
+	var talk session.Talk
+	talk.SetChat(all)
 	c := &Chat{Address: "work/api"}
-	c.SetThreads(all)
+	c.SetTalk(talk)
 	return c
+}
+
+func threadOf(id int64, posts []wire.TalkPost) threads.Thread {
+	thread := threads.Thread{ID: id}
+	for _, p := range posts {
+		post := threads.Post{
+			ID: p.ID, Thread: id, From: speakerOf(p.From), Kind: threads.PostKind(p.Kind),
+			Request: p.Request, Text: p.Text, At: p.At,
+		}
+		for _, r := range p.Requests {
+			post.Requests = append(post.Requests, threads.Request{
+				ID: r.ID, Thread: r.Thread, Post: p.ID, From: speakerOf(r.From), Name: r.To,
+				State: threads.RequestState(r.State), Changed: r.Changed, Expires: r.Expires, Closed: r.Closed,
+			})
+		}
+		thread.Posts = append(thread.Posts, post)
+	}
+	return thread
+}
+
+func speakerOf(s wire.TalkSpeaker) threads.Speaker {
+	return threads.Speaker{Author: threads.Author(s.Author), Name: s.Name}
 }
 
 func threadPosts() []wire.TalkPost {

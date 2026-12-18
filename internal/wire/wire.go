@@ -166,6 +166,9 @@ const (
 	MethodTalkHold   = "talk_hold"   // the same, with why as the text
 	MethodTalkCancel = "talk_cancel" // takes a TalkCancel
 	MethodTalkRead   = "talk_read"   // takes a TalkRead and gives TalkPosts
+	// MethodTalkChat takes a TalkTab and gives the tab's CHAT as Session has it, which
+	// always fits in an answer. For the Dashboard.
+	MethodTalkChat = "talk_chat"
 	// MethodTalkWait takes a TalkWait and gives a TalkWaited, which can take hours.
 	// After a lost connection the same call goes on with it.
 	MethodTalkWait = "talk_wait"
@@ -438,6 +441,9 @@ type TalkTab struct {
 	// Tab is the address of the caller's tab, for a caller whose pane doesn't tell it.
 	// An agent that the daemon knows can only name its own.
 	Tab string `json:"tab,omitempty"`
+	// TabID is Rex's ID of the tab, which Tab can't name when two tabs have its
+	// address. It wins over Tab.
+	TabID string `json:"tab_id,omitempty"`
 }
 
 type TalkAsk struct {

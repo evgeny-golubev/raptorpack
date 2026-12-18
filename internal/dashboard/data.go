@@ -226,6 +226,7 @@ type Space struct {
 	ID        string // the session's and the tab's ID
 	SessionID string
 	Session   string // its label
+	TabID     string
 	Tab       string
 	Chat      string // as in Agent
 	State     string // of its most urgent agent
@@ -248,7 +249,7 @@ func Spaces(agents []Agent) []Space {
 		if !found {
 			k, at[id] = len(spaces), len(spaces)
 			spaces = append(spaces, Space{
-				ID: id, SessionID: a.SessionID, Session: a.Session, Tab: a.Tab, Chat: a.Chat,
+				ID: id, SessionID: a.SessionID, Session: a.Session, TabID: a.TabID, Tab: a.Tab, Chat: a.Chat,
 				rank: len(States) - 1, order: math.MaxInt,
 			})
 		}

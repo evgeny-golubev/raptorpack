@@ -23,6 +23,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -281,6 +282,37 @@ func TestLongThread(t *testing.T) {
 	if found.Ended != wire.TalkAnswered || len(found.Requests) != 4 || !strings.Contains(found.Text, "too long") {
 		t.Errorf("the wait gives %+v", found)
 	}
+}
+
+// talk_chat is a tab's CHAT by Rex's ID: also when its threads are too long for
+// talk_read, and when another tab has the same address.
+func TestTalkChat(t *testing.T) {
+	d := newTalkTrial(t)
+	thread := int64(0)
+	for range 4 {
+		asked := d.ask(d.claude, thread, "codex-1")
+		thread = asked.Thread
+		d.answers(d.codex, asked.Requests[0].ID, strings.Repeat("\x01", 199_999))
+	}
+	session := d.model.status().Agents[0].SessionID
+	twin, _ := d.rex.AddTab(session, "api")
+	eventually(t, "the second api", func() bool {
+		tab, err := d.threads.TabOf(testContext(t), twin)
+		return err == nil && tab.ID != 0
+	})
+
+	var said sessiontab.Talk
+	uiMust(t, d.call(d.shell, wire.MethodTalkChat, wire.TalkTab{TabID: d.tab}, &said))
+	if len(said.Chat) != 8 || said.Chat[0].Text != "why?" || len(said.Chat[1].Text) > 400 {
+		t.Errorf("the chat of api: %+v", said)
+	}
+	said = sessiontab.Talk{}
+	uiMust(t, d.call(d.shell, wire.MethodTalkChat, wire.TalkTab{TabID: twin}, &said))
+	if len(said.Chat) != 0 {
+		t.Errorf("the chat of the other api: %+v", said)
+	}
+	wantRefused(t, "an agent of another tab", d.call(d.other, wire.MethodTalkChat, wire.TalkTab{TabID: d.tab}, nil), "failed", "another tab")
+	wantRefused(t, "an unknown tab", d.call(d.shell, wire.MethodTalkChat, wire.TalkTab{TabID: "window:none"}, nil), "failed", "doesn't know this tab")
 }
 
 func TestWhoSpeaks(t *testing.T) {

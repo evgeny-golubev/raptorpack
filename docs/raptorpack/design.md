@@ -346,6 +346,7 @@ Fields are only ever added, and unknown ones are ignored.
 | `talk_answer`, `talk_hold` | `request`, `text` | `thread`, `post` |
 | `talk_cancel` | `request` | None |
 | `talk_read` | `thread` or `request` or neither, `since`, `json` | `text` to print as it is, or `threads` with `json` |
+| `talk_chat` | | `chat` and `earlier`: the tab's CHAT as Session has it, which always fits in an answer. For the Dashboard |
 | `talk_wait` | `requests` or `thread`, `seconds` or none for no limit, `json` | `ended`: `answered`, `stopped` or `time_up`, the `requests`, and the answers and notes as in `talk_read` |
 | `talk_who` | | `you`, `tab`, and `members` with their open requests |
 | `held_answer`, `held_cancel` | As `talk_answer` and `talk_cancel` | The same. Fail when the request isn't held, and for every caller but the program of a sidecar that the daemon opened |
@@ -366,7 +367,8 @@ Fields are only ever added, and unknown ones are ignored.
 `session_follow`, `session_pin` and the `plugin_…` methods are about the hello's
 `block` and this connection, and `session_follow` comes first. `leaf_offer` is about
 the float in the hello's `block`. The `talk_…`, `held_…` and `hub_…` methods also
-take `tab`, and find out who calls themselves, see Conversation.
+take `tab`, or `tab_id` with Rex's ID of the tab, which wins, and find out who calls
+themselves, see Conversation.
 
 `sidecar_toggle` takes the tab by its ID, else by a pane in it, else the one that
 the session shows. `started` says that the caller started the daemon for this: a
@@ -980,7 +982,9 @@ cards are the selected tab's CHAT, and LAST ACTIVITY of all the shown agents.
   folder and tab.
 - CHAT is the selected tab's threads as Session's CHAT has them: the newest 30
   lines, the first 300 bytes of each post, each request's state, and names cut to
-  24 columns. Nobody can write there. A row that is cut ends in `…`.
+  24 columns. Nobody can write there. A row that is cut ends in `…`. The pane asks
+  for it with `talk_chat` by Rex's ID of the tab, so two tabs with the same address
+  each show their own.
 - LAST ACTIVITY has the prompts of the shown agents from the last hour, the newest
   first, with how long each turn took. A turn that began earlier and still goes on
   counts too.

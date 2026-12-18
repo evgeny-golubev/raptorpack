@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
+	"github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -207,19 +208,18 @@ func (d *dashboardView) follow(p *pane, space dashboard.Space, now time.Time) {
 	if d.chat.Address == "" || d.reading || p.client == nil || p.calling || len(p.calls) > 0 || now.Sub(d.chatAt) < chatEvery {
 		return
 	}
-	address := d.chat.Address
+	asked := d.space
 	d.reading, d.chatAt = true, now
-	read := wire.TalkRead{TalkTab: wire.TalkTab{Tab: address}, JSON: true}
-	p.callOr(wire.MethodTalkRead, read, func(result json.RawMessage) {
+	p.callOr(wire.MethodTalkChat, wire.TalkTab{TabID: space.TabID}, func(result json.RawMessage) {
 		d.reading = false
-		var found wire.TalkPosts
-		if address == d.chat.Address && p.decode(result, &found) {
+		var found session.Talk
+		if asked == d.space && p.decode(result, &found) {
 			d.chat.Error = ""
-			d.chat.SetThreads(found.Threads)
+			d.chat.SetTalk(found)
 		}
 	}, func(err error) {
 		d.reading = false
-		if address == d.chat.Address {
+		if asked == d.space {
 			d.chat.Error = err.Error()
 		}
 	})

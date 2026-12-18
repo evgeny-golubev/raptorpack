@@ -16,6 +16,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -93,14 +94,14 @@ func (b *board) answer(result any, err error) {
 	b.calling = true // so that the next call stays in the list too
 }
 
-// readsChat has the Dashboard ask for the selected tab's threads at once.
-func (b *board) readsChat(address string) {
+// readsChat has the Dashboard ask for the selected tab's CHAT at once.
+func (b *board) readsChat(tab string) {
 	b.t.Helper()
 	b.calling, b.calls, b.view.chatAt = false, nil, time.Time{}
 	s := b.view.shown()
 	b.view.follow(b.pane, s.spaces[s.space], time.Now())
 	b.calling = true
-	want := `talk_read {"tab":"` + address + `","json":true}`
+	want := `talk_chat {"tab_id":"` + tab + `"}`
 	if len(b.calls) != 1 || b.calls[0].method+" "+string(encode(b.t, b.calls[0].params)) != want {
 		b.t.Fatalf("%d calls, want %s", len(b.calls), want)
 	}
@@ -144,12 +145,8 @@ func TestDashboardKeys(t *testing.T) {
 	b.called(`dashboard_jump {"block_id":"b4"}`)
 
 	keys(b.pane, "k", "k") // api, which has a chat
-	b.readsChat("work/api")
-	var posts []wire.TalkPost
-	for i := range 40 {
-		posts = append(posts, wire.TalkPost{ID: int64(i + 1), From: wire.TalkSpeaker{Author: "user"}, Kind: "say", At: time.Now().Unix(), Text: "post"})
-	}
-	b.answer(threadsOf(posts...), nil)
+	b.readsChat("w1")
+	b.answer(userSays(slices.Repeat([]string{"post"}, 30)...), nil)
 	keys(b.pane, "tab")
 	has(t, b.pane, "Tab agents")
 	if !b.view.chat.Focus {
@@ -332,39 +329,43 @@ func TestDashboardRunsCut(t *testing.T) {
 	has(t, b.pane, "Too many runs to show.")
 }
 
-func threadsOf(posts ...wire.TalkPost) wire.TalkPosts {
-	return wire.TalkPosts{Threads: []wire.TalkThread{{ID: 1, Posts: posts}}}
+// userSays is CHAT with a line of the user's for each text.
+func userSays(texts ...string) session.Talk {
+	var said session.Talk
+	for i, text := range texts {
+		said.Chat = append(said.Chat, session.ChatLine{Post: int64(i + 1), From: "you", At: time.Now().Unix(), Text: text})
+	}
+	return said
 }
 
 func TestDashboardChat(t *testing.T) {
 	b := newBoard(t, DashboardPlace{}, 160, 40)
 	has(t, b.pane, "No chat: raptorpack doesn't know this tab yet.") // docs
 	keys(b.pane, "k", "k")
-	b.readsChat("work/api")
-	now := time.Now().Unix()
-	b.answer(threadsOf(wire.TalkPost{ID: 1, From: wire.TalkSpeaker{Author: "user"}, Kind: "say", At: now, Text: "Ship it today"}), nil)
+	b.readsChat("w1")
+	b.answer(userSays("Ship it today"), nil)
 	has(t, b.pane, "Ship it today")
 
 	// A refusal shows in CHAT, and the next answer takes it away.
-	b.readsChat("work/api")
+	b.readsChat("w1")
 	b.answer(nil, &wire.Error{Code: wire.CodeFailed, Message: "the conversation is broken"})
 	has(t, b.pane, "✗ the conversation is broken")
 	hasnt(t, b.pane, "The daemon says")
-	b.readsChat("work/api")
-	b.answer(threadsOf(wire.TalkPost{ID: 2, From: wire.TalkSpeaker{Author: "user"}, Kind: "say", At: now, Text: "Fixed"}), nil)
+	b.readsChat("w1")
+	b.answer(userSays("Fixed"), nil)
 	has(t, b.pane, "Fixed")
 	hasnt(t, b.pane, "broken")
 
 	// Another tab starts from its newest line, and an answer for the one before is
 	// dropped.
 	b.view.chat.Scroll = 3
-	b.readsChat("work/api")
+	b.readsChat("w1")
 	keys(b.pane, "j") // site
 	b.selects("b3")
 	if b.view.chat.Scroll != 0 || b.view.chat.Address != "home/site" {
 		t.Errorf("chat %+v", b.view.chat)
 	}
-	b.answer(threadsOf(wire.TalkPost{ID: 3, From: wire.TalkSpeaker{Author: "user"}, Kind: "say", At: now, Text: "Old tab"}), nil)
+	b.answer(userSays("Old tab"), nil)
 	hasnt(t, b.pane, "Old tab")
 	has(t, b.pane, "No posts yet.")
 }
@@ -401,16 +402,17 @@ func TestDashboardEscapes(t *testing.T) {
 	b.show(s)
 	has(t, b.pane, "abcd e31mfg")
 	keys(b.pane, "k", "k")
-	b.readsChat("work/api")
-	b.answer(threadsOf(wire.TalkPost{ID: 1, From: wire.TalkSpeaker{Author: "agent", Name: bad}, Kind: "say", At: time.Now().Unix(), Text: bad}), nil)
-	b.readsChat("work/api")
+	b.readsChat("w1")
+	b.answer(session.Talk{Chat: []session.ChatLine{{Post: 1, From: bad, At: time.Now().Unix(), Text: "hi"}}}, nil)
+	has(t, b.pane, "abcd e31mfg")
+	b.readsChat("w1")
 	b.answer(nil, &wire.Error{Code: wire.CodeFailed, Message: bad})
 	has(t, b.pane, "✗ abcd e31mfg")
 }
 
 func TestDashboardConnection(t *testing.T) {
 	testenv.Isolate(t)
-	fake := startFake(t, "1", map[string]string{wire.MethodStatus: rexUp, wire.MethodTalkRead: `{"threads":[]}`})
+	fake := startFake(t, "1", map[string]string{wire.MethodStatus: rexUp, wire.MethodTalkChat: `{}`})
 	view := newDashboardView(DashboardPlace{Tab: "w1"}, func() {})
 	d := drive(t, view, wire.EventStatus)
 	conn := <-fake.conns
@@ -422,7 +424,7 @@ func TestDashboardConnection(t *testing.T) {
 	send(conn, wire.Message{Event: wire.EventDashboardSnapshot, Data: encode(t, fourAgents())})
 	d.until("Allow Bash")
 	d.idle()
-	fake.called(`talk_read {"tab":"work/api","json":true}`)
+	fake.called(`talk_chat {"tab_id":"w1"}`)
 
 	fake.set(func() { fake.results[wire.MethodStatus] = rexDown })
 	send(conn, wire.Message{Event: wire.EventStatus})
@@ -433,11 +435,11 @@ func TestDashboardConnection(t *testing.T) {
 	fake.stop(conn)
 	d.until("reconnecting…")
 	has(t, d.p, "Allow Bash")
-	fake = startFake(t, "1", map[string]string{wire.MethodStatus: rexUp, wire.MethodTalkRead: `{"threads":[]}`})
+	fake = startFake(t, "1", map[string]string{wire.MethodStatus: rexUp, wire.MethodTalkChat: `{}`})
 	<-fake.conns
 	d.untilTrue("connected again", func() bool { return d.p.client != nil })
 	d.idle()
-	fake.called(`subscribe {"event":"status_changed"}`, "dashboard_follow", "status", `talk_read {"tab":"work/api","json":true}`)
+	fake.called(`subscribe {"event":"status_changed"}`, "dashboard_follow", "status", `talk_chat {"tab_id":"w1"}`)
 }
 
 // TestDashboardThroughTheDaemon has a Dashboard in a tab without agents read
