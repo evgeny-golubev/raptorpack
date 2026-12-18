@@ -27,7 +27,11 @@ func activityBox(s Snapshot, cols, height int, now time.Time) []ui.Row {
 		right = append(right, fmt.Sprintf("%d running", running))
 	}
 	if !s.RunsCut {
-		right = append(right, fmt.Sprintf("%d runs", total))
+		word := "runs"
+		if total == 1 {
+			word = "run"
+		}
+		right = append(right, fmt.Sprintf("%d %s", total, word))
 	}
 	if len(lines) == 0 {
 		text := "Loading runs…"
