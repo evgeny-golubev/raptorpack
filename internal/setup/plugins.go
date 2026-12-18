@@ -29,7 +29,7 @@ func openCodePlugin(env Env) Item {
 }
 
 func plugin(env Env, path string, code []byte) change {
-	return wholeFile(path, bytes.Replace(code, []byte(`"RAPTORPACK_BINARY"`), []byte(jsonKey(env.Binary)), 1))
+	return wholeFile(path, bytes.Replace(code, []byte(`"RAPTORPACK_BINARY"`), []byte(jsonKey(env.bin())), 1))
 }
 
 // openCodeUnavailable refuses OpenCode 2: it has another plugin API, and runs

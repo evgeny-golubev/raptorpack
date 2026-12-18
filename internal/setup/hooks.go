@@ -101,13 +101,13 @@ func groupEntry(env Env, event string, h hookHandler) jsonEntry {
 // hookMark is the command without the binary's folder, so that the hook of an
 // install from another folder is found too.
 func hookMark(env Env, command string) string {
-	return strings.TrimPrefix(command, "'"+strings.ReplaceAll(filepath.Dir(env.Binary), "'", `'\''`))
+	return strings.TrimPrefix(command, "'"+strings.ReplaceAll(filepath.Dir(env.bin()), "'", `'\''`))
 }
 
 // hookCommand quotes the path for `sh -c`, which Claude and agy use, and for
 // the user's own shell, which Codex uses.
 func hookCommand(env Env, args string) string {
-	return shellQuote(env.Binary) + " hook " + args
+	return shellQuote(env.bin()) + " hook " + args
 }
 
 func claudeUnavailable(env Env) string {

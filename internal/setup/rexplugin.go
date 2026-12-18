@@ -61,7 +61,7 @@ func rexPlugin(env Env) Item {
 // rexPluginChanges defines the 1.x actions only when 1.x doesn't, so that the
 // two never define the same names.
 func rexPluginChanges(env Env, usesV1 bool) []change {
-	options := "bin = " + luaString(env.Binary)
+	options := "bin = " + luaString(env.bin())
 	if !usesV1 {
 		options += ", v1_actions = true"
 	}

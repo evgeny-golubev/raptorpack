@@ -25,7 +25,7 @@ func agyStatusline(env Env) Item {
 }
 
 func statusline(env Env, it Item, agent, variable, folder string) Item {
-	command := shellQuote(env.Binary) + " statusline " + agent
+	command := shellQuote(env.bin()) + " statusline " + agent
 	mark := hookMark(env, command)
 	entry := jsonEntry{Path: []string{statuslineKey}, Value: hookHandler{Type: "command", Command: command}, Mark: mark}
 	it = agentItem(env, it, variable, folder, jsonEntries("settings.json", entry))
