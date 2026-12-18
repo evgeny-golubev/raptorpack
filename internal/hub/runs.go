@@ -315,10 +315,10 @@ func (r *Runs) Clean(ctx context.Context, now time.Time) error {
 	return failed
 }
 
-// AnswerFile has the whole answer of a oneshot that ended. It's empty when there is no such file.
+// AnswerFile has the whole answer of a oneshot that ended. It's empty when there is no answer.
 func (r *Runs) AnswerFile(run Run) string {
 	path := r.path(run.ID, ".md")
-	if _, err := os.Stat(path); err != nil || run.Mode != Oneshot || run.Status == Running {
+	if info, err := os.Stat(path); err != nil || info.Size() == 0 || run.Mode != Oneshot || run.Status == Running {
 		return ""
 	}
 	return path

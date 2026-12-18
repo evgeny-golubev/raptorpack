@@ -439,6 +439,8 @@ func TestAnswerFile(t *testing.T) {
 		}
 	}
 	want("without the file", Run{Mode: Oneshot, Status: Done}, "")
+	d.put("pi-1.md", "")
+	want("an empty file", Run{Mode: Oneshot, Status: Failed}, "")
 	d.put("pi-1.md", "the answer")
 	want("done", Run{Mode: Oneshot, Status: Done}, path)
 	want("failed", Run{Mode: Oneshot, Status: Failed}, path)
