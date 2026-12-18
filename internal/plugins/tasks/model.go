@@ -22,6 +22,8 @@ const (
 	splitMinutes, splitDays = 120, 7
 	// An A task slips slipDays past due, or after slipMoves due-day changes.
 	slipDays, slipMoves = 3, 3
+	// comingDays after today are the Coming up box's.
+	comingDays = 7
 	// dropNote is the note a task dropped in the review is completed with.
 	dropNote = "Dropped in review"
 )
@@ -178,9 +180,9 @@ func (m *dayModel) todayItems() []*item {
 	return m.sortedItems(func(it *item) bool { return it.due != "" && it.due <= m.today })
 }
 
-// comingItems are the open tasks due in the next 7 days, after today.
+// comingItems are the open tasks due in the next comingDays, after today.
 func (m *dayModel) comingItems() []*item {
-	end := addDays(m.today, 7)
+	end := addDays(m.today, comingDays)
 	return m.sortedItems(func(it *item) bool { return it.due > m.today && it.due <= end })
 }
 

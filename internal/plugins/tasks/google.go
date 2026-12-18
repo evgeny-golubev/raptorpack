@@ -304,7 +304,7 @@ func googleLocalDay(stamp string) string {
 	if err != nil {
 		return ""
 	}
-	return t.Local().Format(time.DateOnly)
+	return t.Local().Format(dateLayout)
 }
 
 func (g googleTask) task() task {
@@ -313,7 +313,7 @@ func (g googleTask) task() task {
 		status = statusOpen
 	}
 	return task{
-		ID: g.ID, Title: g.Title, Due: g.Due[:min(len(g.Due), 10)], Notes: g.Notes,
+		ID: g.ID, Title: g.Title, Due: g.Due[:min(len(g.Due), len(dateLayout))], Notes: g.Notes,
 		Parent: g.Parent, Status: status,
 	}
 }

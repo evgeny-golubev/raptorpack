@@ -22,6 +22,9 @@ const (
 	remindersLimit = 30 * time.Second
 	// The script waits up to 120 seconds for the user to answer macOS.
 	remindersLoginLimit = 150 * time.Second
+	// The script's exit codes without access to Reminders and after its own
+	// error, as reminders.js sets them.
+	remindersExitAuth, remindersExitRefused = 3, 1
 )
 
 // reminders is Apple Reminders, through EventKit in remindersScript.
@@ -115,7 +118,7 @@ func runReminders(ctx context.Context, limit time.Duration, args ...string) ([]b
 	var answer struct {
 		Error string `json:"error"`
 	}
-	if (exited && failed.ExitCode() == 3) || json.Unmarshal(out, &answer) == nil && answer.Error == "auth_required" {
+	if (exited && failed.ExitCode() == remindersExitAuth) || json.Unmarshal(out, &answer) == nil && answer.Error == "auth_required" {
 		return nil, ErrSignIn
 	}
 	if ctx.Err() != nil {
@@ -126,7 +129,7 @@ func runReminders(ctx context.Context, limit time.Duration, args ...string) ([]b
 			if line := firstLine(failed.Stderr, out); line != "" {
 				// The script ends with code 1 after its own error, but a signal
 				// may stop osascript at any point.
-				if failed.ExitCode() == 1 {
+				if failed.ExitCode() == remindersExitRefused {
 					return nil, refused{errors.New(line)}
 				}
 				return nil, errors.New(line)

@@ -427,11 +427,13 @@ func (s *syncer) sendNext() bool {
 // noteState keeps the state file as written, or says why it wasn't.
 func (s *syncer) noteState(st savedState, err error) {
 	if err != nil {
-		s.notice = "Saving the state failed: " + errLine(err)
+		s.notice = stateNotice(err)
 		return
 	}
 	s.saved = st
 }
+
+func stateNotice(err error) string { return "Saving the state failed: " + errLine(err) }
 
 // resolve follows id to the task's current ID. ids has no cycle, as recording
 // an ID removes the one going out of the new ID.
@@ -543,33 +545,6 @@ func (t *task) applyChange(c change, today string) {
 		t.Status, t.Completed = *c.Status, ""
 		if t.Status == statusCompleted {
 			t.Completed = today
-		}
-	}
-}
-
-// markChanged sets changed_at, which tells every tab to fetch. It always
-// changes it, so a tab that saw the old value fetches even in the same second.
-func (s *savedState) markChanged(now time.Time) {
-	s.ChangedAt = max(now.Unix(), s.ChangedAt+1)
-}
-
-// rekey moves a task's records to its new ID: a moved task's in Reminders, or
-// one that was added while the tab showed it.
-func (s *savedState) rekey(old, new string) {
-	for _, m := range []map[string]string{s.Dues, s.Proposals} {
-		if v, ok := m[old]; ok {
-			m[new] = v
-			delete(m, old)
-		}
-	}
-	if v, ok := s.Moves[old]; ok {
-		s.Moves[new] = v
-		delete(s.Moves, old)
-	}
-	for key, day := range s.Snoozed {
-		if kind, id, ok := strings.Cut(key, " "); ok && id == old {
-			s.Snoozed[kind+" "+new] = day
-			delete(s.Snoozed, key)
 		}
 	}
 }

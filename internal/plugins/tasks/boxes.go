@@ -333,12 +333,12 @@ func (s screen) attentionBox(m *dayModel, n int) (ui.Box, lines) {
 }
 
 func (s screen) comingBox(m *dayModel, n int) (ui.Box, lines) {
-	box := ui.Box{Title: "Coming up", Right: rowText("7 days", dimStyle)}
+	box := ui.Box{Title: "Coming up", Right: rowText(fmt.Sprintf("%d days", comingDays), dimStyle)}
 	var l lines
 	rows := m.comingRows()
 	s.tasks(&l, m, rows, n)
 	if len(rows) == 0 {
-		l.add(ui.Wrap("Nothing due in the next 7 days.", n, dimStyle)...)
+		l.add(ui.Wrap(fmt.Sprintf("Nothing due in the next %d days.", comingDays), n, dimStyle)...)
 	}
 	return box, l
 }
