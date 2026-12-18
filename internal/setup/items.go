@@ -26,6 +26,12 @@ const (
 
 	idPiStatus = "pi-status"
 
+	idCodexSkills    = "skills-codex"
+	idAgySkills      = "skills-agy"
+	idPiSkills       = "skills-pi"
+	idOpenCodeSkills = "skills-opencode"
+	idCursorSkills   = "skills-cursor"
+
 	idChangesPlugin = "plugin-changes"
 )
 
@@ -49,6 +55,7 @@ func Items(env Env) ([]Item, error) {
 		rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env), piPlugin(env), openCodePlugin(env),
 		claudeStatusline(env), agyStatusline(env),
 		piStatus(env),
+		codexSkills(env), agySkills(env), piSkills(env), openCodeSkills(env), cursorSkills(env),
 		changesPlugin(env),
 	})
 	if err != nil {

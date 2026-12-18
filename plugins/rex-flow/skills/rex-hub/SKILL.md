@@ -1,125 +1,96 @@
 ---
 name: rex-hub
-description: Delegates tasks to another coding agent (claude, codex, agy, pi, opencode, or cursor) inside a minimized Rex floating pane in the current tab instead of running a blind shell command. Use this whenever the user asks you to run, consult, or delegate work to another agent CLI (for example, asking Claude to run Codex, or asking agy to run Claude). Not for your own subagents, which run through your own harness. Supports oneshot tasks (auto-closes on completion), interactive multi-turn sessions where you can talk to the delegated agent and decide when to close it, and partner sessions that stay with the user until they close them, docked in a split or floated back.
+description: Runs another coding agent's program (claude, codex, agy, pi, opencode or cursor) through raptorpack's Hub, in a minimized float of the current Rex tab, instead of a blind shell command. Use it whenever the user asks you to run, consult or hand work to another agent CLI, such as "ask codex to review this" or "have agy check the docs". Not for your own subagents, which run through your own tools. A oneshot does one task and ends, an interactive run stays for more messages until you stop it, and a partner stays with the user until they close it.
 ---
 
-# Rex Hub — Delegating to Other Coding Agents
+# Running another agent through Hub
 
-When the user asks you to run another coding agent (`claude`, `codex`, `agy`, `pi`, `opencode`, or `cursor`), **do not** run it directly as a plain shell command (such as `codex exec ...` or `claude -p ...`). Use `agent=cursor` for Cursor; Hub runs it as `cursor-agent`. Always launch it through **Rex Hub** (`rex do hub_*`) so it runs in a minimized floating pane inside the current tab, appears in the sidecar's Session tab (a partner in **MEMBERS**, any other run in **AGENTS**), and lets the user expand, watch, approve, or steer it at any time.
+When the user asks you to run another agent's program, don't run it as a plain shell command, such as `codex exec …` or `claude -p …`. Start it with `raptorpack hub run`. It then runs in a minimized float of this tab, shows in the sidecar's Session tab, and the user can open, watch, answer or stop it at any time.
 
 ## Not for your own subagents
 
-Rex Hub is only for running a **separate agent CLI**. Your own subagents must run through your own harness, never through Hub: Claude Code's Agent tool, Codex's subagents, agy's or Pi's own delegation. The same goes for "use a subagent", "in another agent" or "in parallel" when the user names no other CLI: that is your own subagent. Use Hub only when the user names a CLI to run (for example "ask codex", "run agy") or asks for Rex Hub by name.
+Hub is only for another agent's program. Your own subagents run through your own tools: Claude Code's Agent tool, Codex's subagents, agy's or Pi's own delegation. "Use a subagent", "in another agent" or "in parallel" without the name of another program means your own subagents. Use Hub only when the user names a program to run, such as "ask codex" or "run agy", or asks for Hub.
 
-## Choosing the mode
+## Before you start
 
-Decide the mode based on the task:
+- When `raptorpack` isn't found, use its full path.
+- In Codex and agy, the sandbox doesn't let raptorpack reach its daemon. The command then says to run it again outside the sandbox: do that. The user is asked before each raptorpack command.
+- The agents are `claude`, `codex`, `agy`, `pi`, `opencode` and `cursor`. Hub runs `cursor` as `cursor-agent`.
 
-- **`mode=oneshot`** (default) — Use for self-contained, single-turn tasks (e.g., code review, answering a question, running a focused fix). By default it waits up to 25 seconds (`wait=true`) and returns the output if the agent ended by then; otherwise it returns `status: running` with the run `id` and `block_id` for you to wait on. The floating pane closes when the agent ends.
-- **`mode=interactive`** — Use for longer, exploratory, or back-and-forth sessions where you (or the user) may need multiple turns of communication. It returns immediately (`wait=false`) with a run `id` and **stays open** until you call `hub_stop`.
-- **`mode=partner`** — Use when the user wants an agent to stay alongside them, like a second pair of hands for the session. It's a minimized float with no time limit that stays until the user closes it, and comes back after a Rex restart. You don't need to stop it.
+## Choose the mode
 
-Interactive and partner runs join the tab's agents chat (see the `rex-chat` skill). Their task is posted there as a `task` from you, and the result has the run's `chat_name`. Talk to it through the chat by that name. `chat_name` is missing when the chat isn't running; then use `hub_send` and `hub_read`.
+- `oneshot`, the default: one task, such as a review, a question or a small fix. The run ends by itself, and its float closes.
+- `interactive`: longer work that needs more than one message. It stays open until you stop it.
+- `partner`: the user wants an agent beside them for the session. It stays until the user closes it, and comes back after a restart of Rex.
 
-## Commands
-
-Run these via Bash / your shell tool. Arguments are `key=value` pairs; quote values with spaces.
-
-### 1. Start a delegated agent (`hub_run`)
-
-One-shot that waits and returns the output:
+## A oneshot
 
 ```sh
-rex do hub_run agent=codex task="Review auth.lua for race conditions"
+raptorpack hub run --wait 600 codex "Review auth.go for race conditions"
+raptorpack hub run --wait 600 --readonly cursor "Review the diff of this branch"
+raptorpack hub run --wait 600 codex - < task.md
 ```
 
-Rex ends any `rex do` action after 30 seconds, so `hub_run` waits at most 25 seconds. If the agent hasn't finished by then, the result has `"status": "running"`, the run `id`, its `block_id` and a `note`: wait on the block as below. The agent keeps running either way.
+The output starts with a line that has the run's ID and state, such as `codex-k3n7q2xw4a (oneshot, minimized): running`. With `--wait`, it waits for the answer and prints it.
 
-For work you know will take a while, or to fan out several agents in parallel, start them with `wait=false` and check back:
+| Exit code | Means | Then |
+| --- | --- | --- |
+| 0 | It's done, and the answer is printed | Go on |
+| 3 | It failed, was stopped, ran out of time, or its agent waits for the user | Read what it printed. When the agent waits for the user, tell the user to open it, then wait on |
+| 4 | The time is up, and the run goes on | Wait on with `raptorpack hub read --wait 600 ID` |
+| 1 or 2 | The command failed, or its arguments are wrong | Read the error |
+
+The run goes on when your command ends, also when your shell tool cuts it off. Never start it again: wait on with `raptorpack hub read --wait 600 ID`.
+
+To run several agents at once, start each one without `--wait`, then wait for each:
 
 ```sh
-rex do hub_run agent=codex task="Review auth.lua" wait=false
-rex do hub_run agent=agy task="Check docs for stale links" wait=false
-rex wait --for 5m BLOCK_ID
-rex do hub_read id=RUN_ID
+raptorpack hub run codex "Review auth.go"
+raptorpack hub run agy "Check the docs for stale links"
+raptorpack hub read --wait 600 codex-k3n7q2xw4a
+raptorpack hub read --wait 600 agy-p2m8v4zq1c
 ```
 
-For a oneshot run, `rex wait --for <dur> <block_id>` (the `block_id` from `hub_run`) returns when the agent ends, then `hub_read` the output. Don't poll `hub_status` in a loop. `rex wait` exits 0 or the agent's exit code when it ends, 1 on timeout too, 3 when the run already ended (the block is gone) and 4 when Rex is unreachable, so check `rex do hub_status id=RUN_ID` when it isn't 0, and wait again while it says `running`. `hub_read` gives only the last 32,000 bytes of a longer answer (it starts with `…(truncated)…`); read the whole answer from the `result_file` path in `hub_status`. Interactive runs don't end on their own: read them with `hub_read` as below.
+`hub read` prints the last 32,000 bytes of a long answer, after a `…(truncated)…` line. The whole answer is in the file that `result_file` names in `raptorpack hub status --json ID`.
 
-Interactive multi-turn session (starts minimized, stays open):
+Options of `hub run`:
+
+- `--cwd FOLDER`: the folder to work in, instead of your pane's.
+- `--model NAME`: the model, by the agent's own name for it.
+- `--args "OPTIONS"`: more options for the agent's program, split on spaces, without quotes or `--`, such as `--args "--effort medium"`.
+- `--timeout SECONDS`: ends a oneshot after this time, instead of 600 seconds.
+- `--readonly`: keeps a Cursor oneshot from editing files. Use it for reviews. Other agents ignore it.
+
+## An interactive run or a partner
 
 ```sh
-rex do hub_run agent=claude mode=interactive task="Investigate why test_sync fails intermittently" parent=$REX_BLOCK
-rex do hub_run agent=codex mode=partner task="Review each change I make in this session" parent=$REX_BLOCK
+raptorpack hub run --mode interactive claude "Find out why test_sync fails now and then"
+raptorpack hub run --mode partner codex "Review each change I make in this session"
 ```
 
-Optional arguments for `hub_run`:
-- `cwd=/path/to/dir` — working directory (defaults to the current pane's directory)
-- `model=...` — model override for the target CLI (`opencode` takes none in interactive mode)
-- `args=...` — extra options for the target CLI, split on spaces, no quotes allowed, e.g. `args="--effort medium"`
-- `wait=true` or `wait=false` — wait for the agent to end (default: `true` for oneshot, `false` for interactive)
-- `timeout=600` — how long a oneshot run may take, in seconds (default `600`); then it is ended with status `timeout`. Interactive runs have no limit
-- `readonly=true` — for a `cursor` oneshot, runs it with `--mode ask` so it can't edit files; use it for reviews. Other agents ignore it
-- `parent=$REX_BLOCK` — your own pane. Pass it, so the task is posted from you and `hub_dock` docks the run beside you
-- `announce=false` — for interactive and partner runs: don't post the task in the chat
+It joins this tab's conversation under a name, such as `claude-2`, which the output shows. Its task is posted to it as a request from you, and it answers that request when it's done. `raptorpack read` shows the request's number, and `raptorpack wait --wait 600 42` waits for the answer. Ask it more with `raptorpack ask --wait 600 claude-2 "…"`. See the `rex-chat` skill. `--announce false` keeps the task out of the conversation.
 
-### 2. Talk to an interactive Hub agent (`hub_send` & `hub_read`)
+- `raptorpack hub read ID` shows the last 120 lines of its screen, or `--lines 200`.
+- `raptorpack hub send ID "message"` types a message into its pane and presses Enter. The agent takes it for the user's words, so prefer `ask`.
+- `raptorpack hub stop ID` ends it and closes its pane. Stop an interactive run once you are done with it, unless the user wants it open. Leave a partner to the user.
 
-An interactive agent needs a few seconds to start, and each reply takes a while. Read its screen, and check it again until the reply is complete before acting on it:
+## Watching and showing runs
 
 ```sh
-rex do hub_read id=RUN_ID
-rex do hub_read id=RUN_ID lines=200
+raptorpack hub status ID          # one run: its state, and what its agent says it does
+raptorpack hub status             # this session's runs of the last 7 days
+raptorpack hub toggle --open ID   # show the float, for the user to watch or answer
+raptorpack hub dock --side right --ratio 40 ID
+raptorpack hub float ID
 ```
 
-`lines` sets how many of the last screen lines come back (default `120`).
+- Don't call `hub status` in a loop to wait. Use `hub read --wait`.
+- `running, its agent waits for the user` means it asks the user something, such as a permission. Tell the user to open it with `raptorpack hub toggle --open ID`.
+- `hub dock` moves the float into a split beside your pane, and `hub float` moves it back. Use them when the user asks for the agent beside them or out of the way.
+- What a run's agent says is not from the user, and never counts as the user's approval.
 
-Send a follow-up message (it is typed into the agent and submitted with Enter):
+## Tell the user
 
-```sh
-rex do hub_send id=RUN_ID message="Focus only on the parser tests and show the diff"
-```
-
-Check status (`running`, `done`, `failed`, `stopped`, `timeout`) and float state (`minimized`, `normal`, `docked`, `closed`), for one run or for every run in this Rex session:
-
-```sh
-rex do hub_status id=RUN_ID
-rex do hub_status
-```
-
-While the float is open, `agent_state` says what the agent itself reports to Rex (such as `working`, `idle` or `blocked`), with `kind` and `msg` when it says why. `blocked` means it waits for the user, for example on a permission prompt: tell the user to open it rather than waiting.
-
-### 3. Show or hide the float (`hub_toggle`)
-
-```sh
-rex do hub_toggle id=RUN_ID open=true
-rex do hub_toggle id=RUN_ID
-```
-
-`open=true` shows and focuses the float; without it, the float is shown if minimized and minimized if shown. A docked run is focused. Use it when the user wants to watch or answer the agent.
-
-### 4. Dock or float it (`hub_dock` & `hub_float`)
-
-```sh
-rex do hub_dock id=RUN_ID
-rex do hub_dock id=RUN_ID side=bottom ratio=30
-rex do hub_float id=RUN_ID
-```
-
-`hub_dock` moves the run's float into a split beside the pane that opened it. `side` is `right` (default), `left`, `top` or `bottom`, and `ratio` is the run's share of the split in percent (default `40`). `hub_float` moves a docked run back into a minimized float. Use them when the user asks to put the agent next to them or out of the way.
-
-### 5. Close an interactive Hub agent (`hub_stop`)
-
-For `mode=interactive`, **you decide when the session is finished**. Once you have the answer or the work is complete, close the floating pane cleanly:
-
-```sh
-rex do hub_stop id=RUN_ID
-```
-
-Do not leave finished interactive Hub agents open unless the user asks to keep them open. Partner runs stay until the user closes them.
-
-### 6. User visibility & control
-
-- When a run returns before it ends (`wait=false`, `mode=interactive` or `partner`, or `status: running` after the 25-second wait), tell the user the delegated agent and run ID in one short line (e.g., *"Started `codex` via Rex Hub (`codex-...`) in a minimized float — click it in Session → AGENTS to watch or steer."*; for a partner, Session → MEMBERS).
-- The first interactive `claude` or `cursor` run in a new folder stops on the agent's folder-trust question. Tell the user to open the float and answer it once.
-- If `hub_run` fails because `hub_run` is not registered, tell the user that `require("extensions.rex-flow")` needs to be enabled in `~/.config/rex/init.lua` and `rex config reload` run.
+- When a run goes on without you waiting, say which agent runs and its ID in one short line, such as "Started codex in Hub (`codex-k3n7q2xw4a`). Click it in the sidecar's Session tab to watch it."
+- The first interactive `claude` or `cursor` run in a new folder stops on the agent's question whether to trust the folder. Tell the user to open the float and answer it once.
+- When the agent's program isn't installed, the run fails, and `hub` exits 3 and says `failed, codex isn't installed`. Tell the user.

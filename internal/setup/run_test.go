@@ -101,7 +101,7 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	}
 
 	out, err = h.setup("\ny\n", SetupOptions{})
-	runWant(t, out, err, "\nInstalled: Rex plugin, Claude Code hooks, Codex hooks.\n", "\nNext steps:\n- Run `rex config reload`.\n- Trust the hooks in Codex")
+	runWant(t, out, err, "\nInstalled: Rex plugin, Claude Code hooks, Codex hooks, Codex skills.\n", "\nNext steps:\n- Run `rex config reload`.\n- Trust the hooks in Codex")
 	if strings.Contains(out, "secret") || strings.Contains(out, "theirs") {
 		t.Errorf("shows more of settings.json than it needs:\n%s", out)
 	}
@@ -122,7 +122,7 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	h.wantSnapshot(installed)
 
 	out, err = h.uninstall("y\n", UninstallOptions{})
-	runWant(t, out, err, "<stop>\nRemoved: Codex hooks, Claude Code hooks, Rex plugin.\n", "\nNext step: Run `rex config reload`.\n")
+	runWant(t, out, err, "<stop>\nRemoved: Codex skills, Codex hooks, Claude Code hooks, Rex plugin.\n", "\nNext step: Run `rex config reload`.\n")
 	h.wantSnapshot(before)
 	out, err = h.uninstall("", UninstallOptions{})
 	runWant(t, out, err, "No item is installed.\n<stop>")
@@ -131,8 +131,8 @@ func TestRunSetupAndUninstall(t *testing.T) {
 
 func TestRunChoice(t *testing.T) {
 	h, codex := newRunHome(t)
-	out, err := h.setup("1, 11 5 2\n\ny\n", SetupOptions{})
-	runWant(t, out, err, `There is no item "11".`, "Pi extension can't be installed: pi isn't installed.", "  2 [ ] Claude", "\nInstalled: Codex hooks.\n")
+	out, err := h.setup("1, 16 5 2 10\n\ny\n", SetupOptions{})
+	runWant(t, out, err, `There is no item "16".`, "Pi extension can't be installed: pi isn't installed.", "  2 [ ] Claude", "\nInstalled: Codex hooks.\n")
 	editWant(t, h.json, runSettings, 0o640)
 	editWant(t, h.init, "theirs()", 0o644)
 	if err := os.Remove(filepath.Join(os.Getenv("PATH"), "codex")); err != nil {
@@ -149,7 +149,7 @@ func TestRunChoice(t *testing.T) {
 	before := h.snapshot()
 	for _, only := range [][]string{{""}, {"rex-plugin", "nope"}} {
 		_, err = h.setup("", SetupOptions{Yes: true, Only: only})
-		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status, plugin-changes")
+		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status, skills-codex, skills-agy, skills-pi, skills-opencode, skills-cursor, plugin-changes")
 		if !errors.Is(err, ErrUnknownItem) {
 			t.Errorf("%q: %v", only, err)
 		}
@@ -216,7 +216,7 @@ func TestRunReadOnly(t *testing.T) {
 	chmod(0o500)
 	out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWantErr(t, err, "still installed: Claude Code hooks")
-	runWant(t, out, nil, "Claude Code hooks can't be removed: nothing can be written in "+locked, "Removed: Codex hooks, Rex plugin.\n")
+	runWant(t, out, nil, "Claude Code hooks can't be removed: nothing can be written in "+locked, "Removed: Codex skills, Codex hooks, Rex plugin.\n")
 	editWant(t, codex, "{}", 0o644)
 	chmod(0o755)
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
@@ -239,7 +239,7 @@ func TestRunInstalledButUnavailable(t *testing.T) {
 	runWantErr(t, err, "$CLAUDE_CONFIG_DIR must be a full path")
 	h.wantSnapshot(installed)
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
-	runWant(t, out, err, "Removed: Codex hooks, Claude Code hooks, Rex plugin.")
+	runWant(t, out, err, "Removed: Codex skills, Codex hooks, Claude Code hooks, Rex plugin.")
 	h.wantSnapshot(before)
 }
 
@@ -291,7 +291,7 @@ func TestRunEdited(t *testing.T) {
 	h.edit(h.lua, "local M = {}", "local M = { mine = 1 }")
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWantErr(t, err, "still installed: Rex plugin. The settings and the state are kept too")
-	runWant(t, out, nil, "Removed: Codex hooks, Claude Code hooks.")
+	runWant(t, out, nil, "Removed: Codex skills, Codex hooks, Claude Code hooks.")
 	h.hookState("rex-plugin", hookBinary, Edited, "")
 	out, err = h.uninstall("n\n", UninstallOptions{})
 	runWantErr(t, err, "still installed: Rex plugin")
@@ -351,7 +351,7 @@ func TestRunLinks(t *testing.T) {
 	before := h.snapshot()
 	out, err := h.setup("", SetupOptions{Yes: true})
 	runWant(t, out, err, "Claude Code hooks: can't be installed: "+filepath.Dir(h.json)+" is a link to dot",
-		"Replace the link "+h.init+" to ../../dot/init.lua by a file\n", "Installed: Rex plugin, Codex hooks.")
+		"Replace the link "+h.init+" to ../../dot/init.lua by a file\n", "Installed: Rex plugin, Codex hooks, Codex skills.")
 	editWant(t, h.json, runSettings, 0o640)
 
 	h.edit(h.init, "theirs()", "mine()")
@@ -360,7 +360,7 @@ func TestRunLinks(t *testing.T) {
 	runWant(t, out, nil, "Put back the link "+h.init+" to ../../dot/init.lua\n")
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWantErr(t, err, "copy it there and uninstall again")
-	runWant(t, out, nil, "Removed: Codex hooks, Rex plugin.")
+	runWant(t, out, nil, "Removed: Codex skills, Codex hooks, Rex plugin.")
 	editWant(t, h.init, "mine()", 0o644)
 	h.edit(h.init, "mine()", "theirs()")
 	out, err = h.uninstall("y\n", UninstallOptions{})
@@ -667,7 +667,7 @@ func TestRunUninstallBrokenFile(t *testing.T) {
 	}
 	out, err := h.uninstall("y\n", UninstallOptions{})
 	runWantErr(t, err, "still installed: Claude Code hooks")
-	runWant(t, out, nil, "Claude Code hooks can't be removed: ", "Removed: Codex hooks, Rex plugin.")
+	runWant(t, out, nil, "Claude Code hooks can't be removed: ", "Removed: Codex skills, Codex hooks, Rex plugin.")
 	editWant(t, codex, "{}", 0o644)
 	editWant(t, h.json, string(before), 0o640)
 }

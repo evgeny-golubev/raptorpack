@@ -1,0 +1,203 @@
+package setup
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var skillCases = []struct{ id, program, variable, usual string }{
+	{"skills-codex", "codex", "CODEX_HOME", ".codex"},
+	{"skills-agy", "agy", "", ".gemini/config"},
+	{"skills-pi", "pi", "PI_CODING_AGENT_DIR", ".pi/agent"},
+	{"skills-opencode", "opencode", "XDG_CONFIG_HOME", ".config/opencode"},
+	{"skills-cursor", "cursor-agent", "", ".cursor"},
+}
+
+// skillWant checks that the agent's folder holds the plugin's own skills.
+func skillWant(t *testing.T, folder string) {
+	t.Helper()
+	for _, name := range []string{"rex-chat", "rex-hub"} {
+		plugin, err := os.ReadFile(filepath.Join("../../plugins/rex-flow/skills", name, "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		editWant(t, filepath.Join(folder, "skills", name, "SKILL.md"), string(plugin), 0o644)
+	}
+}
+
+func newSkillHome(t *testing.T) (h itemHome, chat string) {
+	t.Helper()
+	h = newItemHome(t)
+	hookStub(t, "agy", "1.5.22", "0")
+	return h, filepath.Join(h.Home, ".gemini/config/skills/rex-chat")
+}
+
+func TestSkillsInstallAndRemove(t *testing.T) {
+	for _, c := range skillCases {
+		t.Run(c.id, func(t *testing.T) {
+			h := newItemHome(t)
+			h.hookState(c.id, hookBinary, Unavailable, c.program+" isn't installed")
+			hookStub(t, c.program, "1.0.0", "0")
+			editPut(t, filepath.Join(h.Home, c.usual, "skills/theirs/SKILL.md"), "theirs", 0o644)
+			before := h.snapshot()
+			h.hookState(c.id, hookBinary, Absent, "")
+			h.hookApply(c.id, hookBinary)
+			skillWant(t, filepath.Join(h.Home, c.usual))
+			h.hookState(c.id, "/other/raptorpack", Current, "")
+			h.hookRemove(c.id)
+			h.wantSnapshot(before)
+		})
+	}
+}
+
+func TestSkillsInAMovedFolder(t *testing.T) {
+	for _, c := range skillCases {
+		if c.variable == "" {
+			continue
+		}
+		t.Run(c.id, func(t *testing.T) {
+			h := newItemHome(t)
+			hookStub(t, c.program, "1.0.0", "0")
+			before := h.snapshot()
+			moved := t.TempDir()
+			t.Setenv(c.variable, moved)
+			h.hookApply(c.id, hookBinary)
+			folder := moved
+			if c.id == "skills-opencode" {
+				folder = filepath.Join(moved, "opencode")
+			}
+			skillWant(t, folder)
+			h.hookRemove(c.id)
+			h.wantSnapshot(before)
+			editWantNames(t, filepath.Join(moved, "x"))
+
+			t.Setenv(c.variable, "some/folder")
+			h.hookState(c.id, hookBinary, Unavailable, "$"+c.variable+" must be a full path")
+		})
+	}
+}
+
+// 1.x told its users to link a skill's folder into its checkout.
+func TestSkillsLinkedFolder(t *testing.T) {
+	h, chat := newSkillHome(t)
+	checkout := filepath.Join(h.Home, "extensions/plugins/rex-flow/skills/rex-chat")
+	editPut(t, filepath.Join(checkout, "SKILL.md"), "1.x", 0o644)
+	h.link(checkout, chat)
+	before := h.snapshot()
+	h.hookState("skills-agy", hookBinary, Unavailable, chat+" is a link to "+checkout+", as 1.x installed it")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"skills-agy"}})
+	runWantErr(t, err, "delete the link, then run setup again")
+	h.wantSnapshot(before)
+	if out != "" {
+		t.Errorf("it printed:\n%s", out)
+	}
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "No item is installed.")
+	h.wantSnapshot(before)
+
+	if err := os.Remove(chat); err != nil {
+		t.Fatal(err)
+	}
+	h.hookApply("skills-agy", hookBinary)
+	skillWant(t, filepath.Join(h.Home, ".gemini/config"))
+	editWant(t, filepath.Join(checkout, "SKILL.md"), "1.x", 0o644)
+}
+
+func TestSkillsLinkedFile(t *testing.T) {
+	h, chat := newSkillHome(t)
+	target := filepath.Join(h.Home, "mine.md")
+	editPut(t, target, "mine", 0o444)
+	h.link(target, filepath.Join(chat, "SKILL.md"))
+	before := h.snapshot()
+	h.hookState("skills-agy", hookBinary, Edited, notListed)
+	only := []string{"skills-agy"}
+	out, err := h.setup("", SetupOptions{Yes: true, Only: only})
+	runWant(t, out, err, "left alone")
+	h.wantSnapshot(before)
+
+	out, err = h.setup("y\n", SetupOptions{Only: only})
+	runWant(t, out, err, "Replace the link "+filepath.Join(chat, "SKILL.md")+" to "+target+" by a file", "Installed: agy skills.")
+	skillWant(t, filepath.Join(h.Home, ".gemini/config"))
+	editWant(t, target, "mine", 0o444)
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: agy skills.")
+	h.wantSnapshot(before)
+}
+
+// A link to a checkout of this version is the user's, and stays.
+func TestSkillsLinkedToTheSame(t *testing.T) {
+	h, chat := newSkillHome(t)
+	for _, name := range []string{"rex-chat", "rex-hub"} {
+		plugin, err := filepath.Abs(filepath.Join("../../plugins/rex-flow/skills", name, "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.link(plugin, filepath.Join(filepath.Dir(chat), name, "SKILL.md"))
+	}
+	before := h.snapshot()
+	h.hookState("skills-agy", hookBinary, Current, "")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"skills-agy"}})
+	runWant(t, out, err, "Nothing to change.")
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "No item is installed.")
+	h.wantSnapshot(before)
+}
+
+func TestSkillsEdited(t *testing.T) {
+	h, chat := newSkillHome(t)
+	h.hookApply("skills-agy", hookBinary)
+	path := filepath.Join(chat, "SKILL.md")
+	h.edit(path, "name: rex-chat", "name: rex-chat-mine")
+	edited, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.hookState("skills-agy", hookBinary, Edited, path+" was changed")
+	only := []string{"skills-agy"}
+	out, err := h.setup("", SetupOptions{Yes: true, Only: only})
+	runWant(t, out, err, "agy skills was edited, so it's left alone")
+	_, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWantErr(t, err, "still installed: agy skills")
+	editWant(t, path, string(edited), 0o644)
+
+	out, err = h.setup("y\n", SetupOptions{Only: only})
+	runWant(t, out, err, "Installed: agy skills.")
+	skillWant(t, filepath.Join(h.Home, ".gemini/config"))
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: agy skills.")
+	// The edit stays in the backup, beside which an agent finds no skill.
+	editWantNames(t, path, "SKILL.md"+backupSuffix)
+	editWant(t, path+backupSuffix, string(edited), 0o644)
+	editWantNames(t, chat, "rex-chat")
+}
+
+// Pi's whole skills folder may be a link, as to ~/.agents/skills.
+func TestSkillsInALinkedSkillsFolder(t *testing.T) {
+	h := newItemHome(t)
+	hookStub(t, "pi", "0.62.0", "0")
+	shared := filepath.Join(h.Home, ".agents/skills")
+	editPut(t, filepath.Join(shared, "theirs/SKILL.md"), "theirs", 0o644)
+	h.link(shared, filepath.Join(h.Home, ".pi/agent/skills"))
+	before := h.snapshot()
+	h.hookState("skills-pi", hookBinary, Unavailable, "nothing is changed behind a linked folder")
+	_, err := h.setup("", SetupOptions{Yes: true, Only: []string{"skills-pi"}})
+	runWantErr(t, err, "is a link to "+shared)
+	h.wantSnapshot(before)
+}
+
+// The front matter is YAML, where a plain value with ": " or " #" in it breaks the
+// skill, and some agents then skip it.
+func TestSkillsFrontMatter(t *testing.T) {
+	for _, s := range skillFiles {
+		lines := strings.SplitN(string(s.data), "\n", 5)
+		description, ok := strings.CutPrefix(lines[2], "description: ")
+		if lines[0] != "---" || lines[1] != "name: "+s.name || !ok || lines[3] != "---" {
+			t.Errorf("%s: the front matter isn't the name and the description:\n%s", s.name, strings.Join(lines[:4], "\n"))
+		}
+		if strings.Contains(description, ": ") || strings.Contains(description, " #") {
+			t.Errorf("%s: the description needs quotes: %s", s.name, description)
+		}
+	}
+}

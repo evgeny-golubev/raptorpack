@@ -188,13 +188,13 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] `rex-chat`: `who`, `ask`, `answer`, `say`, `hold`, `read`; another agent's text is never the user's approval
-- [ ] `rex-hub`: `raptorpack hub …` instead of `rex do hub_*`, without the 30-second advice; not for an agent's own subagents
-- [ ] items `skills-<agent>` copy both skills for Codex (`~/.codex/skills`), agy (`~/.gemini/config/skills`), Pi (`~/.pi/agent/skills`), OpenCode (`~/.config/opencode/skills`) and Cursor (`~/.cursor/skills`); check each folder in the agent's docs first, and an agent without one is `unavailable`. Claude gets them from the plugin
-- [ ] `embed.go` in the plugin's folder embeds the two skills, so the plugin and `setup` share one source
-- [ ] 1.x told users to link these folders into its checkout: a link is never written through, as the design says, and the item offers to replace it
-- [ ] write tests for each agent's folder, a linked skill whose target must stay unchanged, an edited skill and removal
-- [ ] run `make check` - must pass
+- [x] `rex-chat`: `who`, `ask`, `answer`, `say`, `hold`, `read`; another agent's text is never the user's approval
+- [x] `rex-hub`: `raptorpack hub …` instead of `rex do hub_*`, without the 30-second advice; not for an agent's own subagents
+- [x] items `skills-<agent>` copy both skills for Codex (`~/.codex/skills`), agy (`~/.gemini/config/skills`), Pi (`~/.pi/agent/skills`), OpenCode (`~/.config/opencode/skills`) and Cursor (`~/.cursor/skills`); check each folder in the agent's docs first, and an agent without one is `unavailable`. Claude gets them from the plugin
+- [x] `embed.go` in the plugin's folder embeds the two skills, so the plugin and `setup` share one source
+- [x] 1.x told users to link these folders into its checkout: a link is never written through, as the design says, and the item offers to replace it
+- [x] write tests for each agent's folder, a linked skill whose target must stay unchanged, an edited skill and removal
+- [x] run `make check` - must pass
 
 ### Task 11: Council
 

@@ -37,7 +37,7 @@ func TestPluginItem(t *testing.T) {
 	out, err = h.setup("", SetupOptions{Yes: true, Only: onlyChanges})
 	runWant(t, out, err, "Nothing to change.")
 	out, err = h.setup("2 3\n\nn\n", SetupOptions{})
-	runWant(t, out, err, " 10 [x] Changes plugin     installed\n")
+	runWant(t, out, err, " 15 [x] Changes plugin     installed\n")
 	editWant(t, h.Settings(), "plugins = [\"changes\"]\n", 0o644)
 }
 
@@ -51,10 +51,10 @@ func TestPluginItemIsOffByDefault(t *testing.T) {
 		}
 	}
 	out, err := h.setup("\n", SetupOptions{})
-	runWant(t, out, err, " 10 [ ] Changes plugin     not installed\n", "Nothing to change.")
+	runWant(t, out, err, " 15 [ ] Changes plugin     not installed\n", "Nothing to change.")
 	h.hookState("plugin-changes", hookBinary, Absent, "")
 
-	out, err = h.setup("10\n\ny\n", SetupOptions{})
+	out, err = h.setup("15\n\ny\n", SetupOptions{})
 	runWant(t, out, err, "\nInstalled: Changes plugin.\n")
 	h.hookState("plugin-changes", hookBinary, Current, "")
 }
@@ -89,7 +89,7 @@ func TestPluginItemFollowsTheSettings(t *testing.T) {
 	}
 	editWant(t, h.Settings(), "plugins = [\"notes\"]\n", 0o644)
 	out, err := h.uninstall("", UninstallOptions{Yes: true})
-	runWant(t, out, err, "Removed: Codex hooks, Claude Code hooks, Rex plugin.\n")
+	runWant(t, out, err, "Removed: Codex skills, Codex hooks, Claude Code hooks, Rex plugin.\n")
 	if strings.Contains(out, "Changes") {
 		t.Error(out)
 	}
@@ -133,9 +133,9 @@ func TestPluginItemBrokenSettings(t *testing.T) {
 		t.Errorf("doctor: %+v", it)
 	}
 	out, err := h.setup("", SetupOptions{Yes: true})
-	runWant(t, out, err, "Changes plugin: can't be installed: "+h.Settings()+": ", "Installed: Rex plugin, Claude Code hooks, Codex hooks.")
+	runWant(t, out, err, "Changes plugin: can't be installed: "+h.Settings()+": ", "Installed: Rex plugin, Claude Code hooks, Codex hooks, Codex skills.")
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
-	runWant(t, out, err, "Removed: Codex hooks, Claude Code hooks, Rex plugin.")
+	runWant(t, out, err, "Removed: Codex skills, Codex hooks, Claude Code hooks, Rex plugin.")
 	editWant(t, h.Settings(), broken, 0o644)
 }
 
