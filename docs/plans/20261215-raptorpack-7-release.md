@@ -196,10 +196,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 6
 
-- [ ] as in the task before; `ui/` goes too, since only the two removed extensions used it
-- [ ] `tools/lua-concat-check.lua` no longer lists `ui`
-- [ ] check that nothing left names a removed file
-- [ ] run `make check` - must pass
+- [x] as in the task before; `ui/` goes too, since only the two removed extensions used it
+- [x] `tools/lua-concat-check.lua` no longer lists `ui`
+- [x] check that nothing left names a removed file
+- [x] run `make check` - must pass
 
 ### Task 8: The README and its pictures
 
