@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"time"
@@ -22,7 +23,15 @@ var schema string
 
 // steps make the tables. The database has the number of those that it went
 // through, so a released step never changes: a new one goes to the end.
-var steps = []string{schema}
+var steps = []string{schema, importedThreads}
+
+// importedThreads marks the threads that setup --import made of 1.x's chats, by
+// the workspace and the message that started them, such as ws-1a2b/m3. Each is
+// imported once and never cleaned.
+const importedThreads = `
+ALTER TABLE threads ADD COLUMN imported TEXT;
+CREATE UNIQUE INDEX imported_threads ON threads (imported) WHERE imported IS NOT NULL;
+`
 
 const (
 	keepFor    = 30 * 24 * time.Hour
@@ -34,7 +43,7 @@ type Store struct {
 }
 
 // Open makes the database, or brings an older one up to date. Its folder has to
-// exist. Only the daemon opens it.
+// exist. Only the daemon opens it, and setup --import while no daemon runs.
 func Open(ctx context.Context, path string) (*Store, error) {
 	return open(ctx, path, steps)
 }
@@ -114,8 +123,9 @@ func (s *Store) Tx(ctx context.Context, do func(*sql.Tx) error) error {
 }
 
 // Clean deletes the threads that had no open request and nothing new for 30 days,
-// and the tabs that ended that long ago. A tab stays while a thread of it is kept, or a
-// Hub run or a thread of another tab still names it or its agents.
+// but not those imported from 1.x, and the tabs that ended that long ago. A tab
+// stays while a thread of it is kept, or a Hub run or a thread of another tab still
+// names it or its agents.
 func (s *Store) Clean(ctx context.Context, now time.Time) error {
 	before := now.Add(-keepFor).Unix()
 	return s.Tx(ctx, func(tx *sql.Tx) error {
@@ -123,7 +133,7 @@ func (s *Store) Clean(ctx context.Context, now time.Time) error {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `
-			DELETE FROM threads WHERE NOT EXISTS (
+			DELETE FROM threads WHERE imported IS NULL AND NOT EXISTS (
 				SELECT 1 FROM posts p LEFT JOIN requests r ON r.post_id = p.id
 				WHERE p.thread_id = threads.id
 				AND (p.created_at >= ?1 OR r.changed_at >= ?1 OR r.state IN ('pending', 'delivered', 'held')))`, before); err != nil {
@@ -142,4 +152,159 @@ func (s *Store) Clean(ctx context.Context, now time.Time) error {
 				WHERE m.tab_id = tabs.id AND t.tab_id <> tabs.id)`, before)
 		return err
 	})
+}
+
+// OldTab is a tab of rex-extensions 1.x, with its chat.
+type OldTab struct {
+	Instance, SessionID, Session, Window, Label string
+	Position                                    int
+	Ended                                       int64
+	Closed                                      bool
+	Members                                     []OldMember // every author of the posts too
+	Threads                                     []OldThread
+}
+
+type OldMember struct {
+	Agent  string
+	Number int
+	Role   string // plain, hub or partner
+	State  string // away, or gone
+	Block  string
+	Folder string
+}
+
+type OldThread struct {
+	Key   string // the workspace and the first message, such as ws-1a2b/m3
+	Posts []OldPost
+}
+
+// OldPost is said by the member with Agent and Number, or by an unknown author
+// without them.
+type OldPost struct {
+	Agent  string
+	Number int
+	Text   string
+	At     int64
+}
+
+// Import adds the threads of tab that weren't imported before, and the tab and
+// members that they need, in one transaction. A tab or member that is there
+// already stays as it is. It returns how many threads it added.
+func (s *Store) Import(ctx context.Context, tab OldTab) (added int, err error) {
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		var threads []OldThread
+		for _, t := range tab.Threads {
+			var found int
+			err := tx.QueryRowContext(ctx, `SELECT count(*) FROM threads WHERE imported = ?`, t.Key).Scan(&found)
+			if err != nil {
+				return err
+			}
+			if found == 0 {
+				threads = append(threads, t)
+			}
+		}
+		if len(threads) == 0 {
+			return nil
+		}
+		tabID, err := importTab(ctx, tx, tab)
+		if err != nil {
+			return err
+		}
+		members := map[string]int64{}
+		for _, m := range tab.Members {
+			if members[memberKey(m.Agent, m.Number)], err = importMember(ctx, tx, tabID, m); err != nil {
+				return err
+			}
+		}
+		for _, t := range threads {
+			result, err := tx.ExecContext(ctx, `INSERT INTO threads (tab_id, imported) VALUES (?, ?)`, tabID, t.Key)
+			if err != nil {
+				return err
+			}
+			thread, err := result.LastInsertId()
+			if err != nil {
+				return err
+			}
+			for _, p := range t.Posts {
+				author, member := "unknown", int64(0)
+				if p.Agent != "" {
+					author, member = "agent", members[memberKey(p.Agent, p.Number)]
+					if member == 0 {
+						return fmt.Errorf("%s-%d isn't a member", p.Agent, p.Number)
+					}
+				}
+				if _, err := tx.ExecContext(ctx, `INSERT INTO posts (thread_id, author, member_id, kind, text, created_at)
+					VALUES (?, ?, nullif(?, 0), 'say', ?, ?)`, thread, author, member, p.Text, p.At); err != nil {
+					return err
+				}
+			}
+		}
+		added = len(threads)
+		return nil
+	})
+	return added, err
+}
+
+func memberKey(agent string, number int) string { return fmt.Sprintf("%s-%d", agent, number) }
+
+func importTab(ctx context.Context, tx *sql.Tx, t OldTab) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM tabs WHERE instance_id = ? AND window_id = ?`, t.Instance, t.Window).Scan(&id)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return id, err
+	}
+	err = tx.QueryRowContext(ctx, `INSERT INTO tabs (instance_id, session_id, session_label, window_id, label, position, ended_at, closed)
+		VALUES (?, ?, ?, ?, ?, ?, nullif(?, 0), ?) RETURNING id`,
+		t.Instance, t.SessionID, t.Session, t.Window, t.Label, t.Position, t.Ended, t.Closed).Scan(&id)
+	return id, err
+}
+
+func importMember(ctx context.Context, tx *sql.Tx, tab int64, m OldMember) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM members WHERE tab_id = ? AND agent = ? AND number = ?`, tab, m.Agent, m.Number).Scan(&id)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return id, err
+	}
+	err = tx.QueryRowContext(ctx, `INSERT INTO members (tab_id, agent, number, role, state, block_id, folder)
+		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, tab, m.Agent, m.Number, m.Role, m.State, m.Block, m.Folder).Scan(&id)
+	return id, err
+}
+
+// Imported gives the keys of the threads imported from 1.x, without changing the
+// database, which the daemon may have open. A missing database has none.
+func Imported(ctx context.Context, path string) (map[string]bool, error) {
+	keys := map[string]bool{}
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return keys, nil
+	}
+	// Not with mode=ro, which leaves the -wal and -shm files of a database that
+	// nobody has open.
+	options := url.Values{"_busy_timeout": {"1000"}}
+	source := url.URL{Scheme: "file", OmitHost: true, Path: path, RawQuery: options.Encode()}
+	db, err := sql.Open("sqlite", source.String())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, "PRAGMA query_only = 1"); err != nil {
+		return nil, err
+	}
+	var done int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&done); err != nil || done < 2 {
+		return keys, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT imported FROM threads WHERE imported IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		keys[key] = true
+	}
+	return keys, rows.Err()
 }

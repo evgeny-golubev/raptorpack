@@ -141,12 +141,12 @@ func TestUpgrade(t *testing.T) {
 
 	broken := append(slices.Clone(more), `CREATE TABLE good (a TEXT);`, `UPDATE tabs SET colour = 'blue'; CREATE TABLE bad (;`)
 	_, err := open(t.Context(), path, broken)
-	if err == nil || !strings.Contains(err.Error(), path+": schema step 4: ") {
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%s: schema step %d: ", path, len(broken))) {
 		t.Errorf("got the error %v", err)
 	}
-	s = testOpen(t, path, broken[:3])
+	s = testOpen(t, path, broken[:len(broken)-1])
 	s.want(t, "SELECT colour FROM tabs", "red")
-	s.want(t, "PRAGMA user_version", "3")
+	s.want(t, "PRAGMA user_version", fmt.Sprint(len(broken)-1))
 	s.want(t, "SELECT count(*) FROM good", "0")
 }
 
@@ -262,7 +262,7 @@ func TestClean(t *testing.T) {
 		s.addAsk(t, 1, 2, 2, "expired", ago(31), ago(31)) // goes, and then its tab
 		s.addAsk(t, 2, 1, 4, "answered", ago(2), ago(2))  // asks an agent of tab 4
 		s.addAsk(t, 3, 1, 1, "answered", ago(2), ago(2))
-		s.addAsk(t, 4, 1, 9, "answered", ago(40), ago(40)) // gone itself
+		s.addAsk(t, 4, 1, 9, "answered", ago(40), ago(40))   // gone itself
 		s.addAsk(t, 5, 10, 10, "answered", ago(40), ago(40)) // where an agent of tab 1 goes on
 		s.exec(t, `INSERT INTO posts (thread_id, author, member_id, kind, text, created_at) VALUES (3, 'agent', 5, 'say', 'also', ?1),
 			(5, 'agent', 1, 'say', 'more', ?1)`, ago(2))
@@ -331,4 +331,123 @@ func TestWrongStates(t *testing.T) {
 			t.Errorf("%s: got the error %v", what, err)
 		}
 	}
+}
+
+func oldTab() OldTab {
+	return OldTab{
+		Instance: "i1", SessionID: "s1", Session: "work", Window: "w1", Label: "backend", Position: 1, Ended: 100,
+		Members: []OldMember{
+			{Agent: "claude", Number: 2, Role: "plain", State: "away", Block: "b2", Folder: "/src"},
+			{Agent: "codex", Number: 1, Role: "hub", State: "gone"},
+		},
+		Threads: []OldThread{
+			{Key: "ws-1/m1", Posts: []OldPost{{Agent: "claude", Number: 2, Text: "why?", At: 10}, {Text: "agy-cli: because", At: 11}}},
+			{Key: "ws-1/m3", Posts: []OldPost{{Agent: "codex", Number: 1, Text: "done", At: 12}}},
+		},
+	}
+}
+
+func TestImport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "raptorpack.db")
+	old := testOpen(t, path, steps[:1])
+	old.addTab(t, 1, nil)
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := Imported(t.Context(), path); err != nil || len(keys) != 0 {
+		t.Errorf("an older database has %v, %v", keys, err)
+	}
+
+	s := testOpen(t, path, steps)
+	added, err := s.Import(t.Context(), oldTab())
+	if err != nil || added != 2 {
+		t.Fatalf("added %d, %v", added, err)
+	}
+	// The tab that the daemon had already.
+	s.want(t, "SELECT label || ' ' || coalesce(ended_at, 0) FROM tabs", "backend 0")
+	s.want(t, "SELECT name || ' ' || role || ' ' || state || ' ' || block_id || folder FROM members ORDER BY id",
+		"claude-1 plain here b1 claude-2 plain away b2/src codex-1 hub gone ")
+	s.want(t, "SELECT imported FROM threads ORDER BY id", "ws-1/m1 ws-1/m3")
+	s.want(t, "SELECT author || ' ' || coalesce(member_id, 0) || ' ' || kind || ' ' || text FROM posts ORDER BY id",
+		"agent 2 say why? unknown 0 say agy-cli: because agent 3 say done")
+
+	keys, err := Imported(t.Context(), path)
+	if err != nil || !keys["ws-1/m1"] || !keys["ws-1/m3"] || len(keys) != 2 {
+		t.Errorf("got %v, %v", keys, err)
+	}
+
+	more := oldTab()
+	more.Members = append(more.Members, OldMember{Agent: "pi", Number: 1, Role: "plain", State: "gone"})
+	more.Threads = append(more.Threads, OldThread{Key: "ws-1/m5", Posts: []OldPost{{Agent: "pi", Number: 1, Text: "late", At: 13}}})
+	if added, err := s.Import(t.Context(), more); err != nil || added != 1 {
+		t.Fatalf("added %d, %v", added, err)
+	}
+	s.want(t, "SELECT name FROM members ORDER BY id", "claude-1 claude-2 codex-1 pi-1")
+	if added, err := s.Import(t.Context(), more); err != nil || added != 0 {
+		t.Errorf("again added %d, %v", added, err)
+	}
+
+	broken := oldTab()
+	broken.Window = "w9"
+	broken.Threads = append(broken.Threads, OldThread{Key: "ws-9/m1", Posts: []OldPost{{Agent: "nobody", Number: 1, At: 1}}})
+	broken.Threads[0].Key, broken.Threads[1].Key = "ws-9/m7", "ws-9/m8"
+	if _, err := s.Import(t.Context(), broken); err == nil {
+		t.Error("imported a post of no member")
+	}
+	s.want(t, "SELECT count(*) FROM tabs", "1")
+	s.want(t, "SELECT count(*) FROM threads", "3")
+}
+
+func TestImportedReadsOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "raptorpack.db")
+	if keys, err := Imported(t.Context(), path); err != nil || len(keys) != 0 {
+		t.Errorf("a missing database has %v, %v", keys, err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("made the database, or %v", err)
+	}
+	s := testOpen(t, path, steps)
+	if _, err := s.Import(t.Context(), oldTab()); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := Imported(t.Context(), path) // while it's open
+	if err != nil || len(keys) != 2 {
+		t.Errorf("got %v, %v", keys, err)
+	}
+
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := Imported(t.Context(), path); err != nil || len(keys) != 2 {
+		t.Errorf("got %v, %v", keys, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Errorf("the database changed, or %v", err)
+	}
+	for _, name := range []string{path + "-wal", path + "-shm"} {
+		if _, err := os.Stat(name); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("left %s, or %v", name, err)
+		}
+	}
+}
+
+func TestCleanKeepsImported(t *testing.T) {
+	s := newStore(t)
+	tab := oldTab()
+	tab.Closed = true
+	if _, err := s.Import(t.Context(), tab); err != nil {
+		t.Fatal(err)
+	}
+	s.want(t, "SELECT concat_ws(' ', instance_id, session_id, session_label, window_id, label, position, ended_at, closed) FROM tabs",
+		"i1 s1 work w1 backend 1 100 1")
+	if err := s.Clean(t.Context(), time.Unix(100, 0).AddDate(0, 0, 400)); err != nil {
+		t.Fatal(err)
+	}
+	s.want(t, "SELECT count(*) FROM threads", "2")
+	s.want(t, "SELECT count(*) FROM tabs", "1")
 }
