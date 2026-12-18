@@ -568,7 +568,7 @@ func (s screen) problemRender(cols int) plugin.Render {
 		heading = "Access to Reminders needed · press L to allow it"
 	default:
 		heading = "Sign-in needed · press L to sign in"
-		if strings.HasSuffix(s.problem.Error(), ": sign-in expired") {
+		if errors.Is(s.problem, errSignInExpired) {
 			text = []string{"Google ended the last sign-in. While the app is in Testing, this happens every 7 days."}
 		}
 	}

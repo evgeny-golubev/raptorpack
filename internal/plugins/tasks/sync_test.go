@@ -449,7 +449,7 @@ func TestSyncSignIn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), googleStateFile)
 	synctest.Test(t, func(t *testing.T) {
 		f := newFakeProvider(syncLists()...)
-		f.fail("tasks", fmt.Errorf("%w: sign-in expired", ErrSignIn))
+		f.fail("tasks", errSignInExpired)
 		f.loginErr = errors.New("sign-in failed: access denied")
 		s := newSyncer(f, path)
 		defer s.Close()

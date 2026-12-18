@@ -343,7 +343,7 @@ func TestGoogleLoginTimeout(t *testing.T) {
 	g.answer = func(url.Values) string { return "" }
 	loginLimit = 50 * time.Millisecond
 	err := googleLogin(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "no answer from the browser within 5 minutes") {
+	if err == nil || !strings.Contains(err.Error(), "no answer from the browser within 0 minutes") {
 		t.Fatalf("error %v", err)
 	}
 	if len(g.tokenForms()) != 0 {

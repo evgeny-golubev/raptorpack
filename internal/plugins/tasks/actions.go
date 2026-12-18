@@ -84,9 +84,9 @@ func (a actions) lists(ctx context.Context) ([]list, savedState, error) {
 func (a actions) providerError(err error) error {
 	switch {
 	case errors.Is(err, ErrSignIn) && a.src.reminders:
-		return errors.New("access to Reminders needed: press L in the Reminders tab")
+		return fmt.Errorf("access to Reminders needed: press L in the %s tab", a.src.tabTitle())
 	case errors.Is(err, ErrSignIn):
-		return errors.New("sign-in needed: press L in the Tasks tab, or run `raptorpack plugin-run tasks login`")
+		return fmt.Errorf("sign-in needed: press L in the %s tab, or run `raptorpack plugin-run tasks login`", a.src.tabTitle())
 	case errors.Is(err, ErrNotSetUp):
 		return fmt.Errorf("%s is not set up: see the %s tab", a.src.name(), a.src.tabTitle())
 	}

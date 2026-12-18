@@ -184,7 +184,7 @@ func googleLogin(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errors.New(`sign-in failed: no answer from the browser within 5 minutes. If Google showed "Error 403: access_denied", add your Google account under Test users at ` + audienceURL)
+		return fmt.Errorf(`sign-in failed: no answer from the browser within %d minutes. If Google showed "Error 403: access_denied", add your Google account under Test users at %s`, int(loginLimit.Minutes()), audienceURL)
 	}
 	_ = server.Close()
 

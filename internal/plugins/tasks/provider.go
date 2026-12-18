@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // A task's status, in the words of Google Tasks, which Reminders uses too.
@@ -12,10 +13,11 @@ const (
 )
 
 // The errors of a Provider, found with errors.Is. A provider may wrap one with a
-// detail, such as "sign-in expired".
+// detail, such as errSignInExpired.
 var (
-	ErrSignIn   = errors.New("sign-in needed")
-	ErrNotSetUp = errors.New("not set up")
+	ErrSignIn        = errors.New("sign-in needed")
+	ErrNotSetUp      = errors.New("not set up")
+	errSignInExpired = fmt.Errorf("%w: sign-in expired", ErrSignIn)
 )
 
 // refused marks the provider's own refusal: Google's HTTP 4xx answers and the

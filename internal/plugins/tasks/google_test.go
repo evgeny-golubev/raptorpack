@@ -347,10 +347,10 @@ func TestGoogleSignIn(t *testing.T) {
 			is: ErrSignIn, reads: 2},
 		{name: "expired", setup: func(a *fakeGoogleAPI) {
 			a.status, a.body = http.StatusBadRequest, `{"error":"invalid_grant","error_description":"Token has been expired or revoked."}`
-		}, is: ErrSignIn, want: "sign-in expired", tokens: 1, reads: 2, every: true},
+		}, is: errSignInExpired, want: "sign-in expired", tokens: 1, reads: 2, every: true},
 		{name: "refused", setup: func(a *fakeGoogleAPI) {
 			a.status, a.body = http.StatusUnauthorized, `{"error":"invalid_client"} csecret 1//rtsecret`
-		}, is: ErrSignIn, want: "sign-in expired", tokens: 1, reads: 2},
+		}, is: errSignInExpired, want: "sign-in expired", tokens: 1, reads: 2},
 		{name: "token error page", setup: func(a *fakeGoogleAPI) {
 			a.status, a.body = http.StatusInternalServerError, "<html>secret page 1//rtsecret</html>"
 		}, want: "HTTP 500", tokens: 1, reads: 2},

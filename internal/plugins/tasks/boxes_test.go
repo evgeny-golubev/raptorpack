@@ -402,7 +402,7 @@ func TestBoxesNotSetUpGolden(t *testing.T) {
 }
 
 func TestBoxesSignInGolden(t *testing.T) {
-	s := screen{problem: fmt.Errorf("%w: sign-in expired", ErrSignIn), notice: "Sign-in failed: access denied. Add your Google account under Test users."}
+	s := screen{problem: errSignInExpired, notice: "Sign-in failed: access denied. Add your Google account under Test users."}
 	boxesGolden(t, "sign_in", s, nil)
 	text := strings.ReplaceAll(drawnText(t, s, nil, 34), "\n", " ")
 	has(t, text, "Sign-in needed · press L", "the key to sign in")

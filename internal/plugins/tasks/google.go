@@ -177,7 +177,7 @@ func googleAccessToken(ctx context.Context) (string, error) {
 	case err != nil:
 		return "", fmt.Errorf("google tasks: the token request failed: %w", err)
 	case status == http.StatusBadRequest || status == http.StatusUnauthorized:
-		return "", fmt.Errorf("%w: sign-in expired", ErrSignIn)
+		return "", errSignInExpired
 	case status != http.StatusOK:
 		return "", fmt.Errorf("google tasks: the token request failed with HTTP %d", status)
 	case answer.AccessToken == "":
