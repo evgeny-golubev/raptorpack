@@ -476,6 +476,25 @@ func TestDashboardFailures(t *testing.T) {
 	}
 }
 
+func TestDashboardUnknownFormat(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"))
+	log := d.logged()
+	path := d.write("claude.jsonl", "not JSON", "nor this")
+	d.adapter.set(func() { d.adapter.sessions[1] = agent.Session{Transcript: path} })
+	d.status("a", `{"state":"idle"}`)
+	d.follow()
+	ctx := testContext(t)
+	d.collect(ctx)
+	d.collect(ctx)
+	if d.last().RunsRead {
+		t.Errorf("a transcript without a line of JSON counts as read: %+v", d.last())
+	}
+	if n := strings.Count(log.String(), "can't read a transcript"); n != 1 {
+		t.Errorf("logged %d times, want once:\n%s", n, log)
+	}
+}
+
 func TestDashboardCancelled(t *testing.T) {
 	isolate(t)
 	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"))

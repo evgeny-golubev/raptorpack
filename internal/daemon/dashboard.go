@@ -20,6 +20,8 @@ import (
 
 const dashboardEvery = 3 * time.Second
 
+var errUnknownFormat = errors.New("the transcript has an unknown format")
+
 // dashboards sends every open Dashboard the same data, every 3 seconds. While none
 // is open it reads nothing.
 type dashboards struct {
@@ -158,6 +160,9 @@ func (d *dashboards) collect(ctx context.Context) {
 	unread := map[string]string{}
 	for path, r := range readers {
 		err := readToEnd(ctx, r)
+		if err == nil && r.State.Unreadable() {
+			err = errUnknownFormat
+		}
 		if err == nil || ctx.Err() != nil {
 			continue
 		}
