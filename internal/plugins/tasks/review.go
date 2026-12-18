@@ -178,7 +178,9 @@ func (r *dailyReview) leave(t *tab) {
 
 // settleReport confirms with y, or rejects with n, the agent's report that the
 // Now view showed last, and not one that came since, also for the same task.
-// Only a confirmed report completes the task, and goes once that is sent.
+// Either takes the report out first, so only one sidecar completes the task:
+// a recurring reminder completes one more time with each completion. A failed
+// completion doesn't put it back, as the completion may have been done anyway.
 func settleReport(t *tab, m *dayModel, s screen, k string) bool {
 	it, _, ok := t.shownAttention(m, s)
 	if !ok || !it.proposal || it.key != t.report || k != "y" && k != "n" {
@@ -191,7 +193,7 @@ func settleReport(t *tab, m *dayModel, s screen, k string) bool {
 	var found bool
 	err := t.sync.ChangeState(func(st *savedState) {
 		note, found = st.Proposals[it.id]
-		if found && note == t.shownNote && !confirm {
+		if found && note == t.shownNote {
 			delete(st.Proposals, it.id)
 		}
 	})

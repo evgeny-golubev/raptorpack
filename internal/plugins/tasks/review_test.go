@@ -352,12 +352,19 @@ func TestReviewReportNotCompleted(t *testing.T) {
 		}
 		has(t, shownText(t, tb), "An agent reports done: Piano practice: practised", "the new report")
 
-		// A completion that fails keeps the report.
+		// y takes the report out before the completion is sent, so another
+		// sidecar can't complete the task too, and a failed one doesn't put it
+		// back, as it may have been done all the same.
+		release := f.hold("update")
 		f.fail("update", errors.New("offline"))
 		press(t, tb, "y")
+		if got := readState(tb.sync.statePath).Proposals; len(got) != 1 || got["swim"] != "swam" {
+			t.Errorf("reports while the completion is sent: %v", got)
+		}
+		close(release)
 		synctest.Wait()
 		expectCalls(t, f, "update L piano", "tasks")
-		if got := tb.sync.View().Saved.Proposals; got["piano"] != "practised" || got["swim"] != "swam" {
+		if got := tb.sync.View().Saved.Proposals; len(got) != 1 || got["swim"] != "swam" {
 			t.Errorf("a failed completion left %v", got)
 		}
 		if got := shownTask(t, tb, "piano"); got.Status != statusOpen {

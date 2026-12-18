@@ -43,6 +43,9 @@ type op struct {
 	previous             string
 	c                    change
 	sent                 bool
+	// The report of the task that the tab had read when it queued a completion.
+	report    string
+	hasReport bool
 }
 
 func (o *op) label() string {
@@ -208,7 +211,13 @@ func (s *syncer) Add(listID string, t task, previous string) string {
 // Update, Move and Delete show the change at once and send it. The task is in
 // the list listID as the view shows it, and its ID may be a pending one.
 func (s *syncer) Update(listID, id string, c change) {
-	s.enqueue(&op{kind: opUpdate, listID: listID, id: id, c: c})
+	o := &op{kind: opUpdate, listID: listID, id: id, c: c}
+	if c.Status != nil && *c.Status == statusCompleted {
+		s.mu.Lock()
+		o.report, o.hasReport = s.saved.Proposals[id]
+		s.mu.Unlock()
+	}
+	s.enqueue(o)
 }
 
 func (s *syncer) Move(listID, id, toListID string) {
@@ -393,8 +402,9 @@ func (s *syncer) sendNext() bool {
 			if newID != "" {
 				st.rekey(id, newID)
 			}
-			// A recurring reminder may stay open with its ID once completed.
-			if o.kind == opUpdate && o.c.Status != nil && *o.c.Status == statusCompleted {
+			// A recurring reminder may stay open with its ID once completed. A
+			// report that came since the completion was queued stays.
+			if note, ok := st.Proposals[id]; ok && o.hasReport && note == o.report {
 				delete(st.Proposals, id)
 			}
 			st.markChanged(time.Now())

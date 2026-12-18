@@ -378,16 +378,35 @@ func TestSyncCompletionDropsReport(t *testing.T) {
 	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
 		// A recurring reminder may stay open once completed, so the report goes
 		// with the completion, before any fetch.
-		if _, err := changeState(path, func(st *savedState) { st.Proposals["t1"], st.Proposals["t2"] = "done", "read" }); err != nil {
+		if err := s.ChangeState(func(st *savedState) { st.Proposals["t1"], st.Proposals["t2"] = "done", "read" }); err != nil {
 			t.Fatal(err)
 		}
-		f.hold("tasks")
+		fetched := f.hold("tasks")
 		s.Update("l1", "t1", change{Status: ptr(statusCompleted)})
 		s.Update("l1", "t2", change{Title: ptr("Read more")})
 		synctest.Wait()
 		expectCalls(t, f, "update l1 t1", "update l1 t2", "tasks")
 		if got := readState(path).Proposals; len(got) != 1 || got["t2"] != "read" {
 			t.Errorf("reports after the completion %v", got)
+		}
+
+		close(fetched)
+		synctest.Wait()
+		expectCalls(t, f)
+
+		// But not one that came while the completion was sent.
+		release := f.hold("update")
+		s.Update("l1", "t2", change{Status: ptr(statusCompleted)})
+		synctest.Wait()
+		if _, err := changeState(path, func(st *savedState) { st.Proposals["t2"] = "read again" }); err != nil {
+			t.Fatal(err)
+		}
+		f.hold("tasks")
+		close(release)
+		synctest.Wait()
+		expectCalls(t, f, "update l1 t2", "tasks")
+		if got := readState(path).Proposals; got["t2"] != "read again" {
+			t.Errorf("the completion dropped the newer report: %v", got)
 		}
 	})
 }

@@ -692,9 +692,14 @@ and the keys are in [tasks.md](tasks.md).
   file, and never completes a task. The Now view's Attention shows the report: `y`
   completes the task, and `n` drops the report. They act only on the report that the
   tab showed last, not on one that came since. When the report's note in the state
-  file changed meanwhile, they do nothing but say so. A confirmed report goes once
-  the completion is sent, so a failed one keeps it. A report of a task that is no longer
-  open goes at the next fetch. Attention shows only top-level tasks, so
+  file changed meanwhile, they do nothing but say so. Both take the report out of
+  the state file, under its lock, before the completion is sent, so two sidecars
+  can't both complete a recurring reminder, which would complete two occurrences.
+  A failed completion doesn't put the report back, as it may have been done all
+  the same: the failure shows as a notice, and the task stays open to mark by
+  hand. Marking a task done by hand drops its report once that is sent, but not a
+  report that came since. A report of a task that is no longer open goes at the
+  next fetch. Attention shows only top-level tasks, so
   `report_done` refuses a step, and the badge's `!` counts only the reports of open
   top-level tasks of the last fetch. A warning hidden with `z` still counts.
 - **Actions** ask the provider themselves, since a process for actions alone is never
