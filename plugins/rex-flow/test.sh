@@ -23,10 +23,11 @@ mkdir -p "$T/bin" "$T/nobin" "$HOME"
 printf 'Review the diff from git diff main...HEAD\n' >"$T/prompt"
 
 # Fake raptorpack: the run's saved answer is $FAKE_DIR/hub-out.
-# FAKE_HUB=up|down, FAKE_RUN=ok|fail|noid|failed, FAKE_FINAL=the run's end status,
+# FAKE_HUB=up|down, FAKE_RUN=ok|fail|noid|failed|hang, FAKE_FINAL=the run's end status,
 # FAKE_READ=ok|timeup|user|down|hang: hub read --wait gives the end, finds the
 # run still going when the time is up or as it waits for the user, fails, or
-# blocks with its PID in $FAKE_DIR/read.pid.
+# blocks with its PID in $FAKE_DIR/read.pid. FAKE_RUN=hang blocks hub run so, in
+# $FAKE_DIR/run.pid, once it gave the run's ID.
 cat >"$T/bin/raptorpack" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_DIR/raptorpack.log"
@@ -42,6 +43,7 @@ run)
 	cat >"$FAKE_DIR/task"
 	[ "${FAKE_RUN:-ok}" != failed ] || { echo '{"id":"agy-1","mode":"oneshot","status":"failed"}'; exit 3; }
 	echo '{"id":"agy-1","mode":"oneshot","status":"running"}'
+	[ "${FAKE_RUN:-ok}" != hang ] || { echo $$ >"$FAKE_DIR/run.pid"; exec sleep 30; }
 	;;
 read)
 	case ${FAKE_READ:-ok} in
@@ -288,7 +290,26 @@ check "an interrupt during the wait stops the Hub run" '[ $RC -eq 130 ] && log_h
 check "an interrupt during the wait ends hub read" '[ -n "$reader" ] && ! kill -0 "$reader" 2>/dev/null'
 [ -n "$reader" ] && kill "$reader" 2>/dev/null
 
-for bad in 10m 08; do
+# The shell runs its trap only once hub run has returned.
+reset
+export FAKE_RUN=hang
+(cd "$T/state" && PATH="$BINDIR:/usr/bin:/bin" exec sh "$SCRIPT" agy on "$T/prompt" \
+	>"$T/state/stdout" 2>"$T/state/stderr") &
+pid=$!
+i=0
+until [ -s "$T/state/run.pid" ] || [ $i -ge 50 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+runner=$(cat "$T/state/run.pid" 2>/dev/null)
+kill -TERM "$pid"
+sleep 0.2
+[ -n "$runner" ] && kill "$runner" 2>/dev/null
+wait "$pid"
+RC=$?
+check "an interrupt during hub run stops the run that it started" '[ $RC -eq 130 ] && log_has "^hub stop agy-1$" raptorpack'
+
+for bad in 0 10m 08; do
 	reset
 	export REX_BLOCK=block:1 REVIEW_TIMEOUT=$bad
 	run_case on

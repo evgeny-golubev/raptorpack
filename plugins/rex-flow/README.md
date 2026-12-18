@@ -247,9 +247,9 @@ The skill goes on with Claude's reviews.
 | Exit | Meaning |
 | --- | --- |
 | 0 | Review printed |
-| 1 | Wrong arguments, a `REVIEW_TIMEOUT` that isn't whole seconds, or the prompt file can't be read |
+| 1 | Wrong arguments, a `REVIEW_TIMEOUT` that isn't whole seconds above 0, or the prompt file can't be read |
 | 2 | The agent isn't installed, or isn't one of the six (`cursor` must be installed as `cursor-agent`) |
-| 3 | Hub failed with `use_hub=on`, or raptorpack isn't installed |
+| 3 | Hub failed with `use_hub=on`, or `use_hub=on` without raptorpack |
 | 4 | Timed out |
 | 5 | The agent failed, gave empty output, or gave no `CRITICAL`, `MAJOR`, `MINOR` or `NO ISSUES FOUND` |
 

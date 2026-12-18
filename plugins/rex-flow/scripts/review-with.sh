@@ -22,6 +22,7 @@ JQ=/usr/bin/jq
 
 WORK=$(mktemp -d) || exit 1
 HUB_ID=
+HUB_STARTING=
 CLI_PID=
 WAIT_PID=
 REASON=
@@ -45,6 +46,8 @@ with_last() {
 }
 
 hub_stop() {
+	# An interrupt during hub run is handled once it returns, before its ID is read.
+	[ -z "$HUB_ID" ] && [ -n "$HUB_STARTING" ] && HUB_ID=$("$JQ" -r '.id // empty' "$WORK/run" 2>/dev/null)
 	[ -n "$HUB_ID" ] && raptorpack hub stop "$HUB_ID" >/dev/null 2>&1
 	HUB_ID=
 }
@@ -90,7 +93,7 @@ trap 'hub_stop; cleanup; trap - EXIT; exit 130' INT TERM HUP
 [ -r "$PROMPT_FILE" ] || fail "cannot read prompt file $PROMPT_FILE" 1
 case $USE_HUB in auto | on | off) ;; *) fail "use_hub must be auto, on or off, got '$USE_HUB'" 1 ;; esac
 case $AGENT in agy | codex | claude | pi | opencode | cursor) ;; *) fail "unknown agent '$AGENT'" 2 ;; esac
-case $TIMEOUT in '' | *[!0-9]* | 0?*) fail "REVIEW_TIMEOUT must be whole seconds, got '$TIMEOUT'" 1 ;; esac
+case $TIMEOUT in '' | *[!0-9]* | 0*) fail "REVIEW_TIMEOUT must be whole seconds, got '$TIMEOUT'" 1 ;; esac
 
 valid_review() {
 	[ -s "$1" ] && grep -Eq 'CRITICAL|MAJOR|MINOR|NO ISSUES FOUND' "$1"
@@ -156,10 +159,12 @@ run_hub() {
 	set --
 	[ "$AGENT" = cursor ] && set -- --readonly
 	# Started without --wait, so that an interrupt can stop it by its ID.
+	HUB_STARTING=1
 	raptorpack hub run --json --cwd "$PWD" --timeout "$TIMEOUT" "$@" "$AGENT" - \
 		<"$PROMPT_FILE" >"$WORK/run" 2>"$WORK/run.err"
 	run_rc=$?
 	HUB_ID=$("$JQ" -r '.id // empty' "$WORK/run" 2>/dev/null)
+	HUB_STARTING=
 	if [ -z "$HUB_ID" ]; then
 		if [ "$run_rc" -ne 0 ]; then
 			REASON=$(with_last "hub run failed" "$WORK/run.err")
