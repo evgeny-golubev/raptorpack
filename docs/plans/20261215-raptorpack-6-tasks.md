@@ -192,6 +192,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `internal/daemon/plugins.go`
 - Modify: `internal/daemon/plugins_test.go`
 - Modify: `internal/daemon/server.go`
+- Modify: `internal/daemon/daemon.go`
 - Modify: `internal/wire/wire.go`
 - Modify: `internal/cli/plugin.go`
 - Modify: `internal/cli/plugin_test.go`
