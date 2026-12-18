@@ -144,7 +144,7 @@ func chatHead(l session.ChatLine, zone *time.Location, n int) ui.Row {
 // speakerStyle is bold in the colour of the agent that the name starts with,
 // such as codex-1 or backend/codex-1. The user and unknown callers have none.
 func speakerStyle(from string) ui.Style {
-	name, _, _ := strings.Cut(from, " ")
+	name, _, _ := strings.Cut(from, " for ") // a tab's label can have a space
 	name = name[strings.LastIndex(name, "/")+1:]
 	kind := agent.Kind(strings.TrimRight(name, "-0123456789"))
 	if kind.Name() == string(kind) {

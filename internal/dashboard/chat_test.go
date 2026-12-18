@@ -195,6 +195,20 @@ func TestChatTexts(t *testing.T) {
 
 // Only the user's lines say "you": a row with a name of a tab called "you" and
 // blanks shows more of the name, or ends in "…".
+func TestSpeakerStyle(t *testing.T) {
+	codex := ui.Style{Bold: true, Colour: ui.ThemeOf(agent.Codex).Accent}
+	for _, from := range []string{"codex-1", "backend/codex-1", "my backend/codex-1", "work/my backend/codex-1 for claude-2"} {
+		if got := speakerStyle(from); got != codex {
+			t.Errorf("%q: got %+v, want %+v", from, got, codex)
+		}
+	}
+	for _, from := range []string{"you", "unknown", "my backend"} {
+		if got := speakerStyle(from); got != (ui.Style{Bold: true}) {
+			t.Errorf("%q: got %+v, want bold only", from, got)
+		}
+	}
+}
+
 func TestChatCutRows(t *testing.T) {
 	for _, blank := range []string{" ", "⠀", "　"} {
 		name := "you" + strings.Repeat(blank, 40) + "/codex-1"
