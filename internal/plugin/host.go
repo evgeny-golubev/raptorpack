@@ -127,13 +127,19 @@ func (h *Host) sendLocked(m Message) bool {
 }
 
 // Call asks for an action and waits for its result, until ctx ends with its cause.
-// It fails with ErrNotTaken when Send would return false, and with the reason when
-// the process ends before it answers, which says that the action may have been done.
+// It fails with ErrNotTaken when Send would return false, at once with ErrTooLong
+// when its line would be over MaxLine, and with the reason when the process ends
+// before it answers, which says that the action may have been done.
 func (h *Host) Call(ctx context.Context, action string, args map[string]string) (json.RawMessage, error) {
 	h.mu.Lock()
 	h.called++
 	id := strconv.Itoa(h.called)
-	if !h.sendLocked(Call{ID: id, Action: action, Args: args}) {
+	call := Call{ID: id, Action: action, Args: args}
+	if _, err := Encode(call); err != nil {
+		h.mu.Unlock()
+		return nil, fmt.Errorf("the call can't be sent to the plugin: %w", err)
+	}
+	if !h.sendLocked(call) {
 		h.mu.Unlock()
 		return nil, ErrNotTaken
 	}

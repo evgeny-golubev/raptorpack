@@ -149,6 +149,22 @@ func TestLineLimit(t *testing.T) {
 	}
 }
 
+func TestResultThatDoesNotFit(t *testing.T) {
+	testenv.Isolate(t)
+	big, err := json.Marshal(strings.Repeat("x", MaxLine))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := Encode(Result{ID: "7", Result: big})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, string(line)).(Result)
+	if got.ID != "7" || got.Result != nil || !strings.HasPrefix(got.Error, "the answer is too big: ") {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestOpen(t *testing.T) {
 	testenv.Isolate(t)
 	for _, tt := range []struct{ fields, want string }{

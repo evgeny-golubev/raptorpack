@@ -585,7 +585,9 @@ This section is about raptorpack's side.
 - A sidecar gets a plugin's events at most every 50 ms, and of each kind only the last.
   Keys that come back are all kept.
 - A line has at most 1 MiB. In `context` the daemon leaves out the largest patches
-  until it fits, with `cut`, and then the last files.
+  until it fits, with `cut`, and then the last files. A `call` that doesn't fit fails
+  at once. A built-in plugin answers a `result` that doesn't fit with an error, so it
+  isn't ended for it.
 - `open` only takes files in the agent's repository or folder or in the plugin's
   `data_dir`, after links are resolved. Of a link that it shows a diff of, only the
   folder counts. The daemon deletes a patch file when its float has closed or can't

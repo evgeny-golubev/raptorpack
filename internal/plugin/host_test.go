@@ -430,6 +430,12 @@ func TestHostCall(t *testing.T) {
 	if got := wait(t, "the render", r.got); !reflect.DeepEqual(got, Render{}) || len(r.got) > 0 {
 		t.Errorf("for the sidecar came %+v, and %d more", got, len(r.got))
 	}
+	long := map[string]string{"text": strings.Repeat("x", MaxLine)}
+	brief, cancelBrief := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelBrief()
+	if _, err := r.Call(brief, "echo", long); !errors.Is(err, ErrTooLong) {
+		t.Errorf("a call over the limit: %v", err)
+	}
 	if _, err := r.Call(ctx, "fail", nil); fmt.Sprint(err) != "no list" {
 		t.Errorf("an error: %v", err)
 	}

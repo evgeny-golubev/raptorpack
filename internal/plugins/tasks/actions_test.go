@@ -79,6 +79,18 @@ func TestActionList(t *testing.T) {
 	})
 }
 
+func TestActionListTooBig(t *testing.T) {
+	huge := func(string) []list {
+		return []list{{ID: "L", Title: "To Do", Tasks: []task{{ID: "t1", Title: strings.Repeat("x", plugin.MaxLine)}}}}
+	}
+	pluginTest(t, false, huge, nil, func(t *testing.T, a *app) {
+		if got, err := a.call("list", nil); got != "" || !strings.HasPrefix(err, "the answer is too big: ") {
+			t.Errorf("list: %.100s, error %q", got, err)
+		}
+		a.expectError("report_done", map[string]string{"id": "t9"}, `no open task with ID "t9"`)
+	})
+}
+
 func TestActionListHiddenList(t *testing.T) {
 	hidden := func(st *savedState) { st.HiddenLists = map[string]bool{"L2": true} }
 	pluginTest(t, true, keysReminders, hidden, func(t *testing.T, a *app) {

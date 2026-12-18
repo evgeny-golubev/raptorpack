@@ -167,7 +167,8 @@ func decode[M Message](line []byte) (Message, error) {
 
 // Encode returns m as a line with its newline, or ErrTooLong. A Context loses
 // its largest patches until it fits, and then its last files. A Render loses its
-// last rows.
+// last rows. A Result that doesn't fit becomes its error, as the host would end
+// the plugin for it.
 func Encode(m Message) ([]byte, error) {
 	switch long := m.(type) {
 	case Context:
@@ -176,6 +177,9 @@ func Encode(m Message) ([]byte, error) {
 		m = long.fit()
 	}
 	line, err := encode(m)
+	if r, ok := m.(Result); ok && err == nil && len(line) > MaxLine {
+		line, err = encode(Result{ID: r.ID, Error: fmt.Sprintf("the answer is too big: %d bytes, over the limit of %d", len(line), MaxLine)})
+	}
 	if err == nil && len(line) > MaxLine {
 		return nil, fmt.Errorf("%w: %d bytes", ErrTooLong, len(line))
 	}

@@ -179,7 +179,7 @@ started in a session of its own isn't reached.
 | Limit | Then |
 | --- | --- |
 | `plugin.toml` has at most 1 MiB | The plugin can't be loaded |
-| A line has at most 1 MiB (1,048,576 bytes), with its line end | A longer one from the plugin ends it, as a crash |
+| A line has at most 1 MiB (1,048,576 bytes), with its line end | A longer one from the plugin ends it, as a crash. A `call` that would be longer fails at once, and the plugin doesn't get it |
 | A plugin has to take each message within 10 seconds | It is ended, as a crash. Do slow work in another thread |
 | 400 MB in 10 seconds. Each message counts as 100,000 bytes more, so that is about 4,000 short messages | It is ended, as a crash |
 | A tab has at most 5,000 rows | The rest is left out |
