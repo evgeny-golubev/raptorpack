@@ -660,6 +660,150 @@ local function define_hub(bin, v1_actions)
 	end
 end
 
+--- The tasks_* actions of 1.x, through the Tasks and Reminders plugins.
+local function define_tasks(bin)
+	local plugins = { google = "tasks", apple = "reminders" }
+
+	--- Runs the binary and returns the JSON it prints.
+	local function run_json(argv)
+		local result = exec(argv)
+		local answer = result.ok and rex.json.decode(result.stdout or "")
+		if not answer then
+			error((result.stderr or ""):match("[^\n]+") or "raptorpack: no answer", 0)
+		end
+		return answer
+	end
+
+	--- Calls a plugin's action, with the arguments that are set.
+	local function call(provider, action, args)
+		local argv, keys = { bin, "plugin", "call", plugins[provider], action }, {}
+		for key in pairs(args) do
+			keys[#keys + 1] = key
+		end
+		table.sort(keys)
+		for _, key in ipairs(keys) do
+			argv[#argv + 1] = key .. "=" .. args[key]
+		end
+		return run_json(argv)
+	end
+
+	--- `wanted` alone when given, else the providers whose plugin is on, Google first.
+	local function sources(wanted)
+		if wanted and wanted ~= "" then
+			if not plugins[wanted] then
+				error("A provider is google or apple, not " .. wanted, 0)
+			end
+			return { wanted }
+		end
+		local on, out = {}, {}
+		for _, p in ipairs(run_json({ bin, "plugin", "list", "--json" }).plugins or {}) do
+			on[p.name] = p.enabled
+		end
+		for _, provider in ipairs({ "google", "apple" }) do
+			if on[plugins[provider]] then
+				out[#out + 1] = provider
+			end
+		end
+		if #out == 0 then
+			error("No task plugin is on: turn on Tasks or Reminders with `raptorpack setup`.", 0)
+		end
+		return out
+	end
+
+	--- The lists of each provider that answers, each with its provider, and the
+	--- first error. A signed-out Google doesn't hide the Reminders tasks.
+	local function all_lists(providers)
+		local out, answered, first_error = {}, 0, nil
+		for _, provider in ipairs(providers) do
+			local ok, lists = pcall(call, provider, "list", {})
+			if ok then
+				answered = answered + 1
+				for _, list in ipairs(lists) do
+					list.provider = provider
+					out[#out + 1] = list
+				end
+			else
+				first_error = first_error or lists
+			end
+		end
+		if answered == 0 then
+			error(first_error, 0)
+		end
+		return out, first_error
+	end
+
+	--- The provider with the list `list_id` or the open task `task_id`. When
+	--- none has it, the error of one that didn't answer, which may have it.
+	local function owner(providers, list_id, task_id)
+		local lists, failed = all_lists(providers)
+		for _, list in ipairs(lists) do
+			if list.id == list_id then
+				return list.provider
+			end
+			for _, t in ipairs(list.tasks or {}) do
+				if t.id == task_id then
+					return list.provider
+				end
+			end
+		end
+		if failed then
+			error(failed, 0)
+		end
+	end
+
+	rex.action({
+		name = "tasks_list",
+		title = "Tasks: List Open Tasks",
+		description = "Lists the open tasks of the Tasks and Reminders plugins that are on, each list with its provider.",
+		category = "Tasks",
+		args = { provider = "string?" },
+		run = function(_, args)
+			return (all_lists(sources(args and args.provider)))
+		end,
+	})
+
+	rex.action({
+		name = "tasks_add",
+		title = "Tasks: Add Task",
+		description = "Adds a task. The title starts with a rating, \"A. \", \"B. \" or \"C. \", and may end with an estimate, \"(30m)\". "
+			.. "A due date is required. provider is google or apple; without it, the provider of list or parent, else the only one on, else Google Tasks.",
+		category = "Tasks",
+		args = { title = "string", due = "string", notes = "string?", list = "string?", parent = "string?", provider = "string?" },
+		run = function(_, args)
+			local candidates = sources(args.provider)
+			local provider = #candidates == 1 and candidates[1]
+			if not provider and (args.list or args.parent) then
+				provider = owner(candidates, args.list, args.parent)
+			end
+			provider = provider or "google"
+			if provider == "apple" and args.parent then
+				error("Reminders has no steps: add the step as a task of its own.", 0)
+			end
+			local added = call(provider, "add", { title = args.title, due = args.due, notes = args.notes, list = args.list, parent = args.parent })
+			added.provider = provider
+			return added
+		end,
+	})
+
+	rex.action({
+		name = "tasks_report_done",
+		title = "Tasks: Report Task Done",
+		description = "Reports a task done. The report waits in the Attention section of its task tab until the user confirms it with y or rejects it with n.",
+		category = "Tasks",
+		args = { id = "string", note = "string?", provider = "string?" },
+		run = function(_, args)
+			local candidates = sources(args.provider)
+			local provider = #candidates == 1 and candidates[1] or owner(candidates, nil, args.id)
+			if not provider then
+				error("no open task with ID \"" .. args.id .. "\"", 0)
+			end
+			local reported = call(provider, "report_done", { id = args.id, note = args.note })
+			reported.provider = provider
+			return reported
+		end,
+	})
+end
+
 --- Starts the daemon and defines the actions. When a daemon already runs, the
 --- new one exits by itself.
 function M.setup(options)
@@ -672,6 +816,9 @@ function M.setup(options)
 	define_floats(options.bin, options.v1_actions)
 	define_dashboard(options.bin, options.v1_actions)
 	define_hub(options.bin, options.v1_actions)
+	if options.v1_actions then
+		define_tasks(options.bin)
+	end
 end
 
 return M

@@ -524,7 +524,7 @@ local ok, err = pcall(function()
 
 	defined, count = setup({ bin = bin, v1_actions = true })
 	equal(#starts, 2, "every config load starts it")
-	equal(count, 25, "the actions with v1_actions")
+	equal(count, 28, "the actions with v1_actions")
 	sidecar(defined.rex_sidecar_toggle, defined.rex_sidecar_auto_show)
 	local leaf = defined.rex_sidecar_leaf_install
 	equal(leaf.args.session_id .. leaf.args.block_id, "string?string?", "the arguments of 1.x")
@@ -590,6 +590,131 @@ local ok, err = pcall(function()
 	equal(#all.runs .. " " .. all.runs[2].child_block_id, "2 b8", "the session's runs")
 	hub(defined.hub_status, from, { parent = "b9" }, says(two), "status --json --parent b9")
 	equal(#hub(defined.hub_status, {}, {}, says({}), "status --json").runs, 0, "no runs")
+
+	equal(takes("tasks_list"), "provider:string?", "the arguments of 1.x for tasks_list")
+	equal(takes("tasks_add"), "due:string list:string? notes:string? parent:string? provider:string? title:string", "and for tasks_add")
+	equal(takes("tasks_report_done"), "id:string note:string? provider:string?", "and for tasks_report_done")
+	local task_lists = {
+		tasks = { { id = "g1", title = "My Tasks", tasks = { { id = "t1", title = "A. Write it (1h)", rating = "A" } } } },
+		reminders = { { id = "r1", title = "Home", tasks = { { id = "t2", title = "Shop", rating = "B" } } } },
+	}
+	local plugins_on, signed_out = {}, {}
+	exec = function(argv)
+		if argv[3] == "list" then
+			return says({ plugins = {
+				{ name = "changes", enabled = true },
+				{ name = "reminders", enabled = plugins_on.reminders == true },
+				{ name = "tasks", enabled = plugins_on.tasks == true },
+			} })
+		end
+		local plugin, action, args = argv[4], argv[5], {}
+		for i = 6, #argv do
+			local key, value = argv[i]:match("^([^=]+)=(.*)$")
+			args[key] = value
+		end
+		if signed_out[plugin] then
+			return { ok = false, code = 1, stdout = "", stderr = "raptorpack plugin: sign-in needed: " .. plugin .. "\n" }
+		elseif action == "list" then
+			return says(task_lists[plugin])
+		elseif action == "add" then
+			return says({ id = "n1", list = args.list or "first", title = args.title })
+		end
+		return says({ reported = args.id, title = "Shop" })
+	end
+	local task_actions_from = #runs
+	--- The commands since the last call of this, without the binary.
+	local function task_commands()
+		local out = {}
+		for i = task_actions_from + 1, #runs do
+			out[#out + 1] = table.concat(runs[i].argv, " ", 2)
+			equal(runs[i].argv[1], bin, "the binary's path as it is")
+			equal(runs[i].options.timeout < 30, true, "Rex ends an action after 30 seconds")
+		end
+		task_actions_from = #runs
+		return table.concat(out, " | ")
+	end
+	local tasks_list, tasks_add, tasks_report_done = defined.tasks_list, defined.tasks_add, defined.tasks_report_done
+	local list_on = "plugin list --json"
+
+	-- Both on
+	plugins_on = { tasks = true, reminders = true }
+	local shown_lists = tasks_list.run(from, {})
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list", "both are asked, Google first")
+	equal(#shown_lists, 2, "the lists of both")
+	equal(shown_lists[1].provider .. " " .. shown_lists[1].id .. " " .. shown_lists[1].tasks[1].id, "google g1 t1", "Google's list with its provider")
+	equal(shown_lists[2].provider .. " " .. shown_lists[2].id .. " " .. shown_lists[2].tasks[1].rating, "apple r1 B", "the Reminders list with its provider")
+	shown_lists = tasks_list.run(from, { provider = "apple" })
+	equal(task_commands(), "plugin call reminders list", "only the provider asked for")
+	equal(#shown_lists .. " " .. shown_lists[1].provider, "1 apple", "its lists")
+	equal(failure_of(tasks_list, from, { provider = "outlook" }), "A provider is google or apple, not outlook", "an unknown provider")
+	equal(task_commands(), "", "nothing ran")
+
+	local added = tasks_add.run(from, { title = "A. Fix a=b (30m)", due = "today" })
+	equal(task_commands(), list_on .. " | plugin call tasks add due=today title=A. Fix a=b (30m)", "without list, to Google Tasks at once")
+	equal(#runs[#runs].argv, 7, "one argument for each value, and none for those not set")
+	equal(shown(added), "id=n1 list=first provider=google title=A. Fix a=b (30m)", "the result of 1.x")
+	added = tasks_add.run(from, { title = "B. Paint", due = "tomorrow", list = "r1", notes = "-blue" })
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list"
+		.. " | plugin call reminders add due=tomorrow list=r1 notes=-blue title=B. Paint", "to the provider of the list")
+	equal(shown(added), "id=n1 list=r1 provider=apple title=B. Paint", "added to Reminders")
+	added = tasks_add.run(from, { title = "Draft", due = "today", parent = "t1" })
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list"
+		.. " | plugin call tasks add due=today parent=t1 title=Draft", "a step goes to the provider of its task")
+	equal(added.provider, "google", "a step in Google Tasks")
+	equal(failure_of(tasks_add, from, { title = "Draft", due = "today", parent = "t2" }),
+		"Reminders has no steps: add the step as a task of its own.", "no steps in Reminders")
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list", "nothing was added")
+	tasks_add.run(from, { title = "A. X", due = "today", list = "nope" })
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list"
+		.. " | plugin call tasks add due=today list=nope title=A. X", "an unknown list goes to Google Tasks, which says so")
+
+	local reported = tasks_report_done.run(from, { id = "t2", note = "Bought" })
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list"
+		.. " | plugin call reminders report_done id=t2 note=Bought", "the provider of the task")
+	equal(shown(reported), "provider=apple reported=t2 title=Shop", "the result of 1.x")
+	equal(failure_of(tasks_report_done, from, { id = "t9" }), "no open task with ID \"t9\"", "a task that neither has")
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list", "nothing was reported")
+	tasks_report_done.run(from, { id = "t9", provider = "google" })
+	equal(task_commands(), "plugin call tasks report_done id=t9", "the provider asked for, which checks the ID itself")
+
+	-- One signed out
+	signed_out.tasks = true
+	shown_lists = tasks_list.run(from, {})
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list", "it goes on after Google")
+	equal(#shown_lists .. " " .. shown_lists[1].provider, "1 apple", "only the Reminders lists")
+	reported = tasks_report_done.run(from, { id = "t2" })
+	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list"
+		.. " | plugin call reminders report_done id=t2", "found in the one that answers")
+	equal(reported.provider, "apple", "reported in Reminders")
+	equal(failure_of(tasks_report_done, from, { id = "t1" }), "raptorpack plugin: sign-in needed: tasks",
+		"a task that isn't found may be in the one that didn't answer")
+	equal(failure_of(tasks_add, from, { title = "A. X", due = "today", list = "g1" }), "raptorpack plugin: sign-in needed: tasks",
+		"and so may a list")
+	equal(failure_of(tasks_add, from, { title = "A. X", due = "today" }), "raptorpack plugin: sign-in needed: tasks",
+		"a task without list still goes to Google Tasks")
+	signed_out.reminders = true
+	equal(failure_of(tasks_list, from, {}), "raptorpack plugin: sign-in needed: tasks", "neither answers: the first error")
+	signed_out = {}
+	task_commands()
+
+	-- Only one on, and no provider
+	plugins_on = { reminders = true }
+	shown_lists = tasks_list.run(from, {})
+	equal(task_commands(), list_on .. " | plugin call reminders list", "only the one that is on")
+	equal(shown_lists[1].provider, "apple", "its lists")
+	tasks_add.run(from, { title = "C. Call", due = "2026-12-24", list = "r1" })
+	equal(task_commands(), list_on .. " | plugin call reminders add due=2026-12-24 list=r1 title=C. Call", "no need to look for the list")
+	tasks_report_done.run(from, { id = "t2" })
+	equal(task_commands(), list_on .. " | plugin call reminders report_done id=t2", "nor for the task")
+	plugins_on = {}
+	equal(failure_of(tasks_list, from, {}), "No task plugin is on: turn on Tasks or Reminders with `raptorpack setup`.", "none on")
+	equal(task_commands(), list_on, "it only asked which are on")
+	answers({ ok = true, code = 0, stdout = "", stderr = "" })
+	equal(failure_of(tasks_list, from, {}), "raptorpack: no answer", "no JSON")
+	answers({ ok = false, code = 1, stdout = "", stderr = "raptorpack plugin: the plugin \"reminders\" is off, so its actions can't be called\n" })
+	equal(failure_of(tasks_report_done, from, { id = "t2", provider = "apple" }),
+		"raptorpack plugin: the plugin \"reminders\" is off, so its actions can't be called", "the binary's reason")
+	task_commands()
 	equal(#starts, 2, "the actions start no daemon themselves")
 
 	start_error = "no such file:\n\"raptorpack\""
