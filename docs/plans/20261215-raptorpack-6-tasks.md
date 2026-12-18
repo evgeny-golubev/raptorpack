@@ -164,11 +164,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 7, Task 9
 
-- [ ] every key in the README's table and every click (mark, row, view, picker), with `ask_input` for text; delete asks first; other keys are `unused`
-- [ ] lists shown and the default list, and moving a task (Reminders); steps (Google)
-- [ ] a wrong entry asks again with its reason and the typed text; adding steps asks again until `Esc`
-- [ ] write tests for each key, a cancelled input, a wrong date, and a key that doesn't fit the task
-- [ ] run `make check` - must pass
+- [x] every key in the README's table and every click (mark, row, view, picker), with `ask_input` for text; delete asks first; other keys are `unused`
+- [x] lists shown and the default list, and moving a task (Reminders); steps (Google)
+- [x] a wrong entry asks again with its reason and the typed text; adding steps asks again until `Esc`
+- [x] write tests for each key, a cancelled input, a wrong date, and a key that doesn't fit the task
+- [x] run `make check` - must pass
 
 ### Task 11: Review and reports
 
