@@ -115,6 +115,19 @@ func NewHeld(r threads.Request, posts []threads.Post) Held {
 	return held
 }
 
+// nameMax is the most columns of a name: one of another tab starts with the tab's
+// label, which can be long or blank. A cut one ends in "…", so that only the user's is "you".
+const nameMax = 24
+
+// ChatName is how CHAT shows who wrote a line: on one line, and cut to nameMax columns.
+func ChatName(from string) string {
+	name := strings.Join(strings.Fields(ui.Clean(from)), " ")
+	if ui.Width(name) > nameMax {
+		return ui.Clip(name, nameMax-1) + "…"
+	}
+	return name
+}
+
 func speaker(s threads.Speaker) string {
 	if s.Author == threads.User {
 		return "you"
@@ -168,11 +181,11 @@ const chatText = 12 // columns that a question needs beside the names
 func chatRow(l ChatLine, zone *time.Location, n int) ui.Row {
 	at := dim(time.Unix(l.At, 0).In(zone).Format("15:04"))
 	if l.State != "" {
-		at = slices.Concat(styled(string(l.State), stateStyle(l.State)), plain(" "), at)
+		at = slices.Concat(styled(string(l.State), StateStyle(l.State)), plain(" "), at)
 	}
 	room := n - at.Width() - 1
 
-	from := bold(l.From)
+	from := bold(ChatName(l.From))
 	var row ui.Row
 	switch {
 	case l.Reply:
@@ -190,10 +203,14 @@ func chatRow(l ChatLine, zone *time.Location, n int) ui.Row {
 	if left := room - row.Width(); l.Text != "" && left > 4 {
 		row = slices.Concat(row, plain("  "), plain(l.Text).Clip(left-2))
 	}
+	if row.Width() > room { // a cut name, such as "you" and blanks, must not pass for the user's
+		row = slices.Concat(row.Clip(room-1), dim("…"))
+	}
 	return slices.Concat(row.Pad(room), plain(" "), at)
 }
 
-func stateStyle(state threads.RequestState) ui.Style {
+// StateStyle colours a request's state in CHAT.
+func StateStyle(state threads.RequestState) ui.Style {
 	switch state {
 	case threads.Held, away:
 		return ui.Style{Colour: ui.Yellow}

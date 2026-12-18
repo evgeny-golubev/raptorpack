@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -80,9 +81,9 @@ func (c *Chat) box(cols, height int, zone *time.Location) []ui.Row {
 	box := ui.Box{Title: "CHAT", Ink: ui.Ink{Colour: ui.Grey}, Focus: c.Focus}
 	switch {
 	case c.Scroll > 0:
-		box.Right = detailText(fmt.Sprintf("↓ %d more", c.Scroll), detailDim)
+		box.Right = cardText(fmt.Sprintf("↓ %d more", c.Scroll), cardDim)
 	case c.talk.Earlier > 0:
-		box.Right = detailText(fmt.Sprintf("+%d earlier", c.talk.Earlier), detailDim)
+		box.Right = cardText(fmt.Sprintf("+%d earlier", c.talk.Earlier), cardDim)
 	}
 	return box.Rows(cols, func(int) []ui.Row {
 		return append(slices.Clone(shown), make([]ui.Row, body-len(shown))...)
@@ -95,17 +96,17 @@ const chatIndent = "    "
 
 func (c *Chat) rows(n int, zone *time.Location) []ui.Row {
 	if c.Address == "" {
-		return []ui.Row{detailText("No chat: raptorpack doesn't know this tab yet.", detailDim)}
+		return []ui.Row{cardText("No chat: raptorpack doesn't know this tab yet.", cardDim)}
 	}
 	var out []ui.Row
 	if c.Error != "" {
 		red, lead := ui.Style{Colour: ui.Red}, "✗ "
 		for _, r := range ui.Wrap(transcript.Mask(ui.Clean(c.Error)), n-2, red) {
-			out = append(out, slices.Concat(detailText(lead, red), r))
+			out = append(out, slices.Concat(cardText(lead, red), r))
 			lead = "  "
 		}
 	} else if len(c.talk.Chat) == 0 {
-		return []ui.Row{detailText("No posts yet.", detailDim)}
+		return []ui.Row{cardText("No posts yet.", cardDim)}
 	}
 	for i, l := range c.talk.Chat {
 		if i > 0 && !l.Reply {
@@ -116,39 +117,27 @@ func (c *Chat) rows(n int, zone *time.Location) []ui.Row {
 			continue
 		}
 		for _, r := range ui.Wrap(l.Text, n-len(chatIndent), ui.Style{}) {
-			out = append(out, slices.Concat(detailText(chatIndent, ui.Style{}), r))
+			out = append(out, slices.Concat(cardText(chatIndent, ui.Style{}), r))
 		}
 	}
 	return out
 }
 
-// nameMax is the most columns of a name: one of another tab starts with the tab's
-// label, which can be long. A cut one ends in "…", so that only the user's is "you".
-const nameMax = 24
-
 // chatHead says who wrote a line and when, and a request's state on the right.
 func chatHead(l session.ChatLine, zone *time.Location, n int) ui.Row {
 	at := time.Unix(l.At, 0).In(zone).Format("15:04")
-	name := oneLineText(l.From)
-	if ui.Width(name) > nameMax {
-		name = ui.Clip(name, nameMax-1) + "…"
-	}
-	from := detailText(name, speakerStyle(l.From))
+	from := cardText(session.ChatName(l.From), speakerStyle(l.From))
 	var left ui.Row
 	if l.Reply {
-		left = slices.Concat(detailText("  ↳ "+at+" ", detailDim), from)
+		left = slices.Concat(cardText("  ↳ "+at+" ", cardDim), from)
 	} else {
-		to := l.To
-		if to == "" {
-			to = "all"
-		}
-		left = slices.Concat(detailText(at+" ", detailDim), from, detailText(" → "+to, detailDim))
+		left = slices.Concat(cardText(at+" ", cardDim), from, cardText(" → "+cmp.Or(l.To, "all"), cardDim))
 	}
 	var right ui.Row
 	if l.State != "" {
-		right = detailText(string(l.State), chatStateStyle(l.State))
+		right = cardText(string(l.State), session.StateStyle(l.State))
 	}
-	return detailSpread(left, right, n)
+	return cardSpread(left, right, n)
 }
 
 // speakerStyle is bold in the colour of the agent that the name starts with,
@@ -161,30 +150,4 @@ func speakerStyle(from string) ui.Style {
 		return ui.Style{Bold: true}
 	}
 	return ui.Style{Bold: true, Colour: ui.ThemeOf(kind).Accent}
-}
-
-// chatStateStyle colours a request's state as Session's CHAT does. "away" is the
-// state that CHAT shows while the agent asked isn't running.
-func chatStateStyle(state threads.RequestState) ui.Style {
-	switch state {
-	case threads.Held, "away":
-		return ui.Style{Colour: ui.Yellow}
-	case threads.Failed, threads.Expired:
-		return ui.Style{Colour: ui.Red}
-	}
-	return detailDim
-}
-
-var detailDim = ui.Style{Dim: true}
-
-func detailText(s string, style ui.Style) ui.Row { return ui.Row{ui.Text(s, style)} }
-
-// detailSpread puts left and right at the two ends of a row of n columns. The
-// left one gives way.
-func detailSpread(left, right ui.Row, n int) ui.Row {
-	room := n - right.Width()
-	if len(right) == 0 || room < 8 {
-		return left.Clip(n)
-	}
-	return slices.Concat(left.Pad(room-2), detailText("  ", ui.Style{}), right)
 }

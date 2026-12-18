@@ -11,21 +11,39 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
-// Other test files of this package may define the same flag: a second one
-// would panic.
-func init() {
-	if flag.Lookup("update") == nil {
-		flag.Bool("update", false, "write the golden files anew")
+var update = flag.Bool("update", false, "write the golden files anew")
+
+// golden compares rows with a file in testdata, or writes it with -update.
+func golden(t *testing.T, file string, rows []ui.Row) {
+	t.Helper()
+	file = filepath.Join("testdata", file)
+	got := ui.Plain(rows)
+	if *update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("no %s: run go test ./internal/dashboard -run '^%s$' -update, and check the file", file, t.Name())
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("%s:\n%s\nwant:\n%s", file, got, want)
 	}
 }
-
-func updating() bool { return flag.Lookup("update").Value.String() == "true" }
 
 // cardsNow is 18:22:20 UTC on 30 November 2026.
 const cardsNow int64 = 1796062940
@@ -110,7 +128,7 @@ func everyIndex(agents []Agent) []int {
 // cardsView is all the cards, with the first one selected, and the list of tabs
 // under them.
 func cardsView(agents []Agent, cols int) []ui.Row {
-	o := Options{All: true, Now: cardsNow}
+	o := Options{All: true, Now: time.Unix(cardsNow, 0)}
 	if len(agents) > 0 {
 		o.Selected = agents[0].BlockID
 	}
@@ -131,26 +149,7 @@ func cardsGolden(t *testing.T, name string, agents []Agent) {
 				t.Errorf("%s: %d columns in %d: %q", name, row.Width(), cols, row)
 			}
 		}
-		file := filepath.Join("testdata", fmt.Sprintf("cards_%s.%d.txt", name, cols))
-		got := ui.Plain(rows)
-		if updating() {
-			if err := os.MkdirAll("testdata", 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		want, err := os.ReadFile(file)
-		if errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("no %s: run go test ./internal/dashboard -run '^%s$' -update, and check the file", file, t.Name())
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		if got != string(want) {
-			t.Errorf("%s:\n%s\nwant:\n%s", file, got, want)
-		}
+		golden(t, fmt.Sprintf("cards_%s.%d.txt", name, cols), rows)
 	}
 }
 
@@ -221,7 +220,7 @@ func TestCardText(t *testing.T) {
 	a.Msg = "Run\x1b[2J rm?\nyes token=abc123secret"
 	a.Title = "a\x1b]8;;http://x\x07b\u202ec"
 	a.Name = "claude\t1"
-	text := ui.Plain(Card(a, 100, Options{All: true, Now: cardsNow}))
+	text := ui.Plain(Card(a, 100, Options{All: true, Now: time.Unix(cardsNow, 0)}))
 	for _, part := range []string{"claude 1 · abc", "Run rm? yes token=•••", "● needs you · 2m", "⌂ ~/src/app", "work › api", "ctx ▰▰▰▱▱▱▱▱ 41%", "▮▮▮▯▯ high"} {
 		equal(t, "the card has "+part, strings.Contains(text, part), true)
 	}

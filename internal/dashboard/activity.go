@@ -4,15 +4,11 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
-	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
-
-const failedColour ui.Colour = "209" // orange
 
 // activityBox is LAST ACTIVITY, height rows in all: the newest runs at the top,
 // and the oldest give way.
@@ -33,13 +29,13 @@ func activityBox(s Snapshot, cols, height int, now time.Time) []ui.Row {
 		right = fmt.Sprintf("%d running · %s", running, right)
 	}
 	if len(lines) == 0 {
-		lines = []ui.Row{detailText("Loading runs…", detailDim)}
+		lines = []ui.Row{cardText("Loading runs…", cardDim)}
 		if s.RunsRead {
-			lines = []ui.Row{detailText("No runs in the last hour.", detailDim)}
+			lines = []ui.Row{cardText("No runs in the last hour.", cardDim)}
 		}
 	}
 	lines = lines[:min(len(lines), body)]
-	box := ui.Box{Title: "LAST ACTIVITY (1 HOUR)", Ink: ui.Ink{Colour: ui.Grey}, Right: detailText(right, detailDim)}
+	box := ui.Box{Title: "LAST ACTIVITY (1 HOUR)", Ink: ui.Ink{Colour: ui.Grey}, Right: cardText(right, cardDim)}
 	return box.Rows(cols, func(int) []ui.Row {
 		return append(lines, make([]ui.Row, body-len(lines))...)
 	})
@@ -79,12 +75,12 @@ func activityLines(agents []Agent, n int, now time.Time) ([]ui.Row, int) {
 		} else {
 			shown = when
 		}
-		where := cmp.Or(oneLineText(a.Session), a.Agent.Name())
-		title := cmp.Or(oneLineText(a.Title), transcript.Mask(oneLineText(a.Task)), oneLineText(a.Name), a.Agent.Name())
-		left := slices.Concat(detailText(when+" ", detailDim), mark, detailText(" ", ui.Style{}),
-			detailText(where, ui.Style{Colour: theme.Accent}), detailText(" · ", detailDim),
-			detailText(title, ui.Style{Colour: theme.Agent}), detailText(" › "+oneLineText(r.Text), detailDim))
-		out = append(out, detailSpread(left, right, n))
+		where := cmp.Or(cleanText(a.Session), a.Agent.Name())
+		title := cmp.Or(cleanText(a.Title), maskedText(a.Task), cleanText(a.Name), a.Agent.Name())
+		left := slices.Concat(cardText(when+" ", cardDim), mark, cardText(" ", ui.Style{}),
+			cardText(where, ui.Style{Colour: theme.Accent}), cardText(" · ", cardDim),
+			cardText(title, ui.Style{Colour: theme.Agent}), cardText(" › "+cleanText(r.Text), cardDim))
+		out = append(out, cardSpread(left, right, n))
 	}
 	return out, len(runs)
 }
@@ -93,20 +89,20 @@ func activityLines(agents []Agent, n int, now time.Time) ([]ui.Row, int) {
 // wins for its last run: work can go on after the turn ended, as when a
 // background job's report wakes the agent.
 func runEnd(r Run, state string, theme ui.Theme, now int64) (mark, right ui.Row) {
-	coloured := func(s string, colour ui.Colour) ui.Row { return detailText(s, ui.Style{Colour: colour}) }
+	coloured := func(s string, colour ui.Colour) ui.Row { return cardText(s, ui.Style{Colour: colour}) }
 	switch {
 	case r.Last && state == rex.PaneWorking:
 		return coloured("●", theme.Accent), coloured("running "+runLength(now-r.At), theme.Accent)
 	case r.Last && state == rex.PaneBlocked:
 		return coloured("●", ui.Red), coloured(Label(rex.PaneBlocked), ui.Red)
 	case r.Last && state == rex.PaneError:
-		return coloured("✕", failedColour), coloured(Label(rex.PaneError), failedColour)
+		return coloured("✕", orange), coloured(Label(rex.PaneError), orange)
 	case r.MS != nil:
-		return coloured("✓", ui.Green), detailText(runLength(*r.MS/1000), detailDim)
+		return coloured("✓", ui.Green), cardText(runLength(*r.MS/1000), cardDim)
 	case r.Last && state == rex.PaneDone:
 		return coloured("✓", ui.Green), nil
 	}
-	return coloured("○", ui.Grey), detailText("stopped", detailDim)
+	return coloured("○", ui.Grey), cardText("stopped", cardDim)
 }
 
 // runLength is how long a run took: 55s, 12m, 1h05m.
@@ -120,6 +116,3 @@ func runLength(seconds int64) string {
 	}
 	return fmt.Sprintf("%dh%02dm", s/3600, s%3600/60)
 }
-
-// oneLineText is a raw text on one line, without escapes and extra spaces.
-func oneLineText(s string) string { return strings.Join(strings.Fields(ui.Clean(s)), " ") }

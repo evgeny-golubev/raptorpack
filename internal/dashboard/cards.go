@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
@@ -23,7 +24,7 @@ const CardMin = 52
 type Options struct {
 	All      bool   // all sessions are shown, so a card names its session too
 	Selected string // the block ID of the selected agent, or ""
-	Now      int64  // in seconds since 1970
+	Now      time.Time
 }
 
 const orange ui.Colour = "209"
@@ -59,7 +60,7 @@ func cleanText(s string) string { return strings.Join(strings.Fields(ui.Clean(s)
 func maskedText(s string) string { return transcript.Mask(cleanText(s)) }
 
 // cardSpread puts left and right at the two ends of a row of n columns. The
-// left one gives way, so that a card keeps its height.
+// left one gives way, so that a row stays one row.
 func cardSpread(left, right ui.Row, n int) ui.Row {
 	room := n - right.Width()
 	if len(right) == 0 || room < 8 {
@@ -74,7 +75,7 @@ func Card(a Agent, w int, o Options) []ui.Row {
 	theme := ui.ThemeOf(a.Agent)
 	state := shownState(a.State)
 	box := ui.Box{
-		Title: cardTitle(a), Ink: theme.Ink, Right: cardBadge(a, state, theme, o.Now),
+		Title: cardTitle(a), Ink: theme.Ink, Right: cardBadge(a, state, theme, o.Now.Unix()),
 		Focus: a.BlockID != "" && a.BlockID == o.Selected,
 	}
 	rows := box.Rows(w, func(n int) []ui.Row {

@@ -213,3 +213,25 @@ func TestChatWithHostileText(t *testing.T) {
 		}
 	}
 }
+
+// Only the user's lines say "you": an agent of a tab called "you" and blanks
+// shows more of its name, or "…".
+func TestChatNameOfAnotherTab(t *testing.T) {
+	for _, blank := range []string{" ", "⠀", "　"} {
+		name := "you" + strings.Repeat(blank, 300) + "/codex-1"
+		s := chatOf([]threads.Post{
+			chatSay(1, chatAgent(name), "hi"),
+			chatSay(2, chatAgent(name), "hi again"),
+			chatAsk(3, chatAgent("claude-1"), "?", threads.Request{Name: name, State: threads.Delivered}),
+		})
+		for _, cols := range []int{40, 60, 100} {
+			for _, row := range chatBox(&s, view{cols: cols, now: testNow, Pane: Pane{Rows: 40}}) {
+				if text := ui.Plain([]ui.Row{row}); strings.Contains(text, "you") && !strings.Contains(text, "/codex-1") && !strings.Contains(text, "…") {
+					t.Errorf("%q at %d columns: %q", blank, cols, text)
+				}
+			}
+		}
+	}
+	s := chatOf([]threads.Post{chatSay(1, chatAgent("you\t"+strings.Repeat(" ", 300)+"/codex-1"), "hi")})
+	has(t, ui.Plain(chatBox(&s, view{cols: 60, now: testNow, Pane: Pane{Rows: 40}})), "● you /codex-1 → all  hi")
+}

@@ -1,12 +1,7 @@
 package dashboard
 
 import (
-	"errors"
-	"flag"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,16 +11,6 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
-
-// Another test file of this package can define -update too: package variables are
-// set before init runs, so this one only adds it when that hasn't.
-func init() {
-	if flag.Lookup("update") == nil {
-		flag.Bool("update", false, "write the golden files anew")
-	}
-}
-
-func chatUpdating() bool { return flag.Lookup("update").Value.String() == "true" }
 
 // chatNow is 18:04 on Sunday, 22 November 2026.
 var chatNow = time.Date(2026, 11, 22, 18, 4, 0, 0, time.UTC)
@@ -129,26 +114,7 @@ func chatGolden(t *testing.T, name string, c *Chat, s Snapshot, height int) {
 				t.Errorf("%s: %d columns in %d: %q", name, row.Width(), cols, row)
 			}
 		}
-		file := filepath.Join("testdata", fmt.Sprintf("chat_%s.%d.txt", name, cols))
-		got := ui.Plain(rows)
-		if chatUpdating() {
-			if err := os.MkdirAll("testdata", 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		want, err := os.ReadFile(file)
-		if errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("no %s: run go test ./internal/dashboard -run '^%s$' -update, and check the file", file, t.Name())
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		if got != string(want) {
-			t.Errorf("%s:\n%s\nwant:\n%s", file, got, want)
-		}
+		golden(t, fmt.Sprintf("chat_%s.%d.txt", name, cols), rows)
 	}
 }
 
@@ -214,7 +180,7 @@ func TestChatTexts(t *testing.T) {
 	contains(t, text, "  ↳ 18:04 you…", false)
 	long := strings.Repeat("y", 40) + "/claude-1"
 	text = chatText(chatOf([]wire.TalkPost{wireSay(1, wireAgent(long), "hi")}), Snapshot{}, 80, 20)
-	contains(t, text, "18:04 "+strings.Repeat("y", nameMax-1)+"… → all", true)
+	contains(t, text, "18:04 "+strings.Repeat("y", 23)+"… → all", true)
 
 	text = chatText(&Chat{}, Snapshot{}, 80, 12)
 	contains(t, text, "No chat: raptorpack doesn't know this tab yet.", true)
