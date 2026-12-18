@@ -468,7 +468,7 @@ func TestSlowCalls(t *testing.T) {
 	callTimeout = 200 * time.Millisecond
 	for method, params := range map[string]any{
 		wire.MethodViewOpen: wire.ViewOpen{Post: 1}, wire.MethodHubDock: wire.HubDock{ID: "pi-x1"},
-		wire.MethodDashboardJump: wire.DashboardJump{Block: "b1"},
+		wire.MethodDashboardJump: wire.DashboardJump{Block: "b1"}, wire.MethodDashboardOpen: wire.DashboardOpen{For: "b1"},
 	} {
 		t.Run(method, func(t *testing.T) {
 			fake := startFake(t, "1", map[string]string{wire.MethodSessionFollow: `{"folded":[]}`, wire.MethodStatus: rexUp})

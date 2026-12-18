@@ -1,4 +1,4 @@
-╭ CHAT ────────────────────────────────────────────────────────────────────────╮
+╭ CHAT ───────────────────────────────────────────────────────────── Dashboard ╮
 │ ● claude-1 → codex-1  Is the parser safe with half a line?             18:01 │
 │   ↳ codex-1  Yes, I ran it with TOKEN=••• and half a line              18:02 │
 │ ● claude-1 → codex-1  And after a restart?                             18:01 │

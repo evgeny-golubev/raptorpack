@@ -182,6 +182,25 @@ func TestChatBox(t *testing.T) {
 	hasnt(t, s.Talk.Chat[0].Text, "a1")
 }
 
+func TestChatDashboardLabel(t *testing.T) {
+	var single [][]threads.Post
+	for i := range int64(20) {
+		single = append(single, []threads.Post{chatSay(i+1, chatAgent("claude-1"), fmt.Sprint("note ", i+1))})
+	}
+	for _, s := range []Snapshot{chatHeld(), chatOf(single...)} {
+		for _, cols := range []int{80, 40, 30} {
+			for _, folded := range []bool{false, true} {
+				v := view{cols: cols, now: testNow, Pane: Pane{Rows: 24, Folded: map[string]bool{"Chat": folded}}}
+				rows := chatBox(&s, v)
+				equal(t, fmt.Sprintf("label at %d columns, folded %v", cols, folded), clicked(rows, DashboardPrefix), "Dashboard")
+				equal(t, "the rest of the top line folds", rows[0][0].ID, ui.FoldPrefix+"Chat")
+			}
+		}
+	}
+	s := chatOf(single...)
+	has(t, ui.Plain(chatBox(&s, view{cols: 60, now: testNow, Pane: Pane{Rows: 24}})), " +14 earlier · Dashboard ╮")
+}
+
 // The test of the whole tab with hostile text and numbers has no conversation.
 func TestChatWithHostileText(t *testing.T) {
 	const hostile = " \x1b]0;pwn\a\x1b[31m\x1b[2J\x00\x07\r\n\t\x9b1m\u202e\xff日本語日本語日本語日本語 \U0001F468\u200d\U0001F469\u200d\U0001F467"

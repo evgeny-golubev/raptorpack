@@ -561,6 +561,31 @@ func TestClickOnAMessage(t *testing.T) {
 	has(t, s.pane, "The daemon says: post 7 isn't in this tab")
 }
 
+func TestDashboardFromChat(t *testing.T) {
+	const opens = `dashboard_open {"for":"sidecar-1"}`
+	s := newTalking(t)
+	s.tab.block = "sidecar-1"
+	clickID(t, s.pane, session.DashboardPrefix)
+	s.called(opens)
+	clickID(t, s.pane, "post:8")
+	s.called(`view_open {"post":8}`)
+
+	keys(s.pane, "n", "n")
+	if s.tab.state.Focus != "Chat" {
+		t.Fatalf("%s is highlighted", s.tab.state.Focus)
+	}
+	keys(s.pane, "enter")
+	s.called(opens)
+	has(t, s.pane, "May I drop it?") // still open
+
+	clickID(t, s.pane, "fold:Chat")
+	s.called(`session_fold {"box":"Chat","folded":true}`)
+	keys(s.pane, "enter")
+	s.called(opens)
+	keys(s.pane, "n", "enter")
+	s.called(`session_fold {"box":"Main","folded":true}`)
+}
+
 func TestAnswerAHeldRequest(t *testing.T) {
 	s := newTalking(t)
 	clickID(t, s.pane, "held:42")
@@ -730,7 +755,9 @@ func newRealSidecar(t *testing.T) *realSidecar {
 	r.shell, err = wire.Dial(t.Context(), p.Socket(), wire.Hello{Version: "1", Role: "cli", Block: asked})
 	must(t, err)
 	t.Cleanup(r.shell.Close)
-	r.driver = driveAt(t, Options{Socket: p.Socket(), Version: "1", Block: sidecar}, newSessionTab(), wire.EventFolds)
+	tab := newSessionTab()
+	tab.block = sidecar
+	r.driver = driveAt(t, Options{Socket: p.Socket(), Version: "1", Block: sidecar}, tab, wire.EventFolds)
 	r.update(tea.WindowSizeMsg{Width: 100, Height: 60})
 	return r
 }
@@ -826,6 +853,18 @@ func TestUserAnswersThroughTheDaemon(t *testing.T) {
 	err = shell.Call(t.Context(), wire.MethodTalkAnswer, wire.TalkReply{Request: third, Text: "late"}, nil)
 	if failed, ok := errors.AsType[*wire.Error](err); !ok || !strings.Contains(failed.Message, "already cancelled") {
 		t.Errorf("an answer after that gives %v", err)
+	}
+}
+
+func TestSidecarOpensTheDashboard(t *testing.T) {
+	d := newRealSidecar(t)
+	testenv.Eventually(t, "the agent's name", func() bool {
+		return d.shell.Call(t.Context(), wire.MethodTalkAsk, wire.TalkAsk{Agents: "claude-1", Text: "ready?"}, nil) == nil
+	})
+	d.until("ready?")
+	d.click(session.DashboardPrefix)
+	if d.panes()["Agent Dashboard"] == "" {
+		t.Errorf("no Dashboard in %v, the pane says %q", d.panes(), d.p.notice)
 	}
 }
 

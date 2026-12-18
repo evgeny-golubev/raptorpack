@@ -1,4 +1,4 @@
-╭ CHAT ────────────────────────────────────────────────────────────────────────╮
+╭ CHAT ───────────────────────────────────────────────────────────── Dashboard ╮
 │ ✗ no database: a long reason a long reason a long reason a long reason a     │
 │   long reason a long reason a long reason a long reason a long reason a lo … │
 │ ● claude-1 → codex-1  Is the parser safe with half a line?             18:01 │

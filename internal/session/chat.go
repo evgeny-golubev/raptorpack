@@ -12,8 +12,11 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
-// PostPrefix is a click ID with the number of a post in CHAT.
-const PostPrefix = "post:"
+// Click IDs in CHAT.
+const (
+	PostPrefix      = "post:"      // with the number of a post
+	DashboardPrefix = "dashboard:" // alone: opens the Dashboard for this tab
+)
 
 // Talk is what the tab shows of its agents' conversation.
 type Talk struct {
@@ -161,9 +164,11 @@ func chatBox(s *Snapshot, v view) []ui.Row {
 	}
 
 	box := v.box("Chat", "CHAT", ui.Ink{Colour: ui.Teal})
-	if earlier := s.Talk.Earlier + before; earlier > 0 {
-		box.Right = dim(fmt.Sprintf("+%d earlier", earlier))
+	var earlier ui.Row
+	if n := s.Talk.Earlier + before; n > 0 {
+		earlier = dim(fmt.Sprintf("+%d earlier", n))
 	}
+	box.Right = dots(earlier, coloured("Dashboard", ui.Teal).WithID(DashboardPrefix))
 	return box.Rows(v.cols, func(n int) []ui.Row {
 		var out []ui.Row
 		if s.Talk.Error != "" {

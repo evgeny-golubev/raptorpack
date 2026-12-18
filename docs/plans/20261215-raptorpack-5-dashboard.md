@@ -157,9 +157,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 6
 
-- [ ] `Enter` on the highlighted CHAT box, and a click on `Dashboard` in its top line, open it for this tab; a click on a message still opens the post. In 1.x such a click opened the Dashboard
-- [ ] write tests for the key and both clicks
-- [ ] run `make check` - must pass
+- [x] `Enter` on the highlighted CHAT box, and a click on `Dashboard` in its top line, open it for this tab; a click on a message still opens the post. In 1.x such a click opened the Dashboard
+- [x] write tests for the key and both clicks
+- [x] run `make check` - must pass
 
 ### Task 9: Actions and rex-resume
 

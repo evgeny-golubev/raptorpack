@@ -23,10 +23,13 @@ import (
 // Session draws the sidecar of the tab that the pane is in: Session and the
 // plugins.
 func Session(ctx context.Context, o Options) error {
-	return run(ctx, o, newSessionTab(), wire.EventFolds)
+	tab := newSessionTab()
+	tab.block = o.Block
+	return run(ctx, o, tab, wire.EventFolds)
 }
 
 type sessionTab struct {
+	block  string            // the sidecar's own pane
 	last   *session.Snapshot // nil until the first one
 	state  session.Pane
 	pinned string // the member to show, or "" to follow the focus
@@ -266,10 +269,13 @@ func (t *sessionTab) sessionKey(p *pane, key string) {
 	case "p":
 		t.moveFocus(p, -1)
 	case "enter":
-		if focus := t.state.Focus; focus != "" && slices.ContainsFunc(p.drawn, func(r ui.Row) bool { return boxOf(r) == focus }) {
-			t.fold(p, focus)
-		} else {
+		switch focus := t.state.Focus; {
+		case focus == "" || !slices.ContainsFunc(p.drawn, func(r ui.Row) bool { return boxOf(r) == focus }):
 			t.moveFocus(p, 1)
+		case focus == "Chat":
+			t.openDashboard(p)
+		default:
+			t.fold(p, focus)
 		}
 	default:
 		t.commonKey(p, key)
@@ -292,6 +298,8 @@ func (t *sessionTab) click(p *pane, id string) {
 		t.state.Open[id] = !open
 	case session.AgentPrefix, session.RunPrefix, session.LogPrefix:
 		t.state.Open[id] = !open
+	case session.DashboardPrefix:
+		t.openDashboard(p)
 	case session.PostPrefix:
 		p.call(wire.MethodViewOpen, wire.ViewOpen{Post: number(what)}, nil)
 	case questionPrefix:
@@ -311,6 +319,11 @@ func (t *sessionTab) click(p *pane, id string) {
 	case cancelPrefix:
 		t.cancelHeld(p)
 	}
+}
+
+// openDashboard has the daemon open the Dashboard on this tab.
+func (t *sessionTab) openDashboard(p *pane) {
+	p.call(wire.MethodDashboardOpen, wire.DashboardOpen{For: t.block}, nil)
 }
 
 func number(id string) int64 {

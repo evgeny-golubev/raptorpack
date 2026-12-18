@@ -1,4 +1,4 @@
-╭ CHAT ────────────────────────────────╮
+╭ CHAT ───────────────────── Dashboard ╮
 │ ✗ no database: a long reason a long  │
 │   reason a long reason a long reas … │
 │ ● claude-1 → codex-1  Is the p 18:01 │
