@@ -1,0 +1,281 @@
+package setup
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// releases is where GitHub keeps the release files. Replaced in tests.
+var releases = "https://github.com/evgeny-golubev/raptorpack/releases"
+
+const (
+	maxChecksums = 1 << 20
+	maxArchive   = 256 << 20
+)
+
+// RefreshFlag makes `update` refresh the items, in the new binary.
+const RefreshFlag = "refresh"
+
+type UpdateOptions struct {
+	Check   bool   // only says what's new
+	Yes     bool   // passed on to the new binary
+	Binary  string // the path raptorpack was called by
+	Version string // this one's, without the commit
+}
+
+// release is the latest one's archive for this Mac.
+type release struct {
+	version, archive, sum string
+}
+
+// Update installs the latest release, with Homebrew when it installed this
+// one, and then starts the new binary to refresh the items.
+func Update(ctx context.Context, o UpdateOptions, in io.Reader, out, errOut io.Writer) error {
+	latest, err := latestRelease(ctx)
+	if err != nil {
+		return fmt.Errorf("can't find the latest release: %w", err)
+	}
+	if !versionNumber.MatchString(o.Version) {
+		return fmt.Errorf("this raptorpack is a build of its own, %s, so update leaves it. The latest release is %s", o.Version, latest.version)
+	}
+	if !versionLess(o.Version, latest.version) {
+		say(out, "raptorpack %s is the latest version.\n", o.Version)
+		return nil
+	}
+	if o.Check {
+		say(out, "raptorpack %s is out, and this one is %s. Run `raptorpack update` to install it.\n%s/tag/v%s\n",
+			latest.version, o.Version, releases, latest.version)
+		return nil
+	}
+
+	// Before an upgrade takes the versioned folder away.
+	lasting := LastingPath(o.Binary)
+	if prefix, ok := homebrewPrefix(o.Binary); ok {
+		err = brewUpgrade(ctx, prefix, out, errOut)
+	} else {
+		err = download(ctx, o.Binary, latest)
+	}
+	if err != nil {
+		return err
+	}
+	say(out, "Installed raptorpack %s.\n", latest.version)
+
+	args := []string{"update", "--" + RefreshFlag}
+	if o.Yes {
+		args = append(args, "--yes")
+	}
+	cmd := exec.CommandContext(ctx, lasting, args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("the new raptorpack couldn't refresh the installed items: %w. Run `raptorpack setup`", err)
+	}
+	return nil
+}
+
+func latestRelease(ctx context.Context) (release, error) {
+	sums, err := fetch(ctx, releases+"/latest/download/checksums.txt", maxChecksums)
+	if err != nil {
+		return release{}, err
+	}
+	archive := regexp.MustCompile(`^raptorpack_(\d+\.\d+\.\d+)_` + runtime.GOOS + `_` + runtime.GOARCH + `\.tar\.gz$`)
+	for line := range strings.Lines(string(sums)) {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			continue
+		}
+		if m := archive.FindStringSubmatch(fields[1]); m != nil {
+			return release{version: m[1], archive: fields[1], sum: strings.ToLower(fields[0])}, nil
+		}
+	}
+	return release{}, fmt.Errorf("checksums.txt names no archive for %s %s", runtime.GOOS, runtime.GOARCH)
+}
+
+func fetch(ctx context.Context, url string, limit int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", url, err)
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%s is larger than %d bytes", url, limit)
+	}
+	return data, nil
+}
+
+func brewUpgrade(ctx context.Context, prefix string, out, errOut io.Writer) error {
+	link := filepath.Join(prefix, "bin", "raptorpack")
+	before, _ := filepath.EvalSymlinks(link)
+	cmd := exec.CommandContext(ctx, filepath.Join(prefix, "bin", "brew"), "upgrade", "raptorpack")
+	cmd.Stdout, cmd.Stderr = out, errOut
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("brew upgrade raptorpack: %w", err)
+	}
+	if after, _ := filepath.EvalSymlinks(link); after == before {
+		return errors.New("brew upgrade raptorpack installed no new version. Run `brew update`, then update again")
+	}
+	return nil
+}
+
+// download puts the new binary beside the old one first, so that the rename
+// replaces it in one step.
+func download(ctx context.Context, binary string, r release) error {
+	real, err := filepath.EvalSymlinks(binary)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(real), ".raptorpack-update-*")
+	if err != nil {
+		return fmt.Errorf("nothing was changed, since update can't write in %s: %w", filepath.Dir(real), err)
+	}
+	done := false
+	defer func() {
+		_ = tmp.Close()
+		if !done {
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+
+	url := releases + "/download/v" + r.version + "/" + r.archive
+	data, err := fetch(ctx, url, maxArchive)
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	if hex.EncodeToString(sum[:]) != r.sum {
+		return fmt.Errorf("nothing was changed, since %s doesn't have the checksum in checksums.txt", r.archive)
+	}
+	if err := unpack(data, tmp); err != nil {
+		return fmt.Errorf("nothing was changed: %s: %w", r.archive, err)
+	}
+	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), real); err != nil {
+		return err
+	}
+	done = true
+	return nil
+}
+
+// unpack writes the archive's raptorpack to w.
+func unpack(archive []byte, w io.Writer) error {
+	gz, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		return err
+	}
+	files := tar.NewReader(gz)
+	for {
+		h, err := files.Next()
+		if errors.Is(err, io.EOF) {
+			return errors.New("it has no raptorpack")
+		}
+		if err != nil {
+			return err
+		}
+		if h.Name == "raptorpack" && h.Typeflag == tar.TypeReg {
+			_, err := io.Copy(w, files)
+			return err
+		}
+	}
+}
+
+type RefreshOptions struct {
+	Yes bool
+	// ReplaceDaemon stops a running daemon and starts this binary's, and tells
+	// whether one ran.
+	ReplaceDaemon func() (ran bool, err error)
+}
+
+// Refresh brings the installed items to this binary's files, and replaces the
+// daemon. It asks about edited items, and leaves them with Yes. It never turns
+// on a plugin, since that would undo what the user turned off.
+func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
+	err := refreshItems(env, o, in, out)
+	ran, daemonErr := o.ReplaceDaemon()
+	if daemonErr != nil {
+		daemonErr = fmt.Errorf("the daemon: %w", daemonErr)
+	} else if ran {
+		say(out, "\nReplaced the daemon, and Hub agents keep running. Open sidecars, Dashboards and settings say that the daemon has another version: close them and open them again.\n")
+	}
+	return errors.Join(err, daemonErr)
+}
+
+func refreshItems(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
+	lock, err := takeLock(env.Paths)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	env.Version = versionOnce(env.Version)
+	items, err := Items(env)
+	if err != nil {
+		return err
+	}
+	var chosen []Item
+	for _, it := range items {
+		if state, _ := it.State(); it.plugin == "" && it.recorded() && (state == Outdated || state == Edited) {
+			chosen = append(chosen, it)
+		}
+	}
+	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes}
+	jobs, _, err := d.review(withSwitch(chosen))
+	if err != nil {
+		return err
+	}
+	if len(jobs) == 0 {
+		d.say("\nThe installed items need no change.\n")
+		return nil
+	}
+	if err := check(jobs); err != nil {
+		return fmt.Errorf("nothing was changed. %w", err)
+	}
+	written := map[string][]byte{}
+	for i, j := range jobs {
+		if err := j.apply(written); err != nil {
+			d.installed(jobs[:i])
+			return fmt.Errorf("%s: %w. Correct that, then run `raptorpack setup`", j.item.Title, err)
+		}
+	}
+	d.installed(jobs)
+	return nil
+}
+
+func say(out io.Writer, format string, args ...any) {
+	dialog{out: out}.say(format, args...)
+}

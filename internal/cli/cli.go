@@ -37,6 +37,7 @@ func commands() []command {
 		{"sidecar", "Open or close the tab's sidecar: sidecar toggle, sidecar auto-show on|off", runSidecar},
 		{"status", "Show the daemon, Rex and the agents, --json for scripts", runStatus},
 		{"uninstall", "Remove what setup installed, --purge also the settings and the state", runUninstall},
+		{"update", "Install the latest release and refresh what setup installed, --check only says what's new", runUpdate},
 		{"version", "Show the version", runVersion},
 		{"wait", "Wait for the answers to requests: wait 42, wait t7", runWait},
 		{"who", "List the tab's agents and say which one you are", runWho},

@@ -117,12 +117,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3
 
-- [ ] installed with Homebrew: runs `brew upgrade raptorpack`; else downloads the latest GitHub release into the binary's own folder, checks its checksum and renames it into place
-- [ ] then it starts the new binary, which refreshes outdated items with its own files, asks about edited ones, says when Codex hooks need trust again, and replaces the daemon if one ran; Hub agents keep running. It never chooses plugin items, such as `plugin-changes`, which turn a setting on
-- [ ] one helper gives every item the binary's lasting path: under Homebrew the link in its `bin`, not the versioned folder
-- [ ] `update --check` only says what's new
-- [ ] write tests against a local HTTP server with two binaries that hold different files: newer, same, wrong checksum, no write access, a broken download, no daemon, and Homebrew with a stub `brew` and two version folders
-- [ ] run `make check` - must pass
+- [x] installed with Homebrew: runs `brew upgrade raptorpack`; else downloads the latest GitHub release into the binary's own folder, checks its checksum and renames it into place
+- [x] then it starts the new binary, which refreshes outdated items with its own files, asks about edited ones, says when Codex hooks need trust again, and replaces the daemon if one ran; Hub agents keep running. It never chooses plugin items, such as `plugin-changes`, which turn a setting on
+- [x] one helper gives every item the binary's lasting path: under Homebrew the link in its `bin`, not the versioned folder
+- [x] `update --check` only says what's new
+- [x] write tests against a local HTTP server with two binaries that hold different files: newer, same, wrong checksum, no write access, a broken download, no daemon, and Homebrew with a stub `brew` and two version folders
+- [x] run `make check` - must pass
 
 ### Task 5: Stubs for the old extensions
 
