@@ -415,6 +415,7 @@ func TestGoogleErrors(t *testing.T) {
 		{"refused access token", googleAnswer(http.StatusUnauthorized, `{"error":{"message":"Invalid Credentials"}}`),
 			"HTTP 401: Invalid Credentials"},
 		{"unreadable answer", googleAnswer(http.StatusOK, "<html>secret page</html>"), "unreadable"},
+		{"empty answer", googleAnswer(http.StatusOK, ""), "unreadable"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a := stubGoogleAPI(t, c.handle)

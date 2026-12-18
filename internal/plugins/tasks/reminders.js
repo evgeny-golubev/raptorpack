@@ -88,8 +88,9 @@ function fetch(predicate) {
   });
   wait(function () { return answered; }, 20);
   if (!answered) throw new Error("Reminders didn't answer within 20 seconds");
+  if (!items || items.isNil()) throw new Error("Reminders gave no answer");
   const out = [];
-  for (let i = 0; items && i < items.count; i++) out.push(items.objectAtIndex(i));
+  for (let i = 0; i < items.count; i++) out.push(items.objectAtIndex(i));
   return out;
 }
 

@@ -249,10 +249,11 @@ func googleCall(ctx context.Context, token, method, path string, query url.Value
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return googleError(resp.StatusCode, data, token)
 	}
-	if out == nil || len(data) == 0 {
+	if out == nil {
 		return nil
 	}
-	if json.Unmarshal(data, out) != nil {
+	// An empty answer would read as an empty page, which drops reports and moves.
+	if len(bytes.TrimSpace(data)) == 0 || json.Unmarshal(data, out) != nil {
 		return errors.New("google tasks: the answer is unreadable")
 	}
 	return nil
