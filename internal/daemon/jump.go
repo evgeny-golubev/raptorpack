@@ -20,13 +20,7 @@ func (h *hubs) handleJump(to *server) {
 		if json.Unmarshal(params, &p) != nil || p.Block == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a pane is needed"}
 		}
-		switch err := h.jump(ctx, p.Block); {
-		case errors.Is(err, errNoRex):
-			return nil, &wire.Error{Code: wire.CodeNoAgent, Message: err.Error()}
-		case err != nil:
-			return nil, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
-		}
-		return nil, nil
+		return nil, rexFailure(h.jump(ctx, p.Block))
 	})
 }
 

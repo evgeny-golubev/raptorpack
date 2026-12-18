@@ -32,6 +32,17 @@ import (
 
 var errNoRex = errors.New("the daemon isn't connected to Rex")
 
+// rexFailure is the answer to a call that needs Rex, or nil when it worked.
+func rexFailure(err error) *wire.Error {
+	switch {
+	case errors.Is(err, errNoRex):
+		return &wire.Error{Code: wire.CodeNoAgent, Message: err.Error()}
+	case err != nil:
+		return &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
+	}
+	return nil
+}
+
 const (
 	viewLabel     = "View: "
 	diffLabel     = "Diff: "
@@ -92,13 +103,7 @@ func (f *floats) handle(to *server, home string) {
 			}
 			opened := p
 			opened.pane, opened.session, opened.folder = over.Block, over.Session, home
-			switch err := f.open(opened); {
-			case errors.Is(err, errNoRex):
-				return nil, &wire.Error{Code: wire.CodeNoAgent, Message: err.Error()}
-			case err != nil:
-				return nil, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
-			}
-			return nil, nil
+			return nil, rexFailure(f.open(opened))
 		})
 	}
 }
@@ -182,14 +187,8 @@ func (f *floats) find(p float) (pane, session string, shown rex.View, err error)
 // paneIn gives the pane's tab and the kind of its layer, which is empty when the
 // session doesn't have the pane.
 func paneIn(v rex.View, block string) (tab rex.Window, layer string) {
-	for _, w := range v.Windows {
-		for _, l := range w.Layers {
-			if slices.ContainsFunc(l.Blocks, func(b rex.Block) bool { return b.BlockID == block }) {
-				return w, l.Kind
-			}
-		}
-	}
-	return rex.Window{}, ""
+	at := paneAt([]rex.View{v}, block)
+	return at.tab, at.layer.Kind
 }
 
 func inFront(v rex.View, tab rex.Window) bool {

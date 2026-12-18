@@ -494,8 +494,8 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 
 // helperPane tells the panes that never count as an agent's, whatever runs there.
 func helperPane(label string) bool {
-	return label == "Crabs" || label == "Agent Dashboard" || slices.ContainsFunc(
-		[]string{"Sidecar: ", "Diff: ", "View: "}, func(prefix string) bool { return strings.HasPrefix(label, prefix) })
+	return label == "Crabs" || label == dashboardLabel || slices.ContainsFunc(
+		[]string{sidecarLabel, diffLabel, viewLabel}, func(prefix string) bool { return strings.HasPrefix(label, prefix) })
 }
 
 // start reads something without holding up the pane, unless the last reading of it

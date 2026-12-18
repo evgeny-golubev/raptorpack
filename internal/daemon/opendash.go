@@ -38,13 +38,7 @@ func (d *dashOpener) handle(to *server) {
 		if json.Unmarshal(params, &p) != nil || p.Block == "" && p.For == "" || !slices.Contains(places, p.Place) {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a pane is needed, and the place is float or tab"}
 		}
-		switch err := d.open(ctx, p); {
-		case errors.Is(err, errNoRex):
-			return nil, &wire.Error{Code: wire.CodeNoAgent, Message: err.Error()}
-		case err != nil:
-			return nil, &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
-		}
-		return nil, nil
+		return nil, rexFailure(d.open(ctx, p))
 	})
 }
 
