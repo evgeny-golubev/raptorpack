@@ -19,7 +19,7 @@
 
 - Both tabs share all code, as in 1.x. The differences are steps, priority and lists.
 - Reminders keeps its JavaScript for EventKit: a Go version would need cgo and lose the static binary.
-- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+- **Base commit:** `9a843fee9a256e6295b2fbf078f72c1f158e0aab`. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
 ## Testing
 
