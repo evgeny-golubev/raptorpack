@@ -333,7 +333,7 @@ func TestImportBroken(t *testing.T) {
 		t.Errorf("went on after the failure:\n%s", out)
 	}
 	h.wantSettings(true, "changes")
-	if !leafNever(h.UI()) {
+	if never, _ := leafNever(h.UI()); !never {
 		t.Error("leaf_never wasn't copied before the failure")
 	}
 
@@ -403,12 +403,12 @@ func TestImportNull(t *testing.T) {
 		}
 	}
 	h.wantSettings(true, "changes")
-	if leafNever(h.UI()) {
+	if never, _ := leafNever(h.UI()); never {
 		t.Error("leaf_ask null became leaf_never")
 	}
 }
 
-// A ui.json that can't be read isn't replaced.
+// A ui.json that can't be read leaves its part out, and isn't replaced.
 func TestImportUnreadableUI(t *testing.T) {
 	h := newV1Home(t)
 	h.put(filepath.Join(h.sidecar, "settings.json"), `{"leaf_ask": false}`)
@@ -418,8 +418,9 @@ func TestImportUnreadableUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(h.UI(), 0o644) })
-	_, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWantErr(t, err, h.UI()+": permission denied")
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Left out:\n  - never offering to install leaf, since open "+h.UI()+": permission denied\n",
+		"Copied from 1.x:\n  - the tabs Changes, to ")
 	if info, err := os.Lstat(h.UI()); err != nil || info.Mode().Perm() != 0 {
 		t.Fatalf("ui.json was replaced: %v, %v", info, err)
 	}
@@ -533,7 +534,7 @@ func TestImportDaemon(t *testing.T) {
 		return func() { out.WriteString("<unlock>") }, true, nil
 	}
 	o.StartDaemon = func() error {
-		if !leafNever(h.UI()) {
+		if never, _ := leafNever(h.UI()); !never {
 			t.Error("started the daemon before the import")
 		}
 		return errors.New("no binary")

@@ -312,11 +312,16 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 		})
 	}
 
-	if ask, ok := v1Field[bool](settings, "leaf_ask"); ok && !ask && !leafNever(p.UI()) {
-		v1.parts = append(v1.parts, importPart{
-			what: "never offering to install leaf, to " + p.UI(),
-			copy: func(*importRun) error { return setLeafNever(p.UI()) },
-		})
+	if ask, ok := v1Field[bool](settings, "leaf_ask"); ok && !ask {
+		switch never, err := leafNever(p.UI()); {
+		case err != nil:
+			v1.skip("never offering to install leaf, since %v", err)
+		case !never:
+			v1.parts = append(v1.parts, importPart{
+				what: "never offering to install leaf, to " + p.UI(),
+				copy: func(*importRun) error { return setLeafNever(p.UI()) },
+			})
+		}
 	}
 }
 
@@ -464,10 +469,10 @@ func readUI(path string) (map[string]json.RawMessage, error) {
 
 // leafNever counts only true as set, since the daemon writes false when nobody
 // chose anything.
-func leafNever(path string) bool {
-	fields, _ := readUI(path)
+func leafNever(path string) (bool, error) {
+	fields, err := readUI(path)
 	never, _ := v1Field[bool](fields, "leaf_never")
-	return never
+	return never, err
 }
 
 func setLeafNever(path string) error {
@@ -475,11 +480,8 @@ func setLeafNever(path string) error {
 		return err
 	}
 	fields, err := readUI(path)
-	if err != nil {
+	if never, _ := v1Field[bool](fields, "leaf_never"); err != nil || never {
 		return err
-	}
-	if never, _ := v1Field[bool](fields, "leaf_never"); never {
-		return nil
 	}
 	fields["leaf_never"] = json.RawMessage("true")
 	return writeJSON(path, fields)
