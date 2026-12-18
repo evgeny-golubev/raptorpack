@@ -58,9 +58,10 @@ It is the path that `setup` was called by, with links kept, so Homebrew's stays
 right after an update. The palette has Toggle Sidecar, Sidecar Auto-Show, Settings,
 Install leaf, Doctor, and Hub Run Agent, Hub Send Message, Hub Show Agent, Hub Stop
 Agent, Hub Dock Agent and Hub Float Agent. Hub Run Agent passes its session and pane as
-`--session` and `--parent`, and Hub Show Agent its session when it has no run. The
-others that need a run take its ID, and without one pick one of the session's open
-runs with `rex.ui.pick`.
+`--session` and `--parent` when it's given neither, and Hub Show Agent its session
+when it has no run. The others that need a run take its ID, and without one pick one
+of the session's open runs with `rex.ui.pick`. Hub Run Agent refuses a `timeout` of
+0 or less, and `rex do hub_read` a `lines` of 0 or less.
 
 Every load of Rex's config runs `raptorpack daemon` with `rex.exec.start`,
 detached. When a daemon runs already, the new one exits 0. When the binary can't
@@ -260,7 +261,9 @@ Of several blocked records, or several in error, the root record comes first.
 `auth`. A state that we don't know counts as idle, as Rex's docs ask. Without a
 blocked, failed or root record the pane's state is unknown, and the agent's own
 files decide; unknown never counts as idle. A question to the user that only the
-files tell makes the pane blocked whatever Rex says, where the files are read.
+files tell makes the pane blocked whatever Rex says. This holds where the files are
+read: `who`, `status` with `own_states`, waits, `hub status`, and the Hub runs in
+AGENTS.
 
 **Finding agents.** Only the file name in `argv0` counts, in any case: `claude`,
 `codex`, `agy`, `pi`, `opencode` or `.opencode`, `cursor-agent` or `agent`. The
@@ -428,9 +431,10 @@ look at first, as it does when the connection was lost during a change.
 | Where the panes of those runs are | Every 2 s, since moving a float sends no event |
 | The tabs of each session that has an agent, for opening and closing sidecars | Every 2 s, and after each change in Rex except a pane's title |
 | Whether a Hub run has ended | At the start, after each change of the runs or of Rex, and every 2 s while a run is open or ended in the last minute |
+| The own files of the agents that a wait waits for, for a question to the user | Every 2 s while the wait goes on, as no event comes from them |
 
-All but the last two are only read while the pane's tab is shown. The active tab of
-every Rex session counts as shown, also of one that you don't look at.
+All but the last three are only read while the pane's tab is shown. The active tab
+of every Rex session counts as shown, also of one that you don't look at.
 
 **Limits of what it reads:**
 
@@ -614,7 +618,9 @@ A conversation is a thread, and a question inside it is tracked.
 
 - `wait 42 43` or `wait t7`, like `ask --wait`, returns when every asked agent has
   answered, and early when one is blocked, held or closed, or when a request ends
-  without an answer during the wait. It prints each one's state and the answers.
+  without an answer during the wait. Rex tells that an agent is blocked, or its own
+  files do, which the wait reads every 2 seconds. It prints each one's state and the
+  answers.
   `--wait` sets a limit in seconds. It exits 0 when all have answered, 3 when it
   ended early and 4 when the time is up, and the requests stay open. A wait for a
   thread is for its last ask, or the caller's own last one there, and for all its
@@ -669,7 +675,9 @@ hop more than that request, and one by an unknown caller one more than the highe
 of its tab), 30 new requests a minute and 20 open ones per agent, and per tab for
 the user and unknown callers, 30 wake-ups an hour per agent, 200,000 bytes per post.
 Over the wake-up limit nothing is lost: the request waits. A thread is deleted when
-it has had no open request and no change for 30 days.
+it has had no open request and no change for 30 days. A tab that ended is deleted
+30 days later, but not while a thread of it is kept, or while a Hub run or a thread
+of another tab still names it or its agents.
 
 Text from another agent is framed as such, in hooks and in what `read`, `wait` and
 `hub read` print: a request to act on, not from the user, and never the user's
@@ -678,8 +686,8 @@ two lines with a random marker. `--json` is the exception, for a program: `read`
 and `wait` give the posts as they are, with the writer in `from.author` (`agent`,
 `user`, `unknown` or `raptorpack`) and `from.name`, and `hub read` gives the agent's
 `output` as it is. `hub status` prints a line that what follows can be other agents'
-words when it shows a task or an agent's message, and with `--json` gives them as
-they are.
+words when it shows a task or an agent's message. The other `hub` commands print
+one before a blocked agent's message. With `--json` they give them as they are.
 
 ## Delivery
 
@@ -716,10 +724,12 @@ types it only while Rex is connected, into a pane that is
   in the last 10 seconds
 
 Rex is asked again right before the paste and before Enter. The two steps are saved
-one after the other, with Enter 0.5 seconds after the paste. A request that was
-cancelled in between still gets its Enter, since its line is in the pane. Not
-covered: a draft that the user left in an unfocused pane goes out with the line,
-and when Rex's answer to the paste is lost, the line can be pasted twice.
+one after the other, with Enter 0.5 seconds after the paste. A request that ended
+in between, such as a cancelled one, still gets its Enter, since its line is in the
+pane. So does one that ended just before its paste was saved, and a line typed
+again into a new process of the agent. Not covered: a draft that the user left in an
+unfocused pane goes out with the line, and when Rex's answer to the paste is lost,
+the line can be pasted twice.
 
 | Agent | Busy | Idle |
 | --- | --- | --- |
@@ -835,7 +845,10 @@ fails with exit code 127.
   `--no-daemon`.
 - A Codex task always comes after `--`. A oneshot's task that is one lower-case
   word, such as `review` or `status`, gets a space in front, so that Codex or Cursor
-  don't take it for one of their own commands.
+  don't take it for one of their own commands. On 2026-12-17 with codex-cli 0.178.0,
+  a oneshot task of one word went in after `--`.
+- `--args` is split on spaces and takes no quotes. It refuses `--` too, since the
+  agent would take the options after it for words of the task.
 - A **partner** also comes back after a restart of Rex, see below.
 
 **The end.** `hub-exec` writes `<status> <exit code> <seconds since 1970>` to
@@ -847,17 +860,21 @@ so an end at once isn't missed. A run without a record whose pane is gone is
 and `user` for a pane that was closed. A partner closed in the last 10 seconds
 before Rex Server ended still comes back, as if Rex had ended it. A run that ends
 by itself marks its opener's tab unread. `hub stop` closes the pane, and when that
-had the focus, goes back. Runs and their files are deleted 7 days after their end,
-and by `uninstall --purge`.
+had the focus, goes back. `hub-exec` passes a signal that stops the run to its whole
+process group, SIGTERM when the time is up, and sends SIGKILL 2 seconds later. When
+something there ignored the signal, `hub-exec` waits for that SIGKILL, which ends it
+too. Runs and their files are deleted 7 days after their end, and by
+`uninstall --purge`. A partner that never came back after a restart of Rex keeps
+its name until its run is deleted.
 
 **What a run says,** in `hub status --json` and the other commands' `--json`:
 `status`; `stopped_by`; `exit_code`; `error`, why it couldn't be opened;
 `layer_state`, which is `minimized`, `normal`, `docked` or `closed`, or missing while
 Rex can't tell; `dock_side` and `dock_ratio`; `chat_name`; `result_file`, the whole
-answer of a oneshot that ended; and while the pane is open, `agent_state` with
-`kind` and `msg`, from Rex or else from the agent's own files. A question to the
-user that only its files tell gives `blocked` too. `hub status` lists the session's
-runs of the last 7 days.
+answer of a oneshot that ended, only when it saved one; and while the pane is open,
+`agent_state` with `kind` and `msg`, from Rex or else from the agent's own files. A
+question to the user that only its files tell gives `blocked` too. `hub status`
+lists the session's runs of the last 7 days.
 
 - `hub read` gives a oneshot's answer once it ended, its last 32,000 bytes after a
   `…(truncated)…` line, or else its errors. Otherwise it gives the last 120 lines of
@@ -873,6 +890,8 @@ runs of the last 7 days.
   when the agent isn't in front in its pane, when Rex or its files say that it asks
   the user something, when neither knows its state, as just after its start, and
   while a request's line is typed there.
+- A Hub call waits for the one before it in the daemon. One whose client left
+  meanwhile does nothing, as the client may have told its user to try again.
 - `hub toggle` shows a minimized float with the focus, minimizes a shown one, and
   gives a docked one the focus. Without an ID it takes the session's newest open run.
 - `hub dock` moves the float into a split on the right, left, top or bottom of the
@@ -885,11 +904,15 @@ runs of the last 7 days.
 back, the daemon opens the same run again: same ID, name and folder, minimized or
 docked where it was. The agent resumes its session with the run's `args`, Codex
 with `--no-daemon`, and doesn't get its task again. The command is saved while the
-partner runs, once its session has a message. Without one the agent starts again
-with its task and how to talk, as in 1.x, but the task isn't posted again. Either
-way its first request stays `delivered`, and it can still answer it. A partner that
-`hub stop` ended, that the user closed more than 10 seconds before Rex ended, or
-that ended by itself doesn't come back, and neither do the other modes.
+partner runs, once its session has a message. While the agent's files can't tell its
+session for a time, as Cursor's when another pane may have the chat, the saved
+command stays. On 2026-12-17 with codex-cli 0.178.0, a Codex partner came back as
+`codex resume --no-daemon <id>` with its session. Without a saved command the agent
+starts again with its task and how to talk, as in 1.x, but the task isn't posted
+again. Either way its first request stays `delivered`, and it can still answer it.
+A partner that `hub stop` ended, that the user closed more than 10 seconds before
+Rex ended, or that ended by itself doesn't come back, and neither do the other
+modes.
 A daemon restart alone opens nothing. A partner is claimed before its pane opens, so
 that it never runs twice: when the opening fails or the daemon ends meanwhile,
 `error` says to look for its float, and it comes back only after the next restart.
