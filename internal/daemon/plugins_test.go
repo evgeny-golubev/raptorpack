@@ -684,13 +684,13 @@ func TestPluginCallWithoutSidecar(t *testing.T) {
 	}
 	callFails(t, shared, echoCall("fail", nil), "no such list")
 	actionLimit = 200 * time.Millisecond
-	callFails(t, shared, echoCall("slow", nil), `the plugin "echo" didn't answer within 200ms`)
+	callFails(t, shared, echoCall("slow", nil), `the plugin "echo" didn't answer within 200ms. `+plugin.MayBeDone)
 	actionLimit = wire.ActionLimit
 	if callPID(t, shared) != first {
 		t.Error("a slow answer ended the process")
 	}
 
-	callFails(t, shared, echoCall("crash", nil), "it broke")
+	callFails(t, shared, echoCall("crash", nil), "it broke. "+plugin.MayBeDone)
 	pluginGone(t, first)
 	second := callPID(t, shared)
 	if second == first {
@@ -721,7 +721,7 @@ func TestPluginCallTurnedOff(t *testing.T) {
 	})
 	shared.enable(nil)
 	pluginGone(t, pid)
-	if err := result(t, "the slow call", answer); fmt.Sprint(err) != "the plugin has ended" {
+	if err := result(t, "the slow call", answer); fmt.Sprint(err) != "the plugin has ended. "+plugin.MayBeDone {
 		t.Errorf("the slow call: %v", err)
 	}
 	callFails(t, shared, echoCall("pid", nil), `the plugin "echo" is off, so its actions can't be called`)
@@ -744,13 +744,37 @@ func TestPluginCallWithSidecar(t *testing.T) {
 	if d.plugins.hasOwn("echo") {
 		t.Error("a process of its own beside the sidecar's")
 	}
-	callFails(t, d.plugins, echoCall("crash", nil), "it broke")
+	callFails(t, d.plugins, echoCall("crash", nil), "it broke. "+plugin.MayBeDone)
 	d.until("the error", func() bool { return len(d.tabs) == 1 && d.tabs[0].Error == "it broke" })
 
 	d.stop()
 	pluginGone(t, sidecar)
 	if own := callPID(t, d.plugins); own == sidecar || !d.plugins.hasOwn("echo") {
 		t.Error("not answered by a process of its own once the sidecar has closed")
+	}
+}
+
+// TestPluginCallSidecarCloses closes the sidecar during a call that its process took.
+func TestPluginCallSidecarCloses(t *testing.T) {
+	d := newPluginTrial(t)
+	pluginCalls(t, d.plugins)
+	d.tab(true, "a", pluginAgent("a", 1))
+	d.open()
+	d.side.show(wire.PluginShow{Plugin: "echo", Cols: 40, Rows: 50})
+	sidecar := d.pid("echo")
+	answer := make(chan error, 1)
+	go func() {
+		_, err := d.plugins.call(context.Background(), echoCall("slow", nil))
+		answer <- err
+	}()
+	d.gets("echo", `{"type":"call","id":"1","action":"slow"}`)
+	d.stop()
+	pluginGone(t, sidecar)
+	if err := result(t, "the slow call", answer); fmt.Sprint(err) != "the plugin has ended. "+plugin.MayBeDone {
+		t.Errorf("the slow call: %v", err)
+	}
+	if d.plugins.hasOwn("echo") {
+		t.Error("the call was tried again in a process of its own")
 	}
 }
 

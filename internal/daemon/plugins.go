@@ -85,7 +85,7 @@ func (p *plugins) call(ctx context.Context, c wire.PluginCall) (json.RawMessage,
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeoutCause(ctx, actionLimit, fmt.Errorf("the plugin %q didn't answer within %v", c.Plugin, actionLimit))
+	ctx, cancel := context.WithTimeoutCause(ctx, actionLimit, fmt.Errorf("the plugin %q didn't answer within %v. %s", c.Plugin, actionLimit, plugin.MayBeDone))
 	defer cancel()
 	hosts, err := p.sidecarHosts(c.Plugin)
 	if err != nil {

@@ -33,6 +33,9 @@ const (
 	messageCost = 100_000 // bytes that each message counts for on top, as short ones take time too
 )
 
+// MayBeDone ends the error of a call that didn't get its answer.
+const MayBeDone = "The action may have been done all the same"
+
 var (
 	errUnread = errors.New("it doesn't read its messages")
 	errFlood  = errors.New("it writes too much")
@@ -125,7 +128,7 @@ func (h *Host) sendLocked(m Message) bool {
 
 // Call asks for an action and waits for its result, until ctx ends with its cause.
 // It fails with ErrNotTaken when Send would return false, and with the reason when
-// the process ends before it answers.
+// the process ends before it answers, which says that the action may have been done.
 func (h *Host) Call(ctx context.Context, action string, args map[string]string) (json.RawMessage, error) {
 	h.mu.Lock()
 	h.called++
@@ -169,7 +172,8 @@ func (h *Host) failCalls(why string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for id, waiting := range h.calls {
-		waiting <- Result{ID: id, Error: why}
+		// The caller mustn't try again: an agent would add a task twice.
+		waiting <- Result{ID: id, Error: why + ". " + MayBeDone}
 		delete(h.calls, id)
 	}
 }

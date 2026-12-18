@@ -438,7 +438,7 @@ func TestHostCall(t *testing.T) {
 	if _, err := r.Call(slow, "nothing", nil); fmt.Sprint(err) != "too slow" {
 		t.Errorf("no answer: %v", err)
 	}
-	if _, err := r.Call(ctx, "crash", nil); fmt.Sprint(err) != "it broke" {
+	if _, err := r.Call(ctx, "crash", nil); fmt.Sprint(err) != "it broke. "+MayBeDone {
 		t.Errorf("a crash: %v", err)
 	}
 	r.expectCrash(crash{"it broke", false})
@@ -477,7 +477,7 @@ func TestHostCallEnds(t *testing.T) {
 		return len(r.calls) == 1
 	})
 	r.stop()
-	if err := wait(t, "the answer", answer); fmt.Sprint(err) != errEnded.Error() {
+	if err := wait(t, "the answer", answer); fmt.Sprint(err) != errEnded.Error()+". "+MayBeDone {
 		t.Errorf("got %v", err)
 	}
 }

@@ -626,10 +626,10 @@ plugin or action, or a wrong `key=value`, exits 2. It starts the daemon when nee
   when the plugin is turned off, and with the daemon. It isn't started again after a
   crash; the next call starts a new one.
 - The daemon waits 20 seconds for the `result`, and drops one that comes later. When
-  the process ends during a call, the call fails with why. Nothing is tried again, so
-  the action may have been done all the same. The command gives the daemon 25
-  seconds, with its start, and when the connection is lost it says that the action
-  may have been done.
+  the process ends during a call, also as its sidecar closes, the call fails with why.
+  Nothing is tried again, so both errors say that the action may have been done all
+  the same. The command gives the daemon 25 seconds, with its start, and when the
+  connection is lost it says that the action may have been done.
 
 ## Tasks and Reminders
 

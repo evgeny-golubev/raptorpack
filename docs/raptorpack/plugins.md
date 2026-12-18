@@ -507,9 +507,9 @@ one.
 **Time.** The daemon waits 20 seconds for the `result`. Then the call fails, and a
 `result` that comes later is dropped. When the process ends before it answers, the
 call fails with the reason that the tab would show. In both cases it isn't tried
-again, and the action may have been done all the same. Calls can overlap, each with
-its own `id`. A plugin has to take each message within 10 seconds, so do a slow
-action in another thread, and send its `result` from there.
+again, and the error ends with "The action may have been done all the same". Calls
+can overlap, each with its own `id`. A plugin has to take each message within 10
+seconds, so do a slow action in another thread, and send its `result` from there.
 
 ## A complete plugin
 

@@ -161,7 +161,7 @@ func runPluginCall(args []string, stdout, stderr io.Writer, usage func()) int {
 	}
 	err = readable(err)
 	if daemonAway(err) && !errors.Is(err, wire.ErrNotRunning) {
-		err = fmt.Errorf("%w. The action may have been done all the same", err)
+		err = fmt.Errorf("%w. %s", err, plugin.MayBeDone)
 	}
 	return exitCode("plugin", err, stderr)
 }
