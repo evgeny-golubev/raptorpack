@@ -78,7 +78,7 @@ func (r *dailyReview) lateKey(t *tab, m *dayModel, s screen, it *item, k string)
 	if run.confirm {
 		run.confirm = false
 		if k == "y" {
-			t.complete(m, it, true)
+			t.complete(m, it, true, false)
 		}
 		return true
 	}
@@ -205,7 +205,7 @@ func settleReport(t *tab, m *dayModel, s screen, k string) bool {
 	case note != t.shownNote:
 		t.notice = "The agent's report changed: read it again."
 	case confirm:
-		t.complete(m, x, false)
+		t.complete(m, x, false, true)
 	}
 	return true
 }

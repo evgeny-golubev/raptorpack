@@ -116,8 +116,8 @@ func (t *tab) titleChange(rating, name string, estimate int) change {
 
 // complete marks a task done with its open steps, as not every provider
 // does it. A dropped task gets dropNote in its notes, so it doesn't count as
-// done.
-func (t *tab) complete(m *dayModel, it *item, drop bool) {
+// done. Settled is for a report that y took out already.
+func (t *tab) complete(m *dayModel, it *item, drop, settled bool) {
 	c := change{Status: new(statusCompleted)}
 	if drop {
 		notes := dropNote
@@ -126,7 +126,11 @@ func (t *tab) complete(m *dayModel, it *item, drop bool) {
 		}
 		c.Notes = &notes
 	}
-	t.sync.Update(it.listID, it.task.ID, c)
+	if settled {
+		t.sync.UpdateSettled(it.listID, it.task.ID, c)
+	} else {
+		t.sync.Update(it.listID, it.task.ID, c)
+	}
 	for _, step := range m.steps[it.task.ID] {
 		t.sync.Update(step.listID, step.task.ID, change{Status: new(statusCompleted)})
 	}

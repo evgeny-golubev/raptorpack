@@ -700,8 +700,9 @@ and the keys are in [tasks.md](tasks.md).
   can't both complete a recurring reminder, which would complete two occurrences.
   A failed completion doesn't put the report back, as it may have been done all
   the same: the failure shows as a notice, and the task stays open to mark by
-  hand. Marking a task done by hand drops its report once that is sent, but not a
-  report that came since. A report of a task that is no longer open goes at the
+  hand. The completion after `y` drops no report, so a new one that came since stays.
+  Marking a task done by hand drops the report it had then, once that is sent, but
+  not a report that came since. A report of a task that is no longer open goes at the
   next fetch. Attention shows only top-level tasks, so
   `report_done` refuses a step, and the badge's `!` counts only the reports of open
   top-level tasks of the last fetch. A warning hidden with `z` still counts.

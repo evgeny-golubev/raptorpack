@@ -316,7 +316,7 @@ func (t *tab) taskKey(m *dayModel, s screen, it *item, k string) bool {
 	id := it.task.ID
 	switch {
 	case k == "x":
-		t.complete(m, it, false)
+		t.complete(m, it, false, false)
 	case k == "A" || k == "B" || k == "C":
 		t.sync.Update(it.listID, id, t.titleChange(k, it.name, it.estimate))
 	case k == "t":
@@ -376,7 +376,7 @@ func (t *tab) click(id string) []plugin.Message {
 		if it := m.byID[x]; it.done {
 			t.reopen(it)
 		} else {
-			t.complete(m, it, false)
+			t.complete(m, it, false, false)
 		}
 	} else if x, ok := strings.CutPrefix(id, pickPrefix); ok && t.picker != nil {
 		t.pick(m, s, slices.IndexFunc(s.lists, func(l list) bool { return l.ID == x }), false)

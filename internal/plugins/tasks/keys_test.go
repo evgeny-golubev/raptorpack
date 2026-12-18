@@ -524,7 +524,7 @@ func (r *fakeReviewer) key(t *tab, m *dayModel, s screen, k string) bool {
 	case ok && it.proposal && (k == "y" || k == "n"):
 		t.changeState(func(st *savedState) { delete(st.Proposals, it.id) })
 		if k == "y" {
-			t.complete(m, m.byID[it.id], true)
+			t.complete(m, m.byID[it.id], true, true)
 		}
 	default:
 		return false

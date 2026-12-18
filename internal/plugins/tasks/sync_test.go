@@ -415,6 +415,26 @@ func TestSyncCompletionDropsReport(t *testing.T) {
 	})
 }
 
+func TestSyncSettledCompletionKeepsReport(t *testing.T) {
+	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
+		// y took the report out, and an agent's new one is read before the
+		// completion is queued: only y's report was confirmed.
+		if _, err := changeState(path, func(st *savedState) { st.Proposals["t1"] = "again" }); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(pollEvery)
+		synctest.Wait()
+		f.takeCalls()
+		f.hold("tasks")
+		s.UpdateSettled("l1", "t1", change{Status: ptr(statusCompleted)})
+		synctest.Wait()
+		expectCalls(t, f, "update l1 t1", "tasks")
+		if got := readState(path).Proposals; got["t1"] != "again" {
+			t.Errorf("the completion dropped the report that came after y: %v", got)
+		}
+	})
+}
+
 func TestSyncNewIDKeepsRecords(t *testing.T) {
 	testenv.Isolate(t)
 	path := filepath.Join(t.TempDir(), remindersStateFile)

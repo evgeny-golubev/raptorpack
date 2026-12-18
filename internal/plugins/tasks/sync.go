@@ -209,7 +209,8 @@ func (s *syncer) Add(listID string, t task, previous string) string {
 }
 
 // Update, Move and Delete show the change at once and send it. The task is in
-// the list listID as the view shows it, and its ID may be a pending one.
+// the list listID as the view shows it, and its ID may be a pending one. A
+// completion drops the task's report that the tab has now, once it is sent.
 func (s *syncer) Update(listID, id string, c change) {
 	o := &op{kind: opUpdate, listID: listID, id: id, c: c}
 	if c.Status != nil && *c.Status == statusCompleted {
@@ -218,6 +219,12 @@ func (s *syncer) Update(listID, id string, c change) {
 		s.mu.Unlock()
 	}
 	s.enqueue(o)
+}
+
+// UpdateSettled is Update for the completion of a report that y took out
+// already. It drops no report, as one the tab has now came since.
+func (s *syncer) UpdateSettled(listID, id string, c change) {
+	s.enqueue(&op{kind: opUpdate, listID: listID, id: id, c: c})
 }
 
 func (s *syncer) Move(listID, id, toListID string) {
