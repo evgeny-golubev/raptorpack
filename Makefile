@@ -1,7 +1,6 @@
-VERSION := 2.0.0-dev+$(shell git rev-parse --short HEAD)
-LDFLAGS := -X github.com/evgeny-golubev/raptorpack/internal/cli.version=$(VERSION)
+LDFLAGS := -X github.com/evgeny-golubev/raptorpack/internal/version.Commit=$(shell git rev-parse --short HEAD)
 
-.PHONY: build check check-isolated check-live check-lua
+.PHONY: build check check-isolated check-live check-lua snapshot
 
 build:
 	go build -ldflags '$(LDFLAGS)' -o bin/raptorpack ./cmd/raptorpack
@@ -31,3 +30,7 @@ check-live:
 # Runs in the real Rex, with every call faked. Run by hand only.
 check-lua:
 	rex do "$(CURDIR)/assets/rex/test.lua"
+
+# Builds the release into dist/ and publishes nothing.
+snapshot:
+	goreleaser release --snapshot --clean

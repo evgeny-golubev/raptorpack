@@ -4,10 +4,11 @@ package cli
 import (
 	"fmt"
 	"io"
+
+	buildversion "github.com/evgeny-golubev/raptorpack/internal/version"
 )
 
-// version gets the commit from the Makefile.
-var version = "2.0.0-dev"
+var version = buildversion.String()
 
 type command struct {
 	name    string
@@ -32,7 +33,7 @@ func commands() []command {
 		{"read", "Show the newest messages, --thread t7 or --request 42 only those", runRead},
 		{"say", "Add a note for the other agents, which wakes nobody: say \"text\"", runSay},
 		{"settings", "Open the settings in a float over the tab", runSettings},
-		{"setup", "Install the Rex plugin, the agents' hooks and status lines, --dry-run only shows", runSetup},
+		{"setup", "Install the Rex plugin, the agents' hooks and status lines, --dry-run only shows, --import copies 1.x's settings, tasks and chats", runSetup},
 		{"sidecar", "Open or close the tab's sidecar: sidecar toggle, sidecar auto-show on|off", runSidecar},
 		{"status", "Show the daemon, Rex and the agents, --json for scripts", runStatus},
 		{"uninstall", "Remove what setup installed, --purge also the settings and the state", runUninstall},

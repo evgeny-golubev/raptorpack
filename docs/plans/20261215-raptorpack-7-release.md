@@ -95,11 +95,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2
 
-- [ ] the version comes from the tag at build time; a plain build says `dev` and its commit
-- [ ] static binaries for macOS arm64 and amd64 with a checksum file, and a cask (`homebrew_casks`) for `evgeny-golubev/homebrew-tap`; its post-install hook removes the quarantine mark from our binary, since macOS blocks an unsigned program otherwise, and the README says so. `brews` is deprecated and fails `goreleaser check`
-- [ ] `make snapshot` builds everything locally and publishes nothing
-- [ ] write tests for the version text, and check `goreleaser check` and `make snapshot` by hand
-- [ ] run `make check` - must pass
+- [x] the version comes from the tag at build time; a plain build says `dev` and its commit
+- [x] static binaries for macOS arm64 and amd64 with a checksum file, and a cask (`homebrew_casks`) for `evgeny-golubev/homebrew-tap`; its post-install hook removes the quarantine mark from our binary, since macOS blocks an unsigned program otherwise, and the README says so. `brews` is deprecated and fails `goreleaser check`
+- [x] `make snapshot` builds everything locally and publishes nothing
+- [x] write tests for the version text, and check `goreleaser check` and `make snapshot` by hand
+- [x] run `make check` - must pass
 
 ### Task 4: update
 
