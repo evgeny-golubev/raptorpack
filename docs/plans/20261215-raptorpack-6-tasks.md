@@ -55,11 +55,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] ratings from the title or the priority field, the order, recurring tasks, steps, and the lists Now, Today, next 7 days and All
-- [ ] next task, time left, too much work, tasks to split, Attention in its order, and the tab's badge with its `!`
-- [ ] the daily review's queue and the streak; the review is offered after a key in the tab or a prompt to the agent that day (`last_prompt_at`)
-- [ ] write tests with the model cases in `rex-sidecar/test.lua`
-- [ ] run `make check` - must pass
+- [x] ratings from the title or the priority field, the order, recurring tasks, steps, and the lists Now, Today, next 7 days and All
+- [x] next task, time left, too much work, tasks to split, Attention in its order, and the tab's badge with its `!`
+- [x] the daily review's queue and the streak; the review is offered after a key in the tab or a prompt to the agent that day (`last_prompt_at`)
+- [x] write tests with the model cases in `rex-sidecar/test.lua`
+- [x] run `make check` - must pass
 
 ### Task 3: Saved state
 
