@@ -185,6 +185,8 @@ func TestChatTexts(t *testing.T) {
 	text = chatText(&Chat{}, Snapshot{}, 80, 12)
 	contains(t, text, "No chat: raptorpack doesn't know this tab yet.", true)
 	contains(t, text, "Loading runs…", true)
+	text = chatText(&Chat{}, Snapshot{RunsCut: true}, 80, 12)
+	contains(t, text, "Too many runs to show.", true)
 
 	text = chatText(&Chat{Address: "work/api", Error: "can't read\x1b[2J the threads: password=hunter2"}, Snapshot{}, 80, 12)
 	contains(t, text, "✗ can't read the threads: password=•••", true)

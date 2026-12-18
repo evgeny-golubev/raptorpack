@@ -26,10 +26,14 @@ func activityBox(s Snapshot, cols, height int, now time.Time) []ui.Row {
 		right = fmt.Sprintf("%d running · %s", running, right)
 	}
 	if len(lines) == 0 {
-		lines = []ui.Row{cardText("Loading runs…", cardDim)}
-		if s.RunsRead {
-			lines = []ui.Row{cardText("No runs in the last hour.", cardDim)}
+		text := "Loading runs…"
+		switch {
+		case s.RunsCut:
+			text = "Too many runs to show."
+		case s.RunsRead:
+			text = "No runs in the last hour."
 		}
+		lines = []ui.Row{cardText(text, cardDim)}
 	}
 	lines = lines[:min(len(lines), body)]
 	box := ui.Box{Title: "LAST ACTIVITY (1 HOUR)", Ink: ui.Ink{Colour: ui.Grey}, Right: cardText(right, cardDim)}

@@ -295,6 +295,7 @@ func (d *dashboards) send(s dashboard.Snapshot) {
 		for i := range s.Agents {
 			s.Agents[i].Runs = nil
 		}
+		s.RunsCut = true
 		data, err = json.Marshal(s)
 	}
 	if err != nil {

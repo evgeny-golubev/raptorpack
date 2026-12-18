@@ -123,7 +123,8 @@ func (d *dashboardView) layout(p *pane, cols, height int, now time.Time) layout 
 	}
 	cards := dashboard.Lines(s.agents, space.Agents, rw, o)
 	page := height - barRows - len(l.pinned) - len(l.bottom)
-	shown := dashboard.Snapshot{Agents: s.agents, RunsRead: d.last.RunsRead}
+	shown := *d.last
+	shown.Agents = s.agents
 	details := dashboard.Details(&d.chat, shown, rw, max(8, page-1-len(cards)), now)
 	right := slices.Concat(cards, []ui.Row{nil}, details)
 

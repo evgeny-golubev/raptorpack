@@ -402,7 +402,7 @@ func TestDashboardTooLarge(t *testing.T) {
 	ctx := testContext(t)
 	d.collect(ctx)
 	d.collect(ctx)
-	if got := d.last(); len(got.Agents) != 2 || len(got.Agents[0].Runs)+len(got.Agents[1].Runs) != 0 || !got.RunsRead {
+	if got := d.last(); len(got.Agents) != 2 || len(got.Agents[0].Runs)+len(got.Agents[1].Runs) != 0 || !got.RunsCut {
 		t.Errorf("sent %+v, want both agents without runs", got)
 	}
 	if n := strings.Count(log.String(), "too large"); n != 1 {

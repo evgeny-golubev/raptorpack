@@ -321,6 +321,17 @@ func TestDashboardAgentCloses(t *testing.T) {
 	b.selects("b2") // still selected
 }
 
+func TestDashboardRunsCut(t *testing.T) {
+	b := newBoard(t, DashboardPlace{}, 160, 40)
+	s := fourAgents()
+	for i := range s.Agents {
+		s.Agents[i].Runs = nil
+	}
+	s.RunsCut = true
+	b.show(s)
+	has(t, b.pane, "Too many runs to show.")
+}
+
 func threadsOf(posts ...wire.TalkPost) wire.TalkPosts {
 	return wire.TalkPosts{Threads: []wire.TalkThread{{ID: 1, Posts: posts}}}
 }

@@ -1041,7 +1041,7 @@ can take a while, so the agents come once without runs before. Each Dashboard ge
 the same `dashboard_snapshot` when it changed. Texts are kept to 200 characters. What
 a card masks is put on one line and masked before that cut, so a cut can't leave part
 of a secret unmasked. A snapshot over the line limit goes without runs, which the log
-says. A transcript that can't be read, or that has lines and none of them JSON, keeps
+and LAST ACTIVITY say. A transcript that can't be read, or that has lines and none of them JSON, keeps
 the runs read before, the log says so once, and LAST ACTIVITY doesn't say there were
 no runs. While no Dashboard is open,
 nothing is read.

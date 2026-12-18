@@ -50,6 +50,8 @@ type Snapshot struct {
 	// RunsRead says that every transcript has been read to its end, so an agent
 	// without Runs has none in the last hour.
 	RunsRead bool `json:"runs_read"`
+	// RunsCut says that the snapshot was too large with the runs, so it has none.
+	RunsCut bool `json:"runs_cut,omitempty"`
 }
 
 // Agent is one agent pane. A field that isn't there is unknown.
