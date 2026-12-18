@@ -255,9 +255,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9, Task 10, Task 11, Task 12, Task 13
 
-- [ ] check each Overview point against the code
-- [ ] check that no skill names `rex do hub_`, `rex-flow/chat` or `council.sh` any more
-- [ ] run `make check` and `make check-isolated` - must pass
+- [x] check each Overview point against the code
+- [x] check that no skill names `rex do hub_`, `rex-flow/chat` or `council.sh` any more
+- [x] run `make check` and `make check-isolated` - must pass
 
 ### Task 15: Update documentation
 
