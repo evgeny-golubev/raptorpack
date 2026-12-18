@@ -208,10 +208,16 @@ func chatRow(l ChatLine, zone *time.Location, n int) ui.Row {
 	if left := room - row.Width(); l.Text != "" && left > 4 {
 		row = slices.Concat(row, plain("  "), plain(l.Text).Clip(left-2))
 	}
-	if row.Width() > room { // a cut name, such as "you" and blanks, must not pass for the user's
-		row = slices.Concat(row.Clip(room-1), dim("…"))
+	return slices.Concat(CutName(row, room).Pad(room), plain(" "), at)
+}
+
+// CutName clips a row with a name to room columns, and then ends it in "…", so
+// that a cut name, such as "you" and blanks, can't pass for the user's.
+func CutName(row ui.Row, room int) ui.Row {
+	if row.Width() > room {
+		return slices.Concat(row.Clip(room-1), dim("…"))
 	}
-	return slices.Concat(row.Pad(room), plain(" "), at)
+	return row
 }
 
 // StateStyle colours a request's state in CHAT.

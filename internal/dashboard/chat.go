@@ -138,10 +138,7 @@ func chatHead(l session.ChatLine, zone *time.Location, n int) ui.Row {
 			room = n - right.Width() - 2
 		}
 	}
-	if left.Width() > room { // a cut name, such as "you" and blanks, must not pass for the user's
-		left = slices.Concat(left.Clip(room-1), cardText("…", cardDim))
-	}
-	return cardSpread(left, right, n)
+	return cardSpread(session.CutName(left, room), right, n)
 }
 
 // speakerStyle is bold in the colour of the agent that the name starts with,
