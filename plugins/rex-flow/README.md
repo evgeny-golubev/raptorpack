@@ -3,8 +3,8 @@
 **From idea to release, with a second agent checking the work.** Brainstorm a
 design, turn it into a plan, run the plan with parallel subagents, review a
 PR and cut a release, or have a council of agents debate a question. Every
-external review goes to the agent you pick (agy by default), in a Rex Hub
-pane you can watch, and optionally to a second agent for a third opinion.
+external review goes to the agent you pick (agy by default), in a pane of
+raptorpack's Hub you can watch, and optionally to a second agent for a third opinion.
 
 | Skill | Command | What it does |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ pane you can watch, and optionally to a second agent for a third opinion.
 | [review-pr](#review-pr) | `/rex-flow:review-pr <PR or issue> [quick]` | Reviews a PR or reads an issue, and drafts a comment in your voice |
 | [release](#release) | `/rex-flow:release [patch\|minor\|major\|vX.Y.Z]` | Writes the changelog entry and publishes a GitHub release after you confirm |
 | [council](#council) | `/rex-flow:council <question>` | Debates a question with the external agents for up to 3 rounds, then gives one conclusion |
-| [rex-hub](#rex-hub) | `/rex-flow:rex-hub <task>` | Runs another coding agent in a minimized Rex Hub pane instead of a blind shell command |
+| [rex-hub](#rex-hub) | `/rex-flow:rex-hub <task>` | Runs another coding agent in a minimized pane of raptorpack's Hub instead of a blind shell command |
 | [rex-chat](#rex-chat) | `/rex-flow:rex-chat` | Talks with the other agents in the same Rex tab through raptorpack |
 
 Claude also picks a skill by itself when your request fits, such as "let's

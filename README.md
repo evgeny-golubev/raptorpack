@@ -377,8 +377,10 @@ raptorpack update
 Under Homebrew it runs `brew upgrade raptorpack`; else it downloads the latest
 release and checks its checksum. Then the new version refreshes what setup
 installed, asks about files you edited, and replaces the daemon. Hub agents
-keep running. `raptorpack update --check` only says what's new. Open sidecars
-then name both versions: close them and open them again.
+keep running. On the latest version it only does that refresh, which finishes an
+update that stopped midway, or a `brew upgrade` you ran yourself.
+`raptorpack update --check` only says what's new. Open sidecars then name both
+versions: close them and open them again.
 
 The Lua extensions update with the checkout:
 

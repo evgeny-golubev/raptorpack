@@ -83,7 +83,7 @@ the Lua that stays: `agents/`, rex-resume, rex-crab-pond and the stubs.
 | `cmd/raptorpack/main.go` | Calls `cli.Main` | 1 |
 | `internal/cli/` | One file per command | 1– |
 | `internal/paths/` | Every file location | 1 |
-| `internal/files/` | Replacing a file whole, and short errors about files | 2 |
+| `internal/files/` | Replacing a file whole, short errors about files, and the lock that the plugins and setup share for a data file | 2 |
 | `internal/config/` | `config.toml` | 1 |
 | `internal/rex/` | The control client and the Rex types | 1 |
 | `internal/rex/rextest/` | The fake Rex server for tests | 1 |
@@ -1308,8 +1308,8 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   and that the change didn't reach, still counts as edited: without `--yes` both
   ask again, and with it they leave the item alone and name the file.
 - `setup` stops at the first failure.
-- Only one `setup` or `uninstall` runs at a time. The lock is on the home folder,
-  since runs with another `RAPTORPACK_HOME` change the same agents' files.
+- Only one `setup`, `update` or `uninstall` runs at a time. The lock is on the home
+  folder, since runs with another `RAPTORPACK_HOME` change the same agents' files.
 - `uninstall` stops the daemon first. It takes our part out of shared files before
   it deletes a whole file, so `init.lua` never loads a missing `raptorpack.lua`.
 - `--purge` also deletes the settings and the state, but not while an item is still
@@ -1346,38 +1346,51 @@ before the items are installed.
   become `plugins` in their order: Changes unless it was hidden, Tasks and Reminders
   when they were shown, and with none of them an empty list. A tab without a plugin
   is named and left out.
+- 1.x shows Changes without its `settings.json` too, so without that file, when
+  the `rex-sidecar` folder is there, the tabs part still turns Changes on.
 - The tree setting and the folded folders per repository go to Changes' own
   `settings.json` in its data folder, under its lock. A repository with folds there
-  keeps them. `leaf_ask = false` becomes `leaf_never` in `ui.json`.
+  keeps them, and the folds of a repository that is gone are dropped, as the plugin
+  does. The same write sets an `imported` mark there, so these settings are
+  imported once, and what the user changes later stays. `leaf_ask = false` becomes
+  `leaf_never` in `ui.json`.
 - The task states go to the plugins' data folders, only when the plugin has no state
   file yet. An old `tasks_state.json` with `provider = "apple"` belongs to Reminders,
   as in 1.x. A number such as `4.0` is written as `4`.
 - Each workspace's chat becomes closed threads of its tab, with replies and
   authors' names: its posts are notes, so no request is open, and `read --thread`
   shows them. The threads are marked as imported, so they are imported once and
-  left out of the 30-day cleaning. A chat without its tab in `workspaces.json`, and
-  broken lines, are named and left out.
+  left out of the 30-day cleaning: replies added to such a thread in 1.x later
+  aren't imported. A chat without its tab in `workspaces.json`, and broken lines,
+  are named and left out.
 - A tab that the database doesn't have yet is added as ended, at its `gone_at` or
   now. Its members wait as `away`, as after a restart of Rex, except Hub runs and
   partners, which are `gone`, as are authors who had left. An author without a
   member's name, such as a council's `NAME-cli`, is an unknown author, with the
   name in front of the text.
-- The daemon is stopped for the import, and started again when it ran. Setup holds
-  the daemon's lock meanwhile, so a daemon that a command starts finds it taken and
-  ends.
+- The daemon is stopped for the import, and started again when it ran. Setup
+  takes the daemon's lock as it stops it and holds it meanwhile, so a daemon that
+  a command starts finds it taken and ends. Whether one ran is told by the lock,
+  since a daemon that is starting has it before it listens.
 
 **The switch.** The item `switch-from-1x` comes first, so that `uninstall` puts
 the 1.x lines back last. It is listed only when `init.lua` has something of 1.x, or
 `installed.json` lists it.
 
 - It comments out each whole line that only loads `extensions.rex-sidecar`,
-  `rex-flow` or `rex-hub` with `require`, in double or single quotes, by putting
-  `-- raptorpack:off ` before it. Lines of rex-resume and rex-crab-pond stay.
-- Any other line that loads one of them, such as one with a local variable, is
+  `rex-flow` or `rex-hub` with `require`, in double or single quotes, and is a
+  statement of its own, by putting `-- raptorpack:off ` before it. Lines of
+  rex-resume and rex-crab-pond stay, and so do the lines of raptorpack's own block,
+  whose `bin` path may hold such a name.
+- Any other line that loads one of them, such as one with a local variable, or a
+  `require` line that is a part of a longer statement, as after `local flow =`, is
   shown with its number and left alone. When there are only such lines, or a long
   bracket, the item is `unavailable`. A marked line that is active again makes it
   `outdated`.
-- `uninstall` takes the marker away again.
+- `uninstall` takes the marker away again, only from a marked line that is still
+  the `require` that the switch commented out. An edited one stays as it is.
+- Once the switch is accepted, also an edited one, the Rex plugin defines the 1.x
+  actions in the same run (`v1_actions`). When the switch is left alone, it doesn't.
 - Its next step says that the sidecar and rex-flow watchers of 1.x run until Rex
   Server restarts, with a `pkill` command that stops only those two, and that agents
   started under 1.x need a restart to talk.
@@ -1397,9 +1410,16 @@ watcher that still runs opens it for each new tab with an agent.
 `update` reads `checksums.txt` from the latest GitHub release,
 `releases/latest/download/checksums.txt`, and takes the archive for this Mac,
 `raptorpack_<version>_darwin_<arch>.tar.gz`, with its version. A build whose version
-doesn't start with three numbers, such as `dev` or `dev+<commit>`, is refused with
-an error, also with `--check`. When the release isn't newer, it says so. `--check`
-only says what's new.
+isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
+`2.0.1-SNAPSHOT-<commit>` or `2.1.0-rc1`, is refused with an error, also with
+`--check`. `--check` only says what's new.
+
+- Without `--check` it takes setup's lock before it looks for the release, so a
+  second `update` or `setup` at the same time fails, and two updates can't install
+  an older release last. It lets the lock go before the refresh, which takes it.
+- When the release isn't newer, it says so and still starts the refresh below:
+  an update may have stopped between the new binary and its refresh, or Homebrew
+  upgraded raptorpack by itself.
 
 - **Homebrew** installed the binary when, with links followed, it is
   `<prefix>/Caskroom/raptorpack/<version>/raptorpack` and `<prefix>/bin/raptorpack`
@@ -1417,10 +1437,12 @@ only says what's new.
   items that `installed.json` lists and that are `outdated` or `edited` to its own
   files, asks about edited ones, and leaves them with `--yes`. It never chooses a
   `plugin-…` item. The note of `hooks-codex` says that Codex needs trust again. When
-  this fails, the message says to run `setup`.
-- It replaces the daemon if one ran, also when the refresh failed: it stops that
-  one and starts its own. Hub agents keep running. Open sidecars, Dashboards and settings name both versions and
-  have to be opened again.
+  this fails, the message says to run `update` again.
+- It replaces a daemon of another version, also when the refresh failed: it stops
+  that one and starts its own. A daemon of its own version stays. Whether one ran
+  is told by the daemon's lock, so one that is starting and doesn't listen yet is
+  replaced too. Hub agents keep running. Open sidecars, Dashboards and settings
+  name both versions and have to be opened again.
 
 ## When something fails
 
