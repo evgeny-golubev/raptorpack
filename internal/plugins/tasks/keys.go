@@ -72,6 +72,7 @@ type tab struct {
 	keyDay    string           // the day of the last key, for the review
 	rows      []taskRow        // the selectable rows last shown
 	report    string           // the key of the report that Attention showed last
+	shownNote string           // and its note
 }
 
 func newTab(s *syncer, reminders bool) *tab {
@@ -81,7 +82,7 @@ func newTab(s *syncer, reminders bool) *tab {
 // render is the tab's content now.
 func (t *tab) render() plugin.Render {
 	m, s := t.current()
-	t.report = ""
+	t.report, t.shownNote = "", ""
 	if t.review != nil && m != nil {
 		if r, ok := t.review.render(t, m, s); ok {
 			return r
@@ -89,7 +90,7 @@ func (t *tab) render() plugin.Render {
 	}
 	if m != nil {
 		if it, _, ok := t.shownAttention(m, s); ok && it.proposal {
-			t.report = it.key
+			t.report, t.shownNote = it.key, s.saved.Proposals[it.id]
 		}
 	}
 	return s.render(m, t.cols)

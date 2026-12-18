@@ -366,6 +366,38 @@ func TestReviewReportNotCompleted(t *testing.T) {
 	})
 }
 
+func TestReviewReportReplaced(t *testing.T) {
+	state := func(st *savedState) { st.Proposals = map[string]string{"swim": "swam"} }
+	reviewTest(t, false, reviewLists, state, func(t *testing.T, f *fakeProvider, tb *tab, r *dailyReview) {
+		// A new report of the same task, which the tab read but didn't show.
+		has(t, shownText(t, tb), "An agent reports done: Swim: swam", "the report")
+		tb.changeState(func(st *savedState) { st.Proposals["swim"] = "swam twice" })
+		expectSent(t, tb.key("y"), "render")
+		if got := shownTask(t, tb, "swim"); got.Status != statusOpen {
+			t.Errorf("y completed swim for a report not shown: %+v", got)
+		}
+		text := shownText(t, tb)
+		has(t, text, "The agent's report changed: read it again.", "the notice")
+		has(t, text, "An agent reports done: Swim: swam twice", "the new report")
+
+		// One that only the state file has.
+		if _, err := changeState(tb.sync.statePath, func(st *savedState) { st.Proposals["swim"] = "swam thrice" }); err != nil {
+			t.Fatal(err)
+		}
+		press(t, tb, "n")
+		if got := readState(tb.sync.statePath).Proposals["swim"]; got != "swam thrice" {
+			t.Errorf("n on the report shown left %q, want the new one", got)
+		}
+		has(t, shownText(t, tb), "An agent reports done: Swim: swam thrice", "the newest report")
+		press(t, tb, "n")
+		if got := readState(tb.sync.statePath).Proposals; len(got) > 0 {
+			t.Errorf("n left %v", got)
+		}
+		synctest.Wait()
+		expectCalls(t, f)
+	})
+}
+
 func TestReviewReminders(t *testing.T) {
 	reviewTest(t, true, remindersLists, nil, func(t *testing.T, f *fakeProvider, tb *tab, r *dailyReview) {
 		press(t, tb, "v")

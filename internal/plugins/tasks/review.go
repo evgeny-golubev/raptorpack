@@ -177,17 +177,33 @@ func (r *dailyReview) leave(t *tab) {
 }
 
 // settleReport confirms with y, or rejects with n, the agent's report that the
-// Now view showed last, and not one that came since. Only a confirmed report
-// completes the task, and goes once that is sent.
+// Now view showed last, and not one that came since, also for the same task.
+// Only a confirmed report completes the task, and goes once that is sent.
 func settleReport(t *tab, m *dayModel, s screen, k string) bool {
 	it, _, ok := t.shownAttention(m, s)
 	if !ok || !it.proposal || it.key != t.report || k != "y" && k != "n" {
 		return false
 	}
-	if x := m.byID[it.id]; k == "y" && x != nil && !x.done {
+	x := m.byID[it.id]
+	confirm := k == "y" && x != nil && !x.done
+	// Under the lock, as an agent may have replaced the report meanwhile.
+	var note string
+	var found bool
+	err := t.sync.ChangeState(func(st *savedState) {
+		note, found = st.Proposals[it.id]
+		if found && note == t.shownNote && !confirm {
+			delete(st.Proposals, it.id)
+		}
+	})
+	switch {
+	case err != nil:
+		t.notice = stateNotice(err)
+	case !found:
+		t.notice = "The agent's report is gone."
+	case note != t.shownNote:
+		t.notice = "The agent's report changed: read it again."
+	case confirm:
 		t.complete(m, x, false)
-	} else {
-		t.changeState(func(st *savedState) { delete(st.Proposals, it.id) })
 	}
 	return true
 }
