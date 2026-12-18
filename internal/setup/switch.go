@@ -78,6 +78,18 @@ func (it Item) switched() Item {
 	return it
 }
 
+// usesV1 tells whether the files still load 1.x once the plan is applied. The
+// file may have changed since the items were made.
+func (p Plan) usesV1() bool {
+	for _, s := range p {
+		theirs, _ := RemoveBlock(s.after, "--")
+		if usesV1, _ := luaScan(theirs); usesV1 {
+			return true
+		}
+	}
+	return false
+}
+
 // scanV1 finds the lines with a 1.x extension outside comments and outside
 // our own block, whose bin path may hold such a name.
 func scanV1(data []byte) v1Lines {

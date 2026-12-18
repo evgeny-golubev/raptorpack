@@ -1389,8 +1389,9 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   `outdated`.
 - `uninstall` takes the marker away again, only from a marked line that is still
   the `require` that the switch commented out. An edited one stays as it is.
-- Once the switch is accepted, also an edited one, the Rex plugin defines the 1.x
-  actions in the same run (`v1_actions`). When the switch is left alone, it doesn't.
+- Once the switch is accepted, also an edited one, and `init.lua` as the switch
+  leaves it loads nothing of 1.x, the Rex plugin defines the 1.x actions in the same
+  run (`v1_actions`). When the switch is left alone, it doesn't.
 - Its next step says that the sidecar and rex-flow watchers of 1.x run until Rex
   Server restarts, with a `pkill` command that stops only those two, and that agents
   started under 1.x need a restart to talk.

@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -260,6 +261,28 @@ func TestSwitchAgainInRefresh(t *testing.T) {
 	out, _, err = h.refresh("", true, false)
 	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
 	editWant(t, h.init, "-- raptorpack:off "+flow+"-- raptorpack:off "+sidecar+rexBlock, 0o644)
+}
+
+// A 1.x line that the user adds while setup asks is in the switch's plan, and
+// the Rex plugin leaves the 1.x actions to 1.x then.
+func TestSwitchLineAddedMeanwhile(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+	items, err := Items(NewEnv(h.Paths, rexBinary))
+	if err != nil {
+		t.Fatal(err)
+	}
+	items = slices.DeleteFunc(items, func(it Item) bool { return !slices.Contains(switchAndRex, it.ID) })
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\nlocal hub = require(\"extensions.rex-hub\")\n", 0o644)
+	jobs, _, err := dialog{out: io.Discard, yes: true}.review(items)
+	if err != nil || len(jobs) != 2 {
+		t.Fatalf("%d jobs, %v", len(jobs), err)
+	}
+	for _, s := range jobs[1].plan {
+		if s.file.Path == h.init && strings.Contains(string(s.after), "v1_actions") {
+			t.Errorf("the Rex plugin defines the 1.x actions beside 1.x:\n%s", s.after)
+		}
+	}
 }
 
 func TestSwitchUnavailable(t *testing.T) {

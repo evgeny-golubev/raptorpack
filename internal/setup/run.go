@@ -549,7 +549,7 @@ func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 			}
 		}
 		jobs = append(jobs, job{it, p, state == Edited})
-		switched = switched || it.ID == idSwitch
+		switched = switched || it.ID == idSwitch && !p.usesV1()
 	}
 	return jobs, left, nil
 }
