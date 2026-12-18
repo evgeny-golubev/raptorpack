@@ -243,6 +243,25 @@ func TestSwitchEditedAccepted(t *testing.T) {
 	editWant(t, h.init, "-- raptorpack:off require(\"extensions.rex-flow\")\n-- raptorpack:off require(\"extensions.rex-sidecar\")\n"+rexBlock, 0o644)
 }
 
+// The Rex plugin that is current while 1.x is on again defines the 1.x actions
+// once a refresh switches 1.x off again.
+func TestSwitchAgainInRefresh(t *testing.T) {
+	h := newItemHome(t)
+	flow, sidecar := "require(\"extensions.rex-flow\")\n", "require(\"extensions.rex-sidecar\")\n"
+	editPut(t, h.init, flow+sidecar, 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	h.edit(h.init, "-- raptorpack:off "+sidecar, sidecar)
+	out, err = h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
+	runWant(t, out, err, "Installed: Rex plugin.")
+	editWant(t, h.init, "-- raptorpack:off "+flow+sidecar+rexBlockOld, 0o644)
+	h.switchState(Outdated, "active again")
+
+	out, _, err = h.refresh("", true, false)
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	editWant(t, h.init, "-- raptorpack:off "+flow+"-- raptorpack:off "+sidecar+rexBlock, 0o644)
+}
+
 func TestSwitchUnavailable(t *testing.T) {
 	h := newItemHome(t)
 	editPut(t, h.init, "--[===[ x ]===]\nrequire(\"extensions.rex-flow\")\n", 0o644)

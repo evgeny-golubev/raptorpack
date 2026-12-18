@@ -1435,7 +1435,8 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
   by it.
 - The new binary runs as `update --refresh`, with `--yes` passed on. It brings the
   items that `installed.json` lists and that are `outdated` or `edited` to its own
-  files, asks about edited ones, and leaves them with `--yes`. It never chooses a
+  files, asks about edited ones, and leaves them with `--yes`. When it switches 1.x
+  off again, it also gives a current Rex plugin the 1.x actions. It never chooses a
   `plugin-…` item. The note of `hooks-codex` says that Codex needs trust again. When
   this fails, the message says to run `update` again.
 - It replaces a daemon of another version, also when the refresh failed: it stops
