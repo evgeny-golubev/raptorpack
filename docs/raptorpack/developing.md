@@ -64,7 +64,9 @@ git diff internal/session/testdata
 Those of Changes are in `internal/plugins/changes/testdata/`, at 30, 40 and 80
 columns: `go test ./internal/plugins/changes -update`. Those of the Dashboard are in
 `internal/dashboard/testdata/`, the cards at 60, 100 and 160 columns and CHAT with
-LAST ACTIVITY at 40 and 80: `go test ./internal/dashboard -update`.
+LAST ACTIVITY at 40 and 80: `go test ./internal/dashboard -update`. Those of Tasks
+and Reminders are in `internal/plugins/tasks/testdata/`, at 40 and 80 columns:
+`go test ./internal/plugins/tasks -update`.
 
 For one test, add `-run '^TestName$'`. A file that no test uses any more stays, so
 delete it yourself.
@@ -158,6 +160,8 @@ there, and with them the list of what is installed.
 
 - `RAPTORPACK_HOME` moves only raptorpack's own files. `setup` still changes the
   real files of Rex and the agents. `setup --dry-run` shows what it would change.
+- The Tasks and Reminders plugins of a trial work on the real tasks, reminders and
+  Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files do.
 - Don't run `setup` without `--only` in a trial. It would install the Rex plugin,
   and Rex doesn't have your `RAPTORPACK_HOME`, so the plugin would start a daemon
   with the normal folders.

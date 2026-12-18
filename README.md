@@ -26,7 +26,7 @@ for coding agents on macOS. They work with
 | Extension | [rex-crab-pond](#rex-crab-pond) | Agents, subagents and programs as animated crabs | A strip along the tab's bottom |
 | Extension | [rex-resume](#rex-resume) | Claude Code, Codex, agy, Pi, OpenCode and Cursor conversations, and programs like nvim, back after a restart | A background watcher |
 | Extension | [rex-flow](#rex-flow) | Hub: one agent runs another in a minimized floating pane. The agents chat in each tab. The Agent Dashboard float | Rex actions, minimized floats and a background watcher |
-| Skill | [rex-sidecar-task-list](#rex-sidecar-task-list) | Claude keeps your task list in step with the work you do together | Plugin 0.2.1 |
+| Skill | [rex-sidecar-task-list](#rex-sidecar-task-list) | Claude keeps your task list in step with the work you do together | Plugin 1.0.0 |
 | Skill | [rex-hub and rex-chat](#rex-hub-and-rex-chat-skills) | Your agent runs other agents through Hub instead of a blind shell command, and talks to them in the chat | Part of the rex-flow plugin |
 | Skill | [rex-flow plugin](#rex-flow-plugin) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils, with external reviews in Hub | Plugin 1.0.0 |
 | Hook | [rex-skill-eval](#rex-skill-eval) | One short line naming the skills that match your prompt | Plugin 0.1.0 |
@@ -121,7 +121,9 @@ rex-flow extension in `init.lua`; the others need nothing there.
 When you start work with Claude, it adds the work to your task list, or finds
 the task already there. When the work is done, Claude reports it, and you
 confirm with one key in the sidecar. It works with the Google Tasks and
-Reminders tabs. To set it up, ask Claude "set up the sidecar Tasks tab".
+Reminders tabs. Since 1.0.0 it needs raptorpack's
+[Tasks or Reminders plugin](docs/raptorpack/tasks.md) instead of the
+rex-sidecar extension. To set it up, ask Claude "set up the sidecar Tasks tab".
 [Details →](plugins/rex-sidecar-task-list/README.md)
 
 ### rex-hub and rex-chat skills

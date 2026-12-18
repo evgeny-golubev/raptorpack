@@ -258,7 +258,7 @@ teaches Claude Code to use them.
   default list, else to the first list.
 - In Reminders, lists you hid with `l` are left out, and `add` refuses them. The
   rating becomes the Priority.
-- A plugin that's off refuses its actions. An agent can never turn one on.
+- A plugin that's off refuses its actions. Calling an action never turns a plugin on.
 - The actions work without a sidecar. When no sidecar runs the plugin, raptorpack
   starts it for the action and ends it after 5 minutes without one.
 - An action has 15 seconds, and raptorpack waits 20 for it. When it takes longer, or
