@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -127,23 +128,37 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return defaults(), err
 	}
-	c, err := parse(string(data))
+	c, _, err := parse(string(data))
 	if err != nil {
 		return defaults(), fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil
 }
 
-func parse(data string) (Config, error) {
+// Keys tells which keys the settings have, in lower case, since Load takes any
+// letter case. It refuses what Load refuses.
+func Keys(data string) (map[string]bool, error) {
+	_, md, err := parse(data)
+	if err != nil {
+		return nil, err
+	}
+	keys := map[string]bool{}
+	for _, key := range md.Keys() {
+		keys[strings.ToLower(key.String())] = true
+	}
+	return keys, nil
+}
+
+func parse(data string) (Config, toml.MetaData, error) {
 	c := defaults()
 	md, err := toml.Decode(data, &c)
 	if err != nil {
-		return Config{}, err
+		return Config{}, md, err
 	}
 	if unknown := md.Undecoded(); len(unknown) > 0 {
-		return Config{}, unknownKeyError(data, unknown[0])
+		return Config{}, md, unknownKeyError(data, unknown[0])
 	}
-	return c, nil
+	return c, md, nil
 }
 
 type unknownKey struct{}

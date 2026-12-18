@@ -35,6 +35,16 @@ func TestMissingFile(t *testing.T) {
 	}
 }
 
+func TestKeys(t *testing.T) {
+	keys, err := Keys("Plugins = []\n[Sidecar]\nAuto_Show = false\n")
+	if want := map[string]bool{"plugins": true, "sidecar": true, "sidecar.auto_show": true}; err != nil || !reflect.DeepEqual(keys, want) {
+		t.Errorf("got %v, %v; want %v", keys, err, want)
+	}
+	if _, err := Keys("[sidecar]\nwide = true\n"); err == nil {
+		t.Error("took an unknown key")
+	}
+}
+
 func TestSidecar(t *testing.T) {
 	for text, want := range map[string]Sidecar{
 		"[sidecar]\n":                               {true, 30},

@@ -18,8 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BurntSushi/toml"
-
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -313,23 +311,16 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 // settingsSet tells which keys config.toml has, in lower case, since a value there
 // wins.
 func settingsSet(path string) (map[string]bool, error) {
-	set := map[string]bool{}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return set, nil
-	}
-	if err == nil {
-		_, err = config.Load(path)
+		return map[string]bool{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	md, err := toml.Decode(string(data), &map[string]any{})
+	set, err := config.Keys(string(data))
 	if err != nil {
-		return nil, err
-	}
-	for _, key := range md.Keys() {
-		set[strings.ToLower(key.String())] = true
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return set, nil
 }

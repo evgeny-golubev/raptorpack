@@ -373,7 +373,7 @@ func TestImportLeftOut(t *testing.T) {
 	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": false, "leaf_ask": false}`)
 	h.put(h.Settings(), "plugins = [\n")
 	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Left out:\n  - auto-show and the tabs, since ", "Copied from 1.x:\n  - never offering to install leaf, to ")
+	runWant(t, out, err, "Left out:\n  - auto-show and the tabs, since "+h.Settings()+": ", "Copied from 1.x:\n  - never offering to install leaf, to ")
 	if strings.Contains(out, "auto-show off") {
 		t.Errorf("offered auto-show:\n%s", out)
 	}

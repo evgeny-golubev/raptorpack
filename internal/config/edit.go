@@ -31,14 +31,12 @@ func Set[T string | bool | int | []string](path, key string, value T) error {
 // case, which it looks at under the same lock.
 func SetIfUnset[T string | bool | int | []string](path, key string, value T) error {
 	return edit(path, func(data string) (string, error) {
-		md, err := toml.Decode(data, &map[string]any{})
+		keys, err := Keys(data)
 		if err != nil {
 			return "", err
 		}
-		for _, k := range md.Keys() {
-			if strings.EqualFold(k.String(), key) {
-				return data, nil
-			}
+		if keys[strings.ToLower(key)] {
+			return data, nil
 		}
 		return editText(data, key, value)
 	})
@@ -73,7 +71,7 @@ func MovePlugin(path, name string, step int) error {
 
 func editPlugins(path string, change func(names []string) []string) error {
 	return edit(path, func(data string) (string, error) {
-		c, err := parse(data)
+		c, _, err := parse(data)
 		if err != nil {
 			return "", err
 		}
@@ -99,7 +97,7 @@ func edit(path string, change func(data string) (string, error)) error {
 	}
 	edited, err := change(f.data)
 	if err == nil {
-		_, err = parse(edited)
+		_, _, err = parse(edited)
 	}
 	if err == nil && edited != f.data {
 		err = f.write(path, edited)
