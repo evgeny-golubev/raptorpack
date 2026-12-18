@@ -1,23 +1,28 @@
 ---
 name: rex-sidecar-tasks-setup
-description: Sets up the task tabs of the Rex sidecar pane, step by step, with Google Tasks or Apple Reminders. Use it when the user asks to set up, connect or fix the sidecar Tasks, Google Tasks or Reminders tab, Google Tasks or Apple Reminders for the sidecar, or when the tab or a task action says "not set up", "Sign-in needed", "access denied" or "Sign-in failed".
+description: Sets up the task tabs of the Rex sidecar pane, raptorpack's Tasks and Reminders plugins, step by step, with Google Tasks or Apple Reminders. Use it when the user asks to set up, connect or fix the sidecar Tasks, Google Tasks or Reminders tab, Google Tasks or Apple Reminders for the sidecar, or when the tab or a task action says "is off", "not set up", "sign-in needed", "access to Reminders needed", "access denied" or "sign-in failed".
 ---
 
 # Rex sidecar tasks setup
 
 The Rex sidecar pane has two task tabs: **Tasks** (Google Tasks) and **Reminders**
-(Apple Reminders). Guide the user through setting up the one they want. Check
+(Apple Reminders). Each is a raptorpack plugin, off until the user turns it on.
+Guide the user through setting up the one they want. Check
 what is already done yourself, then give the user one step at a time. After
 each step the user takes in the browser or in the tab, stop and wait for them
 to say it is done. Keep each message short: what to open, what to type or
 click, and what they should see.
+
+- When `raptorpack` isn't found, use its full path.
+- In Codex and agy, the sandbox doesn't let raptorpack reach its daemon. The
+  command then says to run it again outside the sandbox: do that.
 
 Never print or ask for secrets:
 
 - Never ask the user to paste a client ID, client secret, token or the
   contents of a JSON file into the chat.
 - Never run `security` with `-w` or `-g`, and never `cat` or read the
-  downloaded `client_secret_*.json` file or the state files
+  downloaded `client_secret_*.json` file or the plugins' state files
   (`tasks_state.json`, `reminders_state.json`).
 - Send task output to `/dev/null` or count it; do not show the user's tasks
   unless they ask.
@@ -27,55 +32,47 @@ Never print or ask for secrets:
 Run these checks first, in one Bash call, and change nothing:
 
 ```sh
-EXT=~/.config/rex/extensions/rex-sidecar
-test -x "$EXT/providers/google-tasks" && echo "extension: present" || echo "extension: missing"
-echo "task actions: $(rex actions 2>/dev/null | grep -c '^tasks_')"
-order=$(plutil -extract tabs.order json -o - "$EXT/settings.json" 2>/dev/null)
-for tab in Tasks Reminders; do
-  hidden=$(plutil -extract "tabs.hidden.$tab" raw -o - "$EXT/settings.json" 2>/dev/null)
-  case "$order" in *"\"$tab\""*) [ "$hidden" = true ] && echo "$tab tab: hidden" || echo "$tab tab: shown" ;; *) echo "$tab tab: hidden" ;; esac
-done
+command -v raptorpack >/dev/null && echo "raptorpack: present" || echo "raptorpack: missing"
+raptorpack plugin list 2>&1 | grep -E '^(tasks|reminders) '
 security find-generic-password -s google-tasks-client -a client >/dev/null 2>&1 && echo "google client: stored" || echo "google client: missing"
 security find-generic-password -s google-tasks-client -a refresh_token >/dev/null 2>&1 && echo "google sign-in: stored" || echo "google sign-in: missing"
 ```
 
-Then, for each shown tab, or for Google when the client is stored, run its
-provider and keep only its exit code and its first error line:
+The second column of `plugin list` says whether a plugin is `on` or `off`.
+Then, for each plugin that is on, call its `list` action and keep only its
+exit code and its first error line:
 
 ```sh
-EXT=~/.config/rex/extensions/rex-sidecar
-"$EXT/providers/google-tasks" tasks >/dev/null 2>"$TMPDIR/sidecar-tasks-check.txt"; echo "exit code: $?"
+raptorpack plugin call tasks list >/dev/null 2>"$TMPDIR/sidecar-tasks-check.txt"; echo "exit code: $?"
 head -1 "$TMPDIR/sidecar-tasks-check.txt"; rm -f "$TMPDIR/sidecar-tasks-check.txt"
 ```
 
-For the Reminders tab, run `"$EXT/providers/apple-reminders" tasks` the same way.
+For Reminders, run `raptorpack plugin call reminders list` the same way.
 
 Read the results:
 
 | Result | Meaning | Go to |
 | --- | --- | --- |
-| extension missing, or task actions not 3 | rex-sidecar is not installed or not loaded | 2 |
-| both tabs hidden | No task tab chosen yet | 3 |
+| raptorpack missing | raptorpack is not installed | 2 |
+| both plugins off | No task tab chosen yet | 3 |
 | exit code 0 | Set up and working | 7 |
-| exit code 4, or google client missing | Google Tasks is not set up | 5 |
-| exit code 3, google client stored | Google sign-in is missing or ended | 6 |
-| exit code 3 with Reminders | macOS access to Reminders not granted | 4 |
-| exit code 1 | Read the error line; see "If something goes wrong" | 8 |
+| "is not set up", or google client missing | Google Tasks is not set up | 5 |
+| "sign-in needed", google client stored | Google sign-in is missing or ended | 6 |
+| "access to Reminders needed" | macOS access to Reminders not granted | 4 |
+| any other error | Read the error line; see "If something goes wrong" | 8 |
 
 Tell the user in one or two lines what is already done and what is left.
 When everything works, say that the tab is already set up, name it, and
 stop. Do not change anything.
 
-## 2. Install rex-sidecar
+## 2. Install raptorpack
 
-Tell the user the steps in the Install section of
-`~/.config/rex/extensions/README.md`: the repository linked at
-`~/.config/rex/extensions`, `require("extensions.rex-sidecar")` in
-`~/.config/rex/init.lua`, then `rex config reload`. Offer to run
-`rex config reload` once the line is there. Check again with
-`rex actions | grep -c '^tasks_'`, which prints 3.
+Tell the user to install raptorpack and run `raptorpack setup` in a
+terminal. The steps are in raptorpack's task tabs guide,
+`docs/raptorpack/tasks.md` in the rex-extensions repository. Check again with
+`raptorpack plugin list`, which then lists `tasks` and `reminders`.
 
-## 3. Choose and show a tab
+## 3. Choose and turn on a plugin
 
 Ask which source the user wants:
 
@@ -85,15 +82,16 @@ Ask which source the user wants:
 - **Google Tasks**: about 10 minutes of setup in Google Cloud, once. It has
   steps, and syncs with Google's apps.
 
-Both can be shown at once. Each tab is hidden until shown. Ask the user, in a
-sidecar pane:
+Both can be on at once. Once the user has chosen, turn the plugin on:
 
-1. Press `,` to open the tab settings.
-2. Select **Reminders** or **Tasks** and press `Space`.
-3. Press `Esc`.
+```sh
+raptorpack setup --yes --only plugin-reminders   # or plugin-tasks for Google Tasks
+```
 
-The tab now shows in the tab bar. Wait for the user. For Reminders, go to 4;
-for Google Tasks, go to 5, or to 6 when the client is already stored.
+It prints `Installed: Reminders plugin.` or `Installed: Tasks plugin.`, and
+the next steps. Its tab shows in the sidecar's tab bar once raptorpack has read
+the change. For Reminders, go to 4; for Google Tasks, go to 5, or to 6 when
+the client is already stored.
 
 ## 4. Allow access to Reminders
 
@@ -146,10 +144,10 @@ has a project or a client from an earlier try, skip the steps they have done.
    Import it, and delete the file only when the import succeeds:
 
    ```sh
-   ~/.config/rex/extensions/rex-sidecar/providers/google-tasks import-client "<path>" && rm "<path>"
+   raptorpack plugin-run tasks import-client "<path>" && rm "<path>"
    ```
 
-   It prints `client stored`. Tell the user the client is now in the macOS
+   It prints `Stored the client in the Keychain.` Tell the user the client is now in the macOS
    Keychain, under `google-tasks-client`, and the download is deleted.
 
 Then go to 6.
@@ -175,22 +173,23 @@ Then run the sign-in. It waits up to 5 minutes, so give the Bash call a
 timeout of 330000 ms:
 
 ```sh
-~/.config/rex/extensions/rex-sidecar/providers/google-tasks login
+raptorpack plugin-run tasks login
 ```
 
-It prints `signed in` on success. On failure, see "If something goes wrong".
-The user can also press `L` in the Tasks tab, which runs the same sign-in.
+It prints `Signed in to Google Tasks.` on success. On failure, see "If
+something goes wrong". The user can also press `L` in the Tasks tab, which runs the same sign-in.
 
 ## 7. Verify
 
-Count the lists and open tasks through the task actions, without showing them:
+Count the lists and open tasks through the plugin's `list` action, without
+showing them. For Reminders, use `reminders` instead of `tasks`:
 
 ```sh
 f="$TMPDIR/sidecar-tasks-list.json"
-if rex do tasks_list > "$f" 2> "$f.err"; then
+if raptorpack plugin call tasks list > "$f" 2> "$f.err"; then
   i=0; while n=$(plutil -extract "$i.tasks" raw -o - "$f" 2>/dev/null); do echo "list $((i + 1)): $n open tasks"; i=$((i + 1)); done
 else
-  echo "tasks_list failed: $(head -1 "$f.err")"
+  echo "list failed: $(head -1 "$f.err")"
 fi
 rm -f "$f" "$f.err"
 ```
@@ -206,11 +205,11 @@ then shows "Sign-in needed" and `L` signs in again.
 | --- | --- | --- |
 | The app name is rejected in step 3 | The name contains "Google" | Choose a name without it, such as `G Task Client` |
 | **Publish app** fails: "configuration is not complete in Branding" | Publishing needs the Branding page complete | Not needed: leave the app in **Testing**. Sign-in then lasts 7 days, and `L` renews it |
-| "Error 403: access_denied" or "Access blocked" in the browser, or `login` ends with "access denied" or "no answer from the browser" | The account is not a test user | Add it under **Test users** at https://console.cloud.google.com/auth/audience, then run `login` again |
+| "Error 403: access_denied" or "Access blocked" in the browser, or `login` ends with "sign-in failed: access denied" or "no answer from the browser" | The account is not a test user | Add it under **Test users** at https://console.cloud.google.com/auth/audience, then run `login` again |
 | The tab shows the wrong account's tasks, or the user chose the wrong account | Signed in with another Google account | Ask first, then sign out with `security delete-generic-password -s google-tasks-client -a refresh_token`. Make sure the right account is a test user, run `login` and choose that account |
 | "Sign-in needed" after about a week | Google ends a Testing app's sign-in after 7 days | Press `L` in the tab, or run `login` |
-| "Google Tasks is not set up yet" | No client is stored | Steps 5.5 and 5.6 |
-| "This file is for a Web application client" | The client type is wrong | Create a new client of type **Desktop app** (step 5.5) |
+| "Google Tasks is not set up" | No client is stored | Steps 5.5 and 5.6 |
+| "this file is for a Web application client" | The client type is wrong | Create a new client of type **Desktop app** (step 5.5) |
 | The client dialog was closed before **Download JSON** | The JSON file was not saved | Create a new Desktop app client and download it from the dialog |
 | "HTTP 403" with "has not been used in project" or "is disabled" | The Tasks API is not enabled in the client's project | Step 5.2, with that project selected; wait a minute, then check again |
 | "Access to Reminders needed" | macOS access not granted | Press `L` in the tab, or allow it in System Settings, Privacy and Security, Reminders |

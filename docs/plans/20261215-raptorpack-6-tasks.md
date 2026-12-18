@@ -237,11 +237,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 13
 
-- [ ] items `plugin-tasks` and `plugin-reminders`, off by default
-- [ ] with `v1_actions = true`: `tasks_list`, `tasks_add` and `tasks_report_done` with today's arguments and results; without `provider` they use every enabled one, keep going when one fails, and find the right one by its list or task ID
-- [ ] both skills use `raptorpack plugin call` and the new setup steps; the plugin becomes 1.0.0, and its README links to `docs/raptorpack/tasks.md`
-- [ ] write Go tests for the items and Lua cases for the actions: both on, one signed out, no `provider`
-- [ ] run `make check` - must pass
+- [x] items `plugin-tasks` and `plugin-reminders`, off by default
+- [x] with `v1_actions = true`: `tasks_list`, `tasks_add` and `tasks_report_done` with today's arguments and results; without `provider` they use every enabled one, keep going when one fails, and find the right one by its list or task ID
+- [x] both skills use `raptorpack plugin call` and the new setup steps; the plugin becomes 1.0.0, and its README links to `docs/raptorpack/tasks.md`
+- [x] write Go tests for the items and Lua cases for the actions: both on, one signed out, no `provider`
+- [x] run `make check` - must pass
 
 ### Task 15: Verify acceptance criteria
 
