@@ -680,8 +680,14 @@ and the keys are in [tasks.md](tasks.md).
   enough, so a report of a task that is gone doesn't make it fetch every 5 seconds;
   after a failed one it tries again every 60. A change shows at once, dimmed, and one goroutine
   sends the changes in order, so a fetch never overlaps a change. A failed change is
-  dropped, which undoes it in the view, and the tab says why. A task added while the
-  tab showed it gets its real ID afterwards, and its records follow it, as do those
+  dropped, which undoes it in the view, and the tab says why. When the plugin ends
+  (its sidecar closes, it is turned off, or the daemon stops or is replaced), it stops
+  fetching and has 1.5 seconds, within the host's 2-second grace, to send the changes
+  still queued and save them in the state file. A change done just as that time ends
+  is saved too. The rest are dropped: the plugin's standard error, which goes to the
+  daemon's log, names each one by its kind and IDs, and says which one was cut off and
+  may have been done. The tab is gone by then, so nothing else says so. A task added
+  while the tab showed it gets its real ID afterwards, and its records follow it, as do those
   of a task moved in Reminders. A move is noted in `moving` in the state file before
   it starts, so a fetch in another sidecar that no longer has the old ID keeps the
   task's records. The note goes once the move is saved, or after 2 minutes.

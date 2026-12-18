@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 )
@@ -143,11 +144,33 @@ func (p *program) changed() <-chan struct{} {
 	return p.sync.Changed()
 }
 
-// close waits for the actions, which end with ctx, and then the syncer.
+const (
+	// drainLimit is for the changes still queued as the plugin ends, and
+	// endLimit for its provider calls to end after that, both within the grace.
+	drainLimit = plugin.Grace * 3 / 4
+	endLimit   = plugin.Grace / 8
+)
+
+// close sends the changes still queued, and then waits a little for the
+// actions, which end with ctx, and the syncer. A provider call that doesn't end
+// is left behind, as the process ends anyway.
 func (p *program) close() {
-	p.calls.Wait()
 	if p.sync != nil {
-		p.sync.Close()
+		p.sync.Drain(drainLimit, os.Stderr)
+	}
+	ended := make(chan struct{})
+	go func() {
+		p.calls.Wait()
+		if p.sync != nil {
+			p.sync.Close()
+		}
+		close(ended)
+	}()
+	timer := time.NewTimer(endLimit)
+	defer timer.Stop()
+	select {
+	case <-ended:
+	case <-timer.C:
 	}
 }
 

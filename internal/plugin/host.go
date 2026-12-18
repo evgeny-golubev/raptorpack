@@ -33,6 +33,9 @@ const (
 	messageCost = 100_000 // bytes that each message counts for on top, as short ones take time too
 )
 
+// Grace is how long a plugin has to end by itself after shutdown, before TERM.
+const Grace = 2 * time.Second
+
 // MayBeDone ends the error of a call that didn't get its answer.
 const MayBeDone = "The action may have been done all the same"
 
@@ -84,7 +87,7 @@ type Host struct {
 func NewHost(p Plugin, dataDir string, log *slog.Logger, received func(Message), crashed func(text string, final bool)) *Host {
 	return &Host{
 		plugin: p, dataDir: dataDir, log: log.With("plugin", p.Name), received: received, crashed: crashed,
-		grace: 2 * time.Second, unread: 10 * time.Second, delay: time.Second, maxFlood: maxFlood,
+		grace: Grace, unread: 10 * time.Second, delay: time.Second, maxFlood: maxFlood,
 		logged: rate{per: time.Minute}, woken: make(chan struct{}, 1), shown: make(chan struct{}, 1),
 		open: true, calls: map[string]chan Result{},
 	}

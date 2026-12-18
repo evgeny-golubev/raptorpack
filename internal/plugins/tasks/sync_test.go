@@ -757,3 +757,124 @@ func TestSyncPolling(t *testing.T) {
 		expectCalls(t, f, "tasks")
 	})
 }
+
+func TestSyncDrainSendsQueued(t *testing.T) {
+	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
+		if err := s.ChangeState(func(st *savedState) { st.Proposals["t1"] = "done" }); err != nil {
+			t.Fatal(err)
+		}
+		before := readState(path).ChangedAt
+		release := f.hold("update")
+		time.AfterFunc(time.Second, func() { close(release) })
+		s.Update("l1", "t1", change{Status: ptr(statusCompleted)})
+		s.Update("l1", "t2", change{Title: ptr("Read more")})
+		synctest.Wait()
+		start := time.Now()
+		var log strings.Builder
+		s.Drain(drainLimit, &log)
+		if waited := time.Since(start); waited != time.Second {
+			t.Errorf("drained in %v", waited)
+		}
+		expectCalls(t, f, "update l1 t1", "update l1 t2")
+		if st := readState(path); len(st.Proposals) > 0 || st.ChangedAt <= before {
+			t.Errorf("state after the drain %+v", st)
+		}
+		if log.Len() > 0 {
+			t.Errorf("log %q", log.String())
+		}
+	})
+}
+
+func TestSyncDrainCutsOff(t *testing.T) {
+	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
+		f.hold("update")
+		s.Update("l1", "t1", change{Status: ptr(statusCompleted)})
+		s.Add("l1", task{Title: "Secret plan", Notes: "secret notes"}, "")
+		s.Delete("l1", "t2")
+		synctest.Wait()
+		start := time.Now()
+		var log strings.Builder
+		s.Drain(drainLimit, &log)
+		if waited := time.Since(start); waited != drainLimit {
+			t.Errorf("drained in %v", waited)
+		}
+		expectCalls(t, f, "update l1 t1")
+		want := "The plugin ended, and a change was cut off, and may have been done all the same: Marking the task done, the task t1 in the list l1\n" +
+			"The plugin ended, and a change wasn't sent: Adding the task, a new task in the list l1\n" +
+			"The plugin ended, and a change wasn't sent: Deleting the task, the task t2 in the list l1\n"
+		if log.String() != want {
+			t.Errorf("log:\n%s\nwant:\n%s", log.String(), want)
+		}
+	})
+}
+
+func TestSyncDrainEndsFetch(t *testing.T) {
+	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
+		f.hold("tasks")
+		s.Refresh()
+		synctest.Wait()
+		s.Update("l1", "t1", change{Title: ptr("Write more")})
+		start := time.Now()
+		var log strings.Builder
+		s.Drain(drainLimit, &log)
+		if waited := time.Since(start); waited != 0 || log.Len() > 0 {
+			t.Errorf("drained in %v, log %q", waited, log.String())
+		}
+		expectCalls(t, f, "tasks", "update l1 t1")
+	})
+}
+
+func TestSyncDrainNeverShown(t *testing.T) {
+	testenv.Isolate(t)
+	path := filepath.Join(t.TempDir(), remindersStateFile)
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeProvider(syncLists()...)
+		s := newSyncer(f, path)
+		defer s.Close()
+		synctest.Wait()
+		start := time.Now()
+		var log strings.Builder
+		s.Drain(drainLimit, &log)
+		if waited := time.Since(start); waited != 0 || log.Len() > 0 {
+			t.Errorf("drained in %v, log %q", waited, log.String())
+		}
+		expectCalls(t, f)
+	})
+}
+
+// deafProvider's moves don't end with their context.
+type deafProvider struct {
+	*fakeProvider
+	release chan struct{}
+}
+
+func (d deafProvider) Move(_ context.Context, listID, id, toListID string) (string, error) {
+	<-d.release
+	return d.fakeProvider.Move(context.Background(), listID, id, toListID)
+}
+
+func TestSyncDrainSavesLateChange(t *testing.T) {
+	testenv.Isolate(t)
+	path := filepath.Join(t.TempDir(), remindersStateFile)
+	if _, err := changeState(path, func(st *savedState) { st.Proposals["t1"] = "shipped" }); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		d := deafProvider{newFakeProvider(syncLists()...), make(chan struct{})}
+		s := newSyncer(d, path)
+		s.Move("l1", "t1", "l2")
+		synctest.Wait()
+		start := time.Now()
+		var log strings.Builder
+		s.Drain(drainLimit, &log)
+		if waited := time.Since(start); waited != drainLimit || !strings.Contains(log.String(), "cut off") {
+			t.Errorf("drained in %v, log %q", waited, log.String())
+		}
+		// The move is done as the context ends, so its records follow the task.
+		close(d.release)
+		s.Close()
+		if st := readState(path); st.Proposals["moved-1"] != "shipped" || len(st.Moving) > 0 {
+			t.Errorf("state %+v", st)
+		}
+	})
+}

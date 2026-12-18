@@ -3,6 +3,8 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"reflect"
 	"slices"
 	"strconv"
@@ -83,15 +85,19 @@ type syncView struct {
 type syncer struct {
 	provider  Provider
 	statePath string
-	ctx       context.Context
+	ctx       context.Context // of the changes
 	cancel    context.CancelFunc
+	quit      context.Context // of the fetches and sign-ins, which Drain ends at once
+	stop      context.CancelFunc
 	done      sync.WaitGroup
+	ran       chan struct{} // closed when run returns
 	wake      chan struct{}
 	changed   chan struct{}
 
 	mu        sync.Mutex
 	base      []list            // the last good fetch
 	ops       []*op             // the changes that base may lack, in order
+	sending   *op               // the change being sent
 	ids       map[string]string // a task's earlier ID → its next one
 	pending   int               // pending IDs given so far
 	err       error
@@ -106,12 +112,13 @@ type syncer struct {
 }
 
 // newSyncer starts a syncer for a provider and its state file. It fetches once
-// it is shown; Close ends it.
+// it is shown; Drain and Close end it.
 func newSyncer(p Provider, statePath string) *syncer {
 	ctx, cancel := context.WithCancel(context.Background())
+	quit, stop := context.WithCancel(ctx)
 	s := &syncer{
-		provider: p, statePath: statePath, ctx: ctx, cancel: cancel,
-		wake: make(chan struct{}, 1), changed: make(chan struct{}, 1),
+		provider: p, statePath: statePath, ctx: ctx, cancel: cancel, quit: quit, stop: stop,
+		ran: make(chan struct{}), wake: make(chan struct{}, 1), changed: make(chan struct{}, 1),
 		ids: map[string]string{}, saved: readState(statePath),
 	}
 	s.seen, s.asked = s.saved.ChangedAt, s.saved.ChangedAt
@@ -119,8 +126,38 @@ func newSyncer(p Provider, statePath string) *syncer {
 	return s
 }
 
+// Drain ends a fetch or sign-in at once, and sends the changes still queued,
+// with their state writes, until none is left or limit passes. Then it cuts
+// off the one being sent, and writes to log each change it didn't send.
+func (s *syncer) Drain(limit time.Duration, log io.Writer) {
+	s.stop()
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-s.ran:
+	case <-timer.C:
+		s.cancel()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, o := range s.ops {
+		if o.sent {
+			continue
+		}
+		what := "wasn't sent"
+		if o == s.sending {
+			what = "was cut off, and may have been done all the same"
+		}
+		task := "a new task"
+		if id := s.resolve(o.id); !pendingID(id) {
+			task = "the task " + id
+		}
+		_, _ = fmt.Fprintf(log, "The plugin ended, and a change %s: %s, %s in the list %s\n", what, o.label(), task, o.listID)
+	}
+}
+
 // Close stops the syncer and waits for its provider calls to end. Changes not
-// yet sent are lost.
+// yet sent are lost, so Drain comes first.
 func (s *syncer) Close() {
 	s.cancel()
 	s.done.Wait()
@@ -162,8 +199,8 @@ func (s *syncer) Login() {
 	}
 	s.loggingIn, s.notice = true, ""
 	s.done.Go(func() {
-		err := s.provider.Login(s.ctx)
-		if s.ctx.Err() != nil {
+		err := s.provider.Login(s.quit)
+		if s.quit.Err() != nil {
 			return
 		}
 		s.mu.Lock()
@@ -257,21 +294,24 @@ func (s *syncer) signal() {
 }
 
 func (s *syncer) run() {
+	defer close(s.ran)
 	tick := time.NewTicker(pollEvery)
 	defer tick.Stop()
-	for s.ctx.Err() == nil {
+	for s.quit.Err() == nil {
 		s.poll()
 		for s.sendNext() {
 		}
-		if s.takeFetch() {
+		if s.quit.Err() == nil && s.takeFetch() {
 			s.fetch()
 			continue
 		}
 		select {
-		case <-s.ctx.Done():
+		case <-s.quit.Done():
 		case <-tick.C:
 		case <-s.wake:
 		}
+	}
+	for s.ctx.Err() == nil && s.sendNext() {
 	}
 }
 
@@ -334,8 +374,8 @@ func (s *syncer) fetch() {
 	s.fetchedAt = now
 	s.mu.Unlock()
 	before := readState(s.statePath).ChangedAt
-	lists, err := s.provider.Tasks(s.ctx, addDays(day(now).Format(dateLayout), -historyDays))
-	if s.ctx.Err() != nil {
+	lists, err := s.provider.Tasks(s.quit, addDays(day(now).Format(dateLayout), -historyDays))
+	if s.quit.Err() != nil {
 		return
 	}
 	var st savedState
@@ -372,6 +412,7 @@ func (s *syncer) sendNext() bool {
 		return false
 	}
 	o := s.ops[i]
+	s.sending = o
 	id, previous, t := s.resolve(o.id), s.resolve(o.previous), o.t
 	t.Parent = s.resolve(t.Parent)
 	s.mu.Unlock()
@@ -397,7 +438,8 @@ func (s *syncer) sendNext() bool {
 	default:
 		err = s.provider.Delete(s.ctx, o.listID, id)
 	}
-	if s.ctx.Err() != nil {
+	// A change done as the context ended is saved all the same.
+	if err != nil && s.ctx.Err() != nil {
 		return false
 	}
 	if newID == id {
@@ -423,6 +465,7 @@ func (s *syncer) sendNext() bool {
 		})
 	}
 	s.mu.Lock()
+	s.sending = nil
 	if err != nil {
 		s.ops = slices.DeleteFunc(s.ops, func(x *op) bool { return x == o })
 		// The failed add before it has the notice that says why.
