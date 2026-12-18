@@ -112,9 +112,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 5
 
-- [ ] the calls of `rex-sidecar/providers/google-tasks.lua` with `net/http`: paging, completed tasks, steps, token refresh, time limits
-- [ ] write tests against a local HTTP server: expired and refused tokens, paging, an error page, and no token in any error text
-- [ ] run `make check` - must pass
+- [x] the calls of `rex-sidecar/providers/google-tasks.lua` with `net/http`: paging, completed tasks, steps, token refresh, time limits
+- [x] write tests against a local HTTP server: expired and refused tokens, paging, an error page, and no token in any error text
+- [x] run `make check` - must pass
 
 ### Task 7: Sending changes
 
