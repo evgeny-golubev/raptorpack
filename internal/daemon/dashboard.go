@@ -34,7 +34,8 @@ type dashboards struct {
 
 	mu      sync.Mutex
 	clients map[*client]func(event string, data json.RawMessage)
-	sent    []byte // what all of them have
+	sent    []byte             // what all of them have
+	stop    context.CancelFunc // of the collect that runs, for when the last one leaves
 
 	// Only the goroutine of run touches these.
 	readers  map[string]*transcript.Reader // by transcript
@@ -86,6 +87,9 @@ func (d *dashboards) leave(c *client) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	delete(d.clients, c)
+	if len(d.clients) == 0 && d.stop != nil {
+		d.stop()
+	}
 }
 
 func (d *dashboards) open() bool {
@@ -114,10 +118,24 @@ func (d *dashboards) run(ctx context.Context) {
 	}
 }
 
+// following is ctx until the last Dashboard leaves.
+func (d *dashboards) following(ctx context.Context) (context.Context, context.CancelFunc) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	ctx, d.stop = context.WithCancel(ctx)
+	if len(d.clients) == 0 {
+		d.stop()
+	}
+	return ctx, d.stop
+}
+
 // collect reads what the Dashboard shows and sends it. Before a transcript has
 // been read once, it sends the agents without their runs first. The context in
-// use comes from the adapter, else from the transcript, as in Session.
+// use comes from the adapter, else from the transcript, as in Session. It stops
+// when the last Dashboard leaves.
 func (d *dashboards) collect(ctx context.Context) {
+	ctx, cancel := d.following(ctx)
+	defer cancel()
 	status := d.model.status()
 	api := d.model.connection()
 	names, chats, tasks := d.conversation(ctx, status)

@@ -1051,7 +1051,7 @@ and LAST ACTIVITY say. A transcript that can't be read, that has lines and none 
 gone after it was read, keeps
 the runs read before, the log says so once, and LAST ACTIVITY doesn't say there were
 no runs. While no Dashboard is open,
-nothing is read.
+nothing is read, and a reading stops when the last one closes.
 
 ## Installing
 

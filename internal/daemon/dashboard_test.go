@@ -30,6 +30,7 @@ type dashRex struct {
 	mu      sync.Mutex
 	records map[string]string // JSON, by block ID
 	asked   map[string]int
+	asking  func() // before each answer
 }
 
 func (r *dashRex) Call(context.Context, string, any, any) (uint64, error) {
@@ -37,6 +38,9 @@ func (r *dashRex) Call(context.Context, string, any, any) (uint64, error) {
 }
 
 func (r *dashRex) Block(_ context.Context, _, block, method string, _, out any) (uint64, error) {
+	if r.asking != nil {
+		r.asking()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.asked[block]++
@@ -569,5 +573,28 @@ func TestDashboardTranscriptGone(t *testing.T) {
 	}
 	if n := strings.Count(log.String(), "can't read a transcript"); n != 1 {
 		t.Errorf("logged %d times, want once:\n%s", n, log)
+	}
+}
+
+func TestDashboardLastOneLeaves(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"), dashPane(agent.Claude, "b", 2, "t1"))
+	first, second := d.write("a.jsonl", claudePrompt("Work", time.Minute)), d.write("b.jsonl", claudePrompt("More", time.Minute))
+	d.adapter.set(func() {
+		d.adapter.sessions[1] = agent.Session{Transcript: first}
+		d.adapter.sessions[2] = agent.Session{Transcript: second}
+	})
+	d.status("a", `{"state":"idle"}`)
+	d.status("b", `{"state":"idle"}`)
+	c := d.follow()
+	d.rex.asking = func() { d.leave(c) }
+	d.collect(testContext(t))
+	if len(d.readers) != 2 {
+		t.Fatalf("%d transcripts, want both", len(d.readers))
+	}
+	for path, r := range d.readers {
+		if r.State.Seq != 0 {
+			t.Errorf("read %s after the last Dashboard closed", path)
+		}
 	}
 }
