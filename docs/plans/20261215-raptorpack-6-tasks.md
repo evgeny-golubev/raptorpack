@@ -84,10 +84,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] `Provider`: tasks, add, update, move, delete, login, with the two errors "sign in" and "not set up"
-- [ ] Reminders: `rex-sidecar/providers/apple-reminders` embedded unchanged in what it does, and run with `osascript`; arguments, not script text, carry the titles
-- [ ] write tests with a stub `osascript`: each command, no access, broken output, and a title with quotes
-- [ ] run `make check` - must pass
+- [x] `Provider`: tasks, add, update, move, delete, login, with the two errors "sign in" and "not set up"
+- [x] Reminders: `rex-sidecar/providers/apple-reminders` embedded unchanged in what it does, and run with `osascript`; arguments, not script text, carry the titles
+- [x] write tests with a stub `osascript`: each command, no access, broken output, and a title with quotes
+- [x] run `make check` - must pass
 
 ### Task 5: Google sign-in and Keychain
 
