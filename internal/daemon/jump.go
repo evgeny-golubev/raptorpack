@@ -70,6 +70,8 @@ func (h *hubs) show(at hubPlace, block, name string) error {
 	if err := h.call("session.focus_block", map[string]any{"session_id": at.session, "block_id": block}, nil); err != nil {
 		return fmt.Errorf("%s didn't get the focus: %w", name, err)
 	}
-	h.perform("session.select", map[string]any{"session_id": at.session, "window_id": at.tab.WindowID}, true)
+	if err := h.perform("session.select", map[string]any{"session_id": at.session, "window_id": at.tab.WindowID}, true); err != nil {
+		return fmt.Errorf("%s isn't shown in Rex.app: %v", name, err) // not %w: Rex.app's refusal isn't about the pane
+	}
 	return nil
 }

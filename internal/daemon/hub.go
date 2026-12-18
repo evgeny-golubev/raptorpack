@@ -266,7 +266,7 @@ func (h *hubs) settle(run hub.Run, find func(hub.Run) (hubPlace, error)) error {
 	if end.Status != hub.Stopped {
 		h.forget(run)
 		if run.OpenerBlock != "" {
-			h.perform("client.tab.unread", map[string]any{"block_id": run.OpenerBlock, "unread": true}, true)
+			_ = h.perform("client.tab.unread", map[string]any{"block_id": run.OpenerBlock, "unread": true}, true)
 		}
 	}
 	return nil
@@ -361,27 +361,33 @@ func (h *hubs) block(run hub.Run, at hubPlace, method string, args, out any) err
 	return err
 }
 
-// perform has Rex.app do something, all of them or only the first that can. Nothing
-// depends on it, and without any it does nothing.
-func (h *hubs) perform(action string, args map[string]any, all bool) {
+// perform has Rex.app do something, all of them or only the first that can. Without
+// any it does nothing, and it fails only when there are some and none did it.
+func (h *hubs) perform(action string, args map[string]any, all bool) error {
 	var found struct {
 		Clients []struct {
 			ID string `json:"client_id"`
 		} `json:"clients"`
 	}
 	err := h.call("client.list", map[string]any{"kinds": []string{"app"}}, &found)
+	done := len(found.Clients) == 0
 	for _, c := range found.Clients {
 		failed := h.call("client.perform", map[string]any{
 			"client_id": c.ID, "action": action, "args": args, "timeout_ms": 2000,
 		}, nil)
 		if failed == nil && !all {
-			return
+			return nil
 		}
+		done = done || failed == nil
 		err = cmp.Or(err, failed)
 	}
 	if err != nil && !errors.Is(err, errNoRex) && !errors.Is(err, rex.ErrDisconnected) {
 		h.log.Warn("Rex.app didn't do it", "action", action, "err", err)
 	}
+	if done {
+		return nil
+	}
+	return err
 }
 
 func (h *hubs) start(_ context.Context, who talker, p wire.HubStart) (any, error) {
@@ -763,7 +769,7 @@ func (h *hubs) stop(_ context.Context, _ talker, p wire.HubStop) (any, error) {
 	h.talk.tell()
 	wake(h.woken)
 	if h.lostFocus(run, at) {
-		h.perform("client.navigate.back", map[string]any{}, false)
+		_ = h.perform("client.navigate.back", map[string]any{}, false)
 	}
 	return h.shown(run.ID)
 }
