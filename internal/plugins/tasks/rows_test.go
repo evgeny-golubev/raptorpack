@@ -93,24 +93,30 @@ func golden(t *testing.T, name string, m *dayModel, rows []taskRow, selected str
 	for _, cols := range []int{40, 80} {
 		file := filepath.Join("testdata", fmt.Sprintf("%s.%d.txt", name, cols))
 		got := plainRows(drawnRows(t, m, rows, cols, selected))
-		if *updateGolden {
-			if err := os.MkdirAll("testdata", 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		want, err := os.ReadFile(file)
-		if errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("no %s: run go test ./internal/plugins/tasks -run '^%s$' -update, and check the file", file, t.Name())
-		} else if err != nil {
+		compareGolden(t, file, got)
+	}
+}
+
+// compareGolden compares got with the file, or writes it there with -update.
+func compareGolden(t *testing.T, file, got string) {
+	t.Helper()
+	if *updateGolden {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if got != string(want) {
-			t.Errorf("%s:\n%s\nwant:\n%s", file, got, want)
+		if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
 		}
+		return
+	}
+	want, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("no %s: run go test ./internal/plugins/tasks -run '^%s$' -update, and check the file", file, t.Name())
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("%s:\n%s\nwant:\n%s", file, got, want)
 	}
 }
 

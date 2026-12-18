@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -107,21 +105,7 @@ func boxesGolden(t *testing.T, name string, s screen, m *dayModel) {
 	for _, cols := range []int{40, 80} {
 		file := filepath.Join("testdata", fmt.Sprintf("boxes_%s.%d.txt", name, cols))
 		got := drawnText(t, s, m, cols)
-		if *updateGolden {
-			if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		want, err := os.ReadFile(file)
-		if errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("no %s: run go test ./internal/plugins/tasks -run '^%s$' -update, and check the file", file, t.Name())
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		if got != string(want) {
-			t.Errorf("%s:\n%s\nwant:\n%s", file, got, want)
-		}
+		compareGolden(t, file, got)
 	}
 }
 

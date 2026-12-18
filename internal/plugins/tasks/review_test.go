@@ -3,8 +3,6 @@ package tasks
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
@@ -69,21 +67,7 @@ func reviewGolden(t *testing.T, tb *tab, name string) {
 		tb.cols = cols
 		file := filepath.Join("testdata", fmt.Sprintf("review_%s.%d.txt", name, cols))
 		got := shownText(t, tb)
-		if *updateGolden {
-			if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			continue
-		}
-		want, err := os.ReadFile(file)
-		if errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("no %s: run go test ./internal/plugins/tasks -run '^%s$' -update, and check the file", file, t.Name())
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		if got != string(want) {
-			t.Errorf("%s:\n%s\nwant:\n%s", file, got, want)
-		}
+		compareGolden(t, file, got)
 	}
 }
 
