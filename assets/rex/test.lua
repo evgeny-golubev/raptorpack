@@ -344,6 +344,7 @@ local ok, err = pcall(function()
 		equal(#runs[#runs].argv, 24, "no shell, and one argument for each value")
 		hub(run, from, { agent = "codex", task = "x", wait = false, timeout = 0.5, readonly = false, announce = true }, says(started),
 			"run --json --mode oneshot " .. ids .. " --timeout 1 -- codex x")
+		equal(failure_of(run, from, { agent = "codex", task = "x", timeout = 0 }), "Hub: timeout must be more than 0 seconds", "no time")
 		hub(run, from, { agent = "codex", task = "x", wait = false, parent = "b9" }, says(started), "run --json --mode oneshot --parent b9 -- codex x")
 		hub(run, from, { agent = "codex", task = "x", wait = false, session = "s9" }, says(started), "run --json --mode oneshot --session s9 -- codex x")
 
@@ -536,6 +537,7 @@ local ok, err = pcall(function()
 	local read = hub(defined.hub_read, from, { id = "pi-1" }, says(output, 3), "read --json -- pi-1")
 	equal(shown(read), "agent=pi exit_code=1 id=pi-1 layer_state=closed mode=oneshot output=no result_file=/s/pi-1.md status=failed", "a failed run's answer")
 	hub(defined.hub_read, from, { id = "pi-1", lines = 20.5 }, says(output), "read --json --lines 20 -- pi-1")
+	equal(failure_of(defined.hub_read, from, { id = "pi-1", lines = 0 }), "Hub: lines must be from 1", "no lines")
 
 	local function status_of(record)
 		return shown(hub(defined.hub_status, from, { id = "pi-1" }, says(record), "status --json -- pi-1"))

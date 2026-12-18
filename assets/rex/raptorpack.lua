@@ -312,6 +312,9 @@ local function define_hub(bin, v1_actions)
 		if args.cwd and args.cwd:sub(1, 1) ~= "/" then
 			error("Hub: cwd must be the full path of a folder", 0)
 		end
+		if args.timeout and args.timeout <= 0 then
+			error("Hub: timeout must be more than 0 seconds", 0)
+		end
 		if task == nil and asks then
 			task = answered(rex.ui.input({ title = "Hub: Task for " .. agent, placeholder = "What should the agent do?" }))
 			if task == nil then
@@ -374,6 +377,9 @@ local function define_hub(bin, v1_actions)
 	end
 
 	local function read(_, args)
+		if args.lines and args.lines <= 0 then
+			error("Hub: lines must be from 1", 0)
+		end
 		local argv = { bin, "hub", "read", "--json" }
 		add_option(argv, "--lines", whole(args.lines))
 		add_words(argv, args.id)
