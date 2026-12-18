@@ -256,6 +256,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 **Files:**
 - Create: `docs/raptorpack/tasks.md`
 - Modify: `docs/raptorpack/design.md`
+- Modify: `docs/raptorpack/plugins.md`
 
 **Depends on:** Task 15
 
