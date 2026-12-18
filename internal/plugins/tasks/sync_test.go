@@ -209,7 +209,7 @@ func syncLists() []list {
 // fetch has shown.
 func syncTest(t *testing.T, test func(t *testing.T, f *fakeProvider, s *syncer, path string)) {
 	testenv.Isolate(t)
-	path := filepath.Join(t.TempDir(), remindersStateFile)
+	path := filepath.Join(t.TempDir(), RemindersStateFile)
 	synctest.Test(t, func(t *testing.T) {
 		f := newFakeProvider(syncLists()...)
 		s := newSyncer(f, path)
@@ -437,7 +437,7 @@ func TestSyncSettledCompletionKeepsReport(t *testing.T) {
 
 func TestSyncNewIDKeepsRecords(t *testing.T) {
 	testenv.Isolate(t)
-	path := filepath.Join(t.TempDir(), remindersStateFile)
+	path := filepath.Join(t.TempDir(), RemindersStateFile)
 	synctest.Test(t, func(t *testing.T) {
 		today := day(time.Now()).Format(dateLayout)
 		lists := syncLists()
@@ -504,7 +504,7 @@ func TestSyncNewIDKeepsRecords(t *testing.T) {
 
 func TestSyncSignIn(t *testing.T) {
 	testenv.Isolate(t)
-	path := filepath.Join(t.TempDir(), googleStateFile)
+	path := filepath.Join(t.TempDir(), GoogleStateFile)
 	synctest.Test(t, func(t *testing.T) {
 		f := newFakeProvider(syncLists()...)
 		f.fail("tasks", errSignInExpired)
@@ -642,7 +642,7 @@ func TestSyncHiddenReport(t *testing.T) {
 // report.
 func TestSyncNeverShownReport(t *testing.T) {
 	testenv.Isolate(t)
-	path := filepath.Join(t.TempDir(), remindersStateFile)
+	path := filepath.Join(t.TempDir(), RemindersStateFile)
 	synctest.Test(t, func(t *testing.T) {
 		f := newFakeProvider(syncLists()...)
 		s := newSyncer(f, path)
@@ -844,7 +844,7 @@ func TestSyncDrainEndsFetch(t *testing.T) {
 
 func TestSyncDrainNeverShown(t *testing.T) {
 	testenv.Isolate(t)
-	path := filepath.Join(t.TempDir(), remindersStateFile)
+	path := filepath.Join(t.TempDir(), RemindersStateFile)
 	synctest.Test(t, func(t *testing.T) {
 		f := newFakeProvider(syncLists()...)
 		s := newSyncer(f, path)
@@ -878,7 +878,7 @@ func (d deafProvider) Move(_ context.Context, listID, id, toListID string) (stri
 
 func TestSyncDrainSavesLateChange(t *testing.T) {
 	testenv.Isolate(t)
-	path := filepath.Join(t.TempDir(), remindersStateFile)
+	path := filepath.Join(t.TempDir(), RemindersStateFile)
 	if _, err := changeState(path, func(st *savedState) { st.Proposals["t1"] = "shipped" }); err != nil {
 		t.Fatal(err)
 	}

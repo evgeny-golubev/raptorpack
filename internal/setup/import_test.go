@@ -15,6 +15,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/deliver"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/tasks"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 )
@@ -179,8 +180,8 @@ func TestImportAll(t *testing.T) {
 		"  - the tabs Tasks, Changes, to plugins in "+h.Settings()+"\n",
 		"  - the tree view and the folded folders of 1 repository, to "+filepath.Join(h.PluginData("changes"), "settings.json")+"\n",
 		"  - never offering to install leaf, to "+h.UI()+"\n",
-		"  - the state of Google Tasks, to "+filepath.Join(h.PluginData("tasks"), v1TasksFile)+"\n",
-		"  - the state of Reminders, to "+filepath.Join(h.PluginData("reminders"), v1RemindersFile)+"\n",
+		"  - the state of Google Tasks, to "+filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile)+"\n",
+		"  - the state of Reminders, to "+filepath.Join(h.PluginData("reminders"), tasks.RemindersStateFile)+"\n",
 		`  - 2 chat threads of the tab "backend", to `+h.Database()+"\n",
 		`  - 1 chat thread of the tab "Window 2b", to `,
 		"Left out:\n  - the tab \"Mine\", which raptorpack has no plugin for\n",
@@ -199,13 +200,13 @@ func TestImportAll(t *testing.T) {
 	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
 		map[string]any{"tree": true, "folded": map[string]any{h.repo(): map[string]any{"src": true}}, "imported": true})
 	h.wantJSON(h.UI(), map[string]any{"leaf_never": true})
-	tasks := h.read(filepath.Join(h.PluginData("tasks"), v1TasksFile))
+	google := h.read(filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile))
 	for _, part := range []string{`"streak": 4`, `"a": 2`, `"changed_at": 1734000000`, `"provider": "google"`} {
-		if !strings.Contains(tasks, part+"\n") && !strings.Contains(tasks, part+",") {
-			t.Errorf("%q is missing in %s", part, tasks)
+		if !strings.Contains(google, part+"\n") && !strings.Contains(google, part+",") {
+			t.Errorf("%q is missing in %s", part, google)
 		}
 	}
-	h.wantJSON(filepath.Join(h.PluginData("reminders"), v1RemindersFile),
+	h.wantJSON(filepath.Join(h.PluginData("reminders"), tasks.RemindersStateFile),
 		map[string]any{"review": map[string]any{"last": "2026-12-16", "streak": 1}, "hidden_lists": map[string]any{"L1": true}})
 
 	first := h.thread("ws-00aa/m1")
@@ -300,8 +301,8 @@ func TestImportSome(t *testing.T) {
 		}
 	}
 	h.wantSettings(true, "reminders")
-	h.wantJSON(filepath.Join(h.PluginData("reminders"), v1RemindersFile), map[string]any{"provider": "apple", "moves": map[string]any{"x": 1}})
-	if _, err := os.Stat(filepath.Join(h.PluginData("tasks"), v1TasksFile)); !errors.Is(err, os.ErrNotExist) {
+	h.wantJSON(filepath.Join(h.PluginData("reminders"), tasks.RemindersStateFile), map[string]any{"provider": "apple", "moves": map[string]any{"x": 1}})
+	if _, err := os.Stat(filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Google Tasks got Apple's state, or %v", err)
 	}
 	if _, err := os.Stat(h.Database()); !errors.Is(err, os.ErrNotExist) {
@@ -418,7 +419,7 @@ func TestImportExisting(t *testing.T) {
 	h.putAll()
 	h.put(h.Settings(), "plugins = [\"changes\"]\n\n[sidecar]\nauto_show = true\n")
 	h.put(filepath.Join(h.PluginData("changes"), "settings.json"), `{"tree": false, "folded": {"`+h.repo()+`": {"lib": true}}}`)
-	h.put(filepath.Join(h.PluginData("tasks"), v1TasksFile), `{"changed_at": 5}`)
+	h.put(filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile), `{"changed_at": 5}`)
 	h.put(h.UI(), `{"instance_id": "i1", "panes": {}, "leaf_never": false}`)
 
 	out, err := h.run("", SetupOptions{DryRun: true, Import: true}, true)
@@ -433,7 +434,7 @@ func TestImportExisting(t *testing.T) {
 	h.wantSettings(true, "changes")
 	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
 		map[string]any{"tree": true, "folded": map[string]any{h.repo(): map[string]any{"lib": true}}, "imported": true})
-	editWant(t, filepath.Join(h.PluginData("tasks"), v1TasksFile), `{"changed_at": 5}`, 0o644)
+	editWant(t, filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile), `{"changed_at": 5}`, 0o644)
 	h.wantJSON(h.UI(), map[string]any{"instance_id": "i1", "panes": map[string]any{}, "leaf_never": true})
 
 	// A daemon that ran beside 1.x has the tab and a name already.

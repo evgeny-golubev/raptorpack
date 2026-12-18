@@ -47,7 +47,7 @@ func keysReminders(today string) []list {
 func keysTest(t *testing.T, reminders bool, lists func(today string) []list, state func(*savedState),
 	test func(t *testing.T, f *fakeProvider, tb *tab, today string)) {
 	testenv.Isolate(t)
-	path := filepath.Join(t.TempDir(), googleStateFile)
+	path := filepath.Join(t.TempDir(), GoogleStateFile)
 	if state != nil {
 		if _, err := changeState(path, state); err != nil {
 			t.Fatal(err)
@@ -624,7 +624,7 @@ func TestKeysEmptyView(t *testing.T) {
 
 func TestKeysSignIn(t *testing.T) {
 	testenv.Isolate(t)
-	path := filepath.Join(t.TempDir(), googleStateFile)
+	path := filepath.Join(t.TempDir(), GoogleStateFile)
 	synctest.Test(t, func(t *testing.T) {
 		f := newFakeProvider(keysGoogle(time.Now().Format(dateLayout))...)
 		release := f.hold("tasks")

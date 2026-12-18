@@ -170,9 +170,9 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	sidecar := v1Sidecar(p.Home)
 	settingsFile := filepath.Join(sidecar, "settings.json")
 	settings := v1.readJSON(settingsFile)
-	tasks := v1.readJSON(filepath.Join(sidecar, v1TasksFile))
+	google := v1.readJSON(filepath.Join(sidecar, v1TasksFile))
 	reminders := v1.readJSON(filepath.Join(sidecar, v1RemindersFile))
-	provider, _ := v1Field[string](tasks, "provider")
+	provider, _ := v1Field[string](google, "provider")
 	apple := provider == "apple"
 
 	// 1.x shows Changes without the file too.
@@ -187,12 +187,12 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	// state to Reminders' file when that has none.
 	if apple {
 		if reminders == nil {
-			reminders = tasks
+			reminders = google
 		}
-		tasks = nil
+		google = nil
 	}
-	v1.findState(p, "tasks", "Google Tasks", tasks, v1TasksFile)
-	v1.findState(p, "reminders", "Reminders", reminders, v1RemindersFile)
+	v1.findState(p, "tasks", "Google Tasks", google, tasks.GoogleStateFile)
+	v1.findState(p, "reminders", "Reminders", reminders, tasks.RemindersStateFile)
 	v1.findChats(ctx, p, now)
 	return v1
 }

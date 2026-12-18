@@ -43,7 +43,7 @@ const tasksUsage = "usage: raptorpack plugin-run tasks [login | import-client <f
 // RunTasks is the Tasks plugin's program, for Google Tasks. With arguments it
 // signs in, or stores an OAuth client's file in the Keychain.
 func RunTasks(args []string, in io.Reader, out io.Writer) error {
-	src := source{provider: google{}, stateFile: googleStateFile}
+	src := source{provider: google{}, stateFile: GoogleStateFile}
 	if len(args) == 0 {
 		return serve(src, in, out)
 	}
@@ -71,7 +71,7 @@ func RunReminders(args []string, in io.Reader, out io.Writer) error {
 	if len(args) > 0 {
 		return errors.New("reminders takes no arguments")
 	}
-	return serve(source{reminders: true, provider: reminders{}, stateFile: remindersStateFile}, in, out)
+	return serve(source{reminders: true, provider: reminders{}, stateFile: RemindersStateFile}, in, out)
 }
 
 // serve speaks the protocol until in ends or says shutdown.

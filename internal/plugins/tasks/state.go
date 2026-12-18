@@ -15,8 +15,8 @@ import (
 // The state files in data_dir have the names and fields of 1.x, so that
 // `setup --import` can copy them.
 const (
-	googleStateFile    = "tasks_state.json"
-	remindersStateFile = "reminders_state.json"
+	GoogleStateFile    = "tasks_state.json"
+	RemindersStateFile = "reminders_state.json"
 )
 
 // stateLockLimit keeps a sidecar waiting for others, but never so long that the

@@ -45,9 +45,9 @@ func (o *outBuffer) Write(p []byte) (int, error) {
 // the start.
 func pluginTest(t *testing.T, reminders bool, lists func(today string) []list, state func(*savedState), test func(t *testing.T, a *app)) {
 	testenv.Isolate(t)
-	src := source{reminders: reminders, stateFile: googleStateFile}
+	src := source{reminders: reminders, stateFile: GoogleStateFile}
 	if reminders {
-		src.stateFile = remindersStateFile
+		src.stateFile = RemindersStateFile
 	}
 	dataDir := t.TempDir()
 	statePath := filepath.Join(dataDir, src.stateFile)
@@ -247,7 +247,7 @@ func TestPluginEnds(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			lines := `{"type":"init","protocol":1,"cols":80,"rows":40,"data_dir":"` + t.TempDir() + `"}` + "\nnot JSON\n" + end
 			var out bytes.Buffer
-			src := source{provider: newFakeProvider(), stateFile: googleStateFile}
+			src := source{provider: newFakeProvider(), stateFile: GoogleStateFile}
 			if err := serve(src, strings.NewReader(lines), &out); err != nil || out.Len() != 0 {
 				t.Errorf("error %v, sent %q", err, out.String())
 			}
@@ -260,13 +260,13 @@ func TestPluginEnds(t *testing.T) {
 func shutdownTest(t *testing.T, provider func(f *fakeProvider) Provider, prepare func(f *fakeProvider)) (f *fakeProvider, statePath string, took time.Duration) {
 	testenv.Isolate(t)
 	dataDir := t.TempDir()
-	statePath = filepath.Join(dataDir, googleStateFile)
+	statePath = filepath.Join(dataDir, GoogleStateFile)
 	synctest.Test(t, func(t *testing.T) {
 		f = newFakeProvider(keysGoogle(time.Now().Format(dateLayout))...)
 		in, toPlugin := io.Pipe()
 		ended := make(chan error, 1)
 		go func() {
-			err := serve(source{provider: provider(f), stateFile: googleStateFile}, in, io.Discard)
+			err := serve(source{provider: provider(f), stateFile: GoogleStateFile}, in, io.Discard)
 			_ = in.Close()
 			ended <- err
 		}()

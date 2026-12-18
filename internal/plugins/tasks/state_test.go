@@ -55,7 +55,7 @@ func TestStateTwoProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	path, start := filepath.Join(dir, remindersStateFile), filepath.Join(dir, "go")
+	path, start := filepath.Join(dir, RemindersStateFile), filepath.Join(dir, "go")
 	pids := make([]string, 2)
 	var wg sync.WaitGroup
 	for i := range pids {
@@ -85,7 +85,7 @@ func TestStateTwoProcesses(t *testing.T) {
 }
 
 func TestStateBrokenFileKeptAside(t *testing.T) {
-	path := filepath.Join(t.TempDir(), googleStateFile)
+	path := filepath.Join(t.TempDir(), GoogleStateFile)
 	broken := []byte(`{"review": {"last": "2026-12-17",`)
 	if err := os.WriteFile(path, broken, 0o600); err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestStateBrokenFileKeptAside(t *testing.T) {
 }
 
 func TestStateUnknownFieldsKept(t *testing.T) {
-	path := filepath.Join(t.TempDir(), googleStateFile)
+	path := filepath.Join(t.TempDir(), GoogleStateFile)
 	file := `{"provider": "google", "future": {"a": [1, 2]}, "review": {"last": "2026-12-17", "streak": 3}}`
 	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestStateUnknownFieldsKept(t *testing.T) {
 
 // A file as 1.x writes it, where an empty table may come out as [].
 func TestStateFrom1x(t *testing.T) {
-	path := filepath.Join(t.TempDir(), remindersStateFile)
+	path := filepath.Join(t.TempDir(), RemindersStateFile)
 	file := `{"review":{"last":"2026-12-17","streak":4},"prompted":"2026-12-18","snoozed":[],
 		"dues":{"a1":"2026-12-18"},"moves":{"a1":2},"proposals":{"a1":{"note":"swam"},"b2":{"note":""}},
 		"hidden_lists":{"L2":true},"default_list":"L1","changed_at":1766000000}`
@@ -174,7 +174,7 @@ func TestStateFrom1x(t *testing.T) {
 }
 
 func TestStateMissingFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), googleStateFile)
+	path := filepath.Join(t.TempDir(), GoogleStateFile)
 	s := readState(path)
 	if s.Snoozed == nil || s.Dues == nil || s.Moves == nil || s.Proposals == nil {
 		t.Errorf("a missing file reads as %+v, want empty maps", s)
@@ -188,7 +188,7 @@ func TestStateMissingFile(t *testing.T) {
 }
 
 func TestStateUnreadableFileStays(t *testing.T) {
-	path := filepath.Join(t.TempDir(), googleStateFile)
+	path := filepath.Join(t.TempDir(), GoogleStateFile)
 	if err := os.WriteFile(path, []byte(`{"prompted":"2026-12-17"}`), 0o000); err != nil {
 		t.Fatal(err)
 	}
@@ -213,21 +213,21 @@ func TestStateLockWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if _, err := changeState(filepath.Join(dir, googleStateFile), func(*savedState) {}); err == nil {
+	if _, err := changeState(filepath.Join(dir, GoogleStateFile), func(*savedState) {}); err == nil {
 		t.Error("a change went ahead while another held the lock")
 	}
 	if waited := time.Since(start); waited < stateLockLimit {
 		t.Errorf("waited %v, want %v", waited, stateLockLimit)
 	}
 	unlock()
-	if _, err := changeState(filepath.Join(dir, googleStateFile), func(*savedState) {}); err != nil {
+	if _, err := changeState(filepath.Join(dir, GoogleStateFile), func(*savedState) {}); err != nil {
 		t.Errorf("after the unlock: %v", err)
 	}
 }
 
 func TestStateNoteMoves(t *testing.T) {
 	today := time.Date(2026, 12, 18, 9, 0, 0, 0, time.Local)
-	s := readState(filepath.Join(t.TempDir(), googleStateFile))
+	s := readState(filepath.Join(t.TempDir(), GoogleStateFile))
 	s.Dues = map[string]string{"moved": "2026-12-17", "first": "", "cleared": "2026-12-17", "same": "2026-12-18", "closed": "2026-12-10", "gone": "2026-12-01"}
 	s.Moves = map[string]int{"moved": 1, "closed": 3, "gone": 2}
 	s.Proposals = map[string]string{"moved": "", "closed": "did it", "moving": "shipped", "was moving": "shipped"}
