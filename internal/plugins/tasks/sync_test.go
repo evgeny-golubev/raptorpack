@@ -345,6 +345,34 @@ func TestSyncFetchDuringChange(t *testing.T) {
 	})
 }
 
+func TestSyncFetchKeepsNewReport(t *testing.T) {
+	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
+		// An agent adds a task and reports it done while a fetch that lacks it runs.
+		fetching := f.hold("tasks")
+		s.Refresh()
+		synctest.Wait()
+		if _, err := changeState(path, func(st *savedState) {
+			st.Proposals["t3"] = "shipped"
+			st.markChanged(time.Now())
+		}); err != nil {
+			t.Fatal(err)
+		}
+		fetching <- struct{}{}
+		synctest.Wait()
+		if got := readState(path).Proposals; got["t3"] != "shipped" {
+			t.Errorf("the fetch dropped the report: %v", got)
+		}
+		f.edit(func(lists []list) { lists[1].Tasks = []task{{ID: "t3", Title: "New", Status: statusOpen}} })
+		fetching <- struct{}{}
+		synctest.Wait()
+		expectCalls(t, f, "tasks", "tasks")
+		expectShown(t, s, "l1: t1 Write, t2 Read; l2: t3 New")
+		if got := readState(path); got.Proposals["t3"] != "shipped" || got.Dues["t3"] != "" || len(got.Dues) != 3 {
+			t.Errorf("state after the next fetch %+v", got)
+		}
+	})
+}
+
 func TestSyncNewIDKeepsRecords(t *testing.T) {
 	testenv.Isolate(t)
 	path := filepath.Join(t.TempDir(), remindersStateFile)

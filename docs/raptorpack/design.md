@@ -677,7 +677,9 @@ and the keys are in [tasks.md](tasks.md).
 - **`changed_at`** in the state file tells the tabs to fetch at once. The `add` and
   `report_done` actions set it, and so does a tab after each change that it sent
   successfully. It always grows, also within one second. So a shown tab in another
-  sidecar shows an agent's report, or another tab's change, within 5 seconds.
+  sidecar shows an agent's report, or another tab's change, within 5 seconds. When
+  it changed during a fetch, which may lack a task added meanwhile, that fetch
+  counts no moves and forgets no records, and another fetch follows.
 - **Reports.** `report_done` only keeps the agent's note in `proposals` in the state
   file, and never completes a task. The Now view's Attention shows the report: `y`
   completes the task, and `n` drops the report. A report of a task that is no longer

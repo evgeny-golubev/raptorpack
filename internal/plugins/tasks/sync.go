@@ -294,17 +294,26 @@ func (s *syncer) fetch() {
 	s.mu.Lock()
 	s.fetchedAt = now
 	s.mu.Unlock()
+	before := readState(s.statePath).ChangedAt
 	lists, err := s.provider.Tasks(s.ctx, addDays(day(now).Format(dateLayout), -historyDays))
 	if s.ctx.Err() != nil {
 		return
 	}
 	var st savedState
 	var stateErr error
+	stale := false
 	if err == nil {
-		st, stateErr = changeState(s.statePath, func(st *savedState) { st.noteMoves(lists, now) })
+		st, stateErr = changeState(s.statePath, func(st *savedState) {
+			// A task added and reported meanwhile may be missing from lists,
+			// which would drop its report, so the next fetch notes them instead.
+			if stale = st.ChangedAt != before; !stale {
+				st.noteMoves(lists, now)
+			}
+		})
 	}
 	s.mu.Lock()
 	s.err = err
+	s.wantFetch = s.wantFetch || stale
 	if err == nil {
 		s.base = lists
 		s.ops = slices.DeleteFunc(s.ops, func(o *op) bool { return o.sent })
