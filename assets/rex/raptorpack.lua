@@ -766,7 +766,7 @@ local function define_tasks(bin)
 		name = "tasks_add",
 		title = "Tasks: Add Task",
 		description = "Adds a task. The title starts with a rating, \"A. \", \"B. \" or \"C. \", and may end with an estimate, \"(30m)\". "
-			.. "A due date is required. provider is google or apple; without it, the provider of list or parent, else the only one on, else Google Tasks.",
+			.. "A due date is required. provider is google or apple; without it, the only one on, else the provider of list or parent, else Google Tasks.",
 		category = "Tasks",
 		args = { title = "string", due = "string", notes = "string?", list = "string?", parent = "string?", provider = "string?" },
 		run = function(_, args)
