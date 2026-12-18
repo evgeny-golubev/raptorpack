@@ -194,6 +194,7 @@ and `agent`, out of `programs`.
 - Hub panes (`Hub: ` floats, and ones docked in a split) aren't saved, and
   nothing is typed into them. [rex-flow](../rex-flow/README.md#partners)
   brings Hub partners back itself, with their conversation and chat name.
+- Agent Dashboard panes aren't saved, also in a split or a tab of their own.
 
 ## Install
 

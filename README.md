@@ -28,7 +28,7 @@ for coding agents on macOS. They work with
 | Extension | [rex-flow](#rex-flow) | Hub: one agent runs another in a minimized floating pane. The agents chat in each tab. The Agent Dashboard float | Rex actions, minimized floats and a background watcher |
 | Skill | [rex-sidecar-task-list](#rex-sidecar-task-list) | Claude keeps your task list in step with the work you do together | Plugin 0.2.1 |
 | Skill | [rex-hub and rex-chat](#rex-hub-and-rex-chat-skills) | Your agent runs other agents through Hub instead of a blind shell command, and talks to them in the chat | Part of the rex-flow plugin |
-| Skill | [rex-flow plugin](#rex-flow-plugin) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils, with external reviews in Hub | Plugin 0.2.1 |
+| Skill | [rex-flow plugin](#rex-flow-plugin) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils, with external reviews in Hub | Plugin 1.0.0 |
 | Hook | [rex-skill-eval](#rex-skill-eval) | One short line naming the skills that match your prompt | Plugin 0.1.0 |
 
 **Contents:** [Extensions](#extensions) · [Skills](#skills) ·
@@ -478,7 +478,8 @@ sh ~/.config/rex/extensions/plugins/rex-skill-eval/test.sh
 ```
 
 The tests mock Rex and don't touch live sessions. The plugin tests use fake
-agent CLIs and a made-up home folder. The Pi test needs Node 22.
+agent CLIs and a made-up home folder. The Pi test needs Node 22. The rex-flow
+plugin test needs Go, to build raptorpack for its help.
 
 **Before you send a change to the Lua code,** run the concat checker from
 the repository root:
