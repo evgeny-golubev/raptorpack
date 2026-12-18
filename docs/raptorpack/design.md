@@ -628,8 +628,9 @@ plugin or action, or a wrong `key=value`, exits 2. It starts the daemon when nee
 - The daemon waits 20 seconds for the `result`, and drops one that comes later. When
   the process ends during a call, also as its sidecar closes, the call fails with why.
   Nothing is tried again, so both errors say that the action may have been done all
-  the same. The command gives the daemon 25 seconds, with its start, and when the
-  connection is lost it says that the action may have been done.
+  the same. The command gives the daemon 25 seconds, with its start. When the
+  connection is lost, or the time runs out after it reached the daemon, it says that
+  the action may have been done.
 
 ## Tasks and Reminders
 

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
@@ -201,6 +202,24 @@ func TestPluginCallWhenTheDaemonGoes(t *testing.T) {
 		s.want(t, what, wire.MethodPluginCall)
 	}
 	talkHere("", "plugin", "call", "tasks").want(t, "no action", 2, "Usage: raptorpack plugin")
+}
+
+// A call that the daemon took but didn't answer in time may have been done.
+func TestPluginCallUnanswered(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	old := callLimit
+	t.Cleanup(func() { callLimit = old })
+	callLimit = 300 * time.Millisecond
+	release := make(chan struct{})
+	s := newTalkStub(t, func(int, string) (any, *wire.Error, bool) {
+		<-release
+		return nil, nil, true
+	})
+	t.Cleanup(func() { close(release) })
+	talkHere("", "plugin", "call", "tasks", "add", "title=A. Plan").want(t, "no answer", 1,
+		"the raptorpack daemon doesn't answer. The action may have been done all the same")
+	s.want(t, "no answer", wire.MethodPluginCall)
 }
 
 func TestPluginCallWithoutTheDaemon(t *testing.T) {

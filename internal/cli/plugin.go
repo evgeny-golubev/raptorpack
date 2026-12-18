@@ -31,10 +31,10 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-const (
-	shownFiles = 40                               // of a plugin, before the question
-	callLimit  = wire.ActionLimit + 5*time.Second // also to start the daemon
-)
+const shownFiles = 40 // of a plugin, before the question
+
+// callLimit is for a plugin call, also to start the daemon. Tests shorten it.
+var callLimit = wire.ActionLimit + 5*time.Second
 
 // builtInPrograms are the programs of plugin.BuiltIn, by their name. They get
 // the arguments after the name.
@@ -150,6 +150,7 @@ func runPluginCall(args []string, stdout, stderr io.Writer, usage func()) int {
 	ctx, cancel := context.WithTimeout(context.Background(), callLimit)
 	defer cancel()
 	c, err := talkDial(ctx, true)
+	unanswered := false
 	if err == nil {
 		var result json.RawMessage
 		err = c.Call(ctx, wire.MethodPluginCall, call, &result)
@@ -158,9 +159,10 @@ func runPluginCall(args []string, stdout, stderr io.Writer, usage func()) int {
 			printf(stdout, "%s\n", result)
 			return 0
 		}
+		unanswered = ctx.Err() != nil
 	}
 	err = readable(err)
-	if daemonAway(err) && !errors.Is(err, wire.ErrNotRunning) {
+	if unanswered || daemonAway(err) && !errors.Is(err, wire.ErrNotRunning) {
 		err = fmt.Errorf("%w. %s", err, plugin.MayBeDone)
 	}
 	return exitCode("plugin", err, stderr)
