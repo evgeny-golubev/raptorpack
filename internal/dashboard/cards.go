@@ -51,6 +51,9 @@ var (
 // idle.
 func shownState(state string) string { return States[rank(state)] }
 
+// Colour is the state's colour, as on the cards.
+func Colour(state string) ui.Colour { return looks[shownState(state)].colour }
+
 func cardText(s string, style ui.Style) ui.Row { return ui.Row{ui.Text(s, style)} }
 
 // cleanText is a raw text on one line, without escapes and extra spaces.

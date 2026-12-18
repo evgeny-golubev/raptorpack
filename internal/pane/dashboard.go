@@ -10,7 +10,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
-	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -146,10 +145,6 @@ func dashboardBar(cols int, position string) ui.Row {
 	return bar
 }
 
-var countColours = map[string]ui.Colour{
-	rex.PaneBlocked: ui.Red, rex.PaneError: "209", rex.PaneWorking: ui.Blue, rex.PaneDone: ui.Green, rex.PaneIdle: ui.Grey,
-}
-
 // summary counts the agents in each state, and says which sessions are shown
 // when both fit. A click on it shows the other sessions.
 func (d *dashboardView) summary(agents []dashboard.Agent, cols int) ui.Row {
@@ -159,7 +154,7 @@ func (d *dashboardView) summary(agents []dashboard.Agent, cols int) ui.Row {
 		if len(counts) > 0 {
 			counts = append(counts, ui.Text(" · ", dim))
 		}
-		counts = append(counts, ui.Text(c.String(), ui.Style{Colour: countColours[c.State]}))
+		counts = append(counts, ui.Text(c.String(), ui.Style{Colour: dashboard.Colour(c.State)}))
 	}
 	if counts == nil {
 		counts = ui.Row{ui.Text("No agents", dim)}
