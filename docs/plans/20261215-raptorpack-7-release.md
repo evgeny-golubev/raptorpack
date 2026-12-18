@@ -55,13 +55,13 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] `setup --import`, and a question in `setup` when 1.x is found; 1.x files are only read; `--dry-run` lists what would be copied
-- [ ] the daemon is stopped for the import, the one time that `setup` writes its state, and started again if it ran
-- [ ] `settings.json`: auto-show, shown tabs and their order as plugin names; the tree setting and the folds per repository go to Changes' own `settings.json` in its data folder, under its lock; `leaf_ask = false` becomes `leaf_never` in `ui.json`; an old `tasks_state.json` with `provider = "apple"` belongs to Reminders; a value already set in raptorpack wins
-- [ ] chats become closed threads of their tab, with replies and names, and are left out of the 30-day cleaning; `read --thread` shows them
-- [ ] each part is copied in one step and once, so a failed import can be run again
-- [ ] write tests through the command with made-up 1.x files: all, some, broken, already imported, Apple as provider, existing settings, and a running daemon
-- [ ] run `make check` - must pass
+- [x] `setup --import`, and a question in `setup` when 1.x is found; 1.x files are only read; `--dry-run` lists what would be copied
+- [x] the daemon is stopped for the import, the one time that `setup` writes its state, and started again if it ran
+- [x] `settings.json`: auto-show, shown tabs and their order as plugin names; the tree setting and the folds per repository go to Changes' own `settings.json` in its data folder, under its lock; `leaf_ask = false` becomes `leaf_never` in `ui.json`; an old `tasks_state.json` with `provider = "apple"` belongs to Reminders; a value already set in raptorpack wins
+- [x] chats become closed threads of their tab, with replies and names, and are left out of the 30-day cleaning; `read --thread` shows them
+- [x] each part is copied in one step and once, so a failed import can be run again
+- [x] write tests through the command with made-up 1.x files: all, some, broken, already imported, Apple as provider, existing settings, and a running daemon
+- [x] run `make check` - must pass
 
 ### Task 2: Switching the Rex config
 

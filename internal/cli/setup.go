@@ -11,15 +11,17 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	flags.Usage = func() { printf(stderr, "Usage: raptorpack setup [--yes] [--dry-run] [--only id,…]\n") }
+	flags.Usage = func() { printf(stderr, "Usage: raptorpack setup [--yes] [--dry-run] [--only id,…] [--import]\n") }
 	var o setup.SetupOptions
 	flags.BoolVar(&o.Yes, "yes", false, "")
 	flags.BoolVar(&o.DryRun, "dry-run", false, "")
+	flags.BoolVar(&o.Import, "import", false, "")
 	// An empty list is an unknown ID, and not every item.
 	flags.Func("only", "", func(ids string) error {
 		o.Only = append(o.Only, strings.Split(ids, ",")...)
@@ -30,6 +32,16 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	env, err := setupEnv()
 	if err == nil {
+		ctx := context.Background()
+		o.StopDaemon = func() (bool, error) {
+			ran := false
+			if c, err := wire.Dial(ctx, env.Paths.Socket(), wire.Hello{Role: "stop"}); err == nil {
+				ran = true
+				c.Close()
+			}
+			return ran, daemon.Stop(ctx, env.Paths)
+		}
+		o.StartDaemon = func() error { return startDaemon(ctx, env.Paths.Socket()) }
 		err = setup.Setup(env, o, stdin, stdout)
 	}
 	return exitCode("setup", err, stderr)

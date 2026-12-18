@@ -1,0 +1,533 @@
+package setup
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/deliver"
+	"github.com/evgeny-golubev/raptorpack/internal/store"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
+)
+
+// The files of 1.x, as its Lua writes them: numbers may end in .0, and an empty
+// table is [].
+const (
+	v1Settings = `{"auto_show": false, "tree": true, "leaf_ask": false,
+  "tabs": {"order": ["Session", "Google Tasks", "Mine", "Reminders"], "hidden": {"Reminders": true}},
+  "folded_dirs": {"/repo": {"src": true, "docs": false}, "/empty": []}, "folded": {"PLAN": true}}`
+	v1Tasks     = `{"provider": "google", "review": {"last": "2026-12-17", "streak": 4.0}, "moves": {"a": 2.0}, "changed_at": 1734000000.0, "snoozed": []}`
+	v1Reminders = `{"review": {"last": "2026-12-16", "streak": 1}, "hidden_lists": {"L1": true}}`
+	v1Spaces    = `{"workspaces": {
+  "ws-00aa": {"session_id": "s1", "session_label": "work", "window_id": "w1", "label": "backend", "position": 2.0,
+    "instance_id": "i1", "counters": {"claude": 3.0}, "members": {"b1": {"name": "claude-1", "agent": "claude", "cwd": "/repo"},
+    "b2": {"name": "codex-1", "agent": "codex", "role": "partner", "cwd": "/repo"}},
+    "left": [{"name": "claude-2", "agent": "claude", "cwd": "/other"}]},
+  "ws-00bb": {"session_id": "s1", "session_label": "work", "window_id": "w2", "label": "Window 2b", "position": 1,
+    "instance_id": "i0", "gone_at": 1700000000.0, "closed": true, "members": []}}}`
+	v1Chat = `{"id": "m1", "ts": 1734000001.0, "from": "claude-1", "to": ["codex-1"], "thread": "m1", "kind": "task", "text": "Review the parser"}
+{"id": "m2", "ts": 1734000002, "from": "codex-1", "to": ["claude-1"], "thread": "m1", "kind": "reply", "text": "Done:\nall good"}
+{"id": "m3", "ts": 1734000003, "from": "claude-1", "to": "all", "kind": "discussion", "text": "Which name?", "round": 1.0}
+{"id": "m4", "ts": 1734000004, "from": "agy-cli", "to": "all", "thread": "m3", "kind": "note", "text": "parse"}
+{"id": "m5", "ts": 1734000005, "from": "claude-3", "to": "all", "thread": "m3", "kind": "reply", "text": "agreed"}
+`
+)
+
+type v1Home struct {
+	itemHome
+	sidecar, flow string
+}
+
+func newV1Home(t *testing.T) v1Home {
+	t.Helper()
+	h := newItemHome(t)
+	return v1Home{itemHome: h, sidecar: v1Sidecar(h.Home), flow: v1Flow(h.Home)}
+}
+
+func (h v1Home) put(path, text string) { editPut(h.t, path, text, 0o644) }
+
+func (h v1Home) putAll() {
+	h.put(filepath.Join(h.sidecar, "settings.json"), v1Settings)
+	h.put(filepath.Join(h.sidecar, v1TasksFile), v1Tasks)
+	h.put(filepath.Join(h.sidecar, v1RemindersFile), v1Reminders)
+	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
+	h.put(filepath.Join(h.flow, "chat", "ws-00aa.jsonl"), v1Chat)
+	h.put(filepath.Join(h.flow, "chat", "ws-00aa.acks.json"), `{"claude-1": {"joined": 0, "acked": 5.0}}`)
+	h.put(filepath.Join(h.flow, "chat", "ws-00bb.jsonl"), `{"id": "m1", "ts": 1, "from": "pi-1", "kind": "note", "text": "old"}`+"\n")
+}
+
+// v1Snapshot is every file of 1.x, which the import must never change.
+func (h v1Home) v1Snapshot() string {
+	h.t.Helper()
+	var b strings.Builder
+	for _, root := range []string{filepath.Dir(h.sidecar), filepath.Dir(h.flow)} {
+		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			if err != nil || d.IsDir() {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			b.WriteString(path + "\n" + string(data) + "\n")
+			return err
+		})
+		if err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	return b.String()
+}
+
+// run is setup with a daemon that ran or not, which says when it stops and starts.
+func (h v1Home) run(answers string, o SetupOptions, running bool) (string, error) {
+	h.t.Helper()
+	var out strings.Builder
+	o.StopDaemon = func() (bool, error) {
+		out.WriteString("<stop>")
+		return running, nil
+	}
+	o.StartDaemon = func() error {
+		out.WriteString("<start>")
+		return nil
+	}
+	err := Setup(NewEnv(h.Paths, hookBinary), o, strings.NewReader(answers), &out)
+	return out.String(), err
+}
+
+func (h v1Home) read(path string) string {
+	h.t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return string(data)
+}
+
+func (h v1Home) wantJSON(path string, want any) {
+	h.t.Helper()
+	var got any
+	if err := json.Unmarshal([]byte(h.read(path)), &got); err != nil {
+		h.t.Fatal(err)
+	}
+	var wanted any
+	data, _ := json.Marshal(want)
+	_ = json.Unmarshal(data, &wanted)
+	if !reflect.DeepEqual(got, wanted) {
+		h.t.Errorf("%s has %v, want %v", path, got, wanted)
+	}
+}
+
+func (h v1Home) wantSettings(autoShow bool, plugins ...string) {
+	h.t.Helper()
+	c, err := config.Load(h.Settings())
+	if err != nil || c.Sidecar.AutoShow != autoShow || !reflect.DeepEqual([]string(c.Plugins), plugins) {
+		h.t.Errorf("config.toml has auto-show %v and %q, %v; want %v and %q", c.Sidecar.AutoShow, c.Plugins, err, autoShow, plugins)
+	}
+}
+
+// thread prints a thread as `read --thread` does.
+func (h v1Home) thread(key string) string {
+	h.t.Helper()
+	ctx := context.Background()
+	s, err := store.Open(ctx, h.Database())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	var id int64
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT id FROM threads WHERE imported = ?`, key).Scan(&id)
+	})
+	if err != nil {
+		h.t.Fatalf("%s: %v", key, err)
+	}
+	t, err := threads.New(s).Read(ctx, threads.Caller{Author: threads.Unknown}, id, 0)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return deliver.Thread(t, hookBinary)
+}
+
+func TestImportAll(t *testing.T) {
+	h := newV1Home(t)
+	h.putAll()
+	v1 := h.v1Snapshot()
+	before := h.snapshot()
+
+	out, err := h.run("", SetupOptions{DryRun: true}, true)
+	runWant(t, out, err, "rex-extensions 1.x is here. Setup can copy from it, and only reads its files:\n",
+		"  - auto-show off, to "+h.Settings()+"\n",
+		"  - the tabs Tasks, Changes, to plugins in "+h.Settings()+"\n",
+		"  - the tree view and the folded folders of 1 repository, to "+filepath.Join(h.PluginData("changes"), "settings.json")+"\n",
+		"  - never offering to install leaf, to "+h.UI()+"\n",
+		"  - the state of Google Tasks, to "+filepath.Join(h.PluginData("tasks"), v1TasksFile)+"\n",
+		"  - the state of Reminders, to "+filepath.Join(h.PluginData("reminders"), v1RemindersFile)+"\n",
+		`  - 2 chat threads of the tab "backend", to `+h.Database()+"\n",
+		`  - 1 chat thread of the tab "Window 2b", to `,
+		"Left out:\n  - the tab \"Mine\", which raptorpack has no plugin for\n",
+		"Without --dry-run, setup asks about it.\n", "Nothing was changed.")
+	if strings.Contains(out, "<stop>") {
+		t.Error("a dry run stopped the daemon")
+	}
+	h.wantSnapshot(before)
+
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, true)
+	runWant(t, out, err, "<stop>\nCopied from 1.x:\n  - auto-show off", "<start>")
+	if strings.Index(out, "<start>") > strings.Index(out, "== Rex plugin") {
+		t.Errorf("the daemon starts after the items:\n%s", out)
+	}
+	h.wantSettings(false, "tasks", "changes")
+	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
+		map[string]any{"tree": true, "folded": map[string]any{"/repo": map[string]any{"src": true}}})
+	h.wantJSON(h.UI(), map[string]any{"leaf_never": true})
+	tasks := h.read(filepath.Join(h.PluginData("tasks"), v1TasksFile))
+	for _, part := range []string{`"streak": 4`, `"a": 2`, `"changed_at": 1734000000`, `"provider": "google"`} {
+		if !strings.Contains(tasks, part+"\n") && !strings.Contains(tasks, part+",") {
+			t.Errorf("%q is missing in %s", part, tasks)
+		}
+	}
+	h.wantJSON(filepath.Join(h.PluginData("reminders"), v1RemindersFile),
+		map[string]any{"review": map[string]any{"last": "2026-12-16", "streak": 1}, "hidden_lists": map[string]any{"L1": true}})
+
+	first := h.thread("ws-00aa/m1")
+	for _, part := range []string{"post 1: backend/claude-1 says\n  Review the parser\n", "post 2: backend/codex-1 says\n  Done:\n  all good\n"} {
+		if !strings.Contains(first, part) {
+			t.Errorf("%q is missing in\n%s", part, first)
+		}
+	}
+	second := h.thread("ws-00aa/m3")
+	for _, part := range []string{"backend/claude-1 says\n  Which name?\n", "an unknown agent says\n  agy-cli: parse\n", "backend/claude-3 says\n  agreed\n"} {
+		if !strings.Contains(second, part) {
+			t.Errorf("%q is missing in\n%s", part, second)
+		}
+	}
+	h.wantRows("SELECT concat_ws(' ', name, role, state, block_id, folder) FROM members ORDER BY tab_id, id",
+		"claude-1 plain away b1 /repo", "codex-1 partner gone b2 /repo", "claude-2 plain away  /other", "claude-3 plain gone  ", "pi-1 plain gone  ")
+	h.wantRows("SELECT concat_ws(' ', instance_id, window_id, label, position, ended_at = 1700000000, closed) FROM tabs ORDER BY id",
+		"i1 w1 backend 2 0 0", "i0 w2 Window 2b 1 1 1")
+	if h.v1Snapshot() != v1 {
+		t.Error("the import changed a file of 1.x")
+	}
+
+	// Long after, the imported threads are still there.
+	ctx := context.Background()
+	s, err := store.Open(ctx, h.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Clean(ctx, time.Now().AddDate(1, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.wantRows("SELECT count(*) FROM threads", "3")
+
+	imported := h.snapshot()
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, true)
+	runWant(t, out, err, "Nothing of rex-extensions 1.x is left to copy.\n", "Nothing to change.")
+	if strings.Contains(out, "<stop>") {
+		t.Error("stopped the daemon for nothing")
+	}
+	h.wantSnapshot(imported)
+	if h.v1Snapshot() != v1 {
+		t.Error("the import changed a file of 1.x")
+	}
+}
+
+func (h v1Home) wantRows(query string, want ...string) {
+	h.t.Helper()
+	ctx := context.Background()
+	s, err := store.Open(ctx, h.Database())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	var got []string
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, query)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var row string
+			if err := rows.Scan(&row); err != nil {
+				return err
+			}
+			got = append(got, row)
+		}
+		return rows.Err()
+	})
+	if err != nil || !reflect.DeepEqual(got, want) {
+		h.t.Errorf("%s gives %q, %v; want %q", query, got, err, want)
+	}
+}
+
+func TestImportSome(t *testing.T) {
+	h := newV1Home(t)
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "rex-extensions 1.x isn't here, so there is nothing to copy.\n")
+
+	// Before 1.7, the one Tasks tab could use Apple Reminders.
+	apple := `{"provider": "apple", "moves": {"x": 1.0}}`
+	h.put(filepath.Join(h.sidecar, v1TasksFile), apple)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tabs": {"order": ["Tasks", "Changes"], "hidden": {"Changes": true}}}`)
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "  - the tabs Reminders, to plugins", "  - the state of Reminders, to ", "<stop>\nCopied from 1.x:")
+	for _, unwanted := range []string{"Google Tasks", "auto-show", "<start>", "leaf", "chat"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("%q in:\n%s", unwanted, out)
+		}
+	}
+	h.wantSettings(true, "reminders")
+	h.wantJSON(filepath.Join(h.PluginData("reminders"), v1RemindersFile), map[string]any{"provider": "apple", "moves": map[string]any{"x": 1}})
+	if _, err := os.Stat(filepath.Join(h.PluginData("tasks"), v1TasksFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Google Tasks got Apple's state, or %v", err)
+	}
+	if _, err := os.Stat(h.Database()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("made a database without chats, or %v", err)
+	}
+}
+
+func TestImportBroken(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": `)
+	h.put(filepath.Join(h.sidecar, v1TasksFile), `[]`)
+	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
+	h.put(filepath.Join(h.flow, "chat", "ws-00aa.jsonl"), "not json\n{\"id\": \"x\"}\n"+v1Chat+`{"id": "m6", "text": "half`)
+	h.put(filepath.Join(h.flow, "chat", "ws-gone.jsonl"), v1Chat)
+
+	// A file where the plugin's folder belongs makes the import fail midway.
+	h.put(h.PluginData("reminders"), "")
+	h.put(filepath.Join(h.sidecar, v1RemindersFile), v1Reminders)
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, true)
+	runWantErr(t, err, "copying from 1.x: ")
+	runWant(t, out, nil, "Left out:\n  - "+filepath.Join(h.sidecar, "settings.json")+", which can't be read: it isn't JSON\n",
+		"  - "+filepath.Join(h.sidecar, v1TasksFile)+", which can't be read: it isn't a JSON object\n",
+		"  - 2 broken lines of "+filepath.Join(h.flow, "chat", "ws-00aa.jsonl")+"\n",
+		"  - "+filepath.Join(h.flow, "chat", "ws-gone.jsonl")+", since workspaces.json has no tab for it\n",
+		"\nNot copied:\n  - the state of Reminders, to ", "run `raptorpack setup --import`.\n", "<start>")
+	if strings.Contains(out, "== Rex plugin") {
+		t.Errorf("went on after the failure:\n%s", out)
+	}
+
+	if err := os.Remove(h.PluginData("reminders")); err != nil {
+		t.Fatal(err)
+	}
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, true)
+	runWant(t, out, err, "Copied from 1.x:\n  - the state of Reminders")
+	h.wantRows("SELECT count(*) FROM threads", "2")
+	h.wantRows("SELECT count(*) FROM posts", "5")
+}
+
+func TestImportExisting(t *testing.T) {
+	h := newV1Home(t)
+	h.putAll()
+	h.put(h.Settings(), "plugins = [\"changes\"]\n\n[sidecar]\nauto_show = true\n")
+	h.put(filepath.Join(h.PluginData("changes"), "settings.json"), `{"tree": false, "folded": {"/repo": {"lib": true}}}`)
+	h.put(filepath.Join(h.PluginData("tasks"), v1TasksFile), `{"changed_at": 5}`)
+	h.put(h.UI(), `{"instance_id": "i1", "panes": {}, "leaf_never": false}`)
+
+	out, err := h.run("", SetupOptions{DryRun: true, Import: true}, true)
+	runWant(t, out, err, "  - the tree view, to ", "  - never offering to install leaf", "  - the state of Reminders")
+	for _, unwanted := range []string{"auto-show", "the tabs", "Google Tasks", "Without --dry-run"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("%q in:\n%s", unwanted, out)
+		}
+	}
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Copied from 1.x:")
+	h.wantSettings(true, "changes")
+	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
+		map[string]any{"tree": true, "folded": map[string]any{"/repo": map[string]any{"lib": true}}})
+	editWant(t, filepath.Join(h.PluginData("tasks"), v1TasksFile), `{"changed_at": 5}`, 0o644)
+	h.wantJSON(h.UI(), map[string]any{"instance_id": "i1", "panes": map[string]any{}, "leaf_never": true})
+
+	// A daemon that ran beside 1.x has the tab and a name already.
+	h2 := newV1Home(t)
+	h2.putAll()
+	ctx := context.Background()
+	if err := os.MkdirAll(h2.State, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(ctx, h2.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO tabs (instance_id, session_id, session_label, window_id, label, position)
+			VALUES ('i1', 's1', 'work', 'w1', 'api', 1);
+			INSERT INTO members (tab_id, agent, number, state, block_id) VALUES (1, 'claude', 1, 'here', 'b9')`)
+		return err
+	})
+	if err = errors.Join(err, s.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h2.run("", SetupOptions{Yes: true, Import: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	h2.wantRows("SELECT label FROM tabs ORDER BY id", "api", "Window 2b")
+	h2.wantRows("SELECT concat_ws(' ', name, state, block_id) FROM members WHERE tab_id = 1 ORDER BY id",
+		"claude-1 here b9", "codex-1 gone b2", "claude-2 away ", "claude-3 gone ")
+	if got := h2.thread("ws-00aa/m1"); !strings.Contains(got, "api/claude-1 says\n  Review the parser\n") {
+		t.Error(got)
+	}
+}
+
+func TestImportDaemon(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"leaf_ask": false}`)
+	before := h.snapshot()
+
+	var out strings.Builder
+	o := SetupOptions{Yes: true, Import: true}
+	o.StopDaemon = func() (bool, error) { return true, errors.New("it doesn't answer") }
+	o.StartDaemon = func() error {
+		out.WriteString("<start>")
+		return nil
+	}
+	err := Setup(NewEnv(h.Paths, hookBinary), o, strings.NewReader(""), &out)
+	runWantErr(t, err, "nothing was copied, since the daemon doesn't stop: it doesn't answer")
+	if strings.Contains(out.String(), "<start>") {
+		t.Error(out.String())
+	}
+	h.wantSnapshot(before)
+
+	// A daemon that a command started again meanwhile has the lock.
+	if err := os.MkdirAll(h.State, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := os.OpenFile(h.Lock(), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.run("", SetupOptions{Yes: true, Import: true}, true)
+	runWantErr(t, err, "nothing was copied: a daemon started again meanwhile")
+	runWant(t, got, nil, "<stop><start>")
+	if leafNever(h.UI()) {
+		t.Error("wrote beside the daemon")
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	o.StopDaemon = func() (bool, error) {
+		if _, err := os.Stat(h.UI()); err == nil {
+			t.Error("wrote before the daemon stopped")
+		}
+		out.WriteString("<stop>")
+		return true, nil
+	}
+	o.StartDaemon = func() error {
+		if !leafNever(h.UI()) {
+			t.Error("started the daemon before the import")
+		}
+		return errors.New("no binary")
+	}
+	out.Reset()
+	err = Setup(NewEnv(h.Paths, hookBinary), o, strings.NewReader(""), &out)
+	runWant(t, out.String(), err, "<stop>\nCopied from 1.x:", "The daemon didn't start again: no binary.")
+}
+
+func TestImportQuestion(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": false}`)
+	out, err := h.run("", SetupOptions{Yes: true}, true)
+	runWant(t, out, err, "  - auto-show off", "Run `raptorpack setup --import` to copy it.\n")
+	out, err = h.run("", SetupOptions{Only: []string{"rex-plugin"}, Yes: true}, true)
+	runWant(t, out, err)
+	if strings.Contains(out, "1.x") {
+		t.Error(out)
+	}
+	_, err = h.run("", SetupOptions{Only: []string{"rex"}, Yes: true, Import: true}, true)
+	if !errors.Is(err, ErrUnknownItem) {
+		t.Errorf("got the error %v", err)
+	}
+	if _, err := os.Stat(h.Settings()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("imported without --import, or %v", err)
+	}
+
+	out, err = h.run("n\n\nn\n", SetupOptions{}, true)
+	runWant(t, out, err, "Copy it? The daemon stops for this, and starts again. [y/N] It stays as it is.\n")
+	if _, err := os.Stat(h.Settings()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("imported after no, or %v", err)
+	}
+	out, err = h.run("y\n\nn\n", SetupOptions{}, true)
+	runWant(t, out, err, "<stop>\nCopied from 1.x:\n  - auto-show off", "<start>", "Nothing to change.")
+	h.wantSettings(false, "changes")
+}
+
+// The extensions of 1.x are a link to a checkout.
+func TestImportLinkedExtensions(t *testing.T) {
+	h := newV1Home(t)
+	checkout := filepath.Join(h.Home, "src", "rex-extensions")
+	h.put(filepath.Join(checkout, "rex-sidecar", "settings.json"), `{"tree": true}`)
+	h.link(checkout, filepath.Dir(h.sidecar))
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in ", "\n  - the tree view, to ")
+}
+
+// The daemon takes the imported tab back, and its agent its name.
+func TestImportThenSync(t *testing.T) {
+	h := newV1Home(t)
+	h.putAll()
+	if _, err := h.run("", SetupOptions{Yes: true, Import: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	s, err := store.Open(ctx, h.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	all := threads.New(s)
+	seen := threads.Seen{Connected: true, Instance: "i1", Tabs: []threads.SeenTab{{
+		ID: "w1", Label: "backend", SessionID: "s1", Session: "work", Position: 2,
+		Panes: []threads.SeenPane{{ID: "b1", Folder: "/repo", Agent: "claude", PID: 42, Started: 7}},
+	}}}
+	if err := all.Sync(ctx, seen, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	m, err := all.MemberIn(ctx, "b1")
+	if err != nil || m.Name != "claude-1" || m.State != threads.Here {
+		t.Fatalf("b1 has %+v, %v", m, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.wantRows("SELECT concat_ws(' ', window_id, coalesce(ended_at, 'open')) FROM tabs WHERE window_id = 'w1'", "w1 open")
+	h.wantRows("SELECT count(*) FROM tabs", "2")
+
+	s, err = store.Open(ctx, h.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT id FROM threads WHERE imported = 'ws-00aa/m1'`).Scan(&id)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, err := threads.New(s).Read(ctx, threads.Caller{Author: threads.Agent, Member: m.ID, Tab: m.Tab}, id, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := deliver.Thread(thread, hookBinary); !strings.Contains(got, "post 1: claude-1 says\n") {
+		t.Error(got)
+	}
+}

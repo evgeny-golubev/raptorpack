@@ -27,6 +27,13 @@ type SetupOptions struct {
 	Yes    bool
 	DryRun bool
 	Only   []string // IDs; nil asks, or with Yes or DryRun takes every item but the plugins
+	// Import copies the data of 1.x without asking. Without it, setup asks when it
+	// finds some, but not with Yes or Only.
+	Import bool
+	// StopDaemon stops a running daemon for the import, and tells whether one
+	// ran. StartDaemon starts it again then. Without them no daemon runs.
+	StopDaemon  func() (ran bool, err error)
+	StartDaemon func() error
 }
 
 type UninstallOptions struct {
@@ -66,14 +73,28 @@ func Setup(env Env, o SetupOptions, in io.Reader, out io.Writer) error {
 	}
 	env.Version = versionOnce(env.Version)
 	items, err := Items(env)
+	if err == nil {
+		err = checkOnly(items, o.Only)
+	}
 	if err != nil {
 		return err
 	}
-	return install(items, o, in, out)
+	d := newDialog(o, in, out)
+	if err := d.offerImport(env, o); err != nil {
+		return err
+	}
+	return d.install(items, o)
+}
+
+func newDialog(o SetupOptions, in io.Reader, out io.Writer) dialog {
+	return dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, dryRun: o.DryRun}
 }
 
 func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
-	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, dryRun: o.DryRun}
+	return newDialog(o, in, out).install(items, o)
+}
+
+func (d dialog) install(items []Item, o SetupOptions) error {
 	chosen, err := d.choose(items, o.Only)
 	if err != nil {
 		return err
@@ -387,16 +408,9 @@ type choice struct {
 
 // choose returns the items to install: those in only, or what the user picks.
 func (d dialog) choose(items []Item, only []string) ([]Item, error) {
-	var ids []string
-	for _, it := range items {
-		ids = append(ids, it.ID)
+	if err := checkOnly(items, only); err != nil {
+		return nil, err
 	}
-	for _, id := range only {
-		if !slices.Contains(ids, id) {
-			return nil, fmt.Errorf("%w %q, the items are %s", ErrUnknownItem, id, strings.Join(ids, ", "))
-		}
-	}
-
 	var choices []choice
 	for _, it := range items {
 		if only != nil && !slices.Contains(only, it.ID) {
@@ -426,6 +440,19 @@ func (d dialog) choose(items []Item, only []string) ([]Item, error) {
 		}
 	}
 	return chosen, nil
+}
+
+func checkOnly(items []Item, only []string) error {
+	var ids []string
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	for _, id := range only {
+		if !slices.Contains(ids, id) {
+			return fmt.Errorf("%w %q, the items are %s", ErrUnknownItem, id, strings.Join(ids, ", "))
+		}
+	}
+	return nil
 }
 
 // label describes the item's state, and tells whether setup can install it.
