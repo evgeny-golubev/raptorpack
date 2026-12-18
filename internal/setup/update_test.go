@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -218,6 +219,15 @@ func TestUpdateSame(t *testing.T) {
 	}
 }
 
+// The refresh gets update's lock as its descriptor 3.
+func TestUpdateHandsTheLockOver(t *testing.T) {
+	newReleaseServer(t, "")
+	binary := oldInstall(t)
+	editPut(t, binary, "#!/bin/sh\nfd=$(/usr/bin/stat -L -f %i /dev/fd/3) && [ \"$fd\" = \"$(/usr/bin/stat -f %i \"$HOME\")\" ] && echo handed\n", 0o755)
+	out, err := update(binary, "2.1.0", false)
+	runWant(t, out, err, "is the latest version.\nhanded\n")
+}
+
 func TestUpdateCheck(t *testing.T) {
 	s := newReleaseServer(t, "")
 	binary := oldInstall(t)
@@ -395,6 +405,42 @@ func TestRefresh(t *testing.T) {
 	out, _, err = h.refresh("y\n", false, true)
 	runWant(t, out, err, "Installed: Rex plugin.\n", "Run `rex config reload`.")
 	h.hookState("rex-plugin", hookBinary, Current, "")
+}
+
+// The lock that update hands over is held until the daemon is replaced, and the
+// daemon doesn't get it. Without it, a refresh while another holds the lock
+// changes nothing.
+func TestRefreshLock(t *testing.T) {
+	h := refreshHome(t)
+	lock, err := takeLock(h.Paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Close() }()
+	out, replaced, err := h.refresh("", true, true)
+	runWantErr(t, err, "another setup, update or uninstall is running")
+	if replaced != 0 || out != "" {
+		t.Errorf("ReplaceDaemon ran %d times:\n%s", replaced, out)
+	}
+
+	fd, err := syscall.Dup(int(lock.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := handedLock
+	handedLock = fd
+	t.Cleanup(func() { handedLock = was })
+	out, _, err = h.refreshWith("", true, func() (bool, error) {
+		if other, err := takeLock(h.Paths); err == nil {
+			_ = other.Close()
+			t.Error("the lock was free while the daemon was replaced")
+		}
+		if flags, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0); errno != 0 || flags&syscall.FD_CLOEXEC == 0 {
+			t.Errorf("a started daemon would get the lock: %d, %v", flags, errno)
+		}
+		return false, nil
+	})
+	runWant(t, out, err, "Installed: Rex plugin, Claude Code hooks, Codex hooks.\n")
 }
 
 func TestRefreshWithoutADaemon(t *testing.T) {

@@ -18,7 +18,10 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 )
 
 // releases is where GitHub keeps the release files. Replaced in tests.
@@ -92,13 +95,13 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 		say(out, "Installed raptorpack %s.\n", latest.version)
 	}
 
-	_ = lock.Close() // the refresh takes it
 	args := []string{"update", "--" + RefreshFlag}
 	if o.Yes {
 		args = append(args, "--yes")
 	}
 	cmd := exec.CommandContext(ctx, lasting, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut
+	cmd.ExtraFiles = []*os.File{lock} // as handedLock
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("the installed items weren't refreshed: %w. Run `raptorpack update` again", err)
 	}
@@ -239,11 +242,34 @@ type RefreshOptions struct {
 	ReplaceDaemon func() (replaced bool, err error)
 }
 
+// handedLock is the descriptor that Update hands its lock over as, so that no
+// other update comes between it and the refresh. Replaced in tests.
+var handedLock = 3
+
+// refreshLock takes the lock that Update handed over, or else takes it.
+func refreshLock(p paths.Paths) (*os.File, error) {
+	var fd, home syscall.Stat_t
+	if syscall.Fstat(handedLock, &fd) == nil && syscall.Stat(p.Home, &home) == nil &&
+		fd.Dev == home.Dev && fd.Ino == home.Ino &&
+		syscall.Flock(handedLock, syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+		// Else the daemon that the refresh starts would hold the lock.
+		syscall.CloseOnExec(handedLock)
+		return os.NewFile(uintptr(handedLock), p.Home), nil
+	}
+	return takeLock(p)
+}
+
 // Refresh brings the installed items to this binary's files, and replaces the
 // daemon. It asks about edited items, and leaves them with Yes. It never turns
-// on a plugin, since that would undo what the user turned off.
+// on a plugin, since that would undo what the user turned off. It holds the
+// lock until the daemon is replaced.
 func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
-	err := refreshItems(env, o, in, out)
+	lock, err := refreshLock(env.Paths)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	err = refreshItems(env, o, in, out)
 	replaced, daemonErr := o.ReplaceDaemon()
 	if daemonErr != nil {
 		daemonErr = fmt.Errorf("the daemon: %w", daemonErr)
@@ -254,11 +280,6 @@ func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
 }
 
 func refreshItems(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
-	lock, err := takeLock(env.Paths)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = lock.Close() }()
 	env.Version = versionOnce(env.Version)
 	items, err := Items(env)
 	if err != nil {

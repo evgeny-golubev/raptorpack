@@ -1418,7 +1418,9 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
 
 - Without `--check` it takes setup's lock before it looks for the release, so a
   second `update` or `setup` at the same time fails, and two updates can't install
-  an older release last. It lets the lock go before the refresh, which takes it.
+  an older release last. It hands the lock to the refresh as its descriptor 3, and
+  the refresh holds it until the daemon is replaced, so no other update comes in
+  between. A refresh started by hand takes the lock itself.
 - When the release isn't newer, it says so and still starts the refresh below:
   an update may have stopped between the new binary and its refresh, or Homebrew
   upgraded raptorpack by itself.
