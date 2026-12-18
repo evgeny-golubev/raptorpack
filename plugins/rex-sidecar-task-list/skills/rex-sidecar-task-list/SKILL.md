@@ -66,5 +66,7 @@ task open and say what remains.
 - "sign-in needed" or "access to Reminders needed": ask the user to press `L`
   in the tab the error names. If that fails, use the rex-sidecar-tasks-setup
   skill.
+- After a failed `add`, run `list` before you add the task again: it may be
+  there all the same, also when the error doesn't say so.
 - Any other error: tell the user in one line and continue the work; the task
   list must not block it.

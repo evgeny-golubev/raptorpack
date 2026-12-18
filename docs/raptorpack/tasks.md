@@ -265,8 +265,9 @@ teaches Claude Code to use them.
   starts it for the action and ends it after 5 minutes without one.
 - An action has 15 seconds, and raptorpack waits 20 for it. When it takes longer, or
   the plugin ends during it, also as its sidecar closes, it fails and isn't tried
-  again. A task it was adding may be there all the same, so run `list` before you
-  add it again.
+  again. So does an `add` whose request got no answer from Google or Apple. A task
+  it was adding may be there all the same, and the error says so, so run `list`
+  before you add it again.
 - When the tab needs a sign-in, the actions fail and say how to sign in.
 - In Codex and agy, the sandbox doesn't let the command reach raptorpack's daemon.
   It then says to run it again outside the sandbox.

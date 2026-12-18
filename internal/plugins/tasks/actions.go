@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -165,6 +166,11 @@ func (a actions) add(ctx context.Context, args map[string]string) (map[string]st
 	}
 	id, err := a.src.provider.Add(ctx, listID, t, "")
 	if err != nil {
+		// A request cut off before its answer may have added the task: an agent
+		// that adds it again would add it twice.
+		if ctx.Err() != nil || errors.As(err, new(*url.Error)) {
+			return nil, fmt.Errorf("%w. %s", a.providerError(err), plugin.MayBeDone)
+		}
 		return nil, a.providerError(err)
 	}
 	// The task is there, so a state file that can't be written only delays the

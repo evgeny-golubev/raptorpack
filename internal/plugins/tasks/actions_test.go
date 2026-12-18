@@ -3,6 +3,7 @@ package tasks
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -243,8 +244,36 @@ func TestActionTimeLimit(t *testing.T) {
 				got = append(got, r)
 			}
 		}
+		if len(got) != 1 || got[0].Error != "Google Tasks failed: context deadline exceeded. "+plugin.MayBeDone {
+			t.Errorf("results %+v", got)
+		}
+
+		// A list that runs out of time has added nothing.
+		a.f.hold("tasks")
+		a.send(plugin.Call{ID: "2", Action: "add", Args: map[string]string{"title": "A. Plan", "due": "today"}})
+		time.Sleep(wire.ActionLimit - time.Second)
+		got = nil
+		for _, m := range a.take() {
+			if r, ok := m.(plugin.Result); ok {
+				got = append(got, r)
+			}
+		}
 		if len(got) != 1 || got[0].Error != "Google Tasks failed: context deadline exceeded" {
 			t.Errorf("results %+v", got)
 		}
+	})
+}
+
+// An add that got no answer may have added the task, but one that the provider
+// refused hasn't.
+func TestActionAddUnanswered(t *testing.T) {
+	pluginTest(t, false, keysGoogle, nil, func(t *testing.T, a *app) {
+		args := map[string]string{"title": "A. Plan", "due": "today"}
+		a.f.fail("add", fmt.Errorf("google tasks: %w", &url.Error{Op: "Post", URL: "https://tasks", Err: errors.New("connection reset")}))
+		a.expectError("add", args, "Google Tasks failed: google tasks: Post \"https://tasks\": connection reset. "+plugin.MayBeDone)
+		a.f.fail("add", errors.New("google tasks answered HTTP 400: Invalid value"))
+		a.expectError("add", args, "Google Tasks failed: google tasks answered HTTP 400: Invalid value")
+		a.f.fail("add", ErrSignIn)
+		a.expectError("add", args, "sign-in needed: press L in the Tasks tab, or run `raptorpack plugin-run tasks login`")
 	})
 }
