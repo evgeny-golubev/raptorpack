@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"flag"
 	"io"
 	"os"
 
@@ -14,8 +15,16 @@ import (
 
 func runPane(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	draw := map[string]func(context.Context, pane.Options) error{"session": pane.Session, "settings": drawSettings}
+	if len(args) > 0 && args[0] == "dashboard" {
+		at, code, done := dashboardFlags(args[1:], stderr)
+		if done {
+			return code
+		}
+		draw["dashboard"] = func(ctx context.Context, o pane.Options) error { return pane.Dashboard(ctx, o, at) }
+		args = args[:1]
+	}
 	if len(args) != 1 || draw[args[0]] == nil {
-		printf(stderr, "Usage: raptorpack pane session|settings\n")
+		printf(stderr, "Usage: raptorpack pane session|dashboard|settings\n")
 		return 2
 	}
 	if err := drawPane(draw[args[0]], stdin, stdout); err != nil {
@@ -23,6 +32,18 @@ func runPane(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// dashboardFlags are what the program that opens a Dashboard tells it.
+func dashboardFlags(args []string, stderr io.Writer) (at pane.DashboardPlace, code int, done bool) {
+	flags := flag.NewFlagSet("pane dashboard", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.Usage = func() { printf(stderr, "Usage: raptorpack pane dashboard [--float] [--session id] [--tab id]\n") }
+	flags.BoolVar(&at.Float, "float", false, "")
+	flags.StringVar(&at.Session, "session", "", "")
+	flags.StringVar(&at.Tab, "tab", "", "")
+	code, done = parseFlags(flags, args)
+	return at, code, done
 }
 
 func drawPane(draw func(context.Context, pane.Options) error, stdin io.Reader, stdout io.Writer) error {

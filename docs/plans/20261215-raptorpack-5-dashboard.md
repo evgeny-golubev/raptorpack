@@ -106,10 +106,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2, Task 3, Task 4
 
-- [ ] `raptorpack pane dashboard` with the 1.x keys and clicks; text is stripped as in Session
-- [ ] `Enter` or a second click goes to the agent's pane in its tab and session, brings back a minimized float, and closes the Dashboard when it's a float
-- [ ] write tests for each key, clicks, resize, all sessions or one, and an agent that closes while selected
-- [ ] run `make check` - must pass
+- [x] `raptorpack pane dashboard` with the 1.x keys and clicks; text is stripped as in Session
+- [x] `Enter` or a second click goes to the agent's pane in its tab and session, brings back a minimized float, and closes the Dashboard when it's a float
+- [x] write tests for each key, clicks, resize, all sessions or one, and an agent that closes while selected
+- [x] run `make check` - must pass
 
 ### Task 6: Opening it
 

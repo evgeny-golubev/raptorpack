@@ -466,7 +466,10 @@ func TestSlowCalls(t *testing.T) {
 	old := callTimeout
 	t.Cleanup(func() { callTimeout = old })
 	callTimeout = 200 * time.Millisecond
-	for method, params := range map[string]any{wire.MethodViewOpen: wire.ViewOpen{Post: 1}, wire.MethodHubDock: wire.HubDock{ID: "pi-x1"}} {
+	for method, params := range map[string]any{
+		wire.MethodViewOpen: wire.ViewOpen{Post: 1}, wire.MethodHubDock: wire.HubDock{ID: "pi-x1"},
+		wire.MethodDashboardJump: wire.DashboardJump{Block: "b1"},
+	} {
 		t.Run(method, func(t *testing.T) {
 			fake := startFake(t, "1", map[string]string{wire.MethodSessionFollow: `{"folded":[]}`, wire.MethodStatus: rexUp})
 			fake.set(func() { fake.mute = method })
@@ -483,5 +486,19 @@ func TestSlowCalls(t *testing.T) {
 				t.Error("it didn't wait for the answer")
 			}
 		})
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	p := &pane{content: &listing{}, client: &wire.Client{}, calling: true}
+	p.Update(tea.WindowSizeMsg{Width: 40, Height: 5})
+	var failed []string
+	p.callOr("first", nil, func(json.RawMessage) { t.Error("then after a refusal") }, func(err error) { failed = append(failed, err.Error()) })
+	p.call("second", nil, nil)
+	for _, c := range p.calls {
+		p.Update(answerMsg{client: p.client, call: c, err: &wire.Error{Code: wire.CodeFailed, Message: c.method + " refused"}})
+	}
+	if !slices.Equal(failed, []string{"first refused"}) || p.notice != "The daemon says: second refused" {
+		t.Errorf("failed %q, notice %q", failed, p.notice)
 	}
 }

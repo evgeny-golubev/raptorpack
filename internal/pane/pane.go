@@ -139,11 +139,13 @@ func follow(ctx context.Context, o Options, event string, send func(tea.Msg)) {
 	}
 }
 
-// call is a request to the daemon. then gets its result, and can be nil.
+// call is a request to the daemon. then gets its result, and can be nil. failed
+// gets a refusal instead of the notice, and can be nil too.
 type call struct {
 	method string
 	params any
 	then   func(json.RawMessage)
+	failed func(error)
 }
 
 // pane is the Bubble Tea model: the connection, the size, scrolling and drawing.
@@ -270,8 +272,14 @@ func (p *pane) scrollBy(rows int) {
 // call sends a request once the ones before have their answers, so that the last
 // key wins. Without a connection it does nothing.
 func (p *pane) call(method string, params any, then func(json.RawMessage)) {
+	p.callOr(method, params, then, nil)
+}
+
+// callOr is call, where failed shows a refusal itself. After a lost connection
+// neither then nor failed is called.
+func (p *pane) callOr(method string, params any, then func(json.RawMessage), failed func(error)) {
 	if p.client != nil {
-		p.calls = append(p.calls, call{method, params, then})
+		p.calls = append(p.calls, call{method, params, then, failed})
 	}
 }
 
@@ -281,7 +289,8 @@ func (p *pane) nextCall() tea.Cmd {
 	}
 	client, next, limit := p.client, p.calls[0], callTimeout
 	switch next.method {
-	case wire.MethodSettingsOpen, wire.MethodViewOpen, wire.MethodHubToggle, wire.MethodHubStop, wire.MethodHubDock, wire.MethodHubFloat:
+	case wire.MethodSettingsOpen, wire.MethodViewOpen, wire.MethodHubToggle, wire.MethodHubStop, wire.MethodHubDock, wire.MethodHubFloat,
+		wire.MethodDashboardJump:
 		limit = floatTimeout
 	}
 	p.calls, p.calling = p.calls[1:], true
@@ -295,7 +304,10 @@ func (p *pane) nextCall() tea.Cmd {
 }
 
 func (p *pane) answered(msg answerMsg) {
-	if _, refused := errors.AsType[*wire.Error](msg.err); refused {
+	_, refused := errors.AsType[*wire.Error](msg.err)
+	if refused && msg.call.failed != nil {
+		msg.call.failed(msg.err)
+	} else if refused {
 		p.notice = "The daemon says: " + msg.err.Error()
 	} else if msg.err != nil {
 		msg.client.Close() // and the follower connects again

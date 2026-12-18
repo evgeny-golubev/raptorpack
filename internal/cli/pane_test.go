@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/pane"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -27,7 +28,8 @@ func TestPaneErrors(t *testing.T) {
 	}
 	defer func() { _ = null.Close() }()
 
-	const usage, terminal = "Usage: raptorpack pane session|settings\n", "raptorpack pane: this needs a terminal\n"
+	const usage, terminal = "Usage: raptorpack pane session|dashboard|settings\n", "raptorpack pane: this needs a terminal\n"
+	const dashboardUsage = "Usage: raptorpack pane dashboard [--float] [--session id] [--tab id]\n"
 	for _, c := range []struct {
 		name, block string
 		args        []string
@@ -40,6 +42,9 @@ func TestPaneErrors(t *testing.T) {
 		{"no block", "", []string{"session"}, 1, "raptorpack pane: $REX_BLOCK isn't set, run this in a Rex pane\n"},
 		{"no terminal", "b", []string{"session"}, 1, terminal},
 		{"settings without a terminal", "b", []string{"settings"}, 1, terminal},
+		{"dashboard without a terminal", "b", []string{"dashboard", "--float", "--session", "s1", "--tab", "w1"}, 1, terminal},
+		{"unknown dashboard flag", "b", []string{"dashboard", "--nope"}, 2, "flag provided but not defined: -nope\n" + dashboardUsage},
+		{"dashboard with more", "b", []string{"dashboard", "--float", "more"}, 2, dashboardUsage},
 	} {
 		t.Setenv("REX_BLOCK", c.block)
 		var stdout, stderr strings.Builder
@@ -53,6 +58,17 @@ func TestPaneErrors(t *testing.T) {
 	}
 	if _, err := os.Stat(p.State); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a pane that can't run started a daemon: %v", err)
+	}
+}
+
+func TestDashboardFlags(t *testing.T) {
+	var stderr strings.Builder
+	at, code, done := dashboardFlags([]string{"--float", "--session", "s1", "--tab", "w1"}, &stderr)
+	if want := (pane.DashboardPlace{Float: true, Session: "s1", Tab: "w1"}); at != want || code != 0 || done || stderr.Len() > 0 {
+		t.Errorf("%+v, %d, %v, %q", at, code, done, stderr.String())
+	}
+	if at, _, done := dashboardFlags(nil, &stderr); at != (pane.DashboardPlace{}) || done {
+		t.Errorf("without flags: %+v, %v", at, done)
 	}
 }
 
