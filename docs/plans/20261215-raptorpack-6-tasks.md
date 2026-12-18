@@ -138,10 +138,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 2
 
-- [ ] one task as a row: rating, name, steps, estimate, due day, dimmed while it's being sent; the selected one wraps; click IDs for the mark and the row
-- [ ] the lists Today and All from them, with the selection kept when tasks change
-- [ ] write golden tests with the row cases in `rex-sidecar/test.lua`, at 40 and 80 columns
-- [ ] run `make check` - must pass
+- [x] one task as a row: rating, name, steps, estimate, due day, dimmed while it's being sent; the selected one wraps; click IDs for the mark and the row
+- [x] the lists Today and All from them, with the selection kept when tasks change
+- [x] write golden tests with the row cases in `rex-sidecar/test.lua`, at 40 and 80 columns
+- [x] run `make check` - must pass
 
 ### Task 9: Boxes and the Now view
 

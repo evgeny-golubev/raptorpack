@@ -1,0 +1,6 @@
+  ✓ C Water the plants                                                      done
+  ○ A Swim                                                                 today
+  ○ B Old prefix                                                           today
+  ○ B Renew the passport                                            3h  11d past
+  ○ B Ship it                                                              today
+  ○ C Plan the trip                                                           1h
