@@ -26,9 +26,10 @@ const switchNote = "After `rex config reload`, the sidecar and rex-flow watchers
 
 // v1Lines is what init.lua loads of 1.x.
 type v1Lines struct {
-	bare   []int // indexes of the lines that setup comments out
-	others []int // numbers of the lines that load 1.x in another way
-	marked int   // lines that setup commented out
+	bare    []int // indexes of the lines that setup comments out
+	others  []int // numbers of the lines that load 1.x in another way
+	marked  int   // lines that setup commented out
+	sidecar bool  // whether some of them, or a marked line, load rex-sidecar
 }
 
 func switchFrom1x(env Env) []Item {
@@ -95,6 +96,7 @@ func scanV1(data []byte) v1Lines {
 	}
 	code := []byte(text) // without the comments, for standsAlone
 	active := map[int]bool{}
+	var found v1Lines
 	for _, at := range luaTokens.FindAllStringIndex(text, -1) {
 		token := text[at[0]:at[1]]
 		switch {
@@ -107,15 +109,16 @@ func scanV1(data []byte) v1Lines {
 		case at[0] >= ownStart && at[0] < ownEnd:
 		case v1Extension.MatchString(token):
 			active[strings.Count(text[:at[0]], "\n")] = true
+			found.sidecar = found.sidecar || v1Extension.FindStringSubmatch(token)[1] == "sidecar"
 		}
 	}
-	var found v1Lines
 	i, pos := 0, 0
 	for line := range strings.Lines(text) {
-		_, marked := switchedOff([]byte(line))
+		off, marked := switchedOff([]byte(line))
 		switch {
 		case marked:
 			found.marked++
+			found.sidecar = found.sidecar || strings.Contains(off, "rex-sidecar")
 		case !active[i]:
 		case v1Require.MatchString(strings.TrimRight(line, "\r\n")) && standsAlone(code, pos, pos+len(line)):
 			found.bare = append(found.bare, i)

@@ -1350,7 +1350,10 @@ nothing. The import comes before the items are installed.
   when they were shown, and with none of them an empty list. A tab without a plugin
   is named and left out.
 - 1.x shows Changes without its `settings.json` too, so without that file, when
-  the `rex-sidecar` folder is there, the tabs part still turns Changes on.
+  the `rex-sidecar` folder is there, the tabs part still turns Changes on. That is
+  only when `init.lua` loads `rex-sidecar`, or has its line commented out by the
+  switch, since a checkout of raptorpack in Rex's extensions folder, as for
+  rex-crab-pond or rex-resume, has the folder for its stubs.
 - The tree setting and the folded folders per repository go to Changes' own
   `settings.json` in its data folder, under its lock. A repository with folds there
   keeps them, and the folds of a repository that is gone are dropped, as the plugin

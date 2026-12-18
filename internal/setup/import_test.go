@@ -382,13 +382,55 @@ func TestImportLeftOut(t *testing.T) {
 	}
 }
 
-// 1.x shows Changes without settings.json.
+// 1.x shows Changes without settings.json, also once the switch commented out
+// its line.
 func TestImportNoSettings(t *testing.T) {
-	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, v1TasksFile), v1Tasks)
-	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n  - the state of Google Tasks, to ")
-	h.wantSettings(true, "changes")
+	for name, init := range map[string]string{
+		"loaded":   "require(\"extensions.rex-sidecar\")\n",
+		"switched": switchMarker + "require('extensions.rex-sidecar')\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newV1Home(t)
+			h.put(h.init, init)
+			h.put(filepath.Join(h.sidecar, v1TasksFile), v1Tasks)
+			out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+			runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n  - the state of Google Tasks, to ")
+			h.wantSettings(true, "changes")
+		})
+	}
+}
+
+// A checkout of raptorpack in Rex's extensions folder has rex-sidecar's stubs,
+// which isn't 1.x as long as init.lua doesn't load them.
+func TestImportCheckout(t *testing.T) {
+	for name, init := range map[string]string{
+		"no init.lua": "",
+		"crab-pond":   "require(\"extensions.rex-crab-pond\")\n",
+		"comment":     "-- require(\"extensions.rex-sidecar\")\n",
+		"rex-flow":    "require(\"extensions.rex-flow\")\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newV1Home(t)
+			if init != "" {
+				h.put(h.init, init)
+			}
+			h.put(filepath.Join(h.sidecar, "init.lua"), "-- stub\n")
+			out, err := h.run("", SetupOptions{DryRun: true}, false)
+			runWant(t, out, err)
+			out2, err := h.run("", SetupOptions{Yes: true}, false)
+			runWant(t, out2, err)
+			for _, unwanted := range []string{"rex-extensions 1.x", "setup --import", "the tabs"} {
+				if strings.Contains(out+out2, unwanted) {
+					t.Errorf("%q in:\n%s%s", unwanted, out, out2)
+				}
+			}
+			out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
+			runWant(t, out, err, "rex-extensions 1.x isn't here, so there is nothing to copy.\n")
+			if set, err := settingsSet(h.Settings()); err != nil || set["plugins"] {
+				t.Errorf("config.toml has plugins, or %v", err)
+			}
+		})
+	}
 }
 
 // 1.x reads null as nil, so these stay on.

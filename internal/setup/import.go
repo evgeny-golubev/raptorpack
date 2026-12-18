@@ -177,8 +177,9 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	provider, _ := v1Field[string](google, "provider")
 	apple := provider == "apple"
 
-	// 1.x shows Changes without the file too.
-	if _, err := os.Stat(settingsFile); errors.Is(err, fs.ErrNotExist) && isFolder(sidecar) {
+	// 1.x shows Changes without the file too. A checkout of raptorpack has the
+	// folder as well, for its stubs, so init.lua must load it or have loaded it.
+	if _, err := os.Stat(settingsFile); errors.Is(err, fs.ErrNotExist) && isFolder(sidecar) && loadsV1Sidecar(p) {
 		v1.found = true
 		settings = map[string]json.RawMessage{}
 	}
@@ -197,6 +198,12 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	v1.findState(p, "reminders", "Reminders", reminders, tasks.RemindersStateFile)
 	v1.findChats(ctx, p, now)
 	return v1
+}
+
+// loadsV1Sidecar tells whether init.lua loads rex-sidecar, or did before the switch.
+func loadsV1Sidecar(p paths.Paths) bool {
+	data, _ := os.ReadFile(p.RexInit())
+	return scanV1(data).sidecar
 }
 
 func isFolder(path string) bool {
