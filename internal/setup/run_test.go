@@ -243,6 +243,17 @@ func TestRunInstalledButUnavailable(t *testing.T) {
 	h.wantSnapshot(before)
 }
 
+// installed.json may list an item that only another version knows.
+func TestRunPurgeKeepsAnotherVersionsItem(t *testing.T) {
+	h, _ := newRunHome(t)
+	editPut(t, h.Installed(), `{"Programs": ["future-item"]}`, 0o600)
+	_, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "another version's items are still in "+h.Installed())
+	if list, err := os.ReadFile(h.Installed()); err != nil || !strings.Contains(string(list), "future-item") {
+		t.Errorf("installed.json lost it: %s, %v", list, err)
+	}
+}
+
 func TestRunAsksOnlyNeededVersions(t *testing.T) {
 	h, _ := newRunHome(t)
 	var asked []string

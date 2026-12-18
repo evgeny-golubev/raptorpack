@@ -40,7 +40,7 @@ func claudeInstalled(t *testing.T, folder, version string) {
 	t.Helper()
 	editPut(t, filepath.Join(folder, "plugins/known_marketplaces.json"), `{"rex-extensions": {}, "theirs": {}}`, 0o600)
 	editPut(t, filepath.Join(folder, "plugins/installed_plugins.json"), `{"version": 2, "plugins": {
-  "rex-flow@rex-extensions": [{"scope": "project", "version": "0.0.1"}, {"scope": "user", "version": "`+version+`"}],
+  "rex-flow@rex-extensions": [{"scope": "user", "version": "`+version+`"}, {"scope": "project", "version": "0.0.1"}],
   "theirs@theirs": [{"scope": "user", "version": "3.0.0"}]
 }}`, 0o600)
 }

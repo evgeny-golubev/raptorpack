@@ -234,8 +234,8 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		return stillInstalled
 	case !purge:
 		return nil
-	case len(record.Files) > 0:
-		return fmt.Errorf("the settings and the state are kept, since another version's files are still in %s", record.path)
+	case len(record.Files)+len(record.Programs) > 0:
+		return fmt.Errorf("the settings and the state are kept, since another version's items are still in %s", record.path)
 	}
 	return d.purge(p)
 }
