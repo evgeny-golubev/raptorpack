@@ -78,6 +78,15 @@ const (
 	EventFolds        = "folds_changed"
 )
 
+// MethodDashboardFollow takes nothing. From then on EventDashboardSnapshot brings a
+// dashboard.Snapshot of every agent in Rex every 3 seconds, when it has changed, to
+// this client only and without a subscription. Nothing is read for it while no
+// client follows.
+const (
+	MethodDashboardFollow  = "dashboard_follow"
+	EventDashboardSnapshot = "dashboard_snapshot"
+)
+
 // The plugins of a sidecar. All of it belongs to this connection, which has its
 // own process of each plugin, and comes after MethodSessionFollow.
 const (

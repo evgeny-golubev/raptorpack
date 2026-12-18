@@ -51,10 +51,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] from `rex-flow/dashboard.lua`: one entry per agent with state, what it needs, model, context, task and folder; the order and counts of `D.sort` and `D.counts`; spaces as `D.workspaces`
-- [ ] while a Dashboard is open, every 3 s: `Adapter.Session` for each agent, and the last hour's runs from transcripts read once and then from their offset, so a run that began earlier still counts; else nothing is read
-- [ ] write tests with the dashboard cases in `rex-flow/test.lua`, a run older than an hour, an OpenCode and a Cursor agent, and no open Dashboard
-- [ ] run `make check` - must pass
+- [x] from `rex-flow/dashboard.lua`: one entry per agent with state, what it needs, model, context, task and folder; the order and counts of `D.sort` and `D.counts`; spaces as `D.workspaces`
+- [x] while a Dashboard is open, every 3 s: `Adapter.Session` for each agent, and the last hour's runs from transcripts read once and then from their offset, so a run that began earlier still counts; else nothing is read
+- [x] write tests with the dashboard cases in `rex-flow/test.lua`, a run older than an hour, an OpenCode and a Cursor agent, and no open Dashboard
+- [x] run `make check` - must pass
 
 ### Task 2: Going to an agent
 
