@@ -408,6 +408,27 @@ func TestImportNull(t *testing.T) {
 	}
 }
 
+// A ui.json that can't be read isn't replaced.
+func TestImportUnreadableUI(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"leaf_ask": false}`)
+	const ui = `{"instance_id": "i1", "panes": {}}`
+	h.put(h.UI(), ui)
+	if err := os.Chmod(h.UI(), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(h.UI(), 0o644) })
+	_, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWantErr(t, err, h.UI()+": permission denied")
+	if info, err := os.Lstat(h.UI()); err != nil || info.Mode().Perm() != 0 {
+		t.Fatalf("ui.json was replaced: %v, %v", info, err)
+	}
+	if err := os.Chmod(h.UI(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	editWant(t, h.UI(), ui, 0o644)
+}
+
 // What the user changes after an import stays.
 func TestImportOnce(t *testing.T) {
 	h := newV1Home(t)

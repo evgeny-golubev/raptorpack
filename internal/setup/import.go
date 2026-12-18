@@ -445,30 +445,42 @@ func writeJSON(path string, v any) error {
 }
 
 // readUI gives ui.json's fields, which the daemon writes all of. A broken file
-// reads as empty, as the daemon reads it, and so does one that is null.
-func readUI(path string) map[string]json.RawMessage {
-	var fields map[string]json.RawMessage
-	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &fields) != nil || fields == nil {
-		return map[string]json.RawMessage{}
+// reads as empty, as the daemon reads it, and so does one that is null. One that
+// can't be read is an error, so that it isn't replaced.
+func readUI(path string) (map[string]json.RawMessage, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]json.RawMessage{}, nil
 	}
-	return fields
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil || fields == nil {
+		return map[string]json.RawMessage{}, nil
+	}
+	return fields, nil
 }
 
 // leafNever counts only true as set, since the daemon writes false when nobody
 // chose anything.
 func leafNever(path string) bool {
-	never, _ := v1Field[bool](readUI(path), "leaf_never")
+	fields, _ := readUI(path)
+	never, _ := v1Field[bool](fields, "leaf_never")
 	return never
 }
 
 func setLeafNever(path string) error {
-	if leafNever(path) {
-		return nil
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	fields := readUI(path)
+	fields, err := readUI(path)
+	if err != nil {
+		return err
+	}
+	if never, _ := v1Field[bool](fields, "leaf_never"); never {
+		return nil
+	}
 	fields["leaf_never"] = json.RawMessage("true")
 	return writeJSON(path, fields)
 }
