@@ -1442,7 +1442,10 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
 - **Homebrew** installed the binary when, with links followed, it is
   `<prefix>/Caskroom/raptorpack/<version>/raptorpack` and `<prefix>/bin/raptorpack`
   leads into the same cask. Then `update` runs `<prefix>/bin/brew upgrade raptorpack`,
-  and fails when the link still leads to the same file.
+  and fails when the link still leads to the same file. It then runs the link as
+  `version` and names the version that Homebrew installed. When Homebrew's list of
+  versions is behind and that is older than the latest, it says so and to run
+  `brew update`, then `update` again, and still refreshes with the new binary.
 - **Otherwise** it downloads the archive, checks its SHA-256 against
   `checksums.txt`, writes the binary to a temporary file beside the real one, with its
   permissions, runs it as `version`, and renames it into place. Without write access,

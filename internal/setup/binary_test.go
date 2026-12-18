@@ -21,7 +21,7 @@ func brewPrefix(t *testing.T, versions ...string) string {
 		t.Fatal(err)
 	}
 	for _, v := range versions {
-		editPut(t, caskBinary(prefix, v), "#!/bin/sh\necho "+v+" \"$*\"\n", 0o755)
+		editPut(t, caskBinary(prefix, v), "#!/bin/sh\n[ \"$1\" = version ] && echo 'raptorpack "+v+"' && exit\necho "+v+" \"$*\"\n", 0o755)
 	}
 	brewLink(t, prefix, versions[len(versions)-1])
 	return prefix

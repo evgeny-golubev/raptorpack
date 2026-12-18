@@ -316,14 +316,14 @@ func TestUpdateOwnBuild(t *testing.T) {
 	}
 }
 
-// brewStub upgrades the cask from 2.0.0 to 2.1.0 as Homebrew does, or with
-// stays, installs nothing.
-func brewStub(t *testing.T, prefix string, stays bool) {
+// brewStub upgrades the cask from 2.0.0 to the version as Homebrew does, or
+// without one, installs nothing.
+func brewStub(t *testing.T, prefix, version string) {
 	t.Helper()
 	script := "#!/bin/sh\n[ \"$*\" = \"upgrade raptorpack\" ] || exit 9\necho brew \"$*\"\n"
-	if !stays {
+	if version != "" {
 		script += fmt.Sprintf("/bin/ln -sfh '%s' '%s/bin/raptorpack' && /bin/rm -r '%s'\n",
-			caskBinary(prefix, "2.1.0"), prefix, filepath.Dir(caskBinary(prefix, "2.0.0")))
+			caskBinary(prefix, version), prefix, filepath.Dir(caskBinary(prefix, "2.0.0")))
 	}
 	editPut(t, filepath.Join(prefix, "bin", "brew"), script, 0o755)
 }
@@ -334,7 +334,7 @@ func TestUpdateHomebrew(t *testing.T) {
 			s := newReleaseServer(t, "")
 			prefix := brewPrefix(t, "2.0.0", "2.1.0")
 			brewLink(t, prefix, "2.0.0")
-			brewStub(t, prefix, false)
+			brewStub(t, prefix, "2.1.0")
 			binary := caskBinary(prefix, "2.0.0")
 			if called == "bin link" {
 				binary = filepath.Join(prefix, "bin", "raptorpack")
@@ -345,6 +345,34 @@ func TestUpdateHomebrew(t *testing.T) {
 				t.Errorf("%d downloads", n)
 			}
 		})
+	}
+}
+
+// Homebrew's list of versions may be behind, and have an older one than the
+// latest.
+func TestUpdateHomebrewBehind(t *testing.T) {
+	newReleaseServer(t, "")
+	prefix := brewPrefix(t, "2.0.0", "2.0.5")
+	brewLink(t, prefix, "2.0.0")
+	brewStub(t, prefix, "2.0.5")
+	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
+	runWant(t, out, err, "brew upgrade raptorpack\nHomebrew installed raptorpack 2.0.5, and the latest is 2.1.0. "+
+		"Run `brew update`, then `raptorpack update` again.\n2.0.5 update --refresh --yes\n")
+	if strings.Contains(out, "Installed") {
+		t.Errorf("out:\n%s", out)
+	}
+}
+
+func TestUpdateHomebrewInstallsABrokenOne(t *testing.T) {
+	newReleaseServer(t, "")
+	prefix := brewPrefix(t, "2.0.0", "2.1.0")
+	brewLink(t, prefix, "2.0.0")
+	brewStub(t, prefix, "2.1.0")
+	editPut(t, caskBinary(prefix, "2.1.0"), "#!/bin/sh\nexit 1\n", 0o755)
+	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
+	runWantErr(t, err, "the raptorpack that brew upgrade installed doesn't run: exit status 1")
+	if strings.Contains(out, "Installed") {
+		t.Errorf("out:\n%s", out)
 	}
 }
 
@@ -362,7 +390,7 @@ func TestUpdateHomebrewFails(t *testing.T) {
 func TestUpdateHomebrewWithoutANewVersion(t *testing.T) {
 	newReleaseServer(t, "")
 	prefix := brewPrefix(t, "2.0.0")
-	brewStub(t, prefix, true)
+	brewStub(t, prefix, "")
 	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
 	runWantErr(t, err, "brew upgrade raptorpack installed no new version")
 	if strings.Contains(out, "Installed") {

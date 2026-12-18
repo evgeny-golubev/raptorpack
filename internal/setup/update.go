@@ -84,15 +84,21 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 			latest.version, o.Version, releases, latest.version)
 		return nil
 	default:
+		installed := latest.version
 		if prefix, ok := homebrewPrefix(env.Binary); ok {
-			err = brewUpgrade(ctx, prefix, out, errOut)
+			installed, err = brewUpgrade(ctx, prefix, out, errOut)
 		} else {
 			err = download(ctx, env.Binary, latest)
 		}
 		if err != nil {
 			return err
 		}
-		say(out, "Installed raptorpack %s.\n", latest.version)
+		if versionLess(installed, latest.version) {
+			say(out, "Homebrew installed raptorpack %s, and the latest is %s. Run `brew update`, then `raptorpack update` again.\n",
+				installed, latest.version)
+		} else {
+			say(out, "Installed raptorpack %s.\n", installed)
+		}
 	}
 
 	args := []string{"update", "--" + RefreshFlag}
@@ -151,18 +157,27 @@ func fetch(ctx context.Context, url string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-func brewUpgrade(ctx context.Context, prefix string, out, errOut io.Writer) error {
+// brewUpgrade returns the version that Homebrew installed, which is older than
+// the latest one when Homebrew's list of versions is behind.
+func brewUpgrade(ctx context.Context, prefix string, out, errOut io.Writer) (string, error) {
 	link := homebrewLink(prefix)
 	before, _ := filepath.EvalSymlinks(link)
 	cmd := exec.CommandContext(ctx, filepath.Join(prefix, "bin", "brew"), "upgrade", "raptorpack")
 	cmd.Stdout, cmd.Stderr = out, errOut
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("brew upgrade raptorpack: %w", err)
+		return "", fmt.Errorf("brew upgrade raptorpack: %w", err)
 	}
 	if after, _ := filepath.EvalSymlinks(link); after == before {
-		return errors.New("brew upgrade raptorpack installed no new version. Run `brew update`, then update again")
+		return "", errors.New("brew upgrade raptorpack installed no new version. Run `brew update`, then update again")
 	}
-	return nil
+	said, err := versionOf(ctx, link)
+	if err != nil {
+		return "", fmt.Errorf("the raptorpack that brew upgrade installed %w", err)
+	}
+	if v, ok := strings.CutPrefix(said, "raptorpack "); ok && releaseVersion.MatchString(v) {
+		return v, nil
+	}
+	return "", fmt.Errorf("the raptorpack that brew upgrade installed says %q, which is no release", said)
 }
 
 // download puts the new binary beside the old one first, so that the rename
@@ -222,18 +237,24 @@ var versionTimeout = 10 * time.Second
 
 // runsAs tells whether the binary runs and is the version.
 func runsAs(ctx context.Context, binary, version string) error {
+	got, err := versionOf(ctx, binary)
+	if err == nil && got != "raptorpack "+version {
+		err = fmt.Errorf("says %q, not raptorpack %s", got, version)
+	}
+	return err
+}
+
+// versionOf is what the binary says when run as `version`.
+func versionOf(ctx context.Context, binary string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "version")
 	cmd.WaitDelay = time.Second // a child may keep the output open
 	out, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("doesn't run: %w", err)
+		return "", fmt.Errorf("doesn't run: %w", err)
 	}
-	if got := strings.TrimSpace(string(out)); got != "raptorpack "+version {
-		return fmt.Errorf("says %q, not raptorpack %s", got, version)
-	}
-	return nil
+	return strings.TrimSpace(string(out)), nil
 }
 
 // unpack writes the archive's raptorpack to w.
