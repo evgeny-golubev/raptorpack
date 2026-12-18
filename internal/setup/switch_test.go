@@ -226,6 +226,23 @@ func TestSwitchEditedStaysWithItsLines(t *testing.T) {
 	editWant(t, h.init, theirs+rexBlockOld, 0o644)
 }
 
+// Once the edited switch is accepted, 1.x is off, and the Rex plugin defines
+// its actions.
+func TestSwitchEditedAccepted(t *testing.T) {
+	h := newItemHome(t)
+	theirs := "-- raptorpack:off require(\"extensions.rex-flow\")\nrequire(\"extensions.rex-sidecar\")\n"
+	editPut(t, h.init, theirs, 0o644)
+	out, err := h.setup("n\ny\n", SetupOptions{Only: switchAndRex})
+	runWant(t, out, err, "Installed: Rex plugin.")
+	editWant(t, h.init, theirs+rexBlockOld, 0o644)
+
+	h = newItemHome(t)
+	editPut(t, h.init, theirs, 0o644)
+	out, err = h.setup("y\ny\n", SetupOptions{Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	editWant(t, h.init, "-- raptorpack:off require(\"extensions.rex-flow\")\n-- raptorpack:off require(\"extensions.rex-sidecar\")\n"+rexBlock, 0o644)
+}
+
 func TestSwitchUnavailable(t *testing.T) {
 	h := newItemHome(t)
 	editPut(t, h.init, "--[===[ x ]===]\nrequire(\"extensions.rex-flow\")\n", 0o644)

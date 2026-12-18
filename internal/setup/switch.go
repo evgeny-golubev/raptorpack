@@ -67,28 +67,15 @@ func switchFrom1x(env Env) []Item {
 	return []Item{it}
 }
 
-// withSwitch gives the Rex plugin the options that it needs once the chosen
-// switch is done, so that setup shows what it writes.
-func withSwitch(items []Item) []Item {
-	i := slices.IndexFunc(items, func(it Item) bool { return it.ID == idSwitch })
-	if i < 0 {
-		return items
+// switched is the Rex plugin with the options that it needs once the switch
+// from 1.x is done, so that setup shows what it writes.
+func (it Item) switched() Item {
+	changes := slices.Clone(it.afterSwitch)
+	for j := range changes {
+		changes[j].path = it.changes[j].path // as installed.json knows it
 	}
-	// An edited switch may be left alone, and 1.x stays active then.
-	if state, _ := items[i].State(); state == Edited {
-		return items
-	}
-	for i, it := range items {
-		if it.ID != idRexPlugin || it.afterSwitch == nil {
-			continue
-		}
-		changes := slices.Clone(it.afterSwitch)
-		for j := range changes {
-			changes[j].path = it.changes[j].path // as installed.json knows it
-		}
-		items[i].changes = changes
-	}
-	return items
+	it.changes = changes
+	return it
 }
 
 func (r *record) lists(id string) bool {

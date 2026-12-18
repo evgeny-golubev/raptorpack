@@ -100,7 +100,7 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	if err != nil {
 		return err
 	}
-	jobs, _, err := d.review(withSwitch(chosen))
+	jobs, _, err := d.review(chosen)
 	if err != nil {
 		return err
 	}
@@ -409,9 +409,6 @@ type choice struct {
 
 // choose returns the items to install: those in only, or what the user picks.
 func (d dialog) choose(items []Item, only []string) ([]Item, error) {
-	if err := checkOnly(items, only); err != nil {
-		return nil, err
-	}
 	var choices []choice
 	for _, it := range items {
 		if only != nil && !slices.Contains(only, it.ID) {
@@ -514,7 +511,11 @@ func (d dialog) menu(choices []choice) error {
 // review shows what each item would change. It asks about the edited ones, and
 // left has the titles of those that stay.
 func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
+	switched := false // an edited switch may be left alone, and 1.x stays active then
 	for _, it := range items {
+		if it.ID == idRexPlugin && it.afterSwitch != nil && switched && !d.removing {
+			it = it.switched()
+		}
 		// Planned first: an edit since then shows in the state, and a later one
 		// fails the check before anything is written.
 		p, err := it.Plan()
@@ -548,6 +549,7 @@ func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 			}
 		}
 		jobs = append(jobs, job{it, p, state == Edited})
+		switched = switched || it.ID == idSwitch
 	}
 	return jobs, left, nil
 }
