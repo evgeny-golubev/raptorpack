@@ -255,7 +255,7 @@ func (r *dailyReview) render(t *tab, m *dayModel, s screen) (plugin.Render, bool
 }
 
 func reviewBox(title, right string) ui.Box {
-	return ui.Box{Title: "Daily review · " + title, Ink: ui.Ink{Colour: inkAccent}, Right: rowText(right, dimStyle)}
+	return ui.Box{Title: "Daily review · " + title, Ink: ui.Ink{Colour: plugin.InkAccent}, Right: rowText(right, dimStyle)}
 }
 
 // lateBox is the late task shown, with the keys that suit it, or the question

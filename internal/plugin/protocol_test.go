@@ -242,6 +242,17 @@ func TestStyles(t *testing.T) {
 	}
 }
 
+func TestRowOf(t *testing.T) {
+	testenv.Isolate(t)
+	warn := ui.Style{Colour: InkWarn, Bold: true}
+	r := ui.Row{ui.Text("a", warn), ui.Text("b", warn), ui.Text("", ui.Style{}), ui.Text("c", ui.Style{Dim: true, Reverse: true})}
+	r[2].ID = "x"
+	want := Row{{"ab", "warn bold", ""}, {"c", "dim reverse", ""}}
+	if got := RowOf(r); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
 // Both ends as a plugin and the daemon use them, over a real pipe.
 func TestSendRows(t *testing.T) {
 	testenv.Isolate(t)

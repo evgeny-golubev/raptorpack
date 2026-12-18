@@ -18,17 +18,9 @@ const (
 // estimateCols is the narrowest row that shows the estimate.
 const estimateCols = 40
 
-// The protocol's style names. They stand in for the colours of ui, so that its
-// boxes can be drawn here and sent as rows of the protocol.
-const (
-	inkAccent ui.Colour = "accent"
-	inkAdd    ui.Colour = "add"
-	inkWarn   ui.Colour = "warn"
-)
-
 var (
 	dimStyle     = ui.Style{Dim: true}
-	ratingStyles = map[string]ui.Style{"A": {Colour: inkWarn, Bold: true}, "B": {Colour: inkWarn}, "C": dimStyle}
+	ratingStyles = map[string]ui.Style{"A": {Colour: plugin.InkWarn, Bold: true}, "B": {Colour: plugin.InkWarn}, "C": dimStyle}
 )
 
 // taskRow is a row that can be selected: a task, or with depth 1 a step.
@@ -139,19 +131,19 @@ func (m *dayModel) rowLines(r taskRow, cols int, selected bool) []ui.Row {
 		}
 		style := dimStyle
 		if late {
-			style = ui.Style{Colour: inkWarn}
+			style = ui.Style{Colour: plugin.InkWarn}
 		}
 		right = append(right, ui.Text(due, style))
 	}
 
 	prefix := rowText("  ", ui.Style{})
 	if selected {
-		prefix = rowText("› ", ui.Style{Colour: inkAccent})
+		prefix = rowText("› ", ui.Style{Colour: plugin.InkAccent})
 	}
 	prefix = append(prefix, ui.Text(strings.Repeat("  ", r.depth), ui.Style{}))
 	circle := ui.Text("○", dimStyle)
 	if it.done {
-		circle = ui.Text("✓", ui.Style{Colour: inkAdd})
+		circle = ui.Text("✓", ui.Style{Colour: plugin.InkAdd})
 	}
 	circle.ID = markPrefix + it.task.ID
 	prefix = append(prefix, circle, ui.Text(" ", ui.Style{}))
@@ -169,7 +161,7 @@ func (m *dayModel) rowLines(r taskRow, cols int, selected bool) []ui.Row {
 	name, suffix := ui.Clean(it.name), ""
 	var style ui.Style
 	if it.recurring && !it.done {
-		style.Colour, suffix = inkAccent, " ↻"
+		style.Colour, suffix = plugin.InkAccent, " ↻"
 	}
 	// Dim also over the recurring colour: a change being sent shows as one.
 	style.Dim = it.done || it.task.Pending
@@ -199,34 +191,3 @@ func fitText(s string, n int) string {
 }
 
 func rowText(s string, style ui.Style) ui.Row { return ui.Row{ui.Text(s, style)} }
-
-// protocolRow joins the spans that differ in nothing but their text.
-func protocolRow(r ui.Row) plugin.Row {
-	out := plugin.Row{}
-	for _, s := range r {
-		span := plugin.Span{Text: s.Text(), Style: styleNames(s.Style), ID: s.ID}
-		last := len(out) - 1
-		switch {
-		case span.Text == "":
-		case last >= 0 && out[last].Style == span.Style && out[last].ID == span.ID:
-			out[last].Text += span.Text
-		default:
-			out = append(out, span)
-		}
-	}
-	return out
-}
-
-func styleNames(s ui.Style) string {
-	names := string(s.Colour)
-	if s.Bold {
-		names += " bold"
-	}
-	if s.Dim {
-		names += " dim"
-	}
-	if s.Reverse {
-		names += " reverse"
-	}
-	return strings.TrimSpace(names)
-}

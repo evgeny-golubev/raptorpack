@@ -27,6 +27,16 @@ type Span struct {
 	ID    string `json:"id,omitempty"` // in the Click on it
 }
 
+// The colours that a plugin draws its rows with in ui, so that RowOf can send
+// them as style names, which the pane turns into the theme's colours.
+const (
+	InkAccent ui.Colour = "accent"
+	InkAdd    ui.Colour = "add"
+	InkDel    ui.Colour = "del"
+	InkWarn   ui.Colour = "warn"
+	InkError  ui.Colour = "error"
+)
+
 // UI is the row as a pane draws it.
 func (r Row) UI(theme ui.Theme) ui.Row {
 	out := make(ui.Row, len(r))
@@ -58,6 +68,39 @@ func styleOf(names string, theme ui.Theme) ui.Style {
 		}
 	}
 	return style
+}
+
+// RowOf is a row drawn in ui with the Ink colours, as the protocol sends it. It
+// joins the spans that differ in nothing but their text.
+func RowOf(r ui.Row) Row {
+	out := Row{}
+	for _, s := range r {
+		span := Span{Text: s.Text(), Style: styleNames(s.Style), ID: s.ID}
+		last := len(out) - 1
+		switch {
+		case span.Text == "":
+		case last >= 0 && out[last].Style == span.Style && out[last].ID == span.ID:
+			out[last].Text += span.Text
+		default:
+			out = append(out, span)
+		}
+	}
+	return out
+}
+
+// styleNames is the reverse of styleOf.
+func styleNames(s ui.Style) string {
+	names := string(s.Colour)
+	if s.Bold {
+		names += " bold"
+	}
+	if s.Dim {
+		names += " dim"
+	}
+	if s.Reverse {
+		names += " reverse"
+	}
+	return strings.TrimSpace(names)
 }
 
 func (r Render) fit() Render {

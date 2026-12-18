@@ -53,7 +53,7 @@ func drawnRows(t *testing.T, m *dayModel, rows []taskRow, cols int, selected str
 	var sent plugin.Render
 	for _, r := range rows {
 		for _, line := range m.rowLines(r, cols, r.item.task.ID == selected) {
-			sent.Rows = append(sent.Rows, protocolRow(line))
+			sent.Rows = append(sent.Rows, plugin.RowOf(line))
 		}
 	}
 	line, err := plugin.Encode(sent)
@@ -214,7 +214,7 @@ func TestRowClicks(t *testing.T) {
 			}
 			for i, line := range lines {
 				var marks int
-				for _, s := range protocolRow(line) {
+				for _, s := range plugin.RowOf(line) {
 					switch {
 					case s.ID == markPrefix+id && i == 0 && (s.Text == "○" || s.Text == "✓"):
 						marks++

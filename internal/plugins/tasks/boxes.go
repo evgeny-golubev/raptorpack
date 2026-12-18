@@ -28,7 +28,7 @@ const (
 
 var (
 	boldStyle = ui.Style{Bold: true}
-	warnStyle = ui.Style{Colour: inkWarn}
+	warnStyle = ui.Style{Colour: plugin.InkWarn}
 )
 
 // picker is the open list picker: the lists shown and the default one, or the
@@ -166,10 +166,10 @@ func (p *page) box(b ui.Box, body lines) {
 func protocolRender(rows []ui.Row, pinned int, selected *[2]int, footer ui.Row, cols int) plugin.Render {
 	out := plugin.Render{Pinned: pinned, Selected: selected}
 	for _, r := range rows {
-		out.Rows = append(out.Rows, protocolRow(r.Clip(cols)))
+		out.Rows = append(out.Rows, plugin.RowOf(r.Clip(cols)))
 	}
 	if len(footer) > 0 {
-		out.Footer = protocolRow(footer.Clip(cols))
+		out.Footer = plugin.RowOf(footer.Clip(cols))
 	}
 	return out
 }
@@ -181,7 +181,7 @@ func (s screen) header(m *dayModel, cols int) ui.Row {
 	for _, v := range []struct{ id, name string }{{viewNow, "Now"}, {viewToday, "Today"}, {viewAll, "All"}} {
 		label, style := v.name, dimStyle
 		if v.id == s.view {
-			label, style = strings.ToUpper(v.name), ui.Style{Colour: inkAccent, Bold: true}
+			label, style = strings.ToUpper(v.name), ui.Style{Colour: plugin.InkAccent, Bold: true}
 		}
 		left = append(left, rowText(" "+label+" ", style).WithID(viewPrefix+v.id)...)
 	}
@@ -194,7 +194,7 @@ func (s screen) header(m *dayModel, cols int) ui.Row {
 }
 
 func (s screen) nextBox(m *dayModel, n int) (ui.Box, lines) {
-	box := ui.Box{Title: "Next", Ink: ui.Ink{Colour: inkAdd}}
+	box := ui.Box{Title: "Next", Ink: ui.Ink{Colour: plugin.InkAdd}}
 	var l lines
 	it, parent := m.nextItem()
 	if it == nil {
@@ -212,7 +212,7 @@ func (s screen) nextBox(m *dayModel, n int) (ui.Box, lines) {
 
 	name, style := ui.Clean(it.name), boldStyle
 	if it.recurring {
-		name, style = name+" ↻", ui.Style{Colour: inkAccent}
+		name, style = name+" ↻", ui.Style{Colour: plugin.InkAccent}
 	}
 	mark := ratingMark(top.rating)
 	for _, line := range ui.Wrap(name, max(1, n-mark.Width()), style) {
@@ -262,7 +262,7 @@ func ratingMark(rating string) ui.Row {
 func (s screen) todayBox(m *dayModel, n int) (ui.Box, lines) {
 	items := m.todayItems()
 	done, total := len(m.done), len(m.done)+len(items)
-	box := ui.Box{Title: "Today", Ink: ui.Ink{Colour: inkAccent}, Right: rowText(fmt.Sprintf("%d/%d", done, total), dimStyle)}
+	box := ui.Box{Title: "Today", Ink: ui.Ink{Colour: plugin.InkAccent}, Right: rowText(fmt.Sprintf("%d/%d", done, total), dimStyle)}
 	var l lines
 	l.add(m.progress(items, n))
 	s.tasks(&l, m, m.todayRows(), n)
@@ -292,7 +292,7 @@ func (m *dayModel) progress(items []*item, n int) ui.Row {
 	if total > 0 {
 		fraction = float64(done) / float64(total)
 	}
-	return slices.Concat(ui.Ink{Colour: inkAdd}.Gauge(fraction, bar, "█", "░"), rowText(" "+text, ui.Style{}))
+	return slices.Concat(ui.Ink{Colour: plugin.InkAdd}.Gauge(fraction, bar, "█", "░"), rowText(" "+text, ui.Style{}))
 }
 
 // attentionBox is the Attention item shown, with its keys; no box without
@@ -305,7 +305,7 @@ func (s screen) attentionBox(m *dayModel, n int) (ui.Box, lines) {
 	}
 	at := min(max(s.attention, 0), len(items)-1)
 	it := items[at]
-	box := ui.Box{Title: "Attention", Ink: ui.Ink{Colour: inkWarn}, Right: rowText(fmt.Sprintf("%d of %d", at+1, len(items)), dimStyle)}
+	box := ui.Box{Title: "Attention", Ink: ui.Ink{Colour: plugin.InkWarn}, Right: rowText(fmt.Sprintf("%d of %d", at+1, len(items)), dimStyle)}
 	for _, line := range ui.Wrap(it.text, n, ui.Style{}) {
 		if it.id != "" {
 			line = line.WithID(rowPrefix + it.id)
@@ -349,7 +349,7 @@ func (s screen) ratingBox(m *dayModel, rating string, n int) (ui.Box, lines) {
 	box := ui.Box{Title: cmp.Or(rating, "Unrated")}
 	right := strconv.Itoa(len(rows))
 	if rating == "A" {
-		box.Ink = ui.Ink{Colour: inkWarn}
+		box.Ink = ui.Ink{Colour: plugin.InkWarn}
 		if m.aOverDay() {
 			right += " · over a day"
 		}
@@ -366,7 +366,7 @@ func (s screen) ratingBox(m *dayModel, rating string, n int) (ui.Box, lines) {
 // and the default for new tasks with ★; moving marks the task's own list.
 func (s screen) pickerBox(m *dayModel, n int) (ui.Box, lines) {
 	p := s.picker
-	box := ui.Box{Title: "Lists", Ink: ui.Ink{Colour: inkAccent}}
+	box := ui.Box{Title: "Lists", Ink: ui.Ink{Colour: plugin.InkAccent}}
 	current := ""
 	if p.move != "" {
 		box.Title = "Move to list"
@@ -379,7 +379,7 @@ func (s screen) pickerBox(m *dayModel, n int) (ui.Box, lines) {
 	for i, li := range s.lists {
 		mark := rowText("  ", ui.Style{})
 		if i == p.at {
-			mark = rowText("› ", ui.Style{Colour: inkAccent})
+			mark = rowText("› ", ui.Style{Colour: plugin.InkAccent})
 		}
 		var note ui.Row
 		switch {
@@ -390,7 +390,7 @@ func (s screen) pickerBox(m *dayModel, n int) (ui.Box, lines) {
 		case s.saved.HiddenLists[li.ID]:
 			mark = append(mark, ui.Text("○ ", dimStyle))
 		default:
-			mark = append(mark, ui.Text("✓ ", ui.Style{Colour: inkAdd}))
+			mark = append(mark, ui.Text("✓ ", ui.Style{Colour: plugin.InkAdd}))
 			if li.ID == s.saved.DefaultList {
 				note = rowText(" ★", warnStyle)
 			}

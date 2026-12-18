@@ -23,21 +23,11 @@ const (
 // the last rows.
 const maxItems = 1000
 
-// The protocol's style names. They stand in for the colours of ui, so that its
-// boxes can be drawn here and sent as rows of the protocol.
-const (
-	inkAccent ui.Colour = "accent"
-	inkAdd    ui.Colour = "add"
-	inkDel    ui.Colour = "del"
-	inkWarn   ui.Colour = "warn"
-	inkError  ui.Colour = "error"
-)
-
 var (
 	dim   = ui.Style{Dim: true}
 	short = map[scope]string{lastTurn: "Turn", uncommitted: "Local"}
-	// The marks that aren't here are inkWarn.
-	markColours = map[string]ui.Colour{"A": inkAdd, "D": inkDel, "R": inkAccent, "C": inkAccent, "U": inkError}
+	// The marks that aren't here are plugin.InkWarn.
+	markColours = map[string]ui.Colour{"A": plugin.InkAdd, "D": plugin.InkDel, "R": plugin.InkAccent, "C": plugin.InkAccent, "U": plugin.InkError}
 )
 
 // view is what the tab shows, and how.
@@ -85,7 +75,7 @@ func (v view) draw(cols int) (plugin.Render, []item) {
 
 	out := plugin.Render{Pinned: pinned}
 	for i, r := range rows {
-		out.Rows = append(out.Rows, protocolRow(r))
+		out.Rows = append(out.Rows, plugin.RowOf(r))
 		if v.selected != "" && slices.ContainsFunc(r, func(s ui.Span) bool { return s.ID == v.selected }) {
 			out.Selected = &[2]int{i, i}
 		}
@@ -99,21 +89,21 @@ func (v view) header(cols int) []ui.Row {
 	var right ui.Row
 	if v.added > 0 || v.removed > 0 {
 		right = ui.Row{
-			ui.Text(fmt.Sprintf("+%d", v.added), ui.Style{Colour: inkAdd}), ui.Text(" ", ui.Style{}),
-			ui.Text(fmt.Sprintf("−%d", v.removed), ui.Style{Colour: inkDel}), ui.Text("  ", ui.Style{}),
+			ui.Text(fmt.Sprintf("+%d", v.added), ui.Style{Colour: plugin.InkAdd}), ui.Text(" ", ui.Style{}),
+			ui.Text(fmt.Sprintf("−%d", v.removed), ui.Style{Colour: plugin.InkDel}), ui.Text("  ", ui.Style{}),
 		}
 	}
 	style := dim
 	if v.tree {
-		style = ui.Style{Colour: inkAccent}
+		style = ui.Style{Colour: plugin.InkAccent}
 	}
 	right = append(right, text("≣", style).WithID(treeID)...)
 
 	if cols < ui.BoxMin {
-		title := text(v.title, ui.Style{Colour: inkAccent, Bold: true})
+		title := text(v.title, ui.Style{Colour: plugin.InkAccent, Bold: true})
 		return []ui.Row{ends(title, slices.Concat(text(" ", ui.Style{}), right), cols), nil, v.scopeBar(cols)}
 	}
-	box := ui.Box{Title: v.title, Right: right, Ink: ui.Ink{Colour: inkAccent}}
+	box := ui.Box{Title: v.title, Right: right, Ink: ui.Ink{Colour: plugin.InkAccent}}
 	return box.Rows(cols, func(cols int) []ui.Row { return []ui.Row{v.scopeBar(cols)} })
 }
 
@@ -138,8 +128,8 @@ func (v view) scopeBar(cols int) ui.Row {
 
 // box is a group with the items that fit, and how many don't.
 func (v view) box(g group, items []item, more, cols int) []ui.Row {
-	box := ui.Box{Ink: ui.Ink{Colour: inkAccent}, Styled: ui.Row{
-		ui.Text(g.title, ui.Style{Colour: inkAccent, Bold: true}),
+	box := ui.Box{Ink: ui.Ink{Colour: plugin.InkAccent}, Styled: ui.Row{
+		ui.Text(g.title, ui.Style{Colour: plugin.InkAccent, Bold: true}),
 		ui.Text(fmt.Sprintf(" %d", len(g.rows)), dim),
 	}}
 	if v.versus != "" {
@@ -160,7 +150,7 @@ func (v view) box(g group, items []item, more, cols int) []ui.Row {
 func (v view) itemRow(it item, cols int) ui.Row {
 	left := text("  ", ui.Style{})
 	if it.id == v.selected {
-		left = text("› ", ui.Style{Colour: inkAccent})
+		left = text("› ", ui.Style{Colour: plugin.InkAccent})
 	}
 	left = append(left, ui.Text(strings.Repeat("  ", it.depth), ui.Style{}))
 	if it.folder != "" {
@@ -173,10 +163,10 @@ func (v view) itemRow(it item, cols int) ui.Row {
 
 	// git ends the path of a repository inside this one with a slash.
 	folder, name := path.Split(strings.TrimSuffix(it.row.path, "/"))
-	mark := ui.Text(it.row.mark, ui.Style{Colour: cmp.Or(markColours[it.row.mark], inkWarn), Bold: true})
+	mark := ui.Text(it.row.mark, ui.Style{Colour: cmp.Or(markColours[it.row.mark], plugin.InkWarn), Bold: true})
 	var right ui.Row
 	if it.row.turn.Cut {
-		right = text(" cut", ui.Style{Colour: inkWarn})
+		right = text(" cut", ui.Style{Colour: plugin.InkWarn})
 	}
 	if v.tree {
 		left = append(left, ui.Text(name, ui.Style{}))
@@ -270,35 +260,4 @@ func text(s string, style ui.Style) ui.Row { return ui.Row{ui.Text(s, style)} }
 // room for it.
 func ends(left, right ui.Row, cols int) ui.Row {
 	return slices.Concat(left.Pad(cols-right.Width()), right).Clip(cols)
-}
-
-// protocolRow joins the spans that differ in nothing but their text.
-func protocolRow(r ui.Row) plugin.Row {
-	out := plugin.Row{}
-	for _, s := range r {
-		span := plugin.Span{Text: s.Text(), Style: styleNames(s.Style), ID: s.ID}
-		last := len(out) - 1
-		switch {
-		case span.Text == "":
-		case last >= 0 && out[last].Style == span.Style && out[last].ID == span.ID:
-			out[last].Text += span.Text
-		default:
-			out = append(out, span)
-		}
-	}
-	return out
-}
-
-func styleNames(s ui.Style) string {
-	names := string(s.Colour)
-	if s.Bold {
-		names += " bold"
-	}
-	if s.Dim {
-		names += " dim"
-	}
-	if s.Reverse {
-		names += " reverse"
-	}
-	return strings.TrimSpace(names)
 }
