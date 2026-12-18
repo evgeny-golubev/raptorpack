@@ -331,15 +331,16 @@ func TestReviewReports(t *testing.T) {
 		expectCalls(t, f)
 
 		tb.changeState(func(st *savedState) { st.Proposals["report"] = "sent" })
+		tb.render()
 		press(t, tb, "y")
 		if got := shownTask(t, tb, "report"); got.Status != statusCompleted || got.Notes != "" {
 			t.Errorf("y: %+v", got)
 		}
+		synctest.Wait()
+		expectCalls(t, f, "update L report", "tasks")
 		if got := tb.sync.View().Saved.Proposals; len(got) > 0 {
 			t.Errorf("y left %v", got)
 		}
-		synctest.Wait()
-		expectCalls(t, f, "update L report", "tasks")
 
 		has(t, shownText(t, tb), "Daily review due", "no report shown")
 		expectSent(t, tb.key("y"), "render, unused y")
@@ -352,6 +353,32 @@ func TestReviewReports(t *testing.T) {
 			t.Errorf("y or n in the review settled the report: %v", got)
 		}
 		expectCalls(t, f)
+	})
+}
+
+func TestReviewReportNotCompleted(t *testing.T) {
+	state := func(st *savedState) { st.Proposals = map[string]string{"swim": "swam"} }
+	reviewTest(t, false, reviewLists, state, func(t *testing.T, f *fakeProvider, tb *tab, r *dailyReview) {
+		// y and n settle only the report that the tab showed last.
+		has(t, shownText(t, tb), "An agent reports done: Swim: swam", "the report")
+		tb.changeState(func(st *savedState) { st.Proposals["piano"] = "practised" })
+		expectSent(t, tb.key("y"), "render, unused y")
+		if got := shownTask(t, tb, "swim"); got.Status != statusOpen {
+			t.Errorf("y completed swim after another report came: %+v", got)
+		}
+		has(t, shownText(t, tb), "An agent reports done: Piano practice: practised", "the new report")
+
+		// A completion that fails keeps the report.
+		f.fail("update", errors.New("offline"))
+		press(t, tb, "y")
+		synctest.Wait()
+		expectCalls(t, f, "update L piano", "tasks")
+		if got := tb.sync.View().Saved.Proposals; got["piano"] != "practised" || got["swim"] != "swam" {
+			t.Errorf("a failed completion left %v", got)
+		}
+		if got := shownTask(t, tb, "piano"); got.Status != statusOpen {
+			t.Errorf("piano after the failed completion: %+v", got)
+		}
 	})
 }
 

@@ -682,7 +682,9 @@ and the keys are in [tasks.md](tasks.md).
   counts no moves and forgets no records, and another fetch follows.
 - **Reports.** `report_done` only keeps the agent's note in `proposals` in the state
   file, and never completes a task. The Now view's Attention shows the report: `y`
-  completes the task, and `n` drops the report. A report of a task that is no longer
+  completes the task, and `n` drops the report. They act only on the report that the
+  tab showed last, not on one that came since. A confirmed report goes once the
+  completion is sent, so a failed one keeps it. A report of a task that is no longer
   open goes at the next fetch. Attention shows only top-level tasks, so
   `report_done` refuses a step, and the badge's `!` counts only the reports that
   Attention shows.

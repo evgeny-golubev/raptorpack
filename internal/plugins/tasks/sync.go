@@ -369,6 +369,10 @@ func (s *syncer) sendNext() bool {
 			if newID != "" {
 				st.rekey(id, newID)
 			}
+			// A recurring reminder may stay open with its ID once completed.
+			if o.kind == opUpdate && o.c.Status != nil && *o.c.Status == statusCompleted {
+				delete(st.Proposals, id)
+			}
 			st.markChanged(time.Now())
 		})
 	}
