@@ -794,7 +794,7 @@ func (f *follower) shownRuns() []sessiontab.Run {
 		}
 		place, open := f.places[r.Block]
 		r.Open, r.Docked, r.Minimized = open, place.docked, place.minimized
-		r.Blocked = in != nil && in.snapshot().State == rex.PaneBlocked
+		r.Blocked = in != nil && (in.snapshot().State == rex.PaneBlocked || in.session != nil && in.session.State == agent.Blocked)
 		runs = append(runs, r.Run)
 	}
 	return runs

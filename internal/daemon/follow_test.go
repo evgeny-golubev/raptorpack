@@ -904,6 +904,12 @@ func TestFollowHubRuns(t *testing.T) {
 		f.tab(true, "a", a, b, p)
 		followWait(sendEvery)
 		wants("it waits for the user", "agy-old done external | codex-1 running blocked external minimized open | claude-1 running open")
+		// Some agents tell a question to the user only in their files.
+		b.State = rex.PaneWorking
+		f.adapter.set(func() { f.adapter.sessions[2] = agent.Session{State: agent.Blocked} })
+		f.tab(true, "a", a, b, p)
+		followWait(pollEvery + sendEvery)
+		wants("its files say so", "agy-old done external | codex-1 running blocked external minimized open | claude-1 running open")
 
 		// The user moves them, which nobody tells.
 		followWait(5 * time.Second)
