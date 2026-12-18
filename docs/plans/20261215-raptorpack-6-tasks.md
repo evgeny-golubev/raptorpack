@@ -151,9 +151,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 8
 
-- [ ] header, NEXT, TODAY, ATTENTION, the coming days, the list picker and help; hints for the selected task as the footer
-- [ ] write golden tests with the view cases in `rex-sidecar/test.lua`, at 40 and 80 columns
-- [ ] run `make check` - must pass
+- [x] header, NEXT, TODAY, ATTENTION, the coming days, the list picker and help; hints for the selected task as the footer
+- [x] write golden tests with the view cases in `rex-sidecar/test.lua`, at 40 and 80 columns
+- [x] run `make check` - must pass
 
 ### Task 10: Keys and editing
 

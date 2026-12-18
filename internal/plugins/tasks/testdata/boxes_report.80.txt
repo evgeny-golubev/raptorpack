@@ -1,0 +1,22 @@
+ NOW  Today  All                                               Sat 21 · streak 4
+
+╭ Next ──────────────────────────────────────────────────────────────── no est ╮
+│ A Piano practice ↻                                                           │
+│ due today                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ Today ────────────────────────────────────────────────────────────────── 1/5 ╮
+│ ███████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 1 of 5 done · 4 no est │
+│   ✓ A Go to the dentist                                                 done │
+│ › ○ A Piano practice ↻                                                 today │
+│   ○ A Reply to the landlord                                          2d past │
+│   ○ A Write the report                                               9d past │
+│   ○ A Build the club website                                        11d past │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ Attention ─────────────────────────────────────────────────────────── 1 of 4 ╮
+│ An agent reports done: Reply to the landlord: replied                        │
+│ y mark done · n keep open · z hide until tomorrow · ] next                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+─── footer
+Piano practice:  x done  ? keys
