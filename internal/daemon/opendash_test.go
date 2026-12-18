@@ -234,6 +234,19 @@ func TestDashboardInAFloat(t *testing.T) {
 	d.wantShown("again", block)
 }
 
+// A Dashboard that Rex.app doesn't show fails, and the next call shows the same one.
+func TestDashboardNotShown(t *testing.T) {
+	d := newOpenDash(t)
+	d.rex.Refuse("client.perform", "", rex.CodeConflict)
+	wantRefused(t, "a new one", d.opens(wire.DashboardOpen{Block: d.claude.block}), wire.CodeFailed, "the Dashboard isn't shown in Rex.app")
+	block := d.one()
+	wantRefused(t, "again", d.opens(wire.DashboardOpen{Block: d.claude.block}), wire.CodeFailed, "the Dashboard isn't shown in Rex.app")
+	d.rex.Refuse("client.perform", "", "")
+	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block}))
+	d.wantCount("after the refusals", 1, 0)
+	d.wantShown("after the refusals", block)
+}
+
 func TestDashboardInATab(t *testing.T) {
 	d := newOpenDash(t)
 	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block, Place: wire.DashboardTab}))
