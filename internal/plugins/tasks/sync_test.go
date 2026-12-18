@@ -373,6 +373,24 @@ func TestSyncFetchKeepsNewReport(t *testing.T) {
 	})
 }
 
+func TestSyncCompletionDropsReport(t *testing.T) {
+	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
+		// A recurring reminder may stay open once completed, so the report goes
+		// with the completion, before any fetch.
+		if _, err := changeState(path, func(st *savedState) { st.Proposals["t1"], st.Proposals["t2"] = "done", "read" }); err != nil {
+			t.Fatal(err)
+		}
+		f.hold("tasks")
+		s.Update("l1", "t1", change{Status: ptr(statusCompleted)})
+		s.Update("l1", "t2", change{Title: ptr("Read more")})
+		synctest.Wait()
+		expectCalls(t, f, "update l1 t1", "update l1 t2", "tasks")
+		if got := readState(path).Proposals; len(got) != 1 || got["t2"] != "read" {
+			t.Errorf("reports after the completion %v", got)
+		}
+	})
+}
+
 func TestSyncNewIDKeepsRecords(t *testing.T) {
 	testenv.Isolate(t)
 	path := filepath.Join(t.TempDir(), remindersStateFile)
