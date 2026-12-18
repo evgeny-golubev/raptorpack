@@ -475,6 +475,16 @@ func TestHubTab(t *testing.T) {
 			t.Errorf("%s: %d runs, want %d", what, got[0], got[1])
 		}
 	}
+
+	// While Rex is gone, only the database knows the agent's tab.
+	agent, err := d.h.talk.threads.MemberIn(t.Context(), d.claude.block)
+	uiMust(t, err)
+	d.h.mu.Lock()
+	beside, err := d.h.list(talker{Caller: threads.Caller{Tab: agent.Tab}}, wire.HubStatus{})
+	d.h.mu.Unlock()
+	if err != nil || len(beside) != 3 {
+		t.Errorf("without Rex: %d runs, %v", len(beside), err)
+	}
 }
 
 func TestHubAgentJoins(t *testing.T) {

@@ -701,7 +701,7 @@ func (h *hubs) list(who talker, p wire.HubStatus) ([]hub.Run, error) {
 	case p.Session != "":
 		return h.runs.In(h.ctx, p.Session)
 	}
-	return h.runs.Beside(h.ctx, who.tab.ID)
+	return h.runs.Beside(h.ctx, cmp.Or(who.tab.ID, who.Tab))
 }
 
 func (h *hubs) read(_ context.Context, _ talker, p wire.HubRead) (any, error) {
