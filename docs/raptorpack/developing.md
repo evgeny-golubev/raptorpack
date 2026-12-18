@@ -14,8 +14,8 @@ bin/raptorpack help
 ```
 
 The version is `2.0.0-dev` plus the commit. Uncommitted changes don't show in it.
-Hooks, panes, `sidecar`, `settings`, `install-leaf`, `hook-test`, and the
-conversation and `hub` commands refuse a daemon of another version, but two builds
+Hooks, panes, `sidecar`, `settings`, `install-leaf`, `dashboard`, `hook-test`, and
+the conversation and `hub` commands refuse a daemon of another version, but two builds
 of the same commit look the same. So after every build, restart the daemon and open
 its panes again.
 
@@ -27,7 +27,7 @@ its panes again.
 | Target | What it does | What it touches |
 | --- | --- | --- |
 | `make build` | Builds `bin/raptorpack` | `bin/`, which git ignores |
-| `make check` | `go vet`, the linter, the Go tests, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
+| `make check` | `go vet`, the linter, the Go tests, `plugins/rex-flow/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-isolated` | `make check` with a home folder that can't be read and a wrong `REX_SERVER`, and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
 | `make check-lua` | Tests `assets/rex/raptorpack.lua` | **Runs in the real Rex,** with every call faked |
@@ -62,7 +62,9 @@ git diff internal/session/testdata
 ```
 
 Those of Changes are in `internal/plugins/changes/testdata/`, at 30, 40 and 80
-columns: `go test ./internal/plugins/changes -update`.
+columns: `go test ./internal/plugins/changes -update`. Those of the Dashboard are in
+`internal/dashboard/testdata/`, the cards at 60, 100 and 160 columns and CHAT with
+LAST ACTIVITY at 40 and 80: `go test ./internal/dashboard -update`.
 
 For one test, add `-run '^TestName$'`. A file that no test uses any more stays, so
 delete it yourself.
@@ -166,6 +168,54 @@ there, and with them the list of what is installed.
   on your real Rex, where it can open sidecars.
 - Run `bin/raptorpack uninstall --purge` at the end. Don't delete the folder before
   that: the list of what is installed is in it.
+
+## Trying the skills and the Dashboard
+
+Start a trial as above. The skills and the rex-flow plugin's scripts run `raptorpack`
+from `PATH`, so every shell of the trial needs the build first, from the worktree's
+root:
+
+```sh
+export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
+export PATH="$PWD/bin:$PATH"
+```
+
+**The rex-flow plugin in Claude Code.** In a Rex pane with these exports, load this
+branch's plugin for one session, without installing it:
+
+```sh
+claude --plugin-dir plugins/rex-flow
+```
+
+Its skills, `/rex-flow:council` and the external reviews then use the trial's
+daemon. When the published rex-flow is installed too, both plugins have the same name,
+and which one Claude Code uses wasn't checked.
+
+- Never run `setup --only claude-plugin` in a trial. It runs the real `claude plugin`
+  commands, and when the marketplace doesn't have this version yet, `installed.json`
+  doesn't list what it installed, so `uninstall` doesn't take it out again.
+- `setup --only hooks-claude` follows `$CLAUDE_CONFIG_DIR`, as do the other Claude
+  items. With a trial folder there your real `settings.json` stays as it is, and only
+  a Claude started with the same variable gets the hooks.
+
+**The skills in other agents.** To try a skill without installing it, tell the agent
+to read `plugins/rex-flow/skills/rex-chat/SKILL.md` or `rex-hub/SKILL.md` there and
+follow it. Start the agent from a shell with the exports, and Codex only as
+`codex --no-daemon`.
+
+`setup --only skills-<agent>` copies both skills into the agent's real folder, as
+`RAPTORPACK_HOME` doesn't move it. Codex, Pi and OpenCode follow `CODEX_HOME`,
+`PI_CODING_AGENT_DIR` and `XDG_CONFIG_HOME`, but agy and Cursor have no such variable.
+So run it with `--dry-run` first, and without it only when it's fine to change those
+folders. A skill folder
+that 1.x linked makes the item `unavailable`, and the agent keeps reading the 1.x
+skill. `uninstall` puts back what was there.
+
+**The Dashboard.** The trial has no Rex plugin, so no palette action. Run
+`bin/raptorpack dashboard` in a pane with the exports, with `--tab` for a tab of its
+own. Once the tab has a thread, `Dashboard` in the CHAT of the trial's `pane session`
+opens it too. Close a Dashboard tab afterwards: the rex-resume that your Rex runs
+comes from the other checkout and would save it.
 
 ## Live checks
 

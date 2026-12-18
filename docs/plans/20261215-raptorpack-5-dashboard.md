@@ -267,5 +267,5 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 14
 
-- [ ] `developing.md`: trying the plugin's skills from this branch
-- [ ] correct the design where the code turned out different
+- [x] `developing.md`: trying the plugin's skills from this branch
+- [x] correct the design where the code turned out different

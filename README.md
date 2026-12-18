@@ -236,9 +236,8 @@ claude plugin install rex-flow@rex-extensions
 claude plugin install rex-skill-eval@rex-extensions
 ```
 
-Then restart Claude Code, or run `/reload-plugins` in it. For `agy`, link the
-rex-hub skill [as its README shows](plugins/rex-flow/README.md#rex-hub), and
-the rex-chat skill the same way.
+Then restart Claude Code, or run `/reload-plugins` in it. `raptorpack setup`
+copies the rex-hub and rex-chat skills to Codex, agy, Pi, OpenCode and Cursor.
 
 ## Update
 
@@ -285,7 +284,8 @@ claude plugin update rex-skill-eval@rex-extensions
 - **One sidecar per tab.** The sidecar no longer opens beside each agent
   pane: one pane per tab shows all its agents. The Dashboard tab moved out of
   the sidecar into a rex-flow float, with the same key and the same action
-  name, `rex_sidecar_dashboard`, which needs rex-flow loaded. The Artifacts
+  name, `rex_sidecar_dashboard`, which needs rex-flow loaded, or raptorpack's
+  Rex plugin with `v1_actions = true`. The Artifacts
   tab and the Search Panel are gone, with the `rex_sidecar_view`,
   `rex_sidecar_view_editor` and `rex_sidecar_view_patterns` actions and the
   `Cmd+Ctrl+Alt+Shift+O` key.
@@ -324,7 +324,7 @@ Claude Code plugins.
 | Resume conversations | `claude --resume` | `codex resume` | `agy --conversation` | `pi --session` | `opencode --session` | `cursor-agent --resume` |
 | rex-sidecar-task-list plugin | Yes | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
 | Hub: runs it as a delegated agent | Yes | Yes | Yes | Yes | Yes | Yes, as `cursor-agent` |
-| rex-hub and rex-chat skills | Yes | Not packaged for this agent | Yes, by linking the skill folder | Not packaged for this agent | Not packaged for this agent | Not packaged for this agent |
+| rex-hub and rex-chat skills | Yes | Yes, copied by `raptorpack setup` | Yes, copied by `raptorpack setup` | Yes, copied by `raptorpack setup` | Yes, copied by `raptorpack setup` | Yes, copied by `raptorpack setup` |
 
 The Session fields depend on what each agent records. Codex has no GATE approval
 history or per-pane background process list, and its OPEN box only shows
@@ -474,7 +474,6 @@ sh ~/.config/rex/extensions/rex-flow/test-chat.sh
 node --experimental-strip-types ~/.config/rex/extensions/agents/pi-rex-status.test.ts
 rex do ~/.config/rex/extensions/tools/lua-concat-check-test.lua
 sh ~/.config/rex/extensions/plugins/rex-flow/test.sh
-sh ~/.config/rex/extensions/plugins/rex-flow/test-council.sh
 sh ~/.config/rex/extensions/plugins/rex-skill-eval/test.sh
 ```
 
