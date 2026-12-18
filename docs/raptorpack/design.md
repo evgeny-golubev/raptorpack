@@ -670,11 +670,11 @@ and the keys are in [tasks.md](tasks.md).
   process, and the actions write too, so every change reads the file again under a
   `flock` on the folder, waiting up to 1 second, and replaces it through a rename. A
   file that isn't JSON is kept aside as `<file>.broken`.
-- **Fetching.** A shown tab fetches every 60 seconds. Every tab reads its state file
-  every 5, so a hidden one's badge shows an agent's report, but only a shown one
-  fetches, also for `changed_at`. A hidden one fetches only for a report of a task
-  that its last fetch lacks, such as one just added, once for each `changed_at`, so
-  a report of a task that is gone doesn't make it fetch every 5 seconds. A change shows at once, dimmed, and one goroutine
+- **Fetching.** A shown tab fetches every 60 seconds, and for `changed_at`. Every tab
+  reads its state file every 5, so a hidden one's badge shows an agent's report. A
+  hidden tab that fetched before fetches again only for a report of a task that its
+  last fetch lacks, such as one just added, once for each `changed_at`, so a report
+  of a task that is gone doesn't make it fetch every 5 seconds. A change shows at once, dimmed, and one goroutine
   sends the changes in order, so a fetch never overlaps a change. A failed change is
   dropped, which undoes it in the view, and the tab says why. A task added while the
   tab showed it gets its real ID afterwards, and its records follow it, as do those

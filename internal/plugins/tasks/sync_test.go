@@ -547,6 +547,30 @@ func TestSyncHiddenReport(t *testing.T) {
 	})
 }
 
+// A syncer never shown, as in a process for actions alone, doesn't fetch for a
+// report.
+func TestSyncNeverShownReport(t *testing.T) {
+	testenv.Isolate(t)
+	path := filepath.Join(t.TempDir(), remindersStateFile)
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeProvider(syncLists()...)
+		s := newSyncer(f, path)
+		defer s.Close()
+		if _, err := changeState(path, func(st *savedState) {
+			st.Proposals["t1"] = "done"
+			st.ChangedAt++
+		}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(3 * pollEvery)
+		synctest.Wait()
+		expectCalls(t, f)
+		if got := s.View().Saved.Proposals["t1"]; got != "done" {
+			t.Errorf("report %q", got)
+		}
+	})
+}
+
 func TestSyncPolling(t *testing.T) {
 	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
 		time.Sleep(fetchEvery - time.Second)

@@ -261,9 +261,10 @@ func (s *syncer) run() {
 
 // poll reads the state file, also while hidden for an agent's report on the
 // badge. While shown, it asks for a fetch when another process changed tasks or
-// fetchEvery passed. While hidden, it asks for one only for a report of a task
-// that the last fetch lacks, such as one an agent just added, and once for each
-// changed_at, so a report of a task that is gone doesn't fetch every time.
+// fetchEvery passed. While hidden, once it has fetched, it asks for one only for
+// a report of a task that the last fetch lacks, such as one an agent just added,
+// and once for each changed_at, so a report of a task that is gone doesn't fetch
+// every time. A process for actions alone is never shown, so it never fetches.
 func (s *syncer) poll() {
 	st := readState(s.statePath)
 	s.mu.Lock()
@@ -272,7 +273,7 @@ func (s *syncer) poll() {
 	// seen stays while hidden, so a change read then fetches once shown.
 	if s.visible && (st.ChangedAt != s.seen || time.Since(s.fetchedAt) >= fetchEvery) {
 		s.seen, s.wantFetch = st.ChangedAt, true
-	} else if !s.visible && st.ChangedAt != s.asked && s.lacksReported(st) {
+	} else if !s.visible && !s.fetchedAt.IsZero() && st.ChangedAt != s.asked && s.lacksReported(st) {
 		s.asked, s.wantFetch = st.ChangedAt, true
 	}
 	s.mu.Unlock()

@@ -138,8 +138,8 @@ counts for the streak, which is the number of days in a row with a review.
 - While a tab is shown, it fetches the tasks every 60 seconds. It reads its state
   file every 5 seconds, also while hidden, so its badge shows an agent's report. A
   change from an agent, or from a tab in another sidecar, makes a shown tab fetch
-  at once. A hidden tab fetches once for a report of a task that it hasn't fetched
-  yet, such as one the agent just added.
+  at once. A hidden tab that was shown before fetches once for a report of a task
+  that it hasn't fetched yet, such as one the agent just added.
 - Each tab keeps its review streak, hidden Attention items, due-date move counts,
   waiting reports, and for Reminders the lists shown and the default list, in a
   state file in the plugin's data folder:
@@ -266,8 +266,7 @@ teaches Claude Code to use them.
 - An action has 15 seconds, and raptorpack waits 20 for it. When it takes longer, or
   the plugin ends during it, also as its sidecar closes, it fails and isn't tried
   again. So does an `add` whose request got no answer from Google or Apple. A task
-  it was adding may be there all the same, and the error says so, so run `list`
-  before you add it again.
+  it was adding may be there all the same, so run `list` before you add it again.
 - When the tab needs a sign-in, the actions fail and say how to sign in.
 - In Codex and agy, the sandbox doesn't let the command reach raptorpack's daemon.
   It then says to run it again outside the sandbox.
