@@ -43,9 +43,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** none
 
-- [ ] from `rex-sidecar/tasks-core.lua`: `parse_date`, `parse_estimate`, `parse_title`, `compose_title`, `parse_entry`, `due_label` and their helpers; today is passed in
-- [ ] write tests with the cases in `rex-sidecar/test.lua`, a month's end and the days around a clock change
-- [ ] run `make check` - must pass
+- [x] from `rex-sidecar/tasks-core.lua`: `parse_date`, `parse_estimate`, `parse_title`, `compose_title`, `parse_entry`, `due_label` and their helpers; today is passed in
+- [x] write tests with the cases in `rex-sidecar/test.lua`, a month's end and the days around a clock change
+- [x] run `make check` - must pass
 
 ### Task 2: The day's model
 
