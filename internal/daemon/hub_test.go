@@ -895,8 +895,9 @@ func TestHubSessionOfAPartner(t *testing.T) {
 	d.wantResume(run.ID, `["codex","resume","--no-daemon","t1"]`)
 	d.resumes("t2")
 	d.wantResume(run.ID, `["codex","resume","--no-daemon","t2"]`)
-	d.resumes("") // now it's another pane's
-	d.wantResume(run.ID, "")
+	d.resumes("") // as Cursor's for a while, when another pane may have its chat
+	uiMust(t, d.h.remember())
+	d.wantResume(run.ID, `["codex","resume","--no-daemon","t2"]`)
 }
 
 // Whatever becomes of the new pane, there is at most one in each Rex Server.

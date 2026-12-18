@@ -152,7 +152,11 @@ func (h *hubs) remember() error {
 			if found == nil || found.ID != "" && found.Transcript == "" {
 				continue // without a message in it an agent can't resume it
 			}
-			err = cmp.Or(err, h.runs.SetResume(h.ctx, run.ID, hub.ResumeArgv(run.Agent, run.Args, h.adapters[run.Agent].ResumeArgv(found))))
+			argv := h.adapters[run.Agent].ResumeArgv(found)
+			if len(argv) == 0 {
+				continue // a session not known for now, as Cursor's while another pane may have its chat, keeps the saved one
+			}
+			err = cmp.Or(err, h.runs.SetResume(h.ctx, run.ID, hub.ResumeArgv(run.Agent, run.Args, argv)))
 		}
 	}
 	return err
