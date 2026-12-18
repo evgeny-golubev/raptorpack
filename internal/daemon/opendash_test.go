@@ -452,7 +452,9 @@ func TestDashboardInTheDaemon(t *testing.T) {
 		}
 	}
 	var asked struct {
-		Layout struct{ Block struct{ Options struct{ Command []string } } }
+		Layout struct {
+			Block struct{ Options struct{ Command []string } }
+		}
 	}
 	uiMust(t, json.Unmarshal(opened[0].Payload, &asked))
 	command := strings.Join(asked.Layout.Block.Options.Command, " ")
