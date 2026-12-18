@@ -243,16 +243,21 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9
 
-- [ ] check each Overview point against the code
-- [ ] run `make snapshot` and start the built binary
-- [ ] check that `git grep` finds no link to a removed file and no `rex-extensions` address outside the changelog, the marketplace name and the 1.x notes
-- [ ] run `make check` and `make check-isolated` - must pass
+- [x] check each Overview point against the code
+- [x] run `make snapshot` and start the built binary
+- [x] check that `git grep` finds no link to a removed file and no `rex-extensions` address outside the changelog, the marketplace name and the 1.x notes
+- [x] run `make check` and `make check-isolated` - must pass
 
 ### Task 11: Update documentation
 
 **Files:**
 - Modify: `docs/raptorpack/developing.md`
 - Modify: `docs/raptorpack/design.md`
+- Modify: `docs/raptorpack/tasks.md`
+- Modify: `agents/init.lua`
+- Modify: `agents/test.lua`
+- Modify: `internal/rex/types_test.go`
+- Modify: `plugins/rex-sidecar-task-list/skills/rex-sidecar-tasks-setup/SKILL.md`
 
 **Depends on:** Task 10
 
