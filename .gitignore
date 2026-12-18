@@ -1,5 +1,6 @@
 .DS_Store
 /bin/
+/dist/
 /rex-sidecar/settings.json
 /rex-crab-pond/settings.json
 /rex-resume/settings.json

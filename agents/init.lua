@@ -19,8 +19,8 @@
 -- A subagent has id, transcript, type, description, finished, running, and
 -- when known model, started and updated.
 --
--- The transcript readers for the sidecar panel are in rex-sidecar/parsers/,
--- one per adapter ID.
+-- The transcript readers for the sidecar are in raptorpack's
+-- internal/transcript/, one per adapter ID.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
 
 local A = {}

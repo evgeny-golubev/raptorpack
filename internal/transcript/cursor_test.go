@@ -20,6 +20,9 @@ func cursorCase(t *testing.T, name string) []string {
 
 func TestCursorPromptAt(t *testing.T) {
 	for text, want := range map[string]int64{
+		"Monday, Jul 6, 2026, 2:00 PM (UTC+2)":                   1783339200,
+		"Sunday, Dec 6, 2026, 7:00 AM (UTC-5)":                   1796558400,
+		"Monday, Jul 6, 2026, 12:00 PM (UTC)":                    1783339200,
 		"Sunday, Dec 6, 2026, 9:33 PM (UTC+1)":                   1796589180,
 		"Monday, Jan 5, 2026, 12:05 AM (UTC-5)":                  1767589500,
 		"Monday, Jan 5, 2026, 10:35 AM (UTC+5:30)":               1767589500,

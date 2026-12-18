@@ -162,15 +162,16 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Modify: `rex-sidecar/README.md`
 - Modify: `.gitignore`
 - Modify: `agents/test.lua`
+- Modify: `agents/init.lua`
 - Modify: `internal/transcript/cursor_test.go`
 
 **Depends on:** Task 5
 
-- [ ] deletions, a README that points to raptorpack, the Cursor time cases below, and unneeded `.gitignore` lines; user files that git ignores, such as `settings.json`, aren't touched
-- [ ] nearly all deletions, so the 500-line and 10-file limits don't apply
-- [ ] move the three Cursor time cases at the end of `agents/test.lua` into the Go parser's tests, or it would load a removed file
-- [ ] check that nothing in `agents/`, `rex-resume/` or `rex-crab-pond/` names a removed file
-- [ ] run `make check` - must pass
+- [x] deletions, a README that points to raptorpack, the Cursor time cases below, and unneeded `.gitignore` lines; user files that git ignores, such as `settings.json`, aren't touched
+- [x] nearly all deletions, so the 500-line and 10-file limits don't apply
+- [x] move the three Cursor time cases at the end of `agents/test.lua` into the Go parser's tests, or it would load a removed file
+- [x] check that nothing in `agents/`, `rex-resume/` or `rex-crab-pond/` names a removed file
+- [x] run `make check` - must pass
 
 ### Task 7: Remove the old rex-flow
 
