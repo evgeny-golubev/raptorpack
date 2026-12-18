@@ -6,14 +6,20 @@ testing and trying it.
 ## Building
 
 You need Go (the version in `go.mod`) and `golangci-lint`. Node is optional: it
-runs the tests of the Pi and OpenCode files.
+runs the tests of the Pi and OpenCode files. `make snapshot` and a release need
+`goreleaser`.
 
 ```sh
 make build
 bin/raptorpack help
 ```
 
-The version is `2.0.0-dev` plus the commit. Uncommitted changes don't show in it.
+`make build` gives the version `dev+<commit>`, and a bare `go build` gives `dev`.
+A release gets its tag's version, such as `2.0.0`, from goreleaser, which sets it
+in `internal/version`. Uncommitted changes don't show in it. `update` refuses a
+version that doesn't start with three numbers, such as `dev+<commit>`, also with
+`--check`.
+
 Hooks, panes, `sidecar`, `settings`, `install-leaf`, `dashboard`, `hook-test`, and
 the conversation and `hub` commands refuse a daemon of another version, but two builds
 of the same commit look the same. So after every build, restart the daemon and open
@@ -30,10 +36,11 @@ its panes again.
 | `make check` | `go vet`, the linter, the Go tests, `plugins/rex-flow/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-isolated` | `make check` with a home folder that can't be read and a wrong `REX_SERVER`, and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
-| `make check-lua` | Tests `assets/rex/raptorpack.lua` | **Runs in the real Rex,** with every call faked |
+| `make check-lua` | Tests `assets/rex/raptorpack.lua`, and with `tools/stubs-test.lua` the stubs of rex-sidecar, rex-flow and rex-hub | **Runs in a Rex,** with `rex do` and every call faked |
+| `make snapshot` | Builds the release with goreleaser: both binaries, their archives, `checksums.txt` and the cask. Publishes nothing | `dist/`, which git ignores |
 
 Run `make check` after every change, and `make check-isolated` before a stage is
-done. Run the last two by hand only, when it's fine to use your Rex. If
+done. Run `check-live` and `check-lua` by hand only, when it's fine to use your Rex. If
 `check-live` can't destroy its session, it prints the label of the one to close.
 
 For one package: `go test -race ./internal/daemon`.
@@ -220,6 +227,58 @@ skill. `uninstall` puts back what was there.
 own. Once the tab has a thread, `Dashboard` in the CHAT of the trial's `pane session`
 opens it too. Close a Dashboard tab afterwards: the rex-resume that your Rex runs
 comes from the other checkout and would save it.
+
+## Making a release
+
+1.x users cloned `main` into `~/.config/rex/extensions`, so what is on `main` runs
+in their Rex after a `git pull`. The steps go in this order, so that `main` never
+points them to something they can't install yet. Each one that pushes, renames or
+publishes needs the maintainer's OK.
+
+1. Check the branch: `make check` and `make check-isolated` pass, `make check-lua`
+   passes in a Rex, and `make snapshot` builds. Start the binary for this Mac in
+   `dist/` once, such as with `version` and `help`.
+2. Date the release on the day: change `## v2.0.0 — unreleased` in `CHANGELOG.md`
+   to the date, as in `## v1.10.0 — 2026-12-15`, and commit it on the `raptorpack`
+   branch before the tag.
+3. Keep 1.x: push the branch `v1` from the tag `v1.10.0`.
+
+   ```sh
+   git push origin 'v1.10.0^{commit}:refs/heads/v1'
+   ```
+
+4. Rename the GitHub repository to `raptorpack`. GitHub redirects the old address,
+   so 1.x checkouts and the Claude Code marketplace keep working.
+
+   ```sh
+   gh repo rename raptorpack -R evgeny-golubev/rex-extensions
+   git remote set-url origin git@github.com:evgeny-golubev/raptorpack.git
+   ```
+
+5. Create the tap, into which goreleaser writes the cask:
+   `gh repo create evgeny-golubev/homebrew-tap --public --add-readme`.
+6. Push the branch and the tag, on the commit with the date:
+
+   ```sh
+   git tag -a v2.0.0 -m v2.0.0
+   git push origin raptorpack v2.0.0
+   ```
+
+7. Publish: `goreleaser release --clean` on that tag, with a `GITHUB_TOKEN` that can
+   also push to `evgeny-golubev/homebrew-tap`. It builds the binaries, makes the
+   GitHub release with the archives and `checksums.txt`, and writes the cask to the
+   tap. `--clean` removes the `dist/` of an earlier `make snapshot`.
+8. Install from Homebrew on this Mac, and check it:
+   `brew install evgeny-golubev/tap/raptorpack`, then `raptorpack version` says `2.0.0`,
+   `raptorpack doctor` runs, and `raptorpack update --check` says it's the latest.
+   Leave `claude-plugin` until the next step: `main` still has the 1.x rex-flow
+   plugin, so `setup` fails for it until then.
+9. Merge `raptorpack` into `main` and push `main`. Now 1.x checkouts get the stubs
+   with their next `git pull`, and `setup --only claude-plugin` works.
+10. Try it in a copy of a 1.x setup, with a temporary `HOME`: `git pull` in its
+    checkout brings the stubs, and going back to `v1`, as the README's "Staying on
+    1.x" says, brings the old extensions again.
+11. Announce it.
 
 ## Live checks
 

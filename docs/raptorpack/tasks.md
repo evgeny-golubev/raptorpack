@@ -21,9 +21,10 @@ The fastest way: ask Claude Code **"set up the sidecar Tasks tab"**. With the
 installed, Claude checks what's done and walks you through the rest, one step at
 a time.
 
-To do it yourself, install raptorpack and run `raptorpack setup` once. Until the
-release, you build raptorpack from this repository, as
-[developing.md](developing.md#building) says. Then turn on the tab you want:
+To do it yourself, install raptorpack with
+`brew install evgeny-golubev/tap/raptorpack`, as the
+[README](../../README.md#install) says, and run `raptorpack setup` once. Then turn
+on the tab you want:
 
 ```sh
 raptorpack setup --only plugin-tasks       # Google Tasks

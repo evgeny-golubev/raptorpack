@@ -41,7 +41,8 @@ end
 tmp = real_exec({ "mktemp", "-d" }).stdout:gsub("%s+$", "")
 
 local ok, err = pcall(function()
-	-- A Hub pane's agent is a job of run-wrapper.sh, the pane's foreground.
+	-- A Hub pane's agent is a child of the pane's foreground, `raptorpack hub-exec`;
+	-- any foreground with an agent child works the same.
 	do
 		local wrapper = { pid = 10, argv0 = "bash", cwd = "/src" }
 		local ran = {}

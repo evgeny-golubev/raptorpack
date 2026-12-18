@@ -72,8 +72,9 @@ function A.is_hub(label)
 	return tostring(label or ""):sub(1, 5) == "Hub: "
 end
 
---- A `process` result for a Hub pane, whose agent is a job of run-wrapper.sh,
---- the pane's foreground, with that agent as the foreground; else `process`.
+--- A `process` result for a Hub pane, whose agent is a child of the pane's
+--- foreground, `raptorpack hub-exec`, with that agent as the foreground; else
+--- `process`.
 --- `exec` (util.exec, or a non-blocking runner) runs pgrep and ps, so callers
 --- going over every pane pass only Hub panes (A.is_hub).
 function A.hub_process(process, exec)

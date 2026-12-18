@@ -170,7 +170,7 @@ func TestPaneState(t *testing.T) {
 		{"blocked wins over error, no root", []StatusRecord{child, fails, asks}, PaneStatus{State: "blocked", Kind: "question"}},
 		{"an error raises", []StatusRecord{root, fails}, PaneStatus{State: "error"}},
 		{"no records", nil, PaneStatus{State: "unknown"}},
-		// rex-flow/test.lua
+		// from 1.x's rex-flow/test.lua (v1.10.0)
 		{"root only", []StatusRecord{{State: "working", Msg: "Thinking"}}, PaneStatus{State: "working", Msg: "Thinking"}},
 		{
 			"a blocked child raises the root",

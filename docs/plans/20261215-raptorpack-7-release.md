@@ -261,5 +261,5 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 10
 
-- [ ] `developing.md`: how a release is made, with the steps above
-- [ ] correct the design where the code turned out different
+- [x] `developing.md`: how a release is made, with the steps above
+- [x] correct the design where the code turned out different

@@ -15,7 +15,8 @@ writing code.
 | Threads with tracked questions, Hub, Dashboard, council | rex-resume and rex-crab-pond in Go |
 
 rex-resume, rex-crab-pond and `agents/` stay on `main` as working Lua.
-rex-sidecar, rex-flow and the rex-hub shim become stubs at the release (stage 7).
+rex-sidecar, rex-flow and the rex-hub shim are stubs from 2.0.0 on, see Moving
+from 1.x.
 
 ## Parts
 
@@ -32,7 +33,7 @@ One binary, `raptorpack`:
 | `sidecar auto-show [on\|off]` | Says or changes whether sidecars open by themselves |
 | `plugin list\|enable\|disable\|install\|remove\|call` | Sidecar plugins |
 | `hook <agent> [<event>]`, `hook <agent> done <id>` | Called by the agents' own hooks, see Delivery |
-| `setup [--yes] [--dry-run] [--only <id>,…]`, `uninstall [--yes] [--purge]`, `update` | Installation |
+| `setup [--yes] [--dry-run] [--only <id>,…] [--import]`, `uninstall [--yes] [--purge]`, `update [--check] [--yes]` | Installation, see Installing, Moving from 1.x and Update |
 | `doctor`, `status` | What is installed, and what runs |
 | `settings [--session <id>] [--block <id>]` | Opens the settings in a float over the tab, see Sidecar |
 | `help`, `version` | The list of commands, and the version |
@@ -55,8 +56,9 @@ float. Only "raptorpack: Doctor" opens its float itself, with `doctor --wait` in
 it, so that it works without the daemon. Rex ends actions after 30 seconds and
 gives them a short `PATH`, so the marked block in `init.lua` passes the binary's
 full path: `require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack" }`.
-It is the path that `setup` was called by, with links kept, so Homebrew's stays
-right after an update. The palette has Toggle Sidecar, Sidecar Auto-Show, Settings,
+It is the binary's lasting path, see Update: the path that `setup` was called by,
+with links kept, and under Homebrew the link in its `bin`, so it stays right after
+an update. The palette has Toggle Sidecar, Sidecar Auto-Show, Settings,
 Install leaf, Doctor, Agent Dashboard, Agent Dashboard in a Tab, and Hub Run Agent,
 Hub Send Message, Hub Show Agent, Hub Stop Agent, Hub Dock Agent and Hub Float
 Agent. Hub Run Agent passes its session and pane as
@@ -74,7 +76,7 @@ nothing while a config loads. Without a state folder there is no line.
 ## Code layout
 
 Module `github.com/evgeny-golubev/raptorpack`, at the repository root beside
-the Lua until stage 7.
+the Lua that stays: `agents/`, rex-resume, rex-crab-pond and the stubs.
 
 | Path | Holds | Stage |
 | --- | --- | --- |
@@ -105,6 +107,7 @@ the Lua until stage 7.
 | `internal/deliver/` | Getting an ask to its agent | 4 |
 | `internal/hub/` | Hub runs | 4 |
 | `internal/dashboard/` | The Dashboard's rows | 5 |
+| `internal/version/` | The version, which the build sets | 7 |
 
 Dependencies, and no others without a reason in the plan:
 `github.com/coder/websocket`, `github.com/BurntSushi/toml`,
@@ -150,8 +153,9 @@ start when its state folder is a link or belongs to another user.
 
 The daemon is the only writer of the state folder, except that the install
 commands write `installed.json`, `setup --import` writes while the daemon is
-stopped, the Rex plugin logs that it can't start the daemon, a Hub run's wrapper
-writes that run's output files, and a plugin writes its own folder.
+stopped and its lock is held, the Rex plugin logs that it can't start the daemon,
+a Hub run's wrapper writes that run's output files, and a plugin writes its own
+folder.
 
 Each stage adds the keys it uses to `config.toml`:
 
@@ -212,7 +216,7 @@ with Rex 1.0.2-preview.2:
   (`client.navigate.back`).
 - `input` takes `{"parts":[{"paste":"…"},{"key":"enter"}]}`. Cursor drops an
   Enter sent in the same write as a paste, so send Enter 0.5 s later, as
-  `rex-flow/core.lua` does.
+  1.x did.
 - A new connection with the old reconnect token got a new client ID and no
   attached sessions, so a reconnect always starts from `bootstrap`.
 - `session.focus_block` with `{session_id, block_id}` gives a pane the focus. The
@@ -668,7 +672,7 @@ and the keys are in [tasks.md](tasks.md).
   program.
 - **State.** Each source has one JSON file in its plugin's `data_dir`,
   `tasks_state.json` or `reminders_state.json`, with the fields of the 1.x files, so
-  stage 7 can copy them, and `moving` while a task moves. Fields it doesn't know are
+  `setup --import` can copy them, and `moving` while a task moves. Fields it doesn't know are
   kept. Each sidecar runs its own process, and the actions write too, so every
   change reads the file again under a `flock` on the folder, waiting up to 1 second,
   and replaces it through a rename. A file that isn't JSON is kept aside as
@@ -811,7 +815,8 @@ hop more than that request, and one by an unknown caller one more than the highe
 of its tab), 30 new requests a minute and 20 open ones per agent, and per tab for
 the user and unknown callers, 30 wake-ups an hour per agent, 200,000 bytes per post.
 Over the wake-up limit nothing is lost: the request waits. A thread is deleted when
-it has had no open request and no change for 30 days. A tab that ended is deleted
+it has had no open request and no change for 30 days, unless it was imported from
+1.x. A tab that ended is deleted
 30 days later, but not while a thread of it is kept, or while a Hub run or a thread
 of another tab still names it or its agents.
 
@@ -953,7 +958,7 @@ waiter until its next `Stop`.
 
 `oneshot`, `interactive` and `partner` as in 1.x, with docking, live `claude`
 progress, and partners opened again after a Rex restart. The daemon reopens them
-itself, as `rex-flow/restore.lua` does: Rex's own resume (OSC 7577) isn't proven for
+itself, as 1.x did: Rex's own resume (OSC 7577) isn't proven for
 minimized floats, so `hub-exec` removes `OSC7577_TOKEN` from the agent's
 environment.
 
@@ -1055,8 +1060,9 @@ that it never runs twice: when the opening fails or the daemon ends meanwhile,
 
 `rex do hub_*`, `tasks_*` and `rex_sidecar_*` keep working through the Lua file,
 which defines them, and the 1.x keys, only with `setup{ v1_actions = true }`. The
-installer sets that when no 1.x `require` line is active, so the two versions never
-define the same names. When those lines come or go, the item `rex-plugin` is
+installer sets that when no 1.x `require` line is active, also when the
+`switch-from-1x` that it installs in the same run leaves none, so the two versions
+never define the same names. When those lines come or go, the item `rex-plugin` is
 `outdated` until `setup` runs again. The `chat_*` actions are gone: agents that
 started under 1.x have to be restarted. A command waits as long as asked. The Rex
 actions give a command 25 seconds, and `hub_run` 28, of which it waits at most 22 for
@@ -1082,8 +1088,8 @@ Homebrew: `i` now, `n` not now, `d` don't ask again. After 30 seconds without an
 it opens without leaf. It asks once per tab until Rex Server restarts, and only with
 Homebrew, with the daemon and in a float that the daemon opened. The answers are in
 `ui.json`, as `leaf_asked` and `leaf_never`. `view --install-leaf`, which the palette
-opens, also asks after "don't ask again". The import in stage 7 turns `leaf_ask = false`
-of 1.x into `leaf_never`.
+opens, also asks after "don't ask again". `setup --import` turns `leaf_ask = false`
+of 1.x into `leaf_never`, see Moving from 1.x.
 
 ## Dashboard
 
@@ -1184,6 +1190,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 
 | Item | What it installs |
 | --- | --- |
+| `switch-from-1x` | Comments out the 1.x lines in `~/.config/rex/init.lua`, see Moving from 1.x |
 | `rex-plugin` | `~/.config/rex/raptorpack.lua`, and the marked block at the end of `init.lua` |
 | `hooks-claude` | `SessionStart`, `Stop` and `PostToolUse` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `hooks-codex` | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` in `hooks.json` in `$CODEX_HOME` or `~/.codex` |
@@ -1239,7 +1246,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   comes from Claude Code's own files, `plugins/installed_plugins.json` and
   `known_marketplaces.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, so `doctor` runs
   no `claude plugin` command for it. Only the user scope counts. `setup` runs `claude plugin
-  marketplace add evgeny-golubev/rex-extensions`, or `marketplace update
+  marketplace add evgeny-golubev/raptorpack`, or `marketplace update
   rex-extensions` when it's known, then `claude plugin install` or `update
   rex-flow@rex-extensions`. `installed.json` lists it under `Programs` only once
   this version's plugin is there; a marketplace without it yet makes `setup` fail
@@ -1272,9 +1279,9 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 - In a shared file, only our marked block or our JSON entries change, and every
   other byte stays. Our entries come after the ones that are there, since Codex
   stores a hook's trust by its position and its content.
-- A hook's command has the binary's full path in quotes. Claude's and Codex's
-  entries are groups, `{"hooks":[{"type":"command","command":…}]}`, without a
-  `matcher`, so they run for every tool. agy's are the inner object alone.
+- A hook's command has the binary's lasting path in quotes, see Update. Claude's
+  and Codex's entries are groups, `{"hooks":[{"type":"command","command":…}]}`,
+  without a `matcher`, so they run for every tool. agy's are the inner object alone.
 - A file is backed up once as `<file>.raptorpack-backup` before its first change,
   and written through a temporary file and a rename. A link's target keeps the old
   content, so it needs no backup. `uninstall` deletes the backup when the file is
@@ -1318,8 +1325,102 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   problem it finds has its fix. It also says when something that is listed is gone,
   when `config.toml` can't be read, and when `$REX_CONFIG` or `$XDG_CONFIG_HOME` makes
   Rex read another `init.lua` than ours.
-- With the Rex plugin, `setup` and `uninstall` print `rex config reload`. They never
-  run it.
+- With the Rex plugin or `switch-from-1x`, `setup` and `uninstall` print
+  `rex config reload`. They never run it.
+
+## Moving from 1.x
+
+**The import.** `setup --import` copies what 1.x has and raptorpack hasn't, and
+only reads 1.x's files: `settings.json`, `tasks_state.json` and
+`reminders_state.json` in `~/.config/rex/extensions/rex-sidecar`, and the chats in
+`~/.config/rex/state/rex-flow`. A plain `setup` finds 1.x too, lists what it would
+copy, and asks; with `--yes` it lists them and names `setup --import`, and with
+`--only` it says nothing. `--dry-run` lists the parts and copies nothing. The import comes
+before the items are installed.
+
+- Each part is copied in one step, and looks again at what raptorpack has, so a
+  part copied before changes nothing. After a failure the message names what was
+  copied and what wasn't, and `setup --import` copies the rest.
+- A value already set in raptorpack wins. Auto-show off and the shown tabs go to
+  `config.toml`, only when it doesn't have `sidecar.auto_show` or `plugins`. The tabs
+  become `plugins` in their order: Changes unless it was hidden, Tasks and Reminders
+  when they were shown, and with none of them an empty list. A tab without a plugin
+  is named and left out.
+- The tree setting and the folded folders per repository go to Changes' own
+  `settings.json` in its data folder, under its lock. A repository with folds there
+  keeps them. `leaf_ask = false` becomes `leaf_never` in `ui.json`.
+- The task states go to the plugins' data folders, only when the plugin has no state
+  file yet. An old `tasks_state.json` with `provider = "apple"` belongs to Reminders,
+  as in 1.x. A number such as `4.0` is written as `4`.
+- Each workspace's chat becomes closed threads of its tab, with replies and
+  authors' names: its posts are notes, so no request is open, and `read --thread`
+  shows them. The threads are marked as imported, so they are imported once and
+  left out of the 30-day cleaning. A chat without its tab in `workspaces.json`, and
+  broken lines, are named and left out.
+- A tab that the database doesn't have yet is added as ended, at its `gone_at` or
+  now. Its members wait as `away`, as after a restart of Rex, except Hub runs and
+  partners, which are `gone`, as are authors who had left. An author without a
+  member's name, such as a council's `NAME-cli`, is an unknown author, with the
+  name in front of the text.
+- The daemon is stopped for the import, and started again when it ran. Setup holds
+  the daemon's lock meanwhile, so a daemon that a command starts finds it taken and
+  ends.
+
+**The switch.** The item `switch-from-1x` comes first, so that `uninstall` puts
+the 1.x lines back last. It is listed only when `init.lua` has something of 1.x, or
+`installed.json` lists it.
+
+- It comments out each whole line that only loads `extensions.rex-sidecar`,
+  `rex-flow` or `rex-hub` with `require`, in double or single quotes, by putting
+  `-- raptorpack:off ` before it. Lines of rex-resume and rex-crab-pond stay.
+- Any other line that loads one of them, such as one with a local variable, is
+  shown with its number and left alone. When there are only such lines, or a long
+  bracket, the item is `unavailable`. A marked line that is active again makes it
+  `outdated`.
+- `uninstall` takes the marker away again.
+- Its next step says that the sidecar and rex-flow watchers of 1.x run until Rex
+  Server restarts, with a `pkill` command that stops only those two, and that agents
+  started under 1.x need a restart to talk.
+
+**The stubs.** After a `git pull` on `main`, `extensions.rex-sidecar`, `rex-flow`
+and `rex-hub` are stubs. Each logs one line, which says where it moved, how to
+install raptorpack, that tag `v1.10.0` and branch `v1` keep the old one, and how to
+stop the 1.x watchers. `rex.log` is silent while a config loads, so they also define
+one shared palette action, `rex_extensions_moved`, with the same steps; the first
+stub marks it in `package.loaded`, and the others skip it. They define nothing else,
+and everything is in `pcall`, so the rest of the config still loads.
+`rex-sidecar/panel.lua` is a short notice that waits for Enter, since a 1.x sidecar
+watcher that still runs opens it for each new tab with an agent.
+
+## Update
+
+`update` reads `checksums.txt` from the latest GitHub release,
+`releases/latest/download/checksums.txt`, and takes the archive for this Mac,
+`raptorpack_<version>_darwin_<arch>.tar.gz`, with its version. A build whose version
+doesn't start with three numbers, such as `dev` or `dev+<commit>`, is refused with
+an error, also with `--check`. When the release isn't newer, it says so. `--check`
+only says what's new.
+
+- **Homebrew** installed the binary when, with links followed, it is
+  `<prefix>/Caskroom/raptorpack/<version>/raptorpack` and `<prefix>/bin/raptorpack`
+  leads into the same cask. Then `update` runs `<prefix>/bin/brew upgrade raptorpack`,
+  and fails when the link still leads to the same file.
+- **Otherwise** it downloads the archive, checks its SHA-256 against
+  `checksums.txt`, writes the binary to a temporary file beside the real one, with its
+  permissions, and renames it into place. Without write access, with a wrong checksum
+  or a broken download, nothing changes.
+- **The lasting path** is the link in Homebrew's `bin` under Homebrew, since the
+  cask's versioned folder goes away with the next upgrade, and else the path that
+  raptorpack was called by. Every item writes it, and `update` starts the new binary
+  by it.
+- The new binary runs as `update --refresh`, with `--yes` passed on. It brings the
+  items that `installed.json` lists and that are `outdated` or `edited` to its own
+  files, asks about edited ones, and leaves them with `--yes`. It never chooses a
+  `plugin-…` item. The note of `hooks-codex` says that Codex needs trust again. When
+  this fails, the message says to run `setup`.
+- It replaces the daemon if one ran, also when the refresh failed: it stops that
+  one and starts its own. Hub agents keep running. Open sidecars, Dashboards and settings name both versions and
+  have to be opened again.
 
 ## When something fails
 
@@ -1339,7 +1440,8 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 
 ## Tests
 
-`make check` runs `go vet ./...`, `golangci-lint run`, `go test ./...`,
+`make check` runs `go vet ./...`, also with the tag `live` for `internal/rex`,
+`golangci-lint run`, `go test ./...`,
 `plugins/rex-flow/test.sh` and, when Node is installed, the tests of the Pi and
 OpenCode files. `test.sh` builds raptorpack for its `help`, so it needs Go, and runs
 only stubs of `raptorpack`, `rex` and the agents.
@@ -1357,9 +1459,9 @@ only stubs of `raptorpack`, `rex` and the agents.
   temporary folder.
 - `make check-isolated` runs the tests with an unreadable `HOME`, a wrong
   `REX_SERVER` and the Go and linter caches kept. Each stage's last checks run it.
-- The Lua file's own test needs `rex do`, which connects to the running server,
-  as the 1.x Lua tests do. It fakes every call and is run by hand with
-  `make check-lua`, never by `make check`.
+- The Lua file's own test, and `tools/stubs-test.lua` for the three stubs, need
+  `rex do`, which connects to the running server, as the 1.x Lua tests did. They
+  fake every call and are run by hand with `make check-lua`, never by `make check`.
 - `make check-live` tries `internal/rex` in the real Rex, in a session that it
   creates and destroys. Its test has the build tag `live`, so nothing else runs
   it, and it is the only one that may use the real socket.
@@ -1369,8 +1471,8 @@ only stubs of `raptorpack`, `rex` and the agents.
 
 ## Trying it beside 1.x
 
-The user's Rex runs the 1.x Lua from another checkout until stage 7. So until
-then:
+The user's Rex runs the 1.x Lua from another checkout until they switch, after
+the release. So until then:
 
 - Work only in the `raptorpack` worktree, on the `raptorpack` branch.
 - Run a build with its own `RAPTORPACK_HOME`, and with `sidecar.auto_show = false` in

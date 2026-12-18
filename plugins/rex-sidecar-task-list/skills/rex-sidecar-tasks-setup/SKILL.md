@@ -67,10 +67,10 @@ stop. Do not change anything.
 
 ## 2. Install raptorpack
 
-Tell the user to install raptorpack and run `raptorpack setup` in a
-terminal. Until the release it is built from the rex-extensions repository,
-as `docs/raptorpack/developing.md` says under "Building". Check again with
-`raptorpack plugin list`, which then lists `tasks` and `reminders`.
+Tell the user to install raptorpack with
+`brew install evgeny-golubev/tap/raptorpack` and run `raptorpack setup` in a
+terminal. Check again with `raptorpack plugin list`, which then lists `tasks`
+and `reminders`.
 
 ## 3. Choose and turn on a plugin
 
