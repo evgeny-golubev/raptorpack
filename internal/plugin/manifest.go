@@ -49,13 +49,24 @@ type Plugin struct {
 
 // BuiltIn lists the plugins in our own binary, which is a full path.
 func BuiltIn(binary string) []Plugin {
-	return []Plugin{{Manifest: Manifest{
-		Name:     "changes",
-		Protocol: protocolVersion,
-		Title:    "Changes",
-		Command:  []string{binary, "plugin-run", "changes"},
-		Needs:    []string{"agent", "repo"},
-	}}}
+	builtIn := func(name, title string, needs []string, actions []Action) Plugin {
+		return Plugin{Manifest: Manifest{
+			Name: name, Protocol: protocolVersion, Title: title,
+			Command: []string{binary, "plugin-run", name}, Needs: needs, Actions: actions,
+		}}
+	}
+	taskActions := func(addArgs ...string) []Action {
+		return []Action{
+			{Name: "list"},
+			{Name: "add", Args: append([]string{"title", "due", "notes", "list"}, addArgs...)},
+			{Name: "report_done", Args: []string{"id", "note"}},
+		}
+	}
+	return []Plugin{
+		builtIn("changes", "Changes", []string{"agent", "repo"}, nil),
+		builtIn("tasks", "Tasks", []string{"actions"}, taskActions("parent")), // only Google Tasks has steps
+		builtIn("reminders", "Reminders", []string{"actions"}, taskActions()),
+	}
 }
 
 // Find gives the plugin with this name: a built-in one, or the one in

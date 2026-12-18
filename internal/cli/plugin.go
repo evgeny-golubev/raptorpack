@@ -25,6 +25,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/tasks"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -35,14 +36,22 @@ const (
 	callLimit  = wire.ActionLimit + 5*time.Second // also to start the daemon
 )
 
-// builtInPrograms are the programs of plugin.BuiltIn, by their name.
-var builtInPrograms = map[string]func(in io.Reader, out io.Writer) error{
-	"changes": changes.Run,
+// builtInPrograms are the programs of plugin.BuiltIn, by their name. They get
+// the arguments after the name.
+var builtInPrograms = map[string]func(args []string, in io.Reader, out io.Writer) error{
+	"changes": func(args []string, in io.Reader, out io.Writer) error {
+		if len(args) > 0 {
+			return errors.New("changes takes no arguments")
+		}
+		return changes.Run(in, out)
+	},
+	"tasks":     tasks.RunTasks,
+	"reminders": tasks.RunReminders,
 }
 
 func runPluginRun(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) != 1 {
-		printf(stderr, "Usage: raptorpack plugin-run <name>\n")
+	if len(args) == 0 {
+		printf(stderr, "Usage: raptorpack plugin-run <name> [arguments…]\n")
 		return 2
 	}
 	run, ok := builtInPrograms[args[0]]
@@ -50,7 +59,7 @@ func runPluginRun(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		printf(stderr, "raptorpack plugin-run: this raptorpack has no program for the plugin %q\n", args[0])
 		return 1
 	}
-	if err := run(stdin, stdout); err != nil {
+	if err := run(args[1:], stdin, stdout); err != nil {
 		printf(stderr, "raptorpack plugin-run: %s\n", ui.Clean(err.Error()))
 		return 1
 	}

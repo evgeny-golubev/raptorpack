@@ -160,7 +160,8 @@ func TestPluginRun(t *testing.T) {
 
 func TestPluginList(t *testing.T) {
 	s := pluginTest(t)
-	pluginRun(t, 0, "NAME     STATE  VERSION   TITLE    PROBLEM\nchanges  off    built in  Changes  -\n", "", "list")
+	pluginRun(t, 0, "NAME       STATE  VERSION   TITLE      PROBLEM\nchanges    off    built in  Changes    -\n"+
+		"reminders  off    built in  Reminders  -\ntasks      off    built in  Tasks      -\n", "", "list")
 
 	pluginFolder(t, s.Plugin("notes"), "notes", "My\u202e notes")
 	pluginFolder(t, s.Plugin("other"), "another", "Other")
@@ -178,6 +179,8 @@ func TestPluginList(t *testing.T) {
 		`gone on - - the plugin "gone" isn't installed`,
 		"changes off built in Changes -",
 		"other off 1.0 Other " + s.Plugin("other") + ` has the plugin "another", so the folder needs that name`,
+		"reminders off built in Reminders -",
+		"tasks off built in Tasks -",
 	}
 	if strings.Join(rows, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s", out)
@@ -188,7 +191,7 @@ func TestPluginList(t *testing.T) {
 		t.Fatal(err)
 	}
 	notes := pluginInfo{Name: "notes", Title: "My\u202e notes", Version: "1.0", Enabled: true, Folder: s.Plugin("notes")}
-	if len(got.Plugins) != 4 || got.Plugins[0] != notes {
+	if len(got.Plugins) != 6 || got.Plugins[0] != notes {
 		t.Errorf("got %+v", got)
 	}
 

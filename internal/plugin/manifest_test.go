@@ -267,7 +267,7 @@ func TestBuiltIn(t *testing.T) {
 	testenv.Isolate(t)
 	const binary = "/My Apps/raptorpack"
 	plugins := BuiltIn(binary)
-	if len(plugins) != 1 || plugins[0].Name != "changes" {
+	if len(plugins) != 3 || plugins[0].Name != "changes" || plugins[1].Name != "tasks" || plugins[2].Name != "reminders" {
 		t.Fatalf("got %+v", plugins)
 	}
 	if argv, err := plugins[0].Argv(); err != nil || !slices.Equal(argv, []string{binary, "plugin-run", "changes"}) {

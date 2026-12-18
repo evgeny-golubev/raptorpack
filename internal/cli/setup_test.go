@@ -46,7 +46,7 @@ func TestSetupAndUninstall(t *testing.T) {
 
 	changes := func(want string) {
 		t.Helper()
-		pluginRun(t, 0, "\nchanges  "+want+" ", "", "list")
+		pluginRun(t, 0, "\nchanges    "+want+" ", "", "list")
 	}
 	run(0, "Installed: Changes plugin.", "", "setup", "--yes", "--only", "plugin-changes")
 	changes("on")

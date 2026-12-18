@@ -117,6 +117,8 @@ func TestPluginsForTheSettings(t *testing.T) {
 		{Name: "notes", Title: "Notes"},
 		{Name: "gone", Error: `the plugin "gone" isn't installed`},
 		{Name: "changes", Title: "Changes"},
+		{Name: "reminders", Title: "Reminders"},
+		{Name: "tasks", Title: "Tasks"},
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("got %+v, %v", got, err)
