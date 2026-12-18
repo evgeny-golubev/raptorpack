@@ -24,6 +24,8 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/tasks"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 )
 
@@ -191,12 +193,18 @@ func holdDaemonLock(p paths.Paths) (unlock func(), err error) {
 func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	var v1 v1Data
 	sidecar := v1Sidecar(p.Home)
-	settings := v1.readJSON(filepath.Join(sidecar, "settings.json"))
+	settingsFile := filepath.Join(sidecar, "settings.json")
+	settings := v1.readJSON(settingsFile)
 	tasks := v1.readJSON(filepath.Join(sidecar, v1TasksFile))
 	reminders := v1.readJSON(filepath.Join(sidecar, v1RemindersFile))
 	provider, _ := v1Field[string](tasks, "provider")
 	apple := provider == "apple"
 
+	// 1.x shows Changes without the file too.
+	if _, err := os.Stat(settingsFile); errors.Is(err, fs.ErrNotExist) && isFolder(sidecar) {
+		v1.found = true
+		settings = map[string]json.RawMessage{}
+	}
 	if settings != nil {
 		v1.findSettings(p, settings, apple)
 	}
@@ -208,10 +216,15 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 		}
 		tasks = nil
 	}
-	v1.findState(p, "tasks", "Google Tasks", tasks, filepath.Join(p.PluginData("tasks"), v1TasksFile))
-	v1.findState(p, "reminders", "Reminders", reminders, filepath.Join(p.PluginData("reminders"), v1RemindersFile))
+	v1.findState(p, "tasks", "Google Tasks", tasks, v1TasksFile)
+	v1.findState(p, "reminders", "Reminders", reminders, v1RemindersFile)
 	v1.findChats(ctx, p, now)
 	return v1
+}
+
+func isFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func (v1 *v1Data) skip(format string, args ...any) {
@@ -252,12 +265,8 @@ func v1Field[T any](fields map[string]json.RawMessage, name string) (T, bool) {
 	return v, true
 }
 
-// v1Map is a field that is an object of values of one type. Values of another
-// type are left out.
-func v1Map[T any](fields map[string]json.RawMessage, name string) map[string]T {
-	return v1Object[T](fields[name])
-}
-
+// v1Object is an object of values of one type. Values of another type are left
+// out.
 func v1Object[T any](raw json.RawMessage) map[string]T {
 	out := map[string]T{}
 	var values map[string]json.RawMessage
@@ -280,7 +289,7 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 		if on, ok := v1Field[bool](settings, "auto_show"); ok && !on && !set["sidecar.auto_show"] {
 			v1.parts = append(v1.parts, importPart{
 				what: "auto-show off, to " + p.Settings(),
-				copy: func(*importRun) error { return setIfUnset(p.Settings(), "sidecar.auto_show", false) },
+				copy: func(*importRun) error { return config.SetIfUnset(p.Settings(), "sidecar.auto_show", false) },
 			})
 		}
 		if !set["plugins"] {
@@ -291,28 +300,29 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 			}
 			v1.parts = append(v1.parts, importPart{
 				what: fmt.Sprintf("%s, to plugins in %s", what, p.Settings()),
-				copy: func(*importRun) error { return setIfUnset(p.Settings(), "plugins", plugins) },
+				copy: func(*importRun) error { return config.SetIfUnset(p.Settings(), "plugins", plugins) },
 			})
 		}
 	}
 
 	tree, _ := v1Field[bool](settings, "tree")
 	folds := map[string]map[string]bool{}
-	for repository, raw := range v1Map[json.RawMessage](settings, "folded_dirs") {
+	for repository, raw := range v1Object[json.RawMessage](settings["folded_dirs"]) {
 		folded := map[string]bool{}
 		for folder, on := range v1Object[bool](raw) {
 			if on {
 				folded[folder] = true
 			}
 		}
-		if len(folded) > 0 {
+		// The plugin drops the folds of a repository that is gone.
+		if _, err := os.Stat(repository); len(folded) > 0 && !errors.Is(err, fs.ErrNotExist) {
 			folds[repository] = folded
 		}
 	}
 	changesDir := p.PluginData("changes")
-	if what := mergeChanges(readChanges(changesDir), tree, folds); what != "" {
+	if what := mergeChanges(changes.ReadSaved(changesDir), tree, folds); what != "" {
 		v1.parts = append(v1.parts, importPart{
-			what: fmt.Sprintf("%s, to %s", what, changesFile(changesDir)),
+			what: fmt.Sprintf("%s, to %s", what, changes.SettingsFile(changesDir)),
 			copy: func(*importRun) error { return copyChanges(changesDir, tree, folds) },
 		})
 	}
@@ -325,7 +335,8 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 	}
 }
 
-// settingsSet tells which keys config.toml has, since a value there wins.
+// settingsSet tells which keys config.toml has, in lower case, since a value there
+// wins.
 func settingsSet(path string) (map[string]bool, error) {
 	set := map[string]bool{}
 	data, err := os.ReadFile(path)
@@ -343,17 +354,9 @@ func settingsSet(path string) (map[string]bool, error) {
 		return nil, err
 	}
 	for _, key := range md.Keys() {
-		set[key.String()] = true
+		set[strings.ToLower(key.String())] = true
 	}
 	return set, nil
-}
-
-func setIfUnset[T bool | []string](path, key string, value T) error {
-	set, err := settingsSet(path)
-	if err != nil || set[key] {
-		return err
-	}
-	return config.Set(path, key, value)
 }
 
 // v1Tabs gives 1.x's tabs their plugins.
@@ -374,7 +377,7 @@ func (v1 *v1Data) plugins(settings map[string]json.RawMessage, apple bool) (plug
 			}
 		}
 	}
-	hidden := v1Map[bool](saved, "hidden")
+	hidden := v1Object[bool](saved["hidden"])
 	tasks := "Tasks" // the tab that the one Tasks tab of earlier versions became
 	if apple {
 		tasks = "Reminders"
@@ -402,28 +405,14 @@ func (v1 *v1Data) plugins(settings map[string]json.RawMessage, apple bool) (plug
 	return plugins, tabs
 }
 
-// changesSettings is the settings.json of the Changes plugin.
-type changesSettings struct {
-	Tree   bool                       `json:"tree"`
-	Folded map[string]map[string]bool `json:"folded,omitempty"`
-}
-
-func changesFile(dir string) string { return filepath.Join(dir, "settings.json") }
-
-// readChanges starts anew when the file is missing or broken, as the plugin does.
-func readChanges(dir string) changesSettings {
-	var s changesSettings
-	data, err := os.ReadFile(changesFile(dir))
-	if err != nil || json.Unmarshal(data, &s) != nil {
-		return changesSettings{}
-	}
-	return s
-}
-
 // mergeChanges adds 1.x's tree and folds to s, and says what it added. The
 // plugin writes `"tree": false` with every change, so only true counts as set.
-// A repository that s has folds for keeps them.
-func mergeChanges(s changesSettings, tree bool, folds map[string]map[string]bool) string {
+// A repository that s has folds for keeps them. Settings imported once stay as
+// the user changes them since.
+func mergeChanges(s changes.Saved, tree bool, folds map[string]map[string]bool) string {
+	if s.Imported {
+		return ""
+	}
 	var added []string
 	if tree && !s.Tree {
 		added = append(added, "the tree view")
@@ -443,53 +432,30 @@ func mergeChanges(s changesSettings, tree bool, folds map[string]map[string]bool
 	return strings.Join(added, " and ")
 }
 
-// copyChanges writes under the lock that every sidecar's plugin takes.
+// copyChanges marks the settings as imported, in the same write.
 func copyChanges(dir string, tree bool, folds map[string]map[string]bool) error {
-	unlock, err := lockFile(dir, filepath.Join(dir, "lock"))
-	if err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	defer unlock()
-	s := readChanges(dir)
-	if mergeChanges(s, tree, folds) == "" {
-		return nil
-	}
-	s.Tree = s.Tree || tree
-	for repository, folders := range folds {
-		if _, ok := s.Folded[repository]; !ok {
-			if s.Folded == nil {
-				s.Folded = map[string]map[string]bool{}
+	err := changes.ChangeSaved(dir, func(s *changes.Saved) {
+		if mergeChanges(*s, tree, folds) == "" {
+			return
+		}
+		s.Tree = s.Tree || tree
+		for repository, folders := range folds {
+			if _, ok := s.Folded[repository]; !ok {
+				if s.Folded == nil {
+					s.Folded = map[string]map[string]bool{}
+				}
+				s.Folded[repository] = folders
 			}
-			s.Folded[repository] = folders
 		}
-	}
-	return writeJSON(changesFile(dir), s)
-}
-
-// lockFile locks path, which is dir or a file in it, as the plugins do, and
-// waits a little for a sidecar.
-func lockFile(dir, path string) (unlock func(), err error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	flags := os.O_RDONLY
-	if path != dir {
-		flags |= os.O_CREATE
-	}
-	f, err := os.OpenFile(path, flags, 0o600)
+		s.Imported = true
+	})
 	if err != nil {
-		return nil, err
+		return files.Briefly(changes.SettingsFile(dir), err)
 	}
-	for end := time.Now().Add(time.Second); ; time.Sleep(5 * time.Millisecond) {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			return func() { _ = f.Close() }, nil
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) || time.Now().After(end) {
-			_ = f.Close()
-			return nil, files.Briefly(path, err)
-		}
-	}
+	return nil
 }
 
 func writeJSON(path string, v any) error {
@@ -501,10 +467,10 @@ func writeJSON(path string, v any) error {
 }
 
 // readUI gives ui.json's fields, which the daemon writes all of. A broken file
-// reads as empty, as the daemon reads it.
+// reads as empty, as the daemon reads it, and so does one that is null.
 func readUI(path string) map[string]json.RawMessage {
-	fields := map[string]json.RawMessage{}
-	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &fields) != nil {
+	var fields map[string]json.RawMessage
+	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &fields) != nil || fields == nil {
 		return map[string]json.RawMessage{}
 	}
 	return fields
@@ -530,7 +496,9 @@ func setLeafNever(path string) error {
 }
 
 // findState offers a task plugin's state file, unless the plugin has its own.
-func (v1 *v1Data) findState(p paths.Paths, plugin, title string, state map[string]json.RawMessage, to string) {
+func (v1 *v1Data) findState(p paths.Paths, plugin, title string, state map[string]json.RawMessage, file string) {
+	dir := p.PluginData(plugin)
+	to := filepath.Join(dir, file)
 	if _, err := os.Lstat(to); state == nil || err == nil {
 		return
 	}
@@ -542,10 +510,12 @@ func (v1 *v1Data) findState(p paths.Paths, plugin, title string, state map[strin
 	v1.parts = append(v1.parts, importPart{
 		what: fmt.Sprintf("the state of %s, to %s", title, to),
 		copy: func(*importRun) error {
-			dir := p.PluginData(plugin)
-			unlock, err := lockFile(dir, dir) // the plugin locks its folder
-			if err != nil {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return err
+			}
+			unlock, err := tasks.StateLock(dir)
+			if err != nil {
+				return files.Briefly(dir, err)
 			}
 			defer unlock()
 			if _, err := os.Lstat(to); err == nil {
@@ -639,7 +609,7 @@ func (v1 *v1Data) findChats(ctx context.Context, p paths.Paths, now time.Time) {
 	}
 	var workspaces map[string]map[string]json.RawMessage
 	if state := v1.readJSON(filepath.Join(flow, "workspaces.json")); state != nil {
-		workspaces = v1Map[map[string]json.RawMessage](state, "workspaces")
+		workspaces = v1Object[map[string]json.RawMessage](state["workspaces"])
 	}
 	for _, e := range entries {
 		ws, ok := strings.CutSuffix(e.Name(), ".jsonl")
@@ -677,7 +647,7 @@ func (v1 *v1Data) findChats(ctx context.Context, p paths.Paths, now time.Time) {
 			copy: func(r *importRun) error {
 				db, err := r.store()
 				if err == nil {
-					_, err = db.Import(r.ctx, tab)
+					err = db.Import(r.ctx, tab)
 				}
 				return err
 			},
@@ -757,7 +727,7 @@ func v1Tab(ws map[string]json.RawMessage, now time.Time) (store.OldTab, bool) {
 			Agent: m.Agent, Number: number, Role: role, State: state, Block: block, Folder: m.Cwd,
 		})
 	}
-	members := v1Map[v1Member](ws, "members")
+	members := v1Object[v1Member](ws["members"])
 	for _, block := range slices.Sorted(maps.Keys(members)) {
 		add(members[block], block)
 	}

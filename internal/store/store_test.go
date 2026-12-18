@@ -359,9 +359,8 @@ func TestImport(t *testing.T) {
 	}
 
 	s := testOpen(t, path, steps)
-	added, err := s.Import(t.Context(), oldTab())
-	if err != nil || added != 2 {
-		t.Fatalf("added %d, %v", added, err)
+	if err := s.Import(t.Context(), oldTab()); err != nil {
+		t.Fatal(err)
 	}
 	// The tab that the daemon had already.
 	s.want(t, "SELECT label || ' ' || coalesce(ended_at, 0) FROM tabs", "backend 0")
@@ -379,19 +378,24 @@ func TestImport(t *testing.T) {
 	more := oldTab()
 	more.Members = append(more.Members, OldMember{Agent: "pi", Number: 1, Role: "plain", State: "gone"})
 	more.Threads = append(more.Threads, OldThread{Key: "ws-1/m5", Posts: []OldPost{{Agent: "pi", Number: 1, Text: "late", At: 13}}})
-	if added, err := s.Import(t.Context(), more); err != nil || added != 1 {
-		t.Fatalf("added %d, %v", added, err)
+	if err := s.Import(t.Context(), more); err != nil {
+		t.Fatal(err)
 	}
 	s.want(t, "SELECT name FROM members ORDER BY id", "claude-1 claude-2 codex-1 pi-1")
-	if added, err := s.Import(t.Context(), more); err != nil || added != 0 {
-		t.Errorf("again added %d, %v", added, err)
+	s.want(t, "SELECT imported FROM threads ORDER BY id", "ws-1/m1 ws-1/m3 ws-1/m5")
+	// A thread is imported once, also when 1.x added a reply to it since.
+	more.Threads[0].Posts = append(more.Threads[0].Posts, OldPost{Agent: "pi", Number: 1, Text: "later", At: 14})
+	if err := s.Import(t.Context(), more); err != nil {
+		t.Error(err)
 	}
+	s.want(t, "SELECT count(*) FROM threads", "3")
+	s.want(t, "SELECT count(*) FROM posts", "4")
 
 	broken := oldTab()
 	broken.Window = "w9"
 	broken.Threads = append(broken.Threads, OldThread{Key: "ws-9/m1", Posts: []OldPost{{Agent: "nobody", Number: 1, At: 1}}})
 	broken.Threads[0].Key, broken.Threads[1].Key = "ws-9/m7", "ws-9/m8"
-	if _, err := s.Import(t.Context(), broken); err == nil {
+	if err := s.Import(t.Context(), broken); err == nil {
 		t.Error("imported a post of no member")
 	}
 	s.want(t, "SELECT count(*) FROM tabs", "1")
@@ -407,7 +411,7 @@ func TestImportedReadsOnly(t *testing.T) {
 		t.Errorf("made the database, or %v", err)
 	}
 	s := testOpen(t, path, steps)
-	if _, err := s.Import(t.Context(), oldTab()); err != nil {
+	if err := s.Import(t.Context(), oldTab()); err != nil {
 		t.Fatal(err)
 	}
 	keys, err := Imported(t.Context(), path) // while it's open
@@ -440,7 +444,7 @@ func TestCleanKeepsImported(t *testing.T) {
 	s := newStore(t)
 	tab := oldTab()
 	tab.Closed = true
-	if _, err := s.Import(t.Context(), tab); err != nil {
+	if err := s.Import(t.Context(), tab); err != nil {
 		t.Fatal(err)
 	}
 	s.want(t, "SELECT concat_ws(' ', instance_id, session_id, session_label, window_id, label, position, ended_at, closed) FROM tabs",

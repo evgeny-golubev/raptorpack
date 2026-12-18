@@ -189,9 +189,10 @@ type OldPost struct {
 
 // Import adds the threads of tab that weren't imported before, and the tab and
 // members that they need, in one transaction. A tab or member that is there
-// already stays as it is. It returns how many threads it added.
-func (s *Store) Import(ctx context.Context, tab OldTab) (added int, err error) {
-	err = s.Tx(ctx, func(tx *sql.Tx) error {
+// already stays as it is, and so does a thread that was imported: a thread is
+// imported once, without the replies that 1.x adds to it later.
+func (s *Store) Import(ctx context.Context, tab OldTab) error {
+	return s.Tx(ctx, func(tx *sql.Tx) error {
 		var threads []OldThread
 		for _, t := range tab.Threads {
 			var found int
@@ -239,10 +240,8 @@ func (s *Store) Import(ctx context.Context, tab OldTab) (added int, err error) {
 				}
 			}
 		}
-		added = len(threads)
 		return nil
 	})
-	return added, err
 }
 
 func memberKey(agent string, number int) string { return fmt.Sprintf("%s-%d", agent, number) }

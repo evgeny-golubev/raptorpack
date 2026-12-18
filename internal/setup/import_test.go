@@ -15,16 +15,17 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/deliver"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 )
 
 // The files of 1.x, as its Lua writes them: numbers may end in .0, and an empty
-// table is [].
+// table is []. REPO is a repository that is there.
 const (
 	v1Settings = `{"auto_show": false, "tree": true, "leaf_ask": false,
   "tabs": {"order": ["Session", "Google Tasks", "Mine", "Reminders"], "hidden": {"Reminders": true}},
-  "folded_dirs": {"/repo": {"src": true, "docs": false}, "/empty": []}, "folded": {"PLAN": true}}`
+  "folded_dirs": {"REPO": {"src": true, "docs": false}, "/gone": {"x": true}, "/empty": []}, "folded": {"PLAN": true}}`
 	v1Tasks     = `{"provider": "google", "review": {"last": "2026-12-17", "streak": 4.0}, "moves": {"a": 2.0}, "changed_at": 1734000000.0, "snoozed": []}`
 	v1Reminders = `{"review": {"last": "2026-12-16", "streak": 1}, "hidden_lists": {"L1": true}}`
 	v1Spaces    = `{"workspaces": {
@@ -55,8 +56,17 @@ func newV1Home(t *testing.T) v1Home {
 
 func (h v1Home) put(path, text string) { editPut(h.t, path, text, 0o644) }
 
+func (h v1Home) repo() string {
+	h.t.Helper()
+	repo := filepath.Join(h.Home, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	return repo
+}
+
 func (h v1Home) putAll() {
-	h.put(filepath.Join(h.sidecar, "settings.json"), v1Settings)
+	h.put(filepath.Join(h.sidecar, "settings.json"), strings.ReplaceAll(v1Settings, "REPO", h.repo()))
 	h.put(filepath.Join(h.sidecar, v1TasksFile), v1Tasks)
 	h.put(filepath.Join(h.sidecar, v1RemindersFile), v1Reminders)
 	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
@@ -188,7 +198,7 @@ func TestImportAll(t *testing.T) {
 	}
 	h.wantSettings(false, "tasks", "changes")
 	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
-		map[string]any{"tree": true, "folded": map[string]any{"/repo": map[string]any{"src": true}}})
+		map[string]any{"tree": true, "folded": map[string]any{h.repo(): map[string]any{"src": true}}, "imported": true})
 	h.wantJSON(h.UI(), map[string]any{"leaf_never": true})
 	tasks := h.read(filepath.Join(h.PluginData("tasks"), v1TasksFile))
 	for _, part := range []string{`"streak": 4`, `"a": 2`, `"changed_at": 1734000000`, `"provider": "google"`} {
@@ -302,7 +312,7 @@ func TestImportSome(t *testing.T) {
 
 func TestImportBroken(t *testing.T) {
 	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": `)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"leaf_ask": false}`)
 	h.put(filepath.Join(h.sidecar, v1TasksFile), `[]`)
 	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
 	h.put(filepath.Join(h.flow, "chat", "ws-00aa.jsonl"), "not json\n{\"id\": \"x\"}\n"+v1Chat+`{"id": "m6", "text": "half`)
@@ -313,29 +323,102 @@ func TestImportBroken(t *testing.T) {
 	h.put(filepath.Join(h.sidecar, v1RemindersFile), v1Reminders)
 	out, err := h.run("", SetupOptions{Yes: true, Import: true}, true)
 	runWantErr(t, err, "copying from 1.x: ")
-	runWant(t, out, nil, "Left out:\n  - "+filepath.Join(h.sidecar, "settings.json")+", which can't be read: it isn't JSON\n",
-		"  - "+filepath.Join(h.sidecar, v1TasksFile)+", which can't be read: it isn't a JSON object\n",
+	runWant(t, out, nil, "Left out:\n  - "+filepath.Join(h.sidecar, v1TasksFile)+", which can't be read: it isn't a JSON object\n",
 		"  - 2 broken lines of "+filepath.Join(h.flow, "chat", "ws-00aa.jsonl")+"\n",
 		"  - "+filepath.Join(h.flow, "chat", "ws-gone.jsonl")+", since workspaces.json has no tab for it\n",
-		"\nNot copied:\n  - the state of Reminders, to ", "run `raptorpack setup --import`.\n", "<start>")
+		"\nCopied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n  - never offering to install leaf, to "+h.UI()+"\n",
+		"\nNot copied:\n  - the state of Reminders, to ", "\n  - 2 chat threads of the tab \"backend\", to ",
+		"run `raptorpack setup --import`.\n", "<start>")
 	if strings.Contains(out, "== Rex plugin") {
 		t.Errorf("went on after the failure:\n%s", out)
+	}
+	h.wantSettings(true, "changes")
+	if !leafNever(h.UI()) {
+		t.Error("leaf_never wasn't copied before the failure")
 	}
 
 	if err := os.Remove(h.PluginData("reminders")); err != nil {
 		t.Fatal(err)
 	}
+	copied := h.read(h.Settings()) + h.read(h.UI())
 	out, err = h.run("", SetupOptions{Yes: true, Import: true}, true)
-	runWant(t, out, err, "Copied from 1.x:\n  - the state of Reminders")
+	runWant(t, out, err, "Copied from 1.x:\n  - the state of Reminders, to ", "\n  - 2 chat threads of the tab \"backend\", to ")
+	for _, unwanted := range []string{"the tabs", "leaf"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("%q again in:\n%s", unwanted, out)
+		}
+	}
+	if h.read(h.Settings())+h.read(h.UI()) != copied {
+		t.Error("wrote again what was copied before the failure")
+	}
 	h.wantRows("SELECT count(*) FROM threads", "2")
 	h.wantRows("SELECT count(*) FROM posts", "5")
+}
+
+// A broken file of 1.x or of raptorpack leaves its part out, and the rest is copied.
+func TestImportLeftOut(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": `)
+	h.put(filepath.Join(h.sidecar, v1TasksFile), v1Tasks)
+	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
+	h.put(filepath.Join(h.flow, "chat", "ws-00aa.jsonl"), v1Chat)
+	h.put(h.Database(), "not a database, though it's there")
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Left out:\n  - "+filepath.Join(h.sidecar, "settings.json")+", which can't be read: it isn't JSON\n",
+		"  - the chats, since ", "Copied from 1.x:\n  - the state of Google Tasks, to ")
+	if strings.Contains(out, "chat thread") {
+		t.Errorf("offered the chats:\n%s", out)
+	}
+
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": false, "leaf_ask": false}`)
+	h.put(h.Settings(), "plugins = [\n")
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Left out:\n  - auto-show and the tabs, since ", "Copied from 1.x:\n  - never offering to install leaf, to ")
+	if strings.Contains(out, "auto-show off") {
+		t.Errorf("offered auto-show:\n%s", out)
+	}
+	if got := h.read(h.Settings()); got != "plugins = [\n" {
+		t.Errorf("config.toml has %q", got)
+	}
+}
+
+// 1.x shows Changes without settings.json.
+func TestImportNoSettings(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, v1TasksFile), v1Tasks)
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n  - the state of Google Tasks, to ")
+	h.wantSettings(true, "changes")
+}
+
+// What the user changes after an import stays.
+func TestImportOnce(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tree": true, "leaf_ask": false, "folded_dirs": {"`+h.repo()+`": {"src": true}}}`)
+	h.put(h.UI(), "null")
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in ",
+		"\n  - the tree view and the folded folders of 1 repository, to ", "\n  - never offering to install leaf, to ")
+	h.wantJSON(h.UI(), map[string]any{"leaf_never": true})
+
+	dir := h.PluginData("changes")
+	err = changes.ChangeSaved(dir, func(s *changes.Saved) { s.Tree, s.Folded = false, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := h.read(changes.SettingsFile(dir))
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Nothing of rex-extensions 1.x is left to copy.\n")
+	if got := h.read(changes.SettingsFile(dir)); got != changed {
+		t.Errorf("the import changed %s to %s", changed, got)
+	}
 }
 
 func TestImportExisting(t *testing.T) {
 	h := newV1Home(t)
 	h.putAll()
 	h.put(h.Settings(), "plugins = [\"changes\"]\n\n[sidecar]\nauto_show = true\n")
-	h.put(filepath.Join(h.PluginData("changes"), "settings.json"), `{"tree": false, "folded": {"/repo": {"lib": true}}}`)
+	h.put(filepath.Join(h.PluginData("changes"), "settings.json"), `{"tree": false, "folded": {"`+h.repo()+`": {"lib": true}}}`)
 	h.put(filepath.Join(h.PluginData("tasks"), v1TasksFile), `{"changed_at": 5}`)
 	h.put(h.UI(), `{"instance_id": "i1", "panes": {}, "leaf_never": false}`)
 
@@ -350,7 +433,7 @@ func TestImportExisting(t *testing.T) {
 	runWant(t, out, err, "Copied from 1.x:")
 	h.wantSettings(true, "changes")
 	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
-		map[string]any{"tree": true, "folded": map[string]any{"/repo": map[string]any{"lib": true}}})
+		map[string]any{"tree": true, "folded": map[string]any{h.repo(): map[string]any{"lib": true}}, "imported": true})
 	editWant(t, filepath.Join(h.PluginData("tasks"), v1TasksFile), `{"changed_at": 5}`, 0o644)
 	h.wantJSON(h.UI(), map[string]any{"instance_id": "i1", "panes": map[string]any{}, "leaf_never": true})
 
