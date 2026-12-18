@@ -224,12 +224,12 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 10, Task 11
 
-- [ ] `raptorpack hub` takes the place of `rex do hub_*`, and all else stays: `auto`, `on` (exit 3 without Hub) and `off`, only inside Rex (`$REX_BLOCK`), the same output and exit codes
-- [ ] write tests with stubs for all three settings, a late Hub failure, an interrupt, a long answer and a timeout
-- [ ] it starts the run without waiting, so an interrupt can stop it by its ID; it reads the whole saved answer, and starts Cursor read-only
-- [ ] the checks in `test.sh` on commands that skills name use `raptorpack help` instead of the Lua files and `council.sh`
-- [ ] `make check` also runs `plugins/rex-flow/test.sh`, which uses only stubs
-- [ ] run `make check` - must pass
+- [x] `raptorpack hub` takes the place of `rex do hub_*`, and all else stays: `auto`, `on` (exit 3 without Hub) and `off`, only inside Rex (`$REX_BLOCK`), the same output and exit codes
+- [x] write tests with stubs for all three settings, a late Hub failure, an interrupt, a long answer and a timeout
+- [x] it starts the run without waiting, so an interrupt can stop it by its ID; it reads the whole saved answer, and starts Cursor read-only
+- [x] the checks in `test.sh` on commands that skills name use `raptorpack help` instead of the Lua files and `council.sh`
+- [x] `make check` also runs `plugins/rex-flow/test.sh`, which uses only stubs
+- [x] run `make check` - must pass
 
 ### Task 13: The rex-flow plugin as an item
 

@@ -6,7 +6,8 @@
 # Exit: 0 review printed, 1 usage, 2 agent missing or unknown, 3 Hub failed
 # (use_hub=on), 4 timeout, 5 agent failed, or empty or invalid output.
 # Reason on stderr. REVIEW_TIMEOUT covers the Hub run and the CLI run each,
-# so auto with a late Hub failure can take up to twice as long.
+# so auto with a late Hub failure can take up to twice as long. Hub is
+# raptorpack's, and auto uses it only inside Rex.
 # shellcheck disable=SC1010,SC2016,SC2329
 set -u
 
@@ -44,7 +45,7 @@ with_last() {
 }
 
 hub_stop() {
-	[ -n "$HUB_ID" ] && rex do hub_stop id="$HUB_ID" >/dev/null 2>&1
+	[ -n "$HUB_ID" ] && raptorpack hub stop "$HUB_ID" >/dev/null 2>&1
 	HUB_ID=
 }
 
@@ -141,8 +142,8 @@ run_cli() {
 }
 
 hub_available() {
-	[ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1 &&
-		rex do hub_status >/dev/null 2>&1
+	[ -n "${REX_BLOCK:-}" ] && command -v raptorpack >/dev/null 2>&1 &&
+		raptorpack hub status >/dev/null 2>&1
 }
 
 # Exits on a review or a timeout; otherwise sets REASON for the failure.
@@ -151,49 +152,41 @@ run_hub() {
 		REASON="jq is not installed"
 		return
 	fi
-	# Only Cursor needs readonly=true; other agents' oneshots are read-only already.
+	# Only Cursor needs --readonly; other agents' oneshots are read-only already.
 	set --
-	[ "$AGENT" = cursor ] && set -- readonly=true
-	if ! rex do hub_run agent="$AGENT" task="$(cat "$PROMPT_FILE")" cwd="$PWD" \
-		wait=false timeout="$TIMEOUT" "$@" >"$WORK/run" 2>"$WORK/run.err"; then
-		REASON=$(with_last "hub_run failed" "$WORK/run.err")
-		return
-	fi
+	[ "$AGENT" = cursor ] && set -- --readonly
+	# Started without --wait, so that an interrupt can stop it by its ID.
+	raptorpack hub run --json --cwd "$PWD" --timeout "$TIMEOUT" "$@" "$AGENT" - \
+		<"$PROMPT_FILE" >"$WORK/run" 2>"$WORK/run.err"
+	run_rc=$?
 	HUB_ID=$("$JQ" -r '.id // empty' "$WORK/run" 2>/dev/null)
 	if [ -z "$HUB_ID" ]; then
-		REASON="hub_run returned no run id"
+		if [ "$run_rc" -ne 0 ]; then
+			REASON=$(with_last "hub run failed" "$WORK/run.err")
+		else
+			REASON="hub run returned no run id"
+		fi
 		return
 	fi
-	block=$("$JQ" -r '.block_id // empty' "$WORK/run" 2>/dev/null)
-	if [ -z "$block" ]; then
-		hub_stop
-		REASON="hub_run returned no block id"
-		return
-	fi
-	# rex wait exits 1 on timeout, child failure or early close, 3 when the
-	# block was already gone and 4 when the server is unreachable (or the child
-	# exited 4), so hub_status decides what happened. The 10 s margin lets
-	# Hub end a late run as timeout first.
-	rex wait --for "$((TIMEOUT + 10))s" "$block" >/dev/null 2>&1 &
+	# hub read exits 0 when done, 3 when the run ended early or waits for the
+	# user, 4 when the time is up and 1 when it failed. The 10 s margin lets Hub
+	# end a late run as timeout first.
+	raptorpack hub read "$HUB_ID" --wait "$((TIMEOUT + 10))" --json \
+		>"$WORK/read" 2>"$WORK/read.err" &
 	WAIT_PID=$!
 	wait "$WAIT_PID"
 	wait_rc=$?
 	WAIT_PID=
-	rex do hub_status id="$HUB_ID" >"$WORK/status" 2>"$WORK/status.err"
-	status=$("$JQ" -r '.status // empty' "$WORK/status" 2>/dev/null)
+	status=$("$JQ" -r '.status // empty' "$WORK/read" 2>/dev/null)
 	case $status in
 	done | failed | stopped | timeout) ;;
 	running)
 		hub_stop
-		[ "$wait_rc" -ne 4 ] || { REASON="Rex server unreachable"; return; }
+		[ "$wait_rc" -eq 4 ] || { REASON="Hub run of $AGENT waits for the user, stopped it"; return; }
 		fail "Hub run of $AGENT still running after ${TIMEOUT}s, stopped it" 4
 		;;
 	*)
-		if [ "$wait_rc" -eq 4 ]; then
-			REASON="Rex server unreachable"
-		else
-			REASON=$(with_last "hub_status failed" "$WORK/status.err")
-		fi
+		REASON=$(with_last "hub read failed" "$WORK/read.err")
 		hub_stop
 		return
 		;;
@@ -201,17 +194,16 @@ run_hub() {
 	id=$HUB_ID
 	HUB_ID=
 	case $status in
-	# hub_read gives only the answer's tail, so the whole saved answer is read.
-	done) print_review "$("$JQ" -r '.result_file // empty' "$WORK/status" 2>/dev/null)" /dev/null ;;
+	# hub read gives only the answer's end, so the whole saved answer is read.
+	done) print_review "$("$JQ" -r '.result_file // empty' "$WORK/read" 2>/dev/null)" /dev/null ;;
 	timeout) fail "Hub run $id of $AGENT timed out after ${TIMEOUT}s" 4 ;;
 	esac
-	rex do hub_read id="$id" >"$WORK/read" 2>/dev/null
 	"$JQ" -r '.output // empty' "$WORK/read" >"$WORK/hub-out" 2>/dev/null
 	REASON=$(with_last "Hub run $id $status" "$WORK/hub-out")
 }
 
 if [ "$USE_HUB" = on ]; then
-	command -v rex >/dev/null 2>&1 || fail "use_hub=on but rex is not installed" 3
+	command -v raptorpack >/dev/null 2>&1 || fail "use_hub=on but raptorpack is not installed" 3
 	run_hub
 	fail "$REASON" 3
 fi

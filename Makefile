@@ -11,6 +11,7 @@ check:
 	go vet -tags live ./internal/rex
 	golangci-lint run
 	go test ./...
+	sh plugins/rex-flow/test.sh
 	@if command -v node >/dev/null; then node --test assets/hooks/hooks.test.mjs; \
 	else echo "Skipped the tests in assets/hooks: node isn't installed"; fi
 
