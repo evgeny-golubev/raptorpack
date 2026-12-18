@@ -273,6 +273,20 @@ func TestBuiltIn(t *testing.T) {
 	if argv, err := plugins[0].Argv(); err != nil || !slices.Equal(argv, []string{binary, "plugin-run", "changes"}) {
 		t.Errorf("starts as %q, %v", argv, err)
 	}
+	// These lists are all that agents may pass.
+	taskActions := func(addArgs ...string) []Action {
+		return []Action{
+			{Name: "list"},
+			{Name: "add", Args: append([]string{"title", "due", "notes", "list"}, addArgs...)},
+			{Name: "report_done", Args: []string{"id", "note"}},
+		}
+	}
+	for _, p := range plugins {
+		want := map[string][]Action{"changes": nil, "tasks": taskActions("parent"), "reminders": taskActions()}[p.Name]
+		if !reflect.DeepEqual(p.Actions, want) {
+			t.Errorf("%s has the actions %+v, want %+v", p.Name, p.Actions, want)
+		}
+	}
 }
 
 func TestCheckCall(t *testing.T) {
