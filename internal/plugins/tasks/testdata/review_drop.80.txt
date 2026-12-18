@@ -1,0 +1,12 @@
+ Now  Today  All                                               Sat 21 · streak 4
+
+╭ Daily review · past due ───────────────────────────────────────────── 2 of 3 ╮
+│ B Write the report                                                           │
+│ Due Wed 18 Nov · 3d past                                                     │
+│ No steps · estimate 1h                                                       │
+│                                                                              │
+│ Drop this task? It is completed with the note "Dropped in review". y drops   │
+│ it; any other key keeps it.                                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+─── footer
+Esc leave review · ? keys

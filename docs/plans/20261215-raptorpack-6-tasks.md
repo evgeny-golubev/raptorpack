@@ -178,9 +178,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 10
 
-- [ ] the daily review from `start_review` to `finish_review`, and confirming or rejecting an agent's report
-- [ ] write tests for each step, leaving in the middle, and a task that another device completed
-- [ ] run `make check` - must pass
+- [x] the daily review from `start_review` to `finish_review`, and confirming or rejecting an agent's report
+- [x] write tests for each step, leaving in the middle, and a task that another device completed
+- [x] run `make check` - must pass
 
 ### Task 12: Calling a plugin's action
 

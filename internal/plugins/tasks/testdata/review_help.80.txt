@@ -1,0 +1,33 @@
+ Now  Today  All                                               Sat 21 · streak 0
+
+╭ Keys ────────────────────────────────────────────────────────────── ? closes ╮
+│ This task                                                                    │
+│   x      mark the task done                                                  │
+│   t      plan it for today                                                   │
+│   d      give it a new date                                                  │
+│   e      estimate how long it takes                                          │
+│   E      edit its title, rating, estimate or date                            │
+│   D      delete it, after y to confirm                                       │
+│   A B C  rate it A, B or C                                                   │
+│   s      split it into steps                                                 │
+│   -      drop it: complete it with a note                                    │
+│                                                                              │
+│ Review                                                                       │
+│   ]      skip to the next task                                               │
+│   Esc    leave the review                                                    │
+│                                                                              │
+│ Views                                                                        │
+│   r      fetch the tasks now                                                 │
+│   ?      close this list                                                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ Daily review · past due ───────────────────────────────────────────── 1 of 3 ╮
+│ A Reply to the landlord                                                      │
+│ Due Thu 19 Nov · 2d past                                                     │
+│ 1 open step · estimate 10m                                                   │
+│                                                                              │
+│ t  do today                                                                  │
+│ d  new date                                                                  │
+│ x  done                                                                      │
+│ - drop · ] skip · ? more choices                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
