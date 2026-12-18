@@ -17,6 +17,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 // Else the tests would find the programs of this Mac, such as its agents.
@@ -156,6 +157,62 @@ func TestPluginRun(t *testing.T) {
 		t.Errorf("exit code %d of changes", code)
 	}
 	check(t, "stdout", out.String(), "")
+}
+
+// TestPluginRunArguments runs only the cases that end before a provider is
+// asked, so no Keychain or Reminders is reached.
+func TestPluginRunArguments(t *testing.T) {
+	testenv.Isolate(t)
+	for _, p := range plugin.BuiltIn("/bin/raptorpack") {
+		if builtInPrograms[p.Name] == nil {
+			t.Errorf("no program for the built-in plugin %s", p.Name)
+		}
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"changes", "x"}, "raptorpack plugin-run: changes takes no arguments\n"},
+		{[]string{"tasks", "nope"}, "raptorpack plugin-run: usage: raptorpack plugin-run tasks [login | import-client <file>]\n"},
+		{[]string{"tasks", "import-client"}, "usage: raptorpack plugin-run tasks"},
+		{[]string{"reminders", "x"}, "raptorpack plugin-run: reminders takes no arguments\n"},
+	} {
+		var out, failed strings.Builder
+		if code := Main(append([]string{"plugin-run"}, c.args...), strings.NewReader(""), &out, &failed); code != 1 {
+			t.Errorf("%q: exit code %d", c.args, code)
+		}
+		check(t, "stdout", out.String(), "")
+		check(t, "stderr", failed.String(), c.want)
+	}
+}
+
+// A call that the daemon may have taken before it went says so, so that an
+// agent doesn't add a task twice.
+func TestPluginCallWhenTheDaemonGoes(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	s := newTalkStub(t, nil)
+	for what, answer := range map[string]func(int, string) (any, *wire.Error, bool){
+		"lost the connection": func(int, string) (any, *wire.Error, bool) { return nil, nil, true },
+		"is stopping":         func(int, string) (any, *wire.Error, bool) { return nil, stubStopping, false },
+	} {
+		s.set(answer)
+		talkHere("", "plugin", "call", "tasks", "add", "title=A. Plan").want(t, what, 1, what, "The action may have been done all the same")
+		s.want(t, what, wire.MethodPluginCall)
+	}
+	talkHere("", "plugin", "call", "tasks").want(t, "no action", 2, "Usage: raptorpack plugin")
+}
+
+func TestPluginCallWithoutTheDaemon(t *testing.T) {
+	testenv.Isolate(t)
+	old := sidecarStart
+	t.Cleanup(func() { sidecarStart = old })
+	sidecarStart = func(context.Context, string) error { return wire.ErrNotRunning }
+	r := talkHere("", "plugin", "call", "tasks", "add", "title=A. Plan")
+	r.want(t, "no daemon", 1, "isn't running")
+	if strings.Contains(r.Stderr, "may have been done") {
+		t.Errorf("a call that reached no daemon: %q", r.Stderr)
+	}
 }
 
 func TestPluginList(t *testing.T) {

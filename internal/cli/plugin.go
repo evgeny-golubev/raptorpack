@@ -159,10 +159,11 @@ func runPluginCall(args []string, stdout, stderr io.Writer, usage func()) int {
 			return 0
 		}
 	}
+	err = readable(err)
 	if daemonAway(err) && !errors.Is(err, wire.ErrNotRunning) {
-		err = fmt.Errorf("%w. The action may have been done all the same", readable(err))
+		err = fmt.Errorf("%w. The action may have been done all the same", err)
 	}
-	return exitCode("plugin", readable(err), stderr)
+	return exitCode("plugin", err, stderr)
 }
 
 // pluginStore is where plugins are: in our own binary and in the config folder.
