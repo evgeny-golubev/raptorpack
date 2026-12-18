@@ -19,7 +19,7 @@ import (
 
 const (
 	claudeMarketplace       = "rex-extensions"
-	claudeMarketplaceSource = "evgeny-golubev/rex-extensions"
+	claudeMarketplaceSource = "evgeny-golubev/raptorpack"
 	claudePluginID          = "rex-flow@" + claudeMarketplace
 	// The version in plugins/rex-flow/.claude-plugin/plugin.json.
 	claudePluginVersion = "1.0.0"

@@ -8,7 +8,7 @@
     {
       "name": "rex-sidecar-task-list",
       "source": "./plugins/rex-sidecar-task-list",
-      "description": "Set up the rex-sidecar Google Tasks or Reminders tab step by step, and keep its task lists in step with the work done in a Claude Code session"
+      "description": "Set up the sidecar's Google Tasks or Reminders tab step by step, and keep its task lists in step with the work done in a Claude Code session"
     },
     {
       "name": "rex-flow",

@@ -2,7 +2,7 @@
   "name": "rex-flow",
   "version": "1.0.0",
   "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through Rex Hub",
-  "repository": "https://github.com/evgeny-golubev/rex-extensions",
+  "repository": "https://github.com/evgeny-golubev/raptorpack",
   "license": "MIT",
   "userConfig": {
     "reviewer": {

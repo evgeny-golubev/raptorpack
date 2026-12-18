@@ -234,10 +234,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 8
 
-- [ ] the entry for v2.0.0 in the file's own style, with what breaks and what to do, dated on the release day
-- [ ] the new repository address everywhere; the marketplace keeps its name `rex-extensions`, since installed plugins refer to it
-- [ ] check the marketplace file and all three `plugin.json` with `claude plugin validate`
-- [ ] run `make check` - must pass
+- [x] the entry for v2.0.0 in the file's own style, with what breaks and what to do, dated on the release day
+- [x] the new repository address everywhere; the marketplace keeps its name `rex-extensions`, since installed plugins refer to it
+- [x] check the marketplace file and all three `plugin.json` with `claude plugin validate`
+- [x] run `make check` - must pass
 
 ### Task 10: Verify acceptance criteria
 

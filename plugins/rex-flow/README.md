@@ -23,7 +23,7 @@ brainstorm", "execute the plan", "review pr 123" or "ask the council".
 **Try it:**
 
 ```sh
-claude plugin marketplace add evgeny-golubev/rex-extensions
+claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install rex-flow@rex-extensions
 ```
 
@@ -43,7 +43,7 @@ raptorpack.
 ## Install
 
 ```sh
-claude plugin marketplace add evgeny-golubev/rex-extensions
+claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install rex-flow@rex-extensions
 ```
 

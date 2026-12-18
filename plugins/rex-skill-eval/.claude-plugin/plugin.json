@@ -2,7 +2,7 @@
   "name": "rex-skill-eval",
   "version": "0.1.0",
   "description": "Names the installed skills that match your prompt in one short line, and stays silent when none match",
-  "repository": "https://github.com/evgeny-golubev/rex-extensions",
+  "repository": "https://github.com/evgeny-golubev/raptorpack",
   "license": "MIT",
   "userConfig": {
     "threshold": {

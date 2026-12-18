@@ -1,7 +1,7 @@
 {
   "name": "rex-sidecar-task-list",
   "version": "1.0.0",
-  "description": "Set up the rex-sidecar Google Tasks or Reminders tab step by step, and keep its task lists in step with the work done in a Claude Code session",
-  "repository": "https://github.com/evgeny-golubev/rex-extensions",
+  "description": "Set up the sidecar's Google Tasks or Reminders tab step by step, and keep its task lists in step with the work done in a Claude Code session",
+  "repository": "https://github.com/evgeny-golubev/raptorpack",
   "license": "MIT"
 }

@@ -3,6 +3,91 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.0.0 — unreleased
+
+rex-extensions is now raptorpack: one program in Go that replaces
+rex-sidecar, rex-flow and rex-hub, installed with Homebrew and set up with
+one command. It gives Claude Code, Codex, agy, Pi, OpenCode and Cursor the
+sidecar, a conversation between the agents of a tab, Hub and the Agent
+Dashboard. rex-resume and rex-crab-pond stay Lua extensions here and work as
+before. The repository is now `evgeny-golubev/raptorpack`; GitHub redirects
+the old address.
+
+### Before you update
+
+- **The Lua rex-sidecar, rex-flow and rex-hub are gone from `main`.** After
+  `git pull` in `~/.config/rex/extensions`, each is a stub that logs one line
+  and adds one palette action, "rex-extensions moved to raptorpack: how to
+  install" (`rex_extensions_moved`). The rest of your config still loads.
+- **Install raptorpack and bring your 1.x state:**
+  `brew install evgeny-golubev/tap/raptorpack`, then
+  `raptorpack setup --import`. It copies the sidecar settings, the Tasks and
+  Reminders state and the agents' chats. Its item `switch-from-1x` comments
+  out the three 1.x lines in `init.lua`; `raptorpack uninstall` puts them
+  back. Then run `rex config reload` and restart the agents that run, so
+  they get their hooks. The 1.x watchers run until Rex Server restarts; the
+  README has the command that stops them now.
+- **The 1.x action names keep working** once no 1.x line is active: `hub_*`,
+  `tasks_*` and `rex_sidecar_*`, with their keys. The `chat_*` actions are
+  gone; agents talk with `raptorpack ask`, `answer` and `say`.
+- **The rex-flow and rex-sidecar-task-list plugins need raptorpack** from
+  1.0.0 on. Without it, external reviews run in the agent's CLI, Claude
+  answers a council alone, and the task skills have nothing to call.
+- **The Claude Code marketplace keeps its name `rex-extensions`,** so
+  installed plugins update as before with
+  `claude plugin marketplace update rex-extensions`.
+- **To stay on 1.x,** run `raptorpack uninstall` if you ran setup, then put
+  the checkout and the Claude Code marketplace on branch `v1`, which keeps
+  v1.10.0. The steps are in
+  [Coming from rex-extensions 1.x](README.md#coming-from-rex-extensions-1x).
+- **Requirements:** macOS, Rex 1.0.2 or later, and Claude Code 2.1.69 or
+  later for its hooks.
+
+### raptorpack
+
+- **Setup:** `raptorpack setup` lists what it can install, such as the Rex
+  plugin and each agent's hooks, status line and skills, and shows every file
+  it would change first. `doctor` says what's broken and how to fix it,
+  `update` upgrades through Homebrew or a checked download, and `uninstall`
+  puts your files back.
+- **The sidecar** for every agent: Session with MEMBERS, CHAT, GATE, PLAN,
+  AGENTS, OPEN and the last turn. `,` opens the settings.
+- **Sidecar plugins in any language:** a folder with a `plugin.toml` and a
+  program that reads and writes JSON lines; raptorpack draws the tab.
+  Changes, Tasks and Reminders are built in, and off until you turn them on.
+- **Talking:** the agents of a tab ask each other with `raptorpack ask`, and
+  a question is tracked until it's answered. It reaches the agent through its
+  hooks, or as one typed line when it's idle. An agent can hold a question
+  for you in OPEN.
+- **Hub:** `raptorpack hub run` runs another agent in a minimized float, as a
+  oneshot, an interactive run or a partner that comes back after a Rex
+  restart.
+- **Agent Dashboard:** every agent in Rex, grouped by tab, the ones that need
+  you first, as a float or in a tab of its own.
+- **Tasks and Reminders:** Google Tasks and Apple Reminders as sidecar tabs,
+  with ratings, estimates, the daily review and agents' reports to confirm.
+  A Google client and sign-in from 1.x still work.
+
+### rex-resume
+
+- Leaves the Agent Dashboard out of what it brings back after a restart, like
+  the sidecar and Hub floats.
+
+### rex-flow plugin 1.0.0
+
+- External reviews run through `raptorpack hub`. A council is one thread of
+  the tab's conversation, which you follow in CHAT or the Dashboard, and its
+  agents run only in Hub.
+- `exec` reviews from the plan's `**Base commit:**` when it has one.
+- The rex-hub and rex-chat skills teach raptorpack's commands, and
+  `raptorpack setup` copies them to Codex, agy, Pi, OpenCode and Cursor.
+
+### rex-sidecar-task-list plugin 1.0.0
+
+- The skills call `raptorpack plugin call tasks` or `reminders`, and setup
+  turns the tab on with `raptorpack setup --only plugin-tasks` or
+  `plugin-reminders`.
+
 ## v1.10.0 — 2026-12-15
 
 ### rex-flow

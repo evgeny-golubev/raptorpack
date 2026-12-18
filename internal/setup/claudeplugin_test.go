@@ -72,9 +72,9 @@ func TestClaudePluginMissing(t *testing.T) {
 	}
 
 	out, err = h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWant(t, out, err, "== Claude Code plugin\nRun claude plugin marketplace add evgeny-golubev/rex-extensions\n"+
+	runWant(t, out, err, "== Claude Code plugin\nRun claude plugin marketplace add evgeny-golubev/raptorpack\n"+
 		"Run claude plugin install rex-flow@rex-extensions\n", "Installed: Claude Code plugin.", "/reload-plugins")
-	h.wantClaudeLog("plugin marketplace add evgeny-golubev/rex-extensions", "plugin install rex-flow@rex-extensions")
+	h.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack", "plugin install rex-flow@rex-extensions")
 	h.hookState("claude-plugin", hookBinary, Current, "")
 
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
@@ -169,7 +169,7 @@ func TestClaudePluginFailedCommand(t *testing.T) {
 	if !strings.Contains(out, "Not done: Claude Code plugin.") {
 		t.Errorf("it printed:\n%s", out)
 	}
-	h.wantClaudeLog("plugin marketplace add evgeny-golubev/rex-extensions", "plugin install rex-flow@rex-extensions")
+	h.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack", "plugin install rex-flow@rex-extensions")
 	h.hookState("claude-plugin", hookBinary, Absent, "")
 	if _, err := os.Stat(h.Installed()); !os.IsNotExist(err) {
 		t.Errorf("installed.json lists it: %v", err)
