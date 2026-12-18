@@ -496,6 +496,57 @@ func TestSyncSignIn(t *testing.T) {
 	})
 }
 
+// A hidden tab fetches once for a report of a task that its last fetch lacks,
+// such as one an agent added, so its badge counts it, and never again for the
+// same changed_at, also when the task is gone or the fetch fails.
+func TestSyncHiddenReport(t *testing.T) {
+	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
+		s.SetVisible(false)
+		report := func(id string) {
+			t.Helper()
+			if _, err := changeState(path, func(st *savedState) {
+				st.Proposals[id] = "done"
+				st.ChangedAt++
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		f.edit(func(lists []list) {
+			lists[0].Tasks = append(lists[0].Tasks, task{ID: "t3", Title: "Plan", Status: statusOpen})
+		})
+		report("t3")
+		time.Sleep(pollEvery)
+		synctest.Wait()
+		expectCalls(t, f, "tasks")
+		expectShown(t, s, "l1: t1 Write, t2 Read, t3 Plan; l2: ")
+		time.Sleep(3 * fetchEvery)
+		synctest.Wait()
+		expectCalls(t, f)
+
+		f.fail("tasks", errors.New("offline"))
+		report("gone")
+		time.Sleep(pollEvery)
+		synctest.Wait()
+		expectCalls(t, f, "tasks")
+		time.Sleep(3 * fetchEvery)
+		synctest.Wait()
+		expectCalls(t, f)
+
+		f.fail("tasks", nil)
+		report("gone")
+		time.Sleep(pollEvery)
+		synctest.Wait()
+		expectCalls(t, f, "tasks")
+		if _, ok := s.View().Saved.Proposals["gone"]; ok {
+			t.Error("the report of a task that is gone stays")
+		}
+		time.Sleep(3 * fetchEvery)
+		synctest.Wait()
+		expectCalls(t, f)
+	})
+}
+
 func TestSyncPolling(t *testing.T) {
 	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
 		time.Sleep(fetchEvery - time.Second)

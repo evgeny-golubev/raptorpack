@@ -73,7 +73,8 @@ type syncView struct {
 
 // syncer keeps a provider's lists for one tab. It fetches them every
 // fetchEvery while shown, at once when the state file's changed_at changes,
-// and after its own changes, which it shows at once and sends in order. One
+// and after its own changes, which it shows at once and sends in order. While
+// hidden, it fetches only after its changes and for an agent's report. One
 // goroutine does all provider calls but Login, so a fetch never overlaps a
 // change. Its methods are safe from any goroutine.
 type syncer struct {
@@ -94,6 +95,7 @@ type syncer struct {
 	notice    string
 	saved     savedState
 	seen      int64 // the changed_at last seen or written
+	asked     int64 // the changed_at of the last fetch for a report while hidden
 	fetchedAt time.Time
 	wantFetch bool
 	visible   bool
@@ -109,7 +111,7 @@ func newSyncer(p Provider, statePath string) *syncer {
 		wake: make(chan struct{}, 1), changed: make(chan struct{}, 1),
 		ids: map[string]string{}, saved: readState(statePath),
 	}
-	s.seen = s.saved.ChangedAt
+	s.seen, s.asked = s.saved.ChangedAt, s.saved.ChangedAt
 	s.done.Go(s.run)
 	return s
 }
@@ -259,7 +261,9 @@ func (s *syncer) run() {
 
 // poll reads the state file, also while hidden for an agent's report on the
 // badge. While shown, it asks for a fetch when another process changed tasks or
-// fetchEvery passed.
+// fetchEvery passed. While hidden, it asks for one only for a report of a task
+// that the last fetch lacks, such as one an agent just added, and once for each
+// changed_at, so a report of a task that is gone doesn't fetch every time.
 func (s *syncer) poll() {
 	st := readState(s.statePath)
 	s.mu.Lock()
@@ -268,11 +272,30 @@ func (s *syncer) poll() {
 	// seen stays while hidden, so a change read then fetches once shown.
 	if s.visible && (st.ChangedAt != s.seen || time.Since(s.fetchedAt) >= fetchEvery) {
 		s.seen, s.wantFetch = st.ChangedAt, true
+	} else if !s.visible && st.ChangedAt != s.asked && s.lacksReported(st) {
+		s.asked, s.wantFetch = st.ChangedAt, true
 	}
 	s.mu.Unlock()
 	if news {
 		s.signal()
 	}
+}
+
+// lacksReported tells whether st has a report of a task that isn't open in the
+// last fetch.
+func (s *syncer) lacksReported(st savedState) bool {
+	open := map[string]bool{}
+	for _, l := range s.base {
+		for _, t := range l.Tasks {
+			open[t.ID] = t.Status != statusCompleted
+		}
+	}
+	for id := range st.Proposals {
+		if !open[id] {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *syncer) takeFetch() bool {
