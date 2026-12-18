@@ -16,13 +16,18 @@ local function log_error(message, err)
 	end
 end
 
---- The tab the action runs in: the focused pane's, or the active one.
-local function current_tab(ctx)
+--- The action's session as Rex has it now.
+local function session_view(ctx)
 	local answer, err = rex.session.view({ session_id = ctx.session_id })
 	if not answer then
 		error("raptorpack: " .. tostring(err), 0)
 	end
-	local view = answer.view or answer
+	return answer.view or answer
+end
+
+--- The tab the action runs in: the focused pane's, or the active one.
+local function current_tab(ctx)
+	local view = session_view(ctx)
 	local active
 	for _, window in ipairs(view.windows or {}) do
 		for _, layer in ipairs(window.layers or {}) do
@@ -198,11 +203,7 @@ local function pane_in_tab(ctx, tab)
 	if not tab and ctx.block_id then
 		return ctx.block_id
 	end
-	local answer, err = rex.session.view({ session_id = ctx.session_id })
-	if not answer then
-		error("raptorpack: " .. tostring(err), 0)
-	end
-	local view = answer.view or answer
+	local view = session_view(ctx)
 	tab = tab or view.active_window_id
 	for _, window in ipairs(view.windows or {}) do
 		for _, layer in ipairs(window.window_id == tab and window.layers or {}) do
