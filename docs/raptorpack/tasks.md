@@ -139,7 +139,8 @@ counts for the streak, which is the number of days in a row with a review.
   file every 5 seconds, also while hidden, so its badge shows an agent's report. A
   change from an agent, or from a tab in another sidecar, makes a shown tab fetch
   at once. A hidden tab that was shown before fetches once for a report of a task
-  that it hasn't fetched yet, such as one the agent just added.
+  that it hasn't fetched yet, such as one the agent just added. When that fetch
+  fails, it tries again every 60 seconds until one works.
 - Each tab keeps its review streak, hidden Attention items, due-date move counts,
   waiting reports, and for Reminders the lists shown and the default list, in a
   state file in the plugin's data folder:

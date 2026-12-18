@@ -498,7 +498,8 @@ func TestSyncSignIn(t *testing.T) {
 
 // A hidden tab fetches once for a report of a task that its last fetch lacks,
 // such as one an agent added, so its badge counts it, and never again for the
-// same changed_at, also when the task is gone or the fetch fails.
+// same changed_at once a fetch worked, also when the task is gone. A failed fetch
+// is tried again once a minute.
 func TestSyncHiddenReport(t *testing.T) {
 	syncTest(t, func(t *testing.T, f *fakeProvider, s *syncer, path string) {
 		s.SetVisible(false)
@@ -525,15 +526,29 @@ func TestSyncHiddenReport(t *testing.T) {
 		expectCalls(t, f)
 
 		f.fail("tasks", errors.New("offline"))
-		report("gone")
+		f.edit(func(lists []list) {
+			lists[0].Tasks = append(lists[0].Tasks, task{ID: "t4", Title: "Call", Status: statusOpen})
+		})
+		report("t4")
 		time.Sleep(pollEvery)
 		synctest.Wait()
 		expectCalls(t, f, "tasks")
+		time.Sleep(fetchEvery - pollEvery)
+		synctest.Wait()
+		expectCalls(t, f)
+		time.Sleep(pollEvery)
+		synctest.Wait()
+		expectCalls(t, f, "tasks")
+
+		f.fail("tasks", nil)
+		time.Sleep(fetchEvery)
+		synctest.Wait()
+		expectCalls(t, f, "tasks")
+		expectShown(t, s, "l1: t1 Write, t2 Read, t3 Plan, t4 Call; l2: ")
 		time.Sleep(3 * fetchEvery)
 		synctest.Wait()
 		expectCalls(t, f)
 
-		f.fail("tasks", nil)
 		report("gone")
 		time.Sleep(pollEvery)
 		synctest.Wait()
