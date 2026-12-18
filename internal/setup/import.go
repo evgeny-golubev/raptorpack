@@ -312,7 +312,12 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 		}
 	}
 	changesDir := p.PluginData("changes")
-	if what := mergeChanges(changes.ReadSaved(changesDir), tree, folds); what != "" {
+	saved, err := changes.ReadSaved(changesDir)
+	switch what := mergeChanges(saved, tree, folds); {
+	case what == "":
+	case err != nil:
+		v1.skip("%s, since %v", what, err)
+	default:
 		v1.parts = append(v1.parts, importPart{
 			what: fmt.Sprintf("%s, to %s", what, changes.SettingsFile(changesDir)),
 			copy: func(*importRun) error { return copyChanges(changesDir, tree, folds) },

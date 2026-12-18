@@ -1359,7 +1359,9 @@ nothing. The import comes before the items are installed.
   keeps them, and the folds of a repository that is gone are dropped, as the plugin
   does. The same write sets an `imported` mark there, so these settings are
   imported once, and what the user changes later stays. `leaf_ask = false` becomes
-  `leaf_never` in `ui.json`.
+  `leaf_never` in `ui.json`. When Changes' `settings.json` or `ui.json` can't be
+  read, its part is named and left out, and the file stays as it is; the plugin
+  doesn't replace such a `settings.json` either.
 - The task states go to the plugins' data folders, only when the plugin has no state
   file yet. An old `tasks_state.json` with `provider = "apple"` belongs to Reminders,
   as in 1.x. A number such as `4.0` is written as `4`.

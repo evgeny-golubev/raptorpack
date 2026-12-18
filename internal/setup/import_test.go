@@ -472,6 +472,29 @@ func TestImportUnreadableUI(t *testing.T) {
 	editWant(t, h.UI(), ui, 0o644)
 }
 
+// Changes' settings that can't be read leave their part out, and aren't replaced.
+func TestImportUnreadableChanges(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tree": true, "leaf_ask": false}`)
+	path := changes.SettingsFile(h.PluginData("changes"))
+	const saved = `{"tree": false, "folded": {"/x": {"src": true}}}`
+	h.put(path, saved)
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Left out:\n  - the tree view, since open "+path+": permission denied\n",
+		"Copied from 1.x:\n  - the tabs Changes, to ", "\n  - never offering to install leaf, to ")
+	if info, err := os.Lstat(path); err != nil || info.Mode().Perm() != 0 {
+		t.Fatalf("settings.json was replaced: %v, %v", info, err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	editWant(t, path, saved, 0o644)
+}
+
 // What the user changes after an import stays.
 func TestImportOnce(t *testing.T) {
 	h := newV1Home(t)

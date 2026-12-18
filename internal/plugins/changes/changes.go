@@ -119,7 +119,7 @@ func (t *tab) take(m plugin.Message) {
 	switch m := m.(type) {
 	case plugin.Init:
 		t.dataDir, t.cols = m.DataDir, m.Cols
-		t.saved = ReadSaved(t.dataDir)
+		t.saved, _ = ReadSaved(t.dataDir)
 	case plugin.Context:
 		t.follow(m)
 	case plugin.Resize:
@@ -192,7 +192,8 @@ func (t *tab) refresh() {
 		return
 	}
 	// Other sidecars fold too.
-	t.saved.Folded = ReadSaved(t.dataDir).Folded
+	saved, _ := ReadSaved(t.dataDir)
+	t.saved.Folded = saved.Folded
 	j := job{
 		context: t.context, status: t.status, scope: t.want, visible: t.visible,
 		prs: maps.Clone(t.prs),
@@ -473,14 +474,18 @@ func (s *Saved) fold(repository, folder string, folded bool) {
 // SettingsFile is where Saved is.
 func SettingsFile(dataDir string) string { return filepath.Join(dataDir, "settings.json") }
 
-// ReadSaved starts anew when the file is missing or broken.
-func ReadSaved(dataDir string) Saved {
+// ReadSaved starts anew when the file is missing or broken. One that can't be
+// read is an error too, so that it isn't replaced.
+func ReadSaved(dataDir string) (Saved, error) {
 	var s Saved
 	data, err := os.ReadFile(SettingsFile(dataDir))
-	if err != nil || json.Unmarshal(data, &s) != nil {
-		return Saved{}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Saved{}, err
 	}
-	return s
+	if err != nil || json.Unmarshal(data, &s) != nil {
+		return Saved{}, nil
+	}
+	return s, nil
 }
 
 // ChangeSaved changes the file under the lock that every sidecar takes. It drops
@@ -491,7 +496,10 @@ func ChangeSaved(dataDir string, change func(*Saved)) error {
 		return err
 	}
 	defer unlock()
-	s := ReadSaved(dataDir)
+	s, err := ReadSaved(dataDir)
+	if err != nil {
+		return err
+	}
 	change(&s)
 	for repository, folders := range s.Folded {
 		if _, err := os.Stat(repository); len(folders) == 0 || errors.Is(err, fs.ErrNotExist) {
