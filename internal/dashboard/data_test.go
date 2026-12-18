@@ -85,6 +85,11 @@ func TestRecords(t *testing.T) {
 	}, nil)
 	equal(t, "a blocked child raises the agent", raised.State+" "+raised.Msg, "blocked Allow?")
 	equal(t, "with the time of its report", raised.Updated, 1796061900)
+	same := NewAgent(where, []Record{
+		record("a", "blocked", "question", "Which?", "2026-11-30T18:05:00Z"),
+		record("", "blocked", "question", "Which?", "2026-11-30T18:00:00Z"),
+	}, nil)
+	equal(t, "the time of the root's report, which wins over a child's that says the same", same.Updated, 1796061600)
 	failed := NewAgent(where, []Record{record("", "working", "", "Root", ""), record("b", "error", "", "Lint failed", "")}, nil)
 	equal(t, "and so does one in error", failed.State, "error")
 	asks := NewAgent(where, nil, &agent.Session{State: agent.Blocked})

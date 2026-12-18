@@ -108,10 +108,15 @@ func NewAgent(p wire.AgentPane, records []Record, s *agent.Session) Agent {
 		Agent: agent.Kind(p.Agent), Hub: agent.IsHub(p.Label), Folder: p.Folder,
 		State: status.State, Kind: status.Kind, Msg: Clip(status.Msg),
 	}
-	for _, r := range records {
-		if status.State != rex.PaneUnknown && rex.PaneState([]rex.StatusRecord{r.StatusRecord}) == status {
-			a.Updated = epoch(r.UpdatedAt)
-			break
+	if status.State != rex.PaneUnknown {
+		// The record that is the state: a root one wins over a child's that says the same.
+		chosen := func(r Record) bool { return rex.PaneState([]rex.StatusRecord{r.StatusRecord}) == status }
+		i := slices.IndexFunc(records, func(r Record) bool { return r.ID == "" && chosen(r) })
+		if i < 0 {
+			i = slices.IndexFunc(records, chosen)
+		}
+		if i >= 0 {
+			a.Updated = epoch(records[i].UpdatedAt)
 		}
 	}
 	if s != nil {
