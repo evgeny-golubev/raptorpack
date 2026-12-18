@@ -409,7 +409,8 @@ func (d dialog) choose(items []Item, only []string) ([]Item, error) {
 		if !available && (d.yes || d.dryRun) {
 			d.say("%s: %s\n", it.Title, label)
 		}
-		on := available && (only != nil || it.plugin == "" || it.installed())
+		// A plugin is off until the user chooses it.
+		on := available && (only != nil || it.plugin == "" && it.claude == nil || it.installed())
 		choices = append(choices, choice{item: it, label: label, available: available, on: on})
 	}
 	if only == nil && !d.yes && !d.dryRun {
@@ -531,6 +532,10 @@ func (d dialog) show(it Item, p Plan) {
 			verb = "Create"
 		}
 		d.say("%s %s\n+ plugins: %q\n", verb, it.settings, it.plugin)
+		return
+	}
+	if it.claude != nil {
+		d.say("%s\n", strings.Join(it.claudeShow(), "\n"))
 		return
 	}
 	changed := false

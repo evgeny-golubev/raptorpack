@@ -32,6 +32,8 @@ const (
 	idOpenCodeSkills = "skills-opencode"
 	idCursorSkills   = "skills-cursor"
 
+	idClaudePlugin = "claude-plugin"
+
 	idChangesPlugin = "plugin-changes"
 )
 
@@ -56,7 +58,7 @@ func Items(env Env) ([]Item, error) {
 		claudeStatusline(env), agyStatusline(env),
 		piStatus(env),
 		codexSkills(env), agySkills(env), piSkills(env), openCodeSkills(env), cursorSkills(env),
-		changesPlugin(env),
+		changesPlugin(env), claudePluginItem(env),
 	})
 	if err != nil {
 		return nil, err

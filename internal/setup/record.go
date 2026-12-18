@@ -27,6 +27,8 @@ type record struct {
 	Files   map[string]fileRecord
 	Links   map[string]link // replaced by real files, by path
 	Folders []string        // created by us
+	// The items that a program installed, by ID.
+	Programs []string `json:",omitempty"`
 }
 
 type fileRecord struct {
@@ -111,7 +113,7 @@ func (r *record) knownPath(id, path string) string {
 }
 
 func (r *record) save() error {
-	if len(r.Files)+len(r.Links)+len(r.Folders) == 0 {
+	if len(r.Files)+len(r.Links)+len(r.Folders)+len(r.Programs) == 0 {
 		if err := fileRemove(r.path); !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

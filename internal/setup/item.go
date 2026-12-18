@@ -45,6 +45,9 @@ type Item struct {
 	plugin   string
 	settings string // the file that the plugin is turned on in
 
+	// An item that a program installs has no changes either.
+	claude *claudePlugin
+
 	home   string
 	record *record
 }
@@ -89,6 +92,9 @@ type step struct {
 func (it Item) State() (State, string) {
 	if it.plugin != "" {
 		return it.pluginState()
+	}
+	if it.claude != nil {
+		return it.claudeState()
 	}
 	if len(it.changes) == 0 && it.unavailable != nil {
 		return Unavailable, it.unavailable()
@@ -146,6 +152,9 @@ func (it Item) Plan() (Plan, error) {
 	if it.plugin != "" {
 		return nil, it.settingsWritable()
 	}
+	if it.claude != nil {
+		return nil, nil
+	}
 	var p Plan
 	for _, c := range it.targets() {
 		s, err := it.planStep(c)
@@ -162,6 +171,9 @@ func (it Item) Plan() (Plan, error) {
 func (it Item) Apply(p Plan) error {
 	if it.plugin != "" {
 		return it.pluginTurnOn()
+	}
+	if it.claude != nil {
+		return it.claudeApply()
 	}
 	if err := p.check(); err != nil {
 		return err
@@ -245,6 +257,9 @@ func (it Item) targets() []change {
 }
 
 func (it Item) recorded() bool {
+	if slices.Contains(it.record.Programs, it.ID) {
+		return true
+	}
 	for _, rec := range it.record.Files {
 		if _, ok := rec.Items[it.ID]; ok {
 			return true
@@ -265,6 +280,11 @@ func (it Item) installed() bool {
 // asRemoval returns the item with a plan that takes it out.
 func (it Item) asRemoval() Item {
 	it.changes, it.unavailable = nil, nil
+	if it.claude != nil {
+		c := *it.claude
+		c.removing = true
+		it.claude = &c
+	}
 	return it
 }
 

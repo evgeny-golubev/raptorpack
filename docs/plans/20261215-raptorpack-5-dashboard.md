@@ -246,10 +246,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 11, Task 12
 
-- [ ] plugin version 1.0.0; every `rex do hub_*` and chat path in its skills uses the new commands; `/rex-flow:exec` takes a "Base commit" line in a plan as its review base
-- [ ] item `claude-plugin`: shows and runs `claude plugin marketplace add evgeny-golubev/rex-extensions` and `claude plugin install rex-flow@rex-extensions`, updates an older version, and removes it again; `unavailable` without Claude Code
-- [ ] write tests with a stub `claude`: installed, missing, an older version, and a failed command
-- [ ] run `make check` - must pass
+- [x] plugin version 1.0.0; every `rex do hub_*` and chat path in its skills uses the new commands; `/rex-flow:exec` takes a "Base commit" line in a plan as its review base
+- [x] item `claude-plugin`: shows and runs `claude plugin marketplace add evgeny-golubev/rex-extensions` and `claude plugin install rex-flow@rex-extensions`, updates an older version, and removes it again; `unavailable` without Claude Code
+- [x] write tests with a stub `claude`: installed, missing, an older version, and a failed command
+- [x] run `make check` - must pass
 
 ### Task 14: Verify acceptance criteria
 
