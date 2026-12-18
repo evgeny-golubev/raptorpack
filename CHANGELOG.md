@@ -3,7 +3,10 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
-## v2.0.0 — unreleased
+## v2.0.0-beta.1 — 2026-12-18
+
+A beta of 2.0: install it with `brew install evgeny-golubev/tap/raptorpack`.
+1.x on `main` is unchanged until 2.0.0.
 
 rex-extensions is now raptorpack: one program in Go that replaces
 rex-sidecar, rex-flow and rex-hub, installed with Homebrew and set up with

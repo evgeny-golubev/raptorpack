@@ -292,6 +292,18 @@ publishes needs the maintainer's OK.
     1.x" says, brings the old extensions again.
 11. Announce it.
 
+### Beta releases
+
+The branch `v2` holds 2.0 until 2.0.0, while `main` stays 1.x. A beta is the tag
+`vX.Y.Z-beta.N` on `v2`, pushed with `git push origin raptorpack:v2 vX.Y.Z-beta.N`
+once the repository is renamed and the tap exists (steps 4 and 5).
+`goreleaser release --clean` on it makes a GitHub pre-release, so GitHub's latest release stays the
+last stable one, and writes the cask to the tap all the same, since a beta updates
+only through Homebrew. Check it as in step 8, where `raptorpack update --check`
+says it's a beta. Its `CHANGELOG.md` heading is `## vX.Y.Z-beta.N — <date>`; for
+2.0.0, step 2 changes that heading to `## v2.0.0 — <date>`. The stable steps above
+stay as written.
+
 ## Live checks
 
 Tests can't show whether Rex and the agents do what we expect. These checks do.

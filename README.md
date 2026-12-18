@@ -43,6 +43,11 @@ raptorpack was rex-extensions until 2.0.0. Coming from 1.x? See
 
 ## Install
 
+**2.0 is in beta,** from the branch `v2`. `main` and its 1.x install steps stay
+as they are until 2.0.0. During the beta, leave out the setup item
+`claude-plugin`: it works only after 2.0.0, since the marketplace on `main`
+still has rex-flow 0.2.1. A beta updates only through Homebrew.
+
 ```sh
 brew install evgeny-golubev/tap/raptorpack
 raptorpack setup
@@ -149,7 +154,9 @@ watchers keep running until Rex Server restarts. To stop only those two now:
 pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$'
 ```
 
-**After a `git pull` on `main`.** The checkout in `~/.config/rex/extensions`
+**During the beta,** `main` is still 1.x, so a `git pull` brings no stubs.
+
+**After a `git pull` on `main`, from 2.0.0 on.** The checkout in `~/.config/rex/extensions`
 then holds raptorpack's repository. The three old extensions are stubs there:
 each logs one line, and they add one palette action, "rex-extensions moved to
 raptorpack: how to install" (`rex_extensions_moved`), with these steps. Rex's
@@ -380,7 +387,8 @@ installed, asks about files you edited, and replaces the daemon. Hub agents
 keep running. On the latest version it only does that refresh, which finishes an
 update that stopped midway, or a `brew upgrade` you ran yourself.
 `raptorpack update --check` only says what's new. Open sidecars then name both
-versions: close them and open them again.
+versions: close them and open them again. A beta, such as `2.0.0-beta.1`,
+updates only under Homebrew, and without a newer version it refreshes nothing.
 
 The Lua extensions update with the checkout:
 
