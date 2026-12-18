@@ -124,11 +124,11 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 3, Task 4
 
-- [ ] fetch every 60 s while shown; a change shows at once, dimmed, and is sent in order in the background
-- [ ] a failed change is undone in the view with its reason; a task added offline gets its real ID afterwards (`rekey`)
-- [ ] the state file is read every 5 s while shown, and a newer `changed_at` fetches at once, so an agent's report and another sidecar's change show quickly
-- [ ] write tests with a fake provider: order, failure, a fetch during a change, a new ID, sign-in needed, and a report written by another process
-- [ ] run `make check` - must pass
+- [x] fetch every 60 s while shown; a change shows at once, dimmed, and is sent in order in the background
+- [x] a failed change is undone in the view with its reason; a task added offline gets its real ID afterwards (`rekey`)
+- [x] the state file is read every 5 s while shown, and a newer `changed_at` fetches at once, so an agent's report and another sidecar's change show quickly
+- [x] write tests with a fake provider: order, failure, a fetch during a change, a new ID, sign-in needed, and a report written by another process
+- [x] run `make check` - must pass
 
 ### Task 8: Task rows
 
