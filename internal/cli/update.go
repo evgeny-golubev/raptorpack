@@ -23,6 +23,10 @@ func runUpdate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if code, done := parseInstall(flags, args, stdin, stderr, &o.Yes, &o.Check); done {
 		return code
 	}
+	if *refresh && o.Check {
+		flags.Usage()
+		return 2
+	}
 	env, err := setupEnv()
 	if err != nil {
 		return exitCode("update", err, stderr)

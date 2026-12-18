@@ -1417,7 +1417,7 @@ watcher that still runs opens it for each new tab with an agent.
 `raptorpack_<version>_darwin_<arch>.tar.gz`, with its version. A build whose version
 isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
 `2.0.1-SNAPSHOT-<commit>` or `2.1.0-rc1`, is refused with an error, also with
-`--check`. `--check` only says what's new.
+`--check`. `--check` only says what's new, and with `--refresh` it is a usage error.
 
 - Without `--check` it takes setup's lock before it looks for the release, so a
   second `update` or `setup` at the same time fails, and two updates can't install

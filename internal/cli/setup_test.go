@@ -45,6 +45,7 @@ func TestSetupAndUninstall(t *testing.T) {
 	run(0, "The installed items need no change.\n", "", "update", "--refresh", "--yes")
 	run(2, "", "raptorpack update: it can't ask here: run it in a terminal, or use --yes to go on without questions\n", "update")
 	run(2, "", "Usage: raptorpack update", "update", "--yes", "more")
+	run(2, "", "Usage: raptorpack update", "update", "--check", "--refresh")
 	run(0, "Installed: Rex plugin.", "", "setup", "--yes")
 	exists(true)
 	run(0, "Removed: Rex plugin.", "", "uninstall", "--yes")
