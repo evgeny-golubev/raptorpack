@@ -186,6 +186,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	if err != nil {
 		return err
 	}
+	jobs, left = d.keepSwitch(recorded, jobs, left)
 	left = append(left, unlisted...)
 	stillInstalled := fmt.Errorf("still installed: %s. The settings and the state are kept too", strings.Join(left, ", "))
 	links := 0
@@ -260,6 +261,19 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		return fmt.Errorf("the settings and the state are kept, since another version's items are still in %s", record.path)
 	}
 	return d.purge(p)
+}
+
+// keepSwitch leaves the switch when the Rex plugin stays, since 1.x would define
+// the actions that the plugin may define too.
+func (d dialog) keepSwitch(recorded []Item, jobs []job, left []string) ([]job, []string) {
+	rexStays := slices.ContainsFunc(recorded, func(it Item) bool { return it.ID == idRexPlugin && slices.Contains(left, it.Title) })
+	i := slices.IndexFunc(jobs, func(j job) bool { return j.item.ID == idSwitch })
+	if !rexStays || i < 0 {
+		return jobs, left
+	}
+	title := jobs[i].item.Title
+	d.say("\n%s stays too, since the Rex plugin stays.\n", title)
+	return slices.Delete(jobs, i, i+1), append(left, title)
 }
 
 // findInstalled returns what can be removed, and the titles of the items that

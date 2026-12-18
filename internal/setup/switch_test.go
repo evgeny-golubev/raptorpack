@@ -202,6 +202,25 @@ func TestSwitchUninstallLeavesEditedLines(t *testing.T) {
 	h.switchState(Absent, "")
 }
 
+// The 1.x lines stay commented out while the Rex plugin stays.
+func TestSwitchStaysWithTheRexPlugin(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	h.edit(h.init, "v1_actions = true", "v1_actions = true, mine = 1")
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWantErr(t, err, "still installed: Rex plugin, Switch from 1.x.")
+	runWant(t, out, nil, "Switch from 1.x stays too, since the Rex plugin stays.")
+	h.switchState(Current, "")
+
+	h.edit(h.init, ", mine = 1", "")
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
+	editWant(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+}
+
 // Uninstall puts back only the lines that the switch commented out.
 func TestSwitchUninstallLeavesALineEditedToAnother(t *testing.T) {
 	h := newItemHome(t)
