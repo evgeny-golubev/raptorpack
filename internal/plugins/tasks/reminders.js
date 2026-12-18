@@ -78,12 +78,16 @@ function components(date) {
   return c;
 }
 
+/** The reminders that match, or an error when EventKit doesn't answer, as an
+ * empty answer would make the tabs forget reports and moves. */
 function fetch(predicate) {
-  let items = null;
+  let items = null, answered = false;
   store.fetchRemindersMatchingPredicateCompletion(predicate, function (found) {
     items = found;
+    answered = true;
   });
-  wait(function () { return items !== null; }, 20);
+  wait(function () { return answered; }, 20);
+  if (!answered) throw new Error("Reminders didn't answer within 20 seconds");
   const out = [];
   for (let i = 0; items && i < items.count; i++) out.push(items.objectAtIndex(i));
   return out;
