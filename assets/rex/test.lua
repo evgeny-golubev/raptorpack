@@ -621,17 +621,22 @@ local ok, err = pcall(function()
 		end
 		return says({ reported = args.id, title = "Shop" })
 	end
-	local task_actions_from = #runs
+	local task_actions_from, limits = #runs, ""
 	--- The commands since the last call of this, without the binary.
 	local function task_commands()
-		local out = {}
+		local out, seconds = {}, {}
 		for i = task_actions_from + 1, #runs do
 			out[#out + 1] = table.concat(runs[i].argv, " ", 2)
+			seconds[#seconds + 1] = tostring(runs[i].options.timeout)
 			equal(runs[i].argv[1], bin, "the binary's path as it is")
 			equal(runs[i].options.timeout < 30, true, "Rex ends an action after 30 seconds")
 		end
-		task_actions_from = #runs
+		task_actions_from, limits = #runs, table.concat(seconds, " ")
 		return table.concat(out, " | ")
+	end
+	--- The time limits of those commands.
+	local function task_limits()
+		return limits
 	end
 	local tasks_list, tasks_add, tasks_report_done = defined.tasks_list, defined.tasks_add, defined.tasks_report_done
 	local list_on = "plugin list --json"
@@ -640,6 +645,7 @@ local ok, err = pcall(function()
 	plugins_on = { tasks = true, reminders = true }
 	local shown_lists = tasks_list.run(from, {})
 	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list", "both are asked, Google first")
+	equal(task_limits(), "2 13 13", "within Rex's 30 seconds")
 	equal(#shown_lists, 2, "the lists of both")
 	equal(shown_lists[1].provider .. " " .. shown_lists[1].id .. " " .. shown_lists[1].tasks[1].id, "google g1 t1", "Google's list with its provider")
 	equal(shown_lists[2].provider .. " " .. shown_lists[2].id .. " " .. shown_lists[2].tasks[1].rating, "apple r1 B", "the Reminders list with its provider")
@@ -656,6 +662,7 @@ local ok, err = pcall(function()
 	added = tasks_add.run(from, { title = "B. Paint", due = "tomorrow", list = "r1", notes = "-blue" })
 	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list"
 		.. " | plugin call reminders add due=tomorrow list=r1 notes=-blue title=B. Paint", "to the provider of the list")
+	equal(task_limits(), "2 5 5 16", "the lookups and the add within Rex's 30 seconds, and more than the plugin's 15 for the add")
 	equal(shown(added), "id=n1 list=r1 provider=apple title=B. Paint", "added to Reminders")
 	added = tasks_add.run(from, { title = "Draft", due = "today", parent = "t1" })
 	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list"
@@ -676,6 +683,28 @@ local ok, err = pcall(function()
 	equal(task_commands(), list_on .. " | plugin call tasks list | plugin call reminders list", "nothing was reported")
 	tasks_report_done.run(from, { id = "t9", provider = "google" })
 	equal(task_commands(), "plugin call tasks report_done id=t9", "the provider asked for, which checks the ID itself")
+
+	-- A change cut off before the binary gave a reason
+	local answer_tasks = exec
+	exec = function(argv)
+		if argv[5] == "add" then
+			return nil, "timeout"
+		end
+		return answer_tasks(argv)
+	end
+	equal(failure_of(tasks_add, from, { title = "A. X", due = "today", provider = "google" }),
+		"raptorpack: timeout. The action may have been done all the same", "an add cut off")
+	exec = function(argv)
+		if argv[5] == "report_done" or argv[5] == "list" then
+			return { ok = false, code = 1, stdout = "", stderr = "" }
+		end
+		return answer_tasks(argv)
+	end
+	equal(failure_of(tasks_report_done, from, { id = "t2", provider = "apple" }),
+		"raptorpack: no answer. The action may have been done all the same", "a report cut off")
+	equal(failure_of(tasks_list, from, { provider = "apple" }), "raptorpack: no answer", "a list changes nothing")
+	exec = answer_tasks
+	task_commands()
 
 	-- One signed out
 	signed_out.tasks = true

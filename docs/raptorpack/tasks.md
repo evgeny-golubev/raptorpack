@@ -286,8 +286,10 @@ same names. They take the same arguments as before and call the plugins' actions
 | `tasks_add title=… due=… [list=…] [provider=…] [notes=…] [parent=…]` | `add`. The provider is `provider=`, else the only plugin that's on, else the one that has the list or the parent, else Google. The result also has `provider` |
 | `tasks_report_done id=… [note=…] [provider=…]` | `report_done`. The provider is `provider=`, else the only plugin that's on, else the one with the open task |
 
-Run them as `rex do tasks_list`. Rex ends an action after 30 seconds. In
-Reminders, `parent=` is refused: there are no steps.
+Run them as `rex do tasks_list`. Rex ends an action after 30 seconds, so a
+provider gets 5 seconds to find the list or task of `tasks_add` and
+`tasks_report_done`. When that fails, give `provider=`. In Reminders, `parent=` is
+refused: there are no steps.
 
 ## Agents that keep the list without being asked
 

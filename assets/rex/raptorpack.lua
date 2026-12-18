@@ -663,19 +663,33 @@ end
 --- The tasks_* actions of 1.x, through the Tasks and Reminders plugins.
 local function define_tasks(bin)
 	local plugins = { google = "tasks", apple = "reminders" }
+	-- Seconds for each run of the binary. Those of an action add up to less than
+	-- Rex's 30, so that the action answers itself: the plugins that are on, two
+	-- lookups and the change, or the plugins and two lists. A change gets more
+	-- than the plugin's 15, so its own answer comes.
+	local plugins_limit, lookup_limit, change_limit, list_limit = 2, 5, 16, 13
 
-	--- Runs the binary and returns the JSON it prints.
-	local function run_json(argv)
-		local result = exec(argv)
-		local answer = result.ok and rex.json.decode(result.stdout or "")
-		if not answer then
-			error((result.stderr or ""):match("[^\n]+") or "raptorpack: no answer", 0)
+	--- Runs the binary and returns the JSON it prints. When it gave no reason, a
+	--- change may have been made all the same, as it may have been cut off.
+	local function run_json(argv, timeout, changes)
+		local ran, result = pcall(exec, argv, timeout)
+		local answer = ran and result.ok and rex.json.decode(result.stdout or "")
+		if answer then
+			return answer
 		end
-		return answer
+		local why = ran and (result.stderr or ""):match("[^\n]+")
+		if why then
+			error(why, 0)
+		end
+		why = ran and "raptorpack: no answer" or result
+		if changes then
+			why = why .. ". The action may have been done all the same"
+		end
+		error(why, 0)
 	end
 
 	--- Calls a plugin's action, with the arguments that are set.
-	local function call(provider, action, args)
+	local function call(provider, action, args, timeout)
 		local argv, keys = { bin, "plugin", "call", plugins[provider], action }, {}
 		for key in pairs(args) do
 			keys[#keys + 1] = key
@@ -684,7 +698,7 @@ local function define_tasks(bin)
 		for _, key in ipairs(keys) do
 			argv[#argv + 1] = key .. "=" .. args[key]
 		end
-		return run_json(argv)
+		return run_json(argv, timeout, action ~= "list")
 	end
 
 	--- `wanted` alone when given, else the providers whose plugin is on, Google first.
@@ -696,7 +710,7 @@ local function define_tasks(bin)
 			return { wanted }
 		end
 		local on, out = {}, {}
-		for _, p in ipairs(run_json({ bin, "plugin", "list", "--json" }).plugins or {}) do
+		for _, p in ipairs(run_json({ bin, "plugin", "list", "--json" }, plugins_limit).plugins or {}) do
 			on[p.name] = p.enabled
 		end
 		for _, provider in ipairs({ "google", "apple" }) do
@@ -712,10 +726,10 @@ local function define_tasks(bin)
 
 	--- The lists of each provider that answers, each with its provider, and the
 	--- first error. A signed-out Google doesn't hide the Reminders tasks.
-	local function all_lists(providers)
+	local function all_lists(providers, timeout)
 		local out, answered, first_error = {}, 0, nil
 		for _, provider in ipairs(providers) do
-			local ok, lists = pcall(call, provider, "list", {})
+			local ok, lists = pcall(call, provider, "list", {}, timeout)
 			if ok then
 				answered = answered + 1
 				for _, list in ipairs(lists) do
@@ -735,7 +749,7 @@ local function define_tasks(bin)
 	--- The provider with the list `list_id` or the open task `task_id`. When
 	--- none has it, the error of one that didn't answer, which may have it.
 	local function owner(providers, list_id, task_id)
-		local lists, failed = all_lists(providers)
+		local lists, failed = all_lists(providers, lookup_limit)
 		for _, list in ipairs(lists) do
 			if list.id == list_id then
 				return list.provider
@@ -758,7 +772,7 @@ local function define_tasks(bin)
 		category = "Tasks",
 		args = { provider = "string?" },
 		run = function(_, args)
-			return (all_lists(sources(args and args.provider)))
+			return (all_lists(sources(args and args.provider), list_limit))
 		end,
 	})
 
@@ -779,7 +793,8 @@ local function define_tasks(bin)
 			if provider == "apple" and args.parent then
 				error("Reminders has no steps: add the step as a task of its own.", 0)
 			end
-			local added = call(provider, "add", { title = args.title, due = args.due, notes = args.notes, list = args.list, parent = args.parent })
+			local added = call(provider, "add", { title = args.title, due = args.due, notes = args.notes, list = args.list, parent = args.parent },
+				change_limit)
 			added.provider = provider
 			return added
 		end,
@@ -797,7 +812,7 @@ local function define_tasks(bin)
 			if not provider then
 				error("no open task with ID \"" .. args.id .. "\"", 0)
 			end
-			local reported = call(provider, "report_done", { id = args.id, note = args.note })
+			local reported = call(provider, "report_done", { id = args.id, note = args.note }, change_limit)
 			reported.provider = provider
 			return reported
 		end,

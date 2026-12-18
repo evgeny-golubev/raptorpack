@@ -701,8 +701,12 @@ and the keys are in [tasks.md](tasks.md).
   shown and never fetches. They see the lists that the tab shows, so lists hidden in
   Reminders are left out. A sign-in error says how to sign in. An action ends after
   15 seconds, before the daemon stops waiting, so a task that it adds is rarely there
-  after the agent saw it fail. That also lets a 1.x action that asks both providers
-  answer within Rex's 30 seconds when one of them is slow. A failed `add` says that
+  after the agent saw it fail. The 1.x actions in Lua give each run of the binary its
+  own limit, so that they answer within Rex's 30 seconds: 2 seconds to read which
+  plugins are on, 5 for each provider's lookup of a list or task, 16 for the change,
+  and 13 for each provider's lists in `tasks_list`. A lookup cut off counts as a
+  provider that didn't answer, and a change cut off before the binary gave a reason
+  says that it may have been done. A failed `add` says that
   the action may have been done, unless the provider plainly refused it: a sign-in
   error, Google's HTTP 4xx, or an error from the Reminders script, which all come
   before anything is saved. A 5xx, a lost or unreadable answer and a run out of
