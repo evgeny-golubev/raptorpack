@@ -1389,7 +1389,7 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   `outdated`.
 - `uninstall` takes the marker away again, only from a marked line that is still
   the `require` that the switch commented out, as `installed.json` lists it. An
-  edited one stays as it is.
+  edited one stays as it is, also after a later `setup` comments out more lines.
 - Once the switch is accepted, also an edited one, and `init.lua` as the switch
   leaves it loads nothing of 1.x, the Rex plugin defines the 1.x actions in the same
   run (`v1_actions`). When the switch is left alone, it doesn't.

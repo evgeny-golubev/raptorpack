@@ -216,6 +216,22 @@ func TestSwitchUninstallLeavesALineEditedToAnother(t *testing.T) {
 	h.switchState(Edited, notListed)
 }
 
+// Setup again lists the line that it comments out, and not a marked one that
+// the user edited.
+func TestSwitchAgainLeavesALineEditedToAnother(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	h.edit(h.init, "rex-flow\")\n", "rex-hub\")\nrequire(\"extensions.rex-sidecar\")\n")
+	out, err = h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x")
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
+	editWant(t, h.init, "-- raptorpack:off require(\"extensions.rex-hub\")\nrequire(\"extensions.rex-sidecar\")\n", 0o644)
+}
+
 // A line that the user adds while setup asks is commented out and listed, so
 // uninstall puts it back too.
 func TestSwitchListsALineAddedMeanwhile(t *testing.T) {

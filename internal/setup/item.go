@@ -528,7 +528,15 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 		s.after, s.diff = switchOff(f.Data)
 		// The file may have changed since the items were made. Empty Off would
 		// make it a change that takes the item out.
-		if off := offLines(s.after); len(off) > 0 {
+		off := offLines(s.after)
+		if was := rec.Items[id].Off; len(was) > 0 {
+			// A marked line that the user edited, or wrote, stays at uninstall.
+			before := offLines(f.Data)
+			off = slices.DeleteFunc(off, func(line string) bool {
+				return slices.Contains(before, line) && !slices.Contains(was, line)
+			})
+		}
+		if len(off) > 0 {
 			s.change.ours.Off = off
 		}
 		return nil
