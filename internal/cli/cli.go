@@ -21,7 +21,7 @@ func commands() []command {
 		{"ask", "Ask other agents: ask codex-1 \"text\", --wait 60 waits for the answers", runAsk},
 		{"cancel", "Take a request back: cancel 42", runCancel},
 		{"daemon", "Run the daemon, --replace takes over; daemon stop ends it", runDaemon},
-		{"dashboard", "Show every agent in Rex in a float, --tab in a tab, --for <block> on that pane's tab", runDashboard},
+		{"dashboard", "Show every agent in Rex where dashboard.open says, --float or --tab, --for <block> on that pane's tab", runDashboard},
 		{"doctor", "Check the installation and say how to fix it, --json for scripts", runDoctor},
 		{"help", "Show this list", runHelp},
 		{"hold", "Leave a request to the user: hold 42 \"why\"", runHold},
