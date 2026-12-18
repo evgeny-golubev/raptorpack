@@ -22,7 +22,7 @@
 - The Dashboard reads what the daemon already knows; only its last-hour list reads more.
 - The installed Claude Code plugin comes from the repository's marketplace, as in 1.x; nothing of it is copied by `setup`.
 - The published rex-flow plugin changes only when this branch is merged, so 1.x users keep theirs until the release.
-- **Base commit:** the orchestrator writes it here (`git rev-parse HEAD`) before the first task. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
+- **Base commit:** `bbf0862ae2c80a08b7981470773fa6ee95b8f81f`. Reviews use `git diff <base>` plus new files from `git status`, not the `git diff <default>...HEAD` that `/rex-flow:exec` uses by itself; put this in every review prompt.
 
 ## Testing
 
@@ -47,6 +47,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/daemon/dashboard_test.go`
 - Modify: `internal/daemon/server.go`
 - Modify: `internal/wire/wire.go`
+- Modify: `internal/daemon/daemon.go`
 
 **Depends on:** none
 
@@ -62,6 +63,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/daemon/jump_test.go`
 - Modify: `internal/daemon/server.go`
 - Modify: `internal/wire/wire.go`
+- Modify: `internal/daemon/daemon.go`
 
 **Depends on:** Task 1
 
@@ -120,6 +122,7 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/cli/dashboard.go`
 - Modify: `internal/cli/cli.go`
 - Modify: `internal/wire/wire.go`
+- Modify: `internal/daemon/daemon.go`
 
 **Depends on:** Task 5
 
