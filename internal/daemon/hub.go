@@ -619,14 +619,15 @@ func (h *hubs) wire(run hub.Run, at hubPlace, unknown error) wire.HubRun {
 	return shown[0]
 }
 
-// addOwnStates has all runs read at once, since they share one time limit.
+// addOwnStates has all runs read at once, since they share one time limit. Some agents
+// tell a question to the user only in their files, so that wins over what Rex says.
 func (h *hubs) addOwnStates(runs []wire.HubRun) {
 	var panes []wire.AgentPane
 	var of []*wire.HubRun
 	agents := h.model.status().Agents
 	for i := range runs {
 		run := &runs[i]
-		if run.LayerID == "" || run.State != "" {
+		if run.LayerID == "" || run.State == rex.PaneBlocked {
 			continue
 		}
 		for _, a := range agents {
@@ -637,8 +638,8 @@ func (h *hubs) addOwnStates(runs []wire.HubRun) {
 		}
 	}
 	for i, a := range h.adapters.withStates(h.ctx, panes) {
-		if a.State != rex.PaneUnknown {
-			of[i].State = a.State
+		if a.State == rex.PaneBlocked || of[i].State == "" && a.State != rex.PaneUnknown {
+			of[i].State, of[i].Kind, of[i].Msg = a.State, "", ""
 		}
 	}
 }

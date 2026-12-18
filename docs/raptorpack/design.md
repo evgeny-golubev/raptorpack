@@ -854,8 +854,9 @@ and by `uninstall --purge`.
 `layer_state`, which is `minimized`, `normal`, `docked` or `closed`, or missing while
 Rex can't tell; `dock_side` and `dock_ratio`; `chat_name`; `result_file`, the whole
 answer of a oneshot that ended; and while the pane is open, `agent_state` with
-`kind` and `msg`, from Rex or else from the agent's own files. `hub status` lists the
-session's runs of the last 7 days.
+`kind` and `msg`, from Rex or else from the agent's own files. A question to the
+user that only its files tell gives `blocked` too. `hub status` lists the session's
+runs of the last 7 days.
 
 - `hub read` gives a oneshot's answer once it ended, its last 32,000 bytes after a
   `…(truncated)…` line, or else its errors. Otherwise it gives the last 120 lines of

@@ -1482,6 +1482,12 @@ func TestHubStateFromTheAgentsFiles(t *testing.T) {
 	if got := d.gets(run.ID); got.State != "working" {
 		t.Errorf("Rex knows it, and it's %q", got.State)
 	}
+	// Some agents tell a question to the user only in their files.
+	d.rex.SetStatus(run.BlockID, rex.StatusRecord{State: "working", Kind: "tool", Msg: "reads"})
+	d.says(agent.Blocked)
+	if got := d.gets(run.ID); got.State != "blocked" || got.Kind+got.Msg != "" {
+		t.Errorf("the files say blocked, and it's %+v", got)
+	}
 	d.rex.SetStatus(run.BlockID)
 	for own, want := range map[agent.State]string{agent.Idle: "idle", agent.Blocked: "blocked", agent.Unknown: ""} {
 		d.says(own)
