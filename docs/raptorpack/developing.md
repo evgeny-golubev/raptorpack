@@ -273,6 +273,18 @@ publishes needs the maintainer's OK.
    `raptorpack doctor` runs, and `raptorpack update --check` says it's the latest.
    Leave `claude-plugin` until the next step: `main` still has the 1.x rex-flow
    plugin, so `setup` fails for it until then.
+
+   Then take the README's pictures again with this build and made-up data, and
+   commit them on `raptorpack`:
+
+   - `docs/header.png` still says "Rex extensions".
+   - `docs/rex-sidecar.png` shows the 1.x sidecar.
+   - `docs/rex-dashboard.png` shows 1.x's WORKSPACES list. Change its alt text in
+     the README to describe the new Dashboard.
+   - `docs/rex-sidecar-tasks.png` is linked from the Tasks section now. Check that
+     it matches the Reminders tab, and its alt text.
+
+   `docs/rex-crab-pond.png` and `docs/rex-resume.png` can stay.
 9. Merge `raptorpack` into `main` and push `main`. Now 1.x checkouts get the stubs
    with their next `git pull`, and `setup --only claude-plugin` works.
 10. Try it in a copy of a 1.x setup, with a temporary `HOME`: `git pull` in its

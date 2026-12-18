@@ -106,11 +106,16 @@ raptorpack replaces rex-sidecar, rex-flow and rex-hub. rex-resume and
 rex-crab-pond stay Lua extensions in this repository, and keep working as they
 are.
 
-**One command.** Install raptorpack as above, then run:
+**Steps.** Install raptorpack, set it up with your 1.x state, and load the Rex
+plugin:
 
 ```sh
+brew install evgeny-golubev/tap/raptorpack
 raptorpack setup --import
+rex config reload
 ```
+
+Then restart the agents that run, so they get their hooks and can talk.
 
 `raptorpack setup` alone finds 1.x too, and asks whether to copy from it.
 `--dry-run` lists what it would copy. The daemon stops while it copies, and
@@ -137,15 +142,12 @@ the Rex plugin also defines the 1.x action names (`hub_*`, `tasks_*`,
 `rex_sidecar_*`) and keys, so your bindings keep working. The `chat_*` actions
 are gone.
 
-**Running agents and watchers.** After `rex config reload`, the 1.x sidecar
-and rex-flow watchers keep running until Rex Server restarts. To stop only
-those two now:
+**The 1.x watchers.** After `rex config reload`, the 1.x sidecar and rex-flow
+watchers keep running until Rex Server restarts. To stop only those two now:
 
 ```sh
 pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$'
 ```
-
-Agents that started under 1.x need a restart to talk.
 
 **After a `git pull` on `main`.** The checkout in `~/.config/rex/extensions`
 then holds raptorpack's repository. The three old extensions are stubs there:
@@ -458,9 +460,9 @@ brew uninstall raptorpack
 the hooks, status lines, skills and the rex-flow plugin. It puts back files
 it changed, and the 1.x lines that `switch-from-1x` commented out; on `main`
 those load the stubs, so delete them or put the checkout on `v1`. It keeps
-your settings, conversations and plugins, and leaves the Tasks and Reminders
-tabs on. `raptorpack uninstall --purge` also deletes the settings and the
-state.
+your settings, conversations and plugins. The plugins you turned on, such as
+Changes, Tasks and Reminders, stay on. `raptorpack uninstall --purge` also
+deletes the settings and the state.
 
 Two things stay, since 1.x uses them too: the status lines saved in the
 agents' folders, and the Google client and sign-in in the Keychain. To remove

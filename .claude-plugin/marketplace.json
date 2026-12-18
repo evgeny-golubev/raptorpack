@@ -13,7 +13,7 @@
     {
       "name": "rex-flow",
       "source": "./plugins/rex-flow",
-      "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through Rex Hub"
+      "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through raptorpack's Hub"
     },
     {
       "name": "rex-skill-eval",
