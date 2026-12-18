@@ -46,8 +46,10 @@ func TestPluginItemIsOffByDefault(t *testing.T) {
 	for _, o := range []SetupOptions{{DryRun: true}, {Yes: true}} {
 		out, err := h.setup("", o)
 		runWant(t, out, err, "== Rex plugin\n")
-		if strings.Contains(out, "Changes") {
-			t.Errorf("%+v takes it:\n%s", o, out)
+		for _, title := range []string{"Changes plugin", "Tasks plugin", "Reminders plugin"} {
+			if strings.Contains(out, title) {
+				t.Errorf("%+v takes the %s:\n%s", o, title, out)
+			}
 		}
 	}
 	out, err := h.setup("\n", SetupOptions{})
@@ -57,6 +59,40 @@ func TestPluginItemIsOffByDefault(t *testing.T) {
 	out, err = h.setup("15\n\ny\n", SetupOptions{})
 	runWant(t, out, err, "\nInstalled: Changes plugin.\n")
 	h.hookState("plugin-changes", hookBinary, Current, "")
+}
+
+func TestTaskPluginItems(t *testing.T) {
+	h, _ := newRunHome(t)
+	both := []string{"plugin-tasks", "plugin-reminders"}
+	tasksNote := "- Sign in to Google Tasks with `raptorpack plugin-run tasks login`."
+	remindersNote := "- Open the Reminders tab in a sidecar, and allow access to Reminders when macOS asks.\n"
+
+	out, err := h.setup("", SetupOptions{DryRun: true, Only: both})
+	runWant(t, out, err, "\n== Tasks plugin\nCreate "+h.Settings()+"\n+ plugins: \"tasks\"\n",
+		"\n== Reminders plugin\nCreate "+h.Settings()+"\n+ plugins: \"reminders\"\n", "Nothing was changed.")
+	out, err = h.setup("\nn\n", SetupOptions{})
+	runWant(t, out, err, " 16 [ ] Tasks plugin       not installed\n", " 17 [ ] Reminders plugin   not installed\n")
+	h.hookState("plugin-tasks", hookBinary, Absent, "")
+	h.hookState("plugin-reminders", hookBinary, Absent, "")
+
+	out, err = h.setup("17\n\ny\n", SetupOptions{})
+	runWant(t, out, err, ", Reminders plugin.\n\nNext steps:\n", remindersNote)
+	if strings.Contains(out, tasksNote) {
+		t.Errorf("the Tasks plugin's note without it:\n%s", out)
+	}
+	h.hookState("plugin-reminders", hookBinary, Current, "")
+	h.hookState("plugin-tasks", hookBinary, Absent, "")
+
+	out, err = h.setup("", SetupOptions{Yes: true, Only: both})
+	runWant(t, out, err, "\nInstalled: Tasks plugin.\n\nNext steps:\n"+tasksNote, "Without a Google client from 1.x, store yours first with `raptorpack plugin-run tasks import-client <file>`.")
+	editWant(t, h.Settings(), "plugins = [\"reminders\", \"tasks\"]\n", 0o644)
+	h.hookState("plugin-tasks", hookBinary, Current, "")
+	out, err = h.setup("\n", SetupOptions{})
+	runWant(t, out, err, " 16 [x] Tasks plugin       installed\n", " 17 [x] Reminders plugin   installed\n", " 15 [ ] Changes plugin")
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Tasks plugin: it stays on in "+h.Settings(), "Reminders plugin: it stays on in "+h.Settings())
+	editWant(t, h.Settings(), "plugins = [\"reminders\", \"tasks\"]\n", 0o644)
 }
 
 // The user turns it off and on elsewhere.

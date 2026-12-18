@@ -34,7 +34,9 @@ const (
 
 	idClaudePlugin = "claude-plugin"
 
-	idChangesPlugin = "plugin-changes"
+	idChangesPlugin   = "plugin-changes"
+	idTasksPlugin     = "plugin-tasks"
+	idRemindersPlugin = "plugin-reminders"
 )
 
 // Env is what items need to know about this machine.
@@ -58,7 +60,7 @@ func Items(env Env) ([]Item, error) {
 		claudeStatusline(env), agyStatusline(env),
 		piStatus(env),
 		codexSkills(env), agySkills(env), piSkills(env), openCodeSkills(env), cursorSkills(env),
-		changesPlugin(env), claudePluginItem(env),
+		changesPlugin(env), tasksPlugin(env), remindersPlugin(env), claudePluginItem(env),
 	})
 	if err != nil {
 		return nil, err

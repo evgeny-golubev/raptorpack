@@ -11,6 +11,20 @@ func changesPlugin(env Env) Item {
 	return Item{ID: idChangesPlugin, Title: "Changes plugin", plugin: "changes", settings: env.Paths.Settings()}
 }
 
+func tasksPlugin(env Env) Item {
+	return Item{
+		ID: idTasksPlugin, Title: "Tasks plugin", plugin: "tasks", settings: env.Paths.Settings(),
+		Note: "Sign in to Google Tasks with `raptorpack plugin-run tasks login`. Without a Google client from 1.x, store yours first with `raptorpack plugin-run tasks import-client <file>`.",
+	}
+}
+
+func remindersPlugin(env Env) Item {
+	return Item{
+		ID: idRemindersPlugin, Title: "Reminders plugin", plugin: "reminders", settings: env.Paths.Settings(),
+		Note: "Open the Reminders tab in a sidecar, and allow access to Reminders when macOS asks.",
+	}
+}
+
 // pluginState reads the settings each time, since the user may also turn the
 // plugin on or off there.
 func (it Item) pluginState() (State, string) {
