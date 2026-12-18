@@ -3,8 +3,14 @@
 -- config loads, so it also defines one palette action that says how to
 -- install raptorpack; rex-sidecar, rex-flow and rex-hub all define it.
 -- Everything is in pcall, so the rest of the config still loads.
-local message = [=[rex-flow moved to raptorpack (github.com/evgeny-golubev/raptorpack) and does nothing any more. Install it with `brew install evgeny-golubev/tap/raptorpack`, then run `raptorpack setup`. Tag v1.10.0 and branch v1 keep the old rex-flow. The 1.x sidecar and rex-flow watchers run until Rex Server restarts; to stop them now, run `pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$'`.]=]
 local stop = [=[pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$']=]
+
+local message = "rex-flow moved to raptorpack (github.com/evgeny-golubev/raptorpack) and does nothing any more. "
+	.. "Install it with `brew install evgeny-golubev/tap/raptorpack`, then run `raptorpack setup`. "
+	.. "Tag v1.10.0 and branch v1 keep the old rex-flow. "
+	.. "The 1.x sidecar and rex-flow watchers run until Rex Server restarts; to stop them now, run `"
+	.. stop
+	.. "`."
 
 pcall(function()
 	rex.log("warn", message)
