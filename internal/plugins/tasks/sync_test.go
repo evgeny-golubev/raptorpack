@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -559,6 +560,23 @@ func TestSyncHiddenReport(t *testing.T) {
 		time.Sleep(3 * fetchEvery)
 		synctest.Wait()
 		expectCalls(t, f)
+
+		// A good fetch that can't drop the report doesn't fetch again either.
+		report("gone")
+		folder := filepath.Dir(path)
+		if err := os.Chmod(folder, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+		time.Sleep(pollEvery)
+		synctest.Wait()
+		expectCalls(t, f, "tasks")
+		time.Sleep(3 * fetchEvery)
+		synctest.Wait()
+		expectCalls(t, f)
+		if _, ok := s.View().Saved.Proposals["gone"]; !ok {
+			t.Error("the report was dropped without a state file")
+		}
 	})
 }
 
