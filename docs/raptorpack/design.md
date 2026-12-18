@@ -669,8 +669,9 @@ and the keys are in [tasks.md](tasks.md).
   process, and the actions write too, so every change reads the file again under a
   `flock` on the folder, waiting up to 1 second, and replaces it through a rename. A
   file that isn't JSON is kept aside as `<file>.broken`.
-- **Fetching.** A shown tab fetches every 60 seconds and reads its state file every
-  5. A hidden one does neither. A change shows at once, dimmed, and one goroutine
+- **Fetching.** A shown tab fetches every 60 seconds. Every tab reads its state file
+  every 5, so a hidden one's badge shows an agent's report, but only a shown one
+  fetches, also for `changed_at`. A change shows at once, dimmed, and one goroutine
   sends the changes in order, so a fetch never overlaps a change. A failed change is
   dropped, which undoes it in the view, and the tab says why. A task added while the
   tab showed it gets its real ID afterwards, and its records follow it, as do those
@@ -688,7 +689,7 @@ and the keys are in [tasks.md](tasks.md).
   completion is sent, so a failed one keeps it. A report of a task that is no longer
   open goes at the next fetch. Attention shows only top-level tasks, so
   `report_done` refuses a step, and the badge's `!` counts only the reports of open
-  top-level tasks. A warning hidden with `z` still counts.
+  top-level tasks of the last fetch. A warning hidden with `z` still counts.
 - **Actions** ask the provider themselves, since a process for actions alone is never
   shown and never fetches. They see the lists that the tab shows, so lists hidden in
   Reminders are left out. A sign-in error says how to sign in. An action ends after

@@ -14,7 +14,7 @@ import (
 const (
 	// fetchEvery is how often a shown tab fetches when nothing changed elsewhere.
 	fetchEvery = 60 * time.Second
-	// pollEvery is how often a shown tab reads the state file for changed_at.
+	// pollEvery is how often a tab reads the state file, for changed_at while shown.
 	pollEvery = 5 * time.Second
 	// historyDays of completed tasks are fetched, for Done today and recurring tasks.
 	historyDays = 60
@@ -131,8 +131,8 @@ func (s *syncer) View() syncView {
 	return syncView{Lists: s.shown(), Err: s.err, Notice: s.notice, LoggingIn: s.loggingIn, Saved: s.saved}
 }
 
-// SetVisible starts or stops the fetches every fetchEvery and the reads of the
-// state file. Changes are sent either way.
+// SetVisible starts or stops the fetches every fetchEvery and on changed_at.
+// Changes are sent, and the state file read, either way.
 func (s *syncer) SetVisible(visible bool) {
 	s.mu.Lock()
 	s.visible = visible
@@ -257,20 +257,16 @@ func (s *syncer) run() {
 	}
 }
 
-// poll reads the state file while shown, and asks for a fetch when another
-// process changed tasks or fetchEvery passed.
+// poll reads the state file, also while hidden for an agent's report on the
+// badge. While shown, it asks for a fetch when another process changed tasks or
+// fetchEvery passed.
 func (s *syncer) poll() {
-	s.mu.Lock()
-	visible := s.visible
-	s.mu.Unlock()
-	if !visible {
-		return
-	}
 	st := readState(s.statePath)
 	s.mu.Lock()
 	news := !reflect.DeepEqual(st, s.saved)
 	s.saved = st
-	if st.ChangedAt != s.seen || time.Since(s.fetchedAt) >= fetchEvery {
+	// seen stays while hidden, so a change read then fetches once shown.
+	if s.visible && (st.ChangedAt != s.seen || time.Since(s.fetchedAt) >= fetchEvery) {
 		s.seen, s.wantFetch = st.ChangedAt, true
 	}
 	s.mu.Unlock()

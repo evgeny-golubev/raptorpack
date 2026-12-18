@@ -543,15 +543,26 @@ func TestSyncPolling(t *testing.T) {
 			t.Errorf("snoozed %q", got)
 		}
 
-		// Hidden, it neither reads nor fetches, but still sends a change and
-		// tells the other sidecars about it.
+		// Hidden, it doesn't fetch, but reads an agent's report for the badge,
+		// and still sends a change and tells the other sidecars about it.
 		s.SetVisible(false)
-		if _, err := changeState(path, func(st *savedState) { st.ChangedAt = 2_000_000 }); err != nil {
+		if _, err := changeState(path, func(st *savedState) {
+			st.Proposals["t2"] = "read it"
+			st.ChangedAt = 2_000_000
+		}); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(3 * fetchEvery)
 		synctest.Wait()
 		expectCalls(t, f)
+		select {
+		case <-s.Changed():
+		default:
+			t.Error("not told to draw the report while hidden")
+		}
+		if got := s.View().Saved.Proposals["t2"]; got != "read it" {
+			t.Errorf("report while hidden %q", got)
+		}
 		s.Update("l1", "t2", change{Title: ptr("Read it")})
 		synctest.Wait()
 		expectCalls(t, f, "update l1 t2", "tasks")
@@ -564,6 +575,18 @@ func TestSyncPolling(t *testing.T) {
 		synctest.Wait()
 		expectCalls(t, f)
 		time.Sleep(fetchEvery)
+		synctest.Wait()
+		expectCalls(t, f, "tasks")
+
+		// Another process's change read while hidden fetches once shown.
+		s.SetVisible(false)
+		if _, err := changeState(path, func(st *savedState) { st.ChangedAt++ }); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(pollEvery)
+		synctest.Wait()
+		expectCalls(t, f)
+		s.SetVisible(true)
 		synctest.Wait()
 		expectCalls(t, f, "tasks")
 	})
