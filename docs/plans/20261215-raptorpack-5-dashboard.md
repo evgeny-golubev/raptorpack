@@ -171,10 +171,10 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 6
 
-- [ ] palette actions "raptorpack: Agent Dashboard" and "… in a Tab"; with `v1_actions = true` also `rex_sidecar_dashboard`, with `workspace` read as a tab, and its key `cmd+ctrl+alt+shift+d`
-- [ ] rex-resume's `is_helper` also skips `Agent Dashboard`, so it isn't saved as a shell
-- [ ] write Lua cases for both; the Lua tests are run by hand
-- [ ] run `make check` - must pass
+- [x] palette actions "raptorpack: Agent Dashboard" and "… in a Tab"; with `v1_actions = true` also `rex_sidecar_dashboard`, with `workspace` read as a tab, and its key `cmd+ctrl+alt+shift+d`
+- [x] rex-resume's `is_helper` also skips `Agent Dashboard`, so it isn't saved as a shell
+- [x] write Lua cases for both; the Lua tests are run by hand
+- [x] run `make check` - must pass
 
 ### Task 10: Skills for talking and Hub
 

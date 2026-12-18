@@ -192,6 +192,74 @@ local function define_floats(bin, v1_actions)
 	end
 end
 
+--- The action's pane, else a pane of tab `tab` or of the active tab. A tiled one,
+--- so that it's never the Dashboard's own float.
+local function pane_in_tab(ctx, tab)
+	if not tab and ctx.block_id then
+		return ctx.block_id
+	end
+	local answer, err = rex.session.view({ session_id = ctx.session_id })
+	if not answer then
+		error("raptorpack: " .. tostring(err), 0)
+	end
+	local view = answer.view or answer
+	tab = tab or view.active_window_id
+	for _, window in ipairs(view.windows or {}) do
+		for _, layer in ipairs(window.window_id == tab and window.layers or {}) do
+			local first = (layer.blocks or {})[1]
+			if first and layer.kind == "tiled" then
+				return first.block_id
+			end
+		end
+	end
+	error("raptorpack: no tab " .. (tab and tab .. " " or "") .. "to open in", 0)
+end
+
+--- The daemon opens the Dashboard by a pane, on that pane's tab.
+local function define_dashboard(bin, v1_actions)
+	local about = "Shows every coding agent in Rex, the ones that need you first, and goes to the one you pick."
+	local function open(ctx, place, tab)
+		local argv = { bin, "dashboard" }
+		if place then
+			argv[#argv + 1] = place
+		end
+		argv[#argv + 1] = "--for"
+		argv[#argv + 1] = pane_in_tab(ctx, tab)
+		run(argv)
+	end
+	rex.action({
+		name = "raptorpack_dashboard",
+		title = "raptorpack: Agent Dashboard",
+		description = about,
+		category = "raptorpack",
+		run = function(ctx)
+			open(ctx)
+		end,
+	})
+	rex.action({
+		name = "raptorpack_dashboard_tab",
+		title = "raptorpack: Agent Dashboard in a Tab",
+		description = about,
+		category = "raptorpack",
+		run = function(ctx)
+			open(ctx, "--tab")
+		end,
+	})
+	if v1_actions then
+		rex.action({
+			name = "rex_sidecar_dashboard",
+			title = "Agent Dashboard",
+			description = about,
+			category = "Claude Code",
+			args = { workspace = "string?" },
+			run = function(ctx, args)
+				open(ctx, nil, args and args.workspace)
+			end,
+		})
+		rex.bind("cmd+ctrl+alt+shift+d", "rex_sidecar_dashboard")
+	end
+end
+
 --- Runs a Hub command and returns its JSON.
 local function run_hub(argv, timeout)
 	local result = exec(argv, timeout)
@@ -601,6 +669,7 @@ function M.setup(options)
 	define_doctor(options.bin)
 	define_sidecar(options.bin, options.v1_actions)
 	define_floats(options.bin, options.v1_actions)
+	define_dashboard(options.bin, options.v1_actions)
 	define_hub(options.bin, options.v1_actions)
 end
 

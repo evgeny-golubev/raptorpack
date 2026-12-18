@@ -805,6 +805,24 @@ local ok, err = pcall(function()
 	equal(kept.before.block.label, "shell", "pane beside the Hub pane")
 	equal(kept.after.block.label, "agent", "panes beside the Hub pane")
 
+	-- Nor is raptorpack's Dashboard, in its own tab or in a split: it would come
+	-- back as a shell.
+	reset()
+	table.insert(views["session:1"].windows, {
+		label = "Agents",
+		layers = { { kind = "tiled", blocks = { shell("block:3", "Agent Dashboard") }, layout = { block_id = "block:3" } } },
+	})
+	run()
+	equal(#read_json(snapshot).sessions[1].initial_windows, 1, "the Dashboard's tab")
+	reset()
+	layer = views["session:1"].windows[1].layers[1]
+	table.insert(layer.blocks, shell("block:3", "Agent Dashboard"))
+	layer.layout = { split = { direction = "down", ratio = 0.5, before = layer.layout, after = { block_id = "block:3" } } }
+	run()
+	kept = read_json(snapshot).sessions[1].initial_windows[1].layout.split
+	equal(kept.direction, "right", "split around the Dashboard")
+	equal(kept.after.block.label, "agent", "panes above the Dashboard")
+
 	-- And a program is never typed into an open Hub pane: panes are matched
 	-- by place as if it weren't there.
 	reset()

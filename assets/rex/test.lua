@@ -142,7 +142,7 @@ local ok, err = pcall(function()
 	equal(starts[1].options.stderr, false, "no errors are kept")
 	equal(#opened, 0, "nothing to log")
 
-	equal(count, 11, "the actions without v1_actions")
+	equal(count, 13, "the actions without v1_actions")
 	equal(#keys, 0, "no keys without v1_actions")
 	for name in pairs(defined) do
 		equal(name:match("^raptorpack_") ~= nil, true, name .. " isn't a name of 1.x")
@@ -257,6 +257,32 @@ local ok, err = pcall(function()
 	float(defined.raptorpack_settings, "settings")
 	float(defined.raptorpack_install_leaf, "install-leaf")
 	equal(#layers, floats_before, "the daemon opens the floats")
+
+	view = {
+		active_window_id = "w2",
+		windows = {
+			{ window_id = "w1", layers = { { kind = "tiled", blocks = { { block_id = "b1" }, { block_id = "b2" } } } } },
+			{
+				window_id = "w2",
+				layers = { { kind = "float", blocks = { { block_id = "b4" } } }, { kind = "tiled", blocks = { { block_id = "b3" } } } },
+			},
+		},
+	}
+	--- What a Dashboard action runs. `place` is the flag it always passes.
+	local function dashboard(action, place)
+		answers({ ok = true, code = 0, stdout = "", stderr = "" })
+		equal(action.run({ session_id = "s1", block_id = "b2" }), nil, action.name .. " has no result")
+		equal(last_run(), bin .. " dashboard" .. place .. " --for b2", "it opens by the focused pane")
+		action.run({ session_id = "s1" })
+		equal(last_run(), bin .. " dashboard" .. place .. " --for b3", "without one, by a tiled pane of the active tab")
+		answers({ ok = false, code = 1, stdout = "", stderr = "raptorpack dashboard: the pane b2 isn't in Rex\n" })
+		equal(failure_of(action, { session_id = "s1", block_id = "b2" }), "raptorpack dashboard: the pane b2 isn't in Rex", "the binary's reason")
+	end
+	equal(defined.raptorpack_dashboard.title, "raptorpack: Agent Dashboard", "the Dashboard's title")
+	equal(defined.raptorpack_dashboard_tab.title, "raptorpack: Agent Dashboard in a Tab", "the title of the one in a tab")
+	dashboard(defined.raptorpack_dashboard, "")
+	dashboard(defined.raptorpack_dashboard_tab, " --tab")
+	equal(#layers, floats_before, "the daemon opens the Dashboard")
 
 	--- The answer to a Hub command, as the binary prints it.
 	local function says(value, code)
@@ -498,7 +524,7 @@ local ok, err = pcall(function()
 
 	defined, count = setup({ bin = bin, v1_actions = true })
 	equal(#starts, 2, "every config load starts it")
-	equal(count, 22, "the actions with v1_actions")
+	equal(count, 25, "the actions with v1_actions")
 	sidecar(defined.rex_sidecar_toggle, defined.rex_sidecar_auto_show)
 	local leaf = defined.rex_sidecar_leaf_install
 	equal(leaf.args.session_id .. leaf.args.block_id, "string?string?", "the arguments of 1.x")
@@ -510,6 +536,15 @@ local ok, err = pcall(function()
 	equal(last_run(), bin .. " install-leaf --block b2", "the pane of the arguments")
 	leaf.run({ session_id = "s1" }, {})
 	equal(last_run(), bin .. " install-leaf --session s1", "no arguments")
+
+	local v1_dashboard = defined.rex_sidecar_dashboard
+	equal(v1_dashboard.title .. ", " .. v1_dashboard.category, "Agent Dashboard, Claude Code", "the Dashboard of 1.x")
+	dashboard(v1_dashboard, "")
+	answers({ ok = true, code = 0, stdout = "", stderr = "" })
+	v1_dashboard.run({ session_id = "s1", block_id = "b3" }, { workspace = "w1" })
+	equal(last_run(), bin .. " dashboard --for b1", "the workspace is a tab, which the pane can be outside of")
+	equal(failure_of(v1_dashboard, { session_id = "s1", block_id = "b3" }, { workspace = "ws-ab12" }),
+		"raptorpack: no tab ws-ab12 to open in", "a workspace that isn't a tab of the session")
 
 	--- An action's arguments as "name:type", sorted.
 	local function takes(name)
@@ -524,9 +559,10 @@ local ok, err = pcall(function()
 	equal(takes("hub_stop"), "id:string?", "and for stop")
 	equal(takes("hub_dock"), "id:string? ratio:number? side:string?", "and for dock")
 	equal(takes("hub_float"), "id:string?", "and for float")
+	equal(takes("rex_sidecar_dashboard"), "workspace:string?", "and for the Dashboard")
 	local hyper_h = "cmd+ctrl+alt+shift+h>"
-	equal(table.concat(keys, ", "), hyper_h .. "r hub_run, " .. hyper_h .. "s hub_send, " .. hyper_h .. "t hub_toggle, "
-		.. hyper_h .. "x hub_stop", "the keys of 1.x")
+	equal(table.concat(keys, ", "), "cmd+ctrl+alt+shift+d rex_sidecar_dashboard, " .. hyper_h .. "r hub_run, "
+		.. hyper_h .. "s hub_send, " .. hyper_h .. "t hub_toggle, " .. hyper_h .. "x hub_stop", "the keys of 1.x")
 
 	hub_changes("hub_", defined)
 	hub_show(defined.hub_toggle, "")
