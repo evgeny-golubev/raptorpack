@@ -178,11 +178,16 @@ func TestSwitchFollowsTheLines(t *testing.T) {
 		"-- raptorpack:off require('extensions.rex-hub')\n"+rexBlock, 0o644)
 	h.rexState(Current)
 
-	// Once the user undid all of it, nothing of it is there.
+	// Once the user undid all of it, nothing of it is there, and the Rex plugin
+	// leaves the 1.x actions to 1.x again.
 	h.edit(h.init, "-- raptorpack:off require('extensions.rex-hub')\n", "")
 	h.edit(h.init, "-- raptorpack:off require(\"extensions.rex-sidecar\")\n", "")
 	h.edit(h.init, "-- raptorpack:off ", "mine()\n")
 	h.switchState(Absent, "")
+	h.rexState(Outdated)
+	out, _, err = h.refresh("", true, false)
+	runWant(t, out, err, "Installed: Rex plugin.")
+	editWant(t, h.init, "mine()\nrequire(\"extensions.rex-flow\")\n"+rexBlockOld, 0o644)
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
 	editWant(t, h.init, "mine()\nrequire(\"extensions.rex-flow\")\n", 0o644)

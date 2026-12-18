@@ -1389,7 +1389,9 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   `require` line that is a part of a longer statement, as after `local flow =`, is
   shown with its number and left alone. When there are only such lines, or a long
   bracket, the item is `unavailable`. A marked line that is active again makes it
-  `outdated`.
+  `outdated`. When no marked line is left, the user undid the switch, so it is
+  `absent` and only a later `setup` installs it again; the Rex plugin then leaves the
+  1.x actions to 1.x, also after `update --refresh`.
 - `uninstall` takes the marker away again, only from a marked line that is still
   the `require` that the switch commented out, as `installed.json` lists it. An
   edited one stays as it is, also after a later `setup` comments out more lines.
