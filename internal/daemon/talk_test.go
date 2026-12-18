@@ -292,8 +292,9 @@ func TestTalkChat(t *testing.T) {
 	for range 4 {
 		asked := d.ask(d.claude, thread, "codex-1")
 		thread = asked.Thread
-		d.answers(d.codex, asked.Requests[0].ID, strings.Repeat("\x01", 199_999))
+		d.answers(d.codex, asked.Requests[0].ID, strings.Repeat("ok ", 333)+strings.Repeat("\x01", 199_000))
 	}
+	wantRefused(t, "talk_read", d.call(d.shell, wire.MethodTalkRead, wire.TalkRead{JSON: true}, nil), "failed", "--since")
 	session := d.model.status().Agents[0].SessionID
 	twin, _ := d.rex.AddTab(session, "api")
 	eventually(t, "the second api", func() bool {
@@ -303,7 +304,7 @@ func TestTalkChat(t *testing.T) {
 
 	var said sessiontab.Talk
 	uiMust(t, d.call(d.shell, wire.MethodTalkChat, wire.TalkTab{TabID: d.tab}, &said))
-	if len(said.Chat) != 8 || said.Chat[0].Text != "why?" || len(said.Chat[1].Text) > 400 {
+	if len(said.Chat) != 8 || said.Chat[0].Text != "why?" || !strings.HasPrefix(said.Chat[1].Text, "ok ok") || len(said.Chat[1].Text) > 400 {
 		t.Errorf("the chat of api: %+v", said)
 	}
 	said = sessiontab.Talk{}
