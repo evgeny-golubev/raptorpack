@@ -1,0 +1,59 @@
+NEEDS YOU · 2
+╭ codex-1 ⇄ · Review the diff ────────── ● needs you · now ╮
+│ needs you                                                │
+│ gpt-5.5  ▮▮▮▮▯ xhigh                               ctx - │
+│ ⌂ ~/src/app                                   work › api │
+╰──────────────────────────────────────────────────────────╯
+╭ claude-1 · Release notes ────────────── ● needs you · 2m ╮
+│ Allow Bash: git push?                                    │
+│ Opus 5.5  ▮▮▮▯▯ high                    ctx ▰▰▰▱▱▱▱▱ 41% │
+│ ⌂ ~/src/app                                   work › api │
+╰──────────────────────────────────────────────────────────╯
+
+FAILED · 1
+╭ agy-1 · Blog layout ────────────────────── ✕ failed · 2h ╮
+│ API error: 529 overloaded                                │
+│ Gemini 4 Neon                           ctx ▰▰▰▰▰▰▰▱ 93% │
+│ ⌂ /srv/site                                  home › site │
+╰──────────────────────────────────────────────────────────╯
+
+WORKING · 2
+╭ pi-1 · Fix the flaky test ────────────── ● working · now ╮
+│ Working                                                  │
+│ claude-sonnet-5  ▮▮▯▯▯ medium           ctx ▰▰▰▰▰▰▱▱ 72% │
+│ ⌂ ~/src/app                                   work › api │
+╰──────────────────────────────────────────────────────────╯
+╭ cursor-1 ───────────────────────────────────── ● working ╮
+│ Running go test ./...                                    │
+│ composer-2                              ctx ▰▱▱▱▱▱▱▱ 12% │
+│ ⌂ ~/src/docs                                 work › docs │
+╰──────────────────────────────────────────────────────────╯
+
+DONE · 1
+╭ opencode-1 · Write the guide ─────────────── ✓ done · 3d ╮
+│ Finished: 12 files changed                               │
+│ kimi-k3                                 ctx ▰▰▰▰▱▱▱▱ 55% │
+│ ⌂ ~/src/docs                                 work › docs │
+╰──────────────────────────────────────────────────────────╯
+
+IDLE · 2
+╭ Claude ────────────────────────────────────────── ○ idle ╮
+│ Waiting for a prompt                                     │
+│ Claude                                             ctx - │
+│                                                     home │
+╰──────────────────────────────────────────────────────────╯
+╭ Claude · Old plan ─────────────────────────────── ○ idle ╮
+│ Waiting for a prompt                                     │
+│ Claude                                             ctx - │
+│ ⌂ ~                                                 home │
+╰──────────────────────────────────────────────────────────╯
+
+TABS · 4
+
+work
+› ● api            3
+  ● docs           2
+
+home
+  ✕ site           1
+  ○ tab            2

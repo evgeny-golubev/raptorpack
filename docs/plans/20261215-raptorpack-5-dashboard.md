@@ -80,9 +80,9 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 1
 
-- [ ] `D.card`, `D.columns`, `D.lines` and `D.space_lines` as `ui.Row`s
-- [ ] write golden tests at 60, 100 and 160 columns: needs you, failed, working, done, idle, no agents
-- [ ] run `make check` - must pass
+- [x] `D.card`, `D.columns`, `D.lines` and `D.space_lines` as `ui.Row`s
+- [x] write golden tests at 60, 100 and 160 columns: needs you, failed, working, done, idle, no agents
+- [x] run `make check` - must pass
 
 ### Task 4: Chat and activity
 

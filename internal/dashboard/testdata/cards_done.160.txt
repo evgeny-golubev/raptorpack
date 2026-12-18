@@ -1,0 +1,11 @@
+DONE · 1
+╭ opencode-1 · Write the guide ─────── ✓ done · 3d ╮
+│ Finished: 12 files changed                       │
+│ kimi-k3                         ctx ▰▰▰▰▱▱▱▱ 55% │
+│ ⌂ ~/src/docs                         work › docs │
+╰──────────────────────────────────────────────────╯
+
+TABS · 1
+
+work
+› ✓ docs                     1
