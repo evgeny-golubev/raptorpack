@@ -57,7 +57,7 @@ echo '{"type":"context","agent":"claude","turn_files":[]}' | python3 hello.py
 
 | Key | Value |
 | --- | --- |
-| `name` | Needed. `a-z`, `0-9` and `-`, starting with a letter or digit. Not `changes`, which is built in |
+| `name` | Needed. `a-z`, `0-9` and `-`, starting with a letter or digit. Not `changes`, `tasks` or `reminders`, which are built in |
 | `protocol` | Needed. Always `1` |
 | `title` | Needed. The text of the tab |
 | `command` | Needed. The program and its arguments, as a list |
@@ -101,7 +101,8 @@ args = ["text", "due_date"]
 name = "list"
 ```
 
-This version of raptorpack reads and checks actions, but doesn't call them yet.
+Agents and scripts call an action with `raptorpack plugin call`, see
+[Actions](#actions).
 
 ## Installing
 
@@ -112,6 +113,7 @@ This version of raptorpack reads and checks actions, but doesn't call them yet.
 | `raptorpack plugin disable <name>` | Removes the tab and ends the plugin. Its files stay |
 | `raptorpack plugin remove <name>` | Turns it off and deletes its folder, without a question. Its data stays |
 | `raptorpack plugin list [--json]` | Shows all plugins, and why one can't be loaded |
+| `raptorpack plugin call <name> <action> [key=value…]` | Calls an action of a plugin that is on, see [Actions](#actions) |
 
 - The installed copy is in `~/.config/raptorpack/plugins/<name>/`. `.git` isn't
   copied. A link that has a full path, or leads out of the plugin's folder or to
@@ -144,7 +146,8 @@ After a change, close the sidecar and open it again.
 
 **One process per open sidecar.** It starts when the user first shows the plugin's
 tab in that sidecar, and runs until the sidecar closes, the plugin is turned off or
-the daemon stops. So before the first visit a tab has no badge. All processes of a
+the daemon stops. So before the first visit a tab has no badge. A plugin with actions
+can also have one process for them, see [Actions](#actions). All processes of a
 plugin share one `data_dir`: write files there through a lock, or through a temporary
 file and a rename.
 
@@ -207,7 +210,7 @@ a field, is only logged.
 | `key` | A key was pressed in the tab |
 | `click` | A part of a row with an `id` was clicked |
 | `input` | The user answered an `ask_input` |
-| `call` | An action is called. This version never sends it |
+| `call` | An action is called, see [Actions](#actions) |
 | `shutdown` | The plugin has to end |
 
 A `context`, `resize` or `visible` that you haven't read yet is replaced by a newer
@@ -291,6 +294,7 @@ cancelled it. An empty answer has an empty `text`.
 ```
 
 **`call`** asks for an action. Answer with a `result` that has the same `id`.
+`args` has only the arguments that were given, and may be missing.
 
 ```json
 {"type":"call","id":"7","action":"add","args":{"text":"Buy milk"}}
@@ -471,6 +475,41 @@ def open_patch(data_dir, name, patch):
 raptorpack deletes only the file. Your plugin has to remove the empty folders, for
 example before the next patch. Leave folders that are less than a minute old, since
 the process of another sidecar may be about to use one.
+
+## Actions
+
+An agent, a script or the user calls an action of the manifest with:
+
+```sh
+raptorpack plugin call notes add text="Buy milk" due_date=2026-12-20
+```
+
+- Each argument is `key=value`, with each key once. The value can be empty, and can
+  start with `-`.
+- The command starts the daemon when it isn't running. It prints the `result` as
+  JSON and exits 0. A plugin's `error`, and every other failure, goes to standard
+  error with exit code 1. A missing plugin or action, an argument without `=`, or a
+  key given twice exits 2.
+- The daemon checks the call against the manifest before the plugin sees it. It
+  refuses an unknown plugin or action, and an argument that the action doesn't list.
+  Any argument may be left out, so check yourself that the ones you need are there.
+- It refuses a plugin that is off, so an agent can't make a plugin run that the user
+  turned off.
+
+**Where the call goes.** To the plugin's process in an open sidecar, when one runs
+there. Else the daemon starts a process of its own for actions. It gets the same
+first messages, but with 0 `cols` and `rows`, an empty `context` and `visible`
+`false`. It is never shown, so it gets no keys, and what it sends for a tab is
+dropped. It ends after 5 minutes without a call, when the plugin is turned off, and
+with the daemon. After a crash it isn't started again: the next call starts a new
+one.
+
+**Time.** The daemon waits 20 seconds for the `result`. Then the call fails, and a
+`result` that comes later is dropped. When the process ends before it answers, the
+call fails with the reason that the tab would show. In both cases it isn't tried
+again, and the action may have been done all the same. Calls can overlap, each with
+its own `id`. A plugin has to take each message within 10 seconds, so do a slow
+action in another thread, and send its `result` from there.
 
 ## A complete plugin
 

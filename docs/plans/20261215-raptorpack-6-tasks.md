@@ -260,5 +260,5 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 
 **Depends on:** Task 15
 
-- [ ] `tasks.md`: setup for both, views, keys and actions, taken over from the README
-- [ ] correct the design where the code turned out different
+- [x] `tasks.md`: setup for both, views, keys and actions, taken over from the README
+- [x] correct the design where the code turned out different

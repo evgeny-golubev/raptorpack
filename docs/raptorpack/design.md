@@ -37,6 +37,7 @@ One binary, `raptorpack`:
 | `settings [--session <id>] [--block <id>]` | Opens the settings in a float over the tab, see Sidecar |
 | `help`, `version` | The list of commands, and the version |
 | `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents |
+| `plugin-run tasks login\|import-client <file>` | Signs in to Google Tasks, or stores a Google client in the Keychain, see Tasks and Reminders |
 | `install-leaf [--session <id>] [--block <id>]` | Internal: opens `view --install-leaf` in a float, for the Rex plugin |
 | `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks, but not Codex's |
 
@@ -132,6 +133,7 @@ the standard `flag` package.
 | Saved status line input | Where 1.x has it, since the crab pond reads it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
 | OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
 | A plugin's own data | `~/.local/state/raptorpack/plugins/<name>/` |
+| Google Tasks' client and sign-in | The macOS Keychain, service `google-tasks-client`, as in 1.x. Outside `RAPTORPACK_HOME` |
 
 `RAPTORPACK_HOME=<dir>` moves raptorpack's own config and state to
 `<dir>/config` and `<dir>/state`, for tests and for trying a build beside the
@@ -338,6 +340,7 @@ Fields are only ever added, and unknown ones are ignored.
 | `plugin_show` | `plugin`, empty for Session, `cols`, `rows` | None. Says which tab is shown, and how much room it has. The first one starts the plugin |
 | `plugin_key`, `plugin_click` | `key`, or `id` | None. For the plugin shown last |
 | `plugin_input` | `id`, and `text` unless it was cancelled | None. The same |
+| `plugin_call` | `plugin`, `action`, `args` | The action's `result`, any JSON. Needs no sidecar, see Plugins |
 | `settings_open`, `leaf_install` | `block_id`, else `session_id`, else the hello's `block` | None. Opens the settings, or the question about leaf, in a float over that tab |
 | `leaf_offer` | | `ask`: whether this float may offer leaf. It then counts as asked in its tab |
 | `leaf_never` | `on` | None. Saved: whether leaf is never offered again |
@@ -364,8 +367,8 @@ Fields are only ever added, and unknown ones are ignored.
 
 `hook_claim`, `hook_wait` and `hook_session` are about the pane in the hello's
 `block`. `hook_confirm` needs no block, so another process can confirm.
-`session_follow`, `session_pin` and the `plugin_…` methods are about the hello's
-`block` and this connection, and `session_follow` comes first. `leaf_offer` is about
+`session_follow`, `session_pin` and the `plugin_…` methods but `plugin_call` are about
+the hello's `block` and this connection, and `session_follow` comes first. `leaf_offer` is about
 the float in the hello's `block`. The `talk_…`, `held_…` and `hub_…` methods also
 take `tab`, or `tab_id` with Rex's ID of the tab, which wins, and find out who calls
 themselves, see Conversation.
@@ -404,7 +407,7 @@ look at first, as it does when the connection was lost during a change.
 - Commands that need the daemon start it when it isn't running: `pane`,
   `dashboard`, `sidecar`, `settings`, `install-leaf`, `plugin call`, the conversation
   and `hub` commands. The other `plugin` commands only change files, and `view`,
-  `diff` and `hub-exec` work without a daemon. `wait`, `ask --wait`,
+  `diff`, `hub-exec` and `plugin-run` work without a daemon. `wait`, `ask --wait`,
   `hub run --wait` and `hub read --wait` start one only for their first call. When
   the daemon goes away later, they wait up to 10 seconds for it to come back, and
   then fail.
@@ -577,7 +580,8 @@ This section is about raptorpack's side.
   `plugin install` says so.
 - The daemon runs one process per open sidecar, from the first visit of the tab on. It
   starts once the agent's folder and repository are known, or after a second without
-  them. Nothing in the daemon waits for a plugin, except its own end: up to 4.5 seconds.
+  them. Nothing in the daemon waits for a plugin, except its own end, up to 4.5 seconds, and
+  the connection of a `plugin_call`, up to 20 seconds.
 - A sidecar gets a plugin's events at most every 50 ms, and of each kind only the last.
   Keys that come back are all kept.
 - A line has at most 1 MiB. In `context` the daemon leaves out the largest patches
@@ -592,8 +596,8 @@ This section is about raptorpack's side.
   `ext::` URLs.
 
 Changes is in the binary as `raptorpack plugin-run changes`, and uses only this
-protocol. It is off by default, and `setup` offers it. Tasks and Reminders follow in
-stage 6.
+protocol. It is off by default, and `setup` offers it. Tasks and Reminders are in the
+binary too, see Tasks and Reminders.
 
 - It reads git 2 seconds after the last reading while it's shown, and else once a
   minute for its badge. `gh` is asked once for each branch while the tab is shown, and
@@ -608,10 +612,82 @@ stage 6.
 - For a file whose patch is cut it opens the uncommitted changes from git instead, when
   git lists the file as changed. Else it shows what there is of the patch.
 
-**Actions** come in stage 6. `raptorpack plugin call <plugin> <action> key=value…`
-sends a `call` and prints the `result`. For actions the daemon runs one process per
-plugin without a sidecar, started when needed. Until then the manifest's actions are
-only checked.
+**Actions.** `raptorpack plugin call <plugin> <action> key=value…` sends `plugin_call`,
+and prints the `result` as JSON, or the `error` with exit code 1. A missing plugin or
+action, or a wrong `key=value`, exits 2. It starts the daemon when needed.
+
+- The daemon reads `config.toml` again first, and refuses a plugin that is off, so no
+  agent can make a plugin run that the user turned off. It also refuses an action or
+  an argument that the manifest doesn't list. Arguments may be left out.
+- The call goes to the plugin's process in an open sidecar, the first one that runs
+  and takes it. Else the daemon starts one process of the plugin for actions, with
+  the same first messages, but 0 `cols` and `rows`, an empty `context` and `visible`
+  `false`. What it sends for a tab is dropped. It ends after 5 minutes without a call,
+  when the plugin is turned off, and with the daemon. It isn't started again after a
+  crash; the next call starts a new one.
+- The daemon waits 20 seconds for the `result`, and drops one that comes later. When
+  the process ends during a call, the call fails with why. Nothing is tried again, so
+  the action may have been done all the same. The command gives the daemon 25
+  seconds, with its start, and when the connection is lost it says that the action
+  may have been done.
+
+## Tasks and Reminders
+
+The Google Tasks and Reminders tabs of 1.x, as two plugins in the binary: `tasks`
+(`plugin-run tasks`, title Tasks) and `reminders` (`plugin-run reminders`). They
+share all code in `internal/plugins/tasks/`. Only the provider, the state file, where
+the rating is kept (a title prefix in Google, the Priority field in Reminders), steps
+(Google), and choosing and moving between lists (Reminders) differ. What users see
+and the keys are in [tasks.md](tasks.md).
+
+- Both are off by default. `setup` offers them as the items `plugin-tasks` and
+  `plugin-reminders`, which work as `plugin-changes` does. Their manifests need only
+  `actions`: `list`, `add` with `title`, `due`, `notes`, `list`, and `parent` for
+  `tasks` alone, and `report_done` with `id` and `note`.
+- **Reminders** runs 1.x's `providers/apple-reminders` script, embedded, with
+  `osascript -l JavaScript`. The script comes on standard input and the values as
+  arguments, so no title is read as code. Exit code 3, or `auth_required`, means that
+  access is needed. A Go version would need cgo and lose the static binary. macOS
+  asks once for access, for the program that runs `osascript`; which name it shows
+  when the daemon runs it hasn't been checked yet. `L` runs the script's `login`,
+  for up to 150 seconds.
+- **Google Tasks** calls the Tasks API with `net/http`, at most 30 seconds per call, with
+  paging, the completed tasks of the last 60 days and steps. The OAuth client and the
+  refresh token are in 1.x's Keychain entries, service `google-tasks-client`, accounts
+  `client` and `refresh_token`, so a 1.x sign-in still works. Secrets go to
+  `security -i` on standard input, never in an argument, and a value with a line
+  break or over 4,000 bytes is refused. An expired or refused refresh token is a
+  sign-in error. `plugin-run tasks import-client <file>` stores a Desktop app client.
+  `L` in the tab, or `plugin-run tasks login`, signs in through the browser, with
+  PKCE, a checked `state` and a listener on 127.0.0.1 only, which gives up after 5
+  minutes. `plugin-run` passes the arguments after the name on to the built-in
+  program.
+- **State.** Each source has one JSON file in its plugin's `data_dir`,
+  `tasks_state.json` or `reminders_state.json`, with the fields of the 1.x files, so
+  stage 7 can copy them. Fields it doesn't know are kept. Each sidecar runs its own
+  process, and the actions write too, so every change reads the file again under a
+  `flock` on the folder, waiting up to 1 second, and replaces it through a rename. A
+  file that isn't JSON is kept aside as `<file>.broken`.
+- **Fetching.** A shown tab fetches every 60 seconds and reads its state file every
+  5. A hidden one does neither. A change shows at once, dimmed, and one goroutine
+  sends the changes in order, so a fetch never overlaps a change. A failed change is
+  dropped, which undoes it in the view, and the tab says why. A task added while the
+  tab showed it gets its real ID afterwards, and its records follow it, as do those
+  of a task moved in Reminders.
+- **`changed_at`** in the state file tells the tabs to fetch at once. The `add` and
+  `report_done` actions set it, and so does a tab after each change that it sent
+  successfully. It always grows, also within one second. So a shown tab in another
+  sidecar shows an agent's report, or another tab's change, within 5 seconds.
+- **Reports.** `report_done` only keeps the agent's note in `proposals` in the state
+  file, and never completes a task. The Now view's Attention shows the report: `y`
+  completes the task, and `n` drops the report. A report of a task that is no longer
+  open goes at the next fetch.
+- **Actions** ask the provider themselves, since a process for actions alone is never
+  shown and never fetches. They see the lists that the tab shows, so lists hidden in
+  Reminders are left out. A sign-in error says how to sign in.
+- **The daily review** is offered after a key in the tab or a prompt to the
+  sidecar's agent that day, from `last_prompt_at`. `prompted` in the state file then
+  makes the other sidecars offer it too.
 
 ## Conversation
 
@@ -946,6 +1022,12 @@ actions give a command 25 seconds, and `hub_run` 28, of which it waits at most 2
 an answer, as Rex ends an action at 30. `hub_status` also gives 1.x's
 `child_block_id`, `placement`, `user_closed` and `explicit_stop`. What only 1.x's
 own Lua read, such as `instance_id` and `finish_seen`, is gone.
+`tasks_list`, `tasks_add` and `tasks_report_done` run `plugin call` on `tasks` for
+`provider=google` and `reminders` for `apple`. Without `provider` they use every task
+plugin that is on, Google first, and `plugin list --json` tells which. `tasks_list`
+goes on when one fails and adds each list's `provider`. `tasks_add` takes the only
+plugin that is on, else the one with its `list` or `parent`, else Google, and
+`tasks_report_done` the one with the open task. Both add `provider` to the result.
 
 ## Viewer
 
@@ -1056,7 +1138,7 @@ nothing is read, and a reading stops when the last one closes.
 ## Installing
 
 `setup` works from a list of items. Each one can say its state, the exact change it
-would make, and, except for `plugin-changes`, how to undo it. `setup`, `doctor`,
+would make, and, except for the `plugin-…` items, how to undo it. `setup`, `doctor`,
 `update` and `uninstall` all use that one list:
 
 | Item | What it installs |
@@ -1076,6 +1158,7 @@ would make, and, except for `plugin-changes`, how to undo it. `setup`, `doctor`,
 | `skills-opencode` | The same two in `opencode/skills` in `$XDG_CONFIG_HOME` or `~/.config` |
 | `skills-cursor` | The same two in `~/.cursor/skills` |
 | `plugin-changes` | No file: it turns Changes on, in `plugins` in `config.toml` |
+| `plugin-tasks`, `plugin-reminders` | No file: they turn Tasks or Reminders on, in the same way |
 | `claude-plugin` | No file: `claude plugin` installs the rex-flow plugin from the repository's marketplace |
 
 | State | Means |
@@ -1111,7 +1194,7 @@ would make, and, except for `plugin-changes`, how to undo it. `setup`, `doctor`,
   is. `uninstall` still removes it, unless its file can't be read.
 - `setup` offers every available item, and the user turns them on and off.
   `--only` names the items instead.
-- `claude-plugin` is off until the user chooses it, like `plugin-changes`. Its state
+- `claude-plugin` is off until the user chooses it, like the `plugin-…` items. Its state
   comes from Claude Code's own files, `plugins/installed_plugins.json` and
   `known_marketplaces.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, so `doctor` runs
   no `claude plugin` command for it. Only the user scope counts. `setup` runs `claude plugin
@@ -1121,11 +1204,12 @@ would make, and, except for `plugin-changes`, how to undo it. `setup`, `doctor`,
   this version's plugin is there; a marketplace without it yet makes `setup` fail
   and say so. `uninstall` runs `claude plugin uninstall rex-flow@rex-extensions`
   only when it's listed, and never removes the marketplace.
-- `plugin-changes` is a setting and not a file of ours, so it isn't in `installed.json`.
-  It is off until the user chooses it: `--yes` and `--dry-run` alone leave it out, and
-  `--only plugin-changes` takes it. Its state is `current` when Changes is on,
-  `unavailable` when `config.toml` is broken, and else `absent`. `uninstall` leaves
-  Changes on and says so. `update` must not choose such an item, or it would turn on
+- `plugin-changes`, `plugin-tasks` and `plugin-reminders` are settings and not files
+  of ours, so they aren't in `installed.json`. Each is off until the user chooses it:
+  `--yes` and `--dry-run` alone leave it out, and `--only` with its name takes it.
+  Its state is `current` when its plugin is on, `unavailable` when `config.toml` is
+  broken, and else `absent`. `uninstall` leaves the plugin on and says so. The task
+  items also print how to sign in or allow access. `update` must not choose such an item, or it would turn on
   what the user has turned off.
 - Every file to be changed is shown first, with the block or the JSON entries of
   ours that come and go. Nothing else in the file is shown, since it may hold a
@@ -1219,7 +1303,9 @@ would make, and, except for `plugin-changes`, how to undo it. `setup`, `doctor`,
 OpenCode files. `test.sh` builds raptorpack for its `help`, so it needs Go, and runs
 only stubs of `raptorpack`, `rex` and the agents.
 
-- Tests never reach the real Rex, the real home folder or an agent CLI. The
+- Tests never reach the real Rex, the real home folder, an agent CLI or the
+  network. The task plugins' tests use stubs of `security` and `osascript`, and a
+  local HTTP server for Google. The
   shell they run in has `REX_SERVER` and `REX_BLOCK` set, so every test package
   that could starts with `testenv.Isolate(t)`: an empty temporary `HOME`, a short
   `RAPTORPACK_HOME` under `/tmp` (a Unix socket path is limited to 104 bytes), a
@@ -1275,6 +1361,8 @@ then:
   old `require` lines are gone, or both versions would define them.
 - Never choose `claude-plugin` in a trial: it runs the real `claude plugin`
   commands. The `skills-<agent>` items write into the agents' real folders.
+- The Tasks and Reminders plugins of a trial work on the real tasks, reminders and
+  Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files do.
 
 ## Stages
 
