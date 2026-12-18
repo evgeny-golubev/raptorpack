@@ -543,3 +543,31 @@ func TestDashboardContextFromTranscript(t *testing.T) {
 		t.Errorf("without a window: used %v, want none", *got)
 	}
 }
+
+func TestDashboardTranscriptGone(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"), dashPane(agent.Claude, "b", 2, "t1"))
+	log := d.logged()
+	path := d.write("claude.jsonl", claudePrompt("Work", time.Minute))
+	d.adapter.set(func() {
+		d.adapter.sessions[1] = agent.Session{Transcript: path}
+		d.adapter.sessions[2] = agent.Session{Transcript: filepath.Join(d.folder, "not-yet.jsonl")}
+	})
+	d.status("a", `{"state":"idle"}`)
+	d.status("b", `{"state":"idle"}`)
+	d.follow()
+	ctx := testContext(t)
+	d.collect(ctx)
+	if !d.last().RunsRead {
+		t.Errorf("a transcript that isn't there yet has no runs: %+v", d.last())
+	}
+	uiMust(t, os.Remove(path))
+	d.collect(ctx)
+	d.collect(ctx)
+	if a := d.find("a"); d.last().RunsRead || runTexts(a) != "Work" {
+		t.Errorf("a transcript that is gone keeps its runs and isn't read: %+v", d.last())
+	}
+	if n := strings.Count(log.String(), "can't read a transcript"); n != 1 {
+		t.Errorf("logged %d times, want once:\n%s", n, log)
+	}
+}

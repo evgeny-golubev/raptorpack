@@ -225,11 +225,12 @@ func (d *dashboards) session(ctx context.Context, p wire.AgentPane) knownSession
 }
 
 // readToEnd reads on from where the reader stopped, also when the file was
-// rewritten. A missing file has no runs yet.
+// rewritten. A missing file has no runs yet, but one that was read and is gone
+// fails.
 func readToEnd(ctx context.Context, r *transcript.Reader) error {
 	for ctx.Err() == nil {
 		left, err := r.Read()
-		if errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) && r.State.Seq == 0 {
 			return nil
 		}
 		if err != nil || left == 0 {
