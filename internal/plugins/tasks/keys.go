@@ -116,7 +116,7 @@ func (t *tab) current() (*dayModel, screen) {
 		}
 	}
 	if v.Err != nil && !signInProblem(v.Err) {
-		fetchErr = "Fetching the tasks failed: " + firstLine([]byte(v.Err.Error()))
+		fetchErr = "Fetching the tasks failed: " + errLine(v.Err)
 	}
 	s.notice = cmp.Or(t.notice, loggingIn, v.Notice, fetchErr)
 	if v.Lists == nil {

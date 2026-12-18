@@ -191,6 +191,6 @@ func (t *tab) pick(m *dayModel, s screen, at int, makeDefault bool) {
 
 func (t *tab) changeState(update func(*savedState)) {
 	if err := t.sync.ChangeState(update); err != nil {
-		t.notice = "Saving the state failed: " + firstLine([]byte(err.Error()))
+		t.notice = "Saving the state failed: " + errLine(err)
 	}
 }

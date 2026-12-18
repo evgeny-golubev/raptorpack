@@ -164,7 +164,7 @@ func (s *syncer) Login() {
 		s.mu.Lock()
 		s.loggingIn, s.wantFetch = false, true
 		if err != nil {
-			s.notice = upperFirst(firstLine([]byte(err.Error())))
+			s.notice = upperFirst(errLine(err))
 		}
 		s.mu.Unlock()
 		s.poke()
@@ -381,7 +381,7 @@ func (s *syncer) sendNext() bool {
 		s.ops = slices.DeleteFunc(s.ops, func(x *op) bool { return x == o })
 		// The failed add before it has the notice that says why.
 		if !errors.Is(err, errNotAdded) {
-			s.notice = o.label() + " failed: " + firstLine([]byte(err.Error()))
+			s.notice = o.label() + " failed: " + errLine(err)
 		}
 	} else {
 		o.sent = true
@@ -403,7 +403,7 @@ func (s *syncer) sendNext() bool {
 // noteState keeps the state file as written, or says why it wasn't.
 func (s *syncer) noteState(st savedState, err error) {
 	if err != nil {
-		s.notice = "Saving the state failed: " + firstLine([]byte(err.Error()))
+		s.notice = "Saving the state failed: " + errLine(err)
 		return
 	}
 	s.saved = st

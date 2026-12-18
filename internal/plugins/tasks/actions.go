@@ -90,7 +90,7 @@ func (a actions) providerError(err error) error {
 	case errors.Is(err, ErrNotSetUp):
 		return fmt.Errorf("%s is not set up: see the %s tab", a.src.name(), a.src.tabTitle())
 	}
-	return fmt.Errorf("%s failed: %s", a.src.name(), firstLine([]byte(err.Error())))
+	return fmt.Errorf("%s failed: %s", a.src.name(), errLine(err))
 }
 
 func (a actions) list(ctx context.Context) ([]actionList, error) {
