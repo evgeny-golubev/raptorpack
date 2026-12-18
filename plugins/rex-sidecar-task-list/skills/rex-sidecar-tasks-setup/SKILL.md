@@ -68,8 +68,8 @@ stop. Do not change anything.
 ## 2. Install raptorpack
 
 Tell the user to install raptorpack and run `raptorpack setup` in a
-terminal. The steps are in raptorpack's task tabs guide,
-`docs/raptorpack/tasks.md` in the rex-extensions repository. Check again with
+terminal. Until the release it is built from the rex-extensions repository,
+as `docs/raptorpack/developing.md` says under "Building". Check again with
 `raptorpack plugin list`, which then lists `tasks` and `reminders`.
 
 ## 3. Choose and turn on a plugin
@@ -163,7 +163,8 @@ Tell the user what will happen before running the command:
    to Sidecar Tasks (unsafe)**).
 3. Google asks to let Sidecar Tasks see and change the user's tasks. Tick the
    box if one is shown, and click **Continue**.
-4. The browser shows "Sign-in complete. This window can be closed."
+4. The browser shows "This window can be closed." The command then says
+   whether the sign-in worked.
 
 Tell the user too: if the browser shows "Access blocked" or "Error 403:
 access_denied", Google will not answer the command. They then press `Esc` in

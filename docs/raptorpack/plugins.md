@@ -488,8 +488,8 @@ raptorpack plugin call notes add text="Buy milk" due_date=2026-12-20
   start with `-`.
 - The command starts the daemon when it isn't running. It prints the `result` as
   JSON and exits 0. A plugin's `error`, and every other failure, goes to standard
-  error with exit code 1. A missing plugin or action, an argument without `=`, or a
-  key given twice exits 2.
+  error with exit code 1. A call without a plugin or action, an argument without
+  `=`, or a key given twice exits 2.
 - The daemon checks the call against the manifest before the plugin sees it. It
   refuses an unknown plugin or action, and an argument that the action doesn't list.
   Any argument may be left out, so check yourself that the ones you need are there.

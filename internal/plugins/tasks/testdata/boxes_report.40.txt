@@ -19,6 +19,7 @@
 │ landlord: replied                    │
 │ y mark done · n keep open            │
 │ z hide until tomorrow · ] next       │
+│ Enter go to task                     │
 ╰──────────────────────────────────────╯
 ─── footer
 Piano practice:  x done  ? keys

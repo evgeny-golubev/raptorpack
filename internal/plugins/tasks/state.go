@@ -34,7 +34,7 @@ type savedState struct {
 	Proposals   map[string]string // task's ID → the note of an agent's report
 	HiddenLists map[string]bool
 	DefaultList string
-	ChangedAt   int64 // seconds since 1970 of an agent's change, so tabs fetch at once
+	ChangedAt   int64 // seconds since 1970 of the last change of tasks, by an agent or a tab, so tabs fetch at once
 
 	others map[string]json.RawMessage // fields of the file that this version doesn't know
 }

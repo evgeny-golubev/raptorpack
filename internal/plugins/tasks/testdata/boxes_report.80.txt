@@ -17,6 +17,7 @@
 ╭ Attention ─────────────────────────────────────────────────────────── 1 of 4 ╮
 │ An agent reports done: Reply to the landlord: replied                        │
 │ y mark done · n keep open · z hide until tomorrow · ] next                   │
+│ Enter go to task                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ─── footer
 Piano practice:  x done  ? keys

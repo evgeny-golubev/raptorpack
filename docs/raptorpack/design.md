@@ -613,8 +613,8 @@ binary too, see Tasks and Reminders.
   git lists the file as changed. Else it shows what there is of the patch.
 
 **Actions.** `raptorpack plugin call <plugin> <action> key=value…` sends `plugin_call`,
-and prints the `result` as JSON, or the `error` with exit code 1. A missing plugin or
-action, or a wrong `key=value`, exits 2. It starts the daemon when needed.
+and prints the `result` as JSON, or the `error` with exit code 1. A call without a
+plugin or action, or a wrong `key=value`, exits 2. It starts the daemon when needed.
 
 - The daemon reads `config.toml` again first, and refuses a plugin that is off, so no
   agent can make a plugin run that the user turned off. It also refuses an action or

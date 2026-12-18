@@ -320,7 +320,7 @@ func (s screen) attentionBox(m *dayModel, n int) (ui.Box, lines) {
 	if len(items) > 1 {
 		keys = append(keys, "] next")
 	}
-	if it.id != "" && !it.proposal {
+	if it.id != "" {
 		keys = append(keys, "Enter go to task")
 	}
 	l.add(hintRows(keys, n)...)

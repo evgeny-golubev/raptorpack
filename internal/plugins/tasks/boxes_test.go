@@ -197,7 +197,7 @@ func TestBoxesReportGolden(t *testing.T) {
 	text := drawnText(t, s, m, 80)
 	has(t, text, "An agent reports done: Reply to the landlord: replied", "report shown first")
 	has(t, text, "y mark done · n keep open · z hide until tomorrow · ] next", "y and n offered")
-	hasnt(t, text, "Enter go to task", "a report isn't gone to")
+	has(t, text, "Enter go to task", "the reported task can be gone to")
 
 	s.attention = 2
 	has(t, drawnText(t, s, m, 80), "Write the report: 9d past. Split it into steps.", "the third item")
