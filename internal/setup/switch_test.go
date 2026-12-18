@@ -119,6 +119,11 @@ func TestSwitchLeavesOtherForms(t *testing.T) {
 		runWant(t, "", err)
 		h.wantSnapshot(before)
 	})
+	t.Run("over two lines", func(t *testing.T) {
+		h := newItemHome(t)
+		editPut(t, h.init, "local flow =\n  require(\"extensions.rex-flow\")\n", 0o644)
+		h.switchState(Unavailable, "loads 1.x in another way on line 2,")
+	})
 	t.Run("beside a plain line", func(t *testing.T) {
 		h := newItemHome(t)
 		editPut(t, h.init, local+"require(\"extensions.rex-sidecar\")\n", 0o644)
@@ -140,6 +145,7 @@ func TestSwitchNothingToDo(t *testing.T) {
 		"no init.lua":         "",
 		"only commented":      "-- require(\"extensions.rex-flow\")\n--[[\nrequire(\"extensions.rex-hub\")\n]]\n",
 		"resume and the pond": "require(\"extensions.rex-resume\")\nrequire(\"extensions.rex-crab-pond\")\n",
+		"our block's bin":     "-- raptorpack:begin\nrequire(\"raptorpack\").setup{ bin = \"/Users/me/rex-flow/raptorpack\" }\n-- raptorpack:end\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newItemHome(t)
@@ -181,6 +187,20 @@ func TestSwitchFollowsTheLines(t *testing.T) {
 	editWant(t, h.init, "mine()\nrequire(\"extensions.rex-flow\")\n", 0o644)
 }
 
+func TestSwitchUninstallLeavesEditedLines(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\nrequire(\"extensions.rex-sidecar\")\n", 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	h.edit(h.init, "-- raptorpack:off require(\"extensions.rex-flow\")", "-- raptorpack:off flow is gone")
+	h.switchState(Current, "")
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
+	editWant(t, h.init, "-- raptorpack:off flow is gone\nrequire(\"extensions.rex-sidecar\")\n", 0o644)
+	h.switchState(Absent, "")
+}
+
 func TestSwitchLinesDeletedByHand(t *testing.T) {
 	h := newItemHome(t)
 	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
@@ -218,13 +238,25 @@ func TestSwitchUnavailable(t *testing.T) {
 
 func TestScanV1(t *testing.T) {
 	for code, want := range map[string]v1Lines{
-		"require(\"extensions.rex-flow\")\nkeys()\nrequire 'extensions.rex-hub'\n": {bare: []int{0}, others: []int{3}},
-		"x = [[\nrequire(\"extensions.rex-flow\")\n]]\n":                           {others: []int{1}},
-		"--[[\nrequire(\"extensions.rex-flow\")\n]]\n":                             {},
-		"-- raptorpack:off require(\"extensions.rex-flow\")\n":                     {marked: 1},
-		"require(\"extensions.rex-flow\") require(\"extensions.rex-hub\")\n":       {others: []int{1}},
-		"require(\"extensions.rex-flow.core\")\n":                                  {others: []int{1}},
-		"require(\"extensions.rex-flow')\n":                                        {},
+		"require(\"extensions.rex-flow\")\nkeys()\nrequire 'extensions.rex-hub'\n":                                    {bare: []int{0}, others: []int{3}},
+		"x = [[\nrequire(\"extensions.rex-flow\")\n]]\n":                                                              {others: []int{1}},
+		"--[[\nrequire(\"extensions.rex-flow\")\n]]\n":                                                                {},
+		"-- raptorpack:off require(\"extensions.rex-flow\")\n":                                                        {marked: 1},
+		"require(\"extensions.rex-flow\") require(\"extensions.rex-hub\")\n":                                          {others: []int{1}},
+		"require(\"extensions.rex-flow.core\")\n":                                                                     {others: []int{1}},
+		"require(\"extensions.rex-flow')\n":                                                                           {},
+		"-- raptorpack:off require(\"extensions.rex-flow\") -- old\n":                                                 {},
+		"-- raptorpack:begin\nrequire(\"raptorpack\").setup{ bin = \"/x/rex-flow/raptorpack\" }\n-- raptorpack:end\n": {},
+		"local flow =\nrequire(\"extensions.rex-flow\")\n":                                                            {others: []int{2}},
+		"local flow = -- why\nrequire(\"extensions.rex-flow\")\n":                                                     {others: []int{2}},
+		"pcall(\nrequire(\"extensions.rex-flow\")\n)\n":                                                               {others: []int{2}},
+		"return\nrequire(\"extensions.rex-flow\")\n":                                                                  {others: []int{2}},
+		"x = a and\nrequire(\"extensions.rex-flow\")\n":                                                               {others: []int{2}},
+		"require(\"extensions.rex-flow\")\n.setup()\n":                                                                {others: []int{1}},
+		"require(\"extensions.rex-flow\")\n(f)()\n":                                                                   {others: []int{1}},
+		"require(\"extensions.rex-flow\")\n--[[ x ]] or y\n":                                                          {others: []int{1}},
+		"x = 1 -- =\nrequire(\"extensions.rex-flow\")\n--[[ ( ]] keys()\n":                                            {bare: []int{1}},
+		"f(\"a\")\r\nrequire(\"extensions.rex-flow\");\r\nend":                                                        {bare: []int{1}},
 	} {
 		got := scanV1([]byte(code))
 		if !slices.Equal(got.bare, want.bare) || !slices.Equal(got.others, want.others) || got.marked != want.marked {

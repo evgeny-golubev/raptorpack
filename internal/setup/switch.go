@@ -48,8 +48,8 @@ func switchFrom1x(env Env) []Item {
 	after, _ := switchOff(init.Data)
 	var off []string
 	for line := range bytes.Lines(after) {
-		if bytes.HasPrefix(line, []byte(switchMarker)) {
-			off = append(off, strings.TrimRight(string(line), "\r\n"))
+		if text, ok := switchedOff(line); ok {
+			off = append(off, switchMarker+text)
 		}
 	}
 	reason := ""
@@ -100,31 +100,88 @@ func (r *record) lists(id string) bool {
 	return false
 }
 
-// scanV1 finds the lines with a 1.x extension outside comments.
+// scanV1 finds the lines with a 1.x extension outside comments and outside
+// our own block, whose bin path may hold such a name.
 func scanV1(data []byte) v1Lines {
 	text := string(data)
+	ownStart, ownEnd, err := blockFind(data, "--")
+	if err != nil {
+		ownStart, ownEnd = -1, -1
+	}
+	code := []byte(text) // without the comments, for standsAlone
 	active := map[int]bool{}
 	for _, at := range luaTokens.FindAllStringIndex(text, -1) {
 		token := text[at[0]:at[1]]
-		if !strings.HasPrefix(token, "--") && v1Extension.MatchString(token) {
+		switch {
+		case strings.HasPrefix(token, "--"):
+			for k := at[0]; k < at[1]; k++ {
+				if code[k] != '\n' {
+					code[k] = ' '
+				}
+			}
+		case at[0] >= ownStart && at[0] < ownEnd:
+		case v1Extension.MatchString(token):
 			active[strings.Count(text[:at[0]], "\n")] = true
 		}
 	}
 	var found v1Lines
-	i := 0
+	i, pos := 0, 0
 	for line := range strings.Lines(text) {
+		_, marked := switchedOff([]byte(line))
 		switch {
-		case strings.HasPrefix(line, switchMarker):
+		case marked:
 			found.marked++
 		case !active[i]:
-		case v1Require.MatchString(strings.TrimRight(line, "\r\n")):
+		case v1Require.MatchString(strings.TrimRight(line, "\r\n")) && standsAlone(code, pos, pos+len(line)):
 			found.bare = append(found.bare, i)
 		default:
 			found.others = append(found.others, i+1)
 		}
 		i++
+		pos += len(line)
 	}
 	return found
+}
+
+// switchedOff tells whether line is a 1.x line that the switch commented out,
+// and returns that 1.x line. A marked line that was edited since isn't one.
+func switchedOff(line []byte) (string, bool) {
+	rest, ok := bytes.CutPrefix(line, []byte(switchMarker))
+	text := strings.TrimRight(string(rest), "\r\n")
+	return text, ok && v1Require.MatchString(text)
+}
+
+const luaSpace = " \t\r\n\v\f"
+
+// Words after which a line that starts with a name continues the statement.
+var continuedBy = []string{"and", "or", "not", "return", "local", "if", "elseif", "while", "until", "in"}
+
+// standsAlone tells whether code[start:end], a line that starts with a name,
+// is a statement of its own, so that commenting it out leaves valid Lua. It
+// isn't when it ends an expression of the lines before, as after `local x =`,
+// or when the lines after continue it, as with `.setup()`. code has no comments.
+func standsAlone(code []byte, start, end int) bool {
+	if before := bytes.TrimRight(code[:start], luaSpace); len(before) > 0 {
+		word := string(before[bytes.LastIndexFunc(before, notWord)+1:])
+		if !strings.ContainsRune(`;)]}"'`, rune(before[len(before)-1])) && (word == "" || slices.Contains(continuedBy, word)) {
+			return false
+		}
+	}
+	if after := bytes.TrimLeft(code[end:], luaSpace); len(after) > 0 {
+		n := bytes.IndexFunc(after, notWord)
+		if n < 0 {
+			n = len(after)
+		}
+		word := string(after[:n])
+		if word == "" || word[0] >= '0' && word[0] <= '9' || word == "and" || word == "or" {
+			return false
+		}
+	}
+	return true
+}
+
+func notWord(r rune) bool {
+	return r != '_' && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
 }
 
 // switchOff comments out the lines that only load 1.x, and shows them. Other
@@ -152,14 +209,10 @@ func switchOff(data []byte) (after []byte, diff []string) {
 func switchOn(data []byte) (after []byte, diff []string) {
 	after = make([]byte, 0, len(data)) // nil would delete the file
 	for line := range bytes.Lines(data) {
-		if rest, ok := bytes.CutPrefix(line, []byte(switchMarker)); ok {
-			text := strings.TrimRight(string(rest), "\r\n")
-			if v1Require.MatchString(text) {
-				diff = append(diff, "- "+switchMarker+text, "+ "+text)
-			} else {
-				diff = append(diff, "+ "+editedPart)
-			}
-			line = rest
+		// An edited one stays, since it may hold anything.
+		if text, ok := switchedOff(line); ok {
+			diff = append(diff, "- "+switchMarker+text, "+ "+text)
+			line = line[len(switchMarker):]
 		}
 		after = append(after, line...)
 	}
