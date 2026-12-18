@@ -149,7 +149,7 @@ func fetch(ctx context.Context, url string, limit int64) ([]byte, error) {
 }
 
 func brewUpgrade(ctx context.Context, prefix string, out, errOut io.Writer) error {
-	link := filepath.Join(prefix, "bin", "raptorpack")
+	link := homebrewLink(prefix)
 	before, _ := filepath.EvalSymlinks(link)
 	cmd := exec.CommandContext(ctx, filepath.Join(prefix, "bin", "brew"), "upgrade", "raptorpack")
 	cmd.Stdout, cmd.Stderr = out, errOut

@@ -250,6 +250,15 @@ func (r *record) usesFolder(dir string) bool {
 	return false
 }
 
+func (r *record) lists(id string) bool {
+	for _, rec := range r.Files {
+		if _, ok := rec.Items[id]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // putBack replaces the file by the link that was there, unless that would lose
 // something that is only in the file. The path is never missing meanwhile:
 // setup would take that for a user without settings.

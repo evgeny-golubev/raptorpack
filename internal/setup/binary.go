@@ -7,10 +7,12 @@ import "path/filepath"
 // goes away with the next upgrade. Otherwise it is the path as given.
 func LastingPath(binary string) string {
 	if prefix, ok := homebrewPrefix(binary); ok {
-		return filepath.Join(prefix, "bin", "raptorpack")
+		return homebrewLink(prefix)
 	}
 	return binary
 }
+
+func homebrewLink(prefix string) string { return filepath.Join(prefix, "bin", "raptorpack") }
 
 // bin is the binary's path for the items' files.
 func (env Env) bin() string {
@@ -31,7 +33,7 @@ func homebrewPrefix(binary string) (string, bool) {
 		return "", false
 	}
 	prefix := filepath.Dir(caskroom)
-	linked, err := filepath.EvalSymlinks(filepath.Join(prefix, "bin", "raptorpack"))
+	linked, err := filepath.EvalSymlinks(homebrewLink(prefix))
 	if err != nil || filepath.Dir(filepath.Dir(linked)) != cask {
 		return "", false
 	}

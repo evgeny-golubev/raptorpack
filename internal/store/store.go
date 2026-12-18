@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"slices"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -290,7 +291,7 @@ func Imported(ctx context.Context, path string) (map[string]bool, error) {
 		return nil, err
 	}
 	var done int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&done); err != nil || done < 2 {
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&done); err != nil || done < slices.Index(steps, importedThreads)+1 {
 		return keys, err
 	}
 	rows, err := db.QueryContext(ctx, `SELECT imported FROM threads WHERE imported IS NOT NULL`)

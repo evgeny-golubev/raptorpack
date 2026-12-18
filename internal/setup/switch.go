@@ -78,15 +78,6 @@ func (it Item) switched() Item {
 	return it
 }
 
-func (r *record) lists(id string) bool {
-	for _, rec := range r.Files {
-		if _, ok := rec.Items[id]; ok {
-			return true
-		}
-	}
-	return false
-}
-
 // scanV1 finds the lines with a 1.x extension outside comments and outside
 // our own block, whose bin path may hold such a name.
 func scanV1(data []byte) v1Lines {

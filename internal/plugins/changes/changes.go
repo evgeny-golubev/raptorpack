@@ -25,6 +25,8 @@ const (
 	patchFolder = "patch-" // starts the name of a folder for one patch in data_dir
 	maxName     = 200      // bytes of a file's name in that of its patch
 
+	// lockLimit waits for other sidecars, but never so long that the app ends
+	// the plugin.
 	lockLimit = time.Second
 )
 
