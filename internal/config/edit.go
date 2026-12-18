@@ -27,6 +27,23 @@ func Set[T string | bool | int | []string](path, key string, value T) error {
 	return edit(path, func(data string) (string, error) { return editText(data, key, value) })
 }
 
+// SetIfUnset sets key as Set does, but only when the file doesn't have it in any
+// case, which it looks at under the same lock.
+func SetIfUnset[T string | bool | int | []string](path, key string, value T) error {
+	return edit(path, func(data string) (string, error) {
+		md, err := toml.Decode(data, &map[string]any{})
+		if err != nil {
+			return "", err
+		}
+		for _, k := range md.Keys() {
+			if strings.EqualFold(k.String(), key) {
+				return data, nil
+			}
+		}
+		return editText(data, key, value)
+	})
+}
+
 // SetPlugin turns the plugin on, with its tab after the others, or off. It keeps
 // what others change in the list at the same time.
 func SetPlugin(path, name string, on bool) (changed bool, err error) {

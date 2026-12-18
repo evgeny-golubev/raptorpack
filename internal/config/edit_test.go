@@ -115,6 +115,37 @@ func TestSetMissingFile(t *testing.T) {
 	}
 }
 
+func TestSetIfUnset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := SetIfUnset(path, "sidecar.auto_show", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetIfUnset(path, "sidecar.auto_show", true); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := editRead(t, path), "[sidecar]\nauto_show = false\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if err := os.WriteFile(path, []byte("[Sidecar]\nAuto_Show = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetIfUnset(path, "sidecar.auto_show", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetIfUnset(path, "plugins", []string{"changes"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := editRead(t, path), "plugins = [\"changes\"]\n[Sidecar]\nAuto_Show = false\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if err := os.WriteFile(path, []byte("plugins = [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetIfUnset(path, "plugins", []string{"changes"}); err == nil {
+		t.Error("changed a broken file")
+	}
+}
+
 func TestSetNewTable(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(path, []byte("# mine\n"), 0o600); err != nil {
