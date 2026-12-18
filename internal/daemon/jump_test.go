@@ -162,7 +162,8 @@ func TestJumpRefuses(t *testing.T) {
 	d.want("Rex.app", d.selected(), nil)
 }
 
-// The Dashboard stays when Rex.app doesn't show the agent, whatever Rex.app says.
+// The Dashboard stays when Rex.app doesn't show the agent, whatever Rex.app says,
+// also when Rex can't list its Rex.apps.
 func TestJumpNotShown(t *testing.T) {
 	d := newJumpTrial(t)
 	d.rex.AddApp()
@@ -171,6 +172,9 @@ func TestJumpNotShown(t *testing.T) {
 		d.rex.Refuse("client.perform", "", code)
 		wantRefused(t, code, d.jumps(d.codex.block), wire.CodeFailed, "the agent isn't shown in Rex.app")
 	}
+	d.rex.Refuse("client.perform", "", "")
+	d.rex.Refuse("client.list", "", rex.CodeConflict)
+	wantRefused(t, "a failed list", d.jumps(d.codex.block), wire.CodeFailed, "the agent isn't shown in Rex.app")
 }
 
 func TestJumpToAFloatThatStaysMinimized(t *testing.T) {

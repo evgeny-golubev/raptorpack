@@ -362,7 +362,7 @@ func (h *hubs) block(run hub.Run, at hubPlace, method string, args, out any) err
 }
 
 // perform has Rex.app do something, all of them or only the first that can. Without
-// any it does nothing, and it fails only when there are some and none did it.
+// any it does nothing, and it fails when Rex can't list them or none did it.
 func (h *hubs) perform(action string, args map[string]any, all bool) error {
 	var found struct {
 		Clients []struct {
@@ -370,7 +370,7 @@ func (h *hubs) perform(action string, args map[string]any, all bool) error {
 		} `json:"clients"`
 	}
 	err := h.call("client.list", map[string]any{"kinds": []string{"app"}}, &found)
-	done := len(found.Clients) == 0
+	done := err == nil && len(found.Clients) == 0
 	for _, c := range found.Clients {
 		failed := h.call("client.perform", map[string]any{
 			"client_id": c.ID, "action": action, "args": args, "timeout_ms": 2000,
