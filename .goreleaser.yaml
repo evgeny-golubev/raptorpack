@@ -29,6 +29,8 @@ release:
   github:
     owner: evgeny-golubev
     name: raptorpack
+  # A tag such as v2.0.0-beta.1 is a pre-release, which GitHub never makes the latest.
+  prerelease: auto
 
 homebrew_casks:
   - name: raptorpack
@@ -38,6 +40,8 @@ homebrew_casks:
     homepage: https://github.com/evgeny-golubev/raptorpack
     description: Sidecar, agent talk and Hub for coding agents in the Rex terminal
     license: MIT
+    # Betas get the cask too: Homebrew is the only way they update.
+    skip_upload: false
     # The binary isn't signed, so macOS would refuse to run it with the quarantine mark.
     # install_steps is Homebrew's step list, which has no Ruby, and {{staged_path}} is
     # its token, kept from GoReleaser's templates. -r keeps xattr quiet without a mark.

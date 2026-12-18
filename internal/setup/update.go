@@ -44,6 +44,12 @@ type UpdateOptions struct {
 // releaseVersion is a release's, and not a snapshot's or a pre-release's.
 var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
+// betaVersion is a beta's. Only Homebrew updates a beta, since GitHub's latest
+// release is never a pre-release.
+var betaVersion = regexp.MustCompile(`^\d+\.\d+\.\d+-beta\.\d+$`)
+
+const brewInstall = "brew install evgeny-golubev/tap/raptorpack"
+
 // release is the latest one's archive for this Mac.
 type release struct {
 	version, archive, sum string
@@ -52,8 +58,19 @@ type release struct {
 // Update installs the latest release, with Homebrew when it installed this
 // one, and then starts the new binary to refresh the items. The latest one
 // refreshes them too: an update may have stopped before that, or Homebrew
-// upgraded raptorpack without it.
+// upgraded raptorpack without it. A beta updates with Homebrew only.
 func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, errOut io.Writer) error {
+	prefix, brewed := homebrewPrefix(env.Binary)
+	beta := betaVersion.MatchString(o.Version)
+	switch {
+	case beta && o.Check:
+		say(out, "raptorpack %s is a beta, and a beta updates only through Homebrew: `%s` installs it, and then `raptorpack update` upgrades it.\n",
+			o.Version, brewInstall)
+		return nil
+	case beta && !brewed:
+		return fmt.Errorf("raptorpack %s is a beta, and a beta updates only through Homebrew, so nothing was changed. Install it with `%s`",
+			o.Version, brewInstall)
+	}
 	// Taken before the latest release is looked up, so that two updates at once
 	// can't install an older one last.
 	var lock *os.File
@@ -64,6 +81,16 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 		}
 		defer func() { _ = lock.Close() }()
 	}
+	// Before an upgrade takes the versioned folder away.
+	lasting := LastingPath(env.Binary)
+	if beta {
+		installed, err := brewUpgrade(ctx, prefix, out, errOut)
+		if err != nil {
+			return err
+		}
+		say(out, "Installed raptorpack %s.\n", installed)
+		return startRefresh(ctx, lasting, lock, o, in, out, errOut)
+	}
 	latest, err := latestRelease(ctx)
 	if err != nil {
 		return fmt.Errorf("can't find the latest release: %w", err)
@@ -71,8 +98,6 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 	if !releaseVersion.MatchString(o.Version) {
 		return fmt.Errorf("this raptorpack is a build of its own, %s, so update leaves it. The latest release is %s", o.Version, latest.version)
 	}
-	// Before an upgrade takes the versioned folder away.
-	lasting := LastingPath(env.Binary)
 	switch {
 	case !versionLess(o.Version, latest.version):
 		say(out, "raptorpack %s is the latest version.\n", o.Version)
@@ -85,7 +110,7 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 		return nil
 	default:
 		installed := latest.version
-		if prefix, ok := homebrewPrefix(env.Binary); ok {
+		if brewed {
 			installed, err = brewUpgrade(ctx, prefix, out, errOut)
 		} else {
 			err = download(ctx, env.Binary, latest)
@@ -100,7 +125,12 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 			say(out, "Installed raptorpack %s.\n", installed)
 		}
 	}
+	return startRefresh(ctx, lasting, lock, o, in, out, errOut)
+}
 
+// startRefresh starts the binary that stays to refresh the items, and hands it
+// the lock.
+func startRefresh(ctx context.Context, lasting string, lock *os.File, o UpdateOptions, in io.Reader, out, errOut io.Writer) error {
 	args := []string{"update", "--" + RefreshFlag}
 	if o.Yes {
 		args = append(args, "--yes")
@@ -174,7 +204,7 @@ func brewUpgrade(ctx context.Context, prefix string, out, errOut io.Writer) (str
 	if err != nil {
 		return "", fmt.Errorf("the raptorpack that brew upgrade installed %w", err)
 	}
-	if v, ok := strings.CutPrefix(said, "raptorpack "); ok && releaseVersion.MatchString(v) {
+	if v, ok := strings.CutPrefix(said, "raptorpack "); ok && (releaseVersion.MatchString(v) || betaVersion.MatchString(v)) {
 		return v, nil
 	}
 	return "", fmt.Errorf("the raptorpack that brew upgrade installed says %q, which is no release", said)

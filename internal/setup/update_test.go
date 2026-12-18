@@ -306,7 +306,7 @@ func TestUpdateWithoutARelease(t *testing.T) {
 func TestUpdateOwnBuild(t *testing.T) {
 	newReleaseServer(t, "")
 	binary := oldInstall(t)
-	for _, version := range []string{"dev", "2.0.1-SNAPSHOT-abc", "2.1.0-rc1"} {
+	for _, version := range []string{"dev", "2.0.1-SNAPSHOT-abc", "2.1.0-rc1", "2.1.0-beta", "2.1.0-beta.1-SNAPSHOT-abc"} {
 		out, err := update(binary, version, false)
 		runWantErr(t, err, "this raptorpack is a build of its own, "+version+", so update leaves it. The latest release is 2.1.0")
 		if strings.Contains(out, "old ") {
@@ -316,14 +316,14 @@ func TestUpdateOwnBuild(t *testing.T) {
 	}
 }
 
-// brewStub upgrades the cask from 2.0.0 to the version as Homebrew does, or
-// without one, installs nothing.
-func brewStub(t *testing.T, prefix, version string) {
+// brewStub upgrades the cask from one version to another as Homebrew does, or
+// without the other, installs nothing.
+func brewStub(t *testing.T, prefix, from, to string) {
 	t.Helper()
 	script := "#!/bin/sh\n[ \"$*\" = \"upgrade raptorpack\" ] || exit 9\necho brew \"$*\"\n"
-	if version != "" {
+	if to != "" {
 		script += fmt.Sprintf("/bin/ln -sfh '%s' '%s/bin/raptorpack' && /bin/rm -r '%s'\n",
-			caskBinary(prefix, version), prefix, filepath.Dir(caskBinary(prefix, "2.0.0")))
+			caskBinary(prefix, to), prefix, filepath.Dir(caskBinary(prefix, from)))
 	}
 	editPut(t, filepath.Join(prefix, "bin", "brew"), script, 0o755)
 }
@@ -334,7 +334,7 @@ func TestUpdateHomebrew(t *testing.T) {
 			s := newReleaseServer(t, "")
 			prefix := brewPrefix(t, "2.0.0", "2.1.0")
 			brewLink(t, prefix, "2.0.0")
-			brewStub(t, prefix, "2.1.0")
+			brewStub(t, prefix, "2.0.0", "2.1.0")
 			binary := caskBinary(prefix, "2.0.0")
 			if called == "bin link" {
 				binary = filepath.Join(prefix, "bin", "raptorpack")
@@ -354,7 +354,7 @@ func TestUpdateHomebrewBehind(t *testing.T) {
 	newReleaseServer(t, "")
 	prefix := brewPrefix(t, "2.0.0", "2.0.5")
 	brewLink(t, prefix, "2.0.0")
-	brewStub(t, prefix, "2.0.5")
+	brewStub(t, prefix, "2.0.0", "2.0.5")
 	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
 	runWant(t, out, err, "brew upgrade raptorpack\nHomebrew installed raptorpack 2.0.5, and the latest is 2.1.0. "+
 		"Run `brew update`, then `raptorpack update` again.\n2.0.5 update --refresh --yes\n")
@@ -367,7 +367,7 @@ func TestUpdateHomebrewInstallsABrokenOne(t *testing.T) {
 	newReleaseServer(t, "")
 	prefix := brewPrefix(t, "2.0.0", "2.1.0")
 	brewLink(t, prefix, "2.0.0")
-	brewStub(t, prefix, "2.1.0")
+	brewStub(t, prefix, "2.0.0", "2.1.0")
 	editPut(t, caskBinary(prefix, "2.1.0"), "#!/bin/sh\nexit 1\n", 0o755)
 	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
 	runWantErr(t, err, "the raptorpack that brew upgrade installed doesn't run: exit status 1")
@@ -390,11 +390,76 @@ func TestUpdateHomebrewFails(t *testing.T) {
 func TestUpdateHomebrewWithoutANewVersion(t *testing.T) {
 	newReleaseServer(t, "")
 	prefix := brewPrefix(t, "2.0.0")
-	brewStub(t, prefix, "")
+	brewStub(t, prefix, "2.0.0", "")
 	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
 	runWantErr(t, err, "brew upgrade raptorpack installed no new version")
 	if strings.Contains(out, "Installed") {
 		t.Errorf("out:\n%s", out)
+	}
+}
+
+// noReleases fails the test when update looks for the latest release, which
+// during a beta is a 1.x one without raptorpack.
+func noReleases(t *testing.T) {
+	t.Helper()
+	testenv.Isolate(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("a beta looked up %s", r.URL.Path)
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	was := releases
+	releases = srv.URL
+	t.Cleanup(func() { releases = was })
+}
+
+// A beta updates through Homebrew, to the next beta or to the release.
+func TestUpdateBetaHomebrew(t *testing.T) {
+	for _, to := range []string{"2.0.0-beta.2", "2.0.0"} {
+		t.Run(to, func(t *testing.T) {
+			noReleases(t)
+			prefix := brewPrefix(t, "2.0.0-beta.1", to)
+			brewLink(t, prefix, "2.0.0-beta.1")
+			brewStub(t, prefix, "2.0.0-beta.1", to)
+			out, err := update(caskBinary(prefix, "2.0.0-beta.1"), "2.0.0-beta.1", false)
+			runWant(t, out, err, "brew upgrade raptorpack\nInstalled raptorpack "+to+".\n"+to+" update --refresh --yes\n")
+		})
+	}
+}
+
+func TestUpdateBetaHomebrewWithoutANewVersion(t *testing.T) {
+	noReleases(t)
+	prefix := brewPrefix(t, "2.0.0-beta.1")
+	brewStub(t, prefix, "2.0.0-beta.1", "")
+	out, err := update(caskBinary(prefix, "2.0.0-beta.1"), "2.0.0-beta.1", false)
+	runWantErr(t, err, "brew upgrade raptorpack installed no new version")
+	if strings.Contains(out, "Installed") || strings.Contains(out, "--refresh") {
+		t.Errorf("out:\n%s", out)
+	}
+}
+
+func TestUpdateBetaWithoutHomebrew(t *testing.T) {
+	noReleases(t)
+	binary := oldInstall(t)
+	out, err := update(binary, "2.0.0-beta.1", false)
+	runWantErr(t, err, "raptorpack 2.0.0-beta.1 is a beta, and a beta updates only through Homebrew, so nothing was changed. "+
+		"Install it with `brew install evgeny-golubev/tap/raptorpack`")
+	if out != "" {
+		t.Errorf("out:\n%s", out)
+	}
+	wantUnchanged(t, binary)
+}
+
+func TestUpdateBetaCheck(t *testing.T) {
+	noReleases(t)
+	prefix := brewPrefix(t, "2.0.0-beta.1")
+	editPut(t, filepath.Join(prefix, "bin", "brew"), "#!/bin/sh\necho brew ran\n", 0o755)
+	for _, binary := range []string{caskBinary(prefix, "2.0.0-beta.1"), oldInstall(t)} {
+		out, err := update(binary, "2.0.0-beta.1", true)
+		if want := "raptorpack 2.0.0-beta.1 is a beta, and a beta updates only through Homebrew: " +
+			"`brew install evgeny-golubev/tap/raptorpack` installs it, and then `raptorpack update` upgrades it.\n"; err != nil || out != want {
+			t.Errorf("%s: %v:\n%s", binary, err, out)
+		}
 	}
 }
 
