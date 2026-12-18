@@ -2,7 +2,7 @@
 // runs it as `osascript -l JavaScript - ARGS` with this text on standard
 // input, so that titles come only as arguments. Its commands:
 //   tasks [--completed-since DATE]
-//   add LIST [--due DATE] [--notes TEXT] [--priority P] TITLE
+//   add LIST [--due DATE] [--notes TEXT] [--parent TASK] [--previous TASK] [--priority P] TITLE
 //   update LIST TASK [--title TEXT] [--due DATE] [--notes TEXT] [--status STATUS] [--priority P]
 //   move LIST TASK NEWLIST
 //   delete LIST TASK
@@ -11,10 +11,10 @@
 // also has "recurring", true when it has a recurrence rule, and "priority",
 // the Priority field as "A" (High), "B" (Medium), "C" (Low) or null; P is one
 // of those or "none". Reminders has no subtasks in EventKit, so --parent is
-// refused. EventKit can't change a saved reminder's list, so move copies it
-// to NEWLIST and deletes the original, and prints the copy's {"id"}. Without
-// access to Reminders, it prints {"error": "auth_required"} and exits with
-// code 3.
+// refused; --previous is accepted and ignored. EventKit can't change a saved
+// reminder's list, so move copies it to NEWLIST and deletes the original, and
+// prints the copy's {"id"}. Without access to Reminders, it prints
+// {"error": "auth_required"} and exits with code 3.
 ObjC.import("EventKit");
 ObjC.import("Foundation");
 ObjC.import("stdlib");
