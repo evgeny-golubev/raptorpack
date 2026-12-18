@@ -202,6 +202,41 @@ func TestSwitchUninstallLeavesEditedLines(t *testing.T) {
 	h.switchState(Absent, "")
 }
 
+// Uninstall puts back only the lines that the switch commented out.
+func TestSwitchUninstallLeavesALineEditedToAnother(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\nrequire(\"extensions.rex-sidecar\")\n", 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	h.edit(h.init, "rex-flow", "rex-hub")
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
+	editWant(t, h.init, "-- raptorpack:off require(\"extensions.rex-hub\")\nrequire(\"extensions.rex-sidecar\")\n", 0o644)
+}
+
+// A line that the user adds while setup asks is commented out and listed, so
+// uninstall puts it back too.
+func TestSwitchListsALineAddedMeanwhile(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+	before := "require(\"extensions.rex-flow\")\nrequire(\"extensions.rex-sidecar\")\n"
+	items, err := Items(NewEnv(h.Paths, rexBinary))
+	if err != nil {
+		t.Fatal(err)
+	}
+	editPut(t, h.init, before, 0o644)
+	err = install(items, SetupOptions{Yes: true, Only: []string{"switch-from-1x"}}, strings.NewReader(""), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editWant(t, h.init, "-- raptorpack:off require(\"extensions.rex-flow\")\n-- raptorpack:off require(\"extensions.rex-sidecar\")\n", 0o644)
+
+	out, err := h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Switch from 1.x.")
+	editWant(t, h.init, before, 0o644)
+}
+
 func TestSwitchLinesDeletedByHand(t *testing.T) {
 	h := newItemHome(t)
 	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)

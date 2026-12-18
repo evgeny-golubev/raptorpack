@@ -46,12 +46,7 @@ func switchFrom1x(env Env) []Item {
 		return []Item{it}
 	}
 	after, _ := switchOff(init.Data)
-	var off []string
-	for line := range bytes.Lines(after) {
-		if text, ok := switchedOff(line); ok {
-			off = append(off, switchMarker+text)
-		}
-	}
+	off := offLines(after)
 	reason := ""
 	switch {
 	case luaLongBracket.Match(init.Data):
@@ -133,6 +128,17 @@ func scanV1(data []byte) v1Lines {
 	return found
 }
 
+// offLines are the lines that the switch commented out, as installed.json has them.
+func offLines(data []byte) []string {
+	var off []string
+	for line := range bytes.Lines(data) {
+		if text, ok := switchedOff(line); ok {
+			off = append(off, switchMarker+text)
+		}
+	}
+	return off
+}
+
 // switchedOff tells whether line is a 1.x line that the switch commented out,
 // and returns that 1.x line. A marked line that was edited since isn't one.
 func switchedOff(line []byte) (string, bool) {
@@ -195,12 +201,12 @@ func switchOff(data []byte) (after []byte, diff []string) {
 	return after, diff
 }
 
-// switchOn undoes switchOff.
-func switchOn(data []byte) (after []byte, diff []string) {
+// switchOn undoes switchOff for the lines in off.
+func switchOn(data []byte, off []string) (after []byte, diff []string) {
 	after = make([]byte, 0, len(data)) // nil would delete the file
 	for line := range bytes.Lines(data) {
 		// An edited one stays, since it may hold anything.
-		if text, ok := switchedOff(line); ok {
+		if text, ok := switchedOff(line); ok && slices.Contains(off, switchMarker+text) {
 			diff = append(diff, "- "+switchMarker+text, "+ "+text)
 			line = line[len(switchMarker):]
 		}

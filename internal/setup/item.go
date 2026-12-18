@@ -504,7 +504,7 @@ func (s *step) takeOut(rec fileRecord, was ours) (err error) {
 	}
 	switch {
 	case len(was.Off) > 0:
-		s.after, s.diff = switchOn(f.Data)
+		s.after, s.diff = switchOn(f.Data, was.Off)
 	case was.Prefix != "":
 		s.diff = blockDiff("- ", f.Data, was.Prefix, was.Blocks)
 		s.after, err = RemoveBlock(f.Data, was.Prefix)
@@ -526,6 +526,7 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 	}
 	if len(want.Off) > 0 {
 		s.after, s.diff = switchOff(f.Data)
+		s.change.ours.Off = offLines(s.after) // the file may have changed since the items were made
 		return nil
 	}
 	if want.Prefix != "" {
