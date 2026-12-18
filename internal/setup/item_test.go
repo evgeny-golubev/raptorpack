@@ -572,9 +572,9 @@ func TestTakeLock(t *testing.T) {
 	}
 	before := h.snapshot()
 	_, err = h.setup("", SetupOptions{Yes: true})
-	runWantErr(t, err, "another setup or uninstall is running")
+	runWantErr(t, err, "another setup, update or uninstall is running")
 	_, err = h.uninstall("", UninstallOptions{Yes: true})
-	runWantErr(t, err, "another setup or uninstall is running")
+	runWantErr(t, err, "another setup, update or uninstall is running")
 	h.wantSnapshot(before)
 	if _, err := h.setup("", SetupOptions{DryRun: true}); err != nil {
 		t.Error(err)

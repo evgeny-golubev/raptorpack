@@ -72,7 +72,7 @@ func takeLock(p paths.Paths) (*os.File, error) {
 	}
 	_ = dir.Close()
 	if errors.Is(err, syscall.EWOULDBLOCK) {
-		return nil, errors.New("another setup or uninstall is running, so nothing was changed")
+		return nil, errors.New("another setup, update or uninstall is running, so nothing was changed")
 	}
 	return nil, fmt.Errorf("lock %s: %w", p.Home, err)
 }

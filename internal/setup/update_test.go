@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
@@ -26,7 +28,8 @@ const (
 )
 
 // releaseServer serves release 2.1.0 with newBinary, as GitHub does. broken
-// changes what it serves: "checksum" or "cut".
+// changes what it serves: "checksum", "cut", "no archive", "no raptorpack" or
+// "fails" (a binary that fails).
 type releaseServer struct {
 	archives atomic.Int32 // downloads of the archive
 }
@@ -34,13 +37,23 @@ type releaseServer struct {
 func newReleaseServer(t *testing.T, broken string) *releaseServer {
 	t.Helper()
 	testenv.Isolate(t)
-	archive := releaseArchive(t, newBinary)
+	binary := newBinary
+	switch broken {
+	case "no raptorpack":
+		binary = ""
+	case "fails":
+		binary = "#!/bin/sh\nexit 3\n"
+	}
+	archive := releaseArchive(t, binary)
 	name := fmt.Sprintf("raptorpack_2.1.0_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
 	sum := sha256.Sum256(archive)
 	if broken == "checksum" {
 		sum = sha256.Sum256([]byte("another"))
 	}
-	sums := "0123  raptorpack_2.1.0_linux_other.tar.gz\n" + hex.EncodeToString(sum[:]) + "  " + name + "\n"
+	sums := "0123  raptorpack_2.1.0_linux_other.tar.gz\n"
+	if broken != "no archive" {
+		sums += hex.EncodeToString(sum[:]) + "  " + name + "\n"
+	}
 
 	s := &releaseServer{}
 	mux := http.NewServeMux()
@@ -64,12 +77,17 @@ func newReleaseServer(t *testing.T, broken string) *releaseServer {
 	return s
 }
 
+// releaseArchive has no raptorpack when binary is empty.
 func releaseArchive(t *testing.T, binary string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	for _, f := range []struct{ name, data string }{{"README.md", "read me"}, {"raptorpack", binary}} {
+	files := []struct{ name, data string }{{"README.md", "read me"}}
+	if binary != "" {
+		files = append(files, struct{ name, data string }{"raptorpack", binary})
+	}
+	for _, f := range files {
 		if err := tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.data)), Typeflag: tar.TypeReg}); err != nil {
 			t.Fatal(err)
 		}
@@ -95,9 +113,16 @@ func oldInstall(t *testing.T) string {
 }
 
 func update(binary, version string, check bool) (string, error) {
+	return updateWith(binary, UpdateOptions{Check: check, Yes: true, Version: version})
+}
+
+func updateWith(binary string, o UpdateOptions) (string, error) {
+	p, err := paths.New()
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
-	o := UpdateOptions{Check: check, Yes: true, Binary: binary, Version: version}
-	err := Update(context.Background(), o, strings.NewReader(""), &out, &out)
+	err = Update(context.Background(), NewEnv(p, binary), o, strings.NewReader(""), &out, &out)
 	return out.String(), err
 }
 
@@ -118,6 +143,45 @@ func TestUpdateNewer(t *testing.T) {
 	if n := s.archives.Load(); n != 1 {
 		t.Errorf("%d downloads", n)
 	}
+
+	// Without --yes the new binary asks.
+	binary = oldInstall(t)
+	out, err = updateWith(binary, UpdateOptions{Version: "2.0.0"})
+	runWant(t, out, err, "new update --refresh\n")
+}
+
+// The new binary's refresh failed, or never ran: update runs it again.
+func TestUpdateRefreshFails(t *testing.T) {
+	newReleaseServer(t, "fails")
+	binary := oldInstall(t)
+	out, err := update(binary, "2.0.0", false)
+	runWantErr(t, err, "the installed items weren't refreshed: exit status 3. Run `raptorpack update` again")
+	runWant(t, out, nil, "Installed raptorpack 2.1.0.\n")
+	editWant(t, binary, "#!/bin/sh\nexit 3\n", 0o755)
+}
+
+// One update at a time, and the second doesn't look for the latest release
+// before the first is done.
+func TestUpdateTwice(t *testing.T) {
+	s := newReleaseServer(t, "")
+	binary := oldInstall(t)
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := takeLock(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Close() }()
+	_, err = update(binary, "2.0.0", false)
+	runWantErr(t, err, "another setup, update or uninstall is running")
+	wantUnchanged(t, binary)
+	if n := s.archives.Load(); n != 0 {
+		t.Errorf("%d downloads", n)
+	}
+	out, err := update(binary, "2.0.0", true)
+	runWant(t, out, err, "raptorpack 2.1.0 is out")
 }
 
 // Through a link, the file it leads to is replaced, and the link stays.
@@ -141,8 +205,13 @@ func TestUpdateSame(t *testing.T) {
 		s := newReleaseServer(t, "")
 		binary := oldInstall(t)
 		out, err := update(binary, version, false)
-		runWant(t, out, err, "raptorpack "+version+" is the latest version.\n")
+		runWant(t, out, err, "raptorpack "+version+" is the latest version.\nold update --refresh --yes\n")
 		wantUnchanged(t, binary)
+		out, err = update(binary, version, true)
+		runWant(t, out, err, "raptorpack "+version+" is the latest version.\n")
+		if strings.Contains(out, "old ") {
+			t.Errorf("--check refreshed:\n%s", out)
+		}
 		if n := s.archives.Load(); n != 0 {
 			t.Errorf("%s: %d downloads", version, n)
 		}
@@ -164,6 +233,8 @@ func TestUpdateFails(t *testing.T) {
 	for _, c := range []struct{ name, broken, want string }{
 		{"wrong checksum", "checksum", "nothing was changed, since raptorpack_2.1.0_"},
 		{"broken download", "cut", "nothing was changed: "},
+		{"no archive for this Mac", "no archive", "can't find the latest release: checksums.txt names no archive for " + runtime.GOOS},
+		{"no raptorpack in the archive", "no raptorpack", ": it has no raptorpack"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			newReleaseServer(t, c.broken)
@@ -209,9 +280,14 @@ func TestUpdateWithoutARelease(t *testing.T) {
 func TestUpdateOwnBuild(t *testing.T) {
 	newReleaseServer(t, "")
 	binary := oldInstall(t)
-	_, err := update(binary, "dev", false)
-	runWantErr(t, err, "this raptorpack is a build of its own, dev, so update leaves it. The latest release is 2.1.0")
-	wantUnchanged(t, binary)
+	for _, version := range []string{"dev", "2.0.1-SNAPSHOT-abc", "2.1.0-rc1"} {
+		out, err := update(binary, version, false)
+		runWantErr(t, err, "this raptorpack is a build of its own, "+version+", so update leaves it. The latest release is 2.1.0")
+		if strings.Contains(out, "old ") {
+			t.Errorf("%s refreshed:\n%s", version, out)
+		}
+		wantUnchanged(t, binary)
+	}
 }
 
 // brewStub upgrades the cask from 2.0.0 to 2.1.0 as Homebrew does, or with
@@ -246,6 +322,17 @@ func TestUpdateHomebrew(t *testing.T) {
 	}
 }
 
+func TestUpdateHomebrewFails(t *testing.T) {
+	newReleaseServer(t, "")
+	prefix := brewPrefix(t, "2.0.0")
+	editPut(t, filepath.Join(prefix, "bin", "brew"), "#!/bin/sh\nexit 4\n", 0o755)
+	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
+	runWantErr(t, err, "brew upgrade raptorpack: exit status 4")
+	if strings.Contains(out, "Installed") {
+		t.Errorf("out:\n%s", out)
+	}
+}
+
 func TestUpdateHomebrewWithoutANewVersion(t *testing.T) {
 	newReleaseServer(t, "")
 	prefix := brewPrefix(t, "2.0.0")
@@ -272,10 +359,14 @@ func refreshHome(t *testing.T) itemHome {
 }
 
 func (h itemHome) refresh(answers string, yes, running bool) (out string, replaced int, err error) {
+	return h.refreshWith(answers, yes, func() (bool, error) { return running, nil })
+}
+
+func (h itemHome) refreshWith(answers string, yes bool, replaceDaemon func() (bool, error)) (out string, replaced int, err error) {
 	var b strings.Builder
 	replace := func() (bool, error) {
 		replaced++
-		return running, nil
+		return replaceDaemon()
 	}
 	o := RefreshOptions{Yes: yes, ReplaceDaemon: replace}
 	err = Refresh(NewEnv(h.Paths, hookBinary), o, strings.NewReader(answers), &b)
@@ -319,5 +410,15 @@ func TestRefreshWithoutADaemon(t *testing.T) {
 	runWant(t, out, err, "The installed items need no change.\n")
 	if strings.Contains(out, "Trust the hooks") {
 		t.Errorf("Codex needn't trust its hooks again:\n%s", out)
+	}
+}
+
+func TestRefreshWithADaemonThatDoesntStop(t *testing.T) {
+	h := refreshHome(t)
+	out, replaced, err := h.refreshWith("", true, func() (bool, error) { return true, errors.New("it doesn't answer") })
+	runWantErr(t, err, "the daemon: it doesn't answer")
+	runWant(t, out, nil, "Installed: Rex plugin, Claude Code hooks, Codex hooks.\n")
+	if replaced != 1 || strings.Contains(out, "Replaced the daemon") {
+		t.Errorf("ReplaceDaemon ran %d times:\n%s", replaced, out)
 	}
 }

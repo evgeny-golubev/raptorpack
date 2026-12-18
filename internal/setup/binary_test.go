@@ -88,13 +88,20 @@ func TestLastingPathUnderHomebrew(t *testing.T) {
 func TestItemsKeepTheirPathAfterAnUpgrade(t *testing.T) {
 	h := newItemHome(t)
 	hookStub(t, "codex", "codex-cli 0.177.4", "0")
+	hookStub(t, "claude", "2.1.69 (Claude Code)", "0")
+	hookStub(t, "pi", "0.62.0", "0")
 	prefix := brewPrefix(t, "2.0.0", "2.1.0")
 	brewLink(t, prefix, "2.0.0")
 	link := filepath.Join(prefix, "bin", "raptorpack")
 
-	h.hookApply("hooks-codex", caskBinary(prefix, "2.0.0"))
-	h.hookApply("rex-plugin", caskBinary(prefix, "2.0.0"))
-	for _, path := range []string{filepath.Join(h.Home, ".codex", "hooks.json"), h.init} {
+	ids := []string{"hooks-codex", "rex-plugin", "statusline-claude", "hooks-pi"}
+	for _, id := range ids {
+		h.hookApply(id, caskBinary(prefix, "2.0.0"))
+	}
+	for _, path := range []string{
+		filepath.Join(h.Home, ".codex", "hooks.json"), h.init,
+		filepath.Join(h.Home, ".claude", "settings.json"), filepath.Join(h.Home, ".pi", "agent", "extensions", "raptorpack.ts"),
+	} {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -108,6 +115,7 @@ func TestItemsKeepTheirPathAfterAnUpgrade(t *testing.T) {
 	if err := os.RemoveAll(filepath.Dir(caskBinary(prefix, "2.0.0"))); err != nil {
 		t.Fatal(err)
 	}
-	h.hookState("hooks-codex", caskBinary(prefix, "2.1.0"), Current, "")
-	h.hookState("rex-plugin", link, Current, "")
+	for _, id := range ids {
+		h.hookState(id, caskBinary(prefix, "2.1.0"), Current, "")
+	}
 }

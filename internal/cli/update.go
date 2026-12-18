@@ -43,8 +43,8 @@ func runUpdate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		err = setup.Refresh(env, setup.RefreshOptions{Yes: o.Yes, ReplaceDaemon: replace}, stdin, stdout)
 	} else {
-		o.Binary, o.Version = env.Binary, buildversion.Version
-		err = setup.Update(ctx, o, stdin, stdout, stderr)
+		o.Version = buildversion.Version
+		err = setup.Update(ctx, env, o, stdin, stdout, stderr)
 	}
 	return exitCode("update", err, stderr)
 }

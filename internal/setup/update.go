@@ -35,9 +35,11 @@ const RefreshFlag = "refresh"
 type UpdateOptions struct {
 	Check   bool   // only says what's new
 	Yes     bool   // passed on to the new binary
-	Binary  string // the path raptorpack was called by
 	Version string // this one's, without the commit
 }
+
+// releaseVersion is a release's, and not a snapshot's or a pre-release's.
+var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 // release is the latest one's archive for this Mac.
 type release struct {
@@ -45,37 +47,52 @@ type release struct {
 }
 
 // Update installs the latest release, with Homebrew when it installed this
-// one, and then starts the new binary to refresh the items.
-func Update(ctx context.Context, o UpdateOptions, in io.Reader, out, errOut io.Writer) error {
+// one, and then starts the new binary to refresh the items. The latest one
+// refreshes them too: an update may have stopped before that, or Homebrew
+// upgraded raptorpack without it.
+func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, errOut io.Writer) error {
+	// Taken before the latest release is looked up, so that two updates at once
+	// can't install an older one last.
+	var lock *os.File
+	if !o.Check {
+		var err error
+		if lock, err = takeLock(env.Paths); err != nil {
+			return err
+		}
+		defer func() { _ = lock.Close() }()
+	}
 	latest, err := latestRelease(ctx)
 	if err != nil {
 		return fmt.Errorf("can't find the latest release: %w", err)
 	}
-	if !versionNumber.MatchString(o.Version) {
+	if !releaseVersion.MatchString(o.Version) {
 		return fmt.Errorf("this raptorpack is a build of its own, %s, so update leaves it. The latest release is %s", o.Version, latest.version)
 	}
-	if !versionLess(o.Version, latest.version) {
+	// Before an upgrade takes the versioned folder away.
+	lasting := LastingPath(env.Binary)
+	switch {
+	case !versionLess(o.Version, latest.version):
 		say(out, "raptorpack %s is the latest version.\n", o.Version)
-		return nil
-	}
-	if o.Check {
+		if o.Check {
+			return nil
+		}
+	case o.Check:
 		say(out, "raptorpack %s is out, and this one is %s. Run `raptorpack update` to install it.\n%s/tag/v%s\n",
 			latest.version, o.Version, releases, latest.version)
 		return nil
+	default:
+		if prefix, ok := homebrewPrefix(env.Binary); ok {
+			err = brewUpgrade(ctx, prefix, out, errOut)
+		} else {
+			err = download(ctx, env.Binary, latest)
+		}
+		if err != nil {
+			return err
+		}
+		say(out, "Installed raptorpack %s.\n", latest.version)
 	}
 
-	// Before an upgrade takes the versioned folder away.
-	lasting := LastingPath(o.Binary)
-	if prefix, ok := homebrewPrefix(o.Binary); ok {
-		err = brewUpgrade(ctx, prefix, out, errOut)
-	} else {
-		err = download(ctx, o.Binary, latest)
-	}
-	if err != nil {
-		return err
-	}
-	say(out, "Installed raptorpack %s.\n", latest.version)
-
+	_ = lock.Close() // the refresh takes it
 	args := []string{"update", "--" + RefreshFlag}
 	if o.Yes {
 		args = append(args, "--yes")
@@ -83,7 +100,7 @@ func Update(ctx context.Context, o UpdateOptions, in io.Reader, out, errOut io.W
 	cmd := exec.CommandContext(ctx, lasting, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("the new raptorpack couldn't refresh the installed items: %w. Run `raptorpack setup`", err)
+		return fmt.Errorf("the installed items weren't refreshed: %w. Run `raptorpack update` again", err)
 	}
 	return nil
 }
@@ -217,9 +234,9 @@ func unpack(archive []byte, w io.Writer) error {
 
 type RefreshOptions struct {
 	Yes bool
-	// ReplaceDaemon stops a running daemon and starts this binary's, and tells
-	// whether one ran.
-	ReplaceDaemon func() (ran bool, err error)
+	// ReplaceDaemon stops a running daemon of another version and starts this
+	// binary's, and tells whether it did.
+	ReplaceDaemon func() (replaced bool, err error)
 }
 
 // Refresh brings the installed items to this binary's files, and replaces the
@@ -227,10 +244,10 @@ type RefreshOptions struct {
 // on a plugin, since that would undo what the user turned off.
 func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
 	err := refreshItems(env, o, in, out)
-	ran, daemonErr := o.ReplaceDaemon()
+	replaced, daemonErr := o.ReplaceDaemon()
 	if daemonErr != nil {
 		daemonErr = fmt.Errorf("the daemon: %w", daemonErr)
-	} else if ran {
+	} else if replaced {
 		say(out, "\nReplaced the daemon, and Hub agents keep running. Open sidecars, Dashboards and settings say that the daemon has another version: close them and open them again.\n")
 	}
 	return errors.Join(err, daemonErr)
