@@ -101,7 +101,7 @@ counts for the streak, which is the number of days in a row with a review.
 
 | Key | What it does |
 | --- | --- |
-| `j` `k` | Select a task. A click on a task selects it too |
+| `j` `k` | Select a task. A click on a task selects it too, in All when the view doesn't list it, such as Next's A task without a date |
 | `x`, or a click on `○` | Mark it done, with its open steps. On a task done today (`✓`), mark it not done again |
 | `a` | Add a task, typed as `A. Title (20m) fri`. The last word can be a date. Without one, the task is due today, or has no date in All |
 | `A` `B` `C` | Rate it |

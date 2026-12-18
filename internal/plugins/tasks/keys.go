@@ -293,15 +293,20 @@ func (t *tab) attentionKey(m *dayModel, s screen, k string) bool {
 	case k == "]" && count > 1:
 		t.attention = (clampIndex(t.attention, count) + 1) % count
 	case k == "enter" && it.id != "":
-		// A report can be about a task that the Now view doesn't list.
-		t.selected = it.id
-		if !slices.ContainsFunc(s.rows(m), func(r taskRow) bool { return r.item.task.ID == it.id }) {
-			t.view = viewAll
-		}
+		t.selectTask(m, s, it.id)
 	default:
 		return false
 	}
 	return true
+}
+
+// selectTask selects a task, in the All view when the view lacks it: a report,
+// or Next, can be about a task that the Now view doesn't list.
+func (t *tab) selectTask(m *dayModel, s screen, id string) {
+	t.selected = id
+	if !slices.ContainsFunc(s.rows(m), func(r taskRow) bool { return r.item.task.ID == id }) {
+		t.view = viewAll
+	}
 }
 
 // taskKey acts on a task; a task done today only takes x. The review calls
@@ -371,7 +376,7 @@ func (t *tab) click(id string) []plugin.Message {
 	if v, ok := strings.CutPrefix(id, viewPrefix); ok && slices.Contains(allViews, v) {
 		t.view, t.picker, t.rows = v, nil, nil
 	} else if x, ok := strings.CutPrefix(id, rowPrefix); ok && m.byID[x] != nil {
-		t.selected = x
+		t.selectTask(m, s, x)
 	} else if x, ok := strings.CutPrefix(id, markPrefix); ok && m.byID[x] != nil {
 		if it := m.byID[x]; it.done {
 			t.reopen(it)

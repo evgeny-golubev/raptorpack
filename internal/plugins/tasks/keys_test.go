@@ -145,6 +145,20 @@ func TestKeysSelect(t *testing.T) {
 	})
 }
 
+func TestKeysClickNext(t *testing.T) {
+	undated := func(string) []list {
+		return []list{{ID: "L", Title: "To Do", Tasks: []task{{ID: "plan", Title: "A. Plan the trip", Status: statusOpen}}}}
+	}
+	keysTest(t, false, undated, nil, func(t *testing.T, f *fakeProvider, tb *tab, today string) {
+		// Next shows an A task without a date, which the Now view doesn't list.
+		tb.click(rowPrefix + "plan")
+		expectSelected(t, tb, "plan")
+		if tb.view != viewAll {
+			t.Errorf("view %q after a click on Next", tb.view)
+		}
+	})
+}
+
 func TestKeysDone(t *testing.T) {
 	keysTest(t, false, keysGoogle, nil, func(t *testing.T, f *fakeProvider, tb *tab, today string) {
 		expectSent(t, tb.key("x"), "render")
