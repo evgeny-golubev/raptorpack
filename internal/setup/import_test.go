@@ -550,6 +550,37 @@ func TestImportQuestion(t *testing.T) {
 	h.wantSettings(false, "changes")
 }
 
+// writeOnRead runs write before the first answer is read.
+type writeOnRead struct {
+	write func()
+	in    *strings.Reader
+}
+
+func (r *writeOnRead) Read(p []byte) (int, error) {
+	if r.write != nil {
+		r.write()
+		r.write = nil
+	}
+	return r.in.Read(p)
+}
+
+// A reply that 1.x writes while setup asks is copied too.
+func TestImportReadsAgainAfterTheQuestion(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
+	chat := filepath.Join(h.flow, "chat", "ws-00aa.jsonl")
+	first, _, _ := strings.Cut(v1Chat, "\n")
+	h.put(chat, first+"\n")
+	in := &writeOnRead{write: func() { h.put(chat, first+"\n"+strings.Split(v1Chat, "\n")[1]+"\n") }, in: strings.NewReader("y\n\nn\n")}
+	var out strings.Builder
+	o := SetupOptions{StopDaemon: func() (func(), bool, error) { return func() {}, false, nil }}
+	err := Setup(NewEnv(h.Paths, hookBinary), o, in, &out)
+	runWant(t, out.String(), err, "Copied from 1.x:\n  - 1 chat thread of the tab \"backend\"")
+	if got := h.thread("ws-00aa/m1"); !strings.Contains(got, "all good") {
+		t.Errorf("the reply isn't there:\n%s", got)
+	}
+}
+
 // The extensions of 1.x are a link to a checkout.
 func TestImportLinkedExtensions(t *testing.T) {
 	h := newV1Home(t)

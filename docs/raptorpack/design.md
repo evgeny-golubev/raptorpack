@@ -1334,7 +1334,8 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 only reads 1.x's files: `settings.json`, `tasks_state.json` and
 `reminders_state.json` in `~/.config/rex/extensions/rex-sidecar`, and the chats in
 `~/.config/rex/state/rex-flow`. A plain `setup` finds 1.x too, lists what it would
-copy, and asks; with `--yes` it lists them and names `setup --import`, and with
+copy, and asks, and after a yes it reads 1.x again, so what 1.x wrote meanwhile is
+copied too; with `--yes` it lists them and names `setup --import`, and with
 `--only` it says nothing. `--dry-run` lists the parts and copies nothing. The import comes
 before the items are installed.
 

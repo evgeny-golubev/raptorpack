@@ -107,6 +107,10 @@ func (d dialog) offerImport(env Env, o SetupOptions) error {
 		if ok, err := d.ask("Copy it? The daemon stops for this, and starts again."); err != nil || !ok {
 			return err
 		}
+		// 1.x may have written more while setup asked.
+		if v1 = findV1(context.Background(), env.Paths, time.Now()); len(v1.parts) == 0 {
+			return nil
+		}
 	}
 	return d.copyV1(env.Paths, o, v1.parts)
 }
