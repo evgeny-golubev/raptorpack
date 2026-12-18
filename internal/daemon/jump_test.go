@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -156,7 +157,34 @@ func TestJumpRefuses(t *testing.T) {
 
 	d.rex.Refuse("session.focus_block", d.pi.block, rex.CodeConflict)
 	wantRefused(t, "a refused focus", d.jumps(d.pi.block), wire.CodeFailed, "didn't get the focus")
+	d.rex.Refuse("session.focus_block", d.pi.block, rex.CodeNotFound)
+	wantRefused(t, "a pane gone at the focus", d.jumps(d.pi.block), wire.CodeFailed, "isn't in Rex")
 	d.want("Rex.app", d.selected(), nil)
+}
+
+func TestJumpToAFloatThatStaysMinimized(t *testing.T) {
+	d := newJumpTrial(t)
+	d.rex.AddApp()
+	run := d.partner("working")
+	d.rex.Refuse("session.set_layer_state", run.SessionID, rex.CodeConflict)
+	wantRefused(t, "a float that stays minimized", d.jumps(run.BlockID), wire.CodeFailed, "the agent's float didn't come back")
+	d.want("the focus", d.focused(), nil)
+	d.want("Rex.app", d.selected(), nil)
+}
+
+// Both refuse at once, before they look for a pane.
+func TestDashboardWithoutRexConnected(t *testing.T) {
+	m := followModel()
+	h := newHubs(t.Context(), &talk{model: m, log: m.log}, paths.Paths{}, nil)
+	s := newServer("1", m.log)
+	h.handleJump(s)
+	newDashOpener(h, nil).handle(s)
+	for _, method := range []string{wire.MethodDashboardJump, wire.MethodDashboardOpen} {
+		_, failed := s.handlers[method](t.Context(), wire.Hello{}, json.RawMessage(`{"block_id":"block:1"}`))
+		if failed == nil || failed.Code != wire.CodeNoAgent || failed.Message != errNoRex.Error() {
+			t.Errorf("%s: got %v", method, failed)
+		}
+	}
 }
 
 func TestJumpWithoutRexApp(t *testing.T) {

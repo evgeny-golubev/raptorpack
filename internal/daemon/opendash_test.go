@@ -24,8 +24,9 @@ type openDashRex struct {
 	rex.API
 	s *rextest.Server
 
-	mu   sync.Mutex
-	tabs []string // the command of each new tab
+	mu    sync.Mutex
+	tabs  []string // the command of each new tab
+	named string   // block_ids to answer with instead, without a new tab
 }
 
 func (r *openDashRex) Call(ctx context.Context, method string, payload, out any) (uint64, error) {
@@ -36,6 +37,12 @@ func (r *openDashRex) Call(ctx context.Context, method string, payload, out any)
 	block := p["layout"].(map[string]any)["block"].(map[string]any)
 	if p["window_label"] != dashboardLabel || block["label"] != dashboardLabel {
 		return 0, fmt.Errorf("asked for %v", p)
+	}
+	r.mu.Lock()
+	named := r.named
+	r.mu.Unlock()
+	if named != "" {
+		return 0, json.Unmarshal([]byte(`{"block_ids":`+named+`}`), out)
 	}
 	_, pane := r.s.AddTab(p["session_id"].(string), dashboardLabel)
 	r.s.LabelPane(pane, dashboardLabel)
@@ -390,6 +397,16 @@ func TestDashboardRefuses(t *testing.T) {
 	wantRefused(t, "no pane", d.opens(wire.DashboardOpen{}), wire.CodeBadParams, "a pane is needed")
 	wantRefused(t, "a wrong place", d.opens(wire.DashboardOpen{Block: d.claude.block, Place: "side"}), wire.CodeBadParams, "float or tab")
 	wantRefused(t, "an unknown pane", d.opens(wire.DashboardOpen{For: "block:999"}), wire.CodeFailed, "block:999 isn't in Rex")
+	// Disowning without one ID would give up every pane of the session.
+	for named, n := range map[string]string{`[]`: "0", `["a","b"]`: "2"} {
+		d.fake.mu.Lock()
+		d.fake.named = named
+		d.fake.mu.Unlock()
+		wantRefused(t, named, d.opens(wire.DashboardOpen{Block: d.claude.block, Place: wire.DashboardTab}), wire.CodeFailed, "Rex named "+n+" new panes")
+	}
+	if disowned := d.rex.Calls("session.disown_block"); len(disowned) != 0 || len(d.ours()) != 0 {
+		t.Errorf("disowned %v, ui.json has %q", disowned, d.ours())
+	}
 	d.wantCount("refused", 0, 0)
 }
 
@@ -405,7 +422,7 @@ func TestDashboardInTheDaemon(t *testing.T) {
 		failed, _ := errors.AsType[*wire.Error](err)
 		return failed == nil || failed.Code != wire.CodeNoAgent
 	})
-	if failed, _ := errors.AsType[*wire.Error](err); err != nil && !strings.Contains(failed.Message, "didn't get the focus") {
+	if failed, _ := errors.AsType[*wire.Error](err); err != nil && (failed == nil || !strings.Contains(failed.Message, "didn't get the focus")) {
 		t.Fatal(err)
 	}
 	ours := sidecarPanes(t, p)
