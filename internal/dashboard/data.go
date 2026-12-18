@@ -68,7 +68,6 @@ type Agent struct {
 	Title   string   `json:"title,omitempty"` // of its session
 	Task    string   `json:"task,omitempty"`  // of its Hub run
 	State   string   `json:"state"`           // one of States
-	Kind    string   `json:"kind,omitempty"`  // what a blocked one waits for: permission, question or auth
 	Msg     string   `json:"msg,omitempty"`   // what it reports to Rex that it does or needs
 	Updated int64    `json:"updated,omitempty"`
 	Model   string   `json:"model,omitempty"`
@@ -106,7 +105,7 @@ func NewAgent(p wire.AgentPane, records []Record, s *agent.Session) Agent {
 	a := Agent{
 		SessionID: p.SessionID, Session: p.Session, TabID: p.TabID, Tab: p.Tab, BlockID: p.BlockID,
 		Agent: agent.Kind(p.Agent), Hub: agent.IsHub(p.Label), Folder: p.Folder,
-		State: status.State, Kind: status.Kind, Msg: Clip(status.Msg),
+		State: status.State, Msg: Clip(status.Msg),
 	}
 	if status.State != rex.PaneUnknown {
 		// The record that is the state: a root one wins over a child's that says the same.
@@ -126,7 +125,7 @@ func NewAgent(p wire.AgentPane, records []Record, s *agent.Session) Agent {
 	}
 	switch {
 	case s != nil && s.State == agent.Blocked && a.State != rex.PaneBlocked:
-		a.State, a.Kind, a.Msg = rex.PaneBlocked, "", ""
+		a.State, a.Msg = rex.PaneBlocked, ""
 	case a.State != rex.PaneUnknown:
 	case s != nil && s.State == agent.Working:
 		a.State = rex.PaneWorking

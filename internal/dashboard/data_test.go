@@ -52,7 +52,7 @@ func TestStatesAndOrder(t *testing.T) {
 	equal(t, "idle ones in their order", agents[2].Title, "idle one")
 	equal(t, "an unknown state is idle", agents[3].Order, 3)
 	asks := agents[0]
-	equal(t, "what it waits for", asks.Kind+": "+asks.Msg, "permission: Run\x1b[2J rm?\nyes")
+	equal(t, "what it waits for", asks.Msg, "Run\x1b[2J rm?\nyes")
 	equal(t, "when it reported", asks.Updated, 1796062640)
 	equal(t, "its context", *asks.Used, 14)
 	equal(t, "the model by its name", agents[1].Model, ui.ModelName("gemini-4-neon-high"))

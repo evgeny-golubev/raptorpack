@@ -53,13 +53,13 @@ func cardsAgents() []Agent {
 	agents := []Agent{
 		{
 			SessionID: "s1", Session: "work", TabID: "w1", Tab: "api", BlockID: "b1", Agent: agent.Claude,
-			Name: "claude-1", Title: "Release notes", State: rex.PaneBlocked, Kind: "permission",
+			Name: "claude-1", Title: "Release notes", State: rex.PaneBlocked,
 			Msg: "Allow Bash: git push?", Updated: cardsNow - 120, Model: "Opus 5.5", Effort: "high",
 			Used: used(41), Folder: "/Users/me/src/app",
 		},
 		{
 			SessionID: "s1", Session: "work", TabID: "w1", Tab: "api", BlockID: "b2", Agent: agent.Codex, Hub: true,
-			Name: "codex-1", Task: "Review the diff", State: rex.PaneBlocked, Kind: "question",
+			Name: "codex-1", Task: "Review the diff", State: rex.PaneBlocked,
 			Updated: cardsNow - 30, Model: "gpt-5.5", Effort: "xhigh", Folder: "/Users/me/src/app",
 		},
 		{

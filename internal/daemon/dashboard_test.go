@@ -247,7 +247,7 @@ func TestDashboardAgents(t *testing.T) {
 	if got := runTexts(a); got != "Recent work" {
 		t.Errorf("Claude's runs: %s, want only the one of the last hour", got)
 	}
-	if c := d.find("c"); c.Msg != "Allow?" || c.Kind != "permission" || c.Name != "codex-1" {
+	if c := d.find("c"); c.Msg != "Allow?" || c.State != rex.PaneBlocked || c.Name != "codex-1" {
 		t.Errorf("a blocked child raises the agent: %+v", c)
 	}
 	if h := d.find("h"); !h.Hub || h.Task != "Review the plan in full" || h.Msg != "" || h.Name != "" {
