@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
 	buildversion "github.com/evgeny-golubev/raptorpack/internal/version"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -28,23 +29,26 @@ func runUpdate(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	ctx := context.Background()
 	if *refresh {
-		replace := func() (bool, error) {
-			// Only the dial's success counts, since a daemon that is starting
-			// doesn't listen yet: Stop knows it by the lock.
-			if c, err := wire.Dial(ctx, env.Paths.Socket(), wire.Hello{Version: version, Role: "update"}); err == nil {
-				c.Close()
-				return false, nil
-			}
-			ran, err := daemon.Stop(ctx, env.Paths)
-			if err != nil || !ran {
-				return ran, err
-			}
-			return true, startDaemon(ctx, env.Paths.Socket())
-		}
+		replace := func() (bool, error) { return replaceDaemon(ctx, env.Paths) }
 		err = setup.Refresh(env, setup.RefreshOptions{Yes: o.Yes, ReplaceDaemon: replace}, stdin, stdout)
 	} else {
 		o.Version = buildversion.Version
 		err = setup.Update(ctx, env, o, stdin, stdout, stderr)
 	}
 	return exitCode("update", err, stderr)
+}
+
+// replaceDaemon stops a daemon of another version and starts this binary's.
+// Only the dial's success counts, since a daemon that is starting doesn't
+// listen yet: Stop knows it by the lock.
+func replaceDaemon(ctx context.Context, p paths.Paths) (replaced bool, err error) {
+	if c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Version: version, Role: "update"}); err == nil {
+		c.Close()
+		return false, nil
+	}
+	ran, err := daemon.Stop(ctx, p)
+	if err != nil || !ran {
+		return ran, err
+	}
+	return true, startDaemon(ctx, p.Socket())
 }

@@ -242,6 +242,22 @@ func TestStopAndHold(t *testing.T) {
 	}
 }
 
+// One that has the lock and doesn't listen yet is starting: Stop waits for it.
+func TestStopWhileStarting(t *testing.T) {
+	p := isolate(t)
+	if err := os.MkdirAll(p.State, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := tryLock(p.Lock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(5*lockPoll, func() { _ = lock.Close() })
+	if ran, err := Stop(testContext(t), p); err != nil || !ran {
+		t.Errorf("Stop: %v, %v", ran, err)
+	}
+}
+
 func stopped(t *testing.T, p paths.Paths) error {
 	t.Helper()
 	_, err := Stop(testContext(t), p)
