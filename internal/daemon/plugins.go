@@ -71,7 +71,7 @@ func (p *plugins) enable(names []string) {
 	}
 	for name, a := range p.actions {
 		if !slices.Contains(names, name) {
-			p.endActions(name, a)
+			p.endActionsLocked(name, a)
 		}
 	}
 }
@@ -96,7 +96,7 @@ func (p *plugins) call(ctx context.Context, c wire.PluginCall) (json.RawMessage,
 			return result, err
 		}
 	}
-	a, err := p.actionProcess(found)
+	a, err := p.startActions(found)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func (p *plugins) call(ctx context.Context, c wire.PluginCall) (json.RawMessage,
 	return a.host.Call(ctx, c.Action, c.Args)
 }
 
-func (p *plugins) isOn(name string) error {
+func (p *plugins) isOnLocked(name string) error {
 	if !slices.Contains(p.enabled, name) {
 		return fmt.Errorf("the plugin %q is off, so its actions can't be called", name)
 	}
@@ -124,14 +124,14 @@ func (p *plugins) sidecarHosts(name string) ([]*plugin.Host, error) {
 		}
 		t.mu.Unlock()
 	}
-	return hosts, p.isOn(name)
+	return hosts, p.isOnLocked(name)
 }
 
-// actionProcess starts the plugin's own process when it has none.
-func (p *plugins) actionProcess(found plugin.Plugin) (*actionProcess, error) {
+// startActions starts the plugin's own process when it has none.
+func (p *plugins) startActions(found plugin.Plugin) (*actionProcess, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if err := p.isOn(found.Name); err != nil { // it may have been turned off meanwhile
+	if err := p.isOnLocked(found.Name); err != nil { // it may have been turned off meanwhile
 		return nil, err
 	}
 	a := p.actions[found.Name]
@@ -163,7 +163,7 @@ func (p *plugins) rest(name string, a *actionProcess) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if a.busy == 0 && a.rested == rested {
-			p.endActions(name, a)
+			p.endActionsLocked(name, a)
 		}
 	})
 }
@@ -171,10 +171,10 @@ func (p *plugins) rest(name string, a *actionProcess) {
 func (p *plugins) ended(name string, a *actionProcess) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.endActions(name, a)
+	p.endActionsLocked(name, a)
 }
 
-func (p *plugins) endActions(name string, a *actionProcess) {
+func (p *plugins) endActionsLocked(name string, a *actionProcess) {
 	if p.actions[name] == a {
 		delete(p.actions, name)
 	}
