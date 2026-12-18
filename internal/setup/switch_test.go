@@ -354,6 +354,14 @@ func TestSwitchEditedAccepted(t *testing.T) {
 	out, err = h.setup("y\ny\n", SetupOptions{Only: switchAndRex})
 	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
 	editWant(t, h.init, "-- raptorpack:off require(\"extensions.rex-flow\")\n-- raptorpack:off require(\"extensions.rex-sidecar\")\n"+rexBlock, 0o644)
+
+	// With nothing to comment out, the file stays, and its note still shows.
+	h = newItemHome(t)
+	theirs = "-- raptorpack:off require(\"extensions.rex-flow\")\nlocal s = require(\"extensions.rex-sidecar\")\n"
+	editPut(t, h.init, theirs, 0o644)
+	out, err = h.setup("y\n", SetupOptions{Only: []string{"switch-from-1x"}})
+	runWant(t, out, err, "Leave "+h.init+" as it is\n! It also loads 1.x in another way on line 2, ", "Installed: Switch from 1.x.")
+	editWant(t, h.init, theirs, 0o644)
 }
 
 // The Rex plugin that is current while 1.x is on again defines the 1.x actions
