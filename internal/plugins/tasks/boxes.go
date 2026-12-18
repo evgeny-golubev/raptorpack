@@ -19,6 +19,11 @@ const (
 	viewAll   = "all"
 )
 
+var allViews = []string{viewNow, viewToday, viewAll}
+
+// clampIndex is i within the indexes of n things, n > 0.
+func clampIndex(i, n int) int { return min(max(i, 0), n-1) }
+
 // Click IDs: a view's name in the header, before the view, and a list in the
 // picker, before the list's ID.
 const (
@@ -303,7 +308,7 @@ func (s screen) attentionBox(m *dayModel, n int) (ui.Box, lines) {
 	if len(items) == 0 {
 		return ui.Box{}, l
 	}
-	at := min(max(s.attention, 0), len(items)-1)
+	at := clampIndex(s.attention, len(items))
 	it := items[at]
 	box := ui.Box{Title: "Attention", Ink: ui.Ink{Colour: plugin.InkWarn}, Right: rowText(fmt.Sprintf("%d of %d", at+1, len(items)), dimStyle)}
 	for _, line := range ui.Wrap(it.text, n, ui.Style{}) {
@@ -428,7 +433,7 @@ func (s screen) keyGroups(m *dayModel) []keyGroup {
 	groups := []keyGroup{{"Task", task}}
 
 	if items := s.attentionItems(m); s.view == viewNow && len(items) > 0 {
-		it := items[min(max(s.attention, 0), len(items)-1)]
+		it := items[clampIndex(s.attention, len(items))]
 		var keys []keyHelp
 		if it.proposal {
 			keys = append(keys, keyHelp{"y", "mark the reported task done"}, keyHelp{"n", "keep the reported task open"})

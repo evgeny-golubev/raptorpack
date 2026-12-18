@@ -72,9 +72,7 @@ func (a actions) lists(ctx context.Context) ([]list, savedState, error) {
 		return nil, savedState{}, a.providerError(err)
 	}
 	saved := readState(a.statePath)
-	if a.src.reminders {
-		lists = slices.DeleteFunc(lists, func(l list) bool { return saved.HiddenLists[l.ID] })
-	}
+	lists = shownLists(lists, saved, a.src.reminders)
 	for i := range lists {
 		lists[i].Tasks = slices.DeleteFunc(lists[i].Tasks, func(t task) bool { return t.Status == statusCompleted })
 	}
@@ -158,11 +156,8 @@ func (a actions) add(ctx context.Context, args map[string]string) (map[string]st
 		listID = lists[0].ID
 	}
 
-	t := task{Title: title, Due: due, Notes: args["notes"], Parent: parent}
-	if a.src.reminders {
-		// Reminders keeps the rating in its priority field.
-		t.Title, t.Priority = composeTitle("", p.name, p.estimate), p.rating
-	}
+	t := newTask(title, p, a.src.reminders)
+	t.Due, t.Notes, t.Parent = due, args["notes"], parent
 	id, err := a.src.provider.Add(ctx, listID, t, "")
 	if err != nil {
 		// Only a definite refusal added nothing: after any other error an agent

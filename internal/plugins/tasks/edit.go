@@ -80,10 +80,8 @@ func (t *tab) add(m *dayModel, s screen, text string) string {
 	if due == "" && t.view != viewAll {
 		due = m.today
 	}
-	nt := task{Title: title, Due: due}
-	if t.reminders {
-		nt.Title, nt.Priority = composeTitle("", p.name, p.estimate), p.rating
-	}
+	nt := newTask(title, p, t.reminders)
+	nt.Due = due
 	t.selected = t.sync.Add(listID, nt, "")
 	return ""
 }
@@ -91,7 +89,7 @@ func (t *tab) add(m *dayModel, s screen, text string) string {
 // listForNew is the default list while it is there and shown, else the
 // selected task's list, else the first list shown.
 func (t *tab) listForNew(m *dayModel, s screen) string {
-	shown := t.shownLists(s.lists, s.saved)
+	shown := shownLists(s.lists, s.saved, t.reminders)
 	def := s.saved.DefaultList
 	for _, l := range shown {
 		if t.reminders && l.ID == def {
@@ -177,7 +175,7 @@ func (t *tab) pick(m *dayModel, s screen, at int, makeDefault bool) {
 				delete(st.HiddenLists, id)
 				return
 			}
-			if len(t.shownLists(s.lists, *st)) <= 1 {
+			if len(shownLists(s.lists, *st, t.reminders)) <= 1 {
 				t.notice = "At least one list stays shown."
 				return
 			}

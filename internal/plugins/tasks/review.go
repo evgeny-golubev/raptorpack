@@ -110,13 +110,8 @@ func (r *dailyReview) listKey(t *tab, m *dayModel, s screen, it *item, k string)
 			r.finish(t)
 		}
 	case k == "j" || k == "down" || k == "k" || k == "up":
-		at := slices.IndexFunc(run.rows, func(row taskRow) bool { return row.item.task.ID == run.selected })
-		if at >= 0 {
-			step := 1
-			if k == "k" || k == "up" {
-				step = -1
-			}
-			run.selected = run.rows[min(max(at+step, 0), len(run.rows)-1)].item.task.ID
+		if id, ok := stepRow(run.rows, run.selected, k); ok {
+			run.selected = id
 		}
 	case it == nil:
 		return false

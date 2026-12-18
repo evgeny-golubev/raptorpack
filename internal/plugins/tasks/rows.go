@@ -147,11 +147,7 @@ func (m *dayModel) rowLines(r taskRow, cols int, selected bool) []ui.Row {
 	}
 	circle.ID = markPrefix + it.task.ID
 	prefix = append(prefix, circle, ui.Text(" ", ui.Style{}))
-	if style, ok := ratingStyles[it.rating]; ok {
-		prefix = append(prefix, ui.Text(it.rating, style), ui.Text(" ", ui.Style{}))
-	} else {
-		prefix = append(prefix, ui.Text("  ", ui.Style{}))
-	}
+	prefix = append(prefix, ratingMark(it.rating)...)
 
 	room := cols - prefix.Width()
 	if len(right) > 0 {

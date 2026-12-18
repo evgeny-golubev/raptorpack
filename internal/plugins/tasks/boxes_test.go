@@ -523,7 +523,7 @@ func TestBoxesAnyWidth(t *testing.T) {
 	m := rowsModel(t, lists)
 	rem, rm := remindersScreen(t, viewNow)
 	for cols := range 91 {
-		for _, view := range []string{viewNow, viewToday, viewAll} {
+		for _, view := range allViews {
 			for _, selected := range []string{"", "reply", "piano", "s1"} {
 				s := googleScreen(view)
 				s.selected = selected

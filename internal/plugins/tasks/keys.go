@@ -124,7 +124,7 @@ func (t *tab) current() (*dayModel, screen) {
 		return nil, s
 	}
 
-	m := newDayModel(t.shownLists(v.Lists, v.Saved), now, v.Saved.Moves, !t.reminders)
+	m := newDayModel(shownLists(v.Lists, v.Saved, t.reminders), now, v.Saved.Moves, !t.reminders)
 	preferred := ""
 	if next, _ := m.nextItem(); next != nil && t.view == viewNow {
 		preferred = next.task.ID
@@ -153,11 +153,20 @@ func signInProblem(err error) bool {
 }
 
 // shownLists leave out the lists hidden in the picker, which only Reminders has.
-func (t *tab) shownLists(lists []list, saved savedState) []list {
-	if !t.reminders {
+func shownLists(lists []list, saved savedState, reminders bool) []list {
+	if !reminders {
 		return lists
 	}
 	return slices.DeleteFunc(slices.Clone(lists), func(l list) bool { return saved.HiddenLists[l.ID] })
+}
+
+// newTask is a task to add with the title text. Reminders keeps the rating in
+// its priority field.
+func newTask(text string, p title, reminders bool) task {
+	if reminders {
+		return task{Title: composeTitle("", p.name, p.estimate), Priority: p.rating}
+	}
+	return task{Title: text}
 }
 
 // out is the render, and the input to open.
@@ -230,21 +239,14 @@ func (t *tab) handleKey(m *dayModel, s screen, k string) bool {
 		}
 		return t.reminders
 	case "V":
-		views := []string{viewNow, viewToday, viewAll}
-		t.view, t.rows = views[(slices.Index(views, t.view)+1)%len(views)], nil
+		t.view, t.rows = allViews[(slices.Index(allViews, t.view)+1)%len(allViews)], nil
 		return true
 	case "j", "down", "k", "up":
-		rows := s.rows(m)
-		at := slices.IndexFunc(rows, func(r taskRow) bool { return r.item.task.ID == t.selected })
-		if len(rows) == 0 || at < 0 {
-			return false
+		id, ok := stepRow(s.rows(m), t.selected, k)
+		if ok {
+			t.selected = id
 		}
-		step := 1
-		if k == "k" || k == "up" {
-			step = -1
-		}
-		t.selected = rows[min(max(at+step, 0), len(rows)-1)].item.task.ID
-		return true
+		return ok
 	case "a":
 		t.ask(&entry{kind: entryAdd}, "", "")
 		return true
@@ -255,13 +257,27 @@ func (t *tab) handleKey(m *dayModel, s screen, k string) bool {
 	return it != nil && t.taskKey(m, s, it, k)
 }
 
+// stepRow is the ID of the row after the selected one, or before it for k or
+// up, kept within the rows; false when no row is selected.
+func stepRow(rows []taskRow, selected, key string) (string, bool) {
+	at := slices.IndexFunc(rows, func(r taskRow) bool { return r.item.task.ID == selected })
+	if at < 0 {
+		return "", false
+	}
+	step := 1
+	if key == "k" || key == "up" {
+		step = -1
+	}
+	return rows[clampIndex(at+step, len(rows))].item.task.ID, true
+}
+
 // shownAttention is the Attention item that the Now view shows.
 func (t *tab) shownAttention(m *dayModel, s screen) (attentionItem, int, bool) {
 	items := s.attentionItems(m)
 	if t.view != viewNow || len(items) == 0 {
 		return attentionItem{}, 0, false
 	}
-	return items[min(max(t.attention, 0), len(items)-1)], len(items), true
+	return items[clampIndex(t.attention, len(items))], len(items), true
 }
 
 // attentionKey hides the shown item until tomorrow, shows the next one, or
@@ -274,7 +290,7 @@ func (t *tab) attentionKey(m *dayModel, s screen, k string) bool {
 	case k == "z":
 		t.changeState(func(st *savedState) { st.Snoozed[it.key] = m.today })
 	case k == "]" && count > 1:
-		t.attention = (min(max(t.attention, 0), count-1) + 1) % count
+		t.attention = (clampIndex(t.attention, count) + 1) % count
 	case k == "enter" && it.id != "":
 		// A report can be about a task that the Now view doesn't list.
 		t.selected = it.id
@@ -351,7 +367,7 @@ func (t *tab) click(id string) []plugin.Message {
 	if m == nil || signInProblem(s.problem) || t.review != nil && t.review.click(t, m, s, id) {
 		return t.out()
 	}
-	if v, ok := strings.CutPrefix(id, viewPrefix); ok && slices.Contains([]string{viewNow, viewToday, viewAll}, v) {
+	if v, ok := strings.CutPrefix(id, viewPrefix); ok && slices.Contains(allViews, v) {
 		t.view, t.picker, t.rows = v, nil, nil
 	} else if x, ok := strings.CutPrefix(id, rowPrefix); ok && m.byID[x] != nil {
 		t.selected = x
