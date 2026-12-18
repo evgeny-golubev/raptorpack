@@ -133,7 +133,7 @@ func (d *dashboardView) layout(p *pane, cols, height int, now time.Time) layout 
 	} else {
 		l.selected = rowsWith(right, dashboard.AgentPrefix+d.selected)
 	}
-	l.rows = beside(dashboard.SpaceLines(s.spaces, lw, s.space, page), lw, right, rw)
+	l.rows = dashboard.SideBySide([][]ui.Row{dashboard.SpaceLines(s.spaces, lw, s.space, page), right}, []int{lw, rw})
 	return l
 }
 
@@ -194,22 +194,6 @@ func rowsWith(rows []ui.Row, id string) *[2]int {
 		last++
 	}
 	return &[2]int{first, last}
-}
-
-// beside puts left, lw columns wide, and right, rw columns wide, one space apart.
-func beside(left []ui.Row, lw int, right []ui.Row, rw int) []ui.Row {
-	out := make([]ui.Row, max(len(left), len(right)))
-	for j := range out {
-		var l, r ui.Row
-		if j < len(left) {
-			l = left[j]
-		}
-		if j < len(right) {
-			r = right[j]
-		}
-		out[j] = slices.Concat(l.Pad(lw), ui.Row{ui.Text(" ", ui.Style{})}, r.Clip(rw))
-	}
-	return out
 }
 
 // follow keeps the chat on the selected tab, and reads its threads every

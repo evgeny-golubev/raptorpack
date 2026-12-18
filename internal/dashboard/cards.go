@@ -237,13 +237,13 @@ func Lines(agents []Agent, items []int, cols int, o Options) []ui.Row {
 			}
 			columns = append(columns, column)
 		}
-		out = append(out, sideBySide(columns, w)...)
+		out = append(out, SideBySide(columns, slices.Repeat([]int{w}, len(columns)))...)
 	}
 	return out
 }
 
-// sideBySide puts columns of rows, w columns wide each, one space apart.
-func sideBySide(columns [][]ui.Row, w int) []ui.Row {
+// SideBySide puts columns of rows one space apart, each as wide as widths says.
+func SideBySide(columns [][]ui.Row, widths []int) []ui.Row {
 	height := 0
 	for _, column := range columns {
 		height = max(height, len(column))
@@ -259,9 +259,9 @@ func sideBySide(columns [][]ui.Row, w int) []ui.Row {
 				out[j] = append(out[j], cardText(" ", ui.Style{})...)
 			}
 			if k < len(columns)-1 {
-				cell = cell.Pad(w)
+				cell = cell.Pad(widths[k])
 			} else {
-				cell = cell.Clip(w)
+				cell = cell.Clip(widths[k])
 			}
 			out[j] = append(out[j], cell...)
 		}
