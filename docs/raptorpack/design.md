@@ -1436,8 +1436,9 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
   and fails when the link still leads to the same file.
 - **Otherwise** it downloads the archive, checks its SHA-256 against
   `checksums.txt`, writes the binary to a temporary file beside the real one, with its
-  permissions, and renames it into place. Without write access, with a wrong checksum
-  or a broken download, nothing changes.
+  permissions, runs it as `version`, and renames it into place. Without write access,
+  with a wrong checksum or a broken download, or when the new binary doesn't say
+  `raptorpack <version>` within 10 seconds, nothing changes.
 - **The lasting path** is the link in Homebrew's `bin` under Homebrew, since the
   cask's versioned folder goes away with the next upgrade, and else the path that
   raptorpack was called by. Every item writes it, and `update` starts the new binary

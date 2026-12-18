@@ -18,19 +18,23 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
 const (
-	oldBinary = "#!/bin/sh\necho old \"$*\"\n"
-	newBinary = "#!/bin/sh\necho new \"$*\"\n"
+	oldBinary   = "#!/bin/sh\necho old \"$*\"\n"
+	newBinary   = "#!/bin/sh\n" + says210 + "echo new \"$*\"\n"
+	failsBinary = "#!/bin/sh\n" + says210 + "exit 3\n"
+	says210     = "[ \"$1\" = version ] && echo 'raptorpack 2.1.0' && exit\n"
 )
 
 // releaseServer serves release 2.1.0 with newBinary, as GitHub does. broken
-// changes what it serves: "checksum", "cut", "no archive", "no raptorpack" or
-// "fails" (a binary that fails).
+// changes what it serves: "checksum", "cut", "no archive", "no raptorpack",
+// "fails" (a binary whose refresh fails), or a binary that is "not a program",
+// "another version" or "hangs".
 type releaseServer struct {
 	archives atomic.Int32 // downloads of the archive
 }
@@ -43,7 +47,16 @@ func newReleaseServer(t *testing.T, broken string) *releaseServer {
 	case "no raptorpack":
 		binary = ""
 	case "fails":
-		binary = "#!/bin/sh\nexit 3\n"
+		binary = failsBinary
+	case "not a program":
+		binary = "raptorpack\n"
+	case "another version":
+		binary = "#!/bin/sh\necho raptorpack 2.0.9\n"
+	case "hangs":
+		binary = "#!/bin/sh\nexec sleep 30\n"
+		was := versionTimeout
+		versionTimeout = 100 * time.Millisecond
+		t.Cleanup(func() { versionTimeout = was })
 	}
 	archive := releaseArchive(t, binary)
 	name := fmt.Sprintf("raptorpack_2.1.0_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
@@ -158,7 +171,7 @@ func TestUpdateRefreshFails(t *testing.T) {
 	out, err := update(binary, "2.0.0", false)
 	runWantErr(t, err, "the installed items weren't refreshed: exit status 3. Run `raptorpack update` again")
 	runWant(t, out, nil, "Installed raptorpack 2.1.0.\n")
-	editWant(t, binary, "#!/bin/sh\nexit 3\n", 0o755)
+	editWant(t, binary, failsBinary, 0o755)
 }
 
 // One update at a time, and the second doesn't look for the latest release
@@ -245,6 +258,9 @@ func TestUpdateFails(t *testing.T) {
 		{"broken download", "cut", "nothing was changed: "},
 		{"no archive for this Mac", "no archive", "can't find the latest release: checksums.txt names no archive for " + runtime.GOOS},
 		{"no raptorpack in the archive", "no raptorpack", ": it has no raptorpack"},
+		{"not a program", "not a program", "nothing was changed, since the raptorpack in raptorpack_2.1.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz doesn't run: "},
+		{"another version", "another version", `nothing was changed, since the raptorpack in raptorpack_2.1.0_` + runtime.GOOS + "_" + runtime.GOARCH + `.tar.gz says "raptorpack 2.0.9", not raptorpack 2.1.0`},
+		{"hangs", "hangs", "doesn't run: "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			newReleaseServer(t, c.broken)

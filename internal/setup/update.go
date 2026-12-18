@@ -206,10 +206,33 @@ func download(ctx context.Context, binary string, r release) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+	if err := runsAs(ctx, tmp.Name(), r.version); err != nil {
+		return fmt.Errorf("nothing was changed, since the raptorpack in %s %w", r.archive, err)
+	}
 	if err := os.Rename(tmp.Name(), real); err != nil {
 		return err
 	}
 	done = true
+	return nil
+}
+
+// versionTimeout is how long the new binary may take to say its version.
+// Replaced in tests.
+var versionTimeout = 10 * time.Second
+
+// runsAs tells whether the binary runs and is the version.
+func runsAs(ctx context.Context, binary, version string) error {
+	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, "version")
+	cmd.WaitDelay = time.Second // a child may keep the output open
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("doesn't run: %w", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "raptorpack "+version {
+		return fmt.Errorf("says %q, not raptorpack %s", got, version)
+	}
 	return nil
 }
 
