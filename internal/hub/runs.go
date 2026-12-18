@@ -308,7 +308,14 @@ func (r *Runs) Clean(ctx context.Context, now time.Time) error {
 			}
 		}
 		if kept == nil {
-			kept = r.change(ctx, `DELETE FROM hub_runs WHERE id = ?`, run.ID)
+			kept = r.store.Tx(ctx, func(tx *sql.Tx) error {
+				// Judge goes by the run, so a partner that never came back would keep its name for good.
+				if _, err := changed(ctx, tx, `UPDATE members SET state = 'gone' WHERE id = ? AND role <> 'plain'`, run.Member); err != nil {
+					return err
+				}
+				_, err := changed(ctx, tx, `DELETE FROM hub_runs WHERE id = ?`, run.ID)
+				return err
+			})
 		}
 		failed = cmp.Or(failed, kept)
 	}

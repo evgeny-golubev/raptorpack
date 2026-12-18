@@ -342,6 +342,9 @@ func TestCleanRuns(t *testing.T) {
 			d.put(name, "x")
 		}
 	}
+	d.add("partner", Partner, nil)
+	partner := d.get("partner").Member
+	d.end("partner", Stopped) // and it never came back
 	d.must(os.Remove(filepath.Join(d.dir, "old.md")))
 	d.must(errors.Join(os.Remove(filepath.Join(d.dir, "stuck.md")), os.MkdirAll(filepath.Join(d.dir, "stuck.md", "x"), 0o700)))
 	d.end("old", Done)
@@ -362,6 +365,13 @@ func TestCleanRuns(t *testing.T) {
 				t.Errorf("%s: %v", name, err)
 			}
 		}
+	}
+	state := ""
+	d.must(d.store.Tx(d.ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(d.ctx, `SELECT state FROM members WHERE id = ?`, partner).Scan(&state)
+	}))
+	if state != "gone" {
+		t.Errorf("the agent of a cleaned partner is %s", state)
 	}
 }
 
