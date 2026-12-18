@@ -70,14 +70,18 @@ Run by the user, or with the user's OK, after the plan is done. They block no ta
 - Create: `internal/setup/switch_test.go`
 - Modify: `internal/setup/rexplugin.go`
 - Modify: `internal/setup/rexplugin_test.go`
+- Modify: `internal/setup/item.go`
+- Modify: `internal/setup/items.go`
+- Modify: `internal/setup/record.go`
+- Modify: `internal/setup/run.go`
 
 **Depends on:** Task 1
 
-- [ ] item `switch-from-1x`: comments out `require("extensions.rex-sidecar")`, `rex-flow` and `rex-hub` in `init.lua` with a marker, keeps rex-resume and rex-crab-pond
-- [ ] other forms of `require` are shown to the user and left alone; `v1_actions = true` is set only when no 1.x line is active any more; `uninstall` brings the lines back
-- [ ] it says that the sidecar and rex-flow watchers of 1.x run until Rex Server restarts, gives a command that stops only those two, and that agents started under 1.x need a restart to talk
-- [ ] write tests: each line alone, all three, single quotes, a local variable, an already commented line, and undo
-- [ ] run `make check` - must pass
+- [x] item `switch-from-1x`: comments out `require("extensions.rex-sidecar")`, `rex-flow` and `rex-hub` in `init.lua` with a marker, keeps rex-resume and rex-crab-pond
+- [x] other forms of `require` are shown to the user and left alone; `v1_actions = true` is set only when no 1.x line is active any more; `uninstall` brings the lines back
+- [x] it says that the sidecar and rex-flow watchers of 1.x run until Rex Server restarts, gives a command that stops only those two, and that agents started under 1.x need a restart to talk
+- [x] write tests: each line alone, all three, single quotes, a local variable, an already commented line, and undo
+- [x] run `make check` - must pass
 
 ### Task 3: Versions and packaging
 

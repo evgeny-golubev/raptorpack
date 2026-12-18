@@ -39,6 +39,9 @@ type Item struct {
 	variable    string // moves the agent's folder
 	program     string // the agent's
 	byHand      bool   // 1.x users made the same file themselves, and it stays theirs
+	// afterSwitch is the Rex plugin's changes once the switch from 1.x is done,
+	// when they differ.
+	afterSwitch []change
 
 	// An item with a plugin has no changes and is never recorded. It is off
 	// until the user chooses it, and uninstall leaves the setting.
@@ -312,7 +315,7 @@ func header(data []byte) []byte {
 }
 
 func (c change) empty() bool {
-	return len(c.ours.Sums)+len(c.ours.Blocks)+len(c.ours.Entries) == 0
+	return len(c.ours.Sums)+len(c.ours.Blocks)+len(c.ours.Entries)+len(c.ours.Off) == 0
 }
 
 func (it Item) planStep(c change) (step, error) {
@@ -408,6 +411,10 @@ func judgeContent(f File, was, want ours) (State, string, error) {
 		state, reason := compareParts(was.Sums, want.Sums, checksum(f.Data))
 		return state, reason, nil
 	}
+	if len(was.Off)+len(want.Off) > 0 {
+		state, reason := judgeOff(f, was, want)
+		return state, reason, nil
+	}
 	prefix := cmp.Or(want.Prefix, was.Prefix)
 	if prefix == "" {
 		return judgeEntries(f, was, want.Entries)
@@ -495,10 +502,13 @@ func (s *step) takeOut(rec fileRecord, was ours) (err error) {
 	if !f.Exists {
 		return nil
 	}
-	if was.Prefix != "" {
+	switch {
+	case len(was.Off) > 0:
+		s.after, s.diff = switchOn(f.Data)
+	case was.Prefix != "":
 		s.diff = blockDiff("- ", f.Data, was.Prefix, was.Blocks)
 		s.after, err = RemoveBlock(f.Data, was.Prefix)
-	} else {
+	default:
 		s.after, _, s.diff, err = jsonDrop(f.Data, was.Entries, nil, rec.Parents)
 	}
 	if len(s.after) == 0 && rec.Created {
@@ -512,6 +522,10 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 	f, want := s.file, s.change.ours
 	if s.change.whole != nil {
 		s.after = s.change.whole
+		return nil
+	}
+	if len(want.Off) > 0 {
+		s.after, s.diff = switchOff(f.Data)
 		return nil
 	}
 	if want.Prefix != "" {

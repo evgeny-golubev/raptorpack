@@ -22,6 +22,8 @@ var luaLongBracket = regexp.MustCompile(`\[={3,}\[`)
 
 const reloadRex = "Run `rex config reload`."
 
+const longBracket = " has a long bracket with three or more `=`, such as `[===[`, and setup can't tell what is in it. Use fewer, then run setup again"
+
 // The other 1.x extensions define no names that raptorpack.lua does.
 var v1Extension = regexp.MustCompile(`rex-(sidecar|flow|hub)\b`)
 
@@ -35,7 +37,7 @@ func rexPlugin(env Env) Item {
 	reason := ""
 	unreadable := luaLongBracket.Match(theirs)
 	if unreadable {
-		reason = " has a long bracket with three or more `=`, such as `[===[`, and setup can't tell what is in it. Use fewer, then run setup again"
+		reason = longBracket
 	} else if returns {
 		reason = " ends with a top-level `return`, and Lua allows nothing after it. Remove that `return`, then run setup again"
 	}
@@ -46,15 +48,27 @@ func rexPlugin(env Env) Item {
 		return it
 	}
 
+	it.changes = rexPluginChanges(env, usesV1)
+	if usesV1 {
+		switched, _ := switchOff(theirs)
+		if stillV1, _ := luaScan(switched); !stillV1 {
+			it.afterSwitch = rexPluginChanges(env, false)
+		}
+	}
+	return it
+}
+
+// rexPluginChanges defines the 1.x actions only when 1.x doesn't, so that the
+// two never define the same names.
+func rexPluginChanges(env Env, usesV1 bool) []change {
 	options := "bin = " + luaString(env.Binary)
 	if !usesV1 {
 		options += ", v1_actions = true"
 	}
-	it.changes = []change{
+	return []change{
 		wholeFile(env.Paths.RexPlugin(), assets.RexPlugin),
 		markedBlock(env.Paths.RexInit(), "--", `require("raptorpack").setup{ `+options+` }`),
 	}
-	return it
 }
 
 // isNormalRexPlugin is for a trial, where the Rex plugin can only be the normal

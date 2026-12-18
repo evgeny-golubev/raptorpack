@@ -96,6 +96,14 @@ func TestRexPluginFollowsV1Lines(t *testing.T) {
 	h.rexState(Outdated)
 }
 
+func TestRexPluginWithoutTheSwitch(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-hub\")\n", 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
+	runWant(t, out, err, "Installed: Rex plugin.")
+	editWant(t, h.init, "require(\"extensions.rex-hub\")\n"+rexBlockOld, 0o644)
+}
+
 func TestRexPluginAfterReturn(t *testing.T) {
 	h := newItemHome(t)
 	editPut(t, h.init, "return {\n}\n", 0o644)

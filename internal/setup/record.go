@@ -45,6 +45,7 @@ type ours struct {
 	Prefix  string      `json:",omitempty"`
 	Blocks  []string    `json:",omitempty"`
 	Entries []jsonEntry `json:",omitempty"`
+	Off     []string    `json:",omitempty"` // lines that we commented out, see switch.go
 	// Only while a change is being made: checksum of the file without it. If the
 	// user edited our part, it is of the file with the change, so that after a
 	// crash the edit isn't taken for ours.
@@ -176,6 +177,7 @@ func (r *record) begin(id string, s step) {
 			Prefix:     want.Prefix,
 			Blocks:     slices.Concat(was.Blocks, want.Blocks),
 			Entries:    jsonKnown(was.Entries, want.Entries),
+			Off:        slices.Concat(was.Off, want.Off),
 			Unfinished: checksum(unfinished),
 		}
 	}

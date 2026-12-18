@@ -1,0 +1,234 @@
+package setup
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+var switchAndRex = []string{"switch-from-1x", "rex-plugin"}
+
+// switchItem finds the item anew each time, as a new process would.
+func (h itemHome) switchItem() (Item, bool) {
+	h.t.Helper()
+	items, err := Items(NewEnv(h.Paths, rexBinary))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	i := slices.IndexFunc(items, func(it Item) bool { return it.ID == "switch-from-1x" })
+	if i < 0 {
+		return Item{}, false
+	}
+	return items[i], true
+}
+
+func (h itemHome) switchState(want State, reason string) {
+	h.t.Helper()
+	it, ok := h.switchItem()
+	if !ok {
+		h.t.Fatal("no switch-from-1x item")
+	}
+	if got, why := it.State(); got != want || !strings.Contains(why, reason) {
+		h.t.Errorf("state %s (%s), want %s (%s)", got, why, want, reason)
+	}
+}
+
+func TestSwitchFrom1x(t *testing.T) {
+	const (
+		sidecar = "require(\"extensions.rex-sidecar\")\n"
+		flow    = "require(\"extensions.rex-flow\")\n"
+		hub     = "require(\"extensions.rex-hub\")\n"
+		keep    = "require(\"extensions.rex-resume\")\nrequire(\"extensions.rex-crab-pond\")\n"
+		off     = "-- raptorpack:off "
+	)
+	for name, c := range map[string]struct{ before, after string }{
+		"sidecar":       {sidecar, off + sidecar},
+		"flow":          {flow, off + flow},
+		"hub":           {hub, off + hub},
+		"all three":     {keep + sidecar + "keys()\n" + flow + hub, keep + off + sidecar + "keys()\n" + off + flow + off + hub},
+		"single quotes": {"require('extensions.rex-flow')\n", off + "require('extensions.rex-flow')\n"},
+		"spaces":        {"if x then\n\trequire ( \"extensions.rex-hub\" ) ;\nend\n", "if x then\n" + off + "\trequire ( \"extensions.rex-hub\" ) ;\nend\n"},
+		"already commented": {"-- require(\"extensions.rex-sidecar\")\n" + flow,
+			"-- require(\"extensions.rex-sidecar\")\n" + off + flow},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			editPut(t, h.init, c.before, 0o644)
+			before := h.snapshot()
+			h.switchState(Absent, "")
+
+			out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+			runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.", stopV1Watchers, "restart to talk")
+			editWant(t, h.init, c.after+rexBlock, 0o644)
+			h.switchState(Current, "")
+			h.rexState(Current)
+			out, err = h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+			runWant(t, out, err, "Nothing to change.")
+
+			out, err = h.uninstall("", UninstallOptions{Yes: true})
+			runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.", reloadRex)
+			h.wantSnapshot(before)
+		})
+	}
+}
+
+func TestSwitchKeepsTheBytes(t *testing.T) {
+	h := newItemHome(t)
+	theirs := "local x = 1\r\n  require(\"extensions.rex-flow\")\r\nkeys()"
+	editPut(t, h.init, theirs, 0o600)
+	before := h.snapshot()
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"switch-from-1x"}})
+	runWant(t, out, err, "Installed: Switch from 1.x.")
+	editWant(t, h.init, "local x = 1\r\n-- raptorpack:off   require(\"extensions.rex-flow\")\r\nkeys()", 0o600)
+
+	// The Rex plugin follows on its own.
+	h.rexState(Absent)
+	h.rexApply()
+	editWant(t, h.init, "local x = 1\r\n-- raptorpack:off   require(\"extensions.rex-flow\")\r\nkeys()\r\n"+
+		strings.ReplaceAll(strings.TrimSuffix(rexBlock, "\n"), "\n", "\r\n"), 0o600)
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
+	h.wantSnapshot(before)
+}
+
+func TestSwitchShowsItsChange(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+	before := h.snapshot()
+	out, err := h.setup("", SetupOptions{DryRun: true, Only: switchAndRex})
+	runWant(t, out, err, "== Switch from 1.x\nChange "+h.init+"\n- require(\"extensions.rex-flow\")\n+ -- raptorpack:off require(\"extensions.rex-flow\")\n",
+		"v1_actions = true", "Nothing was changed.")
+	h.wantSnapshot(before)
+}
+
+func TestSwitchLeavesOtherForms(t *testing.T) {
+	local := "local flow = require(\"extensions.rex-flow\")\n"
+	t.Run("only those", func(t *testing.T) {
+		h := newItemHome(t)
+		editPut(t, h.init, local+"pcall(require, 'extensions.rex-hub')\n", 0o644)
+		before := h.snapshot()
+		h.switchState(Unavailable, "on lines 1, 2, which setup leaves alone")
+		_, err := h.setup("", SetupOptions{Yes: true, Only: []string{"switch-from-1x"}})
+		runWantErr(t, err, "Switch from 1.x can't be installed: "+h.init+" loads 1.x in another way on lines 1, 2")
+
+		out, err := h.setup("", SetupOptions{Yes: true})
+		runWant(t, out, err, "Switch from 1.x: can't be installed: ", "Installed: Rex plugin.")
+		editWant(t, h.init, local+"pcall(require, 'extensions.rex-hub')\n"+rexBlockOld, 0o644)
+		_, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, "", err)
+		h.wantSnapshot(before)
+	})
+	t.Run("beside a plain line", func(t *testing.T) {
+		h := newItemHome(t)
+		editPut(t, h.init, local+"require(\"extensions.rex-sidecar\")\n", 0o644)
+		before := h.snapshot()
+		out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+		runWant(t, out, err, "! It also loads 1.x in another way on line 1, which setup leaves alone.")
+		// 1.x is still active, so the Rex plugin doesn't define its actions.
+		editWant(t, h.init, local+"-- raptorpack:off require(\"extensions.rex-sidecar\")\n"+rexBlockOld, 0o644)
+		h.switchState(Current, "")
+		h.rexState(Current)
+		_, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, "", err)
+		h.wantSnapshot(before)
+	})
+}
+
+func TestSwitchNothingToDo(t *testing.T) {
+	for name, init := range map[string]string{
+		"no init.lua":         "",
+		"only commented":      "-- require(\"extensions.rex-flow\")\n--[[\nrequire(\"extensions.rex-hub\")\n]]\n",
+		"resume and the pond": "require(\"extensions.rex-resume\")\nrequire(\"extensions.rex-crab-pond\")\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			if init != "" {
+				editPut(t, h.init, init, 0o644)
+			}
+			if _, ok := h.switchItem(); ok {
+				t.Error("a switch-from-1x item")
+			}
+		})
+	}
+}
+
+func TestSwitchFollowsTheLines(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\nrequire(\"extensions.rex-sidecar\")\n", 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+
+	// The user loads 1.x again, and with a new line too.
+	h.edit(h.init, "-- raptorpack:off require(\"extensions.rex-flow", "require(\"extensions.rex-flow")
+	h.edit(h.init, "-- raptorpack:begin", "require('extensions.rex-hub')\n-- raptorpack:begin")
+	h.switchState(Outdated, "has a 1.x line that is active again")
+	h.rexState(Outdated)
+	// The Rex plugin is as it will be after the switch.
+	out, err = h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x.\n")
+	editWant(t, h.init, "-- raptorpack:off require(\"extensions.rex-flow\")\n-- raptorpack:off require(\"extensions.rex-sidecar\")\n"+
+		"-- raptorpack:off require('extensions.rex-hub')\n"+rexBlock, 0o644)
+	h.rexState(Current)
+
+	// Once the user undid all of it, nothing of it is there.
+	h.edit(h.init, "-- raptorpack:off require('extensions.rex-hub')\n", "")
+	h.edit(h.init, "-- raptorpack:off require(\"extensions.rex-sidecar\")\n", "")
+	h.edit(h.init, "-- raptorpack:off ", "mine()\n")
+	h.switchState(Absent, "")
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
+	editWant(t, h.init, "mine()\nrequire(\"extensions.rex-flow\")\n", 0o644)
+}
+
+func TestSwitchLinesDeletedByHand(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	h.edit(h.init, "-- raptorpack:off require(\"extensions.rex-flow\")\n", "")
+	h.switchState(Unavailable, "loads nothing of 1.x")
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.", "Deleted raptorpack's settings and state.")
+	editWant(t, h.init, "", 0o644)
+	if _, ok := h.switchItem(); ok {
+		t.Error("a switch-from-1x item")
+	}
+}
+
+func TestSwitchEditedStaysWithItsLines(t *testing.T) {
+	h := newItemHome(t)
+	theirs := "-- raptorpack:off require(\"extensions.rex-flow\")\nrequire(\"extensions.rex-sidecar\")\n"
+	editPut(t, h.init, theirs, 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Switch from 1.x was edited, so it's left alone", "Installed: Rex plugin.")
+	editWant(t, h.init, theirs+rexBlockOld, 0o644)
+}
+
+func TestSwitchUnavailable(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.init, "--[===[ x ]===]\nrequire(\"extensions.rex-flow\")\n", 0o644)
+	h.switchState(Unavailable, "long bracket")
+
+	// A marked line that installed.json doesn't list is another install's.
+	editPut(t, h.init, "-- raptorpack:off require(\"extensions.rex-flow\")\n", 0o644)
+	h.switchState(Edited, notListed)
+}
+
+func TestScanV1(t *testing.T) {
+	for code, want := range map[string]v1Lines{
+		"require(\"extensions.rex-flow\")\nkeys()\nrequire 'extensions.rex-hub'\n": {bare: []int{0}, others: []int{3}},
+		"x = [[\nrequire(\"extensions.rex-flow\")\n]]\n":                           {others: []int{1}},
+		"--[[\nrequire(\"extensions.rex-flow\")\n]]\n":                             {},
+		"-- raptorpack:off require(\"extensions.rex-flow\")\n":                     {marked: 1},
+		"require(\"extensions.rex-flow\") require(\"extensions.rex-hub\")\n":       {others: []int{1}},
+		"require(\"extensions.rex-flow.core\")\n":                                  {others: []int{1}},
+		"require(\"extensions.rex-flow')\n":                                        {},
+	} {
+		got := scanV1([]byte(code))
+		if !slices.Equal(got.bare, want.bare) || !slices.Equal(got.others, want.others) || got.marked != want.marked {
+			t.Errorf("%q: %+v, want %+v", code, got, want)
+		}
+	}
+}

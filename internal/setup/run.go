@@ -99,7 +99,7 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	if err != nil {
 		return err
 	}
-	jobs, _, err := d.review(chosen)
+	jobs, _, err := d.review(withSwitch(chosen))
 	if err != nil {
 		return err
 	}
@@ -245,7 +245,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	if len(removed) > 0 {
 		d.say("\nRemoved: %s.\n", titles(removed))
 	}
-	if slices.ContainsFunc(removed, func(j job) bool { return j.item.ID == idRexPlugin }) {
+	if slices.ContainsFunc(removed, func(j job) bool { return j.item.ID == idRexPlugin || j.item.ID == idSwitch }) {
 		d.say("\nNext step: %s\n", reloadRex)
 	}
 	switch {
