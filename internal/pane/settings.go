@@ -20,11 +20,12 @@ const (
 	widthStep     = 5
 )
 
-// Click IDs. The first three and pluginPrefix with a name are also what can be
+// Click IDs. The first four and pluginPrefix with a name are also what can be
 // selected.
 const (
 	autoShowID     = "auto_show"
 	widthID        = "width"
+	pondAutoShowID = "pond_auto_show"
 	dashboardID    = "dashboard"
 	narrowerID     = "narrower"
 	widerID        = "wider"
@@ -76,6 +77,9 @@ func (s *settingsScreen) read() {
 	for _, plugin := range list {
 		ids = append(ids, pluginPrefix+plugin.Name)
 	}
+	if s.pondOn() {
+		ids = append(ids, pondAutoShowID)
+	}
 	ids = append(ids, dashboardID)
 	if at := slices.Index(ids, s.selected); at >= 0 {
 		s.at = at
@@ -83,6 +87,9 @@ func (s *settingsScreen) read() {
 	s.at = min(s.at, len(ids)-1)
 	s.selected = ids[s.at]
 }
+
+// pondOn is whether the pond's settings are shown.
+func (s *settingsScreen) pondOn() bool { return slices.Contains(s.current.Plugins, "pond") }
 
 // ready reads again before a change, as another program may have changed the file.
 // It is false when that can't be read, or no longer has what is selected.
@@ -174,6 +181,9 @@ func (s *settingsScreen) toggle() {
 	case autoShowID:
 		s.saved(config.Set(s.path, "sidecar.auto_show", !s.current.Sidecar.AutoShow))
 		return
+	case pondAutoShowID:
+		s.saved(config.Set(s.path, "pond.auto_show", !s.current.Pond.AutoShow))
+		return
 	case dashboardID:
 		open := config.Tab
 		if s.current.Dashboard.Open == config.Tab {
@@ -255,6 +265,15 @@ func (s *settingsScreen) layout(_ *pane, cols, _ int, _ time.Time) layout {
 		}
 	})
 	l.rows = append(l.rows, nil)
+	if s.pondOn() {
+		box("Crabs", nil, func(cols int, add func(string, ...ui.Row)) {
+			add(pondAutoShowID, s.row(pondAutoShowID, cols, ui.Row{
+				onOff(s.current.Pond.AutoShow), ui.Text("Auto-show", ui.Style{}),
+				ui.Text("  opens in every tab with an agent", dim),
+			}, nil))
+		})
+		l.rows = append(l.rows, nil)
+	}
 	box("Dashboard", nil, func(cols int, add func(string, ...ui.Row)) {
 		add(dashboardID, s.row(dashboardID, cols, ui.Row{
 			ui.Text("  Opens in", ui.Style{}), ui.Text("  without --tab or --float", dim),

@@ -142,7 +142,7 @@ local ok, err = pcall(function()
 	equal(starts[1].options.stderr, false, "no errors are kept")
 	equal(#opened, 0, "nothing to log")
 
-	equal(count, 13, "the actions without v1_actions")
+	equal(count, 15, "the actions without v1_actions")
 	equal(#keys, 0, "no keys without v1_actions")
 	for name in pairs(defined) do
 		equal(name:match("^raptorpack_") ~= nil, true, name .. " isn't a name of 1.x")
@@ -237,6 +237,54 @@ local ok, err = pcall(function()
 	equal(defined.raptorpack_sidecar_toggle.title, "raptorpack: Toggle Sidecar", "the toggle's title")
 	equal(defined.raptorpack_sidecar_auto_show.title, "raptorpack: Sidecar Auto-Show", "the setting's title")
 	sidecar(defined.raptorpack_sidecar_toggle, defined.raptorpack_sidecar_auto_show)
+
+	do
+		local toggle, auto_show = defined.raptorpack_pond_toggle, defined.raptorpack_pond_auto_show
+		equal(toggle.title .. ", " .. toggle.category, "raptorpack: Toggle Crabs Pane, raptorpack", "the pond toggle in the palette")
+		equal(auto_show.title .. ", " .. auto_show.category, "raptorpack: Crabs Pane Auto-Show, raptorpack", "the pond setting in the palette")
+		equal(auto_show.args.on, "boolean?", "the pond setting's argument")
+		local from = { session_id = "s1", block_id = "b2", origin = "cli" }
+		for _, word in ipairs({ "shown", "hidden" }) do
+			answers({ ok = true, code = 0, stdout = word .. "\n", stderr = "" })
+			equal(toggle.run(from), word, "the pond toggle's result")
+		end
+		local argv = runs[#runs].argv
+		equal(#argv, 8, "no shell for the pond")
+		equal(argv[1], bin, "the pond's binary as it is")
+		equal(argv[2] .. " " .. argv[3] .. " " .. argv[4], "strip toggle pond", "the pond's command")
+		local ids = { [argv[5]] = argv[6], [argv[7]] = argv[8] }
+		equal(ids["--session"], "s1", "the pond's session")
+		equal(ids["--block"], "b2", "the pond's pane")
+		answers({ ok = false, code = 1, stdout = "", stderr = "raptorpack strip: pond is off\n" })
+		equal(failure_of(toggle, from), "raptorpack strip: pond is off", "the pond toggle's reason")
+
+		answers({ ok = true, code = 0, stdout = "off\n", stderr = "" })
+		equal(auto_show.run(from, { on = false }).auto_show, false, "the pond off")
+		equal(last_run(), bin .. " strip auto-show off", "the command for the pond off")
+		answers({ ok = true, code = 0, stdout = "on\n", stderr = "" })
+		equal(auto_show.run(from, { on = true }).auto_show, true, "the pond on")
+		equal(last_run(), bin .. " strip auto-show on", "the command for the pond on")
+
+		local before = #runs
+		pick = forbidden("rex.ui.pick")
+		equal(failure_of(auto_show, from, {}), "Crabs Pane Auto-Show: pass on=true or on=false", "nobody to ask about the pond")
+		equal(#runs, before, "nothing ran for the pond")
+		answers({ ok = true, code = 0, stdout = "off\n", stderr = "" })
+		pick = function()
+			return nil, "cancelled"
+		end
+		equal(auto_show.run({ origin = "palette" }), "cancelled", "a dismissed pond question")
+		equal(last_run(), bin .. " strip auto-show", "it only asked about the pond")
+		equal(picked.title, "Crabs Pane Auto-Show", "the pond question's title")
+		equal(picked.items[1].detail, nil, "the pond on isn't current")
+		equal(picked.items[2].detail, "current", "the pond off is")
+		pick = function()
+			return "on"
+		end
+		answers({ ok = true, code = 0, stdout = "on\n", stderr = "" })
+		equal(auto_show.run({ origin = "key" }, {}).auto_show, true, "the pond answer's result")
+		equal(last_run(), bin .. " strip auto-show on", "the pond answer")
+	end
 
 	local function float(action, command)
 		answers({ ok = true, code = 0, stdout = "", stderr = "" })
@@ -524,7 +572,8 @@ local ok, err = pcall(function()
 
 	defined, count = setup({ bin = bin, v1_actions = true })
 	equal(#starts, 2, "every config load starts it")
-	equal(count, 28, "the actions with v1_actions")
+	equal(count, 30, "the actions with v1_actions")
+	equal(defined.rex_crab_pond_toggle, nil, "no pond action of 1.x")
 	sidecar(defined.rex_sidecar_toggle, defined.rex_sidecar_auto_show)
 	local leaf = defined.rex_sidecar_leaf_install
 	equal(leaf.args.session_id .. leaf.args.block_id, "string?string?", "the arguments of 1.x")

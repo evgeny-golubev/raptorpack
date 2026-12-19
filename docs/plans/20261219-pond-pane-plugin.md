@@ -268,10 +268,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 6, Task 14
 
-- [ ] settings row for the pond's auto-show (shown with the pond on)
-- [ ] palette actions `raptorpack_pond_toggle` (runs `strip toggle pond`) and `raptorpack_pond_auto_show` (On/Off choice → `strip auto-show`)
-- [ ] write tests (settings snapshot; Lua: toggle, choice, cancel)
-- [ ] run tests - must pass
+- [x] settings row for the pond's auto-show (shown with the pond on)
+- [x] palette actions `raptorpack_pond_toggle` (runs `strip toggle pond`) and `raptorpack_pond_auto_show` (On/Off choice → `strip auto-show`)
+- [x] write tests (settings snapshot; Lua: toggle, choice, cancel)
+- [x] run tests - must pass
 
 ### Task 16: Pond in setup, import and doctor
 

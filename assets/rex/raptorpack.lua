@@ -105,23 +105,21 @@ local function can_ask(ctx)
 	return ctx.origin == "key" or ctx.origin == "palette"
 end
 
-local function define_sidecar(bin, v1_actions)
-	local function toggle(ctx)
-		return run_in_tab({ bin, "sidecar", "toggle" }, ctx)
-	end
-
-	local function auto_show(ctx, args)
+--- The run of an auto-show action for `bin command auto-show`. Without `on` it
+--- asks, when someone is there to answer.
+local function auto_show_run(bin, command, title, on_subtitle, off_subtitle)
+	return function(ctx, args)
 		local on = args and args.on
 		if on == nil then
 			if not can_ask(ctx) then
-				error("Sidecar Auto-Show: pass on=true or on=false", 0)
+				error(title .. ": pass on=true or on=false", 0)
 			end
-			local current = run({ bin, "sidecar", "auto-show" })
+			local current = run({ bin, command, "auto-show" })
 			local answer, reason = rex.ui.pick({
-				title = "Sidecar Auto-Show",
+				title = title,
 				items = {
-					{ id = "on", title = "On", subtitle = "Open a sidecar in every tab with a coding agent", detail = current == "on" and "current" or nil },
-					{ id = "off", title = "Off", subtitle = "Open one only with Toggle Sidecar", detail = current == "off" and "current" or nil },
+					{ id = "on", title = "On", subtitle = on_subtitle, detail = current == "on" and "current" or nil },
+					{ id = "off", title = "Off", subtitle = off_subtitle, detail = current == "off" and "current" or nil },
 				},
 			})
 			if not answer then
@@ -129,8 +127,17 @@ local function define_sidecar(bin, v1_actions)
 			end
 			on = answer == "on"
 		end
-		return { auto_show = run({ bin, "sidecar", "auto-show", on and "on" or "off" }) == "on" }
+		return { auto_show = run({ bin, command, "auto-show", on and "on" or "off" }) == "on" }
 	end
+end
+
+local function define_sidecar(bin, v1_actions)
+	local function toggle(ctx)
+		return run_in_tab({ bin, "sidecar", "toggle" }, ctx)
+	end
+
+	local auto_show = auto_show_run(bin, "sidecar", "Sidecar Auto-Show",
+		"Open a sidecar in every tab with a coding agent", "Open one only with Toggle Sidecar")
 
 	local about = "Turns on or off opening a sidecar in every tab with a coding agent."
 	rex.action({
@@ -159,6 +166,27 @@ local function define_sidecar(bin, v1_actions)
 			run = auto_show,
 		})
 	end
+end
+
+local function define_pond(bin)
+	rex.action({
+		name = "raptorpack_pond_toggle",
+		title = "raptorpack: Toggle Crabs Pane",
+		description = "Opens or closes the tab's crabs pane.",
+		category = "raptorpack",
+		run = function(ctx)
+			return run_in_tab({ bin, "strip", "toggle", "pond" }, ctx)
+		end,
+	})
+	rex.action({
+		name = "raptorpack_pond_auto_show",
+		title = "raptorpack: Crabs Pane Auto-Show",
+		description = "Turns on or off opening the crabs pane in every tab with an agent.",
+		category = "raptorpack",
+		args = { on = "boolean?" },
+		run = auto_show_run(bin, "strip", "Crabs Pane Auto-Show",
+			"Open the crabs pane in every tab with an agent", "Open it only with Toggle Crabs Pane"),
+	})
 end
 
 --- The daemon opens these floats.
@@ -828,6 +856,7 @@ function M.setup(options)
 	end
 	define_doctor(options.bin)
 	define_sidecar(options.bin, options.v1_actions)
+	define_pond(options.bin)
 	define_floats(options.bin, options.v1_actions)
 	define_dashboard(options.bin, options.v1_actions)
 	define_hub(options.bin, options.v1_actions)

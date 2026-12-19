@@ -42,7 +42,7 @@ func (s *settingsTrial) list() ([]Plugin, error) {
 		return nil, err
 	}
 	known := map[string]Plugin{
-		"changes": {Title: "Changes"}, "notes": {Title: "My\x1b[2J\u202e notes"}, "tasks": {Title: "Tasks"},
+		"changes": {Title: "Changes"}, "notes": {Title: "My\x1b[2J\u202e notes"}, "tasks": {Title: "Tasks"}, "pond": {Title: "Crabs"},
 		"old": {Error: "plugin.toml: protocol must be 1,\x1b[31m not 7"},
 	}
 	var list []Plugin
@@ -169,6 +169,48 @@ func TestSettingsDashboard(t *testing.T) {
 	s.press("k")
 	clickID(t, s.pane, dashboardID)
 	s.file("dashboard.open = \"float\" # mine\n")
+	has(t, s.pane, "›   Opens in")
+}
+
+func TestSettingsPond(t *testing.T) {
+	s := newSettings(t, "plugins = [\"pond\"]\n")
+	s.press("j", "j", "j", "j", "j", "j", "j") // past the plugins
+	s.shows(`
+╭ Sidecar ─────────────────────────────────────────────────╮
+│   ✓ Auto-show  opens in every tab with a coding agent    │
+│     Width  of the tab                            ← 30% → │
+╰──────────────────────────────────────────────────────────╯
+
+╭ Plugins ───────────────────── in the order of their tabs ╮
+│   ✓ Crabs                                                │
+│   ○ Changes                                              │
+│   ○ My notes                                             │
+│   ○ old                                                  │
+│     plugin.toml: protocol must be 1, not 7               │
+│   ○ Tasks                                                │
+╰──────────────────────────────────────────────────────────╯
+
+╭ Crabs ───────────────────────────────────────────────────╮
+│ › ✓ Auto-show  opens in every tab with an agent          │
+╰──────────────────────────────────────────────────────────╯
+
+╭ Dashboard ───────────────────────────────────────────────╮
+│     Opens in  without --tab or --float           a float │
+╰──────────────────────────────────────────────────────────╯
+
+
+Space change · ←/→ width · J/K move a plugin · Esc close`)
+	s.press("space")
+	s.file("plugins = [\"pond\"]\n\n[pond]\nauto_show = false\n")
+	has(t, s.pane, "› ○ Auto-show  opens in every tab with an agent")
+	has(t, s.pane, "✓ Auto-show  opens in every tab with a coding agent")
+	clickID(t, s.pane, pondAutoShowID)
+	s.file("plugins = [\"pond\"]\n\n[pond]\nauto_show = true\n")
+
+	// Turned off while its setting is selected, the one in its place is selected.
+	s.write("plugins = [\"changes\"]\n[pond]\nauto_show = false\n")
+	s.look()
+	hasnt(t, s.pane, "with an agent")
 	has(t, s.pane, "›   Opens in")
 }
 
