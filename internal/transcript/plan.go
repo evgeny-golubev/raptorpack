@@ -5,6 +5,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -23,7 +24,7 @@ var (
 	planCheckbox  = regexp.MustCompile(`^[\s\v]*[-*][\s\v]+\[([ xX])\]`)
 	planAgentTask = regexp.MustCompile(`^[\s\v]*[Tt]ask[\s\v]+([A-Za-z0-9]+)(?:[:\s\v]|$)`)
 	planDepends   = regexp.MustCompile(`^[\s\v]*\*\*Depends on:\*\*(.*)`)
-	planDependsOn = regexp.MustCompile(`Task[\s\v]+([A-Za-z0-9]+)`)
+	planDependsOn = regexp.MustCompile(`Task[\s\v]+([A-Za-z0-9]+)(?:[\s\v]*[-–][\s\v]*(?:Task[\s\v]+)?([0-9]+))?`)
 )
 
 // PlanView is what the PLAN box shows.
@@ -195,7 +196,7 @@ func parsePlan(text string) *PlanView {
 		if m := planDepends.FindStringSubmatch(line); m != nil {
 			deps := []string{}
 			for _, dep := range planDependsOn.FindAllStringSubmatch(m[1], -1) {
-				deps = append(deps, dep[1])
+				deps = append(deps, taskRange(dep[1], dep[2])...)
 			}
 			needs[len(view.Tasks)-1] = deps
 		}
@@ -211,6 +212,21 @@ func parsePlan(text string) *PlanView {
 	closeTask()
 	markReady(view.Tasks, needs)
 	return view
+}
+
+// taskRange is the tasks from first to last, as in "Task 1–16", or first alone
+// when last is empty or the two aren't a range of numbers.
+func taskRange(first, last string) []string {
+	from, err1 := strconv.Atoi(first)
+	to, err2 := strconv.Atoi(last)
+	if err1 != nil || err2 != nil || to < from || to-from > 1000 {
+		return []string{first}
+	}
+	var ids []string
+	for n := from; n <= to; n++ {
+		ids = append(ids, strconv.Itoa(n))
+	}
+	return ids
 }
 
 // markReady marks the waiting tasks whose dependencies are all done as ready.

@@ -113,6 +113,10 @@ func TestParsePlanDepends(t *testing.T) {
 		"### Task 3: C\n**Depends on:** Task 1, Task 2\n- [ ] a\n\n### Task 4: D\n**Depends on:** none\n- [ ] a\n\n### Task 5: E\n- [ ] a\n")
 	equal(t, "ready with all its dependencies done; a task without the line waits", planText(v),
 		"|||1 A done|2 B ready|3 C waiting|4 D ready|5 E waiting")
+	v = parsePlan("### Task 1: A\n- [x] a\n\n### Task 2: B\n- [x] a\n\n### Task 3: C\n- [ ] a\n\n" +
+		"### Task 4: D\n**Depends on:** Task 1–3\n- [ ] a\n\n### Task 5: E\n**Depends on:** Task 1-2, Task 3b\n- [ ] a\n\n" +
+		"### Task 3b: F\n- [x] a\n\n### Task 6: G\n**Depends on:** Task 1 - Task 2\n- [ ] a\n")
+	equal(t, "ranges of tasks", planText(v), "|||1 A done|2 B done|3 C waiting|4 D waiting|5 E ready|3b F done|6 G ready")
 }
 
 func TestStartPlan(t *testing.T) {
