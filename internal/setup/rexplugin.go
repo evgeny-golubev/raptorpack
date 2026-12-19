@@ -50,7 +50,7 @@ func rexPlugin(env Env) Item {
 
 	it.changes = rexPluginChanges(env, usesV1)
 	if usesV1 {
-		switched, _ := switchOff(theirs)
+		switched, _ := familySwitch.switchOff(theirs)
 		if stillV1, _ := luaScan(switched); !stillV1 {
 			it.afterSwitch = rexPluginChanges(env, false)
 		}

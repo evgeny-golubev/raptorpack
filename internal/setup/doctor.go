@@ -139,7 +139,7 @@ func (r *Report) checkItem(env Env, it Item) (report ItemReport, installed bool)
 	state, reason := it.State()
 	if state == Edited && it.isNormalRexPlugin(env.Paths) {
 		state, reason = Absent, ""
-	} else if state == Absent && it.recorded() {
+	} else if state == Absent && it.recorded() && it.plugin == "" {
 		problem("it was installed, but nothing of it is there", it.repair())
 	}
 	report = ItemReport{ID: it.ID, Title: it.Title, State: state, Reason: reason}

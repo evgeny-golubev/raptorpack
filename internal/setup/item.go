@@ -43,8 +43,8 @@ type Item struct {
 	// when they differ.
 	afterSwitch []change
 
-	// An item with a plugin has no changes and is never recorded. It is off
-	// until the user chooses it, and uninstall leaves the setting.
+	// An item with a plugin is off until the user chooses it, and uninstall
+	// leaves the setting. Only the pond's has changes too, see pluginitem.go.
 	plugin   string
 	settings string // the file that the plugin is turned on in
 
@@ -99,6 +99,10 @@ func (it Item) State() (State, string) {
 	if it.claude != nil {
 		return it.claudeState()
 	}
+	return it.filesState()
+}
+
+func (it Item) filesState() (State, string) {
 	if len(it.changes) == 0 && it.unavailable != nil {
 		return Unavailable, it.unavailable()
 	}
@@ -153,7 +157,9 @@ func (it Item) Plan() (Plan, error) {
 		return nil, errors.New(reason)
 	}
 	if it.plugin != "" {
-		return nil, it.settingsWritable()
+		if err := it.settingsWritable(); err != nil || !it.withFiles() {
+			return nil, err
+		}
 	}
 	if it.claude != nil {
 		return nil, nil
@@ -176,7 +182,7 @@ func (it Item) Plan() (Plan, error) {
 // Apply does what p shows, or returns ErrChanged when a file isn't as it was
 // then. After an error, what was done is recorded, so it can be taken out.
 func (it Item) Apply(p Plan) error {
-	if it.plugin != "" {
+	if it.plugin != "" && !it.withFiles() {
 		return it.pluginTurnOn()
 	}
 	if it.claude != nil {
@@ -202,7 +208,10 @@ func (it Item) Apply(p Plan) error {
 	// Setup doesn't show the links that an earlier uninstall left, so it leaves
 	// them. One that can't be put back is none of this item's business.
 	_, tidied := r.tidy(len(it.changes) == 0)
-	return errors.Join(err, tidied)
+	if err = errors.Join(err, tidied); err == nil && it.plugin != "" {
+		err = it.pluginTurnOn() // only once the 1.x line is off
+	}
+	return err
 }
 
 // run returns the steps that weren't done when one fails.
@@ -277,16 +286,18 @@ func (it Item) recorded() bool {
 
 // installed tells whether something recorded is still there, or may be.
 func (it Item) installed() bool {
-	s, _ := it.asRemoval().State()
 	if it.plugin != "" {
-		return s == Current // settings that can't be read turn nothing on
+		on, _ := it.pluginOn() // settings that can't be read turn nothing on
+		return on
 	}
+	s, _ := it.asRemoval().State()
 	return s != Absent
 }
 
-// asRemoval returns the item with a plan that takes it out.
+// asRemoval returns the item with a plan that takes it out. A plugin's setting
+// stays, so only what is recorded of it goes.
 func (it Item) asRemoval() Item {
-	it.changes, it.unavailable = nil, nil
+	it.changes, it.unavailable, it.plugin = nil, nil, ""
 	if it.claude != nil {
 		c := *it.claude
 		c.removing = true
@@ -412,7 +423,7 @@ func judgeContent(f File, was, want ours) (State, string, error) {
 		return state, reason, nil
 	}
 	if len(was.Off)+len(want.Off) > 0 {
-		state, reason := judgeOff(f, was, want)
+		state, reason := familyOf(slices.Concat(was.Off, want.Off)).judgeOff(f, was, want)
 		return state, reason, nil
 	}
 	prefix := cmp.Or(want.Prefix, was.Prefix)
@@ -504,7 +515,7 @@ func (s *step) takeOut(rec fileRecord, was ours) (err error) {
 	}
 	switch {
 	case len(was.Off) > 0:
-		s.after, s.diff = switchOn(f.Data, was.Off)
+		s.after, s.diff = familyOf(was.Off).switchOn(f.Data, was.Off)
 	case was.Prefix != "":
 		s.diff = blockDiff("- ", f.Data, was.Prefix, was.Blocks)
 		s.after, err = RemoveBlock(f.Data, was.Prefix)
@@ -525,13 +536,14 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 		return nil
 	}
 	if len(want.Off) > 0 {
-		s.after, s.diff = switchOff(f.Data)
+		fam := familyOf(want.Off)
+		s.after, s.diff = fam.switchOff(f.Data)
 		// The file may have changed since the items were made. Empty Off would
 		// make it a change that takes the item out.
-		off := offLines(s.after)
+		off := fam.offLines(s.after)
 		if was := rec.Items[id].Off; len(was) > 0 {
 			// A marked line that the user edited, or wrote, stays at uninstall.
-			before := offLines(f.Data)
+			before := fam.offLines(f.Data)
 			off = slices.DeleteFunc(off, func(line string) bool {
 				return slices.Contains(before, line) && !slices.Contains(was, line)
 			})

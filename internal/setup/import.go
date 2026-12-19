@@ -62,6 +62,10 @@ func v1Sidecar(home string) string {
 	return filepath.Join(home, ".config", "rex", "extensions", "rex-sidecar")
 }
 
+func v1Pond(home string) string {
+	return filepath.Join(home, ".config", "rex", "extensions", "rex-crab-pond")
+}
+
 func v1Flow(home string) string { return filepath.Join(home, ".config", "rex", "state", "rex-flow") }
 
 const (
@@ -186,6 +190,7 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	if settings != nil {
 		v1.findSettings(p, settings, apple)
 	}
+	v1.findPond(p, v1.readJSON(filepath.Join(v1Pond(p.Home), "settings.json")))
 	// The one Tasks tab of earlier versions could use Reminders, and 1.x moves its
 	// state to Reminders' file when that has none.
 	if apple {
@@ -203,7 +208,7 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 // loadsV1Sidecar tells whether init.lua loads rex-sidecar, or did before the switch.
 func loadsV1Sidecar(p paths.Paths) bool {
 	data, _ := os.ReadFile(p.RexInit())
-	return scanV1(data).sidecar
+	return familySwitch.scan(data).sidecar
 }
 
 func isFolder(path string) bool {
@@ -334,6 +339,23 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 				copy: func(*importRun) error { return setLeafNever(p.UI()) },
 			})
 		}
+	}
+}
+
+// findPond copies the pond's auto-show when it's off, since on is the default
+// of both.
+func (v1 *v1Data) findPond(p paths.Paths, settings map[string]json.RawMessage) {
+	if on, ok := v1Field[bool](settings, "auto_show"); !ok || on {
+		return
+	}
+	switch set, err := settingsSet(p.Settings()); {
+	case err != nil:
+		v1.skip("the crab pond's auto-show, since %v", err)
+	case !set["pond.auto_show"]:
+		v1.parts = append(v1.parts, importPart{
+			what: "the crab pond's auto-show off, to " + p.Settings(),
+			copy: func(*importRun) error { return config.SetIfUnset(p.Settings(), "pond.auto_show", false) },
+		})
 	}
 }
 

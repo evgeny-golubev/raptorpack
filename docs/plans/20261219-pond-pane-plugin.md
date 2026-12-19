@@ -287,10 +287,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 6, Task 14
 
-- [ ] item `plugin-pond`, off by default; on → also comments out the rex-crab-pond `require` line through recorded changes and stops the 1.x crab watcher; uninstall restores the line; a second run is clean
-- [ ] `setup --import` takes `auto_show` from the 1.x `rex-crab-pond/settings.json` into `[pond]`; `doctor` lists the pond
-- [ ] write tests in a temp home (install, uninstall byte for byte, second run, import, doctor, watcher stop via the existing fake)
-- [ ] run tests - must pass
+- [x] item `plugin-pond`, off by default; on → also comments out the rex-crab-pond `require` line through recorded changes and stops the 1.x crab watcher; uninstall restores the line; a second run is clean
+- [x] `setup --import` takes `auto_show` from the 1.x `rex-crab-pond/settings.json` into `[pond]`; `doctor` lists the pond
+- [x] write tests in a temp home (install, uninstall byte for byte, second run, import, doctor, watcher stop via the existing fake)
+- [x] run tests - must pass
 
 ### Task 17: Verify acceptance criteria
 

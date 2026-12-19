@@ -728,3 +728,66 @@ func TestImportThenSync(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func (h v1Home) wantPondAutoShow(want bool) {
+	h.t.Helper()
+	if c, err := config.Load(h.Settings()); err != nil || c.Pond.AutoShow != want {
+		h.t.Errorf("config.toml has the pond's auto-show %v, %v; want %v", c.Pond.AutoShow, err, want)
+	}
+}
+
+func TestImportPond(t *testing.T) {
+	const part = "the crab pond's auto-show off, to "
+	pondSettings := func(h v1Home) string { return filepath.Join(v1Pond(h.Home), "settings.json") }
+
+	h := newV1Home(t)
+	h.put(pondSettings(h), `{"auto_show": false}`)
+	before := h.v1Snapshot()
+	out, err := h.run("", SetupOptions{DryRun: true, Import: true}, false)
+	runWant(t, out, err, "  - "+part+h.Settings()+"\n")
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Copied from 1.x:\n  - "+part)
+	editWant(t, h.Settings(), "[pond]\nauto_show = false\n", 0o644)
+	h.wantPondAutoShow(false)
+	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
+	runWant(t, out, err, "Nothing of rex-extensions 1.x is left to copy.\n")
+	if got := h.v1Snapshot(); got != before {
+		t.Errorf("1.x changed:\n%s", got)
+	}
+
+	for name, c := range map[string]struct{ pond, settings string }{
+		"on":          {`{"auto_show": true}`, ""},
+		"no key":      {`{}`, ""},
+		"null":        {`{"auto_show": null}`, ""},
+		"already set": {`{"auto_show": false}`, "[pond]\nauto_show = true\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newV1Home(t)
+			h.put(pondSettings(h), c.pond)
+			if c.settings != "" {
+				h.put(h.Settings(), c.settings)
+			}
+			out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+			runWant(t, out, err, "Nothing of rex-extensions 1.x is left to copy.\n")
+			h.wantPondAutoShow(true)
+		})
+	}
+
+	t.Run("no file", func(t *testing.T) {
+		h := newV1Home(t)
+		h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": false}`)
+		out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+		runWant(t, out, err, "Copied from 1.x:\n  - auto-show off")
+		if strings.Contains(out, "crab pond") {
+			t.Errorf("offered the pond:\n%s", out)
+		}
+		h.wantPondAutoShow(true)
+	})
+	t.Run("broken settings", func(t *testing.T) {
+		h := newV1Home(t)
+		h.put(pondSettings(h), `{"auto_show": false}`)
+		h.put(h.Settings(), "broken")
+		out, err := h.run("", SetupOptions{DryRun: true, Import: true}, false)
+		runWant(t, out, err, "Left out:\n  - the crab pond's auto-show, since "+h.Settings()+": ")
+	})
+}

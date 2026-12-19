@@ -570,13 +570,19 @@ func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 
 func (d dialog) show(it Item, p Plan) {
 	d.say("\n== %s\n", it.Title)
+	turnsOn := false
 	if it.plugin != "" {
-		verb := "Change"
-		if _, err := os.Lstat(it.settings); errors.Is(err, fs.ErrNotExist) {
-			verb = "Create"
+		if on, _ := it.pluginOn(); !on {
+			verb := "Change"
+			if _, err := os.Lstat(it.settings); errors.Is(err, fs.ErrNotExist) {
+				verb = "Create"
+			}
+			d.say("%s %s\n+ plugins: %q\n", verb, it.settings, it.plugin)
+			turnsOn = true
 		}
-		d.say("%s %s\n+ plugins: %q\n", verb, it.settings, it.plugin)
-		return
+		if !it.withFiles() {
+			return
+		}
 	}
 	if it.claude != nil {
 		d.say("%s\n", strings.Join(it.claudeShow(), "\n"))
@@ -616,7 +622,7 @@ func (d dialog) show(it Item, p Plan) {
 			d.say("The file as it is now is kept as %s\n", path+backupSuffix)
 		}
 	}
-	if !changed {
+	if !changed && !turnsOn {
 		d.say("Only raptorpack's own list changes: %s\n", it.record.path)
 	}
 }

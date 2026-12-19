@@ -2,6 +2,7 @@ package setup
 
 import (
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -143,10 +144,11 @@ func TestSwitchLeavesOtherForms(t *testing.T) {
 
 func TestSwitchNothingToDo(t *testing.T) {
 	for name, init := range map[string]string{
-		"no init.lua":         "",
-		"only commented":      "-- require(\"extensions.rex-flow\")\n--[[\nrequire(\"extensions.rex-hub\")\n]]\n",
-		"resume and the pond": "require(\"extensions.rex-resume\")\nrequire(\"extensions.rex-crab-pond\")\n",
-		"our block's bin":     "-- raptorpack:begin\nrequire(\"raptorpack\").setup{ bin = \"/Users/me/rex-flow/raptorpack\" }\n-- raptorpack:end\n",
+		"no init.lua":           "",
+		"only commented":        "-- require(\"extensions.rex-flow\")\n--[[\nrequire(\"extensions.rex-hub\")\n]]\n",
+		"resume and the pond":   "require(\"extensions.rex-resume\")\nrequire(\"extensions.rex-crab-pond\")\n",
+		"the pond switched off": "-- raptorpack:off require(\"extensions.rex-crab-pond\")\n",
+		"our block's bin":       "-- raptorpack:begin\nrequire(\"raptorpack\").setup{ bin = \"/Users/me/rex-flow/raptorpack\" }\n-- raptorpack:end\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newItemHome(t)
@@ -437,9 +439,80 @@ func TestScanV1(t *testing.T) {
 		"x = 1 -- =\nrequire(\"extensions.rex-flow\")\n--[[ ( ]] keys()\n":                                            {bare: []int{1}},
 		"f(\"a\")\r\nrequire(\"extensions.rex-flow\");\r\nend":                                                        {bare: []int{1}},
 	} {
-		got := scanV1([]byte(code))
+		got := familySwitch.scan([]byte(code))
 		if !slices.Equal(got.bare, want.bare) || !slices.Equal(got.others, want.others) || got.marked != want.marked {
 			t.Errorf("%q: %+v, want %+v", code, got, want)
 		}
+	}
+}
+
+// The switch and the pond comment out lines of the same init.lua, and neither
+// claims the other's.
+func TestSwitchBesidePond(t *testing.T) {
+	const (
+		sidecar = "require(\"extensions.rex-sidecar\")\n"
+		off     = "-- raptorpack:off "
+		theirs  = sidecar + "keys()\n" + pondLine
+	)
+	all := []string{"switch-from-1x", "rex-plugin", "plugin-pond"}
+	for name, first := range map[string][]string{"together": all, "pond first": onlyPond, "switch first": switchAndRex} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			editPut(t, h.init, theirs, 0o644)
+			before := h.snapshot()
+			if _, err := h.setup("", SetupOptions{Yes: true, Only: first}); err != nil {
+				t.Fatal(err)
+			}
+			out, err := h.setup("", SetupOptions{Yes: true, Only: all})
+			runWant(t, out, err)
+			editWant(t, h.init, off+sidecar+"keys()\n"+off+pondLine+rexBlock, 0o644)
+			h.switchState(Current, "")
+			h.hookState("plugin-pond", hookBinary, Current, "")
+			out, err = h.setup("", SetupOptions{Yes: true, Only: all})
+			runWant(t, out, err, "Nothing to change.")
+
+			out, err = h.uninstall("", UninstallOptions{Yes: true})
+			runWant(t, out, err, "Removed: Pond plugin, Rex plugin, Switch from 1.x.")
+			h.wantSnapshot(before)
+		})
+	}
+
+	t.Run("one goes", func(t *testing.T) {
+		h := newItemHome(t)
+		editPut(t, h.init, theirs, 0o644)
+		if _, err := h.setup("", SetupOptions{Yes: true, Only: all}); err != nil {
+			t.Fatal(err)
+		}
+		h.hookRemove("plugin-pond")
+		editWant(t, h.init, off+sidecar+"keys()\n"+pondLine+rexBlock, 0o644)
+		h.switchState(Current, "")
+		it, _ := h.switchItem()
+		h.takeOut(it)
+		editWant(t, h.init, theirs+rexBlock, 0o644)
+	})
+}
+
+// The pond's command stops only its watcher, and the sh loop around it, as ps
+// shows them.
+func TestStopV1Pond(t *testing.T) {
+	pattern, ok := strings.CutPrefix(stopV1Pond, "pkill -f '")
+	pattern, ok2 := strings.CutSuffix(pattern, "'")
+	if !ok || !ok2 || strings.Contains(pattern, "'") {
+		t.Fatalf("stopV1Pond isn't pkill -f '<pattern>': %s", stopV1Pond)
+	}
+	re := regexp.MustCompile(pattern)
+	const rex = "/Users/me/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+	for extension, stopped := range map[string]bool{"rex-crab-pond": true, "rex-sidecar": false, "rex-flow": false, "rex-resume": false} {
+		process := rex + " --autostart=false do --all /Users/me/.config/rex/extensions/" + extension + "/watcher.lua"
+		loop := `/bin/sh -c mkdir -p ~/.config/rex/state; for i in 1 2 3 4 5 6 7 8 9 10; do "$@" && break; sleep 1; done 2>>~/.config/rex/state/` +
+			extension + ".log sh " + process
+		for _, command := range []string{process, loop} {
+			if re.MatchString(command) != stopped {
+				t.Errorf("stopped %v, want %v: %s", !stopped, stopped, command)
+			}
+		}
+	}
+	if daemon := "/opt/homebrew/bin/raptorpack daemon"; re.MatchString(daemon) {
+		t.Errorf("stopped: %s", daemon)
 	}
 }

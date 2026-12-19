@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -247,6 +248,51 @@ func TestDoctorOpenCode2Fixed(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.problems(h.doctor())
+}
+
+// Doctor lists the pond, and sees the 1.x line that loads again.
+func TestDoctorPond(t *testing.T) {
+	h := newItemHome(t)
+	doctorRex(t)
+	editPut(t, h.init, pondLine, 0o644)
+	r := h.doctor()
+	h.problems(r)
+	if it := r.item("plugin-pond"); it.Title != "Pond plugin" || it.State != Absent {
+		t.Errorf("off: %+v", it)
+	}
+
+	if _, err := h.setup("", SetupOptions{Yes: true, Only: onlyPond}); err != nil {
+		t.Fatal(err)
+	}
+	r = h.doctor()
+	h.problems(r)
+	if it := r.item("plugin-pond"); it.State != Current {
+		t.Errorf("on: %+v", it)
+	}
+
+	h.edit(h.init, pondOff, pondLine)
+	r = h.doctor()
+	h.problems(r, [2]string{"Pond plugin: outdated, " + h.init + " still loads 1.x", "Run `raptorpack setup --only plugin-pond`. " + pondNote})
+	if it := r.item("plugin-pond"); it.State != Outdated {
+		t.Errorf("1.x again: %+v", it)
+	}
+
+	// The user turns it off: the 1.x line stays off until uninstall.
+	h.edit(h.init, pondLine, pondOff)
+	if _, err := config.SetPlugin(h.Settings(), "pond", false); err != nil {
+		t.Fatal(err)
+	}
+	r = h.doctor()
+	h.problems(r)
+	if it := r.item("plugin-pond"); it.State != Absent || it.Reason != "" {
+		t.Errorf("off: %+v", it)
+	}
+	out, err := h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Pond plugin.")
+	if strings.Contains(out, "stays on") {
+		t.Error(out)
+	}
+	editWant(t, h.init, pondLine, 0o644)
 }
 
 func TestDoctorSettings(t *testing.T) {
