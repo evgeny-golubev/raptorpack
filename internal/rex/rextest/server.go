@@ -48,6 +48,7 @@ type refused struct{ method, id string }
 type pane struct {
 	process       rex.Process
 	status        []rex.StatusRecord
+	ports         []rex.Port
 	title, screen string
 }
 
@@ -675,6 +676,8 @@ func (s *Server) terminal(v *rex.View, p request) (any, *rex.Error) {
 		return rex.ProgramStatus{Records: append([]rex.StatusRecord{}, pane.status...)}, nil
 	case "title":
 		return object{"title": pane.title}, nil
+	case "ports":
+		return object{"status": "ok", "ports": append([]rex.Port{}, pane.ports...)}, nil
 	case "format":
 		return object{"content": pane.screen}, nil
 	case "input":
@@ -864,6 +867,16 @@ func (s *Server) SetStatus(pane string, records ...rex.StatusRecord) {
 			s.paneEvent(session, pane, "program_status_changed", object{"id": r.ID, "record": r, "reason": "report"})
 		}
 	}
+}
+
+// SetPorts replaces the ports that a pane's programs listen on.
+func (s *Server) SetPorts(pane string, ports ...rex.Port) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at := s.mustFind(pane)
+	s.panes[pane].ports = slices.Clone(ports)
+	s.paneEvent(at.view.SessionID, pane, "ports_changed", object{"status": "ok", "ports": append([]rex.Port{}, ports...)})
 }
 
 func (s *Server) SetTitle(pane, title string) {

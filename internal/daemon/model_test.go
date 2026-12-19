@@ -349,11 +349,16 @@ func TestLauncherBecomesTheAgent(t *testing.T) {
 					fake.argv0 = "/x/cursor-agent"
 				}
 			})
-			want, found := became, agent.Cursor
-			if became == 0 {
-				want, found = agentLooks, ""
+			// The start of the first shell, of the second one if a look comes before
+			// the agent, and of the agent.
+			want, found, wantLookups := became, agent.Cursor, 3
+			switch became {
+			case 0:
+				want, found, wantLookups = agentLooks, "", 2
+			case 1:
+				wantLookups = 2
 			}
-			if n != want || p.agent.Kind != found || (lookups > 0) != (became > 0) {
+			if n != want || p.agent.Kind != found || lookups != wantLookups {
 				t.Errorf("%d looks, %d lookups with ps, agent %+v", n, lookups, p.agent)
 			}
 		})
@@ -573,13 +578,16 @@ func TestHubPane(t *testing.T) {
 	s := rextest.New(t)
 	_, pane := s.AddTab(s.AddSession("work"), "tab")
 	s.SetProcess(pane, program(6, "bash", "/src"))
-	var running atomic.Bool
+	var running, hub atomic.Bool
 	var listings atomic.Int64
 	m, _ := followed(t, s, func(m *model) {
 		m.second = 10 * time.Millisecond
 		m.processes = func(_ context.Context, pid int) (map[int]agent.Process, error) {
 			if pid != 0 {
-				t.Errorf("looked up process %d", pid)
+				if hub.Load() {
+					t.Errorf("looked up process %d in a Hub pane", pid)
+				}
+				return map[int]agent.Process{pid: {Started: 60}}, nil // the shell's start
 			}
 			listings.Add(1)
 			if !running.Load() {
@@ -592,6 +600,8 @@ func TestHubPane(t *testing.T) {
 	if n := listings.Load(); n != 0 {
 		t.Errorf("%d listings without a Hub pane", n)
 	}
+	eventually(t, "the shell's start", func() bool { return m.tab(pane).panes[0].started == 60 })
+	hub.Store(true)
 	s.LabelPane(pane, "Hub: Codex")
 	eventually(t, "several looks", func() bool { return listings.Load() >= 4 })
 	running.Store(true)
@@ -743,4 +753,149 @@ func TestTitleAloneWakesNobody(t *testing.T) {
 	s.SetStatus(pane, rex.StatusRecord{State: "working"})
 	result(t, "a wake for the state", woken)
 	eventually(t, "an event for the state", func() bool { return changes.Load() == before+1 })
+}
+
+func exitCode(n int) *int { return &n }
+
+// panesAre waits until the tab of pane has exactly these.
+func panesAre(t *testing.T, m *model, pane, what string, want ...paneInfo) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		got := m.tab(pane).panes
+		if reflect.DeepEqual(got, want) {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%s:\ngot  %+v\nwant %+v", what, got, want)
+		}
+	}
+}
+
+func portReads(s *rextest.Server, pane string) int {
+	n := 0
+	for _, c := range s.Calls("ports") {
+		if c.BlockID == pane {
+			n++
+		}
+	}
+	return n
+}
+
+func TestModelPaneInfo(t *testing.T) {
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "tab")
+	shell := *program(0, "-zsh", "/").Foreground
+	m, _ := followed(t, s, func(m *model) { m.second = 10 * time.Millisecond }, nil)
+	woken := make(chan struct{}, 1)
+	defer m.watch(woken)()
+
+	shell.PID = m.tab(pane).panes[0].pid
+	info := paneInfo{block: pane, label: "shell", program: "-zsh", pid: shell.PID, started: int64(shell.PID) * 10, cwd: "/"}
+	panesAre(t, m, pane, "a shell", info)
+	if n := portReads(s, pane); n != 1 {
+		t.Errorf("%d reads of the ports of a new pane", n)
+	}
+
+	select {
+	case <-woken:
+	default:
+	}
+	s.SetProcess(pane, program(9, "node", "/src"))
+	panesAre(t, m, pane, "a server", paneInfo{block: pane, label: "shell", program: "node", pid: 9, started: 90, cwd: "/src"})
+	result(t, "a wake for the new program", woken)
+	if n := portReads(s, pane); n != 2 {
+		t.Errorf("%d reads of the ports after one new program", n)
+	}
+	s.SetPorts(pane, rex.Port{Port: 9, Protocol: "quic"}, rex.Port{Port: 5173, Address: "::1", Protocol: "tcp"})
+	panesAre(t, m, pane, "listens", paneInfo{block: pane, label: "shell", program: "node", pid: 9, started: 90, cwd: "/src", port: 5173})
+	s.SetStatus(pane, rex.StatusRecord{State: "working"})
+	s.SetTitle(pane, "node")
+	eventually(t, "the status read", func() bool { return len(s.Calls("title")) > 1 })
+	if n := portReads(s, pane); n != 3 {
+		t.Errorf("%d reads of the ports, want one more for ports_changed only", n)
+	}
+
+	s.SetPorts(pane)
+	failed := rex.Process{Foreground: &shell, LastExit: 2}
+	s.SetProcess(pane, failed)
+	info.exit = exitCode(2)
+	panesAre(t, m, pane, "the command failed", info)
+
+	s.SetProcess(pane, program(10, "make", "/"))
+	s.SetProcess(pane, rex.Process{Foreground: &shell, LastExit: map[string]any{"code": 0}})
+	info.exit = exitCode(0)
+	panesAre(t, m, pane, "the next one worked", info)
+}
+
+// A new program is shown before ps tells its start, which waits for a look.
+func TestStartedWaitsForALook(t *testing.T) {
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "tab")
+	s.SetProcess(pane, program(9, "node", "/src"))
+	var lookups atomic.Int64
+	m, _ := followed(t, s, func(m *model) {
+		m.second = time.Hour
+		m.processes = func(context.Context, int) (map[int]agent.Process, error) {
+			lookups.Add(1)
+			return nil, errors.New("not before a look")
+		}
+	}, nil)
+	panesAre(t, m, pane, "a new pane", paneInfo{block: pane, label: "shell", program: "node", pid: 9, cwd: "/src"})
+	s.SetProcess(pane, program(10, "make", "/"))
+	panesAre(t, m, pane, "a new program", paneInfo{block: pane, label: "shell", program: "make", pid: 10, cwd: "/"})
+	if n := lookups.Load(); n != 0 {
+		t.Errorf("%d lookups with ps before a look", n)
+	}
+}
+
+func TestModelPaneOfAnAgent(t *testing.T) {
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "tab")
+	s.SetProcess(pane, program(7, "claude", "/src"))
+	m, _ := followed(t, s, func(m *model) { m.second = 10 * time.Millisecond }, nil)
+	woken := make(chan struct{}, 1)
+	defer m.watch(woken)()
+	panesAre(t, m, pane, "the agent's pane", paneInfo{block: pane, label: "shell"})
+	reads := portReads(s, pane)
+
+	tool := program(8, "rg", "/src")
+	tool.Ancestors = []rex.Proc{*program(7, "claude", "/src").Foreground}
+	s.SetProcess(pane, tool)
+	s.SetTitle(pane, "rg")
+	eventually(t, "the tool", func() bool { return m.tab(pane).agents[0].Title == "rg" })
+	if len(woken) != 0 || portReads(s, pane) != reads {
+		t.Errorf("an agent's tool woke the watchers (%d) or had its ports read (%d)", len(woken), portReads(s, pane)-reads)
+	}
+
+	s.SetProcess(pane, program(1, "-zsh", "/src"))
+	panesAre(t, m, pane, "the agent ended", paneInfo{block: pane, label: "shell", program: "-zsh", pid: 1, started: 10, cwd: "/src"})
+	if n := portReads(s, pane) - reads; n != 1 {
+		t.Errorf("%d reads of the ports after the agent ended", n)
+	}
+}
+
+// A failed read of the ports keeps the last ones, also over a reconnect, and
+// they're read again later.
+func TestModelPortsReadFails(t *testing.T) {
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "tab")
+	s.SetProcess(pane, program(9, "node", "/src"))
+	s.SetPorts(pane, rex.Port{Port: 3000, Protocol: "tcp"})
+	m, _ := followed(t, s, func(m *model) { m.second = 20 * time.Millisecond }, nil)
+	listens := func(port int) paneInfo {
+		return paneInfo{block: pane, label: "shell", program: "node", pid: 9, started: 90, cwd: "/src", port: port}
+	}
+	panesAre(t, m, pane, "at the start", listens(3000))
+
+	s.Refuse("ports", pane, rex.CodeBadRequest)
+	s.SetPorts(pane, rex.Port{Port: 4000, Protocol: "tcp"})
+	eventually(t, "the refused read", func() bool { return portReads(s, pane) >= 2 })
+	s.DropConnections()
+	eventually(t, "the reconnect", func() bool {
+		return len(s.Calls("session.bootstrap")) == 2 && m.status().Rex.Connected
+	})
+	panesAre(t, m, pane, "after failed reads", listens(3000))
+
+	s.Refuse("ports", pane, "")
+	panesAre(t, m, pane, "read again", listens(4000))
 }

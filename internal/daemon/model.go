@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -18,13 +19,14 @@ import (
 
 var (
 	// terminalMethods together tell all that is shown of a pane.
-	terminalMethods = []string{"process", "program_status", "title"}
+	terminalMethods = []string{"process", "program_status", "title", "ports"}
 	// methodOf gives the one that an event is about.
 	methodOf = map[string]string{
 		"process_changed":        "process",
 		"program_status_changed": "program_status",
 		"program_status_removed": "program_status",
 		"title_changed":          "title",
+		"ports_changed":          "ports",
 	}
 )
 
@@ -78,6 +80,8 @@ type pane struct {
 	title   string
 	agent   agent.Identity
 	folder  string
+	started int64 // of the foreground program, unless the pane has an agent or is a Hub's
+	port    int   // the first TCP port its programs listen on, or 0
 
 	unknown map[string]error // what couldn't be found out
 	lookAt  time.Time        // when to read it again, or zero
@@ -93,6 +97,19 @@ type tab struct {
 	active    bool             // the one that its session shows
 	focused   string           // a block ID
 	agents    []wire.AgentPane // the tiled ones first; never change the list
+	panes     []paneInfo       // in layout order; never change the list
+}
+
+// paneInfo is what a tab's plugins see of one of its panes. Of one with an agent
+// it's only the block and label: its agent's tools would wake the watchers.
+type paneInfo struct {
+	block, label string
+	program      string // the foreground's argv0, else its name
+	pid          int
+	started      int64
+	cwd          string
+	exit         *int // of the shell's last command, nil when unknown
+	port         int
 }
 
 func newModel(version string, log *slog.Logger, changed func()) *model {
@@ -154,7 +171,7 @@ func (m *model) setTabs(tabs map[string]tab) {
 	defer m.mu.Unlock()
 	same := maps.EqualFunc(tabs, m.tabs, func(a, b tab) bool {
 		return a.id == b.id && a.label == b.label && a.active == b.active && a.focused == b.focused &&
-			slices.EqualFunc(a.agents, b.agents, sameButTitle)
+			slices.EqualFunc(a.agents, b.agents, sameButTitle) && reflect.DeepEqual(a.panes, b.panes)
 	})
 	m.tabs = tabs
 	if same {
@@ -313,7 +330,7 @@ func (m *model) readSession(ctx context.Context, id string, missed bool) (*sessi
 			fresh := &pane{hub: hub, seq: map[string]uint64{}, unknown: map[string]error{}, looks: agentLooks}
 			if p != nil {
 				fresh.process, fresh.agent, fresh.folder = p.process, p.agent, p.folder
-				fresh.records, fresh.title = p.records, p.title
+				fresh.records, fresh.title, fresh.port = p.records, p.title, p.port
 			}
 			p = fresh
 			if err := m.readPane(ctx, at, p, terminalMethods...); err != nil {
@@ -340,12 +357,15 @@ func blocks(v rex.View) []rex.Block {
 }
 
 // readPane leaves what Rex can't tell as it was, and notes it as unknown, since
-// that may be so for this pane only.
+// that may be so for this pane only. A new program without an agent has its
+// ports read too.
 func (m *model) readPane(ctx context.Context, at place, p *pane, methods ...string) error {
+	newProgram := false
 	for _, method := range methods {
 		var answer struct {
 			rex.Process
 			rex.ProgramStatus
+			rex.Ports
 			Title string `json:"title"`
 		}
 		limited, cancel := context.WithTimeout(ctx, m.limit)
@@ -368,13 +388,21 @@ func (m *model) readPane(ctx context.Context, at place, p *pane, methods ...stri
 		}
 		switch method {
 		case "process":
+			if newProgram = pid(answer.Process) != pid(p.process); newProgram {
+				p.port = 0
+			}
 			m.setProcess(ctx, at, p, answer.Process)
 			p.checked = true
 		case "program_status":
 			p.records = answer.Records
 		case "title":
 			p.title = answer.Title
+		case "ports":
+			p.port = answer.Listening()
 		}
+	}
+	if newProgram && p.agent.Kind == "" && !slices.Contains(methods, "ports") {
+		return m.readPane(ctx, at, p, "ports")
 	}
 	m.lookLater(p)
 	return nil
@@ -440,6 +468,7 @@ func (m *model) look(ctx context.Context) error {
 			if err := m.readPane(ctx, place{id, block}, p, methods...); err != nil {
 				return err
 			}
+			m.fillStarted(ctx, p)
 		}
 	}
 	return nil
@@ -508,9 +537,25 @@ func (m *model) setProcess(ctx context.Context, at place, p *pane, process rex.P
 		}
 	}
 	p.agent, p.folder = id, folder
+	if !sameProgram {
+		p.started = 0
+	}
 	if ctx.Err() == nil {
 		m.note(at, p, "agent", err)
 		m.note(at, p, "folder", folderErr)
+	}
+}
+
+// fillStarted looks up the start of a pane's foreground program. Only looks do
+// it: a ps at each program change would hold up the picture, and most commands
+// end before the next look.
+func (m *model) fillStarted(ctx context.Context, p *pane) {
+	fg := pid(p.process)
+	if p.started != 0 || fg == 0 || !p.checked || p.agent.Kind != "" || p.hub {
+		return
+	}
+	if running, err := m.processes(ctx, fg); err == nil {
+		p.started = running[fg].Started
 	}
 }
 
@@ -593,12 +638,12 @@ func (m *model) show() {
 	for _, id := range slices.Sorted(maps.Keys(m.sessions)) {
 		s := m.sessions[id]
 		for _, w := range s.view.Windows {
-			var panes []string
+			var panes []paneInfo
 			var tiled, floats []wire.AgentPane
 			for _, l := range w.Layers {
 				for _, b := range l.Blocks {
-					panes = append(panes, b.BlockID)
 					p := s.panes[b.BlockID]
+					panes = append(panes, infoOf(b, p))
 					if p == nil || p.agent.Kind == "" {
 						continue
 					}
@@ -617,11 +662,11 @@ func (m *model) show() {
 					}
 				}
 			}
-			for _, block := range panes {
-				tabs[block] = tab{
+			for _, info := range panes {
+				tabs[info.block] = tab{
 					id: w.WindowID, label: w.Label, focused: w.FocusedBlockID,
 					active: s.view.ActiveWindowID == "" || s.view.ActiveWindowID == w.WindowID,
-					agents: slices.Concat(tiled, floats),
+					agents: slices.Concat(tiled, floats), panes: panes,
 				}
 			}
 		}
@@ -637,4 +682,19 @@ func (m *model) show() {
 	if m.showed != nil {
 		m.showed()
 	}
+}
+
+func infoOf(b rex.Block, p *pane) paneInfo {
+	info := paneInfo{block: b.BlockID, label: b.Label}
+	if p == nil || p.agent.Kind != "" {
+		return info
+	}
+	info.started, info.port = p.started, p.port
+	if code, known := p.process.ExitCode(); known {
+		info.exit = &code
+	}
+	if fg := p.process.Foreground; fg != nil {
+		info.program, info.pid, info.cwd = cmp.Or(fg.Argv0, fg.Name), fg.PID, fg.Cwd
+	}
+	return info
 }

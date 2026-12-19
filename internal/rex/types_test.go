@@ -53,6 +53,7 @@ func TestDecodeEvent(t *testing.T) {
 	check(terminal("program_status_changed", `{"id":"","record":{"state":"working"},"reason":"report"}`))
 	check(terminal("program_status_removed", `{"ids":["build"],"reason":"clear"}`))
 	check(terminal("pwd_changed", `{"pwd":"file://host/tmp"}`))
+	check(terminal("ports_changed", `{"status":"ok","ports":[{"port":5173,"address":"::1","protocol":"tcp"}]}`))
 
 	bare := sessionEvent(`{"type":"creator_changed"}`)
 	check(bare, Event{Seq: 7, Type: "creator_changed", SessionID: "session:1"})
@@ -122,6 +123,8 @@ func TestDecodeAnswers(t *testing.T) {
 		ProgramStatus{Records: []StatusRecord{
 			{State: "working"}, {ID: "tool", State: "blocked", Kind: "auth", Msg: "Password?"},
 		}})
+	decode(t, `{"status":"ok","ports":[{"port":5173,"address":"::1","protocol":"tcp"}]}`,
+		Ports{Ports: []Port{{Port: 5173, Address: "::1", Protocol: "tcp"}}})
 	decode(t, `{"code":"conflict","message":"not attached","status":null}`, Error{Code: CodeConflict, Message: "not attached"})
 }
 
@@ -201,6 +204,55 @@ func TestPaneState(t *testing.T) {
 	} {
 		if got := PaneState(c.records); got != c.want {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}
+
+// The shapes are the ones the 1.x crab pond reads.
+func TestExitCode(t *testing.T) {
+	for _, c := range []struct {
+		process string
+		code    int
+		known   bool
+	}{
+		{`{"last_exit":2}`, 2, true},
+		{`{"last_exit":0}`, 0, true},
+		{`{"last_exit":{"code":1}}`, 1, true},
+		{`{"last_exit":{"status":127}}`, 127, true},
+		{`{"last_exit":{"exit_code":3}}`, 3, true},
+		{`{"last_exit":{"code":4,"status":5}}`, 4, true},
+		{`{"last_exit":null}`, 0, false},
+		{`{}`, 0, false},
+		{`{"last_exit":{"signal":"TERM"}}`, 0, false},
+		{`{"last_exit":"2"}`, 0, false},
+	} {
+		var p Process
+		if err := json.Unmarshal([]byte(c.process), &p); err != nil {
+			t.Fatal(err)
+		}
+		if code, known := p.ExitCode(); code != c.code || known != c.known {
+			t.Errorf("%s: %d, %v", c.process, code, known)
+		}
+	}
+	if code, known := (Process{LastExit: 6}).ExitCode(); code != 6 || !known {
+		t.Errorf("set in Go: %d, %v", code, known)
+	}
+}
+
+func TestListening(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		ports []Port
+		want  int
+	}{
+		{"the first TCP port", []Port{{Port: 5173, Protocol: "tcp"}, {Port: 5174, Protocol: "tcp"}}, 5173},
+		{"no protocol is TCP", []Port{{Port: 8080}}, 8080},
+		{"unknown protocol skipped", []Port{{Port: 9, Protocol: "quic"}, {Port: 3000, Protocol: "tcp"}}, 3000},
+		{"no port", []Port{{Protocol: "tcp"}}, 0},
+		{"no ports", nil, 0},
+	} {
+		if got := (Ports{Ports: c.ports}).Listening(); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}
 }

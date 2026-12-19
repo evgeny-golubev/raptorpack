@@ -118,6 +118,27 @@ type Process struct {
 	Foreground *Proc  `json:"foreground,omitempty"`
 	Ancestors  []Proc `json:"ancestors,omitempty"` // from Foreground's parent up to Child
 	Child      *Proc  `json:"child,omitempty"`
+	// LastExit is how the shell's last command ended. Rex's docs don't show its
+	// shape, so it's read as the 1.x crab pond reads it: see ExitCode.
+	LastExit any `json:"last_exit,omitempty"`
+}
+
+// ExitCode is that of the shell's last command: last_exit as a number, or an
+// object with it under code, status or exit_code.
+func (p Process) ExitCode() (int, bool) {
+	switch e := p.LastExit.(type) {
+	case int: // set in Go rather than decoded
+		return e, true
+	case float64:
+		return int(e), true
+	case map[string]any:
+		for _, key := range []string{"code", "status", "exit_code"} {
+			if n, ok := e[key].(float64); ok {
+				return int(n), true
+			}
+		}
+	}
+	return 0, false
 }
 
 type Proc struct {
@@ -140,6 +161,27 @@ type StatusRecord struct {
 	State string `json:"state"`
 	Kind  string `json:"kind,omitempty"`
 	Msg   string `json:"msg,omitempty"`
+}
+
+// Ports is the answer to a terminal's ports method.
+type Ports struct {
+	Ports []Port `json:"ports"`
+}
+
+type Port struct {
+	Port     int    `json:"port"`
+	Address  string `json:"address,omitempty"`
+	Protocol string `json:"protocol,omitempty"`
+}
+
+// Listening is the first TCP port, or 0.
+func (p Ports) Listening() int {
+	for _, port := range p.Ports {
+		if (port.Protocol == "" || port.Protocol == "tcp") && port.Port != 0 {
+			return port.Port
+		}
+	}
+	return 0
 }
 
 const (

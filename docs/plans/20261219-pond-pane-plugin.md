@@ -89,10 +89,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** none
 
-- [ ] the shell's last exit code from `program_status`/process, the terminal `ports` method and the `terminal.ports_changed` event in `internal/rex`, with `rextest` support
-- [ ] the model keeps each pane's exit code, listening port (asked once per program change and on `ports_changed`) and process start/cwd
-- [ ] write tests
-- [ ] run tests - must pass
+- [x] the shell's last exit code from `program_status`/process, the terminal `ports` method and the `terminal.ports_changed` event in `internal/rex`, with `rextest` support
+- [x] the model keeps each pane's exit code, listening port (asked once per program change and on `ports_changed`) and process start/cwd
+- [x] write tests
+- [x] run tests - must pass
 
 ### Task 4: tab and focus messages in the host
 
