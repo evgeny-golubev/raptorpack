@@ -211,6 +211,14 @@ func loadsV1Sidecar(p paths.Paths) bool {
 	return familySwitch.scan(data).sidecar
 }
 
+// LoadsV1Pond tells whether init.lua names the 1.x crab pond outside comments,
+// as setup reads it.
+func LoadsV1Pond(p paths.Paths) bool {
+	data, _ := os.ReadFile(p.RexInit())
+	found := familyPond.scan(data)
+	return len(found.bare)+len(found.others) > 0
+}
+
 func isFolder(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()

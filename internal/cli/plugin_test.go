@@ -326,6 +326,7 @@ func TestPluginEnablePond(t *testing.T) {
 		"require \"extensions.rex-crab-pond\"\n":                                         hint,
 		"-- raptorpack:off require(\"extensions.rex-crab-pond\")\n":                      "pond is on.\n",
 		"require(\"extensions.rex-crab-ponds\")\n":                                       "pond is on.\n",
+		"--[[\nrequire(\"extensions.rex-crab-pond\")\n]]\n":                              "pond is on.\n",
 	} {
 		pluginWrite(t, s.RexInit(), init, 0o644)
 		if out := pluginRun(t, 0, "pond is on.", "", "enable", "pond"); out != want {
