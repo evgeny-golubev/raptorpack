@@ -49,6 +49,11 @@ Run `rex config reload` after updating, for the new palette actions.
   `raptorpack_pond_auto_show`. During the beta, `main` is still 1.x, so a
   `git pull` there brings no stub.
 
+### rex-flow plugin 1.0.1
+
+- `exec` names each task worker `Task N: <title>`, so the sidecar's PLAN box
+  marks the tasks that run.
+
 ## v2.0.0-beta.1 — 2026-12-18
 
 A beta of 2.0: install it with `brew install evgeny-golubev/tap/raptorpack`.

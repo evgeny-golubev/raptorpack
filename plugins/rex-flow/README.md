@@ -30,7 +30,7 @@ claude plugin install rex-flow@rex-extensions
 Restart Claude Code or run `/reload-plugins`, then ask Claude
 "brainstorm <your idea>".
 
-Version 1.0.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
+Version 1.0.1. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
 agent. review-pr and release need [`gh`](https://cli.github.com), signed in.
 Hub reviews, councils and the rex-hub and rex-chat skills need Rex with
 raptorpack.
