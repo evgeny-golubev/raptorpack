@@ -1,10 +1,12 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -84,6 +86,19 @@ func (d *stripTrial) refused(q wire.StripToggle, code, message string) {
 	if _, failed := d.toggle(testContext(d.side.t), q); failed == nil || failed.Code != code || !strings.Contains(failed.Message, message) {
 		d.side.t.Errorf("toggle %+v: %v, want %s with %q", q, failed, code, message)
 	}
+}
+
+// sharesSettled waits until no pane's share is still being set. An update
+// starts those goroutines before it returns, so this covers all it decided on.
+func sharesSettled(t *testing.T) {
+	t.Helper()
+	eventually(t, "the shares set", func() bool {
+		for buf := make([]byte, 1<<16); ; buf = make([]byte, 2*len(buf)) {
+			if n := runtime.Stack(buf, true); n < len(buf) {
+				return !bytes.Contains(buf[:n], []byte(").settleShare("))
+			}
+		}
+	})
 }
 
 // stripDrag sets a share as the user, or Rex.app evening out a tab, does.
@@ -363,11 +378,14 @@ func TestStripSizedAgain(t *testing.T) {
 	stripDrag(t, s, session, a, strip, 0.5) // as Rex.app evening out the tab
 	c := s.AddSplit(a)
 	d.look(a)
-	eventually(t, "the share after a new pane", func() bool { return resized(3) })
+	sharesSettled(t)
+	if !resized(3) {
+		t.Errorf("after a new pane: %v after %d resizes", share(), len(s.Calls("session.resize_pane")))
+	}
 
 	stripDrag(t, s, session, a, strip, 0.7)
 	d.look(a)
-	time.Sleep(50 * time.Millisecond)
+	sharesSettled(t)
 	if n := len(s.Calls("session.resize_pane")); share() != 0.7 || n != 4 {
 		t.Errorf("a dragged strip got %v after %d resizes", share(), n)
 	}

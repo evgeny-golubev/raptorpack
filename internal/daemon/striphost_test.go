@@ -309,6 +309,34 @@ func TestStripHostCrash(t *testing.T) {
 	pane.until("started again", func() bool { return pane.rows.Error == "" && !pane.rows.Stopped })
 }
 
+func TestStripHostTooMuchToShow(t *testing.T) {
+	d := startStripHosts(t)
+	strip := d.withStrip()
+	pane := d.attach(strip, 80, 4)
+	pid := pane.pid()
+	pane.send(plugin.Key{Key: "h"})
+	pane.until("the error", func() bool { return pane.rows.Error == "this plugin has too much to show" })
+	if pane.rows.Stopped || pane.shownPID() != pid {
+		t.Errorf("stopped %v, rows of %d instead of the last ones", pane.rows.Stopped, pane.shownPID())
+	}
+	pane.send(plugin.Key{Key: "j"})
+	pane.until("rows again", func() bool { return pane.rows.Error == "" && len(pane.lines("key")) > 0 })
+}
+
+func TestStripHostPluginNotFound(t *testing.T) {
+	d := startStripHosts(t)
+	d.hosts.find = func(string) (plugin.Plugin, error) { return plugin.Plugin{}, errors.New("no plugin crabs") }
+	strip := d.withStrip()
+	pane := d.attach(strip, 80, 4)
+	pane.until("the error", func() bool { return pane.rows.Error == "no plugin crabs" })
+	if pane.rows.Stopped || pane.rows.Render != nil || d.host(strip).host != nil {
+		t.Errorf("rows %+v, a host %v", pane.rows, d.host(strip).host != nil)
+	}
+	if !pane.send(plugin.Key{Key: "k"}) || !pane.send(plugin.Resize{Cols: 81, Rows: 2}) {
+		t.Error("the pane can't send without a plugin")
+	}
+}
+
 func TestStripPaneAttachAndReconnect(t *testing.T) {
 	d := startStripHosts(t)
 	strip := d.withStrip()
@@ -378,6 +406,7 @@ func TestStripKeepsThreeRows(t *testing.T) {
 	d.update(testContext(t))
 	pane.send(plugin.Resize{Cols: 80, Rows: 2}) // as when the user dragged it smaller
 	d.update(testContext(t))
+	sharesSettled(t)
 	if n := len(d.s.Calls("session.resize_pane")); n != 2 {
 		t.Errorf("%d resizes", n)
 	}
