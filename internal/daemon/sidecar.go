@@ -157,7 +157,7 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 func onlySidecars(panes map[string]uiPane) map[string]uiPane {
 	found := map[string]uiPane{}
 	for block, p := range panes {
-		if strings.HasPrefix(p.Label, sidecarLabel) {
+		if p.Plugin == "" && strings.HasPrefix(p.Label, sidecarLabel) {
 			found[block] = p
 		}
 	}
@@ -361,6 +361,7 @@ func (s *sidecars) restoredShell(ctx context.Context, l sidecarLayout, block str
 // connection tells whose it is, as 1.x and other daemons use the same label.
 func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[string]uiPane) (waiting map[string]bool) {
 	waiting = map[string]bool{}
+	recorded := s.ui.panes(s.instance) // with the strips: a plugin's title can look like a sidecar's label
 	for id, lost := range s.lost {
 		tab, found := l.tabs[id]
 		if !found && l.sessions[lost.pane.session] {
@@ -370,7 +371,8 @@ func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[strin
 		waiting[id] = time.Now().Before(lost.until)
 		for _, layer := range tab.window.Layers {
 			for _, b := range layer.Blocks {
-				if _, known := ours[b.BlockID]; known || b.Label != lost.pane.label {
+				_, known := ours[b.BlockID]
+				if _, listed := recorded[b.BlockID]; known || listed || b.Label != lost.pane.label {
 					continue
 				}
 				if s.connected(b.BlockID) {

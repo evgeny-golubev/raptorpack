@@ -208,3 +208,15 @@ func TestLeafAnswerThatCantBeSaved(t *testing.T) {
 		t.Errorf("the answer doesn't count: %v", failed)
 	}
 }
+
+func TestOnlySidecarsLeavesOutStrips(t *testing.T) {
+	sidecar := uiPane{Session: "session:1", Tab: "tab:1", Label: "Sidecar: one"}
+	got := onlySidecars(map[string]uiPane{
+		"block:1": sidecar,
+		"block:2": {Session: "session:1", Tab: "tab:1", Label: "Sidecar: two", Plugin: "two"},
+		"block:3": {Session: "session:1", Tab: "tab:1", Label: "Crabs", Plugin: "pond"},
+	})
+	if !maps.Equal(got, map[string]uiPane{"block:1": sidecar}) {
+		t.Errorf("sidecars %+v", got)
+	}
+}
