@@ -305,6 +305,13 @@ func TestPondItemTurnedOnElsewhereUninstall(t *testing.T) {
 		t.Errorf("%s: %v", h.Settings(), err)
 	}
 	editWant(t, h.init, pondLine, 0o644)
+
+	// A line that another install switched off stays, and so do the settings.
+	h, _ = newRunHome(t)
+	editPut(t, h.init, pondOff, 0o644)
+	_, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "still installed: Pond plugin.")
+	editWant(t, h.init, pondOff, 0o644)
 }
 
 func TestPondItemLineActiveAgain(t *testing.T) {

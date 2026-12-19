@@ -284,13 +284,10 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 			recorded = append(recorded, it.asRemoval())
 			continue
 		}
-		// An unrecorded plugin left nothing of ours: its setting stays on purpose,
-		// and a 1.x line it reports was never touched.
-		if it.byHand || it.plugin != "" {
-			continue
-		}
 		it.unavailable = nil
-		if state, _ := it.State(); state != Outdated && state != Edited {
+		state, _ := it.State()
+		// An outdated plugin only still loads 1.x, which setup never touched.
+		if it.byHand || state != Outdated && state != Edited || state == Outdated && it.plugin != "" {
 			continue
 		}
 		d.say("\n%s: a part of it is there, but %s doesn't list it. If a raptorpack with another RAPTORPACK_HOME installed it, "+
