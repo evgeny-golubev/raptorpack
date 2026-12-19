@@ -130,6 +130,7 @@ func newFollower(m *model, t *talk, from *sources, plugins *plugins, block strin
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
 	f.plugins = plugins.open(block, send, f.woken)
+	f.plugins.info = newTabInfo(m, from, f.woken)
 	return f
 }
 
@@ -214,7 +215,7 @@ func (f *follower) step(ctx context.Context) time.Time {
 		f.send(wire.EventSessionHidden, data)
 	}
 	if f.hidden {
-		f.plugins.follow(ctx, false, nil)
+		f.plugins.follow(ctx, false, nil, nil)
 		return time.Time{}
 	}
 	if !now.Before(f.pollAt) {
@@ -241,7 +242,14 @@ func (f *follower) step(ctx context.Context) time.Time {
 			next = earlier(next, f.shownAt.Add(firstLook))
 		}
 	}
-	f.plugins.follow(ctx, true, known)
+	var data *plugin.Tab
+	if f.plugins.needsTab() {
+		tab, due := f.plugins.info.of(ctx, f.block)
+		if data = &tab; !due.IsZero() {
+			next = earlier(next, due)
+		}
+	}
+	f.plugins.follow(ctx, true, known, data)
 	return next
 }
 
@@ -494,7 +502,7 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 
 // helperPane tells the panes that never count as an agent's, whatever runs there.
 func helperPane(label string) bool {
-	return label == "Crabs" || label == dashboardLabel || slices.ContainsFunc(
+	return label == "Crabs" || label == dashboardLabel || label == settingsLabel || slices.ContainsFunc(
 		[]string{sidecarLabel, diffLabel, viewLabel}, func(prefix string) bool { return strings.HasPrefix(label, prefix) })
 }
 

@@ -119,10 +119,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 3, Task 4
 
-- [ ] build a tab's `Tab` from the model and agent sessions, safe across goroutines and without an open sidecar (agents with name, model, effort, state, started, pid, transcript, cwd, running subagents; panes with program, pid, started, cwd, exit, port); leave out strips, sidecars, Dashboard, helper panes
-- [ ] sidecar-tab plugins with the need get `tab`; their `focus` focuses a pane in their tab
-- [ ] write tests with a fake model and `rextest`
-- [ ] run tests - must pass
+- [x] build a tab's `Tab` from the model and agent sessions, safe across goroutines and without an open sidecar (agents with name, model, effort, state, started, pid, transcript, cwd, running subagents; panes with program, pid, started, cwd, exit, port); leave out strips, sidecars, Dashboard, helper panes
+- [x] sidecar-tab plugins with the need get `tab`; their `focus` focuses a pane in their tab
+- [x] write tests with a fake model and `rextest`
+- [x] run tests - must pass
 
 ### Task 6: Pond config and strip commands
 

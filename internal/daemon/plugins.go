@@ -245,6 +245,7 @@ type pluginTabs struct {
 	send     func(event string, data json.RawMessage)
 	follower chan struct{}
 	woken    chan struct{} // there is something to send
+	info     *tabInfo      // of the sidecar's tab; nil without a follower
 
 	mu      sync.Mutex
 	tabs    []*pluginTab
@@ -252,6 +253,7 @@ type pluginTabs struct {
 	shown   string         // a name, or empty for Session
 	active  bool           // the sidecar's tab in Rex isn't behind another one
 	context plugin.Context // the last one for the plugins
+	tabData *plugin.Tab    // the last one for the plugins, nil before the first
 	toOpen  []pluginOpen
 
 	opening sync.Mutex // held while a float opens, without mu
@@ -267,11 +269,12 @@ type pluginOpen struct {
 
 type pluginTab struct {
 	wire.PluginTab
-	host    *plugin.Host       // nil before the tab is shown
-	end     context.CancelFunc // nil until the host runs
-	size    plugin.Resize
-	visible bool
-	pending map[string]any // the data of events to send, by their name
+	host     *plugin.Host       // nil before the tab is shown
+	end      context.CancelFunc // nil until the host runs
+	needsTab bool               // its plugin has the need "tab"
+	size     plugin.Resize
+	visible  bool
+	pending  map[string]any // the data of events to send, by their name
 }
 
 func (t *pluginTabs) enable(names []string) {
@@ -349,6 +352,9 @@ func (t *pluginTabs) newHost(tab *pluginTab, p plugin.Plugin) *plugin.Host {
 		func(m plugin.Message) { t.received(tab, m) },
 		func(text string, final bool) { t.crashed(tab, text, final) })
 	host.Send(t.context)
+	if tab.needsTab = slices.Contains(p.Needs, "tab"); tab.needsTab && t.tabData != nil {
+		host.Send(*t.tabData)
+	}
 	return host
 }
 
@@ -397,9 +403,17 @@ func (t *pluginTabs) used() bool {
 	return slices.ContainsFunc(t.tabs, func(tab *pluginTab) bool { return tab.host != nil })
 }
 
+// needsTab tells whether a running plugin needs the tab's data.
+func (t *pluginTabs) needsTab() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.ContainsFunc(t.tabs, func(tab *pluginTab) bool { return tab.host != nil && tab.needsTab })
+}
+
 // follow takes what the follower knows: whether the sidecar can be seen, and the
-// context, or nil while that isn't known. A plugin starts here, until ctx ends.
-func (t *pluginTabs) follow(ctx context.Context, active bool, c *plugin.Context) {
+// context and the tab's data, each nil while that isn't known. A plugin starts
+// here, until ctx ends.
+func (t *pluginTabs) follow(ctx context.Context, active bool, c *plugin.Context, data *plugin.Tab) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if c != nil && !reflect.DeepEqual(*c, t.context) {
@@ -407,6 +421,14 @@ func (t *pluginTabs) follow(ctx context.Context, active bool, c *plugin.Context)
 		for _, tab := range t.tabs {
 			if tab.host != nil {
 				tab.host.Send(*c)
+			}
+		}
+	}
+	if data != nil && (t.tabData == nil || !reflect.DeepEqual(*data, *t.tabData)) {
+		t.tabData = data
+		for _, tab := range t.tabs {
+			if tab.host != nil && tab.needsTab {
+				tab.host.Send(*data)
 			}
 		}
 	}
@@ -451,6 +473,14 @@ func (t *pluginTabs) received(tab *pluginTab, m plugin.Message) {
 		t.later(tab, wire.EventPluginNotice, wire.PluginNotice{Plugin: tab.Name, Text: m.Text})
 	case plugin.Open:
 		t.open(tab, m)
+	case plugin.Focus:
+		if t.info != nil {
+			t.shared.running.Go(func() {
+				if err := t.info.focus(t.block, m.Block); err != nil {
+					t.log.Warn("pane not focused", "plugin", tab.Name, "pane", m.Block, "err", err)
+				}
+			})
+		}
 	}
 }
 
