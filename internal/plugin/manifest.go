@@ -33,7 +33,8 @@ type Manifest struct {
 	Protocol int      `toml:"protocol"`
 	Title    string   `toml:"title"`
 	Command  []string `toml:"command"` // as written, see Plugin.Argv
-	Needs    []string `toml:"needs"`   // "agent", "repo" and "actions"
+	Place    string   `toml:"place"`   // "tab" (the default) or "pane"
+	Needs    []string `toml:"needs"`   // "agent", "repo", "actions" and "tab"
 	Actions  []Action `toml:"actions"`
 }
 
@@ -52,7 +53,7 @@ func BuiltIn(binary string) []Plugin {
 	builtIn := func(name, title string, needs []string, actions []Action) Plugin {
 		return Plugin{Manifest: Manifest{
 			Name: name, Protocol: protocolVersion, Title: title,
-			Command: []string{binary, "plugin-run", name}, Needs: needs, Actions: actions,
+			Command: []string{binary, "plugin-run", name}, Place: "tab", Needs: needs, Actions: actions,
 		}}
 	}
 	taskActions := func(addArgs ...string) []Action {
@@ -174,7 +175,7 @@ func (p Plugin) findInFolder(name string) (string, error) {
 }
 
 func parse(data string) (Manifest, error) {
-	var m Manifest
+	m := Manifest{Place: "tab"}
 	md, err := toml.Decode(data, &m)
 	if err != nil {
 		return Manifest{}, err
@@ -214,9 +215,12 @@ func (m Manifest) check() error {
 	if len(m.Command) == 0 || m.Command[0] == "" {
 		return errors.New("command must start with a program")
 	}
+	if m.Place != "tab" && m.Place != "pane" {
+		return fmt.Errorf("place must be tab or pane, not %q", m.Place)
+	}
 	for _, need := range m.Needs {
-		if !slices.Contains([]string{"agent", "repo", "actions"}, need) {
-			return fmt.Errorf("needs may only have agent, repo and actions, not %q", need)
+		if !slices.Contains([]string{"agent", "repo", "actions", "tab"}, need) {
+			return fmt.Errorf("needs may only have agent, repo, actions and tab, not %q", need)
 		}
 	}
 	return m.checkActions()

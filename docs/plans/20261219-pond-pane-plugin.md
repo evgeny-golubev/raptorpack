@@ -74,9 +74,9 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** none
 
-- [ ] `place` (`tab` default, `pane`; error on others); `"tab"` allowed in `needs` (no `pond` built-in entry yet: Task 14 adds it)
-- [ ] write tests
-- [ ] run tests - must pass
+- [x] `place` (`tab` default, `pane`; error on others); `"tab"` allowed in `needs` (no `pond` built-in entry yet: Task 14 adds it)
+- [x] write tests
+- [x] run tests - must pass
 
 ### Task 3: Rex exit codes and ports
 

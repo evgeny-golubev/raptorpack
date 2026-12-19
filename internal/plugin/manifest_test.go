@@ -55,13 +55,24 @@ func TestLoad(t *testing.T) {
 	}
 	want := Plugin{Folder: folder, Manifest: Manifest{
 		Name: "notes", Version: "1.0.0", Protocol: 1, Title: "Notes",
-		Command: []string{"./notes", "--fast"}, Needs: []string{"agent", "repo"},
+		Command: []string{"./notes", "--fast"}, Place: "tab", Needs: []string{"agent", "repo"},
 	}}
 	if !reflect.DeepEqual(p, want) {
 		t.Errorf("got %+v, want %+v", p, want)
 	}
 	if argv, err := p.Argv(); err != nil || !slices.Equal(argv, []string{folder + "/notes", "--fast"}) {
 		t.Errorf("starts as %q, %v", argv, err)
+	}
+}
+
+func TestPlaceAndTabNeed(t *testing.T) {
+	testenv.Isolate(t)
+	for _, place := range []string{"tab", "pane"} {
+		manifest := strings.Replace(good, `needs = ["agent", "repo"]`, "place = \""+place+"\"\nneeds = [\"tab\"]", 1)
+		p, err := Load(folderWith(t, manifest))
+		if err != nil || p.Place != place || !slices.Equal(p.Needs, []string{"tab"}) {
+			t.Errorf("%s: %+v, %v", place, p, err)
+		}
 	}
 }
 
@@ -137,6 +148,9 @@ func TestWrongFields(t *testing.T) {
 		{"empty command", `["./notes", "--fast"]`, `[]`, []string{"command must start with a program"}},
 		{"empty program", `"./notes"`, `""`, []string{"command must start with a program"}},
 		{"unknown need", `"repo"`, `"network"`, []string{"needs", `"network"`}},
+		{"unknown place", `needs`, "place = \"window\"\nneeds", []string{"place must be tab or pane", `"window"`}},
+		{"empty place", `needs`, "place = \"\"\nneeds", []string{"place must be tab or pane", `""`}},
+		{"place as a number", `needs`, "place = 1\nneeds", []string{"line 6", `"place"`}},
 		{"actions not listed", `"repo"`, `"actions"`, []string{"there is no [[actions]]"}},
 		{"actions not in needs", `needs = ["agent", "repo"]`, action, []string{`needs must have "actions"`}},
 		{"action without a name", `needs = ["agent", "repo"]`, "needs = [\"actions\"]\n[[actions]]", []string{"names of actions", `""`}},
@@ -282,6 +296,9 @@ func TestBuiltIn(t *testing.T) {
 		}
 	}
 	for _, p := range plugins {
+		if p.Place != "tab" {
+			t.Errorf("%s has the place %q", p.Name, p.Place)
+		}
 		want := map[string][]Action{"changes": nil, "tasks": taskActions("parent"), "reminders": taskActions()}[p.Name]
 		if !reflect.DeepEqual(p.Actions, want) {
 			t.Errorf("%s has the actions %+v, want %+v", p.Name, p.Actions, want)
