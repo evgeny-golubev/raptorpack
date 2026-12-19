@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -87,7 +88,8 @@ func TestTabInfoFromRex(t *testing.T) {
 			t.Fatalf("got  %+v\nwant %+v", got, want)
 		}
 	}
-	if data, err := json.Marshal(plugin.Tab{Agents: []plugin.TabAgent{}, Panes: []plugin.TabPane{}}); err != nil || string(data) != `{"agents":[],"panes":[]}` {
+	empty, _ := info.of(ctx, "nowhere")
+	if data, err := plugin.Encode(empty); err != nil || !strings.Contains(string(data), `"agents":[],"panes":[]`) {
 		t.Errorf("an empty tab is %s", data)
 	}
 }

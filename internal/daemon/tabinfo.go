@@ -66,7 +66,7 @@ func (i *tabInfo) of(ctx context.Context, own string) (plugin.Tab, time.Time) {
 	t := i.model.tab(own)
 	strips := i.strips()
 	left := func(block, label string) bool { return block == own || strips[block] || helperPane(label) }
-	data := plugin.Tab{Agents: []plugin.TabAgent{}, Panes: []plugin.TabPane{}}
+	var data plugin.Tab // Encode sends empty lists for nil ones
 	now := time.Now()
 	var next time.Time
 	i.mu.Lock()
@@ -126,9 +126,6 @@ func (a *tabAgent) info(focused string) plugin.TabAgent {
 		if info.State == rex.PaneUnknown && s.State != agent.Unknown {
 			info.State = string(s.State) // the same words
 		}
-	}
-	if info.Subagents == nil {
-		info.Subagents = []plugin.TabSubagent{}
 	}
 	return info
 }

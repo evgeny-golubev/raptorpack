@@ -234,7 +234,7 @@ func TestExitCode(t *testing.T) {
 			t.Errorf("%s: %d, %v", c.process, code, known)
 		}
 	}
-	if code, known := (Process{LastExit: 6}).ExitCode(); code != 6 || !known {
+	if code, known := (Process{LastExit: 6.0}).ExitCode(); code != 6 || !known {
 		t.Errorf("set in Go: %d, %v", code, known)
 	}
 }

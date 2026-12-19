@@ -127,8 +127,6 @@ type Process struct {
 // object with it under code, status or exit_code.
 func (p Process) ExitCode() (int, bool) {
 	switch e := p.LastExit.(type) {
-	case int: // set in Go rather than decoded
-		return e, true
 	case float64:
 		return int(e), true
 	case map[string]any:
