@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -198,9 +199,9 @@ func TestPlanBox(t *testing.T) {
 	hasnt(t, text, "0/0")
 	hasnt(t, text, "+")
 	accent := ui.ThemeOf(agent.Claude).Accent
-	equal(t, "done", rows[2][1], ui.Text("✓", ui.Style{Colour: ui.Mint}))
-	equal(t, "its title", rows[2][3], ui.Text("1 Read", ui.Style{Dim: true}))
-	equal(t, "running", rows[3][1], ui.Text("●", ui.Style{Colour: accent}))
+	equal(t, "running", rows[2][1], ui.Text("●", ui.Style{Colour: accent}))
+	equal(t, "done", rows[3][1], ui.Text("✓", ui.Style{Colour: ui.Mint}))
+	equal(t, "its title", rows[3][3], ui.Text("1 Read", ui.Style{Dim: true}))
 	equal(t, "waiting", rows[4][1], ui.Text("○", ui.Style{Colour: ui.Grey}))
 
 	plan.State, plan.Done, plan.Total = "done", 4, 4
@@ -216,4 +217,20 @@ func TestPlanShown(t *testing.T) {
 	equal(t, "the first", shown[0].ID, "5")
 	shown, done, waiting = planShown(tasks[:8])
 	equal(t, "8 tasks", fmt.Sprint(len(shown), done, waiting), "8 0 0")
+	equal(t, "running first, then plan order", shown[0].ID+" "+shown[1].ID, "5 1")
+
+	states := map[string]string{"1": "done", "2": "done", "4": "done", "6": "done", "10": "done",
+		"3": "running", "11": "running", "13": "running", "14": "ready"}
+	tasks = nil
+	for i := 1; i <= 14; i++ {
+		id := fmt.Sprint(i)
+		tasks = append(tasks, transcript.PlanTask{ID: id, Title: "part", State: cmp.Or(states[id], "waiting")})
+	}
+	shown, done, waiting = planShown(tasks)
+	var ids []string
+	for _, task := range shown {
+		ids = append(ids, task.ID)
+	}
+	equal(t, "running, ready, then waiting", strings.Join(ids, " "), "3 11 13 14 5 7 8")
+	equal(t, "left out", fmt.Sprint(done, waiting), "5 2")
 }

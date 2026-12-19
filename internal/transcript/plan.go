@@ -4,6 +4,7 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -20,7 +21,9 @@ var (
 	planHeading   = regexp.MustCompile(`^###?[\s\v]`)
 	planTask      = regexp.MustCompile(`^###[\s\v]+Task[\s\v]+([A-Za-z0-9]+):[\s\v]*(.*?)[\s\v]*$`)
 	planCheckbox  = regexp.MustCompile(`^[\s\v]*[-*][\s\v]+\[([ xX])\]`)
-	planAgentTask = regexp.MustCompile(`[Tt]ask[\s\v]+([A-Za-z0-9]+)`)
+	planAgentTask = regexp.MustCompile(`^[\s\v]*[Tt]ask[\s\v]+([A-Za-z0-9]+)(?:[:\s\v]|$)`)
+	planDepends   = regexp.MustCompile(`^[\s\v]*\*\*Depends on:\*\*(.*)`)
+	planDependsOn = regexp.MustCompile(`Task[\s\v]+([A-Za-z0-9]+)`)
 )
 
 // PlanView is what the PLAN box shows.
@@ -36,7 +39,7 @@ type PlanView struct {
 type PlanTask struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
-	State string `json:"state"` // done, running or waiting
+	State string `json:"state"` // done, running, ready (all its dependencies are done) or waiting
 }
 
 // startPlan notes that a skill started, with or without a leading "/". Only an
@@ -164,12 +167,13 @@ func readPlanFile(name string) (string, bool) {
 	return string(data), err == nil
 }
 
-// parsePlan reads a plan's "### Task N: title" sections with their checkboxes.
-// A section ends at the next ## or ### heading.
+// parsePlan reads a plan's "### Task N: title" sections with their checkboxes
+// and "**Depends on:**" lines. A section ends at the next ## or ### heading.
 func parsePlan(text string) *PlanView {
 	view := &PlanView{}
 	done, total := 0, 0 // of the open section
 	inTask := false
+	needs := map[int][]string{} // by task index; a task without the line has none
 	closeTask := func() {
 		if inTask && total > 0 && done == total {
 			view.Tasks[len(view.Tasks)-1].State = "done"
@@ -188,6 +192,13 @@ func parsePlan(text string) *PlanView {
 		if !inTask {
 			continue
 		}
+		if m := planDepends.FindStringSubmatch(line); m != nil {
+			deps := []string{}
+			for _, dep := range planDependsOn.FindAllStringSubmatch(m[1], -1) {
+				deps = append(deps, dep[1])
+			}
+			needs[len(view.Tasks)-1] = deps
+		}
 		if m := planCheckbox.FindStringSubmatch(line); m != nil {
 			total++
 			view.Total++
@@ -198,5 +209,19 @@ func parsePlan(text string) *PlanView {
 		}
 	}
 	closeTask()
+	markReady(view.Tasks, needs)
 	return view
+}
+
+// markReady marks the waiting tasks whose dependencies are all done as ready.
+func markReady(tasks []PlanTask, needs map[int][]string) {
+	finished := map[string]bool{}
+	for _, t := range tasks {
+		finished[t.ID] = t.State == "done"
+	}
+	for i, deps := range needs {
+		if tasks[i].State == "waiting" && !slices.ContainsFunc(deps, func(id string) bool { return !finished[id] }) {
+			tasks[i].State = "ready"
+		}
+	}
 }

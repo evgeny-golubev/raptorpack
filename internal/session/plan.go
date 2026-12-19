@@ -62,21 +62,29 @@ func planBox(s *Snapshot, v view) []ui.Row {
 	})
 }
 
-// planShown is the tasks to list, in plan order, and how many done and waiting
-// ones it leaves out: a long plan keeps its running tasks, then the next waiting.
+// planShown is the tasks to list, running first, then ready, then the rest, each in
+// plan order, and how many done and waiting ones it leaves out: a long plan keeps
+// its running tasks, then the next others that aren't done.
 func planShown(tasks []transcript.PlanTask) (shown []transcript.PlanTask, done, waiting int) {
+	rank := func(t transcript.PlanTask) int {
+		switch t.State {
+		case "running":
+			return 0
+		case "ready":
+			return 1
+		}
+		return 2
+	}
+	tasks = slices.Clone(tasks)
+	slices.SortStableFunc(tasks, func(a, b transcript.PlanTask) int { return rank(a) - rank(b) })
 	if len(tasks) <= planRows {
 		return tasks, 0, 0
 	}
 	room := planRows - 1
 	for _, t := range tasks {
-		if t.State == "running" {
-			room--
-		}
-	}
-	for _, t := range tasks {
 		switch {
 		case t.State == "running":
+			room--
 			shown = append(shown, t)
 		case t.State == "done":
 			done++

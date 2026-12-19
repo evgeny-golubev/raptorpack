@@ -66,6 +66,12 @@ func TestPlanView(t *testing.T) {
 	equal(t, "a subagent from before the plan", view(20, []*Agent{{Description: "Task 2", Start: start - 60}}),
 		name+"|running||1 Parser done|2 Draw waiting|3b Docs waiting")
 
+	equal(t, "only a description that starts with the task", view(20, []*Agent{
+		{Description: "Task 3b retry: docs", Start: start + 10},
+		{Description: "Review task 2: draw", Start: start + 10},
+		{Description: "Task 2b: other", Start: start + 10},
+	}), name+"|running||1 Parser done|2 Draw waiting|3b Docs running")
+
 	later := planState(root, "")
 	equal(t, "a plan without a path", planText(later.PlanView(root, nil, false, start+2)), "none")
 	later.touchPlan(file)
@@ -100,6 +106,13 @@ func TestPlanView(t *testing.T) {
 	equal(t, "a moved plan", view(100, worker), name+"|done||1 Parser done|2 Draw waiting|3b Docs waiting")
 	equal(t, "a moved plan after 10 minutes", view(800, worker), "none")
 	equal(t, "no plan", planText(NewState("test").PlanView(root, nil, true, start)), "none")
+}
+
+func TestParsePlanDepends(t *testing.T) {
+	v := parsePlan("### Task 1: A\n**Depends on:** none\n- [x] a\n\n### Task 2: B\n**Depends on:** Task 1\n- [ ] a\n\n" +
+		"### Task 3: C\n**Depends on:** Task 1, Task 2\n- [ ] a\n\n### Task 4: D\n**Depends on:** none\n- [ ] a\n\n### Task 5: E\n- [ ] a\n")
+	equal(t, "ready with all its dependencies done; a task without the line waits", planText(v),
+		"|||1 A done|2 B ready|3 C waiting|4 D ready|5 E waiting")
 }
 
 func TestStartPlan(t *testing.T) {
