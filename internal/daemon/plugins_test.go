@@ -597,7 +597,9 @@ func TestPluginsInTheDaemon(t *testing.T) {
 
 	// Half of a change changes nothing.
 	settings, err := os.ReadFile(p.Settings())
-	uiMust(t, err, os.WriteFile(p.Settings(), append(settings, "plugins = ["...), 0o600))
+	// Renamed into place: the daemon could read a file that is cut short, and turn the plugin off.
+	broken := p.Settings() + "~"
+	uiMust(t, err, os.WriteFile(broken, append(settings, "plugins = ["...), 0o600), os.Rename(broken, p.Settings()))
 	eventually(t, "the error in the log", func() bool {
 		log, _ := os.ReadFile(p.Log())
 		return strings.Contains(string(log), "settings not used")
