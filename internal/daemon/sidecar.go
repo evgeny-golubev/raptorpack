@@ -227,14 +227,18 @@ func readTabs(ctx context.Context, o *opener, m *model, sessions map[string]bool
 }
 
 // note logs a failure once, as most things are tried again.
-func (s *sidecars) note(problem string, err error) {
+func (s *sidecars) note(problem string, err error) { noteOnce(s.log, s.failures, problem, err) }
+
+// noteOnce logs a failure unless failures has it already, and forgets it once
+// it's over. A lost connection to Rex is shown elsewhere.
+func noteOnce(log *slog.Logger, failures map[string]string, problem string, err error) {
 	switch {
 	case err == nil:
-		delete(s.failures, problem)
+		delete(failures, problem)
 	case errors.Is(err, rex.ErrDisconnected) || errors.Is(err, context.Canceled):
-	case s.failures[problem] != err.Error():
-		s.failures[problem] = err.Error()
-		s.log.Warn(problem, "err", err)
+	case failures[problem] != err.Error():
+		failures[problem] = err.Error()
+		log.Warn(problem, "err", err)
 	}
 }
 
@@ -396,7 +400,7 @@ func (s *sidecars) resize(ctx context.Context, l sidecarLayout, ours map[string]
 			if s.widths[block] == width {
 				continue
 			}
-			if left := sidecarNeighbour(tab.window, block); left != "" {
+			if left := neighbour(tab.window, rex.SplitHorizontal, block); left != "" {
 				err := s.opener.resize(ctx, tab.session, rex.SplitHorizontal, left, block, sidecarShare(width))
 				s.note("pane "+block+" not resized", err)
 				if err != nil {
@@ -410,12 +414,6 @@ func (s *sidecars) resize(ctx context.Context, l sidecarLayout, ours map[string]
 
 // sidecarShare is what the sidecar leaves to the panes on its left.
 func sidecarShare(width int) float64 { return float64(100-width) / 100 }
-
-// sidecarNeighbour is a pane on the left of the split whose right side is pane
-// alone, or empty when the user has arranged them in another way.
-func sidecarNeighbour(w rex.Window, pane string) string {
-	return neighbour(w, rex.SplitHorizontal, pane)
-}
 
 // neighbour is the first pane before the split in direction whose second part is
 // pane alone, or empty when there is none.

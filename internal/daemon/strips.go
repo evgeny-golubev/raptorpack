@@ -33,7 +33,6 @@ type strips struct {
 	opener   *opener
 	log      *slog.Logger
 	home     string
-	every    time.Duration
 	woken    chan struct{}
 
 	find      func(name string) (plugin.Plugin, error)
@@ -71,7 +70,7 @@ func newStrips(side *sidecars, binary string, p paths.Paths, woken chan struct{}
 	find := func(name string) (plugin.Plugin, error) { return plugin.Find(binary, p.Plugins(), name) }
 	return &strips{
 		model: m, settings: side.settings, ui: ui, opener: newOpener(nil, binary, m.log, ui), log: m.log, home: p.Home,
-		every: sidecarEvery, woken: woken, mu: &side.mu, find: find,
+		woken: woken, mu: &side.mu, find: find,
 		hosts: newStripHosts(m, side.from, ui, p, find, &side.settings.plugins.running, woken),
 		lost:  map[string]lostSidecar{}, auto: map[string]bool{}, failures: map[string]string{},
 	}
@@ -117,7 +116,7 @@ func (s *strips) run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-s.woken:
-		case <-time.After(s.every):
+		case <-time.After(sidecarEvery):
 		}
 	}
 }
@@ -175,16 +174,7 @@ func (s *strips) look(ctx context.Context, agents []wire.AgentPane, ours map[str
 }
 
 // note logs a failure once, as most things are tried again.
-func (s *strips) note(problem string, err error) {
-	switch {
-	case err == nil:
-		delete(s.failures, problem)
-	case errors.Is(err, rex.ErrDisconnected) || errors.Is(err, context.Canceled):
-	case s.failures[problem] != err.Error():
-		s.failures[problem] = err.Error()
-		s.log.Warn(problem, "err", err)
-	}
-}
+func (s *strips) note(problem string, err error) { noteOnce(s.log, s.failures, problem, err) }
 
 func (s *strips) update(ctx context.Context) {
 	s.mu.Lock()
@@ -377,9 +367,6 @@ func (s *strips) resize(ctx context.Context, l sidecarLayout, ours map[string]ui
 	}
 }
 
-// stripShare is what a strip leaves to the panes above it.
-func stripShare() float64 { return stripAbove }
-
 // tiledPanes lists the panes of the tab's tiled layer.
 func tiledPanes(w rex.Window) string {
 	var blocks []string
@@ -437,7 +424,7 @@ func (s *strips) open(ctx context.Context, id string, tab sidecarTab, p plugin.P
 	pane := openPane{
 		instance: s.instance, session: tab.session, tab: id, label: p.Title, folder: s.home,
 		args: []string{"pane", "plugin", p.Name}, anchor: anchor, direction: rex.SplitVertical,
-		beside: firstPane(tab.window), share: stripShare, strip: p.Name, stays: stays,
+		beside: firstPane(tab.window), share: func() float64 { return stripAbove }, strip: p.Name, stays: stays,
 	}
 	key := stripKey(p.Name, id)
 	block, err := s.opener.open(ctx, pane)

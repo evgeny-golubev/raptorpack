@@ -458,8 +458,8 @@ func TestSidecarAndStripInOneTab(t *testing.T) {
 				root.Before.Split.Direction != rex.SplitHorizontal || root.Before.Split.After.BlockID != side {
 				t.Errorf("the strip isn't below the sidecar: %+v", w.Layers[0].Layout)
 			}
-			if above := neighbour(w, rex.SplitVertical, strip); sidecarNeighbour(w, side) == strip || above == "" || above == side {
-				t.Errorf("neighbours %q and %q", sidecarNeighbour(w, side), above)
+			if above := neighbour(w, rex.SplitVertical, strip); neighbour(w, rex.SplitHorizontal, side) == strip || above == "" || above == side {
+				t.Errorf("neighbours %q and %q", neighbour(w, rex.SplitHorizontal, side), above)
 			}
 			sidecarShell(s, a)
 			d.look()

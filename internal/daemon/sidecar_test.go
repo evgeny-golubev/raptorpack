@@ -998,7 +998,7 @@ func TestSidecarNeighbour(t *testing.T) {
 	} {
 		float := rex.Layer{Kind: rex.LayerFloating, Layout: split(h, pane("x"), pane("side"))}
 		w := rex.Window{Layers: []rex.Layer{{Kind: rex.LayerTiled, Layout: c.layout}, float}}
-		if got := sidecarNeighbour(w, "side"); got != c.want {
+		if got := neighbour(w, rex.SplitHorizontal, "side"); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
