@@ -160,7 +160,7 @@ func TestSessionKeys(t *testing.T) {
 			t.Errorf("%s is highlighted, want %s", tab.state.Focus, want)
 		}
 		seen := false
-		for y := range p.page {
+		for y := range p.height {
 			seen = seen || p.at(5, y) == ui.FoldPrefix+want
 		}
 		if !seen {

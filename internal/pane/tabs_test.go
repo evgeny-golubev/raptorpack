@@ -89,21 +89,27 @@ var (
 
 func TestTabBar(t *testing.T) {
 	s := newSidecar(t, 41, 20)
-	hasnt(t, s.pane, "⚙")
-	hasnt(t, s.pane, "Session ")
-	// Session starts with its clock.
-	starts := func(line int) {
+	// Session starts with its clock, under the bar.
+	starts := func() {
 		t.Helper()
-		if got := screen(t, s.pane); !strings.HasPrefix(got[line], "◷ ") {
-			t.Errorf("Session doesn't start at line %d:\n%s", line, strings.Join(got, "\n"))
+		if got := screen(t, s.pane); !strings.HasPrefix(got[2], "◷ ") {
+			t.Errorf("Session doesn't start under the bar:\n%s", strings.Join(got, "\n"))
 		}
 	}
+	// Without a plugin the bar has only the ⚙: no tab of Session, nor the place.
+	s.shows(strings.Repeat(" ", 38)+"⚙", "")
+	starts()
 	keys(s.pane, "tab", "right", "left", "2")
-	starts(0)
+	starts()
+	if s.tab.tabs.shown != "" {
+		t.Errorf("a key shows %q without plugins", s.tab.tabs.shown)
+	}
+	press(s.pane, 38, 0)
+	s.called("settings_open null")
 
 	s.plugins(changes, tasks)
 	s.shows(" Session   Changes   Tasks 12         ⚙", "")
-	starts(2)
+	starts()
 	if !strings.Contains(s.picture, "\x1b[7m Session \x1b[m \x1b[2m Changes \x1b[m") {
 		t.Errorf("the shown tab isn't reversed: %q", strings.Split(s.picture, "\n")[0])
 	}
@@ -145,9 +151,10 @@ func TestTabBar(t *testing.T) {
 		t.Error("a plugin that was turned off is still shown")
 	}
 	s.shows(" Session   Changes         1–18 of 30 ⚙", "")
-	starts(2)
+	starts()
 	s.plugins()
-	starts(0)
+	s.shows(strings.Repeat(" ", 38)+"⚙", "")
+	starts()
 
 	// The keys and clicks of Session are the same under the bar.
 	s.plugins(changes)

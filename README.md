@@ -209,8 +209,8 @@ What each agent records differs. Codex has no GATE history or per-pane
 shells, and Pi, OpenCode and Cursor have no GATE history either.
 [agents/README.md](agents/README.md) has the details.
 
-`1` to `9`, `Tab`, `←` and `→` change the tab, and `,` opens the
-[settings](#settings). Files, diffs and posts open in a float over the tab.
+`1` to `9`, `Tab`, `←` and `→` change the tab, and `,` or the `⚙` at the
+top opens the [settings](#settings). Files, diffs and posts open in a float over the tab.
 
 ## Plugins
 
@@ -318,7 +318,7 @@ list`, `add` and `report_done`; a report waits for you to confirm it.
 
 ## Settings
 
-Press `,` in the sidecar, or run **raptorpack: Settings** from the palette:
+Press `,` or click the `⚙` in the sidecar, or run **raptorpack: Settings** from the palette:
 
 - whether sidecars open by themselves (also `raptorpack sidecar auto-show on|off`)
 - the sidecar's width

@@ -502,15 +502,15 @@ Dashboard` in a split gets no sidecar, so the Dashboard's own tab has none.
   bring them back and start their shells. One that runs something else is in use and
   stays. Which sidecars the user had closed is forgotten.
 
-**Tabs.** While a plugin is on, a tab bar shows Session, the plugins with their badges,
-the place in the rows when there are more than fit, and the `⚙`. When the shown tab has
-no room, a `…` takes the place of those before it.
+**Tabs.** A tab bar shows Session, the plugins with their badges, the place in the rows
+when there are more than fit, and the `⚙`. While no plugin is on it has only the `⚙`. When
+the shown tab has no room, a `…` takes the place of those before it.
 
 - `1` to `9`, `Tab`, `←` and `→` change the tab, and never reach a plugin. Every other
   key goes to the shown plugin first. What it gives back does the same as on Session.
 - Each tab keeps its own place while another one is shown.
 - `,` opens the settings on every tab whose plugin has no other use for it, and so does a
-  click on the `⚙`. Without a tab bar only `,` does.
+  click on the `⚙`.
 
 **Settings.** `pane settings` in a float: auto-show, the width in steps of 5, the
 plugins, which can be turned on and off and moved, and in a Dashboard box whether the

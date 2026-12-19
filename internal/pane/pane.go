@@ -59,7 +59,7 @@ type content interface {
 
 // layout is what there is to draw, from top to bottom.
 type layout struct {
-	bar      func(position string) ui.Row // nil without tabs
+	bar      func(position string) ui.Row // nil without a bar
 	pinned   []ui.Row
 	rows     []ui.Row // the part that scrolls
 	selected *[2]int  // the first and last of rows to keep in view, or nil

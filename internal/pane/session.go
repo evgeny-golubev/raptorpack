@@ -52,11 +52,10 @@ func newSessionTab() *sessionTab {
 	}
 }
 
-// layout is the shown tab, under a tab bar while there is a plugin.
+// layout is the shown tab under the tab bar, which has only the ⚙ while no
+// plugin is on.
 func (t *sessionTab) layout(p *pane, cols, height int, now time.Time) layout {
-	if len(t.tabs.plugins) > 0 {
-		height = max(1, height-barRows)
-	}
+	height = max(1, height-barRows)
 	var l layout
 	var show wire.PluginShow
 	if tab := t.tabs.plugin(); tab != nil {
@@ -72,9 +71,7 @@ func (t *sessionTab) layout(p *pane, cols, height int, now time.Time) layout {
 		}
 		l.rows = t.rows(cols, max(1, height-len(l.bottom)), now)
 	}
-	if len(t.tabs.plugins) > 0 {
-		l.bar = func(position string) ui.Row { return t.tabs.bar(cols, position) }
-	}
+	l.bar = func(position string) ui.Row { return t.tabs.bar(cols, position) }
 	t.tabs.tell(p, show)
 	return l
 }

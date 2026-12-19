@@ -218,12 +218,16 @@ func (t *tabs) paste(text string) {
 }
 
 // bar has the tabs, the position in the rows when there is room, and the gear.
+// Session alone has only the gear.
 func (t *tabs) bar(cols int, position string) ui.Row {
 	gear := ui.Row{ui.Text(" ", ui.Style{}), ui.Text("⚙", ui.Style{Dim: true}), ui.Text(" ", ui.Style{})}.WithID(gearID)
 	room := max(0, cols-gear.Width())
 	label := func(name, text string) ui.Row {
 		style := ui.Style{Dim: name != t.shown, Reverse: name == t.shown}
 		return ui.Row{ui.Text(" "+text+" ", style)}.WithID(tabPrefix + name)
+	}
+	if len(t.plugins) == 0 {
+		return append(ui.Row{}.Pad(room), gear...)
 	}
 	bar := label("", "Session")
 	for _, tab := range t.plugins {
