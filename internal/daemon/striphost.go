@@ -58,6 +58,7 @@ type stripHost struct {
 // stripPane is a connection of a strip's pane.
 type stripPane struct {
 	client *client
+	name   string // the plugin it attached as
 	size   plugin.Resize
 	woken  chan struct{} // its rows changed
 }
@@ -118,7 +119,7 @@ func (s *stripHosts) attach(ctx context.Context, c *client, name string, size pl
 		s.panes[block] = p
 		c.calls.Go(func() { s.sendRows(ctx, block, p) })
 	}
-	p.size = size
+	p.name, p.size = name, size
 	if h := s.hosts[block]; h != nil {
 		s.resized(h, size)
 	}
@@ -219,11 +220,12 @@ func (s *stripHosts) detach(block string, p *stripPane) {
 	}
 }
 
-// attached tells whether the pane of a strip is connected.
-func (s *stripHosts) attached(block string) bool {
+// attachedAs tells whether the pane is connected as a strip of the plugin.
+func (s *stripHosts) attachedAs(block, name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.panes[block] != nil
+	p := s.panes[block]
+	return p != nil && p.name == name
 }
 
 func (s *stripHosts) has(block string) bool {

@@ -38,7 +38,7 @@ func startStrips(t *testing.T, s *rextest.Server, p paths.Paths) *stripTrial {
 	}
 	strip := newStrips(side.sidecars, "/bin/raptorpack", p, make(chan struct{}, 1))
 	strip.opener.settle = time.Millisecond
-	strip.connected = func(block string) bool { return side.programs[block] }
+	strip.connected = func(block, _ string) bool { return side.programs[block] }
 	return &stripTrial{strips: strip, side: side}
 }
 

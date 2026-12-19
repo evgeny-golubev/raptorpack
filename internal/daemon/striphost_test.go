@@ -343,7 +343,7 @@ func TestStripPaneAttachAndReconnect(t *testing.T) {
 	d.hosts.stop(strip) // as for a strip that the strips haven't found yet
 	first := d.attach(strip, 80, 4)
 	first.until("rows", func() bool { return first.events == 1 })
-	if !reflect.DeepEqual(first.rows, wire.StripRows{}) || !d.hosts.attached(strip) {
+	if !reflect.DeepEqual(first.rows, wire.StripRows{}) || !d.hosts.attachedAs(strip, "crabs") {
 		t.Errorf("before its plugin runs: %+v", first.rows)
 	}
 	d.look(d.a)
@@ -383,7 +383,7 @@ func TestStripPaneAttachAndReconnect(t *testing.T) {
 		t.Error("attached as another plugin's pane")
 	}
 	first.end()
-	if !d.hosts.attached(strip) || !second.send(plugin.Key{Key: "two"}) {
+	if !d.hosts.attachedAs(strip, "crabs") || !second.send(plugin.Key{Key: "two"}) {
 		t.Error("the old connection's end took the new one's place")
 	}
 	second.gets(`{"type":"key","key":"two"}`)
@@ -391,7 +391,7 @@ func TestStripPaneAttachAndReconnect(t *testing.T) {
 		t.Errorf("the old connection got %s", first.render.Rows)
 	}
 	second.end()
-	if d.hosts.attached(strip) {
+	if d.hosts.attachedAs(strip, "crabs") {
 		t.Error("still attached")
 	}
 }
@@ -424,7 +424,7 @@ func TestStripKeepsThreeRows(t *testing.T) {
 
 func TestStripFoundThroughItsPane(t *testing.T) {
 	d := startStripHosts(t)
-	d.connected = d.hosts.attached
+	d.connected = d.hosts.attachedAs
 	d.look()
 	d.s.SetProcess(d.a, stripAgent(7))
 	eventually(t, "the agent", func() bool { return len(d.model.status().Agents) == 1 })
@@ -442,6 +442,16 @@ func TestStripFoundThroughItsPane(t *testing.T) {
 	}
 	if strip == "" || d.hosts.has(strip) {
 		t.Fatalf("strip %q before its pane attached", strip)
+	}
+	ctx, cancel := context.WithCancel(testContext(t))
+	other := &client{hello: wire.Hello{Block: strip}, log: d.log, queue: make(chan []byte, 100)}
+	t.Cleanup(func() { cancel(); other.calls.Wait() })
+	if !d.hosts.attach(ctx, other, "other", plugin.Resize{Cols: 80, Rows: 4}) {
+		t.Fatal("a pane that runs no plugin yet refused")
+	}
+	d.look(d.a)
+	if d.own(d.tab) != "" || d.hosts.has(strip) {
+		t.Errorf("taken as the strip of another plugin: ui.json has %+v", d.ui.data)
 	}
 	pane := d.attach(strip, 80, 4)
 	d.look(d.a)

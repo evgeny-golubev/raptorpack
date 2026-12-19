@@ -36,7 +36,7 @@ type strips struct {
 	woken    chan struct{}
 
 	find      func(name string) (plugin.Plugin, error)
-	connected func(block string) bool // a pane's program to this daemon
+	connected func(block, plugin string) bool // a pane attached to this daemon as the plugin's strip
 	hosts     *stripHosts
 
 	// The sidecars' one, held for a whole update or toggle, so that each sees the
@@ -68,11 +68,11 @@ func stripPlugin(key string) string {
 func newStrips(side *sidecars, binary string, p paths.Paths, woken chan struct{}) *strips {
 	m, ui := side.model, side.ui
 	find := func(name string) (plugin.Plugin, error) { return plugin.Find(binary, p.Plugins(), name) }
+	hosts := newStripHosts(m, side.from, ui, p, find, &side.settings.plugins.running, woken)
 	return &strips{
 		model: m, settings: side.settings, ui: ui, opener: newOpener(nil, binary, m.log, ui), log: m.log, home: p.Home,
-		woken: woken, mu: &side.mu, find: find,
-		hosts: newStripHosts(m, side.from, ui, p, find, &side.settings.plugins.running, woken),
-		lost:  map[string]lostSidecar{}, auto: map[string]bool{}, failures: map[string]string{},
+		woken: woken, mu: &side.mu, find: find, connected: hosts.attachedAs, hosts: hosts,
+		lost: map[string]lostSidecar{}, auto: map[string]bool{}, failures: map[string]string{},
 	}
 }
 
@@ -82,7 +82,6 @@ func newStrips(side *sidecars, binary string, p paths.Paths, woken chan struct{}
 func (s *strips) handle(ctx context.Context, to *server) {
 	s.hosts.daemon = ctx
 	s.hosts.handle(to)
-	s.connected = func(block string) bool { return to.paneConnected(block) || s.hosts.attached(block) }
 	to.handle(wire.MethodStripToggle, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.StripToggle
 		if json.Unmarshal(params, &p) != nil || p.Plugin == "" || p.Tab == "" && p.Block == "" && p.Session == "" {
@@ -328,7 +327,7 @@ func (s *strips) findLost(ctx context.Context, l sidecarLayout, ours map[string]
 				if _, known := ours[b.BlockID]; known || b.Label != lost.pane.label {
 					continue
 				}
-				if s.connected(b.BlockID) {
+				if s.connected(b.BlockID, lost.pane.strip) {
 					s.log.Info("found the strip that got no answer", "pane", b.BlockID)
 					s.opener.own(ctx, lost.pane, b.BlockID)
 					ours[b.BlockID] = uiPane{
