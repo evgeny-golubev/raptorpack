@@ -219,10 +219,22 @@ func TestPaint(t *testing.T) {
 		{ui.Style{Colour: "#0A80FF", Reverse: true}, "\x1b[7;38;2;10;128;255mx\x1b[m"},
 		{ui.Style{Colour: "#1\x1b[2J"}, "x"},
 		{ui.Style{Colour: "900"}, "x"},
+		{ui.Style{Colour: "#010203", Background: "#0405ff"}, "\x1b[38;2;1;2;3;48;2;4;5;255mx\x1b[m"},
+		{ui.Style{Background: ui.Red, Bold: true}, "\x1b[1;41mx\x1b[m"},
+		{ui.Style{Background: "#1\x1b[2J"}, "x"},
 	} {
 		if got := paint(ui.Row{ui.Text("x", c.style)}); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.style, got, c.want)
 		}
+	}
+
+	red, blue := ui.Style{Background: "#ff0000"}, ui.Style{Background: "#0000ff"}
+	a, b := ui.Text("a", red), ui.Text("b", red)
+	a.ID, b.ID = "1", "2"
+	row := ui.Row{a, b, ui.Text("c", blue), ui.Text("d", ui.Style{}), ui.Text("e", ui.Style{}), ui.Text("f", blue)}
+	const want = "\x1b[48;2;255;0;0mab\x1b[m\x1b[48;2;0;0;255mc\x1b[mde\x1b[48;2;0;0;255mf\x1b[m"
+	if got := paint(row); got != want {
+		t.Errorf("%q, want %q", got, want)
 	}
 }
 

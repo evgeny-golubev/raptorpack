@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -25,7 +26,13 @@ type Span struct {
 	// bold and reverse. Others do nothing, and the last colour wins.
 	Style string `json:"style,omitempty"`
 	ID    string `json:"id,omitempty"` // in the Click on it
+	// Fg and Bg are #rrggbb colours that win over the style's. Others do
+	// nothing.
+	Fg string `json:"fg,omitempty"`
+	Bg string `json:"bg,omitempty"`
 }
+
+var hexColour = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // The colours that a plugin draws its rows with in ui, so that RowOf can send
 // them as style names, which the pane turns into the theme's colours.
@@ -41,7 +48,14 @@ const (
 func (r Row) UI(theme ui.Theme) ui.Row {
 	out := make(ui.Row, len(r))
 	for i, s := range r {
-		out[i] = ui.Text(s.Text, styleOf(s.Style, theme))
+		style := styleOf(s.Style, theme)
+		if hexColour.MatchString(s.Fg) {
+			style.Colour = ui.Colour(s.Fg)
+		}
+		if hexColour.MatchString(s.Bg) {
+			style.Background = ui.Colour(s.Bg)
+		}
+		out[i] = ui.Text(s.Text, style)
 		out[i].ID = s.ID
 	}
 	return out
@@ -70,22 +84,35 @@ func styleOf(names string, theme ui.Theme) ui.Style {
 	return style
 }
 
-// RowOf is a row drawn in ui with the Ink colours, as the protocol sends it. It
-// joins the spans that differ in nothing but their text.
+// RowOf is a row drawn in ui with the Ink colours and #rrggbb ones, as the
+// protocol sends it. It joins the spans that differ in nothing but their text.
 func RowOf(r ui.Row) Row {
 	out := Row{}
 	for _, s := range r {
-		span := Span{Text: s.Text(), Style: styleNames(s.Style), ID: s.ID}
+		span := Span{Text: s.Text(), ID: s.ID}
+		style := s.Style
+		if hexColour.MatchString(string(style.Colour)) {
+			span.Fg, style.Colour = string(style.Colour), ""
+		}
+		if hexColour.MatchString(string(style.Background)) {
+			span.Bg = string(style.Background)
+		}
+		span.Style = styleNames(style)
 		last := len(out) - 1
 		switch {
 		case span.Text == "":
-		case last >= 0 && out[last].Style == span.Style && out[last].ID == span.ID:
+		case last >= 0 && sameLook(out[last], span):
 			out[last].Text += span.Text
 		default:
 			out = append(out, span)
 		}
 	}
 	return out
+}
+
+func sameLook(a, b Span) bool {
+	a.Text = b.Text
+	return a == b
 }
 
 // styleNames is the reverse of styleOf.
@@ -128,5 +155,11 @@ func (r Render) clean() Render {
 func (r Row) clean() {
 	for i := range r {
 		r[i].Text = ui.Clean(r[i].Text)
+		if !hexColour.MatchString(r[i].Fg) {
+			r[i].Fg = ""
+		}
+		if !hexColour.MatchString(r[i].Bg) {
+			r[i].Bg = ""
+		}
 	}
 }

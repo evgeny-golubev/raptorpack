@@ -61,10 +61,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** none
 
-- [ ] `Span.Fg`/`Bg` (`#rrggbb`, else ignored, win over style colours); `ui.Style` background; `RowOf` and `Row.UI` carry them
-- [ ] `paint()` writes 24-bit foreground and background
-- [ ] write tests: JSON, invalid values, with style, RowOf round trip, painted escape codes
-- [ ] run tests - must pass
+- [x] `Span.Fg`/`Bg` (`#rrggbb`, else ignored, win over style colours); `ui.Style` background; `RowOf` and `Row.UI` carry them
+- [x] `paint()` writes 24-bit foreground and background
+- [x] write tests: JSON, invalid values, with style, RowOf round trip, painted escape codes
+- [x] run tests - must pass
 
 ### Task 2: Manifest place and tab need
 

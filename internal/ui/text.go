@@ -11,7 +11,7 @@ import (
 
 // Style is how a span looks. The zero value is plain text.
 type Style struct {
-	Colour             Colour
+	Colour, Background Colour
 	Bold, Dim, Reverse bool
 }
 

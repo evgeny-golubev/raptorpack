@@ -51,8 +51,12 @@ func TestMessages(t *testing.T) {
 		{Call{"1", "add", map[string]string{"title": "x"}}, `{"type":"call","id":"1","action":"add","args":{"title":"x"}}`},
 		{Shutdown{}, `{"type":"shutdown"}`},
 		{
-			Render{Rows: []Row{{{"a", "bold accent", "id"}, {Text: "b"}}, {{Text: "c"}}}, Footer: Row{{Text: "f"}}, Pinned: 1, Selected: &[2]int{0, 1}},
+			Render{Rows: []Row{{{Text: "a", Style: "bold accent", ID: "id"}, {Text: "b"}}, {{Text: "c"}}}, Footer: Row{{Text: "f"}}, Pinned: 1, Selected: &[2]int{0, 1}},
 			`{"type":"render","rows":[[{"text":"a","style":"bold accent","id":"id"},{"text":"b"}],[{"text":"c"}]],"footer":[{"text":"f"}],"pinned":1,"selected":[0,1]}`,
+		},
+		{
+			Render{Rows: []Row{{{Text: "a", Fg: "#0a80FF", Bg: "#000000"}, {Text: "b", Bg: "#ffffff"}}}},
+			`{"type":"render","rows":[[{"text":"a","fg":"#0a80FF","bg":"#000000"},{"text":"b","bg":"#ffffff"}]]}`,
 		},
 		{Render{Rows: []Row{}}, `{"type":"render","rows":[]}`},
 		{Unused{"g"}, `{"type":"unused","key":"g"}`},
@@ -252,7 +256,7 @@ func TestStyles(t *testing.T) {
 	} {
 		span := ui.Text("a", want)
 		span.ID = "id"
-		if got := (Row{{"a", style, "id"}}).UI(theme); !reflect.DeepEqual(got, ui.Row{span}) {
+		if got := (Row{{Text: "a", Style: style, ID: "id"}}).UI(theme); !reflect.DeepEqual(got, ui.Row{span}) {
 			t.Errorf("%q: %+v", style, got)
 		}
 	}
@@ -263,9 +267,42 @@ func TestRowOf(t *testing.T) {
 	warn := ui.Style{Colour: InkWarn, Bold: true}
 	r := ui.Row{ui.Text("a", warn), ui.Text("b", warn), ui.Text("", ui.Style{}), ui.Text("c", ui.Style{Dim: true, Reverse: true})}
 	r[2].ID = "x"
-	want := Row{{"ab", "warn bold", ""}, {"c", "dim reverse", ""}}
+	want := Row{{Text: "ab", Style: "warn bold"}, {Text: "c", Style: "dim reverse"}}
 	if got := RowOf(r); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestColours(t *testing.T) {
+	testenv.Isolate(t)
+	theme := ui.ThemeOf(agent.Codex)
+	for _, bad := range []string{"#fff", "red", "1", "#gggggg", "#1234567", "0a80ff", `#12\u001b[2J`} {
+		line := `{"type":"render","rows":[[{"text":"a","style":"warn","fg":"` + bad + `","bg":"` + bad + `"}]]}`
+		got := read(t, line).(Render)
+		if want := (Row{{Text: "a", Style: "warn"}}); !reflect.DeepEqual(got.Rows[0], want) {
+			t.Errorf("%s: %+v", bad, got.Rows[0])
+		}
+		row := Row{{Text: "a", Style: "warn", Fg: bad, Bg: bad}}.UI(theme)
+		if want := (ui.Style{Colour: ui.Yellow}); row[0].Style != want {
+			t.Errorf("%s: %+v", bad, row[0].Style)
+		}
+	}
+
+	row := Row{{Text: "a", Style: "warn bold", Fg: "#0a80ff", Bg: "#102030"}}.UI(theme)
+	if want := (ui.Style{Colour: "#0a80ff", Background: "#102030", Bold: true}); row[0].Style != want {
+		t.Errorf("with a style: %+v", row[0].Style)
+	}
+
+	red, blue := ui.Style{Colour: "#ff0000", Background: "#000000"}, ui.Style{Colour: "#ff0000", Background: "#0000ff"}
+	r := ui.Row{ui.Text("a", red), ui.Text("b", red), ui.Text("c", blue), ui.Text("d", ui.Style{Colour: InkWarn, Background: ui.Red, Dim: true})}
+	sent := RowOf(r)
+	want := Row{{Text: "ab", Fg: "#ff0000", Bg: "#000000"}, {Text: "c", Fg: "#ff0000", Bg: "#0000ff"}, {Text: "d", Style: "warn dim"}}
+	if !reflect.DeepEqual(sent, want) {
+		t.Errorf("sent %+v, want %+v", sent, want)
+	}
+	back := sent.UI(theme)
+	if !reflect.DeepEqual(back[:2], ui.Row{ui.Text("ab", red), ui.Text("c", blue)}) {
+		t.Errorf("back %+v", back)
 	}
 }
 

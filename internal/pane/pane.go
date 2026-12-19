@@ -427,25 +427,43 @@ func (p *pane) at(x, y int) string {
 }
 
 // paint is the only place that makes escape sequences. A span's text has none.
+// Spans in one style next to each other share their codes.
 func paint(row ui.Row) string {
 	var b strings.Builder
-	for _, span := range row {
-		style := ansi.NewStyle()
-		if span.Style.Bold {
-			style = style.Bold()
+	for i := 0; i < len(row); {
+		style := row[i].Style
+		codes := sgrOf(style)
+		if len(codes) > 0 {
+			b.WriteString(codes.String())
 		}
-		if span.Style.Dim {
-			style = style.Faint()
+		for ; i < len(row) && row[i].Style == style; i++ {
+			b.WriteString(row[i].Text())
 		}
-		if span.Style.Reverse {
-			style = style.Reverse(true)
+		if len(codes) > 0 {
+			b.WriteString(ansi.ResetStyle)
 		}
-		if colour := colourOf(span.Style.Colour); colour != nil {
-			style = style.ForegroundColor(colour)
-		}
-		b.WriteString(style.Styled(span.Text()))
 	}
 	return b.String()
+}
+
+func sgrOf(s ui.Style) ansi.Style {
+	style := ansi.NewStyle()
+	if s.Bold {
+		style = style.Bold()
+	}
+	if s.Dim {
+		style = style.Faint()
+	}
+	if s.Reverse {
+		style = style.Reverse(true)
+	}
+	if colour := colourOf(s.Colour); colour != nil {
+		style = style.ForegroundColor(colour)
+	}
+	if colour := colourOf(s.Background); colour != nil {
+		style = style.BackgroundColor(colour)
+	}
+	return style
 }
 
 func colourOf(c ui.Colour) ansi.Color {
