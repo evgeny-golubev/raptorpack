@@ -59,6 +59,11 @@ func stripTab(key string) string {
 	return tab
 }
 
+func stripPlugin(key string) string {
+	name, _, _ := strings.Cut(key, ":")
+	return name
+}
+
 // newStrips gets the channel that is also woken when the model's status changes,
 // as newSidecars does.
 func newStrips(side *sidecars, binary string, p paths.Paths, woken chan struct{}) *strips {
@@ -190,6 +195,7 @@ func (s *strips) update(ctx context.Context) {
 		return
 	}
 	found := s.plugins(current.Plugins)
+	s.forgetOff(found)
 	if len(found) == 0 && len(ours) == 0 && len(s.lost) == 0 {
 		s.hosts.sync(nil)
 		return
@@ -268,6 +274,19 @@ func (s *strips) update(ctx context.Context) {
 	}
 	s.resize(ctx, l, ours, open)
 	s.keepHosts(l, fresh)
+}
+
+// forgetOff drops what was decided for the strips of plugins that are off, so
+// that one turned on again starts afresh, as the tabs it was decided for may
+// have had their last agent meanwhile.
+func (s *strips) forgetOff(found map[string]plugin.Plugin) {
+	off := func(key string) bool { _, on := found[stripPlugin(key)]; return !on }
+	maps.DeleteFunc(s.tries, func(key string, _ int) bool { return off(key) })
+	for _, key := range s.ui.closedStrips(s.instance) {
+		if off(key) {
+			s.setClosed(key, false)
+		}
+	}
 }
 
 // keepHosts runs the plugins of the strips that Rex shows or that just opened,

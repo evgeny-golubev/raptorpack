@@ -169,6 +169,14 @@ func TestStripOnlyOfAnEnabledPanePlugin(t *testing.T) {
 	if len(sidecarPanes(t, p)) != 0 {
 		t.Errorf("ui.json has %v", sidecarPanes(t, p))
 	}
+
+	// The tab's last agent leaves while the plugin is off, so the next one is its first.
+	sidecarShell(s, a)
+	d.look()
+	d.side.config(stripConfig)
+	s.SetProcess(a, stripAgent(8))
+	d.look(a)
+	d.expectCalls("turned on again before a new agent", 2, 1)
 }
 
 func TestStripAutoShow(t *testing.T) {
