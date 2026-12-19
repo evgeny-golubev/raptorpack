@@ -112,7 +112,9 @@ func (d *stripHostTrial) attach(block string, cols, rows int) *stripPaneTrial {
 	}()
 	pane := &stripPaneTrial{t: t, came: came, hosts: d.hosts, c: c, end: func() { cancel(); c.calls.Wait(); <-converted }}
 	t.Cleanup(pane.end)
-	d.hosts.attach(ctx, c, plugin.Resize{Cols: cols, Rows: rows})
+	if !d.hosts.attach(ctx, c, "crabs", plugin.Resize{Cols: cols, Rows: rows}) {
+		t.Fatalf("pane %s not attached", block)
+	}
 	return pane
 }
 
@@ -339,6 +341,12 @@ func TestStripPaneAttachAndReconnect(t *testing.T) {
 	}
 	second.gets(`{"type":"click","id":"row"}`)
 	second.gets(`{"type":"resize","cols":81,"rows":4}`)
+	second.send(plugin.Resize{Cols: 1 << 30, Rows: -1})
+	second.gets(`{"type":"resize","cols":1000,"rows":0}`)
+	other := &client{hello: wire.Hello{Block: strip}, log: d.log, queue: make(chan []byte, 1)}
+	if d.hosts.attach(testContext(t), other, "other", plugin.Resize{Cols: 80, Rows: 4}) {
+		t.Error("attached as another plugin's pane")
+	}
 	first.end()
 	if !d.hosts.attached(strip) || !second.send(plugin.Key{Key: "two"}) {
 		t.Error("the old connection's end took the new one's place")

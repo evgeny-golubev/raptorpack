@@ -15,7 +15,10 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-const minStripRows = 3 // that a strip shows
+const (
+	minStripRows = 3    // that a strip shows
+	maxStripSize = 1000 // columns or rows that a plugin is told of
+)
 
 // stripHosts runs the plugin of each open strip, and joins it with the strip's
 // pane while that is connected. Nothing in here waits while it holds mu, since
@@ -72,7 +75,9 @@ func (s *stripHosts) handle(to *server) {
 		if json.Unmarshal(params, &a) != nil || a.Plugin == "" || c.hello.Block == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "only a Rex pane can attach, with its plugin"}
 		}
-		s.attach(ctx, c, plugin.Resize{Cols: a.Cols, Rows: a.Rows})
+		if !s.attach(ctx, c, a.Plugin, plugin.Resize{Cols: a.Cols, Rows: a.Rows}) {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "this pane's strip is another plugin's"}
+		}
 		return nil, nil
 	})
 	handleStrip[plugin.Key](to, s, wire.MethodStripKey)
@@ -90,11 +95,17 @@ func handleStrip[M plugin.Message](to *server, s *stripHosts, method string) {
 	})
 }
 
-// attach sends the pane its rows until ctx ends or the pane attaches again.
-func (s *stripHosts) attach(ctx context.Context, c *client, size plugin.Resize) {
+// attach sends the pane its rows until ctx ends or the pane attaches again. It
+// tells false when the strip in the pane runs another plugin. One that runs none
+// yet may be a strip whose opening got no answer.
+func (s *stripHosts) attach(ctx context.Context, c *client, name string, size plugin.Resize) bool {
 	block := c.hello.Block
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if h := s.hosts[block]; h != nil && h.name != name {
+		return false
+	}
+	size = sane(size)
 	p := s.panes[block]
 	again := p != nil && p.client == c
 	if !again {
@@ -108,6 +119,12 @@ func (s *stripHosts) attach(ctx context.Context, c *client, size plugin.Resize) 
 	}
 	wake(p.woken)
 	wake(s.woken) // so that the strips find a pane whose opening got no answer
+	return true
+}
+
+// sane keeps a pane's size within what a plugin can draw.
+func sane(size plugin.Resize) plugin.Resize {
+	return plugin.Resize{Cols: min(max(size.Cols, 0), maxStripSize), Rows: min(max(size.Rows, 0), maxStripSize)}
 }
 
 // toPlugin tells false when c isn't the attached connection of its pane.
@@ -120,6 +137,7 @@ func (s *stripHosts) toPlugin(c *client, m plugin.Message) bool {
 	}
 	h := s.hosts[c.hello.Block]
 	if size, ok := m.(plugin.Resize); ok {
+		size = sane(size)
 		p.size = size
 		if h != nil {
 			s.resized(h, size)
