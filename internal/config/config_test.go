@@ -33,6 +33,9 @@ func TestMissingFile(t *testing.T) {
 	if c.Dashboard.Open != Float {
 		t.Errorf("dashboard.open is %q", c.Dashboard.Open)
 	}
+	if !c.Pond.AutoShow {
+		t.Error("pond.auto_show is off")
+	}
 }
 
 func TestKeys(t *testing.T) {
@@ -55,6 +58,77 @@ func TestSidecar(t *testing.T) {
 		if c, err := load(t, text); err != nil || c.Sidecar != want {
 			t.Errorf("%q gives %+v, %v", text, c.Sidecar, err)
 		}
+	}
+}
+
+func TestPond(t *testing.T) {
+	for text, want := range map[string]Pond{
+		"":                               {true},
+		"[pond]\n":                       {true},
+		"[pond]\nauto_show = false\n":    {false},
+		"pond.auto_show = true\n":        {true},
+		"pond = { auto_show = false }\n": {false},
+		"[sidecar]\nauto_show = false\n": {true},
+		"plugins = [\"pond\"]\n[pond]\n": {true},
+	} {
+		if c, err := load(t, text); err != nil || c.Pond != want {
+			t.Errorf("%q gives %+v, %v", text, c.Pond, err)
+		}
+	}
+}
+
+// Pond's settings are a table of their own, since plugins is a list at the top.
+func TestSetPondKeepsPlugins(t *testing.T) {
+	for _, c := range []struct{ name, before, after string }{
+		{
+			"without a pond table",
+			"plugins = [\n  # first\n  \"changes\",\n  \"pond\",\n]\n",
+			"plugins = [\n  # first\n  \"changes\",\n  \"pond\",\n]\n\n[pond]\nauto_show = false\n",
+		},
+		{
+			"next to the sidecar's",
+			"plugins = [\"pond\"]\n\n[sidecar]\nauto_show = true\n\n[pond]\nauto_show = true # strip\n",
+			"plugins = [\"pond\"]\n\n[sidecar]\nauto_show = true\n\n[pond]\nauto_show = false # strip\n",
+		},
+		{
+			"in an empty pond table",
+			"plugins = []\n[pond]\n[sidecar]\nwidth = 40\n",
+			"plugins = []\n[pond]\nauto_show = false\n[sidecar]\nwidth = 40\n",
+		},
+	} {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(path, []byte(c.before), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Set(path, "pond.auto_show", false); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if data, _ := os.ReadFile(path); string(data) != c.after {
+			t.Errorf("%s: %q, want %q", c.name, data, c.after)
+		}
+		if got, err := Load(path); err != nil || got.Pond.AutoShow || !got.Sidecar.AutoShow {
+			t.Errorf("%s: %+v, %v", c.name, got, err)
+		}
+	}
+}
+
+func TestSetPluginKeepsPond(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := Set(path, "pond.auto_show", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetPlugin(path, "pond", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := Set(path, "pond.auto_show", true); err != nil {
+		t.Fatal(err)
+	}
+	const want = "plugins = [\"pond\"]\n[pond]\nauto_show = true\n"
+	if data, _ := os.ReadFile(path); string(data) != want {
+		t.Errorf("%q, want %q", data, want)
+	}
+	if c, err := Load(path); err != nil || !c.Pond.AutoShow || !slices.Equal(c.Plugins, []string{"pond"}) {
+		t.Errorf("%+v, %v", c, err)
 	}
 }
 
@@ -151,6 +225,8 @@ func TestErrors(t *testing.T) {
 		{"too wide", "\n[sidecar]\nwidth = 91\n", []string{"line 3 ", `"sidecar.width"`, "from 10 to 90", "91"}},
 		{"part of a percent", "\n[sidecar]\nwidth = 30.5\n", []string{"line 3 ", `"sidecar.width"`, "whole number"}},
 		{"word as a switch", "\n[sidecar]\nauto_show = \"no\"\n", []string{"line 3 ", `"sidecar.auto_show"`, "incompatible types"}},
+		{"word as the pond's switch", "\n[pond]\nauto_show = \"no\"\n", []string{"line 3 ", `"pond.auto_show"`, "incompatible types"}},
+		{"unknown pond key", "\n[pond]\nfish = 1\n", []string{"line 3 ", `"pond.fish"`, "unknown key"}},
 		{"unknown place", "\n[dashboard]\nopen = \"side\"\n", []string{"line 3 ", `"dashboard.open"`, "float or tab", `"side"`}},
 		{"number as a place", "\ndashboard.open = 1\n", []string{"line 2 ", `"dashboard.open"`, "float or tab"}},
 		{"string as plugins", "\nplugins = \"a\"\n", []string{"line 2 ", `"plugins"`, "a list of names"}},

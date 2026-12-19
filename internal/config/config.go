@@ -19,6 +19,7 @@ type Config struct {
 	Sidecar   Sidecar   `toml:"sidecar"`
 	Plugins   Plugins   `toml:"plugins"`
 	Dashboard Dashboard `toml:"dashboard"`
+	Pond      Pond      `toml:"pond"`
 }
 
 type Log struct {
@@ -64,6 +65,10 @@ func (w *Width) UnmarshalTOML(value any) error {
 	}
 	*w = Width(percent)
 	return nil
+}
+
+type Pond struct {
+	AutoShow bool `toml:"auto_show"` // its strip, in each tab where an agent starts
 }
 
 type Dashboard struct {
@@ -115,7 +120,7 @@ func (p *Plugins) UnmarshalTOML(value any) error {
 }
 
 func defaults() Config {
-	return Config{Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}}
+	return Config{Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}, Pond: Pond{AutoShow: true}}
 }
 
 // Load reads the settings at path. A missing file gives the defaults, and so

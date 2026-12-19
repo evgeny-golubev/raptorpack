@@ -36,6 +36,7 @@ func commands() []command {
 		{"setup", "Install the Rex plugin, the agents' hooks and status lines, --dry-run only shows, --import copies 1.x's settings, tasks and chats", runSetup},
 		{"sidecar", "Open or close the tab's sidecar: sidecar toggle, sidecar auto-show on|off", runSidecar},
 		{"status", "Show the daemon, Rex and the agents, --json for scripts", runStatus},
+		{"strip", "Open or close a pane plugin's strip in the tab: strip toggle [pond], strip auto-show on|off", runStrip},
 		{"uninstall", "Remove what setup installed, --purge also the settings and the state", runUninstall},
 		{"update", "Install the latest release and refresh what setup installed, --check only says what's new", runUpdate},
 		{"version", "Show the version", runVersion},

@@ -137,11 +137,11 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** none
 
-- [ ] `[pond] auto_show` (default true) in config, read and written without touching `plugins = [...]`
-- [ ] wire methods and params for strip toggle and pond auto-show
-- [ ] `raptorpack strip toggle [pond]` (tab flags like `sidecar toggle`) and `raptorpack strip auto-show on|off`
-- [ ] write tests (config round trip with `plugins` and `[pond]`, CLI against a fake daemon)
-- [ ] run tests - must pass
+- [x] `[pond] auto_show` (default true) in config, read and written without touching `plugins = [...]`
+- [x] wire methods and params for strip toggle and pond auto-show
+- [x] `raptorpack strip toggle [pond]` (tab flags like `sidecar toggle`) and `raptorpack strip auto-show on|off`
+- [x] write tests (config round trip with `plugins` and `[pond]`, CLI against a fake daemon)
+- [x] run tests - must pass
 
 ### Task 7: Strip lifecycle
 

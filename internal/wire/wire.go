@@ -60,6 +60,15 @@ const (
 	MethodSidecarAutoShow = "sidecar_auto_show"
 )
 
+const (
+	// MethodStripToggle takes a StripToggle and gives a SidecarShown. It opens or
+	// closes the strip of a pane plugin in the tab, also in a tab without an agent.
+	MethodStripToggle = "strip_toggle"
+	// MethodPondAutoShow takes a SidecarAutoShow, saves it as pond.auto_show, and
+	// gives the setting as it is then. Open strips stay.
+	MethodPondAutoShow = "pond_auto_show"
+)
+
 // The Session calls of a pane. The first two belong to the pane in Hello.Block
 // and to this connection.
 const (
@@ -332,6 +341,15 @@ type SidecarToggle struct {
 	// Started says that the caller started the daemon for this. A sidecar that the
 	// daemon opened by itself since then stays, or the toggle would hide it.
 	Started bool `json:"started,omitempty"`
+}
+
+// StripToggle names a tab as SidecarToggle does, and the pane plugin whose strip
+// opens or closes there.
+type StripToggle struct {
+	Plugin  string `json:"plugin"`
+	Tab     string `json:"tab_id,omitempty"`
+	Block   string `json:"block_id,omitempty"`
+	Session string `json:"session_id,omitempty"`
 }
 
 type SidecarShown struct {
