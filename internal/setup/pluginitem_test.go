@@ -287,6 +287,26 @@ func TestPondItemTurnedOnElsewhere(t *testing.T) {
 	h.hookState("plugin-pond", hookBinary, Current, "")
 }
 
+// Setup never touched the 1.x line, so uninstall leaves it and still ends.
+func TestPondItemTurnedOnElsewhereUninstall(t *testing.T) {
+	h, _ := newRunHome(t)
+	editPut(t, h.init, pondLine, 0o644)
+	if _, err := config.SetPlugin(h.Settings(), "pond", true); err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Pond plugin: it stays on in "+h.Settings(), "No item is installed.")
+	if strings.Contains(out, "doesn't list it") {
+		t.Errorf("an unlisted pond:\n%s", out)
+	}
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Deleted raptorpack's settings and state.")
+	if _, err := os.Lstat(h.Settings()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s: %v", h.Settings(), err)
+	}
+	editWant(t, h.init, pondLine, 0o644)
+}
+
 func TestPondItemLineActiveAgain(t *testing.T) {
 	h := newItemHome(t)
 	editPut(t, h.init, pondLine, 0o644)
