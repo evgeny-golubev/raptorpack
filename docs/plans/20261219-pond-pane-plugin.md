@@ -238,9 +238,9 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 4
 
-- [ ] jobs under an agent pid from `/bin/ps` (injected runner), named by Claude Monitors/background tasks read incrementally through `internal/transcript`
-- [ ] write tests ported from `test.lua` (task_crabs, monitors)
-- [ ] run tests - must pass
+- [x] jobs under an agent pid from `/bin/ps` (injected runner), named by Claude Monitors/background tasks read incrementally through `internal/transcript`
+- [x] write tests ported from `test.lua` (task_crabs, monitors)
+- [x] run tests - must pass
 
 ### Task 14: Pond plugin
 
