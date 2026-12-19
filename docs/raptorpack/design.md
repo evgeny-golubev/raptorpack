@@ -631,7 +631,7 @@ plugin. Sidecars leave such plugins out.
   user closed stays closed until the tab has no agent. `strip toggle` works in any tab
   but the Dashboard's; a strip it opened in a tab without an agent then stays until
   the toggle closes it. A tab with a pane of the strip's label that `ui.json` doesn't
-  list, as 1.x's crab pond, gets none.
+  list, as 1.x's crab pond, gets none while that pane is there.
 - The daemon runs one process per open strip, from its opening to its closing,
   whether or not the pane is connected. `visible` follows whether the strip's tab is
   the active one. `raptorpack pane plugin <name>` attaches over `strip_attach` and

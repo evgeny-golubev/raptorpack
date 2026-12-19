@@ -16,7 +16,8 @@ The crab pond is back, now as a built-in plugin of raptorpack.
   `raptorpack plugin enable pond`. Setup also comments out the 1.x
   `require("extensions.rex-crab-pond")` line in `init.lua`, which
   `raptorpack uninstall` puts back, and prints the command that stops the
-  1.x crab watcher. `setup --import` takes the 1.x auto-show when it's off.
+  1.x crab watcher. 1.x crab panes that are open stay until you close them.
+  `setup --import` takes the 1.x auto-show when it's off.
 - **Pond settings:** auto-show is on by default, and is `[pond] auto_show` in
   `config.toml` and the Crabs box in the settings. `raptorpack strip toggle`
   opens or closes the strip in the tab, and `raptorpack strip auto-show

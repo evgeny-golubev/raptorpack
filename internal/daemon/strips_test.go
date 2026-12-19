@@ -353,6 +353,14 @@ func TestStripBesideAForeignPane(t *testing.T) {
 	d.look(a)
 	d.expectCalls("beside 1.x's", 0, 0)
 	d.refused(wire.StripToggle{Plugin: "crabs", Tab: tab}, wire.CodeFailed, `another program's "Crabs" pane`)
+
+	// A 1.x pane stays until the user closes it, and the strip comes then.
+	s.ClosePane(b)
+	d.look(a)
+	if d.own(tab) == "" {
+		t.Error("no strip once 1.x's pane closed")
+	}
+	d.expectCalls("once 1.x's closed", 1, 0)
 }
 
 // Without Rex's tabs a toggle can't tell where it goes.

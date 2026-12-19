@@ -30,7 +30,7 @@ func remindersPlugin(env Env) Item {
 const stopV1Pond = `pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-crab-pond/watcher\.lua$'`
 
 const pondNote = "After `rex config reload`, the crab watcher of 1.x keeps running until Rex Server restarts. " +
-	"To stop it now, run `" + stopV1Pond + "`."
+	"To stop it now, run `" + stopV1Pond + "`. Crab panes of 1.x that are open stay until you close them."
 
 // pondPlugin also comments out the line of init.lua that loads the 1.x pond, as
 // a recorded change, so that uninstall puts it back.

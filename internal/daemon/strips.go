@@ -241,11 +241,12 @@ func (s *strips) update(ctx context.Context) {
 		tab := l.tabs[id]
 		for _, name := range slices.Sorted(maps.Keys(found)) {
 			key := stripKey(name, id)
-			if waiting[key] || s.tries[key] == sidecarTries {
+			// A 1.x pane stays until the user closes it, and the strip can come then.
+			if waiting[key] || s.tries[key] == sidecarTries || foreign(tab, found[name].Title, known) {
 				continue
 			}
 			// As for a sidecar, this is the tab's one chance.
-			if len(open[key]) > 0 || !current.Pond.AutoShow || s.ui.stripClosed(s.instance, key) || foreign(tab, found[name].Title, known) {
+			if len(open[key]) > 0 || !current.Pond.AutoShow || s.ui.stripClosed(s.instance, key) {
 				s.tries[key] = sidecarTries
 				continue
 			}

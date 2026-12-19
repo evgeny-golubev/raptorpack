@@ -155,7 +155,8 @@ watchers keep running until Rex Server restarts. To stop only those two now:
 pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$'
 ```
 
-The same goes for the crab watcher once `plugin-pond` is on. To stop it now:
+The same goes for the crab watcher once `plugin-pond` is on, and 1.x crab
+panes that are open stay until you close them. To stop the watcher now:
 
 ```sh
 pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-crab-pond/watcher\.lua$'
