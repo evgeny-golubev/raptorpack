@@ -76,7 +76,8 @@ func (s *stripHosts) handle(to *server) {
 		if json.Unmarshal(params, &a) != nil || a.Plugin == "" || c.hello.Block == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "only a Rex pane can attach, with its plugin"}
 		}
-		if !s.attach(ctx, c, a.Plugin, plugin.Resize{Cols: a.Cols, Rows: a.Rows}) {
+		recorded, known := s.ui.panes(s.model.status().Rex.InstanceID)[c.hello.Block]
+		if known && recorded.Plugin != a.Plugin || !s.attach(ctx, c, a.Plugin, plugin.Resize{Cols: a.Cols, Rows: a.Rows}) {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "this pane's strip is another plugin's"}
 		}
 		return nil, nil
