@@ -201,9 +201,9 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 1
 
-- [ ] port `sprites.lua`, `glyphs.lua` and pond.lua's colours, gradients, canvas, plot, write, row_map, draw_crab and render to rows of spans with `fg`/`bg`
-- [ ] write tests ported from `test.lua` (octants, squat crabs under 3 rows, gradients, fire)
-- [ ] run tests - must pass
+- [x] port `sprites.lua`, `glyphs.lua` and pond.lua's colours, gradients, canvas, plot, write, row_map, draw_crab and render to rows of spans with `fg`/`bg`
+- [x] write tests ported from `test.lua` (octants, squat crabs under 3 rows, gradients, fire)
+- [x] run tests - must pass
 
 ### Task 11: Pond outfits and kinds
 
