@@ -38,11 +38,13 @@ func claudeJobTree() map[int]agent.Process {
 		[4]any{18, 17, 0, "sleep"},
 		[4]any{19, 10, 0, "node"},
 		[4]any{20, 10, 0, "caffeinate"},
+		[4]any{21, 10, 0, "/bin/sh"},
+		[4]any{22, 21, 0, "/usr/bin/git"},
 	)
 }
 
 func TestJobsOf(t *testing.T) {
-	found := jobsOf(10, claudeJobTree(), nil, jobsNow, "Claude")
+	found := jobsOf(10, claudeJobTree(), nil, jobsNow, agent.Claude)
 	if len(found) != 3 {
 		t.Fatalf("jobs, without MCP servers or helpers: %+v", found)
 	}
@@ -56,14 +58,18 @@ func TestJobsOf(t *testing.T) {
 			t.Errorf("job %d = %+v, want %+v", i, found[i], w)
 		}
 	}
-	if got := jobsOf(10, claudeJobTree(), nil, jobsNow, "Codex")[0].detail; got != "Codex's shell" {
+	codex := jobsOf(10, claudeJobTree(), nil, jobsNow, agent.Codex)
+	if got := codex[0].detail; got != "Codex's shell" {
 		t.Errorf("named for its agent: %q", got)
 	}
-	plain := jobsOf(10, jobTree([4]any{30, 10, 5, "(bash)"}), nil, jobsNow, "Claude")
+	if len(codex) != 4 || codex[3].name != "git" {
+		t.Errorf("only a Claude's sh is its own helper: %+v", codex)
+	}
+	plain := jobsOf(10, jobTree([4]any{30, 10, 5, "(bash)"}), nil, jobsNow, agent.Claude)
 	if len(plain) != 1 || plain[0].name != "shell" || plain[0].state != busy {
 		t.Errorf("an exiting shell with nothing in it: %+v", plain)
 	}
-	if got := jobsOf(99, claudeJobTree(), nil, jobsNow, "Claude"); got != nil {
+	if got := jobsOf(99, claudeJobTree(), nil, jobsNow, agent.Claude); got != nil {
 		t.Errorf("another agent's: %+v", got)
 	}
 }
@@ -72,7 +78,7 @@ func TestJobMonitors(t *testing.T) {
 	watch := []transcript.BackgroundTask{{ID: "m1", Name: "errors in deploy.log", At: 900, Expires: 2000, Monitor: true}}
 	monitored := func(age int, monitors []transcript.BackgroundTask) job {
 		running := jobTree([4]any{30, 10, age, "/bin/zsh"}, [4]any{31, 30, 0, "sleep"})
-		return jobsOf(10, running, monitors, jobsNow, "Claude")[0]
+		return jobsOf(10, running, monitors, jobsNow, agent.Claude)[0]
 	}
 	got := monitored(100, watch)
 	if want := (job{name: "errors in deploy.log", kind: "monitor", detail: "Claude's monitor", age: 100, state: busy}); got != want {
@@ -99,7 +105,7 @@ func TestJobMonitors(t *testing.T) {
 	two := jobsOf(10, jobTree([4]any{30, 10, 100, "/bin/zsh"}, [4]any{32, 10, 99, "/bin/zsh"}), []transcript.BackgroundTask{
 		{ID: "a", Name: "first", At: 900, Expires: 2000, Monitor: true},
 		{ID: "b", Name: "second", At: 901, Expires: 2000, Monitor: true},
-	}, jobsNow, "Claude")
+	}, jobsNow, agent.Claude)
 	if len(two) != 2 || two[0].name != "first" || two[1].name != "second" {
 		t.Errorf("the monitor closest in time, each for one shell: %+v", two)
 	}

@@ -122,7 +122,7 @@ func TestGroup(t *testing.T) {
 		[4]any{24, 23, 0, "sleep"},
 	)
 	var tiles []tile
-	for _, j := range jobsOf(10, running, nil, jobsNow, "Claude") {
+	for _, j := range jobsOf(10, running, nil, jobsNow, agent.Claude) {
 		tiles = append(tiles, jobTile(j, jobsNow))
 	}
 	grouped := group(tiles, jobsNow)

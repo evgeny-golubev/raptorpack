@@ -55,7 +55,7 @@ func (j *jobs) of(ctx context.Context, agents []plugin.TabAgent, now int64) (map
 			listed[a.Transcript] = true
 			monitors = j.monitors(a.Transcript)
 		}
-		if found := jobsOf(a.Pid, running, monitors, now, agent.Kind(a.Agent).Name()); len(found) > 0 {
+		if found := jobsOf(a.Pid, running, monitors, now, agent.Kind(a.Agent)); len(found) > 0 {
 			out[a.Block] = found
 		}
 	}
@@ -99,8 +99,9 @@ func (j *jobs) monitors(path string) []transcript.BackgroundTask {
 
 // jobsOf are the shells that the agent with this pid started, each named by the
 // monitor it runs or else by its program. Only executable names are read, never
-// arguments, which can hold secrets. who is the agent's name.
-func jobsOf(pid int, running map[int]agent.Process, monitors []transcript.BackgroundTask, now int64, who string) []job {
+// arguments, which can hold secrets.
+func jobsOf(pid int, running map[int]agent.Process, monitors []transcript.BackgroundTask, now int64, of agent.Kind) []job {
+	who := of.Name()
 	children := map[int][]int{}
 	for p, proc := range running {
 		children[proc.Parent] = append(children[proc.Parent], p)
@@ -111,7 +112,10 @@ func jobsOf(pid int, running map[int]agent.Process, monitors []transcript.Backgr
 	used := map[string]bool{}
 	var out []job
 	for _, shell := range children[pid] {
-		if kind, _ := programKind(running[shell].Argv0); kind != "shell" {
+		kind, name := programKind(running[shell].Argv0)
+		// Claude Code runs its own helpers, such as git's fsmonitor daemon, under
+		// /bin/sh, and the commands of its Bash tool under the user's zsh or bash.
+		if kind != "shell" || of == agent.Claude && name == "sh" {
 			continue
 		}
 		var program string
