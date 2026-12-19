@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -123,6 +124,26 @@ func TestAgentsShown(t *testing.T) {
 		s.Agents = append(s.Agents, &transcript.Agent{ID: fmt.Sprint(i), Start: ago(100), Last: ago(50), Finished: true})
 	}
 	has(t, clicked(agentsBox(&s, boxesOpen()), AgentPrefix+"old"), "● 1: agent")
+
+	// The running come first, whether own or external.
+	s = Snapshot{Agent: agent.Claude,
+		Agents: []*transcript.Agent{
+			{ID: "own-done", Start: ago(2000), Last: ago(1900), Finished: true},
+			{ID: "own-live", Start: ago(900), Last: ago(5)},
+		},
+		Runs: []Run{
+			{ID: "codex-done", External: true, Agent: agent.Codex, State: hub.Done, Start: ago(120), End: ago(60)},
+			{ID: "agy-failed", External: true, Agent: agent.Agy, State: hub.Failed, Start: ago(30), End: ago(25)},
+			{ID: "codex-live", External: true, Agent: agent.Codex, State: hub.Running, Start: ago(600)},
+		},
+	}
+	var shown []string
+	for _, row := range agentsBox(&s, boxesOpen()) {
+		if kind, id, _ := strings.Cut(row[0].ID, ":"); kind+":" == AgentPrefix || kind+":" == RunPrefix {
+			shown = append(shown, id)
+		}
+	}
+	equal(t, "the running first, then the newest", strings.Join(shown, " "), "codex-live own-live agy-failed codex-done own-done")
 }
 
 func TestAgentsTimes(t *testing.T) {

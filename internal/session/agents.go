@@ -41,7 +41,7 @@ func ownLane(a *transcript.Agent, colour ui.Colour, now time.Time) agentsLane {
 }
 
 // agentsBox has the agent's own subagents and those it opened through Hub as lanes on
-// one time axis, newest first.
+// one time axis, the running first, then newest first.
 func agentsBox(s *Snapshot, v view) []ui.Row {
 	now, colour := v.now.Unix(), ui.ThemeOf(s.Agent).Agent
 	var lanes []agentsLane
@@ -104,21 +104,18 @@ func agentsBox(s *Snapshot, v view) []ui.Row {
 	})
 }
 
-// agentsShown are the running lanes and the latest others, up to 5 in all, newest
-// first.
+// agentsShown are the running lanes, then the latest others, up to 5 in all, each
+// newest first.
 func agentsShown(lanes []agentsLane, running int) []agentsLane {
-	room := 5 - running
-	var out []agentsLane
+	var live, rest []agentsLane
 	for _, lane := range slices.Backward(lanes) {
-		if !lane.live {
-			if room <= 0 {
-				continue
-			}
-			room--
+		if lane.live {
+			live = append(live, lane)
+		} else if len(rest) < 5-running {
+			rest = append(rest, lane)
 		}
-		out = append(out, lane)
 	}
-	return out
+	return append(live, rest...)
 }
 
 // row is the lane in n columns: mark and name in nameCols, bar between from and to, and
