@@ -289,7 +289,9 @@ tab at once. A plugin that starts hidden gets its first `tab` when it is shown.
 `agents` has each agent of the tab, `panes` each pane, also those of the agents.
 Both leave out the plugin's own pane, every plugin's strip, sidecars, the Agent
 Dashboard, the settings float, and View and Diff panes. Both are always lists.
-Times are in seconds since 1970, and what isn't known is empty, 0 or `null`.
+Times are in seconds since 1970, and what isn't known is empty, 0 or `null`. When the
+message would be over 1 MiB, the last subagents are missing, and then the last panes
+and agents.
 
 | Field of an agent | Value |
 | --- | --- |

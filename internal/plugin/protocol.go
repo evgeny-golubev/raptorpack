@@ -210,7 +210,8 @@ func decode[M Message](line []byte) (Message, error) {
 }
 
 // Encode returns m as a line with its newline, or ErrTooLong. A Tab's lists are
-// never null in the JSON. A Context loses
+// never null in the JSON; one that doesn't fit loses its agents' last subagents,
+// then its last panes, and then its last agents. A Context loses
 // its largest patches until it fits, and then its last files. A Render loses its
 // last rows. A Result that doesn't fit becomes its error, as the host would end
 // the plugin for it.
@@ -221,7 +222,7 @@ func Encode(m Message) ([]byte, error) {
 	case Render:
 		m = long.fit()
 	case Tab:
-		m = long.filled()
+		m = long.fit()
 	}
 	line, err := encode(m)
 	if r, ok := m.(Result); ok && err == nil && len(line) > MaxLine {
@@ -310,6 +311,29 @@ func (c Context) fit() Context {
 		c.TurnFiles[i] = whole[i]
 	}
 	return c
+}
+
+func (t Tab) fit() Tab {
+	t = t.filled()
+	if room(t) >= 0 {
+		return t
+	}
+	t.Agents = slices.Clone(t.Agents) // the caller's are left alone
+	for cut := true; cut && room(t) < 0; {
+		cut = false
+		for i, a := range t.Agents {
+			if n := len(a.Subagents); n > 0 {
+				t.Agents[i].Subagents, cut = a.Subagents[:n*9/10], true
+			}
+		}
+	}
+	for room(t) < 0 && len(t.Panes) > 0 {
+		t.Panes = t.Panes[:len(t.Panes)*9/10]
+	}
+	for room(t) < 0 && len(t.Agents) > 0 {
+		t.Agents = t.Agents[:len(t.Agents)*9/10]
+	}
+	return t
 }
 
 func (t Tab) filled() Tab {

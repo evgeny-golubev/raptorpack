@@ -440,3 +440,41 @@ func TestContextThatDoesNotFit(t *testing.T) {
 		t.Errorf("too long without files: %v", err)
 	}
 }
+
+func TestTabThatDoesNotFit(t *testing.T) {
+	testenv.Isolate(t)
+	fit := func(tab Tab) Tab {
+		t.Helper()
+		line, err := Encode(tab)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return read(t, string(line)).(Tab)
+	}
+	long := strings.Repeat("d", 1000)
+	var subagents []TabSubagent
+	for range 2000 {
+		subagents = append(subagents, TabSubagent{Type: "Explore", Description: long})
+	}
+	tab := Tab{
+		Agents: []TabAgent{{Block: "b1", Subagents: subagents}, {Block: "b2", Subagents: subagents}},
+		Panes:  []TabPane{{Block: "b3"}},
+	}
+	got := fit(tab)
+	if len(got.Agents) != 2 || len(got.Panes) != 1 || len(got.Agents[0].Subagents) < 300 || len(got.Agents[1].Subagents) < 300 {
+		t.Errorf("%d agents, %d panes, %d subagents", len(got.Agents), len(got.Panes), len(got.Agents[0].Subagents))
+	}
+	if len(tab.Agents[0].Subagents) != 2000 {
+		t.Error("the caller's tab changed")
+	}
+
+	// Too long even without subagents.
+	var panes []TabPane
+	for range 2000 {
+		panes = append(panes, TabPane{Block: "b", Cwd: long})
+	}
+	got = fit(Tab{Agents: []TabAgent{{Block: "b1", Cwd: long, Subagents: subagents[:1]}}, Panes: panes})
+	if len(got.Agents) != 1 || got.Agents[0].Subagents == nil || len(got.Panes) < 800 {
+		t.Errorf("%d agents, %d panes", len(got.Agents), len(got.Panes))
+	}
+}
