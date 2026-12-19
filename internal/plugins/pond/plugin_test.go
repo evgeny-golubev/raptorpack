@@ -164,13 +164,19 @@ func TestPondFrames(t *testing.T) {
 		if n := a.renders(); n != 2 {
 			t.Errorf("%d renders for a blink", n)
 		}
-		a.wait(16 * frameEvery)
+		// From frame 2 nothing moves, so the frames come every second, and frame
+		// 20 is 18 seconds later.
+		a.wait(frameEvery + 17*time.Second)
 		if n := a.renders(); n != 0 {
 			t.Errorf("a still pond sent %d renders", n)
 		}
-		a.wait(3 * frameEvery) // to frame 20, the next blink
+		a.wait(stillEvery)
 		if n := a.renders(); n != 1 {
 			t.Errorf("%d renders for the next blink", n)
+		}
+		a.wait(frameEvery)
+		if n := a.renders(); n != 1 {
+			t.Errorf("%d renders for the blink's end", n)
 		}
 
 		a.send(busyTab)

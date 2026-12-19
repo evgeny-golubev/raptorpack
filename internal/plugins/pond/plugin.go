@@ -15,6 +15,7 @@ import (
 
 const (
 	frameEvery = 250 * time.Millisecond
+	stillEvery = time.Second // for the time texts, as in 1.x
 	jobsEvery  = 3 * time.Second
 )
 
@@ -65,6 +66,7 @@ type pond struct {
 	found      map[string][]job // the jobs by agent pane, from the last poll
 
 	frames, polls *time.Ticker
+	every         time.Duration // of frames
 	frame         int
 	mainBlock     string
 	sent          *plugin.Render
@@ -114,7 +116,7 @@ func (p *pond) setVisible(visible bool) {
 	}
 	p.visible = visible
 	if visible {
-		p.frames, p.polls = time.NewTicker(frameEvery), time.NewTicker(jobsEvery)
+		p.frames, p.polls, p.every = time.NewTicker(frameEvery), time.NewTicker(jobsEvery), frameEvery
 		p.poll()
 		return
 	}
@@ -131,13 +133,22 @@ func (p *pond) poll() {
 }
 
 // show draws the pond while it's visible, and sends the rows when they
-// changed: a still frame sends nothing.
+// changed: a still frame sends nothing. Frames come less often while nothing
+// moves.
 func (p *pond) show() {
 	if !p.visible || p.cols <= 0 || p.rows <= 0 {
 		return
 	}
-	rows, mainBlock, _ := scene(p.cols, p.rows, p.tab, p.found, p.frame, time.Now().Unix(), p.mainBlock)
+	rows, mainBlock, moving := scene(p.cols, p.rows, p.tab, p.found, p.frame, time.Now().Unix(), p.mainBlock)
 	p.mainBlock = mainBlock
+	every := stillEvery
+	if moving {
+		every = frameEvery
+	}
+	if every != p.every {
+		p.every = every
+		p.frames.Reset(every)
+	}
 	r := plugin.Render{Rows: rows}
 	if p.sent != nil && reflect.DeepEqual(r, *p.sent) {
 		return
