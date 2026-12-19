@@ -124,13 +124,13 @@ type job struct {
 
 // newFollower is for the pane with this block ID. send gets the pane's events and
 // must not wait.
-func newFollower(m *model, t *talk, from *sources, plugins *plugins, block string, send func(event string, data json.RawMessage)) *follower {
+func newFollower(m *model, t *talk, from *sources, plugins *plugins, ui *uiState, block string, send func(event string, data json.RawMessage)) *follower {
 	f := &follower{
 		model: m, talk: t, from: from, block: block, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
 	f.plugins = plugins.open(block, send, f.woken)
-	f.plugins.info = newTabInfo(m, from, f.woken)
+	f.plugins.info = newTabInfo(m, from, ui, f.woken)
 	return f
 }
 
@@ -141,7 +141,7 @@ func handleSession(s *server, m *model, t *talk, from *sources, plugins *plugins
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "only a Rex pane can follow a session"}
 		}
 		if c.follower == nil {
-			f := newFollower(m, t, from, plugins, c.hello.Block, c.sendEvent)
+			f := newFollower(m, t, from, plugins, ui, c.hello.Block, c.sendEvent)
 			c.follower = f
 			c.calls.Go(func() { f.run(ctx) })
 		}

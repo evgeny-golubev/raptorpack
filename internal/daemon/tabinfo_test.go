@@ -40,6 +40,8 @@ func TestTabInfoFromRex(t *testing.T) {
 	for _, label := range []string{"Sidecar: Claude", dashboardLabel, "View: a.md", settingsLabel} {
 		s.LabelPane(s.AddSplit(shell), label)
 	}
+	other := s.AddSplit(shell)
+	s.LabelPane(other, "Other") // another pane plugin's strip
 	s.AddTab(session, "other")
 	s.Focus(server)
 	m, _ := followed(t, s, func(m *model) { m.second = 10 * time.Millisecond }, nil)
@@ -59,7 +61,9 @@ func TestTabInfoFromRex(t *testing.T) {
 		}
 	})
 	woken := make(chan struct{}, 1)
-	info := newTabInfo(m, f.from, woken)
+	ui := &uiState{path: filepath.Join(t.TempDir(), "ui.json")}
+	uiMust(t, ui.addPane(m.status().Rex.InstanceID, other, uiPane{Session: session, Label: "Other", Plugin: "other"}))
+	info := newTabInfo(m, f.from, ui, woken)
 
 	want := plugin.Tab{
 		Agents: []plugin.TabAgent{{
@@ -101,7 +105,7 @@ func newTabInfoTrial(t *testing.T) *tabInfoTrial {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); synctest.Wait() })
 	woken := make(chan struct{}, 1)
-	return &tabInfoTrial{followTrial: f, info: newTabInfo(f.model, f.from, woken), woken: woken, ctx: ctx}
+	return &tabInfoTrial{followTrial: f, info: newTabInfo(f.model, f.from, nil, woken), woken: woken, ctx: ctx}
 }
 
 func (d *tabInfoTrial) set(agents ...wire.AgentPane) {
@@ -250,7 +254,7 @@ func TestTabInfoFocus(t *testing.T) {
 	neighbour := s.AddSplit(own)
 	_, elsewhere := s.AddTab(session, "other")
 	m, _ := followed(t, s, nil, nil)
-	info := newTabInfo(m, nil, nil)
+	info := newTabInfo(m, nil, nil, nil)
 
 	if err := info.focus(own, elsewhere); !errors.Is(err, errNotInTab) {
 		t.Errorf("a pane in another tab: %v", err)

@@ -26,6 +26,7 @@ const (
 type stripHosts struct {
 	model   *model
 	from    *sources
+	ui      *uiState
 	paths   paths.Paths
 	find    func(name string) (plugin.Plugin, error)
 	log     *slog.Logger
@@ -61,9 +62,9 @@ type stripPane struct {
 	woken  chan struct{} // its rows changed
 }
 
-func newStripHosts(m *model, from *sources, p paths.Paths, find func(string) (plugin.Plugin, error), running *sync.WaitGroup, woken chan struct{}) *stripHosts {
+func newStripHosts(m *model, from *sources, ui *uiState, p paths.Paths, find func(string) (plugin.Plugin, error), running *sync.WaitGroup, woken chan struct{}) *stripHosts {
 	return &stripHosts{
-		model: m, from: from, paths: p, find: find, log: m.log, running: running, woken: woken,
+		model: m, from: from, ui: ui, paths: p, find: find, log: m.log, running: running, woken: woken,
 		hosts: map[string]*stripHost{}, panes: map[string]*stripPane{},
 	}
 }
@@ -266,7 +267,7 @@ func (s *stripHosts) start(block, name string) {
 		h.rows.Error = ui.Clean(err.Error())
 		return
 	}
-	h.info = newTabInfo(s.model, s.from, h.woken)
+	h.info = newTabInfo(s.model, s.from, s.ui, h.woken)
 	h.host = plugin.NewHost(found, s.paths.PluginData(name), h.log,
 		func(m plugin.Message) { s.received(h, m) },
 		func(text string, final bool) { s.crashed(h, text, final) })

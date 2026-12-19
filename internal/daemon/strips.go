@@ -72,7 +72,7 @@ func newStrips(side *sidecars, binary string, p paths.Paths, woken chan struct{}
 	return &strips{
 		model: m, settings: side.settings, ui: ui, opener: newOpener(nil, binary, m.log, ui), log: m.log, home: p.Home,
 		every: sidecarEvery, woken: woken, mu: &side.mu, find: find,
-		hosts: newStripHosts(m, side.from, p, find, &side.settings.plugins.running, woken),
+		hosts: newStripHosts(m, side.from, ui, p, find, &side.settings.plugins.running, woken),
 		lost:  map[string]lostSidecar{}, auto: map[string]bool{}, failures: map[string]string{},
 	}
 }

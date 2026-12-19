@@ -24,6 +24,7 @@ var errNotInTab = errors.New("the pane isn't in the plugin's tab")
 type tabInfo struct {
 	model *model
 	from  *sources
+	ui    *uiState // whose strips are left out; nil leaves none out
 	woken chan struct{}
 
 	mu     sync.Mutex
@@ -40,15 +41,31 @@ type tabAgent struct {
 	running []plugin.TabSubagent // never changed, as a sent Tab shares it
 }
 
-func newTabInfo(m *model, from *sources, woken chan struct{}) *tabInfo {
-	return &tabInfo{model: m, from: from, woken: woken, agents: map[string]*tabAgent{}}
+func newTabInfo(m *model, from *sources, ui *uiState, woken chan struct{}) *tabInfo {
+	return &tabInfo{model: m, from: from, ui: ui, woken: woken, agents: map[string]*tabAgent{}}
 }
 
-// of is the Tab of own's tab, without own and helper panes, and when to call it
-// again for fresh sessions, or zero. The readings that are due start here and
-// end with ctx.
+// strips are the panes of our strips, whatever their labels.
+func (i *tabInfo) strips() map[string]bool {
+	found := map[string]bool{}
+	if i.ui == nil {
+		return found
+	}
+	for block, p := range i.ui.panes(i.model.status().Rex.InstanceID) {
+		if p.Plugin != "" {
+			found[block] = true
+		}
+	}
+	return found
+}
+
+// of is the Tab of own's tab, without own, strips and helper panes, and when to
+// call it again for fresh sessions, or zero. The readings that are due start
+// here and end with ctx.
 func (i *tabInfo) of(ctx context.Context, own string) (plugin.Tab, time.Time) {
 	t := i.model.tab(own)
+	strips := i.strips()
+	left := func(block, label string) bool { return block == own || strips[block] || helperPane(label) }
 	data := plugin.Tab{Agents: []plugin.TabAgent{}, Panes: []plugin.TabPane{}}
 	now := time.Now()
 	var next time.Time
@@ -57,7 +74,7 @@ func (i *tabInfo) of(ctx context.Context, own string) (plugin.Tab, time.Time) {
 	agents := map[string]*tabAgent{}
 	byBlock := map[string]plugin.TabAgent{}
 	for _, p := range t.agents {
-		if p.BlockID == own || helperPane(p.Label) {
+		if left(p.BlockID, p.Label) {
 			continue
 		}
 		a := i.agents[p.BlockID]
@@ -82,7 +99,7 @@ func (i *tabInfo) of(ctx context.Context, own string) (plugin.Tab, time.Time) {
 	}
 	i.agents = agents
 	for _, p := range t.panes {
-		if p.block == own || helperPane(p.label) {
+		if left(p.block, p.label) {
 			continue
 		}
 		pane := plugin.TabPane{

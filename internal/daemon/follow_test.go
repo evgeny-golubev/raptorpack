@@ -125,7 +125,7 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 func (f *followTrial) follow(block string) *follower {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan struct{})
-	follower := newFollower(f.model, f.talk, f.from, f.plugins, block, func(event string, data json.RawMessage) {
+	follower := newFollower(f.model, f.talk, f.from, f.plugins, nil, block, func(event string, data json.RawMessage) {
 		if strings.HasPrefix(event, "plugin_") {
 			f.events <- wire.Event{Name: event, Data: data}
 			return
