@@ -163,6 +163,25 @@ func TestStripComesAndGoesWithTheAgents(t *testing.T) {
 	}
 }
 
+// Each strip spans the tab, also when they open in one update.
+func TestStripsOfTwoPanePlugins(t *testing.T) {
+	s, p, _, _, a, b := sidecarTab1(t)
+	d := startStrips(t, s, p)
+	stripInstall(t, p, "fish", "Fish", "pane")
+	d.side.config("plugins = [\"crabs\", \"fish\"]\n[sidecar]\nauto_show = false\n")
+	s.SetProcess(b, stripAgent(7))
+	d.look(b)
+	d.expectCalls("two strips", 2, 0)
+	var bottom []string
+	for n := sidecarWindow(t, s, a).Layers[0].Layout; n.Split != nil && n.Split.Direction == rex.SplitVertical; n = n.Split.Before {
+		bottom = append(bottom, n.Split.After.BlockID)
+	}
+	recorded := sidecarPanes(t, p)
+	if len(bottom) != 2 || recorded[bottom[0]].Plugin == "" || recorded[bottom[1]].Plugin == "" {
+		t.Errorf("below the tab's panes: %v, recorded %+v", bottom, recorded)
+	}
+}
+
 func TestStripOnlyOfAnEnabledPanePlugin(t *testing.T) {
 	s, p, _, tab, a, _ := sidecarTab1(t)
 	s.SetProcess(a, stripAgent(7))
