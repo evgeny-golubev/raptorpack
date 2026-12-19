@@ -15,7 +15,7 @@ func runStrip(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("strip", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		printf(stderr, "Usage: raptorpack strip toggle [pond] [--session id] [--block id]\n       raptorpack strip auto-show [on|off]\n")
+		printf(stderr, "Usage: raptorpack strip toggle [<plugin>] [--session id] [--block id]\n       raptorpack strip auto-show [on|off]\n")
 	}
 	here := tabFlags(flags)
 	action := ""

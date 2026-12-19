@@ -15,7 +15,7 @@ func strip(args ...string) (code int, stdout, stderr string) {
 func TestStripArguments(t *testing.T) {
 	testenv.Isolate(t)
 	starts := sidecarStub(t, func() { t.Error("started") })
-	const usage = "Usage: raptorpack strip toggle [pond]"
+	const usage = "Usage: raptorpack strip toggle [<plugin>]"
 	for _, c := range []struct {
 		args   string
 		code   int
