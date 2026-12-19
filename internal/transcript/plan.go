@@ -174,7 +174,7 @@ func parsePlan(text string) *PlanView {
 	view := &PlanView{}
 	done, total := 0, 0 // of the open section
 	inTask := false
-	needs := map[int][]string{} // by task index; a task without the line has none
+	needs := map[int][]planNeed{} // by task index; a task without the line has none
 	closeTask := func() {
 		if inTask && total > 0 && done == total {
 			view.Tasks[len(view.Tasks)-1].State = "done"
@@ -194,9 +194,9 @@ func parsePlan(text string) *PlanView {
 			continue
 		}
 		if m := planDepends.FindStringSubmatch(line); m != nil {
-			deps := []string{}
+			deps := []planNeed{}
 			for _, dep := range planDependsOn.FindAllStringSubmatch(m[1], -1) {
-				deps = append(deps, taskRange(dep[1], dep[2])...)
+				deps = append(deps, planNeed{first: dep[1], last: dep[2]})
 			}
 			needs[len(view.Tasks)-1] = deps
 		}
@@ -214,29 +214,43 @@ func parsePlan(text string) *PlanView {
 	return view
 }
 
-// taskRange is the tasks from first to last, as in "Task 1–16", or first alone
-// when last is empty or the two aren't a range of numbers.
-func taskRange(first, last string) []string {
-	from, err1 := strconv.Atoi(first)
-	to, err2 := strconv.Atoi(last)
-	if err1 != nil || err2 != nil || to < from || to-from > 1000 {
-		return []string{first}
-	}
-	var ids []string
-	for n := from; n <= to; n++ {
-		ids = append(ids, strconv.Itoa(n))
-	}
-	return ids
-}
+// planNeed is a task, or with last the tasks from first to last, as in
+// "Task 1–16".
+type planNeed struct{ first, last string }
 
 // markReady marks the waiting tasks whose dependencies are all done as ready.
-func markReady(tasks []PlanTask, needs map[int][]string) {
+// A range is done when each number in it is a done task, so one that can't be
+// read keeps its task waiting.
+func markReady(tasks []PlanTask, needs map[int][]planNeed) {
 	finished := map[string]bool{}
+	var doneNumbers []int // sorted, each once
 	for _, t := range tasks {
 		finished[t.ID] = t.State == "done"
 	}
+	for id, done := range finished {
+		if n, err := strconv.Atoi(id); done && err == nil && strconv.Itoa(n) == id {
+			doneNumbers = append(doneNumbers, n)
+		}
+	}
+	slices.Sort(doneNumbers)
+	done := func(need planNeed) bool {
+		if need.last == "" {
+			return finished[need.first]
+		}
+		from, err1 := strconv.Atoi(need.first)
+		to, err2 := strconv.Atoi(need.last)
+		if err1 != nil || err2 != nil || to < from {
+			return false
+		}
+		start, _ := slices.BinarySearch(doneNumbers, from)
+		end, found := slices.BinarySearch(doneNumbers, to)
+		if found {
+			end++
+		}
+		return end-start == to-from+1 // false also when it overflows
+	}
 	for i, deps := range needs {
-		if tasks[i].State == "waiting" && !slices.ContainsFunc(deps, func(id string) bool { return !finished[id] }) {
+		if tasks[i].State == "waiting" && !slices.ContainsFunc(deps, func(n planNeed) bool { return !done(n) }) {
 			tasks[i].State = "ready"
 		}
 	}

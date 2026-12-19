@@ -1,8 +1,11 @@
 package transcript
 
 import (
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -117,6 +120,13 @@ func TestParsePlanDepends(t *testing.T) {
 		"### Task 4: D\n**Depends on:** Task 1–3\n- [ ] a\n\n### Task 5: E\n**Depends on:** Task 1-2, Task 3b\n- [ ] a\n\n" +
 		"### Task 3b: F\n- [x] a\n\n### Task 6: G\n**Depends on:** Task 1 - Task 2\n- [ ] a\n")
 	equal(t, "ranges of tasks", planText(v), "|||1 A done|2 B done|3 C waiting|4 D waiting|5 E ready|3b F done|6 G ready")
+
+	huge := fmt.Sprintf("Task %d–%d", math.MaxInt, math.MaxInt)
+	v = parsePlan("### Task 1: A\n- [x] a\n\n### Task 2: B\n**Depends on:** " + huge + "\n- [ ] a\n\n" +
+		"### Task 3: C\n**Depends on:** Task 0-" + strconv.Itoa(math.MaxInt) + ", Task 99999999999999999999-1\n- [ ] a\n\n" +
+		"### Task 4: D\n**Depends on:** " + strings.Repeat("Task 1–1, ", 100000) + "Task 3b-1\n- [ ] a\n\n" +
+		"### Task 5: E\n**Depends on:** " + strings.Repeat("Task 1–1000000, ", 100000) + "\n- [ ] a\n")
+	equal(t, "ranges that can't be read, or are of missing tasks", planText(v), "|||1 A done|2 B waiting|3 C waiting|4 D waiting|5 E waiting")
 }
 
 func TestStartPlan(t *testing.T) {
