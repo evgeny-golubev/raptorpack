@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,8 +23,8 @@ type opener struct {
 	limit  time.Duration // of one call to Rex
 }
 
-// openPane is a pane that runs `raptorpack <args>`: a split to the right of
-// anchor, a tab of its own, or else a float in the tab.
+// openPane is a pane that runs `raptorpack <args>`: a split to the right of or
+// below anchor, a tab of its own, or else a float in the tab.
 type openPane struct {
 	instance string // Rex's
 	session  string
@@ -33,9 +34,13 @@ type openPane struct {
 	args     []string
 	focus    bool
 
-	anchor string         // a pane or a split
-	beside string         // the pane on the left whose share is set again
-	share  func() float64 // of what is on the left, by the settings as they are now
+	anchor    string         // a pane or a split
+	direction string         // of the split: rex.SplitHorizontal, the default, or rex.SplitVertical
+	beside    string         // the pane on the left, or above, whose share is set again
+	share     func() float64 // of what is on the left or above, by the settings as they are now
+
+	strip string // the pane plugin whose strip it is
+	stays bool   // a strip that stays without agents, as a toggle opened it in a tab without one
 
 	newTab bool // a tab of its own in the session, with the pane's label
 
@@ -78,7 +83,7 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 		params["window_label"] = p.label
 	case p.anchor != "":
 		method = "session.new_split"
-		params["anchor_id"], params["direction"], params["side"] = p.anchor, "horizontal", "after"
+		params["anchor_id"], params["direction"], params["side"] = p.anchor, p.split(), "after"
 		params["ratio"], params["focus"] = p.share(), p.focus
 	default:
 		params["window_id"], params["bounds"], params["focus"] = p.tab, p.bounds, p.focus
@@ -108,7 +113,8 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 
 // own records a pane that open made, hands it to Rex.app, and sets its share.
 func (o *opener) own(ctx context.Context, p openPane, block string) {
-	if err := o.ui.addPane(p.instance, block, uiPane{Session: p.session, Tab: p.tab, Label: p.label}); err != nil {
+	record := uiPane{Session: p.session, Tab: p.tab, Label: p.label, Plugin: p.strip, Stays: p.stays}
+	if err := o.ui.addPane(p.instance, block, record); err != nil {
 		o.log.Warn("ui.json not saved", "pane", block, "err", err)
 	}
 	// Rex.app sizes only panes that no other client owns.
@@ -131,7 +137,7 @@ func (o *opener) settleShare(ctx context.Context, p openPane, block string) {
 		case <-time.After(o.settle << try):
 		}
 		share := p.share()
-		err := o.resize(ctx, p.session, p.beside, block, share)
+		err := o.resize(ctx, p.session, p.split(), p.beside, block, share)
 		if ctx.Err() != nil || err == nil && p.share() == share {
 			return
 		}
@@ -147,11 +153,14 @@ func unanswered(err error) bool {
 	return errors.Is(err, rex.ErrDisconnected) || errors.Is(err, context.DeadlineExceeded)
 }
 
-// resize gives the left one of two panes side by side its share of their width.
-func (o *opener) resize(ctx context.Context, session, left, right string, share float64) error {
+func (p openPane) split() string { return cmp.Or(p.direction, rex.SplitHorizontal) }
+
+// resize gives the first of two panes, side by side or one above the other, its
+// share of their width or height.
+func (o *opener) resize(ctx context.Context, session, direction, before, after string, share float64) error {
 	return o.call(ctx, "session.resize_pane", map[string]any{
-		"session_id": session, "direction": "horizontal",
-		"before_block_id": left, "after_block_id": right, "ratio": share,
+		"session_id": session, "direction": direction,
+		"before_block_id": before, "after_block_id": after, "ratio": share,
 	}, nil)
 }
 

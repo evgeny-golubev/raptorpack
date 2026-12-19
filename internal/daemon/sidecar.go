@@ -58,10 +58,11 @@ type sidecars struct {
 
 // sidecarTab is a tab as Rex has it now.
 type sidecarTab struct {
-	session string
-	window  rex.Window
-	agents  []wire.AgentPane // those that a sidecar is for
-	stale   bool             // the model has other panes in it, so maybe other agents
+	session   string
+	window    rex.Window
+	agents    []wire.AgentPane // those that a sidecar is for
+	stale     bool             // the model has other panes in it, so maybe other agents
+	dashboard bool             // the Dashboard's own tab
 }
 
 // lostSidecar is a call to open one in a tab that got no answer, so Rex may have
@@ -76,6 +77,7 @@ type sidecarLayout struct {
 	tabs     map[string]sidecarTab
 	labels   map[string]string // by pane
 	sessions map[string]bool   // those that could be read
+	active   map[string]string // the tab that each of them shows
 	complete bool
 }
 
@@ -162,8 +164,6 @@ func onlySidecars(panes map[string]uiPane) map[string]uiPane {
 	return found
 }
 
-// look asks Rex itself, since the model may be behind and doesn't tell splits
-// from floats.
 func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[string]uiPane) sidecarLayout {
 	sessions := map[string]bool{}
 	for _, a := range agents {
@@ -178,38 +178,45 @@ func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[s
 	for _, lost := range s.lost {
 		sessions[lost.pane.session] = true
 	}
+	return readTabs(ctx, s.opener, s.model, sessions, s.note)
+}
+
+// readTabs asks Rex itself, since the model may be behind and doesn't tell splits
+// from floats.
+func readTabs(ctx context.Context, o *opener, m *model, sessions map[string]bool, note func(string, error)) sidecarLayout {
 	l := sidecarLayout{
-		tabs: map[string]sidecarTab{}, labels: map[string]string{}, sessions: map[string]bool{}, complete: true,
+		tabs: map[string]sidecarTab{}, labels: map[string]string{}, sessions: map[string]bool{}, active: map[string]string{},
+		complete: true,
 	}
 	for id := range sessions {
 		var view rex.View
-		err := s.opener.call(ctx, "session.view", map[string]any{"session_id": id}, &view)
+		err := o.call(ctx, "session.view", map[string]any{"session_id": id}, &view)
 		if refused(err, rex.CodeSessionNotFound) {
 			err = nil
 		}
-		s.note("session "+id+" not read", err)
+		note("session "+id+" not read", err)
 		if err != nil {
 			l.complete = false
 			continue
 		}
-		l.sessions[id] = true
+		l.sessions[id], l.active[id] = true, view.ActiveWindowID
 		for _, w := range view.Windows {
 			tab := sidecarTab{session: id, window: w}
-			known, inTab := s.model.inTab(w.WindowID)
-			panes, dashboard := 0, false
+			known, inTab := m.inTab(w.WindowID)
+			panes := 0
 			for _, layer := range w.Layers {
 				for _, b := range layer.Blocks {
 					l.labels[b.BlockID] = b.Label
 					panes++
 					tab.stale = tab.stale || !known[b.BlockID]
-					dashboard = dashboard || layer.Kind == rex.LayerTiled && b.Label == dashboardLabel
+					tab.dashboard = tab.dashboard || layer.Kind == rex.LayerTiled && b.Label == dashboardLabel
 					i := slices.IndexFunc(inTab, func(a wire.AgentPane) bool { return a.BlockID == b.BlockID })
 					if i >= 0 && layer.Kind == rex.LayerTiled && !agent.IsHub(b.Label) && !helperPane(b.Label) {
 						tab.agents = append(tab.agents, inTab[i])
 					}
 				}
 			}
-			if dashboard { // the Dashboard's own tab
+			if tab.dashboard {
 				tab.agents = nil
 			}
 			tab.stale = tab.stale || panes != len(known)
@@ -390,7 +397,7 @@ func (s *sidecars) resize(ctx context.Context, l sidecarLayout, ours map[string]
 				continue
 			}
 			if left := sidecarNeighbour(tab.window, block); left != "" {
-				err := s.opener.resize(ctx, tab.session, left, block, sidecarShare(width))
+				err := s.opener.resize(ctx, tab.session, rex.SplitHorizontal, left, block, sidecarShare(width))
 				s.note("pane "+block+" not resized", err)
 				if err != nil {
 					continue
@@ -407,12 +414,18 @@ func sidecarShare(width int) float64 { return float64(100-width) / 100 }
 // sidecarNeighbour is a pane on the left of the split whose right side is pane
 // alone, or empty when the user has arranged them in another way.
 func sidecarNeighbour(w rex.Window, pane string) string {
+	return neighbour(w, rex.SplitHorizontal, pane)
+}
+
+// neighbour is the first pane before the split in direction whose second part is
+// pane alone, or empty when there is none.
+func neighbour(w rex.Window, direction, pane string) string {
 	var find func(*rex.Layout) string
 	find = func(n *rex.Layout) string {
 		if n == nil || n.Split == nil {
 			return ""
 		}
-		if n.Split.Direction == rex.SplitHorizontal && n.Split.After != nil && n.Split.After.BlockID == pane {
+		if n.Split.Direction == direction && n.Split.After != nil && n.Split.After.BlockID == pane {
 			left := n.Split.Before
 			for left != nil && left.Split != nil {
 				left = left.Split.Before
@@ -432,7 +445,7 @@ func sidecarNeighbour(w rex.Window, pane string) string {
 }
 
 func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width int) (block string, err error) {
-	anchor := tab.window.Top()
+	anchor := aboveStrips(tab.window, s.ui.panes(s.instance))
 	if anchor == "" { // the opener would make it a float
 		return "", errors.New("the tab has no layout")
 	}

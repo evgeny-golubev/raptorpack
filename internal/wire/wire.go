@@ -62,10 +62,15 @@ const (
 
 const (
 	// MethodStripToggle takes a StripToggle and gives a SidecarShown. It opens or
-	// closes the strip of a pane plugin in the tab, also in a tab without an agent.
+	// closes the strip of a pane plugin in the tab, also in a tab without an agent,
+	// where the strip then stays after agents came and went. It fails with
+	// CodeNoAgent while the daemon isn't connected to Rex, and with CodeFailed for
+	// a plugin that is off or has no strip, in the Dashboard's tab, and in a tab
+	// with another program's pane of the strip's label.
 	MethodStripToggle = "strip_toggle"
 	// MethodPondAutoShow takes a SidecarAutoShow, saves it as pond.auto_show, and
-	// gives the setting as it is then. Open strips stay.
+	// gives the setting as it is then. Open strips stay, and a tab that has an
+	// agent gets none.
 	MethodPondAutoShow = "pond_auto_show"
 )
 
@@ -350,6 +355,7 @@ type StripToggle struct {
 	Tab     string `json:"tab_id,omitempty"`
 	Block   string `json:"block_id,omitempty"`
 	Session string `json:"session_id,omitempty"`
+	Started bool   `json:"started,omitempty"` // as in SidecarToggle
 }
 
 type SidecarShown struct {

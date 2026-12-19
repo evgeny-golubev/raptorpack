@@ -84,11 +84,12 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		return nil, nil
 	})
 
-	woken := make(chan struct{}, 1)
+	woken, stripsWoken := make(chan struct{}, 1), make(chan struct{}, 1)
 	var conversation *talk
 	m := newModel(version, log, func() {
 		s.publish(wire.EventStatus, nil)
 		wake(woken)
+		wake(stripsWoken)
 		conversation.tell()
 	})
 	conversation = newTalk(ctx, p.Database(), m, ui, binary)
@@ -113,12 +114,15 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	ui.handleLeaf(s)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
 	sidecars.handle(ctx, s)
+	strips := newStrips(sidecars, binary, p, stripsWoken)
+	strips.handle(ctx, s)
 
 	listener, err := listen(p.Socket())
 	if err == nil {
 		var following sync.WaitGroup
 		following.Go(func() { m.run(ctx, p.Home) })
 		following.Go(func() { sidecars.run(ctx) })
+		following.Go(func() { strips.run(ctx) })
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		following.Go(func() { hubs.run(ctx) })
@@ -179,6 +183,12 @@ func (s *settings) setAutoShow(on bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return config.Set(s.path, "sidecar.auto_show", on)
+}
+
+func (s *settings) setPondAutoShow(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return config.Set(s.path, "pond.auto_show", on)
 }
 
 // Stop stops the running daemon, of any version, waits until it has ended, and

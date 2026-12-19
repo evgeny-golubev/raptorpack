@@ -156,10 +156,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 3, Task 6
 
-- [ ] `opener` takes a split direction for open and resize
-- [ ] `strips`: open/close/resize/adopt as in Approach (auto-show, first/last agent, user-closed, toggle, ~9% min 3 rows, re-size after re-balance, `Crabs` label, `ui.json` ownership, unowned `Crabs` pane → no strip, no Dashboard tab); daemon serves the toggle and auto-show methods
-- [ ] write tests on `rextest` for each point, plus a sidecar and a strip in one tab
-- [ ] run tests - must pass
+- [x] `opener` takes a split direction for open and resize
+- [x] `strips`: open/close/resize/adopt as in Approach (auto-show, first/last agent, user-closed, toggle, ~9% min 3 rows, re-size after re-balance, `Crabs` label, `ui.json` ownership, unowned `Crabs` pane → no strip, no Dashboard tab); daemon serves the toggle and auto-show methods
+- [x] write tests on `rextest` for each point, plus a sidecar and a strip in one tab
+- [x] run tests - must pass
 
 ### Task 8: Strip hosts
 
