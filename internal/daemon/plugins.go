@@ -336,7 +336,13 @@ func (t *pluginTabs) show(p wire.PluginShow) {
 	if tab := t.tab(p.Plugin); tab != nil {
 		t.shown = p.Plugin
 		if tab.host == nil {
-			if found, ok := t.load(tab); ok {
+			found, ok := t.load(tab)
+			switch {
+			case ok && found.Place == "pane": // installed since it was turned on: its strip runs it
+				t.tabs = slices.DeleteFunc(t.tabs, func(other *pluginTab) bool { return other == tab })
+				t.shown = ""
+				t.listChanged()
+			case ok:
 				tab.host = t.newHost(tab, found)
 			}
 		}

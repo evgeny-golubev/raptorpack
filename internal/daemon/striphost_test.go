@@ -549,6 +549,18 @@ func TestSidecarWithoutPanePlugins(t *testing.T) {
 	}
 }
 
+func TestSidecarWithAPanePluginInstalledLater(t *testing.T) {
+	d := newPluginTrial(t)
+	d.plugins.enable([]string{"echo", "crabs"})
+	d.tab(true, "a", pluginAgent("a", 1))
+	d.open()
+	stripPlayer(t, d.paths)
+	d.side.show(wire.PluginShow{Plugin: "crabs", Cols: 40, Rows: 5})
+	if got := d.side.list().Plugins; d.side.used() || !reflect.DeepEqual(got, []wire.PluginTab{{Name: "echo", Title: "The echo"}}) {
+		t.Errorf("tabs %+v, a plugin runs: %v", got, d.side.used())
+	}
+}
+
 func TestStripPaneInTheDaemon(t *testing.T) {
 	p := pluginIsolate(t)
 	s := rextest.New(t)
