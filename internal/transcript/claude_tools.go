@@ -383,7 +383,11 @@ func (claudeParser) RecordAgent(a *Agent, line []byte, gate *Gate) error {
 		return err
 	}
 	at := epoch(r.Timestamp)
-	a.seen(at)
+	// Claude Code copies the parent's queued prompts, with their old time stamps,
+	// to the start of a subagent's transcript.
+	if r.Type != "attachment" || r.Attachment.Type != "queued_command" {
+		a.seen(at)
+	}
 	switch r.Type {
 	case "assistant":
 		a.Steps++

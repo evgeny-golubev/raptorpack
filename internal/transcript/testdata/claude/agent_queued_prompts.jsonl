@@ -1,0 +1,5 @@
+{"parentUuid":null,"isSidechain":true,"type":"attachment","timestamp":"2026-11-17T08:00:00Z","attachment":{"type":"queued_command","prompt":"an earlier prompt to the parent","isMeta":true}}
+{"parentUuid":"q1","isSidechain":true,"type":"attachment","timestamp":"2026-11-17T09:30:00Z","attachment":{"type":"queued_command","prompt":"another one","isMeta":true}}
+{"type":"user","timestamp":"2026-11-17T10:00:00Z","message":{"role":"user","content":"Map the hooks"}}
+{"type":"attachment","timestamp":"2026-11-17T10:00:01Z","attachment":{"type":"environment"}}
+{"type":"assistant","timestamp":"2026-11-17T10:00:42Z","message":{"content":[{"type":"text","text":"All good."}]}}

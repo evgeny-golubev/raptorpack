@@ -1,0 +1,10 @@
+{
+  "lua": "none: Claude Code puts the parent's queued prompts, with their own old time stamps, at the start of a subagent's transcript",
+  "agent": {
+    "steps": 1,
+    "calls": {},
+    "answer": "All good.",
+    "start": 1794909600,
+    "last": 1794909642
+  }
+}
