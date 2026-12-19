@@ -36,7 +36,7 @@ its panes again.
 | `make check` | `go vet`, the linter, the Go tests, `plugins/rex-flow/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-isolated` | `make check` with a home folder that can't be read and a wrong `REX_SERVER`, and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
-| `make check-lua` | Tests `assets/rex/raptorpack.lua`, and with `tools/stubs-test.lua` the stubs of rex-sidecar, rex-flow and rex-hub | **Runs in a Rex,** with `rex do` and every call faked |
+| `make check-lua` | Tests `assets/rex/raptorpack.lua`, and with `tools/stubs-test.lua` the stubs of rex-sidecar, rex-flow, rex-hub and rex-crab-pond | **Runs in a Rex,** with `rex do` and every call faked |
 | `make snapshot` | Builds the release with goreleaser: both binaries, their archives, `checksums.txt` and the cask. Publishes nothing | `dist/`, which git ignores |
 
 Run `make check` after every change, and `make check-isolated` before a stage is
@@ -97,7 +97,9 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
 1. **Detection:** the ID and `Name` in `internal/agent/agent.go`, the program's file
    name in `kindOf` in `detect.go`, its colours in `ThemeOf` in
    `internal/ui/theme.go`, and the agent in `TestThemes` in `ui_test.go` beside it,
-   which also counts them.
+   which also counts them. Add the program to the pond's agent programs in
+   `kindOfProgram` in `internal/plugins/pond/outfits.go`, so that it's a robot
+   crab when another agent runs it.
 2. **Sessions:** `internal/agent/<agent>.go` with an `Adapter`, which adds itself to
    `adapters` in an `init`. Read databases with `queryDB`, and keep what is slow to
    read in a `cache`. An agent without transcript files needs a copy of its messages

@@ -30,7 +30,7 @@ Repeat until no task has an unchecked box, at most 50 waves. At 50, stop and rep
    - A task without `**Files:**` or without `**Depends on:**` runs alone, in order.
    - The "Verify acceptance criteria" and documentation tasks run alone, after every other task is done.
 2. **Announce it**: for each task, its number, title and unchecked items.
-3. **Start the workers.** One `rex-flow:task-worker` agent per task, all in ONE message. Each prompt holds:
+3. **Start the workers.** One `rex-flow:task-worker` agent per task, all in ONE message, each with the description `Task N: <title>` (the PLAN box marks a task running by it). Each prompt holds:
    - the plan path and the task's full section text;
    - its `**Files:**` list, and that it must not touch any other file;
    - the test command, or that none is known;

@@ -404,6 +404,7 @@ it.
 | `plugin_unused` | `plugin`, `keys` | The same |
 | `plugin_ask` | `plugin`, and `question`, or `null` to close the open one | The same |
 | `plugin_notice` | `plugin`, `text` | The same |
+| `strip_rows` | `render`, the plugin's last `render`, or `error`, why it can't be shown, and `stopped`: it starts again only when another tab and then the strip's tab have been shown | The strip's pane that called `strip_attach`, without a subscription |
 | `dashboard_snapshot` | Every agent in Rex, see Dashboard | Each client that called `dashboard_follow`, without a subscription |
 
 For the status, subscribe, call `status`, and call it again after each event. A

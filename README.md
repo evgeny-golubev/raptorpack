@@ -273,6 +273,47 @@ that still has the 1.x pond's strip gets no second one.
   or the Crabs box in the [settings](#settings) turn opening by itself on or
   off. It's on by default.
 
+**Reading the crabs.** A crab's colour shows what kind of thing it is, its hat
+its job, and how it moves its state. Its text is its name, then its model,
+type or folder, then how long it has run.
+
+| You see | It means |
+| --- | --- |
+| Bobbing, stepping and waving | Busy: a working agent, or a running subagent, job or program |
+| Faded and still | An agent waiting for you |
+| Faded, eyes shut, a drifting `z` | A shell with nothing running (`✓ zzz` after a command that worked), or an agent's shell that only sleeps (`waiting`) |
+| On fire, with `exit 2!` | The shell's last command failed with that code |
+
+The first crab is the tab's main agent: the focused agent pane, or the last
+one that was. Agents and their subagents wear their agent's colours, as in
+the sidecar. A Claude dresses by its model and effort: a wizard for Fable; for
+Opus a scientist (max), painter (xhigh), crown (high), ninja (low) or cowboy
+(otherwise); a musician for Sonnet and a gardener for Haiku. Other agents
+dress by effort: a scientist for high or xhigh, a ninja for low or minimal,
+else a robot. A subagent's outfit comes from the first word of its type or
+task that names a job, such as an explorer for "search", a magnifying glass
+for "review" or a hard hat for "test". The word lists are in
+`internal/plugins/pond/outfits.go`.
+
+Programs in the tab's panes, and an agent's background jobs, take the colour
+of their kind:
+
+| Colour | Kind | Outfit | Such as |
+| --- | --- | --- | --- |
+| Sky blue | Monitor | Magnifying glass | A Claude Monitor, named by its description, or a running `tail` |
+| Blue | Editor | Sunglasses and a screen | nvim, vim, helix, zed |
+| Red | Git | Flag | git, gh, lazygit, jj |
+| Yellow | Build or test | Hard hat and wrench, the hat in the program's brand colour if it has one | go, cargo, make, npm, bun, python |
+| Violet | Server | Server rack | docker, kubectl, psql, terraform, and any pane listening on a port, which shows the port (`:3000`) |
+| Purple | Remote | Diving mask | ssh, mosh, rsync |
+| Teal | Agent CLI | Robot antenna | gemini, aider, goose, or an agent that another agent runs |
+| Green | Anything else | None | |
+| Grey | Shell | Nightcap | zsh, bash, fish |
+
+Same crabs merge into one with a count, such as `docker ×2`, and show the
+longest uptime. Sleeping crabs go last. A taller pane wraps the crabs onto
+more rows. When they still don't fit, a grey crab with `+N` counts the rest.
+
 ## Talking
 
 The agents in a tab have names, such as `claude-1` and `codex-1`, and talk in

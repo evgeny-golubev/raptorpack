@@ -287,9 +287,9 @@ tab at once. A plugin that starts hidden gets its first `tab` when it is shown.
 ```
 
 `agents` has each agent of the tab, `panes` each pane, also those of the agents.
-Both leave out the plugin's own pane, sidecars, the Agent Dashboard and
-raptorpack's other panes. Both are always lists. Times are in seconds since 1970,
-and what isn't known is empty, 0 or `null`.
+Both leave out the plugin's own pane, the Crabs strip, sidecars, the Agent
+Dashboard, the settings float, and View and Diff panes. Both are always lists.
+Times are in seconds since 1970, and what isn't known is empty, 0 or `null`.
 
 | Field of an agent | Value |
 | --- | --- |
