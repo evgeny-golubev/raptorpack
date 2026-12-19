@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -25,6 +26,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/pond"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/tasks"
 	"github.com/evgeny-golubev/raptorpack/internal/setup"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -47,7 +49,16 @@ var builtInPrograms = map[string]func(args []string, in io.Reader, out io.Writer
 	},
 	"tasks":     tasks.RunTasks,
 	"reminders": tasks.RunReminders,
+	"pond": func(args []string, in io.Reader, out io.Writer) error {
+		if len(args) > 0 {
+			return errors.New("pond takes no arguments")
+		}
+		return pond.Run(in, out)
+	},
 }
+
+// v1Pond is a line of init.lua that loads the 1.x crab pond, not commented out.
+var v1Pond = regexp.MustCompile(`(?m)^[ \t]*require[ \t]*\(?[ \t]*["']extensions\.rex-crab-pond["']`)
 
 func runPluginRun(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -294,6 +305,11 @@ func (s pluginStore) enable(name string, out io.Writer) error {
 		return err
 	}
 	printf(out, "%s is on.\n", name)
+	if name == "pond" {
+		if init, _ := os.ReadFile(s.RexInit()); v1Pond.Match(init) {
+			printf(out, "The 1.x crab pond still loads in init.lua; run `raptorpack setup` to switch it off.\n")
+		}
+	}
 	return nil
 }
 

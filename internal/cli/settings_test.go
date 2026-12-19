@@ -117,6 +117,7 @@ func TestPluginsForTheSettings(t *testing.T) {
 		{Name: "notes", Title: "Notes"},
 		{Name: "gone", Error: `the plugin "gone" isn't installed`},
 		{Name: "changes", Title: "Changes"},
+		{Name: "pond", Title: "Crabs"},
 		{Name: "reminders", Title: "Reminders"},
 		{Name: "tasks", Title: "Tasks"},
 	}

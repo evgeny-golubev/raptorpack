@@ -63,10 +63,13 @@ func BuiltIn(binary string) []Plugin {
 			{Name: "report_done", Args: []string{"id", "note"}},
 		}
 	}
+	pond := builtIn("pond", "Crabs", []string{"tab"}, nil)
+	pond.Place = "pane"
 	return []Plugin{
 		builtIn("changes", "Changes", []string{"agent", "repo"}, nil),
 		builtIn("tasks", "Tasks", []string{"actions"}, taskActions("parent")), // only Google Tasks has steps
 		builtIn("reminders", "Reminders", []string{"actions"}, taskActions()),
+		pond,
 	}
 }
 

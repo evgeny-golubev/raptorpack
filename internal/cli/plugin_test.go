@@ -154,8 +154,10 @@ func TestPluginRun(t *testing.T) {
 	if code := Main([]string{"plugin-run"}, strings.NewReader(""), &out, &failed); code != 2 {
 		t.Errorf("exit code %d without a name", code)
 	}
-	if code := Main([]string{"plugin-run", "changes"}, strings.NewReader(`{"type":"shutdown"}`+"\n"), &out, &failed); code != 0 {
-		t.Errorf("exit code %d of changes", code)
+	for _, name := range []string{"changes", "pond"} {
+		if code := Main([]string{"plugin-run", name}, strings.NewReader(`{"type":"shutdown"}`+"\n"), &out, &failed); code != 0 {
+			t.Errorf("exit code %d of %s", code, name)
+		}
 	}
 	check(t, "stdout", out.String(), "")
 }
@@ -177,6 +179,7 @@ func TestPluginRunArguments(t *testing.T) {
 		{[]string{"tasks", "nope"}, "raptorpack plugin-run: usage: raptorpack plugin-run tasks [login | import-client <file>]\n"},
 		{[]string{"tasks", "import-client"}, "usage: raptorpack plugin-run tasks"},
 		{[]string{"reminders", "x"}, "raptorpack plugin-run: reminders takes no arguments\n"},
+		{[]string{"pond", "x"}, "raptorpack plugin-run: pond takes no arguments\n"},
 	} {
 		var out, failed strings.Builder
 		if code := Main(append([]string{"plugin-run"}, c.args...), strings.NewReader(""), &out, &failed); code != 1 {
@@ -237,7 +240,7 @@ func TestPluginCallWithoutTheDaemon(t *testing.T) {
 func TestPluginList(t *testing.T) {
 	s := pluginTest(t)
 	pluginRun(t, 0, "NAME       STATE  VERSION   TITLE      PROBLEM\nchanges    off    built in  Changes    -\n"+
-		"reminders  off    built in  Reminders  -\ntasks      off    built in  Tasks      -\n", "", "list")
+		"pond       off    built in  Crabs      -\nreminders  off    built in  Reminders  -\ntasks      off    built in  Tasks      -\n", "", "list")
 
 	pluginFolder(t, s.Plugin("notes"), "notes", "My\u202e notes")
 	pluginFolder(t, s.Plugin("other"), "another", "Other")
@@ -255,6 +258,7 @@ func TestPluginList(t *testing.T) {
 		`gone on - - the plugin "gone" isn't installed`,
 		"changes off built in Changes -",
 		"other off 1.0 Other " + s.Plugin("other") + ` has the plugin "another", so the folder needs that name`,
+		"pond off built in Crabs -",
 		"reminders off built in Reminders -",
 		"tasks off built in Tasks -",
 	}
@@ -267,7 +271,7 @@ func TestPluginList(t *testing.T) {
 		t.Fatal(err)
 	}
 	notes := pluginInfo{Name: "notes", Title: "My\u202e notes", Version: "1.0", Enabled: true, Folder: s.Plugin("notes")}
-	if len(got.Plugins) != 6 || got.Plugins[0] != notes {
+	if len(got.Plugins) != 7 || got.Plugins[0] != notes {
 		t.Errorf("got %+v", got)
 	}
 
@@ -307,6 +311,31 @@ func TestPluginEnableDisable(t *testing.T) {
 	pluginRun(t, 1, "", "config.toml", "remove", "notes")
 	s.wantSettings(t, broken)
 	s.wantInstalled(t, "notes")
+}
+
+// While init.lua still loads the 1.x pond, turning on the Go one says how to
+// switch the old one off.
+func TestPluginEnablePond(t *testing.T) {
+	s := pluginTest(t)
+	const hint = "pond is on.\nThe 1.x crab pond still loads in init.lua; run `raptorpack setup` to switch it off.\n"
+	if out := pluginRun(t, 0, "pond is on.", "", "enable", "pond"); out != "pond is on.\n" {
+		t.Errorf("without init.lua: %q", out)
+	}
+	for init, want := range map[string]string{
+		"require(\"extensions.rex-sidecar\")\n  require( 'extensions.rex-crab-pond' )\n": hint,
+		"require \"extensions.rex-crab-pond\"\n":                                         hint,
+		"-- raptorpack:off require(\"extensions.rex-crab-pond\")\n":                      "pond is on.\n",
+		"require(\"extensions.rex-crab-ponds\")\n":                                       "pond is on.\n",
+	} {
+		pluginWrite(t, s.RexInit(), init, 0o644)
+		if out := pluginRun(t, 0, "pond is on.", "", "enable", "pond"); out != want {
+			t.Errorf("init.lua %q: got %q, want %q", init, out, want)
+		}
+	}
+	if out := pluginRun(t, 0, "changes is on.", "", "enable", "changes"); out != "changes is on.\n" {
+		t.Errorf("changes: %q", out)
+	}
+	s.wantSettings(t, "plugins = [\"pond\", \"changes\"]\n")
 }
 
 func TestPluginProgramOutsideOfPATH(t *testing.T) {

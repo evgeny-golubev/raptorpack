@@ -253,10 +253,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 2, Task 12, Task 13
 
-- [ ] loop: `tab`/`resize`/`visible`; jobs after each `tab` change and every 3 s while visible; frames ~4/s only while visible and moving, none when still or hidden; a click on a crab with a pane sends `focus`
-- [ ] built-in `pond` (`place = "pane"`, `needs = ["tab"]`, title `Crabs`) in `plugin.BuiltIn` and `builtInPrograms`; `plugin enable pond` hints at `raptorpack setup` while the 1.x `require("extensions.rex-crab-pond")` line is active
-- [ ] write tests (no render while hidden or still, job cadence, focus on click, built-in run, hint)
-- [ ] run tests - must pass
+- [x] loop: `tab`/`resize`/`visible`; jobs after each `tab` change and every 3 s while visible; frames ~4/s only while visible and moving, none when still or hidden; a click on a crab with a pane sends `focus`
+- [x] built-in `pond` (`place = "pane"`, `needs = ["tab"]`, title `Crabs`) in `plugin.BuiltIn` and `builtInPrograms`; `plugin enable pond` hints at `raptorpack setup` while the 1.x `require("extensions.rex-crab-pond")` line is active
+- [x] write tests (no render while hidden or still, job cadence, focus on click, built-in run, hint)
+- [x] run tests - must pass
 
 ### Task 15: Pond settings row and palette actions
 

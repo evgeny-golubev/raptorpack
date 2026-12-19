@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -281,11 +282,14 @@ func TestBuiltIn(t *testing.T) {
 	testenv.Isolate(t)
 	const binary = "/My Apps/raptorpack"
 	plugins := BuiltIn(binary)
-	if len(plugins) != 3 || plugins[0].Name != "changes" || plugins[1].Name != "tasks" || plugins[2].Name != "reminders" {
+	if len(plugins) != 4 || plugins[0].Name != "changes" || plugins[1].Name != "tasks" || plugins[2].Name != "reminders" || plugins[3].Name != "pond" {
 		t.Fatalf("got %+v", plugins)
 	}
 	if argv, err := plugins[0].Argv(); err != nil || !slices.Equal(argv, []string{binary, "plugin-run", "changes"}) {
 		t.Errorf("starts as %q, %v", argv, err)
+	}
+	if pond := plugins[3]; pond.Title != "Crabs" || !slices.Equal(pond.Needs, []string{"tab"}) {
+		t.Errorf("the pond: %+v", pond)
 	}
 	// These lists are all that agents may pass.
 	taskActions := func(addArgs ...string) []Action {
@@ -296,7 +300,7 @@ func TestBuiltIn(t *testing.T) {
 		}
 	}
 	for _, p := range plugins {
-		if p.Place != "tab" {
+		if place := map[string]string{"pond": "pane"}[p.Name]; p.Place != cmp.Or(place, "tab") {
 			t.Errorf("%s has the place %q", p.Name, p.Place)
 		}
 		want := map[string][]Action{"changes": nil, "tasks": taskActions("parent"), "reminders": taskActions()}[p.Name]
