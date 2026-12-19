@@ -361,7 +361,7 @@ func (s *strips) resize(ctx context.Context, l sidecarLayout, ours map[string]ui
 			if due := s.hosts.takeShareDue(block); !due && (!known || before == shape) {
 				continue
 			}
-			p := openPane{session: tab.session, direction: rex.SplitVertical, beside: above, share: func() float64 { return s.hosts.share(block) }}
+			p := openPane{session: tab.session, direction: rex.SplitVertical, beside: above, share: s.hosts.share}
 			go s.opener.settleShare(ctx, p, block)
 		}
 	}
@@ -424,7 +424,7 @@ func (s *strips) open(ctx context.Context, id string, tab sidecarTab, p plugin.P
 	pane := openPane{
 		instance: s.instance, session: tab.session, tab: id, label: p.Title, folder: s.home,
 		args: []string{"pane", "plugin", p.Name}, anchor: anchor, direction: rex.SplitVertical,
-		beside: firstPane(tab.window), share: func() float64 { return stripAbove }, strip: p.Name, stays: stays,
+		beside: firstPane(tab.window), share: s.hosts.share, strip: p.Name, stays: stays,
 	}
 	key := stripKey(p.Name, id)
 	block, err := s.opener.open(ctx, pane)

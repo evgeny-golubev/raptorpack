@@ -469,7 +469,7 @@ func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width in
 	pane := openPane{
 		instance: s.instance, session: tab.session, tab: id, label: sidecarLabel + name, folder: root,
 		args: []string{"pane", "session"}, anchor: anchor, beside: beside.BlockID,
-		share: func() float64 { return sidecarShare(int(s.settings.load().Sidecar.Width)) },
+		share: func(string) float64 { return sidecarShare(int(s.settings.load().Sidecar.Width)) },
 	}
 	block, err = s.opener.open(ctx, pane)
 	switch {

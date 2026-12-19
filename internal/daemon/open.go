@@ -34,10 +34,10 @@ type openPane struct {
 	args     []string
 	focus    bool
 
-	anchor    string         // a pane or a split
-	direction string         // of the split: rex.SplitHorizontal, the default, or rex.SplitVertical
-	beside    string         // the pane on the left, or above, whose share is set again
-	share     func() float64 // of what is on the left or above, by the settings as they are now
+	anchor    string                     // a pane or a split
+	direction string                     // of the split: rex.SplitHorizontal, the default, or rex.SplitVertical
+	beside    string                     // the pane on the left, or above, whose share is set again
+	share     func(block string) float64 // of what is on the left or above, as it is now, for the new pane, or "" before it opens
 
 	strip string // the pane plugin whose strip it is
 	stays bool   // a strip that stays without agents, as a toggle opened it in a tab without one
@@ -84,7 +84,7 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 	case p.anchor != "":
 		method = "session.new_split"
 		params["anchor_id"], params["direction"], params["side"] = p.anchor, p.split(), "after"
-		params["ratio"], params["focus"] = p.share(), p.focus
+		params["ratio"], params["focus"] = p.share(""), p.focus
 	default:
 		params["window_id"], params["bounds"], params["focus"] = p.tab, p.bounds, p.focus
 	}
@@ -136,9 +136,9 @@ func (o *opener) settleShare(ctx context.Context, p openPane, block string) {
 			return
 		case <-time.After(o.settle << try):
 		}
-		share := p.share()
+		share := p.share(block)
 		err := o.resize(ctx, p.session, p.split(), p.beside, block, share)
-		if ctx.Err() != nil || err == nil && p.share() == share {
+		if ctx.Err() != nil || err == nil && p.share(block) == share {
 			return
 		}
 		if err != nil && (!unanswered(err) || try == 3) {

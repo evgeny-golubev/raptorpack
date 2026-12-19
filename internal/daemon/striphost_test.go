@@ -450,6 +450,30 @@ func TestStripKeepsThreeRows(t *testing.T) {
 	}
 }
 
+func TestStripKeepsThreeRowsFromItsFirstShare(t *testing.T) {
+	d := startStripHosts(t)
+	d.s.BeforeAnswer("session.disown_block", func() {
+		for block, p := range d.ui.panes(d.instance) {
+			if p.Plugin == "crabs" {
+				d.attach(block, 80, 2)
+			}
+		}
+	})
+	d.withStrip()
+	sharesSettled(t)
+	resizes := d.s.Calls("session.resize_pane")
+	if len(resizes) == 0 {
+		t.Fatal("no share set")
+	}
+	for _, call := range resizes {
+		var got map[string]any
+		uiMust(t, json.Unmarshal(call.Payload, &got))
+		if got["ratio"] != stripShareFor(2) {
+			t.Errorf("resized %v, want the share %v", got, stripShareFor(2))
+		}
+	}
+}
+
 func TestStripFoundThroughItsPane(t *testing.T) {
 	d := startStripHosts(t)
 	d.connected = d.hosts.attachedAs

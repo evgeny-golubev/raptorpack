@@ -53,7 +53,7 @@ func openTrial(t *testing.T) (*rextest.Server, *opener, openPane, *syncBuffer) {
 	uiMust(t, o.call(testContext(t), "session.attach", map[string]any{"session_id": session}, nil))
 	return s, o, openPane{
 		instance: "rex:1", session: session, tab: tab, label: "Sidecar: tab", folder: "/my src",
-		args: []string{"pane", "session"}, anchor: shell, beside: shell, share: func() float64 { return 0.7 },
+		args: []string{"pane", "session"}, anchor: shell, beside: shell, share: func(string) float64 { return 0.7 },
 	}, log
 }
 
@@ -121,7 +121,7 @@ func TestOpenSplit(t *testing.T) {
 func TestOpenStrip(t *testing.T) {
 	s, o, p, _ := openTrial(t)
 	p.label, p.direction, p.strip, p.stays = "Crabs", rex.SplitVertical, "pond", true
-	p.share = func() float64 { return 0.9 }
+	p.share = func(string) float64 { return 0.9 }
 	block, err := o.open(testContext(t), p)
 	uiMust(t, err)
 
@@ -264,7 +264,7 @@ func TestShareOfANewSplit(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				api, log := &openShares{errs: c.errs}, &syncBuffer{}
-				split := openPane{share: func() float64 { return 0.7 }}
+				split := openPane{share: func(string) float64 { return 0.7 }}
 				o := &opener{rex: api, log: slog.New(slog.NewTextHandler(log, nil)), settle: time.Second, limit: time.Second}
 				start := time.Now()
 				o.settleShare(t.Context(), split, "block:1")
