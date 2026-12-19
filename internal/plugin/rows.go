@@ -101,7 +101,7 @@ func RowOf(r ui.Row) Row {
 		last := len(out) - 1
 		switch {
 		case span.Text == "":
-		case last >= 0 && sameLook(out[last], span):
+		case last >= 0 && SameLook(out[last], span):
 			out[last].Text += span.Text
 		default:
 			out = append(out, span)
@@ -110,7 +110,8 @@ func RowOf(r ui.Row) Row {
 	return out
 }
 
-func sameLook(a, b Span) bool {
+// SameLook tells whether two spans differ only in their text.
+func SameLook(a, b Span) bool {
 	a.Text = b.Text
 	return a == b
 }

@@ -28,9 +28,6 @@ var colours = map[string]string{
 	"other":   "#6DBE6D",
 	"text":    "#D6D6D6",
 	"dim":     "#8A8A8A",
-	"busy":    "#46A758",
-	"idle":    "#8A8A8A",
-	"bad":     "#E5484D",
 }
 
 // crabCols is a crab's width in cells.
@@ -369,7 +366,7 @@ func (c *canvas) render() []plugin.Row {
 			}
 			s := c.cell(col, row)
 			s.ID = c.ids[row*c.cols+col]
-			if last := len(line) - 1; last >= 0 && sameLook(line[last], s) {
+			if last := len(line) - 1; last >= 0 && plugin.SameLook(line[last], s) {
 				line[last].Text += s.Text
 			} else {
 				line = append(line, s)
@@ -445,9 +442,4 @@ func twoColours(px [8]colour) (fg, bg colour) {
 		bg = 0
 	}
 	return fg, bg
-}
-
-func sameLook(a, b plugin.Span) bool {
-	a.Text = b.Text
-	return a == b
 }
