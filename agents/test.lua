@@ -687,7 +687,7 @@ local ok, err = pcall(function()
 	equal(cached.edge, nil, "one exactly ttl old goes, as it isn't used again")
 	equal(cached.fresh and cached.fresh.at, 99, "a fresh lookup stays")
 
-	-- Themes: every adapter declares one hex palette for sidecar and pond.
+	-- Themes: every adapter declares one hex palette, raptorpack's colours.
 	local c = U.rgb("#D97757")
 	equal(c[1] .. "," .. c[2] .. "," .. c[3], "217,119,87", "hex to rgb")
 	for _, adapter in ipairs(A.list) do

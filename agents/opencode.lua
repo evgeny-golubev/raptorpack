@@ -194,7 +194,7 @@ return function(U)
 
 	--- Copies the session's new final messages to its JSONL file, and a
 	--- question it waits on, and returns the file's path. A lock folder keeps
-	--- two processes (a sidecar and the pond) from adding the same lines.
+	--- two processes from adding the same lines.
 	--- The time_updated each session was last copied at, so an unchanged one
 	--- isn't queried again; and whether old copies were cleared this run.
 	local synced, pruned = {}, false
