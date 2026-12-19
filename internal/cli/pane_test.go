@@ -28,7 +28,7 @@ func TestPaneErrors(t *testing.T) {
 	}
 	defer func() { _ = null.Close() }()
 
-	const usage, terminal = "Usage: raptorpack pane session|dashboard|settings\n", "raptorpack pane: this needs a terminal\n"
+	const usage, terminal = "Usage: raptorpack pane session|dashboard|settings|plugin <name>\n", "raptorpack pane: this needs a terminal\n"
 	const dashboardUsage = "Usage: raptorpack pane dashboard [--float] [--session id] [--tab id]\n"
 	for _, c := range []struct {
 		name, block string
@@ -45,6 +45,10 @@ func TestPaneErrors(t *testing.T) {
 		{"dashboard without a terminal", "b", []string{"dashboard", "--float", "--session", "s1", "--tab", "w1"}, 1, terminal},
 		{"unknown dashboard flag", "b", []string{"dashboard", "--nope"}, 2, "flag provided but not defined: -nope\n" + dashboardUsage},
 		{"dashboard with more", "b", []string{"dashboard", "--float", "more"}, 2, dashboardUsage},
+		{"plugin without a terminal", "b", []string{"plugin", "pond"}, 1, terminal},
+		{"plugin without a name", "b", []string{"plugin"}, 2, usage},
+		{"plugin with an empty name", "b", []string{"plugin", ""}, 2, usage},
+		{"plugin with more", "b", []string{"plugin", "pond", "more"}, 2, usage},
 	} {
 		t.Setenv("REX_BLOCK", c.block)
 		var stdout, stderr strings.Builder

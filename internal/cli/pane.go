@@ -23,8 +23,13 @@ func runPane(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		draw["dashboard"] = func(ctx context.Context, o pane.Options) error { return pane.Dashboard(ctx, o, at) }
 		args = args[:1]
 	}
+	if len(args) == 2 && args[0] == "plugin" && args[1] != "" {
+		name := args[1]
+		draw["plugin"] = func(ctx context.Context, o pane.Options) error { return pane.Strip(ctx, o, name) }
+		args = args[:1]
+	}
 	if len(args) != 1 || draw[args[0]] == nil {
-		printf(stderr, "Usage: raptorpack pane session|dashboard|settings\n")
+		printf(stderr, "Usage: raptorpack pane session|dashboard|settings|plugin <name>\n")
 		return 2
 	}
 	if err := drawPane(draw[args[0]], stdin, stdout); err != nil {

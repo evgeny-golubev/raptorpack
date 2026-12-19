@@ -187,9 +187,9 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 1, Task 8
 
-- [ ] `raptorpack pane plugin <name>`: rows full size, clicks/keys, the plugin's error, reconnecting while the daemon is gone
-- [ ] write snapshot tests (colours, error, reconnecting, click) and a dispatch test
-- [ ] run tests - must pass
+- [x] `raptorpack pane plugin <name>`: rows full size, clicks/keys, the plugin's error, reconnecting while the daemon is gone
+- [x] write snapshot tests (colours, error, reconnecting, click) and a dispatch test
+- [x] run tests - must pass
 
 ### Task 10: Pond sprites and canvas
 
