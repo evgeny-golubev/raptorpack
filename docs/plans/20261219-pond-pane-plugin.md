@@ -225,9 +225,9 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 4, Task 11
 
-- [ ] from a `Tab`: main agent (focused, else last main), other agents, subagents, jobs, pane crabs (busy first, labels from program and cwd, `exit N!` fire, port); grouping (`docker ×2`, `waiting ×3`, longest uptime, waiting last), wrapping, `+N`, three text lines; click ids for crabs with a pane
-- [ ] write tests ported from `test.lua` (group, pane_crab, scene)
-- [ ] run tests - must pass
+- [x] from a `Tab`: main agent (focused, else last main), other agents, subagents, jobs, pane crabs (busy first, labels from program and cwd, `exit N!` fire, port); grouping (`docker ×2`, `waiting ×3`, longest uptime, waiting last), wrapping, `+N`, three text lines; click ids for crabs with a pane
+- [x] write tests ported from `test.lua` (group, pane_crab, scene)
+- [x] run tests - must pass
 
 ### Task 13: Pond background jobs
 
