@@ -213,9 +213,9 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 10
 
-- [ ] port `claude_outfit`, `subagent_outfit`, `codex_outfit`, `agent_outfit`, `program_kind`, `program_accent`, agent colours
-- [ ] write tests ported from `test.lua`
-- [ ] run tests - must pass
+- [x] port `claude_outfit`, `subagent_outfit`, `codex_outfit`, `agent_outfit`, `program_kind`, `program_accent`, agent colours
+- [x] write tests ported from `test.lua`
+- [x] run tests - must pass
 
 ### Task 12: Pond scene
 
