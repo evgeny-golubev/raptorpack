@@ -347,7 +347,7 @@ Fields are only ever added, and unknown ones are ignored.
 | `sidecar_auto_show` | `on`, or nothing to only ask | `on` |
 | `strip_toggle` | `plugin`, and `tab_id`, `block_id` or `session_id`, and `started` | `shown`. Fails for a plugin that is off or has no strip, in the Dashboard's tab, and in a tab with another program's pane of the strip's label |
 | `pond_auto_show` | `on`, or nothing to only ask | `on`, saved as `pond.auto_show` |
-| `strip_attach` | `plugin`, `cols`, `rows` | None. From the strip's pane: from then on it gets `strip_rows`, the plugin's last `render` or its error, after each change |
+| `strip_attach` | `plugin`, `cols`, `rows` | None. From the strip's pane: from then on it gets `strip_rows`, the plugin's last `render` or its error, after each change. Fails when the strip runs another plugin |
 | `strip_key`, `strip_click`, `strip_resize` | `key`, `id`, or `cols` and `rows` | None. For the strip's plugin, after `strip_attach` |
 | `session_follow` | | `folded`: the names of the folded boxes, and `plugins` as in `plugin_tabs`. From then on this client gets `session_snapshot`, `session_hidden` and the plugins' events |
 | `session_pin` | `block` | None. Shows this agent whichever pane has the focus, until it leaves the tab. An empty `block` follows the focus again |
@@ -642,9 +642,10 @@ plugin. Sidecars leave such plugins out.
 background job and program of its tab as a crab, as 1.x's rex-crab-pond did. It finds
 the jobs under an agent in the list of processes after each change of `tab` and every
 3 seconds while it's shown, never while hidden, and names Claude's with its Monitors
-and background tasks from the transcript. It draws about 4 frames a second only while
-it's shown and something moves. A click on a crab with a pane sends `focus`. `plugin
-enable pond` says to run `setup` while `init.lua` still loads the 1.x pond.
+and background tasks from the transcript. While it's shown, it draws 4 frames a second
+while something moves and one a second when all is still, for the uptimes. A click on
+a crab with a pane sends `focus`. `plugin enable pond` says to run `setup` while
+`init.lua` still loads the 1.x pond.
 
 Changes is in the binary as `raptorpack plugin-run changes`, and uses only this
 protocol. It is off by default, and `setup` offers it. Tasks and Reminders are in the
