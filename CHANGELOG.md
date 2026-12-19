@@ -3,6 +3,13 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.0.0-beta.3 — 2026-12-19
+
+### raptorpack
+
+- The crab pond no longer shows Claude Code's own helpers, such as git's
+  fsmonitor daemon, as a shell of the agent.
+
 ## v2.0.0-beta.2 — 2026-12-19
 
 The crab pond is back, now as a built-in plugin of raptorpack.
