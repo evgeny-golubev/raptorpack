@@ -364,6 +364,13 @@ func TestStripPaneAttachAndReconnect(t *testing.T) {
 	if first.send(plugin.Key{Key: "old"}) {
 		t.Error("the old connection still sends")
 	}
+	oldSender := make(chan struct{})
+	go func() { first.c.calls.Wait(); close(oldSender) }()
+	select {
+	case <-oldSender:
+	case <-time.After(10 * time.Second):
+		t.Error("the old connection's sender still runs")
+	}
 	if !second.send(plugin.Click{ID: "row"}) || !second.send(plugin.Resize{Cols: 81, Rows: 4}) {
 		t.Error("the new connection can't send")
 	}

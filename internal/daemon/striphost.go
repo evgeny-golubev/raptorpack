@@ -111,6 +111,9 @@ func (s *stripHosts) attach(ctx context.Context, c *client, name string, size pl
 	p := s.panes[block]
 	again := p != nil && p.client == c
 	if !again {
+		if p != nil {
+			wake(p.woken) // its sender ends, as the pane isn't its own anymore
+		}
 		p = &stripPane{client: c, woken: make(chan struct{}, 1)}
 		s.panes[block] = p
 		c.calls.Go(func() { s.sendRows(ctx, block, p) })
