@@ -786,8 +786,10 @@ func TestModelPaneInfo(t *testing.T) {
 	_, pane := s.AddTab(s.AddSession("work"), "tab")
 	shell := *program(0, "-zsh", "/").Foreground
 	m, _ := followed(t, s, func(m *model) { m.second = 10 * time.Millisecond }, nil)
-	woken := make(chan struct{}, 1)
-	defer m.watch(woken)()
+	woken, plain := make(chan struct{}, 1), make(chan struct{}, 1)
+	var asked atomic.Bool
+	defer m.watchPanes(woken, func() bool { asked.Store(true); return true })()
+	defer m.watch(plain)()
 
 	shell.PID = m.tab(pane).panes[0].pid
 	info := paneInfo{block: pane, label: "shell", program: "-zsh", pid: shell.PID, started: int64(shell.PID) * 10, cwd: "/"}
@@ -796,13 +798,23 @@ func TestModelPaneInfo(t *testing.T) {
 		t.Errorf("%d reads of the ports of a new pane", n)
 	}
 
-	select {
-	case <-woken:
-	default:
+	for _, c := range []chan struct{}{woken, plain} {
+		select {
+		case <-c:
+		default:
+		}
 	}
 	s.SetProcess(pane, program(9, "node", "/src"))
 	panesAre(t, m, pane, "a server", paneInfo{block: pane, label: "shell", program: "node", pid: 9, started: 90, cwd: "/src"})
 	result(t, "a wake for the new program", woken)
+	select {
+	case <-plain:
+		t.Error("a watcher without the panes woke for a new program")
+	default:
+	}
+	if !asked.Load() {
+		t.Error("the panes' watcher wasn't asked")
+	}
 	if n := portReads(s, pane); n != 2 {
 		t.Errorf("%d reads of the ports after one new program", n)
 	}

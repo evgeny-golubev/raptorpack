@@ -182,7 +182,7 @@ func (f *follower) pin(block string) {
 
 // run follows until ctx ends.
 func (f *follower) run(ctx context.Context) {
-	defer f.model.watch(f.woken)()
+	defer f.model.watchPanes(f.woken, f.plugins.needsTab)()
 	defer f.plugins.shared.close(f.plugins)
 	var sending sync.WaitGroup
 	defer sending.Wait()

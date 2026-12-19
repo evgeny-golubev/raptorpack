@@ -296,7 +296,7 @@ func (s *stripHosts) wakePane(block string) {
 
 // follow gives the plugin its tab while that is shown, until ctx ends.
 func (s *stripHosts) follow(ctx context.Context, h *stripHost) {
-	defer s.model.watch(h.woken)()
+	defer s.model.watchPanes(h.woken, func() bool { return true })()
 	var sent *plugin.Tab
 	visible := false
 	for ctx.Err() == nil {

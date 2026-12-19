@@ -51,8 +51,8 @@ type model struct {
 
 	mu       sync.Mutex
 	shown    wire.Status
-	tabs     map[string]tab // by each of their panes
-	watchers map[chan struct{}]bool
+	tabs     map[string]tab                // by each of their panes
+	watchers map[chan struct{}]func() bool // each tells whether it wants the panes' changes too, or is nil
 
 	rex       rex.API
 	connected bool
@@ -117,7 +117,7 @@ func newModel(version string, log *slog.Logger, changed func()) *model {
 		daemon: version, log: log, changed: changed,
 		second: time.Second, limit: 5 * time.Second, processes: agent.Processes, folder: agent.Folder,
 		shown:    wire.Status{Version: version, Agents: []wire.AgentPane{}},
-		watchers: map[chan struct{}]bool{},
+		watchers: map[chan struct{}]func() bool{},
 	}
 }
 
@@ -154,11 +154,17 @@ func (m *model) inTab(id string) (panes map[string]bool, agents []wire.AgentPane
 	return panes, agents
 }
 
-// watch wakes woken after each change of a tab but a title's, until stop.
-func (m *model) watch(woken chan struct{}) (stop func()) {
+// watch wakes woken after each change of a tab but a title's and its panes',
+// until stop.
+func (m *model) watch(woken chan struct{}) (stop func()) { return m.watchPanes(woken, nil) }
+
+// watchPanes also wakes woken after a change of a tab's panes while panes tells
+// true. A command in a shell changes them, and most watchers don't need that.
+// panes is called without the model's lock.
+func (m *model) watchPanes(woken chan struct{}, panes func() bool) (stop func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.watchers[woken] = true
+	m.watchers[woken] = panes
 	return func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -168,17 +174,28 @@ func (m *model) watch(woken chan struct{}) (stop func()) {
 
 func (m *model) setTabs(tabs map[string]tab) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	same := maps.EqualFunc(tabs, m.tabs, func(a, b tab) bool {
 		return a.id == b.id && a.label == b.label && a.active == b.active && a.focused == b.focused &&
-			slices.EqualFunc(a.agents, b.agents, sameButTitle) && reflect.DeepEqual(a.panes, b.panes)
+			slices.EqualFunc(a.agents, b.agents, sameButTitle)
 	})
+	samePanes := maps.EqualFunc(tabs, m.tabs, func(a, b tab) bool { return reflect.DeepEqual(a.panes, b.panes) })
 	m.tabs = tabs
-	if same {
-		return
+	var asking []func()
+	for woken, panes := range m.watchers {
+		switch {
+		case !same:
+			wake(woken)
+		case !samePanes && panes != nil:
+			asking = append(asking, func() {
+				if panes() {
+					wake(woken)
+				}
+			})
+		}
 	}
-	for woken := range m.watchers {
-		wake(woken)
+	m.mu.Unlock()
+	for _, ask := range asking {
+		ask()
 	}
 }
 
