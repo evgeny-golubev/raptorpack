@@ -104,10 +104,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 1, Task 2
 
-- [ ] protocol types `Tab` and `Focus` as in Approach
-- [ ] `Tab` is a state message (kept, replaced, sent after restart and on show, held while hidden), only for plugins with the need, at most every 250 ms; `focus` goes to a callback
-- [ ] write tests: encode/decode, replay after restart, hidden then shown, throttling, no need → nothing sent
-- [ ] run tests - must pass
+- [x] protocol types `Tab` and `Focus` as in Approach
+- [x] `Tab` is a state message (kept, replaced, sent after restart and on show, held while hidden), only for plugins with the need, at most every 250 ms; `focus` goes to a callback
+- [x] write tests: encode/decode, replay after restart, hidden then shown, throttling, no need → nothing sent
+- [x] run tests - must pass
 
 ### Task 5: Tab data in the daemon
 

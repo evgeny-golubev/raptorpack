@@ -64,6 +64,42 @@ type (
 	Visible struct {
 		Visible bool `json:"visible"`
 	}
+	// Tab is about the plugin's tab: its agents and its other panes, without the
+	// plugin's own pane, sidecars and helper panes. Times are seconds since 1970.
+	Tab struct {
+		Agents []TabAgent `json:"agents"`
+		Panes  []TabPane  `json:"panes"`
+	}
+	TabAgent struct {
+		Block      string        `json:"block"` // its pane
+		Agent      string        `json:"agent"` // an agent.Kind
+		Name       string        `json:"name"`
+		Model      string        `json:"model"`
+		Effort     string        `json:"effort"`
+		State      string        `json:"state"`
+		Started    int64         `json:"started"`
+		Pid        int           `json:"pid"`
+		Transcript string        `json:"transcript"`
+		Cwd        string        `json:"cwd"`
+		Focused    bool          `json:"focused"`
+		Subagents  []TabSubagent `json:"subagents"`
+	}
+	TabSubagent struct {
+		Type        string `json:"type"`
+		Description string `json:"description"`
+		Started     int64  `json:"started"`
+	}
+	TabPane struct {
+		Block   string `json:"block"`
+		Label   string `json:"label"`
+		Program string `json:"program"`
+		Pid     int    `json:"pid"`
+		Started int64  `json:"started"`
+		Cwd     string `json:"cwd"`
+		Exit    *int   `json:"exit"` // the shell's last exit code, nil when unknown
+		Port    int    `json:"port"` // it listens on, 0 for none
+		Focused bool   `json:"focused"`
+	}
 	Key struct {
 		Key string `json:"key"`
 	}
@@ -113,6 +149,10 @@ type (
 	Log struct {
 		Text string `json:"text"`
 	}
+	// Focus asks for a pane of the plugin's tab to be focused.
+	Focus struct {
+		Block string `json:"block"`
+	}
 )
 
 // Unknown has a type that this version doesn't know. Ignore it.
@@ -124,6 +164,7 @@ func (Init) kind() string      { return "init" }
 func (Context) kind() string   { return "context" }
 func (Resize) kind() string    { return "resize" }
 func (Visible) kind() string   { return "visible" }
+func (Tab) kind() string       { return "tab" }
 func (Key) kind() string       { return "key" }
 func (Click) kind() string     { return "click" }
 func (Input) kind() string     { return "input" }
@@ -137,6 +178,7 @@ func (AskInput) kind() string  { return "ask_input" }
 func (Result) kind() string    { return "result" }
 func (Notify) kind() string    { return "notify" }
 func (Log) kind() string       { return "log" }
+func (Focus) kind() string     { return "focus" }
 func (u Unknown) kind() string { return u.Type }
 
 var decoders = map[string]func(line []byte) (Message, error){
@@ -144,6 +186,7 @@ var decoders = map[string]func(line []byte) (Message, error){
 	"context":   decode[Context],
 	"resize":    decode[Resize],
 	"visible":   decode[Visible],
+	"tab":       decode[Tab],
 	"key":       decode[Key],
 	"click":     decode[Click],
 	"input":     decode[Input],
@@ -157,6 +200,7 @@ var decoders = map[string]func(line []byte) (Message, error){
 	"result":    decode[Result],
 	"notify":    decode[Notify],
 	"log":       decode[Log],
+	"focus":     decode[Focus],
 }
 
 func decode[M Message](line []byte) (Message, error) {
@@ -165,7 +209,8 @@ func decode[M Message](line []byte) (Message, error) {
 	return m, err
 }
 
-// Encode returns m as a line with its newline, or ErrTooLong. A Context loses
+// Encode returns m as a line with its newline, or ErrTooLong. A Tab's lists are
+// never null in the JSON. A Context loses
 // its largest patches until it fits, and then its last files. A Render loses its
 // last rows. A Result that doesn't fit becomes its error, as the host would end
 // the plugin for it.
@@ -175,6 +220,8 @@ func Encode(m Message) ([]byte, error) {
 		m = long.fit()
 	case Render:
 		m = long.fit()
+	case Tab:
+		m = long.filled()
 	}
 	line, err := encode(m)
 	if r, ok := m.(Result); ok && err == nil && len(line) > MaxLine {
@@ -263,6 +310,24 @@ func (c Context) fit() Context {
 		c.TurnFiles[i] = whole[i]
 	}
 	return c
+}
+
+func (t Tab) filled() Tab {
+	if t.Agents == nil {
+		t.Agents = []TabAgent{}
+	}
+	if t.Panes == nil {
+		t.Panes = []TabPane{}
+	}
+	if slices.ContainsFunc(t.Agents, func(a TabAgent) bool { return a.Subagents == nil }) {
+		t.Agents = slices.Clone(t.Agents)
+		for i := range t.Agents {
+			if t.Agents[i].Subagents == nil {
+				t.Agents[i].Subagents = []TabSubagent{}
+			}
+		}
+	}
+	return t
 }
 
 type Reader struct {

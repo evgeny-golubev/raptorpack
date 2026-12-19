@@ -43,6 +43,24 @@ func TestMessages(t *testing.T) {
 		{Resize{40, 50}, `{"type":"resize","cols":40,"rows":50}`},
 		{Visible{true}, `{"type":"visible","visible":true}`},
 		{Visible{false}, `{"type":"visible","visible":false}`},
+		{
+			Tab{
+				Agents: []TabAgent{{
+					"b1", "claude", "fix", "opus", "high", "working", 5, 10, "/t.jsonl", "/repo", true,
+					[]TabSubagent{{"explore", "look <a> & b", 6}},
+				}},
+				Panes: []TabPane{{"b2", "logs", "tail", 11, 7, "/repo", new(0), 0, false}, {Block: "b3", Exit: new(2), Port: 8080}},
+			},
+			`{"type":"tab","agents":[{"block":"b1","agent":"claude","name":"fix","model":"opus","effort":"high","state":"working","started":5,` +
+				`"pid":10,"transcript":"/t.jsonl","cwd":"/repo","focused":true,"subagents":[{"type":"explore","description":"look <a> & b","started":6}]}],` +
+				`"panes":[{"block":"b2","label":"logs","program":"tail","pid":11,"started":7,"cwd":"/repo","exit":0,"port":0,"focused":false},` +
+				`{"block":"b3","label":"","program":"","pid":0,"started":0,"cwd":"","exit":2,"port":8080,"focused":false}]}`,
+		},
+		{
+			Tab{Agents: []TabAgent{{Block: "b1", Subagents: []TabSubagent{}}}, Panes: []TabPane{{Block: "b2"}}},
+			`{"type":"tab","agents":[{"block":"b1","agent":"","name":"","model":"","effort":"","state":"","started":0,"pid":0,"transcript":"","cwd":"","focused":false,"subagents":[]}],` +
+				`"panes":[{"block":"b2","label":"","program":"","pid":0,"started":0,"cwd":"","exit":null,"port":0,"focused":false}]}`,
+		},
 		{Key{"enter"}, `{"type":"key","key":"enter"}`},
 		{Click{"open:a"}, `{"type":"click","id":"open:a"}`},
 		{Input{ID: "i", Text: new("new")}, `{"type":"input","id":"i","text":"new"}`},
@@ -69,6 +87,7 @@ func TestMessages(t *testing.T) {
 		{Result{ID: "1", Error: "no"}, `{"type":"result","id":"1","error":"no"}`},
 		{Notify{"n"}, `{"type":"notify","text":"n"}`},
 		{Log{"l"}, `{"type":"log","text":"l"}`},
+		{Focus{"b1"}, `{"type":"focus","block":"b1"}`},
 	} {
 		seen[tt.m.kind()] = true
 		line, err := Encode(tt.m)
@@ -84,6 +103,13 @@ func TestMessages(t *testing.T) {
 	}
 	if line, err := Encode(Context{}); err != nil || !strings.Contains(string(line), `"turn_files":[]`) {
 		t.Errorf("no files: %s, %v", line, err)
+	}
+	if line, err := Encode(Tab{}); err != nil || string(line) != `{"type":"tab","agents":[],"panes":[]}`+"\n" {
+		t.Errorf("empty tab: %s, %v", line, err)
+	}
+	withAgent := Tab{Agents: []TabAgent{{Block: "b1"}}}
+	if line, err := Encode(withAgent); err != nil || !strings.Contains(string(line), `"subagents":[]`) || withAgent.Agents[0].Subagents != nil {
+		t.Errorf("no subagents: %s, %v, sent tab changed: %+v", line, err, withAgent)
 	}
 }
 

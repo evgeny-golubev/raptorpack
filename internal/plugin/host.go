@@ -61,6 +61,7 @@ type Host struct {
 	unread   time.Duration // for the plugin to take one message
 	delay    time.Duration // before the first restart, doubled for each one after it
 	maxFlood int           // bytes in floodTime
+	tabEvery time.Duration // at least between two Tabs
 
 	logged rate
 	woken  chan struct{} // there is a message to write
@@ -75,28 +76,36 @@ type Host struct {
 	visible Visible
 	calls   map[string]chan Result // by the ID of the Call
 	called  int                    // calls so far, for their IDs
+
+	needsTab bool
+	tab      Tab
+	hasTab   bool        // tab was sent to the host
+	tabDue   bool        // the plugin hasn't got tab yet
+	tabSent  time.Time   // when the last Tab was queued
+	tabTimer *time.Timer // queues tab when tabEvery is over
 }
 
 // NewHost doesn't start anything yet. What is sent before Run is there when the
 // plugin starts.
 //
-// received gets every message for the sidecar: Render, Unused, Badge, Open,
-// AskInput and Notify. crashed gets one line about why the plugin ended,
+// received gets every message for the app: Render, Unused, Badge, Open,
+// AskInput, Notify and Focus. crashed gets one line about why the plugin ended,
 // and final when it isn't started again until its tab is shown. Both are called
 // by Run, so they must not wait for it, and the plugin waits for received.
 func NewHost(p Plugin, dataDir string, log *slog.Logger, received func(Message), crashed func(text string, final bool)) *Host {
 	return &Host{
 		plugin: p, dataDir: dataDir, log: log.With("plugin", p.Name), received: received, crashed: crashed,
-		grace: Grace, unread: 10 * time.Second, delay: time.Second, maxFlood: maxFlood,
+		grace: Grace, unread: 10 * time.Second, delay: time.Second, maxFlood: maxFlood, tabEvery: 250 * time.Millisecond,
 		logged: rate{per: time.Minute}, woken: make(chan struct{}, 1), shown: make(chan struct{}, 1),
-		open: true, calls: map[string]chan Result{},
+		open: true, calls: map[string]chan Result{}, needsTab: slices.Contains(p.Needs, "tab"),
 	}
 }
 
-// Send never blocks. A Context, Resize or Visible replaces the one before it, and
-// a restarted plugin gets the last ones again, so don't change a sent Context.
-// Every other message is lost when Send returns false: the plugin doesn't run, or
-// has too many to read.
+// Send never blocks. A Context, Resize, Visible or Tab replaces the one before it,
+// and a restarted plugin gets the last ones again, so don't change a sent Context
+// or Tab. A Tab goes only to a plugin with the need "tab", at most every tabEvery,
+// and waits while the plugin is hidden. Every other message is lost when Send
+// returns false: the plugin doesn't run, or has too many to read.
 func (h *Host) Send(m Message) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -105,16 +114,24 @@ func (h *Host) Send(m Message) bool {
 
 func (h *Host) sendLocked(m Message) bool {
 	switch m := m.(type) {
+	case Tab:
+		return h.keepTab(m)
 	case Context:
 		h.context = m
 	case Resize:
 		h.size = m
 	case Visible:
-		if m.Visible && !h.visible.Visible {
+		shown, hidden := m.Visible && !h.visible.Visible, !m.Visible && h.visible.Visible
+		h.visible = m
+		if shown {
 			h.crashes = 0
 			wake(h.shown)
+			h.queueTab() // before Visible, so the plugin draws the new tab at once
 		}
-		h.visible = m
+		if hidden && slices.ContainsFunc(h.waiting, isTab) {
+			h.waiting = slices.DeleteFunc(h.waiting, isTab)
+			h.tabDue = true
+		}
 	}
 	if !h.open {
 		return false
@@ -187,12 +204,46 @@ func (h *Host) failCalls(why string) {
 	}
 }
 
+func (h *Host) keepTab(t Tab) bool {
+	if !h.needsTab {
+		return false
+	}
+	h.tab, h.hasTab, h.tabDue = t, true, true
+	h.queueTab()
+	return h.open
+}
+
+// queueTab queues the kept tab when the plugin hasn't got it and is shown, or
+// later when the last one was queued less than tabEvery ago.
+func (h *Host) queueTab() {
+	if !h.needsTab || !h.tabDue || !h.visible.Visible || !h.open || h.tabTimer != nil {
+		return
+	}
+	if wait := h.tabEvery - time.Since(h.tabSent); wait > 0 {
+		h.tabTimer = time.AfterFunc(wait, func() {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.tabTimer = nil
+			h.queueTab()
+		})
+		return
+	}
+	h.tabDue, h.tabSent = false, time.Now()
+	h.waiting = append(slices.DeleteFunc(h.waiting, isTab), h.tab)
+	wake(h.woken)
+}
+
 func isState(m Message) bool {
 	switch m.(type) {
-	case Context, Resize, Visible:
+	case Context, Resize, Visible, Tab:
 		return true
 	}
 	return false
+}
+
+func isTab(m Message) bool {
+	_, ok := m.(Tab)
+	return ok
 }
 
 func wake(waiter chan struct{}) {
@@ -255,15 +306,24 @@ func (h *Host) reopen() {
 }
 
 // begin gives what a new process needs before the messages that wait already. These
-// four don't wait with them, where Send would replace one and so change the order.
+// don't wait with them, where Send would replace one and so change the order. A
+// hidden plugin gets its tab when it is shown.
 func (h *Host) begin() []Message {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.waiting = slices.DeleteFunc(h.waiting, isState)
-	return []Message{
+	first := []Message{
 		Init{Protocol: protocolVersion, Theme: h.context.Agent, Cols: h.size.Cols, Rows: h.size.Rows, DataDir: h.dataDir},
-		h.context, h.size, h.visible,
+		h.context, h.size,
 	}
+	if h.needsTab && h.hasTab {
+		h.tabDue = !h.visible.Visible
+		if !h.tabDue {
+			first = append(first, h.tab)
+			h.tabSent = time.Now()
+		}
+	}
+	return append(first, h.visible)
 }
 
 // next waits for a message. It's Shutdown once ctx has ended.
@@ -358,7 +418,9 @@ func (h *Host) start() (*process, error) {
 		if err != nil {
 			return nil, err
 		}
-		h.plugin = p
+		h.mu.Lock()
+		h.plugin, h.needsTab = p, slices.Contains(p.Needs, "tab")
+		h.mu.Unlock()
 	}
 	argv, err := h.plugin.Argv()
 	if err != nil {
@@ -454,7 +516,7 @@ func (h *Host) receive(ctx context.Context, stdout metered) error {
 			h.note("plugin's message", m.Text)
 		case Result:
 			h.answer(m)
-		case Render, Unused, Badge, Open, AskInput, Notify:
+		case Render, Unused, Badge, Open, AskInput, Notify, Focus:
 			if ctx.Err() == nil {
 				h.received(m)
 			}

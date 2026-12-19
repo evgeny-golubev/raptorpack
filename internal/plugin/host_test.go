@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,6 +71,21 @@ func play(part string) {
 			if _, ok := m.(Visible); ok || err != nil {
 				fmt.Fprint(os.Stderr, "first\nit broke: 5\n\n")
 				os.Exit(3)
+			}
+		}
+	case "tabs":
+		for {
+			m, err := messages.Read()
+			switch {
+			case err != nil:
+				return
+			case m == Key{"focus"}:
+				say(Focus{"b1"})
+			case m == Key{"crash"}:
+				os.Exit(3)
+			}
+			if tab, ok := m.(Tab); ok {
+				say(Notify{tab.Agents[0].Name})
 			}
 		}
 	case "late":
@@ -621,5 +637,104 @@ func TestHostCrashLeavesChild(t *testing.T) {
 				testenv.Eventually(t, "the child's end", func() bool { return gone(child) })
 			}
 		})
+	}
+}
+
+func tabOf(name string) Tab { return Tab{Agents: []TabAgent{{Name: name}}} }
+
+func tabbed() Plugin { return Plugin{Manifest: Manifest{Needs: []string{"tab"}}} }
+
+func (r *running) waitingNow() []Message {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.waiting)
+}
+
+func TestHostTabAfterRestart(t *testing.T) {
+	isolateHost(t)
+	p := playing(t, "tabs")
+	p.Needs = []string{"tab"}
+	r := newHost(t, p)
+	r.delay, r.tabEvery = time.Millisecond, 0
+	r.Send(Visible{true})
+	r.Send(tabOf("one"))
+	r.run()
+	r.expect("one")
+	r.Send(tabOf("two"))
+	r.expect("two")
+	r.Send(Key{"focus"})
+	if got := wait(t, "the focus", r.got); got != (Focus{"b1"}) {
+		t.Errorf("got %+v", got)
+	}
+	r.Send(Key{"crash"})
+	r.expectCrash(crash{"ended with exit status 3", false})
+	r.expect("two")
+}
+
+func TestHostTabWhileHidden(t *testing.T) {
+	testenv.Isolate(t)
+	r := newHost(t, tabbed())
+	r.tabEvery = 0
+	if !r.Send(tabOf("old")) || !r.Send(tabOf("new")) {
+		t.Error("a tab wasn't taken")
+	}
+	start := []Message{Init{Protocol: 1, DataDir: r.dataDir}, Context{}, Resize{}}
+	if got := r.begin(); !reflect.DeepEqual(got, append(slices.Clone(start), Visible{})) {
+		t.Errorf("hidden at the start: %+v", got)
+	}
+	r.Send(Visible{true})
+	if want := []Message{tabOf("new"), Visible{true}}; !reflect.DeepEqual(r.waiting, want) {
+		t.Errorf("shown: %+v", r.waiting)
+	}
+	r.Send(Visible{false})
+	if want := []Message{Visible{false}}; !reflect.DeepEqual(r.waiting, want) {
+		t.Errorf("hidden before it was taken: %+v", r.waiting)
+	}
+	r.Send(Visible{true})
+	if want := []Message{tabOf("new"), Visible{true}}; !reflect.DeepEqual(r.waiting, want) {
+		t.Errorf("shown again: %+v", r.waiting)
+	}
+	if got := r.begin(); !reflect.DeepEqual(got, append(slices.Clone(start), tabOf("new"), Visible{true})) || len(r.waiting) > 0 {
+		t.Errorf("restarted: %+v, then %+v", got, r.waiting)
+	}
+	r.Send(Visible{false})
+	r.Send(Visible{true})
+	if want := []Message{Visible{true}}; !reflect.DeepEqual(r.waiting, want) {
+		t.Errorf("shown with nothing new: %+v", r.waiting)
+	}
+}
+
+func TestHostTabThrottled(t *testing.T) {
+	testenv.Isolate(t)
+	r := newHost(t, tabbed())
+	r.tabEvery = time.Hour
+	r.Send(Visible{true})
+	for _, name := range []string{"one", "two", "three"} {
+		r.Send(tabOf(name))
+	}
+	if want := []Message{Visible{true}, tabOf("one")}; !reflect.DeepEqual(r.waitingNow(), want) {
+		t.Errorf("within the time: %+v", r.waitingNow())
+	}
+
+	r = newHost(t, tabbed())
+	r.tabEvery = 20 * time.Millisecond
+	r.Send(Visible{true})
+	for _, name := range []string{"one", "two", "three"} {
+		r.Send(tabOf(name))
+	}
+	want := []Message{Visible{true}, tabOf("three")}
+	testenv.Eventually(t, "the last tab", func() bool { return reflect.DeepEqual(r.waitingNow(), want) })
+}
+
+func TestHostTabNotNeeded(t *testing.T) {
+	testenv.Isolate(t)
+	r := newHost(t, Plugin{})
+	r.tabEvery = 0
+	r.Send(Visible{true})
+	if r.Send(tabOf("one")) {
+		t.Error("a tab was taken")
+	}
+	if slices.ContainsFunc(r.waiting, isTab) || slices.ContainsFunc(r.begin(), isTab) {
+		t.Errorf("a tab was sent: %+v", r.waiting)
 	}
 }
