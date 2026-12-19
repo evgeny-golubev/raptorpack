@@ -194,6 +194,19 @@ func TestWrite(t *testing.T) {
 	if got := c.render()[0]; got[0].Text != " " {
 		t.Errorf("written outside: %+v", got)
 	}
+
+	if got := clip("名前です", 5); got != "名前…" {
+		t.Errorf("clip of wide characters: %q", got)
+	}
+	// The click ID is on the x, after a wide character, a combining accent and
+	// an emoji with a skin tone.
+	wide := newCanvas(8, 1)
+	wide.write(0, 0, []segment{{text: "名e\u0301👍🏽x"}}, 8)
+	wide.link(5, 0, 2, 1, "pane:1")
+	want = plugin.Row{{Text: "名e\u0301👍🏽", Fg: colours["text"]}, {Text: "x", Fg: colours["text"], ID: "pane:1"}, {Text: " ", ID: "pane:1"}}
+	if got := wide.render()[0]; !slices.Equal(got, want) {
+		t.Errorf("wide characters: %+v", got)
+	}
 }
 
 func TestBuilderHat(t *testing.T) {

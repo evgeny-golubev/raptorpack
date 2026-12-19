@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
@@ -220,7 +219,7 @@ func (v view) draw(cols, rows, frame int) []plugin.Row {
 			{{text: v.main.extra, colour: colours["dim"]}},
 		}
 		for _, line := range mainLines {
-			mainWidth = max(mainWidth, min(mainLabel, utf8.RuneCountInString(line[0].text)))
+			mainWidth = max(mainWidth, min(mainLabel, ui.Width(ui.Clean(line[0].text))))
 		}
 		x = crabCols + 1 + mainWidth + 3
 	}

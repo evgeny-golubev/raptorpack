@@ -7,7 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
@@ -112,9 +113,10 @@ type canvas struct {
 }
 
 type cell struct {
-	char   string // "" is no text
-	colour colour
-	bold   bool
+	char    string // "" is no text
+	colour  colour
+	bold    bool
+	covered bool // by the wide character on its left, which is char
 }
 
 func newCanvas(cols, rows int) *canvas {
@@ -143,32 +145,52 @@ type segment struct {
 	gradient ui.Gradient // over colour
 }
 
-// write puts segments from cell column col of a row, in up to width cells.
+// write puts segments from cell column col of a row, in up to width cells. A
+// wide character takes two cells, and the second draws nothing.
 func (c *canvas) write(col, row int, segments []segment, width int) {
 	if row < 0 || row >= c.rows {
 		return
 	}
 	limit := min(c.cols, col+width)
 	for _, seg := range segments {
-		s := clip(ui.Clean(seg.text), limit-col)
-		steps := float64(max(1, utf8.RuneCountInString(s)-1))
+		chars := characters(clip(ui.Clean(seg.text), limit-col))
+		steps := float64(max(1, len(chars)-1))
 		solid := shade(rgbOf(cmp.Or(seg.colour, colours["text"])), 1)
-		i := 0
-		for _, r := range s {
+		for i, ch := range chars {
 			ink := solid
 			if len(seg.gradient) > 0 {
 				ink = gradientShade(seg.gradient, float64(i)/steps, 1)
 			}
-			if col >= 0 {
-				c.text[row*c.cols+col] = cell{char: string(r), colour: ink, bold: seg.bold}
+			for n := range ch.width {
+				if col+n >= 0 {
+					c.text[row*c.cols+col+n] = cell{char: ch.text, colour: ink, bold: seg.bold, covered: n > 0}
+				}
 			}
-			col++
-			i++
+			col += ch.width
 		}
 		if col >= limit {
 			return
 		}
 	}
+}
+
+// character is what the user sees as one, an emoji sequence too, and its cells.
+type character struct {
+	text  string
+	width int
+}
+
+// characters leaves out those without a width.
+func characters(s string) []character {
+	var out []character
+	for s != "" {
+		text, width := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+		if width > 0 {
+			out = append(out, character{text, width})
+		}
+		s = s[len(text):]
+	}
+	return out
 }
 
 // link gives the cells of a rectangle a click ID.
@@ -180,16 +202,15 @@ func (c *canvas) link(col, row, width, height int, id string) {
 	}
 }
 
-// clip is s cut to n characters, ending in … when cut.
+// clip is clean text cut to n cells, ending in … when cut.
 func clip(s string, n int) string {
 	if n <= 0 {
 		return ""
 	}
-	if utf8.RuneCountInString(s) <= n {
+	if ui.Width(s) <= n {
 		return s
 	}
-	runes := []rune(s)
-	return string(runes[:n-1]) + "…"
+	return ui.Clip(s, n-1) + "…"
 }
 
 // rowMap is where each of a crab's pixel rows lands, or -1 for a dropped one.
@@ -343,6 +364,9 @@ func (c *canvas) render() []plugin.Row {
 	for row := range c.rows {
 		line := plugin.Row{}
 		for col := range c.cols {
+			if c.text[row*c.cols+col].covered {
+				continue
+			}
 			s := c.cell(col, row)
 			s.ID = c.ids[row*c.cols+col]
 			if last := len(line) - 1; last >= 0 && sameLook(line[last], s) {
