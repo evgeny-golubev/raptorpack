@@ -258,10 +258,10 @@ func TestTabInfoFocus(t *testing.T) {
 	m, _ := followed(t, s, nil, nil)
 	info := newTabInfo(m, nil, nil, nil)
 
-	if err := info.focus(own, elsewhere); !errors.Is(err, errNotInTab) {
+	if err := info.focus(t.Context(), own, elsewhere); !errors.Is(err, errNotInTab) {
 		t.Errorf("a pane in another tab: %v", err)
 	}
-	if err := info.focus(own, "nowhere"); !errors.Is(err, errNotInTab) {
+	if err := info.focus(t.Context(), own, "nowhere"); !errors.Is(err, errNotInTab) {
 		t.Errorf("an unknown pane: %v", err)
 	}
 	if calls := s.Calls("session.focus_block"); len(calls) != 0 {

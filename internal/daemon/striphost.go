@@ -46,7 +46,8 @@ type stripHost struct {
 	block, name string
 	host        *plugin.Host // nil when the plugin can't be loaded
 	info        *tabInfo
-	needsTab    bool // its plugin has the need "tab"
+	needsTab    bool            // its plugin has the need "tab"
+	ctx         context.Context // ends with the plugin
 	end         context.CancelFunc
 	woken       chan struct{} // the tab or its agents' sessions changed
 	log         *slog.Logger
@@ -55,6 +56,7 @@ type stripHost struct {
 	size     plugin.Resize // the last one for the plugin
 	share    float64       // what the strip leaves to the panes above it
 	shareDue bool          // share changed since the strips last set it
+	focusTo  *string       // the pane that the plugin asked to focus last, while a focus is under way
 }
 
 // stripPane is a connection of a strip's pane.
@@ -267,7 +269,7 @@ func (s *stripHosts) start(block, name string) {
 	}
 	ctx, end := context.WithCancel(s.daemon)
 	h := &stripHost{
-		block: block, name: name, end: end, woken: make(chan struct{}, 1), log: s.log.With("pane", block), share: stripAbove,
+		block: block, name: name, ctx: ctx, end: end, woken: make(chan struct{}, 1), log: s.log.With("pane", block), share: stripAbove,
 	}
 	s.hosts[block] = h
 	s.wakePane(block)
@@ -345,11 +347,35 @@ func (s *stripHosts) received(h *stripHost, m plugin.Message) {
 			*r = wire.StripRows{Render: data}
 		})
 	case plugin.Focus:
-		s.running.Go(func() {
-			if err := h.info.focus(h.block, m.Block); err != nil {
-				h.log.Warn("pane not focused", "plugin", h.name, "to", m.Block, "err", err)
-			}
-		})
+		s.mu.Lock()
+		idle := h.focusTo == nil
+		h.focusTo = &m.Block
+		s.mu.Unlock()
+		if idle {
+			s.running.Go(func() { s.focus(h) })
+		}
+	}
+}
+
+// focus gives the focus to the pane that the plugin asked for last. One focus
+// at a time, as each reads every session from Rex.
+func (s *stripHosts) focus(h *stripHost) {
+	for {
+		s.mu.Lock()
+		to := h.focusTo
+		s.mu.Unlock()
+		if err := h.info.focus(h.ctx, h.block, *to); err != nil && h.ctx.Err() == nil {
+			h.log.Warn("pane not focused", "plugin", h.name, "to", *to, "err", err)
+		}
+		s.mu.Lock()
+		last := h.focusTo == to || h.ctx.Err() != nil
+		if last {
+			h.focusTo = nil
+		}
+		s.mu.Unlock()
+		if last {
+			return
+		}
 	}
 }
 

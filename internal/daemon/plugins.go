@@ -484,7 +484,7 @@ func (t *pluginTabs) received(tab *pluginTab, m plugin.Message) {
 	case plugin.Focus:
 		if t.info != nil {
 			t.shared.running.Go(func() {
-				if err := t.info.focus(t.block, m.Block); err != nil {
+				if err := t.info.focus(context.Background(), t.block, m.Block); err != nil {
 					t.log.Warn("pane not focused", "plugin", tab.Name, "pane", m.Block, "err", err)
 				}
 			})

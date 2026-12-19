@@ -193,12 +193,12 @@ func (i *tabInfo) readAgent(ctx context.Context, p wire.AgentPane, s *agent.Sess
 
 // focus gives the focus to block when it's in own's tab. Rex is asked where both
 // are, since the model may be behind.
-func (i *tabInfo) focus(own, block string) error {
+func (i *tabInfo) focus(ctx context.Context, own, block string) error {
 	api := i.model.connection()
 	if api == nil {
 		return errNoRex
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), i.model.limit)
+	ctx, cancel := context.WithTimeout(ctx, i.model.limit)
 	defer cancel()
 	var list struct {
 		Sessions []rex.Session `json:"sessions"`

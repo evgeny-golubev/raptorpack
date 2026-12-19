@@ -312,6 +312,39 @@ func TestStripHostFocusesInItsTabOnly(t *testing.T) {
 	}
 }
 
+func TestStripHostFocusesOnceAtATime(t *testing.T) {
+	d := startStripHosts(t)
+	d.s.Focus(d.a)
+	strip := d.withStrip()
+	h := d.host(strip)
+	asked, answer := make(chan struct{}), make(chan struct{})
+	d.s.BeforeAnswer("session.focus_block", func() { close(asked); <-answer })
+	d.hosts.received(h, plugin.Focus{Block: d.b})
+	<-asked
+	for _, block := range []string{d.a, d.b, d.a} {
+		d.hosts.received(h, plugin.Focus{Block: block})
+	}
+	close(answer)
+	eventually(t, "the focuses", func() bool {
+		d.hosts.mu.Lock()
+		defer d.hosts.mu.Unlock()
+		return h.focusTo == nil
+	})
+	if got := d.s.Calls("session.focus_block"); len(got) != 2 || got[1].BlockID != d.a {
+		t.Errorf("focused %+v", got)
+	}
+
+	asked, answer = make(chan struct{}), make(chan struct{})
+	d.s.BeforeAnswer("session.focus_block", func() { close(asked); <-answer })
+	defer close(answer)
+	d.hosts.received(h, plugin.Focus{Block: d.b})
+	<-asked
+	d.hosts.stop(strip)
+	if !waitFor(d.hosts.running, 2*time.Second) { // less than a call to Rex may take
+		t.Error("the focus goes on after its plugin ended")
+	}
+}
+
 func TestStripHostCrash(t *testing.T) {
 	d := startStripHosts(t)
 	strip := d.withStrip()
