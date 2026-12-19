@@ -39,10 +39,11 @@ local function check(value, err)
 	return value
 end
 
---- Whether an agent runs in the pane: in the foreground, or under a command
---- it started in the foreground.
-local function runs_claude(foreground, ancestors)
-	return agents.find(foreground, ancestors) ~= nil
+--- Whether an agent runs in the pane: in the foreground, under a command it
+--- started in the foreground, or as a child of the foreground (e.g. under a
+--- login wrapper where Rex reports no ancestors).
+local function runs_claude(process)
+	return agents.in_process(process) ~= nil
 end
 
 local function is_sidecar_label(label)
@@ -241,18 +242,21 @@ local function recheck_later(session_id, block_id)
 	rex.after(1, function()
 		local r = rex.block.call(terminal, "process", { session_id = session_id, block_id = block_id })
 		if r then
-			update(session_id, block_id, r.foreground, r.ancestors, true)
+			update(session_id, block_id, r, true)
 		end
 	end)
 end
 
-update = function(session_id, block_id, foreground, ancestors, rechecked)
+update = function(session_id, block_id, process, rechecked)
 	if owners[block_id] then
 		return
 	end
-	if runs_claude(foreground, ancestors) then
+	if runs_claude(process) then
+		local adapter, p = agents.in_process(process)
+		local fg = process and process.foreground or {}
+		local cwd = (p and p.cwd) or fg.cwd
 		if not claude_panes[block_id] then
-			claude_started(session_id, block_id, foreground and foreground.cwd)
+			claude_started(session_id, block_id, cwd)
 		end
 	elseif claude_panes[block_id] then
 		claude_stopped(block_id)
@@ -338,7 +342,7 @@ for _, s in ipairs(check(rex.call("session.list")).sessions) do
 		if b.creator_name == terminal and b.placement == "placed" and not is_sidecar_label(b.label) then
 			local r = rex.block.call(terminal, "process", { session_id = s.session_id, block_id = b.block_id })
 			if r then
-				update(s.session_id, b.block_id, r.foreground, r.ancestors, true)
+				update(s.session_id, b.block_id, r, true)
 			end
 		end
 	end
@@ -365,7 +369,7 @@ rex.on("session_created", function(_, ev)
 end)
 
 rex.on("terminal.process_changed", function(ctx, ev)
-	update(ctx.session_id, ctx.block_id, ev.foreground, ev.ancestors)
+	update(ctx.session_id, ctx.block_id, ev, false)
 end)
 
 rex.on("block_created", function(ctx, ev)

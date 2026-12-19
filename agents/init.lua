@@ -25,6 +25,7 @@ local dir = debug.getinfo(1, "S").source:match("^@?(.*/)") or "./"
 
 local A = {}
 A.util = dofile(dir .. "util.lua")
+local U = A.util
 A.claude = dofile(dir .. "claude.lua")(A.util)
 A.codex = dofile(dir .. "codex.lua")(A.util)
 A.agy = dofile(dir .. "agy.lua")(A.util)
@@ -64,7 +65,33 @@ function A.in_process(process)
 		return nil
 	end
 	local adapter, p = A.find(process.foreground, process.ancestors)
-	return adapter, p, p and p.pid
+	if adapter then
+		return adapter, p, p and p.pid
+	end
+	-- The agent may run as a child of the reported foreground (e.g. under a macOS
+	-- login-wrapper shell), where Rex reports the wrapper as foreground and has no
+	-- ancestors. Scan direct children before giving up.
+	local fg = process.foreground
+	if not (fg and fg.pid) then
+		return nil
+	end
+	local r = U.exec({ "/usr/bin/pgrep", "-P", tostring(fg.pid) })
+	local pids = r and r.ok and r.stdout:gsub("%s+$", ""):gsub("%s+", ",")
+	local ps = pids and pids ~= "" and U.exec({ "/bin/ps", "-ww", "-o", "pid=,args=", "-p", pids })
+	for line in (ps and ps.ok and ps.stdout or ""):gmatch("[^\n]+") do
+		local pid, argv0 = line:match("^%s*(%d+)%s+(%S+)")
+		local child = pid and { pid = tonumber(pid), argv0 = argv0, name = argv0:match("[^/]+$"), cwd = fg.cwd }
+		local child_adapter = child and A.of(child)
+		if child_adapter then
+			if not child.cwd then
+				local lsof = U.exec({ "/usr/sbin/lsof", "-a", "-p", tostring(child.pid), "-d", "cwd", "-Fn" })
+				local cwd = lsof and lsof.ok and lsof.stdout:match("\nn([^\n]+)")
+				child.cwd = cwd or fg.cwd
+			end
+			return child_adapter, child, child.pid
+		end
+	end
+	return nil
 end
 
 --- Whether a pane's label is a Hub run's.
