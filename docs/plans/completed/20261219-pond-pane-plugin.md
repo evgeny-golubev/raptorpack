@@ -7,7 +7,7 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 - Plugins get a second place: `place = "pane"` in plugin.toml opens the plugin in its own strip pane per tab, run and owned by the daemon, next to the existing `place = "tab"` (sidecar tab, the default).
 - Plugins get what the pond needs and others can use (documented, as the user asked): colours per span (`fg`, `bg`), a `"tab"` need with a `tab` message (all agents, subagents and panes of the plugin's tab), and a `focus` message to focus a pane.
 - Off by default, like Changes. Turned on by setup, settings or `raptorpack plugin enable pond`. Auto-show is a pond setting, default on; `setup --import` takes the 1.x value (this user's is off).
-- The Lua rex-crab-pond stays in the repo. Setup switches its `require` line off and stops its watcher when the Go pond is turned on, and the daemon never opens a strip in a tab that has a crab pane it doesn't own, so there are never two ponds.
+- The Lua rex-crab-pond becomes a stub (`init.lua` and `pond.lua`) that says how to move. Setup switches its `require` line off and prints the command that stops its watcher, as it does for the other 1.x watchers, and the daemon never opens a strip in a tab that has a crab pane it doesn't own, so there are never two ponds.
 
 ## Context
 - Plugin host: `internal/plugin/{manifest,protocol,host,rows}.go`. Built-ins: `internal/plugins/changes`, `internal/plugins/tasks`, run as `raptorpack plugin-run <name>` (`internal/cli/plugin.go` `builtInPrograms`; `internal/cli/plugin_test.go` requires a program for every `plugin.BuiltIn` entry).
@@ -296,9 +296,9 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 1–16
 
-- [ ] check each Overview point against the code
-- [ ] run `make check` and the race command
-- [ ] live check in the isolated test Rex (the orchestrator does this)
+- [x] check each Overview point against the code
+- [x] run `make check` and the race command
+- [x] live check in the isolated test Rex (the orchestrator does this)
 
 ### Task 18: Update documentation
 
@@ -310,5 +310,5 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 17
 
-- [ ] update the four files
-- [ ] run `make check` - must pass
+- [x] update the four files
+- [x] run `make check` - must pass
