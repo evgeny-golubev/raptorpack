@@ -93,7 +93,15 @@ func TestEveryOutfitDraws(t *testing.T) {
 		if name != "plain" && slices.Equal(c.px, plain.px) {
 			t.Errorf("%s looks plain", name)
 		}
-		c.drawCrab(8, 12, crab{outfit: name, state: asleep}, 2, whole())
+		sleeper, plainSleeper := newCanvas(20, 6), newCanvas(20, 6)
+		sleeper.drawCrab(8, 12, crab{outfit: name, state: asleep}, 2, whole())
+		plainSleeper.drawCrab(8, 12, crab{state: asleep}, 2, whole())
+		if name != "plain" && slices.Equal(sleeper.px, plainSleeper.px) {
+			t.Errorf("%s looks plain asleep", name)
+		}
+		if got := sleeper.text[3*sleeper.cols+8+crabCols-1].char; got != "z" {
+			t.Errorf("%s asleep: %q where its z goes", name, got)
+		}
 		for rows := 1; rows <= 2; rows++ {
 			m, kept := squeeze(rows * 4)
 			squat := newCanvas(crabCols, rows)

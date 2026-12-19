@@ -192,7 +192,15 @@ func TestScene(t *testing.T) {
 	if shown := len(regexp.MustCompile(`crab\d+`).FindAllString(text, -1)); shown+hidden != 12 {
 		t.Errorf("+%d with %d crabs shown", hidden, shown)
 	}
-	(view{crabs: v.crabs}).draw(30, 2, 0)
+	// A 2-row pane with room for one crab shows only the +N crab, named and
+	// labelled.
+	lines = plainLines((view{crabs: v.crabs}).draw(30, 2, 0))
+	if len(lines) != 2 || !strings.HasSuffix(lines[0], " +12") || !strings.HasSuffix(lines[1], " more crabs") {
+		t.Errorf("a 2-row pane: %q", lines)
+	}
+	if text := strings.Join(lines, "\n"); strings.Contains(text, "crab1") {
+		t.Errorf("a crab besides the +N: %q", text)
+	}
 
 	// A taller pane wraps the crabs onto more rows instead of a +N.
 	lines = plainLines(v.draw(160, 12, 3))
@@ -220,8 +228,12 @@ func TestScene(t *testing.T) {
 	if text := strings.Join(plainLines((view{crabs: two.crabs}).draw(12, 8, 0)), "\n"); !strings.Contains(text, "sec") {
 		t.Errorf("a narrow pane shows no crab: %q", text)
 	}
-	(view{}).draw(0, 0, 0)
-	v.draw(0, 0, 0)
+	if got := (view{}).draw(0, 0, 0); len(got) != 0 {
+		t.Errorf("an empty pond of no size: %q", plainLines(got))
+	}
+	if got := v.draw(0, 0, 0); len(got) != 0 {
+		t.Errorf("a pond of no size: %q", plainLines(got))
+	}
 }
 
 func TestSceneGradientLabel(t *testing.T) {
