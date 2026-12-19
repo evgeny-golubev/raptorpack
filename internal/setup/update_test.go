@@ -498,7 +498,8 @@ func TestRefresh(t *testing.T) {
 	out, replaced, err := h.refresh("n\n", false, true)
 	runWant(t, out, err, "== Claude Code hooks", "== Codex hooks", "Rex plugin was edited",
 		"Make the change above all the same", "Installed: Claude Code hooks, Codex hooks.\n",
-		"Trust the hooks in Codex", "Replaced the daemon, and Hub agents keep running.", "close them and open them again")
+		"Trust the hooks in Codex", "Replaced the daemon, and Hub agents keep running.", "close them and open them again",
+		"Toggle Crabs strips off and on with `raptorpack strip toggle`")
 	if strings.Contains(out, "Make these changes?") || strings.Contains(out, "Changes plugin") {
 		t.Errorf("it asked about outdated items, or offered a plugin:\n%s", out)
 	}
