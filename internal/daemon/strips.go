@@ -262,7 +262,7 @@ func (s *strips) update(ctx context.Context) {
 		}
 	}
 	s.resize(ctx, l, ours, open)
-	s.keepHosts(l, fresh)
+	s.keepHosts(l, found, fresh)
 }
 
 // forgetOff drops what was decided for the strips of plugins that are off, so
@@ -279,11 +279,12 @@ func (s *strips) forgetOff(found map[string]plugin.Plugin) {
 }
 
 // keepHosts runs the plugins of the strips that Rex shows or that just opened,
-// and of those in a session that couldn't be read, and ends the others.
-func (s *strips) keepHosts(l sidecarLayout, fresh map[string]bool) {
+// and of those in a session that couldn't be read, and ends the others. A
+// plugin that is off ends too, also while its strip couldn't be closed.
+func (s *strips) keepHosts(l sidecarLayout, found map[string]plugin.Plugin, fresh map[string]bool) {
 	want := map[string]string{}
 	for block, p := range s.ui.panes(s.instance) {
-		if p.Plugin != "" && (l.has(block) || fresh[block] || !l.sessions[p.Session] && s.hosts.has(block)) {
+		if _, on := found[p.Plugin]; on && (l.has(block) || fresh[block] || !l.sessions[p.Session] && s.hosts.has(block)) {
 			want[block] = p.Plugin
 		}
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/plugin"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -244,6 +245,17 @@ func TestStripHostWithoutTheTabNeed(t *testing.T) {
 	defer info.mu.Unlock()
 	if len(info.agents) != 0 {
 		t.Errorf("the agents' sessions read: %v", info.agents)
+	}
+}
+
+func TestStripHostOfAPluginTurnedOffWhileItsStripStays(t *testing.T) {
+	d := startStripHosts(t)
+	strip := d.withStrip()
+	d.s.Refuse("block.close", strip, rex.CodeConflict)
+	d.side.config("[sidecar]\nauto_show = false\n")
+	d.look(d.a)
+	if d.own(d.tab) != strip || d.hosts.has(strip) {
+		t.Errorf("strip %q, its plugin runs: %v", d.own(d.tab), d.hosts.has(strip))
 	}
 }
 
