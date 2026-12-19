@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -45,6 +46,7 @@ type stripHost struct {
 	block, name string
 	host        *plugin.Host // nil when the plugin can't be loaded
 	info        *tabInfo
+	needsTab    bool // its plugin has the need "tab"
 	end         context.CancelFunc
 	woken       chan struct{} // the tab or its agents' sessions changed
 	log         *slog.Logger
@@ -273,7 +275,7 @@ func (s *stripHosts) start(block, name string) {
 		h.rows.Error = ui.Clean(err.Error())
 		return
 	}
-	h.info = newTabInfo(s.model, s.from, s.ui, h.woken)
+	h.info, h.needsTab = newTabInfo(s.model, s.from, s.ui, h.woken), slices.Contains(found.Needs, "tab")
 	h.host = plugin.NewHost(found, s.paths.PluginData(name), h.log,
 		func(m plugin.Message) { s.received(h, m) },
 		func(text string, final bool) { s.crashed(h, text, final) })
@@ -309,7 +311,7 @@ func (s *stripHosts) follow(ctx context.Context, h *stripHost) {
 	for ctx.Err() == nil {
 		var next <-chan time.Time
 		shown := s.model.tab(h.block).active
-		if shown { // the sessions of a hidden tab aren't read
+		if shown && h.needsTab { // the sessions of a hidden tab aren't read
 			data, due := h.info.of(ctx, h.block)
 			if sent == nil || !reflect.DeepEqual(data, *sent) {
 				sent = &data

@@ -231,6 +231,22 @@ func TestStripHostLifetime(t *testing.T) {
 	pane.until("no rows", func() bool { return pane.rows.Render == nil })
 }
 
+func TestStripHostWithoutTheTabNeed(t *testing.T) {
+	d := startStripHosts(t)
+	manifest := "name = \"crabs\"\nprotocol = 1\ntitle = \"Crabs\"\ncommand = [\"player\"]\nplace = \"pane\"\n"
+	uiMust(t, os.WriteFile(filepath.Join(d.side.p.Plugin("crabs"), "plugin.toml"), []byte(manifest), 0o600))
+	strip := d.withStrip()
+	d.s.Focus(d.a)
+	pane := d.attach(strip, 80, 4)
+	pane.gets(`{"type":"visible","visible":true}`)
+	info := d.host(strip).info
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	if len(info.agents) != 0 {
+		t.Errorf("the agents' sessions read: %v", info.agents)
+	}
+}
+
 func TestStripHostClosedByTheUser(t *testing.T) {
 	d := startStripHosts(t)
 	strip := d.withStrip()
