@@ -79,10 +79,10 @@ func (d *stripTrial) expectCalls(what string, opened, closed int) {
 	d.side.expectCalls(what, opened, closed)
 }
 
-func (d *stripTrial) refused(q wire.StripToggle, code string) {
+func (d *stripTrial) refused(q wire.StripToggle, code, message string) {
 	d.side.t.Helper()
-	if _, failed := d.toggle(testContext(d.side.t), q); failed == nil || failed.Code != code {
-		d.side.t.Errorf("toggle %+v: %v, want %s", q, failed, code)
+	if _, failed := d.toggle(testContext(d.side.t), q); failed == nil || failed.Code != code || !strings.Contains(failed.Message, message) {
+		d.side.t.Errorf("toggle %+v: %v, want %s with %q", q, failed, code, message)
 	}
 }
 
@@ -157,7 +157,7 @@ func TestStripOnlyOfAnEnabledPanePlugin(t *testing.T) {
 	d.look(a)
 	d.expectCalls("no pane plugin on", 0, 0)
 	for _, name := range []string{"crabs", "tabbed", "missing", "../crabs"} {
-		d.refused(wire.StripToggle{Plugin: name, Tab: tab}, wire.CodeFailed)
+		d.refused(wire.StripToggle{Plugin: name, Tab: tab}, wire.CodeFailed, "is off or has no strip")
 	}
 
 	d.side.config(stripConfig)
@@ -271,9 +271,11 @@ func TestStripToggle(t *testing.T) {
 
 	dashboards, dashboard := s.AddTab(session, dashboardLabel)
 	s.LabelPane(dashboard, dashboardLabel)
-	for _, q := range []wire.StripToggle{{Tab: dashboards}, {Tab: "window:9"}, {Block: "block:9"}} {
+	for q, message := range map[wire.StripToggle]string{
+		{Tab: dashboards}: "Agent Dashboard's tab has no strip", {Tab: "window:9"}: "no such tab", {Block: "block:9"}: "no such tab",
+	} {
 		q.Plugin = "crabs"
-		d.refused(q, wire.CodeFailed)
+		d.refused(q, wire.CodeFailed, message)
 	}
 	sidecarShell(s, a)
 	d.look()
@@ -316,7 +318,22 @@ func TestStripBesideAForeignPane(t *testing.T) {
 	d := startStrips(t, s, p)
 	d.look(a)
 	d.expectCalls("beside 1.x's", 0, 0)
-	d.refused(wire.StripToggle{Plugin: "crabs", Tab: tab}, wire.CodeFailed)
+	d.refused(wire.StripToggle{Plugin: "crabs", Tab: tab}, wire.CodeFailed, `another program's "Crabs" pane`)
+}
+
+// Without Rex's tabs a toggle can't tell where it goes.
+func TestStripToggleWithoutRex(t *testing.T) {
+	s, p, session, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, stripAgent(7))
+	d := startStrips(t, s, p)
+	d.look(a)
+	s.Refuse("session.view", session, rex.CodeBadRequest)
+	d.refused(wire.StripToggle{Plugin: "crabs", Tab: tab}, wire.CodeFailed, "Rex didn't show its tabs")
+	s.Refuse("session.view", session, "")
+	s.BeforeAnswer("session.bootstrap", s.DropConnections)
+	s.DropConnections()
+	eventually(t, "the lost connection", func() bool { return !d.model.status().Rex.Connected })
+	d.refused(wire.StripToggle{Plugin: "crabs", Tab: tab}, wire.CodeNoAgent, "isn't connected to Rex")
 }
 
 func TestStripNotInTheDashboardsTab(t *testing.T) {
@@ -328,7 +345,7 @@ func TestStripNotInTheDashboardsTab(t *testing.T) {
 	d := startStrips(t, s, p)
 	d.look(c)
 	d.expectCalls("in the Dashboard's tab", 0, 0)
-	d.refused(wire.StripToggle{Plugin: "crabs", Tab: dashboards}, wire.CodeFailed)
+	d.refused(wire.StripToggle{Plugin: "crabs", Tab: dashboards}, wire.CodeFailed, "Agent Dashboard's tab has no strip")
 }
 
 func TestStripSizedAgain(t *testing.T) {
@@ -419,7 +436,7 @@ func TestStripWithoutAnAnswer(t *testing.T) {
 
 	d.look(a)
 	d.expectCalls("the pane's program hasn't started", 1, 0)
-	d.refused(wire.StripToggle{Plugin: "crabs", Tab: tab}, wire.CodeFailed)
+	d.refused(wire.StripToggle{Plugin: "crabs", Tab: tab}, wire.CodeFailed, "a strip is just opening here")
 	var strip string
 	for _, b := range sidecarWindow(t, s, a).Layers[0].Blocks {
 		if b.Label == "Crabs" {
