@@ -1,10 +1,9 @@
 # Agent adapters
 
-**One pond, any coding agent.** rex-crab-pond asks this folder which agent a
-pane runs and where its session is, so it never names an agent itself.
-rex-resume uses it to find a Codex, agy, Pi, OpenCode or Cursor pane's
-conversation. raptorpack's sidecar has its own adapters in Go, in
-`internal/agent/` and `internal/transcript/`. The "What the sidecar reads"
+**Any coding agent, one interface.** rex-resume asks this folder which agent
+a pane runs, to find a Codex, agy, Pi, OpenCode or Cursor pane's
+conversation. raptorpack's sidecar and crab pond have their own adapters in
+Go, in `internal/agent/` and `internal/transcript/`. The "What the sidecar reads"
 notes below were written for rex-sidecar 1.x. raptorpack reads the same
 records, and keeps its copies of OpenCode's and Cursor's messages in
 `~/.local/state/raptorpack/transcripts/`.
@@ -22,8 +21,8 @@ Six adapters ship today: Claude Code, Codex, the
 
 This is a shared library loaded by the extensions, with no separate install
 or `require` line in your Rex config. Keep `agents/` beside the extension
-folders when installing, as the [rex-crab-pond](../rex-crab-pond/README.md#install)
-and [rex-resume](../rex-resume/README.md#install) install steps do.
+folders when installing, as the [rex-resume](../rex-resume/README.md#install)
+install steps do.
 
 ## What ships
 
@@ -73,7 +72,7 @@ If you already have a status line script (`"statusLine"` in
 # Read JSON input from stdin
 input=$(cat)
 
-# Save the input for the sidecar and rex-crab-pond
+# Save the input for raptorpack's sidecar and crab pond
 sid=$(echo "$input" | jq -r '.session_id // empty')
 [ -n "$sid" ] && mkdir -p ~/.claude/state/statusline && printf '%s' "$input" > ~/.claude/state/statusline/"$sid".json
 ```
@@ -255,7 +254,7 @@ rex-resume brings an agy pane back with `agy --conversation <conversation>`.
 ### Setup
 
 Basic discovery needs no setup, but linking the bundled Pi extension is
-recommended so raptorpack's sidecar, `rex-crab-pond` and `rex-resume` always know each
+recommended so raptorpack's sidecar and crab pond, and `rex-resume`, always know each
 pane's exact session (including `--session` and `/resume`), context window
 percentage and thinking level:
 
@@ -471,10 +470,10 @@ adapters.
 2. Load it in `init.lua`, add it to `A.list`, and expose it through `A.by_id`.
 
 Use `claude.lua` and `codex.lua` as examples of two storage formats
-implementing the same interface. Add adapter cases to `test.lua`. An adapter
-enables pond integration; conversation restoration also needs an entry in
-rex-resume's `resumable` table. raptorpack's sidecar needs the agent in Go
-too: see [Adding an agent](../docs/raptorpack/developing.md#adding-an-agent)
+implementing the same interface. Add adapter cases to `test.lua`.
+Conversation restoration also needs an entry in rex-resume's `resumable`
+table. raptorpack's sidecar and crab pond need the agent in Go too: see
+[Adding an agent](../docs/raptorpack/developing.md#adding-an-agent)
 in the developer guide.
 
 ## Tests

@@ -24,18 +24,17 @@ raptorpack was rex-extensions until 2.0.0. Coming from 1.x? See
 
 | | Name | What you get |
 | --- | --- | --- |
-| Program | [raptorpack](#the-sidecar) | The sidecar, the agents' conversation, Hub, the Agent Dashboard, and the Changes, Tasks and Reminders tabs |
-| Rex extension | [rex-crab-pond](#rex-crab-pond-and-rex-resume) | Agents, subagents and programs as animated pixel crabs |
-| Rex extension | [rex-resume](#rex-crab-pond-and-rex-resume) | Agent conversations and programs like nvim back in their panes after a restart |
+| Program | [raptorpack](#the-sidecar) | The sidecar, the agents' conversation, Hub, the Agent Dashboard, the crab pond, and the Changes, Tasks and Reminders tabs |
+| Rex extension | [rex-resume](#rex-resume) | Agent conversations and programs like nvim back in their panes after a restart |
 | Claude Code plugin | [rex-flow](#claude-code-plugins) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils |
 | Claude Code plugin | [rex-sidecar-task-list](#claude-code-plugins) | Claude keeps your task list in step with the work you do together |
 | Claude Code plugin | [rex-skill-eval](#claude-code-plugins) | One short line naming the skills that match your prompt |
 
 **Contents:** [Install](#install) · [First run](#first-run) ·
 [Coming from 1.x](#coming-from-rex-extensions-1x) · [The sidecar](#the-sidecar) ·
-[Plugins](#plugins) · [Talking](#talking) · [Hub](#hub) ·
-[Dashboard](#agent-dashboard) · [Tasks](#tasks-and-reminders) ·
-[Settings](#settings) · [Crab pond and resume](#rex-crab-pond-and-rex-resume) ·
+[Plugins](#plugins) · [Crab pond](#crab-pond) · [Talking](#talking) ·
+[Hub](#hub) · [Dashboard](#agent-dashboard) · [Tasks](#tasks-and-reminders) ·
+[Settings](#settings) · [rex-resume](#rex-resume) ·
 [Claude Code plugins](#claude-code-plugins) · [Update](#update) ·
 [Troubleshooting](#troubleshooting) · [Privacy](#privacy) ·
 [Uninstall](#uninstall) · [Repository layout](#repository-layout) ·
@@ -89,6 +88,7 @@ just the items you name.
 | `pi-status` | A Pi extension that tells Rex and the sidecar Pi's session and state |
 | `skills-codex`, `skills-agy`, `skills-pi`, `skills-opencode`, `skills-cursor` | The rex-chat and rex-hub skills, which teach the agent to talk and to use Hub |
 | `plugin-changes`, `plugin-tasks`, `plugin-reminders` | No file: they turn on the Changes, Tasks or Reminders tab. Off until you choose them |
+| `plugin-pond` | Turns on the [crab pond](#crab-pond), and comments out the 1.x `require("extensions.rex-crab-pond")` line in `init.lua`. Off until you choose it |
 | `claude-plugin` | The rex-flow plugin for Claude Code, through `claude plugin`. Off until you choose it |
 | `switch-from-1x` | Only with 1.x in `init.lua`, see [Coming from 1.x](#coming-from-rex-extensions-1x) |
 
@@ -107,9 +107,9 @@ finds. `raptorpack status` shows the daemon, Rex and the agents.
 
 ## Coming from rex-extensions 1.x
 
-raptorpack replaces rex-sidecar, rex-flow and rex-hub. rex-resume and
-rex-crab-pond stay Lua extensions in this repository, and keep working as they
-are.
+raptorpack replaces rex-sidecar, rex-flow and rex-hub, and its pond plugin
+replaces rex-crab-pond. rex-resume stays a Lua extension in this repository,
+and keeps working as it is.
 
 **Steps.** Install raptorpack, set it up with your 1.x state, and load the Rex
 plugin:
@@ -134,6 +134,7 @@ starts again.
   Google sign-in is in the Keychain, where raptorpack finds it.
 - The agents' chats, as closed threads of their tab, with their replies and
   names. `raptorpack read --thread t7` shows one.
+- The crab pond's auto-show, when it's off.
 
 A setting you already have in raptorpack wins. Each part is copied once, so
 running it again copies only what is left, also after a failure.
@@ -141,11 +142,11 @@ running it again copies only what is left, also after a failure.
 **What stays.** The 1.x files are only read, and nothing of 1.x is deleted.
 The item `switch-from-1x` comments out the three 1.x lines in `init.lua`,
 `require("extensions.rex-sidecar")`, `rex-flow` and `rex-hub`, with a
-`-- raptorpack:off` mark. The lines of rex-resume and rex-crab-pond stay.
-`raptorpack uninstall` puts the three lines back. Once no 1.x line is active,
-the Rex plugin also defines the 1.x action names (`hub_*`, `tasks_*`,
-`rex_sidecar_*`) and keys, so your bindings keep working. The `chat_*` actions
-are gone.
+`-- raptorpack:off` mark. The item `plugin-pond` does the same with the line of
+rex-crab-pond, and the line of rex-resume stays. `raptorpack uninstall` puts
+the lines back. Once no 1.x line is active, the Rex plugin also defines the
+1.x action names (`hub_*`, `tasks_*`, `rex_sidecar_*`) and keys, so your
+bindings keep working. The `chat_*` actions are gone.
 
 **The 1.x watchers.** After `rex config reload`, the 1.x sidecar and rex-flow
 watchers keep running until Rex Server restarts. To stop only those two now:
@@ -154,14 +155,22 @@ watchers keep running until Rex Server restarts. To stop only those two now:
 pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$'
 ```
 
+The same goes for the crab watcher once `plugin-pond` is on. To stop it now:
+
+```sh
+pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-crab-pond/watcher\.lua$'
+```
+
 **During the beta,** `main` is still 1.x, so a `git pull` brings no stubs.
 
 **After a `git pull` on `main`, from 2.0.0 on.** The checkout in `~/.config/rex/extensions`
-then holds raptorpack's repository. The three old extensions are stubs there:
-each logs one line, and they add one palette action, "rex-extensions moved to
-raptorpack: how to install" (`rex_extensions_moved`), with these steps. Rex's
-log is silent while a config loads, so look for the action. The stubs do
-nothing else, so the rest of your config still loads.
+then holds raptorpack's repository. rex-sidecar, rex-flow, rex-hub and
+rex-crab-pond are stubs there: each logs one line, and they add one palette
+action, "rex-extensions moved to raptorpack: how to install"
+(`rex_extensions_moved`), with these steps. Rex's log is silent while a
+config loads, so look for the action. The stubs do nothing else, so the rest
+of your config still loads. The `rex_crab_pond_*` actions are gone; the pond
+plugin has `raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
 
 **Staying on 1.x.** Tag `v1.10.0` and branch `v1` keep the old extensions. If
 you ran `raptorpack setup`, run `raptorpack uninstall` first, which puts the
@@ -214,16 +223,19 @@ top opens the [settings](#settings). Files, diffs and posts open in a float over
 
 ## Plugins
 
-Every other tab is a plugin. Three are built in, and all three are off until
-you turn them on with `,` or `raptorpack setup --only plugin-<name>`:
+Every other tab is a plugin. Four plugins are built in, and all four are off
+until you turn them on with `,` or `raptorpack setup --only plugin-<name>`:
 
 - **Changes:** the selected agent's files changed in the last turn, the
   uncommitted work, or the branch or its pull request. Click a file to read
   its diff.
 - **Tasks** and **Reminders:** see [Tasks and Reminders](#tasks-and-reminders).
+- **Pond:** no tab, but a strip of crabs along the bottom of the tab, see
+  [Crab pond](#crab-pond).
 
 You can write your own in any language: a folder with a `plugin.toml` and a
-program that reads and writes JSON lines. raptorpack draws the tab.
+program that reads and writes JSON lines. raptorpack draws the tab, or a strip
+like the pond's.
 
 ```sh
 raptorpack plugin install ./hello
@@ -232,6 +244,34 @@ raptorpack plugin enable hello
 
 A plugin runs as you, with no sandbox, so install only what you would also run
 by hand. [Writing a sidecar plugin →](docs/raptorpack/plugins.md)
+
+## Crab pond
+
+Everything that runs in a tab at a glance. A strip along the bottom of each
+tab with an agent draws one crab for each agent, subagent, background job and
+program. Click a crab to focus its pane.
+
+![The crab pond with made-up crabs: Claude and its subagents, Codex, agy, Pi and OpenCode with their subagents, and programs from other panes such as bun, nvim, lazygit, docker, ssh and a failed command](docs/rex-crab-pond.png)
+
+It's off until you turn it on:
+
+```sh
+raptorpack setup --only plugin-pond   # or: raptorpack plugin enable pond
+```
+
+The setup item also switches the 1.x rex-crab-pond off, see
+[Coming from 1.x](#coming-from-rex-extensions-1x). `plugin enable pond`
+doesn't, and tells you to run setup while the 1.x pond still loads. A tab
+that still has the 1.x pond's strip gets no second one.
+
+- With auto-show on, the strip opens when the tab gets its first agent, and
+  closes after the last one. A strip you close stays closed until the tab has
+  no agent.
+- **raptorpack: Toggle Crabs Pane** in the palette, or `raptorpack strip
+  toggle`, opens or closes it by hand, also in a tab without an agent.
+- **raptorpack: Crabs Pane Auto-Show**, `raptorpack strip auto-show on|off`
+  or the Crabs box in the [settings](#settings) turn opening by itself on or
+  off. It's on by default.
 
 ## Talking
 
@@ -323,23 +363,18 @@ Press `,` or click the `⚙` in the sidecar, or run **raptorpack: Settings** fro
 - whether sidecars open by themselves (also `raptorpack sidecar auto-show on|off`)
 - the sidecar's width
 - the plugins: turn them on and off, and move them
+- whether the crab pond opens by itself, in the Crabs box while the pond is on
 - whether the Dashboard opens as a float or in a tab
 
 Each change is saved at once to `~/.config/raptorpack/config.toml`, which you
 can also edit by hand. The keys are in the
 [design](docs/raptorpack/design.md#files).
 
-## rex-crab-pond and rex-resume
+## rex-resume
 
-Two Rex extensions in Lua that stay in this repository. They need only its
-`agents/` folder, so they work with or without raptorpack. Each has its own
+A Rex extension in Lua that stays in this repository. It needs only its
+`agents/` folder, so it works with or without raptorpack, and has its own
 install steps.
-
-**rex-crab-pond** shows everything running in a tab at a glance. A strip along
-the bottom of the tab draws one crab for each agent, subagent, background job
-and program. [Install and read the crabs →](rex-crab-pond/README.md)
-
-![The crab pond with made-up crabs: Claude and its subagents, Codex, agy, Pi and OpenCode with their subagents, and programs from other panes such as bun, nvim, lazygit, docker, ssh and a failed command](docs/rex-crab-pond.png)
 
 **rex-resume** brings back the programs in your panes after a restart:
 `codex resume` for Codex, `agy --conversation` for agy, `pi --session` for Pi,
@@ -390,11 +425,11 @@ update that stopped midway, or a `brew upgrade` you ran yourself.
 versions: close them and open them again. A beta, such as `2.0.0-beta.1`,
 updates only under Homebrew, and without a newer version it refreshes nothing.
 
-The Lua extensions update with the checkout:
+rex-resume updates with the checkout:
 
 ```sh
 git -C ~/.config/rex/extensions pull
-pkill -f 'rex-(resume|crab-pond)/watcher\.lua'; rex config reload
+pkill -f 'rex-resume/watcher\.lua'; rex config reload
 ```
 
 The Claude Code plugins:
@@ -416,10 +451,10 @@ Start with `raptorpack doctor`. It says what is broken and how to fix it.
 | "Run the same command again outside the sandbox" | Codex or agy ran the command in its sandbox. Allow it to run outside |
 | Claude or agy has no context or limits | Install `statusline-claude` or `statusline-agy`, or add the line that setup shows to your own status line |
 | Tasks or Reminders is missing | Both are off at first. Turn them on with `,`, then see [tasks.md](docs/raptorpack/tasks.md) |
+| No crab pond | It's off at first: `raptorpack plugin enable pond`. Check auto-show in the settings, or run **raptorpack: Toggle Crabs Pane**. A tab with the 1.x pond's strip gets none, so switch 1.x off with `raptorpack setup` |
 
-raptorpack's log is `~/.local/state/raptorpack/raptorpack.log`. The Lua
-extensions log to `~/.config/rex/state/rex-crab-pond.log` and
-`~/.config/rex/state/sessions.log`.
+raptorpack's log is `~/.local/state/raptorpack/raptorpack.log`. rex-resume
+logs to `~/.config/rex/state/sessions.log`.
 
 ## Privacy
 
@@ -437,7 +472,7 @@ state. No AI is involved, apart from the agents you run.
 | The log, folds and open panes, and plugins' data | `~/.local/state/raptorpack/` |
 | What setup installed, with its checksums | `~/.local/state/raptorpack/installed.json` |
 | A backup of each file setup changed | `<file>.raptorpack-backup` beside it, deleted by `uninstall` when the file is the same again |
-| Claude's and agy's status line input | `state/statusline/` in `~/.claude` and `~/.gemini/antigravity-cli`, where 1.x keeps it, since the crab pond reads it |
+| Claude's and agy's status line input | `state/statusline/` in `~/.claude` and `~/.gemini/antigravity-cli`, where 1.x keeps it |
 | The Google client and sign-in | The macOS Keychain, service `google-tasks-client` |
 
 The state folder is readable only by you.
@@ -467,12 +502,12 @@ brew uninstall raptorpack
 ```
 
 `uninstall` stops the daemon and removes what setup installed: the Rex plugin,
-the hooks, status lines, skills and the rex-flow plugin. It puts back files
-it changed, and the 1.x lines that `switch-from-1x` commented out; on `main`
-those load the stubs, so delete them or put the checkout on `v1`. It keeps
-your settings, conversations and plugins. The plugins you turned on, such as
-Changes, Tasks and Reminders, stay on. `raptorpack uninstall --purge` also
-deletes the settings and the state.
+the hooks, status lines, skills and the rex-flow plugin. It puts back files it
+changed, and the 1.x lines that `switch-from-1x` and `plugin-pond` commented
+out; on `main` those load the stubs, so delete them or put the checkout on
+`v1`. It keeps your settings, conversations and plugins. The plugins you
+turned on, such as Changes, Tasks, Reminders and the pond, stay on.
+`raptorpack uninstall --purge` also deletes the settings and the state.
 
 Two things stay, since 1.x uses them too: the status lines saved in the
 agents' folders, and the Google client and sign-in in the Keychain. To remove
@@ -483,7 +518,7 @@ security delete-generic-password -s google-tasks-client -a refresh_token
 security delete-generic-password -s google-tasks-client -a client
 ```
 
-To remove rex-resume or rex-crab-pond, see their READMEs.
+To remove rex-resume, see its README.
 
 ## Repository layout
 
@@ -491,9 +526,9 @@ To remove rex-resume or rex-crab-pond, see their READMEs.
 cmd/raptorpack/                   the program's entry point
 internal/                         raptorpack, in Go
 assets/                           files the binary embeds: the Rex plugin, hooks
-agents/                           the Lua agent adapters for rex-resume and rex-crab-pond
-rex-crab-pond/                    Rex extension
+agents/                           the Lua agent adapters for rex-resume
 rex-resume/                       Rex extension
+rex-crab-pond/                    a stub that points 1.x users to the pond plugin
 rex-sidecar/, rex-flow/, rex-hub/ stubs that point 1.x users to raptorpack
 .claude-plugin/marketplace.json   the Claude Code plugin marketplace
 plugins/                          the Claude Code plugins
@@ -518,7 +553,6 @@ touch live sessions:
 
 ```sh
 rex do ~/.config/rex/extensions/agents/test.lua
-rex do ~/.config/rex/extensions/rex-crab-pond/test.lua
 rex do ~/.config/rex/extensions/rex-resume/test.lua
 node --experimental-strip-types ~/.config/rex/extensions/agents/pi-rex-status.test.ts
 rex do ~/.config/rex/extensions/tools/lua-concat-check-test.lua

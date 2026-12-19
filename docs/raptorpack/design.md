@@ -11,12 +11,12 @@ writing code.
 | --- | --- |
 | The Go app, `setup`, `doctor`, `update`, `uninstall`, settings | MCP server |
 | Sidecar with the Session tab | Trust zones, messages between machines |
-| Sidecar plugins: Changes first, then Tasks and Reminders | Headless Codex turns (as in agent-hub) |
-| Threads with tracked questions, Hub, Dashboard, council | rex-resume and rex-crab-pond in Go |
+| Sidecar plugins: Changes first, then Tasks and Reminders, and the crab pond as a strip | Headless Codex turns (as in agent-hub) |
+| Threads with tracked questions, Hub, Dashboard, council | rex-resume in Go |
 
-rex-resume, rex-crab-pond and `agents/` stay on `main` as working Lua.
-rex-sidecar, rex-flow and the rex-hub shim are stubs from 2.0.0 on, see Moving
-from 1.x.
+rex-resume and `agents/` stay on `main` as working Lua. rex-sidecar, rex-flow,
+the rex-hub shim and rex-crab-pond are stubs from 2.0.0 on, see Moving from 1.x.
+The pond plugin replaces rex-crab-pond, see Plugins.
 
 ## Parts
 
@@ -25,13 +25,15 @@ One binary, `raptorpack`:
 | Command | What it does |
 | --- | --- |
 | `daemon [--replace]`, `daemon stop` | Holds all live state. The only process that follows Rex, reads transcripts and writes state |
-| `pane session\|dashboard\|settings` | Draws one Rex pane. Gets snapshots from the daemon, sends keys and clicks |
+| `pane session\|dashboard\|settings`, `pane plugin <name>` | Draws one Rex pane. Gets snapshots from the daemon, sends keys and clicks. `plugin` is the strip of a pane plugin |
 | `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read`, `who` | Agents' conversation |
 | `hub run\|send\|read\|status\|toggle\|stop\|dock\|float` | Agents running other agents |
 | `dashboard [--tab\|--float] [--for <block>]` | Opens or focuses the Dashboard, see Dashboard |
 | `sidecar toggle [--session <id>] [--block <id>]` | Opens or closes the tab's sidecar |
 | `sidecar auto-show [on\|off]` | Says or changes whether sidecars open by themselves |
-| `plugin list\|enable\|disable\|install\|remove\|call` | Sidecar plugins |
+| `strip toggle [<plugin>] [--session <id>] [--block <id>]` | Opens or closes a pane plugin's strip in the tab, `pond` when it names none, see Plugins |
+| `strip auto-show [on\|off]` | Says or changes whether strips open by themselves |
+| `plugin list\|enable\|disable\|install\|remove\|call` | Sidecar plugins and pane plugins |
 | `hook <agent> [<event>]`, `hook <agent> done <id>` | Called by the agents' own hooks, see Delivery |
 | `setup [--yes] [--dry-run] [--only <id>,…] [--import]`, `uninstall [--yes] [--purge]`, `update [--check] [--yes]` | Installation, see Installing, Moving from 1.x and Update |
 | `doctor`, `status` | What is installed, and what runs |
@@ -42,12 +44,12 @@ One binary, `raptorpack`:
 | `install-leaf [--session <id>] [--block <id>]` | Internal: opens `view --install-leaf` in a float, for the Rex plugin |
 | `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks, but not Codex's |
 
-Commands that report something print text, or JSON with `--json`; `sidecar` prints
-one word. A command that fails exits 1, and one with wrong arguments 2. `ask --wait`,
-`wait`, `hub run` and `hub read` also exit 3 when what they wait for can't go on by
-itself, and 4 when the time of `--wait` is up, see Conversation and Hub. `status`
-exits 1 without a daemon, and `doctor` when something is broken. `hook` has its own
-rules, see Delivery, and `statusline` always exits 0.
+Commands that report something print text, or JSON with `--json`; `sidecar` and
+`strip` print one word. A command that fails exits 1, and one with wrong arguments 2.
+`ask --wait`, `wait`, `hub run` and `hub read` also exit 3 when what they wait for
+can't go on by itself, and 4 when the time of `--wait` is up, see Conversation and
+Hub. `status` exits 1 without a daemon, and `doctor` when something is broken. `hook`
+has its own rules, see Delivery, and `statusline` always exits 0.
 
 The Rex plugin is one Lua file that starts the daemon and registers palette
 actions and keys. An action may ask with `rex.ui.pick` and `rex.ui.input`, which
@@ -58,8 +60,9 @@ gives them a short `PATH`, so the marked block in `init.lua` passes the binary's
 full path: `require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack" }`.
 It is the binary's lasting path, see Update: the path that `setup` was called by,
 with links kept, and under Homebrew the link in its `bin`, so it stays right after
-an update. The palette has Toggle Sidecar, Sidecar Auto-Show, Settings,
-Install leaf, Doctor, Agent Dashboard, Agent Dashboard in a Tab, and Hub Run Agent,
+an update. The palette has Toggle Sidecar, Sidecar Auto-Show, Toggle Crabs Pane,
+Crabs Pane Auto-Show, Settings, Install leaf, Doctor, Agent Dashboard, Agent
+Dashboard in a Tab, and Hub Run Agent,
 Hub Send Message, Hub Show Agent, Hub Stop Agent, Hub Dock Agent and Hub Float
 Agent. Hub Run Agent passes its session and pane as
 `--session` and `--parent` when it's given neither, and Hub Show Agent its session
@@ -76,7 +79,7 @@ nothing while a config loads. Without a state folder there is no line.
 ## Code layout
 
 Module `github.com/evgeny-golubev/raptorpack`, at the repository root beside
-the Lua that stays: `agents/`, rex-resume, rex-crab-pond and the stubs.
+the Lua that stays: `agents/`, rex-resume and the stubs.
 
 | Path | Holds | Stage |
 | --- | --- | --- |
@@ -102,6 +105,7 @@ the Lua that stays: `agents/`, rex-resume, rex-crab-pond and the stubs.
 | `internal/plugin/` | Manifest, protocol, host | 3 |
 | `internal/view/` | Shows a file or diff in a float | 3 |
 | `internal/plugins/changes/`, `tasks/` | The plugins in the binary | 3, 6 |
+| `internal/plugins/pond/` | The crab pond, a pane plugin in the binary | After 7 |
 | `internal/store/` | SQLite | 4 |
 | `internal/threads/` | Threads, asks, names, limits | 4 |
 | `internal/deliver/` | Getting an ask to its agent | 4 |
@@ -132,8 +136,8 @@ the standard `flag` package.
 | Database: conversations and Hub runs | `~/.local/state/raptorpack/raptorpack.db`, with its `-wal` and `-shm` files |
 | A Hub run's answer, errors and end, see Hub | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit`, and `.<id>.exit.tmp` while the end is written |
 | A post or request that a float shows | `raptorpack-*.txt` in the temporary folder, deleted with the float, but left by a daemon that was killed |
-| Folds, our open panes, sidecars the user closed, and whether to offer leaf | `~/.local/state/raptorpack/ui.json` |
-| Saved status line input | Where 1.x has it, since the crab pond reads it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
+| Folds, our open panes, sidecars and strips the user closed, and whether to offer leaf | `~/.local/state/raptorpack/ui.json` |
+| Saved status line input | Where 1.x has it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
 | OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
 | A plugin's own data | `~/.local/state/raptorpack/plugins/<name>/` |
 | Google Tasks' client and sign-in | The macOS Keychain, service `google-tasks-client`, as in 1.x. Outside `RAPTORPACK_HOME` |
@@ -165,14 +169,15 @@ Each stage adds the keys it uses to `config.toml`:
 | `sidecar.auto_show` | `true` or `false`, see Sidecar | `true` |
 | `sidecar.width` | 10 to 90, in percent of the tab's width | 30 |
 | `plugins` | The names of the plugins that are on, in the order of their tabs | None |
+| `pond.auto_show` | `true` or `false`: whether strips open by themselves, see Plugins | `true` |
 | `dashboard.open` | `float` or `tab`: where the Dashboard opens when the command says neither `--float` nor `--tab` | `float` |
 
 An unknown key or a wrong type is an error that names the key and its line. The
-daemon reads the file again every 2 seconds. It writes the file only for
-`sidecar auto-show on|off`. The `plugin` commands, the settings screen and `setup`
-write it themselves. Each changes only its own key. When it can't, such as in a
-broken or read-only file, it fails and the file stays as it is. Comments inside a
-changed list move to the list's top.
+daemon reads the file again every 2 seconds. It writes the file only for `sidecar
+auto-show on|off` and `strip auto-show on|off`. The `plugin` commands, the settings
+screen and `setup` write it themselves. Each changes only its own key. When it can't,
+such as in a broken or read-only file, it fails and the file stays as it is. Comments
+inside a changed list move to the list's top.
 
 ## Talking to Rex
 
@@ -292,15 +297,17 @@ Hub pane without an agent, and a pane where something couldn't be read, are read
 again after 1, 2, 4 … 30 seconds. What Rex can't say about one pane is unknown for
 that pane only.
 
-**Labels** keep their 1.x prefixes, since the Lua that stays reads them:
+**Labels** keep their 1.x prefixes, since rex-resume reads them, and so does 1.x's
+crab pond while it still runs:
 
-| Label | rex-resume | Crab pond |
+| Label | rex-resume | 1.x crab pond |
 | --- | --- | --- |
 | `Sidecar: <tab>` | Skips it | Skips it |
 | `Hub: <agent> …` | Skips it | Draws its agent |
 | `Agent Dashboard` | Skips it, also in a split or its own tab | Skips it |
 | `View: …`, `Diff: …` | Saves it when it's in a split or tab | Skips it |
 | `raptorpack: Settings` | The same | Has no rule for it, as no agent runs there |
+| `Crabs` | Skips it | Its own pane. The pond plugin's strip has the same label, and the daemon opens no strip in a tab with a `Crabs` pane that it didn't open |
 
 **Opening panes.** One helper in `internal/daemon` opens every split and float:
 it disowns exactly the new block, starts our own programs by the running binary's
@@ -338,6 +345,10 @@ Fields are only ever added, and unknown ones are ignored.
 | `hook_test` | `block`, `text` | None. Fails for Codex |
 | `sidecar_toggle` | `tab_id`, `block_id` or `session_id`, and `started` | `shown` |
 | `sidecar_auto_show` | `on`, or nothing to only ask | `on` |
+| `strip_toggle` | `plugin`, and `tab_id`, `block_id` or `session_id`, and `started` | `shown`. Fails for a plugin that is off or has no strip, in the Dashboard's tab, and in a tab with another program's pane of the strip's label |
+| `pond_auto_show` | `on`, or nothing to only ask | `on`, saved as `pond.auto_show` |
+| `strip_attach` | `plugin`, `cols`, `rows` | None. From the strip's pane: from then on it gets `strip_rows`, the plugin's last `render` or its error, after each change |
+| `strip_key`, `strip_click`, `strip_resize` | `key`, `id`, or `cols` and `rows` | None. For the strip's plugin, after `strip_attach` |
 | `session_follow` | | `folded`: the names of the folded boxes, and `plugins` as in `plugin_tabs`. From then on this client gets `session_snapshot`, `session_hidden` and the plugins' events |
 | `session_pin` | `block` | None. Shows this agent whichever pane has the focus, until it leaves the tab. An empty `block` follows the focus again |
 | `session_fold` | `box`, `folded` | None. Saved, and the same in all sidecars |
@@ -600,6 +611,39 @@ This section is about raptorpack's side.
   into place in one step, also for an update. So a source that changes after the
   question changes nothing. `git clone` runs no hooks, and takes no submodules and no
   `ext::` URLs.
+- A plugin with `"tab"` in `needs` gets its Rex tab's agents and panes. The daemon
+  builds them from its model and reads each agent's session itself, at most every
+  `pollEvery`, so no sidecar is needed. They leave out the plugin's own pane and
+  those of `helperPane`. `focus` asks Rex where both panes are first, and focuses only
+  a pane in the plugin's tab.
+
+**Pane plugins.** `place = "pane"` gives a plugin a strip instead of a sidecar tab:
+one pane along the bottom of each tab, labelled with its title, for each enabled pane
+plugin. Sidecars leave such plugins out.
+
+- A strip is a full-width split below the whole tab, about 9% of its height
+  (`stripAbove` keeps 0.912 for the panes above, as 1.x did) and at least 3 rows. It's
+  sized again after Rex re-balances the tab. Strips are owned in `ui.json` like
+  sidecars, and adopted after a daemon restart.
+- With `pond.auto_show`, a strip opens when the tab gets its first agent and closes
+  after the last one, as a sidecar does, with the same one chance per tab. One that the
+  user closed stays closed until the tab has no agent. `strip toggle` works in any tab
+  but the Dashboard's; a strip it opened in a tab without an agent then stays until
+  the toggle closes it. A tab with a pane of the strip's label that `ui.json` doesn't
+  list, as 1.x's crab pond, gets none.
+- The daemon runs one process per open strip, from its opening to its closing,
+  whether or not the pane is connected. `visible` follows whether the strip's tab is
+  the active one. `raptorpack pane plugin <name>` attaches over `strip_attach` and
+  draws only the rows, from the top, as many as fit.
+
+**Pond.** The crab pond is the built-in pane plugin `pond`, title `Crabs`, run as
+`raptorpack plugin-run pond`. It needs only `tab`. It draws every agent, subagent,
+background job and program of its tab as a crab, as 1.x's rex-crab-pond did. It finds
+the jobs under an agent in the list of processes after each change of `tab` and every
+3 seconds while it's shown, never while hidden, and names Claude's with its Monitors
+and background tasks from the transcript. It draws about 4 frames a second only while
+it's shown and something moves. A click on a crab with a pane sends `focus`. `plugin
+enable pond` says to run `setup` while `init.lua` still loads the 1.x pond.
 
 Changes is in the binary as `raptorpack plugin-run changes`, and uses only this
 protocol. It is off by default, and `setup` offers it. Tasks and Reminders are in the
@@ -1207,6 +1251,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 | `skills-cursor` | The same two in `~/.cursor/skills` |
 | `plugin-changes` | No file: it turns Changes on, in `plugins` in `config.toml` |
 | `plugin-tasks`, `plugin-reminders` | No file: they turn Tasks or Reminders on, in the same way |
+| `plugin-pond` | Turns the pond on in the same way, and comments out the line of `init.lua` that loads rex-crab-pond |
 | `claude-plugin` | No file: `claude plugin` installs the rex-flow plugin from the repository's marketplace |
 
 | State | Means |
@@ -1257,8 +1302,13 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   `--yes` and `--dry-run` alone leave it out, and `--only` with its name takes it.
   Its state is `current` when its plugin is on, `unavailable` when `config.toml` is
   broken, and else `absent`. `uninstall` leaves the plugin on and says so. The task
-  items also print how to sign in or allow access. `update` must not choose such an item, or it would turn on
-  what the user has turned off.
+  items also print how to sign in or allow access. `update` must not choose such an
+  item, or it would turn on what the user has turned off.
+- `plugin-pond` works the same, and when `init.lua` loads rex-crab-pond with a bare
+  `require("extensions.rex-crab-pond")` line, it also comments that line out as the
+  switch does, as a change in `installed.json`. So `uninstall` puts the line back,
+  and leaves the plugin on. Its next step prints the `pkill` command that stops the
+  1.x crab watcher. Turned off, with the line still off, it is `absent`.
 - Every file to be changed is shown first, with the block or the JSON entries of
   ours that come and go. Nothing else in the file is shown, since it may hold a
   token. Of a part of ours that was edited, only its name is shown, for the same
@@ -1330,16 +1380,16 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 
 ## Moving from 1.x
 
-**The import.** `setup --import` copies what 1.x has and raptorpack hasn't, and
-only reads 1.x's files: `settings.json`, `tasks_state.json` and
-`reminders_state.json` in `~/.config/rex/extensions/rex-sidecar`, and the chats in
-`~/.config/rex/state/rex-flow`. A plain `setup` finds 1.x too, lists what it would
-copy, and asks, and after a yes it reads 1.x again, so what 1.x wrote meanwhile is
-copied too; with `--yes` it lists them and names `setup --import`, and with
-`--only` it says nothing. When nothing is left to copy, a plain `setup` says
-nothing either, since what is left out stays so as long as 1.x's files don't
-change, and `setup --import` names it. `--dry-run` lists the parts and copies
-nothing. The import comes before the items are installed.
+**The import.** `setup --import` copies what 1.x has and raptorpack hasn't, and only
+reads 1.x's files: `settings.json`, `tasks_state.json` and `reminders_state.json` in
+`~/.config/rex/extensions/rex-sidecar`, the chats in `~/.config/rex/state/rex-flow`,
+and `settings.json` in `~/.config/rex/extensions/rex-crab-pond`. A plain `setup`
+finds 1.x too, lists what it would copy, and asks, and after a yes it reads 1.x
+again, so what 1.x wrote meanwhile is copied too; with `--yes` it lists them and
+names `setup --import`, and with `--only` it says nothing. When nothing is left to
+copy, a plain `setup` says nothing either, since what is left out stays so as long as
+1.x's files don't change, and `setup --import` names it. `--dry-run` lists the parts
+and copies nothing. The import comes before the items are installed.
 
 - Each part is copied in one step, and looks again at what raptorpack has, so a
   part copied before changes nothing. After a failure the message names what was
@@ -1353,7 +1403,7 @@ nothing. The import comes before the items are installed.
   the `rex-sidecar` folder is there, the tabs part still turns Changes on. That is
   only when `init.lua` loads `rex-sidecar`, or has its line commented out by the
   switch, since a checkout of raptorpack in Rex's extensions folder, as for
-  rex-crab-pond or rex-resume, has the folder for its stubs.
+  rex-resume, has the folder for its stubs.
 - The tree setting and the folded folders per repository go to Changes' own
   `settings.json` in its data folder, under its lock. A repository with folds there
   keeps them, and the folds of a repository that is gone are dropped, as the plugin
@@ -1362,6 +1412,8 @@ nothing. The import comes before the items are installed.
   `leaf_never` in `ui.json`. When Changes' `settings.json` or `ui.json` can't be
   read, its part is named and left out, and the file stays as it is; the plugin
   doesn't replace such a `settings.json` either.
+- The crab pond's `auto_show = false` becomes `pond.auto_show = false`, only when
+  `config.toml` doesn't have that key. On is the default, so it isn't copied.
 - The task states go to the plugins' data folders, only when the plugin has no state
   file yet. An old `tasks_state.json` with `provider = "apple"` belongs to Reminders,
   as in 1.x. A number such as `4.0` is written as `4`.
@@ -1389,7 +1441,8 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   `rex-flow` or `rex-hub` with `require`, in double or single quotes, and is a
   statement of its own, by putting `-- raptorpack:off ` before it. Lines of
   rex-resume and rex-crab-pond stay, and so do the lines of raptorpack's own block,
-  whose `bin` path may hold such a name.
+  whose `bin` path may hold such a name. The item `plugin-pond` does the same with
+  the line of rex-crab-pond, by the same rules, see Installing.
 - Any other line that loads one of them, such as one with a local variable, or a
   `require` line that is a part of a longer statement, as after `local flow =`, is
   shown with its number and left alone. When there are only such lines, or a long
@@ -1411,15 +1464,18 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   Server restarts, with a `pkill` command that stops only those two, and that agents
   started under 1.x need a restart to talk.
 
-**The stubs.** After a `git pull` on `main`, `extensions.rex-sidecar`, `rex-flow`
-and `rex-hub` are stubs. Each logs one line, which says where it moved, how to
-install raptorpack, that tag `v1.10.0` and branch `v1` keep the old one, and how to
-stop the 1.x watchers. `rex.log` is silent while a config loads, so they also define
-one shared palette action, `rex_extensions_moved`, with the same steps; the first
-stub marks it in `package.loaded`, and the others skip it. They define nothing else,
-and everything is in `pcall`, so the rest of the config still loads.
-`rex-sidecar/panel.lua` is a short notice that waits for Enter, since a 1.x sidecar
-watcher that still runs opens it for each new tab with an agent.
+**The stubs.** After a `git pull` on `main`, `extensions.rex-sidecar`, `rex-flow`,
+`rex-hub` and `rex-crab-pond` are stubs. Each logs one line, which says where it
+moved, how to install raptorpack, that tag `v1.10.0` and branch `v1` keep the old
+one, and how to stop the 1.x watchers. `rex.log` is silent while a config loads, so
+they also define one shared palette action, `rex_extensions_moved`, with the same
+steps; the first stub marks it in `package.loaded`, and the others skip it. They
+define nothing else, and everything is in `pcall`, so the rest of the config still
+loads. `rex-sidecar/panel.lua` is a short notice that waits for Enter, since a 1.x
+sidecar watcher that still runs opens it for each new tab with an agent.
+`rex-crab-pond/pond.lua` is the same for the 1.x crab watcher, which opens it in its
+strip. The 1.x `rex_crab_pond_*` actions are gone, and the pond plugin's are
+`raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
 
 ## Update
 
@@ -1505,7 +1561,7 @@ only stubs of `raptorpack`, `rex` and the agents.
   temporary folder.
 - `make check-isolated` runs the tests with an unreadable `HOME`, a wrong
   `REX_SERVER` and the Go and linter caches kept. Each stage's last checks run it.
-- The Lua file's own test, and `tools/stubs-test.lua` for the three stubs, need
+- The Lua file's own test, and `tools/stubs-test.lua` for the four stubs, need
   `rex do`, which connects to the running server, as the 1.x Lua tests did. They
   fake every call and are run by hand with `make check-lua`, never by `make check`.
 - `make check-live` tries `internal/rex` in the real Rex, in a session that it

@@ -1,5 +1,5 @@
 #!/bin/sh
-# agy's status line command: saves its input for rex-sidecar and rex-crab-pond,
+# agy's status line command: saves its input for raptorpack's sidecar and pond,
 # which read the model, context window and usage quota from it, then prints
 # the model and how full the context is. Set it in
 # ~/.gemini/antigravity-cli/settings.json:

@@ -1,5 +1,5 @@
--- The coding agents the extensions know, behind one interface, so rex-sidecar
--- and rex-crab-pond work the same for each. Load with
+-- The coding agents the extensions know, behind one interface, so rex-resume
+-- works the same for each. Load with
 --   local agents = dofile(<repo> .. "agents/init.lua")
 --
 -- Every adapter has:

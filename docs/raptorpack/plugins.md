@@ -1,7 +1,8 @@
 # Writing a sidecar plugin
 
-A plugin is a tab in raptorpack's sidecar, beside Session. It is a folder with a
-`plugin.toml` and a program in any language. The program reads JSON lines from its
+A plugin is a tab in raptorpack's sidecar, beside Session, or a strip along the
+bottom of each tab, see [Strips](#strips). It is a folder with a `plugin.toml` and
+a program in any language. The program reads JSON lines from its
 standard input and writes JSON lines to its standard output. raptorpack draws the
 tab, so the program never has to know anything about terminals.
 
@@ -57,12 +58,13 @@ echo '{"type":"context","agent":"claude","turn_files":[]}' | python3 hello.py
 
 | Key | Value |
 | --- | --- |
-| `name` | Needed. `a-z`, `0-9` and `-`, starting with a letter or digit. Not `changes`, `tasks` or `reminders`, which are built in |
+| `name` | Needed. `a-z`, `0-9` and `-`, starting with a letter or digit. Not `changes`, `tasks`, `reminders` or `pond`, which are built in |
 | `protocol` | Needed. Always `1` |
-| `title` | Needed. The text of the tab |
+| `title` | Needed. The text of the tab, or the label of the strip's pane |
 | `command` | Needed. The program and its arguments, as a list |
 | `version` | Any text. `plugin list` shows it |
-| `needs` | A list with `"agent"`, `"repo"` or `"actions"`. The first two only tell the user at the installation what the plugin is about |
+| `place` | `"tab"`, the default, for a tab in the sidecar, or `"pane"` for a strip, see [Strips](#strips) |
+| `needs` | A list with `"agent"`, `"repo"`, `"actions"` or `"tab"`. The first two only tell the user at the installation what the plugin is about. `"tab"` brings the [`tab`](#to-the-plugin) message |
 | `[[actions]]` | Only with `"actions"` in `needs`, and then at least one |
 
 The first word of `command` is one of these:
@@ -109,7 +111,7 @@ Agents and scripts call an action with `raptorpack plugin call`, see
 | Command | What it does |
 | --- | --- |
 | `raptorpack plugin install <folder or git URL>` | Copies the plugin, checks the copy, shows what is in it, and asks. `--yes` skips the question, and is needed without a terminal |
-| `raptorpack plugin enable <name>` | Adds its tab after the others |
+| `raptorpack plugin enable <name>` | Adds its tab after the others, or its strip |
 | `raptorpack plugin disable <name>` | Removes the tab and ends the plugin. Its files stay |
 | `raptorpack plugin remove <name>` | Turns it off and deletes its folder, without a question. Its data stays |
 | `raptorpack plugin list [--json]` | Shows all plugins, and why one can't be loaded |
@@ -149,11 +151,12 @@ tab in that sidecar, and runs until the sidecar closes, the plugin is turned off
 the daemon stops. So before the first visit a tab has no badge. A plugin with actions
 can also have one process for them, see [Actions](#actions). All processes of a
 plugin share one `data_dir`: write files there through a lock, or through a temporary
-file and a rename.
+file and a rename. A strip has its own life, see [Strips](#strips).
 
-**The start.** The first four messages are always `init`, `context`, `resize` and
-`visible`. Then come keys, clicks and the other messages as they happen. Until the
-first `render` the tab says `Starting Hello…`.
+**The start.** The first messages are always `init`, `context`, `resize` and
+`visible`. A plugin with `"tab"` in `needs` that is shown also gets `tab` before
+`visible`, once raptorpack has one. Then come keys, clicks and the other messages
+as they happen. Until the first `render` the tab says `Starting Hello…`.
 
 **While the tab is hidden** the process goes on. It can still send a badge or new
 rows, but should do less. While the sidecar itself is behind another tab of Rex, no
@@ -207,14 +210,15 @@ a field, is only logged.
 | `context` | At the start, and when something in it changes |
 | `resize` | At the start, and when the room for rows changes |
 | `visible` | At the start, and when the tab is shown or hidden |
+| `tab` | Only with `"tab"` in `needs`: the agents and panes of the plugin's Rex tab, at the start and when they change |
 | `key` | A key was pressed in the tab |
 | `click` | A part of a row with an `id` was clicked |
 | `input` | The user answered an `ask_input` |
 | `call` | An action is called, see [Actions](#actions) |
 | `shutdown` | The plugin has to end |
 
-A `context`, `resize` or `visible` that you haven't read yet is replaced by a newer
-one.
+A `context`, `resize`, `visible` or `tab` that you haven't read yet is replaced by a
+newer one.
 
 **`init`**
 
@@ -273,6 +277,44 @@ of your rows fit at once, with the pinned ones and without the footer. So the fi
 {"type":"visible","visible":false}
 ```
 
+**`tab`** is about the Rex tab that the plugin is in: the tab of its sidecar, or of
+its strip. It comes only with `"tab"` in `needs`, at most every 250 ms, and only
+while the plugin is shown. Then it comes before `visible`, so you can draw the new
+tab at once. A plugin that starts hidden gets its first `tab` when it is shown.
+
+```json
+{"type":"tab","agents":[{"block":"b2","agent":"claude","name":"Fix the cart","model":"claude-opus-4-1","effort":"high","state":"working","started":1797512400,"pid":4242,"transcript":"/Users/me/.claude/projects/-work-shop/5f1c.jsonl","cwd":"/work/shop","focused":true,"subagents":[{"type":"Explore","description":"Find the cart tests","started":1797512460}]}],"panes":[{"block":"b2","label":"","program":"claude","pid":4242,"started":1797512400,"cwd":"/work/shop","exit":null,"port":0,"focused":true},{"block":"b3","label":"","program":"bun","pid":4300,"started":1797512100,"cwd":"/work/shop/web","exit":null,"port":3000,"focused":false},{"block":"b4","label":"","program":"zsh","pid":4100,"started":1797511000,"cwd":"/work/shop","exit":1,"port":0,"focused":false}]}
+```
+
+`agents` has each agent of the tab, `panes` each pane, also those of the agents.
+Both leave out the plugin's own pane, sidecars, the Agent Dashboard and
+raptorpack's other panes. Both are always lists. Times are in seconds since 1970,
+and what isn't known is empty, 0 or `null`.
+
+| Field of an agent | Value |
+| --- | --- |
+| `block` | Rex's ID of its pane |
+| `agent` | `claude`, `codex`, `agy`, `pi`, `opencode` or `cursor` |
+| `name` | The session's title |
+| `model`, `effort` | As the agent reports them |
+| `state` | `working`, `idle`, `blocked` (waiting for the user), `done`, `error` or `unknown` |
+| `started` | When it started |
+| `pid` | Its process |
+| `transcript` | The path of its session's transcript |
+| `cwd` | The folder that it works in |
+| `focused` | Whether its pane has the focus |
+| `subagents` | Its running subagents, each with `type`, `description` and `started` |
+
+| Field of a pane | Value |
+| --- | --- |
+| `block` | Rex's ID of the pane |
+| `label` | The pane's label in Rex |
+| `program` | The program in front, such as `nvim`, or the shell |
+| `pid`, `started`, `cwd` | That program's process, when it started, and its folder |
+| `exit` | The shell's last exit code, `null` when unknown |
+| `port` | A port that the program listens on, or 0 |
+| `focused` | Whether the pane has the focus |
+
 **`key`**
 
 ```json
@@ -318,6 +360,7 @@ cancelled it. An empty answer has an empty `text`.
 | `notify` | Shows a text at the bottom of the sidecar for 5 seconds |
 | `log` | Writes a line to raptorpack's log |
 | `result` | Answers a `call` |
+| `focus` | Focuses a pane of the plugin's tab |
 
 **`render`** always has the whole tab, also the rows that don't fit. raptorpack
 scrolls.
@@ -333,9 +376,9 @@ scrolls.
 | `pinned` | How many of the first rows stay on top while the others scroll. With too little room they scroll too |
 | `selected` | The first and the last selected row, counted from 0, with the pinned ones. raptorpack scrolls them into view, but doesn't mark them: give them a style yourself |
 
-Only `rows` is needed. A part has a `text`, and can have a `style` and an `id`.
-Control characters and escape codes are removed from texts, and a tab or a line end
-becomes a space.
+Only `rows` is needed. A part has a `text`, and can have a `style`, an `id`, and
+colours `fg` and `bg`. Control characters and escape codes are removed from texts,
+and a tab or a line end becomes a space.
 
 When the user scrolls the selected rows out of view, they stay out of view until a
 key or a click selects something else.
@@ -356,6 +399,14 @@ opens.
 
 The last colour wins, and unknown names do nothing. When another agent is shown,
 raptorpack draws `accent` in its colour without a new `render`.
+
+**Colours.** `fg` is the colour of the text and `bg` that of the background, each as
+`#rrggbb`. They win over the colour of `style`, whose `bold`, `dim` and `reverse`
+still count. Another value does nothing.
+
+```json
+{"type":"render","rows":[[{"text":"▄▀▄","fg":"#d97757","bg":"#1e1e2e"},{"text":" claude","style":"bold"}]]}
+```
 
 **Clicks.** A left click on a part with an `id` sends a `click`. Any text can be an
 `id`, and several parts can have the same one. When all parts of a row have the same
@@ -423,6 +474,13 @@ plugin it is from.
 {"type":"result","id":"7","error":"there is no list with this name"}
 ```
 
+**`focus`** gives the focus to a pane, by the `block` from `tab`. A pane outside the
+plugin's tab isn't focused, and that is only logged.
+
+```json
+{"type":"focus","block":"b3"}
+```
+
 ### Opening files and diffs
 
 **`open`** shows something in a float over the tab. A second one replaces the first.
@@ -475,6 +533,42 @@ def open_patch(data_dir, name, patch):
 raptorpack deletes only the file. Your plugin has to remove the empty folders, for
 example before the next patch. Leave folders that are less than a minute old, since
 the process of another sidecar may be about to use one.
+
+## Strips
+
+With `place = "pane"` the plugin has no tab in the sidecar. It gets a strip instead:
+a pane along the bottom of each Rex tab with an agent, as wide as the tab, about 9% of
+its height and at least 3 rows high. Its label is the plugin's `title`. The built-in
+crab pond is such a plugin.
+
+```toml
+name = "clock"
+protocol = 1
+title = "Clock"
+command = ["python3", "clock.py"]
+place = "pane"
+needs = ["tab"]
+```
+
+- **Opening.** While auto-show is on, a strip opens when its tab gets its first
+  agent. It closes after the last one. One that the user closed stays closed until
+  the tab has no agent. Auto-show is one setting for all strips:
+  `raptorpack strip auto-show on|off`, or `[pond] auto_show` in `config.toml`.
+  `raptorpack strip toggle <name>` opens or closes one by hand, also in a tab without
+  an agent. The Agent Dashboard's tab gets
+  none, and nor does a tab that has a pane with the same label that raptorpack didn't
+  open.
+- **One process per open strip.** It starts when the strip opens and ends when it
+  closes, and `raptorpack pane plugin <name>` in the strip draws it. `visible` is
+  `true` while the strip's Rex tab is the one shown.
+- **What it gets.** The same first messages, with an empty `context`, since a strip
+  belongs to no agent: use `tab`. `resize` has the strip's whole size.
+- **What it draws.** Only `rows`, from the top, as many as fit: nothing scrolls.
+  `footer`, `pinned` and `selected` do nothing, and so do `badge`, `open`,
+  `ask_input`, `notify` and `unused`. Every key but `ctrl+c`, which closes the
+  strip, comes as a `key`, and clicks come as in a tab. `focus` and `log` work.
+- **A crash** shows in the strip as in a tab. After the fourth, it starts again when
+  the user shows another Rex tab and then this one.
 
 ## Actions
 

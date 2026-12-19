@@ -3,6 +3,52 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.0.0-beta.2 — 2026-12-19
+
+The crab pond is back, now as a built-in plugin of raptorpack.
+
+### raptorpack
+
+- **The crab pond plugin:** a strip along the bottom of each tab with an
+  agent draws its agents, subagents, background jobs and programs as pixel
+  crabs, with the same look as in 1.x. Click a crab to focus its pane. It's
+  off at first: turn it on with `raptorpack setup` ("Pond plugin") or
+  `raptorpack plugin enable pond`. Setup also comments out the 1.x
+  `require("extensions.rex-crab-pond")` line in `init.lua`, which
+  `raptorpack uninstall` puts back, and prints the command that stops the
+  1.x crab watcher. `setup --import` takes the 1.x auto-show when it's off.
+- **Pond settings:** auto-show is on by default, and is `[pond] auto_show` in
+  `config.toml` and the Crabs box in the settings. `raptorpack strip toggle`
+  opens or closes the strip in the tab, and `raptorpack strip auto-show
+  on|off` changes auto-show. The palette has **raptorpack: Toggle Crabs Pane**
+  and **raptorpack: Crabs Pane Auto-Show**. A strip you close stays closed
+  until the tab has no agent.
+- **Plugins:** a part of a row can have its own `fg` and `bg` colour
+  (`#rrggbb`). `place = "pane"` in `plugin.toml` gives a plugin a strip of
+  its own in each tab, drawn by `raptorpack pane plugin <name>`. With
+  `"tab"` in `needs` a plugin gets a `tab` message with the agents,
+  subagents and panes of its tab, and can send `focus` to focus one of those
+  panes. See [plugins.md](docs/raptorpack/plugins.md).
+- The sidecar always shows the settings `⚙`, also with Session alone.
+- The AGENTS box shows each running subagent's own time, and lists the
+  running agents first. Claude Code copies the parent's queued prompts, with
+  their old times, into a subagent's transcript, which made a new subagent
+  look old.
+- The PLAN box lists the running tasks first, then the ready ones (all their
+  dependencies done), then the rest. A subagent marks its task as running
+  only when its description starts with `Task N`.
+
+Run `rex config reload` after updating, for the new palette actions.
+
+### rex-crab-pond
+
+- **Now a stub,** like rex-sidecar, rex-flow and rex-hub. It logs one line
+  and adds the palette action "rex-extensions moved to raptorpack: how to
+  install". The `rex_crab_pond_toggle` and `rex_crab_pond_auto_show` actions
+  are gone: bind your keys to `raptorpack_pond_toggle` and
+  `raptorpack_pond_auto_show`. During the beta, `main` is still 1.x, so a
+  `git pull` there brings no stub.
+
 ## v2.0.0-beta.1 — 2026-12-18
 
 A beta of 2.0: install it with `brew install evgeny-golubev/tap/raptorpack`.

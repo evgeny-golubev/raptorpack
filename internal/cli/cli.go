@@ -28,7 +28,7 @@ func commands() []command {
 		{"hold", "Leave a request to the user: hold 42 \"why\"", runHold},
 		{"hook", "Called by the agents' own hooks", runHook},
 		{"hub", "Run other agents in this tab: hub run codex \"task\" --wait 600, hub read ID", runHub},
-		{"pane", "Draw one of our panes: pane session, pane dashboard, pane settings", runPane},
+		{"pane", "Draw one of our panes: pane session, pane dashboard, pane settings, pane plugin <name>", runPane},
 		{"plugin", "Turn the sidecar's plugins on and off, install and remove them, or call their actions: plugin list, plugin call tasks list", runPlugin},
 		{"read", "Show the newest messages, --thread t7 or --request 42 only those", runRead},
 		{"say", "Add a note for the other agents, which wakes nobody: say \"text\"", runSay},

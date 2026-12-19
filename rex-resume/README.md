@@ -189,7 +189,7 @@ and `agent`, out of `programs`.
 - Quitting a resumed program leaves you in the shell it was typed into.
 - Claude Code only comes back in sessions Rex brings back itself. In a
   session rex-resume creates from the snapshot, its pane is a shell.
-- raptorpack's sidecars and rex-crab-pond panes aren't saved. They reopen by
+- raptorpack's sidecars and crab pond strips aren't saved. They reopen by
   themselves when a supported agent resumes, if you use them.
 - Hub panes (`Hub: ` floats, and ones docked in a split) aren't saved, and
   nothing is typed into them. [raptorpack](../README.md#hub) brings Hub
