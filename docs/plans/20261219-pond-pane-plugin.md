@@ -172,10 +172,10 @@ Base commit: cbce83e (review diffs are `git diff cbce83e...HEAD`, never `main...
 
 **Depends on:** Task 5, Task 7
 
-- [ ] one host per open strip, started and ended with it; `visible` follows the active tab; `tab` from Task 5; `focus` focuses through `internal/rex`
-- [ ] wire methods for the strip pane: attach, rows, key, click, resize; sidecar plugin tabs skip `place = "pane"` plugins
-- [ ] write tests: host lifetime, visibility, focus within the tab only, crash restart, pane attach/reconnect
-- [ ] run tests - must pass
+- [x] one host per open strip, started and ended with it; `visible` follows the active tab; `tab` from Task 5; `focus` focuses through `internal/rex`
+- [x] wire methods for the strip pane: attach, rows, key, click, resize; sidecar plugin tabs skip `place = "pane"` plugins
+- [x] write tests: host lifetime, visibility, focus within the tab only, crash restart, pane attach/reconnect
+- [x] run tests - must pass
 
 ### Task 9: Plugin pane
 

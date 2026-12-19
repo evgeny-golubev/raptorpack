@@ -38,6 +38,7 @@ type strips struct {
 
 	find      func(name string) (plugin.Plugin, error)
 	connected func(block string) bool // a pane's program to this daemon
+	hosts     *stripHosts
 
 	// The sidecars' one, held for a whole update or toggle, so that each sees the
 	// other's new pane: a strip opened beside a stale anchor wouldn't span the tab.
@@ -62,18 +63,22 @@ func stripTab(key string) string {
 // as newSidecars does.
 func newStrips(side *sidecars, binary string, p paths.Paths, woken chan struct{}) *strips {
 	m, ui := side.model, side.ui
+	find := func(name string) (plugin.Plugin, error) { return plugin.Find(binary, p.Plugins(), name) }
 	return &strips{
 		model: m, settings: side.settings, ui: ui, opener: newOpener(nil, binary, m.log, ui), log: m.log, home: p.Home,
-		every: sidecarEvery, woken: woken, mu: &side.mu,
-		find: func(name string) (plugin.Plugin, error) { return plugin.Find(binary, p.Plugins(), name) },
-		lost: map[string]lostSidecar{}, auto: map[string]bool{}, failures: map[string]string{},
+		every: sidecarEvery, woken: woken, mu: &side.mu, find: find,
+		hosts: newStripHosts(m, side.from, p, find, &side.settings.plugins.running, woken),
+		lost:  map[string]lostSidecar{}, auto: map[string]bool{}, failures: map[string]string{},
 	}
 }
 
-// handle adds the strips' methods. ctx is the daemon's: what a toggle began goes
-// on when its client leaves.
+// handle adds the strips' methods and those of their panes. ctx is the
+// daemon's: what a toggle began goes on when its client leaves, and the strips'
+// plugins run until it ends.
 func (s *strips) handle(ctx context.Context, to *server) {
-	s.connected = to.paneConnected
+	s.hosts.daemon = ctx
+	s.hosts.handle(to)
+	s.connected = func(block string) bool { return to.paneConnected(block) || s.hosts.attached(block) }
 	to.handle(wire.MethodStripToggle, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.StripToggle
 		if json.Unmarshal(params, &p) != nil || p.Plugin == "" || p.Tab == "" && p.Block == "" && p.Session == "" {
@@ -186,6 +191,7 @@ func (s *strips) update(ctx context.Context) {
 	}
 	found := s.plugins(current.Plugins)
 	if len(found) == 0 && len(ours) == 0 && len(s.lost) == 0 {
+		s.hosts.sync(nil)
 		return
 	}
 	l := s.look(ctx, agents, ours)
@@ -232,7 +238,7 @@ func (s *strips) update(ctx context.Context) {
 		maps.DeleteFunc(s.tries, func(key string, _ int) bool { return empty(stripTab(key)) })
 	}
 
-	known := s.known(ours)
+	known, fresh := s.known(ours), map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(l.tabs)) {
 		if !inUse(id) {
 			continue
@@ -251,7 +257,7 @@ func (s *strips) update(ctx context.Context) {
 			block, err := s.open(ctx, id, tab, found[name], false)
 			s.note("no strip opened in "+id, err)
 			if err == nil {
-				s.auto[block], ours[block] = true, uiPane{Session: tab.session, Tab: id, Plugin: name}
+				s.auto[block], ours[block], fresh[block] = true, uiPane{Session: tab.session, Tab: id, Plugin: name}, true
 			}
 			if refused(err, rex.CodeNotFound) || errors.Is(err, rex.ErrDisconnected) {
 				s.tries[key]++ // another pane that opened at once can have replaced the anchor
@@ -261,6 +267,19 @@ func (s *strips) update(ctx context.Context) {
 		}
 	}
 	s.resize(ctx, l, ours, open)
+	s.keepHosts(l, fresh)
+}
+
+// keepHosts runs the plugins of the strips that Rex shows or that just opened,
+// and of those in a session that couldn't be read, and ends the others.
+func (s *strips) keepHosts(l sidecarLayout, fresh map[string]bool) {
+	want := map[string]string{}
+	for block, p := range s.ui.panes(s.instance) {
+		if p.Plugin != "" && (l.has(block) || fresh[block] || !l.sessions[p.Session] && s.hosts.has(block)) {
+			want[block] = p.Plugin
+		}
+	}
+	s.hosts.sync(want)
 }
 
 // known are our strips, and our panes in the Rex server before, which the
@@ -326,10 +345,14 @@ func (s *strips) resize(ctx context.Context, l sidecarLayout, ours map[string]ui
 			before, known := s.shapes[block]
 			s.shapes[block] = shape
 			above := neighbour(tab.window, rex.SplitVertical, block)
-			if !known || before == shape || above == "" {
+			if above == "" {
 				continue
 			}
-			p := openPane{session: tab.session, direction: rex.SplitVertical, beside: above, share: stripShare}
+			// A strip with too few rows gets a larger share, which a re-balance keeps.
+			if due := s.hosts.takeShareDue(block); !due && (!known || before == shape) {
+				continue
+			}
+			p := openPane{session: tab.session, direction: rex.SplitVertical, beside: above, share: func() float64 { return s.hosts.share(block) }}
 			go s.opener.settleShare(ctx, p, block)
 		}
 	}
@@ -402,6 +425,7 @@ func (s *strips) open(ctx context.Context, id string, tab sidecarTab, p plugin.P
 	switch {
 	case err == nil:
 		s.setClosed(key, false)
+		s.hosts.start(block, p.Name)
 	case unanswered(err):
 		s.lost[key] = lostSidecar{pane: pane, until: time.Now().Add(sidecarWait)}
 	}
@@ -416,6 +440,7 @@ func (s *strips) close(ctx context.Context, session, block string) error {
 		return err
 	}
 	delete(s.auto, block)
+	s.hosts.stop(block)
 	s.note("ui.json not saved", s.ui.removePane(s.instance, block))
 	return nil
 }

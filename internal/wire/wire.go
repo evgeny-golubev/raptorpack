@@ -74,6 +74,23 @@ const (
 	MethodPondAutoShow = "pond_auto_show"
 )
 
+// The calls of a strip's pane, `raptorpack pane plugin <name>`. They belong to
+// the pane in Hello.Block and to this connection. The daemon runs the strip's
+// plugin whether or not its pane is connected.
+const (
+	// MethodStripAttach takes a StripAttach. From then on EventStripRows brings
+	// the pane's StripRows after each change, the first at once, to this client
+	// only and without a subscription. A pane that connects again attaches
+	// again, and its older connection then gets nothing more. A pane that the
+	// daemon doesn't run a plugin for yet gets empty StripRows until it does.
+	MethodStripAttach = "strip_attach"
+	EventStripRows    = "strip_rows"
+	// These need MethodStripAttach first, and fail with CodeBadParams before.
+	MethodStripKey    = "strip_key"    // takes a plugin.Key
+	MethodStripClick  = "strip_click"  // takes a plugin.Click
+	MethodStripResize = "strip_resize" // takes a plugin.Resize: the pane's size, as for StripAttach
+)
+
 // The Session calls of a pane. The first two belong to the pane in Hello.Block
 // and to this connection.
 const (
@@ -356,6 +373,25 @@ type StripToggle struct {
 	Block   string `json:"block_id,omitempty"`
 	Session string `json:"session_id,omitempty"`
 	Started bool   `json:"started,omitempty"` // as in SidecarToggle
+}
+
+// StripAttach names the pane plugin that the pane is the strip of, and the
+// pane's size: all of it is the plugin's rows.
+type StripAttach struct {
+	Plugin string `json:"plugin"`
+	Cols   int    `json:"cols"`
+	Rows   int    `json:"rows"`
+}
+
+// StripRows is what a strip's pane shows.
+type StripRows struct {
+	Render json.RawMessage `json:"render,omitempty"` // the plugin's last plugin.Render, none before its first
+	// Error is why the plugin can't be loaded, has ended, or can't be shown. It
+	// stands in for the rows, until there are new ones.
+	Error string `json:"error,omitempty"`
+	// Stopped says that the plugin only starts again when another tab has been
+	// shown and then the strip's.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 type SidecarShown struct {

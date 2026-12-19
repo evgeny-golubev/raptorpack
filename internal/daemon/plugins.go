@@ -289,7 +289,9 @@ func (t *pluginTabs) enable(names []string) {
 			continue
 		}
 		tab := &pluginTab{PluginTab: wire.PluginTab{Name: name}, pending: map[string]any{}}
-		_, _ = t.load(tab) // only for its title, or why there is none
+		if p, ok := t.load(tab); ok && p.Place == "pane" { // its strip runs it
+			continue
+		}
 		t.tabs = append(t.tabs, tab)
 	}
 	for _, tab := range old {
