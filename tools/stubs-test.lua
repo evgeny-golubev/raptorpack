@@ -6,6 +6,16 @@ local root = dir .. "../"
 
 -- stopV1Watchers in internal/setup/switch.go.
 local stop = [=[pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$']=]
+-- stopV1Pond in internal/setup/pluginitem.go.
+local stop_pond = [=[pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-crab-pond/watcher\.lua$']=]
+
+--- The stubs and the command each shows to stop its 1.x watchers.
+local stubs = {
+	{ name = "rex-sidecar", stop = stop },
+	{ name = "rex-flow", stop = stop },
+	{ name = "rex-hub", stop = stop },
+	{ name = "rex-crab-pond", stop = stop_pond },
+}
 
 local real_rex, real_io, real_os, real_package = rex, io, os, package
 local real_require, real_dofile, real_loadfile = require, dofile, loadfile
@@ -141,7 +151,7 @@ local function failing(did)
 end
 
 --- Checks the one line a stub logs for what every stub must say.
-local function check_line(file, name, did)
+local function check_line(file, name, did, stopping)
 	equal(#did.logs, 1, file .. " logs one line")
 	equal(did.logs[1].level, "warn", file .. " logs a warning")
 	local line = did.logs[1].text
@@ -151,17 +161,17 @@ local function check_line(file, name, did)
 	has(line, "brew install evgeny-golubev/tap/raptorpack", file)
 	has(line, "raptorpack setup", file)
 	has(line, "Tag v1.10.0 and branch v1", file)
-	has(line, stop, file .. " logs how to stop the watchers")
+	has(line, stopping, file .. " logs how to stop the watchers")
 end
 
 --- Checks a text for what the action must show.
-local function check_text(text, what)
+local function check_text(text, what, stopping)
 	has(text, "raptorpack", what)
 	has(text, "github.com/evgeny-golubev/raptorpack", what)
 	has(text, "brew install evgeny-golubev/tap/raptorpack", what)
 	has(text, "raptorpack setup", what)
 	has(text, "tag v1.10.0 and branch v1", what)
-	has(text, stop, what)
+	has(text, stopping, what)
 end
 
 --- Checks the one action the stubs define, and returns it.
@@ -187,14 +197,39 @@ local function perform(action, fake)
 	return result[2]
 end
 
+--- Runs an action the way the palette does and checks what it shows.
+local function check_perform(action, stopping, what)
+	local picks, used = {}, {}
+	local text = perform(action, strict("rex", {
+		ui = strict("rex.ui", {
+			pick = function(options)
+				picks[#picks + 1] = options
+			end,
+		}, used),
+	}, used))
+	equal(table.concat(used, " "), "", what .. " uses only rex.ui.pick")
+	equal(#picks, 1, what .. " shows one pick")
+	local shown = { picks[1].title }
+	for _, item in ipairs(picks[1].items) do
+		equal(type(item.id), "string", what .. ": each item has an id")
+		shown[#shown + 1] = item.title
+		shown[#shown + 1] = item.subtitle
+	end
+	check_text(table.concat(shown, "\n"), what .. "'s pick", stopping)
+	check_text(text, what .. "'s result", stopping)
+	equal(perform(action, {}), text, what .. " without rex.ui")
+	equal(perform(action, { ui = { pick = error } }), text, what .. " when the pick fails")
+	return text
+end
+
 local ok, err = pcall(function()
-	local action
-	for _, name in ipairs({ "rex-sidecar", "rex-flow", "rex-hub" }) do
-		local file = name .. "/init.lua"
+	for _, stub in ipairs(stubs) do
+		local file = stub.name .. "/init.lua"
 		local did = run(file, logging)
-		check_line(file, name, did)
-		action = check_action(file, did)
+		check_line(file, stub.name, did, stub.stop)
+		local action = check_action(file, did)
 		equal(#did.writes + did.reads, 0, file .. " uses no terminal")
+		check_perform(action, stub.stop, file .. "'s action")
 
 		run(file, silent)
 		run(file, empty)
@@ -209,50 +244,48 @@ local ok, err = pcall(function()
 	end
 
 	local did = new_did()
-	for _, name in ipairs({ "rex-sidecar", "rex-flow", "rex-hub" }) do
-		run(name .. "/init.lua", logging, did)
+	for _, stub in ipairs(stubs) do
+		run(stub.name .. "/init.lua", logging, did)
 	end
-	equal(#did.logs, 3, "each stub logs its line")
-	equal(#did.actions, 1, "the three stubs define one action")
+	equal(#did.logs, #stubs, "each stub logs its line")
+	equal(#did.actions, 1, "the stubs define one action")
 
-	local picks, used = {}, {}
-	local text = perform(action, strict("rex", {
-		ui = strict("rex.ui", {
-			pick = function(options)
-				picks[#picks + 1] = options
-			end,
-		}, used),
-	}, used))
-	equal(table.concat(used, " "), "", "the action uses only rex.ui.pick")
-	equal(#picks, 1, "the action shows one pick")
-	local shown = { picks[1].title }
-	for _, item in ipairs(picks[1].items) do
-		equal(type(item.id), "string", "each item has an id")
-		shown[#shown + 1] = item.title
-		shown[#shown + 1] = item.subtitle
-	end
-	check_text(table.concat(shown, "\n"), "the pick")
-	check_text(text, "the action's result")
-	equal(perform(action, {}), text, "the action without rex.ui")
-	equal(perform(action, { ui = { pick = error } }), text, "the action when the pick fails")
+	local pond = "rex-crab-pond/init.lua"
+	did = run(pond, logging)
+	has(did.logs[1].text, "Pond plugin", pond .. " logs which setup item to choose")
+	has(check_perform(did.actions[1], stop_pond, pond .. "'s action"), "Pond plugin", pond .. "'s action")
+	did = run(pond, logging)
+	run("rex-sidecar/init.lua", logging, did)
+	equal(#did.actions, 1, "the pond stub and the sidecar stub define one action")
+	check_perform(did.actions[1], stop_pond, "the action of the pond stub loaded first")
 
-	local file = "rex-sidecar/panel.lua"
-	local did = run(file, logging)
-	check_line(file, "rex-sidecar", did)
-	equal(#did.actions, 0, file .. " defines no action")
-	local notice = table.concat(did.writes)
-	has(notice, "rex-sidecar moved to raptorpack", file)
-	has(notice, "brew install evgeny-golubev/tap/raptorpack", file)
-	has(notice, "raptorpack setup", file)
-	has(notice, "Tag v1.10.0 and branch v1", file)
-	has(notice, stop, file .. " shows how to stop the watchers")
-	has(notice, "Press Enter", file)
-	equal(did.reads, 1, file .. " waits for Enter")
-	for _, fake in ipairs({ silent, empty, failing }) do
-		did = run(file, fake)
-		has(table.concat(did.writes), stop, file .. " shows the notice without a log")
-		equal(did.reads, 1, file .. " waits for Enter without a log")
+	-- The files a running 1.x watcher opens in a new pane.
+	for _, pane in ipairs({
+		{ file = "rex-sidecar/panel.lua", name = "rex-sidecar", stop = stop },
+		{ file = "rex-crab-pond/pond.lua", name = "rex-crab-pond", stop = stop_pond },
+	}) do
+		local file = pane.file
+		did = run(file, logging)
+		check_line(file, pane.name, did, pane.stop)
+		equal(#did.actions, 0, file .. " defines no action")
+		local notice = table.concat(did.writes)
+		has(notice, pane.name .. " moved to raptorpack", file)
+		has(notice, "brew install evgeny-golubev/tap/raptorpack", file)
+		has(notice, "raptorpack setup", file)
+		has(notice, "Tag v1.10.0 and branch v1", file)
+		has(notice, pane.stop, file .. " shows how to stop the watchers")
+		has(notice, "Press Enter", file)
+		equal(did.reads, 1, file .. " waits for Enter")
+		for _, fake in ipairs({ silent, empty, failing }) do
+			did = run(file, fake)
+			has(table.concat(did.writes), pane.stop, file .. " shows the notice without a log")
+			equal(did.reads, 1, file .. " waits for Enter without a log")
+		end
 	end
+	local notice = table.concat(run("rex-crab-pond/pond.lua", silent).writes)
+	has(notice, "Pond plugin", "rex-crab-pond/pond.lua says which setup item to choose")
+	local _, rows = notice:gsub("\n", "")
+	equal(rows <= 5, true, "rex-crab-pond/pond.lua fits the strip (" .. rows .. " rows)")
 end)
 
 restore()

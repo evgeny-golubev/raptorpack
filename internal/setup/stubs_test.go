@@ -8,8 +8,9 @@ import (
 	"testing"
 )
 
-// The Lua stubs that replace 1.x show the command that setup shows, and it
-// stops only the two watchers that 1.x starts, and the sh loops around them.
+// The Lua stubs that replace 1.x show the commands that setup shows, and
+// stopV1Watchers stops only the sidecar and rex-flow watchers that 1.x starts,
+// and the sh loops around them.
 func TestStopV1Watchers(t *testing.T) {
 	for _, file := range []string{"rex-sidecar/init.lua", "rex-flow/init.lua", "rex-hub/init.lua", "rex-sidecar/panel.lua", "tools/stubs-test.lua"} {
 		data, err := os.ReadFile(filepath.Join("..", "..", file))
@@ -18,6 +19,15 @@ func TestStopV1Watchers(t *testing.T) {
 		}
 		if !strings.Contains(string(data), stopV1Watchers) {
 			t.Errorf("%s doesn't have stopV1Watchers", file)
+		}
+	}
+	for _, file := range []string{"rex-crab-pond/init.lua", "rex-crab-pond/pond.lua", "tools/stubs-test.lua"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), stopV1Pond) {
+			t.Errorf("%s doesn't have stopV1Pond", file)
 		}
 	}
 
