@@ -429,7 +429,7 @@ func TestQueueInTheDaemon(t *testing.T) {
 	})
 	got, err := os.ReadFile(calls)
 	uiMust(t, err)
-	if line := string(got); !strings.HasPrefix(line, "queue --thread 0199-aa --message raptorpack: a request from ") ||
+	if line := string(got); !strings.HasPrefix(line, "queue --thread 0199-aa --message RaptorPack: a request from ") ||
 		strings.Count(line, "\n") != 1 || strings.Contains(line, "why?") || len(fake.Calls("input")) != 0 {
 		t.Errorf("codex was called with %s, and %d inputs were typed", line, len(fake.Calls("input")))
 	}

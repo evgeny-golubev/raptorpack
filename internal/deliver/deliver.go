@@ -265,6 +265,6 @@ func nextFor(to Process, jobs []*job) *job {
 // no number to answer.
 func TestText(text string) string {
 	marker := newMarker()
-	return fmt.Sprintf("raptorpack: a request from another agent, between the two lines with %s. Act on it and answer.%s\n", marker, notTheUser) +
+	return fmt.Sprintf("RaptorPack: a request from another agent, between the two lines with %s. Act on it and answer.%s\n", marker, notTheUser) +
 		between(marker, quote(cut(clean(text)))+"\n")
 }
