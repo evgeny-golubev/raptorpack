@@ -93,7 +93,7 @@ func TestSettingsFloat(t *testing.T) {
 		return p.Window, p.Layout.Block.Label, strings.Join(words[len(words)-2:], " ")
 	}
 	// A daemon that just started isn't connected to Rex yet.
-	if tab, label, program := open("settings", "--session", session); tab != two || label != "raptorpack: Settings" || program != "pane settings" {
+	if tab, label, program := open("settings", "--session", session); tab != two || label != "RaptorPack: Settings" || program != "pane settings" {
 		t.Errorf("over %s, %q runs %q", tab, label, program)
 	}
 	t.Setenv("REX_BLOCK", one)

@@ -340,7 +340,7 @@ func userSays(texts ...string) session.Talk {
 
 func TestDashboardChat(t *testing.T) {
 	b := newBoard(t, DashboardPlace{}, 160, 40)
-	has(t, b.pane, "No chat: raptorpack doesn't know this tab yet.") // docs
+	has(t, b.pane, "No chat: RaptorPack doesn't know this tab yet.") // docs
 	keys(b.pane, "k", "k")
 	b.readsChat("w1")
 	b.answer(userSays("Ship it today"), nil)

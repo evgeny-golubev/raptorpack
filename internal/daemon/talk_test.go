@@ -918,7 +918,7 @@ func TestDaemonWithoutItsDatabase(t *testing.T) {
 	uiMust(t, err, db.Close())
 	start(t, p, "1", false)
 	c := hook(t, p.Socket(), "")
-	wantRefused(t, "a newer schema", c.Call(testContext(t), wire.MethodTalkWho, nil, nil), "failed", "a newer raptorpack wrote this database")
+	wantRefused(t, "a newer schema", c.Call(testContext(t), wire.MethodTalkWho, nil, nil), "failed", "a newer RaptorPack wrote this database")
 	uiMust(t, c.Call(testContext(t), wire.MethodStatus, nil, nil))
 	if !strings.Contains(readLog(t, p), "no conversation") {
 		t.Error("nothing is logged")

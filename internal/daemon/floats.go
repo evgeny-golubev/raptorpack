@@ -46,7 +46,7 @@ func rexFailure(err error) *wire.Error {
 const (
 	viewLabel     = "View: "
 	diffLabel     = "Diff: "
-	settingsLabel = "raptorpack: Settings"
+	settingsLabel = "RaptorPack: Settings"
 
 	floatEvery = 2 * time.Second // for a float's end that came without an event
 )

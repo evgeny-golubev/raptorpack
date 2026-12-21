@@ -35,7 +35,7 @@ const (
 var (
 	errBadTalk     = errors.New("a part of this call is missing or wrong")
 	errTalkTooLong = errors.New("these posts are too long for one answer: read one thread, one request, or only posts after a number, with --since")
-	errUnknownTab  = errors.New("raptorpack doesn't know this tab yet")
+	errUnknownTab  = errors.New("RaptorPack doesn't know this tab yet")
 )
 
 // talk is the agents' conversation.
@@ -458,7 +458,7 @@ func (t *talk) cancelHeld(ctx context.Context, who talker, p wire.TalkCancel) (a
 // mayDecide keeps an answer of the user from being saved as that of an unknown caller.
 func (t *talk) mayDecide(ctx context.Context, who talker, request int64) error {
 	if who.Author != threads.User {
-		return errors.New("only a sidecar that raptorpack opened can speak for you, so nothing was changed")
+		return errors.New("only a sidecar that RaptorPack opened can speak for you, so nothing was changed")
 	}
 	found, err := t.threads.Requests(ctx, who.Caller, request)
 	if err == nil && found[0].State != threads.Held {

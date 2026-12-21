@@ -209,7 +209,7 @@ func TestChatTexts(t *testing.T) {
 	contains(t, text, "18:04 "+strings.Repeat("y", 23)+"… → all", true)
 
 	text = chatText(&Chat{}, Snapshot{}, 80, 12)
-	contains(t, text, "No chat: raptorpack doesn't know this tab yet.", true)
+	contains(t, text, "No chat: RaptorPack doesn't know this tab yet.", true)
 	contains(t, text, "Loading runs…", true)
 	text = chatText(&Chat{}, Snapshot{RunsCut: true}, 80, 12)
 	contains(t, text, "Too many runs to show.", true)

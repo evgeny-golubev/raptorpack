@@ -480,7 +480,7 @@ func TestOwnFloats(t *testing.T) {
 		}
 	}
 	ok(wire.MethodSettingsOpen, "") // from the sidecar, without params
-	settings := d.shows("raptorpack: Settings")
+	settings := d.shows("RaptorPack: Settings")
 	options := openPayload(t, d.rex, "session.new_layer")["layout"].(map[string]any)["block"].(map[string]any)["options"].(map[string]any)
 	command := options["command"].([]any)
 	if options["cwd"] != "/home" || !reflect.DeepEqual(command[len(command)-3:], []any{d.opener.binary, "pane", "settings"}) {
@@ -489,13 +489,13 @@ func TestOwnFloats(t *testing.T) {
 
 	// All floats of ours replace each other.
 	ok(wire.MethodSettingsOpen, "null")
-	eventually(t, "the second one", func() bool { return d.recorded()["raptorpack: Settings"] != settings })
+	eventually(t, "the second one", func() bool { return d.recorded()["RaptorPack: Settings"] != settings })
 	d.ask(plugin.Open{Kind: "file", Path: "sub/a.go"})
 	d.shows("View: a.go")
 	ok(wire.MethodLeafInstall, `{"block_id": "`+d.sidecar+`", "session_id": "none"}`)
 	d.shows("View: Install leaf")
 	ok(wire.MethodSettingsOpen, `{"block_id": "`+d.sidecar+`"}`)
-	last := d.shows("raptorpack: Settings")
+	last := d.shows("RaptorPack: Settings")
 	if n := len(d.window(last).Layers); n != 2 {
 		t.Errorf("%d layers in the tab", n)
 	}
@@ -524,7 +524,7 @@ func TestOwnFloatOverTheShownTab(t *testing.T) {
 	if failed := ownFloats(t, d.floats, "block:none")(wire.MethodSettingsOpen, `{"session_id": "`+d.session+`"}`); failed != nil {
 		t.Fatal(failed)
 	}
-	d.rex.ClosePane(d.shows("raptorpack: Settings"))
+	d.rex.ClosePane(d.shows("RaptorPack: Settings"))
 	d.ends()
 	d.expectFocus("the pane that had it", 1)
 }

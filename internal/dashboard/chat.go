@@ -61,7 +61,7 @@ const chatIndent = "    "
 
 func (c *Chat) rows(n int, zone *time.Location) []ui.Row {
 	if c.Address == "" {
-		return []ui.Row{cardText("No chat: raptorpack doesn't know this tab yet.", cardDim)}
+		return []ui.Row{cardText("No chat: RaptorPack doesn't know this tab yet.", cardDim)}
 	}
 	var out []ui.Row
 	if c.Error != "" {
