@@ -24,6 +24,9 @@ type State struct {
 	Connected bool
 	Err       error // why not
 	Revision  int   // of the API that Rex speaks, or 0 when unknown
+	// NoInput is true when Rex Server doesn't have the terminal's input method,
+	// as Rex Server 1.0.1 doesn't. Block then fails such a call with ErrNoInput.
+	NoInput bool
 }
 
 // Types of the client's own events, which have no other field set. After

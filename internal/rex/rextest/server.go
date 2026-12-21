@@ -41,6 +41,7 @@ type Server struct {
 	calls    []Call
 	before   map[string]func()
 	refusals map[refused]string
+	noInput  bool
 }
 
 type refused struct{ method, id string }
@@ -100,6 +101,7 @@ func New(t testing.TB) *Server {
 	s.stop = stop
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/control", func(w http.ResponseWriter, r *http.Request) { s.accept(ctx, w, r) })
+	mux.HandleFunc("GET /api/help", s.help)
 	server := &http.Server{Handler: mux}
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() {
@@ -143,6 +145,39 @@ func (s *Server) Refuse(method, id, code string) {
 	s.refusals[refused{method, id}] = code
 }
 
+// BeRex101 makes the server answer as Rex Server 1.0.1, which has no terminal
+// method input, to the connections made after.
+func (s *Server) BeRex101() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noInput = true
+}
+
+// help has the server's methods and the terminal's, in the shape of Rex's
+// help document.
+func (s *Server) help(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	terminal := []string{"process", "program_status", "title", "ports", "format", "write"}
+	if !s.noInput {
+		terminal = append(terminal, "input")
+	}
+	s.mu.Unlock()
+	named := func(names ...string) []object {
+		var list []object
+		for _, n := range names {
+			list = append(list, object{"name": n})
+		}
+		return list
+	}
+	_ = json.NewEncoder(w).Encode(object{
+		"methods": named("server.status", "server.version", "session.list", "session.bootstrap", "session.attach",
+			"session.view", "session.new_split", "session.new_layer", "session.resize_pane", "session.close_layer",
+			"session.disown_block", "block.close", "block.method", "client.list", "client.perform"),
+		"block_types": []object{{"name": "terminal", "methods": named(terminal...)}},
+		"http":        object{"help_path": "/api/help", "control_path": "/api/control"},
+	})
+}
+
 // DropConnections cuts every connection without a goodbye.
 func (s *Server) DropConnections() {
 	s.mu.Lock()
@@ -168,6 +203,13 @@ func (s *Server) Restart() {
 			}
 		}
 	}
+}
+
+func (s *Server) revision() int {
+	if s.noInput {
+		return 31
+	}
+	return 37
 }
 
 func (s *Server) newID(kind string) string {
@@ -227,7 +269,7 @@ func (s *Server) accept(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	c.id = s.newID("client")
 	s.conns = append(s.conns, c)
 	s.send(c, s.encode(object{
-		"type": "welcome", "protocol": "rex.control.v1", "api_revision": hello.Revision, "api_server_revision": 37,
+		"type": "welcome", "protocol": "rex.control.v1", "api_revision": hello.Revision, "api_server_revision": s.revision(),
 		"limits": object{"max_message_bytes": maxMessage},
 		"client": object{"id": c.id, "reconnect_token": "secret-" + c.id},
 	}))
@@ -413,6 +455,9 @@ func (s *Server) result(c *conn, method string, p request) (any, *rex.Error) {
 	case "server.status":
 		return s.serverStatus(), nil
 	case "server.version":
+		if s.noInput {
+			return rex.ServerVersion{RexVersion: "1.0.1"}, nil
+		}
 		return rex.ServerVersion{RexVersion: "0.0.0-fake"}, nil
 	case "session.list":
 		return object{"sessions": s.sessionList()}, nil
@@ -681,7 +726,9 @@ func (s *Server) terminal(v *rex.View, p request) (any, *rex.Error) {
 	case "format":
 		return object{"content": pane.screen}, nil
 	case "input":
-		return object{"bytes_written": len(p.Args)}, nil
+		if !s.noInput {
+			return object{"bytes_written": len(p.Args)}, nil
+		}
 	}
 	return nil, refuse(rex.CodeMethodNotFound, "the fake terminal has no %q", p.Method)
 }

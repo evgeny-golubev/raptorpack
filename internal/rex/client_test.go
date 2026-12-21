@@ -414,3 +414,66 @@ func TestClose(t *testing.T) {
 		t.Error("the client keeps the reconnect token")
 	}
 }
+
+func TestInput(t *testing.T) {
+	ctx := setup(t)
+	s := rextest.New(t)
+	session := s.AddSession("work")
+	_, pane := s.AddTab(session, "editor")
+	typed := func(c *rex.Client) error {
+		_, err := c.Block(ctx, session, pane, "input", object{"parts": []any{object{"key": "enter"}}}, nil)
+		return err
+	}
+
+	c := dial(ctx, t, s.Socket)
+	bootstrap(ctx, t, c, session)
+	if c.State().NoInput {
+		t.Error("Rex Server 1.0.2 has input")
+	}
+	if err := typed(c); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rex's help document leaves input out.
+	s.BeRex101()
+	old := dial(ctx, t, s.Socket)
+	bootstrap(ctx, t, old, session)
+	if !old.State().NoInput {
+		t.Error("Rex Server 1.0.1 has no input")
+	}
+	if err := typed(old); !errors.Is(err, rex.ErrNoInput) {
+		t.Errorf("got %v", err)
+	}
+	if got := len(s.Calls("input")); got != 1 {
+		t.Errorf("%d input calls, want only the first client's", got)
+	}
+}
+
+// A help document that says nothing about input leaves it to the first call.
+func TestInputRefused(t *testing.T) {
+	ctx := setup(t)
+	s := rextest.New(t)
+	session := s.AddSession("work")
+	_, pane := s.AddTab(session, "editor")
+	c := dial(ctx, t, s.Socket)
+	bootstrap(ctx, t, c, session)
+	s.Refuse("input", pane, rex.CodeMethodNotFound)
+	for range 2 {
+		if _, err := c.Block(ctx, session, pane, "input", nil, nil); !errors.Is(err, rex.ErrNoInput) {
+			t.Errorf("got %v", err)
+		}
+	}
+	if got := len(s.Calls("input")); got != 1 || !c.State().NoInput {
+		t.Errorf("%d input calls, NoInput %v: want 1 and true", got, c.State().NoInput)
+	}
+	if _, err := c.Block(ctx, session, pane, "title", nil, nil); err != nil {
+		t.Errorf("other methods: %v", err)
+	}
+
+	s.Refuse("input", pane, "")
+	s.DropConnections()
+	waitFor(ctx, t, c, rex.EventReconnected)
+	if c.State().NoInput {
+		t.Error("another connection tries again")
+	}
+}

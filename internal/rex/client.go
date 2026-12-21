@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -71,6 +72,7 @@ func (c *Client) State() State {
 	s := State{Connected: c.link != nil, Err: c.err}
 	if c.link != nil {
 		s.Revision = c.link.revision
+		s.NoInput = c.link.noInput.Load()
 	}
 	return s
 }
@@ -86,12 +88,23 @@ func (c *Client) Call(ctx context.Context, method string, payload, out any) (uin
 }
 
 func (c *Client) Block(ctx context.Context, session, block, method string, args, out any) (uint64, error) {
-	return c.Call(ctx, "block.method", struct {
+	c.mu.Lock()
+	l := c.link
+	c.mu.Unlock()
+	if method == "input" && l != nil && l.noInput.Load() {
+		return 0, ErrNoInput
+	}
+	seq, err := c.Call(ctx, "block.method", struct {
 		SessionID string `json:"session_id"`
 		BlockID   string `json:"block_id"`
 		Method    string `json:"method"`
 		Args      any    `json:"args,omitempty"`
 	}{session, block, method, args}, out)
+	if refusal, ok := errors.AsType[*Error](err); ok && refusal.Code == CodeMethodNotFound && method == "input" && l != nil {
+		l.noInput.Store(true)
+		return seq, ErrNoInput
+	}
+	return seq, err
 }
 
 func (c *Client) run(ctx context.Context, l *link) {
@@ -156,6 +169,7 @@ type link struct {
 	ws       *websocket.Conn
 	limit    int
 	revision int
+	noInput  atomic.Bool
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
 
@@ -197,6 +211,7 @@ func connect(ctx context.Context, socket string) (*link, error) {
 	}
 	ws.SetReadLimit(int64(limit))
 	l := &link{ws: ws, limit: limit, revision: revision, calls: map[string]chan<- response{}}
+	l.noInput.Store(!offersInput(ctx, &http.Client{Transport: transport}))
 	l.ctx, l.cancel = context.WithCancelCause(context.Background())
 	return l, nil
 }
