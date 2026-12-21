@@ -148,7 +148,7 @@ local ok, err = pcall(function()
 		equal(name:match("^raptorpack_") ~= nil, true, name .. " isn't a name of 1.x")
 	end
 	local doctor = defined.raptorpack_doctor
-	equal(doctor.title, "raptorpack: Doctor", "the palette's title")
+	equal(doctor.title, "RaptorPack: Doctor", "the palette's title")
 	equal(#layers, 0, "no float until the action runs")
 	view = {
 		active_window_id = "w2",
@@ -234,14 +234,14 @@ local ok, err = pcall(function()
 		auto_show.run({ origin = "key" }, {})
 		equal(last_run(), bin .. " sidecar auto-show off", "the answer")
 	end
-	equal(defined.raptorpack_sidecar_toggle.title, "raptorpack: Toggle Sidecar", "the toggle's title")
-	equal(defined.raptorpack_sidecar_auto_show.title, "raptorpack: Sidecar Auto-Show", "the setting's title")
+	equal(defined.raptorpack_sidecar_toggle.title, "RaptorPack: Toggle Sidecar", "the toggle's title")
+	equal(defined.raptorpack_sidecar_auto_show.title, "RaptorPack: Sidecar Auto-Show", "the setting's title")
 	sidecar(defined.raptorpack_sidecar_toggle, defined.raptorpack_sidecar_auto_show)
 
 	do
 		local toggle, auto_show = defined.raptorpack_pond_toggle, defined.raptorpack_pond_auto_show
-		equal(toggle.title .. ", " .. toggle.category, "raptorpack: Toggle Crabs Pane, raptorpack", "the pond toggle in the palette")
-		equal(auto_show.title .. ", " .. auto_show.category, "raptorpack: Crabs Pane Auto-Show, raptorpack", "the pond setting in the palette")
+		equal(toggle.title .. ", " .. toggle.category, "RaptorPack: Toggle Crabs Pane, RaptorPack", "the pond toggle in the palette")
+		equal(auto_show.title .. ", " .. auto_show.category, "RaptorPack: Crabs Pane Auto-Show, RaptorPack", "the pond setting in the palette")
 		equal(auto_show.args.on, "boolean?", "the pond setting's argument")
 		local from = { session_id = "s1", block_id = "b2", origin = "cli" }
 		for _, word in ipairs({ "shown", "hidden" }) do
@@ -299,8 +299,8 @@ local ok, err = pcall(function()
 		equal(failure_of(action, { session_id = "s1" }), "raptorpack: no tab", "the binary's reason")
 		equal(last_run(), bin .. " " .. command .. " --session s1", "without a pane")
 	end
-	equal(defined.raptorpack_settings.title, "raptorpack: Settings", "the settings' title")
-	equal(defined.raptorpack_install_leaf.title, "raptorpack: Install leaf", "leaf's title")
+	equal(defined.raptorpack_settings.title, "RaptorPack: Settings", "the settings' title")
+	equal(defined.raptorpack_install_leaf.title, "RaptorPack: Install leaf", "leaf's title")
 	local floats_before = #layers
 	float(defined.raptorpack_settings, "settings")
 	float(defined.raptorpack_install_leaf, "install-leaf")
@@ -326,8 +326,8 @@ local ok, err = pcall(function()
 		answers({ ok = false, code = 1, stdout = "", stderr = "raptorpack dashboard: the pane b2 isn't in Rex\n" })
 		equal(failure_of(action, { session_id = "s1", block_id = "b2" }), "raptorpack dashboard: the pane b2 isn't in Rex", "the binary's reason")
 	end
-	equal(defined.raptorpack_dashboard.title, "raptorpack: Agent Dashboard", "the Dashboard's title")
-	equal(defined.raptorpack_dashboard_tab.title, "raptorpack: Agent Dashboard in a Tab", "the title of the one in a tab")
+	equal(defined.raptorpack_dashboard.title, "RaptorPack: Agent Dashboard", "the Dashboard's title")
+	equal(defined.raptorpack_dashboard_tab.title, "RaptorPack: Agent Dashboard in a Tab", "the title of the one in a tab")
 	dashboard(defined.raptorpack_dashboard, "")
 	dashboard(defined.raptorpack_dashboard_tab, " --tab")
 	equal(#layers, floats_before, "the daemon opens the Dashboard")
@@ -566,7 +566,7 @@ local ok, err = pcall(function()
 	hub_show(defined.raptorpack_hub_show, " --open")
 	for name, action in pairs(defined) do
 		if name:match("^raptorpack_hub_") then
-			equal(action.title:match("^raptorpack: Hub ") ~= nil, true, name .. " has its title in the palette")
+			equal(action.title:match("^RaptorPack: Hub ") ~= nil, true, name .. " has its title in the palette")
 		end
 	end
 

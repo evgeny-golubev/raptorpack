@@ -47,9 +47,9 @@ end
 local function define_doctor(bin)
 	rex.action({
 		name = "raptorpack_doctor",
-		title = "raptorpack: Doctor",
-		description = "Checks raptorpack's installation and says how to fix it.",
-		category = "raptorpack",
+		title = "RaptorPack: Doctor",
+		description = "Checks RaptorPack's installation and says how to fix it.",
+		category = "RaptorPack",
 		run = function(ctx)
 			local opened, err = rex.session.new_layer({
 				session_id = ctx.session_id,
@@ -59,7 +59,7 @@ local function define_doctor(bin)
 				layout = {
 					block = {
 						flavor = "com.superlogical.terminal.shell",
-						label = "raptorpack: Doctor",
+						label = "RaptorPack: Doctor",
 						options = { command = { bin, "doctor", "--wait" } },
 					},
 				},
@@ -142,16 +142,16 @@ local function define_sidecar(bin, v1_actions)
 	local about = "Turns on or off opening a sidecar in every tab with a coding agent."
 	rex.action({
 		name = "raptorpack_sidecar_toggle",
-		title = "raptorpack: Toggle Sidecar",
+		title = "RaptorPack: Toggle Sidecar",
 		description = "Opens or closes the tab's sidecar.",
-		category = "raptorpack",
+		category = "RaptorPack",
 		run = toggle,
 	})
 	rex.action({
 		name = "raptorpack_sidecar_auto_show",
-		title = "raptorpack: Sidecar Auto-Show",
+		title = "RaptorPack: Sidecar Auto-Show",
 		description = about,
-		category = "raptorpack",
+		category = "RaptorPack",
 		args = { on = "boolean?" },
 		run = auto_show,
 	})
@@ -171,18 +171,18 @@ end
 local function define_pond(bin)
 	rex.action({
 		name = "raptorpack_pond_toggle",
-		title = "raptorpack: Toggle Crabs Pane",
+		title = "RaptorPack: Toggle Crabs Pane",
 		description = "Opens or closes the tab's crabs pane.",
-		category = "raptorpack",
+		category = "RaptorPack",
 		run = function(ctx)
 			return run_in_tab({ bin, "strip", "toggle", "pond" }, ctx)
 		end,
 	})
 	rex.action({
 		name = "raptorpack_pond_auto_show",
-		title = "raptorpack: Crabs Pane Auto-Show",
+		title = "RaptorPack: Crabs Pane Auto-Show",
 		description = "Turns on or off opening the crabs pane in every tab with an agent.",
-		category = "raptorpack",
+		category = "RaptorPack",
 		args = { on = "boolean?" },
 		run = auto_show_run(bin, "strip", "Crabs Pane Auto-Show",
 			"Open the crabs pane in every tab with an agent", "Open it only with Toggle Crabs Pane"),
@@ -193,9 +193,9 @@ end
 local function define_floats(bin, v1_actions)
 	rex.action({
 		name = "raptorpack_settings",
-		title = "raptorpack: Settings",
+		title = "RaptorPack: Settings",
 		description = "Opens the settings: when sidecars open, their width and their plugins.",
-		category = "raptorpack",
+		category = "RaptorPack",
 		run = function(ctx)
 			run_in_tab({ bin, "settings" }, ctx)
 		end,
@@ -208,9 +208,9 @@ local function define_floats(bin, v1_actions)
 	end
 	rex.action({
 		name = "raptorpack_install_leaf",
-		title = "raptorpack: Install leaf",
+		title = "RaptorPack: Install leaf",
 		description = about,
-		category = "raptorpack",
+		category = "RaptorPack",
 		run = install_leaf,
 	})
 	if v1_actions then
@@ -258,18 +258,18 @@ local function define_dashboard(bin, v1_actions)
 	end
 	rex.action({
 		name = "raptorpack_dashboard",
-		title = "raptorpack: Agent Dashboard",
+		title = "RaptorPack: Agent Dashboard",
 		description = about,
-		category = "raptorpack",
+		category = "RaptorPack",
 		run = function(ctx)
 			open(ctx)
 		end,
 	})
 	rex.action({
 		name = "raptorpack_dashboard_tab",
-		title = "raptorpack: Agent Dashboard in a Tab",
+		title = "RaptorPack: Agent Dashboard in a Tab",
 		description = about,
-		category = "raptorpack",
+		category = "RaptorPack",
 		run = function(ctx)
 			open(ctx, "--tab")
 		end,
@@ -570,7 +570,7 @@ local function define_hub(bin, v1_actions)
 	for _, action in ipairs({
 		{
 			name = "raptorpack_hub_run",
-			title = "raptorpack: Hub Run Agent",
+			title = "RaptorPack: Hub Run Agent",
 			v1_name = "hub_run",
 			v1_title = "Hub: Run Agent",
 			about = "Starts another agent in a minimized float of this tab.",
@@ -592,7 +592,7 @@ local function define_hub(bin, v1_actions)
 		},
 		{
 			name = "raptorpack_hub_send",
-			title = "raptorpack: Hub Send Message",
+			title = "RaptorPack: Hub Send Message",
 			v1_name = "hub_send",
 			v1_title = "Hub: Send Message to Agent",
 			about = "Types a message into the pane of an interactive Hub agent or a partner.",
@@ -615,7 +615,7 @@ local function define_hub(bin, v1_actions)
 		},
 		{
 			name = "raptorpack_hub_show",
-			title = "raptorpack: Hub Show Agent",
+			title = "RaptorPack: Hub Show Agent",
 			about = "Shows a Hub agent's float, or goes to its split.",
 			args = { id = "string?" },
 			run = show,
@@ -629,7 +629,7 @@ local function define_hub(bin, v1_actions)
 		},
 		{
 			name = "raptorpack_hub_stop",
-			title = "raptorpack: Hub Stop Agent",
+			title = "RaptorPack: Hub Stop Agent",
 			v1_name = "hub_stop",
 			v1_title = "Hub: Stop Delegated Agent",
 			about = "Ends a Hub agent and closes its pane.",
@@ -638,7 +638,7 @@ local function define_hub(bin, v1_actions)
 		},
 		{
 			name = "raptorpack_hub_dock",
-			title = "raptorpack: Hub Dock Agent",
+			title = "RaptorPack: Hub Dock Agent",
 			v1_name = "hub_dock",
 			v1_title = "Hub: Dock Agent in a Split",
 			about = "Moves a Hub agent's float into a split beside the pane that opened it.",
@@ -647,7 +647,7 @@ local function define_hub(bin, v1_actions)
 		},
 		{
 			name = "raptorpack_hub_float",
-			title = "raptorpack: Hub Float Agent",
+			title = "RaptorPack: Hub Float Agent",
 			v1_name = "hub_float",
 			v1_title = "Hub: Float Docked Agent",
 			about = "Moves a docked Hub agent back into a minimized float.",
@@ -664,7 +664,7 @@ local function define_hub(bin, v1_actions)
 				name = action.name,
 				title = action.title,
 				description = action.about,
-				category = "raptorpack",
+				category = "RaptorPack",
 				args = action.args,
 				run = run,
 			})
