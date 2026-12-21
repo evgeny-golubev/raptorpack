@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"reflect"
@@ -89,9 +90,36 @@ type turnKey struct {
 // tabTalk is what a tab shows of its conversation.
 type tabTalk struct {
 	sessiontab.Talk
-	names map[string]string // of the agents here, by block ID
-	asked map[string]int    // their open requests
-	runs  []tabRun          // those of its agents, oldest first
+	members []threads.Member // the tab's, without those gone
+	asked   map[string]int   // open requests to the agents here, by block ID
+	runs    []tabRun         // those of its agents, oldest first
+}
+
+// memberNames gives each agent its name in the conversation, by block ID. One without
+// a name, such as a Hub oneshot or an agent that the conversation doesn't know yet,
+// shows the next number of its kind after the tab's members.
+func memberNames(members []threads.Member, agents []wire.AgentPane) map[string]string {
+	names, last := map[string]string{}, map[string]int{}
+	for _, m := range members {
+		last[m.Agent] = max(last[m.Agent], m.Number)
+		if m.State == threads.Here {
+			names[m.Block] = m.Name
+		}
+	}
+	for _, p := range agents {
+		if names[p.BlockID] != "" {
+			continue
+		}
+		// A Hub agent's name waits in its pane until the conversation finds it there.
+		i := slices.IndexFunc(members, func(m threads.Member) bool { return m.Block == p.BlockID && m.Agent == p.Agent })
+		if i >= 0 {
+			names[p.BlockID] = members[i].Name
+			continue
+		}
+		last[p.Agent]++
+		names[p.BlockID] = fmt.Sprintf("%s-%d", p.Agent, last[p.Agent])
+	}
+	return names
 }
 
 // tabRun is a Hub run that an agent in the tab opened, or that runs in the tab.
@@ -425,7 +453,7 @@ func (f *follower) findPlaces(ctx context.Context) {
 // inTab reads what the tab with Rex's ID shows, with the Hub runs of these panes. It is
 // empty while the tab isn't known yet.
 func (t *talk) inTab(ctx context.Context, id string, panes []string) (tabTalk, error) {
-	said := tabTalk{names: map[string]string{}, asked: map[string]int{}}
+	said := tabTalk{asked: map[string]int{}}
 	if t.broken != nil {
 		said.Error = "Not available: run raptorpack who" // it prints the long reason
 		return said, nil
@@ -448,11 +476,11 @@ func (t *talk) inTab(ctx context.Context, id string, panes []string) (tabTalk, e
 	if err != nil {
 		return said, err
 	}
+	said.members = members
 	for _, m := range members {
 		if m.State != threads.Here {
 			continue
 		}
-		said.names[m.Block] = m.Name
 		for _, r := range open {
 			if r.Member == m.ID {
 				said.asked[m.Block]++
@@ -748,13 +776,18 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	if !unnamedTab.MatchString(f.tab.label) {
 		s.Tab = f.tab.label
 	}
+	var here []wire.AgentPane
 	for _, p := range f.tab.agents {
-		if m := f.members[p.BlockID]; m != nil {
-			shown := m.snapshot()
-			shown.Name, shown.Asked = f.said.names[p.BlockID], f.said.asked[p.BlockID]
-			shown.Hub = agent.IsHub(p.Label)
-			s.Members = append(s.Members, shown)
+		if f.members[p.BlockID] != nil {
+			here = append(here, p)
 		}
+	}
+	names := memberNames(f.said.members, here)
+	for _, p := range here {
+		shown := f.members[p.BlockID].snapshot()
+		shown.Name, shown.Asked = names[p.BlockID], f.said.asked[p.BlockID]
+		shown.Hub = agent.IsHub(p.Label)
+		s.Members = append(s.Members, shown)
 	}
 	s.Talk = f.said.Talk
 	m := f.shown

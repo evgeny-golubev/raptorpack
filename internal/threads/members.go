@@ -81,6 +81,7 @@ type Member struct {
 	Tab     int64
 	Name    string // such as claude-1
 	Agent   string
+	Number  int // in the name, after the agent
 	Role    Role
 	State   State
 	Block   string
@@ -539,8 +540,8 @@ func loadTabs(ctx context.Context, tx *sql.Tx) ([]tabRow, error) {
 
 func loadMembers(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Member, error) {
 	return load(ctx, tx, func(m *Member) []any {
-		return []any{&m.ID, &m.Tab, &m.Name, &m.Agent, &m.Role, &m.State, &m.Block, &m.PID, &m.Started, &m.Folder}
-	}, `SELECT id, tab_id, name, agent, role, state, block_id, pid, started, folder FROM members `+where+` ORDER BY id`, args...)
+		return []any{&m.ID, &m.Tab, &m.Name, &m.Agent, &m.Number, &m.Role, &m.State, &m.Block, &m.PID, &m.Started, &m.Folder}
+	}, `SELECT id, tab_id, name, agent, number, role, state, block_id, pid, started, folder FROM members `+where+` ORDER BY id`, args...)
 }
 
 func load[T any](ctx context.Context, tx *sql.Tx, fields func(*T) []any, query string, args ...any) ([]T, error) {
@@ -586,6 +587,6 @@ func saveMember(ctx context.Context, tx *sql.Tx, m Member) error {
 func addMember(ctx context.Context, tx *sql.Tx, m Member) (Member, error) {
 	err := tx.QueryRowContext(ctx, `INSERT INTO members (tab_id, agent, number, role, state, block_id, pid, started, folder)
 		SELECT ?1, ?2, coalesce(max(number), 0) + 1, ?3, ?4, ?5, ?6, ?7, ?8 FROM members WHERE tab_id = ?1 AND agent = ?2
-		RETURNING id, name`, m.Tab, m.Agent, m.Role, m.State, m.Block, m.PID, m.Started, m.Folder).Scan(&m.ID, &m.Name)
+		RETURNING id, name, number`, m.Tab, m.Agent, m.Role, m.State, m.Block, m.PID, m.Started, m.Folder).Scan(&m.ID, &m.Name, &m.Number)
 	return m, err
 }

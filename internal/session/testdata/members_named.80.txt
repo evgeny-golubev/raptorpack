@@ -2,5 +2,5 @@
 │   ● claude-1 · Opus 5.5  working  Fix login                              40% │
 │   ● codex-1 · GPT-5  needs you  Needs approval now                    ?2 92% │
 │ ▸ ● claude-2  idle  long title long title long title long title long titl ?1 │
-│   ● Antigravity  idle                                                     0% │
+│   ● agy-1 ⇄  idle                                                         0% │
 ╰──────────────────────────────────────────────────────────────────────────────╯

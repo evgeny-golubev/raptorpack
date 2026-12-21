@@ -25,12 +25,14 @@ func TestMembersGolden(t *testing.T) {
 	golden(t, "members_folded", membersOfTab(), view{Pane: Pane{Folded: map[string]bool{"Members": true}}}, membersBox)
 }
 
-// membersNamed are in the conversation, but for the last, whose name isn't known yet.
+// membersNamed are in the conversation, but for the last, a Hub oneshot that shows
+// the next name of its kind.
 func membersNamed() Snapshot {
 	s := membersOfTab()
-	for i, name := range []string{"claude-1", "codex-1", "claude-2"} {
+	for i, name := range []string{"claude-1", "codex-1", "claude-2", "agy-1"} {
 		s.Members[i].Name = name
 	}
+	s.Members[3].Hub = true
 	s.Members[1].Asked, s.Members[2].Asked = 2, 1
 	return s
 }
@@ -66,6 +68,7 @@ func TestMembersBox(t *testing.T) {
 
 	named := membersNamed()
 	equal(t, "open requests", boxesStyle(t, membersBox(&named, view{cols: 80, now: testNow}), "?2"), ui.Style{Colour: ui.Yellow})
+	hasnt(t, ui.Plain(membersBox(&named, view{cols: 80, now: testNow})), "Antigravity")
 
 	s.Members = s.Members[:1]
 	equal(t, "rows for one member", len(membersBox(&s, view{cols: 80, now: testNow})), 0)

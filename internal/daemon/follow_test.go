@@ -734,7 +734,7 @@ func TestFollowConversation(t *testing.T) {
 		f.tab(true, "a", a, b)
 		f.follow("side")
 		followWait(5 * time.Second)
-		if got := f.last(); got.Talk.Chat != nil || got.Members[0].Name != "" || len(got.Members) != 2 {
+		if got := f.last(); got.Talk.Chat != nil || got.Members[0].Name != "claude-1" || got.Members[1].Name != "codex-1" || len(got.Members) != 2 {
 			t.Errorf("a tab that isn't in the database yet: %+v", got.Snapshot)
 		}
 
@@ -800,7 +800,7 @@ func TestFollowConversation(t *testing.T) {
 
 		f.model.setTabs(map[string]tab{"side": {id: "t2", label: "play", active: true, focused: "a", agents: []wire.AgentPane{a}}})
 		followWait(talkWait)
-		if got := f.last(); got.chat() != "" || got.Talk.Held != nil || got.Members[0].Name != "" {
+		if got := f.last(); got.chat() != "" || got.Talk.Held != nil || got.Members[0].Name != "claude-1" {
 			t.Errorf("in another tab: %+v", got.Talk)
 		}
 	})
@@ -896,7 +896,7 @@ func TestFollowHubRuns(t *testing.T) {
 		}
 		followWait(time.Second)
 		wants("at the start", "agy-old done external | codex-1 running external minimized open | claude-1 running open")
-		if got := f.last(); got.Runs[1].Task != "fix TOKEN=•••" || got.Members[0].Hub || !got.Members[1].Hub {
+		if got := f.last(); got.Runs[1].Task != "fix TOKEN=•••" || got.Members[0].Hub || !got.Members[1].Hub || got.Members[2].Name != "claude-2" {
 			t.Errorf("the task is %q, the members %+v", got.Runs[1].Task, got.Members)
 		}
 
@@ -1083,5 +1083,27 @@ func TestFollowConversationInTheDaemon(t *testing.T) {
 		case <-late:
 			t.Fatal("the pane doesn't get the conversation")
 		}
+	}
+}
+
+func TestMemberNames(t *testing.T) {
+	members := []threads.Member{
+		{Name: "claude-1", Agent: "claude", Number: 1, State: threads.Here, Block: "a"},
+		{Name: "agy-1", Agent: "agy", Number: 1, State: threads.Away, Block: "gone"},
+		{Name: "agy-2", Agent: "agy", Number: 2, State: threads.Away, Block: "hub"},
+	}
+	agents := []wire.AgentPane{
+		{BlockID: "a", Agent: "claude"},
+		{BlockID: "oneshot", Agent: "agy", Label: "Hub: agy · review"},
+		{BlockID: "hub", Agent: "agy"},
+		{BlockID: "new", Agent: "claude"},
+	}
+	got := memberNames(members, agents)
+	want := map[string]string{"a": "claude-1", "oneshot": "agy-3", "hub": "agy-2", "new": "claude-2"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if got := memberNames(nil, agents[1:2]); got["oneshot"] != "agy-1" {
+		t.Errorf("without the conversation: %v", got)
 	}
 }

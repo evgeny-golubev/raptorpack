@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"sync"
 	"time"
 
@@ -259,48 +260,45 @@ func readToEnd(ctx context.Context, r *transcript.Reader) error {
 }
 
 // conversation gives the agents' names by block ID, the tabs' addresses by Rex's ID,
-// and the tasks of the open Hub runs by block ID. What can't be read stays out.
+// and the tasks of the open Hub runs by block ID. What can't be read stays out, but
+// each agent has a name.
 func (d *dashboards) conversation(ctx context.Context, status wire.Status) (names, chats, tasks map[string]string) {
 	names, chats, tasks = map[string]string{}, map[string]string{}, map[string]string{}
-	if d.talk.broken != nil {
-		return names, chats, tasks
-	}
 	err := d.readConversation(ctx, status, names, chats, tasks)
 	failure := ""
 	if err != nil {
 		failure = err.Error()
 	}
 	if failure != "" && failure != d.failure && ctx.Err() == nil {
-		d.model.log.Warn("the Dashboard shows no names", "err", err)
+		d.model.log.Warn("the Dashboard can't read the conversation", "err", err)
 	}
 	d.failure = failure
 	return names, chats, tasks
 }
 
 func (d *dashboards) readConversation(ctx context.Context, status wire.Status, names, chats, tasks map[string]string) error {
-	looked := map[string]bool{}
+	var tabs []string
+	agents := map[string][]wire.AgentPane{} // by tab
 	for _, p := range status.Agents {
-		if looked[p.TabID] {
+		if helperPane(p.Label) {
 			continue
 		}
-		looked[p.TabID] = true
-		tab, err := d.talk.threads.TabOf(ctx, p.TabID)
-		if err != nil {
-			return err
+		if agents[p.TabID] == nil {
+			tabs = append(tabs, p.TabID)
 		}
-		if tab.ID == 0 {
-			continue
+		agents[p.TabID] = append(agents[p.TabID], p)
+	}
+	readable := d.talk.broken == nil
+	var failed error
+	for _, id := range tabs {
+		var members []threads.Member
+		if readable && failed == nil {
+			members, failed = d.membersOf(ctx, id, chats)
 		}
-		chats[p.TabID] = tab.Address
-		members, err := d.talk.threads.Members(ctx, tab.ID)
-		if err != nil {
-			return err
-		}
-		for _, m := range members {
-			if m.State == threads.Here {
-				names[m.Block] = m.Name
-			}
-		}
+		maps.Copy(names, memberNames(members, agents[id]))
+	}
+	if !readable || failed != nil {
+		return failed
 	}
 	runs, err := hub.NewRuns(d.talk.store, "").Open(ctx)
 	for _, r := range runs {
@@ -309,6 +307,16 @@ func (d *dashboards) readConversation(ctx context.Context, status wire.Status, n
 		}
 	}
 	return err
+}
+
+// membersOf gives the members of the tab with Rex's ID, and adds its address to chats.
+func (d *dashboards) membersOf(ctx context.Context, id string, chats map[string]string) ([]threads.Member, error) {
+	tab, err := d.talk.threads.TabOf(ctx, id)
+	if err != nil || tab.ID == 0 {
+		return nil, err
+	}
+	chats[id] = tab.Address
+	return d.talk.threads.Members(ctx, tab.ID)
 }
 
 // send gives each Dashboard the snapshot, unless it has it already.

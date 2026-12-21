@@ -255,7 +255,7 @@ func TestDashboardAgents(t *testing.T) {
 	if c := d.find("c"); c.Msg != "Allow?" || c.State != rex.PaneBlocked || c.Name != "codex-1" {
 		t.Errorf("a blocked child raises the agent: %+v", c)
 	}
-	if h := d.find("h"); !h.Hub || !strings.HasPrefix(h.Task, "Review the plan in full at https://") || strings.Contains(h.Task, "sss") || h.Msg != "" || h.Name != "" {
+	if h := d.find("h"); !h.Hub || !strings.HasPrefix(h.Task, "Review the plan in full at https://") || strings.Contains(h.Task, "sss") || h.Msg != "" || h.Name != "claude-3" {
 		t.Errorf("a Hub run: %+v", h)
 	}
 	if o := d.find("o"); o.Title != "parser" || o.Chat != "" || runTexts(o) != "Fix the parser" || o.Runs[0].MS != nil {
@@ -473,10 +473,10 @@ func TestDashboardFailures(t *testing.T) {
 	d.talk.close()
 	d.collect(ctx)
 	d.collect(ctx)
-	if a := d.find("a"); a.Name != "" || a.Chat != "" {
+	if a := d.find("a"); a.Name != "claude-1" || a.Chat != "" {
 		t.Errorf("without its conversation: %+v", a)
 	}
-	if n := strings.Count(log.String(), "shows no names"); n != 1 {
+	if n := strings.Count(log.String(), "can't read the conversation"); n != 1 {
 		t.Errorf("logged %d times, want once:\n%s", n, log)
 	}
 }

@@ -135,7 +135,7 @@ func TestExternalButtons(t *testing.T) {
 // the agent that opened them is selected.
 func TestExternalBoxes(t *testing.T) {
 	s := externalTab()
-	s.Members = append(s.Members, Member{Block: "o", Agent: agent.Pi, State: rex.PaneWorking, Hub: true})
+	s.Members = append(s.Members, Member{Block: "o", Agent: agent.Pi, Name: "pi-1", State: rex.PaneWorking, Hub: true})
 	s.Runs = append(s.Runs, Run{ID: "pi-2", Block: "o", Agent: agent.Pi, Kind: hub.Oneshot, State: hub.Running, Start: ago(5)})
 	for _, selected := range []string{"a", "p"} {
 		s.Selected = selected
@@ -146,7 +146,7 @@ func TestExternalBoxes(t *testing.T) {
 		rows := membersBox(&s, v)
 		members, lanes := ui.Plain(rows), ui.Plain(agentsBox(&s, v))
 		equal(t, "members", strings.Count(members, "● "), 5)
-		for _, want := range []string{"● codex-1 ⇄⧉  working", "● codex-2 ⇄  needs you", "?2 40%", "● codex-3 ∞  idle", "● Pi ⇄  working"} {
+		for _, want := range []string{"● codex-1 ⇄⧉  working", "● codex-2 ⇄  needs you", "?2 40%", "● codex-3 ∞  idle", "● pi-1 ⇄  working"} {
 			has(t, members, want)
 		}
 		has(t, clicked(rows, MemberPrefix+"b"), "codex-2")
