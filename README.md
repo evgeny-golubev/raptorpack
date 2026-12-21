@@ -472,9 +472,12 @@ git -C ~/.config/rex/extensions checkout v1
 pkill -f 'extensions/.*/watcher\.lua'; rex config reload
 ```
 
-Put the Claude Code marketplace on `v1` too, and install its plugins again:
+Put the Claude Code marketplace on `v1` too, and install its plugins again.
+Setup's Claude Code item renamed the marketplace to `raptorpack`, so remove
+whichever of the two you have; the other one says it's not found:
 
 ```sh
+claude plugin marketplace remove raptorpack
 claude plugin marketplace remove rex-extensions
 claude plugin marketplace add https://github.com/evgeny-golubev/raptorpack.git#v1
 claude plugin install rex-flow@rex-extensions
