@@ -1,11 +1,9 @@
 # Agents
 
-**Any coding agent, one interface.** These notes say how RaptorPack finds
-each agent's session in a pane, and what it reads. The sidecar and the crab
-pond do it in Go, in `internal/agent/` and `internal/transcript/`. The notes
-were written for the Lua adapters of 1.x, which 2.0.0 removed; RaptorPack
-reads the same records, and keeps its copies of OpenCode's and Cursor's
-messages in `~/.local/state/raptorpack/transcripts/`.
+These notes say how RaptorPack finds each agent's session in a pane, and
+what it reads. The sidecar and the crab pond share the Go code for it in
+`internal/agent/` and `internal/transcript/`. RaptorPack keeps its copies of
+OpenCode's and Cursor's messages in `~/.local/state/raptorpack/transcripts/`.
 
 Six agents work today: Claude Code, Codex, the
 [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), Pi, OpenCode and Cursor's CLI (`cursor-agent`). Adding another takes
@@ -39,8 +37,8 @@ the foreground command, so `claude` running `git` still counts.
 ## Setup at a glance
 
 All six agents work out of the box once RaptorPack is installed. Optional
-per-agent setup unlocks extra fields (context usage, limits, effort outfits or
-exact session tracking):
+per-agent setup adds more details, such as context usage, limits, effort
+outfits or exact session tracking:
 
 | Agent | Required setup | Optional setup | What optional setup adds |
 | --- | --- | --- | --- |
@@ -138,11 +136,12 @@ threads, and `codex exec` runs are left out.
 
 ### Subagents and limits
 
-- A subagent counts as finished once the parent's rollout says it completed
-  or was stopped. It runs again if it gets more work.
+- A subagent counts as finished once the parent's rollout (the thread's
+  transcript file, at `rollout_path`) says it completed or was stopped. It
+  runs again if it gets more work.
 - Usage limits belong to the account, so they're read from the end of the
   rollout that changed last, whichever thread that is. An idle pane's own
-  rollout would have old ones.
+  rollout would have old limits.
 
 ### What a Codex pane doesn't show
 
@@ -168,14 +167,16 @@ The [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) run
 
 ### Setup
 
-Conversation discovery needs no setup (it uses the `lsof` that comes with
-macOS, and `sqlite3` for titles and subagents). For the usage quota bars, the
-permission mode, the exact context window (Gemini models otherwise count as
-1M, others show no context %) and the effort of models without an effort
-suffix, run `raptorpack setup --only statusline-agy`, then restart `agy`. It
-installs a status line that saves agy's input to
-`~/.gemini/antigravity-cli/state/statusline/<conversation>.json`. With a
-status line of your own, setup shows the one line to add to it.
+Finding the conversation needs no setup. It uses the `lsof` that comes with
+macOS, and `sqlite3` for titles and subagents.
+
+The status line adds the usage quota bars, the permission mode, the exact
+context window, and the effort of models without an effort suffix. Without
+it, Gemini models count as 1M and others show no context %. To install it,
+run `raptorpack setup --only statusline-agy`, then restart `agy`. It saves
+agy's status line input to
+`~/.gemini/antigravity-cli/state/statusline/<conversation>.json`. If you have
+a status line of your own, setup shows the one line to add to it.
 
 1.x had `agy-statusline.sh` in this folder for it, which saves the same file
 with `jq`. A status line that runs it from the 1.x checkout keeps working.
@@ -220,13 +221,14 @@ runs. `invoke_subagent` calls give the lanes their roles.
 **Model, effort, context and usage.** agy hands its status line command a
 JSON summary: the model, its effort, the context window and the usage quota.
 `agy-statusline.sh` saves it as `state/statusline/<conversation>.json`, and
-the adapter reads it. The quota comes in buckets of the fraction left and a
-reset time: `gemini-5h` and `gemini-weekly` for Gemini models, `3p-5h` and
-`3p-weekly` for others. They show as the 5h and 7d bars, like Claude's.
-Without the script, the model comes from the transcript, its effort from the
-model ID's suffix (`gemini-4-neon-high` is high), the context window is 1M for
-Gemini models, and there are no usage bars or permission mode. Model names are shown readable:
-`gemini-4-neon-high` as Gemini 4 Neon.
+the adapter reads it. The quota comes in buckets, each with the fraction left
+and a reset time: `gemini-5h` and `gemini-weekly` for Gemini models, `3p-5h`
+and `3p-weekly` for others. They show as the 5h and 7d bars, like Claude's.
+
+Without the script, the model comes from the transcript, and its effort from
+the model ID's suffix (`gemini-4-neon-high` is high). The context window is
+1M for Gemini models, and there are no usage bars or permission mode. Model
+IDs are shown as readable names: `gemini-4-neon-high` as Gemini 4 Neon.
 
 **What an agy pane doesn't show:** GATE (no permission decisions are logged),
 PROCESSES and background job crabs. `ask_question` shows in OPEN until you
@@ -348,11 +350,12 @@ other Cursor pane in the folder holds. Cursor only creates the chat with your fi
 new pane has no session until then.
 
 **What the sidecar reads.** The chat's `meta` row gives its name and last
-model; its root blob lists the messages in order. The adapter copies them to
-`~/.local/state/raptorpack/transcripts/cursor/<chat>.jsonl`, one JSON message per line, again
-whenever the chat changes. Each line gets the message's id (`rexId`) and, for
-a message that came after the first copy, the time a copy first saw it
-(`rexAt`). Copies untouched for 30 days are deleted.
+model, and its root blob lists the messages in order. Whenever the chat
+changes, the adapter copies them to
+`~/.local/state/raptorpack/transcripts/cursor/<chat>.jsonl`, one JSON message
+per line. Each line gets the message's ID (`rexId`). A message that came
+after the first copy also gets the time a copy first saw it (`rexAt`), since
+Cursor stores no time for it. Copies untouched for 30 days are deleted.
 
 - Your prompts are the text inside `<user_query>`; the `<user_info>` preamble
   Cursor adds to the first message is skipped.

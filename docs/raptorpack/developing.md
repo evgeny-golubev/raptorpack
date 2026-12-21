@@ -16,17 +16,17 @@ bin/raptorpack help
 
 `make build` gives the version `dev+<commit>`, and a bare `go build` gives `dev`.
 A release gets its tag's version, such as `2.0.0`, from goreleaser, which sets it
-in `internal/version`. Uncommitted changes don't show in it. `update` refuses a
-version that doesn't start with three numbers, such as `dev+<commit>`, also with
-`--check`.
+in `internal/version`. Uncommitted changes don't show in the version. `update`
+refuses a version that doesn't start with three numbers, such as
+`dev+<commit>`, even with `--check`.
 
 Hooks, panes, `sidecar`, `settings`, `install-leaf`, `dashboard`, `hook-test`, and
-the conversation and `hub` commands refuse a daemon of another version, but two builds
-of the same commit look the same. So after every build, restart the daemon and open
-its panes again.
+the conversation and `hub` commands refuse a daemon of another version. But two
+builds of the same commit have the same version, so after every build, restart
+the daemon and open its panes again.
 
-`assets/` is embedded in the binary. After a change there, build again and run
-`setup --only <item>` again for the item that you changed.
+`assets/` is embedded in the binary. After you change a file there, build again
+and run `setup --only <item>` again for the item you changed.
 
 ## Make targets
 
@@ -68,15 +68,18 @@ go test ./internal/session -update
 git diff internal/session/testdata
 ```
 
-Those of Changes are in `internal/plugins/changes/testdata/`, at 30, 40 and 80
-columns: `go test ./internal/plugins/changes -update`. Those of the Dashboard are in
-`internal/dashboard/testdata/`, the cards at 60, 100 and 160 columns and CHAT with
-LAST ACTIVITY at 40 and 80: `go test ./internal/dashboard -update`. Those of Tasks
-and Reminders are in `internal/plugins/tasks/testdata/`, at 40 and 80 columns:
-`go test ./internal/plugins/tasks -update`.
+The other golden files:
 
-For one test, add `-run '^TestName$'`. A file that no test uses any more stays, so
-delete it yourself.
+- **Changes:** `internal/plugins/changes/testdata/`, at 30, 40 and 80 columns.
+  Update with `go test ./internal/plugins/changes -update`.
+- **Dashboard:** `internal/dashboard/testdata/`, the cards at 60, 100 and 160
+  columns, and CHAT with LAST ACTIVITY at 40 and 80. Update with
+  `go test ./internal/dashboard -update`.
+- **Tasks and Reminders:** `internal/plugins/tasks/testdata/`, at 40 and 80
+  columns. Update with `go test ./internal/plugins/tasks -update`.
+
+For one test, add `-run '^TestName$'`. `-update` doesn't delete a file that no
+test uses any more, so delete it yourself.
 
 ## Transcript fixtures
 
@@ -104,9 +107,9 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
    `adapters` in an `init`. Read databases with `queryDB`, and keep what is slow to
    read in a `cache`. An agent without transcript files needs a copy of its messages
    in JSONL, as `copies` writes it, and its folder in `findOwnFiles` in
-   `internal/setup/run.go`. `Session` returns nil while it knows none, and the pane
-   keeps its picture then. One with another ID, or with none when the old session is
-   another pane's now, clears it.
+   `internal/setup/run.go`. `Session` returns nil while it knows no session, and
+   the pane then keeps what it shows. The pane is cleared when `Session` returns
+   another ID, or returns nil while another pane now has the old session.
 3. **Transcripts:** `internal/transcript/<agent>.go` with a `Parser`, which adds
    itself to `parsers` in an `init`. Without one the agent's files are read as
    Claude's. Add the ID to the list in `TestCases`, and fixtures. Mask commands and
@@ -159,13 +162,17 @@ bin/raptorpack doctor
 To see the Session tab, open a split beside an agent, label it `raptorpack trial`,
 and run `bin/raptorpack pane session` there, again with the same `export`.
 
-The log is `~/.raptorpack-trial/state/raptorpack.log`, and the settings file is
-`~/.raptorpack-trial/config/config.toml`. The conversations and Hub runs are in
-`~/.raptorpack-trial/state/raptorpack.db`. A Hub run's files are in
-`~/.raptorpack-trial/state/hub/`: `<id>.md` has a oneshot's answer, `<id>.err` its
-errors and `hub-exec`'s own, and `<id>.exit` how the run ended. The ID is in
-`raptorpack hub status`. Don't use a folder in `/tmp`: macOS deletes old files
-there, and with them the list of what is installed.
+The trial's files are in `~/.raptorpack-trial/`:
+
+- `state/raptorpack.log`: the log
+- `config/config.toml`: the settings
+- `state/raptorpack.db`: the conversations and Hub runs
+- `state/hub/`: each Hub run's files. `<id>.md` has a oneshot's answer,
+  `<id>.err` its errors and `hub-exec`'s own, and `<id>.exit` how the run
+  ended. The ID is in `raptorpack hub status`.
+
+Don't put `RAPTORPACK_HOME` in `/tmp`. macOS deletes old files there, and with
+them the list of what is installed.
 
 - `RAPTORPACK_HOME` moves only RaptorPack's own files. `setup` still changes the
   real files of Rex and the agents. `setup --dry-run` shows what it would change.
@@ -201,15 +208,17 @@ claude --plugin-dir plugins/raptorpack
 ```
 
 Its skills, `/raptorpack:council` and the external reviews then use the trial's
-daemon. When the published plugin is installed too, both plugins have the same name,
-and which one Claude Code uses wasn't checked.
+daemon. If the published plugin is installed too, both plugins have the same
+name, and nobody has checked which one Claude Code uses.
 
-- Never run `setup --only claude-plugin` in a trial. It runs the real `claude plugin`
-  commands, and when the marketplace doesn't have this version yet, `installed.json`
-  doesn't list what it installed, so `uninstall` doesn't take it out again.
-- `setup --only hooks-claude` follows `$CLAUDE_CONFIG_DIR`, as do the other Claude
-  items. With a trial folder there your real `settings.json` stays as it is, and only
-  a Claude started with the same variable gets the hooks.
+- Never run `setup --only claude-plugin` in a trial. It runs the real
+  `claude plugin` commands. If the marketplace doesn't have this version yet,
+  `installed.json` doesn't list what it installed, so `uninstall` won't remove
+  it.
+- `setup --only hooks-claude` follows `$CLAUDE_CONFIG_DIR`, as do the other
+  Claude items. If that points to a trial folder, your real `settings.json`
+  stays as it is, and only a Claude started with the same variable gets the
+  hooks.
 
 **The skills in other agents.** To try a skill without installing it, tell the agent
 to read `plugins/raptorpack/skills/raptorpack-chat/SKILL.md` or `raptorpack-hub/SKILL.md` there and
@@ -299,17 +308,20 @@ publishes needs the maintainer's OK.
 ### Beta releases
 
 A beta is the tag `vX.Y.Z-beta.N` on a branch of its own, as `v2` was for 2.0,
-while `main` keeps the last stable release. Push both with
-`git push origin <local branch>:<beta branch> vX.Y.Z-beta.N`. When the Claude
-Code marketplace on `main` differs from the beta's, set `claudeMarketplaceSource`
-to `evgeny-golubev/raptorpack#<beta branch>` and add `#<beta branch>` to the
-READMEs' `marketplace add` commands, quoted, for the beta; the stable release
-sets both back.
-`goreleaser release --clean` on it makes a GitHub pre-release, so GitHub's latest release stays the
-last stable one, and writes the cask to the tap all the same, since a beta updates
-only through Homebrew. Check it as in step 8, where `raptorpack update --check`
-says it's a beta. Its `CHANGELOG.md` heading is `## vX.Y.Z-beta.N — <date>`; the
-stable release gets an entry of its own above the betas, as v2.0.0 has.
+while `main` keeps the last stable release.
+
+1. Its `CHANGELOG.md` heading is `## vX.Y.Z-beta.N — <date>`. The stable
+   release gets an entry of its own above the betas, as v2.0.0 has.
+2. When the Claude Code marketplace on `main` differs from the beta's, set
+   `claudeMarketplaceSource` to `evgeny-golubev/raptorpack#<beta branch>`, and
+   add `#<beta branch>`, quoted, to the READMEs' `marketplace add` commands.
+   The stable release sets both back.
+3. Push the branch and the tag with
+   `git push origin <local branch>:<beta branch> vX.Y.Z-beta.N`.
+4. `goreleaser release --clean` on the tag makes a GitHub pre-release, so
+   GitHub's latest release stays the last stable one. It still writes the cask
+   to the tap, since a beta updates only through Homebrew.
+5. Check it as in step 8. There, `raptorpack update --check` says it's a beta.
 
 ## Pictures
 
