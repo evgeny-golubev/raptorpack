@@ -1,8 +1,7 @@
 # RaptorPack task list
 
-**Your to-do list, kept up to date by the agent doing the work.** Start
-something with Claude and it lands on your list. Finish it, and Claude
-reports it done for you to confirm with one key.
+Start something with Claude and it lands on your to-do list. Finish it, and
+Claude reports it done for you to confirm with one key.
 
 - **No bookkeeping:** new work goes to your Google Tasks or Apple Reminders,
   or is matched to a task that's already there.
@@ -12,24 +11,15 @@ reports it done for you to confirm with one key.
   through it one step at a time. It never asks you to paste a secret into the
   chat.
 
-**Try it:**
-
-```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
-claude plugin install raptorpack-task-list@raptorpack
-```
-
-Restart Claude Code or run `/reload-plugins`, then ask Claude
-"set up the sidecar Tasks tab".
-
 Version 1.0.0. It has two Claude Code skills, one for setup and one for
-keeping the list. It works with RaptorPack's
+keeping the list. They work with RaptorPack's
 [Tasks and Reminders plugins](../../docs/raptorpack/tasks.md), which show as
 tabs in the sidecar.
 
 Requires macOS, Rex, Claude Code and RaptorPack. This plugin is packaged for
-Claude Code; other agents can call the same `raptorpack plugin call` actions.
-Installing the plugin does not install RaptorPack or turn on its plugins.
+Claude Code, but other agents can call the same `raptorpack plugin call`
+actions. Installing the plugin does not install RaptorPack or turn on its
+plugins.
 
 **On this page:** [Setup](#setup) · [Keeping the list](#keeping-the-list) ·
 [Install](#install) · [Update](#update) · [Troubleshooting](#troubleshooting) ·
@@ -86,9 +76,9 @@ rex-sidecar 1.x actions `tasks_list`, `tasks_add` and `tasks_report_done`
 still work too; see [the task tabs guide](../../docs/raptorpack/tasks.md).
 
 The skill runs when Claude judges that the work calls for it. To have Claude
-track every piece of work without being asked, add a standing instruction,
-allow `raptorpack plugin call` and, optionally, a reminder hook, as
-described in [the task tabs guide](../../docs/raptorpack/tasks.md).
+track every piece of work without being asked, add a standing instruction and
+allow `raptorpack plugin call`. You can also add a reminder hook.
+[The task tabs guide](../../docs/raptorpack/tasks.md) shows how.
 
 ## Install
 
@@ -99,7 +89,8 @@ claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install raptorpack-task-list@raptorpack
 ```
 
-Then restart Claude Code, or run `/reload-plugins` in it.
+Then restart Claude Code, or run `/reload-plugins` in it, and ask Claude
+"set up the sidecar Tasks tab".
 
 ### Upgrading from rex-sidecar-task-list
 

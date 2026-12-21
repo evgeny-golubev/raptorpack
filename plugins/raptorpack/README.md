@@ -1,10 +1,10 @@
-# RaptorPack plugin
+# RaptorPack plugin for Claude Code
 
-**From idea to release, with a second agent checking the work.** Brainstorm a
-design, turn it into a plan, run the plan with parallel subagents, review a
-PR and cut a release, or have a council of agents debate a question. Every
-external review goes to the agent you pick (agy by default), in a pane of
-RaptorPack's Hub you can watch, and optionally to a second agent for a third opinion.
+Brainstorm a design, turn it into a plan, run the plan with parallel
+subagents, review a PR and cut a release, or have a council of agents debate a
+question. Every external review goes to the agent you pick (agy by default),
+in a pane of RaptorPack's Hub that you can watch. A second agent can review
+too, for a third opinion.
 
 | Skill | Command | What it does |
 | --- | --- | --- |
@@ -20,20 +20,10 @@ RaptorPack's Hub you can watch, and optionally to a second agent for a third opi
 Claude also picks a skill by itself when your request fits, such as "let's
 brainstorm", "execute the plan", "review pr 123" or "ask the council".
 
-**Try it:**
-
-```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
-claude plugin install raptorpack@raptorpack
-```
-
-Restart Claude Code or run `/reload-plugins`, then ask Claude
-"brainstorm <your idea>".
-
 Version 1.1.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
-agent. review-pr and release need [`gh`](https://cli.github.com), signed in.
-Hub reviews, councils and the raptorpack-hub and raptorpack-chat skills need Rex with
-RaptorPack.
+agent. review-pr and release also need [`gh`](https://cli.github.com), signed
+in. Hub reviews, councils and the raptorpack-hub and raptorpack-chat skills
+need Rex with RaptorPack.
 
 **On this page:** [Install](#install) · [Settings](#settings) ·
 [Skills](#skills) · [External reviews](#external-reviews) ·
@@ -49,7 +39,8 @@ claude plugin install raptorpack@raptorpack
 
 Or run `raptorpack setup --only claude-plugin`, which runs the same commands,
 or updates an older version. `raptorpack uninstall` then removes the plugin
-again. Restart Claude Code or run `/reload-plugins`.
+again. Restart Claude Code or run `/reload-plugins`, then ask Claude
+"brainstorm <your idea>".
 
 ### Renamed from rex-flow
 
@@ -82,7 +73,7 @@ Change them in `/config`, under the plugin's options.
 | --- | --- | --- | --- |
 | `reviewer` | `agy`, `codex`, `claude`, `pi`, `opencode`, `cursor` | `agy` | The agent that runs external reviews, and the first agent in a council |
 | `third_opinion` | `off`, `agy`, `codex`, `claude`, `pi`, `opencode`, `cursor` | `off` | A second external agent that reviews alongside `reviewer`, at the same time, so you get three opinions with Claude's. It also joins councils |
-| `use_hub` | `auto`, `on`, `off` | `auto` | `auto` uses a Hub pane when Hub is there, else the agent's CLI. `on` requires Hub. `off` always uses the CLI. Councils run their agents only in Hub, so with `off` Claude answers a council alone |
+| `use_hub` | `auto`, `on`, `off` | `auto` | `auto` uses a Hub pane when Hub is available, and the agent's CLI otherwise. `on` requires Hub. `off` always uses the CLI. Councils run their agents only in Hub, so with `off` Claude answers a council alone |
 
 ## Skills
 
@@ -185,16 +176,20 @@ posts its own answers and the conclusion with `raptorpack say`. Follow the
 debate in the sidecar's CHAT box or the Agent Dashboard, or with
 `raptorpack read --thread tN`. Nothing is written to the repo.
 
-A round waits up to 600 seconds. An agent that waits for you, such as on a
-permission prompt or a folder-trust question, is named to you with the command
-that opens it, `raptorpack hub toggle --open <ID>`. One that closes is left
-out. Claude stops the runs it started at the end, also when the council stops
-early. Codex and agy ask you before each `raptorpack` command, so a council
-with them stops for you in each round.
+A round waits up to 600 seconds.
+
+- If an agent waits for you, such as on a permission prompt or a folder-trust
+  question, Claude names it and gives you the command that opens it,
+  `raptorpack hub toggle --open <ID>`.
+- An agent that closes is left out.
+- At the end, Claude stops the runs it started, even when the council stops
+  early.
+- Codex and agy ask you before each `raptorpack` command, so a council with
+  them waits for you in each round.
 
 Without RaptorPack, or with `use_hub` set to `off`, there are no external
 agents: Claude answers alone and says so. 1.x could also run a council through
-the agents' command lines; that is gone.
+the agents' command lines. That is gone.
 
 ### raptorpack-hub
 
@@ -230,12 +225,12 @@ reviewer reads the code itself.
 - **In Rex with RaptorPack:** the review runs in a minimized Hub float, shown
   in the sidecar's Session tab, where you can open, watch or stop it. With
   `use_hub=auto`, Hub is used when `REX_BLOCK` is set and
-  `raptorpack hub status` answers. A run that fails, is stopped or waits for
-  you, such as on a permission prompt, is stopped and counts as a Hub failure:
-  `auto` then runs the CLI once, and `on` exits 3. `use_hub=on` without
-  RaptorPack exits 3 too.
-- **Elsewhere, or with `use_hub=off`:** the agent's CLI in print mode:
-  `agy -p`, `codex exec`, `claude -p`, `pi -p`, `opencode run` or
+  `raptorpack hub status` answers. If a run fails, is stopped, or waits for
+  you (such as on a permission prompt), it is stopped and counts as a Hub
+  failure. Then `auto` runs the CLI once, and `on` exits with code 3.
+  `use_hub=on` without RaptorPack exits with code 3 too.
+- **Elsewhere, or with `use_hub=off`:** the review runs the agent's CLI in
+  print mode: `agy -p`, `codex exec`, `claude -p`, `pi -p`, `opencode run` or
   `cursor-agent -p --trust --mode ask`.
 
 With Hub, `review-with.sh` waits for the run with

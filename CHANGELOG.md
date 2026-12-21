@@ -6,40 +6,39 @@ in each plugin's `plugin.json`.
 ## v2.0.0 — 2026-12-21
 
 > [!IMPORTANT]
-> **RaptorPack 2.0 is made for Rex Server 1.0.2 or later.** Until Rex Server
-> 1.0.2 is released, use the Rex preview build, or keep using rex-extensions
-> 1.x. On Rex Server 1.0.1 the sidecar, its plugins, the Crabs strip, the
-> Agent Dashboard and the hooks work, but typing into panes doesn't: Hub
-> messages, partners, council, and waking idle agents by a typed line.
-> `raptorpack doctor` says so.
+> **RaptorPack 2.0 needs Rex Server 1.0.2 or later.** Until Rex Server 1.0.2
+> is released, use the Rex preview build, or stay on rex-extensions 1.x. On
+> Rex Server 1.0.1 the sidecar, its plugins, the Crabs strip, the Agent
+> Dashboard and the hooks work, but typing into panes doesn't. That covers Hub
+> messages, partners, councils, and waking idle agents with a typed line.
+> `raptorpack doctor` tells you when your Rex Server is too old.
 >
-> **On rex-extensions 1.x?** A `git pull` on `main` in
+> **Still on rex-extensions 1.x?** A `git pull` on `main` in
 > `~/.config/rex/extensions` now removes the 1.x extensions, rex-resume
 > included. Your `require("extensions.rex-…")` lines in `init.lua` then fail
-> until you move to RaptorPack or put the checkout back on 1.x with
+> until you move to RaptorPack, or put the checkout back on 1.x with
 > `git -C ~/.config/rex/extensions fetch` and
 > `git -C ~/.config/rex/extensions checkout v1`.
 
 rex-extensions is now RaptorPack: one program in Go, installed with Homebrew
-and set up with one command. It replaces rex-sidecar, rex-flow, rex-hub and
-rex-crab-pond, and gives Claude Code, Codex, agy, Pi, OpenCode and Cursor the
-sidecar, a conversation between the agents of a tab, Hub and the Agent
-Dashboard. rex-resume is gone, with nothing in its place. The repository
-is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
+and set up with `raptorpack setup`. It replaces rex-sidecar, rex-flow, rex-hub
+and rex-crab-pond. It gives Claude Code, Codex, agy, Pi, OpenCode and Cursor
+the sidecar, a conversation between the agents of a tab, Hub and the Agent
+Dashboard. rex-resume is gone, with nothing in its place. The repository is
+now `evgeny-golubev/raptorpack`, and GitHub redirects the old address.
 
 ### What's new
 
 - **One program and its daemon.** `raptorpack` is one binary. The Rex plugin
-  that setup installs starts its daemon, and adds the palette actions.
+  that setup installs starts its daemon and adds the palette actions.
 - **Setup:** `raptorpack setup` lists what it can install, such as the Rex
   plugin and each agent's hooks, status line and skills, and shows every file
   it would change first. `doctor` says what's broken and how to fix it,
   `update` upgrades through Homebrew or a checked download, and `uninstall`
   puts your files back.
 - **The sidecar** for every agent: Session with MEMBERS, CHAT, GATE, PLAN,
-  AGENTS, OPEN and the last turn. `,` opens the settings.
-- **The sidecar** no longer shows Claude Code's advisor, which Claude Code
-  dropped.
+  AGENTS, OPEN and the last turn. `,` opens the settings. It no longer shows
+  Claude Code's advisor, since Claude Code dropped it.
 - **Sidecar plugins in any language:** a folder with a `plugin.toml` and a
   program that reads and writes JSON lines. Changes, Tasks, Reminders and the
   crab pond are built in, and off until you turn them on.
@@ -62,9 +61,9 @@ is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
   `raptorpack-skill-eval` (was rex-skill-eval). The skills are
   `/raptorpack:exec` and so on. The agents' skills rex-hub and rex-chat are
   now `raptorpack-hub` and `raptorpack-chat`.
-- **The raptorpack and raptorpack-task-list plugins need RaptorPack.**
-  External reviews and councils run in Hub, and the task skills call
-  `raptorpack plugin call tasks` or `reminders`.
+- **The `raptorpack` and `raptorpack-task-list` plugins for Claude Code need
+  the RaptorPack program.** External reviews and councils run in Hub, and the
+  task skills call `raptorpack plugin call tasks` or `reminders`.
 - **review-pr comments on the PR's lines:** when the review has findings on
   lines of the PR and you pick "Inline where possible", it posts them as
   inline comments, in one review with a short summary. The RaptorPack plugin
@@ -74,23 +73,23 @@ is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
 
 ### Moving from 1.x
 
-- **Install RaptorPack and bring your 1.x state:**
+- **Install RaptorPack and bring your 1.x state:** run
   `brew install evgeny-golubev/tap/raptorpack`, then
-  `raptorpack setup --import` and `rex config reload`. It copies the sidecar
-  settings, the Tasks and Reminders state, the agents' chats and the crab
-  pond's auto-show. Its item `switch-from-1x` comments out the 1.x lines in
-  `init.lua`, and `plugin-pond` the line of rex-crab-pond; `raptorpack
-  uninstall` puts them back. Then restart the agents that run, so they get
-  their hooks. The 1.x watchers run until Rex Server restarts; the README has
-  the commands that stop them now.
+  `raptorpack setup --import` and `rex config reload`, and restart any running
+  agents so they get their hooks. The import copies the sidecar settings, the
+  Tasks and Reminders state, the agents' chats and the crab pond's auto-show.
+  The item `switch-from-1x` comments out the 1.x lines in `init.lua`, and
+  `plugin-pond` does the same for the rex-crab-pond line. `raptorpack
+  uninstall` puts them back. The 1.x watchers run until Rex Server restarts.
+  The README has the commands that stop them now.
 - **The Claude Code plugins:** `raptorpack setup --only claude-plugin`
-  removes the marketplace `rex-extensions`, which uninstalls its plugins, adds
-  it again as `raptorpack`, and installs the plugins you had under their new
-  names, with their options.
+  removes the marketplace `rex-extensions`, which uninstalls its plugins. Then
+  it adds the marketplace again as `raptorpack`, and installs the plugins you
+  had under their new names, with their options.
 - **The Lua extensions are gone from `main`.** After `git pull` in
   `~/.config/rex/extensions`, rex-sidecar, rex-flow, rex-hub, rex-crab-pond
   and rex-resume aren't there, and each `require("extensions.rex-…")` line
-  still active in `init.lua` fails. Setup switches them off, rex-resume's
+  still active in `init.lua` fails. Setup switches them all off, rex-resume's
   too. Your 1.x settings and state stay in the checkout, where
   `setup --import` reads them.
 - **The 1.x action names keep working** once no 1.x line is active: `hub_*`,

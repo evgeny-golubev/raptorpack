@@ -1,19 +1,9 @@
 # RaptorPack skill eval
 
-**Points Claude at the right skill in one short line.** When your prompt
+Points Claude at the right skill in one short line. When your prompt
 shares words with a skill's name and description, Claude gets a line like
 "Skills that match this prompt: raptorpack:exec, deploy." When nothing
 matches, it adds nothing.
-
-**Try it:**
-
-```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
-claude plugin install raptorpack-skill-eval@raptorpack
-```
-
-Restart Claude Code or run `/reload-plugins`, then send a prompt that names
-what a skill does.
 
 Version 0.1.0. Requires Claude Code and `jq`.
 
@@ -27,17 +17,20 @@ claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 
-It replaces the `skill-eval` plugin from `umputun-cc-thingz`. Remove that
-one, so each prompt doesn't get two hints:
+Restart Claude Code or run `/reload-plugins`, then send a prompt that names
+what a skill does.
+
+It replaces the `skill-eval` plugin from `umputun-cc-thingz`. If you have that
+one, remove it, so each prompt doesn't get two hints:
 
 ```sh
 claude plugin uninstall skill-eval@umputun-cc-thingz
 ```
 
-It was called `rex-skill-eval`, from the marketplace `rex-extensions`.
-`raptorpack setup --only claude-plugin` removes the old marketplace, which
-uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
-you had under their new names, with their options.
+It was called `rex-skill-eval`, from the marketplace `rex-extensions`. To
+switch, run `raptorpack setup --only claude-plugin`. It replaces the old
+marketplace with `raptorpack`, and installs the plugins you had under their
+new names, with their options.
 
 ## How it works
 
