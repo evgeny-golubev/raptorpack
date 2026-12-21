@@ -59,6 +59,7 @@ type claudePlugin struct {
 // claude runs, so that one that fails after the old marketplace is gone loses
 // nothing, and deletes it at the end.
 type claudeCarry struct {
+	Source  string                     `json:",omitempty"` // of the old marketplace
 	Options map[string]json.RawMessage `json:",omitempty"`
 	Install []string                   `json:",omitempty"`
 }
@@ -126,7 +127,7 @@ func (it Item) claudeState() (State, string) {
 	case files.oldSource != "":
 		return Outdated, "the marketplace " + claudeOldMarketplace + " is now " + claudeMarketplace
 	case c.hasSaved():
-		return Outdated, "a run that failed left the old plugins' options or plugins to carry over"
+		return Outdated, "a run that failed left the old marketplace's plugins to carry over"
 	case version == "":
 		return Absent, ""
 	case versionLess(version, claudePluginVersion):
@@ -161,13 +162,12 @@ func (it Item) claudeCommands() [][]string {
 	case versionLess(version, claudePluginVersion):
 		installs = append(installs, []string{"plugin", "update", claudePluginID})
 	}
-	source := claudeMarketplaceSource
+	carry, _, _ := it.claudeCarry()
+	source := cmp.Or(carry.Source, claudeMarketplaceSource)
 	if files.oldSource != "" {
 		// Removing it uninstalls its plugins, which come back under their new names.
 		commands = append(commands, []string{"plugin", "marketplace", "remove", claudeOldMarketplace})
-		source = files.oldSource
 	}
-	carry, _, _ := it.claudeCarry()
 	for _, id := range carry.Install {
 		if files.installed[id] == "" {
 			installs = append(installs, []string{"plugin", "install", id})
@@ -237,7 +237,7 @@ func (it Item) claudeApply() error {
 	if !writable {
 		carry.Options = nil
 	}
-	if len(carry.Options)+len(carry.Install) > 0 {
+	if carry.Source != "" || len(carry.Options)+len(carry.Install) > 0 {
 		if err := c.save(carry); err != nil {
 			return err
 		}
@@ -337,6 +337,9 @@ func (it Item) claudeCarry() (claudeCarry, File, error) {
 	}
 	files, _ := it.claude.read()
 	old := files.oldSource != ""
+	if old {
+		carry.Source = files.oldSource
+	}
 	for _, r := range claudeRenamed[1:] {
 		if old && files.installed[r.old] != "" && !slices.Contains(carry.Install, r.new) {
 			carry.Install = append(carry.Install, r.new)

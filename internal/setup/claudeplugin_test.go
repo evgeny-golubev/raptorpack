@@ -12,14 +12,14 @@ var onlyClaudePlugin = []string{"claude-plugin"}
 
 // claudeStub acts as `claude plugin` does on Claude Code's files, and logs each
 // call. FAKE_VERSION is the version of raptorpack that it installs, and
-// FAKE_FAIL the subcommand that fails. As the real one, `marketplace add` of a
+// FAKE_FAIL the subcommand that fails, such as install or "marketplace add". As the real one, `marketplace add` of a
 // source that is known adds nothing, and `marketplace remove` uninstalls its
 // plugins and drops their options. It edits the files by line, as the tests
 // write them.
 const claudeStub = `#!/bin/sh
 [ "$*" = --version ] && { echo '2.1.347 (Claude Code)'; exit 0; }
 printf '%s\n' "$*" >>"$HOME/claude.log"
-[ "$1 $2" = "plugin ${FAKE_FAIL:-}" ] && { echo "Plugin not found in marketplace" >&2; exit 1; }
+{ [ "$1 $2" = "plugin ${FAKE_FAIL:-}" ] || [ "$2 $3" = "${FAKE_FAIL:-}" ]; } && { echo "Plugin not found in marketplace" >&2; exit 1; }
 dir=$HOME/.claude/plugins
 known=$dir/known_marketplaces.json installed=$dir/installed_plugins.json
 /bin/mkdir -p "$dir" # PATH has only the stubs
@@ -284,6 +284,25 @@ func TestClaudePluginRenamedAfterAFailure(t *testing.T) {
 		"Installed: Claude Code plugin.")
 	hookWantJSON(t, h.json, claudeNewSettings)
 	editWant(t, h.json+backupSuffix, claudeOldSettings, 0o600)
+	h.hookState("claude-plugin", hookBinary, Current, "")
+}
+
+// A run that fails to add the marketplace again adds it from the same source
+// the next time, also with nothing else to carry over.
+func TestClaudePluginRenamedFailedAdd(t *testing.T) {
+	h := newClaudePluginHome(t)
+	claudeOldInstalled(t, filepath.Join(h.Home, ".claude"), `{"source": "github", "repo": "someone/fork", "ref": "dev"}`, claudeOldPluginID)
+	t.Setenv("FAKE_FAIL", "marketplace add")
+	_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWantErr(t, err, "claude plugin marketplace add someone/fork#dev: exit status 1")
+	h.wantClaudeLog("plugin marketplace remove rex-extensions", "plugin marketplace add someone/fork#dev")
+	h.hookState("claude-plugin", hookBinary, Outdated, "a run that failed left")
+
+	t.Setenv("FAKE_FAIL", "")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "== Claude Code plugin\nRun claude plugin marketplace add someone/fork#dev\nRun claude plugin install raptorpack@raptorpack\n",
+		"Installed: Claude Code plugin.")
+	h.wantClaudeLog("plugin marketplace add someone/fork#dev", "plugin install raptorpack@raptorpack")
 	h.hookState("claude-plugin", hookBinary, Current, "")
 }
 
