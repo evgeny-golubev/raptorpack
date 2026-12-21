@@ -44,10 +44,10 @@ exact session tracking):
 
 | Agent | Required setup | Optional setup | What optional setup adds |
 | --- | --- | --- | --- |
-| [Claude Code](#claude-code) | None | Save status line input (`jq`); set `"diffSidebarOpen": false` for sidecar | Context %, 5h/7d usage limits, pond outfits and monitor descriptions; hides Claude's duplicate diff panel |
+| [Claude Code](#claude-code) | None | `raptorpack setup --only statusline-claude`; set `"diffSidebarOpen": false` for sidecar | Context %, 5h/7d usage limits, pond outfits and monitor descriptions; hides Claude's duplicate diff panel |
 | [Codex](#codex) | None (uses macOS `sqlite3`) | None | — |
-| [Antigravity CLI (`agy`)](#antigravity-cli-agy) | None (uses macOS `lsof` and `sqlite3`) | Configure `agy-statusline.sh` (`jq`) | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
-| [Pi](#pi) | None | Link `pi-rex-status.ts` into Pi's extensions | Exact session matching (including `--session` / `/resume`), context %, thinking level, and working/idle reported to Rex (status spinner, Dashboard state) |
+| [Antigravity CLI (`agy`)](#antigravity-cli-agy) | None (uses macOS `lsof` and `sqlite3`) | `raptorpack setup --only statusline-agy` | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
+| [Pi](#pi) | None | `raptorpack setup --only pi-status` | Exact session matching (including `--session` / `/resume`), context %, thinking level, and working/idle reported to Rex (status spinner, Dashboard state) |
 | [OpenCode](#opencode) | None (OpenCode 2.x + macOS `sqlite3`) | None | — |
 | [Cursor](#cursor) | None (uses macOS `sqlite3` and `md5`) | None | — |
 

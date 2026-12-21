@@ -190,7 +190,9 @@ rex-sidecar, rex-flow, rex-hub, rex-crab-pond and rex-resume are gone. Each
 `require("extensions.rex-…")` line still active in `init.lua` then fails.
 `raptorpack setup` switches off all of them but rex-resume's, which you
 delete yourself, or stay on 1.x. Your 1.x settings and state stay in the
-checkout, where `raptorpack setup --import` reads them. The `rex_crab_pond_*` actions are gone; the pond plugin has
+checkout, where `raptorpack setup --import` reads them. 1.x watchers that
+still run can't open their panes any more; stop them with the `pkill`
+commands above. The `rex_crab_pond_*` actions are gone; the pond plugin has
 `raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
 
 **Staying on 1.x.** Tag `v1.10.0` and branch `v1` keep the old extensions. If
