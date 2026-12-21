@@ -389,3 +389,25 @@ func TestRexServerWithoutInput(t *testing.T) {
 		t.Errorf("logged %d times, or tried to type: %s", got, d.log.String())
 	}
 }
+
+// Rex Server's help document may not tell, and then the first refused line does.
+func TestRexServerRefusesInput(t *testing.T) {
+	d := newTrial(t, agent.Claude)
+	p := d.panes[0]
+	request := d.ask("claude-1")
+	d.server.Refuse("input", p.block, rex.CodeMethodNotFound)
+	d.looks()
+	d.later(d.patience)
+	d.later(d.cooldown)
+	d.later(d.cooldown)
+	if got := len(d.server.Calls("input")); got != 1 {
+		t.Errorf("%d input calls", got)
+	}
+	d.wantState(request, threads.Pending)
+	if got := d.offered(); got != fmt.Sprintf("%d to claude-1", request) {
+		t.Errorf("hooks may take %q", got)
+	}
+	if got := strings.Count(d.log.String(), "can't type into panes; update Rex Server to 1.0.2 or later"); got != 1 {
+		t.Errorf("logged %d times: %s", got, d.log.String())
+	}
+}
