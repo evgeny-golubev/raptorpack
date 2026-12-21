@@ -150,10 +150,8 @@ func (it Item) claudeShow() []string {
 
 func (it Item) claudeApply() error {
 	// Taken before claude runs, since its uninstall may drop rex-flow's options.
-	options, err := it.claudeOptionsToMove()
-	if err != nil {
-		return err
-	}
+	// Settings that can't be read are left to the user, as the preview says.
+	options, _ := it.claudeOptionsToMove()
 	for _, args := range it.claudeCommands() {
 		if err := claudeRun(args); err != nil {
 			return err
@@ -205,10 +203,10 @@ func claudeOptions(f File, id string) (json.RawMessage, error) {
 	return nil, nil
 }
 
-// claudeOptionsToMove returns rex-flow's options when setup replaces rex-flow
-// and raptorpack has none yet.
+// claudeOptionsToMove returns rex-flow's options when raptorpack has none yet.
+// rex-flow may be gone already, after a run that failed later.
 func (it Item) claudeOptionsToMove() (json.RawMessage, error) {
-	if files, _ := it.claude.read(); it.claude.removing || files.old == "" {
+	if it.claude.removing {
 		return nil, nil
 	}
 	f, err := it.claudeSettings()
@@ -223,15 +221,15 @@ func (it Item) claudeOptionsToMove() (json.RawMessage, error) {
 
 // claudeMoveShow shows the options' move, without their values.
 func (it Item) claudeMoveShow() []string {
+	from, to := jsonName([]string{claudeConfigs, claudeOldPluginID}), jsonName([]string{claudeConfigs, claudePluginID})
 	options, err := it.claudeOptionsToMove()
-	if err != nil || options == nil {
-		return nil // Apply reports the error before it runs claude
+	if files, _ := it.claude.read(); err != nil && files.old != "" {
+		return []string{fmt.Sprintf("Leave Claude's settings as they are, since %s. Move %s to %s there yourself.", err, from, to)}
 	}
-	f, err := it.claudeSettings()
-	if err != nil {
+	f, readErr := it.claudeSettings()
+	if err != nil || readErr != nil || options == nil {
 		return nil
 	}
-	from, to := jsonName([]string{claudeConfigs, claudeOldPluginID}), jsonName([]string{claudeConfigs, claudePluginID})
 	if f.Link != "" {
 		return []string{fmt.Sprintf("Leave %s as it is, since it is a link to %s. Move %s to %s there yourself.", f.Path, f.Link, from, to)}
 	}

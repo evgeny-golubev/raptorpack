@@ -1306,9 +1306,11 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   runs `claude plugin uninstall rex-flow@rex-extensions`, then installs as above.
   When rex-flow has options in `pluginConfigs` in Claude's `settings.json` and
   raptorpack has none, it reads them before claude runs and afterwards writes them
-  under `raptorpack@raptorpack`, without rex-flow's key. The preview shows only the
-  keys, and a file that setup hasn't backed up yet is backed up first. A linked
-  `settings.json` stays as it is, and the preview says to move the options by hand.
+  under `raptorpack@raptorpack`, without rex-flow's key. That doesn't need rex-flow
+  installed, so a run that failed after its uninstall moves them the next time. The
+  preview shows only the keys, and a file that setup hasn't backed up yet is backed
+  up first. A linked `settings.json`, or one that can't be read, stays as it is, and
+  the preview says to move the options by hand.
   `uninstall` removes rex-flow too when the item is listed, as 2.0.0-beta.3 listed
   it. The old marketplace stays, as other plugins may come from it; the item's note
   says how to remove it.

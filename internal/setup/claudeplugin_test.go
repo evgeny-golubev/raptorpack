@@ -202,6 +202,38 @@ func TestClaudePluginRenamedKeepsSettings(t *testing.T) {
 	}
 }
 
+// A run that fails after rex-flow's uninstall moves the options the next time.
+func TestClaudePluginRenamedAfterAFailure(t *testing.T) {
+	h := newClaudePluginHome(t)
+	claudeInstalledAs(t, filepath.Join(h.Home, ".claude"), claudeOldPluginID, "1.0.1")
+	editPut(t, h.json, claudeOldSettings, 0o600)
+	t.Setenv("FAKE_FAIL", "install")
+	_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWantErr(t, err, "claude plugin install raptorpack@raptorpack: exit status 1")
+	h.wantClaudeLog("plugin uninstall rex-flow@rex-extensions", "plugin marketplace add evgeny-golubev/raptorpack", "plugin install raptorpack@raptorpack")
+	editWant(t, h.json, claudeOldSettings, 0o600)
+	h.hookState("claude-plugin", hookBinary, Absent, "")
+
+	t.Setenv("FAKE_FAIL", "")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "Run claude plugin install raptorpack@raptorpack\nChange "+h.json+"\n", "Installed: Claude Code plugin.")
+	editWant(t, h.json, claudeNewSettings, 0o600)
+}
+
+// Behind a linked folder nothing is changed, so the options are the user's to move.
+func TestClaudePluginRenamedLinkedFolder(t *testing.T) {
+	h := newClaudePluginHome(t)
+	target := filepath.Join(h.Home, "dotfiles", "claude")
+	editPut(t, filepath.Join(target, "settings.json"), claudeOldSettings, 0o600)
+	h.link(target, filepath.Join(h.Home, ".claude"))
+	claudeInstalledAs(t, filepath.Join(h.Home, ".claude"), claudeOldPluginID, "1.0.1")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "Run claude plugin install raptorpack@raptorpack\nLeave Claude's settings as they are, since ",
+		"nothing is changed behind a linked folder. Move pluginConfigs.rex-flow@rex-extensions to pluginConfigs.raptorpack@raptorpack there yourself.",
+		"Installed: Claude Code plugin.")
+	editWant(t, filepath.Join(target, "settings.json"), claudeOldSettings, 0o600)
+}
+
 // Setup of 2.0.0-beta.3 installed and listed rex-flow.
 func TestClaudePluginRenamedListed(t *testing.T) {
 	h := newClaudePluginHome(t)
