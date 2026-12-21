@@ -1,6 +1,6 @@
 {
   "name": "raptorpack",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through raptorpack's Hub",
   "repository": "https://github.com/evgeny-golubev/raptorpack",
   "license": "MIT",

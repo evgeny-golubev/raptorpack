@@ -25,7 +25,7 @@ const (
 	claudeMarketplaceSource = "evgeny-golubev/raptorpack"
 	claudePluginID          = "raptorpack@" + claudeMarketplace
 	// The version in plugins/raptorpack/.claude-plugin/plugin.json.
-	claudePluginVersion = "1.0.1"
+	claudePluginVersion = "1.1.0"
 	claudeTimeout       = 5 * time.Minute // a marketplace is cloned from GitHub
 	// Up to 2.0.0-beta.3 the marketplace was rex-extensions, with rex-flow in it.
 	claudeOldMarketplace = "rex-extensions"

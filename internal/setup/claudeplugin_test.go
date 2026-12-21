@@ -44,7 +44,7 @@ case "$2 $3" in
 	drop "@$4\"" "$HOME/.claude/settings.json" ;;
 "install "* | "update "*)
 	version=1.0.0
-	[ "$3" = raptorpack@raptorpack ] && version=${FAKE_VERSION:-1.0.1}
+	[ "$3" = raptorpack@raptorpack ] && version=${FAKE_VERSION:-1.1.0}
 	[ -s "$installed" ] || printf '{"version": 2, "plugins": {\n"stub@stub": []\n}}\n' >"$installed"
 	drop "\"$3\"" "$installed"
 	put "\"$3\": [{\"scope\": \"user\", \"version\": \"$version\"}]," "$installed" ;;
@@ -77,7 +77,7 @@ func claudeOldInstalled(t *testing.T, folder, source string, ids ...string) {
 	marketplace := `"rex-extensions": {"source": ` + source + `, "installLocation": "/x"}`
 	var plugins []string
 	for _, id := range ids {
-		plugins = append(plugins, `"`+id+`": [{"scope": "user", "version": "1.0.1"}]`)
+		plugins = append(plugins, `"`+id+`": [{"scope": "user", "version": "1.1.0"}]`)
 	}
 	claudeFilesPut(t, folder, marketplace, plugins...)
 }
@@ -434,7 +434,7 @@ func TestClaudePluginWithoutClaude(t *testing.T) {
 // One that the user installed stays when raptorpack is uninstalled.
 func TestClaudePluginInstalled(t *testing.T) {
 	h := newClaudePluginHome(t)
-	claudeInstalled(t, filepath.Join(h.Home, ".claude"), "1.0.1")
+	claudeInstalled(t, filepath.Join(h.Home, ".claude"), "1.1.0")
 	before := h.snapshot()
 	h.hookState("claude-plugin", hookBinary, Current, "")
 	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
@@ -451,7 +451,7 @@ func TestClaudePluginInstalled(t *testing.T) {
 func TestClaudePluginOlderVersion(t *testing.T) {
 	h := newClaudePluginHome(t)
 	claudeInstalled(t, filepath.Join(h.Home, ".claude"), "0.2.1")
-	h.hookState("claude-plugin", hookBinary, Outdated, "the raptorpack plugin 0.2.1 is installed, and this version of raptorpack installs 1.0.1")
+	h.hookState("claude-plugin", hookBinary, Outdated, "the raptorpack plugin 0.2.1 is installed, and this version of raptorpack installs 1.1.0")
 	doctorRex(t)
 	h.problems(h.doctor(), [2]string{"Claude Code plugin: outdated, the raptorpack plugin 0.2.1 is installed", "Run `raptorpack setup --only claude-plugin`."})
 	// 1.x's stays when raptorpack is uninstalled.
@@ -475,7 +475,7 @@ func TestClaudePluginOldMarketplace(t *testing.T) {
 	editPut(t, filepath.Join(h.Home, ".claude/plugins/known_marketplaces.json"), `{"raptorpack": {}}`, 0o600)
 	t.Setenv("FAKE_VERSION", "0.2.1")
 	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWantErr(t, err, "Claude Code plugin: the raptorpack plugin 0.2.1 is installed, since the marketplace raptorpack doesn't have 1.0.1 yet")
+	runWantErr(t, err, "Claude Code plugin: the raptorpack plugin 0.2.1 is installed, since the marketplace raptorpack doesn't have 1.1.0 yet")
 	if want := "Run claude plugin marketplace update raptorpack\nRun claude plugin install raptorpack@raptorpack\n"; !strings.Contains(out, want) {
 		t.Errorf("%q is missing in:\n%s", want, out)
 	}
@@ -536,7 +536,7 @@ func TestClaudePluginFiles(t *testing.T) {
 	h := newClaudePluginHome(t)
 	moved := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", moved)
-	claudeInstalled(t, moved, "1.0.1")
+	claudeInstalled(t, moved, "1.1.0")
 	h.hookState("claude-plugin", hookBinary, Current, "")
 
 	t.Setenv("CLAUDE_CONFIG_DIR", "some/folder")
