@@ -60,7 +60,7 @@ func TestEveryAgent(t *testing.T) {
 				"PLAN|● running|20261202-tabs|1/2|✓ 1 Parser|○ 2 Tabs|AGENTS · 0 running|✓ 1: Look at tabs|0:42|" +
 				"PROCESSES · 1 running|TOKEN=••• ./batch.sh all  shell|OPEN|○ Draw the tabs|▸ Update the README|" +
 				"✓ last turn 20s|0 agents  1 edit  1 error|tests 1 ✓0 ✗1  failed commands 1|" +
-				"LOG|› Run it|♦ consulted|♦ advice returned|$ TOKEN=•••|✗ Bash rm -rf build|› fix the bug|✎ panel.lua|✗ rex do test.lua",
+				"LOG|› Run it|$ TOKEN=•••|✗ Bash rm -rf build|› fix the bug|✎ panel.lua|✗ rex do test.lua",
 			lane: "a1", answer: "All good.", tested: "✗ rex do test.lua", failed: "✗ rex do test.lua|exit 1: boom: parser",
 			more: d.fixture("claude/questions"),
 			then: "● running|? Ship it now?|? Should I also add a third tab?| turn |› Add tabs to the panel",
@@ -272,7 +272,7 @@ func (d agentDisk) claude() string {
 	task := fixtureTime.ReplaceAllString(strings.Join(d.fixture("claude/background")[:2], "\n"), d.now.UTC().Format(time.RFC3339))
 
 	var lines []string
-	for _, name := range []string{"plan_found", "tasks", "advisor", "", "rejected", "basic"} {
+	for _, name := range []string{"plan_found", "tasks", "", "rejected", "basic"} {
 		if name == "" {
 			lines = append(lines, task)
 		} else {

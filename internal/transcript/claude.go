@@ -72,11 +72,6 @@ type claudeItem struct {
 	IsError   bool             `json:"is_error"`
 }
 
-// asksAdvisor says whether Claude asks the advisor, a tool on the server.
-func (i claudeItem) asksAdvisor() bool {
-	return i.Type == "server_tool_use" && strings.Contains(strings.ToLower(i.Name), "advisor")
-}
-
 func (c *claudeContent) UnmarshalJSON(data []byte) error {
 	if data[0] == '"' {
 		c.IsText = true
@@ -180,13 +175,8 @@ func (p claudeParser) assistant(s *State, r *claudeRecord) {
 				s.reply(item.Text)
 				p.reviewPhase(s, item.Text)
 			}
-		case item.asksAdvisor():
-			s.Consults = claudeConsulted(s.Consults, item.ID, s.now())
-			s.log("advisor", "consulted", "")
 		case item.Type == "tool_use":
 			p.toolUse(s, item)
-		case claudeAdvised(s.Consults, item, s.now()):
-			s.log("advisor", "advice returned", "")
 		}
 	}
 	p.finalMessage(s, r)
@@ -248,11 +238,10 @@ func (p claudeParser) user(s *State, r *claudeRecord) {
 		return
 	}
 	p.prompt(s, text)
-	// Only Claude's end can leave a question or a consult open behind a prompt. A queued prompt
+	// Only Claude's end can leave a question open behind a prompt. A queued prompt
 	// doesn't come here: that one can be older than the question.
 	if s.Turn.Seq == s.Seq {
 		clear(s.Waiting)
-		endConsults(s.Consults, s.now())
 	}
 }
 

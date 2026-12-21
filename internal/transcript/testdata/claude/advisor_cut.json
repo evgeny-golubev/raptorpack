@@ -1,9 +1,0 @@
-{
-  "lua": "none: consults that the user interrupted, which 1.x keeps open",
-  "state": {
-    "consults": [
-      { "id": "srv1", "at": 10, "done": 20 },
-      { "id": "srv2", "at": 20, "done": 30 }
-    ]
-  }
-}

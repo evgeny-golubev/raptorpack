@@ -62,12 +62,11 @@ type State struct {
 	Compactions int     `json:"compactions,omitempty"`
 	WorkedMS    int64   `json:"claude_ms,omitempty"`
 
-	Prompts       []Prompt `json:"prompts,omitempty"`
-	FirstPromptAt int64    `json:"first_prompt_at,omitempty"`
-	LastPrompt    int      `json:"last_prompt,omitempty"` // its Seq
-	LastText      Reply    `json:"last_text,omitzero"`
-	Turn          Turn     `json:"turn"`
-	Runs          []Run    `json:"runs,omitempty"`
+	Prompts    []Prompt `json:"prompts,omitempty"`
+	LastPrompt int      `json:"last_prompt,omitempty"` // its Seq
+	LastText   Reply    `json:"last_text,omitzero"`
+	Turn       Turn     `json:"turn"`
+	Runs       []Run    `json:"runs,omitempty"`
 
 	Tools     map[string]Tool  `json:"tools,omitempty"`   // calls without a result yet, by ID
 	Waiting   map[string]bool  `json:"waiting,omitempty"` // the Tools that wait for the user
@@ -79,7 +78,6 @@ type State struct {
 	Tests    []TestRun  `json:"tests,omitempty"`
 	Failures []Failure  `json:"failures,omitempty"`
 	Gate     Gate       `json:"gate"`
-	Consults []Consult  `json:"consults,omitempty"`
 	Log      []LogEntry `json:"log,omitempty"`
 	LogSeq   int        `json:"log_seq,omitempty"`
 
@@ -175,13 +173,6 @@ type Plan struct {
 	Last   int64  `json:"last,omitempty"` // the latest work on it
 	DoneAt int64  `json:"done_at,omitempty"`
 	Phase  string `json:"phase,omitempty"`
-}
-
-// Consult is a question to the advisor, open until Done.
-type Consult struct {
-	ID   string `json:"id"`
-	At   int64  `json:"at,omitempty"`
-	Done int64  `json:"done,omitempty"`
 }
 
 // Status is a session's context window in tokens and its usage limits.
@@ -286,9 +277,6 @@ func (s *State) addPrompt(text string) {
 		s.Runs[len(s.Runs)-1].Seq = s.Seq
 		return
 	}
-	if s.FirstPromptAt == 0 {
-		s.FirstPromptAt = now
-	}
 	s.Prompts = appendLimited(s.Prompts, Prompt{Text: text, Seq: s.Seq, At: s.At}, 200)
 	s.Runs = appendLimited(s.Runs, Run{At: now, Text: text, Seq: s.Seq}, 200)
 	s.log("main", "› "+text, "")
@@ -379,17 +367,16 @@ func appendLimited[T any](list []T, item T, limit int) []T {
 
 // Agent is what a subagent's own transcript tells about it.
 type Agent struct {
-	ID       string          `json:"id"`
-	Parser   string          `json:"parser,omitempty"`
-	Steps    int             `json:"steps,omitempty"`
-	Tools    []string        `json:"tools,omitempty"` // the latest 3, as "name target"
-	Calls    map[string]Tool `json:"calls,omitempty"` // without a result yet, by ID
-	Start    int64           `json:"start,omitempty"`
-	Last     int64           `json:"last,omitempty"`
-	Model    string          `json:"model,omitempty"`
-	Context  int64           `json:"context,omitempty"`
-	Answer   string          `json:"answer,omitempty"`
-	Consults []Consult       `json:"consults,omitempty"`
+	ID      string          `json:"id"`
+	Parser  string          `json:"parser,omitempty"`
+	Steps   int             `json:"steps,omitempty"`
+	Tools   []string        `json:"tools,omitempty"` // the latest 3, as "name target"
+	Calls   map[string]Tool `json:"calls,omitempty"` // without a result yet, by ID
+	Start   int64           `json:"start,omitempty"`
+	Last    int64           `json:"last,omitempty"`
+	Model   string          `json:"model,omitempty"`
+	Context int64           `json:"context,omitempty"`
+	Answer  string          `json:"answer,omitempty"`
 
 	// Not from its transcript, so they stay when that is read again.
 	Type        string `json:"type,omitempty"`

@@ -1,24 +1,7 @@
 {
-  "lua": "\"A subagent's or team member's own consults count too\", the same records in a session",
+  "lua": "none: an advisor call from before Claude Code dropped the advisor is skipped like any unknown record",
   "state": {
-    "consults": [
-      {
-        "id": "srv1",
-        "at": 10,
-        "done": 40
-      }
-    ],
-    "log": [
-      {
-        "at": 10,
-        "who": "advisor",
-        "text": "consulted"
-      },
-      {
-        "at": 40,
-        "who": "advisor",
-        "text": "advice returned"
-      }
-    ]
+    "last_text": { "text": "Done." },
+    "log": []
   }
 }

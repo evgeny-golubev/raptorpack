@@ -18,10 +18,10 @@ type LogEntry struct {
 	Detail string `json:"detail,omitempty"` // the command, when Text describes it
 }
 
-// log adds the first line of text to the session log. who is main, agent, gate
-// or advisor. kind is "" or one of test_ok, cmd, explore, error, web, search,
-// mcp, workflow, agent and lifecycle. Mask commands, URLs and errors first, and a
-// URL before it's shortened.
+// log adds the first line of text to the session log. who is main, agent or
+// gate. kind is "" or one of test_ok, cmd, explore, error, web, search, mcp,
+// workflow, agent and lifecycle. Mask commands, URLs and errors first, and a URL
+// before it's shortened.
 func (s *State) log(who, text, kind string) {
 	s.logDetail(who, text, kind, "")
 }

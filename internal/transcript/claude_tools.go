@@ -280,35 +280,6 @@ func (claudeParser) reviewPhase(s *State, text string) {
 	}
 }
 
-// claudeConsulted adds a consult. One still open before it never got its answer, as
-// when the user interrupted it.
-func claudeConsulted(consults []Consult, id string, now int64) []Consult {
-	endConsults(consults, now)
-	return append(consults, Consult{ID: id, At: now})
-}
-
-func endConsults(consults []Consult, now int64) {
-	for i := range consults {
-		if c := &consults[i]; c.Done == 0 {
-			c.Done = now
-		}
-	}
-}
-
-// claudeAdvised ends the consult that item answers, and says whether it did.
-func claudeAdvised(consults []Consult, item claudeItem, now int64) bool {
-	if item.ToolUseID == "" || item.Type == "tool_result" {
-		return false
-	}
-	for i := range consults {
-		if c := &consults[i]; c.ID == item.ToolUseID && c.Done == 0 {
-			c.Done = now
-			return true
-		}
-	}
-	return false
-}
-
 var claudeTaskNotice = regexp.MustCompile(`(?s)<task-notification>(.*?)</task-notification>`)
 
 // taskNotice ends the background tasks and subagents that a notice says have
@@ -403,11 +374,6 @@ func (claudeParser) RecordAgent(a *Agent, line []byte, gate *Gate) error {
 				if hasText(item.Text) {
 					a.Answer = trimAnswer(item.Text)
 				}
-			case item.asksAdvisor():
-				a.Consults = claudeConsulted(a.Consults, item.ID, at)
-				a.usedTool("advisor", "consulted")
-			default:
-				claudeAdvised(a.Consults, item, at)
 			}
 		}
 	case "user":

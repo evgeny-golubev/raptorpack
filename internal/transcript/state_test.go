@@ -132,7 +132,6 @@ func TestLimits(t *testing.T) {
 	}
 	equal(t, "prompts", len(s.Prompts), 200)
 	equal(t, "oldest prompt", s.Prompts[0].Text, "prompt 51")
-	equal(t, "first prompt's time", s.FirstPromptAt, epoch(stateStamp(1)))
 	equal(t, "runs", len(s.Runs), 200)
 	equal(t, "tests", len(s.Tests), 200)
 	equal(t, "failures", len(s.Failures), 200)
