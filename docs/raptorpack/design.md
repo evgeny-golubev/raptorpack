@@ -96,7 +96,7 @@ the Lua that stays: `agents/`, rex-resume and the stubs.
 | `internal/hook/` | `raptorpack hook`: who called, the claim, each agent's output, Claude's waiter | 1 |
 | `internal/setup/` | Edits of text and JSON files, the install items and their record, setup, doctor, uninstall | 1 |
 | `assets/` | Embedded files: `rex/` for Rex, `hooks/` for Pi and OpenCode, later extras | 1– |
-| `plugins/rex-flow/` | The Claude Code plugin. `embed.go` gives `setup` its rex-chat and rex-hub skills | 5 |
+| `plugins/raptorpack/` | The Claude Code plugin. `embed.go` gives `setup` its raptorpack-chat and raptorpack-hub skills | 5 |
 | `internal/agent/` | Detection (stage 1), one adapter per agent (stage 2) | 1– |
 | `internal/transcript/` | Transcript state, helpers, one parser per agent | 2 |
 | `internal/ui/` | Themes, boxes, widths, rows | 2 |
@@ -1246,7 +1246,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 | `statusline-claude` | `statusLine` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `statusline-agy` | `statusLine` in `~/.gemini/antigravity-cli/settings.json` |
 | `pi-status` | `extensions/rex-status.ts` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent`, which tells Rex and the sidecar Pi's session and state |
-| `skills-codex` | `skills/rex-chat/SKILL.md` and `skills/rex-hub/SKILL.md` in `$CODEX_HOME` or `~/.codex` |
+| `skills-codex` | `skills/raptorpack-chat/SKILL.md` and `skills/raptorpack-hub/SKILL.md` in `$CODEX_HOME` or `~/.codex` |
 | `skills-agy` | The same two in `~/.gemini/config/skills` |
 | `skills-pi` | The same two in `skills` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent` |
 | `skills-opencode` | The same two in `opencode/skills` in `$XDG_CONFIG_HOME` or `~/.config` |
@@ -1254,7 +1254,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 | `plugin-changes` | No file: it turns Changes on, in `plugins` in `config.toml` |
 | `plugin-tasks`, `plugin-reminders` | No file: they turn Tasks or Reminders on, in the same way |
 | `plugin-pond` | Turns the pond on in the same way, and comments out the line of `init.lua` that loads rex-crab-pond |
-| `claude-plugin` | No file: `claude plugin` installs the rex-flow plugin from the repository's marketplace |
+| `claude-plugin` | No file: `claude plugin` installs the raptorpack plugin from the repository's marketplace |
 
 | State | Means |
 | --- | --- |
@@ -1276,8 +1276,10 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   sidecar gets its input too. When the user replaces ours, theirs stays.
 - `pi-status` is the file that 1.x users installed by hand. The same copy counts as
   `current`, and `uninstall` leaves it. The same goes for the skills.
-- The skills are those of the rex-flow plugin, which Claude Code gets from the plugin
-  itself. A skills item takes OpenCode 2 too, as a skill needs no plugin API. Cursor
+- The skills are those of the raptorpack plugin, which Claude Code gets from the plugin
+  itself. Up to 2.0.0-beta.3 they were rex-chat and rex-hub: a copy that
+  `installed.json` lists under the old folder is removed by `setup` and `uninstall`,
+  and a folder of that name that isn't listed is the user's and stays. A skills item takes OpenCode 2 too, as a skill needs no plugin API. Cursor
   also reads `~/.codex/skills`, so with both items it may see each skill twice.
 - 1.x told users to link a skill's folder into its checkout. Such a linked folder
   makes the skills item `unavailable`, and the message says to delete the link. A
@@ -1294,11 +1296,22 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   `known_marketplaces.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, so `doctor` runs
   no `claude plugin` command for it. Only the user scope counts. `setup` runs `claude plugin
   marketplace add evgeny-golubev/raptorpack`, or `marketplace update
-  rex-extensions` when it's known, then `claude plugin install` or `update
-  rex-flow@rex-extensions`. `installed.json` lists it under `Programs` only once
+  raptorpack` when it's known, then `claude plugin install` or `update
+  raptorpack@raptorpack`. `installed.json` lists it under `Programs` only once
   this version's plugin is there; a marketplace without it yet makes `setup` fail
-  and say so. `uninstall` runs `claude plugin uninstall rex-flow@rex-extensions`
-  only when it's listed, and never removes the marketplace.
+  and say so. `uninstall` runs `claude plugin uninstall raptorpack@raptorpack`
+  only when it's listed, and never removes a marketplace.
+- Up to 2.0.0-beta.3 the plugin was `rex-flow@rex-extensions`. While it is
+  installed, the item is `outdated`, "rex-flow is now raptorpack". `setup` first
+  runs `claude plugin uninstall rex-flow@rex-extensions`, then installs as above.
+  When rex-flow has options in `pluginConfigs` in Claude's `settings.json` and
+  raptorpack has none, it reads them before claude runs and afterwards writes them
+  under `raptorpack@raptorpack`, without rex-flow's key. The preview shows only the
+  keys, and a file that setup hasn't backed up yet is backed up first. A linked
+  `settings.json` stays as it is, and the preview says to move the options by hand.
+  `uninstall` removes rex-flow too when the item is listed, as 2.0.0-beta.3 listed
+  it. The old marketplace stays, as other plugins may come from it; the item's note
+  says how to remove it.
 - `plugin-changes`, `plugin-tasks` and `plugin-reminders` are settings and not files
   of ours, so they aren't in `installed.json`. Each is off until the user chooses it:
   `--yes` and `--dry-run` alone leave it out, and `--only` with its name takes it.

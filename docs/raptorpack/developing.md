@@ -184,7 +184,7 @@ there, and with them the list of what is installed.
 
 ## Trying the skills and the Dashboard
 
-Start a trial as above. The skills and the rex-flow plugin's scripts run `raptorpack`
+Start a trial as above. The skills and the raptorpack plugin's scripts run `raptorpack`
 from `PATH`, so every shell of the trial needs the build first, from the worktree's
 root:
 
@@ -193,15 +193,15 @@ export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
 export PATH="$PWD/bin:$PATH"
 ```
 
-**The rex-flow plugin in Claude Code.** In a Rex pane with these exports, load this
+**The raptorpack plugin in Claude Code.** In a Rex pane with these exports, load this
 branch's plugin for one session, without installing it:
 
 ```sh
 claude --plugin-dir plugins/raptorpack
 ```
 
-Its skills, `/rex-flow:council` and the external reviews then use the trial's
-daemon. When the published rex-flow is installed too, both plugins have the same name,
+Its skills, `/raptorpack:council` and the external reviews then use the trial's
+daemon. When the published plugin is installed too, both plugins have the same name,
 and which one Claude Code uses wasn't checked.
 
 - Never run `setup --only claude-plugin` in a trial. It runs the real `claude plugin`
@@ -212,7 +212,7 @@ and which one Claude Code uses wasn't checked.
   a Claude started with the same variable gets the hooks.
 
 **The skills in other agents.** To try a skill without installing it, tell the agent
-to read `plugins/rex-flow/skills/rex-chat/SKILL.md` or `rex-hub/SKILL.md` there and
+to read `plugins/raptorpack/skills/raptorpack-chat/SKILL.md` or `raptorpack-hub/SKILL.md` there and
 follow it. Start the agent from a shell with the exports, and Codex only as
 `codex --no-daemon`.
 

@@ -17,7 +17,7 @@ The tasks stay with Google or Apple, so your lists still work in their own apps.
 ## Turning them on
 
 The fastest way: ask Claude Code **"set up the sidecar Tasks tab"**. With the
-[rex-sidecar-task-list](../../plugins/raptorpack-task-list/README.md) plugin
+[raptorpack-task-list](../../plugins/raptorpack-task-list/README.md) plugin
 installed, Claude checks what's done and walks you through the rest, one step at
 a time.
 
@@ -253,7 +253,7 @@ raptorpack plugin call tasks report_done id=TASK_ID note="Import fixed; tests pa
 ```
 
 Use `reminders` instead of `tasks` for Apple Reminders. The
-[rex-sidecar-task-list](../../plugins/raptorpack-task-list/README.md) skill
+[raptorpack-task-list](../../plugins/raptorpack-task-list/README.md) skill
 teaches Claude Code to use them.
 
 | Action | What it does |
@@ -330,7 +330,7 @@ action fails, say so in one line and continue the work.
 
 | Agent | Global instruction file |
 | --- | --- |
-| Claude Code | `~/.claude/CLAUDE.md`. With the [rex-sidecar-task-list](../../plugins/raptorpack-task-list/README.md) plugin, the line "Track every piece of work in the sidecar task list with the rex-sidecar-task-list skill" is enough |
+| Claude Code | `~/.claude/CLAUDE.md`. With the [raptorpack-task-list](../../plugins/raptorpack-task-list/README.md) plugin, the line "Track every piece of work in the sidecar task list with the raptorpack-task-list skill" is enough |
 | Codex | `~/.codex/AGENTS.md` |
 | Antigravity CLI (`agy`) | `~/.gemini/AGENTS.md`. agy also reads `~/.gemini/GEMINI.md`, but Gemini CLI reads that file too. agy adds every rule file it finds, so use one of them |
 | Pi | `~/.pi/agent/AGENTS.md` |
