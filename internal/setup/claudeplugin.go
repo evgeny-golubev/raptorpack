@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -18,17 +19,22 @@ import (
 )
 
 const (
-	claudeMarketplace       = "rex-extensions"
+	claudeMarketplace       = "raptorpack"
 	claudeMarketplaceSource = "evgeny-golubev/raptorpack"
-	claudePluginID          = "rex-flow@" + claudeMarketplace
-	// The version in plugins/rex-flow/.claude-plugin/plugin.json.
+	claudePluginID          = "raptorpack@" + claudeMarketplace
+	// The version in plugins/raptorpack/.claude-plugin/plugin.json.
 	claudePluginVersion = "1.0.1"
 	claudeTimeout       = 5 * time.Minute // a marketplace is cloned from GitHub
+	// Up to 2.0.0-beta.3 the plugin was rex-flow, from another marketplace.
+	claudeOldMarketplace = "rex-extensions"
+	claudeOldPluginID    = "rex-flow@" + claudeOldMarketplace
+	claudeConfigs        = "pluginConfigs" // a plugin's options, by its ID, in settings.json
 )
 
-// claudePlugin is the rex-flow plugin, which `claude plugin` installs from the
+// claudePlugin is the raptorpack plugin, which `claude plugin` installs from the
 // repository's marketplace. installed.json lists it once setup installed or
-// updated it, and only then uninstall removes it.
+// updated it, and only then uninstall removes it. Setup replaces rex-flow, its
+// old name, and moves its options.
 type claudePlugin struct {
 	folder   string // Claude's, with plugins/ in it
 	removing bool
@@ -38,9 +44,10 @@ type claudePlugin struct {
 
 // claudeFiles is what Claude Code's own files say: the user-scope version of the
 // plugin, or "" when it isn't installed, and whether the marketplace is known.
+// The same for rex-flow and its marketplace.
 type claudeFiles struct {
-	version     string
-	marketplace bool
+	version, old                string
+	marketplace, oldMarketplace bool
 }
 
 func claudePluginItem(env Env) Item {
@@ -56,6 +63,9 @@ func claudePluginItem(env Env) Item {
 	}
 	c := &claudePlugin{folder: folder, missing: sync.OnceValue(func() string { return notInstalled(env, "claude") })}
 	c.read = sync.OnceValues(c.readFiles)
+	if files, err := c.read(); err == nil && files.oldMarketplace {
+		it.Note += " Once nothing from the old marketplace is installed, remove it: `claude plugin marketplace remove " + claudeOldMarketplace + "`."
+	}
 	it.claude = c
 	return it
 }
@@ -76,12 +86,18 @@ func (it Item) claudeState() (State, string) {
 	switch {
 	case err != nil:
 		return Unavailable, err.Error()
+	case c.removing && files.version != "":
+		return Outdated, "the raptorpack plugin " + files.version + " is installed"
+	case c.removing && files.old != "":
+		return Outdated, "rex-flow " + files.old + " is installed"
+	case c.removing:
+		return Absent, ""
+	case files.old != "":
+		return Outdated, "rex-flow is now raptorpack"
 	case files.version == "":
 		return Absent, ""
-	case c.removing:
-		return Outdated, "rex-flow " + files.version + " is installed"
 	case versionLess(files.version, claudePluginVersion):
-		return Outdated, fmt.Sprintf("rex-flow %s is installed, and this version of raptorpack installs %s", files.version, claudePluginVersion)
+		return Outdated, fmt.Sprintf("the raptorpack plugin %s is installed, and this version of raptorpack installs %s", files.version, claudePluginVersion)
 	}
 	return Current, ""
 }
@@ -91,19 +107,27 @@ func (it Item) claudeCommands() [][]string {
 	c := it.claude
 	state, _ := it.claudeState()
 	files, _ := c.read()
-	switch {
-	case c.removing && state == Outdated && c.missing() == "":
-		return [][]string{{"plugin", "uninstall", claudePluginID}}
-	case c.removing || state == Current || state == Unavailable:
+	if state == Unavailable || state == Absent && c.removing || c.missing() != "" {
 		return nil
 	}
+	var commands [][]string
+	if files.old != "" {
+		commands = append(commands, []string{"plugin", "uninstall", claudeOldPluginID})
+	}
+	switch {
+	case c.removing && files.version != "":
+		return append(commands, []string{"plugin", "uninstall", claudePluginID})
+	case c.removing || files.version != "" && !versionLess(files.version, claudePluginVersion):
+		return commands
+	}
 	// A marketplace that is there may be an old copy.
-	commands := [][]string{{"plugin", "marketplace", "update", claudeMarketplace}}
-	if !files.marketplace {
-		commands = [][]string{{"plugin", "marketplace", "add", claudeMarketplaceSource}}
+	if files.marketplace {
+		commands = append(commands, []string{"plugin", "marketplace", "update", claudeMarketplace})
+	} else {
+		commands = append(commands, []string{"plugin", "marketplace", "add", claudeMarketplaceSource})
 	}
 	verb := "install"
-	if state == Outdated {
+	if files.version != "" {
 		verb = "update"
 	}
 	return append(commands, []string{"plugin", verb, claudePluginID})
@@ -114,8 +138,9 @@ func (it Item) claudeShow() []string {
 	for _, args := range it.claudeCommands() {
 		lines = append(lines, "Run claude "+strings.Join(args, " "))
 	}
+	lines = append(lines, it.claudeMoveShow()...)
 	if reason := it.claude.missing(); len(lines) == 0 && reason != "" {
-		lines = append(lines, fmt.Sprintf("Since %s, rex-flow stays in Claude Code as it is.", reason))
+		lines = append(lines, fmt.Sprintf("Since %s, the raptorpack plugin stays in Claude Code as it is.", reason))
 	}
 	if len(lines) == 0 {
 		lines = append(lines, "Only raptorpack's own list changes: "+it.record.path)
@@ -124,6 +149,11 @@ func (it Item) claudeShow() []string {
 }
 
 func (it Item) claudeApply() error {
+	// Taken before claude runs, since its uninstall may drop rex-flow's options.
+	options, err := it.claudeOptionsToMove()
+	if err != nil {
+		return err
+	}
 	for _, args := range it.claudeCommands() {
 		if err := claudeRun(args); err != nil {
 			return err
@@ -141,14 +171,109 @@ func (it Item) claudeApply() error {
 	case err != nil:
 		return err
 	case files.version == "":
-		return errors.New("claude ran without an error, but rex-flow isn't installed")
+		return errors.New("claude ran without an error, but the raptorpack plugin isn't installed")
 	case versionLess(files.version, claudePluginVersion):
-		return fmt.Errorf("rex-flow %s is installed, since the marketplace %s doesn't have %s yet", files.version, claudeMarketplace, claudePluginVersion)
+		return fmt.Errorf("the raptorpack plugin %s is installed, since the marketplace %s doesn't have %s yet", files.version, claudeMarketplace, claudePluginVersion)
 	}
 	if !slices.Contains(r.Programs, it.ID) {
 		r.Programs = append(r.Programs, it.ID)
 	}
-	return r.save()
+	if err := r.save(); err != nil || options == nil {
+		return err
+	}
+	return it.claudeMoveOptions(options)
+}
+
+func (it Item) claudeSettings() (File, error) {
+	return ReadFile(it.home, filepath.Join(it.claude.folder, "settings.json"))
+}
+
+// claudeOptions returns the options of the plugin with that ID in Claude's
+// settings, or nil.
+func claudeOptions(f File, id string) (json.RawMessage, error) {
+	if len(bytes.Trim(f.Data, jsonSpace)) == 0 {
+		return nil, nil
+	}
+	root, err := jsonParse(f.Data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", f.Path, err)
+	}
+	path := []string{claudeConfigs, id}
+	if nodes := jsonWalk(root, path); len(nodes) == len(path)+1 {
+		return nodes[len(path)].text(f.Data), nil
+	}
+	return nil, nil
+}
+
+// claudeOptionsToMove returns rex-flow's options when setup replaces rex-flow
+// and raptorpack has none yet.
+func (it Item) claudeOptionsToMove() (json.RawMessage, error) {
+	if files, _ := it.claude.read(); it.claude.removing || files.old == "" {
+		return nil, nil
+	}
+	f, err := it.claudeSettings()
+	if err != nil {
+		return nil, err
+	}
+	if ours, err := claudeOptions(f, claudePluginID); err != nil || ours != nil {
+		return nil, err
+	}
+	return claudeOptions(f, claudeOldPluginID)
+}
+
+// claudeMoveShow shows the options' move, without their values.
+func (it Item) claudeMoveShow() []string {
+	options, err := it.claudeOptionsToMove()
+	if err != nil || options == nil {
+		return nil // Apply reports the error before it runs claude
+	}
+	f, err := it.claudeSettings()
+	if err != nil {
+		return nil
+	}
+	from, to := jsonName([]string{claudeConfigs, claudeOldPluginID}), jsonName([]string{claudeConfigs, claudePluginID})
+	if f.Link != "" {
+		return []string{fmt.Sprintf("Leave %s as it is, since it is a link to %s. Move %s to %s there yourself.", f.Path, f.Link, from, to)}
+	}
+	lines := []string{"Change " + f.Path, "- " + from, "+ " + to}
+	if it.claudeBackup(f) {
+		lines = append(lines, "The file as it is now is kept as "+f.Path+backupSuffix)
+	}
+	return lines
+}
+
+// claudeBackup tells whether a backup of Claude's settings is made: as for any
+// shared file, only when setup has none yet.
+func (it Item) claudeBackup(f File) bool {
+	if _, recorded := it.record.Files[f.Path]; recorded || !f.Exists {
+		return false
+	}
+	_, err := os.Lstat(f.Path + backupSuffix)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// claudeMoveOptions puts options under raptorpack's ID, and takes rex-flow's
+// out, unless the settings are a link or raptorpack has options by now.
+func (it Item) claudeMoveOptions(options json.RawMessage) error {
+	f, err := it.claudeSettings()
+	if err != nil || f.Link != "" {
+		return err
+	}
+	if ours, err := claudeOptions(f, claudePluginID); err != nil || ours != nil {
+		return err
+	}
+	out, _, err := jsonAdd(f.Data, jsonEntry{Path: []string{claudeConfigs, claudePluginID}, Value: options})
+	if err != nil {
+		return fmt.Errorf("%s: %w", f.Path, err)
+	}
+	old, err := claudeOptions(File{Path: f.Path, Data: out}, claudeOldPluginID)
+	if err == nil && old != nil {
+		out, err = jsonRemove(out, jsonEntry{Path: []string{claudeConfigs, claudeOldPluginID}, Value: old}, nil)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", f.Path, err)
+	}
+	return f.Write(out, it.claudeBackup(f))
 }
 
 func claudeRun(args []string) error {
@@ -172,7 +297,7 @@ func lastLine(text string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-// readFiles reads the files that `claude plugin` keeps, as plugins/rex-skill-eval
+// readFiles reads the files that `claude plugin` keeps, as plugins/raptorpack-skill-eval
 // does. That starts no claude, so doctor can tell the state too.
 func (c *claudePlugin) readFiles() (claudeFiles, error) {
 	if !filepath.IsAbs(c.folder) {
@@ -185,9 +310,11 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 	if err := readJSON(filepath.Join(c.folder, "plugins", "installed_plugins.json"), &installed); err != nil {
 		return files, err
 	}
-	for _, p := range installed.Plugins[claudePluginID] {
-		if p.Scope == "user" {
-			files.version = cmp.Or(p.Version, "unknown")
+	for id, version := range map[string]*string{claudePluginID: &files.version, claudeOldPluginID: &files.old} {
+		for _, p := range installed.Plugins[id] {
+			if p.Scope == "user" {
+				*version = cmp.Or(p.Version, "unknown")
+			}
 		}
 	}
 	var marketplaces map[string]json.RawMessage
@@ -195,6 +322,7 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 		return files, err
 	}
 	_, files.marketplace = marketplaces[claudeMarketplace]
+	_, files.oldMarketplace = marketplaces[claudeOldMarketplace]
 	return files, nil
 }
 
