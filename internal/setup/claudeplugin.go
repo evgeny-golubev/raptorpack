@@ -65,11 +65,14 @@ type claudeCarry struct {
 
 // claudeFiles is what Claude Code's own files say: the user-scope version of
 // each plugin by its ID, whether the marketplace is known, and the source that
-// setup adds the old marketplace again from, or "" when it isn't known.
+// setup adds the old marketplace again from, or "" when it isn't known. With
+// oldProblem the old marketplace is known, but its source can't be added again
+// as it was.
 type claudeFiles struct {
 	installed   map[string]string
 	marketplace bool
 	oldSource   string
+	oldProblem  string
 }
 
 func claudePluginItem(env Env) Item {
@@ -116,6 +119,8 @@ func (it Item) claudeState() (State, string) {
 		return Outdated, "rex-flow " + old + " is installed"
 	case c.removing:
 		return Absent, ""
+	case files.oldProblem != "":
+		return Unavailable, files.oldProblem
 	case files.oldSource != "" && old != "":
 		return Outdated, "rex-flow is now raptorpack"
 	case files.oldSource != "":
@@ -478,31 +483,67 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 			}
 		}
 	}
-	var marketplaces map[string]struct {
-		Source struct{ Source, Repo, Path string }
-	}
-	if err := readJSON(filepath.Join(c.folder, "plugins", "known_marketplaces.json"), &marketplaces); err != nil {
+	var marketplaces map[string]struct{ Source map[string]json.RawMessage }
+	path := filepath.Join(c.folder, "plugins", "known_marketplaces.json")
+	if err := readJSON(path, &marketplaces); err != nil {
 		return files, err
 	}
 	_, files.marketplace = marketplaces[claudeMarketplace]
 	if old, known := marketplaces[claudeOldMarketplace]; known {
-		files.oldSource = claudeOldSource(old.Source.Source, old.Source.Repo, old.Source.Path)
+		source, err := claudeOldSource(old.Source)
+		if err != nil {
+			files.oldProblem = fmt.Sprintf("setup can't add the marketplace %s again exactly as it was, since in %s %s. "+
+				"Add it again yourself, so that it is named %s: run `claude plugin marketplace remove %s`, which uninstalls "+
+				"its plugins and deletes their options, then `claude plugin marketplace add` with its source", claudeOldMarketplace, path, err, claudeMarketplace, claudeOldMarketplace)
+		}
+		files.oldSource = source
 	}
 	return files, nil
 }
 
-// claudeOldSource is where the old marketplace came from, as `marketplace add`
-// takes it. This repository under its old or plain name gives the branch that
-// has the raptorpack marketplace.
-func claudeOldSource(kind, repo, path string) string {
-	switch {
-	case kind == "directory" && path != "":
-		return path
-	case kind == "github" && repo != "" && !strings.EqualFold(repo, "evgeny-golubev/rex-extensions") &&
-		!strings.EqualFold(repo, "evgeny-golubev/raptorpack"):
-		return repo
+// claudeSourceFields are the fields of each kind of source that setup can give
+// `marketplace add` again: the first is the place, and a ref goes after a #.
+var claudeSourceFields = map[string][]string{
+	"github":    {"repo", "ref"},
+	"git":       {"url", "ref"},
+	"url":       {"url", "ref"},
+	"directory": {"path"},
+}
+
+// claudeOldSource returns the old marketplace's source as `marketplace add`
+// takes it, exactly as it was, since the plugins' code comes from there. Only
+// this repository, under its old or plain name and without a ref, gives the
+// branch that has the raptorpack marketplace: main has 1.x's.
+func claudeOldSource(raw map[string]json.RawMessage) (string, error) {
+	fields := map[string]string{}
+	for key, value := range raw {
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil {
+			return "", fmt.Errorf("its source's %q isn't a text", key)
+		}
+		fields[key] = text
 	}
-	return claudeMarketplaceSource
+	kind := fields["source"]
+	known, ok := claudeSourceFields[kind]
+	if !ok {
+		return "", fmt.Errorf("its source is of the kind %q", kind)
+	}
+	for key := range fields {
+		if key != "source" && !slices.Contains(known, key) {
+			return "", fmt.Errorf("its %s source has %q", kind, key)
+		}
+	}
+	place, ref := fields[known[0]], fields["ref"]
+	switch {
+	case place == "" || strings.Contains(place, "#"):
+		return "", fmt.Errorf("its %s source has the %s %q", kind, known[0], place)
+	case kind == "github" && ref == "" &&
+		(strings.EqualFold(place, "evgeny-golubev/rex-extensions") || strings.EqualFold(place, "evgeny-golubev/raptorpack")):
+		return claudeMarketplaceSource, nil
+	case ref != "":
+		return place + "#" + ref, nil
+	}
+	return place, nil
 }
 
 // readJSON leaves v empty when the file isn't there.
