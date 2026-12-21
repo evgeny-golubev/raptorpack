@@ -231,7 +231,7 @@ func lostNotice(err error) string {
 		return err.Error() + ". Open this pane again once they match."
 	}
 	if errors.Is(err, wire.ErrNotRunning) || errors.Is(err, wire.ErrGone) {
-		return "No raptorpack daemon, reconnecting…"
+		return "No RaptorPack daemon, reconnecting…"
 	}
 	return "Reconnecting to the daemon: " + err.Error()
 }

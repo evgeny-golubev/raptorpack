@@ -212,7 +212,7 @@ func (t *talk) call(method string, params any, look string) (json.RawMessage, er
 func readable(err error) error {
 	switch {
 	case err == context.DeadlineExceeded:
-		return errors.New("the raptorpack daemon doesn't answer")
+		return errors.New("the RaptorPack daemon doesn't answer")
 	case errors.Is(err, wire.ErrNotRunning):
 		return wire.ErrNotRunning // without the socket's path
 	case errors.Is(err, wire.ErrGone):
@@ -615,7 +615,7 @@ func showMembers(w io.Writer, found wire.TalkMembers) {
 	if found.You != "" {
 		printf(w, "You are %s.\n", talkName(found.You))
 	} else {
-		printf(w, "raptorpack can't tell which agent you are, so the others see you as an unknown agent.\n")
+		printf(w, "RaptorPack can't tell which agent you are, so the others see you as an unknown agent.\n")
 	}
 	tab := talkName(found.Tab)
 	if len(found.Members) == 0 {

@@ -20,7 +20,7 @@ func Endpoint(getenv func(string) string, home string) (string, error) {
 	if server := getenv("REX_SERVER"); server != "" {
 		path, ok := strings.CutPrefix(server, "unix://")
 		if !ok {
-			return "", errors.New("REX_SERVER isn't a unix:// address, the only kind raptorpack can use")
+			return "", errors.New("REX_SERVER isn't a unix:// address, the only kind RaptorPack can use")
 		}
 		var err error
 		if socket, err = url.PathUnescape(path); err != nil {

@@ -418,7 +418,7 @@ func TestHubWaitWithoutDaemon(t *testing.T) {
 	}}
 	listener = s.listen(t)
 	talkHere("", "hub", "run", "codex", "task", "--wait", "600").want(t, "a daemon that was stopped", 1,
-		"the raptorpack daemon isn't running. The run goes on all the same, so don't start it again. Wait on with `", "hub read codex-x1 --wait 600`")
+		"the RaptorPack daemon isn't running. The run goes on all the same, so don't start it again. Wait on with `", "hub read codex-x1 --wait 600`")
 	if *starts != 0 || waited() < talkBack || waited() > 2*talkBack {
 		t.Errorf("%d starts, waited %s", *starts, waited())
 	}

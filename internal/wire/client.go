@@ -26,7 +26,7 @@ const (
 )
 
 // ErrSandboxed is for agents, which run their commands in a sandbox.
-var ErrSandboxed = errors.New("the sandbox that this command runs in doesn't let raptorpack reach its daemon. Run the same command again outside the sandbox")
+var ErrSandboxed = errors.New("the sandbox that this command runs in doesn't let RaptorPack reach its daemon. Run the same command again outside the sandbox")
 
 type Event struct {
 	Name string
@@ -323,7 +323,7 @@ func Start(ctx context.Context, bin, socket string) error {
 	cmd.Dir = "/"
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start the raptorpack daemon: %w", err)
+		return fmt.Errorf("start the RaptorPack daemon: %w", err)
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -344,10 +344,10 @@ func Start(ctx context.Context, bin, socket string) error {
 				if err := tryToListen(filepath.Dir(socket)); errors.Is(err, fs.ErrPermission) {
 					return explainDenied(err)
 				}
-				return fmt.Errorf("the raptorpack daemon stopped at once: %w", exit)
+				return fmt.Errorf("the RaptorPack daemon stopped at once: %w", exit)
 			}
 		case <-ctx.Done():
-			return fmt.Errorf("the raptorpack daemon doesn't listen on %s: %w", socket, ctx.Err())
+			return fmt.Errorf("the RaptorPack daemon doesn't listen on %s: %w", socket, ctx.Err())
 		case <-time.After(startPoll):
 		}
 	}

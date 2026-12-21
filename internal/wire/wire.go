@@ -248,8 +248,8 @@ const (
 var (
 	ErrTooLong    = errors.New("message over the size limit")
 	ErrBadLine    = errors.New("broken message")
-	ErrNotRunning = errors.New("the raptorpack daemon isn't running")
-	ErrGone       = errors.New("lost the connection to the raptorpack daemon")
+	ErrNotRunning = errors.New("the RaptorPack daemon isn't running")
+	ErrGone       = errors.New("lost the connection to the RaptorPack daemon")
 )
 
 // Message is one line. Which fields are set says what it is: Hello, Welcome,
@@ -794,7 +794,7 @@ type VersionError struct {
 }
 
 func (e *VersionError) Error() string {
-	return fmt.Sprintf("this is raptorpack %s, but the daemon is %s", e.Client, e.Daemon)
+	return fmt.Sprintf("this is RaptorPack %s, but the daemon is %s", e.Client, e.Daemon)
 }
 
 // Encode returns m as a line with its newline, or ErrTooLong.

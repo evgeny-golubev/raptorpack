@@ -17,7 +17,7 @@ import (
 )
 
 // ErrNewer means that a newer raptorpack wrote the database.
-var ErrNewer = errors.New("a newer raptorpack wrote this database, so update this one")
+var ErrNewer = errors.New("a newer RaptorPack wrote this database, so update this one")
 
 //go:embed schema.sql
 var schema string

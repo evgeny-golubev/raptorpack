@@ -77,7 +77,7 @@ func printReport(w io.Writer, r setup.Report) {
 	if r.Rex.Connected {
 		rex = strings.TrimSpace(r.Rex.Version + " connected")
 	}
-	printf(w, "raptorpack  %s\nDaemon      %s\nRex         %s", r.Version, ui.Clean(daemon), ui.Clean(rex))
+	printf(w, "RaptorPack  %s\nDaemon      %s\nRex         %s", r.Version, ui.Clean(daemon), ui.Clean(rex))
 	if r.Rex.Revision != 0 {
 		printf(w, ", API revision %d", r.Rex.Revision)
 	}

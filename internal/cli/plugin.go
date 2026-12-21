@@ -63,7 +63,7 @@ func runPluginRun(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	}
 	run, ok := builtInPrograms[args[0]]
 	if !ok {
-		printf(stderr, "raptorpack plugin-run: this raptorpack has no program for the plugin %q\n", args[0])
+		printf(stderr, "raptorpack plugin-run: this RaptorPack has no program for the plugin %q\n", args[0])
 		return 1
 	}
 	if err := run(args[1:], stdin, stdout); err != nil {
@@ -323,7 +323,7 @@ func (s pluginStore) disable(name string, out io.Writer) error {
 
 func (s pluginStore) remove(name string, out io.Writer) error {
 	if p, err := s.find(name); err == nil && p.Folder == "" {
-		return fmt.Errorf("%s is a part of raptorpack. Turn it off with `raptorpack plugin disable %s`", name, name)
+		return fmt.Errorf("%s is a part of RaptorPack. Turn it off with `raptorpack plugin disable %s`", name, name)
 	}
 	// Also one that can't be loaded. Only a name from the folder may become a path.
 	names, err := s.installed()

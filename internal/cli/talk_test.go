@@ -491,7 +491,7 @@ func TestTalkWithoutDaemon(t *testing.T) {
 		return nil, nil, true
 	}}
 	listener = s.listen(t)
-	talkHere("", "wait", "t7").want(t, "a daemon that was stopped", 1, "raptorpack wait: the raptorpack daemon isn't running. What was asked stays open, so don't ask it again. Wait on with `", " wait t7`")
+	talkHere("", "wait", "t7").want(t, "a daemon that was stopped", 1, "raptorpack wait: the RaptorPack daemon isn't running. What was asked stays open, so don't ask it again. Wait on with `", " wait t7`")
 	if *starts != 0 {
 		t.Error("a wait started the daemon that went away")
 	}

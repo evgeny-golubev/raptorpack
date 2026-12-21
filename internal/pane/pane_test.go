@@ -175,7 +175,7 @@ func TestNotice(t *testing.T) {
 	p.Update(lostMsg{errors.New("odd \x1b[2J\x1b]0;title\x07\u009b5n error")})
 	has(t, p, "odd 5n error")
 	p.Update(lostMsg{&wire.VersionError{Client: "2", Daemon: "1"}})
-	has(t, p, "raptorpack 2, but the")
+	has(t, p, "RaptorPack 2, but the")
 	for _, height := range []int{1, 2, 3} {
 		p.Update(tea.WindowSizeMsg{Width: 1, Height: height})
 		if got := screen(t, p); len(got) != height {

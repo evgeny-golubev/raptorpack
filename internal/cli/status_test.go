@@ -33,7 +33,7 @@ func TestStatusWithoutDaemon(t *testing.T) {
 	}
 	for _, args := range [][]string{nil, {"--json"}} {
 		code, stdout, stderr := status(t, args...)
-		if code != 1 || stdout != "" || stderr != "raptorpack status: the raptorpack daemon isn't running\n" {
+		if code != 1 || stdout != "" || stderr != "raptorpack status: the RaptorPack daemon isn't running\n" {
 			t.Errorf("%v: %d, %q, %q", args, code, stdout, stderr)
 		}
 	}

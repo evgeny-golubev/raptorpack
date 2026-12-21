@@ -221,7 +221,7 @@ func TestPluginCallUnanswered(t *testing.T) {
 	})
 	t.Cleanup(func() { close(release) })
 	talkHere("", "plugin", "call", "tasks", "add", "title=A. Plan").want(t, "no answer", 1,
-		"the raptorpack daemon doesn't answer. The action may have been done all the same")
+		"the RaptorPack daemon doesn't answer. The action may have been done all the same")
 	s.want(t, "no answer", wire.MethodPluginCall)
 }
 

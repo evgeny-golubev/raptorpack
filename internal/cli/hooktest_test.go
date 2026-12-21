@@ -33,7 +33,7 @@ func TestHookTest(t *testing.T) {
 	usage := "Usage: raptorpack hook-test <pane> 'text'\n"
 	expect(2, usage)
 	expect(2, usage, "b", "--secret", "more")
-	expect(1, "raptorpack hook-test: the raptorpack daemon isn't running\n", "b", "secret")
+	expect(1, "raptorpack hook-test: the RaptorPack daemon isn't running\n", "b", "secret")
 
 	s := rextest.New(t)
 	_, pane := s.AddTab(s.AddSession("work"), "editor")
