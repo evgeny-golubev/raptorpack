@@ -264,12 +264,17 @@ publishes needs the maintainer's OK.
 5. One-time, done for the betas: the tap, into which goreleaser writes the cask,
    was created with
    `gh repo create evgeny-golubev/homebrew-tap --public --add-readme`.
-6. Push the branch and the tag, on the commit with the date:
+6. Push the branch and the tag, on the commit with the date, and the same commit to
+   the branch `v2`:
 
    ```sh
    git tag -a v2.0.0 -m v2.0.0
-   git push origin raptorpack v2.0.0
+   git push origin raptorpack v2.0.0 raptorpack:v2
    ```
+
+   2.0.0-beta.4 installs pinned the Claude Code marketplace to
+   `evgeny-golubev/raptorpack#v2`, so they follow `v2`: push it at each stable
+   release too, and never delete it.
 
 7. Publish: `goreleaser release --clean` on that tag, with a `GITHUB_TOKEN` that can
    also push to `evgeny-golubev/homebrew-tap`. It builds the binaries, makes the

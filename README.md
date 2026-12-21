@@ -67,6 +67,9 @@ agents' skills rex-hub and rex-chat have raptorpack names now.
 `raptorpack setup --only claude-plugin` the marketplace and its plugins, see
 [The Claude Code plugins](#coming-from-rex-extensions-1x).
 
+**From 2.0.0-beta.4?** Your Claude Code marketplace follows the branch `v2`,
+which stays current, so there is nothing to do.
+
 raptorpack isn't signed by Apple, so macOS would refuse to open it; the
 Homebrew cask removes the quarantine mark from the raptorpack binary when it
 installs it. If you download the binary yourself, from the
