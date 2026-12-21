@@ -62,6 +62,7 @@ func TestLive(t *testing.T) {
 	var version ServerVersion
 	l.call("server.version", nil, &version)
 	t.Logf("Rex %s", version.RexVersion)
+	t.Logf("GUESS /api/help: NoInput %v (true only where Rex Server has no input, as 1.0.1)", client.State().NoInput)
 	l.bootstrap()
 
 	label := "raptorpack live test " + rand.Text()
