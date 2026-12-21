@@ -169,13 +169,13 @@ func (p claudeParser) assistant(s *State, r *claudeRecord) {
 		s.Context = context
 	}
 	for _, item := range r.Message.Content.Items {
-		switch {
-		case item.Type == "text":
+		switch item.Type {
+		case "text":
 			if hasText(item.Text) {
 				s.reply(item.Text)
 				p.reviewPhase(s, item.Text)
 			}
-		case item.Type == "tool_use":
+		case "tool_use":
 			p.toolUse(s, item)
 		}
 	}

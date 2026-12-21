@@ -366,11 +366,11 @@ func (claudeParser) RecordAgent(a *Agent, line []byte, gate *Gate) error {
 			a.Context = context
 		}
 		for _, item := range r.Message.Content.Items {
-			switch {
-			case item.Type == "tool_use":
+			switch item.Type {
+			case "tool_use":
 				a.Calls[item.ID] = Tool{Name: item.Name, Input: item.Input.ToolInput}
 				a.usedTool(item.Name, item.Input.target())
-			case item.Type == "text":
+			case "text":
 				if hasText(item.Text) {
 					a.Answer = trimAnswer(item.Text)
 				}
