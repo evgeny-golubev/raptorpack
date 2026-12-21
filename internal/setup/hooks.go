@@ -89,7 +89,7 @@ func agentItem(env Env, it Item, variable, folder string, c change) Item {
 		}
 		dir = moved
 	}
-	c.path = filepath.Join(dir, c.path)
+	c.rel, c.path = c.path, filepath.Join(dir, c.path)
 	it.changes = []change{c}
 	return it
 }

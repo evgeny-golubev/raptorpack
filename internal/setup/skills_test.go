@@ -3,6 +3,7 @@ package setup
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -69,6 +70,9 @@ func TestSkillsInAMovedFolder(t *testing.T) {
 				folder = filepath.Join(moved, "opencode")
 			}
 			skillWant(t, folder)
+			t.Setenv(c.variable, "")
+			h.hookState(c.id, hookBinary, Outdated, "but this shell points to")
+			t.Setenv(c.variable, moved)
 			h.hookRemove(c.id)
 			h.wantSnapshot(before)
 			editWantNames(t, filepath.Join(moved, "x"))
@@ -246,4 +250,57 @@ func TestSkillsFrontMatter(t *testing.T) {
 			t.Errorf("%s: the description needs quotes: %s", s.name, description)
 		}
 	}
+}
+
+// skillsOld makes setup put the skills in the folders of 2.0.0-beta.3 until the
+// test ends or the returned function is called.
+func skillsOld(t *testing.T) (done func()) {
+	t.Helper()
+	now := skillFiles
+	done = func() { skillFiles = now }
+	t.Cleanup(done)
+	skillFiles = slices.Clone(now)
+	for i, old := range []string{"rex-chat", "rex-hub"} {
+		skillFiles[i].name = old
+	}
+	return done
+}
+
+// Setup up to 2.0.0-beta.3 put the skills in the folders rex-chat and rex-hub.
+// It removes those copies, but a user's own folder of the same name stays.
+func TestSkillsOldNames(t *testing.T) {
+	h := newItemHome(t)
+	hookStub(t, "codex", "1.0.0", "0")
+	skills := filepath.Join(h.Home, ".codex/skills")
+	editPut(t, filepath.Join(skills, "theirs/SKILL.md"), "theirs", 0o644)
+	before := h.snapshot()
+	only := []string{"skills-codex"}
+	oldChat, oldHub := filepath.Join(skills, "rex-chat/SKILL.md"), filepath.Join(skills, "rex-hub/SKILL.md")
+
+	done := skillsOld(t)
+	h.hookApply("skills-codex", hookBinary)
+	done()
+	h.hookState("skills-codex", hookBinary, Outdated, " is from another version")
+	doctorRex(t)
+	h.problems(h.doctor(), [2]string{"Codex skills: outdated, ", "Run `raptorpack setup --only skills-codex`."})
+	out, err := h.setup("", SetupOptions{Yes: true, Only: only})
+	runWant(t, out, err, "Create "+filepath.Join(skills, "raptorpack-chat/SKILL.md"), "Delete "+oldChat+"\n", "Delete "+oldHub+"\n", "Installed: Codex skills.")
+	skillWant(t, filepath.Join(h.Home, ".codex"))
+	editWantNames(t, filepath.Join(skills, "x"), "raptorpack-chat", "raptorpack-hub", "theirs")
+	h.hookRemove("skills-codex")
+	h.wantSnapshot(before)
+
+	// Uninstall removes them too.
+	done = skillsOld(t)
+	h.hookApply("skills-codex", hookBinary)
+	done()
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Delete "+oldChat+"\n", "Delete "+oldHub+"\n", "Removed: Codex skills.")
+	h.wantSnapshot(before)
+
+	mine := "---\nname: rex-hub\ndescription: Mine.\n---\n"
+	editPut(t, oldHub, mine, 0o644)
+	h.hookApply("skills-codex", hookBinary)
+	h.hookRemove("skills-codex")
+	editWant(t, oldHub, mine, 0o644)
 }

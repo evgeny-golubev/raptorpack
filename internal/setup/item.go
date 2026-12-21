@@ -59,6 +59,7 @@ type Item struct {
 // kinds.
 type change struct {
 	path  string
+	rel   string // the path in the agent's folder, see agentItem
 	whole []byte
 	ours  ours
 }
@@ -122,7 +123,7 @@ func (it Item) filesState() (State, string) {
 			return Edited, c.path + " " + reason
 		case Outdated:
 			outdated = c.path + " " + reason
-			if c.empty() && it.variable != "" && len(it.changes) > 0 {
+			if it.fromMovedFolder(c) {
 				outdated = fmt.Sprintf("it is installed in %s, but this shell points to %s", c.path, it.changes[0].path)
 			}
 		case Current:
@@ -270,6 +271,15 @@ func (it Item) targets() []change {
 		}
 	}
 	return slices.Concat(shared, it.changes, own)
+}
+
+// fromMovedFolder tells whether c, a recorded file that the item no longer
+// wants, is one of its files in the agent's folder of another shell, and not a
+// file that an older version used.
+func (it Item) fromMovedFolder(c change) bool {
+	return c.empty() && it.variable != "" && slices.ContainsFunc(it.changes, func(want change) bool {
+		return want.rel != "" && strings.HasSuffix(c.path, string(filepath.Separator)+want.rel)
+	})
 }
 
 func (it Item) recorded() bool {

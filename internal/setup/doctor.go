@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -193,7 +194,7 @@ func (it Item) unusableFix() string {
 }
 
 func (it Item) repair() string {
-	if it.variable != "" && len(it.targets()) > len(it.changes) {
+	if slices.ContainsFunc(it.targets(), it.fromMovedFolder) {
 		return fmt.Sprintf("Set $%s in this shell as it was during setup. Or, to move it, run `raptorpack setup --only %s`.", it.variable, it.ID)
 	}
 	fix := fmt.Sprintf("Run `raptorpack setup --only %s`.", it.ID)
