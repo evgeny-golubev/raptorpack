@@ -38,6 +38,8 @@ is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
   puts your files back.
 - **The sidecar** for every agent: Session with MEMBERS, CHAT, GATE, PLAN,
   AGENTS, OPEN and the last turn. `,` opens the settings.
+- **The sidecar** no longer shows Claude Code's advisor, which Claude Code
+  dropped.
 - **Sidecar plugins in any language:** a folder with a `plugin.toml` and a
   program that reads and writes JSON lines. Changes, Tasks, Reminders and the
   crab pond are built in, and off until you turn them on.

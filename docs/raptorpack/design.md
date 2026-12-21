@@ -495,8 +495,8 @@ every Rex session counts as shown, also of one that you don't look at.
 
 One pane on the right of each tab that has an agent. Only the Session tab by
 default. Session keeps the 1.x boxes:
-header, MEMBERS, CHAT, the main box, ADVISOR, GATE, PLAN, AGENTS, PROCESSES,
-OPEN, Receipt and LOG, as `rex-sidecar/README.md` describes them at `v1.10.0`.
+header, MEMBERS, CHAT, the main box, GATE, PLAN, AGENTS, PROCESSES, OPEN,
+Receipt and LOG, as `rex-sidecar/README.md` describes them at `v1.10.0`.
 OpenCode's sessions are read from version 2 only. Version 1 has the hooks but no
 Session.
 

@@ -238,7 +238,6 @@ the selected agent:
 | Header, MEMBERS | The tab and its agents with their names, such as `claude-1`. Click one to pin it, and `Esc` unpins it. Otherwise the selected agent follows the pane you focus |
 | CHAT | The newest lines of the tab's threads. Click one to read the whole post |
 | Main box | The model, context and limits, and what the agent does now |
-| ADVISOR | The agent's consults of its advisor, when there are any |
 | GATE, PLAN | Every permission check, and the agent's plan |
 | AGENTS, PROCESSES | Subagents and Hub runs on a timeline, and running shells |
 | OPEN | Questions waiting for you, from the agent or from another agent |
