@@ -398,6 +398,14 @@ func TestImportNoSettings(t *testing.T) {
 			h.wantSettings(true, "changes")
 		})
 	}
+	// A pull on main removed the folder.
+	t.Run("no folder", func(t *testing.T) {
+		h := newV1Home(t)
+		h.put(h.init, switchMarker+"require(\"extensions.rex-sidecar\")\n")
+		out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+		runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n")
+		h.wantSettings(true, "changes")
+	})
 }
 
 // A checkout of raptorpack in Rex's extensions folder can keep a rex-sidecar

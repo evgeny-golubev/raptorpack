@@ -182,9 +182,9 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	apple := provider == "apple"
 
 	// 1.x shows Changes without the file too. A checkout of raptorpack can keep
-	// the folder as well, with files git ignores, so init.lua must load it or
-	// have loaded it.
-	if _, err := os.Stat(settingsFile); errors.Is(err, fs.ErrNotExist) && isFolder(sidecar) && loadsV1Sidecar(p) {
+	// the folder, with files git ignores, and a pull on main removes it, so only
+	// init.lua tells: it must load rex-sidecar or have loaded it.
+	if _, err := os.Stat(settingsFile); errors.Is(err, fs.ErrNotExist) && loadsV1Sidecar(p) {
 		v1.found = true
 		settings = map[string]json.RawMessage{}
 	}
@@ -218,11 +218,6 @@ func LoadsV1Pond(p paths.Paths) bool {
 	data, _ := os.ReadFile(p.RexInit())
 	found := familyPond.scan(data)
 	return len(found.bare)+len(found.others) > 0
-}
-
-func isFolder(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 func (v1 *v1Data) skip(format string, args ...any) {

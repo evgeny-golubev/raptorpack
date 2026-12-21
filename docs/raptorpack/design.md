@@ -1439,11 +1439,11 @@ and copies nothing. The import comes before the items are installed.
   become `plugins` in their order: Changes unless it was hidden, Tasks and Reminders
   when they were shown, and with none of them an empty list. A tab without a plugin
   is named and left out.
-- 1.x shows Changes without its `settings.json` too, so without that file, when
-  the `rex-sidecar` folder is there, the tabs part still turns Changes on. That is
-  only when `init.lua` loads `rex-sidecar`, or has its line commented out by the
-  switch, since a checkout of raptorpack in Rex's extensions folder can keep
-  the folder, with the 1.x files that git ignores.
+- 1.x shows Changes without its `settings.json` too, so without that file the
+  tabs part still turns Changes on. That is only when `init.lua` loads
+  `rex-sidecar`, or has its line commented out by the switch, since a checkout of
+  raptorpack in Rex's extensions folder can keep the `rex-sidecar` folder, with the
+  1.x files that git ignores, and a pull on `main` removes the folder otherwise.
 - The tree setting and the folded folders per repository go to Changes' own
   `settings.json` in its data folder, under its lock. A repository with folds there
   keeps them, and the folds of a repository that is gone are dropped, as the plugin
