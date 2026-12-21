@@ -1,9 +1,9 @@
 # Writing a sidecar plugin
 
-A plugin is a tab in raptorpack's sidecar, beside Session, or a strip along the
+A plugin is a tab in RaptorPack's sidecar, beside Session, or a strip along the
 bottom of each tab, see [Strips](#strips). It is a folder with a `plugin.toml` and
 a program in any language. The program reads JSON lines from its
-standard input and writes JSON lines to its standard output. raptorpack draws the
+standard input and writes JSON lines to its standard output. RaptorPack draws the
 tab, so the program never has to know anything about terminals.
 
 A plugin is a program that runs as you. It can read and change all that you can,
@@ -46,7 +46,7 @@ raptorpack plugin enable hello
 A few seconds later each open sidecar has a tab Hello. In a tab with an agent but
 without a sidecar, `raptorpack sidecar toggle` opens one.
 
-You can also try it without raptorpack:
+You can also try it without RaptorPack:
 
 ```sh
 echo '{"type":"context","agent":"claude","turn_files":[]}' | python3 hello.py
@@ -77,8 +77,8 @@ The first word of `command` is one of these:
 The plugin starts in its own folder, so `["python3", "hello.py"]` finds its file. No
 shell is used.
 
-The `PATH`, like all other variables, is that of raptorpack's daemon, which Rex
-starts. It isn't the one of your shell. raptorpack adds `/opt/homebrew/bin`,
+The `PATH`, like all other variables, is that of RaptorPack's daemon, which Rex
+starts. It isn't the one of your shell. RaptorPack adds `/opt/homebrew/bin`,
 `/usr/local/bin`, `~/.local/bin` and `~/.cargo/bin`. `plugin install` also looks on
 your shell's `PATH`. So it can accept a program, for example one from nvm, that the
 daemon doesn't find later. The tab says so then.
@@ -155,7 +155,7 @@ file and a rename. A strip has its own life, see [Strips](#strips).
 
 **The start.** The first messages are always `init`, `context`, `resize` and
 `visible`. A plugin with `"tab"` in `needs` that is shown also gets `tab` before
-`visible`, once raptorpack has one. Then come keys, clicks and the other messages
+`visible`, once RaptorPack has one. Then come keys, clicks and the other messages
 as they happen. Until the first `render` the tab says `Starting Hello…`.
 
 **While the tab is hidden** the process goes on. It can still send a badge or new
@@ -163,12 +163,12 @@ rows, but should do less. While the sidecar itself is behind another tab of Rex,
 new `context` comes.
 
 **The end.** The plugin gets `shutdown`, and then its input ends. A program that
-reads until the end of its input needs nothing else. After 2 seconds raptorpack
+reads until the end of its input needs nothing else. After 2 seconds RaptorPack
 sends `TERM` to the plugin's process group, and 1 second later `KILL`. The same group
 is ended when the program ends and leaves others behind. A program that the plugin
 started in a session of its own isn't reached.
 
-**A crash** is every end that raptorpack didn't ask for, also one with exit code 0.
+**A crash** is every end that RaptorPack didn't ask for, also one with exit code 0.
 
 - The tab shows the last line that the program wrote to standard error, else the exit
   code. So write the reason last. The error stays until the next `render`.
@@ -191,7 +191,7 @@ started in a session of its own isn't reached.
 | A `notify` shows at most 4 rows | The rest is cut |
 
 **The log** is `~/.local/state/raptorpack/raptorpack.log`. Standard error, `log`
-messages and lines that raptorpack couldn't read go there, up to 500 bytes of each
+messages and lines that RaptorPack couldn't read go there, up to 500 bytes of each
 and up to 100 a minute.
 
 ## Messages
@@ -199,7 +199,7 @@ and up to 100 a minute.
 Each message is one line of JSON in UTF-8 with a `type`. Send a line end after each,
 and flush your output, as many languages keep it back when it goes to a program.
 Ignore types and fields that you don't know, since later versions may add some.
-raptorpack does the same with yours. A line that isn't JSON, or has a wrong value in
+RaptorPack does the same with yours. A line that isn't JSON, or has a wrong value in
 a field, is only logged.
 
 ### To the plugin
@@ -241,7 +241,7 @@ in `resize`. `data_dir` exists already.
 | `cwd` | The folder that the agent works in |
 | `repo` | The top folder of its git repository. Empty outside git |
 | `turn_files` | The files that the agent changed in its last turn, or so far in the running one. Always a list |
-| `turn_unknown` | `true` while raptorpack has not found or not read the agent's session, so `turn_files` is empty. Else it isn't there |
+| `turn_unknown` | `true` while RaptorPack has not found or not read the agent's session, so `turn_files` is empty. Else it isn't there |
 | `last_prompt_at` | When the user last sent a prompt, in seconds since 1970, or 0 |
 | `session_id`, `window_id` | Rex's IDs of the session and the tab |
 
@@ -266,7 +266,7 @@ compare them.
 {"type":"resize","cols":52,"rows":39}
 ```
 
-`cols` is how wide a row can be, and raptorpack cuts a longer one. `rows` is how many
+`cols` is how wide a row can be, and RaptorPack cuts a longer one. `rows` is how many
 of your rows fit at once, with the pinned ones and without the footer. So the first
 `footer` brings a `resize` with one row less. An open input and a notice also change
 `rows` for a moment.
@@ -355,16 +355,16 @@ cancelled it. An empty answer has an empty `text`.
 | Type | What it does |
 | --- | --- |
 | `render` | Sets all that the tab shows |
-| `unused` | Gives a key back to raptorpack |
+| `unused` | Gives a key back to RaptorPack |
 | `badge` | Sets a short text beside the tab's title |
 | `open` | Shows a file or a diff in a float |
 | `ask_input` | Asks the user for a line of text |
 | `notify` | Shows a text at the bottom of the sidecar for 5 seconds |
-| `log` | Writes a line to raptorpack's log |
+| `log` | Writes a line to RaptorPack's log |
 | `result` | Answers a `call` |
 | `focus` | Focuses a pane of the plugin's tab |
 
-**`render`** always has the whole tab, also the rows that don't fit. raptorpack
+**`render`** always has the whole tab, also the rows that don't fit. RaptorPack
 scrolls.
 
 ```json
@@ -376,7 +376,7 @@ scrolls.
 | `rows` | A list of rows. A row is a list of parts, and an empty list is an empty row |
 | `footer` | One row that stays at the bottom |
 | `pinned` | How many of the first rows stay on top while the others scroll. With too little room they scroll too |
-| `selected` | The first and the last selected row, counted from 0, with the pinned ones. raptorpack scrolls them into view, but doesn't mark them: give them a style yourself |
+| `selected` | The first and the last selected row, counted from 0, with the pinned ones. RaptorPack scrolls them into view, but doesn't mark them: give them a style yourself |
 
 Only `rows` is needed. A part has a `text`, and can have a `style`, an `id`, and
 colours `fg` and `bg`. Control characters and escape codes are removed from texts,
@@ -400,7 +400,7 @@ opens.
 | `bold`, `dim`, `reverse` | Can be combined with a colour |
 
 The last colour wins, and unknown names do nothing. When another agent is shown,
-raptorpack draws `accent` in its colour without a new `render`.
+RaptorPack draws `accent` in its colour without a new `render`.
 
 **Colours.** `fg` is the colour of the text and `bg` that of the background, each as
 `#rrggbb`. They win over the colour of `style`, whose `bold`, `dim` and `reverse`
@@ -421,7 +421,7 @@ and the settings key don't work in your tab.
 {"type":"unused","key":"pgdown"}
 ```
 
-raptorpack then does what the key does on Session:
+RaptorPack then does what the key does on Session:
 
 | Key | What it does |
 | --- | --- |
@@ -513,11 +513,11 @@ When the user closes it, the sidecar gets the focus back.
 `file` or `diff` has to be in `repo`, in `cwd` or in your `data_dir`, and a `patch` in
 `data_dir`. Links are followed first, so a `file` or `patch` that leads outside is
 refused. The `diff` of a link only shows where it leads, so only the folder of the link
-counts. A deleted file can have a diff. When raptorpack refuses to open something, it says why at
+counts. A deleted file can have a diff. When RaptorPack refuses to open something, it says why at
 the bottom of the sidecar.
 
 **Patch files.** Each patch needs a file of its own, with a full path in `data_dir`.
-raptorpack deletes it when the float closes or can't open, so a file that you use
+RaptorPack deletes it when the float closes or can't open, so a file that you use
 again could be deleted too early. The float's title is the file's name without
 `.patch`. To have a nice one, give each patch its own folder:
 
@@ -532,7 +532,7 @@ def open_patch(data_dir, name, patch):
     send(type="open", kind="patch", path=path)
 ```
 
-raptorpack deletes only the file. Your plugin has to remove the empty folders, for
+RaptorPack deletes only the file. Your plugin has to remove the empty folders, for
 example before the next patch. Leave folders that are less than a minute old, since
 the process of another sidecar may be about to use one.
 
@@ -558,7 +558,7 @@ needs = ["tab"]
   `raptorpack strip auto-show on|off`, or `[pond] auto_show` in `config.toml`.
   `raptorpack strip toggle <name>` opens or closes one by hand, also in a tab without
   an agent. The Agent Dashboard's tab gets
-  none, and nor does a tab that has a pane with the same label that raptorpack didn't
+  none, and nor does a tab that has a pane with the same label that RaptorPack didn't
   open.
 - **One process per open strip.** It starts when the strip opens and ends when it
   closes, and `raptorpack pane plugin <name>` in the strip draws it. `visible` is

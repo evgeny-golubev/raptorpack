@@ -97,7 +97,7 @@ When there are no external agents, or every agent dropped out before it answered
 
 1. Stop every run you started.
 2. Research the question yourself and answer from that.
-3. Say plainly that the external agents didn't take part, and why: `use_hub` is `off`, raptorpack isn't installed, the agents didn't start (each one's reason), or they dropped out.
+3. Say plainly that the external agents didn't take part, and why: `use_hub` is `off`, RaptorPack isn't installed, the agents didn't start (each one's reason), or they dropped out.
 4. When there is a thread, post your answer there with `say`, as in step 5.
 
 ## Cases
@@ -107,4 +107,4 @@ How the steps go in each case:
 - **All agree:** both agents start. Round 1 ends with exit 0, and you post your answer. In round 2 everyone ends with `STATUS: AGREE`. The conclusion goes to the thread with `say`, and both runs are stopped.
 - **One blocked:** round 1 ends with exit 3, as `codex-2` waits for the user. The user is told to open it, and the `wait` for the others goes on. Then `codex-2` is tried once more. When it still waits, round 2 asks only the others, and the conclusion names it. Both runs are stopped.
 - **One closed:** an agent's run ends, so its request fails and the wait ends with exit 3. It isn't asked again, its earlier answers still count, and the conclusion names it. The other agent goes on. At the end both runs get `hub stop`.
-- **None started:** `use_hub` is `off`, raptorpack isn't found, or every `hub run` fails. There is no thread: Claude answers alone and says why. When only some started, the council runs with those, the others are named at the start, and only the started runs are stopped.
+- **None started:** `use_hub` is `off`, RaptorPack isn't found, or every `hub run` fails. There is no thread: Claude answers alone and says why. When only some started, the council runs with those, the others are named at the start, and only the started runs are stopped.

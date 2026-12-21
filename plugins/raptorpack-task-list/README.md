@@ -1,4 +1,4 @@
-# raptorpack task list
+# RaptorPack task list
 
 **Your to-do list, kept up to date by the agent doing the work.** Start
 something with Claude and it lands on your list. Finish it, and Claude
@@ -23,13 +23,13 @@ Restart Claude Code or run `/reload-plugins`, then ask Claude
 "set up the sidecar Tasks tab".
 
 Version 1.0.0. It has two Claude Code skills, one for setup and one for
-keeping the list. It works with raptorpack's
+keeping the list. It works with RaptorPack's
 [Tasks and Reminders plugins](../../docs/raptorpack/tasks.md), which show as
 tabs in the sidecar.
 
-Requires macOS, Rex, Claude Code and raptorpack. This plugin is packaged for
+Requires macOS, Rex, Claude Code and RaptorPack. This plugin is packaged for
 Claude Code; other agents can call the same `raptorpack plugin call` actions.
-Installing the plugin does not install raptorpack or turn on its plugins.
+Installing the plugin does not install RaptorPack or turn on its plugins.
 
 **On this page:** [Setup](#setup) · [Keeping the list](#keeping-the-list) ·
 [Install](#install) · [Update](#update) · [Troubleshooting](#troubleshooting) ·
@@ -40,7 +40,7 @@ Installing the plugin does not install raptorpack or turn on its plugins.
 Ask Claude "set up the sidecar Tasks tab". The `raptorpack-tasks-setup`
 skill first checks what's already done:
 
-- raptorpack, and which of its Tasks and Reminders plugins is on;
+- RaptorPack, and which of its Tasks and Reminders plugins is on;
 - for Google Tasks, the stored client and the sign-in.
 
 Then it walks you through the rest, one step at a time, and waits for you
@@ -81,7 +81,7 @@ Where a new task goes:
 
 The skill uses three actions of each plugin, `list`, `add` and `report_done`,
 through `raptorpack plugin call`. A plugin that is off refuses them, so at
-least one must be on. With `v1_actions` in raptorpack's Rex plugin, the
+least one must be on. With `v1_actions` in RaptorPack's Rex plugin, the
 rex-sidecar 1.x actions `tasks_list`, `tasks_add` and `tasks_report_done`
 still work too; see [the task tabs guide](../../docs/raptorpack/tasks.md).
 
@@ -131,13 +131,13 @@ claude plugin update raptorpack-task-list@raptorpack
 
 Restart Claude Code or run `/reload-plugins`. For a manual linked install,
 pull the clone instead; the links continue to point to its skill folders.
-Update raptorpack separately.
+Update RaptorPack separately.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| `raptorpack` is not found | Install raptorpack and run `raptorpack setup`. The plugin teaches Claude the actions; raptorpack runs them. |
+| `raptorpack` is not found | Install RaptorPack and run `raptorpack setup`. The plugin teaches Claude the actions; RaptorPack runs them. |
 | "is off, so its actions can't be called" | Turn the plugin on with `raptorpack setup --only plugin-tasks` or `--only plugin-reminders`. |
 | Google sign-in fails or expires | Press `L` in the Tasks tab, or run `raptorpack plugin-run tasks login`. More in [the task tabs guide](../../docs/raptorpack/tasks.md). |
 | Reminders access is denied | Allow access in System Settings, Privacy and Security, Reminders, then press `L` in the Reminders tab. |

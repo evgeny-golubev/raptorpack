@@ -1,12 +1,12 @@
 ---
 name: raptorpack-tasks-setup
-description: Sets up the task tabs of the Rex sidecar pane, raptorpack's Tasks and Reminders plugins, step by step, with Google Tasks or Apple Reminders. Use it when the user asks to set up, connect or fix the sidecar Tasks, Google Tasks or Reminders tab, Google Tasks or Apple Reminders for the sidecar, or when the tab or a task action says "is off", "not set up", "sign-in needed", "access to Reminders needed", "access denied" or "sign-in failed".
+description: Sets up the task tabs of the Rex sidecar pane, RaptorPack's Tasks and Reminders plugins, step by step, with Google Tasks or Apple Reminders. Use it when the user asks to set up, connect or fix the sidecar Tasks, Google Tasks or Reminders tab, Google Tasks or Apple Reminders for the sidecar, or when the tab or a task action says "is off", "not set up", "sign-in needed", "access to Reminders needed", "access denied" or "sign-in failed".
 ---
 
 # Rex sidecar tasks setup
 
 The Rex sidecar pane has two task tabs: **Tasks** (Google Tasks) and **Reminders**
-(Apple Reminders). Each is a raptorpack plugin, off until the user turns it on.
+(Apple Reminders). Each is a RaptorPack plugin, off until the user turns it on.
 Guide the user through setting up the one they want. Check
 what is already done yourself, then give the user one step at a time. After
 each step the user takes in the browser or in the tab, stop and wait for them
@@ -14,7 +14,7 @@ to say it is done. Keep each message short: what to open, what to type or
 click, and what they should see.
 
 - When `raptorpack` isn't found, use its full path.
-- In Codex and agy, the sandbox doesn't let raptorpack reach its daemon. The
+- In Codex and agy, the sandbox doesn't let RaptorPack reach its daemon. The
   command then says to run it again outside the sandbox: do that.
 
 Never print or ask for secrets:
@@ -53,7 +53,7 @@ Read the results:
 
 | Result | Meaning | Go to |
 | --- | --- | --- |
-| raptorpack missing | raptorpack is not installed | 2 |
+| RaptorPack missing | RaptorPack is not installed | 2 |
 | both plugins off | No task tab chosen yet | 3 |
 | exit code 0 | Set up and working | 7 |
 | "is not set up", or google client missing | Google Tasks is not set up | 5 |
@@ -65,9 +65,9 @@ Tell the user in one or two lines what is already done and what is left.
 When everything works, say that the tab is already set up, name it, and
 stop. Do not change anything.
 
-## 2. Install raptorpack
+## 2. Install RaptorPack
 
-Tell the user to install raptorpack with
+Tell the user to install RaptorPack with
 `brew install evgeny-golubev/tap/raptorpack` and run `raptorpack setup` in a
 terminal. Check again with `raptorpack plugin list`, which then lists `tasks`
 and `reminders`.
@@ -89,7 +89,7 @@ raptorpack setup --yes --only plugin-reminders   # or plugin-tasks for Google Ta
 ```
 
 It prints `Installed: Reminders plugin.` or `Installed: Tasks plugin.`, and
-the next steps. Its tab shows in the sidecar's tab bar once raptorpack has read
+the next steps. Its tab shows in the sidecar's tab bar once RaptorPack has read
 the change. For Reminders, go to 4; for Google Tasks, go to 5, or to 6 when
 the client is already stored.
 

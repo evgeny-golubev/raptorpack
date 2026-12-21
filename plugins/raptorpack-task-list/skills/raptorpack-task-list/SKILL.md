@@ -7,7 +7,7 @@ description: Keeps the user's task list (shown in the Rex sidecar's Tasks or Rem
 
 The user reviews their tasks in the Rex sidecar, in the **Tasks** tab (Google
 Tasks), the **Reminders** tab (Apple Reminders), or both. Each tab is a
-raptorpack plugin with three actions. Run them with Bash:
+RaptorPack plugin with three actions. Run them with Bash:
 
 ```sh
 raptorpack plugin call tasks list                    # open tasks as JSON, with each list's ID
@@ -19,7 +19,7 @@ Use `reminders` instead of `tasks` for Apple Reminders. Each task in `list`
 has its `rating`. To see which plugins are on, run `raptorpack plugin list`.
 
 - When `raptorpack` isn't found, use its full path.
-- In Codex and agy, the sandbox doesn't let raptorpack reach its daemon. The
+- In Codex and agy, the sandbox doesn't let RaptorPack reach its daemon. The
   command then says to run it again outside the sandbox: do that.
 
 ## When work starts

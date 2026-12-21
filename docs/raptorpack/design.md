@@ -1,4 +1,4 @@
-# raptorpack 2.0.0 design
+# RaptorPack 2.0.0 design
 
 One Go application that replaces rex-sidecar and rex-flow. Agreed on
 2026-12-15. The stage plans in `docs/plans/*-raptorpack-N-*.md` follow this
@@ -55,7 +55,7 @@ has its own rules, see Delivery, and `statusline` always exits 0.
 The Rex plugin is one Lua file that starts the daemon and registers palette
 actions and keys. An action may ask with `rex.ui.pick` and `rex.ui.input`, which
 only work there, and then runs the binary, which does the work and opens any
-float. Only "raptorpack: Doctor" opens its float itself, with `doctor --wait` in
+float. Only "RaptorPack: Doctor" opens its float itself, with `doctor --wait` in
 it, so that it works without the daemon. Rex ends actions after 30 seconds and
 gives them a short `PATH`, so the marked block in `init.lua` passes the binary's
 full path: `require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack" }`.
@@ -142,7 +142,7 @@ the standard `flag` package.
 | A plugin's own data | `~/.local/state/raptorpack/plugins/<name>/` |
 | Google Tasks' client and sign-in | The macOS Keychain, service `google-tasks-client`, as in 1.x. Outside `RAPTORPACK_HOME` |
 
-`RAPTORPACK_HOME=<dir>` moves raptorpack's own config and state to
+`RAPTORPACK_HOME=<dir>` moves RaptorPack's own config and state to
 `<dir>/config` and `<dir>/state`, for tests and for trying a build beside the
 installed one. It must be a full path, and a short one, since a Unix socket path
 is limited to 104 bytes. `~/.config/rex` always follows `$HOME`, and the agents'
@@ -230,7 +230,7 @@ with Rex Server 1.0.2-preview.2:
 - After a restart of Rex Server, floats come back as plain shells, as splits do, and
   the daemon closes ours (checked on 2026-12-17).
 - Rex Server 1.0.1 (checked on 2026-12-21) speaks API revision 31 and has every
-  method raptorpack calls but the terminal's `input`: `block.method` with
+  method RaptorPack calls but the terminal's `input`: `block.method` with
   `input` fails with `method_not_found`, and `rex api list --json` doesn't name
   it. 1.0.2-preview.2 (revision 37) has it. So on 1.0.1 nothing can be typed
   into a pane: no Hub message (and so no partner or council round), and no
@@ -448,7 +448,7 @@ look at first, as it does when the connection was lost during a change.
   pane that is open already.
 - The sandboxes of Codex and agy don't let a command reach the daemon's socket.
   A command there fails with "Run the same command again outside the sandbox", and
-  `doctor` says the same, so the agent asks the user before each raptorpack command.
+  `doctor` says the same, so the agent asks the user before each `raptorpack` command.
   Both agents can allow a command for good, which wasn't tried. `setup` writes no
   such rule.
 - A lock on `daemon.lock` keeps it to one; a second `daemon` exits 0.
@@ -605,7 +605,7 @@ Masking goes by names and shapes, so it misses a secret that has neither:
 
 A plugin is a folder with `plugin.toml` and a program that speaks JSON lines. The
 manifest, all messages, the limits and an example are in [plugins.md](plugins.md).
-This section is about raptorpack's side.
+This section is about RaptorPack's side.
 
 - The app draws the rows, so themes, scrolling and clicks work the same in every tab.
 - There is no sandbox. A plugin is a program that the user trusts, and
@@ -828,7 +828,7 @@ A conversation is a thread, and a question inside it is tracked.
   thread is for its last ask, or the caller's own last one there, and for all its
   open requests, but never for those to the caller.
 - Nobody is woken by an answer, also not by the user's. The asker waits or reads.
-  When a request expires or fails, or its agent closes, raptorpack adds a note to
+  When a request expires or fails, or its agent closes, RaptorPack adds a note to
   the thread that says so.
 
 **Who speaks.** The daemon looks at the process at the other end of the socket,
@@ -1219,8 +1219,8 @@ close. One in a tab stays. When it fails, the Dashboard stays and says why.
   It doesn't replace a float of the sidecar, nor they it. The record of one that is
   gone is dropped at the next open. After a restart of Rex Server the daemon closes
   ours when it came back as an idle shell, as it does sidecars.
-- The palette has "raptorpack: Agent Dashboard", which follows `dashboard.open`, and
-  "raptorpack: Agent Dashboard in a Tab". Both pass the action's pane, else the first
+- The palette has "RaptorPack: Agent Dashboard", which follows `dashboard.open`, and
+  "RaptorPack: Agent Dashboard in a Tab". Both pass the action's pane, else the first
   split of the active tab, as `--for`, so from another tab they open it there.
 - With `v1_actions = true` the Rex plugin also defines `rex_sidecar_dashboard`, with
   the key `cmd+ctrl+alt+shift+d`. Its `workspace` is a tab ID of the action's
@@ -1270,7 +1270,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 | `plugin-changes` | No file: it turns Changes on, in `plugins` in `config.toml` |
 | `plugin-tasks`, `plugin-reminders` | No file: they turn Tasks or Reminders on, in the same way |
 | `plugin-pond` | Turns the pond on in the same way, and comments out the line of `init.lua` that loads rex-crab-pond |
-| `claude-plugin` | No file: `claude plugin` installs the raptorpack plugin from the repository's marketplace |
+| `claude-plugin` | No file: `claude plugin` installs the RaptorPack plugin from the repository's marketplace |
 
 | State | Means |
 | --- | --- |
@@ -1292,7 +1292,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   sidecar gets its input too. When the user replaces ours, theirs stays.
 - `pi-status` is the file that 1.x users installed by hand. The same copy counts as
   `current`, and `uninstall` leaves it. The same goes for the skills.
-- The skills are those of the raptorpack plugin, which Claude Code gets from the plugin
+- The skills are those of the RaptorPack plugin, which Claude Code gets from the plugin
   itself. Up to 2.0.0-beta.3 they were rex-chat and rex-hub: a copy that
   `installed.json` lists under the old folder is removed by `setup` and `uninstall`,
   and a folder of that name that isn't listed is the user's and stays. A skills item takes OpenCode 2 too, as a skill needs no plugin API. Cursor
@@ -1351,7 +1351,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   writes what it lists. The preview lists all of it, with the keys but not the
   options. A linked `settings.json`, or one that
   can't be read, stays as it is, and the preview says to set the options again in
-  `/config`. Only the raptorpack plugin is listed for `uninstall`, which removes
+  `/config`. Only the RaptorPack plugin is listed for `uninstall`, which removes
   rex-flow too when the item is listed, as 2.0.0-beta.3 listed it.
 - `plugin-changes`, `plugin-tasks` and `plugin-reminders` are settings and not files
   of ours, so they aren't in `installed.json`. Each is off until the user chooses it:
@@ -1392,7 +1392,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   and written through a temporary file and a rename. A link's target keeps the old
   content, so it needs no backup. `uninstall` deletes the backup when the file is
   the same again. A file that is gone is written again with its backup's permissions.
-- A part of raptorpack that `installed.json` doesn't list counts as edited, so
+- A part of RaptorPack that `installed.json` doesn't list counts as edited, so
   `setup` asks before it takes it over, and `--yes` leaves it alone. It belongs to
   an install with another `RAPTORPACK_HOME`, which has to be uninstalled first, or
   the list was lost. A hook of ours is known by its command without the folder, a
@@ -1436,7 +1436,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 
 ## Moving from 1.x
 
-**The import.** `setup --import` copies what 1.x has and raptorpack hasn't, and only
+**The import.** `setup --import` copies what 1.x has and RaptorPack hasn't, and only
 reads 1.x's files: `settings.json`, `tasks_state.json` and `reminders_state.json` in
 `~/.config/rex/extensions/rex-sidecar`, the chats in `~/.config/rex/state/rex-flow`,
 and `settings.json` in `~/.config/rex/extensions/rex-crab-pond`. A plain `setup`
@@ -1447,10 +1447,10 @@ copy, a plain `setup` says nothing either, since what is left out stays so as lo
 1.x's files don't change, and `setup --import` names it. `--dry-run` lists the parts
 and copies nothing. The import comes before the items are installed.
 
-- Each part is copied in one step, and looks again at what raptorpack has, so a
+- Each part is copied in one step, and looks again at what RaptorPack has, so a
   part copied before changes nothing. After a failure the message names what was
   copied and what wasn't, and `setup --import` copies the rest.
-- A value already set in raptorpack wins. Auto-show off and the shown tabs go to
+- A value already set in RaptorPack wins. Auto-show off and the shown tabs go to
   `config.toml`, only when it doesn't have `sidecar.auto_show` or `plugins`. The tabs
   become `plugins` in their order: Changes unless it was hidden, Tasks and Reminders
   when they were shown, and with none of them an empty list. A tab without a plugin
@@ -1458,7 +1458,7 @@ and copies nothing. The import comes before the items are installed.
 - 1.x shows Changes without its `settings.json` too, so without that file the
   tabs part still turns Changes on. That is only when `init.lua` loads
   `rex-sidecar`, or has its line commented out by the switch, since a checkout of
-  raptorpack in Rex's extensions folder can keep the `rex-sidecar` folder, with the
+  RaptorPack in Rex's extensions folder can keep the `rex-sidecar` folder, with the
   1.x files that git ignores, and a pull on `main` removes the folder otherwise.
 - The tree setting and the folded folders per repository go to Changes' own
   `settings.json` in its data folder, under its lock. A repository with folds there
@@ -1498,7 +1498,7 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   and is a statement of its own, by putting `-- raptorpack:off ` before it.
   rex-resume defines none of the Rex plugin's names, but is gone in 2.0, so its line
   fails after a pull. Lines of rex-crab-pond stay, and so do the lines of
-  raptorpack's own block, whose `bin` path may hold such a name. The item
+  RaptorPack's own block, whose `bin` path may hold such a name. The item
   `plugin-pond` does the same with the line of rex-crab-pond, by the same rules, see
   Installing.
 - Any other line that loads one of them, such as one with a local variable, or a
@@ -1546,7 +1546,7 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
   between. A refresh started by hand takes the lock itself.
 - When the release isn't newer, it says so and still starts the refresh below:
   an update may have stopped between the new binary and its refresh, or Homebrew
-  upgraded raptorpack by itself.
+  upgraded RaptorPack by itself.
 
 - **Homebrew** installed the binary when, with links followed, it is
   `<prefix>/Caskroom/raptorpack/<version>/raptorpack` and `<prefix>/bin/raptorpack`
@@ -1562,7 +1562,7 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
   `raptorpack <version>` within 10 seconds, nothing changes.
 - **The lasting path** is the link in Homebrew's `bin` under Homebrew, since the
   cask's versioned folder goes away with the next upgrade, and else the path that
-  raptorpack was called by. Every item writes it, and `update` starts the new binary
+  RaptorPack was called by. Every item writes it, and `update` starts the new binary
   by it.
 - The new binary runs as `update --refresh`, with `--yes` passed on. It brings the
   items that `installed.json` lists and that are `outdated` or `edited` to its own
@@ -1598,7 +1598,7 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
 `make check` runs `go vet ./...`, also with the tag `live` for `internal/rex`,
 `golangci-lint run`, `go test ./...`,
 `plugins/raptorpack/test.sh` and, when Node is installed, the tests of the Pi and
-OpenCode files. `test.sh` builds raptorpack for its `help`, so it needs Go, and runs
+OpenCode files. `test.sh` builds RaptorPack for its `help`, so it needs Go, and runs
 only stubs of `raptorpack`, `rex` and the agents.
 
 - Tests never reach the real Rex, the real home folder, an agent CLI or the
@@ -1645,7 +1645,7 @@ the release. So until then:
 - Uninstall the trial before a normal `setup`, and the other way round.
 - Start the trial's agents from a shell that has the same `RAPTORPACK_HOME`, or
   their hooks look for the normal daemon.
-- Start Codex there only as `codex --no-daemon`, and never approve a raptorpack
+- Start Codex there only as `codex --no-daemon`, and never approve a `raptorpack`
   command of a plain `codex`. Plain Codex runs its commands in its shared
   `codex app-server`, which has the user's normal environment, so the command starts
   a second daemon with the normal folders, and that one works on the real Rex.

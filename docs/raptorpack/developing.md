@@ -1,6 +1,6 @@
-# Developing raptorpack
+# Developing RaptorPack
 
-How raptorpack works is in [design.md](design.md). This page is about building,
+How RaptorPack works is in [design.md](design.md). This page is about building,
 testing and trying it.
 
 ## Building
@@ -167,7 +167,7 @@ errors and `hub-exec`'s own, and `<id>.exit` how the run ended. The ID is in
 `raptorpack hub status`. Don't use a folder in `/tmp`: macOS deletes old files
 there, and with them the list of what is installed.
 
-- `RAPTORPACK_HOME` moves only raptorpack's own files. `setup` still changes the
+- `RAPTORPACK_HOME` moves only RaptorPack's own files. `setup` still changes the
   real files of Rex and the agents. `setup --dry-run` shows what it would change.
 - The Tasks and Reminders plugins of a trial work on the real tasks, reminders and
   Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files do.
@@ -176,7 +176,7 @@ there, and with them the list of what is installed.
   with the normal folders.
 - **Never start a plain `codex` in a trial or a test with its own
   `RAPTORPACK_HOME`, only `codex --no-daemon`.** A plain Codex runs its commands in
-  the shared `codex app-server`, which has your normal environment. A raptorpack
+  the shared `codex app-server`, which has your normal environment. A RaptorPack
   command there starts a second daemon with the normal folders, and that one works
   on your real Rex, where it can open sidecars.
 - Run `bin/raptorpack uninstall --purge` at the end. Don't delete the folder before
@@ -184,7 +184,7 @@ there, and with them the list of what is installed.
 
 ## Trying the skills and the Dashboard
 
-Start a trial as above. The skills and the raptorpack plugin's scripts run `raptorpack`
+Start a trial as above. The skills and the RaptorPack plugin's scripts run `raptorpack`
 from `PATH`, so every shell of the trial needs the build first, from the worktree's
 root:
 
@@ -193,7 +193,7 @@ export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
 export PATH="$PWD/bin:$PATH"
 ```
 
-**The raptorpack plugin in Claude Code.** In a Rex pane with these exports, load this
+**The RaptorPack plugin in Claude Code.** In a Rex pane with these exports, load this
 branch's plugin for one session, without installing it:
 
 ```sh

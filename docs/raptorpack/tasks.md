@@ -1,7 +1,7 @@
 # Tasks and Reminders
 
 Two sidecar tabs show the day's work: **Tasks**, from Google Tasks, and
-**Reminders**, from Apple Reminders. Both are plugins in the raptorpack binary,
+**Reminders**, from Apple Reminders. Both are plugins in the RaptorPack binary,
 and both are off until you turn them on. They work the same way, and you can use
 both.
 
@@ -21,7 +21,7 @@ The fastest way: ask Claude Code **"set up the sidecar Tasks tab"**. With the
 installed, Claude checks what's done and walks you through the rest, one step at
 a time.
 
-To do it yourself, install raptorpack with
+To do it yourself, install RaptorPack with
 `brew install evgeny-golubev/tap/raptorpack`, as the
 [README](../../README.md#install) says, and run `raptorpack setup` once. Then turn
 on the tab you want:
@@ -267,20 +267,20 @@ teaches Claude Code to use them.
 - In Reminders, lists you hid with `l` are left out, and `add` refuses them. The
   rating becomes the Priority.
 - A plugin that's off refuses its actions. Calling an action never turns a plugin on.
-- The actions work without a sidecar. When no sidecar runs the plugin, raptorpack
+- The actions work without a sidecar. When no sidecar runs the plugin, RaptorPack
   starts it for the action and ends it after 5 minutes without one.
-- An action has 15 seconds, and raptorpack waits 20 for it. When it takes longer, or
+- An action has 15 seconds, and RaptorPack waits 20 for it. When it takes longer, or
   the plugin ends during it, also as its sidecar closes, it fails and isn't tried
   again. So does an `add` that Google or Apple didn't plainly refuse. A task it was
   adding may be there all the same, so run `list` before you add it again.
 - When the tab needs a sign-in, the actions fail and say how to sign in.
-- In Codex and agy, the sandbox doesn't let the command reach raptorpack's daemon.
+- In Codex and agy, the sandbox doesn't let the command reach RaptorPack's daemon.
   It then says to run it again outside the sandbox.
 
 ## The 1.x Rex actions
 
 rex-sidecar 1.x had the Rex actions `tasks_list`, `tasks_add` and
-`tasks_report_done`. raptorpack's Rex plugin still defines them with
+`tasks_report_done`. RaptorPack's Rex plugin still defines them with
 `setup{ v1_actions = true }`. `raptorpack setup` sets that when no 1.x `require`
 line is active in `~/.config/rex/init.lua`, so the two versions never define the
 same names. They take the same arguments as before and call the plugins' actions:

@@ -1,6 +1,6 @@
 # Hook checks
 
-Run these by hand. They show whether an agent takes a text from raptorpack
+Run these by hand. They show whether an agent takes a text from RaptorPack
 through its hooks, and for Codex whether `codex queue` wakes it. Delivery uses a
 hook route only when it passed here. The route through `codex queue` rests on the
 notes for Codex 0.178.0 below, as its checks don't say yet whether Codex answered.
@@ -33,17 +33,17 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
   `RAPTORPACK_HOME`, so the plugin would start a daemon with your normal state
   folder.
 - **Start Codex only as `codex --no-daemon` in the trial, and never approve a
-  raptorpack command of a plain `codex`.** A plain Codex runs its commands in its
+  `raptorpack` command of a plain `codex`.** A plain Codex runs its commands in its
   shared `codex app-server`, which doesn't have the trial's `RAPTORPACK_HOME`. Such
   a command starts a daemon with your normal state folder, which works on your real
   Rex.
 - **Don't install the same agent's hooks in the trial and normally at the same time.**
   Uninstall one before you set up the other. When setup says "If another install of
-  raptorpack put this there, uninstall that one first", and one did, answer `n` and do that.
+  RaptorPack put this there, uninstall that one first", and one did, answer `n` and do that.
 
 ## Start the trial
 
-1. Open a Rex pane in the raptorpack checkout and run:
+1. Open a Rex pane in the RaptorPack checkout and run:
 
    ```sh
    make build
@@ -132,7 +132,7 @@ woken Claude, there is none until the turn ends.
   old waiter.
 - **An idle hour.** Leave Claude alone for an hour, then send a text. Claude wakes.
 
-Known limit: after an update of raptorpack, an idle Claude has no waiter until
+Known limit: after an update of RaptorPack, an idle Claude has no waiter until
 its next turn ends.
 
 ## Codex
@@ -150,7 +150,7 @@ Then run `$SHELL -lc true | wc -c`. It has to print 0. Codex runs hooks in your
 login shell, and a profile that prints something spoils their answer.
 
 Start Codex as `codex --no-daemon` only, see "Before you start". Its sandbox asks
-before each raptorpack command: allow each one once.
+before each `raptorpack` command: allow each one once.
 
 ```sh
 raptorpack ask codex-1 'Reply with only this word: pineapple'
@@ -242,7 +242,7 @@ as a typed line, see the results.
    about the trial's settings and state. Answer `y` both times. It also stops the
    trial's daemon.
 3. If it names something that is still installed, do what it says and run it
-   again. A part that your normal raptorpack installed, such as the Rex plugin, can
+   again. A part that your normal RaptorPack installed, such as the Rex plugin, can
    stay. When only such parts are left, stop the trial's daemon with Ctrl-C if it
    still runs, delete `~/.raptorpack-trial` by hand and skip step 5.
 4. Look for `<file>.raptorpack-backup` beside each file in the table at the top. One
@@ -257,7 +257,7 @@ Otherwise don't delete `~/.raptorpack-trial` by hand: the list of what is instal
 is in there. If it's gone, run `raptorpack setup --only hooks-<agent>` for each
 agent, with the same `export` lines and the same build folder. It says that the
 hooks were edited, since no list has them. Answer `y`, unless they are from your
-normal raptorpack, and then uninstall as above. That takes our hooks out too, but some things stay:
+normal RaptorPack, and then uninstall as above. That takes our hooks out too, but some things stay:
 
 - Empty lists such as `"SessionStart": []`. If `hooks.json` wasn't there before the
   trial and now has only empty lists, delete it.
@@ -318,7 +318,7 @@ none.
 
 Real requests between agents in one tab, on 2026-12-17, with test builds and not in
 the trial above, and without noting the agents' versions. Rex.app's window wasn't
-looked at. Codex, agy and Cursor asked before each raptorpack command, and each was
+looked at. Codex, agy and Cursor asked before each `raptorpack` command, and each was
 allowed once.
 
 | Asker and asked | Way | Result |

@@ -1,10 +1,10 @@
-# raptorpack plugin
+# RaptorPack plugin
 
 **From idea to release, with a second agent checking the work.** Brainstorm a
 design, turn it into a plan, run the plan with parallel subagents, review a
 PR and cut a release, or have a council of agents debate a question. Every
 external review goes to the agent you pick (agy by default), in a pane of
-raptorpack's Hub you can watch, and optionally to a second agent for a third opinion.
+RaptorPack's Hub you can watch, and optionally to a second agent for a third opinion.
 
 | Skill | Command | What it does |
 | --- | --- | --- |
@@ -14,8 +14,8 @@ raptorpack's Hub you can watch, and optionally to a second agent for a third opi
 | [review-pr](#review-pr) | `/raptorpack:review-pr <PR or issue> [quick]` | Reviews a PR or reads an issue, and drafts a comment in your voice |
 | [release](#release) | `/raptorpack:release [patch\|minor\|major\|vX.Y.Z]` | Writes the changelog entry and publishes a GitHub release after you confirm |
 | [council](#council) | `/raptorpack:council <question>` | Debates a question with the external agents for up to 3 rounds, then gives one conclusion |
-| [raptorpack-hub](#raptorpack-hub) | `/raptorpack:raptorpack-hub <task>` | Runs another coding agent in a minimized pane of raptorpack's Hub instead of a blind shell command |
-| [raptorpack-chat](#raptorpack-chat) | `/raptorpack:raptorpack-chat` | Talks with the other agents in the same Rex tab through raptorpack |
+| [raptorpack-hub](#raptorpack-hub) | `/raptorpack:raptorpack-hub <task>` | Runs another coding agent in a minimized pane of RaptorPack's Hub instead of a blind shell command |
+| [raptorpack-chat](#raptorpack-chat) | `/raptorpack:raptorpack-chat` | Talks with the other agents in the same Rex tab through RaptorPack |
 
 Claude also picks a skill by itself when your request fits, such as "let's
 brainstorm", "execute the plan", "review pr 123" or "ask the council".
@@ -33,7 +33,7 @@ Restart Claude Code or run `/reload-plugins`, then ask Claude
 Version 1.1.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
 agent. review-pr and release need [`gh`](https://cli.github.com), signed in.
 Hub reviews, councils and the raptorpack-hub and raptorpack-chat skills need Rex with
-raptorpack.
+RaptorPack.
 
 **On this page:** [Install](#install) · [Settings](#settings) ·
 [Skills](#skills) · [External reviews](#external-reviews) ·
@@ -178,7 +178,7 @@ You get one conclusion in your Claude session: the answer, what everyone
 agreed on, open disagreements with who held which view, Claude's verdict, and
 who dropped out.
 
-With raptorpack, each agent runs as an interactive Hub run in a minimized float
+With RaptorPack, each agent runs as an interactive Hub run in a minimized float
 of the tab, and the council is one thread of the tab's agent conversation. Each
 round is one `raptorpack ask` to the agents, who answer it there, and Claude
 posts its own answers and the conclusion with `raptorpack say`. Follow the
@@ -192,7 +192,7 @@ out. Claude stops the runs it started at the end, also when the council stops
 early. Codex and agy ask you before each `raptorpack` command, so a council
 with them stops for you in each round.
 
-Without raptorpack, or with `use_hub` set to `off`, there are no external
+Without RaptorPack, or with `use_hub` set to `off`, there are no external
 agents: Claude answers alone and says so. 1.x could also run a council through
 the agents' command lines; that is gone.
 
@@ -216,7 +216,7 @@ Teaches the agent the tab's agent conversation: who's in it
 (`raptorpack who`), how to ask the others (`raptorpack ask`), answer a request
 (`raptorpack answer`) and leave a note (`raptorpack say`), and how to read a
 thread or wait for answers (`raptorpack read`, `raptorpack wait`). When
-raptorpack tells the agent that it has a request, the agent reads it, does
+RaptorPack tells the agent that it has a request, the agent reads it, does
 what it asks and answers. `raptorpack setup` copies it to the other agents
 like the raptorpack-hub skill.
 
@@ -227,13 +227,13 @@ Every review skill reaches the reviewer through one script,
 command (`git diff <base>...HEAD`) instead of pasting the diff, and the
 reviewer reads the code itself.
 
-- **In Rex with raptorpack:** the review runs in a minimized Hub float, shown
+- **In Rex with RaptorPack:** the review runs in a minimized Hub float, shown
   in the sidecar's Session tab, where you can open, watch or stop it. With
   `use_hub=auto`, Hub is used when `REX_BLOCK` is set and
   `raptorpack hub status` answers. A run that fails, is stopped or waits for
   you, such as on a permission prompt, is stopped and counts as a Hub failure:
   `auto` then runs the CLI once, and `on` exits 3. `use_hub=on` without
-  raptorpack exits 3 too.
+  RaptorPack exits 3 too.
 - **Elsewhere, or with `use_hub=off`:** the agent's CLI in print mode:
   `agy -p`, `codex exec`, `claude -p`, `pi -p`, `opencode run` or
   `cursor-agent -p --trust --mode ask`.
@@ -259,7 +259,7 @@ The skill goes on with Claude's reviews.
 | 0 | Review printed |
 | 1 | Wrong arguments, a `REVIEW_TIMEOUT` that isn't whole seconds above 0, or the prompt file can't be read |
 | 2 | The agent isn't installed, or isn't one of the six (`cursor` must be installed as `cursor-agent`) |
-| 3 | Hub failed with `use_hub=on`, or `use_hub=on` without raptorpack |
+| 3 | Hub failed with `use_hub=on`, or `use_hub=on` without RaptorPack |
 | 4 | Timed out |
 | 5 | The agent failed, gave empty output, or gave no `CRITICAL`, `MAJOR`, `MINOR` or `NO ISSUES FOUND` |
 
@@ -337,6 +337,6 @@ with `raptorpack` commands, so allow `raptorpack` too, or answer each prompt.
 sh plugins/raptorpack/test.sh
 ```
 
-It needs Go, to build raptorpack for its help, and `make check` runs it. It puts
+It needs Go, to build RaptorPack for its help, and `make check` runs it. It puts
 fake `raptorpack`, `rex` and agent commands on `PATH`, so no agent or Hub run
 starts.

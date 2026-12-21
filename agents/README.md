@@ -1,9 +1,9 @@
 # Agents
 
-**Any coding agent, one interface.** These notes say how raptorpack finds
+**Any coding agent, one interface.** These notes say how RaptorPack finds
 each agent's session in a pane, and what it reads. The sidecar and the crab
 pond do it in Go, in `internal/agent/` and `internal/transcript/`. The notes
-were written for the Lua adapters of 1.x, which 2.0.0 removed; raptorpack
+were written for the Lua adapters of 1.x, which 2.0.0 removed; RaptorPack
 reads the same records, and keeps its copies of OpenCode's and Cursor's
 messages in `~/.local/state/raptorpack/transcripts/`.
 
@@ -30,15 +30,15 @@ they do.
 | Codex | Program name `codex`, in any case | The `threads` table of Codex's state database, `~/.codex/state_<n>.sqlite` (or under `$CODEX_HOME`) | The thread's `rollout_path` |
 | agy | Program name `agy`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
 | Pi | Program name `pi`, in any case | What `pi-rex-status.ts` records in `~/.pi/agent/state/rex/<pid>.json`, else the folder's newest session since `pi` started | `~/.pi/agent/sessions/--<folder>--/<time>_<id>.jsonl` |
-| OpenCode | Program name `opencode` or `.opencode` | The `session_v2` table of `~/.local/share/opencode/opencode.db`: the folder's newest top-level session since `opencode` started | A copy of its messages in raptorpack's `transcripts/` folder |
-| Cursor | Program name `cursor-agent` or `agent`, in any case | The chat named with `--resume`, else the folder's newest chat in `~/.cursor/chats/<md5 of the folder>/` since `cursor-agent` started | A copy of its messages in raptorpack's `transcripts/` folder |
+| OpenCode | Program name `opencode` or `.opencode` | The `session_v2` table of `~/.local/share/opencode/opencode.db`: the folder's newest top-level session since `opencode` started | A copy of its messages in RaptorPack's `transcripts/` folder |
+| Cursor | Program name `cursor-agent` or `agent`, in any case | The chat named with `--resume`, else the folder's newest chat in `~/.cursor/chats/<md5 of the folder>/` since `cursor-agent` started | A copy of its messages in RaptorPack's `transcripts/` folder |
 
 An agent counts whether it runs in the pane's foreground or as the parent of
 the foreground command, so `claude` running `git` still counts.
 
 ## Setup at a glance
 
-All six agents work out of the box once raptorpack is installed. Optional
+All six agents work out of the box once RaptorPack is installed. Optional
 per-agent setup unlocks extra fields (context usage, limits, effort outfits or
 exact session tracking):
 
@@ -58,7 +58,7 @@ exact session tracking):
 Session discovery and transcripts need no setup. For model, effort, context
 capacity, 5h/7d usage limits, pond outfits and monitor descriptions, save
 Claude Code's status line JSON input (`jq` is required: `brew install jq`).
-With raptorpack, `raptorpack setup --only statusline-claude` installs a status
+With RaptorPack, `raptorpack setup --only statusline-claude` installs a status
 line that saves it, or shows the line to add to your own; then skip the rest
 of this step.
 
@@ -70,7 +70,7 @@ If you already have a status line script (`"statusLine"` in
 # Read JSON input from stdin
 input=$(cat)
 
-# Save the input for raptorpack's sidecar and crab pond
+# Save the input for RaptorPack's sidecar and crab pond
 sid=$(echo "$input" | jq -r '.session_id // empty')
 [ -n "$sid" ] && mkdir -p ~/.claude/state/statusline && printf '%s' "$input" > ~/.claude/state/statusline/"$sid".json
 ```
@@ -99,7 +99,7 @@ the settings, script and saved status line files. Claude Code runs the command
 as the session updates, so a running session picks it up after its next reply.
 Delete `~/.claude/state/statusline/` any time to clear saved files.
 
-If you use raptorpack's sidecar, also disable Claude Code's built-in diff panel so you
+If you use RaptorPack's sidecar, also disable Claude Code's built-in diff panel so you
 don't get two sidebars: set `"diffSidebarOpen": false` in `~/.claude.json`.
 
 ### How it works
@@ -237,7 +237,7 @@ answer.
 ### Setup
 
 Basic discovery needs no setup, but the Pi extension is recommended so
-raptorpack's sidecar and crab pond always know each pane's exact session
+RaptorPack's sidecar and crab pond always know each pane's exact session
 (including `--session` and `/resume`), context window percentage and thinking
 level. `raptorpack setup --only pi-status` installs it as
 `~/.pi/agent/extensions/rex-status.ts` (or under `$PI_CODING_AGENT_DIR`).
@@ -396,7 +396,7 @@ Cursor.
 
 The adapters follow each CLI's local storage format. After a CLI update,
 check its session files and transcript format if discovery or parsing stops
-working. For raptorpack's log, see the [main troubleshooting guide](../README.md#troubleshooting).
+working. For RaptorPack's log, see the [main troubleshooting guide](../README.md#troubleshooting).
 
 ## Adding an agent
 

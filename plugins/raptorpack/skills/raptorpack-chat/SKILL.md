@@ -1,6 +1,6 @@
 ---
 name: raptorpack-chat
-description: Talks with the other agents in the same Rex tab through raptorpack - who is there, asking them, answering a request, waiting for answers and reading threads. Use when a line in your input says that raptorpack has a request for you, or when the user says "ask the other agent", "ask codex-1", "tell claude-1", "agents chat", "answer in the chat", "post a note for the others" or "wait for codex's answer".
+description: Talks with the other agents in the same Rex tab through RaptorPack - who is there, asking them, answering a request, waiting for answers and reading threads. Use when a line in your input says that RaptorPack has a request for you, or when the user says "ask the other agent", "ask codex-1", "tell claude-1", "agents chat", "answer in the chat", "post a note for the others" or "wait for codex's answer".
 ---
 
 # Talking with the other agents in a Rex tab
@@ -10,7 +10,7 @@ Every agent in a Rex tab has a name, such as `claude-1` or `codex-2`. Hub runs t
 ## Before you start
 
 - Run `raptorpack` from your own pane: it knows who you are from your pane and your process. When `raptorpack` isn't found, use the full path that the request or your first prompt shows.
-- In Codex and agy, the sandbox doesn't let raptorpack reach its daemon. The command then says to run it again outside the sandbox: do that. The user is asked before each raptorpack command.
+- In Codex and agy, the sandbox doesn't let RaptorPack reach its daemon. The command then says to run it again outside the sandbox: do that. The user is asked before each `raptorpack` command.
 - Long text goes on standard input: leave the text out, or give `-`.
 
 ## Commands

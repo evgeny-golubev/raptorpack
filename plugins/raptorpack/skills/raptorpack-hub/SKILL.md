@@ -1,6 +1,6 @@
 ---
 name: raptorpack-hub
-description: Runs another coding agent's program (claude, codex, agy, pi, opencode or cursor) through raptorpack's Hub, in a minimized float of the current Rex tab, instead of a blind shell command. Use it whenever the user asks you to run, consult or hand work to another agent CLI, such as "ask codex to review this" or "have agy check the docs". Not for your own subagents, which run through your own tools. A oneshot does one task and ends, an interactive run stays for more messages until you stop it, and a partner stays with the user until they close it.
+description: Runs another coding agent's program (claude, codex, agy, pi, opencode or cursor) through RaptorPack's Hub, in a minimized float of the current Rex tab, instead of a blind shell command. Use it whenever the user asks you to run, consult or hand work to another agent CLI, such as "ask codex to review this" or "have agy check the docs". Not for your own subagents, which run through your own tools. A oneshot does one task and ends, an interactive run stays for more messages until you stop it, and a partner stays with the user until they close it.
 ---
 
 # Running another agent through Hub
@@ -14,7 +14,7 @@ Hub is only for another agent's program. Your own subagents run through your own
 ## Before you start
 
 - When `raptorpack` isn't found, use its full path.
-- In Codex and agy, the sandbox doesn't let raptorpack reach its daemon. The command then says to run it again outside the sandbox: do that. The user is asked before each raptorpack command.
+- In Codex and agy, the sandbox doesn't let RaptorPack reach its daemon. The command then says to run it again outside the sandbox: do that. The user is asked before each `raptorpack` command.
 - The agents are `claude`, `codex`, `agy`, `pi`, `opencode` and `cursor`. Hub runs `cursor` as `cursor-agent`.
 
 ## Choose the mode

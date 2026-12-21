@@ -1,4 +1,4 @@
-# raptorpack skill eval
+# RaptorPack skill eval
 
 **Points Claude at the right skill in one short line.** When your prompt
 shares words with a skill's name and description, Claude gets a line like
