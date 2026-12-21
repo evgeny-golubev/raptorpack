@@ -1316,21 +1316,26 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   2. backs up `settings.json` when setup hasn't yet;
   3. runs `claude plugin marketplace remove rex-extensions`, which uninstalls the
      three and deletes their options;
-  4. runs `claude plugin marketplace add` with the old marketplace's source exactly
-     as it was, since the plugins' code comes from there: a folder's path, a GitHub
-     repository, or a git or marketplace URL, each with `#<ref>` when it has one.
-     Only this repository under its old or plain name, without a ref, becomes
-     `evgeny-golubev/raptorpack#v2`, as `main` has 1.x's marketplace;
+  4. runs `claude plugin marketplace add` with a source that has the raptorpack
+     marketplace, since the added one keeps the name in its `marketplace.json`:
+     `evgeny-golubev/raptorpack#v2` when the old one was this repository under its
+     old or plain name without a ref, as `main` has 1.x's marketplace, or the old
+     folder when its `.claude-plugin/marketplace.json` names `raptorpack`. Then it
+     reads `known_marketplaces.json` again, and stops with what to do by hand when
+     `raptorpack` isn't there;
   5. installs `raptorpack@raptorpack`, and `raptorpack-task-list@raptorpack` and
      `raptorpack-skill-eval@raptorpack` for the old ones that were installed;
   6. writes each saved options object under its new ID unless that has options,
      takes out the old key if claude left it, and deletes the saved file.
 
-  A source of another kind, or with fields that `marketplace add` can't take,
-  makes the item `unavailable` before anything runs, and the message says to add
-  the marketplace again by hand. A run that fails after step 3 leaves the saved file; the item stays `outdated`,
-  and the next run installs and writes what it lists. The preview lists all of
-  it, with the keys but not the options. A linked `settings.json`, or one that
+  Any other source (a ref, a fork, a git or marketplace URL, a folder on 1.x), or
+  an old plugin installed in a project or local scope, which the removal would
+  uninstall too, makes the item `unavailable` before anything runs. The message
+  names the reason, or each such plugin and its project, and says how to replace
+  the marketplace by hand. A run that fails after step 3 leaves the saved file,
+  with the source; the item stays `outdated`, and the next run adds, installs and
+  writes what it lists. The preview lists all of it, with the keys but not the
+  options. A linked `settings.json`, or one that
   can't be read, stays as it is, and the preview says to set the options again in
   `/config`. Only the raptorpack plugin is listed for `uninstall`, which removes
   rex-flow too when the item is listed, as 2.0.0-beta.3 listed it.

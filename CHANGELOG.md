@@ -24,10 +24,12 @@ raptorpack names.
 - **Setup replaces the old marketplace.** While `rex-extensions` is known,
   the `claude-plugin` item needs an update: "rex-flow is now raptorpack".
   Setup removes `rex-extensions`, which uninstalls its plugins, adds it again
-  from the same source as `raptorpack`, and installs the plugins you had
-  under their new names. A source that setup can't add again exactly as it
-  was stops the item before it changes anything, and says how to do it by
-  hand. It carries over their options in Claude's
+  as `raptorpack`, and installs the plugins you had
+  under their new names. Setup does this for this repository's GitHub
+  source without a ref, as most of you added it, and for a local folder
+  whose marketplace is already named raptorpack. Any other source, or an old
+  plugin installed in a project, stops the item before it changes anything,
+  and it says how to do it by hand. It carries over their options in Claude's
   `settings.json`, unless the new plugin has options already. The preview
   lists each step, and `settings.json` is backed up first. A run that fails
   midway carries the rest over the next time.
