@@ -42,24 +42,16 @@ raptorpack was rex-extensions until 2.0.0. Coming from 1.x? See
 
 ## Install
 
-**2.0 is in beta,** from the branch `v2`. `main` and its 1.x install steps stay
-as they are until 2.0.0. During the beta, the Claude Code marketplace comes
-from the branch `v2` too. A beta updates only through Homebrew.
-
-**Renamed in 2.0.0-beta.4.** The Claude Code marketplace `rex-extensions` is
-now `raptorpack`, and its plugins are `raptorpack` (was rex-flow),
-`raptorpack-task-list` (was rex-sidecar-task-list) and `raptorpack-skill-eval`
-(was rex-skill-eval). The skills are `/raptorpack:exec` and so on. The agents'
-skills rex-hub and rex-chat are now `raptorpack-hub` and `raptorpack-chat`,
-and `raptorpack setup` replaces the copies it installed.
-`raptorpack setup --only claude-plugin` removes the old marketplace, which
-uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
-you had under their new names, with their options.
-
 ```sh
 brew install evgeny-golubev/tap/raptorpack
 raptorpack setup
 ```
+
+**From a beta up to 2.0.0-beta.3?** The Claude Code marketplace and the
+agents' skills rex-hub and rex-chat have raptorpack names now.
+`raptorpack setup` replaces the skills, and
+`raptorpack setup --only claude-plugin` the marketplace and its plugins, see
+[The Claude Code plugins](#coming-from-rex-extensions-1x).
 
 raptorpack isn't signed by Apple, so macOS would refuse to open it; the
 Homebrew cask removes the quarantine mark from the raptorpack binary when it
@@ -177,9 +169,7 @@ panes that are open stay until you close them. To stop the watcher now:
 pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-crab-pond/watcher\.lua$'
 ```
 
-**During the beta,** `main` is still 1.x, so a `git pull` brings no stubs.
-
-**After a `git pull` on `main`, from 2.0.0 on.** The checkout in `~/.config/rex/extensions`
+**After a `git pull` on `main`.** The 1.x checkout in `~/.config/rex/extensions`
 then holds raptorpack's repository. rex-sidecar, rex-flow, rex-hub and
 rex-crab-pond are stubs there: each logs one line, and they add one palette
 action, "rex-extensions moved to raptorpack: how to install"
@@ -446,17 +436,16 @@ resume. [Install and settings →](rex-resume/README.md)
 Installed from this repository's marketplace, `raptorpack`:
 
 ```sh
-claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
+claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install raptorpack@raptorpack
 claude plugin install raptorpack-task-list@raptorpack
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 
-Then restart Claude Code, or run `/reload-plugins` in it. `#v2` is for the
-beta; from 2.0.0 on it's the plain repository.
+Then restart Claude Code, or run `/reload-plugins` in it.
 `raptorpack setup --only claude-plugin` installs the raptorpack plugin the same
-way. Up to 2.0.0-beta.3 the marketplace was `rex-extensions`, see
-[Install](#install).
+way. In 1.x and up to 2.0.0-beta.3 the marketplace was `rex-extensions`, see
+[Coming from 1.x](#coming-from-rex-extensions-1x).
 
 - **raptorpack:** eight skills. Brainstorm a design, write a plan, run it with
   parallel subagents and one commit per task, review a PR in your voice, cut a

@@ -240,26 +240,29 @@ publishes needs the maintainer's OK.
 1. Check the branch: `make check` and `make check-isolated` pass, `make check-lua`
    passes in a Rex, and `make snapshot` builds. Start the binary for this Mac in
    `dist/` once, such as with `version` and `help`.
-2. Date the release on the day: change `## v2.0.0 — unreleased` in `CHANGELOG.md`
-   to the date, as in `## v1.10.0 — 2026-12-15`, and commit it on the `raptorpack`
-   branch before the tag. In the same commit, set `claudeMarketplaceSource` in
-   `internal/setup/claudeplugin.go` back to `evgeny-golubev/raptorpack`, and drop
-   `#v2` from the `marketplace add` commands in the READMEs.
+2. Date the release on the day: its `CHANGELOG.md` heading has the date, as in
+   `## v1.10.0 — 2026-12-15`, committed on the `raptorpack` branch before the tag.
+   For 2.0.0, `claudeMarketplaceSource` in `internal/setup/claudeplugin.go` is the
+   plain `evgeny-golubev/raptorpack` again, and the READMEs' `marketplace add`
+   commands have no `#v2`. A future beta branch would pin `#<branch>` again, see
+   [Beta releases](#beta-releases).
 3. Keep 1.x: push the branch `v1` from the tag `v1.10.0`.
 
    ```sh
    git push origin 'v1.10.0^{commit}:refs/heads/v1'
    ```
 
-4. Rename the GitHub repository to `raptorpack`. GitHub redirects the old address,
-   so 1.x checkouts and the Claude Code marketplace keep working.
+4. One-time, done for the betas: the GitHub repository was renamed to
+   `raptorpack`. GitHub redirects the old address, so 1.x checkouts and the
+   Claude Code marketplace keep working.
 
    ```sh
    gh repo rename raptorpack -R evgeny-golubev/rex-extensions
    git remote set-url origin git@github.com:evgeny-golubev/raptorpack.git
    ```
 
-5. Create the tap, into which goreleaser writes the cask:
+5. One-time, done for the betas: the tap, into which goreleaser writes the cask,
+   was created with
    `gh repo create evgeny-golubev/homebrew-tap --public --add-readme`.
 6. Push the branch and the tag, on the commit with the date:
 
@@ -298,15 +301,18 @@ publishes needs the maintainer's OK.
 
 ### Beta releases
 
-The branch `v2` holds 2.0 until 2.0.0, while `main` stays 1.x. A beta is the tag
-`vX.Y.Z-beta.N` on `v2`, pushed with `git push origin raptorpack:v2 vX.Y.Z-beta.N`
-once the repository is renamed and the tap exists (steps 4 and 5).
+A beta is the tag `vX.Y.Z-beta.N` on a branch of its own, as `v2` was for 2.0,
+while `main` keeps the last stable release. Push both with
+`git push origin <local branch>:<beta branch> vX.Y.Z-beta.N`. When the Claude
+Code marketplace on `main` differs from the beta's, set `claudeMarketplaceSource`
+to `evgeny-golubev/raptorpack#<beta branch>` and add `#<beta branch>` to the
+READMEs' `marketplace add` commands, quoted, for the beta; the stable release
+sets both back.
 `goreleaser release --clean` on it makes a GitHub pre-release, so GitHub's latest release stays the
 last stable one, and writes the cask to the tap all the same, since a beta updates
 only through Homebrew. Check it as in step 8, where `raptorpack update --check`
-says it's a beta. Its `CHANGELOG.md` heading is `## vX.Y.Z-beta.N — <date>`; for
-2.0.0, step 2 changes that heading to `## v2.0.0 — <date>`. The stable steps above
-stay as written.
+says it's a beta. Its `CHANGELOG.md` heading is `## vX.Y.Z-beta.N — <date>`; the
+stable release gets an entry of its own above the betas, as v2.0.0 has.
 
 ## Live checks
 
