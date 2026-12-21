@@ -1546,7 +1546,7 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
 
 `make check` runs `go vet ./...`, also with the tag `live` for `internal/rex`,
 `golangci-lint run`, `go test ./...`,
-`plugins/rex-flow/test.sh` and, when Node is installed, the tests of the Pi and
+`plugins/raptorpack/test.sh` and, when Node is installed, the tests of the Pi and
 OpenCode files. `test.sh` builds raptorpack for its `help`, so it needs Go, and runs
 only stubs of `raptorpack`, `rex` and the agents.
 

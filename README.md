@@ -444,13 +444,13 @@ Then restart Claude Code, or run `/reload-plugins` in it.
   parallel subagents and one commit per task, review a PR in your voice, cut a
   GitHub release, have a council of agents debate a question, and the rex-hub
   and rex-chat skills. External reviews go to the agent you pick, in a Hub
-  pane. [Details →](plugins/rex-flow/README.md)
+  pane. [Details →](plugins/raptorpack/README.md)
 - **rex-sidecar-task-list:** when you start work with Claude, it adds the work
   to your task list, or finds the task there. When the work is done, Claude
   reports it, and you confirm with one key in the sidecar. Ask Claude "set up
-  the sidecar Tasks tab". [Details →](plugins/rex-sidecar-task-list/README.md)
+  the sidecar Tasks tab". [Details →](plugins/raptorpack-task-list/README.md)
 - **rex-skill-eval:** before Claude answers, it names the skills that match
-  your prompt, in one line. [Details →](plugins/rex-skill-eval/README.md)
+  your prompt, in one line. [Details →](plugins/raptorpack-skill-eval/README.md)
 
 ## Update
 
@@ -598,7 +598,7 @@ rex do ~/.config/rex/extensions/agents/test.lua
 rex do ~/.config/rex/extensions/rex-resume/test.lua
 node --experimental-strip-types ~/.config/rex/extensions/agents/pi-rex-status.test.ts
 rex do ~/.config/rex/extensions/tools/lua-concat-check-test.lua
-sh ~/.config/rex/extensions/plugins/rex-skill-eval/test.sh
+sh ~/.config/rex/extensions/plugins/raptorpack-skill-eval/test.sh
 ```
 
 **Before you send a change to the Lua code,** run the concat checker from the

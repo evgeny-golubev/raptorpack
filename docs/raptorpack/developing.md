@@ -33,7 +33,7 @@ its panes again.
 | Target | What it does | What it touches |
 | --- | --- | --- |
 | `make build` | Builds `bin/raptorpack` | `bin/`, which git ignores |
-| `make check` | `go vet`, the linter, the Go tests, `plugins/rex-flow/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
+| `make check` | `go vet`, the linter, the Go tests, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-isolated` | `make check` with a home folder that can't be read and a wrong `REX_SERVER`, and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
 | `make check-lua` | Tests `assets/rex/raptorpack.lua`, and with `tools/stubs-test.lua` the stubs of rex-sidecar, rex-flow, rex-hub and rex-crab-pond | **Runs in a Rex,** with `rex do` and every call faked |
@@ -197,7 +197,7 @@ export PATH="$PWD/bin:$PATH"
 branch's plugin for one session, without installing it:
 
 ```sh
-claude --plugin-dir plugins/rex-flow
+claude --plugin-dir plugins/raptorpack
 ```
 
 Its skills, `/rex-flow:council` and the external reviews then use the trial's

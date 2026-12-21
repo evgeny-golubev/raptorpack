@@ -18,8 +18,8 @@ var skillCases = []struct{ id, program, variable, usual string }{
 // skillWant checks that the agent's folder holds the plugin's own skills.
 func skillWant(t *testing.T, folder string) {
 	t.Helper()
-	for _, name := range []string{"rex-chat", "rex-hub"} {
-		plugin, err := os.ReadFile(filepath.Join("../../plugins/rex-flow/skills", name, "SKILL.md"))
+	for _, name := range []string{"raptorpack-chat", "raptorpack-hub"} {
+		plugin, err := os.ReadFile(filepath.Join("../../plugins/raptorpack/skills", name, "SKILL.md"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -31,7 +31,7 @@ func newSkillHome(t *testing.T) (h itemHome, chat string) {
 	t.Helper()
 	h = newItemHome(t)
 	hookStub(t, "agy", "1.5.22", "0")
-	return h, filepath.Join(h.Home, ".gemini/config/skills/rex-chat")
+	return h, filepath.Join(h.Home, ".gemini/config/skills/raptorpack-chat")
 }
 
 func TestSkillsInstallAndRemove(t *testing.T) {
@@ -82,7 +82,7 @@ func TestSkillsInAMovedFolder(t *testing.T) {
 // 1.x told its users to link a skill's folder into its checkout.
 func TestSkillsLinkedFolder(t *testing.T) {
 	h, chat := newSkillHome(t)
-	checkout := filepath.Join(h.Home, "extensions/plugins/rex-flow/skills/rex-chat")
+	checkout := filepath.Join(h.Home, "extensions/plugins/raptorpack/skills/raptorpack-chat")
 	editPut(t, filepath.Join(checkout, "SKILL.md"), "1.x", 0o644)
 	h.link(checkout, chat)
 	before := h.snapshot()
@@ -129,8 +129,8 @@ func TestSkillsLinkedFile(t *testing.T) {
 // A link to a checkout of this version is the user's, and stays.
 func TestSkillsLinkedToTheSame(t *testing.T) {
 	h, chat := newSkillHome(t)
-	for _, name := range []string{"rex-chat", "rex-hub"} {
-		plugin, err := filepath.Abs(filepath.Join("../../plugins/rex-flow/skills", name, "SKILL.md"))
+	for _, name := range []string{"raptorpack-chat", "raptorpack-hub"} {
+		plugin, err := filepath.Abs(filepath.Join("../../plugins/raptorpack/skills", name, "SKILL.md"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +149,7 @@ func TestSkillsEdited(t *testing.T) {
 	h, chat := newSkillHome(t)
 	h.hookApply("skills-agy", hookBinary)
 	path := filepath.Join(chat, "SKILL.md")
-	h.edit(path, "name: rex-chat", "name: rex-chat-mine")
+	h.edit(path, "name: raptorpack-chat", "name: raptorpack-chat-mine")
 	edited, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +170,7 @@ func TestSkillsEdited(t *testing.T) {
 	// The edit stays in the backup, beside which an agent finds no skill.
 	editWantNames(t, path, "SKILL.md"+backupSuffix)
 	editWant(t, path+backupSuffix, string(edited), 0o644)
-	editWantNames(t, chat, "rex-chat")
+	editWantNames(t, chat, "raptorpack-chat")
 }
 
 // A user's own skill in the folder of ours starts as ours does, and is kept. One
@@ -178,8 +178,8 @@ func TestSkillsEdited(t *testing.T) {
 func TestSkillsOfTheSameName(t *testing.T) {
 	front, _, _ := strings.Cut(string(skillFiles[0].data), "\n---\n")
 	for text, ours := range map[string]bool{
-		"---\nname: rex-chat\ndescription: Mine.\n---\n\nMy own notes\n": false,
-		front + "\n---\n\nAn older body\n":                               true,
+		"---\nname: raptorpack-chat\ndescription: Mine.\n---\n\nMy own notes\n": false,
+		front + "\n---\n\nAn older body\n":                                      true,
 	} {
 		h, chat := newSkillHome(t)
 		path := filepath.Join(chat, "SKILL.md")

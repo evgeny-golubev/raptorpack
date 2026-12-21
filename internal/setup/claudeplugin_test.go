@@ -211,7 +211,7 @@ func TestClaudePluginFiles(t *testing.T) {
 }
 
 func TestClaudePluginVersion(t *testing.T) {
-	data, err := os.ReadFile("../../plugins/rex-flow/.claude-plugin/plugin.json")
+	data, err := os.ReadFile("../../plugins/raptorpack/.claude-plugin/plugin.json")
 	if err != nil {
 		t.Fatal(err)
 	}

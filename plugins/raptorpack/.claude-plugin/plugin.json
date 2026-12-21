@@ -1,0 +1,30 @@
+{
+  "name": "raptorpack",
+  "version": "1.0.1",
+  "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through raptorpack's Hub",
+  "repository": "https://github.com/evgeny-golubev/raptorpack",
+  "license": "MIT",
+  "userConfig": {
+    "reviewer": {
+      "type": "string",
+      "title": "External reviewer",
+      "description": "Agent that runs external reviews and takes part in councils.",
+      "default": "agy",
+      "options": ["agy", "codex", "claude", "pi", "opencode", "cursor"]
+    },
+    "use_hub": {
+      "type": "string",
+      "title": "Use raptorpack's Hub",
+      "description": "Run external reviews in a pane of raptorpack's Hub: auto uses Hub when it is available, on requires it, off always uses the agent's CLI. Councils run their agents only in Hub, so off leaves Claude to answer a council alone.",
+      "default": "auto",
+      "options": ["auto", "on", "off"]
+    },
+    "third_opinion": {
+      "type": "string",
+      "title": "Third opinion",
+      "description": "A second external agent that reviews alongside the reviewer, for a third opinion next to Claude's. It also takes part in councils. off runs only the reviewer.",
+      "default": "off",
+      "options": ["off", "agy", "codex", "claude", "pi", "opencode", "cursor"]
+    }
+  }
+}

@@ -1,23 +1,23 @@
 {
-  "name": "rex-extensions",
+  "name": "raptorpack",
   "description": "Claude Code plugins for the Rex terminal",
   "owner": {
     "name": "Evgeny Golubev"
   },
   "plugins": [
     {
-      "name": "rex-sidecar-task-list",
-      "source": "./plugins/rex-sidecar-task-list",
+      "name": "raptorpack-task-list",
+      "source": "./plugins/raptorpack-task-list",
       "description": "Set up the sidecar's Google Tasks or Reminders tab step by step, and keep its task lists in step with the work done in a Claude Code session"
     },
     {
-      "name": "rex-flow",
-      "source": "./plugins/rex-flow",
+      "name": "raptorpack",
+      "source": "./plugins/raptorpack",
       "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through raptorpack's Hub"
     },
     {
-      "name": "rex-skill-eval",
-      "source": "./plugins/rex-skill-eval",
+      "name": "raptorpack-skill-eval",
+      "source": "./plugins/raptorpack-skill-eval",
       "description": "Names the installed skills that match your prompt in one short line, and stays silent when none match"
     }
   ]

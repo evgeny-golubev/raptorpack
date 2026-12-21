@@ -6,17 +6,17 @@ import (
 	"os"
 	"path/filepath"
 
-	rexflow "github.com/evgeny-golubev/raptorpack/plugins/rex-flow"
+	"github.com/evgeny-golubev/raptorpack/plugins/raptorpack"
 )
 
-// The skills of the rex-flow plugin, by their folder's name. Claude Code gets
+// The skills of the raptorpack plugin, by their folder's name. Claude Code gets
 // them from the plugin itself.
 var skillFiles = []struct {
 	name string
 	data []byte
 }{
-	{"rex-chat", rexflow.ChatSkill},
-	{"rex-hub", rexflow.HubSkill},
+	{"raptorpack-chat", raptorpack.ChatSkill},
+	{"raptorpack-hub", raptorpack.HubSkill},
 }
 
 func codexSkills(env Env) Item {
