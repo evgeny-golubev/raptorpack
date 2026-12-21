@@ -7,7 +7,7 @@
 # (use_hub=on), 4 timeout, 5 agent failed, or empty or invalid output.
 # Reason on stderr. REVIEW_TIMEOUT covers the Hub run and the CLI run each,
 # so auto with a late Hub failure can take up to twice as long. Hub is
-# raptorpack's, and auto uses it only inside Rex.
+# RaptorPack's, and auto uses it only inside Rex.
 # shellcheck disable=SC1010,SC2016,SC2329
 set -u
 
@@ -208,7 +208,7 @@ run_hub() {
 }
 
 if [ "$USE_HUB" = on ]; then
-	command -v raptorpack >/dev/null 2>&1 || fail "use_hub=on but raptorpack is not installed" 3
+	command -v raptorpack >/dev/null 2>&1 || fail "use_hub=on but RaptorPack is not installed" 3
 	run_hub
 	fail "$REASON" 3
 fi

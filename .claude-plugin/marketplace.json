@@ -13,7 +13,7 @@
     {
       "name": "raptorpack",
       "source": "./plugins/raptorpack",
-      "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through raptorpack's Hub"
+      "description": "Brainstorm, plan, execute plans in parallel waves, review PRs, cut releases and debate questions in a council of agents, with external reviews by a configured agent through RaptorPack's Hub"
     },
     {
       "name": "raptorpack-skill-eval",

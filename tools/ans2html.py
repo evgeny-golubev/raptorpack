@@ -1,4 +1,4 @@
-"""Turns raptorpack's picture frames (.ans) into an HTML page.
+"""Turns RaptorPack's picture frames (.ans) into an HTML page.
 
 Usage: ans2html.py full|trim FRAME.ans... > page.html. trim shortens long runs
 of empty rows. See docs/raptorpack/developing.md, Pictures.

@@ -1,4 +1,4 @@
-// Installed by raptorpack: gives Pi the texts that wait for it.
+// Installed by RaptorPack: gives Pi the texts that wait for it.
 import { execFile } from "node:child_process";
 
 const binary = "RAPTORPACK_BINARY";

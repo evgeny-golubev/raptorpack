@@ -230,7 +230,7 @@ check "Hub done without findings exits 5 without a CLI run" \
 reset
 BINDIR=$T/nobin
 run_case on
-check "use_hub=on without raptorpack exits 3" '[ $RC -eq 3 ] && err_has "raptorpack is not installed"'
+check "use_hub=on without RaptorPack exits 3" '[ $RC -eq 3 ] && err_has "RaptorPack is not installed"'
 
 reset
 export REX_BLOCK=block:1 FAKE_FINAL=failed
