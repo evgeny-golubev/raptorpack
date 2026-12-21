@@ -48,10 +48,6 @@ type Snapshot struct {
 	Compactions int                `json:"compactions,omitempty"`
 	Limits      []transcript.Limit `json:"limits,omitempty"`
 
-	// ADVISOR, with the Consults of Agents.
-	Consults      []transcript.Consult `json:"consults,omitempty"`
-	FirstPromptAt int64                `json:"first_prompt_at,omitempty"`
-
 	// GATE. Only each family's latest 5 checks have their Tool and Target.
 	Gate transcript.Gate `json:"gate"`
 
@@ -115,7 +111,6 @@ const (
 	maxMembers   = 30
 	maxChat      = 30 // lines
 	maxLimits    = 10
-	maxConsults  = 300
 	maxChecks    = 400 // as many as a transcript.State keeps
 	maxPlanTasks = 100
 	maxAgents    = 50
@@ -178,7 +173,6 @@ func (s *Snapshot) Fill(session *agent.Session, state *transcript.State) {
 		s.Limits = recorded.Limits
 	}
 
-	s.Consults, s.FirstPromptAt = state.Consults, state.FirstPromptAt
 	s.Gate = state.Gate
 	s.Questions = slices.Concat(waitingQuestions(state), replyQuestions(state))
 	s.Tasks = openTasks(state)
@@ -296,7 +290,6 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 		h.Why = cut(h.Why, maxQuestion)
 	})
 	s.Limits = limited(firstN(s.Limits, maxLimits), func(l *transcript.Limit) { short(&l.Label) })
-	s.Consults = limited(lastN(s.Consults, maxConsults), dropConsultID)
 	s.Gate.Checks = limited(lastN(s.Gate.Checks, maxChecks), func(c *transcript.Check) { short(&c.Tool, &c.Target) })
 	inFamily := map[string]int{}
 	for i := len(s.Gate.Checks) - 1; i >= 0; i-- {
@@ -316,9 +309,8 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 		sent := transcript.Agent{
 			ID: (*a).ID, Type: (*a).Type, Description: (*a).Description, Finished: (*a).Finished,
 			Steps: (*a).Steps, Start: (*a).Start, Last: (*a).Last, Context: (*a).Context,
-			Tools:    limited(lastN((*a).Tools, maxTools), func(tool *string) { short(tool) }),
-			Answer:   cut((*a).Answer, maxAnswer),
-			Consults: limited(lastN((*a).Consults, maxConsults/10), dropConsultID),
+			Tools:  limited(lastN((*a).Tools, maxTools), func(tool *string) { short(tool) }),
+			Answer: cut((*a).Answer, maxAnswer),
 		}
 		short(&sent.Type, &sent.Description)
 		*a = &sent
@@ -338,8 +330,6 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	type plain Snapshot
 	return json.Marshal(plain(s))
 }
-
-func dropConsultID(c *transcript.Consult) { c.ID = "" }
 
 func firstN[T any](list []T, n int) []T { return list[:min(n, len(list))] }
 

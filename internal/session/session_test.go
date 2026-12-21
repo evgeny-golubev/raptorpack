@@ -17,13 +17,12 @@ import (
 )
 
 // tabTitles are the starts of the boxes' titles, from top to bottom.
-var tabTitles = []string{"MEMBERS", "Opus 5.5 · main", "ADVISOR", "GATE", "PLAN", "AGENTS", "PROCESSES", "OPEN", "last turn", "LOG"}
+var tabTitles = []string{"MEMBERS", "Opus 5.5 · main", "GATE", "PLAN", "AGENTS", "PROCESSES", "OPEN", "last turn", "LOG"}
 
 // tabFull has every box filled.
 func tabFull() Snapshot {
 	s := claudeSession()
 	s.Members = membersOfTab().Members
-	s.Consults, s.FirstPromptAt = advisorSession().Consults, ago(1000)
 	s.Gate = gateSession().Gate
 	s.Plan = planSession().Plan
 	s.Agents = boxesAgents()
@@ -144,7 +143,7 @@ func TestTabWithHostileText(t *testing.T) {
 						if cols < 80 || reading != nil {
 							continue
 						}
-						for _, title := range []string{"MEMBERS", "· main", "ADVISOR", "GATE", "PLAN", "AGENTS", "PROCESSES", "OPEN", "last turn", "LOG"} {
+						for _, title := range []string{"MEMBERS", "· main", "GATE", "PLAN", "AGENTS", "PROCESSES", "OPEN", "last turn", "LOG"} {
 							has(t, text, title)
 						}
 					}
@@ -221,7 +220,6 @@ func TestTabWithExtremeNumbers(t *testing.T) {
 	fresh := func() (Snapshot, []func(int64, float64)) {
 		s := tabFull()
 		s.Members[0].Used, s.Turn.MS = ptr(5.0), nil
-		s.Agents[0].Consults = []transcript.Consult{{At: ago(40), Done: ago(30)}, {At: ago(20)}}
 		return s, tabNumbers(reflect.ValueOf(&s).Elem())
 	}
 	_, numbers := fresh()
@@ -254,7 +252,7 @@ func TestTabWithExtremeNumbers(t *testing.T) {
 func TestTabNarrow(t *testing.T) {
 	s := tabFull()
 	text := ui.Plain(Rows(&s, 20, testNow, Pane{Rows: 30}))
-	for _, title := range []string{"▾ MEMBERS", "▾ Opus 5.5 · main", "▾ ADVISOR", "▾ GATE", "▾ PLAN", "▾ AGENTS", "▾ PROCESSES", "▾ OPEN", "▾ ✓ last turn", "▾ LOG"} {
+	for _, title := range []string{"▾ MEMBERS", "▾ Opus 5.5 · main", "▾ GATE", "▾ PLAN", "▾ AGENTS", "▾ PROCESSES", "▾ OPEN", "▾ ✓ last turn", "▾ LOG"} {
 		has(t, text, title)
 	}
 	for _, s := range []Snapshot{{}, {Agent: agent.Agy}, {Agent: agent.Agy, Reading: ptr(42)}} {

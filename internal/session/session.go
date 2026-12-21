@@ -32,7 +32,6 @@ func Rows(s *Snapshot, cols int, now time.Time, pane Pane) []ui.Row {
 		return out
 	}
 	add(mainBox(s, v))
-	add(advisorBox(s, v))
 	add(gateBox(s, v))
 	add(planBox(s, v))
 	add(agentsBox(s, v))
@@ -48,8 +47,8 @@ func Rows(s *Snapshot, cols int, now time.Time, pane Pane) []ui.Row {
 const turnFrame = 50 * time.Millisecond
 
 // NextRedraw is how long what Rows drew at now stays right, always more than 0.
-// The ages in ADVISOR only follow by the minute, or a tab where nothing runs
-// would be drawn every second.
+// Ages only follow by the minute, or a tab where nothing runs would be drawn
+// every second.
 func NextRedraw(s *Snapshot, now time.Time) time.Duration {
 	untilSecond := time.Second - time.Duration(now.Nanosecond())
 	wait := time.Duration(59-now.Second())*time.Second + untilSecond

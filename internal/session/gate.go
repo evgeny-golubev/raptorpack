@@ -1,107 +1,12 @@
 package session
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
-
-// advisorConsult is a consult of the agent, or of one of its subagents.
-type advisorConsult struct {
-	transcript.Consult
-	sub bool
-}
-
-func advisorBox(s *Snapshot, v view) []ui.Row {
-	consults, bySubs := advisorConsults(s, v)
-	if len(consults) == 0 {
-		return nil
-	}
-	last, state := consults[len(consults)-1], "on call"
-	for _, c := range consults {
-		if c.Done == 0 {
-			last, state = c, "consulting"
-		}
-	}
-
-	box := v.box("Advisor", "ADVISOR · "+state, ui.Ink{Colour: ui.Purple})
-	box.Right = dim(fmt.Sprintf("consults %d", len(consults)))
-	return box.Rows(v.cols, func(n int) []ui.Row {
-		now := v.now.Unix()
-		var when, took, subs ui.Row
-		switch {
-		case last.At == 0:
-		case last.Done == 0:
-			when = plain("consulting " + span(now-last.At))
-		default:
-			when = plain("last " + span(now-last.Done) + " ago")
-			took = plain("took " + span(last.Done-last.At))
-		}
-		if bySubs > 0 {
-			subs = plain(fmt.Sprintf("%d by subagents", bySubs))
-		}
-		from := cmp.Or(s.FirstPromptAt, consults[0].At, now)
-		return []ui.Row{advisorTimeline(consults, from, now, n), dots(when, took, subs)}
-	})
-}
-
-// advisorConsults are all consults, oldest first, and how many are subagents'.
-func advisorConsults(s *Snapshot, v view) (all []advisorConsult, bySubs int) {
-	for _, c := range s.Consults {
-		all = append(all, advisorConsult{Consult: c})
-	}
-	for _, a := range s.Agents {
-		running := AgentRunning(a, v.now)
-		for _, c := range a.Consults {
-			if c.Done == 0 && !running {
-				c.Done = cmp.Or(a.Last, c.At) // it stopped while it consulted
-			}
-			all = append(all, advisorConsult{c, true})
-			bySubs++
-		}
-	}
-	slices.SortStableFunc(all, func(a, b advisorConsult) int { return cmp.Compare(a.At, b.At) })
-	return all, bySubs
-}
-
-// advisorTimeline is a line of n columns between two times, with a mark for each
-// consult.
-func advisorTimeline(consults []advisorConsult, from, to int64, n int) ui.Row {
-	faint := ui.Style{Colour: ui.Purple, Dim: true}
-	marks := map[int]ui.Row{}
-	for _, c := range consults {
-		if c.At == 0 {
-			continue
-		}
-		i := column(c.At, from, to, n)
-		// The agent's own consult wins a shared column.
-		if !c.sub {
-			marks[i] = coloured("♦", ui.Purple)
-		} else if marks[i] == nil {
-			marks[i] = styled("◇", faint)
-		}
-	}
-	var out ui.Row
-	for i := range n {
-		before, after := marks[i-1] != nil, marks[i+1] != nil
-		switch {
-		case marks[i] != nil:
-			out = append(out, marks[i]...)
-		case before && after:
-			out = append(out, plain(" ")...)
-		case after:
-			out = append(out, styled("╴", faint)...)
-		case before:
-			out = append(out, styled("╶", faint)...)
-		default:
-			out = append(out, styled("─", faint)...)
-		}
-	}
-	return out
-}
 
 var gateColours = map[string]ui.Colour{"allowed": ui.Mint, "classifier": ui.Aqua, "you": ui.Blue, "denied": ui.Red}
 

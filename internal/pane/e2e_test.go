@@ -56,7 +56,6 @@ func TestEveryAgent(t *testing.T) {
 		{
 			kind: "claude", folder: "/app", transcript: d.claude(),
 			rows: "1 working|Test 5 · main|○ idle|Panel tabs|⎇ main|▮▮▮▯▯ high|21%|41k/200k|5h |12% ↻1h|" +
-				"ADVISOR · on call|consults 1|took 30s|" +
 				"GATE · permissions|2 checks|■ 1 allowed|✗ 1 denied|f: file 1  s: shell 1  o: other 0|" +
 				"PLAN|● running|20261202-tabs|1/2|✓ 1 Parser|○ 2 Tabs|AGENTS · 0 running|✓ 1: Look at tabs|0:42|" +
 				"PROCESSES · 1 running|TOKEN=••• ./batch.sh all  shell|OPEN|○ Draw the tabs|▸ Update the README|" +

@@ -12,17 +12,6 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
-func advisorSession() Snapshot {
-	return Snapshot{
-		Agent:         agent.Claude,
-		FirstPromptAt: ago(1000),
-		Consults:      []transcript.Consult{{At: ago(700), Done: ago(660)}, {At: ago(200), Done: ago(163)}},
-		Agents: []*transcript.Agent{
-			{Finished: true, Last: ago(400), Consults: []transcript.Consult{{At: ago(450), Done: ago(430)}}},
-		},
-	}
-}
-
 // gateSession has 100 checks: more than fit in two rows of cells at 40 columns,
 // but not at 80.
 func gateSession() Snapshot {
@@ -63,13 +52,6 @@ func planSession() Snapshot {
 	return Snapshot{Agent: agent.Claude, Plan: plan}
 }
 
-func TestAdvisorGolden(t *testing.T) {
-	s := advisorSession()
-	golden(t, "advisor_open", s, view{}, advisorBox)
-	golden(t, "advisor_folded", s, view{Pane: Pane{Folded: map[string]bool{"Advisor": true}}}, advisorBox)
-	golden(t, "advisor_empty", Snapshot{Agent: agent.Claude, FirstPromptAt: ago(9)}, view{}, advisorBox)
-}
-
 func TestGateGolden(t *testing.T) {
 	s := gateSession()
 	golden(t, "gate_closed", s, view{}, gateBox)
@@ -83,56 +65,6 @@ func TestPlanGolden(t *testing.T) {
 	golden(t, "plan_open", s, view{}, planBox)
 	golden(t, "plan_folded", s, view{Pane: Pane{Folded: map[string]bool{"Plan": true}}}, planBox)
 	golden(t, "plan_empty", Snapshot{Agent: agent.Claude}, view{}, planBox)
-}
-
-func TestAdvisorBox(t *testing.T) {
-	draw := func(s Snapshot) string { return ui.Plain(advisorBox(&s, view{cols: 60, now: testNow})) }
-	own := []transcript.Consult{{At: ago(34), Done: ago(7)}}
-	s := Snapshot{FirstPromptAt: ago(134), Consults: own}
-	text := draw(s)
-	has(t, text, "ADVISOR · on call")
-	has(t, text, "consults 1")
-	has(t, text, "─╴♦╶─")
-	has(t, text, "last 7s ago · took 27s")
-	hasnt(t, text, "subagents")
-
-	s.Agents = []*transcript.Agent{{Finished: true, Consults: []transcript.Consult{{At: ago(124), Done: ago(94)}}}}
-	text = draw(s)
-	has(t, text, "consults 2")
-	has(t, text, "─╴◇╶─")
-	has(t, text, "─╴♦╶─")
-	has(t, text, "1 by subagents")
-
-	s.Agents[0].Consults = []transcript.Consult{{At: ago(34)}}
-	hasnt(t, draw(s), "◇") // the agent's own wins the column
-
-	// One that stopped while it consulted.
-	s = Snapshot{FirstPromptAt: ago(134), Agents: []*transcript.Agent{
-		{Finished: true, Last: ago(74), Consults: []transcript.Consult{{At: ago(84)}}},
-	}}
-	has(t, draw(s), "ADVISOR · on call")
-	has(t, draw(s), "last 1m14s ago · took 10s · 1 by subagents")
-	equal(t, "the snapshot's own consult", s.Agents[0].Consults[0].Done, 0)
-
-	// An open consult counts, also when a later one is done.
-	s = Snapshot{Consults: []transcript.Consult{{At: ago(40)}, {At: ago(20), Done: ago(10)}}}
-	has(t, draw(s), "ADVISOR · consulting")
-	has(t, draw(s), "│ consulting 40s  ")
-
-	has(t, draw(Snapshot{Consults: []transcript.Consult{{Done: ago(1)}}}), "consults 1")
-}
-
-func TestAdvisorColours(t *testing.T) {
-	consults := []advisorConsult{{transcript.Consult{At: 10}, false}, {transcript.Consult{At: 14}, true}}
-	row := advisorTimeline(consults, 10, 20, 11)
-	equal(t, "timeline", row.String(), "♦╶─╴◇╶─────")
-	equal(t, "own", row[0].Style, ui.Style{Colour: ui.Purple})
-	equal(t, "a subagent's", row[4].Style, ui.Style{Colour: ui.Purple, Dim: true})
-
-	consults[1].At = 12
-	equal(t, "close marks", advisorTimeline(consults, 10, 20, 11).String(), "♦ ◇╶───────")
-	consults[0].At, consults[1].At = 5, 30
-	equal(t, "outside", advisorTimeline(consults, 10, 20, 5).String(), "♦╶─╴◇")
 }
 
 func TestGateBox(t *testing.T) {

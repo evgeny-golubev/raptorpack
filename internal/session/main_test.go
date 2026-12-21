@@ -365,7 +365,6 @@ func TestSnapshotSendsOnlyWhatIsDrawn(t *testing.T) {
 		Processes: []transcript.BackgroundTask{
 			{ID: "hidden", Name: "npm run dev", At: 5},
 		},
-		Consults: []transcript.Consult{{ID: "hidden", At: 7}},
 	}
 	for i := range 7 {
 		s.Gate.Checks = append(s.Gate.Checks, transcript.Check{Family: "file", Tool: "Read", Target: fmt.Sprint(i)})
