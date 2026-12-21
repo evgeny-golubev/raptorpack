@@ -40,14 +40,16 @@ func TestSwitchFrom1x(t *testing.T) {
 		sidecar = "require(\"extensions.rex-sidecar\")\n"
 		flow    = "require(\"extensions.rex-flow\")\n"
 		hub     = "require(\"extensions.rex-hub\")\n"
-		keep    = "require(\"extensions.rex-resume\")\nrequire(\"extensions.rex-crab-pond\")\n"
+		resume  = "require(\"extensions.rex-resume\")\n"
+		keep    = "require(\"extensions.rex-crab-pond\")\n"
 		off     = "-- raptorpack:off "
 	)
 	for name, c := range map[string]struct{ before, after string }{
 		"sidecar":       {sidecar, off + sidecar},
 		"flow":          {flow, off + flow},
 		"hub":           {hub, off + hub},
-		"all three":     {keep + sidecar + "keys()\n" + flow + hub, keep + off + sidecar + "keys()\n" + off + flow + off + hub},
+		"resume":        {resume, off + resume},
+		"all four":      {keep + resume + sidecar + "keys()\n" + flow + hub, keep + off + resume + off + sidecar + "keys()\n" + off + flow + off + hub},
 		"single quotes": {"require('extensions.rex-flow')\n", off + "require('extensions.rex-flow')\n"},
 		"spaces":        {"if x then\n\trequire ( \"extensions.rex-hub\" ) ;\nend\n", "if x then\n" + off + "\trequire ( \"extensions.rex-hub\" ) ;\nend\n"},
 		"already commented": {"-- require(\"extensions.rex-sidecar\")\n" + flow,
@@ -72,6 +74,32 @@ func TestSwitchFrom1x(t *testing.T) {
 			h.wantSnapshot(before)
 		})
 	}
+}
+
+// A beta's switch left the line of rex-resume active, which fails once a pull
+// removed rex-resume.
+func TestSwitchAfterABeta(t *testing.T) {
+	const (
+		resume  = "require(\"extensions.rex-resume\")\n"
+		sidecar = "require(\"extensions.rex-sidecar\")\n"
+		off     = "-- raptorpack:off "
+	)
+	h := newItemHome(t)
+	editPut(t, h.init, sidecar, 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	h.edit(h.init, off, resume+off)
+	h.switchState(Outdated, "has a 1.x line that is active again")
+	h.rexState(Current)
+
+	out, err = h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x.\n", "the line of rex-resume too")
+	editWant(t, h.init, off+resume+off+sidecar+rexBlock, 0o644)
+	h.rexState(Current)
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
+	editWant(t, h.init, resume+sidecar, 0o644)
 }
 
 func TestSwitchKeepsTheBytes(t *testing.T) {
@@ -146,7 +174,7 @@ func TestSwitchNothingToDo(t *testing.T) {
 	for name, init := range map[string]string{
 		"no init.lua":           "",
 		"only commented":        "-- require(\"extensions.rex-flow\")\n--[[\nrequire(\"extensions.rex-hub\")\n]]\n",
-		"resume and the pond":   "require(\"extensions.rex-resume\")\nrequire(\"extensions.rex-crab-pond\")\n",
+		"the pond":              "require(\"extensions.rex-crab-pond\")\n",
 		"the pond switched off": "-- raptorpack:off require(\"extensions.rex-crab-pond\")\n",
 		"our block's bin":       "-- raptorpack:begin\nrequire(\"raptorpack\").setup{ bin = \"/Users/me/rex-flow/raptorpack\" }\n-- raptorpack:end\n",
 	} {
@@ -420,6 +448,7 @@ func TestSwitchUnavailable(t *testing.T) {
 func TestScanV1(t *testing.T) {
 	for code, want := range map[string]v1Lines{
 		"require(\"extensions.rex-flow\")\nkeys()\nrequire 'extensions.rex-hub'\n":                                    {bare: []int{0}, others: []int{3}},
+		"require('extensions.rex-resume')\nlocal r = require(\"extensions.rex-resume\")\n":                            {bare: []int{0}, others: []int{2}},
 		"x = [[\nrequire(\"extensions.rex-flow\")\n]]\n":                                                              {others: []int{1}},
 		"--[[\nrequire(\"extensions.rex-flow\")\n]]\n":                                                                {},
 		"-- raptorpack:off require(\"extensions.rex-flow\")\n":                                                        {marked: 1},

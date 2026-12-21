@@ -1478,11 +1478,13 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
 `installed.json` lists it.
 
 - It comments out each whole line that only loads `extensions.rex-sidecar`,
-  `rex-flow` or `rex-hub` with `require`, in double or single quotes, and is a
-  statement of its own, by putting `-- raptorpack:off ` before it. Lines of
-  rex-resume and rex-crab-pond stay, and so do the lines of raptorpack's own block,
-  whose `bin` path may hold such a name. The item `plugin-pond` does the same with
-  the line of rex-crab-pond, by the same rules, see Installing.
+  `rex-flow`, `rex-hub` or `rex-resume` with `require`, in double or single quotes,
+  and is a statement of its own, by putting `-- raptorpack:off ` before it.
+  rex-resume defines none of the Rex plugin's names, but is gone in 2.0, so its line
+  fails after a pull. Lines of rex-crab-pond stay, and so do the lines of
+  raptorpack's own block, whose `bin` path may hold such a name. The item
+  `plugin-pond` does the same with the line of rex-crab-pond, by the same rules, see
+  Installing.
 - Any other line that loads one of them, such as one with a local variable, or a
   `require` line that is a part of a longer statement, as after `local flow =`, is
   shown with its number and left alone. When there are only such lines, or a long
@@ -1500,16 +1502,16 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
 - Once the switch is accepted, also an edited one, and `init.lua` as the switch
   leaves it loads nothing of 1.x, the Rex plugin defines the 1.x actions in the same
   run (`v1_actions`). When the switch is left alone, it doesn't.
-- Its next step says that the sidecar and rex-flow watchers of 1.x run until Rex
-  Server restarts, with a `pkill` command that stops only those two, and that agents
-  started under 1.x need a restart to talk.
+- Its next step says that it switches off rex-resume's line too, that the sidecar
+  and rex-flow watchers of 1.x run until Rex Server restarts, with a `pkill` command
+  that stops only those two, and that agents started under 1.x need a restart to
+  talk.
 
 **After a `git pull` on `main`.** `main` has none of the 1.x extensions, so a
 `require("extensions.rex-…")` line that is still active in `init.lua` fails. The
-switch and `plugin-pond` comment out all of them but rex-resume's, which the user
-deletes, or the user puts the checkout on `v1`. The 1.x files that git ignores,
-such as `rex-sidecar/settings.json` and the task states, stay in the checkout for
-the import. The 1.x `rex_crab_pond_*` actions are gone, and the pond plugin's are
+switch and `plugin-pond` comment them out, or the user puts the checkout on `v1`.
+The 1.x files that git ignores, such as `rex-sidecar/settings.json` and the task
+states, stay in the checkout for the import. The 1.x `rex_crab_pond_*` actions are gone, and the pond plugin's are
 `raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
 
 ## Update

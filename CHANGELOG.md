@@ -80,9 +80,9 @@ is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
 - **The Lua extensions are gone from `main`.** After `git pull` in
   `~/.config/rex/extensions`, rex-sidecar, rex-flow, rex-hub, rex-crab-pond
   and rex-resume aren't there, and each `require("extensions.rex-…")` line
-  still active in `init.lua` fails. Setup switches off all of them but
-  rex-resume's, which you delete yourself. Your 1.x settings and state stay
-  in the checkout, where `setup --import` reads them.
+  still active in `init.lua` fails. Setup switches them off, rex-resume's
+  too. Your 1.x settings and state stay in the checkout, where
+  `setup --import` reads them.
 - **The 1.x action names keep working** once no 1.x line is active: `hub_*`,
   `tasks_*` and `rex_sidecar_*`, with their keys. The `chat_*` and
   `rex_crab_pond_*` actions are gone: agents talk with `raptorpack ask`,

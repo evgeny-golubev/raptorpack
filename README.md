@@ -156,13 +156,12 @@ A setting you already have in raptorpack wins. Each part is copied once, so
 running it again copies only what is left, also after a failure.
 
 **What stays.** The 1.x files are only read, and nothing of 1.x is deleted.
-The item `switch-from-1x` comments out the three 1.x lines in `init.lua`,
-`require("extensions.rex-sidecar")`, `rex-flow` and `rex-hub`, with a
-`-- raptorpack:off` mark. The item `plugin-pond` does the same with the line of
-rex-crab-pond. Setup leaves the line of rex-resume alone, so delete it
-yourself. `raptorpack uninstall` puts the lines back. Once no 1.x line is
-active, the Rex plugin also defines the 1.x action names (`hub_*`, `tasks_*`,
-`rex_sidecar_*`) and keys, so your bindings keep working. The `chat_*` actions are gone.
+The item `switch-from-1x` comments out the 1.x lines in `init.lua`,
+`require("extensions.rex-sidecar")`, `rex-flow`, `rex-hub` and `rex-resume`,
+with a `-- raptorpack:off` mark. The item `plugin-pond` does the same with the
+line of rex-crab-pond. `raptorpack uninstall` puts the lines back. Once no 1.x
+line is active, the Rex plugin also defines the 1.x action names (`hub_*`,
+`tasks_*`, `rex_sidecar_*`) and keys, so your bindings keep working. The `chat_*` actions are gone.
 
 **The Claude Code plugins.** The marketplace `rex-extensions` is now
 `raptorpack`, and rex-flow, rex-sidecar-task-list and rex-skill-eval are now
@@ -188,11 +187,10 @@ pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-crab-po
 then holds raptorpack's repository, which has none of the 1.x extensions:
 rex-sidecar, rex-flow, rex-hub, rex-crab-pond and rex-resume are gone. Each
 `require("extensions.rex-…")` line still active in `init.lua` then fails.
-`raptorpack setup` switches off all of them but rex-resume's, which you
-delete yourself, or stay on 1.x. Your 1.x settings and state stay in the
-checkout, where `raptorpack setup --import` reads them. 1.x watchers that
-still run can't open their panes any more; stop them with the `pkill`
-commands above. The `rex_crab_pond_*` actions are gone; the pond plugin has
+`raptorpack setup` switches them off, or stay on 1.x. Your 1.x settings and
+state stay in the checkout, where `raptorpack setup --import` reads them. 1.x
+watchers that still run can't open their panes any more; stop them with the
+`pkill` commands above. The `rex_crab_pond_*` actions are gone; the pond plugin has
 `raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
 
 **Staying on 1.x.** Tag `v1.10.0` and branch `v1` keep the old extensions. If

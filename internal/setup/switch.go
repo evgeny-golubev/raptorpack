@@ -13,9 +13,9 @@ import (
 // blockBegin nor blockEnd, which blockFind would take for a damaged marker.
 const switchMarker = "-- raptorpack:off "
 
-// v1Require is a whole line that only loads a 1.x extension whose names the
-// Rex plugin defines too.
-var v1Require = regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-(sidecar|flow|hub)"|'extensions\.rex-(sidecar|flow|hub)')[ \t]*\)[ \t]*;?[ \t]*$`)
+// v1Require is a whole line that only loads a 1.x extension that raptorpack
+// replaces, or rex-resume, which is gone in 2.0 and fails after a pull.
+var v1Require = regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-(sidecar|flow|hub|resume)"|'extensions\.rex-(sidecar|flow|hub|resume)')[ \t]*\)[ \t]*;?[ \t]*$`)
 
 // v1Family is the 1.x extensions that one item switches off. The families
 // share no line, so neither item counts the other's.
@@ -25,7 +25,7 @@ type v1Family struct {
 }
 
 var (
-	familySwitch = v1Family{require: v1Require, token: v1Extension}
+	familySwitch = v1Family{require: v1Require, token: regexp.MustCompile(`rex-(sidecar|flow|hub|resume)\b`)}
 	// The pond item switches off the 1.x crab pond, which the pond plugin replaces.
 	familyPond = v1Family{
 		require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-crab-pond"|'extensions\.rex-crab-pond')[ \t]*\)[ \t]*;?[ \t]*$`),
@@ -47,7 +47,7 @@ func familyOf(off []string) v1Family {
 // and the sh loops around them, which would start them again.
 const stopV1Watchers = `pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$'`
 
-const switchNote = "After `rex config reload`, the sidecar and rex-flow watchers of 1.x keep running until Rex Server restarts. " +
+const switchNote = "It switches off the line of rex-resume too, since 2.0 has no rex-resume. After `rex config reload`, the sidecar and rex-flow watchers of 1.x keep running until Rex Server restarts. " +
 	"To stop only those two now, run `" + stopV1Watchers + "`. Agents that started under 1.x need a restart to talk."
 
 // v1Lines is what init.lua loads of 1.x.
