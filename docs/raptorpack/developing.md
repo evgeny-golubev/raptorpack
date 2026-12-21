@@ -242,7 +242,9 @@ publishes needs the maintainer's OK.
    `dist/` once, such as with `version` and `help`.
 2. Date the release on the day: change `## v2.0.0 — unreleased` in `CHANGELOG.md`
    to the date, as in `## v1.10.0 — 2026-12-15`, and commit it on the `raptorpack`
-   branch before the tag.
+   branch before the tag. In the same commit, set `claudeMarketplaceSource` in
+   `internal/setup/claudeplugin.go` back to `evgeny-golubev/raptorpack`, and drop
+   `#v2` from the `marketplace add` commands in the READMEs.
 3. Keep 1.x: push the branch `v1` from the tag `v1.10.0`.
 
    ```sh
@@ -273,8 +275,8 @@ publishes needs the maintainer's OK.
 8. Install from Homebrew on this Mac, and check it:
    `brew install evgeny-golubev/tap/raptorpack`, then `raptorpack version` says `2.0.0`,
    `raptorpack doctor` runs, and `raptorpack update --check` says it's the latest.
-   Leave `claude-plugin` until the next step: `main` still has the 1.x rex-flow
-   plugin, so `setup` fails for it until then.
+   Leave `claude-plugin` until the next step: `main` still has the 1.x
+   marketplace, so `setup` fails for it until then.
 
    Then take the README's pictures again with this build and made-up data, and
    commit them on `raptorpack`:
