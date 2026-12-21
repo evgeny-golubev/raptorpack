@@ -67,7 +67,7 @@ is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
   `raptorpack plugin call tasks` or `reminders`.
 - **review-pr comments on the PR's lines:** when the review has findings on
   lines of the PR and you pick "Inline where possible", it posts them as
-  inline comments, in one review with a short summary. The raptorpack plugin
+  inline comments, in one review with a short summary. The RaptorPack plugin
   is 1.1.0.
 - **Requirements:** macOS, Rex Server 1.0.2 or later, and Claude Code 2.1.69 or
   later for its hooks.
