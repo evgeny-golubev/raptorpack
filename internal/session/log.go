@@ -21,7 +21,6 @@ const (
 	logTeal     ui.Colour = "#6BA8A0"
 	logBlue     ui.Colour = "#7A9EC2"
 	logLavender ui.Colour = "#A498C4"
-	logPurple   ui.Colour = "#A98ED4"
 )
 
 const (
@@ -142,8 +141,6 @@ func logEntry(e transcript.LogEntry, theme ui.Theme, n int) (icon, text ui.Row) 
 	switch e.Who {
 	case "gate":
 		return coloured("✗", logRose), coloured(failed, logRose)
-	case "advisor":
-		return coloured("♦", logPurple), plain(all)
 	case "agent":
 		text = plain(all)
 		if phase, rest, ok := strings.Cut(all, " · "); ok {

@@ -58,7 +58,7 @@
 │ tests 12 ✓9 ✗3  failed commands 12                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
-╭ LOG ───────────────────────────────────────────────────────────────────── 24 ╮
+╭ LOG ───────────────────────────────────────────────────────────────────── 23 ╮
 │ 18:00 › retry                                                                │
 │       › retry                                                                │
 │       ✎ src/panel.go ×3                                                      │
@@ -66,8 +66,7 @@
 │       - old.go                                                               │
 │       • b/plot.ipynb                                                         │
 │       ▷ build                                                                │
-│ 18:03 ♦ consulted                                                            │
-│       ⟲ Compacted context                                                    │
+│ 18:03 ⟲ Compacted context                                                    │
 │       ⟲ interrupted                                                          │
 │       ✗ Write /etc/hosts                                                     │
 │       ✦ started · Review the parser                                          │

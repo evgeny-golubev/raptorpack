@@ -39,7 +39,6 @@ func logEveryKind() Snapshot {
 		transcript.LogEntry{Text: "Delete → old.go", At: ago(234)},
 		transcript.LogEntry{Text: "NotebookEdit → a/b/plot.ipynb", At: ago(233)},
 		transcript.LogEntry{Text: "Workflow → build", At: ago(232)},
-		transcript.LogEntry{Who: "advisor", Text: "consulted"},
 		transcript.LogEntry{Text: "Compacted context", Kind: "lifecycle"},
 		transcript.LogEntry{Text: "interrupted"},
 		transcript.LogEntry{Who: "gate", Text: "✗ Write /etc/hosts"},
@@ -59,7 +58,7 @@ func logEveryKind() Snapshot {
 
 func TestLogGolden(t *testing.T) {
 	golden(t, "log", logEveryKind(), view{Pane: Pane{Rows: 40}}, logBox)
-	open := map[string]bool{LogPrefix + "16": true, LogPrefix + "19": true}
+	open := map[string]bool{LogPrefix + "15": true, LogPrefix + "18": true}
 	golden(t, "log_open", logEveryKind(), view{Pane: Pane{Rows: 40, Open: open}}, logBox)
 	golden(t, "log_little_room", logEveryKind(), view{Pane: Pane{Rows: 1}}, logBox)
 	golden(t, "log_folded", logEveryKind(), view{Pane: Pane{Rows: 40, Folded: map[string]bool{"Log": true}}}, logBox)
@@ -75,26 +74,25 @@ func TestLogBox(t *testing.T) {
 	equal(t, "equal prompts", strings.Count(text, "› retry"), 2)
 	has(t, text, "✎ src/panel.go ×3")
 	has(t, text, "+ out/new.go")
-	has(t, text, "18:03 ♦ consulted")
-	has(t, text, "│       ⟲ Compacted context")
+	has(t, text, "18:03 ⟲ Compacted context")
 	has(t, text, "◦ read x/SKILL.md")
 	hasnt(t, text, "summarize.py")
-	has(t, clicked(rows, LogPrefix+"16"), "$ Summarise hot threads")
-	has(t, clicked(rows, LogPrefix+"19"), "▸ explored 2")
-	equal(t, "a click on a row without a detail", clicked(rows, LogPrefix+"17"), "")
+	has(t, clicked(rows, LogPrefix+"15"), "$ Summarise hot threads")
+	has(t, clicked(rows, LogPrefix+"18"), "▸ explored 2")
+	equal(t, "a click on a row without a detail", clicked(rows, LogPrefix+"16"), "")
 
-	v.Open = map[string]bool{LogPrefix + "16": true}
+	v.Open = map[string]bool{LogPrefix + "15": true}
 	has(t, ui.Plain(logBox(&s, v)), "        $ python3 summarize.py")
 
 	v.now = testNow.In(time.FixedZone("", 2*3600))
-	has(t, ui.Plain(logBox(&s, v)), "20:03 ♦ consulted")
+	has(t, ui.Plain(logBox(&s, v)), "20:03 ⟲ Compacted context")
 
 	s = Snapshot{Log: []transcript.LogEntry{{ID: 1, Who: "main", Text: "interrupted"}}}
 	has(t, ui.Plain(logBox(&s, v)), "--:-- ⟲ interrupted")
 
 	v.cols = 30
 	s = logEveryKind()
-	has(t, ui.Plain(logBox(&s, v)), "▾ LOG 24\n20:00 › retry\n")
+	has(t, ui.Plain(logBox(&s, v)), "▾ LOG 23\n20:00 › retry\n")
 }
 
 func TestLogBurst(t *testing.T) {
@@ -123,7 +121,7 @@ func TestLogGroups(t *testing.T) {
 		{ID: 2, Who: "main", Kind: "cmd", Text: "build"},
 		{ID: 3, At: 12, Who: "main", Kind: "test_ok", Text: "build"},
 		{ID: 4, At: 13, Who: "agent", Text: "build"},
-		{ID: 5, At: 14, Who: "advisor", Text: "build"},
+		{ID: 5, At: 14, Who: "gate", Text: "build"},
 	}
 	groups := logGroups(log)
 	equal(t, "groups", len(groups), 4)
@@ -141,7 +139,6 @@ func TestLogEntry(t *testing.T) {
 		want            ui.Row
 	}{
 		{"gate", "", "✗ Write a.go", coloured("✗", logRose), coloured("Write a.go", logRose)},
-		{"advisor", "", "consulted", coloured("♦", logPurple), plain("consulted")},
 		{"agent", "", "done · Review · twice", coloured("✦", theme.Agent), ui.Row{ui.Text("done · ", dimmed), ui.Text("Review · twice", ui.Style{})}},
 		{"agent", "agent", "msg · hi", coloured("✦", theme.Agent), ui.Row{ui.Text("msg · ", dimmed), ui.Text("hi", ui.Style{})}},
 		{"main", "test_ok", "go test", coloured("✓", logMint), plain("go test")},
