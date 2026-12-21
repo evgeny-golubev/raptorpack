@@ -1,8 +1,12 @@
 ![raptorpack: a better home for coding agents](docs/header.png)
 
 > [!IMPORTANT]
-> **raptorpack 2.0 needs Rex Server 1.0.2 or later.** Until Rex 1.0.2 is
-> released, use the Rex preview build, or keep using rex-extensions 1.x.
+> **raptorpack 2.0 is made for Rex Server 1.0.2 or later.** Until Rex Server
+> 1.0.2 is released, use the Rex preview build, or keep using rex-extensions
+> 1.x. On Rex Server 1.0.1 the sidecar, its plugins, the Crabs strip, the
+> Agent Dashboard and the hooks work, but typing into panes doesn't: Hub
+> messages, partners, council, and waking idle agents by a typed line.
+> `raptorpack doctor` says so.
 >
 > **On rex-extensions 1.x?** A `git pull` on `main` in
 > `~/.config/rex/extensions` now removes the 1.x extensions, rex-resume
@@ -76,8 +80,10 @@ installs it. If you download the binary yourself, from the
 [releases](https://github.com/evgeny-golubev/raptorpack/releases), run
 `xattr -d com.apple.quarantine raptorpack` once.
 
-**Requirements.** macOS on Apple silicon or Intel, and Rex 1.0.2 or later;
-until Rex 1.0.2 is released, the Rex preview build.
+**Requirements.** macOS on Apple silicon or Intel, and Rex Server 1.0.2 or
+later; until Rex Server 1.0.2 is released, the Rex preview build. On Rex
+Server 1.0.1 everything but typing into panes works, see the notice at the
+top.
 Install the CLI of each agent you use. The hooks for Claude Code need Claude
 Code 2.1.69 or later. OpenCode's sessions are read from OpenCode 2 on, and
 its hooks work with OpenCode 1 only, so OpenCode 2 gets questions as a typed

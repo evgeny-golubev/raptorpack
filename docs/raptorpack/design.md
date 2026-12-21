@@ -183,7 +183,7 @@ inside a changed list move to the list's top.
 
 Only `internal/rex` does it. The daemon holds the connection. `doctor` makes one of
 its own when the daemon has none, and only reads. Checked by hand on 2026-12-15
-with Rex 1.0.2-preview.2:
+with Rex Server 1.0.2-preview.2:
 
 - Unix socket from `$REX_SERVER` (`unix://`, percent-encoded), else
   `~/Library/Application Support/rex/server.sock`.
@@ -229,6 +229,22 @@ with Rex 1.0.2-preview.2:
   Dashboard.
 - After a restart of Rex Server, floats come back as plain shells, as splits do, and
   the daemon closes ours (checked on 2026-12-17).
+- Rex Server 1.0.1 (checked on 2026-12-21) speaks API revision 31 and has every
+  method raptorpack calls but the terminal's `input`: `block.method` with
+  `input` fails with `method_not_found`, and `rex api list --json` doesn't name
+  it. 1.0.2-preview.2 (revision 37) has it. So on 1.0.1 nothing can be typed
+  into a pane: no Hub message (and so no partner or council round), and no
+  doorbell line.
+- `GET /api/help` on the same socket is Rex's help document, by Rex's own text:
+  the server's methods and each block type's, with an added `http` field. Its
+  shape isn't checked live, which is why it isn't decoded. When it connects,
+  the client reads it, and `State.NoInput` is true when the document names the
+  terminal's `program_status` but not `input`. A document of another shape, or
+  none, counts as "can type", and the first `input` call that fails with
+  `method_not_found` sets `NoInput` for that connection. Then `Block` fails
+  `input` with `ErrNoInput` without asking Rex. The doorbell leaves the
+  requests to the hooks and logs it once for each Rex Server, `hub send` fails
+  at once, and `doctor` names it as a problem.
 
 **Not checked live yet.** This comes from Rex's docs or is assumed, and the code
 and the fake server in `rextest` rely on it. For the first four, `make check-live`

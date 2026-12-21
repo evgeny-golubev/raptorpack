@@ -6,8 +6,12 @@ in each plugin's `plugin.json`.
 ## v2.0.0 — 2026-12-21
 
 > [!IMPORTANT]
-> **raptorpack 2.0 needs Rex Server 1.0.2 or later.** Until Rex 1.0.2 is
-> released, use the Rex preview build, or keep using rex-extensions 1.x.
+> **raptorpack 2.0 is made for Rex Server 1.0.2 or later.** Until Rex Server
+> 1.0.2 is released, use the Rex preview build, or keep using rex-extensions
+> 1.x. On Rex Server 1.0.1 the sidecar, its plugins, the Crabs strip, the
+> Agent Dashboard and the hooks work, but typing into panes doesn't: Hub
+> messages, partners, council, and waking idle agents by a typed line.
+> `raptorpack doctor` says so.
 >
 > **On rex-extensions 1.x?** A `git pull` on `main` in
 > `~/.config/rex/extensions` now removes the 1.x extensions, rex-resume
@@ -59,7 +63,7 @@ is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
 - **The raptorpack and raptorpack-task-list plugins need raptorpack.**
   External reviews and councils run in Hub, and the task skills call
   `raptorpack plugin call tasks` or `reminders`.
-- **Requirements:** macOS, Rex 1.0.2 or later, and Claude Code 2.1.69 or
+- **Requirements:** macOS, Rex Server 1.0.2 or later, and Claude Code 2.1.69 or
   later for its hooks.
 
 ### Moving from 1.x
