@@ -30,7 +30,6 @@ check-live:
 # Runs in the real Rex, with every call faked. Run by hand only.
 check-lua:
 	rex do "$(CURDIR)/assets/rex/test.lua"
-	rex do "$(CURDIR)/tools/stubs-test.lua"
 
 # Builds the release into dist/ and publishes nothing.
 snapshot:

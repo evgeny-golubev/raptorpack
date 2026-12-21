@@ -400,8 +400,8 @@ func TestImportNoSettings(t *testing.T) {
 	}
 }
 
-// A checkout of raptorpack in Rex's extensions folder has rex-sidecar's stubs,
-// which isn't 1.x as long as init.lua doesn't load them.
+// A checkout of raptorpack in Rex's extensions folder can keep a rex-sidecar
+// folder, which isn't 1.x as long as init.lua doesn't load it.
 func TestImportCheckout(t *testing.T) {
 	for name, init := range map[string]string{
 		"no init.lua": "",

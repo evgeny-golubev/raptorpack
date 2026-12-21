@@ -181,8 +181,9 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	provider, _ := v1Field[string](google, "provider")
 	apple := provider == "apple"
 
-	// 1.x shows Changes without the file too. A checkout of raptorpack has the
-	// folder as well, for its stubs, so init.lua must load it or have loaded it.
+	// 1.x shows Changes without the file too. A checkout of raptorpack can keep
+	// the folder as well, with files git ignores, so init.lua must load it or
+	// have loaded it.
 	if _, err := os.Stat(settingsFile); errors.Is(err, fs.ErrNotExist) && isFolder(sidecar) && loadsV1Sidecar(p) {
 		v1.found = true
 		settings = map[string]json.RawMessage{}
