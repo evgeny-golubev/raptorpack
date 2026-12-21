@@ -168,7 +168,7 @@ func TestPaneState(t *testing.T) {
 		records []StatusRecord
 		want    PaneStatus
 	}{
-		// agents/test.lua
+		// from 1.x's agents/test.lua (v1.10.0)
 		{"nothing raised while all work", []StatusRecord{root, child}, PaneStatus{State: "working"}},
 		{"blocked wins over error, no root", []StatusRecord{child, fails, asks}, PaneStatus{State: "blocked", Kind: "question"}},
 		{"an error raises", []StatusRecord{root, fails}, PaneStatus{State: "error"}},
