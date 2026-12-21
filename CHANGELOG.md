@@ -5,13 +5,23 @@ in each plugin's `plugin.json`.
 
 ## v2.0.0 — 2026-12-21
 
+> [!IMPORTANT]
+> **raptorpack 2.0 needs Rex Server 1.0.2 or later.** Until Rex 1.0.2 is
+> released, use the Rex preview build, or keep using rex-extensions 1.x.
+>
+> **On rex-extensions 1.x?** A `git pull` on `main` in
+> `~/.config/rex/extensions` now removes the 1.x extensions, rex-resume
+> included. Your `require("extensions.rex-…")` lines in `init.lua` then fail
+> until you move to raptorpack or put the checkout back on 1.x with
+> `git -C ~/.config/rex/extensions fetch` and
+> `git -C ~/.config/rex/extensions checkout v1`.
+
 rex-extensions is now raptorpack: one program in Go, installed with Homebrew
 and set up with one command. It replaces rex-sidecar, rex-flow, rex-hub and
 rex-crab-pond, and gives Claude Code, Codex, agy, Pi, OpenCode and Cursor the
 sidecar, a conversation between the agents of a tab, Hub and the Agent
-Dashboard. rex-resume stays a Lua extension here and works as before. The
-repository is now `evgeny-golubev/raptorpack`; GitHub redirects the old
-address.
+Dashboard. rex-resume is gone, with nothing in its place. The repository
+is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
 
 ### What's new
 
@@ -67,18 +77,19 @@ address.
   removes the marketplace `rex-extensions`, which uninstalls its plugins, adds
   it again as `raptorpack`, and installs the plugins you had under their new
   names, with their options.
-- **The Lua extensions are stubs.** After `git pull` in
-  `~/.config/rex/extensions`, rex-sidecar, rex-flow, rex-hub and rex-crab-pond
-  each log one line and add one palette action, "rex-extensions moved to
-  raptorpack: how to install" (`rex_extensions_moved`). The rest of your
-  config still loads.
+- **The Lua extensions are gone from `main`.** After `git pull` in
+  `~/.config/rex/extensions`, rex-sidecar, rex-flow, rex-hub, rex-crab-pond
+  and rex-resume aren't there, and each `require("extensions.rex-…")` line
+  still active in `init.lua` fails. Setup switches off all of them but
+  rex-resume's, which you delete yourself. Your 1.x settings and state stay
+  in the checkout, where `setup --import` reads them.
 - **The 1.x action names keep working** once no 1.x line is active: `hub_*`,
   `tasks_*` and `rex_sidecar_*`, with their keys. The `chat_*` and
   `rex_crab_pond_*` actions are gone: agents talk with `raptorpack ask`,
   `answer` and `say`, and the pond has `raptorpack_pond_toggle` and
   `raptorpack_pond_auto_show`.
-- **To stay on 1.x,** run `raptorpack uninstall` if you ran setup, then put
-  the checkout on branch `v1`, which keeps v1.10.0:
+- **To stay on 1.x,** or to keep rex-resume, run `raptorpack uninstall` if
+  you ran setup, then put the checkout on branch `v1`, which keeps v1.10.0:
   `git -C ~/.config/rex/extensions fetch`, then
   `git -C ~/.config/rex/extensions checkout v1`, and restart the watchers.
   Put the Claude Code marketplace on `v1` too. The steps are in

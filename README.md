@@ -1,5 +1,21 @@
 ![raptorpack: a better home for coding agents](docs/header.png)
 
+> [!IMPORTANT]
+> **raptorpack 2.0 needs Rex Server 1.0.2 or later.** Until Rex 1.0.2 is
+> released, use the Rex preview build, or keep using rex-extensions 1.x.
+>
+> **On rex-extensions 1.x?** A `git pull` on `main` in
+> `~/.config/rex/extensions` now removes the 1.x extensions, rex-resume
+> included. Your `require("extensions.rex-…")` lines in `init.lua` then fail
+> until you move to raptorpack, see
+> [Coming from rex-extensions 1.x](#coming-from-rex-extensions-1x), or put the
+> checkout back on 1.x:
+>
+> ```sh
+> git -C ~/.config/rex/extensions fetch
+> git -C ~/.config/rex/extensions checkout v1
+> ```
+
 # raptorpack
 
 One program that makes the [Rex](https://www.superlogical.com) terminal a
@@ -25,7 +41,6 @@ raptorpack was rex-extensions until 2.0.0. Coming from 1.x? See
 | | Name | What you get |
 | --- | --- | --- |
 | Program | [raptorpack](#the-sidecar) | The sidecar, the agents' conversation, Hub, the Agent Dashboard, the crab pond, and the Changes, Tasks and Reminders tabs |
-| Rex extension | [rex-resume](#rex-resume) | Agent conversations and programs like nvim back in their panes after a restart |
 | Claude Code plugin | [raptorpack](#claude-code-plugins) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils |
 | Claude Code plugin | [raptorpack-task-list](#claude-code-plugins) | Claude keeps your task list in step with the work you do together |
 | Claude Code plugin | [raptorpack-skill-eval](#claude-code-plugins) | One short line naming the skills that match your prompt |
@@ -34,8 +49,7 @@ raptorpack was rex-extensions until 2.0.0. Coming from 1.x? See
 [Coming from 1.x](#coming-from-rex-extensions-1x) · [The sidecar](#the-sidecar) ·
 [Plugins](#plugins) · [Crab pond](#crab-pond) · [Talking](#talking) ·
 [Hub](#hub) · [Dashboard](#agent-dashboard) · [Tasks](#tasks-and-reminders) ·
-[Settings](#settings) · [rex-resume](#rex-resume) ·
-[Claude Code plugins](#claude-code-plugins) · [Update](#update) ·
+[Settings](#settings) · [Claude Code plugins](#claude-code-plugins) · [Update](#update) ·
 [Troubleshooting](#troubleshooting) · [Privacy](#privacy) ·
 [Uninstall](#uninstall) · [Repository layout](#repository-layout) ·
 [Tests](#tests) · [Changelog](CHANGELOG.md) · [License](#license)
@@ -59,7 +73,8 @@ installs it. If you download the binary yourself, from the
 [releases](https://github.com/evgeny-golubev/raptorpack/releases), run
 `xattr -d com.apple.quarantine raptorpack` once.
 
-**Requirements.** macOS on Apple silicon or Intel, and Rex 1.0.2 or later.
+**Requirements.** macOS on Apple silicon or Intel, and Rex 1.0.2 or later;
+until Rex 1.0.2 is released, the Rex preview build.
 Install the CLI of each agent you use. The hooks for Claude Code need Claude
 Code 2.1.69 or later. OpenCode's sessions are read from OpenCode 2 on, and
 its hooks work with OpenCode 1 only, so OpenCode 2 gets questions as a typed
@@ -109,8 +124,8 @@ finds. `raptorpack status` shows the daemon, Rex and the agents.
 ## Coming from rex-extensions 1.x
 
 raptorpack replaces rex-sidecar, rex-flow and rex-hub, and its pond plugin
-replaces rex-crab-pond. rex-resume stays a Lua extension in this repository,
-and keeps working as it is.
+replaces rex-crab-pond. rex-resume is gone in 2.0, with nothing in its place;
+to keep it, stay on 1.x.
 
 **Steps.** Install raptorpack, set it up with your 1.x state, and load the Rex
 plugin:
@@ -144,10 +159,10 @@ running it again copies only what is left, also after a failure.
 The item `switch-from-1x` comments out the three 1.x lines in `init.lua`,
 `require("extensions.rex-sidecar")`, `rex-flow` and `rex-hub`, with a
 `-- raptorpack:off` mark. The item `plugin-pond` does the same with the line of
-rex-crab-pond, and the line of rex-resume stays. `raptorpack uninstall` puts
-the lines back. Once no 1.x line is active, the Rex plugin also defines the
-1.x action names (`hub_*`, `tasks_*`, `rex_sidecar_*`) and keys, so your
-bindings keep working. The `chat_*` actions are gone.
+rex-crab-pond. Setup leaves the line of rex-resume alone, so delete it
+yourself. `raptorpack uninstall` puts the lines back. Once no 1.x line is
+active, the Rex plugin also defines the 1.x action names (`hub_*`, `tasks_*`,
+`rex_sidecar_*`) and keys, so your bindings keep working. The `chat_*` actions are gone.
 
 **The Claude Code plugins.** The marketplace `rex-extensions` is now
 `raptorpack`, and rex-flow, rex-sidecar-task-list and rex-skill-eval are now
@@ -170,13 +185,13 @@ pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-crab-po
 ```
 
 **After a `git pull` on `main`.** The 1.x checkout in `~/.config/rex/extensions`
-then holds raptorpack's repository. rex-sidecar, rex-flow, rex-hub and
-rex-crab-pond are stubs there: each logs one line, and they add one palette
-action, "rex-extensions moved to raptorpack: how to install"
-(`rex_extensions_moved`), with these steps. Rex's log is silent while a
-config loads, so look for the action. The stubs do nothing else, so the rest
-of your config still loads. The `rex_crab_pond_*` actions are gone; the pond
-plugin has `raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
+then holds raptorpack's repository, which has none of the 1.x extensions:
+rex-sidecar, rex-flow, rex-hub, rex-crab-pond and rex-resume are gone. Each
+`require("extensions.rex-…")` line still active in `init.lua` then fails.
+`raptorpack setup` switches off all of them but rex-resume's, which you
+delete yourself, or stay on 1.x. Your 1.x settings and state stay in the
+checkout, where `raptorpack setup --import` reads them. The `rex_crab_pond_*` actions are gone; the pond plugin has
+`raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
 
 **Staying on 1.x.** Tag `v1.10.0` and branch `v1` keep the old extensions. If
 you ran `raptorpack setup`, run `raptorpack uninstall` first, which puts the
@@ -417,20 +432,6 @@ Each change is saved at once to `~/.config/raptorpack/config.toml`, which you
 can also edit by hand. The keys are in the
 [design](docs/raptorpack/design.md#files).
 
-## rex-resume
-
-A Rex extension in Lua that stays in this repository. It needs only its
-`agents/` folder, so it works with or without raptorpack, and has its own
-install steps.
-
-**rex-resume** brings back the programs in your panes after a restart:
-`codex resume` for Codex, `agy --conversation` for agy, `pi --session` for Pi,
-`opencode --session` for OpenCode, `cursor-agent --resume` for Cursor, and the
-original command for programs like nvim. Claude Code tells Rex itself how to
-resume. [Install and settings →](rex-resume/README.md)
-
-![rex-resume: a tab's claude, codex, agy, pi, opencode and nvim panes before a restart, the saved snapshot, and the same panes after the restart with their commands typed back in, with made-up data](docs/rex-resume.png)
-
 ## Claude Code plugins
 
 Installed from this repository's marketplace, `raptorpack`:
@@ -474,13 +475,6 @@ update that stopped midway, or a `brew upgrade` you ran yourself.
 versions: close them and open them again. A beta, such as `2.0.0-beta.1`,
 updates only under Homebrew, and without a newer version it refreshes nothing.
 
-rex-resume updates with the checkout:
-
-```sh
-git -C ~/.config/rex/extensions pull
-pkill -f 'rex-resume/watcher\.lua'; rex config reload
-```
-
 The Claude Code plugins:
 
 ```sh
@@ -502,8 +496,7 @@ Start with `raptorpack doctor`. It says what is broken and how to fix it.
 | Tasks or Reminders is missing | Both are off at first. Turn them on with `,`, then see [tasks.md](docs/raptorpack/tasks.md) |
 | No crab pond | It's off at first: `raptorpack plugin enable pond`. Check auto-show in the settings, or run **raptorpack: Toggle Crabs Pane**. A tab with the 1.x pond's strip gets none, so switch 1.x off with `raptorpack setup` |
 
-raptorpack's log is `~/.local/state/raptorpack/raptorpack.log`. rex-resume
-logs to `~/.config/rex/state/sessions.log`.
+raptorpack's log is `~/.local/state/raptorpack/raptorpack.log`.
 
 ## Privacy
 
@@ -553,8 +546,8 @@ brew uninstall raptorpack
 `uninstall` stops the daemon and removes what setup installed: the Rex plugin,
 the hooks, status lines, skills and the raptorpack plugin. It puts back files it
 changed, and the 1.x lines that `switch-from-1x` and `plugin-pond` commented
-out; on `main` those load the stubs, so delete them or put the checkout on
-`v1`. It keeps your settings, conversations and plugins. The plugins you
+out; on `main` those lines fail, so delete them or put the checkout on `v1`.
+It keeps your settings, conversations and plugins. The plugins you
 turned on, such as Changes, Tasks, Reminders and the pond, stay on.
 `raptorpack uninstall --purge` also deletes the settings and the state.
 
@@ -567,21 +560,15 @@ security delete-generic-password -s google-tasks-client -a refresh_token
 security delete-generic-password -s google-tasks-client -a client
 ```
 
-To remove rex-resume, see its README.
-
 ## Repository layout
 
 ```text
 cmd/raptorpack/                   the program's entry point
 internal/                         raptorpack, in Go
 assets/                           files the binary embeds: the Rex plugin, hooks
-agents/                           the Lua agent adapters for rex-resume
-rex-resume/                       Rex extension
-rex-crab-pond/                    a stub that points 1.x users to the pond plugin
-rex-sidecar/, rex-flow/, rex-hub/ stubs that point 1.x users to raptorpack
+agents/                           notes on each agent, and the Pi and agy files 1.x users linked
 .claude-plugin/marketplace.json   the Claude Code plugin marketplace
 plugins/                          the Claude Code plugins
-tools/                            the Lua concat checker and the stubs' test
 docs/raptorpack/                  the design, and guides for plugins, tasks and development
 docs/                             pictures
 ```
@@ -597,30 +584,14 @@ and, when Node is installed, the tests of the Pi and OpenCode hook files. The
 tests never reach the real Rex, your home folder, an agent CLI or the network.
 [Developing raptorpack →](docs/raptorpack/developing.md)
 
-The Lua extensions have tests that `rex do` runs. They mock Rex and don't
-touch live sessions:
+A few tests run by hand, from the repository root. `make check-lua` runs the
+Rex plugin's test in your Rex, with every call faked:
 
 ```sh
-rex do ~/.config/rex/extensions/agents/test.lua
-rex do ~/.config/rex/extensions/rex-resume/test.lua
-node --experimental-strip-types ~/.config/rex/extensions/agents/pi-rex-status.test.ts
-rex do ~/.config/rex/extensions/tools/lua-concat-check-test.lua
-sh ~/.config/rex/extensions/plugins/raptorpack-skill-eval/test.sh
+make check-lua
+node --experimental-strip-types agents/pi-rex-status.test.ts
+sh plugins/raptorpack-skill-eval/test.sh
 ```
-
-**Before you send a change to the Lua code,** run the concat checker from the
-repository root:
-
-```sh
-rex do "$PWD/tools/lua-concat-check.lua"
-```
-
-Rex 1.0.2's Lua miscompiles a `..` chain whose last operand is a bracketed
-`and`/`or` holding a `..`: `"a" .. s .. (n or ("b" .. t))` loses part of the
-string. The checker prints each such chain as `file:line` and fails when it
-finds one. It scans `agents`, `rex-flow`, `rex-hub`, `rex-sidecar`,
-`rex-crab-pond` and `rex-resume`; `dirs="a b"` scans other folders. Put the
-bracket in a local, or not last in the chain.
 
 ## License
 
