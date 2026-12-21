@@ -210,9 +210,9 @@ func pictureSession() session.Snapshot {
 	}
 
 	return session.Snapshot{
-		Tab: "shop", Selected: "b1", Talk: talk,
+		Tab: "checkout", Selected: "b1", Talk: talk,
 		Members: []session.Member{
-			{Block: "b1", Agent: agent.Claude, Name: "claude-1", Model: "Opus 5.5", State: rex.PaneIdle, Title: "Checkout discounts", Used: used(38)},
+			{Block: "b1", Agent: agent.Claude, Name: "claude-1", Model: "Opus 5.5", State: rex.PaneIdle, Title: "Checkout discounts", Used: used(41)},
 			{Block: "b2", Agent: agent.Codex, Name: "codex-1", Model: "GPT-5.5", State: rex.PaneWorking, Title: "Shipping rates", Used: used(61)},
 			{Block: "b3", Agent: agent.Agy, Name: "agy-1", Model: "Gemini 4 Neon", State: rex.PaneBlocked, Title: "Shipping mock", Used: used(22), Asked: 1},
 		},
@@ -281,7 +281,7 @@ func pictureDashboard(t *testing.T) *pane {
 	}
 	agents := []dashboard.Agent{
 		shop(dashboard.Agent{BlockID: "b1", Agent: agent.Claude, Name: "claude-1", Title: "Checkout discounts", State: rex.PaneIdle,
-			Updated: pictureAgo(150), Model: "Opus 5.5", Effort: "high", Used: used(38), Order: 0, Runs: []dashboard.Run{
+			Updated: pictureAgo(150), Model: "Opus 5.5", Effort: "high", Used: used(41), Order: 0, Runs: []dashboard.Run{
 				{At: pictureAgo(1500), Text: "Make VIP20 and WELCOME10 not stack", MS: ms(372_000)},
 				{At: pictureAgo(400), Text: "Show the winning code in the summary", MS: ms(252_000), Last: true},
 			}}),
