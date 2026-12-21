@@ -1295,10 +1295,9 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   comes from Claude Code's own files, `plugins/installed_plugins.json` and
   `known_marketplaces.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, so `doctor` runs
   no `claude plugin` command for it. Only the user scope counts. `setup` runs `claude plugin
-  marketplace add 'evgeny-golubev/raptorpack#v2'`, or `marketplace update
+  marketplace add evgeny-golubev/raptorpack`, or `marketplace update
   raptorpack` when it's known, then `claude plugin install` or `update
-  raptorpack@raptorpack`. The branch `v2` is the source until v2 is merged into
-  `main`, whose marketplace is 1.x's `rex-extensions` until then. `installed.json`
+  raptorpack@raptorpack`. `installed.json`
   lists it under `Programs` only once this version's plugin is there; a marketplace
   without it yet makes `setup` fail and say so. `uninstall` runs `claude plugin
   uninstall raptorpack@raptorpack` only when it's listed, and never removes a
@@ -1318,9 +1317,8 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
      three and deletes their options;
   4. runs `claude plugin marketplace add` with a source that has the raptorpack
      marketplace, since the added one keeps the name in its `marketplace.json`:
-     `evgeny-golubev/raptorpack#v2` when the old one was this repository under its
-     old or plain name without a ref, as `main` has 1.x's marketplace, or the old
-     folder when its `.claude-plugin/marketplace.json` names `raptorpack`. Then it
+     `evgeny-golubev/raptorpack` when the old one was this repository under its
+     old or plain name without a ref, or the old folder when its `.claude-plugin/marketplace.json` names `raptorpack`. Then it
      reads `known_marketplaces.json` again, and stops with what to do by hand when
      `raptorpack` isn't there;
   5. installs `raptorpack@raptorpack`, and `raptorpack-task-list@raptorpack` and

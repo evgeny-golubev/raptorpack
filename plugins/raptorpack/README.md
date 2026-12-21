@@ -23,7 +23,7 @@ brainstorm", "execute the plan", "review pr 123" or "ask the council".
 **Try it:**
 
 ```sh
-claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
+claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install raptorpack@raptorpack
 ```
 
@@ -43,7 +43,7 @@ raptorpack.
 ## Install
 
 ```sh
-claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
+claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install raptorpack@raptorpack
 ```
 
@@ -57,8 +57,6 @@ The plugin was `rex-flow@rex-extensions` up to raptorpack 2.0.0-beta.3, and
 its skills were `/rex-flow:exec` and so on. `raptorpack setup --only claude-plugin` removes the old marketplace, which
 uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
 you had under their new names, with their options.
-During the beta, the marketplace comes from the branch `v2`, as `#v2` above
-says; from 2.0.0 on it's the plain repository.
 
 ### Replacing umputun's cc-thingz plugins
 

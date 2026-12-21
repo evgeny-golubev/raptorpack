@@ -8,7 +8,7 @@ matches, it adds nothing.
 **Try it:**
 
 ```sh
-claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
+claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 
@@ -23,7 +23,7 @@ Version 0.1.0. Requires Claude Code and `jq`.
 ## Install
 
 ```sh
-claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
+claude plugin marketplace add evgeny-golubev/raptorpack
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 

@@ -21,10 +21,8 @@ import (
 )
 
 const (
-	claudeMarketplace = "raptorpack"
-	// The branch v2, since main has 1.x's marketplace rex-extensions until v2 is
-	// merged into it. Then this is the plain repository again.
-	claudeMarketplaceSource = "evgeny-golubev/raptorpack#v2"
+	claudeMarketplace       = "raptorpack"
+	claudeMarketplaceSource = "evgeny-golubev/raptorpack"
 	claudePluginID          = "raptorpack@" + claudeMarketplace
 	// The version in plugins/raptorpack/.claude-plugin/plugin.json.
 	claudePluginVersion = "1.0.1"
@@ -549,9 +547,8 @@ func claudeNewNames() string {
 // claudeOldSource returns the source that setup adds the old marketplace again
 // from. It has to be named raptorpack after that, or nothing can be installed
 // from it, so setup takes only sources that it knows have the raptorpack
-// marketplace: this repository under its old or plain name, without a ref, as
-// the branch v2, since main has 1.x's; and a folder whose marketplace.json says
-// so.
+// marketplace: this repository under its old or plain name, without a ref; and
+// a folder whose marketplace.json says so.
 func claudeOldSource(raw map[string]json.RawMessage) (string, error) {
 	fields := map[string]string{}
 	for key, value := range raw {
