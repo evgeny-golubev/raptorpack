@@ -2,6 +2,8 @@ package setup
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -285,8 +287,19 @@ func TestClaudePluginRenamedWrongName(t *testing.T) {
 		t.Errorf("%s: %s, %v", saved, data, err)
 	}
 	// It came back under its old name, from this repository, so the next run
-	// replaces it again.
+	// replaces it again, with the saved options.
 	h.hookState("claude-plugin", hookBinary, Outdated, "the marketplace rex-extensions is now raptorpack")
+
+	t.Setenv("FAKE_NAME", "")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "Installed: Claude Code plugin.")
+	h.wantClaudeLog("plugin marketplace remove rex-extensions", "plugin marketplace add evgeny-golubev/raptorpack",
+		"plugin install raptorpack@raptorpack", "plugin install raptorpack-skill-eval@raptorpack")
+	hookWantJSON(t, h.json, claudeNewSettings)
+	if _, err := os.Stat(saved); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s: %v, want it deleted", saved, err)
+	}
+	h.hookState("claude-plugin", hookBinary, Current, "")
 }
 
 // Options of a raptorpack plugin win over the old one's.
