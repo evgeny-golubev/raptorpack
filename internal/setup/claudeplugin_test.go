@@ -11,28 +11,38 @@ import (
 var onlyClaudePlugin = []string{"claude-plugin"}
 
 // claudeStub acts as `claude plugin` does on Claude Code's files, and logs each
-// call. FAKE_VERSION is the version that it installs, FAKE_FAIL the subcommand
-// that fails, and with FAKE_PRUNE an uninstall drops the plugin's options too.
+// call. FAKE_VERSION is the version of raptorpack that it installs, and
+// FAKE_FAIL the subcommand that fails. As the real one, `marketplace add` of a
+// source that is known adds nothing, and `marketplace remove` uninstalls its
+// plugins and drops their options. It edits the files by line, as the tests
+// write them.
 const claudeStub = `#!/bin/sh
 [ "$*" = --version ] && { echo '2.1.347 (Claude Code)'; exit 0; }
 printf '%s\n' "$*" >>"$HOME/claude.log"
 [ "$1 $2" = "plugin ${FAKE_FAIL:-}" ] && { echo "Plugin not found in marketplace" >&2; exit 1; }
 dir=$HOME/.claude/plugins
+known=$dir/known_marketplaces.json installed=$dir/installed_plugins.json
 /bin/mkdir -p "$dir" # PATH has only the stubs
-drop() { [ -f "$2" ] && /usr/bin/sed "/\"$1\"/d" "$2" >"$2.new" && /bin/mv "$2.new" "$2"; }
+drop() { [ ! -f "$2" ] || { /usr/bin/awk -v t="$1" 'index($0, t) == 0' "$2" >"$2.new" && /bin/mv "$2.new" "$2"; }; }
+put() { /usr/bin/awk -v l="$1" '{ print } NR == 1 { print l }' "$2" >"$2.new" && /bin/mv "$2.new" "$2"; }
 case "$2 $3" in
 "marketplace add")
-	entry='"raptorpack": {"source": {"source": "github", "repo": "x/y"}}'
-	if [ -s "$dir/known_marketplaces.json" ]; then
-		/usr/bin/sed "s|^{|{$entry, |" "$dir/known_marketplaces.json" >"$dir/new" && /bin/mv "$dir/new" "$dir/known_marketplaces.json"
-	else
-		echo "{$entry}" >"$dir/known_marketplaces.json"
-	fi ;;
-"install raptorpack@raptorpack" | "update raptorpack@raptorpack")
-	printf '{"version": 2, "plugins": {\n"raptorpack@raptorpack": [{"scope": "user", "version": "%s"}]\n}}\n' "${FAKE_VERSION:-1.0.1}" >"$dir/installed_plugins.json" ;;
-"uninstall "*)
-	drop "$3" "$dir/installed_plugins.json"
-	[ -z "${FAKE_PRUNE:-}" ] || drop "$3" "$HOME/.claude/settings.json" ;;
+	kind=github key=repo
+	case $4 in /*) kind=directory key=path ;; esac
+	/usr/bin/grep -qF "\"$key\": \"$4\"" "$known" 2>/dev/null && { echo "Marketplace already on disk"; exit 0; }
+	[ -s "$known" ] || printf '{\n"stub": {}\n}\n' >"$known"
+	put "\"raptorpack\": {\"source\": {\"source\": \"$kind\", \"$key\": \"$4\"}}," "$known" ;;
+"marketplace remove")
+	drop "\"$4\"" "$known"
+	drop "@$4\"" "$installed"
+	drop "@$4\"" "$HOME/.claude/settings.json" ;;
+"install "* | "update "*)
+	version=1.0.0
+	[ "$3" = raptorpack@raptorpack ] && version=${FAKE_VERSION:-1.0.1}
+	[ -s "$installed" ] || printf '{"version": 2, "plugins": {\n"stub@stub": []\n}}\n' >"$installed"
+	drop "\"$3\"" "$installed"
+	put "\"$3\": [{\"scope\": \"user\", \"version\": \"$version\"}]," "$installed" ;;
+"uninstall "*) drop "\"$3\"" "$installed" ;;
 esac
 `
 
@@ -47,17 +57,34 @@ func newClaudePluginHome(t *testing.T) itemHome {
 // version came from the marketplace, and a plugin of the user's from another.
 func claudeInstalled(t *testing.T, folder, version string) {
 	t.Helper()
-	claudeInstalledAs(t, folder, claudePluginID, version)
+	claudeFilesPut(t, folder, `"raptorpack": {}`,
+		`"raptorpack@raptorpack": [{"scope": "user", "version": "`+version+`"}, {"scope": "project", "version": "0.0.1"}]`)
 }
 
-func claudeInstalledAs(t *testing.T, folder, id, version string) {
+// claudeOldInstalled writes them as 2.0.0-beta.3 left them: the old marketplace,
+// from source, with these plugins.
+func claudeOldInstalled(t *testing.T, folder, source string, ids ...string) {
 	t.Helper()
-	_, marketplace, _ := strings.Cut(id, "@")
-	editPut(t, filepath.Join(folder, "plugins/known_marketplaces.json"), `{"`+marketplace+`": {}, "theirs": {}}`, 0o600)
-	editPut(t, filepath.Join(folder, "plugins/installed_plugins.json"), `{"version": 2, "plugins": {
-  "`+id+`": [{"scope": "user", "version": "`+version+`"}, {"scope": "project", "version": "0.0.1"}],
-  "theirs@theirs": [{"scope": "user", "version": "3.0.0"}]
-}}`, 0o600)
+	marketplace := `"rex-extensions": {"source": {"source": "github", "repo": "` + source + `"}}`
+	if strings.HasPrefix(source, "/") {
+		marketplace = `"rex-extensions": {"source": {"source": "directory", "path": "` + source + `"}}`
+	}
+	var plugins []string
+	for _, id := range ids {
+		plugins = append(plugins, `"`+id+`": [{"scope": "user", "version": "1.0.1"}]`)
+	}
+	claudeFilesPut(t, folder, marketplace, plugins...)
+}
+
+func claudeFilesPut(t *testing.T, folder, marketplace string, plugins ...string) {
+	t.Helper()
+	editPut(t, filepath.Join(folder, "plugins/known_marketplaces.json"), "{\n  "+marketplace+",\n  \"theirs\": {}\n}\n", 0o600)
+	var lines string
+	for _, p := range plugins {
+		lines += "  " + p + ",\n"
+	}
+	editPut(t, filepath.Join(folder, "plugins/installed_plugins.json"), "{\"version\": 2, \"plugins\": {\n"+lines+
+		"  \"theirs@theirs\": [{\"scope\": \"user\", \"version\": \"3.0.0\"}]\n}}\n", 0o600)
 }
 
 func (h itemHome) claudeLog() string {
@@ -87,9 +114,9 @@ func TestClaudePluginMissing(t *testing.T) {
 	}
 
 	out, err = h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWant(t, out, err, "== Claude Code plugin\nRun claude plugin marketplace add evgeny-golubev/raptorpack\n"+
+	runWant(t, out, err, "== Claude Code plugin\nRun claude plugin marketplace add evgeny-golubev/raptorpack#v2\n"+
 		"Run claude plugin install raptorpack@raptorpack\n", "Installed: Claude Code plugin.", "/reload-plugins")
-	h.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack", "plugin install raptorpack@raptorpack")
+	h.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack#v2", "plugin install raptorpack@raptorpack")
 	h.hookState("claude-plugin", hookBinary, Current, "")
 
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
@@ -98,14 +125,15 @@ func TestClaudePluginMissing(t *testing.T) {
 	h.hookState("claude-plugin", hookBinary, Absent, "")
 	// The marketplace stays, as other plugins come from it.
 	editWant(t, filepath.Join(h.Home, ".claude/plugins/known_marketplaces.json"),
-		`{"raptorpack": {"source": {"source": "github", "repo": "x/y"}}}`+"\n", 0o644)
+		"{\n\"raptorpack\": {\"source\": {\"source\": \"github\", \"repo\": \"evgeny-golubev/raptorpack#v2\"}},\n\"stub\": {}\n}\n", 0o644)
 }
 
-// rex-flow's settings, as Claude Code keeps them.
+// The old plugins' settings, as Claude Code keeps them.
 const claudeOldSettings = `{
   "model": "opus",
   "pluginConfigs": {
-    "rex-flow@rex-extensions": {"options": {"reviewer": "codex"}}
+    "rex-flow@rex-extensions": {"options": {"reviewer": "codex"}},
+    "rex-skill-eval@rex-extensions": {"options": {"threshold": 3}}
   }
 }
 `
@@ -117,84 +145,137 @@ const claudeNewSettings = `{
       "options": {
         "reviewer": "codex"
       }
+    },
+    "raptorpack-skill-eval@raptorpack": {
+      "options": {
+        "threshold": 3
+      }
     }
   }
 }
 `
 
-// rex-flow is the plugin's old name: setup replaces it and moves its options.
+const (
+	claudeOldSkillEval = "rex-skill-eval@rex-extensions"
+	claudeRenamedRun   = "The marketplace rex-extensions is now raptorpack. Removing it uninstalls its plugins, and they come back " +
+		"under their new names: rex-flow as raptorpack, rex-skill-eval as raptorpack-skill-eval.\n" +
+		"Run claude plugin marketplace remove rex-extensions\nRun claude plugin marketplace add evgeny-golubev/raptorpack#v2\n" +
+		"Run claude plugin install raptorpack@raptorpack\nRun claude plugin install raptorpack-skill-eval@raptorpack\n"
+)
+
+// The old marketplace holds this repository under the raptorpack plugins' old
+// names. Setup adds it again under the new name, and carries over the plugins
+// and their options.
 func TestClaudePluginRenamed(t *testing.T) {
-	for name, prune := range map[string]string{"options kept by uninstall": "", "options dropped by uninstall": "1"} {
-		t.Run(name, func(t *testing.T) {
-			h := newClaudePluginHome(t)
-			t.Setenv("FAKE_PRUNE", prune)
-			folder := filepath.Join(h.Home, ".claude")
-			claudeInstalledAs(t, folder, claudeOldPluginID, "1.0.1")
-			editPut(t, h.json, claudeOldSettings, 0o600)
-			h.hookState("claude-plugin", hookBinary, Outdated, "rex-flow is now raptorpack")
-			doctorRex(t)
-			h.problems(h.doctor(), [2]string{"Claude Code plugin: outdated, rex-flow is now raptorpack", "Run `raptorpack setup --only claude-plugin`."})
-			// The user installed it, so it stays when raptorpack is uninstalled.
-			out, err := h.uninstall("", UninstallOptions{Yes: true})
-			runWant(t, out, err, "No item is installed.")
-			h.wantClaudeLog()
+	h := newClaudePluginHome(t)
+	folder := filepath.Join(h.Home, ".claude")
+	claudeOldInstalled(t, folder, "evgeny-golubev/raptorpack", claudeOldPluginID, claudeOldSkillEval)
+	editPut(t, h.json, claudeOldSettings, 0o600)
+	h.hookState("claude-plugin", hookBinary, Outdated, "rex-flow is now raptorpack")
+	doctorRex(t)
+	h.problems(h.doctor(), [2]string{"Claude Code plugin: outdated, rex-flow is now raptorpack", "Run `raptorpack setup --only claude-plugin`."})
+	// The user installed it, so it stays when raptorpack is uninstalled.
+	out, err := h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "No item is installed.")
+	h.wantClaudeLog()
 
-			out, err = h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-			runWant(t, out, err, "== Claude Code plugin\nRun claude plugin uninstall rex-flow@rex-extensions\n"+
-				"Run claude plugin marketplace add evgeny-golubev/raptorpack\nRun claude plugin install raptorpack@raptorpack\n"+
-				"Change "+h.json+"\n- pluginConfigs.rex-flow@rex-extensions\n+ pluginConfigs.raptorpack@raptorpack\n"+
-				"The file as it is now is kept as "+h.json+backupSuffix+"\n",
-				"Installed: Claude Code plugin.", "`claude plugin marketplace remove rex-extensions`")
-			h.wantClaudeLog("plugin uninstall rex-flow@rex-extensions", "plugin marketplace add evgeny-golubev/raptorpack", "plugin install raptorpack@raptorpack")
-			if prune != "" {
-				// The backup is of the file as claude left it.
-				hookWantJSON(t, h.json, claudeNewSettings)
-			} else {
-				editWant(t, h.json, claudeNewSettings, 0o600)
-				editWant(t, h.json+backupSuffix, claudeOldSettings, 0o600)
-			}
-			h.hookState("claude-plugin", hookBinary, Current, "")
-			// The old marketplace stays, as other plugins may come from it.
-			if data, err := os.ReadFile(filepath.Join(folder, "plugins/known_marketplaces.json")); err != nil || !strings.Contains(string(data), `"rex-extensions"`) {
-				t.Errorf("known_marketplaces.json: %s, %v", data, err)
-			}
+	out, err = h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "== Claude Code plugin\n"+claudeRenamedRun+"Change "+h.json+"\n"+
+		"- pluginConfigs.rex-flow@rex-extensions\n+ pluginConfigs.raptorpack@raptorpack\n"+
+		"- pluginConfigs.rex-skill-eval@rex-extensions\n+ pluginConfigs.raptorpack-skill-eval@raptorpack\n"+
+		"The file as it is now, before claude runs, is kept as "+h.json+backupSuffix+"\n",
+		"Installed: Claude Code plugin.")
+	h.wantClaudeLog("plugin marketplace remove rex-extensions", "plugin marketplace add evgeny-golubev/raptorpack#v2",
+		"plugin install raptorpack@raptorpack", "plugin install raptorpack-skill-eval@raptorpack")
+	editWant(t, h.json, claudeNewSettings, 0o644) // as claude wrote it last
+	editWant(t, h.json+backupSuffix, claudeOldSettings, 0o600)
+	h.hookState("claude-plugin", hookBinary, Current, "")
+	installed, err := os.ReadFile(filepath.Join(folder, "plugins/installed_plugins.json"))
+	if err != nil || !strings.Contains(string(installed), `"raptorpack-skill-eval@raptorpack"`) || strings.Contains(string(installed), "rex-") {
+		t.Errorf("installed_plugins.json: %s, %v", installed, err)
+	}
+	if _, err := os.Stat(filepath.Join(h.State, "claude-plugin-options.json")); !os.IsNotExist(err) {
+		t.Errorf("the saved options are still there: %v", err)
+	}
 
-			// Setup leaves the options to claude.
-			out, err = h.uninstall("", UninstallOptions{Yes: true})
-			runWant(t, out, err, "Run claude plugin uninstall raptorpack@raptorpack\n", "Removed: Claude Code plugin.")
-			h.wantClaudeLog("plugin uninstall raptorpack@raptorpack")
-			if prune == "" {
-				editWant(t, h.json, claudeNewSettings, 0o600)
-			}
-		})
+	// Only the raptorpack plugin is listed, and the options stay with claude.
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Run claude plugin uninstall raptorpack@raptorpack\n", "Removed: Claude Code plugin.")
+	h.wantClaudeLog("plugin uninstall raptorpack@raptorpack")
+	editWant(t, h.json, claudeNewSettings, 0o644)
+}
+
+// The old marketplace is added again from where it came, except for this
+// repository, which has the raptorpack marketplace on another branch.
+func TestClaudePluginRenamedSource(t *testing.T) {
+	for source, want := range map[string]string{
+		"evgeny-golubev/rex-extensions": claudeMarketplaceSource,
+		"Evgeny-Golubev/Raptorpack":     claudeMarketplaceSource,
+		"someone/fork":                  "someone/fork",
+		"/src/raptorpack":               "/src/raptorpack",
+	} {
+		h := newClaudePluginHome(t)
+		claudeOldInstalled(t, filepath.Join(h.Home, ".claude"), source)
+		h.hookState("claude-plugin", hookBinary, Outdated, "the marketplace rex-extensions is now raptorpack")
+		out, err := h.setup("", SetupOptions{DryRun: true, Only: onlyClaudePlugin})
+		runWant(t, out, err, "== Claude Code plugin\nThe marketplace rex-extensions is now raptorpack.\n"+
+			"Run claude plugin marketplace remove rex-extensions\nRun claude plugin marketplace add "+want+"\n"+
+			"Run claude plugin install raptorpack@raptorpack\n\n")
 	}
 }
 
-// Options of the raptorpack plugin win over rex-flow's, and a linked settings
-// file is the user's to change.
-func TestClaudePluginRenamedKeepsSettings(t *testing.T) {
-	for name, settings := range map[string]string{
-		"options of both": strings.Replace(claudeOldSettings, "}}\n", "}},\n    \"raptorpack@raptorpack\": {}\n", 1),
-		"linked file":     claudeOldSettings,
-	} {
+// Options of a raptorpack plugin win over the old one's.
+func TestClaudePluginRenamedKeepsOptions(t *testing.T) {
+	h := newClaudePluginHome(t)
+	claudeOldInstalled(t, filepath.Join(h.Home, ".claude"), "evgeny-golubev/raptorpack", claudeOldPluginID, claudeOldSkillEval)
+	mine := strings.Replace(claudeOldSettings, "{\"threshold\": 3}}\n", "{\"threshold\": 3}},\n    \"raptorpack@raptorpack\": {}\n", 1)
+	editPut(t, h.json, mine, 0o600)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "Change "+h.json+"\n- pluginConfigs.rex-skill-eval@rex-extensions\n+ pluginConfigs.raptorpack-skill-eval@raptorpack\nThe file",
+		"Installed: Claude Code plugin.")
+	hookWantJSON(t, h.json, `{"model": "opus", "pluginConfigs": {"raptorpack@raptorpack": {}, "raptorpack-skill-eval@raptorpack": {"options": {"threshold": 3}}}}`)
+}
+
+// A run that fails after the old marketplace is gone carries over its plugins
+// and options the next time.
+func TestClaudePluginRenamedAfterAFailure(t *testing.T) {
+	h := newClaudePluginHome(t)
+	claudeOldInstalled(t, filepath.Join(h.Home, ".claude"), "evgeny-golubev/raptorpack", claudeOldPluginID, claudeOldSkillEval)
+	editPut(t, h.json, claudeOldSettings, 0o600)
+	t.Setenv("FAKE_FAIL", "install")
+	_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWantErr(t, err, "claude plugin install raptorpack@raptorpack: exit status 1")
+	h.wantClaudeLog("plugin marketplace remove rex-extensions", "plugin marketplace add evgeny-golubev/raptorpack#v2", "plugin install raptorpack@raptorpack")
+	hookWantJSON(t, h.json, `{"model": "opus", "pluginConfigs": {}}`)
+	h.hookState("claude-plugin", hookBinary, Outdated, "a run that failed left")
+
+	t.Setenv("FAKE_FAIL", "")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "== Claude Code plugin\nRun claude plugin marketplace update raptorpack\n"+
+		"Run claude plugin install raptorpack@raptorpack\nRun claude plugin install raptorpack-skill-eval@raptorpack\n"+
+		"Change "+h.json+"\n+ pluginConfigs.raptorpack@raptorpack\n+ pluginConfigs.raptorpack-skill-eval@raptorpack\n\n",
+		"Installed: Claude Code plugin.")
+	hookWantJSON(t, h.json, claudeNewSettings)
+	editWant(t, h.json+backupSuffix, claudeOldSettings, 0o600)
+	h.hookState("claude-plugin", hookBinary, Current, "")
+}
+
+// Settings that setup can't change are the user's to set again.
+func TestClaudePluginRenamedSettingsStay(t *testing.T) {
+	for name, why := range map[string]string{"linked file": " is a link to ", "linked folder": "nothing is changed behind a linked folder"} {
 		t.Run(name, func(t *testing.T) {
 			h := newClaudePluginHome(t)
-			claudeInstalledAs(t, filepath.Join(h.Home, ".claude"), claudeOldPluginID, "1.0.1")
-			path := h.json
+			target := filepath.Join(h.Home, "dotfiles", "claude")
+			editPut(t, filepath.Join(target, "settings.json"), claudeOldSettings, 0o600)
 			if name == "linked file" {
-				path = filepath.Join(h.Home, "dotfiles", "settings.json")
-				h.link(path, h.json)
+				h.link(filepath.Join(target, "settings.json"), h.json)
+			} else {
+				h.link(target, filepath.Join(h.Home, ".claude"))
 			}
-			editPut(t, path, settings, 0o600)
+			claudeOldInstalled(t, filepath.Join(h.Home, ".claude"), "evgeny-golubev/raptorpack", claudeOldPluginID)
 			out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-			runWant(t, out, err, "Run claude plugin install raptorpack@raptorpack\n", "Installed: Claude Code plugin.")
-			if name == "linked file" {
-				runWant(t, out, err, "Leave "+h.json+" as it is, since it is a link to "+path+
-					". Move pluginConfigs.rex-flow@rex-extensions to pluginConfigs.raptorpack@raptorpack there yourself.")
-			} else if strings.Contains(out, "Change ") {
-				t.Errorf("it changes the settings:\n%s", out)
-			}
-			editWant(t, path, settings, 0o600)
+			runWant(t, out, err, "Run claude plugin install raptorpack@raptorpack\nClaude's settings stay as they are, since ", why,
+				"Set the plugins' options again in `/config` once they are installed.\n", "Installed: Claude Code plugin.")
 			if _, err := os.Lstat(h.json + backupSuffix); !os.IsNotExist(err) {
 				t.Errorf("a backup was made: %v", err)
 			}
@@ -202,59 +283,28 @@ func TestClaudePluginRenamedKeepsSettings(t *testing.T) {
 	}
 }
 
-// A run that fails after rex-flow's uninstall moves the options the next time.
-func TestClaudePluginRenamedAfterAFailure(t *testing.T) {
-	h := newClaudePluginHome(t)
-	claudeInstalledAs(t, filepath.Join(h.Home, ".claude"), claudeOldPluginID, "1.0.1")
-	editPut(t, h.json, claudeOldSettings, 0o600)
-	t.Setenv("FAKE_FAIL", "install")
-	_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWantErr(t, err, "claude plugin install raptorpack@raptorpack: exit status 1")
-	h.wantClaudeLog("plugin uninstall rex-flow@rex-extensions", "plugin marketplace add evgeny-golubev/raptorpack", "plugin install raptorpack@raptorpack")
-	editWant(t, h.json, claudeOldSettings, 0o600)
-	h.hookState("claude-plugin", hookBinary, Absent, "")
-
-	t.Setenv("FAKE_FAIL", "")
-	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWant(t, out, err, "Run claude plugin install raptorpack@raptorpack\nChange "+h.json+"\n", "Installed: Claude Code plugin.")
-	editWant(t, h.json, claudeNewSettings, 0o600)
-}
-
-// Behind a linked folder nothing is changed, so the options are the user's to move.
-func TestClaudePluginRenamedLinkedFolder(t *testing.T) {
-	h := newClaudePluginHome(t)
-	target := filepath.Join(h.Home, "dotfiles", "claude")
-	editPut(t, filepath.Join(target, "settings.json"), claudeOldSettings, 0o600)
-	h.link(target, filepath.Join(h.Home, ".claude"))
-	claudeInstalledAs(t, filepath.Join(h.Home, ".claude"), claudeOldPluginID, "1.0.1")
-	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWant(t, out, err, "Run claude plugin install raptorpack@raptorpack\nLeave Claude's settings as they are, since ",
-		"nothing is changed behind a linked folder. Move pluginConfigs.rex-flow@rex-extensions to pluginConfigs.raptorpack@raptorpack there yourself.",
-		"Installed: Claude Code plugin.")
-	editWant(t, filepath.Join(target, "settings.json"), claudeOldSettings, 0o600)
-}
-
 // Setup of 2.0.0-beta.3 installed and listed rex-flow.
 func TestClaudePluginRenamedListed(t *testing.T) {
 	h := newClaudePluginHome(t)
 	folder := filepath.Join(h.Home, ".claude")
 	h.hookApply("claude-plugin", hookBinary)
-	h.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack", "plugin install raptorpack@raptorpack")
-	claudeInstalledAs(t, folder, claudeOldPluginID, "1.0.1")
+	h.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack#v2", "plugin install raptorpack@raptorpack")
+	claudeOldInstalled(t, folder, "evgeny-golubev/rex-extensions", claudeOldPluginID)
 	h.hookState("claude-plugin", hookBinary, Outdated, "rex-flow is now raptorpack")
 	out, err := h.setup("", SetupOptions{DryRun: true})
-	runWant(t, out, err, "== Claude Code plugin\nRun claude plugin uninstall rex-flow@rex-extensions\nRun claude plugin marketplace add evgeny-golubev/raptorpack\n")
+	runWant(t, out, err, "== Claude Code plugin\nThe marketplace rex-extensions is now raptorpack. Removing it uninstalls its plugins, "+
+		"and they come back under their new names: rex-flow as raptorpack.\nRun claude plugin marketplace remove rex-extensions\n")
 
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Run claude plugin uninstall rex-flow@rex-extensions\n", "Removed: Claude Code plugin.")
 	h.wantClaudeLog("plugin uninstall rex-flow@rex-extensions")
-	h.hookState("claude-plugin", hookBinary, Absent, "")
+	h.hookState("claude-plugin", hookBinary, Outdated, "the marketplace rex-extensions is now raptorpack")
 }
 
 // The hooks and the status line go into the same settings in the same run.
 func TestClaudePluginRenamedWithHooks(t *testing.T) {
 	h := newClaudePluginHome(t)
-	claudeInstalledAs(t, filepath.Join(h.Home, ".claude"), claudeOldPluginID, "1.0.1")
+	claudeOldInstalled(t, filepath.Join(h.Home, ".claude"), "evgeny-golubev/raptorpack", claudeOldPluginID, claudeOldSkillEval)
 	editPut(t, h.json, claudeOldSettings, 0o600)
 	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"hooks-claude", "statusline-claude", "claude-plugin"}})
 	runWant(t, out, err, "Installed: Claude Code hooks, Claude status line, Claude Code plugin.")
@@ -270,7 +320,7 @@ func TestClaudePluginRenamedWithHooks(t *testing.T) {
 	if err := json.Unmarshal(data, &settings); err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.Hooks) != 3 || settings.StatusLine == nil || len(settings.PluginConfigs) != 1 || settings.PluginConfigs[claudePluginID] == nil {
+	if len(settings.Hooks) != 3 || settings.StatusLine == nil || len(settings.PluginConfigs) != 2 || settings.PluginConfigs[claudePluginID] == nil {
 		t.Errorf("settings.json:\n%s", data)
 	}
 }
@@ -358,7 +408,7 @@ func TestClaudePluginFailedCommand(t *testing.T) {
 	if !strings.Contains(out, "Not done: Claude Code plugin.") {
 		t.Errorf("it printed:\n%s", out)
 	}
-	h.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack", "plugin install raptorpack@raptorpack")
+	h.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack#v2", "plugin install raptorpack@raptorpack")
 	h.hookState("claude-plugin", hookBinary, Absent, "")
 	if _, err := os.Stat(h.Installed()); !os.IsNotExist(err) {
 		t.Errorf("installed.json lists it: %v", err)
