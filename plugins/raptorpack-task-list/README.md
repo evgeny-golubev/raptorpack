@@ -118,13 +118,12 @@ Once nothing else from the old marketplace is installed, remove it with
 
 ### From a clone, without the marketplace
 
-Link the two skill folders of your clone, here `~/src/raptorpack`, into
-Claude Code's skills folder:
+Link the two skill folders into Claude Code's skills folder:
 
 ```sh
 mkdir -p ~/.claude/skills
-ln -s ~/src/raptorpack/plugins/raptorpack-task-list/skills/raptorpack-task-list ~/.claude/skills/raptorpack-task-list
-ln -s ~/src/raptorpack/plugins/raptorpack-task-list/skills/raptorpack-tasks-setup ~/.claude/skills/raptorpack-tasks-setup
+ln -s ~/.config/rex/extensions/plugins/raptorpack-task-list/skills/raptorpack-task-list ~/.claude/skills/raptorpack-task-list
+ln -s ~/.config/rex/extensions/plugins/raptorpack-task-list/skills/raptorpack-tasks-setup ~/.claude/skills/raptorpack-tasks-setup
 ```
 
 Use your configured skills directory instead if you set `$CLAUDE_CONFIG_DIR`.
