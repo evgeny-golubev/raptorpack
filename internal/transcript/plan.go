@@ -15,7 +15,7 @@ const (
 )
 
 var (
-	planSkills    = set("rex-flow:exec planning:exec")
+	planSkills    = set("raptorpack:exec rex-flow:exec planning:exec") // the plugin was rex-flow up to 2.0.0-beta.3
 	planArg       = regexp.MustCompile(`[^\s\v'"]+\.md`)
 	planMention   = regexp.MustCompile("[^\\s\\v'\"`]*docs/plans/[A-Za-z0-9._-]+\\.md")
 	planMove      = regexp.MustCompile(`(?:^|[\s\v;&(])mv[\s\v]`)

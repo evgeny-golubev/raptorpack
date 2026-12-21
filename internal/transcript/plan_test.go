@@ -22,7 +22,7 @@ func planState(root, args string) *State {
 	s.Root, s.At = root, stateStamp(0)
 	s.addPrompt("Run it")
 	s.At = stateStamp(1)
-	s.startPlan("rex-flow:exec", args)
+	s.startPlan("raptorpack:exec", args)
 	return s
 }
 
@@ -131,10 +131,11 @@ func TestParsePlanDepends(t *testing.T) {
 
 func TestStartPlan(t *testing.T) {
 	for _, c := range []struct{ skill, args, want string }{
-		{"rex-flow:exec", planTestPath, planTestPath},
+		{"raptorpack:exec", planTestPath, planTestPath},
+		{"rex-flow:exec", planTestPath, planTestPath}, // in a transcript from before the plugin's new name
 		{"/planning:exec", "run '/src/my.md' now", "/src/my.md"},
-		{"rex-flow:exec", "", ""},
-		{"rex-flow:plan", "x.md", "no plan"},
+		{"raptorpack:exec", "", ""},
+		{"raptorpack:plan", "x.md", "no plan"},
 		{"exec", "x.md", "no plan"},
 	} {
 		s := NewState("test")
@@ -151,7 +152,7 @@ func TestStartPlan(t *testing.T) {
 	}
 
 	s := planState("/src/app", planTestPath)
-	s.startPlan("rex-flow:plan", "x.md")
+	s.startPlan("raptorpack:plan", "x.md")
 	equal(t, "another skill keeps the plan", s.Plan.Path, planTestPath)
 }
 
