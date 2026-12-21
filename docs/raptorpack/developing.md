@@ -281,17 +281,8 @@ publishes needs the maintainer's OK.
    Leave `claude-plugin` until the next step: `main` still has the 1.x
    marketplace, so `setup` fails for it until then.
 
-   Then take the README's pictures again with this build and made-up data, and
-   commit them on `raptorpack`:
-
-   - `docs/header.png` still says "Rex extensions".
-   - `docs/rex-sidecar.png` shows the 1.x sidecar.
-   - `docs/rex-dashboard.png` shows 1.x's WORKSPACES list. Change its alt text in
-     the README to describe the new Dashboard.
-   - `docs/rex-sidecar-tasks.png` is linked from the Tasks section now. Check that
-     it matches the Reminders tab, and its alt text.
-
-   `docs/rex-crab-pond.png` can stay.
+   Then check that the README's pictures still match this build, and take them
+   again if they don't, as Pictures below says.
 9. Merge `raptorpack` into `main` and push `main`. Now the next `git pull` of a
    1.x checkout removes the 1.x extensions, and `setup --only claude-plugin` works.
 10. Try it in a copy of a 1.x setup, with a temporary `HOME`: after `git pull` in
@@ -314,6 +305,31 @@ last stable one, and writes the cask to the tap all the same, since a beta updat
 only through Homebrew. Check it as in step 8, where `raptorpack update --check`
 says it's a beta. Its `CHANGELOG.md` heading is `## vX.Y.Z-beta.N — <date>`; the
 stable release gets an entry of its own above the betas, as v2.0.0 has.
+
+## Pictures
+
+The README's pictures, except `docs/header.png`, come from the real drawing code
+with made-up data and a fixed clock. Two `go test` runs behind the `pictures` tag
+write each pane's frame as `<name>.ans`:
+
+```sh
+export PICTURES_OUT=/absolute/empty/folder
+go test -count=1 -tags pictures -run TestPictures ./internal/plugins/changes ./internal/plugins/tasks ./internal/plugins/pond
+go test -count=1 -tags pictures -run TestPictures ./internal/pane
+```
+
+`tools/ans2html.py` turns frames into a page (it needs Python 3), a headless
+Chrome takes it at twice the size, and `tools/crop.py` (Pillow) trims the page
+around it:
+
+```sh
+python3 tools/ans2html.py full $PICTURES_OUT/sidecar-session.ans $PICTURES_OUT/sidecar-changes.ans > sidecar.html
+chrome --headless --force-device-scale-factor=2 --hide-scrollbars --window-size=1400,1400 --screenshot=$PWD/sidecar.png file://$PWD/sidecar.html
+python3 tools/crop.py sidecar.png
+```
+
+The same goes for `dashboard` (window 1900,1200), `reminders` (`trim`, window
+800,1200) and `pond` (window 2400,200).
 
 ## Live checks
 
