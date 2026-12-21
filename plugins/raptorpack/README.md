@@ -53,7 +53,7 @@ again. Restart Claude Code or run `/reload-plugins`.
 
 ### Renamed from rex-flow
 
-The plugin was `rex-flow@rex-extensions` up to raptorpack 2.0.0-beta.3, and
+The plugin was `rex-flow@rex-extensions` in 1.x and up to 2.0.0-beta.3, and
 its skills were `/rex-flow:exec` and so on. `raptorpack setup --only claude-plugin` removes the old marketplace, which
 uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
 you had under their new names, with their options.
