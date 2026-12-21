@@ -3,6 +3,89 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.0.0 — 2026-12-21
+
+rex-extensions is now raptorpack: one program in Go, installed with Homebrew
+and set up with one command. It replaces rex-sidecar, rex-flow, rex-hub and
+rex-crab-pond, and gives Claude Code, Codex, agy, Pi, OpenCode and Cursor the
+sidecar, a conversation between the agents of a tab, Hub and the Agent
+Dashboard. rex-resume stays a Lua extension here and works as before. The
+repository is now `evgeny-golubev/raptorpack`; GitHub redirects the old
+address.
+
+### What's new
+
+- **One program and its daemon.** `raptorpack` is one binary. The Rex plugin
+  that setup installs starts its daemon, and adds the palette actions.
+- **Setup:** `raptorpack setup` lists what it can install, such as the Rex
+  plugin and each agent's hooks, status line and skills, and shows every file
+  it would change first. `doctor` says what's broken and how to fix it,
+  `update` upgrades through Homebrew or a checked download, and `uninstall`
+  puts your files back.
+- **The sidecar** for every agent: Session with MEMBERS, CHAT, GATE, PLAN,
+  AGENTS, OPEN and the last turn. `,` opens the settings.
+- **Sidecar plugins in any language:** a folder with a `plugin.toml` and a
+  program that reads and writes JSON lines. Changes, Tasks, Reminders and the
+  crab pond are built in, and off until you turn them on.
+- **Talking:** the agents of a tab talk in threads, and ask each other with
+  `raptorpack ask`. A question is tracked until it's answered. It reaches the
+  agent through its hooks, or as one typed line when it's idle. An agent can
+  hold a question for you in OPEN.
+- **Hub:** `raptorpack hub run` runs another agent in a minimized float, as a
+  oneshot, an interactive run or a partner that comes back after a Rex
+  restart.
+- **Agent Dashboard:** every agent in Rex, grouped by tab, the ones that need
+  you first.
+- **Tasks and Reminders:** Google Tasks and Apple Reminders as sidecar tabs,
+  with ratings, estimates, the daily review and agents' reports to confirm.
+- **The crab pond** is a strip along the bottom of each tab, with the same
+  crabs as in 1.x.
+- **New names:** the Claude Code marketplace `rex-extensions` is now
+  `raptorpack`, with the plugins `raptorpack` (was rex-flow),
+  `raptorpack-task-list` (was rex-sidecar-task-list) and
+  `raptorpack-skill-eval` (was rex-skill-eval). The skills are
+  `/raptorpack:exec` and so on. The agents' skills rex-hub and rex-chat are
+  now `raptorpack-hub` and `raptorpack-chat`.
+- **The raptorpack and raptorpack-task-list plugins need raptorpack.**
+  External reviews and councils run in Hub, and the task skills call
+  `raptorpack plugin call tasks` or `reminders`.
+- **Requirements:** macOS, Rex 1.0.2 or later, and Claude Code 2.1.69 or
+  later for its hooks.
+
+### Moving from 1.x
+
+- **Install raptorpack and bring your 1.x state:**
+  `brew install evgeny-golubev/tap/raptorpack`, then
+  `raptorpack setup --import` and `rex config reload`. It copies the sidecar
+  settings, the Tasks and Reminders state, the agents' chats and the crab
+  pond's auto-show. Its item `switch-from-1x` comments out the 1.x lines in
+  `init.lua`, and `plugin-pond` the line of rex-crab-pond; `raptorpack
+  uninstall` puts them back. Then restart the agents that run, so they get
+  their hooks. The 1.x watchers run until Rex Server restarts; the README has
+  the commands that stop them now.
+- **The Claude Code plugins:** `raptorpack setup --only claude-plugin`
+  removes the marketplace `rex-extensions`, which uninstalls its plugins, adds
+  it again as `raptorpack`, and installs the plugins you had under their new
+  names, with their options.
+- **The Lua extensions are stubs.** After `git pull` in
+  `~/.config/rex/extensions`, rex-sidecar, rex-flow, rex-hub and rex-crab-pond
+  each log one line and add one palette action, "rex-extensions moved to
+  raptorpack: how to install" (`rex_extensions_moved`). The rest of your
+  config still loads.
+- **The 1.x action names keep working** once no 1.x line is active: `hub_*`,
+  `tasks_*` and `rex_sidecar_*`, with their keys. The `chat_*` and
+  `rex_crab_pond_*` actions are gone: agents talk with `raptorpack ask`,
+  `answer` and `say`, and the pond has `raptorpack_pond_toggle` and
+  `raptorpack_pond_auto_show`.
+- **To stay on 1.x,** run `raptorpack uninstall` if you ran setup, then put
+  the checkout on branch `v1`, which keeps v1.10.0:
+  `git -C ~/.config/rex/extensions fetch`, then
+  `git -C ~/.config/rex/extensions checkout v1`, and restart the watchers.
+  Put the Claude Code marketplace on `v1` too. The steps are in
+  [Coming from rex-extensions 1.x](README.md#coming-from-rex-extensions-1x).
+
+The betas below list the details.
+
 ## v2.0.0-beta.4 — 2026-12-21
 
 The Claude Code marketplace, its plugins and the agents' skills now have
