@@ -42,7 +42,7 @@ type UninstallOptions struct {
 	Purge bool
 }
 
-const otherInstall = "If another install of raptorpack put this there, uninstall that one first."
+const otherInstall = "If another install of RaptorPack put this there, uninstall that one first."
 
 // dialog asks all its questions before anything is written.
 type dialog struct {
@@ -219,7 +219,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 			d.say("Deleted with all that is in them:\n  %s\n", strings.Join(own.trees, "\n  "))
 		}
 		d.foreign(own)
-		if purge, err = d.ask("Delete raptorpack's own files there?"); err != nil {
+		if purge, err = d.ask("Delete RaptorPack's own files there?"); err != nil {
 			return err
 		}
 	}
@@ -290,7 +290,7 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 		if it.byHand || state != Outdated && state != Edited || state == Outdated && it.plugin != "" {
 			continue
 		}
-		d.say("\n%s: a part of it is there, but %s doesn't list it. If a raptorpack with another RAPTORPACK_HOME installed it, "+
+		d.say("\n%s: a part of it is there, but %s doesn't list it. If a RaptorPack with another RAPTORPACK_HOME installed it, "+
 			"it can stay. Once only such parts are left, you can delete %s and %s by hand.\n", it.Title, it.record.path, p.Config, p.State)
 		if !it.isNormalRexPlugin(p) {
 			d.say("Otherwise run `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.ID)
@@ -388,7 +388,7 @@ func (d dialog) foreign(own ownFiles) {
 		d.say("The installed plugins stay. `raptorpack plugin remove <name>` deletes one:\n  %s\n", strings.Join(own.plugins, "\n  "))
 	}
 	if len(own.others) > 0 {
-		d.say("These stay, since raptorpack doesn't know them:\n  %s\n", strings.Join(own.others, "\n  "))
+		d.say("These stay, since RaptorPack doesn't know them:\n  %s\n", strings.Join(own.others, "\n  "))
 	}
 }
 
@@ -410,7 +410,7 @@ func (d dialog) purge(p paths.Paths) error {
 	if err := fileRemoveDirs(own.folders); err != nil {
 		return err
 	}
-	d.say("\nDeleted raptorpack's settings and state.\n")
+	d.say("\nDeleted RaptorPack's settings and state.\n")
 	d.foreign(own)
 	return nil
 }
@@ -625,7 +625,7 @@ func (d dialog) show(it Item, p Plan) {
 		}
 	}
 	if !changed && !turnsOn {
-		d.say("Only raptorpack's own list changes: %s\n", it.record.path)
+		d.say("Only RaptorPack's own list changes: %s\n", it.record.path)
 	}
 }
 

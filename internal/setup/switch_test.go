@@ -353,7 +353,7 @@ func TestSwitchLinesDeletedByHand(t *testing.T) {
 	h.switchState(Unavailable, "loads nothing of 1.x")
 
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.", "Deleted raptorpack's settings and state.")
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.", "Deleted RaptorPack's settings and state.")
 	editWant(t, h.init, "", 0o644)
 	if _, ok := h.switchItem(); ok {
 		t.Error("a switch-from-1x item")

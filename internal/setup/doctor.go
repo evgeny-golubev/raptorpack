@@ -235,7 +235,7 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 		r.Daemon = DaemonReport{Running: true, Version: c.DaemonVersion()}
 		err = c.Call(ctx, wire.MethodStatus, nil, &status)
 		if r.Daemon.Version != r.Version {
-			r.problem(fmt.Sprintf("The daemon is raptorpack %s, and this is %s", r.Daemon.Version, r.Version),
+			r.problem(fmt.Sprintf("The daemon is RaptorPack %s, and this is %s", r.Daemon.Version, r.Version),
 				restart(pluginInstalled))
 			if err != nil {
 				return nil
@@ -279,10 +279,10 @@ func (r *Report) checkRex(ctx context.Context, env Env, status *wire.Status, plu
 		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED):
 			r.problem("Rex can't be reached: "+err.Error(), "Open Rex, or run `rex server start`.")
 		case errors.Is(err, fs.ErrPermission):
-			r.problem("The sandbox that this command runs in doesn't let raptorpack reach Rex: "+err.Error(), leaveSandbox)
+			r.problem("The sandbox that this command runs in doesn't let RaptorPack reach Rex: "+err.Error(), leaveSandbox)
 		default:
 			r.problem("Rex refuses the connection: "+err.Error(),
-				"Restart Rex. If that doesn't help, update Rex and raptorpack.")
+				"Restart Rex. If that doesn't help, update Rex and RaptorPack.")
 		}
 		return
 	}

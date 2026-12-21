@@ -151,7 +151,7 @@ func TestUpdateNewer(t *testing.T) {
 	s := newReleaseServer(t, "")
 	binary := oldInstall(t)
 	out, err := update(binary, "2.0.0", false)
-	runWant(t, out, err, "Installed raptorpack 2.1.0.\n", "new update --refresh --yes\n")
+	runWant(t, out, err, "Installed RaptorPack 2.1.0.\n", "new update --refresh --yes\n")
 	editWant(t, binary, newBinary, 0o755)
 	editWantNames(t, binary, "raptorpack")
 	if n := s.archives.Load(); n != 1 {
@@ -170,7 +170,7 @@ func TestUpdateRefreshFails(t *testing.T) {
 	binary := oldInstall(t)
 	out, err := update(binary, "2.0.0", false)
 	runWantErr(t, err, "the installed items weren't refreshed: exit status 3. Run `raptorpack update` again")
-	runWant(t, out, nil, "Installed raptorpack 2.1.0.\n")
+	runWant(t, out, nil, "Installed RaptorPack 2.1.0.\n")
 	editWant(t, binary, failsBinary, 0o755)
 }
 
@@ -195,7 +195,7 @@ func TestUpdateTwice(t *testing.T) {
 		t.Errorf("%d downloads", n)
 	}
 	out, err := update(binary, "2.0.0", true)
-	runWant(t, out, err, "raptorpack 2.1.0 is out")
+	runWant(t, out, err, "RaptorPack 2.1.0 is out")
 }
 
 // Through a link, the file it leads to is replaced, and the link stays.
@@ -219,10 +219,10 @@ func TestUpdateSame(t *testing.T) {
 		s := newReleaseServer(t, "")
 		binary := oldInstall(t)
 		out, err := update(binary, version, false)
-		runWant(t, out, err, "raptorpack "+version+" is the latest version.\nold update --refresh --yes\n")
+		runWant(t, out, err, "RaptorPack "+version+" is the latest version.\nold update --refresh --yes\n")
 		wantUnchanged(t, binary)
 		out, err = update(binary, version, true)
-		runWant(t, out, err, "raptorpack "+version+" is the latest version.\n")
+		runWant(t, out, err, "RaptorPack "+version+" is the latest version.\n")
 		if strings.Contains(out, "old ") {
 			t.Errorf("--check refreshed:\n%s", out)
 		}
@@ -245,7 +245,7 @@ func TestUpdateCheck(t *testing.T) {
 	s := newReleaseServer(t, "")
 	binary := oldInstall(t)
 	out, err := update(binary, "2.0.0", true)
-	runWant(t, out, err, "raptorpack 2.1.0 is out, and this one is 2.0.0. Run `raptorpack update` to install it.\n", "/tag/v2.1.0\n")
+	runWant(t, out, err, "RaptorPack 2.1.0 is out, and this one is 2.0.0. Run `raptorpack update` to install it.\n", "/tag/v2.1.0\n")
 	wantUnchanged(t, binary)
 	if n := s.archives.Load(); n != 0 {
 		t.Errorf("%d downloads", n)
@@ -258,8 +258,8 @@ func TestUpdateFails(t *testing.T) {
 		{"broken download", "cut", "nothing was changed: "},
 		{"no archive for this Mac", "no archive", "can't find the latest release: checksums.txt names no archive for " + runtime.GOOS},
 		{"no raptorpack in the archive", "no raptorpack", ": it has no raptorpack"},
-		{"not a program", "not a program", "nothing was changed, since the raptorpack in raptorpack_2.1.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz doesn't run: "},
-		{"another version", "another version", `nothing was changed, since the raptorpack in raptorpack_2.1.0_` + runtime.GOOS + "_" + runtime.GOARCH + `.tar.gz says "raptorpack 2.0.9", not raptorpack 2.1.0`},
+		{"not a program", "not a program", "nothing was changed, since the RaptorPack in raptorpack_2.1.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz doesn't run: "},
+		{"another version", "another version", `nothing was changed, since the RaptorPack in raptorpack_2.1.0_` + runtime.GOOS + "_" + runtime.GOARCH + `.tar.gz says "raptorpack 2.0.9", not raptorpack 2.1.0`},
 		{"hangs", "hangs", "doesn't run: "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -308,7 +308,7 @@ func TestUpdateOwnBuild(t *testing.T) {
 	binary := oldInstall(t)
 	for _, version := range []string{"dev", "2.0.1-SNAPSHOT-abc", "2.1.0-rc1", "2.1.0-beta", "2.1.0-beta.1-SNAPSHOT-abc"} {
 		out, err := update(binary, version, false)
-		runWantErr(t, err, "this raptorpack is a build of its own, "+version+", so update leaves it. The latest release is 2.1.0")
+		runWantErr(t, err, "this RaptorPack is a build of its own, "+version+", so update leaves it. The latest release is 2.1.0")
 		if strings.Contains(out, "old ") {
 			t.Errorf("%s refreshed:\n%s", version, out)
 		}
@@ -340,7 +340,7 @@ func TestUpdateHomebrew(t *testing.T) {
 				binary = filepath.Join(prefix, "bin", "raptorpack")
 			}
 			out, err := update(binary, "2.0.0", false)
-			runWant(t, out, err, "brew upgrade raptorpack\nInstalled raptorpack 2.1.0.\n2.1.0 update --refresh --yes\n")
+			runWant(t, out, err, "brew upgrade raptorpack\nInstalled RaptorPack 2.1.0.\n2.1.0 update --refresh --yes\n")
 			if n := s.archives.Load(); n != 0 {
 				t.Errorf("%d downloads", n)
 			}
@@ -356,7 +356,7 @@ func TestUpdateHomebrewBehind(t *testing.T) {
 	brewLink(t, prefix, "2.0.0")
 	brewStub(t, prefix, "2.0.0", "2.0.5")
 	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
-	runWant(t, out, err, "brew upgrade raptorpack\nHomebrew installed raptorpack 2.0.5, and the latest is 2.1.0. "+
+	runWant(t, out, err, "brew upgrade raptorpack\nHomebrew installed RaptorPack 2.0.5, and the latest is 2.1.0. "+
 		"Run `brew update`, then `raptorpack update` again.\n2.0.5 update --refresh --yes\n")
 	if strings.Contains(out, "Installed") {
 		t.Errorf("out:\n%s", out)
@@ -370,7 +370,7 @@ func TestUpdateHomebrewInstallsABrokenOne(t *testing.T) {
 	brewStub(t, prefix, "2.0.0", "2.1.0")
 	editPut(t, caskBinary(prefix, "2.1.0"), "#!/bin/sh\nexit 1\n", 0o755)
 	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
-	runWantErr(t, err, "the raptorpack that brew upgrade installed doesn't run: exit status 1")
+	runWantErr(t, err, "the RaptorPack that brew upgrade installed doesn't run: exit status 1")
 	if strings.Contains(out, "Installed") {
 		t.Errorf("out:\n%s", out)
 	}
@@ -422,7 +422,7 @@ func TestUpdateBetaHomebrew(t *testing.T) {
 			brewLink(t, prefix, "2.0.0-beta.1")
 			brewStub(t, prefix, "2.0.0-beta.1", to)
 			out, err := update(caskBinary(prefix, "2.0.0-beta.1"), "2.0.0-beta.1", false)
-			runWant(t, out, err, "brew upgrade raptorpack\nInstalled raptorpack "+to+".\n"+to+" update --refresh --yes\n")
+			runWant(t, out, err, "brew upgrade raptorpack\nInstalled RaptorPack "+to+".\n"+to+" update --refresh --yes\n")
 		})
 	}
 }
@@ -442,7 +442,7 @@ func TestUpdateBetaWithoutHomebrew(t *testing.T) {
 	noReleases(t)
 	binary := oldInstall(t)
 	out, err := update(binary, "2.0.0-beta.1", false)
-	runWantErr(t, err, "raptorpack 2.0.0-beta.1 is a beta, and a beta updates only through Homebrew, so nothing was changed. "+
+	runWantErr(t, err, "RaptorPack 2.0.0-beta.1 is a beta, and a beta updates only through Homebrew, so nothing was changed. "+
 		"Install it with `brew install evgeny-golubev/tap/raptorpack`")
 	if out != "" {
 		t.Errorf("out:\n%s", out)
@@ -456,7 +456,7 @@ func TestUpdateBetaCheck(t *testing.T) {
 	editPut(t, filepath.Join(prefix, "bin", "brew"), "#!/bin/sh\necho brew ran\n", 0o755)
 	for _, binary := range []string{caskBinary(prefix, "2.0.0-beta.1"), oldInstall(t)} {
 		out, err := update(binary, "2.0.0-beta.1", true)
-		if want := "raptorpack 2.0.0-beta.1 is a beta, and a beta updates only through Homebrew: " +
+		if want := "RaptorPack 2.0.0-beta.1 is a beta, and a beta updates only through Homebrew: " +
 			"`brew install evgeny-golubev/tap/raptorpack` installs it, and then `raptorpack update` upgrades it.\n"; err != nil || out != want {
 			t.Errorf("%s: %v:\n%s", binary, err, out)
 		}

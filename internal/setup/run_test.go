@@ -500,7 +500,7 @@ func TestRunPurge(t *testing.T) {
 		editPut(t, path, "", 0o600)
 	}
 	out, err = h.uninstall("y\ny\n", UninstallOptions{Purge: true})
-	runWant(t, out, err, "Deleted raptorpack's settings and state.")
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.")
 	if strings.Contains(out, "These stay") {
 		t.Error(out)
 	}
@@ -517,7 +517,7 @@ func TestRunPurge(t *testing.T) {
 		editPut(t, path, "", 0o600)
 	}
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWant(t, out, err, "These stay, since raptorpack doesn't know them:\n  "+filepath.Dir(theirs[0])+"\n  "+
+	runWant(t, out, err, "These stay, since RaptorPack doesn't know them:\n  "+filepath.Dir(theirs[0])+"\n  "+
 		strings.Join(theirs[1:3], "\n  ")+"\n  "+filepath.Dir(theirs[3])+"\n  "+strings.Join(theirs[4:], "\n  ")+"\n")
 	gone(true, h.Settings(), h.Log(), h.Installed())
 	gone(false, theirs...)
@@ -557,7 +557,7 @@ func TestRunPurgeTranscripts(t *testing.T) {
 	h.link(linked, filepath.Join(copies, "linked.jsonl"))
 
 	out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWant(t, out, err, "Deleted raptorpack's settings and state.", "  "+h.Transcripts("cursor")+"\n", "  "+h.Transcripts("claude")+"\n")
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.", "  "+h.Transcripts("cursor")+"\n", "  "+h.Transcripts("claude")+"\n")
 	for _, path := range ours {
 		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s stays: %v", path, err)
@@ -608,7 +608,7 @@ func TestRunPurgePlugins(t *testing.T) {
 	exist(true, ours...)
 
 	out, err = h.uninstall("y\n", UninstallOptions{Purge: true})
-	runWant(t, out, err, "Deleted raptorpack's settings and state.\nThe installed plugins stay.")
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.\nThe installed plugins stay.")
 	exist(false, ours...)
 	exist(true, append(append(plugins, theirs...), linked)...)
 }

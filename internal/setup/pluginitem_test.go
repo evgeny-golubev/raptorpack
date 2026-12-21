@@ -135,7 +135,7 @@ func TestPluginItemFollowsTheSettings(t *testing.T) {
 	runWant(t, out, err, "Changes plugin: it stays on in "+h.Settings()+", since only --purge deletes the settings.\n", "No item is installed.")
 	editWant(t, h.Settings(), "plugins = [\"changes\", \"notes\"]\n", 0o644)
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWant(t, out, err, "Deleted raptorpack's settings and state.")
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.")
 	if strings.Contains(out, "stays on") {
 		t.Error(out)
 	}
@@ -281,7 +281,7 @@ func TestPondItemTurnedOnElsewhere(t *testing.T) {
 	}
 	out, err = h.setup("", SetupOptions{Yes: true, Only: onlyPond})
 	runWant(t, out, err, "\n== Pond plugin\nChange "+h.Settings()+"\n+ plugins: \"pond\"\n", "Installed: Pond plugin.")
-	if strings.Contains(out, "Only raptorpack's own list changes") {
+	if strings.Contains(out, "Only RaptorPack's own list changes") {
 		t.Errorf("only the list:\n%s", out)
 	}
 	h.hookState("plugin-pond", hookBinary, Current, "")
@@ -300,7 +300,7 @@ func TestPondItemTurnedOnElsewhereUninstall(t *testing.T) {
 		t.Errorf("an unlisted pond:\n%s", out)
 	}
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWant(t, out, err, "Deleted raptorpack's settings and state.")
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.")
 	if _, err := os.Lstat(h.Settings()); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("%s: %v", h.Settings(), err)
 	}

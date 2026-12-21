@@ -364,7 +364,7 @@ func TestDoctorDaemon(t *testing.T) {
 		doctorRex(t)
 		h.doctorDaemon("0.9", doctorConnected)
 		r := Doctor(t.Context(), NewEnv(h.Paths, hookBinary), doctorVersion)
-		h.problems(r, [2]string{"The daemon is raptorpack 0.9, and this is 1.2.3", restart})
+		h.problems(r, [2]string{"The daemon is RaptorPack 0.9, and this is 1.2.3", restart})
 		if !r.Rex.Connected {
 			t.Errorf("rex %+v", r.Rex)
 		}
@@ -440,7 +440,7 @@ func TestDoctorRex(t *testing.T) {
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(func() { _ = server.Close() })
 	t.Setenv("REX_SERVER", "unix://"+socket)
-	h.problems(h.doctor(), [2]string{"Rex refuses the connection", "update Rex and raptorpack"})
+	h.problems(h.doctor(), [2]string{"Rex refuses the connection", "update Rex and RaptorPack"})
 
 	if os.Geteuid() == 0 {
 		t.Skip("root may do everything")
@@ -449,7 +449,7 @@ func TestDoctorRex(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := h.doctor()
-	h.problems(r, [2]string{"doesn't let raptorpack reach Rex", leaveSandbox})
+	h.problems(r, [2]string{"doesn't let RaptorPack reach Rex", leaveSandbox})
 	if strings.Contains(r.Problems[0].Fix, "Rex") {
 		t.Errorf("fix %q", r.Problems[0].Fix)
 	}

@@ -63,7 +63,7 @@ func TestPiStatusTheSameByHand(t *testing.T) {
 			out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"hooks-pi"}})
 			runWant(t, out, err, "Installed: Pi extension.")
 			out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-			runWant(t, out, err, "Removed: Pi extension.", "Deleted raptorpack's settings and state.")
+			runWant(t, out, err, "Removed: Pi extension.", "Deleted RaptorPack's settings and state.")
 			h.wantSnapshot(before)
 		})
 	}

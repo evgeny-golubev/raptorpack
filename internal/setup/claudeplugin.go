@@ -113,7 +113,7 @@ func (it Item) claudeState() (State, string) {
 	case err != nil:
 		return Unavailable, err.Error()
 	case c.removing && version != "":
-		return Outdated, "the raptorpack plugin " + version + " is installed"
+		return Outdated, "the RaptorPack plugin " + version + " is installed"
 	case c.removing && old != "": // as 2.0.0-beta.3 installed and listed it
 		return Outdated, "rex-flow " + old + " is installed"
 	case c.removing:
@@ -129,7 +129,7 @@ func (it Item) claudeState() (State, string) {
 	case version == "":
 		return Absent, ""
 	case versionLess(version, claudePluginVersion):
-		return Outdated, fmt.Sprintf("the raptorpack plugin %s is installed, and this version of raptorpack installs %s", version, claudePluginVersion)
+		return Outdated, fmt.Sprintf("the RaptorPack plugin %s is installed, and this version of RaptorPack installs %s", version, claudePluginVersion)
 	}
 	return Current, ""
 }
@@ -193,10 +193,10 @@ func (it Item) claudeShow() []string {
 	}
 	lines = append(lines, it.claudeMoveShow()...)
 	if reason := it.claude.missing(); len(lines) == 0 && reason != "" {
-		lines = append(lines, fmt.Sprintf("Since %s, the raptorpack plugin stays in Claude Code as it is.", reason))
+		lines = append(lines, fmt.Sprintf("Since %s, the RaptorPack plugin stays in Claude Code as it is.", reason))
 	}
 	if len(lines) == 0 {
-		lines = append(lines, "Only raptorpack's own list changes: "+it.record.path)
+		lines = append(lines, "Only RaptorPack's own list changes: "+it.record.path)
 	}
 	return lines
 }
@@ -264,9 +264,9 @@ func (it Item) claudeApply() error {
 	case err != nil:
 		return err
 	case version == "":
-		return errors.New("claude ran without an error, but the raptorpack plugin isn't installed")
+		return errors.New("claude ran without an error, but the RaptorPack plugin isn't installed")
 	case versionLess(version, claudePluginVersion):
-		return fmt.Errorf("the raptorpack plugin %s is installed, since the marketplace %s doesn't have %s yet", version, claudeMarketplace, claudePluginVersion)
+		return fmt.Errorf("the RaptorPack plugin %s is installed, since the marketplace %s doesn't have %s yet", version, claudeMarketplace, claudePluginVersion)
 	}
 	r := it.record
 	if !slices.Contains(r.Programs, it.ID) {

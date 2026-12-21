@@ -418,7 +418,7 @@ func (v1 *v1Data) plugins(settings map[string]json.RawMessage, apple bool) (plug
 		switch {
 		case hidden[name] || name == "Session" || name == "Info" || slices.Contains(tabs, name):
 		case !known:
-			v1.skip("the tab %q, which raptorpack has no plugin for", name)
+			v1.skip("the tab %q, which RaptorPack has no plugin for", name)
 		default:
 			plugins, tabs = append(plugins, plugin), append(tabs, name)
 		}

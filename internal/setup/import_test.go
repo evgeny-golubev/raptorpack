@@ -184,7 +184,7 @@ func TestImportAll(t *testing.T) {
 		"  - the state of Reminders, to "+filepath.Join(h.PluginData("reminders"), tasks.RemindersStateFile)+"\n",
 		`  - 2 chat threads of the tab "backend", to `+h.Database()+"\n",
 		`  - 1 chat thread of the tab "Window 2b", to `,
-		"Left out:\n  - the tab \"Mine\", which raptorpack has no plugin for\n",
+		"Left out:\n  - the tab \"Mine\", which RaptorPack has no plugin for\n",
 		"Without --dry-run, setup asks about it.\n", "Nothing was changed.")
 	if strings.Contains(out, "<stop>") {
 		t.Error("a dry run stopped the daemon")

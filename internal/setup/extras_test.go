@@ -117,7 +117,7 @@ func TestStatuslineReplacedByTheUser(t *testing.T) {
 				h.problems(h.doctor())
 				h.hookState(c.id, hookBinary, Unavailable, "has a status line of your own")
 				out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-				runWant(t, out, err, "Deleted raptorpack's settings and state.")
+				runWant(t, out, err, "Deleted RaptorPack's settings and state.")
 				editWant(t, path, settings, 0o644)
 			})
 		}

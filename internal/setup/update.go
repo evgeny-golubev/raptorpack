@@ -64,11 +64,11 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 	beta := betaVersion.MatchString(o.Version)
 	switch {
 	case beta && o.Check:
-		say(out, "raptorpack %s is a beta, and a beta updates only through Homebrew: `%s` installs it, and then `raptorpack update` upgrades it.\n",
+		say(out, "RaptorPack %s is a beta, and a beta updates only through Homebrew: `%s` installs it, and then `raptorpack update` upgrades it.\n",
 			o.Version, brewInstall)
 		return nil
 	case beta && !brewed:
-		return fmt.Errorf("raptorpack %s is a beta, and a beta updates only through Homebrew, so nothing was changed. Install it with `%s`",
+		return fmt.Errorf("RaptorPack %s is a beta, and a beta updates only through Homebrew, so nothing was changed. Install it with `%s`",
 			o.Version, brewInstall)
 	}
 	// Taken before the latest release is looked up, so that two updates at once
@@ -88,7 +88,7 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 		if err != nil {
 			return err
 		}
-		say(out, "Installed raptorpack %s.\n", installed)
+		say(out, "Installed RaptorPack %s.\n", installed)
 		return startRefresh(ctx, lasting, lock, o, in, out, errOut)
 	}
 	latest, err := latestRelease(ctx)
@@ -96,16 +96,16 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 		return fmt.Errorf("can't find the latest release: %w", err)
 	}
 	if !releaseVersion.MatchString(o.Version) {
-		return fmt.Errorf("this raptorpack is a build of its own, %s, so update leaves it. The latest release is %s", o.Version, latest.version)
+		return fmt.Errorf("this RaptorPack is a build of its own, %s, so update leaves it. The latest release is %s", o.Version, latest.version)
 	}
 	switch {
 	case !versionLess(o.Version, latest.version):
-		say(out, "raptorpack %s is the latest version.\n", o.Version)
+		say(out, "RaptorPack %s is the latest version.\n", o.Version)
 		if o.Check {
 			return nil
 		}
 	case o.Check:
-		say(out, "raptorpack %s is out, and this one is %s. Run `raptorpack update` to install it.\n%s/tag/v%s\n",
+		say(out, "RaptorPack %s is out, and this one is %s. Run `raptorpack update` to install it.\n%s/tag/v%s\n",
 			latest.version, o.Version, releases, latest.version)
 		return nil
 	default:
@@ -119,10 +119,10 @@ func Update(ctx context.Context, env Env, o UpdateOptions, in io.Reader, out, er
 			return err
 		}
 		if versionLess(installed, latest.version) {
-			say(out, "Homebrew installed raptorpack %s, and the latest is %s. Run `brew update`, then `raptorpack update` again.\n",
+			say(out, "Homebrew installed RaptorPack %s, and the latest is %s. Run `brew update`, then `raptorpack update` again.\n",
 				installed, latest.version)
 		} else {
-			say(out, "Installed raptorpack %s.\n", installed)
+			say(out, "Installed RaptorPack %s.\n", installed)
 		}
 	}
 	return startRefresh(ctx, lasting, lock, o, in, out, errOut)
@@ -202,12 +202,12 @@ func brewUpgrade(ctx context.Context, prefix string, out, errOut io.Writer) (str
 	}
 	said, err := versionOf(ctx, link)
 	if err != nil {
-		return "", fmt.Errorf("the raptorpack that brew upgrade installed %w", err)
+		return "", fmt.Errorf("the RaptorPack that brew upgrade installed %w", err)
 	}
 	if v, ok := strings.CutPrefix(said, "raptorpack "); ok && (releaseVersion.MatchString(v) || betaVersion.MatchString(v)) {
 		return v, nil
 	}
-	return "", fmt.Errorf("the raptorpack that brew upgrade installed says %q, which is no release", said)
+	return "", fmt.Errorf("the RaptorPack that brew upgrade installed says %q, which is no release", said)
 }
 
 // download puts the new binary beside the old one first, so that the rename
@@ -252,7 +252,7 @@ func download(ctx context.Context, binary string, r release) error {
 		return err
 	}
 	if err := runsAs(ctx, tmp.Name(), r.version); err != nil {
-		return fmt.Errorf("nothing was changed, since the raptorpack in %s %w", r.archive, err)
+		return fmt.Errorf("nothing was changed, since the RaptorPack in %s %w", r.archive, err)
 	}
 	if err := os.Rename(tmp.Name(), real); err != nil {
 		return err
@@ -349,7 +349,7 @@ func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
 		daemonErr = fmt.Errorf("the daemon: %w", daemonErr)
 	} else if replaced {
 		say(out, "\nReplaced the daemon, and Hub agents keep running. Open sidecars, Dashboards and settings say that the daemon has another version: close them and open them again. "+
-			"Toggle Crabs strips off and on with `raptorpack strip toggle` or the palette's raptorpack: Toggle Crabs Pane.\n")
+			"Toggle Crabs strips off and on with `raptorpack strip toggle` or the palette's RaptorPack: Toggle Crabs Pane.\n")
 	}
 	return errors.Join(err, daemonErr)
 }
