@@ -30,7 +30,7 @@ claude plugin install raptorpack@raptorpack
 Restart Claude Code or run `/reload-plugins`, then ask Claude
 "brainstorm <your idea>".
 
-Version 1.0.1. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
+Version 1.1.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
 agent. review-pr and release need [`gh`](https://cli.github.com), signed in.
 Hub reviews, councils and the raptorpack-hub and raptorpack-chat skills need Rex with
 raptorpack.
@@ -142,8 +142,11 @@ external reviewer at once. False findings are dropped, with a reason shown to
 you.
 
 The draft follows `~/.agents/rules/pr-reviews.md` and "Code review style" in
-`~/.claude/CLAUDE.md` when you have them. Nothing is posted until you pick
-Post as comment, Request changes or Approve (Post for an issue). The
+`~/.claude/CLAUDE.md` when you have them. A finding on a line the PR changes
+also gets an inline comment for that line. Nothing is posted until you pick
+Post as comment, Request changes or Approve (Post for an issue), and, when
+there are inline comments, "Inline where possible" or "All in one comment".
+Inline posts one review: a short summary, and each point on its line. The
 worktree, branch and temporary files are always removed.
 
 ### release

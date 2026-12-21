@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Reviews a GitHub PR with Claude reviewers and the configured external agent, or reads an issue, then drafts a review or reply in the user's voice and posts it only after the user approves. Use when the user says "review pr 123", "review this PR", "check this PR", "look at PR <url>", "comment on issue 42" or "reply to issue 42".
+description: Reviews a GitHub PR with Claude reviewers and the configured external agent, or reads an issue, then drafts a review or reply in the user's voice, with inline comments on the PR's lines where they fit, and posts it only after the user approves. Use when the user says "review pr 123", "review this PR", "check this PR", "look at PR <url>", "comment on issue 42" or "reply to issue 42".
 argument-hint: "<PR or issue number or URL> [quick]"
 allowed-tools: Read, Write, Glob, Grep, Bash, Agent, AskUserQuestion
 ---
@@ -54,6 +54,8 @@ For an issue, the reply follows the same voice: answer the question or say what 
 
 Read it as the author would and rewrite anything that sounds machine-written. Save it with the Write tool as `/tmp/raptorpack-pr-<N>-draft.md`.
 
+**Inline comments (PR only).** A finding can also go on its line when its `file:line` is a line the PR adds or keeps in a hunk of `gh pr diff <N>` (the new side). For each such finding, write its point as an inline comment: the same voice, no greeting, the label and what goes wrong, and the fix; leave out the `file:line`, since the comment sits there. Findings without such a line stay only in the draft. Save them with the Write tool as `/tmp/raptorpack-pr-<N>-inline.json`, a list of `{"path", "line", "body"}`, plus `"start_line"` when the point covers several lines of one hunk. Also write the short main comment for an inline review as `/tmp/raptorpack-pr-<N>-summary.md`: the greeting, the points that have no line, and the "up to you" and closing lines.
+
 ## 4. Post
 
 Show the user the draft, the dropped findings with reasons, failing checks or conflicts, and any external review that didn't run. Then ask with AskUserQuestion:
@@ -61,7 +63,15 @@ Show the user the draft, the dropped findings with reasons, failing checks or co
 - PR: Post as comment / Request changes / Approve / Don't post
 - Issue: Post / Don't post
 
-Never post without that answer. If the user asks for changes, edit the draft and ask again. Post with `gh pr review <N> --comment|--request-changes|--approve --body-file /tmp/raptorpack-pr-<N>-draft.md` or `gh issue comment <N> --body-file /tmp/raptorpack-pr-<N>-draft.md`, and show the link.
+When `/tmp/raptorpack-pr-<N>-inline.json` has comments, show them under the draft, each with its `path:line`, and ask in the same AskUserQuestion a second question: "Inline where possible (Recommended)": the summary as the review's text and the inline comments on their lines; or "All in one comment": the full draft as before.
+
+Never post without that answer. If the user asks for changes, edit the draft, the summary and the inline comments, and ask again.
+
+- All in one comment, or no inline comments: `gh pr review <N> --comment|--request-changes|--approve --body-file /tmp/raptorpack-pr-<N>-draft.md`.
+- Inline: write `/tmp/raptorpack-pr-<N>-review.json` with the Write tool, `{"commit_id": "<headRefOid>", "event": "COMMENT"|"REQUEST_CHANGES"|"APPROVE", "body": <the summary>, "comments": [<each inline comment with "side": "RIGHT", and "start_side": "RIGHT" when it has "start_line">]}`, then `gh api repos/<owner>/<repo>/pulls/<N>/reviews --method POST --input /tmp/raptorpack-pr-<N>-review.json`. If GitHub refuses a comment's line (422), move that point into the summary and post again; don't drop it.
+- Issue: `gh issue comment <N> --body-file /tmp/raptorpack-pr-<N>-draft.md`.
+
+Show the link.
 
 ## 5. Clean up
 
@@ -70,7 +80,7 @@ Always, also after a failure or "Don't post":
 ```
 git worktree remove --force /tmp/raptorpack-pr-<N>
 git branch -D raptorpack-pr-<N>
-rm -f /tmp/raptorpack-pr-<N>-external.md /tmp/raptorpack-pr-<N>-draft.md
+rm -f /tmp/raptorpack-pr-<N>-external.md /tmp/raptorpack-pr-<N>-draft.md /tmp/raptorpack-pr-<N>-summary.md /tmp/raptorpack-pr-<N>-inline.json /tmp/raptorpack-pr-<N>-review.json
 ```
 
 Ignore errors for things that don't exist. If an external review is still running, stop its background Bash task; `review-with.sh` then stops its own Hub run.
