@@ -8,7 +8,7 @@ matches, it adds nothing.
 **Try it:**
 
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
+claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 
@@ -23,7 +23,7 @@ Version 0.1.0. Requires Claude Code and `jq`.
 ## Install
 
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
+claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 
@@ -34,12 +34,10 @@ one, so each prompt doesn't get two hints:
 claude plugin uninstall skill-eval@umputun-cc-thingz
 ```
 
-It was called `rex-skill-eval`, from the marketplace `rex-extensions`. If you
-have that one, uninstall it before you install this one:
-
-```sh
-claude plugin uninstall rex-skill-eval@rex-extensions
-```
+It was called `rex-skill-eval`, from the marketplace `rex-extensions`.
+`raptorpack setup --only claude-plugin` removes the old marketplace, which
+uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
+you had under their new names, with their options.
 
 ## How it works
 

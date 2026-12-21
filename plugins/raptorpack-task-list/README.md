@@ -15,7 +15,7 @@ reports it done for you to confirm with one key.
 **Try it:**
 
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
+claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
 claude plugin install raptorpack-task-list@raptorpack
 ```
 
@@ -95,7 +95,7 @@ described in [the task tabs guide](../../docs/raptorpack/tasks.md).
 Through this repository's plugin marketplace:
 
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
+claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
 claude plugin install raptorpack-task-list@raptorpack
 ```
 
@@ -105,16 +105,9 @@ Then restart Claude Code, or run `/reload-plugins` in it.
 
 The plugin used to be called `rex-sidecar-task-list`, from the marketplace
 `rex-extensions`, and its skills `rex-sidecar-task-list` and
-`rex-sidecar-tasks-setup`. Remove the old one, then install the new one:
-
-```sh
-claude plugin uninstall rex-sidecar-task-list@rex-extensions
-claude plugin marketplace add evgeny-golubev/raptorpack
-claude plugin install raptorpack-task-list@raptorpack
-```
-
-Once nothing else from the old marketplace is installed, remove it with
-`claude plugin marketplace remove rex-extensions`.
+`rex-sidecar-tasks-setup`. `raptorpack setup --only claude-plugin` removes the old marketplace, which
+uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
+you had under their new names, with their options.
 
 ### From a clone, without the marketplace
 

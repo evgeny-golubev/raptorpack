@@ -1295,25 +1295,45 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   comes from Claude Code's own files, `plugins/installed_plugins.json` and
   `known_marketplaces.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, so `doctor` runs
   no `claude plugin` command for it. Only the user scope counts. `setup` runs `claude plugin
-  marketplace add evgeny-golubev/raptorpack`, or `marketplace update
+  marketplace add 'evgeny-golubev/raptorpack#v2'`, or `marketplace update
   raptorpack` when it's known, then `claude plugin install` or `update
-  raptorpack@raptorpack`. `installed.json` lists it under `Programs` only once
-  this version's plugin is there; a marketplace without it yet makes `setup` fail
-  and say so. `uninstall` runs `claude plugin uninstall raptorpack@raptorpack`
-  only when it's listed, and never removes a marketplace.
-- Up to 2.0.0-beta.3 the plugin was `rex-flow@rex-extensions`. While it is
-  installed, the item is `outdated`, "rex-flow is now raptorpack". `setup` first
-  runs `claude plugin uninstall rex-flow@rex-extensions`, then installs as above.
-  When rex-flow has options in `pluginConfigs` in Claude's `settings.json` and
-  raptorpack has none, it reads them before claude runs and afterwards writes them
-  under `raptorpack@raptorpack`, without rex-flow's key. That doesn't need rex-flow
-  installed, so a run that failed after its uninstall moves them the next time. The
-  preview shows only the keys, and a file that setup hasn't backed up yet is backed
-  up first. A linked `settings.json`, or one that can't be read, stays as it is, and
-  the preview says to move the options by hand.
-  `uninstall` removes rex-flow too when the item is listed, as 2.0.0-beta.3 listed
-  it. The old marketplace stays, as other plugins may come from it; the item's note
-  says how to remove it.
+  raptorpack@raptorpack`. The branch `v2` is the source until v2 is merged into
+  `main`, whose marketplace is 1.x's `rex-extensions` until then. `installed.json`
+  lists it under `Programs` only once this version's plugin is there; a marketplace
+  without it yet makes `setup` fail and say so. `uninstall` runs `claude plugin
+  uninstall raptorpack@raptorpack` only when it's listed, and never removes a
+  marketplace.
+- Up to 2.0.0-beta.3 the marketplace was `rex-extensions`, with rex-flow,
+  rex-sidecar-task-list and rex-skill-eval. Claude keeps a marketplace under the
+  name it was added with, and adds nothing for a source it knows, so
+  `raptorpack@raptorpack` can't be installed while `rex-extensions` holds this
+  repository. While `rex-extensions` is known, the item is `outdated`, "rex-flow
+  is now raptorpack" or "the marketplace rex-extensions is now raptorpack", and
+  `setup`:
+  1. reads which of the three are installed and their options in `pluginConfigs`
+     in Claude's `settings.json`, and saves them in
+     `claude-plugin-options.json` in the state folder, with the new IDs;
+  2. backs up `settings.json` when setup hasn't yet;
+  3. runs `claude plugin marketplace remove rex-extensions`, which uninstalls the
+     three and deletes their options;
+  4. runs `claude plugin marketplace add` with the old marketplace's source exactly
+     as it was, since the plugins' code comes from there: a folder's path, a GitHub
+     repository, or a git or marketplace URL, each with `#<ref>` when it has one.
+     Only this repository under its old or plain name, without a ref, becomes
+     `evgeny-golubev/raptorpack#v2`, as `main` has 1.x's marketplace;
+  5. installs `raptorpack@raptorpack`, and `raptorpack-task-list@raptorpack` and
+     `raptorpack-skill-eval@raptorpack` for the old ones that were installed;
+  6. writes each saved options object under its new ID unless that has options,
+     takes out the old key if claude left it, and deletes the saved file.
+
+  A source of another kind, or with fields that `marketplace add` can't take,
+  makes the item `unavailable` before anything runs, and the message says to add
+  the marketplace again by hand. A run that fails after step 3 leaves the saved file; the item stays `outdated`,
+  and the next run installs and writes what it lists. The preview lists all of
+  it, with the keys but not the options. A linked `settings.json`, or one that
+  can't be read, stays as it is, and the preview says to set the options again in
+  `/config`. Only the raptorpack plugin is listed for `uninstall`, which removes
+  rex-flow too when the item is listed, as 2.0.0-beta.3 listed it.
 - `plugin-changes`, `plugin-tasks` and `plugin-reminders` are settings and not files
   of ours, so they aren't in `installed.json`. Each is off until the user chooses it:
   `--yes` and `--dry-run` alone leave it out, and `--only` with its name takes it.

@@ -43,19 +43,18 @@ raptorpack was rex-extensions until 2.0.0. Coming from 1.x? See
 ## Install
 
 **2.0 is in beta,** from the branch `v2`. `main` and its 1.x install steps stay
-as they are until 2.0.0. During the beta, leave out the setup item
-`claude-plugin`: it works only after 2.0.0, since the marketplace on `main`
-is still 1.x's. A beta updates only through Homebrew.
+as they are until 2.0.0. During the beta, the Claude Code marketplace comes
+from the branch `v2` too. A beta updates only through Homebrew.
 
 **Renamed in 2.0.0-beta.4.** The Claude Code marketplace `rex-extensions` is
 now `raptorpack`, and its plugins are `raptorpack` (was rex-flow),
 `raptorpack-task-list` (was rex-sidecar-task-list) and `raptorpack-skill-eval`
 (was rex-skill-eval). The skills are `/raptorpack:exec` and so on. The agents'
-skills rex-hub and rex-chat are now `raptorpack-hub` and `raptorpack-chat`.
-`raptorpack setup` replaces rex-flow and moves its settings, and replaces the
-skills it installed. The other two plugins you install again under their new
-names. Once nothing from `rex-extensions` is installed, run
-`claude plugin marketplace remove rex-extensions`.
+skills rex-hub and rex-chat are now `raptorpack-hub` and `raptorpack-chat`,
+and `raptorpack setup` replaces the copies it installed.
+`raptorpack setup --only claude-plugin` removes the old marketplace, which
+uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
+you had under their new names, with their options.
 
 ```sh
 brew install evgeny-golubev/tap/raptorpack
@@ -158,12 +157,11 @@ the lines back. Once no 1.x line is active, the Rex plugin also defines the
 1.x action names (`hub_*`, `tasks_*`, `rex_sidecar_*`) and keys, so your
 bindings keep working. The `chat_*` actions are gone.
 
-**The Claude Code plugins.** The rex-flow plugin is now the raptorpack plugin.
-The item `claude-plugin` uninstalls rex-flow, installs `raptorpack@raptorpack`
-and moves rex-flow's settings to it. rex-sidecar-task-list and rex-skill-eval
-are now raptorpack-task-list and raptorpack-skill-eval: uninstall them and
-install them again from the `raptorpack` marketplace, see
-[Claude Code plugins](#claude-code-plugins).
+**The Claude Code plugins.** The marketplace `rex-extensions` is now
+`raptorpack`, and rex-flow, rex-sidecar-task-list and rex-skill-eval are now
+raptorpack, raptorpack-task-list and raptorpack-skill-eval. The item
+`claude-plugin` removes the old marketplace, adds it again as `raptorpack`,
+and installs the plugins you had under their new names, with their options.
 
 **The 1.x watchers.** After `rex config reload`, the 1.x sidecar and rex-flow
 watchers keep running until Rex Server restarts. To stop only those two now:
@@ -448,13 +446,14 @@ resume. [Install and settings →](rex-resume/README.md)
 Installed from this repository's marketplace, `raptorpack`:
 
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
+claude plugin marketplace add 'evgeny-golubev/raptorpack#v2'
 claude plugin install raptorpack@raptorpack
 claude plugin install raptorpack-task-list@raptorpack
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 
-Then restart Claude Code, or run `/reload-plugins` in it.
+Then restart Claude Code, or run `/reload-plugins` in it. `#v2` is for the
+beta; from 2.0.0 on it's the plain repository.
 `raptorpack setup --only claude-plugin` installs the raptorpack plugin the same
 way. Up to 2.0.0-beta.3 the marketplace was `rex-extensions`, see
 [Install](#install).

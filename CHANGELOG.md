@@ -21,12 +21,18 @@ raptorpack names.
 
 ### raptorpack
 
-- **Setup moves rex-flow to raptorpack.** While rex-flow is installed, the
-  `claude-plugin` item needs an update: "rex-flow is now raptorpack". Setup
-  uninstalls rex-flow, installs the raptorpack plugin, and moves rex-flow's
-  options in Claude's `settings.json` to it, unless the raptorpack plugin has
-  options already. The preview shows the change, and the file is backed up
-  first.
+- **Setup replaces the old marketplace.** While `rex-extensions` is known,
+  the `claude-plugin` item needs an update: "rex-flow is now raptorpack".
+  Setup removes `rex-extensions`, which uninstalls its plugins, adds it again
+  from the same source as `raptorpack`, and installs the plugins you had
+  under their new names. A source that setup can't add again exactly as it
+  was stops the item before it changes anything, and says how to do it by
+  hand. It carries over their options in Claude's
+  `settings.json`, unless the new plugin has options already. The preview
+  lists each step, and `settings.json` is backed up first. A run that fails
+  midway carries the rest over the next time.
+- **The marketplace comes from the branch `v2`** during the beta, since `main`
+  still has 1.x's. The item `claude-plugin` works in the beta now.
 - **Setup replaces rex-hub and rex-chat** with raptorpack-hub and
   raptorpack-chat in Codex, agy, Pi, OpenCode and Cursor, and uninstall
   removes the old copies too. Only copies that setup installed go; a folder
@@ -35,21 +41,9 @@ raptorpack names.
   conversations.
 
 **What you do:** run `raptorpack setup`, or `raptorpack setup --only
-claude-plugin` if you installed rex-flow yourself. Then run `/reload-plugins`
-in each Claude Code, or restart it. The skills are now `/raptorpack:exec`
-and so on. If you use rex-sidecar-task-list or rex-skill-eval, uninstall
-them and install them again from the new marketplace:
-
-```sh
-claude plugin uninstall rex-sidecar-task-list@rex-extensions
-claude plugin uninstall rex-skill-eval@rex-extensions
-claude plugin marketplace add evgeny-golubev/raptorpack
-claude plugin install raptorpack-task-list@raptorpack
-claude plugin install raptorpack-skill-eval@raptorpack
-```
-
-Once nothing from the old marketplace is installed, remove it with
-`claude plugin marketplace remove rex-extensions`.
+claude-plugin` if you installed the plugins yourself. Then run
+`/reload-plugins` in each Claude Code, or restart it. The skills are now
+`/raptorpack:exec` and so on.
 
 ## v2.0.0-beta.3 — 2026-12-19
 
