@@ -221,7 +221,7 @@ One pane on the right of each tab that runs an agent in a split. It opens by
 itself and closes with the tab's last agent. **raptorpack: Toggle Sidecar** in
 the palette, or `raptorpack sidecar toggle`, opens or closes it by hand.
 
-![The sidecar with made-up data: Session, with the tab's header, MEMBERS with a Codex partner and an agy Hub run, CHAT, the main box, GATE, AGENTS with own and external agents, OPEN, the last turn and the LOG, and Changes on a pull request](docs/rex-sidecar.png)
+![The sidecar with made-up data. Session: the tab's header, MEMBERS with claude-1, codex-1 and agy-1, CHAT with a held request, the main box, GATE, AGENTS with own subagents and an external codex run, OPEN, the last turn and the LOG. Next to it, Changes on a pull request](docs/sidecar.png)
 
 **Session** is the first tab. It shows the tab's agents and their talk, then
 the selected agent:
@@ -274,7 +274,7 @@ Everything that runs in a tab at a glance. A strip along the bottom of each
 tab with an agent draws one crab for each agent, subagent, background job and
 program. Click a crab to focus its pane.
 
-![The crab pond with made-up crabs: Claude and its subagents, Codex, agy, Pi and OpenCode with their subagents, and programs from other panes such as bun, nvim, lazygit, docker, ssh and a failed command](docs/rex-crab-pond.png)
+![The Crabs strip with made-up crabs: claude-1 and two subagents, codex-1, agy-1, pi-1, opencode-1 and a sleeping shell in another pane](docs/pond.png)
 
 It's off until you turn it on:
 
@@ -393,7 +393,7 @@ Every agent in Rex on one screen, grouped by tab, the ones that need you
 first, with each tab's CHAT and the last hour's prompts. Pick one and press
 `Enter` to go to it.
 
-![The Agent Dashboard float with made-up data: the WORKSPACES list on the left, and on the right the selected workspace's agents in their own colours, its CHAT and the LAST ACTIVITY box](docs/rex-dashboard.png)
+![The Agent Dashboard with made-up data: TABS on the left, the agents by state with their cards in their own colours, the CHAT thread with a held request, and LAST ACTIVITY](docs/dashboard.png)
 
 Open it with **raptorpack: Agent Dashboard** in the palette,
 `raptorpack dashboard`, or `Dashboard` in the sidecar's CHAT. It opens as a
@@ -407,7 +407,7 @@ Two sidecar tabs show the day's work: **Tasks** from Google Tasks, and
 and a daily review. The tasks stay with Google or Apple, so your lists still
 work in their own apps.
 
-![The Reminders tab with made-up tasks: Now with the next task, today's progress and an agent's report waiting in Attention; All by rating; and the list picker](docs/rex-sidecar-tasks.png)
+![The Reminders tab with made-up tasks: Now with the next task, today's progress and an agent's report waiting in Attention](docs/reminders.png)
 
 ```sh
 raptorpack setup --only plugin-tasks       # Google Tasks
