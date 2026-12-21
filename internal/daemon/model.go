@@ -648,6 +648,7 @@ func (m *model) show() {
 		Rex: wire.RexStatus{
 			Connected: m.connected, Error: m.failure,
 			Version: m.version, Revision: m.revision, InstanceID: m.instance,
+			NoInput: m.connected && m.rex != nil && m.rex.State().NoInput,
 		},
 		Agents: []wire.AgentPane{},
 	}

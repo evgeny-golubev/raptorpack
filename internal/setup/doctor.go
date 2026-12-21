@@ -83,6 +83,10 @@ func Doctor(ctx context.Context, env Env, version string) Report {
 	installed, pluginInstalled := r.checkItems(env)
 	status := r.checkDaemon(ctx, env.Paths, installed, pluginInstalled)
 	r.checkRex(ctx, env, status, pluginInstalled)
+	if r.Rex.Connected && r.Rex.NoInput {
+		r.problem(rex.CantType(r.Rex.Version)+": Hub messages, partners, council and waking idle agents by a typed line don't work",
+			"Update Rex Server to 1.0.2 or later; until Rex Server 1.0.2 is released, the Rex preview build.")
+	}
 	return r
 }
 
@@ -301,7 +305,7 @@ func askRex(ctx context.Context, socket string) (wire.RexStatus, error) {
 		return wire.RexStatus{}, err
 	}
 	defer c.Close()
-	revision := c.State().Revision
+	state := c.State()
 	var v rex.ServerVersion
 	_, err = c.Call(ctx, "server.version", nil, &v)
 	if refusal, ok := errors.AsType[*rex.Error](err); ok && refusal.Code == rex.CodeMethodNotFound {
@@ -310,7 +314,7 @@ func askRex(ctx context.Context, socket string) (wire.RexStatus, error) {
 	if err != nil {
 		return wire.RexStatus{}, err
 	}
-	return wire.RexStatus{Connected: true, Version: v.RexVersion, Revision: revision}, nil
+	return wire.RexStatus{Connected: true, Version: v.RexVersion, Revision: state.Revision, NoInput: state.NoInput}, nil
 }
 
 // rexConfig returns the variable that makes Rex read another file than the one

@@ -302,6 +302,7 @@ type RexStatus struct {
 	Version    string `json:"version,omitempty"`
 	Revision   int    `json:"api_revision,omitempty"`
 	InstanceID string `json:"instance_id,omitempty"` // another one after Rex Server restarts
+	NoInput    bool   `json:"no_input,omitempty"`    // Rex Server can't type into panes, as 1.0.1 can't
 }
 
 // AgentPane is a pane that runs an agent. A field that isn't there is unknown.

@@ -319,6 +319,28 @@ func TestDoctorSettings(t *testing.T) {
 	}
 }
 
+func TestDoctorRexServerWithoutInput(t *testing.T) {
+	cantType := [2]string{
+		"Rex Server 1.0.1 can't type into panes: Hub messages, partners, council and waking idle agents by a typed line don't work",
+		"Update Rex Server to 1.0.2 or later; until Rex Server 1.0.2 is released, the Rex preview build.",
+	}
+	t.Run("its own connection", func(t *testing.T) {
+		h := newItemHome(t)
+		doctorRex(t).BeRex101()
+		r := h.doctor()
+		h.problems(r, cantType)
+		if !r.Rex.NoInput || r.Rex.Revision != 31 {
+			t.Errorf("rex %+v", r.Rex)
+		}
+	})
+	t.Run("the daemon's", func(t *testing.T) {
+		h := newItemHome(t)
+		doctorRex(t).BeRex101()
+		h.doctorDaemon(doctorVersion, func(s wire.Status) bool { return s.Rex.Connected && s.Rex.NoInput })
+		h.problems(Doctor(t.Context(), NewEnv(h.Paths, hookBinary), doctorVersion), cantType)
+	})
+}
+
 func TestDoctorRexReadsAnotherFile(t *testing.T) {
 	h := newItemHome(t)
 	doctorRex(t)
