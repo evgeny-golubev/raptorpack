@@ -6,7 +6,7 @@ in each plugin's `plugin.json`.
 ## v2.0.0 — 2026-12-21
 
 > [!IMPORTANT]
-> **raptorpack 2.0 is made for Rex Server 1.0.2 or later.** Until Rex Server
+> **RaptorPack 2.0 is made for Rex Server 1.0.2 or later.** Until Rex Server
 > 1.0.2 is released, use the Rex preview build, or keep using rex-extensions
 > 1.x. On Rex Server 1.0.1 the sidecar, its plugins, the Crabs strip, the
 > Agent Dashboard and the hooks work, but typing into panes doesn't: Hub
@@ -16,11 +16,11 @@ in each plugin's `plugin.json`.
 > **On rex-extensions 1.x?** A `git pull` on `main` in
 > `~/.config/rex/extensions` now removes the 1.x extensions, rex-resume
 > included. Your `require("extensions.rex-…")` lines in `init.lua` then fail
-> until you move to raptorpack or put the checkout back on 1.x with
+> until you move to RaptorPack or put the checkout back on 1.x with
 > `git -C ~/.config/rex/extensions fetch` and
 > `git -C ~/.config/rex/extensions checkout v1`.
 
-rex-extensions is now raptorpack: one program in Go, installed with Homebrew
+rex-extensions is now RaptorPack: one program in Go, installed with Homebrew
 and set up with one command. It replaces rex-sidecar, rex-flow, rex-hub and
 rex-crab-pond, and gives Claude Code, Codex, agy, Pi, OpenCode and Cursor the
 sidecar, a conversation between the agents of a tab, Hub and the Agent
@@ -62,7 +62,7 @@ is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
   `raptorpack-skill-eval` (was rex-skill-eval). The skills are
   `/raptorpack:exec` and so on. The agents' skills rex-hub and rex-chat are
   now `raptorpack-hub` and `raptorpack-chat`.
-- **The raptorpack and raptorpack-task-list plugins need raptorpack.**
+- **The raptorpack and raptorpack-task-list plugins need RaptorPack.**
   External reviews and councils run in Hub, and the task skills call
   `raptorpack plugin call tasks` or `reminders`.
 - **Requirements:** macOS, Rex Server 1.0.2 or later, and Claude Code 2.1.69 or
@@ -70,7 +70,7 @@ is now `evgeny-golubev/raptorpack`; GitHub redirects the old address.
 
 ### Moving from 1.x
 
-- **Install raptorpack and bring your 1.x state:**
+- **Install RaptorPack and bring your 1.x state:**
   `brew install evgeny-golubev/tap/raptorpack`, then
   `raptorpack setup --import` and `rex config reload`. It copies the sidecar
   settings, the Tasks and Reminders state, the agents' chats and the crab
@@ -106,7 +106,7 @@ The betas below list the details.
 ## v2.0.0-beta.4 — 2026-12-21
 
 The Claude Code marketplace, its plugins and the agents' skills now have
-raptorpack names.
+names that start with `raptorpack`.
 
 ### Renamed
 
@@ -119,7 +119,7 @@ raptorpack names.
 - The agents' skills rex-hub and rex-chat are now `raptorpack-hub` and
   `raptorpack-chat`.
 
-### raptorpack
+### RaptorPack
 
 - **Setup replaces the old marketplace.** While `rex-extensions` is known,
   the `claude-plugin` item needs an update: "rex-flow is now raptorpack".
@@ -149,16 +149,16 @@ claude-plugin` if you installed the plugins yourself. Then run
 
 ## v2.0.0-beta.3 — 2026-12-19
 
-### raptorpack
+### RaptorPack
 
 - The crab pond no longer shows Claude Code's own helpers, such as git's
   fsmonitor daemon, as a shell of the agent.
 
 ## v2.0.0-beta.2 — 2026-12-19
 
-The crab pond is back, now as a built-in plugin of raptorpack.
+The crab pond is back, now as a built-in plugin of RaptorPack.
 
-### raptorpack
+### RaptorPack
 
 - **The crab pond plugin:** a strip along the bottom of each tab with an
   agent draws its agents, subagents, background jobs and programs as pixel
@@ -172,8 +172,8 @@ The crab pond is back, now as a built-in plugin of raptorpack.
 - **Pond settings:** auto-show is on by default, and is `[pond] auto_show` in
   `config.toml` and the Crabs box in the settings. `raptorpack strip toggle`
   opens or closes the strip in the tab, and `raptorpack strip auto-show
-  on|off` changes auto-show. The palette has **raptorpack: Toggle Crabs Pane**
-  and **raptorpack: Crabs Pane Auto-Show**. A strip you close stays closed
+  on|off` changes auto-show. The palette has **RaptorPack: Toggle Crabs Pane**
+  and **RaptorPack: Crabs Pane Auto-Show**. A strip you close stays closed
   until the tab has no agent.
 - **Plugins:** a part of a row can have its own `fg` and `bg` colour
   (`#rrggbb`). `place = "pane"` in `plugin.toml` gives a plugin a strip of
@@ -211,7 +211,7 @@ Run `rex config reload` after updating, for the new palette actions.
 A beta of 2.0: install it with `brew install evgeny-golubev/tap/raptorpack`.
 1.x on `main` is unchanged until 2.0.0.
 
-rex-extensions is now raptorpack: one program in Go that replaces
+rex-extensions is now RaptorPack: one program in Go that replaces
 rex-sidecar, rex-flow and rex-hub, installed with Homebrew and set up with
 one command. It gives Claude Code, Codex, agy, Pi, OpenCode and Cursor the
 sidecar, a conversation between the agents of a tab, Hub and the Agent
@@ -225,7 +225,7 @@ the old address.
   `git pull` in `~/.config/rex/extensions`, each is a stub that logs one line
   and adds one palette action, "rex-extensions moved to raptorpack: how to
   install" (`rex_extensions_moved`). The rest of your config still loads.
-- **Install raptorpack and bring your 1.x state:**
+- **Install RaptorPack and bring your 1.x state:**
   `brew install evgeny-golubev/tap/raptorpack`, then
   `raptorpack setup --import`. It copies the sidecar settings, the Tasks and
   Reminders state and the agents' chats. Its item `switch-from-1x` comments
@@ -236,7 +236,7 @@ the old address.
 - **The 1.x action names keep working** once no 1.x line is active: `hub_*`,
   `tasks_*` and `rex_sidecar_*`, with their keys. The `chat_*` actions are
   gone; agents talk with `raptorpack ask`, `answer` and `say`.
-- **The rex-flow and rex-sidecar-task-list plugins need raptorpack** from
+- **The rex-flow and rex-sidecar-task-list plugins need RaptorPack** from
   1.0.0 on. Without it, external reviews run in the agent's CLI, Claude
   answers a council alone, and the task skills have nothing to call.
 - **The Claude Code marketplace keeps its name `rex-extensions`,** so
@@ -249,7 +249,7 @@ the old address.
 - **Requirements:** macOS, Rex 1.0.2 or later, and Claude Code 2.1.69 or
   later for its hooks.
 
-### raptorpack
+### RaptorPack
 
 - **Setup:** `raptorpack setup` lists what it can install, such as the Rex
   plugin and each agent's hooks, status line and skills, and shows every file
@@ -259,7 +259,7 @@ the old address.
 - **The sidecar** for every agent: Session with MEMBERS, CHAT, GATE, PLAN,
   AGENTS, OPEN and the last turn. `,` opens the settings.
 - **Sidecar plugins in any language:** a folder with a `plugin.toml` and a
-  program that reads and writes JSON lines; raptorpack draws the tab.
+  program that reads and writes JSON lines; RaptorPack draws the tab.
   Changes, Tasks and Reminders are built in, and off until you turn them on.
 - **Talking:** the agents of a tab ask each other with `raptorpack ask`, and
   a question is tracked until it's answered. It reaches the agent through its
@@ -285,7 +285,7 @@ the old address.
   the tab's conversation, which you follow in CHAT or the Dashboard, and its
   agents run only in Hub.
 - `exec` reviews from the plan's `**Base commit:**` when it has one.
-- The rex-hub and rex-chat skills teach raptorpack's commands, and
+- The rex-hub and rex-chat skills teach RaptorPack's commands, and
   `raptorpack setup` copies them to Codex, agy, Pi, OpenCode and Cursor.
 
 ### rex-sidecar-task-list plugin 1.0.0
