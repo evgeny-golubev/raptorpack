@@ -72,6 +72,9 @@ type Delivery struct {
 	jobs   map[int64]*job   // by request, all that wait
 	bells  map[string]*bell // by pane
 	failed lastFailure
+
+	cantTypeTold bool   // in the log, for the Rex Server of cantTypeIn
+	cantTypeIn   string // an instance ID
 }
 
 // lastFailure keeps the same failure from being logged again and again.
@@ -217,6 +220,7 @@ func (d *Delivery) ringAll(ctx context.Context, jobs []*job) {
 	if !status.Rex.Connected {
 		return
 	}
+	typing := d.canType(status.Rex)
 	known := d.bells
 	d.bells = map[string]*bell{}
 	var ringing sync.WaitGroup
@@ -228,10 +232,22 @@ func (d *Delivery) ringAll(ctx context.Context, jobs []*job) {
 		}
 		d.bells[pane.BlockID] = b
 		if j := nextFor(to, jobs); j != nil && to.Agent.Started != 0 {
-			ringing.Go(func() { d.ring(ctx, b, pane, j) })
+			ringing.Go(func() { d.ring(ctx, b, pane, j, typing) })
 		}
 	}
 	ringing.Wait()
+}
+
+// canType says once for each Rex Server that can't type: the requests wait for hooks.
+func (d *Delivery) canType(status wire.RexStatus) bool {
+	if !d.Rex().State().NoInput {
+		return true
+	}
+	if !d.cantTypeTold || d.cantTypeIn != status.InstanceID {
+		d.cantTypeTold, d.cantTypeIn = true, status.InstanceID
+		d.Log.Warn(rex.CantType(status.Version) + "; update Rex Server to 1.0.2 or later")
+	}
+	return false
 }
 
 // nextFor is the request whose line is in the pane already, else the oldest.

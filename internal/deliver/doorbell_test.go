@@ -2,6 +2,7 @@ package deliver
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -354,5 +355,37 @@ func TestPaneWhereSomeoneTypes(t *testing.T) {
 	d.want("the pane is free", before+", "+rung)
 	if _, still := d.Typing.Load(block); !kept || still {
 		t.Errorf("kept for itself from the paste on: %v, and after Enter: %v", kept, still)
+	}
+}
+
+func TestRexServerWithoutInput(t *testing.T) {
+	d := newTrial(t, agent.Codex, agent.Claude)
+	d.server.BeRex101()
+	client, err := rex.Dial(t.Context(), d.server.Socket)
+	must(t, err)
+	t.Cleanup(client.Close)
+	go func() {
+		for range client.Events() {
+		}
+	}()
+	_, err = client.Call(t.Context(), "session.attach", map[string]any{"session_id": d.session}, nil)
+	must(t, err)
+	d.client = client
+	codex, claude := d.ask("codex-1"), d.ask("claude-1")
+	d.sync()
+	d.status.Rex.Version, d.status.Rex.InstanceID = "1.0.1", "i"
+
+	d.looks()
+	d.later(d.patience)
+	d.later(d.cooldown)
+	d.want("nothing typed", "")
+	d.wantState(codex, threads.Pending)
+	d.wantState(claude, threads.Pending)
+	if got := d.offered(); !strings.Contains(got, fmt.Sprintf("%d to claude-1", claude)) {
+		t.Errorf("hooks may take %s", got)
+	}
+	const line = "Rex Server 1.0.1 can't type into panes; update Rex Server to 1.0.2 or later"
+	if got := strings.Count(d.log.String(), line); got != 1 || strings.Contains(d.log.String(), "doorbell not rung") {
+		t.Errorf("logged %d times, or tried to type: %s", got, d.log.String())
 	}
 }

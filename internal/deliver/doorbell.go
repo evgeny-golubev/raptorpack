@@ -26,12 +26,15 @@ type bell struct {
 }
 
 // ring types the line of j, or what is missing of it, once the agent is idle. Codex can
-// get it without typing.
-func (d *Delivery) ring(ctx context.Context, b *bell, pane wire.AgentPane, j *job) {
+// get it without typing, also where Rex Server can't type.
+func (d *Delivery) ring(ctx context.Context, b *bell, pane wire.AgentPane, j *job, canType bool) {
 	if d.Now().Before(b.restUntil) {
 		return
 	}
 	session := d.queueSession(j)
+	if session == "" && j.line != queued && !canType {
+		return
+	}
 	if j.line != sent && j.line != queued {
 		if pane.Focused && session == "" || !d.isIdle(ctx, pane) {
 			j.idleSince = time.Time{}

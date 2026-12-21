@@ -1288,6 +1288,34 @@ func TestHubSend(t *testing.T) {
 	}
 }
 
+func TestHubSendWithoutInput(t *testing.T) {
+	const cantType = "Rex Server 1.0.1 can't type into panes, which this needs: update Rex Server to 1.0.2 or later"
+	t.Run("its help says so", func(t *testing.T) {
+		d := newHubTrial(t)
+		run := d.partner("idle")
+		d.rex.BeRex101()
+		d.rex.DropConnections()
+		eventually(t, "Rex Server 1.0.1", func() bool {
+			return d.model.status().Rex.Version == "1.0.1" && d.h.model.connection().State().NoInput
+		})
+		err := d.asks(d.claude, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "x"}, nil)
+		wantRefused(t, "the message", err, wire.CodeFailed, cantType)
+		if strings.Contains(err.Error(), "typed:") {
+			t.Errorf("not at once: %v", err)
+		}
+		if got := d.typed(run.BlockID); len(got) != 0 {
+			t.Errorf("typed %q", got)
+		}
+	})
+	t.Run("only its answer says so", func(t *testing.T) {
+		d := newHubTrial(t)
+		run := d.partner("idle")
+		d.rex.Refuse("input", run.BlockID, rex.CodeMethodNotFound)
+		err := d.asks(d.claude, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "x"}, nil)
+		wantRefused(t, "the message", err, wire.CodeFailed, "can't type into panes, which this needs: update Rex Server to 1.0.2 or later")
+	})
+}
+
 // Only the agent's files tell its state here, and they are found by its folder.
 func TestHubSendUnderLogin(t *testing.T) {
 	d := newHubTrial(t)

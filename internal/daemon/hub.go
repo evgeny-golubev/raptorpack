@@ -832,6 +832,9 @@ func (h *hubs) send(_ context.Context, _ talker, p wire.HubSend) (any, error) {
 	case run.Mode == hub.Oneshot:
 		return nil, errors.New("a oneshot takes no messages: start an interactive agent or a partner for that")
 	}
+	if c := h.model.connection(); c != nil && c.State().NoInput {
+		return nil, h.cantType()
+	}
 	defer h.talk.tell() // looking for a doorbell can let requests expire, and one can have waited for this
 	if _, busy := h.talk.typing.LoadOrStore(run.Block, true); busy {
 		return nil, fmt.Errorf("nothing was typed: %w", errDoorbell)
@@ -854,7 +857,15 @@ func (h *hubs) send(_ context.Context, _ talker, p wire.HubSend) (any, error) {
 }
 
 func (h *hubs) input(run hub.Run, at hubPlace, part map[string]any) error {
-	return h.block(run, at, "input", map[string]any{"parts": []any{part}}, nil)
+	err := h.block(run, at, "input", map[string]any{"parts": []any{part}}, nil)
+	if errors.Is(err, rex.ErrNoInput) {
+		return h.cantType()
+	}
+	return err
+}
+
+func (h *hubs) cantType() error {
+	return fmt.Errorf("%s, which this needs: update Rex Server to 1.0.2 or later", rex.CantType(h.model.status().Rex.Version))
 }
 
 // ready asks Rex itself right before a step: another program would run the text, and
