@@ -1,46 +1,44 @@
-# Agent adapters
+# Agents
 
-**Any coding agent, one interface.** rex-resume asks this folder which agent
-a pane runs, to find a Codex, agy, Pi, OpenCode or Cursor pane's
-conversation. raptorpack's sidecar and crab pond have their own adapters in
-Go, in `internal/agent/` and `internal/transcript/`. The "What the sidecar reads"
-notes below were written for rex-sidecar 1.x. raptorpack reads the same
-records, and keeps its copies of OpenCode's and Cursor's messages in
-`~/.local/state/raptorpack/transcripts/`.
+**Any coding agent, one interface.** These notes say how raptorpack finds
+each agent's session in a pane, and what it reads. The sidecar and the crab
+pond do it in Go, in `internal/agent/` and `internal/transcript/`. The notes
+were written for the Lua adapters of 1.x, which 2.0.0 removed; raptorpack
+reads the same records, and keeps its copies of OpenCode's and Cursor's
+messages in `~/.local/state/raptorpack/transcripts/`.
 
-Six adapters ship today: Claude Code, Codex, the
+Six agents work today: Claude Code, Codex, the
 [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) (`agy`), Pi, OpenCode and Cursor's CLI (`cursor-agent`). Adding another takes
-[one adapter here](#adding-an-agent).
+[an adapter in Go](#adding-an-agent).
 
 **On this page:** [What ships](#what-ships) ·
 [Setup at a glance](#setup-at-a-glance) · [Claude Code](#claude-code) ·
 [Codex](#codex) · [agy](#antigravity-cli-agy) · [Pi](#pi) · [OpenCode](#opencode) ·
 [Cursor](#cursor) ·
-[Troubleshooting](#troubleshooting) · [Interface](#interface) ·
-[Adding an agent](#adding-an-agent) · [Tests](#tests)
+[Troubleshooting](#troubleshooting) · [Adding an agent](#adding-an-agent) ·
+[Tests](#tests)
 
-This is a shared library loaded by the extensions, with no separate install
-or `require` line in your Rex config. Keep `agents/` beside the extension
-folders when installing, as the [rex-resume](../rex-resume/README.md#install)
-install steps do.
+This folder also keeps two files that 1.x users linked by hand:
+`agy-statusline.sh` and `pi-rex-status.ts`. `raptorpack setup` installs what
+they do.
 
 ## What ships
 
-| Adapter | Finds a pane's agent by | Finds its session in | Reads its transcript from |
+| Agent | Finds a pane's agent by | Finds its session in | Reads its transcript from |
 | --- | --- | --- | --- |
-| `claude.lua` | Program name `claude`, in any case | `~/.claude/sessions/<pid>.json` (or under `$CLAUDE_CONFIG_DIR`), plus the saved status line input | `projects/<project>/<session>.jsonl` |
-| `codex.lua` | Program name `codex`, in any case | The `threads` table of Codex's state database, `~/.codex/state_<n>.sqlite` (or under `$CODEX_HOME`) | The thread's `rollout_path` |
-| `agy.lua` | Program name `agy`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
-| `pi.lua` | Program name `pi`, in any case | What `pi-rex-status.ts` records in `~/.pi/agent/state/rex/<pid>.json`, else the folder's newest session since `pi` started | `~/.pi/agent/sessions/--<folder>--/<time>_<id>.jsonl` |
-| `opencode.lua` | Program name `opencode` or `.opencode` | The `session_v2` table of `~/.local/share/opencode/opencode.db`: the folder's newest top-level session since `opencode` started | A copy of its messages in `~/.config/rex/state/opencode/<session>.jsonl` |
-| `cursor.lua` | Program name `cursor-agent` or `agent`, in any case | The chat named with `--resume`, else the folder's newest chat in `~/.cursor/chats/<md5 of the folder>/` since `cursor-agent` started | A copy of its messages in `~/.config/rex/state/cursor/<chat>.jsonl` |
+| Claude Code | Program name `claude`, in any case | `~/.claude/sessions/<pid>.json` (or under `$CLAUDE_CONFIG_DIR`), plus the saved status line input | `projects/<project>/<session>.jsonl` |
+| Codex | Program name `codex`, in any case | The `threads` table of Codex's state database, `~/.codex/state_<n>.sqlite` (or under `$CODEX_HOME`) | The thread's `rollout_path` |
+| agy | Program name `agy`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
+| Pi | Program name `pi`, in any case | What `pi-rex-status.ts` records in `~/.pi/agent/state/rex/<pid>.json`, else the folder's newest session since `pi` started | `~/.pi/agent/sessions/--<folder>--/<time>_<id>.jsonl` |
+| OpenCode | Program name `opencode` or `.opencode` | The `session_v2` table of `~/.local/share/opencode/opencode.db`: the folder's newest top-level session since `opencode` started | A copy of its messages in raptorpack's `transcripts/` folder |
+| Cursor | Program name `cursor-agent` or `agent`, in any case | The chat named with `--resume`, else the folder's newest chat in `~/.cursor/chats/<md5 of the folder>/` since `cursor-agent` started | A copy of its messages in raptorpack's `transcripts/` folder |
 
 An agent counts whether it runs in the pane's foreground or as the parent of
 the foreground command, so `claude` running `git` still counts.
 
 ## Setup at a glance
 
-All six agents work out of the box once the extensions are installed. Optional
+All six agents work out of the box once raptorpack is installed. Optional
 per-agent setup unlocks extra fields (context usage, limits, effort outfits or
 exact session tracking):
 
@@ -111,10 +109,6 @@ process's session file supplies the conversation ID and working directory;
 the transcript supplies replies, edits and subagents. A saved status line
 adds model, effort, context capacity and usage limits.
 
-rex-resume has its own Claude session lookup and currently only reads
-`~/.claude/sessions/`; the adapter's custom-directory support does not extend
-to Claude restoration.
-
 ## Codex
 
 ### Setup
@@ -141,9 +135,6 @@ up in Codex's state database, in this order:
 
 Only interactive threads count. Archived threads, subagent and reviewer
 threads, and `codex exec` runs are left out.
-
-rex-resume saves the thread found here and brings the pane back with
-`codex resume <thread>`.
 
 ### Subagents and limits
 
@@ -181,19 +172,13 @@ Conversation discovery needs no setup (it uses the `lsof` that comes with
 macOS, and `sqlite3` for titles and subagents). For the usage quota bars, the
 permission mode, the exact context window (Gemini models otherwise count as
 1M, others show no context %) and the effort of models without an effort
-suffix, configure the bundled status line script in
-`~/.gemini/antigravity-cli/settings.json`, then restart `agy`:
+suffix, run `raptorpack setup --only statusline-agy`, then restart `agy`. It
+installs a status line that saves agy's input to
+`~/.gemini/antigravity-cli/state/statusline/<conversation>.json`. With a
+status line of your own, setup shows the one line to add to it.
 
-```json
-"statusLine": { "type": "command", "command": "/Users/you/.config/rex/extensions/agents/agy-statusline.sh" }
-```
-
-Use the full path to your home folder in place of `/Users/you` (don't use `~`).
-The script needs `jq` (`brew install jq`), saves the JSON to
-`~/.gemini/antigravity-cli/state/statusline/<conversation>.json`, and displays
-the model name and context percentage. With raptorpack,
-`raptorpack setup --only statusline-agy` installs a status line that saves the
-same file, without `jq`.
+1.x had `agy-statusline.sh` in this folder for it, which saves the same file
+with `jq`. A status line that runs it from the 1.x checkout keeps working.
 
 ### How it works
 
@@ -247,29 +232,20 @@ Gemini models, and there are no usage bars or permission mode. Model names are s
 PROCESSES and background job crabs. `ask_question` shows in OPEN until you
 answer.
 
-rex-resume brings an agy pane back with `agy --conversation <conversation>`.
-
 ## Pi
 
 ### Setup
 
-Basic discovery needs no setup, but linking the bundled Pi extension is
-recommended so raptorpack's sidecar and crab pond, and `rex-resume`, always know each
-pane's exact session (including `--session` and `/resume`), context window
-percentage and thinking level:
-
-```sh
-mkdir -p ~/.pi/agent/extensions
-ln -s ~/.config/rex/extensions/agents/pi-rex-status.ts ~/.pi/agent/extensions/rex-status.ts
-```
-
-Then restart Pi. If you set `PI_CODING_AGENT_DIR`, link into
-`$PI_CODING_AGENT_DIR/extensions/` instead. With raptorpack,
-`raptorpack setup --only pi-status` installs the same extension.
+Basic discovery needs no setup, but the Pi extension is recommended so
+raptorpack's sidecar and crab pond always know each pane's exact session
+(including `--session` and `/resume`), context window percentage and thinking
+level. `raptorpack setup --only pi-status` installs it as
+`~/.pi/agent/extensions/rex-status.ts` (or under `$PI_CODING_AGENT_DIR`).
+Then type `/reload` in Pi, or restart it. 1.x linked `pi-rex-status.ts` from
+this folder there; it's the same file.
 
 The extension also tells Rex how to resume Pi (`pi --session <file>`), so Rex
-can restart it by itself after a restart; see
-[rex-resume](../rex-resume/README.md#rexs-own-restart).
+can restart it by itself after a restart.
 
 ### How it works
 
@@ -311,8 +287,6 @@ minutes.
 PROCESSES and background job crabs. Without the extension, the context has
 no percentage, as the transcript doesn't record the model's window.
 
-rex-resume brings a Pi pane back with `pi --session <file>`.
-
 ## OpenCode
 
 ### Setup
@@ -336,7 +310,7 @@ unarchived session in the pane's folder that changed since this `opencode`
 started. Two OpenCode panes in one folder can't be told apart.
 
 **What the sidecar reads.** The sidecar reads transcripts from files, so the
-adapter copies the session to `~/.config/rex/state/opencode/<session>.jsonl`:
+adapter copies the session to `~/.local/state/raptorpack/transcripts/opencode/<session>.jsonl`:
 one line per message once it's final, with its parts, as the database holds
 them, and a line for a question while it waits. Only new messages are added,
 under a lock, so the sidecar and the pond don't copy one twice.
@@ -354,8 +328,6 @@ under a lock, so the sidecar and the pond don't copy one twice.
 **What an OpenCode pane doesn't show:** GATE (permission requests live only in
 OpenCode's memory), PROCESSES and background job crabs. Usage limits aren't
 recorded.
-
-rex-resume brings an OpenCode pane back with `opencode --session <session>`.
 
 ## Cursor
 
@@ -377,7 +349,7 @@ new pane has no session until then.
 
 **What the sidecar reads.** The chat's `meta` row gives its name and last
 model; its root blob lists the messages in order. The adapter copies them to
-`~/.config/rex/state/cursor/<chat>.jsonl`, one JSON message per line, again
+`~/.local/state/raptorpack/transcripts/cursor/<chat>.jsonl`, one JSON message per line, again
 whenever the chat changes. Each line gets the message's id (`rexId`) and, for
 a message that came after the first copy, the time a copy first saw it
 (`rexAt`). Copies untouched for 30 days are deleted.
@@ -405,8 +377,6 @@ Cursor doesn't document this format; the adapter follows the CLI version
 2026.05.20. If a Cursor update changes it, the pane shows no
 session rather than an error.
 
-rex-resume brings a Cursor pane back with `cursor-agent --resume <chat>`.
-
 ### Known limits
 
 Rex reports only a program's name, so any program named `agent` counts as
@@ -426,61 +396,17 @@ Cursor.
 
 The adapters follow each CLI's local storage format. After a CLI update,
 check its session files and transcript format if discovery or parsing stops
-working. For watcher logs, see the [main troubleshooting guide](../README.md#troubleshooting).
-
-## Interface
-
-`init.lua` loads the adapters and finds the one a pane runs:
-
-```lua
-local agents = dofile(repo .. "agents/init.lua")
-local adapter, sess = agents.session(process, session_id, block_id)
-```
-
-`process` is the result of the terminal's `process` block call.
-
-Every adapter has these fields:
-
-| Field | What it is |
-| --- | --- |
-| `id`, `name` | `"codex"`, `"Codex"` |
-| `theme` | Hex palette `{ accent, agent, clock, gradient }`, the same colours as raptorpack's sidecar |
-| `matches(p)` | Whether a process from `process` is this agent |
-| `session(pane)` | The pane's session, or nil. `pane` has `pid`, `cwd`, `session_id` and `block_id` |
-| `subagents(sess, now)` | The session's subagents, oldest first |
-| `idle(sess)` | Whether the agent's last turn has ended: true, false, or nil when its files don't say. rex-flow 1.x used it; only `test.lua` calls it now |
-| `resume_argv(sess)` | The command that resumes this conversation, such as `{ "codex", "resume", <thread> }`, or nil before there is one. rex-flow 1.x used it for Hub partners; only `test.lua` calls it now |
-
-A session has `id`, `pid` and `cwd`; `transcript` is a JSONL path when found
-and can be nil while the agent is starting. When
-known, it also has `name`, `started` (seconds since 1970, when the program
-started), `working`, `model`, `model_label`, `effort`, and
-`status = { window = context tokens, limits = { { label, used, resets_at } } }`.
-
-A subagent has `id`, `transcript`, `type`, `description`, `finished` and
-`running`. When known, it also has `model`, `started` and `updated`.
-
-raptorpack's sidecar reads each agent's transcript with a Go parser of the
-same ID in [`internal/transcript/`](../internal/transcript), not with these
-adapters.
+working. For raptorpack's log, see the [main troubleshooting guide](../README.md#troubleshooting).
 
 ## Adding an agent
 
-1. Add an adapter file here, with the fields above.
-2. Load it in `init.lua`, add it to `A.list`, and expose it through `A.by_id`.
-
-Use `claude.lua` and `codex.lua` as examples of two storage formats
-implementing the same interface. Add adapter cases to `test.lua`.
-Conversation restoration also needs an entry in rex-resume's `resumable`
-table. raptorpack's sidecar and crab pond need the agent in Go too: see
-[Adding an agent](../docs/raptorpack/developing.md#adding-an-agent)
-in the developer guide.
+See [Adding an agent](../docs/raptorpack/developing.md#adding-an-agent) in the
+developer guide.
 
 ## Tests
 
-```sh
-rex do ~/.config/rex/extensions/agents/test.lua
-```
+The Pi extension has a test of its own, which runs with Node:
 
-The tests fake `sqlite3` and `ps`, and use a throwaway folder for Claude
-Code's files. They don't read the real `~/.claude` or `~/.codex`.
+```sh
+node --experimental-strip-types agents/pi-rex-status.test.ts
+```

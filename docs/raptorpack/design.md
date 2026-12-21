@@ -14,9 +14,10 @@ writing code.
 | Sidecar plugins: Changes first, then Tasks and Reminders, and the crab pond as a strip | Headless Codex turns (as in agent-hub) |
 | Threads with tracked questions, Hub, Dashboard, council | rex-resume in Go |
 
-rex-resume and `agents/` stay on `main` as working Lua. rex-sidecar, rex-flow,
-the rex-hub shim and rex-crab-pond are stubs from 2.0.0 on, see Moving from 1.x.
-The pond plugin replaces rex-crab-pond, see Plugins.
+From 2.0.0 on, `main` has none of the 1.x Lua: rex-sidecar, rex-flow, the
+rex-hub shim, rex-crab-pond, rex-resume and the Lua agent adapters in `agents/`
+are gone, see Moving from 1.x. Branch `v1` keeps them. The pond plugin replaces
+rex-crab-pond, see Plugins.
 
 ## Parts
 
@@ -78,8 +79,7 @@ nothing while a config loads. Without a state folder there is no line.
 
 ## Code layout
 
-Module `github.com/evgeny-golubev/raptorpack`, at the repository root beside
-the Lua that stays: `agents/`, rex-resume and the stubs.
+Module `github.com/evgeny-golubev/raptorpack`, at the repository root.
 
 | Path | Holds | Stage |
 | --- | --- | --- |
@@ -270,7 +270,7 @@ missed while it starts. An event about a pane, a label or the active tab makes i
 read that part again with one call. It skips an event whose `seq` isn't above that
 of the answer it has.
 
-**Pane state** follows 1.x (`U.root_status` in `agents/util.lua`): any blocked
+**Pane state** follows 1.x (`U.root_status` in 1.x's `agents/util.lua`): any blocked
 record wins, then any in error, then the root record, the one without an `id`.
 Of several blocked records, or several in error, the root record comes first.
 `msg` is kept, and for a blocked record its `kind`: `permission`, `question` or
@@ -297,7 +297,7 @@ Hub pane without an agent, and a pane where something couldn't be read, are read
 again after 1, 2, 4 … 30 seconds. What Rex can't say about one pane is unknown for
 that pane only.
 
-**Labels** keep their 1.x prefixes, since rex-resume reads them, and so does 1.x's
+**Labels** keep their 1.x prefixes, since 1.x's rex-resume reads them, and so does 1.x's
 crab pond while it still runs:
 
 | Label | rex-resume | 1.x crab pond |
@@ -1442,8 +1442,8 @@ and copies nothing. The import comes before the items are installed.
 - 1.x shows Changes without its `settings.json` too, so without that file, when
   the `rex-sidecar` folder is there, the tabs part still turns Changes on. That is
   only when `init.lua` loads `rex-sidecar`, or has its line commented out by the
-  switch, since a checkout of raptorpack in Rex's extensions folder, as for
-  rex-resume, has the folder for its stubs.
+  switch, since a checkout of raptorpack in Rex's extensions folder can keep
+  the folder, with the 1.x files that git ignores.
 - The tree setting and the folded folders per repository go to Changes' own
   `settings.json` in its data folder, under its lock. A repository with folds there
   keeps them, and the folds of a repository that is gone are dropped, as the plugin
@@ -1504,17 +1504,12 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   Server restarts, with a `pkill` command that stops only those two, and that agents
   started under 1.x need a restart to talk.
 
-**The stubs.** After a `git pull` on `main`, `extensions.rex-sidecar`, `rex-flow`,
-`rex-hub` and `rex-crab-pond` are stubs. Each logs one line, which says where it
-moved, how to install raptorpack, that tag `v1.10.0` and branch `v1` keep the old
-one, and how to stop the 1.x watchers. `rex.log` is silent while a config loads, so
-they also define one shared palette action, `rex_extensions_moved`, with the same
-steps; the first stub marks it in `package.loaded`, and the others skip it. They
-define nothing else, and everything is in `pcall`, so the rest of the config still
-loads. `rex-sidecar/panel.lua` is a short notice that waits for Enter, since a 1.x
-sidecar watcher that still runs opens it for each new tab with an agent.
-`rex-crab-pond/pond.lua` is the same for the 1.x crab watcher, which opens it in its
-strip. The 1.x `rex_crab_pond_*` actions are gone, and the pond plugin's are
+**After a `git pull` on `main`.** `main` has none of the 1.x extensions, so a
+`require("extensions.rex-…")` line that is still active in `init.lua` fails. The
+switch and `plugin-pond` comment out all of them but rex-resume's, which the user
+deletes, or the user puts the checkout on `v1`. The 1.x files that git ignores,
+such as `rex-sidecar/settings.json` and the task states, stay in the checkout for
+the import. The 1.x `rex_crab_pond_*` actions are gone, and the pond plugin's are
 `raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
 
 ## Update
@@ -1601,9 +1596,9 @@ only stubs of `raptorpack`, `rex` and the agents.
   temporary folder.
 - `make check-isolated` runs the tests with an unreadable `HOME`, a wrong
   `REX_SERVER` and the Go and linter caches kept. Each stage's last checks run it.
-- The Lua file's own test, and `tools/stubs-test.lua` for the four stubs, need
-  `rex do`, which connects to the running server, as the 1.x Lua tests did. They
-  fake every call and are run by hand with `make check-lua`, never by `make check`.
+- The Lua file's own test needs `rex do`, which connects to the running server,
+  as the 1.x Lua tests did. It fakes every call and is run by hand with
+  `make check-lua`, never by `make check`.
 - `make check-live` tries `internal/rex` in the real Rex, in a session that it
   creates and destroys. Its test has the build tag `live`, so nothing else runs
   it, and it is the only one that may use the real socket.
