@@ -67,8 +67,8 @@ type claudeCarry struct {
 // claudeFiles is what Claude Code's own files say: the user-scope version of
 // each plugin by its ID, whether the marketplace is known, and the source that
 // setup adds the old marketplace again from, or "" when it isn't known. With
-// oldProblem the old marketplace is known, but its source can't be added again
-// as it was.
+// oldProblem the old marketplace is known, but setup leaves it, and the user has
+// to replace it by hand.
 type claudeFiles struct {
 	installed   map[string]string
 	marketplace bool
@@ -248,8 +248,15 @@ func (it Item) claudeApply() error {
 			return err
 		}
 	}
-	if err := claudeRunAll(it.claudeCommands()); err != nil {
-		return err
+	for _, args := range it.claudeCommands() {
+		if err := claudeRun(args); err != nil {
+			return err
+		}
+		if slices.Equal(args[:3], []string{"plugin", "marketplace", "add"}) {
+			if err := c.checkAdded(args[3]); err != nil {
+				return err
+			}
+		}
 	}
 	// The marketplace may not have this version yet. Such a plugin isn't listed,
 	// so uninstall leaves it.
@@ -279,6 +286,18 @@ func (it Item) claudeApply() error {
 		return err
 	}
 	return nil
+}
+
+// checkAdded makes sure that the marketplace from source is named raptorpack, or
+// nothing can be installed from it. The saved file keeps the options.
+func (c *claudePlugin) checkAdded(source string) error {
+	files, err := c.readFiles()
+	if err != nil || files.marketplace {
+		return err
+	}
+	return fmt.Errorf("claude added the marketplace from %s, but not under the name %s, so it can't install the plugins. "+
+		"Remove the marketplace that it added, then add one that has the %s marketplace, such as `claude plugin marketplace add %s`, "+
+		"and run setup again. The old plugins' options wait in %s", source, claudeMarketplace, claudeMarketplace, claudeMarketplaceSource, c.saved)
 }
 
 func claudeRunAll(commands [][]string) error {
@@ -473,50 +492,66 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 	}
 	var files claudeFiles
 	var installed struct {
-		Plugins map[string][]struct{ Scope, Version string }
+		Plugins map[string][]struct{ Scope, Version, ProjectPath string }
 	}
 	if err := readJSON(filepath.Join(c.folder, "plugins", "installed_plugins.json"), &installed); err != nil {
 		return files, err
 	}
 	files.installed = map[string]string{}
+	// Removing the old marketplace uninstalls its plugins in every scope, and
+	// setup only installs them again for the user.
+	var elsewhere []string
 	for id, entries := range installed.Plugins {
 		for _, p := range entries {
-			if p.Scope == "user" {
+			switch {
+			case p.Scope == "user":
 				files.installed[id] = cmp.Or(p.Version, "unknown")
+			case strings.HasSuffix(id, "@"+claudeOldMarketplace):
+				elsewhere = append(elsewhere, fmt.Sprintf("%s in %s (%s scope)", id, cmp.Or(p.ProjectPath, "a project"), p.Scope))
 			}
 		}
 	}
+	slices.Sort(elsewhere)
 	var marketplaces map[string]struct{ Source map[string]json.RawMessage }
 	path := filepath.Join(c.folder, "plugins", "known_marketplaces.json")
 	if err := readJSON(path, &marketplaces); err != nil {
 		return files, err
 	}
 	_, files.marketplace = marketplaces[claudeMarketplace]
-	if old, known := marketplaces[claudeOldMarketplace]; known {
-		source, err := claudeOldSource(old.Source)
-		if err != nil {
-			files.oldProblem = fmt.Sprintf("setup can't add the marketplace %s again exactly as it was, since in %s %s. "+
-				"Add it again yourself, so that it is named %s: run `claude plugin marketplace remove %s`, which uninstalls "+
-				"its plugins and deletes their options, then `claude plugin marketplace add` with its source", claudeOldMarketplace, path, err, claudeMarketplace, claudeOldMarketplace)
-		}
-		files.oldSource = source
+	old, known := marketplaces[claudeOldMarketplace]
+	if !known {
+		return files, nil
 	}
+	source, err := claudeOldSource(old.Source)
+	if len(elsewhere) > 0 {
+		err = fmt.Errorf("removing it would also uninstall %s", strings.Join(elsewhere, ", "))
+	}
+	if err != nil {
+		files.oldProblem = fmt.Sprintf("setup leaves the marketplace %s as it is, since %s. Replace it yourself: "+
+			"`claude plugin marketplace remove %s` uninstalls its plugins in every scope and deletes their options, then "+
+			"`claude plugin marketplace add %s` adds the %s marketplace. Install the plugins you had again under their new names, "+
+			"%s, in the same scopes, and run setup again", claudeOldMarketplace, err, claudeOldMarketplace, claudeMarketplaceSource,
+			claudeMarketplace, claudeNewNames())
+		return files, nil
+	}
+	files.oldSource = source
 	return files, nil
 }
 
-// claudeSourceFields are the fields of each kind of source that setup can give
-// `marketplace add` again: the first is the place, and a ref goes after a #.
-var claudeSourceFields = map[string][]string{
-	"github":    {"repo", "ref"},
-	"git":       {"url", "ref"},
-	"url":       {"url", "ref"},
-	"directory": {"path"},
+func claudeNewNames() string {
+	var names []string
+	for _, r := range claudeRenamed {
+		names = append(names, r.new)
+	}
+	return strings.Join(names, ", ")
 }
 
-// claudeOldSource returns the old marketplace's source as `marketplace add`
-// takes it, exactly as it was, since the plugins' code comes from there. Only
-// this repository, under its old or plain name and without a ref, gives the
-// branch that has the raptorpack marketplace: main has 1.x's.
+// claudeOldSource returns the source that setup adds the old marketplace again
+// from. It has to be named raptorpack after that, or nothing can be installed
+// from it, so setup takes only sources that it knows have the raptorpack
+// marketplace: this repository under its old or plain name, without a ref, as
+// the branch v2, since main has 1.x's; and a folder whose marketplace.json says
+// so.
 func claudeOldSource(raw map[string]json.RawMessage) (string, error) {
 	fields := map[string]string{}
 	for key, value := range raw {
@@ -526,27 +561,24 @@ func claudeOldSource(raw map[string]json.RawMessage) (string, error) {
 		}
 		fields[key] = text
 	}
-	kind := fields["source"]
-	known, ok := claudeSourceFields[kind]
-	if !ok {
-		return "", fmt.Errorf("its source is of the kind %q", kind)
-	}
-	for key := range fields {
-		if key != "source" && !slices.Contains(known, key) {
-			return "", fmt.Errorf("its %s source has %q", kind, key)
-		}
-	}
-	place, ref := fields[known[0]], fields["ref"]
+	kind, repo, path := fields["source"], fields["repo"], fields["path"]
 	switch {
-	case place == "" || strings.Contains(place, "#"):
-		return "", fmt.Errorf("its %s source has the %s %q", kind, known[0], place)
-	case kind == "github" && ref == "" &&
-		(strings.EqualFold(place, "evgeny-golubev/rex-extensions") || strings.EqualFold(place, "evgeny-golubev/raptorpack")):
+	case kind == "github" && len(fields) == 2 &&
+		(strings.EqualFold(repo, "evgeny-golubev/rex-extensions") || strings.EqualFold(repo, "evgeny-golubev/raptorpack")):
 		return claudeMarketplaceSource, nil
-	case ref != "":
-		return place + "#" + ref, nil
+	case kind == "directory" && len(fields) == 2 && filepath.IsAbs(path):
+		var manifest struct{ Name string }
+		file := filepath.Join(path, ".claude-plugin", "marketplace.json")
+		if err := readJSON(file, &manifest); err != nil {
+			return "", err
+		}
+		if manifest.Name != claudeMarketplace {
+			return "", fmt.Errorf("%s doesn't name the marketplace %s", file, claudeMarketplace)
+		}
+		return path, nil
 	}
-	return place, nil
+	text, _ := json.Marshal(fields)
+	return "", fmt.Errorf("it comes from %s, which setup can't tell has the %s marketplace", text, claudeMarketplace)
 }
 
 // readJSON leaves v empty when the file isn't there.
