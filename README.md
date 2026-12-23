@@ -10,6 +10,12 @@ better home for coding agents on macOS. It works with
 [Pi](https://github.com/badlogic/pi-mono), [OpenCode](https://opencode.ai) and
 Cursor's CLI (`cursor-agent`).
 
+> [!NOTE]
+> **RaptorPack 2.5 is in progress on this branch.** The sidecar moves to Lua
+> and needs Rex Server 1.1. Until 2.5 is done, much of what this page describes
+> is missing here: use the 2.0 release. See
+> [design.md](docs/raptorpack/design.md#25-go-daemon-lua-sidecar).
+
 > [!IMPORTANT]
 > **RaptorPack 2.0 needs Rex Server 1.0.2 or later.** Until Rex Server 1.0.2
 > is released, use the Rex preview build, or stay on rex-extensions 1.x. On
@@ -600,6 +606,9 @@ security delete-generic-password -s google-tasks-client -a client
 ```text
 cmd/raptorpack/                   the program's entry point
 internal/                         RaptorPack, in Go
+lua/raptorpack/                   the Rex plugin in Lua: the sidecar block
+testdata/snap/                    snapshot fixtures that Go and Lua share
+tools/                            the tests on a throwaway Rex Server
 assets/                           files the binary embeds: the Rex plugin, hooks
 agents/                           notes on each agent, and the Pi and agy files 1.x users linked
 .claude-plugin/marketplace.json   the Claude Code plugin marketplace
@@ -614,16 +623,16 @@ docs/                             pictures
 make check
 ```
 
-It runs `go vet`, `golangci-lint`, the Go tests, the RaptorPack plugin's test
-and, when Node is installed, the tests of the Pi and OpenCode hook files. The
-tests never reach the real Rex, your home folder, an agent CLI or the network.
+It runs `go vet`, `golangci-lint`, the Go tests, the Lua lint, the RaptorPack
+plugin's test and, when Node is installed, the tests of the Pi and OpenCode
+hook files. The tests never reach the real Rex, your home folder, an agent CLI or the network.
 [Developing RaptorPack →](docs/raptorpack/developing.md)
 
-A few tests run by hand, from the repository root. `make check-lua` runs the
-Rex plugin's test in your Rex, with every call faked:
+`make check-server` and `make check-e2e` run the Lua tests and an end-to-end
+run on a throwaway Rex Server 1.1, never yours. A few tests run by hand, from
+the repository root:
 
 ```sh
-make check-lua
 node --experimental-strip-types agents/pi-rex-status.test.ts
 sh plugins/raptorpack-skill-eval/test.sh
 ```

@@ -3,6 +3,52 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.5.0 — unreleased
+
+Stage 1 of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
+becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
+[design.md](docs/raptorpack/design.md).
+
+> [!IMPORTANT]
+> **RaptorPack 2.5 needs Rex Server 1.1**, for Lua block plugins.
+
+### What's new
+
+- **Lua sidecar shell.** One `dev.raptorpack.sidecar` block per window with an
+  agent, opened and closed by the daemon. For now it shows the header and the
+  Session box: the selected agent's name, state and branch. Banners say when
+  RaptorPack was updated, when it's reconnecting to the daemon, and when the
+  daemon lost Rex. Click an agent to focus its pane.
+- **The daemon writes snapshot files** under `<state>/snap/`, one per window,
+  which the sidecar reads every 200 ms.
+- **`raptorpack daemon --ensure`** starts the daemon unless one answers. The
+  Lua plugin runs it when it loads, and again while the daemon is gone.
+- **`raptorpack focus --agent <block>`** focuses an agent's pane.
+
+### Removed for now
+
+- The Go panes: `pane session`, `pane dashboard`, `pane settings`, and the
+  `settings` command.
+- The plugin runtime and its commands, `plugin` and `plugin-run`, and the
+  strips with the crab pond (`strip`).
+- The viewer floats: `view`, `diff`, `install-leaf`, and Hub answers and talks
+  in a float. Read Hub answers with `raptorpack hub read`.
+- The Go Dashboard and `dashboard`. Dashboard comes back in stage 5.
+- The raptorpack-task-list Claude Code plugin is disabled, since the commands
+  it uses are gone.
+
+`internal/plugin`, `internal/plugins/changes`, `internal/plugins/tasks` and
+`internal/ui/box.go` stay as libraries until stage 2, for their data code.
+
+### Tests
+
+- Lua tests, smoke checks and an end-to-end run with the real daemon and stub
+  agents, each on a throwaway Rex Server: `make check-server`,
+  `make check-e2e`, and `make check-flaky` for both twice.
+- `make check-lua-lint` (stylua and luacheck), and `go test -race` in
+  `make check`.
+- `make check-lua`, which ran in your own Rex, is gone.
+
 ## v2.0.0 — 2026-12-21
 
 > [!IMPORTANT]

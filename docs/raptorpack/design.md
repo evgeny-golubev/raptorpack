@@ -5,6 +5,82 @@ One Go application that replaces rex-sidecar and rex-flow. Agreed on
 document; when a plan and this document disagree, fix one of them before
 writing code.
 
+## 2.5: Go daemon, Lua sidecar
+
+RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
+the panes move to Lua blocks in Rex. Stage 1 is done: the plan is
+`docs/plans/20261223-hybrid-1-core.md`. The rest of this document still
+describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
+strip, plugin and settings commands in Parts, and the palette actions for them
+no longer hold. They come back in later stages, built on what this section
+says.
+
+**Removed in stage 1.** The Go panes (`pane session|dashboard|settings`), the
+plugin runtime with `plugin` and `plugin-run`, the strips with the crab pond,
+the `settings`, `view`, `diff` and `install-leaf` floats, and the Go Dashboard
+with `dashboard`. Hub answers and talks no longer open in a float: read them
+with `raptorpack hub read`. Dashboard comes back in stage 5. `internal/plugin`,
+`internal/plugins/changes`, `internal/plugins/tasks` and `internal/ui/box.go`
+stay as libraries with no way to run them, because setup's 1.x import and
+stage 2 need their data code.
+
+**Who talks to Rex.** Only the daemon. It follows the windows, opens one
+`dev.raptorpack.sidecar` block per window that has an agent, with
+`session.new_split` and `layout.block.flavor`, and closes it with the window's
+last agent. It knows its sidecars by their flavor, and takes over the ones it
+finds, such as the ones Rex brings back after a restart. Lua never opens,
+closes or focuses a block itself.
+
+**Starting.** `rex.plugin` needs Rex Server 1.1. Rex's `init.lua` loads
+`extensions.raptorpack.config`, which checks for `rex.plugin` and registers the
+plugin. Its `init.lua` registers the block type and runs
+`raptorpack daemon --ensure` once, in a task. Rex refuses `detach = true` in a
+block plugin, so the plugin waits for the command. `--ensure` returns 0 when a
+daemon answers within 300 ms. Otherwise it starts one, which puts itself in its
+own session (`Setsid`) and so outlives the command, and waits up to 6 s for it.
+
+**Snapshots.** The daemon writes one snapshot per window to
+`<state>/snap/<window>.json`, with `internal/snap`. The file name is the
+window's ID with every byte outside `A-Z a-z 0-9 . _ -` turned into `_`. Lua
+does the same, and `testdata/snap/names.json` checks that both agree.
+
+- The file is an envelope: `schema`, `kind` (`sidecar` for now), `seq`,
+  `heartbeat`, `rex_link` and `data`. `snap.Schema` is 1. `data` is the
+  `session.Snapshot` that the 2.0 Session pane got from the daemon.
+- Beside it, `<window>.seq` has one line, `<seq> <heartbeat>`.
+- Both are written to a temporary file in the same folder, then renamed, so a
+  reader never sees half a file. The folder is `0700`, the files `0600`.
+- `seq` grows by 1 with each write. A new daemon starts from the larger of the
+  last seq on disk plus 1 and the time in milliseconds, so it never goes back.
+- `heartbeat` is the time in milliseconds. The daemon writes it into every
+  `.seq` file each second.
+- When the daemon loses Rex or gets it back, it writes every snapshot again
+  with the new `rex_link`.
+- A starting daemon deletes the snapshots an earlier one left, and writes its
+  binary's path into `snap/bin`, where Lua finds it.
+
+**The sidecar block.** It finds its window with the read-only
+`target.resolve` when it starts, and again every 5 s while it has no snapshot
+file. `session.view` doesn't work there: Rex answers 409 to it from a plugin's
+task. Every 200 ms it reads the `.seq` file, and it reads and decodes the
+`.json` only when the seq changed. In stage 1 it draws the header, the tab bar
+(only with more than one tab), the gear with an empty settings page, and the
+Session box: the selected agent's name, state and branch.
+
+At most one banner shows under the header, the first that applies:
+
+1. Unknown schema: "RaptorPack updated: restart the plugin".
+2. No new heartbeat for 25 reads (5 s): "reconnecting…". The block then runs
+   `raptorpack daemon --ensure`, again after 1, 2, 5 and then every 30 s while
+   the heartbeat stays still.
+3. `rex_link` is false: "Rex link down: run raptorpack doctor".
+
+**Changing things.** A block changes Rex or RaptorPack only by running
+`raptorpack <verb>`, which asks the daemon. In stage 1 that is
+`raptorpack focus --agent <block>`, run on a click on an agent's row. A verb
+that fails shows its error in a row for 4 s. The binary is `$RAPTORPACK_BIN`,
+else the path in `snap/bin`, else `raptorpack` on Rex's login `PATH`.
+
 ## Scope
 
 | In 2.0.0 | Not in 2.0.0 |
@@ -1614,9 +1690,10 @@ only stubs of `raptorpack`, `rex` and the agents.
   temporary folder.
 - `make check-isolated` runs the tests with an unreadable `HOME`, a wrong
   `REX_SERVER` and the Go and linter caches kept. Each stage's last checks run it.
-- The Lua file's own test needs `rex do`, which connects to the running server,
-  as the 1.x Lua tests did. It fakes every call and is run by hand with
-  `make check-lua`, never by `make check`.
+- The Lua tests, the Rex plugin's test and the end-to-end run need a Rex
+  Server 1.1. `make check-server` and `make check-e2e` start a throwaway one
+  with its own home folder, never the user's, see
+  [developing.md](developing.md#make-targets).
 - `make check-live` tries `internal/rex` in the real Rex, in a session that it
   creates and destroys. Its test has the build tag `live`, so nothing else runs
   it, and it is the only one that may use the real socket.

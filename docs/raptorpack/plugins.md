@@ -1,5 +1,10 @@
 # Writing a sidecar plugin
 
+> [!NOTE]
+> **Removed in RaptorPack 2.5.** The plugin runtime, strips and the `plugin`
+> commands are gone while the sidecar moves to Lua. They come back in a later
+> stage. This page describes 2.0.
+
 A plugin is a tab in RaptorPack's sidecar, beside Session, or a strip along the
 bottom of each tab, see [Strips](#strips). It is a folder with a `plugin.toml` and
 a program in any language. The program reads JSON lines from its

@@ -1,5 +1,11 @@
 # Tasks and Reminders
 
+> [!NOTE]
+> **Removed in RaptorPack 2.5.** The Tasks and Reminders tabs and the
+> `plugin call tasks` and `plugin-run tasks` commands are gone while the
+> sidecar moves to Lua. They come back in a later stage. This page describes
+> 2.0.
+
 Two sidecar tabs show the day's work: **Tasks**, from Google Tasks, and
 **Reminders**, from Apple Reminders. Both are plugins in the RaptorPack binary,
 and both are off until you turn them on. They work the same way, and you can use

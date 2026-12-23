@@ -20,30 +20,64 @@ in `internal/version`. Uncommitted changes don't show in the version. `update`
 refuses a version that doesn't start with three numbers, such as
 `dev+<commit>`, even with `--check`.
 
-Hooks, panes, `sidecar`, `settings`, `install-leaf`, `dashboard`, `hook-test`, and
-the conversation and `hub` commands refuse a daemon of another version. But two
-builds of the same commit have the same version, so after every build, restart
-the daemon and open its panes again.
+Hooks, `sidecar`, `focus`, `hook-test`, and the conversation and `hub`
+commands refuse a daemon of another version. But two builds of the same commit
+have the same version, so after every build, restart the daemon.
 
 `assets/` is embedded in the binary. After you change a file there, build again
 and run `setup --only <item>` again for the item you changed.
+
+## Repository layout
+
+| Path | Holds |
+| --- | --- |
+| `cmd/raptorpack/` | The program's entry point |
+| `internal/` | The daemon and the CLI, in Go |
+| `internal/snap/` | Writes the snapshot files that the Lua blocks read, see "2.5" in [design.md](design.md) |
+| `lua/raptorpack/` | The Rex plugin in Lua: the sidecar block and its tests, `test_*.lua` |
+| `testdata/snap/` | Fixtures that Go and Lua share: snapshots (`*.json`), the screens Lua must draw from them at 40 and 24 columns (`*.w40.txt`, `*.w24.txt`), and `names.json` for file names |
+| `tools/test-server.sh`, `tools/test-e2e.sh` | The tests on a throwaway Rex Server. `tools/testlib.sh` has their shared parts |
+| `assets/rex/` | The 2.0 Rex plugin that setup installs, until stage 6 |
 
 ## Make targets
 
 | Target | What it does | What it touches |
 | --- | --- | --- |
 | `make build` | Builds `bin/raptorpack` | `bin/`, which git ignores |
-| `make check` | `go vet`, the linter, the Go tests, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
-| `make check-isolated` | `make check` with a home folder that can't be read and a wrong `REX_SERVER`, and without cached test results | The same |
+| `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
+| `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
+| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, `assets/rex/test.lua`, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners and a timing check (a new seq is drawn in under 400 ms) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
+| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. Then it stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
+| `make check-flaky` | `check-server` and `check-e2e` twice each. Any failure fails | The same |
+| `make check-isolated` | `check`, `check-server` and `check-e2e` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
-| `make check-lua` | Tests `assets/rex/raptorpack.lua` | **Runs in a Rex,** with `rex do` and every call faked |
 | `make snapshot` | Builds the release with goreleaser: both binaries, their archives, `checksums.txt` and the cask. Publishes nothing | `dist/`, which git ignores |
 
-Run `make check` after every change, and `make check-isolated` before a stage is
-done. Run `check-live` and `check-lua` by hand only, when it's fine to use your Rex. If
-`check-live` can't destroy its session, it prints the label of the one to close.
+Run `make check` after every change, `make check-server` after a change in
+`lua/` or `assets/rex/`, and `make check-isolated` before a stage is done. Run
+`check-live` by hand only, when it's fine to use your Rex. If it can't destroy
+its session, it prints the label of the one to close.
 
 For one package: `go test -race ./internal/daemon`.
+
+### What you need
+
+- **Rex Server 1.1** for `check-server` and `check-e2e`: the `rex` on your
+  `PATH`. With an older one, or none, both say "skipped" and pass.
+- **stylua and luacheck** for `check-lua-lint`, else each is skipped. rokit's
+  stylua shim refuses to run outside a rokit project. Pass the real binary
+  then: `make check-lua-lint STYLUA=<path to stylua>`.
+
+### Variables for tests
+
+- `RAPTORPACK_HOME` moves RaptorPack's own files, the snapshots included, to
+  `$RAPTORPACK_HOME/state` and `config`.
+- `RAPTORPACK_FIXED_PATH=1` makes the daemon leave `PATH` as it is. Without it
+  the daemon adds `/opt/homebrew/bin`, `/usr/local/bin` and a few folders in
+  the home folder, where real agents may live.
+- `RAPTORPACK_TEST_CLOCK=<unix seconds>` fixes the clock in the sidecar's
+  header, so a screen matches its golden file.
+- `RAPTORPACK_BIN=<path>` tells the Lua plugin which `raptorpack` to run.
 
 ## Tests stay away from your Rex and home
 
@@ -54,27 +88,30 @@ For one package: `go test -race ./internal/daemon`.
 - Put stub programs into that folder. `testenv.Git(t)` puts the real git there.
 - Use `rextest.New(t)` as Rex. In a test `rex.Endpoint` refuses every socket
   outside the temporary folders.
+- The scripts in `tools/` start their own Rex Server, with `REX_SERVER`
+  pointing at its socket in a temporary folder, a home folder there and only
+  stub agents on `PATH`. They check that the server sees none of your agent
+  variables. Never point them at your own Rex.
 - `assets/rex/test.lua` replaces `rex` and everything that could start a program
   or write a file, before it calls the plugin's `setup`.
 
 ## Golden files
 
-The rows of the Session tab are compared with `internal/session/testdata/`, at 40
-and 80 columns. The files have the text without colours. After a change that you
-want, write them again and read the diff before you commit:
+The snapshot fixtures in `testdata/snap/` are shared by Go and Lua. Go writes
+the snapshots, and the Lua tests draw them and compare the screens, without
+colours. After a change that you want, write them again and read the diff
+before you commit:
 
 ```sh
-go test ./internal/session -update
-git diff internal/session/testdata
+go test ./internal/daemon -run TestSnapFixtures -update   # the *.json files
+UPDATE=1 make check-server                                # the *.w40.txt and *.w24.txt screens
+git diff testdata/snap
 ```
 
 The other golden files:
 
 - **Changes:** `internal/plugins/changes/testdata/`, at 30, 40 and 80 columns.
   Update with `go test ./internal/plugins/changes -update`.
-- **Dashboard:** `internal/dashboard/testdata/`, the cards at 60, 100 and 160
-  columns, and CHAT with LAST ACTIVITY at 40 and 80. Update with
-  `go test ./internal/dashboard -update`.
 - **Tasks and Reminders:** `internal/plugins/tasks/testdata/`, at 40 and 80
   columns. Update with `go test ./internal/plugins/tasks -update`.
 
@@ -100,9 +137,7 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
 1. **Detection:** the ID and `Name` in `internal/agent/agent.go`, the program's file
    name in `kindOf` in `detect.go`, its colours in `ThemeOf` in
    `internal/ui/theme.go`, and the agent in `TestThemes` in `ui_test.go` beside it,
-   which also counts them. Add the program to the pond's agent programs in
-   `kindOfProgram` in `internal/plugins/pond/outfits.go`, so that it's a robot
-   crab when another agent runs it.
+   which also counts them. Its accent colour in `lua/raptorpack/theme.lua`.
 2. **Sessions:** `internal/agent/<agent>.go` with an `Adapter`, which adds itself to
    `adapters` in an `init`. Read databases with `queryDB`, and keep what is slow to
    read in a `cache`. An agent without transcript files needs a copy of its messages
@@ -113,12 +148,11 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
 3. **Transcripts:** `internal/transcript/<agent>.go` with a `Parser`, which adds
    itself to `parsers` in an `init`. Without one the agent's files are read as
    Claude's. Add the ID to the list in `TestCases`, and fixtures. Mask commands and
-   errors before they go into the `State`. `log` doesn't mask. A new kind of log
-   entry needs its icon in `logEntry` in `internal/session/log.go`.
+   errors before they go into the `State`. `log` doesn't mask.
 4. **Doctor:** the program in `doctorAgents` in `internal/setup/doctor.go`.
 5. **Tests:** the agent's variables in `cleared` in `internal/testenv/testenv.go`,
-   and a trial in `TestEveryAgent` in `internal/pane/e2e_test.go`, which goes from
-   the agent's files to the drawn pane.
+   and in `AGENT_VARS` and the unset list in `tools/testlib.sh`. Its program in
+   `AGENTS` in `tools/test-e2e.sh`, so that a real one fails the run.
 6. **Hooks,** if it has any: an item in `internal/setup/items.go`, its output in
    `internal/hook/`, and its checks in [hook-checks.md](hook-checks.md).
 7. **Design:** "Finding agents" and the tables with one row per agent.
@@ -159,8 +193,9 @@ bin/raptorpack status
 bin/raptorpack doctor
 ```
 
-To see the Session tab, open a split beside an agent, label it `raptorpack trial`,
-and run `bin/raptorpack pane session` there, again with the same `export`.
+In 2.5 the sidecar is a Lua block, which only a Rex Server 1.1 that loads
+`lua/raptorpack` can draw. To see it without touching your Rex, run
+`make check-e2e`.
 
 The trial's files are in `~/.raptorpack-trial/`:
 
@@ -233,11 +268,7 @@ folders. A skill folder
 that 1.x linked makes the item `unavailable`, and the agent keeps reading the 1.x
 skill. `uninstall` puts back what was there.
 
-**The Dashboard.** The trial has no Rex plugin, so no palette action. Run
-`bin/raptorpack dashboard` in a pane with the exports, with `--tab` for a tab of its
-own. Once the tab has a thread, `Dashboard` in the CHAT of the trial's `pane session`
-opens it too. Close a Dashboard tab afterwards: the rex-resume that your Rex runs
-comes from the other checkout and would save it.
+**The Dashboard** is removed in 2.5 and comes back in stage 5.
 
 ## Making a release
 
@@ -246,8 +277,8 @@ in their Rex after a `git pull`. The steps go in this order, so that `main` neve
 points them to something they can't install yet. Each one that pushes, renames or
 publishes needs the maintainer's OK.
 
-1. Check the branch: `make check` and `make check-isolated` pass, `make check-lua`
-   passes in a Rex, and `make snapshot` builds. Start the binary for this Mac in
+1. Check the branch: `make check` and `make check-isolated` pass, and
+   `make snapshot` builds. Start the binary for this Mac in
    `dist/` once, such as with `version` and `help`.
 2. Date the release on the day: its `CHANGELOG.md` heading has the date, as in
    `## v1.10.0 — 2026-12-15`, committed on the `raptorpack` branch before the tag.
@@ -325,28 +356,11 @@ while `main` keeps the last stable release.
 
 ## Pictures
 
-The README's pictures, except `docs/header.png`, come from the real drawing code
-with made-up data and a fixed clock. Two `go test` runs behind the `pictures` tag
-write each pane's frame as `<name>.ans`:
-
-```sh
-export PICTURES_OUT=/absolute/empty/folder
-go test -count=1 -tags pictures -run TestPictures ./internal/plugins/changes ./internal/plugins/tasks ./internal/plugins/pond
-go test -count=1 -tags pictures -run TestPictures ./internal/pane
-```
-
-`tools/ans2html.py` turns frames into a page (it needs Python 3), a headless
-Chrome takes it at twice the size, and `tools/crop.py` (Pillow) trims the page
-around it:
-
-```sh
-python3 tools/ans2html.py full $PICTURES_OUT/sidecar-session.ans $PICTURES_OUT/sidecar-changes.ans > sidecar.html
-chrome --headless --force-device-scale-factor=2 --hide-scrollbars --window-size=1400,1400 --screenshot=$PWD/sidecar.png file://$PWD/sidecar.html
-python3 tools/crop.py sidecar.png
-```
-
-The same goes for `dashboard` (window 1900,1200), `reminders` (`trim`, window
-800,1200) and `pond` (window 2400,200).
+The README's pictures, except `docs/header.png`, came from 2.0's Go panes,
+drawn with made-up data and a fixed clock. Those panes are gone in 2.5, so the
+pictures can't be taken again until the Lua sidecar draws the same boxes. The
+`pictures` tests in `internal/plugins/changes` and `tasks` only write the
+plugins' parts, and `tools/ans2html.py` and `tools/crop.py` stay for then.
 
 ## Live checks
 
