@@ -27,6 +27,15 @@ const cliWriteLimit = 8 * time.Second
 // errUsage is a call that doesn't fit cliUsage.
 var errUsage = errors.New(cliUsage)
 
+// SplitReminders strips the leading --reminders that picks Reminders over
+// Google Tasks.
+func SplitReminders(args []string) (reminders bool, rest []string) {
+	if len(args) > 0 && args[0] == "--reminders" {
+		return true, args[1:]
+	}
+	return false, args
+}
+
 // Run is `raptorpack tasks`: it prints one JSON object, and exits 0, 1 on a
 // failure (on errOut), or 2 on a usage error. dataDir gives the folder of the
 // "tasks" or "reminders" state. A sign-in or setup problem exits 0 with the
@@ -35,14 +44,11 @@ var errUsage = errors.New(cliUsage)
 // view with their change, or a loading view, and leave the full list to a
 // refresh.
 func Run(args []string, out, errOut io.Writer, dataDir func(name string) string) int {
-	forReminders := len(args) > 0 && args[0] == "--reminders"
-	if forReminders {
-		args = args[1:]
-	}
+	forReminders, args := SplitReminders(args)
 	c := cliCall{reminders: forReminders, provider: providerFor(forReminders), viewFolder: stateFolder(forReminders, dataDir)}
-	c.stateFile = filepath.Join(dataDir("tasks"), GoogleStateFile)
+	c.stateFile = filepath.Join(c.viewFolder, GoogleStateFile)
 	if forReminders {
-		c.stateFile = filepath.Join(dataDir("reminders"), RemindersStateFile)
+		c.stateFile = filepath.Join(c.viewFolder, RemindersStateFile)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

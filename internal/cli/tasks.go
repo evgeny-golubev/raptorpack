@@ -56,10 +56,7 @@ func detachedRefresh(reminders bool) func(lock *os.File) error {
 // changeCall is true for `[--reminders] add|done ...`, which prints the saved
 // view with its change and leaves the full list to a refresh.
 func changeCall(args []string) (reminders, ok bool) {
-	reminders = len(args) > 0 && args[0] == "--reminders"
-	if reminders {
-		args = args[1:]
-	}
+	reminders, args = tasks.SplitReminders(args)
 	return reminders, len(args) > 0 && (args[0] == "add" || args[0] == "done")
 }
 
@@ -67,10 +64,7 @@ func changeCall(args []string) (reminders, ok bool) {
 // sidecar runs, as a block plugin waits on every command it runs and handles
 // no keys meanwhile.
 func cachedList(args []string) (reminders, force, ok bool) {
-	reminders = len(args) > 0 && args[0] == "--reminders"
-	if reminders {
-		args = args[1:]
-	}
+	reminders, args = tasks.SplitReminders(args)
 	switch {
 	case slices.Equal(args, []string{"list", "--cached"}):
 		return reminders, false, true
@@ -84,11 +78,7 @@ func cachedList(args []string) (reminders, force, ok bool) {
 // sidecar runs it: a block plugin can neither run a detached command nor wait
 // minutes for the browser without freezing.
 func detachedLogin(args []string) ([]string, bool) {
-	login := slices.Clone(args)
-	if len(login) > 0 && login[0] == "--reminders" {
-		login = login[1:]
-	}
-	if !slices.Equal(login, []string{"login", "--detach"}) {
+	if _, login := tasks.SplitReminders(args); !slices.Equal(login, []string{"login", "--detach"}) {
 		return nil, false
 	}
 	return args[:len(args)-1], true
