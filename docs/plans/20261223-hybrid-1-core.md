@@ -455,19 +455,19 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 13, Task 15, Task 20
 
-- [ ] Before sourcing `testlib.sh` (which narrows PATH, so `go` is gone), copy `$ROOT/bin/raptorpack` (built by `check-e2e: build`) to `$N/bin/raptorpack`. Copy v3's stub `claude`/`codex` scripts into `$N/bin` (idle OSC 7501, then `exec -a claude sleep`). Do not export `RAPTORPACK_BIN` or `RAPTORPACK_TEST_CLOCK`, so `snap/bin` and PATH are what get exercised.
-- [ ] Guard `no_real_agents`, run before and after each smoke:
+- [x] Before sourcing `testlib.sh` (which narrows PATH, so `go` is gone), copy `$ROOT/bin/raptorpack` (built by `check-e2e: build`) to `$N/bin/raptorpack`. Copy v3's stub `claude`/`codex` scripts into `$N/bin` (idle OSC 7501, then `exec -a claude sleep`). Do not export `RAPTORPACK_BIN` or `RAPTORPACK_TEST_CLOCK`, so `snap/bin` and PATH are what get exercised.
+- [x] Guard `no_real_agents`, run before and after each smoke:
   - `command -v claude codex pi opencode agy cursor-agent gemini` resolves only under `$N/bin` or to nothing.
   - No process in the session of the test server or the daemon (`ps -axo pid,ppid,comm` walked from `$PID`) has an agent `comm` outside `$N/bin`.
   - The daemon's env, read through `ps -E`, has `HOME=$N/h`.
   - Any breach fails the run at once.
-- [ ] `smoke_e2e_sidecar`. Start no daemon by hand.
+- [x] `smoke_e2e_sidecar`. Start no daemon by hand.
   - After the server starts, the daemon socket shows up under `$RAPTORPACK_HOME/state` within 6 s, with no tab open: plugin load ran `daemon --ensure`.
   - Open a tab running stub `claude` (`rx run --shell=none --focus=false`). Assert exactly 1 `dev.raptorpack.sidecar` block (`wait_blocks`), and that `snap/<window>.json` has `rex_link:true` with the stub's block as `data.selected`.
   - Assert the capture shows `claude` and a state. Focus the sidecar block, assert it is `focused_block`, click the agent row, and assert `focused_block` becomes the stub's block.
-- [ ] `smoke_e2e_reconnect`: `raptorpack daemon stop`, then the capture shows "reconnecting…" within 6 s. Then a new daemon is back through `--ensure` within 10 s and the banner clears.
-- [ ] Makefile: `check-e2e: build` runs `sh tools/test-e2e.sh`. `check-flaky` runs `check-server` and `check-e2e` twice and fails on any failure. `check-isolated` also runs `check-server` and `check-e2e` with its isolated env (HOME=/var/root, `REX_SERVER=unix:///nonexistent/rex.sock`; the scripts set their own).
-- [ ] run tests - must pass (`make check-e2e && make check-flaky`)
+- [x] `smoke_e2e_reconnect`: `raptorpack daemon stop`, then the capture shows "reconnecting…" within 6 s. Then a new daemon is back through `--ensure` within 10 s and the banner clears.
+- [x] Makefile: `check-e2e: build` runs `sh tools/test-e2e.sh`. `check-flaky` runs `check-server` and `check-e2e` twice and fails on any failure. `check-isolated` also runs `check-server` and `check-e2e` with its isolated env (HOME=/var/root, `REX_SERVER=unix:///nonexistent/rex.sock`; the scripts set their own).
+- [x] run tests - must pass (`make check-e2e && make check-flaky`)
 
 ### Task 22: Verify acceptance criteria
 

@@ -1,6 +1,6 @@
 LDFLAGS := -X github.com/evgeny-golubev/raptorpack/internal/version.Commit=$(shell git rev-parse --short HEAD)
 
-.PHONY: build check check-isolated check-live check-lua-lint check-server snapshot
+.PHONY: build check check-e2e check-flaky check-isolated check-live check-lua-lint check-server snapshot
 
 build:
 	go build -ldflags '$(LDFLAGS)' -o bin/raptorpack ./cmd/raptorpack
@@ -15,14 +15,14 @@ check: check-lua-lint
 	@if command -v node >/dev/null; then node --test assets/hooks/hooks.test.mjs; \
 	else echo "Skipped the tests in assets/hooks: node isn't installed"; fi
 
-# HOME is root's, which a user can't read. -count=1, since a cached result
-# proves nothing here.
+# HOME is root's, which a user can't read; the test scripts set their own.
+# -count=1, since a cached result proves nothing here.
 check-isolated:
 	GOENV="$$(go env GOENV)" GOCACHE="$$(go env GOCACHE)" \
 	GOMODCACHE="$$(go env GOMODCACHE)" GOPATH="$$(go env GOPATH)" \
 	GOLANGCI_LINT_CACHE="$$(golangci-lint cache status | sed -n 's/^Dir: //p')" \
 	GOFLAGS=-count=1 REX_SERVER=unix:///nonexistent/rex.sock HOME=/var/root \
-	$(MAKE) check
+	$(MAKE) check check-server check-e2e
 
 # Works in the real Rex, in a session it creates and destroys. Run by hand only.
 check-live:
@@ -41,6 +41,17 @@ check-lua-lint:
 # Lua tests and smoke checks on a throwaway Rex Server, never the user's.
 check-server: build
 	sh tools/test-server.sh
+
+# A real daemon and stub agents on a throwaway Rex Server; fails on any real agent.
+check-e2e: build
+	sh tools/test-e2e.sh
+
+# Each server-side suite twice: any failure fails.
+check-flaky: build
+	sh tools/test-server.sh
+	sh tools/test-e2e.sh
+	sh tools/test-server.sh
+	sh tools/test-e2e.sh
 
 # Builds the release into dist/ and publishes nothing.
 snapshot:
