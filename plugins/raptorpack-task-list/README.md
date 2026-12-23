@@ -135,7 +135,7 @@ Update RaptorPack separately.
 | Symptom | What to check |
 | --- | --- |
 | `raptorpack` is not found | Install RaptorPack and run `raptorpack setup`. The plugin teaches Claude the actions; RaptorPack runs them. |
-| "is off, so its actions can't be called" | Turn the plugin on with `raptorpack setup --only plugin-tasks` or `--only plugin-reminders`. |
+| "is off, so its actions can't be called" | Turn the tab on with `raptorpack settings set plugins.tasks on` or `plugins.reminders on`. |
 | Google sign-in fails or expires | Press `L` in the Tasks tab, or run `raptorpack tasks login`. More in [the task tabs guide](../../docs/raptorpack/tasks.md#google-tasks). |
 | Reminders access is denied | Allow access in System Settings, Privacy and Security, Reminders, then press `L` in the Reminders tab. |
 | A reported task is still open | Select its Attention report in the matching task tab and press `y` to confirm, or `n` to reject it. Reporting alone does not complete it. |
