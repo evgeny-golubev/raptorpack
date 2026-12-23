@@ -1,0 +1,17 @@
+{
+  "provider": "google",
+  "name": "Google Tasks",
+  "today": "2026-12-23",
+  "problem": "sign_in",
+  "lines": [
+    "Or run raptorpack tasks login."
+  ],
+  "progress": {
+    "done": 0,
+    "total": 0,
+    "left": 0,
+    "unknown": 0
+  },
+  "today_items": [],
+  "coming": []
+}

@@ -353,25 +353,25 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 7
 
-- [ ] `fake.go` as Approach 6:
+- [x] `fake.go` as Approach 6:
   - `fileProvider` holds lists with tasks, `sign_in`, `default` and `client`.
   - It reads and writes its file under a folder lock, gives new IDs `t<N>`, and implements `Tasks`, `Add`, `Update`, `Move`, `Delete` and `Login` (which clears `sign_in`).
   - `providerFor(reminders bool) Provider` returns it when `RAPTORPACK_TASKS_FAKE` is set, else `google{}` or `reminders{}`.
   - `storeClient(path)` writes `client` into the fake file when it is set, else calls `importClient`.
-- [ ] `view.go`: `type View` with the JSON of Approach 5, and `buildView(reminders bool, lists, saved, today, err) View`, built from `newDayModel`, `todayItems`, `comingItems`, `timeLeft` and `dueLabel`. The problem lines are today's texts from `boxes.go` `problemRender`, keeping `press L`, with every command named `raptorpack tasks login`.
-- [ ] `TestTasksFixtures` (`-update`) writes `testdata/tasks/*.json` from the fake provider at the golden clock:
+- [x] `view.go`: `type View` with the JSON of Approach 5, and `buildView(reminders bool, lists, saved, today, err) View`, built from `newDayModel`, `todayItems`, `comingItems`, `timeLeft` and `dueLabel`. The problem lines are today's texts from `boxes.go` `problemRender`, keeping `press L`, with every command named `raptorpack tasks login`.
+- [x] `TestTasksFixtures` (`-update`) writes `testdata/tasks/*.json` from the fake provider at the golden clock:
   - `today`: 6 tasks today with ratings and estimates, one done, one 2 days late, one recurring, a step, and one task coming in 3 days;
   - `empty`;
   - `sign_in`;
   - `not_set_up`.
-- [ ] Tests:
+- [x] Tests:
   - the fake's add, update, complete, delete and login;
   - a missing file gives `ErrNotSetUp`, and `sign_in` gives `ErrSignIn`;
   - `providerFor` never returns a real provider while the variable is set;
   - `storeClient` under the fake doesn't run `security`;
   - `buildView` for each problem;
   - the fixtures match byte for byte.
-- [ ] run tests - must pass (`go test -race ./internal/plugins/tasks/...`)
+- [x] run tests - must pass (`go test -race ./internal/plugins/tasks/...`)
 
 ### Task 9: `raptorpack tasks [--reminders] list|add|done|login|import-client`
 

@@ -1,0 +1,113 @@
+{
+  "provider": "google",
+  "name": "Google Tasks",
+  "today": "2026-12-23",
+  "problem": "",
+  "lines": [],
+  "progress": {
+    "done": 1,
+    "total": 6,
+    "left": 115,
+    "unknown": 1
+  },
+  "today_items": [
+    {
+      "id": "t7",
+      "list": "L1",
+      "title": "Call mum",
+      "rating": "B",
+      "estimate": 5,
+      "due_label": "done",
+      "late": false,
+      "done": true,
+      "recurring": false,
+      "step": false
+    },
+    {
+      "id": "t1",
+      "list": "L1",
+      "title": "Write the report",
+      "rating": "A",
+      "estimate": 60,
+      "due_label": "today",
+      "late": false,
+      "done": false,
+      "recurring": false,
+      "step": false
+    },
+    {
+      "id": "t4",
+      "list": "L1",
+      "title": "Plan the trip",
+      "rating": "A",
+      "estimate": 30,
+      "due_label": "today",
+      "late": false,
+      "done": false,
+      "recurring": false,
+      "step": false
+    },
+    {
+      "id": "t5",
+      "list": "L1",
+      "title": "Book the hotel",
+      "rating": "",
+      "estimate": 30,
+      "due_label": "",
+      "late": false,
+      "done": false,
+      "recurring": false,
+      "step": true
+    },
+    {
+      "id": "t2",
+      "list": "L1",
+      "title": "Pay the rent",
+      "rating": "B",
+      "estimate": 15,
+      "due_label": "2d past",
+      "late": true,
+      "done": false,
+      "recurring": false,
+      "step": false
+    },
+    {
+      "id": "t6",
+      "list": "L1",
+      "title": "Read the paper",
+      "rating": "C",
+      "estimate": 0,
+      "due_label": "today",
+      "late": false,
+      "done": false,
+      "recurring": false,
+      "step": false
+    },
+    {
+      "id": "t3",
+      "list": "L1",
+      "title": "Water the plants",
+      "rating": "",
+      "estimate": 10,
+      "due_label": "today",
+      "late": false,
+      "done": false,
+      "recurring": true,
+      "step": false
+    }
+  ],
+  "coming": [
+    {
+      "id": "t8",
+      "list": "L1",
+      "title": "Dentist",
+      "rating": "",
+      "estimate": 45,
+      "due_label": "Sat 26",
+      "late": false,
+      "done": false,
+      "recurring": false,
+      "step": false
+    }
+  ]
+}
