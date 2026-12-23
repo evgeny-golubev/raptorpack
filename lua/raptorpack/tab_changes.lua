@@ -242,6 +242,11 @@ local function header(out, state, changes, scope, cols, targets)
 	targets.switch = col and { 1, col } or nil
 end
 
+local function entries_of(state, scope)
+	local files = scope and scope.files or {}
+	return state.tree and M.tree(files, state.folded) or M.list(files)
+end
+
 --- The tab's rows for `data` (a snapshot's data), how many on top stay
 --- pinned, and the click targets: { scope_row, scopes = { { from, to, id } },
 --- switch = { row, col }, lines = { [row] = entry }, selected = row }.
@@ -274,7 +279,7 @@ function M.rows(state, data, cols)
 		return out, pinned, targets
 	end
 	local selected = (state.selected or {})[scope.id]
-	local entries = state.tree and M.tree(files, state.folded) or M.list(files)
+	local entries = entries_of(state, scope)
 	local more = tonumber(scope.more) or 0
 	local versus = scope.versus ~= "" and scope.versus or nil
 	local rows = {}
@@ -307,11 +312,6 @@ function M.rows(state, data, cols)
 		end
 	end
 	return out, pinned, targets
-end
-
-local function entries_of(state, scope)
-	local files = scope and scope.files or {}
-	return state.tree and M.tree(files, state.folded) or M.list(files)
 end
 
 local function set_scope(state, id)

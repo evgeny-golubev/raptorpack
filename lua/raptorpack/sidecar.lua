@@ -178,8 +178,9 @@ end
 --- Asks for a new task's text, then runs argv with it. self:input stays
 --- outside pcall, as Rex calls fail inside it.
 local function ask_add(self, t, ts, argv)
+	local hint = "Run raptorpack " .. table.concat(argv, " ") .. " TEXT"
 	if type(self.input) ~= "function" then
-		toast(self, "Run raptorpack " .. table.concat(argv, " ") .. " TEXT")
+		toast(self, hint)
 		return
 	end
 	self:after(0, function()
@@ -188,7 +189,7 @@ local function ask_add(self, t, ts, argv)
 			return
 		end
 		if err then
-			toast(self, "Run raptorpack " .. table.concat(argv, " ") .. " TEXT")
+			toast(self, hint)
 		elseif type(text) == "string" and text:find("%S") then
 			argv[#argv + 1] = text
 			tasks_call(self, t, ts, argv)

@@ -7,7 +7,7 @@ local c = f.colours
 local M = {}
 
 local teal, orange = { fg = 73 }, { fg = 208 }
-local rating_style = { A = { bold = true, fg = 208 }, B = c.yellow, C = c.grey }
+local rating_style = { A = { bold = true, fg = orange.fg }, B = c.yellow, C = c.grey }
 local signed_out = { sign_in = true, sign_in_expired = true, access = true }
 
 M.hints = { "x done", "a add", "r refresh" }
