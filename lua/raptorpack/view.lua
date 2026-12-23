@@ -161,12 +161,13 @@ end
 
 --- The selected member's boxes: the agent box, GATE, PLAN, AGENTS, OPEN,
 --- the tab's CHAT, the last turn and LOG; with no turn and no gate only
---- AGENTS, OPEN and CHAT. `held` is the selected held request.
-local function boxes(out, data, m, cols, folded, focus, held)
+--- AGENTS, OPEN and CHAT. `held` is the selected held request, `run` the
+--- selected Hub run's id.
+local function boxes(out, data, m, cols, folded, focus, held, run)
 	local th = theme.of(m.agent)
 	local accent = { fg = th.accent }
 	local now = M.clock()
-	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus)
+	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus, run)
 	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), held)
 	local chat = box_chat.chat(talk_of(data), cols, folded, focus)
 	local list = { agents, open, chat }
@@ -201,7 +202,9 @@ end
 --- member just picked, marked in MEMBERS until a snapshot selects it. A
 --- MEMBERS row has row.agent = its member's block. `held` is the number of
 --- the selected held request, reversed in OPEN, whose rows have row.held.
-function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held)
+--- `run` is the selected Hub run's id, reversed in AGENTS, whose run rows
+--- have row.run.
+function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, run)
 	if cols < 1 then
 		return {}
 	end
@@ -235,7 +238,7 @@ function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held)
 			shown = m
 		end
 	end
-	boxes(out, data, shown, cols, folded, focus, held)
+	boxes(out, data, shown, cols, folded, focus, held, run)
 	return out, gear
 end
 

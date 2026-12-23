@@ -309,6 +309,87 @@ function tests.held_selection_is_reversed()
 	equal(reversed(view.rows(env, 40, {}, nil, nil, nil, nil, nil, 6)), false, "another request")
 end
 
+local function run_rows(rows)
+	local out = {}
+	for _, row in ipairs(rows) do
+		if row.run then
+			out[#out + 1] = row
+		end
+	end
+	return out
+end
+
+local function reversed_text(rows)
+	local out = {}
+	for _, row in ipairs(rows) do
+		for _, span in ipairs(row) do
+			if span[2] and span[2].reverse then
+				out[#out + 1] = span[1]
+			end
+		end
+	end
+	return table.concat(out)
+end
+
+function tests.hub_runs_goldens_show_the_runs()
+	for _, cols in ipairs({ 40, 24 }) do
+		local golden = assert(read(snap_dir .. "hub_runs.w" .. cols .. ".txt"))
+		for _, needle in ipairs({ "AGENTS · 3 r", "↗⇄⧉ cod", "↗ codex", "stub line 2", "? 3: ↗⇄ pi-1" }) do
+			equal(golden:find(needle, 1, true) ~= nil, true, needle .. " in hub_runs.w" .. cols)
+		end
+	end
+	local golden = assert(read(snap_dir .. "hub_runs.w40.txt"))
+	equal(golden:find("0 own · ↗ 5 external", 1, true) ~= nil, true, "the title's count")
+	equal(golden:find("Pair on the token", 1, true), nil, "the partner stays out of AGENTS")
+end
+
+function tests.runs_without_external()
+	local env = load("hub_runs")
+	for _, r in ipairs(env.data.runs) do
+		r.external = false
+	end
+	local rows = view.rows(env, 40, {})
+	equal(#run_rows(rows), 0, "no run rows")
+	equal(screen(rows):find("↗", 1, true), nil, "no ↗")
+end
+
+function tests.runs_without_a_turn()
+	local env = load("hub_runs")
+	env.data.turn, env.data.gate = nil, nil
+	local rows = view.rows(env, 40, {})
+	equal(boxes_of(rows), "members main agents", "boxes")
+	equal(#run_rows(rows) > 0, true, "run rows")
+end
+
+function tests.run_selection_is_reversed()
+	local env = load("hub_runs")
+	equal(reversed_text(view.rows(env, 40, {})), "", "not selected")
+	local rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, "codex-docked001")
+	equal(reversed_text(rows):find("↗⇄⧉ codex-2", 1, true) ~= nil, true, "selected: " .. reversed_text(rows))
+	has(rows, "running · docked")
+	for _, row in ipairs(run_rows(rows)) do
+		if text(row):find("running · docked", 1, true) then
+			equal(row.run, "codex-docked001", "detail row.run")
+		end
+	end
+	rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, "nope")
+	equal(reversed_text(rows), "", "an unknown run")
+end
+
+function tests.held_beside_a_selected_run()
+	local env = load("hub_runs")
+	env.data.talk = {
+		held = { { name = "claude-1", request = 7, from = "codex-1", why = "deploy" } },
+	}
+	local rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, 7)
+	equal(#held_rows(rows) > 0, true, "held rows")
+	equal(reversed_text(held_rows(rows)) ~= "", true, "held reversed")
+	equal(reversed_text(run_rows(rows)), "", "no run reversed")
+	rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, "codex-running01")
+	equal(reversed_text(held_rows(rows)), "", "held not reversed")
+	equal(reversed_text(run_rows(rows)) ~= "", true, "run reversed")
+end
+
 function tests.chat_without_members()
 	local env = load("chat_talk")
 	env.data.members = nil
