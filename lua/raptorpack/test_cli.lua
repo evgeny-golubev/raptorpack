@@ -47,7 +47,8 @@ local tests = {}
 
 function tests.bin_order()
 	write(login .. "/raptorpack", "")
-	write(snapdir .. "/bin", "/snap/raptorpack\n")
+	write(snapdir .. "/old", "")
+	write(snapdir .. "/bin", snapdir .. "/old\n")
 	local env = { RAPTORPACK_BIN = "/env/raptorpack" }
 	local function getenv(name)
 		return env[name]
@@ -55,7 +56,9 @@ function tests.bin_order()
 	fake("/nowhere:" .. login)
 	equal(cli.bin(getenv, snapdir), "/env/raptorpack", "env first")
 	env.RAPTORPACK_BIN = ""
-	equal(cli.bin(getenv, snapdir), "/snap/raptorpack", "snap/bin next")
+	equal(cli.bin(getenv, snapdir), snapdir .. "/old", "snap/bin next")
+	os.remove(snapdir .. "/old")
+	equal(cli.bin(getenv, snapdir), login .. "/raptorpack", "login PATH when snap/bin's file is gone")
 	os.remove(snapdir .. "/bin")
 	equal(cli.bin(getenv, snapdir), login .. "/raptorpack", "login PATH last")
 	fake("/nowhere")

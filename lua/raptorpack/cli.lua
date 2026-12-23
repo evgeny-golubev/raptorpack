@@ -7,8 +7,17 @@ local function trim(s)
 	return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function exists(path)
+	local f = io.open(path, "r")
+	if f then
+		f:close()
+	end
+	return f ~= nil
+end
+
 --- The binary: $RAPTORPACK_BIN, else the path in <snapdir>/bin (the daemon
---- writes it at start), else raptorpack on the login PATH.
+--- writes it at start) while that file exists, else raptorpack on the login
+--- PATH.
 function M.bin(getenv, snapdir)
 	local own = getenv("RAPTORPACK_BIN")
 	if own and own ~= "" then
@@ -18,16 +27,14 @@ function M.bin(getenv, snapdir)
 	if f then
 		local path = trim(f:read("*a"))
 		f:close()
-		if path ~= "" then
+		if path ~= "" and exists(path) then
 			return path
 		end
 	end
 	-- The plugin's PATH is the server's short one.
 	local ok, path = pcall(rex.exec.login_path)
 	for dir in (ok and path or ""):gmatch("[^:]+") do
-		local exe = io.open(dir .. "/raptorpack", "r")
-		if exe then
-			exe:close()
+		if exists(dir .. "/raptorpack") then
 			return dir .. "/raptorpack"
 		end
 	end
