@@ -7,10 +7,8 @@ local M = {}
 M.colours = {
 	bold = { bold = true },
 	dim = { dim = true },
-	grey = { fg = 245 },
 	blue = { fg = 75 },
 	aqua = { fg = 87 },
-	mint = { fg = 114 },
 	red = { fg = "red" },
 	yellow = { fg = "yellow" },
 }
@@ -19,18 +17,9 @@ M.colours = {
 M.box_min = 36
 
 --- The `box` argument of M.section for box `id`: `folded` maps box ids to
---- true, `focus` is the id of the box the keys act on.
-function M.box_state(id, folded, focus)
-	return { id = id, folded = folded and folded[id], focus = focus == id }
-end
-
---- The spans cut to n cells and padded to n; `mark` ends a cut in "…".
-function M.pad(spans, n, mark)
-	if n <= 0 then
-		return {}
-	end
-	local out = mark and M.fit(spans, n) or M.clip(spans, n)
-	return M.concat(out, { { string.rep(" ", n - M.width(out)) } })
+--- true.
+function M.box_state(id, folded)
+	return { id = id, folded = folded and folded[id] }
 end
 
 --- Prints `row` on line y of a block's frame.
@@ -61,22 +50,6 @@ function M.fit(spans, n)
 		local w = rex.text.width(s[1])
 		if w > room then
 			out[#out + 1] = { rex.text.truncate(s[1], math.max(0, room)) .. "…", s[2] }
-			break
-		end
-		out[#out + 1] = s
-		room = room - w
-	end
-	return out
-end
-
---- The spans cut to n cells, without a mark. A row's `box` field and the
---- cut span's `id` are kept.
-function M.clip(spans, n)
-	local out, room = { box = spans.box }, n
-	for _, s in ipairs(spans) do
-		local w = rex.text.width(s[1])
-		if w > room then
-			out[#out + 1] = { rex.text.truncate(s[1], math.max(0, room)), s[2], id = s.id }
 			break
 		end
 		out[#out + 1] = s
@@ -143,17 +116,15 @@ function M.plain(s)
 end
 
 --- A section: a box from M.box_min cells, else a heading. `colour` is a
---- style; `body(n)` returns the rows for n cells. With `box` = { id, folded,
---- focus } the title row gets `row.box = id`, a folded section is only its
---- title row (body isn't called), a narrow heading gets ▾ or ▸, and focus
---- reverses the title.
+--- style; `body(n)` returns the rows for n cells. With `box` = { id, folded }
+--- the title row gets `row.box = id`, a folded section is only its title row
+--- (body isn't called), and a narrow heading gets ▾ or ▸.
 function M.section(out, cols, colour, title, right, body, box)
 	out[#out + 1] = {}
 	local folded = box and box.folded
 	local narrow = cols < M.box_min
 	local mark = folded and "▸ " or box and narrow and "▾ " or ""
-	local style = box and box.focus and { reverse = true, fg = colour.fg } or { bold = true, fg = colour.fg }
-	local heading = { { mark .. title, style } }
+	local heading = { { mark .. title, { bold = true, fg = colour.fg } } }
 	local top
 	if narrow then
 		top = M.spread(heading, right, cols, folded)

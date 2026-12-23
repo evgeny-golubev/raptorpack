@@ -1,7 +1,7 @@
--- Run: rex do lua/raptorpack/test_view.lua (tools/test-server.sh does).
+-- Run: sh tools/test-server.sh (a throwaway Rex Server).
 -- UPDATE=1 rewrites the goldens testdata/snap/*.w40.txt and *.w24.txt.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
-local modules = { "format", "theme", "box_main", "tabs", "settings_page", "view" }
+local modules = { "format", "theme", "snap", "box_main", "tabs", "settings_page", "view" }
 local M = {}
 for _, name in ipairs(modules) do
 	M[name] = dofile(dir .. name .. ".lua")
@@ -155,6 +155,24 @@ function tests.banner_on_top()
 	equal(text(rows[2]), "! focus failed", "toast")
 end
 
+function tests.error_without_a_toast()
+	local env = load("one_agent")
+	env.data.error = "transcript unreadable"
+	local rows = view.rows(env, 40, {})
+	equal(text(rows[2]), "! transcript unreadable", "error row")
+	rows = view.rows(env, 40, {}, nil, "focus failed")
+	equal(text(rows[2]), "! focus failed", "toast first")
+	equal(text(rows[3]), "! transcript unreadable", "then the error")
+end
+
+function tests.other_schema_shows_no_data()
+	local env = load("one_agent")
+	env.schema, env.data.members = 2, { "not a member" }
+	local rows = view.rows(env, 40, {}, "RaptorPack updated: restart the plugin")
+	equal(text(rows[2]), "RaptorPack updated: restart the plugin", "banner")
+	has(rows, "No agents in this tab")
+end
+
 function tests.no_snapshot_yet()
 	local rows = view.rows(nil, 40, {}, "reconnecting…")
 	equal(text(rows[2]), "reconnecting…", "banner")
@@ -225,7 +243,6 @@ function tests.settings_page()
 	has(rows, "SETTINGS")
 	has(rows, "Settings arrive in a later update")
 	fits(rows, 40, "settings")
-	equal(M.settings_page.item_at(3), nil, "no items")
 end
 
 local names = {}

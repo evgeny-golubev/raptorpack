@@ -14,9 +14,4 @@ function M.rows(_, cols)
 	return out
 end
 
---- The item at a row of M.rows: none yet.
-function M.item_at()
-	return nil
-end
-
 return M

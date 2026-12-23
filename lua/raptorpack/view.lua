@@ -6,6 +6,7 @@ local M = {}
 local f = require("extensions.raptorpack.format")
 local theme = require("extensions.raptorpack.theme")
 local box_main = require("extensions.raptorpack.box_main")
+local snap = require("extensions.raptorpack.snap")
 local c = f.colours
 local plain = f.plain
 
@@ -59,13 +60,14 @@ function M.rows(env, cols, folded, banner, toast)
 	if cols < 1 then
 		return {}
 	end
-	local data = env and type(env.data) == "table" and env.data or {}
+	-- Data of another schema may not have the shape this code reads.
+	local data = env and env.schema == snap.SCHEMA and type(env.data) == "table" and env.data or {}
 	local out = { M.header(data, cols) }
 	if banner then
 		local colour = banner == "reconnecting…" and c.yellow or c.red
 		out[#out + 1] = f.fit({ { banner, colour } }, cols)
 	end
-	for _, text in ipairs({ toast, data.error }) do
+	for _, text in ipairs({ toast or "", data.error or "" }) do
 		if plain(text) ~= "" then
 			out[#out + 1] = f.fit({ { "! " .. plain(text), c.red } }, cols)
 		end
