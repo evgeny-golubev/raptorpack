@@ -3,7 +3,8 @@
 -- clicks run the raptorpack CLI, and the daemon acts. Folded boxes are kept
 -- by id in self.state.folded and the scroll offset in self.state.scroll; the
 -- Settings page shows while self.cache.page is set. self.cache.picked is the
--- member just picked, until a snapshot selects it.
+-- member just picked, until a snapshot selects it, its select fails, or a
+-- snapshot comes after its select's answer (self.cache.answered).
 local snap = require("extensions.raptorpack.snap")
 local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
@@ -88,7 +89,8 @@ local function poll(self)
 		local env, err = snap.load(path(self, ".json"))
 		if env then
 			self.cache.env, self.cache.load_err = env, nil
-			if self.cache.picked == view.data(env).selected then
+			local picked = self.cache.picked
+			if picked == view.data(env).selected or picked == self.cache.answered then
 				self.cache.picked = nil
 			end
 			redraw = true
@@ -151,18 +153,33 @@ local function fold(self, id)
 end
 
 --- Runs each argv in turn in a task, stopping at the first failure, which
---- shows as the toast.
-local function run_cli(self, ...)
-	local list = { ... }
+--- shows as the toast, then calls done(ok) if given. Calls run one after
+--- another in the order made, so the last select wins.
+local function run_cli(self, list, done)
+	local queue = self.cache.queue or {}
+	self.cache.queue = queue
+	queue[#queue + 1] = { list = list, done = done }
+	if #queue > 1 then
+		return
+	end
 	self:after(0, function()
-		for _, argv in ipairs(list) do
-			local ok, err = cli.run(argv)
-			if not ok then
-				if not self.cache.closed then
+		while queue[1] do
+			local ok, err = true, nil
+			for _, argv in ipairs(queue[1].list) do
+				ok, err = cli.run(argv)
+				if not ok then
+					break
+				end
+			end
+			if not self.cache.closed then
+				if not ok then
 					toast(self, err)
 				end
-				return
+				if queue[1].done then
+					queue[1].done(ok)
+				end
 			end
+			table.remove(queue, 1)
 		end
 	end)
 end
@@ -171,12 +188,28 @@ local function select_argv(self, agent)
 	return { "select", "--sidecar", self.id, "--agent", agent }
 end
 
+--- Marks `agent` as picked and runs `list`, which starts with its select.
+local function pick(self, agent, list)
+	self.cache.picked = agent ~= view.data(self.cache.env).selected and agent or nil
+	self.cache.answered = nil
+	self:redraw()
+	run_cli(self, list, function(ok)
+		if self.cache.picked ~= agent then
+			return
+		end
+		if ok then
+			self.cache.answered = agent
+		else
+			self.cache.picked = nil
+			self:redraw()
+		end
+	end)
+end
+
 --- Shows member `agent`'s details and focuses its pane: select first, so the
 --- details follow even when that pane already has the focus.
 local function focus(self, agent)
-	self.cache.picked = agent
-	self:redraw()
-	run_cli(self, select_argv(self, agent), { "focus", "--agent", agent })
+	pick(self, agent, { select_argv(self, agent), { "focus", "--agent", agent } })
 end
 
 local function members(self)
@@ -209,9 +242,7 @@ local function move(self, step)
 		end
 	end
 	local next = list[(i - 1 + step) % #list + 1].block
-	self.cache.picked = next
-	self:redraw()
-	run_cli(self, select_argv(self, next))
+	pick(self, next, { select_argv(self, next) })
 end
 
 -- Rows a wheel notch scrolls.
@@ -259,7 +290,7 @@ local function change(self, how)
 	local item = (settings_items(self) or {})[self.cache.page.row]
 	local to = type(item) == "table" and item.key and settings_page.change(item, how)
 	if to then
-		run_cli(self, { "settings", "set", item.key, to })
+		run_cli(self, { { "settings", "set", item.key, to } })
 	end
 end
 

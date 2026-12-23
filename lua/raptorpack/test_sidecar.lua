@@ -419,6 +419,14 @@ function tests.agent_click_focuses_and_failure_toasts()
 	equal(draw(b):find("no agent", 1, true), nil, "toast gone after 4 s")
 end
 
+local function select_snapshot(seq, selected)
+	publish(seq, seq + 90, function(env)
+		env.data = real.json.decode(real.json.encode(two_agents.data))
+		env.data.selected = selected
+	end)
+	poll()
+end
+
 function tests.up_down_pick_members_and_wrap()
 	local b = three_agents()
 	press(b, "down")
@@ -429,26 +437,44 @@ function tests.up_down_pick_members_and_wrap()
 	run()
 	equal(b.cache.picked, "block:1", "down wraps to the first")
 	press(b, "up")
-	run()
 	equal(b.cache.picked, "block:3", "up wraps to the last")
+	has(draw(b), "▸ ● codex-2", "the picked member is marked")
+	select_snapshot(12, "block:1")
+	equal(b.cache.picked, "block:3", "a snapshot before the select's answer keeps the pick")
 	equal(
 		argvs(),
 		"select --sidecar side --agent block:3|select --sidecar side --agent block:1|select --sidecar side --agent block:3",
 		"select argv"
 	)
-	has(draw(b), "▸ ● codex-2", "the picked member is marked")
-	publish(12, 102, function(env)
-		env.data = real.json.decode(real.json.encode(two_agents.data))
-		env.data.selected = "block:1"
-	end)
-	poll()
-	equal(b.cache.picked, "block:3", "another selection keeps the pick")
-	publish(13, 103, function(env)
-		env.data = real.json.decode(real.json.encode(two_agents.data))
-		env.data.selected = "block:3"
-	end)
-	poll()
+	select_snapshot(13, "block:1")
+	equal(b.cache.picked, nil, "a snapshot after the answer clears the pick")
+	press(b, "down")
+	select_snapshot(14, "block:2")
 	equal(b.cache.picked, nil, "the snapshot selects it: the pick clears")
+end
+
+function tests.quick_selects_run_in_order()
+	local b = three_agents()
+	press(b, "down")
+	press(b, "down")
+	equal(#st.tasks, 1, "one task runs both")
+	run()
+	equal(argvs(), "select --sidecar side --agent block:3|select --sidecar side --agent block:1", "in the order picked")
+	press(b, "down")
+	run()
+	equal(#st.started, 3, "a later pick starts a new task")
+end
+
+function tests.failed_select_or_the_selected_member_leave_no_pick()
+	local b = three_agents()
+	st.result = { ok = false, code = 1, stderr = "raptorpack: no agent block:3" }
+	press(b, "down")
+	run()
+	equal(b.cache.picked, nil, "the failed select's pick clears")
+	has(draw(b), "! raptorpack: no agent block:3", "toast")
+	st.result = { ok = true, code = 0, stderr = "" }
+	press(b, "enter")
+	equal(b.cache.picked, nil, "enter on the selected member picks nothing")
 end
 
 function tests.one_member_up_down_do_nothing()
