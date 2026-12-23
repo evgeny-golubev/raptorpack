@@ -152,7 +152,7 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
 4. **Doctor:** the program in `doctorAgents` in `internal/setup/doctor.go`.
 5. **Tests:** the agent's variables in `cleared` in `internal/testenv/testenv.go`,
    and in `AGENT_VARS` and the unset list in `tools/testlib.sh`. Its program in
-   `AGENTS` in `tools/test-e2e.sh`, so that a real one fails the run.
+   `AGENTS` in `tools/testlib.sh`, so that a real one fails the run.
 6. **Hooks,** if it has any: an item in `internal/setup/items.go`, its output in
    `internal/hook/`, and its checks in [hook-checks.md](hook-checks.md).
 7. **Design:** "Finding agents" and the tables with one row per agent.
