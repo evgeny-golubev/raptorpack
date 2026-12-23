@@ -38,6 +38,9 @@ unset $AGENT_VARS
 unset BASH_ENV ENV
 # The plugin would run another binary, or draw another time.
 unset RAPTORPACK_BIN RAPTORPACK_TEST_CLOCK
+# os.date in the goldens: the server and `rex do` (which runs a file with the
+# caller's TZ) both draw UTC.
+export TZ=UTC
 # Rex's default shell, as in a float Rex restores after a restart, goes
 # through login(1), which sets the user's real HOME but keeps ZDOTDIR: zsh
 # then reads the test HOME's startup files, not the user's. Other shells
@@ -111,10 +114,9 @@ rx() {
 }
 
 # Starts the throwaway server on $N/rex.sock, sets PID, and refuses to go on
-# unless server.status and the config are the test copies. TZ=UTC fixes
-# os.date in the goldens.
+# unless server.status and the config are the test copies.
 start_server() {
-	TZ=UTC nohup "$REX_BIN" server run --listen "$REX_SERVER" >>"$N/server.log" 2>&1 &
+	nohup "$REX_BIN" server run --listen "$REX_SERVER" >>"$N/server.log" 2>&1 &
 	PID=$!
 	i=0
 	while [ ! -S "$N/rex.sock" ]; do

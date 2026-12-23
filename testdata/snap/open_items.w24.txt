@@ -1,7 +1,15 @@
 ◷ 09:30  app           ⚙
 
-▾ SESSION
-● claude-1     needs you
-Opus 4.7
+▾ Opus 4.7 · main
 Plan the import
 ⎇ main
+
+▾ OPEN                 5
+? Plan awaiting
+  approval: Import the
+  rows
+? Keep the CSV format?
+? Import the archived
+  rows too?
+▸ Read the old importer
+○ Write the new parser

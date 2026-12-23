@@ -10,7 +10,19 @@ home = home.stdout:gsub("%s+$", "")
 local snapdir = home .. "/state/snap"
 local st, sidecar, snap
 -- Loaded for each test, in this order, and dropped at the end.
-local modules = { "format", "theme", "snap", "cli", "box_main", "view", "tabs", "settings_page" }
+local modules = {
+	"format",
+	"theme",
+	"snap",
+	"cli",
+	"box_main",
+	"box_gate_plan",
+	"box_agents_open",
+	"box_turn_log",
+	"view",
+	"tabs",
+	"settings_page",
+}
 
 local function equal(actual, expected, what)
 	if actual ~= expected then
@@ -24,12 +36,14 @@ local function write(path, text)
 	f:close()
 end
 
-local fixture
-do
-	local f = assert(io.open(dir .. "../../testdata/snap/one_agent.json", "r"))
-	fixture = f:read("*a")
+local function read_fixture(name)
+	local f = assert(io.open(dir .. "../../testdata/snap/" .. name .. ".json", "r"))
+	local s = f:read("*a")
 	f:close()
+	return s
 end
+local fixture = read_fixture("one_agent")
+local two_agents = real.json.decode(read_fixture("two_agents"))
 
 --- Writes the window's snapshot as the daemon does: the .json, then the .seq.
 local function publish(seq, hb, change)
@@ -219,7 +233,7 @@ function tests.changed_seq_redraws_and_same_seq_does_not_decode()
 	local b = ready()
 	equal(st.loads, 1, "first snapshot decoded")
 	equal(b.state.drawn_seq, 10, "drawn seq")
-	has(draw(b), "claude-1", "agent name")
+	has(draw(b), "Fix the login", "session title")
 	local redraws = b.redraws
 	publish(10, 101)
 	poll()
@@ -245,7 +259,7 @@ function tests.unreadable_snapshot_is_read_again()
 	poll()
 	equal(#st.logs, 1, "logged")
 	has(st.logs[1], "raptorpack: sidecar: ", "log line")
-	has(draw(b), "claude-1", "the old snapshot stays")
+	has(draw(b), "Fix the login", "the old snapshot stays")
 	equal(b.state.drawn_seq, 10, "drawn seq")
 	poll()
 	equal(st.loads, 3, "read again")
@@ -334,18 +348,27 @@ end
 
 function tests.heading_click_folds()
 	local b = ready()
-	local y = row_where(b, "box")
+	local y, row = row_where(b, "box")
+	equal(row.box, "main", "the agent box's heading")
 	click(b, 3, y)
-	equal(b.state.folded.session, true, "folded")
+	equal(b.state.folded.main, true, "folded")
 	local text = draw(b)
-	equal(text:find("claude-1", 1, true), nil, "folded body hidden")
+	equal(text:find("Fix the login", 1, true), nil, "folded body hidden")
 	click(b, 3, y)
-	equal(b.state.folded.session, nil, "open again")
-	has(draw(b), "claude-1", "body back")
+	equal(b.state.folded.main, nil, "open again")
+	has(draw(b), "Fix the login", "body back")
 end
 
 function tests.agent_click_focuses_and_failure_toasts()
 	local b = ready()
+	for _, r in ipairs(b.cache.drawn) do
+		equal(r.agent, nil, "one member: no member row")
+	end
+	publish(11, 101, function(env)
+		env.data = two_agents.data
+	end)
+	poll()
+	draw(b)
 	local y, row = row_where(b, "agent")
 	equal(row.agent, "block:1", "row agent")
 	click(b, 5, y)

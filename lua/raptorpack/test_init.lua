@@ -2,7 +2,20 @@
 local real = rex
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local BIN = "/stub/raptorpack"
-local modules = { "format", "theme", "snap", "cli", "box_main", "view", "tabs", "settings_page", "sidecar" }
+local modules = {
+	"format",
+	"theme",
+	"snap",
+	"cli",
+	"box_main",
+	"box_gate_plan",
+	"box_agents_open",
+	"box_turn_log",
+	"view",
+	"tabs",
+	"settings_page",
+	"sidecar",
+}
 
 local function equal(actual, expected, what)
 	if actual ~= expected then

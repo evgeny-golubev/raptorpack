@@ -96,23 +96,23 @@ smoke_load_ensures() {
 # without the extension, SEQ the last seq written.
 SIDE='' FEED='' SEQ=''
 
-# Writes testdata/snap/one_agent.json as the window's snapshot with seq $1,
-# schema $2 and rex_link $3, and a fresh heartbeat, as the daemon does:
-# temp file and rename, the .json before the .seq.
+# Writes testdata/snap/$4.json (one_agent by default) as the window's
+# snapshot with seq $1, schema $2 and rex_link $3, and a fresh heartbeat, as
+# the daemon does: temp file and rename, the .json before the .seq.
 feed() {
 	hb=$(now_ms)
 	sed -e "s/\"seq\":[0-9]*/\"seq\":$1/" -e "s/\"heartbeat\":[0-9]*/\"heartbeat\":$hb/" \
 		-e "s/\"schema\":1/\"schema\":$2/" -e "s/\"rex_link\":true/\"rex_link\":$3/" \
-		"$ROOT/testdata/snap/one_agent.json" >"$FEED.json.tmp" &&
+		"$ROOT/testdata/snap/${4:-one_agent}.json" >"$FEED.json.tmp" &&
 		mv "$FEED.json.tmp" "$FEED.json" &&
 		printf '%s %s\n' "$1" "$hb" >"$FEED.seq.tmp" &&
 		mv "$FEED.seq.tmp" "$FEED.seq"
 }
 
-# Feeds the next seq with schema $1 and rex_link $2.
+# Feeds the next seq with schema $1, rex_link $2 and fixture $3.
 feed_next() {
 	SEQ=$((SEQ + 1))
-	feed "$SEQ" "$1" "$2"
+	feed "$SEQ" "$1" "$2" "${3:-}"
 }
 
 # Sets window to the sidecar's, if it knows it.
@@ -181,8 +181,9 @@ wait_cli_log() {
 	}
 }
 
-# Clicks the agent's name row.
+# Clicks claude-1's MEMBERS row of two_agents.
 click_agent() {
+	wait_capture "$SIDE" "claude-1" || return 1
 	row=$(rx capture -b "$SIDE" | grep -n "claude-1" | head -1 | cut -d: -f1)
 	[ -n "$row" ] || {
 		echo "no agent row on screen" >&2
@@ -192,7 +193,7 @@ click_agent() {
 }
 
 smoke_fed_click_focuses() {
-	feed_next 1 true || return 1
+	feed_next 1 true two_agents || return 1
 	: >"$N/cli.log"
 	click_agent || return 1
 	wait_cli_log "focus --agent block:1"
@@ -200,7 +201,7 @@ smoke_fed_click_focuses() {
 
 # A failing CLI shows its error as a toast row.
 smoke_fed_failure_toasts() {
-	feed_next 1 true || return 1
+	feed_next 1 true two_agents || return 1
 	touch "$N/cli.fail"
 	click_agent || return 1
 	wait_capture "$SIDE" "exit 1"

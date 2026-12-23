@@ -365,36 +365,20 @@ function tests.log_folded_and_focused()
 	equal(style_of(box.log(every_kind(), 40, nil, nil, "log"), "LOG").reverse, true, "focused log title reversed")
 end
 
--- `rex do` runs this file with the caller's TZ, not the server's TZ=UTC,
--- so the goldens' HH:MM is drawn in UTC here.
-local function in_utc(fn)
-	local date = os.date
-	os.date = function(fmt, t)
-		return date(fmt == "%H:%M" and "!%H:%M" or fmt, t)
-	end
-	local ok, err = pcall(fn)
-	os.date = date
-	if not ok then
-		error(err, 0)
-	end
-end
-
 function tests.goldens()
-	in_utc(function()
-		for _, name in ipairs({ "claude_session", "big" }) do
-			local data = load(name)
-			local accent = { fg = theme.of("claude").accent }
-			for _, cols in ipairs({ 40, 24 }) do
-				local receipt = box.receipt(data, cols, golden_now, accent)
-				local log = box.log(data, cols)
-				equal(#receipt > 0 and #log > 0, true, name .. " draws both boxes")
-				fits(receipt, cols)
-				fits(log, cols)
-				compare(snap_dir .. "boxes/receipt_" .. name .. ".w" .. cols .. ".txt", screen(receipt))
-				compare(snap_dir .. "boxes/log_" .. name .. ".w" .. cols .. ".txt", screen(log))
-			end
+	for _, name in ipairs({ "claude_session", "big" }) do
+		local data = load(name)
+		local accent = { fg = theme.of("claude").accent }
+		for _, cols in ipairs({ 40, 24 }) do
+			local receipt = box.receipt(data, cols, golden_now, accent)
+			local log = box.log(data, cols)
+			equal(#receipt > 0 and #log > 0, true, name .. " draws both boxes")
+			fits(receipt, cols)
+			fits(log, cols)
+			compare(snap_dir .. "boxes/receipt_" .. name .. ".w" .. cols .. ".txt", screen(receipt))
+			compare(snap_dir .. "boxes/log_" .. name .. ".w" .. cols .. ".txt", screen(log))
 		end
-	end)
+	end
 end
 
 function tests.big_log_is_fast()

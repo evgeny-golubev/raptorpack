@@ -1,7 +1,18 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server).
 -- UPDATE=1 rewrites the goldens testdata/snap/*.w40.txt and *.w24.txt.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
-local modules = { "format", "theme", "snap", "box_main", "tabs", "settings_page", "view" }
+local modules = {
+	"format",
+	"theme",
+	"snap",
+	"box_main",
+	"box_gate_plan",
+	"box_agents_open",
+	"box_turn_log",
+	"tabs",
+	"settings_page",
+	"view",
+}
 local M = {}
 for _, name in ipairs(modules) do
 	M[name] = dofile(dir .. name .. ".lua")
@@ -13,8 +24,8 @@ end
 local view, snap_dir = M.view, dir .. "../../testdata/snap/"
 local update = os.getenv("UPDATE") == "1"
 
--- os.time of a table is local time, so the header shows 09:30 in any zone.
-local clock = tostring(os.time({ year = 2026, month = 12, day = 23, hour = 9, min = 30 }))
+-- The golden clock, 2026-12-23 09:30 UTC; tools/testlib.sh sets TZ=UTC.
+local clock = "1798018200"
 local getenv = os.getenv
 os.getenv = function(name)
 	if name == "RAPTORPACK_TEST_CLOCK" then
@@ -123,7 +134,7 @@ end
 function tests.goldens_show_the_agent()
 	for _, cols in ipairs({ 40, 24 }) do
 		local golden = assert(read(snap_dir .. "one_agent.w" .. cols .. ".txt"))
-		for _, needle in ipairs({ "claude-1", "working", "⎇ main" }) do
+		for _, needle in ipairs({ "Opus 4.7 · main", "⎇ main", "43%" }) do
 			equal(golden:find(needle, 1, true) ~= nil, true, needle .. " in one_agent.w" .. cols)
 		end
 	end
@@ -179,12 +190,80 @@ function tests.no_snapshot_yet()
 	has(rows, "No agents in this tab")
 end
 
-function tests.folded_session()
-	local rows = view.rows(load("one_agent"), 40, { session = true })
+function tests.folded_main()
+	local rows = view.rows(load("one_agent"), 40, { main = true })
 	local last = text(rows[#rows])
-	equal(last:find("▸ SESSION", 1, true) ~= nil, true, "folded title: " .. last)
-	equal(rows[#rows].box, "session", "title row's box")
-	equal(screen(rows):find("claude-1", 1, true), nil, "folded body")
+	equal(last:find("▸ Opus 4.7 · main", 1, true) ~= nil, true, "folded title: " .. last)
+	equal(rows[#rows].box, "main", "title row's box")
+	equal(screen(rows):find("Fix the login", 1, true), nil, "folded body")
+end
+
+function tests.folded_members()
+	local rows = view.rows(load("two_agents"), 40, { members = true })
+	has(rows, "▸ MEMBERS")
+	for _, row in ipairs(rows) do
+		equal(row.agent, nil, "folded MEMBERS has no member rows")
+	end
+end
+
+function tests.one_member_has_no_members_box()
+	for _, name in ipairs({ "one_agent", "open_items", "big" }) do
+		local rows = view.rows(load(name), 40, {})
+		equal(screen(rows):find("MEMBERS", 1, true), nil, name)
+		for _, row in ipairs(rows) do
+			equal(row.agent, nil, name .. ": a member row")
+		end
+	end
+end
+
+function tests.box_order()
+	local rows = view.rows(load("claude_session"), 40, {})
+	local ids = {}
+	for _, row in ipairs(rows) do
+		if row.box then
+			ids[#ids + 1] = row.box
+		end
+	end
+	equal(table.concat(ids, " "), "members main gate plan agents open receipt log", "boxes")
+	local env = load("open_items")
+	env.data.log = { { at = tonumber(clock), who = "claude", text = "hidden", kind = "prompt" } }
+	ids = {}
+	for _, row in ipairs(view.rows(env, 40, {})) do
+		ids[#ids + 1] = row.box
+	end
+	equal(table.concat(ids, " "), "main open", "no turn and no gate: no LOG")
+end
+
+function tests.counts()
+	local env = load("claude_session")
+	env.data.members[3] = { block = "block:3", agent = "pi", state = "idle", asked = 2, name = "pi-1" }
+	local row = text(view.header(env.data, 60))
+	equal(row:find("1 needs you · 1 working · 1 idle  " .. view.gear, 1, true) ~= nil, true, "counts: " .. row)
+	row = text(view.header(load("one_agent").data, 40))
+	equal(row:find("1 working  " .. view.gear, 1, true) ~= nil, true, "one member: " .. row)
+	row = text(view.header(env.data, 30))
+	equal(row:find("needs you", 1, true), nil, "narrow drops the counts: " .. row)
+	equal(row:sub(-#view.gear), view.gear, "the gear stays")
+	equal(text(view.header({}, 40)):find("·", 1, true), nil, "no members: no counts")
+end
+
+function tests.gear_row()
+	for _, name in ipairs({ "no_agents", "one_agent", "two_agents" }) do
+		local rows, gear = view.rows(load(name), 40, {}, "reconnecting…")
+		equal(gear, 1, name .. " gear row")
+		equal(text(rows[gear]):sub(-#view.gear), view.gear, name .. " gear on its row")
+	end
+end
+
+function tests.big_is_fast()
+	local env = load("big")
+	local worst = 0
+	for _ = 1, 5 do
+		local start = os.clock()
+		view.rows(env, 40, {})
+		worst = math.max(worst, os.clock() - start)
+	end
+	equal(worst < 0.1, true, "big in " .. math.floor(worst * 1000) .. " ms")
 end
 
 function tests.place()
@@ -201,16 +280,30 @@ function tests.place()
 	equal(header(data):sub(-#view.gear), view.gear, "gear last")
 end
 
-function tests.agent_rows()
-	local rows = view.rows(load("two_agents"), 40, {})
-	local found
-	for _, row in ipairs(rows) do
-		if text(row):find("codex-1", 1, true) then
-			found = row.agent
+function tests.member_rows()
+	local function members(picked, cols)
+		local out = {}
+		for _, row in ipairs(view.rows(load("two_agents"), cols or 40, {}, nil, nil, nil, picked)) do
+			if row.agent then
+				out[#out + 1] = row.agent .. "=" .. text(row)
+			end
 		end
+		return table.concat(out, "\n")
 	end
-	equal(found, "block:2", "the selected member's name row")
-	equal(rows[1].agent, nil, "header")
+	equal(
+		members(),
+		"block:1=│   ● claude-1 · Opus 4.7  working 43% │\n"
+			.. "block:2=│ ▸ ● codex-1  idle  Write the tests   │",
+		"selected"
+	)
+	equal(members("block:1"):find("block:1=│ ▸ ● claude-1", 1, true) ~= nil, true, "picked")
+	equal(members(nil, 24):find("block:1=  ● claude-1  worki… 43%", 1, true) ~= nil, true, members(nil, 24))
+	local env = load("two_agents")
+	env.data.members[2].asked = 3
+	env.data.members[2].used = 95
+	local rows = view.rows(env, 40, {})
+	has(rows, "?3 95%", "asked and ctx")
+	has(rows, "needs you", "asked is needs you")
 end
 
 function tests.states()

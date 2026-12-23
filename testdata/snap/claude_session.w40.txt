@@ -1,8 +1,47 @@
-◷ 09:30  app                           ⚙
+◷ 09:30  app       1 working · 1 idle  ⚙
 
-╭ SESSION ─────────────────────────────╮
-│ ● claude-1                   working │
-│ claude-test                          │
+╭ MEMBERS ────────────────────────── 2 ╮
+│ ▸ ● claude-1 · claude-test  working  │
+│   ● codex-1 · GPT 5.5  idle  Review  │
+╰──────────────────────────────────────╯
+
+╭ claude-test · main ─────── ● working ╮
 │ Panel tabs                           │
 │ ⎇ main                               │
+╰──────────────────────────────────────╯
+
+╭ GATE · permissions ──────── 2 checks ╮
+│ ⣿⣿                                   │
+│ ■ 2 allowed  ■ 0 classifier          │
+│ ✗ 0 denied                           │
+│ f: file 2  s: shell 0  o: other 0    │
+╰──────────────────────────────────────╯
+
+╭ PLAN ───────────────────── ● running ╮
+│ 20261202-tabs                        │
+│ ▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱ 3/6             │
+│ ✓ 1 Shared helpers                   │
+│ ● 2 Draw the tabs                    │
+│ ○ 3 Update documentation             │
+╰──────────────────────────────────────╯
+
+╭ AGENTS · 1 running ───────── 1 total ╮
+│ ● 1: Task 2: D ━━━━━━━━━━━━━    2:14 │
+╰──────────────────────────────────────╯
+
+╭ OPEN ───────────────────────────── 2 ╮
+│ ? Keep the old tab order?            │
+│ ▸ Fix the parser test                │
+╰──────────────────────────────────────╯
+
+╭ ⠋ turn 2m20s ────────────────────────╮
+│ 1 agent  0 edits  1 error            │
+│ tests 1 ✓0 ✗1  failed commands 1     │
+╰──────────────────────────────────────╯
+
+╭ LOG ────────────────────────────── 4 ╮
+│ 09:27 › Run the tabs plan            │
+│       ◦ read plans/20261202-tabs.md  │
+│       ✦ started · Task 2: Draw the … │
+│       ✗ rex do test.lua              │
 ╰──────────────────────────────────────╯

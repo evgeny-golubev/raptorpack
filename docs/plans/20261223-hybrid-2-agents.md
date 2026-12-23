@@ -327,12 +327,12 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 9, Task 10, Task 11, Task 12
 
-- [ ] Clock line as v3: place, clock, then `N needs you · N working · N idle` and the gear; the counts go first when narrow.
-- [ ] An error row (`! error`) under the banner. MEMBERS only when there are two or more members, with v3's `member_row` (`▸` on `picked or data.selected`, name or kind, model, state, title in the gap, `?N` and ctx %), each row with `row.agent`.
-- [ ] Then the selected member's boxes: agent box, GATE, PLAN, AGENTS, OPEN, receipt and LOG; with no turn and no gate only AGENTS and OPEN. `rows(env, cols, folded, banner, toast, focus, picked)` returns the rows and the gear's row. Remove `box_main.main` and the `session` box; load the box modules in `test_view.lua`.
-- [ ] Update `test_sidecar.lua` (fold by the `main` heading, `folded.main`, member click on a `two_agents` MEMBERS row), `smoke_fed_click_focuses` in `tools/test-server.sh` (click a MEMBERS row of `two_agents`) and `smoke_e2e_sidecar` in `tools/test-e2e.sh` (start a second stub agent in the tab and click its MEMBERS row; the pane gets the focus).
-- [ ] Tests: whole-screen goldens for every fixture at 40 and 24 (the stage 1 ones change where the clock line, MEMBERS and the new boxes do); one member shows no MEMBERS; the counts; `big` draws in under 100 ms.
-- [ ] run tests - must pass (`make check-server` and `make check-e2e`)
+- [x] Clock line as v3: place, clock, then `N needs you · N working · N idle` and the gear; the counts go first when narrow.
+- [x] An error row (`! error`) under the banner. MEMBERS only when there are two or more members, with v3's `member_row` (`▸` on `picked or data.selected`, name or kind, model, state, title in the gap, `?N` and ctx %), each row with `row.agent`.
+- [x] Then the selected member's boxes: agent box, GATE, PLAN, AGENTS, OPEN, receipt and LOG; with no turn and no gate only AGENTS and OPEN. `rows(env, cols, folded, banner, toast, focus, picked)` returns the rows and the gear's row. Remove `box_main.main` and the `session` box; load the box modules in `test_view.lua`.
+- [x] Update `test_sidecar.lua` (fold by the `main` heading, `folded.main`, member click on a `two_agents` MEMBERS row), `smoke_fed_click_focuses` in `tools/test-server.sh` (click a MEMBERS row of `two_agents`) and `smoke_e2e_sidecar` in `tools/test-e2e.sh` (start a second stub agent in the tab and click its MEMBERS row; the pane gets the focus).
+- [x] Tests: whole-screen goldens for every fixture at 40 and 24 (the stage 1 ones change where the clock line, MEMBERS and the new boxes do); one member shows no MEMBERS; the counts; `big` draws in under 100 ms.
+- [x] run tests - must pass (`make check-server` and `make check-e2e`)
 
 ### Task 14: Lua sidecar keys, scrolling, browsing and the ticker
 

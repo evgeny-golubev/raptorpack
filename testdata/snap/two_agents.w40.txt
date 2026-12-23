@@ -1,7 +1,11 @@
-◷ 09:30  demo                          ⚙
+◷ 09:30  demo      1 working · 1 idle  ⚙
 
-╭ SESSION ─────────────────────────────╮
-│ ● codex-1                       idle │
+╭ MEMBERS ────────────────────────── 2 ╮
+│   ● claude-1 · Opus 4.7  working 43% │
+│ ▸ ● codex-1  idle  Write the tests   │
+╰──────────────────────────────────────╯
+
+╭ codex-1 · main ────────────── ○ idle ╮
 │ Write the tests                      │
 │ ⎇ main                               │
 ╰──────────────────────────────────────╯

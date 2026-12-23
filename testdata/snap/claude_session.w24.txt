@@ -1,7 +1,43 @@
 ◷ 09:30  app           ⚙
 
-▾ SESSION
-● claude-1       working
-claude-test
+▾ MEMBERS              2
+▸ ● claude-1  working
+  ● codex-1  idle  Revi
+
+▾ claude-test · main
 Panel tabs
 ⎇ main
+
+▾ GATE · permissions
+⣿⣿
+■ 2 allowed
+■ 0 classifier
+✗ 0 denied
+f: file 2  s: shell 0  …
+
+▾ PLAN         ● running
+20261202-tabs
+▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱ 3/6
+✓ 1 Shared helpers
+● 2 Draw the tabs
+○ 3 Update documentation
+
+▾ AGENTS · 1 running
+● 1: Task ━━━━━━    2:14
+
+▾ OPEN                 2
+? Keep the old tab
+  order?
+▸ Fix the parser test
+
+▾ ⠋ turn 2m20s
+1 agent  0 edits
+1 error
+tests 1 ✓0 ✗1
+failed commands 1
+
+▾ LOG                  4
+09:27 › Run the tabs pl…
+      ◦ read plans/2026…
+      ✦ started · Task …
+      ✗ rex do test.lua

@@ -1,7 +1,28 @@
-◷ 09:30  app                           ⚙
+◷ 09:30  app                   1 idle  ⚙
 
-╭ SESSION ─────────────────────────────╮
-│ ● codex-1                       idle │
-│ gpt-test                             │
+╭ gpt-test · main ───────────── ○ idle ╮
 │ ⎇ feature                            │
+│                                      │
+│ ▮▮▮▯▯ high · on-request · workspace… │
+│ 1m                                   │
+│ ctx ▰▰▱▱▱▱▱▱ 25%       50k/200k  ⟲ 1 │
+│ 5h ▰▰▱▱▱ 40% ↻2h10m                  │
+│ 7d ▰▱▱▱▱ 10% ↻3d3h                   │
+╰──────────────────────────────────────╯
+
+╭ ✓ last turn 1m05s ───────────────────╮
+│ 1 agent  3 edits  2 errors           │
+│ tests 1 ✓0 ✗1  failed commands 1     │
+╰──────────────────────────────────────╯
+
+╭ LOG ────────────────────────────── 9 ╮
+│ 09:28 › Fix the parser               │
+│       ✗ pytest -q tests              │
+│       ◦ ls                           │
+│       ✎ a.lua                        │
+│       + b.lua                        │
+│       - c.lua                        │
+│       ✦ started · review_parser      │
+│       ✗ linear.get_issue             │
+│       ⟲ Compacted context            │
 ╰──────────────────────────────────────╯

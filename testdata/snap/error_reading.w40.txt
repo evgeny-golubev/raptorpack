@@ -1,8 +1,8 @@
-◷ 09:30  app                           ⚙
+◷ 09:30  app                1 working  ⚙
 ! can't read the subagents: permission …
 
-╭ SESSION ─────────────────────────────╮
-│ ● claude-1                   working │
+╭ claude-1 · main ────────── ● working ╮
+│ reading 40%                          │
 │ Long session                         │
 │ ⎇ main                               │
 ╰──────────────────────────────────────╯

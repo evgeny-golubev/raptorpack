@@ -1,6 +1,6 @@
--- The Session box's body (M.main) and the agent box (M.box, ported from v3
--- box_main.lua): model, session title and branch, then effort, mode,
--- requests and time worked, the context and the usage limits.
+-- The agent box (M.box, ported from v3 box_main.lua): model, session title
+-- and branch, then effort, mode, requests and time worked, the context and
+-- the usage limits.
 
 local M = {}
 
@@ -21,38 +21,6 @@ function M.state(m)
 		return "idle"
 	end
 	return "?"
-end
-
---- The rows of member `m` for n cells; `data` is the snapshot's data, about
---- the selected member. Each row has row.agent = the member's block.
-function M.main(m, data, n)
-	local colours = theme.of(m.agent)
-	local accent = { fg = colours.accent }
-	local shown = M.state(m)
-	local style = shown == "needs you" and c.red or shown == "working" and accent or c.dim
-	local name = plain(m.name or m.agent or "")
-	if name == "" then
-		name = "agent"
-	end
-	local rows = {
-		f.spread({ { "● ", accent }, { name, c.bold } }, { { shown, style } }, n, true),
-	}
-	local model = plain(m.model or data.model or "")
-	if model ~= "" then
-		rows[#rows + 1] = { { model, c.dim } }
-	end
-	local title = plain(m.title or data.title or "")
-	if title ~= "" then
-		rows[#rows + 1] = { { title } }
-	end
-	local branch = plain(data.branch or "")
-	if branch ~= "" then
-		rows[#rows + 1] = { { "⎇ ", { fg = colours.clock } }, { branch } }
-	end
-	for _, row in ipairs(rows) do
-		row.agent = m.block
-	end
-	return rows
 end
 
 --- n cells, a fraction of them lit in `colour`, the rest dimmed.

@@ -1,8 +1,8 @@
-◷ 09:30  demo                          ⚙
+◷ 09:30  demo               1 working  ⚙
 
-╭ SESSION ─────────────────────────────╮
-│ ● claude-1                   working │
-│ Opus 4.7                             │
+╭ Opus 4.7 · main ────────── ● working ╮
 │ Fix the login                        │
 │ ⎇ main                               │
+│                                      │
+│ ctx ▰▰▰▱▱▱▱▱ 43%                     │
 ╰──────────────────────────────────────╯

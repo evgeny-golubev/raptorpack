@@ -172,6 +172,11 @@ screen_shows_agent() {
 		printf '%s\n' "$screen" | grep -Eq 'needs you|working|idle'
 }
 
+# A MEMBERS row for the codex stub: the tab has two agents.
+screen_shows_codex_row() {
+	rx capture -b "$SIDE" | grep -q "● codex"
+}
+
 is_focused() {
 	[ "$(focused_block "$S")" = "$1" ]
 }
@@ -188,7 +193,7 @@ new_daemon() {
 	daemon_answers && [ "$(daemon_pids)" != "$OLD" ]
 }
 
-S='' SIDE='' AGENT='' FEED='' OLD='' EXTRA_ROOTS=''
+S='' SIDE='' AGENT='' CODEX='' FEED='' OLD='' EXTRA_ROOTS=''
 
 # The guard fails on an agent found on PATH or running outside $N/bin; each
 # try runs in a subshell, where its exit ends only the try.
@@ -252,19 +257,25 @@ smoke_e2e_sidecar() {
 		rx capture -b "$SIDE" >&2
 		return 1
 	}
+	CODEX=$(rx run -s "$S" -b "$AGENT" --split=below --focus=false --shell=none -- "$N/bin/codex") || return 1
+	within 100 screen_shows_codex_row || {
+		echo "the sidecar shows no MEMBERS row for codex:" >&2
+		rx capture -b "$SIDE" >&2
+		return 1
+	}
 	rx focus -s "$S" "$SIDE" >/dev/null || return 1
 	within 50 is_focused "$SIDE" || {
 		echo "the sidecar did not take the focus: $(focused_block "$S")" >&2
 		return 1
 	}
-	row=$(rx capture -b "$SIDE" | grep -n "●.*claude" | head -1 | cut -d: -f1)
+	row=$(rx capture -b "$SIDE" | grep -n "● codex" | head -1 | cut -d: -f1)
 	[ -n "$row" ] || {
-		echo "no agent row on screen" >&2
+		echo "no codex row on screen" >&2
 		return 1
 	}
 	click "$S" "$SIDE" 5 "$row" || return 1
-	within 100 is_focused "$AGENT" || {
-		echo "the click focused $(focused_block "$S"), not $AGENT" >&2
+	within 100 is_focused "$CODEX" || {
+		echo "the click focused $(focused_block "$S"), not $CODEX" >&2
 		return 1
 	}
 }

@@ -1,6 +1,9 @@
 ◷ 09:30  demo          ⚙
 
-▾ SESSION
-● codex-1           idle
+▾ MEMBERS              2
+  ● claude-1  worki… 43%
+▸ ● codex-1  idle  Writ
+
+▾ codex-1 · main  ○ idle
 Write the tests
 ⎇ main
