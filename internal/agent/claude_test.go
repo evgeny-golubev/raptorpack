@@ -47,6 +47,13 @@ func TestClaudeSession(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 
+	testWrite(t, line, `{"context_window":{"context_window_size":200000},"rate_limits":{"seven_day":{"used_percentage":60,"resets_at":9}}}`)
+	window := &Session{ID: "sid", Transcript: path, Folder: "/src/my.app", Title: "fallback", Started: 5, State: Working,
+		Status: transcript.Status{Window: 200000, Limits: []transcript.Limit{{Label: "7d", Used: 60, ResetsAt: 9}}}}
+	if got := claudeGet(t, a, 42); !reflect.DeepEqual(got, window) {
+		t.Errorf("a window without its use: got %+v, want %+v", got, window)
+	}
+
 	plain := &Session{ID: "sid", Transcript: path, Folder: "/src/my.app", Title: "fallback", Started: 5, State: Working}
 	for _, text := range []string{
 		`{"session_name":`,
@@ -69,7 +76,7 @@ func TestClaudeSession(t *testing.T) {
 
 func TestClaudeState(t *testing.T) {
 	a, config := claudeTest(t)
-	for status, want := range map[string]State{`"busy"`: Working, `"idle"`: Idle, `"other"`: Unknown, `null`: Unknown, `7`: Unknown} {
+	for status, want := range map[string]State{`"busy"`: Working, `"idle"`: Idle, `"waiting"`: Unknown, `"other"`: Unknown, `null`: Unknown, `7`: Unknown} {
 		testWrite(t, config+"/sessions/44.json", `{"sessionId":"sid","cwd":"/src/app","status":`+status+`}`)
 		if got := claudeGet(t, a, 44).State; got != want {
 			t.Errorf("%s: got %q, want %q", status, got, want)

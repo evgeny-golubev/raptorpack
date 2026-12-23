@@ -229,11 +229,11 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 4
 
-- [ ] Port v3 `agents/test.lua` checks (`/Users/evgeny.golubev/Sites/utils/raptorpack3/agents/test.lua`) on each adapter's session (name, model and label, effort, mode, window, used, limits with `resets_at`), adding only cases Go doesn't have yet. An adapter file changes only if a ported check fails; then add it to this task's commit and say why.
-- [ ] Claude: test that `busy` is working, `idle` is idle, and another status (`waiting`) stays unknown.
-- [ ] Fix the blank model: a model label of only spaces falls back to the model, in `Fill` (`strings.TrimSpace` before `cmp.Or`, also for a blank adapter model against the transcript's) and in `member.snapshot()`.
-- [ ] Tests: `TestFill` cases for the blank label, effort stripping, limits taken from the session before the recorded ones, and `waitingQuestions` giving "Plan awaiting approval: Tabbed panel"; a follower test where a member with a blank label shows its model in MEMBERS.
-- [ ] run tests - must pass (`go test -race ./internal/agent/... ./internal/session/... ./internal/daemon/...`)
+- [x] Port v3 `agents/test.lua` checks (`/Users/evgeny.golubev/Sites/utils/raptorpack3/agents/test.lua`) on each adapter's session (name, model and label, effort, mode, window, used, limits with `resets_at`), adding only cases Go doesn't have yet. An adapter file changes only if a ported check fails; then add it to this task's commit and say why.
+- [x] Claude: test that `busy` is working, `idle` is idle, and another status (`waiting`) stays unknown.
+- [x] Fix the blank model: a model label of only spaces falls back to the model, in `Fill` (`strings.TrimSpace` before `cmp.Or`, also for a blank adapter model against the transcript's) and in `member.snapshot()`.
+- [x] Tests: `TestFill` cases for the blank label, effort stripping, limits taken from the session before the recorded ones, and `waitingQuestions` giving "Plan awaiting approval: Tabbed panel"; a follower test where a member with a blank label shows its model in MEMBERS.
+- [x] run tests - must pass (`go test -race ./internal/agent/... ./internal/session/... ./internal/daemon/...`)
 
 ### Task 7: Lua format helpers and theme colours
 

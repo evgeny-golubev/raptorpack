@@ -99,6 +99,18 @@ func TestFill(t *testing.T) {
 	equal(t, "an ID as label, as MEMBERS has it", s.Model, "Gemini 4 Neon")
 	s.Fill(nil, &transcript.State{Seq: 2, Broken: 2})
 	equal(t, "unreadable", s.Error, "its transcript has an unknown format")
+
+	s = Snapshot{}
+	s.Fill(&agent.Session{ModelLabel: "  ", Model: "claude-other"}, state)
+	equal(t, "a blank label", s.Model, "Opus 5.5")
+	equal(t, "the waiting plan", waitingQuestions(state)[1], "Plan awaiting approval: Tabbed panel")
+	state.Effort = "high"
+	s.Fill(&agent.Session{ModelLabel: "Gemini 4 Neon (High)"}, state)
+	equal(t, "the transcript's effort strips the label's", s.Model, "Gemini 4 Neon")
+	s.Fill(&agent.Session{Status: transcript.Status{Limits: []transcript.Limit{{Label: "7d", Used: 2}}}}, state)
+	if want := []transcript.Limit{{Label: "7d", Used: 2}}; !reflect.DeepEqual(s.Limits, want) {
+		t.Errorf("the session's limits before the recorded: %+v", s.Limits)
+	}
 }
 
 func TestAgentRunning(t *testing.T) {

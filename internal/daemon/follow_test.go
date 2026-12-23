@@ -430,7 +430,7 @@ func TestFollowStates(t *testing.T) {
 	inBubble(t, func(t *testing.T, f *followTrial) {
 		used := 40.0
 		f.adapter.sessions[1] = agent.Session{State: agent.Working, Title: "Fix it", Model: "claude-opus-5-5", Used: &used}
-		f.adapter.sessions[2] = agent.Session{State: agent.Idle}
+		f.adapter.sessions[2] = agent.Session{State: agent.Idle, Model: "claude-sonnet-5-1", ModelLabel: " "}
 		f.adapter.sessions[3] = agent.Session{State: agent.Working}
 		blocked := followAgent("c", 3)
 		blocked.State = rex.PaneBlocked
@@ -445,6 +445,9 @@ func TestFollowStates(t *testing.T) {
 		}
 		if m := got[0]; m.Title != "Fix it" || m.Model != "Opus 5.5" || m.Used == nil || *m.Used != used {
 			t.Errorf("got %+v", m)
+		}
+		if m := got[1]; m.Model != "Sonnet 5.1" {
+			t.Errorf("a blank label: got %+v", m)
 		}
 	})
 }
