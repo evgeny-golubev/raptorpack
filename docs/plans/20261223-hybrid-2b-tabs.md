@@ -615,21 +615,21 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 19
 
-- [ ] `make check` is green (go vet, golangci-lint, `go test -race ./...`, Lua lint with the stylua path above, plugins `test.sh`, node hooks).
-- [ ] `make check-isolated` and `make check-flaky` are green: two clean runs of server and e2e, timing under 400 ms in both.
-- [ ] The features work:
+- [x] `make check` is green (go vet, golangci-lint, `go test -race ./...`, Lua lint with the stylua path above, plugins `test.sh`, node hooks).
+- [x] `make check-isolated` and `make check-flaky` are green: two clean runs of server and e2e, timing under 400 ms in both.
+- [x] The features work:
   - the three toggles are in `settings list`, off by default;
   - the tab bar shows only with one or more on, and `tab`/`shift+tab` switch tabs;
   - Changes draws every scope from the snapshot, and `diff` opens one split that survives `closeOld`;
   - Tasks and Reminders draw `tasks list`, and run `add`, `done` and `login` outside `run_cli`'s queue;
   - `raptorpack help` lists `diff` and `tasks`.
-- [ ] The removals are done:
+- [x] The removals are done:
   - `internal/plugin`, `internal/ui/box.go` and `theme.go` are gone;
   - `grep -rn 'plugin-run' --include=*.go .` prints nothing;
   - the Go sign-in texts name `raptorpack tasks login`;
   - no Go code for chat, Hub, Dashboard, Pond or setup changed beyond the files this plan lists (`git diff 8580350 --stat`).
-- [ ] No test reached a real provider: `testenv.Isolate` and `testlib.sh` set `RAPTORPACK_TASKS_FAKE`, the `testing.Testing()` guards are in place for every real value in Approach 6, and every test package that reaches `tasks.Run` calls `testenv.Isolate` or has the package's `TestMain`.
-- [ ] Nothing real was touched. `git status` in both repos and a look at the files show the real `~/.config/rex`, `~/.local/state/raptorpack`, `~/.config/raptorpack`, the real Rex server (no new sessions in `rex list`), the Keychain item `raptorpack` and the v3 repo untouched.
+- [x] No test reached a real provider: `testenv.Isolate` and `testlib.sh` set `RAPTORPACK_TASKS_FAKE`, the `testing.Testing()` guards are in place for every real value in Approach 6, and every test package that reaches `tasks.Run` calls `testenv.Isolate` or has the package's `TestMain`.
+- [x] Nothing real was touched. `git status` in both repos and a look at the files show the real `~/.config/rex`, `~/.local/state/raptorpack`, `~/.config/raptorpack`, the real Rex server (no new sessions in `rex list`), the Keychain item `raptorpack` and the v3 repo untouched.
 
 ### Task 21: Update documentation
 
