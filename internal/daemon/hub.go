@@ -239,7 +239,8 @@ func (h *hubs) closeRestored() bool {
 			}
 			if idle {
 				err := h.closePane(p.Session, block)
-				if err != nil {
+				delete(views, p.Session)
+				if err != nil && !gone(err) {
 					h.log.Warn("restored Hub pane not closed", "pane", block, "err", err)
 					if waiting {
 						continue
@@ -351,7 +352,7 @@ func (h *hubs) settle(run hub.Run, find func(hub.Run) (hubPlace, error)) error {
 		// Rex keeps a pane whose command ended within about a second of its start. A timeout
 		// is recorded before the agent's output is saved, so its pane closes by itself.
 		if at, err := find(run); err == nil && at.open() && end.Status != hub.Timeout {
-			if err := h.closePane(at.session, run.Block); err != nil {
+			if err := h.closePane(at.session, run.Block); err != nil && !gone(err) {
 				h.log.Warn("ended run's pane not closed", "run", run.ID, "err", err)
 			}
 		}

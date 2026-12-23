@@ -1243,6 +1243,31 @@ func TestHubRestoredShellLastInItsTab(t *testing.T) {
 	}
 }
 
+// Of two restored Hub panes that are all its tab tiles, the last one stays.
+func TestHubRestoredShellsLastTwoInItsTab(t *testing.T) {
+	d := newHubTrial(t)
+	session := d.model.status().Agents[0].SessionID
+	tab, first := d.rex.AddTab(session, "two")
+	second := d.rex.AddSplit(first)
+	instance := d.h.model.status().Rex.InstanceID
+	for _, block := range []string{first, second} {
+		d.rex.LabelPane(block, "Hub: pi · old")
+		uiMust(t, d.h.ui.addPane(instance, block, uiPane{Session: session, Tab: tab, Label: "Hub: pi · old"}))
+		eventually(t, "the pane", func() bool { return d.h.model.tab(block).id != "" })
+	}
+
+	closes := len(d.rex.Calls("block.close"))
+	d.restarts(nil)
+	eventually(t, "a pane closed", func() bool {
+		wake(d.h.woken)
+		return len(d.closed(closes)) > 0
+	})
+	d.looked()
+	if got := d.closed(closes); len(got) != 1 {
+		t.Errorf("closed %v", got)
+	}
+}
+
 // A run that ended before this daemon can mark its tab only once Rex is there.
 func TestHubWaitsForRex(t *testing.T) {
 	d := newHubTrial(t)
