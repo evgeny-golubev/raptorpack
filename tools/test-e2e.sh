@@ -416,6 +416,10 @@ guard_catches_real_agents() {
 # The guard fails on a stub's run in $N/argv.* outside $N/bin or with the real
 # HOME, and takes an argument with blank lines that the stub logged on one line.
 guard_catches_argv() {
+	[ ! -e "$N/argv.claude" ] || {
+		echo "the guard's test would overwrite the claude stub's runs" >&2
+		return 1
+	}
 	argv_caught "outside \$N/bin" "$N/real/claude HOME=$HOME PATH=$PATH -p" || return 1
 	argv_caught "with the real HOME" "$N/bin/claude HOME=${REAL_HOME:-/Users/x} PATH=$PATH -p" || return 1
 	/bin/bash -c 'printf "%q " "$@"' _ "$N/bin/claude" "HOME=$HOME" "PATH=$PATH" -p "$(printf 'one\n\ntwo')" >"$N/argv.claude"
@@ -435,16 +439,18 @@ guard_catches_argv() {
 # The guard fails on a line $2 in $N/argv.claude, a run $1.
 argv_caught() {
 	printf '%s\n' "$2" >"$N/argv.claude"
-	(
+	why=$( (
 		trap - EXIT
 		no_real_agents
-	) 2>/dev/null
-	caught=$?
+	) 2>&1)
 	rm -f "$N/argv.claude"
-	[ "$caught" != 0 ] || {
-		echo "the guard missed a claude run $1" >&2
+	case $why in
+	"guard: argv.claude has a run"*) ;;
+	*)
+		echo "the guard missed a claude run $1: ${why:-no error}" >&2
 		return 1
-	}
+		;;
+	esac
 }
 
 # A precondition of every Hub smoke: a pane opened as the Hub opens one
