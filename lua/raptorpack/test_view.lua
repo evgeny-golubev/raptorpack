@@ -331,9 +331,9 @@ function tests.tabs()
 end
 
 function tests.settings_page()
-	local rows = M.settings_page.rows({}, 40)
+	local rows = M.settings_page.rows({}, nil, 40)
 	has(rows, "SETTINGS")
-	has(rows, "Settings arrive in a later update")
+	has(rows, "Settings show once the daemon")
 	fits(rows, 40, "settings")
 end
 

@@ -139,7 +139,7 @@ local function toggle_page(self, open)
 	if open == nil then
 		open = not self.cache.page
 	end
-	self.cache.page = open and {} or nil
+	self.cache.page = open and { row = 1 } or nil
 	self:redraw()
 end
 
@@ -248,6 +248,48 @@ local function focus_step(self, step)
 	self:redraw()
 end
 
+local function settings_items(self)
+	local list = view.data(self.cache.env).settings
+	return type(list) == "table" and list or nil
+end
+
+--- Has the CLI save the selected item's change; the value on screen changes
+--- with the next snapshot.
+local function change(self, how)
+	local item = (settings_items(self) or {})[self.cache.page.row]
+	local to = type(item) == "table" and item.key and settings_page.change(item, how)
+	if to then
+		run_cli(self, { "settings", "set", item.key, to })
+	end
+end
+
+local function page_move(self, step)
+	local page = self.cache.page
+	page.row = math.max(1, math.min(#(settings_items(self) or {}), page.row + step))
+	self:redraw()
+end
+
+local page_keys = {
+	up = function(self)
+		page_move(self, -1)
+	end,
+	down = function(self)
+		page_move(self, 1)
+	end,
+	space = function(self)
+		change(self, "toggle")
+	end,
+	enter = function(self)
+		change(self, "toggle")
+	end,
+	left = function(self)
+		change(self, "left")
+	end,
+	right = function(self)
+		change(self, "right")
+	end,
+}
+
 local function switch(self, step)
 	local list = tabs.list()
 	if #list > 1 then
@@ -308,7 +350,11 @@ local function press(self, name)
 		toggle_page(self)
 	elseif name == "escape" then
 		toggle_page(self, false)
-	elseif not self.cache.page and session_keys[name] then
+	elseif self.cache.page then
+		if page_keys[name] then
+			page_keys[name](self)
+		end
+	elseif session_keys[name] then
 		session_keys[name](self)
 	end
 end
@@ -417,7 +463,13 @@ M.type = {
 			if cols < 1 then
 				return
 			end
-			local rows = settings_page.rows(self.cache.page, cols)
+			local page, items = self.cache.page, settings_items(self)
+			page.row = math.max(1, math.min(#(items or {}), page.row))
+			local rows = settings_page.rows(page, items, cols)
+			local t = self.cache.toast
+			if t and format.plain(t.text) ~= "" then
+				table.insert(rows, 1, format.fit({ { "! " .. format.plain(t.text), format.colours.red } }, cols))
+			end
 			table.insert(rows, 1, view.header(view.data(self.cache.env), cols))
 			self.cache.gear_row = self.cache.gear_row or top + 1
 			show(rows, 0)
@@ -480,8 +532,14 @@ M.type = {
 				toggle_page(self)
 				return
 			end
-			local row = not self.cache.page and (self.cache.drawn or {})[ev.y]
-			if row and row.box then
+			local row = (self.cache.drawn or {})[ev.y]
+			if self.cache.page then
+				if row and row.item then
+					self.cache.page.row = row.item
+					change(self, "toggle")
+					self:redraw()
+				end
+			elseif row and row.box then
 				fold(self, row.box)
 			elseif row and row.agent then
 				focus(self, row.agent)

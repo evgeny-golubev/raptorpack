@@ -1,0 +1,8 @@
+
+╭ SETTINGS ────────────────────────────╮
+│ ▸ Auto-show sidecar               on │
+│   Width                          30% │
+│   applies to new sidecars            │
+╰──────────────────────────────────────╯
+
+Space toggles · ←→ change · Esc back

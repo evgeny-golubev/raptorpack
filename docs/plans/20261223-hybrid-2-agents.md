@@ -356,11 +356,11 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 14
 
-- [ ] `settings_page.rows(page, items, cols)` draws `data.settings` as v3: a `SETTINGS` section, `▸` on the selected row, the label left and the value right (`on`/`off`, `35%`), each item's note, then "Space toggles · ←→ change · Esc back". Each item row has `row.item = i`. Without `data.settings` it shows "Settings show once the daemon answers".
-- [ ] `settings_page.change(item, how)` returns the new value text or nil: `bool` flips; `int` steps by `step` within `min`/`max` (a click steps up and wraps, as v3).
-- [ ] In `sidecar.lua`, page keys up/down, space/enter, left/right and Esc, and a click on a row with `row.item`, run `cli.run({"settings","set",key,value})` in a task. An error shows the toast. The value on screen changes only with the next snapshot.
-- [ ] Tests: goldens from `claude_session`'s settings at 40 and 24; `change` table for each kind; a click on the item row (below a note) and a space start `{BIN, "settings", "set", "sidecar.auto_show", "false"}`; Left at 10% sends nothing; a failing set shows the toast.
-- [ ] run tests - must pass (`make check-server`)
+- [x] `settings_page.rows(page, items, cols)` draws `data.settings` as v3: a `SETTINGS` section, `▸` on the selected row, the label left and the value right (`on`/`off`, `35%`), each item's note, then "Space toggles · ←→ change · Esc back". Each item row has `row.item = i`. Without `data.settings` it shows "Settings show once the daemon answers".
+- [x] `settings_page.change(item, how)` returns the new value text or nil: `bool` flips; `int` steps by `step` within `min`/`max` (a click steps up and wraps, as v3).
+- [x] In `sidecar.lua`, page keys up/down, space/enter, left/right and Esc, and a click on a row with `row.item`, run `cli.run({"settings","set",key,value})` in a task. An error shows the toast. The value on screen changes only with the next snapshot.
+- [x] Tests: goldens from `claude_session`'s settings at 40 and 24; `change` table for each kind; a click on the item row (below a note) and a space start `{BIN, "settings", "set", "sidecar.auto_show", "false"}`; Left at 10% sends nothing; a failing set shows the toast.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 16: Fed-snapshot smoke for the boxes and the timing check
 

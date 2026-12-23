@@ -1,0 +1,150 @@
+-- Run: sh tools/test-server.sh (a throwaway Rex Server).
+-- UPDATE=1 rewrites the goldens testdata/snap/boxes/settings_*.w40.txt and *.w24.txt.
+local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
+package.loaded["extensions.raptorpack.format"] = dofile(dir .. "format.lua")
+local page = dofile(dir .. "settings_page.lua")
+package.loaded["extensions.raptorpack.format"] = nil
+local snap_dir = dir .. "../../testdata/snap/"
+local update = os.getenv("UPDATE") == "1"
+
+local function equal(actual, expected, what)
+	if actual ~= expected then
+		error(what .. ":\n" .. tostring(actual) .. "\n~=\n" .. tostring(expected), 2)
+	end
+end
+
+local function text(row)
+	local parts = {}
+	for _, s in ipairs(row) do
+		parts[#parts + 1] = s[1]
+	end
+	return table.concat(parts)
+end
+
+--- The rows as a golden file: trailing spaces cut, one line each.
+local function screen(rows)
+	local lines = {}
+	for i, row in ipairs(rows) do
+		lines[i] = (text(row):gsub("%s+$", ""))
+	end
+	return table.concat(lines, "\n") .. "\n"
+end
+
+local function fits(rows, cols)
+	for i, row in ipairs(rows) do
+		local w = rex.text.width(text(row))
+		if w > cols then
+			error("row " .. i .. " is " .. w .. " cells, more than " .. cols .. ": " .. text(row), 2)
+		end
+	end
+end
+
+local function read(path)
+	local file = io.open(path, "r")
+	if not file then
+		return nil
+	end
+	local s = file:read("*a")
+	file:close()
+	return s
+end
+
+local function settings()
+	local name = "claude_session"
+	return rex.json.decode(assert(read(snap_dir .. name .. ".json"), name)).data.settings
+end
+
+local function golden(name, rows)
+	local path = snap_dir .. "boxes/" .. name .. ".txt"
+	local got = screen(rows)
+	if update then
+		rex.exec({ "/bin/mkdir", "-p", snap_dir .. "boxes" })
+		local file = assert(io.open(path, "w"))
+		file:write(got)
+		file:close()
+		return
+	end
+	local want = read(path)
+	if got ~= want then
+		error(path .. ": got\n" .. got .. "want\n" .. tostring(want), 2)
+	end
+end
+
+local tests = {}
+
+function tests.goldens()
+	for _, cols in ipairs({ 40, 24 }) do
+		local rows = page.rows({ row = 1 }, settings(), cols)
+		fits(rows, cols)
+		golden("settings_claude_session.w" .. cols, rows)
+	end
+end
+
+function tests.item_rows_carry_their_item()
+	for _, cols in ipairs({ 40, 24 }) do
+		local items = settings()
+		table.insert(items, 1, table.remove(items))
+		local rows = page.rows({ row = 1 }, items, cols)
+		local found = {}
+		for _, row in ipairs(rows) do
+			if row.item then
+				found[#found + 1] = row.item .. ":" .. text(row):match("[%a][%a%-]*")
+			end
+		end
+		equal(table.concat(found, " "), "1:Width 2:Auto-show", cols .. " columns: item rows")
+	end
+end
+
+function tests.without_settings()
+	local rows = page.rows({ row = 1 }, nil, 40)
+	equal(screen(rows):find("Settings show once the daemon", 1, true) ~= nil, true, "waiting text")
+	for _, row in ipairs(rows) do
+		equal(row.item, nil, "no item rows")
+	end
+end
+
+function tests.change_each_kind()
+	local flag = { kind = "bool", value = true }
+	local off = { kind = "bool", value = false }
+	local width = function(v)
+		return { kind = "int", value = v, min = 10, max = 90, step = 5 }
+	end
+	local cases = {
+		{ flag, "toggle", "false" },
+		{ off, "toggle", "true" },
+		{ flag, "left", nil },
+		{ flag, "right", nil },
+		{ width(30), "left", "25" },
+		{ width(30), "right", "35" },
+		{ width(30), "toggle", "35" },
+		{ width(10), "left", nil },
+		{ width(90), "right", nil },
+		{ width(90), "toggle", "10" },
+		{ width(88), "toggle", "10" },
+	}
+	for _, case in ipairs(cases) do
+		local item, how, want = case[1], case[2], case[3]
+		local what = item.kind .. " " .. tostring(item.value) .. " " .. how
+		equal(page.change(item, how), want, what)
+	end
+end
+
+local names = {}
+for name in pairs(tests) do
+	names[#names + 1] = name
+end
+table.sort(names)
+local failed = 0
+for _, name in ipairs(names) do
+	local ok, err = pcall(tests[name])
+	if ok then
+		print("ok   " .. name)
+	else
+		failed = failed + 1
+		print("FAIL " .. name .. ": " .. tostring(err))
+	end
+end
+print(string.format("test_settings_page: %d passed, %d failed", #names - failed, failed))
+if failed > 0 then
+	error("test_settings_page failed", 0)
+end

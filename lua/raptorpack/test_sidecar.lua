@@ -633,6 +633,74 @@ function tests.two_tabs_draw_an_empty_row_under_the_bar()
 	assert(ok, err)
 end
 
+--- A ready sidecar with its Settings page open.
+local function settings_open(change)
+	local b = ready()
+	if change then
+		publish(11, 101, change)
+		poll()
+	end
+	st.def.keys[","](b)
+	draw(b)
+	return b
+end
+
+function tests.page_space_and_item_click_set_a_setting()
+	local b = settings_open()
+	press(b, "space")
+	equal(#st.started, 0, "set runs in a task")
+	run()
+	equal(argvs(), "settings set sidecar.auto_show false", "space sets the selected item")
+	has(draw(b), "Auto-show sidecar", "the page stays open")
+	b = settings_open(function(env)
+		local list = env.data.settings
+		table.insert(list, 1, table.remove(list))
+	end)
+	local y, row = row_where(b, "item")
+	equal(row.item, 1, "the first item row")
+	local text = select(2, draw(b))
+	has(text[y], "Width", "the Width row")
+	has(text[y + 1], "applies to new sidecars", "its note under it")
+	click(b, 5, y + 2)
+	run()
+	equal(argvs(), "settings set sidecar.auto_show false", "a click on the row below the note")
+	equal(b.cache.page.row, 2, "the clicked item is selected")
+	click(b, 5, y + 1)
+	run()
+	equal(#st.started, 1, "a click on the note does nothing")
+end
+
+function tests.page_keys_step_the_width()
+	local b = settings_open(function(env)
+		env.data.settings[2].value = 10
+	end)
+	press(b, "down")
+	press(b, "down")
+	equal(b.cache.page.row, 2, "down stops at the last item")
+	press(b, "left")
+	run()
+	equal(#st.started, 0, "Left at 10% sends nothing")
+	press(b, "right")
+	press(b, "enter")
+	run()
+	equal(argvs(), "settings set sidecar.width 15|settings set sidecar.width 15", "right and enter step up")
+	press(b, "up")
+	press(b, "up")
+	equal(b.cache.page.row, 1, "up stops at the first item")
+	press(b, "escape")
+	equal(b.cache.page, nil, "escape closes the page")
+end
+
+function tests.page_failing_set_shows_the_toast()
+	local b = settings_open()
+	st.result = { ok = false, code = 2, stderr = "raptorpack: unknown setting" }
+	press(b, "space")
+	run()
+	has(draw(b), "! raptorpack: unknown setting", "toast on the page")
+	run(sidecar.TOAST + 1)
+	equal(draw(b):find("unknown setting", 1, true), nil, "toast gone after 4 s")
+end
+
 function tests.close_stops_polling()
 	local b = ready()
 	st.def.close(b)
