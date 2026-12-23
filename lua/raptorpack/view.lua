@@ -31,15 +31,15 @@ local function place(data)
 	return tab ~= "" and tab or "RaptorPack"
 end
 
---- The clock row: the clock and the place, then the gear unless `no_gear`.
-function M.header(data, cols, no_gear)
+--- The clock row: the clock and the place, then the gear.
+function M.header(data, cols)
 	local left = {
 		{ "◷ ", c.blue },
 		{ os.date("%H:%M", M.clock()), c.bold },
 		{ "  " },
 		{ place(data), c.bold },
 	}
-	return f.spread(left, no_gear and {} or { { M.gear, c.aqua } }, cols, true)
+	return f.spread(left, { { M.gear, c.aqua } }, cols, true)
 end
 
 --- The member the snapshot is about: the selected one, else the first.
@@ -64,7 +64,7 @@ function M.rows(env, cols, folded, banner, toast)
 	local data = env and env.schema == snap.SCHEMA and type(env.data) == "table" and env.data or {}
 	local out = { M.header(data, cols) }
 	if banner then
-		local colour = banner == "reconnecting…" and c.yellow or c.red
+		local colour = banner == snap.RECONNECTING and c.yellow or c.red
 		out[#out + 1] = f.fit({ { banner, colour } }, cols)
 	end
 	for _, text in ipairs({ toast or "", data.error or "" }) do

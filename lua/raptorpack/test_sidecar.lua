@@ -9,8 +9,7 @@ assert(home.ok, "mktemp: " .. tostring(home.stderr))
 home = home.stdout:gsub("%s+$", "")
 local snapdir = home .. "/state/snap"
 local st, sidecar, snap
--- Loaded for each test and dropped at the end: cli.lua requires snap.lua when
--- it runs.
+-- Loaded for each test, in this order, and dropped at the end.
 local modules = { "format", "theme", "snap", "cli", "box_main", "view", "tabs", "settings_page" }
 
 local function equal(actual, expected, what)

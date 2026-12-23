@@ -10,6 +10,8 @@ M.POLLS_PER_SECOND = 5
 M.STALE_POLLS = 25
 -- Seconds between `daemon --ensure` runs while stale; the last one repeats.
 M.BACKOFF = { 1, 2, 5, 30 }
+-- The banner while the daemon is gone.
+M.RECONNECTING = "reconnecting…"
 
 --- The snapshot folder, as Go's paths.Snap.
 function M.dir(getenv)
@@ -92,12 +94,17 @@ function M.monitor:poll(seq, hb)
 	return changed, stale, want_ensure
 end
 
+--- Makes the next poll count any seq but `seq` (nil for none) as new.
+function M.monitor:retry(seq)
+	self.seq = seq
+end
+
 --- The banner for envelope `env` (or nil), most important first.
 function M.banner(env, stale)
 	if env and env.schema ~= M.SCHEMA then
 		return "RaptorPack updated: restart the plugin"
 	elseif stale then
-		return "reconnecting…"
+		return M.RECONNECTING
 	elseif env and env.rex_link == false then
 		return "Rex link down: run raptorpack doctor"
 	end

@@ -75,6 +75,8 @@ function tests.seq_changes()
 	equal(m:poll(6, 101), true, "new seq")
 	equal(m:poll(nil, nil), false, "missing file")
 	equal(m:poll(6, 102), false, "seq back after a missing file")
+	m:retry(5)
+	equal(m:poll(6, 103), true, "seq to read again")
 end
 
 local function polls_until_stale(seq, hb)

@@ -1,6 +1,8 @@
 -- Runs the `raptorpack` binary, the daemon's CLI.
 local M = {}
 
+local snap = require("extensions.raptorpack.snap")
+
 M.TIMEOUT = 10
 
 local function trim(s)
@@ -42,7 +44,6 @@ function M.bin(getenv, snapdir)
 end
 
 local function command(argv)
-	local snap = require("extensions.raptorpack.snap")
 	local full = { M.bin(os.getenv, snap.dir(os.getenv)) }
 	for _, a in ipairs(argv) do
 		full[#full + 1] = a

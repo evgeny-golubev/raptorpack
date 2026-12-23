@@ -89,7 +89,7 @@ local function poll(self)
 			redraw = true
 		else
 			-- Read it again at the next poll, but log the error once.
-			self.cache.monitor.seq = self.cache.env and self.cache.env.seq
+			self.cache.monitor:retry(self.cache.env and self.cache.env.seq)
 			if err ~= self.cache.load_err then
 				rex.log("raptorpack: sidecar: " .. tostring(err))
 			end

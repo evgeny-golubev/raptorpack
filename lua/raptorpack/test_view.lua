@@ -199,7 +199,6 @@ function tests.place()
 	equal(header(data):find("09:30  demo", 1, true) ~= nil, true, "tab: " .. header(data))
 	equal(header({}):find("RaptorPack", 1, true) ~= nil, true, "fallback")
 	equal(header(data):sub(-#view.gear), view.gear, "gear last")
-	equal(text(view.header(data, 40, true)):find(view.gear, 1, true), nil, "no gear")
 end
 
 function tests.agent_rows()
