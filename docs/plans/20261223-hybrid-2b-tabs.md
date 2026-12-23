@@ -475,18 +475,18 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 8, Task 11
 
-- [ ] `M.new(id)` takes `tasks` or `reminders`. `M.rows(state, view, cols)` draws the `list` JSON as v3's Today view:
+- [x] `M.new(id)` takes `tasks` or `reminders`. `M.rows(state, view, cols)` draws the `list` JSON as v3's Today view:
   - a header with the day;
   - the Today box: `done of total done · left · N no est`, then each item with `✓`/`○`, its rating, its title with `↻`, its due label, and steps indented;
   - Coming up;
   - the hints `x done · a add · r refresh`.
 
   With `problem` set, it draws the heading (sign-in, access or not set up) in orange and the `lines` dimmed. Before the first answer it shows "Loading tasks…", and the last error (`state.notice`) in yellow.
-- [ ] Tests:
+- [x] Tests:
   - goldens from the four `testdata/tasks/*.json`, read with `rex.json.decode`, at 40 and 24;
   - the Reminders heading says "Access to Reminders needed";
   - no row is wider than `cols`.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 15: Lua Tasks and Reminders tab, keys
 
