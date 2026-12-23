@@ -160,6 +160,22 @@ function tests.versus_note_problem_and_error()
 	has(rows, "fatal: not a git repository", "error")
 end
 
+function tests.a_problem_hides_the_files_from_keys()
+	local data = load("changes_repo")
+	data.changes.scopes[1].problem = "git failed"
+	local state = {}
+	equal(tab.key(state, data, "down"), nil, "nothing to select")
+	equal(tab.key(state, data, "enter"), nil, "nothing to open")
+end
+
+function tests.empty_branch_falls_back_to_the_folder()
+	local data = load("changes_repo")
+	data.changes.branch, data.changes.root = "", "/src/app"
+	has(tab.rows({}, data, 40), "app", "the folder")
+	data.changes.root = ""
+	has(tab.rows({}, data, 40), "Changes", "no folder")
+end
+
 function tests.targets()
 	local data = load("changes_repo")
 	local rows, pinned, targets = tab.rows({ selected = { turn = "internal/auth/login.go" } }, data, 40)

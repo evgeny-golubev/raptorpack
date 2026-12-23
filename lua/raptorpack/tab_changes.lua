@@ -198,7 +198,9 @@ end
 --- The header box: the title with the totals and the list/tree switch, the
 --- scope bar inside; when narrow the title row, a blank and the scope bar.
 local function header(out, state, changes, scope, cols, targets)
-	local title = F.plain(changes.branch or (changes.root and changes.root:match("[^/]+$")) or "Changes")
+	-- The daemon sends "" for no branch, as outside a repository.
+	local branch = (changes.branch or "") ~= "" and changes.branch or nil
+	local title = F.plain(branch or (changes.root or ""):match("[^/]+$") or "Changes")
 	local right = {}
 	local added, removed = scope and scope.added or 0, scope and scope.removed or 0
 	if added > 0 or removed > 0 then
@@ -360,7 +362,8 @@ function M.key(state, data, name)
 		state.tree = not state.tree
 		return "redraw"
 	end
-	local entries = entries_of(state, scope)
+	-- A problem shows instead of the files, so none can be picked.
+	local entries = (scope.problem or "") ~= "" and {} or entries_of(state, scope)
 	local key = (state.selected or {})[scope.id]
 	local e, at
 	for i, x in ipairs(entries) do
