@@ -3,9 +3,11 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -316,6 +318,65 @@ func TestRunListAgainWhenDirty(t *testing.T) {
 	p.reads = 1
 	if _, _, err := c.result(t.Context(), []string{"done", "--list", "L", "t1"}); err != nil || p.reads != 1 {
 		t.Errorf("done: %v, %d reads", err, p.reads)
+	}
+}
+
+// slowProvider calls during each Tasks read, as a list that takes long.
+type slowProvider struct {
+	Provider
+	during func() error
+	reads  int
+}
+
+func (p *slowProvider) Tasks(ctx context.Context, since string) ([]list, error) {
+	p.reads++
+	if err := p.during(); err != nil {
+		return nil, err
+	}
+	return p.Provider.Tasks(ctx, since)
+}
+
+func TestRunSlowListSavesAfterOnePass(t *testing.T) {
+	folder := t.TempDir()
+	lock, err := os.OpenFile(filepath.Join(folder, refreshLock), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Close() }()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveView(folder, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-CacheAge)
+	for _, name := range []string{viewFile, refreshLock} {
+		if err := os.Chtimes(filepath.Join(folder, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &slowProvider{Provider: fileProvider{useFake(t, cliFake())}, during: func() error {
+		return Cached(false, false, io.Discard, func(string) string { return folder }, func(*os.File) error {
+			t.Error("a refresh started while one ran")
+			return nil
+		})
+	}}
+	c := cliCall{provider: p, viewFolder: folder, stateFile: filepath.Join(folder, GoogleStateFile)}
+	_, before, err := c.result(t.Context(), []string{"list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.reads != 1 || viewChanged(folder, before) {
+		t.Errorf("%d reads, view changed %v", p.reads, viewChanged(folder, before))
+	}
+	if _, err := os.Stat(filepath.Join(folder, refreshDirty)); err == nil {
+		t.Error("a dirty mark without force")
+	}
+
+	p.reads = 0
+	p.during = func() error { return os.WriteFile(filepath.Join(folder, refreshDirty), nil, 0o600) }
+	if _, _, err := c.result(t.Context(), []string{"list"}); err != nil || p.reads != listPasses {
+		t.Errorf("always dirty: %v, %d reads", err, p.reads)
 	}
 }
 

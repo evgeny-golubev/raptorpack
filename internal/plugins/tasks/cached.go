@@ -44,7 +44,9 @@ func saveView(folder string, data []byte) error {
 // or login saved, or a loading view, and never waits on the provider. When
 // that view is CacheAge old, or with force, it calls Refresh. It doesn't, without
 // force, when the last refresh started less than CacheAge ago, as one that
-// fails saves nothing. A dirty mark calls it whatever the age.
+// fails saves nothing. A dirty mark calls it whatever the age. Only a forced
+// one marks a running refresh dirty: a list that takes over CacheAge would
+// otherwise be marked every poll and list again for ever.
 func Cached(reminders, force bool, out io.Writer, dataDir func(name string) string, refresh func(lock *os.File) error) error {
 	folder := stateFolder(reminders, dataDir)
 	path := filepath.Join(folder, viewFile)
@@ -62,13 +64,17 @@ func Cached(reminders, force bool, out io.Writer, dataDir func(name string) stri
 	if !force && dirty != nil && (!older(path) || !older(filepath.Join(folder, refreshLock))) {
 		return nil
 	}
-	return Refresh(reminders, dataDir, refresh)
+	return startRefresh(reminders, force, dataDir, refresh)
 }
 
 // Refresh calls refresh with the refresh lock held, for a refresh that keeps
 // it till it ends. While a refresh runs, it marks the view dirty instead, for
 // that refresh to run again: it may have read the tasks before a change.
 func Refresh(reminders bool, dataDir func(name string) string, refresh func(lock *os.File) error) error {
+	return startRefresh(reminders, true, dataDir, refresh)
+}
+
+func startRefresh(reminders, mark bool, dataDir func(name string) string, refresh func(lock *os.File) error) error {
 	folder := stateFolder(reminders, dataDir)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return err
@@ -80,6 +86,9 @@ func Refresh(reminders bool, dataDir func(name string) string, refresh func(lock
 	}
 	defer func() { _ = lock.Close() }()
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); errors.Is(err, syscall.EWOULDBLOCK) {
+		if !mark {
+			return nil
+		}
 		return os.WriteFile(filepath.Join(folder, refreshDirty), nil, 0o600)
 	} else if err != nil {
 		return err

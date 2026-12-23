@@ -24,6 +24,9 @@ const cliHistoryDays = 60
 // provider gives an error rather than a call the tab kills.
 const cliWriteLimit = 8 * time.Second
 
+// listPasses caps the lists one refresh runs.
+const listPasses = 3
+
 // errUsage is a call that doesn't fit cliUsage.
 var errUsage = errors.New(cliUsage)
 
@@ -93,12 +96,13 @@ type cliCall struct {
 
 // result runs args, and gives the saved view as it was before. A list runs
 // again while an add or done, which couldn't start a refresh as this one ran,
-// marked it dirty.
+// marked it dirty, up to listPasses times; a mark left then starts the next
+// refresh.
 func (c cliCall) result(ctx context.Context, args []string) (any, os.FileInfo, error) {
-	for {
+	for pass := 1; ; pass++ {
 		before, _ := os.Stat(filepath.Join(c.viewFolder, viewFile))
 		result, err := c.run(ctx, args)
-		if err != nil || args[0] != "list" || os.Remove(filepath.Join(c.viewFolder, refreshDirty)) != nil {
+		if err != nil || args[0] != "list" || pass == listPasses || os.Remove(filepath.Join(c.viewFolder, refreshDirty)) != nil {
 			return result, before, err
 		}
 	}

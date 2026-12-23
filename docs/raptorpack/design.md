@@ -222,9 +222,9 @@ prints one JSON object. `--reminders` comes only before the verb.
   refresh holds `refresh.lock` while it runs, from `list --cached`, which
   starts none while it is held, nor within 50 s of the last start unless
   `--refresh` is given, so a provider that fails isn't asked every poll.
-  An add, done or `--refresh` that finds the lock held writes
+  Only an add, done or `--refresh` that finds the lock held writes
   `refresh.dirty`; the running `list` then removes it and lists again, as
-  it may have read the tasks before the change. A mark left after that
+  it may have read the tasks before the change, up to three passes. A mark left after that
   `list` makes the next `list --cached` refresh whatever the age; a
   refresh removes it as it starts.
 - `login` signs in to Google, or asks for access to Reminders. With
