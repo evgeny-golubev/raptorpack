@@ -585,12 +585,12 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 10, Task 18
 
-- [ ] Make `$N/repo`:
+- [x] Make `$N/repo`:
   - `git init -b main` and one commit, with fixed `GIT_AUTHOR_*`/`GIT_COMMITTER_*` and `HOME=$N/h` (no global config);
   - then a modified file `app.go` and an untracked `new.txt`.
 
   Start a stub claude with cwd `$N/repo` in its own tab, and focus it before reading `$SIDE`'s `data.changes`. The `no_real_agents` guard runs before and after each smoke as before. `PATH` has no `gh`.
-- [ ] `smoke_e2e_changes`:
+- [x] `smoke_e2e_changes`:
   - `raptorpack settings set plugins.changes on` exits 0;
   - within 7 s, the snapshot's `data.changes.scopes` has Uncommitted with `app.go` (`M`) and `new.txt` (`A`);
   - after a click on the Changes tab and `right`, both files show;
@@ -598,16 +598,16 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
   - after the next `sidecars.update` (3 s), it is still open;
   - a second `diff` of `new.txt` replaces it (one diff block);
   - `$RAPTORPACK_HOME/state/diff` holds no patch file once the pager shows it.
-- [ ] `smoke_e2e_tasks`:
+- [x] `smoke_e2e_tasks`:
   - seed `$N/tasks-fake.json` with two tasks due today, then `settings set plugins.tasks on`;
   - the Tasks tab shows both titles;
   - `raptorpack tasks add "Buy milk"` exits 0 and prints JSON with it in `today_items`, and `r` in the tab shows it;
   - `x` on the first task marks it done in `$N/tasks-fake.json`;
   - the Reminders tab, turned on with `RAPTORPACK_TASKS_FAKE` set, shows the same fake lists.
-- [ ] Tests:
+- [x] Tests:
   - the stage 2 smokes (`smoke_e2e_sidecar`, `smoke_e2e_reconnect`, `smoke_e2e_boxes`, `smoke_e2e_select`, `smoke_e2e_settings`) still pass;
   - `ps` shows no `osascript` or `security` started by the test tree.
-- [ ] run tests - must pass (`make check-e2e`)
+- [x] run tests - must pass (`make check-e2e`)
 
 ### Task 20: Verify acceptance criteria
 

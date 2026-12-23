@@ -34,12 +34,13 @@ EOF
 done
 
 # The claude stub first writes its session file and the sample transcript
-# (with its subagent and plan) under the test HOME and $N/app. The sample's
-# times move to a minute ago and its /src/app to $N/app: the daemon shows a
-# plan only for 10 minutes after its last step.
+# (with its subagent and plan) under the test HOME and $N/app, or $N/repo when
+# started there. The sample's times move to a minute ago and its /src/app to
+# that folder: the daemon shows a plan only for 10 minutes after its last step.
 {
-	printf '#!/bin/bash\nsrc='%s' home='%s' cwd='%s'\n' "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app"
+	printf '#!/bin/bash\nsrc='%s' home='%s' cwd='%s' repo='%s'\n' "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app" "$N/repo"
 	cat <<'EOF'
+[ "$(pwd -P)" = "$(cd "$repo" 2>/dev/null && pwd -P)" ] && cwd=$repo
 id=e2e-$$
 project=$home/.claude/projects/$(printf %s "$cwd" | sed 's/[^A-Za-z0-9]/-/g')
 at=$(/usr/bin/perl -MPOSIX=strftime -e 'print strftime("%Y-%m-%dT%H:%M:", gmtime(time - 60))')
@@ -109,11 +110,21 @@ no_real_agents() {
 			;;
 		esac
 	done
+	if where=$(command -v gh); then
+		echo "guard: gh is $where on the test PATH" >&2
+		exit 1
+	fi
 	daemons=$(daemon_pids)
 	# shellcheck disable=SC2086 # lists of PIDs
 	for pid in $(tree_of "$PID" $daemons $EXTRA_ROOTS); do
 		comm=$(ps -o comm= -p "$pid" 2>/dev/null) || continue
 		name=${comm##*/}
+		case $name in
+		osascript | security)
+			echo "guard: process $pid runs $comm: a real tasks provider" >&2
+			exit 1
+			;;
+		esac
 		for agent in $AGENTS; do
 			if [ "$name" = "$agent" ]; then
 				case $comm in
@@ -451,7 +462,218 @@ smoke_e2e_settings() {
 	press "$B" "$BSIDE" escape
 }
 
+# A repository with one commit, then a changed app.go and an untracked
+# new.txt. The plan the claude stub copies in is committed, so it shows no
+# change.
+make_repo() (
+	export GIT_AUTHOR_NAME=e2e GIT_AUTHOR_EMAIL=e2e@example.invalid GIT_AUTHOR_DATE=2026-12-23T09:00:00Z
+	export GIT_COMMITTER_NAME=e2e GIT_COMMITTER_EMAIL=e2e@example.invalid GIT_COMMITTER_DATE=2026-12-23T09:00:00Z
+	export GIT_CONFIG_NOSYSTEM=1
+	repo=$N/repo
+	mkdir -p "$repo/docs/plans" &&
+		cp "$ROOT/testdata/snap/src/claude/docs/plans/20261202-tabs.md" "$repo/docs/plans/" &&
+		printf 'package main\n\nfunc main() {}\n' >"$repo/app.go" &&
+		git -C "$repo" init -q -b main &&
+		git -C "$repo" add -A &&
+		git -C "$repo" commit -q -m initial &&
+		printf '// changed by the e2e\n' >>"$repo/app.go" &&
+		printf 'new\n' >"$repo/new.txt"
+)
+
+C='' CSIDE='' CCLAUDE='' CFEED='' DIFF=''
+
+# Snapshot $CFEED's Uncommitted scope has app.go as M and new.txt as A.
+uncommitted_fed() {
+	files=$(snap_get "$CFEED" 'join " ", map { "$_->{path}:$_->{mark}" } map { @{ $_->{files} || [] } }
+		grep { $_->{id} eq "uncommitted" } @{ $s->{data}{changes}{scopes} || [] }') || return 1
+	case " $files " in
+	*" app.go:M "*) ;;
+	*) return 1 ;;
+	esac
+	case " $files " in
+	*" new.txt:A "*) ;;
+	*) return 1 ;;
+	esac
+}
+
+# The "id label" of each block of session $1 labelled "Diff: …".
+diff_blocks() {
+	rx "do" -s "$1" -e "
+local r = rex.call('session.view', { session_id = '$1' })
+for _, w in ipairs((r.view or r).windows) do
+	for _, l in ipairs(w.layers) do
+		for _, b in ipairs(l.blocks) do
+			if (b.label or ''):sub(1, 6) == 'Diff: ' then print(b.block_id .. ' ' .. b.label) end
+		end
+	end
+end"
+}
+
+# Session $C has one diff block, labelled "Diff: $1"; DIFF is its id.
+one_diff() {
+	found=$(diff_blocks "$C") || return 1
+	[ "$(printf '%s\n' "$found" | grep -c .)" = 1 ] &&
+		[ "${found#* }" = "Diff: $1" ] &&
+		DIFF=${found%% *}
+}
+
+wait_diff() {
+	within 100 one_diff "$1" || {
+		echo "no single Diff: $1 block: $(diff_blocks "$C")" >&2
+		return 1
+	}
+}
+
+no_patch_files() {
+	[ -z "$(find "$RAPTORPACK_HOME/state/diff" -name '*.patch' 2>/dev/null)" ]
+}
+
+shows_files() {
+	shows "$CSIDE" app.go && shows "$CSIDE" new.txt
+}
+
+# A stub claude in $N/repo, in a tab of its own: the Changes tab shows the
+# repository's files, and diff opens one Diff: split that update leaves alone.
+smoke_e2e_changes() {
+	C=$(new_session e2e-changes) || return 1
+	shell=$(focused_block "$C") || return 1
+	CCLAUDE=$(rx run -s "$C" -b "$shell" --split=below --focus=false --shell=none --cwd "$N/repo" -- "$N/bin/claude") || return 1
+	wait_blocks "$C" dev.raptorpack.sidecar 1 || return 1
+	CSIDE=$(sidecar_block "$C") || return 1
+	rx block call -b "$CSIDE" resize '{"columns":40,"rows":40}' >/dev/null || return 1
+	CFEED=$(feed_of "$CSIDE") || return 1
+	rx focus -s "$C" "$CCLAUDE" >/dev/null || return 1
+	"$RP" settings set plugins.changes on >/dev/null || return 1
+	within 70 uncommitted_fed || {
+		echo "no Uncommitted with app.go M and new.txt A within 7 s: $(snap_get "$CFEED" 'encode_json($s->{data}{changes} // {})')" >&2
+		return 1
+	}
+	within 100 shows "$CSIDE" Changes || {
+		echo "no Changes tab:" >&2
+		rx capture -b "$CSIDE" >&2
+		return 1
+	}
+	col=$(rx capture -b "$CSIDE" | head -1 | awk '{ print index($0, "Changes") }')
+	click "$C" "$CSIDE" "$col" 1 || return 1
+	wait_capture "$CSIDE" "Last Turn" || return 1
+	press "$C" "$CSIDE" arrow_right || return 1
+	within 100 shows_files || {
+		echo "the Changes tab shows no app.go and new.txt:" >&2
+		rx capture -b "$CSIDE" >&2
+		return 1
+	}
+
+	"$RP" diff --sidecar "$CSIDE" --scope uncommitted app.go || return 1
+	wait_diff app.go || return 1
+	first=$DIFF
+	wait_capture "$DIFF" "+// changed by the e2e" || return 1
+	no_patch_files || {
+		echo "patch files left once the pager shows: $(ls "$RAPTORPACK_HOME/state/diff")" >&2
+		return 1
+	}
+	sleep 3.5
+	one_diff app.go && [ "$DIFF" = "$first" ] || {
+		echo "the diff split did not outlive an update: $(diff_blocks "$C")" >&2
+		return 1
+	}
+
+	"$RP" diff --sidecar "$CSIDE" --scope uncommitted new.txt || return 1
+	within 100 one_diff new.txt || {
+		echo "the new.txt diff did not replace app.go's: $(diff_blocks "$C")" >&2
+		return 1
+	}
+	wait_capture "$DIFF" "+new" || return 1
+	no_patch_files || {
+		echo "patch files left once the pager shows: $(ls "$RAPTORPACK_HOME/state/diff")" >&2
+		return 1
+	}
+}
+
+# The fake provider's file, with two tasks due today.
+seed_tasks() {
+	today=$(date +%F)
+	cat >"$RAPTORPACK_TASKS_FAKE" <<EOF
+{"lists": [{"id": "L1", "title": "My Tasks", "tasks": [
+	{"id": "t1", "title": "Water the plants", "due": "$today", "status": "needsAction"},
+	{"id": "t2", "title": "Pay the rent", "due": "$today", "status": "needsAction"}]}],
+ "default": "L1"}
+EOF
+}
+
+# Clicks the tab $1 on the bar of $CSIDE.
+click_tab() {
+	within 100 shows "$CSIDE" "$1" || return 1
+	col=$(rx capture -b "$CSIDE" | head -1 | awk -v tab="$1" '{ print index($0, tab) }')
+	[ "$col" -gt 0 ] || {
+		echo "no $1 on the tab bar: $(rx capture -b "$CSIDE" | head -1)" >&2
+		return 1
+	}
+	click "$C" "$CSIDE" "$col" 1
+}
+
+# Task $1 of the fake file is completed.
+task_completed() {
+	perl -MJSON::PP -e 'open my $f, "<", $ARGV[0] or exit 1; local $/; my $d = decode_json(<$f>);
+		for my $l (@{ $d->{lists} }) { for (@{ $l->{tasks} }) { exit 0 if $_->{id} eq $ARGV[1] && $_->{status} eq "completed" } }
+		exit 1' "$RAPTORPACK_TASKS_FAKE" "$1"
+}
+
+# Under the tab bar, $CSIDE shows the Reminders view with the fake tasks.
+reminders_shown() {
+	body=$(rx capture -b "$CSIDE" | sed 1d)
+	printf '%s\n' "$body" | grep -q "Reminders" &&
+		printf '%s\n' "$body" | grep -q "Pay the rent"
+}
+
+# The Tasks and Reminders tabs on the fake provider only: they draw its tasks,
+# r shows one added by the CLI, and x completes one in the fake file.
+smoke_e2e_tasks() {
+	[ -n "$CSIDE" ] || {
+		echo "skipped: smoke_e2e_changes did not pass" >&2
+		return 1
+	}
+	case $RAPTORPACK_TASKS_FAKE in
+	"$N/"*) ;;
+	*)
+		echo "RAPTORPACK_TASKS_FAKE is ${RAPTORPACK_TASKS_FAKE:-unset}, not under $N" >&2
+		return 1
+		;;
+	esac
+	seed_tasks || return 1
+	"$RP" settings set plugins.tasks on >/dev/null || return 1
+	click_tab Tasks || return 1
+	wait_capture "$CSIDE" "Water the plants" || return 1
+	wait_capture "$CSIDE" "Pay the rent" || return 1
+
+	out=$("$RP" tasks add "Buy milk") || return 1
+	printf '%s\n' "$out" | perl -MJSON::PP -e 'local $/; my $v = decode_json(<STDIN>);
+		exit !grep { $_->{title} eq "Buy milk" } @{ $v->{today_items} }' || {
+		echo "tasks add printed no Buy milk in today_items: $out" >&2
+		return 1
+	}
+	press "$C" "$CSIDE" r r || return 1
+	wait_capture "$CSIDE" "Buy milk" || return 1
+
+	first=$("$RP" tasks list | perl -MJSON::PP -e 'local $/; my $v = decode_json(<STDIN>);
+		my ($t) = grep { !$_->{done} } @{ $v->{today_items} }; print $t ? $t->{id} : ""') || return 1
+	[ -n "$first" ] || return 1
+	press "$C" "$CSIDE" x x || return 1
+	within 100 task_completed "$first" || {
+		echo "x did not complete $first: $(cat "$RAPTORPACK_TASKS_FAKE")" >&2
+		return 1
+	}
+
+	"$RP" settings set plugins.reminders on >/dev/null || return 1
+	click_tab Reminders || return 1
+	within 100 reminders_shown || {
+		echo "the Reminders tab shows no Reminders heading with the fake tasks:" >&2
+		rx capture -b "$CSIDE" >&2
+		return 1
+	}
+}
+
 no_real_agents
+make_repo || exit 1
 start_server || exit 1
 check guard_catches_real_agents
 guarded smoke_e2e_sidecar
@@ -459,4 +681,6 @@ guarded smoke_e2e_reconnect
 guarded smoke_e2e_boxes
 guarded smoke_e2e_select
 guarded smoke_e2e_settings
+guarded smoke_e2e_changes
+guarded smoke_e2e_tasks
 summary
