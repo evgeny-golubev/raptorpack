@@ -1,0 +1,12 @@
+◷ 09:30  demo          ⚙
+
+▾ MEMBERS              5
+▸ ● claude-1  working
+  ● codex-1  idle  Writ
+  ● codex-2  working
+  ● pi-1  needs you
+  ● claude-2  idle
+
+▾ Opus 4.7 · main
+Fix the login
+⎇ main

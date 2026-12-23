@@ -1,0 +1,14 @@
+◷ 09:30  demo                          ⚙
+
+╭ MEMBERS ────────────────────────── 5 ╮
+│ ▸ ● claude-1 · Opus 4.7  working     │
+│   ● codex-1  idle  Write the tests   │
+│   ● codex-2  working                 │
+│   ● pi-1  needs you                  │
+│   ● claude-2  idle                   │
+╰──────────────────────────────────────╯
+
+╭ Opus 4.7 · main ────────── ● working ╮
+│ Fix the login                        │
+│ ⎇ main                               │
+╰──────────────────────────────────────╯

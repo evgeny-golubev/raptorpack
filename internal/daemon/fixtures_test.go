@@ -16,6 +16,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
@@ -23,6 +24,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 var update = flag.Bool("update", false, "write testdata/snap again")
@@ -65,7 +67,7 @@ func TestSnapFixtures(t *testing.T) {
 		"big":            bigSession(),
 	}
 	// After all the others, so that their seqs stay.
-	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo(), "chat_talk": chatTalk(t)}
+	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo(), "chat_talk": chatTalk(t), "hub_runs": hubRuns(t)}
 
 	clock := time.UnixMilli(1_766_000_000_000)
 	dir := t.TempDir()
@@ -114,6 +116,26 @@ func TestSnapFixtures(t *testing.T) {
 	chatHas("held line", func(l sessiontab.ChatLine) bool { return l.State == "held" })
 	if len(s.Talk.Held) != 1 || s.Talk.Held[0].Name != "codex-1" || s.Talk.Held[0].Why == "" {
 		t.Errorf("chat_talk's held requests are %+v", s.Talk.Held)
+	}
+
+	_, s, _ = readSnap(filepath.Join(dir, "hub_runs.json"))
+	runs := map[string]sessiontab.Run{}
+	for _, r := range s.Runs {
+		runs[string(r.Agent)+" "+string(r.Kind)] = r
+	}
+	for what, ok := range map[string]bool{
+		"five runs in AGENTS":   len(slices.DeleteFunc(slices.Clone(s.Runs), func(r sessiontab.Run) bool { return !r.External })) == 5,
+		"the running codex":     runs["codex oneshot"].External && runs["codex oneshot"].Running() && runs["codex oneshot"].Output == "stub line 2",
+		"the done claude":       runs["claude oneshot"].External && runs["claude oneshot"].Answer,
+		"the failed agy":        runs["agy oneshot"].External && runs["agy oneshot"].State == hub.Failed && runs["agy oneshot"].Output != "",
+		"the docked codex":      runs["codex interactive"].External && runs["codex interactive"].Docked && runs["codex interactive"].Open,
+		"the blocked pi":        runs["pi interactive"].External && runs["pi interactive"].Blocked,
+		"the partner":           runs["claude partner"].ID != "" && !runs["claude partner"].External,
+		"the docked codex last": len(s.Runs) > 0 && s.Runs[len(s.Runs)-1].Kind == hub.Interactive,
+	} {
+		if !ok {
+			t.Errorf("hub_runs has no %s: %+v", what, s.Runs)
+		}
 	}
 
 	names := map[string]string{}
@@ -400,6 +422,102 @@ func chatTalk(t *testing.T) sessiontab.Snapshot {
 	return sessiontab.Snapshot{
 		Tab: "demo", Members: []sessiontab.Member{claude, codex}, Selected: "block:2", Agent: agent.Codex,
 		Title: codex.Title, Branch: "main", Repo: "/tmp/demo", Settings: config.Items(config.Defaults()), Talk: talk,
+	}
+}
+
+// hubRuns has the Hub runs that claude-1 opened, from a real store and Hub folder, read
+// as runsOf reads them and shown as the follower shows them, with the member panes of
+// the runs that run in one.
+func hubRuns(t *testing.T) sessiontab.Snapshot {
+	ctx := t.Context()
+	m := followModel()
+	m.shown.Rex = wire.RexStatus{Connected: true, InstanceID: "i"}
+	conversation := newTalk(ctx, filepath.Join(t.TempDir(), "raptorpack.db"), m, nil, "")
+	uiMust(t, conversation.broken)
+	t.Cleanup(conversation.close)
+	folder := t.TempDir()
+	conversation.answerFile = func(run string) string { return filepath.Join(folder, run+".md") }
+	all, runs := conversation.threads, hub.NewRuns(conversation.store, folder)
+	at := func(ago int64) int64 { return goldenClock - ago }
+
+	panes := []threads.SeenPane{{ID: "block:1", Agent: "claude", PID: 1, Started: 1}, {ID: "block:2", Agent: "codex", PID: 2, Started: 1}}
+	sync := func() {
+		uiMust(t, all.Sync(ctx, threads.Seen{Connected: true, Instance: "i", Tabs: []threads.SeenTab{{ID: "t", Label: "demo", Panes: panes}}},
+			time.Unix(at(1200), 0)))
+	}
+	sync()
+	tab, err := all.TabOf(ctx, "t")
+	uiMust(t, err)
+	opener, err := all.MemberIn(ctx, "block:1")
+	uiMust(t, err)
+	add := func(id string, kind agent.Kind, mode hub.Mode, task, block string, ago int64) {
+		run := hub.Run{
+			ID: id, Tab: tab.ID, Opener: opener.ID, OpenerBlock: "block:1", Agent: kind, Mode: mode, Task: task,
+			Folder: "/tmp/demo", Instance: "i", RexSeen: at(0), Started: at(ago),
+		}
+		if mode != hub.Oneshot {
+			role := threads.Hub
+			if mode == hub.Partner {
+				role = threads.Partner
+			}
+			member, err := all.AddHub(ctx, tab.ID, string(kind), role, "/tmp/demo")
+			uiMust(t, err, all.SetPane(ctx, member.ID, block))
+			run.Member = member.ID
+			panes = append(panes, threads.SeenPane{ID: block, Hub: true, Agent: string(kind), PID: len(panes) + 1, Started: 1})
+		}
+		uiMust(t, runs.Add(ctx, run))
+		if block != "" {
+			uiMust(t, runs.SetPane(ctx, id, block))
+		}
+	}
+	save := func(name, text string) { uiMust(t, os.WriteFile(filepath.Join(folder, name), []byte(text), 0o600)) }
+	end := func(id string, status hub.Status, ago int64, code int) {
+		_, err := runs.End(ctx, id, hub.End{Status: status, At: at(ago), Code: &code})
+		uiMust(t, err)
+	}
+
+	add("claude-partner01", agent.Claude, hub.Partner, "Pair on the token refresh", "block:5", 1100)
+	add("agy-failed0001", agent.Agy, hub.Oneshot, "Summarize the open issues", "", 900)
+	save("agy-failed0001.err", "agy: starting\nagy: the quota is used up\n")
+	end("agy-failed0001", hub.Failed, 870, 1)
+	add("claude-done0001", agent.Claude, hub.Oneshot, "Review the login change", "", 600)
+	save("claude-done0001.md", "The change looks right.\nOne nit: rename tok to token.\n")
+	end("claude-done0001", hub.Done, 540, 0)
+	add("pi-blocked0001", agent.Pi, hub.Interactive, "Draft the release notes", "block:4", 400)
+	add("codex-running01", agent.Codex, hub.Oneshot, "Run the whole test suite", "", 120)
+	save("codex-running01.md", "stub line 1\nstub line 2\n")
+	add("codex-docked001", agent.Codex, hub.Interactive, "Fix the flaky token test", "block:3", 60)
+	sync()
+
+	found, err := conversation.runsOf(ctx, tab.ID, []string{"block:1", "block:2", "block:3", "block:4", "block:5"})
+	uiMust(t, err)
+	members := map[string]*member{
+		"block:3": {pane: wire.AgentPane{BlockID: "block:3", Agent: "codex", State: rex.PaneWorking}},
+		"block:4": {pane: wire.AgentPane{BlockID: "block:4", Agent: "pi", State: rex.PaneBlocked}},
+		"block:5": {pane: wire.AgentPane{BlockID: "block:5", Agent: "claude", State: rex.PaneIdle}},
+	}
+	places := map[string]runPlace{"block:3": {docked: true}, "block:4": {minimized: true}, "block:5": {minimized: true}}
+	var shown []sessiontab.Run
+	for _, r := range found {
+		place, open := places[r.Block]
+		if run, ok := shownRun(r, "block:1", members[r.Block], place, open); ok {
+			shown = append(shown, run)
+		}
+	}
+
+	claude := sessiontab.Member{Block: "block:1", Agent: agent.Claude, Model: "Opus 4.7", State: rex.PaneWorking, Title: "Fix the login", Name: "claude-1"}
+	codex := sessiontab.Member{Block: "block:2", Agent: agent.Codex, State: rex.PaneIdle, Title: "Write the tests", Name: "codex-1"}
+	list := []sessiontab.Member{claude, codex}
+	for _, block := range []string{"block:3", "block:4", "block:5"} {
+		in, err := all.MemberIn(ctx, block)
+		uiMust(t, err)
+		shown := members[block].snapshot()
+		shown.Name, shown.Hub = in.Name, true
+		list = append(list, shown)
+	}
+	return sessiontab.Snapshot{
+		Tab: "demo", Members: list, Selected: "block:1", Agent: agent.Claude, Title: claude.Title, Model: claude.Model,
+		Branch: "main", Repo: "/tmp/demo", Settings: config.Items(config.Defaults()), Runs: shown,
 	}
 }
 
