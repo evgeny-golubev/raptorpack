@@ -248,8 +248,8 @@ local function move(self, step)
 			i = k
 		end
 	end
-	local next = list[(i - 1 + step) % #list + 1].block
-	pick(self, next, { select_argv(self, next) })
+	local to = list[(i - 1 + step) % #list + 1].block
+	pick(self, to, { select_argv(self, to) })
 end
 
 -- Rows a wheel notch scrolls.
