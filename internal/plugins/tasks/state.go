@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/files"
@@ -237,33 +236,6 @@ func (s *savedState) noteMoves(lists []list, today time.Time) {
 	d := today.Format(dateLayout)
 	for key, day := range s.Snoozed {
 		if day != d {
-			delete(s.Snoozed, key)
-		}
-	}
-}
-
-// markChanged sets changed_at, which tells every tab to fetch. It always
-// changes it, so a tab that saw the old value fetches even in the same second.
-func (s *savedState) markChanged(now time.Time) {
-	s.ChangedAt = max(now.Unix(), s.ChangedAt+1)
-}
-
-// rekey moves a task's records to its new ID: a moved task's in Reminders, or
-// one that was added while the tab showed it.
-func (s *savedState) rekey(old, next string) {
-	for _, m := range []map[string]string{s.Dues, s.Proposals} {
-		if v, ok := m[old]; ok {
-			m[next] = v
-			delete(m, old)
-		}
-	}
-	if v, ok := s.Moves[old]; ok {
-		s.Moves[next] = v
-		delete(s.Moves, old)
-	}
-	for key, day := range s.Snoozed {
-		if kind, id, ok := strings.Cut(key, " "); ok && id == old {
-			s.Snoozed[kind+" "+next] = day
 			delete(s.Snoozed, key)
 		}
 	}

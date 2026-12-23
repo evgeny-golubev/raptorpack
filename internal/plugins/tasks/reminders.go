@@ -159,9 +159,6 @@ func firstLine(texts ...[]byte) string {
 	return ""
 }
 
-// errLine is the first line of err's text.
-func errLine(err error) string { return firstLine([]byte(err.Error())) }
-
 func remindersID(out []byte) (string, error) {
 	var answer struct {
 		ID string `json:"id"`

@@ -408,11 +408,11 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 9
 
-- [ ] Move `Colour` and its constants from `theme.go` to `text.go`. Delete `box.go`, `theme.go` and their tests in `ui_test.go`.
-- [ ] Delete `internal/plugin` and the tasks package's protocol, drawing, keys, review, edits, actions and the `sync.go` queue. Remove from `model.go`, `state.go` and `text.go` what only they used (`golangci-lint`'s `unused` lists it). If a remaining test needs the old `fakeProvider`, move it into `fake_test.go`.
-- [ ] `grep -rn 'internal/plugin"\|plugin-run\|ui\.Box\|ui\.Ink\|ThemeOf' --include=*.go .` prints nothing.
-- [ ] Tests: the remaining model, state, text, provider, guard, login, keychain and Reminders tests pass; `internal/setup` still builds, and its import tests pass.
-- [ ] run tests - must pass (`make check`)
+- [x] Move `Colour` and its constants from `theme.go` to `text.go`. Delete `box.go`, `theme.go` and their tests in `ui_test.go`.
+- [x] Delete `internal/plugin` and the tasks package's protocol, drawing, keys, review, edits, actions and the `sync.go` queue. Remove from `model.go`, `state.go` and `text.go` what only they used (`golangci-lint`'s `unused` lists it). If a remaining test needs the old `fakeProvider`, move it into `fake_test.go`.
+- [x] `grep -rn 'internal/plugin"\|plugin-run\|ui\.Box\|ui\.Ink\|ThemeOf' --include=*.go .` prints nothing.
+- [x] Tests: the remaining model, state, text, provider, guard, login, keychain and Reminders tests pass; `internal/setup` still builds, and its import tests pass.
+- [x] run tests - must pass (`make check`)
 
 ### Task 11: Lua cli with output, and the tab list
 

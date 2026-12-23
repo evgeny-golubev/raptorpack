@@ -15,6 +15,23 @@ type Style struct {
 	Bold, Dim, Reverse bool
 }
 
+// Colour is "#rrggbb", or a number from 0 to 255 in the terminal's palette. An
+// empty one is the terminal's text colour.
+type Colour string
+
+const (
+	Red    Colour = "1"
+	Green  Colour = "2"
+	Yellow Colour = "3"
+	Blue   Colour = "75"
+	Teal   Colour = "80"
+	Aqua   Colour = "87"
+	Mint   Colour = "114"
+	Purple Colour = "141"
+	Gold   Colour = "221"
+	Grey   Colour = "245"
+)
+
 // Span is text in one style. Its text is private, so that only Text can set it
 // and nothing unclean reaches the terminal.
 type Span struct {
