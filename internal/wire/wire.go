@@ -60,141 +60,22 @@ const (
 	MethodSidecarAutoShow = "sidecar_auto_show"
 )
 
-const (
-	// MethodStripToggle takes a StripToggle and gives a SidecarShown. It opens or
-	// closes the strip of a pane plugin in the tab, also in a tab without an agent,
-	// where the strip then stays after agents came and went. It fails with
-	// CodeNoAgent while the daemon isn't connected to Rex, and with CodeFailed for
-	// a plugin that is off or has no strip, in the Dashboard's tab, and in a tab
-	// with another program's pane of the strip's label.
-	MethodStripToggle = "strip_toggle"
-	// MethodPondAutoShow takes a SidecarAutoShow, saves it as pond.auto_show, and
-	// gives the setting as it is then. Open strips stay, and a tab that has an
-	// agent gets none.
-	MethodPondAutoShow = "pond_auto_show"
-)
+// EventSessionSnapshot brings a session.Snapshot.
+const EventSessionSnapshot = "session_snapshot"
 
-// The calls of a strip's pane, `raptorpack pane plugin <name>`. They belong to
-// the pane in Hello.Block and to this connection. The daemon runs the strip's
-// plugin whether or not its pane is connected.
-const (
-	// MethodStripAttach takes a StripAttach. From then on EventStripRows brings
-	// the pane's StripRows after each change, the first at once, to this client
-	// only and without a subscription. A pane that connects again attaches
-	// again, and its older connection then gets nothing more. A pane that the
-	// daemon doesn't run a plugin for yet gets empty StripRows until it does.
-	MethodStripAttach = "strip_attach"
-	EventStripRows    = "strip_rows"
-	// These need MethodStripAttach first, and fail with CodeBadParams before.
-	MethodStripKey    = "strip_key"    // takes a plugin.Key
-	MethodStripClick  = "strip_click"  // takes a plugin.Click
-	MethodStripResize = "strip_resize" // takes a plugin.Resize: the pane's size, as for StripAttach
-)
-
-// The Session calls of a pane. The first two belong to the pane in Hello.Block
-// and to this connection.
-const (
-	// MethodSessionFollow gives a SessionFollowed. From then on EventSessionSnapshot
-	// brings a session.Snapshot after each change, to this client only and
-	// without a subscription.
-	MethodSessionFollow  = "session_follow"
-	EventSessionSnapshot = "session_snapshot"
-	// EventSessionHidden brings a SessionHidden in the same way. A hidden pane gets
-	// no snapshots. Without this event the pane's tab is shown.
-	EventSessionHidden = "session_hidden"
-	// MethodSessionPin takes a SessionPin, after MethodSessionFollow.
-	MethodSessionPin = "session_pin"
-	// MethodSessionFold takes a SessionFold and saves it. EventFolds brings every
-	// subscriber the new Folds, which all panes share.
-	MethodSessionFold = "session_fold"
-	EventFolds        = "folds_changed"
-)
-
-// MethodDashboardFollow takes nothing. From then on EventDashboardSnapshot brings a
-// dashboard.Snapshot of every agent in Rex every 3 seconds, when it has changed, to
-// this client only and without a subscription. Nothing is read for it while no
-// client follows.
-const (
-	MethodDashboardFollow  = "dashboard_follow"
-	EventDashboardSnapshot = "dashboard_snapshot"
-	// MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
-	// back its minimized float, gives it the focus, and has each Rex.app show its session
-	// and tab. It fails with CodeFailed when Rex has no such agent, and with CodeNoAgent
-	// without a connection to Rex.
-	MethodDashboardJump = "dashboard_jump"
-	// MethodDashboardOpen takes a DashboardOpen. It focuses our open Dashboard wherever
-	// it is, and has each Rex.app show it, or else opens one. One that has to select
-	// another tab first is closed and opened again by the pane. It fails with
-	// CodeNoAgent without a connection to Rex.
-	MethodDashboardOpen = "dashboard_open"
-)
+// MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
+// back its minimized float, gives it the focus, and has each Rex.app show its session
+// and tab. It fails with CodeFailed when Rex has no such agent, and with CodeNoAgent
+// without a connection to Rex.
+const MethodDashboardJump = "dashboard_jump"
 
 type DashboardJump struct {
 	Block string `json:"block_id"`
 }
 
-// Where a Dashboard opens.
-const (
-	DashboardFloat = "float" // over the pane's tab
-	DashboardTab   = "tab"   // in a tab of its own, in the pane's session
-)
-
-// DashboardOpen needs Block or For.
-type DashboardOpen struct {
-	Block string `json:"block_id,omitempty"` // it opens by this pane
-	For   string `json:"for,omitempty"`      // or by this one, and selects its tab first
-	Place string `json:"place,omitempty"`    // DashboardFloat, DashboardTab, or empty for the default
-}
-
-// The plugins of a sidecar. All of it belongs to this connection, which has its
-// own process of each plugin, and comes after MethodSessionFollow.
-const (
-	// MethodPluginShow takes a PluginShow: when another tab is shown, and when the
-	// shown plugin's size changes. The plugin starts with its first one. The other
-	// calls are for the plugin shown last, and do nothing while that is Session.
-	MethodPluginShow = "plugin_show"
-	// MethodPluginKey takes a plugin.Key. EventPluginUnused brings back a key that
-	// the plugin has no use for, or can't get as it doesn't run.
-	MethodPluginKey   = "plugin_key"
-	MethodPluginClick = "plugin_click" // takes a plugin.Click
-	MethodPluginInput = "plugin_input" // takes a plugin.Input, also for a cancelled one
-
-	// These events come without a subscription. When one of a plugin would follow
-	// another of the same name at once, only the last is sent.
-
-	// EventPluginTabs brings the PluginTabs after each change. A plugin that isn't
-	// in it any more was turned off, and Session is shown instead.
-	EventPluginTabs   = "plugin_tabs"
-	EventPluginRender = "plugin_render" // a PluginRender, also of a tab behind
-	EventPluginUnused = "plugin_unused" // a PluginUnused
-	EventPluginAsk    = "plugin_ask"    // a PluginAsk
-	EventPluginNotice = "plugin_notice" // a PluginNotice
-)
-
-// MethodPluginCall takes a PluginCall, and gives the action's result: any JSON. It
-// needs no sidecar, and refuses a plugin that is off. A CodeFailed says why, also
-// in the plugin's own words.
-const MethodPluginCall = "plugin_call"
-
 // ActionLimit is how long the daemon waits for an action's result. The Rex plugin
 // gives a command 25 seconds.
 const ActionLimit = 20 * time.Second
-
-// These open a float of ours. Both take a FloatOver, also none from the pane that
-// the float goes over, and fail with CodeNoAgent without a connection to Rex.
-const (
-	MethodSettingsOpen = "settings_open" // the settings screen
-	MethodLeafInstall  = "leaf_install"  // the question whether to install leaf
-)
-
-// Installing leaf, which the floats with files and diffs ask about.
-const (
-	// MethodLeafOffer gives a LeafOffer for the float in Hello.Block. With Ask, it
-	// counts as asked in the float's tab from then on.
-	MethodLeafOffer = "leaf_offer"
-	// MethodLeafNever takes a LeafNever and saves it, for all tabs.
-	MethodLeafNever = "leaf_never"
-)
 
 // The agents' conversation. The daemon finds out by itself who calls: from the process
 // at the other end of the connection and the pane in Hello.Block. The message of a
@@ -220,10 +101,6 @@ const (
 	MethodHeldAnswer = "held_answer" // takes a TalkReply and gives a TalkPosted
 	MethodHeldCancel = "held_cancel" // takes a TalkCancel
 )
-
-// MethodViewOpen takes a ViewOpen, and shows that in a float over the tab of the pane in
-// Hello.Block, which gets the focus back.
-const MethodViewOpen = "view_open"
 
 // The Hub runs. A CodeFailed says why. Every change goes on when the client leaves, so
 // after a lost connection look at the runs before trying again.
@@ -366,151 +243,12 @@ type SidecarToggle struct {
 	Started bool `json:"started,omitempty"`
 }
 
-// StripToggle names a tab as SidecarToggle does, and the pane plugin whose strip
-// opens or closes there.
-type StripToggle struct {
-	Plugin  string `json:"plugin"`
-	Tab     string `json:"tab_id,omitempty"`
-	Block   string `json:"block_id,omitempty"`
-	Session string `json:"session_id,omitempty"`
-	Started bool   `json:"started,omitempty"` // as in SidecarToggle
-}
-
-// StripAttach names the pane plugin that the pane is the strip of, and the
-// pane's size: all of it is the plugin's rows.
-type StripAttach struct {
-	Plugin string `json:"plugin"`
-	Cols   int    `json:"cols"`
-	Rows   int    `json:"rows"`
-}
-
-// StripRows is what a strip's pane shows.
-type StripRows struct {
-	Render json.RawMessage `json:"render,omitempty"` // the plugin's last plugin.Render, none before its first
-	// Error is why the plugin can't be loaded, has ended, or can't be shown. It
-	// stands in for the rows, until there are new ones.
-	Error string `json:"error,omitempty"`
-	// Stopped says that the plugin only starts again when another tab has been
-	// shown and then the strip's.
-	Stopped bool `json:"stopped,omitempty"`
-}
-
 type SidecarShown struct {
 	Shown bool `json:"shown"`
 }
 
 type SidecarAutoShow struct {
 	On *bool `json:"on,omitempty"` // nil only asks
-}
-
-// SessionPin shows one member of the tab whichever pane has focus, until it
-// leaves the tab. An empty Block follows the focus again.
-type SessionPin struct {
-	Block string `json:"block"`
-}
-
-// SessionHidden says whether the pane's tab is behind another one.
-type SessionHidden struct {
-	Hidden bool `json:"hidden"`
-}
-
-type SessionFold struct {
-	Box    string `json:"box"` // a ui.Box's Name
-	Folded bool   `json:"folded"`
-}
-
-// Folds are the names of the folded boxes.
-type Folds struct {
-	Folded []string `json:"folded"`
-}
-
-// SessionFollowed is how it is when a pane starts to follow. An event is never
-// older than that.
-type SessionFollowed struct {
-	Folds
-	PluginTabs
-}
-
-// PluginTabs are the plugins that are on, in the order of their tabs.
-type PluginTabs struct {
-	Plugins []PluginTab `json:"plugins"`
-}
-
-type PluginTab struct {
-	Name  string `json:"name"`
-	Title string `json:"title"`
-	Badge string `json:"badge,omitempty"`
-	// Error is why the plugin can't be loaded, has ended, or can't be shown. It
-	// stands in for the rows, until there are new ones.
-	Error string `json:"error,omitempty"`
-	// Stopped says that the plugin only starts again when another tab has been
-	// shown and then this one.
-	Stopped bool `json:"stopped,omitempty"`
-}
-
-type PluginShow struct {
-	Plugin string `json:"plugin"` // a PluginTab's Name, or empty for Session
-	// What the tab has for rows: the columns without the last one, which stays
-	// empty, and the rows without the tab bar.
-	Cols int `json:"cols"`
-	Rows int `json:"rows"`
-}
-
-type PluginRender struct {
-	Plugin string          `json:"plugin"`
-	Render json.RawMessage `json:"render"` // a plugin.Render
-}
-
-type PluginUnused struct {
-	Plugin string   `json:"plugin"`
-	Keys   []string `json:"keys"` // in the order they were pressed
-}
-
-// PluginAsk opens a one-line input in the plugin's tab.
-type PluginAsk struct {
-	Plugin   string          `json:"plugin"`
-	Question *PluginQuestion `json:"question"` // nil closes the open one, as its plugin has ended
-}
-
-type PluginQuestion struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Value string `json:"value,omitempty"` // to start with
-}
-
-type PluginCall struct {
-	Plugin string            `json:"plugin"`
-	Action string            `json:"action"`
-	Args   map[string]string `json:"args,omitempty"`
-}
-
-type PluginNotice struct {
-	Plugin string `json:"plugin"`
-	Text   string `json:"text"`
-}
-
-// FloatOver names the tab that a float goes over: by a pane in it, which gets the
-// focus back, else as the one that the session shows. Without both it's the tab of
-// the pane in Hello.Block.
-type FloatOver struct {
-	Block   string `json:"block_id,omitempty"`
-	Session string `json:"session_id,omitempty"`
-}
-
-// ViewOpen names one thing to show.
-type ViewOpen struct {
-	Post    int64  `json:"post,omitempty"`    // of a thread of the pane's tab
-	Request int64  `json:"request,omitempty"` // its question, and what was said about it
-	Run     string `json:"run,omitempty"`     // the ID of a Hub run, for its saved answer
-}
-
-type LeafOffer struct {
-	Ask bool `json:"ask"`
-}
-
-// LeafNever says whether leaf is never offered again.
-type LeafNever struct {
-	On bool `json:"on"`
 }
 
 // TalkTab is part of all params of the conversation.

@@ -308,10 +308,10 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 5, Task 6, Task 11
 
-- [ ] Grep each name first, then delete the methods, events and types no caller uses any more: `MethodStrip*`, `StripToggle`, `MethodPondAutoShow`, `MethodPlugin*`, `MethodSettingsOpen`, `MethodLeaf*`, `MethodViewOpen`, `ViewOpen`, `FloatOver`, `MethodDashboardOpen`, `MethodDashboardFollow`, `MethodSessionFollow`/`Pin`/`Fold`, `SessionFollowed`, `SessionPin`, `SessionFold`, `EventSessionHidden`, `SessionHidden`, `EventFolds`, `Folds`. Keep `MethodDashboardJump`, `DashboardJump`, `EventSessionSnapshot`, `MethodSidecarToggle` and `MethodSidecarAutoShow`.
-- [ ] Delete the matching cases in `wire_test.go`.
-- [ ] Test: `golangci-lint run` reports nothing for the whole module.
-- [ ] run tests - must pass (`go build ./... && go test -race ./...`)
+- [x] Grep each name first, then delete the methods, events and types no caller uses any more: `MethodStrip*`, `StripToggle`, `MethodPondAutoShow`, `MethodPlugin*`, `MethodSettingsOpen`, `MethodLeaf*`, `MethodViewOpen`, `ViewOpen`, `FloatOver`, `MethodDashboardOpen`, `MethodDashboardFollow`, `MethodSessionFollow`/`Pin`/`Fold`, `SessionFollowed`, `SessionPin`, `SessionFold`, `EventSessionHidden`, `SessionHidden`, `EventFolds`, `Folds`. Keep `MethodDashboardJump`, `DashboardJump`, `EventSessionSnapshot`, `MethodSidecarToggle` and `MethodSidecarAutoShow`.
+- [x] Delete the matching cases in `wire_test.go`.
+- [x] Test: `golangci-lint run` reports nothing for the whole module.
+- [x] run tests - must pass (`go build ./... && go test -race ./...`)
 
 ### Task 13: `daemon --ensure`, `focus` and fixed PATH
 
