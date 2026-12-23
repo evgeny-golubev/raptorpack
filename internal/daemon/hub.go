@@ -350,9 +350,12 @@ func (h *hubs) settle(run hub.Run, find func(hub.Run) (hubPlace, error)) error {
 	// When Rex Server ends, it can bring back a stopped one's pane with only a shell, which
 	// is closed by its record.
 	if end.Status != hub.Stopped {
-		// Rex keeps a pane whose command ended within about a second of its start.
-		if at, err := find(run); err == nil && at.open() {
-			_ = h.call("block.close", map[string]any{"session_id": at.session, "block_id": run.Block}, nil)
+		// Rex keeps a pane whose command ended within about a second of its start. A timeout
+		// is recorded before the agent's output is saved, so its pane closes by itself.
+		if at, err := find(run); err == nil && at.open() && end.Status != hub.Timeout {
+			if err := h.call("block.close", map[string]any{"session_id": at.session, "block_id": run.Block}, nil); err != nil {
+				h.log.Warn("ended run's pane not closed", "run", run.ID, "err", err)
+			}
 		}
 		h.forget(run)
 		if run.OpenerBlock != "" {

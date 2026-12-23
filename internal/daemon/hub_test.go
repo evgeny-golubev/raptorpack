@@ -558,13 +558,22 @@ func TestHubEnds(t *testing.T) {
 			}
 			run := d.starts(wire.HubStart{Agent: "codex", Task: "x"})
 			d.file(d.p.HubAnswer(run.ID), "\x1b[1mthe answer\x1b[0m\n")
-			// Rex keeps the pane of an agent that ends at once, which the daemon closes.
+			// Rex keeps the pane of an agent that ends at once, which the daemon closes. One
+			// that timed out is still saving its output.
 			d.exits(run.ID, c.status, c.code)
+			if c.status == "timeout" {
+				d.wantStatus(run.ID, c.status)
+				d.looked()
+				if closed := d.closed(0); len(closed) != 0 {
+					t.Errorf("closed %q", closed)
+				}
+				d.rex.ClosePane(run.BlockID)
+			}
 			got := d.wantStatus(run.ID, c.status)
 			if *got.ExitCode != c.code || got.Finished == 0 || got.Layer != "closed" || got.State != "" {
 				t.Errorf("the run is %+v", got)
 			}
-			if closed := d.closed(0); !slices.Equal(closed, []string{run.BlockID}) {
+			if closed := d.closed(0); c.status != "timeout" && !slices.Equal(closed, []string{run.BlockID}) {
 				t.Errorf("closed %q", closed)
 			}
 			if got.ResultFile != d.p.HubAnswer(run.ID) {
