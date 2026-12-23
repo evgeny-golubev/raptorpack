@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -450,8 +451,8 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 		saved, answer := "", false
 		if run.Status != hub.Running && run.Mode != hub.Partner {
 			if ended[run.OpenerBlock]++; ended[run.OpenerBlock] <= hubOutputs {
-				_, missing := answerFloat(run.ID, t.answerFile(run.ID))
-				saved, answer = all.Saved(run), missing == nil
+				file, err := os.Stat(t.answerFile(run.ID))
+				saved, answer = all.Saved(run), err == nil && file.Mode().IsRegular() && file.Size() > 0
 			}
 		}
 		runs = append(runs, tabRun{sessiontab.NewRun(run, saved, answer), run.OpenerBlock, run.Session})
@@ -459,6 +460,13 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 	slices.Reverse(runs)
 	return runs, err
 }
+
+// The labels of v2's floats.
+const (
+	viewLabel     = "View: "
+	diffLabel     = "Diff: "
+	settingsLabel = "RaptorPack: Settings"
+)
 
 // helperPane tells the panes that never count as an agent's, whatever runs there.
 func helperPane(label string) bool {

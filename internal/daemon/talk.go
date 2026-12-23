@@ -50,8 +50,7 @@ type talk struct {
 	patience  time.Duration // for the first picture of Rex
 	waitLook  time.Duration // at the agents' own files while a wait goes on, as no event comes from them
 
-	floats     *floats // nil in some tests, as the next two
-	files      agentFiles
+	files      agentFiles              // nil in some tests, as the next one
 	answerFile func(run string) string // where a Hub run saves its answer
 
 	store   *store.Store
@@ -249,7 +248,6 @@ func (t *talk) handle(to *server) {
 		wire.MethodTalkRead: taking(t.read), wire.MethodTalkChat: taking(t.chat),
 		wire.MethodTalkWait: taking(t.wait), wire.MethodTalkWho: taking(t.who),
 		wire.MethodHeldAnswer: taking(t.answerHeld), wire.MethodHeldCancel: taking(t.cancelHeld),
-		wire.MethodViewOpen: taking(t.view),
 	})
 }
 
@@ -465,46 +463,6 @@ func (t *talk) mayDecide(ctx context.Context, who talker, request int64) error {
 		err = fmt.Errorf("request %d is already %s, so nothing was changed", request, found[0].State)
 	}
 	return err
-}
-
-// view opens a float over the caller's pane.
-func (t *talk) view(ctx context.Context, who talker, p wire.ViewOpen) (any, error) {
-	if who.pane == "" {
-		return nil, errBadTalk
-	}
-	shown, err := t.viewed(ctx, who, p)
-	if err != nil {
-		return nil, err
-	}
-	shown.pane = who.pane
-	return nil, t.floats.open(shown)
-}
-
-func (t *talk) viewed(ctx context.Context, who talker, p wire.ViewOpen) (float, error) {
-	switch {
-	case p.Post > 0:
-		found, err := t.threads.Latest(ctx, who.Caller, p.Post-1, talkThreads) // as many as CHAT can show
-		if err != nil {
-			return float{}, err
-		}
-		for _, thread := range found {
-			for _, post := range thread.Posts {
-				if post.ID == p.Post {
-					return postsFloat(fmt.Sprintf("post %d", p.Post), []threads.Post{post})
-				}
-			}
-		}
-		return float{}, fmt.Errorf("post %d isn't in this tab", p.Post)
-	case p.Request > 0:
-		thread, err := t.threads.ReadRequest(ctx, who.Caller, p.Request)
-		if err != nil {
-			return float{}, err
-		}
-		return postsFloat(fmt.Sprintf("request %d", p.Request), thread.Posts)
-	case hubRun.MatchString(p.Run):
-		return answerFloat(p.Run, t.answerFile(p.Run))
-	}
-	return float{}, errBadTalk
 }
 
 func (t *talk) read(ctx context.Context, who talker, p wire.TalkRead) (any, error) {

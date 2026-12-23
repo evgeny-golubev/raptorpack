@@ -1060,3 +1060,14 @@ func (h *hubs) float(_ context.Context, _ talker, p wire.HubFloat) (any, error) 
 	}
 	return h.shown(run.ID)
 }
+
+// paneIn gives the pane's tab and the kind of its layer, which is empty when the
+// session doesn't have the pane.
+func paneIn(v rex.View, block string) (tab rex.Window, layer string) {
+	at := paneAt([]rex.View{v}, block)
+	return at.tab, at.layer.Kind
+}
+
+func inFront(v rex.View, tab rex.Window) bool {
+	return v.ActiveWindowID == "" || v.ActiveWindowID == tab.WindowID
+}

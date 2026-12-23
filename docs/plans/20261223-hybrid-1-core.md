@@ -161,13 +161,13 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 2
 
-- [ ] Move `paneIn` and `inFront` to `hub.go`, and `rexFailure` to `jump.go`, with their tests.
-- [ ] In `follow.go`, replace `answerFloat(...)` with an `os.Stat` of `t.answerFile(run.ID)`, and move the label constants `helperPane` needs (`settingsLabel`, `viewLabel`, `diffLabel`) there, so old v2 floats are still not counted as agents.
-- [ ] In `talk.go`, delete the `MethodViewOpen` handler, `view`, `viewed`, `postsFloat`, `postsPage`, `postHead` and the `floats` field. Hub answers are read with `raptorpack hub read` until stage 4.
-- [ ] In `daemon.go`, drop `newFloats`, `floats.handle`, `conversation.floats` and `waitFor(&floats.running, ...)`.
-- [ ] Delete the view cases in `talk_test.go`.
-- [ ] Test: `golangci-lint run ./internal/daemon/...` reports no `unused`.
-- [ ] run tests - must pass (`go build ./... && go test -race ./internal/daemon/...`)
+- [x] Move `paneIn` and `inFront` to `hub.go`, and `rexFailure` to `jump.go`, with their tests.
+- [x] In `follow.go`, replace `answerFloat(...)` with an `os.Stat` of `t.answerFile(run.ID)`, and move the label constants `helperPane` needs (`settingsLabel`, `viewLabel`, `diffLabel`) there, so old v2 floats are still not counted as agents.
+- [x] In `talk.go`, delete the `MethodViewOpen` handler, `view`, `viewed`, `postsFloat`, `postsPage`, `postHead` and the `floats` field. Hub answers are read with `raptorpack hub read` until stage 4.
+- [x] In `daemon.go`, drop `newFloats`, `floats.handle`, `conversation.floats` and `waitFor(&floats.running, ...)`.
+- [x] Delete the view cases in `talk_test.go`.
+- [x] Test: `golangci-lint run ./internal/daemon/...` reports no `unused`.
+- [x] run tests - must pass (`go build ./... && go test -race ./internal/daemon/...`)
 
 ### Task 4: Remove the Go Dashboard
 

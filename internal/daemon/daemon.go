@@ -98,9 +98,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	hubs.handle(s)
 	hubs.handleJump(s)
 	newDashOpener(hubs, current).handle(s)
-	floats := newFloats(ctx, m, binary, ui)
-	floats.handle(s, p.Home)
-	conversation.floats, conversation.answerFile, conversation.files = floats, p.HubAnswer, from.adapters
+	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters
 	texts.handle(s, m.status, conversation.delivered)
@@ -122,7 +120,6 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)
-			waitFor(&floats.running, endTimeout)
 		}()
 		log.Info("started", "version", version, "pid", os.Getpid())
 		err = s.serve(ctx, listener)

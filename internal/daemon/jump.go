@@ -11,7 +11,21 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-var errNoAgentPane = errors.New("the agent isn't in Rex: it may have closed")
+var (
+	errNoRex       = errors.New("the daemon isn't connected to Rex")
+	errNoAgentPane = errors.New("the agent isn't in Rex: it may have closed")
+)
+
+// rexFailure is the answer to a call that needs Rex, or nil when it worked.
+func rexFailure(err error) *wire.Error {
+	switch {
+	case errors.Is(err, errNoRex):
+		return &wire.Error{Code: wire.CodeNoAgent, Message: err.Error()}
+	case err != nil:
+		return &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
+	}
+	return nil
+}
 
 // handleJump is for the Dashboard, which goes to an agent with Enter.
 func (h *hubs) handleJump(to *server) {
