@@ -428,8 +428,8 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 **Depends on:** Task 18
 
 - [x] `config.lua`: if `rex.plugin` is missing, log "needs Rex Server 1.1 or newer" and return. Otherwise `rex.plugin{ name = "raptorpack", module = "extensions.raptorpack" }`.
-- [x] `init.lua`: `require("extensions.raptorpack.sidecar")`, then `cli.start({cli.bin(...), "daemon", "--ensure"})` once, then `rex.log("raptorpack: loaded")`. A start error is logged, not raised.
-- [x] `test_init.lua` (fake rex): loading `init.lua` registers `dev.raptorpack.sidecar` and calls `rex.exec.start` exactly once with `{bin, "daemon", "--ensure"}` and `detach = true`; a failing start still logs `raptorpack: loaded`.
+- [x] `init.lua`: `require("extensions.raptorpack.sidecar")`, then `cli.run({"daemon", "--ensure"})` once in `rex.after(0)`, then `rex.log("raptorpack: loaded")`. A start error is logged, not raised. Not a detached start: a block plugin can't run a detached command, and the daemon outlives `--ensure` in its own session.
+- [x] `test_init.lua` (fake rex): loading `init.lua` registers `dev.raptorpack.sidecar` and calls `rex.exec.start` exactly once with `{bin, "daemon", "--ensure"}` and no `detach`; a failing start still logs `raptorpack: loaded`.
 - [x] Add `.stylua.toml` (tabs, column 120, as v3) and `lua/.luacheckrc` (globals `rex`, std `lua54`; check Rex's version), so `stylua --check lua` and `luacheck lua` are clean.
 - [x] Makefile: `check-lua-lint` (stylua and luacheck, each skipped with a message if missing), added to `check`.
 - [x] `test-server.sh`: add `smoke_plugin_loaded` (the server log has `raptorpack: loaded`) and `smoke_load_ensures`: with a stub `$N/bin/raptorpack` that logs its argv to `$N/cli.log`, a fresh server start logs `daemon --ensure` exactly once before any sidecar exists.
