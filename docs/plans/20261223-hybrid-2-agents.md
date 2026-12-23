@@ -369,11 +369,11 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 15
 
-- [ ] Check that `testdata/snap/boxes/` has a w40 and w24 golden for each box test (the runner already finds every `test_*.lua`).
-- [ ] Fed smoke with the stub `raptorpack`: write `claude_session.json` into the sidecar's snapshot file; the capture equals `claude_session.w40.txt`; a click on the GATE heading folds it; the down key logs `select --sidecar <side> --agent <b>`; Enter on a MEMBERS row logs `select …` and `focus --agent <b>`.
-- [ ] Settings smoke: open the page with `,`, press space on "Auto-show sidecar", and `cli.log` gets `settings set sidecar.auto_show false`; with `cli.fail` the toast shows.
-- [ ] Timing: write seq N+1 of `big.json` at `t0` and wait for `drawn_seq == N+1`; fail at 400 ms or more, worst of 5.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Check that `testdata/snap/boxes/` has a w40 and w24 golden for each box test (the runner already finds every `test_*.lua`).
+- [x] Fed smoke with the stub `raptorpack`: write `claude_session.json` into the sidecar's snapshot file; the capture equals `claude_session.w40.txt`; a click on the GATE heading folds it; the down key logs `select --sidecar <side> --agent <b>`; Enter on a MEMBERS row logs `select …` and `focus --agent <b>`.
+- [x] Settings smoke: open the page with `,`, press space on "Auto-show sidecar", and `cli.log` gets `settings set sidecar.auto_show false`; with `cli.fail` the toast shows.
+- [x] Timing: write seq N+1 of `big.json` at `t0` and wait for `drawn_seq == N+1`; fail at 400 ms or more, worst of 5.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 17: End-to-end with stub agents that write transcripts
 

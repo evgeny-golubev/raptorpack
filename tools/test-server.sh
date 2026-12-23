@@ -120,11 +120,12 @@ knows_window() {
 	window=$(sidecar_state "$SIDE" window) && [ -n "$window" ]
 }
 
-# Opens the sidecar at 40 columns and waits until it knows its window.
+# Opens the sidecar at 40 columns, tall enough for claude_session's screen,
+# and waits until it knows its window.
 smoke_fed_opens() {
 	shell=$(focused_block "$S") || return 1
 	SIDE=$(open_sidecar "$S" "$shell") || return 1
-	rx block call -b "$SIDE" resize '{"columns":40,"rows":20}' >/dev/null || return 1
+	rx block call -b "$SIDE" resize '{"columns":40,"rows":60}' >/dev/null || return 1
 	within 100 knows_window || {
 		echo "the sidecar found no window: $(rx block call -b "$SIDE" state '{}')" >&2
 		return 1
@@ -140,23 +141,98 @@ screen_matches() {
 	[ "$(rx capture -b "$SIDE" | sed 's/[[:space:]]*$//' | head -n "$lines")" = "$want" ]
 }
 
-smoke_fed_draws_golden() {
-	feed_next 1 true || return 1
-	within 100 screen_matches "$ROOT/testdata/snap/one_agent.w40.txt" || {
+# Feeds fixture $1 and waits until the screen shows its 40-column golden.
+draws_golden() {
+	feed_next 1 true "$1" || return 1
+	within 100 screen_matches "$ROOT/testdata/snap/$1.w40.txt" || {
 		echo "the sidecar shows:" >&2
 		rx capture -b "$SIDE" >&2
 		echo "want:" >&2
-		cat "$ROOT/testdata/snap/one_agent.w40.txt" >&2
+		cat "$ROOT/testdata/snap/$1.w40.txt" >&2
 		return 1
 	}
 }
 
-# A new seq is drawn within 400 ms, the worst of 5 runs.
+smoke_fed_draws_golden() {
+	draws_golden one_agent
+}
+
+# Every box has goldens, and each one at both widths.
+smoke_box_goldens() {
+	dir=$ROOT/testdata/snap/boxes
+	for box in main gate plan agents open receipt log settings; do
+		ls "$dir/${box}_"*.w40.txt >/dev/null 2>&1 || {
+			echo "no $dir/${box}_*.w40.txt" >&2
+			return 1
+		}
+	done
+	for f in "$dir"/*.w40.txt "$dir"/*.w24.txt; do
+		base=${f%.w??.txt}
+		[ -f "$base.w40.txt" ] && [ -f "$base.w24.txt" ] || {
+			echo "$base has no golden at one of 40 and 24 columns" >&2
+			return 1
+		}
+	done
+}
+
+smoke_fed_draws_boxes() {
+	draws_golden claude_session
+}
+
+no_gate_body() {
+	! shows "$SIDE" "⣿⣿"
+}
+
+# A click on the GATE heading folds it; a second one opens it again.
+smoke_fed_folds_gate() {
+	row=$(rx capture -b "$SIDE" | grep -n "GATE · permissions" | head -1 | cut -d: -f1)
+	[ -n "$row" ] || {
+		echo "no GATE heading on screen" >&2
+		return 1
+	}
+	click "$S" "$SIDE" 5 "$row" || return 1
+	within 100 no_gate_body || {
+		echo "GATE did not fold" >&2
+		return 1
+	}
+	click "$S" "$SIDE" 5 "$row" || return 1
+	wait_capture "$SIDE" "⣿⣿"
+}
+
+# Down picks the next member without moving the focus; Enter then focuses it.
+smoke_fed_browses() {
+	: >"$N/cli.log"
+	press "$S" "$SIDE" arrow_down || return 1
+	wait_cli_log "select --sidecar $SIDE --agent block:2" || return 1
+	: >"$N/cli.log"
+	press "$S" "$SIDE" enter || return 1
+	wait_cli_log "select --sidecar $SIDE --agent block:2" || return 1
+	wait_cli_log "focus --agent block:2"
+}
+
+# On the page, space flips the first item; a failing set shows the toast.
+smoke_fed_settings() {
+	press "$S" "$SIDE" "," "," || return 1
+	wait_capture "$SIDE" "SETTINGS" || return 1
+	: >"$N/cli.log"
+	press "$S" "$SIDE" space " " || return 1
+	wait_cli_log "settings set sidecar.auto_show false" || return 1
+	touch "$N/cli.fail"
+	press "$S" "$SIDE" space " " || return 1
+	wait_capture "$SIDE" "exit 1"
+	ok=$?
+	rm -f "$N/cli.fail"
+	press "$S" "$SIDE" escape || return 1
+	wait_capture "$SIDE" "MEMBERS" || return 1
+	return "$ok"
+}
+
+# A new seq of big.json is drawn within 400 ms, the worst of 5 runs.
 timing_fed_redraw() {
 	worst=0
 	for _ in 1 2 3 4 5; do
 		t0=$(now_ms)
-		feed_next 1 true || return 1
+		feed_next 1 true big || return 1
 		until [ "$(sidecar_state "$SIDE" drawn_seq)" = "$SEQ" ]; do
 			if [ $(($(now_ms) - t0)) -ge 2000 ]; then
 				echo "seq $SEQ not drawn: $(rx block call -b "$SIDE" state '{}')" >&2
@@ -235,6 +311,11 @@ check runner_fails_on_lua_error
 run_lua "$ROOT"/lua/raptorpack/test_*.lua "$ROOT/assets/rex/test.lua"
 check smoke_fed_opens
 check smoke_fed_draws_golden
+check smoke_box_goldens
+check smoke_fed_draws_boxes
+check smoke_fed_folds_gate
+check smoke_fed_browses
+check smoke_fed_settings
 check timing_fed_redraw
 check smoke_fed_click_focuses
 check smoke_fed_failure_toasts
