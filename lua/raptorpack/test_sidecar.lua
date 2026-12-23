@@ -1102,6 +1102,19 @@ function tests.held_down_walks_into_the_request_then_on()
 	equal(b.cache.held, nil, "claude-1's rows hold nothing while it is picked")
 end
 
+function tests.held_folded_open_holds_nothing()
+	local b = held_ready()
+	press(b, "down")
+	equal(b.cache.held, 5, "down selects the held request")
+	b.cache.focus = "open"
+	press(b, "z")
+	equal(b.state.folded.open, true, "OPEN folded")
+	equal(b.cache.held, nil, "folding OPEN clears the selection")
+	press(b, "down")
+	equal(b.cache.held, nil, "down skips the hidden request")
+	equal(b.cache.picked, "block:1", "and goes on to the next member")
+end
+
 function tests.held_one_member_walks_only_the_request()
 	local b = held_ready(function(data)
 		data.members = { data.members[2] }

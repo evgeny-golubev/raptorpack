@@ -114,19 +114,15 @@ local function shown(self)
 	return at
 end
 
---- The numbers of the held requests OPEN shows, none while another member
---- is picked.
+--- The numbers of the held requests OPEN shows, none while OPEN is folded or
+--- another member is picked.
 local function held_ids(self)
 	local m, out = shown(self), {}
-	if not m or (self.cache.picked and self.cache.picked ~= m.block) then
+	if not m or (self.state.folded or {}).open or (self.cache.picked and self.cache.picked ~= m.block) then
 		return out
 	end
-	local talk = view.data(self.cache.env).talk
-	local held = type(talk) == "table" and talk.held
-	for _, h in ipairs(type(held) == "table" and held or {}) do
-		if type(h) == "table" and h.name ~= nil and h.name == m.name and tonumber(h.request) then
-			out[#out + 1] = h.request
-		end
+	for _, h in ipairs(view.held_of(view.data(self.cache.env), m.name)) do
+		out[#out + 1] = h.request
 	end
 	return out
 end
@@ -324,6 +320,9 @@ local function fold(self, id)
 	local folded = self.state.folded or {}
 	folded[id] = not folded[id] or nil
 	self.state.folded = folded
+	if self.cache.held and not index_of(held_ids(self), self.cache.held) then
+		self.cache.held = nil
+	end
 	self:redraw()
 end
 

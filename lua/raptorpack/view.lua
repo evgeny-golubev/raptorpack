@@ -148,11 +148,11 @@ local function talk_of(data)
 	return type(data.talk) == "table" and data.talk or {}
 end
 
---- The held requests of the member named `name`.
-local function held_of(data, name)
+--- The held requests of the member named `name`, as OPEN shows them.
+function M.held_of(data, name)
 	local out, held = {}, talk_of(data).held
 	for _, h in ipairs(type(held) == "table" and held or {}) do
-		if type(h) == "table" and h.name ~= nil and h.name == name then
+		if type(h) == "table" and h.name ~= nil and h.name == name and tonumber(h.request) then
 			out[#out + 1] = h
 		end
 	end
@@ -167,7 +167,7 @@ local function boxes(out, data, m, cols, folded, focus, held)
 	local accent = { fg = th.accent }
 	local now = M.clock()
 	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus)
-	local open = agents_open.open(data, cols, folded, focus, held_of(data, m.name), held)
+	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), held)
 	local chat = box_chat.chat(talk_of(data), cols, folded, focus)
 	local list = { agents, open, chat }
 	if filled(data.turn) or filled(data.gate) then

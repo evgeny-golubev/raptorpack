@@ -279,6 +279,19 @@ function tests.chat_for_a_member_without_held()
 	has(rows, "CHAT")
 end
 
+function tests.held_without_a_request_number()
+	local env = load("chat_talk")
+	local held = env.data.talk.held
+	held[#held + 1] = { name = held[1].name, from = "x", why = "no number" }
+	held[#held + 1] = { name = held[1].name, request = "x", why = "not a number" }
+	local rows = view.rows(env, 40, {})
+	equal(#held_rows(rows) > 0, true, "the good one stays")
+	for _, row in ipairs(held_rows(rows)) do
+		equal(row.held, 5, "row.held")
+	end
+	equal(screen(rows):find("number", 1, true), nil, "the bad ones left out")
+end
+
 function tests.held_selection_is_reversed()
 	local function reversed(rows)
 		for _, row in ipairs(held_rows(rows)) do
