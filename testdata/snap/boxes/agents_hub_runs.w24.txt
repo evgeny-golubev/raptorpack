@@ -1,0 +1,8 @@
+
+▾ AGENTS · 3 running
+● 5: ↗⇄⧉ cod        1:00
+● 4: ↗ codex        2:00
+   stub line 2
+? 3: ↗⇄ pi-1        6:40
+✓ 2: ↗ claud        1:00
+✗ 1: ↗ agy S        0:30

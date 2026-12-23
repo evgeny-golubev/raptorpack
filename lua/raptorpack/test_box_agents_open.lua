@@ -133,6 +133,12 @@ function tests.goldens()
 			end
 		end
 	end
+	local hub = load("hub_runs")
+	for _, cols in ipairs({ 40, 24 }) do
+		local rows = draw.agents(hub, cols)
+		fits(rows, cols, "agents of hub_runs at " .. cols)
+		golden("agents_hub_runs", rows, cols)
+	end
 	equal(#draw.agents(load("open_items"), 40), 0, "open_items has no subagents")
 	equal(#draw.open(load("big"), 40), 0, "big has nothing open")
 end
@@ -229,7 +235,7 @@ function tests.focus_reverses_the_title()
 end
 
 function tests.fits_any_width()
-	for _, name in ipairs({ "claude_session", "open_items", "big", "chat_talk" }) do
+	for _, name in ipairs({ "claude_session", "open_items", "big", "chat_talk", "hub_runs" }) do
 		local data = load(name)
 		for cols = 1, 60 do
 			fits(draw.agents(data, cols), cols, "agents of " .. name)
@@ -312,6 +318,143 @@ function tests.held_long_name_is_cut()
 		has(rows, "n…")
 		equal(screen(rows):find(string.rep("n", cols - 3), 1, true), nil, "cut at " .. cols)
 	end
+end
+
+--- The rows of run `id`, by row.run.
+local function rows_of(rows, id)
+	local out = {}
+	for _, row in ipairs(rows) do
+		if row.run == id then
+			out[#out + 1] = row
+		end
+	end
+	return out
+end
+
+local function run(fields)
+	local r = { id = "r1", external = true, agent = "codex", kind = "oneshot", start = now - 60 }
+	for k, v in pairs(fields) do
+		r[k] = v
+	end
+	return r
+end
+
+function tests.hub_runs_rows()
+	local rows = draw.agents(load("hub_runs"), 120)
+	has(rows, "AGENTS · 3 running")
+	has(rows, "0 own · ↗ 5 external")
+	has(rows, "● 5: ↗⇄⧉ codex-2 Fix the flaky token test")
+	has(rows, "● 4: ↗ codex Run the whole test suite")
+	has(rows, "? 3: ↗⇄ pi-1 Draft the release notes")
+	has(rows, "✓ 2: ↗ claude Review the login change")
+	has(rows, "✗ 1: ↗ agy Summarize the open issues")
+	equal(screen(rows):find("claude-2", 1, true), nil, "the partner is a member, not a run row")
+	equal(style(rows, "↗⇄⧉ codex-2").fg, theme.of("codex").accent, "the name in the agent's accent")
+	equal(style(rows, "↗ agy").fg, theme.of("agy").accent, "agy's accent")
+	equal(style(rows, "?").fg, "red", "blocked")
+	equal(style(rows, "✗").fg, "red", "failed")
+	equal(style(rows, "●").bold, true, "live, bold on an even second")
+end
+
+function tests.hub_runs_marks()
+	local function mark(fields)
+		local rows = box.agents({ runs = { run(fields) } }, 60, now + 1)
+		return text(rows[3]):match("^│ (%S+)")
+	end
+	equal(mark({ state = "running" }), "●", "running")
+	equal(mark({ state = "running", blocked = true }), "?", "blocked")
+	equal(mark({ state = "done", ["end"] = now }), "✓", "done")
+	equal(mark({ state = "failed", ["end"] = now }), "✗", "failed")
+	equal(mark({ state = "timeout", ["end"] = now }), "✗", "timeout")
+	equal(mark({ state = "stopped", ["end"] = now }), "■", "stopped")
+	local rows = box.agents({ runs = { run({ state = "running" }) } }, 60, now + 1)
+	equal(style(rows, "●").bold, nil, "not bold on an odd second")
+end
+
+function tests.progress_row()
+	local data = load("hub_runs")
+	local rows = draw.agents(data, 80)
+	local codex = rows_of(rows, "codex-running01")
+	equal(#codex, 2, "the running oneshot and its output")
+	equal(screen({ codex[2] }), "│    stub line 2" .. string.rep(" ", 62) .. " │\n", "progress row")
+	equal(codex[2][2][2].dim, true, "dim")
+	equal(#rows_of(rows, "codex-docked001"), 1, "no progress row for an interactive run")
+	equal(#rows_of(rows, "pi-blocked0001"), 1, "none for the blocked one")
+	equal(#rows_of(rows, "claude-done0001"), 1, "none for an ended run")
+end
+
+function tests.selected_run_detail()
+	local data = load("hub_runs")
+	local rows = box.agents(data, 80, now, nil, nil, nil, "codex-running01")
+	local codex = rows_of(rows, "codex-running01")
+	equal(#codex, 3, "the row, state · place, output")
+	has(codex, "running · float closed")
+	equal(select(2, screen(rows):gsub("stub line 2", "")), 1, "the output once")
+	equal(style(rows, "↗ codex").reverse, true, "its label reversed")
+	equal(style(rows, " Run the whole test suite").reverse, true, "its task reversed")
+	equal(style(rows, "↗⇄⧉ codex-2").reverse, nil, "another run")
+	local places = {
+		["codex-docked001"] = "running · docked",
+		["pi-blocked0001"] = "running · float minimized",
+		["claude-done0001"] = "done · float closed",
+	}
+	for id, want in pairs(places) do
+		local own = rows_of(box.agents(data, 80, now, nil, nil, nil, id), id)
+		has(own, want)
+	end
+	local done = rows_of(box.agents(data, 80, now, nil, nil, nil, "claude-done0001"), "claude-done0001")
+	equal(#done, 3, "an ended run's answer when selected")
+	has(done, "The change looks right.")
+	local open = { runs = { run({ kind = "interactive", state = "running", open = true }) } }
+	has(box.agents(open, 80, now, nil, nil, nil, "r1"), "running · float open")
+end
+
+function tests.runs_without_subagents()
+	local rows = box.agents({ runs = { run({ state = "running" }) } }, 60, now)
+	has(rows, "AGENTS · 1 running")
+	has(rows, "0 own · ↗ 1 external")
+	local agents = { { description = "own one", start = now - 30, last = now, finished = true } }
+	rows = box.agents({ agents = agents, runs = { run({ state = "running" }) } }, 60, now)
+	has(rows, "1 own · ↗ 1 external")
+	has(rows, "✓ 2: own one")
+	has(rows, "● 1: ↗ codex")
+end
+
+function tests.runs_without_external_never_show()
+	local data = load("hub_runs")
+	for _, r in ipairs(data.runs) do
+		r.external = false
+	end
+	equal(#draw.agents(data, 40), 0, "no external runs, no subagents")
+	equal(#box.run_ids(data, now), 0, "no ids")
+	local partner = { id = "p", agent = "claude", kind = "partner", state = "running", start = now - 5 }
+	equal(#box.agents({ runs = { partner } }, 40, now), 0, "a partner")
+end
+
+function tests.long_run_name_fits()
+	local long = run({ state = "running", name = string.rep("n", 80), task = string.rep("t ", 50), output = "x" })
+	for cols = 1, 60 do
+		fits(box.agents({ runs = { long } }, cols, now, nil, nil, nil, "r1"), cols, "long name at " .. cols)
+	end
+	fits(draw.agents(load("hub_runs"), 24), 24, "hub_runs")
+end
+
+function tests.run_ids_in_drawn_order()
+	local data = load("hub_runs")
+	local ids = box.run_ids(data, now)
+	local drawn, seen = {}, {}
+	for _, row in ipairs(draw.agents(data, 40)) do
+		if row.run and not seen[row.run] then
+			seen[row.run] = true
+			drawn[#drawn + 1] = row.run
+		end
+	end
+	equal(table.concat(ids, " "), table.concat(drawn, " "), "drawn order")
+	equal(ids[1], "codex-docked001", "the newest first")
+	equal(#ids, 5, "every external run")
+	equal(#box.run_ids(data, now, { agents = true }), 0, "folded")
+	equal(#box.run_ids(data, now, { open = true }), 5, "another box folded")
+	equal(#box.run_ids(nil, now), 0, "no data")
 end
 
 local names = {}
