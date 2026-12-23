@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -37,6 +38,7 @@ type sidecars struct {
 	opener   *opener
 	log      *slog.Logger
 	home     string
+	state    string // the daemon's folder, for the diffs' patch files
 	every    time.Duration
 	woken    chan struct{}
 	feed     sidecarFeed
@@ -49,6 +51,7 @@ type sidecars struct {
 	auto     map[string]bool   // our panes that opened without a toggle
 	failures map[string]string // the logged ones, by the message
 	fed      map[string]string // the tab of each sidecar that the feed has
+	diffs    map[string]string // the diff split of each sidecar that has one
 	done     bool              // closeAll ran, so none opens again
 }
 
@@ -58,6 +61,7 @@ type sidecarFeed interface {
 	stop(block string)
 	refresh() // the settings changed
 	pin(sidecar, agent string) bool
+	changes(sidecar string) (changes.Data, bool) // those it shows, and false without a feed
 }
 
 type noFeed struct{}
@@ -66,6 +70,8 @@ func (noFeed) start(string, string)    {}
 func (noFeed) stop(string)             {}
 func (noFeed) refresh()                {}
 func (noFeed) pin(string, string) bool { return false }
+
+func (noFeed) changes(string) (changes.Data, bool) { return changes.Data{}, false }
 
 // sidecarTab is a tab as Rex has it now.
 type sidecarTab struct {
@@ -98,11 +104,11 @@ func (l sidecarLayout) has(block string) bool {
 
 // newSidecars gets the channel that is also woken when the model's status
 // changes, as the model wakes its watchers before that.
-func newSidecars(m *model, from *sources, current *settings, ui *uiState, binary, home string, woken chan struct{}) *sidecars {
+func newSidecars(m *model, from *sources, current *settings, ui *uiState, binary, home, state string, woken chan struct{}) *sidecars {
 	return &sidecars{
 		model: m, from: from, settings: current, ui: ui, opener: newOpener(nil, binary, m.log, ui), log: m.log, home: home,
-		every: sidecarEvery, woken: woken, feed: noFeed{}, lost: map[string]lostSidecar{}, auto: map[string]bool{},
-		failures: map[string]string{}, fed: map[string]string{},
+		state: state, every: sidecarEvery, woken: woken, feed: noFeed{}, lost: map[string]lostSidecar{}, auto: map[string]bool{},
+		failures: map[string]string{}, fed: map[string]string{}, diffs: map[string]string{},
 	}
 }
 
@@ -150,6 +156,13 @@ func (s *sidecars) handle(ctx context.Context, to *server) {
 			return nil, &wire.Error{Code: wire.CodeNoAgent, Message: "no sidecar " + p.Sidecar}
 		}
 		return nil, nil
+	})
+	to.handle(wire.MethodSidecarDiff, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.SidecarDiff
+		if json.Unmarshal(params, &p) != nil || p.Sidecar == "" || p.Scope == "" || p.Path == "" {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a sidecar, a scope and a path are needed"}
+		}
+		return nil, s.diff(ctx, p)
 	})
 }
 
@@ -203,6 +216,7 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 	if s.instance != now.Rex.InstanceID || s.tries == nil {
 		s.instance, s.tries, s.widths = now.Rex.InstanceID, map[string]int{}, map[string]int{}
 		clear(s.lost)
+		clear(s.diffs)
 		s.stopFeeds()
 	}
 	return now.Agents, flavoredSidecars(s.ui.panes(s.instance)), true
@@ -219,11 +233,11 @@ func flavoredSidecars(panes map[string]uiPane) map[string]uiPane {
 }
 
 // closeOld closes the terminal panes that RaptorPack 2.0 opened (sidecars, strips,
-// the Dashboard, floats), as their commands are gone. Hub runs' panes are the
-// only flavorless ones still opened.
+// the Dashboard, floats), as their commands are gone. Hub runs' panes and diff
+// splits are the only flavorless ones still opened.
 func (s *sidecars) closeOld(ctx context.Context) {
 	for block, p := range s.ui.panes(s.instance) {
-		if p.Flavor == "" && !agent.IsHub(p.Label) {
+		if p.Flavor == "" && !agent.IsHub(p.Label) && !strings.HasPrefix(p.Label, diffLabel) {
 			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
 		}
 	}
@@ -520,7 +534,7 @@ func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width in
 }
 
 // close is only for a pane that ui.json lists. It also ends one that Rex keeps
-// for an undo.
+// for an undo, and a sidecar's diff split.
 func (s *sidecars) close(ctx context.Context, session, block string) error {
 	err := s.opener.call(ctx, "block.close", map[string]any{"session_id": session, "block_id": block}, nil)
 	if err != nil && !refused(err, rex.CodeNotFound, rex.CodeSessionNotFound) {
@@ -528,6 +542,10 @@ func (s *sidecars) close(ctx context.Context, session, block string) error {
 	}
 	s.note("ui.json not saved", s.ui.removePane(s.instance, block))
 	s.stopFeed(block)
+	if split, found := s.diffs[block]; found {
+		delete(s.diffs, block)
+		s.note("pane "+split+" not closed", s.close(ctx, session, split))
+	}
 	return nil
 }
 

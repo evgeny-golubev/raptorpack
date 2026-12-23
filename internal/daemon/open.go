@@ -24,7 +24,7 @@ type opener struct {
 }
 
 // openPane is a pane that runs `raptorpack <args>`, or a block of flavor: a split
-// to the right of or below anchor, a tab of its own, or else a float in the tab.
+// beside anchor, a tab of its own, or else a float in the tab.
 type openPane struct {
 	instance string // Rex's
 	session  string
@@ -37,8 +37,9 @@ type openPane struct {
 
 	anchor    string                     // a pane or a split
 	direction string                     // of the split: rex.SplitHorizontal, the default, or rex.SplitVertical
-	beside    string                     // the pane on the left, or above, whose share is set again
-	share     func(block string) float64 // of what is on the left or above, as it is now, for the new pane, or "" before it opens
+	side      string                     // of anchor: "after", the default, to the right or below, or "before"
+	beside    string                     // the pane on the other side of the new one, whose share is set again
+	share     func(block string) float64 // of what is on the left or above, as it is now, for the new pane, or "" before it opens; nil leaves it to Rex
 
 	newTab bool // a tab of its own in the session, with the pane's label
 
@@ -75,8 +76,11 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 		params["window_label"] = p.label
 	case p.anchor != "":
 		method = "session.new_split"
-		params["anchor_id"], params["direction"], params["side"] = p.anchor, p.split(), "after"
-		params["ratio"], params["focus"] = p.share(""), p.focus
+		params["anchor_id"], params["direction"], params["side"] = p.anchor, p.split(), cmp.Or(p.side, "after")
+		params["focus"] = p.focus
+		if p.share != nil {
+			params["ratio"] = p.share("")
+		}
 	default:
 		params["window_id"], params["bounds"], params["focus"] = p.tab, p.bounds, p.focus
 	}
@@ -114,7 +118,7 @@ func (o *opener) own(ctx context.Context, p openPane, block string) {
 	if err := o.call(ctx, "session.disown_block", disown, nil); err != nil {
 		o.log.Warn("pane not handed to Rex.app", "pane", block, "err", err)
 	}
-	if p.anchor != "" {
+	if p.anchor != "" && p.share != nil {
 		go o.settleShare(ctx, p, block)
 	}
 }
@@ -129,7 +133,11 @@ func (o *opener) settleShare(ctx context.Context, p openPane, block string) {
 		case <-time.After(o.settle << try):
 		}
 		share := p.share(block)
-		err := o.resize(ctx, p.session, p.split(), p.beside, block, share)
+		before, after := p.beside, block
+		if p.side == "before" {
+			before, after = block, p.beside
+		}
+		err := o.resize(ctx, p.session, p.split(), before, after, share)
 		if ctx.Err() != nil || err == nil && p.share(block) == share {
 			return
 		}

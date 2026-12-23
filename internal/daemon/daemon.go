@@ -120,7 +120,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	texts := newInbox()
 	texts.files = from.adapters
 	texts.handle(s, m.status, conversation.delivered)
-	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
+	removePatches(p.State, log)
+	sidecars := newSidecars(m, from, current, ui, binary, p.Home, p.State, woken)
 	sidecars.feed = newSnapfeed(ctx, m, conversation, from, writer, current.cached)
 	sidecars.handle(ctx, s)
 	s.handle(methodUninstall, func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {

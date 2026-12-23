@@ -283,20 +283,20 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 3, Task 4
 
-- [ ] Add `wire.MethodSidecarDiff = "sidecar_diff"` with `wire.SidecarDiff{Sidecar, Scope, Path string}` (JSON `sidecar`, `scope`, `path`), empty reply.
-- [ ] `open.go`: add `openPane.side` (`"after"` when empty, or `"before"`). A nil `share` means no ratio in `new_split` and no `settleShare`.
-- [ ] `diff.go`:
+- [x] Add `wire.MethodSidecarDiff = "sidecar_diff"` with `wire.SidecarDiff{Sidecar, Scope, Path string}` (JSON `sidecar`, `scope`, `path`), empty reply.
+- [x] `open.go`: add `openPane.side` (`"after"` when empty, or `"before"`). A nil `share` means no ratio in `new_split` and no `settleShare`.
+- [x] `diff.go`:
   - `snapfeed.changes(sidecar) (changes.Data, bool)` reads the follower's `shownChanges` under `f.mu`.
   - The handler answers `bad_params` for empty fields, `no_agent` "no sidecar <block>" for an unknown sidecar, and `failed` with `changes.Diff`'s error.
   - Otherwise it writes the text to `<state>/diff/<random>.patch` (`0700` folder, `0600` file, `os.CreateTemp`).
   - It closes the sidecar's last diff split, kept in a map under the sidecars' lock.
   - It opens the new split with `opener.open`: `anchor` the sidecar, `rex.SplitHorizontal`, `side: "before"`, a fixed share of 0.5 (`share` returns 0.5, `beside` the new block), label `Diff: <base name>`, args `diff --view <file>`.
-- [ ] `sidecar.go`:
+- [x] `sidecar.go`:
   - Register the handler in `sidecars.handle`.
   - `closeOld` skips panes whose label starts with `diffLabel`.
   - Closing a sidecar closes its diff split and drops it from the map.
-- [ ] `daemon.go`: give `newSidecars` the state folder, and remove `<state>/diff/*.patch` at start.
-- [ ] Tests against v2's fake Rex:
+- [x] `daemon.go`: give `newSidecars` the state folder, and remove `<state>/diff/*.patch` at start.
+- [x] Tests against v2's fake Rex:
   - The handler opens a split with the anchor, `horizontal`, `side: "before"`, the label, and a command that ends in `diff --view <file>`. The file holds the hunk, with mode `0600`.
   - A second diff closes the first split.
   - The next `sidecars.update` leaves the diff split open.
@@ -304,7 +304,7 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
   - An unknown sidecar, an empty path and a path not in the scope give their codes.
   - Leftover patch files go at start.
   - `openPane` with no `side` still sends `after`, and with no `share` sends no ratio.
-- [ ] run tests - must pass (`go test -race ./internal/wire/... ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/wire/... ./internal/daemon/...`)
 
 ### Task 6: The `diff` CLI verb
 

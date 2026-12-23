@@ -137,6 +137,38 @@ func TestOpenFlavoredSplit(t *testing.T) {
 	eventually(t, "the share", func() bool { return len(s.Calls("session.resize_pane")) == 1 })
 }
 
+func TestOpenSplitBefore(t *testing.T) {
+	s, o, p, _ := openTrial(t)
+	p.side, p.share = "before", func(string) float64 { return 0.5 }
+	block, err := o.open(testContext(t), p)
+	uiMust(t, err)
+	if got := openPayload(t, s, "session.new_split"); got["side"] != "before" || got["ratio"] != 0.5 {
+		t.Errorf("split %v", got)
+	}
+	if got := openView(t, o, p.session).Layers[0].Layout; got.Split.Before.BlockID != block || got.Split.After.BlockID != p.anchor {
+		t.Errorf("layout %+v", got.Split)
+	}
+	eventually(t, "the share", func() bool { return len(s.Calls("session.resize_pane")) > 0 })
+	if got := openPayload(t, s, "session.resize_pane"); got["before_block_id"] != block || got["after_block_id"] != p.beside {
+		t.Errorf("resize %v", got)
+	}
+}
+
+func TestOpenSplitWithoutShare(t *testing.T) {
+	s, o, p, _ := openTrial(t)
+	p.share = nil
+	_, err := o.open(testContext(t), p)
+	uiMust(t, err)
+	got := openPayload(t, s, "session.new_split")
+	if _, found := got["ratio"]; found || got["side"] != "after" {
+		t.Errorf("split %v", got)
+	}
+	time.Sleep(5 * o.settle)
+	if n := len(s.Calls("session.resize_pane")); n != 0 {
+		t.Errorf("%d resizes without a share", n)
+	}
+}
+
 func TestOpenFloat(t *testing.T) {
 	s, o, p, _ := openTrial(t)
 	p.anchor, p.beside, p.share = "", "", nil

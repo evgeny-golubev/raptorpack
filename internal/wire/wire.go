@@ -66,6 +66,12 @@ const (
 	// leaves the tab or the tab's focus moves. It fails with CodeNoAgent when the
 	// daemon feeds no such sidecar.
 	MethodSidecarSelect = "sidecar_select"
+	// MethodSidecarDiff takes a SidecarDiff and gives an empty reply. It opens the
+	// diff of a file that the sidecar's Changes tab shows in a split on the
+	// sidecar's left, in place of the sidecar's last one. It fails with
+	// CodeNoAgent when the daemon feeds no such sidecar, and with CodeFailed when
+	// the file isn't in the scope.
+	MethodSidecarDiff = "sidecar_diff"
 )
 
 // MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
@@ -260,6 +266,14 @@ type SidecarAutoShow struct {
 type SidecarSelect struct {
 	Sidecar string `json:"sidecar"`
 	Agent   string `json:"agent"`
+}
+
+// SidecarDiff names a sidecar block, a scope of its changes (turn, uncommitted,
+// branch or pr) and a file's path in it.
+type SidecarDiff struct {
+	Sidecar string `json:"sidecar"`
+	Scope   string `json:"scope"`
+	Path    string `json:"path"`
 }
 
 // TalkTab is part of all params of the conversation.

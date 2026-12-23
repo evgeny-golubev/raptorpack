@@ -17,6 +17,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
@@ -50,7 +51,7 @@ func startSidecars(t *testing.T, s *rextest.Server, p paths.Paths) *sidecarTrial
 		return "/src/app\n/src/app/.git\n/src/app/.git\nmain\n", nil
 	}}
 	current := &settings{path: p.Settings(), log: log, level: &slog.LevelVar{}}
-	side := newSidecars(m, from, current, uiLoad(t, p.UI()), "/bin/raptorpack", "/home/me", make(chan struct{}, 1))
+	side := newSidecars(m, from, current, uiLoad(t, p.UI()), "/bin/raptorpack", "/home/me", p.State, make(chan struct{}, 1))
 	side.opener.settle = time.Millisecond
 
 	client, err := rex.Dial(testContext(t), s.Socket)
@@ -901,7 +902,7 @@ func TestToggleBeforeRexIsThere(t *testing.T) {
 	p := isolate(t)
 	m := followModel()
 	current := &settings{path: p.Settings(), log: m.log, level: &slog.LevelVar{}}
-	d := newSidecars(m, &sources{}, current, uiLoad(t, p.UI()), "/bin/raptorpack", "/home/me", make(chan struct{}, 1))
+	d := newSidecars(m, &sources{}, current, uiLoad(t, p.UI()), "/bin/raptorpack", "/home/me", p.State, make(chan struct{}, 1))
 	if _, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: "t"}); failed == nil || failed.Code != wire.CodeNoAgent {
 		t.Errorf("toggle: %v", failed)
 	}
@@ -928,6 +929,7 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	for method, params := range map[string]any{
 		wire.MethodSidecarToggle: wire.SidecarToggle{}, wire.MethodSidecarAutoShow: 3,
 		wire.MethodSidecarSelect: wire.SidecarSelect{Sidecar: side},
+		wire.MethodSidecarDiff:   wire.SidecarDiff{Sidecar: side, Scope: "turn"},
 	} {
 		if failed, ok := errors.AsType[*wire.Error](plain.Call(ctx, method, params, nil)); !ok || failed.Code != wire.CodeBadParams {
 			t.Errorf("%s: %v", method, failed)
@@ -939,6 +941,11 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	if failed, ok := errors.AsType[*wire.Error](plain.Call(ctx, wire.MethodSidecarSelect, wire.SidecarSelect{Sidecar: "nope", Agent: a}, nil)); !ok ||
 		failed.Code != wire.CodeNoAgent || failed.Message != "no sidecar nope" {
 		t.Errorf("select in no sidecar: %v", failed)
+	}
+	diffNowhere := wire.SidecarDiff{Sidecar: "nope", Scope: "turn", Path: "a.go"}
+	if failed, ok := errors.AsType[*wire.Error](plain.Call(ctx, wire.MethodSidecarDiff, diffNowhere, nil)); !ok ||
+		failed.Code != wire.CodeNoAgent || failed.Message != "no sidecar nope" {
+		t.Errorf("diff in no sidecar: %v", failed)
 	}
 	var auto wire.SidecarAutoShow
 	uiMust(t, plain.Call(ctx, wire.MethodSidecarAutoShow, nil, &auto))
@@ -1125,6 +1132,8 @@ func (f *feedRecord) pin(sidecar, agent string) bool {
 	f.note("pin " + sidecar + " " + agent)
 	return true
 }
+
+func (f *feedRecord) changes(string) (changes.Data, bool) { return changes.Data{}, true }
 
 func (f *feedRecord) note(what string) {
 	f.mu.Lock()

@@ -387,6 +387,23 @@ func TestSidecarSelect(t *testing.T) {
 	}
 }
 
+func TestSidecarDiff(t *testing.T) {
+	testenv.Isolate(t)
+	got := make(chan Message, 1)
+	socket := serveCalls(t, func(p peer, m Message) bool {
+		got <- m
+		_ = p.send(Message{ID: m.ID})
+		return true
+	})
+	params := SidecarDiff{Sidecar: "s", Scope: "uncommitted", Path: "app.go"}
+	if err := dial(t, socket).Call(testContext(t), MethodSidecarDiff, params, nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-got; m.Method != "sidecar_diff" || string(m.Params) != `{"sidecar":"s","scope":"uncommitted","path":"app.go"}` {
+		t.Errorf("sent %s %s", m.Method, m.Params)
+	}
+}
+
 func TestConnectionEndsMidCall(t *testing.T) {
 	for _, tt := range []struct {
 		name, answer string
