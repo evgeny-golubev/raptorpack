@@ -279,7 +279,7 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	}
 	chosen := sessiontab.Select(list, want, f.tab.focused, last)
 	f.mu.Lock()
-	if chosen != pinned && f.pinned == pinned && f.pinFocus == pinFocus {
+	if chosen != want && f.pinned == pinned && f.pinFocus == pinFocus {
 		f.pinned = "" // a newer pin waits for the next look
 	}
 	f.mu.Unlock()
