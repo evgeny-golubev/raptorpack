@@ -1,0 +1,5 @@
+
+╭ ✓ last turn 10m00s ──────────────────╮
+│ 50 agents  80 edits  3 errors        │
+│ tests 0  failed commands 0           │
+╰──────────────────────────────────────╯

@@ -1,0 +1,7 @@
+
+╭ LOG ────────────────────────────── 4 ╮
+│ 09:27 › Run the tabs plan            │
+│       ◦ read plans/20261202-tabs.md  │
+│       ✦ started · Task 2: Draw the … │
+│       ✗ rex do test.lua              │
+╰──────────────────────────────────────╯

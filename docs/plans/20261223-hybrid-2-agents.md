@@ -315,10 +315,10 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 8
 
-- [ ] Port v3 `M.receipt(data, cols, now, accent, folded, focus)` from `turn`, `tests_*` and `failed*`: the turn time, or a spinner and the time so far while it runs (`at` without `ms`), stopped, agents, edits, errors, the latest tests and failed commands.
-- [ ] Port v3 `M.log(data, cols, colours, folded, focus)` with its groups, explore summaries, shortened paths, MCP and URL texts, and the entry count on the right; v3's `agents.theme("claude")` becomes `theme.of("claude")`.
-- [ ] Tests: goldens from `claude_session` and `big` at 40 and 24; a running turn at a fixed clock; a `big` log draws in under 50 ms at 40 columns.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Port v3 `M.receipt(data, cols, now, accent, folded, focus)` from `turn`, `tests_*` and `failed*`: the turn time, or a spinner and the time so far while it runs (`at` without `ms`), stopped, agents, edits, errors, the latest tests and failed commands.
+- [x] Port v3 `M.log(data, cols, colours, folded, focus)` with its groups, explore summaries, shortened paths, MCP and URL texts, and the entry count on the right; v3's `agents.theme("claude")` becomes `theme.of("claude")`.
+- [x] Tests: goldens from `claude_session` and `big` at 40 and 24; a running turn at a fixed clock; a `big` log draws in under 50 ms at 40 columns.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 13: Lua view: clock line, MEMBERS and the box order
 
