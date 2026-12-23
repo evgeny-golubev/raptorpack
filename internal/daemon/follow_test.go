@@ -272,9 +272,12 @@ func TestFollowFocusAndPin(t *testing.T) {
 		follower.pin("nope")
 		followWait(sendEvery)
 		f.expect("a pin of a block not in the tab", "a", "› task a")
-		f.tab(true, "b", a, b, c)
-		followWait(sendEvery)
-		f.expect("it ended", "b", "› task b")
+		follower.mu.Lock()
+		pinned := follower.pinned
+		follower.mu.Unlock()
+		if pinned != "" {
+			t.Errorf("the pin of a block not in the tab stays: %q", pinned)
+		}
 
 	})
 }
