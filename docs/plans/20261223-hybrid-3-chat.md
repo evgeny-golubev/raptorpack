@@ -338,18 +338,18 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 9, Task 11
 
-- [ ] `make check` is green (go vet, golangci-lint, `go test -race ./...`, Lua lint with the stylua path above, plugins `test.sh`, node hooks).
-- [ ] `make check-isolated` and `make check-flaky` are green: two clean runs of server and e2e, the fed redraw under 400 ms (`check-server`) and the talk calls under 500 ms (`check-e2e`) in both.
-- [ ] The features work:
+- [x] `make check` is green (go vet, golangci-lint, `go test -race ./...`, Lua lint with the stylua path above, plugins `test.sh`, node hooks).
+- [x] `make check-isolated` and `make check-flaky` are green: two clean runs of server and e2e, the fed redraw under 400 ms (`check-server`) and the talk calls under 500 ms (`check-e2e`) in both.
+- [x] The features work:
   - CHAT under OPEN with the tab's lines, `+N earlier`, states and the error row;
   - held requests of the shown agent first in OPEN; Enter or a click answers, `x` cancels, through `answer|cancel --sidecar` and the `held_*` methods;
   - only the sidecar's own call counts as the user (Task 2's tests and `smoke_e2e_held_user`);
   - the doorbell, Claude's waiter and `codex queue` delivered to stubs;
   - `grep -rn onlySidecars internal` prints nothing.
-- [ ] Short calls: the sidecar runs no `read`, `wait` or `--wait` (read `sidecar.lua` and grep), and `answer` and `cancel` use `TALK_TIMEOUT`.
-- [ ] Limits stay covered: `go test ./internal/threads -run 'Limit|Hop|Wake'` passes.
-- [ ] Nothing outside this plan's files changed (`git diff b97c8af --stat`). No Hub, Dashboard, Pond or setup code changed.
-- [ ] Nothing real was touched: `git status` in both repos, and the real `~/.config/rex`, `~/.local/state/raptorpack`, `~/.config/raptorpack`, the real Rex server (no new sessions in `rex list`) and the v3 repo are as before.
+- [x] Short calls: the sidecar runs no `read`, `wait` or `--wait` (read `sidecar.lua` and grep), and `answer` and `cancel` use `TALK_TIMEOUT`.
+- [x] Limits stay covered: `go test ./internal/threads -run 'Limit|Hop|Wake'` passes.
+- [x] Nothing outside this plan's files changed (`git diff b97c8af --stat`). No Hub, Dashboard, Pond or setup code changed.
+- [x] Nothing real was touched: `git status` in both repos, and the real `~/.config/rex`, `~/.local/state/raptorpack`, `~/.config/raptorpack`, the real Rex server (no new sessions in `rex list`) and the v3 repo are as before.
 
 ### Task 13: Update documentation
 
