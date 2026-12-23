@@ -168,7 +168,7 @@ func turnListing(c Context, s status) listing {
 		r := row{path: transcript.ShortPath(path, folder), mark: f.Status, mode: patchMode, turn: f}
 		changed := slices.IndexFunc(s.files, func(f file) bool { return f.path == r.path })
 		if f.Cut && changed >= 0 {
-			r.mode = s.mode(s.files[changed])
+			r.mode, r.from = s.mode(s.files[changed]), s.files[changed].from
 		}
 		rows = append(rows, r)
 		out.added += f.Added

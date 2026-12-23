@@ -103,11 +103,11 @@ func TestLastTurn(t *testing.T) {
 		{Path: "/home/u/notes", Status: "D", Removed: 1, Cut: true},
 		{Path: "/src/app/committed", Status: "M", Cut: true},
 	}}
-	s := status{branch: "main", commits: true, files: []file{{" ", "M", "changed", ""}, {"?", "?", "new", ""}}}
+	s := status{branch: "main", commits: true, files: []file{{"R", " ", "changed", "old"}, {"?", "?", "new", ""}}}
 	got := turnListing(c, s)
 	wantRows(t, "rows", showRows(got.rows), "M patch lib/"+awkward, "M head changed", "A untracked new", "D patch ~/notes", "M patch committed")
-	if row := got.rows[1]; !reflect.DeepEqual(row.turn, c.Turn[1]) {
-		t.Errorf("the row has %+v", row.turn)
+	if row := got.rows[1]; !reflect.DeepEqual(row.turn, c.Turn[1]) || row.from != "old" {
+		t.Errorf("the row has %+v from %q", row.turn, row.from)
 	}
 	wantTotals(t, got, 5, 3)
 
