@@ -17,6 +17,7 @@ type View struct {
 	Progress   Progress   `json:"progress"`
 	TodayItems []ViewItem `json:"today_items"`
 	Coming     []ViewItem `json:"coming"`
+	Loading    bool       `json:"loading,omitempty"` // from `list --cached` before any view was saved
 }
 
 // Progress is today's: tasks done of total, and the minutes left with the

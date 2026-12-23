@@ -12,7 +12,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
-// tasksBinary is the binary a detached login runs.
+// tasksBinary is the binary a detached login or refresh runs.
 var tasksBinary = os.Executable
 
 func runTasks(args []string, _ io.Reader, stdout, stderr io.Writer) int {
@@ -22,13 +22,42 @@ func runTasks(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if login, ok := detachedLogin(args); ok {
-		if err := startLogin(login); err != nil {
+		if err := startDetached(append([]string{"tasks"}, login...), nil); err != nil {
 			printf(stderr, "raptorpack tasks: start the sign-in: %s\n", ui.Clean(err.Error()))
 			return 1
 		}
-		args = append(login[:len(login)-1:len(login)-1], "list")
+		args = append(login[:len(login)-1:len(login)-1], "list", "--cached")
+	}
+	if reminders, force, ok := cachedList(args); ok {
+		list := []string{"tasks", "list"}
+		if reminders {
+			list = []string{"tasks", "--reminders", "list"}
+		}
+		refresh := func(lock *os.File) error { return startDetached(list, lock) }
+		if err := tasks.Cached(reminders, force, stdout, p.PluginData, refresh); err != nil {
+			printf(stderr, "raptorpack tasks: %s\n", ui.Clean(err.Error()))
+			return 1
+		}
+		return 0
 	}
 	return tasks.Run(args, stdout, stderr, p.PluginData)
+}
+
+// cachedList reads `[--reminders] list --cached [--refresh]`, which the
+// sidecar runs, as a block plugin waits on every command it runs and handles
+// no keys meanwhile.
+func cachedList(args []string) (reminders, force, ok bool) {
+	reminders = len(args) > 0 && args[0] == "--reminders"
+	if reminders {
+		args = args[1:]
+	}
+	switch {
+	case slices.Equal(args, []string{"list", "--cached"}):
+		return reminders, false, true
+	case slices.Equal(args, []string{"list", "--cached", "--refresh"}):
+		return reminders, true, true
+	}
+	return false, false, false
 }
 
 // detachedLogin gives the login args of `[--reminders] login --detach`. The
@@ -45,16 +74,19 @@ func detachedLogin(args []string) ([]string, bool) {
 	return args[:len(args)-1], true
 }
 
-// startLogin runs `raptorpack tasks login` in its own session, which
-// outlives this command; the next list shows the sign-in.
-func startLogin(login []string) error {
+// startDetached runs `raptorpack args...` in its own session, which outlives
+// this command. A refresh gets the lock it holds till it ends, as its fd 3.
+func startDetached(args []string, lock *os.File) error {
 	bin, err := tasksBinary()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(bin, append([]string{"tasks"}, login...)...)
+	cmd := exec.Command(bin, args...)
 	cmd.Dir = "/"
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if lock != nil {
+		cmd.ExtraFiles = []*os.File{lock}
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}

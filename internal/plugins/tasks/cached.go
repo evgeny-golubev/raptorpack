@@ -1,0 +1,94 @@
+package tasks
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/files"
+)
+
+const (
+	viewFile    = "view.json"    // the last view printed, for `list --cached`
+	refreshLock = "refresh.lock" // held by a refresh while it runs
+
+	// CacheAge is when a saved view, or the last refresh, is old enough for
+	// `list --cached` to start another.
+	CacheAge = 50 * time.Second
+)
+
+func stateFolder(reminders bool, dataDir func(name string) string) string {
+	if reminders {
+		return dataDir("reminders")
+	}
+	return dataDir("tasks")
+}
+
+// saveView keeps the view for `list --cached`.
+func saveView(folder string, data []byte) error {
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	return files.Replace(filepath.Join(folder, viewFile), data)
+}
+
+// Cached is `list --cached`: it prints the view that the last list, add, done
+// or login saved, or a loading view, and never waits on the provider. When
+// that view is CacheAge old, or with force, it calls refresh with the refresh
+// lock held, for a refresh that keeps it till it ends. It doesn't while a
+// refresh runs, nor without force when the last one started less than
+// CacheAge ago, as one that fails saves nothing.
+func Cached(reminders, force bool, out io.Writer, dataDir func(name string) string, refresh func(lock *os.File) error) error {
+	folder := stateFolder(reminders, dataDir)
+	path := filepath.Join(folder, viewFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		v := buildView(reminders, nil, savedState{}, day(time.Now()), nil)
+		v.Loading = true
+		data, err = json.Marshal(v)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(out, "%s\n", bytes.TrimRight(data, "\n")); err != nil {
+		return err
+	}
+	if !force && !older(path) {
+		return nil
+	}
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	lockPath := filepath.Join(folder, refreshLock)
+	if !force && !older(lockPath) {
+		return nil
+	}
+	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); errors.Is(err, syscall.EWOULDBLOCK) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	now := time.Now()
+	if err := os.Chtimes(lockPath, now, now); err != nil {
+		return err
+	}
+	return refresh(lock)
+}
+
+// older is true when the file is CacheAge old or more, or missing.
+func older(path string) bool {
+	info, err := os.Stat(path)
+	return err != nil || time.Since(info.ModTime()) >= CacheAge
+}

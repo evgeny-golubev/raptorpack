@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const cliUsage = "usage: raptorpack tasks [--reminders] list | add TEXT | done --list ID TASK | login [--detach] | import-client FILE"
+const cliUsage = "usage: raptorpack tasks [--reminders] list [--cached [--refresh]] | add TEXT | done --list ID TASK | login [--detach] | import-client FILE"
 
 // cliHistoryDays of completed tasks are fetched, for Done today and recurring tasks.
 const cliHistoryDays = 60
@@ -26,7 +26,7 @@ var errUsage = errors.New(cliUsage)
 // Run is `raptorpack tasks`: it prints one JSON object, and exits 0, 1 on a
 // failure (on errOut), or 2 on a usage error. dataDir gives the folder of the
 // "tasks" or "reminders" state. A sign-in or setup problem exits 0 with the
-// view's problem set.
+// view's problem set. A printed view is saved for `list --cached`.
 func Run(args []string, out, errOut io.Writer, dataDir func(name string) string) int {
 	forReminders := len(args) > 0 && args[0] == "--reminders"
 	if forReminders {
@@ -55,6 +55,11 @@ func Run(args []string, out, errOut io.Writer, dataDir func(name string) string)
 		return 1
 	}
 	_, _ = fmt.Fprintf(out, "%s\n", data)
+	if _, ok := result.(View); ok {
+		if err := saveView(stateFolder(forReminders, dataDir), data); err != nil {
+			_, _ = fmt.Fprintf(errOut, "raptorpack tasks: the view isn't saved: %s\n", err)
+		}
+	}
 	return 0
 }
 

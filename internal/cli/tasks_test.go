@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,33 +50,78 @@ func TestTasksNotSetUpAndUsage(t *testing.T) {
 	}
 }
 
-func TestTasksLoginDetach(t *testing.T) {
-	testenv.Isolate(t)
+// stubTasksBinary makes the detached runs a script that notes its args, and
+// "lock" when it has fd 3. got waits for n notes.
+func stubTasksBinary(t *testing.T) (got func(n int) []string) {
 	dir := t.TempDir()
 	ran := filepath.Join(dir, "ran")
 	stub := filepath.Join(dir, "raptorpack")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho \"$*\" >"+ran+"\n"), 0o700); err != nil {
+	script := "#!/bin/sh\nlock=\nif [ -e /dev/fd/3 ]; then lock=' lock'; fi\necho \"$*$lock\" >>" + ran + "\n"
+	if err := os.WriteFile(stub, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	saved := tasksBinary
 	t.Cleanup(func() { tasksBinary = saved })
 	tasksBinary = func() (string, error) { return stub, nil }
+	return func(n int) []string {
+		var lines []string
+		for range 100 {
+			data, _ := os.ReadFile(ran)
+			if lines = strings.Fields(strings.ReplaceAll(string(data), " ", "_")); len(lines) >= n {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		slices.Sort(lines)
+		return lines
+	}
+}
 
+func TestTasksLoginDetach(t *testing.T) {
+	testenv.Isolate(t)
+	got := stubTasksBinary(t)
 	code, stdout, stderr := runMain("tasks", "--reminders", "login", "--detach")
-	if code != 0 || !strings.Contains(stdout, `"provider":"reminders"`) {
+	if code != 0 || !strings.Contains(stdout, `"provider":"reminders"`) || !strings.Contains(stdout, `"loading":true`) {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
-	var got []byte
-	for range 100 {
-		if got, _ = os.ReadFile(ran); len(got) > 0 {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if string(got) != "tasks --reminders login\n" {
-		t.Errorf("the detached run got %q", got)
+	// No view is saved yet, so a refresh runs too.
+	if lines := got(2); !slices.Equal(lines, []string{"tasks_--reminders_list_lock", "tasks_--reminders_login"}) {
+		t.Errorf("the detached runs got %q", lines)
 	}
 	if code, _, _ := runMain("tasks", "login", "--detach", "x"); code != 2 {
 		t.Errorf("extra args: exit %d", code)
+	}
+}
+
+func TestTasksListCached(t *testing.T) {
+	testenv.Isolate(t)
+	got := stubTasksBinary(t)
+	fake := `{"lists":[{"id":"L","title":"My Tasks","tasks":[{"id":"t1","title":"Buy milk","status":"needsAction"}]}]}`
+	if err := os.WriteFile(os.Getenv("RAPTORPACK_TASKS_FAKE"), []byte(fake), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := runMain("tasks", "list", "--cached")
+	if code != 0 || !strings.Contains(stdout, `"loading":true`) {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if lines := got(1); !slices.Equal(lines, []string{"tasks_list_lock"}) {
+		t.Errorf("the refresh got %q", lines)
+	}
+	code, listed, _ := runMain("tasks", "list")
+	if code != 0 {
+		t.Fatalf("list: exit %d", code)
+	}
+	code, stdout, _ = runMain("tasks", "list", "--cached")
+	if code != 0 || stdout != listed {
+		t.Errorf("exit %d, stdout %q", code, stdout)
+	}
+	if code, _, _ := runMain("tasks", "list", "--cached", "--refresh"); code != 0 {
+		t.Errorf("--refresh: exit %d", code)
+	}
+	if lines := got(2); len(lines) != 2 {
+		t.Errorf("--refresh started no refresh: %q", lines)
+	}
+	if code, _, _ := runMain("tasks", "list", "--refresh"); code != 2 {
+		t.Errorf("--refresh alone: exit %d", code)
 	}
 }
