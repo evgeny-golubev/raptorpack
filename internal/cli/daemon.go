@@ -73,6 +73,9 @@ func ensureDaemon(socket string) error {
 	if _, ok := errors.AsType[*wire.VersionError](err); ok {
 		return fmt.Errorf("%w. Run raptorpack daemon --replace", err)
 	}
+	if errors.Is(err, wire.ErrSandboxed) {
+		return err
+	}
 	if !errors.Is(err, wire.ErrNotRunning) {
 		return fmt.Errorf("the daemon doesn't answer: %w. Run raptorpack daemon --replace", err)
 	}

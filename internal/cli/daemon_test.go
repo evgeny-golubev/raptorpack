@@ -289,3 +289,29 @@ func TestDaemonEnsureStuck(t *testing.T) {
 		t.Errorf("a daemon that doesn't answer: exit code %d, %q", code, out.String())
 	}
 }
+
+func TestDaemonEnsureInASandbox(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may do everything")
+	}
+	testenv.Isolate(t)
+	old := runDaemonProgram
+	t.Cleanup(func() { runDaemonProgram = old })
+	runDaemonProgram = func(context.Context, string, string) error {
+		t.Error("started a daemon")
+		return nil
+	}
+	fakeDaemon(t, func(wire.Message) wire.Message { return wire.Message{Result: []byte(`{}`)} })
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p.Socket(), 0); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	code := Main([]string{"daemon", "--ensure"}, strings.NewReader(""), &out, &out)
+	if code != 1 || !strings.HasPrefix(out.String(), "raptorpack daemon: "+wire.ErrSandboxed.Error()) || strings.Contains(out.String(), "--replace") {
+		t.Errorf("a sandboxed ensure: exit code %d, %q", code, out.String())
+	}
+}

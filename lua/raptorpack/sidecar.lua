@@ -215,7 +215,7 @@ M.type = {
 			end
 			-- The gear is the header's last cell; the one before it counts
 			-- too, so it is easier to hit.
-			if self.cache.width and ev.y == 1 and ev.x >= self.cache.width - 1 then
+			if (self.cache.width or 0) >= 1 and ev.y == 1 and ev.x >= self.cache.width - 1 then
 				toggle_page(self)
 				return
 			end
