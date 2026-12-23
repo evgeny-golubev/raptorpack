@@ -1,9 +1,48 @@
--- The sidecar's tabs. Stage 1 has only Session.
+-- The sidecar's tabs: Session, then each tab whose `plugins.<id>` setting
+-- is on, in a fixed order.
 
 local M = {}
 
-function M.list()
-	return { { id = "session", label = "Session" } }
+M.optional = {
+	{ id = "changes", label = "Changes", module = "tab_changes" },
+	{ id = "tasks", label = "Tasks", module = "tab_tasks" },
+	{ id = "reminders", label = "Reminders", module = "tab_tasks" },
+}
+
+--- The tabs for `settings` (the snapshot's `data.settings` items).
+function M.list(settings)
+	local on = {}
+	for _, item in ipairs(settings or {}) do
+		if type(item) == "table" and item.value == true then
+			on[item.key] = true
+		end
+	end
+	local list = { { id = "session", label = "Session" } }
+	for _, t in ipairs(M.optional) do
+		if on["plugins." .. t.id] then
+			list[#list + 1] = { id = t.id, label = t.label, module = t.module }
+		end
+	end
+	return list
+end
+
+--- The module of tab `t`, loaded on first use and kept in `t.mod`; one with
+--- `new` is built with new(id). Nil for Session or a module that fails
+--- (logged).
+function M.load(t)
+	if t.mod or not t.module then
+		return t.mod
+	end
+	local ok, mod = pcall(require, "extensions.raptorpack." .. t.module)
+	if ok and type(mod) == "table" and mod.new then
+		ok, mod = pcall(mod.new, t.id)
+	end
+	if not ok or type(mod) ~= "table" then
+		pcall(rex.log, "raptorpack: tabs: " .. t.id .. ": " .. tostring(mod))
+		return nil
+	end
+	t.mod = mod
+	return mod
 end
 
 --- The index of tab `id` in `list`, else 1 (Session).

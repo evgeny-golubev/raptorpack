@@ -121,6 +121,58 @@ function tests.run_errors()
 	end)
 end
 
+local function json_with(result, opts)
+	local waited
+	handle = {
+		wait = function(_, timeout)
+			waited = timeout
+			return result
+		end,
+		kill = function() end,
+	}
+	local data, err = cli.json({ "tasks", "--reminders", "list" }, opts)
+	return data, err, waited
+end
+
+function tests.json()
+	with_bin(function(bin)
+		local data, err, waited =
+			json_with({ ok = true, code = 0, stdout = '{"problem":"","coming":[1,2]}', stderr = "" })
+		equal(err, nil, "no error")
+		equal(data.problem, "", "decoded")
+		equal(#data.coming, 2, "decoded list")
+		equal(waited, cli.TIMEOUT, "default timeout")
+		equal(table.concat(started[1].argv, " "), bin .. " tasks --reminders list", "argv")
+		data, err = json_with({ ok = true, code = 0, stdout = "not json", stderr = "" })
+		equal(data, nil, "bad JSON")
+		equal(err, "bad JSON from raptorpack tasks", "bad JSON text")
+		data, err = json_with({ ok = true, code = 0, stdout = "", stderr = "" })
+		equal(err, "bad JSON from raptorpack tasks", "empty stdout")
+		data, err = json_with({ ok = false, code = 1, stdout = "", stderr = "raptorpack: tasks: offline\n" })
+		equal(data, nil, "exit 1")
+		equal(err, "raptorpack: tasks: offline", "stderr text")
+		data, err = json_with({ ok = false, code = 1, stdout = "", stderr = "" })
+		equal(err, "exit 1", "exit code without stderr")
+		data, err, waited = json_with({ timed_out = true }, { timeout = 330 })
+		equal(waited, 330, "own timeout")
+		equal(err, "raptorpack tasks: no answer in 330 s", "timeout text")
+	end)
+end
+
+function tests.run_timeout()
+	with_bin(function()
+		local waited
+		handle = {
+			wait = function(_, timeout)
+				waited = timeout
+				return { ok = true, code = 0, stdout = "", stderr = "" }
+			end,
+		}
+		equal(cli.run({ "focus" }, { timeout = 3 }), true, "ok")
+		equal(waited, 3, "own timeout")
+	end)
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

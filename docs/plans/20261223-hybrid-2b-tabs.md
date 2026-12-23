@@ -422,14 +422,14 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** none
 
-- [ ] `cli.run(argv, opts)` takes an optional `opts.timeout` (default `M.TIMEOUT`).
-- [ ] Add `cli.json(argv, opts)`. It returns the decoded stdout, or `nil` and the error (stderr, "exit N", or "bad JSON from raptorpack <verb>"). Decode with `rex.json.decode` in `pcall`, with no yielding Rex call inside it.
-- [ ] `tabs.list(settings)` returns Session, then, in this order, `changes` ("Changes"), `tasks` ("Tasks") and `reminders` ("Reminders") for each `plugins.<id>` item whose value is true. Each has its `module` name (`tab_changes` or `tab_tasks`); modules load on first use.
-- [ ] Tests:
+- [x] `cli.run(argv, opts)` takes an optional `opts.timeout` (default `M.TIMEOUT`).
+- [x] Add `cli.json(argv, opts)`. It returns the decoded stdout, or `nil` and the error (stderr, "exit N", or "bad JSON from raptorpack <verb>"). Decode with `rex.json.decode` in `pcall`, with no yielding Rex call inside it.
+- [x] `tabs.list(settings)` returns Session, then, in this order, `changes` ("Changes"), `tasks` ("Tasks") and `reminders` ("Reminders") for each `plugins.<id>` item whose value is true. Each has its `module` name (`tab_changes` or `tab_tasks`); modules load on first use.
+- [x] Tests:
   - `cli.json` with a fake `rex.exec.start`: good JSON, bad JSON, exit 1 with stderr, a time limit;
   - `tabs.list` with no settings, all off, one on, and all on (the order);
   - `tabs.bar` with four tabs at 24 columns.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 12: Lua Changes tab, drawing
 

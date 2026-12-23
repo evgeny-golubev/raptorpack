@@ -51,26 +51,49 @@ local function command(argv)
 	return full
 end
 
---- Runs `raptorpack argv...` and waits. Returns true, or false and the error
---- text: its stderr, else "exit N".
-function M.run(argv)
+-- Runs `raptorpack argv...` and waits up to `timeout` s. Returns the result,
+-- or nil and the error text.
+local function exec(argv, timeout)
 	local ok, h, err = pcall(rex.exec.start, command(argv), { cwd = "/" })
 	if not ok then
-		return false, tostring(h)
+		return nil, tostring(h)
 	end
 	if not h then
-		return false, tostring(err or "could not start raptorpack")
+		return nil, tostring(err or "could not start raptorpack")
 	end
-	local r = h:wait(M.TIMEOUT)
+	local r = h:wait(timeout)
 	if not r or r.timed_out then
 		pcall(h.kill, h)
-		return false, "raptorpack " .. tostring(argv[1]) .. ": no answer in " .. M.TIMEOUT .. " s"
+		return nil, "raptorpack " .. tostring(argv[1]) .. ": no answer in " .. timeout .. " s"
 	end
 	if r.ok then
-		return true
+		return r
 	end
 	local text = trim(r.stderr)
-	return false, text ~= "" and text or "exit " .. tostring(r.code)
+	return nil, text ~= "" and text or "exit " .. tostring(r.code)
+end
+
+--- Runs `raptorpack argv...` and waits up to `opts.timeout` s (M.TIMEOUT).
+--- Returns true, or false and the error text: its stderr, else "exit N".
+function M.run(argv, opts)
+	local r, err = exec(argv, (opts or {}).timeout or M.TIMEOUT)
+	if not r then
+		return false, err
+	end
+	return true
+end
+
+--- As M.run, but returns the decoded stdout, or nil and the error text.
+function M.json(argv, opts)
+	local r, err = exec(argv, (opts or {}).timeout or M.TIMEOUT)
+	if not r then
+		return nil, err
+	end
+	local ok, data = pcall(rex.json.decode, r.stdout or "")
+	if not ok or type(data) ~= "table" then
+		return nil, "bad JSON from raptorpack " .. tostring(argv[1])
+	end
+	return data
 end
 
 return M
