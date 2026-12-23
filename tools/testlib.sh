@@ -68,9 +68,21 @@ fi
 touch "$HOME/.zshrc"
 
 REX_BIN=$(command -v rex) || REX_BIN=
-# A fixed PATH: the stubs in $N/bin, rex and the system's tools, never the
-# user's real agents.
-export PATH="$N/bin:${REX_BIN:+$(dirname "$REX_BIN"):}/usr/bin:/bin:/usr/sbin:/sbin"
+# A fixed PATH: the stubs in $N/bin, rex and the system's tools. Only rex is
+# linked: its folder (say ~/.local/bin) may hold the user's real agents.
+[ -z "$REX_BIN" ] || ln -s "$REX_BIN" "$N/bin/rex" || exit 1
+export PATH="$N/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+AGENTS="claude codex pi opencode agy cursor-agent agent gemini"
+for agent in $AGENTS; do
+	where=$(command -v "$agent") || continue
+	case $where in
+	"$N/bin/"*) ;;
+	*)
+		echo "$agent is $where on the test PATH: a real agent" >&2
+		exit 1
+		;;
+	esac
+done
 cd "$N" || exit 1
 
 # Exits 0 with a message when rex is missing or older than 1.1: the caller

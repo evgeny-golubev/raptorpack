@@ -63,10 +63,13 @@ function tests.bin_order()
 	os.remove(login .. "/raptorpack")
 end
 
+-- cli.run finds the binary as the plugin does: through the real snap/bin
+-- when it names a file, else in `login`.
 local function with_bin(f)
 	write(login .. "/raptorpack", "")
 	fake(login)
-	f(login .. "/raptorpack")
+	local snap = package.loaded["extensions.raptorpack.snap"]
+	f(cli.bin(os.getenv, snap.dir(os.getenv)))
 	os.remove(login .. "/raptorpack")
 end
 

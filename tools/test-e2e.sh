@@ -11,13 +11,14 @@ require_rex_1_1
 	echo "no $ROOT/bin/raptorpack: run make build" >&2
 	exit 1
 }
-# The plugin finds it on the login PATH, then through the snap/bin file the
-# daemon writes.
 cp "$ROOT/bin/raptorpack" "$N/bin/raptorpack" || exit 1
 RP=$N/bin/raptorpack
 SOCK=$RAPTORPACK_HOME/state/daemon.sock
 SNAP=$RAPTORPACK_HOME/state/snap
-AGENTS="claude codex pi opencode agy cursor-agent agent gemini"
+# The plugin finds the binary through snap/bin, as the daemon writes it, from
+# the first `daemon --ensure` on: the login PATH may hold a real raptorpack,
+# whose daemon the guard would not see.
+mkdir -p "$SNAP" && echo "$RP" >"$SNAP/bin" || exit 1
 REAL_HOME=$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')
 
 # Stub agents: each tells Rex it is idle, then sleeps under its own full path,

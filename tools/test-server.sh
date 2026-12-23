@@ -8,9 +8,8 @@
 require_rex_1_1
 # A stub CLI in place of the real binary: the plugin's calls land in
 # $N/cli.log, and no daemon starts; it fails while $N/cli.fail exists. The
-# plugin finds it through snap/bin, as the daemon writes it;
-# smoke_load_ensures removes it, since test_cli.lua wants none, and
-# smoke_fed puts it back.
+# plugin finds it through snap/bin, as the daemon writes it, never on the
+# login PATH, which may hold a real raptorpack.
 printf '#!/bin/sh\necho "$*" >>"%s/cli.log"\n[ ! -e "%s/cli.fail" ]\n' "$N" "$N" >"$N/bin/raptorpack"
 chmod +x "$N/bin/raptorpack"
 SNAP=$RAPTORPACK_HOME/state/snap
@@ -22,18 +21,19 @@ export RAPTORPACK_TEST_CLOCK
 start_server || exit 1
 S=$(new_session tests) || exit 1
 
-# The server sees the test HOME and none of the user's agent variables.
+# The server sees the test HOME and PATH and none of the user's agent
+# variables.
 smoke_isolated() {
 	got=$(rx "do" -s "$S" -e "
-local out = { os.getenv('HOME') }
+local out = { os.getenv('HOME'), os.getenv('PATH') }
 for name in ('$AGENT_VARS'):gmatch('%S+') do
 	if os.getenv(name) then
 		out[#out + 1] = name
 	end
 end
 print(table.concat(out, ' '))") || return 1
-	[ "$got" = "$HOME" ] || {
-		echo "server env: $got, want only HOME=$HOME" >&2
+	[ "$got" = "$HOME $PATH" ] || {
+		echo "server env: $got, want only HOME=$HOME and PATH=$PATH" >&2
 		return 1
 	}
 }
@@ -92,7 +92,6 @@ smoke_load_ensures() {
 		fi
 		sleep 0.1
 	done
-	rm -f "$SNAP/bin"
 	# A second run would come right after the first.
 	sleep 0.5
 	got=$(cat "$N/cli.log")
@@ -128,7 +127,6 @@ feed_next() {
 
 # Opens the sidecar at 40 columns and waits until it knows its window.
 smoke_fed_opens() {
-	echo "$N/bin/raptorpack" >"$SNAP/bin"
 	shell=$(focused_block "$S") || return 1
 	SIDE=$(open_sidecar "$S" "$shell") || return 1
 	rx block call -b "$SIDE" resize '{"columns":40,"rows":20}' >/dev/null || return 1
