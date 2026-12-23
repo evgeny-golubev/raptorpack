@@ -206,6 +206,14 @@ func TestSnapshotChangesBudget(t *testing.T) {
 	equal(t, "the caller's files", len(d.Scopes[0].Files), 400)
 }
 
+func TestSnapshotChangesKeepWholePaths(t *testing.T) {
+	long := "/Users/someone/src/" + strings.Repeat("deep/", 40) + "file.go"
+	d := changes.Data{Scopes: []changes.Scope{{ID: "turn", Files: []changes.File{{Path: long, From: long + ".old", Mark: "R"}}}}}
+	got := sent(t, Snapshot{Changes: &d}).Changes
+	equal(t, "path", got.Scopes[0].Files[0].Path, long)
+	equal(t, "from", got.Scopes[0].Files[0].From, long+".old")
+}
+
 func TestSnapshotSendsOnlyWhatIsDrawn(t *testing.T) {
 	s := Snapshot{
 		Agents: []*transcript.Agent{{ID: "a1", Description: "Review", Calls: map[string]transcript.Tool{"c": {Name: "hidden"}}}},

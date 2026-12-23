@@ -126,9 +126,9 @@ const (
 	maxLog       = 300 // the same
 	maxSettings  = 10
 	maxScopes    = 4
-	maxFiles     = 300 // of a scope
 	// The other fields at their limits leave little room for Changes: their texts are
-	// shorter, and files go once all of its JSON is over the budget.
+	// shorter, and files go once all of its JSON is over the budget. Paths stay whole:
+	// `raptorpack diff` sends one back to name its file.
 	maxChangesText  = 100
 	maxChangesBytes = 20 << 10
 
@@ -358,8 +358,7 @@ func limitChanges(d changes.Data) *changes.Data {
 	short(&d.Root, &d.Branch, &d.Error)
 	d.Scopes = limited(firstN(d.Scopes, maxScopes), func(sc *changes.Scope) {
 		short(&sc.Name, &sc.Note, &sc.Problem, &sc.Versus)
-		sc.More += max(0, len(sc.Files)-maxFiles)
-		sc.Files = limited(firstN(sc.Files, maxFiles), func(f *changes.File) { short(&f.Path, &f.Mark, &f.From) })
+		sc.Files = limited(sc.Files, func(f *changes.File) { short(&f.Mark) })
 	})
 
 	jsonSize := func(v any) int {
