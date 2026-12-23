@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -141,6 +142,54 @@ func TestDiffRefused(t *testing.T) {
 		if failed := call(c.params); failed == nil || failed.Code != c.code || failed.Message != c.message {
 			t.Errorf("%s: %v", c.name, failed)
 		}
+	}
+	if n := len(d.rex.Calls("session.new_split")); n != 1 || len(d.diffs) != 0 {
+		t.Errorf("%d splits, diffs %v", n, d.diffs)
+	}
+	if found, _ := filepath.Glob(filepath.Join(d.p.State, "diff", "*")); len(found) != 0 {
+		t.Errorf("patch files %v", found)
+	}
+}
+
+func TestDiffSplitOfAClosedSidecar(t *testing.T) {
+	d, _, side, call := diffTrial(t)
+	if failed := call(wire.SidecarDiff{Sidecar: side, Scope: "turn", Path: "README.md"}); failed != nil {
+		t.Fatal(failed)
+	}
+	split := d.diffs[side]
+	d.rex.ClosePane(side)
+	d.update(testContext(t))
+	if sidecarWindow(t, d.rex, split).WindowID != "" || len(d.diffs) != 0 {
+		t.Errorf("diff split %q left: %v", split, d.diffs)
+	}
+}
+
+func TestDiffSplitOfAStoppedDaemon(t *testing.T) {
+	d, tab, side, call := diffTrial(t)
+	if failed := call(wire.SidecarDiff{Sidecar: side, Scope: "turn", Path: "README.md"}); failed != nil {
+		t.Fatal(failed)
+	}
+	split := d.diffs[side]
+	d.stop()
+	d = startSidecars(t, d.rex, d.p)
+	d.update(testContext(t))
+	if sidecarWindow(t, d.rex, split).WindowID != "" {
+		t.Errorf("diff split %q left", split)
+	}
+	if _, found := sidecarPanes(t, d.p)[split]; found {
+		t.Error("ui.json keeps the diff split")
+	}
+	if sidecarWindow(t, d.rex, side).WindowID != tab {
+		t.Error("the sidecar is closed")
+	}
+}
+
+func TestDiffAfterTheCallerGaveUp(t *testing.T) {
+	d, _, side, _ := diffTrial(t)
+	req, cancel := context.WithCancel(testContext(t))
+	cancel()
+	if failed := d.diff(testContext(t), req, wire.SidecarDiff{Sidecar: side, Scope: "turn", Path: "README.md"}); failed == nil {
+		t.Error("no error")
 	}
 	if n := len(d.rex.Calls("session.new_split")); n != 1 || len(d.diffs) != 0 {
 		t.Errorf("%d splits, diffs %v", n, d.diffs)

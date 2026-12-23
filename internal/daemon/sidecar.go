@@ -157,12 +157,12 @@ func (s *sidecars) handle(ctx context.Context, to *server) {
 		}
 		return nil, nil
 	})
-	to.handle(wire.MethodSidecarDiff, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+	to.handle(wire.MethodSidecarDiff, func(req context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.SidecarDiff
 		if json.Unmarshal(params, &p) != nil || p.Sidecar == "" || p.Scope == "" || p.Path == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a sidecar, a scope and a path are needed"}
 		}
-		return nil, s.diff(ctx, p)
+		return nil, s.diff(ctx, req, p)
 	})
 }
 
@@ -234,10 +234,15 @@ func flavoredSidecars(panes map[string]uiPane) map[string]uiPane {
 
 // closeOld closes the terminal panes that RaptorPack 2.0 opened (sidecars, strips,
 // the Dashboard, floats), as their commands are gone. Hub runs' panes and diff
-// splits are the only flavorless ones still opened.
+// splits are the only flavorless ones still opened. It also closes the diff
+// splits that no sidecar owns, such as those of a daemon that stopped.
 func (s *sidecars) closeOld(ctx context.Context) {
+	owned := map[string]bool{}
+	for _, split := range s.diffs {
+		owned[split] = true
+	}
 	for block, p := range s.ui.panes(s.instance) {
-		if p.Flavor == "" && !agent.IsHub(p.Label) && !strings.HasPrefix(p.Label, diffLabel) {
+		if p.Flavor == "" && !agent.IsHub(p.Label) && !owned[block] {
 			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
 		}
 	}
@@ -364,6 +369,7 @@ func (s *sidecars) update(ctx context.Context) {
 		default:
 			gone[p.Tab] = block
 			s.stopFeed(block)
+			s.closeDiff(ctx, p.Session, block)
 		}
 	}
 	for tab, block := range gone {
@@ -542,11 +548,15 @@ func (s *sidecars) close(ctx context.Context, session, block string) error {
 	}
 	s.note("ui.json not saved", s.ui.removePane(s.instance, block))
 	s.stopFeed(block)
-	if split, found := s.diffs[block]; found {
-		delete(s.diffs, block)
+	s.closeDiff(ctx, session, block)
+	return nil
+}
+
+func (s *sidecars) closeDiff(ctx context.Context, session, sidecar string) {
+	if split, found := s.diffs[sidecar]; found {
+		delete(s.diffs, sidecar)
 		s.note("pane "+split+" not closed", s.close(ctx, session, split))
 	}
-	return nil
 }
 
 // closeAll closes our sidecars for good, before the daemon stops.

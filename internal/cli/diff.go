@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -15,6 +16,10 @@ import (
 )
 
 var pager = []string{"/usr/bin/less", "-R"}
+
+// diffTimeout is above the daemon's 15 s for reading a diff, so its answer
+// comes in time.
+const diffTimeout = 20 * time.Second
 
 func runDiff(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("diff", flag.ContinueOnError)
@@ -37,7 +42,7 @@ func runDiff(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		flags.Usage()
 		return 2
 	}
-	err := callDaemon("diff", wire.MethodSidecarDiff, wire.SidecarDiff{Sidecar: *sidecar, Scope: *scope, Path: flags.Arg(0)})
+	err := callDaemonWithin(diffTimeout, "diff", wire.MethodSidecarDiff, wire.SidecarDiff{Sidecar: *sidecar, Scope: *scope, Path: flags.Arg(0)})
 	if err != nil {
 		printf(stderr, "raptorpack diff: %s\n", ui.Clean(err.Error()))
 		return 1

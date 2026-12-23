@@ -32,12 +32,13 @@ func (s *snapfeed) changes(sidecar string) (changes.Data, bool) {
 
 // diff opens the diff of a file that the sidecar shows in a split on its left,
 // in place of its last one. The split's `diff --view` removes the patch file.
-func (s *sidecars) diff(ctx context.Context, p wire.SidecarDiff) *wire.Error {
+// It opens nothing once req, the call's context, is done: the caller gave up.
+func (s *sidecars) diff(ctx, req context.Context, p wire.SidecarDiff) *wire.Error {
 	data, found := s.feed.changes(p.Sidecar)
 	if !found {
 		return &wire.Error{Code: wire.CodeNoAgent, Message: "no sidecar " + p.Sidecar}
 	}
-	limited, cancel := context.WithTimeout(ctx, changesLimit)
+	limited, cancel := context.WithTimeout(req, ChangesLimit)
 	text, err := changes.Diff(limited, data, p.Scope, p.Path)
 	cancel()
 	if err != nil {
@@ -46,6 +47,9 @@ func (s *sidecars) diff(ctx context.Context, p wire.SidecarDiff) *wire.Error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := req.Err(); err != nil {
+		return &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
+	}
 	_, ours, ok := s.ready()
 	if !ok {
 		return &wire.Error{Code: wire.CodeNoAgent, Message: "the daemon isn't connected to Rex"}

@@ -71,11 +71,15 @@ func fetchStatus() (json.RawMessage, error) {
 
 // callDaemon makes one call to the daemon as role, with no reply.
 func callDaemon(role, method string, params any) error {
+	return callDaemonWithin(callTimeout, role, method, params)
+}
+
+func callDaemonWithin(limit time.Duration, role, method string, params any) error {
 	p, err := paths.New()
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Version: version, Role: role})
 	if _, ok := errors.AsType[*wire.VersionError](err); ok {

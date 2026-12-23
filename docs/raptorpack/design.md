@@ -186,12 +186,15 @@ alone doesn't say which diff to show.
   would also show older changes.
 - Each sidecar has one diff split. The daemon closes the last one, then opens
   a split anchored at the sidecar, on its left, half its width, labelled
-  `Diff: <file name>`. Closing the sidecar closes its diff split too.
+  `Diff: <file name>`. Closing the sidecar, or the user's closing it, closes
+  its diff split too.
+- The daemon reads the diff for up to 15 s, `diff` waits 20 s for its answer,
+  and Lua 22 s. When the caller has gone, the daemon opens no split.
 - The split runs `raptorpack diff --view <file>`, which reads the file,
   deletes it, and shows the text in `less -R`. An empty diff shows "No
   differences." A starting daemon deletes patch files left over.
-- `closeOld` skips panes labelled `Diff: `, so an update doesn't close the
-  split.
+- `closeOld` skips the diff splits that a sidecar owns, so an update doesn't
+  close them, and closes the others, such as those of a daemon that stopped.
 
 **Tasks and Reminders.** `raptorpack tasks [--reminders] list|add|done|login|import-client`
 prints one JSON object. `--reminders` comes only before the verb.

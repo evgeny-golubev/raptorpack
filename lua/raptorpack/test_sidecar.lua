@@ -825,6 +825,7 @@ function tests.changes_enter_and_click_run_diff()
 		"enter on the first file"
 	)
 	equal(#argv, 8, "the path is one argument")
+	equal(st.started[1].timeout, 22, "the diff limit")
 	local _, lines = draw(b)
 	local y
 	for i, line in ipairs(lines) do

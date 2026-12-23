@@ -299,7 +299,7 @@ local function run_cli(self, list, done)
 		while queue[1] and not self.cache.closed do
 			local item, ok, err = queue[1], true, nil
 			for _, argv in ipairs(item.list) do
-				ok, err = cli.run(argv)
+				ok, err = cli.run(argv, argv[1] == "diff" and { timeout = cli.DIFF_TIMEOUT } or nil)
 				if not ok then
 					break
 				end

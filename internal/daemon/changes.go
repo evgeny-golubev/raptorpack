@@ -16,7 +16,7 @@ import (
 
 const (
 	changesEvery = 5 * time.Second  // between two readings, unless the turn changed
-	changesLimit = 15 * time.Second // of one reading: it runs several git commands and gh
+	ChangesLimit = 15 * time.Second // of one reading: it runs several git commands and gh
 )
 
 // changesOn says whether the Changes tab is on, and so whether changes are read.
@@ -60,7 +60,7 @@ func (f *follower) readChanges(ctx context.Context, m *member) {
 		c.Turn = turnFiles(v.state.Turn, c.Cwd, cmp.Or(c.Repo, c.Cwd))
 	}
 	pr := m.prLookup
-	f.start(ctx, j, changesLimit, func(limited context.Context) func() {
+	f.start(ctx, j, ChangesLimit, func(limited context.Context) func() {
 		d, lookup := changes.Read(limited, c, pr)
 		return func() {
 			f.dirty = f.dirty || m.changes == nil || !reflect.DeepEqual(d, *m.changes)
