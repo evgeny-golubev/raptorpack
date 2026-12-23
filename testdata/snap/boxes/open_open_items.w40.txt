@@ -1,0 +1,9 @@
+
+╭ OPEN ───────────────────────────── 5 ╮
+│ ? Plan awaiting approval: Import the │
+│   rows                               │
+│ ? Keep the CSV format?               │
+│ ? Import the archived rows too?      │
+│ ▸ Read the old importer              │
+│ ○ Write the new parser               │
+╰──────────────────────────────────────╯

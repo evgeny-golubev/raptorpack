@@ -303,10 +303,10 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 8
 
-- [ ] Port v3 `M.agents(data, cols, now, colour, folded, focus)` for subagents only: `AGENTS · N running`, the total on the right, the subagents as swimlanes on one time axis from `start` to `last` (or now while running), running ones first, up to 5 rows, `━` live and `─` done, and the time each took; colours from `theme.of`. A subagent counts as running as Go's `AgentRunning` (not finished, and heard from within 300 s).
-- [ ] Port v3 `M.open(data, cols, folded, focus)` without held requests: questions (wrapped, shown whole), then tasks with their status mark; the count on the right.
-- [ ] Tests: goldens from `claude_session`, `open_items` and `big` at 40 and 24; a quiet unfinished subagent isn't running; more than 5 subagents keep the running ones; empty data draws nothing.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Port v3 `M.agents(data, cols, now, colour, folded, focus)` for subagents only: `AGENTS · N running`, the total on the right, the subagents as swimlanes on one time axis from `start` to `last` (or now while running), running ones first, up to 5 rows, `━` live and `─` done, and the time each took; colours from `theme.of`. A subagent counts as running as Go's `AgentRunning` (not finished, and heard from within 300 s).
+- [x] Port v3 `M.open(data, cols, folded, focus)` without held requests: questions (wrapped, shown whole), then tasks with their status mark; the count on the right.
+- [x] Tests: goldens from `claude_session`, `open_items` and `big` at 40 and 24; a quiet unfinished subagent isn't running; more than 5 subagents keep the running ones; empty data draws nothing.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 12: Lua receipt and LOG boxes
 
