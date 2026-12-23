@@ -181,6 +181,9 @@ func TestV3MalformedInputsAreSkipped(t *testing.T) {
 	equal(t, "bad plan skipped, ids sorted", v3Waiting(s), "Num?|Str?")
 	equal(t, "bad task skipped", len(s.Tasks), 1)
 	equal(t, "the good task", s.Tasks["2"].Text, "Ship")
+
+	s = v3Write(t, v3Lines(t)+v3Call("p2", "ExitPlanMode", `{"plan":null}`)+v3Call("p3", "ExitPlanMode", `{}`))
+	equal(t, "a null or missing plan still waits", strings.Join(slices.Sorted(maps.Keys(s.Waiting)), "|"), "p2|p3")
 }
 
 func TestV3ClaudeFields(t *testing.T) {
