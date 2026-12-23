@@ -144,3 +144,94 @@ func TestStartDaemon(t *testing.T) {
 		_ = os.Remove(socket)
 	}
 }
+
+// fakeDaemon serves the daemon's socket, answering each call with answer.
+func fakeDaemon(t *testing.T, answer func(wire.Message) wire.Message) {
+	t.Helper()
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(p.State, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", p.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = conn.Close() }()
+				reader := wire.NewReader(conn)
+				for {
+					m, err := reader.Read()
+					if err != nil {
+						return
+					}
+					reply := wire.Message{Welcome: &wire.Welcome{Version: version}}
+					if m.Hello == nil {
+						reply = answer(m)
+						reply.ID = m.ID
+					}
+					line, err := wire.Encode(reply)
+					if err != nil {
+						return
+					}
+					if _, err := conn.Write(line); err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+}
+
+func TestDaemonEnsure(t *testing.T) {
+	testenv.Isolate(t)
+	started := 0
+	old := runDaemonProgram
+	t.Cleanup(func() { runDaemonProgram = old })
+	runDaemonProgram = func(context.Context, string, string) error {
+		started++
+		return nil
+	}
+	ensure := func() int {
+		var out strings.Builder
+		return Main([]string{"daemon", "--ensure"}, strings.NewReader(""), &out, &out)
+	}
+
+	if code := ensure(); code != 0 || started != 1 {
+		t.Errorf("without a daemon: exit code %d, started %d", code, started)
+	}
+
+	runDaemonProgram = func(context.Context, string, string) error { return errors.New("broken") }
+	var failed strings.Builder
+	if code := Main([]string{"daemon", "--ensure"}, strings.NewReader(""), &failed, &failed); code != 1 ||
+		failed.String() != "raptorpack daemon: broken\n" {
+		t.Errorf("a failed start: %d, %q", code, failed.String())
+	}
+
+	started = 0
+	runDaemonProgram = func(context.Context, string, string) error {
+		started++
+		return nil
+	}
+	methods := make(chan string, 10)
+	fakeDaemon(t, func(m wire.Message) wire.Message {
+		methods <- m.Method
+		return wire.Message{Result: []byte(`{}`)}
+	})
+	if code := ensure(); code != 0 || started != 0 || len(methods) != 1 || <-methods != wire.MethodStatus {
+		t.Errorf("with a daemon: exit code %d, started %d, %d calls", code, started, len(methods))
+	}
+
+	if code := Main([]string{"daemon", "--ensure", "--replace"}, strings.NewReader(""), &failed, &failed); code != 2 {
+		t.Errorf("--ensure --replace: exit code %d", code)
+	}
+}

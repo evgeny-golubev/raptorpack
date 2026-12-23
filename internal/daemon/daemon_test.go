@@ -404,6 +404,10 @@ func TestPath(t *testing.T) {
 	if again := Path(got, "/home/u"); again != got {
 		t.Errorf("twice gives %s", again)
 	}
+	t.Setenv("RAPTORPACK_FIXED_PATH", "1")
+	if fixed := Path("/usr/bin", "/home/u"); fixed != "/usr/bin" {
+		t.Errorf("a fixed PATH gives %s", fixed)
+	}
 }
 
 // serve runs a server with the methods that add registers.

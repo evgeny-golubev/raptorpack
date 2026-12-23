@@ -321,15 +321,15 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 5, Task 11
 
-- [ ] Add `--ensure`: when the socket answers a `status` call within 300 ms, exit 0. Otherwise call `startDaemon` with a 6 s limit. Exit 1 with a message on failure. Update the usage text.
-- [ ] Add `focus --agent <block>`, which calls `wire.MethodDashboardJump{Block: agent}` and prints the daemon's error on stderr with exit 1. Register it in `commands()`.
-- [ ] Make `daemon.Path` return the path unchanged when `RAPTORPACK_FIXED_PATH=1`.
-- [ ] Tests:
+- [x] Add `--ensure`: when the socket answers a `status` call within 300 ms, exit 0. Otherwise call `startDaemon` with a 6 s limit. Exit 1 with a message on failure. Update the usage text.
+- [x] Add `focus --agent <block>`, which calls `wire.MethodDashboardJump{Block: agent}` and prints the daemon's error on stderr with exit 1. Register it in `commands()`.
+- [x] Make `daemon.Path` return the path unchanged when `RAPTORPACK_FIXED_PATH=1`.
+- [x] Tests:
   - `--ensure` with no daemon calls `runDaemonProgram` once (overridden in the test, as `update_test.go` does); with a fake server answering `status` it returns 0 without calling it.
   - `focus` without `--agent` exits 2.
   - `focus` against a fake server sends the jump with the agent's block.
   - `Path` with `RAPTORPACK_FIXED_PATH=1` leaves PATH unchanged.
-- [ ] run tests - must pass (`go test -race ./internal/cli/... ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/cli/... ./internal/daemon/...`)
 
 ### Task 14: Throwaway Rex Server harness and minimal runner
 

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"io"
 	"os"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -16,22 +17,25 @@ func runDaemon(args []string, _ io.Reader, _, stderr io.Writer) int {
 	flags := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		printf(stderr, "Usage: raptorpack daemon [--replace]\n       raptorpack daemon stop\n")
+		printf(stderr, "Usage: raptorpack daemon [--replace]\n       raptorpack daemon --ensure\n       raptorpack daemon stop\n")
 	}
 	replace := flags.Bool("replace", false, "")
+	ensure := flags.Bool("ensure", false, "")
 	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return 0
 	} else if err != nil {
 		return 2
 	}
-	stop := flags.NArg() == 1 && flags.Arg(0) == "stop" && !*replace
-	if flags.NArg() > 0 && !stop {
+	stop := flags.NArg() == 1 && flags.Arg(0) == "stop" && !*replace && !*ensure
+	if flags.NArg() > 0 && !stop || *ensure && *replace {
 		flags.Usage()
 		return 2
 	}
 
 	p, err := paths.New()
-	if err == nil && stop {
+	if err == nil && *ensure {
+		err = ensureDaemon(p.Socket())
+	} else if err == nil && stop {
 		_, err = daemon.Stop(context.Background(), p)
 	} else if err == nil {
 		// Not in daemon.Run, or its tests would find the real programs.
@@ -45,6 +49,28 @@ func runDaemon(args []string, _ io.Reader, _, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+const (
+	ensureAnswer = 300 * time.Millisecond // for a running daemon to answer status
+	ensureLimit  = 6 * time.Second        // for a new one to start
+)
+
+// ensureDaemon starts the daemon unless one answers quickly.
+func ensureDaemon(socket string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), ensureAnswer)
+	c, err := wire.Dial(ctx, socket, wire.Hello{Role: "ensure"})
+	if err == nil {
+		err = c.Call(ctx, wire.MethodStatus, nil, nil)
+		c.Close()
+	}
+	cancel()
+	if err == nil {
+		return nil
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), ensureLimit)
+	defer cancel()
+	return startDaemon(ctx, socket)
 }
 
 var runDaemonProgram = wire.Start // replaced in tests, where the binary is the test

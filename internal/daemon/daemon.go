@@ -226,8 +226,12 @@ func stop(ctx context.Context, p paths.Paths) (*os.File, bool, error) {
 }
 
 // Path adds the folders where git, gh, viewers and plugins may be to path,
-// since Rex starts programs with a short one.
+// since Rex starts programs with a short one. RAPTORPACK_FIXED_PATH=1 keeps
+// path, so hermetic tests can't reach the real programs.
 func Path(path, home string) string {
+	if os.Getenv("RAPTORPACK_FIXED_PATH") == "1" {
+		return path
+	}
 	folders := filepath.SplitList(path)
 	for _, folder := range []string{
 		"/opt/homebrew/bin", "/usr/local/bin",
