@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -41,7 +42,10 @@ func focusAgent(block string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Role: "focus"})
+	c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Version: version, Role: "focus"})
+	if _, ok := errors.AsType[*wire.VersionError](err); ok {
+		return fmt.Errorf("%w. Run raptorpack daemon --replace", err)
+	}
 	if err != nil {
 		return err
 	}

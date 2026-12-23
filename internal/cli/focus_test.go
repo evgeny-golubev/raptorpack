@@ -53,3 +53,17 @@ func TestFocus(t *testing.T) {
 		t.Errorf("a refusal: %d, %q", code, stderr)
 	}
 }
+
+func TestFocusOtherVersion(t *testing.T) {
+	testenv.Isolate(t)
+	oldVersion := version
+	t.Cleanup(func() { version = oldVersion })
+	fakeDaemon(t, func(m wire.Message) wire.Message {
+		t.Errorf("called %s", m.Method)
+		return wire.Message{Result: []byte(`{}`)}
+	})
+	version = "9.9.9"
+	if code, _, stderr := focus("--agent", "b1"); code != 1 || !strings.Contains(stderr, "the daemon is") || !strings.Contains(stderr, "daemon --replace") {
+		t.Errorf("a daemon of another version: %d, %q", code, stderr)
+	}
+}
