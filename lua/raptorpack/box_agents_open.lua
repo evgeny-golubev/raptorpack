@@ -36,8 +36,6 @@ local function latest_rows(list)
 	return out
 end
 
-local places = { docked = "docked", minimized = "float minimized", open = "float open", closed = "float closed" }
-
 --- A Hub run that the shown agent opened, as v3's external row: ↗ and its
 --- name, else its agent, in the agent's accent; ⇄ when interactive, ⧉ when
 --- docked.
@@ -54,7 +52,10 @@ local function external_row(r, now)
 		or failed and { "✗", c.red }
 		or live and (r.blocked and { "?", c.red } or { "●", colour })
 		or { "■", c.dim }
-	local place = r.docked and "docked" or not r.open and "closed" or r.minimized and "minimized" or "open"
+	local place = r.docked and "docked"
+		or not r.open and "float closed"
+		or r.minimized and "float minimized"
+		or "float open"
 	return {
 		run = r.id,
 		live = live,
@@ -66,7 +67,7 @@ local function external_row(r, now)
 			{ symbols .. " " .. f.plain(r.name or r.agent or "agent"), colour },
 			{ " " .. f.plain(r.task):gsub("%s+", " ") },
 		},
-		detail = f.plain(r.state) .. " · " .. places[place],
+		detail = f.plain(r.state) .. " · " .. place,
 		output = f.plain(r.output):gsub("%s+", " "),
 	}
 end
@@ -122,10 +123,10 @@ end
 --- The IDs of the runs AGENTS shows, in its order; none while it is folded.
 function M.run_ids(data, now, folded)
 	local out = {}
-	local agents, _, rows = lanes(data, now, {})
 	if folded and folded.agents then
 		return out
 	end
+	local agents, _, rows = lanes(data, now, {})
 	for _, i in ipairs(rows or {}) do
 		if agents[i].run then
 			out[#out + 1] = agents[i].run
