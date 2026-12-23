@@ -440,8 +440,8 @@ details. A Hub float is a pane labelled as a Hub run's that isn't docked; a
 place the daemon doesn't know counts as a float. The daemon keeps the last
 focused pane that isn't such a float, and picks the shown member and checks the
 pin with it. A pin holds while the focus is on a Hub float, and ends when the
-focus moves on to another plain pane. A docked Hub pane and a plain pane move the details as before. The
-user picks a partner's details from MEMBERS.
+focus moves on to another plain pane. A docked Hub pane and a plain pane move
+the details as before. The user picks a partner's details from MEMBERS.
 
 **Short calls only.** Rex Server 1.1 holds a block's keys and drawing while a
 task waits on a process. So the sidecar runs only `hub toggle` and `hub stop`,

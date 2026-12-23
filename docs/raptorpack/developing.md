@@ -209,10 +209,10 @@ and `/etc/zprofile`'s `path_helper` puts `/usr/local/bin` and other system
 folders before `$N/bin`, where a real agent may live. So `tools/testlib.sh`
 exports `SHELL=/bin/zsh`, as only zsh reads `ZDOTDIR` (bash and fish would read
 the real HOME's files), points `ZDOTDIR` at the test HOME, and writes
-`$HOME/.zprofile` there, which exports the test HOME and the fixed PATH again. zsh runs it after
-`/etc/zprofile`, in every Hub float and every shell Rex restores. The daemon
-also puts `HOME=<its HOME>` in front of a Hub command while `RAPTORPACK_HOME` is
-set.
+`$HOME/.zprofile` there, which exports the test HOME and the fixed PATH again.
+zsh runs it after `/etc/zprofile`, in every Hub float and every shell Rex
+restores. The daemon also puts `HOME=<its HOME>` in front of a Hub command while
+`RAPTORPACK_HOME` is set.
 
 The doorbell is checked by what lands in a stub's pane. No real agent runs.
 
