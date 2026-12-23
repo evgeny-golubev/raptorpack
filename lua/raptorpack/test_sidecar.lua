@@ -1221,6 +1221,225 @@ function tests.held_gone_from_the_snapshot_clears_the_selection()
 	equal(#st.started, 0, "x then does nothing")
 end
 
+local hub_runs = read_fixture("hub_runs")
+local hub_order = { "codex-docked001", "codex-running01", "pi-blocked0001", "claude-done0001", "agy-failed0001" }
+
+--- A ready sidecar showing hub_runs: claude-1 (block:1) is selected and
+--- opened the runs in hub_order. `change` may edit the data first.
+local function hub_ready(change)
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = real.json.decode(hub_runs).data
+		if change then
+			change(env.data)
+		end
+	end)
+	poll()
+	draw(b)
+	return b
+end
+
+local function with_claude_held(data)
+	data.talk = { held = { { request = 7, name = "claude-1", from = "codex-1", why = "Push to main?" } } }
+end
+
+--- Selects the run `id` with down from the member.
+local function down_to(b, id)
+	for _, want in ipairs(hub_order) do
+		press(b, "down")
+		if want == id then
+			return
+		end
+	end
+end
+
+function tests.hub_down_walks_runs_then_held_then_on()
+	local b = hub_ready(with_claude_held)
+	for i, id in ipairs(hub_order) do
+		press(b, "down")
+		equal(b.cache.hub_run, id, "down " .. i)
+		equal(b.cache.held, nil, "no held with a run")
+	end
+	run()
+	equal(#st.started, 0, "no CLI call while walking")
+	press(b, "down")
+	equal(b.cache.hub_run, nil, "past the runs")
+	equal(b.cache.held, 7, "the held request")
+	press(b, "up")
+	equal(b.cache.hub_run, hub_order[5], "up: back to the last run")
+	equal(b.cache.held, nil, "and off the request")
+	for i = 4, 1, -1 do
+		press(b, "up")
+		equal(b.cache.hub_run, hub_order[i], "up to " .. i)
+	end
+	press(b, "up")
+	equal(b.cache.hub_run, nil, "up from the first run: the member")
+	run()
+	equal(#st.started, 0, "still no CLI call")
+	for _ = 1, 7 do
+		press(b, "down")
+	end
+	equal(b.cache.hub_run, nil, "past the request")
+	equal(b.cache.held, nil, "nothing selected")
+	equal(b.cache.picked, "block:2", "the next member")
+	run()
+	equal(argvs(), "select --sidecar side --agent block:2", "select argv")
+end
+
+function tests.hub_one_member_walks_only_runs_and_held()
+	local b = hub_ready(function(data)
+		with_claude_held(data)
+		data.members = { data.members[1] }
+	end)
+	for _ = 1, 8 do
+		press(b, "down")
+	end
+	equal(b.cache.held, 7, "down stops at the request")
+	for _ = 1, 8 do
+		press(b, "up")
+	end
+	equal(b.cache.hub_run, nil, "up stops at the member")
+	equal(b.cache.held, nil, "nothing selected")
+	run()
+	equal(#st.started, 0, "no CLI call")
+end
+
+function tests.hub_run_off_the_screen_is_reached()
+	local b = hub_ready()
+	local _, lines = draw(b)
+	for _, line in ipairs(lines) do
+		equal(line:find("agy", 1, true), nil, "the agy row is below the screen")
+	end
+	down_to(b, "agy-failed0001")
+	equal(b.cache.hub_run, "agy-failed0001", "reached by down")
+end
+
+function tests.hub_enter_and_click_toggle_an_open_run()
+	local b = hub_ready()
+	press(b, "down")
+	press(b, "enter")
+	run()
+	equal(argvs(), "hub toggle --sidecar side -- codex-docked001", "enter toggles")
+	equal(st.started[1].timeout, 5, "the talk limit")
+	draw(b)
+	local y, row = row_where(b, "run")
+	equal(row.run, "codex-docked001", "the first run row")
+	b.cache.hub_run = nil
+	click(b, 5, y)
+	equal(b.cache.hub_run, "codex-docked001", "the click selects it")
+	run()
+	equal(#st.started, 2, "the click toggles")
+	equal(st.started[2].argv[2] .. " " .. st.started[2].argv[3], "hub toggle", "toggle argv")
+	all_strings()
+end
+
+function tests.hub_enter_and_click_on_an_ended_run_toast()
+	-- One member: no MEMBERS box, so the done claude row is on the screen.
+	local b = hub_ready(function(data)
+		data.members = { data.members[1] }
+	end)
+	down_to(b, "claude-done0001")
+	press(b, "enter")
+	run()
+	equal(#st.started, 0, "nothing runs")
+	has(draw(b), "! The run has ended", "the toast")
+	local y
+	for at, row in ipairs(b.cache.drawn) do
+		if row.run == "claude-done0001" then
+			y = at
+		end
+	end
+	assert(y, "the done claude row is drawn")
+	click(b, 5, y)
+	run()
+	equal(#st.started, 0, "the click runs nothing either")
+end
+
+function tests.hub_x_stops_a_running_run()
+	local b = hub_ready()
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "x on the member does nothing")
+	down_to(b, "codex-running01")
+	press(b, "x")
+	run()
+	equal(argvs(), "hub stop --sidecar side -- codex-running01", "stop argv")
+	equal(st.started[1].timeout, 5, "the talk limit")
+	all_strings()
+	press(b, "down")
+	press(b, "down")
+	equal(b.cache.hub_run, "claude-done0001", "the done claude row")
+	press(b, "x")
+	run()
+	equal(#st.started, 1, "x on an ended run does nothing")
+	b.cache.hub_run = "codex-running01"
+	st.result = { ok = false, code = 1, stderr = "raptorpack: no daemon answered" }
+	press(b, "x")
+	run()
+	has(draw(b), "! raptorpack: no daemon answered", "a failing call: the toast")
+end
+
+function tests.hub_selection_clears()
+	local b = hub_ready()
+	down_to(b, "codex-running01")
+	publish(12, 102, function(env)
+		env.data = real.json.decode(hub_runs).data
+	end)
+	poll()
+	equal(b.cache.hub_run, "codex-running01", "still there: kept")
+	publish(13, 103, function(env)
+		env.data = real.json.decode(hub_runs).data
+		for i, r in ipairs(env.data.runs) do
+			if r.id == "codex-running01" then
+				table.remove(env.data.runs, i)
+			end
+		end
+	end)
+	poll()
+	equal(b.cache.hub_run, nil, "gone: cleared")
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "x then does nothing")
+
+	press(b, "down")
+	b.cache.focus = "agents"
+	press(b, "z")
+	equal(b.state.folded.agents, true, "AGENTS folded")
+	equal(b.cache.hub_run, nil, "folding AGENTS clears it")
+	press(b, "z")
+	press(b, "down")
+	equal(b.cache.hub_run, hub_order[1], "unfolded: down selects again")
+	draw(b)
+	click(b, 5, (row_where(b, "agent")))
+	equal(b.cache.hub_run, nil, "a MEMBERS click clears it")
+
+	b = hub_ready(function(data)
+		with_claude_held(data)
+		data.members = { data.members[1] }
+	end)
+	press(b, "down")
+	draw(b)
+	click(b, 5, (row_where(b, "held")))
+	equal(b.cache.hub_run, nil, "a held click clears it")
+	equal(b.cache.held, 7, "and selects the request")
+end
+
+function tests.hub_running_external_run_runs_the_ticker()
+	local data = real.json.decode(hub_runs).data
+	data.turn, data.agents = nil, nil
+	local now = tonumber(clock)
+	fake_rex()
+	equal(sidecar.running(data, now), true, "a running external run")
+	for _, r in ipairs(data.runs) do
+		if r.external and r.state == "running" then
+			r.state = "done"
+		end
+	end
+	equal(sidecar.running(data, now), false, "only ended runs")
+	data.runs = { { id = "p", kind = "partner", state = "running" } }
+	equal(sidecar.running(data, now), false, "a run without external")
+end
+
 --- A ready sidecar with its Settings page open.
 local function settings_open(change)
 	local b = ready()

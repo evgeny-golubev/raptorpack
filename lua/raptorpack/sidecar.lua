@@ -8,7 +8,8 @@
 -- self.cache.tabs is the tab list of the last snapshot, self.state.tab the
 -- active tab's id (nil for Session), and self.state.tabs each tab's state.
 -- self.cache.runs holds each Tasks tab's call mark (tab_runner.lua).
--- self.cache.held is the number of the held request selected in OPEN.
+-- self.cache.held is the number of the held request selected in OPEN, and
+-- self.cache.hub_run the id of the Hub run selected in AGENTS; one at most.
 local snap = require("extensions.raptorpack.snap")
 local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
@@ -127,6 +128,25 @@ local function held_ids(self)
 	return out
 end
 
+--- The ids of the Hub runs AGENTS shows, none while another member is picked.
+local function run_ids(self)
+	local m = shown(self)
+	if not m or (self.cache.picked and self.cache.picked ~= m.block) then
+		return {}
+	end
+	return agents_open.run_ids(view.data(self.cache.env), view.clock(), self.state.folded or {})
+end
+
+--- The run with id `id` in the snapshot, or nil.
+local function run_of(self, id)
+	local list = view.data(self.cache.env).runs
+	for _, r in ipairs(type(list) == "table" and list or {}) do
+		if type(r) == "table" and r.id == id then
+			return r
+		end
+	end
+end
+
 local function index_of(list, value)
 	for i, v in ipairs(list) do
 		if v == value then
@@ -135,10 +155,13 @@ local function index_of(list, value)
 	end
 end
 
---- Clears the selected held request once OPEN no longer shows it.
-local function drop_hidden_held(self)
+--- Clears the selected held request or run once its box no longer shows it.
+local function drop_hidden(self)
 	if self.cache.held and not index_of(held_ids(self), self.cache.held) then
 		self.cache.held = nil
+	end
+	if self.cache.hub_run and not index_of(run_ids(self), self.cache.hub_run) then
+		self.cache.hub_run = nil
 	end
 end
 
@@ -267,7 +290,7 @@ local function poll(self)
 			if picked == view.data(env).selected or picked == self.cache.answered or not listed(self, picked) then
 				self.cache.picked = nil
 			end
-			drop_hidden_held(self)
+			drop_hidden(self)
 			redraw = true
 		else
 			-- Read it again at the next poll, but log the error once.
@@ -325,11 +348,12 @@ local function fold(self, id)
 	local folded = self.state.folded or {}
 	folded[id] = not folded[id] or nil
 	self.state.folded = folded
-	drop_hidden_held(self)
+	drop_hidden(self)
 	self:redraw()
 end
 
-local timeouts = { diff = cli.DIFF_TIMEOUT, answer = cli.TALK_TIMEOUT, cancel = cli.TALK_TIMEOUT }
+local timeouts =
+	{ diff = cli.DIFF_TIMEOUT, answer = cli.TALK_TIMEOUT, cancel = cli.TALK_TIMEOUT, hub = cli.TALK_TIMEOUT }
 
 --- Runs each argv in turn in a task, stopping at the first failure, which
 --- shows as the toast, then calls done(ok) if given. Calls run one after
@@ -377,7 +401,7 @@ end
 --- Marks `agent` as picked and runs `list`, which starts with its select.
 local function pick(self, agent, list)
 	self.cache.picked = agent ~= view.data(self.cache.env).selected and agent or nil
-	self.cache.answered, self.cache.held = nil, nil
+	self.cache.answered, self.cache.held, self.cache.hub_run = nil, nil, nil
 	self:redraw()
 	run_cli(self, list, function(ok)
 		if self.cache.picked ~= agent then
@@ -402,16 +426,28 @@ local function current(self)
 	return self.cache.picked or view.data(self.cache.env).selected
 end
 
---- Moves the selection `step` rows: from the shown member into its held
---- requests, one at a time, and past the last one to the next member,
---- wrapping at the ends; the daemon shows a member's details.
+--- Moves the selection `step` rows: from the shown member into its Hub runs
+--- and then its held requests, one at a time, and past the last one to the
+--- next member, wrapping at the ends; the daemon shows a member's details.
 local function move(self, step)
-	local ids, list = held_ids(self), members(self)
-	local at = index_of(ids, self.cache.held)
+	local rows, list = {}, members(self)
+	for _, id in ipairs(run_ids(self)) do
+		rows[#rows + 1] = { run = id }
+	end
+	for _, n in ipairs(held_ids(self)) do
+		rows[#rows + 1] = { held = n }
+	end
+	local at
+	for i, r in ipairs(rows) do
+		if (r.run and r.run == self.cache.hub_run) or (r.held and r.held == self.cache.held) then
+			at = i
+		end
+	end
 	local to = at and at + step or step > 0 and 1
-	if to and to <= #ids then
-		-- Up from the first one leaves ids[0], nil: back to the member.
-		self.cache.held = ids[to]
+	if to and to <= #rows then
+		-- Up from the first one leaves rows[0], nil: back to the member.
+		local r = rows[to] or {}
+		self.cache.hub_run, self.cache.held = r.run, r.held
 		self:redraw()
 		return
 	end
@@ -469,6 +505,21 @@ local function answer_held(self, n)
 			run_cli(self, { { "answer", "--sidecar", self.id, "--", tostring(n), text } })
 		end
 	end)
+end
+
+--- Shows or minimizes run `id`'s float; an ended run has none.
+local function toggle_run(self, id)
+	local r = run_of(self, id)
+	if not r then
+		return
+	end
+	if r.open then
+		run_cli(self, { { "hub", "toggle", "--sidecar", self.id, "--", id } })
+	elseif r.state == "running" then
+		toast(self, "The run has no float: raptorpack hub read " .. id)
+	else
+		toast(self, "The run has ended: raptorpack hub read " .. id)
+	end
 end
 
 local function focus_index(self)
@@ -608,14 +659,19 @@ local session_keys = {
 	end,
 	enter = function(self)
 		local agent = current(self)
-		if self.cache.held then
+		if self.cache.hub_run then
+			toggle_run(self, self.cache.hub_run)
+		elseif self.cache.held then
 			answer_held(self, self.cache.held)
 		elseif agent then
 			focus(self, agent)
 		end
 	end,
 	x = function(self)
-		if self.cache.held then
+		local r = self.cache.hub_run and run_of(self, self.cache.hub_run)
+		if r and r.state == "running" then
+			run_cli(self, { { "hub", "stop", "--sidecar", self.id, "--", r.id } })
+		elseif self.cache.held then
 			run_cli(self, { { "cancel", "--sidecar", self.id, "--", tostring(self.cache.held) } })
 		end
 	end,
@@ -681,8 +737,8 @@ for _, name in ipairs(key_names) do
 	end
 end
 
---- True while the shown turn (`turn.at` without `ms`) or one of its
---- subagents runs.
+--- True while the shown turn (`turn.at` without `ms`), one of its
+--- subagents or a Hub run it opened (`external`) runs.
 function M.running(data, now)
 	local turn = type(data.turn) == "table" and data.turn or {}
 	if tonumber(turn.at) and turn.ms == nil then
@@ -690,6 +746,11 @@ function M.running(data, now)
 	end
 	for _, a in ipairs(type(data.agents) == "table" and data.agents or {}) do
 		if type(a) == "table" and agents_open.running(a, now) then
+			return true
+		end
+	end
+	for _, r in ipairs(type(data.runs) == "table" and data.runs or {}) do
+		if type(r) == "table" and r.external and r.state == "running" then
 			return true
 		end
 	end
@@ -719,7 +780,8 @@ local function session_rows(self, cols, no_gear)
 		self.cache.focus,
 		self.cache.picked,
 		no_gear,
-		self.cache.held
+		self.cache.held,
+		self.cache.hub_run
 	)
 end
 
@@ -889,8 +951,12 @@ M.type = {
 				fold(self, row.box)
 			elseif row and row.agent then
 				focus(self, row.agent)
+			elseif row and row.run then
+				self.cache.hub_run, self.cache.held = row.run, nil
+				self:redraw()
+				toggle_run(self, row.run)
 			elseif row and row.held then
-				self.cache.held = row.held
+				self.cache.held, self.cache.hub_run = row.held, nil
 				self:redraw()
 				answer_held(self, row.held)
 			end
