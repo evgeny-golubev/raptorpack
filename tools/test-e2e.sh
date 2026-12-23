@@ -21,17 +21,69 @@ SNAP=$RAPTORPACK_HOME/state/snap
 mkdir -p "$SNAP" && echo "$RP" >"$SNAP/bin" || exit 1
 REAL_HOME=$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')
 
-# Stub agents: each tells Rex it is idle, then sleeps under its own full path,
+# Stub agents: each tells Rex it is idle, then runs under its own full path,
 # so the guard can tell it from a real agent.
-for agent in claude codex; do
-	cat >"$N/bin/$agent" <<EOF
-#!/bin/bash
-printf '\\033]7501;state=idle:app=$agent\\007'
-echo "stub $agent ready"
-exec -a "$N/bin/$agent" /bin/sleep 100000
+#
+# The codex stub logs each line typed into its pane to $N/typed.codex, and
+# answers a doorbell's request, or holds it while $N/codex.hold exists. With
+# RP_STUB_HOOKS=1 it first runs its session-start hook, under the exec -a so
+# the hook finds a codex above it. `codex queue …` logs to $N/codex.queue.
+{
+	printf '#!/bin/bash\nn='%s'\n' "$N"
+	cat <<'EOF'
+if [ "${1:-}" = queue ]; then
+	printf '%s\n' "$*" >>"$n/codex.queue"
+	exit 0
+fi
+printf '\033]7501;state=idle:app=codex\007'
+echo "stub codex ready"
+exec -a "$n/bin/codex" /bin/bash -c '
+n=$1
+if [ -n "${RP_STUB_HOOKS:-}" ]; then
+	printf "{\"session_id\":\"stub-session\"}" | "$n/bin/raptorpack" hook codex session-start >>"$n/codex.hook" 2>&1
+	echo "exit $?" >>"$n/codex.hook"
+fi
+while IFS= read -r line; do
+	printf "%s\n" "$line" >>"$n/typed.codex"
+	case $line in
+	*"read --request "*)
+		id=${line#*read --request }
+		id=${id%%[!0-9]*}
+		if [ -e "$n/codex.hold" ]; then
+			"$n/bin/raptorpack" hold "$id" "needs the user"
+		else
+			"$n/bin/raptorpack" answer "$id" "stub codex got $id"
+		fi >>"$n/codex.log" 2>&1
+		;;
+	esac
+done' codex "$n"
 EOF
-	chmod +x "$N/bin/$agent"
-done
+} >"$N/bin/codex" && chmod +x "$N/bin/codex" || exit 1
+
+# The claude stub sleeps, or with RP_STUB_LOOP=1 runs the shell code in
+# $N/claude.run once it appears, as its own child so the call is this
+# claude's, and writes the output and "exit CODE" to $N/claude.out. The loop
+# has no word -p alone: the waiter would take it for claude -p.
+{
+	printf '#!/bin/bash\nn='%s'\n' "$N"
+	cat <<'EOF'
+printf '\033]7501;state=idle:app=claude\007'
+echo "stub claude ready"
+[ -n "${RP_STUB_LOOP:-}" ] || exec -a "$n/bin/claude" /bin/sleep 100000
+exec -a "$n/bin/claude" /bin/bash -c '
+n=$1
+while :; do
+	if [ -e "$n/claude.run" ]; then
+		code=$(cat "$n/claude.run")
+		rm -f "$n/claude.run"
+		eval "$code" >"$n/claude.out.tmp" 2>&1 </dev/null
+		echo "exit $?" >>"$n/claude.out.tmp"
+		mv "$n/claude.out.tmp" "$n/claude.out"
+	fi
+	sleep 0.1
+done' claude "$n"
+EOF
+} >"$N/bin/claude" && chmod +x "$N/bin/claude" || exit 1
 
 # The claude stub first writes its session file and the sample transcript
 # (with its subagent and plan) under the test HOME and $N/app, or $N/repo when
@@ -708,6 +760,195 @@ smoke_e2e_tasks() {
 	}
 }
 
+T='' TSIDE='' TCLAUDE='' TCODEX='' TFEED='' REQ=''
+
+# Runs shell code $1 in the talk tab's claude stub, as its child, so the call
+# is claude-1's: the test shell has no REX_BLOCK. Prints the output and
+# returns the exit code.
+as_claude() {
+	rm -f "$N/claude.out"
+	printf '%s\n' "$1" >"$N/claude.run.tmp" && mv "$N/claude.run.tmp" "$N/claude.run" || return 1
+	within 150 test -f "$N/claude.out" || {
+		echo "the claude stub ran nothing within 15 s: $1" >&2
+		return 1
+	}
+	sed '$d' "$N/claude.out"
+	return "$(sed -n '$s/^exit //p' "$N/claude.out")"
+}
+
+talk_members() {
+	out=$(as_claude "$RP who --json") || return 1
+	printf '%s\n' "$out" | perl -MJSON::PP -e 'local $/; my $v = decode_json(<STDIN>);
+		my %m = map { $_->{name} => 1 } @{ $v->{members} };
+		exit !($v->{you} eq "claude-1" && $m{"claude-1"} && $m{"codex-1"})'
+}
+
+# Prints field $1 of request $REQ as read --request shows it to claude-1:
+# its state, or the "author name text" of each answer.
+request_field() {
+	out=$(as_claude "$RP read --request $REQ --json") || return 1
+	printf '%s\n' "$out" | perl -MJSON::PP -e 'local $/; my $v = decode_json(<STDIN>); my ($id, $field) = @ARGV;
+		for my $p (map { @{ $_->{posts} } } @{ $v->{threads} || [] }) {
+			if ($field eq "state") { print "$_->{state}\n" for grep { $_->{id} == $id } @{ $p->{requests} || [] } }
+			elsif ($p->{kind} eq "answer" && $p->{request} == $id) { print "$p->{from}{author} $p->{from}{name} $p->{text}\n" }
+		}' "$REQ" "$1"
+}
+
+request_is() {
+	[ "$(request_field state)" = "$1" ]
+}
+
+answered_by_codex() {
+	[ "$(request_field answers)" = "agent codex-1 stub codex got $REQ" ]
+}
+
+typed_lines() {
+	if [ -f "$N/typed.codex" ]; then grep -c . "$N/typed.codex"; else echo 0; fi
+}
+
+typed_once() {
+	[ "$(typed_lines)" = 1 ]
+}
+
+# The tab's CHAT in snapshot $TFEED, one "from>to text" line each.
+chat_lines() {
+	snap_get "$TFEED" 'join "\n", map { ($_->{from} // "") . ">" . ($_->{to} // "") . " " . ($_->{text} // "") } @{ $s->{data}{talk}{chat} || [] }'
+}
+
+chat_has() {
+	chat_lines | grep -qF "$1"
+}
+
+screen_shows_chat() {
+	screen=$(rx capture -b "$TSIDE")
+	printf '%s\n' "$screen" | grep -q "╭ CHAT" &&
+		printf '%s\n' "$screen" | grep -q "claude-1 → codex-1"
+}
+
+# A tab of its own with a looping claude stub and a codex stub, which hear
+# each other only through the daemon.
+smoke_e2e_talk_tab() {
+	T=$(new_session e2e-talk) || return 1
+	shell=$(focused_block "$T") || return 1
+	TCLAUDE=$(rx run -s "$T" -b "$shell" --split=below --focus=false --shell=none --env RP_STUB_LOOP=1 -- "$N/bin/claude") || return 1
+	wait_blocks "$T" dev.raptorpack.sidecar 1 || return 1
+	TSIDE=$(sidecar_block "$T") || return 1
+	rx block call -b "$TSIDE" resize '{"columns":40,"rows":100}' >/dev/null || return 1
+	TFEED=$(feed_of "$TSIDE") || return 1
+	TCODEX=$(rx run -s "$T" -b "$TCLAUDE" --split=below --focus=false --shell=none -- "$N/bin/codex") || return 1
+	within 150 talk_members || {
+		echo "who --json from claude-1 lists no claude-1 and codex-1: $(as_claude "$RP who --json")" >&2
+		return 1
+	}
+}
+
+# The first line typed into codex-1's pane, so no cooldown runs yet: none
+# while the pane has the focus, then the doorbell, which the stub answers.
+smoke_e2e_doorbell() {
+	[ -n "$TCODEX" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	rx focus -s "$T" "$TCODEX" >/dev/null || return 1
+	within 50 focused_in "$T" "$TCODEX" || return 1
+	text="Is the doorbell test green"
+	out=$(as_claude "$RP ask codex-1 '$text' --json") || {
+		echo "ask failed: $out" >&2
+		return 1
+	}
+	REQ=$(printf '%s\n' "$out" | perl -MJSON::PP -e 'local $/; print decode_json(<STDIN>)->{requests}[0]{id}')
+	[ -n "$REQ" ] || {
+		echo "ask gave no request: $out" >&2
+		return 1
+	}
+	sleep 3
+	[ "$(typed_lines)" = 0 ] || {
+		echo "a line was typed into the focused codex pane: $(cat "$N/typed.codex")" >&2
+		return 1
+	}
+	request_is pending || {
+		echo "request $REQ is $(request_field state), not pending, with codex focused" >&2
+		return 1
+	}
+	rx focus -s "$T" "$TCLAUDE" >/dev/null || return 1
+	within 50 typed_once || {
+		echo "no single line typed into codex-1's pane within 5 s of the focus move: $(cat "$N/typed.codex" 2>/dev/null)" >&2
+		return 1
+	}
+	line=$(cat "$N/typed.codex")
+	case $line in
+	*claude-1*"raptorpack read --request $REQ"*) ;;
+	*)
+		echo "the doorbell line lacks claude-1 or raptorpack read --request $REQ: $line" >&2
+		return 1
+		;;
+	esac
+	[ "${#line}" -le 300 ] || {
+		echo "the doorbell line has ${#line} characters, more than 300: $line" >&2
+		return 1
+	}
+	case $line in
+	*"$text"*)
+		echo "the doorbell line has the ask's text: $line" >&2
+		return 1
+		;;
+	esac
+	within 50 answered_by_codex || {
+		echo "request $REQ has no answer from codex-1 within 5 s: $(request_field answers); codex log: $(cat "$N/codex.log" 2>/dev/null)" >&2
+		return 1
+	}
+	for want in "claude-1>codex-1 $text" "codex-1> stub codex got $REQ"; do
+		within 50 chat_has "$want" || {
+			echo "the snapshot's CHAT has no $want: $(chat_lines)" >&2
+			return 1
+		}
+	done
+	within 50 screen_shows_chat || {
+		echo "the sidecar shows no CHAT with claude-1 → codex-1:" >&2
+		rx capture -b "$TSIDE" >&2
+		return 1
+	}
+	[ ! -e "$N/codex.queue" ] || {
+		echo "codex queue ran without a session ID: $(cat "$N/codex.queue")" >&2
+		return 1
+	}
+}
+
+# The other verbs, with nothing new typed into codex-1's pane.
+smoke_e2e_talk_verbs() {
+	[ -n "$REQ" ] || {
+		echo "skipped: smoke_e2e_doorbell did not pass" >&2
+		return 1
+	}
+	before=$(typed_lines)
+	as_claude "$RP say 'Main stays green'" >/dev/null || return 1
+	within 50 chat_has "claude-1> Main stays green" || {
+		echo "the snapshot's CHAT has no claude-1 → all line: $(chat_lines)" >&2
+		return 1
+	}
+	sleep 3
+	[ "$(typed_lines)" = "$before" ] || {
+		echo "say typed into codex-1's pane: $(cat "$N/typed.codex")" >&2
+		return 1
+	}
+	out=$(as_claude "$RP wait $REQ --wait 5") || {
+		echo "wait on the answered request $REQ failed: $out" >&2
+		return 1
+	}
+	printf '%s\n' "$out" | grep -q "stub codex got $REQ" || {
+		echo "wait printed no answer: $out" >&2
+		return 1
+	}
+	if out=$(as_claude "$RP ask nobody-1 'Anyone there'"); then
+		echo "an ask to nobody-1 passed: $out" >&2
+		return 1
+	fi
+	printf '%s\n' "$out" | grep -q codex-1 || {
+		echo "the refused ask lists no codex-1: $out" >&2
+		return 1
+	}
+}
+
 no_real_agents
 make_repo || exit 1
 start_server || exit 1
@@ -719,4 +960,7 @@ guarded smoke_e2e_select
 guarded smoke_e2e_settings
 guarded smoke_e2e_changes
 guarded smoke_e2e_tasks
+guarded smoke_e2e_talk_tab
+guarded smoke_e2e_doorbell
+guarded smoke_e2e_talk_verbs
 summary

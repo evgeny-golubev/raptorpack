@@ -302,17 +302,17 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 2, Task 3, Task 7
 
-- [ ] Rewrite the stub `codex` and add the `RP_STUB_LOOP` mode to the stub `claude` as Approach 10. `tools/testlib.sh` stays as it is. The guard still sees both as stubs: their argv0 is `$N/bin/<agent>`.
-- [ ] Start one tab with the stub claude (`RP_STUB_LOOP=1`) and the stub codex. Wait until `who --json`, run through `$N/claude.run` (the test shell has no `$REX_BLOCK`), lists `claude-1` and `codex-1`.
-- [ ] `smoke_e2e_doorbell`, the first line typed into codex-1's pane, so no cooldown runs yet:
+- [x] Rewrite the stub `codex` and add the `RP_STUB_LOOP` mode to the stub `claude` as Approach 10. `tools/testlib.sh` stays as it is. The guard still sees both as stubs: their argv0 is `$N/bin/<agent>`.
+- [x] Start one tab with the stub claude (`RP_STUB_LOOP=1`) and the stub codex. Wait until `who --json`, run through `$N/claude.run` (the test shell has no `$REX_BLOCK`), lists `claude-1` and `codex-1`.
+- [x] `smoke_e2e_doorbell`, the first line typed into codex-1's pane, so no cooldown runs yet:
   - focus codex; `ask codex-1 "…"` through `$N/claude.run`; after 3 s `$N/typed.codex` is empty and the request is `pending`;
   - focus claude; within 5 s `$N/typed.codex` has one line with `claude-1`, the request number N and `raptorpack read --request N`, at most 300 characters and without the ask's text;
   - within 5 s more, `read --request N --json` (through `$N/claude.run`) has the answer `stub codex got N` from `codex-1` (author `agent`);
   - the sidecar's snapshot `data.talk.chat` has the ask and the answer, and the screen shows `CHAT` and `claude-1 → codex-1`;
   - `$N/codex.queue` doesn't exist: with no session ID, the daemon typed the line.
-- [ ] `smoke_e2e_talk_verbs`, with nothing new typed into codex-1's pane: through `$N/claude.run`, `say` adds a `→ all` line, and after 3 s `$N/typed.codex` has no new line; `wait N --wait 5` on the request already answered exits 0 with the answer; an ask to `nobody-1` lists the names there are.
-- [ ] Tests: the stage 2 and 2b smokes still pass; the guard runs before and after each new smoke.
-- [ ] run tests - must pass (`make check-e2e`)
+- [x] `smoke_e2e_talk_verbs`, with nothing new typed into codex-1's pane: through `$N/claude.run`, `say` adds a `→ all` line, and after 3 s `$N/typed.codex` has no new line; `wait N --wait 5` on the request already answered exits 0 with the answer; an ask to `nobody-1` lists the names there are.
+- [x] Tests: the stage 2 and 2b smokes still pass; the guard runs before and after each new smoke.
+- [x] run tests - must pass (`make check-e2e`)
 
 ### Task 11: E2E: Claude's waiter, `codex queue` and the user's cancel
 
