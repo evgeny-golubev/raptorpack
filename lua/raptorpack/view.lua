@@ -53,6 +53,12 @@ local function selected(data)
 	return members[1]
 end
 
+--- The data of envelope `env`, or {}. Data of another schema may not have the
+--- shape this code reads.
+function M.data(env)
+	return env and env.schema == snap.SCHEMA and type(env.data) == "table" and env.data or {}
+end
+
 --- The rows of envelope `env` (nil before the first snapshot). `folded` maps
 --- box ids to true; `banner` (snap.banner) and `toast` are texts or nil.
 --- Rows about an agent have row.agent = its block.
@@ -60,8 +66,7 @@ function M.rows(env, cols, folded, banner, toast)
 	if cols < 1 then
 		return {}
 	end
-	-- Data of another schema may not have the shape this code reads.
-	local data = env and env.schema == snap.SCHEMA and type(env.data) == "table" and env.data or {}
+	local data = M.data(env)
 	local out = { M.header(data, cols) }
 	if banner then
 		local colour = banner == snap.RECONNECTING and c.yellow or c.red

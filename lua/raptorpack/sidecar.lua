@@ -160,9 +160,11 @@ end
 local function rows(self, cols)
 	local env = self.cache.env
 	if self.cache.page then
-		local data = env and type(env.data) == "table" and env.data or {}
+		if cols < 1 then
+			return {}
+		end
 		local out = settings_page.rows(self.cache.page, cols)
-		table.insert(out, 1, view.header(data, cols))
+		table.insert(out, 1, view.header(view.data(env), cols))
 		return out
 	end
 	local t = self.cache.toast
@@ -213,7 +215,7 @@ M.type = {
 			end
 			-- The gear is the header's last cell; the one before it counts
 			-- too, so it is easier to hit.
-			if ev.y == 1 and ev.x >= (self.cache.width or 0) - 1 then
+			if self.cache.width and ev.y == 1 and ev.x >= self.cache.width - 1 then
 				toggle_page(self)
 				return
 			end
