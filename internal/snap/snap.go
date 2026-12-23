@@ -176,7 +176,8 @@ func (w *Writer) SetLink(up bool) error {
 	w.link = up
 	var errs []error
 	for name, e := range w.entries {
-		errs = append(errs, w.write(name, e))
+		next := *e
+		errs = append(errs, w.write(name, &next))
 	}
 	return errors.Join(errs...)
 }

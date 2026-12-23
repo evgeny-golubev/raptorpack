@@ -221,6 +221,37 @@ func TestSetLink(t *testing.T) {
 	}
 }
 
+func TestSetLinkFails(t *testing.T) {
+	dir := t.TempDir()
+	w, _ := newWriter(t, dir)
+	if err := w.Write("w", "sidecar", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	before := read(t, dir, "w")
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	err := w.SetLink(false)
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err == nil {
+		t.Fatal("SetLink wrote to a read-only folder")
+	}
+	if err := w.beat(); err != nil {
+		t.Fatal(err)
+	}
+	if seq, _ := seqFile(t, dir, "w"); seq != before.Seq {
+		t.Errorf("seq file %d after a failed write, snapshot %d", seq, before.Seq)
+	}
+	if err := w.Write("w", "sidecar", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if after := read(t, dir, "w"); after.RexLink || after.Seq <= before.Seq {
+		t.Errorf("the same data after a failed SetLink: %+v", after)
+	}
+}
+
 func TestRemove(t *testing.T) {
 	dir := t.TempDir()
 	w, _ := newWriter(t, dir)
