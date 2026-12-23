@@ -110,7 +110,7 @@ Without an ID it takes the newest open run of this session.
 
   --open            Only show it, never minimize it
   --session ID      Take the newest open run of another session of Rex
-  --sidecar BLOCK   The call is the user's from that sidecar, tried once; it needs an ID
+  --sidecar BLOCK   Called from that sidecar, tried once with no retry; it needs an ID
 `
 	hubDockHelp = `dock ID [--side right] [--ratio 40] [--json]
 
@@ -121,7 +121,7 @@ Moves a run's float into a split beside the pane that opened it.
 `
 	hubFloatHelp = "float ID [--json]\n\nMoves a docked run back into a minimized float.\n"
 	hubStopHelp  = "stop ID [--sidecar BLOCK] [--json]\n\nEnds a run and closes its pane. Stop an interactive agent once you are done with it,\n" +
-		"but leave a partner to the user.\n\n  --sidecar BLOCK   The call is the user's from that sidecar, tried once\n"
+		"but leave a partner to the user.\n\n  --sidecar BLOCK   Called from that sidecar, tried once with no retry\n"
 )
 
 func runHub(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -587,7 +587,7 @@ func hubToggle(t *talk, args []string) int {
 	switch {
 	case done:
 		return code
-	case t.sidecar != "" && (len(rest) != 1 || p.Open || p.Session != ""):
+	case t.sidecar != "" && (len(rest) != 1 || rest[0] == "" || p.Open || p.Session != ""):
 		return t.wrong("with --sidecar, name one run by its ID, without --open or --session")
 	case len(rest) > 1:
 		return t.wrong("name one run by its ID, or none for the newest")

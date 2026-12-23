@@ -403,6 +403,7 @@ func TestHubFromTheSidecar(t *testing.T) {
 		want string
 	}{
 		{[]string{"toggle", "--sidecar", "block:9"}, "with --sidecar, name one run by its ID"},
+		{[]string{"toggle", "--sidecar", "block:9", "--", ""}, "with --sidecar, name one run by its ID"},
 		{[]string{"toggle", "--sidecar", "block:9", "--open", "--", "claude-abc"}, "without --open or --session"},
 		{[]string{"toggle", "--sidecar", "block:9", "--session", "s1", "--", "claude-abc"}, "without --open or --session"},
 		{[]string{"stop", "--sidecar", "block:9"}, "name one run by its ID"},
