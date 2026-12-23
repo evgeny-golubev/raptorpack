@@ -41,18 +41,15 @@ func saveView(folder string, data []byte) error {
 
 // Cached is `list --cached`: it prints the view that the last list, add, done
 // or login saved, or a loading view, and never waits on the provider. When
-// that view is CacheAge old, or with force, it calls refresh with the refresh
-// lock held, for a refresh that keeps it till it ends. It doesn't while a
-// refresh runs, nor without force when the last one started less than
-// CacheAge ago, as one that fails saves nothing.
+// that view is CacheAge old, or with force, it calls Refresh. It doesn't, without
+// force, when the last refresh started less than CacheAge ago, as one that
+// fails saves nothing.
 func Cached(reminders, force bool, out io.Writer, dataDir func(name string) string, refresh func(lock *os.File) error) error {
 	folder := stateFolder(reminders, dataDir)
 	path := filepath.Join(folder, viewFile)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		v := buildView(reminders, nil, savedState{}, day(time.Now()), nil)
-		v.Loading = true
-		data, err = json.Marshal(v)
+		data, err = json.Marshal(loadingView(reminders))
 	}
 	if err != nil {
 		return err
@@ -60,16 +57,20 @@ func Cached(reminders, force bool, out io.Writer, dataDir func(name string) stri
 	if _, err := fmt.Fprintf(out, "%s\n", bytes.TrimRight(data, "\n")); err != nil {
 		return err
 	}
-	if !force && !older(path) {
+	if !force && (!older(path) || !older(filepath.Join(folder, refreshLock))) {
 		return nil
 	}
+	return Refresh(reminders, dataDir, refresh)
+}
+
+// Refresh calls refresh with the refresh lock held, for a refresh that keeps
+// it till it ends. It doesn't while a refresh runs.
+func Refresh(reminders bool, dataDir func(name string) string, refresh func(lock *os.File) error) error {
+	folder := stateFolder(reminders, dataDir)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return err
 	}
 	lockPath := filepath.Join(folder, refreshLock)
-	if !force && !older(lockPath) {
-		return nil
-	}
 	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
@@ -85,6 +86,24 @@ func Cached(reminders, force bool, out io.Writer, dataDir func(name string) stri
 		return err
 	}
 	return refresh(lock)
+}
+
+// loadingView is shown while no view of today is saved.
+func loadingView(reminders bool) View {
+	v := buildView(reminders, nil, savedState{}, day(time.Now()), nil)
+	v.Loading = true
+	return v
+}
+
+// viewChanged is true when the saved view is no longer the one before gave:
+// a refresh that ends after an add, done or login saved theirs keeps its
+// older view to itself. files.Replace gives each save a new file.
+func viewChanged(folder string, before os.FileInfo) bool {
+	after, _ := os.Stat(filepath.Join(folder, viewFile))
+	if before == nil || after == nil {
+		return (before == nil) != (after == nil)
+	}
+	return !os.SameFile(before, after) || !before.ModTime().Equal(after.ModTime())
 }
 
 // older is true when the file is CacheAge old or more, or missing.

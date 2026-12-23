@@ -125,3 +125,24 @@ func TestTasksListCached(t *testing.T) {
 		t.Errorf("--refresh alone: exit %d", code)
 	}
 }
+
+func TestTasksAddAndDoneRefresh(t *testing.T) {
+	testenv.Isolate(t)
+	got := stubTasksBinary(t)
+	fake := `{"lists":[{"id":"L","title":"My Tasks","tasks":[{"id":"t1","title":"Buy milk","status":"needsAction"}]}]}`
+	if err := os.WriteFile(os.Getenv("RAPTORPACK_TASKS_FAKE"), []byte(fake), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runMain("tasks", "add", "Call the bank"); code != 0 {
+		t.Fatalf("add: exit %d, %s", code, stderr)
+	}
+	if lines := got(1); !slices.Equal(lines, []string{"tasks_list_lock"}) {
+		t.Errorf("add started %q", lines)
+	}
+	if code, _, stderr := runMain("tasks", "--reminders", "done", "--list", "L", "t1"); code != 0 {
+		t.Fatalf("done: exit %d, %s", code, stderr)
+	}
+	if lines := got(2); !slices.Equal(lines, []string{"tasks_--reminders_list_lock", "tasks_list_lock"}) {
+		t.Errorf("done started %q", lines)
+	}
+}

@@ -206,10 +206,15 @@ prints one JSON object. `--reminders` comes only before the verb.
   `rating`, `estimate`, `due_label`, `late`, `done`, `recurring` and `step`.
 - `add TEXT` reads text such as `A. Title (20m) fri`. Without a date the task
   is due today. It goes into the default list. `done --list ID TASK` completes
-  a task. Both print the fresh view.
+  a task. Both make only that change, within 8 s, then print the saved view
+  with the change (the task added, or moved to the done ones), or a loading
+  view while none of today is saved, and start a refresh as `list --cached
+  --refresh` does.
 - `list`, `add`, `done` and `login` save the view they print in `view.json`
   in the tasks or reminders state folder (`0600`, through a temp file and a
-  rename).
+  rename). A loading view isn't saved, nor a `list`'s when `view.json`
+  changed while it ran, so a refresh that ends after an add, done or login
+  doesn't put its older view back.
 - `list --cached` prints that view at once, or before there is one a loading
   view (`problem: ""`, `loading: true`). It never waits on the provider. When
   the view is 50 s old, it starts a `list` in its own session that saves a
@@ -235,7 +240,9 @@ ends with the task that started it), `rex.sleep` holds up keys as `wait`
 does, and a block plugin can't detach. So the tab never waits on Google or
 Reminders to list: `list --cached` returns in milliseconds (its limit is
 5 s), the background refresh does the waiting, and the next poll shows what
-it saved. `add` and `done` still wait, up to 10 s. `L` runs `login
+it saved. `add` and `done` wait on one change: Go gives up after 8 s, inside
+the tab's 10 s, so the tab gets an answer rather than killing a call that may
+have gone through. `L` runs `login
 --detach`, which returns at once; a poll after the sign-in shows the tasks.
 
 The Tasks tab is a smaller port of v3's. It draws only the Today view: the

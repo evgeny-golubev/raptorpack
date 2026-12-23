@@ -4,7 +4,8 @@
 -- wait(0) from a later task (the process ends with the task that started it)
 -- nor rex.sleep lets it go on, so calls stay short: the tab lists with `list
 -- --cached`, which prints the saved view at once and refreshes it in the
--- background, and signs in with `login --detach`, which returns at once. A
+-- background, and signs in with `login --detach`, which returns at once. Add
+-- and done make one change, which Go limits to 8 s, inside cli.TIMEOUT. A
 -- tab keeps one mark table: `busy` while a call runs, `asked` when the last
 -- one started.
 local cli = require("extensions.raptorpack.cli")

@@ -20,25 +20,42 @@ const cliUsage = "usage: raptorpack tasks [--reminders] list [--cached [--refres
 // cliHistoryDays of completed tasks are fetched, for Done today and recurring tasks.
 const cliHistoryDays = 60
 
+// cliWriteLimit bounds an add or done, below the tab's 10 s, so a slow
+// provider gives an error rather than a call the tab kills.
+const cliWriteLimit = 8 * time.Second
+
 // errUsage is a call that doesn't fit cliUsage.
 var errUsage = errors.New(cliUsage)
 
 // Run is `raptorpack tasks`: it prints one JSON object, and exits 0, 1 on a
 // failure (on errOut), or 2 on a usage error. dataDir gives the folder of the
 // "tasks" or "reminders" state. A sign-in or setup problem exits 0 with the
-// view's problem set. A printed view is saved for `list --cached`.
+// view's problem set. A printed view is saved for `list --cached`, but not a
+// list's that ends after another call saved one. Add and done print the saved
+// view with their change, or a loading view, and leave the full list to a
+// refresh.
 func Run(args []string, out, errOut io.Writer, dataDir func(name string) string) int {
 	forReminders := len(args) > 0 && args[0] == "--reminders"
 	if forReminders {
 		args = args[1:]
 	}
-	c := cliCall{reminders: forReminders, provider: providerFor(forReminders)}
+	c := cliCall{reminders: forReminders, provider: providerFor(forReminders), viewFolder: stateFolder(forReminders, dataDir)}
 	c.stateFile = filepath.Join(dataDir("tasks"), GoogleStateFile)
 	if forReminders {
 		c.stateFile = filepath.Join(dataDir("reminders"), RemindersStateFile)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	verb := ""
+	if len(args) > 0 {
+		verb = args[0]
+	}
+	if verb == "add" || verb == "done" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, cliWriteLimit)
+		defer cancel()
+	}
+	before, _ := os.Stat(filepath.Join(c.viewFolder, viewFile))
 
 	result, err := c.run(ctx, args)
 	if errors.Is(err, errUsage) {
@@ -55,8 +72,8 @@ func Run(args []string, out, errOut io.Writer, dataDir func(name string) string)
 		return 1
 	}
 	_, _ = fmt.Fprintf(out, "%s\n", data)
-	if _, ok := result.(View); ok {
-		if err := saveView(stateFolder(forReminders, dataDir), data); err != nil {
+	if v, ok := result.(View); ok && !v.Loading && (verb != "list" || !viewChanged(c.viewFolder, before)) {
+		if err := saveView(c.viewFolder, data); err != nil {
 			_, _ = fmt.Fprintf(errOut, "raptorpack tasks: the view isn't saved: %s\n", err)
 		}
 	}
@@ -64,9 +81,10 @@ func Run(args []string, out, errOut io.Writer, dataDir func(name string) string)
 }
 
 type cliCall struct {
-	reminders bool
-	provider  Provider
-	stateFile string
+	reminders  bool
+	provider   Provider
+	stateFile  string
+	viewFolder string
 }
 
 func (c cliCall) run(ctx context.Context, args []string) (any, error) {
@@ -144,10 +162,81 @@ func (c cliCall) add(ctx context.Context, text string) (any, error) {
 	if c.reminders {
 		t = task{Title: composeTitle("", p.name, p.estimate), Due: due, Priority: p.rating}
 	}
-	if _, err := c.provider.Add(ctx, listID, t, ""); err != nil {
+	id, err := c.provider.Add(ctx, listID, t, "")
+	if err != nil {
 		return c.problem(err)
 	}
-	return c.list(ctx)
+	it := ViewItem{ID: id, List: listID, Title: p.name, Rating: p.rating, Estimate: p.estimate}
+	it.DueLabel, it.Late = dueLabel(due, today)
+	return c.patched(func(v *View) {
+		switch day := today.Format(dateLayout); {
+		case due <= day:
+			v.TodayItems = append(v.TodayItems, it)
+			v.Progress.Total++
+			addLeft(&v.Progress, it.Estimate, 1)
+		case due <= addDays(day, comingDays):
+			v.Coming = append(v.Coming, it)
+		}
+	}), nil
+}
+
+// patched is the saved view with a change the provider took, till the refresh
+// started after it saves the full view, or a loading view without a saved view
+// of today.
+func (c cliCall) patched(change func(v *View)) View {
+	var v View
+	data, err := os.ReadFile(filepath.Join(c.viewFolder, viewFile))
+	if err != nil || json.Unmarshal(data, &v) != nil || v.Problem != "" || v.Loading || v.Today != day(time.Now()).Format(dateLayout) {
+		return loadingView(c.reminders)
+	}
+	change(&v)
+	return v
+}
+
+// addLeft counts a task's estimate, or the task as unknown, n times (-1 takes it off).
+func addLeft(p *Progress, estimate, n int) {
+	if estimate > 0 {
+		p.Left = max(p.Left+n*estimate, 0)
+	} else {
+		p.Unknown = max(p.Unknown+n, 0)
+	}
+}
+
+// markDone moves the task from its row to the end of the done ones, and drops
+// its step row; a step's row just goes.
+func markDone(v *View, listID, id string) {
+	for _, today := range []bool{true, false} {
+		rows := &v.Coming
+		if today {
+			rows = &v.TodayItems
+		}
+		i := slices.IndexFunc(*rows, func(it ViewItem) bool { return it.ID == id && it.List == listID && !it.Done })
+		if i < 0 {
+			continue
+		}
+		it := (*rows)[i]
+		end := i + 1
+		for !it.Step && end < len(*rows) && (*rows)[end].Step {
+			end++
+		}
+		*rows = slices.Delete(*rows, i, end)
+		if it.Step {
+			return
+		}
+		if today {
+			addLeft(&v.Progress, it.Estimate, -1)
+		} else {
+			v.Progress.Total++
+		}
+		v.Progress.Done++
+		it.Done, it.DueLabel, it.Late = true, "done", false
+		at := 0
+		for at < len(v.TodayItems) && v.TodayItems[at].Done {
+			at++
+		}
+		v.TodayItems = slices.Insert(v.TodayItems, at, it)
+		return
+	}
 }
 
 // defaultList is the state's default list while it is there, else the first
@@ -177,5 +266,5 @@ func (c cliCall) done(ctx context.Context, args []string) (any, error) {
 	if err := c.provider.Update(ctx, *listID, flags.Arg(0), change{Status: new(statusCompleted)}); err != nil {
 		return c.problem(err)
 	}
-	return c.list(ctx)
+	return c.patched(func(v *View) { markDone(v, *listID, flags.Arg(0)) }), nil
 }

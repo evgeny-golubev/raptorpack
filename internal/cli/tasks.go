@@ -29,18 +29,38 @@ func runTasks(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		args = append(login[:len(login)-1:len(login)-1], "list", "--cached")
 	}
 	if reminders, force, ok := cachedList(args); ok {
-		list := []string{"tasks", "list"}
-		if reminders {
-			list = []string{"tasks", "--reminders", "list"}
-		}
-		refresh := func(lock *os.File) error { return startDetached(list, lock) }
-		if err := tasks.Cached(reminders, force, stdout, p.PluginData, refresh); err != nil {
+		if err := tasks.Cached(reminders, force, stdout, p.PluginData, detachedRefresh(reminders)); err != nil {
 			printf(stderr, "raptorpack tasks: %s\n", ui.Clean(err.Error()))
 			return 1
 		}
 		return 0
 	}
-	return tasks.Run(args, stdout, stderr, p.PluginData)
+	code := tasks.Run(args, stdout, stderr, p.PluginData)
+	if reminders, ok := changeCall(args); ok && code == 0 {
+		if err := tasks.Refresh(reminders, p.PluginData, detachedRefresh(reminders)); err != nil {
+			printf(stderr, "raptorpack tasks: start the refresh: %s\n", ui.Clean(err.Error()))
+		}
+	}
+	return code
+}
+
+// detachedRefresh starts the `tasks list` that refreshes the saved view.
+func detachedRefresh(reminders bool) func(lock *os.File) error {
+	list := []string{"tasks", "list"}
+	if reminders {
+		list = []string{"tasks", "--reminders", "list"}
+	}
+	return func(lock *os.File) error { return startDetached(list, lock) }
+}
+
+// changeCall is true for `[--reminders] add|done ...`, which prints the saved
+// view with its change and leaves the full list to a refresh.
+func changeCall(args []string) (reminders, ok bool) {
+	reminders = len(args) > 0 && args[0] == "--reminders"
+	if reminders {
+		args = args[1:]
+	}
+	return reminders, len(args) > 0 && (args[0] == "add" || args[0] == "done")
 }
 
 // cachedList reads `[--reminders] list --cached [--refresh]`, which the

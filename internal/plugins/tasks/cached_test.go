@@ -125,6 +125,12 @@ func TestRunSavesTheViews(t *testing.T) {
 	useFake(t, cliFake())
 	c := newCachedTrial(t)
 	var out, errOut strings.Builder
+	for _, args := range [][]string{{"list"}, {"--reminders", "list"}} {
+		if code := Run(args, &out, &errOut, c.dataDir); code != 0 {
+			t.Fatalf("%v: exit %d, %s", args, code, errOut.String())
+		}
+	}
+	out.Reset()
 	if code := Run([]string{"add", "Buy milk"}, &out, &errOut, c.dataDir); code != 0 {
 		t.Fatalf("add: exit %d, %s", code, errOut.String())
 	}

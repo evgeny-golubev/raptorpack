@@ -9,12 +9,17 @@ import (
 	"time"
 )
 
-// runCLI runs Run with the state in the test's folder, and decodes a view
-// from a good exit.
+// runCLI runs Run with the state in a new folder, and decodes a view from a
+// good exit.
 func runCLI(t *testing.T, args ...string) (code int, v View, stderr string) {
 	t.Helper()
+	return runCLIIn(t, t.TempDir(), args...)
+}
+
+// runCLIIn is runCLI with the state in data.
+func runCLIIn(t *testing.T, data string, args ...string) (code int, v View, stderr string) {
+	t.Helper()
 	var out, errOut strings.Builder
-	data := t.TempDir()
 	code = Run(args, &out, &errOut, func(name string) string { return filepath.Join(data, name) })
 	if code == 0 && out.Len() > 0 {
 		if err := json.Unmarshal([]byte(out.String()), &v); err != nil {
@@ -22,6 +27,14 @@ func runCLI(t *testing.T, args ...string) (code int, v View, stderr string) {
 		}
 	}
 	return code, v, errOut.String()
+}
+
+// listedIn lists into data, for an add or done to patch the saved view.
+func listedIn(t *testing.T, data string) {
+	t.Helper()
+	if code, _, stderr := runCLIIn(t, data, "list"); code != 0 {
+		t.Fatalf("list: exit %d: %s", code, stderr)
+	}
 }
 
 func cliToday() string { return day(time.Now()).Format(dateLayout) }
@@ -79,7 +92,9 @@ func TestRunListNotesMoves(t *testing.T) {
 func TestRunAdd(t *testing.T) {
 	t.Run("dated", func(t *testing.T) {
 		path := useFake(t, cliFake())
-		code, v, stderr := runCLI(t, "add", "Call the bank (30m) tomorrow")
+		data := t.TempDir()
+		listedIn(t, data)
+		code, v, stderr := runCLIIn(t, data, "add", "Call the bank (30m) tomorrow")
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
@@ -87,21 +102,47 @@ func TestRunAdd(t *testing.T) {
 		if added == nil || added.Title != "Call the bank (30m)" || added.Due != addDays(cliToday(), 1) {
 			t.Fatalf("added %+v", added)
 		}
-		if got := ids(v.Coming); len(got) != 1 || got[0] != "t3" || v.Coming[0].Estimate != 30 {
+		if got := ids(v.Coming); len(got) != 1 || got[0] != "t3" || v.Coming[0].Estimate != 30 || v.Coming[0].DueLabel != "tomorrow" {
 			t.Errorf("coming %+v", v.Coming)
+		}
+		if v.Progress.Total != 2 {
+			t.Errorf("progress %+v", v.Progress)
+		}
+		saved, err := os.ReadFile(filepath.Join(data, "tasks", viewFile))
+		if err != nil || !strings.Contains(string(saved), `"t3"`) {
+			t.Errorf("saved %s (%v)", saved, err)
 		}
 	})
 	t.Run("undated is due today", func(t *testing.T) {
 		path := useFake(t, cliFake())
-		code, v, stderr := runCLI(t, "add", "Buy milk")
+		data := t.TempDir()
+		listedIn(t, data)
+		code, v, stderr := runCLIIn(t, data, "add", "B. Buy milk")
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
 		if added := fakeTask(t, path, "L", "t3"); added == nil || added.Due != cliToday() {
 			t.Fatalf("added %+v", added)
 		}
-		if !strings.Contains(strings.Join(ids(v.TodayItems), ","), "t3") {
+		if got := strings.Join(ids(v.TodayItems), ","); got != "t1,t2,t3" || v.TodayItems[2].Title != "Buy milk" || v.TodayItems[2].Rating != "B" || v.TodayItems[2].List != "L" {
 			t.Errorf("today %+v", v.TodayItems)
+		}
+		if v.Progress.Total != 3 || v.Progress.Left != 60 || v.Progress.Unknown != 2 {
+			t.Errorf("progress %+v", v.Progress)
+		}
+	})
+	t.Run("without a saved view it loads", func(t *testing.T) {
+		path := useFake(t, cliFake())
+		data := t.TempDir()
+		code, v, stderr := runCLIIn(t, data, "add", "Buy milk")
+		if code != 0 || !v.Loading {
+			t.Fatalf("exit %d, view %+v: %s", code, v, stderr)
+		}
+		if fakeTask(t, path, "L", "t3") == nil {
+			t.Error("the task isn't added")
+		}
+		if _, err := os.Stat(filepath.Join(data, "tasks", viewFile)); err == nil {
+			t.Error("a loading view is saved")
 		}
 	})
 	t.Run("default list", func(t *testing.T) {
@@ -129,21 +170,78 @@ func TestRunDone(t *testing.T) {
 	fake := cliFake()
 	fake.Lists[0].Tasks = append(fake.Lists[0].Tasks, task{ID: "-t3", Title: "Dash", Due: cliToday(), Status: statusOpen})
 	path := useFake(t, fake)
-	if code, _, stderr := runCLI(t, "done", "--list", "L", "--", "-t3"); code != 0 {
+	data := t.TempDir()
+	listedIn(t, data)
+	if code, _, stderr := runCLIIn(t, data, "done", "--list", "L", "--", "-t3"); code != 0 {
 		t.Fatalf("an id after --: exit %d: %s", code, stderr)
 	}
 	if got := fakeTask(t, path, "L", "-t3"); got.Status != statusCompleted {
 		t.Errorf("-t3 is %+v", got)
 	}
-	code, v, stderr := runCLI(t, "done", "--list", "L", "t1")
+	code, v, stderr := runCLIIn(t, data, "done", "--list", "L", "t1")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
 	if got := fakeTask(t, path, "L", "t1"); got.Status != statusCompleted {
 		t.Errorf("t1 is %+v", got)
 	}
-	if v.Progress.Done != 2 || len(v.TodayItems) == 0 || !v.TodayItems[0].Done || v.TodayItems[0].ID != "t1" {
-		t.Errorf("view %+v", v)
+	if got := strings.Join(ids(v.TodayItems), ","); got != "-t3,t1,t2" || !v.TodayItems[1].Done || v.TodayItems[1].DueLabel != "done" {
+		t.Errorf("today %+v", v.TodayItems)
+	}
+	if v.Progress != (Progress{Done: 2, Total: 3, Left: 0, Unknown: 1}) {
+		t.Errorf("progress %+v", v.Progress)
+	}
+}
+
+func TestMarkDone(t *testing.T) {
+	v := View{
+		Progress: Progress{Total: 2, Left: 30, Unknown: 1},
+		TodayItems: []ViewItem{
+			{ID: "a", List: "L", Estimate: 30},
+			{ID: "a1", List: "L", Step: true},
+			{ID: "b", List: "L"},
+			{ID: "b1", List: "L", Step: true},
+		},
+		Coming: []ViewItem{{ID: "c", List: "L", DueLabel: "tomorrow"}},
+	}
+	markDone(&v, "L", "b1")
+	markDone(&v, "L", "a")
+	markDone(&v, "L", "c")
+	markDone(&v, "W", "b")
+	if got := strings.Join(ids(v.TodayItems), ","); got != "a,c,b" || !v.TodayItems[1].Done || v.TodayItems[2].Done {
+		t.Errorf("today %+v", v.TodayItems)
+	}
+	if len(v.Coming) != 0 {
+		t.Errorf("coming %+v", v.Coming)
+	}
+	if v.Progress != (Progress{Done: 2, Total: 3, Left: 0, Unknown: 1}) {
+		t.Errorf("progress %+v", v.Progress)
+	}
+}
+
+func TestRunListKeepsANewerView(t *testing.T) {
+	useFake(t, cliFake())
+	data := t.TempDir()
+	folder := filepath.Join(data, "tasks")
+	if viewChanged(folder, nil) {
+		t.Error("no view before or after is a change")
+	}
+	listedIn(t, data)
+	before, err := os.Stat(filepath.Join(folder, viewFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if viewChanged(folder, before) {
+		t.Error("the same view is a change")
+	}
+	if !viewChanged(folder, nil) {
+		t.Error("a view saved since none is no change")
+	}
+	if err := saveView(folder, []byte(`{"newer":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if !viewChanged(folder, before) {
+		t.Error("a newer view is no change")
 	}
 }
 
