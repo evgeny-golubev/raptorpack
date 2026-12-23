@@ -1000,6 +1000,23 @@ func TestSidecarAdopted(t *testing.T) {
 	}
 }
 
+func TestOldTerminalSidecarClosed(t *testing.T) {
+	s, p, session, tab, a, b := sidecarTab1(t)
+	s.LabelPane(b, "Sidecar: editor")
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	old := uiPane{Session: session, Tab: tab, Label: "Sidecar: editor"}
+	uiMust(t, d.ui.addPane(d.model.status().Rex.InstanceID, b, old))
+	d.look(a)
+	d.expectCalls("a 2.0 sidecar there", 1, 1)
+	if sidecarWindow(t, s, b).WindowID != "" {
+		t.Error("the 2.0 sidecar is still open")
+	}
+	if got := sidecarPanes(t, p); len(got) != 1 || got[b] != (uiPane{}) || d.own(tab) == "" {
+		t.Errorf("ui.json has %+v", got)
+	}
+}
+
 // feedRecord notes what the sidecars tell their feed.
 type feedRecord struct {
 	mu   sync.Mutex

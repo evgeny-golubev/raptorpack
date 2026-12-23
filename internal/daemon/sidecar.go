@@ -195,6 +195,16 @@ func flavoredSidecars(panes map[string]uiPane) map[string]uiPane {
 	return found
 }
 
+// closeOld closes the terminal sidecars that RaptorPack 2.0 opened: their
+// `raptorpack pane session` is gone.
+func (s *sidecars) closeOld(ctx context.Context) {
+	for block, p := range s.ui.panes(s.instance) {
+		if p.Flavor == "" && strings.HasPrefix(p.Label, sidecarLabel) {
+			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
+		}
+	}
+}
+
 // onlySidecars are the panes with a sidecar's label, as talk still tells the user by
 // the program in one.
 func onlySidecars(panes map[string]uiPane) map[string]uiPane {
@@ -300,6 +310,7 @@ func (s *sidecars) update(ctx context.Context) {
 	if !ok {
 		return
 	}
+	s.closeOld(ctx)
 	l := s.look(ctx, agents, ours)
 	waiting := s.findLost(ctx, l, ours)
 	inUse := func(tab string) bool { return len(l.tabs[tab].agents) > 0 }
