@@ -126,7 +126,15 @@ func TestRunAdd(t *testing.T) {
 }
 
 func TestRunDone(t *testing.T) {
-	path := useFake(t, cliFake())
+	fake := cliFake()
+	fake.Lists[0].Tasks = append(fake.Lists[0].Tasks, task{ID: "-t3", Title: "Dash", Due: cliToday(), Status: statusOpen})
+	path := useFake(t, fake)
+	if code, _, stderr := runCLI(t, "done", "--list", "L", "--", "-t3"); code != 0 {
+		t.Fatalf("an id after --: exit %d: %s", code, stderr)
+	}
+	if got := fakeTask(t, path, "L", "-t3"); got.Status != statusCompleted {
+		t.Errorf("-t3 is %+v", got)
+	}
 	code, v, stderr := runCLI(t, "done", "--list", "L", "t1")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
@@ -134,7 +142,7 @@ func TestRunDone(t *testing.T) {
 	if got := fakeTask(t, path, "L", "t1"); got.Status != statusCompleted {
 		t.Errorf("t1 is %+v", got)
 	}
-	if v.Progress.Done != 1 || len(v.TodayItems) == 0 || !v.TodayItems[0].Done || v.TodayItems[0].ID != "t1" {
+	if v.Progress.Done != 2 || len(v.TodayItems) == 0 || !v.TodayItems[0].Done || v.TodayItems[0].ID != "t1" {
 		t.Errorf("view %+v", v)
 	}
 }

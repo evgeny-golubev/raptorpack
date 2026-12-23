@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
@@ -45,5 +46,36 @@ func TestTasksNotSetUpAndUsage(t *testing.T) {
 	}
 	if code, _, stderr := runMain("tasks"); code != 2 || !strings.Contains(stderr, "usage: raptorpack tasks") {
 		t.Errorf("no verb: exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestTasksLoginDetach(t *testing.T) {
+	testenv.Isolate(t)
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	stub := filepath.Join(dir, "raptorpack")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho \"$*\" >"+ran+"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saved := tasksBinary
+	t.Cleanup(func() { tasksBinary = saved })
+	tasksBinary = func() (string, error) { return stub, nil }
+
+	code, stdout, stderr := runMain("tasks", "--reminders", "login", "--detach")
+	if code != 0 || !strings.Contains(stdout, `"provider":"reminders"`) {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	var got []byte
+	for range 100 {
+		if got, _ = os.ReadFile(ran); len(got) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if string(got) != "tasks --reminders login\n" {
+		t.Errorf("the detached run got %q", got)
+	}
+	if code, _, _ := runMain("tasks", "login", "--detach", "x"); code != 2 {
+		t.Errorf("extra args: exit %d", code)
 	}
 }

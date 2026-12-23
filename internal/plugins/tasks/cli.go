@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const cliUsage = "usage: raptorpack tasks [--reminders] list | add TEXT | done --list ID TASK | login | import-client FILE"
+const cliUsage = "usage: raptorpack tasks [--reminders] list | add TEXT | done --list ID TASK | login [--detach] | import-client FILE"
 
 // cliHistoryDays of completed tasks are fetched, for Done today and recurring tasks.
 const cliHistoryDays = 60
