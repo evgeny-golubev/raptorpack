@@ -13,6 +13,9 @@ each step the user takes in the browser or in the tab, stop and wait for them
 to say it is done. Keep each message short: what to open, what to type or
 click, and what they should see.
 
+- In RaptorPack 2.5 the task tabs and Google sign-in are gone; they come back
+  with the Tasks tab in stage 2b. When `raptorpack version` starts with 2.5,
+  tell the user so and stop.
 - When `raptorpack` isn't found, use its full path.
 - In Codex and agy, the sandbox doesn't let RaptorPack reach its daemon. The
   command then says to run it again outside the sandbox: do that.
@@ -141,20 +144,14 @@ has a project or a client from an earlier try, skip the steps they have done.
      path only, never the contents.
    - Several files: say so, and use the newest unless the user names another.
 
-   Import it, and delete the file only when the import succeeds:
-
-   ```sh
-   raptorpack plugin-run tasks import-client "<path>" && rm "<path>"
-   ```
-
-   It prints `Stored the client in the Keychain.` Tell the user the client is now in the macOS
-   Keychain, under `google-tasks-client`, and the download is deleted.
+   Importing it into the Keychain is gone in 2.5, until the Tasks tab comes
+   back in stage 2b. Tell the user to keep the file for then.
 
 Then go to 6.
 
 ## 6. Sign in to Google
 
-Tell the user what will happen before running the command:
+Tell the user what will happen before they sign in:
 
 1. The browser opens Google's account chooser. Choose the account added as
    test user.
@@ -163,22 +160,15 @@ Tell the user what will happen before running the command:
    to Sidecar Tasks (unsafe)**).
 3. Google asks to let Sidecar Tasks see and change the user's tasks. Tick the
    box if one is shown, and click **Continue**.
-4. The browser shows "This window can be closed." The command then says
-   whether the sign-in worked.
+4. The browser shows "This window can be closed." The tab then loads the
+   user's lists.
 
 Tell the user too: if the browser shows "Access blocked" or "Error 403:
-access_denied", Google will not answer the command. They then press `Esc` in
-Claude Code to stop the wait and say what they saw; the fix is in 8.
+access_denied", the sign-in fails. They then say what they saw; the fix is in
+8.
 
-Then run the sign-in. It waits up to 5 minutes, so give the Bash call a
-timeout of 330000 ms:
-
-```sh
-raptorpack plugin-run tasks login
-```
-
-It prints `Signed in to Google Tasks.` on success. On failure, see "If
-something goes wrong". The user can also press `L` in the Tasks tab, which runs the same sign-in.
+Sign-in is gone in 2.5, until the Tasks tab comes back in stage 2b. Then the
+user presses `L` in the Tasks tab. On failure, see "If something goes wrong".
 
 ## 7. Verify
 
@@ -206,9 +196,9 @@ then shows "Sign-in needed" and `L` signs in again.
 | --- | --- | --- |
 | The app name is rejected in step 3 | The name contains "Google" | Choose a name without it, such as `G Task Client` |
 | **Publish app** fails: "configuration is not complete in Branding" | Publishing needs the Branding page complete | Not needed: leave the app in **Testing**. Sign-in then lasts 7 days, and `L` renews it |
-| "Error 403: access_denied" or "Access blocked" in the browser, or `login` ends with "sign-in failed: access denied" or "no answer from the browser" | The account is not a test user | Add it under **Test users** at https://console.cloud.google.com/auth/audience, then run `login` again |
-| The tab shows the wrong account's tasks, or the user chose the wrong account | Signed in with another Google account | Ask first, then sign out with `security delete-generic-password -s google-tasks-client -a refresh_token`. Make sure the right account is a test user, run `login` and choose that account |
-| "Sign-in needed" after about a week | Google ends a Testing app's sign-in after 7 days | Press `L` in the tab, or run `login` |
+| "Error 403: access_denied" or "Access blocked" in the browser, or the sign-in ends with "sign-in failed: access denied" or "no answer from the browser" | The account is not a test user | Add it under **Test users** at https://console.cloud.google.com/auth/audience, then press `L` again |
+| The tab shows the wrong account's tasks, or the user chose the wrong account | Signed in with another Google account | Ask first, then sign out with `security delete-generic-password -s google-tasks-client -a refresh_token`. Make sure the right account is a test user, press `L` and choose that account |
+| "Sign-in needed" after about a week | Google ends a Testing app's sign-in after 7 days | Press `L` in the tab |
 | "Google Tasks is not set up" | No client is stored | Steps 5.5 and 5.6 |
 | "this file is for a Web application client" | The client type is wrong | Create a new client of type **Desktop app** (step 5.5) |
 | The client dialog was closed before **Download JSON** | The JSON file was not saved | Create a new Desktop app client and download it from the dialog |

@@ -408,12 +408,12 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 18
 
-- [ ] `design.md` "2.5" section: the Session boxes and their order, MEMBERS only with two or more agents, `select` pins the details without moving the focus (and when the pin ends), Enter or a click focuses, fold state is local, `settings get|set|list` and the `settings` list in every snapshot, and that uninstall closes the sidecars before it stops the daemon. Delete the `session_follow` and `session_snapshot` rows (~lines 444 and 492) and their text. Mark the `plugin-run tasks login|import-client` row (~line 120) and the sign-in text (~806-809) as gone until the Tasks tab in stage 2b. Note that the `talk.isUser` / `onlySidecars` decision is left for stage 3, and that Changes and Tasks come in stage 2b.
-- [ ] `developing.md`: the box goldens in `testdata/snap/boxes/`, the fixtures built from `testdata/snap/src/` at the golden clock with `TZ=UTC`, the stylua path, and the stub agents that write transcripts in `check-e2e`.
-- [ ] `tasks.md`: the import-client and login steps (~lines 187 and 191) say that sign-in comes back with the Tasks tab in stage 2b.
-- [ ] `CHANGELOG.md`: a stage 2 entry under 2.5.0 (unreleased): every Session box in Lua, `select`, `settings` back as `get|set|list`, the v3 adapter checks in Go and the blank-model fix; Changes and Tasks tabs in stage 2b; `internal/ui` and the plugins' drawing stay until then.
-- [ ] Task-list plugin README and setup skill: stop naming `raptorpack plugin-run tasks login` and `plugin-run tasks import-client`; say that sign-in comes back with the Tasks tab in stage 2b.
-- [ ] Test: Markdown links resolve, and `grep -rn 'plugin-run tasks\|session_follow\|session_snapshot' docs/raptorpack plugins` prints only lines that say the command is gone until stage 2b (other `plugin-run` lines describe code that stays until 2b).
+- [x] `design.md` "2.5" section: the Session boxes and their order, MEMBERS only with two or more agents, `select` pins the details without moving the focus (and when the pin ends), Enter or a click focuses, fold state is local, `settings get|set|list` and the `settings` list in every snapshot, and that uninstall closes the sidecars before it stops the daemon. Delete the `session_follow` and `session_snapshot` rows (~lines 444 and 492) and their text. Mark the `plugin-run tasks login|import-client` row (~line 120) and the sign-in text (~806-809) as gone until the Tasks tab in stage 2b. Note that the `talk.isUser` / `onlySidecars` decision is left for stage 3, and that Changes and Tasks come in stage 2b.
+- [x] `developing.md`: the box goldens in `testdata/snap/boxes/`, the fixtures built from `testdata/snap/src/` at the golden clock with `TZ=UTC`, the stylua path, and the stub agents that write transcripts in `check-e2e`.
+- [x] `tasks.md`: the import-client and login steps (~lines 187 and 191) say that sign-in comes back with the Tasks tab in stage 2b.
+- [x] `CHANGELOG.md`: a stage 2 entry under 2.5.0 (unreleased): every Session box in Lua, `select`, `settings` back as `get|set|list`, the v3 adapter checks in Go and the blank-model fix; Changes and Tasks tabs in stage 2b; `internal/ui` and the plugins' drawing stay until then.
+- [x] Task-list plugin README and setup skill: stop naming `raptorpack plugin-run tasks login` and `plugin-run tasks import-client`; say that sign-in comes back with the Tasks tab in stage 2b.
+- [x] Test: Markdown links resolve, and `grep -rn 'plugin-run tasks\|session_follow\|session_snapshot' docs/raptorpack plugins` prints only lines that say the command is gone until stage 2b (other `plugin-run` lines describe code that stays until 2b).
 
 ## Stage 2b (not in this plan)
 

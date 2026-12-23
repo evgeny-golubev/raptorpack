@@ -36,6 +36,8 @@ and run `setup --only <item>` again for the item you changed.
 | `internal/snap/` | Writes the snapshot files that the Lua blocks read, see "2.5" in [design.md](design.md) |
 | `lua/raptorpack/` | The Rex plugin in Lua: the sidecar block and its tests, `test_*.lua` |
 | `testdata/snap/` | Fixtures that Go and Lua share: snapshots (`*.json`), the screens Lua must draw from them at 40 and 24 columns (`*.w40.txt`, `*.w24.txt`), and `names.json` for file names |
+| `testdata/snap/boxes/` | One box drawn from a fixture, at 40 and 24 columns: `<box>_<fixture>.w40.txt` and `.w24.txt` |
+| `testdata/snap/src/` | v3's made-up Claude session (with its subagent and plan) and Codex rollout. The transcript tests, the fixture builder and the e2e claude stub read them |
 | `tools/test-server.sh`, `tools/test-e2e.sh` | The tests on a throwaway Rex Server. `tools/testlib.sh` has their shared parts |
 | `assets/rex/` | The 2.0 Rex plugin that setup installs, until stage 6 |
 
@@ -47,7 +49,7 @@ and run `setup --only <item>` again for the item you changed.
 | `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
 | `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, `assets/rex/test.lua`, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners and a timing check (a new seq is drawn in under 400 ms) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
-| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. Then it stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
+| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. Then it stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
 | `make check-flaky` | `check-server` and `check-e2e` twice each. Any failure fails | The same |
 | `make check-isolated` | `check`, `check-server` and `check-e2e` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
@@ -66,7 +68,8 @@ For one package: `go test -race ./internal/daemon`.
   `PATH`. With an older one, or none, both say "skipped" and pass.
 - **stylua and luacheck** for `check-lua-lint`, else each is skipped. rokit's
   stylua shim refuses to run outside a rokit project. Pass the real binary
-  then: `make check-lua-lint STYLUA=<path to stylua>`.
+  then:
+  `make check-lua-lint STYLUA=~/.rokit/tool-storage/johnnymorganz/stylua/2.6.0/stylua`.
 
 ### Variables for tests
 
@@ -104,9 +107,22 @@ before you commit:
 
 ```sh
 go test ./internal/daemon -run TestSnapFixtures -update   # the *.json files
-UPDATE=1 make check-server                                # the *.w40.txt and *.w24.txt screens
+UPDATE=1 make check-server                                # the *.w40.txt and *.w24.txt screens and boxes
 git diff testdata/snap
 ```
+
+- `TestSnapFixtures` keeps a few hand-built fixtures and builds the rest with
+  the Go parser from `testdata/snap/src/`. It parses each sample at its own
+  time, then moves every time in the snapshot to the golden clock,
+  2026-12-23 09:30 UTC (1798018200), so the samples look 2 minutes old.
+- The Lua tests draw at that clock (`RAPTORPACK_TEST_CLOCK`). `rex do` runs a
+  file with the caller's time zone, so `tools/testlib.sh` exports `TZ=UTC` for
+  the server and `rex do` alike, and LOG's times match the goldens.
+- Each `test_box_*.lua` compares its boxes with `testdata/snap/boxes/`, and
+  `test_view.lua` the whole screens. A fixture without its screens fails.
+- In `check-e2e` the stub `claude` copies the Claude sample under the test
+  HOME and moves its times to a minute ago: the daemon shows a plan only for 10
+  minutes after its last step.
 
 The other golden files:
 

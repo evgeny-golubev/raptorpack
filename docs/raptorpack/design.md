@@ -8,8 +8,9 @@ writing code.
 ## 2.5: Go daemon, Lua sidecar
 
 RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
-the panes move to Lua blocks in Rex. Stage 1 is done: the plan is
-`docs/plans/20261223-hybrid-1-core.md`. The rest of this document still
+the panes move to Lua blocks in Rex. Stages 1 and 2 are done: the plans are
+`docs/plans/20261223-hybrid-1-core.md` and
+`docs/plans/20261223-hybrid-2-agents.md`. The rest of this document still
 describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
 strip, plugin and settings commands in Parts, and the palette actions for them
 no longer hold. They come back in later stages, built on what this section
@@ -22,7 +23,7 @@ with `dashboard`. Hub answers and talks no longer open in a float: read them
 with `raptorpack hub read`. Dashboard comes back in stage 5. `internal/plugin`,
 `internal/plugins/changes`, `internal/plugins/tasks` and `internal/ui/box.go`
 stay as libraries with no way to run them, because setup's 1.x import and
-stage 2 need their data code.
+stage 2b need their data code.
 
 **Who talks to Rex.** Only the daemon. It follows the windows, opens one
 `dev.raptorpack.sidecar` block per window that has an agent, with
@@ -63,9 +64,9 @@ does the same, and `testdata/snap/names.json` checks that both agree.
 `target.resolve` when it starts, and again every 5 s while it has no snapshot
 file. `session.view` doesn't work there: Rex answers 409 to it from a plugin's
 task. Every 200 ms it reads the `.seq` file, and it reads and decodes the
-`.json` only when the seq changed. In stage 1 it draws the header, the tab bar
-(only with more than one tab), the gear with an empty settings page, and the
-Session box: the selected agent's name, state and branch.
+`.json` only when the seq changed. It draws the clock line, the tab bar (only
+with more than one tab, with one empty row under it), the gear, the Session
+boxes and the settings page, see "Stage 2" below.
 
 At most one banner shows under the header, the first that applies:
 
@@ -76,10 +77,59 @@ At most one banner shows under the header, the first that applies:
 3. `rex_link` is false: "Rex link down: run raptorpack doctor".
 
 **Changing things.** A block changes Rex or RaptorPack only by running
-`raptorpack <verb>`, which asks the daemon. In stage 1 that is
-`raptorpack focus --agent <block>`, run on a click on an agent's row. A verb
-that fails shows its error in a row for 4 s. The binary is `$RAPTORPACK_BIN`,
-else the path in `snap/bin`, else `raptorpack` on Rex's login `PATH`.
+`raptorpack <verb>`: `focus --agent <block>`, `select --sidecar <block> --agent
+<block>` and `settings set <key> <value>`. A verb that fails shows its error in
+a row for 4 s. The binary is `$RAPTORPACK_BIN`, else the path in `snap/bin`,
+else `raptorpack` on Rex's login `PATH`.
+
+**Uninstall.** `uninstall` asks the daemon to close its sidecars before it
+stops it. A sidecar left open would run `daemon --ensure` and start a new one.
+
+### Stage 2: the Session boxes and settings
+
+**Session boxes.** The sidecar draws every v3 Session box from the snapshot,
+in this order:
+
+1. The clock line: `◷ HH:MM  place`, then `N needs you · N working · N idle`
+   and the gear. When narrow, the counts go first.
+2. An error row, when the snapshot has one.
+3. MEMBERS, only with two or more agents in the tab. With one agent there is no
+   name row: it is the focused pane, or the last one shown.
+4. The selected agent's boxes: the agent box (model, title, branch, effort and
+   mode, requests and time worked, context, the 5h and 7d limits), GATE, PLAN,
+   AGENTS (subagents as swimlanes), OPEN (questions and unfinished tasks), the
+   last turn (receipt) and LOG. With no turn and no gate, only AGENTS and OPEN.
+
+Box ids are `members`, `main`, `gate`, `plan`, `agents`, `open`, `receipt` and
+`log`. Every box folds, by a click on its heading or with `[`/`]` and `z`. The
+fold state is local to each sidecar and isn't saved. PgUp, PgDn, Home, End and
+the wheel scroll. While a turn or a subagent runs, the block redraws every
+second.
+
+**Browsing.** Up and down pick the next or previous member and run
+`raptorpack select --sidecar <block> --agent <block>`. The daemon pins that
+agent in the sidecar, so the boxes show it, but the focus doesn't move. The pin
+ends when the agent leaves the tab, or when the tab's focused pane changes
+after the pin was set, so a focus change in Rex moves the details again. Enter,
+or a click on a MEMBERS row, runs `select` and then `focus --agent`: select
+first, so the details follow even when that pane already has the focus.
+
+**Settings.** Go owns the settings file. `raptorpack settings list` prints the
+items as a JSON array (`key`, `label`, `kind`, `value`, and `min`, `max`,
+`step`, `note` where they apply). `settings get <key>` prints `key` and
+`value`. `settings set <key> <value>` writes the file, prints the new item, and
+tells a running daemon with `settings_changed`. Without a daemon that's fine:
+it reads the file again within 2 s. An unknown key or a bad value exits 2. For
+now the items are "Auto-show sidecar" (`sidecar.auto_show`) and "Width"
+(`sidecar.width`, 10 to 90 in steps of 5, for new sidecars).
+
+Every window snapshot carries the list as `data.settings`. The settings page
+(`,` or the gear) draws it and runs `settings set`. The value on screen changes
+with the next snapshot.
+
+**Later.** The Changes and Tasks tabs come in stage 2b, with their data from
+Go. Until then `internal/ui` and the plugins' drawing code stay. Whether talk
+still needs `isUser` and `onlySidecars` is decided in stage 3.
 
 ## Scope
 
@@ -117,7 +167,7 @@ One binary, `raptorpack`:
 | `settings [--session <id>] [--block <id>]` | Opens the settings in a float over the tab, see Sidecar |
 | `help`, `version` | The list of commands, and the version |
 | `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents |
-| `plugin-run tasks login\|import-client <file>` | Signs in to Google Tasks, or stores a Google client in the Keychain, see Tasks and Reminders |
+| `plugin-run tasks login\|import-client <file>` | Gone until the Tasks tab in stage 2b. Signed in to Google Tasks, or stored a Google client in the Keychain |
 | `install-leaf [--session <id>] [--block <id>]` | Internal: opens `view --install-leaf` in a float, for the Rex plugin |
 | `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks, but not Codex's |
 
@@ -437,11 +487,12 @@ Fields are only ever added, and unknown ones are ignored.
 | `hook_test` | `block`, `text` | None. Fails for Codex |
 | `sidecar_toggle` | `tab_id`, `block_id` or `session_id`, and `started` | `shown` |
 | `sidecar_auto_show` | `on`, or nothing to only ask | `on` |
+| `sidecar_select` | `sidecar`, `agent`: block IDs | None. 2.5: the sidecar shows that agent without moving the focus, see "2.5". `no_agent` when the daemon feeds no such sidecar |
+| `settings_changed` | | None. 2.5: the settings file changed, so the daemon reads it again |
 | `strip_toggle` | `plugin`, and `tab_id`, `block_id` or `session_id`, and `started` | `shown`. Fails for a plugin that is off or has no strip, in the Dashboard's tab, and in a tab with another program's pane of the strip's label |
 | `pond_auto_show` | `on`, or nothing to only ask | `on`, saved as `pond.auto_show` |
 | `strip_attach` | `plugin`, `cols`, `rows` | None. From the strip's pane: from then on it gets `strip_rows`, the plugin's last `render` or its error, after each change. Fails when the strip runs another plugin |
 | `strip_key`, `strip_click`, `strip_resize` | `key`, `id`, or `cols` and `rows` | None. For the strip's plugin, after `strip_attach` |
-| `session_follow` | | `folded`: the names of the folded boxes, and `plugins` as in `plugin_tabs`. From then on this client gets `session_snapshot`, `session_hidden` and the plugins' events |
 | `session_pin` | `block` | None. Shows this agent whichever pane has the focus, until it leaves the tab. An empty `block` follows the focus again |
 | `session_fold` | `box`, `folded` | None. Saved, and the same in all sidecars |
 | `plugin_show` | `plugin`, empty for Session, `cols`, `rows` | None. Says which tab is shown, and how much room it has. The first one starts the plugin |
@@ -474,8 +525,8 @@ Fields are only ever added, and unknown ones are ignored.
 
 `hook_claim`, `hook_wait` and `hook_session` are about the pane in the hello's
 `block`. `hook_confirm` needs no block, so another process can confirm.
-`session_follow`, `session_pin` and the `plugin_…` methods but `plugin_call` are about
-the hello's `block` and this connection, and `session_follow` comes first. `leaf_offer` is about
+`session_pin` and the `plugin_…` methods but `plugin_call` are about
+the hello's `block` and this connection. `leaf_offer` is about
 the float in the hello's `block`. The `talk_…`, `held_…` and `hub_…` methods also
 take `tab`, or `tab_id` with Rex's ID of the tab, which wins, and find out who calls
 themselves, see Conversation.
@@ -489,8 +540,7 @@ it.
 | --- | --- | --- |
 | `status_changed` | None | Subscribers |
 | `folds_changed` | `folded` | Subscribers |
-| `session_snapshot` | All that the Session tab shows | The client that called `session_follow`, without a subscription |
-| `session_hidden` | `hidden`: whether the pane's tab is behind another one | The same. Until it comes, the tab is shown |
+| `session_hidden` | `hidden`: whether the pane's tab is behind another one | The Session pane's client, without a subscription. Until it comes, the tab is shown |
 | `plugin_tabs` | `plugins`, each with `name`, `title`, `badge`, `error` and `stopped` | The same |
 | `plugin_render` | `plugin`, and `render` as the plugin sent it, cleaned | The same |
 | `plugin_unused` | `plugin`, `keys` | The same |
@@ -500,8 +550,7 @@ it.
 | `dashboard_snapshot` | Every agent in Rex, see Dashboard | Each client that called `dashboard_follow`, without a subscription |
 
 For the status, subscribe, call `status`, and call it again after each event. A
-hook call or a pane's title alone doesn't send one. For the folds, subscribe before
-`session_follow`.
+hook call or a pane's title alone doesn't send one.
 
 Error codes are `unknown_method`, `bad_params`, `bad_result`, `stopping`, `failed`,
 whose message says why, and `no_agent`, which also comes while the daemon isn't
@@ -803,11 +852,10 @@ and the keys are in [tasks.md](tasks.md).
   `security -i` on standard input, never in an argument, and a value with a line
   break, or whose `security -i` command line passes 4,000 bytes, is refused. An
   expired or refused refresh token is a sign-in error.
-  `plugin-run tasks import-client <file>` stores a Desktop app client.
-  `L` in the tab, or `plugin-run tasks login`, signs in through the browser, with
-  PKCE, a checked `state` and a listener on 127.0.0.1 only, which gives up after 5
-  minutes. `plugin-run` passes the arguments after the name on to the built-in
-  program.
+  `plugin-run tasks import-client <file>` stored a Desktop app client, and `L`
+  in the tab, or `plugin-run tasks login`, signed in through the browser. Both are
+  gone until the Tasks tab in stage 2b. The sign-in code stays: PKCE, a checked
+  `state` and a listener on 127.0.0.1 only, which gives up after 5 minutes.
 - **State.** Each source has one JSON file in its plugin's `data_dir`,
   `tasks_state.json` or `reminders_state.json`, with the fields of the 1.x files, so
   `setup --import` can copy them, and `moving` while a task moves. Fields it doesn't know are

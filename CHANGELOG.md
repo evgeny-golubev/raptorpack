@@ -5,14 +5,40 @@ in each plugin's `plugin.json`.
 
 ## v2.5.0 — unreleased
 
-Stage 1 of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
+Stages 1 and 2 of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
 becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 [design.md](docs/raptorpack/design.md).
 
 > [!IMPORTANT]
 > **RaptorPack 2.5 needs Rex Server 1.1**, for Lua block plugins.
 
-### What's new
+### What's new in stage 2
+
+- **Every Session box in Lua.** The sidecar draws v3's Session boxes from the
+  snapshot: the clock line with counts, MEMBERS (only with two or more
+  agents), the agent box, GATE, PLAN, AGENTS, OPEN, the last turn and LOG.
+  Every box folds, and the fold state stays in the sidecar.
+- **Browse without moving the focus.** Up and down in the sidecar run the new
+  `raptorpack select --sidecar <block> --agent <block>`, so the boxes show
+  another agent while your pane keeps the focus. Enter or a click selects it
+  and then focuses its pane.
+- **`raptorpack settings` is back** as `get`, `set` and `list`, in JSON. Every
+  snapshot carries the settings, and the sidecar's settings page (`,` or the
+  gear) changes them with `settings set`.
+- **v3's transcript and adapter checks** now run as Go tests on v3's made-up
+  samples.
+
+### Fixed in stage 2
+
+- A blank model label no longer hides the agent's model, in the boxes and in
+  MEMBERS.
+
+### Later
+
+- The Changes and Tasks tabs come in stage 2b, with their data from Go. Until
+  then `internal/ui` and the plugins' drawing code stay.
+
+### What's new in stage 1
 
 - **Lua sidecar shell.** One `dev.raptorpack.sidecar` block per window with an
   agent, opened and closed by the daemon. For now it shows the header and the
@@ -24,11 +50,13 @@ becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 - **`raptorpack daemon --ensure`** starts the daemon unless one answers. The
   Lua plugin runs it when it loads, and again while the daemon is gone.
 - **`raptorpack focus --agent <block>`** focuses an agent's pane.
+- **`uninstall` closes the sidecars** before it stops the daemon, so none of
+  them starts it again.
 
 ### Removed for now
 
 - The Go panes: `pane session`, `pane dashboard`, `pane settings`, and the
-  `settings` command.
+  `settings` command (back in stage 2 as `settings get|set|list`).
 - The plugin runtime and its commands, `plugin` and `plugin-run`, and the
   strips with the crab pond (`strip`).
 - The viewer floats: `view`, `diff`, `install-leaf`, and Hub answers and talks
@@ -40,7 +68,7 @@ becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
   plugin on in the settings, until plugins come back in a later stage.
 
 `internal/plugin`, `internal/plugins/changes`, `internal/plugins/tasks` and
-`internal/ui/box.go` stay as libraries until stage 2, for their data code.
+`internal/ui/box.go` stay as libraries until stage 2b, for their data code.
 
 ### Tests
 
@@ -50,6 +78,10 @@ becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 - `make check-lua-lint` (stylua and luacheck), and `go test -race` in
   `make check`.
 - `make check-lua`, which ran in your own Rex, is gone.
+- Stage 2: box goldens at 40 and 24 columns in `testdata/snap/boxes/`,
+  fixtures built by the Go parser at a fixed clock with `TZ=UTC`, a check that
+  a new snapshot is drawn in under 400 ms, and stub agents in `check-e2e` that
+  write made-up transcripts.
 
 ## v2.0.0 — 2026-12-21
 

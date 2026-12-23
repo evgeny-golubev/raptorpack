@@ -2,7 +2,7 @@
 
 > **Disabled in RaptorPack 2.5.** Its `raptorpack plugin` commands are removed,
 > so the skills can't reach Google Tasks or Apple Reminders. The plugin comes
-> back in a later stage.
+> back with the Tasks tab in stage 2b, and Google sign-in with it.
 
 Start something with Claude and it lands on your to-do list. Finish it, and
 Claude reports it done for you to confirm with one key.
@@ -134,7 +134,7 @@ Update RaptorPack separately.
 | --- | --- |
 | `raptorpack` is not found | Install RaptorPack and run `raptorpack setup`. The plugin teaches Claude the actions; RaptorPack runs them. |
 | "is off, so its actions can't be called" | Turn the plugin on with `raptorpack setup --only plugin-tasks` or `--only plugin-reminders`. |
-| Google sign-in fails or expires | Press `L` in the Tasks tab, or run `raptorpack plugin-run tasks login`. More in [the task tabs guide](../../docs/raptorpack/tasks.md). |
+| Google sign-in fails or expires | Press `L` in the Tasks tab. In 2.5 sign-in is gone; it comes back with the Tasks tab in stage 2b. More in [the task tabs guide](../../docs/raptorpack/tasks.md). |
 | Reminders access is denied | Allow access in System Settings, Privacy and Security, Reminders, then press `L` in the Reminders tab. |
 | A reported task is still open | Select its Attention report in the matching task tab and press `y` to confirm, or `n` to reject it. Reporting alone does not complete it. |
 
