@@ -1,14 +1,16 @@
 -- The dev.raptorpack.sidecar block: draws the snapshot the daemon writes for
 -- its window under <state>/snap/ (snap.lua). It never changes Rex itself:
 -- clicks run the raptorpack CLI, and the daemon acts. Folded boxes are kept
--- by id in self.state.folded; the Settings page shows while self.cache.page
--- is set.
+-- by id in self.state.folded and the scroll offset in self.state.scroll; the
+-- Settings page shows while self.cache.page is set. self.cache.picked is the
+-- member just picked, until a snapshot selects it.
 local snap = require("extensions.raptorpack.snap")
 local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
 local tabs = require("extensions.raptorpack.tabs")
 local settings_page = require("extensions.raptorpack.settings_page")
 local format = require("extensions.raptorpack.format")
+local agents_open = require("extensions.raptorpack.box_agents_open")
 
 local M = {}
 
@@ -86,6 +88,9 @@ local function poll(self)
 		local env, err = snap.load(path(self, ".json"))
 		if env then
 			self.cache.env, self.cache.load_err = env, nil
+			if self.cache.picked == view.data(env).selected then
+				self.cache.picked = nil
+			end
 			redraw = true
 		else
 			-- Read it again at the next poll, but log the error once.
@@ -123,6 +128,13 @@ local function banner(self)
 	return snap.banner(self.cache.env, self.cache.stale)
 end
 
+local function stop_ticker(self)
+	if self.cache.ticker then
+		self.cache.ticker:stop()
+		self.cache.ticker = nil
+	end
+end
+
 local function toggle_page(self, open)
 	if open == nil then
 		open = not self.cache.page
@@ -138,13 +150,102 @@ local function fold(self, id)
 	self:redraw()
 end
 
-local function focus(self, agent)
+--- Runs each argv in turn in a task, stopping at the first failure, which
+--- shows as the toast.
+local function run_cli(self, ...)
+	local list = { ... }
 	self:after(0, function()
-		local ok, err = cli.run({ "focus", "--agent", agent })
-		if not ok and not self.cache.closed then
-			toast(self, err)
+		for _, argv in ipairs(list) do
+			local ok, err = cli.run(argv)
+			if not ok then
+				if not self.cache.closed then
+					toast(self, err)
+				end
+				return
+			end
 		end
 	end)
+end
+
+local function select_argv(self, agent)
+	return { "select", "--sidecar", self.id, "--agent", agent }
+end
+
+--- Shows member `agent`'s details and focuses its pane: select first, so the
+--- details follow even when that pane already has the focus.
+local function focus(self, agent)
+	self.cache.picked = agent
+	self:redraw()
+	run_cli(self, select_argv(self, agent), { "focus", "--agent", agent })
+end
+
+local function members(self)
+	local out = {}
+	local list = view.data(self.cache.env).members
+	for _, m in ipairs(type(list) == "table" and list or {}) do
+		if type(m) == "table" and m.block then
+			out[#out + 1] = m
+		end
+	end
+	return out
+end
+
+local function current(self)
+	return self.cache.picked or view.data(self.cache.env).selected
+end
+
+--- Picks the member `step` rows on, wrapping at the ends, and has the daemon
+--- show its details.
+local function move(self, step)
+	local list = members(self)
+	if #list < 2 then
+		return
+	end
+	local at = current(self)
+	local i = step > 0 and 0 or 1
+	for k, m in ipairs(list) do
+		if m.block == at then
+			i = k
+		end
+	end
+	local next = list[(i - 1 + step) % #list + 1].block
+	self.cache.picked = next
+	self:redraw()
+	run_cli(self, select_argv(self, next))
+end
+
+-- Rows a wheel notch scrolls.
+local wheel_rows = 3
+
+--- Scrolls to row offset `to`, kept within the rows the last draw had.
+local function scroll_to(self, to)
+	self.state.scroll = math.max(0, math.min(self.cache.bottom or 0, to))
+	self:redraw()
+end
+
+local function page_rows(self)
+	return math.max(1, (self.cache.height or 2) - 1)
+end
+
+local function focus_index(self)
+	for i, id in ipairs(self.cache.boxes or {}) do
+		if id == self.cache.focus then
+			return i
+		end
+	end
+end
+
+--- Moves the focus `step` boxes on (first or last with none) and has the
+--- next draw scroll its title into view.
+local function focus_step(self, step)
+	local list = self.cache.boxes or {}
+	if #list == 0 then
+		return
+	end
+	local i = focus_index(self)
+	i = i and math.max(1, math.min(#list, i + step)) or step > 0 and 1 or #list
+	self.cache.focus, self.cache.reveal = list[i], true
+	self:redraw()
 end
 
 local function switch(self, step)
@@ -157,18 +258,129 @@ local function switch(self, step)
 	end
 end
 
-local function rows(self, cols)
-	local env = self.cache.env
-	if self.cache.page then
-		if cols < 1 then
-			return {}
+local session_keys = {
+	up = function(self)
+		move(self, -1)
+	end,
+	down = function(self)
+		move(self, 1)
+	end,
+	pageup = function(self)
+		scroll_to(self, (self.state.scroll or 0) - page_rows(self))
+	end,
+	pagedown = function(self)
+		scroll_to(self, (self.state.scroll or 0) + page_rows(self))
+	end,
+	home = function(self)
+		scroll_to(self, 0)
+	end,
+	["end"] = function(self)
+		scroll_to(self, self.cache.bottom or 0)
+	end,
+	["["] = function(self)
+		focus_step(self, -1)
+	end,
+	["]"] = function(self)
+		focus_step(self, 1)
+	end,
+	z = function(self)
+		if not focus_index(self) then
+			focus_step(self, 1)
 		end
-		local out = settings_page.rows(self.cache.page, cols)
-		table.insert(out, 1, view.header(view.data(env), cols))
-		return out
+		if focus_index(self) then
+			fold(self, self.cache.focus)
+		end
+	end,
+	enter = function(self)
+		local agent = current(self)
+		if agent then
+			focus(self, agent)
+		end
+	end,
+}
+
+local function press(self, name)
+	if name == "tab" then
+		switch(self, 1)
+	elseif name == "shift+tab" then
+		switch(self, -1)
+	elseif name == "," then
+		toggle_page(self)
+	elseif name == "escape" then
+		toggle_page(self, false)
+	elseif not self.cache.page and session_keys[name] then
+		session_keys[name](self)
 	end
+end
+
+-- No catch-all key exists, so every key a tab may use is declared.
+local key_names = {
+	"tab",
+	"shift+tab",
+	"enter",
+	"escape",
+	"space",
+	"backspace",
+	"delete",
+	"up",
+	"down",
+	"left",
+	"right",
+	"pageup",
+	"pagedown",
+	"home",
+	"end",
+}
+for ch in
+	("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]?/-+=,.;:'\"`~!@#$%^&*(){}|<>_\\"):gmatch(".")
+do
+	key_names[#key_names + 1] = ch
+end
+local keys = {}
+for _, name in ipairs(key_names) do
+	keys[name] = function(self)
+		press(self, name)
+	end
+end
+
+--- True while the shown turn (`turn.at` without `ms`) or one of its
+--- subagents runs.
+function M.running(data, now)
+	local turn = type(data.turn) == "table" and data.turn or {}
+	if tonumber(turn.at) and turn.ms == nil then
+		return true
+	end
+	for _, a in ipairs(type(data.agents) == "table" and data.agents or {}) do
+		if type(a) == "table" and agents_open.running(a, now) then
+			return true
+		end
+	end
+	return false
+end
+
+--- Redraws every second, for the running clocks, until nothing runs.
+local function start_ticker(self)
+	self.cache.ticker = self:every(1, function()
+		if self.cache.closed or not M.running(view.data(self.cache.env), view.clock()) then
+			stop_ticker(self)
+		else
+			self:redraw()
+		end
+	end)
+end
+
+--- The Session rows and the gear's index in them.
+local function session_rows(self, cols)
 	local t = self.cache.toast
-	return view.rows(env, cols, self.state.folded or {}, banner(self), t and t.text)
+	return view.rows(
+		self.cache.env,
+		cols,
+		self.state.folded or {},
+		banner(self),
+		t and t.text,
+		self.cache.focus,
+		self.cache.picked
+	)
 end
 
 M.type = {
@@ -179,17 +391,69 @@ M.type = {
 			start(self)
 		end
 		local drawn = {}
-		self.cache.width, self.cache.drawn = frame.width, drawn
+		local cols = frame.width
+		self.cache.width, self.cache.drawn, self.cache.gear_row = cols, drawn, nil
 		self.cache.minute = os.date("%H:%M", view.clock())
-		local out = rows(self, frame.width)
-		for y = 1, math.min(frame.height, #out) do
-			drawn[y] = out[y]
-			format.print_row(frame, y, out[y])
-		end
 		self.state.drawn_seq = self.cache.env and self.cache.env.seq
+		local list = tabs.list()
+		-- The settings button ends the tab bar, else the clock row. An empty
+		-- row parts the bar from the page.
+		local top = 0
+		if #list > 1 and cols >= 1 then
+			local bar
+			bar, self.cache.bar = tabs.bar(list, tabs.index(list, self.state.tab), cols - 2)
+			drawn[1] = format.spread(bar, { { view.gear, format.colours.aqua } }, cols)
+			format.print_row(frame, 1, drawn[1])
+			top, self.cache.gear_row = 2, 1
+		end
+		local height = math.max(0, frame.height - top)
+		local function show(rows, from)
+			for y = 1, math.min(height, #rows - from) do
+				drawn[y + top] = rows[y + from]
+				format.print_row(frame, y + top, rows[y + from])
+			end
+		end
+		if self.cache.page then
+			if cols < 1 then
+				return
+			end
+			local rows = settings_page.rows(self.cache.page, cols)
+			table.insert(rows, 1, view.header(view.data(self.cache.env), cols))
+			self.cache.gear_row = self.cache.gear_row or top + 1
+			show(rows, 0)
+			return
+		end
+		local rows, gear = session_rows(self, cols)
+		local boxes, focus_at = {}, nil
+		for i, row in ipairs(rows) do
+			if row.box then
+				boxes[#boxes + 1] = row.box
+				if row.box == self.cache.focus then
+					focus_at = i
+				end
+			end
+		end
+		self.cache.boxes = boxes
+		local bottom = math.max(0, #rows - height)
+		local scroll = self.state.scroll or 0
+		if self.cache.reveal and focus_at then
+			scroll = math.max(math.min(scroll, focus_at - 1), focus_at - height)
+		end
+		self.cache.reveal = nil
+		scroll = math.max(0, math.min(bottom, scroll))
+		self.state.scroll, self.cache.bottom, self.cache.height = scroll, bottom, height
+		if gear and gear > scroll and gear <= scroll + height then
+			self.cache.gear_row = self.cache.gear_row or gear - scroll + top
+		end
+		show(rows, scroll)
+		local data = view.data(self.cache.env)
+		if not self.cache.ticker and not self.cache.closed and M.running(data, view.clock()) then
+			start_ticker(self)
+		end
 	end,
 	close = function(self)
 		self.cache.closed = true
+		stop_ticker(self)
 		for _, key in ipairs({ "poller", "locator" }) do
 			if self.cache[key] then
 				self.cache[key]:stop()
@@ -197,25 +461,22 @@ M.type = {
 			end
 		end
 	end,
-	keys = {
-		[","] = function(self)
-			toggle_page(self)
-		end,
-		escape = function(self)
-			toggle_page(self, false)
-		end,
-		tab = function(self)
-			switch(self, 1)
-		end,
-	},
+	keys = keys,
 	on = {
 		mouse = function(self, ev)
-			if not ev or ev.kind ~= "press" or ev.button ~= "left" then
+			if not ev then
 				return
 			end
-			-- The gear is the header's last cell; the one before it counts
-			-- too, so it is easier to hit.
-			if (self.cache.width or 0) >= 1 and ev.y == 1 and ev.x >= self.cache.width - 1 then
+			if ev.kind == "wheel" and ev.dy and not self.cache.page then
+				scroll_to(self, (self.state.scroll or 0) + ev.dy * wheel_rows)
+				return
+			end
+			if ev.kind ~= "press" or ev.button ~= "left" then
+				return
+			end
+			-- The gear is the row's last cell; the one before it counts too,
+			-- so it is easier to hit.
+			if ev.y == self.cache.gear_row and ev.x >= (self.cache.width or 0) - 1 then
 				toggle_page(self)
 				return
 			end

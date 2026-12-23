@@ -341,12 +341,12 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 4, Task 13
 
-- [ ] Session keys as v3: up/down pick the next or previous member (wrapping) into `self.cache.picked` and run `cli.run({"select","--sidecar",self.id,"--agent",b})` in a task; `picked` clears once a snapshot's `selected` equals it. PgUp/PgDn/Home/End and the wheel scroll `self.state.scroll`, clamped to the rows; `[`/`]` pick a box (`self.cache.focus`), `z` folds it; Enter runs `select` then `focus --agent` for the picked or selected member. Declare every key v3 declares.
-- [ ] A click on a MEMBERS row runs `select` then `focus --agent` for it; a heading click folds as today. Errors show the 4 s toast.
-- [ ] A 1 s ticker redraws while the shown turn runs (`turn.at` without `ms`) or a subagent runs, and stops when nothing runs or the block closes, as v3's `M.running` and `start_ticker`.
-- [ ] Keep the gear's row from `view.rows` in `self.cache.gear_row` (nil once it scrolls off) and test clicks against it instead of `ev.y == 1`. `tabs.bar` callers keep one empty row under the tab bar when it shows; the gear stays on the clock row without a tab bar.
-- [ ] Tests (fake rex): up/down wrap at the ends and call `rex.exec.start` with `{BIN, "select", "--sidecar", <id>, "--agent", b}`; scroll clamps; `z` folds the picked box; Enter and a member click start `select` then `{BIN, "focus", "--agent", b}`; a failing select or focus shows the toast; the ticker redraws once a second while a turn runs and stops after it ends; a gear click after a scroll does nothing on row 1; a two-tab fake list draws the empty row.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Session keys as v3: up/down pick the next or previous member (wrapping) into `self.cache.picked` and run `cli.run({"select","--sidecar",self.id,"--agent",b})` in a task; `picked` clears once a snapshot's `selected` equals it. PgUp/PgDn/Home/End and the wheel scroll `self.state.scroll`, clamped to the rows; `[`/`]` pick a box (`self.cache.focus`), `z` folds it; Enter runs `select` then `focus --agent` for the picked or selected member. Declare every key v3 declares.
+- [x] A click on a MEMBERS row runs `select` then `focus --agent` for it; a heading click folds as today. Errors show the 4 s toast.
+- [x] A 1 s ticker redraws while the shown turn runs (`turn.at` without `ms`) or a subagent runs, and stops when nothing runs or the block closes, as v3's `M.running` and `start_ticker`.
+- [x] Keep the gear's row from `view.rows` in `self.cache.gear_row` (nil once it scrolls off) and test clicks against it instead of `ev.y == 1`. `tabs.bar` callers keep one empty row under the tab bar when it shows; the gear stays on the clock row without a tab bar.
+- [x] Tests (fake rex): up/down wrap at the ends and call `rex.exec.start` with `{BIN, "select", "--sidecar", <id>, "--agent", b}`; scroll clamps; `z` folds the picked box; Enter and a member click start `select` then `{BIN, "focus", "--agent", b}`; a failing select or focus shows the toast; the ticker redraws once a second while a turn runs and stops after it ends; a gear click after a scroll does nothing on row 1; a two-tab fake list draws the empty row.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 15: Lua settings page
 

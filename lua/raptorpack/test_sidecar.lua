@@ -92,7 +92,7 @@ local function fake_rex()
 				st.started[#st.started + 1] = { argv = argv, opts = opts }
 				return {
 					wait = function()
-						return st.result
+						return type(st.result) == "function" and st.result(argv) or st.result
 					end,
 					kill = function() end,
 				}
@@ -132,7 +132,8 @@ local function block()
 			function h.stop()
 				h.stopped = true
 			end
-			st[delay == sidecar.POLL and "poller" or "locator"] = h
+			local name = delay == sidecar.POLL and "poller" or delay == sidecar.LOCATE and "locator" or "ticker"
+			st[name] = h
 			return h
 		end,
 		redraw = function(self)
@@ -148,7 +149,14 @@ local function draw(b, width)
 		lines[y] = table.concat({ ... })
 	end
 	st.def.draw(b, frame)
-	return table.concat(lines, "\n")
+	local last = 0
+	for y in pairs(lines) do
+		last = math.max(last, y)
+	end
+	for y = 1, last do
+		lines[y] = lines[y] or ""
+	end
+	return table.concat(lines, "\n"), lines
 end
 
 --- Runs the tasks queued so far with a delay below `upto` (1 by default).
@@ -196,6 +204,33 @@ local function ready()
 	run()
 	equal(b.cache.window, W, "window located")
 	publish(10, 100)
+	poll()
+	draw(b)
+	return b
+end
+
+--- The CLI calls started so far, without the binary, joined by "|".
+local function argvs()
+	local out = {}
+	for _, s in ipairs(st.started) do
+		equal(s.argv[1], BIN, "binary")
+		out[#out + 1] = table.concat(s.argv, " ", 2)
+	end
+	return table.concat(out, "|")
+end
+
+local function press(b, name)
+	st.def.keys[name](b)
+end
+
+--- A ready sidecar showing two_agents with a third member, block:3.
+local function three_agents()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = real.json.decode(real.json.encode(two_agents.data))
+		local m = env.data.members
+		m[3] = { block = "block:3", agent = "codex", state = "idle", name = "codex-2" }
+	end)
 	poll()
 	draw(b)
 	return b
@@ -372,16 +407,230 @@ function tests.agent_click_focuses_and_failure_toasts()
 	local y, row = row_where(b, "agent")
 	equal(row.agent, "block:1", "row agent")
 	click(b, 5, y)
-	equal(#st.started, 0, "focus runs in a task")
+	equal(#st.started, 0, "select and focus run in a task")
 	run()
-	equal(#st.started, 1, "focus started")
-	equal(table.concat(st.started[1].argv, " "), BIN .. " focus --agent block:1", "focus argv")
+	equal(argvs(), "select --sidecar side --agent block:1|focus --agent block:1", "select, then focus")
 	st.result = { ok = false, code = 1, stderr = "raptorpack: no agent block:1" }
 	click(b, 5, y)
 	run()
+	equal(#st.started, 3, "a failing select stops before focus")
 	has(draw(b), "! raptorpack: no agent block:1", "toast")
 	run(sidecar.TOAST + 1)
 	equal(draw(b):find("no agent", 1, true), nil, "toast gone after 4 s")
+end
+
+function tests.up_down_pick_members_and_wrap()
+	local b = three_agents()
+	press(b, "down")
+	equal(b.cache.picked, "block:3", "down from the selected block:2")
+	equal(#st.started, 0, "select runs in a task")
+	run()
+	press(b, "down")
+	run()
+	equal(b.cache.picked, "block:1", "down wraps to the first")
+	press(b, "up")
+	run()
+	equal(b.cache.picked, "block:3", "up wraps to the last")
+	equal(
+		argvs(),
+		"select --sidecar side --agent block:3|select --sidecar side --agent block:1|select --sidecar side --agent block:3",
+		"select argv"
+	)
+	has(draw(b), "▸ ● codex-2", "the picked member is marked")
+	publish(12, 102, function(env)
+		env.data = real.json.decode(real.json.encode(two_agents.data))
+		env.data.selected = "block:1"
+	end)
+	poll()
+	equal(b.cache.picked, "block:3", "another selection keeps the pick")
+	publish(13, 103, function(env)
+		env.data = real.json.decode(real.json.encode(two_agents.data))
+		env.data.selected = "block:3"
+	end)
+	poll()
+	equal(b.cache.picked, nil, "the snapshot selects it: the pick clears")
+end
+
+function tests.one_member_up_down_do_nothing()
+	local b = ready()
+	press(b, "down")
+	press(b, "up")
+	run()
+	equal(#st.started, 0, "no select")
+end
+
+function tests.enter_selects_then_focuses_and_failure_toasts()
+	local b = three_agents()
+	press(b, "enter")
+	run()
+	equal(argvs(), "select --sidecar side --agent block:2|focus --agent block:2", "the selected member")
+	press(b, "down")
+	run()
+	st.started = {}
+	press(b, "enter")
+	run()
+	equal(argvs(), "select --sidecar side --agent block:3|focus --agent block:3", "the picked member")
+	st.result = function(argv)
+		if argv[2] == "focus" then
+			return { ok = false, code = 1, stderr = "raptorpack: focus failed" }
+		end
+		return { ok = true, code = 0, stderr = "" }
+	end
+	press(b, "enter")
+	run()
+	has(draw(b), "! raptorpack: focus failed", "a failing focus toasts")
+end
+
+function tests.scroll_clamps()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = real.json.decode(read_fixture("claude_session")).data
+	end)
+	poll()
+	draw(b)
+	local bottom = b.cache.bottom
+	assert(bottom > 0, "claude_session is taller than 20 rows")
+	press(b, "pagedown")
+	equal(b.state.scroll, math.min(bottom, 19), "page down")
+	press(b, "end")
+	equal(b.state.scroll, bottom, "end")
+	press(b, "pagedown")
+	equal(b.state.scroll, bottom, "clamped at the bottom")
+	press(b, "home")
+	equal(b.state.scroll, 0, "home")
+	press(b, "pageup")
+	equal(b.state.scroll, 0, "clamped at the top")
+	st.def.on.mouse(b, { kind = "wheel", dy = 1, x = 1, y = 5 })
+	equal(b.state.scroll, 3, "a wheel notch scrolls 3 rows")
+	st.def.on.mouse(b, { kind = "wheel", dy = -5, x = 1, y = 5 })
+	equal(b.state.scroll, 0, "the wheel clamps too")
+end
+
+function tests.gear_follows_the_scroll()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = real.json.decode(read_fixture("claude_session")).data
+	end)
+	poll()
+	draw(b)
+	equal(b.cache.gear_row, 1, "the clock row")
+	press(b, "pagedown")
+	draw(b)
+	equal(b.cache.gear_row, nil, "scrolled off")
+	click(b, 40, 1)
+	equal(b.cache.page, nil, "a gear click after a scroll does nothing on row 1")
+	press(b, "home")
+	draw(b)
+	click(b, 40, 1)
+	equal(b.cache.page ~= nil, true, "the gear opens the page again")
+end
+
+function tests.brackets_pick_a_box_and_z_folds_it()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = real.json.decode(read_fixture("claude_session")).data
+	end)
+	poll()
+	draw(b)
+	press(b, "z")
+	equal(b.cache.focus, "members", "z with no pick picks the first box")
+	equal(b.state.folded.members, true, "and folds it")
+	press(b, "z")
+	equal(b.state.folded.members, nil, "z again opens it")
+	draw(b)
+	local boxes = b.cache.boxes
+	assert(#boxes > 1, "claude_session has more than one box")
+	press(b, "]")
+	equal(b.cache.focus, boxes[2], "] picks the next box")
+	press(b, "z")
+	equal(b.state.folded[boxes[2]], true, "z folds the picked box")
+	press(b, "[")
+	press(b, "[")
+	equal(b.cache.focus, boxes[1], "[ stops at the first")
+end
+
+function tests.declares_v3_keys()
+	fake_rex()
+	for _, name in ipairs({ "tab", "shift+tab", "enter", "escape", "space", "pageup", "end", "z", "[", "]", ",", "q" }) do
+		equal(type(st.def.keys[name]), "function", "key " .. name)
+	end
+end
+
+function tests.ticker_redraws_while_a_turn_runs()
+	local b = ready()
+	equal(st.ticker, nil, "nothing runs: no ticker")
+	local session = real.json.decode(read_fixture("claude_session")).data
+	session.agents = nil
+	publish(11, 101, function(env)
+		env.data = session
+	end)
+	poll()
+	draw(b)
+	local ticker = st.ticker
+	assert(ticker and not ticker.stopped, "a running turn starts the ticker")
+	equal(ticker.delay, 1, "once a second")
+	local redraws = b.redraws
+	ticker.fn()
+	ticker.fn()
+	equal(b.redraws, redraws + 2, "a redraw each second")
+	draw(b)
+	equal(st.ticker, ticker, "one ticker at a time")
+	publish(12, 102, function(env)
+		session.turn.ms = 5000
+		env.data = session
+	end)
+	poll()
+	redraws = b.redraws
+	ticker.fn()
+	equal(ticker.stopped, true, "the turn ended: the ticker stops")
+	equal(b.redraws, redraws, "no redraw once stopped")
+	equal(b.cache.ticker, nil, "dropped")
+	session.turn.ms = nil
+	publish(13, 103, function(env)
+		env.data = session
+	end)
+	poll()
+	draw(b)
+	st.def.close(b)
+	equal(st.ticker.stopped, true, "close stops it")
+end
+
+function tests.subagent_runs_the_ticker()
+	local b = ready()
+	local session = real.json.decode(read_fixture("claude_session")).data
+	session.turn.ms = 5000
+	publish(11, 101, function(env)
+		env.data = session
+	end)
+	poll()
+	draw(b)
+	assert(st.ticker and not st.ticker.stopped, "a running subagent starts the ticker")
+end
+
+function tests.two_tabs_draw_an_empty_row_under_the_bar()
+	local b = ready()
+	local tabs = package.loaded["extensions.raptorpack.tabs"]
+	local list = tabs.list
+	tabs.list = function()
+		return { { id = "session", label = "Session" }, { id = "other", label = "Other" } }
+	end
+	local ok, err = pcall(function()
+		local lines = {}
+		for line in (draw(b) .. "\n"):gmatch("(.-)\n") do
+			lines[#lines + 1] = line
+		end
+		has(lines[1], "Session", "the bar")
+		has(lines[1], "⚙", "the gear on the bar")
+		equal(lines[2], "", "an empty row under the bar")
+		has(lines[3], "◷", "the clock row under it")
+		equal(b.cache.gear_row, 1, "the gear's row")
+		click(b, 40, 3)
+		equal(b.cache.page, nil, "no gear on the clock row")
+		click(b, 40, 1)
+		equal(b.cache.page ~= nil, true, "the bar's gear opens the page")
+	end)
+	tabs.list = list
+	assert(ok, err)
 end
 
 function tests.close_stops_polling()
