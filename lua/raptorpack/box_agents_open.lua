@@ -109,15 +109,29 @@ end
 
 local task_marks = { in_progress = { "▸", c.yellow } }
 
---- Questions waiting for an answer (plans to approve among them), then the
---- open tasks, each wrapped and shown whole.
-function M.open(data, cols, folded, focus)
+--- A name on one row of n cells: cut, and its blanks made non-breaking.
+local function one_row_name(s, n)
+	s = f.plain(s):gsub("%s+", " ")
+	if rex.text.width(s) > math.max(1, n - 3) then
+		s = rex.text.truncate(s, math.max(1, n - 4)) .. "…"
+	end
+	return (s:gsub(" ", "\194\160"))
+end
+
+--- Requests the agent left to the user (talk.held), then questions waiting
+--- for an answer (plans to approve among them), then the open tasks, each
+--- wrapped and shown whole. A held request's rows have row.held = its
+--- number; those of request `selected` are reversed.
+function M.open(data, cols, folded, focus, held, selected)
 	data = data or {}
 	local items = {}
 	local function add(mark, text)
 		if f.plain(text) ~= "" then
 			items[#items + 1] = { mark, text }
 		end
+	end
+	for _, h in ipairs(held or {}) do
+		items[#items + 1] = { { "?", c.yellow }, h, h.request }
 	end
 	for _, q in ipairs(data.questions or {}) do
 		add({ "?", c.yellow }, q)
@@ -128,16 +142,36 @@ function M.open(data, cols, folded, focus)
 	if #items == 0 then
 		return {}
 	end
-	local out = {}
+	local out, ids = {}, {}
 	f.section(out, cols, gold, "OPEN", { { tostring(#items) } }, function(n)
 		local body = {}
 		for _, item in ipairs(items) do
-			for _, row in ipairs(f.wrap(item[2], n, { item[1], { " " } }, { { "  " } })) do
+			local text, request = item[2], item[3]
+			if request then
+				text = string.format(
+					"%s holds request %d from %s: %s",
+					one_row_name(text.name, n),
+					request,
+					one_row_name(text.from, n),
+					text.why or ""
+				)
+			end
+			for _, row in ipairs(f.wrap(text, n, { item[1], { " " } }, { { "  " } })) do
+				if request and request == selected then
+					row[#row][2] = { reverse = true }
+				end
 				body[#body + 1] = row
+				ids[#body] = request
 			end
 		end
 		return body
 	end, box("open", folded, focus))
+	-- A blank row and the title come before the body.
+	for k, id in pairs(ids) do
+		if out[k + 2] then
+			out[k + 2].held = id
+		end
+	end
 	return out
 end
 

@@ -227,14 +227,14 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 4
 
-- [ ] `M.open(data, cols, folded, focus, held, selected)`: held requests first, as v3 (`? <name> holds request N from <from>: <why>`, names on one row), then questions and tasks. Each held row has `row.held = N`; the rows of request `selected` are reversed. The count in the title includes them.
-- [ ] Tests:
+- [x] `M.open(data, cols, folded, focus, held, selected)`: held requests first, as v3 (`? <name> holds request N from <from>: <why>`, names on one row), then questions and tasks. Each held row has `row.held = N`; the rows of request `selected` are reversed. The count in the title includes them.
+- [x] Tests:
   - the `open_chat_talk` goldens;
   - with `selected` the held rows are reversed and others aren't;
   - a long `why` wraps and every row of it has `row.held`;
   - a long name is cut with `…`;
   - with no held rows the existing goldens stay byte for byte.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 7: CHAT and held rows in the view
 
