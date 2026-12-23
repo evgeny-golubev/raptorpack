@@ -1,4 +1,4 @@
--- Run: rex do lua/raptorpack/test_init.lua (tools/test-server.sh does).
+-- Run: sh tools/test-server.sh (a throwaway Rex Server).
 local real = rex
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local BIN = "/stub/raptorpack"

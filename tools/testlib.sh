@@ -36,6 +36,8 @@ AGENT_VARS="CLAUDE_CONFIG_DIR CODEX_HOME PI_CODING_AGENT_DIR OPENCODE_DB XDG_DAT
 unset $AGENT_VARS
 # A shell would read files these name instead of the test HOME's.
 unset BASH_ENV ENV
+# The plugin would run another binary, or draw another time.
+unset RAPTORPACK_BIN RAPTORPACK_TEST_CLOCK
 # Rex's default shell, as in a float Rex restores after a restart, goes
 # through login(1), which sets the user's real HOME but keeps ZDOTDIR: zsh
 # then reads the test HOME's startup files, not the user's. Other shells

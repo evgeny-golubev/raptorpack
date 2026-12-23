@@ -1,4 +1,4 @@
--- Run: rex do lua/raptorpack/test_snap.lua (tools/test-server.sh does).
+-- Run: sh tools/test-server.sh (a throwaway Rex Server).
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local snap = dofile(dir .. "snap.lua")
 
@@ -14,7 +14,10 @@ local function write(path, text)
 	f:close()
 end
 
-local tmp = os.getenv("HOME") .. "/test_snap"
+local folder = assert(rex.exec({ "/usr/bin/mktemp", "-d" }), "mktemp")
+assert(folder.ok, "mktemp: " .. tostring(folder.stderr))
+folder = folder.stdout:gsub("%s+$", "")
+local tmp = folder .. "/test_snap"
 local tests = {}
 
 function tests.dir()
@@ -141,7 +144,11 @@ for name in pairs(tests) do
 	names[#names + 1] = name
 end
 table.sort(names)
-for _, name in ipairs(names) do
-	tests[name]()
-end
+local ok, err = pcall(function()
+	for _, name in ipairs(names) do
+		tests[name]()
+	end
+end)
+rex.exec({ "/bin/rm", "-rf", folder })
+assert(ok, err)
 print("test_snap: " .. #names .. " passed")
