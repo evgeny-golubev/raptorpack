@@ -22,6 +22,7 @@ func commands() []command {
 		{"ask", "Ask other agents: ask codex-1 \"text\", --wait 60 waits for the answers", runAsk},
 		{"cancel", "Take a request back: cancel 42", runCancel},
 		{"daemon", "Run the daemon, --replace takes over, --ensure starts one unless it runs; daemon stop ends it", runDaemon},
+		{"diff", "Open a file's diff beside a sidecar: diff --sidecar BLOCK --scope ID PATH", runDiff},
 		{"doctor", "Check the installation and say how to fix it, --json for scripts", runDoctor},
 		{"focus", "Go to an agent's pane: focus --agent BLOCK", runFocus},
 		{"help", "Show this list", runHelp},

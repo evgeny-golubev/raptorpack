@@ -314,16 +314,16 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 5
 
-- [ ] `diff --sidecar BLOCK --scope ID PATH` calls the daemon. It exits 2 on missing flags, and 1 with the daemon's error or another version, as `select` does.
-- [ ] `diff --view FILE` reads the file and removes it. It pipes the text into `pager` (a package var, `/usr/bin/less -R`), or "No differences." when the text is empty.
-- [ ] Register `diff` in `commands()` and take it out of the removed list in `TestHelpLeavesOutRemovedCommands`.
-- [ ] Tests:
+- [x] `diff --sidecar BLOCK --scope ID PATH` calls the daemon. It exits 2 on missing flags, and 1 with the daemon's error or another version, as `select` does.
+- [x] `diff --view FILE` reads the file and removes it. It pipes the text into `pager` (a package var, `/usr/bin/less -R`), or "No differences." when the text is empty.
+- [x] Register `diff` in `commands()` and take it out of the removed list in `TestHelpLeavesOutRemovedCommands`.
+- [x] Tests:
   - against a fake socket, `diff` sends the params;
   - missing flags exit 2;
   - with no daemon it exits 1;
   - `--view` with a stub pager that writes its stdin to a file removes the patch file and passes the text on;
   - an empty file passes "No differences.".
-- [ ] run tests - must pass (`go test -race ./internal/cli/...`)
+- [x] run tests - must pass (`go test -race ./internal/cli/...`)
 
 ### Task 7: Guards against the real providers in tests
 
