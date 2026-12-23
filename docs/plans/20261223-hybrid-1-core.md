@@ -475,11 +475,11 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 7, Task 8, Task 12, Task 21
 
-- [ ] `make check` is green: go vet (with `-tags live` and `-tags pictures ./internal/plugins/...`), golangci-lint (`unused` clean), `go test -race ./...`, Lua lint, the plugins `test.sh` and node hooks.
-- [ ] `make check-isolated` is green, and `make check-flaky` is green: two clean runs of server and e2e.
-- [ ] `grep -rn 'internal/pane\|internal/view"\|plugins/pond\|"pane", "session"\|com.superlogical.terminal.shell' internal cmd` shows no sidecar or pane use. `raptorpack help` lists `daemon` (with `--ensure` in its usage), `focus` and `hub`, and no `pane`, `plugin`, `strip`, `settings` or `dashboard`.
-- [ ] The timing check is under 400 ms in both runs. The goldens in `testdata/snap/*.w40.txt` match both the Lua unit draw (Task 17) and the live capture of a fed snapshot in `check-server` (Task 20). The snapshot files are `0600` in a `0700` dir.
-- [ ] Confirm with `git status` in both repos that the run left the real `~/.local/state/raptorpack`, `~/.config/rex`, the real Rex server (no new sessions in `rex list` on the user's server) and the v3 repo untouched.
+- [x] `make check` is green: go vet (with `-tags live` and `-tags pictures ./internal/plugins/...`), golangci-lint (`unused` clean), `go test -race ./...`, Lua lint, the plugins `test.sh` and node hooks.
+- [x] `make check-isolated` is green, and `make check-flaky` is green: two clean runs of server and e2e.
+- [x] `grep -rn 'internal/pane\|internal/view"\|plugins/pond\|"pane", "session"\|com.superlogical.terminal.shell' internal cmd` shows no sidecar or pane use. `raptorpack help` lists `daemon` (with `--ensure` in its usage), `focus` and `hub`, and no `pane`, `plugin`, `strip`, `settings` or `dashboard`.
+- [x] The timing check is under 400 ms in both runs. The goldens in `testdata/snap/*.w40.txt` match both the Lua unit draw (Task 17) and the live capture of a fed snapshot in `check-server` (Task 20). The snapshot files are `0600` in a `0700` dir.
+- [x] Confirm with `git status` in both repos that the run left the real `~/.local/state/raptorpack`, `~/.config/rex`, the real Rex server (no new sessions in `rex list` on the user's server) and the v3 repo untouched.
 
 ### Task 23: Update documentation
 
