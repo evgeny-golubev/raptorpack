@@ -27,8 +27,9 @@ const (
 	hubEvery     = 2 * time.Second // while a run is open, for an end that came without an event
 	hubTimeout   = 600             // seconds
 	hubLines     = 120
-	hubMaxTask   = threads.MaxPost // bytes, as the task is posted. A command line can't have much more
-	hubShownTask = 1_000           // characters, in a list
+	hubMaxTask   = threads.MaxPost  // bytes, as the task is posted. A command line can't have much more
+	hubShownTask = 1_000            // characters, in a list
+	restoreWait  = 20 * time.Second // for the panes that Rex brings back after its restart
 )
 
 var hubBounds = [4]float64{0.1, 0.08, 0.8, 0.78} // of its float: x, y, width and height, as parts of the tab
@@ -51,6 +52,13 @@ type hubs struct {
 
 	adapters agentFiles
 
+	// restored are the Hub panes that were open when the Rex Server before instance
+	// ended, which it can bring back with only a login shell, until restoredBy.
+	instance    string
+	restored    map[string]uiPane
+	restoredBy  time.Time
+	restoreWait time.Duration
+
 	mu sync.Mutex // held for a whole call or look, so also from a paste to its Enter
 }
 
@@ -59,6 +67,7 @@ func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kin
 		ctx: ctx, talk: t, model: t.model, ui: t.ui, opener: newOpener(nil, t.binary, t.log, t.ui), log: t.log,
 		runs: hub.NewRuns(t.store, p.Hub()), dir: p.Hub(), home: p.Home, shell: hub.LoginShell(os.Getenv("SHELL")),
 		every: hubEvery, pause: deliver.EnterPause, woken: make(chan struct{}, 1), adapters: adapters,
+		restoreWait: restoreWait,
 	}
 }
 
@@ -106,6 +115,9 @@ func (h *hubs) run(ctx context.Context) {
 		err := h.update()
 		if err == nil {
 			err = h.restore()
+		}
+		if err == nil {
+			h.closeRestored()
 		}
 		h.mu.Unlock()
 		if err == nil {
@@ -197,6 +209,79 @@ func (h *hubs) restore() error {
 		}
 	}
 	return err
+}
+
+// closeRestored closes the Hub panes that Rex brought back from before its restart with
+// only an idle login shell in them, as their runs are reopened in new panes or have
+// ended. A pane of this Rex Server is never one of them.
+func (h *hubs) closeRestored() {
+	server := h.model.status().Rex
+	if !server.Connected {
+		return
+	}
+	if server.InstanceID != h.instance {
+		h.instance, h.restored, h.restoredBy = server.InstanceID, map[string]uiPane{}, h.talk.now().Add(h.restoreWait)
+		for block, p := range h.ui.earlierPanes(server.InstanceID) {
+			if agent.IsHub(p.Label) {
+				h.restored[block] = p
+			}
+		}
+	}
+	if len(h.restored) == 0 {
+		return
+	}
+	current := h.ui.panes(server.InstanceID)
+	waiting := h.talk.now().Before(h.restoredBy)
+	views := map[string]rex.View{}
+	for block, p := range h.restored {
+		if _, ours := current[block]; !ours {
+			idle, known := h.restoredShell(views, block, p)
+			if !known && waiting {
+				continue
+			}
+			if idle {
+				err := h.call("block.close", map[string]any{"session_id": p.Session, "block_id": block}, nil)
+				if err != nil {
+					h.log.Warn("restored Hub pane not closed", "pane", block, "err", err)
+					if waiting {
+						continue
+					}
+				}
+			}
+		}
+		delete(h.restored, block)
+	}
+}
+
+// restoredShell tells whether the pane is back as an idle login shell. Known is false
+// while it isn't back, its shell still starts, it's the last pane tiled in its tab,
+// whose close would close the tab, or Rex can't tell.
+func (h *hubs) restoredShell(views map[string]rex.View, block string, p uiPane) (idle, known bool) {
+	v, asked := views[p.Session]
+	if !asked {
+		_ = h.call("session.view", map[string]any{"session_id": p.Session}, &v)
+		views[p.Session] = v
+	}
+	at := paneAt([]rex.View{v}, block)
+	i := slices.IndexFunc(at.layer.Blocks, func(b rex.Block) bool { return b.BlockID == block })
+	if i < 0 || at.layer.Blocks[i].Label != p.Label || at.layer.Kind == rex.LayerTiled && tiledIn(at.tab) < 2 {
+		return false, false
+	}
+	var process rex.Process
+	if err := h.block(hub.Run{Block: block}, hubPlace{session: p.Session}, "process", nil, &process); err != nil ||
+		process.Foreground == nil || process.Foreground.Name == "login" {
+		return false, false
+	}
+	return strings.HasPrefix(process.Foreground.Argv0, "-"), true
+}
+
+func tiledIn(tab rex.Window) (n int) {
+	for _, l := range tab.Layers {
+		if l.Kind == rex.LayerTiled {
+			n += len(l.Blocks)
+		}
+	}
+	return n
 }
 
 func (h *hubs) reopen(run hub.Run, server wire.RexStatus) error {

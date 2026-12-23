@@ -20,8 +20,9 @@ import (
 type uiState struct {
 	path string
 
-	mu   sync.Mutex
-	data uiData
+	mu      sync.Mutex
+	data    uiData
+	earlier map[string]uiPane // Panes of the Rex server before, once data belongs to this one
 }
 
 type uiData struct {
@@ -60,6 +61,17 @@ func (u *uiState) panes(instance string) map[string]uiPane {
 	defer u.mu.Unlock()
 	if u.data.Instance != instance {
 		return nil
+	}
+	return maps.Clone(u.data.Panes)
+}
+
+// earlierPanes are the ones we opened in the Rex server before this one, as far as
+// this daemon knows: none once ui.json belonged to this one when it started.
+func (u *uiState) earlierPanes(instance string) map[string]uiPane {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.data.Instance == instance {
+		return maps.Clone(u.earlier)
 	}
 	return maps.Clone(u.data.Panes)
 }
@@ -109,6 +121,7 @@ func (u *uiState) setSidecarClosed(instance, tab string, closed bool) error {
 
 func (u *uiState) follow(instance string) {
 	if u.data.Instance != instance {
+		u.earlier = u.data.Panes
 		u.data.Instance, u.data.Panes, u.data.Closed = instance, nil, nil
 	}
 }

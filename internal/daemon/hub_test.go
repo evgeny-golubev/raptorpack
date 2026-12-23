@@ -347,8 +347,8 @@ func TestHubStart(t *testing.T) {
 			}
 			howTo := strings.TrimPrefix(hub.FirstPrompt(c.p.Task, c.name, "/bin/raptorpack"), c.p.Task+"\n\n")
 			howTo = strings.ReplaceAll(howTo, "'", `'\''`)
-			line := fmt.Sprintf("exec '/usr/bin/env' 'RAPTORPACK_HOME=%s' '/bin/raptorpack' 'hub-exec' '%s' '%s' '%s' '%s' '%s' '%s' %s'--' %s",
-				os.Getenv("RAPTORPACK_HOME"), d.p.Hub(), run.ID, c.mode, folder, c.limit, strings.ReplaceAll(c.label, "'", `'\''`), stream,
+			line := fmt.Sprintf("exec '/usr/bin/env' 'RAPTORPACK_HOME=%s' 'HOME=%s' '/bin/raptorpack' 'hub-exec' '%s' '%s' '%s' '%s' '%s' '%s' %s'--' %s",
+				os.Getenv("RAPTORPACK_HOME"), os.Getenv("HOME"), d.p.Hub(), run.ID, c.mode, folder, c.limit, strings.ReplaceAll(c.label, "'", `'\''`), stream,
 				strings.ReplaceAll(c.agent, "HOWTO", howTo))
 			if got, want := openPayload(t, d.rex, "session.new_layer"), (map[string]any{
 				"session_id": run.SessionID, "window_id": d.tab, "focus": false, "bounds": []any{0.1, 0.08, 0.8, 0.78},
@@ -754,6 +754,21 @@ func (d *hubTrial) opens(id string) []string {
 	return all
 }
 
+// closed are the panes that the daemon closed after the first ones.
+func (d *hubTrial) closed(after int) []string {
+	var all []string
+	for _, c := range d.rex.Calls("block.close")[after:] {
+		all = append(all, c.BlockID)
+	}
+	return all
+}
+
+// closedSince tells whether these panes were closed, after the first ones.
+func (d *hubTrial) closedSince(after int, blocks ...string) bool {
+	closed := d.closed(after)
+	return !slices.ContainsFunc(blocks, func(b string) bool { return !slices.Contains(closed, b) })
+}
+
 func (d *hubTrial) resumes(session string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -844,10 +859,15 @@ func TestHubAfterARexRestart(t *testing.T) {
 	if files, err := filepath.Glob(filepath.Join(d.p.Hub(), "*"+resumed.ID+".exit*")); err != nil || len(files) != 0 {
 		t.Errorf("the record before is still there: %q, %v", files, err)
 	}
-	if n := len(d.rex.Calls("block.close")); n != closes {
-		t.Errorf("closed %d panes", n-closes)
+	// The restored shells of the open runs; done's went from ui.json with its end.
+	eventually(t, "the restored shells closed", func() bool {
+		return d.closedSince(closes, resumed.BlockID, fresh.BlockID, interactive.BlockID)
+	})
+	for _, block := range d.closed(closes) {
+		if !slices.Contains([]string{resumed.BlockID, fresh.BlockID, interactive.BlockID, done.BlockID}, block) {
+			t.Errorf("closed %s", block)
+		}
 	}
-
 	block := d.again(resumed.ID).Block
 	d.agentIn(block, "idle")
 	eventually(t, "its name again", func() bool {
@@ -1049,6 +1069,142 @@ func TestHubMovedPartnerComesBack(t *testing.T) {
 	d.restarts(nil)
 	if got := d.again(run.ID); got.Window != web || got.Name != "codex-2" {
 		t.Errorf("the partner is %+v", got)
+	}
+}
+
+// looked lets the Hub look a few more times.
+func (d *hubTrial) looked() {
+	for range 5 {
+		wake(d.h.woken)
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// wantClosed waits until the daemon closed these panes after the first ones.
+func (d *hubTrial) wantClosed(after int, blocks ...string) {
+	d.t.Helper()
+	eventually(d.t, "closed "+strings.Join(blocks, ", "), func() bool {
+		wake(d.h.woken)
+		return d.closedSince(after, blocks...)
+	})
+}
+
+func TestHubRestoredShellsClose(t *testing.T) {
+	d := newHubTrial(t)
+	docked := d.starts(wire.HubStart{Agent: "codex", Task: "x", Mode: "partner", Parent: d.codex.block})
+	uiMust(t, d.asks(d.claude, wire.MethodHubDock, wire.HubDock{ID: docked.ID, Side: "left", Share: 30}, nil))
+	minimized := d.starts(wire.HubStart{Agent: "pi", Task: "y", Mode: "partner"})
+	interactive := d.starts(wire.HubStart{Agent: "pi", Task: "z", Mode: "interactive"})
+	busy := d.starts(wire.HubStart{Agent: "pi", Task: "busy", Mode: "interactive"})
+	renamed := d.starts(wire.HubStart{Agent: "pi", Task: "renamed", Mode: "interactive"})
+	gone := d.starts(wire.HubStart{Agent: "pi", Task: "gone", Mode: "interactive"})
+	d.rex.ClosePane(gone.BlockID)
+	d.wantStatus(gone.ID, "stopped user")
+
+	closes := len(d.rex.Calls("block.close"))
+	d.restarts(func() {
+		d.rex.SetProcess(busy.BlockID, program(7, "vim", "/"))
+		d.rex.LabelPane(renamed.BlockID, "Hub: pi · something else")
+	})
+	d.again(docked.ID)
+	d.again(minimized.ID)
+	d.wantClosed(closes, docked.BlockID, minimized.BlockID, interactive.BlockID)
+	d.looked()
+	if got := d.closed(closes); len(got) != 3 {
+		t.Errorf("closed %v", got)
+	}
+	eventually(t, "the partner docked", func() bool { return d.gets(docked.ID).Layer == "docked" })
+	if got := d.gets(minimized.ID); got.Layer != "minimized" || got.BlockID == minimized.BlockID {
+		t.Errorf("the minimized partner is %+v", got)
+	}
+	for run, n := range map[string]int{docked.ID: 2, minimized.ID: 2, interactive.ID: 1} {
+		if got := d.opens(run); len(got) != n {
+			t.Errorf("%s was opened %d times", run, len(got))
+		}
+	}
+	d.wantStatus(interactive.ID, "stopped rex")
+}
+
+func TestHubRestoredShellWaits(t *testing.T) {
+	d := newHubTrial(t)
+	late := d.starts(wire.HubStart{Agent: "pi", Task: "late", Mode: "interactive"})
+	never := d.starts(wire.HubStart{Agent: "pi", Task: "never", Mode: "interactive"})
+	starting := rex.Process{Foreground: &rex.Proc{PID: 9, Name: "login", Argv0: "login"}}
+
+	closes := len(d.rex.Calls("block.close"))
+	d.restarts(func() {
+		d.rex.SetProcess(late.BlockID, starting)
+		d.rex.SetProcess(never.BlockID, starting)
+	})
+	d.wantStatus(late.ID, "stopped rex")
+	d.looked()
+	if got := d.closed(closes); len(got) != 0 {
+		t.Errorf("closed %v while its shell starts", got)
+	}
+	d.rex.SetProcess(late.BlockID, program(1, "-zsh", "/"))
+	d.wantClosed(closes, late.BlockID)
+
+	d.mu.Lock()
+	d.late += restoreWait + time.Second
+	d.mu.Unlock()
+	d.looked()
+	d.rex.SetProcess(never.BlockID, program(1, "-zsh", "/"))
+	d.looked()
+	if got := d.closed(closes); len(got) != 1 {
+		t.Errorf("closed %v", got)
+	}
+}
+
+// Only panes of the Rex Server before are closed, even with a block ID of one of them.
+func TestHubRestoredShellOfThisRexServer(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.starts(wire.HubStart{Agent: "pi", Task: "x", Mode: "interactive"})
+	closes := len(d.rex.Calls("block.close"))
+	func() {
+		d.h.mu.Lock()
+		defer d.h.mu.Unlock()
+		before := d.h.model.status().Rex.InstanceID
+		pane := d.h.ui.panes(before)[run.BlockID]
+		d.rex.SetProcess(run.BlockID, program(1, "-zsh", "/"))
+		d.rex.Restart()
+		eventually(t, "the restart", func() bool {
+			now := d.h.model.status().Rex
+			return now.Connected && now.InstanceID != before
+		})
+		uiMust(t, d.h.ui.addPane(d.h.model.status().Rex.InstanceID, run.BlockID, pane))
+	}()
+	d.wantStatus(run.ID, "stopped rex")
+	d.looked()
+	d.end()
+	d.serve()
+	d.looked()
+	if got := d.closed(closes); len(got) != 0 {
+		t.Errorf("closed %v", got)
+	}
+}
+
+func TestHubRestoredShellLastInItsTab(t *testing.T) {
+	d := newHubTrial(t)
+	run := d.starts(wire.HubStart{Agent: "pi", Task: "x"})
+	session := run.SessionID
+	tabs := map[string]string{}
+	var lone, split string
+	tabs["lone"], lone = d.rex.AddTab(session, "lone")
+	tabs["two"], split = d.rex.AddTab(session, "two")
+	d.rex.AddSplit(split)
+	instance := d.h.model.status().Rex.InstanceID
+	for block, tab := range map[string]string{lone: tabs["lone"], split: tabs["two"]} {
+		d.rex.LabelPane(block, "Hub: pi · old")
+		uiMust(t, d.h.ui.addPane(instance, block, uiPane{Session: session, Tab: tab, Label: "Hub: pi · old"}))
+		eventually(t, "the pane", func() bool { return d.h.model.tab(block).id != "" })
+	}
+
+	closes := len(d.rex.Calls("block.close"))
+	d.restarts(nil)
+	d.wantClosed(closes, split, run.BlockID)
+	d.looked()
+	if got := d.closed(closes); len(got) != 2 {
+		t.Errorf("closed %v", got)
 	}
 }
 
