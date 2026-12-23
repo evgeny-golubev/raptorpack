@@ -154,9 +154,8 @@ func newFollower(m *model, t *talk, from *sources, block string, settings func()
 // pin shows this member whichever pane has focus, until it leaves the tab or the
 // tab's focus moves. An empty ID follows the focus again.
 func (f *follower) pin(block string) {
-	focused := f.model.tab(f.block).focused
 	f.mu.Lock()
-	f.pinned, f.pinFocus = block, focused
+	f.pinned, f.pinFocus = block, f.model.tab(f.block).focused
 	f.mu.Unlock()
 	wake(f.woken)
 }
@@ -224,7 +223,12 @@ func earlier(a, b time.Time) time.Time {
 // look takes over what the model knows of the tab, and chooses the member to show.
 func (f *follower) look(ctx context.Context, now time.Time) {
 	before := f.tab
+	// With the pin, so that a pin made after this reading isn't checked against
+	// a focus older than its own.
+	f.mu.Lock()
 	f.tab = f.model.tab(f.block)
+	pinned, pinFocus := f.pinned, f.pinFocus
+	f.mu.Unlock()
 	if f.tab.id != before.id {
 		f.members, f.shown = map[string]*member{}, nil
 		f.said, f.saidAt, f.news, f.places = tabTalk{}, time.Time{}, nil, nil
@@ -269,13 +273,14 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	if f.shown != nil {
 		last = f.shown.pane.BlockID
 	}
-	f.mu.Lock()
-	if f.tab.focused != f.pinFocus {
-		f.pinned = ""
+	want := pinned
+	if f.tab.focused != pinFocus {
+		want = ""
 	}
-	chosen := sessiontab.Select(list, f.pinned, f.tab.focused, last)
-	if chosen != f.pinned {
-		f.pinned = ""
+	chosen := sessiontab.Select(list, want, f.tab.focused, last)
+	f.mu.Lock()
+	if chosen != pinned && f.pinned == pinned && f.pinFocus == pinFocus {
+		f.pinned = "" // a newer pin waits for the next look
 	}
 	f.mu.Unlock()
 	if m := members[chosen]; m != nil && m != f.shown {
