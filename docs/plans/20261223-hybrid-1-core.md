@@ -243,14 +243,14 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** none
 
-- [ ] Add `paths.Snap()` returning `State/snap`, and `paths.SnapBin()` returning `State/snap/bin`.
-- [ ] In `snap.go`, add:
+- [x] Add `paths.Snap()` returning `State/snap`, and `paths.SnapBin()` returning `State/snap/bin`.
+- [x] In `snap.go`, add:
   - `const Schema = 1`.
   - `type Envelope struct { Schema int; Kind string; Seq int64; Heartbeat int64; RexLink bool; Data json.RawMessage }` with JSON keys `schema`, `kind`, `seq`, `heartbeat`, `rex_link`, `data`.
   - `New(dir string, now func() time.Time) (*Writer, error)`: makes the dir with `0700` and wipes old `*.json`, `*.seq` and `*.tmp*` files.
   - Methods `Write(name, kind string, data []byte) error`, `Remove(name)`, `SetLink(up bool)`, `Run(ctx)` (1 s heartbeat ticker), and `FileName(window string) string`.
-- [ ] Make writes atomic: `os.CreateTemp(dir, name+".tmp*")`, write, `Chmod 0600`, then `Rename`. Write the JSON first and the `.seq` second. Skip the write when kind, data and link are unchanged. Guard everything with a mutex.
-- [ ] Unit tests:
+- [x] Make writes atomic: `os.CreateTemp(dir, name+".tmp*")`, write, `Chmod 0600`, then `Rename`. Write the JSON first and the `.seq` second. Skip the write when kind, data and link are unchanged. Guard everything with a mutex.
+- [x] Unit tests:
   - Atomic: a reader goroutine never sees partial JSON across 1000 writes.
   - seq rises strictly and survives a new `Writer` on the same dir.
   - The heartbeat changes after a fake tick, and seq does not.
@@ -259,8 +259,8 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
   - Files are `0600` and the dir is `0700`.
   - `FileName` table test.
   - Timing check: `Write` of a 64 KB snapshot takes under 20 ms (median of 20).
-- [ ] Test: `paths_test.go` covers `Snap()` and `SnapBin()` with and without `RAPTORPACK_HOME`.
-- [ ] run tests - must pass (`go test -race -count=3 ./internal/snap/... ./internal/paths/...`)
+- [x] Test: `paths_test.go` covers `Snap()` and `SnapBin()` with and without `RAPTORPACK_HOME`.
+- [x] run tests - must pass (`go test -race -count=3 ./internal/snap/... ./internal/paths/...`)
 
 ### Task 10: Daemon opens and adopts Lua sidecar blocks by flavor
 

@@ -28,6 +28,8 @@ func checkPaths(t *testing.T, config, state string, moved bool) {
 		{"Log", p.Log(), state + "/raptorpack.log"},
 		{"Database", p.Database(), state + "/raptorpack.db"},
 		{"UI", p.UI(), state + "/ui.json"},
+		{"Snap", p.Snap(), state + "/snap"},
+		{"SnapBin", p.SnapBin(), state + "/snap/bin"},
 		{"HubAnswer", p.HubAnswer("7"), state + "/hub/7.md"},
 		{"HubErr", p.HubErr("7"), state + "/hub/7.err"},
 		{"Transcripts", p.Transcripts("cursor"), state + "/transcripts/cursor"},
