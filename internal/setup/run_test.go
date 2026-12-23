@@ -496,6 +496,8 @@ func TestRunPurge(t *testing.T) {
 		filepath.Join(h.Transcripts("cursor"), "ab-12.jsonl"),
 		h.Database(), h.Database() + "-wal", h.Database() + "-shm",
 		h.HubAnswer("pi-1"), h.HubErr("pi-1"), filepath.Join(h.Hub(), "pi-1.exit"), filepath.Join(h.Hub(), ".pi-1.exit.tmp"),
+		h.SnapBin(), filepath.Join(h.Snap(), ".bin.1234.tmp"), filepath.Join(h.Snap(), "window_1.json"),
+		filepath.Join(h.Snap(), "window_1.seq"), filepath.Join(h.Snap(), "window_1.json.tmp1234"),
 	} {
 		editPut(t, path, "", 0o600)
 	}
@@ -512,6 +514,7 @@ func TestRunPurge(t *testing.T) {
 		filepath.Join(h.Config, "app", "x.yml"), filepath.Join(h.Config, "my.config.toml.1.tmp"),
 		filepath.Join(h.State, ".config.toml.1.tmp"), filepath.Join(h.State, ".ui.json.1.tmp", "x"),
 		filepath.Join(h.State, "cities.csv"), h.Socket(), h.Database() + ".bak", filepath.Join(h.Hub(), "pi-1.md.bak"),
+		filepath.Join(h.Snap(), "notes.txt"),
 	}
 	for _, path := range theirs {
 		editPut(t, path, "", 0o600)

@@ -321,17 +321,20 @@ var transcriptCopy = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.jsonl
 // The answer, the errors and the end of a Hub run.
 var hubFile = regexp.MustCompile(`^([A-Za-z0-9_-]+\.(md|err|exit)|\.[A-Za-z0-9_-]+\.exit\.tmp)$`)
 
+// A window's snapshot, or its unfinished copy (internal/snap).
+var snapFile = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(json|seq)(\.tmp[0-9]+)?$`)
+
 // findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
 // with other things in it. A link may lead to anything, so it is refused.
 func findOwnFiles(p paths.Paths) (ownFiles, error) {
-	replaced := []string{p.Settings(), p.Installed(), p.UI()}
+	replaced := []string{p.Settings(), p.Installed(), p.UI(), p.SnapBin()}
 	known := []string{
 		p.Socket(), p.Lock(), p.Log(), p.Log() + ".old",
 		p.Database(), p.Database() + "-wal", p.Database() + "-shm",
 	}
 	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
 	pluginData := p.PluginData("")
-	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData, p.Hub()}, copies...)
+	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData, p.Hub(), p.Snap()}, copies...)
 	var own ownFiles
 	folders := []string{p.Config, p.State}
 	for i := 0; i < len(folders); i++ {
@@ -372,7 +375,8 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 			}
 			ours := slices.Contains(known, path) || slices.Contains(replaced, final) ||
 				slices.Contains(copies, folder) && transcriptCopy.MatchString(filepath.Base(final)) ||
-				folder == p.Hub() && hubFile.MatchString(e.Name())
+				folder == p.Hub() && hubFile.MatchString(e.Name()) ||
+				folder == p.Snap() && snapFile.MatchString(e.Name())
 			if ours && e.Type() == want {
 				own.files = append(own.files, path)
 			} else {
