@@ -11,7 +11,7 @@ RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
 the panes move to Lua blocks in Rex. Stages 1, 2 and 2b are done: the plans are
 `docs/plans/completed/20261223-hybrid-1-core.md`,
 `docs/plans/completed/20261223-hybrid-2-agents.md` and
-`docs/plans/20261223-hybrid-2b-tabs.md`. The rest of this document
+`docs/plans/completed/20261223-hybrid-2b-tabs.md`. The rest of this document
 still describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
 strip and plugin commands in Parts, and the palette actions for them no longer
 hold. They come back in later stages, built on what this section says.
@@ -204,7 +204,8 @@ prints one JSON object. `--reminders` comes only before the verb.
 - `add TEXT` reads text such as `A. Title (20m) fri`. Without a date the task
   is due today. It goes into the default list. `done --list ID TASK` completes
   a task. Both print the fresh view.
-- `login` signs in to Google, or asks for access to Reminders.
+- `login` signs in to Google, or asks for access to Reminders. With
+  `--detach` it runs that in its own session and prints the view at once.
   `import-client FILE` stores a Google client in the Keychain.
 - A sign-in or setup problem exits 0 with `problem` set, so the tab can draw
   it. Other failures exit 1, usage errors 2.
@@ -213,8 +214,13 @@ Lua runs `list` when the tab shows, every 60 s while it stays shown, after
 `r`, and after `add`, `done` and `login`. That's simpler than a snapshot
 field: nothing runs while no task tab shows, the tasks belong to no member or
 window, and the daemon doesn't change. Each tab runs one call at a time, in
-its own task, so a `login` that waits up to 330 s for the browser holds up no
-other verb.
+its own task, outside the sidecar's CLI queue. The block handles no keys and
+draws nothing while a task waits on a command, and Rex Server 1.1 has no way
+around it: a handle's `wait(0)` from a later task finds the process gone (it
+ends with the task that started it), `rex.sleep` holds up keys as `wait`
+does, and a block plugin can't detach. So calls stay short: `list` gets 5 s,
+the rest 10 s, and `L` runs `login --detach`, which returns at once; the next
+list, or `r`, shows the sign-in.
 
 The Tasks tab is a smaller port of v3's. It draws only the Today view: the
 Today box with its progress line, then Coming up, or "Loading tasks…", or the

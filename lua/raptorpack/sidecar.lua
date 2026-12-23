@@ -15,11 +15,7 @@ local tabs = require("extensions.raptorpack.tabs")
 local settings_page = require("extensions.raptorpack.settings_page")
 local format = require("extensions.raptorpack.format")
 local agents_open = require("extensions.raptorpack.box_agents_open")
-
--- tab_runner loads on first use, as the tab modules do.
-local function runner()
-	return require("extensions.raptorpack.tab_runner")
-end
+local runner = require("extensions.raptorpack.tab_runner")
 
 local M = {}
 
@@ -156,13 +152,13 @@ local function run_mark(self, id)
 end
 
 --- Runs tasks argv for tab `t` through tab_runner, unless a call of that tab
---- runs; the view it prints goes into the tab's state `ts`, an error into
---- ts.notice and the toast.
+--- runs (a toast says so, but not for a list); the view it prints goes into
+--- the tab's state `ts`, an error into ts.notice and the toast.
 local function tasks_call(self, t, ts, argv)
 	local function after(delay, fn)
 		return self:after(delay, fn)
 	end
-	runner().start(run_mark(self, t.id), after, argv, function(data, err)
+	local started = runner.start(run_mark(self, t.id), after, argv, function(data, err)
 		if self.cache.closed then
 			return
 		end
@@ -174,6 +170,9 @@ local function tasks_call(self, t, ts, argv)
 			toast(self, err)
 		end
 	end)
+	if not started and runner.verb(argv) ~= "list" then
+		toast(self, "A tasks call runs · try again when it ends")
+	end
 end
 
 --- Asks for a new task's text, then runs argv with it. self:input stays
@@ -203,9 +202,9 @@ local function poll_tasks(self)
 	if self.cache.page then
 		return
 	end
-	local t, _, ts = active(self)
-	if t and t.module == "tab_tasks" and runner().due(run_mark(self, t.id)) then
-		tasks_call(self, t, ts, runner().list_argv(t.id))
+	local t, mod, ts = active(self)
+	if t and t.module == "tab_tasks" and runner.due(run_mark(self, t.id)) then
+		tasks_call(self, t, ts, mod.argv("list"))
 	end
 end
 
@@ -464,8 +463,8 @@ local function show_tab(self, i)
 	self.state.tab = t and t.id ~= "session" and t.id or nil
 	self.cache.page = nil
 	if t and t.module == "tab_tasks" then
-		run_mark(self, t.id).asked = nil
-		poll_tasks(self)
+		local _, mod, ts = active(self)
+		tasks_call(self, t, ts, mod.argv("list"))
 	end
 	self:redraw()
 end
@@ -486,9 +485,9 @@ local function tab_result(self, result, t, ts)
 		self:redraw()
 	elseif type(result) == "table" and result[1] == "diff" then
 		self:redraw()
-		run_cli(self, { { "diff", "--sidecar", self.id, "--scope", result[2], result[3] } })
+		run_cli(self, { { "diff", "--sidecar", self.id, "--scope", result[2], "--", result[3] } })
 	elseif type(result) == "table" and result[1] == "tasks" then
-		if runner().verb(result) == "add" then
+		if runner.verb(result) == "add" then
 			ask_add(self, t, ts, result)
 		else
 			tasks_call(self, t, ts, result)
@@ -710,7 +709,7 @@ M.type = {
 			end
 			self.cache.reveal = nil
 			scroll = math.max(0, math.min(bottom, scroll))
-			ts.scroll, self.cache.bottom, self.cache.height = scroll, bottom, height
+			ts.scroll, self.cache.bottom, self.cache.height = scroll, bottom, body
 			local shown, at = {}, {}
 			for i = 1, pinned do
 				shown[i], at[i + top] = rows[i], index[i]

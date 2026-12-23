@@ -7,6 +7,7 @@ local modules = {
 	"theme",
 	"snap",
 	"cli",
+	"tab_runner",
 	"box_main",
 	"box_gate_plan",
 	"box_agents_open",

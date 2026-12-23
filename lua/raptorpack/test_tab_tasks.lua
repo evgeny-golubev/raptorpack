@@ -126,6 +126,23 @@ function tests.today_view()
 		end
 	end
 	equal(table.concat(ids, " "), "t7 t1 t4 t5 t2 t6 t3 t8", "clicks in row order")
+	equal(clicks[clicks.selected], "t1", "the selected row")
+end
+
+function tests.click_selects_a_task()
+	local view, tab = load("today"), tab_tasks.new("tasks")
+	local state = {}
+	local _, _, clicks = tab.rows(state, view, 40)
+	local row
+	for i in pairs(clicks) do
+		if clicks[i] == "t8" then
+			row = i
+		end
+	end
+	equal(tab.click(state, view, row), "redraw", "a task row")
+	equal(state.selected, "t8", "selected")
+	equal(tab.click(state, view, 1), nil, "the name row")
+	equal(state.selected, "t8", "kept")
 end
 
 function tests.selection()
@@ -212,25 +229,25 @@ end
 
 function tests.done_key()
 	local tab, view = tab_tasks.new("tasks"), load("today")
-	equal(joined(tab.key({}, view, "x")), "tasks done --list L1 t1", "first open task")
+	equal(joined(tab.key({}, view, "x")), "tasks done --list L1 -- t1", "first open task")
 	local state = { selected = "t8" }
-	equal(joined(tab.key(state, view, "x")), "tasks done --list " .. view.coming[1].list .. " t8", "selected task")
+	equal(joined(tab.key(state, view, "x")), "tasks done --list " .. view.coming[1].list .. " -- t8", "selected task")
 	equal(tab.key({ selected = "t7" }, view, "x"), nil, "a done task")
-	equal(joined(tab.key({ selected = "gone" }, view, "x")), "tasks done --list L1 t1", "a vanished task")
+	equal(joined(tab.key({ selected = "gone" }, view, "x")), "tasks done --list L1 -- t1", "a vanished task")
 	equal(tab.key({}, load("empty"), "x"), nil, "no tasks")
 	equal(tab.key({}, load("sign_in"), "x"), nil, "problem screen")
 	equal(tab.key({}, nil, "x"), nil, "loading")
-	equal(joined(tab_tasks.new("reminders").key({}, view, "x")), "tasks --reminders done --list L1 t1", "reminders")
+	equal(joined(tab_tasks.new("reminders").key({}, view, "x")), "tasks --reminders done --list L1 -- t1", "reminders")
 end
 
 function tests.argv_shapes()
 	for _, case in ipairs({
 		{ "tasks", "a", "tasks add" },
 		{ "tasks", "r", "tasks list" },
-		{ "tasks", "L", "tasks login" },
+		{ "tasks", "L", "tasks login --detach" },
 		{ "reminders", "a", "tasks --reminders add" },
 		{ "reminders", "r", "tasks --reminders list" },
-		{ "reminders", "L", "tasks --reminders login" },
+		{ "reminders", "L", "tasks --reminders login --detach" },
 	}) do
 		local tab = tab_tasks.new(case[1])
 		for _, view in ipairs({ load("today"), load("sign_in") }) do

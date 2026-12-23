@@ -163,6 +163,9 @@ local function boxes(out, clicks, cols, view, chosen)
 		-- The section starts with a blank row and its heading.
 		for k, id in pairs(at) do
 			clicks[start + 2 + k] = id
+			if id == chosen then
+				clicks.selected = start + 2 + k
+			end
 		end
 	end
 	add_box(c.blue, "Today", (tonumber(p.done) or 0) .. "/" .. (tonumber(p.total) or 0), today, function(n)
@@ -183,7 +186,8 @@ function M.new(id)
 		return (id == "reminders" and "Reminders" or "Google Tasks") .. " is not set up"
 	end
 
-	local function argv(...)
+	--- The argv of `raptorpack tasks [--reminders] args...`.
+	function tab.argv(...)
 		local out = { "tasks" }
 		if id == "reminders" then
 			out[2] = "--reminders"
@@ -199,11 +203,11 @@ function M.new(id)
 	--- without the text, which the sidecar asks for.
 	function tab.key(state, view, name)
 		if name == "a" then
-			return argv("add")
+			return tab.argv("add")
 		elseif name == "r" then
-			return argv("list")
+			return tab.argv("list")
 		elseif name == "L" then
-			return argv("login")
+			return tab.argv("login", "--detach")
 		end
 		if type(view) ~= "table" or (view.problem or "") ~= "" then
 			return nil
@@ -234,7 +238,7 @@ function M.new(id)
 			end
 			for _, it in ipairs(open) do
 				if it.id == chosen then
-					return argv("done", "--list", tostring(it.list), tostring(it.id))
+					return tab.argv("done", "--list", tostring(it.list), "--", tostring(it.id))
 				end
 			end
 		end
@@ -276,16 +280,29 @@ function M.new(id)
 	end
 
 	--- The rows of cols cells, how many of them stay on top (pinned), and the
-	--- clicks: the task id of each task row by its index.
+	--- clicks: the task id of each task row by its index, and `selected`, the
+	--- selected task's row.
 	function tab.rows(state, view, cols)
 		if cols <= 0 then
 			return {}, 0, {}
 		end
-		local out, pinned, clicks = draw(state or {}, view, cols)
+		state = state or {}
+		state.cols = cols
+		local out, pinned, clicks = draw(state, view, cols)
 		for i, row in ipairs(out) do
 			out[i] = f.fit(row, cols)
 		end
 		return out, pinned, clicks
+	end
+
+	--- A click at `row` of the rows tab.rows last drew selects that task.
+	function tab.click(state, view, row)
+		local _, _, clicks = tab.rows(state, view, state.cols or 40)
+		if clicks[row] then
+			state.selected = clicks[row]
+			return "redraw"
+		end
+		return nil
 	end
 
 	return tab

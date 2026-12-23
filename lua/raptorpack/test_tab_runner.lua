@@ -41,11 +41,9 @@ end
 
 local tests = {}
 
-function tests.verb_and_list_argv()
+function tests.verb()
 	equal(runner.verb({ "tasks", "list" }), "list", "tasks")
 	equal(runner.verb({ "tasks", "--reminders", "login" }), "login", "reminders")
-	equal(table.concat(runner.list_argv("tasks"), " "), "tasks list", "tasks list")
-	equal(table.concat(runner.list_argv("reminders"), " "), "tasks --reminders list", "reminders list")
 end
 
 function tests.start_runs_in_a_task_and_hands_over_the_view()
@@ -62,7 +60,7 @@ function tests.start_runs_in_a_task_and_hands_over_the_view()
 	equal(#tasks, 1, "one task")
 	equal(tasks[1].delay, 0, "at once")
 	run()
-	equal(calls[1].opts, nil, "the default limit")
+	equal(calls[1].opts.timeout, 5, "the list limit")
 	equal(got.view.ok, true, "the view")
 	equal(mark.busy, nil, "the mark clears")
 	answer = function()
@@ -87,9 +85,9 @@ function tests.one_call_at_a_time_until_stale()
 	local stuck = tasks
 	tasks = {}
 	now = now + runner.STALE - 1
-	equal(runner.start(mark, after, { "tasks", "list" }, done), false, "busy before 400 s")
+	equal(runner.start(mark, after, { "tasks", "list" }, done), false, "busy before 60 s")
 	now = now + 1
-	equal(runner.start(mark, after, { "tasks", "list" }, done), true, "stale after 400 s")
+	equal(runner.start(mark, after, { "tasks", "list" }, done), true, "stale after 60 s")
 	tasks[#tasks + 1] = stuck[1]
 	-- The new call ends first; the stale one that ends late keeps no mark.
 	tasks[1].fn()
@@ -101,13 +99,13 @@ function tests.one_call_at_a_time_until_stale()
 	equal(ended, 2, "both ended")
 end
 
-function tests.login_gets_330_s()
+function tests.other_calls_get_the_default_limit()
 	reset()
-	runner.start({}, after, { "tasks", "--reminders", "login" }, function() end)
-	runner.start({}, after, { "tasks", "login" }, function() end)
+	runner.start({}, after, { "tasks", "--reminders", "login", "--detach" }, function() end)
+	runner.start({}, after, { "tasks", "done", "--list", "L", "--", "t1" }, function() end)
 	run()
-	equal(calls[1].opts.timeout, 330, "reminders login")
-	equal(calls[2].opts.timeout, 330, "tasks login")
+	equal(calls[1].opts, nil, "login")
+	equal(calls[2].opts, nil, "done")
 end
 
 function tests.due_every_60_s()

@@ -821,10 +821,10 @@ function tests.changes_enter_and_click_run_diff()
 	local argv = st.started[1].argv
 	equal(
 		table.concat(argv, " "),
-		BIN .. " diff --sidecar side --scope turn internal/auth/login.go",
+		BIN .. " diff --sidecar side --scope turn -- internal/auth/login.go",
 		"enter on the first file"
 	)
-	equal(#argv, 7, "the path is one argument")
+	equal(#argv, 8, "the path is one argument")
 	local _, lines = draw(b)
 	local y
 	for i, line in ipairs(lines) do
@@ -837,7 +837,7 @@ function tests.changes_enter_and_click_run_diff()
 	run()
 	equal(
 		table.concat(st.started[2].argv, " ", 2),
-		"diff --sidecar side --scope turn internal/auth/login_test.go",
+		"diff --sidecar side --scope turn -- internal/auth/login_test.go",
 		"a click"
 	)
 end
@@ -884,6 +884,7 @@ function tests.tasks_tab_lists_when_shown_and_every_60_s()
 	equal(#st.started, 0, "the list runs in a task")
 	poll()
 	equal(argvs(), "tasks list", "shown: one list")
+	equal(st.started[1].timeout, 5, "the list limit")
 	has(draw(b), "Write the report", "the view is drawn")
 	st.now = st.now + 59
 	poll()
@@ -916,16 +917,21 @@ function tests.tasks_tab_runs_one_call_at_a_time()
 	press(b, "r")
 	run()
 	equal(#st.started, 2, "a second r while a call runs starts nothing")
-	-- A call that never ends (its task errored) blocks for 400 s.
+	-- A call that never ends (its task errored) blocks for 60 s.
 	press(b, "r")
 	st.tasks = {}
-	st.now = st.now + 399
+	st.now = st.now + 59
 	press(b, "r")
-	equal(#st.tasks, 0, "still busy before 400 s")
+	equal(#st.tasks, 0, "still busy before 60 s")
+	equal(b.cache.toast, nil, "an r says nothing")
+	press(b, "x")
+	run()
+	equal(#st.started, 2, "an x starts nothing")
+	has(draw(b), "A tasks call runs", "but toasts")
 	st.now = st.now + 1
 	press(b, "r")
 	run()
-	equal(argvs(), "tasks list|tasks list|tasks list", "after 400 s the mark is stale")
+	equal(argvs(), "tasks list|tasks list|tasks list", "after 60 s the mark is stale")
 end
 
 function tests.tasks_x_finishes_the_task_and_draws_the_answer()
@@ -941,7 +947,7 @@ function tests.tasks_x_finishes_the_task_and_draws_the_answer()
 	end
 	press(b, "x")
 	run()
-	equal(table.concat(st.started[2].argv, " ", 2), "tasks done --list L1 t1", "done argv")
+	equal(table.concat(st.started[2].argv, " ", 2), "tasks done --list L1 -- t1", "done argv")
 	equal(st.started[2].timeout, 10, "the default limit")
 	has(draw(b), "Report sent", "the returned view")
 end
@@ -987,34 +993,17 @@ function tests.tasks_a_asks_for_the_text()
 	has(draw(b), "! Run raptorpack tasks add TEXT", "a refused input: the toast")
 end
 
-function tests.reminders_login_waits_outside_the_queue()
+function tests.reminders_login_runs_detached()
 	local b = ready()
-	local three = real.json.decode(real.json.encode(two_agents))
-	three.data.members[3] = { block = "block:3", agent = "codex", state = "idle", name = "codex-2" }
-	with_tabs(b, 11, { reminders = true }, real.json.encode(three))
-	local selected
-	st.result = function(argv)
-		if argv[3] == "--reminders" and argv[4] == "login" then
-			-- While login waits for the browser, a select runs at once.
-			press(b, "tab")
-			press(b, "down")
-			run()
-			selected = argvs()
-		end
-		return tasks_answer(argv)
-	end
+	st.result = tasks_answer
+	with_tabs(b, 11, { reminders = true })
 	press(b, "tab")
 	run()
 	press(b, "L")
 	run()
 	local login = st.started[2]
-	equal(table.concat(login.argv, " ", 2), "tasks --reminders login", "login argv")
-	equal(login.timeout, 330, "the login limit")
-	equal(
-		selected,
-		"tasks --reminders list|tasks --reminders login|select --sidecar side --agent block:3",
-		"the select ran during login"
-	)
+	equal(table.concat(login.argv, " ", 2), "tasks --reminders login --detach", "login argv")
+	equal(login.timeout, 10, "the default limit")
 end
 
 function tests.failing_tasks_call_shows_the_toast()

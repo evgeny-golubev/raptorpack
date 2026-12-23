@@ -375,12 +375,12 @@ fed_changes_steps() {
 	: >"$N/cli.log"
 	press "$S" "$SIDE" arrow_down || return 1
 	press "$S" "$SIDE" enter || return 1
-	wait_cli_log "diff --sidecar $SIDE --scope turn internal/auth/login.go" || return 1
+	wait_cli_log "diff --sidecar $SIDE --scope turn -- internal/auth/login.go" || return 1
 	: >"$N/cli.log"
 	press "$S" "$SIDE" arrow_right || return 1
 	press "$S" "$SIDE" arrow_down || return 1
 	press "$S" "$SIDE" enter || return 1
-	wait_cli_log "diff --sidecar $SIDE --scope uncommitted docs/guide/login.md" || return 1
+	wait_cli_log "diff --sidecar $SIDE --scope uncommitted -- docs/guide/login.md" || return 1
 	touch "$N/cli.fail"
 	press "$S" "$SIDE" enter || return 1
 	wait_capture "$SIDE" "exit 1"
@@ -401,7 +401,8 @@ smoke_fed_changes_tab() {
 }
 
 # The Tasks tab draws the stub's tasks JSON: `tab` runs `tasks list`, `x`
-# finishes the selected task, and `r` with a sign-in answer shows its heading.
+# finishes the selected task, `r` with a sign-in answer shows its heading,
+# and `L` starts the sign-in detached.
 smoke_fed_tasks_tab() {
 	sed 's/"plugins.tasks","label":"Tasks tab","kind":"bool","value":false/"plugins.tasks","label":"Tasks tab","kind":"bool","value":true/' \
 		"$ROOT/testdata/snap/claude_session.json" >"$N/tasks_session.json" || return 1
@@ -416,10 +417,12 @@ smoke_fed_tasks_tab() {
 	wait_cli_log "tasks list" || return 1
 	tab_matches tasks_today.w40.txt || return 1
 	press "$S" "$SIDE" x x || return 1
-	wait_cli_log "tasks done --list L1 t1" || return 1
+	wait_cli_log "tasks done --list L1 -- t1" || return 1
 	cp "$ROOT/testdata/tasks/sign_in.json" "$N/tasks.json" || return 1
 	press "$S" "$SIDE" r r || return 1
-	wait_capture "$SIDE" "Sign-in needed"
+	wait_capture "$SIDE" "Sign-in needed" || return 1
+	press "$S" "$SIDE" L L || return 1
+	wait_cli_log "tasks login --detach"
 }
 
 # With every tab off there is no tab bar, and the gear ends the clock row.
