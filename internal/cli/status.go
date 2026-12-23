@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -66,6 +67,28 @@ func fetchStatus() (json.RawMessage, error) {
 	var raw json.RawMessage
 	err = c.Call(ctx, wire.MethodStatus, wire.StatusAsk{OwnStates: true}, &raw)
 	return raw, err
+}
+
+// callDaemon makes one call to the daemon as role, with no reply.
+func callDaemon(role, method string, params any) error {
+	p, err := paths.New()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Version: version, Role: role})
+	if _, ok := errors.AsType[*wire.VersionError](err); ok {
+		return fmt.Errorf("%w. Run raptorpack daemon --replace", err)
+	}
+	if errors.Is(err, wire.ErrNotRunning) {
+		return wire.ErrNotRunning // without the socket's path
+	}
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.Call(ctx, method, params, nil)
 }
 
 func printStatus(w io.Writer, s wire.Status) {
