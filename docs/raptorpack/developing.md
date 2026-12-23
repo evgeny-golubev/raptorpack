@@ -194,8 +194,11 @@ bin/raptorpack doctor
 ```
 
 In 2.5 the sidecar is a Lua block, which only a Rex Server 1.1 that loads
-`lua/raptorpack` can draw. To see it without touching your Rex, run
-`make check-e2e`.
+`lua/raptorpack` can draw. `tools/testlib.sh` shows how, under a throwaway
+HOME: it links `~/.config/rex/extensions` to `lua/` and requires
+`extensions.raptorpack.config` in `~/.config/rex/init.lua`. Doing that in your
+own HOME replaces your extensions folder. To see it without touching your Rex,
+run `make check-e2e`.
 
 The trial's files are in `~/.raptorpack-trial/`:
 
