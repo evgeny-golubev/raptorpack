@@ -135,6 +135,13 @@ local function index_of(list, value)
 	end
 end
 
+--- Clears the selected held request once OPEN no longer shows it.
+local function drop_hidden_held(self)
+	if self.cache.held and not index_of(held_ids(self), self.cache.held) then
+		self.cache.held = nil
+	end
+end
+
 --- Builds the tab list from the snapshot's settings, keeping each loaded
 --- module. A tab turned off loses its state; showing it falls back to Session.
 local function refresh_tabs(self)
@@ -260,9 +267,7 @@ local function poll(self)
 			if picked == view.data(env).selected or picked == self.cache.answered or not listed(self, picked) then
 				self.cache.picked = nil
 			end
-			if self.cache.held and not index_of(held_ids(self), self.cache.held) then
-				self.cache.held = nil
-			end
+			drop_hidden_held(self)
 			redraw = true
 		else
 			-- Read it again at the next poll, but log the error once.
@@ -320,9 +325,7 @@ local function fold(self, id)
 	local folded = self.state.folded or {}
 	folded[id] = not folded[id] or nil
 	self.state.folded = folded
-	if self.cache.held and not index_of(held_ids(self), self.cache.held) then
-		self.cache.held = nil
-	end
+	drop_hidden_held(self)
 	self:redraw()
 end
 
