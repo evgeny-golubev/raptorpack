@@ -119,8 +119,14 @@ func TestCachedWhileARefreshRuns(t *testing.T) {
 		t.Errorf("held: no dirty mark: %v", err)
 	}
 	_ = lock.Close()
-	if c.run(true, true); c.refreshes != 1 {
-		t.Errorf("let go: %d refreshes", c.refreshes)
+	if c.run(true, false); c.refreshes != 1 {
+		t.Errorf("let go, dirty: %d refreshes", c.refreshes)
+	}
+	if _, err := os.Stat(filepath.Join(folder, refreshDirty)); err == nil {
+		t.Error("let go: the dirty mark stays")
+	}
+	if c.run(true, false); c.refreshes != 1 {
+		t.Errorf("let go, clean: %d refreshes", c.refreshes)
 	}
 }
 

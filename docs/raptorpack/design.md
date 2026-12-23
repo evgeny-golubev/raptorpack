@@ -224,7 +224,9 @@ prints one JSON object. `--reminders` comes only before the verb.
   `--refresh` is given, so a provider that fails isn't asked every poll.
   An add, done or `--refresh` that finds the lock held writes
   `refresh.dirty`; the running `list` then removes it and lists again, as
-  it may have read the tasks before the change.
+  it may have read the tasks before the change. A mark left after that
+  `list` makes the next `list --cached` refresh whatever the age; a
+  refresh removes it as it starts.
 - `login` signs in to Google, or asks for access to Reminders. With
   `--detach` it runs that in its own session and prints `list --cached`.
   `import-client FILE` stores a Google client in the Keychain.

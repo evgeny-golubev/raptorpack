@@ -44,7 +44,7 @@ func saveView(folder string, data []byte) error {
 // or login saved, or a loading view, and never waits on the provider. When
 // that view is CacheAge old, or with force, it calls Refresh. It doesn't, without
 // force, when the last refresh started less than CacheAge ago, as one that
-// fails saves nothing.
+// fails saves nothing. A dirty mark calls it whatever the age.
 func Cached(reminders, force bool, out io.Writer, dataDir func(name string) string, refresh func(lock *os.File) error) error {
 	folder := stateFolder(reminders, dataDir)
 	path := filepath.Join(folder, viewFile)
@@ -58,7 +58,8 @@ func Cached(reminders, force bool, out io.Writer, dataDir func(name string) stri
 	if _, err := fmt.Fprintf(out, "%s\n", bytes.TrimRight(data, "\n")); err != nil {
 		return err
 	}
-	if !force && (!older(path) || !older(filepath.Join(folder, refreshLock))) {
+	_, dirty := os.Stat(filepath.Join(folder, refreshDirty))
+	if !force && dirty != nil && (!older(path) || !older(filepath.Join(folder, refreshLock))) {
 		return nil
 	}
 	return Refresh(reminders, dataDir, refresh)
@@ -85,6 +86,9 @@ func Refresh(reminders bool, dataDir func(name string) string, refresh func(lock
 	}
 	now := time.Now()
 	if err := os.Chtimes(lockPath, now, now); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(folder, refreshDirty)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return refresh(lock)
