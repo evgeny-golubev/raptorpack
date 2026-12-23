@@ -923,6 +923,20 @@ function tests.tasks_tab_fills_in_after_loading()
 	has(draw(b), "Write the report", "the saved view at the next poll")
 end
 
+function tests.tasks_tab_whose_module_fails_runs_nothing()
+	local b = ready()
+	package.loaded["extensions.raptorpack.tab_tasks"] = {
+		new = function()
+			error("broken")
+		end,
+	}
+	with_tabs(b, 11, { tasks = true })
+	press(b, "tab")
+	run()
+	equal(#st.started, 0, "no tasks call")
+	draw(b)
+end
+
 function tests.tasks_tab_runs_one_call_at_a_time()
 	local b = ready()
 	st.result = tasks_answer

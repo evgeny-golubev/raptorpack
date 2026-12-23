@@ -465,7 +465,9 @@ local function show_tab(self, i)
 	self.cache.page = nil
 	if t and t.module == "tab_tasks" then
 		local _, mod, ts = active(self)
-		tasks_call(self, t, ts, mod.argv("list", "--cached"))
+		if mod then
+			tasks_call(self, t, ts, mod.argv("list", "--cached"))
+		end
 	end
 	self:redraw()
 end
