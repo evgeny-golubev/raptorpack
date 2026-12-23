@@ -278,6 +278,14 @@ func TestFollowFocusAndPin(t *testing.T) {
 		followWait(sendEvery)
 		f.expect("the pin ended with that move", "a", "› task a")
 
+		follower.pin("b")
+		followWait(sendEvery)
+		f.tab(true, "shell")
+		followWait(sendEvery)
+		f.tab(true, "a", a, b, c)
+		followWait(sendEvery)
+		f.expect("the pin ended while the tab had no agents", "a", "› task a")
+
 		follower.pin("nope")
 		followWait(sendEvery)
 		f.expect("a pin of a block not in the tab", "a", "› task a")
