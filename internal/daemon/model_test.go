@@ -911,3 +911,75 @@ func TestModelPortsReadFails(t *testing.T) {
 	s.Refuse("ports", pane, "")
 	panesAre(t, m, pane, "read again", listens(4000))
 }
+
+func TestPluginPID(t *testing.T) {
+	s := rextest.New(t)
+	s.AddTab(s.AddSession("work"), "tab")
+	s.SetPlugins(rex.Plugin{Name: "other", PID: 7}, rex.Plugin{Name: "raptorpack", PID: 50851})
+	m, _ := followed(t, s, nil, nil)
+	ctx := testContext(t)
+	check := func(what string, fresh bool, want, reads int) {
+		t.Helper()
+		if got := m.pluginPID(ctx, fresh); got != want {
+			t.Errorf("%s: PID %d, want %d", what, got, want)
+		}
+		if got := len(s.Calls("server.status")); got != reads {
+			t.Errorf("%s: %d reads of server.status, want %d", what, got, reads)
+		}
+	}
+	check("the first read", false, 50851, 1)
+	check("the second read", false, 50851, 1)
+	check("a fresh read", true, 50851, 2)
+
+	s.SetPlugins(rex.Plugin{Name: "raptorpack", PID: 50900})
+	check("after a plugin restart", false, 50851, 2)
+	check("a fresh read after a plugin restart", true, 50900, 3)
+
+	s.SetPlugins(rex.Plugin{Name: "other", PID: 7})
+	check("without RaptorPack's plugin", true, 0, 4)
+	check("asked again without it", false, 0, 5)
+
+	before := m.status().Rex.InstanceID
+	s.SetPlugins(rex.Plugin{Name: "raptorpack", PID: 61000})
+	check("before the new server", false, 61000, 6)
+	s.SetPlugins(rex.Plugin{Name: "raptorpack", PID: 62000})
+	s.Restart()
+	eventually(t, "the new server", func() bool {
+		now := m.status().Rex
+		return now.Connected && now.InstanceID != before
+	})
+	if got := m.pluginPID(ctx, false); got != 62000 {
+		t.Errorf("the new server's plugin: PID %d, want 62000", got)
+	}
+}
+
+func TestPluginPIDWithoutRex(t *testing.T) {
+	m := newModel("1", slog.New(slog.NewTextHandler(io.Discard, nil)), func() {})
+	if got := m.pluginPID(context.Background(), false); got != 0 {
+		t.Errorf("PID %d before the first connection", got)
+	}
+}
+
+func TestPluginPIDWhileFollowing(t *testing.T) {
+	s := rextest.New(t)
+	_, pane := s.AddTab(s.AddSession("work"), "tab")
+	s.SetPlugins(rex.Plugin{Name: "raptorpack", PID: 50851})
+	m, _ := followed(t, s, nil, nil)
+	ctx := testContext(t)
+	var readers sync.WaitGroup
+	for i := range 4 {
+		readers.Go(func() {
+			for range 20 {
+				if got := m.pluginPID(ctx, i%2 == 0); got != 50851 {
+					t.Errorf("PID %d, want 50851", got)
+					return
+				}
+			}
+		})
+	}
+	for i := range 20 {
+		s.SetTitle(pane, fmt.Sprint("title ", i))
+		s.SetProcess(pane, program(100+i, "zsh", "/src"))
+	}
+	readers.Wait()
+}

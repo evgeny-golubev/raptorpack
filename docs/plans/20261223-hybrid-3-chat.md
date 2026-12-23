@@ -128,16 +128,16 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** none
 
-- [ ] Add `Plugins []Plugin \`json:"plugins"\`` to `rex.ServerStatus`, with `Plugin{Name string; PID int}`.
-- [ ] `rextest` lists plugins in `server.status`, with a setter so a test can give none, another PID, or a new PID later (a plugin restart).
-- [ ] `model.pluginPID(ctx, fresh bool) int`: the `raptorpack` entry's PID, kept under `m.mu`. It calls `server.status` when it has none or `fresh` is set, and forgets the PID when the instance changes. 0 when Rex lists no `raptorpack` or the call fails.
-- [ ] Tests:
+- [x] Add `Plugins []Plugin \`json:"plugins"\`` to `rex.ServerStatus`, with `Plugin{Name string; PID int}`.
+- [x] `rextest` lists plugins in `server.status`, with a setter so a test can give none, another PID, or a new PID later (a plugin restart).
+- [x] `model.pluginPID(ctx, fresh bool) int`: the `raptorpack` entry's PID, kept under `m.mu`. It calls `server.status` when it has none or `fresh` is set, and forgets the PID when the instance changes. 0 when Rex lists no `raptorpack` or the call fails.
+- [x] Tests:
   - `server.status` JSON with `plugins: [{"name":"raptorpack","pid":50851}]` decodes;
   - the model reports the fake's PID, calls `server.status` once for two reads, and again with `fresh`;
   - after a plugin restart in the fake, `fresh` gives the new PID;
   - no `raptorpack` entry gives 0;
   - `go test -race` with reads from several goroutines while the model follows.
-- [ ] run tests - must pass (`go test -race ./internal/rex/... ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/rex/... ./internal/daemon/...`)
 
 ### Task 2: The user is the sidecar's own call
 

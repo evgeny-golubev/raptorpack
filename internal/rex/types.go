@@ -83,7 +83,14 @@ type Block struct {
 }
 
 type ServerStatus struct {
-	InstanceID string `json:"instance_id"`
+	InstanceID string   `json:"instance_id"`
+	Plugins    []Plugin `json:"plugins"`
+}
+
+// Plugin is a Lua plugin that Rex runs in a process of its own.
+type Plugin struct {
+	Name string `json:"name"`
+	PID  int    `json:"pid"`
 }
 
 type ServerVersion struct {

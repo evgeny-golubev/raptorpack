@@ -311,7 +311,7 @@ func TestReconnect(t *testing.T) {
 		t.Errorf("a view before bootstrap: %v", err)
 	}
 	after := bootstrap(ctx, t, c, session)
-	if after.ServerStatus == before.ServerStatus || after.ClientID == before.ClientID {
+	if after.ServerStatus.InstanceID == before.ServerStatus.InstanceID || after.ClientID == before.ClientID {
 		t.Errorf("still %+v", after)
 	}
 	s.SetTitle(pane, "new")

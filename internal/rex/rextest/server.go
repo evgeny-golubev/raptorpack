@@ -42,6 +42,7 @@ type Server struct {
 	before   map[string]func()
 	refusals map[refused]string
 	noInput  bool
+	plugins  []rex.Plugin
 }
 
 type refused struct{ method, id string }
@@ -90,6 +91,7 @@ func New(t testing.TB) *Server {
 		panes:    map[string]*pane{},
 		before:   map[string]func(){},
 		refusals: map[refused]string{},
+		plugins:  []rex.Plugin{},
 	}
 	s.instance = s.newID("instance")
 
@@ -151,6 +153,13 @@ func (s *Server) BeRex101() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.noInput = true
+}
+
+// SetPlugins sets the Lua plugins that server.status lists from now on.
+func (s *Server) SetPlugins(plugins ...rex.Plugin) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.plugins = append([]rex.Plugin{}, plugins...)
 }
 
 // help has the server's methods and the terminal's, in the shape of Rex's
@@ -510,7 +519,7 @@ func (s *Server) result(c *conn, method string, p request) (any, *rex.Error) {
 }
 
 func (s *Server) serverStatus() object {
-	return object{"instance_id": s.instance, "session_count": len(s.sessions)}
+	return object{"instance_id": s.instance, "session_count": len(s.sessions), "plugins": s.plugins}
 }
 
 func (s *Server) sessionList() []rex.Session {
