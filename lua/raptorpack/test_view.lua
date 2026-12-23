@@ -245,6 +245,9 @@ function tests.counts()
 	equal(row:find("needs you", 1, true), nil, "narrow drops the counts: " .. row)
 	equal(row:sub(-#view.gear), view.gear, "the gear stays")
 	equal(text(view.header({}, 40)):find("·", 1, true), nil, "no members: no counts")
+	row = text(view.header(env.data, 60, true))
+	equal(row:find(view.gear, 1, true), nil, "no gear: " .. row)
+	equal(row:find("1 idle", 1, true) ~= nil, true, "no gear keeps the counts: " .. row)
 end
 
 function tests.gear_row()
@@ -252,6 +255,9 @@ function tests.gear_row()
 		local rows, gear = view.rows(load(name), 40, {}, "reconnecting…")
 		equal(gear, 1, name .. " gear row")
 		equal(text(rows[gear]):sub(-#view.gear), view.gear, name .. " gear on its row")
+		rows, gear = view.rows(load(name), 40, {}, nil, nil, nil, nil, true)
+		equal(gear, nil, name .. " no gear row")
+		equal(text(rows[1]):find(view.gear, 1, true), nil, name .. " no gear")
 	end
 end
 

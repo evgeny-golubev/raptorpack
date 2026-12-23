@@ -64,18 +64,19 @@ local function counts(members)
 	return out
 end
 
---- The clock row: the clock and the place, then the member counts and the
---- gear; the counts go first when it gets narrow.
-function M.header(data, cols)
+--- The clock row: the clock and the place, then the member counts and,
+--- unless `no_gear` (a tab bar has it), the gear; the counts go first when it
+--- gets narrow.
+function M.header(data, cols, no_gear)
 	local left = {
 		{ "◷ ", c.blue },
 		{ os.date("%H:%M", M.clock()), bold },
 		{ "  " },
 		{ place(data), bold },
 	}
-	local gear = { { M.gear, c.aqua } }
+	local gear = no_gear and {} or { { M.gear, c.aqua } }
 	local right = counts(members_of(data))
-	right = #right > 0 and f.concat(right, { { "  " } }, gear) or gear
+	right = #right > 0 and f.concat(right, no_gear and {} or { { "  " } }, gear) or gear
 	if f.width(left) + 1 + f.width(right) > cols then
 		right = gear
 	end
@@ -176,16 +177,17 @@ function M.data(env)
 end
 
 --- The rows of envelope `env` (nil before the first snapshot), and the
---- gear's row. `folded` maps box ids to true, `focus` is the focused box's
+--- gear's row, nil with `no_gear` (see header). `folded` maps box ids to true, `focus` is the focused box's
 --- id; `banner` (snap.banner) and `toast` are texts or nil. `picked` is the
 --- member just picked, marked in MEMBERS until a snapshot selects it. A
 --- MEMBERS row has row.agent = its member's block.
-function M.rows(env, cols, folded, banner, toast, focus, picked)
+function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear)
 	if cols < 1 then
 		return {}
 	end
 	local data = M.data(env)
-	local out = { M.header(data, cols) }
+	local out = { M.header(data, cols, no_gear) }
+	local gear = not no_gear and 1 or nil
 	if banner then
 		local colour = banner == snap.RECONNECTING and c.yellow or c.red
 		out[#out + 1] = fit({ { banner, colour } }, cols)
@@ -199,7 +201,7 @@ function M.rows(env, cols, folded, banner, toast, focus, picked)
 	if #members == 0 then
 		out[#out + 1] = {}
 		out[#out + 1] = fit({ { "No agents in this tab", dim } }, cols)
-		return out, 1
+		return out, gear
 	end
 	if #members > 1 then
 		members_box(out, members, picked or data.selected, cols, folded, focus)
@@ -211,7 +213,7 @@ function M.rows(env, cols, folded, banner, toast, focus, picked)
 		end
 	end
 	boxes(out, data, kind, cols, folded, focus)
-	return out, 1
+	return out, gear
 end
 
 return M

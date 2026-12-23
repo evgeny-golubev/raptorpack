@@ -446,8 +446,8 @@ local function start_ticker(self)
 	end)
 end
 
---- The Session rows and the gear's index in them.
-local function session_rows(self, cols)
+--- The Session rows and the gear's index in them, if it isn't on the tab bar.
+local function session_rows(self, cols, no_gear)
 	local t = self.cache.toast
 	return view.rows(
 		self.cache.env,
@@ -456,7 +456,8 @@ local function session_rows(self, cols)
 		banner(self),
 		t and t.text,
 		self.cache.focus,
-		self.cache.picked
+		self.cache.picked,
+		no_gear
 	)
 end
 
@@ -501,12 +502,12 @@ M.type = {
 			if t and format.plain(t.text) ~= "" then
 				table.insert(rows, 1, format.fit({ { "! " .. format.plain(t.text), format.colours.red } }, cols))
 			end
-			table.insert(rows, 1, view.header(view.data(self.cache.env), cols))
+			table.insert(rows, 1, view.header(view.data(self.cache.env), cols, top > 0))
 			self.cache.gear_row = self.cache.gear_row or top + 1
 			show(rows, 0)
 			return
 		end
-		local rows, gear = session_rows(self, cols)
+		local rows, gear = session_rows(self, cols, top > 0)
 		local boxes, focus_at = {}, nil
 		for i, row in ipairs(rows) do
 			if row.box then
