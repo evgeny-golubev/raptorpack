@@ -1136,7 +1136,7 @@ smoke_e2e_held_user() {
 	ok=$?
 	rm -f "$N/codex.hold"
 	[ "$ok" = 0 ] || {
-		echo "request ${HREQ:-?} is not held within 15 s: $(request_field state "$HREQ"); codex log: $(cat "$N/codex.log" 2>/dev/null)" >&2
+		echo "request ${HREQ:-?} is not held within 15 s: $([ -z "$HREQ" ] || request_field state "$HREQ"); codex log: $(cat "$N/codex.log" 2>/dev/null)" >&2
 		return 1
 	}
 	"$RP" select --sidecar "$TSIDE" --agent "$TCODEX" || return 1
