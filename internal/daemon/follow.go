@@ -458,7 +458,8 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 		if run.Mode != hub.Partner && (run.Status != hub.Running || run.Mode == hub.Oneshot) {
 			if ended[run.OpenerBlock]++; ended[run.OpenerBlock] <= hubOutputs {
 				file, err := os.Stat(t.answerFile(run.ID))
-				saved, answer = all.Saved(run), err == nil && file.Mode().IsRegular() && file.Size() > 0
+				// A running oneshot's answer isn't one yet, so its last line shows how far it got.
+				saved, answer = all.Saved(run), run.Status != hub.Running && err == nil && file.Mode().IsRegular() && file.Size() > 0
 			}
 		}
 		runs = append(runs, tabRun{sessiontab.NewRun(run, saved, answer), run.OpenerBlock, run.Session})
