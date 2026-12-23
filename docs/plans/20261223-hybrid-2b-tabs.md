@@ -438,7 +438,7 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 4, Task 11
 
-- [ ] Port v3's `tree`, `list`, `scope_bar`, `entry_row`, `header` and `build` to `M.rows(state, data, cols)`, reading `data.changes`. It draws:
+- [x] Port v3's `tree`, `list`, `scope_bar`, `entry_row`, `header` and `build` to `M.rows(state, data, cols)`, reading `data.changes`. It draws:
   - the header box: branch or folder name, `+N −M`, the `≣` switch, and the scope bar inside, or under it when narrow;
   - `error` or `problem` in a row;
   - "Changed N" with `vs <versus>`, and `+K more` when `more` is set;
@@ -446,11 +446,11 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
   - "Loading…" without `data.changes`.
 
   It returns the rows, the pinned count and the click targets (scope bar, switch, file rows). The scope is `state.scope`, else Last Turn, else the first.
-- [ ] Tests:
+- [x] Tests:
   - goldens from `changes_repo` (Last Turn as a list, and Uncommitted as a tree) and `no_agents`, at 40 and 24;
   - `+K more` shows;
   - no row is wider than `cols`.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 13: Lua Changes tab, keys and clicks
 

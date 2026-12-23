@@ -1,0 +1,11 @@
+Google Tasks is not set up
+Ask Claude Code: "set up the sidecar
+Tasks tab". It checks what is done and
+walks you through the rest, one step at
+a time.
+Or follow the Google Tasks steps in
+docs/raptorpack/tasks.md.
+
+L or raptorpack tasks login signs in
+once the client is stored · r checks
+again · the Reminders tab needs no setup

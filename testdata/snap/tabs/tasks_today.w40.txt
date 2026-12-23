@@ -1,0 +1,18 @@
+Google Tasks                  Wed 23 Dec
+
+╭ Today ────────────────────────── 1/6 ╮
+│ 1 of 6 done · 1h55 left · 1 no est   │
+│   ✓ B Call mum              5m  done │
+│ › ○ A Write the report     1h  today │
+│   ○ A Plan the trip       30m  today │
+│     ○   Book the hotel           30m │
+│   ○ B Pay the rent      15m  2d past │
+│   ○ C Read the paper           today │
+│   ○   Water the plants ↻  10m  today │
+╰──────────────────────────────────────╯
+
+╭ Coming up ─────────────────── 7 days ╮
+│   ○   Dentist            45m  Sat 26 │
+╰──────────────────────────────────────╯
+
+x done · a add · r refresh

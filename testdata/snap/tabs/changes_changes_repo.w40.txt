@@ -1,0 +1,8 @@
+╭ feature/login ──────────── +14 −3  ≣ ╮
+│  Last Turn   Uncommitted   Branch    │
+╰──────────────────────────────────────╯
+
+╭ Changed 2 ───────────────────────────╮
+│   M login.go  internal/auth          │
+│   A login_test.go  internal/auth     │
+╰──────────────────────────────────────╯

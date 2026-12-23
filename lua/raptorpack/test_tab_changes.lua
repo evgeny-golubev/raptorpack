@@ -1,0 +1,217 @@
+-- Run: sh tools/test-server.sh (a throwaway Rex Server).
+-- UPDATE=1 rewrites the goldens testdata/snap/tabs/changes_*.w40.txt and
+-- *.w24.txt.
+local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
+local modules = { "format", "tabs", "tab_changes" }
+local M = {}
+for _, name in ipairs(modules) do
+	M[name] = dofile(dir .. name .. ".lua")
+	package.loaded["extensions.raptorpack." .. name] = M[name]
+end
+for _, name in ipairs(modules) do
+	package.loaded["extensions.raptorpack." .. name] = nil
+end
+local tab = M.tab_changes
+local snap_dir = dir .. "../../testdata/snap/"
+local update = os.getenv("UPDATE") == "1"
+
+local function equal(actual, expected, what)
+	if actual ~= expected then
+		error(what .. ": " .. tostring(actual) .. " ~= " .. tostring(expected), 2)
+	end
+end
+
+local function text(row)
+	local parts = {}
+	for _, s in ipairs(row) do
+		parts[#parts + 1] = s[1]
+	end
+	return table.concat(parts)
+end
+
+local function screen(rows)
+	local lines = {}
+	for i, row in ipairs(rows) do
+		lines[i] = (text(row):gsub("%s+$", ""))
+	end
+	return table.concat(lines, "\n") .. "\n"
+end
+
+local function has(rows, needle, what)
+	for _, row in ipairs(rows) do
+		if text(row):find(needle, 1, true) then
+			return
+		end
+	end
+	error((what or needle) .. ": not in\n" .. screen(rows), 2)
+end
+
+local function fits(rows, cols, what)
+	for i, row in ipairs(rows) do
+		local w = rex.text.width(text(row))
+		if w > cols then
+			error(what .. ": row " .. i .. " is " .. w .. " cells, more than " .. cols, 2)
+		end
+	end
+end
+
+local function read(path)
+	local f = io.open(path, "r")
+	if not f then
+		return nil
+	end
+	local s = f:read("*a")
+	f:close()
+	return s
+end
+
+local function load(name)
+	return rex.json.decode(assert(read(snap_dir .. name .. ".json"), name)).data
+end
+
+local function golden(name, got)
+	local path = snap_dir .. "tabs/" .. name .. ".txt"
+	if update then
+		local f = assert(io.open(path, "w"))
+		f:write(got)
+		f:close()
+		return
+	end
+	local want = read(path)
+	if got ~= want then
+		error(path .. ": got\n" .. got .. "want\n" .. tostring(want), 2)
+	end
+end
+
+local cases = {
+	{ "changes_changes_repo", "changes_repo", {} },
+	{ "changes_tree_changes_repo", "changes_repo", { scope = "uncommitted", tree = true } },
+	{ "changes_no_agents", "no_agents", {} },
+}
+
+local tests = {}
+
+function tests.goldens()
+	if update then
+		rex.exec({ "/bin/mkdir", "-p", snap_dir .. "tabs" })
+	end
+	for _, case in ipairs(cases) do
+		local data = load(case[2])
+		for _, cols in ipairs({ 40, 24 }) do
+			local rows = tab.rows(case[3], data, cols)
+			fits(rows, cols, case[1] .. " at " .. cols)
+			golden(case[1] .. ".w" .. cols, screen(rows))
+		end
+	end
+end
+
+function tests.goldens_show_the_scope()
+	local list = assert(read(snap_dir .. "tabs/changes_changes_repo.w40.txt"))
+	for _, needle in ipairs({ "feature/login", "+14 −3", " Last Turn ", "Changed 2", "login_test.go" }) do
+		equal(list:find(needle, 1, true) ~= nil, true, needle .. " in the list golden")
+	end
+	local tree = assert(read(snap_dir .. "tabs/changes_tree_changes_repo.w40.txt"))
+	for _, needle in ipairs({ "+52 −19", "Changed 4", "▾ internal", "token.go" }) do
+		equal(tree:find(needle, 1, true) ~= nil, true, needle .. " in the tree golden")
+	end
+end
+
+function tests.loading_without_changes()
+	local rows, pinned = tab.rows({}, load("no_agents"), 40)
+	equal(screen(rows), "Loading…\n", "loading")
+	equal(pinned, 0, "pinned")
+	rows = tab.rows({}, nil, 40)
+	equal(screen(rows), "Loading…\n", "no data")
+end
+
+function tests.scope_falls_back()
+	local changes = load("changes_repo").changes
+	equal(tab.current({}, changes).id, "turn", "Last Turn by default")
+	equal(tab.current({ scope = "branch" }, changes).id, "branch", "wanted")
+	equal(tab.current({ scope = "pr" }, changes).id, "turn", "gone: Last Turn")
+	table.remove(changes.scopes, 1)
+	equal(tab.current({}, changes).id, "uncommitted", "no Last Turn: the first")
+	equal(tab.current({}, { scopes = {} }), nil, "none")
+end
+
+function tests.more_shows()
+	local data = load("changes_repo")
+	data.changes.scopes[1].more = 7
+	for _, cols in ipairs({ 40, 24 }) do
+		local rows = tab.rows({}, data, cols)
+		has(rows, "+7 more", "more at " .. cols)
+		has(rows, "Changed 9", "total at " .. cols)
+	end
+end
+
+function tests.versus_note_problem_and_error()
+	local data = load("changes_repo")
+	local rows = tab.rows({ scope = "branch" }, data, 40)
+	has(rows, "No changes on this branch.", "note")
+	data.changes.scopes[3].problem = "No upstream for this branch."
+	rows = tab.rows({ scope = "branch" }, data, 40)
+	has(rows, "No upstream for this branch.", "problem")
+	data.changes.scopes[3].problem = nil
+	data.changes.scopes[3].files = { { path = "a.go", mark = "M" } }
+	rows = tab.rows({ scope = "branch" }, data, 40)
+	has(rows, "vs main", "versus")
+	data.changes.error = "fatal: not a git repository"
+	rows = tab.rows({}, data, 40)
+	has(rows, "fatal: not a git repository", "error")
+end
+
+function tests.targets()
+	local data = load("changes_repo")
+	local rows, pinned, targets = tab.rows({ selected = { turn = "internal/auth/login.go" } }, data, 40)
+	equal(targets.scope_row, 2, "wide scope row")
+	equal(#targets.scopes, 3, "scope hits")
+	local bar = text(rows[2])
+	for _, h in ipairs(targets.scopes) do
+		local cell = rex.text.truncate(bar, h[2])
+		equal(rex.text.width(cell), h[2], h[3] .. " hit inside the bar")
+	end
+	equal(targets.scopes[1][3], "turn", "first scope")
+	equal(text(rows[1]):sub(-#"≣ ╮"):find("≣", 1, true) ~= nil, true, "switch on the title row")
+	equal(targets.switch[1], 1, "switch row")
+	equal(rex.text.width(rex.text.truncate(text(rows[1]), targets.switch[2])), targets.switch[2], "switch col")
+	local files = {}
+	for y, e in pairs(targets.lines) do
+		equal(y > pinned, true, "file rows below the pinned ones")
+		equal(text(rows[y]):find(e.name, 1, true) ~= nil, true, e.name .. " on its row")
+		files[#files + 1] = e.key
+	end
+	table.sort(files)
+	equal(table.concat(files, " "), "internal/auth/login.go internal/auth/login_test.go", "file targets")
+	has(rows, "› M login.go", "selection")
+	rows, _, targets = tab.rows({}, data, 24)
+	equal(targets.scope_row, 3, "narrow scope row")
+	equal(text(rows[3]):find("Turn", 1, true) ~= nil, true, "short names: " .. text(rows[3]))
+end
+
+function tests.folded_folder()
+	local data = load("changes_repo")
+	local rows = tab.rows({ scope = "uncommitted", tree = true, folded = { internal = true } }, data, 40)
+	has(rows, "▸ internal (2)", "folded")
+	equal(screen(rows):find("token.go", 1, true), nil, "hidden")
+end
+
+function tests.fits_any_width()
+	local data = load("changes_repo")
+	data.changes.scopes[1].more = 12
+	data.changes.error = "an error that is rather long and goes on"
+	for _, state in ipairs({ {}, { scope = "uncommitted", tree = true }, { scope = "branch" } }) do
+		for cols = 1, 60 do
+			fits(tab.rows(state, data, cols), cols, "width " .. cols)
+		end
+	end
+end
+
+local names = {}
+for name in pairs(tests) do
+	names[#names + 1] = name
+end
+table.sort(names)
+for _, name in ipairs(names) do
+	tests[name]()
+end
+print("test_tab_changes: " .. #names .. " passed")
