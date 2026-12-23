@@ -1,0 +1,100 @@
+-- Run: rex do lua/raptorpack/test_init.lua (tools/test-server.sh does).
+local real = rex
+local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
+local BIN = "/stub/raptorpack"
+local modules = { "format", "theme", "snap", "cli", "box_main", "view", "tabs", "settings_page", "sidecar" }
+
+local function equal(actual, expected, what)
+	if actual ~= expected then
+		error(what .. ": " .. tostring(actual) .. " ~= " .. tostring(expected), 2)
+	end
+end
+
+local getenv = os.getenv
+os.getenv = function(name)
+	if name == "RAPTORPACK_BIN" then
+		return BIN
+	end
+	return getenv(name)
+end
+
+-- Loads init.lua with a fake rex and runs its queued tasks. exec.start
+-- raises `fail` when set.
+local function load(fail)
+	local st = { types = {}, logs = {}, started = {}, tasks = {} }
+	rex = setmetatable({
+		log = function(msg)
+			st.logs[#st.logs + 1] = msg
+		end,
+		block_type = function(def)
+			st.types[#st.types + 1] = def.name
+		end,
+		after = function(_, fn)
+			st.tasks[#st.tasks + 1] = fn
+		end,
+		exec = {
+			start = function(argv, opts)
+				st.started[#st.started + 1] = { argv = argv, opts = opts }
+				if fail then
+					error(fail)
+				end
+				return {
+					wait = function()
+						return { ok = true, code = 0, stderr = "" }
+					end,
+				}
+			end,
+		},
+	}, { __index = real })
+	for _, name in ipairs(modules) do
+		package.loaded["extensions.raptorpack." .. name] = nil
+		package.preload["extensions.raptorpack." .. name] = function()
+			return dofile(dir .. name .. ".lua")
+		end
+	end
+	dofile(dir .. "init.lua")
+	equal(#st.started, 0, "ensure waits for a task")
+	for _, fn in ipairs(st.tasks) do
+		fn()
+	end
+	return st
+end
+
+local tests = {}
+
+function tests.registers_and_ensures_once()
+	local st = load()
+	equal(#st.types, 1, "block types")
+	equal(st.types[1], "dev.raptorpack.sidecar", "block type")
+	equal(#st.started, 1, "exec.start calls")
+	equal(table.concat(st.started[1].argv, " "), BIN .. " daemon --ensure", "argv")
+	equal(st.started[1].opts.detach, nil, "detach")
+	equal(#st.logs, 1, "logs")
+	equal(st.logs[1], "raptorpack: loaded", "loaded logged")
+end
+
+function tests.failed_start_still_loads()
+	local st = load("no such file")
+	equal(#st.started, 1, "exec.start calls")
+	equal(#st.logs, 2, "logs")
+	equal(st.logs[1], "raptorpack: loaded", "loaded logged")
+	equal(st.logs[2]:find("could not start the daemon: ", 1, true) ~= nil, true, "error logged: " .. st.logs[2])
+end
+
+local names = {}
+for name in pairs(tests) do
+	names[#names + 1] = name
+end
+table.sort(names)
+local ok, err = pcall(function()
+	for _, name in ipairs(names) do
+		tests[name]()
+	end
+end)
+rex, os.getenv = real, getenv
+for _, name in ipairs(modules) do
+	package.loaded["extensions.raptorpack." .. name] = nil
+	package.preload["extensions.raptorpack." .. name] = nil
+end
+assert(ok, err)
+print("test_init: " .. #names .. " passed")

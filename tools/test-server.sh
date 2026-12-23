@@ -6,6 +6,14 @@
 . "$(dirname "$0")/testlib.sh"
 
 require_rex_1_1
+# A stub CLI in place of the real binary: the plugin's calls land in
+# $N/cli.log, and no daemon starts. The plugin finds it through snap/bin, as
+# the daemon writes it; smoke_load_ensures removes it, since test_cli.lua
+# wants none.
+printf '#!/bin/sh\necho "$*" >>"%s/cli.log"\n' "$N" >"$N/bin/raptorpack"
+chmod +x "$N/bin/raptorpack"
+mkdir -p "$RAPTORPACK_HOME/state/snap"
+echo "$N/bin/raptorpack" >"$RAPTORPACK_HOME/state/snap/bin"
 start_server || exit 1
 S=$(new_session tests) || exit 1
 
@@ -50,7 +58,48 @@ runner_fails_on_lua_error() {
 	fi
 }
 
+# Waits until the server log shows the plugin loaded.
+smoke_plugin_loaded() {
+	i=0
+	until grep -q "raptorpack: loaded" "$N/server.log"; do
+		i=$((i + 1))
+		if [ "$i" -gt 50 ]; then
+			echo "no 'raptorpack: loaded' in the server log" >&2
+			return 1
+		fi
+		sleep 0.1
+	done
+}
+
+# The plugin's load runs `raptorpack daemon --ensure` once, with no sidecar
+# open yet.
+smoke_load_ensures() {
+	[ "$(blocks_of "$S" dev.raptorpack.sidecar)" = 0 ] || {
+		echo "a sidecar exists before the daemon runs" >&2
+		return 1
+	}
+	i=0
+	until [ -s "$N/cli.log" ]; do
+		i=$((i + 1))
+		if [ "$i" -gt 50 ]; then
+			echo "the plugin did not run raptorpack" >&2
+			return 1
+		fi
+		sleep 0.1
+	done
+	rm -f "$RAPTORPACK_HOME/state/snap/bin"
+	# A second run would come right after the first.
+	sleep 0.5
+	got=$(cat "$N/cli.log")
+	[ "$got" = "daemon --ensure" ] || {
+		echo "cli.log: $got, want one 'daemon --ensure'" >&2
+		return 1
+	}
+}
+
 check smoke_isolated
+check smoke_plugin_loaded
+check smoke_load_ensures
 check runner_fails_on_lua_error
 run_lua "$ROOT"/lua/raptorpack/test_*.lua "$ROOT/assets/rex/test.lua"
 summary
