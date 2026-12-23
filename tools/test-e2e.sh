@@ -1,5 +1,5 @@
 #!/bin/sh
-# shellcheck disable=SC2329 # the checks run through check
+# shellcheck disable=SC2329,SC2016 # the checks run through check; snap_get takes Perl
 # End to end on a throwaway Rex Server: the plugin starts the real daemon,
 # which opens a sidecar for a stub agent and feeds it. Never the user's
 # server, HOME or agents.
@@ -32,6 +32,28 @@ exec -a "$N/bin/$agent" /bin/sleep 100000
 EOF
 	chmod +x "$N/bin/$agent"
 done
+
+# The claude stub first writes its session file and the sample transcript
+# (with its subagent and plan) under the test HOME and $N/app. The sample's
+# times move to a minute ago and its /src/app to $N/app: the daemon shows a
+# plan only for 10 minutes after its last step.
+{
+	printf '#!/bin/bash\nsrc=%s home=%s cwd=%s\n' "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app"
+	cat <<'EOF'
+id=e2e-$$
+project=$home/.claude/projects/$(printf %s "$cwd" | sed 's/[^A-Za-z0-9]/-/g')
+at=$(/usr/bin/perl -MPOSIX=strftime -e 'print strftime("%Y-%m-%dT%H:%M:", gmtime(time - 60))')
+moved() { sed -e "s|2026-12-02T10:00:|$at|g" -e "s|/src/app|$cwd|g" "$1"; }
+mkdir -p "$home/.claude/sessions" "$project/$id/subagents" "$cwd/docs/plans"
+cp "$src/docs/plans/20261202-tabs.md" "$cwd/docs/plans/"
+cp "$src/session/subagents/agent-a77.meta.json" "$project/$id/subagents/"
+moved "$src/session/subagents/agent-a77.jsonl" >"$project/$id/subagents/agent-a77.jsonl"
+moved "$src/session.jsonl" >"$project/$id.jsonl"
+printf '{"sessionId":"%s","cwd":"%s","status":"idle"}\n' "$id" "$cwd" >"$home/.claude/sessions/$$.tmp"
+mv "$home/.claude/sessions/$$.tmp" "$home/.claude/sessions/$$.json"
+EOF
+	sed 1d "$N/bin/claude"
+} >"$N/bin/claude.new" && mv "$N/bin/claude.new" "$N/bin/claude" && chmod +x "$N/bin/claude" || exit 1
 
 # The PIDs of every daemon running from this run's binary: os.Executable may
 # give /private/tmp for /tmp.
@@ -161,6 +183,28 @@ for _, w in ipairs((r.view or r).windows) do
 end"
 }
 
+# Prints the snapshot file of sidecar $1, without .json, once the sidecar has
+# found its window.
+feed_of() {
+	i=0
+	until window=$(sidecar_state "$1" window) && [ -n "$window" ]; do
+		i=$((i + 1))
+		if [ "$i" -gt 50 ]; then
+			echo "the sidecar found no window: $(rx block call -b "$1" state '{}')" >&2
+			return 1
+		fi
+		sleep 0.2
+	done
+	printf '%s\n' "$SNAP/$(printf '%s' "$window" | sed 's/[^A-Za-z0-9._-]/_/g')"
+}
+
+# Prints Perl expression $2 of snapshot $1, decoded into $s; fails while the
+# file is missing or not JSON.
+snap_get() {
+	perl -MJSON::PP -e 'open my $f, "<", $ARGV[0] or exit 1; local $/;
+		my $s = eval { decode_json(<$f>) } or exit 1; print eval($ARGV[1]) // "", "\n"' "$1.json" "$2"
+}
+
 snapshot_shows() {
 	[ -f "$FEED.json" ] && grep -q '"rex_link":true' "$FEED.json" &&
 		grep -q "\"selected\":\"$AGENT\"" "$FEED.json"
@@ -238,16 +282,7 @@ smoke_e2e_sidecar() {
 	SIDE=$(sidecar_block "$S") || return 1
 	# With no client attached, nothing draws the block until it has a size.
 	rx block call -b "$SIDE" resize '{"columns":40,"rows":20}' >/dev/null || return 1
-	i=0
-	until window=$(sidecar_state "$SIDE" window) && [ -n "$window" ]; do
-		i=$((i + 1))
-		if [ "$i" -gt 50 ]; then
-			echo "the sidecar found no window: $(rx block call -b "$SIDE" state '{}')" >&2
-			return 1
-		fi
-		sleep 0.2
-	done
-	FEED=$SNAP/$(printf '%s' "$window" | sed 's/[^A-Za-z0-9._-]/_/g')
+	FEED=$(feed_of "$SIDE") || return 1
 	within 100 snapshot_shows || {
 		echo "$FEED.json has no rex_link:true with $AGENT selected: $(cat "$FEED.json" 2>/dev/null)" >&2
 		return 1
@@ -303,9 +338,125 @@ smoke_e2e_reconnect() {
 	}
 }
 
+B='' BSIDE='' BCLAUDE='' BCODEX='' BFEED=''
+
+boxes_fed() {
+	[ "$(snap_get "$BFEED" '$s->{data}{gate}{total} // 0')" -gt 0 ] 2>/dev/null &&
+		[ "$(snap_get "$BFEED" '$s->{data}{plan}{name}')" = 20261202-tabs ]
+}
+
+screen_shows_boxes() {
+	screen=$(rx capture -b "$BSIDE")
+	for box in GATE PLAN LOG; do
+		printf '%s\n' "$screen" | grep -q "╭ $box" || return 1
+	done
+	! printf '%s\n' "$screen" | grep -q MEMBERS
+}
+
+# The rows of the MEMBERS box.
+members_rows() {
+	rx capture -b "$BSIDE" | awk '/╭ MEMBERS/ { on = 1; next } on && /╰/ { exit } on { n++ } END { print n + 0 }'
+}
+
+has_members() {
+	[ "$(members_rows)" = "$1" ]
+}
+
+selected_is() {
+	[ "$(snap_get "$BFEED" '$s->{data}{selected}')" = "$1" ]
+}
+
+focused_in() {
+	[ "$(focused_block "$1")" = "$2" ]
+}
+
+# Snapshot $BFEED has a seq above $2 and settings with sidecar.width $1.
+width_fed() {
+	[ "$(snap_get "$BFEED" '$s->{seq}')" -gt "$2" ] 2>/dev/null &&
+		[ "$(snap_get "$BFEED" 'join ",", map { $_->{value} } grep { $_->{key} eq "sidecar.width" } @{ $s->{data}{settings} || [] }')" = "$1" ]
+}
+
+# A tab of its own with one stub claude, whose transcript fills the boxes,
+# then a stub codex beside it.
+smoke_e2e_boxes() {
+	B=$(new_session e2e-boxes) || return 1
+	shell=$(focused_block "$B") || return 1
+	BCLAUDE=$(rx run -s "$B" -b "$shell" --split=below --focus=false --shell=none -- "$N/bin/claude") || return 1
+	wait_blocks "$B" dev.raptorpack.sidecar 1 || return 1
+	BSIDE=$(sidecar_block "$B") || return 1
+	rx block call -b "$BSIDE" resize '{"columns":40,"rows":80}' >/dev/null || return 1
+	BFEED=$(feed_of "$BSIDE") || return 1
+	within 100 boxes_fed || {
+		echo "$BFEED.json has no gate checks or no 20261202-tabs plan: $(cat "$BFEED.json" 2>/dev/null)" >&2
+		return 1
+	}
+	within 100 screen_shows_boxes || {
+		echo "the sidecar shows no GATE, PLAN and LOG, or a MEMBERS box:" >&2
+		rx capture -b "$BSIDE" >&2
+		return 1
+	}
+	BCODEX=$(rx run -s "$B" -b "$BCLAUDE" --split=below --focus=false --shell=none -- "$N/bin/codex") || return 1
+	within 100 has_members 2 || {
+		echo "the sidecar shows no MEMBERS box with two rows:" >&2
+		rx capture -b "$BSIDE" >&2
+		return 1
+	}
+}
+
+smoke_e2e_select() {
+	[ -n "$BCODEX" ] || {
+		echo "skipped: smoke_e2e_boxes did not pass" >&2
+		return 1
+	}
+	rx focus -s "$B" "$BCLAUDE" >/dev/null || return 1
+	within 50 selected_is "$BCLAUDE" || {
+		echo "selected is $(snap_get "$BFEED" '$s->{data}{selected}') with $BCLAUDE focused" >&2
+		return 1
+	}
+	"$RP" select --sidecar "$BSIDE" --agent "$BCODEX" || return 1
+	within 20 selected_is "$BCODEX" || {
+		echo "selected is $(snap_get "$BFEED" '$s->{data}{selected}') 2 s after select of $BCODEX" >&2
+		return 1
+	}
+	focused_in "$B" "$BCLAUDE" || {
+		echo "select moved the focus to $(focused_block "$B")" >&2
+		return 1
+	}
+	for block in "$BCODEX" "$BCLAUDE"; do
+		rx focus -s "$B" "$block" >/dev/null || return 1
+		within 50 selected_is "$block" || {
+			echo "selected is $(snap_get "$BFEED" '$s->{data}{selected}') with $block focused" >&2
+			return 1
+		}
+	done
+}
+
+smoke_e2e_settings() {
+	[ -n "$BFEED" ] || {
+		echo "skipped: smoke_e2e_boxes did not pass" >&2
+		return 1
+	}
+	seq=$(snap_get "$BFEED" '$s->{seq}') || return 1
+	"$RP" settings set sidecar.width 35 >/dev/null || return 1
+	within 20 width_fed 35 "$seq" || {
+		echo "no new seq with sidecar.width 35 within 2 s: $(snap_get "$BFEED" '$s->{seq} . " " . encode_json($s->{data}{settings} || [])')" >&2
+		return 1
+	}
+	press "$B" "$BSIDE" "," "," || return 1
+	within 50 shows "$BSIDE" "35%" || {
+		echo "the settings page shows no 35%:" >&2
+		rx capture -b "$BSIDE" >&2
+		return 1
+	}
+	press "$B" "$BSIDE" escape
+}
+
 no_real_agents
 start_server || exit 1
 check guard_catches_real_agents
 guarded smoke_e2e_sidecar
 guarded smoke_e2e_reconnect
+guarded smoke_e2e_boxes
+guarded smoke_e2e_select
+guarded smoke_e2e_settings
 summary

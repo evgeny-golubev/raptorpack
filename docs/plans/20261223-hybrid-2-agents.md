@@ -382,12 +382,12 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 16
 
-- [ ] Stub `claude`: before `exec -a claude sleep`, write `$HOME/.claude/sessions/$$.json` (`sessionId`, `cwd`, `status`) and copy `testdata/snap/src/claude/session.jsonl` (with its subagent folder) to `$HOME/.claude/projects/<cwd slug>/<id>.jsonl`, and the plan file under the cwd. All under `$N`. The guard `no_real_agents` runs before and after each smoke, as in stage 1.
-- [ ] `smoke_e2e_boxes`: one stub claude tab; the snapshot's `data` has `gate.total > 0` and `plan.name == "20261202-tabs"`; the capture shows `GATE`, `PLAN`, `LOG` and no `MEMBERS`. Start a stub codex in the same tab; `MEMBERS` shows with two rows.
-- [ ] `smoke_e2e_select`: in that tab, with claude focused, `raptorpack select --sidecar $SIDE --agent <codex block>` exits 0; the snapshot's `selected` becomes the codex block within 2 s while claude keeps the focus; focusing the codex pane and then the claude pane makes `selected` follow the focus again.
-- [ ] `smoke_e2e_settings`: `raptorpack settings set sidecar.width 35` exits 0; the snapshot's `settings` has width 35 with a new seq within 2 s; open the page and the capture shows `35%`.
-- [ ] Tests: the stage 1 smokes (`smoke_e2e_sidecar` with its 2-agent click, `smoke_e2e_reconnect`) still pass.
-- [ ] run tests - must pass (`make check-e2e`)
+- [x] Stub `claude`: before `exec -a claude sleep`, write `$HOME/.claude/sessions/$$.json` (`sessionId`, `cwd`, `status`) and copy `testdata/snap/src/claude/session.jsonl` (with its subagent folder) to `$HOME/.claude/projects/<cwd slug>/<id>.jsonl`, and the plan file under the cwd. All under `$N`. The guard `no_real_agents` runs before and after each smoke, as in stage 1.
+- [x] `smoke_e2e_boxes`: one stub claude tab; the snapshot's `data` has `gate.total > 0` and `plan.name == "20261202-tabs"`; the capture shows `GATE`, `PLAN`, `LOG` and no `MEMBERS`. Start a stub codex in the same tab; `MEMBERS` shows with two rows.
+- [x] `smoke_e2e_select`: in that tab, with claude focused, `raptorpack select --sidecar $SIDE --agent <codex block>` exits 0; the snapshot's `selected` becomes the codex block within 2 s while claude keeps the focus; focusing the codex pane and then the claude pane makes `selected` follow the focus again.
+- [x] `smoke_e2e_settings`: `raptorpack settings set sidecar.width 35` exits 0; the snapshot's `settings` has width 35 with a new seq within 2 s; open the page and the capture shows `35%`.
+- [x] Tests: the stage 1 smokes (`smoke_e2e_sidecar` with its 2-agent click, `smoke_e2e_reconnect`) still pass.
+- [x] run tests - must pass (`make check-e2e`)
 
 ### Task 18: Verify acceptance criteria
 
