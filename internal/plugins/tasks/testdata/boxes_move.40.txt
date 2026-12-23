@@ -1,8 +1,0 @@
- Now  Today  ALL       Sat 21 · streak 0
-
-╭ Move to list · Swim ─────────────────╮
-│ › Personal  now here                 │
-│   Work                               │
-│                                      │
-│ Enter move here · Esc cancel         │
-╰──────────────────────────────────────╯

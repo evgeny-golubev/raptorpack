@@ -1,7 +1,0 @@
-Sign-in needed · press L to sign in
-Google ended the last sign-in. While the
-app is in Testing, this happens every 7
-days.
-
-Sign-in failed: access denied. Add your
-Google account under Test users.
