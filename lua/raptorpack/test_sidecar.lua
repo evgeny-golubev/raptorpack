@@ -796,7 +796,7 @@ function tests.tab_and_shift_tab_wrap_through_the_tabs()
 	has(draw(b), "Loading tasks…", "the Tasks tab draws")
 	press(b, "x")
 	run()
-	equal(argvs(), "tasks list", "one list; x without a view does nothing")
+	equal(argvs(), "tasks list --cached", "one list; x without a view does nothing")
 end
 
 function tests.brackets_on_the_changes_tab_pick_no_box()
@@ -875,7 +875,7 @@ local function tasks_answer(argv)
 	return { ok = true, code = 0, stdout = "", stderr = "" }
 end
 
-function tests.tasks_tab_lists_when_shown_and_every_60_s()
+function tests.tasks_tab_lists_when_shown_and_every_5_s()
 	local b = ready()
 	st.result = tasks_answer
 	with_tabs(b, 11, { tasks = true })
@@ -884,15 +884,15 @@ function tests.tasks_tab_lists_when_shown_and_every_60_s()
 	press(b, "tab")
 	equal(#st.started, 0, "the list runs in a task")
 	poll()
-	equal(argvs(), "tasks list", "shown: one list")
+	equal(argvs(), "tasks list --cached", "shown: one list")
 	equal(st.started[1].timeout, 5, "the list limit")
 	has(draw(b), "Write the report", "the view is drawn")
-	st.now = st.now + 59
+	st.now = st.now + 4
 	poll()
-	equal(#st.started, 1, "not again before 60 s")
+	equal(#st.started, 1, "not again before 5 s")
 	st.now = st.now + 1
 	poll()
-	equal(argvs(), "tasks list|tasks list", "again after 60 s")
+	equal(argvs(), "tasks list --cached|tasks list --cached", "again after 5 s")
 	press(b, "tab")
 	st.now = st.now + 120
 	poll()
@@ -907,13 +907,29 @@ function tests.tasks_tab_lists_when_shown_and_every_60_s()
 	equal(#st.started, 3, "the Settings page hides it: no list")
 end
 
+function tests.tasks_tab_fills_in_after_loading()
+	local b = ready()
+	local loading = real.json.encode({ provider = "google", name = "Google Tasks", problem = "", loading = true })
+	st.result = function(argv)
+		return { ok = true, code = 0, stdout = loading, stderr = "" }
+	end
+	with_tabs(b, 11, { tasks = true })
+	press(b, "tab")
+	run()
+	has(draw(b), "Loading tasks…", "the loading view")
+	st.result = tasks_answer
+	st.now = st.now + 5
+	poll()
+	has(draw(b), "Write the report", "the saved view at the next poll")
+end
+
 function tests.tasks_tab_runs_one_call_at_a_time()
 	local b = ready()
 	st.result = tasks_answer
 	with_tabs(b, 11, { tasks = true })
 	press(b, "tab")
 	run()
-	equal(argvs(), "tasks list", "shown: a list")
+	equal(argvs(), "tasks list --cached", "shown: a list")
 	press(b, "r")
 	press(b, "r")
 	run()
@@ -932,7 +948,11 @@ function tests.tasks_tab_runs_one_call_at_a_time()
 	st.now = st.now + 1
 	press(b, "r")
 	run()
-	equal(argvs(), "tasks list|tasks list|tasks list", "after 60 s the mark is stale")
+	equal(
+		argvs(),
+		"tasks list --cached|tasks list --cached --refresh|tasks list --cached --refresh",
+		"after 60 s the mark is stale"
+	)
 end
 
 function tests.tasks_x_finishes_the_task_and_draws_the_answer()
@@ -971,7 +991,7 @@ function tests.tasks_a_asks_for_the_text()
 	equal(asked[1].title, "New task", "input title")
 	equal(asked[1].text, "", "input text")
 	run()
-	equal(argvs(), "tasks list|tasks add Buy milk", "add argv")
+	equal(argvs(), "tasks list --cached|tasks add Buy milk", "add argv")
 	equal(#st.started[2].argv, 4, "the text is one argument")
 	answer = "  "
 	press(b, "a")

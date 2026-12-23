@@ -108,16 +108,16 @@ function tests.other_calls_get_the_default_limit()
 	equal(calls[2].opts, nil, "done")
 end
 
-function tests.due_every_60_s()
+function tests.due_every_5_s()
 	reset()
 	local mark = {}
 	equal(runner.due(mark), true, "never asked")
 	runner.start(mark, after, { "tasks", "add", "x" }, function() end)
 	run()
-	now = now + 59
-	equal(runner.due(mark), false, "before 60 s")
+	now = now + 4
+	equal(runner.due(mark), false, "before 5 s")
 	now = now + 1
-	equal(runner.due(mark), true, "after 60 s")
+	equal(runner.due(mark), true, "after 5 s")
 end
 
 local names = {}

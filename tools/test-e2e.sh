@@ -650,8 +650,9 @@ fake_everywhere() {
 	done
 }
 
-# The Tasks and Reminders tabs on the fake provider only: they draw its tasks,
-# r shows one added by the CLI, and x completes one in the fake file.
+# The Tasks and Reminders tabs on the fake provider only: they load, then draw
+# its tasks after the background refresh, r shows one added by the CLI, and x
+# completes one in the fake file.
 smoke_e2e_tasks() {
 	[ -n "$CSIDE" ] || {
 		echo "skipped: smoke_e2e_changes did not pass" >&2
@@ -671,7 +672,14 @@ smoke_e2e_tasks() {
 	seed_tasks || return 1
 	"$RP" settings set plugins.tasks on >/dev/null || return 1
 	click_tab Tasks || return 1
+	# No view is saved yet: the tab loads, and fills in once the detached
+	# refresh has saved one.
+	wait_capture "$CSIDE" "Loading tasks" || return 1
 	wait_capture "$CSIDE" "Water the plants" || return 1
+	[ -f "$RAPTORPACK_HOME/state/plugins/tasks/view.json" ] || {
+		echo "no saved view: $(ls -R "$RAPTORPACK_HOME" | head -40)" >&2
+		return 1
+	}
 	wait_capture "$CSIDE" "Pay the rent" || return 1
 
 	out=$("$RP" tasks add "Buy milk") || return 1

@@ -175,6 +175,8 @@ function tests.loading_and_notice()
 	local rows, pinned = tab_tasks.new("tasks").rows({}, nil, 40)
 	equal(screen(rows), "Loading tasks…\n", "loading")
 	equal(pinned, 0, "nothing pinned")
+	rows = tab_tasks.new("tasks").rows({}, { provider = "google", problem = "", loading = true }, 40)
+	equal(screen(rows), "Loading tasks…\n", "the loading view")
 	rows, pinned = tab_tasks.new("tasks").rows({ notice = "exit 1" }, nil, 40)
 	equal(screen(rows), "exit 1\nLoading tasks…\n", "notice first")
 	equal(rows[1][1][2].fg, "yellow", "notice yellow")
@@ -243,10 +245,10 @@ end
 function tests.argv_shapes()
 	for _, case in ipairs({
 		{ "tasks", "a", "tasks add" },
-		{ "tasks", "r", "tasks list" },
+		{ "tasks", "r", "tasks list --cached --refresh" },
 		{ "tasks", "L", "tasks login --detach" },
 		{ "reminders", "a", "tasks --reminders add" },
-		{ "reminders", "r", "tasks --reminders list" },
+		{ "reminders", "r", "tasks --reminders list --cached --refresh" },
 		{ "reminders", "L", "tasks --reminders login --detach" },
 	}) do
 		local tab = tab_tasks.new(case[1])

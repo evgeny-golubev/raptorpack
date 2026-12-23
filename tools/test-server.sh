@@ -400,13 +400,14 @@ smoke_fed_changes_tab() {
 	return "$ok"
 }
 
-# The Tasks tab draws the stub's tasks JSON: `tab` runs `tasks list`, `x`
-# finishes the selected task, `r` with a sign-in answer shows its heading,
-# and `L` starts the sign-in detached.
+# The Tasks tab draws the stub's tasks JSON: `tab` runs `tasks list --cached`,
+# whose loading view fills in at the next 5 s poll, `x` finishes the selected
+# task, `r` with a sign-in answer shows its heading, and `L` starts the sign-in
+# detached.
 smoke_fed_tasks_tab() {
 	sed 's/"plugins.tasks","label":"Tasks tab","kind":"bool","value":false/"plugins.tasks","label":"Tasks tab","kind":"bool","value":true/' \
 		"$ROOT/testdata/snap/claude_session.json" >"$N/tasks_session.json" || return 1
-	cp "$ROOT/testdata/tasks/today.json" "$N/tasks.json" || return 1
+	printf '%s\n' '{"provider":"google","name":"Google Tasks","problem":"","loading":true}' >"$N/tasks.json" || return 1
 	feed_next 1 true "$N/tasks_session.json" || return 1
 	within 100 shows_bar_row Tasks || {
 		echo "no Tasks on the tab bar: $(rx capture -b "$SIDE" | head -1)" >&2
@@ -414,12 +415,15 @@ smoke_fed_tasks_tab() {
 	}
 	: >"$N/cli.log"
 	press "$S" "$SIDE" tab || return 1
-	wait_cli_log "tasks list" || return 1
+	wait_cli_log "tasks list --cached" || return 1
+	wait_capture "$SIDE" "Loading tasks" || return 1
+	cp "$ROOT/testdata/tasks/today.json" "$N/tasks.json" || return 1
 	tab_matches tasks_today.w40.txt || return 1
 	press "$S" "$SIDE" x x || return 1
 	wait_cli_log "tasks done --list L1 -- t1" || return 1
 	cp "$ROOT/testdata/tasks/sign_in.json" "$N/tasks.json" || return 1
 	press "$S" "$SIDE" r r || return 1
+	wait_cli_log "tasks list --cached --refresh" || return 1
 	wait_capture "$SIDE" "Sign-in needed" || return 1
 	press "$S" "$SIDE" L L || return 1
 	wait_cli_log "tasks login --detach"

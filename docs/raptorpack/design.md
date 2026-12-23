@@ -207,23 +207,36 @@ prints one JSON object. `--reminders` comes only before the verb.
 - `add TEXT` reads text such as `A. Title (20m) fri`. Without a date the task
   is due today. It goes into the default list. `done --list ID TASK` completes
   a task. Both print the fresh view.
+- `list`, `add`, `done` and `login` save the view they print in `view.json`
+  in the tasks or reminders state folder (`0600`, through a temp file and a
+  rename).
+- `list --cached` prints that view at once, or before there is one a loading
+  view (`problem: ""`, `loading: true`). It never waits on the provider. When
+  the view is 50 s old, it starts a `list` in its own session that saves a
+  new one, as `login --detach` does. `--refresh` skips that age check. The
+  refresh holds `refresh.lock` while it runs, from `list --cached`, which
+  starts none while it is held, nor within 50 s of the last start unless
+  `--refresh` is given, so a provider that fails isn't asked every poll.
 - `login` signs in to Google, or asks for access to Reminders. With
-  `--detach` it runs that in its own session and prints the view at once.
+  `--detach` it runs that in its own session and prints `list --cached`.
   `import-client FILE` stores a Google client in the Keychain.
 - A sign-in or setup problem exits 0 with `problem` set, so the tab can draw
   it. Other failures exit 1, usage errors 2.
 
-Lua runs `list` when the tab shows, every 60 s while it stays shown, after
-`r`, and after `add`, `done` and `login`. That's simpler than a snapshot
+Lua runs `list --cached` when the tab shows and every 5 s while it stays
+shown; `r` runs `list --cached --refresh`. `add`, `done` and `login --detach`
+print their view. That's simpler than a snapshot
 field: nothing runs while no task tab shows, the tasks belong to no member or
 window, and the daemon doesn't change. Each tab runs one call at a time, in
 its own task, outside the sidecar's CLI queue. The block handles no keys and
 draws nothing while a task waits on a command, and Rex Server 1.1 has no way
 around it: a handle's `wait(0)` from a later task finds the process gone (it
 ends with the task that started it), `rex.sleep` holds up keys as `wait`
-does, and a block plugin can't detach. So calls stay short: `list` gets 5 s,
-the rest 10 s, and `L` runs `login --detach`, which returns at once; the next
-list, or `r`, shows the sign-in.
+does, and a block plugin can't detach. So the tab never waits on Google or
+Reminders to list: `list --cached` returns in milliseconds (its limit is
+5 s), the background refresh does the waiting, and the next poll shows what
+it saved. `add` and `done` still wait, up to 10 s. `L` runs `login
+--detach`, which returns at once; a poll after the sign-in shows the tasks.
 
 The Tasks tab is a smaller port of v3's. It draws only the Today view: the
 Today box with its progress line, then Coming up, or "Loading tasks…", or the

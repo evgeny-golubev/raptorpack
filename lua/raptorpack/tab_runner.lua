@@ -2,10 +2,11 @@
 -- task, never in the sidecar's run_cli queue. The block handles no keys and
 -- draws nothing while a task waits on a command, and neither a handle's
 -- wait(0) from a later task (the process ends with the task that started it)
--- nor rex.sleep lets it go on, so calls stay short: `list`, which runs every
--- minute, gets M.LIST_TIMEOUT s, and the sign-in runs as `login --detach`,
--- which returns at once. A tab keeps one mark table: `busy` while a call
--- runs, `asked` when the last one started.
+-- nor rex.sleep lets it go on, so calls stay short: the tab lists with `list
+-- --cached`, which prints the saved view at once and refreshes it in the
+-- background, and signs in with `login --detach`, which returns at once. A
+-- tab keeps one mark table: `busy` while a call runs, `asked` when the last
+-- one started.
 local cli = require("extensions.raptorpack.cli")
 
 local M = {}
@@ -15,8 +16,8 @@ local M = {}
 M.STALE = 60
 -- The time limit of `tasks list`; other calls get cli.TIMEOUT.
 M.LIST_TIMEOUT = 5
--- Seconds between `list` calls while the tab shows.
-M.EVERY = 60
+-- Seconds between `list --cached` calls while the tab shows.
+M.EVERY = 5
 M.now = os.time
 
 --- The verb of a tasks argv: what follows "tasks" and "--reminders".

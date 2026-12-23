@@ -1,6 +1,6 @@
 -- The Tasks (Google Tasks) and Reminders tabs: the JSON of `raptorpack tasks
--- [--reminders] list` drawn as v3's Today view, or its sign-in or setup
--- problem.
+-- [--reminders] list --cached` drawn as v3's Today view, or its sign-in or
+-- setup problem.
 local f = require("extensions.raptorpack.format")
 local c = f.colours
 
@@ -205,7 +205,7 @@ function M.new(id)
 		if name == "a" then
 			return tab.argv("add")
 		elseif name == "r" then
-			return tab.argv("list")
+			return tab.argv("list", "--cached", "--refresh")
 		elseif name == "L" then
 			return tab.argv("login", "--detach")
 		end
@@ -255,7 +255,7 @@ function M.new(id)
 				pinned = #out
 			end
 		end
-		if type(view) ~= "table" then
+		if type(view) ~= "table" or view.loading then
 			notice()
 			out[#out + 1] = { { "Loading tasks…", c.dim } }
 			return out, pinned, clicks

@@ -196,7 +196,7 @@ local function ask_add(self, t, ts, argv)
 	end)
 end
 
---- Runs the shown Tasks tab's `list` when it is due; nothing while the tab
+--- Runs the shown Tasks tab's `list --cached` when it is due; nothing while the tab
 --- or the Settings page hides it.
 local function poll_tasks(self)
 	if self.cache.page then
@@ -204,7 +204,7 @@ local function poll_tasks(self)
 	end
 	local t, mod, ts = active(self)
 	if t and t.module == "tab_tasks" and runner.due(run_mark(self, t.id)) then
-		tasks_call(self, t, ts, mod.argv("list"))
+		tasks_call(self, t, ts, mod.argv("list", "--cached"))
 	end
 end
 
@@ -464,7 +464,7 @@ local function show_tab(self, i)
 	self.cache.page = nil
 	if t and t.module == "tab_tasks" then
 		local _, mod, ts = active(self)
-		tasks_call(self, t, ts, mod.argv("list"))
+		tasks_call(self, t, ts, mod.argv("list", "--cached"))
 	end
 	self:redraw()
 end
