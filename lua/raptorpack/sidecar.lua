@@ -164,22 +164,29 @@ local function run_cli(self, list, done)
 	end
 	self:after(0, function()
 		while queue[1] do
-			local ok, err = true, nil
-			for _, argv in ipairs(queue[1].list) do
+			local item, ok, err = queue[1], true, nil
+			for _, argv in ipairs(item.list) do
 				ok, err = cli.run(argv)
 				if not ok then
 					break
 				end
 			end
-			if not self.cache.closed then
-				if not ok then
-					toast(self, err)
+			-- cli.run stays outside pcall: Rex API calls fail inside it. A throw
+			-- here must still drop the item, or it blocks every later call.
+			local fine, thrown = pcall(function()
+				if not self.cache.closed then
+					if not ok then
+						toast(self, err)
+					end
+					if item.done then
+						item.done(ok)
+					end
 				end
-				if queue[1].done then
-					queue[1].done(ok)
-				end
-			end
+			end)
 			table.remove(queue, 1)
+			if not fine and not self.cache.closed then
+				toast(self, thrown)
+			end
 		end
 	end)
 end

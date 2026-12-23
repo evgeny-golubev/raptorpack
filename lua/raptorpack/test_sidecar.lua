@@ -419,6 +419,42 @@ function tests.agent_click_focuses_and_failure_toasts()
 	equal(draw(b):find("no agent", 1, true), nil, "toast gone after 4 s")
 end
 
+function tests.queued_call_that_throws_does_not_block_the_next()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = two_agents.data
+	end)
+	poll()
+	draw(b)
+	local y = row_where(b, "agent")
+	local calls = 0
+	st.result = function()
+		calls = calls + 1
+		if calls == 1 then
+			local redraw = b.redraw
+			b.redraw = function(self)
+				b.redraw = redraw
+				error("redraw broke", 0)
+			end
+			return { ok = false, code = 1, stderr = "raptorpack: no agent block:1" }
+		end
+		return { ok = true, code = 0, stderr = "" }
+	end
+	click(b, 5, y)
+	click(b, 5, y)
+	run()
+	equal(
+		argvs(),
+		"select --sidecar side --agent block:1|select --sidecar side --agent block:1|focus --agent block:1",
+		"the second call runs"
+	)
+	has(draw(b), "! redraw broke", "the error toasts")
+	equal(#b.cache.queue, 0, "queue empty")
+	click(b, 5, (row_where(b, "agent")))
+	run()
+	equal(#st.started, 5, "a later call still runs")
+end
+
 local function select_snapshot(seq, selected)
 	publish(seq, seq + 90, function(env)
 		env.data = real.json.decode(real.json.encode(two_agents.data))
