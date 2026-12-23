@@ -625,6 +625,31 @@ reminders_shown() {
 		printf '%s\n' "$body" | grep -q "Pay the rent"
 }
 
+# The server, its plugin's process and the daemon, which start every real
+# `raptorpack tasks`, carry the fake provider; else those would reach the
+# Keychain, Reminders and Google. The plugin is the server's child that runs
+# Rex Server's binary; its other children are panes, with an env of their own.
+fake_everywhere() {
+	plugin=$(ps -axww -o pid=,ppid=,command= | awk -v server="$PID" '$2 == server && /\/MacOS\/rex( |$)/ { print $1 }')
+	[ -n "$plugin" ] || {
+		echo "no plugin process under the server" >&2
+		return 1
+	}
+	pids="$PID $plugin $(daemon_pids)"
+	[ -n "$(daemon_pids)" ] || {
+		echo "no daemon runs" >&2
+		return 1
+	}
+	for pid in $pids; do
+		# A short command the server or plugin ran may have ended meanwhile.
+		env=$(ps eww -o command= -p "$pid") || continue
+		printf '%s\n' "$env" | grep -q "RAPTORPACK_TASKS_FAKE=$N/" || {
+			echo "process $pid lacks RAPTORPACK_TASKS_FAKE under $N: $(ps -o command= -p "$pid")" >&2
+			return 1
+		}
+	done
+}
+
 # The Tasks and Reminders tabs on the fake provider only: they draw its tasks,
 # r shows one added by the CLI, and x completes one in the fake file.
 smoke_e2e_tasks() {
@@ -639,6 +664,10 @@ smoke_e2e_tasks() {
 		return 1
 		;;
 	esac
+	fake_everywhere || {
+		echo "stopping the run before the tasks smoke" >&2
+		exit 1
+	}
 	seed_tasks || return 1
 	"$RP" settings set plugins.tasks on >/dev/null || return 1
 	click_tab Tasks || return 1
