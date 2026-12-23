@@ -9,9 +9,9 @@ writing code.
 
 RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
 the panes move to Lua blocks in Rex. Stages 1 and 2 are done: the plans are
-`docs/plans/20261223-hybrid-1-core.md` and
-`docs/plans/20261223-hybrid-2-agents.md`. The rest of this document still
-describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
+`docs/plans/completed/20261223-hybrid-1-core.md` and
+`docs/plans/completed/20261223-hybrid-2-agents.md`. The rest of this document
+still describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
 strip and plugin commands in Parts, and the palette actions for them no longer
 hold. They come back in later stages, built on what this section says.
 `settings` is back as `get|set|list` and `select` is new, see "Stage 2" below.

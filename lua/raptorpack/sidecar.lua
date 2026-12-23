@@ -183,7 +183,7 @@ local function run_cli(self, list, done)
 		return
 	end
 	self:after(0, function()
-		while queue[1] do
+		while queue[1] and not self.cache.closed do
 			local item, ok, err = queue[1], true, nil
 			for _, argv in ipairs(item.list) do
 				ok, err = cli.run(argv)

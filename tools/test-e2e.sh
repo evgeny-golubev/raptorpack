@@ -38,7 +38,7 @@ done
 # times move to a minute ago and its /src/app to $N/app: the daemon shows a
 # plan only for 10 minutes after its last step.
 {
-	printf '#!/bin/bash\nsrc=%s home=%s cwd=%s\n' "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app"
+	printf '#!/bin/bash\nsrc='%s' home='%s' cwd='%s'\n' "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app"
 	cat <<'EOF'
 id=e2e-$$
 project=$home/.claude/projects/$(printf %s "$cwd" | sed 's/[^A-Za-z0-9]/-/g')

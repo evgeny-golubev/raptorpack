@@ -57,7 +57,8 @@ local function publish(seq, hb, change)
 	write(name .. ".seq", seq .. " " .. hb .. "\n")
 end
 
-local clock = tostring(os.time({ year = 2026, month = 12, day = 23, hour = 9, min = 30 }))
+-- The golden clock, 2026-12-23 09:30 UTC, as in test_view.lua.
+local clock = "1798018200"
 local getenv = os.getenv
 os.getenv = function(name)
 	if name == "RAPTORPACK_TEST_CLOCK" then
@@ -797,6 +798,24 @@ function tests.page_failing_set_shows_the_toast()
 	has(draw(b), "! raptorpack: unknown setting", "toast on the page")
 	run(sidecar.TOAST + 1)
 	equal(draw(b):find("unknown setting", 1, true), nil, "toast gone after 4 s")
+end
+
+function tests.close_drops_queued_calls()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = two_agents.data
+	end)
+	poll()
+	draw(b)
+	local y = row_where(b, "agent")
+	st.result = function()
+		st.def.close(b)
+		return { ok = true, code = 0, stderr = "" }
+	end
+	click(b, 5, y)
+	click(b, 5, y)
+	run()
+	equal(argvs(), "select --sidecar side --agent block:1|focus --agent block:1", "only the running call ends")
 end
 
 function tests.close_stops_polling()
