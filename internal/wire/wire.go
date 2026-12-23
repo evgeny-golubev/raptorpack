@@ -60,9 +60,6 @@ const (
 	MethodSidecarAutoShow = "sidecar_auto_show"
 )
 
-// EventSessionSnapshot brings a session.Snapshot.
-const EventSessionSnapshot = "session_snapshot"
-
 // MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
 // back its minimized float, gives it the focus, and has each Rex.app show its session
 // and tab. It fails with CodeFailed when Rex has no such agent, and with CodeNoAgent
