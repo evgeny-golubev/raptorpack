@@ -1,5 +1,0 @@
-╭ PROCESSES · 3 running ───────────────╮
-│ ● Watch the build  monitor      0:31 │
-│ ● npm run dev  shell            2:05 │
-│ ● TOKEN=••• ./batch.s  shell 1:02:05 │
-╰──────────────────────────────────────╯

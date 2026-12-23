@@ -1,7 +1,0 @@
-╭ CHAT ───────────────────── Dashboard ╮
-│ ● you → 4 agents  Which cache  18:01 │
-│   ↳ claude-1         delivered 18:03 │
-│   ↳ unknown for codex-1  Redis 18:02 │
-│   ↳ pi-1                  away 18:03 │
-│   ↳ web/agy-1          expired 18:03 │
-╰──────────────────────────────────────╯

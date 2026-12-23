@@ -217,10 +217,10 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 6
 
-- [ ] Keep `Snapshot`, `Member`, `Turn`, `Fill`, `ContextWindow`, `ContextUsed`, `AgentRunning`, `Select`, `Talk`, `ChatLine`, `Held`, `NewHeld`, `MaxHeld`, `ChatName`, `Run`, `NewRun` and `keptRuns`. Delete every function that returns `ui.Row`, `ui.Box` or `ui.Style` (`membersBox`, `chatBox`, `CutName`, `StateStyle`, `runLane`, `runDetail`, ...) and `Turn.running()`.
-- [ ] In `snapshot_test.go`, keep `TestFill`, `TestAgentRunning`, `TestSnapshotStaysSmall` and `TestCut`; drop the golden and box tests. Trim the drawing tests from `members_test.go`, `chat_test.go` and `external_test.go`, keeping `TestSelect`, `TestChatLines` and `TestNewRun`.
-- [ ] Test: `golangci-lint run ./internal/session/...` reports nothing.
-- [ ] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...`)
+- [x] Keep `Snapshot`, `Member`, `Turn`, `Fill`, `ContextWindow`, `ContextUsed`, `AgentRunning`, `Select`, `Talk`, `ChatLine`, `Held`, `NewHeld`, `MaxHeld`, `ChatName`, `Run`, `NewRun` and `keptRuns`. Delete every function that returns `ui.Row`, `ui.Box` or `ui.Style` (`membersBox`, `chatBox`, `CutName`, `StateStyle`, `runLane`, `runDetail`, ...) and `Turn.running()`.
+- [x] In `snapshot_test.go`, keep `TestFill`, `TestAgentRunning`, `TestSnapshotStaysSmall` and `TestCut`; drop the golden and box tests. Trim the drawing tests from `members_test.go`, `chat_test.go` and `external_test.go`, keeping `TestSelect`, `TestChatLines` and `TestNewRun`.
+- [x] Test: `golangci-lint run ./internal/session/...` reports nothing.
+- [x] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...`)
 
 ### Task 8: Strip the drawing code from dashboard
 

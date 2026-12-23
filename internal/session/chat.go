@@ -2,20 +2,12 @@ package session
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
-)
-
-// Click IDs in CHAT.
-const (
-	PostPrefix      = "post:"      // with the number of a post
-	DashboardPrefix = "dashboard:" // alone: opens the Dashboard for this tab
 )
 
 // Talk is what the tab shows of its agents' conversation.
@@ -143,90 +135,4 @@ func speaker(s threads.Speaker) string {
 func oneLine(text string, n int) string {
 	text = strings.Join(strings.Fields(ui.Clean(cut(text, 10*n))), " ")
 	return cut(transcript.Mask(text), n)
-}
-
-// chatBox has the latest lines that fit.
-func chatBox(s *Snapshot, v view) []ui.Row {
-	if s.Talk.Error == "" && len(s.Talk.Chat) == 0 {
-		return nil
-	}
-	fit := max(3, min(v.Rows/4, 8))
-	lines := lastN(s.Talk.Chat, fit)
-	before := len(s.Talk.Chat) - len(lines)
-	// When a question goes on below, it takes the place of the first reply.
-	if len(lines) > 1 && lines[0].Reply && lines[1].Reply {
-		for _, l := range slices.Backward(s.Talk.Chat[:before]) {
-			if !l.Reply {
-				lines = slices.Concat([]ChatLine{l}, lines[1:])
-				break
-			}
-		}
-	}
-
-	box := v.box("Chat", "CHAT", ui.Ink{Colour: ui.Teal})
-	var earlier ui.Row
-	if n := s.Talk.Earlier + before; n > 0 {
-		earlier = dim(fmt.Sprintf("+%d earlier", n))
-	}
-	box.Right = dots(earlier, coloured("Dashboard", ui.Teal).WithID(DashboardPrefix))
-	return box.Rows(v.cols, func(n int) []ui.Row {
-		var out []ui.Row
-		if s.Talk.Error != "" {
-			out = wrap(s.Talk.Error, n, coloured("✗ ", ui.Red), plain("  "), ui.Style{}, 2)
-		}
-		for _, l := range lines {
-			out = append(out, chatRow(l, v.now.Location(), n).WithID(PostPrefix+fmt.Sprint(l.Post)))
-		}
-		return out
-	})
-}
-
-const chatText = 12 // columns that a question needs beside the names
-
-func chatRow(l ChatLine, zone *time.Location, n int) ui.Row {
-	at := dim(time.Unix(l.At, 0).In(zone).Format("15:04"))
-	if l.State != "" {
-		at = slices.Concat(styled(string(l.State), StateStyle(l.State)), plain(" "), at)
-	}
-	room := n - at.Width() - 1
-
-	from := bold(ChatName(l.From))
-	var row ui.Row
-	switch {
-	case l.Reply:
-		row = slices.Concat(dim("  ↳ "), from)
-	case l.Asked == 0:
-		row = slices.Concat(coloured("● ", ui.Grey), from, dim(" → all"))
-	default:
-		row = slices.Concat(coloured("● ", ui.Gold), from, dim(" → "))
-		to := dim(l.To)
-		if l.Asked > 1 && room-row.Width()-to.Width() < chatText {
-			to = dim(fmt.Sprintf("%d agents", l.Asked))
-		}
-		row = slices.Concat(row, to)
-	}
-	if left := room - row.Width(); l.Text != "" && left > 4 {
-		row = slices.Concat(row, plain("  "), plain(l.Text).Clip(left-2))
-	}
-	return slices.Concat(CutName(row, room).Pad(room), plain(" "), at)
-}
-
-// CutName clips a row with a name to room columns, and then ends it in "…", so
-// that a cut name, such as "you" and blanks, can't pass for the user's.
-func CutName(row ui.Row, room int) ui.Row {
-	if row.Width() > room {
-		return slices.Concat(row.Clip(room-1), dim("…"))
-	}
-	return row
-}
-
-// StateStyle colours a request's state in CHAT.
-func StateStyle(state threads.RequestState) ui.Style {
-	switch state {
-	case threads.Held, away:
-		return ui.Style{Colour: ui.Yellow}
-	case threads.Failed, threads.Expired:
-		return ui.Style{Colour: ui.Red}
-	}
-	return ui.Style{Dim: true}
 }

@@ -1,0 +1,189 @@
+package session
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+// testNow is 18:04 on Sunday, 22 November 2026.
+var testNow = time.Date(2026, 11, 22, 18, 4, 0, 0, time.UTC)
+
+func ago(seconds int64) int64 { return testNow.Unix() - seconds }
+
+func equal[T comparable](t *testing.T, what string, got, want T) {
+	t.Helper()
+	if got != want {
+		t.Errorf("%s: got %#v, want %#v", what, got, want)
+	}
+}
+
+// sent is s as a pane gets it.
+func sent(t *testing.T, s Snapshot) Snapshot {
+	t.Helper()
+	data, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out Snapshot
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func hasnt(t *testing.T, text, part string) {
+	t.Helper()
+	if strings.Contains(text, part) {
+		t.Errorf("%q in:\n%s", part, text)
+	}
+}
+
+func TestFill(t *testing.T) {
+	state := transcript.NewState("claude")
+	state.Branch, state.Model, state.Title = "HEAD", "claude-opus-5-5", "From the transcript"
+	state.Status = &transcript.Status{Window: 1000, Limits: []transcript.Limit{{Label: "5h", Used: 1}}}
+	state.LastPrompt = 3
+	state.LastText = transcript.Reply{Seq: 4, Text: "Done.\n- **Should I also add `tabs`?** \n2) TOKEN=abc ok?\nNo question"}
+	state.Waiting = map[string]bool{"b": true, "a": true, "gone": true}
+	state.Tools = map[string]transcript.Tool{
+		"a":    {Name: "AskUserQuestion", Input: transcript.ToolInput{Questions: []transcript.Question{{Question: "Ship it?"}}}},
+		"b":    {Name: "ExitPlanMode", Input: transcript.ToolInput{Plan: "# Tabbed panel\nsteps"}},
+		"runs": {Name: "Bash", Input: transcript.ToolInput{Command: "not shown"}},
+	}
+	state.TaskOrder = []string{"1", "2", "lost"}
+	state.Tasks = map[string]*transcript.Task{"1": {Text: "done", Status: "completed"}, "2": {Text: "Draw", Status: "pending"}}
+	state.Todos = []transcript.Todo{{Subject: "Write", Status: "in_progress"}, {Content: "old", Status: "deleted"}}
+	for i := range 12 {
+		state.Tests = append(state.Tests, transcript.TestRun{Command: fmt.Sprint("test ", i), OK: i > 2})
+		state.Failures = append(state.Failures, transcript.Failure{Command: fmt.Sprint("run ", i)})
+	}
+
+	var s Snapshot
+	s.Fill(&agent.Session{Title: "From the session", ModelLabel: "Opus 5.5 (High)", Effort: "high",
+		Status: transcript.Status{Window: 2000}}, state)
+	equal(t, "title", s.Title, "From the transcript")
+	equal(t, "model", s.Model, "Opus 5.5")
+	equal(t, "branch", s.Branch, "")
+	equal(t, "window", s.Window, 2000)
+	equal(t, "limits", s.Limits[0].Label, "5h")
+	equal(t, "questions", strings.Join(s.Questions, "|"),
+		"Ship it?|Plan awaiting approval: Tabbed panel|Should I also add tabs?|TOKEN=••• ok?")
+	if want := []transcript.Task{{Text: "Draw", Status: "pending"}, {Text: "Write", Status: "in_progress"}}; !reflect.DeepEqual(s.Tasks, want) {
+		t.Errorf("tasks: %+v", s.Tasks)
+	}
+	s = sent(t, s)
+	equal(t, "tests", fmt.Sprintln(s.TestsPassed, s.TestsFailed, len(s.Tests), s.Tests[7].Command), "9 3 8 test 11\n")
+	equal(t, "failed", fmt.Sprintln(s.FailedTotal, len(s.Failed), s.Failed[0].Command), "12 8 run 4\n")
+	equal(t, "the state's own tests", len(state.Tests), 12)
+
+	state.LastPrompt = 5
+	s = Snapshot{}
+	s.Fill(nil, state)
+	equal(t, "questions after an answer", len(s.Questions), 2)
+	equal(t, "model without a label", s.Model, "Opus 5.5")
+
+	s = Snapshot{}
+	s.Fill(&agent.Session{ModelLabel: "Neon (High)"}, nil)
+	equal(t, "label without an effort", s.Model, "Neon (High)")
+	s.Fill(&agent.Session{ModelLabel: "gemini-4-neon-high"}, nil)
+	equal(t, "an ID as label, as MEMBERS has it", s.Model, "Gemini 4 Neon")
+	s.Fill(nil, &transcript.State{Seq: 2, Broken: 2})
+	equal(t, "unreadable", s.Error, "its transcript has an unknown format")
+}
+
+func TestAgentRunning(t *testing.T) {
+	for _, c := range []struct {
+		agent transcript.Agent
+		want  bool
+	}{
+		{transcript.Agent{}, true},
+		{transcript.Agent{Last: ago(300)}, true},
+		{transcript.Agent{Last: ago(301)}, false},
+		{transcript.Agent{Finished: true}, false},
+	} {
+		equal(t, fmt.Sprintf("%+v", c.agent), AgentRunning(&c.agent, testNow), c.want)
+	}
+}
+
+// fixedFields are the fields with IDs and words that no agent writes.
+var fixedFields = []string{"ID", "Block", "Selected", "Session", "Agent", "State", "Verdict", "Family", "Who", "Kind"}
+
+// fillAll puts n items in every list and long text in every string that v holds.
+func fillAll(v reflect.Value, n int, long string) {
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString(long)
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), n, n))
+		for i := range n {
+			fillAll(v.Index(i), n/10, long)
+		}
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		fillAll(v.Elem(), n, long)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			text := long
+			if slices.Contains(fixedFields, v.Type().Field(i).Name) {
+				text = "an-id-or-a-fixed-word"
+			}
+			fillAll(v.Field(i), n, text)
+		}
+	}
+}
+
+func TestSnapshotStaysSmall(t *testing.T) {
+	var s Snapshot
+	// Control characters are the longest in JSON, with 6 bytes for one.
+	fillAll(reflect.ValueOf(&s).Elem(), 1000, strings.Repeat("\x01", 2000))
+	data, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) > wire.MaxLine*3/4 {
+		t.Errorf("%d bytes at the limits", len(data))
+	}
+	t.Logf("%d bytes at the limits", len(data))
+	equal(t, "the log shared with the state", len(s.Log[0].Text), 2000)
+}
+
+func TestSnapshotSendsOnlyWhatIsDrawn(t *testing.T) {
+	s := Snapshot{
+		Agents: []*transcript.Agent{{ID: "a1", Description: "Review", Calls: map[string]transcript.Tool{"c": {Name: "hidden"}}}},
+		Processes: []transcript.BackgroundTask{
+			{ID: "hidden", Name: "npm run dev", At: 5},
+		},
+	}
+	for i := range 7 {
+		s.Gate.Checks = append(s.Gate.Checks, transcript.Check{Family: "file", Tool: "Read", Target: fmt.Sprint(i)})
+	}
+	s.Gate.Checks = append(s.Gate.Checks, transcript.Check{Family: "shell", Tool: "Bash", Target: "ls"})
+	data, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasnt(t, string(data), "hidden")
+	got := sent(t, s)
+	equal(t, "agent", got.Agents[0].Description, "Review")
+	equal(t, "process", got.Processes[0].Name, "npm run dev")
+	var targets []string
+	for _, c := range got.Gate.Checks {
+		targets = append(targets, c.Target)
+	}
+	equal(t, "targets", strings.Join(targets, ","), ",,2,3,4,5,6,ls")
+	equal(t, "the state's own agent", len(s.Agents[0].Calls), 1)
+}
+
+func TestCut(t *testing.T) {
+	equal(t, "short", cut("aé", 3), "aé")
+	equal(t, "inside a character", cut("aéb", 2), "a…")
+}

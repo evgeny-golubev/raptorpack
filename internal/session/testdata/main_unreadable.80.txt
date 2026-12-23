@@ -1,7 +1,0 @@
-◷ 18:04  Sun · 22 Nov 2026                                                1 idle
-
-╭ Codex · main ────────────────────────────────────────────────── ✗ unreadable ╮
-│ Can't read Codex's files: state_5.sqlite has no table threads                │
-│                                                                              │
-│ Parser fix                                                                   │
-╰──────────────────────────────────────────────────────────────────────────────╯

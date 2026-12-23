@@ -1,6 +1,0 @@
-╭ MEMBERS ────────────────────────── 4 ╮
-│   ● claude-1 · Opus 5.5  working 40% │
-│   ● codex-1  needs you  Needs ?2 92% │
-│ ▸ ● claude-2  idle  long title lo ?1 │
-│   ● agy-1 ⇄  idle                 0% │
-╰──────────────────────────────────────╯

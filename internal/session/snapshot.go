@@ -1,5 +1,4 @@
-// Package session is the Session tab: what the daemon sends of it, and the rows
-// that a pane draws from that.
+// Package session is the Session tab's data: what the daemon writes of it.
 package session
 
 import (
@@ -102,8 +101,6 @@ type Turn struct {
 	Edits   int    `json:"edits,omitempty"`
 	Errors  int    `json:"errors,omitempty"`
 }
-
-func (t Turn) running() bool { return t.At != 0 && t.MS == nil }
 
 // Limits of the JSON, so that it stays well under wire.MaxLine: list items, and
 // bytes of a text.
