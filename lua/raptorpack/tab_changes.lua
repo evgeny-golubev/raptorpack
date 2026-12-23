@@ -242,8 +242,10 @@ end
 
 --- The tab's rows for `data` (a snapshot's data), how many on top stay
 --- pinned, and the click targets: { scope_row, scopes = { { from, to, id } },
---- switch = { row, col }, lines = { [row] = entry } }.
+--- switch = { row, col }, lines = { [row] = entry }, selected = row }.
 function M.rows(state, data, cols)
+	-- click gets no width, and the targets depend on it.
+	state.cols = cols
 	local targets = { scopes = {}, lines = {} }
 	local changes = type(data) == "table" and data.changes
 	if type(changes) ~= "table" then
@@ -298,8 +300,123 @@ function M.rows(state, data, cols)
 	end
 	for i, e in ipairs(entries) do
 		targets.lines[base + 1 + i] = e
+		if e.key == selected then
+			targets.selected = base + 1 + i
+		end
 	end
 	return out, pinned, targets
+end
+
+local function entries_of(state, scope)
+	local files = scope and scope.files or {}
+	return state.tree and M.tree(files, state.folded) or M.list(files)
+end
+
+local function set_scope(state, id)
+	state.scope, state.scroll = id, 0
+end
+
+local function choose(state, scope, e)
+	state.selected = state.selected or {}
+	state.selected[scope.id] = e.key
+end
+
+local function toggle_dir(state, e)
+	state.folded = state.folded or {}
+	state.folded[e.dir] = not state.folded[e.dir] or nil
+end
+
+--- Folds a folder, or gives the file's diff action.
+local function activate(state, scope, e)
+	choose(state, scope, e)
+	if e.dir then
+		toggle_dir(state, e)
+		return "redraw"
+	end
+	return { "diff", scope.id, e.file.path }
+end
+
+--- Handles key `name`: nil, "redraw", or { "diff", scope_id, path }.
+function M.key(state, data, name)
+	local changes = type(data) == "table" and type(data.changes) == "table" and data.changes or nil
+	if not changes then
+		return nil
+	end
+	local scope = M.current(state, changes)
+	if not scope then
+		return nil
+	end
+	if name == "left" or name == "right" then
+		local scopes = changes.scopes
+		for i, s in ipairs(scopes) do
+			if s == scope then
+				local step = name == "right" and 1 or -1
+				set_scope(state, scopes[(i - 1 + step) % #scopes + 1].id)
+				break
+			end
+		end
+		return "redraw"
+	elseif name == "t" then
+		state.tree = not state.tree
+		return "redraw"
+	end
+	local entries = entries_of(state, scope)
+	local key = (state.selected or {})[scope.id]
+	local e, at
+	for i, x in ipairs(entries) do
+		if x.key == key then
+			e, at = x, i
+			break
+		end
+	end
+	if name == "up" or name == "down" then
+		if #entries == 0 then
+			return nil
+		end
+		local step = name == "down" and 1 or -1
+		choose(state, scope, entries[math.max(1, math.min(#entries, (at or 0) + step))])
+		return "redraw"
+	elseif name == "space" then
+		if e and e.dir then
+			toggle_dir(state, e)
+			return "redraw"
+		end
+	elseif name == "enter" then
+		if not e then
+			for _, x in ipairs(entries) do
+				if x.file then
+					e = x
+					break
+				end
+			end
+		end
+		if e then
+			return activate(state, scope, e)
+		end
+	end
+	return nil
+end
+
+--- Handles a click at `row`, `col` of the rows `M.rows` last drew: nil,
+--- "redraw", or { "diff", scope_id, path }.
+function M.click(state, data, row, col)
+	local _, _, targets = M.rows(state, data, state.cols or 40)
+	if targets.switch and row == targets.switch[1] and col == targets.switch[2] then
+		state.tree = not state.tree
+		return "redraw"
+	elseif row == targets.scope_row then
+		local id = tabs.hit(targets.scopes, col)
+		if not id then
+			return nil
+		end
+		set_scope(state, id)
+		return "redraw"
+	end
+	local e = targets.lines[row]
+	if e then
+		return activate(state, M.current(state, data.changes), e)
+	end
+	return nil
 end
 
 return M

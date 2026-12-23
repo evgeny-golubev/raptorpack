@@ -206,6 +206,120 @@ function tests.fits_any_width()
 	end
 end
 
+function tests.left_right_wrap_and_keep_selection()
+	local data = load("changes_repo")
+	local state = { scroll = 5 }
+	equal(tab.key(state, data, "down"), "redraw", "down")
+	equal(state.selected.turn, "internal/auth/login.go", "first file")
+	equal(tab.key(state, data, "left"), "redraw", "left")
+	equal(state.scope, "branch", "left wraps to the last")
+	equal(state.scroll, 0, "scroll back to the top")
+	tab.key(state, data, "right")
+	equal(state.scope, "turn", "right wraps to the first")
+	tab.key(state, data, "right")
+	equal(state.scope, "uncommitted", "right")
+	tab.key(state, data, "down")
+	tab.key(state, data, "down")
+	equal(state.selected.uncommitted, "docs/old.md", "uncommitted's own selection")
+	tab.key(state, data, "left")
+	equal(state.selected.turn, "internal/auth/login.go", "Last Turn's selection kept")
+	has(tab.rows(state, data, 40), "› M login.go", "selection drawn")
+	tab.key(state, data, "down")
+	tab.key(state, data, "down")
+	equal(state.selected.turn, "internal/auth/login_test.go", "down stops at the last")
+	tab.key(state, data, "up")
+	equal(state.selected.turn, "internal/auth/login.go", "up")
+	equal(tab.key(state, data, "q"), nil, "other keys")
+	equal(tab.key({}, load("no_agents"), "down"), nil, "no changes")
+end
+
+function tests.selected_row()
+	local data = load("changes_repo")
+	local state = { selected = { turn = "internal/auth/login_test.go" } }
+	local rows, _, targets = tab.rows(state, data, 40)
+	equal(targets.lines[targets.selected].key, "internal/auth/login_test.go", "selected target")
+	equal(text(rows[targets.selected]):find("› A login_test.go", 1, true) ~= nil, true, "selected row")
+end
+
+function tests.t_toggles_tree()
+	local data = load("changes_repo")
+	local state = {}
+	equal(tab.key(state, data, "t"), "redraw", "t")
+	equal(state.tree, true, "tree on")
+	tab.key(state, data, "t")
+	equal(state.tree, false, "tree off")
+end
+
+function tests.enter_folds_folders_and_opens_files()
+	local data = load("changes_repo")
+	local state = { scope = "uncommitted", tree = true }
+	equal(tab.key(state, data, "down"), "redraw", "down")
+	equal(state.selected.uncommitted, "\0dir\0docs", "the docs folder")
+	equal(tab.key(state, data, "enter"), "redraw", "enter on a folder")
+	equal(state.folded.docs, true, "folded")
+	has(tab.rows(state, data, 40), "▸ docs (2)", "drawn folded")
+	tab.key(state, data, "space")
+	equal(state.folded.docs, nil, "space unfolds")
+	tab.key(state, data, "down")
+	tab.key(state, data, "down")
+	local action = tab.key(state, data, "enter")
+	equal(type(action), "table", "a file gives an action")
+	equal(table.concat(action, " "), "diff uncommitted docs/guide/login.md", "diff action")
+	action = tab.key({}, data, "enter")
+	equal(table.concat(action, " "), "diff turn internal/auth/login.go", "no selection: the first file")
+	equal(tab.key({ scope = "branch" }, data, "enter"), nil, "no files")
+end
+
+function tests.clicks()
+	local data = load("changes_repo")
+	for _, cols in ipairs({ 40, 24 }) do
+		local state = {}
+		local _, _, targets = tab.rows(state, data, cols)
+		local h = targets.scopes[2]
+		equal(tab.click(state, data, targets.scope_row, h[1]), "redraw", "scope click at " .. cols)
+		equal(state.scope, "uncommitted", "scope switched at " .. cols)
+		equal(tab.click(state, data, targets.scope_row, targets.scopes[3][2]), "redraw", "last scope")
+		equal(state.scope, "branch", "branch at " .. cols)
+		equal(tab.click(state, data, targets.switch[1], targets.switch[2]), "redraw", "switch at " .. cols)
+		equal(state.tree, true, "tree at " .. cols)
+	end
+	local state = {}
+	local _, _, targets = tab.rows(state, data, 40)
+	equal(tab.click(state, data, targets.scope_row, 1), nil, "beside the scopes")
+	for y, e in pairs(targets.lines) do
+		if e.key == "internal/auth/login_test.go" then
+			local action = tab.click(state, data, y, 5)
+			equal(table.concat(action, " "), "diff turn internal/auth/login_test.go", "file click")
+			equal(state.selected.turn, e.key, "click selects")
+		end
+	end
+	state = { scope = "uncommitted", tree = true }
+	_, _, targets = tab.rows(state, data, 40)
+	for y, e in pairs(targets.lines) do
+		if e.dir == "internal" then
+			equal(tab.click(state, data, y, 5), "redraw", "folder click")
+			equal(state.folded.internal, true, "folder folded")
+		end
+	end
+	equal(tab.click(state, data, 99, 1), nil, "below the rows")
+end
+
+function tests.gone_scope_falls_back()
+	local data = load("changes_repo")
+	local state = { scope = "pr", selected = { turn = "internal/auth/login_test.go" } }
+	equal(table.concat(tab.key(state, data, "enter"), " "), "diff turn internal/auth/login_test.go", "Last Turn")
+	tab.key(state, data, "right")
+	equal(state.scope, "uncommitted", "steps from Last Turn")
+	state.scope = "pr"
+	table.remove(data.changes.scopes, 1)
+	tab.key(state, data, "right")
+	equal(state.scope, "branch", "no Last Turn: steps from the first")
+	state.selected.branch = "gone.go"
+	data.changes.scopes[2].files = { { path = "a.go", mark = "M" }, { path = "b.go", mark = "M" } }
+	tab.key(state, data, "down")
+	equal(state.selected.branch, "a.go", "a gone selection starts at the top")
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

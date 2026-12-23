@@ -459,14 +459,14 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 12
 
-- [ ] `M.key(state, data, name)` and `M.click(state, data, row, col)` change only `state`: the selection for each scope, the scope, `tree`, folded folders and scroll. They return `nil`, `"redraw"`, or `{ "diff", scope_id, path }` for Enter or a click on a file.
-- [ ] Tests:
+- [x] `M.key(state, data, name)` and `M.click(state, data, row, col)` change only `state`: the selection for each scope, the scope, `tree`, folded folders and scroll. They return `nil`, `"redraw"`, or `{ "diff", scope_id, path }` for Enter or a click on a file.
+- [x] Tests:
   - left/right wrap through the scopes and keep each scope's selection;
   - `t` toggles tree;
   - Enter on a folder folds it, and on a file returns the diff action with the scope's id;
   - a click on the scope bar switches;
   - a scope that disappears falls back as `pick` does.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 14: Lua Tasks and Reminders tab, drawing
 
