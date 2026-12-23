@@ -36,10 +36,16 @@ func readSnap(path string) (e snap.Envelope, s sessiontab.Snapshot, ok bool) {
 func TestSnapfeed(t *testing.T) {
 	p := isolate(t)
 	s := rextest.New(t)
-	tab, a := s.AddTab(s.AddSession("work"), "api")
+	work := s.AddSession("work")
+	tab, a := s.AddTab(work, "api")
 	side := s.AddSplit(a)
 	s.FlavorPane(side, sidecarFlavor)
 	s.SetProcess(a, program(7, "claude", "/src"))
+	behind, b := s.AddTab(work, "web")
+	hidden := s.AddSplit(b)
+	s.FlavorPane(hidden, sidecarFlavor)
+	s.SetProcess(b, program(8, "claude", "/src"))
+	s.Focus(a)
 
 	writer, err := snap.New(p.Snap(), time.Now)
 	uiMust(t, err)
@@ -71,7 +77,7 @@ func TestSnapfeed(t *testing.T) {
 	followed := make(chan struct{})
 	go func() { m.follow(ctx, client); close(followed) }()
 	t.Cleanup(func() { cancel(); <-followed; client.Close() })
-	eventually(t, "the agent", func() bool { return len(m.status().Agents) == 1 })
+	eventually(t, "the agents", func() bool { return len(m.status().Agents) == 2 && !m.tab(hidden).active })
 
 	feed := newSnapfeed(ctx, m, conversation, from, writer)
 	feed.start(side, tab)
@@ -87,6 +93,29 @@ func TestSnapfeed(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatalf("no snapshot with the agent in a second: %+v", got)
 		}
+	}
+
+	exists := func(file string) bool {
+		_, err := os.Stat(file)
+		return err == nil
+	}
+	behindFile := filepath.Join(p.Snap(), snap.FileName(behind)+".seq")
+	feed.start(hidden, behind)
+	eventually(t, "the file of a tab behind", func() bool { return exists(behindFile) })
+
+	second := s.AddSplit(a)
+	feed.start(second, tab)
+	feed.stop(second)
+	if !exists(file) {
+		t.Error("the stop of a second sidecar in the tab removed its file")
+	}
+	feed.start(hidden, tab)
+	if exists(behindFile) {
+		t.Error("a sidecar that moved left the file of its old tab")
+	}
+	feed.stop(hidden)
+	if !exists(file) {
+		t.Error("a sidecar that moved away removed the file of its new tab's other one")
 	}
 
 	s.DropConnections()

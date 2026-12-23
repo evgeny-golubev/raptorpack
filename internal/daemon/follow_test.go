@@ -302,8 +302,9 @@ func TestFollowHiddenTab(t *testing.T) {
 		f.tab(false, "a", a)
 		f.follow("side")
 		followWait(time.Minute)
-		if f.adapter.asked != 0 || len(f.all()) != 0 {
-			t.Fatalf("hidden from the start: %d readings, %d snapshots", f.adapter.asked, len(f.all()))
+		// One snapshot without members, so the sidecar's files exist.
+		if all := f.all(); f.adapter.asked != 0 || len(all) != 1 || all[0].Tab != "work" || len(all[0].Members) != 0 {
+			t.Fatalf("hidden from the start: %d readings, snapshots %+v", f.adapter.asked, all)
 		}
 		f.tab(true, "a", a)
 		synctest.Wait()
@@ -648,7 +649,7 @@ func TestFollowThroughRex(t *testing.T) {
 		}
 	}
 	eventually(t, "the model has the agents", func() bool { return len(m.tab(side).agents) == 3 })
-	if m.tab(side).active || len(f.all()) != 0 {
+	if m.tab(side).active || f.last().Selected != "" {
 		t.Fatal("the tab behind is shown")
 	}
 	s.Focus(a)

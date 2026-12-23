@@ -180,6 +180,9 @@ func (f *follower) step(ctx context.Context) time.Time {
 	now := time.Now()
 	f.look(ctx, now)
 	if !f.tab.active {
+		if f.sent == nil {
+			f.publish() // the Lua block counts a missing file as no daemon
+		}
 		return time.Time{}
 	}
 	if !now.Before(f.pollAt) {

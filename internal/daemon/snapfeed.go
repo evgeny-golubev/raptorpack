@@ -58,12 +58,19 @@ func (s *snapfeed) stop(block string) {
 	s.mu.Lock()
 	f := s.feeds[block]
 	delete(s.feeds, block)
+	shared := false // with another sidecar in the window
+	for _, other := range s.feeds {
+		shared = shared || f != nil && other.name == f.name
+	}
 	s.mu.Unlock()
 	if f == nil {
 		return
 	}
 	f.stop()
 	<-f.done
+	if shared {
+		return
+	}
 	if err := s.writer.Remove(f.name); err != nil {
 		s.model.log.Warn("snapshot not removed", "file", f.name, "err", err)
 	}
