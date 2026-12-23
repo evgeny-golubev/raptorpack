@@ -167,13 +167,7 @@ for name in pairs(tests) do
 	names[#names + 1] = name
 end
 table.sort(names)
-local ok, err = pcall(function()
-	for _, name in ipairs(names) do
-		tests[name]()
-	end
-end)
-os.getenv = getenv
-if not ok then
-	error(err, 0)
+for _, name in ipairs(names) do
+	tests[name]()
 end
 print("test_box_main: " .. #names .. " passed")
