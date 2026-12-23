@@ -118,6 +118,13 @@ func TestSecondDaemonLeavesTheFirstAlone(t *testing.T) {
 	if folder, socket := mode(t, p.State), mode(t, p.Socket()); folder != 0o700 || socket != 0o600 {
 		t.Errorf("folder %o, socket %o", folder, socket)
 	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(p.SnapBin()); err != nil || string(got) != binary {
+		t.Errorf("snap/bin has %q, %v", got, err)
+	}
 	if err := Run(testContext(t), p, "2", false); err != nil {
 		t.Errorf("the second daemon: %v", err)
 	}
