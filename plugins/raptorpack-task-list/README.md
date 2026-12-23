@@ -1,5 +1,9 @@
 # RaptorPack task list
 
+> **Disabled in RaptorPack 2.5.** Its `raptorpack plugin` commands are removed,
+> so the skills can't reach Google Tasks or Apple Reminders. The plugin comes
+> back in a later stage.
+
 Start something with Claude and it lands on your to-do list. Finish it, and
 Claude reports it done for you to confirm with one key.
 

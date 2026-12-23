@@ -357,11 +357,11 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 5, Task 14
 
-- [ ] In `raptorpack.lua`, delete `define_pond` (`strip`), the `settings` and `install-leaf` actions in `define_floats` (with `rex_sidecar_leaf_install`), `define_dashboard` (`dashboard`) and `define_tasks` (`plugin call`, `plugin list`), and their calls in `M.setup`.
-- [ ] Delete the matching cases in `test.lua` (pond, settings, install-leaf, dashboard, task lists).
-- [ ] In the task-list plugin README, add at the top that the plugin is disabled in 2.5 (its `raptorpack plugin` commands are removed) and comes back in a later stage.
-- [ ] Test: `grep -n '"strip"\|"settings"\|"install-leaf"\|"dashboard"\|"plugin"' assets/rex/raptorpack.lua` prints nothing.
-- [ ] run tests - must pass (`make check-server`)
+- [x] In `raptorpack.lua`, delete `define_pond` (`strip`), the `settings` and `install-leaf` actions in `define_floats` (with `rex_sidecar_leaf_install`), `define_dashboard` (`dashboard`) and `define_tasks` (`plugin call`, `plugin list`), and their calls in `M.setup`.
+- [x] Delete the matching cases in `test.lua` (pond, settings, install-leaf, dashboard, task lists).
+- [x] In the task-list plugin README, add at the top that the plugin is disabled in 2.5 (its `raptorpack plugin` commands are removed) and comes back in a later stage.
+- [x] Test: `grep -n '"strip"\|"settings"\|"install-leaf"\|"dashboard"\|"plugin"' assets/rex/raptorpack.lua` prints nothing.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 16: Lua core modules: format, theme, snap, cli
 
