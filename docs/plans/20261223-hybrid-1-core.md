@@ -146,12 +146,12 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 1
 
-- [ ] In `daemon.go`, drop `newPlugins`, `handlePlugins`, `waitFor(&plugins.running, ...)` and the plugin enable call in `settings.load`. Make `floats := newFloats(...)` its own variable (it was `plugins.floats`) until Task 3 removes it.
-- [ ] In `follow.go`, remove `pluginTabs`, `plugin.Context`, `turnKey`/`turnFiles`, `context()`, `f.plugins.*` and `PluginTabs` in the `SessionFollowed` reply. Change `newFollower` to `newFollower(m, t, from, block, send)` and drop the `*plugins` parameter of `handleSession` (kept until Task 11).
-- [ ] In `floats.go`, delete `pluginFloat` and the `internal/plugin` import.
-- [ ] Update `follow_test.go` and `floats_test.go` to the new signatures, and delete cases that covered only plugins.
-- [ ] Test: `grep -rn 'internal/plugin"' internal/daemon` prints nothing.
-- [ ] run tests - must pass (`go build ./... && go test -race ./internal/daemon/...`)
+- [x] In `daemon.go`, drop `newPlugins`, `handlePlugins`, `waitFor(&plugins.running, ...)` and the plugin enable call in `settings.load`. Make `floats := newFloats(...)` its own variable (it was `plugins.floats`) until Task 3 removes it.
+- [x] In `follow.go`, remove `pluginTabs`, `plugin.Context`, `turnKey`/`turnFiles`, `context()`, `f.plugins.*` and `PluginTabs` in the `SessionFollowed` reply. Change `newFollower` to `newFollower(m, t, from, block, send)` and drop the `*plugins` parameter of `handleSession` (kept until Task 11).
+- [x] In `floats.go`, delete `pluginFloat` and the `internal/plugin` import.
+- [x] Update `follow_test.go` and `floats_test.go` to the new signatures, and delete cases that covered only plugins.
+- [x] Test: `grep -rn 'internal/plugin"' internal/daemon` prints nothing.
+- [x] run tests - must pass (`go build ./... && go test -race ./internal/daemon/...`)
 
 ### Task 3: Remove the floats viewer and talk `view` floats
 

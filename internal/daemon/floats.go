@@ -13,20 +13,16 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
-	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
-	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
-	viewer "github.com/evgeny-golubev/raptorpack/internal/view"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -257,15 +253,8 @@ func (f *floats) ended(o openFloat) bool {
 	return true
 }
 
-// discard is for a float that isn't opened after all.
-func (f *floats) discard(p float) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.deletePatch(p.patch)
-}
-
-// deletePatch leaves one that another open float has, as a plugin may use the same
-// name again.
+// deletePatch leaves one that another open float has, as the same name may be used
+// again.
 func (f *floats) deletePatch(path string) {
 	if path == "" || slices.Contains(slices.Collect(maps.Values(f.patches)), path) {
 		return
@@ -274,74 +263,6 @@ func (f *floats) deletePatch(path string) {
 	if err := syscall.Unlink(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		f.log.Warn("patch not deleted", "path", path, "err", err)
 	}
-}
-
-// pluginFloat is what a plugin asked for, when it may have it. data is its own
-// folder.
-func pluginFloat(o plugin.Open, c plugin.Context, data string) (float, error) {
-	root := cmp.Or(c.Repo, c.Cwd)
-	path := filepath.Clean(o.Path) // a slash at the end would hide the name from Dir
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(root, path)
-	}
-	folders, where := []string{c.Repo, c.Cwd, data}, "the agent's repository or folder"
-	if o.Kind == "patch" {
-		folders, where = []string{data}, "the plugin's data folder"
-	}
-	name := ui.Clean(filepath.Base(path))
-	path, err := pathInside(path, folders, o.Kind != "diff") // git shows where a link leads, and not the file there
-	if err != nil {
-		return float{}, err
-	}
-	if path == "" {
-		return float{}, fmt.Errorf("%s isn't in %s", name, where)
-	}
-
-	p := float{label: diffLabel + name, folder: cmp.Or(root, data)}
-	switch o.Kind {
-	case "file":
-		p.label, p.args = viewLabel+name, []string{"view", path}
-		if o.Line > 0 {
-			p.args = append(p.args, strconv.Itoa(o.Line))
-		}
-	case "patch":
-		p.label, p.patch = diffLabel+strings.TrimSuffix(name, ".patch"), path
-		p.args, err = viewer.Diff{Mode: "patch", Path: path}.Args()
-	default:
-		p.args, err = viewer.Diff{Mode: o.Mode, Path: path, Base: o.Base}.Args()
-	}
-	return p, err
-}
-
-// pathInside gives path with the links on the way to it followed, or nothing when
-// it is in none of the folders. With read, the file that it links to has to be in
-// there too.
-func pathInside(path string, folders []string, read bool) (string, error) {
-	parent, err := files.FollowLinks(filepath.Dir(path))
-	if err != nil {
-		return "", files.Briefly(path, err)
-	}
-	path = filepath.Join(parent, filepath.Base(path))
-	target := path
-	if read {
-		if target, err = files.FollowLinks(path); err != nil {
-			return "", files.Briefly(path, err)
-		}
-	}
-	for _, folder := range folders {
-		if !filepath.IsAbs(folder) {
-			continue // not known
-		}
-		if folder, err := files.FollowLinks(folder); err == nil && inside(path, folder) && inside(target, folder) {
-			return path, nil
-		}
-	}
-	return "", nil
-}
-
-func inside(path, folder string) bool {
-	relative, err := filepath.Rel(folder, path)
-	return err == nil && filepath.IsLocal(relative)
 }
 
 // hubRun is an ID of hub.NewID, which can't lead out of the runs' folder.

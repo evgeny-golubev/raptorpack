@@ -69,9 +69,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	if err != nil {
 		return err
 	}
-	plugins := newPlugins(p, binary, log)
-	plugins.daemon = ctx
-	current := &settings{path: p.Settings(), log: log, level: level, plugins: plugins}
+	current := &settings{path: p.Settings(), log: log, level: level}
 	current.load()
 	ui, err := loadUI(p.UI())
 	if err != nil {
@@ -100,16 +98,15 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	hubs.handle(s)
 	hubs.handleJump(s)
 	newDashOpener(hubs, current).handle(s)
-	plugins.floats = newFloats(ctx, m, binary, ui)
-	plugins.floats.handle(s, p.Home)
-	conversation.floats, conversation.answerFile, conversation.files = plugins.floats, p.HubAnswer, from.adapters
+	floats := newFloats(ctx, m, binary, ui)
+	floats.handle(s, p.Home)
+	conversation.floats, conversation.answerFile, conversation.files = floats, p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters
 	texts.handle(s, m.status, conversation.delivered)
-	handleSession(s, m, conversation, from, plugins, ui)
+	handleSession(s, m, conversation, from, ui)
 	dashes := newDashboards(m, conversation, from)
 	dashes.handle(s)
-	handlePlugins(s, current)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
 	sidecars.handle(ctx, s)
 
@@ -125,8 +122,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)
-			waitFor(&plugins.running, pluginsEnd)
-			waitFor(&plugins.floats.running, endTimeout)
+			waitFor(&floats.running, endTimeout)
 		}()
 		log.Info("started", "version", version, "pid", os.Getpid())
 		err = s.serve(ctx, listener)
@@ -141,10 +137,9 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 
 // settings is config.toml. Every change of ours goes through it.
 type settings struct {
-	path    string
-	log     *slog.Logger
-	level   *slog.LevelVar
-	plugins *plugins
+	path  string
+	log   *slog.Logger
+	level *slog.LevelVar
 
 	mu      sync.Mutex
 	loaded  bool
@@ -169,7 +164,6 @@ func (s *settings) load() config.Config {
 	if err == nil || !s.loaded {
 		s.current, s.loaded = next, true
 		s.level.Set(next.Log.Level.Level)
-		s.plugins.enable(next.Plugins)
 	}
 	return s.current
 }

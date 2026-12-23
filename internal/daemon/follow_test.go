@@ -20,7 +20,6 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
-	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
@@ -83,8 +82,6 @@ type followTrial struct {
 	model   *model
 	talk    *talk
 	from    *sources
-	plugins *plugins
-	events  chan wire.Event // those about plugins
 	stop    context.CancelFunc
 
 	mu      sync.Mutex
@@ -103,7 +100,6 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 	trial := &followTrial{
 		t: t, folder: t.TempDir(), model: m,
 		adapter: &followAdapter{sessions: map[int]agent.Session{}, errs: map[int]error{}, slow: map[int]bool{}},
-		plugins: newPlugins(paths.Paths{}, "", m.log), events: make(chan wire.Event, 1000),
 	}
 	trial.talk = newTalk(context.Background(), filepath.Join(t.TempDir(), "raptorpack.db"), m, nil, "")
 	uiMust(t, trial.talk.broken)
@@ -125,11 +121,7 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 func (f *followTrial) follow(block string) *follower {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan struct{})
-	follower := newFollower(f.model, f.talk, f.from, f.plugins, nil, block, func(event string, data json.RawMessage) {
-		if strings.HasPrefix(event, "plugin_") {
-			f.events <- wire.Event{Name: event, Data: data}
-			return
-		}
+	follower := newFollower(f.model, f.talk, f.from, block, func(event string, data json.RawMessage) {
 		if event == wire.EventSessionHidden {
 			f.mu.Lock()
 			defer f.mu.Unlock()

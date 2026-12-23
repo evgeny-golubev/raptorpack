@@ -76,7 +76,7 @@ func newOpenDash(t *testing.T) *openDashTrial {
 	d.h.mu.Unlock()
 	d.socket = filepath.Join(d.p.State, "dash.sock")
 	s := newServer("1", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	current := &settings{path: d.p.Settings(), log: d.h.log, level: &slog.LevelVar{}, plugins: newPlugins(d.p, "", d.h.log)}
+	current := &settings{path: d.p.Settings(), log: d.h.log, level: &slog.LevelVar{}}
 	current.load() // as the daemon does at its start, so a change comes after it
 	newDashOpener(d.h, current).handle(s)
 	listener, err := listen(d.socket)
