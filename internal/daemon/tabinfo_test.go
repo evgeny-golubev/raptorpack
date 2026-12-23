@@ -41,8 +41,6 @@ func TestTabInfoFromRex(t *testing.T) {
 	for _, label := range []string{"Sidecar: Claude", dashboardLabel, "View: a.md", settingsLabel} {
 		s.LabelPane(s.AddSplit(shell), label)
 	}
-	other := s.AddSplit(shell)
-	s.LabelPane(other, "Other") // another pane plugin's strip
 	s.AddTab(session, "other")
 	s.Focus(server)
 	m, _ := followed(t, s, func(m *model) { m.second = 10 * time.Millisecond }, nil)
@@ -62,9 +60,7 @@ func TestTabInfoFromRex(t *testing.T) {
 		}
 	})
 	woken := make(chan struct{}, 1)
-	ui := &uiState{path: filepath.Join(t.TempDir(), "ui.json")}
-	uiMust(t, ui.addPane(m.status().Rex.InstanceID, other, uiPane{Session: session, Label: "Other", Plugin: "other"}))
-	info := newTabInfo(m, f.from, ui, woken)
+	info := newTabInfo(m, f.from, nil, woken)
 
 	want := plugin.Tab{
 		Agents: []plugin.TabAgent{{

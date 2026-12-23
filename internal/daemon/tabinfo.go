@@ -24,7 +24,7 @@ var errNotInTab = errors.New("the pane isn't in the plugin's tab")
 type tabInfo struct {
 	model *model
 	from  *sources
-	ui    *uiState // whose strips are left out; nil leaves none out
+	ui    *uiState
 	woken chan struct{}
 
 	mu     sync.Mutex
@@ -45,27 +45,12 @@ func newTabInfo(m *model, from *sources, ui *uiState, woken chan struct{}) *tabI
 	return &tabInfo{model: m, from: from, ui: ui, woken: woken, agents: map[string]*tabAgent{}}
 }
 
-// strips are the panes of our strips, whatever their labels.
-func (i *tabInfo) strips() map[string]bool {
-	found := map[string]bool{}
-	if i.ui == nil {
-		return found
-	}
-	for block, p := range i.ui.panes(i.model.status().Rex.InstanceID) {
-		if p.Plugin != "" {
-			found[block] = true
-		}
-	}
-	return found
-}
-
-// of is the Tab of own's tab, without own, strips and helper panes, and when to
+// of is the Tab of own's tab, without own and helper panes, and when to
 // call it again for fresh sessions, or zero. The readings that are due start
 // here and end with ctx.
 func (i *tabInfo) of(ctx context.Context, own string) (plugin.Tab, time.Time) {
 	t := i.model.tab(own)
-	strips := i.strips()
-	left := func(block, label string) bool { return block == own || strips[block] || helperPane(label) }
+	left := func(block, label string) bool { return block == own || helperPane(label) }
 	var data plugin.Tab // Encode sends empty lists for nil ones
 	now := time.Now()
 	var next time.Time

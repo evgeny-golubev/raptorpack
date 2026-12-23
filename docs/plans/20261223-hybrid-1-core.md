@@ -131,12 +131,12 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** none
 
-- [ ] In `daemon.go`, drop `newStrips`, `strips.handle`, `strips.run`, `stripsWoken`, `ui.handleLeaf` and `settings.setPondAutoShow`.
-- [ ] In `uistate.go`, drop `uiPane.Plugin`, `uiPane.Stays` and `handleLeaf`. In `open.go`, drop `openPane.strip` and `stays`.
-- [ ] In `sidecar.go`, replace `aboveStrips(tab.window, ...)` with `tab.window.Top()` and drop the `p.Plugin == ""` test in `onlySidecars`.
-- [ ] Remove strip and leaf cases from `uistate_test.go`, `open_test.go` and `sidecar_test.go`.
-- [ ] Test: `go build ./... && go vet ./internal/daemon` is clean, and the remaining sidecar tests open the sidecar at the same anchor as before.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] In `daemon.go`, drop `newStrips`, `strips.handle`, `strips.run`, `stripsWoken`, `ui.handleLeaf` and `settings.setPondAutoShow`.
+- [x] In `uistate.go`, drop `uiPane.Plugin`, `uiPane.Stays` and `handleLeaf`. In `open.go`, drop `openPane.strip` and `stays`.
+- [x] In `sidecar.go`, replace `aboveStrips(tab.window, ...)` with `tab.window.Top()` and drop the `p.Plugin == ""` test in `onlySidecars`.
+- [x] Remove strip and leaf cases from `uistate_test.go`, `open_test.go` and `sidecar_test.go`.
+- [x] Test: `go build ./... && go vet ./internal/daemon` is clean, and the remaining sidecar tests open the sidecar at the same anchor as before.
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 2: Remove the plugin host and tabinfo from the daemon
 

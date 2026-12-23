@@ -118,31 +118,6 @@ func TestOpenSplit(t *testing.T) {
 	}
 }
 
-func TestOpenStrip(t *testing.T) {
-	s, o, p, _ := openTrial(t)
-	p.label, p.direction, p.strip, p.stays = "Crabs", rex.SplitVertical, "pond", true
-	p.share = func(string) float64 { return 0.9 }
-	block, err := o.open(testContext(t), p)
-	uiMust(t, err)
-
-	if got := openPayload(t, s, "session.new_split"); got["direction"] != "vertical" || got["side"] != "after" || got["ratio"] != 0.9 {
-		t.Errorf("split %v", got)
-	}
-	if split := openView(t, o, p.session).Layers[0].Layout.Split; split.Direction != rex.SplitVertical || split.After.BlockID != block {
-		t.Errorf("layout %+v", split)
-	}
-	eventually(t, "the share", func() bool { return len(s.Calls("session.resize_pane")) > 0 })
-	if got, want := openPayload(t, s, "session.resize_pane"), (map[string]any{
-		"session_id": p.session, "direction": "vertical", "before_block_id": p.beside, "after_block_id": block, "ratio": 0.9,
-	}); !reflect.DeepEqual(got, want) {
-		t.Errorf("resize %v", got)
-	}
-	want := uiPane{Session: p.session, Tab: p.tab, Label: "Crabs", Plugin: "pond", Stays: true}
-	if got := uiLoad(t, o.ui.path).panes("rex:1"); got[block] != want {
-		t.Errorf("recorded %+v", got)
-	}
-}
-
 func TestOpenFloat(t *testing.T) {
 	s, o, p, _ := openTrial(t)
 	p.anchor, p.beside, p.share = "", "", nil

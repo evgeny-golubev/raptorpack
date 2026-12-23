@@ -39,9 +39,6 @@ type openPane struct {
 	beside    string                     // the pane on the left, or above, whose share is set again
 	share     func(block string) float64 // of what is on the left or above, as it is now, for the new pane, or "" before it opens
 
-	strip string // the pane plugin whose strip it is
-	stays bool   // a strip that stays without agents, as a toggle opened it in a tab without one
-
 	newTab bool // a tab of its own in the session, with the pane's label
 
 	bounds    [4]float64 // of a float: x, y, width and height, as parts of the tab
@@ -113,7 +110,7 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 
 // own records a pane that open made, hands it to Rex.app, and sets its share.
 func (o *opener) own(ctx context.Context, p openPane, block string) {
-	record := uiPane{Session: p.session, Tab: p.tab, Label: p.label, Plugin: p.strip, Stays: p.stays}
+	record := uiPane{Session: p.session, Tab: p.tab, Label: p.label}
 	if err := o.ui.addPane(p.instance, block, record); err != nil {
 		o.log.Warn("ui.json not saved", "pane", block, "err", err)
 	}

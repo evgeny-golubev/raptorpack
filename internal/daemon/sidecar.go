@@ -157,7 +157,7 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 func onlySidecars(panes map[string]uiPane) map[string]uiPane {
 	found := map[string]uiPane{}
 	for block, p := range panes {
-		if p.Plugin == "" && strings.HasPrefix(p.Label, sidecarLabel) {
+		if strings.HasPrefix(p.Label, sidecarLabel) {
 			found[block] = p
 		}
 	}
@@ -361,7 +361,7 @@ func (s *sidecars) restoredShell(ctx context.Context, l sidecarLayout, block str
 // connection tells whose it is, as 1.x and other daemons use the same label.
 func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[string]uiPane) (waiting map[string]bool) {
 	waiting = map[string]bool{}
-	recorded := s.ui.panes(s.instance) // with the strips: a plugin's title can look like a sidecar's label
+	recorded := s.ui.panes(s.instance)
 	for id, lost := range s.lost {
 		tab, found := l.tabs[id]
 		if !found && l.sessions[lost.pane.session] {
@@ -445,7 +445,7 @@ func neighbour(w rex.Window, direction, pane string) string {
 }
 
 func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width int) (block string, err error) {
-	anchor := aboveStrips(tab.window, s.ui.panes(s.instance))
+	anchor := tab.window.Top()
 	if anchor == "" { // the opener would make it a float
 		return "", errors.New("the tab has no layout")
 	}
