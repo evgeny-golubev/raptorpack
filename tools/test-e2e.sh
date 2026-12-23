@@ -770,16 +770,38 @@ smoke_e2e_tasks() {
 
 T='' TSIDE='' TCLAUDE='' TCODEX='' TFEED='' REQ=''
 
+# Waits up to $1 ms for the command after it to pass. within counts tries, and
+# a try that runs as_claude can take seconds.
+within_ms() {
+	wm_end=$(($(now_ms) + $1))
+	shift
+	until "$@"; do
+		[ "$(now_ms)" -gt "$wm_end" ] && return 1
+		sleep 0.1
+	done
+}
+
 # Runs shell code $1 in the talk tab's claude stub, as its child, so the call
 # is claude-1's: the test shell has no REX_BLOCK. Prints the output and
 # returns the exit code.
 as_claude() {
+	if [ -e "$N/claude.dead" ]; then
+		echo "the claude stub timed out before: $1" >&2
+		return 1
+	fi
 	rm -f "$N/claude.out"
 	printf '%s\n' "$1" >"$N/claude.run.tmp" && mv "$N/claude.run.tmp" "$N/claude.run" || return 1
-	within 150 test -f "$N/claude.out" || {
-		echo "the claude stub ran nothing within 15 s: $1" >&2
-		return 1
-	}
+	ac_end=$(($(now_ms) + 15000)) # not within_ms: its end is global
+	until [ -f "$N/claude.out" ]; do
+		if [ "$(now_ms)" -gt "$ac_end" ]; then
+			# A late claude.out would pass for the next call's.
+			rm -f "$N/claude.run"
+			: >"$N/claude.dead"
+			echo "the claude stub ran nothing within 15 s: $1" >&2
+			return 1
+		fi
+		sleep 0.1
+	done
 	sed '$d' "$N/claude.out"
 	return "$(sed -n '$s/^exit //p' "$N/claude.out")"
 }
@@ -845,7 +867,7 @@ smoke_e2e_talk_tab() {
 	rx block call -b "$TSIDE" resize '{"columns":40,"rows":100}' >/dev/null || return 1
 	TFEED=$(feed_of "$TSIDE") || return 1
 	TCODEX=$(rx run -s "$T" -b "$TCLAUDE" --split=below --focus=false --shell=none -- "$N/bin/codex") || return 1
-	within 150 talk_members || {
+	within_ms 15000 talk_members || {
 		echo "who --json from claude-1 lists no claude-1 and codex-1: $(as_claude "$RP who --json")" >&2
 		return 1
 	}
@@ -902,7 +924,7 @@ smoke_e2e_doorbell() {
 		return 1
 		;;
 	esac
-	within 50 answered_by_codex || {
+	within_ms 5000 answered_by_codex || {
 		echo "request $REQ has no answer from codex-1 within 5 s: $(request_field answers); codex log: $(cat "$N/codex.log" 2>/dev/null)" >&2
 		return 1
 	}
@@ -989,7 +1011,7 @@ smoke_e2e_claude_waiter() {
 	}
 	W2=$(rx run -s "$T" -b "$TCODEX" --split=below --focus=false --shell=none \
 		--env RP_STUB_LOOP=1 --env RP_STUB_WAITER=1 -- "$N/bin/claude") || return 1
-	within 100 talk_has claude-2 || {
+	within_ms 10000 talk_has claude-2 || {
 		echo "who --json from claude-1 lists no claude-2: $(as_claude "$RP who --json")" >&2
 		return 1
 	}
@@ -1004,7 +1026,7 @@ smoke_e2e_claude_waiter() {
 		echo "the waiter printed no framed request $id: $(cat "$N/claude.wake")" >&2
 		return 1
 	fi
-	within 30 request_is delivered "$id" || {
+	within_ms 3000 request_is delivered "$id" || {
 		echo "request $id is $(request_field state "$id"), not delivered" >&2
 		return 1
 	}
@@ -1039,7 +1061,7 @@ smoke_e2e_codex_queue() {
 		echo "codex-2's session-start hook did not run: $(cat "$N/codex.hook" 2>/dev/null)" >&2
 		return 1
 	}
-	within 100 talk_has codex-2 || {
+	within_ms 10000 talk_has codex-2 || {
 		echo "who --json from claude-1 lists no codex-2: $(as_claude "$RP who --json")" >&2
 		return 1
 	}
@@ -1110,7 +1132,7 @@ smoke_e2e_held_user() {
 	rest=$((last + 11 - $(date +%s)))
 	[ "$rest" -le 0 ] || sleep "$rest"
 	touch "$N/codex.hold"
-	HREQ=$(ask_of codex-1 "Can I drop the old table") && [ -n "$HREQ" ] && within 150 request_is held "$HREQ"
+	HREQ=$(ask_of codex-1 "Can I drop the old table") && [ -n "$HREQ" ] && within_ms 15000 request_is held "$HREQ"
 	ok=$?
 	rm -f "$N/codex.hold"
 	[ "$ok" = 0 ] || {
@@ -1131,8 +1153,8 @@ smoke_e2e_held_user() {
 		return 1
 	}
 	press "$T" "$TSIDE" arrow_down || return 1
-	start=$(now_ms)
 	press "$T" "$TSIDE" x x || return 1
+	start=$(now_ms)
 	until held_gone; do
 		if [ "$(($(now_ms) - start))" -gt 1000 ]; then
 			echo "request $HREQ is still held or shown 1 s after the sidecar's x:" >&2
