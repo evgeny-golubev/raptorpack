@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 )
 
 // show gives each row as "mark mode path", under the titles of the groups.
@@ -36,12 +34,12 @@ func wantRows(t *testing.T, what string, got []string, want ...string) {
 	}
 }
 
-func load(t *testing.T, c plugin.Context, want scope) listing {
+func load(t *testing.T, c Context, want scope) listing {
 	t.Helper()
 	return loadPR(t, c, nil, want)
 }
 
-func loadPR(t *testing.T, c plugin.Context, pr *pullRequest, want scope) listing {
+func loadPR(t *testing.T, c Context, pr *pullRequest, want scope) listing {
 	t.Helper()
 	out, err := list(t.Context(), c, statusOf(t, folderOf(c)), pr, want)
 	if err != nil {
@@ -88,6 +86,9 @@ func TestUncommittedRows(t *testing.T) {
 		"Staged", "R staged new", "M staged both",
 		"Unstaged", "M unstaged a", "A untracked x", "D unstaged both")
 	wantRows(t, "tree", showRows(got.merged), "M head a", "R head new", "A untracked x", "D head both")
+	if got.merged[1].from != "old" || got.groups[0].rows[0].from != "old" {
+		t.Errorf("the rename's old path: %+v", got.merged[1])
+	}
 	s.commits = false
 	wantRows(t, "tree without commits", showRows(s.uncommitted().merged),
 		"M base a", "R base new", "A untracked x", "D base both")
@@ -97,26 +98,29 @@ func TestUncommittedRows(t *testing.T) {
 }
 
 func TestBranchRows(t *testing.T) {
-	untracked := []file{{"?", "?", "c"}, {" ", "M", "z"}}
-	wantRows(t, "rows", showRows(branchRows("R100\x00old\x00new\x00M\x00z\x00D\x00b\x00", untracked)),
-		"D base b", "A untracked c", "R base new", "M base z")
+	untracked := []file{{"?", "?", "c", ""}, {" ", "M", "z", ""}}
+	rows := branchRows("R100\x00old\x00new\x00M\x00z\x00D\x00b\x00", untracked)
+	wantRows(t, "rows", showRows(rows), "D base b", "A untracked c", "R base new", "M base z")
+	if rows[2].from != "old" || rows[3].from != "" {
+		t.Errorf("old paths %q and %q", rows[2].from, rows[3].from)
+	}
 	wantRows(t, "none", showRows(branchRows("", nil)))
 }
 
 func TestLastTurn(t *testing.T) {
 	t.Setenv("HOME", "/home/u")
-	c := plugin.Context{Agent: "claude", Repo: "/src/app", Cwd: "/src/app/lib", TurnFiles: []plugin.TurnFile{
+	c := Context{Agent: "claude", Repo: "/src/app", Cwd: "/src/app/lib", Turn: []TurnFile{
 		{Path: "/src/app/lib/" + awkward, Status: "M", Added: 3, Removed: 2, Patch: "@@"},
 		{Path: "/src/app/changed", Status: "M", Added: 1, Cut: true},
 		{Path: "/src/app/new", Status: "A", Added: 1, Cut: true},
 		{Path: "/home/u/notes", Status: "D", Removed: 1, Cut: true},
 		{Path: "/src/app/committed", Status: "M", Cut: true},
 	}}
-	s := status{branch: "main", commits: true, files: []file{{" ", "M", "changed"}, {"?", "?", "new"}}}
+	s := status{branch: "main", commits: true, files: []file{{" ", "M", "changed", ""}, {"?", "?", "new", ""}}}
 	got := turnListing(c, s)
 	wantRows(t, "rows", show(got.groups), "Changed",
 		"M patch lib/"+awkward, "M head changed", "A untracked new", "D patch ~/notes", "M patch committed")
-	if row := got.groups[0].rows[1]; !reflect.DeepEqual(row.turn, c.TurnFiles[1]) {
+	if row := got.groups[0].rows[1]; !reflect.DeepEqual(row.turn, c.Turn[1]) {
 		t.Errorf("the row has %+v", row.turn)
 	}
 	wantTotals(t, got, 5, 3)
@@ -125,7 +129,7 @@ func TestLastTurn(t *testing.T) {
 	wantRows(t, "without commits", showRows(turnListing(c, s).groups[0].rows[1:2]), "M base changed")
 	c.Repo, c.Cwd = "", "/src/app"
 	wantRows(t, "outside git", showRows(turnListing(c, status{}).groups[0].rows[1:2]), "M patch changed")
-	c.TurnFiles = nil
+	c.Turn = nil
 	if got := turnListing(c, s); len(got.groups) != 0 || got.note != "No edits since your last prompt." {
 		t.Errorf("no edits: %+v", got)
 	}
@@ -133,7 +137,7 @@ func TestLastTurn(t *testing.T) {
 	if got := turnListing(c, s); !strings.Contains(got.note, "isn't known") {
 		t.Errorf("an unknown turn: %+v", got)
 	}
-	if got := turnListing(plugin.Context{}, s); got.note != "No agent is selected." {
+	if got := turnListing(Context{}, s); got.note != "No agent is selected." {
 		t.Errorf("no agent: %+v", got)
 	}
 }
@@ -147,18 +151,18 @@ func TestLastTurnBehindALink(t *testing.T) {
 	if err := os.Symlink(folder, link); err != nil {
 		t.Fatal(err)
 	}
-	c := plugin.Context{Repo: folder, Cwd: link, TurnFiles: []plugin.TurnFile{
+	c := Context{Repo: folder, Cwd: link, Turn: []TurnFile{
 		{Path: link + "/a", Status: "M", Cut: true},
 		{Path: link + "/gone/b", Status: "D", Cut: true},
 	}}
-	s := status{branch: "main", commits: true, files: []file{{" ", "M", "a"}, {" ", "D", "gone/b"}}}
+	s := status{branch: "main", commits: true, files: []file{{" ", "M", "a", ""}, {" ", "D", "gone/b", ""}}}
 	wantRows(t, "rows", showRows(turnListing(c, s).groups[0].rows), "M head a", "D head gone/b")
 }
 
 func TestLoadOutsideGit(t *testing.T) {
 	repository(t)
-	c := plugin.Context{Cwd: t.TempDir()}
-	c.TurnFiles = []plugin.TurnFile{{Path: c.Cwd + "/a", Status: "M"}}
+	c := Context{Cwd: t.TempDir()}
+	c.Turn = []TurnFile{{Path: c.Cwd + "/a", Status: "M"}}
 	got := load(t, c, uncommitted)
 	if got.scope != lastTurn || len(got.scopes) != 1 {
 		t.Errorf("%q of %q", got.scope, got.scopes)
@@ -172,14 +176,14 @@ func TestLoadWithoutCommits(t *testing.T) {
 	do(t, folder, "add", ".")
 	write(t, folder, "new", "1\n")
 	write(t, folder, "staged", "1\n2\nnot staged\n")
-	got := load(t, plugin.Context{Repo: folder}, uncommitted)
+	got := load(t, Context{Repo: folder}, uncommitted)
 	if len(got.scopes) != 2 {
 		t.Errorf("scopes %q", got.scopes)
 	}
 	wantRows(t, "tree", showRows(got.merged), "M base staged", "A untracked new")
 	wantTotals(t, got, 4, 0)
 	for _, s := range []scope{uncommitted, lastTurn} {
-		base := load(t, plugin.Context{Repo: folder}, s).base
+		base := load(t, Context{Repo: folder}, s).base
 		if diff := do(t, folder, "diff", base, "--", "staged"); !strings.Contains(diff, "+2\n+not staged") {
 			t.Errorf("%s compares with %q, which gives %q", s, base, diff)
 		}
@@ -191,7 +195,7 @@ func TestLoadDefaultBranch(t *testing.T) {
 	write(t, folder, "text", "1\n2\n")
 	write(t, folder, "binary", "\x00\n1")
 	commit(t, folder)
-	c := plugin.Context{Repo: folder}
+	c := Context{Repo: folder}
 	got := load(t, c, uncommitted)
 	if len(got.scopes) != 2 || len(got.groups) != 0 {
 		t.Errorf("a clean one: %+v", got)
@@ -225,7 +229,7 @@ func TestLoadBranch(t *testing.T) {
 	}
 	write(t, folder, "new", "1\n")
 
-	c := plugin.Context{Repo: folder}
+	c := Context{Repo: folder}
 	got := load(t, c, onPR)
 	if got.scope != onBranch || got.base != base || got.versus != "main" {
 		t.Errorf("%q since %q, %q", got.scope, got.base, got.versus)
@@ -269,7 +273,7 @@ func TestFilesNamedLikeRevisions(t *testing.T) {
 	for _, name := range names {
 		write(t, folder, name, "1\n")
 	}
-	c := plugin.Context{Repo: folder}
+	c := Context{Repo: folder}
 	for _, want := range []scope{uncommitted, onBranch} {
 		got := load(t, c, want)
 		if got.scope != want || len(got.groups) != 1 || len(got.groups[0].rows) != 1+len(names) {
@@ -284,7 +288,7 @@ func TestLoadWithoutATarget(t *testing.T) {
 	commit(t, folder)
 	write(t, folder, "new", "1\n")
 	write(t, folder, ".git/refs/remotes/origin/HEAD", "broken\n")
-	c := plugin.Context{Repo: folder, TurnFiles: []plugin.TurnFile{{Path: folder + "/edited", Status: "M"}}}
+	c := Context{Repo: folder, Turn: []TurnFile{{Path: folder + "/edited", Status: "M"}}}
 	wantRows(t, "the last turn", show(load(t, c, lastTurn).groups), "Changed", "M patch edited")
 	wantRows(t, "uncommitted", show(load(t, c, uncommitted).groups), "Unstaged", "A untracked new")
 	if got, err := list(t.Context(), c, statusOf(t, folder), nil, onBranch); err == nil {
@@ -301,7 +305,7 @@ func TestLoadPullRequest(t *testing.T) {
 	commit(t, folder)
 	pr := func(base string) *pullRequest { return &pullRequest{12, base} }
 
-	c := plugin.Context{Repo: folder}
+	c := Context{Repo: folder}
 	got := loadPR(t, c, pr("develop"), onBranch)
 	if got.scope != onPR || got.base != base || got.versus != "develop · #12" {
 		t.Errorf("%q since %q, %q", got.scope, got.base, got.versus)

@@ -1,5 +1,5 @@
-// Package changes is the Changes plugin: what the agent changed in its last
-// turn, what isn't committed, and what is on the branch or its pull request.
+// Package changes reads what the Changes tab shows: what the agent changed in its
+// last turn, what isn't committed, and what is on the branch or its pull request.
 package changes
 
 import (
@@ -81,6 +81,7 @@ type status struct {
 type file struct {
 	x, y string // git's letters for the staged and the unstaged change
 	path string // from the top of the repository
+	from string // the old path of a rename or copy
 }
 
 func (f file) untracked() bool { return f.x == "?" }
@@ -115,10 +116,11 @@ func parseStatus(out string) status {
 			continue
 		}
 		f := file{x: field[:1], y: field[1:2], path: field[3:]}
-		s.files = append(s.files, f)
-		if renamed(f.x) || renamed(f.y) {
-			i++ // the old path
+		if (renamed(f.x) || renamed(f.y)) && i+1 < len(fields) {
+			i++
+			f.from = fields[i]
 		}
+		s.files = append(s.files, f)
 	}
 	return s
 }
@@ -220,8 +222,8 @@ type pullRequest struct {
 
 type place struct{ folder, branch string }
 
-// lookup is the last answer about the open pull request of one branch.
-type lookup struct {
+// Lookup is the last answer about the open pull request of one branch.
+type Lookup struct {
 	place
 	at    time.Time
 	found *pullRequest
@@ -230,9 +232,9 @@ type lookup struct {
 
 // again asks gh. When that fails, what was known of the branch stays. Without gh or
 // a login, or outside GitHub, it always fails, so the calls get rarer.
-func (l lookup) again(ctx context.Context, at place) lookup {
+func (l Lookup) again(ctx context.Context, at place) Lookup {
 	out, err := run(ctx, runLimit, at.folder, "gh", "pr", "view", "--json", "number,baseRefName,state")
-	next := lookup{place: at, at: time.Now(), found: parsePullRequest(out)}
+	next := Lookup{place: at, at: time.Now(), found: parsePullRequest(out)}
 	failed := err != nil && !strings.Contains(err.Error(), "no pull requests found")
 	// gh looks up the branch itself, which may be another one than at.branch by now.
 	branch, err := git(ctx, at.folder, "branch", "--show-current")
@@ -242,7 +244,7 @@ func (l lookup) again(ctx context.Context, at place) lookup {
 	return next
 }
 
-func (l lookup) due(s status) bool {
+func (l Lookup) due(s status) bool {
 	return s.commits && s.branch != detached && time.Since(l.at) >= cmp.Or(l.retry, prEvery)
 }
 

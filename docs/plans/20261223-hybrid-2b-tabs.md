@@ -200,15 +200,15 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** none
 
-- [ ] Move `Saved`, `SettingsFile`, `ReadSaved` and `ChangeSaved` from `changes.go` to `saved.go` unchanged, so `internal/setup/import.go` builds as before.
-- [ ] Replace `plugin.Context` and `plugin.TurnFile` in `scopes.go` with the package's own `Context{Agent, Cwd, Repo string; Turn []TurnFile; TurnUnknown bool}` and `TurnFile{Path, Status string; Added, Removed int; Patch string; Cut bool}`.
-- [ ] In `git.go`: keep a rename's old path in `file.from` (`parseStatus`), and export `lookup` as `Lookup`. Do the same for the old path in `branchRows` in `scopes.go`.
-- [ ] Add `data.go` as Approach 2: `Data`, `Scope`, `File` (JSON names as there; `mode`, `base` and the turn patches have `json:"-"`), and `Read(ctx, c Context, pr Lookup) (Data, Lookup)`.
+- [x] Move `Saved`, `SettingsFile`, `ReadSaved` and `ChangeSaved` from `changes.go` to `saved.go` unchanged, so `internal/setup/import.go` builds as before.
+- [x] Replace `plugin.Context` and `plugin.TurnFile` in `scopes.go` with the package's own `Context{Agent, Cwd, Repo string; Turn []TurnFile; TurnUnknown bool}` and `TurnFile{Path, Status string; Added, Removed int; Patch string; Cut bool}`.
+- [x] In `git.go`: keep a rename's old path in `file.from` (`parseStatus`), and export `lookup` as `Lookup`. Do the same for the old path in `branchRows` in `scopes.go`.
+- [x] Add `data.go` as Approach 2: `Data`, `Scope`, `File` (JSON names as there; `mode`, `base` and the turn patches have `json:"-"`), and `Read(ctx, c Context, pr Lookup) (Data, Lookup)`.
   - `Read` reads the status and lists every scope with `list`, not only the wanted one.
   - It cuts each scope to 300 files and sets `more`.
   - It drops `pr` when its place isn't the current folder and branch, then runs `pr.again` when `pr.due(status)`.
-- [ ] Delete the protocol tab, its drawing and its goldens. Move what `changes_test.go` checked of the data (status, scopes, turn rows, totals, the PR stand-in) into `data_test.go`, which needs no `TestMain`.
-- [ ] Tests (throwaway repos with `testenv.Isolate` and `testenv.Git`, the author fixed in env):
+- [x] Delete the protocol tab, its drawing and its goldens. Move what `changes_test.go` checked of the data (status, scopes, turn rows, totals, the PR stand-in) into `data_test.go`, which needs no `TestMain`.
+- [x] Tests (throwaway repos with `testenv.Isolate` and `testenv.Git`, the author fixed in env):
   - A repo with a modified, an added and an untracked file gives Uncommitted with marks and `+N −M`.
   - A staged rename has `from`.
   - A branch ahead of `main` gives Branch with `versus` `main`.
@@ -217,7 +217,7 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
   - 301 files give 300 and `more: 1`.
   - A lookup from another branch is dropped.
   - The JSON of `Data` has no patch or mode.
-- [ ] run tests - must pass (`go test -race ./internal/plugins/changes/... ./internal/setup/...`)
+- [x] run tests - must pass (`go test -race ./internal/plugins/changes/... ./internal/setup/...`)
 
 ### Task 3: Changes `Diff`
 

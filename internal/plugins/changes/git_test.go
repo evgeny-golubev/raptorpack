@@ -98,8 +98,8 @@ func stubGh(t *testing.T, folder, answer string) func() int {
 
 func TestParseStatus(t *testing.T) {
 	for out, want := range map[string]status{
-		"## main...origin/main [ahead 1]\x00 M a\x00R  new\x00old\x00 R b\x00?? b\x00?? c/x\x00MM d\x00": {"main", true, []file{
-			{" ", "M", "a"}, {"R", " ", "new"}, {" ", "R", "b"}, {"?", "?", "c/x"}, {"M", "M", "d"},
+		"## main...origin/main [ahead 1]\x00 M a\x00R  new\x00old\x00 R b\x00old b\x00?? c/x\x00MM d\x00": {"main", true, []file{
+			{" ", "M", "a", ""}, {"R", " ", "new", "old"}, {" ", "R", "b", "old b"}, {"?", "?", "c/x", ""}, {"M", "M", "d", ""},
 		}},
 		"## a/b.c\x00":                             {"a/b.c", true, nil},
 		"## No commits yet on main\x00":            {"main", false, nil},
@@ -146,7 +146,7 @@ func TestReadStatus(t *testing.T) {
 	}
 	write(t, folder, "new/"+awkward, "")
 	want := status{"main", true, []file{
-		{"R", " ", "dir " + awkward}, {" ", "D", "gone"}, {" ", "R", "later"}, {"M", " ", "staged"}, {"?", "?", "new/" + awkward},
+		{"R", " ", "dir " + awkward, "moved"}, {" ", "D", "gone", ""}, {" ", "R", "later", "moved later"}, {"M", " ", "staged", ""}, {"?", "?", "new/" + awkward, ""},
 	}}
 	if got := statusOf(t, folder); !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -231,9 +231,9 @@ func TestUntrackedLines(t *testing.T) {
 	}
 	var files []file
 	for _, name := range []string{awkward, "empty", "binary", "large", "pipe", "gone", "sub/"} {
-		files = append(files, file{"?", "?", name})
+		files = append(files, file{"?", "?", name, ""})
 	}
-	files = append(files, file{"M", " ", awkward})
+	files = append(files, file{"M", " ", awkward, ""})
 	if got := untrackedLines(folder, files); got != 3 {
 		t.Errorf("%d lines", got)
 	}
@@ -290,11 +290,11 @@ func TestPullRequestLookup(t *testing.T) {
 	folder := repository(t)
 	do(t, folder, "checkout", "-q", "-b", "x")
 	at := place{folder, "x"}
-	if got := (lookup{}).again(t.Context(), at); got.found != nil || got.due(status{branch: "x", commits: true}) {
+	if got := (Lookup{}).again(t.Context(), at); got.found != nil || got.due(status{branch: "x", commits: true}) {
 		t.Errorf("without gh: %+v", got)
 	}
 	calls := stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
-	got := lookup{}.again(t.Context(), at)
+	got := Lookup{}.again(t.Context(), at)
 	if got.place != at || got.found == nil || got.found.number != 12 || calls() != 1 {
 		t.Errorf("found %+v after %d calls", got, calls())
 	}
@@ -303,16 +303,16 @@ func TestPullRequestLookup(t *testing.T) {
 	old.at = old.at.Add(-prEvery)
 	for _, c := range []struct {
 		name string
-		last lookup
+		last Lookup
 		s    status
 		due  bool
 	}{
-		{"first", lookup{}, status{branch: "x", commits: true}, true},
+		{"first", Lookup{}, status{branch: "x", commits: true}, true},
 		{"known", got, status{branch: "x", commits: true}, false},
 		{"5 minutes later", old, status{branch: "x", commits: true}, true},
-		{"detached", lookup{}, status{branch: detached, commits: true}, false},
-		{"no commits", lookup{}, status{branch: "y"}, false},
-		{"outside git", lookup{}, status{}, false},
+		{"detached", Lookup{}, status{branch: detached, commits: true}, false},
+		{"no commits", Lookup{}, status{branch: "y"}, false},
+		{"outside git", Lookup{}, status{}, false},
 	} {
 		if due := c.last.due(c.s); due != c.due {
 			t.Errorf("%s: due is %t", c.name, due)
@@ -326,11 +326,11 @@ func TestBranchChangesDuringGh(t *testing.T) {
 	do(t, folder, "branch", "other")
 	at := place{folder, "main"}
 	stub(t, "gh", `git checkout -q other; echo '{"number":12,"baseRefName":"develop","state":"OPEN"}'`)
-	if got := (lookup{}).again(t.Context(), at); got.found != nil || got.retry != prRetry {
+	if got := (Lookup{}).again(t.Context(), at); got.found != nil || got.retry != prRetry {
 		t.Errorf("the other branch's pull request: %+v", got)
 	}
 	do(t, folder, "checkout", "-q", "main")
-	known := lookup{place: at, found: &pullRequest{5, "main"}}
+	known := Lookup{place: at, found: &pullRequest{5, "main"}}
 	if got := known.again(t.Context(), at); got.found != known.found {
 		t.Errorf("what was known became %+v", got)
 	}
@@ -340,7 +340,7 @@ func TestFailedGh(t *testing.T) {
 	folder := repository(t)
 	do(t, folder, "checkout", "-q", "-b", "x")
 	at, x := place{folder, "x"}, status{branch: "x", commits: true}
-	expect := func(what string, l lookup, known bool, wait time.Duration) {
+	expect := func(what string, l Lookup, known bool, wait time.Duration) {
 		t.Helper()
 		if got := l.found != nil; got != known {
 			t.Errorf("%s: a pull request is known: %t", what, got)
@@ -353,7 +353,7 @@ func TestFailedGh(t *testing.T) {
 		}
 	}
 	stubGh(t, folder, `{"number":12,"baseRefName":"develop","state":"OPEN"}`)
-	answered := lookup{}.again(t.Context(), at)
+	answered := Lookup{}.again(t.Context(), at)
 	expect("an answer", answered, true, prEvery)
 
 	stub(t, "gh", "echo 'error connecting to api.github.com' >&2; exit 1")
@@ -362,7 +362,7 @@ func TestFailedGh(t *testing.T) {
 		l = l.again(t.Context(), at)
 		expect("offline", l, true, wait)
 	}
-	expect("offline at the start", lookup{}.again(t.Context(), at), false, prRetry)
+	expect("offline at the start", Lookup{}.again(t.Context(), at), false, prRetry)
 
 	stub(t, "gh", `echo 'no pull requests found for branch "x"' >&2; exit 1`)
 	expect("none any more", l.again(t.Context(), at), false, prEvery)

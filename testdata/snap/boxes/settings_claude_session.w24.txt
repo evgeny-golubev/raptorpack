@@ -4,5 +4,8 @@ SETTINGS
   Width              30%
   applies to new
   sidecars
+  Changes tab        off
+  Tasks tab          off
+  Reminders tab      off
 
 Space toggles · ←→ chan…

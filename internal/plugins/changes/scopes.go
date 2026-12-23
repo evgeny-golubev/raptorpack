@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/evgeny-golubev/raptorpack/internal/files"
-	"github.com/evgeny-golubev/raptorpack/internal/plugin"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
@@ -23,14 +22,30 @@ const (
 )
 
 // patchMode is the mode of a row that shows its file's patch from the context.
-// The other modes are those of plugin.Open.
+// The others are "head", "base", "staged", "unstaged" and "untracked".
 const patchMode = "patch"
+
+// Context is what the daemon knows of the selected agent.
+type Context struct {
+	Agent, Cwd, Repo string
+	Turn             []TurnFile
+	TurnUnknown      bool // the agent's session wasn't found, or is still being read
+}
+
+// TurnFile is a file that the agent changed in its last turn.
+type TurnFile struct {
+	Path, Status   string // Status is git's letter
+	Added, Removed int
+	Patch          string
+	Cut            bool // Patch lacks some of the changes
+}
 
 type row struct {
 	path string // as shown: from the top of the repository, if it's in there
+	from string // the old path of a rename or copy
 	mark string // git's letter for the change
 	mode string
-	turn plugin.TurnFile // only in Last Turn
+	turn TurnFile // only in Last Turn
 }
 
 type group struct {
@@ -52,12 +67,12 @@ type listing struct {
 }
 
 // folderOf is where git runs for the selected agent.
-func folderOf(c plugin.Context) string { return cmp.Or(c.Repo, c.Cwd) }
+func folderOf(c Context) string { return cmp.Or(c.Repo, c.Cwd) }
 
 // list reads the wanted scope, or the one that takes its place when it isn't
 // there. s is the status of folderOf(c). With an error, the listing still has its
 // scopes.
-func list(ctx context.Context, c plugin.Context, s status, pr *pullRequest, want scope) (listing, error) {
+func list(ctx context.Context, c Context, s status, pr *pullRequest, want scope) (listing, error) {
 	folder := folderOf(c)
 	t, targetErr := findTarget(ctx, folder, s, pr)
 	head, err := "HEAD", error(nil)
@@ -134,7 +149,7 @@ func findTarget(ctx context.Context, folder string, s status, pr *pullRequest) (
 	return target{onBranch, ref, name, "main or master"}, err
 }
 
-func turnListing(c plugin.Context, s status) listing {
+func turnListing(c Context, s status) listing {
 	out := listing{note: "No edits since your last prompt."}
 	switch {
 	case c.Agent == "":
@@ -144,7 +159,7 @@ func turnListing(c plugin.Context, s status) listing {
 	}
 	folder := folderOf(c)
 	var rows []row
-	for _, f := range c.TurnFiles {
+	for _, f := range c.Turn {
 		// git knows a file by its path without links.
 		path := f.Path
 		if parent, err := files.FollowLinks(filepath.Dir(path)); err == nil && strings.HasPrefix(parent+"/", folder+"/") {
@@ -194,12 +209,12 @@ func (s status) uncommitted() listing {
 		if f.y == " " {
 			mark = f.x
 		} else {
-			unstaged = append(unstaged, row{path: f.path, mark: f.y, mode: "unstaged"})
+			unstaged = append(unstaged, row{path: f.path, from: f.from, mark: f.y, mode: "unstaged"})
 		}
 		if f.x != " " {
-			staged = append(staged, row{path: f.path, mark: f.x, mode: "staged"})
+			staged = append(staged, row{path: f.path, from: f.from, mark: f.x, mode: "staged"})
 		}
-		merged = append(merged, row{path: f.path, mark: mark, mode: s.mode(f)})
+		merged = append(merged, row{path: f.path, from: f.from, mark: mark, mode: s.mode(f)})
 	}
 	return listing{
 		groups: groupsOf(group{"Staged", staged}, group{"Unstaged", unstaged}),
@@ -248,12 +263,13 @@ func branchRows(names string, files []file) []row {
 	var rows []row
 	fields := split(names)
 	for i := 0; i+1 < len(fields); i += 2 {
-		mark := fields[i][:min(1, len(fields[i]))] // a rename is R100
+		mark, from := fields[i][:min(1, len(fields[i]))], "" // a rename is R100
 		if renamed(mark) {
-			i++ // the old path
+			i++
+			from = fields[i]
 		}
 		if i+1 < len(fields) {
-			rows = append(rows, row{path: fields[i+1], mark: mark, mode: "base"})
+			rows = append(rows, row{path: fields[i+1], from: from, mark: mark, mode: "base"})
 		}
 	}
 	for _, f := range files {
