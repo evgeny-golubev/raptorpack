@@ -324,6 +324,7 @@ type talkStub struct {
 	version string
 	mu      sync.Mutex
 	calls   []string
+	blocks  []string // of the hellos
 	// answer gets the number of the call, from 0. With drop the connection ends instead.
 	answer func(n int, method string) (result any, failed *wire.Error, drop bool)
 }
@@ -359,9 +360,13 @@ func (s *talkStub) serve(conn net.Conn) {
 		_, _ = conn.Write(line)
 	}
 	reader := wire.NewReader(conn)
-	if _, err := reader.Read(); err != nil {
+	hello, err := reader.Read()
+	if err != nil || hello.Hello == nil {
 		return
 	}
+	s.mu.Lock()
+	s.blocks = append(s.blocks, hello.Hello.Block)
+	s.mu.Unlock()
 	write(wire.Message{Welcome: &wire.Welcome{Version: s.version}})
 	for {
 		m, err := reader.Read()
@@ -396,7 +401,16 @@ func (s *talkStub) want(t *testing.T, what string, calls ...string) {
 	if !slices.EqualFunc(s.calls, calls, strings.HasPrefix) {
 		t.Errorf("%s: the calls are %q, want %q", what, s.calls, calls)
 	}
-	s.calls = nil
+	s.calls, s.blocks = nil, nil
+}
+
+func (s *talkStub) wantBlocks(t *testing.T, what string, blocks ...string) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.Equal(s.blocks, blocks) {
+		t.Errorf("%s: the hellos' blocks are %q, want %q", what, s.blocks, blocks)
+	}
 }
 
 var (
@@ -570,4 +584,60 @@ func TestToldCommands(t *testing.T) {
 	if len(commands) < 14 || len(s.calls) < len(commands) {
 		t.Errorf("%d commands made %d calls in:\n%s", len(commands), len(s.calls), told)
 	}
+}
+
+func TestTalkFromTheSidecar(t *testing.T) {
+	testenv.Isolate(t)
+	t.Setenv("REX_BLOCK", "block:1")
+	starts := sidecarStub(t, func() {})
+	socket := talkPaths(t).Socket()
+
+	begun := time.Now()
+	talkHere("", "cancel", "--sidecar", "block:9", "--", "7").want(t, "no daemon", 1, "the RaptorPack daemon isn't running")
+	if took := time.Since(begun); took > 200*time.Millisecond {
+		t.Errorf("without a daemon the call took %v", took)
+	}
+	if _, err := os.Stat(socket); *starts != 0 || err == nil {
+		t.Errorf("started a daemon: %d starts, socket %v", *starts, err)
+	}
+
+	s := newTalkStub(t, func(int, string) (any, *wire.Error, bool) { return wire.TalkPosted{Thread: 7}, nil, false })
+	for _, c := range []struct {
+		args        []string
+		call, hello string
+	}{
+		{[]string{"answer", "--sidecar", "block:9", "--", "7", "-yes"}, `held_answer {"request":7,"text":"-yes"}`, "block:9"},
+		{[]string{"answer", "--sidecar", "block:9", "--", "7", "-"}, `held_answer {"request":7,"text":"-"}`, "block:9"},
+		{[]string{"cancel", "--sidecar", "block:9", "--", "7"}, `held_cancel {"request":7}`, "block:9"},
+		{[]string{"answer", "7", "yes"}, `talk_answer {"request":7,"text":"yes"}`, "block:1"},
+		{[]string{"cancel", "7"}, `talk_cancel {"request":7}`, "block:1"},
+	} {
+		what := strings.Join(c.args, " ")
+		talkHere("", c.args...).want(t, what, 0, "Request 7 is")
+		s.wantBlocks(t, what, c.hello)
+		s.want(t, what, c.call)
+	}
+
+	for _, c := range []struct {
+		stdin string
+		args  []string
+		want  string
+	}{
+		{"", []string{"hold", "--sidecar", "block:9", "--", "7", "why"}, "not defined: -sidecar"},
+		{"", []string{"ask", "--sidecar", "block:9", "codex-1", "why"}, "not defined: -sidecar"},
+		{"yes\n", []string{"answer", "--sidecar", "block:9", "--", "7"}, "the text is missing"},
+		{"", []string{"answer", "--sidecar", "block:9", "--", "7", "a", "b"}, "too many arguments"},
+	} {
+		what := strings.Join(c.args, " ")
+		talkHere(c.stdin, c.args...).want(t, what, 2, c.want, "Usage: raptorpack "+c.args[0])
+		s.want(t, what)
+	}
+	talkHere("", "cancel", "-h").want(t, "usage", 0, "Usage: raptorpack cancel REQUEST [--sidecar BLOCK]")
+	talkHere("", "answer", "-h").want(t, "usage", 0, `Usage: raptorpack answer REQUEST "text" [--sidecar BLOCK]`)
+
+	s.set(func(int, string) (any, *wire.Error, bool) {
+		return nil, &wire.Error{Code: wire.CodeFailed, Message: "only a sidecar that RaptorPack opened can speak for you, so nothing was changed"}, false
+	})
+	talkHere("", "cancel", "--sidecar", "block:9", "--", "7").want(t, "a refusal", 1, "raptorpack cancel: only a sidecar that RaptorPack opened can speak for you")
+	s.want(t, "a refusal", "held_cancel")
 }

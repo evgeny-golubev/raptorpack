@@ -27,6 +27,8 @@ const (
 	talkAgain   = 100 * time.Millisecond
 	talkMaxWait = 1_000_000 // seconds, far more than a request stays open
 
+	sidecarTalkLimit = 3 * time.Second // the sidecar's Lua waits 5 s, and its block can't draw meanwhile
+
 	exitStopped = 3 // an agent that was asked can't answer now
 	exitTimeUp  = 4
 )
@@ -41,6 +43,8 @@ type talk struct {
 	flags          *flag.FlagSet
 	tab            wire.TalkTab
 	json           bool
+	// sidecar is the block of a call for the user, which goes to held instead.
+	sidecar, held string
 }
 
 func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *talk {
@@ -51,6 +55,9 @@ func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *tal
 		if strings.Contains(usage, `"`) {
 			printf(stderr, "Without a text, or with - for it, the text is read from standard input. After -- nothing is an option.\n")
 		}
+		if strings.Contains(usage, "--sidecar") {
+			printf(stderr, "With --sidecar BLOCK the call is the user's from that sidecar, and the text is taken as it is.\n")
+		}
 		if strings.Contains(usage, "--wait") {
 			printf(stderr, "Exit codes: 0 all answered, 1 the command failed, 2 wrong arguments, 3 the wait ended early, as a request "+
 				"is held or ended without an answer, or its agent waits for the user or has closed, 4 the time of --wait is up.\n")
@@ -59,6 +66,12 @@ func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *tal
 	t.flags.StringVar(&t.tab.Tab, "tab", "", "")
 	t.flags.BoolVar(&t.json, "json", false, "")
 	return t
+}
+
+// sidecarFlag lets a sidecar call held instead, for the user.
+func (t *talk) sidecarFlag(held string) {
+	t.flags.StringVar(&t.sidecar, "sidecar", "", "")
+	t.held = held
 }
 
 func (t *talk) number(option string, value *int64, parse func(string) (int64, error)) {
@@ -153,11 +166,15 @@ func (t *talk) text(rest []string, first int) (string, error) {
 }
 
 func talkDial(ctx context.Context, start bool) (*wire.Client, error) {
+	return talkDialAs(ctx, os.Getenv("REX_BLOCK"), start)
+}
+
+func talkDialAs(ctx context.Context, block string, start bool) (*wire.Client, error) {
 	p, err := paths.New()
 	if err != nil {
 		return nil, err
 	}
-	hello := wire.Hello{Version: version, Role: "talk", Block: os.Getenv("REX_BLOCK")}
+	hello := wire.Hello{Version: version, Role: "talk", Block: block}
 	c, err := wire.Dial(ctx, p.Socket(), hello)
 	if start && errors.Is(err, wire.ErrNotRunning) {
 		if err = sidecarStart(ctx, p.Socket()); err == nil {
@@ -177,6 +194,9 @@ func daemonAway(err error) bool {
 // again when it may have been done. The command to look with comes after "raptorpack", and
 // is empty for a call that changes nothing.
 func (t *talk) call(method string, params any, look string) (json.RawMessage, error) {
+	if t.sidecar != "" {
+		return t.callOnce(t.held, params)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), talkLimit)
 	defer cancel()
 	for {
@@ -207,6 +227,23 @@ func (t *talk) call(method string, params any, look string) (json.RawMessage, er
 		case <-time.After(talkAgain):
 		}
 	}
+}
+
+// callOnce is one short round trip, without starting a daemon, as the sidecar's block
+// can't draw while it waits.
+func (t *talk) callOnce(method string, params any) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), sidecarTalkLimit)
+	defer cancel()
+	c, err := talkDialAs(ctx, t.sidecar, false)
+	if err != nil {
+		return nil, readable(err)
+	}
+	defer c.Close()
+	var raw json.RawMessage
+	if err := c.Call(ctx, method, params, &raw); err != nil {
+		return nil, readable(err)
+	}
+	return raw, nil
 }
 
 func readable(err error) error {
@@ -509,7 +546,8 @@ func runSay(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func runAnswer(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	t := newTalk("answer", `REQUEST "text"`, stdin, stdout, stderr)
+	t := newTalk("answer", `REQUEST "text" [--sidecar BLOCK]`, stdin, stdout, stderr)
+	t.sidecarFlag(wire.MethodHeldAnswer)
 	return t.reply(args, wire.MethodTalkAnswer, "Request %d is answered.\n")
 }
 
@@ -531,7 +569,17 @@ func (t *talk) reply(args []string, method, result string) int {
 	if p.Request, err = parseNumber(rest[0]); err != nil {
 		return t.wrong("%v: name the request by its number", err)
 	}
-	if p.Text, err = t.text(rest, 1); err != nil {
+	switch {
+	case t.sidecar == "":
+		p.Text, err = t.text(rest, 1)
+	case len(rest) < 2:
+		err = errors.New("the text is missing")
+	case len(rest) > 2:
+		err = errors.New("too many arguments: put the text in quotes")
+	default:
+		p.Text = rest[1]
+	}
+	if err != nil {
 		return t.wrong("%v", err)
 	}
 	return t.run(method, p, "read", func(json.RawMessage) error {
@@ -541,7 +589,8 @@ func (t *talk) reply(args []string, method, result string) int {
 }
 
 func runCancel(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	t := newTalk("cancel", "REQUEST", stdin, stdout, stderr)
+	t := newTalk("cancel", "REQUEST [--sidecar BLOCK]", stdin, stdout, stderr)
+	t.sidecarFlag(wire.MethodHeldCancel)
 	rest, code, done := t.parse(args)
 	if done {
 		return code

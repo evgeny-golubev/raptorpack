@@ -169,10 +169,10 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** none
 
-- [ ] Register `--sidecar BLOCK` in `runAnswer` and `runCancel` only, not in `newTalk`. With it, the hello's block is BLOCK, not `$REX_BLOCK`.
-- [ ] With `--sidecar` (Approach 3): `answer` calls `wire.MethodHeldAnswer`, `cancel` calls `wire.MethodHeldCancel`; the call dials once with `start=false` and no retry, capped at `sidecarTalkLimit` (3 s); the text is taken as it is, `-` too, and a missing text is a usage error (exit 2) without reading stdin.
-- [ ] The usage lines of `answer` and `cancel` show `[--sidecar BLOCK]`.
-- [ ] Tests (a fake daemon socket under `testenv.Isolate`):
+- [x] Register `--sidecar BLOCK` in `runAnswer` and `runCancel` only, not in `newTalk`. With it, the hello's block is BLOCK, not `$REX_BLOCK`.
+- [x] With `--sidecar` (Approach 3): `answer` calls `wire.MethodHeldAnswer`, `cancel` calls `wire.MethodHeldCancel`; the call dials once with `start=false` and no retry, capped at `sidecarTalkLimit` (3 s); the text is taken as it is, `-` too, and a missing text is a usage error (exit 2) without reading stdin.
+- [x] The usage lines of `answer` and `cancel` show `[--sidecar BLOCK]`.
+- [x] Tests (a fake daemon socket under `testenv.Isolate`):
   - `answer --sidecar block:9 -- 7 "-yes"` sends hello block `block:9` and `held_answer` with request 7 and the text `-yes`;
   - `answer --sidecar block:9 -- 7 -` sends the text `-`;
   - `cancel --sidecar block:9 -- 7` sends `held_cancel`;
@@ -181,7 +181,7 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
   - with no daemon, `cancel --sidecar block:9 -- 7` fails in under 200 ms and starts no daemon (no socket appears);
   - a refusal from the daemon ("only a sidecar …") is printed and exits 1;
   - `answer --sidecar block:9 -- 7` with text on stdin exits 2.
-- [ ] run tests - must pass (`go test -race ./internal/cli/...`)
+- [x] run tests - must pass (`go test -race ./internal/cli/...`)
 
 ### Task 4: CHAT fixture and the question rule
 
