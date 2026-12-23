@@ -38,7 +38,7 @@ const (
 	firstLook   = time.Second     // to find a new agent's session before it's shown without
 
 	talkThreads = 20 // the latest, for CHAT
-	hubOutputs  = 5  // the latest that ended, of each agent: AGENTS shows no more
+	hubOutputs  = 5  // the latest that ended or are oneshots running, of each agent: AGENTS shows no more
 )
 
 var snapshotLimit = wire.MaxLine - 1024 // with room for the rest of its line; smaller in a test
@@ -207,6 +207,9 @@ func (f *follower) step(ctx context.Context) time.Time {
 			f.findSession(ctx, m)
 		}
 		f.findPlaces(ctx) // nobody tells when the user moves a float
+		if slices.ContainsFunc(f.said.runs, runningOneshot) {
+			f.news = nil // its output grows, and nobody tells
+		}
 	}
 	next := earlier(f.pollAt, f.readTalk(ctx, now))
 	if m := f.shown; m != nil && m.view != nil {
@@ -424,7 +427,7 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 	found, err := all.Beside(ctx, tab)
 	instance := t.model.status().Rex.InstanceID
 	var runs []tabRun
-	ended := map[string]int{} // by the pane that opened them
+	ended := map[string]int{} // by the pane that opened them, with the running oneshots
 	for _, run := range slices.Backward(found) {
 		if run.Instance != instance {
 			run.Block = "" // after a restart of Rex it can be another program's
@@ -433,7 +436,7 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 			continue
 		}
 		saved, answer := "", false
-		if run.Status != hub.Running && run.Mode != hub.Partner {
+		if run.Mode != hub.Partner && (run.Status != hub.Running || run.Mode == hub.Oneshot) {
 			if ended[run.OpenerBlock]++; ended[run.OpenerBlock] <= hubOutputs {
 				file, err := os.Stat(t.answerFile(run.ID))
 				saved, answer = all.Saved(run), err == nil && file.Mode().IsRegular() && file.Size() > 0
@@ -761,20 +764,33 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 // shownRuns are for AGENTS those of the selected agent, where partners don't count, and
 // for MEMBERS those in its panes.
 func (f *follower) shownRuns() []sessiontab.Run {
+	shown := ""
+	if f.shown != nil {
+		shown = f.shown.pane.BlockID
+	}
 	var runs []sessiontab.Run
 	for _, r := range f.said.runs {
-		in := f.members[r.Block]
-		r.External = f.shown != nil && r.opener == f.shown.pane.BlockID && r.Kind != hub.Partner
-		if in == nil && !r.External {
-			continue
-		}
 		place, open := f.places[r.Block]
-		r.Open, r.Docked, r.Minimized = open, place.docked, place.minimized
-		r.Blocked = in != nil && (in.snapshot().State == rex.PaneBlocked || in.session != nil && in.session.State == agent.Blocked)
-		runs = append(runs, r.Run)
+		if run, ok := shownRun(r, shown, f.members[r.Block], place, open); ok {
+			runs = append(runs, run)
+		}
 	}
 	return runs
 }
+
+// shownRun is a run as the agent in the pane shown sees it, with in the member in the
+// run's pane, if any. It is false when the run shows neither in AGENTS nor in MEMBERS.
+func shownRun(r tabRun, shown string, in *member, place runPlace, open bool) (sessiontab.Run, bool) {
+	r.External = shown != "" && r.opener == shown && r.Kind != hub.Partner
+	if in == nil && !r.External {
+		return sessiontab.Run{}, false
+	}
+	r.Open, r.Docked, r.Minimized = open, place.docked, place.minimized
+	r.Blocked = in != nil && (in.snapshot().State == rex.PaneBlocked || in.session != nil && in.session.State == agent.Blocked)
+	return r.Run, true
+}
+
+func runningOneshot(r tabRun) bool { return r.Kind == hub.Oneshot && r.Running() }
 
 func (m *member) snapshot() sessiontab.Member {
 	shown := sessiontab.Member{Block: m.pane.BlockID, Agent: agent.Kind(m.pane.Agent), State: m.pane.State}

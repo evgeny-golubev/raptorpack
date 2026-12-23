@@ -33,8 +33,10 @@ type Run struct {
 
 func (r Run) Running() bool { return r.State == hub.Running }
 
-// NewRun takes a run and what it saved: its answer, or else its errors.
+// NewRun takes a run and what it saved: its answer, or else its errors. A running
+// run's answer isn't one yet, so its last line shows how far it got.
 func NewRun(r hub.Run, saved string, answer bool) Run {
+	answer = answer && r.Status != hub.Running
 	if !answer {
 		saved = cmp.Or(r.Error, saved[strings.LastIndexByte(saved, '\n')+1:])
 	}

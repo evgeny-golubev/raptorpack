@@ -39,4 +39,8 @@ func TestNewRun(t *testing.T) {
 	equal(t, "a pane that didn't open", NewRun(run, "", false).Output, "Rex refused the pane")
 	got = NewRun(run, "# Answer\nAll good.", true)
 	equal(t, "the start of an answer", got.Output, "# Answer All good.")
+	run.Status, run.Error, run.Ended = hub.Running, "", 0
+	got = NewRun(run, "a\nb", true)
+	equal(t, "a running run's last line", got.Output, "b")
+	equal(t, "no answer yet", got.Answer, false)
 }

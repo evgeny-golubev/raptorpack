@@ -1047,7 +1047,130 @@ func TestFollowManyHubRuns(t *testing.T) {
 		if len(runs) != 20 || runs[19].ID != "agy-29" || answers != hubOutputs || !runs[19].Answer {
 			t.Errorf("%d runs with %d answers: %+v", len(runs), answers, runs)
 		}
+
+		// Running oneshots count with them.
+		for i := range 6 {
+			id := fmt.Sprintf("claude-%d", i)
+			f.opens(tabID, "a", hub.Run{ID: id, Agent: agent.Claude, Mode: hub.Oneshot})
+			f.write(id+".md", "So far.")
+		}
+		f.talk.tell()
+		followWait(time.Second)
+		answers, outputs := 0, []string{}
+		for _, r := range f.last().Runs {
+			if r.Answer {
+				answers++
+			}
+			if r.Running() && r.Output != "" {
+				outputs = append(outputs, r.ID)
+			}
+		}
+		if got := strings.Join(outputs, " "); answers != 0 || got != "claude-1 claude-2 claude-3 claude-4 claude-5" {
+			t.Errorf("%d answers, outputs of %s", answers, got)
+		}
 	})
+}
+
+// A running oneshot's output grows without anybody telling, so it's read again.
+func TestFollowRunningOneshot(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.model.shown.Rex = wire.RexStatus{Connected: true, InstanceID: "i"}
+		tabID := f.followTalk()
+		f.opens(tabID, "a", hub.Run{ID: "claude-r", Agent: agent.Claude, Mode: hub.Oneshot})
+		f.opens(tabID, "a", hub.Run{ID: "codex-i", Agent: agent.Codex, Mode: hub.Interactive, Block: "x"})
+		f.opens(tabID, "a", hub.Run{ID: "claude-p", Agent: agent.Claude, Mode: hub.Partner, Block: "y"})
+		f.write("claude-r.md", "line 1")
+		f.write("codex-i.md", "screen")
+		f.write("claude-p.md", "screen")
+		f.tab(true, "a", followAgent("a", 1))
+		f.follow("side")
+		followWait(time.Second)
+		output := func() string {
+			var all []string
+			for _, r := range f.last().Runs {
+				all = append(all, fmt.Sprintf("%s %q %v", r.ID, r.Output, r.Answer))
+			}
+			return strings.Join(all, " | ")
+		}
+		if got, want := output(), `claude-r "line 1" false | codex-i "" false`; got != want {
+			t.Errorf("at the start: %s, want %s", got, want)
+		}
+		f.write("claude-r.md", "line 2")
+		followWait(2*pollEvery + sendEvery)
+		if got, want := output(), `claude-r "line 2" false | codex-i "" false`; got != want {
+			t.Errorf("grown: %s, want %s", got, want)
+		}
+		f.ends("claude-r", hub.Done)
+		followWait(talkWait + sendEvery)
+		if got, want := output(), `claude-r "line 1 line 2" true | codex-i "" false`; got != want {
+			t.Errorf("done: %s, want %s", got, want)
+		}
+	})
+}
+
+func TestFollowNoRunningOneshot(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.model.shown.Rex = wire.RexStatus{Connected: true, InstanceID: "i"}
+		tabID := f.followTalk()
+		f.opens(tabID, "a", hub.Run{ID: "codex-i", Agent: agent.Codex, Mode: hub.Interactive, Block: "x"})
+		f.opens(tabID, "a", hub.Run{ID: "agy-1", Agent: agent.Agy, Mode: hub.Oneshot})
+		f.ends("agy-1", hub.Done)
+		f.tab(true, "a", followAgent("a", 1))
+		follower := f.follow("side")
+		followWait(3 * pollEvery)
+		f.stop()
+		if follower.news == nil {
+			t.Error("the conversation is read again without a running oneshot")
+		}
+	})
+}
+
+func TestShownRun(t *testing.T) {
+	run := func(id string, mode hub.Mode, opener string) tabRun {
+		return tabRun{Run: sessiontab.Run{ID: id, Kind: mode, State: hub.Running, Block: "r"}, opener: opener}
+	}
+	in := &member{pane: wire.AgentPane{BlockID: "r", State: rex.PaneWorking}}
+	blocked := &member{pane: wire.AgentPane{BlockID: "r", State: rex.PaneBlocked}}
+	asks := &member{pane: wire.AgentPane{BlockID: "r", State: rex.PaneWorking}, session: &agent.Session{State: agent.Blocked}}
+	for _, c := range []struct {
+		what  string
+		r     tabRun
+		shown string
+		in    *member
+		place runPlace
+		open  bool
+		want  string
+	}{
+		{"a oneshot of the shown agent", run("o", hub.Oneshot, "a"), "a", nil, runPlace{}, false, "external"},
+		{"nothing shown", run("o", hub.Oneshot, "a"), "", nil, runPlace{}, false, "-"},
+		{"a partner without its pane", run("p", hub.Partner, "a"), "a", nil, runPlace{}, false, "-"},
+		{"a partner in a member's pane", run("p", hub.Partner, "a"), "a", in, runPlace{}, true, "open"},
+		{"another member's run", run("o", hub.Oneshot, "b"), "a", nil, runPlace{}, false, "-"},
+		{"another member's run in a pane", run("i", hub.Interactive, "b"), "a", in, runPlace{docked: true}, true, "docked open"},
+		{"docked", run("i", hub.Interactive, "a"), "a", in, runPlace{docked: true}, true, "docked external open"},
+		{"minimized", run("i", hub.Interactive, "a"), "a", in, runPlace{minimized: true}, true, "external minimized open"},
+		{"closed", run("i", hub.Interactive, "a"), "a", nil, runPlace{}, false, "external"},
+		{"blocked by Rex", run("i", hub.Interactive, "a"), "a", blocked, runPlace{}, true, "blocked external open"},
+		{"blocked by its files", run("i", hub.Interactive, "a"), "a", asks, runPlace{}, true, "blocked external open"},
+	} {
+		got, ok := shownRun(c.r, c.shown, c.in, c.place, c.open)
+		text := "-"
+		if ok {
+			var words []string
+			for word, set := range map[string]bool{
+				"external": got.External, "blocked": got.Blocked, "open": got.Open, "docked": got.Docked, "minimized": got.Minimized,
+			} {
+				if set {
+					words = append(words, word)
+				}
+			}
+			slices.Sort(words)
+			text = strings.Join(words, " ")
+		}
+		if text != c.want {
+			t.Errorf("%s: %q, want %q", c.what, text, c.want)
+		}
+	}
 }
 
 func TestFollowHeldInAnotherTabsThread(t *testing.T) {
