@@ -122,10 +122,10 @@ function tests.today_view()
 	for i = 1, #rows do
 		if clicks[i] then
 			ids[#ids + 1] = clicks[i]
-			equal(text(rows[i]):find("[○✓]") ~= nil, true, "click on a task row: " .. text(rows[i]))
+			equal(text(rows[i]):find("○", 1, true) ~= nil, true, "click on an open task row: " .. text(rows[i]))
 		end
 	end
-	equal(table.concat(ids, " "), "t7 t1 t4 t5 t2 t6 t3 t8", "clicks in row order")
+	equal(table.concat(ids, " "), "t1 t4 t5 t2 t6 t3 t8", "clicks on open rows in row order")
 	equal(clicks[clicks.selected], "t1", "the selected row")
 end
 
@@ -143,6 +143,13 @@ function tests.click_selects_a_task()
 	equal(state.selected, "t8", "selected")
 	equal(tab.click(state, view, 1), nil, "the name row")
 	equal(state.selected, "t8", "kept")
+	local rows = tab.rows(state, view, 40)
+	for i, r in ipairs(rows) do
+		if text(r):find("Call mum", 1, true) then
+			equal(tab.click(state, view, i), nil, "a done row")
+		end
+	end
+	equal(state.selected, "t8", "kept after a done row")
 end
 
 function tests.selection()
@@ -234,7 +241,7 @@ function tests.done_key()
 	equal(joined(tab.key({}, view, "x")), "tasks done --list L1 -- t1", "first open task")
 	local state = { selected = "t8" }
 	equal(joined(tab.key(state, view, "x")), "tasks done --list " .. view.coming[1].list .. " -- t8", "selected task")
-	equal(tab.key({ selected = "t7" }, view, "x"), nil, "a done task")
+	equal(joined(tab.key({ selected = "t7" }, view, "x")), "tasks done --list L1 -- t1", "a done task: the shown one")
 	equal(joined(tab.key({ selected = "gone" }, view, "x")), "tasks done --list L1 -- t1", "a vanished task")
 	equal(tab.key({}, load("empty"), "x"), nil, "no tasks")
 	equal(tab.key({}, load("sign_in"), "x"), nil, "problem screen")

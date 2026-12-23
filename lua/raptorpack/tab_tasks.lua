@@ -153,7 +153,9 @@ local function boxes(out, clicks, cols, view, chosen)
 			end
 			for _, it in ipairs(list) do
 				rows[#rows + 1] = item_row(it, n, not it.done and it.id == chosen)
-				at[#rows] = it.id
+				if not it.done then
+					at[#rows] = it.id
+				end
 			end
 			if #list == 0 then
 				styled(rows, empty, n, c.dim)
@@ -228,14 +230,6 @@ function M.new(id)
 			state.selected = open[at].id
 			return "redraw"
 		elseif name == "x" then
-			for _, key in ipairs({ "today_items", "coming" }) do
-				for _, it in ipairs(items(view[key])) do
-					-- A click may have picked a done row; x then finishes nothing.
-					if it.id == state.selected and it.done then
-						return nil
-					end
-				end
-			end
 			for _, it in ipairs(open) do
 				if it.id == chosen then
 					return tab.argv("done", "--list", tostring(it.list), "--", tostring(it.id))
@@ -246,7 +240,7 @@ function M.new(id)
 	end
 
 	--- The rows, how many of them stay on top (pinned), and the clicks: the
-	--- task id of each task row by its index.
+	--- task id of each open task row by its index.
 	local function draw(state, view, cols)
 		local out, clicks, pinned = {}, {}, 0
 		local function notice()
@@ -280,7 +274,7 @@ function M.new(id)
 	end
 
 	--- The rows of cols cells, how many of them stay on top (pinned), and the
-	--- clicks: the task id of each task row by its index, and `selected`, the
+	--- clicks: the task id of each open task row by its index, and `selected`, the
 	--- selected task's row.
 	function tab.rows(state, view, cols)
 		if cols <= 0 then
