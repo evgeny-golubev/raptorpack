@@ -177,7 +177,10 @@ func (o *opener) call(ctx context.Context, method string, params, out any) error
 func openCommand(binary, rpHome, home string, args []string) []string {
 	var command []string
 	if rpHome != "" {
-		command = []string{"/usr/bin/env", "RAPTORPACK_HOME=" + rpHome, "HOME=" + home}
+		command = []string{"/usr/bin/env", "RAPTORPACK_HOME=" + rpHome}
+		if home != "" {
+			command = append(command, "HOME="+home)
+		}
 	}
 	return append(append(command, binary), args...)
 }

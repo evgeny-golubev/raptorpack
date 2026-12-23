@@ -26,6 +26,9 @@ func TestOpenCommand(t *testing.T) {
 		{"moved", "/bin/raptorpack", "/tmp/trial", "/tmp/h", []string{
 			"/usr/bin/env", "RAPTORPACK_HOME=/tmp/trial", "HOME=/tmp/h", "/bin/raptorpack", "pane", "session",
 		}},
+		{"no HOME", "/bin/raptorpack", "/tmp/trial", "", []string{
+			"/usr/bin/env", "RAPTORPACK_HOME=/tmp/trial", "/bin/raptorpack", "pane", "session",
+		}},
 		{"spaces", "/Users/me/My Tools/raptorpack", "/tmp/my trial", "/tmp/my h", []string{
 			"/usr/bin/env", "RAPTORPACK_HOME=/tmp/my trial", "HOME=/tmp/my h", "/Users/me/My Tools/raptorpack", "pane", "session",
 		}},
