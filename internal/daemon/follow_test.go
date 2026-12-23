@@ -23,6 +23,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -86,7 +87,6 @@ type followTrial struct {
 
 	mu      sync.Mutex
 	sent    []followSent
-	hidden  []string // the data of each EventSessionHidden
 	psRuns  []time.Time
 	running map[int]agent.Process
 }
@@ -121,13 +121,7 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 func (f *followTrial) follow(block string) *follower {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan struct{})
-	follower := newFollower(f.model, f.talk, f.from, block, func(event string, data json.RawMessage) {
-		if event == wire.EventSessionHidden {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			f.hidden = append(f.hidden, string(data))
-			return
-		}
+	follower := newFollower(f.model, f.talk, f.from, block, func(data json.RawMessage) {
 		sent := followSent{at: time.Now()}
 		if err := json.Unmarshal(data, &sent.Snapshot); err != nil {
 			f.t.Error(err)
@@ -303,15 +297,6 @@ func TestFollowReplacedAgent(t *testing.T) {
 
 func TestFollowHiddenTab(t *testing.T) {
 	inBubble(t, func(t *testing.T, f *followTrial) {
-		const hidden, shown = `{"hidden":true}`, `{"hidden":false}`
-		told := func(want ...string) {
-			t.Helper()
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			if !slices.Equal(f.hidden, want) {
-				t.Errorf("told %s, want %s", f.hidden, want)
-			}
-		}
 		f.session(1, "one")
 		a := followAgent("a", 1)
 		f.tab(false, "a", a)
@@ -320,10 +305,8 @@ func TestFollowHiddenTab(t *testing.T) {
 		if f.adapter.asked != 0 || len(f.all()) != 0 {
 			t.Fatalf("hidden from the start: %d readings, %d snapshots", f.adapter.asked, len(f.all()))
 		}
-		told(hidden)
 		f.tab(true, "a", a)
 		synctest.Wait()
-		told(hidden, shown)
 		followWait(time.Second)
 		f.expect("shown", "a", "› one")
 
@@ -337,18 +320,9 @@ func TestFollowHiddenTab(t *testing.T) {
 		if f.adapter.asked != asked || len(f.all()) != sent {
 			t.Errorf("hidden: %d more readings, %d more snapshots", f.adapter.asked-asked, len(f.all())-sent)
 		}
-		told(hidden, shown, hidden)
 		f.tab(true, "a", a)
 		synctest.Wait()
 		f.expect("shown again, at once", "a", "› two")
-		told(hidden, shown, hidden, shown)
-
-		f.stop()
-		f.hidden = nil
-		f.tab(false, "a", a)
-		f.follow("side") // the pane connects again
-		synctest.Wait()
-		told(hidden)
 	})
 }
 
@@ -1046,36 +1020,29 @@ func TestFollowWithoutTheDatabase(t *testing.T) {
 	})
 }
 
-// The whole way from a command to the pane.
+// The whole way from a command to the sidecar's snapshot file.
 func TestFollowConversationInTheDaemon(t *testing.T) {
 	p := isolate(t)
 	fake := rextest.New(t)
-	_, shell := fake.AddTab(fake.AddSession("work"), "api")
+	tab, shell := fake.AddTab(fake.AddSession("work"), "api")
 	claude := fake.AddSplit(shell)
 	fake.SetProcess(claude, program(os.Getpid(), "claude", "/src"))
 	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
 	start(t, p, "1", false)
 
-	pane := hook(t, p.Socket(), shell)
-	uiMust(t, pane.Call(testContext(t), wire.MethodSessionFollow, nil, nil))
 	eventually(t, "the ask", func() bool {
 		return hook(t, p.Socket(), shell).Call(testContext(t), wire.MethodTalkAsk, wire.TalkAsk{Agents: "claude-1", Text: "why?"}, nil) == nil
 	})
-	late := time.After(10 * time.Second)
-	for {
-		select {
-		case e := <-pane.Events():
-			var got followSent
-			if e.Name == wire.EventSessionSnapshot {
-				uiMust(t, json.Unmarshal(e.Data, &got.Snapshot))
-			}
-			if strings.HasPrefix(got.chat(), "unknown why? | claude-1 ") {
-				return
-			}
-		case <-late:
-			t.Fatal("the pane doesn't get the conversation")
+	file := filepath.Join(p.Snap(), snap.FileName(tab)+".json")
+	eventually(t, "the conversation in the snapshot", func() bool {
+		var got followSent
+		data, err := os.ReadFile(file)
+		var e snap.Envelope
+		if err != nil || json.Unmarshal(data, &e) != nil || json.Unmarshal(e.Data, &got.Snapshot) != nil {
+			return false
 		}
-	}
+		return strings.HasPrefix(got.chat(), "unknown why? | claude-1 ")
+	})
 }
 
 func TestMemberNames(t *testing.T) {

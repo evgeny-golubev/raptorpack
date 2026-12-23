@@ -42,8 +42,9 @@ var errNoHubAgent = errors.New("no agent under the Hub's wrapper yet")
 type model struct {
 	daemon    string // its version
 	log       *slog.Logger
-	changed   func() // called after status has the change
-	showed    func() // called after each look at Rex, also when nothing changed. Can be nil
+	changed   func()        // called after status has the change
+	showed    func()        // called after each look at Rex, also when nothing changed. Can be nil
+	linked    func(up bool) // called on each connect and disconnect. Can be nil
 	second    time.Duration
 	limit     time.Duration // of one call to Rex
 	processes func(context.Context, int) (map[int]agent.Process, error)
@@ -267,6 +268,13 @@ func (m *model) disconnected(err error) {
 		m.log.Warn("not following Rex", "err", err)
 	}
 	m.connected, m.failure = false, err.Error()
+	m.link(false)
+}
+
+func (m *model) link(up bool) {
+	if m.linked != nil {
+		m.linked(up)
+	}
 }
 
 // rebuild reads everything. Until it's complete the old picture stays.
@@ -282,6 +290,7 @@ func (m *model) rebuild(ctx context.Context) {
 		m.log.Info("following Rex", "version", m.version)
 	}
 	m.connected, m.failure = true, ""
+	m.link(true)
 }
 
 func (m *model) readAll(ctx context.Context) (map[string]*session, error) {

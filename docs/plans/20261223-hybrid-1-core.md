@@ -290,16 +290,16 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 9, Task 10
 
-- [ ] Add `snapfeed` with `start(block, window)` and `stop(block)`. It runs a `follower` per sidecar block. Its `send` writes `EventSessionSnapshot` data through `writer.Write(snap.FileName(window), "sidecar", data)`, and `stop` calls `writer.Remove`.
-- [ ] Remove `handleSession`, the `EventSessionHidden` send in `follow.go`, `client.follower` in `server.go`, and `uiState.folded`/`setFolded` and `Folded` in `uistate.go`, with their tests in `follow_test.go` and `uistate_test.go`.
-- [ ] Have the model call `writer.SetLink(connected)` on connect and disconnect (`follow`, `fail`, `disconnected` in `model.go`). At start, write `paths.SnapBin()` with `os.Executable()`.
-- [ ] In `daemon.go`, create the writer (`snap.New(p.Snap(), time.Now)`), start `writer.Run`, and set `sidecars.feed` to the snapfeed.
-- [ ] Add `TestSnapFixtures` (with an `-update` flag). It builds envelopes from fixed `sessiontab.Snapshot` values (stub agent `claude-1` working on branch `main` in repo `/tmp/demo`, two agents, none, long title and branch), with fixed seq and heartbeat, into repo-root `testdata/snap/*.json`. Without `-update` it compares byte for byte. It also writes `names.json` (window id to file name pairs).
-- [ ] Tests:
+- [x] Add `snapfeed` with `start(block, window)` and `stop(block)`. It runs a `follower` per sidecar block. Its `send` writes `EventSessionSnapshot` data through `writer.Write(snap.FileName(window), "sidecar", data)`, and `stop` calls `writer.Remove`.
+- [x] Remove `handleSession`, the `EventSessionHidden` send in `follow.go`, `client.follower` in `server.go`, and `uiState.folded`/`setFolded` and `Folded` in `uistate.go`, with their tests in `follow_test.go` and `uistate_test.go`.
+- [x] Have the model call `writer.SetLink(connected)` on connect and disconnect (`follow`, `fail`, `disconnected` in `model.go`). At start, write `paths.SnapBin()` with `os.Executable()`.
+- [x] In `daemon.go`, create the writer (`snap.New(p.Snap(), time.Now)`), start `writer.Run`, and set `sidecars.feed` to the snapfeed.
+- [x] Add `TestSnapFixtures` (with an `-update` flag). It builds envelopes from fixed `sessiontab.Snapshot` values (stub agent `claude-1` working on branch `main` in repo `/tmp/demo`, two agents, none, long title and branch), with fixed seq and heartbeat, into repo-root `testdata/snap/*.json`. Without `-update` it compares byte for byte. It also writes `names.json` (window id to file name pairs).
+- [x] Tests:
   - Using `rextest` plus `testenv.Isolate`, a feed started for a fake sidecar block writes `<state>/snap/<window>.json` with the agent's block in `data.members` and `data.selected` within 1 s.
   - A Rex disconnect writes `rex_link:false`.
   - Stopping removes the files.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 12: Prune the wire protocol
 

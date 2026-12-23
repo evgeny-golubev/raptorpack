@@ -20,16 +20,14 @@ import (
 type uiState struct {
 	path string
 
-	mu      sync.Mutex
-	data    uiData
-	earlier map[string]uiPane // Panes of the Rex server before, once data belongs to this one
+	mu   sync.Mutex
+	data uiData
 }
 
 type uiData struct {
 	Instance string            `json:"instance_id"`
 	Panes    map[string]uiPane `json:"panes"`           // ours, by block ID
 	Closed   []string          `json:"closed_sidecars"` // tabs where the user closed it
-	Folded   []string          `json:"folded"`          // boxes
 }
 
 type uiPane struct {
@@ -62,16 +60,6 @@ func (u *uiState) panes(instance string) map[string]uiPane {
 	defer u.mu.Unlock()
 	if u.data.Instance != instance {
 		return nil
-	}
-	return maps.Clone(u.data.Panes)
-}
-
-// earlierPanes are the ones we opened in the Rex server before this one.
-func (u *uiState) earlierPanes(instance string) map[string]uiPane {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.data.Instance == instance {
-		return maps.Clone(u.earlier)
 	}
 	return maps.Clone(u.data.Panes)
 }
@@ -119,21 +107,8 @@ func (u *uiState) setSidecarClosed(instance, tab string, closed bool) error {
 	return u.set(&u.data.Closed, tab, closed)
 }
 
-func (u *uiState) folded() []string {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return slices.Clone(u.data.Folded)
-}
-
-func (u *uiState) setFolded(box string, folded bool) error {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.set(&u.data.Folded, box, folded)
-}
-
 func (u *uiState) follow(instance string) {
 	if u.data.Instance != instance {
-		u.earlier = u.data.Panes
 		u.data.Instance, u.data.Panes, u.data.Closed = instance, nil, nil
 	}
 }

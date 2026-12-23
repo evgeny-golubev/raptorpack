@@ -39,9 +39,6 @@ func TestUIStateAfterARestart(t *testing.T) {
 		u.setSidecarClosed("rex:1", "tab:2", true),
 		u.setSidecarClosed("rex:1", "tab:3", true),
 		u.setSidecarClosed("rex:1", "tab:3", false),
-		u.setFolded("Context", true),
-		u.setFolded("Plan", true),
-		u.setFolded("Context", false),
 	)
 
 	u = uiLoad(t, path)
@@ -50,9 +47,6 @@ func TestUIStateAfterARestart(t *testing.T) {
 	}
 	if !u.sidecarClosed("rex:1", "tab:2") || u.sidecarClosed("rex:1", "tab:3") {
 		t.Errorf("closed %v", u.data.Closed)
-	}
-	if got := u.folded(); !slices.Equal(got, []string{"Plan"}) {
-		t.Errorf("folded %v", got)
 	}
 	info, err := os.Stat(path)
 	uiMust(t, err)
@@ -70,7 +64,6 @@ func TestUIStateOfAnEarlierRexServer(t *testing.T) {
 	uiMust(t,
 		u.addPane("rex:1", "block:1", uiPane{Tab: "tab:1"}),
 		u.setSidecarClosed("rex:1", "tab:1", true),
-		u.setFolded("Plan", true),
 	)
 
 	u = uiLoad(t, path)
@@ -82,12 +75,7 @@ func TestUIStateOfAnEarlierRexServer(t *testing.T) {
 		t.Errorf("another server's pane went: %v", got)
 	}
 
-	for range 2 { // also once the new server has panes
-		if got := u.earlierPanes("rex:2"); len(got) != 1 || got["block:1"].Tab != "tab:1" {
-			t.Errorf("the earlier server's panes are %v", got)
-		}
-		uiMust(t, u.addPane("rex:2", "block:2", uiPane{Tab: "tab:1"}))
-	}
+	uiMust(t, u.addPane("rex:2", "block:2", uiPane{Tab: "tab:1"}))
 	u = uiLoad(t, path)
 	if got := u.panes("rex:2"); len(got) != 1 || got["block:2"].Tab != "tab:1" {
 		t.Errorf("panes %v", got)
@@ -95,17 +83,14 @@ func TestUIStateOfAnEarlierRexServer(t *testing.T) {
 	if len(u.panes("rex:1")) != 0 || u.sidecarClosed("rex:1", "tab:1") || u.sidecarClosed("rex:2", "tab:1") {
 		t.Errorf("still has the earlier server's: %+v", u.data)
 	}
-	if got := u.folded(); !slices.Equal(got, []string{"Plan"}) {
-		t.Errorf("folded %v", got)
-	}
 }
 
 func TestBrokenUIState(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ui.json")
-	for _, text := range []string{"", "{", `{"instance_id": "rex:1", "folded": ["Plan"], "panes": 3}`} {
+	for _, text := range []string{"", "{", `{"instance_id": "rex:1", "closed_sidecars": ["tab:1"], "panes": 3}`} {
 		uiMust(t, os.WriteFile(path, []byte(text), 0o600))
 		u, err := loadUI(path)
-		if err == nil || u.data.Instance != "" || len(u.folded()) != 0 {
+		if err == nil || u.data.Instance != "" || len(u.data.Closed) != 0 {
 			t.Errorf("%q: %v, %+v", text, err, u.data)
 		}
 		uiMust(t, u.addPane("rex:1", "block:1", uiPane{}))
@@ -118,12 +103,12 @@ func TestBrokenUIState(t *testing.T) {
 func TestUIStateThatCantBeSaved(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "gone")
 	u := uiLoad(t, filepath.Join(folder, "ui.json"))
-	if err := u.setFolded("Plan", true); err == nil {
+	if err := u.setSidecarClosed("rex:1", "tab:1", true); err == nil {
 		t.Error("no error")
 	}
-	uiMust(t, os.Mkdir(folder, 0o700), u.setFolded("Context", true))
-	if got := uiLoad(t, u.path).folded(); !slices.Equal(got, []string{"Plan", "Context"}) {
-		t.Errorf("folded %v", got)
+	uiMust(t, os.Mkdir(folder, 0o700), u.setSidecarClosed("rex:1", "tab:2", true))
+	if got := uiLoad(t, u.path).closedSidecars("rex:1"); !slices.Equal(got, []string{"tab:1", "tab:2"}) {
+		t.Errorf("closed %v", got)
 	}
 }
 

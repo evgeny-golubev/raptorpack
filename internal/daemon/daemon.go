@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -69,11 +71,19 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	if err != nil {
 		return err
 	}
+	writer, err := snap.New(p.Snap(), time.Now)
+	if err != nil {
+		return err
+	}
+	// The Lua blocks run this binary, since Rex gives them a short PATH.
+	if err := files.Replace(p.SnapBin(), []byte(binary)); err != nil {
+		return err
+	}
 	current := &settings{path: p.Settings(), log: log, level: level}
 	current.load()
 	ui, err := loadUI(p.UI())
 	if err != nil {
-		log.Warn("folds, open panes and answers forgotten", "err", err)
+		log.Warn("open panes and answers forgotten", "err", err)
 	}
 
 	s := newServer(version, log)
@@ -91,6 +101,11 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	})
 	conversation = newTalk(ctx, p.Database(), m, ui, binary)
 	m.showed = func() { conversation.look(m.seen()) }
+	m.linked = func(up bool) {
+		if err := writer.SetLink(up); err != nil {
+			log.Warn("snapshots not rewritten", "err", err)
+		}
+	}
 	defer conversation.close()
 	conversation.handle(s)
 	from := newSources(p)
@@ -101,8 +116,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	texts := newInbox()
 	texts.files = from.adapters
 	texts.handle(s, m.status, conversation.delivered)
-	handleSession(s, m, conversation, from, ui)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
+	sidecars.feed = newSnapfeed(ctx, m, conversation, from, writer)
 	sidecars.handle(ctx, s)
 
 	listener, err := listen(p.Socket())
@@ -110,6 +125,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		var following sync.WaitGroup
 		following.Go(func() { m.run(ctx, p.Home) })
 		following.Go(func() { sidecars.run(ctx) })
+		following.Go(func() { writer.Run(ctx) })
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		following.Go(func() { hubs.run(ctx) })

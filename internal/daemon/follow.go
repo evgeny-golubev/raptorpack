@@ -41,14 +41,14 @@ const (
 
 var snapshotLimit = wire.MaxLine - 1024 // with room for the rest of its line; smaller in a test
 
-// follower keeps one Session pane up to date. It reads nothing while the pane's
-// tab isn't shown.
+// follower keeps the snapshot of one sidecar up to date. It reads nothing while
+// the sidecar's tab isn't shown.
 type follower struct {
 	model *model
 	talk  *talk
 	from  *sources
-	block string // the pane's
-	send  func(event string, data json.RawMessage)
+	block string // the sidecar's
+	send  func(snapshot json.RawMessage)
 	woken chan struct{}
 
 	mu     sync.Mutex
@@ -56,7 +56,6 @@ type follower struct {
 
 	// Only the goroutine of run touches these.
 	tab     tab
-	hidden  bool               // as the pane knows it
 	members map[string]*member // by block ID
 	shown   *member            // stays after its agent has left, until there is another one
 	shownAt time.Time          // when it was selected
@@ -138,50 +137,12 @@ type job struct {
 	what   string
 }
 
-// newFollower is for the pane with this block ID. send gets the pane's events and
-// must not wait.
-func newFollower(m *model, t *talk, from *sources, block string, send func(event string, data json.RawMessage)) *follower {
+// newFollower is for the sidecar with this block ID. send gets each new snapshot.
+func newFollower(m *model, t *talk, from *sources, block string, send func(snapshot json.RawMessage)) *follower {
 	return &follower{
 		model: m, talk: t, from: from, block: block, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
-}
-
-// handleSession adds the Session pane's methods.
-func handleSession(s *server, m *model, t *talk, from *sources, ui *uiState) {
-	s.handleInOrder(wire.MethodSessionFollow, func(ctx context.Context, c *client, _ json.RawMessage) (any, *wire.Error) {
-		if c.hello.Block == "" {
-			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "only a Rex pane can follow a session"}
-		}
-		if c.follower == nil {
-			f := newFollower(m, t, from, c.hello.Block, c.sendEvent)
-			c.follower = f
-			c.calls.Go(func() { f.run(ctx) })
-		}
-		return wire.SessionFollowed{Folds: wire.Folds{Folded: ui.folded()}}, nil
-	})
-	s.handleInOrder(wire.MethodSessionPin, func(_ context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
-		var p wire.SessionPin
-		if json.Unmarshal(params, &p) != nil || c.follower == nil {
-			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a pin needs a pane, after " + wire.MethodSessionFollow}
-		}
-		c.follower.pin(p.Block)
-		return nil, nil
-	})
-	var folding sync.Mutex // so that the last event has the last change
-	s.handle(wire.MethodSessionFold, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
-		var p wire.SessionFold
-		if json.Unmarshal(params, &p) != nil || p.Box == "" {
-			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a fold needs its box"}
-		}
-		folding.Lock()
-		defer folding.Unlock()
-		if err := ui.setFolded(p.Box, p.Folded); err != nil {
-			s.log.Warn("ui.json not saved", "err", err)
-		}
-		s.publish(wire.EventFolds, wire.Folds{Folded: ui.folded()})
-		return nil, nil
-	})
 }
 
 // pin shows this member whichever pane has focus, until it leaves the tab. An
@@ -218,12 +179,7 @@ func (f *follower) run(ctx context.Context) {
 func (f *follower) step(ctx context.Context) time.Time {
 	now := time.Now()
 	f.look(ctx, now)
-	if hidden := !f.tab.active; hidden != f.hidden {
-		f.hidden = hidden
-		data, _ := json.Marshal(wire.SessionHidden{Hidden: hidden}) // a bool can't fail
-		f.send(wire.EventSessionHidden, data)
-	}
-	if f.hidden {
+	if !f.tab.active {
 		return time.Time{}
 	}
 	if !now.Before(f.pollAt) {
@@ -706,7 +662,7 @@ func (f *follower) publish() {
 		f.model.log.Warn("snapshot too large", "pane", f.block, "bytes", size)
 	}
 	f.sent = data
-	f.send(wire.EventSessionSnapshot, data)
+	f.send(data)
 }
 
 // unnamedTab is Rex's own label for one.
