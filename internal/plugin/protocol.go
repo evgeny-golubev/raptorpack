@@ -11,12 +11,19 @@ import (
 	"io"
 	"runtime/debug"
 	"slices"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
 // MaxLine is the size limit of a line in bytes, with its newline.
 const MaxLine = 1 << 20
+
+// Grace is how long a plugin has to end by itself after shutdown, before TERM.
+const Grace = 2 * time.Second
+
+// MayBeDone ends the error of a call that didn't get its answer.
+const MayBeDone = "The action may have been done all the same"
 
 var (
 	ErrTooLong = errors.New("message over the size limit")

@@ -204,10 +204,10 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 2, Task 5
 
-- [ ] Delete the packages. Keep the rest of `internal/plugin` and `internal/plugins/{changes,tasks}`.
-- [ ] Change the vet line to `go vet -tags pictures ./internal/plugins/...` (drop only `./internal/pane`).
-- [ ] Test: `grep -rn 'internal/pane\|internal/view"\|plugins/pond\|plugin\.Host\|NewHost' --include='*.go' .` prints nothing, and `go vet -tags pictures ./internal/plugins/...` is clean.
-- [ ] run tests - must pass (`go build ./... && go test -race ./internal/plugin/... ./internal/plugins/... ./internal/setup/...`)
+- [x] Delete the packages. Keep the rest of `internal/plugin` and `internal/plugins/{changes,tasks}`.
+- [x] Change the vet line to `go vet -tags pictures ./internal/plugins/...` (drop only `./internal/pane`).
+- [x] Test: `grep -rn 'internal/pane\|internal/view"\|plugins/pond\|plugin\.Host\|NewHost' --include='*.go' .` prints nothing, and `go vet -tags pictures ./internal/plugins/...` is clean.
+- [x] run tests - must pass (`go build ./... && go test -race ./internal/plugin/... ./internal/plugins/... ./internal/setup/...`)
 
 ### Task 7: Strip the drawing code from session
 

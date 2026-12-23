@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
@@ -331,5 +332,16 @@ func TestCheckCall(t *testing.T) {
 	}
 	if err := (Manifest{Name: "changes"}).CheckCall("add", nil); fmt.Sprint(err) != `the plugin "changes" has no actions` {
 		t.Errorf("without actions: %v", err)
+	}
+}
+
+func wait[T any](t *testing.T, what string, from <-chan T) T {
+	t.Helper()
+	select {
+	case got := <-from:
+		return got
+	case <-time.After(20 * time.Second):
+		t.Fatalf("not in time: %s", what)
+		panic("unreachable")
 	}
 }
