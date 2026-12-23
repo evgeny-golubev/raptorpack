@@ -161,7 +161,7 @@ local function boxes(out, data, kind, cols, folded, focus)
 			turn_log.log(data, cols, { accent = accent, agent = { fg = th.agent } }, folded, focus),
 		}
 	end
-	table.insert(list, 1, box_main.box(data, cols, folded, focus))
+	table.insert(list, 1, box_main.box(data, cols, now, folded, focus))
 	for _, rows in ipairs(list) do
 		for _, row in ipairs(rows) do
 			out[#out + 1] = row

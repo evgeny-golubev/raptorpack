@@ -161,10 +161,10 @@ local function selected(data)
 	return type(members[1]) == "table" and members[1] or {}
 end
 
---- The agent box of the snapshot's `data`, as rows, for `cols` cells.
---- `folded` maps box ids to true, `focus` is the focused box's id; this
+--- The agent box of the snapshot's `data`, as rows, for `cols` cells, at
+--- `now` (seconds since 1970). `folded` maps box ids to true, `focus` is the focused box's id; this
 --- box's id is `main`.
-function M.box(data, cols, folded, focus)
+function M.box(data, cols, now, folded, focus)
 	local out = {}
 	local m = selected(data)
 	local colours = theme.of(m.agent)
@@ -181,8 +181,6 @@ function M.box(data, cols, folded, focus)
 	local status = shown == "needs you" and { { "● needs you", c.red } }
 		or shown == "working" and { { "● working", accent } }
 		or { { "○ " .. shown, dim } }
-	-- view.clock(), read here as view.lua requires this module.
-	local now = tonumber(os.getenv("RAPTORPACK_TEST_CLOCK")) or os.time()
 	f.section(out, cols, accent, model .. " · main", status, function(n)
 		local rows = {}
 		local reading = tonumber(data.reading)

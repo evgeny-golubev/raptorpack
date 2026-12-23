@@ -10,14 +10,7 @@ local snap_dir = dir .. "../../testdata/snap/"
 local update = os.getenv("UPDATE") == "1"
 
 -- The golden clock, 2026-12-23T09:30:00Z.
-local clock = "1798018200"
-local getenv = os.getenv
-os.getenv = function(name)
-	if name == "RAPTORPACK_TEST_CLOCK" then
-		return clock
-	end
-	return getenv(name)
-end
+local now = 1798018200
 
 local function equal(actual, expected, what)
 	if actual ~= expected then
@@ -77,7 +70,7 @@ function tests.goldens()
 	for _, name in ipairs({ "claude_session", "codex_limits", "long_names" }) do
 		local data = load(name)
 		for _, cols in ipairs({ 40, 24 }) do
-			local rows = box.box(data, cols, {})
+			local rows = box.box(data, cols, now, {})
 			fits(rows, cols, name .. " at " .. cols)
 			local path = snap_dir .. "boxes/main_" .. name .. ".w" .. cols .. ".txt"
 			local got = screen(rows)
@@ -96,7 +89,7 @@ function tests.goldens()
 end
 
 function tests.codex_box()
-	local rows = box.box(load("codex_limits"), 40, {})
+	local rows = box.box(load("codex_limits"), 40, now, {})
 	equal(text(rows[2]):find("gpt-test · main", 1, true) ~= nil, true, "title: " .. text(rows[2]))
 	equal(rows[2].box, "main", "title row's box")
 	has(rows, "50k/200k", true)
@@ -108,58 +101,63 @@ end
 
 function tests.state_on_the_right()
 	local data = load("claude_session")
-	has(box.box(data, 40, {}), "● working", true)
+	has(box.box(data, 40, now, {}), "● working", true)
 	data.members[1].asked = 1
-	has(box.box(data, 40, {}), "● needs you", true)
+	has(box.box(data, 40, now, {}), "● needs you", true)
 	data.members[1].asked, data.members[1].state = nil, "idle"
-	has(box.box(data, 40, {}), "○ idle", true)
+	has(box.box(data, 40, now, {}), "○ idle", true)
 end
 
 function tests.folded()
-	local rows = box.box(load("codex_limits"), 40, { main = true })
+	local rows = box.box(load("codex_limits"), 40, now, { main = true })
 	equal(#rows, 2, "blank row and title")
 	equal(text(rows[2]):find("╶ ▸ gpt-test · main", 1, true) ~= nil, true, "folded title: " .. text(rows[2]))
 	equal(rows[2].box, "main", "folded title's box")
-	rows = box.box(load("codex_limits"), 24, { main = true })
+	rows = box.box(load("codex_limits"), 24, now, { main = true })
 	equal(#rows, 2, "narrow folded")
 	equal(text(rows[2]):find("▸ gpt-test", 1, true), 1, "narrow folded title")
 end
 
 function tests.focused_title_reversed()
-	local rows = box.box(load("codex_limits"), 40, {}, "main")
+	local rows = box.box(load("codex_limits"), 40, now, {}, "main")
 	equal(rows[2][2][2].reverse, true, "reversed title")
-	rows = box.box(load("codex_limits"), 40, {}, "gate")
+	rows = box.box(load("codex_limits"), 40, now, {}, "gate")
 	equal(rows[2][2][2].reverse, nil, "another box's focus")
 end
 
 function tests.no_limits_row()
 	local data = load("codex_limits")
 	data.limits = nil
-	local rows = box.box(data, 40, {})
+	local rows = box.box(data, 40, now, {})
 	has(rows, "5h", false)
 	has(rows, "↻", false)
-	has(box.box(load("claude_session"), 40, {}), "↻", false)
+	has(box.box(load("claude_session"), 40, now, {}), "↻", false)
 end
 
 function tests.reading()
-	local rows = box.box(load("error_reading"), 40, {})
+	local rows = box.box(load("error_reading"), 40, now, {})
 	equal(text(rows[3]):find("reading 40%", 1, true) ~= nil, true, "reading row: " .. text(rows[3]))
 	equal(rows[3][2][2].dim, true, "dim")
-	has(box.box(load("claude_session"), 40, {}), "reading", false)
+	has(box.box(load("claude_session"), 40, now, {}), "reading", false)
 end
 
 function tests.nothing_yet()
-	local rows = box.box({ members = { { block = "b", agent = "codex", name = "codex-1", state = "idle" } } }, 40, {})
+	local rows = box.box(
+		{ members = { { block = "b", agent = "codex", name = "codex-1", state = "idle" } } },
+		40,
+		now,
+		{}
+	)
 	has(rows, "codex-1 · main", true)
 	has(rows, "Nothing from codex-1 yet.", true)
-	has(box.box({}, 40, {}), "agent · main", true)
+	has(box.box({}, 40, now, {}), "agent · main", true)
 end
 
 function tests.fits_any_width()
 	for _, name in ipairs({ "claude_session", "codex_limits", "long_names", "error_reading", "big" }) do
 		local data = load(name)
 		for cols = 1, 60 do
-			fits(box.box(data, cols, {}), cols, name)
+			fits(box.box(data, cols, now, {}), cols, name)
 		end
 	end
 end
