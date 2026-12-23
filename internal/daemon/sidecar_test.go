@@ -1065,6 +1065,15 @@ func TestSidecarFeed(t *testing.T) {
 	d.look(a)
 	want("adopted", "start "+b+" "+tab)
 
+	before := d.instance
+	s.Restart()
+	eventually(t, "the new server", func() bool {
+		now := d.model.status().Rex
+		return now.Connected && now.InstanceID != before
+	})
+	d.look(a)
+	want("a new Rex instance", "stop "+b, "start "+b+" "+tab)
+
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { d.run(ctx); close(done) }()
