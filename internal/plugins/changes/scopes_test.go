@@ -9,16 +9,6 @@ import (
 	"testing"
 )
 
-// show gives each row as "mark mode path", under the titles of the groups.
-func show(groups []group) []string {
-	var out []string
-	for _, g := range groups {
-		out = append(out, g.title)
-		out = append(out, showRows(g.rows)...)
-	}
-	return out
-}
-
 func showRows(rows []row) []string {
 	var out []string
 	for _, r := range rows {
@@ -82,17 +72,14 @@ func TestScopes(t *testing.T) {
 func TestUncommittedRows(t *testing.T) {
 	s := parseStatus("## main\x00 M a\x00R  new\x00old\x00?? x\x00MD both\x00")
 	got := s.uncommitted()
-	wantRows(t, "groups", show(got.groups),
-		"Staged", "R staged new", "M staged both",
-		"Unstaged", "M unstaged a", "A untracked x", "D unstaged both")
-	wantRows(t, "tree", showRows(got.merged), "M head a", "R head new", "A untracked x", "D head both")
-	if got.merged[1].from != "old" || got.groups[0].rows[0].from != "old" {
-		t.Errorf("the rename's old path: %+v", got.merged[1])
+	wantRows(t, "rows", showRows(got.rows), "M head a", "R head new", "A untracked x", "D head both")
+	if got.rows[1].from != "old" {
+		t.Errorf("the rename's old path: %+v", got.rows[1])
 	}
 	s.commits = false
-	wantRows(t, "tree without commits", showRows(s.uncommitted().merged),
+	wantRows(t, "tree without commits", showRows(s.uncommitted().rows),
 		"M base a", "R base new", "A untracked x", "D base both")
-	if got := (status{}).uncommitted(); len(got.groups) != 0 || got.note == "" {
+	if got := (status{}).uncommitted(); len(got.rows) != 0 || got.note == "" {
 		t.Errorf("nothing changed: %+v", got)
 	}
 }
@@ -118,19 +105,18 @@ func TestLastTurn(t *testing.T) {
 	}}
 	s := status{branch: "main", commits: true, files: []file{{" ", "M", "changed", ""}, {"?", "?", "new", ""}}}
 	got := turnListing(c, s)
-	wantRows(t, "rows", show(got.groups), "Changed",
-		"M patch lib/"+awkward, "M head changed", "A untracked new", "D patch ~/notes", "M patch committed")
-	if row := got.groups[0].rows[1]; !reflect.DeepEqual(row.turn, c.Turn[1]) {
+	wantRows(t, "rows", showRows(got.rows), "M patch lib/"+awkward, "M head changed", "A untracked new", "D patch ~/notes", "M patch committed")
+	if row := got.rows[1]; !reflect.DeepEqual(row.turn, c.Turn[1]) {
 		t.Errorf("the row has %+v", row.turn)
 	}
 	wantTotals(t, got, 5, 3)
 
 	s.commits = false
-	wantRows(t, "without commits", showRows(turnListing(c, s).groups[0].rows[1:2]), "M base changed")
+	wantRows(t, "without commits", showRows(turnListing(c, s).rows[1:2]), "M base changed")
 	c.Repo, c.Cwd = "", "/src/app"
-	wantRows(t, "outside git", showRows(turnListing(c, status{}).groups[0].rows[1:2]), "M patch changed")
+	wantRows(t, "outside git", showRows(turnListing(c, status{}).rows[1:2]), "M patch changed")
 	c.Turn = nil
-	if got := turnListing(c, s); len(got.groups) != 0 || got.note != "No edits since your last prompt." {
+	if got := turnListing(c, s); len(got.rows) != 0 || got.note != "No edits since your last prompt." {
 		t.Errorf("no edits: %+v", got)
 	}
 	c.TurnUnknown = true
@@ -156,7 +142,7 @@ func TestLastTurnBehindALink(t *testing.T) {
 		{Path: link + "/gone/b", Status: "D", Cut: true},
 	}}
 	s := status{branch: "main", commits: true, files: []file{{" ", "M", "a", ""}, {" ", "D", "gone/b", ""}}}
-	wantRows(t, "rows", showRows(turnListing(c, s).groups[0].rows), "M head a", "D head gone/b")
+	wantRows(t, "rows", showRows(turnListing(c, s).rows), "M head a", "D head gone/b")
 }
 
 func TestLoadOutsideGit(t *testing.T) {
@@ -167,7 +153,7 @@ func TestLoadOutsideGit(t *testing.T) {
 	if got.scope != lastTurn || len(got.scopes) != 1 {
 		t.Errorf("%q of %q", got.scope, got.scopes)
 	}
-	wantRows(t, "rows", show(got.groups), "Changed", "M patch a")
+	wantRows(t, "rows", showRows(got.rows), "M patch a")
 }
 
 func TestLoadWithoutCommits(t *testing.T) {
@@ -180,7 +166,7 @@ func TestLoadWithoutCommits(t *testing.T) {
 	if len(got.scopes) != 2 {
 		t.Errorf("scopes %q", got.scopes)
 	}
-	wantRows(t, "tree", showRows(got.merged), "M base staged", "A untracked new")
+	wantRows(t, "tree", showRows(got.rows), "M base staged", "A untracked new")
 	wantTotals(t, got, 4, 0)
 	for _, s := range []scope{uncommitted, lastTurn} {
 		base := load(t, Context{Repo: folder}, s).base
@@ -197,7 +183,7 @@ func TestLoadDefaultBranch(t *testing.T) {
 	commit(t, folder)
 	c := Context{Repo: folder}
 	got := load(t, c, uncommitted)
-	if len(got.scopes) != 2 || len(got.groups) != 0 {
+	if len(got.scopes) != 2 || len(got.rows) != 0 {
 		t.Errorf("a clean one: %+v", got)
 	}
 
@@ -206,8 +192,7 @@ func TestLoadDefaultBranch(t *testing.T) {
 	write(t, folder, awkward, "1\n")
 	write(t, folder, "more.bin", "\x00\n")
 	got = load(t, c, uncommitted)
-	wantRows(t, "rows", show(got.groups), "Unstaged",
-		"M unstaged binary", "M unstaged text", "A untracked "+awkward, "A untracked more.bin")
+	wantRows(t, "rows", showRows(got.rows), "M head binary", "M head text", "A untracked "+awkward, "A untracked more.bin")
 	wantTotals(t, got, 3, 1)
 }
 
@@ -234,7 +219,7 @@ func TestLoadBranch(t *testing.T) {
 	if got.scope != onBranch || got.base != base || got.versus != "main" {
 		t.Errorf("%q since %q, %q", got.scope, got.base, got.versus)
 	}
-	wantRows(t, "rows", show(got.groups), "Changed", "R base "+awkward, "D base gone", "A untracked new")
+	wantRows(t, "rows", showRows(got.rows), "R base "+awkward, "D base gone", "A untracked new")
 	wantTotals(t, got, 1, 1)
 
 	do(t, folder, "checkout", "-q", "--detach", "main")
@@ -246,7 +231,7 @@ func TestLoadBranch(t *testing.T) {
 	do(t, folder, "checkout", "-q", "feature")
 	do(t, folder, "branch", "-m", "main", "trunk")
 	got = load(t, c, onBranch)
-	if got.problem != "No main or master branch to compare with." || got.groups != nil {
+	if got.problem != "No main or master branch to compare with." || got.rows != nil {
 		t.Errorf("nothing to compare with: %+v", got)
 	}
 	do(t, folder, "update-ref", "refs/remotes/origin/trunk", "trunk")
@@ -276,7 +261,7 @@ func TestFilesNamedLikeRevisions(t *testing.T) {
 	c := Context{Repo: folder}
 	for _, want := range []scope{uncommitted, onBranch} {
 		got := load(t, c, want)
-		if got.scope != want || len(got.groups) != 1 || len(got.groups[0].rows) != 1+len(names) {
+		if got.scope != want || len(got.rows) != 1+len(names) {
 			t.Errorf("%s: %+v", want, got)
 		}
 		wantTotals(t, got, 1+len(names), 1)
@@ -289,8 +274,8 @@ func TestLoadWithoutATarget(t *testing.T) {
 	write(t, folder, "new", "1\n")
 	write(t, folder, ".git/refs/remotes/origin/HEAD", "broken\n")
 	c := Context{Repo: folder, Turn: []TurnFile{{Path: folder + "/edited", Status: "M"}}}
-	wantRows(t, "the last turn", show(load(t, c, lastTurn).groups), "Changed", "M patch edited")
-	wantRows(t, "uncommitted", show(load(t, c, uncommitted).groups), "Unstaged", "A untracked new")
+	wantRows(t, "the last turn", showRows(load(t, c, lastTurn).rows), "M patch edited")
+	wantRows(t, "uncommitted", showRows(load(t, c, uncommitted).rows), "A untracked new")
 	if got, err := list(t.Context(), c, statusOf(t, folder), nil, onBranch); err == nil {
 		t.Errorf("the branch: %+v", got)
 	}
@@ -310,10 +295,10 @@ func TestLoadPullRequest(t *testing.T) {
 	if got.scope != onPR || got.base != base || got.versus != "develop · #12" {
 		t.Errorf("%q since %q, %q", got.scope, got.base, got.versus)
 	}
-	wantRows(t, "rows", show(got.groups), "Changed", "A base a")
+	wantRows(t, "rows", showRows(got.rows), "A base a")
 
 	do(t, folder, "update-ref", "refs/remotes/origin/develop", "HEAD")
-	if got = loadPR(t, c, pr("develop"), onPR); got.base == base || len(got.groups) != 0 || got.note == "" {
+	if got = loadPR(t, c, pr("develop"), onPR); got.base == base || len(got.rows) != 0 || got.note == "" {
 		t.Errorf("origin/develop comes first: %+v", got)
 	}
 	if got = loadPR(t, c, pr("gone"), onPR); got.problem != "No gone branch to compare with." {

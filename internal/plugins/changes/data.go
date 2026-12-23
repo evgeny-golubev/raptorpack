@@ -74,12 +74,7 @@ func scopeOf(l listing, err error) Scope {
 	if err != nil {
 		out.Problem = err.Error()
 	}
-	rows := l.merged
-	if rows == nil {
-		for _, g := range l.groups {
-			rows = append(rows, g.rows...)
-		}
-	}
+	rows := l.rows
 	if len(rows) == 0 {
 		out.Note = l.note
 	}

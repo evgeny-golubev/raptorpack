@@ -22,7 +22,7 @@ const (
 )
 
 // patchMode is the mode of a row that shows its file's patch from the context.
-// The others are "head", "base", "staged", "unstaged" and "untracked".
+// The others are "head", "base" and "untracked".
 const patchMode = "patch"
 
 // Context is what the daemon knows of the selected agent.
@@ -48,20 +48,14 @@ type row struct {
 	turn TurnFile // only in Last Turn
 }
 
-type group struct {
-	title string
-	rows  []row
-}
-
 // listing is what a scope shows.
 type listing struct {
 	scopes         []scope // the ones there are
 	scope          scope   // the one that this is
-	groups         []group // without empty ones
-	merged         []row   // in Uncommitted, each file once, for the tree
+	rows           []row
 	added, removed int
-	note           string // for when there are no groups
-	problem        string // why there are no groups, or why they may be old
+	note           string // for when there are no rows
+	problem        string // why there are no rows, or why they may be old
 	base           string // the commit for rows with the mode "base"
 	versus         string // what base is, as shown
 }
@@ -174,7 +168,7 @@ func turnListing(c Context, s status) listing {
 		out.added += f.Added
 		out.removed += f.Removed
 	}
-	out.groups = groupsOf(group{"Changed", rows})
+	out.rows = rows
 	return out
 }
 
@@ -198,36 +192,22 @@ func uncommittedListing(ctx context.Context, folder string, s status, head strin
 }
 
 func (s status) uncommitted() listing {
-	var staged, unstaged, merged []row
+	var rows []row
 	for _, f := range s.files {
 		if f.untracked() {
-			r := untrackedRow(f)
-			unstaged, merged = append(unstaged, r), append(merged, r)
+			rows = append(rows, untrackedRow(f))
 			continue
 		}
 		mark := f.y
 		if f.y == " " {
 			mark = f.x
-		} else {
-			unstaged = append(unstaged, row{path: f.path, from: f.from, mark: f.y, mode: "unstaged"})
 		}
-		if f.x != " " {
-			staged = append(staged, row{path: f.path, from: f.from, mark: f.x, mode: "staged"})
-		}
-		merged = append(merged, row{path: f.path, from: f.from, mark: mark, mode: s.mode(f)})
+		rows = append(rows, row{path: f.path, from: f.from, mark: mark, mode: s.mode(f)})
 	}
-	return listing{
-		groups: groupsOf(group{"Staged", staged}, group{"Unstaged", unstaged}),
-		merged: merged,
-		note:   "No uncommitted changes.",
-	}
+	return listing{rows: rows, note: "No uncommitted changes."}
 }
 
 func untrackedRow(f file) row { return row{path: f.path, mark: "A", mode: "untracked"} }
-
-func groupsOf(groups ...group) []group {
-	return slices.DeleteFunc(groups, func(g group) bool { return len(g.rows) == 0 })
-}
 
 // targetListing has everything since the branch left t, uncommitted changes
 // included.
@@ -248,7 +228,7 @@ func targetListing(ctx context.Context, folder string, s status, t target) (list
 		return listing{}, err
 	}
 	out := listing{
-		groups: groupsOf(group{"Changed", branchRows(names, s.files)}),
+		rows:   branchRows(names, s.files),
 		note:   "No changes on this branch.",
 		base:   base,
 		versus: t.name,
