@@ -65,6 +65,7 @@ type Call struct {
 type conn struct {
 	id       string
 	label    string
+	revision int // of the API, from the hello
 	out      chan []byte
 	drop     context.CancelFunc
 	seq      uint64 // of the last event
@@ -273,7 +274,7 @@ func (s *Server) accept(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	c := &conn{label: hello.Client.Label, out: make(chan []byte, 1024), drop: cancel, attached: map[string]bool{}}
+	c := &conn{label: hello.Client.Label, revision: hello.Revision, out: make(chan []byte, 1024), drop: cancel, attached: map[string]bool{}}
 	s.mu.Lock()
 	c.id = s.newID("client")
 	s.conns = append(s.conns, c)
@@ -463,7 +464,7 @@ func (s *Server) answer(c *conn, method string, payload json.RawMessage) (string
 func (s *Server) result(c *conn, method string, p request) (any, *rex.Error) {
 	switch method {
 	case "server.status":
-		return s.serverStatus(), nil
+		return s.serverStatus(c), nil
 	case "server.version":
 		if s.noInput {
 			return rex.ServerVersion{RexVersion: "1.0.1"}, nil
@@ -518,8 +519,13 @@ func (s *Server) result(c *conn, method string, p request) (any, *rex.Error) {
 	}
 }
 
-func (s *Server) serverStatus() object {
-	return object{"instance_id": s.instance, "session_count": len(s.sessions), "plugins": s.plugins}
+// Rex Server lists plugins only to clients of API revision 44 or later.
+func (s *Server) serverStatus(c *conn) object {
+	status := object{"instance_id": s.instance, "session_count": len(s.sessions)}
+	if c.revision >= 44 {
+		status["plugins"] = s.plugins
+	}
+	return status
 }
 
 func (s *Server) sessionList() []rex.Session {
@@ -545,7 +551,7 @@ func (s *Server) bootstrap(c *conn, p request) (any, *rex.Error) {
 		return object{"session": rex.Session{SessionID: v.SessionID, Label: v.Label}, "view": v}
 	}
 	result := object{
-		"client_id": c.id, "server_status": s.serverStatus(),
+		"client_id": c.id, "server_status": s.serverStatus(c),
 		"attach_all": object{"sessions": s.sessionList()}, "selected_session": nil,
 	}
 	if p.AttachIDs == nil {

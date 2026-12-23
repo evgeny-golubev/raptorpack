@@ -17,7 +17,7 @@ import (
 
 const (
 	protocol     = "rex.control.v1"
-	apiRevision  = 37
+	apiRevision  = 64
 	defaultLimit = 1 << 20
 	writeTimeout = 5 * time.Second
 )

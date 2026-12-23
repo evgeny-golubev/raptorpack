@@ -453,6 +453,8 @@ with Rex Server 1.0.2-preview.2:
 - First frame `{"type":"hello","api_revision":37,"client":{"name":"raptorpack","label":"raptorpack"}}`.
   The answer is `{"type":"welcome","protocol":"rex.control.v1","api_revision":37,"api_server_revision":37,"limits":{"max_message_bytes":1048576},"client":{"id":…,"reconnect_token":…}}`.
   The server accepted revisions 8 and 37. The token is a secret: never log it.
+  RaptorPack 2.5 sends 64, Rex Server 1.1's revision: `server.status` lists
+  `plugins` only from revision 44.
 - `{"type":"request","id","method","payload"}` gets
   `{"type":"response","id","payload"}` or `{"…","error":{"code","message","status"}}`.
 - `session.list` works at once. `session.view` fails with `conflict` until the

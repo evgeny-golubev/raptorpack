@@ -153,6 +153,17 @@ func TestCalls(t *testing.T) {
 	}
 }
 
+func TestServerStatusListsPlugins(t *testing.T) {
+	ctx := setup(t)
+	s := rextest.New(t)
+	s.SetPlugins(rex.Plugin{Name: "raptorpack", PID: 42})
+	var status rex.ServerStatus
+	if _, err := dial(ctx, t, s.Socket).Call(ctx, "server.status", nil, &status); err != nil ||
+		len(status.Plugins) != 1 || status.Plugins[0].PID != 42 {
+		t.Errorf("status %+v, %v", status, err)
+	}
+}
+
 func TestEventsDuringCall(t *testing.T) {
 	ctx := setup(t)
 	s := rextest.New(t)

@@ -39,6 +39,11 @@ type object map[string]any
 
 func connect(t *testing.T, s *rextest.Server) *client {
 	t.Helper()
+	return connectAt(t, s, 37)
+}
+
+func connectAt(t *testing.T, s *rextest.Server, revision int) *client {
+	t.Helper()
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, "unix", s.Socket)
 	}}
@@ -53,7 +58,7 @@ func connect(t *testing.T, s *rextest.Server) *client {
 	t.Cleanup(func() { _ = ws.CloseNow() })
 	ws.SetReadLimit(1 << 20)
 	c := &client{t: t, ws: ws}
-	c.write(object{"type": "hello", "api_revision": 37, "client": object{"name": "test", "label": "test"}})
+	c.write(object{"type": "hello", "api_revision": revision, "client": object{"name": "test", "label": "test"}})
 	var welcome struct {
 		Type   string
 		Client struct{ ID string }
@@ -225,6 +230,25 @@ func TestBootstrap(t *testing.T) {
 	connect(t, s).must("session.bootstrap", object{"event_scope": "all"}, &got)
 	if got.SelectedSession == nil || got.SelectedSession.Session.SessionID != first || got.AttachedSessions != nil {
 		t.Errorf("without IDs the server picks one: %+v", got)
+	}
+}
+
+func TestPluginsFromRevision44(t *testing.T) {
+	testenv.Isolate(t)
+	s := rextest.New(t)
+	s.SetPlugins(rex.Plugin{Name: "raptorpack", PID: 42})
+	for revision, want := range map[int]string{43: "", 44: "raptorpack"} {
+		var status struct {
+			Plugins []rex.Plugin `json:"plugins"`
+		}
+		connectAt(t, s, revision).must("server.status", nil, &status)
+		var got string
+		if len(status.Plugins) > 0 {
+			got = status.Plugins[0].Name
+		}
+		if got != want {
+			t.Errorf("revision %d: plugins %+v", revision, status.Plugins)
+		}
 	}
 }
 
