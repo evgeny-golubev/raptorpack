@@ -9,6 +9,7 @@ local box_main = require("extensions.raptorpack.box_main")
 local gate_plan = require("extensions.raptorpack.box_gate_plan")
 local agents_open = require("extensions.raptorpack.box_agents_open")
 local turn_log = require("extensions.raptorpack.box_turn_log")
+local box_chat = require("extensions.raptorpack.box_chat")
 local snap = require("extensions.raptorpack.snap")
 local c = f.colours
 local plain, fit = f.plain, f.fit
@@ -143,21 +144,39 @@ local function filled(t)
 	return type(t) == "table" and next(t) ~= nil
 end
 
+local function talk_of(data)
+	return type(data.talk) == "table" and data.talk or {}
+end
+
+--- The held requests of the member named `name`.
+local function held_of(data, name)
+	local out, held = {}, talk_of(data).held
+	for _, h in ipairs(type(held) == "table" and held or {}) do
+		if type(h) == "table" and h.name ~= nil and h.name == name then
+			out[#out + 1] = h
+		end
+	end
+	return out
+end
+
 --- The selected member's boxes: the agent box, GATE, PLAN, AGENTS, OPEN,
---- the last turn and LOG; with no turn and no gate only AGENTS and OPEN.
-local function boxes(out, data, kind, cols, folded, focus)
-	local th = theme.of(kind)
+--- the tab's CHAT, the last turn and LOG; with no turn and no gate only
+--- AGENTS, OPEN and CHAT. `held` is the selected held request.
+local function boxes(out, data, m, cols, folded, focus, held)
+	local th = theme.of(m.agent)
 	local accent = { fg = th.accent }
 	local now = M.clock()
 	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus)
-	local open = agents_open.open(data, cols, folded, focus)
-	local list = { agents, open }
+	local open = agents_open.open(data, cols, folded, focus, held_of(data, m.name), held)
+	local chat = box_chat.chat(talk_of(data), cols, folded, focus)
+	local list = { agents, open, chat }
 	if filled(data.turn) or filled(data.gate) then
 		list = {
 			gate_plan.gate(data, cols, folded, focus),
 			gate_plan.plan(data, cols, accent, folded, focus),
 			agents,
 			open,
+			chat,
 			turn_log.receipt(data, cols, now, accent, folded, focus),
 			turn_log.log(data, cols, { accent = accent, agent = { fg = th.agent } }, folded, focus),
 		}
@@ -180,8 +199,9 @@ end
 --- gear's row, nil with `no_gear` (see header). `folded` maps box ids to true, `focus` is the focused box's
 --- id; `banner` (snap.banner) and `toast` are texts or nil. `picked` is the
 --- member just picked, marked in MEMBERS until a snapshot selects it. A
---- MEMBERS row has row.agent = its member's block.
-function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear)
+--- MEMBERS row has row.agent = its member's block. `held` is the number of
+--- the selected held request, reversed in OPEN, whose rows have row.held.
+function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held)
 	if cols < 1 then
 		return {}
 	end
@@ -201,18 +221,21 @@ function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear)
 	if #members == 0 then
 		out[#out + 1] = {}
 		out[#out + 1] = fit({ { "No agents in this tab", dim } }, cols)
+		for _, row in ipairs(box_chat.chat(talk_of(data), cols, folded, focus)) do
+			out[#out + 1] = row
+		end
 		return out, gear
 	end
 	if #members > 1 then
 		members_box(out, members, picked or data.selected, cols, folded, focus)
 	end
-	local kind = members[1].agent
+	local shown = members[1]
 	for _, m in ipairs(members) do
 		if m.block == data.selected then
-			kind = m.agent
+			shown = m
 		end
 	end
-	boxes(out, data, kind, cols, folded, focus)
+	boxes(out, data, shown, cols, folded, focus, held)
 	return out, gear
 end
 

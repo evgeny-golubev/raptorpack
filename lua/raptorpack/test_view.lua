@@ -11,6 +11,7 @@ local modules = {
 	"box_turn_log",
 	"tabs",
 	"settings_page",
+	"box_chat",
 	"view",
 }
 local M = {}
@@ -232,6 +233,76 @@ function tests.box_order()
 		ids[#ids + 1] = row.box
 	end
 	equal(table.concat(ids, " "), "main open", "no turn and no gate: no LOG")
+end
+
+local function boxes_of(rows)
+	local ids = {}
+	for _, row in ipairs(rows) do
+		if row.box then
+			ids[#ids + 1] = row.box
+		end
+	end
+	return table.concat(ids, " ")
+end
+
+local function held_rows(rows)
+	local out = {}
+	for _, row in ipairs(rows) do
+		if row.held then
+			out[#out + 1] = row
+		end
+	end
+	return out
+end
+
+function tests.chat_under_open()
+	for _, cols in ipairs({ 40, 24 }) do
+		local golden = screen(view.rows(load("chat_talk"), cols, {}))
+		local open, chat = golden:find("OPEN", 1, true), golden:find("CHAT", 1, true)
+		equal(open ~= nil and chat ~= nil and open < chat, true, "OPEN then CHAT at " .. cols)
+		equal(golden:find("holds", 1, true) ~= nil, true, "held row at " .. cols)
+	end
+	local rows = view.rows(load("chat_talk"), 40, {})
+	equal(boxes_of(rows), "members main open chat", "boxes")
+	equal(#held_rows(rows) > 0, true, "held rows")
+	for _, row in ipairs(held_rows(rows)) do
+		equal(row.held, 5, "row.held")
+	end
+end
+
+function tests.chat_for_a_member_without_held()
+	local env = load("chat_talk")
+	env.data.selected = "block:1"
+	local rows = view.rows(env, 40, {})
+	equal(#held_rows(rows), 0, "no held row for claude-1")
+	equal(screen(rows):find("holds request", 1, true), nil, "no held text")
+	has(rows, "CHAT")
+end
+
+function tests.held_selection_is_reversed()
+	local function reversed(rows)
+		for _, row in ipairs(held_rows(rows)) do
+			for _, span in ipairs(row) do
+				if span[2] and span[2].reverse then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	local env = load("chat_talk")
+	equal(reversed(view.rows(env, 40, {})), false, "not selected")
+	equal(reversed(view.rows(env, 40, {}, nil, nil, nil, nil, nil, 5)), true, "selected")
+	equal(reversed(view.rows(env, 40, {}, nil, nil, nil, nil, nil, 6)), false, "another request")
+end
+
+function tests.chat_without_members()
+	local env = load("chat_talk")
+	env.data.members = nil
+	local rows = view.rows(env, 40, {})
+	has(rows, "No agents in this tab")
+	has(rows, "CHAT")
+	equal(boxes_of(rows), "chat", "only CHAT")
 end
 
 function tests.counts()

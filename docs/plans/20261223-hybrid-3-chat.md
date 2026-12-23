@@ -243,16 +243,16 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 4, Task 5, Task 6
 
-- [ ] Add `"box_chat"` to `test_sidecar.lua`'s `modules` list, before `"view"`, so it loads with the fake `rex` and is dropped after each test.
-- [ ] `boxes()` puts CHAT under OPEN (Approach 5), and with no turn and no gate draws AGENTS, OPEN, CHAT.
-- [ ] OPEN gets the held requests whose `name` is the shown member's `name` (from `data.members` and `data.selected`), and the selected held request, a new argument of `M.rows`.
-- [ ] Rewrite the `chat_talk` whole-screen goldens. Every other whole-screen golden stays byte for byte, since their `talk` is empty.
-- [ ] Tests:
+- [x] Add `"box_chat"` to `test_sidecar.lua`'s `modules` list, before `"view"`, so it loads with the fake `rex` and is dropped after each test.
+- [x] `boxes()` puts CHAT under OPEN (Approach 5), and with no turn and no gate draws AGENTS, OPEN, CHAT.
+- [x] OPEN gets the held requests whose `name` is the shown member's `name` (from `data.members` and `data.selected`), and the selected held request, a new argument of `M.rows`.
+- [x] Rewrite the `chat_talk` whole-screen goldens. Every other whole-screen golden stays byte for byte, since their `talk` is empty.
+- [x] Tests:
   - the `chat_talk` goldens show OPEN with the held row, then CHAT;
   - with `selected` set to `block:1` (claude-1, which holds nothing), OPEN has no held row and CHAT still shows;
   - `M.rows` with a held selection reverses that row;
   - a snapshot with `talk` but no members draws CHAT.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 8: Sidecar keys and clicks for held requests
 

@@ -9,3 +9,22 @@
 │ Write the tests                      │
 │ ⎇ main                               │
 ╰──────────────────────────────────────╯
+
+╭ OPEN ───────────────────────────── 1 ╮
+│ ? codex-1 holds request 5 from       │
+│   claude-1: Pushing to main needs    │
+│   the user's OK                      │
+╰──────────────────────────────────────╯
+
+╭ CHAT ────────────────────────────────╮
+│ ● you → all  Starting the logi 09:16 │
+│ ● you → 2 agents  Who takes th 09:17 │
+│   ↳ claude-1         delivered 09:17 │
+│   ↳ codex-1  I will take it af 09:18 │
+│ ● claude-1 → codex-1  Does the 09:20 │
+│   ↳ codex-1  Yes, all green on 09:21 │
+│ ● codex-1 → claude-1  Can I re 09:25 │
+│   ↳ claude-1           pending 09:25 │
+│ ● claude-1 → codex-1  Please p 09:27 │
+│   ↳ codex-1  Pushing to m held 09:28 │
+╰──────────────────────────────────────╯

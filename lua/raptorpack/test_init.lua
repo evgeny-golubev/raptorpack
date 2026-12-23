@@ -12,6 +12,7 @@ local modules = {
 	"box_gate_plan",
 	"box_agents_open",
 	"box_turn_log",
+	"box_chat",
 	"view",
 	"tabs",
 	"settings_page",
