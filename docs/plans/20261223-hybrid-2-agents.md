@@ -243,11 +243,11 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** none
 
-- [ ] Copy from v3 `format.lua` every helper the v3 boxes, view, sidecar and settings page call that stage 1 lacks: `colours.grey` and `colours.mint`, `pad`, `level`, `percent`, `efforts`, `id_at`, `clip`, `flow`, `wrap`, `span`, `tokens` (412k, 1.0M), `duration` (`1h 12m`, `23m`), `time_left` (`2h10m`, `3d3h`) and `clock`. Skip `model_name` (Go sends the shown model) and the gauge (local to v3 `box_main.lua`).
-- [ ] `box_state(id, folded, focus)` and `section`'s `box.focus` reverse the title, as v3, keeping the output the same without `focus`.
-- [ ] Add each kind's `agent` colour to `theme.lua`, from v3 `/Users/evgeny.golubev/Sites/utils/raptorpack3/agents/*.lua`.
-- [ ] Tests in `test_format.lua`: each helper's table of values, a focused title, folded and narrow headings unchanged from stage 1; the stage 1 goldens unchanged.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Copy from v3 `format.lua` every helper the v3 boxes, view, sidecar and settings page call that stage 1 lacks: `colours.grey` and `colours.mint`, `pad`, `level`, `percent`, `efforts`, `id_at`, `clip`, `flow`, `wrap`, `span`, `tokens` (412k, 1.0M), `duration` (`1h 12m`, `23m`), `time_left` (`2h10m`, `3d3h`) and `clock`. Skip `model_name` (Go sends the shown model) and the gauge (local to v3 `box_main.lua`).
+- [x] `box_state(id, folded, focus)` and `section`'s `box.focus` reverse the title, as v3, keeping the output the same without `focus`.
+- [x] Add each kind's `agent` colour to `theme.lua`, from v3 `/Users/evgeny.golubev/Sites/utils/raptorpack3/agents/*.lua`.
+- [x] Tests in `test_format.lua`: each helper's table of values, a focused title, folded and narrow headings unchanged from stage 1; the stage 1 goldens unchanged.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 8: Contract fixtures from the Go builder
 
