@@ -160,6 +160,7 @@ func fakeDaemon(t *testing.T, answer func(wire.Message) wire.Message) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
+	daemonVersion := version
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -174,7 +175,7 @@ func fakeDaemon(t *testing.T, answer func(wire.Message) wire.Message) {
 					if err != nil {
 						return
 					}
-					reply := wire.Message{Welcome: &wire.Welcome{Version: version}}
+					reply := wire.Message{Welcome: &wire.Welcome{Version: daemonVersion}}
 					if m.Hello == nil {
 						reply = answer(m)
 						reply.ID = m.ID
@@ -233,6 +234,23 @@ func TestDaemonEnsure(t *testing.T) {
 
 	if code := Main([]string{"daemon", "--ensure", "--replace"}, strings.NewReader(""), &failed, &failed); code != 2 {
 		t.Errorf("--ensure --replace: exit code %d", code)
+	}
+}
+
+func TestDaemonEnsureOtherVersion(t *testing.T) {
+	testenv.Isolate(t)
+	old, oldVersion := runDaemonProgram, version
+	t.Cleanup(func() { runDaemonProgram, version = old, oldVersion })
+	runDaemonProgram = func(context.Context, string, string) error {
+		t.Error("started a daemon")
+		return nil
+	}
+	fakeDaemon(t, func(wire.Message) wire.Message { return wire.Message{Result: []byte(`{}`)} })
+	version = "9.9.9"
+	var out strings.Builder
+	code := Main([]string{"daemon", "--ensure"}, strings.NewReader(""), &out, &out)
+	if code != 1 || !strings.Contains(out.String(), "the daemon is") || !strings.Contains(out.String(), "daemon --replace") {
+		t.Errorf("a daemon of another version: exit code %d, %q", code, out.String())
 	}
 }
 

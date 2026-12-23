@@ -58,10 +58,10 @@ const (
 )
 
 // ensureDaemon starts the daemon unless one runs, and fails when that one doesn't
-// answer quickly.
+// answer quickly or is of another version.
 func ensureDaemon(socket string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), ensureAnswer)
-	c, err := wire.Dial(ctx, socket, wire.Hello{Role: "ensure"})
+	c, err := wire.Dial(ctx, socket, wire.Hello{Version: version, Role: "ensure"})
 	if err == nil {
 		err = c.Call(ctx, wire.MethodStatus, nil, nil)
 		c.Close()
@@ -69,6 +69,9 @@ func ensureDaemon(socket string) error {
 	cancel()
 	if err == nil {
 		return nil
+	}
+	if _, ok := errors.AsType[*wire.VersionError](err); ok {
+		return fmt.Errorf("%w. Run raptorpack daemon --replace", err)
 	}
 	if !errors.Is(err, wire.ErrNotRunning) {
 		return fmt.Errorf("the daemon doesn't answer: %w. Run raptorpack daemon --replace", err)
