@@ -146,11 +146,11 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 1
 
-- [ ] Rewrite `isUser` as Approach 2: the hello's block is in `flavoredSidecars(t.ui.panes(instance))`, the caller has no terminal, and its parent PID is `t.model.pluginPID(ctx, false)`; on a mismatch, ask once more with `fresh`. Read parent and terminal with one `ps -o ppid=,tty= -p <pid>`, through a func field on `talk` (like `processes`) so tests stub it.
-- [ ] Delete `onlySidecars` and its test, and the `process` call to Rex.
-- [ ] Check that `t.model.tab(block)` finds a sidecar block's tab, so the user's calls land in the right tab. If it doesn't, take the tab from the `uiPane`'s `Tab`.
-- [ ] Update `d.opens` and `TestTheUserDecides`: they record the sidecar with flavor `dev.raptorpack.sidecar` and stub the `ps` func instead of `SetProcess`. Replace the `login` table (~479) with the cases below.
-- [ ] Tests (fake Rex with a `raptorpack` plugin PID, a sidecar recorded with the flavor):
+- [x] Rewrite `isUser` as Approach 2: the hello's block is in `flavoredSidecars(t.ui.panes(instance))`, the caller has no terminal, and its parent PID is `t.model.pluginPID(ctx, false)`; on a mismatch, ask once more with `fresh`. Read parent and terminal with one `ps -o ppid=,tty= -p <pid>`, through a func field on `talk` (like `processes`) so tests stub it.
+- [x] Delete `onlySidecars` and its test, and the `process` call to Rex.
+- [x] Check that `t.model.tab(block)` finds a sidecar block's tab, so the user's calls land in the right tab. If it doesn't, take the tab from the `uiPane`'s `Tab`.
+- [x] Update `d.opens` and `TestTheUserDecides`: they record the sidecar with flavor `dev.raptorpack.sidecar` and stub the `ps` func instead of `SetProcess`. Replace the `login` table (~479) with the cases below.
+- [x] Tests (fake Rex with a `raptorpack` plugin PID, a sidecar recorded with the flavor):
   - a call naming it, parent the plugin's PID, no terminal: `user`;
   - parent the server's PID, no terminal (a pane that dropped its terminal): `unknown`;
   - parent another PID: `unknown`;
@@ -160,7 +160,7 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
   - a block with only the `Sidecar: ` label and no flavor: `unknown`;
   - a block of an agent: the agent check as before;
   - `held_cancel` from the user cancels a held request that `claude-1` made; from an unknown caller it is refused with "only a sidecar" and changes nothing.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 3: `--sidecar BLOCK` on `answer` and `cancel`
 

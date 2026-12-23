@@ -45,7 +45,9 @@ type talkTrial struct {
 	above   int // the process that it seems to run under
 	looked  int // how often someone asked
 	late    time.Duration
-	hub     bool // the wrapper with PID 200 runs an agent
+	hub     bool   // the wrapper with PID 200 runs an agent
+	parent  int    // of the test's own process, as ps shows it
+	tty     string // of the test's own process, as ps shows it
 }
 
 // talkPane is where a call seems to come from.
@@ -93,6 +95,14 @@ func (d *talkTrial) start() {
 	d.answerFile = d.p.HubAnswer
 	m.showed = func() { d.look(m.seen()) }
 	d.processes, d.every, d.waitLook = d.ps, 10*time.Millisecond, 10*time.Millisecond
+	d.talk.parent = func(_ context.Context, pid int) (int, string, error) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if pid != os.Getpid() {
+			return 0, "", fmt.Errorf("no process %d", pid)
+		}
+		return d.parent, d.tty, nil
+	}
 	d.now = func() time.Time {
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -370,42 +380,63 @@ func TestWhoSpeaks(t *testing.T) {
 	}
 }
 
+// The fake Rex's server and RaptorPack's plugin process.
+const (
+	rexServerPID = 800
+	pluginPID    = 900
+)
+
+// runBy makes the test's own process seem to run with this parent and terminal.
+func (d *talkTrial) runBy(parent int, tty string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.parent, d.tty = parent, tty
+}
+
 func TestOnlyOurPaneIsTheUser(t *testing.T) {
 	d := newTalkTrial(t)
+	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID})
+	d.runBy(pluginPID, noTerminal)
 	request := d.ask(d.claude, 0, "codex-1").Requests[0].ID
 	session := d.model.status().Agents[0].SessionID
 	side := talkPane{d.rex.AddSplit(d.shell.block), 0}
 	d.rex.LabelPane(side.block, "Sidecar: api")
-	d.rex.SetProcess(side.block, program(os.Getpid(), "raptorpack", "/src"))
+	d.rex.FlavorPane(side.block, sidecarFlavor)
 	eventually(t, "the pane", func() bool { return d.model.tab(side.block).id != "" })
 	cancel := func() error {
 		return d.call(side, wire.MethodTalkCancel, wire.TalkCancel{Request: request}, nil)
 	}
 	wantRefused(t, "a pane that we didn't open", cancel(), "failed", "someone else")
 
-	uiMust(t, d.ui.addPane(d.model.status().Rex.InstanceID, side.block, uiPane{Session: session, Tab: d.tab, Label: "Sidecar: api"}))
-	d.rex.SetProcess(side.block, program(7, "raptorpack", "/src"))
-	wantRefused(t, "another process than the pane's", cancel(), "failed", "someone else")
-	d.rex.SetProcess(side.block, program(os.Getpid(), "raptorpack", "/src"))
+	uiMust(t, d.ui.addPane(d.model.status().Rex.InstanceID, side.block,
+		uiPane{Session: session, Tab: d.tab, Label: "Sidecar: api", Flavor: sidecarFlavor}))
+	d.runBy(7, noTerminal)
+	wantRefused(t, "a process that the plugin didn't start", cancel(), "failed", "someone else")
+	d.runBy(pluginPID, noTerminal)
 	uiMust(t, d.call(side, wire.MethodTalkHold, wire.TalkReply{Request: request, Text: "later"}, nil), cancel())
 	d.wantLines(d.pi, 1, "agent claude-1 ask: why? [codex-1 cancelled]", "user hold: later")
 }
 
-// opens is a pane of ours whose program is the test itself.
-func (d *talkTrial) opens(label string) talkPane {
+// opens is a pane of ours with this block type.
+func (d *talkTrial) opens(label, flavor string) talkPane {
 	d.t.Helper()
 	pane := talkPane{d.rex.AddSplit(d.shell.block), 0}
 	d.rex.LabelPane(pane.block, label)
-	d.rex.SetProcess(pane.block, program(os.Getpid(), "raptorpack", "/src"))
+	if flavor != "" {
+		d.rex.FlavorPane(pane.block, flavor)
+	}
 	eventually(d.t, label, func() bool { return d.model.tab(pane.block).id != "" })
 	now := d.model.status()
-	uiMust(d.t, d.ui.addPane(now.Rex.InstanceID, pane.block, uiPane{Session: now.Agents[0].SessionID, Tab: d.tab, Label: label}))
+	uiMust(d.t, d.ui.addPane(now.Rex.InstanceID, pane.block,
+		uiPane{Session: now.Agents[0].SessionID, Tab: d.tab, Label: label, Flavor: flavor}))
 	return pane
 }
 
 func TestTheUserDecides(t *testing.T) {
 	d := newTalkTrial(t)
-	side, view := d.opens("Sidecar: api"), d.opens("View: post 1")
+	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID})
+	d.runBy(pluginPID, noTerminal)
+	side, view := d.opens("Sidecar: api", sidecarFlavor), d.opens("View: post 1", "")
 	answer := func(from talkPane, request int64) error {
 		return d.call(from, wire.MethodHeldAnswer, wire.TalkReply{Request: request, Text: "yes"}, nil)
 	}
@@ -427,9 +458,10 @@ func TestTheUserDecides(t *testing.T) {
 		wantRefused(t, what, answer(from, request), "failed", "only a sidecar")
 		wantRefused(t, what, cancel(from, request), "failed", "only a sidecar")
 	}
-	d.rex.SetProcess(side.block, program(7, "raptorpack", "/src"))
+	d.runBy(101, noTerminal)
 	wantRefused(t, "an agent that names the sidecar's pane", answer(talkPane{side.block, 101}, request), "failed", "only a sidecar")
-	d.rex.SetProcess(side.block, program(os.Getpid(), "raptorpack", "/src"))
+	wantRefused(t, "an agent that names the sidecar's pane", cancel(talkPane{side.block, 101}, request), "failed", "only a sidecar")
+	d.runBy(pluginPID, noTerminal)
 	d.wantLines(d.pi, thread, "agent claude-1 ask: why? [codex-1 held]", why)
 
 	changed := d.next()
@@ -460,38 +492,69 @@ func TestTheUserDecides(t *testing.T) {
 	wantRefused(t, "no such request", answer(side, 99), "failed", "there is no request 99")
 }
 
-// Rex shows the login that our program runs under.
-func TestOurPaneUnderLoginIsTheUser(t *testing.T) {
+func TestTheUserIsThePluginsCall(t *testing.T) {
 	d := newTalkTrial(t)
 	thread := d.ask(d.claude, 0, "codex-1").Thread
-	side := d.rex.AddSplit(d.shell.block)
-	d.rex.LabelPane(side, "Sidecar: api")
-	eventually(t, "the pane", func() bool { return d.model.tab(side).id != "" })
-	now := d.model.status()
-	uiMust(t, d.ui.addPane(now.Rex.InstanceID, side, uiPane{Session: now.Agents[0].SessionID, Tab: d.tab, Label: "Sidecar: api"}))
-	// The test's own process runs under 50, and that under above.
+	side, labelled := d.opens("Sidecar: api", sidecarFlavor), d.opens("Sidecar: web", "")
+	reads := func() int { return len(d.rex.Calls("server.status")) }
 	for _, c := range []struct {
-		what  string
-		front string // what Rex says
-		above int
-		want  string
+		what   string
+		from   talkPane
+		parent int
+		tty    string
+		plugin int // listed by Rex, or 0 for none
+		want   string
 	}{
-		{"the program right under it", `{"pid":50,"name":"login"}`, 1, "user"},
-		{"one deeper", `{"pid":70535,"name":"login"}`, 70535, "unknown"},
-		{"an agent's command one deeper", `{"pid":101,"name":"login"}`, 101, "unknown"},
-		{"under another login", `{"pid":70535,"name":"login"}`, 1, "unknown"},
-		{"under another program", `{"pid":50,"name":"zsh","argv0":"-zsh"}`, 1, "unknown"},
-		{"a login without a PID", `{"name":"login"}`, 1, "unknown"},
+		{"no plugin listed", side, pluginPID, noTerminal, 0, "unknown"},
+		{"a parent of PID 0 without a plugin", side, 0, noTerminal, 0, "unknown"},
+		{"the plugin's call", side, pluginPID, noTerminal, pluginPID, "user"},
+		{"a pane that dropped its terminal", side, rexServerPID, noTerminal, pluginPID, "unknown"},
+		{"another parent", side, 7, noTerminal, pluginPID, "unknown"},
+		{"no parent", side, 0, noTerminal, pluginPID, "unknown"},
+		{"with a terminal", side, pluginPID, "ttys000", pluginPID, "unknown"},
+		{"a sidecar's label without its flavor", labelled, pluginPID, noTerminal, pluginPID, "unknown"},
+		{"an agent", d.claude, pluginPID, noTerminal, pluginPID, "agent claude-1"},
+		{"the plugin again", side, pluginPID, noTerminal, pluginPID, "user"},
 	} {
-		var process rex.Process
-		uiMust(t, json.Unmarshal([]byte(`{"child":`+c.front+`,"foreground":`+c.front+`}`), &process))
-		d.rex.SetProcess(side, process)
-		uiMust(t, d.call(talkPane{side, c.above}, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: c.what}, nil))
-		lines := strings.Split(d.lines(d.claude, thread), "\n")
-		if got := lines[len(lines)-1]; got != c.want+" say: "+c.what {
+		if c.plugin == 0 {
+			d.rex.SetPlugins()
+		} else {
+			d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: c.plugin})
+		}
+		d.runBy(c.parent, c.tty)
+		uiMust(t, d.call(c.from, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: c.what}, nil))
+		if got := d.lastLine(thread); got != c.want+" say: "+c.what {
 			t.Errorf("%s: got %q, want %s", c.what, got, c.want)
 		}
 	}
+
+	before := reads()
+	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID + 1})
+	d.runBy(pluginPID+1, noTerminal)
+	uiMust(t, d.call(side, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: "after a restart"}, nil))
+	if got := d.lastLine(thread); got != "user say: after a restart" {
+		t.Errorf("after a plugin restart: got %q", got)
+	}
+	if got := reads() - before; got != 1 {
+		t.Errorf("after a plugin restart: %d reads of server.status, want 1", got)
+	}
+	before = reads()
+	uiMust(t, d.call(side, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: "once more"}, nil))
+	if got := reads() - before; got != 0 {
+		t.Errorf("a known plugin: %d reads of server.status, want 0", got)
+	}
+
+	var who wire.TalkMembers
+	uiMust(t, d.call(side, wire.MethodTalkWho, nil, &who))
+	if who.You != "" || who.Tab != "api" {
+		t.Errorf("the user in the sidecar's tab is %+v", who)
+	}
+}
+
+func (d *talkTrial) lastLine(thread int64) string {
+	d.t.Helper()
+	lines := strings.Split(d.lines(d.claude, thread), "\n")
+	return lines[len(lines)-1]
 }
 
 func TestNestedAskAfterARestart(t *testing.T) {
@@ -825,5 +888,15 @@ func TestDaemonWithoutItsDatabase(t *testing.T) {
 	uiMust(t, c.Call(testContext(t), wire.MethodStatus, nil, nil))
 	if !strings.Contains(readLog(t, p), "no conversation") {
 		t.Error("nothing is logged")
+	}
+}
+
+func TestParentOf(t *testing.T) {
+	parent, tty, err := parentOf(testContext(t), os.Getpid())
+	if err != nil || parent != os.Getppid() || tty == "" {
+		t.Errorf("the test's own process: parent %d, terminal %q, %v", parent, tty, err)
+	}
+	if _, _, err := parentOf(testContext(t), 1<<30); err == nil {
+		t.Error("no error for a process that doesn't run")
 	}
 }

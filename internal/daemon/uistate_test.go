@@ -111,14 +111,3 @@ func TestUIStateThatCantBeSaved(t *testing.T) {
 		t.Errorf("closed %v", got)
 	}
 }
-
-func TestOnlySidecarsByLabel(t *testing.T) {
-	sidecar := uiPane{Session: "session:1", Tab: "tab:1", Label: "Sidecar: one"}
-	got := onlySidecars(map[string]uiPane{
-		"block:1": sidecar,
-		"block:3": {Session: "session:1", Tab: "tab:1", Label: "Crabs"},
-	})
-	if !maps.Equal(got, map[string]uiPane{"block:1": sidecar}) {
-		t.Errorf("sidecars %+v", got)
-	}
-}

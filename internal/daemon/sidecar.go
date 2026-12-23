@@ -9,7 +9,6 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -246,18 +245,6 @@ func (s *sidecars) closeOld(ctx context.Context) {
 			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
 		}
 	}
-}
-
-// onlySidecars are the panes with a sidecar's label, as talk still tells the user by
-// the program in one.
-func onlySidecars(panes map[string]uiPane) map[string]uiPane {
-	found := map[string]uiPane{}
-	for block, p := range panes {
-		if strings.HasPrefix(p.Label, sidecarLabel) {
-			found[block] = p
-		}
-	}
-	return found
 }
 
 func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[string]uiPane) sidecarLayout {

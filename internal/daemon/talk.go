@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"os/exec"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +47,7 @@ type talk struct {
 	log       *slog.Logger
 	binary    string
 	processes func(context.Context, int) (map[int]agent.Process, error)
+	parent    func(ctx context.Context, pid int) (parent int, tty string, err error)
 	now       func() time.Time
 	every     time.Duration
 	patience  time.Duration // for the first picture of Rex
@@ -74,7 +77,7 @@ type talk struct {
 // newTalk works without its database too, and then only says why there is none.
 func newTalk(ctx context.Context, path string, m *model, ui *uiState, binary string) *talk {
 	t := &talk{
-		model: m, ui: ui, log: m.log, binary: binary, processes: agent.Processes, now: time.Now,
+		model: m, ui: ui, log: m.log, binary: binary, processes: agent.Processes, parent: parentOf, now: time.Now,
 		every: talkEvery, patience: talkStart, waitLook: 2 * time.Second,
 		woken: make(chan struct{}, 1), first: make(chan struct{}), news: make(chan struct{}),
 	}
@@ -382,26 +385,39 @@ func agentAbove(pid int, running map[int]agent.Process) agent.Identity {
 	return id
 }
 
-// isUser tells whether the program of a sidecar that we opened has connected itself. An
-// agent can open a pane of its own, but not become the program in ours. Rex can show the
-// login that it runs the program under instead, which has no other child.
+// isUser tells whether RaptorPack's Lua plugin has run the caller for one of our
+// sidecars. Only the plugin process starts the sidecar's commands, and no pane's program
+// or its children can have it as their parent. A pane's program also has a terminal.
 func (t *talk) isUser(ctx context.Context, c *client) (bool, error) {
-	pane, ours := onlySidecars(t.ui.panes(t.model.status().Rex.InstanceID))[c.hello.Block]
-	if !ours || c.pid == 0 {
+	if _, ours := flavoredSidecars(t.ui.panes(t.model.status().Rex.InstanceID))[c.hello.Block]; !ours || c.pid <= 0 {
 		return false, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, t.model.limit)
-	defer cancel()
-	var process rex.Process
-	if _, err := t.model.connection().Block(ctx, pane.Session, c.hello.Block, "process", nil, &process); err != nil {
+	parent, tty, err := t.parent(ctx, c.pid)
+	if err != nil || parent <= 0 || tty != noTerminal {
 		return false, err
 	}
-	front := process.Foreground
-	if front == nil || front.PID == 0 || front.Name != "login" {
-		return pid(process) == c.pid, nil
+	plugin := t.model.pluginPID(ctx, false)
+	if plugin != parent { // `rex config reload` restarts the plugin with a new PID
+		plugin = t.model.pluginPID(ctx, true)
 	}
-	running, err := t.processes(ctx, c.pid)
-	return err == nil && running[c.pid].Parent == front.PID, err
+	return plugin == parent, nil
+}
+
+// noTerminal is what ps shows as the terminal of a process without one.
+const noTerminal = "??"
+
+// parentOf gives a process's parent and terminal.
+func parentOf(ctx context.Context, pid int) (parent int, tty string, err error) {
+	out, err := exec.CommandContext(ctx, "/bin/ps", "-o", "ppid=,tty=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return 0, "", fmt.Errorf("can't read process %d: %w", pid, err)
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) != 2 {
+		return 0, "", fmt.Errorf("ps gave %q for process %d", out, pid)
+	}
+	parent, err = strconv.Atoi(fields[0])
+	return parent, fields[1], err
 }
 
 func (t *talk) ask(ctx context.Context, who talker, p wire.TalkAsk) (any, error) {
