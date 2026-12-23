@@ -16,7 +16,9 @@ import (
 var remindersScript string
 
 // osascript runs remindersScript. Tests point it at a stub.
-var osascript = "/usr/bin/osascript"
+var osascript = realOsascript
+
+const realOsascript = "/usr/bin/osascript"
 
 const (
 	remindersLimit = 30 * time.Second
@@ -108,6 +110,11 @@ func (reminders) Login(ctx context.Context) error {
 // runReminders gives the script's output. The script comes on standard input
 // and the values as arguments, so no title is ever read as code.
 func runReminders(ctx context.Context, limit time.Duration, args ...string) ([]byte, error) {
+	if osascript == realOsascript {
+		if err := realInTest("Reminders"); err != nil {
+			return nil, err
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, osascript, append([]string{"-l", "JavaScript", "-"}, args...)...)

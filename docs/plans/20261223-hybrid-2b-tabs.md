@@ -333,18 +333,18 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** none
 
-- [ ] `guard.go`: `realInTest(what string) error`. It returns an error ("<what> would reach the real service in a test; set its stub") when `testing.Testing()` is true. It is called where the real value is used:
+- [x] `guard.go`: `realInTest(what string) error`. It returns an error ("<what> would reach the real service in a test; set its stub") when `testing.Testing()` is true. It is called where the real value is used:
   - `keychainRead` and `keychainWrite` when `security` is `/usr/bin/security`;
   - `runReminders` when `osascript` is `/usr/bin/osascript`;
   - `googleCall`, `postToken` and the auth URL when the URL is Google's own;
   - the default `openBrowser`.
-- [ ] `main_test.go`: `TestMain` sets `RAPTORPACK_TASKS_FAKE` to a missing file in a temp folder before `m.Run()`, and removes the folder after.
-- [ ] `testenv.Isolate` sets `RAPTORPACK_TASKS_FAKE` to `<own>/tasks-fake.json`, missing until a test writes it.
-- [ ] Tests:
+- [x] `main_test.go`: `TestMain` sets `RAPTORPACK_TASKS_FAKE` to a missing file in a temp folder before `m.Run()`, and removes the folder after.
+- [x] `testenv.Isolate` sets `RAPTORPACK_TASKS_FAKE` to `<own>/tasks-fake.json`, missing until a test writes it.
+- [x] Tests:
   - each guarded call returns the error with the real values, and runs with a stub;
   - the existing keychain, login, Google and Reminders tests pass unchanged;
   - `testenv.Isolate` sets the variable inside the test folder.
-- [ ] run tests - must pass (`go test -race ./internal/plugins/tasks/... ./internal/testenv/...`)
+- [x] run tests - must pass (`go test -race ./internal/plugins/tasks/... ./internal/testenv/...`)
 
 ### Task 8: Fake provider and the tasks view
 

@@ -10,7 +10,9 @@ import (
 )
 
 // security keeps the Google secrets in the Keychain. Tests point it at a stub.
-var security = "/usr/bin/security"
+var security = realSecurity
+
+const realSecurity = "/usr/bin/security"
 
 // The Keychain entries of 1.x, so its sign-in still works.
 const (
@@ -24,6 +26,9 @@ const keychainLimit = 30 * time.Second
 // keychainRead gives the secret of an account, or "" when there is none or
 // the Keychain can't be read.
 func keychainRead(ctx context.Context, account string) string {
+	if keychainGuard() != nil {
+		return ""
+	}
 	ctx, cancel := context.WithTimeout(ctx, keychainLimit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, security, "find-generic-password", "-s", keychainService, "-a", account, "-w")
@@ -39,6 +44,9 @@ func keychainRead(ctx context.Context, account string) string {
 // reads the command from standard input, so the secret stays out of the
 // process list. Its errors never hold the secret.
 func keychainWrite(ctx context.Context, account, value string) error {
+	if err := keychainGuard(); err != nil {
+		return err
+	}
 	escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value)
 	line := fmt.Sprintf("add-generic-password -U -s %s -a %s -w \"%s\"\n", keychainService, account, escaped)
 	// A line break would end the command and run the rest as another one,
@@ -54,6 +62,13 @@ func keychainWrite(ctx context.Context, account, value string) error {
 	// The output is left out of the error: security may repeat the command.
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("keychain: storing the %s failed: %w", account, err)
+	}
+	return nil
+}
+
+func keychainGuard() error {
+	if security == realSecurity {
+		return realInTest("the Keychain")
 	}
 	return nil
 }

@@ -16,9 +16,11 @@ import (
 
 // The Google Tasks API and the time a command may take. Tests replace them.
 var (
-	googleAPI   = "https://tasks.googleapis.com/tasks/v1"
+	googleAPI   = realGoogleAPI
 	googleLimit = 30 * time.Second
 )
+
+const realGoogleAPI = "https://tasks.googleapis.com/tasks/v1"
 
 // googleTask is a task as the Google Tasks API gives it.
 type googleTask struct {
@@ -217,6 +219,11 @@ func googlePaged[T any](ctx context.Context, token, path string, query url.Value
 // googleCall sends a request to the API, with payload as JSON unless it is
 // nil, and reads the answer into out unless that is nil.
 func googleCall(ctx context.Context, token, method, path string, query url.Values, payload, out any) error {
+	if googleAPI == realGoogleAPI {
+		if err := realInTest("the Google Tasks API"); err != nil {
+			return err
+		}
+	}
 	address := googleAPI + path
 	if len(query) > 0 {
 		address += "?" + query.Encode()

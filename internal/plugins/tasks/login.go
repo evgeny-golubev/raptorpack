@@ -20,13 +20,23 @@ import (
 
 // The Google endpoints, the browser and the sign-in's wait. Tests replace them.
 var (
-	googleAuthURL  = "https://accounts.google.com/o/oauth2/v2/auth"
-	googleTokenURL = "https://oauth2.googleapis.com/token"
+	googleAuthURL  = realGoogleAuthURL
+	googleTokenURL = realGoogleTokenURL
 	loginLimit     = 5 * time.Minute
-	openBrowser    = func(ctx context.Context, page string) error {
-		return exec.CommandContext(ctx, "/usr/bin/open", page).Run()
-	}
+	openBrowser    = openInBrowser
 )
+
+const (
+	realGoogleAuthURL  = "https://accounts.google.com/o/oauth2/v2/auth"
+	realGoogleTokenURL = "https://oauth2.googleapis.com/token"
+)
+
+func openInBrowser(ctx context.Context, page string) error {
+	if err := realInTest("the browser"); err != nil {
+		return err
+	}
+	return exec.CommandContext(ctx, "/usr/bin/open", page).Run()
+}
 
 const (
 	googleScope = "https://www.googleapis.com/auth/tasks"
@@ -102,6 +112,11 @@ func googleRefreshToken(ctx context.Context) (string, error) {
 // and the answer when that is 200. A failure's text is dropped, since it may
 // repeat the secrets sent.
 func postToken(ctx context.Context, form url.Values) (int, tokenAnswer, error) {
+	if googleTokenURL == realGoogleTokenURL {
+		if err := realInTest("Google's token endpoint"); err != nil {
+			return 0, tokenAnswer{}, err
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, tokenLimit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, googleTokenURL, strings.NewReader(form.Encode()))
@@ -128,6 +143,11 @@ func postToken(ctx context.Context, form url.Values) (int, tokenAnswer, error) {
 // googleLogin signs in through the browser, with PKCE, and stores the refresh
 // token. It waits up to loginLimit for the browser's answer.
 func googleLogin(ctx context.Context) error {
+	if googleAuthURL == realGoogleAuthURL {
+		if err := realInTest("Google's sign-in page"); err != nil {
+			return err
+		}
+	}
 	client, err := googleClient(ctx)
 	if err != nil {
 		return err
