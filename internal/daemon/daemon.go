@@ -121,7 +121,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	texts.files = from.adapters
 	texts.handle(s, m.status, conversation.delivered)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
-	sidecars.feed = newSnapfeed(ctx, m, conversation, from, writer)
+	sidecars.feed = newSnapfeed(ctx, m, conversation, from, writer, current.cached)
 	sidecars.handle(ctx, s)
 	s.handle(methodUninstall, func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {
 		sidecars.closeAll(ctx)
@@ -184,6 +184,17 @@ func (s *settings) load() config.Config {
 		s.level.Set(next.Log.Level.Level)
 	}
 	return s.current
+}
+
+// cached is what load last read, without reading the file again.
+func (s *settings) cached() config.Config {
+	s.mu.Lock()
+	loaded, current := s.loaded, s.current
+	s.mu.Unlock()
+	if !loaded {
+		return s.load()
+	}
+	return current
 }
 
 func (s *settings) setAutoShow(on bool) error {

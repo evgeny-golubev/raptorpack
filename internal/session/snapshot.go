@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -77,6 +78,8 @@ type Snapshot struct {
 	Failed      []transcript.Failure `json:"failed,omitempty"`
 
 	Log []transcript.LogEntry `json:"log,omitempty"`
+
+	Settings []config.Item `json:"settings,omitempty"` // the settings page's
 }
 
 // Member is an agent in the tab.
@@ -118,6 +121,7 @@ const (
 	MaxHeld      = 10
 	maxTasks     = 100
 	maxLog       = 300 // the same
+	maxSettings  = 10
 
 	listed       = 8 // tests and failed commands
 	familyChecks = 5
@@ -323,6 +327,9 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	s.Tests = limited(lastN(s.Tests, listed), func(t *transcript.TestRun) { short(&t.Command) })
 	s.Failed = limited(lastN(s.Failed, listed), func(f *transcript.Failure) { short(&f.Command, &f.Error) })
 	s.Log = limited(lastN(s.Log, maxLog), func(e *transcript.LogEntry) { short(&e.Text, &e.Detail) })
+	s.Settings = limited(firstN(s.Settings, maxSettings), func(i *config.Item) {
+		i.Label, i.Note = cut(i.Label, maxRunName), cut(i.Note, maxText)
+	})
 
 	type plain Snapshot
 	return json.Marshal(plain(s))

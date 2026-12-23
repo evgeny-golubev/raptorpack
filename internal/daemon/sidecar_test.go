@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -966,6 +968,43 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	}
 }
 
+// A changed setting reaches the snapshots of a whole daemon at once.
+func TestSettingsInTheSnapshots(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	t.Setenv("REX_SERVER", "unix://"+s.Socket)
+	s.SetProcess(a, program(os.Getpid(), "claude", "/src"))
+	start(t, p, "1", false)
+	file := filepath.Join(p.Snap(), snap.FileName(tab)+".json")
+	var seq int64
+	shows := func(what, want string) {
+		t.Helper()
+		end := time.Now().Add(time.Second)
+		for {
+			e, got, ok := readSnap(file)
+			if ok && e.Seq > seq && settingValues(got) == want {
+				seq = e.Seq
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("%s: not in time, seq %d after %d: %s", what, e.Seq, seq, settingValues(got))
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	eventually(t, "a snapshot", func() bool { _, got, ok := readSnap(file); return ok && len(got.Settings) == 2 })
+	shows("at the start", "sidecar.auto_show=true sidecar.width=30")
+
+	ctx := testContext(t)
+	c := dial(t, p.Socket(), "cli")
+	uiMust(t, config.Set(p.Settings(), "sidecar.width", 35))
+	uiMust(t, c.Call(ctx, wire.MethodSettingsChanged, nil, nil))
+	shows("settings_changed", "sidecar.auto_show=true sidecar.width=35")
+
+	off := false
+	uiMust(t, c.Call(ctx, wire.MethodSidecarAutoShow, wire.SidecarAutoShow{On: &off}, nil))
+	shows("sidecar_auto_show", "sidecar.auto_show=false sidecar.width=35")
+}
+
 // Uninstall closes the sidecars, or their Lua would start the daemon again.
 func TestSidecarsClosedOnUninstall(t *testing.T) {
 	s, p, _, _, a, _ := sidecarTab1(t)
@@ -1073,6 +1112,7 @@ type feedRecord struct {
 
 func (f *feedRecord) start(block, window string) { f.note("start " + block + " " + window) }
 func (f *feedRecord) stop(block string)          { f.note("stop " + block) }
+func (f *feedRecord) refresh()                   { f.note("refresh") }
 
 func (f *feedRecord) note(what string) {
 	f.mu.Lock()

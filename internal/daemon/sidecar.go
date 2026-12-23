@@ -56,12 +56,14 @@ type sidecars struct {
 type sidecarFeed interface {
 	start(block, window string)
 	stop(block string)
+	refresh() // the settings changed
 }
 
 type noFeed struct{}
 
 func (noFeed) start(string, string) {}
 func (noFeed) stop(string)          {}
+func (noFeed) refresh()             {}
 
 // sidecarTab is a tab as Rex has it now.
 type sidecarTab struct {
@@ -127,7 +129,15 @@ func (s *sidecars) handle(ctx context.Context, to *server) {
 			}
 		}
 		on := s.settings.load().Sidecar.AutoShow
+		if p.On != nil {
+			s.feed.refresh()
+		}
 		return wire.SidecarAutoShow{On: &on}, nil
+	})
+	to.handle(wire.MethodSettingsChanged, func(context.Context, wire.Hello, json.RawMessage) (any, *wire.Error) {
+		s.settings.load()
+		s.feed.refresh()
+		return nil, nil
 	})
 }
 

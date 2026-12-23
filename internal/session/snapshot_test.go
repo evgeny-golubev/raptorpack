@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -115,7 +116,7 @@ func TestAgentRunning(t *testing.T) {
 }
 
 // fixedFields are the fields with IDs and words that no agent writes.
-var fixedFields = []string{"ID", "Block", "Selected", "Session", "Agent", "State", "Verdict", "Family", "Who", "Kind"}
+var fixedFields = []string{"ID", "Block", "Selected", "Session", "Agent", "State", "Verdict", "Family", "Who", "Kind", "Key"}
 
 // fillAll puts n items in every list and long text in every string that v holds.
 func fillAll(v reflect.Value, n int, long string) {
@@ -181,6 +182,26 @@ func TestSnapshotSendsOnlyWhatIsDrawn(t *testing.T) {
 	}
 	equal(t, "targets", strings.Join(targets, ","), ",,2,3,4,5,6,ls")
 	equal(t, "the state's own agent", len(s.Agents[0].Calls), 1)
+}
+
+func TestSnapshotSettings(t *testing.T) {
+	s := Snapshot{Settings: config.Items(config.Defaults())}
+	s.Settings[1].Note = strings.Repeat("n", 400)
+	data, err := json.Marshal(Snapshot{Settings: config.Items(config.Defaults())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"settings":[{"key":"sidecar.auto_show","label":"Auto-show sidecar","kind":"bool","value":true},`) {
+		t.Errorf("JSON %s", data)
+	}
+	got := sent(t, s)
+	equal(t, "items", len(got.Settings), 2)
+	equal(t, "width", got.Settings[1].Value, any(float64(30)))
+	equal(t, "note", got.Settings[1].Note, strings.Repeat("n", maxText)+"…")
+	equal(t, "the caller's note", len(s.Settings[1].Note), 400)
+	if data, _ := json.Marshal(Snapshot{}); strings.Contains(string(data), "settings") {
+		t.Errorf("JSON without settings %s", data)
+	}
 }
 
 func TestCut(t *testing.T) {

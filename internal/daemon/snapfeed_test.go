@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
@@ -79,7 +80,7 @@ func TestSnapfeed(t *testing.T) {
 	t.Cleanup(func() { cancel(); <-followed; client.Close() })
 	eventually(t, "the agents", func() bool { return len(m.status().Agents) == 2 && !m.tab(hidden).active })
 
-	feed := newSnapfeed(ctx, m, conversation, from, writer)
+	feed := newSnapfeed(ctx, m, conversation, from, writer, config.Defaults)
 	feed.start(side, tab)
 	t.Cleanup(func() { feed.stop(side) })
 	for end := time.Now().Add(time.Second); ; time.Sleep(10 * time.Millisecond) {

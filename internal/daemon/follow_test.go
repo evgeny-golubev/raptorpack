@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
@@ -83,6 +84,7 @@ type followTrial struct {
 	model   *model
 	talk    *talk
 	from    *sources
+	config  func() config.Config // the daemon's settings
 	stop    context.CancelFunc
 
 	mu      sync.Mutex
@@ -98,7 +100,7 @@ func followModel() *model {
 func newFollowTrial(t *testing.T, m *model) *followTrial {
 	t.Helper()
 	trial := &followTrial{
-		t: t, folder: t.TempDir(), model: m,
+		t: t, folder: t.TempDir(), model: m, config: config.Defaults,
 		adapter: &followAdapter{sessions: map[int]agent.Session{}, errs: map[int]error{}, slow: map[int]bool{}},
 	}
 	trial.talk = newTalk(context.Background(), filepath.Join(t.TempDir(), "raptorpack.db"), m, nil, "")
@@ -121,7 +123,7 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 func (f *followTrial) follow(block string) *follower {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan struct{})
-	follower := newFollower(f.model, f.talk, f.from, block, func(data json.RawMessage) {
+	follower := newFollower(f.model, f.talk, f.from, block, f.config, func(data json.RawMessage) {
 		sent := followSent{at: time.Now()}
 		if err := json.Unmarshal(data, &sent.Snapshot); err != nil {
 			f.t.Error(err)
@@ -544,6 +546,50 @@ func TestFollowTooLargeSnapshot(t *testing.T) {
 		followWait(time.Minute)
 		if got := f.last(); got.Error != "this session has too much to show" || got.Selected != "a" || len(f.all()) != before+1 {
 			t.Errorf("%d more snapshots, the last with %q", len(f.all())-before, got.Error)
+		}
+		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=30" {
+			t.Errorf("the settings of a too large one: %s", got)
+		}
+	})
+}
+
+// settingValues are the snapshot's settings as key=value.
+func settingValues(s sessiontab.Snapshot) string {
+	var values []string
+	for _, item := range s.Settings {
+		values = append(values, fmt.Sprintf("%s=%v", item.Key, item.Value))
+	}
+	return strings.Join(values, " ")
+}
+
+func TestFollowSettings(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		uiMust(t, os.WriteFile(path, []byte("[sidecar]\nwidth = 40\n"), 0o600))
+		current := &settings{path: path, log: f.model.log, level: &slog.LevelVar{}}
+		f.config = current.cached
+		f.tab(true, "shell")
+		f.follow("side")
+		followWait(time.Second)
+		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=40" {
+			t.Errorf("without an agent: %s", got)
+		}
+
+		// A hand edit, which the daemon's own loop loads.
+		before := len(f.all())
+		uiMust(t, os.WriteFile(path, []byte("[sidecar]\nwidth = 55\n"), 0o600))
+		current.load()
+		followWait(pollEvery)
+		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=55" || len(f.all()) != before+1 {
+			t.Errorf("after a hand edit, %d more snapshots: %s", len(f.all())-before, got)
+		}
+
+		f.session(1, "go")
+		f.tab(true, "a", followAgent("a", 1))
+		followWait(time.Second)
+		f.expect("with an agent", "a", "› go")
+		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=55" {
+			t.Errorf("with an agent: %s", got)
 		}
 	})
 }

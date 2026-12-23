@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
@@ -43,12 +44,13 @@ var snapshotLimit = wire.MaxLine - 1024 // with room for the rest of its line; s
 // follower keeps the snapshot of one sidecar up to date. It reads nothing while
 // the sidecar's tab isn't shown.
 type follower struct {
-	model *model
-	talk  *talk
-	from  *sources
-	block string // the sidecar's
-	send  func(snapshot json.RawMessage)
-	woken chan struct{}
+	model    *model
+	talk     *talk
+	from     *sources
+	block    string // the sidecar's
+	settings func() config.Config
+	send     func(snapshot json.RawMessage)
+	woken    chan struct{}
 
 	// Only the goroutine of run touches these.
 	tab     tab
@@ -63,6 +65,8 @@ type follower struct {
 	sent    []byte
 	turn    int64 // when the running turn in sent began, or 0
 	dirty   bool
+
+	sentSettings []config.Item
 
 	said   tabTalk
 	saidAt time.Time           // when it was last read
@@ -133,10 +137,11 @@ type job struct {
 	what   string
 }
 
-// newFollower is for the sidecar with this block ID. send gets each new snapshot.
-func newFollower(m *model, t *talk, from *sources, block string, send func(snapshot json.RawMessage)) *follower {
+// newFollower is for the sidecar with this block ID. settings gives the daemon's
+// last loaded ones; send gets each new snapshot.
+func newFollower(m *model, t *talk, from *sources, block string, settings func() config.Config, send func(snapshot json.RawMessage)) *follower {
 	return &follower{
-		model: m, talk: t, from: from, block: block, send: send, woken: make(chan struct{}, 1),
+		model: m, talk: t, from: from, block: block, settings: settings, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
 }
@@ -166,6 +171,7 @@ func (f *follower) run(ctx context.Context) {
 func (f *follower) step(ctx context.Context) time.Time {
 	now := time.Now()
 	f.look(ctx, now)
+	f.dirty = f.dirty || !slices.Equal(config.Items(f.settings()), f.sentSettings)
 	if !f.tab.active {
 		if f.sent == nil {
 			f.publish() // the Lua block counts a missing file as no daemon
@@ -623,6 +629,7 @@ func (f *follower) sendAt() time.Time {
 func (f *follower) publish() {
 	f.dirty, f.sentAt = false, time.Now()
 	s := f.snapshot()
+	f.sentSettings = s.Settings
 	// At once, since the Snapshot shares lists that the next reading changes.
 	data, err := json.Marshal(s)
 	if err != nil {
@@ -637,7 +644,7 @@ func (f *follower) publish() {
 	if size > snapshotLimit {
 		// The limits of a Snapshot leave out IDs, which come from the agents' files.
 		data, _ = json.Marshal(sessiontab.Snapshot{ // all that can fail was encoded above
-			Selected: s.Selected, Agent: s.Agent, Error: "this session has too much to show",
+			Selected: s.Selected, Agent: s.Agent, Error: "this session has too much to show", Settings: s.Settings,
 		})
 	}
 	if slices.Equal(data, f.sent) {
@@ -672,6 +679,7 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 		s.Members = append(s.Members, shown)
 	}
 	s.Talk = f.said.Talk
+	s.Settings = config.Items(f.settings())
 	m := f.shown
 	s.Runs = f.shownRuns()
 	if m == nil {

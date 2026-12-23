@@ -180,13 +180,13 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 1, Task 2
 
-- [ ] Add `Settings []config.Item` (`json:"settings,omitempty"`) to `Snapshot`, cut by `MarshalJSON` like the other texts.
-- [ ] Add `settings.cached()` in `daemon.go`: the last loaded `config.Config`, loading once if nothing is loaded yet. Pass it to `newSnapfeed`, which gives each `newFollower` a `settings func() config.Config`.
-- [ ] In `follower.snapshot()`, set `s.Settings = config.Items(f.settings())` before the `m == nil` return; in `publish()`, copy `Settings` into the oversized fallback.
-- [ ] In `follower.step`, compare `config.Items(f.settings())` with `f.sentSettings` (set in `publish`) and set `dirty` when they differ, in the run goroutine only.
-- [ ] Keep each `feeding`'s follower and add `snapfeed.refresh()`, which calls `wake(f.woken)` for every follower. Add `refresh()` to `sidecarFeed` (no-op in `noFeed`). In `sidecars.handle`, answer `MethodSettingsChanged` with `settings.load()` then `feed.refresh()`, and call `feed.refresh()` after `MethodSidecarAutoShow` saves a value.
-- [ ] Tests: a feed's snapshot has the two items with the file's values, also for a tab with no agent; the oversized fallback keeps them; after `config.Set` and a `settings_changed` call the next snapshot (new seq) has the new width within 1 s; after a hand edit and a `settings.load()` with no call, it shows within one poll; `sidecar_auto_show` with `on: false` sends a new snapshot; all under `-race`.
-- [ ] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...`)
+- [x] Add `Settings []config.Item` (`json:"settings,omitempty"`) to `Snapshot`, cut by `MarshalJSON` like the other texts.
+- [x] Add `settings.cached()` in `daemon.go`: the last loaded `config.Config`, loading once if nothing is loaded yet. Pass it to `newSnapfeed`, which gives each `newFollower` a `settings func() config.Config`.
+- [x] In `follower.snapshot()`, set `s.Settings = config.Items(f.settings())` before the `m == nil` return; in `publish()`, copy `Settings` into the oversized fallback.
+- [x] In `follower.step`, compare `config.Items(f.settings())` with `f.sentSettings` (set in `publish`) and set `dirty` when they differ, in the run goroutine only.
+- [x] Keep each `feeding`'s follower and add `snapfeed.refresh()`, which calls `wake(f.woken)` for every follower. Add `refresh()` to `sidecarFeed` (no-op in `noFeed`). In `sidecars.handle`, answer `MethodSettingsChanged` with `settings.load()` then `feed.refresh()`, and call `feed.refresh()` after `MethodSidecarAutoShow` saves a value.
+- [x] Tests: a feed's snapshot has the two items with the file's values, also for a tab with no agent; the oversized fallback keeps them; after `config.Set` and a `settings_changed` call the next snapshot (new seq) has the new width within 1 s; after a hand edit and a `settings.load()` with no call, it shows within one poll; `sidecar_auto_show` with `on: false` sends a new snapshot; all under `-race`.
+- [x] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...`)
 
 ### Task 4: `raptorpack select --sidecar <block> --agent <block>`
 
