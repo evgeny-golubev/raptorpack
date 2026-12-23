@@ -1082,7 +1082,9 @@ func TestFollowRunningOneshot(t *testing.T) {
 		f.write("claude-r.md", "line 1")
 		f.write("codex-i.md", "screen")
 		f.write("claude-p.md", "screen")
-		f.tab(true, "a", followAgent("a", 1))
+		partner := followAgent("y", 2)
+		partner.Label = "Hub: claude"
+		f.tab(true, "a", followAgent("a", 1), partner)
 		f.follow("side")
 		followWait(time.Second)
 		output := func() string {
@@ -1092,17 +1094,17 @@ func TestFollowRunningOneshot(t *testing.T) {
 			}
 			return strings.Join(all, " | ")
 		}
-		if got, want := output(), `claude-r "line 1" false | codex-i "" false`; got != want {
+		if got, want := output(), `claude-r "line 1" false | codex-i "" false | claude-p "" false`; got != want {
 			t.Errorf("at the start: %s, want %s", got, want)
 		}
 		f.write("claude-r.md", "line 2")
 		followWait(2*pollEvery + sendEvery)
-		if got, want := output(), `claude-r "line 2" false | codex-i "" false`; got != want {
+		if got, want := output(), `claude-r "line 2" false | codex-i "" false | claude-p "" false`; got != want {
 			t.Errorf("grown: %s, want %s", got, want)
 		}
 		f.ends("claude-r", hub.Done)
 		followWait(talkWait + sendEvery)
-		if got, want := output(), `claude-r "line 1 line 2" true | codex-i "" false`; got != want {
+		if got, want := output(), `claude-r "line 1 line 2" true | codex-i "" false | claude-p "" false`; got != want {
 			t.Errorf("done: %s, want %s", got, want)
 		}
 	})
