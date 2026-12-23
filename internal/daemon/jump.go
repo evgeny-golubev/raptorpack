@@ -27,7 +27,7 @@ func rexFailure(err error) *wire.Error {
 	return nil
 }
 
-// handleJump is for the Dashboard, which goes to an agent with Enter.
+// handleJump is for `raptorpack focus`, which the Lua sidecar runs to go to an agent.
 func (h *hubs) handleJump(to *server) {
 	to.handle(wire.MethodDashboardJump, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.DashboardJump

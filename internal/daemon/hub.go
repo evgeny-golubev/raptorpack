@@ -1061,6 +1061,20 @@ func (h *hubs) float(_ context.Context, _ talker, p wire.HubFloat) (any, error) 
 	return h.shown(run.ID)
 }
 
+// paneAt is where the pane is. Without a layer, Rex doesn't have it.
+func paneAt(views []rex.View, block string) hubPlace {
+	for _, v := range views {
+		for _, tab := range v.Windows {
+			for _, layer := range tab.Layers {
+				if slices.ContainsFunc(layer.Blocks, func(b rex.Block) bool { return b.BlockID == block }) {
+					return hubPlace{v.SessionID, v, tab, layer}
+				}
+			}
+		}
+	}
+	return hubPlace{}
+}
+
 // paneIn gives the pane's tab and the kind of its layer, which is empty when the
 // session doesn't have the pane.
 func paneIn(v rex.View, block string) (tab rex.Window, layer string) {

@@ -273,20 +273,6 @@ func readTabs(ctx context.Context, o *opener, m *model, sessions map[string]bool
 	return l
 }
 
-// paneAt is where the pane is. Without a layer, Rex doesn't have it.
-func paneAt(views []rex.View, block string) hubPlace {
-	for _, v := range views {
-		for _, tab := range v.Windows {
-			for _, layer := range tab.Layers {
-				if slices.ContainsFunc(layer.Blocks, func(b rex.Block) bool { return b.BlockID == block }) {
-					return hubPlace{v.SessionID, v, tab, layer}
-				}
-			}
-		}
-	}
-	return hubPlace{}
-}
-
 // note logs a failure once, as most things are tried again.
 func (s *sidecars) note(problem string, err error) { noteOnce(s.log, s.failures, problem, err) }
 
