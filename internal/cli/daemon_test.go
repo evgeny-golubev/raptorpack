@@ -235,3 +235,39 @@ func TestDaemonEnsure(t *testing.T) {
 		t.Errorf("--ensure --replace: exit code %d", code)
 	}
 }
+
+func TestDaemonEnsureStuck(t *testing.T) {
+	testenv.Isolate(t)
+	old := runDaemonProgram
+	t.Cleanup(func() { runDaemonProgram = old })
+	runDaemonProgram = func(context.Context, string, string) error {
+		t.Error("started a daemon")
+		return nil
+	}
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(p.State, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", p.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { _ = conn.Close() })
+		}
+	}()
+	var out strings.Builder
+	code := Main([]string{"daemon", "--ensure"}, strings.NewReader(""), &out, &out)
+	if code != 1 || !strings.Contains(out.String(), "the daemon doesn't answer") || !strings.Contains(out.String(), "daemon --replace") {
+		t.Errorf("a daemon that doesn't answer: exit code %d, %q", code, out.String())
+	}
+}

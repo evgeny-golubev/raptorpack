@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"time"
@@ -56,7 +57,8 @@ const (
 	ensureLimit  = 6 * time.Second        // for a new one to start
 )
 
-// ensureDaemon starts the daemon unless one answers quickly.
+// ensureDaemon starts the daemon unless one runs, and fails when that one doesn't
+// answer quickly.
 func ensureDaemon(socket string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), ensureAnswer)
 	c, err := wire.Dial(ctx, socket, wire.Hello{Role: "ensure"})
@@ -67,6 +69,9 @@ func ensureDaemon(socket string) error {
 	cancel()
 	if err == nil {
 		return nil
+	}
+	if !errors.Is(err, wire.ErrNotRunning) {
+		return fmt.Errorf("the daemon doesn't answer: %w. Run raptorpack daemon --replace", err)
 	}
 	ctx, cancel = context.WithTimeout(context.Background(), ensureLimit)
 	defer cancel()
