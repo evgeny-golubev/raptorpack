@@ -76,12 +76,11 @@ type follower struct {
 
 	sentSettings []config.Item
 
-	said   tabTalk
-	saidAt time.Time           // when it was last read
-	news   <-chan struct{}     // closed once it may have changed since. Nil when it has to be read
-	places map[string]runPlace // of the open panes of Hub runs, by block ID
-	// focusKept is the last focused pane that isn't a Hub float.
-	focusKept string
+	said      tabTalk
+	saidAt    time.Time           // when it was last read
+	news      <-chan struct{}     // closed once it may have changed since. Nil when it has to be read
+	places    map[string]runPlace // of the open panes of Hub runs, by block ID
+	focusKept string              // the last focused pane that isn't a Hub float
 }
 
 // tabTalk is what a tab shows of its conversation.
@@ -446,7 +445,7 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 	found, err := all.Beside(ctx, tab)
 	instance := t.model.status().Rex.InstanceID
 	var runs []tabRun
-	ended := map[string]int{} // by the pane that opened them, with the running oneshots
+	withOutput := map[string]int{} // by the pane that opened them, with the running oneshots
 	for _, run := range slices.Backward(found) {
 		if run.Instance != instance {
 			run.Block = "" // after a restart of Rex it can be another program's
@@ -456,7 +455,7 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 		}
 		saved, answer := "", false
 		if run.Mode != hub.Partner && (run.Status != hub.Running || run.Mode == hub.Oneshot) {
-			if ended[run.OpenerBlock]++; ended[run.OpenerBlock] <= hubOutputs {
+			if withOutput[run.OpenerBlock]++; withOutput[run.OpenerBlock] <= hubOutputs {
 				file, err := os.Stat(t.answerFile(run.ID))
 				// A running oneshot's answer isn't one yet, so its last line shows how far it got.
 				saved, answer = all.Saved(run), run.Status != hub.Running && err == nil && file.Mode().IsRegular() && file.Size() > 0

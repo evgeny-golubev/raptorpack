@@ -22,7 +22,7 @@ type uiState struct {
 
 	mu      sync.Mutex
 	data    uiData
-	earlier map[string]uiPane // Panes of the Rex server before, once data belongs to this one
+	earlier map[string]uiPane // Panes of the Rex Server before, once data belongs to this one
 }
 
 type uiData struct {
@@ -65,7 +65,7 @@ func (u *uiState) panes(instance string) map[string]uiPane {
 	return maps.Clone(u.data.Panes)
 }
 
-// earlierPanes are the ones we opened in the Rex server before this one, as far as
+// earlierPanes are the ones we opened in the Rex Server before this one, as far as
 // this daemon knows: none once ui.json belonged to this one when it started.
 func (u *uiState) earlierPanes(instance string) map[string]uiPane {
 	u.mu.Lock()

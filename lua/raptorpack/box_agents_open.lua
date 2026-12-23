@@ -36,7 +36,7 @@ local function latest_rows(list)
 	return out
 end
 
---- A Hub run that the shown agent opened, as v3's external row: ↗ and its
+--- A Hub run that the shown agent opened, as an external row: ↗ and its
 --- name, else its agent, in the agent's accent; ⇄ when interactive, ⧉ when
 --- docked.
 local function external_row(r, now)

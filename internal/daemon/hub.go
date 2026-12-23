@@ -52,7 +52,7 @@ type hubs struct {
 
 	adapters agentFiles
 
-	// restored are the Hub panes that were open when the Rex Server before instance
+	// restored are the Hub panes that were open when the Rex Server before this one
 	// ended, which it can bring back with only a login shell, until restoredBy.
 	instance   string
 	restored   map[string]uiPane
@@ -238,7 +238,7 @@ func (h *hubs) closeRestored() bool {
 				continue
 			}
 			if idle {
-				err := h.call("block.close", map[string]any{"session_id": p.Session, "block_id": block}, nil)
+				err := h.closePane(p.Session, block)
 				if err != nil {
 					h.log.Warn("restored Hub pane not closed", "pane", block, "err", err)
 					if waiting {
@@ -267,7 +267,7 @@ func (h *hubs) restoredShell(views map[string]rex.View, block string, p uiPane) 
 		return false, false
 	}
 	var process rex.Process
-	if err := h.block(hub.Run{Block: block}, hubPlace{session: p.Session}, "process", nil, &process); err != nil ||
+	if err := h.block(p.Session, block, "process", nil, &process); err != nil ||
 		process.Foreground == nil || process.Foreground.Name == "login" {
 		return false, false
 	}
@@ -351,7 +351,7 @@ func (h *hubs) settle(run hub.Run, find func(hub.Run) (hubPlace, error)) error {
 		// Rex keeps a pane whose command ended within about a second of its start. A timeout
 		// is recorded before the agent's output is saved, so its pane closes by itself.
 		if at, err := find(run); err == nil && at.open() && end.Status != hub.Timeout {
-			if err := h.call("block.close", map[string]any{"session_id": at.session, "block_id": run.Block}, nil); err != nil {
+			if err := h.closePane(at.session, run.Block); err != nil {
 				h.log.Warn("ended run's pane not closed", "run", run.ID, "err", err)
 			}
 		}
@@ -445,10 +445,14 @@ func (h *hubs) call(method string, params, out any) error {
 	return h.opener.call(h.ctx, method, params, out)
 }
 
-func (h *hubs) block(run hub.Run, at hubPlace, method string, args, out any) error {
+func (h *hubs) closePane(session, block string) error {
+	return h.call("block.close", map[string]any{"session_id": session, "block_id": block}, nil)
+}
+
+func (h *hubs) block(session, block, method string, args, out any) error {
 	ctx, cancel := context.WithTimeout(h.ctx, h.opener.limit)
 	defer cancel()
-	_, err := h.opener.rex.Block(ctx, at.session, run.Block, method, args, out)
+	_, err := h.opener.rex.Block(ctx, session, block, method, args, out)
 	return err
 }
 
@@ -587,7 +591,7 @@ func (h *hubs) pane(run hub.Run, e hub.Exec) openPane {
 
 // closeUnsaved closes a new pane that isn't in the database, as nothing could find it later.
 func (h *hubs) closeUnsaved(run hub.Run) {
-	_ = h.call("block.close", map[string]any{"session_id": run.Session, "block_id": run.Block}, nil)
+	_ = h.closePane(run.Session, run.Block)
 	h.forget(run)
 }
 
@@ -673,7 +677,7 @@ func (h *hubs) folder(named, session, parent string) (string, error) {
 	}
 	var process rex.Process
 	at := hubPlace{session: session}
-	if h.block(hub.Run{Block: parent}, at, "process", nil, &process) == nil && process.Foreground != nil && isFolder(process.Foreground.Cwd) {
+	if h.block(at.session, parent, "process", nil, &process) == nil && process.Foreground != nil && isFolder(process.Foreground.Cwd) {
 		return process.Foreground.Cwd, nil
 	}
 	for _, a := range h.model.status().Agents {
@@ -760,7 +764,7 @@ func (h *hubs) reported(run hub.Run, at hubPlace, unknown error) wire.HubRun {
 	}
 	shown.SessionID, shown.TabID, shown.LayerID = at.session, at.tab.WindowID, at.layer.LayerID
 	var reported rex.ProgramStatus
-	if h.block(run, at, "program_status", nil, &reported) == nil {
+	if h.block(at.session, run.Block, "program_status", nil, &reported) == nil {
 		if state := rex.PaneState(reported.Records); state.State != rex.PaneUnknown {
 			shown.State, shown.Kind, shown.Msg = state.State, state.Kind, state.Msg
 		}
@@ -830,11 +834,11 @@ func (h *hubs) read(_ context.Context, _ talker, p wire.HubRead) (any, error) {
 func (h *hubs) screen(run hub.Run, at hubPlace, lines int) (string, error) {
 	var s hub.Screen
 	// Without unwrap a narrow pane would cut the agent's lines.
-	if err := h.block(run, at, "format", map[string]any{"unwrap": true, "trim": true, "max_bytes": hub.ScreenSize}, &s); err != nil {
+	if err := h.block(at.session, run.Block, "format", map[string]any{"unwrap": true, "trim": true, "max_bytes": hub.ScreenSize}, &s); err != nil {
 		return "", err
 	}
 	return s.Last(lines, func(offset int) (part hub.ScreenPart, err error) {
-		err = h.block(run, at, "blob_read", map[string]any{"id": s.ID, "offset": offset, "max_bytes": hub.ScreenSize}, &part)
+		err = h.block(at.session, run.Block, "blob_read", map[string]any{"id": s.ID, "offset": offset, "max_bytes": hub.ScreenSize}, &part)
 		return part, err
 	})
 }
@@ -848,7 +852,7 @@ func (h *hubs) stop(_ context.Context, _ talker, p wire.HubStop) (any, error) {
 	// A pane that went down with Rex can come back with only a shell, which its entry in
 	// ui.json has closed then.
 	if at.open() {
-		err := h.call("block.close", map[string]any{"session_id": at.session, "block_id": run.Block}, nil)
+		err := h.closePane(at.session, run.Block)
 		if err != nil && !gone(err) {
 			return nil, fmt.Errorf("the run's pane didn't close: %w", err)
 		}
@@ -948,7 +952,7 @@ func (h *hubs) send(_ context.Context, _ talker, p wire.HubSend) (any, error) {
 }
 
 func (h *hubs) input(run hub.Run, at hubPlace, part map[string]any) error {
-	err := h.block(run, at, "input", map[string]any{"parts": []any{part}}, nil)
+	err := h.block(at.session, run.Block, "input", map[string]any{"parts": []any{part}}, nil)
 	if errors.Is(err, rex.ErrNoInput) {
 		return h.cantType()
 	}
@@ -970,7 +974,7 @@ func (h *hubs) ready(run hub.Run, at hubPlace) error {
 		return err
 	}
 	var process rex.Process
-	if err := h.block(run, at, "process", nil, &process); err != nil {
+	if err := h.block(at.session, run.Block, "process", nil, &process); err != nil {
 		return err
 	}
 	inFront := deliver.InFront(process, running, true)
@@ -979,7 +983,7 @@ func (h *hubs) ready(run hub.Run, at hubPlace) error {
 	}
 	own := h.ownState(run.Block, inFront)
 	var reported rex.ProgramStatus
-	if err := h.block(run, at, "program_status", nil, &reported); err != nil {
+	if err := h.block(at.session, run.Block, "program_status", nil, &reported); err != nil {
 		return err
 	}
 	switch state := rex.PaneState(reported.Records).State; {
