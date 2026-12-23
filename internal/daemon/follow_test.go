@@ -223,7 +223,7 @@ func TestFollowFocusAndPin(t *testing.T) {
 		diff := followAgent("diff", 3)
 		diff.Label = "Diff: a.go"
 		f.tab(true, "b", a, b, diff, followAgent("side", 4))
-		follower := f.follow("side")
+		f.follow("side")
 		followWait(time.Second)
 		f.expect("at the start", "b", "› task b")
 		if got := f.last(); len(got.Members) != 2 || got.Tab != "work" || got.Agent != agent.Claude {
@@ -237,24 +237,6 @@ func TestFollowFocusAndPin(t *testing.T) {
 		followWait(sendEvery)
 		f.expect("focus on no agent", "a", "› task a")
 
-		follower.pin("b")
-		followWait(sendEvery)
-		f.expect("pinned", "b", "› task b")
-		f.tab(true, "a", a, b)
-		followWait(sendEvery)
-		f.expect("pinned, focus elsewhere", "b", "› task b")
-		follower.pin("")
-		followWait(sendEvery)
-		f.expect("unpinned", "a", "› task a")
-
-		follower.pin("b")
-		followWait(sendEvery)
-		f.tab(true, "a", a)
-		followWait(sendEvery)
-		f.expect("the pinned one left", "a", "› task a")
-		f.tab(true, "a", a, b)
-		followWait(sendEvery)
-		f.expect("it came back", "a", "› task a")
 	})
 }
 
@@ -884,10 +866,10 @@ func TestFollowHubRuns(t *testing.T) {
 		followWait(pollEvery + sendEvery)
 		wants("moved", "agy-old done external | codex-1 running blocked docked external open | claude-1 running minimized open")
 
-		follower.pin("p")
+		f.tab(true, "p", a, b, p)
 		followWait(sendEvery)
 		wants("another agent is selected", "codex-1 running blocked docked open | claude-1 running minimized open")
-		follower.pin("a")
+		f.tab(true, "a", a, b, p)
 		followWait(sendEvery)
 
 		f.tab(false, "a", a, b, p)

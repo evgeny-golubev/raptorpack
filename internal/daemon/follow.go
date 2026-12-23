@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
@@ -50,9 +49,6 @@ type follower struct {
 	block string // the sidecar's
 	send  func(snapshot json.RawMessage)
 	woken chan struct{}
-
-	mu     sync.Mutex
-	pinned string // a block ID, or empty to follow the focus
 
 	// Only the goroutine of run touches these.
 	tab     tab
@@ -143,15 +139,6 @@ func newFollower(m *model, t *talk, from *sources, block string, send func(snaps
 		model: m, talk: t, from: from, block: block, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
-}
-
-// pin shows this member whichever pane has focus, until it leaves the tab. An
-// empty ID follows the focus again.
-func (f *follower) pin(block string) {
-	f.mu.Lock()
-	f.pinned = block
-	f.mu.Unlock()
-	wake(f.woken)
 }
 
 // run follows until ctx ends.
@@ -261,12 +248,7 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	if f.shown != nil {
 		last = f.shown.pane.BlockID
 	}
-	f.mu.Lock()
-	chosen := sessiontab.Select(list, f.pinned, f.tab.focused, last)
-	if chosen != "" && chosen != f.pinned {
-		f.pinned = ""
-	}
-	f.mu.Unlock()
+	chosen := sessiontab.Select(list, "", f.tab.focused, last)
 	if m := members[chosen]; m != nil && m != f.shown {
 		f.shown, f.shownAt, f.readAt, f.dirty = m, now, now, true
 		f.gather(ctx, m)
