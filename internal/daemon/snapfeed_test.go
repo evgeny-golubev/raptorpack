@@ -5,12 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"log/slog"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,8 +19,6 @@ import (
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
 )
-
-var update = flag.Bool("update", false, "write testdata/snap again")
 
 // readSnap is the envelope and the Snapshot in a snapshot file, or ok false.
 func readSnap(path string) (e snap.Envelope, s sessiontab.Snapshot, ok bool) {
@@ -132,63 +127,5 @@ func TestSnapfeed(t *testing.T) {
 		if _, err := os.Stat(strings.TrimSuffix(file, ".json") + name); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s after the stop: %v", name, err)
 		}
-	}
-}
-
-// TestSnapFixtures writes the snapshot files that the Lua tests read.
-func TestSnapFixtures(t *testing.T) {
-	used := 42.5
-	claude := sessiontab.Member{Block: "block:1", Agent: agent.Claude, Model: "Opus 4.7", State: rex.PaneWorking, Title: "Fix the login", Used: &used, Name: "claude-1"}
-	codex := sessiontab.Member{Block: "block:2", Agent: agent.Codex, State: rex.PaneIdle, Title: "Write the tests", Name: "codex-1"}
-	long := strings.Repeat("a very long title that goes on ", 6)
-	fixtures := map[string]sessiontab.Snapshot{
-		"one_agent": {
-			Tab: "demo", Members: []sessiontab.Member{claude}, Selected: "block:1", Agent: agent.Claude,
-			Title: claude.Title, Model: claude.Model, Branch: "main", Repo: "/tmp/demo",
-		},
-		"two_agents": {
-			Tab: "demo", Members: []sessiontab.Member{claude, codex}, Selected: "block:2", Agent: agent.Codex,
-			Title: codex.Title, Branch: "main", Repo: "/tmp/demo",
-		},
-		"no_agents": {Tab: "demo"},
-		"long_names": {
-			Tab:      "a tab with a name much longer than the sidecar",
-			Members:  []sessiontab.Member{{Block: "block:1", Agent: agent.Claude, State: rex.PaneWorking, Title: long, Name: "claude-1"}},
-			Selected: "block:1", Agent: agent.Claude, Title: long,
-			Branch: "feature/" + strings.Repeat("very-long-branch-name-", 4) + "end", Repo: "/tmp/demo",
-		},
-	}
-	clock := time.UnixMilli(1_766_000_000_000)
-	dir := t.TempDir()
-	w, err := snap.New(dir, func() time.Time { return clock })
-	uiMust(t, err)
-	folder := filepath.Join("..", "..", "testdata", "snap")
-	for _, name := range slices.Sorted(maps.Keys(fixtures)) { // in order, for fixed seqs
-		data, err := json.Marshal(fixtures[name])
-		uiMust(t, err)
-		uiMust(t, w.Write(name, sidecarKind, data))
-		got, err := os.ReadFile(filepath.Join(dir, name+".json"))
-		uiMust(t, err)
-		snapFixture(t, filepath.Join(folder, name+".json"), got)
-	}
-
-	names := map[string]string{}
-	for _, window := range []string{"window:1", "tab-2.a_b", "w/../x", "tab 1", "é"} {
-		names[window] = snap.FileName(window)
-	}
-	data, err := json.MarshalIndent(names, "", "  ")
-	uiMust(t, err)
-	snapFixture(t, filepath.Join(folder, "names.json"), append(data, '\n'))
-}
-
-func snapFixture(t *testing.T, path string, data []byte) {
-	t.Helper()
-	if *update {
-		uiMust(t, os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, data, 0o644))
-		return
-	}
-	want, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(data, want) {
-		t.Errorf("%s differs (run with -update): %v\ngot  %s\nwant %s", path, err, data, want)
 	}
 }

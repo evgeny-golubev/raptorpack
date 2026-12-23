@@ -111,9 +111,10 @@ rx() {
 }
 
 # Starts the throwaway server on $N/rex.sock, sets PID, and refuses to go on
-# unless server.status and the config are the test copies.
+# unless server.status and the config are the test copies. TZ=UTC fixes
+# os.date in the goldens.
 start_server() {
-	nohup "$REX_BIN" server run --listen "$REX_SERVER" >>"$N/server.log" 2>&1 &
+	TZ=UTC nohup "$REX_BIN" server run --listen "$REX_SERVER" >>"$N/server.log" 2>&1 &
 	PID=$!
 	i=0
 	while [ ! -S "$N/rex.sock" ]; do
@@ -229,10 +230,10 @@ sidecar_state() {
 	rx block call -b "$1" state '{}' | sed -n "s/.*\"$2\": *\"*\([^\",}]*\).*/\1/p"
 }
 
-# The Unix time of the goldens' header clock, 09:30 local time, as
+# The Unix time of the goldens' header clock, 2026-12-23 09:30 on the server's UTC, as
 # test_view.lua has it.
 golden_clock() {
-	perl -MPOSIX=mktime -e 'print mktime(0, 30, 9, 23, 11, 126, 0, 0, -1), "\n"'
+	TZ=UTC perl -MPOSIX=mktime -e 'print mktime(0, 30, 9, 23, 11, 126, 0, 0, -1), "\n"'
 }
 
 passed=0

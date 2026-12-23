@@ -1,0 +1,6 @@
+◷ 09:30  app           ⚙
+
+▾ SESSION
+● codex-1           idle
+gpt-test
+⎇ feature

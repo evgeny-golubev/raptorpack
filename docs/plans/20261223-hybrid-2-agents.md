@@ -257,18 +257,18 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 3, Task 5, Task 6, Task 7
 
-- [ ] Move `TestSnapFixtures` and `snapFixture` from `snapfeed_test.go` to `fixtures_test.go`, keeping the four fixtures and `names.json` (only `Settings: config.Items(config.Defaults())` is added to them).
-- [ ] Add a builder as Approach 6: read a sample from `../../testdata/snap/src/` with `transcript.NewReader` and its subagents with `NewAgentReader`, run `state.PlanView(root, running, working, now)` at the sample's own fixed `now`, `Fill` a `Snapshot`, set `Plan` and `Agents` (lanes sorted by `Start`) as `follower.snapshot()` does, move every time by `golden − now` (golden 1798018200), then add a fixed member list, `repo`, `branch` and the default settings.
-- [ ] Add fixtures:
+- [x] Move `TestSnapFixtures` and `snapFixture` from `snapfeed_test.go` to `fixtures_test.go`, keeping the four fixtures and `names.json` (only `Settings: config.Items(config.Defaults())` is added to them).
+- [x] Add a builder as Approach 6: read a sample from `../../testdata/snap/src/` with `transcript.NewReader` and its subagents with `NewAgentReader`, run `state.PlanView(root, running, working, now)` at the sample's own fixed `now`, `Fill` a `Snapshot`, set `Plan` and `Agents` (lanes sorted by `Start`) as `follower.snapshot()` does, move every time by `golden − now` (golden 1798018200), then add a fixed member list, `repo`, `branch` and the default settings.
+- [x] Add fixtures:
   - `claude_session` (gate, plan, one running subagent, log, receipt, two members so MEMBERS shows);
   - `codex_limits` (codex with 5h/7d limits at golden + 2h10m and + 3d3h, effort, mode, `worked_ms`, compactions);
   - `open_items` (questions, a plan approval and tasks, no turn);
   - `error_reading` (`error` and `reading: 40`);
   - `big` (300 log entries, 400 checks, 50 subagents; built in code at the golden clock).
-- [ ] Start the throwaway Rex Server with `TZ=UTC` in `tools/testlib.sh` `start_server`, so the Lua clock (2026-12-23 09:30) is the golden clock and `os.date` is fixed.
-- [ ] Draw the new fixtures' whole-screen goldens with the stage 1 view (`UPDATE=1 make check-server`); the stage 1 goldens stay byte for byte.
-- [ ] Test: without `-update` every fixture matches byte for byte, and every fixture's `data` decodes back into a `Snapshot`; `claude_session`'s subagent is running at the golden clock.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...` and `make check-server`)
+- [x] Start the throwaway Rex Server with `TZ=UTC` in `tools/testlib.sh` `start_server`, so the Lua clock (2026-12-23 09:30) is the golden clock and `os.date` is fixed.
+- [x] Draw the new fixtures' whole-screen goldens with the stage 1 view (`UPDATE=1 make check-server`); the stage 1 goldens stay byte for byte.
+- [x] Test: without `-update` every fixture matches byte for byte, and every fixture's `data` decodes back into a `Snapshot`; `claude_session`'s subagent is running at the golden clock.
+- [x] run tests - must pass (`go test -race ./internal/daemon/...` and `make check-server`)
 
 ### Task 9: Lua agent box
 

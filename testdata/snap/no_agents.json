@@ -1,1 +1,1 @@
-{"schema":1,"kind":"sidecar","seq":1766000000001,"heartbeat":1766000000000,"rex_link":true,"data":{"tab":"demo","talk":{},"gate":{},"turn":{}}}
+{"schema":1,"kind":"sidecar","seq":1766000000001,"heartbeat":1766000000000,"rex_link":true,"data":{"tab":"demo","talk":{},"gate":{},"turn":{},"settings":[{"key":"sidecar.auto_show","label":"Auto-show sidecar","kind":"bool","value":true},{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"note":"applies to new sidecars"}]}}
