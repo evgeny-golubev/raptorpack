@@ -65,15 +65,10 @@ runner_fails_on_lua_error() {
 
 # Waits until the server log shows the plugin loaded.
 smoke_plugin_loaded() {
-	i=0
-	until grep -q "raptorpack: loaded" "$N/server.log"; do
-		i=$((i + 1))
-		if [ "$i" -gt 50 ]; then
-			echo "no 'raptorpack: loaded' in the server log" >&2
-			return 1
-		fi
-		sleep 0.1
-	done
+	within 50 grep -q "raptorpack: loaded" "$N/server.log" || {
+		echo "no 'raptorpack: loaded' in the server log" >&2
+		return 1
+	}
 }
 
 # The plugin's load runs `raptorpack daemon --ensure` once, with no sidecar
@@ -83,15 +78,10 @@ smoke_load_ensures() {
 		echo "a sidecar exists before the daemon runs" >&2
 		return 1
 	}
-	i=0
-	until [ -s "$N/cli.log" ]; do
-		i=$((i + 1))
-		if [ "$i" -gt 50 ]; then
-			echo "the plugin did not run raptorpack" >&2
-			return 1
-		fi
-		sleep 0.1
-	done
+	within 50 [ -s "$N/cli.log" ] || {
+		echo "the plugin did not run raptorpack" >&2
+		return 1
+	}
 	# A second run would come right after the first.
 	sleep 0.5
 	got=$(cat "$N/cli.log")
@@ -125,20 +115,20 @@ feed_next() {
 	feed "$SEQ" "$1" "$2"
 }
 
+# Sets window to the sidecar's, if it knows it.
+knows_window() {
+	window=$(sidecar_state "$SIDE" window) && [ -n "$window" ]
+}
+
 # Opens the sidecar at 40 columns and waits until it knows its window.
 smoke_fed_opens() {
 	shell=$(focused_block "$S") || return 1
 	SIDE=$(open_sidecar "$S" "$shell") || return 1
 	rx block call -b "$SIDE" resize '{"columns":40,"rows":20}' >/dev/null || return 1
-	i=0
-	until window=$(sidecar_state "$SIDE" window) && [ -n "$window" ]; do
-		i=$((i + 1))
-		if [ "$i" -gt 50 ]; then
-			echo "the sidecar found no window: $(rx block call -b "$SIDE" state '{}')" >&2
-			return 1
-		fi
-		sleep 0.2
-	done
+	within 100 knows_window || {
+		echo "the sidecar found no window: $(rx block call -b "$SIDE" state '{}')" >&2
+		return 1
+	}
 	FEED=$SNAP/$(printf '%s' "$window" | sed 's/[^A-Za-z0-9._-]/_/g')
 	SEQ=$(now_ms)
 }
@@ -152,18 +142,13 @@ screen_matches() {
 
 smoke_fed_draws_golden() {
 	feed_next 1 true || return 1
-	i=0
-	until screen_matches "$ROOT/testdata/snap/one_agent.w40.txt"; do
-		i=$((i + 1))
-		if [ "$i" -gt 50 ]; then
-			echo "the sidecar shows:" >&2
-			rx capture -b "$SIDE" >&2
-			echo "want:" >&2
-			cat "$ROOT/testdata/snap/one_agent.w40.txt" >&2
-			return 1
-		fi
-		sleep 0.2
-	done
+	within 100 screen_matches "$ROOT/testdata/snap/one_agent.w40.txt" || {
+		echo "the sidecar shows:" >&2
+		rx capture -b "$SIDE" >&2
+		echo "want:" >&2
+		cat "$ROOT/testdata/snap/one_agent.w40.txt" >&2
+		return 1
+	}
 }
 
 # A new seq is drawn within 400 ms, the worst of 5 runs.
@@ -190,15 +175,10 @@ timing_fed_redraw() {
 
 # Waits until $N/cli.log has the line $1.
 wait_cli_log() {
-	i=0
-	until grep -qx -- "$1" "$N/cli.log" 2>/dev/null; do
-		i=$((i + 1))
-		if [ "$i" -gt 50 ]; then
-			echo "no '$1' in cli.log: $(cat "$N/cli.log" 2>/dev/null)" >&2
-			return 1
-		fi
-		sleep 0.2
-	done
+	within 100 grep -sqx -- "$1" "$N/cli.log" || {
+		echo "no '$1' in cli.log: $(cat "$N/cli.log" 2>/dev/null)" >&2
+		return 1
+	}
 }
 
 # Clicks the agent's name row.

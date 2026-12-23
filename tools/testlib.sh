@@ -159,30 +159,40 @@ end
 print(n)"
 }
 
+# Waits up to $1 tenths of a second for the command after it to pass.
+within() {
+	limit=$1
+	shift
+	i=0
+	until "$@"; do
+		i=$((i + 1))
+		[ "$i" -gt "$limit" ] && return 1
+		sleep 0.1
+	done
+}
+
+has_blocks() {
+	[ "$(blocks_of "$1" "$2")" = "$3" ]
+}
+
 # Waits until session $1 has $3 blocks of flavor $2.
 wait_blocks() {
-	i=0
-	until [ "$(blocks_of "$1" "$2")" = "$3" ]; do
-		i=$((i + 1))
-		if [ $i -gt 75 ]; then
-			echo "$2 blocks in $1: $(blocks_of "$1" "$2"), want $3" >&2
-			return 1
-		fi
-		sleep 0.2
-	done
+	within 150 has_blocks "$@" || {
+		echo "$2 blocks in $1: $(blocks_of "$1" "$2"), want $3" >&2
+		return 1
+	}
+}
+
+shows() {
+	rx capture -b "$1" | grep -q "$2"
 }
 
 # Waits until block $1's screen shows the text $2: it redraws asynchronously.
 wait_capture() {
-	i=0
-	until rx capture -b "$1" | grep -q "$2"; do
-		i=$((i + 1))
-		if [ $i -gt 50 ]; then
-			echo "no $2 in $1" >&2
-			return 1
-		fi
-		sleep 0.2
-	done
+	within 100 shows "$1" "$2" || {
+		echo "no $2 in $1" >&2
+		return 1
+	}
 }
 
 # Left-clicks block $2 of session $1 at column $3, row $4, counted from 1 as

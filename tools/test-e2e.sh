@@ -144,18 +144,6 @@ guarded() {
 	no_real_agents
 }
 
-# Waits up to $1 tenths of a second for the command after it to pass.
-within() {
-	limit=$1
-	shift
-	i=0
-	until "$@"; do
-		i=$((i + 1))
-		[ "$i" -gt "$limit" ] && return 1
-		sleep 0.1
-	done
-}
-
 daemon_answers() {
 	[ -S "$SOCK" ] && [ -n "$(daemon_pids)" ]
 }
