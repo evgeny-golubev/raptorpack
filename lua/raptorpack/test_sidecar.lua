@@ -22,6 +22,8 @@ local modules = {
 	"view",
 	"tabs",
 	"settings_page",
+	"tab_changes",
+	"tab_tasks",
 }
 
 local function equal(actual, expected, what)
@@ -44,6 +46,7 @@ local function read_fixture(name)
 end
 local fixture = read_fixture("one_agent")
 local two_agents = real.json.decode(read_fixture("two_agents"))
+local changes_repo = read_fixture("changes_repo")
 
 --- Writes the window's snapshot as the daemon does: the .json, then the .seq.
 local function publish(seq, hb, change)
@@ -703,33 +706,143 @@ function tests.subagent_runs_the_ticker()
 	assert(st.ticker and not st.ticker.stopped, "a running subagent starts the ticker")
 end
 
-function tests.two_tabs_draw_an_empty_row_under_the_bar()
-	local b = ready()
-	local tabs = package.loaded["extensions.raptorpack.tabs"]
-	local list = tabs.list
-	tabs.list = function()
-		return { { id = "session", label = "Session" }, { id = "other", label = "Other" } }
-	end
-	local ok, err = pcall(function()
-		local lines = {}
-		for line in (draw(b) .. "\n"):gmatch("(.-)\n") do
-			lines[#lines + 1] = line
+--- Publishes changes_repo's data with the `plugins.<id>` items in `on` set,
+--- then draws.
+local function with_tabs(b, seq, on)
+	publish(seq, seq + 90, function(env)
+		env.data = real.json.decode(changes_repo).data
+		for _, item in ipairs(env.data.settings) do
+			local id = item.key:match("^plugins%.(.*)")
+			if id then
+				item.value = on[id] == true
+			end
 		end
-		has(lines[1], "Session", "the bar")
-		has(lines[1], "⚙", "the gear on the bar")
-		equal(lines[2], "", "an empty row under the bar")
-		has(lines[3], "◷", "the clock row under it")
-		equal(lines[3]:find("⚙", 1, true), nil, "no second gear on the clock row")
-		equal(b.cache.gear_row, 1, "the gear's row")
-		click(b, 40, 3)
-		equal(b.cache.page, nil, "no gear on the clock row")
-		click(b, 40, 1)
-		equal(b.cache.page ~= nil, true, "the bar's gear opens the page")
-		local _, page = draw(b)
-		equal(page[3]:find("⚙", 1, true), nil, "no second gear on the page's clock row")
 	end)
-	tabs.list = list
-	assert(ok, err)
+	poll()
+	return draw(b)
+end
+
+local function lines_of(text)
+	local lines = {}
+	for line in (text .. "\n"):gmatch("(.-)\n") do
+		lines[#lines + 1] = line
+	end
+	return lines
+end
+
+function tests.a_tab_on_shows_the_bar_and_off_returns_to_session()
+	local b = ready()
+	local lines = lines_of(with_tabs(b, 11, { changes = true }))
+	has(lines[1], " Session  Changes ", "the bar")
+	has(lines[1], "⚙", "the gear on the bar")
+	equal(lines[2], "", "an empty row under the bar")
+	has(lines[3], "◷", "the clock row under it")
+	equal(lines[3]:find("⚙", 1, true), nil, "no second gear on the clock row")
+	click(b, 40, 3)
+	equal(b.cache.page, nil, "no gear on the clock row")
+	click(b, 12, 1)
+	equal(b.state.tab, "changes", "a click on the bar shows Changes")
+	lines = lines_of(draw(b))
+	equal(lines[2], "", "an empty row under the bar")
+	has(lines[3], "feature/login", "the Changes tab from row 3")
+	b.state.tabs.changes.tree = true
+	click(b, 3, 1)
+	equal(b.state.tab, nil, "a click on Session")
+	click(b, 12, 1)
+	lines = lines_of(with_tabs(b, 12, {}))
+	equal(b.state.tab, nil, "turned off: back to Session")
+	equal(b.state.tabs.changes, nil, "its state is dropped")
+	equal(b.cache.bar, nil, "no bar")
+	has(lines[1], "⚙", "the gear on the clock row")
+	equal(b.cache.gear_row, 1, "the gear's row")
+	with_tabs(b, 13, { changes = true })
+	press(b, "tab")
+	draw(b)
+	equal(b.state.tabs.changes.tree, nil, "on again: a fresh state")
+end
+
+function tests.tab_and_shift_tab_wrap_through_the_tabs()
+	local b = ready()
+	with_tabs(b, 11, { changes = true, tasks = true })
+	local seen = {}
+	for _ = 1, 3 do
+		press(b, "tab")
+		seen[#seen + 1] = b.state.tab or "session"
+	end
+	equal(table.concat(seen, " "), "changes tasks session", "tab")
+	press(b, "shift+tab")
+	equal(b.state.tab, "tasks", "shift+tab wraps to the last")
+	has(draw(b), "Loading tasks…", "the Tasks tab draws")
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "tasks calls wait for tab_runner")
+end
+
+function tests.brackets_on_the_changes_tab_pick_no_box()
+	local b = ready()
+	with_tabs(b, 11, { changes = true })
+	press(b, "tab")
+	draw(b)
+	press(b, "]")
+	press(b, "[")
+	equal(b.cache.focus, nil, "no Session box picked")
+end
+
+function tests.changes_enter_and_click_run_diff()
+	local b = ready()
+	with_tabs(b, 11, { changes = true })
+	press(b, "tab")
+	draw(b)
+	press(b, "down")
+	press(b, "enter")
+	equal(#st.started, 0, "diff runs in a task")
+	run()
+	local argv = st.started[1].argv
+	equal(
+		table.concat(argv, " "),
+		BIN .. " diff --sidecar side --scope turn internal/auth/login.go",
+		"enter on the first file"
+	)
+	equal(#argv, 7, "the path is one argument")
+	local _, lines = draw(b)
+	local y
+	for i, line in ipairs(lines) do
+		if line:find("login_test.go", 1, true) then
+			y = i
+		end
+	end
+	assert(y, "the second file is drawn")
+	click(b, 5, y)
+	run()
+	equal(
+		table.concat(st.started[2].argv, " ", 2),
+		"diff --sidecar side --scope turn internal/auth/login_test.go",
+		"a click"
+	)
+end
+
+function tests.failing_diff_shows_the_toast()
+	local b = ready()
+	with_tabs(b, 11, { changes = true })
+	press(b, "tab")
+	st.result = { ok = false, code = 1, stderr = "raptorpack: no sidecar side" }
+	press(b, "enter")
+	run()
+	local lines = lines_of(draw(b))
+	has(lines[3], "! raptorpack: no sidecar side", "the toast under the bar")
+	has(table.concat(lines, "\n"), "feature/login", "the tab still draws")
+	run(sidecar.TOAST + 1)
+	equal(draw(b):find("no sidecar", 1, true), nil, "toast gone after 4 s")
+end
+
+function tests.comma_opens_the_page_from_the_changes_tab()
+	local b = ready()
+	with_tabs(b, 11, { changes = true })
+	press(b, "tab")
+	press(b, ",")
+	has(draw(b), "SETTINGS", "the page")
+	press(b, "escape")
+	has(draw(b), "feature/login", "back on the Changes tab")
 end
 
 --- A ready sidecar with its Settings page open.

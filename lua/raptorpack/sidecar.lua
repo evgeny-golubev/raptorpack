@@ -5,6 +5,8 @@
 -- Settings page shows while self.cache.page is set. self.cache.picked is the
 -- member just picked, until a snapshot selects it or lacks it, its select
 -- fails, or a snapshot comes after its select's answer (self.cache.answered).
+-- self.cache.tabs is the tab list of the last snapshot, self.state.tab the
+-- active tab's id (nil for Session), and self.state.tabs each tab's state.
 local snap = require("extensions.raptorpack.snap")
 local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
@@ -97,6 +99,50 @@ local function listed(self, block)
 	return false
 end
 
+--- Builds the tab list from the snapshot's settings, keeping each loaded
+--- module. A tab turned off loses its state; showing it falls back to Session.
+local function refresh_tabs(self)
+	local loaded = {}
+	for _, t in ipairs(self.cache.tabs or {}) do
+		loaded[t.id] = t.mod
+	end
+	local list, on = tabs.list(view.data(self.cache.env).settings), {}
+	for _, t in ipairs(list) do
+		t.mod, on[t.id] = loaded[t.id], true
+	end
+	for id in pairs(self.state.tabs or {}) do
+		if not on[id] then
+			self.state.tabs[id] = nil
+		end
+	end
+	if not on[self.state.tab] then
+		self.state.tab = nil
+	end
+	self.cache.tabs = list
+end
+
+--- The active tab other than Session: its entry, module and state.
+local function active(self)
+	local list = self.cache.tabs or {}
+	local t = list[tabs.index(list, self.state.tab)]
+	local mod = t and t.id ~= "session" and tabs.load(t)
+	if not mod then
+		return nil
+	end
+	self.state.tabs = self.state.tabs or {}
+	self.state.tabs[t.id] = self.state.tabs[t.id] or {}
+	return t, mod, self.state.tabs[t.id]
+end
+
+--- What tab `t`'s module draws from: the snapshot's data, or for Tasks and
+--- Reminders the view its calls keep in its state.
+local function tab_data(self, t, ts)
+	if t.module == "tab_tasks" then
+		return ts.view
+	end
+	return view.data(self.cache.env)
+end
+
 local function poll(self)
 	local seq, hb
 	if self.cache.window then
@@ -109,6 +155,7 @@ local function poll(self)
 		local env, err = snap.load(path(self, ".json"))
 		if env then
 			self.cache.env, self.cache.load_err = env, nil
+			refresh_tabs(self)
 			local picked = self.cache.picked
 			if picked == view.data(env).selected or picked == self.cache.answered or not listed(self, picked) then
 				self.cache.picked = nil
@@ -264,10 +311,18 @@ end
 -- Rows a wheel notch scrolls.
 local wheel_rows = 3
 
---- Scrolls to row offset `to`, kept within the rows the last draw had.
+--- Scrolls the shown tab to row offset `to`, kept within the rows the last
+--- draw had.
 local function scroll_to(self, to)
-	self.state.scroll = math.max(0, math.min(self.cache.bottom or 0, to))
+	local _, _, ts = active(self)
+	ts = ts or self.state
+	ts.scroll = math.max(0, math.min(self.cache.bottom or 0, to))
 	self:redraw()
+end
+
+local function scrolled(self)
+	local _, _, ts = active(self)
+	return (ts or self.state).scroll or 0
 end
 
 local function page_rows(self)
@@ -337,13 +392,30 @@ local page_keys = {
 	end,
 }
 
+local function show_tab(self, i)
+	local t = (self.cache.tabs or {})[i]
+	self.state.tab = t and t.id ~= "session" and t.id or nil
+	self.cache.page = nil
+	self:redraw()
+end
+
 local function switch(self, step)
-	local list = tabs.list()
+	local list = self.cache.tabs or {}
 	if #list > 1 then
 		local i = tabs.index(list, self.state.tab) + step
-		self.state.tab = list[(i - 1) % #list + 1].id
-		self.cache.page = nil
+		show_tab(self, (i - 1) % #list + 1)
+	end
+end
+
+--- Runs what a tab's key or click gave: "redraw", or a { "diff", scope,
+--- path } action. Tasks calls wait for tab_runner (Task 17).
+local function tab_result(self, result)
+	if result == "redraw" then
+		self.cache.reveal = true
 		self:redraw()
+	elseif type(result) == "table" and result[1] == "diff" then
+		self:redraw()
+		run_cli(self, { { "diff", "--sidecar", self.id, "--scope", result[2], result[3] } })
 	end
 end
 
@@ -355,10 +427,10 @@ local session_keys = {
 		move(self, 1)
 	end,
 	pageup = function(self)
-		scroll_to(self, (self.state.scroll or 0) - page_rows(self))
+		scroll_to(self, scrolled(self) - page_rows(self))
 	end,
 	pagedown = function(self)
-		scroll_to(self, (self.state.scroll or 0) + page_rows(self))
+		scroll_to(self, scrolled(self) + page_rows(self))
 	end,
 	home = function(self)
 		scroll_to(self, 0)
@@ -388,6 +460,9 @@ local session_keys = {
 	end,
 }
 
+-- Keys the sidecar keeps on every tab, as they scroll it.
+local scroll_keys = { pageup = true, pagedown = true, home = true, ["end"] = true }
+
 local function press(self, name)
 	if name == "tab" then
 		switch(self, 1)
@@ -401,8 +476,17 @@ local function press(self, name)
 		if page_keys[name] then
 			page_keys[name](self)
 		end
-	elseif session_keys[name] then
-		session_keys[name](self)
+	else
+		local t, mod, ts = active(self)
+		if not t then
+			if session_keys[name] then
+				session_keys[name](self)
+			end
+		elseif scroll_keys[name] then
+			session_keys[name](self)
+		elseif mod.key then
+			tab_result(self, mod.key(ts, tab_data(self, t, ts), name))
+		end
 	end
 end
 
@@ -486,10 +570,10 @@ M.type = {
 		end
 		local drawn = {}
 		local cols = frame.width
-		self.cache.width, self.cache.drawn, self.cache.gear_row = cols, drawn, nil
+		self.cache.width, self.cache.drawn, self.cache.gear_row, self.cache.bar = cols, drawn, nil, nil
 		self.cache.minute = os.date("%H:%M", view.clock())
 		self.state.drawn_seq = self.cache.env and self.cache.env.seq
-		local list = tabs.list()
+		local list = self.cache.tabs or tabs.list()
 		-- The settings button ends the tab bar, else the clock row. An empty
 		-- row parts the bar from the page.
 		local top = 0
@@ -521,6 +605,45 @@ M.type = {
 			table.insert(rows, 1, view.header(view.data(self.cache.env), cols, top > 0))
 			self.cache.gear_row = self.cache.gear_row or top + 1
 			show(rows, 0)
+			return
+		end
+		local t, mod, ts = active(self)
+		if t then
+			local rows, pinned, targets = mod.rows(ts, tab_data(self, t, ts), cols)
+			pinned = pinned or 0
+			-- index maps a drawn row back to the module's, for its clicks.
+			local index = {}
+			for i = 1, #rows do
+				index[i] = i
+			end
+			local toast_text = self.cache.toast and format.plain(self.cache.toast.text) or ""
+			if toast_text ~= "" then
+				table.insert(rows, 1, format.fit({ { "! " .. toast_text, format.colours.red } }, cols))
+				table.insert(index, 1, false)
+				pinned = pinned + 1
+			end
+			pinned = math.min(pinned, height)
+			local body = height - pinned
+			local bottom = math.max(0, #rows - pinned - body)
+			local scroll = ts.scroll or 0
+			local sel = targets and targets.selected
+			if self.cache.reveal and sel then
+				sel = sel + (toast_text ~= "" and 1 or 0) - pinned
+				scroll = math.max(math.min(scroll, sel - 1), sel - body)
+			end
+			self.cache.reveal = nil
+			scroll = math.max(0, math.min(bottom, scroll))
+			ts.scroll, self.cache.bottom, self.cache.height = scroll, bottom, height
+			local shown, at = {}, {}
+			for i = 1, pinned do
+				shown[i], at[i + top] = rows[i], index[i]
+			end
+			for i = pinned + 1 + scroll, math.min(#rows, scroll + height) do
+				shown[#shown + 1] = rows[i]
+				at[#shown + top] = index[i]
+			end
+			self.cache.tab_rows = at
+			show(shown, 0)
 			return
 		end
 		local rows, gear = session_rows(self, cols, top > 0)
@@ -568,7 +691,7 @@ M.type = {
 				return
 			end
 			if ev.kind == "wheel" and ev.dy and not self.cache.page then
-				scroll_to(self, (self.state.scroll or 0) + ev.dy * wheel_rows)
+				scroll_to(self, scrolled(self) + ev.dy * wheel_rows)
 				return
 			end
 			if ev.kind ~= "press" or ev.button ~= "left" then
@@ -580,12 +703,25 @@ M.type = {
 				toggle_page(self)
 				return
 			end
+			if ev.y == 1 and self.cache.bar then
+				local i = tabs.hit(self.cache.bar, ev.x)
+				if i then
+					show_tab(self, i)
+				end
+				return
+			end
 			local row = (self.cache.drawn or {})[ev.y]
+			local t, mod, ts = active(self)
 			if self.cache.page then
 				if row and row.item then
 					self.cache.page.row = row.item
 					change(self, "toggle")
 					self:redraw()
+				end
+			elseif t then
+				local i = (self.cache.tab_rows or {})[ev.y]
+				if i and mod.click then
+					tab_result(self, mod.click(ts, tab_data(self, t, ts), i, ev.x))
 				end
 			elseif row and row.box then
 				fold(self, row.box)

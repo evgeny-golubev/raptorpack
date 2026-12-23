@@ -514,23 +514,23 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 1, Task 13, Task 15
 
-- [ ] Build the tab list from `tabs.list(data.settings)` on each new snapshot.
+- [x] Build the tab list from `tabs.list(data.settings)` on each new snapshot.
   - Keep `self.state.tab` when that tab is still on; otherwise go back to Session.
   - Drop the state of a tab that was turned off.
   - The tab bar shows when one or more tabs are on, with v3's empty row under it. The gear stays on the bar, or on the clock row without one.
-- [ ] Route rows, keys, clicks and the wheel to the active tab's module; Session keeps today's code.
+- [x] Route rows, keys, clicks and the wheel to the active tab's module; Session keeps today's code.
   - `tab`/`shift+tab` and a bar click switch tabs; `[`/`]` stay Session's.
   - `,` opens the settings page from any tab.
   - The `diff` action runs `cli.run({"diff","--sidecar",self.id,"--scope",scope,path})` through `run_cli`, and errors show the 4 s toast.
   - Tasks actions are handed to `tab_runner` in Task 17; until then they are ignored.
-- [ ] Tests (fake rex):
+- [x] Tests (fake rex):
   - A snapshot with `plugins.changes` on shows the bar with Session and Changes, and turning it off returns to Session.
   - `tab` and `shift+tab` wrap through the tabs.
   - `[` on the Changes tab doesn't pick a Session box.
   - Enter on a Changes file starts `{BIN, "diff", "--sidecar", <id>, "--scope", "turn", <path>}`.
   - A failing diff shows the toast.
   - `,` opens the settings page from the Changes tab.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 17: Tasks calls and input
 
