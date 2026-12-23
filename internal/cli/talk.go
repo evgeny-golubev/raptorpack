@@ -43,8 +43,8 @@ type talk struct {
 	flags          *flag.FlagSet
 	tab            wire.TalkTab
 	json           bool
-	// sidecar is the block of a call for the user, which goes to held instead.
-	sidecar, held string
+	// sidecar is the block of a call for the user, which goes to heldMethod instead.
+	sidecar, heldMethod string
 }
 
 func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *talk {
@@ -72,8 +72,8 @@ func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *tal
 	return t
 }
 
-// sidecarFlag lets a sidecar call held instead, for the user.
-func (t *talk) sidecarFlag(held string) {
+// sidecarFlag lets a sidecar call heldMethod instead, for the user.
+func (t *talk) sidecarFlag(heldMethod string) {
 	t.flags.Func("sidecar", "", func(s string) error {
 		if s == "" {
 			return errors.New("the block is missing")
@@ -81,7 +81,7 @@ func (t *talk) sidecarFlag(held string) {
 		t.sidecar = s
 		return nil
 	})
-	t.held = held
+	t.heldMethod = heldMethod
 }
 
 func (t *talk) number(option string, value *int64, parse func(string) (int64, error)) {
@@ -205,7 +205,7 @@ func daemonAway(err error) bool {
 // is empty for a call that changes nothing.
 func (t *talk) call(method string, params any, look string) (json.RawMessage, error) {
 	if t.sidecar != "" {
-		return t.callOnce(t.held, params)
+		return t.callOnce(t.heldMethod, params)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), talkLimit)
 	defer cancel()
