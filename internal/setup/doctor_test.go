@@ -122,7 +122,7 @@ func TestDoctorHealthy(t *testing.T) {
 	if !r.Daemon.Running || r.Daemon.Version != doctorVersion {
 		t.Errorf("daemon %+v", r.Daemon)
 	}
-	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 37 {
+	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 64 {
 		t.Errorf("rex %+v", r.Rex)
 	}
 	for _, id := range items {
@@ -147,7 +147,7 @@ func TestDoctorNothingInstalled(t *testing.T) {
 	if r.Daemon != (DaemonReport{}) || len(r.Hints) > 0 {
 		t.Errorf("daemon %+v, hints %q", r.Daemon, r.Hints)
 	}
-	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 37 {
+	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 64 {
 		t.Errorf("rex %+v", r.Rex)
 	}
 	if calls := s.Calls(); len(calls) != 1 || calls[0].Method != "server.version" {

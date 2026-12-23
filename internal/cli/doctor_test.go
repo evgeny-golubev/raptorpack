@@ -41,7 +41,7 @@ func TestDoctor(t *testing.T) {
 
 	t.Setenv("REX_SERVER", "unix://"+rextest.New(t).Socket)
 	out, in := doctor(0, "\n")
-	contains(out, "Rex         0.0.0-fake connected, API revision 37\n", "Claude Code hooks   not installed  claude isn't installed\n", "Nothing is broken.\n")
+	contains(out, "Rex         0.0.0-fake connected, API revision 64\n", "Claude Code hooks   not installed  claude isn't installed\n", "Nothing is broken.\n")
 	if in.Len() != 1 || strings.Contains(out, "Enter") {
 		t.Error("it waits without --wait")
 	}
