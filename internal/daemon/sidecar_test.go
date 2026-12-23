@@ -228,26 +228,6 @@ func TestSidecarOnlyForAgentsInSplits(t *testing.T) {
 	d.expectCalls("only others left", 1, 1)
 }
 
-func TestSidecarNotInTheDashboardsTab(t *testing.T) {
-	s, p, session, tab, a, _ := sidecarTab1(t)
-	dashboards, dashboard := s.AddTab(session, dashboardLabel)
-	s.LabelPane(dashboard, dashboardLabel)
-	b := s.AddSplit(dashboard)
-	float := s.AddFloat(tab) // over an agent's tab, as ours or one of 1.x
-	s.LabelPane(float, dashboardLabel)
-	s.SetProcess(a, program(7, "claude", "/src"))
-	s.SetProcess(b, program(8, "claude", "/src"))
-	d := startSidecars(t, s, p)
-	d.look(a, b)
-	d.expectCalls("beside the Dashboard", 1, 0)
-	if d.own(dashboards) != "" || d.own(tab) == "" {
-		t.Error("a sidecar in the Dashboard's tab, or none beside its float")
-	}
-	if _, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: dashboards}); failed == nil || failed.Code != wire.CodeNoAgent {
-		t.Errorf("toggle: %v", failed)
-	}
-}
-
 func TestSidecarFollowsAMovedAgent(t *testing.T) {
 	s, p, session, one, a, _ := sidecarTab1(t)
 	two, _ := s.AddTab(session, "Window 2f")

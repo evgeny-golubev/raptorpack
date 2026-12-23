@@ -463,9 +463,10 @@ func (t *talk) runsOf(ctx context.Context, tab int64, panes []string) ([]tabRun,
 
 // The labels of v2's floats.
 const (
-	viewLabel     = "View: "
-	diffLabel     = "Diff: "
-	settingsLabel = "RaptorPack: Settings"
+	viewLabel      = "View: "
+	diffLabel      = "Diff: "
+	settingsLabel  = "RaptorPack: Settings"
+	dashboardLabel = "Agent Dashboard"
 )
 
 // helperPane tells the panes that never count as an agent's, whatever runs there.

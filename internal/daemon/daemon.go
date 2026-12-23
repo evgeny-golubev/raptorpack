@@ -97,14 +97,11 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	hubs := newHubs(ctx, conversation, p, from.adapters)
 	hubs.handle(s)
 	hubs.handleJump(s)
-	newDashOpener(hubs, current).handle(s)
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters
 	texts.handle(s, m.status, conversation.delivered)
 	handleSession(s, m, conversation, from, ui)
-	dashes := newDashboards(m, conversation, from)
-	dashes.handle(s)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
 	sidecars.handle(ctx, s)
 
@@ -116,7 +113,6 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		following.Go(func() { hubs.run(ctx) })
-		following.Go(func() { dashes.run(ctx) })
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)

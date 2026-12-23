@@ -177,10 +177,10 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 3
 
-- [ ] Remove the `dashboard` command from `commands()`. In `daemon.go`, drop `newDashOpener`, `newDashboards`, `dashes.handle` and `dashes.run`. Keep `hubs.handleJump` (`MethodDashboardJump`), which `focus` uses.
-- [ ] In `sidecar.go`, drop `tab.dashboard` and its skip, and the matching test cases. Move `dashboardLabel` into `follow.go` for `helperPane`.
-- [ ] Test: `grep -rn 'raptorpack/internal/dashboard"' --include='*.go' internal | grep -v internal/pane` prints nothing.
-- [ ] run tests - must pass (`go build ./... && go test -race ./internal/daemon/... ./internal/cli/...`)
+- [x] Remove the `dashboard` command from `commands()`. In `daemon.go`, drop `newDashOpener`, `newDashboards`, `dashes.handle` and `dashes.run`. Keep `hubs.handleJump` (`MethodDashboardJump`), which `focus` uses.
+- [x] In `sidecar.go`, drop `tab.dashboard` and its skip, and the matching test cases. Move `dashboardLabel` into `follow.go` for `helperPane`.
+- [x] Test: `grep -rn 'raptorpack/internal/dashboard"' --include='*.go' internal | grep -v internal/pane` prints nothing.
+- [x] run tests - must pass (`go build ./... && go test -race ./internal/daemon/... ./internal/cli/...`)
 
 ### Task 5: Remove the pane, plugin, strip, settings and viewer commands
 

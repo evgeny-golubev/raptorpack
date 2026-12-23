@@ -187,18 +187,15 @@ func TestJumpToAFloatThatStaysMinimized(t *testing.T) {
 	d.want("Rex.app", d.selected(), nil)
 }
 
-// Both refuse at once, before they look for a pane.
-func TestDashboardWithoutRexConnected(t *testing.T) {
+// It refuses at once, before it looks for a pane.
+func TestJumpWithoutRexConnected(t *testing.T) {
 	m := followModel()
 	h := newHubs(t.Context(), &talk{model: m, log: m.log}, paths.Paths{}, nil)
 	s := newServer("1", m.log)
 	h.handleJump(s)
-	newDashOpener(h, nil).handle(s)
-	for _, method := range []string{wire.MethodDashboardJump, wire.MethodDashboardOpen} {
-		_, failed := s.handlers[method](t.Context(), wire.Hello{}, json.RawMessage(`{"block_id":"block:1"}`))
-		if failed == nil || failed.Code != wire.CodeNoAgent || failed.Message != errNoRex.Error() {
-			t.Errorf("%s: got %v", method, failed)
-		}
+	_, failed := s.handlers[wire.MethodDashboardJump](t.Context(), wire.Hello{}, json.RawMessage(`{"block_id":"block:1"}`))
+	if failed == nil || failed.Code != wire.CodeNoAgent || failed.Message != errNoRex.Error() {
+		t.Errorf("got %v", failed)
 	}
 }
 

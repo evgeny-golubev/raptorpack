@@ -58,11 +58,10 @@ type sidecars struct {
 
 // sidecarTab is a tab as Rex has it now.
 type sidecarTab struct {
-	session   string
-	window    rex.Window
-	agents    []wire.AgentPane // those that a sidecar is for
-	stale     bool             // the model has other panes in it, so maybe other agents
-	dashboard bool             // the Dashboard's own tab
+	session string
+	window  rex.Window
+	agents  []wire.AgentPane // those that a sidecar is for
+	stale   bool             // the model has other panes in it, so maybe other agents
 }
 
 // lostSidecar is a call to open one in a tab that got no answer, so Rex may have
@@ -209,21 +208,31 @@ func readTabs(ctx context.Context, o *opener, m *model, sessions map[string]bool
 					l.labels[b.BlockID] = b.Label
 					panes++
 					tab.stale = tab.stale || !known[b.BlockID]
-					tab.dashboard = tab.dashboard || layer.Kind == rex.LayerTiled && b.Label == dashboardLabel
 					i := slices.IndexFunc(inTab, func(a wire.AgentPane) bool { return a.BlockID == b.BlockID })
 					if i >= 0 && layer.Kind == rex.LayerTiled && !agent.IsHub(b.Label) && !helperPane(b.Label) {
 						tab.agents = append(tab.agents, inTab[i])
 					}
 				}
 			}
-			if tab.dashboard {
-				tab.agents = nil
-			}
 			tab.stale = tab.stale || panes != len(known)
 			l.tabs[w.WindowID] = tab
 		}
 	}
 	return l
+}
+
+// paneAt is where the pane is. Without a layer, Rex doesn't have it.
+func paneAt(views []rex.View, block string) hubPlace {
+	for _, v := range views {
+		for _, tab := range v.Windows {
+			for _, layer := range tab.Layers {
+				if slices.ContainsFunc(layer.Blocks, func(b rex.Block) bool { return b.BlockID == block }) {
+					return hubPlace{v.SessionID, v, tab, layer}
+				}
+			}
+		}
+	}
+	return hubPlace{}
 }
 
 // note logs a failure once, as most things are tried again.
