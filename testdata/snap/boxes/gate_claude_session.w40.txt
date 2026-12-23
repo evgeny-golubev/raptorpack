@@ -1,0 +1,7 @@
+
+╭ GATE · permissions ──────── 2 checks ╮
+│ ⣿⣿                                   │
+│ ■ 2 allowed  ■ 0 classifier          │
+│ ✗ 0 denied                           │
+│ f: file 2  s: shell 0  o: other 0    │
+╰──────────────────────────────────────╯

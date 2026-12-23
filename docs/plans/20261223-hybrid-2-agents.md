@@ -290,11 +290,11 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 8
 
-- [ ] Port v3 `M.gate(data, cols, folded, focus)`: `GATE · permissions`, `N checks` on the right, the sparkline of the latest checks (`⣿` allowed, `✗` denied, a subagent's in its own style), then the verdict and family counts.
-- [ ] Port v3 `M.plan(data, cols, accent, folded, focus)`: `PLAN`, the `▰▱` gauge with `done/total` and the phase, then the task rows that v3's `plans.shown` picks; port `plans.shown` (from `rex-sidecar/plan.lua:144`) into this module as a local function.
-- [ ] Each draws nothing when its data is missing or empty.
-- [ ] Tests: goldens from `claude_session` and `big` at 40 and 24; folded summaries as v3; `plans.shown`'s table (done, running, waiting tasks; more tasks than fit); a denied check shows `✗`.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Port v3 `M.gate(data, cols, folded, focus)`: `GATE · permissions`, `N checks` on the right, the sparkline of the latest checks (`⣿` allowed, `✗` denied, a subagent's in its own style), then the verdict and family counts.
+- [x] Port v3 `M.plan(data, cols, accent, folded, focus)`: `PLAN`, the `▰▱` gauge with `done/total` and the phase, then the task rows that v3's `plans.shown` picks; port `plans.shown` (from `rex-sidecar/plan.lua:144`) into this module as a local function.
+- [x] Each draws nothing when its data is missing or empty.
+- [x] Tests: goldens from `claude_session` and `big` at 40 and 24; folded summaries as v3; `plans.shown`'s table (done, running, waiting tasks; more tasks than fit); a denied check shows `✗`.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 11: Lua AGENTS and OPEN boxes
 

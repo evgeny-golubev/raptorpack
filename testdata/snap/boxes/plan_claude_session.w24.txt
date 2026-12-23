@@ -1,0 +1,7 @@
+
+▾ PLAN         ● running
+20261202-tabs
+▰▰▰▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱▱ 3/6
+✓ 1 Shared helpers
+● 2 Draw the tabs
+○ 3 Update documentation
