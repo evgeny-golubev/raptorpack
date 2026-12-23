@@ -50,8 +50,8 @@ and run `setup --only <item>` again for the item you changed.
 | `make build` | Builds `bin/raptorpack` | `bin/`, which git ignores |
 | `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
-| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, `assets/rex/test.lua`, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners and a timing check (a new seq is drawn in under 400 ms) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
-| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. Then it stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
+| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, `assets/rex/test.lua`, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`) and a timing check (a new seq is drawn in under 400 ms) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
+| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. A tab with looping stub agents checks the conversation: the doorbell, the talk verbs, Claude's waiter, `codex queue`, the user's cancel from the sidecar, and that a plain shell isn't the user (`smoke_e2e_doorbell`, `smoke_e2e_talk_verbs`, `smoke_e2e_claude_waiter`, `smoke_e2e_codex_queue`, `smoke_e2e_held_user`, and `timing_e2e_talk`: each `answer` and `cancel --sidecar` in under 500 ms). Then it stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
 | `make check-flaky` | `check-server` and `check-e2e` twice each. Any failure fails | The same |
 | `make check-isolated` | `check`, `check-server` and `check-e2e` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
@@ -146,9 +146,39 @@ git diff testdata
   bar) and row 2 (blank), then compare rows 3 and down with the same files.
 - `TestTasksFixtures` builds `testdata/tasks/*.json` from the fake provider at
   the golden clock.
+- `chat_talk.json` is built from a real conversation store in a temporary
+  folder: one tab with `claude-1` and `codex-1`, a note, an ask to both with
+  one answer, an answered ask, a pending one and a request codex-1 holds. It
+  goes through the same `SetChat` and `NewHeld` the daemon uses. It is written
+  after `changes_repo`, so the other fixtures keep their seqs.
 - In `check-e2e` the stub `claude` copies the Claude sample under the test
   HOME and moves its times to a minute ago: the daemon shows a plan only for 10
   minutes after its last step.
+
+## Stub agents
+
+`tools/test-e2e.sh` writes stub `claude` and `codex` programs into the test's
+`bin/`. Their argv0 is `$N/bin/<agent>`, so the daemon takes them for agents
+and the `no_real_agents` guard for stubs.
+
+- `claude` just sleeps without the variables below, as the stage 2 and 2b
+  smokes need.
+- `codex` reports idle, reads every line typed into its pane and appends it to
+  `$N/typed.codex`. For a doorbell line with `read --request N` it runs
+  `raptorpack answer N "stub codex got N"`, or `raptorpack hold N "needs the
+  user"` while `$N/codex.hold` exists. Called as `codex queue …`, it appends
+  its arguments to `$N/codex.queue` and exits 0.
+- `RP_STUB_HOOKS=1` makes `codex` run its `session-start` hook first, with the
+  session `stub-session`, so the daemon delivers with `codex queue`.
+- `RP_STUB_LOOP=1` makes `claude` watch for `$N/claude.run`. It runs the
+  command there once, as its own child so the call is that agent's, writes the
+  output and exit code to `$N/claude.out`, and removes the file. The test shell
+  has no `$REX_BLOCK`, so the smokes speak as `claude-1` this way.
+- `RP_STUB_WAITER=1`, with `RP_STUB_LOOP=1`, makes `claude` run Claude's waiter
+  hook (`raptorpack hook claude wait`) instead, again and again, and append what it
+  prints and `exit CODE` to `$N/claude.wake`.
+
+The doorbell is checked by what lands in a stub's pane. No real agent runs.
 
 For one test, add `-run '^TestName$'`. `-update` doesn't delete a file that no
 test uses any more, so delete it yourself.

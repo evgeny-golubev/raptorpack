@@ -8,16 +8,18 @@ writing code.
 ## 2.5: Go daemon, Lua sidecar
 
 RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
-the panes move to Lua blocks in Rex. Stages 1, 2 and 2b are done: the plans are
+the panes move to Lua blocks in Rex. Stages 1, 2, 2b and 3 are done: the plans are
 `docs/plans/completed/20261223-hybrid-1-core.md`,
-`docs/plans/completed/20261223-hybrid-2-agents.md` and
-`docs/plans/completed/20261223-hybrid-2b-tabs.md`. The rest of this document
+`docs/plans/completed/20261223-hybrid-2-agents.md`,
+`docs/plans/completed/20261223-hybrid-2b-tabs.md` and
+`docs/plans/completed/20261223-hybrid-3-chat.md`. The rest of this document
 still describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
 strip and plugin commands in Parts, and the palette actions for them no longer
 hold. They come back in later stages, built on what this section says.
 `settings` is back as `get|set|list` and `select` is new, see "Stage 2" below.
 The Changes, Tasks and Reminders tabs are back in Lua, with `diff` and the new
-`tasks`, see "Stage 2b".
+`tasks`, see "Stage 2b". CHAT and the held requests in OPEN are back, see
+"Stage 3".
 
 **Removed in stage 1.** The Go panes (`pane session|dashboard|settings`), the
 plugin runtime with `plugin` and `plugin-run`, the strips with the crab pond,
@@ -132,8 +134,9 @@ Every window snapshot carries the list as `data.settings`. The settings page
 (`,` or the gear) draws it and runs `settings set`. The value on screen changes
 with the next snapshot.
 
-**Later.** Whether talk still needs `isUser` and `onlySidecars` is decided in
-stage 3.
+**Who the user is** was settled in stage 3: a talk call for one of the
+daemon's sidecar blocks, with no terminal, whose parent is RaptorPack's Lua
+plugin process, see "Stage 3".
 
 ### Stage 2b: the Changes, Tasks and Reminders tabs
 
@@ -266,6 +269,97 @@ hidden.
 - Inside a Go test binary (`testing.Testing()`), the real Google API, auth and
   token URLs, `security`, `osascript` and the browser opener refuse to run,
   with an error that names the stub to set.
+
+### Stage 3: CHAT and held requests
+
+The conversation is back in the sidecar. Threads, requests, delivery and
+limits never left the daemon: they are in SQLite and in Go as before. Only the
+drawing, the user's two verbs and the user check are new.
+
+**CHAT.** The window snapshot carries the tab's conversation as `data.talk`:
+`chat` (the lines), `earlier` (how many were left out), `held` and `error`. Go
+builds the lines as before: newest thread last, at most 30 lines, `↳` for
+replies, `for <name>` when several were asked, `away` for an agent that isn't
+running, masked texts on one line. When the kept lines start with two replies,
+the question before them takes the first one's place, so a cut thread still
+shows what was asked.
+
+- `box_chat.lua` draws it. The box id is `chat`, and it folds like the others.
+  The title shows `+N earlier` when lines were left out and there is room.
+  `talk.error` is a red `✗` row.
+- CHAT goes under OPEN, not after MEMBERS as in 2.0. With no turn and no gate
+  the boxes are AGENTS, OPEN and CHAT.
+- CHAT is the tab's, not the shown member's, and shows only with lines or an
+  error. The Dashboard link in its title comes back in stage 5.
+
+**Held requests in OPEN.** `talk.held` has the whole tab's held requests, at
+most 10. OPEN shows the ones the shown member holds, first, as `? <name> holds
+request N from <from>: <why>`, wrapped.
+
+**Keys and clicks.** Down from the shown member walks into its held rows, one
+at a time, with no CLI call, and past the last one picks the next member with
+`select`. Up walks back. This works with one member too. The selected held row
+is reversed. The selection is local, and clears when its request leaves the
+snapshot or another member is picked.
+
+- Enter or a click on a held row asks for the answer with `self:input`, then
+  runs `raptorpack answer --sidecar <block> -- N TEXT`. An empty text runs
+  nothing. When Rex refuses the input, the toast says "Answer with raptorpack
+  answer N TEXT".
+- `x` on a held row runs `raptorpack cancel --sidecar <block> -- N`.
+- The result shows with the next snapshot. A failure shows its error for 4 s.
+
+**`answer` and `cancel --sidecar BLOCK`.** Only these two verbs take the flag,
+since the sidecar runs no other. With it:
+
+- BLOCK goes into the hello instead of `$REX_BLOCK`, which the plugin's
+  processes don't have.
+- `answer` calls `held_answer` and `cancel` calls `held_cancel`. Both refuse
+  anyone but the user, and a request that isn't `held`. So an answer that isn't
+  the user's is refused, not saved as `unknown`.
+- The text is the argument after the number, as it is, `-` too. It never comes
+  from stdin. The sidecar puts `--` before the number.
+
+**Who the user is.** A Lua block has no program, so the 2.0 check on the
+sidecar's program can't work. The user is now a talk call that:
+
+- names in its hello a block of flavor `dev.raptorpack.sidecar` that `ui.json`
+  lists, so a sidecar this daemon opened or took over;
+- has no terminal (`ps` shows `??`);
+- has as its parent RaptorPack's Lua plugin process: the `pid` of the
+  `raptorpack` entry in `server.status` `plugins[]`. Rex lists `plugins` only
+  from API revision 44, and RaptorPack sends 64.
+
+Rex Server 1.1 runs the plugin as `rex __internal lua-plugin --file=…/raptorpack/init.lua`,
+with no terminal, as a child of the server. A pane's program is a child of the
+server too, and it could drop its terminal. So a check against the server's PID
+would let a pane through, while no pane or shell child can have the plugin as
+its parent.
+
+The daemon reads the parent and the terminal with one `ps -o ppid=,tty=`. It
+keeps the plugin's PID, and reads `server.status` when it has none, or once
+more when the caller's parent doesn't match, since `rex config reload`
+restarts the plugin with a new PID. Without a PID nobody is the user, so a Rex
+that doesn't list the plugin fails closed. The old label check and Rex's
+`process` call are gone.
+
+Not covered:
+
+- an agent that runs Lua in the server with `rex do`;
+- an agent that types into the sidecar with Rex;
+- an agent that changes which program the sidecar runs: the plugin takes
+  `$RAPTORPACK_BIN` or the path in `<snapdir>/bin`, which any program of the
+  same user can change, and then runs that program with no terminal as its
+  child.
+
+**Short calls only.** Rex Server 1.1 holds a block's keys and drawing while one
+of its tasks waits on a process. So every talk call from the sidecar is one
+daemon round trip: no `--wait`, `read` or `wait`, no daemon start and no retry.
+With no daemon, `answer` and `cancel --sidecar` fail at once; the sidecar's
+own `daemon --ensure` starts one. Go caps the round trip at 3 s, and Lua waits
+5 s (`cli.TALK_TIMEOUT`). The user check reads `ui.json`, the model and one
+`ps`, and asks Rex only when the plugin's PID is unknown or doesn't match. In
+the e2e run each call returns in under 500 ms.
 
 ## Scope
 
@@ -760,6 +854,7 @@ One pane on the right of each tab that has an agent. Only the Session tab by
 default. Session keeps the 1.x boxes:
 header, MEMBERS, CHAT, the main box, GATE, PLAN, AGENTS, PROCESSES, OPEN,
 Receipt and LOG, as `rex-sidecar/README.md` describes them at `v1.10.0`.
+In 2.5 CHAT moved under OPEN, see "Stage 3".
 OpenCode's sessions are read from version 2 only. Version 1 has the hooks but no
 Session.
 
@@ -1103,8 +1198,9 @@ which a caller can't change as it can the hello.
 - An agent is the one in the pane that `$REX_BLOCK` names, and only when the
   caller runs under that same agent process. It can name only its own tab, except
   for `who`.
-- The user is only the program of a sidecar that the daemon opened. Not covered:
-  an agent that types into that sidecar with Rex, or edits `ui.json`.
+- The user is a call for one of the daemon's sidecar blocks, started by
+  RaptorPack's Lua plugin process, with no terminal. See "Stage 3" for the
+  check and what it doesn't cover.
 - Everything else is `unknown` and framed like an agent, or an agent could speak as
   the user by clearing a variable: a command in a plain shell or without
   `$REX_BLOCK`, a `pane session` started by hand, and a plain `codex`, which runs

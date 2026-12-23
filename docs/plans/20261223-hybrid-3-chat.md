@@ -358,7 +358,7 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 12
 
-- [ ] `design.md`, the "2.5" section: add a "Stage 3" part covering:
+- [x] `design.md`, the "2.5" section: add a "Stage 3" part covering:
   - CHAT under OPEN from `data.talk`, and held requests in OPEN;
   - the keys and clicks, and `answer|cancel --sidecar <block>`;
   - who the user is now (Approach 2: the plugin's PID from `server.status`, no terminal, a flavored sidecar), and what isn't covered (`rex do`, typing into the sidecar, and `$RAPTORPACK_BIN` or `snap/bin` pointing at another program);
@@ -368,6 +368,6 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
   - replace the stage 2 "Later" line about `isUser` and `onlySidecars` with the decision;
   - in "Conversation", "Who speaks", say that the user is a call for one of the daemon's sidecar blocks, started by RaptorPack's Lua plugin process;
   - in the 2.0 Sidecar text that puts CHAT after MEMBERS, say it moved under OPEN.
-- [ ] `developing.md`: the stub agents' modes (`RP_STUB_LOOP`, `RP_STUB_WAITER`, `RP_STUB_HOOKS`, `$N/typed.codex`, `$N/codex.queue`, `$N/claude.wake`), the `chat_talk` fixture, and the new smokes in the `check-server` and `check-e2e` rows.
-- [ ] `CHANGELOG.md`: a stage 3 entry under v2.5.0 (unreleased): CHAT in the sidecar, held requests in OPEN, `--sidecar` on `answer` and `cancel`, and the new user check.
-- [ ] Test: Markdown links resolve; `grep -n 'onlySidecars\|decided in stage 3' docs/raptorpack/design.md` prints nothing.
+- [x] `developing.md`: the stub agents' modes (`RP_STUB_LOOP`, `RP_STUB_WAITER`, `RP_STUB_HOOKS`, `$N/typed.codex`, `$N/codex.queue`, `$N/claude.wake`), the `chat_talk` fixture, and the new smokes in the `check-server` and `check-e2e` rows.
+- [x] `CHANGELOG.md`: a stage 3 entry under v2.5.0 (unreleased): CHAT in the sidecar, held requests in OPEN, `--sidecar` on `answer` and `cancel`, and the new user check.
+- [x] Test: Markdown links resolve; `grep -n 'onlySidecars\|decided in stage 3' docs/raptorpack/design.md` prints nothing.

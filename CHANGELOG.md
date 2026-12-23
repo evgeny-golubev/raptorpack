@@ -5,12 +5,41 @@ in each plugin's `plugin.json`.
 
 ## v2.5.0 — unreleased
 
-Stages 1, 2 and 2b of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
+Stages 1, 2, 2b and 3 of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
 becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 [design.md](docs/raptorpack/design.md).
 
 > [!IMPORTANT]
 > **RaptorPack 2.5 needs Rex Server 1.1**, for Lua block plugins.
+
+### What's new in stage 3
+
+- **CHAT is back in the sidecar,** under OPEN: the tab's newest conversation
+  lines, `↳` replies, request states, `+N earlier` in the title, and a red
+  row when the conversation can't be read. It folds like the other boxes.
+- **Held requests in OPEN.** The requests the shown agent left to you come
+  first in OPEN. Down walks into them. Enter or a click answers one, `x`
+  cancels it.
+- **`raptorpack answer|cancel --sidecar BLOCK`** is what the sidecar runs. It
+  speaks as you from that sidecar, through the daemon's `held_answer` and
+  `held_cancel`. It makes one short call with no retry, capped at 3 s, and
+  never reads the text from stdin.
+- **A new check for who you are.** A Lua sidecar has no program to look at, so
+  the daemon now counts a call as yours only when it names one of its
+  sidecars, has no terminal, and comes straight from RaptorPack's Lua plugin
+  process. RaptorPack finds that process in Rex's `server.status`, so it now
+  speaks Rex API revision 64. A plain shell, a pane or an agent is refused
+  with "only a sidecar that RaptorPack opened can speak for you".
+
+### Tests in stage 3
+
+- A CHAT fixture built from a real conversation store, Lua goldens for CHAT
+  and the held rows at 40 and 24 columns, and fed smokes for folding CHAT and
+  the held request keys.
+- End-to-end runs with stub `claude` and `codex` that read their panes: the
+  doorbell, the talk verbs, Claude's waiter hook, `codex queue`, and your
+  cancel from the sidecar. `answer` and `cancel --sidecar` return in under
+  500 ms.
 
 ### What's new in stage 2b
 
