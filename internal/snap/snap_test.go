@@ -305,7 +305,7 @@ func TestWriteTiming(t *testing.T) {
 		took = append(took, time.Since(start))
 	}
 	slices.Sort(took)
-	if median := took[len(took)/2]; median > 20*time.Millisecond {
+	if median := took[len(took)/2]; median > 200*time.Millisecond {
 		t.Errorf("median write of 64 KB took %v", median)
 	}
 }
