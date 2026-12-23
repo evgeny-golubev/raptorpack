@@ -1331,6 +1331,237 @@ timing_e2e_talk() {
 	echo "     talk calls: at most $worst ms"
 }
 
+HUB1='' HUB2='' HUB3='' HUB3NAME=''
+
+# claude-1 starts the Hub run given by the arguments; prints its ID, then its
+# chat name, one a line.
+hub_start() {
+	out=$(as_claude "$RP hub run $* --json 2>/dev/null") || {
+		echo "hub run $* failed: $out" >&2
+		return 1
+	}
+	printf '%s\n' "$out" | perl -MJSON::PP -e 'local $/; my $v = decode_json(<STDIN>); print "$v->{id}\n", $v->{chat_name} // "", "\n"'
+}
+
+# Prints field $2 of run $1 as `hub status ID --json` gives it.
+run_field() {
+	"$RP" hub status "$1" --json 2>/dev/null | perl -MJSON::PP -e 'local $/; print decode_json(<STDIN>)->{$ARGV[0]} // ""' "$2"
+}
+
+run_is() {
+	[ "$(run_field "$1" "$2")" = "$3" ]
+}
+
+# Prints "external state output" of run $1 in snapshot $TFEED.
+fed_run() {
+	snap_get "$TFEED" 'my ($r) = grep { $_->{id} eq "'"$1"'" } @{ $s->{data}{runs} || [] };
+		$r ? join(" ", $r->{external} ? "external" : "-", $r->{state}, $r->{output} // "") : ""'
+}
+
+fed_run_is() {
+	[ "$(fed_run "$1")" = "$2" ]
+}
+
+# A row of $TSIDE has both $1 and $2.
+row_shows() {
+	rx capture -b "$TSIDE" | grep -F -- "$1" | grep -qF -- "$2"
+}
+
+tfeed_selected() {
+	[ "$(snap_get "$TFEED" '$s->{data}{selected}')" = "$TCLAUDE" ]
+}
+
+# Session $1 has block $2.
+has_block() {
+	[ "$(rx "do" -s "$1" -e "
+local r = rex.call('session.view', { session_id = '$1' })
+for _, w in ipairs((r.view or r).windows) do
+	for _, l in ipairs(w.layers) do
+		for _, b in ipairs(l.blocks) do
+			if b.block_id == '$2' then print('yes') return end
+		end
+	end
+end")" = yes ]
+}
+
+block_gone() {
+	[ -n "$2" ] && ! has_block "$1" "$2"
+}
+
+# The last line of $N/argv.$1 ends with $2.
+argv_ends() {
+	case $(tail -1 "$N/argv.$1") in
+	*"$2") ;;
+	*)
+		echo "the last $1 run lacks $2 at its end: $(tail -1 "$N/argv.$1")" >&2
+		return 1
+		;;
+	esac
+}
+
+# Shows the sidecar's screen, with its toast, and run $1's status, then fails.
+hub_refused() {
+	echo "$2; the sidecar shows:" >&2
+	rx capture -b "$TSIDE" >&2
+	echo "hub status $1 --json: $("$RP" hub status "$1" --json 2>&1)" >&2
+	return 1
+}
+
+# A oneshot of claude-1's shows its progress in AGENTS, then its answer.
+smoke_e2e_hub_oneshot() {
+	[ -n "$TFEED" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	"$RP" select --sidecar "$TSIDE" --agent "$TCLAUDE" || return 1
+	within 50 tfeed_selected || {
+		echo "selected is $(snap_get "$TFEED" '$s->{data}{selected}'), not $TCLAUDE" >&2
+		return 1
+	}
+	before=$(argv_lines claude)
+	echo 4 >"$N/claude.slow"
+	started=$(hub_start claude "'say hi'")
+	ok=$?
+	HUB1=$(printf '%s\n' "$started" | sed -n 1p)
+	[ "$ok" = 0 ] && [ -n "$HUB1" ] && within 50 fed_run_is "$HUB1" "external running stub step"
+	ok=$?
+	rm -f "$N/claude.slow"
+	[ "$ok" = 0 ] || {
+		echo "$TFEED.json has no external running run ${HUB1:-?} with output stub step within 5 s: $(fed_run "$HUB1")" >&2
+		return 1
+	}
+	within 20 shows "$TSIDE" "↗ claude" || {
+		echo "AGENTS shows no ↗ claude:" >&2
+		rx capture -b "$TSIDE" >&2
+		return 1
+	}
+	within 100 run_is "$HUB1" status "done" || {
+		echo "run $HUB1 is $(run_field "$HUB1" status), not done, within 10 s" >&2
+		return 1
+	}
+	"$RP" hub read "$HUB1" | grep -q "stub answer" || {
+		echo "hub read $HUB1 prints no stub answer: $("$RP" hub read "$HUB1" 2>&1)" >&2
+		return 1
+	}
+	within 30 row_shows "↗ claude" "✓" || {
+		echo "the ↗ claude row shows no ✓:" >&2
+		rx capture -b "$TSIDE" >&2
+		return 1
+	}
+	argv_grew claude "$before"
+	case " $(tail -1 "$N/argv.claude") " in
+	*" -p "*) ;;
+	*)
+		echo "the oneshot's claude run has no -p: $(tail -1 "$N/argv.claude")" >&2
+		return 1
+		;;
+	esac
+}
+
+smoke_e2e_hub_codex() {
+	[ -n "$TFEED" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	before=$(argv_lines codex)
+	HUB2=$(hub_start codex check | sed -n 1p) && [ -n "$HUB2" ] || return 1
+	within 100 run_is "$HUB2" status "done" || {
+		echo "run $HUB2 is $(run_field "$HUB2" status), not done, within 10 s" >&2
+		return 1
+	}
+	"$RP" hub read "$HUB2" | grep -q "stub codex exec" || {
+		echo "hub read $HUB2 prints no stub codex exec: $("$RP" hub read "$HUB2" 2>&1)" >&2
+		return 1
+	}
+	argv_grew codex "$before"
+	# A one-word task gets a space in front, so codex takes no subcommand.
+	argv_ends codex ' exec -- \ check'
+}
+
+# An interactive run's float shows and minimizes from the sidecar, with
+# claude-1's details kept, and x stops it.
+smoke_e2e_hub_toggle_stop() {
+	[ -n "$TFEED" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	before=$(argv_lines claude)
+	started=$(hub_start claude stay --mode interactive) || return 1
+	HUB3=$(printf '%s\n' "$started" | sed -n 1p)
+	HUB3NAME=$(printf '%s\n' "$started" | sed -n 2p)
+	[ -n "$HUB3" ] || return 1
+	label="↗⇄ ${HUB3NAME:-claude}"
+	within 100 shows "$TSIDE" "$label" || {
+		echo "AGENTS shows no $label:" >&2
+		rx capture -b "$TSIDE" >&2
+		return 1
+	}
+	within 50 run_is "$HUB3" layer_state minimized || hub_refused "$HUB3" "the float is not minimized" || return 1
+	block=$(run_field "$HUB3" block_id)
+	press "$T" "$TSIDE" arrow_down || return 1
+	within 20 shows "$TSIDE" "running · float minimized" || hub_refused "$HUB3" "down selected no running minimized run" || return 1
+	press "$T" "$TSIDE" enter || return 1
+	within_ms 1000 run_is "$HUB3" layer_state normal || hub_refused "$HUB3" "Enter did not show the float within 1 s" || return 1
+	# Past a poll of the daemon, which sees the float's focus.
+	sleep 2.5
+	tfeed_selected && [ "$(fed_run "$HUB3" | cut -d' ' -f1)" = external ] || {
+		echo "with the float shown, selected is $(snap_get "$TFEED" '$s->{data}{selected}') and run $HUB3 is $(fed_run "$HUB3")" >&2
+		return 1
+	}
+	press "$T" "$TSIDE" enter || return 1
+	within_ms 1000 run_is "$HUB3" layer_state minimized || hub_refused "$HUB3" "a second Enter did not minimize the float within 1 s" || return 1
+	press "$T" "$TSIDE" x x || return 1
+	within_ms 1000 run_is "$HUB3" status stopped || hub_refused "$HUB3" "x did not stop the run within 1 s" || return 1
+	run_is "$HUB3" stopped_by hub || hub_refused "$HUB3" "the run was not stopped by hub" || return 1
+	within 10 block_gone "$T" "$block" || {
+		echo "the float ${block:-?} is still there 1 s after the stop" >&2
+		return 1
+	}
+	within 30 row_shows "$label" "■" || {
+		echo "the $label row shows no ■:" >&2
+		rx capture -b "$TSIDE" >&2
+		return 1
+	}
+	argv_grew claude "$before"
+}
+
+# The sidecar's Hub calls on the stopped run: toggle refused, stop a no-op,
+# each under 500 ms.
+timing_e2e_hub() {
+	[ -n "$HUB3" ] || {
+		echo "skipped: smoke_e2e_hub_toggle_stop did not pass" >&2
+		return 1
+	}
+	worst=0
+	for verb in toggle stop; do
+		i=0
+		while [ "$i" -lt 5 ]; do
+			start=$(now_ms)
+			out=$("$RP" hub "$verb" --sidecar "$TSIDE" -- "$HUB3" 2>&1)
+			code=$?
+			ms=$(($(now_ms) - start))
+			if [ "$verb" = toggle ]; then
+				if [ "$code" != 1 ] || ! printf '%s\n' "$out" | grep -q closed; then
+					echo "hub toggle --sidecar on the stopped run gave exit $code: $out" >&2
+					return 1
+				fi
+			else
+				[ "$code" = 0 ] || {
+					echo "hub stop --sidecar on the stopped run gave exit $code: $out" >&2
+					return 1
+				}
+			fi
+			[ "$ms" -lt 500 ] || {
+				echo "hub $verb --sidecar took $ms ms, 500 or more" >&2
+				return 1
+			}
+			[ "$ms" -le "$worst" ] || worst=$ms
+			i=$((i + 1))
+		done
+	done
+	echo "     hub calls: at most $worst ms"
+}
+
 no_real_agents
 make_repo || exit 1
 start_server || exit 1
@@ -1352,4 +1583,8 @@ guarded smoke_e2e_claude_waiter
 guarded smoke_e2e_codex_queue
 guarded smoke_e2e_held_user
 guarded timing_e2e_talk
+guarded smoke_e2e_hub_oneshot
+guarded smoke_e2e_hub_codex
+guarded smoke_e2e_hub_toggle_stop
+guarded timing_e2e_hub
 summary
