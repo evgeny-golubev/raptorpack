@@ -261,11 +261,11 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 3, Task 7
 
-- [ ] `cli.TALK_TIMEOUT = 5`; `run_cli` uses it for `answer` and `cancel`.
-- [ ] Held selection as Approach 7: `move` walks from the shown member into its held rows and on, also with one member (it no longer returns at once below two; only the member step needs two). `self.cache.held` keeps the selected request number. A draw that no longer has it clears it, and so does a member picked by key or a MEMBERS click.
-- [ ] Enter or a click on a held row: `self:input({ title = "Answer request N", text = "" })` in `self:after(0, …)`, outside `pcall`; a text with a non-blank runs `{ "answer", "--sidecar", self.id, "--", tostring(n), text }` through `run_cli`. A refused input toasts "Answer with raptorpack answer N TEXT". An empty text runs nothing.
-- [ ] `x` on a held row runs `{ "cancel", "--sidecar", self.id, "--", tostring(n) }`. `x` elsewhere does nothing.
-- [ ] Tests (fake `rex`, fake `cli.run`, fake `self:input`, fed `chat_talk.json`):
+- [x] `cli.TALK_TIMEOUT = 5`; `run_cli` uses it for `answer` and `cancel`.
+- [x] Held selection as Approach 7: `move` walks from the shown member into its held rows and on, also with one member (it no longer returns at once below two; only the member step needs two). `self.cache.held` keeps the selected request number. A draw that no longer has it clears it, and so does a member picked by key or a MEMBERS click.
+- [x] Enter or a click on a held row: `self:input({ title = "Answer request N", text = "" })` in `self:after(0, …)`, outside `pcall`; a text with a non-blank runs `{ "answer", "--sidecar", self.id, "--", tostring(n), text }` through `run_cli`. A refused input toasts "Answer with raptorpack answer N TEXT". An empty text runs nothing.
+- [x] `x` on a held row runs `{ "cancel", "--sidecar", self.id, "--", tostring(n) }`. `x` elsewhere does nothing.
+- [x] Tests (fake `rex`, fake `cli.run`, fake `self:input`, fed `chat_talk.json`):
   - down from codex-1 selects request N and logs no CLI call; down again picks the next member with `select`;
   - with codex-1 the only member, down selects request N and up goes back, with no CLI call;
   - picking claude-1 with a click clears the held selection;
@@ -276,7 +276,7 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
   - a failing call shows its stderr as the toast;
   - a snapshot without the request clears the selection;
   - `cli.run` gets `timeout = 5` for both.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 9: Fed smokes for CHAT and held requests
 

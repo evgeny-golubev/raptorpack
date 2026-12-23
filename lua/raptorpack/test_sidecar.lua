@@ -49,6 +49,7 @@ end
 local fixture = read_fixture("one_agent")
 local two_agents = real.json.decode(read_fixture("two_agents"))
 local changes_repo = read_fixture("changes_repo")
+local chat_talk = read_fixture("chat_talk")
 
 local function read_tasks(name)
 	local f = assert(io.open(dir .. "../../testdata/tasks/" .. name .. ".json", "r"))
@@ -1054,6 +1055,157 @@ function tests.failing_tasks_call_shows_the_toast()
 	equal(b.state.tabs.tasks.notice, "tasks: provider down", "the notice")
 	run(sidecar.TOAST + 1)
 	has(draw(b), "tasks: provider down", "the notice stays after the toast")
+end
+
+--- A ready sidecar showing chat_talk: codex-1 (block:2) is selected and
+--- holds request 5. `change` may edit the data first.
+local function held_ready(change)
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = real.json.decode(chat_talk).data
+		if change then
+			change(env.data)
+		end
+	end)
+	poll()
+	draw(b)
+	return b
+end
+
+local function all_strings()
+	for _, s in ipairs(st.started) do
+		for i, a in ipairs(s.argv) do
+			equal(type(a), "string", "argv[" .. i .. "]")
+		end
+	end
+end
+
+function tests.held_down_walks_into_the_request_then_on()
+	local b = held_ready()
+	press(b, "down")
+	run()
+	equal(b.cache.held, 5, "down selects the held request")
+	equal(#st.started, 0, "no CLI call")
+	draw(b)
+	local _, row = row_where(b, "held")
+	equal(row.held, 5, "row.held")
+	press(b, "up")
+	equal(b.cache.held, nil, "up goes back to the member")
+	press(b, "down")
+	press(b, "down")
+	equal(b.cache.held, nil, "past the last one: the next member")
+	equal(b.cache.picked, "block:1", "down wraps to claude-1")
+	run()
+	equal(argvs(), "select --sidecar side --agent block:1", "select argv")
+	draw(b)
+	press(b, "down")
+	equal(b.cache.held, nil, "claude-1's rows hold nothing while it is picked")
+end
+
+function tests.held_one_member_walks_only_the_request()
+	local b = held_ready(function(data)
+		data.members = { data.members[2] }
+	end)
+	press(b, "down")
+	equal(b.cache.held, 5, "down selects the request")
+	press(b, "down")
+	equal(b.cache.held, 5, "no member past it")
+	press(b, "up")
+	equal(b.cache.held, nil, "up goes back")
+	press(b, "up")
+	run()
+	equal(#st.started, 0, "no CLI call")
+end
+
+function tests.held_member_click_clears_the_selection()
+	local b = held_ready()
+	press(b, "down")
+	draw(b)
+	click(b, 5, (row_where(b, "agent")))
+	equal(b.cache.held, nil, "picking claude-1 clears it")
+	run()
+	equal(argvs(), "select --sidecar side --agent block:1|focus --agent block:1", "focus argv")
+end
+
+function tests.held_enter_and_click_answer()
+	local b = held_ready()
+	local asked, answer = {}, "yes"
+	function b:input(spec)
+		asked[#asked + 1] = spec
+		return answer
+	end
+	press(b, "down")
+	press(b, "enter")
+	equal(#asked, 0, "the input is asked in a task")
+	run()
+	equal(asked[1].title, "Answer request 5", "input title")
+	equal(asked[1].text, "", "input text")
+	run()
+	equal(argvs(), "answer --sidecar side -- 5 yes", "answer argv")
+	equal(st.started[1].timeout, 5, "the talk limit")
+	b.cache.held = nil
+	draw(b)
+	click(b, 5, (row_where(b, "held")))
+	equal(b.cache.held, 5, "the click selects it")
+	run()
+	run()
+	equal(argvs(), "answer --sidecar side -- 5 yes|answer --sidecar side -- 5 yes", "the click answers")
+	all_strings()
+	answer = "  "
+	press(b, "enter")
+	run()
+	run()
+	answer = nil
+	press(b, "enter")
+	run()
+	run()
+	equal(#st.started, 2, "an empty or cancelled input runs nothing")
+	function b:input()
+		return nil, "input refused"
+	end
+	press(b, "enter")
+	run()
+	has(draw(b), "! Answer with raptorpack answer 5 TEXT", "a refused input: the toast")
+end
+
+function tests.held_x_cancels()
+	local b = held_ready()
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "x on a member does nothing")
+	press(b, "down")
+	press(b, "x")
+	run()
+	equal(argvs(), "cancel --sidecar side -- 5", "cancel argv")
+	equal(st.started[1].timeout, 5, "the talk limit")
+	all_strings()
+	st.result = {
+		ok = false,
+		code = 1,
+		stderr = "raptorpack: only a sidecar that RaptorPack opened can speak for you",
+	}
+	press(b, "x")
+	run()
+	has(draw(b), "! raptorpack: only a sidecar", "a failing call: the toast")
+end
+
+function tests.held_gone_from_the_snapshot_clears_the_selection()
+	local b = held_ready()
+	press(b, "down")
+	publish(12, 102, function(env)
+		env.data = real.json.decode(chat_talk).data
+	end)
+	poll()
+	equal(b.cache.held, 5, "still there: kept")
+	publish(13, 103, function(env)
+		env.data = real.json.decode(chat_talk).data
+		env.data.talk.held = {}
+	end)
+	poll()
+	equal(b.cache.held, nil, "gone: cleared")
+	press(b, "x")
+	run()
+	equal(#st.started, 0, "x then does nothing")
 end
 
 --- A ready sidecar with its Settings page open.

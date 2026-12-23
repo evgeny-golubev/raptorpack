@@ -6,6 +6,9 @@ local snap = require("extensions.raptorpack.snap")
 M.TIMEOUT = 10
 -- `diff` waits up to 20 s for the daemon to read the diff.
 M.DIFF_TIMEOUT = 22
+-- `answer` and `cancel` from the sidecar: one daemon round trip, capped at 3 s
+-- in Go.
+M.TALK_TIMEOUT = 5
 
 local function trim(s)
 	return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))

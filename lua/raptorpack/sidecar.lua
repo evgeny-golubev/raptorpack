@@ -8,6 +8,7 @@
 -- self.cache.tabs is the tab list of the last snapshot, self.state.tab the
 -- active tab's id (nil for Session), and self.state.tabs each tab's state.
 -- self.cache.runs holds each Tasks tab's call mark (tab_runner.lua).
+-- self.cache.held is the number of the held request selected in OPEN.
 local snap = require("extensions.raptorpack.snap")
 local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
@@ -99,6 +100,43 @@ local function listed(self, block)
 		end
 	end
 	return false
+end
+
+--- The member whose boxes the view draws: the selected one, else the first.
+local function shown(self)
+	local list = members(self)
+	local at = list[1]
+	for _, m in ipairs(list) do
+		if m.block == view.data(self.cache.env).selected then
+			at = m
+		end
+	end
+	return at
+end
+
+--- The numbers of the held requests OPEN shows, none while another member
+--- is picked.
+local function held_ids(self)
+	local m, out = shown(self), {}
+	if not m or (self.cache.picked and self.cache.picked ~= m.block) then
+		return out
+	end
+	local talk = view.data(self.cache.env).talk
+	local held = type(talk) == "table" and talk.held
+	for _, h in ipairs(type(held) == "table" and held or {}) do
+		if type(h) == "table" and h.name ~= nil and h.name == m.name and tonumber(h.request) then
+			out[#out + 1] = h.request
+		end
+	end
+	return out
+end
+
+local function index_of(list, value)
+	for i, v in ipairs(list) do
+		if v == value then
+			return i
+		end
+	end
 end
 
 --- Builds the tab list from the snapshot's settings, keeping each loaded
@@ -226,6 +264,9 @@ local function poll(self)
 			if picked == view.data(env).selected or picked == self.cache.answered or not listed(self, picked) then
 				self.cache.picked = nil
 			end
+			if self.cache.held and not index_of(held_ids(self), self.cache.held) then
+				self.cache.held = nil
+			end
 			redraw = true
 		else
 			-- Read it again at the next poll, but log the error once.
@@ -286,6 +327,8 @@ local function fold(self, id)
 	self:redraw()
 end
 
+local timeouts = { diff = cli.DIFF_TIMEOUT, answer = cli.TALK_TIMEOUT, cancel = cli.TALK_TIMEOUT }
+
 --- Runs each argv in turn in a task, stopping at the first failure, which
 --- shows as the toast, then calls done(ok) if given. Calls run one after
 --- another in the order made, so the last select wins.
@@ -300,7 +343,7 @@ local function run_cli(self, list, done)
 		while queue[1] and not self.cache.closed do
 			local item, ok, err = queue[1], true, nil
 			for _, argv in ipairs(item.list) do
-				ok, err = cli.run(argv, argv[1] == "diff" and { timeout = cli.DIFF_TIMEOUT } or nil)
+				ok, err = cli.run(argv, timeouts[argv[1]] and { timeout = timeouts[argv[1]] } or nil)
 				if not ok then
 					break
 				end
@@ -332,7 +375,7 @@ end
 --- Marks `agent` as picked and runs `list`, which starts with its select.
 local function pick(self, agent, list)
 	self.cache.picked = agent ~= view.data(self.cache.env).selected and agent or nil
-	self.cache.answered = nil
+	self.cache.answered, self.cache.held = nil, nil
 	self:redraw()
 	run_cli(self, list, function(ok)
 		if self.cache.picked ~= agent then
@@ -357,10 +400,19 @@ local function current(self)
 	return self.cache.picked or view.data(self.cache.env).selected
 end
 
---- Picks the member `step` rows on, wrapping at the ends, and has the daemon
---- show its details.
+--- Moves the selection `step` rows: from the shown member into its held
+--- requests, one at a time, and past the last one to the next member,
+--- wrapping at the ends; the daemon shows a member's details.
 local function move(self, step)
-	local list = members(self)
+	local ids, list = held_ids(self), members(self)
+	local at = index_of(ids, self.cache.held)
+	local to = at and at + step or step > 0 and 1
+	if to and to <= #ids then
+		-- Up from the first one leaves ids[0], nil: back to the member.
+		self.cache.held = ids[to]
+		self:redraw()
+		return
+	end
 	if #list < 2 then
 		return
 	end
@@ -394,6 +446,27 @@ end
 
 local function page_rows(self)
 	return math.max(1, (self.cache.height or 2) - 1)
+end
+
+--- Asks for the answer to held request `n`, then has the CLI post it as the
+--- user's. self:input stays outside pcall, as Rex calls fail inside it.
+local function answer_held(self, n)
+	local hint = "Answer with raptorpack answer " .. n .. " TEXT"
+	if type(self.input) ~= "function" then
+		toast(self, hint)
+		return
+	end
+	self:after(0, function()
+		local text, err = self:input({ title = "Answer request " .. n, text = "" })
+		if self.cache.closed then
+			return
+		end
+		if err then
+			toast(self, hint)
+		elseif type(text) == "string" and text:find("%S") then
+			run_cli(self, { { "answer", "--sidecar", self.id, "--", tostring(n), text } })
+		end
+	end)
 end
 
 local function focus_index(self)
@@ -533,8 +606,15 @@ local session_keys = {
 	end,
 	enter = function(self)
 		local agent = current(self)
-		if agent then
+		if self.cache.held then
+			answer_held(self, self.cache.held)
+		elseif agent then
 			focus(self, agent)
+		end
+	end,
+	x = function(self)
+		if self.cache.held then
+			run_cli(self, { { "cancel", "--sidecar", self.id, "--", tostring(self.cache.held) } })
 		end
 	end,
 }
@@ -636,7 +716,8 @@ local function session_rows(self, cols, no_gear)
 		t and t.text,
 		self.cache.focus,
 		self.cache.picked,
-		no_gear
+		no_gear,
+		self.cache.held
 	)
 end
 
@@ -806,6 +887,10 @@ M.type = {
 				fold(self, row.box)
 			elseif row and row.agent then
 				focus(self, row.agent)
+			elseif row and row.held then
+				self.cache.held = row.held
+				self:redraw()
+				answer_held(self, row.held)
 			end
 		end,
 	},

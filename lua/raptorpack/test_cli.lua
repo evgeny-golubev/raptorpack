@@ -170,6 +170,7 @@ function tests.run_timeout()
 		}
 		equal(cli.run({ "focus" }, { timeout = 3 }), true, "ok")
 		equal(waited, 3, "own timeout")
+		equal(cli.TALK_TIMEOUT, 5, "talk limit above Go's 3 s")
 	end)
 end
 
