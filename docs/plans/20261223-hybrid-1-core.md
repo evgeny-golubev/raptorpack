@@ -406,18 +406,18 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 17
 
-- [ ] `sidecar.lua`, as a block type `dev.raptorpack.sidecar` with `draw`, `close`, `keys` (`,`, `escape`, `tab`), `on.mouse` and `methods.state`:
+- [x] `sidecar.lua`, as a block type `dev.raptorpack.sidecar` with `draw`, `close`, `keys` (`,`, `escape`, `tab`), `on.mouse` and `methods.state`:
   - On first draw it locates its window in a task (read-only `session.view`), again every 5 s while no snapshot file exists, and starts `self:every(0.2, poll)`.
   - `poll` reads the seq file, decodes on change and redraws. When the monitor asks, it runs `cli.run({bin, "daemon", "--ensure"})` in `self:after(0)`.
   - A gear click toggles the page. A section heading click folds it (`self.state.folded`). A click on a row with `row.agent` runs `focus --agent row.agent`. An error shows a toast row for 4 s.
   - Write `self.state.drawn_seq` after each draw. `methods.state` returns `{window, seq, banner, drawn_seq}`.
-- [ ] `test_sidecar.lua` uses v3's fake-rex pattern with a temp snap dir through `RAPTORPACK_HOME`:
+- [x] `test_sidecar.lua` uses v3's fake-rex pattern with a temp snap dir through `RAPTORPACK_HOME`:
   - A changed seq redraws within one poll, and an unchanged seq does not decode (count `load` calls).
   - 25 polls without a heartbeat change show "reconnecting…" and run ensure at 1, 2, 5 and 30 s.
   - Schema 2 shows the restart banner. `rex_link:false` shows the doctor banner.
   - The gear opens and closes the page, and a heading click folds.
   - An agent-row click calls `rex.exec.start` with the focus argv, and a failing stub shows the toast.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 19: Lua init, config, daemon start at load and lint
 
