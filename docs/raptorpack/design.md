@@ -12,9 +12,9 @@ the panes move to Lua blocks in Rex. Stages 1 and 2 are done: the plans are
 `docs/plans/20261223-hybrid-1-core.md` and
 `docs/plans/20261223-hybrid-2-agents.md`. The rest of this document still
 describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
-strip, plugin and settings commands in Parts, and the palette actions for them
-no longer hold. They come back in later stages, built on what this section
-says.
+strip and plugin commands in Parts, and the palette actions for them no longer
+hold. They come back in later stages, built on what this section says.
+`settings` is back as `get|set|list` and `select` is new, see "Stage 2" below.
 
 **Removed in stage 1.** The Go panes (`pane session|dashboard|settings`), the
 plugin runtime with `plugin` and `plugin-run`, the strips with the crab pond,
@@ -118,10 +118,10 @@ first, so the details follow even when that pane already has the focus.
 items as a JSON array (`key`, `label`, `kind`, `value`, and `min`, `max`,
 `step`, `note` where they apply). `settings get <key>` prints `key` and
 `value`. `settings set <key> <value>` writes the file, prints the new item, and
-tells a running daemon with `settings_changed`. Without a daemon that's fine:
-it reads the file again within 2 s. An unknown key or a bad value exits 2. For
-now the items are "Auto-show sidecar" (`sidecar.auto_show`) and "Width"
-(`sidecar.width`, 10 to 90 in steps of 5, for new sidecars).
+tells a running daemon with `settings_changed`. If the daemon doesn't answer,
+that's fine: it reads the file again within 2 s. An unknown key or a bad value
+exits 2. For now the items are "Auto-show sidecar" (`sidecar.auto_show`) and
+"Width" (`sidecar.width`, 10 to 90 in steps of 5, for new sidecars).
 
 Every window snapshot carries the list as `data.settings`. The settings page
 (`,` or the gear) draws it and runs `settings set`. The value on screen changes
@@ -164,7 +164,7 @@ One binary, `raptorpack`:
 | `hook <agent> [<event>]`, `hook <agent> done <id>` | Called by the agents' own hooks, see Delivery |
 | `setup [--yes] [--dry-run] [--only <id>,…] [--import]`, `uninstall [--yes] [--purge]`, `update [--check] [--yes]` | Installation, see Installing, Moving from 1.x and Update |
 | `doctor`, `status` | What is installed, and what runs |
-| `settings [--session <id>] [--block <id>]` | Opens the settings in a float over the tab, see Sidecar |
+| `settings [--session <id>] [--block <id>]` | 2.0: opened the settings in a float over the tab. Replaced in 2.5 by `settings get\|set\|list`, see "Stage 2" |
 | `help`, `version` | The list of commands, and the version |
 | `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents |
 | `plugin-run tasks login\|import-client <file>` | Gone until the Tasks tab in stage 2b. Signed in to Google Tasks, or stored a Google client in the Keychain |
