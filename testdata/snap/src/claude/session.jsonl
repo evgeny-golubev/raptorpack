@@ -1,0 +1,13 @@
+{"type":"ai-title","aiTitle":"Panel tabs"}
+{"type":"user","timestamp":"2026-12-02T10:00:00Z","cwd":"/src/app","gitBranch":"main","message":{"role":"user","content":"Run the tabs plan"}}
+{"type":"assistant","timestamp":"2026-12-02T10:00:01Z","cwd":"/src/app","message":{"role":"assistant","model":"claude-test","content":[{"type":"tool_use","id":"k1","name":"Skill","input":{"skill":"raptorpack:exec","args":"docs/plans/20261202-tabs.md"}}]}}
+{"type":"user","timestamp":"2026-12-02T10:00:01Z","cwd":"/src/app","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"k1","content":"ok"}]}}
+{"type":"assistant","timestamp":"2026-12-02T10:00:02Z","cwd":"/src/app","message":{"role":"assistant","model":"claude-test","content":[{"type":"tool_use","id":"k2","name":"Read","input":{"file_path":"/src/app/docs/plans/20261202-tabs.md"}}]}}
+{"type":"user","timestamp":"2026-12-02T10:00:03Z","cwd":"/src/app","permissionDecision":{"decision":"accept","source":"config"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"k2","content":"ok"}]}}
+{"type":"assistant","timestamp":"2026-12-02T10:00:05Z","cwd":"/src/app","message":{"role":"assistant","model":"claude-test","content":[{"type":"tool_use","id":"g1","name":"Agent","input":{"description":"Task 2: Draw the tabs","subagent_type":"general-purpose","prompt":"Do Task 2 of docs/plans/20261202-tabs.md","run_in_background":true}}]}}
+{"type":"user","timestamp":"2026-12-02T10:00:06Z","cwd":"/src/app","toolUseResult":{"status":"async_launched","agentId":"a77"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"g1","content":"Spawned"}]}}
+{"type":"assistant","timestamp":"2026-12-02T10:00:10Z","cwd":"/src/app","message":{"role":"assistant","model":"claude-test","content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"cd /src/app && rex do test.lua"}}]}}
+{"type":"user","timestamp":"2026-12-02T10:00:12Z","cwd":"/src/app","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b1","content":"Exit code 1\nboom: parser","is_error":true}]}}
+{"type":"assistant","timestamp":"2026-12-02T10:00:15Z","cwd":"/src/app","message":{"role":"assistant","model":"claude-test","content":[{"type":"tool_use","id":"w1","name":"TodoWrite","input":{"todos":[{"content":"Fix the parser test","status":"in_progress"}]}}]}}
+{"type":"user","timestamp":"2026-12-02T10:00:15Z","cwd":"/src/app","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"w1","content":"ok"}]}}
+{"type":"assistant","timestamp":"2026-12-02T10:00:20Z","cwd":"/src/app","message":{"role":"assistant","model":"claude-test","content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion","input":{"questions":[{"question":"Keep the old tab order?"}]}}]}}

@@ -106,7 +106,9 @@ func (p claudeParser) Record(s *State, line []byte) error {
 	}
 	s.At = cmp.Or(r.Timestamp, s.At)
 	s.Root = cmp.Or(r.Cwd, s.Root)
-	s.Branch = cmp.Or(r.GitBranch, s.Branch)
+	if r.GitBranch != "HEAD" { // a detached HEAD has no branch to show
+		s.Branch = cmp.Or(r.GitBranch, s.Branch)
+	}
 
 	switch r.Type {
 	case "assistant":

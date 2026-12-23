@@ -3,7 +3,9 @@ package transcript
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -12,13 +14,14 @@ import (
 type claudeInput struct {
 	ToolInput
 	claudeArgs
-	Content   claudeMessage `json:"content"`
-	Prompt    string        `json:"prompt"`
-	Skill     string        `json:"skill"`
-	SkillArgs string        `json:"args"`
-	Status    string        `json:"status"`
-	TaskID    claudeID      `json:"taskId"`
-	Todos     []Todo        `json:"todos"`
+	Content   claudeMessage   `json:"content"`
+	Plan      json.RawMessage `json:"plan"` // ToolInput.Plan once it is a text
+	Prompt    string          `json:"prompt"`
+	Skill     string          `json:"skill"`
+	SkillArgs string          `json:"args"`
+	Status    string          `json:"status"`
+	TaskID    claudeID        `json:"taskId"`
+	Todos     []Todo          `json:"todos"`
 }
 
 type claudeArgs struct {
@@ -111,6 +114,13 @@ func claudeDescription(in ToolInput, args claudeArgs) string {
 // toolUse notes a call, which waits for its result.
 func (claudeParser) toolUse(s *State, item claudeItem) {
 	in, args := item.Input.ToolInput, item.Input.claudeArgs
+	// A plan, question or todo that isn't a text is left out, and the rest stay.
+	plan := item.Input.Plan
+	badPlan := len(plan) > 0 && plan[0] != '"' && string(plan) != "null"
+	if len(plan) > 0 && plan[0] == '"' {
+		_ = Decode(plan, &in.Plan)
+	}
+	in.Questions = slices.DeleteFunc(in.Questions, func(q Question) bool { return q.Question == "" })
 	args.Message = cmp.Or(args.Message, item.Input.Content)
 	if item.Name != "SendMessage" {
 		args.Message = "" // can be a whole file
@@ -127,10 +137,14 @@ func (claudeParser) toolUse(s *State, item claudeItem) {
 	case "Agent", "Task":
 		s.Turn.Agents++
 		s.log("agent", "started · "+claudeDescription(in, args), "")
-	case "AskUserQuestion", "ExitPlanMode":
+	case "AskUserQuestion":
 		s.Waiting[item.ID] = true
+	case "ExitPlanMode":
+		if !badPlan {
+			s.Waiting[item.ID] = true
+		}
 	case "TodoWrite":
-		s.Todos = item.Input.Todos
+		s.Todos = slices.DeleteFunc(item.Input.Todos, func(t Todo) bool { return cmp.Or(t.Content, t.Subject) == "" })
 	case "TaskUpdate":
 		if task := s.Tasks[string(item.Input.TaskID)]; task != nil {
 			task.Status = cmp.Or(item.Input.Status, task.Status)
@@ -214,13 +228,14 @@ func (p claudeParser) toolDone(s *State, tool Tool, result claudeResult, text st
 		if m := claudeTaskNumber.FindStringSubmatch(text); id == "" && m != nil {
 			id = m[1]
 		}
-		if id == "" {
+		subject := cmp.Or(args.Subject, in.Description)
+		if id == "" || subject == "" {
 			return
 		}
 		if s.Tasks[id] == nil {
 			s.TaskOrder = append(s.TaskOrder, id)
 		}
-		s.Tasks[id] = &Task{Text: cmp.Or(args.Subject, in.Description, "task"), Status: "pending"}
+		s.Tasks[id] = &Task{Text: subject, Status: "pending"}
 	case "Edit", "Write", "NotebookEdit":
 		if path := cmp.Or(in.FilePath, in.NotebookPath); path != "" {
 			s.edited(tool.Name, path, result.hunks(), result.Type == "create")

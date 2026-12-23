@@ -211,16 +211,16 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** none
 
-- [ ] Copy v3's made-up Claude session (with its subagent and plan file) and Codex rollout byte for byte into `testdata/snap/src/`. This is their only copy; `v3_test.go` reads them from `../../testdata/snap/src/`, and `internal/transcript/testdata` stays as `TestCases` wants it.
-- [ ] Port v3 `test_transcripts.lua` checks to `v3_test.go`:
+- [x] Copy v3's made-up Claude session (with its subagent and plan file) and Codex rollout byte for byte into `testdata/snap/src/`. This is their only copy; `v3_test.go` reads them from `../../testdata/snap/src/`, and `internal/transcript/testdata` stays as `TestCases` wants it.
+- [x] Port v3 `test_transcripts.lua` checks to `v3_test.go`:
   - gate: total, allowed verdicts, file family, the first check; a subagent's check counted and marked `sub`;
   - plan step: name `20261202-tabs`, `3/6`, state `running`, task 1 `done`; task 2 `running` while the subagent runs and `waiting` once it is quiet (fixed `now`);
   - OPEN in `State`: `ExitPlanMode` leaves the plan waiting with title "Tabbed panel"; a plan, question, todo or task whose input isn't a string is skipped in `claude_tools.go` and the rest stay; questions keep a fixed order by tool id (v3's `Num?|Str?` case; Go's ids are always strings, so test the order only);
   - timings and usage from both samples: `title`, `branch` (never `HEAD`), `mode`, `requests`, `worked_ms`, `context`, `compactions`, the recorded window and limits, `effort`, `model`, and the turn's `at` and `ms`.
-- [ ] v3's agy, pi, opencode and cursor samples are already Go cases in `internal/transcript/testdata/<agent>`; add one there (`.jsonl` and `.json`) only for a v3 check that no Go case covers.
-- [ ] Fix every Go parser difference the checks show, unless Go is already more complete; then say why in the test's comment.
-- [ ] Test: the existing `TestCases` still pass unchanged.
-- [ ] run tests - must pass (`go test -race ./internal/transcript/...`)
+- [x] v3's agy, pi, opencode and cursor samples are already Go cases in `internal/transcript/testdata/<agent>`; add one there (`.jsonl` and `.json`) only for a v3 check that no Go case covers.
+- [x] Fix every Go parser difference the checks show, unless Go is already more complete; then say why in the test's comment.
+- [x] Test: the existing `TestCases` still pass unchanged.
+- [x] run tests - must pass (`go test -race ./internal/transcript/...`)
 
 ### Task 6: Port v3's adapter checks to Go, and the blank model
 
