@@ -190,11 +190,11 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 4
 
-- [ ] Move `startDaemon` and `runDaemonProgram` from `pane.go` into `daemon.go`, and their tests from `pane_test.go` into `daemon_test.go`, before deleting `pane.go`.
-- [ ] Remove `pane`, `plugin`, `settings`, `strip`, `diff`, `view`, `install-leaf` and `plugin-run` from `commands()` and `hidden()`.
-- [ ] In `sidecar.go`, drop the `wire.StripToggle` case.
-- [ ] Test: `cli_test.go` asserts that the help list no longer contains the removed commands (`dashboard` included) and still contains `sidecar`, `daemon`, `hub` and `status`.
-- [ ] run tests - must pass (`go build ./... && go test -race ./internal/cli/...`)
+- [x] Move `startDaemon` and `runDaemonProgram` from `pane.go` into `daemon.go`, and their tests from `pane_test.go` into `daemon_test.go`, before deleting `pane.go`.
+- [x] Remove `pane`, `plugin`, `settings`, `strip`, `diff`, `view`, `install-leaf` and `plugin-run` from `commands()` and `hidden()`.
+- [x] In `sidecar.go`, drop the `wire.StripToggle` case.
+- [x] Test: `cli_test.go` asserts that the help list no longer contains the removed commands (`dashboard` included) and still contains `sidecar`, `daemon`, `hub` and `status`.
+- [x] run tests - must pass (`go build ./... && go test -race ./internal/cli/...`)
 
 ### Task 6: Delete the pane, view and pond packages and the plugin host
 

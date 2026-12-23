@@ -122,11 +122,7 @@ func callOrStart(method string, params, result any) error {
 		return err
 	}
 	defer c.Close()
-	switch tab := params.(type) {
-	case wire.SidecarToggle:
-		tab.Started = started
-		params = tab
-	case wire.StripToggle:
+	if tab, ok := params.(wire.SidecarToggle); ok {
 		tab.Started = started
 		params = tab
 	}

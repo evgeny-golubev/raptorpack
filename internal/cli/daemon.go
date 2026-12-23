@@ -9,6 +9,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 func runDaemon(args []string, _ io.Reader, _, stderr io.Writer) int {
@@ -44,4 +45,23 @@ func runDaemon(args []string, _ io.Reader, _, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+var runDaemonProgram = wire.Start // replaced in tests, where the binary is the test
+
+// startDaemon starts the daemon when none runs. Whatever else is wrong with it
+// shows at the next connection.
+func startDaemon(ctx context.Context, socket string) error {
+	c, err := wire.Dial(ctx, socket, wire.Hello{Role: "start"})
+	if err == nil {
+		c.Close()
+	}
+	if !errors.Is(err, wire.ErrNotRunning) {
+		return nil
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return runDaemonProgram(ctx, binary, socket)
 }

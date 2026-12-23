@@ -1,6 +1,10 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -58,5 +62,30 @@ func TestHelpListsEveryCommand(t *testing.T) {
 		if !strings.Contains(stdout, "  "+c.name+" ") {
 			t.Errorf("help doesn't list %s", c.name)
 		}
+	}
+}
+
+func TestHelpLeavesOutRemovedCommands(t *testing.T) {
+	testenv.Isolate(t)
+	_, stdout, _ := runMain("help")
+	for _, name := range []string{"pane", "plugin", "settings", "strip", "dashboard", "diff", "view", "install-leaf", "plugin-run"} {
+		if strings.Contains(stdout, "  "+name+" ") {
+			t.Errorf("help still lists %s", name)
+		}
+		if code, _, _ := runMain(name); code != 2 {
+			t.Errorf("%s runs, exit code %d", name, code)
+		}
+	}
+	for _, name := range []string{"sidecar", "daemon", "hub", "status"} {
+		if !strings.Contains(stdout, "  "+name+" ") {
+			t.Errorf("help doesn't list %s", name)
+		}
+	}
+}
+
+func pluginWrite(t *testing.T, path, text string, mode fs.FileMode) {
+	t.Helper()
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(text), mode)); err != nil {
+		t.Fatal(err)
 	}
 }
