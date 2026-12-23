@@ -1,0 +1,149 @@
+package cli
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+func settingsFile(t *testing.T) string {
+	t.Helper()
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.Settings()
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestSettingsList(t *testing.T) {
+	testenv.Isolate(t)
+	code, stdout, stderr := runMain("settings", "list")
+	want := `[{"key":"sidecar.auto_show","label":"Auto-show sidecar","kind":"bool","value":true},` +
+		`{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"note":"applies to new sidecars"}]` + "\n"
+	if code != 0 || stdout != want || stderr != "" {
+		t.Errorf("list: %d, %q, %q", code, stdout, stderr)
+	}
+}
+
+func TestSettingsSet(t *testing.T) {
+	testenv.Isolate(t)
+	path := settingsFile(t)
+	before := "# mine\n[sidecar]\n# how wide\nwidth = 30 # columns\nauto_show = true\n"
+	pluginWrite(t, path, before, 0o644)
+
+	code, stdout, stderr := runMain("settings", "set", "sidecar.width", "35")
+	want := `{"key":"sidecar.width","label":"Width","kind":"int","value":35,"min":10,"max":90,"step":5,"note":"applies to new sidecars"}` + "\n"
+	if code != 0 || stdout != want || stderr != "" {
+		t.Errorf("set width: %d, %q, %q", code, stdout, stderr)
+	}
+	if got := readFile(t, path); got != strings.Replace(before, "width = 30", "width = 35", 1) {
+		t.Errorf("file is %q", got)
+	}
+	if code, stdout, _ := runMain("settings", "get", "sidecar.width"); code != 0 || stdout != `{"key":"sidecar.width","value":35}`+"\n" {
+		t.Errorf("get width: %d, %q", code, stdout)
+	}
+
+	if code, _, stderr := runMain("settings", "set", "sidecar.auto_show", "off"); code != 0 || stderr != "" {
+		t.Errorf("set auto_show: %d, %q", code, stderr)
+	}
+	if got := readFile(t, path); !strings.Contains(got, "auto_show = false\n") {
+		t.Errorf("file is %q", got)
+	}
+	if code, stdout, _ := runMain("settings", "get", "sidecar.auto_show"); code != 0 || stdout != `{"key":"sidecar.auto_show","value":false}`+"\n" {
+		t.Errorf("get auto_show: %d, %q", code, stdout)
+	}
+}
+
+func TestSettingsRefusals(t *testing.T) {
+	testenv.Isolate(t)
+	path := settingsFile(t)
+	before := "[sidecar]\nwidth = 30\n"
+	pluginWrite(t, path, before, 0o644)
+	for _, args := range [][]string{
+		{"set", "sidecar.width", "95"},
+		{"set", "nope", "1"},
+		{"get", "nope"},
+		{"set", "sidecar.width"},
+		{"list", "more"},
+		{"what"},
+		nil,
+	} {
+		code, stdout, stderr := runMain(append([]string{"settings"}, args...)...)
+		if code != 2 || stdout != "" || stderr == "" {
+			t.Errorf("%q: %d, %q, %q", args, code, stdout, stderr)
+		}
+	}
+	if got := readFile(t, path); got != before {
+		t.Errorf("file is %q", got)
+	}
+	if _, _, stderr := runMain("settings", "set", "sidecar.width", "95"); !strings.Contains(stderr, "sidecar.width") {
+		t.Errorf("stderr %q doesn't name the key", stderr)
+	}
+}
+
+func TestSettingsBrokenFile(t *testing.T) {
+	testenv.Isolate(t)
+	pluginWrite(t, settingsFile(t), "[sidecar\n", 0o644)
+	for _, args := range [][]string{{"list"}, {"get", "sidecar.width"}, {"set", "sidecar.width", "40"}} {
+		if code, stdout, stderr := runMain(append([]string{"settings"}, args...)...); code != 1 || stdout != "" || !strings.Contains(stderr, "config.toml") {
+			t.Errorf("%q: %d, %q, %q", args, code, stdout, stderr)
+		}
+	}
+}
+
+func TestSettingsTellsTheDaemon(t *testing.T) {
+	testenv.Isolate(t)
+	if code, _, stderr := runMain("settings", "set", "sidecar.width", "40"); code != 0 || stderr != "" {
+		t.Errorf("without a daemon: %d, %q", code, stderr)
+	}
+
+	calls := make(chan wire.Message, 4)
+	fakeDaemon(t, func(m wire.Message) wire.Message {
+		calls <- m
+		return wire.Message{}
+	})
+	if code, _, stderr := runMain("settings", "set", "sidecar.width", "45"); code != 0 || stderr != "" {
+		t.Errorf("with a daemon: %d, %q", code, stderr)
+	}
+	if code, _, _ := runMain("settings", "list"); code != 0 {
+		t.Errorf("list: %d", code)
+	}
+	close(calls)
+	var methods []string
+	for m := range calls {
+		methods = append(methods, m.Method)
+	}
+	if len(methods) != 1 || methods[0] != wire.MethodSettingsChanged {
+		t.Errorf("the daemon got %q", methods)
+	}
+}
+
+func TestSettingsOtherVersion(t *testing.T) {
+	testenv.Isolate(t)
+	oldVersion := version
+	t.Cleanup(func() { version = oldVersion })
+	fakeDaemon(t, func(m wire.Message) wire.Message {
+		t.Errorf("called %s", m.Method)
+		return wire.Message{}
+	})
+	version = "9.9.9"
+	if code, _, stderr := runMain("settings", "set", "sidecar.width", "50"); code != 0 || stderr != "" {
+		t.Errorf("a daemon of another version: %d, %q", code, stderr)
+	}
+	if code, stdout, _ := runMain("settings", "get", "sidecar.width"); code != 0 || stdout != `{"key":"sidecar.width","value":50}`+"\n" {
+		t.Errorf("get: %d, %q", code, stdout)
+	}
+}

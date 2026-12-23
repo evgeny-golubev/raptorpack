@@ -355,6 +355,22 @@ func TestCallTimeout(t *testing.T) {
 	}
 }
 
+func TestSettingsChanged(t *testing.T) {
+	testenv.Isolate(t)
+	got := make(chan Message, 1)
+	socket := serveCalls(t, func(p peer, m Message) bool {
+		got <- m
+		_ = p.send(Message{ID: m.ID})
+		return true
+	})
+	if err := dial(t, socket).Call(testContext(t), MethodSettingsChanged, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-got; m.Method != "settings_changed" || m.Params != nil {
+		t.Errorf("sent %s %s", m.Method, m.Params)
+	}
+}
+
 func TestConnectionEndsMidCall(t *testing.T) {
 	for _, tt := range []struct {
 		name, answer string

@@ -167,11 +167,11 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 1
 
-- [ ] Add `wire.MethodSettingsChanged = "settings_changed"` (no params, empty reply).
-- [ ] Add `settings list` (JSON array of `config.Items(config.Load(...))`), `settings get <key>` and `settings set <key> <value>` (`config.Parse`, then `config.Set[bool]` or `config.Set[int]` by a type switch on the parsed value, then print the item as JSON). After a set, call `MethodSettingsChanged` on the daemon with a 300 ms limit and ignore a missing daemon or one of another version. Usage errors exit 2; a broken settings file exits 1 with its error.
-- [ ] Register `settings` in `commands()` and take it out of the removed list in `TestHelpLeavesOutRemovedCommands`.
-- [ ] Tests (with `testenv.Isolate`): `list` on no file gives the defaults; `set sidecar.width 35` changes only that line of a file with comments; `set sidecar.auto_show off` writes `false`; `set sidecar.width 95` and `set nope 1` exit 2 and leave the file alone; `get` after `set`; a fake daemon socket receives `settings_changed` once; no daemon still exits 0.
-- [ ] run tests - must pass (`go test -race ./internal/cli/... ./internal/wire/...`)
+- [x] Add `wire.MethodSettingsChanged = "settings_changed"` (no params, empty reply).
+- [x] Add `settings list` (JSON array of `config.Items(config.Load(...))`), `settings get <key>` and `settings set <key> <value>` (`config.Parse`, then `config.Set[bool]` or `config.Set[int]` by a type switch on the parsed value, then print the item as JSON). After a set, call `MethodSettingsChanged` on the daemon with a 300 ms limit and ignore a missing daemon or one of another version. Usage errors exit 2; a broken settings file exits 1 with its error.
+- [x] Register `settings` in `commands()` and take it out of the removed list in `TestHelpLeavesOutRemovedCommands`.
+- [x] Tests (with `testenv.Isolate`): `list` on no file gives the defaults; `set sidecar.width 35` changes only that line of a file with comments; `set sidecar.auto_show off` writes `false`; `set sidecar.width 95` and `set nope 1` exit 2 and leave the file alone; `get` after `set`; a fake daemon socket receives `settings_changed` once; no daemon still exits 0.
+- [x] run tests - must pass (`go test -race ./internal/cli/... ./internal/wire/...`)
 
 ### Task 3: Snapshots carry the settings, and followers see each change
 

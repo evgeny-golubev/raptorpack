@@ -58,6 +58,9 @@ const (
 	// setting as it is then. Open sidecars stay, and a tab that has an agent gets
 	// none.
 	MethodSidecarAutoShow = "sidecar_auto_show"
+	// MethodSettingsChanged takes no params and gives an empty reply. It says
+	// that the settings file changed, so the daemon reads it again.
+	MethodSettingsChanged = "settings_changed"
 )
 
 // MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
