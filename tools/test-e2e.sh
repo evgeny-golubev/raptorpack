@@ -1562,6 +1562,144 @@ timing_e2e_hub() {
 	echo "     hub calls: at most $worst ms"
 }
 
+# The ids of session $1's blocks labelled "Hub: …", one a line, each with
+# its label after a tab when $2 is set.
+hub_blocks() {
+	rx "do" -s "$1" -e "
+local r = rex.call('session.view', { session_id = '$1' })
+for _, w in ipairs((r.view or r).windows) do
+	for _, l in ipairs(w.layers) do
+		for _, b in ipairs(l.blocks) do
+			if (b.label or ''):sub(1, 5) == 'Hub: ' then print(b.block_id .. ('${2:-}' ~= '' and '\t' .. b.label or '')) end
+		end
+	end
+end"
+}
+
+# Session $T has exactly the Hub blocks given, in any order.
+hub_blocks_are() {
+	[ "$(hub_blocks "$T" | sort | tr '\n' ' ')" = "$(printf '%s\n' "$@" | sort | tr '\n' ' ')" ]
+}
+
+no_hub_blocks() {
+	[ -z "$(hub_blocks "$T")" ]
+}
+
+# Stub $1 has logged at least $2 runs.
+argv_reached() {
+	[ "$(argv_lines "$1")" -ge "$2" ]
+}
+
+# Waits until stub $1 logs a run, then requires exactly one since it had $2.
+argv_one_more() {
+	within 200 argv_reached "$1" $(($2 + 1)) || {
+		echo "$1 logged no run within 20 s" >&2
+		return 1
+	}
+	argv_grew "$1" "$2"
+}
+
+# Run $1 runs again in a pane other than $2, with chat name $3, in layer
+# state $4.
+run_back() {
+	run_is "$1" status running && run_is "$1" chat_name "$3" && run_is "$1" layer_state "$4" &&
+		block=$(run_field "$1" block_id) && [ -n "$block" ] && [ "$block" != "$2" ]
+}
+
+# Partner $1 is docked on the right at 40.
+docked_right() {
+	run_is "$1" layer_state docked && run_is "$1" dock_side right && run_is "$1" dock_ratio 40
+}
+
+# Stops and starts the test server again; the daemon goes on.
+restart_server() {
+	stop_server
+	start_server
+}
+
+# Shows each partner's status and the tab's Hub blocks, then fails.
+restore_refused() {
+	echo "$1" >&2
+	for id in $RP1 $RP2; do
+		echo "hub status $id --json: $("$RP" hub status "$id" --json 2>&1)" >&2
+	done
+	echo "Hub blocks of $T:" >&2
+	hub_blocks "$T" labels >&2
+	return 1
+}
+
+RP1='' RP2=''
+
+# Partners come back after a restart of Rex Server, minimized or docked, and
+# Rex's restored shells of their old floats close. The last smoke: a restart
+# ends the stub agents in the tab's panes.
+smoke_e2e_hub_restore() {
+	[ -n "$TFEED" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	# The codex oneshot's pane stays open after its end, which takes the run
+	# out of ui.json: the daemon wouldn't close its restored shell.
+	for id in $HUB1 $HUB2 $HUB3; do
+		"$RP" hub stop "$id" >/dev/null || restore_refused "hub stop $id failed" || return 1
+	done
+	within 50 no_hub_blocks || restore_refused "the tab still has Hub blocks of ended runs" || return 1
+	claudes=$(argv_lines claude)
+	started=$(hub_start claude "'partner one'" --mode partner) || return 1
+	RP1=$(printf '%s\n' "$started" | sed -n 1p)
+	name1=$(printf '%s\n' "$started" | sed -n 2p)
+	[ -n "$RP1" ] && [ -n "$name1" ] || restore_refused "hub run gave no id and chat name: $started" || return 1
+	argv_one_more claude "$claudes" || return 1
+	within 100 run_is "$RP1" layer_state minimized || restore_refused "partner one is not minimized" || return 1
+	codexes=$(argv_lines codex)
+	started=$(hub_start codex "'partner two'" --mode partner) || return 1
+	RP2=$(printf '%s\n' "$started" | sed -n 1p)
+	name2=$(printf '%s\n' "$started" | sed -n 2p)
+	[ -n "$RP2" ] && [ -n "$name2" ] || restore_refused "hub run gave no id and chat name: $started" || return 1
+	argv_one_more codex "$codexes" || return 1
+	within 100 run_is "$RP2" status running || restore_refused "partner two is not running" || return 1
+	"$RP" hub dock "$RP2" --side right >/dev/null || restore_refused "hub dock failed" || return 1
+	within 50 docked_right "$RP2" || restore_refused "partner two is not docked on the right at 40" || return 1
+	old1=$(run_field "$RP1" block_id)
+	old2=$(run_field "$RP2" block_id)
+	has_block "$T" "$old1" && has_block "$T" "$old2" || restore_refused "before the restart, the tab lacks a partner's block" || return 1
+
+	claudes=$(argv_lines claude)
+	codexes=$(argv_lines codex)
+	restart_server || return 1
+	within 200 run_back "$RP1" "$old1" "$name1" minimized || restore_refused "partner one is not back minimized within 20 s" || return 1
+	within 200 run_back "$RP2" "$old2" "$name2" docked || restore_refused "partner two is not back docked within 20 s" || return 1
+	docked_right "$RP2" || restore_refused "partner two is not docked on the right at 40" || return 1
+	argv_one_more claude "$claudes" || return 1
+	argv_one_more codex "$codexes" || return 1
+	case " $(tail -1 "$N/argv.codex") " in
+	*" --no-daemon "*) ;;
+	*)
+		echo "the reopened codex has no --no-daemon: $(tail -1 "$N/argv.codex")" >&2
+		return 1
+		;;
+	esac
+	new1=$(run_field "$RP1" block_id)
+	new2=$(run_field "$RP2" block_id)
+	within 250 hub_blocks_are "$new1" "$new2" || restore_refused "the tab's Hub blocks are not the two new ones within 25 s" || return 1
+
+	"$RP" hub stop "$RP1" >/dev/null || restore_refused "hub stop failed" || return 1
+	within 50 run_is "$RP1" status stopped || restore_refused "partner one did not stop" || return 1
+	within 50 hub_blocks_are "$new2" || restore_refused "partner one's float did not close" || return 1
+	claudes=$(argv_lines claude)
+	codexes=$(argv_lines codex)
+	restart_server || return 1
+	within 200 run_back "$RP2" "$new2" "$name2" docked || restore_refused "partner two is not back docked within 20 s after the second restart" || return 1
+	argv_one_more codex "$codexes" || return 1
+	last2=$(run_field "$RP2" block_id)
+	within 250 hub_blocks_are "$last2" || restore_refused "the tab has not only partner two's new Hub block within 25 s" || return 1
+	run_is "$RP1" status stopped || restore_refused "partner one came back" || return 1
+	[ "$(argv_lines claude)" = "$claudes" ] || {
+		echo "claude ran again after the second restart: $(tail -1 "$N/argv.claude")" >&2
+		return 1
+	}
+}
+
 no_real_agents
 make_repo || exit 1
 start_server || exit 1
@@ -1587,4 +1725,5 @@ guarded smoke_e2e_hub_oneshot
 guarded smoke_e2e_hub_codex
 guarded smoke_e2e_hub_toggle_stop
 guarded timing_e2e_hub
+guarded smoke_e2e_hub_restore
 summary
