@@ -57,13 +57,15 @@ type sidecarFeed interface {
 	start(block, window string)
 	stop(block string)
 	refresh() // the settings changed
+	pin(sidecar, agent string) bool
 }
 
 type noFeed struct{}
 
-func (noFeed) start(string, string) {}
-func (noFeed) stop(string)          {}
-func (noFeed) refresh()             {}
+func (noFeed) start(string, string)    {}
+func (noFeed) stop(string)             {}
+func (noFeed) refresh()                {}
+func (noFeed) pin(string, string) bool { return false }
 
 // sidecarTab is a tab as Rex has it now.
 type sidecarTab struct {
@@ -137,6 +139,16 @@ func (s *sidecars) handle(ctx context.Context, to *server) {
 	to.handle(wire.MethodSettingsChanged, func(context.Context, wire.Hello, json.RawMessage) (any, *wire.Error) {
 		s.settings.load()
 		s.feed.refresh()
+		return nil, nil
+	})
+	to.handle(wire.MethodSidecarSelect, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.SidecarSelect
+		if json.Unmarshal(params, &p) != nil || p.Sidecar == "" || p.Agent == "" {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a sidecar and an agent are needed"}
+		}
+		if !s.feed.pin(p.Sidecar, p.Agent) {
+			return nil, &wire.Error{Code: wire.CodeNoAgent, Message: "no sidecar " + p.Sidecar}
+		}
 		return nil, nil
 	})
 }

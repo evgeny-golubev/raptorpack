@@ -927,10 +927,18 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	plain := dial(t, p.Socket(), "sidecar")
 	for method, params := range map[string]any{
 		wire.MethodSidecarToggle: wire.SidecarToggle{}, wire.MethodSidecarAutoShow: 3,
+		wire.MethodSidecarSelect: wire.SidecarSelect{Sidecar: side},
 	} {
 		if failed, ok := errors.AsType[*wire.Error](plain.Call(ctx, method, params, nil)); !ok || failed.Code != wire.CodeBadParams {
 			t.Errorf("%s: %v", method, failed)
 		}
+	}
+	eventually(t, "the sidecar's feed", func() bool {
+		return plain.Call(ctx, wire.MethodSidecarSelect, wire.SidecarSelect{Sidecar: side, Agent: a}, nil) == nil
+	})
+	if failed, ok := errors.AsType[*wire.Error](plain.Call(ctx, wire.MethodSidecarSelect, wire.SidecarSelect{Sidecar: "nope", Agent: a}, nil)); !ok ||
+		failed.Code != wire.CodeNoAgent || failed.Message != "no sidecar nope" {
+		t.Errorf("select in no sidecar: %v", failed)
 	}
 	var auto wire.SidecarAutoShow
 	uiMust(t, plain.Call(ctx, wire.MethodSidecarAutoShow, nil, &auto))
@@ -1113,6 +1121,10 @@ type feedRecord struct {
 func (f *feedRecord) start(block, window string) { f.note("start " + block + " " + window) }
 func (f *feedRecord) stop(block string)          { f.note("stop " + block) }
 func (f *feedRecord) refresh()                   { f.note("refresh") }
+func (f *feedRecord) pin(sidecar, agent string) bool {
+	f.note("pin " + sidecar + " " + agent)
+	return true
+}
 
 func (f *feedRecord) note(what string) {
 	f.mu.Lock()

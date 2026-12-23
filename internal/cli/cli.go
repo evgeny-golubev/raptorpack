@@ -30,6 +30,7 @@ func commands() []command {
 		{"hub", "Run other agents in this tab: hub run codex \"task\" --wait 600, hub read ID", runHub},
 		{"read", "Show the newest messages, --thread t7 or --request 42 only those", runRead},
 		{"say", "Add a note for the other agents, which wakes nobody: say \"text\"", runSay},
+		{"select", "Show an agent's details in a sidecar without moving the focus: select --sidecar BLOCK --agent BLOCK", runSelect},
 		{"settings", "Show or change a setting as JSON: settings list, settings get KEY, settings set KEY VALUE", runSettings},
 		{"setup", "Install the Rex plugin, the agents' hooks and status lines, --dry-run only shows, --import copies 1.x's settings, tasks and chats", runSetup},
 		{"sidecar", "Open or close the tab's sidecar: sidecar toggle, sidecar auto-show on|off", runSidecar},

@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
@@ -51,6 +52,10 @@ type follower struct {
 	settings func() config.Config
 	send     func(snapshot json.RawMessage)
 	woken    chan struct{}
+
+	mu       sync.Mutex
+	pinned   string // a block ID, or empty to follow the focus
+	pinFocus string // the tab's focused pane when it was pinned
 
 	// Only the goroutine of run touches these.
 	tab     tab
@@ -144,6 +149,16 @@ func newFollower(m *model, t *talk, from *sources, block string, settings func()
 		model: m, talk: t, from: from, block: block, settings: settings, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
+}
+
+// pin shows this member whichever pane has focus, until it leaves the tab or the
+// tab's focus moves. An empty ID follows the focus again.
+func (f *follower) pin(block string) {
+	focused := f.model.tab(f.block).focused
+	f.mu.Lock()
+	f.pinned, f.pinFocus = block, focused
+	f.mu.Unlock()
+	wake(f.woken)
 }
 
 // run follows until ctx ends.
@@ -254,7 +269,15 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	if f.shown != nil {
 		last = f.shown.pane.BlockID
 	}
-	chosen := sessiontab.Select(list, "", f.tab.focused, last)
+	f.mu.Lock()
+	if f.tab.focused != f.pinFocus {
+		f.pinned = ""
+	}
+	chosen := sessiontab.Select(list, f.pinned, f.tab.focused, last)
+	if chosen != f.pinned {
+		f.pinned = ""
+	}
+	f.mu.Unlock()
 	if m := members[chosen]; m != nil && m != f.shown {
 		f.shown, f.shownAt, f.readAt, f.dirty = m, now, now, true
 		f.gather(ctx, m)

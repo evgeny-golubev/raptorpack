@@ -196,12 +196,12 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 3
 
-- [ ] Add `wire.MethodSidecarSelect = "sidecar_select"` with `wire.SidecarSelect{Sidecar, Agent string}` (JSON `sidecar`, `agent`), empty reply.
-- [ ] Bring back the follower's pin from before `63b65bd`: `mu`, `pinned`, `pin(block)` with `wake(f.woken)`, and `sessiontab.Select(list, pinned, focused, last)` in `look`. Also keep the focused block at pin time; `look` drops the pin when the agent is gone or the tab's focused pane is no longer that block.
-- [ ] Add `snapfeed.pin(sidecar, agent) bool` (false for an unknown sidecar) and `pin` on `sidecarFeed`; `sidecars.handle` answers `MethodSidecarSelect`, with `bad_params` for empty fields and `no_agent` "no sidecar <block>" when the feed has none.
-- [ ] Add `runSelect` in `select.go` on the model of `focus.go` (usage `raptorpack select --sidecar BLOCK --agent BLOCK`, exit 2 without both, exit 1 with the daemon's error or another version) and register it in `commands()`.
-- [ ] Tests: the pin cases of `TestFollowFocusAndPin` back (pinned member shown while another is focused; the pin ends when the agent leaves; it ends when the focus moves to a third pane; a pin of a block not in the tab is ignored); the handler for a known and an unknown sidecar; `select` against a fake daemon socket sends the params; missing flags exit 2; no daemon exits 1.
-- [ ] run tests - must pass (`go test -race ./internal/cli/... ./internal/wire/... ./internal/daemon/...`)
+- [x] Add `wire.MethodSidecarSelect = "sidecar_select"` with `wire.SidecarSelect{Sidecar, Agent string}` (JSON `sidecar`, `agent`), empty reply.
+- [x] Bring back the follower's pin from before `63b65bd`: `mu`, `pinned`, `pin(block)` with `wake(f.woken)`, and `sessiontab.Select(list, pinned, focused, last)` in `look`. Also keep the focused block at pin time; `look` drops the pin when the agent is gone or the tab's focused pane is no longer that block.
+- [x] Add `snapfeed.pin(sidecar, agent) bool` (false for an unknown sidecar) and `pin` on `sidecarFeed`; `sidecars.handle` answers `MethodSidecarSelect`, with `bad_params` for empty fields and `no_agent` "no sidecar <block>" when the feed has none.
+- [x] Add `runSelect` in `select.go` on the model of `focus.go` (usage `raptorpack select --sidecar BLOCK --agent BLOCK`, exit 2 without both, exit 1 with the daemon's error or another version) and register it in `commands()`.
+- [x] Tests: the pin cases of `TestFollowFocusAndPin` back (pinned member shown while another is focused; the pin ends when the agent leaves; it ends when the focus moves to a third pane; a pin of a block not in the tab is ignored); the handler for a known and an unknown sidecar; `select` against a fake daemon socket sends the params; missing flags exit 2; no daemon exits 1.
+- [x] run tests - must pass (`go test -race ./internal/cli/... ./internal/wire/... ./internal/daemon/...`)
 
 ### Task 5: Port v3's transcript checks to Go
 

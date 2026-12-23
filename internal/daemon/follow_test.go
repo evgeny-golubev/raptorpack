@@ -225,7 +225,7 @@ func TestFollowFocusAndPin(t *testing.T) {
 		diff := followAgent("diff", 3)
 		diff.Label = "Diff: a.go"
 		f.tab(true, "b", a, b, diff, followAgent("side", 4))
-		f.follow("side")
+		follower := f.follow("side")
 		followWait(time.Second)
 		f.expect("at the start", "b", "› task b")
 		if got := f.last(); len(got.Members) != 2 || got.Tab != "work" || got.Agent != agent.Claude {
@@ -238,6 +238,43 @@ func TestFollowFocusAndPin(t *testing.T) {
 		f.tab(true, "shell", a, b)
 		followWait(sendEvery)
 		f.expect("focus on no agent", "a", "› task a")
+
+		f.tab(true, "a", a, b)
+		follower.pin("b")
+		followWait(sendEvery)
+		f.expect("pinned while another is focused", "b", "› task b")
+		follower.pin("")
+		followWait(sendEvery)
+		f.expect("unpinned", "a", "› task a")
+
+		follower.pin("b")
+		followWait(sendEvery)
+		f.tab(true, "a", a)
+		followWait(sendEvery)
+		f.expect("the pinned one left", "a", "› task a")
+		f.tab(true, "a", a, b)
+		followWait(sendEvery)
+		f.expect("it came back", "a", "› task a")
+
+		f.session(5, "task c")
+		c := followAgent("c", 5)
+		f.tab(true, "a", a, b, c)
+		follower.pin("b")
+		followWait(sendEvery)
+		f.expect("pinned again", "b", "› task b")
+		f.tab(true, "c", a, b, c)
+		followWait(sendEvery)
+		f.expect("the focus moved to a third pane", "c", "› task c")
+		f.tab(true, "a", a, b, c)
+		followWait(sendEvery)
+		f.expect("the pin stays gone", "a", "› task a")
+
+		follower.pin("nope")
+		followWait(sendEvery)
+		f.expect("a pin of a block not in the tab", "a", "› task a")
+		f.tab(true, "b", a, b, c)
+		followWait(sendEvery)
+		f.expect("it ended", "b", "› task b")
 
 	})
 }

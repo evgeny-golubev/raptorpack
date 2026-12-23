@@ -61,6 +61,11 @@ const (
 	// MethodSettingsChanged takes no params and gives an empty reply. It says
 	// that the settings file changed, so the daemon reads it again.
 	MethodSettingsChanged = "settings_changed"
+	// MethodSidecarSelect takes a SidecarSelect and gives an empty reply. The
+	// sidecar shows that agent's details without moving the focus, until the agent
+	// leaves the tab or the tab's focus moves. It fails with CodeNoAgent when the
+	// daemon feeds no such sidecar.
+	MethodSidecarSelect = "sidecar_select"
 )
 
 // MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
@@ -249,6 +254,12 @@ type SidecarShown struct {
 
 type SidecarAutoShow struct {
 	On *bool `json:"on,omitempty"` // nil only asks
+}
+
+// SidecarSelect names a sidecar block and an agent block in its tab.
+type SidecarSelect struct {
+	Sidecar string `json:"sidecar"`
+	Agent   string `json:"agent"`
 }
 
 // TalkTab is part of all params of the conversation.

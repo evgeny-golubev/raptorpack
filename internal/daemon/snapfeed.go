@@ -65,6 +65,19 @@ func (s *snapfeed) refresh() {
 	}
 }
 
+// pin shows that agent in the sidecar's details, and is false when the sidecar
+// has no feed.
+func (s *snapfeed) pin(sidecar, agent string) bool {
+	s.mu.Lock()
+	f := s.feeds[sidecar]
+	s.mu.Unlock()
+	if f == nil {
+		return false
+	}
+	f.follow.pin(agent)
+	return true
+}
+
 // stop returns once the follower can write no more, so the files stay gone.
 func (s *snapfeed) stop(block string) {
 	s.mu.Lock()
