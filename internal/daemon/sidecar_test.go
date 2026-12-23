@@ -966,6 +966,42 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	}
 }
 
+// Uninstall closes the sidecars, or their Lua would start the daemon again.
+func TestSidecarsClosedOnUninstall(t *testing.T) {
+	s, p, _, _, a, _ := sidecarTab1(t)
+	t.Setenv("REX_SERVER", "unix://"+s.Socket)
+	s.SetProcess(a, program(os.Getpid(), "claude", "/src"))
+	ended := start(t, p, "1", false)
+	eventually(t, "a sidecar", func() bool { return len(sidecarBlocks(t, s)) == 1 })
+	side := sidecarBlocks(t, s)[0]
+	eventually(t, "its record", func() bool { return len(sidecarPanes(t, p)) == 1 })
+
+	uiMust(t, StopForUninstall(testContext(t), p))
+	if err := result(t, "the daemon's end", ended); err != nil {
+		t.Fatal(err)
+	}
+	if sidecarWindow(t, s, side).WindowID != "" || len(sidecarPanes(t, p)) != 0 {
+		t.Error("the sidecar is still open")
+	}
+	if n := len(s.Calls("session.new_split")); n != 1 {
+		t.Errorf("%d sidecars opened", n)
+	}
+	uiMust(t, StopForUninstall(testContext(t), p))
+}
+
+func TestNoSidecarAfterCloseAll(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.look(a)
+	if d.own(tab) == "" {
+		t.Fatal("no sidecar")
+	}
+	d.closeAll(testContext(t))
+	d.look(a)
+	d.expectCalls("after closeAll", 1, 1)
+}
+
 func TestLostSidecarInTheDaemon(t *testing.T) {
 	s, p, _, _, a, _ := sidecarTab1(t)
 	t.Setenv("REX_SERVER", "unix://"+s.Socket)

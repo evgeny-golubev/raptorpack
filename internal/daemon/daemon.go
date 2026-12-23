@@ -28,6 +28,10 @@ import (
 // A daemon of another version has to understand it, so it never changes.
 const methodStop = "stop"
 
+// methodUninstall closes the sidecars and stops, since their Lua would start the
+// daemon again.
+const methodUninstall = "uninstall"
+
 const (
 	lockTimeout = 5 * time.Second
 	lockPoll    = 20 * time.Millisecond
@@ -119,6 +123,11 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, woken)
 	sidecars.feed = newSnapfeed(ctx, m, conversation, from, writer)
 	sidecars.handle(ctx, s)
+	s.handle(methodUninstall, func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {
+		sidecars.closeAll(ctx)
+		stop()
+		return nil, nil
+	})
 
 	listener, err := listen(p.Socket())
 	if err == nil {
@@ -201,6 +210,19 @@ func Stop(ctx context.Context, p paths.Paths) (ran bool, err error) {
 		return ran, err
 	}
 	return ran, lock.Close()
+}
+
+// StopForUninstall is Stop that first has the daemon close its sidecars. A
+// daemon that doesn't know how is stopped all the same.
+func StopForUninstall(ctx context.Context, p paths.Paths) error {
+	callCtx, cancel := context.WithTimeout(ctx, lockTimeout)
+	if c, err := wire.Dial(callCtx, p.Socket(), wire.Hello{Role: "stop"}); err == nil {
+		_ = c.Call(callCtx, methodUninstall, nil, nil)
+		c.Close()
+	}
+	cancel()
+	_, err := Stop(ctx, p)
+	return err
 }
 
 // StopAndHold is Stop that keeps the lock, so that no daemon starts until its

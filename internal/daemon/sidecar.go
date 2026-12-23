@@ -49,6 +49,7 @@ type sidecars struct {
 	auto     map[string]bool   // our panes that opened without a toggle
 	failures map[string]string // the logged ones, by the message
 	fed      map[string]string // the tab of each sidecar that the feed has
+	done     bool              // closeAll ran, so none opens again
 }
 
 // sidecarFeed gives each sidecar block the data of its tab.
@@ -292,6 +293,9 @@ func noteOnce(log *slog.Logger, failures map[string]string, problem string, err 
 func (s *sidecars) update(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.done {
+		return
+	}
 	current := s.settings.load().Sidecar
 	agents, ours, ok := s.ready()
 	if !ok {
@@ -503,6 +507,18 @@ func (s *sidecars) close(ctx context.Context, session, block string) error {
 	s.note("ui.json not saved", s.ui.removePane(s.instance, block))
 	s.stopFeed(block)
 	return nil
+}
+
+// closeAll closes our sidecars for good, before the daemon stops.
+func (s *sidecars) closeAll(ctx context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.done = true
+	if _, ours, ok := s.ready(); ok {
+		for block, p := range ours {
+			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
+		}
+	}
 }
 
 func (s *sidecars) setClosed(tab string, closed bool) {
