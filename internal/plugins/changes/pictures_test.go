@@ -11,7 +11,7 @@ import (
 )
 
 // TestPictures writes the Changes tab of the README's sidecar picture, with
-// made-up files, for the pane's TestPictures. See internal/pane/pictures_test.go.
+// made-up files.
 func TestPictures(t *testing.T) {
 	out := os.Getenv("PICTURES_OUT")
 	if out == "" {

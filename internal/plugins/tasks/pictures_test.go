@@ -12,8 +12,7 @@ import (
 )
 
 // TestPictures writes the Reminders tab of the README's sidecar picture, with
-// made-up reminders, for the pane's TestPictures. See
-// internal/pane/pictures_test.go.
+// made-up reminders.
 func TestPictures(t *testing.T) {
 	out := os.Getenv("PICTURES_OUT")
 	if out == "" {
