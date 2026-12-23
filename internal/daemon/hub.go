@@ -112,12 +112,11 @@ func (h *hubs) run(ctx context.Context) {
 		news := h.talk.next() // also tells that the tabs are back after a restart of Rex
 		now := h.talk.now()
 		h.mu.Lock()
+		restoring := false
 		err := h.update()
 		if err == nil {
-			err = h.restore()
-		}
-		if err == nil {
-			h.closeRestored()
+			err = h.restore() // a partner that can't come back keeps no other pane open
+			restoring = h.closeRestored()
 		}
 		h.mu.Unlock()
 		if err == nil {
@@ -130,7 +129,7 @@ func (h *hubs) run(ctx context.Context) {
 		}
 		again := cleanEvery
 		unsettled, failed := h.runs.Unsettled(ctx, now)
-		if unsettled {
+		if unsettled || restoring {
 			again = h.every
 		}
 		if err = cmp.Or(err, failed); err == nil {
@@ -213,11 +212,12 @@ func (h *hubs) restore() error {
 
 // closeRestored closes the Hub panes that Rex brought back from before its restart with
 // only an idle login shell in them, as their runs are reopened in new panes or have
-// ended. A pane of this Rex Server is never one of them.
-func (h *hubs) closeRestored() {
+// ended. A pane of this Rex Server is never one of them. It tells whether some are
+// left to look at again.
+func (h *hubs) closeRestored() bool {
 	server := h.model.status().Rex
 	if !server.Connected {
-		return
+		return false
 	}
 	if server.InstanceID != h.instance {
 		h.instance, h.restored, h.restoredBy = server.InstanceID, map[string]uiPane{}, h.talk.now().Add(h.restoreWait)
@@ -228,7 +228,7 @@ func (h *hubs) closeRestored() {
 		}
 	}
 	if len(h.restored) == 0 {
-		return
+		return false
 	}
 	current := h.ui.panes(server.InstanceID)
 	waiting := h.talk.now().Before(h.restoredBy)
@@ -251,6 +251,7 @@ func (h *hubs) closeRestored() {
 		}
 		delete(h.restored, block)
 	}
+	return len(h.restored) > 0
 }
 
 // restoredShell tells whether the pane is back as an idle login shell. Known is false

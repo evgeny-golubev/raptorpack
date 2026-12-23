@@ -171,12 +171,15 @@ func (r *hubRex) arrange(w *rex.Window) {
 
 func (r *hubRex) Block(ctx context.Context, session, block, method string, args, out any) (uint64, error) {
 	r.mu.Lock()
-	screen := r.screen
+	screen, lost := r.screen, r.lose[method]
 	if method == "format" || method == "blob_read" {
 		asked, _ := json.Marshal(args)
 		r.calls = append(r.calls, method+" "+string(asked))
 	}
 	r.mu.Unlock()
+	if lost {
+		return 0, context.DeadlineExceeded
+	}
 	if screen == "" || method != "format" && method != "blob_read" {
 		return r.API.Block(ctx, session, block, method, args, out)
 	}
@@ -1154,6 +1157,28 @@ func TestHubRestoredShellWaits(t *testing.T) {
 	if got := d.closed(closes); len(got) != 1 {
 		t.Errorf("closed %v", got)
 	}
+}
+
+// With no run left to watch, the Hub still looks again while a restored shell starts.
+func TestHubRestoredShellWaitsWithoutRuns(t *testing.T) {
+	d := newHubTrial(t)
+	session := d.model.status().Agents[0].SessionID
+	tab, block := d.rex.AddTab(session, "old")
+	d.rex.AddSplit(block)
+	d.rex.LabelPane(block, "Hub: pi · old")
+	uiMust(t, d.h.ui.addPane(d.h.model.status().Rex.InstanceID, block, uiPane{Session: session, Tab: tab, Label: "Hub: pi · old"}))
+	eventually(t, "the pane", func() bool { return d.h.model.tab(block).id != "" })
+
+	closes := len(d.rex.Calls("block.close"))
+	d.api.mu.Lock()
+	d.api.lose["process"] = true // what the pane runs isn't known yet, with nothing else that changes
+	d.api.mu.Unlock()
+	d.restarts(nil)
+	time.Sleep(50 * time.Millisecond)
+	d.api.mu.Lock()
+	delete(d.api.lose, "process")
+	d.api.mu.Unlock()
+	eventually(t, "closed "+block, func() bool { return d.closedSince(closes, block) })
 }
 
 // Only panes of the Rex Server before are closed, even with a block ID of one of them.
