@@ -189,6 +189,58 @@ function tests.provider_text_is_plain()
 	equal(s:find("\27", 1, true), nil, "no escape in lines\n" .. s)
 end
 
+local function joined(v)
+	return type(v) == "table" and table.concat(v, " ") or tostring(v)
+end
+
+function tests.up_down_skip_done_and_wrap()
+	local tab, view, state = tab_tasks.new("tasks"), load("today"), {}
+	local seen = {}
+	for _ = 1, 8 do
+		equal(tab.key(state, view, "down"), "redraw", "down redraws")
+		seen[#seen + 1] = state.selected
+	end
+	equal(table.concat(seen, " "), "t4 t5 t2 t6 t3 t8 t1 t4", "down skips t7 and wraps")
+	state = {}
+	equal(tab.key(state, view, "up"), "redraw", "up redraws")
+	equal(state.selected, "t8", "up from the first wraps to the last")
+	equal(tab.key(state, view, "up"), "redraw", "up again")
+	equal(state.selected, "t3", "up")
+	equal(tab.key({}, load("empty"), "down"), nil, "nothing to move to")
+	equal(tab.key({}, nil, "down"), nil, "loading")
+end
+
+function tests.done_key()
+	local tab, view = tab_tasks.new("tasks"), load("today")
+	equal(joined(tab.key({}, view, "x")), "tasks done --list L1 t1", "first open task")
+	local state = { selected = "t8" }
+	equal(joined(tab.key(state, view, "x")), "tasks done --list " .. view.coming[1].list .. " t8", "selected task")
+	equal(tab.key({ selected = "t7" }, view, "x"), nil, "a done task")
+	equal(joined(tab.key({ selected = "gone" }, view, "x")), "tasks done --list L1 t1", "a vanished task")
+	equal(tab.key({}, load("empty"), "x"), nil, "no tasks")
+	equal(tab.key({}, load("sign_in"), "x"), nil, "problem screen")
+	equal(tab.key({}, nil, "x"), nil, "loading")
+	equal(joined(tab_tasks.new("reminders").key({}, view, "x")), "tasks --reminders done --list L1 t1", "reminders")
+end
+
+function tests.argv_shapes()
+	for _, case in ipairs({
+		{ "tasks", "a", "tasks add" },
+		{ "tasks", "r", "tasks list" },
+		{ "tasks", "L", "tasks login" },
+		{ "reminders", "a", "tasks --reminders add" },
+		{ "reminders", "r", "tasks --reminders list" },
+		{ "reminders", "L", "tasks --reminders login" },
+	}) do
+		local tab = tab_tasks.new(case[1])
+		for _, view in ipairs({ load("today"), load("sign_in") }) do
+			equal(joined(tab.key({}, view, case[2])), case[3], case[1] .. " " .. case[2])
+		end
+		equal(joined(tab.key({}, nil, case[2])), case[3], case[1] .. " " .. case[2] .. " while loading")
+	end
+	equal(tab_tasks.new("tasks").key({}, load("today"), "z"), nil, "other keys")
+end
+
 function tests.minutes_and_day()
 	equal(tab_tasks.minutes(45), "45m", "minutes")
 	equal(tab_tasks.minutes(120), "2h", "hours")

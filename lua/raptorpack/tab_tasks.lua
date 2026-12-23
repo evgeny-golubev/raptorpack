@@ -55,21 +55,29 @@ local function items(list)
 	return type(list) == "table" and list or {}
 end
 
---- The id of the selected task: state.selected while it is an open task of
---- the view, else the first open one.
-function M.selected(state, view)
-	local first
+--- The open tasks of the view, in row order.
+local function open_tasks(view)
+	local out = {}
 	for _, key in ipairs({ "today_items", "coming" }) do
 		for _, it in ipairs(items(view[key])) do
 			if not it.done then
-				if it.id == state.selected then
-					return it.id
-				end
-				first = first or it.id
+				out[#out + 1] = it
 			end
 		end
 	end
-	return first
+	return out
+end
+
+--- The id of the selected task: state.selected while it is an open task of
+--- the view, else the first open one.
+function M.selected(state, view)
+	local open = open_tasks(view)
+	for _, it in ipairs(open) do
+		if it.id == state.selected then
+			return it.id
+		end
+	end
+	return open[1] and open[1].id
 end
 
 local function progress(p, n)
@@ -175,10 +183,66 @@ function M.new(id)
 		return (id == "reminders" and "Reminders" or "Google Tasks") .. " is not set up"
 	end
 
+	local function argv(...)
+		local out = { "tasks" }
+		if id == "reminders" then
+			out[2] = "--reminders"
+		end
+		for _, arg in ipairs({ ... }) do
+			out[#out + 1] = arg
+		end
+		return out
+	end
+
+	--- What a key does: nil, "redraw" after a change of state, or the argv
+	--- of a tasks call for the sidecar to run. `a` gives { "tasks", "add" }
+	--- without the text, which the sidecar asks for.
+	function tab.key(state, view, name)
+		if name == "a" then
+			return argv("add")
+		elseif name == "r" then
+			return argv("list")
+		elseif name == "L" then
+			return argv("login")
+		end
+		if type(view) ~= "table" or (view.problem or "") ~= "" then
+			return nil
+		end
+		local open = open_tasks(view)
+		local chosen = M.selected(state, view)
+		if name == "up" or name == "down" then
+			if #open == 0 then
+				return nil
+			end
+			local at = 1
+			for i, it in ipairs(open) do
+				if it.id == chosen then
+					at = i
+				end
+			end
+			at = (at - 1 + (name == "down" and 1 or -1)) % #open + 1
+			state.selected = open[at].id
+			return "redraw"
+		elseif name == "x" then
+			for _, key in ipairs({ "today_items", "coming" }) do
+				for _, it in ipairs(items(view[key])) do
+					-- A click may have picked a done row; x then finishes nothing.
+					if it.id == state.selected and it.done then
+						return nil
+					end
+				end
+			end
+			for _, it in ipairs(open) do
+				if it.id == chosen then
+					return argv("done", "--list", tostring(it.list), tostring(it.id))
+				end
+			end
+		end
+		return nil
+	end
+
 	--- The rows, how many of them stay on top (pinned), and the clicks: the
 	--- task id of each task row by its index.
-	--- The rows, cut to cols, and the clicks: the task id of each task row
-	--- by its index.
 	local function draw(state, view, cols)
 		local out, clicks, pinned = {}, {}, 0
 		local function notice()

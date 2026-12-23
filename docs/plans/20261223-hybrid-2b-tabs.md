@@ -495,17 +495,17 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 14
 
-- [ ] `M.key(state, view, name)` returns `nil`, `"redraw"`, or an argv that always starts `{ "tasks", ["--reminders",] <verb> … }`:
+- [x] `M.key(state, view, name)` returns `nil`, `"redraw"`, or an argv that always starts `{ "tasks", ["--reminders",] <verb> … }`:
   - `x`: `done --list L ID`;
   - `a`: `{ "add" }`, since the sidecar asks for the text;
   - `r`: `list`;
   - `L`: `login`.
-- [ ] Tests:
+- [x] Tests:
   - up/down skip the done rows and wrap;
   - `x` on the selected task gives its list and id, and on a done task does nothing;
   - `L` gives `login`, with `--reminders` before it on the Reminders tab;
   - the argv shapes for each key.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 16: Sidecar routing for the tabs
 
