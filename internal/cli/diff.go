@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -44,6 +46,17 @@ func runDiff(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 }
 
 func viewDiff(file string, stdout, stderr io.Writer) int {
+	p, err := paths.New()
+	if err != nil {
+		printf(stderr, "raptorpack diff: %s\n", ui.Clean(err.Error()))
+		return 1
+	}
+	// It removes the file, so only one of the daemon's patch files.
+	folder := filepath.Join(p.State, "diff")
+	if filepath.Dir(filepath.Clean(file)) != folder || filepath.Ext(file) != ".patch" {
+		printf(stderr, "raptorpack diff: --view takes a .patch file in %s\n", ui.Clean(folder))
+		return 2
+	}
 	text, err := os.ReadFile(file)
 	if err == nil {
 		err = os.Remove(file)

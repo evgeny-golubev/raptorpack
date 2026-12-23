@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -63,6 +64,13 @@ func TestDiff(t *testing.T) {
 		t.Errorf("sent %s %s (%v)", m.Method, m.Params, err)
 	}
 
+	if code, _, stderr := diffCmd("--sidecar", "s", "--scope", "turn", "--", "-x.go"); code != 0 || stderr != "" {
+		t.Errorf("a path after --: %d, %q", code, stderr)
+	}
+	if m := <-calls; json.Unmarshal(m.Params, &p) != nil || p.Path != "-x.go" {
+		t.Errorf("sent %s", m.Params)
+	}
+
 	if code, _, stderr := diffCmd("--sidecar", "s", "--scope", "turn", "gone.go"); code != 1 || stderr != "raptorpack diff: gone.go isn't in Last Turn\n" {
 		t.Errorf("a refusal: %d, %q", code, stderr)
 	}
@@ -92,6 +100,20 @@ func stubPager(t *testing.T) string {
 	return out
 }
 
+// patchFolder makes <state>/diff, where the daemon writes the patch files.
+func patchFolder(t *testing.T) string {
+	t.Helper()
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(p.State, "diff")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
 func TestDiffView(t *testing.T) {
 	testenv.Isolate(t)
 	for _, tc := range []struct{ name, text, want string }{
@@ -99,7 +121,7 @@ func TestDiffView(t *testing.T) {
 		{"an empty diff", "", "No differences.\n"},
 	} {
 		out := stubPager(t)
-		patch := filepath.Join(t.TempDir(), "x.patch")
+		patch := filepath.Join(patchFolder(t), "x.patch")
 		if err := os.WriteFile(patch, []byte(tc.text), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -118,8 +140,21 @@ func TestDiffView(t *testing.T) {
 func TestDiffViewMissingFile(t *testing.T) {
 	testenv.Isolate(t)
 	out := stubPager(t)
-	if code, _, stderr := diffCmd("--view", filepath.Join(t.TempDir(), "gone.patch")); code != 1 || !strings.HasPrefix(stderr, "raptorpack diff: ") {
+	if code, _, stderr := diffCmd("--view", filepath.Join(patchFolder(t), "gone.patch")); code != 1 || !strings.HasPrefix(stderr, "raptorpack diff: ") {
 		t.Errorf("a missing file: %d, %q", code, stderr)
+	}
+	other := filepath.Join(t.TempDir(), "x.patch")
+	notPatch := filepath.Join(patchFolder(t), "notes.txt")
+	for _, file := range []string{other, notPatch, filepath.Join(patchFolder(t), "..", "x.patch")} {
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, stderr := diffCmd("--view", file); code != 2 || !strings.Contains(stderr, "takes a .patch file") {
+			t.Errorf("%s: %d, %q", file, code, stderr)
+		}
+		if _, err := os.Stat(file); err != nil {
+			t.Errorf("%s was removed: %v", file, err)
+		}
 	}
 	if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the pager ran (%v)", err)
