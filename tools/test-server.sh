@@ -7,10 +7,16 @@
 
 require_rex_1_1
 # A stub CLI in place of the real binary: the plugin's calls land in
-# $N/cli.log, and no daemon starts; it fails while $N/cli.fail exists. The
-# plugin finds it through snap/bin, as the daemon writes it, never on the
-# login PATH, which may hold a real raptorpack.
-printf '#!/bin/sh\necho "$*" >>"%s/cli.log"\n[ ! -e "%s/cli.fail" ]\n' "$N" "$N" >"$N/bin/raptorpack"
+# $N/cli.log, and no daemon starts; it fails while $N/cli.fail exists, and
+# prints $N/tasks.json for `tasks` verbs. The plugin finds it through
+# snap/bin, as the daemon writes it, never on the login PATH, which may hold
+# a real raptorpack.
+cat >"$N/bin/raptorpack" <<EOF
+#!/bin/sh
+echo "\$*" >>"$N/cli.log"
+[ ! -e "$N/cli.fail" ] || exit 1
+[ "\$1" != tasks ] || cat "$N/tasks.json"
+EOF
 chmod +x "$N/bin/raptorpack"
 SNAP=$RAPTORPACK_HOME/state/snap
 mkdir -p "$SNAP"
@@ -96,14 +102,23 @@ smoke_load_ensures() {
 # without the extension, SEQ the last seq written.
 SIDE='' FEED='' SEQ=''
 
-# Writes testdata/snap/$4.json (one_agent by default) as the window's
+# The snapshot file of fixture $1: a path as it is, else a name in
+# testdata/snap.
+fixture() {
+	case $1 in
+	/*) echo "$1" ;;
+	*) echo "$ROOT/testdata/snap/$1.json" ;;
+	esac
+}
+
+# Writes fixture $4 (one_agent by default) as the window's
 # snapshot with seq $1, schema $2 and rex_link $3, and a fresh heartbeat, as
 # the daemon does: temp file and rename, the .json before the .seq.
 feed() {
 	hb=$(now_ms)
 	sed -e "s/\"seq\":[0-9]*/\"seq\":$1/" -e "s/\"heartbeat\":[0-9]*/\"heartbeat\":$hb/" \
 		-e "s/\"schema\":1/\"schema\":$2/" -e "s/\"rex_link\":true/\"rex_link\":$3/" \
-		"$ROOT/testdata/snap/${4:-one_agent}.json" >"$FEED.json.tmp" &&
+		"$(fixture "${4:-one_agent}")" >"$FEED.json.tmp" &&
 		mv "$FEED.json.tmp" "$FEED.json" &&
 		printf '%s %s\n' "$1" "$hb" >"$FEED.seq.tmp" &&
 		mv "$FEED.seq.tmp" "$FEED.seq"
@@ -309,6 +324,126 @@ smoke_fed_frozen() {
 	wait_cli_log "daemon --ensure"
 }
 
+# Every tab golden has both widths, and each tab with a fed smoke has one.
+smoke_tab_goldens() {
+	dir=$ROOT/testdata/snap/tabs
+	for fixture in changes_changes_repo tasks_today tasks_sign_in; do
+		[ -f "$dir/$fixture.w40.txt" ] && [ -f "$dir/$fixture.w24.txt" ] || {
+			echo "no $dir/$fixture golden at one of 40 and 24 columns" >&2
+			return 1
+		}
+	done
+	for f in "$dir"/*.w40.txt "$dir"/*.w24.txt; do
+		base=${f%.w??.txt}
+		[ -f "$base.w40.txt" ] && [ -f "$base.w24.txt" ] || {
+			echo "$base has no golden at one of 40 and 24 columns" >&2
+			return 1
+		}
+	done
+}
+
+# Row 1 of the sidecar has the tab bar, row 2 is blank, and the rows from 3
+# on equal testdata/snap/tabs/$1, as long as it.
+tab_rows_match() {
+	want=$(sed 's/[[:space:]]*$//' "$ROOT/testdata/snap/tabs/$1")
+	lines=$(printf '%s\n' "$want" | awk 'END { print NR }')
+	got=$(rx capture -b "$SIDE" | sed 's/[[:space:]]*$//')
+	printf '%s\n' "$got" | sed -n 1p | grep -q " Session " &&
+		[ -z "$(printf '%s\n' "$got" | sed -n 2p)" ] &&
+		[ "$(printf '%s\n' "$got" | sed -n "3,$((lines + 2))p")" = "$want" ]
+}
+
+tab_matches() {
+	within 100 tab_rows_match "$1" || {
+		echo "the sidecar shows:" >&2
+		rx capture -b "$SIDE" >&2
+		echo "want the tab bar, a blank row, then:" >&2
+		cat "$ROOT/testdata/snap/tabs/$1" >&2
+		return 1
+	}
+}
+
+fed_changes_steps() {
+	feed_next 1 true changes_repo || return 1
+	within 100 shows_bar_row Changes || {
+		echo "no Changes on the tab bar: $(rx capture -b "$SIDE" | head -1)" >&2
+		return 1
+	}
+	col=$(rx capture -b "$SIDE" | head -1 | awk '{ print index($0, "Changes") }')
+	click "$S" "$SIDE" "$col" 1 || return 1
+	tab_matches changes_changes_repo.w40.txt || return 1
+	: >"$N/cli.log"
+	press "$S" "$SIDE" arrow_down || return 1
+	press "$S" "$SIDE" enter || return 1
+	wait_cli_log "diff --sidecar $SIDE --scope turn internal/auth/login.go" || return 1
+	: >"$N/cli.log"
+	press "$S" "$SIDE" arrow_right || return 1
+	press "$S" "$SIDE" arrow_down || return 1
+	press "$S" "$SIDE" enter || return 1
+	wait_cli_log "diff --sidecar $SIDE --scope uncommitted docs/guide/login.md" || return 1
+	touch "$N/cli.fail"
+	press "$S" "$SIDE" enter || return 1
+	wait_capture "$SIDE" "exit 1"
+}
+
+# Row 1 of the sidecar shows $1.
+shows_bar_row() {
+	rx capture -b "$SIDE" | head -1 | grep -q "$1"
+}
+
+# The Changes tab draws its golden under the bar; Enter on a file runs diff
+# with the scope's id, and a failing one toasts. cli.fail goes on every path.
+smoke_fed_changes_tab() {
+	fed_changes_steps
+	ok=$?
+	rm -f "$N/cli.fail"
+	return "$ok"
+}
+
+# The Tasks tab draws the stub's tasks JSON: `tab` runs `tasks list`, `x`
+# finishes the selected task, and `r` with a sign-in answer shows its heading.
+smoke_fed_tasks_tab() {
+	sed 's/"plugins.tasks","label":"Tasks tab","kind":"bool","value":false/"plugins.tasks","label":"Tasks tab","kind":"bool","value":true/' \
+		"$ROOT/testdata/snap/claude_session.json" >"$N/tasks_session.json" || return 1
+	cp "$ROOT/testdata/tasks/today.json" "$N/tasks.json" || return 1
+	feed_next 1 true "$N/tasks_session.json" || return 1
+	within 100 shows_bar_row Tasks || {
+		echo "no Tasks on the tab bar: $(rx capture -b "$SIDE" | head -1)" >&2
+		return 1
+	}
+	: >"$N/cli.log"
+	press "$S" "$SIDE" tab || return 1
+	wait_cli_log "tasks list" || return 1
+	tab_matches tasks_today.w40.txt || return 1
+	press "$S" "$SIDE" x x || return 1
+	wait_cli_log "tasks done --list L1 t1" || return 1
+	cp "$ROOT/testdata/tasks/sign_in.json" "$N/tasks.json" || return 1
+	press "$S" "$SIDE" r r || return 1
+	wait_capture "$SIDE" "Sign-in needed"
+}
+
+# With every tab off there is no tab bar, and the gear ends the clock row.
+smoke_fed_tabs_off() {
+	feed_next 1 true claude_session || return 1
+	within 100 screen_matches "$ROOT/testdata/snap/claude_session.w40.txt" || {
+		echo "the sidecar shows:" >&2
+		rx capture -b "$SIDE" >&2
+		return 1
+	}
+	row=$(rx capture -b "$SIDE" | head -1)
+	case $row in
+	*Session*)
+		echo "a tab bar with every tab off: $row" >&2
+		return 1
+		;;
+	"◷ "*⚙*) ;;
+	*)
+		echo "no gear on the clock row: $row" >&2
+		return 1
+		;;
+	esac
+}
+
 check smoke_isolated
 check smoke_plugin_loaded
 check smoke_load_ensures
@@ -327,4 +462,8 @@ check smoke_fed_failure_toasts
 check smoke_fed_unknown_schema
 check smoke_fed_link_down
 check smoke_fed_frozen
+check smoke_tab_goldens
+check smoke_fed_changes_tab
+check smoke_fed_tasks_tab
+check smoke_fed_tabs_off
 summary

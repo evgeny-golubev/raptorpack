@@ -114,8 +114,11 @@ rx() {
 }
 
 # Starts the throwaway server on $N/rex.sock, sets PID, and refuses to go on
-# unless server.status and the config are the test copies.
+# unless server.status and the config are the test copies. The server and
+# all it starts get the fake tasks provider, so no test reaches Google, the
+# Keychain or Reminders.
 start_server() {
+	export RAPTORPACK_TASKS_FAKE="$N/tasks-fake.json"
 	nohup "$REX_BIN" server run --listen "$REX_SERVER" >>"$N/server.log" 2>&1 &
 	PID=$!
 	i=0

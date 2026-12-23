@@ -562,21 +562,21 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 17
 
-- [ ] `start_server` in `testlib.sh` exports `RAPTORPACK_TASKS_FAKE=$N/tasks-fake.json` for the server and everything it starts. The stub `raptorpack` in `test-server.sh` still logs every call, and for `tasks …` it prints `$N/tasks.json`, which each smoke copies from a `testdata/tasks` fixture.
-- [ ] Add `tab_matches <golden>`: row 1 of the capture has the tab bar, row 2 is blank, and rows 3 and down equal the golden. Check that `testdata/snap/tabs/` has a w40 and a w24 golden for each tab test's fixtures.
-- [ ] `smoke_fed_changes_tab`:
+- [x] `start_server` in `testlib.sh` exports `RAPTORPACK_TASKS_FAKE=$N/tasks-fake.json` for the server and everything it starts. The stub `raptorpack` in `test-server.sh` still logs every call, and for `tasks …` it prints `$N/tasks.json`, which each smoke copies from a `testdata/tasks` fixture.
+- [x] Add `tab_matches <golden>`: row 1 of the capture has the tab bar, row 2 is blank, and rows 3 and down equal the golden. Check that `testdata/snap/tabs/` has a w40 and a w24 golden for each tab test's fixtures.
+- [x] `smoke_fed_changes_tab`:
   - feed `changes_repo.json`; the bar shows "Changes";
   - after a click on it, `tab_matches changes_changes_repo.w40.txt`;
   - down and Enter log `diff --sidecar $SIDE --scope turn <path>`;
   - right, down and Enter log `--scope uncommitted`;
   - with `cli.fail`, the toast shows.
-- [ ] `smoke_fed_tasks_tab`:
+- [x] `smoke_fed_tasks_tab`:
   - feed a copy of `claude_session.json` with the `plugins.tasks` item set to true (sed), and `today.json` as the stub's answer;
   - after `tab`, `cli.log` has `tasks list` and `tab_matches tasks_today.w40.txt`;
   - `x` logs `tasks done --list <L> <ID>`;
   - with `sign_in.json` and `r`, the sign-in heading shows.
-- [ ] `smoke_fed_tabs_off`: feed `claude_session.json` (all toggles off); there is no tab bar, and the gear is on the clock row.
-- [ ] run tests - must pass (`make check-server`)
+- [x] `smoke_fed_tabs_off`: feed `claude_session.json` (all toggles off); there is no tab bar, and the gear is on the clock row.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 19: End-to-end with a stub git repo and the fake provider
 
