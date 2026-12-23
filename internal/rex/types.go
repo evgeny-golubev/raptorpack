@@ -78,7 +78,8 @@ type Split struct {
 type Block struct {
 	BlockID string `json:"block_id"`
 	Label   string `json:"label,omitempty"`
-	Owner   string `json:"owner,omitempty"` // a client ID
+	Flavor  string `json:"flavor,omitempty"` // the block type
+	Owner   string `json:"owner,omitempty"`  // a client ID
 }
 
 type ServerStatus struct {

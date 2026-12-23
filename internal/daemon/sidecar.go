@@ -19,16 +19,16 @@ import (
 )
 
 const (
-	sidecarLabel = "Sidecar: "
-	sidecarEvery = 2 * time.Second  // for changed settings, and an agent's pane that became a float
-	sidecarTries = 2                // to open one in a tab
-	sidecarWait  = 5 * time.Second  // for one whose opening got no answer
-	restoreWait  = 20 * time.Second // for Rex to bring the old ones back after its start
+	sidecarLabel  = "Sidecar: "
+	sidecarFlavor = "dev.raptorpack.sidecar" // the Lua block type of the RaptorPack plugin
+	sidecarEvery  = 2 * time.Second          // for changed settings, and an agent's pane that became a float
+	sidecarTries  = 2                        // to open one in a tab
+	sidecarWait   = 5 * time.Second          // for one whose opening got no answer
 )
 
-// sidecars opens one Session pane in each tab with an agent, and closes it with
-// the tab's last one. Only panes that ui.json lists are ever closed or resized,
-// since 1.x and other daemons use the same label.
+// sidecars opens one sidecar block in each tab with an agent, and closes it with
+// the tab's last one. Only blocks that ui.json lists are ever closed or resized,
+// and only the sidecar's flavor makes a block ours.
 type sidecars struct {
 	model    *model
 	from     *sources
@@ -39,8 +39,7 @@ type sidecars struct {
 	home     string
 	every    time.Duration
 	woken    chan struct{}
-
-	connected func(block string) bool // a pane's program to this daemon
+	feed     sidecarFeed
 
 	mu       sync.Mutex     // held for a whole update or toggle
 	instance string         // Rex's
@@ -49,12 +48,19 @@ type sidecars struct {
 	lost     map[string]lostSidecar
 	auto     map[string]bool   // our panes that opened without a toggle
 	failures map[string]string // the logged ones, by the message
-
-	// Our panes in the Rex server before, floats too, which a restart brings back as
-	// plain shells.
-	restored   map[string]uiPane
-	restoredBy time.Time // one that isn't back by then is left alone
+	fed      map[string]string // the tab of each sidecar that the feed has
 }
+
+// sidecarFeed gives each sidecar block the data of its tab.
+type sidecarFeed interface {
+	start(block, window string)
+	stop(block string)
+}
+
+type noFeed struct{}
+
+func (noFeed) start(string, string) {}
+func (noFeed) stop(string)          {}
 
 // sidecarTab is a tab as Rex has it now.
 type sidecarTab struct {
@@ -90,14 +96,14 @@ func (l sidecarLayout) has(block string) bool {
 func newSidecars(m *model, from *sources, current *settings, ui *uiState, binary, home string, woken chan struct{}) *sidecars {
 	return &sidecars{
 		model: m, from: from, settings: current, ui: ui, opener: newOpener(nil, binary, m.log, ui), log: m.log, home: home,
-		every: sidecarEvery, woken: woken, lost: map[string]lostSidecar{}, auto: map[string]bool{}, failures: map[string]string{},
+		every: sidecarEvery, woken: woken, feed: noFeed{}, lost: map[string]lostSidecar{}, auto: map[string]bool{},
+		failures: map[string]string{}, fed: map[string]string{},
 	}
 }
 
 // handle adds the sidecar's methods. ctx is the daemon's: what a toggle began
 // goes on when its client leaves.
 func (s *sidecars) handle(ctx context.Context, to *server) {
-	s.connected = to.paneConnected
 	to.handle(wire.MethodSidecarToggle, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.SidecarToggle
 		if json.Unmarshal(params, &p) != nil || p == (wire.SidecarToggle{}) {
@@ -134,6 +140,32 @@ func (s *sidecars) run(ctx context.Context) {
 		case <-time.After(s.every):
 		}
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stopFeeds()
+}
+
+func (s *sidecars) startFeed(block, window string) {
+	if was, fed := s.fed[block]; fed && was == window {
+		return
+	} else if fed {
+		s.feed.stop(block)
+	}
+	s.fed[block] = window
+	s.feed.start(block, window)
+}
+
+func (s *sidecars) stopFeed(block string) {
+	if _, fed := s.fed[block]; fed {
+		delete(s.fed, block)
+		s.feed.stop(block)
+	}
+}
+
+func (s *sidecars) stopFeeds() {
+	for block := range s.fed {
+		s.stopFeed(block)
+	}
 }
 
 // ready gives the model's agents and our sidecars, unless Rex isn't connected.
@@ -148,11 +180,23 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 	if s.instance != now.Rex.InstanceID || s.tries == nil {
 		s.instance, s.tries, s.widths = now.Rex.InstanceID, map[string]int{}, map[string]int{}
 		clear(s.lost)
-		s.restored, s.restoredBy = s.ui.earlierPanes(s.instance), time.Now().Add(restoreWait)
+		s.stopFeeds()
 	}
-	return now.Agents, onlySidecars(s.ui.panes(s.instance)), true
+	return now.Agents, flavoredSidecars(s.ui.panes(s.instance)), true
 }
 
+func flavoredSidecars(panes map[string]uiPane) map[string]uiPane {
+	found := map[string]uiPane{}
+	for block, p := range panes {
+		if p.Flavor == sidecarFlavor {
+			found[block] = p
+		}
+	}
+	return found
+}
+
+// onlySidecars are the panes with a sidecar's label, as talk still tells the user by
+// the program in one.
 func onlySidecars(panes map[string]uiPane) map[string]uiPane {
 	found := map[string]uiPane{}
 	for block, p := range panes {
@@ -169,9 +213,6 @@ func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[s
 		sessions[a.SessionID] = true
 	}
 	for _, p := range ours {
-		sessions[p.Session] = true
-	}
-	for _, p := range s.restored {
 		sessions[p.Session] = true
 	}
 	for _, lost := range s.lost {
@@ -260,9 +301,6 @@ func (s *sidecars) update(ctx context.Context) {
 		return
 	}
 	l := s.look(ctx, agents, ours)
-	if s.closeRestored(ctx, l) {
-		l = s.look(ctx, agents, ours)
-	}
 	waiting := s.findLost(ctx, l, ours)
 	inUse := func(tab string) bool { return len(l.tabs[tab].agents) > 0 }
 	// The model wakes us once it has caught up.
@@ -284,8 +322,10 @@ func (s *sidecars) update(ctx context.Context) {
 		case l.has(block):
 			open[p.Tab] = append(open[p.Tab], block)
 			s.setClosed(p.Tab, false)
+			s.startFeed(block, p.Tab)
 		default:
 			gone[p.Tab] = block
+			s.stopFeed(block)
 		}
 	}
 	for tab, block := range gone {
@@ -328,68 +368,32 @@ func (s *sidecars) update(ctx context.Context) {
 	s.resize(ctx, l, ours, open, int(current.Width))
 }
 
-// closeRestored says whether it closed any.
-func (s *sidecars) closeRestored(ctx context.Context, l sidecarLayout) (closed bool) {
-	for block, p := range s.restored {
-		idle, known := s.restoredShell(ctx, l, block, p)
-		if !l.sessions[p.Session] || !known && time.Now().Before(s.restoredBy) {
-			continue
-		}
-		if idle {
-			err := s.close(ctx, p.Session, block)
-			s.note("pane "+block+" not closed", err)
-			if err != nil {
-				continue
-			}
-			closed = true
-		}
-		delete(s.restored, block)
-	}
-	return closed
-}
-
-// restoredShell tells whether the pane is back as an idle login shell. Known is
-// false while it isn't back, its shell still starts, or Rex can't tell.
-func (s *sidecars) restoredShell(ctx context.Context, l sidecarLayout, block string, p uiPane) (idle, known bool) {
-	if l.labels[block] != p.Label {
-		return false, false
-	}
-	limited, cancel := context.WithTimeout(ctx, s.opener.limit)
-	defer cancel()
-	var process rex.Process
-	_, err := s.opener.rex.Block(limited, p.Session, block, "process", nil, &process)
-	s.note("program of pane "+block+" not read", err)
-	if err != nil || process.Foreground == nil || process.Foreground.Name == "login" {
-		return false, false
-	}
-	return strings.HasPrefix(process.Foreground.Argv0, "-"), true
-}
-
-// findLost takes over the sidecars that Rex opened without our getting to know.
-// The tabs it returns may still get one, so they get no other. Only a pane's
-// connection tells whose it is, as 1.x and other daemons use the same label.
+// findLost takes over the sidecars that Rex has without our knowing: one whose
+// opening got no answer, or one that Rex brought back after its restart. The tabs
+// it returns may still get one, so they get no other.
 func (s *sidecars) findLost(ctx context.Context, l sidecarLayout, ours map[string]uiPane) (waiting map[string]bool) {
 	waiting = map[string]bool{}
-	recorded := s.ui.panes(s.instance)
 	for id, lost := range s.lost {
-		tab, found := l.tabs[id]
-		if !found && l.sessions[lost.pane.session] {
+		if _, found := l.tabs[id]; !found && l.sessions[lost.pane.session] {
 			delete(s.lost, id)
 			continue
 		}
 		waiting[id] = time.Now().Before(lost.until)
+	}
+	for id, tab := range l.tabs {
 		for _, layer := range tab.window.Layers {
 			for _, b := range layer.Blocks {
-				_, known := ours[b.BlockID]
-				if _, listed := recorded[b.BlockID]; known || listed || b.Label != lost.pane.label {
+				if _, known := ours[b.BlockID]; known || b.Flavor != sidecarFlavor {
 					continue
 				}
-				if s.connected(b.BlockID) {
-					s.log.Info("found the sidecar that got no answer", "pane", b.BlockID)
-					s.opener.own(ctx, lost.pane, b.BlockID)
-					ours[b.BlockID] = uiPane{Session: tab.session, Tab: id, Label: b.Label}
+				s.log.Info("found a sidecar", "pane", b.BlockID)
+				pane := openPane{instance: s.instance, session: tab.session, tab: id, label: b.Label, flavor: sidecarFlavor}
+				if lost, found := s.lost[id]; found {
+					pane = lost.pane
 					s.widths[b.BlockID], s.auto[b.BlockID] = lost.width, true
 				}
+				s.opener.own(ctx, pane, b.BlockID)
+				ours[b.BlockID] = uiPane{Session: tab.session, Tab: id, Label: b.Label, Flavor: sidecarFlavor}
 			}
 		}
 	}
@@ -464,20 +468,19 @@ func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width in
 			beside = a
 		}
 	}
-	folder := beside.Folder
-	if !filepath.IsAbs(folder) {
-		folder = s.home
-	}
-	limited, cancel := context.WithTimeout(ctx, sourceLimit)
-	root := s.from.gitState(limited, gitState{}, folder).root
-	cancel()
 	name := tab.window.Label
 	if name == "" || unnamedTab.MatchString(name) {
-		name = filepath.Base(root)
+		folder := beside.Folder
+		if !filepath.IsAbs(folder) {
+			folder = s.home
+		}
+		limited, cancel := context.WithTimeout(ctx, sourceLimit)
+		name = filepath.Base(s.from.gitState(limited, gitState{}, folder).root)
+		cancel()
 	}
 	pane := openPane{
-		instance: s.instance, session: tab.session, tab: id, label: sidecarLabel + name, folder: root,
-		args: []string{"pane", "session"}, anchor: anchor, beside: beside.BlockID,
+		instance: s.instance, session: tab.session, tab: id, label: sidecarLabel + name, flavor: sidecarFlavor,
+		anchor: anchor, beside: beside.BlockID,
 		share: func(string) float64 { return sidecarShare(int(s.settings.load().Sidecar.Width)) },
 	}
 	block, err = s.opener.open(ctx, pane)
@@ -485,6 +488,7 @@ func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width in
 	case err == nil:
 		s.widths[block] = width
 		s.setClosed(id, false)
+		s.startFeed(block, id)
 	case unanswered(err):
 		s.lost[id] = lostSidecar{pane: pane, width: width, until: time.Now().Add(sidecarWait)}
 	}
@@ -499,6 +503,7 @@ func (s *sidecars) close(ctx context.Context, session, block string) error {
 		return err
 	}
 	s.note("ui.json not saved", s.ui.removePane(s.instance, block))
+	s.stopFeed(block)
 	return nil
 }
 

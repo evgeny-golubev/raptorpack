@@ -23,8 +23,8 @@ type opener struct {
 	limit  time.Duration // of one call to Rex
 }
 
-// openPane is a pane that runs `raptorpack <args>`: a split to the right of or
-// below anchor, a tab of its own, or else a float in the tab.
+// openPane is a pane that runs `raptorpack <args>`, or a block of flavor: a split
+// to the right of or below anchor, a tab of its own, or else a float in the tab.
 type openPane struct {
 	instance string // Rex's
 	session  string
@@ -32,6 +32,7 @@ type openPane struct {
 	label    string
 	folder   string
 	args     []string
+	flavor   string // a block type of a Rex plugin, which runs no command
 	focus    bool
 
 	anchor    string                     // a pane or a split
@@ -57,22 +58,16 @@ func newOpener(api rex.API, binary string, log *slog.Logger, ui *uiState) *opene
 // open returns the ID of the new pane. A split's share is set again after open
 // has returned, unless ctx ends first.
 func (o *opener) open(ctx context.Context, p openPane) (string, error) {
-	command := openCommand(o.binary, os.Getenv("RAPTORPACK_HOME"), p.args)
-	if p.shell != "" {
-		command = hub.LoginCommand(p.shell, command)
+	block := map[string]any{"flavor": p.flavor, "label": p.label}
+	if p.flavor == "" {
+		command := openCommand(o.binary, os.Getenv("RAPTORPACK_HOME"), p.args)
+		if p.shell != "" {
+			command = hub.LoginCommand(p.shell, command)
+		}
+		block["flavor"] = "com.superlogical.terminal.shell"
+		block["options"] = map[string]any{"command": command, "shell": "none", "cwd": p.folder}
 	}
-	params := map[string]any{
-		"session_id": p.session,
-		"layout": map[string]any{"block": map[string]any{
-			"flavor": "com.superlogical.terminal.shell",
-			"label":  p.label,
-			"options": map[string]any{
-				"command": command,
-				"shell":   "none",
-				"cwd":     p.folder,
-			},
-		}},
-	}
+	params := map[string]any{"session_id": p.session, "layout": map[string]any{"block": block}}
 	method := "session.new_layer"
 	switch {
 	case p.newTab:
@@ -96,21 +91,21 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 	if len(opened.BlockIDs) != 1 || opened.BlockIDs[0] == "" {
 		return "", fmt.Errorf("open %q: Rex named %d new panes instead of one", p.label, len(opened.BlockIDs))
 	}
-	block := opened.BlockIDs[0]
+	id := opened.BlockIDs[0]
 
 	if p.minimized {
 		hide := map[string]any{"session_id": p.session, "layer_id": opened.LayerID, "state": "minimized"}
 		if err := o.call(ctx, "session.set_layer_state", hide, nil); err != nil {
-			o.log.Warn("float not minimized", "pane", block, "err", err)
+			o.log.Warn("float not minimized", "pane", id, "err", err)
 		}
 	}
-	o.own(ctx, p, block)
-	return block, nil
+	o.own(ctx, p, id)
+	return id, nil
 }
 
 // own records a pane that open made, hands it to Rex.app, and sets its share.
 func (o *opener) own(ctx context.Context, p openPane, block string) {
-	record := uiPane{Session: p.session, Tab: p.tab, Label: p.label}
+	record := uiPane{Session: p.session, Tab: p.tab, Label: p.label, Flavor: p.flavor}
 	if err := o.ui.addPane(p.instance, block, record); err != nil {
 		o.log.Warn("ui.json not saved", "pane", block, "err", err)
 	}

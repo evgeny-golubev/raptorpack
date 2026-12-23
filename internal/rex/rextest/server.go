@@ -403,7 +403,8 @@ type request struct {
 	Focus    bool   `json:"focus"`
 	Layout   struct {
 		Block *struct {
-			Label string `json:"label"`
+			Label  string `json:"label"`
+			Flavor string `json:"flavor"`
 		} `json:"block"`
 	} `json:"layout"`
 
@@ -582,7 +583,7 @@ func (s *Server) open(c *conn, v *rex.View, method string, p request) (any, *rex
 		if w == nil {
 			return nil, refuse(rex.CodeNotFound, "no window %q", window)
 		}
-		id, layer := s.addFloat(v, w, c.id, p.Layout.Block.Label, p.Focus)
+		id, layer := s.addFloat(v, w, rex.Block{Owner: c.id, Label: p.Layout.Block.Label, Flavor: p.Layout.Block.Flavor}, p.Focus)
 		return object{"layer_id": layer, "block_ids": []string{id}, "revision": v.Revision}, nil
 	}
 
@@ -607,7 +608,7 @@ func (s *Server) open(c *conn, v *rex.View, method string, p request) (any, *rex
 		return nil, refuse(rex.CodeBadRequest, "ratio is %v", p.Ratio)
 	}
 	where := beside{anchor, p.Direction, p.Side, p.Ratio}
-	id := s.addPane(v, w, l, where, c.id, p.Layout.Block.Label, p.Focus)
+	id := s.addPane(v, w, l, where, rex.Block{Owner: c.id, Label: p.Layout.Block.Label, Flavor: p.Layout.Block.Flavor}, p.Focus)
 	return object{"anchor_id": anchor, "block_ids": []string{id}, "revision": v.Revision}, nil
 }
 
@@ -786,7 +787,7 @@ func (s *Server) AddTab(session, label string) (tab, pane string) {
 	})
 	w := windowOf(v, tab)
 	s.sessionEvent(session, "window_created", object{"window_id": tab, "label": label})
-	return tab, s.addPane(v, w, &w.Layers[0], beside{}, "", "", true)
+	return tab, s.addPane(v, w, &w.Layers[0], beside{}, rex.Block{}, true)
 }
 
 // AddSplit adds a pane to the right of another one, without the focus.
@@ -795,7 +796,7 @@ func (s *Server) AddSplit(pane string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	at := s.mustFind(pane)
-	return s.addPane(at.view, at.window, at.layer, rightOf(pane), "", "", false)
+	return s.addPane(at.view, at.window, at.layer, rightOf(pane), rex.Block{}, false)
 }
 
 // AddFloat adds a float with one pane in front of a tab, without the focus.
@@ -804,7 +805,7 @@ func (s *Server) AddFloat(tab string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v, w := s.mustTab(tab)
-	pane, _ := s.addFloat(v, w, "", "", false)
+	pane, _ := s.addFloat(v, w, rex.Block{}, false)
 	return pane
 }
 
@@ -878,6 +879,16 @@ func (s *Server) LabelPane(pane, label string) {
 	defer s.mu.Unlock()
 	at := s.mustFind(pane)
 	at.block().Label = label
+	s.viewChanged(at.view)
+}
+
+// FlavorPane gives a pane another block type, as a Lua block has.
+func (s *Server) FlavorPane(pane, flavor string) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at := s.mustFind(pane)
+	at.block().Flavor = flavor
 	s.viewChanged(at.view)
 }
 
@@ -1018,10 +1029,10 @@ func (s *Server) mustTab(id string) (*rex.View, *rex.Window) {
 	return nil, nil
 }
 
-func (s *Server) addFloat(v *rex.View, w *rex.Window, owner, label string, focus bool) (pane, layer string) {
+func (s *Server) addFloat(v *rex.View, w *rex.Window, b rex.Block, focus bool) (pane, layer string) {
 	layer = s.newID("layer")
 	w.Layers = append(w.Layers, rex.Layer{LayerID: layer, Kind: rex.LayerFloating})
-	return s.addPane(v, w, &w.Layers[len(w.Layers)-1], beside{}, owner, label, focus), layer
+	return s.addPane(v, w, &w.Layers[len(w.Layers)-1], beside{}, b, focus), layer
 }
 
 // beside is where a new pane goes: next to a pane or a split, or nowhere in
@@ -1108,14 +1119,16 @@ func without(n *rex.Layout, pane string) *rex.Layout {
 	return n
 }
 
-func (s *Server) addPane(v *rex.View, w *rex.Window, l *rex.Layer, where beside, owner, label string, focus bool) string {
+func (s *Server) addPane(v *rex.View, w *rex.Window, l *rex.Layer, where beside, b rex.Block, focus bool) string {
 	id := s.newID("block")
-	if label == "" {
-		label = "shell"
+	b.BlockID = id
+	if b.Label == "" {
+		b.Label = "shell"
 	}
+	label, owner := b.Label, b.Owner
 	shell := rex.Proc{PID: 1000 + s.lastID, Name: "zsh", Argv0: "-zsh", Cwd: "/"}
 	s.panes[id] = &pane{process: rex.Process{Foreground: &shell, Child: &shell}}
-	s.put(l, rex.Block{BlockID: id, Label: label, Owner: owner}, where)
+	s.put(l, b, where)
 	s.sessionEvent(v.SessionID, "block_created", object{"block_id": id, "label": label})
 	if owner != "" {
 		s.sessionEvent(v.SessionID, "block_owner_changed", object{"block_id": id, "owner": owner, "reason": "create"})

@@ -118,6 +118,25 @@ func TestOpenSplit(t *testing.T) {
 	}
 }
 
+func TestOpenFlavoredSplit(t *testing.T) {
+	s, o, p, _ := openTrial(t)
+	p.flavor, p.shell = sidecarFlavor, "/bin/zsh"
+	block, err := o.open(testContext(t), p)
+	uiMust(t, err)
+	want := map[string]any{"block": map[string]any{"flavor": sidecarFlavor, "label": "Sidecar: tab"}}
+	if got := openPayload(t, s, "session.new_split")["layout"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("layout %v", got)
+	}
+	if got := openView(t, o, p.session).Layers[0].Blocks; len(got) != 2 || got[1].BlockID != block || got[1].Flavor != sidecarFlavor {
+		t.Errorf("blocks %+v", got)
+	}
+	recorded := uiPane{Session: p.session, Tab: p.tab, Label: "Sidecar: tab", Flavor: sidecarFlavor}
+	if got := uiLoad(t, o.ui.path).panes("rex:1"); got[block] != recorded {
+		t.Errorf("recorded %+v", got)
+	}
+	eventually(t, "the share", func() bool { return len(s.Calls("session.resize_pane")) == 1 })
+}
+
 func TestOpenFloat(t *testing.T) {
 	s, o, p, _ := openTrial(t)
 	p.anchor, p.beside, p.share = "", "", nil

@@ -36,6 +36,7 @@ type uiPane struct {
 	Session string `json:"session_id"`
 	Tab     string `json:"tab_id"` // where it was opened
 	Label   string `json:"label"`
+	Flavor  string `json:"flavor,omitempty"` // of a block that runs no program of ours
 }
 
 // loadUI always returns a usable state, an empty one with an error.

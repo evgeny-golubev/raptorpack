@@ -269,18 +269,18 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 4
 
-- [ ] Add `Flavor` to `rex.Block` and have `rextest` echo it in `session.view`.
-- [ ] Add `flavor string` to `openPane` and `uiPane`. When set, `opener.open` sends `layout.block = {flavor, label}` with no command, shell or cwd, and records the flavor.
-- [ ] Use `const sidecarFlavor = "dev.raptorpack.sidecar"` in `sidecars.open`. Keep v2's anchor, side, ratio and `sidecarShare(width)` rules.
-- [ ] Identify sidecars by flavor: `onlySidecars` checks `uiPane.Flavor`, and `findLost` adopts any block with `Flavor == sidecarFlavor` in the window into ui.json instead of opening a second one. Delete `s.connected`, `server.paneConnected` (no other caller), `closeRestored`, `restoredShell` and `restoreWait`.
-- [ ] Add a `feed interface{ start(block, window string); stop(block string) }` field to `sidecars` with a no-op default; Task 11 sets it. Call `start` when a sidecar exists or is adopted in a window, and `stop` on every close path: `update` (including the `gone` path when the user closes it), `toggle`, and shutdown at the end of `run`.
-- [ ] Remove the `sidecar_test.go` cases that drive a pane through `MethodSessionFollow`, `MethodSessionPin`, `MethodSessionFold` or `EventFolds` (`TestSidecarInTheDaemon`'s pane part, `TestFollowTellsTheSession`); the Lua block replaces that pane.
-- [ ] Tests (`rextest`):
+- [x] Add `Flavor` to `rex.Block` and have `rextest` echo it in `session.view`.
+- [x] Add `flavor string` to `openPane` and `uiPane`. When set, `opener.open` sends `layout.block = {flavor, label}` with no command, shell or cwd, and records the flavor.
+- [x] Use `const sidecarFlavor = "dev.raptorpack.sidecar"` in `sidecars.open`. Keep v2's anchor, side, ratio and `sidecarShare(width)` rules.
+- [x] Identify sidecars by flavor: `onlySidecars` checks `uiPane.Flavor`, and `findLost` adopts any block with `Flavor == sidecarFlavor` in the window into ui.json instead of opening a second one. Delete `s.connected`, `server.paneConnected` (no other caller), `closeRestored`, `restoredShell` and `restoreWait`.
+- [x] Add a `feed interface{ start(block, window string); stop(block string) }` field to `sidecars` with a no-op default; Task 11 sets it. Call `start` when a sidecar exists or is adopted in a window, and `stop` on every close path: `update` (including the `gone` path when the user closes it), `toggle`, and shutdown at the end of `run`.
+- [x] Remove the `sidecar_test.go` cases that drive a pane through `MethodSessionFollow`, `MethodSessionPin`, `MethodSessionFold` or `EventFolds` (`TestSidecarInTheDaemon`'s pane part, `TestFollowTellsTheSession`); the Lua block replaces that pane.
+- [x] Tests (`rextest`):
   - A tab with an agent gets exactly one `session.new_split` whose layout flavor is `dev.raptorpack.sidecar`.
   - An existing flavored block with another label is adopted, not duplicated, and stays ours on the next tick.
   - Closing the tab's last agent closes the sidecar.
   - A recording feed sees `start` on open and adopt, and `stop` on update-close, user close (`gone`), `toggle` and shutdown.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/... ./internal/rex/...`)
+- [x] run tests - must pass (`go test -race ./internal/daemon/... ./internal/rex/...`)
 
 ### Task 11: Daemon writes one sidecar snapshot per window
 

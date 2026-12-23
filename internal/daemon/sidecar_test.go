@@ -1,13 +1,12 @@
 package daemon
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -19,7 +18,6 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
-	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -32,8 +30,6 @@ type sidecarTrial struct {
 	p    paths.Paths
 	logs *syncBuffer
 	stop func()
-
-	programs map[string]bool // the panes whose program is connected to this daemon
 }
 
 func startSidecars(t *testing.T, s *rextest.Server, p paths.Paths) *sidecarTrial {
@@ -60,8 +56,7 @@ func startSidecars(t *testing.T, s *rextest.Server, p paths.Paths) *sidecarTrial
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { m.follow(ctx, client); close(done) }()
-	trial := &sidecarTrial{sidecars: side, t: t, rex: s, p: p, logs: logs, programs: map[string]bool{}}
-	side.connected = func(block string) bool { return trial.programs[block] }
+	trial := &sidecarTrial{sidecars: side, t: t, rex: s, p: p, logs: logs}
 	trial.stop = func() { cancel(); <-done; client.Close() }
 	t.Cleanup(trial.stop)
 	eventually(t, "the first picture", func() bool { return m.status().Rex.Connected })
@@ -177,7 +172,7 @@ func TestSidecarComesAndGoesWithTheAgents(t *testing.T) {
 	split := openPayload(t, s, "session.new_split")
 	block := split["layout"].(map[string]any)["block"].(map[string]any)
 	if split["session_id"] != session || split["anchor_id"] != top || split["focus"] != false || split["ratio"] != 0.7 ||
-		block["label"] != "Sidecar: editor" || block["options"].(map[string]any)["cwd"] != "/src/app" {
+		len(block) != 2 || block["label"] != "Sidecar: editor" || block["flavor"] != sidecarFlavor {
 		t.Errorf("split %v", split)
 	}
 	if w := sidecarWindow(t, s, pane); w.FocusedBlockID != a || w.Layers[0].Layout.Split.After.BlockID != pane {
@@ -361,13 +356,10 @@ func TestSidecarOfAnEarlierRexServer(t *testing.T) {
 		return now.Connected && now.InstanceID != before
 	})
 	d.look(a)
-	if got := d.own(tab); got == "" || got == old {
-		t.Errorf("sidecar %q after %q", got, old)
+	if got := d.own(tab); got != old {
+		t.Errorf("sidecar %q, not the one Rex brought back, %q", got, old)
 	}
-	if sidecarWindow(t, s, old).WindowID != "" {
-		t.Error("the old sidecar, a plain shell now, is still there")
-	}
-	d.expectCalls("the new server", 2, 1)
+	d.expectCalls("the new server", 1, 0)
 	sidecarShell(s, a)
 	d.look()
 	if d.own(tab) != "" || sidecarWindow(t, s, foreign).WindowID == "" || sidecarWindow(t, s, b).WindowID == "" {
@@ -389,152 +381,9 @@ func TestSidecarWhoseSessionComesBackLater(t *testing.T) {
 	d.expectCalls("before the session is back", 1, 0)
 	s.Refuse("session.view", session, "")
 	d.look(a)
-	d.expectCalls("the session is back", 2, 1)
-	if got := d.own(tab); got == "" || sidecarWindow(t, s, old).WindowID != "" {
-		t.Errorf("sidecar %q, and the old one may still be there", got)
-	}
-}
-
-// restoredSidecar is a new daemon on a restarted Rex without agents, which brought
-// the sidecar of the daemon before back.
-func restoredSidecar(t *testing.T) (d *sidecarTrial, session, old string) {
-	t.Helper()
-	s, p, session, tab, a, _ := sidecarTab1(t)
-	s.SetProcess(a, program(7, "claude", "/src"))
-	d = startSidecars(t, s, p)
-	d.look(a)
-	old = d.own(tab)
-	d.stop()
-	s.Restart()
-	sidecarShell(s, a)
-	return startSidecars(t, s, p), session, old
-}
-
-func TestRestoredSidecarWaitsForItsShell(t *testing.T) {
-	d, _, old := restoredSidecar(t)
-	d.rex.SetProcess(old, rex.Process{})
-	d.look()
-	d.expectCalls("without a program", 1, 0)
-	d.rex.SetProcess(old, rex.Process{Foreground: &rex.Proc{PID: 1, Name: "login"}})
-	d.look()
-	d.expectCalls("at the login", 1, 0)
-	sidecarShell(d.rex, old)
-	d.rex.Refuse("process", old, rex.CodeBadRequest)
-	d.look()
-	d.expectCalls("unreadable", 1, 0)
-	d.rex.Refuse("process", old, "")
-	d.look()
-	d.expectCalls("an idle shell", 1, 1)
-}
-
-// A partner can be open again before the sidecars look.
-func TestRestoredSidecarAfterANewPane(t *testing.T) {
-	d, session, old := restoredSidecar(t)
-	uiMust(t, d.ui.addPane(d.model.status().Rex.InstanceID, "block:partner", uiPane{Session: session, Label: "Hub: pi"}))
-	sidecarShell(d.rex, old)
-	d.look()
-	d.expectCalls("an idle shell", 1, 1)
-}
-
-func TestRestoredSidecarInUse(t *testing.T) {
-	for _, argv0 := range []string{"vim", "bash"} {
-		d, _, old := restoredSidecar(t)
-		d.rex.SetProcess(old, program(5, argv0, "/src"))
-		d.look()
-		sidecarShell(d.rex, old)
-		d.look()
-		d.expectCalls("the user ran "+argv0, 1, 0)
-	}
-}
-
-func TestRestoredSidecarThatComesTooLate(t *testing.T) {
-	d, session, _ := restoredSidecar(t)
-	d.rex.Refuse("session.view", session, rex.CodeSessionNotFound)
-	d.look()
-	d.restoredBy = time.Now()
-	d.look()
-	d.rex.Refuse("session.view", session, "")
-	d.look()
-	d.expectCalls("after the limit", 1, 0)
-}
-
-// TestRestoredFloats has the floats of the daemon before, which it recorded as it
-// does the sidecars, its Dashboard in a tab, and floats of 1.x.
-func TestRestoredFloats(t *testing.T) {
-	s, p, session, tab, a, _ := sidecarTab1(t)
-	floats := map[string]string{} // by label
-	for _, label := range []string{"View: a.md", "Diff: a.go", "View: in use", "View: of 1.x", dashboardLabel, "Agent Dashboard of 1.x"} {
-		floats[label] = s.AddFloat(tab)
-		s.LabelPane(floats[label], strings.TrimSuffix(label, " of 1.x"))
-		sidecarShell(s, floats[label])
-	}
-	_, floats["Agent Dashboard in a tab"] = s.AddTab(session, dashboardLabel)
-	s.LabelPane(floats["Agent Dashboard in a tab"], dashboardLabel)
-	sidecarShell(s, floats["Agent Dashboard in a tab"])
-	s.SetProcess(floats["View: in use"], program(5, "vim", "/src"))
-	s.SetProcess(a, program(7, "claude", "/src"))
-	d := startSidecars(t, s, p)
-	d.look(a)
-	old := d.own(tab)
-	for label, block := range floats {
-		if !strings.HasSuffix(label, " of 1.x") {
-			uiMust(t, d.ui.addPane(d.instance, block, uiPane{Session: session, Tab: tab, Label: strings.TrimSuffix(label, " in a tab")}))
-		}
-	}
-	d.look(a)
-	d.expectCalls("before the restart", 1, 0)
-	d.stop()
-	s.Restart()
-	sidecarShell(s, old)
-
-	d = startSidecars(t, s, p)
-	d.look(a)
-	d.expectCalls("the new server", 2, 5)
-	for label, block := range floats {
-		stays := label == "View: in use" || strings.HasSuffix(label, " of 1.x")
-		if got := sidecarWindow(t, s, block).WindowID != ""; got != stays {
-			t.Errorf("%s: there %v, want %v", label, got, stays)
-		}
-	}
-	if got := d.own(tab); got == "" || got == old {
-		t.Errorf("sidecar %q after %q", got, old)
-	}
-}
-
-func TestTwoDaemonsOnOneRex(t *testing.T) {
-	s, p, _, tab, a, _ := sidecarTab1(t)
-	other := paths.Paths{Home: p.Home, Config: filepath.Join(p.Config, "other"), State: filepath.Join(p.State, "other")}
-	s.SetProcess(a, program(7, "claude", "/src"))
-	one, two := startSidecars(t, s, p), startSidecars(t, s, other)
-	one.look(a)
-	two.look(a)
-	first, second := one.own(tab), two.own(tab)
-	if first == "" || second == "" || first == second {
-		t.Fatalf("sidecars %q and %q", first, second)
-	}
-	if shown, failed := one.toggle(testContext(t), wire.SidecarToggle{Tab: tab}); shown || failed != nil {
-		t.Errorf("toggle: %v, %v", shown, failed)
-	}
-	one.look(a)
-	two.look(a)
-	if one.own(tab) != "" || two.own(tab) != second {
-		t.Error("closed the other daemon's")
-	}
-	one.config("sidecar.width = 50\n")
-	one.look(a)
-	for _, c := range s.Calls("session.resize_pane") {
-		if strings.Contains(string(c.Payload), `"ratio":0.5`) {
-			t.Error("resized the other daemon's")
-		}
-	}
-	sidecarShell(s, a)
-	one.look()
-	if two.own(tab) != second {
-		t.Error("the first daemon closed the second one's")
-	}
-	two.look()
-	if two.own(tab) != "" {
-		t.Error("the second daemon left its own")
+	d.expectCalls("the session is back", 1, 0)
+	if got := d.own(tab); got != old {
+		t.Errorf("sidecar %q, not the one Rex brought back, %q", got, old)
 	}
 }
 
@@ -740,12 +589,12 @@ func TestSidecarWhileTheModelIsBehind(t *testing.T) {
 	}
 }
 
-// sidecarBlocks are the panes with a sidecar's label.
+// sidecarBlocks are the blocks of a sidecar's flavor.
 func sidecarBlocks(t *testing.T, s *rextest.Server) (found []string) {
 	t.Helper()
 	for _, w := range sidecarWindows(t, s) {
 		for _, b := range w.Layers[0].Blocks {
-			if strings.HasPrefix(b.Label, sidecarLabel) {
+			if b.Flavor == sidecarFlavor {
 				found = append(found, b.BlockID)
 			}
 		}
@@ -754,7 +603,7 @@ func sidecarBlocks(t *testing.T, s *rextest.Server) (found []string) {
 }
 
 func TestSidecarWithoutAnAnswer(t *testing.T) {
-	for _, what := range []string{"disconnected", "too slow", "another daemon's", "without its agent"} {
+	for _, what := range []string{"disconnected", "too slow", "without its agent"} {
 		t.Run(what, func(t *testing.T) {
 			s, p, _, tab, a, _ := sidecarTab1(t)
 			d := startSidecars(t, s, p)
@@ -777,37 +626,16 @@ func TestSidecarWithoutAnAnswer(t *testing.T) {
 			if len(sidecarPanes(t, p)) != 0 {
 				t.Fatal("already known")
 			}
-
-			d.look(a)
-			d.expectCalls("the pane's program hasn't started", 1, 0)
-			if _, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: tab}); failed == nil || failed.Code != wire.CodeFailed {
-				t.Errorf("toggle: %v", failed)
-			}
 			panes := sidecarBlocks(t, s)
 			if len(panes) != 1 {
 				t.Fatalf("panes %q", panes)
 			}
-			if what == "another daemon's" {
-				s.SetProcess(panes[0], program(9, d.opener.binary, "/src"))
-				d.look(a)
-				d.expectCalls("maybe ours", 1, 0)
-				sidecarGiveUp(d, tab)
-				d.look(a)
-				d.expectCalls("not ours", 2, 0)
-				if own := d.own(tab); own == "" || own == panes[0] {
-					t.Errorf("our sidecar is %q", own)
-				}
-				return
-			}
 			if what == "without its agent" {
 				sidecarShell(s, a)
-				d.look()
-				d.programs[panes[0]] = true
 				d.look()
 				d.expectCalls("the agent left first", 1, 1)
 				return
 			}
-			d.programs[panes[0]] = true
 			d.look(a)
 			d.expectCalls("found", 1, 0)
 			if d.own(tab) != panes[0] || d.ui.sidecarClosed(d.instance, tab) {
@@ -868,7 +696,7 @@ func TestSidecarThatOpensLate(t *testing.T) {
 
 	late := s.AddSplit(b)
 	s.LabelPane(late, "Sidecar: editor")
-	d.programs[late] = true
+	s.FlavorPane(late, sidecarFlavor)
 	d.look(a)
 	if got := sidecarPanes(t, p); len(got) != 2 || got[late].Tab != tab {
 		t.Errorf("ui.json has %v", got)
@@ -898,7 +726,7 @@ func TestTwoSidecarsWithoutAnAnswer(t *testing.T) {
 		late = append(late, pane)
 	}
 	for i, pane := range late {
-		d.programs[pane] = true
+		s.FlavorPane(pane, sidecarFlavor)
 		d.look(a)
 		if got := sidecarPanes(t, p); len(got) != i+1 || got[pane].Tab != tab {
 			t.Errorf("pane %d: ui.json has %v", i+1, got)
@@ -944,7 +772,7 @@ func TestToggleBetweenTwoLateSidecars(t *testing.T) {
 	_, _ = toggle()
 	first := s.AddSplit(b)
 	s.LabelPane(first, "Sidecar: editor")
-	d.programs[first] = true
+	s.FlavorPane(first, sidecarFlavor)
 	d.look(a)
 	if shown, failed := toggle(); shown || failed != nil || sidecarWindow(t, s, first).WindowID != "" {
 		t.Errorf("hiding the first: shown %v, %v", shown, failed)
@@ -1088,52 +916,15 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	var side string
 	for block, pane := range ui() {
 		side = block
-		if pane != (uiPane{Session: session, Tab: tab, Label: "Sidecar: editor"}) {
+		if pane != (uiPane{Session: session, Tab: tab, Label: "Sidecar: editor", Flavor: sidecarFlavor}) {
 			t.Errorf("pane %+v", pane)
 		}
 	}
 
 	ctx := testContext(t)
-	pane := hook(t, p.Socket(), side)
-	code := func(method string, params any) string {
-		failed, _ := errors.AsType[*wire.Error](pane.Call(ctx, method, params, nil))
-		if failed == nil {
-			return ""
-		}
-		return failed.Code
-	}
-	if got := code(wire.MethodSessionPin, wire.SessionPin{Block: a}); got != wire.CodeBadParams {
-		t.Errorf("a pin before the follow: %q", got)
-	}
-	var folds wire.Folds
-	uiMust(t,
-		pane.Subscribe(ctx, wire.EventFolds),
-		pane.Call(ctx, wire.MethodSessionFold, wire.SessionFold{Box: "Plan", Folded: true}, nil),
-		pane.Call(ctx, wire.MethodSessionFollow, nil, &folds),
-		pane.Call(ctx, wire.MethodSessionFollow, nil, nil),
-		pane.Call(ctx, wire.MethodSessionPin, wire.SessionPin{Block: a}, nil),
-	)
-	if !slices.Equal(folds.Folded, []string{"Plan"}) || !slices.Equal(uiLoad(t, p.UI()).folded(), folds.Folded) {
-		t.Errorf("folds %v", folds)
-	}
-	event := result(t, "the folds", pane.Events())
-	if event.Name != wire.EventFolds || !bytes.Equal(event.Data, []byte(`{"folded":["Plan"]}`)) {
-		t.Errorf("event %s %s", event.Name, event.Data)
-	}
-	event = result(t, "a snapshot", pane.Events())
-	for event.Name == wire.EventSessionHidden { // the model may not know the pane yet
-		event = result(t, "a snapshot", pane.Events())
-	}
-	var shown sessiontab.Snapshot
-	uiMust(t, json.Unmarshal(event.Data, &shown))
-	if event.Name != wire.EventSessionSnapshot || shown.Selected != a || shown.Tab != "editor" {
-		t.Errorf("event %s %s", event.Name, event.Data)
-	}
-
 	plain := dial(t, p.Socket(), "sidecar")
 	for method, params := range map[string]any{
-		wire.MethodSessionFollow: nil, wire.MethodSessionFold: wire.SessionFold{}, wire.MethodSidecarToggle: wire.SidecarToggle{},
-		wire.MethodSidecarAutoShow: 3,
+		wire.MethodSidecarToggle: wire.SidecarToggle{}, wire.MethodSidecarAutoShow: 3,
 	} {
 		if failed, ok := errors.AsType[*wire.Error](plain.Call(ctx, method, params, nil)); !ok || failed.Code != wire.CodeBadParams {
 			t.Errorf("%s: %v", method, failed)
@@ -1183,21 +974,113 @@ func TestLostSidecarInTheDaemon(t *testing.T) {
 	start(t, p, "1", false)
 	eventually(t, "the sidecar", func() bool { return len(s.Calls("session.new_split")) == 1 })
 	side := sidecarBlocks(t, s)[0]
-	uiMust(t, hook(t, p.Socket(), side).Subscribe(testContext(t), wire.EventFolds))
 	eventually(t, "its record", func() bool { return len(sidecarPanes(t, p)) == 1 })
 	if _, ours := sidecarPanes(t, p)[side]; !ours {
 		t.Error("opened another one")
 	}
 }
 
-func TestFollowTellsTheSession(t *testing.T) {
-	inBubble(t, func(t *testing.T, f *followTrial) {
-		f.session(1, "one")
-		f.tab(true, "a", followAgent("a", 1))
-		f.follow("side")
-		followWait(3 * time.Second)
-		if got := f.last().Session; got != "one" {
-			t.Errorf("session %q", got)
+func TestSidecarAdopted(t *testing.T) {
+	s, p, _, tab, a, b := sidecarTab1(t)
+	s.FlavorPane(b, sidecarFlavor)
+	s.LabelPane(b, "RaptorPack")
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d := startSidecars(t, s, p)
+	d.look(a)
+	d.look(a)
+	d.expectCalls("a sidecar there already", 0, 0)
+	if got := sidecarPanes(t, p); len(got) != 1 || got[b].Flavor != sidecarFlavor || d.own(tab) != b {
+		t.Errorf("ui.json has %+v", got)
+	}
+	sidecarShell(s, a)
+	d.look()
+	d.expectCalls("the last agent left", 0, 1)
+	if got := sidecarPanes(t, p); len(got) != 0 {
+		t.Errorf("ui.json has %+v", got)
+	}
+}
+
+// feedRecord notes what the sidecars tell their feed.
+type feedRecord struct {
+	mu   sync.Mutex
+	said []string
+}
+
+func (f *feedRecord) start(block, window string) { f.note("start " + block + " " + window) }
+func (f *feedRecord) stop(block string)          { f.note("stop " + block) }
+
+func (f *feedRecord) note(what string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.said = append(f.said, what)
+}
+
+func (f *feedRecord) take() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	said := f.said
+	f.said = nil
+	return said
+}
+
+func TestSidecarFeed(t *testing.T) {
+	s, p, _, tab, a, b := sidecarTab1(t)
+	d := startSidecars(t, s, p)
+	feed := &feedRecord{}
+	d.feed = feed
+	want := func(what string, said ...string) {
+		t.Helper()
+		if got := feed.take(); !slices.Equal(got, said) {
+			t.Errorf("%s: %q, want %q", what, got, said)
 		}
+	}
+
+	s.SetProcess(a, program(7, "claude", "/src"))
+	d.look(a)
+	side := d.own(tab)
+	want("opened", "start "+side+" "+tab)
+	sidecarShell(s, a)
+	d.look()
+	want("the last agent left", "stop "+side)
+
+	s.SetProcess(a, program(8, "claude", "/src"))
+	d.look(a)
+	side = d.own(tab)
+	s.ClosePane(side)
+	d.look(a)
+	want("closed by the user", "start "+side+" "+tab, "stop "+side)
+
+	toggle := func(shown bool) {
+		t.Helper()
+		if got, failed := d.toggle(testContext(t), wire.SidecarToggle{Tab: tab}); got != shown || failed != nil {
+			t.Fatalf("toggle: %v, %v", got, failed)
+		}
+	}
+	toggle(true)
+	side = d.own(tab)
+	toggle(false)
+	want("toggled twice", "start "+side+" "+tab, "stop "+side)
+
+	s.FlavorPane(b, sidecarFlavor)
+	d.look(a)
+	want("adopted", "start "+b+" "+tab)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { d.run(ctx); close(done) }()
+	cancel()
+	result(t, "the end", done)
+	want("shut down", "stop "+b)
+}
+
+func TestFlavoredSidecars(t *testing.T) {
+	sidecar := uiPane{Session: "session:1", Tab: "tab:1", Label: "RaptorPack", Flavor: sidecarFlavor}
+	got := flavoredSidecars(map[string]uiPane{
+		"block:1": sidecar,
+		"block:2": {Session: "session:1", Tab: "tab:1", Label: "Sidecar: one"},
+		"block:3": {Session: "session:1", Tab: "tab:1", Label: "Crabs", Flavor: "other.flavor"},
 	})
+	if !maps.Equal(got, map[string]uiPane{"block:1": sidecar}) {
+		t.Errorf("sidecars %+v", got)
+	}
 }
