@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
@@ -157,6 +158,12 @@ func Clip(s string) string {
 // ClipMasked is Clip of a text on one line without credentials. It masks before it
 // cuts, since a cut can leave a secret without the end that the mask knows it by.
 func ClipMasked(s string) string { return Clip(maskedText(s)) }
+
+// cleanText is a raw text on one line, without escapes and extra spaces.
+func cleanText(s string) string { return strings.Join(strings.Fields(ui.Clean(s)), " ") }
+
+// maskedText is cleanText without credentials.
+func maskedText(s string) string { return transcript.Mask(cleanText(s)) }
 
 // Runs are those of a transcript's runs that began in the hour before now, and
 // the latest one when it still goes on, whenever it began: the agent's state

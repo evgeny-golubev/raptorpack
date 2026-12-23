@@ -230,10 +230,10 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 4, Task 6
 
-- [ ] Move `maskedText` and `cleanText` from `cards.go` into `data.go`, then delete the drawing files. Keep `data.go` (Dashboard data for stage 5).
-- [ ] If `data.go` cannot stay lint-clean without its old callers, delete the whole package instead and note in the CHANGELOG that stage 5 rebuilds it.
-- [ ] Test: `golangci-lint run ./internal/dashboard/...` reports nothing.
-- [ ] run tests - must pass (`go test -race ./internal/dashboard/...`)
+- [x] Move `maskedText` and `cleanText` from `cards.go` into `data.go`, then delete the drawing files. Keep `data.go` (Dashboard data for stage 5).
+- [x] If `data.go` cannot stay lint-clean without its old callers, delete the whole package instead and note in the CHANGELOG that stage 5 rebuilds it.
+- [x] Test: `golangci-lint run ./internal/dashboard/...` reports nothing.
+- [x] run tests - must pass (`go test -race ./internal/dashboard/...`)
 
 ### Task 9: internal/snap writer
 
