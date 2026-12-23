@@ -395,11 +395,11 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 17
 
-- [ ] `make check` is green (go vet, golangci-lint, `go test -race ./...`, Lua lint with the stylua path above, plugins `test.sh`, node hooks).
-- [ ] `make check-isolated` and `make check-flaky` are green: two clean runs of server and e2e, timing under 400 ms in both.
-- [ ] Every v3 Session box in the table in Context has a Lua module, a unit test and w40/w24 goldens; MEMBERS shows only with two or more members; every box folds; up/down browse without moving the focus; `raptorpack help` lists `settings` and `select`, and `settings list` prints JSON.
-- [ ] No Go code for chat, Hub, Dashboard, Pond or setup changed beyond the files this plan lists (`git diff ae6594b --stat`).
-- [ ] `git status` in both repos shows that the real `~/.local/state/raptorpack`, `~/.config/raptorpack`, `~/.config/rex`, the real Rex server (no new sessions in `rex list`) and the v3 repo are untouched.
+- [x] `make check` is green (go vet, golangci-lint, `go test -race ./...`, Lua lint with the stylua path above, plugins `test.sh`, node hooks).
+- [x] `make check-isolated` and `make check-flaky` are green: two clean runs of server and e2e, timing under 400 ms in both.
+- [x] Every v3 Session box in the table in Context has a Lua module, a unit test and w40/w24 goldens; MEMBERS shows only with two or more members; every box folds; up/down browse without moving the focus; `raptorpack help` lists `settings` and `select`, and `settings list` prints JSON.
+- [x] No Go code for chat, Hub, Dashboard, Pond or setup changed beyond the files this plan lists (`git diff ae6594b --stat`).
+- [x] `git status` in both repos shows that the real `~/.local/state/raptorpack`, `~/.config/raptorpack`, `~/.config/rex`, the real Rex server (no new sessions in `rex list`) and the v3 repo are untouched.
 
 ### Task 19: Update documentation
 
