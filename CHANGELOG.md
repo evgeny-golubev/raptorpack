@@ -5,12 +5,50 @@ in each plugin's `plugin.json`.
 
 ## v2.5.0 — unreleased
 
-Stages 1 and 2 of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
+Stages 1, 2 and 2b of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
 becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 [design.md](docs/raptorpack/design.md).
 
 > [!IMPORTANT]
 > **RaptorPack 2.5 needs Rex Server 1.1**, for Lua block plugins.
+
+### What's new in stage 2b
+
+- **Changes, Tasks and Reminders tabs in Lua.** Turn them on in the settings
+  page, or with `raptorpack settings set plugins.changes|tasks|reminders on`.
+  All are off by default. The tab bar shows once one is on, and `tab` and
+  `shift+tab` switch tabs.
+- **Changes tab.** The snapshot carries the shown agent's changes: Last Turn,
+  Uncommitted, and Branch or PR, each with its files and `+N −M`. It stays
+  under 20 KB, and the files it drops are counted in `more`. Left and right
+  switch scopes, `t` switches list and tree.
+- **`raptorpack diff` is back** as `diff --sidecar <block> --scope <id> <path>`.
+  Enter on a file runs it, and the daemon opens one `Diff:` split per sidecar,
+  on its left, shown in `less -R`. Last Turn shows the turn's own patch.
+- **Tasks and Reminders tabs** show the Today view: the Today box with its
+  progress line, then Coming up. `x` finishes a task, `a` adds one, `r`
+  fetches now and `L` signs in. There are no tab badges, and v3's Now and All
+  views, the daily review and the editing keys aren't back.
+- **`raptorpack tasks [--reminders] list|add|done|login|import-client`** reads
+  and changes the tasks as JSON. The tabs run it while they show.
+- **Google sign-in is back:** `raptorpack tasks import-client <file>`, then
+  `raptorpack tasks login` or `L` in the Tasks tab. The raptorpack-tasks-setup
+  skill walks through it again.
+
+### Removed in stage 2b
+
+- `internal/plugin`, the plugins' Go drawing and protocol code, and
+  `internal/ui/box.go` and `theme.go`. The Changes and Tasks packages keep only
+  their data code.
+- The Tasks plugin's change queue: each `tasks` call writes at once.
+
+### Tests in stage 2b
+
+- `RAPTORPACK_TASKS_FAKE` points Tasks and Reminders at a fake provider in
+  every test, and the real Google, Keychain, Reminders and browser calls refuse
+  to run inside a Go test binary.
+- Lua goldens for the tabs at 40 and 24 columns, fed smokes for them, and an
+  end-to-end run with a stub git repository and the fake provider.
 
 ### What's new in stage 2
 
@@ -32,11 +70,6 @@ becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 
 - A blank model label no longer hides the agent's model, in the boxes and in
   MEMBERS.
-
-### Later
-
-- The Changes and Tasks tabs come in stage 2b, with their data from Go. Until
-  then `internal/ui` and the plugins' drawing code stay.
 
 ### What's new in stage 1
 

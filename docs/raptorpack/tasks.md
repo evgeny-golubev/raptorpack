@@ -1,10 +1,15 @@
 # Tasks and Reminders
 
 > [!NOTE]
-> **Removed in RaptorPack 2.5.** The Tasks and Reminders tabs and the
-> `plugin call tasks` and `plugin-run tasks` commands are gone while the
-> sidecar moves to Lua. They come back with the Tasks tab in stage 2b. This
-> page describes 2.0.
+> **In RaptorPack 2.5** the Tasks and Reminders tabs are smaller. They show
+> only the Today view: the Today box with its progress line, then Coming up.
+> `↑` `↓` select a task, `x` marks it done, `a` adds one, `r` fetches now and
+> `L` signs in. There are no badges. Turn a tab on with `,` in the sidecar, or
+> with `raptorpack settings set plugins.tasks on` (`plugins.reminders` for
+> Reminders). `raptorpack tasks [--reminders] list|add|done|login|import-client`
+> reads and changes the tasks as JSON. The task actions (`plugin call tasks`)
+> are still gone. The [Google Tasks](#google-tasks) setup works in 2.5; the
+> rest of this page describes 2.0.
 
 Two sidecar tabs show the day's work: **Tasks**, from Google Tasks, and
 **Reminders**, from Apple Reminders. Both are plugins in the RaptorPack binary,
@@ -184,13 +189,12 @@ To set it up yourself, once, in about 10 minutes:
 6. Store the file in the macOS Keychain, then delete it:
 
    ```sh
-   raptorpack plugin-run tasks import-client ~/Downloads/client_secret_XXX.json  # gone in 2.5 until stage 2b
+   raptorpack tasks import-client ~/Downloads/client_secret_XXX.json
    rm ~/Downloads/client_secret_XXX.json
    ```
 
-7. Sign in: press `L` in the Tasks tab, or run
-   `raptorpack plugin-run tasks login` in a terminal (both gone in 2.5 until stage 2b).
-   Your browser opens. Choose your account. On "Google hasn't verified this
+7. Sign in: press `L` in the Tasks tab, or run `raptorpack tasks login` in a
+   terminal. Your browser opens. Choose your account. On "Google hasn't verified this
    app", click **Advanced**, then **Continue**, and allow access. The browser
    then says "This window can be closed", and the tab loads your lists.
 

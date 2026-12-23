@@ -37,6 +37,8 @@ and run `setup --only <item>` again for the item you changed.
 | `lua/raptorpack/` | The Rex plugin in Lua: the sidecar block and its tests, `test_*.lua` |
 | `testdata/snap/` | Fixtures that Go and Lua share: snapshots (`*.json`), the screens Lua must draw from them at 40 and 24 columns (`*.w40.txt`, `*.w24.txt`), and `names.json` for file names |
 | `testdata/snap/boxes/` | One box drawn from a fixture, at 40 and 24 columns: `<box>_<fixture>.w40.txt` and `.w24.txt` |
+| `testdata/snap/tabs/` | The Changes and Tasks tabs drawn without the tab bar, at 40 and 24 columns: `<tab>_<fixture>.w40.txt` and `.w24.txt` |
+| `testdata/tasks/` | The `raptorpack tasks list` output that the Tasks tab tests draw: `today`, `empty`, `sign_in` and `not_set_up` |
 | `testdata/snap/src/` | v3's made-up Claude session (with its subagent and plan) and Codex rollout. The transcript tests, the fixture builder and the e2e claude stub read them |
 | `tools/test-server.sh`, `tools/test-e2e.sh` | The tests on a throwaway Rex Server. `tools/testlib.sh` has their shared parts |
 | `assets/rex/` | The 2.0 Rex plugin that setup installs, until stage 6 |
@@ -49,7 +51,7 @@ and run `setup --only <item>` again for the item you changed.
 | `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
 | `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, `assets/rex/test.lua`, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners and a timing check (a new seq is drawn in under 400 ms) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
-| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. Then it stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
+| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. Then it stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
 | `make check-flaky` | `check-server` and `check-e2e` twice each. Any failure fails | The same |
 | `make check-isolated` | `check`, `check-server` and `check-e2e` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
@@ -81,6 +83,8 @@ For one package: `go test -race ./internal/daemon`.
 - `RAPTORPACK_TEST_CLOCK=<unix seconds>` fixes the clock in the sidecar's
   header, so a screen matches its golden file.
 - `RAPTORPACK_BIN=<path>` tells the Lua plugin which `raptorpack` to run.
+- `RAPTORPACK_TASKS_FAKE=<file>` makes Tasks and Reminders use a fake provider
+  kept in that JSON file, see below.
 
 ## Tests stay away from your Rex and home
 
@@ -97,6 +101,23 @@ For one package: `go test -race ./internal/daemon`.
   variables. Never point them at your own Rex.
 - `assets/rex/test.lua` replaces `rex` and everything that could start a program
   or write a file, before it calls the plugin's `setup`.
+- Tasks and Reminders never reach Google, the Keychain or Reminders in a test.
+  `testenv.Isolate` and `tools/testlib.sh` set `RAPTORPACK_TASKS_FAKE` to a file
+  in the test's folder. With it set, both use the fake provider, and
+  `import-client` stores the client in that file. The file looks like this:
+
+  ```json
+  {"lists": [{"id": "L1", "title": "My Tasks", "tasks": [
+    {"id": "t1", "title": "A. Water the plants (10m)", "due": "2026-12-23", "status": "needsAction"}]}],
+   "default": "L1"}
+  ```
+
+  A missing file means "not set up", and `"sign_in": true` asks to sign in
+  until `tasks login` clears it.
+- Inside a Go test binary (`testing.Testing()`), the real Google API, auth and
+  token URLs, `security`, `osascript` and the browser opener refuse to run, with
+  an error that names the stub to set. A test that forgets a stub fails instead
+  of reaching the real service.
 
 ## Golden files
 
@@ -106,9 +127,10 @@ colours. After a change that you want, write them again and read the diff
 before you commit:
 
 ```sh
-go test ./internal/daemon -run TestSnapFixtures -update   # the *.json files
-UPDATE=1 make check-server                                # the *.w40.txt and *.w24.txt screens and boxes
-git diff testdata/snap
+go test ./internal/daemon -run TestSnapFixtures -update          # the snapshot *.json files
+go test ./internal/plugins/tasks -run TestTasksFixtures -update  # testdata/tasks/*.json
+UPDATE=1 make check-server                                       # the *.w40.txt and *.w24.txt screens, boxes and tabs
+git diff testdata
 ```
 
 - `TestSnapFixtures` keeps a few hand-built fixtures and builds the rest with
@@ -120,16 +142,14 @@ git diff testdata/snap
   the server and `rex do` alike, and LOG's times match the goldens.
 - Each `test_box_*.lua` compares its boxes with `testdata/snap/boxes/`, and
   `test_view.lua` the whole screens. A fixture without its screens fails.
+- `test_tab_changes.lua` and `test_tab_tasks.lua` compare the tabs with
+  `testdata/snap/tabs/`. The fed smokes in `check-server` check row 1 (the tab
+  bar) and row 2 (blank), then compare rows 3 and down with the same files.
+- `TestTasksFixtures` builds `testdata/tasks/*.json` from the fake provider at
+  the golden clock.
 - In `check-e2e` the stub `claude` copies the Claude sample under the test
   HOME and moves its times to a minute ago: the daemon shows a plan only for 10
   minutes after its last step.
-
-The other golden files:
-
-- **Changes:** `internal/plugins/changes/testdata/`, at 30, 40 and 80 columns.
-  Update with `go test ./internal/plugins/changes -update`.
-- **Tasks and Reminders:** `internal/plugins/tasks/testdata/`, at 40 and 80
-  columns. Update with `go test ./internal/plugins/tasks -update`.
 
 For one test, add `-run '^TestName$'`. `-update` doesn't delete a file that no
 test uses any more, so delete it yourself.
@@ -151,9 +171,8 @@ Each case in `internal/transcript/testdata/<agent>/` is a made-up transcript,
 `opencode` is a good example of every step: `git grep -il opencode internal`.
 
 1. **Detection:** the ID and `Name` in `internal/agent/agent.go`, the program's file
-   name in `kindOf` in `detect.go`, its colours in `ThemeOf` in
-   `internal/ui/theme.go`, and the agent in `TestThemes` in `ui_test.go` beside it,
-   which also counts them. Its accent colour in `lua/raptorpack/theme.lua`.
+   name in `kindOf` in `detect.go`, and its accent colour in
+   `lua/raptorpack/theme.lua`.
 2. **Sessions:** `internal/agent/<agent>.go` with an `Adapter`, which adds itself to
    `adapters` in an `init`. Read databases with `queryDB`, and keep what is slow to
    read in a `cache`. An agent without transcript files needs a copy of its messages
@@ -230,8 +249,9 @@ them the list of what is installed.
 
 - `RAPTORPACK_HOME` moves only RaptorPack's own files. `setup` still changes the
   real files of Rex and the agents. `setup --dry-run` shows what it would change.
-- The Tasks and Reminders plugins of a trial work on the real tasks, reminders and
-  Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files do.
+- The Tasks and Reminders tabs of a trial work on the real tasks, reminders and
+  Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files
+  do.
 - Don't run `setup` without `--only` in a trial. It would install the Rex plugin,
   and Rex doesn't have your `RAPTORPACK_HOME`, so the plugin would start a daemon
   with the normal folders.
@@ -377,9 +397,8 @@ while `main` keeps the last stable release.
 
 The README's pictures, except `docs/header.png`, came from 2.0's Go panes,
 drawn with made-up data and a fixed clock. Those panes are gone in 2.5, so the
-pictures can't be taken again until the Lua sidecar draws the same boxes. The
-`pictures` tests in `internal/plugins/changes` and `tasks` only write the
-plugins' parts, and `tools/ans2html.py` and `tools/crop.py` stay for then.
+pictures can't be taken again until the Lua sidecar draws the same boxes.
+`tools/ans2html.py` and `tools/crop.py` stay for then.
 
 ## Live checks
 

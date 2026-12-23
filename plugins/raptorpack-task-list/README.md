@@ -1,8 +1,9 @@
 # RaptorPack task list
 
-> **Disabled in RaptorPack 2.5.** Its `raptorpack plugin` commands are removed,
-> so the skills can't reach Google Tasks or Apple Reminders. The plugin comes
-> back with the Tasks tab in stage 2b, and Google sign-in with it.
+> **In RaptorPack 2.5** only the setup skill works. It turns on a task tab and
+> signs you in to Google with `raptorpack tasks import-client` and
+> `raptorpack tasks login`. The `raptorpack-task-list` skill stays off, since
+> the `raptorpack plugin call` actions it uses are still removed.
 
 Start something with Claude and it lands on your to-do list. Finish it, and
 Claude reports it done for you to confirm with one key.
@@ -41,12 +42,13 @@ Then it walks you through the rest, one step at a time, and waits for you
 after each step.
 
 - **Reminders** needs little setup: you turn it on with
-  `raptorpack setup --only plugin-reminders` and allow macOS access to
+  `raptorpack settings set plugins.reminders on` and allow macOS access to
   Reminders once.
 - **Google Tasks** takes about 10 minutes, once. You turn it on with
-  `raptorpack setup --only plugin-tasks`. The skill gives you the exact
+  `raptorpack settings set plugins.tasks on`. The skill gives you the exact
   Google Cloud pages and values. It finds the downloaded client file, stores
-  it in the macOS Keychain, deletes the download, signs you in and checks
+  it in the macOS Keychain with `raptorpack tasks import-client <file>`,
+  deletes the download, signs you in with `raptorpack tasks login` and checks
   that your lists load. A sign-in from rex-sidecar 1.x still works.
 
 You can turn on both at once.
@@ -134,7 +136,7 @@ Update RaptorPack separately.
 | --- | --- |
 | `raptorpack` is not found | Install RaptorPack and run `raptorpack setup`. The plugin teaches Claude the actions; RaptorPack runs them. |
 | "is off, so its actions can't be called" | Turn the plugin on with `raptorpack setup --only plugin-tasks` or `--only plugin-reminders`. |
-| Google sign-in fails or expires | Press `L` in the Tasks tab. In 2.5 sign-in is gone; it comes back with the Tasks tab in stage 2b. More in [the task tabs guide](../../docs/raptorpack/tasks.md). |
+| Google sign-in fails or expires | Press `L` in the Tasks tab, or run `raptorpack tasks login`. More in [the task tabs guide](../../docs/raptorpack/tasks.md#google-tasks). |
 | Reminders access is denied | Allow access in System Settings, Privacy and Security, Reminders, then press `L` in the Reminders tab. |
 | A reported task is still open | Select its Attention report in the matching task tab and press `y` to confirm, or `n` to reject it. Reporting alone does not complete it. |
 

@@ -638,7 +638,7 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 20
 
-- [ ] `design.md`, the "2.5" section: add a "Stage 2b" part covering:
+- [x] `design.md`, the "2.5" section: add a "Stage 2b" part covering:
   - the toggles (on the `plugins` list), the fixed tab order and the tab bar rule;
   - the `changes` field and its scopes;
   - `diff --sidecar … --scope …` and the split: one per sidecar, on its left, `diff --view` with the patch file, skipped by `closeOld`;
@@ -650,10 +650,10 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
   - Mark the `plugin-run tasks` row (~170) as replaced by `tasks`, and the `diff` row (~169) as back with `--sidecar`.
   - Rewrite the Plugins and Tasks text that names `plugin-run` (~782, ~791, ~831, ~855-857).
   - Say that `internal/plugin`, `internal/ui/box.go` and `theme.go` are gone, and drop "until stage 2b" from the stage 1 text.
-- [ ] `tasks.md`: bring back the sign-in steps with `raptorpack tasks import-client <file>` and `raptorpack tasks login`, or `L` in the tab, and drop the "gone until stage 2b" notes (~5, ~187, ~192).
-- [ ] `developing.md`:
+- [x] `tasks.md`: bring back the sign-in steps with `raptorpack tasks import-client <file>` and `raptorpack tasks login`, or `L` in the tab, and drop the "gone until stage 2b" notes (~5, ~187, ~192).
+- [x] `developing.md`:
   - `RAPTORPACK_TASKS_FAKE` and the fake file's shape, the `testing.Testing()` guards, `TestTasksFixtures`, the tab goldens in `testdata/snap/tabs/` (compared from row 3), and the stub git repo in `check-e2e`;
   - remove the goldens of the deleted drawing code (`internal/plugins/changes/testdata/`, `internal/plugins/tasks/testdata/`, ~135-138), `ThemeOf` in `theme.go` (~163-164), and the `pictures` tests (~380).
-- [ ] `CHANGELOG.md`: a stage 2b entry under 2.5.0 (unreleased) with the Changes, Tasks and Reminders tabs, the toggles, `diff` and `tasks`, and the removals.
-- [ ] Task-list plugin README and setup skill: the sign-in steps with `raptorpack tasks import-client` and `raptorpack tasks login`.
-- [ ] Test: Markdown links resolve. `grep -rn 'plugin-run tasks\|until stage 2b\|gone until the Tasks tab' docs/raptorpack plugins` prints nothing, and `grep -n 'ThemeOf\|pictures_test\|plugins/changes/testdata\|plugins/tasks/testdata' docs/raptorpack/developing.md` prints nothing.
+- [x] `CHANGELOG.md`: a stage 2b entry under 2.5.0 (unreleased) with the Changes, Tasks and Reminders tabs, the toggles, `diff` and `tasks`, and the removals.
+- [x] Task-list plugin README and setup skill: the sign-in steps with `raptorpack tasks import-client` and `raptorpack tasks login`.
+- [x] Test: Markdown links resolve. `grep -rn 'plugin-run tasks\|until stage 2b\|gone until the Tasks tab' docs/raptorpack plugins` prints nothing, and `grep -n 'ThemeOf\|pictures_test\|plugins/changes/testdata\|plugins/tasks/testdata' docs/raptorpack/developing.md` prints nothing.

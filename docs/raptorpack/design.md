@@ -8,22 +8,26 @@ writing code.
 ## 2.5: Go daemon, Lua sidecar
 
 RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
-the panes move to Lua blocks in Rex. Stages 1 and 2 are done: the plans are
-`docs/plans/completed/20261223-hybrid-1-core.md` and
-`docs/plans/completed/20261223-hybrid-2-agents.md`. The rest of this document
+the panes move to Lua blocks in Rex. Stages 1, 2 and 2b are done: the plans are
+`docs/plans/completed/20261223-hybrid-1-core.md`,
+`docs/plans/completed/20261223-hybrid-2-agents.md` and
+`docs/plans/20261223-hybrid-2b-tabs.md`. The rest of this document
 still describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
 strip and plugin commands in Parts, and the palette actions for them no longer
 hold. They come back in later stages, built on what this section says.
 `settings` is back as `get|set|list` and `select` is new, see "Stage 2" below.
+The Changes, Tasks and Reminders tabs are back in Lua, with `diff` and the new
+`tasks`, see "Stage 2b".
 
 **Removed in stage 1.** The Go panes (`pane session|dashboard|settings`), the
 plugin runtime with `plugin` and `plugin-run`, the strips with the crab pond,
 the `settings`, `view`, `diff` and `install-leaf` floats, and the Go Dashboard
 with `dashboard`. Hub answers and talks no longer open in a float: read them
-with `raptorpack hub read`. Dashboard comes back in stage 5. `internal/plugin`,
-`internal/plugins/changes`, `internal/plugins/tasks` and `internal/ui/box.go`
-stay as libraries with no way to run them, because setup's 1.x import and
-stage 2b need their data code.
+with `raptorpack hub read`. Dashboard comes back in stage 5. Stage 2b deleted
+`internal/plugin`, the plugins' Go drawing and protocol code, and
+`internal/ui/box.go` and `theme.go`. `internal/plugins/changes` and
+`internal/plugins/tasks` keep only their data code, which the daemon, the
+`tasks` command and setup's 1.x import use.
 
 **Who talks to Rex.** Only the daemon. It follows the windows, opens one
 `dev.raptorpack.sidecar` block per window that has an agent, with
@@ -78,7 +82,8 @@ At most one banner shows under the header, the first that applies:
 
 **Changing things.** A block changes Rex or RaptorPack only by running
 `raptorpack <verb>`: `focus --agent <block>`, `select --sidecar <block> --agent
-<block>` and `settings set <key> <value>`. A verb that fails shows its error in
+<block>`, `settings set <key> <value>`, `diff --sidecar <block> --scope <id>
+<path>` and `tasks …`. A verb that fails shows its error in
 a row for 4 s. The binary is `$RAPTORPACK_BIN`, else the path in `snap/bin`,
 else `raptorpack` on Rex's login `PATH`.
 
@@ -127,9 +132,106 @@ Every window snapshot carries the list as `data.settings`. The settings page
 (`,` or the gear) draws it and runs `settings set`. The value on screen changes
 with the next snapshot.
 
-**Later.** The Changes and Tasks tabs come in stage 2b, with their data from
-Go. Until then `internal/ui` and the plugins' drawing code stay. Whether talk
-still needs `isUser` and `onlySidecars` is decided in stage 3.
+**Later.** Whether talk still needs `isUser` and `onlySidecars` is decided in
+stage 3.
+
+### Stage 2b: the Changes, Tasks and Reminders tabs
+
+Lua draws v3's other sidecar tabs. The data comes from Go: Changes through the
+window snapshot, Tasks and Reminders through a command.
+
+**Toggles.** The settings have three more bool items: "Changes tab"
+(`plugins.changes`), "Tasks tab" (`plugins.tasks`) and "Reminders tab"
+(`plugins.reminders`). All are off by default, as in v3. Each one is on when
+its name is in the `plugins` list of `config.toml`, and `settings set
+plugins.<tab> on|off` adds or removes the name there, so the file and setup's
+1.x import stay as they were. Lua reads which tabs are on from
+`data.settings`. The tabs always show in the same order: Session, Changes,
+Tasks, Reminders. The tab bar shows only when one or more of them are on, and
+`tab`/`shift+tab` or a click on the bar switch tabs. The gear and `,` open the
+settings from any tab. A tab that is turned off loses its state.
+
+**Changes.** While `plugins.changes` is on, the daemon reads the shown
+member's changes with `internal/plugins/changes`, and the snapshot carries
+them as `data.changes`: `root`, `branch`, `error` (git's error, if any) and
+`scopes`. A scope has `id` (`turn`, `uncommitted`, `branch` or `pr`), `name`
+(Last Turn, Uncommitted, Branch or PR), `added`, `removed`, `note`, `problem`,
+`versus` and `files`. A file has `path` and `mark`, and `from` for a rename.
+
+- It reads at most every 5 s, and at once when the turn's seq or edits
+  change. One reading may take 15 s, as it runs several git commands and `gh`.
+  A member with no transcript yet still gets Uncommitted and Branch.
+- A new branch or folder starts a new pull request lookup, so a branch switch
+  doesn't keep the old branch's PR.
+- The snapshot keeps `changes` under 20 KB. It drops files from the end of the
+  longest scope until it fits, and counts them in that scope's `more`. Patches
+  never go into the snapshot.
+- The snapshot carries every scope, so Lua switches scopes without asking the
+  daemon.
+
+The tab is a port of v3's: the header box with the branch, `+N −M`, the
+list/tree switch and the scope bar, then "Changed N" with `vs …`, then the
+files and the note or problem. It starts at Last Turn. Up and down select a
+file, left and right or a click on the scope bar switch scopes, `t` switches
+list and tree, and `space` folds a folder. Scope, selection, tree and folds
+are local to each sidecar.
+
+**The diff split.** Enter, or a click on a file, runs `raptorpack diff
+--sidecar <block> --scope <id> <path>`. `--scope` is required, since a path
+alone doesn't say which diff to show.
+
+- The daemon takes the changes the sidecar shows, gets the diff, and writes it
+  to `<state>/diff/<random>.patch` (folder `0700`, file `0600`). Last Turn
+  shows the turn's own patch from the transcript, not `git diff HEAD`, which
+  would also show older changes.
+- Each sidecar has one diff split. The daemon closes the last one, then opens
+  a split anchored at the sidecar, on its left, half its width, labelled
+  `Diff: <file name>`. Closing the sidecar closes its diff split too.
+- The split runs `raptorpack diff --view <file>`, which reads the file,
+  deletes it, and shows the text in `less -R`. An empty diff shows "No
+  differences." A starting daemon deletes patch files left over.
+- `closeOld` skips panes labelled `Diff: `, so an update doesn't close the
+  split.
+
+**Tasks and Reminders.** `raptorpack tasks [--reminders] list|add|done|login|import-client`
+prints one JSON object. `--reminders` comes only before the verb.
+
+- `list` prints the view: `provider`, `name`, `today`, `problem` (`""`,
+  `sign_in`, `sign_in_expired`, `not_set_up` or `access`), `lines` (what the
+  problem screen says), `progress` (`done`, `total`, `left` minutes,
+  `unknown`), `today_items` and `coming`. An item has `id`, `list`, `title`,
+  `rating`, `estimate`, `due_label`, `late`, `done`, `recurring` and `step`.
+- `add TEXT` reads text such as `A. Title (20m) fri`. Without a date the task
+  is due today. It goes into the default list. `done --list ID TASK` completes
+  a task. Both print the fresh view.
+- `login` signs in to Google, or asks for access to Reminders.
+  `import-client FILE` stores a Google client in the Keychain.
+- A sign-in or setup problem exits 0 with `problem` set, so the tab can draw
+  it. Other failures exit 1, usage errors 2.
+
+Lua runs `list` when the tab shows, every 60 s while it stays shown, after
+`r`, and after `add`, `done` and `login`. That's simpler than a snapshot
+field: nothing runs while no task tab shows, the tasks belong to no member or
+window, and the daemon doesn't change. Each tab runs one call at a time, in
+its own task, so a `login` that waits up to 330 s for the browser holds up no
+other verb.
+
+The Tasks tab is a smaller port of v3's. It draws only the Today view: the
+Today box with its progress line, then Coming up, or "Loading tasks…", or the
+sign-in or not-set-up screen. Up and down select, `x` finishes, `a` adds, `r`
+refreshes and `L` signs in. v3's Now and All views, the daily review, the list
+picker, ratings, estimates, steps, editing, moving and deleting aren't there.
+There are no tab badges, since a badge would mean fetching while the tab is
+hidden.
+
+**Tests.** No test reaches Google, the Keychain or Reminders.
+
+- When `RAPTORPACK_TASKS_FAKE=<file>` is set, Tasks and Reminders both use a
+  fake provider kept in that JSON file, and `import-client` stores the client
+  there. `testenv.Isolate` and `tools/testlib.sh` set it for every test.
+- Inside a Go test binary (`testing.Testing()`), the real Google API, auth and
+  token URLs, `security`, `osascript` and the browser opener refuse to run,
+  with an error that names the stub to set.
 
 ## Scope
 
@@ -166,8 +268,8 @@ One binary, `raptorpack`:
 | `doctor`, `status` | What is installed, and what runs |
 | `settings [--session <id>] [--block <id>]` | 2.0: opened the settings in a float over the tab. Replaced in 2.5 by `settings get\|set\|list`, see "Stage 2" |
 | `help`, `version` | The list of commands, and the version |
-| `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents |
-| `plugin-run tasks login\|import-client <file>` | Gone until the Tasks tab in stage 2b. Signed in to Google Tasks, or stored a Google client in the Keychain |
+| `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents. In 2.5 `diff` is back as `diff --sidecar <block> --scope <id> <path>`, see "Stage 2b" |
+| `tasks [--reminders] list\|add\|done\|login\|import-client` | 2.5: replaces 2.0's `plugin-run` sign-in commands. Reads or changes the tasks as JSON, signs in to Google Tasks, or stores a Google client in the Keychain, see "Stage 2b" |
 | `install-leaf [--session <id>] [--block <id>]` | Internal: opens `view --install-leaf` in a float, for the Rex plugin |
 | `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks, but not Codex's |
 
@@ -225,12 +327,12 @@ Module `github.com/evgeny-golubev/raptorpack`, at the repository root.
 | `plugins/raptorpack/` | The Claude Code plugin. `embed.go` gives `setup` its raptorpack-chat and raptorpack-hub skills | 5 |
 | `internal/agent/` | Detection (stage 1), one adapter per agent (stage 2) | 1– |
 | `internal/transcript/` | Transcript state, helpers, one parser per agent | 2 |
-| `internal/ui/` | Themes, boxes, widths, rows | 2 |
+| `internal/ui/` | Widths, rows and styles. Its themes and boxes are gone in 2.5 | 2 |
 | `internal/session/` | The Session tab's rows | 2 |
 | `internal/pane/` | The Bubble Tea programs | 2 |
-| `internal/plugin/` | Manifest, protocol, host | 3 |
+| `internal/plugin/` | Manifest, protocol, host. Gone in 2.5 | 3 |
 | `internal/view/` | Shows a file or diff in a float | 3 |
-| `internal/plugins/changes/`, `tasks/` | The plugins in the binary | 3, 6 |
+| `internal/plugins/changes/`, `tasks/` | The plugins in the binary. In 2.5 only their data code | 3, 6 |
 | `internal/plugins/pond/` | The crab pond, a pane plugin in the binary | After 7 |
 | `internal/store/` | SQLite | 4 |
 | `internal/threads/` | Threads, asks, names, limits | 4 |
@@ -728,6 +830,9 @@ Masking goes by names and shapes, so it misses a secret that has neither:
 
 ## Plugins
 
+> In 2.5 there is no plugin runtime and no `plugin-run`. Changes, Tasks and
+> Reminders are Lua sidecar tabs, see "Stage 2b". This section describes 2.0.
+
 A plugin is a folder with `plugin.toml` and a program that speaks JSON lines. The
 manifest, all messages, the limits and an example are in [plugins.md](plugins.md).
 This section is about RaptorPack's side.
@@ -788,9 +893,10 @@ while something moves and one a second when all is still, for the uptimes. A cli
 a crab with a pane sends `focus`. `plugin enable pond` says to run `setup` while
 `init.lua` still loads the 1.x pond.
 
-Changes is in the binary as `raptorpack plugin-run changes`, and uses only this
-protocol. It is off by default, and `setup` offers it. Tasks and Reminders are in the
-binary too, see Tasks and Reminders.
+In 2.0 Changes was in the binary as a plugin that used only this protocol. In 2.5
+it is a Lua tab with its data in the snapshot, see "Stage 2b". It is off by
+default, and `setup` offers it. Tasks and Reminders are in the binary too, see
+Tasks and Reminders.
 
 - It reads git 2 seconds after the last reading while it's shown, and else once a
   minute for its badge. `gh` is asked once for each branch while the tab is shown, and
@@ -828,8 +934,8 @@ plugin or action, or a wrong `key=value`, exits 2. It starts the daemon when nee
 ## Tasks and Reminders
 
 The Google Tasks and Reminders tabs of 1.x, as two plugins in the binary: `tasks`
-(`plugin-run tasks`, title Tasks) and `reminders` (`plugin-run reminders`). They
-share all code in `internal/plugins/tasks/`. Only the provider, the state file, where
+(title Tasks) and `reminders`. In 2.5 they are Lua tabs that run `raptorpack
+tasks`, and much of what follows is gone, see "Stage 2b". They share all code in `internal/plugins/tasks/`. Only the provider, the state file, where
 the rating is kept (a title prefix in Google, the Priority field in Reminders), steps
 (Google), and choosing and moving between lists (Reminders) differ. What users see
 and the keys are in [tasks.md](tasks.md).
@@ -852,10 +958,10 @@ and the keys are in [tasks.md](tasks.md).
   `security -i` on standard input, never in an argument, and a value with a line
   break, or whose `security -i` command line passes 4,000 bytes, is refused. An
   expired or refused refresh token is a sign-in error.
-  `plugin-run tasks import-client <file>` stored a Desktop app client, and `L`
-  in the tab, or `plugin-run tasks login`, signed in through the browser. Both are
-  gone until the Tasks tab in stage 2b. The sign-in code stays: PKCE, a checked
-  `state` and a listener on 127.0.0.1 only, which gives up after 5 minutes.
+  `raptorpack tasks import-client <file>` stores a Desktop app client, and `L`
+  in the tab, or `raptorpack tasks login`, signs in through the browser, with
+  PKCE, a checked `state` and a listener on 127.0.0.1 only, which gives up after
+  5 minutes.
 - **State.** Each source has one JSON file in its plugin's `data_dir`,
   `tasks_state.json` or `reminders_state.json`, with the fields of the 1.x files, so
   `setup --import` can copy them, and `moving` while a task moves. Fields it doesn't know are
