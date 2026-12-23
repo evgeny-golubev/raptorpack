@@ -19,19 +19,14 @@ M.LOCATE = 5
 M.TOAST = 4
 
 --- The session and window holding block `id`; it calls Rex, so only in a task.
+-- target.resolve, not session.view: a block task's stream is attached to no
+-- session, and session.view and list_blocks refuse it with 409 conflict.
 function M.locate(id)
-	local r = rex.call("session.list", {})
-	for _, s in ipairs(r and r.sessions or {}) do
-		local v = rex.call("session.view", { session_id = s.session_id })
-		for _, win in ipairs(v and (v.view or v).windows or {}) do
-			for _, layer in ipairs(win.layers or {}) do
-				for _, b in ipairs(layer.blocks or {}) do
-					if b.block_id == id then
-						return s.session_id, win.window_id
-					end
-				end
-			end
-		end
+	local r = rex.call("target.resolve", { kinds = { "block" }, queries = { id } })
+	local hit = r and r.results and r.results[1]
+	local t = hit and hit.status == "resolved" and hit.target
+	if t then
+		return t.session_id, t.window_id
 	end
 end
 

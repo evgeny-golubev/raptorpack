@@ -184,6 +184,33 @@ now_ms() {
 	perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'
 }
 
+# The block that has the focus in session $1's first window.
+focused_block() {
+	rx "do" -s "$1" -e "
+local r = rex.call('session.view', { session_id = '$1' })
+print((r.view or r).windows[1].focused_block_id)"
+}
+
+# Opens a dev.raptorpack.sidecar split beside block $2 of session $1 and
+# prints its id.
+open_sidecar() {
+	rx "do" -s "$1" -e "
+local r, err = rex.call('session.new_split', { session_id = '$1', anchor_id = '$2',
+	direction = 'horizontal', side = 'after', layout = { block = { flavor = 'dev.raptorpack.sidecar' } } })
+print(r and r.block_ids[1] or error(err))"
+}
+
+# Prints field $2 of sidecar $1's methods.state; strings lose their quotes.
+sidecar_state() {
+	rx block call -b "$1" state '{}' | sed -n "s/.*\"$2\": *\"*\([^\",}]*\).*/\1/p"
+}
+
+# The Unix time of the goldens' header clock, 09:30 local time, as
+# test_view.lua has it.
+golden_clock() {
+	perl -MPOSIX=mktime -e 'print mktime(0, 30, 9, 23, 11, 126, 0, 0, -1), "\n"'
+}
+
 passed=0
 failed=0
 check() {

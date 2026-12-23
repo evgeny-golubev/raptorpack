@@ -62,12 +62,10 @@ local function fake_rex()
 			st.logs[#st.logs + 1] = msg
 		end,
 		call = function(method, args)
-			if method == "session.list" then
-				return { sessions = { { session_id = S } } }
-			elseif method == "session.view" then
-				equal(args.session_id, S, "session.view session")
-				local blocks = { { block_id = "agent" }, { block_id = "side" } }
-				return { view = { windows = { { window_id = W, layers = { { kind = "tiled", blocks = blocks } } } } } }
+			if method == "target.resolve" then
+				equal(args.kinds[1], "block", "resolve kind")
+				local target = { kind = "block", block_id = args.queries[1], session_id = S, window_id = W }
+				return { results = { { query = args.queries[1], status = "resolved", target = target } } }
 			end
 			error("unexpected " .. method)
 		end,

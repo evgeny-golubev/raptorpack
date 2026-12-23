@@ -442,10 +442,10 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 19
 
-- [ ] Fed smoke, with no daemon. The stub `$N/bin/raptorpack` logs its argv to `$N/cli.log` and exits 0 (or 1 when `$N/cli.fail` exists). Export `RAPTORPACK_TEST_CLOCK` to the golden's value before the server starts. Open a `dev.raptorpack.sidecar` split. Write `testdata/snap/one_agent.json` (with a fresh heartbeat) into `$RAPTORPACK_HOME/state/snap/<window>.json` plus `.seq`.
-- [ ] Assert: the capture equals the `one_agent.w40.txt` lines; schema 2 shows the restart banner; a frozen heartbeat shows "reconnecting…" and `cli.log` gets `daemon --ensure`; `rex_link:false` shows the doctor banner; clicking the agent row logs `focus --agent <b>`; with `cli.fail` a toast row appears.
-- [ ] Timing check: write seq N+1 at `t0`, poll `rex block call ... state` until `drawn_seq == N+1`, and fail if `now_ms - t0 >= 400`. Take the worst of 5 runs.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Fed smoke, with no daemon. The stub `$N/bin/raptorpack` logs its argv to `$N/cli.log` and exits 0 (or 1 when `$N/cli.fail` exists). Export `RAPTORPACK_TEST_CLOCK` to the golden's value before the server starts. Open a `dev.raptorpack.sidecar` split. Write `testdata/snap/one_agent.json` (with a fresh heartbeat) into `$RAPTORPACK_HOME/state/snap/<window>.json` plus `.seq`.
+- [x] Assert: the capture equals the `one_agent.w40.txt` lines; schema 2 shows the restart banner; a frozen heartbeat shows "reconnecting…" and `cli.log` gets `daemon --ensure`; `rex_link:false` shows the doctor banner; clicking the agent row logs `focus --agent <b>`; with `cli.fail` a toast row appears.
+- [x] Timing check: write seq N+1 at `t0`, poll `rex block call ... state` until `drawn_seq == N+1`, and fail if `now_ms - t0 >= 400`. Take the worst of 5 runs.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 21: End-to-end run with a real daemon and stub agents
 
