@@ -540,20 +540,20 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 16
 
-- [ ] `tab_runner.lua` runs one tab's `tasks` calls in their own task (`rex.after`), never in `run_cli`'s queue.
+- [x] `tab_runner.lua` runs one tab's `tasks` calls in their own task (`rex.after`), never in `run_cli`'s queue.
   - Only one call runs per tab at a time; its mark goes stale after 400 s.
   - `cli.json` is called with a 330 s limit for `login`, the default otherwise.
   - The returned view is kept in the tab's state; an error goes into `state.notice` and the toast.
-- [ ] The Tasks tab runs `list` when it is shown, then every 60 s while it stays shown, and never while it's hidden.
-- [ ] `{ "add" }` asks `self:input({title = "New task", text = ""})` outside `pcall`. With text, it runs `tasks [--reminders] add <text>`. If `self:input` fails, the toast says "Run raptorpack tasks add TEXT".
-- [ ] Tests (fake rex, fake clock, fake `self:input`):
+- [x] The Tasks tab runs `list` when it is shown, then every 60 s while it stays shown, and never while it's hidden.
+- [x] `{ "add" }` asks `self:input({title = "New task", text = ""})` outside `pcall`. With text, it runs `tasks [--reminders] add <text>`. If `self:input` fails, the toast says "Run raptorpack tasks add TEXT".
+- [x] Tests (fake rex, fake clock, fake `self:input`):
   - Showing the Tasks tab starts `{BIN, "tasks", "list"}` once, again after 60 s, and not while hidden.
   - A second `r` while a call runs starts nothing; after 400 s it may.
   - `x` starts `tasks done --list …` and draws the returned view.
   - `a` with "Buy milk" starts `tasks add Buy milk`; an empty input starts nothing.
   - `L` on Reminders starts `tasks --reminders login` with the 330 s limit, and a `select` started meanwhile runs at once.
   - A failing call shows the toast.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 18: Fed smokes for the tabs
 

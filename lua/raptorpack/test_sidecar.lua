@@ -15,6 +15,7 @@ local modules = {
 	"theme",
 	"snap",
 	"cli",
+	"tab_runner",
 	"box_main",
 	"box_gate_plan",
 	"box_agents_open",
@@ -48,6 +49,14 @@ local fixture = read_fixture("one_agent")
 local two_agents = real.json.decode(read_fixture("two_agents"))
 local changes_repo = read_fixture("changes_repo")
 
+local function read_tasks(name)
+	local f = assert(io.open(dir .. "../../testdata/tasks/" .. name .. ".json", "r"))
+	local s = f:read("*a")
+	f:close()
+	return s
+end
+local tasks_today = read_tasks("today")
+
 --- Writes the window's snapshot as the daemon does: the .json, then the .seq.
 local function publish(seq, hb, change)
 	local env = real.json.decode(fixture)
@@ -75,7 +84,14 @@ os.getenv = function(name)
 end
 
 local function fake_rex()
-	st = { tasks = {}, logs = {}, started = {}, loads = 0, result = { ok = true, code = 0, stderr = "" } }
+	st = {
+		tasks = {},
+		logs = {},
+		started = {},
+		loads = 0,
+		now = 1000,
+		result = { ok = true, code = 0, stderr = "" },
+	}
 	rex = setmetatable({
 		log = function(msg)
 			st.logs[#st.logs + 1] = msg
@@ -93,9 +109,11 @@ local function fake_rex()
 		end,
 		exec = {
 			start = function(argv, opts)
-				st.started[#st.started + 1] = { argv = argv, opts = opts }
+				local s = { argv = argv, opts = opts }
+				st.started[#st.started + 1] = s
 				return {
-					wait = function()
+					wait = function(_, timeout)
+						s.timeout = timeout
 						return type(st.result) == "function" and st.result(argv) or st.result
 					end,
 					kill = function() end,
@@ -112,6 +130,9 @@ local function fake_rex()
 	}, { __index = real })
 	for _, name in ipairs(modules) do
 		package.loaded["extensions.raptorpack." .. name] = dofile(dir .. name .. ".lua")
+	end
+	package.loaded["extensions.raptorpack.tab_runner"].now = function()
+		return st.now
 	end
 	snap = package.loaded["extensions.raptorpack.snap"]
 	local load = snap.load
@@ -706,11 +727,11 @@ function tests.subagent_runs_the_ticker()
 	assert(st.ticker and not st.ticker.stopped, "a running subagent starts the ticker")
 end
 
---- Publishes changes_repo's data with the `plugins.<id>` items in `on` set,
---- then draws.
-local function with_tabs(b, seq, on)
+--- Publishes changes_repo's data (or the JSON `base`'s) with the
+--- `plugins.<id>` items in `on` set, then draws.
+local function with_tabs(b, seq, on, base)
 	publish(seq, seq + 90, function(env)
-		env.data = real.json.decode(changes_repo).data
+		env.data = real.json.decode(base or changes_repo).data
 		for _, item in ipairs(env.data.settings) do
 			local id = item.key:match("^plugins%.(.*)")
 			if id then
@@ -775,7 +796,7 @@ function tests.tab_and_shift_tab_wrap_through_the_tabs()
 	has(draw(b), "Loading tasks…", "the Tasks tab draws")
 	press(b, "x")
 	run()
-	equal(#st.started, 0, "tasks calls wait for tab_runner")
+	equal(argvs(), "tasks list", "one list; x without a view does nothing")
 end
 
 function tests.brackets_on_the_changes_tab_pick_no_box()
@@ -843,6 +864,171 @@ function tests.comma_opens_the_page_from_the_changes_tab()
 	has(draw(b), "SETTINGS", "the page")
 	press(b, "escape")
 	has(draw(b), "feature/login", "back on the Changes tab")
+end
+
+--- Answers each tasks call with tasks_today, other calls with success.
+local function tasks_answer(argv)
+	if argv[2] == "tasks" then
+		return { ok = true, code = 0, stdout = tasks_today, stderr = "" }
+	end
+	return { ok = true, code = 0, stdout = "", stderr = "" }
+end
+
+function tests.tasks_tab_lists_when_shown_and_every_60_s()
+	local b = ready()
+	st.result = tasks_answer
+	with_tabs(b, 11, { tasks = true })
+	poll()
+	equal(#st.started, 0, "hidden: no list")
+	press(b, "tab")
+	equal(#st.started, 0, "the list runs in a task")
+	poll()
+	equal(argvs(), "tasks list", "shown: one list")
+	has(draw(b), "Write the report", "the view is drawn")
+	st.now = st.now + 59
+	poll()
+	equal(#st.started, 1, "not again before 60 s")
+	st.now = st.now + 1
+	poll()
+	equal(argvs(), "tasks list|tasks list", "again after 60 s")
+	press(b, "tab")
+	st.now = st.now + 120
+	poll()
+	equal(#st.started, 2, "hidden: no list")
+	press(b, ",")
+	press(b, "tab")
+	poll()
+	equal(#st.started, 3, "shown again: a list")
+	press(b, ",")
+	st.now = st.now + 60
+	poll()
+	equal(#st.started, 3, "the Settings page hides it: no list")
+end
+
+function tests.tasks_tab_runs_one_call_at_a_time()
+	local b = ready()
+	st.result = tasks_answer
+	with_tabs(b, 11, { tasks = true })
+	press(b, "tab")
+	run()
+	equal(argvs(), "tasks list", "shown: a list")
+	press(b, "r")
+	press(b, "r")
+	run()
+	equal(#st.started, 2, "a second r while a call runs starts nothing")
+	-- A call that never ends (its task errored) blocks for 400 s.
+	press(b, "r")
+	st.tasks = {}
+	st.now = st.now + 399
+	press(b, "r")
+	equal(#st.tasks, 0, "still busy before 400 s")
+	st.now = st.now + 1
+	press(b, "r")
+	run()
+	equal(argvs(), "tasks list|tasks list|tasks list", "after 400 s the mark is stale")
+end
+
+function tests.tasks_x_finishes_the_task_and_draws_the_answer()
+	local b = ready()
+	st.result = tasks_answer
+	with_tabs(b, 11, { tasks = true })
+	press(b, "tab")
+	run()
+	local done = real.json.decode(tasks_today)
+	done.today_items[2].done, done.today_items[2].title = true, "Report sent"
+	st.result = function(argv)
+		return { ok = true, code = 0, stdout = real.json.encode(done), stderr = "" }
+	end
+	press(b, "x")
+	run()
+	equal(table.concat(st.started[2].argv, " ", 2), "tasks done --list L1 t1", "done argv")
+	equal(st.started[2].timeout, 10, "the default limit")
+	has(draw(b), "Report sent", "the returned view")
+end
+
+function tests.tasks_a_asks_for_the_text()
+	local b = ready()
+	st.result = tasks_answer
+	with_tabs(b, 11, { tasks = true })
+	press(b, "tab")
+	run()
+	local asked = {}
+	local answer = "Buy milk"
+	function b:input(spec)
+		asked[#asked + 1] = spec
+		return answer
+	end
+	press(b, "a")
+	equal(#asked, 0, "the input is asked in a task")
+	run()
+	equal(asked[1].title, "New task", "input title")
+	equal(asked[1].text, "", "input text")
+	run()
+	equal(argvs(), "tasks list|tasks add Buy milk", "add argv")
+	equal(#st.started[2].argv, 4, "the text is one argument")
+	answer = "  "
+	press(b, "a")
+	run()
+	run()
+	answer = nil
+	press(b, "a")
+	run()
+	run()
+	equal(#st.started, 2, "an empty or cancelled input starts nothing")
+	b.input = nil
+	press(b, "a")
+	has(draw(b), "! Run raptorpack tasks add TEXT", "no input: the toast")
+	function b:input()
+		return nil, "input refused"
+	end
+	run(sidecar.TOAST + 1)
+	press(b, "a")
+	run()
+	has(draw(b), "! Run raptorpack tasks add TEXT", "a refused input: the toast")
+end
+
+function tests.reminders_login_waits_outside_the_queue()
+	local b = ready()
+	local three = real.json.decode(real.json.encode(two_agents))
+	three.data.members[3] = { block = "block:3", agent = "codex", state = "idle", name = "codex-2" }
+	with_tabs(b, 11, { reminders = true }, real.json.encode(three))
+	local selected
+	st.result = function(argv)
+		if argv[3] == "--reminders" and argv[4] == "login" then
+			-- While login waits for the browser, a select runs at once.
+			press(b, "tab")
+			press(b, "down")
+			run()
+			selected = argvs()
+		end
+		return tasks_answer(argv)
+	end
+	press(b, "tab")
+	run()
+	press(b, "L")
+	run()
+	local login = st.started[2]
+	equal(table.concat(login.argv, " ", 2), "tasks --reminders login", "login argv")
+	equal(login.timeout, 330, "the login limit")
+	equal(
+		selected,
+		"tasks --reminders list|tasks --reminders login|select --sidecar side --agent block:3",
+		"the select ran during login"
+	)
+end
+
+function tests.failing_tasks_call_shows_the_toast()
+	local b = ready()
+	st.result = { ok = false, code = 1, stderr = "tasks: provider down" }
+	with_tabs(b, 11, { tasks = true })
+	press(b, "tab")
+	run()
+	local text = draw(b)
+	has(text, "! tasks: provider down", "the toast")
+	has(text, "Loading tasks…", "no view yet")
+	equal(b.state.tabs.tasks.notice, "tasks: provider down", "the notice")
+	run(sidecar.TOAST + 1)
+	has(draw(b), "tasks: provider down", "the notice stays after the toast")
 end
 
 --- A ready sidecar with its Settings page open.

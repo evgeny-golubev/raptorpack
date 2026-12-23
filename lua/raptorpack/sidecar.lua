@@ -7,6 +7,7 @@
 -- fails, or a snapshot comes after its select's answer (self.cache.answered).
 -- self.cache.tabs is the tab list of the last snapshot, self.state.tab the
 -- active tab's id (nil for Session), and self.state.tabs each tab's state.
+-- self.cache.runs holds each Tasks tab's call mark (tab_runner.lua).
 local snap = require("extensions.raptorpack.snap")
 local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
@@ -14,6 +15,11 @@ local tabs = require("extensions.raptorpack.tabs")
 local settings_page = require("extensions.raptorpack.settings_page")
 local format = require("extensions.raptorpack.format")
 local agents_open = require("extensions.raptorpack.box_agents_open")
+
+-- tab_runner loads on first use, as the tab modules do.
+local function runner()
+	return require("extensions.raptorpack.tab_runner")
+end
 
 local M = {}
 
@@ -143,6 +149,66 @@ local function tab_data(self, t, ts)
 	return view.data(self.cache.env)
 end
 
+local function run_mark(self, id)
+	self.cache.runs = self.cache.runs or {}
+	self.cache.runs[id] = self.cache.runs[id] or {}
+	return self.cache.runs[id]
+end
+
+--- Runs tasks argv for tab `t` through tab_runner, unless a call of that tab
+--- runs; the view it prints goes into the tab's state `ts`, an error into
+--- ts.notice and the toast.
+local function tasks_call(self, t, ts, argv)
+	local function after(delay, fn)
+		return self:after(delay, fn)
+	end
+	runner().start(run_mark(self, t.id), after, argv, function(data, err)
+		if self.cache.closed then
+			return
+		end
+		if data then
+			ts.view, ts.notice = data, nil
+			self:redraw()
+		else
+			ts.notice = err
+			toast(self, err)
+		end
+	end)
+end
+
+--- Asks for a new task's text, then runs argv with it. self:input stays
+--- outside pcall, as Rex calls fail inside it.
+local function ask_add(self, t, ts, argv)
+	if type(self.input) ~= "function" then
+		toast(self, "Run raptorpack " .. table.concat(argv, " ") .. " TEXT")
+		return
+	end
+	self:after(0, function()
+		local text, err = self:input({ title = "New task", text = "" })
+		if self.cache.closed then
+			return
+		end
+		if err then
+			toast(self, "Run raptorpack " .. table.concat(argv, " ") .. " TEXT")
+		elseif type(text) == "string" and text:find("%S") then
+			argv[#argv + 1] = text
+			tasks_call(self, t, ts, argv)
+		end
+	end)
+end
+
+--- Runs the shown Tasks tab's `list` when it is due; nothing while the tab
+--- or the Settings page hides it.
+local function poll_tasks(self)
+	if self.cache.page then
+		return
+	end
+	local t, _, ts = active(self)
+	if t and t.module == "tab_tasks" and runner().due(run_mark(self, t.id)) then
+		tasks_call(self, t, ts, runner().list_argv(t.id))
+	end
+end
+
 local function poll(self)
 	local seq, hb
 	if self.cache.window then
@@ -173,6 +239,7 @@ local function poll(self)
 	if want_ensure then
 		ensure(self)
 	end
+	poll_tasks(self)
 	-- The header's clock shows minutes.
 	if redraw or os.date("%H:%M", view.clock()) ~= self.cache.minute then
 		self:redraw()
@@ -396,6 +463,10 @@ local function show_tab(self, i)
 	local t = (self.cache.tabs or {})[i]
 	self.state.tab = t and t.id ~= "session" and t.id or nil
 	self.cache.page = nil
+	if t and t.module == "tab_tasks" then
+		run_mark(self, t.id).asked = nil
+		poll_tasks(self)
+	end
 	self:redraw()
 end
 
@@ -407,15 +478,21 @@ local function switch(self, step)
 	end
 end
 
---- Runs what a tab's key or click gave: "redraw", or a { "diff", scope,
---- path } action. Tasks calls wait for tab_runner (Task 17).
-local function tab_result(self, result)
+--- Runs what tab `t`'s key or click gave: "redraw", a { "diff", scope,
+--- path } action, or a tasks argv.
+local function tab_result(self, result, t, ts)
 	if result == "redraw" then
 		self.cache.reveal = true
 		self:redraw()
 	elseif type(result) == "table" and result[1] == "diff" then
 		self:redraw()
 		run_cli(self, { { "diff", "--sidecar", self.id, "--scope", result[2], result[3] } })
+	elseif type(result) == "table" and result[1] == "tasks" then
+		if runner().verb(result) == "add" then
+			ask_add(self, t, ts, result)
+		else
+			tasks_call(self, t, ts, result)
+		end
 	end
 end
 
@@ -485,7 +562,7 @@ local function press(self, name)
 		elseif scroll_keys[name] then
 			session_keys[name](self)
 		elseif mod.key then
-			tab_result(self, mod.key(ts, tab_data(self, t, ts), name))
+			tab_result(self, mod.key(ts, tab_data(self, t, ts), name), t, ts)
 		end
 	end
 end
@@ -721,7 +798,7 @@ M.type = {
 			elseif t then
 				local i = (self.cache.tab_rows or {})[ev.y]
 				if i and mod.click then
-					tab_result(self, mod.click(ts, tab_data(self, t, ts), i, ev.x))
+					tab_result(self, mod.click(ts, tab_data(self, t, ts), i, ev.x), t, ts)
 				end
 			elseif row and row.box then
 				fold(self, row.box)
