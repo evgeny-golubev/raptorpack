@@ -285,15 +285,15 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 8
 
-- [ ] Add `chat` to `smoke_box_goldens`' box list.
-- [ ] `smoke_fed_chat`: feed `chat_talk.json`; the screen equals `chat_talk.w40.txt`; a click on the CHAT title folds it, a second unfolds it.
-- [ ] `smoke_fed_held` (captures are plain text, so it checks `cli.log`, not the reversed row):
+- [x] Add `chat` to `smoke_box_goldens`' box list.
+- [x] `smoke_fed_chat`: feed `chat_talk.json`; the screen equals `chat_talk.w40.txt`; a click on the CHAT title folds it, a second unfolds it.
+- [x] `smoke_fed_held` (captures are plain text, so it checks `cli.log`, not the reversed row):
   - feed `chat_talk.json`; after `down`, `cli.log` is still empty;
   - `x` logs `cancel --sidecar $SIDE -- N`;
   - with `cli.fail`, `x` shows the toast; `rm -f "$N/cli.fail"` runs on every path, also when a check fails;
   - feed a copy without the held request (sed); the OPEN row is gone, and a new `x` logs nothing.
-- [ ] `timing_fed_redraw` still passes with `chat_talk.json` fed (under 400 ms).
-- [ ] run tests - must pass (`make check-server`)
+- [x] `timing_fed_redraw` still passes with `chat_talk.json` fed (under 400 ms).
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 10: E2E with stub agents and the doorbell
 

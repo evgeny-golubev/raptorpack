@@ -175,7 +175,7 @@ smoke_fed_draws_golden() {
 # Every box has goldens, and each one at both widths.
 smoke_box_goldens() {
 	dir=$ROOT/testdata/snap/boxes
-	for box in main gate plan agents open receipt log settings; do
+	for box in main gate plan agents open chat receipt log settings; do
 		ls "$dir/${box}_"*.w40.txt >/dev/null 2>&1 || {
 			echo "no $dir/${box}_*.w40.txt" >&2
 			return 1
@@ -247,12 +247,12 @@ smoke_fed_settings() {
 	return "$ok"
 }
 
-# A new seq of big.json is drawn within 400 ms, the worst of 5 runs.
+# A new seq of fixture $1 is drawn within 400 ms, the worst of 5 runs.
 timing_fed_redraw() {
 	worst=0
 	for _ in 1 2 3 4 5; do
 		t0=$(now_ms)
-		feed_next 1 true big || return 1
+		feed_next 1 true "$1" || return 1
 		until [ "$(sidecar_state "$SIDE" drawn_seq)" = "$SEQ" ]; do
 			if [ $(($(now_ms) - t0)) -ge 2000 ]; then
 				echo "seq $SEQ not drawn: $(rx block call -b "$SIDE" state '{}')" >&2
@@ -267,6 +267,74 @@ timing_fed_redraw() {
 		echo "a new seq took ${worst} ms to draw, want under 400" >&2
 		return 1
 	}
+}
+
+no_chat_rows() {
+	! shows "$SIDE" "you → all"
+}
+
+# chat_talk draws its golden; a click on the CHAT title folds it, a second
+# one opens it again.
+smoke_fed_chat() {
+	draws_golden chat_talk || return 1
+	row=$(rx capture -b "$SIDE" | grep -n "╭ CHAT" | head -1 | cut -d: -f1)
+	[ -n "$row" ] || {
+		echo "no CHAT heading on screen" >&2
+		return 1
+	}
+	click "$S" "$SIDE" 5 "$row" || return 1
+	within 100 no_chat_rows || {
+		echo "CHAT did not fold" >&2
+		return 1
+	}
+	click "$S" "$SIDE" 5 "$row" || return 1
+	wait_capture "$SIDE" "you → all"
+}
+
+no_held_row() {
+	! shows "$SIDE" "holds request 5"
+}
+
+fed_held_steps() {
+	feed_next 1 true chat_talk || return 1
+	wait_capture "$SIDE" "holds request 5" || return 1
+	: >"$N/cli.log"
+	press "$S" "$SIDE" arrow_down || return 1
+	sleep 0.5
+	[ ! -s "$N/cli.log" ] || {
+		echo "down into the held row ran: $(cat "$N/cli.log")" >&2
+		return 1
+	}
+	press "$S" "$SIDE" x x || return 1
+	wait_cli_log "cancel --sidecar $SIDE -- 5" || return 1
+	touch "$N/cli.fail"
+	press "$S" "$SIDE" x x || return 1
+	wait_capture "$SIDE" "exit 1" || return 1
+	rm -f "$N/cli.fail"
+	sed 's/"held":\[[^]]*\]/"held":[]/' "$ROOT/testdata/snap/chat_talk.json" >"$N/no_held.json" || return 1
+	feed_next 1 true "$N/no_held.json" || return 1
+	within 100 no_held_row || {
+		echo "the held row stayed after its request went" >&2
+		return 1
+	}
+	: >"$N/cli.log"
+	press "$S" "$SIDE" x x || return 1
+	sleep 0.5
+	[ ! -s "$N/cli.log" ] || {
+		echo "x with no held row ran: $(cat "$N/cli.log")" >&2
+		return 1
+	}
+}
+
+# Down walks into codex-1's held request with no CLI call, x cancels it, a
+# failing cancel toasts, and a snapshot without the request drops the row and
+# the selection. Captures have no styles, so cli.log stands in for the
+# reversed row. cli.fail goes on every path.
+smoke_fed_held() {
+	fed_held_steps
+	ok=$?
+	rm -f "$N/cli.fail"
+	return "$ok"
 }
 
 # Waits until $N/cli.log has the line $1.
@@ -463,7 +531,10 @@ check smoke_fed_draws_boxes
 check smoke_fed_folds_gate
 check smoke_fed_browses
 check smoke_fed_settings
-check timing_fed_redraw
+check timing_fed_redraw big
+check smoke_fed_chat
+check smoke_fed_held
+check timing_fed_redraw chat_talk
 check smoke_fed_click_focuses
 check smoke_fed_failure_toasts
 check smoke_fed_unknown_schema
