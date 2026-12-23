@@ -339,16 +339,16 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 6
 
-- [ ] `testlib.sh`, adapted from v3's `test-server.sh`, sourced by every test script:
+- [x] `testlib.sh`, adapted from v3's `test-server.sh`, sourced by every test script:
   - Temp `$N` (`mktemp -d /tmp/r.XXXX`), with `HOME=$N/h` and `ZDOTDIR`. Unset the agent variables, `XDG_*`, `REX_SESSION`, `REX_BLOCK`, `BASH_ENV`, `ENV` and `GIT_*`.
   - Export `RAPTORPACK_HOME=$N/rp`, `RAPTORPACK_FIXED_PATH=1` and `REX_SERVER=unix://$N/rex.sock`.
   - Make `$HOME/.config/rex/extensions` a link to `$ROOT/lua`, and write a test `init.lua` that requires `extensions.raptorpack.config` when it exists.
   - Fixed PATH: `$N/bin`, the rex dir, `/usr/bin:/bin:/usr/sbin:/sbin`.
   - Helpers: `start_server` (refuses to run unless `rex server status --json` shows `$PID` and our endpoint, and `rex config check` shows the test `init.lua`), `rx`, `new_session`, `wait_capture`, `blocks_of`, `wait_blocks`, `click` (the `block.event` mouse payload from v3), `check`, the summary, `cleanup` (trap), `require_rex_1_1` (skip with a message if missing or older), and `now_ms` (`perl -MTime::HiRes`).
-- [ ] `test-server.sh` (minimal runner): run `smoke_isolated` (HOME and variables), then every `lua/raptorpack/test_*.lua` (none yet is fine) and `assets/rex/test.lua` through `rx do -s $S`.
-- [ ] Makefile: `check-server: build` runs `sh tools/test-server.sh`. Remove the real-Rex `check-lua` target. Add `-race` to `go test` in `check`.
-- [ ] Test: a deliberately failing Lua test file in `$N` makes the runner exit non-zero (self-check inside the script).
-- [ ] run tests - must pass (`make check-server`)
+- [x] `test-server.sh` (minimal runner): run `smoke_isolated` (HOME and variables), then every `lua/raptorpack/test_*.lua` (none yet is fine) and `assets/rex/test.lua` through `rx do -s $S`.
+- [x] Makefile: `check-server: build` runs `sh tools/test-server.sh`. Remove the real-Rex `check-lua` target. Add `-race` to `go test` in `check`.
+- [x] Test: a deliberately failing Lua test file in `$N` makes the runner exit non-zero (self-check inside the script).
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 15: Drop the v2 glue's actions for removed commands
 

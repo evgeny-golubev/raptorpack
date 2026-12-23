@@ -1,6 +1,6 @@
 LDFLAGS := -X github.com/evgeny-golubev/raptorpack/internal/version.Commit=$(shell git rev-parse --short HEAD)
 
-.PHONY: build check check-isolated check-live check-lua snapshot
+.PHONY: build check check-isolated check-live check-server snapshot
 
 build:
 	go build -ldflags '$(LDFLAGS)' -o bin/raptorpack ./cmd/raptorpack
@@ -10,7 +10,7 @@ check:
 	go vet -tags live ./internal/rex
 	go vet -tags pictures ./internal/plugins/...
 	golangci-lint run
-	go test ./...
+	go test -race ./...
 	sh plugins/raptorpack/test.sh
 	@if command -v node >/dev/null; then node --test assets/hooks/hooks.test.mjs; \
 	else echo "Skipped the tests in assets/hooks: node isn't installed"; fi
@@ -28,9 +28,9 @@ check-isolated:
 check-live:
 	go test -tags live -count=1 -timeout 3m -v -run '^TestLive$$' ./internal/rex
 
-# Runs in the real Rex, with every call faked. Run by hand only.
-check-lua:
-	rex do "$(CURDIR)/assets/rex/test.lua"
+# Lua tests and smoke checks on a throwaway Rex Server, never the user's.
+check-server: build
+	sh tools/test-server.sh
 
 # Builds the release into dist/ and publishes nothing.
 snapshot:
