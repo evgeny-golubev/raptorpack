@@ -555,11 +555,14 @@ func TestHubEnds(t *testing.T) {
 			}
 			run := d.starts(wire.HubStart{Agent: "codex", Task: "x"})
 			d.file(d.p.HubAnswer(run.ID), "\x1b[1mthe answer\x1b[0m\n")
+			// Rex keeps the pane of an agent that ends at once, which the daemon closes.
 			d.exits(run.ID, c.status, c.code)
-			d.rex.ClosePane(run.BlockID)
 			got := d.wantStatus(run.ID, c.status)
 			if *got.ExitCode != c.code || got.Finished == 0 || got.Layer != "closed" || got.State != "" {
 				t.Errorf("the run is %+v", got)
+			}
+			if closed := d.closed(0); !slices.Equal(closed, []string{run.BlockID}) {
+				t.Errorf("closed %q", closed)
 			}
 			if got.ResultFile != d.p.HubAnswer(run.ID) {
 				t.Errorf("the whole answer is in %q", got.ResultFile)
@@ -585,7 +588,6 @@ func TestHubAgentNotInstalled(t *testing.T) {
 	ended := d.waits(d.claude, wire.TalkWait{Requests: []int64{1}})
 	d.file(d.p.HubErr(run.ID), "raptorpack: exec: \"codex\": executable file not found in $PATH\n")
 	d.exits(run.ID, "failed", 127)
-	d.rex.ClosePane(run.BlockID)
 	if got := d.wantStatus(run.ID, "failed"); *got.ExitCode != 127 {
 		t.Errorf("the run is %+v", got)
 	}
@@ -879,7 +881,6 @@ func TestHubAfterARexRestart(t *testing.T) {
 		t.Errorf("the request is gone: %s", got)
 	}
 	d.exits(resumed.ID, "failed", 3)
-	d.rex.ClosePane(block)
 	if got := d.wantStatus(resumed.ID, "failed"); *got.ExitCode != 3 {
 		t.Errorf("the end of the new attempt is %+v", got)
 	}

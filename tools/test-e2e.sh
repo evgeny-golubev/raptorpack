@@ -1469,6 +1469,12 @@ smoke_e2e_hub_codex() {
 		echo "run $HUB2 is $(run_field "$HUB2" status), not done, within 10 s" >&2
 		return 1
 	}
+	# Rex keeps the pane of a command that ends at once: the daemon closes it.
+	block=$(run_field "$HUB2" block_id)
+	within 50 block_gone "$T" "$block" || {
+		echo "the float ${block:-?} of the ended oneshot is still there 5 s after its end" >&2
+		return 1
+	}
 	"$RP" hub read "$HUB2" | grep -q "stub codex exec" || {
 		echo "hub read $HUB2 prints no stub codex exec: $("$RP" hub read "$HUB2" 2>&1)" >&2
 		return 1
@@ -1638,11 +1644,6 @@ smoke_e2e_hub_restore() {
 		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
 		return 1
 	}
-	# The codex oneshot's pane stays open after its end, which takes the run
-	# out of ui.json: the daemon wouldn't close its restored shell.
-	for id in $HUB1 $HUB2 $HUB3; do
-		"$RP" hub stop "$id" >/dev/null || restore_refused "hub stop $id failed" || return 1
-	done
 	within 50 no_hub_blocks || restore_refused "the tab still has Hub blocks of ended runs" || return 1
 	claudes=$(argv_lines claude)
 	started=$(hub_start claude "'partner one'" --mode partner) || return 1
