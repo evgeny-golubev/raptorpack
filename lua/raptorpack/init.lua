@@ -3,9 +3,9 @@
 require("extensions.raptorpack.sidecar")
 local cli = require("extensions.raptorpack.cli")
 
--- Not cli.start: a block plugin can't run a detached command. `daemon
--- --ensure` returns once the daemon answers, and the daemon runs in its own
--- session, so it outlives this command.
+-- A block plugin can't run a detached command. `daemon --ensure` returns
+-- once the daemon answers, and the daemon runs in its own session, so it
+-- outlives this command.
 rex.after(0, function()
 	local ok, err = cli.run({ "daemon", "--ensure" })
 	if not ok then

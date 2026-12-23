@@ -43,33 +43,15 @@ local function command(argv)
 	return full
 end
 
-local function exec(argv, opts)
-	local ok, h, err = pcall(rex.exec.start, command(argv), opts)
-	if not ok then
-		return nil, tostring(h)
-	end
-	if not h then
-		return nil, tostring(err or "could not start raptorpack")
-	end
-	return h
-end
-
---- Starts `raptorpack argv...` without waiting. Returns true, or false and
---- the error text.
-function M.start(argv)
-	local h, err = exec(argv, { cwd = "/", detach = true, stdout = false, stderr = false })
-	if not h then
-		return false, err
-	end
-	return true
-end
-
 --- Runs `raptorpack argv...` and waits. Returns true, or false and the error
 --- text: its stderr, else "exit N".
 function M.run(argv)
-	local h, err = exec(argv, { cwd = "/" })
+	local ok, h, err = pcall(rex.exec.start, command(argv), { cwd = "/" })
+	if not ok then
+		return false, tostring(h)
+	end
 	if not h then
-		return false, err
+		return false, tostring(err or "could not start raptorpack")
 	end
 	local r = h:wait(M.TIMEOUT)
 	if not r or r.timed_out then

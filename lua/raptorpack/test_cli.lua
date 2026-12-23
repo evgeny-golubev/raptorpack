@@ -1,4 +1,4 @@
--- Run: rex do lua/raptorpack/test_cli.lua (tools/test-server.sh does).
+-- Run: sh tools/test-server.sh (a throwaway Rex Server).
 local real = rex
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 package.loaded["extensions.raptorpack.snap"] = dofile(dir .. "snap.lua")
@@ -16,9 +16,11 @@ local function write(path, text)
 	f:close()
 end
 
-local home = os.getenv("HOME")
--- The test HOME is both the login PATH folder and the snap folder.
-local login, snapdir = home, home
+-- A new folder is both the login PATH folder and the snap folder.
+local tmp = assert(real.exec({ "/usr/bin/mktemp", "-d" }), "mktemp")
+assert(tmp.ok, "mktemp: " .. tostring(tmp.stderr))
+tmp = tmp.stdout:gsub("%s+$", "")
+local login, snapdir = tmp, tmp
 
 -- A rex whose exec.start records its calls and returns `handle`, and whose
 -- login PATH is `path`.
@@ -68,22 +70,10 @@ local function with_bin(f)
 	os.remove(login .. "/raptorpack")
 end
 
-function tests.start_detaches()
-	with_bin(function(bin)
-		handle = {}
-		equal(cli.start({ "focus", "--agent", "block:7" }), true, "started")
-		equal(#started, 1, "calls")
-		local argv = started[1].argv
-		equal(table.concat(argv, " "), bin .. " focus --agent block:7", "argv")
-		equal(started[1].opts.detach, true, "detach")
-		equal(started[1].opts.cwd, "/", "cwd")
-	end)
-end
-
-function tests.start_error()
+function tests.run_start_error()
 	with_bin(function()
 		handle = "no such file"
-		local ok, err = cli.start({ "daemon", "--ensure" })
+		local ok, err = cli.run({ "daemon", "--ensure" })
 		equal(ok, false, "failed")
 		equal(err:find("no such file", 1, true) ~= nil, true, "error text: " .. tostring(err))
 	end)
@@ -109,6 +99,7 @@ function tests.run_errors()
 		equal(run_with({ ok = true, code = 0, stdout = "", stderr = "" }), true, "ok")
 		equal(table.concat(started[1].argv, " "), bin .. " focus --agent block:1", "argv")
 		equal(started[1].opts.detach, nil, "run waits")
+		equal(started[1].opts.cwd, "/", "cwd")
 		local ok, err = run_with({ ok = false, code = 1, stdout = "", stderr = "raptorpack: no agent block:1\n" })
 		equal(ok, false, "stderr fails")
 		equal(err, "raptorpack: no agent block:1", "stderr text")
@@ -135,7 +126,6 @@ local ok, err = pcall(function()
 	end
 end)
 rex = real
-os.remove(login .. "/raptorpack")
-os.remove(snapdir .. "/bin")
+real.exec({ "/bin/rm", "-rf", tmp })
 assert(ok, err)
 print("test_cli: " .. #names .. " passed")
