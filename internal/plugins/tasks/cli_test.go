@@ -1,0 +1,242 @@
+package tasks
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// runCLI runs Run with the state in the test's folder, and decodes a view
+// from a good exit.
+func runCLI(t *testing.T, args ...string) (code int, v View, stderr string) {
+	t.Helper()
+	var out, errOut strings.Builder
+	data := t.TempDir()
+	code = Run(args, &out, &errOut, func(name string) string { return filepath.Join(data, name) })
+	if code == 0 && out.Len() > 0 {
+		if err := json.Unmarshal([]byte(out.String()), &v); err != nil {
+			t.Fatalf("stdout %q: %v", out.String(), err)
+		}
+	}
+	return code, v, errOut.String()
+}
+
+func cliToday() string { return day(time.Now()).Format(dateLayout) }
+
+func cliFake() *fakeFile {
+	today := cliToday()
+	return &fakeFile{Lists: []list{{ID: "L", Title: "My Tasks", Tasks: []task{
+		{ID: "t1", Title: "A. Write the report (1h)", Due: today, Status: statusOpen},
+		{ID: "t2", Title: "Water the plants", Due: today, Status: statusOpen},
+	}}}}
+}
+
+func ids(items []ViewItem) []string {
+	var out []string
+	for _, it := range items {
+		out = append(out, it.ID)
+	}
+	return out
+}
+
+func TestRunList(t *testing.T) {
+	useFake(t, cliFake())
+	code, v, stderr := runCLI(t, "list")
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if v.Provider != "google" || v.Problem != "" || v.Today != cliToday() || strings.Join(ids(v.TodayItems), ",") != "t1,t2" {
+		t.Errorf("view %+v", v)
+	}
+	if v.Progress.Total != 2 || v.Progress.Left != 60 || v.Progress.Unknown != 1 {
+		t.Errorf("progress %+v", v.Progress)
+	}
+}
+
+func TestRunListNotesMoves(t *testing.T) {
+	path := useFake(t, cliFake())
+	data := t.TempDir()
+	dataDir := func(name string) string { return filepath.Join(data, name) }
+	var out, errOut strings.Builder
+	if code := Run([]string{"list"}, &out, &errOut, dataDir); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	f := readFake(t, path)
+	f.Lists[0].Tasks[0].Due = addDays(cliToday(), 1)
+	writeFake(t, path, f)
+	if code := Run([]string{"list"}, &out, &errOut, dataDir); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	saved := readState(filepath.Join(data, "tasks", GoogleStateFile))
+	if saved.Moves["t1"] != 1 {
+		t.Errorf("moves %v", saved.Moves)
+	}
+}
+
+func TestRunAdd(t *testing.T) {
+	t.Run("dated", func(t *testing.T) {
+		path := useFake(t, cliFake())
+		code, v, stderr := runCLI(t, "add", "Call the bank (30m) tomorrow")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		added := fakeTask(t, path, "L", "t3")
+		if added == nil || added.Title != "Call the bank (30m)" || added.Due != addDays(cliToday(), 1) {
+			t.Fatalf("added %+v", added)
+		}
+		if got := ids(v.Coming); len(got) != 1 || got[0] != "t3" || v.Coming[0].Estimate != 30 {
+			t.Errorf("coming %+v", v.Coming)
+		}
+	})
+	t.Run("undated is due today", func(t *testing.T) {
+		path := useFake(t, cliFake())
+		code, v, stderr := runCLI(t, "add", "Buy milk")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		if added := fakeTask(t, path, "L", "t3"); added == nil || added.Due != cliToday() {
+			t.Fatalf("added %+v", added)
+		}
+		if !strings.Contains(strings.Join(ids(v.TodayItems), ","), "t3") {
+			t.Errorf("today %+v", v.TodayItems)
+		}
+	})
+	t.Run("default list", func(t *testing.T) {
+		f := cliFake()
+		f.Lists = append(f.Lists, list{ID: "W", Title: "Work"})
+		path := useFake(t, f)
+		data := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(data, "tasks"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := changeState(filepath.Join(data, "tasks", GoogleStateFile), func(s *savedState) { s.DefaultList = "W" }); err != nil {
+			t.Fatal(err)
+		}
+		var out, errOut strings.Builder
+		if code := Run([]string{"add", "Buy milk"}, &out, &errOut, func(name string) string { return filepath.Join(data, name) }); code != 0 {
+			t.Fatalf("exit %d: %s", code, errOut.String())
+		}
+		if fakeTask(t, path, "W", "t3") == nil {
+			t.Error("the task isn't in the default list")
+		}
+	})
+}
+
+func TestRunDone(t *testing.T) {
+	path := useFake(t, cliFake())
+	code, v, stderr := runCLI(t, "done", "--list", "L", "t1")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if got := fakeTask(t, path, "L", "t1"); got.Status != statusCompleted {
+		t.Errorf("t1 is %+v", got)
+	}
+	if v.Progress.Done != 1 || len(v.TodayItems) == 0 || !v.TodayItems[0].Done || v.TodayItems[0].ID != "t1" {
+		t.Errorf("view %+v", v)
+	}
+}
+
+func TestRunReminders(t *testing.T) {
+	useFake(t, cliFake())
+	code, v, _ := runCLI(t, "--reminders", "list")
+	if code != 0 || v.Provider != "reminders" || len(v.TodayItems) != 2 {
+		t.Errorf("exit %d, view %+v", code, v)
+	}
+	if code, _, stderr := runCLI(t, "list", "--reminders"); code != 2 || !strings.Contains(stderr, cliUsage) {
+		t.Errorf("list --reminders: exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestRunSignIn(t *testing.T) {
+	f := cliFake()
+	f.SignIn = true
+	useFake(t, f)
+	code, v, _ := runCLI(t, "list")
+	if code != 0 || v.Problem != "sign_in" {
+		t.Fatalf("exit %d, view %+v", code, v)
+	}
+	if code, v, _ = runCLI(t, "done", "--list", "L", "t1"); code != 0 || v.Problem != "sign_in" {
+		t.Fatalf("done: exit %d, view %+v", code, v)
+	}
+	if code, v, _ = runCLI(t, "login"); code != 0 || v.Problem != "" || len(v.TodayItems) != 2 {
+		t.Fatalf("login: exit %d, view %+v", code, v)
+	}
+	if code, v, _ = runCLI(t, "list"); code != 0 || v.Problem != "" {
+		t.Errorf("after login: exit %d, view %+v", code, v)
+	}
+}
+
+func TestRunNotSetUp(t *testing.T) {
+	useFake(t, nil)
+	for _, args := range [][]string{{"list"}, {"login"}, {"add", "Buy milk"}} {
+		code, v, _ := runCLI(t, args...)
+		if code != 0 || v.Problem != "not_set_up" || !strings.Contains(strings.Join(v.Lines, "\n"), "raptorpack tasks login") {
+			t.Errorf("%v: exit %d, view %+v", args, code, v)
+		}
+	}
+}
+
+func TestRunFailures(t *testing.T) {
+	path := useFake(t, nil)
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runCLI(t, "list"); code != 1 || !strings.Contains(stderr, "raptorpack tasks: ") {
+		t.Errorf("broken file: exit %d, stderr %q", code, stderr)
+	}
+	useFake(t, cliFake())
+	if code, _, stderr := runCLI(t, "done", "--list", "L", "nope"); code != 1 || !strings.Contains(stderr, "no task nope") {
+		t.Errorf("unknown task: exit %d, stderr %q", code, stderr)
+	}
+	if code, _, stderr := runCLI(t, "add", "(30m)"); code != 1 || !strings.Contains(stderr, "needs a name") {
+		t.Errorf("no name: exit %d, stderr %q", code, stderr)
+	}
+	for _, args := range [][]string{nil, {"--reminders"}, {"nope"}, {"list", "x"}, {"add"}, {"add", ""}, {"add", "a", "b"}, {"done", "t1"}, {"done", "--list", "L"}, {"done", "--list", "L", "a", "b"}, {"done", "--nope", "L", "t1"}, {"login", "x"}, {"import-client"}} {
+		if code, _, stderr := runCLI(t, args...); code != 2 || !strings.Contains(stderr, cliUsage) {
+			t.Errorf("%v: exit %d, stderr %q", args, code, stderr)
+		}
+	}
+}
+
+func TestRunImportClient(t *testing.T) {
+	path := useFake(t, nil)
+	client := filepath.Join(t.TempDir(), "client.json")
+	if err := os.WriteFile(client, []byte(`{"installed":{}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut strings.Builder
+	code := Run([]string{"import-client", client}, &out, &errOut, func(string) string { return t.TempDir() })
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	var answer struct{ Message string }
+	if err := json.Unmarshal([]byte(out.String()), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(answer.Message, client) || !strings.Contains(answer.Message, "`raptorpack tasks login`") {
+		t.Errorf("message %q", answer.Message)
+	}
+	if f := readFake(t, path); f.Client != `{"installed":{}}` || !f.SignIn {
+		t.Errorf("fake file %+v", f)
+	}
+}
+
+func writeFake(t *testing.T, path string, f fakeFile) {
+	t.Helper()
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fakeTask(t *testing.T, path, listID, id string) *task {
+	t.Helper()
+	f := readFake(t, path)
+	return f.task(listID, id)
+}

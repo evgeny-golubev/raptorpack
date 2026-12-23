@@ -381,14 +381,14 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 6, Task 8
 
-- [ ] `tasks.Run(args []string, out, errOut io.Writer, dataDir func(name string) string) int` as Approach 5. `--reminders` is read only before the verb.
+- [x] `tasks.Run(args []string, out, errOut io.Writer, dataDir func(name string) string) int` as Approach 5. `--reminders` is read only before the verb.
   - `list` fetches, notes moves in the state file under `changeState`, and prints the view.
   - `add` uses `parseEntry` and makes an undated text due today. It adds to the default list.
   - `done` sets the status to completed. `add` and `done` print the fresh view.
   - `login` calls `Provider.Login`, and `import-client` calls `storeClient`.
   - Usage: `usage: raptorpack tasks [--reminders] list | add TEXT | done --list ID TASK | login | import-client FILE`.
-- [ ] `internal/cli/tasks.go` hands over with `paths.PluginData`. Register `tasks` in `commands()` ("Read or change the Tasks and Reminders tabs' tasks as JSON: tasks list, tasks add TEXT, tasks done --list ID TASK, tasks login, --reminders for Reminders"), and add it to the listed names in `TestHelpLeavesOutRemovedCommands`.
-- [ ] Tests (fake provider only):
+- [x] `internal/cli/tasks.go` hands over with `paths.PluginData`. Register `tasks` in `commands()` ("Read or change the Tasks and Reminders tabs' tasks as JSON: tasks list, tasks add TEXT, tasks done --list ID TASK, tasks login, --reminders for Reminders"), and add it to the listed names in `TestHelpLeavesOutRemovedCommands`.
+- [x] Tests (fake provider only):
   - `list` on a seeded file prints the view.
   - `add "Call the bank (30m) tomorrow"` adds the task with its due day and estimate, and it is in `coming`.
   - `add "Buy milk"` is due today and in `today_items`.
@@ -398,7 +398,7 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
   - A missing file gives `not_set_up`, with lines that name `raptorpack tasks login`.
   - A provider error exits 1 with stderr; usage errors exit 2.
   - `import-client FILE` under the fake stores the client in the fake file, and its message names `raptorpack tasks login`.
-- [ ] run tests - must pass (`go test -race ./internal/plugins/tasks/... ./internal/cli/...`)
+- [x] run tests - must pass (`go test -race ./internal/plugins/tasks/... ./internal/cli/...`)
 
 ### Task 10: Delete the Go drawing, the plugin protocol and the queue
 

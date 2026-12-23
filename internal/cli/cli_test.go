@@ -76,7 +76,7 @@ func TestHelpLeavesOutRemovedCommands(t *testing.T) {
 			t.Errorf("%s runs, exit code %d", name, code)
 		}
 	}
-	for _, name := range []string{"sidecar", "settings", "daemon", "hub", "status"} {
+	for _, name := range []string{"sidecar", "settings", "daemon", "hub", "status", "diff", "tasks"} {
 		if !strings.Contains(stdout, "  "+name+" ") {
 			t.Errorf("help doesn't list %s", name)
 		}
