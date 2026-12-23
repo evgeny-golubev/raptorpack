@@ -21,9 +21,15 @@ const (
 	onBranch    scope = "Branch"
 )
 
-// patchMode is the mode of a row that shows its file's patch from the context.
-// The others are "head", "base" and "untracked".
-const patchMode = "patch"
+// A row's mode says where its diff comes from: patchMode is its file's patch
+// from the context, the others a git diff against HEAD, the base commit, or
+// nothing.
+const (
+	patchMode     = "patch"
+	headMode      = "head"
+	baseMode      = "base"
+	untrackedMode = "untracked"
+)
 
 // Context is what the daemon knows of the selected agent.
 type Context struct {
@@ -176,11 +182,11 @@ func turnListing(c Context, s status) listing {
 func (s status) mode(f file) string {
 	switch {
 	case f.untracked():
-		return "untracked"
+		return untrackedMode
 	case !s.commits:
-		return "base" // the empty tree
+		return baseMode // the empty tree
 	}
-	return "head"
+	return headMode
 }
 
 func uncommittedListing(ctx context.Context, folder string, s status, head string) (listing, error) {
@@ -207,7 +213,7 @@ func (s status) uncommitted() listing {
 	return listing{rows: rows, note: "No uncommitted changes."}
 }
 
-func untrackedRow(f file) row { return row{path: f.path, mark: "A", mode: "untracked"} }
+func untrackedRow(f file) row { return row{path: f.path, mark: "A", mode: untrackedMode} }
 
 // targetListing has everything since the branch left t, uncommitted changes
 // included.
@@ -249,7 +255,7 @@ func branchRows(names string, files []file) []row {
 			from = fields[i]
 		}
 		if i+1 < len(fields) {
-			rows = append(rows, row{path: fields[i+1], from: from, mark: mark, mode: "base"})
+			rows = append(rows, row{path: fields[i+1], from: from, mark: mark, mode: baseMode})
 		}
 	}
 	for _, f := range files {

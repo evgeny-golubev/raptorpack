@@ -28,11 +28,11 @@ func Diff(ctx context.Context, d Data, scopeID, path string) (string, error) {
 	switch f.Mode {
 	case patchMode:
 		return f.Patch, nil
-	case "untracked":
+	case untrackedMode:
 		return diffUntracked(ctx, d.Root, path)
-	case "head":
+	case headMode:
 		args = []string{"--literal-pathspecs", "diff", "HEAD", "--", path}
-	case "base":
+	case baseMode:
 		args = []string{"--literal-pathspecs", "diff", s.Base, "--", path}
 	default:
 		return "", fmt.Errorf("no diff for %q in %s", path, s.Name)
