@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -242,6 +243,47 @@ func TestRunListKeepsANewerView(t *testing.T) {
 	}
 	if !viewChanged(folder, before) {
 		t.Error("a newer view is no change")
+	}
+}
+
+// racingProvider runs an add, which couldn't start a refresh, after the
+// first Tasks read.
+type racingProvider struct {
+	Provider
+	folder string
+	reads  int
+}
+
+func (p *racingProvider) Tasks(ctx context.Context, since string) ([]list, error) {
+	lists, err := p.Provider.Tasks(ctx, since)
+	if p.reads++; p.reads == 1 {
+		if _, err := p.Add(ctx, "L", task{Title: "Late", Due: cliToday()}, ""); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(filepath.Join(p.folder, refreshDirty), nil, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	return lists, err
+}
+
+func TestRunListAgainWhenDirty(t *testing.T) {
+	folder := t.TempDir()
+	p := &racingProvider{Provider: fileProvider{useFake(t, cliFake())}, folder: folder}
+	c := cliCall{provider: p, viewFolder: folder, stateFile: filepath.Join(folder, GoogleStateFile)}
+	result, _, err := c.result(t.Context(), []string{"list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := result.(View); p.reads != 2 || strings.Join(ids(v.TodayItems), ",") != "t1,t2,t3" {
+		t.Errorf("%d reads, today %+v", p.reads, v.TodayItems)
+	}
+	if _, err := os.Stat(filepath.Join(folder, refreshDirty)); err == nil {
+		t.Error("the dirty mark stays")
+	}
+	p.reads = 1
+	if _, _, err := c.result(t.Context(), []string{"done", "--list", "L", "t1"}); err != nil || p.reads != 1 {
+		t.Errorf("done: %v, %d reads", err, p.reads)
 	}
 }
 

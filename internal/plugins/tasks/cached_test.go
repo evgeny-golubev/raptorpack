@@ -115,6 +115,9 @@ func TestCachedWhileARefreshRuns(t *testing.T) {
 	if v := c.run(true, true); v.Provider != "reminders" || !v.Loading || c.refreshes != 0 {
 		t.Errorf("held: %+v, %d refreshes", v, c.refreshes)
 	}
+	if _, err := os.Stat(filepath.Join(folder, refreshDirty)); err != nil {
+		t.Errorf("held: no dirty mark: %v", err)
+	}
 	_ = lock.Close()
 	if c.run(true, true); c.refreshes != 1 {
 		t.Errorf("let go: %d refreshes", c.refreshes)

@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	viewFile    = "view.json"    // the last view printed, for `list --cached`
-	refreshLock = "refresh.lock" // held by a refresh while it runs
+	viewFile     = "view.json"     // the last view printed, for `list --cached`
+	refreshLock  = "refresh.lock"  // held by a refresh while it runs
+	refreshDirty = "refresh.dirty" // a refresh was due while one ran
 
 	// CacheAge is when a saved view, or the last refresh, is old enough for
 	// `list --cached` to start another.
@@ -64,7 +65,8 @@ func Cached(reminders, force bool, out io.Writer, dataDir func(name string) stri
 }
 
 // Refresh calls refresh with the refresh lock held, for a refresh that keeps
-// it till it ends. It doesn't while a refresh runs.
+// it till it ends. While a refresh runs, it marks the view dirty instead, for
+// that refresh to run again: it may have read the tasks before a change.
 func Refresh(reminders bool, dataDir func(name string) string, refresh func(lock *os.File) error) error {
 	folder := stateFolder(reminders, dataDir)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
@@ -77,7 +79,7 @@ func Refresh(reminders bool, dataDir func(name string) string, refresh func(lock
 	}
 	defer func() { _ = lock.Close() }()
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); errors.Is(err, syscall.EWOULDBLOCK) {
-		return nil
+		return os.WriteFile(filepath.Join(folder, refreshDirty), nil, 0o600)
 	} else if err != nil {
 		return err
 	}

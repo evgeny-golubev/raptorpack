@@ -61,9 +61,7 @@ func Run(args []string, out, errOut io.Writer, dataDir func(name string) string)
 		ctx, cancel = context.WithTimeout(ctx, cliWriteLimit)
 		defer cancel()
 	}
-	before, _ := os.Stat(filepath.Join(c.viewFolder, viewFile))
-
-	result, err := c.run(ctx, args)
+	result, before, err := c.result(ctx, args)
 	if errors.Is(err, errUsage) {
 		_, _ = fmt.Fprintln(errOut, cliUsage)
 		return 2
@@ -91,6 +89,19 @@ type cliCall struct {
 	provider   Provider
 	stateFile  string
 	viewFolder string
+}
+
+// result runs args, and gives the saved view as it was before. A list runs
+// again while an add or done, which couldn't start a refresh as this one ran,
+// marked it dirty.
+func (c cliCall) result(ctx context.Context, args []string) (any, os.FileInfo, error) {
+	for {
+		before, _ := os.Stat(filepath.Join(c.viewFolder, viewFile))
+		result, err := c.run(ctx, args)
+		if err != nil || args[0] != "list" || os.Remove(filepath.Join(c.viewFolder, refreshDirty)) != nil {
+			return result, before, err
+		}
+	}
 }
 
 func (c cliCall) run(ctx context.Context, args []string) (any, error) {
