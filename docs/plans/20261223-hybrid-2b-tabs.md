@@ -226,17 +226,17 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 2
 
-- [ ] `Diff(ctx, d Data, scopeID, path string) (string, error)`.
+- [x] `Diff(ctx, d Data, scopeID, path string) (string, error)`.
   - A turn row gives its patch.
   - A git row runs `git` in `d.root` with v3's `diff_args`: `--literal-pathspecs`, then `HEAD` (or `--cached` without commits) for `head`, the base for `base`, `--no-index -- /dev/null path` for untracked, and the old path of a rename.
   - An unknown scope, or a path not in that scope, is an error that names it.
-- [ ] Tests (throwaway repos):
+- [x] Tests (throwaway repos):
   - each mode returns its hunk;
   - a rename passes both paths;
   - a turn row returns its patch without running git (a `git` stub that fails);
   - an unknown scope and an unknown path give their errors;
   - a path starting with `-` is taken as a path.
-- [ ] run tests - must pass (`go test -race ./internal/plugins/changes/...`)
+- [x] run tests - must pass (`go test -race ./internal/plugins/changes/...`)
 
 ### Task 4: Changes in the window snapshot
 
