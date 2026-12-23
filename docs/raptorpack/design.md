@@ -336,11 +336,11 @@ server too, and it could drop its terminal. So a check against the server's PID
 would let a pane through, while no pane or shell child can have the plugin as
 its parent.
 
-The daemon reads the parent and the terminal with one `ps -o ppid=,tty=`. It
-keeps the plugin's PID, and reads `server.status` when it has none, or once
-more when the caller's parent doesn't match, since `rex config reload`
-restarts the plugin with a new PID. Without a PID nobody is the user, so a Rex
-that doesn't list the plugin fails closed. The old label check and Rex's
+The daemon reads the parent and the terminal with one `ps -o ppid=,tty=`, and
+the plugin's PID from `server.status` on each check. It doesn't keep the PID:
+`rex config reload` restarts the plugin with a new PID, and another process
+could get the old one. Without a PID nobody is the user, so a Rex that doesn't
+list the plugin, or doesn't answer, fails closed. The old label check and Rex's
 `process` call are gone.
 
 Not covered:
@@ -348,9 +348,12 @@ Not covered:
 - an agent that runs Lua in the server with `rex do`;
 - an agent that types into the sidecar with Rex;
 - an agent that changes which program the sidecar runs: the plugin takes
-  `$RAPTORPACK_BIN` or the path in `<snapdir>/bin`, which any program of the
-  same user can change, and then runs that program with no terminal as its
-  child.
+  `$RAPTORPACK_BIN`, the path in `<snapdir>/bin`, or else the first
+  `raptorpack` on the login `PATH`, which any program of the same user can
+  change, and then runs that program with no terminal as its child.
+- a caller that connects, hands the socket to a child and ends, if the
+  plugin's next command then gets its PID: the daemon checks the PID that
+  connected at each call, as it does for agents.
 
 **Short calls only.** Rex Server 1.1 holds a block's keys and drawing while one
 of its tasks waits on a process. So every talk call from the sidecar is one
@@ -358,7 +361,7 @@ daemon round trip: no `--wait`, `read` or `wait`, no daemon start and no retry.
 With no daemon, `answer` and `cancel --sidecar` fail at once; the sidecar's
 own `daemon --ensure` starts one. Go caps the round trip at 3 s, and Lua waits
 5 s (`cli.TALK_TIMEOUT`). The user check reads `ui.json`, the model and one
-`ps`, and asks Rex only when the plugin's PID is unknown or doesn't match. In
+`ps`, and asks Rex for the plugin's PID. In
 the e2e run each call returns in under 500 ms.
 
 ## Scope
@@ -742,7 +745,7 @@ Fields are only ever added, and unknown ones are ignored.
 | `talk_chat` | | `chat` and `earlier`: the tab's CHAT as Session has it, which always fits in an answer. For the Dashboard |
 | `talk_wait` | `requests` or `thread`, `seconds` or none for no limit, `json` | `ended`: `answered`, `stopped` or `time_up`, the `requests`, and the answers and notes as in `talk_read` |
 | `talk_who` | | `you`, `tab`, and `members` with their open requests |
-| `held_answer`, `held_cancel` | As `talk_answer` and `talk_cancel` | The same. Fail when the request isn't held, and for every caller but the program of a sidecar that the daemon opened |
+| `held_answer`, `held_cancel` | As `talk_answer` and `talk_cancel` | The same. Fail when the request isn't held, and for every caller but a call for one of the daemon's sidecar blocks, started by RaptorPack's Lua plugin process with no terminal (see "Stage 3"). `answer` and `cancel --sidecar BLOCK` call these |
 | `view_open` | `post` or `request` of the tab, or `run` | None. Opens it in a float over the tab of the hello's `block` |
 | `hub_start` | `agent`, `mode`, `task`, `model`, `args`, `readonly`, `cwd`, `timeout`, `announce`, `parent`, `session` | The run, and `note` when its task isn't in the conversation |
 | `hub_read` | `id`, `lines` | The run and its `output` |

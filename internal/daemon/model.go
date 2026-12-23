@@ -54,7 +54,6 @@ type model struct {
 	shown    wire.Status
 	tabs     map[string]tab                // by each of their panes
 	watchers map[chan struct{}]func() bool // each tells whether it wants the panes' changes too, or is nil
-	plugin   int                           // RaptorPack's Lua plugin's PID, or 0 until it's known
 
 	rex       rex.API
 	connected bool
@@ -311,9 +310,6 @@ func (m *model) readAll(ctx context.Context) (map[string]*session, error) {
 		}
 		if b.ServerStatus.InstanceID != m.instance {
 			m.sessions = nil // nothing of another server is worth keeping
-			m.mu.Lock()
-			m.plugin = 0
-			m.mu.Unlock()
 		}
 		m.instance, m.version, m.attached = b.ServerStatus.InstanceID, v.RexVersion, map[string]bool{}
 		m.revision = m.rex.State().Revision
@@ -510,30 +506,27 @@ func (m *model) call(ctx context.Context, method string, params, out any) (uint6
 	return m.rex.Call(ctx, method, params, out)
 }
 
-// pluginPID is the PID of RaptorPack's Lua plugin process, read from Rex when
-// it isn't known or fresh is set, or 0 when Rex doesn't list the plugin.
-func (m *model) pluginPID(ctx context.Context, fresh bool) int {
-	m.mu.Lock()
-	pid, api := m.plugin, m.rex
-	m.mu.Unlock()
-	if pid != 0 && !fresh || api == nil {
-		return pid
+// pluginPID is the PID of RaptorPack's Lua plugin process as Rex lists it now, or 0
+// when Rex doesn't list the plugin. It's never kept: `rex config reload` restarts the
+// plugin with a new PID, and another process can get the old one.
+func (m *model) pluginPID(ctx context.Context) (int, error) {
+	api := m.connection()
+	if api == nil {
+		return 0, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.limit)
 	defer cancel()
 	var status rex.ServerStatus
-	pid = 0
-	if _, err := api.Call(ctx, "server.status", nil, &status); err == nil {
-		for _, p := range status.Plugins {
-			if p.Name == "raptorpack" {
-				pid = p.PID
-			}
+	if _, err := api.Call(ctx, "server.status", nil, &status); err != nil {
+		m.log.Warn("can't read Rex's plugins", "err", err)
+		return 0, err
+	}
+	for _, p := range status.Plugins {
+		if p.Name == "raptorpack" {
+			return p.PID, nil
 		}
 	}
-	m.mu.Lock()
-	m.plugin = pid
-	m.mu.Unlock()
-	return pid
+	return 0, nil
 }
 
 // refused tells whether Rex's answer is one of these codes.

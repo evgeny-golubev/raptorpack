@@ -396,11 +396,8 @@ func (t *talk) isUser(ctx context.Context, c *client) (bool, error) {
 	if err != nil || parent <= 0 || tty != noTerminal {
 		return false, err
 	}
-	plugin := t.model.pluginPID(ctx, false)
-	if plugin != parent { // `rex config reload` restarts the plugin with a new PID
-		plugin = t.model.pluginPID(ctx, true)
-	}
-	return plugin == parent, nil
+	plugin, err := t.model.pluginPID(ctx)
+	return plugin == parent, err
 }
 
 // noTerminal is what ps shows as the terminal of a process without one.

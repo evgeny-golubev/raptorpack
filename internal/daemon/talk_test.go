@@ -98,7 +98,7 @@ func (d *talkTrial) start() {
 	d.talk.parent = func(_ context.Context, pid int) (int, string, error) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
-		if pid != os.Getpid() {
+		if pid != os.Getpid() || d.parent < 0 {
 			return 0, "", fmt.Errorf("no process %d", pid)
 		}
 		return d.parent, d.tty, nil
@@ -528,21 +528,31 @@ func TestTheUserIsThePluginsCall(t *testing.T) {
 		}
 	}
 
-	before := reads()
+	says := func(what, want string) {
+		t.Helper()
+		uiMust(t, d.call(side, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: what}, nil))
+		if got := d.lastLine(thread); got != want+" say: "+what {
+			t.Errorf("%s: got %q, want %s", what, got, want)
+		}
+	}
 	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID + 1})
+	says("the old plugin's PID after a restart", "unknown")
+	before := reads()
 	d.runBy(pluginPID+1, noTerminal)
-	uiMust(t, d.call(side, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: "after a restart"}, nil))
-	if got := d.lastLine(thread); got != "user say: after a restart" {
-		t.Errorf("after a plugin restart: got %q", got)
+	says("after a restart", "user")
+	says("once more", "user")
+	if got := reads() - before; got != 2 {
+		t.Errorf("%d reads of server.status for two calls, want 2", got)
 	}
-	if got := reads() - before; got != 1 {
-		t.Errorf("after a plugin restart: %d reads of server.status, want 1", got)
-	}
-	before = reads()
-	uiMust(t, d.call(side, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: "once more"}, nil))
-	if got := reads() - before; got != 0 {
-		t.Errorf("a known plugin: %d reads of server.status, want 0", got)
-	}
+
+	d.rex.Refuse("server.status", "", rex.CodeBadRequest)
+	wantRefused(t, "without Rex's plugins", d.call(side, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: "x"}, nil),
+		"failed", "can't tell who calls")
+	d.rex.Refuse("server.status", "", "")
+	d.runBy(-1, noTerminal) // the caller has ended before ps
+	wantRefused(t, "a caller that has ended", d.call(side, wire.MethodTalkSay, wire.TalkSay{Thread: thread, Text: "x"}, nil),
+		"failed", "can't tell who calls")
+	d.runBy(pluginPID+1, noTerminal)
 
 	var who wire.TalkMembers
 	uiMust(t, d.call(side, wire.MethodTalkWho, nil, &who))
