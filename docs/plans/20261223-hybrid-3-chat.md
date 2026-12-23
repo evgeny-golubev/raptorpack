@@ -208,8 +208,8 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 4
 
-- [ ] Port v3's `row_of`, `chat` and `state_style` (Approach 5). `M.chat(talk, cols, folded, focus)` returns no rows without lines or an error; the right side is `+N earlier` when it fits; `talk.error` is a red `✗` row. Leave out `M.talk`, `one_line` and the Dashboard link. Names go through `ChatName`'s rule only for width: Go has cut them already.
-- [ ] Tests (port the drawing cases of v3's `test_box_chat.lua`):
+- [x] Port v3's `row_of`, `chat` and `state_style` (Approach 5). `M.chat(talk, cols, folded, focus)` returns no rows without lines or an error; the right side is `+N earlier` when it fits; `talk.error` is a red `✗` row. Leave out `M.talk`, `one_line` and the Dashboard link. Names go through `ChatName`'s rule only for width: Go has cut them already.
+- [x] Tests (port the drawing cases of v3's `test_box_chat.lua`):
   - the `chat_talk` goldens at 40 and 24 columns;
   - `→ all` for a note, `→ codex-1` for one asked, `N agents` when the names don't fit;
   - `↳` replies, the state before the time, yellow for `held` and `away`, red for `failed` and `expired`;
@@ -217,7 +217,7 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
   - an `error` alone draws the box with its row;
   - folded shows only the title;
   - a row is never wider than `cols`.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 6: Lua held rows in OPEN
 

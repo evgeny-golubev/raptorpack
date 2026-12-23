@@ -1,0 +1,12 @@
+
+▾ CHAT
+● you → all  Start 09:16
+● you → 2 agents   09:17
+  ↳ cla… delivered 09:17
+  ↳ codex-1  I wil 09:18
+● claude-1 → code… 09:20
+  ↳ codex-1  Yes,  09:21
+● codex-1 → claud… 09:25
+  ↳ claud… pending 09:25
+● claude-1 → code… 09:27
+  ↳ codex-1   held 09:28
