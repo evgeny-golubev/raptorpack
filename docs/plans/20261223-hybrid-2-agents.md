@@ -152,12 +152,12 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** none
 
-- [ ] Rename `defaults()` to the exported `Defaults()` and update its callers in the package.
-- [ ] Add `Item` (JSON keys as in Approach 3) and `Items(c Config) []Item` with "Auto-show sidecar" (`sidecar.auto_show`, `bool`) and "Width" (`sidecar.width`, `int`, min 10, max 90, step 5, note "applies to new sidecars"), in that order, values from `c`.
-- [ ] Add `Parse(key, text string) (any, error)`: `bool` takes `true`/`false`/`on`/`off` and returns a `bool`; `int` takes a whole number in range and returns an `int`. An unknown key or a bad value gives an error that names the key and what it takes.
-- [ ] Add `Get(c Config, key string) (Item, bool)`.
-- [ ] Tests: `Items(Defaults())` values and order; `Parse` table (good, out of range, not a number, unknown key) with the returned types; `Get` of a known and an unknown key; the JSON of an item.
-- [ ] run tests - must pass (`go test -race ./internal/config/...`)
+- [x] Rename `defaults()` to the exported `Defaults()` and update its callers in the package.
+- [x] Add `Item` (JSON keys as in Approach 3) and `Items(c Config) []Item` with "Auto-show sidecar" (`sidecar.auto_show`, `bool`) and "Width" (`sidecar.width`, `int`, min 10, max 90, step 5, note "applies to new sidecars"), in that order, values from `c`.
+- [x] Add `Parse(key, text string) (any, error)`: `bool` takes `true`/`false`/`on`/`off` and returns a `bool`; `int` takes a whole number in range and returns an `int`. An unknown key or a bad value gives an error that names the key and what it takes.
+- [x] Add `Get(c Config, key string) (Item, bool)`.
+- [x] Tests: `Items(Defaults())` values and order; `Parse` table (good, out of range, not a number, unknown key) with the returned types; `Get` of a known and an unknown key; the JSON of an item.
+- [x] run tests - must pass (`go test -race ./internal/config/...`)
 
 ### Task 2: `raptorpack settings get|set|list`
 

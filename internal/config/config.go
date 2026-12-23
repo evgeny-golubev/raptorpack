@@ -119,7 +119,8 @@ func (p *Plugins) UnmarshalTOML(value any) error {
 	return nil
 }
 
-func defaults() Config {
+// Defaults are the settings of a missing file.
+func Defaults() Config {
 	return Config{Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}, Pond: Pond{AutoShow: true}}
 }
 
@@ -128,14 +129,14 @@ func defaults() Config {
 func Load(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return defaults(), nil
+		return Defaults(), nil
 	}
 	if err != nil {
-		return defaults(), err
+		return Defaults(), err
 	}
 	c, _, err := parse(string(data))
 	if err != nil {
-		return defaults(), fmt.Errorf("%s: %w", path, err)
+		return Defaults(), fmt.Errorf("%s: %w", path, err)
 	}
 	return c, nil
 }
@@ -155,7 +156,7 @@ func Keys(data string) (map[string]bool, error) {
 }
 
 func parse(data string) (Config, toml.MetaData, error) {
-	c := defaults()
+	c := Defaults()
 	md, err := toml.Decode(data, &c)
 	if err != nil {
 		return Config{}, md, err

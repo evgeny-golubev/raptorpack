@@ -242,7 +242,7 @@ func TestErrors(t *testing.T) {
 			if err == nil {
 				t.Fatal("no error")
 			}
-			if !reflect.DeepEqual(c, defaults()) {
+			if !reflect.DeepEqual(c, Defaults()) {
 				t.Errorf("settings %v came with the error", c)
 			}
 			for _, want := range append(tt.want, "config.toml: ") {

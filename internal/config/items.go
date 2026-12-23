@@ -1,0 +1,63 @@
+package config
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// Item is a setting as the settings page shows it.
+type Item struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"` // bool or int
+	Value any    `json:"value"`
+	Min   int    `json:"min,omitempty"`
+	Max   int    `json:"max,omitempty"`
+	Step  int    `json:"step,omitempty"`
+	Note  string `json:"note,omitempty"`
+}
+
+// Items are the settings the page shows, in its order, with their values in c.
+func Items(c Config) []Item {
+	return []Item{
+		{Key: "sidecar.auto_show", Label: "Auto-show sidecar", Kind: "bool", Value: c.Sidecar.AutoShow},
+		{
+			Key: "sidecar.width", Label: "Width", Kind: "int", Value: int(c.Sidecar.Width),
+			Min: MinWidth, Max: MaxWidth, Step: 5, Note: "applies to new sidecars",
+		},
+	}
+}
+
+// Get finds the item of key, with its value in c.
+func Get(c Config, key string) (Item, bool) {
+	for _, item := range Items(c) {
+		if item.Key == key {
+			return item, true
+		}
+	}
+	return Item{}, false
+}
+
+// Parse reads text as a value of key's item: a bool or an int.
+func Parse(key, text string) (any, error) {
+	item, ok := Get(Defaults(), key)
+	if !ok {
+		return nil, fmt.Errorf("unknown setting %q", key)
+	}
+	switch item.Kind {
+	case "bool":
+		switch text {
+		case "true", "on":
+			return true, nil
+		case "false", "off":
+			return false, nil
+		}
+		return nil, fmt.Errorf("%s must be true, false, on or off, not %q", key, text)
+	default:
+		n, err := strconv.Atoi(text)
+		if err != nil || n < item.Min || n > item.Max {
+			return nil, fmt.Errorf("%s must be a whole number from %d to %d, not %q", key, item.Min, item.Max, text)
+		}
+		return n, nil
+	}
+}
