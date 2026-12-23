@@ -207,7 +207,7 @@ func TestSnapshotSettings(t *testing.T) {
 		t.Errorf("JSON %s", data)
 	}
 	got := sent(t, s)
-	equal(t, "items", len(got.Settings), 2)
+	equal(t, "items", len(got.Settings), 5)
 	equal(t, "width", got.Settings[1].Value, any(float64(30)))
 	equal(t, "note", got.Settings[1].Note, strings.Repeat("n", maxText)+"…")
 	equal(t, "the caller's note", len(s.Settings[1].Note), 400)

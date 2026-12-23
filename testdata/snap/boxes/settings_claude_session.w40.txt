@@ -3,6 +3,9 @@
 │ ▸ Auto-show sidecar               on │
 │   Width                          30% │
 │   applies to new sidecars            │
+│   Changes tab                    off │
+│   Tasks tab                      off │
+│   Reminders tab                  off │
 ╰──────────────────────────────────────╯
 
 Space toggles · ←→ change · Esc back

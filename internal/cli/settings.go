@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
@@ -73,8 +74,13 @@ func runSettings(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 
 func setSetting(p paths.Paths, key string, value any) (config.Item, error) {
 	var err error
+	tab, isTab := strings.CutPrefix(key, config.TabPrefix)
 	switch v := value.(type) {
 	case bool:
+		if isTab {
+			_, err = config.SetPlugin(p.Settings(), tab, v)
+			break
+		}
 		err = config.Set(p.Settings(), key, v)
 	case int:
 		err = config.Set(p.Settings(), key, v)

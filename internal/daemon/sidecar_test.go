@@ -999,18 +999,18 @@ func TestSettingsInTheSnapshots(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	eventually(t, "a snapshot", func() bool { _, got, ok := readSnap(file); return ok && len(got.Settings) == 2 })
-	shows("at the start", "sidecar.auto_show=true sidecar.width=30")
+	eventually(t, "a snapshot", func() bool { _, got, ok := readSnap(file); return ok && len(got.Settings) == 5 })
+	shows("at the start", "sidecar.auto_show=true sidecar.width=30 plugins.changes=false plugins.tasks=false plugins.reminders=false")
 
 	ctx := testContext(t)
 	c := dial(t, p.Socket(), "cli")
 	uiMust(t, config.Set(p.Settings(), "sidecar.width", 35))
 	uiMust(t, c.Call(ctx, wire.MethodSettingsChanged, nil, nil))
-	shows("settings_changed", "sidecar.auto_show=true sidecar.width=35")
+	shows("settings_changed", "sidecar.auto_show=true sidecar.width=35 plugins.changes=false plugins.tasks=false plugins.reminders=false")
 
 	off := false
 	uiMust(t, c.Call(ctx, wire.MethodSidecarAutoShow, wire.SidecarAutoShow{On: &off}, nil))
-	shows("sidecar_auto_show", "sidecar.auto_show=false sidecar.width=35")
+	shows("sidecar_auto_show", "sidecar.auto_show=false sidecar.width=35 plugins.changes=false plugins.tasks=false plugins.reminders=false")
 }
 
 // Uninstall closes the sidecars, or their Lua would start the daemon again.

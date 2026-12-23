@@ -178,18 +178,18 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** none
 
-- [ ] Add "Changes tab" (`plugins.changes`), "Tasks tab" (`plugins.tasks`) and "Reminders tab" (`plugins.reminders`) to `Items`, after "Width", kind `bool`, with the value `slices.Contains(c.Plugins, name)`. `Get` and `Parse` know them.
-- [ ] In `settings set`, a `plugins.<tab>` key calls `config.SetPlugin(path, tab, on)` instead of `config.Set`, then prints the item and calls `settings_changed` as other keys do.
-- [ ] Update the tests that count two items: `snapshot_test.go` (~206), `follow_test.go` (~465-503), `test_settings_page.lua` (~84-94, the moved item and the row order) and `test_sidecar.lua` (~671-760, the last item and the clamp at the bottom), for five items.
-- [ ] Regenerate the fixtures (`go test ./internal/daemon -run TestSnapFixtures -update`; only `settings` changes) and the settings page goldens (`UPDATE=1 make check-server`). The whole-screen goldens stay byte for byte.
-- [ ] Tests:
+- [x] Add "Changes tab" (`plugins.changes`), "Tasks tab" (`plugins.tasks`) and "Reminders tab" (`plugins.reminders`) to `Items`, after "Width", kind `bool`, with the value `slices.Contains(c.Plugins, name)`. `Get` and `Parse` know them.
+- [x] In `settings set`, a `plugins.<tab>` key calls `config.SetPlugin(path, tab, on)` instead of `config.Set`, then prints the item and calls `settings_changed` as other keys do.
+- [x] Update the tests that count two items: `snapshot_test.go` (~206), `follow_test.go` (~465-503), `test_settings_page.lua` (~84-94, the moved item and the row order) and `test_sidecar.lua` (~671-760, the last item and the clamp at the bottom), for five items.
+- [x] Regenerate the fixtures (`go test ./internal/daemon -run TestSnapFixtures -update`; only `settings` changes) and the settings page goldens (`UPDATE=1 make check-server`). The whole-screen goldens stay byte for byte.
+- [x] Tests:
   - `Items(Defaults())` has the three toggles off and in order.
   - `Items` of a config with `plugins = ["tasks"]` has only Tasks on.
   - `Parse("plugins.changes", "on")` gives `true`.
   - `settings set plugins.changes on` writes `plugins = ["changes"]` into a file with comments and keeps them; `off` removes it; a second `on` leaves the file alone.
   - `settings get plugins.reminders` gives `false`.
   - A fake daemon socket gets `settings_changed`.
-- [ ] run tests - must pass (`go test -race ./internal/config/... ./internal/cli/... ./internal/session/... ./internal/daemon/...` and `make check-server`)
+- [x] run tests - must pass (`go test -race ./internal/config/... ./internal/cli/... ./internal/session/... ./internal/daemon/...` and `make check-server`)
 
 ### Task 2: Changes `Read` without the protocol or drawing
 

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 )
 
@@ -19,14 +20,26 @@ type Item struct {
 
 // Items are the settings the page shows, in its order, with their values in c.
 func Items(c Config) []Item {
-	return []Item{
+	items := []Item{
 		{Key: "sidecar.auto_show", Label: "Auto-show sidecar", Kind: "bool", Value: c.Sidecar.AutoShow},
 		{
 			Key: "sidecar.width", Label: "Width", Kind: "int", Value: int(c.Sidecar.Width),
 			Min: MinWidth, Max: MaxWidth, Step: 5, Note: "applies to new sidecars",
 		},
 	}
+	for _, tab := range []struct{ name, label string }{
+		{"changes", "Changes tab"}, {"tasks", "Tasks tab"}, {"reminders", "Reminders tab"},
+	} {
+		items = append(items, Item{
+			Key: TabPrefix + tab.name, Label: tab.label, Kind: "bool", Value: slices.Contains(c.Plugins, tab.name),
+		})
+	}
+	return items
 }
+
+// TabPrefix starts the keys of the tab toggles, which turn a name in the
+// plugins list on or off.
+const TabPrefix = "plugins."
 
 // Get finds the item of key, with its value in c.
 func Get(c Config, key string) (Item, bool) {

@@ -83,7 +83,7 @@ end
 function tests.item_rows_carry_their_item()
 	for _, cols in ipairs({ 40, 24 }) do
 		local items = settings()
-		table.insert(items, 1, table.remove(items))
+		table.insert(items, 1, table.remove(items, 2))
 		local rows = page.rows({ row = 1 }, items, cols)
 		local found = {}
 		for _, row in ipairs(rows) do
@@ -91,7 +91,11 @@ function tests.item_rows_carry_their_item()
 				found[#found + 1] = row.item .. ":" .. text(row):match("[%a][%a%-]*")
 			end
 		end
-		equal(table.concat(found, " "), "1:Width 2:Auto-show", cols .. " columns: item rows")
+		equal(
+			table.concat(found, " "),
+			"1:Width 2:Auto-show 3:Changes 4:Tasks 5:Reminders",
+			cols .. " columns: item rows"
+		)
 	end
 end
 

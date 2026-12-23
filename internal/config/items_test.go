@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,9 +12,24 @@ func TestItemsOfDefaults(t *testing.T) {
 	want := []Item{
 		{Key: "sidecar.auto_show", Label: "Auto-show sidecar", Kind: "bool", Value: true},
 		{Key: "sidecar.width", Label: "Width", Kind: "int", Value: 30, Min: 10, Max: 90, Step: 5, Note: "applies to new sidecars"},
+		{Key: "plugins.changes", Label: "Changes tab", Kind: "bool", Value: false},
+		{Key: "plugins.tasks", Label: "Tasks tab", Kind: "bool", Value: false},
+		{Key: "plugins.reminders", Label: "Reminders tab", Kind: "bool", Value: false},
 	}
 	if got := Items(Defaults()); !reflect.DeepEqual(got, want) {
 		t.Errorf("Items(Defaults()) = %+v, want %+v", got, want)
+	}
+}
+
+func TestItemsTabToggles(t *testing.T) {
+	c := Defaults()
+	c.Plugins = []string{"tasks"}
+	var got []string
+	for _, item := range Items(c)[2:] {
+		got = append(got, fmt.Sprintf("%s=%v", item.Key, item.Value))
+	}
+	if want := "plugins.changes=false plugins.tasks=true plugins.reminders=false"; strings.Join(got, " ") != want {
+		t.Errorf("toggles with plugins = [\"tasks\"]: %s, want %s", strings.Join(got, " "), want)
 	}
 }
 
@@ -28,6 +44,10 @@ func TestParse(t *testing.T) {
 		{key: "sidecar.auto_show", text: "false", want: false},
 		{key: "sidecar.auto_show", text: "off", want: false},
 		{key: "sidecar.auto_show", text: "yes", err: "sidecar.auto_show must be true, false, on or off"},
+		{key: "plugins.changes", text: "on", want: true},
+		{key: "plugins.reminders", text: "off", want: false},
+		{key: "plugins.tasks", text: "1", err: "plugins.tasks must be true, false, on or off"},
+		{key: "plugins.other", text: "on", err: `unknown setting "plugins.other"`},
 		{key: "sidecar.width", text: "10", want: 10},
 		{key: "sidecar.width", text: "90", want: 90},
 		{key: "sidecar.width", text: "9", err: "sidecar.width must be a whole number from 10 to 90"},
@@ -66,6 +86,7 @@ func TestItemJSON(t *testing.T) {
 	for i, want := range []string{
 		`{"key":"sidecar.auto_show","label":"Auto-show sidecar","kind":"bool","value":true}`,
 		`{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"note":"applies to new sidecars"}`,
+		`{"key":"plugins.changes","label":"Changes tab","kind":"bool","value":false}`,
 	} {
 		data, err := json.Marshal(items[i])
 		if err != nil || string(data) != want {

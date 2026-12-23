@@ -33,7 +33,10 @@ func TestSettingsList(t *testing.T) {
 	testenv.Isolate(t)
 	code, stdout, stderr := runMain("settings", "list")
 	want := `[{"key":"sidecar.auto_show","label":"Auto-show sidecar","kind":"bool","value":true},` +
-		`{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"note":"applies to new sidecars"}]` + "\n"
+		`{"key":"sidecar.width","label":"Width","kind":"int","value":30,"min":10,"max":90,"step":5,"note":"applies to new sidecars"},` +
+		`{"key":"plugins.changes","label":"Changes tab","kind":"bool","value":false},` +
+		`{"key":"plugins.tasks","label":"Tasks tab","kind":"bool","value":false},` +
+		`{"key":"plugins.reminders","label":"Reminders tab","kind":"bool","value":false}]` + "\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Errorf("list: %d, %q, %q", code, stdout, stderr)
 	}
@@ -65,6 +68,49 @@ func TestSettingsSet(t *testing.T) {
 	}
 	if code, stdout, _ := runMain("settings", "get", "sidecar.auto_show"); code != 0 || stdout != `{"key":"sidecar.auto_show","value":false}`+"\n" {
 		t.Errorf("get auto_show: %d, %q", code, stdout)
+	}
+}
+
+func TestSettingsSetTab(t *testing.T) {
+	testenv.Isolate(t)
+	path := settingsFile(t)
+	before := "# mine\n[sidecar]\n# how wide\nwidth = 30 # columns\n"
+	pluginWrite(t, path, before, 0o644)
+
+	code, stdout, stderr := runMain("settings", "set", "plugins.changes", "on")
+	if want := `{"key":"plugins.changes","label":"Changes tab","kind":"bool","value":true}` + "\n"; code != 0 || stdout != want || stderr != "" {
+		t.Errorf("on: %d, %q, %q", code, stdout, stderr)
+	}
+	on := readFile(t, path)
+	if !strings.HasPrefix(on, "plugins = [\"changes\"]\n") || !strings.HasSuffix(on, before) {
+		t.Errorf("file after on is %q", on)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := runMain("settings", "set", "plugins.changes", "on"); code != 0 || stderr != "" {
+		t.Errorf("second on: %d, %q", code, stderr)
+	}
+	again, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); got != on || !os.SameFile(info, again) {
+		t.Errorf("a second on changed the file: %q", got)
+	}
+	if code, stdout, _ := runMain("settings", "get", "plugins.changes"); code != 0 || stdout != `{"key":"plugins.changes","value":true}`+"\n" {
+		t.Errorf("get changes: %d, %q", code, stdout)
+	}
+
+	if code, _, stderr := runMain("settings", "set", "plugins.changes", "off"); code != 0 || stderr != "" {
+		t.Errorf("off: %d, %q", code, stderr)
+	}
+	if got := readFile(t, path); strings.Contains(got, "\"changes\"") || !strings.Contains(got, before) {
+		t.Errorf("file after off is %q", got)
+	}
+	if code, stdout, _ := runMain("settings", "get", "plugins.reminders"); code != 0 || stdout != `{"key":"plugins.reminders","value":false}`+"\n" {
+		t.Errorf("get reminders: %d, %q", code, stdout)
 	}
 }
 
@@ -130,17 +176,22 @@ func TestSettingsTellsTheDaemon(t *testing.T) {
 	if code, _, stderr := runMain("settings", "set", "sidecar.width", "45"); code != 0 || stderr != "" {
 		t.Errorf("with a daemon: %d, %q", code, stderr)
 	}
+	if code, _, stderr := runMain("settings", "set", "plugins.tasks", "on"); code != 0 || stderr != "" {
+		t.Errorf("a tab with a daemon: %d, %q", code, stderr)
+	}
 	if code, _, _ := runMain("settings", "list"); code != 0 {
 		t.Errorf("list: %d", code)
 	}
 	// Not closed: a call that took longer than notifySettings waits can still come.
-	select {
-	case m := <-calls:
-		if m.Method != wire.MethodSettingsChanged {
-			t.Errorf("the daemon got %q", m.Method)
+	for _, what := range []string{"width", "tab"} {
+		select {
+		case m := <-calls:
+			if m.Method != wire.MethodSettingsChanged {
+				t.Errorf("%s: the daemon got %q", what, m.Method)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("%s: the daemon got nothing", what)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("the daemon got nothing")
 	}
 	select {
 	case m := <-calls:

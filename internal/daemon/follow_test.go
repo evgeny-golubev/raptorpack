@@ -607,7 +607,7 @@ func TestFollowTooLargeSnapshot(t *testing.T) {
 		if got := f.last(); got.Error != "this session has too much to show" || got.Selected != "a" || len(f.all()) != before+1 {
 			t.Errorf("%d more snapshots, the last with %q", len(f.all())-before, got.Error)
 		}
-		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=30" {
+		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=30 plugins.changes=false plugins.tasks=false plugins.reminders=false" {
 			t.Errorf("the settings of a too large one: %s", got)
 		}
 	})
@@ -631,7 +631,7 @@ func TestFollowSettings(t *testing.T) {
 		f.tab(true, "shell")
 		f.follow("side")
 		followWait(time.Second)
-		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=40" {
+		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=40 plugins.changes=false plugins.tasks=false plugins.reminders=false" {
 			t.Errorf("without an agent: %s", got)
 		}
 
@@ -640,7 +640,7 @@ func TestFollowSettings(t *testing.T) {
 		uiMust(t, os.WriteFile(path, []byte("[sidecar]\nwidth = 55\n"), 0o600))
 		current.load()
 		followWait(pollEvery)
-		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=55" || len(f.all()) != before+1 {
+		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=55 plugins.changes=false plugins.tasks=false plugins.reminders=false" || len(f.all()) != before+1 {
 			t.Errorf("after a hand edit, %d more snapshots: %s", len(f.all())-before, got)
 		}
 
@@ -648,7 +648,7 @@ func TestFollowSettings(t *testing.T) {
 		f.tab(true, "a", followAgent("a", 1))
 		followWait(time.Second)
 		f.expect("with an agent", "a", "› go")
-		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=55" {
+		if got := settingValues(f.last().Snapshot); got != "sidecar.auto_show=true sidecar.width=55 plugins.changes=false plugins.tasks=false plugins.reminders=false" {
 			t.Errorf("with an agent: %s", got)
 		}
 	})
