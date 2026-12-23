@@ -205,7 +205,7 @@ local function run_cli(self, list, done)
 			end)
 			table.remove(queue, 1)
 			if not fine and not self.cache.closed then
-				toast(self, thrown)
+				pcall(toast, self, thrown)
 			end
 		end
 	end)

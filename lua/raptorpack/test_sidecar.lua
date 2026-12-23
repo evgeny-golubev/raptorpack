@@ -455,6 +455,33 @@ function tests.queued_call_that_throws_does_not_block_the_next()
 	equal(#st.started, 5, "a later call still runs")
 end
 
+function tests.queued_call_whose_error_toast_throws_does_not_block_the_next()
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = two_agents.data
+	end)
+	poll()
+	draw(b)
+	local y = row_where(b, "agent")
+	st.result = { ok = false, code = 1, stderr = "raptorpack: no agent block:1" }
+	click(b, 5, y)
+	click(b, 5, y)
+	local redraw, throws = b.redraw, 2
+	b.redraw = function(self)
+		if throws > 0 then
+			throws = throws - 1
+			error("redraw broke", 0)
+		end
+		return redraw(self)
+	end
+	run()
+	equal(#st.started, 2, "the second call runs")
+	equal(#b.cache.queue, 0, "queue empty")
+	click(b, 5, y)
+	run()
+	equal(#st.started, 3, "a later call still runs")
+end
+
 local function select_snapshot(seq, selected, gone)
 	publish(seq, seq + 90, function(env)
 		env.data = real.json.decode(real.json.encode(two_agents.data))
