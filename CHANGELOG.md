@@ -5,12 +5,43 @@ in each plugin's `plugin.json`.
 
 ## v2.5.0 — unreleased
 
-Stages 1, 2, 2b and 3 of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
+Stages 1, 2, 2b, 3 and 4 of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
 becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 [design.md](docs/raptorpack/design.md).
 
 > [!IMPORTANT]
 > **RaptorPack 2.5 needs Rex Server 1.1**, for Lua block plugins.
+
+### What's new in stage 4
+
+- **Hub runs are back in the sidecar's AGENTS.** The runs the shown agent
+  opened sit beside its own subagents, marked `↗` (`⇄` interactive, `⧉`
+  docked), with `●`, a red `?` while one waits for you, `✓`, `✗` or `■`.
+  The title says `N own · ↗ M external`. Partners stay in MEMBERS.
+- **A running oneshot's progress.** Its row shows the latest line of its
+  output, for `claude` the answer so far. A new line shows within about 2 s.
+- **Toggle and stop from the sidecar.** Down walks into the run rows. Enter or
+  a click shows or minimizes a run's float, and `x` stops a running run. The
+  sidecar runs `raptorpack hub toggle|stop --sidecar BLOCK -- ID`: one short
+  call with no retry, capped at 3 s.
+- **Hub floats no longer move the sidecar's details.** When a Hub float gets
+  the focus, the sidecar keeps showing the agent it showed, so its run stays
+  in AGENTS. A docked run and a plain pane move the details as before.
+- **No leftover shell float after a restart of Rex Server.** Rex brings back
+  the old Hub floats with only a login shell. The daemon closes the idle ones
+  again, as 2.0 did, so a partner shows once.
+- **A oneshot that ends at once loses its float.** Rex Server keeps a pane
+  whose command ended within about 1 s, so the daemon closes it.
+
+### Tests in stage 4
+
+- A Hub runs fixture built from a real store and Hub folder, Lua goldens for
+  the run rows at 40 and 24 columns, and a fed smoke for the run keys.
+- End-to-end Hub runs of stub `claude` and `codex` only: a oneshot's progress
+  and answer, an interactive run toggled and stopped from the sidecar, and
+  partners after a restart of Rex Server. `hub toggle` and `hub stop
+  --sidecar` return in under 500 ms. A precondition and a guard prove that
+  every Hub float ran a stub, with the test HOME and the fixed PATH.
 
 ### What's new in stage 3
 

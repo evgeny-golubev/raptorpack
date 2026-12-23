@@ -8,28 +8,32 @@ writing code.
 ## 2.5: Go daemon, Lua sidecar
 
 RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
-the panes move to Lua blocks in Rex. Stages 1, 2, 2b and 3 are done: the plans are
+the panes move to Lua blocks in Rex. Stages 1, 2, 2b, 3 and 4 are done: the plans are
 `docs/plans/completed/20261223-hybrid-1-core.md`,
 `docs/plans/completed/20261223-hybrid-2-agents.md`,
-`docs/plans/completed/20261223-hybrid-2b-tabs.md` and
-`docs/plans/completed/20261223-hybrid-3-chat.md`. The rest of this document
+`docs/plans/completed/20261223-hybrid-2b-tabs.md`,
+`docs/plans/completed/20261223-hybrid-3-chat.md` and
+`docs/plans/completed/20261223-hybrid-4-hub.md`. The rest of this document
 still describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
 strip and plugin commands in Parts, and the palette actions for them no longer
 hold. They come back in later stages, built on what this section says.
 `settings` is back as `get|set|list` and `select` is new, see "Stage 2" below.
 The Changes, Tasks and Reminders tabs are back in Lua, with `diff` and the new
 `tasks`, see "Stage 2b". CHAT and the held requests in OPEN are back, see
-"Stage 3".
+"Stage 3". Hub runs are back in AGENTS, see "Stage 4".
 
 **Removed in stage 1.** The Go panes (`pane session|dashboard|settings`), the
 plugin runtime with `plugin` and `plugin-run`, the strips with the crab pond,
 the `settings`, `view`, `diff` and `install-leaf` floats, and the Go Dashboard
-with `dashboard`. Hub answers and talks no longer open in a float: read them
-with `raptorpack hub read`. Dashboard comes back in stage 5. Stage 2b deleted
+with `dashboard`. Hub answers and talks no longer open in a float: the sidecar
+shows the runs again since stage 4, and an answer is still read with
+`raptorpack hub read`. Dashboard comes back in stage 5. Stage 2b deleted
 `internal/plugin`, the plugins' Go drawing and protocol code, and
 `internal/ui/box.go` and `theme.go`. `internal/plugins/changes` and
 `internal/plugins/tasks` keep only their data code, which the daemon, the
-`tasks` command and setup's 1.x import use.
+`tasks` command and setup's 1.x import use. Stage 1 also removed the closing of
+the shells Rex restores. Stage 4 brought it back for Hub floats only, see
+"Stage 4".
 
 **Who talks to Rex.** Only the daemon. It follows the windows, opens one
 `dev.raptorpack.sidecar` block per window that has an agent, with
@@ -117,7 +121,8 @@ second.
 `raptorpack select --sidecar <block> --agent <block>`. The daemon pins that
 agent in the sidecar, so the boxes show it, but the focus doesn't move. The pin
 ends when the agent leaves the tab, or when the tab's focused pane changes
-after the pin was set, so a focus change in Rex moves the details again. Enter,
+after the pin was set, so a focus change in Rex moves the details again. Since
+stage 4 a Hub float's focus doesn't count, see "Stage 4". Enter,
 or a click on a MEMBERS row, runs `select` and then `focus --agent`: select
 first, so the details follow even when that pane already has the focus.
 
@@ -364,6 +369,120 @@ own `daemon --ensure` starts one. Go caps the round trip at 3 s, and Lua waits
 `ps`, and asks Rex for the plugin's PID. In
 the e2e run each call returns in under 500 ms.
 
+### Stage 4: Hub runs
+
+The Hub is back in the sidecar. Runs, their files, the end records, docking
+and restoring never left the daemon. New are the drawing, two sidecar verbs, a
+running oneshot's progress, the focus rule and the restored shells. There is no
+new snapshot field, and `snap.Schema` stays 1.
+
+**Runs in AGENTS.** The snapshot's `data.runs` has the tab's runs. A run with
+`external` set was opened by the shown agent and isn't a partner. AGENTS shows
+those beside the agent's own subagents, as a port of v3's `external_row`:
+
+- sorted with the subagents by start: the running ones and the latest past ones
+  up to 5 rows, newest first;
+- the label `↗` (`⇄` interactive, `⧉` docked) and the run's name, else its
+  agent, in the kind's accent, then the task. The mark is `●` while it runs, a
+  red `?` while it waits for the user, `✓` done, `✗` failed or out of time, and
+  `■` stopped;
+- the title says `N own · ↗ M external` with runs, else `N total`. AGENTS
+  shows with runs and no subagents too;
+- a running run with an `output` gets one dim row with it. The selected run
+  gets one dim row `state · place` (`docked`, `float minimized`, `float open` or
+  `float closed`) and then its output, at most 2 rows in all, and its label is
+  reversed.
+
+Partners are members, so they show in MEMBERS only. There are no `[Open]`,
+`[Stop]` or `[Dock]` buttons as in 2.0: docking stays a CLI and palette verb.
+
+**A running oneshot's progress.** The daemon reads the end of `<id>.md` for a
+running oneshot too, under the same limit of 5 per opener, so its `output` is
+the latest line so far. For `claude` that is the answer so far, for the others
+what the float shows. `hub-exec` tells nobody when it writes, so while the tab
+has a running oneshot, the daemon reads the runs again every 2 s. Ended runs
+keep their answer or error. Partners and interactive runs have no `output`.
+
+**Keys and clicks.** The selection walks in screen order: from the shown member
+down into its run rows, then its held rows, then the next member with `select`.
+Up walks back. Walking runs nothing. It walks the run IDs in AGENTS' order, not
+the drawn rows, so runs scrolled off the screen stay reachable, and none while
+AGENTS is folded. Only one run or held request is selected at a time. The
+selection clears when the run leaves AGENTS or another member is picked. While
+a run with `external` runs, the block redraws every second.
+
+- Enter or a click on a run row runs `raptorpack hub toggle --sidecar <block> --
+  ID` for a run whose pane is open. For a running run without a float it says
+  "The run has no float", and for an ended one "The run has ended", each with
+  `raptorpack hub read ID`.
+- `x` on a running run runs `raptorpack hub stop --sidecar <block> -- ID`. On an
+  ended one it does nothing.
+- The result shows with the next snapshot. A failure shows its error for 4 s.
+
+**`hub toggle` and `hub stop --sidecar BLOCK`.** Only these two Hub verbs take
+the flag, since the sidecar runs no other. As for `answer` and `cancel`, BLOCK
+goes into the hello instead of `$REX_BLOCK`, and the call is one round trip
+with no daemon start and no retry, capped at 3 s. The ID is required: without
+one, `toggle` would take the session's newest run, which the sidecar never
+means. There is no user check, since any agent may stop or toggle a run, and
+`stopped_by` stays `hub`. Recording `user` would let a partner the user stopped
+come back when Rex ends within 10 s.
+
+A Hub call waits for the daemon's Hub lock, which the periodic look (with a
+partner's reopen and dock) and `hub send`'s paste pause also hold. From the
+sidecar it waits at most 3 s. Then it fails and the toast says so, and the
+daemon does nothing, as for every client that left.
+
+**Focus on a Hub float.** `hub toggle` gives a float the focus. If the details
+followed it, the opener would lose its run from AGENTS, and the next Enter
+couldn't find it. So a focus change onto a Hub float doesn't move the sidecar's
+details. A Hub float is a pane labelled as a Hub run's that isn't docked; a
+place the daemon doesn't know counts as a float. The daemon keeps the last
+focused pane that isn't such a float, and picks the shown member and checks the
+pin with it. A pin holds while the focus is on a Hub float, and ends when the
+focus moves on to another plain pane. A docked Hub pane and a plain pane move the details as before. The
+user picks a partner's details from MEMBERS.
+
+**Short calls only.** Rex Server 1.1 holds a block's keys and drawing while a
+task waits on a process. So the sidecar runs only `hub toggle` and `hub stop`,
+each one daemon round trip. `hub run`, `read --wait`, `send`, `dock`, `float`
+and `status` stay with agents, the CLI and the palette actions in
+`assets/rex/raptorpack.lua`, which run in Rex's own Lua, not in the plugin. Lua
+waits 5 s for `hub` (`cli.TALK_TIMEOUT`), above Go's 3 s. In the e2e run each
+call returns in under 500 ms.
+
+**Rex's restored Hub shells.** After a restart of Rex Server, Rex brings back
+every Hub float that was open, partners and interactive runs alike, with its
+old block ID and label. It holds only a login shell: `process` gives `login` as
+the child and an idle `zsh` in front. The daemon reopens a partner in a new
+float, so without a rule the tab had two `Hub:` floats. 2.0's rule is back, in
+`hub.go`:
+
+- When the daemon first sees a new Rex instance, it keeps the Hub panes that
+  `ui.json` listed for the one before (`earlierPanes`). Those were open when
+  that instance ended. A pane of the current instance is never one of them.
+- For up to 20 s, each such block that is back with the same label is closed
+  once it is an idle login shell: its foreground's `argv0` starts with `-`. One
+  that runs anything else is in use and stays. One that isn't back, or whose
+  shell still starts, waits. After 20 s it is left alone.
+- It runs after `restore` in the same look, so a reopened partner's float is
+  there first. It never closes the last tiled block of a tab, which would close
+  the tab.
+- The list is kept in memory only. `ui.json` has already moved to the new
+  instance, so a daemon restart can't close anything twice; at worst it leaves
+  a shell open.
+
+**A Hub float's environment.** A Hub float runs as `/usr/bin/login -flp <user>
+… $SHELL -l -c 'exec …'`. login(1) sets the user's real `HOME` and keeps
+`ZDOTDIR` and `PATH`. `zsh -l` runs `/etc/zprofile`, whose `path_helper` puts
+`/usr/local/bin` and other system folders before the rest of `PATH`, and then
+`$ZDOTDIR/.zprofile`. So a test that wants only its stub agents uses zsh, a
+`.zprofile` in its own HOME that sets that HOME and the fixed `PATH` again, and
+`ZDOTDIR` pointing there, see developing.md. When `RAPTORPACK_HOME` is set, as
+in tests and `--dev`, the daemon also puts `HOME=<its HOME>` in front of the
+command, so `hub-exec` and the agent get the daemon's HOME even if a startup
+file changed it.
+
 ## Scope
 
 | In 2.0.0 | Not in 2.0.0 |
@@ -589,7 +708,14 @@ with Rex Server 1.0.2-preview.2:
   daemon calls it when one of our floats closes (checked on 2026-12-17), and for the
   Dashboard.
 - After a restart of Rex Server, floats come back as plain shells, as splits do, and
-  the daemon closes ours (checked on 2026-12-17).
+  the daemon closes ours (checked on 2026-12-17). With Rex Server 1.1 a Hub float
+  comes back with its old block ID and label, holding `login` and an idle `zsh`
+  (checked on 2026-12-23), see "Stage 4".
+- Rex Server 1.1 keeps a pane open when its command ends within about 1 s of its
+  start. So the daemon closes the pane of a Hub run that ended by itself.
+- Rex Server 1.1 holds a block's keys and drawing while one of its Lua tasks
+  waits on a process. So a sidecar Hub call waits at most 3 s for the daemon's
+  Hub lock, see "Stage 4".
 - Rex Server 1.0.1 (checked on 2026-12-21) speaks API revision 31 and has every
   method RaptorPack calls but the terminal's `input`: `block.method` with
   `input` fails with `method_not_found`, and `rex api list --json` doesn't name
@@ -941,7 +1067,8 @@ click on a button never asks first, also not `[Stop]`.
   open, `[Dock]` or `[Float]` while an interactive run or a partner runs there, and
   `[View output]` for a saved answer. A snapshot has at most 20 runs, and the start
   of the output only for the latest 5 that ended of each agent. Partners are only in
-  MEMBERS.
+  MEMBERS. In 2.5 the run rows have no buttons, and a running oneshot's output
+  shows too, see "Stage 4".
 - OPEN has up to 10 held requests, with names cut as in CHAT and each on one
   row. A click opens an input with the question above it: Enter answers,
   `✗ Cancel the request` cancels, and Esc closes it. The answer is the user's, see
@@ -1481,6 +1608,8 @@ again. Either way its first request stays `delivered`, and it can still answer i
 A partner that `hub stop` ended, that the user closed more than 10 seconds before
 Rex ended, or that ended by itself doesn't come back, and neither do the other
 modes.
+Rex brings back the partner's old float too, with its old block ID and label and
+only an idle login shell in it. The daemon closes that shell, see "Stage 4".
 A daemon restart alone opens nothing. A partner is claimed before its pane opens, so
 that it never runs twice: when the opening fails or the daemon ends meanwhile,
 `error` says to look for its float, and it comes back only after the next restart.
