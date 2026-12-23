@@ -1,0 +1,6 @@
+◷ 09:30  demo          ⚙
+
+▾ SESSION
+● codex-1           idle
+Write the tests
+⎇ main

@@ -1,0 +1,7 @@
+◷ 09:30  demo          ⚙
+
+▾ SESSION
+● claude-1       working
+Opus 4.7
+Fix the login
+⎇ main

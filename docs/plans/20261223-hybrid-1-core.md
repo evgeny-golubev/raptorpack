@@ -389,15 +389,15 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 16
 
-- [ ] `view.lua`:
+- [x] `view.lua`:
   - `M.clock` returns `tonumber(os.getenv("RAPTORPACK_TEST_CLOCK"))` when set, else `os.time()`.
   - `header(data, cols, no_gear)` is v3's clock row: the place is the base name of `data.repo` or `data.worktree`, else `data.tab`, then the clock and the gear `⚙`.
   - `rows(env, cols, folded, banner, toast)` returns rows. A banner row (red or yellow) goes under the header. "No agents in this tab" shows when there are no members. Otherwise it draws a collapsible `SESSION` section (`format.section` and `box_state("session", folded)`) holding `box_main.main(member, data)`.
-- [ ] `box_main.lua`: the name row (`● name`, accent from `theme`, `state` text in v3's words: needs you, working, idle, ?), the model, the title, and `⎇ branch`. Rows get `row.agent = block` so a click can find the agent.
-- [ ] `tabs.lua`: `list()` returns `{ {id = "session", label = "Session"} }`, plus `bar`, `hit` and `index` copied from v3. `settings_page.lua`: `rows(page, cols)` with a title and one "Settings arrive in a later update" row, and `item_at()` returning nil.
-- [ ] `test_view.lua`: for each `testdata/snap/*.json` it renders at 40 and 24 columns with `RAPTORPACK_TEST_CLOCK` fixed and compares plain text with the golden. `UPDATE=1` rewrites the goldens. It also checks each banner on top, a folded SESSION, the place from `repo`, then `worktree`, then `tab`, and that no row is wider than `cols` (`rex.text.width`).
-- [ ] Test: the goldens show the stub agent's name, state and branch (`claude-1`, `working`, `⎇ main`).
-- [ ] run tests - must pass (`make check-server`)
+- [x] `box_main.lua`: the name row (`● name`, accent from `theme`, `state` text in v3's words: needs you, working, idle, ?), the model, the title, and `⎇ branch`. Rows get `row.agent = block` so a click can find the agent.
+- [x] `tabs.lua`: `list()` returns `{ {id = "session", label = "Session"} }`, plus `bar`, `hit` and `index` copied from v3. `settings_page.lua`: `rows(page, cols)` with a title and one "Settings arrive in a later update" row, and `item_at()` returning nil.
+- [x] `test_view.lua`: for each `testdata/snap/*.json` it renders at 40 and 24 columns with `RAPTORPACK_TEST_CLOCK` fixed and compares plain text with the golden. `UPDATE=1` rewrites the goldens. It also checks each banner on top, a folded SESSION, the place from `repo`, then `worktree`, then `tab`, and that no row is wider than `cols` (`rex.text.width`).
+- [x] Test: the goldens show the stub agent's name, state and branch (`claude-1`, `working`, `⎇ main`).
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 18: Lua sidecar block
 
