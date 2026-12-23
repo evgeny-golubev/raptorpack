@@ -18,6 +18,8 @@ type View struct {
 	TodayItems []ViewItem `json:"today_items"`
 	Coming     []ViewItem `json:"coming"`
 	Loading    bool       `json:"loading,omitempty"` // from `list --cached` before any view was saved
+	// DefaultList is where an add goes, kept so that it needn't fetch every list.
+	DefaultList string `json:"default_list,omitempty"`
 }
 
 // Progress is today's: tasks done of total, and the minutes left with the

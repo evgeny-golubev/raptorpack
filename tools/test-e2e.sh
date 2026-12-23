@@ -595,8 +595,7 @@ seed_tasks() {
 	cat >"$RAPTORPACK_TASKS_FAKE" <<EOF
 {"lists": [{"id": "L1", "title": "My Tasks", "tasks": [
 	{"id": "t1", "title": "Water the plants", "due": "$today", "status": "needsAction"},
-	{"id": "t2", "title": "Pay the rent", "due": "$today", "status": "needsAction"}]}],
- "default": "L1"}
+	{"id": "t2", "title": "Pay the rent", "due": "$today", "status": "needsAction"}]}]}
 EOF
 }
 

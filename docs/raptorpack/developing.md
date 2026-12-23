@@ -108,8 +108,7 @@ For one package: `go test -race ./internal/daemon`.
 
   ```json
   {"lists": [{"id": "L1", "title": "My Tasks", "tasks": [
-    {"id": "t1", "title": "A. Water the plants (10m)", "due": "2026-12-23", "status": "needsAction"}]}],
-   "default": "L1"}
+    {"id": "t1", "title": "A. Water the plants (10m)", "due": "2026-12-23", "status": "needsAction"}]}]}
   ```
 
   A missing file means "not set up", and `"sign_in": true` asks to sign in

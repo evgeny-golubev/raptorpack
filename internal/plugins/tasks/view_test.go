@@ -29,7 +29,7 @@ func updating() bool {
 }
 
 func todayFake() *fakeFile {
-	return &fakeFile{Default: "L1", Lists: []list{{ID: "L1", Title: "My Tasks", Tasks: []task{
+	return &fakeFile{Lists: []list{{ID: "L1", Title: "My Tasks", Tasks: []task{
 		{ID: "t1", Title: "A. Write the report (1h)", Due: "2026-12-23", Status: statusOpen},
 		{ID: "t2", Title: "B. Pay the rent (15m)", Due: "2026-12-21", Status: statusOpen},
 		{ID: "t3", Title: "Water the plants (10m)", Due: "2026-12-23", Status: statusOpen, Recurring: true},
@@ -52,7 +52,7 @@ func fakeView(t *testing.T, f *fakeFile) View {
 func TestTasksFixtures(t *testing.T) {
 	fixtures := map[string]*fakeFile{
 		"today":      todayFake(),
-		"empty":      {Default: "L1", Lists: []list{{ID: "L1", Title: "My Tasks"}}},
+		"empty":      {Lists: []list{{ID: "L1", Title: "My Tasks"}}},
 		"sign_in":    {SignIn: true, Lists: []list{{ID: "L1", Title: "My Tasks"}}},
 		"not_set_up": nil,
 	}

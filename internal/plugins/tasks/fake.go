@@ -23,10 +23,9 @@ const fakeEnv = "RAPTORPACK_TASKS_FAKE"
 
 // fakeFile is the fake provider's file. A missing file is "not set up".
 type fakeFile struct {
-	Lists   []list `json:"lists"`
-	SignIn  bool   `json:"sign_in,omitempty"`
-	Default string `json:"default,omitempty"`
-	Client  string `json:"client,omitempty"`
+	Lists  []list `json:"lists"`
+	SignIn bool   `json:"sign_in,omitempty"`
+	Client string `json:"client,omitempty"`
 }
 
 // fileProvider is a Provider kept in a JSON file, for tests and smokes.

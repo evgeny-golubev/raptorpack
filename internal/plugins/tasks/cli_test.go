@@ -68,6 +68,9 @@ func TestRunList(t *testing.T) {
 	if v.Progress.Total != 2 || v.Progress.Left != 60 || v.Progress.Unknown != 1 {
 		t.Errorf("progress %+v", v.Progress)
 	}
+	if v.DefaultList != "L" {
+		t.Errorf("default list %q", v.DefaultList)
+	}
 }
 
 func TestRunListNotesMoves(t *testing.T) {
@@ -165,6 +168,35 @@ func TestRunAdd(t *testing.T) {
 			t.Error("the task isn't in the default list")
 		}
 	})
+}
+
+// countingProvider counts the Tasks reads.
+type countingProvider struct {
+	Provider
+	reads int
+}
+
+func (p *countingProvider) Tasks(ctx context.Context, since string) ([]list, error) {
+	p.reads++
+	return p.Provider.Tasks(ctx, since)
+}
+
+func TestAddUsesTheSavedDefaultList(t *testing.T) {
+	f := cliFake()
+	f.Lists = append(f.Lists, list{ID: "W", Title: "Work"})
+	path := useFake(t, f)
+	folder := t.TempDir()
+	p := &countingProvider{Provider: fileProvider{path}}
+	c := cliCall{provider: p, viewFolder: folder, stateFile: filepath.Join(folder, GoogleStateFile)}
+	if _, err := c.add(t.Context(), "Buy milk"); err != nil || p.reads != 1 || fakeTask(t, path, "L", "t3") == nil {
+		t.Fatalf("without a saved view: %v, %d reads", err, p.reads)
+	}
+	if err := saveView(folder, []byte(`{"default_list":"W"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.add(t.Context(), "Call the bank"); err != nil || p.reads != 1 || fakeTask(t, path, "W", "t4") == nil {
+		t.Errorf("with a saved default list: %v, %d reads", err, p.reads)
+	}
 }
 
 func TestRunDone(t *testing.T) {

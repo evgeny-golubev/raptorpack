@@ -144,7 +144,9 @@ func (c cliCall) list(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return buildView(c.reminders, lists, saved, today, nil), nil
+	v := buildView(c.reminders, lists, saved, today, nil)
+	v.DefaultList = c.defaultList(lists)
+	return v, nil
 }
 
 // problem is the view of a sign-in or setup problem, or err for any other.
@@ -157,6 +159,7 @@ func (c cliCall) problem(err error) (any, error) {
 }
 
 // add adds a typed task to the default list, due today unless a date was typed.
+// It fetches the lists only when no saved view names the default one.
 func (c cliCall) add(ctx context.Context, text string) (any, error) {
 	today := day(time.Now())
 	title, due := parseEntry(text, today)
@@ -167,13 +170,15 @@ func (c cliCall) add(ctx context.Context, text string) (any, error) {
 	if due == "" {
 		due = today.Format(dateLayout)
 	}
-	lists, err := c.provider.Tasks(ctx, today.Format(dateLayout))
-	if err != nil {
-		return c.problem(err)
-	}
-	listID := c.defaultList(lists)
+	listID := c.savedView().DefaultList
 	if listID == "" {
-		return nil, errors.New("there is no list to add the task to")
+		lists, err := c.provider.Tasks(ctx, today.Format(dateLayout))
+		if err != nil {
+			return c.problem(err)
+		}
+		if listID = c.defaultList(lists); listID == "" {
+			return nil, errors.New("there is no list to add the task to")
+		}
 	}
 	t := task{Title: title, Due: due}
 	if c.reminders {
@@ -201,12 +206,21 @@ func (c cliCall) add(ctx context.Context, text string) (any, error) {
 // started after it saves the full view, or a loading view without a saved view
 // of today.
 func (c cliCall) patched(change func(v *View)) View {
-	var v View
-	data, err := os.ReadFile(filepath.Join(c.viewFolder, viewFile))
-	if err != nil || json.Unmarshal(data, &v) != nil || v.Problem != "" || v.Loading || v.Today != day(time.Now()).Format(dateLayout) {
+	v := c.savedView()
+	if v.Problem != "" || v.Loading || v.Today != day(time.Now()).Format(dateLayout) {
 		return loadingView(c.reminders)
 	}
 	change(&v)
+	return v
+}
+
+// savedView is the view the last call saved, or a loading view.
+func (c cliCall) savedView() View {
+	var v View
+	data, err := os.ReadFile(filepath.Join(c.viewFolder, viewFile))
+	if err != nil || json.Unmarshal(data, &v) != nil {
+		return loadingView(c.reminders)
+	}
 	return v
 }
 
