@@ -86,3 +86,39 @@ func TestChatLines(t *testing.T) {
 	}), "1 claude-1 a?\n4 pi-1 a\n2 pi-1 b?\n3 codex-1 b")
 	equal(t, "the newest thread last", lines([]threads.Post{chatSay(1, chatUser, "one")}, []threads.Post{chatSay(2, chatUser, "two")}), "1 you one\n2 you two")
 }
+
+func TestChatCutQuestion(t *testing.T) {
+	askWith := func(answers int) []threads.Post {
+		posts := []threads.Post{chatAsk(1, chatAgent("claude-1"), "a?", threads.Request{Name: "pi-1", State: threads.Answered})}
+		for i := range answers {
+			posts = append(posts, chatAbout(int64(i+2), chatAgent("pi-1"), threads.KindAnswer, 10, fmt.Sprint(i)))
+		}
+		return posts
+	}
+	posts := func(s Snapshot) []int64 {
+		var all []int64
+		for _, l := range s.Talk.Chat {
+			all = append(all, l.Post)
+		}
+		return all
+	}
+
+	cut := chatOf(askWith(39))
+	got := posts(cut)
+	equal(t, "earlier", cut.Talk.Earlier, 10)
+	equal(t, "lines", len(got), 30)
+	equal(t, "the question first", got[0], 1)
+	equal(t, "then the replies", fmt.Sprint(got[1:3]), "[12 13]")
+	equal(t, "the newest last", got[29], 40)
+
+	var found [][]threads.Post
+	for i := range 10 {
+		found = append(found, []threads.Post{chatSay(int64(100+i), chatUser, "note")})
+	}
+	found = append(found, askWith(29))
+	plain := chatOf(found...)
+	got = posts(plain)
+	equal(t, "earlier with a question first", plain.Talk.Earlier, 10)
+	equal(t, "a question first stays", got[0], 1)
+	equal(t, "and its first reply", got[1], 2)
+}

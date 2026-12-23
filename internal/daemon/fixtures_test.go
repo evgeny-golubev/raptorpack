@@ -20,6 +20,8 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
+	"github.com/evgeny-golubev/raptorpack/internal/store"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
@@ -63,7 +65,7 @@ func TestSnapFixtures(t *testing.T) {
 		"big":            bigSession(),
 	}
 	// After all the others, so that their seqs stay.
-	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo()}
+	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo(), "chat_talk": chatTalk(t)}
 
 	clock := time.UnixMilli(1_766_000_000_000)
 	dir := t.TempDir()
@@ -98,6 +100,20 @@ func TestSnapFixtures(t *testing.T) {
 
 	if _, s, _ := readSnap(filepath.Join(dir, "changes_repo.json")); s.Changes == nil || len(s.Changes.Scopes) != 3 {
 		t.Errorf("changes_repo's changes don't decode: %+v", s.Changes)
+	}
+
+	_, s, _ = readSnap(filepath.Join(dir, "chat_talk.json"))
+	chatHas := func(what string, ok func(sessiontab.ChatLine) bool) {
+		if !slices.ContainsFunc(s.Talk.Chat, ok) {
+			t.Errorf("chat_talk has no %s: %+v", what, s.Talk.Chat)
+		}
+	}
+	chatHas("note to all", func(l sessiontab.ChatLine) bool { return !l.Reply && l.To == "" && l.Text != "" })
+	chatHas("ask to two agents", func(l sessiontab.ChatLine) bool { return l.Asked == 2 })
+	chatHas("pending line", func(l sessiontab.ChatLine) bool { return l.State == "pending" })
+	chatHas("held line", func(l sessiontab.ChatLine) bool { return l.State == "held" })
+	if len(s.Talk.Held) != 1 || s.Talk.Held[0].Name != "codex-1" || s.Talk.Held[0].Why == "" {
+		t.Errorf("chat_talk's held requests are %+v", s.Talk.Held)
 	}
 
 	names := map[string]string{}
@@ -316,6 +332,74 @@ func changesRepo() sessiontab.Snapshot {
 			}},
 			{ID: "branch", Name: "Branch", Versus: "main", Note: "No changes on this branch.", Files: []changes.File{}},
 		}},
+	}
+}
+
+// chatTalk has a tab's conversation from a real store, built as inTab builds it: a note,
+// an ask to both agents with one answer, an answered ask, a pending one and a held one.
+func chatTalk(t *testing.T) sessiontab.Snapshot {
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "raptorpack.db"))
+	uiMust(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	all := threads.New(db)
+	at := func(ago int64) time.Time { return time.Unix(goldenClock-ago, 0) }
+	uiMust(t, all.Sync(ctx, threads.Seen{Connected: true, Instance: "i", Tabs: []threads.SeenTab{{
+		ID: "t", Label: "demo", Panes: []threads.SeenPane{
+			{ID: "block:1", Agent: "claude", PID: 1, Started: 1}, {ID: "block:2", Agent: "codex", PID: 2, Started: 1},
+		},
+	}}}, at(900)))
+	tab, err := all.TabOf(ctx, "t")
+	uiMust(t, err)
+	by := func(block string) threads.Caller {
+		m, err := all.MemberIn(ctx, block)
+		uiMust(t, err)
+		return threads.Caller{Author: threads.Agent, Member: m.ID, Tab: m.Tab}
+	}
+	user, claude1, codex1 := threads.Caller{Author: threads.User, Tab: tab.ID}, by("block:1"), by("block:2")
+	ask := func(who threads.Caller, agents []string, text string, ago int64) threads.Post {
+		post, err := all.Ask(ctx, who, 0, agents, text, at(ago))
+		uiMust(t, err)
+		return post
+	}
+
+	_, err = all.Say(ctx, user, 0, "Starting the login fix, keep main green", at(840))
+	uiMust(t, err)
+	both := ask(user, []string{"claude-1", "codex-1"}, "Who takes the token refresh?", 780)
+	_, err = all.MarkDelivered(ctx, both.Requests[0].ID, at(770))
+	uiMust(t, err)
+	_, err = all.Answer(ctx, codex1, both.Requests[1].ID, "I will take it after the tests", at(720))
+	uiMust(t, err)
+	tests := ask(claude1, []string{"codex-1"}, "Does the login test pass now?", 600)
+	_, err = all.Answer(ctx, codex1, tests.Requests[0].ID, "Yes, all green on my side", at(540))
+	uiMust(t, err)
+	ask(codex1, []string{"claude-1"}, "Can I rename the token package?", 300)
+	push := ask(claude1, []string{"codex-1"}, "Please push the fix to main", 180)
+	_, err = all.Hold(ctx, codex1, push.Requests[0].ID, "Pushing to main needs the user's OK", at(120))
+	uiMust(t, err)
+
+	var talk sessiontab.Talk
+	latest, err := all.Latest(ctx, user, 0, talkThreads)
+	uiMust(t, err)
+	talk.SetChat(latest)
+	open, err := all.OpenRequests(ctx, tab.ID)
+	uiMust(t, err)
+	asked := map[int64]int{}
+	for _, r := range open {
+		asked[r.Member]++
+		if r.State != threads.Held {
+			continue
+		}
+		about, err := all.ReadRequest(ctx, user, r.ID)
+		uiMust(t, err)
+		talk.Held = append(talk.Held, sessiontab.NewHeld(r, about.Posts))
+	}
+
+	claude := sessiontab.Member{Block: "block:1", Agent: agent.Claude, Model: "Opus 4.7", State: rex.PaneWorking, Title: "Fix the login", Name: "claude-1", Asked: asked[claude1.Member]}
+	codex := sessiontab.Member{Block: "block:2", Agent: agent.Codex, State: rex.PaneIdle, Title: "Write the tests", Name: "codex-1", Asked: asked[codex1.Member]}
+	return sessiontab.Snapshot{
+		Tab: "demo", Members: []sessiontab.Member{claude, codex}, Selected: "block:2", Agent: agent.Codex,
+		Title: codex.Title, Branch: "main", Repo: "/tmp/demo", Settings: config.Items(config.Defaults()), Talk: talk,
 	}
 }
 

@@ -1,0 +1,9 @@
+◷ 09:30  demo          ⚙
+
+▾ MEMBERS              2
+  ● claude-1  needs … ?2
+▸ ● codex-1  needs y… ?1
+
+▾ codex-1 · main
+Write the tests
+⎇ main

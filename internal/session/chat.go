@@ -47,8 +47,20 @@ func (t *Talk) SetChat(found []threads.Thread) {
 	for _, thread := range slices.Backward(found) {
 		t.Chat = append(t.Chat, chatLines(thread)...)
 	}
-	t.Earlier = max(0, len(t.Chat)-maxChat)
-	t.Chat = limited(lastN(t.Chat, maxChat), func(l *ChatLine) { l.Text = oneLine(l.Text, maxText) })
+	all := t.Chat
+	t.Earlier = max(0, len(all)-maxChat)
+	t.Chat = lastN(all, maxChat)
+	// When the kept lines start with two replies, the nearest question before them takes
+	// the first one's place, so that a cut thread still shows what was asked.
+	if len(t.Chat) > 1 && t.Chat[0].Reply && t.Chat[1].Reply {
+		for i := t.Earlier - 1; i >= 0; i-- {
+			if !all[i].Reply {
+				t.Chat[0] = all[i]
+				break
+			}
+		}
+	}
+	t.Chat = limited(t.Chat, func(l *ChatLine) { l.Text = oneLine(l.Text, maxText) })
 }
 
 // chatLines puts under each question what was said about its requests, one agent after

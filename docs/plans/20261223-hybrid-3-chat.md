@@ -191,15 +191,15 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** none
 
-- [ ] In `SetChat`: when the kept lines start with two replies, put the nearest earlier question in place of the first one (Approach 5).
-- [ ] Add `chatTalk(t)` to `fixtures_test.go` as Approach 9, and put it in `later` after `changes_repo`. Members `claude-1` (`block:1`) and `codex-1` (`block:2`). The held request is codex-1's, and `selected` is `block:2`, so OPEN has the held row.
-- [ ] Regenerate the fixtures. Only `chat_talk.json` is new; the others stay byte for byte.
-- [ ] Write the whole-screen goldens with `UPDATE=1 make check-server`. They show no CHAT yet; Task 7 rewrites them.
-- [ ] Tests:
+- [x] In `SetChat`: when the kept lines start with two replies, put the nearest earlier question in place of the first one (Approach 5).
+- [x] Add `chatTalk(t)` to `fixtures_test.go` as Approach 9, and put it in `later` after `changes_repo`. Members `claude-1` (`block:1`) and `codex-1` (`block:2`). The held request is codex-1's, and `selected` is `block:2`, so OPEN has the held row.
+- [x] Regenerate the fixtures. Only `chat_talk.json` is new; the others stay byte for byte.
+- [x] Write the whole-screen goldens with `UPDATE=1 make check-server`. They show no CHAT yet; Task 7 rewrites them.
+- [x] Tests:
   - `SetChat` with 40 lines whose cut starts with two replies keeps the question first;
   - one that starts with a question is unchanged;
   - `chat_talk.json` has `talk.chat` with a `→ all` note, an ask to two agents, a `pending` line and a `held` line, and `talk.held` with one request with its `why`.
-- [ ] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...` and `make check-server`)
+- [x] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...` and `make check-server`)
 
 ### Task 5: Lua CHAT box
 
