@@ -1004,15 +1004,27 @@ func TestOldTerminalSidecarClosed(t *testing.T) {
 	s, p, session, tab, a, b := sidecarTab1(t)
 	s.LabelPane(b, "Sidecar: editor")
 	s.SetProcess(a, program(7, "claude", "/src"))
+	strip := s.AddSplit(a)
+	s.LabelPane(strip, "Crabs")
+	hubPane := s.AddFloat(tab)
+	hubLabel := "Hub: claude · fix it"
+	s.LabelPane(hubPane, hubLabel)
 	d := startSidecars(t, s, p)
-	old := uiPane{Session: session, Tab: tab, Label: "Sidecar: editor"}
-	uiMust(t, d.ui.addPane(d.model.status().Rex.InstanceID, b, old))
+	instance := d.model.status().Rex.InstanceID
+	uiMust(t, d.ui.addPane(instance, b, uiPane{Session: session, Tab: tab, Label: "Sidecar: editor"}))
+	uiMust(t, d.ui.addPane(instance, strip, uiPane{Session: session, Tab: tab, Label: "Crabs"}))
+	hub := uiPane{Session: session, Tab: tab, Label: hubLabel}
+	uiMust(t, d.ui.addPane(instance, hubPane, hub))
 	d.look(a)
-	d.expectCalls("a 2.0 sidecar there", 1, 1)
-	if sidecarWindow(t, s, b).WindowID != "" {
-		t.Error("the 2.0 sidecar is still open")
+	d.expectCalls("2.0 panes there", 1, 2)
+	if sidecarWindow(t, s, b).WindowID != "" || sidecarWindow(t, s, strip).WindowID != "" {
+		t.Error("a 2.0 pane is still open")
 	}
-	if got := sidecarPanes(t, p); len(got) != 1 || got[b] != (uiPane{}) || d.own(tab) == "" {
+	if sidecarWindow(t, s, hubPane).WindowID == "" {
+		t.Error("the Hub pane is closed")
+	}
+	got := sidecarPanes(t, p)
+	if len(got) != 2 || got[hubPane] != hub || len(flavoredSidecars(got)) != 1 {
 		t.Errorf("ui.json has %+v", got)
 	}
 }

@@ -195,11 +195,12 @@ func flavoredSidecars(panes map[string]uiPane) map[string]uiPane {
 	return found
 }
 
-// closeOld closes the terminal sidecars that RaptorPack 2.0 opened: their
-// `raptorpack pane session` is gone.
+// closeOld closes the terminal panes that RaptorPack 2.0 opened (sidecars, strips,
+// the Dashboard, floats), as their commands are gone. Hub runs' panes are the
+// only flavorless ones still opened.
 func (s *sidecars) closeOld(ctx context.Context) {
 	for block, p := range s.ui.panes(s.instance) {
-		if p.Flavor == "" && strings.HasPrefix(p.Label, sidecarLabel) {
+		if p.Flavor == "" && !agent.IsHub(p.Label) {
 			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
 		}
 	}
