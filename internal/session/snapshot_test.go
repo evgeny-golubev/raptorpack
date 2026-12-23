@@ -11,6 +11,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -167,6 +168,42 @@ func TestSnapshotStaysSmall(t *testing.T) {
 	}
 	t.Logf("%d bytes at the limits", len(data))
 	equal(t, "the log shared with the state", len(s.Log[0].Text), 2000)
+
+	var sent struct{ Changes json.RawMessage }
+	if err := json.Unmarshal(data, &sent); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent.Changes) > maxChangesBytes {
+		t.Errorf("changes: %d bytes, over the budget", len(sent.Changes))
+	}
+	t.Logf("changes: %d bytes", len(sent.Changes))
+}
+
+func TestSnapshotChangesBudget(t *testing.T) {
+	d := changes.Data{Root: "/src/app", Branch: "main"}
+	for _, id := range []string{"turn", "uncommitted", "branch", "pr", "fifth"} {
+		sc := changes.Scope{ID: id, Name: id}
+		for i := range 400 {
+			sc.Files = append(sc.Files, changes.File{Path: fmt.Sprintf("internal/package/file%03d.go", i), Mark: "M"})
+		}
+		d.Scopes = append(d.Scopes, sc)
+	}
+	got := sent(t, Snapshot{Changes: &d}).Changes
+	data, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) > maxChangesBytes || len(data) < maxChangesBytes*9/10 {
+		t.Errorf("%d bytes", len(data))
+	}
+	equal(t, "scopes", len(got.Scopes), maxScopes)
+	for _, sc := range got.Scopes {
+		equal(t, sc.ID+" files and more", len(sc.Files)+sc.More, 400)
+		if n := len(got.Scopes[0].Files); len(sc.Files) < n-1 || len(sc.Files) > n+1 {
+			t.Errorf("%s: %d files, the first scope %d", sc.ID, len(sc.Files), n)
+		}
+	}
+	equal(t, "the caller's files", len(d.Scopes[0].Files), 400)
 }
 
 func TestSnapshotSendsOnlyWhatIsDrawn(t *testing.T) {

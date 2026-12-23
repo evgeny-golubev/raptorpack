@@ -246,25 +246,25 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
 
 **Depends on:** Task 1, Task 2
 
-- [ ] Add `Changes *changes.Data` (`json:"changes,omitempty"`) to `Snapshot`. `MarshalJSON` caps it on a copy (4 scopes, 300 files each) and cuts its texts like the others. Keep it out of `publish()`'s oversized fallback.
-- [ ] In `changes.go`:
+- [x] Add `Changes *changes.Data` (`json:"changes,omitempty"`) to `Snapshot`. `MarshalJSON` caps it on a copy (4 scopes, 300 files each) and cuts its texts like the others. Keep it out of `publish()`'s oversized fallback.
+- [x] In `changes.go`:
   - Bring back `turnFiles(turn, cwd, root) []changes.TurnFile` from `77e8cd0`: paths from the top of the repository, the `Created`/`Deleted` status, the patch from the hunks, and `Cut`.
   - Add `changesDue(m, now)`: true every `changesEvery` (5 s), or when the turn's `Seq` or `Edits` changed since the last read.
   - Add `changesLimit` (15 s).
-- [ ] In `follow.go`:
+- [x] In `follow.go`:
   - In `gather`, before its early return: when `slices.Contains(f.settings().Plugins, "changes")` and the read is due, start `job{m, "changes"}` with `changesLimit`. Add a limit argument to `f.start`; the other jobs keep `sourceLimit`.
   - The job calls `changes.Read` with the member's folder, `git.root`, its turn files and its `Lookup`. The returned func sets `m.changes`, `m.prLookup`, and `f.dirty` when the data changed.
   - `read()` also calls the changes part when the turn's `Seq` or `Edits` changed.
   - `snapshot()` sets `s.Changes` from the shown member, and copies it into `f.shownChanges` under `f.mu`.
   - With the toggle off there is no read, no field, and `shownChanges` is nil.
-- [ ] Add the hand-built `changes_repo` fixture to `TestSnapFixtures`, written after every existing fixture (handmade, then built, then this one) so the existing seqs stay. It has:
+- [x] Add the hand-built `changes_repo` fixture to `TestSnapFixtures`, written after every existing fixture (handmade, then built, then this one) so the existing seqs stay. It has:
   - one member and `plugins = ["changes"]` in its settings;
   - Last Turn with 2 files;
   - Uncommitted with 4 files in folders (`M`, `A`, `D`, and `R` with `from`);
   - Branch with `versus` `main`, and a scope note.
   
   Draw its Session goldens (`UPDATE=1 make check-server`).
-- [ ] Tests (`testenv.Git`):
+- [x] Tests (`testenv.Git`):
   - With the toggle on and a throwaway repo as the member's folder, the next snapshot has Uncommitted with the changed file, also before the member has a transcript.
   - With the toggle off there is no `changes`, and no `git diff` runs (a counting `git` wrapper on `PATH`).
   - A new turn `Seq` reads at once; otherwise there is no read before 5 s.
@@ -273,7 +273,7 @@ Waves: {1, 2, 7, 11} → {3, 4, 8} → {5, 12, 14} → {6, 13, 15} → {9, 16} �
   - `TestSnapshotStaysSmall` holds with `Changes` filled.
   - The fixture decodes back into a `Snapshot`, and the other fixtures are unchanged.
   - Everything runs under `-race`.
-- [ ] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...` and `make check-server`)
+- [x] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...` and `make check-server`)
 
 ### Task 5: The daemon opens the diff split
 

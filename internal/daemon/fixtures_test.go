@@ -16,6 +16,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
@@ -61,6 +62,8 @@ func TestSnapFixtures(t *testing.T) {
 		"error_reading":  errorReading(),
 		"big":            bigSession(),
 	}
+	// After all the others, so that their seqs stay.
+	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo()}
 
 	clock := time.UnixMilli(1_766_000_000_000)
 	dir := t.TempDir()
@@ -69,8 +72,10 @@ func TestSnapFixtures(t *testing.T) {
 	folder := filepath.Join("..", "..", "testdata", "snap")
 	all := maps.Clone(handmade)
 	maps.Copy(all, built)
+	maps.Copy(all, later)
 	// In order, for fixed seqs, the handmade ones first so theirs stay.
-	for _, name := range slices.Concat(slices.Sorted(maps.Keys(handmade)), slices.Sorted(maps.Keys(built))) {
+	order := slices.Concat(slices.Sorted(maps.Keys(handmade)), slices.Sorted(maps.Keys(built)), slices.Sorted(maps.Keys(later)))
+	for _, name := range order {
 		data, err := json.Marshal(all[name])
 		uiMust(t, err)
 		if len(data) > snapshotLimit {
@@ -89,6 +94,10 @@ func TestSnapFixtures(t *testing.T) {
 	_, s, _ := readSnap(filepath.Join(dir, "claude_session.json"))
 	if len(s.Agents) != 1 || !sessiontab.AgentRunning(s.Agents[0], time.Unix(goldenClock, 0)) {
 		t.Errorf("claude_session's subagent doesn't run at the golden clock: %+v", s.Agents)
+	}
+
+	if _, s, _ := readSnap(filepath.Join(dir, "changes_repo.json")); s.Changes == nil || len(s.Changes.Scopes) != 3 {
+		t.Errorf("changes_repo's changes don't decode: %+v", s.Changes)
 	}
 
 	names := map[string]string{}
@@ -284,6 +293,30 @@ func bigSession() sessiontab.Snapshot {
 	}
 	s.Members = []sessiontab.Member{shownMember(s, "block:1", rex.PaneWorking, "claude-1")}
 	return s
+}
+
+// changesRepo has the Changes tab on, with every kind of scope.
+func changesRepo() sessiontab.Snapshot {
+	c := config.Defaults()
+	c.Plugins = []string{"changes"}
+	member := sessiontab.Member{Block: "block:1", Agent: agent.Claude, Model: "Opus 4.7", State: rex.PaneIdle, Title: "Fix the login", Name: "claude-1"}
+	return sessiontab.Snapshot{
+		Tab: "app", Members: []sessiontab.Member{member}, Selected: "block:1", Agent: agent.Claude,
+		Title: member.Title, Model: member.Model, Branch: "feature/login", Repo: "/src/app", Settings: config.Items(c),
+		Changes: &changes.Data{Root: "/src/app", Branch: "feature/login", Scopes: []changes.Scope{
+			{ID: "turn", Name: "Last Turn", Added: 14, Removed: 3, Files: []changes.File{
+				{Path: "internal/auth/login.go", Mark: "M"},
+				{Path: "internal/auth/login_test.go", Mark: "A"},
+			}},
+			{ID: "uncommitted", Name: "Uncommitted", Added: 52, Removed: 19, Files: []changes.File{
+				{Path: "internal/auth/login.go", Mark: "M"},
+				{Path: "internal/auth/token.go", Mark: "A"},
+				{Path: "docs/old.md", Mark: "D"},
+				{Path: "docs/guide/login.md", Mark: "R", From: "docs/login.md"},
+			}},
+			{ID: "branch", Name: "Branch", Versus: "main", Note: "No changes on this branch.", Files: []changes.File{}},
+		}},
+	}
 }
 
 func epochOf(t *testing.T, text string) int64 {

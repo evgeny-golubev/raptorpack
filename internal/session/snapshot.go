@@ -12,6 +12,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
@@ -80,6 +81,8 @@ type Snapshot struct {
 	Log []transcript.LogEntry `json:"log,omitempty"`
 
 	Settings []config.Item `json:"settings,omitempty"` // the settings page's
+
+	Changes *changes.Data `json:"changes,omitempty"` // the selected agent's, while the Changes tab is on
 }
 
 // Member is an agent in the tab.
@@ -122,6 +125,12 @@ const (
 	maxTasks     = 100
 	maxLog       = 300 // the same
 	maxSettings  = 10
+	maxScopes    = 4
+	maxFiles     = 300 // of a scope
+	// The other fields at their limits leave little room for Changes: their texts are
+	// shorter, and files go once all of its JSON is over the budget.
+	maxChangesText  = 100
+	maxChangesBytes = 20 << 10
 
 	listed       = 8 // tests and failed commands
 	familyChecks = 5
@@ -330,9 +339,56 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	s.Settings = limited(firstN(s.Settings, maxSettings), func(i *config.Item) {
 		i.Label, i.Note = cut(i.Label, maxRunName), cut(i.Note, maxText)
 	})
+	if s.Changes != nil {
+		s.Changes = limitChanges(*s.Changes)
+	}
 
 	type plain Snapshot
 	return json.Marshal(plain(s))
+}
+
+// limitChanges applies the limits to d, a copy, and then drops files from the end of
+// the scope with the most until its JSON fits maxChangesBytes.
+func limitChanges(d changes.Data) *changes.Data {
+	short := func(texts ...*string) {
+		for _, text := range texts {
+			*text = cut(*text, maxChangesText)
+		}
+	}
+	short(&d.Root, &d.Branch, &d.Error)
+	d.Scopes = limited(firstN(d.Scopes, maxScopes), func(sc *changes.Scope) {
+		short(&sc.Name, &sc.Note, &sc.Problem, &sc.Versus)
+		sc.More += max(0, len(sc.Files)-maxFiles)
+		sc.Files = limited(firstN(sc.Files, maxFiles), func(f *changes.File) { short(&f.Path, &f.Mark, &f.From) })
+	})
+
+	jsonSize := func(v any) int {
+		data, _ := json.Marshal(v) // nothing in it can fail
+		return len(data)
+	}
+	size := jsonSize(d) + 16*len(d.Scopes) // with room for each scope's "more" to grow
+	sizes := make([][]int, len(d.Scopes))
+	for i, sc := range d.Scopes {
+		for _, f := range sc.Files {
+			sizes[i] = append(sizes[i], jsonSize(f)+1) // and its comma
+		}
+	}
+	for size > maxChangesBytes && len(d.Scopes) > 0 {
+		most := 0
+		for i := range d.Scopes {
+			if len(d.Scopes[i].Files) > len(d.Scopes[most].Files) {
+				most = i
+			}
+		}
+		sc := &d.Scopes[most]
+		n := len(sc.Files) - 1
+		if n < 0 {
+			break
+		}
+		size -= sizes[most][n]
+		sc.Files, sizes[most], sc.More = sc.Files[:n], sizes[most][:n], sc.More+1
+	}
+	return &d
 }
 
 func firstN[T any](list []T, n int) []T { return list[:min(n, len(list))] }

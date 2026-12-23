@@ -19,6 +19,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
+	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
@@ -56,6 +57,8 @@ type follower struct {
 	mu       sync.Mutex
 	pinned   string // a block ID, or empty to follow the focus
 	pinFocus string // the tab's focused pane when it was pinned
+	// shownChanges are those in the last snapshot, for the diff of a file in it.
+	shownChanges *changes.Data
 
 	// Only the goroutine of run touches these.
 	tab     tab
@@ -133,6 +136,12 @@ type member struct {
 	failures int // in a row
 	git      gitState
 	view     *view // nil before its first transcript
+
+	changes      *changes.Data // nil while the Changes tab is off, or before the first reading
+	prLookup     changes.Lookup
+	changesAt    time.Time // when they were last read
+	changesSeq   int       // of the turn then
+	changesEdits int
 }
 
 // job is a reading in the background, of which a member has one of each kind at
@@ -308,7 +317,7 @@ func (f *follower) readTalk(ctx context.Context, now time.Time) time.Time {
 	if f.shown != nil { // also after its agent has left
 		panes = append(panes, f.shown.pane.BlockID)
 	}
-	f.start(ctx, j, func(limited context.Context) func() {
+	f.start(ctx, j, sourceLimit, func(limited context.Context) func() {
 		said, err := f.talk.inTab(limited, tab, panes)
 		return func() {
 			if f.tab.id != tab {
@@ -334,7 +343,7 @@ func (f *follower) findPlaces(ctx context.Context) {
 		return
 	}
 	tab, session := f.tab.id, f.said.runs[i].session
-	f.start(ctx, job{what: "places"}, func(limited context.Context) func() {
+	f.start(ctx, job{what: "places"}, sourceLimit, func(limited context.Context) func() {
 		var view rex.View
 		_, err := api.Call(limited, "session.view", map[string]any{"session_id": session}, &view)
 		places := map[string]runPlace{}
@@ -452,13 +461,13 @@ func helperPane(label string) bool {
 
 // start reads something without holding up the pane, unless the last reading of it
 // still goes on. What read returns then runs in the goroutine of run.
-func (f *follower) start(ctx context.Context, j job, read func(context.Context) func()) {
+func (f *follower) start(ctx context.Context, j job, limit time.Duration, read func(context.Context) func()) {
 	if f.busy[j] {
 		return
 	}
 	f.busy[j] = true
 	go func() {
-		limited, cancel := context.WithTimeout(ctx, sourceLimit)
+		limited, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
 		apply := read(limited)
 		select {
@@ -474,7 +483,7 @@ func (f *follower) findSession(ctx context.Context, m *member) {
 		Identity: agent.Identity{Kind: kind, PID: m.pane.PID, Started: m.pane.Started},
 		Folder:   m.pane.Folder, Title: m.pane.Title,
 	}
-	f.start(ctx, job{m, "session"}, func(limited context.Context) func() {
+	f.start(ctx, job{m, "session"}, sourceLimit, func(limited context.Context) func() {
 		var found *agent.Session
 		var err error
 		if adapter := f.from.adapters[kind]; adapter != nil {
@@ -551,7 +560,7 @@ func (m *member) working() bool { return m.session != nil && m.session.State == 
 func (f *follower) gather(ctx context.Context, m *member) {
 	if folder := m.folder(); filepath.IsAbs(folder) {
 		old := m.git
-		f.start(ctx, job{m, "git"}, func(limited context.Context) func() {
+		f.start(ctx, job{m, "git"}, sourceLimit, func(limited context.Context) func() {
 			state := f.from.gitState(limited, old, folder)
 			return func() {
 				f.dirty = f.dirty || state != m.git
@@ -559,6 +568,7 @@ func (f *follower) gather(ctx context.Context, m *member) {
 			}
 		})
 	}
+	f.readChanges(ctx, m)
 
 	v, found := m.view, m.session
 	if v == nil || v.state == nil {
@@ -573,7 +583,7 @@ func (f *follower) gather(ctx context.Context, m *member) {
 	adapter := f.from.adapters[agent.Kind(m.pane.Agent)]
 	if adapter != nil && found != nil && found.Transcript == v.path && v.agentsDue(m.working()) {
 		done := v.finishedIDs()
-		f.start(ctx, job{m, "subagents"}, func(limited context.Context) func() {
+		f.start(ctx, job{m, "subagents"}, sourceLimit, func(limited context.Context) func() {
 			subagents, err := adapter.Subagents(limited, found, done)
 			return func() {
 				if !current() {
@@ -591,7 +601,7 @@ func (f *follower) gather(ctx context.Context, m *member) {
 		})
 	}
 	if m.pane.PID != 0 && len(v.openTasks()) > 0 {
-		f.start(ctx, job{m, "processes"}, func(limited context.Context) func() {
+		f.start(ctx, job{m, "processes"}, sourceLimit, func(limited context.Context) func() {
 			running, err := f.from.allProcesses(limited)
 			return func() {
 				if err != nil || !current() {
@@ -631,6 +641,7 @@ func (f *follower) read(ctx context.Context, m *member, now time.Time) time.Time
 		}
 		f.readAt = now.Add(every)
 	}
+	f.readChanges(ctx, m)
 	if len(v.unread) > 0 {
 		return now
 	}
@@ -710,6 +721,12 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	s.Settings = config.Items(f.settings())
 	m := f.shown
 	s.Runs = f.shownRuns()
+	if m != nil && f.changesOn() {
+		s.Changes = m.changes
+	}
+	f.mu.Lock()
+	f.shownChanges = s.Changes
+	f.mu.Unlock()
 	if m == nil {
 		return s
 	}
