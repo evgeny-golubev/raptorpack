@@ -1,0 +1,5 @@
+
+╭ claude-test · main ─────── ● working ╮
+│ Panel tabs                           │
+│ ⎇ main                               │
+╰──────────────────────────────────────╯

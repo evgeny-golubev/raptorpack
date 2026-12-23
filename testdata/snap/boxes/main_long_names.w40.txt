@@ -1,0 +1,5 @@
+
+╭ claude-1 · main ────────── ● working ╮
+│ a very long title that goes on a ve… │
+│ ⎇ feature/very-long-branch-name-ver… │
+╰──────────────────────────────────────╯

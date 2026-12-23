@@ -278,10 +278,10 @@ Waves: {1, 5, 7} → {2} → {3} → {4} → {6} → {8} → {9, 10, 11, 12} →
 
 **Depends on:** Task 8
 
-- [ ] Add `M.box(data, cols, folded, focus)`, a port of v3 `box_main.lua` to the flat snapshot, next to `M.main`, which `view.lua` keeps calling until Task 13: section title `model · main` with the state on the right (`M.state` as today) and `row.box = "main"`, then the session title, `⎇ branch` in `theme.of(kind).clock`, effort bar and `mode`, `N req · worked`, the ctx bar with `context/window` and `⟲ compactions`, and each limit with its percent and time left from `resets_at`. No name row, as v3.
-- [ ] Show `reading N%` as a dim row while `data.reading` is set.
-- [ ] Tests: goldens at 40 and 24 columns from `claude_session`, `codex_limits` and `long_names`; a folded `main`; no limits row without limits; no row wider than `cols`; the whole-screen goldens unchanged.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Add `M.box(data, cols, folded, focus)`, a port of v3 `box_main.lua` to the flat snapshot, next to `M.main`, which `view.lua` keeps calling until Task 13: section title `model · main` with the state on the right (`M.state` as today) and `row.box = "main"`, then the session title, `⎇ branch` in `theme.of(kind).clock`, effort bar and `mode`, `N req · worked`, the ctx bar with `context/window` and `⟲ compactions`, and each limit with its percent and time left from `resets_at`. No name row, as v3.
+- [x] Show `reading N%` as a dim row while `data.reading` is set.
+- [x] Tests: goldens at 40 and 24 columns from `claude_session`, `codex_limits` and `long_names`; a folded `main`; no limits row without limits; no row wider than `cols`; the whole-screen goldens unchanged.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 10: Lua GATE and PLAN boxes
 
