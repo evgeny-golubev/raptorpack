@@ -3,8 +3,8 @@
 -- clicks run the raptorpack CLI, and the daemon acts. Folded boxes are kept
 -- by id in self.state.folded and the scroll offset in self.state.scroll; the
 -- Settings page shows while self.cache.page is set. self.cache.picked is the
--- member just picked, until a snapshot selects it, its select fails, or a
--- snapshot comes after its select's answer (self.cache.answered).
+-- member just picked, until a snapshot selects it or lacks it, its select
+-- fails, or a snapshot comes after its select's answer (self.cache.answered).
 local snap = require("extensions.raptorpack.snap")
 local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
@@ -77,6 +77,26 @@ local function ensure(self)
 	end)
 end
 
+local function members(self)
+	local out = {}
+	local list = view.data(self.cache.env).members
+	for _, m in ipairs(type(list) == "table" and list or {}) do
+		if type(m) == "table" and m.block then
+			out[#out + 1] = m
+		end
+	end
+	return out
+end
+
+local function listed(self, block)
+	for _, m in ipairs(members(self)) do
+		if m.block == block then
+			return true
+		end
+	end
+	return false
+end
+
 local function poll(self)
 	local seq, hb
 	if self.cache.window then
@@ -90,7 +110,7 @@ local function poll(self)
 		if env then
 			self.cache.env, self.cache.load_err = env, nil
 			local picked = self.cache.picked
-			if picked == view.data(env).selected or picked == self.cache.answered then
+			if picked == view.data(env).selected or picked == self.cache.answered or not listed(self, picked) then
 				self.cache.picked = nil
 			end
 			redraw = true
@@ -217,17 +237,6 @@ end
 --- details follow even when that pane already has the focus.
 local function focus(self, agent)
 	pick(self, agent, { select_argv(self, agent), { "focus", "--agent", agent } })
-end
-
-local function members(self)
-	local out = {}
-	local list = view.data(self.cache.env).members
-	for _, m in ipairs(type(list) == "table" and list or {}) do
-		if type(m) == "table" and m.block then
-			out[#out + 1] = m
-		end
-	end
-	return out
 end
 
 local function current(self)

@@ -455,10 +455,13 @@ function tests.queued_call_that_throws_does_not_block_the_next()
 	equal(#st.started, 5, "a later call still runs")
 end
 
-local function select_snapshot(seq, selected)
+local function select_snapshot(seq, selected, gone)
 	publish(seq, seq + 90, function(env)
 		env.data = real.json.decode(real.json.encode(two_agents.data))
 		env.data.selected = selected
+		if not gone then
+			env.data.members[3] = { block = "block:3", agent = "codex", state = "idle", name = "codex-2" }
+		end
 	end)
 	poll()
 end
@@ -487,6 +490,9 @@ function tests.up_down_pick_members_and_wrap()
 	press(b, "down")
 	select_snapshot(14, "block:2")
 	equal(b.cache.picked, nil, "the snapshot selects it: the pick clears")
+	press(b, "down")
+	select_snapshot(15, "block:2", true)
+	equal(b.cache.picked, nil, "the picked member left the tab: the pick clears")
 end
 
 function tests.quick_selects_run_in_order()
