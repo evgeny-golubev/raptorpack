@@ -337,6 +337,59 @@ smoke_fed_held() {
 	return "$ok"
 }
 
+no_running_codex_row() {
+	! shows "$SIDE" "↗ codex Run"
+}
+
+fed_hub_steps() {
+	draws_golden hub_runs || return 1
+	: >"$N/cli.log"
+	press "$S" "$SIDE" arrow_down || return 1
+	sleep 0.5
+	[ ! -s "$N/cli.log" ] || {
+		echo "down into the run row ran: $(cat "$N/cli.log")" >&2
+		return 1
+	}
+	press "$S" "$SIDE" enter || return 1
+	wait_cli_log "hub toggle --sidecar $SIDE -- codex-docked001" || return 1
+	row=$(rx capture -b "$SIDE" | grep -n "↗ codex Run" | head -1 | cut -d: -f1)
+	[ -n "$row" ] || {
+		echo "no running codex row on screen" >&2
+		return 1
+	}
+	click "$S" "$SIDE" 5 "$row" || return 1
+	press "$S" "$SIDE" x x || return 1
+	wait_cli_log "hub stop --sidecar $SIDE -- codex-running01" || return 1
+	touch "$N/cli.fail"
+	press "$S" "$SIDE" x x || return 1
+	wait_capture "$SIDE" "exit 1" || return 1
+	rm -f "$N/cli.fail"
+	sed 's/{"id":"codex-running01"[^}]*},//' "$ROOT/testdata/snap/hub_runs.json" >"$N/no_run.json" || return 1
+	feed_next 1 true "$N/no_run.json" || return 1
+	within 100 no_running_codex_row || {
+		echo "the run row stayed after its run went" >&2
+		return 1
+	}
+	: >"$N/cli.log"
+	press "$S" "$SIDE" x x || return 1
+	sleep 0.5
+	[ ! -s "$N/cli.log" ] || {
+		echo "x with no run row ran: $(cat "$N/cli.log")" >&2
+		return 1
+	}
+}
+
+# hub_runs draws its golden; down walks into the docked codex's row with no
+# CLI call and Enter toggles it; a click on the running codex row and x stop
+# it, a failing stop toasts, and a snapshot without the run drops the row and
+# the selection. cli.fail goes on every path.
+smoke_fed_hub() {
+	fed_hub_steps
+	ok=$?
+	rm -f "$N/cli.fail"
+	return "$ok"
+}
+
 # Waits until $N/cli.log has the line $1.
 wait_cli_log() {
 	within 100 grep -sqx -- "$1" "$N/cli.log" || {
@@ -535,6 +588,8 @@ check timing_fed_redraw big
 check smoke_fed_chat
 check smoke_fed_held
 check timing_fed_redraw chat_talk
+check smoke_fed_hub
+check timing_fed_redraw hub_runs
 check smoke_fed_click_focuses
 check smoke_fed_failure_toasts
 check smoke_fed_unknown_schema
