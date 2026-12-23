@@ -180,7 +180,6 @@ function tests.error_alone()
 end
 
 function tests.nothing_without_lines()
-	equal(#box.chat(nil, 40), 0, "no talk")
 	equal(#box.chat({}, 40), 0, "empty talk")
 	equal(#box.chat({ chat = {}, earlier = 2, error = "" }, 40), 0, "no lines")
 end
@@ -200,6 +199,30 @@ function tests.long_name_cut()
 	local rows = box.chat(talk, 40)
 	fits(rows, 40, "long name")
 	has(rows, "│   ↳ nnnnnnnnnnnnnnn… delivered 09:01 │")
+end
+
+function tests.no_terminal_controls()
+	local talk = {
+		chat = {
+			{
+				post = 1,
+				from = "tab\27[31m\n/claude-1",
+				to = "pi-1\r\npi-2",
+				asked = 2,
+				at = at(1),
+				text = "a\27]0;x\7b",
+			},
+			{ post = 1, reply = true, from = "pi-1", state = "held\t", at = at(2) },
+		},
+	}
+	local rows = box.chat(talk, 60)
+	fits(rows, 60, "cleaned")
+	for _, row in ipairs(rows) do
+		equal(text(row):find("[%c\127]"), nil, "no control characters")
+	end
+	has(rows, "tab /claude-1 → pi-1 pi-2  ab")
+	has(rows, "↳ pi-1")
+	has(rows, "held 09:02")
 end
 
 function tests.fits_any_width()

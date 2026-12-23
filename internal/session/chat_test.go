@@ -87,6 +87,18 @@ func TestChatLines(t *testing.T) {
 	equal(t, "the newest thread last", lines([]threads.Post{chatSay(1, chatUser, "one")}, []threads.Post{chatSay(2, chatUser, "two")}), "1 you one\n2 you two")
 }
 
+func TestChatNames(t *testing.T) {
+	s := chatOf([]threads.Post{
+		chatAsk(1, chatAgent("other\x1b[31m tab/\nclaude-1"), "?", threads.Request{Name: "pi-1", State: threads.Pending}),
+		chatSay(2, chatAgent("a very long tab label of another tab/claude-1"), "hi"),
+	})
+	var from []string
+	for _, l := range s.Talk.Chat {
+		from = append(from, l.From)
+	}
+	equal(t, "names", strings.Join(from, "|"), "other tab/ claude-1|pi-1|a very long tab label o…")
+}
+
 func TestChatCutQuestion(t *testing.T) {
 	askWith := func(answers int) []threads.Post {
 		posts := []threads.Post{chatAsk(1, chatAgent("claude-1"), "a?", threads.Request{Name: "pi-1", State: threads.Answered})}

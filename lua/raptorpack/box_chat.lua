@@ -15,11 +15,16 @@ local c = f.colours
 local gold = { fg = 221 }
 local teal = { fg = 73 }
 
-M.name_max = 24 -- columns, as Go's ChatName
+local name_max = 24 -- columns, as Go's ChatName
 local chat_text = 12 -- columns a question needs beside the names
 
+--- Text from other agents on one line, without terminal controls.
+local function plain(s)
+	return (f.plain(s):gsub("%s+", " "))
+end
+
 local function name(s)
-	return f.fit({ { tostring(s or ""), c.bold } }, M.name_max)[1]
+	return f.fit({ { plain(s), c.bold } }, name_max)[1]
 end
 
 --- A request state's colour.
@@ -34,35 +39,38 @@ end
 
 local function row_of(l, n)
 	local at = { { os.date("%H:%M", tonumber(l.at) or 0), c.dim } }
-	if l.state then
-		at = f.concat({ { l.state, state_style(l.state) }, { " " } }, at)
+	local state = plain(l.state)
+	if state ~= "" then
+		at = f.concat({ { state, state_style(state) }, { " " } }, at)
 	end
 	local room = n - f.width(at) - 1
 	local from = name(l.from)
+	local asked = tonumber(l.asked) or 0
 	local row
 	if l.reply then
 		row = { { "  ↳ ", c.dim }, from }
-	elseif (tonumber(l.asked) or 0) == 0 then
+	elseif asked == 0 then
 		row = { { "● ", c.grey }, from, { " → all", c.dim } }
 	else
 		row = { { "● ", gold }, from, { " → ", c.dim } }
-		local to = { l.to or "", c.dim }
-		if l.asked > 1 and room - f.width(row) - rex.text.width(to[1]) < chat_text then
-			to = { l.asked .. " agents", c.dim }
+		local to = { plain(l.to), c.dim }
+		if asked > 1 and room - f.width(row) - rex.text.width(to[1]) < chat_text then
+			to = { asked .. " agents", c.dim }
 		end
 		row[#row + 1] = to
 	end
 	local left = room - f.width(row)
-	if l.text and l.text ~= "" and left > 4 then
-		row = f.concat(row, { { "  " } }, f.clip({ { l.text } }, left - 2))
+	local text = plain(l.text)
+	if text ~= "" and left > 4 then
+		row = f.concat(row, { { "  " } }, f.clip({ { text } }, left - 2))
 	end
 	return f.concat(f.pad(row, room, true), { { " " } }, at)
 end
 
 --- The CHAT box, foldable as "chat"; no rows without lines or an error.
 function M.chat(talk, cols, folded, focus)
-	local lines = talk and talk.chat or {}
-	local err = talk and talk.error or ""
+	local lines = talk.chat or {}
+	local err = talk.error or ""
 	if #lines == 0 and err == "" then
 		return {}
 	end

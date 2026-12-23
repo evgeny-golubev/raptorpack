@@ -60,7 +60,9 @@ func (t *Talk) SetChat(found []threads.Thread) {
 			}
 		}
 	}
-	t.Chat = limited(t.Chat, func(l *ChatLine) { l.Text = oneLine(l.Text, maxText) })
+	t.Chat = limited(t.Chat, func(l *ChatLine) {
+		l.From, l.Text = ChatName(l.From), oneLine(l.Text, maxText)
+	})
 }
 
 // chatLines puts under each question what was said about its requests, one agent after
