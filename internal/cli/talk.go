@@ -56,7 +56,11 @@ func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *tal
 			printf(stderr, "Without a text, or with - for it, the text is read from standard input. After -- nothing is an option.\n")
 		}
 		if strings.Contains(usage, "--sidecar") {
-			printf(stderr, "With --sidecar BLOCK the call is the user's from that sidecar, and the text is taken as it is.\n")
+			text := ""
+			if strings.Contains(usage, `"`) {
+				text = ", and the text is taken as it is"
+			}
+			printf(stderr, "With --sidecar BLOCK the call is the user's from that sidecar%s.\n", text)
 		}
 		if strings.Contains(usage, "--wait") {
 			printf(stderr, "Exit codes: 0 all answered, 1 the command failed, 2 wrong arguments, 3 the wait ended early, as a request "+
@@ -70,7 +74,13 @@ func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *tal
 
 // sidecarFlag lets a sidecar call held instead, for the user.
 func (t *talk) sidecarFlag(held string) {
-	t.flags.StringVar(&t.sidecar, "sidecar", "", "")
+	t.flags.Func("sidecar", "", func(s string) error {
+		if s == "" {
+			return errors.New("the block is missing")
+		}
+		t.sidecar = s
+		return nil
+	})
 	t.held = held
 }
 

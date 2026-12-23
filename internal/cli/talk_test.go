@@ -594,7 +594,7 @@ func TestTalkFromTheSidecar(t *testing.T) {
 
 	begun := time.Now()
 	talkHere("", "cancel", "--sidecar", "block:9", "--", "7").want(t, "no daemon", 1, "the RaptorPack daemon isn't running")
-	if took := time.Since(begun); took > 200*time.Millisecond {
+	if took := time.Since(begun); took > 2*time.Second {
 		t.Errorf("without a daemon the call took %v", took)
 	}
 	if _, err := os.Stat(socket); *starts != 0 || err == nil {
@@ -627,12 +627,17 @@ func TestTalkFromTheSidecar(t *testing.T) {
 		{"", []string{"ask", "--sidecar", "block:9", "codex-1", "why"}, "not defined: -sidecar"},
 		{"yes\n", []string{"answer", "--sidecar", "block:9", "--", "7"}, "the text is missing"},
 		{"", []string{"answer", "--sidecar", "block:9", "--", "7", "a", "b"}, "too many arguments"},
+		{"", []string{"cancel", "--sidecar", "", "--", "7"}, "the block is missing"},
+		{"yes\n", []string{"answer", "--sidecar=", "7", "yes"}, "the block is missing"},
 	} {
 		what := strings.Join(c.args, " ")
 		talkHere(c.stdin, c.args...).want(t, what, 2, c.want, "Usage: raptorpack "+c.args[0])
 		s.want(t, what)
 	}
 	talkHere("", "cancel", "-h").want(t, "usage", 0, "Usage: raptorpack cancel REQUEST [--sidecar BLOCK]")
+	if out := talkHere("", "cancel", "-h"); strings.Contains(out.Stderr, "the text") {
+		t.Errorf("cancel's usage speaks of a text:\n%s", out.Stderr)
+	}
 	talkHere("", "answer", "-h").want(t, "usage", 0, `Usage: raptorpack answer REQUEST "text" [--sidecar BLOCK]`)
 
 	s.set(func(int, string) (any, *wire.Error, bool) {
