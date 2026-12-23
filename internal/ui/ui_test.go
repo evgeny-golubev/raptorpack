@@ -69,7 +69,7 @@ func TestWidthAndClip(t *testing.T) {
 }
 
 func TestRow(t *testing.T) {
-	row := Row{Text("ab", Style{Colour: Red}), Text("日本", Style{Bold: true})}
+	row := Row{Text("ab", Style{Colour: "1"}), Text("日本", Style{Bold: true})}
 	equal(t, "width", row.Width(), 6)
 	clipped := row.Clip(5)
 	equal(t, "clip", clipped.String(), "ab日")

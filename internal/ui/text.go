@@ -19,8 +19,6 @@ type Style struct {
 // empty one is the terminal's text colour.
 type Colour string
 
-const Red Colour = "1"
-
 // Span is text in one style. Its text is private, so that only Text can set it
 // and nothing unclean reaches the terminal.
 type Span struct {
