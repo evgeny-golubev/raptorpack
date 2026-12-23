@@ -36,6 +36,8 @@ becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 - The Go Dashboard and `dashboard`. Dashboard comes back in stage 5.
 - The raptorpack-task-list Claude Code plugin is disabled, since the commands
   it uses are gone.
+- Setup's Changes, Tasks, Reminders and Pond plugin items only turn the
+  plugin on in the settings, until plugins come back in a later stage.
 
 `internal/plugin`, `internal/plugins/changes`, `internal/plugins/tasks` and
 `internal/ui/box.go` stay as libraries until stage 2, for their data code.

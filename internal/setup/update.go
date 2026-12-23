@@ -348,8 +348,7 @@ func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
 	if daemonErr != nil {
 		daemonErr = fmt.Errorf("the daemon: %w", daemonErr)
 	} else if replaced {
-		say(out, "\nReplaced the daemon, and Hub agents keep running. Open sidecars, Dashboards and settings say that the daemon has another version: close them and open them again. "+
-			"Toggle Crabs strips off and on with `raptorpack strip toggle` or the palette's RaptorPack: Toggle Crabs Pane.\n")
+		say(out, "\nReplaced the daemon, and Hub agents keep running.\n")
 	}
 	return errors.Join(err, daemonErr)
 }

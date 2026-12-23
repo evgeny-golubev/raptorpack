@@ -14,14 +14,14 @@ func changesPlugin(env Env) Item {
 func tasksPlugin(env Env) Item {
 	return Item{
 		ID: idTasksPlugin, Title: "Tasks plugin", plugin: "tasks", settings: env.Paths.Settings(),
-		Note: "Sign in to Google Tasks with `raptorpack plugin-run tasks login`. Without a Google client from 1.x, store yours first with `raptorpack plugin-run tasks import-client <file>`.",
+		Note: "The Tasks plugin comes back in a later update of RaptorPack 2.5. Until then this only turns it on in the settings.",
 	}
 }
 
 func remindersPlugin(env Env) Item {
 	return Item{
 		ID: idRemindersPlugin, Title: "Reminders plugin", plugin: "reminders", settings: env.Paths.Settings(),
-		Note: "Open the Reminders tab in a sidecar, and allow access to Reminders when macOS asks.",
+		Note: "The Reminders plugin comes back in a later update of RaptorPack 2.5. Until then this only turns it on in the settings.",
 	}
 }
 

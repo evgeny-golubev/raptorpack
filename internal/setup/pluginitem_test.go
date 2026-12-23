@@ -64,8 +64,8 @@ func TestPluginItemIsOffByDefault(t *testing.T) {
 func TestTaskPluginItems(t *testing.T) {
 	h, _ := newRunHome(t)
 	both := []string{"plugin-tasks", "plugin-reminders"}
-	tasksNote := "- Sign in to Google Tasks with `raptorpack plugin-run tasks login`."
-	remindersNote := "- Open the Reminders tab in a sidecar, and allow access to Reminders when macOS asks.\n"
+	tasksNote := "- The Tasks plugin comes back in a later update of RaptorPack 2.5."
+	remindersNote := "- The Reminders plugin comes back in a later update of RaptorPack 2.5. Until then this only turns it on in the settings.\n"
 
 	out, err := h.setup("", SetupOptions{DryRun: true, Only: both})
 	runWant(t, out, err, "\n== Tasks plugin\nCreate "+h.Settings()+"\n+ plugins: \"tasks\"\n",
@@ -84,7 +84,7 @@ func TestTaskPluginItems(t *testing.T) {
 	h.hookState("plugin-tasks", hookBinary, Absent, "")
 
 	out, err = h.setup("", SetupOptions{Yes: true, Only: both})
-	runWant(t, out, err, "\nInstalled: Tasks plugin.\n\nNext steps:\n"+tasksNote, "Without a Google client from 1.x, store yours first with `raptorpack plugin-run tasks import-client <file>`.")
+	runWant(t, out, err, "\nInstalled: Tasks plugin.\n\nNext steps:\n"+tasksNote, "Until then this only turns it on in the settings.")
 	editWant(t, h.Settings(), "plugins = [\"reminders\", \"tasks\"]\n", 0o644)
 	h.hookState("plugin-tasks", hookBinary, Current, "")
 	out, err = h.setup("\n", SetupOptions{})
