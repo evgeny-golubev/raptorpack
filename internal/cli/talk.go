@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,7 +44,8 @@ type talk struct {
 	flags          *flag.FlagSet
 	tab            wire.TalkTab
 	json           bool
-	// sidecar is the block of a call for the user, which goes to heldMethod instead.
+	// sidecar is the block of a call for the user, which goes to heldMethod instead when
+	// there is one.
 	sidecar, heldMethod string
 }
 
@@ -72,7 +74,8 @@ func newTalk(name, usage string, stdin io.Reader, stdout, stderr io.Writer) *tal
 	return t
 }
 
-// sidecarFlag lets a sidecar call heldMethod instead, for the user.
+// sidecarFlag lets a sidecar make the call for the user, through heldMethod when it isn't
+// empty.
 func (t *talk) sidecarFlag(heldMethod string) {
 	t.flags.Func("sidecar", "", func(s string) error {
 		if s == "" {
@@ -205,7 +208,7 @@ func daemonAway(err error) bool {
 // is empty for a call that changes nothing.
 func (t *talk) call(method string, params any, look string) (json.RawMessage, error) {
 	if t.sidecar != "" {
-		return t.callOnce(t.heldMethod, params)
+		return t.callOnce(cmp.Or(t.heldMethod, method), params)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), talkLimit)
 	defer cancel()

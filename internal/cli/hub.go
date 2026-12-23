@@ -103,13 +103,14 @@ Types the message into the pane of an interactive agent or a partner, and presse
 Without a message, or with - for it, it is read from standard input. After -- nothing is an option.
 Give the agent time to answer, then look with ` + "`raptorpack hub read ID`.\n"
 
-	hubToggleHelp = `toggle [ID] [--open] [--session id] [--json]
+	hubToggleHelp = `toggle [ID] [--open] [--session id] [--sidecar BLOCK] [--json]
 
 Shows a minimized float with the focus, and minimizes a shown one. A docked run only gets the focus.
 Without an ID it takes the newest open run of this session.
 
-  --open         Only show it, never minimize it
-  --session ID   Take the newest open run of another session of Rex
+  --open            Only show it, never minimize it
+  --session ID      Take the newest open run of another session of Rex
+  --sidecar BLOCK   The call is the user's from that sidecar, tried once; it needs an ID
 `
 	hubDockHelp = `dock ID [--side right] [--ratio 40] [--json]
 
@@ -119,8 +120,8 @@ Moves a run's float into a split beside the pane that opened it.
   --ratio PERCENT   The run's share of the split, from 1 to 99
 `
 	hubFloatHelp = "float ID [--json]\n\nMoves a docked run back into a minimized float.\n"
-	hubStopHelp  = "stop ID [--json]\n\nEnds a run and closes its pane. Stop an interactive agent once you are done with it,\n" +
-		"but leave a partner to the user.\n"
+	hubStopHelp  = "stop ID [--sidecar BLOCK] [--json]\n\nEnds a run and closes its pane. Stop an interactive agent once you are done with it,\n" +
+		"but leave a partner to the user.\n\n  --sidecar BLOCK   The call is the user's from that sidecar, tried once\n"
 )
 
 func runHub(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -581,10 +582,13 @@ func hubToggle(t *talk, args []string) int {
 	var p wire.HubToggle
 	t.flags.BoolVar(&p.Open, "open", false, "")
 	t.flags.StringVar(&p.Session, "session", "", "")
+	t.sidecarFlag("")
 	rest, code, done := t.parse(args)
 	switch {
 	case done:
 		return code
+	case t.sidecar != "" && (len(rest) != 1 || p.Open || p.Session != ""):
+		return t.wrong("with --sidecar, name one run by its ID, without --open or --session")
 	case len(rest) > 1:
 		return t.wrong("name one run by its ID, or none for the newest")
 	case len(rest) == 1:
@@ -615,6 +619,7 @@ func hubFloat(t *talk, args []string) int {
 }
 
 func hubStop(t *talk, args []string) int {
+	t.sidecarFlag("")
 	id, code, done := t.hubID(args)
 	if done {
 		return code

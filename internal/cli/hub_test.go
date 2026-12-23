@@ -357,6 +357,81 @@ func TestHubWaitJSON(t *testing.T) {
 	}
 }
 
+// The sidecar toggles and stops a run for the user: one short try, and no daemon is started.
+func TestHubFromTheSidecar(t *testing.T) {
+	testenv.Isolate(t)
+	t.Setenv("REX_BLOCK", "block:1")
+	starts := sidecarStub(t, func() {})
+	socket := talkPaths(t).Socket()
+	for _, args := range [][]string{{"toggle", "--sidecar", "block:9", "--", "claude-abc"}, {"stop", "--sidecar", "block:9", "--", "claude-abc"}} {
+		begun := time.Now()
+		talkHere("", append([]string{"hub"}, args...)...).want(t, args[0]+" without a daemon", 1, "the RaptorPack daemon isn't running")
+		if took := time.Since(begun); took > 200*time.Millisecond {
+			t.Errorf("%s without a daemon took %v", args[0], took)
+		}
+	}
+	if _, err := os.Stat(socket); *starts != 0 || err == nil {
+		t.Errorf("started a daemon: %d starts, socket %v", *starts, err)
+	}
+
+	stopped := hubRunAs(func(r *wire.HubRun) { r.Status, r.StoppedBy, r.Layer = "stopped", "hub", "closed" })
+	s := &talkStub{version: version, answer: func(int, string) (any, *wire.Error, bool) { return stopped, nil, false }}
+	starts = sidecarStub(t, func() { s.listen(t) })
+	talkHere("", "hub", "toggle", "claude-abc").want(t, "a toggle that starts the daemon", 0, "codex-x1 (oneshot, closed)")
+	if *starts != 1 {
+		t.Errorf("%d starts, want 1", *starts)
+	}
+	s.wantBlocks(t, "a toggle that starts the daemon", "block:1")
+	s.want(t, "a toggle that starts the daemon", `hub_toggle {"id":"claude-abc"}`)
+
+	for _, c := range []struct {
+		args        []string
+		call, hello string
+	}{
+		{[]string{"toggle", "--sidecar", "block:9", "--", "claude-abc"}, `hub_toggle {"id":"claude-abc"}`, "block:9"},
+		{[]string{"stop", "--sidecar", "block:9", "--", "claude-abc"}, `hub_stop {"id":"claude-abc"}`, "block:9"},
+		{[]string{"stop", "claude-abc"}, `hub_stop {"id":"claude-abc"}`, "block:1"},
+	} {
+		what := strings.Join(c.args, " ")
+		talkHere("", append([]string{"hub"}, c.args...)...).want(t, what, 0, "stopped with hub stop")
+		s.wantBlocks(t, what, c.hello)
+		s.want(t, what, c.call)
+	}
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"toggle", "--sidecar", "block:9"}, "with --sidecar, name one run by its ID"},
+		{[]string{"toggle", "--sidecar", "block:9", "--open", "--", "claude-abc"}, "without --open or --session"},
+		{[]string{"toggle", "--sidecar", "block:9", "--session", "s1", "--", "claude-abc"}, "without --open or --session"},
+		{[]string{"stop", "--sidecar", "block:9"}, "name one run by its ID"},
+		{[]string{"stop", "--sidecar", "", "--", "claude-abc"}, "the block is missing"},
+		{[]string{"run", "--sidecar", "block:9", "codex", "task"}, "not defined: -sidecar"},
+		{[]string{"send", "--sidecar", "block:9", "--", "claude-abc", "text"}, "not defined: -sidecar"},
+		{[]string{"dock", "--sidecar", "block:9", "--", "claude-abc"}, "not defined: -sidecar"},
+	} {
+		what := strings.Join(c.args, " ")
+		talkHere("", append([]string{"hub"}, c.args...)...).want(t, what, 2, c.want, "Usage: raptorpack hub "+c.args[0]+" ")
+		s.want(t, what)
+	}
+	talkHere("", "hub", "toggle", "-h").want(t, "toggle's usage", 0, "Usage: raptorpack hub toggle [ID] [--open] [--session id] [--sidecar BLOCK] [--json]")
+	talkHere("", "hub", "stop", "-h").want(t, "stop's usage", 0, "Usage: raptorpack hub stop ID [--sidecar BLOCK] [--json]")
+
+	release := make(chan struct{})
+	defer close(release)
+	s.set(func(int, string) (any, *wire.Error, bool) {
+		<-release
+		return stopped, nil, false
+	})
+	begun := time.Now()
+	talkHere("", "hub", "stop", "--sidecar", "block:9", "--", "claude-abc").want(t, "a daemon that doesn't answer", 1, "raptorpack hub stop: ")
+	if took := time.Since(begun); took < sidecarTalkLimit || took > sidecarTalkLimit+time.Second {
+		t.Errorf("a daemon that doesn't answer: the call took %v", took)
+	}
+	s.want(t, "a daemon that doesn't answer", "hub_stop")
+}
+
 // Nothing is done twice when its answer got lost, and a wait goes on.
 func TestHubWhenTheDaemonRestarts(t *testing.T) {
 	testenv.Isolate(t)
