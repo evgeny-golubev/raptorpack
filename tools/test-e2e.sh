@@ -62,8 +62,10 @@ EOF
 
 # The claude stub sleeps, or with RP_STUB_LOOP=1 runs the shell code in
 # $N/claude.run once it appears, as its own child so the call is this
-# claude's, and writes the output and "exit CODE" to $N/claude.out. The loop
-# has no word -p alone: the waiter would take it for claude -p.
+# claude's, and writes the output and "exit CODE" to $N/claude.out. With
+# RP_STUB_WAITER=1 as well, it runs Claude's waiter hook instead, again and
+# again, and appends what the waiter prints and "exit CODE" to $N/claude.wake.
+# The loop has no word -p alone: the waiter would take it for claude -p.
 {
 	printf '#!/bin/bash\nn='%s'\n' "$N"
 	cat <<'EOF'
@@ -72,6 +74,12 @@ echo "stub claude ready"
 [ -n "${RP_STUB_LOOP:-}" ] || exec -a "$n/bin/claude" /bin/sleep 100000
 exec -a "$n/bin/claude" /bin/bash -c '
 n=$1
+while [ -n "${RP_STUB_WAITER:-}" ]; do
+	printf "{\"session_id\":\"stub-claude\",\"hook_event_name\":\"Stop\"}" |
+		"$n/bin/raptorpack" hook claude wait 2>>"$n/claude.wake"
+	echo "exit $?" >>"$n/claude.wake"
+	sleep 1
+done
 while :; do
 	if [ -e "$n/claude.run" ]; then
 		code=$(cat "$n/claude.run")
@@ -783,19 +791,20 @@ talk_members() {
 		exit !($v->{you} eq "claude-1" && $m{"claude-1"} && $m{"codex-1"})'
 }
 
-# Prints field $1 of request $REQ as read --request shows it to claude-1:
-# its state, or the "author name text" of each answer.
+# Prints field $1 of request $2, else $REQ, as read --request shows it to
+# claude-1: its state, or the "author name text" of each answer.
 request_field() {
-	out=$(as_claude "$RP read --request $REQ --json") || return 1
+	id=${2:-$REQ}
+	out=$(as_claude "$RP read --request $id --json") || return 1
 	printf '%s\n' "$out" | perl -MJSON::PP -e 'local $/; my $v = decode_json(<STDIN>); my ($id, $field) = @ARGV;
 		for my $p (map { @{ $_->{posts} } } @{ $v->{threads} || [] }) {
 			if ($field eq "state") { print "$_->{state}\n" for grep { $_->{id} == $id } @{ $p->{requests} || [] } }
 			elsif ($p->{kind} eq "answer" && $p->{request} == $id) { print "$p->{from}{author} $p->{from}{name} $p->{text}\n" }
-		}' "$REQ" "$1"
+		}' "$id" "$1"
 }
 
 request_is() {
-	[ "$(request_field state)" = "$1" ]
+	[ "$(request_field state "${2:-}")" = "$1" ]
 }
 
 answered_by_codex() {
@@ -949,6 +958,226 @@ smoke_e2e_talk_verbs() {
 	}
 }
 
+W2='' Q2='' HREQ=''
+
+# Who claude-1 sees has a member named $1.
+talk_has() {
+	out=$(as_claude "$RP who --json") || return 1
+	printf '%s\n' "$out" | perl -MJSON::PP -e 'local $/; my $v = decode_json(<STDIN>);
+		exit !grep { $_->{name} eq $ARGV[0] } @{ $v->{members} }' "$1"
+}
+
+# claude-1 asks $1 the text $2; prints the request's number.
+ask_of() {
+	out=$(as_claude "$RP ask $1 '$2' --json") || {
+		echo "ask $1 failed: $out" >&2
+		return 1
+	}
+	printf '%s\n' "$out" | perl -MJSON::PP -e 'local $/; print decode_json(<STDIN>)->{requests}[0]{id} // ""'
+}
+
+woken() {
+	grep -q "exit 2$" "$N/claude.wake" 2>/dev/null
+}
+
+# A second claude, unfocused, takes its request with the waiter hook: no
+# line is typed into its pane.
+smoke_e2e_claude_waiter() {
+	[ -n "$TCODEX" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	W2=$(rx run -s "$T" -b "$TCODEX" --split=below --focus=false --shell=none \
+		--env RP_STUB_LOOP=1 --env RP_STUB_WAITER=1 -- "$N/bin/claude") || return 1
+	within 100 talk_has claude-2 || {
+		echo "who --json from claude-1 lists no claude-2: $(as_claude "$RP who --json")" >&2
+		return 1
+	}
+	text="Is the waiter test green"
+	asked=$(now_ms)
+	id=$(ask_of claude-2 "$text") && [ -n "$id" ] || return 1
+	within 50 woken || {
+		echo "the waiter did not wake claude-2 with exit 2 within 5 s: $(cat "$N/claude.wake" 2>/dev/null)" >&2
+		return 1
+	}
+	if ! grep -qF "This is request $id." "$N/claude.wake" || ! grep -qF "$text" "$N/claude.wake"; then
+		echo "the waiter printed no framed request $id: $(cat "$N/claude.wake")" >&2
+		return 1
+	fi
+	within 30 request_is delivered "$id" || {
+		echo "request $id is $(request_field state "$id"), not delivered" >&2
+		return 1
+	}
+	rest=$((11000 - $(now_ms) + asked))
+	[ "$rest" -le 0 ] || sleep "$((rest / 1000)).$(printf %03d $((rest % 1000)))"
+	if rx capture -b "$W2" | grep -q "read --request"; then
+		echo "a doorbell line was typed into claude-2's pane:" >&2
+		rx capture -b "$W2" >&2
+		return 1
+	fi
+}
+
+hook_ran() {
+	grep -q "^exit 0$" "$N/codex.hook" 2>/dev/null
+}
+
+# codex.queue has the doorbell's line for request $1, for the hook's session.
+queued() {
+	grep -q "^queue --thread stub-session --message RaptorPack: .*read --request $1\`" "$N/codex.queue" 2>/dev/null
+}
+
+# A codex whose session-start hook told its session gets `codex queue`, not
+# a typed line.
+smoke_e2e_codex_queue() {
+	[ -n "$TCODEX" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	before=$(typed_lines)
+	Q2=$(rx run -s "$T" -b "$TCODEX" --split=below --focus=false --shell=none --env RP_STUB_HOOKS=1 -- "$N/bin/codex") || return 1
+	within 100 hook_ran || {
+		echo "codex-2's session-start hook did not run: $(cat "$N/codex.hook" 2>/dev/null)" >&2
+		return 1
+	}
+	within 100 talk_has codex-2 || {
+		echo "who --json from claude-1 lists no codex-2: $(as_claude "$RP who --json")" >&2
+		return 1
+	}
+	id=$(ask_of codex-2 "Is the queue test green") && [ -n "$id" ] || return 1
+	within 50 queued "$id" || {
+		echo "no codex queue with the doorbell of request $id within 5 s: $(cat "$N/codex.queue" 2>/dev/null)" >&2
+		return 1
+	}
+	sleep 3
+	if [ "$(typed_lines)" != "$before" ] || rx capture -b "$Q2" | grep -q "read --request"; then
+		echo "a line was typed into a codex pane: $(cat "$N/typed.codex")" >&2
+		rx capture -b "$Q2" >&2
+		return 1
+	fi
+}
+
+# Runs the command given without a terminal, in a session of its own, as the
+# plugin runs the sidecar's calls: the daemon then checks the caller's parent.
+no_tty() {
+	perl -MPOSIX=setsid -e 'my $pid = fork // exit 127;
+		if ($pid) { waitpid $pid, 0; exit($? >> 8) }
+		setsid; exec @ARGV or exit 127' "$@"
+}
+
+# raptorpack with the arguments given, from the test shell, is refused as
+# not the user's.
+refused() {
+	if out=$(no_tty "$RP" "$@" 2>&1); then
+		echo "$1 passed from the test shell: $out" >&2
+		return 1
+	fi
+	case $out in
+	*"only a sidecar that RaptorPack opened can speak for you"*) ;;
+	*)
+		echo "$1 from the test shell failed for another reason: $out" >&2
+		return 1
+		;;
+	esac
+}
+
+held_shown() {
+	rx capture -b "$TSIDE" | grep -Eq "codex-1 holds request $HREQ( |$)"
+}
+
+held_gone() {
+	[ -z "$(snap_get "$TFEED" 'join ",", grep { $_ == '"$HREQ"' } map { $_->{request} } @{ $s->{data}{talk}{held} || [] }')" ] &&
+		! held_shown
+}
+
+# Why the sidecar's own call may not count as the user's: the plugin's
+# processes and what server.status says of it.
+held_diagnose() {
+	rx capture -b "$TSIDE" >&2
+	plugin=$(ps -axww -o pid=,ppid=,command= | awk -v server="$PID" '$2 == server && /\/MacOS\/rex( |$)/ { print $1 }')
+	[ -z "$plugin" ] || ps -o pid,ppid,tty,command -p "$(tree_of "$plugin" | paste -sd, -)" >&2
+	rx server status --json | grep -A3 '"plugins"' >&2
+}
+
+# codex-1 leaves a request to the user. A call from the test shell can't
+# decide it; the sidecar's x cancels it.
+smoke_e2e_held_user() {
+	[ -n "$REQ" ] || {
+		echo "skipped: smoke_e2e_doorbell did not pass" >&2
+		return 1
+	}
+	# A pane rests 10 s after a line typed into it.
+	last=$(stat -f %m "$N/typed.codex") || return 1
+	rest=$((last + 11 - $(date +%s)))
+	[ "$rest" -le 0 ] || sleep "$rest"
+	touch "$N/codex.hold"
+	HREQ=$(ask_of codex-1 "Can I drop the old table") && [ -n "$HREQ" ] && within 150 request_is held "$HREQ"
+	ok=$?
+	rm -f "$N/codex.hold"
+	[ "$ok" = 0 ] || {
+		echo "request ${HREQ:-?} is not held within 15 s: $(request_field state "$HREQ"); codex log: $(cat "$N/codex.log" 2>/dev/null)" >&2
+		return 1
+	}
+	"$RP" select --sidecar "$TSIDE" --agent "$TCODEX" || return 1
+	within 50 held_shown || {
+		echo "OPEN shows no codex-1 holds request $HREQ:" >&2
+		rx capture -b "$TSIDE" >&2
+		return 1
+	}
+	answers=$(request_field answers "$HREQ")
+	refused cancel --sidecar "$TSIDE" -- "$HREQ" || return 1
+	refused answer --sidecar "$TSIDE" -- "$HREQ" x || return 1
+	request_is held "$HREQ" && [ "$(request_field answers "$HREQ")" = "$answers" ] || {
+		echo "the refused calls changed request $HREQ: $(request_field state "$HREQ"), $(request_field answers "$HREQ")" >&2
+		return 1
+	}
+	press "$T" "$TSIDE" arrow_down || return 1
+	start=$(now_ms)
+	press "$T" "$TSIDE" x x || return 1
+	until held_gone; do
+		if [ "$(($(now_ms) - start))" -gt 1000 ]; then
+			echo "request $HREQ is still held or shown 1 s after the sidecar's x:" >&2
+			held_diagnose
+			return 1
+		fi
+		sleep 0.05
+	done
+	request_is cancelled "$HREQ" || {
+		echo "request $HREQ is $(request_field state "$HREQ"), not cancelled, after the sidecar's x:" >&2
+		held_diagnose
+		return 1
+	}
+}
+
+# Each talk call of the sidecar from the test shell goes through the whole
+# user check (ui.json, the plugin's PID, ps) and is refused in under 500 ms.
+timing_e2e_talk() {
+	[ -n "$HREQ" ] || {
+		echo "skipped: smoke_e2e_held_user did not pass" >&2
+		return 1
+	}
+	worst=0
+	for verb in answer cancel; do
+		i=0
+		while [ "$i" -lt 5 ]; do
+			if [ "$verb" = answer ]; then
+				set -- answer --sidecar "$TSIDE" -- "$HREQ" x
+			else
+				set -- cancel --sidecar "$TSIDE" -- "$HREQ"
+			fi
+			start=$(now_ms)
+			refused "$@" || return 1
+			ms=$(($(now_ms) - start))
+			[ "$ms" -lt 500 ] || {
+				echo "$verb --sidecar took $ms ms, 500 or more" >&2
+				return 1
+			}
+			[ "$ms" -le "$worst" ] || worst=$ms
+			i=$((i + 1))
+		done
+	done
+	echo "     talk calls: at most $worst ms"
+}
+
 no_real_agents
 make_repo || exit 1
 start_server || exit 1
@@ -963,4 +1192,8 @@ guarded smoke_e2e_tasks
 guarded smoke_e2e_talk_tab
 guarded smoke_e2e_doorbell
 guarded smoke_e2e_talk_verbs
+guarded smoke_e2e_claude_waiter
+guarded smoke_e2e_codex_queue
+guarded smoke_e2e_held_user
+guarded timing_e2e_talk
 summary

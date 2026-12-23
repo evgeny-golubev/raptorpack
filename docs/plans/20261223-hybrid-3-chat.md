@@ -321,16 +321,16 @@ Waves: {1, 3, 4} → {2, 5, 6} → 7 → {8, 10} → {9, 11} → 12 → 13.
 
 **Depends on:** Task 8, Task 10
 
-- [ ] `smoke_e2e_claude_waiter`: start a stub claude with `RP_STUB_LOOP=1 RP_STUB_WAITER=1` in a second, unfocused pane (`claude-2`). Ask it through the first claude's `$N/claude.run`. Within 5 s, `$N/claude.wake` has the framed request and exit code 2; the request is `delivered`; after the 10 s `patience`, the pane's capture still has no doorbell line.
-- [ ] `smoke_e2e_codex_queue`: start a stub codex with `RP_STUB_HOOKS=1` (`codex-2`), wait for its hook to have run, ask it; within 5 s `$N/codex.queue` has `queue --thread stub-session --message …` with the doorbell's line, and nothing is typed into its pane.
-- [ ] `smoke_e2e_held_user`, more than 10 s after the last line typed into codex-1's pane (wait the rest of the cooldown, or allow 15 s for delivery):
+- [x] `smoke_e2e_claude_waiter`: start a stub claude with `RP_STUB_LOOP=1 RP_STUB_WAITER=1` in a second, unfocused pane (`claude-2`). Ask it through the first claude's `$N/claude.run`. Within 5 s, `$N/claude.wake` has the framed request and exit code 2; the request is `delivered`; after the 10 s `patience`, the pane's capture still has no doorbell line.
+- [x] `smoke_e2e_codex_queue`: start a stub codex with `RP_STUB_HOOKS=1` (`codex-2`), wait for its hook to have run, ask it; within 5 s `$N/codex.queue` has `queue --thread stub-session --message …` with the doorbell's line, and nothing is typed into its pane.
+- [x] `smoke_e2e_held_user`, more than 10 s after the last line typed into codex-1's pane (wait the rest of the cooldown, or allow 15 s for delivery):
   - create `$N/codex.hold`, ask codex-1 through `$N/claude.run`; within 15 s the request is `held`; after selecting codex-1 in MEMBERS, OPEN shows `codex-1 holds request N`;
   - from the test shell, `raptorpack cancel --sidecar $SIDE -- N` and `answer --sidecar $SIDE -- N x` fail with "only a sidecar that RaptorPack opened can speak for you", and `read --request N --json` shows nothing new: a plain shell isn't the user;
   - in the sidecar, `down` to the held row and `x`; within 1 s the request is `cancelled`, and the OPEN row is gone;
   - if the sidecar's cancel is refused, print `ps -o pid,ppid,tty,command` of the plugin's tree and the `server.status` plugins, and fail.
-- [ ] `timing_e2e_talk`: five `answer --sidecar $SIDE -- N x` and five `cancel --sidecar $SIDE -- N` from the test shell, each refused after the whole user check (`ui.json`, the plugin PID, `ps`); each returns in under 500 ms.
-- [ ] Tests: `no_real_agents` before and after each smoke; `ps` shows no `osascript`, `security` or real agent in the test tree.
-- [ ] run tests - must pass (`make check-e2e`)
+- [x] `timing_e2e_talk`: five `answer --sidecar $SIDE -- N x` and five `cancel --sidecar $SIDE -- N` from the test shell, each refused after the whole user check (`ui.json`, the plugin PID, `ps`); each returns in under 500 ms.
+- [x] Tests: `no_real_agents` before and after each smoke; `ps` shows no `osascript`, `security` or real agent in the test tree.
+- [x] run tests - must pass (`make check-e2e`)
 
 ### Task 12: Verify acceptance criteria
 
