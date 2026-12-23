@@ -972,10 +972,10 @@ func TestFollowHubRuns(t *testing.T) {
 		followWait(pollEvery + sendEvery)
 		wants("moved", "agy-old done external | codex-1 running blocked docked external open | claude-1 running minimized open")
 
-		f.tab(true, "p", a, b, p)
+		follower.pin("p") // its float's focus wouldn't select it
 		followWait(sendEvery)
 		wants("another agent is selected", "codex-1 running blocked docked open | claude-1 running minimized open")
-		f.tab(true, "a", a, b, p)
+		follower.pin("")
 		followWait(sendEvery)
 
 		f.tab(false, "a", a, b, p)
@@ -1277,4 +1277,61 @@ func TestMemberNames(t *testing.T) {
 	if got := memberNames(nil, agents[1:2]); got["oneshot"] != "agy-1" {
 		t.Errorf("without the conversation: %v", got)
 	}
+}
+
+// A Hub float that gets the focus, such as one the sidecar toggled, keeps the details.
+func TestFollowFocusOnAHubFloat(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		api := &followRex{}
+		f.model.rex, f.model.shown.Rex = api, wire.RexStatus{Connected: true, InstanceID: "i"}
+		f.session(1, "task a")
+		f.session(2, "task b")
+		a, b, i, d, j := followAgent("a", 1), followAgent("b", 2), followAgent("i", 3), followAgent("d", 4), followAgent("j", 5)
+		b.Agent, i.Agent = "codex", "codex"
+		i.Label, d.Label, j.Label = "Hub: codex · stay", "Hub: claude · dock", "Hub: claude"
+		tabID := f.followTalk()
+		f.opens(tabID, "a", hub.Run{ID: "codex-i", Agent: agent.Codex, Mode: hub.Interactive, Block: "i"})
+		f.opens(tabID, "a", hub.Run{ID: "claude-d", Agent: agent.Claude, Mode: hub.Interactive, Block: "d"})
+		api.has(followFloat("i", ""), rex.Layer{Kind: rex.LayerTiled, Blocks: []rex.Block{{BlockID: "d"}}})
+		focus := func(block string) {
+			f.tab(true, block, a, b, i, d, j)
+			followWait(sendEvery)
+		}
+		wants := func(what, selected, runs string) {
+			t.Helper()
+			if got := f.last(); got.Selected != selected || got.runs() != runs {
+				t.Errorf("%s: %q with %q, want %q with %q", what, got.Selected, got.runs(), selected, runs)
+			}
+		}
+		f.tab(true, "a", a, b, i, d, j)
+		follower := f.follow("side")
+		followWait(time.Second)
+		both := "codex-i running external open | claude-d running docked external open"
+		wants("at the start", "a", both)
+
+		focus("i")
+		wants("the run's float has the focus", "a", both)
+		focus("shell")
+		wants("the focus went back to a shell", "a", both)
+
+		focus("i")
+		follower.pin("b")
+		followWait(sendEvery)
+		wants("pinned while a Hub float has the focus", "b", "codex-i running open | claude-d running docked open")
+		focus("j")
+		wants("another Hub float has the focus", "b", "codex-i running open | claude-d running docked open")
+		focus("a")
+		wants("a plain pane has the focus", "a", both)
+
+		focus("d")
+		wants("a docked Hub pane has the focus", "d", "codex-i running open | claude-d running docked open")
+		focus("b")
+		wants("a plain agent pane has the focus", "b", "codex-i running open | claude-d running docked open")
+
+		focus("a")
+		focus("i")
+		f.ends("codex-i", hub.Stopped)
+		followWait(talkWait + sendEvery)
+		wants("stopped from the sidecar", "a", "codex-i stopped external open | claude-d running docked external open")
+	})
 }

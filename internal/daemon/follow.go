@@ -80,6 +80,8 @@ type follower struct {
 	saidAt time.Time           // when it was last read
 	news   <-chan struct{}     // closed once it may have changed since. Nil when it has to be read
 	places map[string]runPlace // of the open panes of Hub runs, by block ID
+	// focusKept is the last focused pane that isn't a Hub float.
+	focusKept string
 }
 
 // tabTalk is what a tab shows of its conversation.
@@ -161,7 +163,7 @@ func newFollower(m *model, t *talk, from *sources, block string, settings func()
 }
 
 // pin shows this member whichever pane has focus, until it leaves the tab or the
-// tab's focus moves. An empty ID follows the focus again.
+// tab's focus moves to a pane that isn't a Hub float. An empty ID follows the focus again.
 func (f *follower) pin(block string) {
 	f.mu.Lock()
 	f.pinned, f.pinFocus = block, f.model.tab(f.block).focused
@@ -244,6 +246,12 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	if f.tab.id != before.id {
 		f.members, f.shown = map[string]*member{}, nil
 		f.said, f.saidAt, f.news, f.places = tabTalk{}, time.Time{}, nil, nil
+		f.focusKept = ""
+	}
+	// Focus on a Hub float, such as one the sidecar toggled, doesn't move the details.
+	float := f.hubFloat(f.tab.focused)
+	if !float {
+		f.focusKept = f.tab.focused
 	}
 	if !f.tab.active {
 		for _, m := range f.members {
@@ -286,10 +294,10 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 		last = f.shown.pane.BlockID
 	}
 	want := pinned
-	if f.tab.focused != pinFocus {
+	if f.tab.focused != pinFocus && !float {
 		want = ""
 	}
-	chosen := sessiontab.Select(list, want, f.tab.focused, last)
+	chosen := sessiontab.Select(list, want, f.focusKept, last)
 	f.mu.Lock()
 	if (want != pinned || chosen != want) && f.pinned == pinned && f.pinFocus == pinFocus {
 		f.pinned = "" // a newer pin waits for the next look
@@ -299,6 +307,17 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 		f.shown, f.shownAt, f.readAt, f.dirty = m, now, now, true
 		f.gather(ctx, m)
 	}
+}
+
+// hubFloat is whether the pane is a Hub run's that isn't docked, as far as is known.
+func (f *follower) hubFloat(block string) bool {
+	label := ""
+	if i := slices.IndexFunc(f.tab.panes, func(p paneInfo) bool { return p.block == block }); i >= 0 {
+		label = f.tab.panes[i].label
+	} else if i := slices.IndexFunc(f.tab.agents, func(p wire.AgentPane) bool { return p.BlockID == block }); i >= 0 {
+		label = f.tab.agents[i].Label
+	}
+	return agent.IsHub(label) && !f.places[block].docked
 }
 
 // readTalk reads the tab's conversation when it may have changed, which a change of any
