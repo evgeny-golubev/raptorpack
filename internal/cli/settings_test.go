@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
@@ -121,13 +122,19 @@ func TestSettingsTellsTheDaemon(t *testing.T) {
 	if code, _, _ := runMain("settings", "list"); code != 0 {
 		t.Errorf("list: %d", code)
 	}
-	close(calls)
-	var methods []string
-	for m := range calls {
-		methods = append(methods, m.Method)
+	// Not closed: a call that took longer than notifySettings waits can still come.
+	select {
+	case m := <-calls:
+		if m.Method != wire.MethodSettingsChanged {
+			t.Errorf("the daemon got %q", m.Method)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the daemon got nothing")
 	}
-	if len(methods) != 1 || methods[0] != wire.MethodSettingsChanged {
-		t.Errorf("the daemon got %q", methods)
+	select {
+	case m := <-calls:
+		t.Errorf("the daemon also got %q", m.Method)
+	case <-time.After(100 * time.Millisecond):
 	}
 }
 
