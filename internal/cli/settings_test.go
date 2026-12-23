@@ -95,6 +95,17 @@ func TestSettingsRefusals(t *testing.T) {
 	}
 }
 
+func TestSetSettingOtherType(t *testing.T) {
+	testenv.Isolate(t)
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setSetting(p, "sidecar.width", "40"); err == nil {
+		t.Error("a string value was taken")
+	}
+}
+
 func TestSettingsBrokenFile(t *testing.T) {
 	testenv.Isolate(t)
 	pluginWrite(t, settingsFile(t), "[sidecar\n", 0o644)

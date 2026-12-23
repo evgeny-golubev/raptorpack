@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"time"
 
@@ -77,6 +78,8 @@ func setSetting(p paths.Paths, key string, value any) (config.Item, error) {
 		err = config.Set(p.Settings(), key, v)
 	case int:
 		err = config.Set(p.Settings(), key, v)
+	default:
+		err = fmt.Errorf("%s can't be set to %v", key, value)
 	}
 	if err != nil {
 		return config.Item{}, err
