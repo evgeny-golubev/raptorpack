@@ -210,8 +210,7 @@ smoke_fed_browses() {
 	wait_cli_log "focus --agent block:2"
 }
 
-# On the page, space flips the first item; a failing set shows the toast.
-smoke_fed_settings() {
+fed_settings_steps() {
 	press "$S" "$SIDE" "," "," || return 1
 	wait_capture "$SIDE" "SETTINGS" || return 1
 	: >"$N/cli.log"
@@ -220,6 +219,12 @@ smoke_fed_settings() {
 	touch "$N/cli.fail"
 	press "$S" "$SIDE" space " " || return 1
 	wait_capture "$SIDE" "exit 1"
+}
+
+# On the page, space flips the first item; a failing set shows the toast. The
+# page closes and cli.fail goes on every path, so later smokes start clean.
+smoke_fed_settings() {
+	fed_settings_steps
 	ok=$?
 	rm -f "$N/cli.fail"
 	press "$S" "$SIDE" escape || return 1
