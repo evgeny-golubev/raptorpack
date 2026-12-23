@@ -54,10 +54,9 @@ type hubs struct {
 
 	// restored are the Hub panes that were open when the Rex Server before instance
 	// ended, which it can bring back with only a login shell, until restoredBy.
-	instance    string
-	restored    map[string]uiPane
-	restoredBy  time.Time
-	restoreWait time.Duration
+	instance   string
+	restored   map[string]uiPane
+	restoredBy time.Time
 
 	mu sync.Mutex // held for a whole call or look, so also from a paste to its Enter
 }
@@ -67,7 +66,6 @@ func newHubs(ctx context.Context, t *talk, p paths.Paths, adapters map[agent.Kin
 		ctx: ctx, talk: t, model: t.model, ui: t.ui, opener: newOpener(nil, t.binary, t.log, t.ui), log: t.log,
 		runs: hub.NewRuns(t.store, p.Hub()), dir: p.Hub(), home: p.Home, shell: hub.LoginShell(os.Getenv("SHELL")),
 		every: hubEvery, pause: deliver.EnterPause, woken: make(chan struct{}, 1), adapters: adapters,
-		restoreWait: restoreWait,
 	}
 }
 
@@ -220,7 +218,7 @@ func (h *hubs) closeRestored() bool {
 		return false
 	}
 	if server.InstanceID != h.instance {
-		h.instance, h.restored, h.restoredBy = server.InstanceID, map[string]uiPane{}, h.talk.now().Add(h.restoreWait)
+		h.instance, h.restored, h.restoredBy = server.InstanceID, map[string]uiPane{}, h.talk.now().Add(restoreWait)
 		for block, p := range h.ui.earlierPanes(server.InstanceID) {
 			if agent.IsHub(p.Label) {
 				h.restored[block] = p
