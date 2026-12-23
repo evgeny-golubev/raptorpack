@@ -22,17 +22,27 @@ mkdir -p "$SNAP" && echo "$RP" >"$SNAP/bin" || exit 1
 REAL_HOME=$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')
 
 # Stub agents: each tells Rex it is idle, then runs under its own full path,
-# so the guard can tell it from a real agent.
+# so the guard can tell it from a real agent. Each first appends one line to
+# $N/argv.<agent>: its $0, HOME, PATH and arguments, each through printf %q,
+# so an argument with blank lines stays on the line.
 #
 # The codex stub logs each line typed into its pane to $N/typed.codex, and
 # answers a doorbell's request, or holds it while $N/codex.hold exists. With
 # RP_STUB_HOOKS=1 it first runs its session-start hook, under the exec -a so
-# the hook finds a codex above it. `codex queue …` logs to $N/codex.queue.
+# the hook finds a codex above it. `codex queue …` logs to $N/codex.queue,
+# and `codex exec TASK` prints "stub codex exec" and the task.
 {
 	printf '#!/bin/bash\nn='%s'\n' "$N"
 	cat <<'EOF'
+printf -v argv ' %q' "$0" "HOME=$HOME" "PATH=$PATH" "$@"
+printf '%s\n' "${argv# }" >>"$n/argv.codex"
 if [ "${1:-}" = queue ]; then
 	printf '%s\n' "$*" >>"$n/codex.queue"
+	exit 0
+fi
+if [ "${1:-}" = exec ]; then
+	echo "stub codex exec"
+	printf '%s\n' "${@: -1}"
 	exit 0
 fi
 printf '\033]7501;state=idle:app=codex\007'
@@ -97,9 +107,22 @@ EOF
 # (with its subagent and plan) under the test HOME and $N/app, or $N/repo when
 # started there. The sample's times move to a minute ago and its /src/app to
 # that folder: the daemon shows a plan only for 10 minutes after its last step.
+# Before that, `claude -p` prints Claude's stream-json (a Read, "stub step",
+# then after $N/claude.slow's seconds, if any, "stub answer") and exits.
 {
-	printf '#!/bin/bash\nsrc='%s' home='%s' cwd='%s' repo='%s'\n' "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app" "$N/repo"
+	printf '#!/bin/bash\nn='%s' src='%s' home='%s' cwd='%s' repo='%s'\n' "$N" "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app" "$N/repo"
 	cat <<'EOF'
+printf -v argv ' %q' "$0" "HOME=$HOME" "PATH=$PATH" "$@"
+printf '%s\n' "${argv# }" >>"$n/argv.claude"
+for arg; do
+	[ "$arg" = -p ] || continue
+	echo '{"type":"system","subtype":"init","model":"stub-model","cwd":"'"$PWD"'"}'
+	echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}'
+	echo '{"type":"assistant","message":{"content":[{"type":"text","text":"stub step"}]}}'
+	[ -f "$n/claude.slow" ] && sleep "$(cat "$n/claude.slow")"
+	echo '{"type":"result","subtype":"success","result":"stub answer","is_error":false}'
+	exit 0
+done
 [ "$(pwd -P)" = "$(cd "$repo" 2>/dev/null && pwd -P)" ] && cwd=$repo
 id=e2e-$$
 project=$home/.claude/projects/$(printf %s "$cwd" | sed 's/[^A-Za-z0-9]/-/g')
@@ -197,6 +220,7 @@ no_real_agents() {
 			fi
 		done
 	done
+	hub_path_fixed
 	for pid in $daemons; do
 		env=$(ps -E -ww -o command= -p "$pid") || continue
 		case " $env " in
@@ -213,6 +237,53 @@ no_real_agents() {
 			;;
 		esac
 	done
+}
+
+# Fails the run at once unless every stub ran from $N/bin with the test HOME
+# and the fixed PATH, as its line in $N/argv.* tells. Rex puts the login
+# shell's PATH, the fixed one too, after a pane's own: an entry seen before
+# counts once.
+hub_path_fixed() {
+	for log in "$N"/argv.*; do
+		[ -f "$log" ] || continue
+		while IFS= read -r line; do
+			case ${line%% *} in
+			"$N/bin/"*) ;;
+			*)
+				echo "guard: ${log##*/} has a run outside $N/bin: $line" >&2
+				exit 1
+				;;
+			esac
+			rest=${line#* }
+			home=${rest%% *}
+			rest=${rest#* }
+			path=${rest%% *}
+			path=$(printf '%s' "${path#PATH=}" | awk -v RS=: '!seen[$0]++ { printf "%s%s", sep, $0; sep = ":" }')
+			[ "$home" = "HOME=$HOME" ] && [ "${rest#PATH=}" != "$rest" ] && [ "$path" = "$PATH" ] || {
+				echo "guard: ${log##*/} has a run without HOME=$HOME and the fixed PATH: $line" >&2
+				exit 1
+			}
+		done <"$log"
+	done
+}
+
+# The lines of $N/argv.$1: one per run of that stub.
+argv_lines() {
+	if [ -f "$N/argv.$1" ]; then
+		wc -l <"$N/argv.$1" | tr -d ' '
+	else
+		echo 0
+	fi
+}
+
+# Fails the run at once unless stub $1 ran exactly once since it had $2
+# lines: a missing line means something else ran.
+argv_grew() {
+	ag=$(argv_lines "$1")
+	[ "$ag" = $(($2 + 1)) ] || {
+		echo "guard: $1 logged $((ag - $2)) runs, not 1" >&2
+		exit 1
+	}
 }
 
 # macOS may hide another process's environment from ps -E: then daemon $1's
@@ -337,6 +408,66 @@ guard_catches_real_agents() {
 	wait "$fake" 2>/dev/null
 	[ "$caught" != 0 ] || {
 		echo "the guard missed a running $N/real/codex" >&2
+		return 1
+	}
+	guard_catches_argv
+}
+
+# The guard fails on a stub's run in $N/argv.* outside $N/bin or with the real
+# HOME, and takes an argument with blank lines that the stub logged on one line.
+guard_catches_argv() {
+	argv_caught "outside \$N/bin" "$N/real/claude HOME=$HOME PATH=$PATH -p" || return 1
+	argv_caught "with the real HOME" "$N/bin/claude HOME=${REAL_HOME:-/Users/x} PATH=$PATH -p" || return 1
+	/bin/bash -c 'printf "%q " "$@"' _ "$N/bin/claude" "HOME=$HOME" "PATH=$PATH" -p "$(printf 'one\n\ntwo')" >"$N/argv.claude"
+	echo >>"$N/argv.claude"
+	(
+		trap - EXIT
+		no_real_agents
+	)
+	caught=$?
+	rm -f "$N/argv.claude"
+	[ "$caught" = 0 ] || {
+		echo "the guard refused a multi-line argument on one line" >&2
+		return 1
+	}
+}
+
+# The guard fails on a line $2 in $N/argv.claude, a run $1.
+argv_caught() {
+	printf '%s\n' "$2" >"$N/argv.claude"
+	(
+		trap - EXIT
+		no_real_agents
+	) 2>/dev/null
+	caught=$?
+	rm -f "$N/argv.claude"
+	[ "$caught" != 0 ] || {
+		echo "the guard missed a claude run $1" >&2
+		return 1
+	}
+}
+
+# A precondition of every Hub smoke: a pane opened as the Hub opens one
+# (shell = "none", `$SHELL -l -c 'exec …'`, so through login(1) and
+# /etc/zprofile) sees the test HOME, the fixed PATH and the stub agents. No
+# HOME= in front, unlike a Hub run's: this proves the .zprofile alone.
+smoke_e2e_hub_path() {
+	printf '#!/bin/sh\n{ echo "HOME=$HOME"; echo "PATH=$PATH"; command -v claude; command -v codex; } >%s.tmp\nmv %s.tmp %s\n' \
+		"$N/hub-path.out" "$N/hub-path.out" "$N/hub-path.out" >"$N/hub-path.sh" && chmod +x "$N/hub-path.sh" || return 1
+	hp=$(new_session hubpath) || return 1
+	rx "do" -s "$hp" -e "
+local r = rex.call('session.view', { session_id = '$hp' })
+local _, err = rex.call('session.new_layer', { session_id = '$hp', window_id = (r.view or r).windows[1].window_id,
+	bounds = { 0.1, 0.08, 0.8, 0.78 }, focus = false, layout = { block = {
+		flavor = 'com.superlogical.terminal.shell', label = 'Hub: path',
+		options = { command = { '$SHELL', '-l', '-c', \"exec '$N/hub-path.sh'\" }, shell = 'none', cwd = '$N' } } } })
+if err then error(err) end" >/dev/null || return 1
+	within 100 test -f "$N/hub-path.out"
+	got=$(cat "$N/hub-path.out" 2>/dev/null)
+	rx kill "$hp" >/dev/null
+	want=$(printf 'HOME=%s\nPATH=%s\n%s\n%s' "$HOME" "$PATH" "$N/bin/claude" "$N/bin/codex")
+	[ "$got" = "$want" ] || {
+		printf 'a Hub pane sees\n%s\nnot\n%s\n' "${got:-nothing}" "$want" >&2
 		return 1
 	}
 }
@@ -1204,6 +1335,9 @@ no_real_agents
 make_repo || exit 1
 start_server || exit 1
 check guard_catches_real_agents
+no_real_agents
+smoke_e2e_hub_path || exit 1
+echo "ok   smoke_e2e_hub_path"
 guarded smoke_e2e_sidecar
 guarded smoke_e2e_reconnect
 guarded smoke_e2e_boxes

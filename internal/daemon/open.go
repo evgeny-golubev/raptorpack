@@ -61,7 +61,7 @@ func newOpener(api rex.API, binary string, log *slog.Logger, ui *uiState) *opene
 func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 	block := map[string]any{"flavor": p.flavor, "label": p.label}
 	if p.flavor == "" {
-		command := openCommand(o.binary, os.Getenv("RAPTORPACK_HOME"), p.args)
+		command := openCommand(o.binary, os.Getenv("RAPTORPACK_HOME"), os.Getenv("HOME"), p.args)
 		if p.shell != "" {
 			command = hub.LoginCommand(p.shell, command)
 		}
@@ -172,10 +172,12 @@ func (o *opener) call(ctx context.Context, method string, params, out any) error
 }
 
 // openCommand passes RAPTORPACK_HOME on, since Rex starts the pane and not we.
-func openCommand(binary, home string, args []string) []string {
+// HOME goes with it: a Hub pane's login(1) sets the user's real HOME, which a
+// trial (tests, --dev) must never see.
+func openCommand(binary, rpHome, home string, args []string) []string {
 	var command []string
-	if home != "" {
-		command = []string{"/usr/bin/env", "RAPTORPACK_HOME=" + home}
+	if rpHome != "" {
+		command = []string{"/usr/bin/env", "RAPTORPACK_HOME=" + rpHome, "HOME=" + home}
 	}
 	return append(append(command, binary), args...)
 }

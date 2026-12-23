@@ -75,6 +75,12 @@ REX_BIN=$(command -v rex) || REX_BIN=
 # linked: its folder (say ~/.local/bin) may hold the user's real agents.
 [ -z "$REX_BIN" ] || ln -s "$REX_BIN" "$N/bin/rex" || exit 1
 export PATH="$N/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+# A Hub float runs `$SHELL -l -c …` under login(1), which sets the user's real
+# HOME, and /etc/zprofile's path_helper puts the system's folders before
+# $N/bin. Only zsh reads ZDOTDIR (bash and fish would read the real HOME's
+# files), and this .zprofile, run after /etc/zprofile, puts both back.
+export SHELL=/bin/zsh
+printf 'export HOME=%s PATH=%s\n' "'$HOME'" "'$PATH'" >"$HOME/.zprofile"
 AGENTS="claude codex pi opencode agy cursor-agent agent gemini"
 for agent in $AGENTS; do
 	where=$(command -v "$agent") || continue

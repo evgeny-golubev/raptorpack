@@ -19,18 +19,18 @@ import (
 
 func TestOpenCommand(t *testing.T) {
 	for _, c := range []struct {
-		name, binary, home string
-		want               []string
+		name, binary, rpHome, home string
+		want                       []string
 	}{
-		{"normal", "/opt/homebrew/bin/raptorpack", "", []string{"/opt/homebrew/bin/raptorpack", "pane", "session"}},
-		{"moved", "/bin/raptorpack", "/tmp/trial", []string{
-			"/usr/bin/env", "RAPTORPACK_HOME=/tmp/trial", "/bin/raptorpack", "pane", "session",
+		{"normal", "/opt/homebrew/bin/raptorpack", "", "/Users/me", []string{"/opt/homebrew/bin/raptorpack", "pane", "session"}},
+		{"moved", "/bin/raptorpack", "/tmp/trial", "/tmp/h", []string{
+			"/usr/bin/env", "RAPTORPACK_HOME=/tmp/trial", "HOME=/tmp/h", "/bin/raptorpack", "pane", "session",
 		}},
-		{"spaces", "/Users/me/My Tools/raptorpack", "/tmp/my trial", []string{
-			"/usr/bin/env", "RAPTORPACK_HOME=/tmp/my trial", "/Users/me/My Tools/raptorpack", "pane", "session",
+		{"spaces", "/Users/me/My Tools/raptorpack", "/tmp/my trial", "/tmp/my h", []string{
+			"/usr/bin/env", "RAPTORPACK_HOME=/tmp/my trial", "HOME=/tmp/my h", "/Users/me/My Tools/raptorpack", "pane", "session",
 		}},
 	} {
-		if got := openCommand(c.binary, c.home, []string{"pane", "session"}); !slices.Equal(got, c.want) {
+		if got := openCommand(c.binary, c.rpHome, c.home, []string{"pane", "session"}); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q", c.name, got)
 		}
 	}
@@ -71,7 +71,7 @@ func openPayload(t *testing.T, s *rextest.Server, method string) map[string]any 
 func openLayout(o *opener, label string) map[string]any {
 	return map[string]any{"block": map[string]any{
 		"flavor": "com.superlogical.terminal.shell", "label": label, "options": map[string]any{
-			"command": []any{"/usr/bin/env", "RAPTORPACK_HOME=" + os.Getenv("RAPTORPACK_HOME"), o.binary, "pane", "session"},
+			"command": []any{"/usr/bin/env", "RAPTORPACK_HOME=" + os.Getenv("RAPTORPACK_HOME"), "HOME=" + os.Getenv("HOME"), o.binary, "pane", "session"},
 			"shell":   "none", "cwd": "/my src",
 		},
 	}}
@@ -227,7 +227,7 @@ func TestOpenMinimizedThroughALoginShell(t *testing.T) {
 
 	options := openPayload(t, s, "session.new_layer")["layout"].(map[string]any)["block"].(map[string]any)["options"]
 	if want := (map[string]any{"shell": "none", "cwd": "/my src", "command": []any{"/bin/bash", "-l", "-c",
-		"exec '/usr/bin/env' 'RAPTORPACK_HOME=" + os.Getenv("RAPTORPACK_HOME") + "' '/bin/raptorpack' 'pane' 'session'"}}); !reflect.DeepEqual(options, want) {
+		"exec '/usr/bin/env' 'RAPTORPACK_HOME=" + os.Getenv("RAPTORPACK_HOME") + "' 'HOME=" + os.Getenv("HOME") + "' '/bin/raptorpack' 'pane' 'session'"}}); !reflect.DeepEqual(options, want) {
 		t.Errorf("options\ngot  %v\nwant %v", options, want)
 	}
 	layer := openView(t, o, p.session).Layers[1].LayerID
