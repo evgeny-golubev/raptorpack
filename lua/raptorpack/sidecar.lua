@@ -85,10 +85,15 @@ local function poll(self)
 	if changed then
 		local env, err = snap.load(path(self, ".json"))
 		if env then
-			self.cache.env = env
+			self.cache.env, self.cache.load_err = env, nil
 			redraw = true
 		else
-			rex.log("raptorpack: sidecar: " .. tostring(err))
+			-- Read it again at the next poll, but log the error once.
+			self.cache.monitor.seq = self.cache.env and self.cache.env.seq
+			if err ~= self.cache.load_err then
+				rex.log("raptorpack: sidecar: " .. tostring(err))
+			end
+			self.cache.load_err = err
 		end
 	end
 	if want_ensure then

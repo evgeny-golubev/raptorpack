@@ -1,10 +1,12 @@
--- Run: rex do lua/raptorpack/test_sidecar.lua (tools/test-server.sh does).
+-- Run: sh tools/test-server.sh (a throwaway Rex Server).
 local real = rex
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 
 local S, W, BIN = "session:1", "window:1", "/stub/raptorpack"
--- The snapshot folder lives under the test HOME, never the real state.
-local home = os.getenv("HOME") .. "/test_sidecar"
+-- The snapshot folder lives in a new folder, never the real state.
+local home = assert(real.exec({ "/usr/bin/mktemp", "-d" }), "mktemp")
+assert(home.ok, "mktemp: " .. tostring(home.stderr))
+home = home.stdout:gsub("%s+$", "")
 local snapdir = home .. "/state/snap"
 local st, sidecar, snap
 -- Loaded for each test and dropped at the end: cli.lua requires snap.lua when
@@ -234,6 +236,25 @@ function tests.changed_seq_redraws_and_same_seq_does_not_decode()
 	equal(s.seq, 11, "state seq")
 	equal(s.drawn_seq, 11, "state drawn_seq")
 	equal(s.banner, nil, "no banner")
+end
+
+function tests.unreadable_snapshot_is_read_again()
+	local b = ready()
+	local name = snapdir .. "/" .. snap.file_name(W)
+	write(name .. ".json", "{not json")
+	write(name .. ".seq", "11 101\n")
+	poll()
+	equal(#st.logs, 1, "logged")
+	has(st.logs[1], "raptorpack: sidecar: ", "log line")
+	has(draw(b), "claude-1", "the old snapshot stays")
+	equal(b.state.drawn_seq, 10, "drawn seq")
+	poll()
+	equal(st.loads, 3, "read again")
+	equal(#st.logs, 1, "the same error is logged once")
+	publish(11, 102)
+	poll()
+	draw(b)
+	equal(b.state.drawn_seq, 11, "the good snapshot is drawn")
 end
 
 function tests.stale_shows_reconnecting_and_ensures_with_backoff()
