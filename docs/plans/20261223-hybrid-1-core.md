@@ -370,17 +370,17 @@ make check-isolated        # check, check-server and check-e2e with HOME=/var/ro
 
 **Depends on:** Task 11, Task 14
 
-- [ ] `format.lua`: copy from v3 `format.lua` only what stage 1 uses: `colours`, `width`, `fit`, `clip`, `concat`, `pad`, `spread`, `plain`, `section`, `box_state`, `print_row`, `box_min`.
-- [ ] `theme.lua`: accent and clock colours per kind (claude, codex, pi, opencode, agy, cursor), with claude as the fallback, copied from v3 `agents/init.lua`.
-- [ ] `snap.lua`, all pure functions with I/O through `io.open`:
+- [x] `format.lua`: copy from v3 `format.lua` only what stage 1 uses: `colours`, `width`, `fit`, `clip`, `concat`, `pad`, `spread`, `plain`, `section`, `box_state`, `print_row`, `box_min`.
+- [x] `theme.lua`: accent and clock colours per kind (claude, codex, pi, opencode, agy, cursor), with claude as the fallback, copied from v3 `agents/init.lua`.
+- [x] `snap.lua`, all pure functions with I/O through `io.open`:
   - `SCHEMA = 1`, `dir(getenv)`, `file_name(window)` matching Go, `read_seq(path)` returning seq and heartbeat or nil, `load(path)` returning the envelope or an error.
   - `monitor.new()`. `monitor:poll(seq, hb)` returns `changed`, `stale` (25 polls without a heartbeat change, also when the file is missing) and `want_ensure` (backoff 1, 2, 5, 30 s counted in polls).
   - `banner(env, stale)` returns, in this order: `"RaptorPack updated: restart the plugin"`, `"reconnecting…"`, `"Rex link down: run raptorpack doctor"`, or nil.
-- [ ] `cli.lua`: `bin(getenv, snapdir)`, `start(argv)` (`rex.exec.start` with `detach = true`, `cwd = "/"`, no wait) and `run(argv)` (`rex.exec.start`, `h:wait(10)`, returns `ok` or the error text: stderr, else `exit N`).
-- [ ] Tests:
+- [x] `cli.lua`: `bin(getenv, snapdir)`, `start(argv)` (`rex.exec.start` with `detach = true`, `cwd = "/"`, no wait) and `run(argv)` (`rex.exec.start`, `h:wait(10)`, returns `ok` or the error text: stderr, else `exit N`).
+- [x] Tests:
   - `test_snap.lua`: seq change detection, the 25-poll stale threshold, the backoff sequence 1/2/5/30 then 30, banner priority, unknown schema, a missing file, `file_name` against repo-root `testdata/snap/names.json`.
   - `test_cli.lua`: `bin` order (env, `snap/bin`, login path), argv shape `{bin, "focus", "--agent", a}` with a fake `rex.exec.start`, `start` passing `detach = true`, and error-text mapping.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 17: Lua drawing: view, Session box, tabs and settings shell
 
