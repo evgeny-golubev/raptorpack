@@ -292,10 +292,8 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 			continue
 		}
 		d.say("\n%s: a part of it is there, but %s doesn't list it. If a RaptorPack with another RAPTORPACK_HOME installed it, "+
-			"it can stay. Once only such parts are left, you can delete %s and %s by hand.\n", it.Title, it.record.path, p.Config, p.State)
-		if !it.isNormalRexPlugin(p) {
-			d.say("Otherwise run `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.ID)
-		}
+			"it can stay. Once only such parts are left, you can delete %s and %s by hand.\n"+
+			"Otherwise run `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.Title, it.record.path, p.Config, p.State, it.ID)
 		unlisted = append(unlisted, it.Title)
 	}
 	return recorded, unlisted

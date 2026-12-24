@@ -218,9 +218,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 1
 
-- [ ] In a trial `rex-plugin` and `claude-plugin` are unavailable and have no changes; what an older trial recorded of them can still be uninstalled. `isNormalRexPlugin` goes.
-- [ ] Tests: a trial's `setup --yes` leaves the normal install's files and Claude's files as they are, and runs no `claude`; `--only rex-plugin` says why it can't; doctor in a trial has no problem about them; uninstall in a trial doesn't name them.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] In a trial `rex-plugin` and `claude-plugin` are unavailable and have no changes; what an older trial recorded of them can still be uninstalled. `isNormalRexPlugin` goes.
+- [x] Tests: a trial's `setup --yes` leaves the normal install's files and Claude's files as they are, and runs no `claude`; `--only rex-plugin` says why it can't; doctor in a trial has no problem about them; uninstall in a trial doesn't name them.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 3: Embedded files and the Lua version
 

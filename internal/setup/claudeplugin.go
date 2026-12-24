@@ -81,6 +81,9 @@ func claudePluginItem(env Env) Item {
 		// 1.x users installed it themselves, and it stays theirs.
 		byHand: true,
 	}
+	if env.Paths.Moved() {
+		it.unavailable = notInTrial
+	}
 	folder := filepath.Join(env.Paths.Home, ".claude")
 	if moved := env.Getenv("CLAUDE_CONFIG_DIR"); moved != "" {
 		folder = moved
@@ -99,6 +102,9 @@ func claudePluginItem(env Env) Item {
 // would take out.
 func (it Item) claudeState() (State, string) {
 	c := it.claude
+	if it.unavailable != nil {
+		return Unavailable, it.unavailable()
+	}
 	if c.removing && !it.recorded() {
 		return Absent, ""
 	}

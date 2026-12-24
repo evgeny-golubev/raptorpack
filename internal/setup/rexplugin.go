@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/evgeny-golubev/raptorpack/assets"
-	"github.com/evgeny-golubev/raptorpack/internal/paths"
 )
 
 // luaTokens finds the comments, strings and words of Lua code.
@@ -24,11 +23,21 @@ const reloadRex = "Run `rex config reload`."
 
 const longBracket = " has a long bracket with three or more `=`, such as `[===[`, and setup can't tell what is in it. Use fewer, then run setup again"
 
+// notInTrial is why a trial can't have the Rex plugin or the Claude Code plugin:
+// Rex and Claude Code would run them without its RAPTORPACK_HOME.
+func notInTrial() string {
+	return "RAPTORPACK_HOME is set, so this is a trial, and only the normal install can have it"
+}
+
 // The other 1.x extensions define no names that raptorpack.lua does.
 var v1Extension = regexp.MustCompile(`rex-(sidecar|flow|hub)\b`)
 
 func rexPlugin(env Env) Item {
 	it := Item{ID: idRexPlugin, Title: "Rex plugin", Note: reloadRex}
+	if env.Paths.Moved() {
+		it.unavailable = notInTrial
+		return it
+	}
 
 	// State and Plan read the file again, and report the error.
 	init, _ := ReadFile(env.Paths.Home, env.Paths.RexInit())
@@ -69,12 +78,6 @@ func rexPluginChanges(env Env, usesV1 bool) []change {
 		wholeFile(env.Paths.RexPlugin(), assets.RexPlugin),
 		markedBlock(env.Paths.RexInit(), "--", `require("raptorpack").setup{ `+options+` }`),
 	}
-}
-
-// isNormalRexPlugin is for a trial, where the Rex plugin can only be the normal
-// install's: Rex would start its daemon without the trial's RAPTORPACK_HOME.
-func (it Item) isNormalRexPlugin(p paths.Paths) bool {
-	return it.ID == idRexPlugin && p.Moved() && !it.recorded()
 }
 
 // luaScan tells whether the code loads a 1.x extension whose actions ours

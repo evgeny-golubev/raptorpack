@@ -131,62 +131,124 @@ func (h itemHome) problemsHave(text string) {
 	}
 }
 
-func TestTrialBesideTheRexPlugin(t *testing.T) {
+func TestTrialBesideThePlugins(t *testing.T) {
 	normal, trial := newTrial(t)
+	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
 	hooks := SetupOptions{Yes: true, Only: []string{"hooks-claude"}}
-	if out, err := trial.setup("", hooks); err != nil {
-		t.Fatal(out, err)
-	}
+	plugins := SetupOptions{Yes: true, Only: []string{"rex-plugin", "claude-plugin"}}
 	stopped := "The daemon isn't running, so the hooks deliver nothing"
-	trial.problems(trial.doctor(), [2]string{stopped, "Run `raptorpack daemon` in a pane."})
-
-	if out, err := normal.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}}); err != nil {
+	if out, err := normal.setup("", hooks); err != nil {
 		t.Fatal(out, err)
 	}
-	r := trial.doctor()
-	trial.problems(r, [2]string{stopped, "Run `raptorpack daemon` in a pane."})
-	if it := r.item("rex-plugin"); it.State != Absent {
-		t.Errorf("item %+v", it)
+	normal.problems(normal.doctor(), [2]string{stopped, "`raptorpack setup --only rex-plugin`"})
+	for _, o := range []SetupOptions{{Yes: true}, plugins} {
+		if out, err := normal.setup("", o); err != nil {
+			t.Fatal(out, err)
+		}
+	}
+	normal.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack", "plugin install raptorpack@raptorpack")
+	claudeFolder := filepath.Join(normal.Home, ".claude/plugins")
+	files := func() string {
+		t.Helper()
+		all := normal.installed()
+		for _, path := range []string{filepath.Join(claudeFolder, "known_marketplaces.json"), filepath.Join(claudeFolder, "installed_plugins.json"), normal.Installed()} {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			all += string(data)
+		}
+		return all
+	}
+	before := files()
+
+	for _, id := range plugins.Only {
+		_, err := trial.setup("", SetupOptions{Yes: true, Only: []string{id}})
+		runWantErr(t, err, "can't be installed: "+notInTrial())
+	}
+	out, err := trial.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Rex plugin: can't be installed: "+notInTrial(), "Claude Code plugin: can't be installed: "+notInTrial(),
+		"Claude Code hooks was edited, so it's left alone")
+	trial.wantClaudeLog()
+	if files() != before {
+		t.Error("the trial's setup changed the normal install's files")
 	}
 
-	rex := func() string {
-		lua, err := os.ReadFile(normal.lua)
-		if err != nil {
-			t.Fatal(err)
+	r := trial.doctor()
+	for _, id := range plugins.Only {
+		if it := r.item(id); it.State != Unavailable || it.Reason != notInTrial() {
+			t.Errorf("item %+v", it)
 		}
-		init, err := os.ReadFile(normal.init)
-		if err != nil {
-			t.Fatal(err)
+	}
+	for _, p := range r.Problems {
+		if strings.Contains(p.What+p.Fix, "plugin") {
+			t.Errorf("problem %+v", p)
 		}
-		return string(lua) + string(init)
-	}
-	before := rex()
-	out, err := trial.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWantErr(t, err, "still installed: Rex plugin")
-	runWant(t, out, nil, "Removed: Claude Code hooks.", "it can stay", "you can delete "+trial.Config+" and "+trial.State+" by hand")
-	if strings.Contains(out, "rex-plugin") {
-		t.Errorf("suggests the Rex plugin in a trial:\n%s", out)
-	}
-	if rex() != before {
-		t.Error("the normal install's Rex plugin changed")
 	}
 
 	if out, err := normal.uninstall("", UninstallOptions{Yes: true}); err != nil {
 		t.Fatal(out, err)
 	}
-	if out, err := normal.setup("", hooks); err != nil {
+	if out, err := normal.setup("", plugins); err != nil {
 		t.Fatal(out, err)
 	}
-	normal.problems(normal.doctor(), [2]string{stopped, "`raptorpack setup --only rex-plugin`"})
+	if out, err := trial.setup("", hooks); err != nil {
+		t.Fatal(out, err)
+	}
+	normal.wantClaudeLog("plugin uninstall raptorpack@raptorpack", "plugin marketplace update raptorpack", "plugin install raptorpack@raptorpack")
+	trial.problems(trial.doctor(), [2]string{stopped, "Run `raptorpack daemon` in a pane."})
+	out, err = trial.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Removed: Claude Code hooks.", "Deleted RaptorPack's settings and state.")
+	if strings.Contains(out, "Rex plugin") || strings.Contains(out, "Claude Code plugin") {
+		t.Errorf("names the normal install's plugins:\n%s", out)
+	}
+	trial.wantClaudeLog()
+	normal.rexState(Current)
+	normal.hookState("claude-plugin", hookBinary, Current, "")
+}
 
-	// A trial that has the Rex plugin all the same isn't told to install it again.
-	if out, err := trial.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}}); err != nil {
-		t.Fatal(out, err)
+// Up to 2.0 a trial could install both plugins.
+func TestOldTrialWithThePlugins(t *testing.T) {
+	_, trial := newTrial(t)
+	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+	before := trial.installed()
+	it := trial.rexItem()
+	it.changes, it.unavailable = rexPluginChanges(NewEnv(trial.Paths, rexBinary), false), nil
+	p, err := it.Plan()
+	if err == nil {
+		err = it.Apply(p)
 	}
-	trial.edit(trial.lua, "local M = {}", "local M = { mine = 1 }")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claudeInstalled(t, filepath.Join(trial.Home, ".claude"), claudePluginVersion)
+	it.record.Programs = append(it.record.Programs, "claude-plugin")
+	if err := it.record.save(); err != nil {
+		t.Fatal(err)
+	}
+	theirs := trial.installed()
+
+	found := 0
 	for _, p := range trial.doctor().Problems {
-		if strings.Contains(p.Fix, "--only rex-plugin") || strings.HasPrefix(p.What, "Rex plugin") && !strings.Contains(p.Fix, "Run `raptorpack uninstall`") {
+		if strings.Contains(p.What, notInTrial()) && strings.HasPrefix(p.Fix, "Run `raptorpack uninstall`") {
+			found++
+		}
+		if strings.Contains(p.Fix, "setup --only") {
 			t.Errorf("problem %+v", p)
 		}
+	}
+	if found != 2 {
+		t.Errorf("%d problems name the plugins, want 2", found)
+	}
+
+	out, err := trial.setup("", SetupOptions{Yes: true, Only: []string{"hooks-pi"}})
+	runWant(t, out, err, "Installed: Pi extension.")
+	_, err = trial.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
+	runWantErr(t, err, "can't be changed and stays as it is: "+notInTrial())
+	out, err = trial.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Rex plugin", "Claude Code plugin", "Pi extension", "Removed: ")
+	trial.wantClaudeLog("plugin uninstall raptorpack@raptorpack")
+	if theirs == before || trial.installed() != before {
+		t.Errorf("left:\n%s", trial.installed())
 	}
 }
