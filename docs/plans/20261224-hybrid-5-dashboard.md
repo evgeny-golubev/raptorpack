@@ -594,13 +594,13 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 27, Task 31
 
-- [ ] `smoke_e2e_resume`, the last smoke (after `smoke_e2e_hub_restore`, its own restart):
+- [x] `smoke_e2e_resume`, the last smoke (after `smoke_e2e_hub_restore`, its own restart):
   - `settings set resume.enabled true`; a new tab `R` with a stub `claude` in `$N/rwork` (its preamble writes the session file under the test HOME) and a pane running `less "$N/resume.txt"`; wait until `resume.json` lists both, with `claude --resume <id>` and `less <path>`;
   - stop the server (the daemon goes on) and start it again;
   - within 25 s `$N/argv.claude` has one more line with `--resume <id>`, `$0` under `$N/bin`, the test HOME and the fixed PATH, run in `$N/rwork`; the `less` pane shows the file's first line; `resume.prev.json` is the old record and `resume.done` names the new instance;
   - `settings set resume.enabled false` before a second restart: nothing is typed (`argv.claude` doesn't grow in 20 s) and both record files are gone. It ends with resume off on every path.
-- [ ] Tests: `smoke_e2e_hub_path || exit 1` stays first; the guards before and after; `ps` shows no real agent, `osascript` or `security` in the test tree.
-- [ ] run tests - must pass (`make check-e2e`)
+- [x] Tests: `smoke_e2e_hub_path || exit 1` stays first; the guards before and after; `ps` shows no real agent, `osascript` or `security` in the test tree.
+- [x] run tests - must pass (`make check-e2e`)
 
 ### Task 33: Verify acceptance criteria
 

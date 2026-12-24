@@ -104,8 +104,8 @@ EOF
 } >"$N/bin/claude" && chmod +x "$N/bin/claude" || exit 1
 
 # The claude stub first writes its session file and the sample transcript
-# (with its subagent and plan) under the test HOME and $N/app, or $N/repo when
-# started there. The sample's times move to a minute ago and its /src/app to
+# (with its subagent and plan) under the test HOME and $N/app, or $N/repo or
+# $N/rwork when started there. The sample's times move to a minute ago and its /src/app to
 # that folder: the daemon shows a plan only for 10 minutes after its last step.
 # Before that, `claude -p` prints Claude's stream-json (a Read, "stub step",
 # then after $N/claude.slow's seconds, if any, "stub answer") and exits.
@@ -123,7 +123,9 @@ for arg; do
 	echo '{"type":"result","subtype":"success","result":"stub answer","is_error":false}'
 	exit 0
 done
-[ "$(pwd -P)" = "$(cd "$repo" 2>/dev/null && pwd -P)" ] && cwd=$repo
+for dir in "$repo" "$n/rwork"; do
+	[ "$(pwd -P)" = "$(cd "$dir" 2>/dev/null && pwd -P)" ] && cwd=$dir
+done
 id=e2e-$$
 project=$home/.claude/projects/$(printf %s "$cwd" | sed 's/[^A-Za-z0-9]/-/g')
 at=$(/usr/bin/perl -MPOSIX=strftime -e 'print strftime("%Y-%m-%dT%H:%M:", gmtime(time - 60))')
@@ -1905,8 +1907,8 @@ restore_refused() {
 RP1='' RP2=''
 
 # Partners come back after a restart of Rex Server, minimized or docked, and
-# Rex's restored shells of their old floats close. The last smoke: a restart
-# ends the stub agents in the tab's panes.
+# Rex's restored shells of their old floats close. Only smoke_e2e_resume comes
+# after it: a restart ends the stub agents in the tab's panes.
 smoke_e2e_hub_restore() {
 	[ -n "$TFEED" ] || {
 		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
@@ -1969,6 +1971,132 @@ smoke_e2e_hub_restore() {
 	}
 }
 
+R='' RSHELL='' RCLAUDE='' RLESS=''
+
+# Types into $RSHELL until its shell has written what it is to
+# $N/resume-path.out.
+restored_shell_says() {
+	[ -f "$N/resume-path.out" ] && return
+	rx send -b "$RSHELL" --submit '{ echo "$0"; echo "HOME=$HOME"; echo "PATH=$PATH"; command -v claude; }'" >'$N/resume-path.tmp'; mv '$N/resume-path.tmp' '$N/resume-path.out'" >/dev/null
+	sleep 0.5
+	[ -f "$N/resume-path.out" ]
+}
+
+# The precondition of all typing: a shell Rex restores is a login shell with
+# the test HOME and the fixed PATH, where claude is the stub. Fails the run at
+# once if not, as the resumed command would run the user's claude.
+restored_shell_is_safe() {
+	within_ms 15000 restored_shell_says
+	got=$(cat "$N/resume-path.out" 2>/dev/null)
+	want=$(printf '%s\nHOME=%s\nPATH=%s\n%s' -zsh "$HOME" "$PATH" "$N/bin/claude")
+	[ "$got" = "$want" ] || {
+		printf 'guard: a restored shell sees\n%s\nnot\n%s\n' "${got:-nothing}" "$want" >&2
+		exit 1
+	}
+}
+
+# Prints "cwd command" of pane $2 in record $1, a path without .json.
+recorded() {
+	snap_get "$1" 'my ($p) = grep { $_->{block_id} eq "'"$2"'" } @{ $s->{panes} || [] }; $p ? "$p->{cwd} $p->{command}" : ""'
+}
+
+# The current record has the stub claude with a session, in $N/rwork, and less.
+resume_recorded() {
+	case $(recorded "$RESUME" "$RCLAUDE") in
+	"$N/rwork claude --resume e2e-"*) ;;
+	*) return 1 ;;
+	esac
+	case $(recorded "$RESUME" "$RLESS") in
+	*" less $N/resume.txt") ;;
+	*) return 1 ;;
+	esac
+}
+
+# The claude stub's runs that resume session $1.
+resumes_of() {
+	grep -c -- " --resume $1\$" "$N/argv.claude"
+}
+
+resumed() {
+	[ "$(resumes_of "$1")" -gt 0 ]
+}
+
+rex_instance() {
+	rx server status --json | sed -n 's/.*"instance_id": *"\([^"]*\)".*/\1/p'
+}
+
+no_records() {
+	[ ! -e "$RESUME.json" ] && [ ! -e "$RESUME.prev.json" ]
+}
+
+# Shows the records, the typing's log and both panes, then fails.
+resume_refused() {
+	echo "$1" >&2
+	for file in "$RESUME.json" "$RESUME.prev.json" "$RAPTORPACK_HOME/state/resume.done" "$N/argv.claude"; do
+		echo "--- $file" >&2
+		cat "$file" >&2
+	done
+	grep "raptorpack: resume" "$N/server.log" >&2
+	for block in $RCLAUDE $RLESS; do
+		echo "--- $block" >&2
+		rx capture -b "$block" >&2
+	done
+	return 1
+}
+
+resume_steps() {
+	mkdir -p "$N/rwork" && echo "before the restart" >"$N/resume.txt" || return 1
+	"$RP" settings set resume.enabled true >/dev/null || return 1
+	RCLAUDE=$(rx run -s "$R" -b "$RSHELL" --split=below --focus=false --cwd "$N/rwork" -- "$N/bin/claude") || return 1
+	RLESS=$(rx run -s "$R" -b "$RSHELL" --split=below --focus=false -- less "$N/resume.txt") || return 1
+	within_ms 15000 resume_recorded || resume_refused "no claude --resume and less in resume.json within 15 s" || return 1
+	claude=$(recorded "$RESUME" "$RCLAUDE")
+	less=$(recorded "$RESUME" "$RLESS")
+	id=${claude##* }
+	old=$(rex_instance)
+
+	# Rex may bring back the pane's old text: only a new less shows this.
+	echo "after the restart" >"$N/resume.new" && mv "$N/resume.new" "$N/resume.txt" || return 1
+	restart_server || return 1
+	within_ms 25000 resumed "$id" || resume_refused "no claude --resume $id within 25 s" || return 1
+	hub_path_fixed
+	within 50 shows "$RLESS" "after the restart" || resume_refused "less is not back" || return 1
+	# The stub's session has its folder: $N/app unless it ran in $N/rwork.
+	within_ms 10000 resume_recorded || resume_refused "the new record lacks claude in $N/rwork or less" || return 1
+	[ "$(resumes_of "$id")" = 1 ] || resume_refused "claude --resume $id ran $(resumes_of "$id") times" || return 1
+	[ "$(snap_get "$RESUME.prev" '$s->{instance}')" = "$old" ] &&
+		[ "$(recorded "$RESUME.prev" "$RCLAUDE")" = "$claude" ] &&
+		[ "$(recorded "$RESUME.prev" "$RLESS")" = "$less" ] || resume_refused "resume.prev.json is not the old record" || return 1
+	new=$(rex_instance)
+	[ -n "$new" ] && [ "$new" != "$old" ] && [ "$(cat "$RAPTORPACK_HOME/state/resume.done")" = "$new" ] ||
+		resume_refused "resume.done does not name the new instance $new" || return 1
+
+	"$RP" settings set resume.enabled false >/dev/null || return 1
+	within 50 no_records || resume_refused "a record is still there with resume off" || return 1
+	claudes=$(argv_lines claude)
+	restart_server || return 1
+	sleep 20
+	[ "$(argv_lines claude)" = "$claudes" ] || resume_refused "claude ran after a restart with resume off" || return 1
+	no_records || resume_refused "a record came back with resume off"
+}
+
+# A claude and a less come back after a restart of Rex Server, and don't with
+# resume off. The first restart, still with resume off, is for the
+# precondition. Rex restores a pane made with --shell=none as a plain shell,
+# not a login one, so none is used here. Resume goes back off on every path.
+smoke_e2e_resume() {
+	RESUME=$RAPTORPACK_HOME/state/resume
+	R=$(rx new e2e-resume) || return 1
+	RSHELL=$(focused_block "$R") || return 1
+	restart_server || return 1
+	restored_shell_is_safe
+	resume_steps
+	ok=$?
+	"$RP" settings set resume.enabled false >/dev/null || ok=1
+	rx kill "$R" >/dev/null || ok=1
+	return "$ok"
+}
+
 no_real_agents
 make_repo || exit 1
 # No pond splits in the stage 2 to 4 layouts, and no typing on
@@ -2008,4 +2136,5 @@ guarded smoke_e2e_dashboard
 guarded timing_e2e_dashboard
 guarded smoke_e2e_pond
 guarded smoke_e2e_hub_restore
+guarded smoke_e2e_resume
 summary
