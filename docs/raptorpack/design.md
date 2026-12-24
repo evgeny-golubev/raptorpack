@@ -633,7 +633,8 @@ has `session_id`, `block_id`, `window_id`, `label`, `cwd`, `kind` and `command`.
 - The new record keeps the old one's agents and programs until 5 minutes after
   Rex's start, when Lua types nothing more, or until an agent or a program of 1.x's
   list runs in their panes. Any other program may come from the shell's startup
-  files. So a second restart before all is typed loses none of them. A restart of
+  files. The same agent without a session yet keeps the old command, as Lua has just
+  typed it. So a second restart before all is typed loses none of them. A restart of
   the daemon within those minutes forgets them, as only the move of the old record
   brings them in.
 - `resume.enabled` off removes both files at once.

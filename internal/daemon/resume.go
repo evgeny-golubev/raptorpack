@@ -209,8 +209,14 @@ func (r *recorder) findAgent(ctx context.Context, p rexPane, was recorded, found
 		session, err = adapter.Session(limited, agent.Pane{Identity: p.agent, Folder: p.cwd, Title: p.title})
 		cancel()
 	}
+	plain := string(p.agent.Kind)
+	if p.agent.Kind == agent.Cursor {
+		plain = "cursor-agent"
+	}
 	found.entry.Kind = resume.Agent
-	if (err != nil || session == nil) && was.agent == p.agent && was.entry.Kind == resume.Agent {
+	// Lua may have just typed the held command, and the session shows up later.
+	typed := r.now().Before(was.until) && strings.HasPrefix(was.entry.Command, plain+" ")
+	if (err != nil || session == nil) && was.entry.Kind == resume.Agent && (was.agent == p.agent || typed) {
 		found.entry.Command, found.entry.Cwd = was.entry.Command, was.entry.Cwd
 		return
 	}
@@ -221,10 +227,6 @@ func (r *recorder) findAgent(ctx context.Context, p rexPane, was recorded, found
 			found.entry.Cwd = cmp.Or(session.Folder, p.cwd)
 			return
 		}
-	}
-	plain := string(p.agent.Kind)
-	if p.agent.Kind == agent.Cursor {
-		plain = "cursor-agent"
 	}
 	found.entry.Command = resume.AgentCommand([]string{plain})
 }

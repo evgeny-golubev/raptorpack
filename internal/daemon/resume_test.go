@@ -404,6 +404,48 @@ func TestResumeKeepsWhatIsNotTypedThroughStartupFiles(t *testing.T) {
 	}
 }
 
+func TestResumeKeepsWhatWasJustTyped(t *testing.T) {
+	d, _, _, a, b := startResume(t)
+	d.claude.sessions[7] = agent.Session{ID: "id-7", Transcript: "/t.jsonl", Folder: "/src/app"}
+	d.claude.sessions[8] = agent.Session{ID: "id-8", Transcript: "/t.jsonl"}
+	d.runs(a, program(7, "claude", "/src"))
+	d.runs(b, program(8, "claude", "/src"))
+	d.after(0)
+	d.rex.SetProcess(a, program(1, "-zsh", "/src"))
+	d.rex.SetProcess(b, program(2, "-zsh", "/src"))
+	d.restarts()
+	d.sees(b, func(p rexPane) bool { return p.pid == 2 })
+	d.after(time.Second)
+
+	d.claude.broken[18] = true
+	d.runs(a, program(17, "claude", "/src"))
+	d.runs(b, program(18, "claude", "/src"))
+	typed := map[string]string{a: "agent /src/app claude --resume id-7", b: "agent /src claude --resume id-8"}
+	d.after(time.Second)
+	d.wants("no session yet", typed)
+	d.after(resumeTypes)
+	d.wants("still none", typed)
+
+	d.claude.broken[18] = false
+	d.claude.sessions[17] = agent.Session{ID: "id-9", Transcript: "/t.jsonl"}
+	d.claude.sessions[18] = agent.Session{ID: "id-10"}
+	d.after(time.Second)
+	d.wants("sessions of their own", map[string]string{a: "agent /src claude --resume id-9", b: "agent /src claude"})
+}
+
+func TestResumeHoldsNoOtherAgentsCommand(t *testing.T) {
+	d, _, _, a, b := startResume(t)
+	d.claude.sessions[7] = agent.Session{ID: "id-7", Transcript: "/t.jsonl"}
+	d.runs(a, program(7, "claude", "/src"))
+	d.runs(b, program(8, "claude", "/src"))
+	d.after(0)
+	d.rex.SetProcess(a, program(9, "codex", "/src"))
+	d.restarts()
+	d.sees(a, func(p rexPane) bool { return p.pid == 9 })
+	d.after(time.Second)
+	d.wants("codex", map[string]string{a: "agent /src codex", b: "agent /src claude"})
+}
+
 func TestResumeRetriesItsFiles(t *testing.T) {
 	d, _, _, a, b := startResume(t)
 	d.runs(a, program(1, "zsh", "/one"))
