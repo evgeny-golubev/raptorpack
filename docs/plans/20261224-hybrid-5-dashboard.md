@@ -330,9 +330,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 10
 
-- [ ] Port v3's CHAT (`chat_head`, `chat_rows`, `M.chat` with focus and scroll) reading `data.chats[tab_id]`, and LAST ACTIVITY from `dashboard_data.activity`.
-- [ ] Tests: golden at 80 columns; scroll by row and page; a cut row ends in `…`; a tab without chat says so; with no runs and `runs_read` false it doesn't say "no runs"; with `runs_cut` it says the runs were left out.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Port v3's CHAT (`chat_head`, `chat_rows`, `M.chat` with focus and scroll) reading `data.chats[tab_id]`, and LAST ACTIVITY from `dashboard_data.activity`.
+- [x] Tests: golden at 80 columns; scroll by row and page; a cut row ends in `…`; a tab without chat says so; with no runs and `runs_read` false it doesn't say "no runs"; with `runs_cut` it says the runs were left out.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 13: Lua dashboard page
 
