@@ -117,7 +117,7 @@ func TestDecodeAnswers(t *testing.T) {
 		"last_error":{"message":"the plugin refused to start","plugin_message":"extensions/raptorpack/init.lua:1: boom",
 			"at":"2026-12-24T14:49:25.5Z"}}]}`,
 		ServerStatus{Plugins: []Plugin{{
-			Name: "raptorpack",
+			Name:         "raptorpack",
 			Availability: PluginAvailability{Reason: "plugin_failed", Message: "the plugin failed to start"},
 			LastError: PluginError{
 				Message: "the plugin refused to start", PluginMessage: "extensions/raptorpack/init.lua:1: boom",
