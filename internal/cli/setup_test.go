@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
@@ -66,5 +67,21 @@ func TestSetupAndUninstall(t *testing.T) {
 		if _, err := os.Lstat(folder); !os.IsNotExist(err) {
 			t.Errorf("%s is left after --purge: %v", folder, err)
 		}
+	}
+}
+
+func TestSetupWhenRexDoesntLoadIt(t *testing.T) {
+	testenv.Home(t)
+	server := rextest.New(t)
+	t.Setenv("REX_SERVER", "unix://"+server.Socket)
+	server.FailReload("module nope not found")
+	var out, errs strings.Builder
+	if code := Main([]string{"setup", "--yes", "--only", "rex-plugin"}, strings.NewReader(""), &out, &errs); code != 1 {
+		t.Errorf("exit code %d", code)
+	}
+	check(t, "stdout", out.String(), "Installed: Rex plugin.")
+	check(t, "stderr", errs.String(), "module nope not found")
+	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), ".config", "rex", "extensions", "raptorpack", "init.lua")); err != nil {
+		t.Error(err)
 	}
 }

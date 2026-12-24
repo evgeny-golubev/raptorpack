@@ -586,9 +586,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 8, Task 25
 
-- [ ] Approach 12: `snap/bin`, then the reload or the plugin restart, after all writes; in uninstall after the last item and before the purge. `reloadRex` and the reload part of `switchNote` go from the items' notes and are said only when no server answers.
-- [ ] Tests with `rextest`: `init.lua` changed → one reload; only Lua files → one restart; nothing changed → no call, but a restart when `plugin.loaded` is old; a dry run or a trial → no call; no server → the text; a failed reload shows Rex's text and exits 1 with the files in place; at the time of each call all files are written and `snap/bin` is there.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] Approach 12: `snap/bin`, then the reload or the plugin restart, after all writes; in uninstall after the last item and before the purge. `reloadRex` and the reload part of `switchNote` go from the items' notes and are said only when no server answers.
+- [x] Tests with `rextest`: `init.lua` changed → one reload; only Lua files → one restart; nothing changed → no call, but a restart when `plugin.loaded` is old; a dry run or a trial → no call; no server → the text; a failed reload shows Rex's text and exits 1 with the files in place; at the time of each call all files are written and `snap/bin` is there.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 30: doctor
 

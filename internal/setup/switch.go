@@ -56,11 +56,11 @@ func familyOf(off []string) lineFamily {
 const stopV1Watchers = `pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow|crab-pond)/watcher\.lua$'`
 
 const switchNote = "It switches off the lines of rex-resume and rex-crab-pond too, since RaptorPack has both. " +
-	"After `rex config reload`, the sidecar, rex-flow and crab pond watchers of 1.x keep running until Rex Server restarts. " +
+	"The sidecar, rex-flow and crab pond watchers of 1.x keep running until Rex Server restarts. " +
 	"To stop only those three now, run `" + stopV1Watchers + "`. Crab panes of 1.x that are open stay until you close them. " +
 	"Agents that started under 1.x need a restart to talk."
 
-const switchV3Note = "The files and settings of RaptorPack 3 stay. Rex runs it until `rex config reload`."
+const switchV3Note = "The files and settings of RaptorPack 3 stay."
 
 // foundLines is what init.lua loads of a family.
 type foundLines struct {

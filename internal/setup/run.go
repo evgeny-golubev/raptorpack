@@ -60,6 +60,7 @@ type dialog struct {
 	dryRun bool
 	// removing goes on without an item that can't be planned.
 	removing bool
+	rex      *rexReload // nil for items without Rex
 }
 
 // job is an item with the plan that the user saw.
@@ -96,6 +97,7 @@ func Setup(env Env, o SetupOptions, in io.Reader, out io.Writer) error {
 		return err
 	}
 	d := newDialog(o, in, out)
+	d.rex = newRexReload(env)
 	if err := d.adoptV3(env, items); err != nil {
 		return err
 	}
@@ -124,7 +126,10 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	}
 	if len(jobs) == 0 {
 		d.say("\nNothing to change.\n")
-		return nil
+		if o.DryRun {
+			return nil
+		}
+		return d.reload(nil)
 	}
 	if adopting := slices.DeleteFunc(slices.Clone(jobs), func(j job) bool { return len(j.item.adopted) == 0 }); len(adopting) > 0 {
 		d.say("\nRaptorPack 3 installed a part of these, and this version takes it over: %s.\n"+
@@ -154,11 +159,16 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 			}
 			d.say("\nNot done: %s.\nCorrect the error below, then run `%s`. `raptorpack uninstall` undoes what was done.\n",
 				titles(jobs[i:]), setupOnly(left...))
-			return fmt.Errorf("%s: %w", j.item.Title, err)
+			err = fmt.Errorf("%s: %w", j.item.Title, err)
+			// Rex keeps what it runs while the plugin is only half there.
+			if !slices.ContainsFunc(left, func(it Item) bool { return it.ID == idRexPlugin }) {
+				err = errors.Join(err, d.reload(jobs[:i]))
+			}
+			return err
 		}
 	}
 	d.installed(jobs)
-	return nil
+	return d.reload(jobs)
 }
 
 func (d dialog) installed(jobs []job) {
@@ -190,11 +200,20 @@ func Uninstall(env Env, o UninstallOptions, stop func() error, in io.Reader, out
 	if err != nil {
 		return err
 	}
-	return uninstall(items, env.Paths, o, stop, in, out)
+	d := newRemoval(o, in, out)
+	d.rex = newRexReload(env)
+	return d.uninstall(items, env.Paths, o, stop)
+}
+
+func newRemoval(o UninstallOptions, in io.Reader, out io.Writer) dialog {
+	return dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, removing: true}
 }
 
 func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() error, in io.Reader, out io.Writer) error {
-	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, removing: true}
+	return newRemoval(o, in, out).uninstall(items, p, o, stop)
+}
+
+func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() error) error {
 	var own ownFiles
 	if o.Purge {
 		var err error
@@ -316,8 +335,12 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	if len(kept) > 0 {
 		d.say("\nNot removed: %s.\nCorrect the error below, then run `raptorpack uninstall` again.\n", titles(kept))
 	}
-	if slices.ContainsFunc(removed, func(j job) bool { return j.item.ID == idRexPlugin || j.item.ID == idSwitch || j.item.ID == idSwitchV3 }) {
-		d.say("\nNext step: %s\n", reloadRex)
+	// Before the purge, since the plugin writes in the state folder while it runs.
+	if err := d.reload(removed); err != nil {
+		failures = append(failures, err.Error())
+		if purge {
+			failures = append(failures, "the settings and the state are kept, so run `raptorpack uninstall --purge` after that")
+		}
 	}
 	switch {
 	case len(failures) > 0:

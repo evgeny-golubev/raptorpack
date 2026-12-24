@@ -28,8 +28,6 @@ var luaLongBracket = regexp.MustCompile(`\[={3,}\[`)
 // rexRevisionNeeded is the API revision of Rex Server 1.1.
 const rexRevisionNeeded = 64
 
-const reloadRex = "Run `rex config reload`."
-
 const longBracket = " has a long bracket with three or more `=`, such as `[===[`, and setup can't tell what is in it. Use fewer, then run setup again"
 
 // notInTrial is why a trial can't have the Rex plugin or the Claude Code plugin:
@@ -39,7 +37,7 @@ func notInTrial() string {
 }
 
 func rexPlugin(env Env) Item {
-	it := Item{ID: idRexPlugin, Title: "Rex plugin", Note: reloadRex}
+	it := Item{ID: idRexPlugin, Title: "Rex plugin"}
 	if env.Paths.Moved() {
 		it.unavailable = notInTrial
 		return it

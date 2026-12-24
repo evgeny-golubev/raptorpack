@@ -87,6 +87,9 @@ func TestSwitchFrom1x(t *testing.T) {
 
 			out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
 			runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.", stopV1Watchers, "restart to talk")
+			if strings.Count(out, "rex config reload") != 1 {
+				t.Errorf("only the missing server needs a reload by hand:\n%s", out)
+			}
 			editWant(t, h.init, c.after+rexBlock, 0o644)
 			h.switchState(Current, "")
 			h.rexState(Current)

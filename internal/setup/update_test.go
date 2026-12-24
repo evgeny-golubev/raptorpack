@@ -513,7 +513,7 @@ func TestRefresh(t *testing.T) {
 	h.hookState("statusline-claude", hookBinary, Unavailable, "")
 
 	out, _, err = h.refresh("y\n", false, true)
-	runWant(t, out, err, "Installed: Rex plugin.\n", "Run `rex config reload`.")
+	runWant(t, out, err, "Installed: Rex plugin.\n")
 	h.hookState("rex-plugin", hookBinary, Current, "")
 }
 

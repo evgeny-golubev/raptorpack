@@ -103,7 +103,7 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	}
 
 	out, err = h.setup("\ny\n", SetupOptions{})
-	runWant(t, out, err, "\nInstalled: Rex plugin, Claude Code hooks, Codex hooks, Codex skills.\n", "\nNext steps:\n- Run `rex config reload`.\n- Trust the hooks in Codex")
+	runWant(t, out, err, "\nInstalled: Rex plugin, Claude Code hooks, Codex hooks, Codex skills.\n", "\nNext steps:\n- Trust the hooks in Codex", "\nRex Server doesn't answer: ", "\nRun `rex config reload`.\n")
 	if strings.Contains(out, "secret") || strings.Contains(out, "theirs") {
 		t.Errorf("shows more of settings.json than it needs:\n%s", out)
 	}
@@ -124,7 +124,7 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	h.wantSnapshot(installed)
 
 	out, err = h.uninstall("y\n", UninstallOptions{})
-	runWant(t, out, err, "<stop>\nRemoved: Codex skills, Codex hooks, Claude Code hooks, Rex plugin.\n", "\nNext step: Run `rex config reload`.\n")
+	runWant(t, out, err, "<stop>\nRemoved: Codex skills, Codex hooks, Claude Code hooks, Rex plugin.\n", "\nRex Server doesn't answer: ", "\nRun `rex config reload`.\n")
 	h.wantSnapshot(before)
 	out, err = h.uninstall("", UninstallOptions{})
 	runWant(t, out, err, "No item is installed.\n<stop>")

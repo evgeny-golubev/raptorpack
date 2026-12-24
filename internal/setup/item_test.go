@@ -111,7 +111,8 @@ func (h itemHome) edit(path, old, new string) {
 }
 
 // snapshot describes everything in the home folder and the record, but not our
-// settings, nor the state folder itself and those above it, which stay.
+// settings, nor the snapshots, nor the state folder itself and those above it,
+// which stay.
 func (h itemHome) snapshot() string {
 	h.t.Helper()
 	var b strings.Builder
@@ -127,7 +128,7 @@ func (h itemHome) snapshot() string {
 				}
 				return err
 			}
-			if path == h.Config {
+			if path == h.Config || path == h.Snap() {
 				return fs.SkipDir
 			}
 			if strings.HasPrefix(h.State+"/", path+"/") {
