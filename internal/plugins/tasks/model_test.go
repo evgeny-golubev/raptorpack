@@ -62,15 +62,31 @@ func itemIDs(items []*item) string {
 	return strings.Join(ids, ",")
 }
 
+// found is the model's item with the ID.
+func found(t *testing.T, m *dayModel, id string) *item {
+	t.Helper()
+	all := slices.Concat(m.open, m.done)
+	for _, steps := range m.steps {
+		all = append(all, steps...)
+	}
+	for _, it := range all {
+		if it.task.ID == id {
+			return it
+		}
+	}
+	t.Fatalf("no item %s", id)
+	return nil
+}
+
 func TestDayModelFixture(t *testing.T) {
 	m := newDayModel(modelFixture(), modelToday(t))
-	if !m.byID["swim"].recurring {
+	if !found(t, m, "swim").recurring {
 		t.Error("completed once and open again is recurring")
 	}
-	if !m.byID["piano"].recurring {
+	if !found(t, m, "piano").recurring {
 		t.Error("completed twice is recurring")
 	}
-	if m.byID["reply"].recurring {
+	if found(t, m, "reply").recurring {
 		t.Error("a one-off task is recurring")
 	}
 	if got := itemIDs(m.done); got != "dentist" {
@@ -80,7 +96,7 @@ func TestDayModelFixture(t *testing.T) {
 	if got := itemIDs(today); got != "piano,reply,report,site" {
 		t.Errorf("due by today %q", got)
 	}
-	if got := itemIDs(m.sortedItems(nil)); got != "swim,piano,reply,report,site,photos,course,move,refund" {
+	if got := itemIDs(m.sortedItems(func(*item) bool { return true })); got != "swim,piano,reply,report,site,photos,course,move,refund" {
 		t.Errorf("All %q, want A, B, C, each in the provider's order", got)
 	}
 	if minutes, unknown := m.timeLeft(today); minutes != 0 || unknown != 4 {
@@ -92,16 +108,16 @@ func TestDayModelRecurring(t *testing.T) {
 	lists := modelFixture()
 	lists[0].Tasks = slices.DeleteFunc(lists[0].Tasks, func(t task) bool { return t.ID == "j1" || t.ID == "j2" })
 	m := newDayModel(lists, modelToday(t))
-	if !m.byID["swim"].recurring {
+	if !found(t, m, "swim").recurring {
 		t.Error("Swim, completed once and open again, isn't recurring")
 	}
-	if m.byID["piano"].recurring {
+	if found(t, m, "piano").recurring {
 		t.Error("Piano practice, never completed, is recurring")
 	}
 
 	lists = modelFixture()
 	fixtureTask(t, lists, "photos").Recurring = true
-	if !newDayModel(lists, modelToday(t)).byID["photos"].recurring {
+	if !found(t, newDayModel(lists, modelToday(t)), "photos").recurring {
 		t.Error("a provider's recurring task isn't recurring")
 	}
 
@@ -114,10 +130,10 @@ func TestDayModelRecurring(t *testing.T) {
 		task{ID: "x2", Title: "Tidy up", Status: statusCompleted, Completed: "2026-11-21"},
 	)
 	m = newDayModel(lists, modelToday(t))
-	if !m.byID["w1"].recurring {
+	if !found(t, m, "w1").recurring {
 		t.Error("a task done today and completed twice isn't recurring")
 	}
-	if m.byID["n1"].recurring || m.byID["x2"].recurring {
+	if found(t, m, "n1").recurring || found(t, m, "x2").recurring {
 		t.Error("a task completed once, or once besides a dropped one, is recurring")
 	}
 }
@@ -134,10 +150,10 @@ func TestDayModelSteps(t *testing.T) {
 		fixtureTask(t, lists, id).Due = "2026-11-22"
 	}
 	m := newDayModel(lists, modelToday(t))
-	if got := m.remaining(m.byID["site"]); got != 160 {
+	if got := m.remaining(found(t, m, "site")); got != 160 {
 		t.Errorf("remaining %d, want 160 from the steps' estimates", got)
 	}
-	if m.byID["s1"].stepOf != m.byID["site"] {
+	if found(t, m, "s1").stepOf != found(t, m, "site") {
 		t.Error("a step doesn't know its task")
 	}
 	if got := itemIDs(m.todayItems()); got != "site" {
@@ -160,16 +176,13 @@ func TestDayModelSteps(t *testing.T) {
 	if got := itemIDs(m.open); got != "b,c,f" {
 		t.Errorf("open tasks %q: a step of a done task is left out, other steps without a task are tasks", got)
 	}
-	if m.byID["a"] == nil {
-		t.Error("a step of a done task isn't found by its ID")
-	}
 	if len(m.done) != 0 {
 		t.Errorf("a step done today is among the done tasks: %s", itemIDs(m.done))
 	}
 	if got := itemIDs(m.steps["f"]); got != "e" {
 		t.Errorf("steps of f %q, want a step listed before its task", got)
 	}
-	if got := m.remaining(m.byID["f"]); got != 60 {
+	if got := m.remaining(found(t, m, "f")); got != 60 {
 		t.Errorf("remaining %d, want the task's own 60 when no step has an estimate", got)
 	}
 }
@@ -187,22 +200,22 @@ func TestDayModelPriorities(t *testing.T) {
 		{ID: "L2", Title: "Work", Tasks: []task{{ID: "w1", Title: "Ship it", Priority: "B", Due: "2026-11-21", Status: statusOpen}}},
 	}
 	m := newDayModel(lists, modelToday(t))
-	if m.byID["a1"].rating != "A" {
+	if found(t, m, "a1").rating != "A" {
 		t.Error("the priority field isn't the rating")
 	}
-	if m.byID["b1"].rating != "B" {
+	if found(t, m, "b1").rating != "B" {
 		t.Error("a rating prefix from before doesn't count")
 	}
-	if m.byID["e1"].rating != "C" {
+	if found(t, m, "e1").rating != "C" {
 		t.Error("the priority field doesn't win over a prefix")
 	}
-	if m.byID["c1"].estimate != 60 {
+	if found(t, m, "c1").estimate != 60 {
 		t.Error("the estimate isn't kept in the title")
 	}
-	if m.byID["w1"].listID != "L2" || m.byID["z1"].listID != "L1" {
+	if found(t, m, "w1").listID != "L2" || found(t, m, "z1").listID != "L1" {
 		t.Error("an item doesn't know its list")
 	}
-	if got := itemIDs(m.sortedItems(nil)); got != "a1,b1,d1,w1,c1,e1" {
+	if got := itemIDs(m.sortedItems(func(*item) bool { return true })); got != "a1,b1,d1,w1,c1,e1" {
 		t.Errorf("All %q", got)
 	}
 }

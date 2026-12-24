@@ -20,7 +20,6 @@ var ratingRank = map[string]int{"A": 1, "B": 2, "C": 3}
 type item struct {
 	task      task
 	listID    string
-	order     int
 	rating    string
 	name      string
 	estimate  int
@@ -36,7 +35,6 @@ type dayModel struct {
 	open  []*item            // open top-level tasks, in the provider's order
 	steps map[string][]*item // a task's ID to its open steps, in order
 	done  []*item            // top-level tasks completed today and not dropped
-	byID  map[string]*item
 }
 
 func dropped(t task) bool {
@@ -55,7 +53,7 @@ func ratingOf(t task, p title) string {
 // completed twice, or once while a task with that title is open; dropped tasks
 // don't count.
 func newDayModel(lists []list, today time.Time) *dayModel {
-	m := &dayModel{today: today.Format(dateLayout), steps: map[string][]*item{}, byID: map[string]*item{}}
+	m := &dayModel{today: today.Format(dateLayout), steps: map[string][]*item{}}
 	type openTask struct {
 		t      task
 		listID string
@@ -90,17 +88,18 @@ func newDayModel(lists []list, today time.Time) *dayModel {
 	}
 
 	items := make([]*item, 0, len(open))
-	for i, o := range open {
+	byID := map[string]*item{}
+	for _, o := range open {
 		p := parseTitle(o.t.Title)
 		it := &item{
-			task: o.t, listID: o.listID, order: i + 1, rating: ratingOf(o.t, p), name: p.name,
+			task: o.t, listID: o.listID, rating: ratingOf(o.t, p), name: p.name,
 			estimate: p.estimate, due: o.t.Due, recurring: o.t.Recurring || isRecurring(o.t, true),
 		}
 		items = append(items, it)
-		m.byID[it.task.ID] = it
+		byID[it.task.ID] = it
 	}
 	for _, it := range items {
-		parent := m.byID[it.task.Parent]
+		parent := byID[it.task.Parent]
 		switch {
 		case it.task.Parent != "" && parent != nil && parent.task.Parent == "":
 			m.steps[parent.task.ID] = append(m.steps[parent.task.ID], it)
@@ -116,24 +115,20 @@ func newDayModel(lists []list, today time.Time) *dayModel {
 			continue
 		}
 		p := parseTitle(t.Title)
-		it := &item{
+		m.done = append(m.done, &item{
 			task: t, listID: c.listID, rating: ratingOf(t, p), name: p.name, estimate: p.estimate, done: true,
 			recurring: isRecurring(t, openTitles[normalTitle(t.Title)]),
-		}
-		m.done = append(m.done, it)
-		if m.byID[t.ID] == nil {
-			m.byID[t.ID] = it
-		}
+		})
 	}
 	return m
 }
 
-// sortedItems are the open tasks that keep passes, or all with keep nil: A
-// before B before C before unrated, then in the provider's order.
+// sortedItems are the open tasks that keep passes: A before B before C
+// before unrated, then in the provider's order.
 func (m *dayModel) sortedItems(keep func(*item) bool) []*item {
 	var out []*item
 	for _, it := range m.open {
-		if keep == nil || keep(it) {
+		if keep(it) {
 			out = append(out, it)
 		}
 	}
@@ -145,10 +140,7 @@ func (m *dayModel) sortedItems(keep func(*item) bool) []*item {
 		if rj == 0 {
 			rj = 4
 		}
-		if ri != rj {
-			return ri < rj
-		}
-		return out[i].order < out[j].order
+		return ri < rj
 	})
 	return out
 }
