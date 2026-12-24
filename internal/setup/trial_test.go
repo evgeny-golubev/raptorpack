@@ -3,6 +3,7 @@ package setup
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -279,6 +280,11 @@ func TestNoSwitchInATrial(t *testing.T) {
 	// Up to 2.0 a trial could switch the lines off, and its uninstall puts them back.
 	if err := os.Rename(normal.Installed(), trial.Installed()); err != nil {
 		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(trial.doctor().Problems, func(p Problem) bool {
+		return p.What == "Switch from 1.x: "+notInTrial() && strings.HasPrefix(p.Fix, "Run `raptorpack uninstall`")
+	}) {
+		t.Errorf("no problem names the switch: %+v", trial.doctor().Problems)
 	}
 	out, err = trial.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: Switch from 1.x.")

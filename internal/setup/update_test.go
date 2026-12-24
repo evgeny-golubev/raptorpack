@@ -499,8 +499,8 @@ func TestRefresh(t *testing.T) {
 	runWant(t, out, err, "== Claude Code hooks", "== Codex hooks", "Rex plugin was edited",
 		"Make the change above all the same", "Installed: Claude Code hooks, Codex hooks.\n",
 		"Trust the hooks in Codex", "Replaced the daemon, and Hub agents keep running.\n")
-	if strings.Contains(out, "Make these changes?") || strings.Contains(out, "Changes plugin") {
-		t.Errorf("it asked about outdated items, or offered a plugin:\n%s", out)
+	if strings.Contains(out, "Make these changes?") {
+		t.Errorf("it asked about outdated items:\n%s", out)
 	}
 	if replaced != 1 {
 		t.Errorf("ReplaceDaemon ran %d times", replaced)
@@ -508,7 +508,6 @@ func TestRefresh(t *testing.T) {
 	h.hookState("hooks-claude", hookBinary, Current, "")
 	h.hookState("hooks-codex", hookBinary, Current, "")
 	h.hookState("rex-plugin", hookBinary, Edited, "")
-	h.hookState("plugin-changes", hookBinary, Absent, "")
 	h.hookState("statusline-claude", hookBinary, Unavailable, "")
 
 	out, _, err = h.refresh("y\n", false, true)

@@ -136,13 +136,13 @@ func (r *Report) checkItems(env Env) (installed, pluginInstalled bool) {
 // checkItem also tells whether the item is installed.
 func (r *Report) checkItem(env Env, it Item) (report ItemReport, installed bool) {
 	problem := func(what, fix string) {
-		if (it.ID == idRexPlugin || it.ID == idClaudePlugin) && env.Paths.Moved() {
+		if (it.ID == idSwitch || it.ID == idRexPlugin || it.ID == idClaudePlugin) && env.Paths.Moved() {
 			fix = "Run `raptorpack uninstall`, which takes it out."
 		}
 		r.problem(it.Title+": "+what, fix)
 	}
 	state, reason := it.State()
-	if state == Absent && it.recorded() && it.plugin == "" {
+	if state == Absent && it.recorded() {
 		problem("it was installed, but nothing of it is there", it.repair())
 	}
 	report = ItemReport{ID: it.ID, Title: it.Title, State: state, Reason: reason}

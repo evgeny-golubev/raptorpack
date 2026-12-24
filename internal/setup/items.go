@@ -34,11 +34,15 @@ const (
 	idCursorSkills   = "skills-cursor"
 
 	idClaudePlugin = "claude-plugin"
-
-	idChangesPlugin   = "plugin-changes"
-	idTasksPlugin     = "plugin-tasks"
-	idRemindersPlugin = "plugin-reminders"
 )
+
+// settingOf has the setting that each item of 2.0 without files turned on.
+var settingOf = map[string]string{
+	"plugin-changes":   "plugins.changes",
+	"plugin-tasks":     "plugins.tasks",
+	"plugin-reminders": "plugins.reminders",
+	"plugin-pond":      "pond.auto_show",
+}
 
 // Env is what items need to know about this machine.
 type Env struct {
@@ -68,7 +72,7 @@ func Items(env Env) ([]Item, error) {
 		claudeStatusline(env), agyStatusline(env),
 		piStatus(env),
 		codexSkills(env), agySkills(env), piSkills(env), openCodeSkills(env), cursorSkills(env),
-		changesPlugin(env), tasksPlugin(env), remindersPlugin(env), claudePluginItem(env),
+		claudePluginItem(env),
 	))
 	if err != nil {
 		return nil, err

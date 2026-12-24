@@ -334,9 +334,8 @@ func refreshLock(p paths.Paths) (*os.File, error) {
 }
 
 // Refresh brings the installed items to this binary's files, and replaces the
-// daemon. It asks about edited items, and leaves them with Yes. It never turns
-// on a plugin, since that would undo what the user turned off. It holds the
-// lock until the daemon is replaced.
+// daemon. It asks about edited items, and leaves them with Yes. It holds the lock
+// until the daemon is replaced.
 func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
 	lock, err := refreshLock(env.Paths)
 	if err != nil {
@@ -365,7 +364,7 @@ func refreshItems(env Env, o RefreshOptions, in io.Reader, out io.Writer) error 
 		// when the switch is done again.
 		state, _ := it.State()
 		again := it.afterSwitch != nil && state == Current
-		if it.plugin == "" && it.recorded() && (state == Outdated || state == Edited || again) {
+		if it.recorded() && (state == Outdated || state == Edited || again) {
 			chosen = append(chosen, it)
 		}
 	}

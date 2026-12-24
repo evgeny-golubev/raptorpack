@@ -399,10 +399,10 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 15
 
-- [ ] Remove `Item.plugin`, `Item.settings` and every branch on them: `pluginState`, `pluginOn`, `pluginTurnOn`, `settingsWritable` and `withFiles` are called from `item.go`, `run.go`, `doctor.go` and `update.go`.
-- [ ] `--only plugin-<tab>` and `--only plugin-pond` give the settings command and exit 2 (Approach 10).
-- [ ] Tests: each old item name gives its command and writes nothing; setup and uninstall leave `plugins` in `config.toml` alone; the menu and doctor list no plugin item.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] Remove `Item.plugin`, `Item.settings` and every branch on them: `pluginState`, `pluginOn`, `pluginTurnOn`, `settingsWritable` and `withFiles` are called from `item.go`, `run.go`, `doctor.go` and `update.go`.
+- [x] `--only plugin-<tab>` and `--only plugin-pond` give the settings command and exit 2 (Approach 10).
+- [x] Tests: each old item name gives its command and writes nothing; setup and uninstall leave `plugins` in `config.toml` alone; the menu and doctor list no plugin item.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 17: Switch from v3, and 2.0's records
 

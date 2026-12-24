@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -149,7 +150,7 @@ func TestRunChoice(t *testing.T) {
 	before := h.snapshot()
 	for _, only := range [][]string{{""}, {"rex-plugin", "nope"}} {
 		_, err = h.setup("", SetupOptions{Yes: true, Only: only})
-		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status, skills-codex, skills-agy, skills-pi, skills-opencode, skills-cursor, plugin-changes, plugin-tasks, plugin-reminders, claude-plugin")
+		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status, skills-codex, skills-agy, skills-pi, skills-opencode, skills-cursor, claude-plugin")
 		if !errors.Is(err, ErrUnknownItem) {
 			t.Errorf("%q: %v", only, err)
 		}
@@ -160,6 +161,54 @@ func TestRunChoice(t *testing.T) {
 	if _, err := os.Stat(codex); err != nil {
 		t.Error(err)
 	}
+}
+
+func TestRunPluginItemsAreSettings(t *testing.T) {
+	h, _ := newRunHome(t)
+	doctorRex(t)
+	before := h.snapshot()
+	for id, key := range map[string]string{
+		"plugin-changes": "plugins.changes", "plugin-tasks": "plugins.tasks", "plugin-reminders": "plugins.reminders", "plugin-pond": "pond.auto_show",
+	} {
+		if v, err := config.Parse(key, "on"); err != nil || v != true {
+			t.Errorf("%s: %v, %v", key, v, err)
+		}
+		for _, o := range []SetupOptions{{Yes: true, Only: []string{"rex-plugin", id}}, {DryRun: true, Only: []string{id}}, {Only: []string{id}}} {
+			out, err := h.setup("y\n", o)
+			runWantErr(t, err, `"`+id+`", since it is a setting now: run `+"`raptorpack settings set "+key+" on`")
+			if !errors.Is(err, ErrUnknownItem) || out != "" {
+				t.Errorf("%s: %v\n%s", id, err, out)
+			}
+		}
+	}
+	h.wantSnapshot(before)
+	if _, err := os.Lstat(h.Config); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s: %v", h.Config, err)
+	}
+
+	const settings = "# mine\nplugins = [\"tasks\", \"changes\"]\n"
+	editPut(t, h.Settings(), settings, 0o644)
+	noPlugin := func(text string) {
+		t.Helper()
+		for _, name := range []string{"Changes plugin", "Tasks plugin", "Reminders plugin", "ond plugin", h.Settings()} {
+			if strings.Contains(text, name) {
+				t.Errorf("%q is in:\n%s", name, text)
+			}
+		}
+		editWant(t, h.Settings(), settings, 0o644)
+	}
+	out, err := h.setup("\ny\n", SetupOptions{})
+	runWant(t, out, err, " 15 [ ] Claude Code plugin ", "Installed: Rex plugin, ")
+	noPlugin(out)
+	for _, it := range h.doctor().Items {
+		if strings.HasPrefix(it.ID, "plugin-") {
+			t.Errorf("doctor lists %+v", it)
+		}
+	}
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: ")
+	noPlugin(out)
+	h.wantSnapshot(before)
 }
 
 func TestRunFailureMidway(t *testing.T) {

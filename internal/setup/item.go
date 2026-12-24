@@ -24,8 +24,8 @@ const (
 	Unavailable State = "unavailable" // can't be installed or changed here
 )
 
-// Item is one thing that setup can install: one or more changes to files, or a
-// plugin that it turns on.
+// Item is one thing that setup can install: one or more changes to files, or
+// what a program installs.
 type Item struct {
 	ID    string
 	Title string
@@ -50,12 +50,8 @@ type Item struct {
 	// when they differ.
 	afterSwitch []change
 
-	// An item with a plugin is off until the user chooses it, and uninstall
-	// leaves the setting. Only the pond's has changes too, see pluginitem.go.
-	plugin   string
-	settings string // the file that the plugin is turned on in
-
-	// An item that a program installs has no changes either.
+	// An item that a program installs has no changes, and is off until the user
+	// chooses it.
 	claude *claudePlugin
 
 	home   string
@@ -118,9 +114,6 @@ type step struct {
 
 // State returns the item's state, and the reason unless it's absent or current.
 func (it Item) State() (State, string) {
-	if it.plugin != "" {
-		return it.pluginState()
-	}
 	if it.claude != nil {
 		return it.claudeState()
 	}
@@ -179,15 +172,11 @@ func (it Item) filesState() (State, string) {
 }
 
 // Plan returns what Apply would change. It changes nothing. When the state is
-// Edited, the caller asks before it applies the plan. A plugin's plan is empty.
+// Edited, the caller asks before it applies the plan. The plan of what a program
+// installs is empty.
 func (it Item) Plan() (Plan, error) {
 	if s, reason := it.State(); s == Unavailable {
 		return nil, errors.New(reason)
-	}
-	if it.plugin != "" {
-		if err := it.settingsWritable(); err != nil || !it.withFiles() {
-			return nil, err
-		}
 	}
 	if it.claude != nil {
 		return nil, nil
@@ -246,9 +235,6 @@ func (p Plan) planLoader() (err error) {
 // Apply does what p shows, or returns ErrChanged when a file isn't as it was
 // then. After an error, what was done is recorded, so it can be taken out.
 func (it Item) Apply(p Plan) error {
-	if it.plugin != "" && !it.withFiles() {
-		return it.pluginTurnOn()
-	}
 	if it.claude != nil {
 		return it.claudeApply()
 	}
@@ -289,9 +275,6 @@ func (it Item) Apply(p Plan) error {
 	_, tidied := r.tidy(removing)
 	if err = errors.Join(err, tidied); err == nil && removing {
 		err = it.linksLeft(p)
-	}
-	if err == nil && it.plugin != "" {
-		err = it.pluginTurnOn() // only once the 1.x line is off
 	}
 	return err
 }
@@ -510,18 +493,13 @@ func (it Item) recorded() bool {
 
 // installed tells whether something recorded is still there, or may be.
 func (it Item) installed() bool {
-	if it.plugin != "" {
-		on, _ := it.pluginOn() // settings that can't be read turn nothing on
-		return on
-	}
 	s, _ := it.asRemoval().State()
 	return s != Absent
 }
 
-// asRemoval returns the item with a plan that takes it out. A plugin's setting
-// stays, so only what is recorded of it goes.
+// asRemoval returns the item with a plan that takes it out.
 func (it Item) asRemoval() Item {
-	it.changes, it.unavailable, it.plugin = nil, nil, ""
+	it.changes, it.unavailable = nil, nil
 	if it.claude != nil {
 		c := *it.claude
 		c.removing = true

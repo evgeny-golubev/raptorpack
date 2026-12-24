@@ -27,7 +27,7 @@ var ErrUnknownItem = errors.New("unknown item")
 type SetupOptions struct {
 	Yes    bool
 	DryRun bool
-	Only   []string // IDs; nil asks, or with Yes or DryRun takes every item but the plugins
+	Only   []string // IDs; nil asks, or with Yes or DryRun takes every item but the Claude Code plugin
 	// Import copies the data of 1.x without asking. Without it, setup asks when it
 	// finds some, but not with Yes or Only.
 	Import bool
@@ -214,11 +214,6 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 			d.say("\nPut back the link %s -> %s in place of the folder\n", path, record.Replaced[path])
 		}
 	}
-	for _, it := range items {
-		if it.plugin != "" && it.installed() && !o.Purge {
-			d.say("\n%s: it stays on in %s, since only --purge deletes the settings.\n", it.Title, it.settings)
-		}
-	}
 	switch {
 	case len(jobs)+links == 0 && len(left) > 0:
 		return stillInstalled
@@ -308,8 +303,7 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 		}
 		it.unavailable = nil
 		state, _ := it.State()
-		// An outdated plugin only still loads 1.x, which setup never touched.
-		if it.byHand || state != Outdated && state != Edited || state == Outdated && it.plugin != "" {
+		if it.byHand || state != Outdated && state != Edited {
 			continue
 		}
 		d.say("\n%s: a part of it is there, but %s doesn't list it. If a RaptorPack with another RAPTORPACK_HOME installed it, "+
@@ -464,8 +458,7 @@ func (d dialog) choose(items []Item, only []string) ([]Item, error) {
 		if !available && (d.yes || d.dryRun) {
 			d.say("%s: %s\n", it.Title, label)
 		}
-		// A plugin is off until the user chooses it.
-		on := available && (only != nil || it.plugin == "" && it.claude == nil || it.installed())
+		on := available && (only != nil || it.claude == nil || it.installed())
 		choices = append(choices, choice{item: it, label: label, available: available, on: on})
 	}
 	if only == nil && !d.yes && !d.dryRun {
@@ -532,6 +525,9 @@ func checkOnly(items []Item, only []string) error {
 		ids = append(ids, it.ID)
 	}
 	for _, id := range only {
+		if key := settingOf[id]; key != "" {
+			return fmt.Errorf("%w %q, since it is a setting now: run `raptorpack settings set %s on`", ErrUnknownItem, id, key)
+		}
 		if !slices.Contains(ids, id) {
 			return fmt.Errorf("%w %q, the items are %s", ErrUnknownItem, id, strings.Join(ids, ", "))
 		}
@@ -669,20 +665,6 @@ func (d dialog) keepTogether(items []Item, jobs, left []job) ([]job, []job) {
 
 func (d dialog) show(it Item, p Plan) {
 	d.say("\n== %s\n", it.Title)
-	turnsOn := false
-	if it.plugin != "" {
-		if on, _ := it.pluginOn(); !on {
-			verb := "Change"
-			if _, err := os.Lstat(it.settings); errors.Is(err, fs.ErrNotExist) {
-				verb = "Create"
-			}
-			d.say("%s %s\n+ plugins: %q\n", verb, it.settings, it.plugin)
-			turnsOn = true
-		}
-		if !it.withFiles() {
-			return
-		}
-	}
 	if it.claude != nil {
 		d.say("%s\n", strings.Join(it.claudeShow(), "\n"))
 		return
@@ -729,7 +711,7 @@ func (d dialog) show(it Item, p Plan) {
 			d.say("The file as it is now is kept as %s\n", path+backupSuffix)
 		}
 	}
-	if !changed && !turnsOn {
+	if !changed {
 		d.say("Only RaptorPack's own list changes: %s\n", it.record.path)
 	}
 }

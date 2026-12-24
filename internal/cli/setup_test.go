@@ -52,10 +52,8 @@ func TestSetupAndUninstall(t *testing.T) {
 	run(0, "Removed: Rex plugin.", "", "uninstall", "--yes")
 	exists(false)
 
-	run(0, "Installed: Changes plugin.", "", "setup", "--yes", "--only", "plugin-changes")
-	run(0, "Nothing to change.", "", "setup", "--yes", "--only", "plugin-changes")
-	run(0, "Installed: Rex plugin.", "", "setup", "--yes")
-	run(0, "Changes plugin: it stays on in ", "", "uninstall", "--yes")
+	run(2, "", "run `raptorpack settings set plugins.changes on`", "setup", "--yes", "--only", "plugin-changes")
+	run(2, "", "run `raptorpack settings set pond.auto_show on`", "setup", "--yes", "--only", "plugin-pond")
 
 	run(0, "No item is installed.", "", "uninstall", "--yes", "--purge")
 	p, err := paths.New()
