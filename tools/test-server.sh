@@ -585,14 +585,6 @@ smoke_fed_tabs_off() {
 
 DASH='' POND=''
 
-# Opens a split of flavor $3 beside block $2 of session $1 and prints its id.
-open_block() {
-	rx "do" -s "$1" -e "
-local r, err = rex.call('session.new_split', { session_id = '$1', anchor_id = '$2',
-	direction = 'horizontal', side = 'after', layout = { block = { flavor = '$3' } } })
-print(r and r.block_ids[1] or error(err))"
-}
-
 fed_dashboard_steps() {
 	shell=$(focused_block "$S") || return 1
 	DASH=$(open_block "$S" "$shell" dev.raptorpack.dashboard) || return 1
@@ -674,11 +666,6 @@ smoke_fed_pond() {
 	: >"$N/cli.log"
 	click "$S" "$POND" 3 2 || return 1
 	wait_cli_log "focus --agent block:1"
-}
-
-restart_server() {
-	stop_server
-	start_server
 }
 
 # Types into $PANE until its shell has said what it is, in $N/restored.

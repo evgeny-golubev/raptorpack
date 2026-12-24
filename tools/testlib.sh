@@ -150,6 +150,12 @@ start_server() {
 	fi
 }
 
+# Stops and starts the test server again; the daemon goes on.
+restart_server() {
+	stop_server
+	start_server
+}
+
 # A session whose shell has the test HOME and PATH and reads no startup
 # files: Rex's default shell goes through login(1), which sets the user's
 # real HOME, so their dotfiles would find the real agents.
@@ -236,13 +242,16 @@ local r = rex.call('session.view', { session_id = '$1' })
 print((r.view or r).windows[1].focused_block_id)"
 }
 
-# Opens a dev.raptorpack.sidecar split beside block $2 of session $1 and
-# prints its id.
-open_sidecar() {
+# Opens a split of flavor $3 beside block $2 of session $1 and prints its id.
+open_block() {
 	rx "do" -s "$1" -e "
 local r, err = rex.call('session.new_split', { session_id = '$1', anchor_id = '$2',
-	direction = 'horizontal', side = 'after', layout = { block = { flavor = 'dev.raptorpack.sidecar' } } })
+	direction = 'horizontal', side = 'after', layout = { block = { flavor = '$3' } } })
 print(r and r.block_ids[1] or error(err))"
+}
+
+open_sidecar() {
+	open_block "$1" "$2" dev.raptorpack.sidecar
 }
 
 # Prints field $2 of sidecar $1's methods.state; strings lose their quotes.

@@ -1890,12 +1890,6 @@ docked_right() {
 	run_is "$1" layer_state docked && run_is "$1" dock_side right && run_is "$1" dock_ratio 40
 }
 
-# Stops and starts the test server again; the daemon goes on.
-restart_server() {
-	stop_server
-	start_server
-}
-
 # Shows each partner's status and the tab's Hub blocks, then fails.
 restore_refused() {
 	echo "$1" >&2
