@@ -18,6 +18,11 @@ M.STEP = 0.25
 -- Seconds between window lookups while the window has no snapshot file.
 M.LOCATE = 2
 
+--- The animation step; RAPTORPACK_TEST_TICK fixes it for the pictures.
+local function tick(self)
+	return tonumber(os.getenv("RAPTORPACK_TEST_TICK")) or self.cache.tick or 0
+end
+
 local function path(self)
 	return snap.dir(os.getenv) .. "/" .. snap.file_name(self.cache.window)
 end
@@ -113,8 +118,7 @@ M.type = {
 		end
 		self.cache.drawn_seq = self.cache.env and self.cache.env.seq
 		local rows
-		rows, self.cache.hits =
-			pond_draw.draw(data(self), frame.width, frame.height, self.cache.tick or 0, view.clock())
+		rows, self.cache.hits = pond_draw.draw(data(self), frame.width, frame.height, tick(self), view.clock())
 		local toast = self.cache.toast and format.plain(self.cache.toast.text) or ""
 		if toast ~= "" and rows[1] then
 			rows[1] = format.fit({ { "! " .. toast, format.colours.red } }, frame.width)

@@ -14,6 +14,10 @@ mkdir -p "$1" && OUT=$(cd "$1" && pwd) || exit 1
 if [ -z "${CHROMIUM:-}" ]; then
 	for CHROMIUM in "$HOME"/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do :; done
 fi
+case $CHROMIUM in
+/*) ;;
+*) CHROMIUM=$PWD/$CHROMIUM ;;
+esac
 PILLOW=$(/usr/bin/python3 -c 'import os, PIL; print(os.path.dirname(os.path.dirname(PIL.__file__)))' 2>/dev/null)
 missing=
 [ -x "$CHROMIUM" ] || missing="Chromium (npx playwright install chromium-headless-shell, or set CHROMIUM)"
@@ -25,7 +29,7 @@ missing=
 
 # shellcheck source=tools/testlib.sh
 . "$(dirname "$0")/testlib.sh"
-require_rex_1_1
+require_rex_1_1 1 >&2
 
 DATA=$ROOT/testdata/pictures
 # A stub in place of the real binary: `tasks` verbs print the made-up
@@ -42,7 +46,7 @@ echo "$N/bin/raptorpack" >"$SNAP/bin"
 CLOCK=1798036320
 export RAPTORPACK_TEST_CLOCK=$CLOCK
 # The pond's animation step in its picture: every crab shows its outfit then.
-TICK=12
+export RAPTORPACK_TEST_TICK=12
 
 fail() {
 	echo "pictures: $*" >&2
@@ -94,7 +98,7 @@ photograph() {
 	pages=
 	for page; do pages="$pages $N/$page.html"; done
 	# shellcheck disable=SC2086 # a list of paths without spaces
-	python3 "$ROOT/tools/pictures.py" page $pages >"$N/page.html" || fail "pictures.py failed for $name"
+	python3 "$ROOT/tools/pictures.py" $pages >"$N/page.html" || fail "pictures.py failed for $name"
 	"$CHROMIUM" --headless --hide-scrollbars --force-device-scale-factor=2 --window-size=1800,1600 \
 		--user-data-dir="$N/chromium" --use-mock-keychain --disable-background-networking --disable-breakpad \
 		--host-resolver-rules="MAP * ~NOTFOUND" --screenshot="$N/$name.png" "file://$N/page.html" 2>"$N/chromium.log" || {
@@ -135,36 +139,8 @@ resize "$DASH" 140 43
 capture dashboard "$SNAP/dashboard" "$DASH" "LAST ACTIVITY" dashboard
 photograph dashboard dashboard
 
-# The pond at step TICK, as pond_draw.lua draws it.
-# There Rex finds its modules.
-cat >"$HOME/.config/rex/tick.lua" <<LUA
-local f = assert(io.open("$DATA/pond.json"))
-local data = rex.json.decode(f:read("*a")).data
-f:close()
-local draw = require("extensions.raptorpack.pond_draw").draw
-local out = {}
-for y, row in ipairs((draw(data, 150, 4, $TICK, $CLOCK))) do
-	local cells = {}
-	for _, s in ipairs(row) do
-		local style = s[2] or {}
-		for ch in s[1]:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-			cells[#cells + 1] = ch == " " and ch or table.concat({ ch, (style.fg or "-"):lower(), (style.bg or "-"):lower() }, " ")
-		end
-	end
-	out[y] = table.concat(cells, "\t")
-end
-print(table.concat(out, "\n"))
-LUA
-rx "do" -s "$S" "$HOME/.config/rex/tick.lua" >"$N/tick.cells" || fail "pond_draw.lua drew no step"
 POND=$(open_block "$S" "$shell" dev.raptorpack.pond) || exit 1
 resize "$POND" 150 4
-
-at_tick() {
-	feed pond "$FEED" || return 1
-	rx capture -b "$POND" --format=html >"$N/pond.html" &&
-		python3 "$ROOT/tools/pictures.py" same "$N/pond.html" "$N/tick.cells"
-}
-# The steps repeat within a minute.
-within 400 at_tick || fail "the pond never showed step $TICK"
+capture pond "$FEED" "$POND" "claude-1" pond
 photograph pond pond
 no_real_agents

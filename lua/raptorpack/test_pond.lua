@@ -273,6 +273,15 @@ function tests.ticker_stops_without_draws()
 	equal(b.redraws, redraws + 1, "it redraws again")
 end
 
+function tests.a_fixed_step_for_the_pictures()
+	env.RAPTORPACK_TEST_TICK = "0"
+	local b = ready()
+	fire(pond.STEP)
+	local screen = draw(b)
+	env.RAPTORPACK_TEST_TICK = nil
+	equal(screen, golden, "the crabs stay")
+end
+
 function tests.click_focuses_the_agent()
 	local b = ready()
 	local y = row_of(draw(b), "codex-1")

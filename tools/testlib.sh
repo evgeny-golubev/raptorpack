@@ -36,8 +36,8 @@ AGENT_VARS="CLAUDE_CONFIG_DIR CODEX_HOME PI_CODING_AGENT_DIR OPENCODE_DB XDG_DAT
 unset $AGENT_VARS
 # A shell would read files these name instead of the test HOME's.
 unset BASH_ENV ENV
-# The plugin would run another binary, or draw another time.
-unset RAPTORPACK_BIN RAPTORPACK_TEST_CLOCK
+# The plugin would run another binary, or draw another time or step.
+unset RAPTORPACK_BIN RAPTORPACK_TEST_CLOCK RAPTORPACK_TEST_TICK
 # os.date in the goldens: the server and `rex do` (which runs a file with the
 # caller's TZ) both draw UTC.
 export TZ=UTC
@@ -94,19 +94,19 @@ for agent in $AGENTS; do
 done
 cd "$N" || exit 1
 
-# Exits 0 with a message when rex is missing or older than 1.1: the caller
-# skips its tests.
+# Exits with a message when rex is missing or older than 1.1: with 0, as the
+# caller skips its tests, or with $1.
 require_rex_1_1() {
 	if [ -z "$REX_BIN" ]; then
 		echo "$TEST_NAME: skipped, rex is not on PATH"
-		exit 0
+		exit "${1:-0}"
 	fi
 	v=$("$REX_BIN" --autostart=false version 2>/dev/null | sed -n '1s/^rex \([0-9]*\)\.\([0-9]*\).*/\1 \2/p')
 	major=${v% *}
 	minor=${v#* }
 	if [ -z "$v" ] || [ "$major" -lt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -lt 1 ]; }; then
 		echo "$TEST_NAME: skipped, needs Rex Server 1.1 (have: $("$REX_BIN" --autostart=false version 2>/dev/null | head -1))"
-		exit 0
+		exit "${1:-0}"
 	fi
 }
 

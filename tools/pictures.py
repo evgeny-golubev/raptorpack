@@ -1,11 +1,7 @@
 """Turns captures of Rex blocks (`rex capture --format=html`) into a page for
 Chromium, for tools/pictures.sh.
 
-Usage: pictures.py page CAPTURE... > PAGE.html
-       pictures.py same CAPTURE CELLS
-
-same exits 0 when CAPTURE shows the cells of CELLS: a row a line, a cell
-"CHARACTER FOREGROUND BACKGROUND", tabs between cells.
+Usage: pictures.py CAPTURE... > PAGE.html
 """
 import html, os, re, sys
 
@@ -83,34 +79,9 @@ def panel(path, masks):
     return '<pre>%s</pre>' % ''.join(out).rstrip()
 
 
-def colour(style, name):
-    m = re.search(r'(?:^|;)%s: rgb\((\d+), (\d+), (\d+)\)' % name, style)
-    return '#%02x%02x%02x' % tuple(int(v) for v in m.groups()) if m else '-'
-
-
-def cells(path):
-    rows = [[]]
-    for text, style in runs(path):
-        for ch in text:
-            if ch == '\n':
-                rows.append([])
-            else:
-                blank = ch == ' '
-                rows[-1].append(ch if blank else ' '.join((ch, colour(style, 'color'), colour(style, 'background-color'))))
-    return ['\t'.join(row).rstrip() for row in rows]
-
-
 def main():
-    if sys.argv[1] == 'same':
-        want = [line.rstrip() for line in open(sys.argv[3], encoding='utf-8').read().split('\n')]
-        got = cells(sys.argv[2])
-        while want and not want[-1]:
-            want.pop()
-        while got and not got[-1]:
-            got.pop()
-        sys.exit(0 if got == want else 1)
     masks = octants()
-    panels = ''.join('<div class="p">%s</div>' % panel(p, masks) for p in sys.argv[2:])
+    panels = ''.join('<div class="p">%s</div>' % panel(p, masks) for p in sys.argv[1:])
     palette = ''.join('--vt-palette-%d:%s;' % (n, xterm(n)) for n in range(256))
     print('''<!doctype html><meta charset="utf-8"><style>
 :root{%s}
