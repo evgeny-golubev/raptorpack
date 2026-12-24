@@ -841,7 +841,14 @@ func (j job) apply(written map[string][]byte) error {
 	if err := p.planLoader(); err != nil {
 		return err
 	}
-	if err := j.item.Apply(p); err != nil {
+	err := j.item.Apply(p)
+	if j.item.claude != nil {
+		// claude changes its settings, which have our hooks too.
+		if f, err := j.item.claudeSettings(); err == nil {
+			written[f.Path] = f.Data
+		}
+	}
+	if err != nil {
 		return err
 	}
 	for _, s := range p {

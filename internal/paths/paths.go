@@ -62,6 +62,9 @@ func (p Paths) Hub() string                { return filepath.Join(p.State, "hub"
 func (p Paths) HubAnswer(id string) string { return filepath.Join(p.Hub(), id+".md") }
 func (p Paths) HubErr(id string) string    { return filepath.Join(p.Hub(), id+".err") }
 
+// ClaudePlugins is the marketplace that Claude Code gets our plugins from.
+func (p Paths) ClaudePlugins() string { return filepath.Join(p.State, "claude-plugins") }
+
 func (p Paths) Transcripts(agent string) string { return filepath.Join(p.State, "transcripts", agent) }
 func (p Paths) PluginData(name string) string   { return filepath.Join(p.State, "plugins", name) }
 

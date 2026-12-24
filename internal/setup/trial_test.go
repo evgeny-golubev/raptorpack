@@ -147,7 +147,7 @@ func TestTrialBesideThePlugins(t *testing.T) {
 			t.Fatal(out, err)
 		}
 	}
-	normal.wantClaudeLog("plugin marketplace add evgeny-golubev/raptorpack", "plugin install raptorpack@raptorpack")
+	normal.wantClaudeLog(claudeAdd()...)
 	claudeFolder := filepath.Join(normal.Home, ".claude/plugins")
 	files := func() string {
 		t.Helper()
@@ -196,7 +196,7 @@ func TestTrialBesideThePlugins(t *testing.T) {
 	if out, err := trial.setup("", hooks); err != nil {
 		t.Fatal(out, err)
 	}
-	normal.wantClaudeLog("plugin uninstall raptorpack@raptorpack", "plugin marketplace update raptorpack", "plugin install raptorpack@raptorpack")
+	normal.wantClaudeLog(append(slices.Clone(claudeTakenOut), claudeAdd()...)...)
 	trial.problems(trial.doctor(), [2]string{stopped, "Run `raptorpack daemon` in a pane."})
 	out, err = trial.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWant(t, out, err, "Removed: Claude Code hooks.", "Deleted RaptorPack's settings and state.")

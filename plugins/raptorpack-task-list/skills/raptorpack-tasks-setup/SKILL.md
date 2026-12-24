@@ -14,8 +14,8 @@ to say it is done. Keep each message short: what to open, what to type or
 click, and what they should see.
 
 - When `raptorpack` isn't found, use its full path.
-- In Codex and agy, the sandbox doesn't let RaptorPack reach its daemon. The
-  command then says to run it again outside the sandbox: do that.
+- In Codex and agy, the sandbox can block Google, the Keychain and Reminders.
+  When a command fails there, run it again outside the sandbox.
 
 Never print or ask for secrets:
 

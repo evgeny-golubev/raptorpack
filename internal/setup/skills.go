@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/evgeny-golubev/raptorpack/plugins/raptorpack"
+	"github.com/evgeny-golubev/raptorpack"
 )
 
 // The skills of the raptorpack plugin, by their folder's name. Claude Code gets
@@ -15,8 +15,12 @@ var skillFiles = []struct {
 	name string
 	data []byte
 }{
-	{"raptorpack-chat", raptorpack.ChatSkill},
-	{"raptorpack-hub", raptorpack.HubSkill},
+	{"raptorpack-chat", pluginSkill("raptorpack-chat")},
+	{"raptorpack-hub", pluginSkill("raptorpack-hub")},
+}
+
+func pluginSkill(name string) []byte {
+	return raptorpack.PluginFiles()["plugins/raptorpack/skills/"+name+"/SKILL.md"]
 }
 
 func codexSkills(env Env) Item {

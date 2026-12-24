@@ -20,7 +20,7 @@ too, for a third opinion.
 Claude also picks a skill by itself when your request fits, such as "let's
 brainstorm", "execute the plan", "review pr 123" or "ask the council".
 
-Version 1.1.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
+Version 1.2.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
 agent. review-pr and release also need [`gh`](https://cli.github.com), signed
 in. Hub reviews, councils and the raptorpack-hub and raptorpack-chat skills
 need Rex with RaptorPack.
@@ -33,21 +33,25 @@ need Rex with RaptorPack.
 ## Install
 
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
-claude plugin install raptorpack@raptorpack
+raptorpack setup --only claude-plugin
 ```
 
-Or run `raptorpack setup --only claude-plugin`, which runs the same commands,
-or updates an older version. `raptorpack uninstall` then removes the plugin
-again. Restart Claude Code or run `/reload-plugins`, then ask Claude
+The plugin comes with RaptorPack. Setup writes RaptorPack's plugins to
+`~/.local/state/raptorpack/claude-plugins`, adds that folder to Claude Code as
+the marketplace `raptorpack`, and installs or updates the plugin from it.
+Restart Claude Code or run `/reload-plugins`, then ask Claude
 "brainstorm <your idea>".
+
+`raptorpack uninstall` removes the plugin again. The marketplace and its folder
+go too, unless you installed another plugin from it.
 
 ### Renamed from rex-flow
 
 The plugin was `rex-flow@rex-extensions` in 1.x and up to 2.0.0-beta.3, and
-its skills were `/rex-flow:exec` and so on. `raptorpack setup --only claude-plugin` removes the old marketplace, which
-uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
-you had under their new names, with their options.
+its skills were `/rex-flow:exec` and so on. `raptorpack setup --only claude-plugin` removes the
+old marketplace, which uninstalls its plugins, adds RaptorPack's own as
+`raptorpack`, and installs the plugins you had under their new names, with
+their options.
 
 ### Replacing umputun's cc-thingz plugins
 
@@ -323,7 +327,6 @@ with `raptorpack` commands, so allow `raptorpack` too, or answer each prompt.
 | `agents/fixer.md` | Checks findings, fixes the real ones |
 | `references/focus/*.md` | One checklist per focus: quality, implementation, testing, simplification, documentation, smells, critical |
 | `scripts/review-with.sh` | Runs one external review through Hub or the CLI |
-| `embed.go` | The raptorpack-chat and raptorpack-hub skills for `raptorpack setup`, which copies them to the other agents |
 | `test.sh` | Tests for `review-with.sh`, and checks that the `raptorpack` commands and options the skills name exist |
 
 ## Tests

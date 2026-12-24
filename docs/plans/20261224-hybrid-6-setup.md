@@ -517,10 +517,10 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 3, Task 7, Task 23
 
-- [ ] Write the embedded marketplace (Approach 9), add it from there, install. An update writes the folder again and runs `claude plugin marketplace update raptorpack` and `plugin update`. The move from `rex-extensions` adds ours too. Until Task 25 a `raptorpack` marketplace from elsewhere makes the item unavailable.
-- [ ] Uninstall keeps the marketplace and its folder while other plugins use it. `claudePluginVersion`, `plugin.json` and the README say 1.2.0. The skills come from the root package.
-- [ ] Tests with `claudeStub`: a new install, an update, from `rex-extensions`; scripts are 0755; a crash between the folder's two renames, and after each `claude` call; uninstall with and without `raptorpack-task-list` still installed. The stub refuses a second marketplace of the same name.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/paths/...`)
+- [x] Write the embedded marketplace (Approach 9), add it from there, install. An update writes the folder again and runs `claude plugin marketplace update raptorpack` and `plugin update`. The move from `rex-extensions` adds ours too. Until Task 25 a `raptorpack` marketplace from elsewhere makes the item unavailable.
+- [x] Uninstall keeps the marketplace and its folder while other plugins use it. `claudePluginVersion`, `plugin.json` and the README say 1.2.0. The skills come from the root package.
+- [x] Tests with `claudeStub`: a new install, an update, from `rex-extensions`; scripts are 0755; a crash between the folder's two renames, and after each `claude` call; uninstall with and without `raptorpack-task-list` still installed. The stub refuses a second marketplace of the same name.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/paths/...`)
 
 ### Task 25: A `raptorpack` marketplace from another source
 

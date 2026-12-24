@@ -86,10 +86,11 @@ reminder hook. [The task tabs guide](../../docs/raptorpack/tasks.md) shows how.
 
 ## Install
 
-Through this repository's plugin marketplace:
+The plugin comes with RaptorPack. Setup adds RaptorPack's marketplace to Claude
+Code and installs the main `raptorpack` plugin; then install this one from it:
 
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
+raptorpack setup --only claude-plugin
 claude plugin install raptorpack-task-list@raptorpack
 ```
 
@@ -100,18 +101,20 @@ Then restart Claude Code, or run `/reload-plugins` in it, and ask Claude
 
 The plugin used to be called `rex-sidecar-task-list`, from the marketplace
 `rex-extensions`, and its skills `rex-sidecar-task-list` and
-`rex-sidecar-tasks-setup`. `raptorpack setup --only claude-plugin` removes the old marketplace, which
-uninstalls its plugins, adds it again as `raptorpack`, and installs the plugins
-you had under their new names, with their options.
+`rex-sidecar-tasks-setup`. `raptorpack setup --only claude-plugin` removes the
+old marketplace, which uninstalls its plugins, adds RaptorPack's own as
+`raptorpack`, and installs the plugins you had under their new names, with
+their options.
 
 ### From a clone, without the marketplace
 
-Link the two skill folders into Claude Code's skills folder:
+In a clone of this repository, link the two skill folders into Claude Code's
+skills folder:
 
 ```sh
 mkdir -p ~/.claude/skills
-ln -s ~/.config/rex/extensions/plugins/raptorpack-task-list/skills/raptorpack-task-list ~/.claude/skills/raptorpack-task-list
-ln -s ~/.config/rex/extensions/plugins/raptorpack-task-list/skills/raptorpack-tasks-setup ~/.claude/skills/raptorpack-tasks-setup
+ln -s "$PWD/plugins/raptorpack-task-list/skills/raptorpack-task-list" ~/.claude/skills/raptorpack-task-list
+ln -s "$PWD/plugins/raptorpack-task-list/skills/raptorpack-tasks-setup" ~/.claude/skills/raptorpack-tasks-setup
 ```
 
 Use your configured skills directory instead if you set `$CLAUDE_CONFIG_DIR`.
@@ -119,14 +122,15 @@ Choose the marketplace install or these links so each skill has one copy.
 
 ## Update
 
+Update RaptorPack first, since the plugin comes with it:
+
 ```sh
-claude plugin marketplace update raptorpack
+raptorpack setup --only claude-plugin
 claude plugin update raptorpack-task-list@raptorpack
 ```
 
 Restart Claude Code or run `/reload-plugins`. For a manual linked install,
 pull the clone instead; the links continue to point to its skill folders.
-Update RaptorPack separately.
 
 ## Troubleshooting
 
