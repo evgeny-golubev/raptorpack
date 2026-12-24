@@ -300,3 +300,28 @@ func TestNoSwitchInATrial(t *testing.T) {
 	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
 	editWant(t, normal.init, theirs, 0o644)
 }
+
+// A trial's uninstall knows the normal install's marketplace, also by another name of
+// its folder, and doesn't call it the user's.
+func TestTrialKnowsTheNormalMarketplace(t *testing.T) {
+	normal, trial := newTrial(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.MkdirAll(normal.ClaudePlugins(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(normal.ClaudePlugins(), link); err != nil {
+		t.Fatal(err)
+	}
+	editPut(t, trial.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
+	for _, path := range []string{normal.ClaudePlugins(), normal.ClaudePlugins() + "/", link} {
+		claudeFilesPut(t, filepath.Join(normal.Home, ".claude"), `"raptorpack": {"source": {"source": "directory", "path": "`+path+`"}}`, claudeUserScope(claudePluginID))
+		if folder := trial.hookItem("claude-plugin", hookBinary).claudeLeftFolder(); folder != "" {
+			t.Errorf("%s is taken for the user's folder", folder)
+		}
+	}
+	theirs := claudeFolder(t)
+	claudeFilesPut(t, filepath.Join(normal.Home, ".claude"), `"raptorpack": {"source": {"source": "directory", "path": "`+theirs+`"}}`, claudeUserScope(claudePluginID))
+	if folder := trial.hookItem("claude-plugin", hookBinary).claudeLeftFolder(); folder != theirs {
+		t.Errorf("the user's folder is %q, want %s", folder, theirs)
+	}
+}

@@ -409,7 +409,7 @@ func (it Item) claudeLeftFolder() string {
 	files, err := it.claude.read()
 	// For a trial, the normal install's marketplace is another folder, but not the user's.
 	normal := filepath.Join(v3State(it.home), filepath.Base(it.claude.market))
-	if err != nil || files.installed[claudePluginID] == "" || files.folder == normal {
+	if err != nil || files.installed[claudePluginID] == "" || sameFolder(files.folder, normal) {
 		return ""
 	}
 	return files.folder
@@ -1174,18 +1174,15 @@ func claudeByHand(marketplace string, why error) string {
 // which claude may know by another name, such as /tmp/x and /private/tmp/x.
 func (c *claudePlugin) isOurs(source map[string]json.RawMessage) bool {
 	path := claudeSourceFolder(source)
-	if path == "" {
-		return false
-	}
-	if filepath.Clean(path) == c.market {
+	return path != "" && sameFolder(path, c.market)
+}
+
+func sameFolder(path, folder string) bool {
+	if filepath.Clean(path) == folder {
 		return true
 	}
-	theirs, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-	ours, err := os.Stat(c.market)
-	return err == nil && os.SameFile(theirs, ours)
+	info, err := os.Stat(folder)
+	return err == nil && sameFile(path, info)
 }
 
 // claudeSourceFolder returns the path of a source that is a folder, or "".
