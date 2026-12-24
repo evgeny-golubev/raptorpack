@@ -159,11 +159,8 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	if err := check(jobs); err != nil {
 		return fmt.Errorf("nothing was changed. %w", err)
 	}
-	// Rex may load the plugin before setup ends, or after it was stopped halfway.
-	if d.rex != nil && slices.ContainsFunc(jobs, func(j job) bool { return j.item.ID == idRexPlugin }) {
-		if err := d.rex.writeSnapBin(); err != nil {
-			return fmt.Errorf("nothing was changed. %w", err)
-		}
+	if err := d.snapBinFirst(jobs); err != nil {
+		return err
 	}
 
 	written := map[string][]byte{}
@@ -186,6 +183,18 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	}
 	d.installed(jobs)
 	return d.load(jobs)
+}
+
+// snapBinFirst writes snap/bin before the Rex plugin, since Rex may load that before
+// the run ends, or after it was stopped halfway.
+func (d dialog) snapBinFirst(jobs []job) error {
+	if d.rex == nil || !slices.ContainsFunc(jobs, func(j job) bool { return j.item.ID == idRexPlugin }) {
+		return nil
+	}
+	if err := d.rex.writeSnapBin(); err != nil {
+		return fmt.Errorf("nothing was changed. %w", err)
+	}
+	return nil
 }
 
 // nothingElse ends a run without changes that named an item which stays as it is.

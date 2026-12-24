@@ -400,6 +400,9 @@ func (d dialog) refreshItems(env Env) (done []job, loadable bool, err error) {
 	if err := check(jobs); err != nil {
 		return nil, false, fmt.Errorf("nothing was changed. %w", err)
 	}
+	if err := d.snapBinFirst(jobs); err != nil {
+		return nil, false, err
+	}
 	written := map[string][]byte{}
 	for i, j := range jobs {
 		if err := j.apply(written); err != nil {

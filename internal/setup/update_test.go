@@ -70,6 +70,10 @@ func newReleaseServer(t *testing.T, broken string) *releaseServer {
 		sums += hex.EncodeToString(sum[:]) + "  " + name + "\n"
 	}
 
+	if broken == "too long" {
+		sums += strings.Repeat("\n", maxChecksums)
+	}
+
 	s := &releaseServer{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/latest/download/checksums.txt", func(w http.ResponseWriter, _ *http.Request) {
@@ -257,6 +261,7 @@ func TestUpdateFails(t *testing.T) {
 	for _, c := range []struct{ name, broken, want string }{
 		{"wrong checksum", "checksum", "nothing was changed, since raptorpack_2.1.0_"},
 		{"broken download", "cut", "nothing was changed: "},
+		{"endless checksums", "too long", "checksums.txt is larger than 1048576 bytes"},
 		{"no archive for this Mac", "no archive", "can't find the latest release: checksums.txt names no archive for " + runtime.GOOS},
 		{"no raptorpack in the archive", "no raptorpack", ": it has no raptorpack"},
 		{"not a program", "not a program", "nothing was changed, since the RaptorPack in raptorpack_2.1.0_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz doesn't run: "},
@@ -366,14 +371,19 @@ func TestUpdateHomebrewBehind(t *testing.T) {
 
 func TestUpdateHomebrewInstallsABrokenOne(t *testing.T) {
 	newReleaseServer(t, "")
-	prefix := brewPrefix(t, "2.0.0", "2.1.0")
-	brewLink(t, prefix, "2.0.0")
-	brewStub(t, prefix, "2.0.0", "2.1.0")
-	editPut(t, caskBinary(prefix, "2.1.0"), "#!/bin/sh\nexit 1\n", 0o755)
-	out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
-	runWantErr(t, err, "the RaptorPack that brew upgrade installed doesn't run: exit status 1")
-	if strings.Contains(out, "Installed") {
-		t.Errorf("out:\n%s", out)
+	for script, want := range map[string]string{
+		"exit 1":              "doesn't run: exit status 1",
+		"echo raptorpack dev": "says \"raptorpack dev\", which is no release",
+	} {
+		prefix := brewPrefix(t, "2.0.0", "2.1.0")
+		brewLink(t, prefix, "2.0.0")
+		brewStub(t, prefix, "2.0.0", "2.1.0")
+		editPut(t, caskBinary(prefix, "2.1.0"), "#!/bin/sh\n"+script+"\n", 0o755)
+		out, err := update(caskBinary(prefix, "2.0.0"), "2.0.0", false)
+		runWantErr(t, err, "the RaptorPack that brew upgrade installed "+want)
+		if strings.Contains(out, "Installed") {
+			t.Errorf("out:\n%s", out)
+		}
 	}
 }
 
@@ -537,6 +547,16 @@ func TestRefreshLock(t *testing.T) {
 		t.Errorf("ReplaceDaemon ran %d times:\n%s", replaced, out)
 	}
 
+	// Run by hand, another file may have the descriptor.
+	other, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Close() }()
+	handedLock = int(other.Fd())
+	_, _, err = h.refresh("", true, true)
+	runWantErr(t, err, "another setup, update or uninstall is running")
+
 	fd, err := syscall.Dup(int(lock.Fd()))
 	if err != nil {
 		t.Fatal(err)
@@ -613,6 +633,19 @@ func TestRefreshOrder(t *testing.T) {
 	out, _, err = h.refresh("", true, false)
 	runWant(t, out, err, "The installed items need no change.\n")
 	h.wantCalls()
+}
+
+// When the update is stopped and Rex loads the plugin then, it has to find this binary.
+func TestSnapBinBeforeTheRefresh(t *testing.T) {
+	h := newReloadHome(t)
+	h.install20()
+	if !crashAt(t, 1, func() error {
+		_, _, err := h.refresh("", true, false)
+		return err
+	}) {
+		t.Fatal("the refresh wrote nothing")
+	}
+	editWant(t, h.SnapBin(), hookBinary, 0o600)
 }
 
 func TestRefreshFrom20(t *testing.T) {
