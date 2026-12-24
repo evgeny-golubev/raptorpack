@@ -565,9 +565,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 23, Task 27, Task 29
 
-- [ ] `smoke_fed_pond`: a pond block (resized) fed `pond_members.json` shows crab rows and the members' names; two captures 1 s apart differ; a click on the main crab logs `focus --agent`.
-- [ ] `smoke_fed_resume` (no daemon): first check that a restored shell is zsh with the test `ZDOTDIR` (it prints the test HOME); write a record of a made-up earlier instance with one pane of the test session, command `"$N/bin/resume-probe" one` by absolute path (a stub that appends its argv and `pwd` to `$N/argv.resume-probe`), cwd `$N/work`; restart the server (`stop_server`, `start_server`); within 15 s the probe logged one line with `$N/work`; `resume.done` names the new instance; `rx config reload` types nothing more. During the restore the sidecar's fed redraw stays under 400 ms.
-- [ ] run tests - must pass (`make check-server`)
+- [x] `smoke_fed_pond`: a pond block (resized) fed `pond_members.json` shows crab rows and the members' names; two captures 1 s apart differ; a click on the main crab logs `focus --agent`.
+- [x] `smoke_fed_resume` (no daemon): first check that a restored shell is zsh with the test `ZDOTDIR` (it prints the test HOME); write a record of a made-up earlier instance with one pane of the test session, command `"$N/bin/resume-probe" one` by absolute path (a stub that appends its argv and `pwd` to `$N/argv.resume-probe`), cwd `$N/work`; restart the server (`stop_server`, `start_server`); within 15 s the probe logged one line with `$N/work`; `resume.done` names the new instance; `rx config reload` types nothing more. During the restore the sidecar's fed redraw stays under 400 ms.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 31: E2E: Dashboard and pond
 

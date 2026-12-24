@@ -99,8 +99,8 @@ smoke_load_ensures() {
 
 # The fed smoke: a sidecar drawing the snapshot files this script writes in
 # place of the daemon. SIDE is the sidecar, FEED its window's file path
-# without the extension, SEQ the last seq written.
-SIDE='' FEED='' SEQ=''
+# without the extension, SEQ the last seq written, PANE the shell beside SIDE.
+SIDE='' FEED='' SEQ='' PANE=''
 
 # The snapshot file of fixture $1: a path as it is, else a name in
 # testdata/snap.
@@ -142,6 +142,7 @@ knows_window() {
 # and waits until it knows its window.
 smoke_fed_opens() {
 	shell=$(focused_block "$S") || return 1
+	PANE=$shell
 	SIDE=$(open_sidecar "$S" "$shell") || return 1
 	rx block call -b "$SIDE" resize '{"columns":40,"rows":60}' >/dev/null || return 1
 	within 100 knows_window || {
@@ -582,7 +583,7 @@ smoke_fed_tabs_off() {
 	esac
 }
 
-DASH=''
+DASH='' POND=''
 
 # Opens a split of flavor $3 beside block $2 of session $1 and prints its id.
 open_block() {
@@ -637,6 +638,130 @@ smoke_fed_dashboard() {
 	return "$ok"
 }
 
+pond_shows_names() {
+	screen=$(rx capture -b "$POND") || return 1
+	for text in claude-1 codex-1 pi-1 "Fix the token" "██"; do
+		case $screen in
+		*"$text"*) ;;
+		*) return 1 ;;
+		esac
+	done
+}
+
+# The pond has the names and another picture than $1.
+pond_moved() {
+	pond_shows_names && [ "$screen" != "$1" ]
+}
+
+# The pond draws the members and the running subagents as crabs, moves them,
+# and a click on the main crab goes to its agent.
+smoke_fed_pond() {
+	shell=$(focused_block "$S") || return 1
+	POND=$(open_block "$S" "$shell" dev.raptorpack.pond) || return 1
+	rx block call -b "$POND" resize '{"columns":160,"rows":4}' >/dev/null || return 1
+	feed_next 1 true pond_members || return 1
+	within 100 pond_shows_names || {
+		echo "the pond lacks a crab or a name:" >&2
+		echo "$screen" >&2
+		return 1
+	}
+	before=$screen
+	within 10 pond_moved "$before" || {
+		echo "the crabs did not move within 1 s:" >&2
+		echo "$screen" >&2
+		return 1
+	}
+	: >"$N/cli.log"
+	click "$S" "$POND" 3 2 || return 1
+	wait_cli_log "focus --agent block:1"
+}
+
+restart_server() {
+	stop_server
+	start_server
+}
+
+# Types into $PANE until its shell has said what it is, in $N/restored.
+restored_shell_says() {
+	[ -s "$N/restored" ] && return
+	# shellcheck disable=SC2016 # the restored shell expands them
+	rx send -b "$PANE" --submit 'echo "$HOME $ZDOTDIR ${ZSH_VERSION:+zsh}" >'"'$N/restored'"
+	sleep 0.5
+	[ -s "$N/restored" ]
+}
+
+probe_runs() {
+	grep -c . "$N/argv.resume-probe" 2>/dev/null
+}
+
+plugin_loads() {
+	grep -c "raptorpack: loaded" "$N/server.log"
+}
+
+loaded_more_than() {
+	[ "$(plugin_loads)" -gt "$1" ]
+}
+
+resume_refused() {
+	echo "$1; the probe's runs:" >&2
+	cat "$N/argv.resume-probe" >&2
+	grep "raptorpack: resume" "$N/server.log" >&2
+	rx capture -b "$PANE" >&2
+	return 1
+}
+
+# A pane of an earlier Rex instance gets its command typed once, in its
+# folder, while the sidecar keeps drawing. The first restart only checks that
+# a restored shell is the test's zsh, before anything is typed for real. The
+# last smoke: the restarts end what ran in the panes.
+smoke_fed_resume() {
+	restart_server || return 1
+	within 20 restored_shell_says
+	got=$(cat "$N/restored" 2>/dev/null)
+	[ "$got" = "$HOME $HOME zsh" ] || {
+		echo "the restored shell says '$got', want '$HOME $HOME zsh'" >&2
+		return 1
+	}
+
+	mkdir -p "$N/work" || return 1
+	# shellcheck disable=SC2016 # the probe expands them
+	printf '#!/bin/sh\necho "$* $(pwd)" >>%s\n' "'$N/argv.resume-probe'" >"$N/bin/resume-probe" &&
+		chmod +x "$N/bin/resume-probe" || return 1
+	printf '{"version":1,"instance":"instance-earlier","saved_at":1,"panes":[{"session_id":"%s","block_id":"%s","window_id":"%s","label":"","cwd":"%s","kind":"program","command":"%s"}]}\n' \
+		"$S" "$PANE" "$window" "$N/work" "$N/bin/resume-probe one" >"$RAPTORPACK_HOME/state/resume.json" || return 1
+	restart_server || return 1
+	deadline=$(($(now_ms) + 15000))
+	rx block call -b "$SIDE" resize '{"columns":40,"rows":60}' >/dev/null || return 1
+	within 50 knows_window || {
+		echo "the restored sidecar found no window" >&2
+		return 1
+	}
+	until [ -s "$N/argv.resume-probe" ]; do
+		[ "$(now_ms)" -lt "$deadline" ] || resume_refused "nothing typed within 15 s" || return 1
+		timing_fed_redraw one_agent >/dev/null || return 1
+	done
+	[ "$(cat "$N/argv.resume-probe")" = "one $N/work" ] || resume_refused "want one run 'one $N/work'" || return 1
+	instance=$(rx server status --json | sed -n 's/.*"instance_id": *"\([^"]*\)".*/\1/p')
+	done_by=$(cat "$RAPTORPACK_HOME/state/resume.done")
+	[ -n "$instance" ] && [ "$done_by" = "$instance" ] || {
+		echo "resume.done has '$done_by', want '$instance'" >&2
+		return 1
+	}
+
+	loads=$(plugin_loads)
+	rx config reload >/dev/null || return 1
+	# A reload leaves the running plugin alone, so end it too: Rex starts it
+	# again.
+	plugin=$(pgrep -P "$PID" -f lua-plugin) && kill -9 "$plugin" || return 1
+	within 50 loaded_more_than "$loads" || {
+		echo "Rex did not start the plugin again" >&2
+		return 1
+	}
+	# A second typing would come about 7 s after the load.
+	sleep 10
+	[ "$(probe_runs)" = 1 ] || resume_refused "the plugin typed again after a reload and a restart"
+}
+
 check smoke_isolated
 check smoke_plugin_loaded
 check smoke_load_ensures
@@ -666,4 +791,6 @@ check smoke_fed_tasks_tab
 check smoke_fed_tabs_off
 check smoke_fed_dashboard
 check timing_fed_redraw "$DASH" dashboard
+check smoke_fed_pond
+check smoke_fed_resume
 summary
