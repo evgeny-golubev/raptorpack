@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -29,9 +30,11 @@ func uiMust(t *testing.T, errs ...error) {
 func TestUIStateAfterARestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ui.json")
 	one := uiPane{Session: "session:1", Tab: "tab:1", Label: "Sidecar: one"}
+	dash := uiPane{Session: "session:1", Tab: "tab:1", Label: dashboardLabel, Flavor: dashboardFlavor, StartTab: "tab:2"}
 	u := uiLoad(t, path)
 	uiMust(t,
 		u.addPane("rex:1", "block:1", one),
+		u.addPane("rex:1", "block:3", dash),
 		u.addPane("rex:1", "block:2", uiPane{Tab: "tab:2"}),
 		u.removePane("rex:1", "block:2"),
 		u.removePane("rex:1", "block:9"),
@@ -42,8 +45,11 @@ func TestUIStateAfterARestart(t *testing.T) {
 	)
 
 	u = uiLoad(t, path)
-	if got := u.panes("rex:1"); !maps.Equal(got, map[string]uiPane{"block:1": one}) {
+	if got := u.panes("rex:1"); !maps.Equal(got, map[string]uiPane{"block:1": one, "block:3": dash}) {
 		t.Errorf("panes %+v", got)
+	}
+	if text, err := os.ReadFile(path); err != nil || strings.Count(string(text), `"start_tab"`) != 1 {
+		t.Errorf("ui.json %s, %v", text, err)
 	}
 	if !u.sidecarClosed("rex:1", "tab:2") || u.sidecarClosed("rex:1", "tab:3") {
 		t.Errorf("closed %v", u.data.Closed)

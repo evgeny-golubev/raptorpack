@@ -225,13 +225,13 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 1
 
-- [ ] Bring back `dashOpener` from `75a16fd^` (Approach 3): `dashboard_open` opens `dev.raptorpack.dashboard`, label `Agent Dashboard`, float or tab, focuses an open one, closes and reopens for a `--for` of another tab; `start_tab` in its `ui.json` record (`uiPane`, `openPane` in `open.go`). `wire.go` also gets what Task 5 uses: `dashboard_close` and `DashboardJump.Dashboard`.
-- [ ] Tests (fake Rex), ported from `75a16fd^:internal/daemon/opendash_test.go` where they still apply:
+- [x] Bring back `dashOpener` from `75a16fd^` (Approach 3): `dashboard_open` opens `dev.raptorpack.dashboard`, label `Agent Dashboard`, float or tab, focuses an open one, closes and reopens for a `--for` of another tab; `start_tab` in its `ui.json` record (`uiPane`, `openPane` in `open.go`). `wire.go` also gets what Task 5 uses: `dashboard_close` and `DashboardJump.Dashboard`.
+- [x] Tests (fake Rex), ported from `75a16fd^:internal/daemon/opendash_test.go` where they still apply:
   - a float by default, a tab with `place = tab` or `dashboard.open = tab`; the new block has the flavor, label and `start_tab`;
   - a second open focuses it (float brought back from minimized); `place` doesn't move it;
   - a `for` pane of another tab closes ours and opens a new one there;
   - a Dashboard of another Rex instance or one not in `ui.json` (1.x) is never focused; a gone one is dropped at the next open.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 5: Dashboard verbs, `focus --dashboard`, uninstall
 

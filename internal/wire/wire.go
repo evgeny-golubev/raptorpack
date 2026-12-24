@@ -74,13 +74,41 @@ const (
 	MethodSidecarDiff = "sidecar_diff"
 )
 
-// MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
-// back its minimized float, gives it the focus, and has each Rex.app show its session
-// and tab. It fails with CodeFailed when Rex has no such agent, and with CodeNoAgent
-// without a connection to Rex.
-const MethodDashboardJump = "dashboard_jump"
+const (
+	// MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
+	// back its minimized float, gives it the focus, and has each Rex.app show its session
+	// and tab. It fails with CodeFailed when Rex has no such agent, and with CodeNoAgent
+	// without a connection to Rex.
+	MethodDashboardJump = "dashboard_jump"
+	// MethodDashboardOpen takes a DashboardOpen. It focuses our open Dashboard wherever
+	// it is, and has each Rex.app show it, or else opens one. One that has to select
+	// another tab first is closed and opened again by the pane. It fails with
+	// CodeNoAgent without a connection to Rex.
+	MethodDashboardOpen = "dashboard_open"
+	// MethodDashboardClose takes a DashboardClose and closes that Dashboard, only one
+	// of ours.
+	MethodDashboardClose = "dashboard_close"
+)
 
 type DashboardJump struct {
+	Block     string `json:"block_id"`
+	Dashboard string `json:"dashboard,omitempty"` // closed after the jump when it is our Dashboard float
+}
+
+// Where a Dashboard opens.
+const (
+	DashboardFloat = "float" // over the pane's tab
+	DashboardTab   = "tab"   // in a tab of its own, in the pane's session
+)
+
+// DashboardOpen needs Block or For.
+type DashboardOpen struct {
+	Block string `json:"block_id,omitempty"` // it opens by this pane
+	For   string `json:"for,omitempty"`      // or by this one, and selects its tab first
+	Place string `json:"place,omitempty"`    // DashboardFloat, DashboardTab, or empty for the default
+}
+
+type DashboardClose struct {
 	Block string `json:"block_id"`
 }
 

@@ -36,6 +36,8 @@ type uiPane struct {
 	Tab     string `json:"tab_id"` // where it was opened
 	Label   string `json:"label"`
 	Flavor  string `json:"flavor,omitempty"` // of a block that runs no program of ours
+
+	StartTab string `json:"start_tab,omitempty"` // a Dashboard's tab to select first
 }
 
 // loadUI always returns a usable state, an empty one with an error.

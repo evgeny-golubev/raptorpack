@@ -116,6 +116,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	hubs := newHubs(ctx, conversation, p, from.adapters)
 	hubs.handle(s)
 	hubs.handleJump(s)
+	newDashOpener(hubs, current).handle(s)
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters
