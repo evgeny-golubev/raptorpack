@@ -49,6 +49,7 @@ type openPane struct {
 	shell string // a login shell to start it through, for a program that needs the user's PATH
 
 	startTab string // a Dashboard's, kept in ui.json
+	stays    bool   // a pond's, kept in ui.json
 }
 
 func newOpener(api rex.API, binary string, log *slog.Logger, ui *uiState) *opener {
@@ -111,7 +112,7 @@ func (o *opener) open(ctx context.Context, p openPane) (string, error) {
 
 // own records a pane that open made, hands it to Rex.app, and sets its share.
 func (o *opener) own(ctx context.Context, p openPane, block string) {
-	record := uiPane{Session: p.session, Tab: p.tab, Label: p.label, Flavor: p.flavor, StartTab: p.startTab}
+	record := uiPane{Session: p.session, Tab: p.tab, Label: p.label, Flavor: p.flavor, StartTab: p.startTab, Stays: p.stays}
 	if err := o.ui.addPane(p.instance, block, record); err != nil {
 		o.log.Warn("ui.json not saved", "pane", block, "err", err)
 	}

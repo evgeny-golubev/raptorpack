@@ -586,6 +586,9 @@ its height and at least 3 rows.
 - A tab with another program's `Crabs` pane, such as 1.x's, gets none.
 - The daemon takes over a strip it doesn't know by its flavor, as it does
   sidecars.
+- After a restart of Rex Server a tab's agent comes back only once resume has
+  typed. So with `resume.enabled` on, a strip that Rex brought back stays for up to
+  5 minutes without an agent.
 
 **Drawing the pond.** `pond.lua` is the block, `pond_scene.lua` picks the crabs
 and their outfits, `pond_draw.lua` draws them, and `pond_sprites.lua` has 1.x's

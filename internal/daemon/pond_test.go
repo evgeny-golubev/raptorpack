@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -91,6 +93,16 @@ func (d *pondTrial) refused(q wire.SidecarToggle, code, message string) {
 	if _, failed := d.toggle(testContext(d.t), q); failed == nil || failed.Code != code || !strings.Contains(failed.Message, message) {
 		d.t.Errorf("toggle %+v: %v, want %s with %q", q, failed, code, message)
 	}
+}
+
+func (d *pondTrial) restarts() {
+	d.t.Helper()
+	before := d.model.status().Rex.InstanceID
+	d.rex.Restart()
+	eventually(d.t, "the new server", func() bool {
+		now := d.model.status().Rex
+		return now.Connected && now.InstanceID != before
+	})
 }
 
 func pondAgent(pid int) rex.Process { return program(pid, "claude", "/src") }
@@ -266,17 +278,53 @@ func TestPondAdopted(t *testing.T) {
 	d = startPonds(t, s, p, pondConfig)
 	same("the next daemon")
 
-	before := d.instance
-	s.Restart()
-	eventually(t, "the new server", func() bool {
-		now := d.model.status().Rex
-		return now.Connected && now.InstanceID != before
-	})
+	d.restarts()
 	same("the next Rex")
 	d.toggles(false, wire.SidecarToggle{Block: c}, three)
 	sidecarShell(s, a)
 	d.look(b)
 	d.expectCalls("an agent left", 3, 2)
+}
+
+// Rex brings the agents' panes back as shells, until resume types into them.
+func TestPondWaitsForResume(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, pondAgent(7))
+	d := startPonds(t, s, p, pondConfig+"[pond]\nauto_show = false\n")
+	d.look(a)
+	d.toggles(true, wire.SidecarToggle{Block: a}, tab)
+	restart := func() {
+		t.Helper()
+		sidecarShell(s, a)
+		d.restarts()
+		d.look()
+	}
+	restart()
+	d.expectCalls("while its agent isn't back", 1, 0)
+	s.SetProcess(a, pondAgent(8))
+	d.look(a)
+	sidecarShell(s, a)
+	d.look()
+	d.expectCalls("once its agent came and went", 1, 1)
+
+	s.SetProcess(a, pondAgent(9))
+	d.look(a)
+	d.toggles(true, wire.SidecarToggle{Block: a}, tab)
+	strip := d.strip(tab)
+	if strip == "" {
+		t.Fatal("no strip")
+	}
+	restart()
+	d.held[strip] = time.Now()
+	d.look()
+	d.expectCalls("an agent that never came back", 2, 2)
+
+	s.SetProcess(a, pondAgent(10))
+	d.look(a)
+	d.toggles(true, wire.SidecarToggle{Block: a}, tab)
+	d.config(pondConfig + "[pond]\nauto_show = false\n[resume]\nenabled = false\n")
+	restart()
+	d.expectCalls("with resume off", 3, 3)
 }
 
 func TestPondWithoutAnAnswer(t *testing.T) {
@@ -294,6 +342,113 @@ func TestPondWithoutAnAnswer(t *testing.T) {
 	if d.strip(tab) == "" {
 		t.Errorf("ui.json has %+v", d.ui.data)
 	}
+	d.toggles(false, wire.SidecarToggle{Tab: tab}, tab)
+	d.toggles(true, wire.SidecarToggle{Tab: tab}, tab)
+}
+
+// late opens a strip that Rex has only after the call for it got no answer.
+type late struct{ rex.API }
+
+func (r late) Call(ctx context.Context, method string, payload, out any) (uint64, error) {
+	if method == "session.new_split" {
+		return 0, context.DeadlineExceeded
+	}
+	return r.API.Call(ctx, method, payload, out)
+}
+
+func TestPondThatOpensLate(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	d := startPonds(t, s, p, pondConfig)
+	d.look()
+	usual := d.opener.rex
+	d.opener.rex = late{usual}
+	d.refused(wire.SidecarToggle{Tab: tab}, wire.CodeFailed, "deadline")
+	d.opener.rex = usual
+	s.SetProcess(a, pondAgent(7))
+	d.look(a)
+	d.refused(wire.SidecarToggle{Tab: tab}, wire.CodeFailed, "just opening here")
+	d.expectCalls("before Rex has it", 0, 0)
+
+	strip := s.AddSplit(a)
+	s.LabelPane(strip, pondLabel)
+	s.FlavorPane(strip, pondFlavor)
+	sidecarShell(s, a)
+	d.look()
+	d.expectCalls("found", 0, 0)
+	if d.strip(tab) != strip || !sidecarPanes(t, p)[strip].Stays {
+		t.Errorf("ui.json has %+v", d.ui.data)
+	}
+}
+
+// The model reads a new pane after Rex has it, so its agent may not be known yet.
+func TestPondWhileTheModelIsBehind(t *testing.T) {
+	s, p, _, _, a, _ := sidecarTab1(t)
+	s.SetProcess(a, pondAgent(7))
+	d := startPonds(t, s, p, pondConfig)
+	d.look(a)
+	sidecarShell(s, a)
+	eventually(t, "no agent", func() bool { return len(d.model.status().Agents) == 0 })
+	d.model.mu.Lock()
+	maps.DeleteFunc(d.model.tabs, func(block string, _ tab) bool { return block != a })
+	d.model.mu.Unlock()
+	d.update(testContext(t))
+	d.expectCalls("a pane that the model doesn't have", 1, 0)
+}
+
+func TestPondTriesAgain(t *testing.T) {
+	s, p, _, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, pondAgent(7))
+	d := startPonds(t, s, p, pondConfig)
+	d.sidecarTrial.look(a)
+	s.Refuse("session.new_split", d.model.status().Agents[0].SessionID, rex.CodeNotFound)
+	d.update(testContext(t))
+	s.Refuse("session.new_split", d.model.status().Agents[0].SessionID, "")
+	d.look(a)
+	d.expectCalls("the anchor was gone once", 2, 0)
+	if d.strip(tab) == "" {
+		t.Error("no strip")
+	}
+
+	s.Refuse("session.new_split", d.model.status().Agents[0].SessionID, rex.CodeNotFound)
+	s.ClosePane(a)
+	_, b := s.AddTab(d.model.allPanes().panes[0].session, "two")
+	s.SetProcess(b, pondAgent(8))
+	d.look(b)
+	for range sidecarTries {
+		d.look(b)
+	}
+	if got := len(s.Calls("session.new_split")) - 2; got != sidecarTries {
+		t.Errorf("tried %d times, want %d", got, sidecarTries)
+	}
+}
+
+func TestPondToggleFailures(t *testing.T) {
+	s, p, session, tab, a, _ := sidecarTab1(t)
+	s.SetProcess(a, pondAgent(7))
+	d := startPonds(t, s, p, pondConfig+"[pond]\nauto_show = false\n")
+	d.look(a)
+	q := wire.SidecarToggle{Tab: tab}
+	fails := func(method, id, message string) {
+		t.Helper()
+		before := sidecarPanes(t, p)
+		s.Refuse(method, id, rex.CodeConflict)
+		d.refused(q, wire.CodeFailed, message)
+		s.Refuse(method, id, "")
+		if got := sidecarPanes(t, p); !maps.Equal(got, before) || d.ui.pondClosed(d.instance, tab) {
+			t.Errorf("%s: ui.json has %+v", method, d.ui.data)
+		}
+	}
+	fails("session.list", "", "refuses session.list")
+	fails("session.view", session, "try again")
+	fails("session.new_split", session, "refuses session.new_split")
+	d.toggles(true, q, tab)
+	fails("block.close", d.strip(tab), "refuses block.close")
+
+	d.stop()
+	d.model.mu.Lock()
+	d.model.shown.Rex.Connected = false
+	d.model.mu.Unlock()
+	d.refused(q, wire.CodeNoAgent, "isn't connected")
 }
 
 func TestPondSizedAgain(t *testing.T) {
@@ -396,11 +551,13 @@ func TestPondInTheDaemon(t *testing.T) {
 }
 
 func TestNoPondAfterCloseAll(t *testing.T) {
-	s, p, _, _, a, _ := sidecarTab1(t)
+	s, p, session, _, a, _ := sidecarTab1(t)
 	s.SetProcess(a, pondAgent(7))
 	d := startPonds(t, s, p, pondConfig)
 	d.look(a)
 	d.closeAll(testContext(t))
-	d.look(a)
+	_, b := s.AddTab(session, "two")
+	s.SetProcess(b, pondAgent(8))
+	d.look(a, b)
 	d.expectCalls("after closeAll", 1, 1)
 }

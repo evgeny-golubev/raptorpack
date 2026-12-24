@@ -35,17 +35,17 @@ type ponds struct {
 	instance string         // Rex's
 	tries    map[string]int // by tab with an agent; none are left once it's decided
 	lost     map[string]lostPond
-	auto     map[string]bool    // our strips that opened without a toggle
-	fed      map[string]bool    // our strips that the feed has
-	shapes   map[string]string  // the panes of each strip's tab when it was last seen
-	shares   map[string]float64 // above each strip that needs more height than pondAbove leaves
-	done     bool               // closeAll ran, so none opens again
+	auto     map[string]bool      // our strips that opened without a toggle
+	fed      map[string]bool      // our strips that the feed has
+	shapes   map[string]string    // the panes of each strip's tab when it was last seen
+	shares   map[string]float64   // above each strip that needs more height than pondAbove leaves
+	held     map[string]time.Time // how long each strip that Rex brought back waits for its agent
+	done     bool                 // closeAll ran, so none opens again
 }
 
 // lostPond is a call to open one that got no answer, as a lostSidecar.
 type lostPond struct {
 	pane  openPane
-	stays bool
 	until time.Time
 }
 
@@ -121,7 +121,7 @@ func (p *ponds) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 	}
 	if p.instance != now.Rex.InstanceID || p.tries == nil {
 		p.instance, p.tries = now.Rex.InstanceID, map[string]int{}
-		p.shapes, p.shares = map[string]string{}, map[string]float64{}
+		p.shapes, p.shares, p.held = map[string]string{}, map[string]float64{}, map[string]time.Time{}
 		clear(p.lost)
 		p.stopFeeds()
 	}
@@ -196,6 +196,10 @@ func (p *ponds) update(ctx context.Context) (again bool) {
 
 	open, gone := map[string]bool{}, map[string]string{} // by tab
 	for block, pane := range ours {
+		if inUse(pane.Tab) {
+			delete(p.held, block)
+		}
+		pane.Stays = pane.Stays || time.Now().Before(p.held[block])
 		switch {
 		case !l.sessions[pane.Session]:
 		case l.tabs[pane.Tab].dashboard || empty(pane.Tab) && (!pane.Stays || !l.has(block)):
@@ -285,26 +289,23 @@ func (p *ponds) findLost(ctx context.Context, l sidecarLayout, ours map[string]u
 				}
 				p.side.log.Info("found a pond", "pane", b.BlockID)
 				pane := openPane{instance: p.instance, session: tab.session, tab: id, label: b.Label, flavor: pondFlavor}
-				stays := earlier[b.BlockID].Stays
+				was, restored := earlier[b.BlockID]
+				pane.stays = was.Stays
+				if restored && p.side.settings.cached().Resume.Enabled {
+					p.held[b.BlockID] = time.Now().Add(resumeTypes)
+				}
 				if lost, found := p.lost[id]; found {
-					pane, stays = lost.pane, lost.stays
+					pane = lost.pane
 					p.auto[b.BlockID] = true
+					delete(p.lost, id)
+					delete(waiting, id)
 				}
 				p.side.opener.own(ctx, pane, b.BlockID)
-				ours[b.BlockID] = p.record(pane, b.BlockID, stays)
+				ours[b.BlockID] = uiPane{Session: pane.session, Tab: id, Label: pane.label, Flavor: pondFlavor, Stays: pane.stays}
 			}
 		}
 	}
 	return waiting
-}
-
-// record adds to ui.json what the opener doesn't know.
-func (p *ponds) record(pane openPane, block string, stays bool) uiPane {
-	recorded := uiPane{Session: pane.session, Tab: pane.tab, Label: pane.label, Flavor: pondFlavor, Stays: stays}
-	if stays {
-		p.side.note("ui.json not saved", p.side.ui.addPane(p.instance, block, recorded))
-	}
-	return recorded
 }
 
 // fit sets a strip's share again when it shows too few rows, and once Rex.app has
@@ -363,15 +364,15 @@ func (p *ponds) open(ctx context.Context, id string, tab sidecarTab, stays bool)
 	pane := openPane{
 		instance: p.instance, session: tab.session, tab: id, label: pondLabel, flavor: pondFlavor,
 		anchor: anchor, direction: rex.SplitVertical, beside: first, share: func(string) float64 { return pondAbove },
+		stays: stays,
 	}
 	block, err := p.side.opener.open(ctx, pane)
 	switch {
 	case err == nil:
-		p.record(pane, block, stays)
 		p.setClosed(id, false)
 		p.startFeed(block, id)
 	case unanswered(err):
-		p.lost[id] = lostPond{pane: pane, stays: stays, until: time.Now().Add(sidecarWait)}
+		p.lost[id] = lostPond{pane: pane, until: time.Now().Add(sidecarWait)}
 	}
 	return block, err
 }
@@ -386,6 +387,7 @@ func (p *ponds) close(ctx context.Context, session, block string) error {
 	delete(p.auto, block)
 	delete(p.shapes, block)
 	delete(p.shares, block)
+	delete(p.held, block)
 	p.stopFeed(block)
 	p.side.note("ui.json not saved", p.side.ui.removePane(p.instance, block))
 	return nil
