@@ -28,10 +28,8 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
   hooks run `bin/raptorpack` by its full path, also in agents outside the trial.
 - Every Claude, Codex, agy, Pi or OpenCode on this Mac loads the new hooks, also
   outside the trial. There they find no daemon and do nothing.
-- **Don't run `raptorpack setup` without `--only` in the trial.** It would also
-  install the Rex plugin into `~/.config/rex`. Rex doesn't know the trial's
-  `RAPTORPACK_HOME`, so the plugin would start a daemon with your normal state
-  folder.
+- **Don't run `raptorpack setup` without `--only` in the trial.** It would change the
+  files of every agent on this Mac. The Rex plugin can't be installed in a trial.
 - **Start Codex only as `codex --no-daemon` in the trial, and never approve a
   `raptorpack` command of a plain `codex`.** A plain Codex runs its commands in its
   shared `codex app-server`, which doesn't have the trial's `RAPTORPACK_HOME`. Such
@@ -243,7 +241,7 @@ as a typed line, see the results.
    about the trial's settings and state. Answer `y` both times. It also stops the
    trial's daemon.
 3. If it names something that is still installed, do what it says and run it
-   again. A part that your normal RaptorPack installed, such as the Rex plugin, can
+   again. A part that your normal RaptorPack installed, such as its skills, can
    stay. When only such parts are left, stop the trial's daemon with Ctrl-C if it
    still runs, delete `~/.raptorpack-trial` by hand and skip step 5.
 4. Look for `<file>.raptorpack-backup` beside each file in the table at the top. One
@@ -263,6 +261,12 @@ normal RaptorPack, and then uninstall as above. That takes our hooks out too, bu
 - Empty lists such as `"SessionStart": []`. If `hooks.json` wasn't there before the
   trial and now has only empty lists, delete it.
 - The `.raptorpack-backup` file. It has the file as it was before the first setup.
+
+For the normal install the list is `~/.local/state/raptorpack/installed.json`. If
+that is gone or broken, run `raptorpack doctor` and do what it says: move
+`~/.config/rex/extensions/raptorpack` away, and a broken list too, then run the same
+`raptorpack setup` as before without `--yes` and answer `y`. Setup doesn't take over
+a plugin folder that no list has.
 
 ## Results
 

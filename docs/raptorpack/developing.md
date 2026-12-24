@@ -25,7 +25,15 @@ commands refuse a daemon of another version. But two builds of the same commit
 have the same version, so after every build, restart the daemon.
 
 `assets/` is embedded in the binary. After you change a file there, build again
-and run `setup --only <item>` again for the item you changed.
+and run `setup --only <item>` again for the item you changed. So are the Lua files
+and the Claude Code plugins: `embed.go` at the root embeds `lua/raptorpack/*.lua`
+without its tests, `plugins/` and `.claude-plugin/marketplace.json`.
+
+**The Lua in your own Rex.** `bin/raptorpack setup --dev` links
+`~/.config/rex/extensions/raptorpack` to this checkout's `lua/raptorpack`, so a change
+there needs no new `setup`, only `rex config reload`. It changes your real Rex and the
+agents' files, as every `setup` without `--only` does. A `setup` without `--dev`
+installs files again.
 
 ## Repository layout
 
@@ -44,7 +52,8 @@ and run `setup --only <item>` again for the item you changed.
 | `testdata/tasks/` | The `raptorpack tasks list` output that the Tasks tab tests draw: `today`, `empty`, `sign_in` and `not_set_up` |
 | `testdata/snap/src/` | v3's made-up Claude session (with its subagent and plan) and Codex rollout. The transcript tests, the fixture builder and the e2e claude stub read them |
 | `tools/test-server.sh`, `tools/test-e2e.sh` | The tests on a throwaway Rex Server. `tools/testlib.sh` has their shared parts |
-| `assets/rex/` | The 2.0 Rex plugin that setup installs, until stage 6 |
+| `tools/test-setup.sh`, `tools/test-release.sh` | `setup` to `uninstall` in a throwaway home folder, and the release's archives and cask |
+| `embed.go` | Embeds the Lua files and the Claude Code plugins for `setup` |
 
 ## Make targets
 
@@ -53,15 +62,17 @@ and run `setup --only <item>` again for the item you changed.
 | `make build` | Builds `bin/raptorpack` | `bin/`, which git ignores |
 | `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
-| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, `assets/rex/test.lua`, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), the keys that empty a half-typed prompt in zsh and bash (`smoke_resume_clears_prompt`), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
+| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), the keys that empty a half-typed prompt in zsh and bash (`smoke_resume_clears_prompt`), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
 | `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. A tab with looping stub agents checks the conversation: the doorbell, the talk verbs, Claude's waiter, `codex queue`, the user's cancel from the sidecar, and that a plain shell isn't the user (`smoke_e2e_doorbell`, `smoke_e2e_talk_verbs`, `smoke_e2e_claude_waiter`, `smoke_e2e_codex_queue`, `smoke_e2e_held_user`, and `timing_e2e_talk`: each `answer` and `cancel --sidecar` in under 500 ms). Hub runs of the stubs check a oneshot's progress and answer, a `codex exec` oneshot whose float closes, an interactive run toggled and stopped from the sidecar with claude-1's details kept, and partners after a restart of Rex Server with Rex's restored shells closed (`smoke_e2e_hub_oneshot`, `smoke_e2e_hub_codex`, `smoke_e2e_hub_toggle_stop`, `smoke_e2e_hub_restore`, and `timing_e2e_hub`: each `hub toggle` and `hub stop --sidecar` in under 500 ms). The Dashboard opens as a float, from CHAT and as a tab, and goes to an agent (`smoke_e2e_dashboard`, and `timing_e2e_dashboard`: each focus and jump in under 500 ms). The pond opens by itself and by its toggle (`smoke_e2e_pond`), and a stub `claude` and a `less` come back after a restart of Rex Server (`smoke_e2e_resume`). Last, `uninstall` closes every block and no daemon starts again (`smoke_e2e_uninstall`). `smoke_e2e_hub_path` runs first, as a precondition. An early smoke stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
-| `make check-flaky` | `check-server` and `check-e2e` twice each. Any failure fails | The same |
-| `make check-isolated` | `check`, `check-server` and `check-e2e` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
+| `make check-setup` | Runs `tools/test-setup.sh` with its own builds: `setup`, `doctor`, `uninstall` and `--purge` as a normal install, an `update` to a second version with a Hub agent running, and `setup` over a copy of a RaptorPack 3 install, also blocked by a user's file and killed halfway | A throwaway home folder and Rex Server, stub agents and a stub `claude plugin`. Releases come from a server on 127.0.0.1 |
+| `make check-release` | Builds the last commit's archives and cask with goreleaser, and checks them. Skipped without `goreleaser` or `ruby`. Uncommitted changes aren't in it | A clone in `/tmp`. Publishes nothing |
+| `make check-flaky` | `check-server`, `check-e2e` and `check-setup` twice each. Any failure fails | The same |
+| `make check-isolated` | `check`, `check-server`, `check-e2e` and `check-setup` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
 | `make snapshot` | Builds the release with goreleaser: both binaries, their archives, `checksums.txt` and the cask. Publishes nothing | `dist/`, which git ignores |
 
 Run `make check` after every change, `make check-server` after a change in
-`lua/` or `assets/rex/`, and `make check-isolated` before a stage is done. Run
+`lua/`, `make check-setup` after one in `internal/setup/`, and `make check-isolated` before a stage is done. Run
 `check-live` by hand only, when it's fine to use your Rex. If it can't destroy
 its session, it prints the label of the one to close.
 
@@ -69,8 +80,8 @@ For one package: `go test -race ./internal/daemon`.
 
 ### What you need
 
-- **Rex Server 1.1** for `check-server` and `check-e2e`: the `rex` on your
-  `PATH`. With an older one, or none, both say "skipped" and pass.
+- **Rex Server 1.1** for `check-server`, `check-e2e` and `check-setup`: the `rex`
+  on your `PATH`. With an older one, or none, each says "skipped" and passes.
 - **stylua and luacheck** for `check-lua-lint`, else each is skipped. rokit's
   stylua shim refuses to run outside a rokit project. Pass the real binary
   then:
@@ -95,6 +106,15 @@ For one package: `go test -race ./internal/daemon`.
   home folder or an agent. It gives the test an empty `HOME`, its own
   `RAPTORPACK_HOME` and a `PATH` with one empty folder, and clears the variables
   of Rex, the agents and git.
+- `testenv.Home(t)` is the same for a normal install: a `HOME` under
+  `/tmp/raptorpack-*` and no `RAPTORPACK_HOME`. Most tests of setup use it, since a
+  trial can't have the Rex plugin. `TestMain` in `internal/setup` and `internal/cli`
+  sets `HOME` to a folder that doesn't exist, for a test that forgets both.
+- `$SHELL` is a stub too, since setup and doctor ask the login shell for its `PATH`.
+- Setup may be killed at any point, and Rex must still load `init.lua`. In a test,
+  `wantLoadable(t, home)` in `internal/setup/crash_test.go` checks that all that
+  `init.lua` loads is there, `loadable` does so before each write, and `crashAt` stops
+  a run at its nth write.
 - Put stub programs into that folder. `testenv.Git(t)` puts the real git there.
 - Use `rextest.New(t)` as Rex. In a test `rex.Endpoint` refuses every socket
   outside the temporary folders.
@@ -102,8 +122,14 @@ For one package: `go test -race ./internal/daemon`.
   pointing at its socket in a temporary folder, a home folder there and only
   stub agents on `PATH`. They check that the server sees none of your agent
   variables. Never point them at your own Rex.
-- `assets/rex/test.lua` replaces `rex` and everything that could start a program
-  or write a file, before it calls the plugin's `setup`.
+- `tools/testlib.sh` refuses to go on when the server or its config isn't the test's,
+  or when a real agent is on the test's `PATH`. In `tools/test-setup.sh` every run of
+  the binary goes through `rp`, which first checks (`only_ours`) the home, state and
+  server, that no link leads out of the test's folder, that `claude` is the stub, and
+  that the binary takes its releases from 127.0.0.1.
+- `releases` in `internal/setup/update.go` is GitHub's address, and no flag or
+  variable changes it. Test builds set it with
+  `-ldflags "-X github.com/evgeny-golubev/raptorpack/internal/setup.releases=http://127.0.0.1:<port>"`.
 - Tasks and Reminders never reach Google, the Keychain or Reminders in a test.
   `testenv.Isolate` and `tools/testlib.sh` set `RAPTORPACK_TASKS_FAKE` to a file
   in the test's folder. With it set, both use the fake provider, and
@@ -336,11 +362,9 @@ bin/raptorpack doctor
 ```
 
 In 2.5 the sidecar is a Lua block, which only a Rex Server 1.1 that loads
-`lua/raptorpack` can draw. `tools/testlib.sh` shows how, under a throwaway
-HOME: it links `~/.config/rex/extensions` to `lua/` and requires
-`extensions.raptorpack.config` in `~/.config/rex/init.lua`. Doing that in your
-own HOME replaces your extensions folder. To see it without touching your Rex,
-run `make check-e2e`.
+`lua/raptorpack` can draw. A trial can't install that, since your Rex doesn't have
+its `RAPTORPACK_HOME`. `setup --dev` without `RAPTORPACK_HOME` does, as your normal
+install. To see the sidecar without touching your Rex, run `make check-e2e`.
 
 The trial's files are in `~/.raptorpack-trial/`:
 
@@ -359,9 +383,9 @@ them the list of what is installed.
 - The Tasks and Reminders tabs of a trial work on the real tasks, reminders and
   Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files
   do.
-- Don't run `setup` without `--only` in a trial. It would install the Rex plugin,
-  and Rex doesn't have your `RAPTORPACK_HOME`, so the plugin would start a daemon
-  with the normal folders.
+- Don't run `setup` without `--only` in a trial. It would change the files of every
+  agent you have. The Rex plugin, the switches, `bin-link` and `claude-plugin` can't
+  be installed in one.
 - **Never start a plain `codex` in a trial or a test with its own
   `RAPTORPACK_HOME`, only `codex --no-daemon`.** A plain Codex runs its commands in
   the shared `codex app-server`, which has your normal environment. A RaptorPack
@@ -392,10 +416,6 @@ Its skills, `/raptorpack:council` and the external reviews then use the trial's
 daemon. If the published plugin is installed too, both plugins have the same
 name, and nobody has checked which one Claude Code uses.
 
-- Never run `setup --only claude-plugin` in a trial. It runs the real
-  `claude plugin` commands. If the marketplace doesn't have this version yet,
-  `installed.json` doesn't list what it installed, so `uninstall` won't remove
-  it.
 - `setup --only hooks-claude` follows `$CLAUDE_CONFIG_DIR`, as do the other
   Claude items. If that points to a trial folder, your real `settings.json`
   stays as it is, and only a Claude started with the same variable gets the
@@ -425,15 +445,12 @@ in their Rex after a `git pull`. The steps go in this order, so that `main` neve
 points them to something they can't install yet. Each one that pushes, renames or
 publishes needs the maintainer's OK.
 
-1. Check the branch: `make check` and `make check-isolated` pass, and
-   `make snapshot` builds. Start the binary for this Mac in
+1. Check the branch: `make check`, `make check-isolated` and `make check-release`
+   pass, and `make snapshot` builds. Start the binary for this Mac in
    `dist/` once, such as with `version` and `help`.
 2. Date the release on the day: its `CHANGELOG.md` heading has the date, as in
    `## v1.10.0 — 2026-12-15`, committed on the `raptorpack` branch before the tag.
-   For 2.0.0, `claudeMarketplaceSource` in `internal/setup/claudeplugin.go` is the
-   plain `evgeny-golubev/raptorpack` again, and the READMEs' `marketplace add`
-   commands have no `#v2`. A future beta branch would pin `#<branch>` again, see
-   [Beta releases](#beta-releases).
+   Setup takes the Claude Code marketplace from the binary, so nothing pins a branch.
 3. Keep 1.x: push the branch `v1` from the tag `v1.10.0`.
 
    ```sh
@@ -471,13 +488,11 @@ publishes needs the maintainer's OK.
 8. Install from Homebrew on this Mac, and check it:
    `brew install evgeny-golubev/tap/raptorpack`, then `raptorpack version` says `2.0.0`,
    `raptorpack doctor` runs, and `raptorpack update --check` says it's the latest.
-   Leave `claude-plugin` until the next step: `main` still has the 1.x
-   marketplace, so `setup` fails for it until then.
 
    Then check that the README's pictures still match this build, and take them
    again if they don't, as Pictures below says.
 9. Merge `raptorpack` into `main` and push `main`. Now the next `git pull` of a
-   1.x checkout removes the 1.x extensions, and `setup --only claude-plugin` works.
+   1.x checkout removes the 1.x extensions.
 10. Try it in a copy of a 1.x setup, with a temporary `HOME`: after `git pull` in
     its checkout, `raptorpack setup --import` still finds the 1.x settings there,
     and going back to `v1`, as the README's "Staying on 1.x" says, brings the old
@@ -491,16 +506,12 @@ while `main` keeps the last stable release.
 
 1. Its `CHANGELOG.md` heading is `## vX.Y.Z-beta.N — <date>`. The stable
    release gets an entry of its own above the betas, as v2.0.0 has.
-2. When the Claude Code marketplace on `main` differs from the beta's, set
-   `claudeMarketplaceSource` to `evgeny-golubev/raptorpack#<beta branch>`, and
-   add `#<beta branch>`, quoted, to the READMEs' `marketplace add` commands.
-   The stable release sets both back.
-3. Push the branch and the tag with
+2. Push the branch and the tag with
    `git push origin <local branch>:<beta branch> vX.Y.Z-beta.N`.
-4. `goreleaser release --clean` on the tag makes a GitHub pre-release, so
+3. `goreleaser release --clean` on the tag makes a GitHub pre-release, so
    GitHub's latest release stays the last stable one. It still writes the cask
    to the tap, since a beta updates only through Homebrew.
-5. Check it as in step 8. There, `raptorpack update --check` says it's a beta.
+4. Check it as in step 8. There, `raptorpack update --check` says it's a beta.
 
 ## Pictures
 

@@ -135,8 +135,9 @@ Agents and scripts call an action with `raptorpack plugin call`, see
   them. Open sidecars follow a change within a few seconds.
 - The plugin's own data is in `~/.local/state/raptorpack/plugins/<name>/`, its
   `data_dir`. It stays after an update and after `plugin remove`, which prints the
-  folder. `raptorpack uninstall --purge` deletes the data of all plugins, and leaves
-  the installed plugins.
+  folder. `raptorpack uninstall --purge` leaves the plugins that you installed and
+  their data, and names them. In 2.5 it deletes only the data of Changes, Tasks,
+  Reminders and the pond.
 
 **While you work on a plugin,** link your folder instead of copying it. The link
 needs the plugin's name:

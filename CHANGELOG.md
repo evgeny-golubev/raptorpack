@@ -5,12 +5,47 @@ in each plugin's `plugin.json`.
 
 ## v2.5.0 — unreleased
 
-Stages 1, 2, 2b, 3, 4 and 5 of 2.5, on the `v2` branch. The Go daemon
+Stages 1, 2, 2b, 3, 4, 5 and 6 of 2.5, on the `v2` branch. The Go daemon
 stays, and the sidecar becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 [design.md](docs/raptorpack/design.md).
 
 > [!IMPORTANT]
 > **RaptorPack 2.5 needs Rex Server 1.1**, for Lua block plugins.
+
+### What's new in stage 6
+
+- **`raptorpack setup` installs the Lua sidecar.** The Lua files are in the binary.
+  They go to `~/.config/rex/extensions/raptorpack`, with a marked block in
+  `init.lua`, and Rex loads them by itself. `setup --dev` links a checkout instead.
+- **Setup over RaptorPack 3 and 1.x.** It turns their lines in `init.lua` off, puts a
+  real folder in the place of a linked `extensions` folder, and takes over RaptorPack
+  3's hooks and skills. `uninstall` puts the link and the lines back. Lines that were
+  off before stay off.
+- **The import brings more.** RaptorPack 3's settings, task states and chats, and
+  whether rex-resume was on and in which mode.
+- **The skills and Claude Code plugins come from the binary.** Setup replaces a
+  `raptorpack` marketplace from GitHub or a checkout, and keeps its plugins and their
+  options.
+- **Changed: the tabs and the pond are settings,** not setup items. Use
+  `raptorpack settings set plugins.changes on` for `setup --only plugin-changes`.
+- **`setup` links the command** to `~/.local/bin/raptorpack` when your shell doesn't
+  find it.
+- **`doctor` checks more:** Rex Server 1.1, whether Rex runs this version's plugin,
+  the snapshots, links and your shell's `PATH`.
+- **`update` replaces the binary, the Lua and the daemon together,** and Hub agents
+  keep running.
+- **`uninstall --purge` leaves RaptorPack 3's files** and the plugins you added to
+  2.0, and names them.
+- **Removed:** 2.0's `~/.config/rex/raptorpack.lua` and the `tasks_*` Rex actions. Use
+  `raptorpack tasks`. The `hub_*` and `rex_sidecar_*` actions keep their names and keys.
+
+### Tests in stage 6
+
+- `make check-setup`: setup, doctor, update and uninstall in a throwaway home folder
+  and Rex Server, also over a copy of a RaptorPack 3 install, and killed halfway.
+- `make check-release`: the archives and the Homebrew cask, built locally.
+- Go tests that stop setup and uninstall before each write, and check that Rex could
+  still load its configuration.
 
 ### What's new in stage 5
 

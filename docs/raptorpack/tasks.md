@@ -7,9 +7,11 @@
 > `L` signs in. There are no badges. Turn a tab on with `,` in the sidecar, or
 > with `raptorpack settings set plugins.tasks on` (`plugins.reminders` for
 > Reminders). `raptorpack tasks [--reminders] list|add|done|login|import-client`
-> reads and changes the tasks as JSON. The task actions (`plugin call tasks`)
-> are still gone. The [Google Tasks](#google-tasks) setup works in 2.5; the
-> rest of this page describes 2.0.
+> reads and changes the tasks as JSON, see
+> [Tasks from the command line](#tasks-from-the-command-line). It replaces 2.0's
+> task actions, and agents' reports are gone. That part, [Turning them
+> on](#turning-them-on), [Google Tasks](#google-tasks) and the part about agents are
+> for 2.5; the rest of this page describes 2.0.
 
 Two sidecar tabs show the day's work: **Tasks**, from Google Tasks, and
 **Reminders**, from Apple Reminders. Both are plugins in the RaptorPack binary,
@@ -21,8 +23,8 @@ The tasks stay with Google or Apple, so your lists still work in their own apps.
 **On this page:** [Turning them on](#turning-them-on) ·
 [How tasks are read](#how-tasks-are-read) · [Views](#views) · [Keys](#keys) ·
 [How changes are saved](#how-changes-are-saved) · [Google Tasks](#google-tasks) ·
-[Reminders](#reminders) · [Task actions](#task-actions) ·
-[The 1.x Rex actions](#the-1x-rex-actions) ·
+[Reminders](#reminders) ·
+[Tasks from the command line](#tasks-from-the-command-line) ·
 [Agents that keep the list without being asked](#agents-that-keep-the-list-without-being-asked)
 
 ## Turning them on
@@ -38,8 +40,8 @@ To do it yourself, install RaptorPack with
 on the tab you want:
 
 ```sh
-raptorpack setup --only plugin-tasks       # Google Tasks
-raptorpack setup --only plugin-reminders   # Apple Reminders
+raptorpack settings set plugins.tasks on       # Google Tasks
+raptorpack settings set plugins.reminders on   # Apple Reminders
 ```
 
 You can also press `,` in the sidecar and turn them on there. The tab comes after
@@ -51,12 +53,8 @@ the other tabs. Then:
   [Google Tasks](#google-tasks). A client and a sign-in from rex-sidecar 1.x still
   work, so with those you're done.
 
-A tab starts when you first open it in a sidecar. Until then it has no badge. Its
-badge is the number of tasks due by today, with `!` when the daily review is due,
-an agent reported a task done, or an A task slips. While the tab asks you to sign
-in, it has no badge.
-
-`raptorpack uninstall` leaves the tabs on. Turn them off with `,` in the sidecar.
+`raptorpack uninstall` leaves these settings, and `uninstall --purge` deletes them.
+Turn a tab off with `,` in the sidecar.
 
 ## How tasks are read
 
@@ -88,7 +86,7 @@ the day and your review streak.
 **Attention** lists, most important first:
 
 - a report from an agent that a task is done, to confirm with `y` or reject with
-  `n` (see [Task actions](#task-actions));
+  `n` (2.0 only);
 - the daily review, once you've pressed a key in the tab or sent the tab's agent a
   prompt today;
 - an A task that's 3 days past due, or was moved 3 times;
@@ -253,67 +251,42 @@ read by other programs, so they're lost on a move.
 **Not available:** steps, and the "split into steps" warnings. Reminders has no
 order other programs can read, so tasks come oldest first.
 
-## Task actions
+## Tasks from the command line
 
-Agents reach your lists through three actions of each plugin:
+Agents and scripts reach your lists with `raptorpack tasks`:
 
 ```sh
-raptorpack plugin call tasks list
-raptorpack plugin call tasks add title="A. Fix the CSV import (1h)" due=today
-raptorpack plugin call tasks report_done id=TASK_ID note="Import fixed; tests pass"
+raptorpack tasks list
+raptorpack tasks add "A. Fix the CSV import (1h) today"
+raptorpack tasks done --list LIST_ID -- TASK_ID
 ```
 
-Use `reminders` instead of `tasks` for Apple Reminders. The
-[raptorpack-task-list](../../plugins/raptorpack-task-list/README.md) skill
+For Apple Reminders put `--reminders` first, as in `raptorpack tasks --reminders
+list`. The [raptorpack-task-list](../../plugins/raptorpack-task-list/README.md) skill
 teaches Claude Code to use them.
 
-| Action | What it does |
+| Command | What it does |
 | --- | --- |
-| `list` | The open tasks of every shown list, as JSON: each list with its `id`, `title` and `tasks`, each task with its `id`, `title`, and its `due`, `parent` and `rating` when it has them |
-| `add title=… due=… [list=…] [notes=…] [parent=…]` | Adds a task and returns its `id`, `list` and `title`. The title must start with a rating, unless it's a step under `parent`. `due` is `today`, `tomorrow` or `YYYY-MM-DD`. `parent` is for Google Tasks only |
-| `report_done id=… [note=…]` | Reports an open task done, and returns `reported` and `title`. It refuses a step: report its task. The report waits in the tab's Attention for `y` or `n`. Nothing is completed until you press `y` |
+| `list` | Prints the Today view as JSON: `today_items` with the tasks due by today and those done today, and `coming` with the next 7 days. A task has its `id`, its `list` (the list's ID), `title`, `rating`, `estimate` in minutes and `due_label` |
+| `add TEXT` | Adds a task to the default list. The text has the rating, the title, the estimate in parentheses and the due date, in this order. The date is `today`, `tomorrow`, a weekday such as `fri`, `+3`, or a date such as `2026-12-01` |
+| `done --list ID TASK` | Completes the task at once. There is no report to confirm, so an agent asks you first |
 
-- A new task goes to `list`, else to its parent's list, else in Reminders to the
-  default list, else to the first list.
-- In Reminders, lists you hid with `l` are left out, and `add` refuses them. The
-  rating becomes the Priority.
-- A plugin that's off refuses its actions. Calling an action never turns a plugin on.
-- The actions work without a sidecar. When no sidecar runs the plugin, RaptorPack
-  starts it for the action and ends it after 5 minutes without one.
-- An action has 15 seconds, and RaptorPack waits 20 for it. When it takes longer, or
-  the plugin ends during it, also as its sidecar closes, it fails and isn't tried
-  again. So does an `add` that Google or Apple didn't plainly refuse. A task it was
-  adding may be there all the same, so run `list` before you add it again.
-- When the tab needs a sign-in, the actions fail and say how to sign in.
-- In Codex and agy, the sandbox doesn't let the command reach RaptorPack's daemon.
-  It then says to run it again outside the sandbox.
+- A sign-in or setup problem isn't a failed command: it exits 0, with the reason in
+  `problem`, such as `sign_in` or `not_set_up`.
+- After a failed `add`, run `list` before you add the task again. It may be there all
+  the same.
+- In Codex and agy, the sandbox can block Google, the Keychain and Reminders. Run the
+  command again outside the sandbox then.
 
-## The 1.x Rex actions
-
-rex-sidecar 1.x had the Rex actions `tasks_list`, `tasks_add` and
-`tasks_report_done`. RaptorPack's Rex plugin still defines them with
-`setup{ v1_actions = true }`. `raptorpack setup` sets that when no 1.x `require`
-line is active in `~/.config/rex/init.lua`, so the two versions never define the
-same names. They take the same arguments as before and call the plugins' actions:
-
-| Action | What it does |
-| --- | --- |
-| `tasks_list [provider=…]` | `list` of each plugin that's on, Google first. Each list also has its `provider`, `google` or `apple`. When one plugin fails, the other's lists still come |
-| `tasks_add title=… due=… [list=…] [provider=…] [notes=…] [parent=…]` | `add`. The provider is `provider=`, else the only plugin that's on, else the one that has the list or the parent, else Google. The result also has `provider` |
-| `tasks_report_done id=… [note=…] [provider=…]` | `report_done`. The provider is `provider=`, else the only plugin that's on, else the one with the open task |
-
-Run them as `rex do tasks_list`. Rex ends an action after 30 seconds, so a
-provider gets 5 seconds to find the list or task of `tasks_add` and
-`tasks_report_done`. When that fails, give `provider=`. In Reminders, `parent=` is
-refused: there are no steps.
+The Rex actions `tasks_list`, `tasks_add` and `tasks_report_done` of 1.x and 2.0 are
+gone.
 
 ## Agents that keep the list without being asked
 
-By default an agent uses the task actions only when you ask, or when a skill tells
-it to. To have it add a task whenever you start a piece of work, and report it done
-when the work is finished, set it up in up to three steps. Each step is optional,
-and later steps make the habit more reliable. The agent still only reports a task
-done: you confirm it with `y`.
+By default an agent uses `raptorpack tasks` only when you ask, or when a skill tells
+it to. To have it add a task whenever you start a piece of work, and ask to mark it
+done when the work is finished, set it up in up to three steps. Each step is optional,
+and later steps make the habit more reliable.
 
 **1. A standing instruction.** Add this to the agent's global instruction file, so
 it applies in every folder:
@@ -321,22 +294,21 @@ it applies in every folder:
 ```markdown
 ## Task list
 
-Keep my task list in the Rex sidecar current. `raptorpack plugin call` reaches
-it; use `tasks` for Google Tasks or `reminders` for Apple Reminders:
+Keep my task list in the Rex sidecar current with `raptorpack tasks`. For Apple
+Reminders, write `raptorpack tasks --reminders` instead:
 
-- `raptorpack plugin call tasks list` lists the open tasks as JSON.
-- `raptorpack plugin call tasks add title="A. Fix the CSV import (1h)" due=today`
-  adds a task and returns its ID.
-- `raptorpack plugin call tasks report_done id=ID note="One sentence on the result"`
-  reports a task done. I confirm it in the sidecar.
+- `raptorpack tasks list` prints today's tasks and the next 7 days as JSON.
+- `raptorpack tasks add "A. Fix the CSV import (1h) today"` adds a task.
+- `raptorpack tasks done --list LIST_ID -- TASK_ID` completes one. `list` has both IDs.
 
 When I start a piece of work with you, anything beyond a quick question, run
 `list` and use the open task that describes the work, or add one. A title
 starts with a rating (`A. ` for work due today or tomorrow, `B. ` for
-longer-term work, `C. ` for low importance) and ends with an estimate such as
-`(30m)`. `due` is `today`, `tomorrow` or a date. Add a task for each follow-up
-that comes up. When the work is finished and verified, report it done. If an
-action fails, say so in one line and continue the work.
+longer-term work, `C. ` for low importance), then comes an estimate such as
+`(30m)`, and last the due date: `today`, `tomorrow` or a date. Add a task for each
+follow-up that comes up. When the work is finished and verified, ask me whether to
+mark the task done, and run `done` only after I say yes. If a command fails, say so
+in one line and continue the work.
 ```
 
 | Agent | Global instruction file |
@@ -348,12 +320,13 @@ action fails, say so in one line and continue the work.
 | OpenCode | `~/.config/opencode/AGENTS.md` |
 | Cursor | The repository's `AGENTS.md`, `CLAUDE.md` or `.cursor/rules/`; `cursor-agent` reads these from the project |
 
-**2. No approval prompts for the actions.** An agent that has to ask before each
-call tends to skip it. In Claude Code, add to `permissions.allow` in
+**2. No approval prompts for `list` and `add`.** An agent that has to ask before each
+call tends to skip it. `done` isn't here, so you still approve that one. In Claude Code, add to `permissions.allow` in
 `~/.claude/settings.json`:
 
 ```json
-"Bash(raptorpack plugin call tasks *)", "Bash(raptorpack plugin call reminders *)"
+"Bash(raptorpack tasks list)", "Bash(raptorpack tasks add *)",
+"Bash(raptorpack tasks --reminders list)", "Bash(raptorpack tasks --reminders add *)"
 ```
 
 In agy, add to `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`. A
@@ -361,7 +334,8 @@ In agy, add to `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`.
 the arguments:
 
 ```json
-"command(raptorpack plugin call tasks)", "command(raptorpack plugin call reminders)"
+"command(raptorpack tasks list)", "command(raptorpack tasks add)",
+"command(raptorpack tasks --reminders list)", "command(raptorpack tasks --reminders add)"
 ```
 
 Codex, Pi, OpenCode and Cursor have their own approval settings; allow the same
@@ -377,7 +351,7 @@ before each prompt you send. Add to `hooks` in `~/.claude/settings.json`:
     "hooks": [
       {
         "type": "command",
-        "command": "command -v raptorpack >/dev/null && echo 'Task tracking: if this prompt starts or finishes a piece of work, keep the sidecar task list current: match or add a task when work starts, report it done when the work is finished and verified.' || true",
+        "command": "command -v raptorpack >/dev/null && echo 'Task tracking: if this prompt starts or finishes a piece of work, keep the sidecar task list current: match or add a task when work starts, and ask the user whether to mark it done when the work is finished and verified.' || true",
         "timeout": 5
       }
     ]

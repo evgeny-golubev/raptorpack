@@ -731,10 +731,10 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 39
 
-- [ ] `design.md`, the "2.5" section: a "Stage 6" part with the items, linked folders and managed links, the order of writes, what needs what, the switches and what uninstall turns on again, v3's adoption, the import table, reload, the Lua version, update, purge, the embedded marketplace, the cask. Mark the 2.0 parts on the Rex plugin, `v1_actions` and `plugin-*` as replaced.
-- [ ] `developing.md`: `setup --dev`, `make check-setup`, `make check-release`, `releases` in test builds, `testenv.Home`, `wantLoadable`, the guards in `testlib.sh`, `embed.go`. `assets/rex/` goes from its tables.
-- [ ] `tasks.md`: `plugin call` and `v1_actions` go. `CHANGELOG.md`: a stage 6 entry under v2.5.0 (unreleased).
-- [ ] Test: Markdown links resolve; `grep -rn 'until stage 6\|come in stage 6\|assets/rex/test.lua' docs/raptorpack` prints nothing.
+- [x] `design.md`, the "2.5" section: a "Stage 6" part with the items, linked folders and managed links, the order of writes, what needs what, the switches and what uninstall turns on again, v3's adoption, the import table, reload, the Lua version, update, purge, the embedded marketplace, the cask. Mark the 2.0 parts on the Rex plugin, `v1_actions` and `plugin-*` as replaced.
+- [x] `developing.md`: `setup --dev`, `make check-setup`, `make check-release`, `releases` in test builds, `testenv.Home`, `wantLoadable`, the guards in `testlib.sh`, `embed.go`. `assets/rex/` goes from its tables.
+- [x] `tasks.md`: `plugin call` and `v1_actions` go. `CHANGELOG.md`: a stage 6 entry under v2.5.0 (unreleased).
+- [x] Test: Markdown links resolve; `grep -rn 'until stage 6\|come in stage 6\|assets/rex/test.lua' docs/raptorpack` prints nothing.
 
 ## Decisions
 

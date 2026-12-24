@@ -8,13 +8,14 @@ writing code.
 ## 2.5: Go daemon, Lua sidecar
 
 RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
-the panes move to Lua blocks in Rex. Stages 1, 2, 2b, 3, 4 and 5 are done: the plans are
+the panes move to Lua blocks in Rex. Stages 1, 2, 2b, 3, 4, 5 and 6 are done: the plans are
 `docs/plans/completed/20261223-hybrid-1-core.md`,
 `docs/plans/completed/20261223-hybrid-2-agents.md`,
 `docs/plans/completed/20261223-hybrid-2b-tabs.md`,
 `docs/plans/completed/20261223-hybrid-3-chat.md`,
-`docs/plans/completed/20261223-hybrid-4-hub.md` and
-`docs/plans/completed/20261224-hybrid-5-dashboard.md`. The rest of this document
+`docs/plans/completed/20261223-hybrid-4-hub.md`,
+`docs/plans/completed/20261224-hybrid-5-dashboard.md` and
+`docs/plans/completed/20261224-hybrid-6-setup.md`. The rest of this document
 still describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
 strip and plugin commands in Parts, and the palette actions for them no longer
 hold, except where the stages below say what is back.
@@ -23,6 +24,7 @@ The Changes, Tasks and Reminders tabs are back in Lua, with `diff` and the new
 `tasks`, see "Stage 2b". CHAT and the held requests in OPEN are back, see
 "Stage 3". Hub runs are back in AGENTS, see "Stage 4". The Dashboard and the
 crab pond are back, and rex-resume is part of RaptorPack, see "Stage 5".
+`setup` installs all of it, see "Stage 6".
 
 **Removed in stage 1.** The Go panes (`pane session|dashboard|settings`), the
 plugin runtime with `plugin` and `plugin-run`, the strips with the crab pond,
@@ -457,7 +459,7 @@ a partner's details from MEMBERS.
 task waits on a process. So the sidecar runs only `hub toggle` and `hub stop`,
 each one daemon round trip. `hub run`, `read --wait`, `send`, `dock`, `float`
 and `status` stay with agents, the CLI and the palette actions in
-`assets/rex/raptorpack.lua`, which run in Rex's own Lua, not in the plugin. Lua
+`lua/raptorpack/hub_actions.lua`, which run in Rex's own Lua, not in the plugin. Lua
 waits 5 s for `hub` (`cli.TALK_TIMEOUT`), above Go's 3 s. In the e2e run each
 call returns in under 500 ms.
 
@@ -693,10 +695,162 @@ the program's name and never its arguments.
 them would start a new daemon. It looks for them in every session, as Rex also
 brings back those in sessions without an agent. `--purge` also deletes resume's files.
 
-**Palette.** `assets/rex/raptorpack.lua` has "RaptorPack: Agent Dashboard",
+**Palette.** `lua/raptorpack/actions.lua` has "RaptorPack: Agent Dashboard" and
 "RaptorPack: Agent Dashboard in a Tab" again. "RaptorPack: Toggle Pond" replaces
 2.0's "Toggle Crabs Pane". "Crabs Pane Auto-Show" isn't back: that is the setting
-`pond.auto_show`. Setup and the import of 1.x's rex-resume settings come in stage 6.
+`pond.auto_show`.
+
+### Stage 6: Setup, doctor, update and uninstall
+
+`setup` now installs the Lua plugin, and `doctor`, `update` and `uninstall` know a
+whole 2.5 install. The item engine of 2.0 stays. "Installing", "Moving from 1.x" and
+"Update" below hold, except where they point here.
+
+**Items.** The others are as in "Installing". The `plugin-*` items are gone: the
+tabs and the pond are settings, and `setup --only plugin-changes` exits 2 and names
+`raptorpack settings set plugins.changes on`.
+
+| Item | What it installs |
+| --- | --- |
+| `switch-from-1x` | Comments out 1.x's lines in `init.lua`, now with rex-crab-pond's |
+| `switch-from-3` | Comments out RaptorPack 3's `require("extensions.raptorpack.config")`, outside our own block. Its markers stay |
+| `rex-plugin` | The Lua files in `~/.config/rex/extensions/raptorpack`, and a marked block with the same `require` in `init.lua`. 2.0's `~/.config/rex/raptorpack.lua` goes |
+| `bin-link` | `~/.local/bin/raptorpack`, a link to the binary. Offered only when the login shell's `PATH` finds another `raptorpack`, or none. When that `PATH` is unknown, there is no such item |
+| `claude-plugin` | The RaptorPack plugin from the marketplace in the binary |
+
+- `rex-plugin` is unavailable, and an installed one stays as it is, when Rex Server
+  is older than API revision 64 (1.1), when `init.lua` returns early or has a long
+  bracket that setup can't read, when it loads one of the older versions in a way
+  that no switch can comment out, when it loads another extension from a linked
+  `extensions` folder, or when `extensions/raptorpack` is there and
+  `installed.json` doesn't list it. When no server answers, setup says that it
+  couldn't check, and goes on.
+- A trial (`RAPTORPACK_HOME`) can't have `rex-plugin`, the switches, `bin-link` or
+  `claude-plugin`: Rex, the shell and Claude Code would run them without its
+  `RAPTORPACK_HOME`.
+- `setup --dev` links `extensions/raptorpack` to `lua/raptorpack` of the checkout
+  whose `bin/raptorpack` runs. Another binary is a usage error. A plain `setup`
+  changes the link back to files.
+- Setup names new or deleted files one by one only up to 5 in a folder, and else
+  gives their number.
+
+**Linked folders.** RaptorPack 3 and many 1.x installs have
+`~/.config/rex/extensions` as a link to a checkout. Setup never writes through it.
+It shows the link, saves its target under `Replaced` in `installed.json`, and puts a
+real folder in its place. A real `extensions` folder stays, and only `raptorpack/`
+is added.
+
+**Links of our own** are the dev link and `bin-link`. An older link in the place of
+`bin-link` is saved in `Replaced` too, and comes back at uninstall. A link that the
+user changed since is never replaced, also not after a `y`.
+
+**What needs what.** `Item.Needs`: `rex-plugin` needs each switch that has active
+lines, and each switch needs `rex-plugin`. With `--only`, an unmet need writes
+nothing and names the whole command. Otherwise the item that needs another is left
+out, with the reason. In `uninstall` a switch stays when `rex-plugin` stays or
+fails. When Pi's status file is behind the `extensions` link, `rex-plugin` needs
+`pi-status` too, which then goes right before it.
+
+**The order of writes.** Wherever setup or uninstall stops, all that `init.lua`
+loads is there. At worst Rex runs without RaptorPack, and the next run finishes.
+
+- Setup: `snap/bin`, so that the plugin finds the binary; the switches turn the
+  older lines off; our block comes out if it was there; the folder replaces the
+  link; the files or the dev link; the block goes in; 2.0's file goes.
+- Uninstall: our block comes out, our files go, the old link comes back, and only
+  then the switches turn lines on.
+
+**What uninstall turns on again.**
+
+- Only lines that 2.5 commented out. Those that were off before stay off, and
+  uninstall lists the ones with 2.0's marker. `installed.json` has `"Format": 1` since 2.5. Without it,
+  2.0's `Off` lines and `plugin-*` entries are dropped when it is read.
+- Only a line whose module will be there. When the old link's target is gone, the
+  link still comes back, the lines stay off and are named, and uninstall exits 0.
+- The old link comes back only when nothing of the user's is in the folder. Our
+  backups, `.DS_Store` files and unfinished copies (`.<name>.<n>.tmp`) don't count,
+  and go with it. Otherwise our plugin goes, the folder and the switches stay, and
+  uninstall names what is in the way and exits 1. This is decided before the first
+  write, and a later uninstall finishes.
+
+**Taking over from RaptorPack 3.** Setup reads its `setup.json` and compares the
+checksums there. A hook, status line, skill or Pi file that is still as RaptorPack 3
+left it counts as ours. So it's updated without a question, also with `--yes`, gets
+into `installed.json` when its item is applied, and goes at uninstall. Only `setup`
+does this. `doctor` names such parts and the command that takes them over, and
+`uninstall` leaves what 2.5 never took over. `update` and `uninstall` also leave
+RaptorPack 3's Claude Code plugin until 2.5's marketplace has replaced its own, also
+when `setup.json` is broken. That file is never changed, and a broken one stops setup.
+
+**The import.** As in "Moving from 1.x", before the items, and it only fills what
+isn't set. Old files are only read. RaptorPack 3's value wins over 1.x's, and
+`config.toml` wins over both; setup names each value of RaptorPack 3 that lost.
+
+| From | To |
+| --- | --- |
+| RaptorPack 3's `settings.lua`: `auto_show`, `width`, `tabs`, `pond_auto_show`, `dashboard_open` | `config.toml`. Setup reads plain values and runs no Lua. `side` and other keys are named and left out |
+| RaptorPack 3 without `pond_auto_show` | `pond.auto_show = false`, as its pond was off by default |
+| RaptorPack 3's `tasks_state.json`, `reminders_state.json` | The task tabs' data folders, when those have none |
+| RaptorPack 3's chats | Closed threads. Those that it had imported from 1.x or 2.0 don't come twice |
+| rex-resume's line in `init.lua` | `resume.enabled`: on when the line is active, or 2.0, RaptorPack 3 or our switch commented it out. Off when 1.x is there and the line is missing, or the user commented it out |
+| rex-resume's `mode` | `resume.mode`. Its `programs` and `native` are named and left out |
+
+**Reload.** After all writes, setup, update and uninstall have Rex load them:
+`server.config_reload` when `init.lua` changed, `server.plugin_restart` when only Lua
+files did, or when the plugin last started in another version. An error exits 1 with
+Rex's text, and nothing is undone. When no server answers, the text says to run
+`rex config reload`. `config_reload` succeeds also when `init.lua` can't load and
+Rex keeps the configuration that worked, so we read its `diagnostics`.
+`plugin_restart` returns before the plugin has loaded, so a plugin that then fails
+shows only in `doctor`.
+
+**The Lua version.** `version.lua` in the installed folder has the binary's version,
+and `dev` in a checkout. When the plugin loads, it writes that to
+`<state>/plugin.loaded`, and `doctor` compares it with the binary's.
+
+**doctor** asks for Rex Server 1.1 and also checks whether Rex runs the plugin and
+in which version, the snapshots' heartbeats, links that lead nowhere, and which
+`raptorpack` a new shell finds. For that it starts the login shell, for at most 3 s.
+When `installed.json` is broken, it says how to move that and the plugin's folder
+away and to run setup again. Without the list setup refuses that folder.
+
+**update.** The new binary's `update --refresh` updates the installed items, so also
+2.0's Rex plugin to the Lua one, then replaces the daemon and has Rex load the
+plugin. Hub agents keep running. When the Rex plugin can't be updated, such as on an
+older Rex Server or beside an active 1.x line whose switch isn't installed, it stays
+as it is, the text says why, and the daemon is replaced all the same. A dev link
+stays a link.
+
+**The marketplace in the binary.** `embed.go` at the repository root embeds
+`lua/raptorpack/`, `plugins/` and `.claude-plugin/marketplace.json`, without tests.
+Setup writes the marketplace to `<state>/claude-plugins` and runs `claude plugin
+marketplace add` on that folder.
+
+- A marketplace called `raptorpack` from this repository on GitHub, or from a folder
+  such as RaptorPack 3's checkout, is replaced. Removing it uninstalls its plugins, so
+  setup first saves which there are, their options and which are disabled, in
+  `claude-plugin-options.json` in the state folder. It then installs them from ours
+  and puts that back. After a failure the file stays, and the next run goes on with it.
+- The item is unavailable when the source is another one, when a plugin comes from it
+  in a project or local scope, or when setup doesn't know one of its plugins.
+- `installed.json` keeps the earlier source as `Marketplace`, and uninstall adds it
+  again. While other plugins come from our marketplace, it and its folder stay, also
+  with `--purge`.
+- Only a stub `claude` has run this so far.
+
+**Purge** comes after the reload, and is skipped when that fails. It deletes only
+what 2.0 or 2.5 made. RaptorPack 3 uses the same folders, so of `hub/` only the files
+of runs in our database go. Its `setup.json`, `settings.lua`, task states, `chat/` and
+`hub/runs.jsonl` stay and are named, and so do the plugins that users added to 2.0,
+with their data.
+
+**Palette.** The actions moved from `assets/rex/`, which is gone, to `actions.lua` and
+`hub_actions.lua` in `lua/raptorpack/`. The names and keys of 1.x's `hub_*` and
+`rex_sidecar_*` actions are always defined, since the plugin can't go in beside active
+1.x lines. `tasks_*` is gone: use `raptorpack tasks`.
+
+**Homebrew.** The cask stays, so 2.0 users update with `brew upgrade` or `raptorpack
+update`. `make check-release` builds and checks it, and publishes nothing.
 
 ## Scope
 
@@ -730,7 +884,7 @@ One binary, `raptorpack`:
 | `strip auto-show [on\|off]` | Says or changes whether strips open by themselves |
 | `plugin list\|enable\|disable\|install\|remove\|call` | Sidecar plugins and pane plugins |
 | `hook <agent> [<event>]`, `hook <agent> done <id>` | Called by the agents' own hooks, see Delivery |
-| `setup [--yes] [--dry-run] [--only <id>,…] [--import]`, `uninstall [--yes] [--purge]`, `update [--check] [--yes]` | Installation, see Installing, Moving from 1.x and Update |
+| `setup [--yes] [--dry-run] [--only <id>,…] [--import] [--dev]`, `uninstall [--yes] [--purge]`, `update [--check] [--yes]` | Installation, see Installing, Moving from 1.x and Update |
 | `doctor`, `status` | What is installed, and what runs |
 | `settings [--session <id>] [--block <id>]` | 2.0: opened the settings in a float over the tab. Replaced in 2.5 by `settings get\|set\|list`, see "Stage 2" |
 | `help`, `version` | The list of commands, and the version |
@@ -745,6 +899,10 @@ Commands that report something print text, or JSON with `--json`; `sidecar` and
 can't go on by itself, and 4 when the time of `--wait` is up, see Conversation and
 Hub. `status` exits 1 without a daemon, and `doctor` when something is broken. `hook`
 has its own rules, see Delivery, and `statusline` always exits 0.
+
+> In 2.5 the Rex plugin is the folder `lua/raptorpack/`, see "Stage 6". It finds the
+> binary by itself, and its actions are in `actions.lua` and `hub_actions.lua`. What
+> follows describes 2.0's.
 
 The Rex plugin is one Lua file that starts the daemon and registers palette
 actions and keys. An action may ask with `rex.ui.pick` and `rex.ui.input`, which
@@ -789,8 +947,10 @@ Module `github.com/evgeny-golubev/raptorpack`, at the repository root.
 | `internal/daemon/` | Lifecycle, socket server, live state | 1– |
 | `internal/hook/` | `raptorpack hook`: who called, the claim, each agent's output, Claude's waiter | 1 |
 | `internal/setup/` | Edits of text and JSON files, the install items and their record, setup, doctor, uninstall | 1 |
-| `assets/` | Embedded files: `rex/` for Rex, `hooks/` for Pi and OpenCode, later extras | 1– |
-| `plugins/raptorpack/` | The Claude Code plugin. `embed.go` gives `setup` its raptorpack-chat and raptorpack-hub skills | 5 |
+| `embed.go` | Embeds `lua/raptorpack/`, `plugins/` and `.claude-plugin/marketplace.json` for `setup` | 2.5 |
+| `lua/raptorpack/` | The Rex plugin of 2.5 | 2.5 |
+| `assets/` | Embedded files for Pi and OpenCode, in `hooks/` | 1– |
+| `plugins/raptorpack/` | The Claude Code plugin. `setup` also takes its raptorpack-chat and raptorpack-hub skills | 5 |
 | `internal/agent/` | Detection (stage 1), one adapter per agent (stage 2) | 1– |
 | `internal/transcript/` | Transcript state, helpers, one parser per agent | 2 |
 | `internal/ui/` | Widths, rows and styles. Its themes and boxes are gone in 2.5 | 2 |
@@ -821,7 +981,7 @@ the standard `flag` package.
 | --- | --- |
 | Settings | `~/.config/raptorpack/config.toml` |
 | Plugins | `~/.config/raptorpack/plugins/<name>/`, and `.install.*.tmp` there while one is installed |
-| Rex plugin | `~/.config/rex/raptorpack.lua`, loaded by a marked block in `~/.config/rex/init.lua` |
+| Rex plugin | `~/.config/rex/extensions/raptorpack/` (2.0: `~/.config/rex/raptorpack.lua`), loaded by a marked block in `~/.config/rex/init.lua` |
 | Agents' hooks | In the agents' own folders, see Installing |
 | Backup of a file that setup changed | `<file>.raptorpack-backup` beside it |
 | Installed items and their checksums | `~/.local/state/raptorpack/installed.json` |
@@ -833,6 +993,9 @@ the standard `flag` package.
 | Folds, our open panes, with a Dashboard's `start_tab` and a pond's `stays`, sidecars and ponds the user closed, and whether to offer leaf | `~/.local/state/raptorpack/ui.json` |
 | What each pane needs typed after a restart of Rex Server, and that of the Rex instance before | `~/.local/state/raptorpack/resume.json`, `resume.prev.json` |
 | The Rex instance that resume has typed for. The Rex plugin writes it | `~/.local/state/raptorpack/resume.done` |
+| The version of the Rex plugin that loaded last. The plugin writes it | `~/.local/state/raptorpack/plugin.loaded` |
+| Claude Code's marketplace, written by setup | `~/.local/state/raptorpack/claude-plugins/`, with `.new` or `.old` after it while it is replaced |
+| Plugins and options that setup still has to put back into Claude Code | `~/.local/state/raptorpack/claude-plugin-options.json` |
 | Saved status line input | Where 1.x has it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
 | OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
 | A plugin's own data | `~/.local/state/raptorpack/plugins/<name>/` |
@@ -853,9 +1016,9 @@ the daemon creates. The daemon doesn't
 start when its state folder is a link or belongs to another user.
 
 The daemon is the only writer of the state folder, except that the install
-commands write `installed.json`, `setup --import` writes while the daemon is
+commands write `installed.json`, `snap/bin` and Claude Code's marketplace, `setup --import` writes while the daemon is
 stopped and its lock is held, the Rex plugin logs that it can't start the daemon
-and writes `resume.done`, a Hub run's wrapper writes that run's output files, and a
+and writes `resume.done` and `plugin.loaded`, a Hub run's wrapper writes that run's output files, and a
 plugin writes its own folder.
 
 Each stage adds the keys it uses to `config.toml`:
@@ -1425,8 +1588,8 @@ the rating is kept (a title prefix in Google, the Priority field in Reminders), 
 (Google), and choosing and moving between lists (Reminders) differ. What users see
 and the keys are in [tasks.md](tasks.md).
 
-- Both are off by default. `setup` offers them as the items `plugin-tasks` and
-  `plugin-reminders`, which work as `plugin-changes` does. Their manifests need only
+- Both are off by default, and are the settings `plugins.tasks` and
+  `plugins.reminders` in 2.5. In 2.0 their manifests need only
   `actions`: `list`, `add` with `title`, `due`, `notes`, `list`, and `parent` for
   `tasks` alone, and `report_done` with `id` and `note`.
 - **Reminders** runs 1.x's `providers/apple-reminders` script, embedded, with
@@ -1838,23 +2001,13 @@ A daemon restart alone opens nothing. A partner is claimed before its pane opens
 that it never runs twice: when the opening fails or the daemon ends meanwhile,
 `error` says to look for its float, and it comes back only after the next restart.
 
-`rex do hub_*`, `tasks_*` and `rex_sidecar_*` keep working through the Lua file,
-which defines them, and the 1.x keys, only with `setup{ v1_actions = true }`. The
-installer sets that when no 1.x `require` line is active, also when the
-`switch-from-1x` that it installs in the same run leaves none, so the two versions
-never define the same names. When those lines come or go, the item `rex-plugin` is
-`outdated` until `setup` runs again. The `chat_*` actions are gone: agents that
-started under 1.x have to be restarted. A command waits as long as asked. The Rex
+`rex do hub_*` and `rex_sidecar_*` keep working, with the 1.x keys. In 2.5 the Lua
+plugin always defines them, see "Stage 6". 2.0's `v1_actions` option is gone, and so
+are the `tasks_*` actions. The `chat_*` actions are gone: agents that started under 1.x have to be restarted. A command waits as long as asked. The Rex
 actions give a command 25 seconds, and `hub_run` 28, of which it waits at most 22 for
 an answer, as Rex ends an action at 30. `hub_status` also gives 1.x's
 `child_block_id`, `placement`, `user_closed` and `explicit_stop`. What only 1.x's
 own Lua read, such as `instance_id` and `finish_seen`, is gone.
-`tasks_list`, `tasks_add` and `tasks_report_done` run `plugin call` on `tasks` for
-`provider=google` and `reminders` for `apple`. Without `provider` they use every task
-plugin that is on, Google first, and `plugin list --json` tells which. `tasks_list`
-goes on when one fails and adds each list's `provider`. `tasks_add` takes the only
-plugin that is on, else the one with its `list` or `parent`, else Google, and
-`tasks_report_done` the one with the open task. Both add `provider` to the result.
 
 ## Viewer
 
@@ -1944,7 +2097,7 @@ close. One in a tab stays. When it fails, the Dashboard stays and says why.
 - The palette has "RaptorPack: Agent Dashboard", which follows `dashboard.open`, and
   "RaptorPack: Agent Dashboard in a Tab". Both pass the action's pane, else the first
   split of the active tab, as `--for`, so from another tab they open it there.
-- With `v1_actions = true` the Rex plugin also defines `rex_sidecar_dashboard`, with
+- The Rex plugin also defines 1.x's `rex_sidecar_dashboard`, with
   the key `cmd+ctrl+alt+shift+d`. Its `workspace` is a tab ID of the action's
   session, so a 1.x `ws-…` ID is an error. Running it again focuses the Dashboard,
   where 1.x closed it.
@@ -1969,13 +2122,14 @@ nothing is read, and a reading stops when the last one closes.
 ## Installing
 
 `setup` works from a list of items. Each one can say its state, the exact change it
-would make, and, except for the `plugin-…` items, how to undo it. `setup`, `doctor`,
-`update` and `uninstall` all use that one list:
+would make, and how to undo it. `setup`, `doctor`,
+`update` and `uninstall` all use that one list. "Stage 6" has what 2.5 changed in it:
 
 | Item | What it installs |
 | --- | --- |
 | `switch-from-1x` | Comments out the 1.x lines in `~/.config/rex/init.lua`, see Moving from 1.x |
-| `rex-plugin` | `~/.config/rex/raptorpack.lua`, and the marked block at the end of `init.lua` |
+| `switch-from-3` | Comments out RaptorPack 3's line there |
+| `rex-plugin` | The Lua files in `~/.config/rex/extensions/raptorpack`, and the marked block at the end of `init.lua` |
 | `hooks-claude` | `SessionStart`, `Stop` and `PostToolUse` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `hooks-codex` | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` in `hooks.json` in `$CODEX_HOME` or `~/.codex` |
 | `hooks-agy` | The named hook `raptorpack` with `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json` |
@@ -1989,10 +2143,8 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 | `skills-pi` | The same two in `skills` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent` |
 | `skills-opencode` | The same two in `opencode/skills` in `$XDG_CONFIG_HOME` or `~/.config` |
 | `skills-cursor` | The same two in `~/.cursor/skills` |
-| `plugin-changes` | No file: it turns Changes on, in `plugins` in `config.toml` |
-| `plugin-tasks`, `plugin-reminders` | No file: they turn Tasks or Reminders on, in the same way |
-| `plugin-pond` | Turns the pond on in the same way, and comments out the line of `init.lua` that loads rex-crab-pond |
-| `claude-plugin` | No file: `claude plugin` installs the RaptorPack plugin from the repository's marketplace |
+| `bin-link` | `~/.local/bin/raptorpack`, when the login shell doesn't find this binary |
+| `claude-plugin` | No file in Claude's folders: `claude plugin` installs the RaptorPack plugin from the marketplace that setup writes to the state folder |
 
 | State | Means |
 | --- | --- |
@@ -2029,16 +2181,17 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   is. `uninstall` still removes it, unless its file can't be read.
 - `setup` offers every available item, and the user turns them on and off.
   `--only` names the items instead.
-- `claude-plugin` is off until the user chooses it, like the `plugin-…` items. Its state
+- `claude-plugin` is off until the user chooses it. Its state
   comes from Claude Code's own files, `plugins/installed_plugins.json` and
   `known_marketplaces.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, so `doctor` runs
-  no `claude plugin` command for it. Only the user scope counts. `setup` runs `claude plugin
-  marketplace add evgeny-golubev/raptorpack`, or `marketplace update raptorpack`
-  when it's known, then `claude plugin install` or `update raptorpack@raptorpack`.
-  `installed.json` lists it under `Programs` only once this version's plugin is
-  there; a marketplace without it yet makes `setup` fail and say so. `uninstall` runs `claude plugin
-  uninstall raptorpack@raptorpack` only when it's listed, and never removes a
-  marketplace.
+  no `claude plugin` command for it. Only the user scope counts. `setup` writes the
+  marketplace's folder, runs `claude plugin marketplace add` on it, or `marketplace
+  update raptorpack` when it's known, then `claude plugin install` or `update
+  raptorpack@raptorpack`. 2.0 added the marketplace from GitHub; "Stage 6" says how
+  such a one is replaced. `installed.json` lists the item under `Programs` before
+  `claude` installs it, so that `uninstall` finds what a crash leaves. `uninstall`
+  takes out the plugin only when it's listed, and then the marketplace too, unless
+  other plugins come from it.
 - Up to 2.0.0-beta.3 the marketplace was `rex-extensions`, with rex-flow,
   rex-sidecar-task-list and rex-skill-eval. Claude keeps a marketplace under the
   name it was added with, and adds nothing for a source it knows, so
@@ -2052,13 +2205,7 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   2. backs up `settings.json` when setup hasn't yet;
   3. runs `claude plugin marketplace remove rex-extensions`, which uninstalls the
      three and deletes their options;
-  4. runs `claude plugin marketplace add` with a source that has the raptorpack
-     marketplace, since the added one keeps the name in its `marketplace.json`:
-     `evgeny-golubev/raptorpack` when the old one was this repository under its
-     old or plain name without a ref, or the old folder when its
-     `.claude-plugin/marketplace.json` names `raptorpack`. Then it reads
-     `known_marketplaces.json` again, and stops with what to do by hand when
-     `raptorpack` isn't there;
+  4. writes our marketplace's folder and runs `claude plugin marketplace add` on it;
   5. installs `raptorpack@raptorpack`, and `raptorpack-task-list@raptorpack` and
      `raptorpack-skill-eval@raptorpack` for the old ones that were installed;
   6. writes each saved options object under its new ID unless that has options,
@@ -2069,24 +2216,14 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   uninstall too, makes the item `unavailable` before anything runs. The message
   names the reason, or each such plugin and its project, and says how to replace
   the marketplace by hand. A run that fails after step 3 leaves the saved file,
-  with the source; the item stays `outdated`, and the next run adds, installs and
+  and the item stays `outdated`, and the next run adds, installs and
   writes what it lists. The preview lists all of it, with the keys but not the
   options. A linked `settings.json`, or one that
   can't be read, stays as it is, and the preview says to set the options again in
   `/config`. Only the RaptorPack plugin is listed for `uninstall`, which removes
   rex-flow too when the item is listed, as 2.0.0-beta.3 listed it.
-- `plugin-changes`, `plugin-tasks` and `plugin-reminders` are settings and not files
-  of ours, so they aren't in `installed.json`. Each is off until the user chooses it:
-  `--yes` and `--dry-run` alone leave it out, and `--only` with its name takes it.
-  Its state is `current` when its plugin is on, `unavailable` when `config.toml` is
-  broken, and else `absent`. `uninstall` leaves the plugin on and says so. The task
-  items also print how to sign in or allow access. `update` must not choose such an
-  item, or it would turn on what the user has turned off.
-- `plugin-pond` works the same, and when `init.lua` loads rex-crab-pond with a bare
-  `require("extensions.rex-crab-pond")` line, it also comments that line out as the
-  switch does, as a change in `installed.json`. So `uninstall` puts the line back,
-  and leaves the plugin on. Its next step prints the `pkill` command that stops the
-  1.x crab watcher. Turned off, with the line still off, it is `absent`.
+- 2.0 also had the items `plugin-changes`, `plugin-tasks`, `plugin-reminders` and
+  `plugin-pond`. They only turned a tab or the pond on, which are settings in 2.5.
 - Every file to be changed is shown first, with the block or the JSON entries of
   ours that come and go. Nothing else in the file is shown, since it may hold a
   token. Of a part of ours that was edited, only its name is shown, for the same
@@ -2098,7 +2235,8 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
   link's target lacks, it stays, and the message says to copy it there. The next
   `uninstall` then puts the link back. `setup` never does, since it doesn't show it.
   A link whose folder is now behind a link stays in the list, with a message.
-- A linked folder is left alone, and the item is `unavailable`. That covers every
+- A linked folder is left alone, and the item is `unavailable`, except for
+  `~/.config/rex/extensions`, see "Stage 6". That covers every
   folder below home, and outside it every one that an agent's variable leads
   through, except for links that belong to root, such as `/tmp` and `/var` on macOS.
   `setup` and `uninstall` don't run when the state folder is behind such a link.
@@ -2139,24 +2277,28 @@ would make, and, except for the `plugin-…` items, how to undo it. `setup`, `do
 - Only one `setup`, `update` or `uninstall` runs at a time. The lock is on the home
   folder, since runs with another `RAPTORPACK_HOME` change the same agents' files.
 - `uninstall` stops the daemon first. It takes our part out of shared files before
-  it deletes a whole file, so `init.lua` never loads a missing `raptorpack.lua`.
+  it deletes a whole file, so `init.lua` never loads a missing one.
 - `--purge` also deletes the settings and the state, but not while an item is still
   installed, also one that `installed.json` doesn't list, and never through a link.
   It deletes only files that it knows by name and kind, and their folders when
-  they are empty then. The plugins' data folders go with all that is in them.
-  Installed plugins stay, since someone may have written one there by hand. It names
+  they are empty then. The data folders of our own tabs and the pond go with all that
+  is in them. Plugins that were added to 2.0 stay with their data. It names
   what stays there. The status lines saved in the agents' own folders stay too, since
   1.x uses the same files. A stage that adds a file to the settings or the state adds
   its name to `findOwnFiles` in `internal/setup/run.go`. A part of another install can
   stay, and the message says which folders to delete by hand then.
-- `doctor` changes nothing, and starts nothing but the agents' `--version`. Each
+- `doctor` changes nothing, and starts nothing but the agents' `--version` and the
+  login shell, for its `PATH`. Each
   problem it finds has its fix. It also says when something that is listed is gone,
   when `config.toml` can't be read, and when `$REX_CONFIG` or `$XDG_CONFIG_HOME` makes
   Rex read another `init.lua` than ours.
-- With the Rex plugin or `switch-from-1x`, `setup` and `uninstall` print
-  `rex config reload`. They never run it.
+- `setup` and `uninstall` have Rex load what they wrote, see "Stage 6". 2.0 only
+  printed `rex config reload`.
 
 ## Moving from 1.x
+
+> "Stage 6" has what 2.5 adds: the switch from RaptorPack 3, the import of its data
+> and of rex-resume's settings, and which lines uninstall turns on again.
 
 **The import.** `setup --import` copies what 1.x has and RaptorPack hasn't, and only
 reads 1.x's files: `settings.json`, `tasks_state.json` and `reminders_state.json` in
@@ -2216,20 +2358,17 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
 `installed.json` lists it.
 
 - It comments out each whole line that only loads `extensions.rex-sidecar`,
-  `rex-flow`, `rex-hub` or `rex-resume` with `require`, in double or single quotes,
+  `rex-flow`, `rex-hub`, `rex-resume` or `rex-crab-pond` with `require`, in double or
+  single quotes,
   and is a statement of its own, by putting `-- raptorpack:off ` before it.
-  rex-resume defines none of the Rex plugin's names, but is gone in 2.0, so its line
-  fails after a pull. Lines of rex-crab-pond stay, and so do the lines of
-  RaptorPack's own block, whose `bin` path may hold such a name. The item
-  `plugin-pond` does the same with the line of rex-crab-pond, by the same rules, see
-  Installing.
+  The lines of RaptorPack's own block stay.
 - Any other line that loads one of them, such as one with a local variable, or a
   `require` line that is a part of a longer statement, as after `local flow =`, is
   shown with its number and left alone. When there are only such lines, or a long
   bracket, the item is `unavailable`. A marked line that is active again makes it
   `outdated`. When no marked line is left, the user undid the switch, so it is
-  `absent` and only a later `setup` installs it again; the Rex plugin then leaves the
-  1.x actions to 1.x, also after `update --refresh`.
+  `absent` and only a later `setup` installs it again. Until then the Rex plugin
+  can't be installed or updated.
 - `uninstall` takes the marker away again, only from a marked line that is still
   the `require` that the switch commented out, as `installed.json` lists it. An
   edited one stays as it is, also after a later `setup` comments out more lines. So
@@ -2237,17 +2376,15 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   a `local x =` that the user wrote above it, and `uninstall` names its line.
   When the Rex plugin stays, as an edited one with `--yes`, the switch stays too,
   since 1.x would define the same actions.
-- Once the switch is accepted, also an edited one, and `init.lua` as the switch
-  leaves it loads nothing of 1.x, the Rex plugin defines the 1.x actions in the same
-  run (`v1_actions`). When the switch is left alone, it doesn't.
-- Its next step says that it switches off rex-resume's line too, that the sidecar
-  and rex-flow watchers of 1.x run until Rex Server restarts, with a `pkill` command
-  that stops only those two, and that agents started under 1.x need a restart to
+- Its next step says that it switches off the lines of rex-resume and rex-crab-pond
+  too, that the sidecar, rex-flow and crab pond watchers of 1.x run until Rex Server
+  restarts, with a `pkill` command that stops only those three, and that agents
+  started under 1.x need a restart to
   talk.
 
 **After a `git pull` on `main`.** `main` has none of the 1.x extensions, so a
 `require("extensions.rex-…")` line that is still active in `init.lua` fails. The
-switch and `plugin-pond` comment them out, or the user puts the checkout on `v1`.
+switch comments them out, or the user puts the checkout on `v1`.
 The 1.x files that git ignores, such as `rex-sidecar/settings.json` and the task
 states, stay in the checkout for the import. The 1.x `rex_crab_pond_*` actions are
 gone, and 2.0's pond plugin has `raptorpack_pond_toggle` and
@@ -2289,16 +2426,16 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
   by it.
 - The new binary runs as `update --refresh`, with `--yes` passed on. It brings the
   items that `installed.json` lists and that are `outdated` or `edited` to its own
-  files, asks about edited ones, and leaves them with `--yes`. When it switches 1.x
-  off again, it also gives a current Rex plugin the 1.x actions. It never chooses a
-  `plugin-…` item. The note of `hooks-codex` says that Codex needs trust again. When
-  this fails, the message says to run `update` again.
+  files, asks about edited ones, and leaves them with `--yes`. An item that
+  can't be changed or needs one that isn't installed stays, see "Stage 6". The note
+  of `hooks-codex` says that Codex needs trust again. When
+  this fails, the message names the `setup` command to run after correcting it.
 - It replaces a daemon of another version, also when the refresh failed, but not
   when another `setup`, `update` or `uninstall` holds the lock: it stops that one
   and starts its own. A daemon of its own version stays. Whether one ran
   is told by the daemon's lock, so one that is starting and doesn't listen yet is
-  replaced too. Hub agents keep running. Open sidecars, Dashboards and settings
-  name both versions and have to be opened again.
+  replaced too. Hub agents keep running. Then Rex loads the new Lua plugin, and with
+  it the open sidecars, ponds and Dashboards.
 
 ## When something fails
 
@@ -2337,8 +2474,8 @@ only stubs of `raptorpack`, `rex` and the agents.
   temporary folder.
 - `make check-isolated` runs the tests with an unreadable `HOME`, a wrong
   `REX_SERVER` and the Go and linter caches kept. Each stage's last checks run it.
-- The Lua tests, the Rex plugin's test and the end-to-end run need a Rex
-  Server 1.1. `make check-server` and `make check-e2e` start a throwaway one
+- The Lua tests and the end-to-end runs need a Rex Server 1.1. `make
+  check-server`, `make check-e2e` and `make check-setup` start a throwaway one
   with its own home folder, never the user's, see
   [developing.md](developing.md#make-targets).
 - `make check-live` tries `internal/rex` in the real Rex, in a session that it
@@ -2364,10 +2501,8 @@ the release. So until then:
 - Open the trial's pane by hand with `pane session`, labelled `raptorpack trial`, and
   not with `sidecar toggle`, which uses the label `Sidecar: …`. Close it afterwards,
   since rex-resume would save it.
-- In such a trial, install hooks with `setup --only hooks-<agent>` and never the
-  item `rex-plugin`: Rex doesn't have the trial's `RAPTORPACK_HOME`, so the plugin
-  would start a daemon with the normal folders. `doctor` and `uninstall` don't
-  suggest it there.
+- In such a trial, install hooks with `setup --only hooks-<agent>`. It can't have the
+  Rex plugin, the switches, the command link or the Claude Code plugin, see "Stage 6".
 - Uninstall the trial before a normal `setup`, and the other way round.
 - Start the trial's agents from a shell that has the same `RAPTORPACK_HOME`, or
   their hooks look for the normal daemon.
@@ -2381,10 +2516,7 @@ the release. So until then:
   the list of what to undo.
 - Don't edit `~/.config/rex/init.lua`, agents' settings or hooks, and don't
   reload Rex's config, without the user's OK each time.
-- The `hub_*`, `tasks_*` and `rex_sidecar_*` actions are only installed once the
-  old `require` lines are gone, or both versions would define them.
-- Never choose `claude-plugin` in a trial: it runs the real `claude plugin`
-  commands. The `skills-<agent>` items write into the agents' real folders.
+- The `skills-<agent>` items write into the agents' real folders.
 - The Tasks and Reminders plugins of a trial work on the real tasks, reminders and
   Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files do.
 
