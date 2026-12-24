@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/assets"
 )
 
 const (
@@ -493,9 +495,9 @@ func TestV3HomeSomethingInTheFolder(t *testing.T) {
 	}
 }
 
-// What the Finder and setup itself leave in the folder goes with it.
+// What the Finder, a killed setup and setup itself leave in the folder goes with it.
 func TestV3HomeOurOwnLeftovers(t *testing.T) {
-	for _, name := range []string{finderFile, "raptorpack/" + finderFile, "backup"} {
+	for _, name := range []string{finderFile, "raptorpack/" + finderFile, "raptorpack/.config.lua.123.tmp", "backup"} {
 		t.Run(name, func(t *testing.T) {
 			h := newV3Home(t)
 			back, checkout := h.afterwards(), h.checkoutSnapshot()
@@ -873,4 +875,40 @@ func TestV3HomeUninstallWithoutTheList(t *testing.T) {
 		"Otherwise move "+h.LuaPlugin()+" away, run `raptorpack setup --only rex-plugin`")
 	wantNone(t, out, "<stop>", "Deleted")
 	h.wantSnapshot(before)
+}
+
+// 1.x told Pi's users to link the status file into the checkout by way of the
+// extensions folder, which setup replaces.
+func TestV3HomePiStatusLink(t *testing.T) {
+	for name, text := range map[string]string{"same": string(assets.PiStatus), "older": piStatusOlder} {
+		t.Run(name, func(t *testing.T) { testV3HomePiStatusLink(t, text) })
+	}
+}
+
+func testV3HomePiStatusLink(t *testing.T, text string) {
+	h := newV3Home(t)
+	hookStub(t, "pi", "0.62.0", "0")
+	editPut(t, filepath.Join(h.v3, "agents", "pi-rex-status.ts"), text, 0o644)
+	path := filepath.Join(h.Home, ".pi", "agent", "extensions", "rex-status.ts")
+	target, err := filepath.Rel(filepath.Dir(path), filepath.Join(h.extensions(), "agents", "pi-rex-status.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.link(target, path)
+	back, checkout := h.afterwards(), h.checkoutSnapshot()
+	h.hookState("pi-status", rexBinary, Absent, "")
+
+	out, err := h.setupV3(SetupOptions{Yes: true})
+	runWant(t, out, err, "Replace the link "+path+" to "+target+" by a file\n", "Installed: Switch from RaptorPack 3, Pi status, Rex plugin")
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("%s is no file: %v", path, err)
+	}
+	h.hookState("pi-status", rexBinary, Current, "")
+	out, err = h.setupV3(SetupOptions{Yes: true})
+	runWant(t, out, err, "Nothing to change.")
+
+	out, err = h.uninstallV3("")
+	runWant(t, out, err, "Put back the link "+path+" to "+target)
+	h.wantLink(path, target)
+	h.wantBack(back, checkout)
 }

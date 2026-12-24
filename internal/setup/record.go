@@ -428,7 +428,7 @@ func (r *record) inTheWay(folder string, goes func(path string) bool) (names []s
 		path := filepath.Join(folder, e.Name())
 		file, backup := strings.CutSuffix(path, backupSuffix)
 		switch {
-		case isFinderFile(e) || goes(path):
+		case isLeftover(e) || goes(path):
 		case backup && goes(file) && e.Type().IsRegular() && r.Files[file].readBackup(file) != nil:
 		case e.IsDir() && slices.Contains(r.Folders, path):
 			inside, err := r.inTheWay(path, goes)

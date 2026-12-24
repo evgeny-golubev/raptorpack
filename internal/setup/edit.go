@@ -404,13 +404,22 @@ const finderFile = ".DS_Store"
 
 func isFinderFile(d fs.DirEntry) bool { return d.Name() == finderFile && d.Type().IsRegular() }
 
-// removeFolder removes a folder that is empty but for the Finder's file.
+// isLeftover tells whether nobody misses the file in a folder of ours: the Finder's,
+// or what a killed run left of one that it was writing.
+func isLeftover(d fs.DirEntry) bool {
+	return isFinderFile(d) || d.Type().IsRegular() && unfinishedFile.MatchString(d.Name())
+}
+
+// removeFolder removes a folder that is empty but for leftovers.
 func removeFolder(path string) error {
 	// Lstat first, since ReadDir would list what is behind a link put there since.
 	if info, err := os.Lstat(path); err == nil && info.IsDir() {
-		if entries, err := os.ReadDir(path); err == nil && len(entries) == 1 && isFinderFile(entries[0]) {
-			if err := fileRemove(filepath.Join(path, finderFile)); err != nil {
-				return err
+		entries, err := os.ReadDir(path)
+		if err == nil && !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return !isLeftover(e) }) {
+			for _, e := range entries {
+				if err := fileRemove(filepath.Join(path, e.Name())); err != nil {
+					return err
+				}
 			}
 		}
 	}

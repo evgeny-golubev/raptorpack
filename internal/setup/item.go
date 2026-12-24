@@ -439,7 +439,7 @@ func (it Item) checkOwnFolder(folder string) error {
 			_, replaced := it.record.Replaced[path]
 			ours = replaced || slices.Contains(it.record.Folders, path)
 		} else if d.Type().IsRegular() {
-			ours = isFinderFile(d) || len(it.record.Files[path].Items[it.ID].Sums) > 0
+			ours = isLeftover(d) || len(it.record.Files[path].Items[it.ID].Sums) > 0
 		}
 		if !ours {
 			return fmt.Errorf("%s isn't RaptorPack's: move it away first", path)
@@ -587,7 +587,7 @@ func (it Item) planStep(c change) (step, error) {
 	if err != nil {
 		return step{}, fmt.Errorf("%s: %w", c.path, err)
 	}
-	s.changed = f.Exists != (s.after != nil) || !bytes.Equal(f.Data, s.after)
+	s.changed = f.Exists != (s.after != nil) || !bytes.Equal(f.Data, s.after) || !c.empty() && it.goesAway(f.Path)
 	if !s.changed {
 		return s, nil
 	}
@@ -665,8 +665,13 @@ func (it Item) judge(f File, want ours) (State, string, error) {
 	}
 	rec, _ := it.fileRecord(f.Path)
 	was, recorded := rec.Items[it.ID]
-	if it.byHand && !recorded && f.Exists && slices.Contains(want.Sums, checksum(f.Data)) {
-		return Current, "", nil
+	if it.byHand && !recorded && f.Exists {
+		if it.goesAway(f.Path) {
+			return Absent, "", nil
+		}
+		if slices.Contains(want.Sums, checksum(f.Data)) {
+			return Current, "", nil
+		}
 	}
 	state, reason, err := judgeContent(f, was, want)
 	if _, adopted := it.adopted[f.Path]; adopted && state == Current {
@@ -703,6 +708,22 @@ func (it Item) judgeLink(f File, want ours) (State, string) {
 		return Absent, ""
 	}
 	return Edited, "was changed and is a link to " + now
+}
+
+// goesAway tells whether the user's own Pi status file at path is a link into the
+// extensions folder while that is a link too. It leads nowhere once the Rex plugin
+// has put a folder there, so a file takes its place first.
+func (it Item) goesAway(path string) bool {
+	target, err := os.Readlink(path)
+	if it.ID != idPiStatus || err != nil {
+		return false
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+	extensions := extensionsPath(it.home)
+	_, err = os.Readlink(extensions)
+	return err == nil && inFolder(extensions, target)
 }
 
 const notListed = "has content that isn't in installed.json"

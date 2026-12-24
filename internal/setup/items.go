@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -111,6 +112,11 @@ func Items(env Env) ([]Item, error) {
 		return nil, err
 	}
 	statuslinesForget(env.Paths.Home, items[0].record)
+	at := func(id string) int { return slices.IndexFunc(items, func(it Item) bool { return it.ID == id }) }
+	if i := at(idPiStatus); slices.ContainsFunc(items[i].changes, func(c change) bool { return items[i].goesAway(c.path) }) {
+		status := items[i]
+		items = slices.Insert(slices.Delete(items, i, i+1), at(idRexPlugin), status)
+	}
 	return items, nil
 }
 

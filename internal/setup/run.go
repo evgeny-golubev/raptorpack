@@ -150,6 +150,12 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	if err := check(jobs); err != nil {
 		return fmt.Errorf("nothing was changed. %w", err)
 	}
+	// Rex may load the plugin before setup ends, or after it was stopped halfway.
+	if d.rex != nil && slices.ContainsFunc(jobs, func(j job) bool { return j.item.ID == idRexPlugin }) {
+		if err := d.rex.writeSnapBin(); err != nil {
+			return fmt.Errorf("nothing was changed. %w", err)
+		}
+	}
 
 	written := map[string][]byte{}
 	for i, j := range jobs {

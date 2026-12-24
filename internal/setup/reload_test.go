@@ -113,6 +113,19 @@ func TestReloadAfterSetupAndUninstall(t *testing.T) {
 	h.wantCalls()
 }
 
+// When setup is stopped and Rex loads the plugin then, it has to find this binary.
+func TestSnapBinBeforeThePlugin(t *testing.T) {
+	h := newReloadHome(t)
+	crashed := crashAt(t, 1, func() error {
+		_, err := h.setup("", onlyRex)
+		return err
+	})
+	if !crashed {
+		t.Fatal("setup wrote nothing")
+	}
+	editWant(t, h.SnapBin(), hookBinary, 0o600)
+}
+
 func TestReloadOnlyLuaFiles(t *testing.T) {
 	h := newReloadHome(t)
 	h.installed()
