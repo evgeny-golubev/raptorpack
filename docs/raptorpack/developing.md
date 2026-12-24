@@ -97,6 +97,8 @@ For one package: `go test -race ./internal/daemon`.
   the home folder, where real agents may live.
 - `RAPTORPACK_TEST_CLOCK=<unix seconds>` fixes the clock in the sidecar's
   header, so a screen matches its golden file.
+- `RAPTORPACK_TEST_TICK=<step>` fixes the step of the pond's animation, for its
+  picture.
 - `RAPTORPACK_BIN=<path>` tells the Lua plugin which `raptorpack` to run.
 - `RAPTORPACK_TASKS_FAKE=<file>` makes Tasks and Reminders use a fake provider
   kept in that JSON file, see below.
@@ -1031,7 +1033,7 @@ throwaway Rex Server. No daemon and no agent runs, and nothing asks Google or Ap
 make pictures OUT=/tmp/raptorpack-pictures
 ```
 
-It needs Rex Server 1.1 and these two, and says which one is missing:
+It needs Rex Server 1.1 and these two. It says what is missing, and exits 1:
 
 - **Chromium:** `npx playwright install chromium-headless-shell`, or `CHROMIUM=<path>` in
   front of the command for another one.
@@ -1044,7 +1046,7 @@ the panels or the data. To change a picture:
    it, and `reminders.json` is the output of `raptorpack tasks list`. Never put real names,
    paths or messages there. The time in the pictures is `CLOCK` in `tools/pictures.sh`.
 2. For the width and height of a pane, the keys pressed before the picture, or the pond's
-   step, change `tools/pictures.sh`. For colours and the font, change
+   step (`RAPTORPACK_TEST_TICK`), change `tools/pictures.sh`. For colours and the font, change
    `tools/pictures.py`.
 3. Run `make pictures` and look at each picture: cut-off text, missing characters and
    wrong colours.

@@ -1195,13 +1195,11 @@ Our Lua blocks are known by their flavor too, so the daemon also takes over one 
 JSON lines on the Unix socket. The client's first line is
 `{"hello":{"version","role","block"}}`, answered with `{"welcome":{"version"}}`.
 Then `{"id","method","params"}` gets `{"id","result"}` or
-`{"id","error":{"code","message"}}`, and the daemon sends `{"event","data"}`
-lines to subscribers. An `id` is a number from 1, and a line has at most 4 MiB.
+`{"id","error":{"code","message"}}`. An `id` is a number from 1, and a line has at most 4 MiB.
 Fields are only ever added, and unknown ones are ignored.
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `subscribe` | `event` | None. The event's lines follow, without the state so far |
 | `status` | `own_states`: also read the agents' own files, for the states that Rex doesn't know and for a question to the user | `version`, `rex`, `agents` |
 | `stop` | | None. Never changes, since a daemon of another version has to know it |
 | `hook_claim` | `agent`, `pid`, `started`, `event` | `claim` and `text`, or neither when nothing waits or a `hook_wait` of the same process is open |
@@ -1244,10 +1242,6 @@ Conversation.
 the session shows. `started` says that the caller started the daemon for this: a
 sidecar that the new daemon opened by itself then stays, or the toggle would hide
 it.
-
-There is one event, `status_changed`, without data. For the status, subscribe, call
-`status`, and call it again after each event. A hook call or a pane's title alone
-doesn't send one.
 
 Error codes are `unknown_method`, `bad_params`, `bad_result`, `stopping`, `failed`,
 whose message says why, and `no_agent`, which also comes while the daemon isn't
