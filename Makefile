@@ -1,6 +1,6 @@
 LDFLAGS := -X github.com/evgeny-golubev/raptorpack/internal/version.Commit=$(shell git rev-parse --short HEAD)
 
-.PHONY: build check check-e2e check-flaky check-isolated check-live check-lua-lint check-server snapshot
+.PHONY: build check check-e2e check-flaky check-isolated check-live check-lua-lint check-release check-server snapshot
 
 build:
 	go build -ldflags '$(LDFLAGS)' -o bin/raptorpack ./cmd/raptorpack
@@ -52,6 +52,10 @@ check-flaky: build
 	sh tools/test-e2e.sh
 	sh tools/test-server.sh
 	sh tools/test-e2e.sh
+
+# Archives and cask of the last commit, built in a clone under /tmp; publishes nothing.
+check-release:
+	sh tools/test-release.sh
 
 # Builds the release into dist/ and publishes nothing.
 snapshot:

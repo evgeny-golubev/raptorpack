@@ -643,10 +643,10 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** none
 
-- [ ] `make check-release`: `goreleaser release --snapshot --clean` in a `git clone --local` under `/tmp`, removed at the end; it checks what is committed. Without goreleaser or ruby it says "skipped" and exits 0. It publishes nothing: `--snapshot` has no upload, and the script unsets `GITHUB_TOKEN` and `GH_TOKEN`.
-- [ ] Checks: `ruby -c` on the cask; both `sha256` are those of the archives and of `checksums.txt`; each URL ends in an archive that exists; the archive's `raptorpack version` for this Mac prints the snapshot version, in a temp HOME; the quarantine step is there.
-- [ ] Tests: a copy of the cask with one changed digit in a sum makes the check fail (run by the script itself first).
-- [ ] run tests - must pass (`make check-release`)
+- [x] `make check-release`: `goreleaser release --snapshot --clean` in a `git clone --local` under `/tmp`, removed at the end; it checks what is committed. Without goreleaser or ruby it says "skipped" and exits 0. It publishes nothing: `--snapshot` has no upload, and the script unsets `GITHUB_TOKEN` and `GH_TOKEN`.
+- [x] Checks: `ruby -c` on the cask; both `sha256` are those of the archives and of `checksums.txt`; each URL ends in an archive that exists; the archive's `raptorpack version` for this Mac prints the snapshot version, in a temp HOME; the quarantine step is there.
+- [x] Tests: a copy of the cask with one changed digit in a sum makes the check fail (run by the script itself first).
+- [x] run tests - must pass (`make check-release`)
 
 ### Task 34: Shared test guards
 
