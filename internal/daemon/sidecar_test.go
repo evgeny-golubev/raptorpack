@@ -226,6 +226,27 @@ func TestSidecarOnlyForAgentsInSplits(t *testing.T) {
 	d.expectCalls("only others left", 1, 1)
 }
 
+func TestNoSidecarBesideTheDashboard(t *testing.T) {
+	s, p, session, _, a, b := sidecarTab1(t)
+	s.FlavorPane(b, dashboardFlavor)
+	s.LabelPane(b, dashboardLabel)
+	s.SetProcess(a, program(7, "claude", "/src"))
+	other, c := s.AddTab(session, "web")
+	float := s.AddFloat(other)
+	s.FlavorPane(float, dashboardFlavor)
+	s.LabelPane(float, dashboardLabel)
+	d := startSidecars(t, s, p)
+	d.look(a)
+	d.expectCalls("the Dashboard's tab", 0, 0)
+
+	s.SetProcess(c, program(8, "claude", "/src"))
+	d.look(a, c)
+	d.expectCalls("beside a Dashboard float", 1, 0)
+	if d.own(other) == "" {
+		t.Error("no sidecar beside the float")
+	}
+}
+
 func TestSidecarFollowsAMovedAgent(t *testing.T) {
 	s, p, session, one, a, _ := sidecarTab1(t)
 	two, _ := s.AddTab(session, "Window 2f")

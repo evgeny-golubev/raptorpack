@@ -256,10 +256,10 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 5
 
-- [ ] No sidecar in a tab with our Dashboard split (2.0's rule from `75a16fd^:internal/daemon/sidecar.go`).
-- [ ] Adopt a `dev.raptorpack.dashboard` block that `ui.json` doesn't list for the current instance (Rex brought it back), with no `start_tab` (Approach 3).
-- [ ] Tests (fake Rex): the Dashboard's tab gets no sidecar, a tab with agents beside a Dashboard float still gets one; after `rextest.Restart` the restored Dashboard block is adopted, `dashboard` focuses it, `--for` another tab reopens it; a daemon restart doesn't adopt twice.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] No sidecar in a tab with our Dashboard split (2.0's rule from `75a16fd^:internal/daemon/sidecar.go`).
+- [x] Adopt a `dev.raptorpack.dashboard` block that `ui.json` doesn't list for the current instance (Rex brought it back), with no `start_tab` (Approach 3).
+- [x] Tests (fake Rex): the Dashboard's tab gets no sidecar, a tab with agents beside a Dashboard float still gets one; after `rextest.Restart` the restored Dashboard block is adopted, `dashboard` focuses it, `--for` another tab reopens it; a daemon restart doesn't adopt twice.
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 7: Dashboard reading
 

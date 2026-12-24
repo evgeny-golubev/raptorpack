@@ -74,10 +74,11 @@ func (noFeed) changes(string) (changes.Data, bool) { return changes.Data{}, fals
 
 // sidecarTab is a tab as Rex has it now.
 type sidecarTab struct {
-	session string
-	window  rex.Window
-	agents  []wire.AgentPane // those that a sidecar is for
-	stale   bool             // the model has other panes in it, so maybe other agents
+	session   string
+	window    rex.Window
+	agents    []wire.AgentPane // those that a sidecar is for
+	stale     bool             // the model has other panes in it, so maybe other agents
+	dashboard bool             // the tab has our Dashboard in a split
 }
 
 // lostSidecar is a call to open one in a tab that got no answer, so Rex may have
@@ -289,11 +290,15 @@ func readTabs(ctx context.Context, o *opener, m *model, sessions map[string]bool
 					l.labels[b.BlockID] = b.Label
 					panes++
 					tab.stale = tab.stale || !known[b.BlockID]
+					tab.dashboard = tab.dashboard || layer.Kind == rex.LayerTiled && b.Flavor == dashboardFlavor
 					i := slices.IndexFunc(inTab, func(a wire.AgentPane) bool { return a.BlockID == b.BlockID })
 					if i >= 0 && layer.Kind == rex.LayerTiled && !agent.IsHub(b.Label) && !helperPane(b.Label) {
 						tab.agents = append(tab.agents, inTab[i])
 					}
 				}
+			}
+			if tab.dashboard {
+				tab.agents = nil
 			}
 			tab.stale = tab.stale || panes != len(known)
 			l.tabs[w.WindowID] = tab

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -359,27 +360,22 @@ func TestDashboardTabForAnotherTab(t *testing.T) {
 	d.wantShown("a new tab", second)
 }
 
-// Neither one of 1.x, with the same label, nor one of ours without a record counts.
+// One of 1.x, with the same label but no flavor, never counts.
 func TestDashboardBesideOnesNotInUIState(t *testing.T) {
 	d := newOpenDash(t)
 	old := d.rex.AddFloat(d.tab)
 	d.rex.LabelPane(old, dashboardLabel)
-	lost := d.rex.AddFloat(d.tab)
-	d.rex.LabelPane(lost, dashboardLabel)
-	d.rex.FlavorPane(lost, dashboardFlavor)
 	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block}))
 	ours := d.one()
 	uiMust(t, d.opens(wire.DashboardOpen{Block: d.codex.block}))
 	uiMust(t, d.opens(wire.DashboardOpen{For: d.other.block}))
 	d.wantCount("beside them", 2, 0)
-	if !d.at(old).open() || !d.at(lost).open() || d.at(ours).open() {
+	if !d.at(old).open() || d.at(ours).open() {
 		t.Error("closed the wrong one")
 	}
 	for _, c := range d.rex.Calls("session.focus_block", "block.close", "session.set_layer_state") {
-		for _, other := range []string{old, lost} {
-			if c.BlockID == other || strings.Contains(string(c.Payload), other) {
-				t.Errorf("%s of %s", c.Method, other)
-			}
+		if c.BlockID == old || strings.Contains(string(c.Payload), old) {
+			t.Errorf("%s of %s", c.Method, old)
 		}
 	}
 }
@@ -399,9 +395,10 @@ func TestDashboardWhoseTabClosed(t *testing.T) {
 	d.wantCount("after its tab closed", 0, 2)
 }
 
+// Rex brings our Dashboard back after its restart, and the next open adopts it.
 func TestDashboardAfterARestartOfRex(t *testing.T) {
 	d := newOpenDash(t)
-	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block}))
+	uiMust(t, d.opens(wire.DashboardOpen{For: d.claude.block}))
 	first := d.one()
 	before := d.h.model.status().Rex.InstanceID
 	d.rex.Restart()
@@ -410,12 +407,53 @@ func TestDashboardAfterARestartOfRex(t *testing.T) {
 		return now.Connected && now.InstanceID != before
 	})
 	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block}))
-	second := d.one()
-	d.wantCount("after a restart", 2, 0)
-	if second == first || !d.at(first).open() {
-		t.Errorf("%s after %s", second, first)
+	if got := d.one(); got != first {
+		t.Fatalf("%s after %s", got, first)
 	}
-	d.wantShown("after a restart", second)
+	if want := (uiPane{Session: d.session, Tab: d.tab, Label: dashboardLabel, Flavor: dashboardFlavor}); d.record(first) != want {
+		t.Errorf("ui.json has %+v", d.record(first))
+	}
+	d.wantCount("after a restart", 1, 0)
+	d.wantShown("after a restart", first)
+
+	uiMust(t, d.opens(wire.DashboardOpen{For: d.claude.block}))
+	second := d.one()
+	if second == first || d.at(first).open() || d.record(second).StartTab != d.tab {
+		t.Errorf("%s after %s, which is open: %v", second, first, d.at(first).open())
+	}
+	d.wantCount("--for after a restart", 2, 0)
+	if disowned := len(d.rex.Calls("session.disown_block")); disowned != 3 {
+		t.Errorf("%d panes disowned, want the 2 new ones and the adopted one", disowned)
+	}
+}
+
+// A Dashboard of ours that ui.json doesn't list yet, as after a restart of the daemon
+// before it saw one, is adopted once and closed by its own block.
+func TestDashboardAdopted(t *testing.T) {
+	d := newOpenDash(t)
+	lost := d.rex.AddFloat(d.tab)
+	d.rex.LabelPane(lost, dashboardLabel)
+	d.rex.FlavorPane(lost, dashboardFlavor)
+	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block}))
+	uiMust(t, d.opens(wire.DashboardOpen{Block: d.codex.block}))
+	if got := d.one(); got != lost {
+		t.Fatalf("our Dashboard is %s, not %s", got, lost)
+	}
+	d.wantCount("one that Rex has", 0, 0)
+	d.wantShown("one that Rex has", lost)
+	if disowned := d.rex.Calls("session.disown_block"); len(disowned) != 1 {
+		t.Errorf("disowned %v", disowned)
+	}
+
+	other := d.rex.AddFloat(d.web)
+	d.rex.LabelPane(other, dashboardLabel)
+	d.rex.FlavorPane(other, dashboardFlavor)
+	c := hook(t, d.socket, "")
+	defer c.Close()
+	uiMust(t, c.Call(testContext(t), wire.MethodDashboardClose, wire.DashboardClose{Block: other}, nil))
+	if d.at(other).open() || !d.at(lost).open() {
+		t.Error("closed the wrong one")
+	}
 }
 
 func TestDashboardRefuses(t *testing.T) {
@@ -460,5 +498,31 @@ func TestDashboardInTheDaemon(t *testing.T) {
 		if want := (uiPane{Session: session, Tab: tab, Label: dashboardLabel, Flavor: dashboardFlavor, StartTab: tab}); pane != want {
 			t.Errorf("pane %+v", pane)
 		}
+	}
+}
+
+// A restarted daemon finds the Dashboard that the one before adopted in ui.json.
+func TestDashboardAdoptedOnceInTheDaemon(t *testing.T) {
+	s, p, session, _, a, _ := sidecarTab1(t)
+	dash, restored := s.AddTab(session, dashboardLabel)
+	s.LabelPane(restored, dashboardLabel)
+	s.FlavorPane(restored, dashboardFlavor)
+	t.Setenv("REX_SERVER", "unix://"+s.Socket)
+	for _, version := range []string{"1", "2"} {
+		start(t, p, version, version != "1")
+		c, err := wire.Dial(testContext(t), p.Socket(), wire.Hello{Version: version, Role: "sidecar"})
+		uiMust(t, err)
+		eventually(t, "Rex", func() bool {
+			failed, _ := errors.AsType[*wire.Error](c.Call(testContext(t), wire.MethodDashboardOpen, wire.DashboardOpen{Block: a}, nil))
+			return failed == nil || failed.Code != wire.CodeNoAgent
+		})
+		want := map[string]uiPane{restored: {Session: session, Tab: dash, Label: dashboardLabel, Flavor: dashboardFlavor}}
+		if got := sidecarPanes(t, p); !maps.Equal(got, want) {
+			t.Errorf("daemon %s: ui.json has %v", version, got)
+		}
+		c.Close()
+	}
+	if opened, disowned := s.Calls("session.new_layer", "session.new_window"), s.Calls("session.disown_block"); len(opened) != 0 || len(disowned) != 1 {
+		t.Errorf("opened %v, disowned %v", opened, disowned)
 	}
 }

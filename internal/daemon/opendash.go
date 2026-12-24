@@ -117,9 +117,40 @@ func (d *dashOpener) views() ([]rex.View, error) {
 	return views, nil
 }
 
+// adopt records the Dashboards that Rex has and ui.json doesn't list, as Rex brings
+// them back after its restart. With no start_tab, a --for opens one anew. It runs
+// under d.h.mu, as start does, so it never takes a Dashboard that start is opening.
+func (d *dashOpener) adopt(instance string, views []rex.View) {
+	ours := d.h.ui.panes(instance)
+	for _, v := range views {
+		for _, tab := range v.Windows {
+			for _, layer := range tab.Layers {
+				for _, b := range layer.Blocks {
+					if _, known := ours[b.BlockID]; known || b.Flavor != dashboardFlavor {
+						continue
+					}
+					d.h.log.Info("found a Dashboard", "pane", b.BlockID)
+					pane := openPane{instance: instance, session: v.SessionID, tab: tab.WindowID, label: b.Label, flavor: dashboardFlavor}
+					d.h.opener.own(d.h.ctx, pane, b.BlockID)
+				}
+			}
+		}
+	}
+}
+
+func (d *dashOpener) adoptAll(instance string) error {
+	views, err := d.views()
+	if err != nil {
+		return err
+	}
+	d.adopt(instance, views)
+	return nil
+}
+
 // find gives our open Dashboard, its record and where it is, and drops the records
 // of those that Rex no longer has.
 func (d *dashOpener) find(instance string, views []rex.View) (string, uiPane, hubPlace) {
+	d.adopt(instance, views)
 	found, record, at := "", uiPane{}, hubPlace{}
 	ours := d.h.ui.panes(instance)
 	for _, block := range slices.Sorted(maps.Keys(ours)) {
@@ -187,6 +218,11 @@ func (d *dashOpener) closeOne(ctx context.Context, block string, floatOnly bool)
 	if !server.Connected {
 		return errNoRex
 	}
+	if _, ok := d.h.ui.panes(server.InstanceID)[block]; !ok {
+		if err := d.adoptAll(server.InstanceID); err != nil {
+			return err
+		}
+	}
 	record, ok := d.h.ui.panes(server.InstanceID)[block]
 	switch {
 	case (!ok || record.Flavor != dashboardFlavor) && floatOnly:
@@ -220,6 +256,9 @@ func (d *dashOpener) closeAll() {
 	server := d.h.model.status().Rex
 	if !server.Connected {
 		return
+	}
+	if err := d.adoptAll(server.InstanceID); err != nil {
+		d.h.log.Warn("Dashboards not looked for", "err", err)
 	}
 	for block, p := range d.h.ui.panes(server.InstanceID) {
 		if p.Flavor != dashboardFlavor {
