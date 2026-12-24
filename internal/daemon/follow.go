@@ -480,7 +480,7 @@ const (
 
 // helperPane tells the panes that never count as an agent's, whatever runs there.
 func helperPane(label string) bool {
-	return label == "Crabs" || label == dashboardLabel || label == settingsLabel || slices.ContainsFunc(
+	return label == pondLabel || label == dashboardLabel || label == settingsLabel || slices.ContainsFunc(
 		[]string{sidecarLabel, diffLabel, viewLabel}, func(prefix string) bool { return strings.HasPrefix(label, prefix) })
 }
 

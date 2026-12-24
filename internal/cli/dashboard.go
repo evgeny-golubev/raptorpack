@@ -13,9 +13,9 @@ const dashboardUsage = "Usage: raptorpack dashboard [--float|--tab] [--for BLOCK
 	"       raptorpack dashboard close --block BLOCK\n"
 
 // runDashboard has the daemon open the Dashboard, or focus the open one.
-func runDashboard(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func runDashboard(args []string, _ io.Reader, _, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "close" {
-		return runDashboardClose(args[1:], stdin, stdout, stderr)
+		return runDashboardClose(args[1:], stderr)
 	}
 	flags := flag.NewFlagSet("dashboard", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -54,7 +54,7 @@ func runDashboard(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 }
 
 // runDashboardClose is for the Dashboard's own Lua, since a block can't close itself.
-func runDashboardClose(args []string, _ io.Reader, _, stderr io.Writer) int {
+func runDashboardClose(args []string, stderr io.Writer) int {
 	flags := flag.NewFlagSet("dashboard close", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() { printf(stderr, dashboardUsage) }
