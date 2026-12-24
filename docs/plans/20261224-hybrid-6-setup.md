@@ -271,9 +271,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 5
 
-- [ ] `smoke_actions` with the logging stub `raptorpack` of the fed smokes: `rx do` runs `raptorpack_sidecar_toggle`, `raptorpack_pond_toggle`, `raptorpack_dashboard`, `hub_send` with its 1.x arguments, and `hub_status`. The stub's log has the exact argv; `hub_send` prints `id`, `sent` and `status`, and `hub_status` the 1.x field names.
-- [ ] Tests: a stub that exits 1 makes `rx do` exit 1 with its stderr; one that exits 3 with JSON doesn't; `$N/server.log` has no "is already defined" warning.
-- [ ] run tests - must pass (`make check-server`)
+- [x] `smoke_actions` with the logging stub `raptorpack` of the fed smokes: `rx do` runs `raptorpack_sidecar_toggle`, `raptorpack_pond_toggle`, `raptorpack_dashboard`, `hub_send` with its 1.x arguments, and `hub_status`. The stub's log has the exact argv; `hub_send` prints `id`, `sent` and `status`, and `hub_status` the 1.x field names.
+- [x] Tests: a stub that exits 1 makes `rx do` exit 1 with its stderr; one that exits 3 with JSON doesn't; `$N/server.log` has no "is already defined" warning.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 7: Texts of the skills and plugins
 

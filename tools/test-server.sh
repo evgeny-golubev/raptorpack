@@ -7,15 +7,16 @@
 
 require_rex_1_1
 # A stub CLI in place of the real binary: the plugin's calls land in
-# $N/cli.log, and no daemon starts; it fails while $N/cli.fail exists, and
-# prints $N/tasks.json for `tasks` verbs. The plugin finds it through
-# snap/bin, as the daemon writes it, never on the login PATH, which may hold
-# a real raptorpack.
+# $N/cli.log, and no daemon starts; it fails with the text of $N/cli.fail
+# while that exists, prints $N/tasks.json for `tasks` verbs, and runs $N/hub.sh
+# for `hub` verbs. The plugin finds it through snap/bin, as the daemon writes
+# it, never on the login PATH, which may hold a real raptorpack.
 cat >"$N/bin/raptorpack" <<EOF
 #!/bin/sh
 echo "\$*" >>"$N/cli.log"
-[ ! -e "$N/cli.fail" ] || exit 1
+[ ! -e "$N/cli.fail" ] || { cat "$N/cli.fail" >&2; exit 1; }
 [ "\$1" != tasks ] || cat "$N/tasks.json"
+[ "\$1" != hub ] || [ ! -e "$N/hub.sh" ] || . "$N/hub.sh"
 EOF
 chmod +x "$N/bin/raptorpack"
 SNAP=$RAPTORPACK_HOME/state/snap
@@ -95,6 +96,80 @@ smoke_load_ensures() {
 		echo "cli.log: $got, want one 'daemon --ensure'" >&2
 		return 1
 	}
+}
+
+# The stub answers `hub` verbs with the JSON $1 and exit code $2.
+hub_says() {
+	printf "echo '%s'\nexit %s\n" "$1" "$2" >"$N/hub.sh"
+}
+
+# Runs action $3 with the arguments after it: the stub gets the argv $1, alone,
+# and rex prints $2.
+action_runs() {
+	want=$1 answer=$2
+	shift 2
+	: >"$N/cli.log"
+	out=$(rx "do" -s "$S" "$@" 2>&1) || {
+		echo "$1 failed: $out" >&2
+		return 1
+	}
+	[ "$(cat "$N/cli.log")" = "$want" ] || {
+		echo "$1 ran '$(cat "$N/cli.log")', want '$want'" >&2
+		return 1
+	}
+	[ "$out" = "$answer" ] || {
+		echo "$1 printed '$out', want '$answer'" >&2
+		return 1
+	}
+}
+
+actions_steps() {
+	pane=$(focused_block "$S") || return 1
+	hub_says '{"id":"pi-1","sent":true,"status":"running","mode":"partner"}' 0
+	action_runs "hub send --json -- pi-1 go on" '{"id":"pi-1","sent":true,"status":"running"}' \
+		hub_send id=pi-1 "message=go on" || return 1
+	hub_says '{"id":"pi-1","sent":false,"status":"failed"}' 3
+	action_runs "hub send --json -- pi-1 go on" '{"id":"pi-1","sent":false,"status":"failed"}' \
+		hub_send id=pi-1 "message=go on" || return 1
+	hub_says '{"runs":[{"id":"pi-1","block_id":"b7","dock_side":"left","stopped_by":"hub"}]}' 0
+	action_runs "hub status --json --session $S" \
+		'{"runs":[{"block_id":"b7","child_block_id":"b7","dock_side":"left","explicit_stop":true,"id":"pi-1","placement":"docked","stopped_by":"hub","user_closed":true}]}' \
+		hub_status || return 1
+	action_runs "sidecar toggle --session $S --block $pane" '""' raptorpack_sidecar_toggle || return 1
+	action_runs "pond toggle --session $S --block $pane" '""' raptorpack_pond_toggle || return 1
+	action_runs "dashboard --for $pane" "" raptorpack_dashboard || return 1
+
+	echo "raptorpack: no daemon" >"$N/cli.fail"
+	out=$(rx "do" -s "$S" raptorpack_sidecar_toggle 2>&1)
+	code=$?
+	[ "$code $out" = "1 Error: raptorpack: no daemon" ] || {
+		echo "a failing CLI gave: exit $code, $out" >&2
+		return 1
+	}
+}
+
+# The palette actions run the CLI with these arguments through `rex do`. A Hub
+# answer with exit code 3 is no error; a failing CLI's stderr is the action's.
+# cli.fail and hub.sh go on every path.
+smoke_actions() {
+	actions_steps
+	ok=$?
+	rm -f "$N/cli.fail" "$N/hub.sh"
+	return "$ok"
+}
+
+# Rex names a second action with the same name here, not in its server log.
+smoke_actions_defined_once() {
+	out=$(rx config check 2>&1) || {
+		echo "rex config check failed: $out" >&2
+		return 1
+	}
+	case $out in
+	*"is already defined"*)
+		printf '%s\n' "$out" | grep "is already defined" >&2
+		return 1
+		;;
+	esac
 }
 
 # The fed smoke: a sidecar drawing the snapshot files this script writes in
@@ -793,6 +868,8 @@ check smoke_plugin_loaded
 check smoke_load_ensures
 check runner_fails_on_lua_error
 run_lua "$ROOT"/lua/raptorpack/test_*.lua "$ROOT/assets/rex/test.lua"
+check smoke_actions
+check smoke_actions_defined_once
 check smoke_fed_opens
 check smoke_fed_draws_golden
 check smoke_box_goldens
