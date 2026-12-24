@@ -857,8 +857,12 @@ marketplace add` on that folder.
   installed them: the list names the plugin, and RaptorPack 3's doesn't. Uninstall adds that source again,
   installs the plugin from it, and gives it the options and the disabled state that ours
   has then. They are saved there before `claude` runs, and `ClaudeUnfinished` with them,
-  until setup or uninstall has finished. Meanwhile the next run, whichever of the two it
-  is, goes by what is saved and not by Claude Code's files, which may be half done. While other plugins come from our
+  until setup or uninstall has finished. The next run after a stopped one, whichever of
+  the two it is, goes by what `settings.json` has now, since the user may have changed it,
+  and by what is saved for the rest, since a half-done run may have dropped it. Only
+  `claude plugin install` writes something wrong there: it enables the plugin. So from the
+  first install on, `ClaudeInstalling` in the list, that the plugin is enabled doesn't
+  count until a run has finished. While other plugins come from our
   marketplace, it and its folder stay, also with `--purge`.
 - What uninstall can't give back is in its preview, with the commands: when the
   earlier folder is gone, `claude` isn't installed, other plugins still come from ours, or

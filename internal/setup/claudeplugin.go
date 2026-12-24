@@ -281,23 +281,42 @@ func (it Item) claudeEarlier() string {
 }
 
 // claudeEarlierPlugin returns the plugin that the user had from the earlier
-// marketplace, as it is now: until uninstall starts, ours has its options.
+// marketplace, with the options and the disabled state that it, or ours, has now. A
+// stopped run may have dropped those or enabled it, and then what is saved counts.
 func (it Item) claudeEarlierPlugin() *claudeEarlierPlugin {
-	p := it.record.MarketplacePlugin
+	r := it.record
+	p := r.MarketplacePlugin
 	files, _ := it.claude.read()
-	if p == nil || it.record.ClaudeUnfinished || !files.marketplace || files.installed[claudePluginID] == "" {
+	if p == nil || !files.marketplace && files.theirs != r.Marketplace {
+		return p
+	}
+	id := claudePluginID
+	if files.installed[id] == "" {
+		id = claudeKnown[0].oldHere()
+	}
+	if files.installed[id] == "" {
 		return p
 	}
 	f, err := it.claudeSettings()
 	if err != nil {
 		return p
 	}
-	options, err := claudeSetting(f, claudeConfigs, claudePluginID)
+	options, err := claudeSetting(f, claudeConfigs, id)
 	if err != nil {
 		return p
 	}
-	enabled, _ := claudeSetting(f, claudeEnabled, claudePluginID)
-	return &claudeEarlierPlugin{ID: p.ID, Options: options, Disabled: string(enabled) == "false"}
+	now := *p
+	if options != nil || !r.ClaudeUnfinished {
+		now.Options = options
+	}
+	enabled, _ := claudeSetting(f, claudeEnabled, id)
+	switch {
+	case string(enabled) == "false":
+		now.Disabled = true
+	case !r.ClaudeUnfinished, enabled != nil && !r.ClaudeInstalling:
+		now.Disabled = false
+	}
+	return &now
 }
 
 // claudeBack is what uninstall still has to do for that plugin, once its
@@ -615,7 +634,7 @@ func (it Item) claudeApply() error {
 				return err
 			}
 		}
-		if err := claudeRun(args); err != nil {
+		if err := it.claudeRun(args); err != nil {
 			return err
 		}
 	}
@@ -640,7 +659,7 @@ func (it Item) claudeApply() error {
 	if !it.record.ClaudeUnfinished {
 		return nil
 	}
-	it.record.ClaudeUnfinished = false
+	it.record.ClaudeUnfinished, it.record.ClaudeInstalling = false, false
 	return it.record.save()
 }
 
@@ -659,7 +678,7 @@ func (it Item) claudeRemove() error {
 			"If that never works, delete %s once nothing else is installed", err, r.path)
 	}
 	for _, args := range commands {
-		if err := claudeRun(args); err != nil {
+		if err := it.claudeRun(args); err != nil {
 			if args[1] == "install" || args[1] == "disable" || args[2] == "add" {
 				err = notBack(err)
 			}
@@ -682,20 +701,21 @@ func (it Item) claudeRemove() error {
 		r.ClaudeFolder = ""
 	}
 	r.Programs = slices.DeleteFunc(r.Programs, func(id string) bool { return id == it.ID })
-	r.Marketplace, r.MarketplacePlugin, r.ClaudeUnfinished = "", nil, false
+	r.Marketplace, r.MarketplacePlugin, r.ClaudeUnfinished, r.ClaudeInstalling = "", nil, false, false
 	return r.save()
 }
 
 // claudeKeepEarlier records the marketplace that setup is about to remove, and the
 // plugin that uninstall installs from it again. What 2.0 installed was ours, so neither
-// comes back. A rerun keeps the first answer.
+// comes back. A rerun keeps the plugin, with the options and the state that it has now.
 func (it Item) claudeKeepEarlier(before claudeFiles, carry claudeCarry) {
 	r := it.record
-	if r.ClaudeUnfinished && r.Marketplace == before.theirs {
+	if p := r.MarketplacePlugin; p != nil && r.ClaudeUnfinished && r.Marketplace == before.theirs {
+		p.Options, p.Disabled = carry.Options[claudePluginID], slices.Contains(carry.Disabled, claudePluginID)
 		return
 	}
 	from20 := it.claudeFrom20()
-	r.Marketplace, r.MarketplacePlugin, r.ClaudeUnfinished = "", nil, true
+	r.Marketplace, r.MarketplacePlugin, r.ClaudeUnfinished, r.ClaudeInstalling = "", nil, true, false
 	if from20 {
 		return
 	}
@@ -855,12 +875,8 @@ func (it Item) claudeCarry() (claudeCarry, File, error) {
 		return claudeCarry{}, File{}, err
 	}
 	files, _ := it.claude.read()
-	var unfinished *claudeEarlierPlugin // wins over the rest
-	if r := it.record; r.ClaudeUnfinished && (files.theirs == "" || files.theirs == r.Marketplace) {
-		unfinished = r.MarketplacePlugin
-	}
 	known := claudeKnown
-	if unfinished != nil {
+	if r := it.record; r.ClaudeUnfinished && r.MarketplacePlugin != nil && (files.theirs == "" || files.theirs == r.Marketplace) {
 		known = claudeKnown[1:]
 	}
 	for _, n := range claudeKnown[1:] {
@@ -907,13 +923,14 @@ func (it Item) claudeCarry() (claudeCarry, File, error) {
 			break
 		}
 	}
-	if unfinished != nil {
+	if len(known) < len(claudeKnown) {
+		earlier := it.claudeEarlierPlugin()
 		ours, _ := claudeSetting(f, claudeConfigs, claudePluginID)
-		if unfinished.Options != nil && (ours == nil || files.theirs != "") {
-			options[claudePluginID] = unfinished.Options
+		if earlier.Options != nil && (ours == nil || files.theirs != "") {
+			options[claudePluginID] = earlier.Options
 		}
 		carry.Disabled = slices.DeleteFunc(carry.Disabled, func(id string) bool { return id == claudePluginID })
-		if unfinished.Disabled {
+		if earlier.Disabled {
 			carry.Disabled = append(carry.Disabled, claudePluginID)
 		}
 	}
@@ -1002,6 +1019,17 @@ func (it Item) claudeWriteOptions(moves map[string]json.RawMessage) error {
 		return nil
 	}
 	return f.Write(out, false) // the backup was made before claude ran
+}
+
+// claudeRun notes in an unfinished run that an install begins.
+func (it Item) claudeRun(args []string) error {
+	if r := it.record; r.ClaudeUnfinished && !r.ClaudeInstalling && args[1] == "install" {
+		r.ClaudeInstalling = true
+		if err := r.save(); err != nil {
+			return err
+		}
+	}
+	return claudeRun(args)
 }
 
 func claudeRun(args []string) error {

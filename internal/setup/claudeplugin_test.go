@@ -851,6 +851,114 @@ func TestClaudePluginSetupAfterAStopBesideAnother(t *testing.T) {
 	}
 }
 
+// What the user changes between a stopped run and the next one stays, also the disabled
+// state while claude hasn't installed the plugin again.
+func TestClaudePluginChangedBetweenRuns(t *testing.T) {
+	uninstall := func(h itemHome) error {
+		_, err := h.uninstall("", UninstallOptions{Yes: true})
+		return err
+	}
+	setup := func(h itemHome) error {
+		_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+		return err
+	}
+	const options = `    "raptorpack@raptorpack": {"options": {"reviewer": "codex"}},` + "\n"
+	enabled := strings.Replace(claudeTheirOne, `raptorpack": false`, `raptorpack": true`, 1)
+	for name, c := range map[string]struct{ before, after string }{
+		"enabled, other options": {claudeTheirOne, strings.Replace(enabled, "codex", "pi", 1)},
+		"disabled, new options":  {strings.Replace(enabled, options, "", 1), claudeTheirOne},
+	} {
+		for _, stopsUninstall := range []bool{false, true} {
+			for _, setupNext := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s, uninstall %t, then setup %t", name, stopsUninstall, setupNext), func(t *testing.T) {
+					run, first := setup, "marketplace remove"
+					if stopsUninstall {
+						run, first = uninstall, "uninstall"
+					}
+					prepare := func() itemHome {
+						h := claudeWithEarlier(t, claudeOurs)
+						editPut(t, h.json, c.before, 0o600)
+						if stopsUninstall {
+							if err := setup(h); err != nil {
+								t.Fatal(err)
+							}
+						}
+						_ = os.Remove(filepath.Join(h.Home, "claude.log"))
+						return h
+					}
+					finish := func(h itemHome, stop string) {
+						t.Helper()
+						editPut(t, h.json, c.after, 0o600)
+						if setupNext {
+							// It may stop once more, after the marketplace is gone.
+							t.Setenv("FAKE_FAIL", "marketplace add")
+							_ = setup(h)
+							t.Setenv("FAKE_FAIL", "")
+							if err := setup(h); err != nil {
+								t.Fatalf("setup after %s: %v", stop, err)
+							}
+							hookWantJSON(t, h.json, c.after)
+						}
+						if err := uninstall(h); err != nil {
+							t.Fatalf("uninstall after %s: %v", stop, err)
+						}
+						h.wantClaudeKnown(`"raptorpack": {"source": ` + claudeOurs + `}`)
+						if hookWantJSON(t, h.json, c.after); t.Failed() {
+							t.Fatalf("after %s", stop)
+						}
+					}
+					h := prepare()
+					t.Setenv("FAKE_FAIL", first)
+					runWantErr(t, run(h), "claude plugin "+first)
+					t.Setenv("FAKE_FAIL", "")
+					finish(h, "a failed "+first)
+					for n := 1; ; n++ {
+						h := prepare()
+						crashAt(t, n, func() error { return run(h) })
+						if h.claudeLog() != "" {
+							return
+						}
+						finish(h, fmt.Sprintf("a crash at %d", n))
+					}
+				})
+			}
+		}
+	}
+}
+
+// The same with the plugin's name from 1.x.
+func TestClaudePluginOldNameChangedBetweenRuns(t *testing.T) {
+	names := strings.NewReplacer(claudePluginID, claudeKnown[0].oldHere())
+	h := newClaudePluginHome(t)
+	claudeFilesPut(t, filepath.Join(h.Home, ".claude"), `"raptorpack": {"source": `+claudeOurs+`}`, names.Replace(claudeUserScope(claudePluginID)))
+	editPut(t, h.json, names.Replace(claudeTheirOne), 0o600)
+	t.Setenv("FAKE_FAIL", "marketplace remove")
+	_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWantErr(t, err, "claude plugin marketplace remove")
+	t.Setenv("FAKE_FAIL", "")
+	h.edit(h.json, "codex", "pi")
+	h.hookApply("claude-plugin", hookBinary)
+	hookWantJSON(t, h.json, strings.Replace(claudeTheirOne, "codex", "pi", 1))
+}
+
+// A plugin that comes from the earlier marketplace only after a stopped setup comes
+// back too.
+func TestClaudePluginAddedBetweenRuns(t *testing.T) {
+	h := newClaudePluginHome(t)
+	folder := filepath.Join(h.Home, ".claude")
+	claudeFilesPut(t, folder, `"raptorpack": {"source": `+claudeOurs+`}`)
+	t.Setenv("FAKE_FAIL", "marketplace remove")
+	_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWantErr(t, err, "claude plugin marketplace remove")
+	t.Setenv("FAKE_FAIL", "")
+	claudeFilesPut(t, folder, `"raptorpack": {"source": `+claudeOurs+`}`, claudeUserScope(claudePluginID))
+	editPut(t, h.json, claudeTheirOne, 0o600)
+	h.hookApply("claude-plugin", hookBinary)
+	out, err := h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Claude Code plugin.")
+	h.wantClaudeEarlier(claudeOurs, "codex")
+}
+
 // Once a run has finished, uninstall gives back what the user has changed since.
 func TestClaudePluginEarlierChangedAfterAStop(t *testing.T) {
 	h := claudeOverEarlier(t, claudeOurs)
