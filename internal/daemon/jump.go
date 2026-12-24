@@ -27,14 +27,19 @@ func rexFailure(err error) *wire.Error {
 	return nil
 }
 
-// handleJump is for `raptorpack focus`, which the Lua sidecar runs to go to an agent.
-func (h *hubs) handleJump(to *server) {
+// handleJump is for `raptorpack focus`, which the Lua sidecar and Dashboard run to go
+// to an agent. After a jump from our Dashboard float, it closes that float.
+func (h *hubs) handleJump(to *server, dash *dashOpener) {
 	to.handle(wire.MethodDashboardJump, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
 		var p wire.DashboardJump
 		if json.Unmarshal(params, &p) != nil || p.Block == "" {
 			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a pane is needed"}
 		}
-		return nil, rexFailure(h.jump(ctx, p.Block))
+		err := h.jump(ctx, p.Block)
+		if err == nil && p.Dashboard != "" {
+			err = dash.closeOne(ctx, p.Dashboard, true)
+		}
+		return nil, rexFailure(err)
 	})
 }
 

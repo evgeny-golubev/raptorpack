@@ -26,10 +26,15 @@ type jumpTrial struct {
 
 func newJumpTrial(t *testing.T) *jumpTrial {
 	t.Helper()
-	d := &jumpTrial{hubTrial: newHubTrial(t)}
+	return serveJump(t, newHubTrial(t))
+}
+
+func serveJump(t *testing.T, trial *hubTrial) *jumpTrial {
+	t.Helper()
+	d := &jumpTrial{hubTrial: trial}
 	d.jumpSocket = filepath.Join(d.p.State, "jump.sock")
 	s := newServer("1", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	d.h.handleJump(s)
+	d.h.handleJump(s, newDashOpener(d.h, d.settings()))
 	listener, err := listen(d.jumpSocket)
 	uiMust(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -41,9 +46,19 @@ func newJumpTrial(t *testing.T) *jumpTrial {
 
 func (d *jumpTrial) jumps(block string) error {
 	d.t.Helper()
+	return d.jumpsFrom(block, "")
+}
+
+// jumpsFrom jumps as the Dashboard in the pane dash does.
+func (d *jumpTrial) jumpsFrom(block, dash string) error {
+	d.t.Helper()
 	c := hook(d.t, d.jumpSocket, "")
 	defer c.Close()
-	return c.Call(testContext(d.t), wire.MethodDashboardJump, wire.DashboardJump{Block: block}, nil)
+	return c.Call(testContext(d.t), wire.MethodDashboardJump, wire.DashboardJump{Block: block, Dashboard: dash}, nil)
+}
+
+func (d *hubTrial) settings() *settings {
+	return &settings{path: d.p.Settings(), log: d.h.log, level: &slog.LevelVar{}}
 }
 
 // agent waits until the daemon knows the agent in a pane.
@@ -192,7 +207,7 @@ func TestJumpWithoutRexConnected(t *testing.T) {
 	m := followModel()
 	h := newHubs(t.Context(), &talk{model: m, log: m.log}, paths.Paths{}, nil)
 	s := newServer("1", m.log)
-	h.handleJump(s)
+	h.handleJump(s, newDashOpener(h, &settings{log: m.log, level: &slog.LevelVar{}}))
 	_, failed := s.handlers[wire.MethodDashboardJump](t.Context(), wire.Hello{}, json.RawMessage(`{"block_id":"block:1"}`))
 	if failed == nil || failed.Code != wire.CodeNoAgent || failed.Message != errNoRex.Error() {
 		t.Errorf("got %v", failed)
@@ -205,4 +220,101 @@ func TestJumpWithoutRexApp(t *testing.T) {
 	uiMust(t, d.jumps(d.codex.block))
 	d.want("the focus", d.focused(), []string{codex.SessionID + " " + d.codex.block})
 	d.want("Rex.app", d.selected(), nil)
+}
+
+func (d *openDashTrial) closes(block string) error {
+	d.t.Helper()
+	c := hook(d.t, d.socket, "")
+	defer c.Close()
+	return c.Call(testContext(d.t), wire.MethodDashboardClose, wire.DashboardClose{Block: block}, nil)
+}
+
+func TestJumpClosesTheDashboardFloat(t *testing.T) {
+	d := newOpenDash(t)
+	jump := serveJump(t, d.hubTrial)
+	jump.agent(d.codex.block)
+	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block}))
+	dash := d.one()
+
+	wantRefused(t, "a failed jump", jump.jumpsFrom("block:999", dash), wire.CodeFailed, "isn't in Rex")
+	if d.one() != dash {
+		t.Error("a failed jump closed the Dashboard")
+	}
+	uiMust(t, jump.jumpsFrom(d.codex.block, dash))
+	if d.at(dash).open() || len(d.ours()) != 0 {
+		t.Errorf("the Dashboard float stays, ui.json has %q", d.ours())
+	}
+	d.wantShown("after the jump", d.codex.block)
+}
+
+func TestJumpKeepsTheDashboardTab(t *testing.T) {
+	d := newOpenDash(t)
+	jump := serveJump(t, d.hubTrial)
+	jump.agent(d.codex.block)
+	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block, Place: wire.DashboardTab}))
+	dash := d.one()
+	uiMust(t, jump.jumpsFrom(d.codex.block, dash))
+	if d.one() != dash {
+		t.Error("the Dashboard tab closed")
+	}
+	d.wantShown("after the jump", d.codex.block)
+}
+
+// A 1.x Dashboard float, with the same label, stays after a jump from it.
+func TestJumpKeepsOtherFloats(t *testing.T) {
+	d := newOpenDash(t)
+	jump := serveJump(t, d.hubTrial)
+	jump.agent(d.codex.block)
+	old := d.rex.AddFloat(d.tab)
+	d.rex.LabelPane(old, dashboardLabel)
+	uiMust(t, jump.jumpsFrom(d.codex.block, old))
+	if !d.at(old).open() || len(d.rex.Calls("block.close")) != 0 {
+		t.Error("closed a float that isn't ours")
+	}
+}
+
+func TestDashboardClose(t *testing.T) {
+	d := newOpenDash(t)
+	old := d.rex.AddFloat(d.tab)
+	d.rex.LabelPane(old, dashboardLabel)
+	wantRefused(t, "no block", d.closes(""), wire.CodeBadParams, "a Dashboard is needed")
+	for _, block := range []string{old, d.claude.block, "block:999"} {
+		wantRefused(t, block, d.closes(block), wire.CodeFailed, "isn't a RaptorPack Dashboard")
+	}
+	if !d.at(old).open() || !d.at(d.claude.block).open() || len(d.rex.Calls("block.close")) != 0 {
+		t.Error("closed a pane that isn't ours")
+	}
+
+	for _, place := range []string{wire.DashboardFloat, wire.DashboardTab} {
+		uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block, Place: place}))
+		dash := d.one()
+		uiMust(t, d.closes(dash))
+		if d.at(dash).open() || len(d.ours()) != 0 {
+			t.Errorf("%s: the Dashboard stays, ui.json has %q", place, d.ours())
+		}
+	}
+}
+
+// Uninstall closes our Dashboard too, or its Lua would start the daemon again.
+func TestDashboardClosedOnUninstall(t *testing.T) {
+	s, p, _, _, a, _ := sidecarTab1(t)
+	t.Setenv("REX_SERVER", "unix://"+s.Socket)
+	ended := start(t, p, "1", false)
+	c := dial(t, p.Socket(), "sidecar")
+	eventually(t, "our Dashboard", func() bool {
+		_ = c.Call(testContext(t), wire.MethodDashboardOpen, wire.DashboardOpen{For: a}, nil) // its fake Rex refuses the focus
+		return len(sidecarPanes(t, p)) == 1
+	})
+	var dash string
+	for block := range sidecarPanes(t, p) {
+		dash = block
+	}
+
+	uiMust(t, StopForUninstall(testContext(t), p))
+	if err := result(t, "the daemon's end", ended); err != nil {
+		t.Fatal(err)
+	}
+	if sidecarWindow(t, s, dash).WindowID != "" || len(sidecarPanes(t, p)) != 0 {
+		t.Error("the Dashboard is still open")
+	}
 }

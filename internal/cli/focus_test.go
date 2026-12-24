@@ -17,7 +17,7 @@ func focus(args ...string) (code int, stdout, stderr string) {
 
 func TestFocusUsage(t *testing.T) {
 	testenv.Isolate(t)
-	for _, args := range [][]string{nil, {"--agent", ""}, {"--agent", "b1", "more"}, {"--nope"}} {
+	for _, args := range [][]string{nil, {"--agent", ""}, {"--agent", "b1", "more"}, {"--nope"}, {"--dashboard", "dash:1"}} {
 		if code, _, stderr := focus(args...); code != 2 || !strings.Contains(stderr, "Usage: raptorpack focus") {
 			t.Errorf("%q: %d, %q", args, code, stderr)
 		}
@@ -46,6 +46,15 @@ func TestFocus(t *testing.T) {
 	m := <-calls
 	var jump wire.DashboardJump
 	if err := json.Unmarshal(m.Params, &jump); err != nil || m.Method != wire.MethodDashboardJump || jump.Block != "b1" {
+		t.Errorf("sent %s %s (%v)", m.Method, m.Params, err)
+	}
+
+	if code, _, stderr := focus("--agent", "b1", "--dashboard", "dash:1"); code != 0 || stderr != "" {
+		t.Errorf("focus from a Dashboard: %d, %q", code, stderr)
+	}
+	m = <-calls
+	jump = wire.DashboardJump{}
+	if err := json.Unmarshal(m.Params, &jump); err != nil || jump.Block != "b1" || jump.Dashboard != "dash:1" {
 		t.Errorf("sent %s %s (%v)", m.Method, m.Params, err)
 	}
 

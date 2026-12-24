@@ -39,6 +39,13 @@ func (d *dashOpener) handle(to *server) {
 		}
 		return nil, rexFailure(d.open(ctx, p))
 	})
+	to.handle(wire.MethodDashboardClose, func(ctx context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {
+		var p wire.DashboardClose
+		if json.Unmarshal(params, &p) != nil || p.Block == "" {
+			return nil, &wire.Error{Code: wire.CodeBadParams, Message: "a Dashboard is needed"}
+		}
+		return nil, rexFailure(d.closeOne(ctx, p.Block, false))
+	})
 }
 
 // open focuses our Dashboard, or opens one by the pane. A Dashboard that has to select
@@ -164,5 +171,62 @@ func (d *dashOpener) close(instance, session, block string) error {
 func (d *dashOpener) drop(instance, block string) {
 	if err := d.h.ui.removePane(instance, block); err != nil {
 		d.h.log.Warn("ui.json not saved", "pane", block, "err", err)
+	}
+}
+
+// closeOne closes the block when it is our Dashboard, and refuses any other. With
+// floatOnly, as after a jump from it, only our Dashboard float closes, and any other
+// block is left alone without an error.
+func (d *dashOpener) closeOne(ctx context.Context, block string, floatOnly bool) error {
+	d.h.mu.Lock()
+	defer d.h.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	server := d.h.model.status().Rex
+	if !server.Connected {
+		return errNoRex
+	}
+	record, ok := d.h.ui.panes(server.InstanceID)[block]
+	switch {
+	case (!ok || record.Flavor != dashboardFlavor) && floatOnly:
+		return nil
+	case !ok || record.Flavor != dashboardFlavor:
+		return fmt.Errorf("%s isn't a RaptorPack Dashboard", block)
+	case !floatOnly:
+		return d.close(server.InstanceID, record.Session, block)
+	}
+	var v rex.View
+	err := d.h.call("session.view", map[string]any{"session_id": record.Session}, &v)
+	if err != nil && !gone(err) {
+		return err
+	}
+	v.SessionID = record.Session
+	at := paneAt([]rex.View{v}, block)
+	switch {
+	case !at.open():
+		d.drop(server.InstanceID, block)
+		return nil
+	case at.layer.Kind == rex.LayerTiled:
+		return nil
+	}
+	return d.close(server.InstanceID, at.session, block)
+}
+
+// closeAll closes our Dashboards of the running Rex, for uninstall.
+func (d *dashOpener) closeAll() {
+	d.h.mu.Lock()
+	defer d.h.mu.Unlock()
+	server := d.h.model.status().Rex
+	if !server.Connected {
+		return
+	}
+	for block, p := range d.h.ui.panes(server.InstanceID) {
+		if p.Flavor != dashboardFlavor {
+			continue
+		}
+		if err := d.close(server.InstanceID, p.Session, block); err != nil {
+			d.h.log.Warn("pane "+block+" not closed", "err", err)
+		}
 	}
 }

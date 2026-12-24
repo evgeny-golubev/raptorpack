@@ -243,11 +243,11 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 4
 
-- [ ] `raptorpack dashboard [--float|--tab] [--for BLOCK] [--sidecar BLOCK]` (with `--sidecar`: one round trip, `start=false`, 3 s, as `select --sidecar`) and `dashboard close --block BLOCK` (`dashboard_close`, only our Dashboard). `cli_test.go` stops listing `dashboard` among the removed commands.
-- [ ] `focus --agent BLOCK --dashboard DASH`: after the jump, close DASH when it is our Dashboard float; in a tab it stays; a failed jump closes nothing.
-- [ ] `methodUninstall` closes our Dashboards too (pond strips in Task 19).
-- [ ] Tests: CLI usage errors (`--float` with `--tab`, `close` without `--block`) and help; `--sidecar` with no daemon fails in under 200 ms and starts none; `focus --dashboard` closes a float, not a tab, and nothing after a failed jump; `dashboard close` of a block that isn't ours is refused; uninstall closes an open Dashboard.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/... ./internal/cli/...`)
+- [x] `raptorpack dashboard [--float|--tab] [--for BLOCK] [--sidecar BLOCK]` (with `--sidecar`: one round trip, `start=false`, 3 s, as `select --sidecar`) and `dashboard close --block BLOCK` (`dashboard_close`, only our Dashboard). `cli_test.go` stops listing `dashboard` among the removed commands.
+- [x] `focus --agent BLOCK --dashboard DASH`: after the jump, close DASH when it is our Dashboard float; in a tab it stays; a failed jump closes nothing.
+- [x] `methodUninstall` closes our Dashboards too (pond strips in Task 19).
+- [x] Tests: CLI usage errors (`--float` with `--tab`, `close` without `--block`) and help; `--sidecar` with no daemon fails in under 200 ms and starts none; `focus --dashboard` closes a float, not a tab, and nothing after a failed jump; `dashboard close` of a block that isn't ours is refused; uninstall closes an open Dashboard.
+- [x] run tests - must pass (`go test -race ./internal/daemon/... ./internal/cli/...`)
 
 ### Task 6: The Dashboard's tab and restored Dashboards
 

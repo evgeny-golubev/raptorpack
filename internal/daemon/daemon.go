@@ -28,8 +28,8 @@ import (
 // A daemon of another version has to understand it, so it never changes.
 const methodStop = "stop"
 
-// methodUninstall closes the sidecars and stops, since their Lua would start the
-// daemon again.
+// methodUninstall closes the sidecars and our Dashboards and stops, since their Lua
+// would start the daemon again.
 const methodUninstall = "uninstall"
 
 const (
@@ -115,8 +115,9 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	from := newSources(p)
 	hubs := newHubs(ctx, conversation, p, from.adapters)
 	hubs.handle(s)
-	hubs.handleJump(s)
-	newDashOpener(hubs, current).handle(s)
+	dash := newDashOpener(hubs, current)
+	dash.handle(s)
+	hubs.handleJump(s, dash)
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters
@@ -127,6 +128,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	sidecars.handle(ctx, s)
 	s.handle(methodUninstall, func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {
 		sidecars.closeAll(ctx)
+		dash.closeAll()
 		stop()
 		return nil, nil
 	})

@@ -68,7 +68,7 @@ func TestHelpListsEveryCommand(t *testing.T) {
 func TestHelpLeavesOutRemovedCommands(t *testing.T) {
 	testenv.Isolate(t)
 	_, stdout, _ := runMain("help")
-	for _, name := range []string{"pane", "plugin", "strip", "dashboard", "view", "install-leaf"} {
+	for _, name := range []string{"pane", "plugin", "strip", "view", "install-leaf"} {
 		if strings.Contains(stdout, "  "+name+" ") {
 			t.Errorf("help still lists %s", name)
 		}
@@ -76,7 +76,7 @@ func TestHelpLeavesOutRemovedCommands(t *testing.T) {
 			t.Errorf("%s runs, exit code %d", name, code)
 		}
 	}
-	for _, name := range []string{"sidecar", "settings", "daemon", "hub", "status", "diff", "tasks"} {
+	for _, name := range []string{"sidecar", "settings", "daemon", "hub", "status", "diff", "tasks", "dashboard"} {
 		if !strings.Contains(stdout, "  "+name+" ") {
 			t.Errorf("help doesn't list %s", name)
 		}
