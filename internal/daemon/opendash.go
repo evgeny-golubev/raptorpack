@@ -17,10 +17,10 @@ const dashboardFlavor = "dev.raptorpack.dashboard" // the Lua block type of the 
 
 var dashboardBounds = [4]float64{0.05, 0.06, 0.9, 0.86} // of its float, as in 1.x
 
-// dashOpener opens our Dashboard and finds it again. Only those that ui.json lists
-// count, since 1.x uses the same label. It has no watcher: a record whose pane is
-// gone is dropped at the next open, and no pane gets the focus back when it closes,
-// as that would undo a jump.
+// dashOpener opens our Dashboard and finds it again. A block is ours by its flavor,
+// since 1.x uses the same label, and one that ui.json doesn't list is adopted. The
+// reading drops the record of a pane that is gone. No pane gets the focus back when
+// it closes, as that would undo a jump.
 type dashOpener struct {
 	h        *hubs // for its connection and lock
 	settings *settings
@@ -150,7 +150,8 @@ func (d *dashOpener) adoptAll(instance string) error {
 }
 
 // opened tells whether our Dashboard is open in the running Rex, and the tab it
-// started on. As it adopts those that Rex brought back, they get data unasked.
+// started on. As it adopts those that Rex brought back, they get data unasked. It
+// asks Rex only when one is known.
 func (d *dashOpener) opened() (startTab string, open bool, err error) {
 	d.h.mu.Lock()
 	defer d.h.mu.Unlock()
@@ -158,12 +159,26 @@ func (d *dashOpener) opened() (startTab string, open bool, err error) {
 	if !server.Connected {
 		return "", false, errNoRex
 	}
+	if !d.known(server.InstanceID) {
+		return "", false, nil
+	}
 	views, err := d.views()
 	if err != nil {
 		return "", false, err
 	}
 	block, record, _ := d.find(server.InstanceID, views)
 	return record.StartTab, block != "", nil
+}
+
+// known tells whether ui.json or the model has a Dashboard. The model can be behind,
+// and has those that Rex brought back.
+func (d *dashOpener) known(instance string) bool {
+	for _, p := range d.h.ui.panes(instance) {
+		if p.Flavor == dashboardFlavor {
+			return true
+		}
+	}
+	return slices.ContainsFunc(d.h.model.allPanes().panes, func(p rexPane) bool { return p.flavor == dashboardFlavor })
 }
 
 // find gives our open Dashboard, its record and where it is, and drops the records

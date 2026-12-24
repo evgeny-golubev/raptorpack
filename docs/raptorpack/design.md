@@ -533,16 +533,15 @@ over the pane's tab, or a new tab of its session. The pane is `--for`, else
 
 After a restart of Rex Server, Rex brings the Dashboard back as a block of our
 flavor, not as a shell. The daemon takes over a Dashboard that `ui.json` doesn't
-list, with no `start_tab`, so any `--for` opens it anew. It looks for one every
-3 s, and at each open, close and uninstall. So a restored Dashboard gets its
-data without a command.
+list, with no `start_tab`, so any `--for` opens it anew. Every 3 s it looks for one
+among the panes that it follows anyway, and it asks Rex itself at each open, close
+and uninstall. So a restored Dashboard gets its data without a command.
 
-**Its data.** The daemon looks every 3 s whether our Dashboard is open, which
-asks Rex for its sessions and their tabs. While one is open it also reads each
-agent's `program_status`, its session through the adapter, and its transcript
-from where the last reading stopped. It writes `snap/dashboard.json`, with the
-`kind` `dashboard`, when something changed. When the last Dashboard closes, it
-removes the file. There is one file, since
+**Its data.** While our Dashboard is open, the daemon asks Rex every 3 s where it
+is, and reads each agent's `program_status`, its session through the adapter, and
+its transcript from where the last reading stopped. It writes
+`snap/dashboard.json`, with the `kind` `dashboard`, when something changed. When
+the last Dashboard closes, it removes the file. There is one file, since
 RaptorPack opens only one Dashboard at a time.
 
 - `data` has `agents`, sorted with the most urgent first, `runs_read`,
@@ -1859,7 +1858,7 @@ of 1.x into `leaf_never`, see Moving from 1.x.
 
 In 2.5 a Lua block draws the Dashboard, and its data comes in a file, see
 "Stage 5". What it shows, its keys and its clicks below still hold. The pane
-command, `dashboard_follow` and closing a restored one describe 2.0.
+command, `dashboard_follow`, closing a restored one and "Its data" describe 2.0.
 
 Every agent in Rex on one screen, with the 1.x layout, in a float or in a tab of its
 own. `raptorpack pane dashboard` draws it, labelled `Agent Dashboard`.

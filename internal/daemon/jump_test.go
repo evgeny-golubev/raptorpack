@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -291,6 +292,43 @@ func TestDashboardClose(t *testing.T) {
 		uiMust(t, d.closes(dash))
 		if d.at(dash).open() || len(d.ours()) != 0 {
 			t.Errorf("%s: the Dashboard stays, ui.json has %q", place, d.ours())
+		}
+	}
+}
+
+func TestDashboardCloseFailures(t *testing.T) {
+	d := newOpenDash(t)
+	opener, ctx := newDashOpener(d.h, d.settings()), testContext(t)
+	uiMust(t, d.opens(wire.DashboardOpen{Block: d.claude.block}))
+	dash := d.one()
+	d.rex.Refuse("session.list", "", rex.CodeConflict)
+	wantRefused(t, "an unknown block that can't be looked for", d.closes("block:999"), wire.CodeFailed, "refuses session.list")
+	d.rex.Refuse("session.list", "", "")
+	d.rex.Refuse("session.view", d.session, rex.CodeConflict)
+	if err := opener.closeOne(ctx, dash, true); err == nil {
+		t.Error("closed after a jump without knowing whether it's a float")
+	}
+	d.rex.Refuse("session.view", d.session, "")
+	if d.one() != dash {
+		t.Error("a failure closed the Dashboard")
+	}
+	d.rex.ClosePane(dash)
+	if err := opener.closeOne(ctx, dash, true); err != nil || len(d.ours()) != 0 {
+		t.Errorf("a float that the user closed first: %v, ui.json has %q", err, d.ours())
+	}
+}
+
+func TestDashboardWithoutRexConnected(t *testing.T) {
+	m := followModel()
+	d := newDashOpener(newHubs(t.Context(), &talk{model: m, log: m.log}, paths.Paths{}, nil), &settings{log: m.log, level: &slog.LevelVar{}})
+	_, _, looked := d.opened()
+	for what, err := range map[string]error{
+		"open":  d.open(t.Context(), wire.DashboardOpen{Block: "block:1"}),
+		"close": d.closeOne(t.Context(), "block:1", false),
+		"look":  looked,
+	} {
+		if !errors.Is(err, errNoRex) {
+			t.Errorf("%s: %v", what, err)
 		}
 	}
 }

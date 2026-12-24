@@ -484,11 +484,15 @@ func TestDashboardCancelled(t *testing.T) {
 	isolate(t)
 	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"))
 	d.status("a", `{"state":"idle"}`)
+	path := d.write("claude.jsonl", claudePrompt("Work", time.Minute))
+	d.adapter.set(func() { d.adapter.sessions[1] = agent.Session{Transcript: path} })
+	d.collect(testContext(t), "")
+	seq := d.seq()
 	ctx, cancel := context.WithCancel(testContext(t))
 	cancel()
 	d.collect(ctx, "")
-	if got := d.last(); got.RunsRead || len(got.Agents) != 1 {
-		t.Errorf("a reading that was cut off: %+v", got)
+	if got := d.last(); d.seq() != seq || !got.RunsRead || runTexts(d.find("a")) != "Work" {
+		t.Errorf("a reading that was cut off replaced the last one: %+v", got)
 	}
 }
 
@@ -590,6 +594,10 @@ func TestDashboardReadingFollowsTheOpener(t *testing.T) {
 		t.Fatal("written without a Dashboard")
 	}
 	ctx := testContext(t)
+	asked := len(d.rex.Calls("session.list", "session.view"))
+	if _, open, err := d.opener.opened(); open || err != nil || len(d.rex.Calls("session.list", "session.view")) != asked {
+		t.Errorf("without a Dashboard: open %v, %v, or Rex was asked", open, err)
+	}
 	uiMust(t, d.opener.open(ctx, wire.DashboardOpen{For: d.claude.block}))
 	var data dashboard.Snapshot
 	eventually(t, "the snapshot", func() bool {

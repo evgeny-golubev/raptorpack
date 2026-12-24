@@ -30,7 +30,7 @@ const (
 var errUnknownFormat = errors.New("the transcript has an unknown format")
 
 // dashboards writes the snapshot of our Dashboard every few seconds while one is
-// open. While none is open it reads nothing but where Rex has our Dashboard.
+// open. While none is open it asks Rex nothing.
 type dashboards struct {
 	model  *model
 	talk   *talk
@@ -147,6 +147,9 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 			}
 		}
 	}
+	if ctx.Err() != nil { // what couldn't be read would replace what was
+		return
+	}
 	if fresh {
 		addTranscripts()
 		d.write(shown)
@@ -158,7 +161,10 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 		if err == nil && r.State.Unreadable() {
 			err = errUnknownFormat
 		}
-		if err == nil || ctx.Err() != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		if err == nil {
 			continue
 		}
 		if unread[path] = err.Error(); d.unread[path] != unread[path] {
@@ -167,7 +173,7 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 	}
 	d.unread = unread
 	addTranscripts()
-	shown.RunsRead = ctx.Err() == nil && len(unread) == 0
+	shown.RunsRead = len(unread) == 0
 	d.write(shown)
 }
 
