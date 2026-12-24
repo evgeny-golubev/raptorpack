@@ -488,9 +488,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 10, Task 21
 
-- [ ] The item of Approach 4, with the managed link and `Env.LoginPath`. The text says when `~/.local/bin` isn't on the login PATH.
-- [ ] Tests: v3's link is replaced and put back; the `.raptorpack-backup` link stays; the binary itself at that path is current; a foreign file is unavailable; a cask install that is first on the login PATH needs no link, and an unknown login PATH offers none; hooks get the same path when setup runs through the link and directly; none in a trial.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] The item of Approach 4, with the managed link and `Env.LoginPath`. The text says when `~/.local/bin` isn't on the login PATH.
+- [x] Tests: v3's link is replaced and put back; the `.raptorpack-backup` link stays; the binary itself at that path is current; a foreign file is unavailable; a cask install that is first on the login PATH needs no link, and an unknown login PATH offers none; hooks get the same path when setup runs through the link and directly; none in a trial.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 23: Adopting v3's parts
 

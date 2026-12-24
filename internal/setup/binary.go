@@ -1,6 +1,9 @@
 package setup
 
-import "path/filepath"
+import (
+	"os"
+	"path/filepath"
+)
 
 // LastingPath returns the path of the binary that stays right after an update.
 // Under Homebrew that is the link in its bin, since the cask's versioned folder
@@ -14,9 +17,25 @@ func LastingPath(binary string) string {
 
 func homebrewLink(prefix string) string { return filepath.Join(prefix, "bin", "raptorpack") }
 
-// bin is the binary's path for the items' files.
+// bin is the binary's path for the items' files. It doesn't depend on whether
+// setup was called through the link of bin-link, whose target it is.
 func (env Env) bin() string {
-	return LastingPath(env.Binary)
+	return LastingPath(env.behindBinLink())
+}
+
+func (env Env) behindBinLink() string {
+	target, err := os.Readlink(env.Binary)
+	if err != nil || filepath.Base(env.Binary) != filepath.Base(env.binLinkPath()) {
+		return env.Binary
+	}
+	folder, err := os.Stat(filepath.Dir(env.Binary))
+	if err != nil || !sameFile(filepath.Dir(env.binLinkPath()), folder) {
+		return env.Binary
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(env.Binary), target)
+	}
+	return target
 }
 
 // homebrewPrefix finds Homebrew's folder when binary is the cask's, in

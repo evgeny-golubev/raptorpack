@@ -41,7 +41,7 @@ func brewLink(t *testing.T, prefix, version string) {
 }
 
 func TestLastingPathOutsideHomebrew(t *testing.T) {
-	testenv.Isolate(t)
+	testenv.Home(t)
 	dir := t.TempDir()
 	plain := filepath.Join(dir, "raptorpack")
 	editPut(t, plain, "x", 0o755)
@@ -60,7 +60,7 @@ func TestLastingPathOutsideHomebrew(t *testing.T) {
 }
 
 func TestLastingPathUnderHomebrew(t *testing.T) {
-	testenv.Isolate(t)
+	testenv.Home(t)
 	prefix := brewPrefix(t, "2.0.0")
 	want := filepath.Join(prefix, "bin", "raptorpack")
 	for _, path := range []string{caskBinary(prefix, "2.0.0"), want} {

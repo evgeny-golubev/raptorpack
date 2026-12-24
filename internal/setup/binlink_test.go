@@ -1,0 +1,204 @@
+package setup
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// linkBinary puts a raptorpack outside the home folder, as `make build` does.
+func (h itemHome) linkBinary() string {
+	h.t.Helper()
+	path := filepath.Join(filepath.Dir(h.Home), "build", "raptorpack")
+	editPut(h.t, path, "#!/bin/sh\nexit 1\n", 0o755)
+	return path
+}
+
+func (h itemHome) binLink() string { return filepath.Join(h.Home, ".local", "bin", "raptorpack") }
+
+// loginPath makes this the PATH of the login shell.
+func (h itemHome) loginPath(folders ...string) {
+	h.t.Helper()
+	h.t.Setenv("SHELL", shellStub(h.t, "echo '"+strings.Join(folders, ":")+"'"))
+}
+
+func (h itemHome) wantNoBinLink(binary string) {
+	h.t.Helper()
+	items, err := Items(NewEnv(h.Paths, binary))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if slices.ContainsFunc(items, func(it Item) bool { return it.ID == "bin-link" }) {
+		h.t.Error("a bin-link item")
+	}
+}
+
+var onlyBinLink = SetupOptions{Yes: true, Only: []string{"bin-link"}}
+
+func TestBinLink(t *testing.T) {
+	h := newItemHome(t)
+	binary := h.linkBinary()
+	before := h.snapshot()
+	h.hookState("bin-link", binary, Absent, "")
+	out, err := h.setupFrom(binary, "", onlyBinLink)
+	runWant(t, out, err, "Create the link "+h.binLink()+" -> "+binary+"\n", "Installed: Command link.",
+		"Next steps:\n- Your login shell doesn't look for programs in "+filepath.Dir(h.binLink())+".")
+	h.wantLink(h.binLink(), binary)
+
+	// With the folder on the login PATH, or when that is unknown, there is no hint.
+	for _, shell := range []string{shellStub(t, "echo /usr/bin:"+filepath.Dir(h.binLink())), ""} {
+		t.Setenv("SHELL", shell)
+		h.hookState("bin-link", binary, Current, "")
+		if note := h.hookItem("bin-link", binary).Note; note != "" {
+			t.Errorf("note %q", note)
+		}
+	}
+
+	// Another binary takes it over.
+	newer := brewPrefix(t, "2.5.0")
+	out, err = h.setupFrom(caskBinary(newer, "2.5.0"), "", onlyBinLink)
+	runWant(t, out, err, "Installed: Command link.")
+	h.wantLink(h.binLink(), filepath.Join(newer, "bin", "raptorpack"))
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Command link.")
+	h.wantSnapshot(before)
+}
+
+func TestBinLinkGone(t *testing.T) {
+	h := newItemHome(t)
+	binary := h.linkBinary()
+	h.hookApply("bin-link", binary)
+	if err := os.Remove(h.binLink()); err != nil {
+		t.Fatal(err)
+	}
+	doctorRex(t)
+	h.problems(Doctor(t.Context(), NewEnv(h.Paths, binary), doctorVersion),
+		[2]string{"Command link: it was installed, but nothing of it is there", "Run `raptorpack setup --only bin-link`."})
+}
+
+func TestBinLinkOverV3(t *testing.T) {
+	h := newV3Home(t)
+	binary := h.linkBinary()
+	h.loginPath(filepath.Dir(h.binLink()))
+	theirs := filepath.Join(h.v3, "bin", "raptorpack")
+	backup, err := os.Readlink(h.binLink() + backupSuffix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout := h.checkoutSnapshot()
+
+	out, err := h.setupFrom(binary, "", onlyBinLink)
+	runWant(t, out, err, "Replace the link "+h.binLink()+" -> "+theirs+" by a link to "+binary+"\n", "Installed: Command link.")
+	h.wantLink(h.binLink(), binary)
+	h.wantLink(h.binLink()+backupSuffix, backup)
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Put back the link "+h.binLink()+" -> "+theirs+"\n")
+	h.wantLink(h.binLink(), theirs)
+	h.wantLink(h.binLink()+backupSuffix, backup)
+	h.wantCheckout(checkout)
+}
+
+// What leads to this binary already is the user's, and stays.
+func TestBinLinkInPlace(t *testing.T) {
+	for name, prepare := range map[string]func(h itemHome) (binary string){
+		"the binary itself": func(h itemHome) string {
+			editPut(h.t, h.binLink(), "#!/bin/sh\nexit 1\n", 0o755)
+			return h.binLink()
+		},
+		"a relative link": func(h itemHome) string {
+			binary := h.linkBinary()
+			h.link("../../../build/raptorpack", h.binLink())
+			return binary
+		},
+		"called through a relative link": func(h itemHome) string {
+			h.linkBinary()
+			h.link("../../../build/raptorpack", h.binLink())
+			return h.binLink()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			binary := prepare(h)
+			before := h.snapshot()
+			for _, folder := range []string{"/usr/bin", filepath.Dir(h.binLink())} {
+				h.loginPath(folder)
+				h.hookState("bin-link", binary, Current, "")
+				out, err := h.setupFrom(binary, "", onlyBinLink)
+				runWant(t, out, err, "Nothing to change.")
+			}
+			out, err := h.uninstall("", UninstallOptions{Yes: true})
+			runWant(t, out, err, "No item is installed.")
+			h.wantSnapshot(before)
+		})
+	}
+}
+
+func TestBinLinkForeignFile(t *testing.T) {
+	h := newItemHome(t)
+	binary := h.linkBinary()
+	editPut(t, h.binLink(), "mine", 0o755)
+	h.loginPath(filepath.Dir(h.binLink()))
+	h.hookState("bin-link", binary, Unavailable, h.binLink()+" is there already")
+	_, err := h.setupFrom(binary, "", onlyBinLink)
+	runWantErr(t, err, "can't be installed: "+h.binLink())
+	editWant(t, h.binLink(), "mine", 0o755)
+}
+
+func TestBinLinkNotNeeded(t *testing.T) {
+	h := newItemHome(t)
+	prefix := brewPrefix(t, "2.5.0")
+	brew, cask := filepath.Join(prefix, "bin"), caskBinary(prefix, "2.5.0")
+	other := t.TempDir()
+	editPut(t, filepath.Join(other, "raptorpack"), "x", 0o755)
+	notAProgram := t.TempDir()
+	editPut(t, filepath.Join(notAProgram, "raptorpack"), "x", 0o644)
+
+	h.loginPath(notAProgram, brew, other)
+	h.wantNoBinLink(cask)
+	h.wantNoBinLink(filepath.Join(brew, "raptorpack"))
+	h.loginPath(other, brew)
+	h.hookState("bin-link", cask, Absent, "")
+	t.Setenv("SHELL", shellStub(t, "echo welcome"))
+	h.wantNoBinLink(cask)
+
+	// Once made, the link stays the item's.
+	h.loginPath(other)
+	h.hookApply("bin-link", cask)
+	h.loginPath(brew)
+	h.hookState("bin-link", cask, Current, "")
+}
+
+// The files name the same binary, whichever way setup is called.
+func TestBinLinkKeepsThePathOfTheHooks(t *testing.T) {
+	prefix := brewPrefix(t, "2.5.0")
+	for name, binary := range map[string]string{"a build": "", "a cask": caskBinary(prefix, "2.5.0")} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			if binary == "" {
+				binary = h.linkBinary()
+			}
+			hookStub(t, "claude", "2.1.347 (Claude Code)", "0")
+			o := SetupOptions{Yes: true, Only: []string{"bin-link", "hooks-claude", "statusline-claude"}}
+			out, err := h.setupFrom(binary, "", o)
+			runWant(t, out, err, "Installed: ")
+			installed := h.snapshot()
+			out, err = h.setupFrom(h.binLink(), "", o)
+			runWant(t, out, err, "Nothing to change.")
+			h.wantSnapshot(installed)
+		})
+	}
+}
+
+func TestNoBinLinkInATrial(t *testing.T) {
+	normal, trial := newTrial(t)
+	binary := normal.linkBinary()
+	trial.hookState("bin-link", binary, Unavailable, notInTrial())
+	_, err := trial.setupFrom(binary, "", onlyBinLink)
+	runWantErr(t, err, "can't be installed: "+notInTrial())
+	if _, err := os.Lstat(trial.binLink()); !os.IsNotExist(err) {
+		t.Errorf("a link: %v", err)
+	}
+}

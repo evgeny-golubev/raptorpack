@@ -36,6 +36,7 @@ const (
 	idOpenCodeSkills = "skills-opencode"
 	idCursorSkills   = "skills-cursor"
 
+	idBinLink      = "bin-link"
 	idClaudePlugin = "claude-plugin"
 )
 
@@ -98,13 +99,14 @@ func rexRevision(getenv func(string) string, home string) (int, error) {
 // Items returns every item, in the order in which setup applies them.
 func Items(env Env) ([]Item, error) {
 	// The switches go first, so that uninstall puts the older lines back last.
-	items, err := withRecord(env.Paths, append(switches(env),
+	items := append(switches(env),
 		rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env), piPlugin(env), openCodePlugin(env),
 		claudeStatusline(env), agyStatusline(env),
 		piStatus(env),
 		codexSkills(env), agySkills(env), piSkills(env), openCodeSkills(env), cursorSkills(env),
-		claudePluginItem(env),
-	))
+	)
+	items = append(items, binLink(env)...)
+	items, err := withRecord(env.Paths, append(items, claudePluginItem(env)))
 	if err != nil {
 		return nil, err
 	}
