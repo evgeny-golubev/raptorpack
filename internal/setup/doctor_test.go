@@ -678,6 +678,44 @@ func TestDoctorV3Parts(t *testing.T) {
 	}
 }
 
+// Neither update nor uninstall touches it, so it is no problem either.
+func TestDoctorV3ClaudePlugin(t *testing.T) {
+	for _, listed := range []bool{true, false} {
+		h, _ := newV3ClaudeHome(t)
+		doctorRex(t)
+		if !listed {
+			h.edit(h.Installed(), `"Programs": ["claude-plugin"]`, `"Programs": null`)
+		}
+		out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+		runWant(t, out, err)
+		check := func(hint bool) {
+			t.Helper()
+			r := h.doctor()
+			const text = "RaptorPack 3 installed these: Claude Code plugin. To have this version take them over, run `raptorpack setup --only claude-plugin`."
+			if slices.Contains(r.Hints, text) != hint {
+				t.Errorf("hints %q", r.Hints)
+			}
+			if slices.ContainsFunc(r.Problems, func(p Problem) bool { return strings.Contains(p.What, "Claude Code plugin") }) {
+				t.Errorf("problems %+v", r.Problems)
+			}
+		}
+		check(true)
+		kept := h.setupJSON() + ".kept"
+		if err := os.Rename(h.setupJSON(), kept); err != nil {
+			t.Fatal(err)
+		}
+		editPut(t, h.setupJSON(), "{", 0o600)
+		check(false)
+		if err := os.Rename(kept, h.setupJSON()); err != nil {
+			t.Fatal(err)
+		}
+
+		out, err = h.setupFrom(rexBinary, "", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+		runWant(t, out, err, "Installed: Claude Code plugin.")
+		check(false)
+	}
+}
+
 func TestDoctorV3BrokenList(t *testing.T) {
 	h := newItemHome(t)
 	doctorRex(t)
@@ -713,6 +751,35 @@ func TestDoctorPluginWithoutTheList(t *testing.T) {
 		runWant(t, out, err, "Installed: Rex plugin.")
 		h.problems(h.doctorNow(hookBinary))
 	}
+}
+
+// The broken list is the only place that has the target of the replaced link.
+func TestDoctorNamesTheLinkOfABrokenList(t *testing.T) {
+	h := newV3Home(t)
+	doctorRex(t)
+	out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+	runWant(t, out, err)
+	list, err := os.ReadFile(h.Installed())
+	if err != nil {
+		t.Fatal(err)
+	}
+	editPut(t, h.Installed(), string(list[:len(list)-3]), 0o600)
+	r := h.doctor()
+	want := "put back the link " + h.extensions() + ", whose target is under `Replaced` in " + h.Installed() + ".broken, and run the same"
+	if !slices.ContainsFunc(r.Problems, func(p Problem) bool { return strings.Contains(p.Fix, want) }) {
+		t.Errorf("%q is missing in %+v", want, r.Problems)
+	}
+}
+
+// Setup refuses the plugin without the switch, so the command has both.
+func TestDoctorStartsTheDaemonWithTheSwitch(t *testing.T) {
+	h := newV1Clone(t)
+	doctorRex(t)
+	hookStub(t, "codex", "codex-cli 0.177.4", "0")
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"hooks-codex"}})
+	runWant(t, out, err, "Installed: Codex hooks.")
+	h.problems(h.doctor(), [2]string{"The daemon isn't running, so the hooks deliver nothing", "Run `raptorpack setup --only rex-plugin,switch-from-1x`, so that Rex starts it"})
 }
 
 func TestDoctorLoginPath(t *testing.T) {

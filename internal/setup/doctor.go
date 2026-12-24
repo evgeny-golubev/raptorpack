@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -118,7 +119,7 @@ func Doctor(ctx context.Context, env Env, version string) Report {
 	r.readLinks(env)
 	r.readLua(env)
 	r.checkLoginPath(env, found)
-	status := r.checkDaemon(ctx, env.Paths, found.hooks, found.plugin)
+	status := r.checkDaemon(ctx, env.Paths, found)
 	r.checkSnapshots(env.Paths, status != nil && r.Daemon.Version == version, found.plugin)
 	plugins := r.checkRex(ctx, env, status, found.plugin)
 	switch {
@@ -175,17 +176,26 @@ func (r *Report) checkItems(env Env) (in installs) {
 	items, err := Items(env)
 	if err != nil {
 		r.problem("The list of what is installed can't be read: "+err.Error(),
-			fmt.Sprintf("Run `%s`, then run the same `raptorpack setup` command as before, without `--yes`, and answer `y`.", moveListAway(env)))
+			fmt.Sprintf("Run `%s`, then %srun the same `raptorpack setup` command as before, without `--yes`, and answer `y`.", moveListAway(env), putLinkBack(env)))
 		return in
 	}
 	in.items = items
 	adopting := slices.Clone(items)
-	if _, err := adoptV3(env, adopting); err != nil {
+	_, unread := adoptV3(env, adopting)
+	if unread != nil {
 		list := v3List(env.Paths.Home)
-		r.problem("Setup can't run: "+err.Error(), fmt.Sprintf("Run `%s`.", moveAway(list)))
+		r.problem("Setup can't run: "+unread.Error(), fmt.Sprintf("Run `%s`.", moveAway(list)))
 	}
 	var fromV3 []Item
 	for i, it := range items {
+		if it.claudeFromV3() {
+			state, reason := it.State()
+			r.Items = append(r.Items, ItemReport{ID: it.ID, Title: it.Title, State: state, Reason: reason})
+			if unread == nil {
+				fromV3 = append(fromV3, it)
+			}
+			continue
+		}
 		if state, reason := it.State(); state == Edited && len(adopting[i].adopted) > 0 {
 			if state, _ := adopting[i].State(); state != Edited {
 				r.Items = append(r.Items, ItemReport{ID: it.ID, Title: it.Title, State: Edited, Reason: reason})
@@ -229,6 +239,17 @@ func moveListAway(env Env) string {
 		return command
 	}
 	return command + " && " + moveAway(folder)
+}
+
+// putLinkBack is what to do first when setup had replaced the link of the extensions
+// folder: only the broken list has its target, and a new one won't.
+func putLinkBack(env Env) string {
+	list, _ := os.ReadFile(env.Paths.Installed())
+	path := extensionsPath(env.Paths.Home)
+	if _, err := os.Readlink(path); err == nil || !bytes.Contains(list, []byte(strconv.Quote(path)+": \"")) {
+		return ""
+	}
+	return fmt.Sprintf("put back the link %s, whose target is under `Replaced` in %s.broken, and ", path, env.Paths.Installed())
 }
 
 // checkItem also tells whether the item is installed.
@@ -494,19 +515,21 @@ func (r Report) item(id string) ItemReport {
 const leaveSandbox = "Run the same command again outside the sandbox."
 
 // checkDaemon returns nil when the daemon gave no status.
-func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, pluginInstalled bool) *wire.Status {
+func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, in installs) *wire.Status {
 	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 	defer cancel()
 	// Without a version, or a daemon of another one would be refused.
 	c, err := wire.Dial(ctx, p.Socket(), wire.Hello{Role: "doctor"})
 	if errors.Is(err, wire.ErrNotRunning) {
-		if pluginInstalled {
+		if in.plugin {
 			r.problem("The daemon isn't running",
 				"Run `rex config reload`, which starts it. If it still doesn't run, "+p.Log()+" says why.")
-		} else if installed {
+		} else if in.hooks {
 			fix := "Run `raptorpack daemon` in a pane."
 			if !p.Moved() {
-				fix = "Run `raptorpack setup --only rex-plugin`, so that Rex starts it, or run `raptorpack daemon` in a pane."
+				it, _ := in.item(idRexPlugin)
+				command := setupOnly(append([]Item{it}, it.unmet(in.items, nil)...)...)
+				fix = "Run `" + command + "`, so that Rex starts it, or run `raptorpack daemon` in a pane."
 			}
 			r.problem("The daemon isn't running, so the hooks deliver nothing", fix)
 		}
@@ -523,7 +546,7 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 				r.Daemon.Error = err.Error()
 				what += ", which it doesn't understand: " + err.Error()
 			}
-			r.problem(what, restart(pluginInstalled))
+			r.problem(what, restart(in.plugin))
 			if err != nil {
 				return nil
 			}
@@ -531,7 +554,7 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 	}
 	if err != nil {
 		r.Daemon.Error = err.Error()
-		fix := restart(pluginInstalled) + " If it can't be stopped, quit raptorpack in Activity Monitor first."
+		fix := restart(in.plugin) + " If it can't be stopped, quit raptorpack in Activity Monitor first."
 		if errors.Is(err, wire.ErrSandboxed) {
 			fix = leaveSandbox
 		}

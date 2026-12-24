@@ -140,7 +140,7 @@ func startRefresh(ctx context.Context, lasting string, lock *os.File, o UpdateOp
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut
 	cmd.ExtraFiles = []*os.File{lock} // as handedLock
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("the refresh after the update failed: %w. Correct the error above, then run `raptorpack update` again", err)
+		return fmt.Errorf("the refresh after the update failed: %w. See the error above", err)
 	}
 	return nil
 }

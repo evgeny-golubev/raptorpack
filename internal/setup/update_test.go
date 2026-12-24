@@ -174,7 +174,7 @@ func TestUpdateRefreshFails(t *testing.T) {
 	newReleaseServer(t, "fails")
 	binary := oldInstall(t)
 	out, err := update(binary, "2.0.0", false)
-	runWantErr(t, err, "the refresh after the update failed: exit status 3. Correct the error above, then run `raptorpack update` again")
+	runWantErr(t, err, "the refresh after the update failed: exit status 3. See the error above")
 	runWant(t, out, nil, "Installed RaptorPack 2.1.0.\n")
 	editWant(t, binary, failsBinary, 0o755)
 }

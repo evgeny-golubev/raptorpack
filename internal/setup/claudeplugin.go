@@ -227,11 +227,15 @@ func (it Item) claudeEarlier() string {
 	return source
 }
 
-// claudeIsV3 tells whether the listed plugin is RaptorPack 3's by now: 2.0 listed it,
-// and setup never put its own marketplace in the place of the other one. It counts as
-// RaptorPack 3's too when that one's list can't be read.
-func (it Item) claudeIsV3() bool {
-	if it.claude == nil || !it.recorded() || it.record.Marketplace != "" {
+// claudeIsV3 tells whether the listed plugin is RaptorPack 3's by now, though 2.0
+// listed it.
+func (it Item) claudeIsV3() bool { return it.recorded() && it.claudeFromV3() }
+
+// claudeFromV3 tells whether RaptorPack 3 installed the plugin, and setup never put its
+// own marketplace in the place of the other one. It counts as RaptorPack 3's too when
+// that one's list can't be read.
+func (it Item) claudeFromV3() bool {
+	if it.claude == nil || it.record.Marketplace != "" {
 		return false
 	}
 	files, err := it.claude.read()
