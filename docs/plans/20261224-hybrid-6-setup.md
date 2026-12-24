@@ -718,11 +718,11 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 9, Task 27, Task 35, Task 38
 
-- [ ] `make check`, `make check-release`, `make check-isolated` and `make check-flaky` are green, with no skipped suite.
-- [ ] The features work: a fresh setup, setup over v3's links, over 2.0 and over a 1.x clone; `--dev`; doctor without problems after each; update with a Hub agent running; uninstall that leaves the HOME as it was, and a blocked one that Rex can still load.
-- [ ] Deleted: `git grep -n 'v1_actions\|assets/rex\|plugin-pond' -- internal lua assets tools plugins` shows only the 2.0 record's handling, tests that start from 2.0, and the `--only` answer. `git grep -n '1\.0\.2' -- internal` shows only `internal/rex/client_test.go`.
-- [ ] No way to another release address in a release build: `git grep -n 'releases' internal` shows only the variable and its uses.
-- [ ] Nothing real was touched: `git status` in this repo, v3's and 1.x's; the sums of Task 1 are the same (the user's live v3 writes in its state folder, so only those files are compared); no `/tmp/r.*`, `/tmp/raptorpack-*` or `dist/` left. Then `/tmp/s6-real-before.txt` goes.
+- [x] `make check`, `make check-release`, `make check-isolated` and `make check-flaky` are green, with no skipped suite.
+- [x] The features work: a fresh setup, setup over v3's links, over 2.0 and over a 1.x clone; `--dev`; doctor without problems after each; update with a Hub agent running; uninstall that leaves the HOME as it was, and a blocked one that Rex can still load.
+- [x] Deleted: `git grep -n 'v1_actions\|assets/rex\|plugin-pond' -- internal lua assets tools plugins` shows only the 2.0 record's handling, tests that start from 2.0, and the `--only` answer. `git grep -n '1\.0\.2' -- internal` shows only `internal/rex/client_test.go`.
+- [x] No way to another release address in a release build: `git grep -n 'releases' internal` shows only the variable and its uses.
+- [x] Nothing real was touched: `git status` in this repo, v3's and 1.x's; the sums of Task 1 are the same (the user's live v3 writes in its state folder, so only those files are compared); no `/tmp/r.*`, `/tmp/raptorpack-*` or `dist/` left. Then `/tmp/s6-real-before.txt` goes.
 
 ### Task 40: Update documentation
 
