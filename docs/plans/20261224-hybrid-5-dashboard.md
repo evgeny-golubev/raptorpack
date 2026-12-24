@@ -477,13 +477,13 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 1
 
-- [ ] Pure code (Approach 10): `Pane` and `Record` with their JSON; `Command(kind, argv, args, mode)` for an agent (from `ResumeArgv`), a program (mode, the default list, the safe-character rule) and a shell (none); single-quote quoting; `Write(path, rec)` (temp+rename, `0600`); `Rotate(dir, instance)`.
-- [ ] Tests (text only, nothing is run):
+- [x] Pure code (Approach 10): `Pane` and `Record` with their JSON; `Command(kind, argv, args, mode)` for an agent (from `ResumeArgv`), a program (mode, the default list, the safe-character rule) and a shell (none); single-quote quoting; `Write(path, rec)` (temp+rename, `0600`); `Rotate(dir, instance)`.
+- [x] Tests (text only, nothing is run):
   - `claude --resume <uuid>`, `codex resume <id>`, `agy --conversation <uuid>`, `pi --session '<file>'`, `opencode --session <id>`, `cursor-agent --resume <id>`; an ID with other characters gives no command;
   - `allow_full`: `nvim src/app.lua`; a quote, `$`, `;`, `&`, `|` or `*` falls back to `nvim`; `allow_name`: name only; `any_full`: an unlisted program with args; a shell gives no command in any mode;
   - quoting of a path with a space and with `'`;
   - `Rotate` moves only another instance's record; `Write` leaves no temp file and sets `0600`.
-- [ ] run tests - must pass (`go test -race ./internal/resume/...`)
+- [x] run tests - must pass (`go test -race ./internal/resume/...`)
 
 ### Task 25: Resume record in the daemon
 
