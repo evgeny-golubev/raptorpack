@@ -5,12 +5,42 @@ in each plugin's `plugin.json`.
 
 ## v2.5.0 — unreleased
 
-Stages 1, 2, 2b, 3 and 4 of 2.5, on the `v2` branch. The Go daemon stays, and the sidecar
-becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
+Stages 1, 2, 2b, 3, 4 and 5 of 2.5, on the `v2` branch. The Go daemon
+stays, and the sidecar becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
 [design.md](docs/raptorpack/design.md).
 
 > [!IMPORTANT]
 > **RaptorPack 2.5 needs Rex Server 1.1**, for Lua block plugins.
+
+### What's new in stage 5
+
+- **The Agent Dashboard is back,** as a float or a tab: every agent in Rex, the
+  ones that need you first, with the selected tab's CHAT and the last hour's
+  prompts. `raptorpack dashboard [--float|--tab] [--for BLOCK]` opens or focuses
+  it, and so does `Dashboard ↗` in the sidecar's CHAT title. Enter goes to an
+  agent and closes a float. The setting `dashboard.open` picks the default place.
+- **The Dashboard comes back after a restart of Rex Server** with its data.
+  Titles, tasks, messages and prompts are masked.
+- **The crab pond is back** as a strip along the bottom of a tab with agents. It
+  shows the tab's agents and the shown agent's running subagents, and a click
+  goes to an agent. `raptorpack pond toggle` opens or closes it, and
+  `pond.auto_show` decides whether it opens by itself.
+- **rex-resume is part of RaptorPack.** After a restart of Rex Server, your
+  agents' conversations and programs such as `nvim`, `less` and `ssh` come back
+  in their panes and folders. It types only into an idle shell, and once for each
+  restart. It's on by default: `resume.enabled` turns it off, and `resume.mode`
+  says which programs come back, and whether with their arguments.
+- **Four new settings on the settings page,** two of them with a list of choices:
+  `dashboard.open`, `pond.auto_show`, `resume.enabled` and `resume.mode`.
+
+### Tests in stage 5
+
+- Dashboard, pond and resume fixtures that Go writes and Lua reads, Lua goldens
+  for the Dashboard at 80 and 120 columns and the pond at 40, and fed smokes for
+  all three.
+- End-to-end runs of the Dashboard, the pond, and a stub `claude --resume` and a
+  `less` that come back after a restart of Rex Server. Opening the Dashboard
+  again and going to an agent each return in under 500 ms.
 
 ### What's new in stage 4
 
