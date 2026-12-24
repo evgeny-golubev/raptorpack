@@ -128,10 +128,10 @@ make check-isolated
 
 **Depends on:** Task 2, Task 5
 
-- [ ] "Pictures": `make pictures`, what it needs, how to change a picture.
-- [ ] "Making a release" as Approach 8 says, each step with its command and who must agree. The betas' one-time steps shrink to a line.
-- [ ] The trial of a release candidate in the maintainer's own Rex: `raptorpack setup --dry-run` first, what to back up, the switch, what to look at, and the way back to RaptorPack 3 or 2.0.
-- [ ] The by-hand check of the real `claude plugin` in a throwaway `HOME` and `CLAUDE_CONFIG_DIR`: a fresh install; replacing a checkout's marketplace that has options, a disabled plugin and a second plugin; uninstall gives them back; a stopped uninstall followed by setup. For each, the assumption about the real `claude` that it proves (the six in the last stage 6 review).
+- [x] "Pictures": `make pictures`, what it needs, how to change a picture.
+- [x] "Making a release" as Approach 8 says, each step with its command and who must agree. The betas' one-time steps shrink to a line.
+- [x] The trial of a release candidate in the maintainer's own Rex: `raptorpack setup --dry-run` first, what to back up, the switch, what to look at, and the way back to RaptorPack 3 or 2.0.
+- [x] The by-hand check of the real `claude plugin` in a throwaway `HOME` and `CLAUDE_CONFIG_DIR`: a fresh install; replacing a checkout's marketplace that has options, a disabled plugin and a second plugin; uninstall gives them back; a stopped uninstall followed by setup. For each, the assumption about the real `claude` that it proves (the six in the last stage 6 review).
 
 ### Task 8: A test that keeps the README true
 

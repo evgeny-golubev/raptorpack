@@ -15,7 +15,7 @@ bin/raptorpack help
 ```
 
 `make build` gives the version `dev+<commit>`, and a bare `go build` gives `dev`.
-A release gets its tag's version, such as `2.0.0`, from goreleaser, which sets it
+A release gets its tag's version, such as `2.5.0`, from goreleaser, which sets it
 in `internal/version`. Uncommitted changes don't show in the version. `update`
 refuses a version that doesn't start with three numbers, such as
 `dev+<commit>`, even with `--check`.
@@ -52,6 +52,8 @@ installs files again.
 | `testdata/tasks/` | The `raptorpack tasks list` output that the Tasks tab tests draw: `today`, `empty`, `sign_in` and `not_set_up` |
 | `testdata/snap/src/` | v3's made-up Claude session (with its subagent and plan) and Codex rollout. The transcript tests, the fixture builder and the e2e claude stub read them |
 | `tools/test-server.sh`, `tools/test-e2e.sh` | The tests on a throwaway Rex Server. `tools/testlib.sh` has their shared parts |
+| `testdata/pictures/` | The made-up data of the README's pictures, see [Pictures](#pictures) |
+| `tools/pictures.sh`, `tools/pictures.py`, `tools/crop.py` | Draw those pictures |
 | `tools/test-setup.sh`, `tools/test-release.sh` | `setup` to `uninstall` in a throwaway home folder, and the release's archives and cask |
 | `embed.go` | Embeds the Lua files and the Claude Code plugins for `setup` |
 
@@ -69,6 +71,7 @@ installs files again.
 | `make check-flaky` | `check-server`, `check-e2e` and `check-setup` twice each. Any failure fails | The same |
 | `make check-isolated` | `check`, `check-server`, `check-e2e` and `check-setup` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
+| `make pictures OUT=<folder>` | Draws the README's pictures from made-up data, see [Pictures](#pictures) | The folder, and a throwaway Rex Server |
 | `make snapshot` | Builds the release with goreleaser: both binaries, their archives, `checksums.txt` and the cask. Publishes nothing | `dist/`, which git ignores |
 
 Run `make check` after every change, `make check-server` after a change in
@@ -341,7 +344,7 @@ goes on only once its checks in [hook-checks.md](hook-checks.md) have passed.
 
 Your Rex may run the 1.x Lua from another checkout. Give the build its own folder,
 and turn its own sidecars, ponds and resume off before the daemon of this build
-starts. "Trying it beside 1.x" in the design says why. If the folder already has a
+starts. "Trying a build beside an installed one" in the design says why. If the folder already has a
 `config.toml`, add the three settings there by hand, since `printf` here writes the
 file anew.
 
@@ -440,85 +443,599 @@ skill. `uninstall` puts back what was there.
 
 ## Making a release
 
-1.x users cloned `main` into `~/.config/rex/extensions`, so what is on `main` runs
-in their Rex after a `git pull`. The steps go in this order, so that `main` never
-points them to something they can't install yet. Each one that pushes, renames or
-publishes needs the maintainer's OK.
+These are the steps for 2.5.0. For a later release, put its number in place of
+`2.5.0`. Work in the checkout of the branch `v2`, from its root.
 
-1. Check the branch: `make check`, `make check-isolated` and `make check-release`
-   pass, and `make snapshot` builds. Start the binary for this Mac in
-   `dist/` once, such as with `version` and `help`.
-2. Date the release on the day: its `CHANGELOG.md` heading has the date, as in
-   `## v1.10.0 — 2026-12-15`, committed on the `raptorpack` branch before the tag.
-   Setup takes the Claude Code marketplace from the binary, so nothing pins a branch.
-3. Keep 1.x: push the branch `v1` from the tag `v1.10.0`.
+**OK** in front of a step means: the maintainer has to agree to it on the day, just
+before it runs. An agent never does such a step on its own, and one OK is for one step.
 
-   ```sh
-   git push origin 'v1.10.0^{commit}:refs/heads/v1'
-   ```
+What is so before the first step:
 
-4. One-time, done for the betas: the GitHub repository was renamed to
-   `raptorpack`. GitHub redirects the old address, so 1.x checkouts and the
-   Claude Code marketplace keep working.
+- `v2` has 2.0 and 2.5, `main` has 1.x at `v1.10.0`, and `v1` keeps 1.x at the same
+  commit. The renamed repository and the tap `evgeny-golubev/homebrew-tap` are there
+  since the betas.
+- GitHub's latest release is v1.10.0, which has no files. v2.0.0 is marked as a
+  pre-release.
+- **Never delete `v1` or `v2`.** 1.x users stay on `v1`, and 2.0.0-beta.4 installs get
+  their Claude Code marketplace from `v2`.
 
-   ```sh
-   gh repo rename raptorpack -R evgeny-golubev/rex-extensions
-   git remote set-url origin git@github.com:evgeny-golubev/raptorpack.git
-   ```
+### 1. Check the branch
 
-5. One-time, done for the betas: the tap, into which goreleaser writes the cask,
-   was created with
-   `gh repo create evgeny-golubev/homebrew-tap --public --add-readme`.
-6. Push the branch and the tag, on the commit with the date, and the same commit to
-   the branch `v2`:
+```sh
+git fetch origin
+git status --short
+git merge-base --is-ancestor origin/v2 v2 && echo ok
+make check-isolated && make check-release
+```
 
-   ```sh
-   git tag -a v2.0.0 -m v2.0.0
-   git push origin raptorpack v2.0.0 raptorpack:v2
-   ```
+`git status` prints nothing, and `ok` says that `v2` can be pushed without force.
+`check-isolated` runs all the other checks. The server tests print "skipped" and pass
+without Rex Server 1.1, and so do some checks whose tool is missing, so read the output.
+Nothing is published, and there is nothing to undo.
 
-   2.0.0-beta.4 installs pinned the Claude Code marketplace to
-   `evgeny-golubev/raptorpack#v2`, so they follow `v2`: push it at each stable
-   release too, and never delete it.
+### 2. Check the real `claude plugin`
 
-7. Publish: `goreleaser release --clean` on that tag, with a `GITHUB_TOKEN` that can
-   also push to `evgeny-golubev/homebrew-tap`. It builds the binaries, makes the
-   GitHub release with the archives and `checksums.txt`, and writes the cask to the
-   tap. `--clean` removes the `dist/` of an earlier `make snapshot`.
-8. Install from Homebrew on this Mac, and check it:
-   `brew install evgeny-golubev/tap/raptorpack`, then `raptorpack version` says `2.0.0`,
-   `raptorpack doctor` runs, and `raptorpack update --check` says it's the latest.
+**OK**, since it runs the real `claude`. Follow
+[Checking `claude plugin` by hand](#checking-claude-plugin-by-hand). It works in a
+throwaway folder. If a check fails, correct `internal/setup/claudeplugin.go` first: a
+wrong assumption there can cost a user the plugin's options.
 
-   Then check that the README's pictures still match this build, and take them
-   again if they don't, as Pictures below says.
-9. Merge `raptorpack` into `main` and push `main`. Now the next `git pull` of a
-   1.x checkout removes the 1.x extensions.
-10. Try it in a copy of a 1.x setup, with a temporary `HOME`: after `git pull` in
-    its checkout, `raptorpack setup --import` still finds the 1.x settings there,
-    and going back to `v1`, as the README's "Staying on 1.x" says, brings the old
-    extensions again.
-11. Announce it.
+### 3. Use it in your own Rex
+
+**OK**, since it changes the maintainer's Rex and agents. Follow
+[Trying a release candidate in your own Rex](#trying-a-release-candidate-in-your-own-rex),
+and use it for a few days. It has the way back.
+
+### 4. Date the release
+
+Before it: steps 1 to 3 are done, and step 1 passes again if a commit came since.
+
+In `CHANGELOG.md`, change `## v2.5.0 — unreleased` to the day, as in
+`## v2.5.0 — 2026-12-30`, and commit that on `v2`:
+
+```sh
+git commit -m 'docs: date v2.5.0' CHANGELOG.md
+```
+
+To undo it before the push: `git reset --soft HEAD~1`.
+
+### 5. Decide: latest release or pre-release
+
+The maintainer chooses before anything is published. GoReleaser makes `v2.5.0` a normal
+release, and GitHub then makes it the latest one.
+
+| | Latest release | Pre-release |
+| --- | --- | --- |
+| `raptorpack update` | Works for 2.0.0 and 2.5.0 | Fails with "can't find the latest release", since it reads `releases/latest/download/checksums.txt` and v1.10.0 has no such file |
+| `brew upgrade raptorpack` | Works | Works, since the cask gets 2.5.0 either way |
+| The repository's page | Shows 2.5.0 as the latest | Shows v1.10.0 as the latest |
+
+So a pre-release doesn't keep 2.5.0 from Homebrew's users. It only leaves 2.0.0 and
+2.5.0 without `raptorpack update`. They run `brew upgrade raptorpack`, then
+`raptorpack setup`.
+
+### 6. Push the branch
+
+**OK.** Before it: the commit with the date is the last one on `v2`, and
+`git status --short` prints nothing. Do steps 6 to 8 on the same day, since a
+2.0.0-beta.4 install can get 2.5's Claude Code plugin from this push on.
+
+```sh
+git push origin v2
+```
+
+To undo it, with another **OK**, since it is a forced push:
+`git push --force-with-lease origin 'v2.0.0^{commit}:refs/heads/v2'`.
+
+### 7. Tag it
+
+**OK.** Before it: `git rev-parse HEAD origin/v2` prints the same commit twice.
+
+```sh
+git tag -a v2.5.0 -m v2.5.0
+git push origin v2.5.0
+```
+
+To undo it while nothing is published:
+
+```sh
+git push origin :refs/tags/v2.5.0
+git tag -d v2.5.0
+```
+
+### 8. Publish
+
+**OK.** Before it: `git describe --exact-match` prints `v2.5.0`, `git status --short`
+prints nothing, and `gh auth status` shows the account `evgeny-golubev` with the scope
+`repo`, which covers the tap too.
+
+First write the release notes from the changelog, with links that work on GitHub's
+release page, and read them:
+
+```sh
+awk '/^## /{on = /^## v2\.5\.0 /; next} on' CHANGELOG.md |
+	sed -E 's#\]\((README|agents/|docs/|plugins/)#](https://github.com/evgeny-golubev/raptorpack/blob/v2.5.0/\1#g' >/tmp/raptorpack-notes.md
+less /tmp/raptorpack-notes.md
+```
+
+Then publish:
+
+```sh
+GITHUB_TOKEN="$(gh auth token)" goreleaser release --clean --release-notes=/tmp/raptorpack-notes.md
+rm /tmp/raptorpack-notes.md
+```
+
+It builds both binaries into `dist/`, makes the GitHub release with the archives and
+`checksums.txt`, and then writes the cask to the tap. From then on, Homebrew installs
+2.5.0.
+
+For a pre-release, run this right after it:
+
+```sh
+gh release edit v2.5.0 -R evgeny-golubev/raptorpack --prerelease
+```
+
+`gh release edit v2.5.0 -R evgeny-golubev/raptorpack --prerelease=false --latest` makes
+it the latest one again.
+
+**If it stops halfway,** look at what is there with
+`gh release view v2.5.0 -R evgeny-golubev/raptorpack`. If the cask isn't in the tap yet,
+nobody got 2.5.0 through Homebrew. Then, with another **OK**, delete the release and
+publish it again:
+
+```sh
+gh release delete v2.5.0 -R evgeny-golubev/raptorpack
+```
+
+It asks first, and keeps the tag.
+
+**If 2.5.0 turns out to be broken,** don't publish other files under the same tag: the
+cask and `checksums.txt` hold their checksums. Correct it and release 2.5.1. To stop new
+installs until then, with another **OK**, mark it as a pre-release as above, and
+revert the last commit of the tap:
+
+```sh
+gh repo clone evgeny-golubev/homebrew-tap /tmp/raptorpack-tap
+git -C /tmp/raptorpack-tap log -1
+git -C /tmp/raptorpack-tap revert --no-edit HEAD
+git -C /tmp/raptorpack-tap push
+```
+
+Go on after `log` only if that commit is the cask of 2.5.0. Delete the clone afterwards.
+Whoever has 2.5.0 keeps it.
+
+### 9. Check what users get
+
+These only read:
+
+```sh
+gh release view v2.5.0 -R evgeny-golubev/raptorpack --json isPrerelease,assets --jq '.isPrerelease, .assets[].name'
+gh api repos/evgeny-golubev/raptorpack/releases/latest --jq .tag_name
+curl -fsSL https://github.com/evgeny-golubev/raptorpack/releases/latest/download/checksums.txt
+```
+
+They print `false`, two archives and `checksums.txt`, then `v2.5.0`, and then two lines
+with `raptorpack_2.5.0_darwin_`. For a pre-release they print `true` and `v1.10.0`, and
+`curl` fails with 404.
+
+**OK** for the rest, since it changes this Mac. It also moves your Rex and agents from
+the trial's build to Homebrew's. Give the full path, since `raptorpack` alone may still
+be the trial's:
+
+```sh
+brew update
+brew upgrade raptorpack
+RP="$(brew --prefix)/bin/raptorpack"
+"$RP" version
+"$RP" setup --dry-run
+"$RP" setup
+"$RP" doctor
+"$RP" update --check
+```
+
+If Homebrew has no RaptorPack yet, the second one is
+`brew install evgeny-golubev/tap/raptorpack`. `version` says `raptorpack 2.5.0`, `doctor`
+finds no problem, and the last one says that 2.5.0 is the latest version. For a
+pre-release, it says that it can't find the latest release. To undo it,
+use the way back in the trial, with `"$RP"` for `bin/raptorpack`.
+
+### 10. Decide about `main`
+
+Whether `main` moves from 1.x to 2.5 is the maintainer's choice, and 2.5.0 works
+either way.
+
+- **It stays:** the repository's page and a new clone show 1.x. Nothing changes for
+  1.x users.
+- **It moves:** the page shows 2.5. A 1.x checkout that follows `main` loses its
+  extensions with the next `git pull`, and its `require("extensions.rex-…")` lines
+  fail until the user moves to RaptorPack or to `v1`. So announce it first. 2.0.0 adds
+  its Claude Code marketplace from `main`, and then gets 2.5's plugins.
+
+Try it before you decide. This plays that `git pull` in a throwaway folder and changes
+nothing of yours:
+
+```sh
+make build
+D=$(mktemp -d /private/tmp/rp-1x.XXXXXX) && echo "$D"
+E="$D/.config/rex/extensions"
+git clone -q . "$E" && git -C "$E" checkout -q -B main v1.10.0
+echo '{"auto_show": false, "tabs": ["session", "changes"]}' >"$E/rex-sidecar/settings.json"
+echo 'require("extensions.rex-sidecar")' >"$D/.config/rex/init.lua"
+git -C "$E" merge -q --ff-only origin/v2
+env -i HOME="$D" PATH=/usr/bin:/bin SHELL=/bin/sh REX_SERVER="unix://$D/none" "$PWD/bin/raptorpack" setup --dry-run --import
+git -C "$E" checkout -q v1.10.0 && ls -d "$E"/rex-*
+```
+
+Setup must list the auto-show and the tab from the 1.x settings, and turn the
+`rex-sidecar` line off. The last command shows the five 1.x extensions again. Then
+delete the folder that the second command printed.
+
+**OK** for the move. Before it: `git merge-base --is-ancestor origin/main v2.5.0 && echo ok`
+prints `ok`.
+
+```sh
+git push origin 'v2.5.0^{commit}:refs/heads/main'
+```
+
+To undo it, with another **OK**: `git push --force-with-lease origin origin/v1:refs/heads/main`.
+Who pulled in between has to run `git fetch` and `git reset --hard origin/main` in the
+checkout.
+
+### 11. Announce it
+
+**OK**, for the text and the places. Say that 2.5 needs Rex Server 1.1, that the crab
+pond and coming back after a restart are on by default, and that 2.0's custom plugins
+are gone. If `main` moves, say on which day, and how to stay on 1.x. Then set "Stages"
+in [design.md](design.md#stages) to released.
 
 ### Beta releases
 
-A beta is the tag `vX.Y.Z-beta.N` on a branch of its own, as `v2` was for 2.0,
-while `main` keeps the last stable release.
+A beta is the tag `vX.Y.Z-beta.N`, on `v2` or a branch of its own.
 
 1. Its `CHANGELOG.md` heading is `## vX.Y.Z-beta.N — <date>`. The stable
    release gets an entry of its own above the betas, as v2.0.0 has.
-2. Push the branch and the tag with
-   `git push origin <local branch>:<beta branch> vX.Y.Z-beta.N`.
-3. `goreleaser release --clean` on the tag makes a GitHub pre-release, so
-   GitHub's latest release stays the last stable one. It still writes the cask
-   to the tap, since a beta updates only through Homebrew.
-4. Check it as in step 8. There, `raptorpack update --check` says it's a beta.
+2. Push, tag and publish it as in steps 6 to 8, each with its **OK**. GoReleaser makes it
+   a pre-release by itself, so GitHub's latest release stays the last stable one.
+3. It writes the cask too, since a beta updates only through Homebrew. So everyone who
+   upgrades with Homebrew gets the beta, also from a stable release.
+4. Check it as in step 9. There, `update --check` says that it's a beta.
+
+## Trying a release candidate in your own Rex
+
+This installs a build of the branch in your real Rex and agents, in place of
+RaptorPack 3, 2.0 or 1.x. Do it when nothing important runs: agents must restart, and
+one check restarts Rex Server.
+
+**Before it:**
+
+- Your Rex Server is 1.1 or later, and `echo "$RAPTORPACK_HOME"` prints nothing.
+- [Checking `claude plugin` by hand](#checking-claude-plugin-by-hand) has passed. If
+  not, turn "Claude Code plugin" off in setup's list below.
+- If you use a RaptorPack 3 checkout, `git status --short` in it prints nothing. Setup
+  leaves the checkout alone, but takes over the links and lines that lead to it.
+
+The agents' hooks will name this checkout's `bin/raptorpack`. Until you move to a
+release, don't delete the checkout. After each `make build` run
+`bin/raptorpack daemon stop` and `bin/raptorpack setup` again. `make check-server` and
+`make check-e2e` build it too.
+
+**1. Back up.** Setup keeps a `.raptorpack-backup` of each file that it changes, and
+`uninstall` puts your files back. This copy is for when that fails. It holds your
+settings and conversations, so only you can read it:
+
+```sh
+B=~/raptorpack-backup && mkdir -m 700 "$B" && (cd ~ && for path in \
+	.config/rex .config/raptorpack .local/state/raptorpack \
+	.local/bin/raptorpack .local/bin/raptorpack.raptorpack-backup \
+	.claude/settings.json .claude/plugins/installed_plugins.json .claude/plugins/known_marketplaces.json \
+	.codex/hooks.json .codex/skills .gemini/config .gemini/antigravity-cli/settings.json \
+	.pi/agent/extensions .pi/agent/skills .config/opencode/plugins .config/opencode/skills .cursor/skills; do
+	if [ -e "$path" ] || [ -L "$path" ]; then echo "$path"; fi
+done | tar -cf "$B/home.tar" --exclude '*.sock' -T -)
+tar -tf "$B/home.tar" | head
+```
+
+Links are kept as links, so what is behind them, such as the RaptorPack 3 checkout,
+isn't in it. If `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR` or
+`XDG_CONFIG_HOME` is set, copy those folders' files too.
+
+**2. Look at the changes.** This writes nothing:
+
+```sh
+make build
+bin/raptorpack setup --dry-run --import
+```
+
+Go on only if you understand each line. Look above all at these:
+
+- "Switch from RaptorPack 3" or "from 1.x" turns off the lines that you know.
+- If `~/.config/rex/extensions` is a link, a folder takes its place. The preview names
+  what else is behind it and won't load.
+- If the Claude Code plugin comes from a checkout, the preview says "and uninstall puts
+  it back".
+- An item "was edited" when it has changes of yours.
+
+**3. Switch.**
+
+```sh
+bin/raptorpack setup --import
+```
+
+It asks before it writes. If it fails, it says what isn't done: correct that and run
+it again, or go back as below. Then do its "Next steps", and restart your agents.
+
+**4. Look at it.**
+
+- `bin/raptorpack doctor` finds no problem.
+- An agent in a split opens the sidecar and the pond. `,` shows the settings that you
+  had.
+- With two agents in a tab, ask one to ask the other something. The question shows in
+  CHAT and gets its answer.
+- `raptorpack hub run` from an agent shows a run in AGENTS, and `Enter` opens it.
+- **RaptorPack: Agent Dashboard** lists every agent, and `Enter` goes to one.
+- The Changes tab, and Tasks or Reminders if you use them.
+- In a new Claude Code session, `/plugin` lists `raptorpack` 1.2.0 with your options.
+- Restart Rex Server. Your agents and programs come back in their panes.
+
+Known limits are in the [changelog](../../CHANGELOG.md). The log is
+`~/.local/state/raptorpack/raptorpack.log`.
+
+**The way back.** Always uninstall first, with the build that you installed, and
+without `--purge`, so that your settings and conversations stay:
+
+```sh
+bin/raptorpack uninstall
+```
+
+It shows what it removes and asks. If it says that something isn't removed or isn't
+back, correct that and run it again before you go on. Then:
+
+- **To RaptorPack 3:** in its checkout, run `bin/raptorpack setup --yes`, since the
+  hooks, skills and status lines that 2.5 took over are gone now. Without `--yes` it only
+  shows the changes. `bin/raptorpack doctor` there checks it.
+- **To 2.0, while Homebrew still has 2.0.0:** `"$(brew --prefix)/bin/raptorpack" version`
+  says `raptorpack 2.0.0`. Run `"$(brew --prefix)/bin/raptorpack" setup`, then
+  `rex config reload`.
+- **To 2.0, once Homebrew has 2.5:** get the old binary from its release, for an Intel
+  Mac with `amd64`, and keep it where it is as long as you use it:
+
+  ```sh
+  mkdir -p ~/raptorpack-2.0
+  gh release download v2.0.0 -R evgeny-golubev/raptorpack -p '*_darwin_arm64.tar.gz' -D ~/raptorpack-2.0
+  tar -xzf ~/raptorpack-2.0/raptorpack_2.0.0_darwin_arm64.tar.gz -C ~/raptorpack-2.0
+  ~/raptorpack-2.0/raptorpack setup
+  rex config reload
+  ```
+
+- **To 1.x:** see "Staying on 1.x" in the
+  [README](../../README.md#coming-from-rex-extensions-1x).
+
+Restart your agents again after that. If a file still isn't as it was, unpack the backup
+beside your files and copy back only that one:
+
+```sh
+mkdir ~/raptorpack-backup/home
+tar -xf ~/raptorpack-backup/home.tar -C ~/raptorpack-backup/home
+diff -r ~/raptorpack-backup/home/.config/rex ~/.config/rex
+```
+
+Delete `~/raptorpack-backup` once you are sure.
+
+## Checking `claude plugin` by hand
+
+The tests of `setup` and `uninstall` use a stub `claude`. These checks run the real one,
+once before a release, and after a change in `internal/setup/claudeplugin.go`. They show
+whether what our code assumes about it is true:
+
+1. A call that fails exits with an error.
+2. `plugin uninstall` and `marketplace remove` may drop a plugin's options. We save them
+   first and write them again.
+3. `plugin install` enables the plugin and writes no options.
+4. `marketplace remove` uninstalls only its own plugins, and
+   `installed_plugins.json` lists the plugins of every scope.
+5. `known_marketplaces.json` keeps a source exactly as it was added.
+6. A plugin's data folder may go with the plugin. We save nothing of it: only
+   raptorpack-skill-eval has one, with an index that it builds again.
+
+**Before it:** you have `claude`, `jq` and the tag `v2.0.0`. Work in a new terminal tab,
+in the checkout's root, and start `bash --norc` there, since zsh reads pasted comments
+as commands. Everything happens in a new folder in `/private/tmp`, with its own
+`HOME` and `CLAUDE_CONFIG_DIR`. The marketplaces are folders there, so no sign-in and no
+GitHub are needed. No Rex and no daemon runs.
+
+Note your own Claude Code files first, to compare them at the end:
+
+```sh
+set +H
+make build
+T=$(mktemp -d /private/tmp/rp-claude.XXXXXX) && echo "$T"
+(cd "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && shasum settings.json plugins/installed_plugins.json plugins/known_marketplaces.json) >"$T/mine"
+```
+
+Go on only if it printed a folder. Then paste this:
+
+```sh
+mkdir "$T/bin" "$T/old" "$T/other" "$T/project"
+cp bin/raptorpack "$T/bin/"
+# The plugins of 2.0 play the checkout. A copy with another name plays a foreign marketplace.
+git archive v2.0.0 .claude-plugin plugins | tar -x -C "$T/old"
+cp -R "$T/old/." "$T/other" && sed -i '' '2s/raptorpack/other/' "$T/other/.claude-plugin/marketplace.json"
+
+# The real claude, with each call and its exit code in $T/calls. After the call in
+# $T/stop it kills the raptorpack that made it.
+cat >"$T/bin/claude" <<END
+#!/bin/sh
+"$(/usr/bin/which claude)" "\$@"; code=\$?
+case \$1 in plugin) echo "\$code  claude \$*" >>"$T/calls" ;; esac
+if [ "\$*" = "\$(cat "$T/stop" 2>/dev/null)" ]; then
+	rm "$T/stop"
+	case \$(ps -o comm= -p \$PPID) in *raptorpack) kill -9 \$PPID ;; esac
+fi
+exit \$code
+END
+chmod +x "$T/bin/claude"
+
+run() {
+	env -i HOME="$DIR/home" CLAUDE_CONFIG_DIR="$DIR/config" PATH="$T/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+		SHELL=/bin/sh TERM="$TERM" REX_SERVER="unix://$T/no-rex.sock" DISABLE_UPDATES=1 \
+		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 "$@"
+}
+# A new empty HOME, with one setting of the user.
+n=0
+fresh() {
+	n=$((n + 1))
+	DIR=$T/$n
+	mkdir -p "$DIR/home" "$DIR/config" && echo '{"model": "opus"}' >"$DIR/config/settings.json"
+	rm -f "$T/calls" "$T/stop"
+}
+# What the files of Claude Code say, then the calls since the last look.
+look() {
+	jq -S . "$DIR/config/settings.json"
+	jq -S 'map_values(.source)' "$DIR/config/plugins/known_marketplaces.json"
+	jq -S '.plugins | map_values(map({scope, version, projectPath}))' "$DIR/config/plugins/installed_plugins.json"
+	[ ! -e "$T/calls" ] || cat "$T/calls" >&2
+	rm -f "$T/calls"
+}
+# The marketplace of the checkout, whose plugin has options and is disabled, and a plugin of the other one.
+earlier() {
+	fresh
+	run claude plugin marketplace add "$T/old"
+	run claude plugin install raptorpack@raptorpack --config reviewer=codex --config third_opinion=pi
+	run claude plugin disable raptorpack@raptorpack
+	run claude plugin marketplace add "$T/other"
+	run claude plugin install raptorpack-task-list@other
+}
+
+fresh
+run sh -c 'echo "$HOME $CLAUDE_CONFIG_DIR"; command -v claude raptorpack; claude --version'
+```
+
+**Stop here unless** all four paths begin with the new folder. If `claude` can't start
+since it is a Node script, link `node` into `$T/bin` too.
+
+**Check 1: a fresh install** (assumptions 1, 3 and 5)
+
+```sh
+run raptorpack setup --yes --only claude-plugin; look
+run claude plugin install nothing@raptorpack; echo "exit $?"
+run claude plugin marketplace add "$T/nowhere"; echo "exit $?"
+run raptorpack uninstall --yes --purge; echo "exit $?"; look
+```
+
+After setup, the marketplace's path is `…/home/.local/state/raptorpack/claude-plugins`,
+raptorpack 1.2.0 is enabled, and there are no `pluginConfigs`. The two wrong calls
+exit with 1, not 0. Uninstall exits with 0, and only the `model` setting is left.
+
+**Check 2: over a checkout's marketplace** (2, 3, 4, 5 and 6)
+
+```sh
+earlier; look >"$T/before"; cat "$T/before"
+run claude plugin install raptorpack-skill-eval@raptorpack --config threshold=3
+mkdir -p "$DIR/config/plugins/data/raptorpack-skill-eval-raptorpack"
+run raptorpack setup --yes --only claude-plugin; look
+ls "$DIR/config/plugins/data"
+```
+
+First, `before` must show the options under `pluginConfigs`, `false` for
+`raptorpack@raptorpack`, and the path of `old` just as the command had it. After setup:
+
+- The marketplace is RaptorPack's, with raptorpack 1.2.0 and raptorpack-skill-eval 0.1.1.
+- `reviewer`, `third_opinion` and `threshold` are as before. raptorpack is still
+  disabled, and raptorpack-skill-eval enabled.
+- The marketplace `other` and its plugin are untouched.
+- Every call has a 0 in front. `ls` shows whether the data folder went. Both are fine.
+
+**Check 3: uninstall gives it back** (2, 3 and 5), right after check 2
+
+```sh
+run claude plugin uninstall raptorpack-skill-eval@raptorpack
+run raptorpack uninstall --yes; echo "exit $?"
+look | diff "$T/before" - && echo same
+```
+
+It says `same`. The second plugin goes first, as our marketplace stays while another
+plugin comes from it: check 6 shows that. An empty `{}` as the only difference is fine.
+
+**Check 4: a stopped uninstall, then setup** (2, 3 and 5)
+
+```sh
+for call in "plugin uninstall raptorpack@raptorpack" "plugin marketplace remove raptorpack" \
+	"plugin marketplace add $T/old" "plugin install raptorpack@raptorpack" "plugin disable raptorpack@raptorpack"; do
+	echo "== stopped after: claude $call"
+	earlier >/dev/null; run raptorpack setup --yes --only claude-plugin >/dev/null
+	echo "$call" >"$T/stop"
+	run raptorpack uninstall --yes >/dev/null; echo "uninstall: exit $?"
+	run raptorpack setup --yes --only claude-plugin >/dev/null; echo "setup: exit $?"
+	look 2>/dev/null | jq -c 'select(.pluginConfigs) | .enabledPlugins, .pluginConfigs'
+	run raptorpack uninstall --yes >/dev/null; look 2>/dev/null | diff "$T/before" - && echo same
+done
+```
+
+For each of the five calls: the uninstall exits with 137, since it was killed, and setup
+with 0. Then raptorpack is disabled and has both options, and the last line is `same`.
+
+**Check 5: a plugin of a project** (4)
+
+```sh
+fresh; run claude plugin marketplace add "$T/old"
+(cd "$T/project" && run claude plugin install raptorpack-task-list@raptorpack --scope project)
+run raptorpack setup --dry-run --only claude-plugin; echo "exit $?"
+```
+
+Setup exits with 1 and names the plugin with "(project scope)", since replacing the
+marketplace would uninstall it.
+
+**Check 6: another plugin keeps our marketplace** (2 and 4)
+
+```sh
+earlier; run raptorpack setup --yes --only claude-plugin >/dev/null
+run claude plugin install raptorpack-task-list@raptorpack
+run raptorpack uninstall --yes; echo "exit $?"; look
+```
+
+raptorpack is gone. The marketplace and raptorpack-task-list are still there, and
+uninstall printed the commands that bring the checkout's back.
+
+**At the end,** compare your own files. Each line must say `OK`, unless a Claude Code
+session of yours changed one meanwhile:
+
+```sh
+(cd "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" && shasum -c "$T/mine")
+echo "$T"
+```
+
+Write the version of `claude` and what differed into the pull request or the plan. Then
+delete the folder that the last command printed, and close the tab.
 
 ## Pictures
 
-The README's pictures, except `docs/header.png`, came from 2.0's Go panes,
-drawn with made-up data and a fixed clock. Those panes are gone in 2.5, so the
-pictures can't be taken again until the Lua sidecar draws the same boxes.
-`tools/ans2html.py` and `tools/crop.py` stay for then.
+`make pictures` draws the README's pictures, except `docs/header.png`:
+`sidecar.png`, `dashboard.png`, `pond.png` and `reminders.png`, from made-up data on a
+throwaway Rex Server. No daemon and no agent runs, and nothing asks Google or Apple.
+
+```sh
+make pictures OUT=/tmp/raptorpack-pictures
+```
+
+It needs Rex Server 1.1 and these two, and says which one is missing:
+
+- **Chromium:** `npx playwright install chromium-headless-shell`, or `CHROMIUM=<path>` in
+  front of the command for another one.
+- **Pillow** for `/usr/bin/python3`: `/usr/bin/python3 -m pip install --user pillow`.
+
+Two runs give the same pixels, so a picture that differs from `docs/` shows a change in
+the panels or the data. To change a picture:
+
+1. Edit its data, `testdata/pictures/<name>.json`. It is a snapshot as the daemon writes
+   it, and `reminders.json` is the output of `raptorpack tasks list`. Never put real names,
+   paths or messages there. The time in the pictures is `CLOCK` in `tools/pictures.sh`.
+2. For the width and height of a pane, the keys pressed before the picture, or the pond's
+   step, change `tools/pictures.sh`. For colours and the font, change
+   `tools/pictures.py`.
+3. Run `make pictures` and look at each picture: cut-off text, missing characters and
+   wrong colours.
+4. Copy the good ones to `docs/`, each under 700 KB, and correct the alt text in the
+   README. Delete the folder.
 
 ## Live checks
 
@@ -529,4 +1046,6 @@ They use your real programs, so run them yourself or agree on it first.
   in the design, and correct the design, the client and `rextest` where they differ.
 - **Agents' hooks:** follow [hook-checks.md](hook-checks.md) and fill in its table.
   It changes the agents' real settings, and says how to undo that.
+- **Claude Code's plugins:** [Checking `claude plugin` by hand](#checking-claude-plugin-by-hand),
+  in a throwaway folder.
 - **Each stage:** see "Live checks" in its plan in `docs/plans/`.
