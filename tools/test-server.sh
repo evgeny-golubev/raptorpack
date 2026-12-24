@@ -112,22 +112,25 @@ fixture() {
 }
 
 # Writes fixture $4 (one_agent by default) as the window's
-# snapshot with seq $1, schema $2 and rex_link $3, and a fresh heartbeat, as
-# the daemon does: temp file and rename, the .json before the .seq.
+# snapshot, or as $5's, with seq $1, schema $2 and rex_link $3, and a fresh
+# heartbeat, as the daemon does: temp file and rename, the .json before the
+# .seq.
 feed() {
+	file=${5:-$FEED}
 	hb=$(now_ms)
 	sed -e "s/\"seq\":[0-9]*/\"seq\":$1/" -e "s/\"heartbeat\":[0-9]*/\"heartbeat\":$hb/" \
 		-e "s/\"schema\":1/\"schema\":$2/" -e "s/\"rex_link\":true/\"rex_link\":$3/" \
-		"$(fixture "${4:-one_agent}")" >"$FEED.json.tmp" &&
-		mv "$FEED.json.tmp" "$FEED.json" &&
-		printf '%s %s\n' "$1" "$hb" >"$FEED.seq.tmp" &&
-		mv "$FEED.seq.tmp" "$FEED.seq"
+		"$(fixture "${4:-one_agent}")" >"$file.json.tmp" &&
+		mv "$file.json.tmp" "$file.json" &&
+		printf '%s %s\n' "$1" "$hb" >"$file.seq.tmp" &&
+		mv "$file.seq.tmp" "$file.seq"
 }
 
-# Feeds the next seq with schema $1, rex_link $2 and fixture $3.
+# Feeds the next seq with schema $1, rex_link $2 and fixture $3, to file $4
+# (the sidecar's by default).
 feed_next() {
 	SEQ=$((SEQ + 1))
-	feed "$SEQ" "$1" "$2" "${3:-}"
+	feed "$SEQ" "$1" "$2" "${3:-}" "${4:-}"
 }
 
 # Sets window to the sidecar's, if it knows it.
@@ -149,11 +152,12 @@ smoke_fed_opens() {
 	SEQ=$(now_ms)
 }
 
-# The sidecar's screen, without trailing blanks, as long as the golden.
+# The screen of block $2 (the sidecar by default), without trailing blanks, as
+# long as golden $1.
 screen_matches() {
 	want=$(sed 's/[[:space:]]*$//' "$1")
 	lines=$(printf '%s\n' "$want" | awk 'END { print NR }')
-	[ "$(rx capture -b "$SIDE" | sed 's/[[:space:]]*$//' | head -n "$lines")" = "$want" ]
+	[ "$(rx capture -b "${2:-$SIDE}" | sed 's/[[:space:]]*$//' | head -n "$lines")" = "$want" ]
 }
 
 # Feeds fixture $1 and waits until the screen shows its 40-column golden.
@@ -247,15 +251,21 @@ smoke_fed_settings() {
 	return "$ok"
 }
 
-# A new seq of fixture $1 is drawn within 400 ms, the worst of 5 runs.
+# A new seq of fixture $1 is drawn by the sidecar within 400 ms, the worst of 5
+# runs; with two arguments, by block $1 from the snapshot and fixture $2.
 timing_fed_redraw() {
+	block=$SIDE target=$FEED
+	if [ $# -gt 1 ]; then
+		block=$1 target=$SNAP/$2
+		shift
+	fi
 	worst=0
 	for _ in 1 2 3 4 5; do
 		t0=$(now_ms)
-		feed_next 1 true "$1" || return 1
-		until [ "$(sidecar_state "$SIDE" drawn_seq)" = "$SEQ" ]; do
+		feed_next 1 true "$1" "$target" || return 1
+		until [ "$(sidecar_state "$block" drawn_seq)" = "$SEQ" ]; do
 			if [ $(($(now_ms) - t0)) -ge 2000 ]; then
-				echo "seq $SEQ not drawn: $(rx block call -b "$SIDE" state '{}')" >&2
+				echo "seq $SEQ not drawn: $(rx block call -b "$block" state '{}')" >&2
 				return 1
 			fi
 		done
@@ -572,6 +582,61 @@ smoke_fed_tabs_off() {
 	esac
 }
 
+DASH=''
+
+# Opens a split of flavor $3 beside block $2 of session $1 and prints its id.
+open_block() {
+	rx "do" -s "$1" -e "
+local r, err = rex.call('session.new_split', { session_id = '$1', anchor_id = '$2',
+	direction = 'horizontal', side = 'after', layout = { block = { flavor = '$3' } } })
+print(r and r.block_ids[1] or error(err))"
+}
+
+fed_dashboard_steps() {
+	shell=$(focused_block "$S") || return 1
+	DASH=$(open_block "$S" "$shell" dev.raptorpack.dashboard) || return 1
+	rx block call -b "$DASH" resize '{"columns":120,"rows":45}' >/dev/null || return 1
+	# The golden's home is /src.
+	sed "s|\"folder\":\"/src/|\"folder\":\"$HOME/|g" "$ROOT/testdata/snap/dashboard.json" >"$N/dashboard_home.json" || return 1
+	# A stale sidecar would log its own `daemon --ensure` below.
+	feed_next 1 true || return 1
+	feed_next 1 true "$N/dashboard_home.json" "$SNAP/dashboard" || return 1
+	within 100 screen_matches "$ROOT/testdata/snap/dashboard/page.w120.txt" "$DASH" || {
+		echo "the Dashboard shows:" >&2
+		rx capture -b "$DASH" >&2
+		echo "want:" >&2
+		cat "$ROOT/testdata/snap/dashboard/page.w120.txt" >&2
+		return 1
+	}
+	: >"$N/cli.log"
+	press "$S" "$DASH" arrow_up || return 1
+	wait_capture "$DASH" "› ✕ docs" || return 1
+	press "$S" "$DASH" arrow_down || return 1
+	wait_capture "$DASH" "› ● api" || return 1
+	sleep 0.5
+	[ ! -s "$N/cli.log" ] || {
+		echo "walking the tabs ran: $(cat "$N/cli.log")" >&2
+		return 1
+	}
+	press "$S" "$DASH" enter || return 1
+	wait_cli_log "focus --agent block:1 --dashboard $DASH" || return 1
+	touch "$N/cli.fail"
+	press "$S" "$DASH" enter || return 1
+	wait_capture "$DASH" "! exit 1" || return 1
+	rm -f "$N/cli.fail"
+	wait_capture "$DASH" "reconnecting…"
+}
+
+# The Dashboard draws its golden, walks its tabs with no CLI call, and Enter
+# goes to the selected agent; a failing one toasts, and a heartbeat that stops
+# shows "reconnecting…". cli.fail goes on every path.
+smoke_fed_dashboard() {
+	fed_dashboard_steps
+	ok=$?
+	rm -f "$N/cli.fail"
+	return "$ok"
+}
+
 check smoke_isolated
 check smoke_plugin_loaded
 check smoke_load_ensures
@@ -599,4 +664,6 @@ check smoke_tab_goldens
 check smoke_fed_changes_tab
 check smoke_fed_tasks_tab
 check smoke_fed_tabs_off
+check smoke_fed_dashboard
+check timing_fed_redraw "$DASH" dashboard
 summary

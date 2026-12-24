@@ -553,10 +553,10 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 15
 
-- [ ] `timing_fed_redraw` takes the block and the snapshot name (default `$SIDE` and its window), reading `drawn_seq` through the block's `state` method.
-- [ ] `smoke_fed_dashboard`: open a `dev.raptorpack.dashboard` block as `open_sidecar` does, `resize` it to 120 columns, feed `dashboard.json`; the screen equals `page.w120.txt`; `down` logs nothing; Enter logs `focus --agent <block> --dashboard <id>`; with `cli.fail` the toast shows; `rm -f "$N/cli.fail"` on every path; a stale heartbeat shows "reconnecting…".
-- [ ] `check timing_fed_redraw "$DASH" dashboard` (under 400 ms); the sidecar's timing checks pass unchanged.
-- [ ] run tests - must pass (`make check-server`)
+- [x] `timing_fed_redraw` takes the block and the snapshot name (default `$SIDE` and its window), reading `drawn_seq` through the block's `state` method.
+- [x] `smoke_fed_dashboard`: open a `dev.raptorpack.dashboard` block as `open_sidecar` does, `resize` it to 120 columns, feed `dashboard.json`; the screen equals `page.w120.txt`; `down` logs nothing; Enter logs `focus --agent <block> --dashboard <id>`; with `cli.fail` the toast shows; `rm -f "$N/cli.fail"` on every path; a stale heartbeat shows "reconnecting…".
+- [x] `check timing_fed_redraw "$DASH" dashboard` (under 400 ms); the sidecar's timing checks pass unchanged.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 30: Fed smokes: pond and resume
 
