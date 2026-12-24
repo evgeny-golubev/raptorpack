@@ -576,16 +576,16 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 3, Task 15, Task 16, Task 19, Task 20, Task 23, Task 28
 
-- [ ] `smoke_e2e_dashboard`, in the stage 3 tab `T` before `smoke_e2e_hub_restore`:
+- [x] `smoke_e2e_dashboard`, in the stage 3 tab `T` before `smoke_e2e_hub_restore`:
   - `raptorpack dashboard --for "$TCLAUDE"` opens a float with the flavor and label; after `resize`, within 4 s `snap/dashboard.json` lists `claude-1` and `codex-1` and the screen shows their cards;
   - again: no new block; `--tab` doesn't move it;
   - Enter on codex-1's card focuses `$TCODEX` and closes the float;
   - a click on the sidecar's CHAT `Dashboard` link opens it for `T`;
   - `dashboard --tab` opens a new tab, which gets no sidecar within 5 s; `q` closes it; with none open, `snap/dashboard.json` is gone within 4 s.
-- [ ] `smoke_e2e_pond`: `settings set pond.auto_show true`; a new tab with a stub claude gets a `Crabs` strip within 5 s and its window's snapshot; `pond toggle --block` closes it; in a tab with `sidecar.auto_show` false a toggled pond still gets the snapshot; at the end both settings go back (`pond.auto_show false`, `sidecar.auto_show` as before) on every path.
-- [ ] `timing_e2e_dashboard`: `dashboard` (focus) and `focus --dashboard` from the test shell each under 500 ms.
-- [ ] Tests: `no_real_agents` before and after; the stage 2 to 4 smokes still pass.
-- [ ] run tests - must pass (`make check-e2e`)
+- [x] `smoke_e2e_pond`: `settings set pond.auto_show true`; a new tab with a stub claude gets a `Crabs` strip within 5 s and its window's snapshot; `pond toggle --block` closes it; in a tab with `sidecar.auto_show` false a toggled pond still gets the snapshot; at the end both settings go back (`pond.auto_show false`, `sidecar.auto_show` as before) on every path.
+- [x] `timing_e2e_dashboard`: `dashboard` (focus) and `focus --dashboard` from the test shell each under 500 ms.
+- [x] Tests: `no_real_agents` before and after; the stage 2 to 4 smokes still pass.
+- [x] run tests - must pass (`make check-e2e`)
 
 ### Task 32: E2E: resume after a restart of Rex Server
 

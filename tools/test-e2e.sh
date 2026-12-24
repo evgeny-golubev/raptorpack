@@ -1574,6 +1574,268 @@ timing_e2e_hub() {
 	echo "     hub calls: at most $worst ms"
 }
 
+DASH=''
+
+# The "block window layer-kind label" of each block of flavor $2 in session $1.
+flavored() {
+	rx "do" -s "$1" -e "
+local r = rex.call('session.view', { session_id = '$1' })
+for _, w in ipairs((r.view or r).windows) do
+	for _, l in ipairs(w.layers) do
+		for _, b in ipairs(l.blocks) do
+			if b.flavor == '$2' then
+				print(b.block_id .. ' ' .. w.window_id .. ' ' .. tostring(l.kind) .. ' ' .. (b.label or ''))
+			end
+		end
+	end
+end"
+}
+
+# Session $T has one Dashboard, in a layer of kind $1; DASH is its id.
+one_dashboard() {
+	found=$(flavored "$T" dev.raptorpack.dashboard) || return 1
+	case $found in
+	*" $1 Agent Dashboard") ;;
+	*) return 1 ;;
+	esac
+	[ "$(printf '%s\n' "$found" | grep -c .)" = 1 ] && DASH=${found%% *}
+}
+
+no_dashboard() {
+	has_blocks "$T" dev.raptorpack.dashboard 0
+}
+
+# Snapshot dashboard.json starts on $T's tab and has claude-1 and codex-1 of it.
+dashboard_fed() {
+	[ "$(snap_get "$SNAP/dashboard" 'my %n = map { $_->{block_id} => $_->{name} } @{ $s->{data}{agents} || [] };
+		join " ", $n{"'"$TCLAUDE"'"} // "-", $n{"'"$TCODEX"'"} // "-", $s->{data}{start_tab} // "-"')" = \
+		"claude-1 codex-1 $(sidecar_state "$TSIDE" window)" ]
+}
+
+dashboard_shown() {
+	shows "$DASH" "╭ claude-1 " && shows "$DASH" "╭ codex-1 "
+}
+
+dashboard_unfed() {
+	within_ms 4000 test ! -e "$SNAP/dashboard.json" || {
+		echo "dashboard.json is still there 4 s after the last Dashboard closed" >&2
+		return 1
+	}
+}
+
+# Shows what the Dashboard has, then fails.
+dashboard_refused() {
+	echo "$1; Dashboards of $T: $(flavored "$T" dev.raptorpack.dashboard)" >&2
+	[ -z "$DASH" ] || rx capture -b "$DASH" >&2
+	cat "$SNAP/dashboard.json" >&2
+	return 1
+}
+
+# Clicks the first text $2 on block $1 of session $T.
+click_text() {
+	at=$(rx capture -b "$1" | perl -CSA -e 'my $want = shift;
+		while (<STDIN>) { my $x = index $_, $want; if ($x >= 0) { print $x + 1, " $."; exit } }' "$2")
+	[ -n "$at" ] || {
+		echo "no $2 to click in $1" >&2
+		return 1
+	}
+	click "$T" "$1" "${at% *}" "${at#* }"
+}
+
+# The Dashboard as a float: it opens for claude-1's tab, stays the only one,
+# and Enter on codex-1's card goes there and closes it. Then the CHAT link
+# opens it again, and as a tab it has no sidecar.
+dashboard_steps() {
+	"$RP" dashboard --for "$TCLAUDE" || return 1
+	within 50 one_dashboard floating || dashboard_refused "no single floating Agent Dashboard" || return 1
+	rx block call -b "$DASH" resize '{"columns":120,"rows":100}' >/dev/null || return 1
+	within_ms 4000 dashboard_fed || dashboard_refused "no claude-1 and codex-1 of the tab in dashboard.json within 4 s" || return 1
+	within_ms 4000 dashboard_shown || dashboard_refused "no claude-1 and codex-1 cards" || return 1
+
+	first=$DASH
+	for place in "" --tab; do
+		# shellcheck disable=SC2086 # no place is no argument
+		"$RP" dashboard $place --for "$TCLAUDE" || return 1
+		one_dashboard floating && [ "$DASH" = "$first" ] || dashboard_refused "dashboard $place moved or doubled $first" || return 1
+	done
+
+	# While CHAT has the keys, a click on a card only selects it.
+	press "$T" "$DASH" tab || return 1
+	click_text "$DASH" "╭ codex-1 " || return 1
+	press "$T" "$DASH" enter || return 1
+	within_ms 4000 focused_in "$T" "$TCODEX" || dashboard_refused "Enter focused $(focused_block "$T"), not $TCODEX" || return 1
+	within_ms 4000 no_dashboard || dashboard_refused "the float stayed after Enter" || return 1
+	dashboard_unfed || return 1
+
+	"$RP" select --sidecar "$TSIDE" --agent "$TCLAUDE" || return 1
+	within 50 tfeed_selected || return 1
+	click_text "$TSIDE" "Dashboard ↗" || return 1
+	within_ms 4000 one_dashboard floating || dashboard_refused "the CHAT link opened no Dashboard" || return 1
+	within_ms 4000 dashboard_fed || dashboard_refused "the CHAT link's Dashboard is not for $T's tab" || return 1
+	"$RP" dashboard close --block "$DASH" || return 1
+	no_dashboard || dashboard_refused "dashboard close left it open" || return 1
+
+	"$RP" dashboard --tab --for "$TCLAUDE" || return 1
+	within 50 one_dashboard tiled || dashboard_refused "no single Agent Dashboard in a tab" || return 1
+	window=$(flavored "$T" dev.raptorpack.dashboard | cut -d' ' -f2)
+	[ "$window" != "$(sidecar_state "$TSIDE" window)" ] || dashboard_refused "dashboard --tab opened no new tab" || return 1
+	# An agent beside it, or the tab would have no sidecar anyway.
+	beside=$(rx run -s "$T" -b "$DASH" --split=below --focus=false --shell=none -- "$N/bin/codex") || return 1
+	sleep 5
+	grep -qF "$beside" "$SNAP/dashboard.json" || dashboard_refused "the daemon sees no agent $beside in the Dashboard's tab" || return 1
+	has_blocks "$T" dev.raptorpack.sidecar 1 || {
+		echo "the Dashboard's tab got a sidecar: $(flavored "$T" dev.raptorpack.sidecar)" >&2
+		return 1
+	}
+	rx "do" -s "$T" -e "
+local _, err = rex.call('block.close', { session_id = '$T', block_id = '$beside' })
+if err then error(err) end" >/dev/null || return 1
+	rx block call -b "$DASH" resize '{"columns":120,"rows":45}' >/dev/null || return 1
+	wait_capture "$DASH" "╭ claude-1 " || return 1
+	press "$T" "$DASH" q q || return 1
+	within_ms 4000 no_dashboard || dashboard_refused "q did not close the Dashboard" || return 1
+	dashboard_unfed
+}
+
+close_dashboards() {
+	for block in $(flavored "$T" dev.raptorpack.dashboard | cut -d' ' -f1); do
+		"$RP" dashboard close --block "$block"
+	done
+}
+
+smoke_e2e_dashboard() {
+	[ -n "$TCODEX" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	dashboard_steps
+	ok=$?
+	close_dashboards
+	return "$ok"
+}
+
+# From the test shell, a focus of the open Dashboard and a jump that closes
+# it, each under 500 ms.
+dashboard_calls() {
+	worst=0
+	for _ in 1 2 3 4 5; do
+		"$RP" dashboard --float --for "$TCLAUDE" || return 1
+		one_dashboard floating || dashboard_refused "no single floating Agent Dashboard" || return 1
+		for call in "dashboard --for $TCLAUDE" "focus --agent $TCODEX --dashboard $DASH"; do
+			start=$(now_ms)
+			# shellcheck disable=SC2086 # a list of arguments
+			"$RP" $call || return 1
+			ms=$(($(now_ms) - start))
+			[ "$ms" -lt 500 ] || {
+				echo "$call took $ms ms, 500 or more" >&2
+				return 1
+			}
+			[ "$ms" -le "$worst" ] || worst=$ms
+		done
+		no_dashboard || dashboard_refused "focus --dashboard left the float open" || return 1
+	done
+	echo "     dashboard calls: at most $worst ms"
+}
+
+timing_e2e_dashboard() {
+	[ -n "$TCODEX" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	dashboard_calls
+	ok=$?
+	close_dashboards
+	return "$ok"
+}
+
+P1='' P2='' POND=''
+
+# Session $1 has one tiled Crabs strip; POND is its id and PFEED its
+# window's snapshot file, without .json.
+one_pond() {
+	found=$(flavored "$1" dev.raptorpack.pond) || return 1
+	case $found in
+	*" tiled Crabs") ;;
+	*) return 1 ;;
+	esac
+	[ "$(printf '%s\n' "$found" | grep -c .)" = 1 ] || return 1
+	POND=${found%% *}
+	window=${found#* }
+	PFEED=$SNAP/$(printf '%s' "${window%% *}" | sed 's/[^A-Za-z0-9._-]/_/g')
+}
+
+pond_fed() {
+	snap_get "$PFEED" 'join "\n", map { $_->{block} } @{ $s->{data}{members} || [] }' | grep -qxF "$1"
+}
+
+# Session $1's strip has a snapshot with agent $2, and draws it.
+pond_works() {
+	within_ms 5000 pond_fed "$2" || {
+		echo "$PFEED.json has no member $2 within 5 s: $(cat "$PFEED.json" 2>/dev/null)" >&2
+		return 1
+	}
+	rx block call -b "$POND" resize '{"columns":80,"rows":4}' >/dev/null || return 1
+	wait_capture "$POND" "claude" || {
+		rx capture -b "$POND" >&2
+		return 1
+	}
+}
+
+pond_toggles() {
+	got=$("$RP" pond toggle --block "$1") && [ "$got" = "$2" ] || {
+		echo "pond toggle --block $1 printed ${got:-nothing}, not $2" >&2
+		return 1
+	}
+}
+
+pond_steps() {
+	"$RP" settings set pond.auto_show true >/dev/null || return 1
+	P1=$(new_session e2e-pond) || return 1
+	shell=$(focused_block "$P1") || return 1
+	agent=$(rx run -s "$P1" -b "$shell" --split=below --focus=false --shell=none -- "$N/bin/claude") || return 1
+	within_ms 5000 one_pond "$P1" || {
+		echo "no single Crabs strip within 5 s: $(flavored "$P1" dev.raptorpack.pond)" >&2
+		return 1
+	}
+	pond_works "$P1" "$agent" || return 1
+	pond_toggles "$agent" hidden || return 1
+	within 50 has_blocks "$P1" dev.raptorpack.pond 0 || {
+		echo "pond toggle left the strip: $(flavored "$P1" dev.raptorpack.pond)" >&2
+		return 1
+	}
+
+	"$RP" settings set pond.auto_show false >/dev/null || return 1
+	"$RP" settings set sidecar.auto_show false >/dev/null || return 1
+	P2=$(new_session e2e-pond-only) || return 1
+	shell=$(focused_block "$P2") || return 1
+	agent=$(rx run -s "$P2" -b "$shell" --split=below --focus=false --shell=none -- "$N/bin/claude") || return 1
+	pond_toggles "$agent" shown || return 1
+	one_pond "$P2" || {
+		echo "the toggle opened no single Crabs strip: $(flavored "$P2" dev.raptorpack.pond)" >&2
+		return 1
+	}
+	pond_works "$P2" "$agent" || return 1
+	has_blocks "$P2" dev.raptorpack.sidecar 0 || {
+		echo "a sidecar opened with sidecar.auto_show false" >&2
+		return 1
+	}
+}
+
+# A new tab's strip opens by itself and closes by the toggle, and a toggled
+# one is fed without a sidecar. Both settings go back on every path.
+smoke_e2e_pond() {
+	auto=$("$RP" settings get sidecar.auto_show | sed -n 's/.*"value":\([a-z]*\)}$/\1/p')
+	[ -n "$auto" ] || return 1
+	pond_steps
+	ok=$?
+	"$RP" settings set pond.auto_show false >/dev/null || ok=1
+	"$RP" settings set sidecar.auto_show "$auto" >/dev/null || ok=1
+	for id in $P1 $P2; do
+		rx kill "$id" >/dev/null || ok=1
+	done
+	return "$ok"
+}
+
 # The ids of session $1's blocks labelled "Hub: …", one a line, each with
 # its label after a tab when $2 is set.
 hub_blocks() {
@@ -1742,5 +2004,8 @@ guarded smoke_e2e_hub_oneshot
 guarded smoke_e2e_hub_codex
 guarded smoke_e2e_hub_toggle_stop
 guarded timing_e2e_hub
+guarded smoke_e2e_dashboard
+guarded timing_e2e_dashboard
+guarded smoke_e2e_pond
 guarded smoke_e2e_hub_restore
 summary
