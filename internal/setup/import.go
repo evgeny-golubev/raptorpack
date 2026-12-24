@@ -723,9 +723,9 @@ func (v1 *v1Data) findChats(ctx context.Context, p paths.Paths, now time.Time) {
 		return
 	}
 	v1.found = true
-	var imported map[string]bool
+	var imported map[string][]int64
 	if err == nil {
-		imported, err = store.Imported(ctx, p.Database())
+		_, imported, err = store.Threads(ctx, p.Database())
 	}
 	if err != nil {
 		v1.skip("the chats, since %v", err)
@@ -759,7 +759,7 @@ func (v1 *v1Data) findChats(ctx context.Context, p paths.Paths, now time.Time) {
 		addChat(&tab, ws, messages)
 		var fresh int
 		for _, t := range tab.Threads {
-			if !imported[t.Key] && !v1.v3Threads[t.Key] {
+			if _, there := imported[t.Key]; !there && !v1.v3Threads[t.Key] {
 				fresh++
 			}
 		}

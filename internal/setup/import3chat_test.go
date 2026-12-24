@@ -90,9 +90,7 @@ func TestImportV3Chats(t *testing.T) {
 
 func TestImportV3ChatsImportedBefore(t *testing.T) {
 	const posts = `{"n":1,"thread":1,"tab":"i1/w1","kind":"say","from":{"author":"agent","tab":"i1/w1","name":"claude-1"},"text":"Review the parser","at":1,"imported":true,"part":"v1/ws-00aa/m1","orig":1}
-{"n":2,"thread":2,"tab":"i1/w1","kind":"say","from":{"author":"agent","tab":"i1/w1","name":"claude-1"},"text":"from 2.0","at":2,"imported":true,"part":"v2/7","orig":9}
 {"n":3,"thread":1,"tab":"i1/w1","kind":"say","from":{"author":"agent","tab":"i1/w1","name":"claude-2"},"text":"said in RaptorPack 3","at":3}
-{"n":4,"thread":2,"tab":"i1/w1","kind":"say","from":{"author":"agent","tab":"i1/w1","name":"claude-2"},"text":"to 2.0's","at":4}
 `
 	putV1 := func(h v1Home) {
 		h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
@@ -104,8 +102,11 @@ func TestImportV3ChatsImportedBefore(t *testing.T) {
 		putV1(h)
 		h.importAll()
 		h.putV3Chat("", posts)
+		runWant(t, h.importAll(), nil, "\nCopied from 1.x and RaptorPack 3:\n  - 1 chat thread of the tab \"backend\", to "+h.Database()+"\n")
+		h.wantRows(threadKeys, "ws-00aa/m1", "ws-00aa/m3", "v3/1")
+		h.wantRows("SELECT text FROM posts WHERE thread_id = 3", "said in RaptorPack 3")
+		h.wantRows("SELECT label FROM tabs", "backend")
 		runWant(t, h.importAll(), nil, "is left to copy.\n")
-		h.wantRows(threadKeys, "ws-00aa/m1", "ws-00aa/m3")
 	})
 
 	// RaptorPack 3 is newer, so its copy of a thread wins, in the tab of 1.x.
@@ -117,6 +118,7 @@ func TestImportV3ChatsImportedBefore(t *testing.T) {
 		h.wantRows(threadKeys, "ws-00aa/m1", "ws-00aa/m3")
 		h.wantThread("ws-00aa/m1", "backend/claude-1 says\n  Review the parser\n", "backend/claude-2 says\n  said in RaptorPack 3\n")
 		h.wantRows("SELECT label FROM tabs", "backend")
+		runWant(t, h.importAll(), nil, "is left to copy.\n")
 	})
 
 	t.Run("without 1.x", func(t *testing.T) {
@@ -128,6 +130,51 @@ func TestImportV3ChatsImportedBefore(t *testing.T) {
 		h.wantRows("SELECT concat_ws(' ', instance_id, window_id, closed) FROM tabs", "i1 w1 1")
 		runWant(t, h.importAll(), nil, nothingLeftV3)
 	})
+}
+
+// RaptorPack 3 names the threads that it imported from 2.0 by their number there.
+func TestImportV3ChatsOf20(t *testing.T) {
+	const (
+		from20 = `{"n":1,"thread":4,"tab":"i1/w1","kind":"ask","request":[1],"from":{"author":"agent","tab":"i1/w1","name":"claude-1"},"text":"from 2.0","at":1700000001,"imported":true,"part":"v2/7","orig":9}
+{"n":2,"thread":4,"tab":"i1/w1","kind":"note","request":1,"from":{"author":"raptorpack"},"text":"expired","at":1700000002,"imported":true,"part":"v2/7","orig":"note1"}
+`
+		since = `{"n":3,"thread":4,"tab":"i1/w1","kind":"say","from":{"author":"agent","tab":"i1/w1","name":"claude-2"},"text":"said in RaptorPack 3","at":1700000003}
+`
+		tab     = "INSERT INTO tabs (id, instance_id, session_id, session_label, window_id, label, position) VALUES (1, 'i1', 's1', 'work', 'w1', 'mine', 1);"
+		thread7 = tab + "INSERT INTO threads (id, tab_id) VALUES (7, 1);"
+		post    = "INSERT INTO posts (id, thread_id, author, kind, text, created_at) VALUES (9, 7, 'unknown', 'say', 'from 2.0', 1700000001);"
+		another = "INSERT INTO posts (id, thread_id, author, kind, text, created_at) VALUES (9, 7, 'unknown', 'say', 'new', 1800000000);"
+		copied  = "Copied from RaptorPack 3:\n  - 1 chat thread of the tab "
+	)
+	for name, c := range map[string]struct {
+		database, posts string
+		want            []string // the posts of the new thread, or none
+	}{
+		"nothing said since":      {thread7 + post, from20, nil},
+		"went on":                 {thread7 + post, from20 + since, []string{"say said in RaptorPack 3"}},
+		"no database":             {"", from20 + since, []string{"say from 2.0", "say said in RaptorPack 3"}},
+		"no such thread":          {tab, from20, []string{"say from 2.0"}},
+		"a new database's thread": {thread7 + another, from20 + since, []string{"say from 2.0", "say said in RaptorPack 3"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newV1Home(t)
+			if c.database != "" {
+				h.putV2(c.database)
+			}
+			h.putV3Chat("", c.posts)
+			if c.want == nil {
+				runWant(t, h.importAll(), nil, nothingLeftV3)
+				return
+			}
+			runWant(t, h.importAll(), nil, copied)
+			h.wantRows("SELECT kind || ' ' || text FROM posts JOIN threads ON threads.id = thread_id WHERE imported = 'v3/4' ORDER BY posts.id", c.want...)
+			h.wantRows("SELECT count(*) FROM threads WHERE imported IS NOT NULL", "1")
+			h.wantRows("SELECT count(*) FROM tabs", "1")
+			imported := h.snapshot()
+			runWant(t, h.importAll(), nil, nothingLeftV3)
+			h.wantSnapshot(imported)
+		})
+	}
 }
 
 // A tab that hasn't ended ends when findV1 is told that it is now.
@@ -177,25 +224,30 @@ func TestImportV3ChatsBroken(t *testing.T) {
 	runWant(t, h.importAll(), nil, nothingLeftV3, "  - the chats of RaptorPack 3, since ")
 }
 
-// The database of a 2.0 from before the import has the first step of the schema.
-func TestImportIntoAnOlderDatabase(t *testing.T) {
+// putV2 makes the database of a 2.0 from before the import.
+func (h v1Home) putV2(rows string) {
+	h.t.Helper()
 	schema, err := os.ReadFile("../store/schema.sql")
 	if err != nil {
-		t.Fatal(err)
+		h.t.Fatal(err)
 	}
-	h := newV1Home(t)
 	h.put(h.Database(), "")
 	db, err := sql.Open("sqlite", h.Database())
 	if err != nil {
-		t.Fatal(err)
+		h.t.Fatal(err)
 	}
-	_, err = db.Exec(string(schema) + `
-		INSERT INTO tabs (id, instance_id, session_id, session_label, window_id, label, position) VALUES (1, 'i0', 's0', 'work', 'w0', 'mine', 1);
-		INSERT INTO threads (id, tab_id) VALUES (1, 1);
-		PRAGMA user_version = 1;`)
+	_, err = db.Exec(string(schema) + rows + "PRAGMA user_version = 1;")
 	if err := errors.Join(err, db.Close()); err != nil {
-		t.Fatal(err)
+		h.t.Fatal(err)
 	}
+}
+
+// The database of a 2.0 from before the import has the first step of the schema.
+func TestImportIntoAnOlderDatabase(t *testing.T) {
+	h := newV1Home(t)
+	h.putV2(`
+		INSERT INTO tabs (id, instance_id, session_id, session_label, window_id, label, position) VALUES (1, 'i0', 's0', 'work', 'w0', 'mine', 1);
+		INSERT INTO threads (id, tab_id) VALUES (1, 1);`)
 	h.putV3Chat(v3Tabs, v3Posts)
 	runWant(t, h.importAll(), nil, "Copied from RaptorPack 3:\n  - 2 chat threads of the tab \"api\", to ")
 	h.wantRows("SELECT label || ' ' || coalesce(imported, 'none') FROM threads JOIN tabs ON tabs.id = tab_id ORDER BY threads.id",

@@ -291,33 +291,44 @@ func OpenToRead(ctx context.Context, path string) (*Store, error) {
 	return &Store{db}, nil
 }
 
-// Imported gives the keys of the threads imported from 1.x, without changing the
-// database, which the daemon may have open. A missing database has none.
-func Imported(ctx context.Context, path string) (map[string]bool, error) {
-	keys := map[string]bool{}
+// Threads gives the times of the posts of each thread by its number, and also by
+// its key when it was imported. It doesn't change the database, which the daemon may
+// have open. A missing one has none.
+func Threads(ctx context.Context, path string) (byID map[int][]int64, byKey map[string][]int64, err error) {
 	s, err := OpenToRead(ctx, path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return keys, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = s.Close() }()
 	var done int
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&done); err != nil || done < slices.Index(steps, importedThreads)+1 {
-		return keys, err
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&done); err != nil || done == 0 {
+		return nil, nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT imported FROM threads WHERE imported IS NOT NULL`)
+	key := "''"
+	if done > slices.Index(steps, importedThreads) {
+		key = "coalesce(t.imported, '')"
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, `+key+`, coalesce(p.created_at, 0)
+		FROM threads t LEFT JOIN posts p ON p.thread_id = t.id`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = rows.Close() }()
+	byID, byKey = map[int][]int64{}, map[string][]int64{}
 	for rows.Next() {
+		var id int
 		var key string
-		if err := rows.Scan(&key); err != nil {
-			return nil, err
+		var at int64
+		if err := rows.Scan(&id, &key, &at); err != nil {
+			return nil, nil, err
 		}
-		keys[key] = true
+		byID[id] = append(byID[id], at)
+		if key != "" {
+			byKey[key] = byID[id]
+		}
 	}
-	return keys, rows.Err()
+	return byID, byKey, rows.Err()
 }

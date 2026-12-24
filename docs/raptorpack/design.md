@@ -795,7 +795,7 @@ isn't set. Old files are only read. RaptorPack 3's value wins over 1.x's, and
 | RaptorPack 3's `settings.lua`: `auto_show`, `width`, `tabs`, `pond_auto_show`, `dashboard_open` | `config.toml`. Setup reads plain values and runs no Lua. `side` and other keys are named and left out |
 | RaptorPack 3 without `pond_auto_show` | `pond.auto_show = false`, as its pond was off by default |
 | RaptorPack 3's `tasks_state.json`, `reminders_state.json` | The task tabs' data folders, when those have none |
-| RaptorPack 3's chats | Closed threads. Those that it had imported from 1.x or 2.0 don't come twice |
+| RaptorPack 3's chats | Closed threads, once. Of one that it had imported from 1.x or 2.0 and that the database still has, only what was said in RaptorPack 3 comes in, as a thread of its own. When the database doesn't have it any more, all of it comes |
 | rex-resume's line in `init.lua` | `resume.enabled`: on when the line is active, or 2.0, RaptorPack 3 or our switch commented it out. Off when 1.x is there and the line is missing, or the user commented it out |
 | rex-resume's `mode` | `resume.mode`. Its `programs` and `native` are named and left out |
 

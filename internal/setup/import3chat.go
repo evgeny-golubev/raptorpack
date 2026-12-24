@@ -75,7 +75,7 @@ func (v1 *v1Data) findV3Chats(ctx context.Context, p paths.Paths, now time.Time)
 	if !ok || len(posts) == 0 {
 		return
 	}
-	imported, err := store.Imported(ctx, p.Database())
+	byID, imported, err := store.Threads(ctx, p.Database())
 	if err != nil {
 		v1.skip("the chats of RaptorPack 3, since %v", err)
 		return
@@ -94,19 +94,29 @@ func (v1 *v1Data) findV3Chats(ctx context.Context, p paths.Paths, now time.Time)
 	old := map[string]*store.OldTab{}
 	var order []*store.OldTab
 	for _, id := range slices.Sorted(maps.Keys(threads)) {
-		key, fromV1 := strings.CutPrefix(parts[id], "v1/")
-		if !fromV1 {
-			key = fmt.Sprintf("v3/%d", id)
-		}
-		if strings.HasPrefix(parts[id], "v2/") || imported[key] {
+		posts, key := threads[id], fmt.Sprintf("v3/%d", id)
+		if _, there := imported[key]; there {
 			continue
 		}
-		name := threads[id][0].Tab
+		// Of a thread that is there already, only what was said in RaptorPack 3 is new.
+		v1Key, fromV1 := strings.CutPrefix(parts[id], "v1/")
+		switch times, there := imported[v1Key]; {
+		case fromV1 && !there:
+			key = v1Key
+		case fromV1: // an earlier import may have taken what is new too
+			posts = slices.DeleteFunc(posts, func(p v3Post) bool { return p.Part != "" || slices.Contains(times, int64(p.At)) })
+		case in20(parts[id], posts, byID):
+			posts = slices.DeleteFunc(posts, func(p v3Post) bool { return p.Part != "" })
+		}
+		if len(posts) == 0 {
+			continue
+		}
+		name := posts[0].Tab
 		tab := old[name]
 		if tab == nil {
 			made, ok := v3OldTab(tabs[name], now)
 			if !ok && fromV1 {
-				workspace, _, _ := strings.Cut(key, "/")
+				workspace, _, _ := strings.Cut(v1Key, "/")
 				made, ok = v1TabOf(p.Home, workspace, now)
 			}
 			if !ok {
@@ -116,12 +126,20 @@ func (v1 *v1Data) findV3Chats(ctx context.Context, p paths.Paths, now time.Time)
 			tab = &made
 			old[name], order = tab, append(order, tab)
 		}
-		addV3Thread(tab, key, threads[id])
+		addV3Thread(tab, key, posts)
 		v1.v3Threads[key] = true
 	}
 	for _, tab := range order {
 		v1.offerChat(p, len(tab.Threads), *tab)
 	}
+}
+
+// in20 tells whether the thread that RaptorPack 3 imported as part, v2/ID, is still
+// in the database. A database made since can have another thread with that number.
+func in20(part string, posts []v3Post, byID map[int][]int64) bool {
+	number, _ := strings.CutPrefix(part, "v2/")
+	id, err := strconv.Atoi(number)
+	return err == nil && slices.ContainsFunc(posts, func(p v3Post) bool { return p.Part != "" && slices.Contains(byID[id], int64(p.At)) })
 }
 
 // readV3Chat gives the last record of each key. One without a key is broken. A
