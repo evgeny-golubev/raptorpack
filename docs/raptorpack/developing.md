@@ -455,7 +455,7 @@ These are the steps for 2.5.0. For a later release, put its number in place of
 **OK** in front of a step means: the maintainer has to agree to it on the day, just
 before it runs. An agent never does such a step on its own, and one OK is for one step.
 
-What is so before the first step:
+Before you start, this should be true:
 
 - `v2` has 2.0 and 2.5, `main` has 1.x at `v1.10.0`, and `v1` keeps 1.x at the same
   commit. The renamed repository and the tap `evgeny-golubev/homebrew-tap` are there
@@ -567,8 +567,8 @@ less /tmp/raptorpack-notes.md
 Then publish:
 
 ```sh
-GITHUB_TOKEN="$(gh auth token)" goreleaser release --clean --release-notes=/tmp/raptorpack-notes.md
-rm /tmp/raptorpack-notes.md
+GITHUB_TOKEN="$(gh auth token)" goreleaser release --clean --release-notes=/tmp/raptorpack-notes.md &&
+	rm /tmp/raptorpack-notes.md
 ```
 
 It builds both binaries into `dist/`, makes the GitHub release with the archives and
@@ -593,22 +593,19 @@ publish it again:
 gh release delete v2.5.0 -R evgeny-golubev/raptorpack
 ```
 
-It asks first, and keeps the tag.
+It asks first, and keeps the tag. The release notes are still in `/tmp`, since they are
+deleted only after a full run.
 
 **If 2.5.0 turns out to be broken,** don't publish other files under the same tag: the
-cask and `checksums.txt` hold their checksums. Correct it and release 2.5.1. To stop new
-installs until then, with another **OK**, mark it as a pre-release as above, and
-revert the last commit of the tap:
+cask and `checksums.txt` hold their checksums. Correct it and release 2.5.1 quickly.
 
-```sh
-gh repo clone evgeny-golubev/homebrew-tap /tmp/raptorpack-tap
-git -C /tmp/raptorpack-tap log -1
-git -C /tmp/raptorpack-tap revert --no-edit HEAD
-git -C /tmp/raptorpack-tap push
-```
+Leave the tap alone until then. Homebrew upgrades to whatever version the cask has, also
+to an older one. So if you revert the tap's commit, new installs get 2.0.0, but the next
+`brew upgrade` also puts the 2.0.0 binary on every Mac that has 2.5.0, under 2.5's Rex
+plugin, hooks and daemon.
 
-Go on after `log` only if that commit is the cask of 2.5.0. Delete the clone afterwards.
-Whoever has 2.5.0 keeps it.
+With another **OK**, you can mark 2.5.0 as a pre-release as above. Then
+`raptorpack update` doesn't find it any more, but Homebrew still installs it.
 
 ### 9. Check what users get
 
@@ -651,7 +648,8 @@ Whether `main` moves from 1.x to 2.5 is the maintainer's choice, and 2.5.0 works
 either way.
 
 - **It stays:** the repository's page and a new clone show 1.x. Nothing changes for
-  1.x users.
+  1.x users. 2.0.0's setup can't newly install its Claude Code plugin, since it adds the
+  marketplace from `main`, and 1.x's has another name, `rex-extensions`.
 - **It moves:** the page shows 2.5. A 1.x checkout that follows `main` loses its
   extensions with the next `git pull`, and its `require("extensions.rex-…")` lines
   fail until the user moves to RaptorPack or to `v1`. So announce it first. 2.0.0 adds
@@ -665,16 +663,16 @@ make build
 D=$(mktemp -d /private/tmp/rp-1x.XXXXXX) && echo "$D"
 E="$D/.config/rex/extensions"
 git clone -q . "$E" && git -C "$E" checkout -q -B main v1.10.0
-echo '{"auto_show": false, "tabs": ["session", "changes"]}' >"$E/rex-sidecar/settings.json"
+echo '{"auto_show": false, "tabs": {"order": ["Session", "Changes", "Tasks"]}}' >"$E/rex-sidecar/settings.json"
 echo 'require("extensions.rex-sidecar")' >"$D/.config/rex/init.lua"
 git -C "$E" merge -q --ff-only origin/v2
 env -i HOME="$D" PATH=/usr/bin:/bin SHELL=/bin/sh REX_SERVER="unix://$D/none" "$PWD/bin/raptorpack" setup --dry-run --import
 git -C "$E" checkout -q v1.10.0 && ls -d "$E"/rex-*
 ```
 
-Setup must list the auto-show and the tab from the 1.x settings, and turn the
-`rex-sidecar` line off. The last command shows the five 1.x extensions again. Then
-delete the folder that the second command printed.
+Setup must list the auto-show and the tabs Changes and Tasks from the 1.x settings,
+and turn the `rex-sidecar` line off. The last command shows the five 1.x extensions
+again. Then delete the folder that the second command printed.
 
 **OK** for the move. Before it: `git merge-base --is-ancestor origin/main v2.5.0 && echo ok`
 prints `ok`.
@@ -684,8 +682,8 @@ git push origin 'v2.5.0^{commit}:refs/heads/main'
 ```
 
 To undo it, with another **OK**: `git push --force-with-lease origin origin/v1:refs/heads/main`.
-Who pulled in between has to run `git fetch` and `git reset --hard origin/main` in the
-checkout.
+Anyone who pulled in the meantime has to run `git fetch` and
+`git reset --hard origin/main` in their checkout. That drops their uncommitted changes.
 
 ### 11. Announce it
 
@@ -799,6 +797,16 @@ back, correct that and run it again before you go on. Then:
 - **To RaptorPack 3:** in its checkout, run `bin/raptorpack setup --yes`, since the
   hooks, skills and status lines that 2.5 took over are gone now. Without `--yes` it only
   shows the changes. `bin/raptorpack doctor` there checks it.
+- **To 2.0, if 2.0's setup had installed the Claude Code plugin:** 2.5's uninstall
+  doesn't bring that one back, and 2.0's setup can't add its marketplace while `main` is
+  1.x. So before you run 2.0's setup as below, run:
+
+  ```sh
+  claude plugin marketplace add 'https://github.com/evgeny-golubev/raptorpack.git#v2.0.0'
+  ```
+
+  Then turn "Claude Code plugin" on in setup's list, and set the plugin's options again
+  in Claude Code. This was tried only with a stub `claude`.
 - **To 2.0, while Homebrew still has 2.0.0:** `"$(brew --prefix)/bin/raptorpack" version`
   says `raptorpack 2.0.0`. Run `"$(brew --prefix)/bin/raptorpack" setup`, then
   `rex config reload`.
