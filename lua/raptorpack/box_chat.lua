@@ -67,16 +67,29 @@ local function row_of(l, n)
 	return f.concat(f.pad(row, room, true), { { " " } }, at)
 end
 
---- The CHAT box, foldable as "chat"; no rows without lines or an error.
+M.dashboard = "dashboard"
+
+--- True when cell x (from 1) of a drawn row is on its Dashboard link.
+function M.on_dashboard(row, x)
+	return f.id_at(row, x) == M.dashboard
+end
+
+--- The CHAT box, foldable as "chat", its title with the Dashboard link; no
+--- rows without lines or an error.
 function M.chat(talk, cols, folded, focus)
 	local lines = talk.chat or {}
 	local err = talk.error or ""
 	if #lines == 0 and err == "" then
 		return {}
 	end
-	local right = {}
+	local right = { { "Dashboard ↗", teal, id = M.dashboard } }
 	if (tonumber(talk.earlier) or 0) > 0 then
-		right = { { "+" .. talk.earlier .. " earlier", c.dim } }
+		local earlier = { { "+" .. talk.earlier .. " earlier", c.dim } }
+		right = f.concat(right, { { " · ", c.dim } }, earlier)
+		-- f.section drops a title's right part when CHAT has less than 4 cells.
+		if f.width(right) > cols - 11 then
+			right = earlier
+		end
 	end
 	local out = {}
 	f.section(out, cols, teal, "CHAT", right, function(n)

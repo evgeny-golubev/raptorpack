@@ -376,9 +376,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 2, Task 5
 
-- [ ] Port v3's `M.dashboard` span (id `dashboard`) into the CHAT title, left of `+N earlier`, dropped first when there is no room. A click on it runs `dashboard --sidecar <self.id> --for <selected member's block>`, else with no member `--for` is left out.
-- [ ] Tests: the span's id; it fits at 24 columns or is dropped; a click logs the call with `timeout = 5`; a failure shows the toast; rewrite only the CHAT goldens.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Port v3's `M.dashboard` span (id `dashboard`) into the CHAT title, left of `+N earlier`, dropped first when there is no room. A click on it runs `dashboard --sidecar <self.id> --for <selected member's block>`, else with no member `--for` is left out.
+- [x] Tests: the span's id; it fits at 24 columns or is dropped; a click logs the call with `timeout = 5`; a failure shows the toast; rewrite only the CHAT goldens.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 17: Window feeds by reader
 

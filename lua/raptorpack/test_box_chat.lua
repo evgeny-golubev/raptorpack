@@ -157,15 +157,45 @@ end
 function tests.earlier_in_the_title()
 	local talk = council_talk()
 	talk.earlier = 3
-	has(box.chat(talk, 40), "╭ CHAT ──────────────────── +3 earlier ╮")
+	has(box.chat(talk, 40), "╭ CHAT ────── Dashboard ↗ · +3 earlier ╮")
 	local top = text(box.chat(talk, 24)[2])
-	equal(top:match("^▾ CHAT +%+3 earlier$") ~= nil, true, "narrow heading: " .. top)
+	equal(top:match("^▾ CHAT +%+3 earlier$") ~= nil, true, "narrow heading drops the link first: " .. top)
 	local narrow = box.chat(talk, 14)
 	fits(narrow, 14, "narrow")
 	lacks(narrow, "earlier")
 	has(narrow, "▾ CHAT")
 	talk.earlier = 0
 	lacks(box.chat(talk, 40), "earlier")
+end
+
+local function id_cell(row, id)
+	local x = 1
+	for _, s in ipairs(row) do
+		if s.id == id then
+			return x
+		end
+		x = x + rex.text.width(s[1])
+	end
+end
+
+function tests.dashboard_link()
+	local talk = council_talk()
+	local top = box.chat(talk, 40)[2]
+	has({ top }, "╭ CHAT ─────────────────── Dashboard ↗ ╮")
+	equal(box.dashboard, "dashboard", "the span's id")
+	local x = id_cell(top, box.dashboard)
+	equal(x ~= nil, true, "the span is in the title")
+	equal(box.on_dashboard(top, x), true, "its first cell")
+	equal(box.on_dashboard(top, x + 10), true, "its last cell")
+	equal(box.on_dashboard(top, x - 1), false, "left of it")
+	equal(box.on_dashboard(top, x + 11), false, "right of it")
+	local narrow = box.chat(talk, 24)[2]
+	equal(text(narrow), "▾ CHAT" .. string.rep(" ", 7) .. "Dashboard ↗", "fits at 24 columns")
+	equal(box.on_dashboard(narrow, 24), true, "narrow link")
+	lacks(box.chat(talk, 16), "Dashboard")
+	talk.earlier = 3
+	equal(id_cell(box.chat(talk, 24)[2], box.dashboard), nil, "no room: dropped first")
+	equal(box.on_dashboard(box.chat(talk, 40, { chat = true })[2], 18), true, "folded title keeps it")
 end
 
 function tests.error_alone()

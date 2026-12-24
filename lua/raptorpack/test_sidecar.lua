@@ -1181,6 +1181,52 @@ function tests.held_enter_and_click_answer()
 	has(draw(b), "! Answer with raptorpack answer 5 TEXT", "a refused input: the toast")
 end
 
+--- The drawn CHAT title's row and the first cell of its Dashboard link.
+local function dashboard_link(b)
+	for y, row in ipairs(b.cache.drawn) do
+		if row.box == "chat" then
+			local x = 1
+			for _, span in ipairs(row) do
+				if span.id == "dashboard" then
+					return x, y
+				end
+				x = x + real.text.width(span[1])
+			end
+		end
+	end
+	error("no Dashboard link drawn")
+end
+
+function tests.chat_dashboard_link_opens_the_dashboard()
+	local b = held_ready()
+	b.state.folded = { main = true, agents = true, open = true }
+	draw(b)
+	local x, y = dashboard_link(b)
+	click(b, x, y)
+	equal(b.state.folded.chat, nil, "the link doesn't fold CHAT")
+	run()
+	equal(argvs(), "dashboard --sidecar side --for block:2", "dashboard argv")
+	equal(st.started[1].timeout, 5, "the talk limit")
+	all_strings()
+	click(b, x - 2, y)
+	equal(b.state.folded.chat, true, "the rest of the title folds")
+	equal(#st.started, 1, "and runs nothing")
+	st.result = { ok = false, code = 1, stderr = "raptorpack: the daemon isn't running" }
+	x, y = dashboard_link(b)
+	click(b, x, y)
+	run()
+	has(draw(b), "! raptorpack: the daemon isn't running", "a failure toasts")
+end
+
+function tests.chat_dashboard_link_without_members()
+	local b = held_ready(function(data)
+		data.members = {}
+	end)
+	click(b, dashboard_link(b))
+	run()
+	equal(argvs(), "dashboard --sidecar side", "no member: no --for")
+end
+
 function tests.held_x_cancels()
 	local b = held_ready()
 	press(b, "x")

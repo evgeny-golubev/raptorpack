@@ -14,7 +14,7 @@ Write the tests
   Pushing to main needs
   the user's OK
 
-▾ CHAT
+▾ CHAT       Dashboard ↗
 ● you → all  Start 09:16
 ● you → 2 agents   09:17
   ↳ cla… delivered 09:17

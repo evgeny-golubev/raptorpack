@@ -16,7 +16,7 @@
 │   the user's OK                      │
 ╰──────────────────────────────────────╯
 
-╭ CHAT ────────────────────────────────╮
+╭ CHAT ─────────────────── Dashboard ↗ ╮
 │ ● you → all  Starting the logi 09:16 │
 │ ● you → 2 agents  Who takes th 09:17 │
 │   ↳ claude-1         delivered 09:17 │

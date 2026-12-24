@@ -17,6 +17,7 @@ local tabs = require("extensions.raptorpack.tabs")
 local settings_page = require("extensions.raptorpack.settings_page")
 local format = require("extensions.raptorpack.format")
 local agents_open = require("extensions.raptorpack.box_agents_open")
+local box_chat = require("extensions.raptorpack.box_chat")
 local runner = require("extensions.raptorpack.tab_runner")
 
 local M = {}
@@ -325,8 +326,13 @@ local function fold(self, id)
 	self:redraw()
 end
 
-local timeouts =
-	{ diff = cli.DIFF_TIMEOUT, answer = cli.TALK_TIMEOUT, cancel = cli.TALK_TIMEOUT, hub = cli.TALK_TIMEOUT }
+local timeouts = {
+	diff = cli.DIFF_TIMEOUT,
+	answer = cli.TALK_TIMEOUT,
+	cancel = cli.TALK_TIMEOUT,
+	hub = cli.TALK_TIMEOUT,
+	dashboard = cli.TALK_TIMEOUT,
+}
 
 --- Runs each argv in turn in a task, stopping at the first failure, which
 --- shows as the toast, then calls done(ok) if given. Calls run one after
@@ -393,6 +399,17 @@ end
 --- details follow even when that pane already has the focus.
 local function focus(self, agent)
 	pick(self, agent, { select_argv(self, agent), { "focus", "--agent", agent } })
+end
+
+--- Opens the Dashboard at the shown member's tab, if there is one.
+local function open_dashboard(self)
+	local argv = { "dashboard", "--sidecar", self.id }
+	local m = shown(self)
+	if m then
+		argv[#argv + 1] = "--for"
+		argv[#argv + 1] = m.block
+	end
+	run_cli(self, { argv })
 end
 
 local function current(self)
@@ -920,6 +937,8 @@ M.type = {
 				if i and mod.click then
 					tab_result(self, mod.click(ts, tab_data(self, t, ts), i, ev.x), t, ts)
 				end
+			elseif row and box_chat.on_dashboard(row, ev.x) then
+				open_dashboard(self)
 			elseif row and row.box then
 				fold(self, row.box)
 			elseif row and row.agent then
