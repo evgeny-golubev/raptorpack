@@ -666,9 +666,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 5, Task 34
 
-- [ ] `smoke_e2e_rex_do_hub`, after `smoke_e2e_hub_toggle_stop`, with the stub codex: `rx do hub_run` with 1.x's arguments starts a run and gives its ID; `hub_status` lists it under 1.x's field names; `hub_read` has the stub's output; `hub_toggle` shows it; `hub_stop` ends it and its float is gone. `rx do raptorpack_sidecar_toggle` hides and shows the sidecar.
-- [ ] Tests: `argv_grew codex` for exactly one run; `smoke_e2e_hub_path || exit 1` stays first; guards before and after.
-- [ ] run tests - must pass (`make check-e2e`)
+- [x] `smoke_e2e_rex_do_hub`, after `smoke_e2e_hub_toggle_stop`, with the stub codex: `rx do hub_run` with 1.x's arguments starts a run and gives its ID; `hub_status` lists it under 1.x's field names; `hub_read` has the stub's output; `hub_toggle` shows it; `hub_stop` ends it and its float is gone. `rx do raptorpack_sidecar_toggle` hides and shows the sidecar.
+- [x] Tests: `argv_grew codex` for exactly one run; `smoke_e2e_hub_path || exit 1` stays first; guards before and after.
+- [x] run tests - must pass (`make check-e2e`)
 
 ### Task 36: E2E: setup, doctor, uninstall
 

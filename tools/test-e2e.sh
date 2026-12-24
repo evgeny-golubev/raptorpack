@@ -1360,6 +1360,75 @@ smoke_e2e_hub_toggle_stop() {
 	argv_grew claude "$before"
 }
 
+HUB4=''
+
+# Runs a Rex action as claude-1's pane.
+do_action() {
+	rx "do" -s "$T" -b "$TCLAUDE" "$@"
+}
+
+# Prints Perl expression $1 of the JSON on standard input, decoded into $v.
+json_get() {
+	perl -MJSON::PP -e 'local $/; my $v = eval { decode_json(<STDIN>) } or exit 1; print eval($ARGV[0]) // "", "\n"' "$1"
+}
+
+action_reads() {
+	do_action hub_read id="$HUB4" | json_get '$v->{output}' | grep -q "$1"
+}
+
+rex_do_hub_steps() {
+	out=$(do_action hub_run agent=codex mode=interactive task="look around" cwd="$N" parent="$TCLAUDE" wait=false announce=false) || return 1
+	HUB4=$(printf '%s\n' "$out" | json_get '$v->{id}') && [ -n "$HUB4" ] || {
+		echo "hub_run gave no id: $out" >&2
+		return 1
+	}
+	within 50 run_is "$HUB4" layer_state minimized || hub_refused "$HUB4" "the float is not minimized" || return 1
+	block=$(run_field "$HUB4" block_id)
+	out=$(do_action hub_status) || return 1
+	got=$(printf '%s\n' "$out" | json_get 'join " ", map { "$_->{agent} $_->{status} $_->{child_block_id}" } grep { $_->{id} eq "'"$HUB4"'" } @{ $v->{runs} }')
+	[ -n "$block" ] && [ "$got" = "codex running $block" ] || {
+		echo "hub_status has '$got' for $HUB4, not 'codex running $block': $out" >&2
+		return 1
+	}
+	within 50 action_reads "stub codex ready" || {
+		echo "hub_read has no stub codex ready: $(do_action hub_read id="$HUB4" 2>&1)" >&2
+		return 1
+	}
+	do_action hub_toggle id="$HUB4" >/dev/null || return 1
+	within 20 run_is "$HUB4" layer_state normal || hub_refused "$HUB4" "hub_toggle did not show the float" || return 1
+	do_action hub_stop id="$HUB4" >/dev/null || return 1
+	within 20 run_is "$HUB4" status stopped || hub_refused "$HUB4" "hub_stop did not stop the run" || return 1
+	within 20 block_gone "$T" "$block" || {
+		echo "the float $block is still there 2 s after hub_stop" >&2
+		return 1
+	}
+	got=$(do_action hub_status id="$HUB4" | json_get '"$v->{user_closed} $v->{explicit_stop}"')
+	[ "$got" = "1 1" ] || {
+		echo "hub_status of the stopped run has user_closed and explicit_stop '$got', not '1 1'" >&2
+		return 1
+	}
+}
+
+# `rex do` with 1.x's names and arguments drives one Hub run from start to
+# stop, and the sidecar's action hides and shows the first tab's sidecar.
+smoke_e2e_rex_do_hub() {
+	[ -n "$TFEED" ] && [ -n "$AGENT" ] || {
+		echo "skipped: smoke_e2e_sidecar or smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	before=$(argv_lines codex)
+	rex_do_hub_steps || return 1
+	argv_grew codex "$before"
+	tail -1 "$N/argv.codex" | grep -q "look around" || {
+		echo "the codex run lacks its task: $(tail -1 "$N/argv.codex")" >&2
+		return 1
+	}
+	for want in 0 1; do
+		rx "do" -s "$S" -b "$AGENT" raptorpack_sidecar_toggle >/dev/null || return 1
+		wait_blocks "$S" dev.raptorpack.sidecar "$want" || return 1
+	done
+}
+
 # The sidecar's Hub calls on the stopped run: toggle refused, stop a no-op,
 # each under 500 ms.
 timing_e2e_hub() {
@@ -1998,6 +2067,7 @@ guarded timing_e2e_talk
 guarded smoke_e2e_hub_oneshot
 guarded smoke_e2e_hub_codex
 guarded smoke_e2e_hub_toggle_stop
+guarded smoke_e2e_rex_do_hub
 guarded timing_e2e_hub
 guarded smoke_e2e_dashboard
 guarded timing_e2e_dashboard
