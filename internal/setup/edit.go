@@ -353,40 +353,6 @@ func (f File) replaceFolderLink() (err error) {
 	return nil
 }
 
-// putBackFolderLink undoes replaceFolderLink. The folder has to be empty.
-func putBackFolderLink(home, path, target string) error {
-	_, linked, err := readFolderLink(home, path)
-	if err != nil {
-		return fmt.Errorf("the link %s can't be put back: %w", path, err)
-	}
-	if linked {
-		return nil // never replaced, or the user's own since
-	}
-	entries, err := os.ReadDir(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("the link %s to %s can't be put back: %w", path, target, err)
-	}
-	if len(entries) > 0 {
-		var names []string
-		for _, e := range entries {
-			names = append(names, e.Name())
-		}
-		return fmt.Errorf("%s was a link to %s and now is a folder with %s in it; move that away and uninstall again",
-			path, target, strings.Join(names, ", "))
-	}
-	if err == nil {
-		crashPoint()
-		if err := syscall.Rmdir(path); err != nil {
-			return fmt.Errorf("remove %s: %w", path, err)
-		}
-	}
-	crashPoint()
-	if err := os.Symlink(target, path); !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil // the folder that it was in is gone too
-}
-
 // fileCheckLinks reports the first link on the way from home to path. Outside
 // home that is the first one that isn't root's, as /tmp and /var are on macOS.
 func fileCheckLinks(home, path string) error {
@@ -433,11 +399,29 @@ func fileRemove(path string) error {
 	return os.Remove(path)
 }
 
+// finderFile is what the Finder leaves in each folder that it showed.
+const finderFile = ".DS_Store"
+
+func isFinderFile(d fs.DirEntry) bool { return d.Name() == finderFile && d.Type().IsRegular() }
+
+// removeFolder removes a folder that is empty but for the Finder's file.
+func removeFolder(path string) error {
+	// Lstat first, since ReadDir would list what is behind a link put there since.
+	if info, err := os.Lstat(path); err == nil && info.IsDir() {
+		if entries, err := os.ReadDir(path); err == nil && len(entries) == 1 && isFinderFile(entries[0]) {
+			if err := fileRemove(filepath.Join(path, finderFile)); err != nil {
+				return err
+			}
+		}
+	}
+	crashPoint()
+	// Not os.Remove: it would also delete a file or link put there since.
+	return syscall.Rmdir(path)
+}
+
 func fileRemoveDirs(created []string) error {
 	for i := len(created) - 1; i >= 0; i-- {
-		crashPoint()
-		// Not os.Remove: it would also delete a file or link put there since.
-		err := syscall.Rmdir(created[i])
+		err := removeFolder(created[i])
 		// ErrExist is also what a folder that isn't empty gives.
 		if err != nil && !errors.Is(err, fs.ErrExist) && !errors.Is(err, fs.ErrNotExist) &&
 			!errors.Is(err, syscall.ENOTDIR) {

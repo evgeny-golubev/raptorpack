@@ -247,10 +247,23 @@ func (r *record) done(id string, s step) error {
 		return nil
 	}
 	delete(r.Files, path)
-	if data := rec.readBackup(path); data != nil && s.after != nil && bytes.Equal(data, s.after) {
+	if r.dropsBackup(rec, s) {
 		return fileRemove(path + backupSuffix)
 	}
 	return nil
+}
+
+// dropsBackup tells whether the backup of a file goes with our part of it: when
+// it was put back, or when the folder has to be empty for a link to come back.
+func (r *record) dropsBackup(rec fileRecord, s step) bool {
+	data := rec.readBackup(s.file.Path)
+	if data == nil || !s.change.empty() {
+		return false
+	}
+	if s.after == nil {
+		return r.inReplaced(s.file.Path)
+	}
+	return bytes.Equal(data, s.after)
 }
 
 // tidy removes the folders that no file of ours needs any more, and saves. With
@@ -311,7 +324,7 @@ func (r *record) tidyReplaced(links bool) (linksLeft, err error) {
 			continue
 		}
 		if links {
-			if left := putBackFolderLink(r.home, path, r.Replaced[path]); left != nil {
+			if left := r.putBackFolderLink(path); left != nil {
 				linksLeft = errors.Join(linksLeft, left)
 				continue
 			}
@@ -322,6 +335,109 @@ func (r *record) tidyReplaced(links bool) (linksLeft, err error) {
 		r.Folders = slices.DeleteFunc(r.Folders, func(dir string) bool { return inFolder(path, dir) })
 	}
 	return linksLeft, err
+}
+
+// putBackFolderLink undoes replaceFolderLink. Nothing but folders of ours may be
+// in the folder.
+func (r *record) putBackFolderLink(path string) error {
+	_, linked, err := readFolderLink(r.home, path)
+	if err != nil {
+		return fmt.Errorf("the link %s can't be put back: %w", path, err)
+	}
+	if linked {
+		return nil // never replaced, or the user's own since
+	}
+	if err := r.linkBlocked(path, func(string) bool { return false }); err != nil {
+		return err
+	}
+	if err := removeFolder(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", path, err)
+	}
+	crashPoint()
+	if err := os.Symlink(r.Replaced[path], path); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil // the folder that it was in is gone too
+}
+
+// blockedLinks returns why links that folders replaced can't come back after the
+// removals, by path. An item that stays in such a folder is no reason: review
+// tells about it.
+func (r *record) blockedLinks(removals []Item) map[string]error {
+	stays := map[string]bool{} // a file of the user's in the place of ours
+	for _, it := range removals {
+		p, _ := it.Plan() // review reports the error
+		for _, s := range p {
+			stays[s.file.Path] = s.after != nil
+		}
+	}
+	blocked := map[string]error{}
+	for path := range r.Replaced {
+		if _, managed := r.Files[path]; managed {
+			continue
+		}
+		err := r.linkBlocked(path, func(file string) bool {
+			_, ours := r.Files[file]
+			return ours && !stays[file]
+		})
+		if err != nil {
+			blocked[path] = err
+		}
+	}
+	return blocked
+}
+
+// linkAway tells whether the link of the extensions folder still has to come back.
+func (r *record) linkAway() bool {
+	path := extensionsPath(r.home)
+	_, replaced := r.Replaced[path]
+	_, err := os.Readlink(path)
+	return replaced && err != nil
+}
+
+// linkBlocked returns why the replaced link at path can't come back once the
+// files that goes is true for are removed, or nil.
+func (r *record) linkBlocked(path string, goes func(path string) bool) error {
+	if _, err := os.Readlink(path); err == nil {
+		return nil
+	}
+	names, err := r.inTheWay(path, goes)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the link %s to %s can't be put back: %w", path, r.Replaced[path], err)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	for i, name := range names {
+		names[i] = strings.TrimPrefix(name, path+string(filepath.Separator))
+	}
+	return fmt.Errorf("%s was a link to %s and now is a folder with %s in it; move that away and uninstall again",
+		path, r.Replaced[path], strings.Join(names, ", "))
+}
+
+// inTheWay lists what is in the folder but isn't ours, or stays.
+func (r *record) inTheWay(folder string, goes func(path string) bool) (names []string, err error) {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		path := filepath.Join(folder, e.Name())
+		file, backup := strings.CutSuffix(path, backupSuffix)
+		switch {
+		case isFinderFile(e) || goes(path):
+		case backup && goes(file) && e.Type().IsRegular() && r.Files[file].readBackup(file) != nil:
+		case e.IsDir() && slices.Contains(r.Folders, path):
+			inside, err := r.inTheWay(path, goes)
+			if err != nil {
+				return nil, err
+			}
+			names = append(names, inside...)
+		default:
+			names = append(names, path)
+		}
+	}
+	return names, nil
 }
 
 func (r *record) inReplaced(path string) bool {

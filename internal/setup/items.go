@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 )
 
 // The IDs of the items, for --only and installed.json.
@@ -56,13 +58,38 @@ type Env struct {
 	// LoginPath returns the PATH of the user's login shell. It is false when that
 	// is unknown. The shell runs once, on the first call.
 	LoginPath func() (string, bool)
+	// RexRevision returns the API revision of the Rex Server that runs. It asks
+	// once, on the first call.
+	RexRevision func() (int, error)
+
+	removing bool // for uninstall, which takes out what is there anyway
 }
 
 func NewEnv(p paths.Paths, binary string) Env {
 	return Env{
 		Paths: p, Binary: binary, Getenv: os.Getenv, Version: programVersion,
-		LoginPath: sync.OnceValues(func() (string, bool) { return loginPath(os.Getenv("SHELL"), loginPathLimit) }),
+		LoginPath:   sync.OnceValues(func() (string, bool) { return loginPath(os.Getenv("SHELL"), loginPathLimit) }),
+		RexRevision: sync.OnceValues(func() (int, error) { return rexRevision(os.Getenv, p.Home) }),
 	}
+}
+
+func rexRevision(getenv func(string) string, home string) (int, error) {
+	socket, err := rex.Endpoint(getenv, home)
+	if err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
+	defer cancel()
+	c, err := rex.Dial(ctx, socket)
+	if err != nil {
+		return 0, err
+	}
+	defer c.Close()
+	revision := c.State().Revision
+	if revision == 0 {
+		return 0, errors.New("the server doesn't tell its API revision")
+	}
+	return revision, nil
 }
 
 // Items returns every item, in the order in which setup applies them.

@@ -343,3 +343,14 @@ func TestLinkTargetIsNotRead(t *testing.T) {
 	locked(func() error { return h.uninstall("") })
 	h.wantSnapshot(before)
 }
+
+func TestLinkOverFilesWithAFinderFile(t *testing.T) {
+	h := newLinkHome(t)
+	before := h.snapshot()
+	h.want(h.setup(h.asFiles()...))
+	editPut(t, filepath.Join(h.path, finderFile), "x", 0o644)
+	h.want(h.setup(h.asLink()))
+	h.wantLink(h.path, h.target)
+	h.want(h.uninstall(""))
+	h.wantSnapshot(before)
+}

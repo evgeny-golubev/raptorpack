@@ -40,6 +40,9 @@ type Item struct {
 	// folder is where the changes are or below. When it is a link, a real folder
 	// takes its place first, and nothing behind the link is read or changed.
 	folder string
+	// unchecked is what setup couldn't find out about the item. It is shown with
+	// the plan.
+	unchecked string
 	// unavailable returns why the item can't be installed, or "". With changes
 	// it is only asked when nothing is installed, and may run programs.
 	unavailable func() string
@@ -286,7 +289,7 @@ func (it Item) linksLeft(p Plan) (err error) {
 	for _, path := range slices.Sorted(maps.Keys(r.Replaced)) {
 		own := path == it.folder || slices.ContainsFunc(p, func(s step) bool { return s.file.Path == path })
 		if _, managed := r.Files[path]; own && !managed && !r.usesFolder(path) {
-			err = errors.Join(err, putBackFolderLink(r.home, path, r.Replaced[path]))
+			err = errors.Join(err, r.putBackFolderLink(path))
 		}
 	}
 	return err
@@ -433,7 +436,7 @@ func (it Item) checkOwnFolder(folder string) error {
 			_, replaced := it.record.Replaced[path]
 			ours = replaced || slices.Contains(it.record.Folders, path)
 		} else if d.Type().IsRegular() {
-			ours = len(it.record.Files[path].Items[it.ID].Sums) > 0
+			ours = isFinderFile(d) || len(it.record.Files[path].Items[it.ID].Sums) > 0
 		}
 		if !ours {
 			return fmt.Errorf("%s isn't RaptorPack's: move it away first", path)
@@ -499,7 +502,7 @@ func (it Item) installed() bool {
 
 // asRemoval returns the item with a plan that takes it out.
 func (it Item) asRemoval() Item {
-	it.changes, it.unavailable = nil, nil
+	it.changes, it.unavailable, it.unchecked = nil, nil, ""
 	if it.claude != nil {
 		c := *it.claude
 		c.removing = true

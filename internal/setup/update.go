@@ -369,6 +369,9 @@ func refreshItems(env Env, o RefreshOptions, in io.Reader, out io.Writer) error 
 		}
 	}
 	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes}
+	if chosen, err = d.checkNeeds(items, chosen, false); err != nil {
+		return err
+	}
 	jobs, _, err := d.review(chosen)
 	if err != nil {
 		return err

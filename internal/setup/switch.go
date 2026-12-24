@@ -326,12 +326,17 @@ func hasModule(extensions, line string) bool {
 	return false
 }
 
+func extensionsPath(home string) string {
+	return filepath.Dir(paths.Paths{Home: home}.LuaPlugin())
+}
+
 // extensionsFolder is what will be the extensions folder once a replaced link is back.
 func (r *record) extensionsFolder() string {
-	path := filepath.Dir(paths.Paths{Home: r.home}.LuaPlugin())
+	path := extensionsPath(r.home)
 	target, replaced := r.Replaced[path]
+	_, err := os.Readlink(path)
 	switch {
-	case !replaced:
+	case !replaced || err == nil: // it is back, or leads to somewhere else since
 		return path
 	case filepath.IsAbs(target):
 		return target
@@ -377,6 +382,16 @@ func (fam lineFamily) judgeOff(f File, was, want ours) (State, string) {
 		return Absent, ""
 	}
 	return Current, ""
+}
+
+// switchesOn tells whether removing the item turns lines on again.
+func (it Item) switchesOn() bool {
+	for _, rec := range it.record.Files {
+		if len(rec.Items[it.ID].Off) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // newlyOff is off without the lines that were commented out in data before,

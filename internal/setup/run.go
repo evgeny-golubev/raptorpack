@@ -164,6 +164,7 @@ func Uninstall(env Env, o UninstallOptions, stop func() error, in io.Reader, out
 		return err
 	}
 	defer func() { _ = lock.Close() }()
+	env.removing = true
 	items, err := Items(env)
 	if err != nil {
 		return err
@@ -183,15 +184,20 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 
 	record := items[0].record
 	recorded, unlisted := d.findInstalled(items, p)
+	blocked := record.blockedLinks(recorded)
+	recorded, switches := d.keepSwitches(recorded, blocked)
 	jobs, left, err := d.review(recorded)
 	if err != nil {
 		return err
 	}
-	left = append(left, unlisted...)
+	left = slices.Concat(left, switches, unlisted)
 	if text := stayOff(p, record); text != "" {
 		d.say("\n%s\n", text)
 	}
-	stillInstalled := fmt.Errorf("still installed: %s. The settings and the state are kept too", titles(left))
+	var stillInstalled error
+	if len(left) > 0 {
+		stillInstalled = fmt.Errorf("still installed: %s. The settings and the state are kept too", titles(left))
+	}
 	links := 0
 	for _, path := range slices.Sorted(maps.Keys(record.Links)) {
 		_, used := record.Files[path]
@@ -213,13 +219,17 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 			stays = stays || inFolder(path, file) && !slices.ContainsFunc(jobs, func(j job) bool { return j.touches(file) })
 		}
 		if _, err := os.Readlink(path); err != nil && !stays {
+			if blocked[path] != nil {
+				d.say("\nThe link can't come back yet: %v\n", blocked[path])
+				continue
+			}
 			links++
 			d.say("\nPut back the link %s -> %s in place of the folder\n", path, record.Replaced[path])
 		}
 	}
 	switch {
-	case len(jobs)+links == 0 && len(left) > 0:
-		return stillInstalled
+	case len(jobs)+links == 0 && len(left)+len(blocked) > 0:
+		return errors.Join(append(slices.Collect(maps.Values(blocked)), stillInstalled)...)
 	case len(jobs)+links == 0:
 		d.say("\nNo item is installed.\n")
 	case len(jobs) == 0 || anyUnedited(jobs):
@@ -227,7 +237,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 			return err
 		}
 	}
-	purge := len(own.folders) > 0 && len(left) == 0
+	purge := len(own.folders) > 0 && len(left)+len(blocked) == 0
 	if purge {
 		d.say("\nSettings and state:\n  %s\n", strings.Join(own.folders, "\n  "))
 		if len(own.trees) > 0 {
@@ -254,6 +264,11 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	for _, j := range slices.Backward(jobs) {
 		if slices.ContainsFunc(failed, func(f job) bool { return tied(j.item, f.item) }) {
 			failed, kept = append(failed, j), append(kept, j)
+			continue
+		}
+		if j.item.switchesOn() && record.linkAway() {
+			failed, kept = append(failed, j), append(kept, j)
+			failures = append(failures, j.item.Title+": what it switched off is behind a link that isn't back")
 			continue
 		}
 		err := j.apply(written)
@@ -285,6 +300,9 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	}
 	switch {
 	case len(failures) > 0:
+		if stillInstalled != nil {
+			failures = append(failures, stillInstalled.Error())
+		}
 		return errors.New(strings.Join(failures, "\n"))
 	case len(left) > 0:
 		return stillInstalled
@@ -294,6 +312,21 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		return fmt.Errorf("the settings and the state are kept, since another version's items are still in %s", record.path)
 	}
 	return d.purge(p)
+}
+
+// keepSwitches takes the switches out of items while the link of the extensions
+// folder can't come back: what their lines load is behind it.
+func (d dialog) keepSwitches(items []Item, blocked map[string]error) (others []Item, kept []job) {
+	for _, it := range items {
+		link := extensionsPath(it.home)
+		if blocked[link] == nil || !it.switchesOn() {
+			others = append(others, it)
+			continue
+		}
+		d.say("\n%s stays, since what it switched off is behind the link %s, which can't come back yet.\n", it.Title, link)
+		kept = append(kept, job{item: it})
+	}
+	return others, kept
 }
 
 // findInstalled returns what can be removed, and the items that are there
@@ -396,7 +429,7 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 			ours := slices.Contains(known, path) || slices.Contains(replaced, final) ||
 				slices.Contains(copies, folder) && transcriptCopy.MatchString(filepath.Base(final)) ||
 				folder == p.Hub() && hubFile.MatchString(e.Name()) ||
-				folder == p.Snap() && snapFile.MatchString(e.Name())
+				isFinderFile(e) || folder == p.Snap() && snapFile.MatchString(e.Name())
 			if ours && e.Type() == want {
 				own.files = append(own.files, path)
 			} else {
@@ -674,6 +707,10 @@ func (d dialog) show(it Item, p Plan) {
 	}
 	changed := false
 	for _, s := range p {
+		if s.after == nil && it.record.dropsBackup(it.record.Files[s.file.Path], s) {
+			changed = true
+			d.say("Delete %s\n", s.file.Path+backupSuffix)
+		}
 		if !s.changed {
 			// A note, such as of the lines that uninstall leaves commented out.
 			notes := slices.DeleteFunc(slices.Clone(s.diff), func(line string) bool { return !strings.HasPrefix(line, "! ") })
@@ -716,6 +753,9 @@ func (d dialog) show(it Item, p Plan) {
 	}
 	if !changed {
 		d.say("Only RaptorPack's own list changes: %s\n", it.record.path)
+	}
+	if it.unchecked != "" {
+		d.say("%s\n", it.unchecked)
 	}
 }
 

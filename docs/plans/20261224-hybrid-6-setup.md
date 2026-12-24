@@ -447,15 +447,15 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 8, Task 18
 
-- [ ] The folder link in the item, the other unavailable reasons of Approach 2 (without `changes`), and uninstall's decision before it writes (Approach 7).
-- [ ] Tests with the user's layout:
+- [x] The folder link in the item, the other unavailable reasons of Approach 2 (without `changes`), and uninstall's decision before it writes (Approach 7).
+- [x] Tests with the user's layout:
   - setup and uninstall: the checkout is unchanged byte for byte, the links and `init.lua` come back, v3's line is on and the 1.x lines are off;
   - `extensions` with a file of the user's: our plugin goes, both switches stay off, the text names the file, exit 1; after it is moved away a second uninstall finishes;
   - the same with only a `.DS_Store`, and with only a backup of ours: the link comes back;
   - the old target is gone: the switches stay off;
   - `wantLoadable` before each write of setup over v3 and of uninstall, in each of these cases;
   - each unavailable reason, and for an old server also with 2.0 installed: plain `setup` leaves 2.0's file and block as they are.
-- [ ] run tests - must pass (`go test -race ./internal/setup/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/...`)
 
 ### Task 20: Delete the 2.0 Rex plugin
 

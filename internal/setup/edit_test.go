@@ -445,3 +445,28 @@ func editWantLink(t *testing.T, err error, path, target string) {
 		t.Errorf("got %v, want the link %s to %s", err, path, target)
 	}
 }
+
+// The Finder's file goes with its folder, but not from beside a user's file, nor
+// from behind a link.
+func TestRemoveDirsWithAFinderFile(t *testing.T) {
+	home, _ := editHome(t, "x")
+	put := func(names ...string) {
+		for _, name := range names {
+			editPut(t, filepath.Join(home, name), "x", 0o644)
+		}
+	}
+	put("ours/.DS_Store", "used/.DS_Store", "used/theirs", "real/.DS_Store")
+	if err := os.Symlink("real", filepath.Join(home, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	var folders []string
+	for _, name := range []string{"ours", "used", "linked", "missing"} {
+		folders = append(folders, filepath.Join(home, name))
+	}
+	if err := fileRemoveDirs(folders); err != nil {
+		t.Fatal(err)
+	}
+	editWantNames(t, folders[0], "linked", "real", "used")
+	editWantNames(t, filepath.Join(folders[1], "x"), ".DS_Store", "theirs")
+	editWantNames(t, filepath.Join(home, "real", "x"), ".DS_Store")
+}

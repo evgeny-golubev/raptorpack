@@ -725,16 +725,17 @@ func TestRunChangedMeanwhile(t *testing.T) {
 }
 
 func TestRunPutsBackAMissingFile(t *testing.T) {
-	h, _ := newRunHome(t)
-	editPut(t, h.lua, "mine", 0o600)
+	h := newItemHome(t)
+	config := filepath.Join(h.LuaPlugin(), "config.lua")
+	editPut(t, config, "mine", 0o600)
 	before := h.snapshot()
-	out, err := h.setup("y\n", SetupOptions{Only: []string{"rex-plugin"}})
-	runWant(t, out, err, "Installed: Rex plugin.")
-	if err := os.Remove(h.lua); err != nil {
+	out, err := runInstall([]Item{h.extension()}, "y\n", SetupOptions{Only: []string{"test"}})
+	runWant(t, out, err, "Installed: Extension.")
+	if err := os.Remove(config); err != nil {
 		t.Fatal(err)
 	}
-	out, err = h.uninstall("y\n", UninstallOptions{})
-	runWant(t, out, err, "Put back "+h.lua+" from "+h.lua+backupSuffix+"\n")
+	out, err = h.runUninstall([]Item{h.extension()}, "y\n", false)
+	runWant(t, out, err, "Put back "+config+" from "+config+backupSuffix+"\n")
 	h.wantSnapshot(before)
 }
 
@@ -777,7 +778,7 @@ func TestRunPurge(t *testing.T) {
 		h.Database(), h.Database() + "-wal", h.Database() + "-shm",
 		h.HubAnswer("pi-1"), h.HubErr("pi-1"), filepath.Join(h.Hub(), "pi-1.exit"), filepath.Join(h.Hub(), ".pi-1.exit.tmp"),
 		h.SnapBin(), filepath.Join(h.Snap(), ".bin.1234.tmp"), filepath.Join(h.Snap(), "window_1.json"),
-		filepath.Join(h.Snap(), "window_1.seq"), filepath.Join(h.Snap(), "window_1.json.tmp1234"),
+		filepath.Join(h.Snap(), "window_1.seq"), filepath.Join(h.Snap(), "window_1.json.tmp1234"), filepath.Join(h.State, finderFile),
 	} {
 		editPut(t, path, "", 0o600)
 	}
@@ -938,6 +939,10 @@ func TestRunUninstallStops(t *testing.T) {
 	got, err = h.setup("", SetupOptions{Yes: true})
 	runWant(t, got, err, "Claude Code hooks was edited, so it's left alone: ", otherInstall, "Nothing to change.")
 	h.wantSnapshot(before)
+	runWant(t, got, nil, "Rex plugin: can't be installed: "+h.LuaPlugin()+" is there already, and "+h.Installed()+" doesn't list it: move it away first")
+	if err := os.RemoveAll(h.LuaPlugin()); err != nil {
+		t.Fatal(err)
+	}
 	got, err = h.setup("\ny\ny\ny\n", SetupOptions{})
 	runWant(t, got, err, "Installed: Rex plugin, Claude Code hooks, Codex hooks.")
 	if _, err := h.uninstall("", UninstallOptions{Yes: true}); err != nil {
@@ -991,9 +996,11 @@ func TestRunFolderLinkStaysReplaced(t *testing.T) {
 			var out strings.Builder
 			stop := func() error { return nil }
 			err := uninstall([]Item{h.extension()}, h.Paths, UninstallOptions{Yes: true, Purge: true}, stop, strings.NewReader(""), &out)
-			first, _, _ := strings.Cut(name, "/")
-			runWantErr(t, err, "is a folder with "+first+" in it")
-			runWant(t, out.String(), nil, "Removed: Extension.")
+			runWantErr(t, err, "is a folder with "+name+" in it")
+			runWant(t, out.String(), nil, "The link can't come back yet: "+h.extensions(), "Removed: Extension.")
+			if strings.Contains(out.String(), "Put back the link") || strings.Contains(out.String(), "Settings and state") {
+				t.Error(out.String())
+			}
 			editWant(t, mine, "mine", 0o644)
 			if got := h.item().record.Replaced[h.extensions()]; got != "../../checkout" {
 				t.Errorf("Replaced has %q", got)

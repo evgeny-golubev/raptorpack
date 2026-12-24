@@ -346,3 +346,85 @@ func TestLuaScan(t *testing.T) {
 		}
 	}
 }
+
+// What setup can't install the Rex plugin over leaves an older one as it is.
+func TestRexPluginUnavailable(t *testing.T) {
+	linked := func(init string) func(h itemHome) {
+		return func(h itemHome) {
+			h.checkout()
+			editPut(h.t, h.init, init, 0o644)
+		}
+	}
+	for name, c := range map[string]struct {
+		prepare func(h itemHome)
+		reason  string
+	}{
+		"an old Rex Server": {func(h itemHome) { doctorRex(h.t).BeRex101() }, "Rex Server is older than 1.1"},
+		"a folder that isn't listed": {func(h itemHome) { editPut(h.t, filepath.Join(h.LuaPlugin(), "mine.lua"), "mine", 0o644) },
+			"extensions/raptorpack is there already, and "},
+		"a link that isn't listed": {func(h itemHome) { h.link("elsewhere", h.LuaPlugin()) }, "doesn't list it: move it away first"},
+		"return":                   {func(h itemHome) { editPut(h.t, h.init, "return {}\n", 0o644) }, "Remove that `return`"},
+		"another extension": {linked("theirs()\nrequire(\"extensions.mine\")\nrequire 'extensions.mine2'\n"),
+			"loads another extension on lines 2, 3, and setup would replace the link "},
+		"a file of an extension": {linked("dofile(home .. \"/.config/rex/extensions/mine/x.lua\")\n"), "loads another extension on line 1, "},
+	} {
+		for _, from20 := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				h := newItemHome(t)
+				want := "Rex plugin: can't be installed: "
+				if from20 {
+					h.install20()
+					want = "Rex plugin: can't be changed and stays as it is: "
+				}
+				c.prepare(h)
+				before := h.snapshot()
+				out, err := h.setup("", SetupOptions{Yes: true})
+				runWant(t, out, err, want, c.reason, "Nothing to change.")
+				_, err = h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
+				runWantErr(t, err, c.reason)
+				out, _, err = h.refresh("", true, false)
+				runWant(t, out, err, "The installed items need no change.")
+				h.wantSnapshot(before)
+			})
+		}
+	}
+}
+
+func TestRexPluginChecksTheServer(t *testing.T) {
+	const unknown = "Setup can't check that Rex Server is 1.1 or later"
+	h := newItemHome(t)
+	out, err := h.setup("", SetupOptions{DryRun: true, Only: []string{"rex-plugin"}})
+	runWant(t, out, err, unknown)
+	doctorRex(t)
+	out, err = h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
+	runWant(t, out, err, "Installed: Rex plugin.")
+	if strings.Contains(out, unknown) {
+		t.Error(out)
+	}
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin.")
+}
+
+// Other extensions stay in a folder that is no link.
+func TestRexPluginBesideOtherExtensions(t *testing.T) {
+	h := newItemHome(t)
+	theirs := "require(\"extensions.mine\")\n"
+	editPut(t, filepath.Join(h.extensions(), "mine.lua"), "mine", 0o644)
+	editPut(t, h.init, theirs, 0o644)
+	h.rexApply()
+	editWant(t, h.init, theirs+rexBlock, 0o644)
+	wantLoadable(t, h.Home)
+}
+
+func TestOtherExtensions(t *testing.T) {
+	for code, want := range map[string]int{
+		"": 0, "require(\"extensions.mine\")": 1, "require [[extensions.mine]]": 1, "require('extensions.raptorpack.other')": 1,
+		"-- require(\"extensions.mine\")": 0, hubV1: 0, v3HomeLine: 0, rexBlock: 0,
+		rexBlock + "require(\"extensions.mine\")": 1, "print(\"my extensions. All\")": 0, "local extensions = {} extensions.x()": 0,
+		"dofile(\"/x/.config/rex/extensions/a.lua\")": 1, "dofile(\"/x/vscode/extensions/a.lua\")": 0,
+	} {
+		if got := otherExtensions([]byte(code)); len(got) != want {
+			t.Errorf("%q: %v", code, got)
+		}
+	}
+}
