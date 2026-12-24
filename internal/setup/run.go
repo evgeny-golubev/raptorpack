@@ -18,6 +18,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/resume"
 )
 
 // ErrUnknownItem means that SetupOptions.Only has an ID that no item has.
@@ -327,10 +328,13 @@ var snapFile = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(json|seq)(\.tmp[0-9]+)?$`)
 // findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
 // with other things in it. A link may lead to anything, so it is refused.
 func findOwnFiles(p paths.Paths) (ownFiles, error) {
-	replaced := []string{p.Settings(), p.Installed(), p.UI(), p.SnapBin()}
+	replaced := []string{
+		p.Settings(), p.Installed(), p.UI(), p.SnapBin(), filepath.Join(p.State, resume.File), filepath.Join(p.State, resume.PrevFile),
+	}
 	known := []string{
 		p.Socket(), p.Lock(), p.Log(), p.Log() + ".old",
 		p.Database(), p.Database() + "-wal", p.Database() + "-shm",
+		filepath.Join(p.State, "resume.done"), // the Rex plugin's
 	}
 	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
 	pluginData := p.PluginData("")

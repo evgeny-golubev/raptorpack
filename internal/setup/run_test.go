@@ -491,7 +491,8 @@ func TestRunPurge(t *testing.T) {
 	fill()
 	for _, path := range []string{
 		h.Log() + ".old", h.UI(), filepath.Join(h.State, ".ui.json.1234.tmp"), filepath.Join(h.Config, ".config.toml.1234.tmp"),
-		filepath.Join(h.State, ".installed.json.1234.tmp"),
+		filepath.Join(h.State, ".installed.json.1234.tmp"), filepath.Join(h.State, "resume.done"),
+		filepath.Join(h.State, "resume.json"), filepath.Join(h.State, "resume.prev.json"), filepath.Join(h.State, ".resume.json.1234.tmp"),
 		filepath.Join(h.Transcripts("opencode"), "ses_1.jsonl"), filepath.Join(h.Transcripts("opencode"), ".ses_1.jsonl.1234.tmp"),
 		filepath.Join(h.Transcripts("cursor"), "ab-12.jsonl"),
 		h.Database(), h.Database() + "-wal", h.Database() + "-shm",
