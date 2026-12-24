@@ -69,7 +69,7 @@ func TestSnapFixtures(t *testing.T) {
 		"big":            bigSession(),
 	}
 	// After all the others, so that their seqs stay.
-	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo(), "chat_talk": chatTalk(t), "hub_runs": hubRuns(t)}
+	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo(), "chat_talk": chatTalk(t), "hub_runs": hubRuns(t), "pond_members": pondMembers()}
 
 	clock := time.UnixMilli(1_766_000_000_000)
 	dir := t.TempDir()
@@ -138,6 +138,22 @@ func TestSnapFixtures(t *testing.T) {
 		if !ok {
 			t.Errorf("hub_runs has no %s: %+v", what, s.Runs)
 		}
+	}
+
+	_, s, _ = readSnap(filepath.Join(dir, "pond_members.json"))
+	if len(s.Members) != 3 || slices.ContainsFunc(s.Members, func(m sessiontab.Member) bool { return m.Effort == "" }) {
+		t.Errorf("pond_members' members are %+v, want 3 with effort", s.Members)
+	}
+	running, finished := 0, 0
+	for _, a := range s.Agents {
+		if a.Finished {
+			finished++
+		} else if sessiontab.AgentRunning(a, time.Unix(goldenClock, 0)) {
+			running++
+		}
+	}
+	if len(s.Agents) != 3 || running != 2 || finished != 1 {
+		t.Errorf("pond_members has %d subagents, %d running and %d finished, want 3, 2 and 1", len(s.Agents), running, finished)
 	}
 
 	data, err := json.Marshal(dashboardFixture(t))
@@ -260,7 +276,7 @@ func buildSnapshot(state *transcript.State, lanes []*transcript.Agent, planRoot 
 // shownMember is the selected member of a built snapshot.
 func shownMember(s sessiontab.Snapshot, block, state, name string) sessiontab.Member {
 	return sessiontab.Member{
-		Block: block, Agent: s.Agent, Model: s.Model, State: state, Title: s.Title,
+		Block: block, Agent: s.Agent, Model: s.Model, Effort: s.Effort, State: state, Title: s.Title,
 		Used: sessiontab.ContextUsed(s.Context, s.Window), Name: name,
 	}
 }
@@ -568,6 +584,24 @@ func hubRuns(t *testing.T) sessiontab.Snapshot {
 	return sessiontab.Snapshot{
 		Tab: "demo", Members: list, Selected: "block:1", Agent: agent.Claude, Title: claude.Title, Model: claude.Model,
 		Branch: "main", Repo: "/tmp/demo", Settings: config.Items(config.Defaults()), Runs: shown,
+	}
+}
+
+// pondMembers has three members with effort, and subagents of the shown one.
+func pondMembers() sessiontab.Snapshot {
+	claude := sessiontab.Member{Block: "block:1", Agent: agent.Claude, Model: "Opus 4.7", Effort: "high", State: rex.PaneWorking, Title: "Fix the login", Name: "claude-1"}
+	codex := sessiontab.Member{Block: "block:2", Agent: agent.Codex, Model: "GPT 5.5", Effort: "medium", State: rex.PaneIdle, Title: "Write the tests", Name: "codex-1"}
+	pi := sessiontab.Member{Block: "block:3", Agent: agent.Pi, Model: "GPT 5.5", Effort: "low", State: rex.PaneBlocked, Title: "Draft the release notes", Name: "pi-1"}
+	return sessiontab.Snapshot{
+		Tab: "demo", Members: []sessiontab.Member{claude, codex, pi}, Selected: "block:1", Agent: agent.Claude,
+		Title: claude.Title, Model: claude.Model, Effort: claude.Effort, Branch: "main", Repo: "/tmp/demo",
+		Turn: sessiontab.Turn{At: goldenClock - 300, Agents: 3},
+		Agents: []*transcript.Agent{
+			{ID: "a1", Type: "Explore", Description: "Find the login code", Steps: 6, Start: goldenClock - 280, Last: goldenClock - 200, Finished: true},
+			{ID: "a2", Type: "general-purpose", Description: "Fix the token refresh", Steps: 9, Start: goldenClock - 180, Last: goldenClock - 5, Tools: []string{"Edit token.go"}},
+			{ID: "a3", Type: "general-purpose", Description: "Run the login tests", Steps: 3, Start: goldenClock - 60, Last: goldenClock - 10, Tools: []string{"Bash go test"}},
+		},
+		Settings: config.Items(config.Defaults()),
 	}
 }
 

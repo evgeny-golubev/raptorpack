@@ -87,15 +87,16 @@ type Snapshot struct {
 
 // Member is an agent in the tab.
 type Member struct {
-	Block string     `json:"block"`
-	Agent agent.Kind `json:"agent"`
-	Model string     `json:"model,omitempty"` // as shown
-	State string     `json:"state"`           // a rex.Pane… state
-	Title string     `json:"title,omitempty"`
-	Used  *float64   `json:"used,omitempty"`  // percent of the context window
-	Name  string     `json:"name,omitempty"`  // in the conversation, such as claude-1
-	Asked int        `json:"asked,omitempty"` // open requests to it
-	Hub   bool       `json:"hub,omitempty"`   // by its pane's label, also before its Run is known
+	Block  string     `json:"block"`
+	Agent  agent.Kind `json:"agent"`
+	Model  string     `json:"model,omitempty"` // as shown
+	Effort string     `json:"effort,omitempty"`
+	State  string     `json:"state"` // a rex.Pane… state
+	Title  string     `json:"title,omitempty"`
+	Used   *float64   `json:"used,omitempty"`  // percent of the context window
+	Name   string     `json:"name,omitempty"`  // in the conversation, such as claude-1
+	Asked  int        `json:"asked,omitempty"` // open requests to it
+	Hub    bool       `json:"hub,omitempty"`   // by its pane's label, also before its Run is known
 }
 
 // Turn is the running turn or the last one. With At and without MS it runs.
@@ -292,7 +293,10 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 		}
 	}
 	short(&s.Tab, &s.Error, &s.Title, &s.Model, &s.Effort, &s.Mode, &s.Branch, &s.Worktree, &s.Repo)
-	s.Members = limited(firstN(s.Members, maxMembers), func(m *Member) { short(&m.Model, &m.Title, &m.Name) })
+	s.Members = limited(firstN(s.Members, maxMembers), func(m *Member) {
+		short(&m.Model, &m.Title, &m.Name)
+		m.Effort = cut(m.Effort, maxRunName)
+	})
 	s.Talk.Error = cut(s.Talk.Error, maxQuestion)
 	s.Talk.Chat = limited(lastN(s.Talk.Chat, maxChat), func(l *ChatLine) { short(&l.From, &l.To, &l.Text) })
 	s.Talk.Held = limited(firstN(s.Talk.Held, MaxHeld), func(h *Held) {

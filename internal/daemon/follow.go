@@ -817,7 +817,7 @@ func runningOneshot(r tabRun) bool { return r.Kind == hub.Oneshot && r.Running()
 func (m *member) snapshot() sessiontab.Member {
 	shown := sessiontab.Member{Block: m.pane.BlockID, Agent: agent.Kind(m.pane.Agent), State: m.pane.State}
 	if found := m.session; found != nil {
-		shown.Title, shown.Used = found.Title, found.Used
+		shown.Title, shown.Effort, shown.Used = found.Title, found.Effort, found.Used
 		shown.Model = ui.ModelName(cmp.Or(strings.TrimSpace(found.ModelLabel), strings.TrimSpace(found.Model)))
 		if shown.State == rex.PaneUnknown && found.State != agent.Unknown {
 			shown.State = string(found.State) // the same words

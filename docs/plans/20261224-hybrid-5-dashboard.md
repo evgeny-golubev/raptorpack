@@ -399,11 +399,11 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 9, Task 17
 
-- [ ] `sessiontab.Member.Effort` from the member's session.
-- [ ] `pondMembers(t)` (Approach 14) in `later`.
-- [ ] Regenerate fixtures: only `effort` appears in members that have one; whole-screen goldens stay byte for byte; write the `pond_members` whole-screen goldens.
-- [ ] Tests: `effort` set from the session, left out without one; the fixture has three members with effort, two running subagents of the shown one and one finished.
-- [ ] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...` and `make check-server`)
+- [x] `sessiontab.Member.Effort` from the member's session.
+- [x] `pondMembers(t)` (Approach 14) in `later`.
+- [x] Regenerate fixtures: only `effort` appears in members that have one; whole-screen goldens stay byte for byte; write the `pond_members` whole-screen goldens.
+- [x] Tests: `effort` set from the session, left out without one; the fixture has three members with effort, two running subagents of the shown one and one finished.
+- [x] run tests - must pass (`go test -race ./internal/session/... ./internal/daemon/...` and `make check-server`)
 
 ### Task 19: Pond strips in the daemon
 
