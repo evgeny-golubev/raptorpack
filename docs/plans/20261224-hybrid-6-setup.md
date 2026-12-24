@@ -318,9 +318,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 1
 
-- [ ] `Env.LoginPath` (Approach 18), read once per run, and `testenv`'s stub `$SHELL`.
-- [ ] Tests: the PATH from the stub shell; a shell that prints other lines first, fails, or hangs past the limit gives "unknown"; no `$SHELL` starts nothing; `Isolate` replaces a real `$SHELL`.
-- [ ] run tests - must pass (`go test -race ./internal/testenv/... ./internal/setup/... ./internal/cli/...`)
+- [x] `Env.LoginPath` (Approach 18), read once per run, and `testenv`'s stub `$SHELL`.
+- [x] Tests: the PATH from the stub shell; a shell that prints other lines first, fails, or hangs past the limit gives "unknown"; no `$SHELL` starts nothing; `Isolate` replaces a real `$SHELL`.
+- [x] run tests - must pass (`go test -race ./internal/testenv/... ./internal/setup/... ./internal/cli/...`)
 
 ### Task 11: Engine: linked folders
 

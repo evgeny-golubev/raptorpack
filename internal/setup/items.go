@@ -49,10 +49,16 @@ type Env struct {
 	// Version returns what `<program> --version` prints. The error is
 	// exec.ErrNotFound when the program isn't on PATH.
 	Version func(program string) (string, error)
+	// LoginPath returns the PATH of the user's login shell. It is false when that
+	// is unknown. The shell runs once, on the first call.
+	LoginPath func() (string, bool)
 }
 
 func NewEnv(p paths.Paths, binary string) Env {
-	return Env{Paths: p, Binary: binary, Getenv: os.Getenv, Version: programVersion}
+	return Env{
+		Paths: p, Binary: binary, Getenv: os.Getenv, Version: programVersion,
+		LoginPath: sync.OnceValues(func() (string, bool) { return loginPath(os.Getenv("SHELL"), loginPathLimit) }),
+	}
 }
 
 // Items returns every item, in the order in which setup applies them.

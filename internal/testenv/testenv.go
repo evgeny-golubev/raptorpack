@@ -20,6 +20,7 @@ var cleared = []string{
 
 // Isolate gives the test an empty HOME, RAPTORPACK_HOME and PATH, and clears
 // the variables of Rex, the agents and git. PATH is one folder, for the test's stubs.
+// SHELL is a stub that prints that PATH, as a login shell would read the user's profile.
 // The tasks commands use the fake provider, kept in RAPTORPACK_TASKS_FAKE.
 func Isolate(t *testing.T) {
 	t.Helper()
@@ -47,6 +48,11 @@ func Isolate(t *testing.T) {
 	t.Setenv("RAPTORPACK_TASKS_FAKE", filepath.Join(own, "tasks-fake.json")) // missing until a test writes it
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
+	shell := filepath.Join(t.TempDir(), "shell")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\necho \"$PATH\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", shell)
 }
 
 // Home is Isolate for a normal install: without RAPTORPACK_HOME, and with a HOME

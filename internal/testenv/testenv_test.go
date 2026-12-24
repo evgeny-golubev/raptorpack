@@ -2,6 +2,7 @@ package testenv
 
 import (
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,19 @@ func TestIsolate(t *testing.T) {
 	}
 	if _, err := os.Stat(fake); !os.IsNotExist(err) {
 		t.Errorf("RAPTORPACK_TASKS_FAKE exists: %v", err)
+	}
+}
+
+func TestIsolateReplacesTheShell(t *testing.T) {
+	t.Setenv("SHELL", "/bin/zsh")
+	Isolate(t)
+	shell := os.Getenv("SHELL")
+	if shell == "/bin/zsh" {
+		t.Fatal("SHELL is still the real one")
+	}
+	out, err := exec.Command(shell, "-l", "-c", "exit 1").Output()
+	if err != nil || string(out) != os.Getenv("PATH")+"\n" {
+		t.Errorf("the stub printed %q, %v", out, err)
 	}
 }
 
