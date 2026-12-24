@@ -294,7 +294,7 @@ func TestV3SwitchStaysWhileTheLinkIsAway(t *testing.T) {
 	removeMine()
 	var b strings.Builder
 	err = loadable(t, h.Home, func() error {
-		return Uninstall(NewEnv(h.Paths, rexBinary), UninstallOptions{Yes: true}, putMine, strings.NewReader(""), &b)
+		return Uninstall(NewEnv(h.Paths, rexBinary), UninstallOptions{Yes: true}, stopping(putMine), strings.NewReader(""), &b)
 	})
 	runWantErr(t, err, "Switch from RaptorPack 3: what it switched off is behind a link that isn't back")
 	runWantErr(t, err, h.extensions()+" was a link to "+h.v3+blocked)
@@ -625,7 +625,7 @@ func TestV3HomeFileAfterTheDecision(t *testing.T) {
 		return nil
 	}
 	err = loadable(t, h.Home, func() error {
-		return Uninstall(NewEnv(h.Paths, rexBinary), UninstallOptions{Yes: true}, stop, strings.NewReader(""), &text)
+		return Uninstall(NewEnv(h.Paths, rexBinary), UninstallOptions{Yes: true}, stopping(stop), strings.NewReader(""), &text)
 	})
 	runWantErr(t, err, "is a folder with mine.lua in it")
 	runWant(t, text.String(), nil, "Removed: Rex plugin.", "Not removed: Switch from RaptorPack 3.")

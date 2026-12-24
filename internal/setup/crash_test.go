@@ -118,7 +118,7 @@ func (h *crashHome) uninstall(yes bool) error {
 	h.t.Helper()
 	stop := func() error { return nil }
 	return loadable(h.t, h.Home, func() error {
-		return uninstall(h.items(2), h.Paths, UninstallOptions{Yes: yes}, stop, strings.NewReader("y\n"), &h.out)
+		return uninstall(h.items(2), h.Paths, UninstallOptions{Yes: yes}, stopping(stop), strings.NewReader("y\n"), &h.out)
 	})
 }
 
@@ -489,7 +489,7 @@ func TestCrashLoadableSwitch(t *testing.T) {
 				remove := func(items []Item) error {
 					stop := func() error { return nil }
 					return loadable(t, h.Home, func() error {
-						return uninstall(items, h.Paths, UninstallOptions{Yes: true}, stop, strings.NewReader(""), &out)
+						return uninstall(items, h.Paths, UninstallOptions{Yes: true}, stopping(stop), strings.NewReader(""), &out)
 					})
 				}
 				err := loadable(t, h.Home, func() error {

@@ -249,6 +249,37 @@ func TestStopAndHold(t *testing.T) {
 	}
 }
 
+// stopForUninstall lets the next daemon start at once.
+func stopForUninstall(ctx context.Context, p paths.Paths) error {
+	unlock, err := StopForUninstall(ctx, p)
+	if err == nil {
+		unlock()
+	}
+	return err
+}
+
+func TestStopForUninstallHolds(t *testing.T) {
+	p := isolate(t)
+	unlock, err := StopForUninstall(testContext(t), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	if _, err := os.Lstat(p.State); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the stop made a state folder: %v", err)
+	}
+
+	start(t, p, "1", false)
+	if unlock, err = StopForUninstall(testContext(t), p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tryLock(p.Lock()); !errors.Is(err, errRunning) {
+		t.Errorf("the lock isn't held: %v", err)
+	}
+	unlock()
+	start(t, p, "2", false)
+}
+
 // One that has the lock and doesn't listen yet is starting: Stop waits for it.
 func TestStopWhileStarting(t *testing.T) {
 	p := isolate(t)

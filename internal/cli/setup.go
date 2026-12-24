@@ -61,7 +61,7 @@ func runUninstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	}
 	env, err := setupEnv()
 	if err == nil {
-		stop := func() error { return daemon.StopForUninstall(context.Background(), env.Paths) }
+		stop := func() (func(), error) { return daemon.StopForUninstall(context.Background(), env.Paths) }
 		err = setup.Uninstall(env, o, stop, stdin, stdout)
 	}
 	return exitCode("uninstall", err, stderr)

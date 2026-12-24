@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -83,5 +84,53 @@ func TestSetupWhenRexDoesntLoadIt(t *testing.T) {
 	check(t, "stderr", errs.String(), "module nope not found")
 	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), ".config", "rex", "extensions", "raptorpack", "init.lua")); err != nil {
 		t.Error(err)
+	}
+}
+
+// A command of an agent that still runs can't start a daemon under the purge.
+func TestUninstallHoldsTheDaemonsLock(t *testing.T) {
+	testenv.Home(t)
+	server := rextest.New(t)
+	t.Setenv("REX_SERVER", "unix://"+server.Socket)
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	free := func() bool {
+		t.Helper()
+		lock, err := os.OpenFile(p.Lock(), os.O_RDWR, 0)
+		if err != nil {
+			t.Error(err)
+			return false
+		}
+		defer func() { _ = lock.Close() }()
+		return syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
+	}
+	run := func(code int, args ...string) {
+		t.Helper()
+		var out, errs strings.Builder
+		if got := Main(args, strings.NewReader(""), &out, &errs); got != code {
+			t.Errorf("%q: exit code %d, want %d\n%s%s", args, got, code, &out, &errs)
+		}
+	}
+	reloads := 0
+	held := func() {
+		reloads++
+		if free() {
+			t.Error("a daemon could start while uninstall runs")
+		}
+	}
+
+	run(0, "setup", "--yes", "--only", "rex-plugin")
+	server.BeforeAnswer("server.config_reload", held)
+	run(0, "uninstall", "--yes")
+	if !free() {
+		t.Error("the lock is still held")
+	}
+	run(0, "setup", "--yes", "--only", "rex-plugin")
+	server.BeforeAnswer("server.config_reload", held)
+	run(0, "uninstall", "--yes", "--purge")
+	if _, err := os.Lstat(p.State); !os.IsNotExist(err) || reloads != 2 {
+		t.Errorf("%d reloads, %s: %v", reloads, p.State, err)
 	}
 }

@@ -52,8 +52,13 @@ func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
 	return newDialog(o, in, out).install(items, o)
 }
 
-func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() error, in io.Reader, out io.Writer) error {
+func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() (func(), error), in io.Reader, out io.Writer) error {
 	return newRemoval(o, in, out).uninstall(items, p, o, stop)
+}
+
+// stopping is an uninstall's stop that calls f, and locks nothing.
+func stopping(f func() error) func() (unlock func(), err error) {
+	return func() (func(), error) { return func() {}, f() }
 }
 
 func (h itemHome) setup(answers string, o SetupOptions) (string, error) {
@@ -70,7 +75,7 @@ func (h itemHome) uninstall(answers string, o UninstallOptions) (string, error) 
 		out.WriteString("<stop>")
 		return nil
 	}
-	err := Uninstall(NewEnv(h.Paths, hookBinary), o, stop, strings.NewReader(answers), &out)
+	err := Uninstall(NewEnv(h.Paths, hookBinary), o, stopping(stop), strings.NewReader(answers), &out)
 	return out.String(), err
 }
 
@@ -295,7 +300,7 @@ func TestRunFailureMidway(t *testing.T) {
 	name = "short"
 	err = install(items(), SetupOptions{Yes: true, Only: []string{"b", "c"}}, strings.NewReader(""), &out)
 	runWant(t, out.String(), err, "Installed: B, C.\n")
-	err = uninstall(items(), h.Paths, UninstallOptions{Yes: true}, func() error { return nil }, strings.NewReader(""), &out)
+	err = uninstall(items(), h.Paths, UninstallOptions{Yes: true}, stopping(func() error { return nil }), strings.NewReader(""), &out)
 	runWant(t, out.String(), err, "Removed: C, B, A.\n")
 	h.wantSnapshot(before)
 }
@@ -327,7 +332,7 @@ func runInstall(items []Item, answers string, o SetupOptions) (string, error) {
 func (h itemHome) runUninstall(items []Item, answers string, yes bool) (string, error) {
 	var out strings.Builder
 	stop := func() error { return nil }
-	err := uninstall(items, h.Paths, UninstallOptions{Yes: yes}, stop, strings.NewReader(answers), &out)
+	err := uninstall(items, h.Paths, UninstallOptions{Yes: yes}, stopping(stop), strings.NewReader(answers), &out)
 	return out.String(), err
 }
 
@@ -479,7 +484,7 @@ func TestRunNeedsUninstall(t *testing.T) {
 			h := setup(t)
 			var out strings.Builder
 			stop := func() error { return os.WriteFile(filepath.Join(h.Home, "2"), []byte("newer"), 0o600) }
-			err := uninstall(items(h), h.Paths, UninstallOptions{Yes: true}, stop, strings.NewReader(""), &out)
+			err := uninstall(items(h), h.Paths, UninstallOptions{Yes: true}, stopping(stop), strings.NewReader(""), &out)
 			runWantErr(t, err, "Second: ")
 			runWant(t, out.String(), nil, "Removed: Other.", "Not removed: Second, First.\n")
 			editWant(t, filepath.Join(h.Home, "1"), "1", 0o644)
@@ -502,7 +507,7 @@ func TestRunSwitchStaysAfterAFailure(t *testing.T) {
 	}
 	var out strings.Builder
 	stop := func() error { return os.WriteFile(h.lua, []byte("newer"), 0o600) }
-	err := Uninstall(NewEnv(h.Paths, hookBinary), UninstallOptions{Yes: true}, stop, strings.NewReader(""), &out)
+	err := Uninstall(NewEnv(h.Paths, hookBinary), UninstallOptions{Yes: true}, stopping(stop), strings.NewReader(""), &out)
 	runWantErr(t, err, "Rex plugin: ")
 	runWant(t, out.String(), nil, "Not removed: Rex plugin, Switch from 1.x.\n")
 	if init, err := os.ReadFile(h.init); err != nil || !strings.HasPrefix(string(init), switchMarker+flow) {
@@ -751,7 +756,7 @@ func TestRunSharedFile(t *testing.T) {
 		}
 	}
 	stop := func() error { return nil }
-	err = uninstall(items(), h.Paths, UninstallOptions{}, stop, strings.NewReader("y\n"), &out)
+	err = uninstall(items(), h.Paths, UninstallOptions{}, stopping(stop), strings.NewReader("y\n"), &out)
 	runWant(t, out.String(), err, "Removed: B, A.")
 	h.wantSnapshot(before)
 }
@@ -788,7 +793,7 @@ func TestRunChangedMeanwhile(t *testing.T) {
 		t.Error("the daemon is stopped although nothing is removed")
 		return nil
 	}
-	if err := Uninstall(env, UninstallOptions{}, stop, in, &out); !errors.Is(err, ErrChanged) {
+	if err := Uninstall(env, UninstallOptions{}, stopping(stop), in, &out); !errors.Is(err, ErrChanged) {
 		t.Errorf("uninstall: %v", err)
 	}
 	editWant(t, h.lua, "newer", 0o644)
@@ -1090,6 +1095,23 @@ func TestRunPurgeAfterThePlugin(t *testing.T) {
 	h.wantThere(false, h.State, h.Config)
 }
 
+// Without its lock file, a daemon could start while the purge deletes the rest.
+func TestRunPurgeKeepsTheLockToTheEnd(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may do everything")
+	}
+	h := newItemHome(t)
+	editPut(t, h.Lock(), "", 0o600)
+	editPut(t, h.Settings(), "", 0o600)
+	if err := os.Chmod(h.Config, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(h.Config, 0o700) })
+	_, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "permission denied")
+	h.wantThere(true, h.Lock())
+}
+
 func TestRunLinkedState(t *testing.T) {
 	h, _ := newRunHome(t)
 	real := t.TempDir()
@@ -1112,7 +1134,7 @@ func TestRunUninstallStops(t *testing.T) {
 	before := h.snapshot()
 	var out strings.Builder
 	stop := func() error { return wire.ErrNotRunning }
-	err := Uninstall(NewEnv(h.Paths, hookBinary), UninstallOptions{Yes: true, Purge: true}, stop, strings.NewReader(""), &out)
+	err := Uninstall(NewEnv(h.Paths, hookBinary), UninstallOptions{Yes: true, Purge: true}, stopping(stop), strings.NewReader(""), &out)
 	runWantErr(t, err, "nothing was removed")
 	h.wantSnapshot(before)
 
@@ -1188,7 +1210,7 @@ func TestRunFolderLinkStaysReplaced(t *testing.T) {
 
 			var out strings.Builder
 			stop := func() error { return nil }
-			err := uninstall([]Item{h.extension()}, h.Paths, UninstallOptions{Yes: true, Purge: true}, stop, strings.NewReader(""), &out)
+			err := uninstall([]Item{h.extension()}, h.Paths, UninstallOptions{Yes: true, Purge: true}, stopping(stop), strings.NewReader(""), &out)
 			runWantErr(t, err, "is a folder with "+name+" in it")
 			runWant(t, out.String(), nil, "The link can't come back yet: "+h.extensions(), "Removed: Extension.")
 			if strings.Contains(out.String(), "Put back the link") || strings.Contains(out.String(), "Settings and state") {

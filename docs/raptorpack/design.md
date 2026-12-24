@@ -1032,8 +1032,8 @@ the daemon creates. The daemon doesn't
 start when its state folder is a link or belongs to another user.
 
 The daemon is the only writer of the state folder, except that the install
-commands write `installed.json`, `snap/bin` and Claude Code's marketplace, `setup --import` writes while the daemon is
-stopped and its lock is held, the Rex plugin logs that it can't start the daemon
+commands write `installed.json`, `snap/bin` and Claude Code's marketplace, `setup --import` and
+`uninstall` write while the daemon is stopped and its lock is held, the Rex plugin logs that it can't start the daemon
 and writes `resume.done` and `plugin.loaded`, a Hub run's wrapper writes that run's output files, and a
 plugin writes its own folder.
 
@@ -2292,7 +2292,8 @@ would make, and how to undo it. `setup`, `doctor`,
 - `setup` stops at the first failure.
 - Only one `setup`, `update` or `uninstall` runs at a time. The lock is on the home
   folder, since runs with another `RAPTORPACK_HOME` change the same agents' files.
-- `uninstall` stops the daemon first. It takes our part out of shared files before
+- `uninstall` stops the daemon first, and holds its lock until it ends, after the purge,
+  so that no command or Rex plugin starts one meanwhile. It takes our part out of shared files before
   it deletes a whole file, so `init.lua` never loads a missing one.
 - `--purge` also deletes the settings and the state, but not while an item is still
   installed, also one that `installed.json` doesn't list, and never through a link.

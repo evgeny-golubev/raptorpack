@@ -224,8 +224,9 @@ func (d dialog) installed(jobs []job) {
 }
 
 // Uninstall shows what it would remove, asks, calls stop to end the daemon, and
-// removes what installed.json lists.
-func Uninstall(env Env, o UninstallOptions, stop func() error, in io.Reader, out io.Writer) error {
+// removes what installed.json lists. No daemon starts until it calls unlock at the
+// end, or the purge would delete the files under it.
+func Uninstall(env Env, o UninstallOptions, stop func() (unlock func(), err error), in io.Reader, out io.Writer) error {
 	lock, err := takeLock(env.Paths)
 	if err != nil {
 		return err
@@ -246,7 +247,7 @@ func newRemoval(o UninstallOptions, in io.Reader, out io.Writer) dialog {
 	return dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, removing: true}
 }
 
-func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() error) error {
+func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() (unlock func(), err error)) error {
 	var own ownFiles
 	if o.Purge {
 		var err error
@@ -328,9 +329,11 @@ func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop 
 	if err := check(jobs); err != nil {
 		return fmt.Errorf("nothing was removed. %w", err)
 	}
-	if err := stop(); err != nil {
+	unlock, err := stop()
+	if err != nil {
 		return fmt.Errorf("nothing was removed: %w", err)
 	}
+	defer unlock()
 	var removed, kept, failed []job
 	var failures []string
 	// A link that an earlier uninstall left comes back before a switch turns on
@@ -651,7 +654,9 @@ func (d dialog) purge(p paths.Paths, claude *claudePlugin) error {
 		}
 	}
 	// The database goes after the files of its runs, which nothing else lists.
-	for _, path := range slices.Backward(own.files) {
+	// The daemon's lock goes last of all: without it a daemon could start again.
+	files := slices.DeleteFunc(own.files, func(path string) bool { return path == p.Lock() })
+	for _, path := range slices.Backward(append([]string{p.Lock()}, files...)) {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

@@ -348,7 +348,7 @@ func TestDashboardClosedOnUninstall(t *testing.T) {
 		dash = block
 	}
 
-	uiMust(t, StopForUninstall(testContext(t), p))
+	uiMust(t, stopForUninstall(testContext(t), p))
 	if err := result(t, "the daemon's end", ended); err != nil {
 		t.Fatal(err)
 	}

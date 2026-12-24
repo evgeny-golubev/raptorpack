@@ -1053,7 +1053,7 @@ func TestSidecarsClosedOnUninstall(t *testing.T) {
 	side := sidecarBlocks(t, s)[0]
 	eventually(t, "its record", func() bool { return len(sidecarPanes(t, p)) == 1 })
 
-	uiMust(t, StopForUninstall(testContext(t), p))
+	uiMust(t, stopForUninstall(testContext(t), p))
 	if err := result(t, "the daemon's end", ended); err != nil {
 		t.Fatal(err)
 	}
@@ -1063,7 +1063,7 @@ func TestSidecarsClosedOnUninstall(t *testing.T) {
 	if n := len(s.Calls("session.new_split")); n != 1 {
 		t.Errorf("%d sidecars opened", n)
 	}
-	uiMust(t, StopForUninstall(testContext(t), p))
+	uiMust(t, stopForUninstall(testContext(t), p))
 }
 
 func TestNoSidecarAfterCloseAll(t *testing.T) {

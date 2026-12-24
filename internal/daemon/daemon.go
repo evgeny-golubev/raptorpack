@@ -239,17 +239,24 @@ func Stop(ctx context.Context, p paths.Paths) (ran bool, err error) {
 	return ran, lock.Close()
 }
 
-// StopForUninstall is Stop that first has the daemon close its blocks. A
-// daemon that doesn't know how is stopped all the same.
-func StopForUninstall(ctx context.Context, p paths.Paths) error {
+// StopForUninstall is StopAndHold that first has the daemon close its blocks. A
+// daemon that doesn't know how is stopped all the same. Without a state folder
+// it makes none.
+func StopForUninstall(ctx context.Context, p paths.Paths) (unlock func(), err error) {
 	callCtx, cancel := context.WithTimeout(ctx, lockTimeout)
 	if c, err := wire.Dial(callCtx, p.Socket(), wire.Hello{Role: "stop"}); err == nil {
 		_ = c.Call(callCtx, methodUninstall, nil, nil)
 		c.Close()
 	}
 	cancel()
-	_, err := Stop(ctx, p)
-	return err
+	if _, err := os.Lstat(p.State); errors.Is(err, fs.ErrNotExist) {
+		return func() {}, nil
+	}
+	lock, _, err := StopAndHold(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = lock.Close() }, nil
 }
 
 // StopAndHold is Stop that keeps the lock, so that no daemon starts until its

@@ -541,7 +541,7 @@ func TestPondInTheDaemon(t *testing.T) {
 		}
 	}
 
-	uiMust(t, StopForUninstall(ctx, p), result(t, "the daemon's end", ended))
+	uiMust(t, stopForUninstall(ctx, p), result(t, "the daemon's end", ended))
 	if n := len(sidecarWindow(t, s, a).Layers[0].Blocks); n != 2 || strips() != 0 {
 		t.Errorf("after uninstall %d panes in the tab, %d strips", n, strips())
 	}
