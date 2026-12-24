@@ -13,13 +13,11 @@ require_rex_1_1
 }
 cp "$ROOT/bin/raptorpack" "$N/bin/raptorpack" || exit 1
 RP=$N/bin/raptorpack
-SOCK=$RAPTORPACK_HOME/state/daemon.sock
 SNAP=$RAPTORPACK_HOME/state/snap
 # The plugin finds the binary through snap/bin, as the daemon writes it, from
 # the first `daemon --ensure` on: the login PATH may hold a real raptorpack,
 # whose daemon the guard would not see.
 mkdir -p "$SNAP" && echo "$RP" >"$SNAP/bin" || exit 1
-REAL_HOME=$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -n 's/^NFSHomeDirectory: //p')
 
 # Stub agents: each tells Rex it is idle, then runs under its own full path,
 # so the guard can tell it from a real agent. Each first appends one line to
@@ -71,206 +69,9 @@ done' codex "$n"
 EOF
 } >"$N/bin/codex" && chmod +x "$N/bin/codex" || exit 1
 
-# The claude stub sleeps, or with RP_STUB_LOOP=1 runs the shell code in
-# $N/claude.run once it appears, as its own child so the call is this
-# claude's, and writes the output and "exit CODE" to $N/claude.out. With
-# RP_STUB_WAITER=1 as well, it runs Claude's waiter hook instead, again and
-# again, and appends what the waiter prints and "exit CODE" to $N/claude.wake.
-# The loop has no word -p alone: the waiter would take it for claude -p.
-{
-	printf '#!/bin/bash\nn='%s'\n' "$N"
-	cat <<'EOF'
-printf '\033]7501;state=idle:app=claude\007'
-echo "stub claude ready"
-[ -n "${RP_STUB_LOOP:-}" ] || exec -a "$n/bin/claude" /bin/sleep 100000
-exec -a "$n/bin/claude" /bin/bash -c '
-n=$1
-while [ -n "${RP_STUB_WAITER:-}" ]; do
-	printf "{\"session_id\":\"stub-claude\",\"hook_event_name\":\"Stop\"}" |
-		"$n/bin/raptorpack" hook claude wait 2>>"$n/claude.wake"
-	echo "exit $?" >>"$n/claude.wake"
-	sleep 1
-done
-while :; do
-	if [ -e "$n/claude.run" ]; then
-		code=$(cat "$n/claude.run")
-		rm -f "$n/claude.run"
-		eval "$code" >"$n/claude.out.tmp" 2>&1 </dev/null
-		echo "exit $?" >>"$n/claude.out.tmp"
-		mv "$n/claude.out.tmp" "$n/claude.out"
-	fi
-	sleep 0.1
-done' claude "$n"
-EOF
-} >"$N/bin/claude" && chmod +x "$N/bin/claude" || exit 1
+stub_claude
 
-# The claude stub first writes its session file and the sample transcript
-# (with its subagent and plan) under the test HOME and $N/app, or $N/repo or
-# $N/rwork when started there. The sample's times move to a minute ago and its /src/app to
-# that folder: the daemon shows a plan only for 10 minutes after its last step.
-# Before that, `claude -p` prints Claude's stream-json (a Read, "stub step",
-# then after $N/claude.slow's seconds, if any, "stub answer") and exits.
-{
-	printf '#!/bin/bash\nn='%s' src='%s' home='%s' cwd='%s' repo='%s'\n' "$N" "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app" "$N/repo"
-	cat <<'EOF'
-[ "${1:-}" = --version ] && exec echo "1.0.0 (stub)"
-printf -v argv ' %q' "$0" "HOME=$HOME" "PATH=$PATH" "$@"
-printf '%s\n' "${argv# }" >>"$n/argv.claude"
-for arg; do
-	[ "$arg" = -p ] || continue
-	echo '{"type":"system","subtype":"init","model":"stub-model","cwd":"'"$PWD"'"}'
-	echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}'
-	echo '{"type":"assistant","message":{"content":[{"type":"text","text":"stub step"}]}}'
-	[ -f "$n/claude.slow" ] && sleep "$(cat "$n/claude.slow")"
-	echo '{"type":"result","subtype":"success","result":"stub answer","is_error":false}'
-	exit 0
-done
-for dir in "$repo" "$n/rwork"; do
-	[ "$(pwd -P)" = "$(cd "$dir" 2>/dev/null && pwd -P)" ] && cwd=$dir
-done
-id=e2e-$$
-project=$home/.claude/projects/$(printf %s "$cwd" | sed 's/[^A-Za-z0-9]/-/g')
-at=$(/usr/bin/perl -MPOSIX=strftime -e 'print strftime("%Y-%m-%dT%H:%M:", gmtime(time - 60))')
-moved() { sed -e "s|2026-12-02T10:00:|$at|g" -e "s|/src/app|$cwd|g" "$1"; }
-mkdir -p "$home/.claude/sessions" "$project/$id/subagents" "$cwd/docs/plans"
-cp "$src/docs/plans/20261202-tabs.md" "$cwd/docs/plans/"
-cp "$src/session/subagents/agent-a77.meta.json" "$project/$id/subagents/"
-moved "$src/session/subagents/agent-a77.jsonl" >"$project/$id/subagents/agent-a77.jsonl"
-moved "$src/session.jsonl" >"$project/$id.jsonl"
-printf '{"sessionId":"%s","cwd":"%s","status":"idle"}\n' "$id" "$cwd" >"$home/.claude/sessions/$$.tmp"
-mv "$home/.claude/sessions/$$.tmp" "$home/.claude/sessions/$$.json"
-EOF
-	sed 1d "$N/bin/claude"
-} >"$N/bin/claude.new" && mv "$N/bin/claude.new" "$N/bin/claude" && chmod +x "$N/bin/claude" || exit 1
-
-# The PIDs of every daemon running from this run's binary: os.Executable may
-# give /private/tmp for /tmp.
-daemon_pids() {
-	# As an argument the suffix would have ps show this awk as a daemon too.
-	ps -axww -o pid=,command= | SUFFIX="${N#/tmp}/bin/raptorpack daemon" awk '
-		{ suffix = ENVIRON["SUFFIX"]; pid = $1; $1 = ""; sub(/^ /, "") }
-		substr($0, length($0) - length(suffix) + 1) == suffix { print pid }'
-}
-
-# Stops the server first, so its sidecar can't start a new daemon, then
-# every daemon of this run, by PID.
-stop_all() {
-	stop_server
-	for pid in $(daemon_pids); do
-		kill "$pid" 2>/dev/null
-	done
-	i=0
-	while [ -n "$(daemon_pids)" ] && [ "$i" -lt 50 ]; do
-		sleep 0.1
-		i=$((i + 1))
-	done
-	for pid in $(daemon_pids); do
-		kill -9 "$pid" 2>/dev/null
-	done
-}
 trap 'stop_all; cleanup' EXIT
-
-# The PIDs under the roots given, them included.
-tree_of() {
-	ps -axo pid=,ppid= | awk -v roots="$*" '
-		{ parent[$1] = $2 }
-		END {
-			n = split(roots, r, " ")
-			for (i = 1; i <= n; i++) keep[r[i]] = 1
-			do {
-				grew = 0
-				for (p in parent) if (!(p in keep) && (parent[p] in keep)) { keep[p] = 1; grew = 1 }
-			} while (grew)
-			for (p in keep) print p
-		}'
-}
-
-# Fails the run at once on any sign of a real agent or of a daemon outside
-# the test HOME.
-no_real_agents() {
-	for agent in $AGENTS; do
-		where=$(command -v "$agent") || continue
-		case $where in
-		"$N/bin/"*) ;;
-		*)
-			echo "guard: $agent is $where, not a stub" >&2
-			exit 1
-			;;
-		esac
-	done
-	if where=$(command -v gh); then
-		echo "guard: gh is $where on the test PATH" >&2
-		exit 1
-	fi
-	daemons=$(daemon_pids)
-	# shellcheck disable=SC2086 # lists of PIDs
-	for pid in $(tree_of "$PID" $daemons $EXTRA_ROOTS); do
-		comm=$(ps -o comm= -p "$pid" 2>/dev/null) || continue
-		name=${comm##*/}
-		case $name in
-		osascript | security)
-			echo "guard: process $pid runs $comm: a real tasks provider" >&2
-			exit 1
-			;;
-		esac
-		for agent in $AGENTS; do
-			if [ "$name" = "$agent" ]; then
-				case $comm in
-				"$N/bin/"*) ;;
-				*)
-					echo "guard: process $pid runs $comm, not a stub" >&2
-					exit 1
-					;;
-				esac
-			fi
-		done
-	done
-	hub_path_fixed
-	for pid in $daemons; do
-		env=$(ps -E -ww -o command= -p "$pid") || continue
-		case " $env " in
-		*" HOME=$HOME "*) ;;
-		*" HOME="*)
-			echo "guard: daemon $pid has another HOME than $HOME" >&2
-			exit 1
-			;;
-		*)
-			# A daemon opens its files before its socket.
-			if [ -S "$SOCK" ]; then
-				daemon_files_are_ours "$pid"
-			fi
-			;;
-		esac
-	done
-}
-
-# Fails the run at once unless every stub ran from $N/bin with the test HOME
-# and the fixed PATH, as its line in $N/argv.* tells. Rex puts the login
-# shell's PATH, the fixed one too, after a pane's own: an entry seen before
-# counts once.
-hub_path_fixed() {
-	for log in "$N"/argv.*; do
-		[ -f "$log" ] || continue
-		while IFS= read -r line; do
-			case ${line%% *} in
-			"$N/bin/"*) ;;
-			*)
-				echo "guard: ${log##*/} has a run outside $N/bin: $line" >&2
-				exit 1
-				;;
-			esac
-			rest=${line#* }
-			home=${rest%% *}
-			rest=${rest#* }
-			path=${rest%% *}
-			path=$(printf '%s' "${path#PATH=}" | awk -v RS=: '!seen[$0]++ { printf "%s%s", sep, $0; sep = ":" }')
-			[ "$home" = "HOME=$HOME" ] && [ "${rest#PATH=}" != "$rest" ] && [ "$path" = "$PATH" ] || {
-				echo "guard: ${log##*/} has a run without HOME=$HOME and the fixed PATH: $line" >&2
-				exit 1
-			}
-		done <"$log"
-	done
-}
 
 # The lines of $N/argv.$1: one per run of that stub.
 argv_lines() {
@@ -289,28 +90,6 @@ argv_grew() {
 		echo "guard: $1 logged $((ag - $2)) runs, not 1" >&2
 		exit 1
 	}
-}
-
-# macOS may hide another process's environment from ps -E: then daemon $1's
-# open files tell where it works. lsof shows /tmp as /private/tmp.
-daemon_files_are_ours() {
-	files=$(/usr/sbin/lsof -a -p "$1" -Fn 2>/dev/null | sed -n 's/^n//p' | sed 's|^/private/tmp/|/tmp/|')
-	if ! printf '%s\n' "$files" | grep -q "^$RAPTORPACK_HOME/"; then
-		echo "guard: daemon $1 has no file open under $RAPTORPACK_HOME" >&2
-		exit 1
-	fi
-	if [ -n "$REAL_HOME" ] && printf '%s\n' "$files" | grep -q "^$REAL_HOME/"; then
-		echo "guard: daemon $1 has files open under $REAL_HOME:" >&2
-		printf '%s\n' "$files" | grep "^$REAL_HOME/" >&2
-		exit 1
-	fi
-}
-
-# Runs check $1 between two guards.
-guarded() {
-	no_real_agents
-	check "$@"
-	no_real_agents
 }
 
 daemon_answers() {
@@ -384,22 +163,29 @@ new_daemon() {
 	daemon_answers && [ "$(daemon_pids)" != "$OLD" ]
 }
 
-S='' SIDE='' AGENT='' CODEX='' FEED='' OLD='' EXTRA_ROOTS=''
+S='' SIDE='' AGENT='' CODEX='' FEED='' OLD=''
 
-# The guard fails on an agent found on PATH or running outside $N/bin; each
-# try runs in a subshell, where its exit ends only the try.
+# The guard fails on an agent, gh or brew found on PATH, and on an agent
+# running outside $N/bin; each try runs in a subshell, where its exit ends
+# only the try.
 guard_catches_real_agents() {
-	mkdir -p "$N/real"
-	printf '#!/bin/sh\n' >"$N/real/codex"
-	chmod +x "$N/real/codex"
-	if (
-		trap - EXIT
-		PATH="$N/real:$PATH"
-		no_real_agents
-	) 2>/dev/null; then
-		echo "the guard missed $N/real/codex on PATH" >&2
-		return 1
-	fi
+	for tool in codex gh brew; do
+		mkdir -p "$N/real-$tool"
+		printf '#!/bin/sh\n' >"$N/real-$tool/$tool"
+		chmod +x "$N/real-$tool/$tool"
+		why=$( (
+			trap - EXIT
+			PATH="$N/real-$tool:$PATH"
+			no_real_agents
+		) 2>&1)
+		case $why in
+		"guard: $tool is "*) ;;
+		*)
+			echo "the guard missed $tool on PATH: ${why:-no error}" >&2
+			return 1
+			;;
+		esac
+	done
 	/bin/bash -c 'exec -a "$0" /bin/sleep 30' "$N/real/codex" &
 	fake=$!
 	sleep 0.2
@@ -456,6 +242,38 @@ argv_caught() {
 		return 1
 		;;
 	esac
+}
+
+# A daemon from a second path counts once $RP_BINS lists it, and not before.
+daemon_pids_finds_second_path() {
+	second=$N/second/raptorpack
+	mkdir -p "$N/second"
+	printf '#!/bin/sh\nwhile :; do sleep 0.2; done\n' >"$second"
+	chmod +x "$second"
+	"$second" daemon &
+	fake=$!
+	(
+		trap - EXIT
+		RP_BINS="$RP_BINS $second"
+		within 50 daemon_listed "$fake"
+	)
+	found=$?
+	daemon_listed "$fake"
+	unlisted=$?
+	kill "$fake"
+	wait "$fake" 2>/dev/null
+	[ "$found" = 0 ] || {
+		echo "daemon_pids missed $second" >&2
+		return 1
+	}
+	[ "$unlisted" != 0 ] || {
+		echo "daemon_pids counts $second, which RP_BINS doesn't list" >&2
+		return 1
+	}
+}
+
+daemon_listed() {
+	daemon_pids | grep -qx "$1"
 }
 
 # A precondition of every Hub smoke: a pane opened as the Hub opens one
@@ -2159,6 +1977,7 @@ for key in pond.auto_show resume.enabled; do
 done
 start_server || exit 1
 check guard_catches_real_agents
+check daemon_pids_finds_second_path
 no_real_agents
 smoke_e2e_hub_path || exit 1
 echo "ok   smoke_e2e_hub_path"

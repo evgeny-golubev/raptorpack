@@ -655,9 +655,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** none
 
-- [ ] Move `daemon_pids`, `stop_all`, `tree_of`, `no_real_agents`, `daemon_files_are_ours`, `hub_path_fixed`, `guarded`, the stub claude and `REAL_HOME`, `SOCK` and `EXTRA_ROOTS` to `testlib.sh`. Two things become variables with today's values as defaults: `RP_BINS`, the paths of the binaries whose daemons count (`$N/bin/raptorpack`), and the state folder that `daemon_files_are_ours` and `SOCK` use. `brew` on the PATH fails, as `gh` does.
-- [ ] Tests: `guard_catches_real_agents` still passes; `daemon_pids` finds a stub daemon started from a second path in `RP_BINS`; `test-server.sh`, which sources the same file, is unchanged and green.
-- [ ] run tests - must pass (`make check-server` and `make check-e2e`)
+- [x] Move `daemon_pids`, `stop_all`, `tree_of`, `no_real_agents`, `daemon_files_are_ours`, `hub_path_fixed`, `guarded`, the stub claude and `REAL_HOME`, `SOCK` and `EXTRA_ROOTS` to `testlib.sh`. Two things become variables with today's values as defaults: `RP_BINS`, the paths of the binaries whose daemons count (`$N/bin/raptorpack`), and the state folder that `daemon_files_are_ours` and `SOCK` use. `brew` on the PATH fails, as `gh` does.
+- [x] Tests: `guard_catches_real_agents` still passes; `daemon_pids` finds a stub daemon started from a second path in `RP_BINS`; `test-server.sh`, which sources the same file, is unchanged and green.
+- [x] run tests - must pass (`make check-server` and `make check-e2e`)
 
 ### Task 35: E2E: `rex do hub_*`
 
