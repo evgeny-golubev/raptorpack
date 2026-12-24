@@ -142,6 +142,18 @@ func (m *model) tab(block string) tab {
 	return m.tabs[block]
 }
 
+// window is the tab with this window ID, or the zero tab.
+func (m *model) window(id string) tab {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.tabs {
+		if t.id == id {
+			return t
+		}
+	}
+	return tab{}
+}
+
 // inTab gives a tab's panes and its agents, both from one moment.
 func (m *model) inTab(id string) (panes map[string]bool, agents []wire.AgentPane) {
 	m.mu.Lock()

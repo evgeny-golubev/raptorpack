@@ -120,10 +120,15 @@ func newFollowTrial(t *testing.T, m *model) *followTrial {
 	return trial
 }
 
+// follow follows the window of the pane block, as the model knows it now.
 func (f *followTrial) follow(block string) *follower {
+	return f.followWindow(f.model.tab(block).id)
+}
+
+func (f *followTrial) followWindow(window string) *follower {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan struct{})
-	follower := newFollower(f.model, f.talk, f.from, block, f.config, func(data json.RawMessage) {
+	follower := newFollower(f.model, f.talk, f.from, window, f.config, func(data json.RawMessage) {
 		sent := followSent{at: time.Now()}
 		if err := json.Unmarshal(data, &sent.Snapshot); err != nil {
 			f.t.Error(err)
@@ -224,7 +229,7 @@ func TestFollowFocusAndPin(t *testing.T) {
 		a, b := followAgent("a", 1), followAgent("b", 2)
 		diff := followAgent("diff", 3)
 		diff.Label = "Diff: a.go"
-		f.tab(true, "b", a, b, diff, followAgent("side", 4))
+		f.tab(true, "b", a, b, diff)
 		follower := f.follow("side")
 		followWait(time.Second)
 		f.expect("at the start", "b", "› task b")
@@ -729,7 +734,7 @@ func TestFollowThroughRex(t *testing.T) {
 	f := newFollowTrial(t, m)
 	f.session(1, "task a")
 	f.session(2, "task b")
-	f.follow(side)
+	f.followWindow(one)
 	shows := func(pane, log string) func() bool {
 		return func() bool {
 			got := f.last()
@@ -853,10 +858,14 @@ func TestFollowConversation(t *testing.T) {
 			t.Errorf("shown again: %s", got)
 		}
 
-		f.model.setTabs(map[string]tab{"side": {id: "t2", label: "play", active: true, focused: "a", agents: []wire.AgentPane{a}}})
+		// The window is followed, not the pane that started it.
+		f.model.setTabs(map[string]tab{"a": {id: "t", label: "work", active: true, focused: "a", agents: []wire.AgentPane{a, b}}})
+		_, err = f.talk.threads.Say(ctx, user, 0, "still", now)
+		uiMust(t, err)
+		f.talk.tell()
 		followWait(talkWait)
-		if got := f.last(); got.chat() != "" || got.Talk.Held != nil || got.Members[0].Name != "claude-1" {
-			t.Errorf("in another tab: %+v", got.Talk)
+		if got := f.last().chat(); !strings.HasSuffix(got, " | you still") {
+			t.Errorf("without the pane that started it: %s", got)
 		}
 	})
 }

@@ -201,15 +201,21 @@ func TestDiffAfterTheCallerGaveUp(t *testing.T) {
 
 func TestSnapfeedChanges(t *testing.T) {
 	data := diffData()
-	s := &snapfeed{feeds: map[string]*feeding{
-		"block:1": {follow: &follower{shownChanges: &data}},
-		"block:2": {follow: &follower{}},
-	}}
+	s := &snapfeed{
+		feeds: map[string]*feeding{
+			"window:1": {follow: &follower{shownChanges: &data}},
+			"window:2": {follow: &follower{}},
+		},
+		windows: map[string]string{"block:1": "window:1", "block:2": "window:2", "block:4": "window:1"},
+	}
 	if got, found := s.changes("block:1"); !found || got.Root != "/src/app" || len(got.Scopes) != 1 {
 		t.Errorf("shown %+v, %v", got, found)
 	}
 	if got, found := s.changes("block:2"); !found || got.Scopes != nil {
 		t.Errorf("none shown %+v, %v", got, found)
+	}
+	if got, found := s.changes("block:4"); !found || got.Root != "/src/app" {
+		t.Errorf("another sidecar of the window %+v, %v", got, found)
 	}
 	if _, found := s.changes("block:3"); found {
 		t.Error("a sidecar without a feed")

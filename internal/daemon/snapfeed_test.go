@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +79,14 @@ func TestSnapfeed(t *testing.T) {
 
 	feed := newSnapfeed(ctx, m, conversation, from, writer, config.Defaults)
 	feed.start(side, tab)
-	t.Cleanup(func() { feed.stop(side) })
+	t.Cleanup(func() {
+		feed.mu.Lock()
+		readers := slices.Collect(maps.Keys(feed.windows))
+		feed.mu.Unlock()
+		for _, reader := range readers {
+			feed.stop(reader)
+		}
+	})
 	for end := time.Now().Add(time.Second); ; time.Sleep(10 * time.Millisecond) {
 		e, got, ok := readSnap(file)
 		if ok && len(got.Members) == 1 && got.Members[0].Block == a && got.Selected == a {
@@ -101,10 +110,24 @@ func TestSnapfeed(t *testing.T) {
 
 	second := s.AddSplit(a)
 	feed.start(second, tab)
-	feed.stop(second)
-	if !exists(file) {
-		t.Error("the stop of a second sidecar in the tab removed its file")
+	feed.mu.Lock()
+	shared := len(feed.feeds) == 2 && len(feed.feeds[tab].readers) == 2
+	feed.mu.Unlock()
+	if !shared {
+		t.Error("two readers of a window have no one feed")
 	}
+	feed.stop(side)
+	if !exists(file) {
+		t.Error("the stop of the first reader removed the file of the window")
+	}
+	s.ClosePane(side)
+	more := s.AddSplit(a)
+	s.SetProcess(more, program(9, "claude", "/src"))
+	eventually(t, "the new agent without the first reader", func() bool {
+		_, got, ok := readSnap(file)
+		return ok && len(got.Members) == 2
+	})
+
 	feed.start(hidden, tab)
 	if exists(behindFile) {
 		t.Error("a sidecar that moved left the file of its old tab")
@@ -112,6 +135,14 @@ func TestSnapfeed(t *testing.T) {
 	feed.stop(hidden)
 	if !exists(file) {
 		t.Error("a sidecar that moved away removed the file of its new tab's other one")
+	}
+	pond := s.AddSplit(b)
+	s.LabelPane(pond, "Crabs")
+	feed.start(pond, behind)
+	eventually(t, "the file of a pond alone", func() bool { return exists(behindFile) })
+	feed.stop(pond)
+	if exists(behindFile) {
+		t.Error("the stop of a pond alone left its file")
 	}
 
 	s.DropConnections()
@@ -122,7 +153,7 @@ func TestSnapfeed(t *testing.T) {
 		t.Errorf("after a disconnect: %s", data)
 	}
 
-	feed.stop(side)
+	feed.stop(second)
 	for _, name := range []string{".json", ".seq"} {
 		if _, err := os.Stat(strings.TrimSuffix(file, ".json") + name); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s after the stop: %v", name, err)

@@ -43,13 +43,13 @@ const (
 
 var snapshotLimit = wire.MaxLine - 1024 // with room for the rest of its line; smaller in a test
 
-// follower keeps the snapshot of one sidecar up to date. It reads nothing while
-// the sidecar's tab isn't shown.
+// follower keeps the snapshot of one window up to date. It reads nothing while
+// the window isn't shown.
 type follower struct {
 	model    *model
 	talk     *talk
 	from     *sources
-	block    string // the sidecar's
+	window   string // the tab's ID
 	settings func() config.Config
 	send     func(snapshot json.RawMessage)
 	woken    chan struct{}
@@ -152,11 +152,11 @@ type job struct {
 	what   string
 }
 
-// newFollower is for the sidecar with this block ID. settings gives the daemon's
+// newFollower is for the window with this ID. settings gives the daemon's
 // last loaded ones; send gets each new snapshot.
-func newFollower(m *model, t *talk, from *sources, block string, settings func() config.Config, send func(snapshot json.RawMessage)) *follower {
+func newFollower(m *model, t *talk, from *sources, window string, settings func() config.Config, send func(snapshot json.RawMessage)) *follower {
 	return &follower{
-		model: m, talk: t, from: from, block: block, settings: settings, send: send, woken: make(chan struct{}, 1),
+		model: m, talk: t, from: from, window: window, settings: settings, send: send, woken: make(chan struct{}, 1),
 		members: map[string]*member{}, busy: map[job]bool{}, done: make(chan func()),
 	}
 }
@@ -165,7 +165,7 @@ func newFollower(m *model, t *talk, from *sources, block string, settings func()
 // tab's focus moves to a pane that isn't a Hub float. An empty ID follows the focus again.
 func (f *follower) pin(block string) {
 	f.mu.Lock()
-	f.pinned, f.pinFocus = block, f.model.tab(f.block).focused
+	f.pinned, f.pinFocus = block, f.model.window(f.window).focused
 	f.mu.Unlock()
 	wake(f.woken)
 }
@@ -239,7 +239,7 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	// With the pin, so that a pin made after this reading isn't checked against
 	// a focus older than its own.
 	f.mu.Lock()
-	f.tab = f.model.tab(f.block)
+	f.tab = f.model.window(f.window)
 	if f.tab.id != before.id {
 		f.members, f.shown = map[string]*member{}, nil
 		f.said, f.saidAt, f.news, f.places = tabTalk{}, time.Time{}, nil, nil
@@ -270,7 +270,7 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 
 	members, list := map[string]*member{}, []sessiontab.Member{}
 	for _, p := range f.tab.agents {
-		if p.BlockID == f.block || helperPane(p.Label) {
+		if helperPane(p.Label) {
 			continue
 		}
 		m := f.members[p.BlockID]
@@ -697,7 +697,7 @@ func (f *follower) publish() {
 	// At once, since the Snapshot shares lists that the next reading changes.
 	data, err := json.Marshal(s)
 	if err != nil {
-		f.model.log.Error("snapshot not sent", "pane", f.block, "err", err)
+		f.model.log.Error("snapshot not sent", "window", f.window, "err", err)
 		return
 	}
 	f.turn = 0
@@ -715,7 +715,7 @@ func (f *follower) publish() {
 		return
 	}
 	if size > snapshotLimit {
-		f.model.log.Warn("snapshot too large", "pane", f.block, "bytes", size)
+		f.model.log.Warn("snapshot too large", "window", f.window, "bytes", size)
 	}
 	f.sent = data
 	f.send(data)

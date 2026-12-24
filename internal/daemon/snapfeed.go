@@ -11,8 +11,8 @@ import (
 
 const sidecarKind = "sidecar"
 
-// snapfeed writes the snapshot file of each sidecar's window, for the Lua block
-// to read.
+// snapfeed writes the snapshot file of each window that a block reads, such as
+// a sidecar or a pond. One follower feeds all the readers of a window.
 type snapfeed struct {
 	ctx      context.Context
 	model    *model
@@ -21,39 +21,65 @@ type snapfeed struct {
 	writer   *snap.Writer
 	settings func() config.Config
 
-	mu    sync.Mutex
-	feeds map[string]*feeding // by the sidecar's block
+	mu      sync.Mutex
+	feeds   map[string]*feeding // by window
+	windows map[string]string   // of each reader block
 }
 
 type feeding struct {
-	name   string // of the files
-	follow *follower
-	stop   context.CancelFunc
-	done   chan struct{}
+	name    string // of the files
+	readers map[string]bool
+	follow  *follower
+	stop    context.CancelFunc
+	done    chan struct{}
 }
 
 // newSnapfeed's followers end with ctx at the latest.
 func newSnapfeed(ctx context.Context, m *model, t *talk, from *sources, writer *snap.Writer, settings func() config.Config) *snapfeed {
-	return &snapfeed{ctx: ctx, model: m, talk: t, from: from, writer: writer, settings: settings, feeds: map[string]*feeding{}}
+	return &snapfeed{
+		ctx: ctx, model: m, talk: t, from: from, writer: writer, settings: settings,
+		feeds: map[string]*feeding{}, windows: map[string]string{},
+	}
 }
 
-func (s *snapfeed) start(block, window string) {
-	s.stop(block)
+// start feeds the reader block from this window's file, and stops its feed of
+// another window.
+func (s *snapfeed) start(reader, window string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if was, found := s.windows[reader]; found && was == window {
+		return
+	}
+	s.drop(reader)
+	s.windows[reader] = window
+	if f := s.feeds[window]; f != nil {
+		f.readers[reader] = true
+		return
+	}
 	name := snap.FileName(window)
 	ctx, cancel := context.WithCancel(s.ctx)
-	follow := newFollower(s.model, s.talk, s.from, block, s.settings, func(data json.RawMessage) {
+	follow := newFollower(s.model, s.talk, s.from, window, s.settings, func(data json.RawMessage) {
 		if err := s.writer.Write(name, sidecarKind, data); err != nil {
 			s.model.log.Warn("snapshot not written", "window", window, "err", err)
 		}
 	})
-	f := &feeding{name: name, follow: follow, stop: cancel, done: make(chan struct{})}
-	s.mu.Lock()
-	s.feeds[block] = f
-	s.mu.Unlock()
+	f := &feeding{name: name, readers: map[string]bool{reader: true}, follow: follow, stop: cancel, done: make(chan struct{})}
+	s.feeds[window] = f
 	go func() {
 		defer close(f.done)
 		follow.run(ctx)
 	}()
+}
+
+// feed is the one of the reader's window, or nil.
+func (s *snapfeed) feed(reader string) *feeding {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	window, found := s.windows[reader]
+	if !found {
+		return nil
+	}
+	return s.feeds[window]
 }
 
 // refresh has every follower look again at once, as the settings changed.
@@ -65,12 +91,10 @@ func (s *snapfeed) refresh() {
 	}
 }
 
-// pin shows that agent in the sidecar's details, and is false when the sidecar
-// has no feed.
+// pin shows that agent in the details of the sidecar's window, and is false
+// when the sidecar has no feed.
 func (s *snapfeed) pin(sidecar, agent string) bool {
-	s.mu.Lock()
-	f := s.feeds[sidecar]
-	s.mu.Unlock()
+	f := s.feed(sidecar)
 	if f == nil {
 		return false
 	}
@@ -78,24 +102,29 @@ func (s *snapfeed) pin(sidecar, agent string) bool {
 	return true
 }
 
-// stop returns once the follower can write no more, so the files stay gone.
-func (s *snapfeed) stop(block string) {
+func (s *snapfeed) stop(reader string) {
 	s.mu.Lock()
-	f := s.feeds[block]
-	delete(s.feeds, block)
-	shared := false // with another sidecar in the window
-	for _, other := range s.feeds {
-		shared = shared || f != nil && other.name == f.name
-	}
-	s.mu.Unlock()
-	if f == nil {
+	defer s.mu.Unlock()
+	s.drop(reader)
+}
+
+// drop ends the reader's feed of its window. With the window's last reader it
+// returns once the follower can write no more, so the files stay gone; it holds
+// the lock until then, so a new feed of the window can't write them meanwhile.
+func (s *snapfeed) drop(reader string) {
+	window, found := s.windows[reader]
+	if !found {
 		return
 	}
+	delete(s.windows, reader)
+	f := s.feeds[window]
+	delete(f.readers, reader)
+	if len(f.readers) > 0 {
+		return
+	}
+	delete(s.feeds, window)
 	f.stop()
 	<-f.done
-	if shared {
-		return
-	}
 	if err := s.writer.Remove(f.name); err != nil {
 		s.model.log.Warn("snapshot not removed", "file", f.name, "err", err)
 	}

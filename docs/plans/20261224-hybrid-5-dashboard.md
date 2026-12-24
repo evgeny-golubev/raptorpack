@@ -387,9 +387,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 1, Task 6
 
-- [ ] Approach 6: `start(reader, window)`, `stop(reader)`, feeds by window with a reader set; `changes(sidecar)` finds the sidecar's window feed; the follower finds its tab by window (a `model` lookup by window ID) for `look` and `pin`.
-- [ ] Tests: two readers of one window share one follower and one file; stopping the first keeps the feed and the tab (the follower still finds it), stopping both ends it; a pond reader alone feeds the window; `diff` still finds the sidecar's changes; the stage 2 pin and select tests pass.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] Approach 6: `start(reader, window)`, `stop(reader)`, feeds by window with a reader set; `changes(sidecar)` finds the sidecar's window feed; the follower finds its tab by window (a `model` lookup by window ID) for `look` and `pin`.
+- [x] Tests: two readers of one window share one follower and one file; stopping the first keeps the feed and the tab (the follower still finds it), stopping both ends it; a pond reader alone feeds the window; `diff` still finds the sidecar's changes; the stage 2 pin and select tests pass.
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 18: Member effort and the pond fixture
 

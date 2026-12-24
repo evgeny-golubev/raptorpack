@@ -14,11 +14,10 @@ import (
 // diffShare is the diff split's part of the sidecar's width.
 const diffShare = 0.5
 
-// changes are those that the sidecar shows now, and false when it has no feed.
+// changes are those that the sidecar's window shows now, and false when it has
+// no feed.
 func (s *snapfeed) changes(sidecar string) (changes.Data, bool) {
-	s.mu.Lock()
-	f := s.feeds[sidecar]
-	s.mu.Unlock()
+	f := s.feed(sidecar)
 	if f == nil {
 		return changes.Data{}, false
 	}
