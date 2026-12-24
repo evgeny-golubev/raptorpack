@@ -99,6 +99,24 @@ func (d *resumeTrial) sees(block string, is func(rexPane) bool) {
 	})
 }
 
+// restarts gives the fake Rex a new instance and waits until the model has it.
+func (d *resumeTrial) restarts() {
+	d.t.Helper()
+	before := d.side.model.allPanes().instance
+	d.rex.Restart()
+	eventually(d.t, "the new server", func() bool {
+		now := d.side.model.allPanes()
+		return now.connected && now.instance != before
+	})
+}
+
+// shows has the model give these panes until its next change.
+func (d *resumeTrial) shows(all rexPanes) {
+	d.side.model.mu.Lock()
+	defer d.side.model.mu.Unlock()
+	d.side.model.all = all
+}
+
 // after looks once this much later.
 func (d *resumeTrial) after(later time.Duration) time.Duration {
 	d.clock = d.clock.Add(later)
@@ -291,19 +309,81 @@ func TestResumeRotatesAnotherInstance(t *testing.T) {
 	before, old := d.file(resume.File)
 
 	d.rex.SetProcess(a, program(2, "zsh", "/src"))
-	d.rex.Restart()
-	eventually(t, "the new server", func() bool {
-		now := d.side.model.allPanes()
-		return now.connected && now.instance != old.Instance
-	})
+	d.restarts()
 	d.sees(a, func(p rexPane) bool { return p.pid == 2 })
-	d.after(time.Second)
+	if next := d.after(time.Second); next != resumeEvery {
+		t.Errorf("next look after %v", next)
+	}
 	if prev, _ := d.file(resume.PrevFile); prev != before {
 		t.Errorf("kept %q, want %q", prev, before)
 	}
-	d.wants("the new instance", map[string]string{a: "shell /src ", b: "shell /src "})
+	d.wants("the new instance", map[string]string{a: "program /src nvim x", b: "shell /src "})
 	if _, rec := d.file(resume.File); rec.Instance == old.Instance {
 		t.Errorf("still of %s", rec.Instance)
+	}
+	d.after(resumeTypes)
+	d.wants("nothing typed for long", map[string]string{a: "shell /src ", b: "shell /src "})
+}
+
+func TestResumeKeepsWhatIsNotTypedYet(t *testing.T) {
+	d, _, _, a, b := startResume(t)
+	d.claude.sessions[7] = agent.Session{ID: "id-7", Transcript: "/t.jsonl"}
+	d.lines[11] = "nvim x"
+	d.runs(a, program(7, "claude", "/src"))
+	d.runs(b, program(11, "nvim", "/src"))
+	d.after(0)
+
+	d.rex.SetProcess(a, program(1, "-zsh", "/src"))
+	d.rex.SetProcess(b, program(2, "-zsh", "/src"))
+	d.restarts()
+	d.sees(b, func(p rexPane) bool { return p.pid == 2 })
+	// Rex can bring a pane back later than another.
+	all := d.side.model.allPanes()
+	only := all
+	only.panes = slices.DeleteFunc(slices.Clone(all.panes), func(p rexPane) bool { return p.block == b })
+	d.shows(only)
+	d.after(time.Second)
+	d.shows(all)
+	both := map[string]string{a: "agent /src claude --resume id-7", b: "program /src nvim x"}
+	d.wants("a pane that isn't back yet", both)
+	d.after(time.Minute)
+	d.wants("not typed yet", both)
+
+	d.runs(b, program(12, "less", "/src")) // typed, and the user opened another
+	d.after(time.Second)
+	both[b] = "program /src less"
+	d.restarts()
+	d.after(time.Second)
+	_, prev := d.file(resume.PrevFile)
+	if got := prev.Panes; len(got) != 2 || !slices.ContainsFunc(got, func(p resume.Pane) bool { return p.Command == "claude --resume id-7" }) {
+		t.Errorf("after a second restart %+v", got)
+	}
+	d.wants("after a second restart", both)
+}
+
+func TestResumeRetriesItsFiles(t *testing.T) {
+	d, _, _, a, b := startResume(t)
+	d.runs(a, program(1, "zsh", "/one"))
+	d.runs(b, program(2, "zsh", "/src"))
+	uiMust(t, os.Chmod(d.state, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(d.state, 0o700) })
+	d.after(0)
+	uiMust(t, os.Chmod(d.state, 0o700))
+	d.after(time.Second)
+	d.wants("after a failed save", map[string]string{a: "shell /one ", b: "shell /src "})
+
+	before, _ := d.file(resume.File)
+	blocked := filepath.Join(d.state, resume.PrevFile)
+	uiMust(t, os.MkdirAll(filepath.Join(blocked, "in it"), 0o700))
+	d.restarts()
+	d.after(time.Second)
+	if now, _ := d.file(resume.File); now != before {
+		t.Errorf("the old record overwritten:\n%s", now)
+	}
+	uiMust(t, os.RemoveAll(blocked))
+	d.after(time.Second)
+	if prev, _ := d.file(resume.PrevFile); prev != before {
+		t.Errorf("kept %q, want %q", prev, before)
 	}
 }
 

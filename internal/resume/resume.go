@@ -73,19 +73,20 @@ func Write(path string, rec Record) error {
 }
 
 // Rotate moves dir's record to PrevFile when it is another instance's, so a
-// daemon that outlives Rex never overwrites what Lua is about to type.
-func Rotate(dir, instance string) error {
+// daemon that outlives Rex never overwrites what Lua is about to type, and
+// returns its panes.
+func Rotate(dir, instance string) ([]Pane, error) {
 	path := filepath.Join(dir, File)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var rec Record
 	if json.Unmarshal(data, &rec) == nil && rec.Instance == instance {
-		return nil
+		return nil, nil
 	}
-	return os.Rename(path, filepath.Join(dir, PrevFile))
+	return rec.Panes, os.Rename(path, filepath.Join(dir, PrevFile))
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -85,24 +86,25 @@ func TestRotate(t *testing.T) {
 	dir := t.TempDir()
 	cur, prev := filepath.Join(dir, File), filepath.Join(dir, PrevFile)
 
-	if err := Rotate(dir, "new"); err != nil {
+	if _, err := Rotate(dir, "new"); err != nil {
 		t.Errorf("no record: %v", err)
 	}
 	if err := Write(cur, Record{Instance: "new"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Rotate(dir, "new"); err != nil {
-		t.Fatal(err)
+	if old, err := Rotate(dir, "new"); err != nil || old != nil {
+		t.Fatalf("its own record: %v, %v", old, err)
 	}
 	if read(cur) != "new" || read(prev) != "" {
 		t.Errorf("own record moved: current %q, prev %q", read(cur), read(prev))
 	}
 
-	if err := Write(cur, Record{Instance: "old"}); err != nil {
+	panes := []Pane{{BlockID: "b1", Kind: Program, Command: "less x"}}
+	if err := Write(cur, Record{Instance: "old", Panes: panes}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Rotate(dir, "new"); err != nil {
-		t.Fatal(err)
+	if old, err := Rotate(dir, "new"); err != nil || !slices.Equal(old, panes) {
+		t.Fatalf("the old panes: %v, %v", old, err)
 	}
 	if _, err := os.Stat(cur); !os.IsNotExist(err) {
 		t.Errorf("another instance's record still at %s", File)

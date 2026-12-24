@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,7 @@ const (
 	resumeEvery = 5 * time.Second // for sessions, as no event comes from the agents' files
 	resumeLeast = time.Second     // between two looks
 	resumeKeeps = 10 * time.Second
+	resumeTypes = 5 * time.Minute // for Lua to type after a restart of Rex, more than it takes
 )
 
 var shells = []string{"zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh"}
@@ -51,7 +53,7 @@ type recorded struct {
 	pid     int
 	program string
 	args    string    // of the program, or empty when not read
-	ended   time.Time // when the pane was first seen without what entry has, or zero
+	until   time.Time // how long a pane without what entry has keeps it, or zero
 }
 
 func newRecorder(m *model, current *settings, adapters map[agent.Kind]agent.Adapter, state string, woken chan struct{}) *recorder {
@@ -87,12 +89,18 @@ func (r *recorder) look(ctx context.Context) time.Duration {
 		return resumeEvery
 	}
 	if seen.instance != r.instance {
-		err := resume.Rotate(r.state, seen.instance)
+		old, err := resume.Rotate(r.state, seen.instance)
 		r.note("the last resume record not kept", err)
 		if err != nil {
 			return resumeEvery
 		}
-		r.instance, r.known, r.saved = seen.instance, nil, nil
+		r.instance, r.known, r.saved = seen.instance, map[string]recorded{}, nil
+		// Until Lua has typed them the new record has them too, as Rex can restart again.
+		for _, p := range old {
+			if p.Kind == resume.Agent || p.Kind == resume.Program {
+				r.known[p.BlockID] = recorded{entry: p, until: r.now().Add(resumeTypes)}
+			}
+		}
 	}
 	if seen.sessions == 0 { // Rex is going away
 		return resumeEvery
@@ -115,7 +123,7 @@ func (r *recorder) look(ctx context.Context) time.Duration {
 		}
 	}
 	for _, was := range r.known {
-		if !was.ended.IsZero() {
+		if !was.until.IsZero() && was.until.Sub(now) <= resumeKeeps {
 			return resumeLeast
 		}
 	}
@@ -143,8 +151,15 @@ func (r *recorder) record(ctx context.Context, panes []rexPane, mode config.Resu
 		}
 		found := r.find(ctx, p, r.known[p.block], mode)
 		known[p.block] = found
+		delete(r.known, p.block)
 		if found.entry.Kind != "" {
 			all = append(all, found.entry)
+		}
+	}
+	// Rex brings its panes back one after another.
+	for _, block := range slices.Sorted(maps.Keys(r.known)) {
+		if was := r.known[block]; r.now().Before(was.until) {
+			known[block], all = was, append(all, was.entry)
 		}
 	}
 	r.known = known
@@ -163,10 +178,10 @@ func (r *recorder) find(ctx context.Context, p rexPane, was recorded, mode confi
 	case name == "" || slices.Contains(shells, name):
 		// Programs also end while Rex shuts down, and those have to come back.
 		if was.entry.Kind == resume.Agent || was.entry.Kind == resume.Program {
-			if was.ended.IsZero() {
-				was.ended = r.now()
+			if was.until.IsZero() {
+				was.until = r.now().Add(resumeKeeps)
 			}
-			if r.now().Sub(was.ended) < resumeKeeps {
+			if r.now().Before(was.until) {
 				return was
 			}
 		}
