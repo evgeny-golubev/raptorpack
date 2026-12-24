@@ -230,11 +230,11 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** none
 
-- [ ] `embed.go` (Approach 1): `LuaFiles() map[string][]byte` by file name and `PluginFiles() map[string][]byte` by path under the marketplace's root, `.claude-plugin/marketplace.json` included.
-- [ ] `version.lua` returns `"dev"`. `init.lua` writes that value to `<state>/plugin.loaded` (temp file, then rename; the folder as `resume.lua` finds it). A failure to write is logged, and the plugin goes on.
-- [ ] Tests (Go): every file of `lua/raptorpack` but `test_*` is in `LuaFiles`, byte for byte; each plugin that `marketplace.json` names has its `.claude-plugin/plugin.json` in `PluginFiles`; each path there is a file that git tracks (skipped without git), and none is one that Approach 1 leaves out.
-- [ ] Tests (Lua): `test_init.lua` sees `plugin.loaded` with the version, and a folder that can't be written doesn't stop the load.
-- [ ] run tests - must pass (`go test -race .` and `make check-server`)
+- [x] `embed.go` (Approach 1): `LuaFiles() map[string][]byte` by file name and `PluginFiles() map[string][]byte` by path under the marketplace's root, `.claude-plugin/marketplace.json` included.
+- [x] `version.lua` returns `"dev"`. `init.lua` writes that value to `<state>/plugin.loaded` (temp file, then rename; the folder as `resume.lua` finds it). A failure to write is logged, and the plugin goes on.
+- [x] Tests (Go): every file of `lua/raptorpack` but `test_*` is in `LuaFiles`, byte for byte; each plugin that `marketplace.json` names has its `.claude-plugin/plugin.json` in `PluginFiles`; each path there is a file that git tracks (skipped without git), and none is one that Approach 1 leaves out.
+- [x] Tests (Lua): `test_init.lua` sees `plugin.loaded` with the version, and a folder that can't be written doesn't stop the load.
+- [x] run tests - must pass (`go test -race .` and `make check-server`)
 
 ### Task 4: Lua actions: doctor, sidecar, pond, Dashboard
 

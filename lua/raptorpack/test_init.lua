@@ -27,6 +27,7 @@ local modules = {
 	"pond_draw",
 	"pond",
 	"resume",
+	"version",
 }
 
 local function equal(actual, expected, what)
@@ -36,9 +37,14 @@ local function equal(actual, expected, what)
 end
 
 local getenv = os.getenv
+local home = getenv("RAPTORPACK_HOME")
+-- The server's own plugin has loaded before this runs.
+assert(io.open(home .. "/state/plugin.loaded", "r"), "the real plugin saved no plugin.loaded"):close()
 os.getenv = function(name)
 	if name == "RAPTORPACK_BIN" then
 		return BIN
+	elseif name == "RAPTORPACK_HOME" then
+		return home
 	end
 	return getenv(name)
 end
@@ -120,6 +126,28 @@ function tests.failed_start_still_loads()
 	equal(#st.logs, 2, "logs")
 	equal(st.logs[1], "raptorpack: loaded", "loaded logged")
 	equal(st.logs[2]:find("could not start the daemon: ", 1, true) ~= nil, true, "error logged: " .. st.logs[2])
+end
+
+function tests.saves_its_version()
+	local path = home .. "/state/plugin.loaded"
+	os.remove(path)
+	load()
+	local f = assert(io.open(path, "r"))
+	equal(f:read("*a"), dofile(dir .. "version.lua"), "plugin.loaded")
+	f:close()
+	equal(io.open(path .. ".tmp", "r"), nil, "the temp file")
+end
+
+function tests.unwritable_state_still_loads()
+	local own = home
+	home = "/nonexistent"
+	local ok, st = pcall(load)
+	home = own
+	assert(ok, st)
+	equal(#st.started, 1, "exec.start calls")
+	equal(#st.logs, 2, "logs")
+	equal(st.logs[1]:find("could not save plugin.loaded: ", 1, true) ~= nil, true, "error logged: " .. st.logs[1])
+	equal(st.logs[2], "raptorpack: loaded", "loaded logged")
 end
 
 local names = {}
