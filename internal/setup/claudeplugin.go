@@ -390,10 +390,12 @@ func (it Item) claudeFromV3() bool {
 	return listed || err != nil
 }
 
-// claudeFrom20 tells whether 2.0's setup installed what this one is taking over.
+// claudeFrom20 tells whether 2.0's setup installed what this one is taking over. A
+// folder is the user's: 2.0 added one only when the marketplace before came from it.
 func (it Item) claudeFrom20() bool {
 	r := it.record
-	return it.recorded() && r.Marketplace == "" && (r.ClaudeFolder == "" || r.ClaudeUnfinished) && !it.claudeFromV3()
+	files, _ := it.claude.read()
+	return it.recorded() && !filepath.IsAbs(files.theirs) && r.Marketplace == "" && (r.ClaudeFolder == "" || r.ClaudeUnfinished) && !it.claudeFromV3()
 }
 
 // claudeCommands returns the arguments of each `claude` that Apply runs.

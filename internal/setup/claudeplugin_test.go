@@ -829,6 +829,18 @@ func TestClaudePluginEarlierFrom20(t *testing.T) {
 	}
 }
 
+// A checkout that the user added is the user's, though 2.0 listed the plugin.
+func TestClaudePluginEarlierFolderAfter20(t *testing.T) {
+	source := `{"source": "directory", "path": "` + claudeFolder(t) + `"}`
+	h := claudeWithEarlier(t, source)
+	editPut(t, h.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "RaptorPack's own takes its place, and uninstall puts it back.", "Installed: Claude Code plugin.")
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Removed: Claude Code plugin.", "Deleted RaptorPack's settings and state.")
+	h.wantClaudeEarlier(source, "codex")
+}
+
 // The same while another plugin keeps the earlier marketplace away.
 func TestClaudePluginSetupAfterAStopBesideAnother(t *testing.T) {
 	for n, crashed := 1, true; crashed; n++ {

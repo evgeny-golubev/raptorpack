@@ -854,7 +854,9 @@ marketplace add` on that folder.
   or can't be read. A GitHub source with a ref, as 2.0.0-beta.4 pinned `v2`, is another one.
 - `installed.json` keeps the earlier source as `Marketplace`, and the RaptorPack plugin
   that the user had from it as `MarketplacePlugin`. It keeps neither when 2.0's setup had
-  installed them: the list names the plugin, and RaptorPack 3's doesn't. Uninstall adds that source again,
+  installed them: the list names the plugin, RaptorPack 3's doesn't, and the source
+  isn't a folder. 2.0 added one only when the user's old marketplace came from it, so a
+  folder is always the user's. Uninstall adds that source again,
   installs the plugin from it, and gives it the options and the disabled state that ours
   has then. They are saved there before `claude` runs, and `ClaudeUnfinished` with them,
   until setup or uninstall has finished. The next run after a stopped one, whichever of

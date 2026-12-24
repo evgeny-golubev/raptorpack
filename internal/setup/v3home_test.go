@@ -997,7 +997,7 @@ func TestV3HomeClaudePlugin(t *testing.T) {
 }
 
 // Neither update nor uninstall touches it before that, also when RaptorPack 3's list
-// can't be read. Without that list the plugin is 2.0's.
+// can't be read. Without that list update replaces it, and uninstall gives it back.
 func TestV3HomeClaudePluginStays(t *testing.T) {
 	for _, list := range []string{"listed", "broken", "none"} {
 		h, theirMarket := newV3ClaudeHome(t)
@@ -1016,6 +1016,10 @@ func TestV3HomeClaudePluginStays(t *testing.T) {
 		if list == "none" {
 			runWant(t, out, err, "Installed: ", "Claude Code plugin")
 			h.wantClaudeKnown(claudeMarketKnown())
+			out, err = h.uninstall("", UninstallOptions{Yes: true})
+			runWant(t, out, err, "Removed: ", "Claude Code plugin")
+			h.wantClaudeKnown(theirMarket)
+			h.wantThere(false, h.Installed())
 			continue
 		}
 		runWant(t, out, err, "Claude Code plugin is left alone, since RaptorPack 3's list has it or can't be read. To have this version's, run `raptorpack setup --only claude-plugin`.")
