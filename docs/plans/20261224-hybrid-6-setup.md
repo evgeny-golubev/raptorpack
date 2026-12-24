@@ -574,9 +574,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 26
 
-- [ ] Read `tabs.jsonl`, `posts.jsonl` and `requests.jsonl` line by line, the last record wins, and build `store.OldTab`s (Approach 11): `say`, `ask` and `answer` as posts, `note` left out, the author as the agent or unknown. A bad line is counted and named, as 1.x's are. A running v3 may be writing, so a cut last line isn't an error.
-- [ ] Tests (small fixtures inline): two threads in one tab; a changed post; `v2/` skipped and `v1/` once even after a 1.x import; only `tabs.jsonl` offers nothing; a second import adds nothing; imported threads are closed and ring nobody.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/store/...`)
+- [x] Read `tabs.jsonl`, `posts.jsonl` and `requests.jsonl` line by line, the last record wins, and build `store.OldTab`s (Approach 11): `say`, `ask` and `answer` as posts, `note` left out, the author as the agent or unknown. A bad line is counted and named, as 1.x's are. A running v3 may be writing, so a cut last line isn't an error.
+- [x] Tests (small fixtures inline): two threads in one tab; a changed post; `v2/` skipped and `v1/` once even after a 1.x import; only `tabs.jsonl` offers nothing; a second import adds nothing; imported threads are closed and ring nobody.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/store/...`)
 
 ### Task 29: Reload after setup and uninstall
 
