@@ -608,16 +608,16 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 30, Task 32
 
-- [ ] `make check` is green (go vet, golangci-lint, `go test -race ./...`, Lua lint with the stylua path above, plugins `test.sh`, node hooks).
-- [ ] `make check-isolated` and `make check-flaky` are green: two clean runs of server and e2e, the fed redraws under 400 ms, the Dashboard calls under 500 ms in both.
-- [ ] The features work:
+- [x] `make check` is green (go vet, golangci-lint, `go test -race ./...`, Lua lint with the stylua path above, plugins `test.sh`, node hooks).
+- [x] `make check-isolated` and `make check-flaky` are green: two clean runs of server and e2e, the fed redraws under 400 ms, the Dashboard calls under 500 ms in both.
+- [x] The features work:
   - the Dashboard opens as a float or a tab by `dashboard.open` and the flags, focuses when open, comes back adopted after a Rex restart, its tab has no sidecar, Enter goes to an agent and closes a float, the CHAT link opens it;
   - the pond opens with auto-show or the toggle, animates and draws the tab's agents;
   - after a restart of Rex Server a stub agent's conversation and an allowed program come back in their folder, once, only with `resume.enabled`;
   - `uninstall` closes sidecars, Dashboards and pond strips.
-- [ ] Short calls: the Dashboard block runs only `focus --dashboard` and `dashboard close`, the pond only `focus`, the CHAT link `dashboard --sidecar` (grep), with `TALK_TIMEOUT`; `resume.lua` calls no `rex.sleep`, no `pcall` around Rex and no process wait.
-- [ ] Nothing outside this plan's files changed (`git diff 0866e33 --stat`). No setup or import code changed.
-- [ ] Nothing real was touched: `git status` in both repos, and the real `~/.config/rex`, `~/.local/state/raptorpack`, `~/.config/raptorpack`, the real Rex server (no new sessions in `rex list`) and the v3 and 1.x repos are as before.
+- [x] Short calls: the Dashboard block runs only `focus --dashboard` and `dashboard close`, the pond only `focus`, the CHAT link `dashboard --sidecar` (grep), with `TALK_TIMEOUT`; `resume.lua` calls no `rex.sleep`, no `pcall` around Rex and no process wait.
+- [x] Nothing outside this plan's files changed (`git diff 0866e33 --stat`). No setup or import code changed.
+- [x] Nothing real was touched: `git status` in both repos, and the real `~/.config/rex`, `~/.local/state/raptorpack`, `~/.config/raptorpack`, the real Rex server (no new sessions in `rex list`) and the v3 and 1.x repos are as before.
 
 ### Task 34: Update documentation
 
