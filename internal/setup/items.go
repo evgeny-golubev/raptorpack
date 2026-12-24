@@ -15,6 +15,7 @@ import (
 // The IDs of the items, for --only and installed.json.
 const (
 	idSwitch         = "switch-from-1x"
+	idSwitchV3       = "switch-from-3"
 	idRexPlugin      = "rex-plugin"
 	idClaudeHooks    = "hooks-claude"
 	idCodexHooks     = "hooks-codex"
@@ -66,8 +67,8 @@ func NewEnv(p paths.Paths, binary string) Env {
 
 // Items returns every item, in the order in which setup applies them.
 func Items(env Env) ([]Item, error) {
-	// The switch goes first, so that uninstall puts the 1.x lines back last.
-	items, err := withRecord(env.Paths, append(switchFrom1x(env),
+	// The switches go first, so that uninstall puts the older lines back last.
+	items, err := withRecord(env.Paths, append(switches(env),
 		rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env), piPlugin(env), openCodePlugin(env),
 		claudeStatusline(env), agyStatusline(env),
 		piStatus(env),

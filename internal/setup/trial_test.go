@@ -258,6 +258,7 @@ func TestOldTrialWithThePlugins(t *testing.T) {
 func TestNoSwitchInATrial(t *testing.T) {
 	normal, trial := newTrial(t)
 	theirs := "require(\"extensions.rex-flow\")\n" + pondLine
+	normal.putV1()
 	editPut(t, normal.init, theirs, 0o644)
 	only := SetupOptions{Yes: true, Only: []string{"switch-from-1x"}}
 

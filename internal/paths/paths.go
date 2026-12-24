@@ -41,8 +41,12 @@ func (p Paths) Settings() string          { return filepath.Join(p.Config, "conf
 func (p Paths) Plugins() string           { return filepath.Join(p.Config, "plugins") }
 func (p Paths) Plugin(name string) string { return filepath.Join(p.Plugins(), name) }
 
+// RexPlugin is the file of 2.0, and LuaPlugin the folder since 2.5.
 func (p Paths) RexPlugin() string { return filepath.Join(p.Home, ".config", "rex", "raptorpack.lua") }
-func (p Paths) RexInit() string   { return filepath.Join(p.Home, ".config", "rex", "init.lua") }
+func (p Paths) LuaPlugin() string {
+	return filepath.Join(p.Home, ".config", "rex", "extensions", "raptorpack")
+}
+func (p Paths) RexInit() string { return filepath.Join(p.Home, ".config", "rex", "init.lua") }
 
 func (p Paths) Installed() string { return filepath.Join(p.State, "installed.json") }
 func (p Paths) Socket() string    { return filepath.Join(p.State, "daemon.sock") }

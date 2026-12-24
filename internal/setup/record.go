@@ -24,8 +24,9 @@ import (
 type record struct {
 	home, path string
 
-	Files map[string]fileRecord
-	Links map[string]link // replaced by real files, by path
+	Format int
+	Files  map[string]fileRecord
+	Links  map[string]link // replaced by real files, by path
 	// The targets of the links that were replaced by real folders or by links of
 	// ours, by path.
 	Replaced map[string]string `json:",omitempty"`
@@ -60,6 +61,9 @@ type link struct {
 	Target string
 	Sum    string // checksum of what it led to
 }
+
+// recordFormat is the Format since 2.5. A record of 2.0 has none.
+const recordFormat = 1
 
 // takeLock keeps two runs from changing the same files. It is on the home folder,
 // which runs with another RAPTORPACK_HOME share, and leaves no file behind.
@@ -99,7 +103,24 @@ func loadRecord(home, path string) (*record, error) {
 	if r.Replaced == nil {
 		r.Replaced = map[string]string{}
 	}
+	if r.Format == 0 {
+		r.dropOld()
+	}
+	r.Format = recordFormat
 	return r, nil
+}
+
+// dropOld drops what 2.0 recorded and 2.5 has no use for: the lines that it
+// commented out, which stay so, and its plugin-* items, which are settings now.
+func (r *record) dropOld() {
+	for path, rec := range r.Files {
+		maps.DeleteFunc(rec.Items, func(id string, was ours) bool {
+			return len(was.Off) > 0 || strings.HasPrefix(id, "plugin-")
+		})
+		if len(rec.Items) == 0 {
+			delete(r.Files, path)
+		}
+	}
 }
 
 // knownPath returns the path under which the item's file is recorded, when that
@@ -199,7 +220,7 @@ func (r *record) begin(id string, s step) {
 			Blocks:     slices.Concat(was.Blocks, want.Blocks),
 			Entries:    jsonKnown(was.Entries, want.Entries),
 			Link:       slices.Concat(was.Link, want.Link),
-			Off:        slices.Concat(was.Off, want.Off),
+			Off:        slices.Concat(was.Off, newlyOff(f.Data, was.Off, want.Off)),
 			Unfinished: checksum(unfinished),
 		}
 	}
@@ -214,7 +235,9 @@ func (r *record) done(id string, s step) error {
 	path := s.file.Path
 	rec := r.Files[path]
 	if !s.change.empty() {
-		rec.Items[id] = s.change.ours
+		now := s.change.ours
+		now.Off = newlyOff(s.file.Data, rec.Items[id].Off, now.Off)
+		rec.Items[id] = now
 		rec.Parents = s.parents
 		r.Files[path] = rec
 		return nil

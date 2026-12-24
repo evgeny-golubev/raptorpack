@@ -412,16 +412,16 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 16
 
-- [ ] `switch-from-3`; `blockFind` skips `-- raptorpack 3: ` lines; `Format` in the record, with 2.0's off lines and `plugin-*` entries dropped at load; a marked line that no record lists is Current; a line is only turned on when its module is there (Approach 7).
-- [ ] `paths.LuaPlugin()`, the folder `~/.config/rex/extensions/raptorpack`. `paths.RexPlugin()` stays for 2.0's file.
-- [ ] `v3home_test.go`: the user's layout as a helper (links, `.raptorpack-backup` links, a stand-in v3 checkout with `raptorpack/config.lua` and the 1.x extensions, `init.lua`, both records, v3's settings), for this and later tasks.
-- [ ] Tests:
+- [x] `switch-from-3`; `blockFind` skips `-- raptorpack 3: ` lines; `Format` in the record, with 2.0's off lines and `plugin-*` entries dropped at load; a marked line that no record lists is Current; a line is only turned on when its module is there (Approach 7).
+- [x] `paths.LuaPlugin()`, the folder `~/.config/rex/extensions/raptorpack`. `paths.RexPlugin()` stays for 2.0's file.
+- [x] `v3home_test.go`: the user's layout as a helper (links, `.raptorpack-backup` links, a stand-in v3 checkout with `raptorpack/config.lua` and the 1.x extensions, `init.lua`, both records, v3's settings), for this and later tasks.
+- [x] Tests:
   - the layout's `init.lua`: only v3's require line gets a mark; the `annorex` line, the older off lines and v3's comments stay; removal gives the file back byte for byte, and **no 1.x line is turned on**, though the stand-in checkout has the modules;
   - an `installed.json` of 2.0 alone: uninstall leaves its off lines off and lists them;
   - a line that 2.5 itself switched off comes back, but not when its module is gone, which is named;
   - v3's line in a form that isn't a bare `require` is reported with its line number and not changed;
   - damaged markers that aren't v3's still fail.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/paths/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/paths/...`)
 
 ### Task 18: The new `rex-plugin` item: files and block
 

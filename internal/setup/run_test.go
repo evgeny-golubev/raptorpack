@@ -424,6 +424,7 @@ func TestRunNeedsUninstall(t *testing.T) {
 func TestRunSwitchStaysAfterAFailure(t *testing.T) {
 	h := newItemHome(t)
 	const flow = "require(\"extensions.rex-flow\")\n"
+	h.putV1()
 	editPut(t, h.init, flow, 0o644)
 	if out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex}); err != nil {
 		t.Fatal(out, err)
@@ -500,6 +501,35 @@ func TestRunPurgeKeepsAnotherVersionsItem(t *testing.T) {
 	runWantErr(t, err, "another version's items are still in "+h.Installed())
 	if list, err := os.ReadFile(h.Installed()); err != nil || !strings.Contains(string(list), "future-item") {
 		t.Errorf("installed.json lost it: %s, %v", list, err)
+	}
+}
+
+// The lines that 2.0 commented out stay so, also after 2.5 wrote its own record.
+func TestRunUninstallAfter20(t *testing.T) {
+	const theirs = switchMarker + "require(\"extensions.rex-flow\")\n" + pondOff + "theirs()\n"
+	const record = `{"Files": {"INIT": {"Created": false, "Parents": null, "Items": {
+		"plugin-pond": {"Off": ["-- raptorpack:off require(\"extensions.rex-crab-pond\")"]},
+		"switch-from-1x": {"Off": ["-- raptorpack:off require(\"extensions.rex-flow\")"]}}}},
+		"Links": {}, "Folders": null}`
+	for _, setup := range []bool{false, true} {
+		h, _ := newRunHome(t)
+		editPut(t, h.init, theirs, 0o644)
+		editPut(t, h.Installed(), strings.ReplaceAll(record, "INIT", h.init), 0o600)
+		h.hookState("switch-from-1x", hookBinary, Current, "")
+		if setup {
+			out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
+			runWant(t, out, err, "Installed: Rex plugin.")
+			if list, err := os.ReadFile(h.Installed()); err != nil || !strings.Contains(string(list), `"Format": 1,`) ||
+				strings.Contains(string(list), "extensions.rex-") || strings.Contains(string(list), "plugin-pond") {
+				t.Errorf("installed.json: %s, %v", list, err)
+			}
+		}
+		out, err := h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "were off before, and stay off", "\n  "+switchMarker+"require(\"extensions.rex-flow\")\n  "+pondOff)
+		editWant(t, h.init, theirs, 0o644)
+		if _, err := os.Lstat(h.Installed()); setup && !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("installed.json: %v", err)
+		}
 	}
 }
 

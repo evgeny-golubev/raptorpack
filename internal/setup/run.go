@@ -188,6 +188,9 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		return err
 	}
 	left = append(left, unlisted...)
+	if text := stayOff(p, record); text != "" {
+		d.say("\n%s\n", text)
+	}
 	stillInstalled := fmt.Errorf("still installed: %s. The settings and the state are kept too", titles(left))
 	links := 0
 	for _, path := range slices.Sorted(maps.Keys(record.Links)) {
@@ -277,7 +280,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	if len(kept) > 0 {
 		d.say("\nNot removed: %s.\nCorrect the error below, then run `raptorpack uninstall` again.\n", titles(kept))
 	}
-	if slices.ContainsFunc(removed, func(j job) bool { return j.item.ID == idRexPlugin || j.item.ID == idSwitch }) {
+	if slices.ContainsFunc(removed, func(j job) bool { return j.item.ID == idRexPlugin || j.item.ID == idSwitch || j.item.ID == idSwitchV3 }) {
 		d.say("\nNext step: %s\n", reloadRex)
 	}
 	switch {

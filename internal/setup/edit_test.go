@@ -82,6 +82,21 @@ func TestBlockMissing(t *testing.T) {
 	}
 }
 
+// RaptorPack 3 commented out 2.0's block, with its markers.
+func TestBlockBesideOneThatV3SwitchedOff(t *testing.T) {
+	const theirs = "-- raptorpack 3: -- raptorpack:begin\r\n-- raptorpack 3: load()\r\n-- raptorpack 3: -- raptorpack:end\r\n"
+	if body, found, err := Block([]byte(theirs), "--"); body != "" || found || err != nil {
+		t.Errorf("block %q, %t, %v", body, found, err)
+	}
+	with, err := SetBlock([]byte(theirs), "--", "ours")
+	if err != nil || string(with) != theirs+"-- raptorpack:begin\r\nours\r\n-- raptorpack:end\r\n" {
+		t.Errorf("with ours: %q, %v", with, err)
+	}
+	if got, err := RemoveBlock(with, "--"); err != nil || string(got) != theirs {
+		t.Errorf("without ours: %q, %v", got, err)
+	}
+}
+
 func TestBlockDamaged(t *testing.T) {
 	const begin, end = "-- raptorpack:begin\n", "-- raptorpack:end\n"
 	for name, data := range map[string]string{
@@ -94,6 +109,8 @@ func TestBlockDamaged(t *testing.T) {
 		"indented":         "  " + begin + "  " + end,
 		"another prefix":   "# raptorpack:begin\n# raptorpack:end\n",
 		"text on the line": begin + "a() " + end,
+		"beside v3's":      "-- raptorpack 3: " + begin + end,
+		"almost v3's":      "-- raptorpack 3 " + begin,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, _, err := Block([]byte(data), "--"); err == nil {

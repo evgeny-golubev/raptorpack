@@ -2,31 +2,49 @@ package setup
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 )
 
-// switchMarker starts a 1.x line that setup commented out. It holds neither
+// switchMarker starts a line that setup commented out. It holds neither
 // blockBegin nor blockEnd, which blockFind would take for a damaged marker.
 const switchMarker = "-- raptorpack:off "
 
-// v1Family is the 1.x extensions that one item switches off.
-type v1Family struct {
+// lineFamily is the lines of an older RaptorPack that one item switches off.
+type lineFamily struct {
+	name    string
 	require *regexp.Regexp // a whole line that setup comments out
-	token   *regexp.Regexp // a name that loads one, with the extension's in group 1
+	token   *regexp.Regexp // a name that loads one
 }
 
 // familySwitch has the 1.x extensions that raptorpack replaces.
-var familySwitch = v1Family{
+var familySwitch = lineFamily{
+	name:    "1.x",
 	require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-(sidecar|flow|hub|resume|crab-pond)"|'extensions\.rex-(sidecar|flow|hub|resume|crab-pond)')[ \t]*\)[ \t]*;?[ \t]*$`),
 	token:   regexp.MustCompile(`rex-(sidecar|flow|hub|resume|crab-pond)\b`),
 }
 
+// familyV3 has the module that is the whole of RaptorPack 3. Our own block loads
+// one of the same name, and scan leaves that alone.
+var familyV3 = lineFamily{
+	name:    "RaptorPack 3",
+	require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.raptorpack\.config"|'extensions\.raptorpack\.config')[ \t]*\)[ \t]*;?[ \t]*$`),
+	token:   regexp.MustCompile(`extensions\.raptorpack\.config\b`),
+}
+
 // familyOf tells whose lines a recorded Off holds.
-func familyOf([]string) v1Family { return familySwitch }
+func familyOf(off []string) lineFamily {
+	if slices.ContainsFunc(off, familyV3.token.MatchString) {
+		return familyV3
+	}
+	return familySwitch
+}
 
 // stopV1Watchers matches the three watchers that 1.x starts on each config load,
 // and the sh loops around them, which would start them again.
@@ -37,39 +55,53 @@ const switchNote = "It switches off the lines of rex-resume and rex-crab-pond to
 	"To stop only those three now, run `" + stopV1Watchers + "`. Crab panes of 1.x that are open stay until you close them. " +
 	"Agents that started under 1.x need a restart to talk."
 
-// v1Lines is what init.lua loads of 1.x.
-type v1Lines struct {
+const switchV3Note = "The files and settings of RaptorPack 3 stay. Rex runs it until `rex config reload`."
+
+// foundLines is what init.lua loads of a family.
+type foundLines struct {
 	bare    []int // indexes of the lines that setup comments out
-	others  []int // numbers of the lines that load 1.x in another way
+	others  []int // numbers of the lines that load it in another way
 	marked  int   // lines that setup commented out
 	sidecar bool  // whether some of them, or a marked line, load rex-sidecar
 }
 
-func switchFrom1x(env Env) []Item {
+func switches(env Env) []Item {
+	from1x := Item{ID: idSwitch, Title: "Switch from 1.x", Note: switchNote}
+	from3 := Item{ID: idSwitchV3, Title: "Switch from RaptorPack 3", Note: switchV3Note, Needs: []string{idRexPlugin}}
+	return append(familySwitch.item(env, from1x), familyV3.item(env, from3)...)
+}
+
+// item completes the item that switches the family off. There is none when
+// init.lua has none of its lines.
+func (fam lineFamily) item(env Env, it Item) []Item {
 	path := env.Paths.RexInit()
 	// State and Plan read the file again, and report the error.
 	init, _ := ReadFile(env.Paths.Home, path)
-	found := familySwitch.scan(init.Data)
-	it := Item{ID: idSwitch, Title: "Switch from 1.x", Note: switchNote}
+	found := fam.scan(init.Data)
 	if len(found.bare)+len(found.others)+found.marked == 0 {
 		// Only uninstall needs it then, to take it out of installed.json.
-		if r, err := loadRecord(env.Paths.Home, env.Paths.Installed()); err != nil || !r.lists(idSwitch) {
+		if r, err := loadRecord(env.Paths.Home, env.Paths.Installed()); err != nil || !r.lists(it.ID) {
 			return nil
 		}
-		it.unavailable = func() string { return path + " loads nothing of 1.x" }
+		it.unavailable = func() string { return path + " loads nothing of " + fam.name }
 		return []Item{it}
 	}
 	if env.Paths.Moved() {
 		it.unavailable = notInTrial
 		return []Item{it}
 	}
-	it.changes, it.unavailable = familySwitch.offChange(path, init.Data, found)
+	// Without its markers, the line in our own block would pass for another's.
+	if _, _, err := blockFind(init.Data, "--"); err != nil {
+		it.unavailable = func() string { return path + ": " + err.Error() }
+		return []Item{it}
+	}
+	it.changes, it.unavailable = fam.offChange(path, init.Data, found)
 	return []Item{it}
 }
 
 // offChange is the change that comments out the family's lines in path, or
 // why it can't be made.
-func (fam v1Family) offChange(path string, data []byte, found v1Lines) ([]change, func() string) {
+func (fam lineFamily) offChange(path string, data []byte, found foundLines) ([]change, func() string) {
 	after, _ := fam.switchOff(data)
 	off := fam.offLines(after)
 	reason := ""
@@ -77,7 +109,7 @@ func (fam v1Family) offChange(path string, data []byte, found v1Lines) ([]change
 	case luaLongBracket.Match(data):
 		reason = path + longBracket
 	case len(off) == 0:
-		reason = path + " " + loadsV1Otherwise(found.others)
+		reason = path + " " + fam.loadsOtherwise(found.others)
 	}
 	if reason != "" {
 		return nil, func() string { return reason }
@@ -108,9 +140,9 @@ func (p Plan) usesV1() bool {
 	return false
 }
 
-// scan finds the lines with an extension of the family outside comments and
-// outside our own block, whose bin path may hold such a name.
-func (fam v1Family) scan(data []byte) v1Lines {
+// scan finds the lines that load something of the family outside comments and
+// outside our own block, which may hold such a name.
+func (fam lineFamily) scan(data []byte) foundLines {
 	text := string(data)
 	ownStart, ownEnd, err := blockFind(data, "--")
 	if err != nil {
@@ -118,7 +150,7 @@ func (fam v1Family) scan(data []byte) v1Lines {
 	}
 	code := withoutComments(text)
 	active := map[int]bool{}
-	var found v1Lines
+	var found foundLines
 	for _, at := range luaTokens.FindAllStringIndex(text, -1) {
 		token := text[at[0]:at[1]]
 		switch {
@@ -126,7 +158,7 @@ func (fam v1Family) scan(data []byte) v1Lines {
 		case at[0] >= ownStart && at[0] < ownEnd:
 		case fam.token.MatchString(token):
 			active[strings.Count(text[:at[0]], "\n")] = true
-			found.sidecar = found.sidecar || fam.token.FindStringSubmatch(token)[1] == "sidecar"
+			found.sidecar = found.sidecar || strings.Contains(token, "rex-sidecar")
 		}
 	}
 	i, pos := 0, 0
@@ -165,7 +197,7 @@ func withoutComments(text string) []byte {
 }
 
 // offLines are the lines that the switch commented out, as installed.json has them.
-func (fam v1Family) offLines(data []byte) []string {
+func (fam lineFamily) offLines(data []byte) []string {
 	var off []string
 	for line := range bytes.Lines(data) {
 		if text, ok := fam.switchedOff(line); ok {
@@ -175,9 +207,9 @@ func (fam v1Family) offLines(data []byte) []string {
 	return off
 }
 
-// switchedOff tells whether line is a 1.x line that the switch commented out,
-// and returns that 1.x line. A marked line that was edited since isn't one.
-func (fam v1Family) switchedOff(line []byte) (string, bool) {
+// switchedOff tells whether line is one of the family that a switch commented
+// out, and returns it as it was. A marked line that was edited since isn't one.
+func (fam lineFamily) switchedOff(line []byte) (string, bool) {
 	rest, ok := bytes.CutPrefix(line, []byte(switchMarker))
 	text := strings.TrimRight(string(rest), "\r\n")
 	return text, ok && fam.require.MatchString(text)
@@ -216,9 +248,9 @@ func notWord(r rune) bool {
 	return r != '_' && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
 }
 
-// switchOff comments out the lines that only load 1.x, and shows them. Other
-// lines with 1.x are only named, since they may hold anything.
-func (fam v1Family) switchOff(data []byte) (after []byte, diff []string) {
+// switchOff comments out the lines that only load the family, and shows them.
+// Other lines that load it are only named, since they may hold anything.
+func (fam lineFamily) switchOff(data []byte) (after []byte, diff []string) {
 	found := fam.scan(data)
 	after = make([]byte, 0, len(data)+len(found.bare)*len(switchMarker))
 	i := 0
@@ -232,22 +264,25 @@ func (fam v1Family) switchOff(data []byte) (after []byte, diff []string) {
 		i++
 	}
 	if len(found.others) > 0 {
-		diff = append(diff, "! It also "+loadsV1Otherwise(found.others))
+		diff = append(diff, "! It also "+fam.loadsOtherwise(found.others))
 	}
 	return after, diff
 }
 
 // switchOn undoes switchOff for the lines in off. A line that would no longer
-// be a statement of its own where it is now stays, and is named.
-func (fam v1Family) switchOn(data []byte, off []string) (after []byte, diff []string) {
+// be a statement of its own where it is now stays, and is named. So does one
+// whose module isn't in the extensions folder: Rex couldn't load anything then.
+func (fam lineFamily) switchOn(data []byte, off []string, extensions string) (after []byte, diff []string) {
 	code := withoutComments(string(data))
 	after = make([]byte, 0, len(data)) // nil would delete the file
-	var stay []int
+	var stay, gone []int
 	i, pos := 0, 0
 	for line := range bytes.Lines(data) {
 		// An edited one stays, since it may hold anything.
 		if text, ok := fam.switchedOff(line); ok && slices.Contains(off, switchMarker+text) {
-			if standsAlone(code, pos, pos+len(line)) {
+			if !hasModule(extensions, text) {
+				gone = append(gone, i+1)
+			} else if standsAlone(code, pos, pos+len(line)) {
 				diff = append(diff, "- "+switchMarker+text, "+ "+text)
 				line = line[len(switchMarker):]
 			} else {
@@ -258,31 +293,97 @@ func (fam v1Family) switchOn(data []byte, off []string) (after []byte, diff []st
 		i++
 		pos += len(line)
 	}
+	if len(gone) > 0 {
+		diff = append(diff, "! It leaves "+lineNumbers(gone)+" commented out, since "+extensions+" doesn't have what it loads")
+	}
 	if len(stay) > 0 {
 		diff = append(diff, "! It leaves "+lineNumbers(stay)+" commented out, since the code around changed "+
-			"and putting 1.x back there would break it. Put it back by hand where it fits")
+			"and putting "+fam.name+" back there would break it. Put it back by hand where it fits")
 	}
 	return after, diff
 }
 
-// judgeOff is judgeContent for the lines that the switch commented out.
-func (fam v1Family) judgeOff(f File, was, want ours) (State, string) {
-	found := fam.scan(f.Data)
+var extensionModule = regexp.MustCompile(`extensions\.([\w.-]+)`)
+
+// hasModule tells whether the extensions folder has the module that line loads.
+func hasModule(extensions, line string) bool {
+	m := extensionModule.FindStringSubmatch(line)
+	if m == nil {
+		return false
+	}
+	module := filepath.Join(extensions, strings.ReplaceAll(m[1], ".", "/"))
+	for _, path := range []string{module + ".lua", filepath.Join(module, "init.lua")} {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
+// extensionsFolder is what will be the extensions folder once a replaced link is back.
+func (r *record) extensionsFolder() string {
+	path := filepath.Dir(paths.Paths{Home: r.home}.LuaPlugin())
+	target, replaced := r.Replaced[path]
 	switch {
-	case found.marked == 0:
+	case !replaced:
+		return path
+	case filepath.IsAbs(target):
+		return target
+	}
+	return filepath.Join(filepath.Dir(path), target)
+}
+
+// stayOff lists the lines of init.lua that a switch or 2.0 commented out and that
+// uninstall won't put back, since installed.json doesn't list them.
+func stayOff(p paths.Paths, r *record) string {
+	init, _ := ReadFile(p.Home, p.RexInit())
+	var listed, lines []string
+	for _, rec := range r.Files {
+		for _, was := range rec.Items {
+			listed = append(listed, was.Off...)
+		}
+	}
+	for _, fam := range []lineFamily{familySwitch, familyV3} {
+		for _, line := range fam.offLines(init.Data) {
+			if !slices.Contains(listed, line) {
+				lines = append(lines, line)
+			}
+		}
+	}
+	if len(lines) == 0 || p.Moved() {
+		return ""
+	}
+	return "These lines of " + p.RexInit() + " were off before, and stay off. To turn one on, delete `" +
+		strings.TrimSpace(switchMarker) + "` in front of it:\n  " + strings.Join(lines, "\n  ")
+}
+
+// judgeOff is judgeContent for the lines that the switch commented out.
+// Without a record they are off all the same, but uninstall leaves them.
+func (fam lineFamily) judgeOff(f File, was, want ours) (State, string) {
+	found := fam.scan(f.Data)
+	ours := found.marked > 0 && len(was.Off) > 0
+	switch {
+	case ours && len(want.Off) == 0:
+		return Outdated, "has " + fam.name + " lines that setup commented out"
+	case ours && len(found.bare) > 0:
+		return Outdated, "has a " + fam.name + " line that is active again"
+	case found.marked == 0 || len(found.bare) > 0 || len(want.Off) == 0:
 		return Absent, ""
-	case len(was.Off) == 0:
-		return Edited, notListed
-	case len(want.Off) == 0:
-		return Outdated, "has 1.x lines that setup commented out"
-	case len(found.bare) > 0:
-		return Outdated, "has a 1.x line that is active again"
 	}
 	return Current, ""
 }
 
-func loadsV1Otherwise(lines []int) string {
-	return "loads 1.x in another way on " + lineNumbers(lines) +
+// newlyOff is off without the lines that were commented out in data before,
+// unless was lists them: those aren't ours to put back.
+func newlyOff(data []byte, was, off []string) []string {
+	before := familyOf(off).offLines(data)
+	return slices.DeleteFunc(slices.Clone(off), func(line string) bool {
+		return slices.Contains(before, line) && !slices.Contains(was, line)
+	})
+}
+
+func (fam lineFamily) loadsOtherwise(lines []int) string {
+	return "loads " + fam.name + " in another way on " + lineNumbers(lines) +
 		", which setup leaves alone. Comment that out by hand, then run setup again"
 }
 

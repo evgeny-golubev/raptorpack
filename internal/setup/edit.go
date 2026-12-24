@@ -22,6 +22,7 @@ const (
 	folderSuffix = ".raptorpack-new"  // of a folder that is about to replace a link
 	blockBegin   = "raptorpack:begin"
 	blockEnd     = "raptorpack:end"
+	v3Off        = "-- raptorpack 3: " // starts a line that RaptorPack 3 commented out
 )
 
 // ErrChanged means that the file is no longer what ReadFile returned.
@@ -515,7 +516,8 @@ func RemoveBlock(data []byte, prefix string) ([]byte, error) {
 
 // blockFind returns where the begin marker starts and the end marker ends, or
 // -1 for both. A line that only resembles a marker is an error, since a block
-// added beside a damaged one would run twice.
+// added beside a damaged one would run twice. A line that RaptorPack 3 commented
+// out doesn't count, though it may have been a marker of 2.0's block.
 func blockFind(data []byte, prefix string) (start, end int, err error) {
 	start, end = -1, -1
 	pos := 0
@@ -524,6 +526,7 @@ func blockFind(data []byte, prefix string) (start, end int, err error) {
 		number++
 		text := strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 		switch {
+		case strings.HasPrefix(text, v3Off):
 		case text == prefix+" "+blockBegin && start < 0:
 			start = pos
 		case text == prefix+" "+blockEnd && start >= 0 && end < 0:
