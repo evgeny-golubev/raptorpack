@@ -535,7 +535,7 @@ func TestDoctorPluginInRex(t *testing.T) {
 func TestDoctorPluginVersion(t *testing.T) {
 	h := newItemHome(t)
 	s := h.doctorInstall()
-	restarts := func() { s.BeforeAnswer(pluginRestart, func() { h.doctorLoaded(version.Version) }) }
+	restarts := func() { s.BeforeAnswer(configReload, func() { h.doctorLoaded(version.Version) }) }
 	for _, c := range []struct{ loaded, what string }{
 		{"1.0.0", "Rex runs the Rex plugin of RaptorPack 1.0.0, and this is dev"},
 		{"", "Rex hasn't started the Rex plugin of this version"},
@@ -548,7 +548,7 @@ func TestDoctorPluginVersion(t *testing.T) {
 		}
 		restarts()
 		out, err := h.setup("", SetupOptions{Only: onlyRex.Only})
-		runWant(t, out, err, "Rex has restarted RaptorPack's plugin.")
+		runWant(t, out, err, "Rex has read its configuration again.")
 		h.problems(h.doctorNow(hookBinary))
 	}
 

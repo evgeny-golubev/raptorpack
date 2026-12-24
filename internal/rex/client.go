@@ -108,7 +108,8 @@ func (c *Client) Block(ctx context.Context, session, block, method string, args,
 	return seq, err
 }
 
-// ConfigReload makes Rex read init.lua again, which also restarts its plugins.
+// ConfigReload makes Rex read init.lua again, and restart the plugins whose Lua
+// files changed since they started.
 // Rex answers a configuration that it can't load with diagnostics and not with
 // an error, and keeps the last one that worked. Here that is an error.
 func (c *Client) ConfigReload(ctx context.Context) error {

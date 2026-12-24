@@ -796,9 +796,11 @@ isn't set. Old files are only read. RaptorPack 3's value wins over 1.x's, and
 | rex-resume's `mode` | `resume.mode`. Its `programs` and `native` are named and left out |
 
 **Reload.** After all writes, setup, update and uninstall have Rex load them:
-`server.config_reload` when `init.lua` changed, `server.plugin_restart` when only Lua
-files did, or when the plugin last started in another version. An error exits 1 with
-Rex's text, and nothing is undone. When no server answers, the text says to run
+`server.config_reload` when `init.lua` or the plugin's Lua files changed. The palette's
+actions are part of Rex's configuration, so restarting the plugin alone would leave the
+old ones; the reload also restarts a plugin whose files changed. When nothing changed but
+the plugin last started in another version, `server.plugin_restart` comes first. An error
+exits 1 with Rex's text, and nothing is undone. When no server answers, the text says to run
 `rex config reload`. `config_reload` succeeds also when `init.lua` can't load and
 Rex keeps the configuration that worked, so we read its `diagnostics`.
 `plugin_restart` returns before the plugin has loaded, so a plugin that then fails

@@ -131,31 +131,38 @@ func TestReloadOnlyLuaFiles(t *testing.T) {
 	h.installed()
 	setVersion(t, "9.9.9")
 	atCall := false
-	h.rex.BeforeAnswer(pluginRestart, func() {
+	h.rex.BeforeAnswer(configReload, func() {
 		atCall = true
 		h.rexState(Current)
 		editWant(t, filepath.Join(h.LuaPlugin(), "version.lua"), "return \"9.9.9\"\n", 0o644)
 	})
 	out, err := h.setup("", onlyRex)
-	runWant(t, out, err, "Installed: Rex plugin.\n", "\nRex has restarted RaptorPack's plugin.\n")
+	runWant(t, out, err, "Installed: Rex plugin.\n", "\nRex has read its configuration again.\n")
 	if !atCall {
-		t.Error("the plugin wasn't restarted")
+		t.Error("Rex wasn't told")
 	}
-	h.wantCalls(pluginRestart)
-	if got := string(h.rex.Calls(pluginRestart)[0].Payload); got != `{"name":"raptorpack"}` {
-		t.Errorf("restarted %s", got)
-	}
+	h.wantCalls(configReload)
 }
 
 func TestReloadAnOldPlugin(t *testing.T) {
 	h := newReloadHome(t)
 	h.installed()
 	hookStub(t, "codex", "codex-cli 0.177.4", "0")
+	// A restarted plugin looks for this binary there.
+	atCall := false
+	h.rex.BeforeAnswer(pluginRestart, func() {
+		atCall = true
+		editWant(t, h.SnapBin(), hookBinary, 0o600)
+	})
 	for _, only := range []string{"rex-plugin", "hooks-codex"} {
 		h.loaded("1.0.0")
+		editPut(t, h.SnapBin(), "/old/raptorpack", 0o600)
 		out, err := h.setup("", SetupOptions{Yes: true, Only: []string{only}})
-		runWant(t, out, err, "\nRex has restarted RaptorPack's plugin.\n")
-		h.wantCalls(pluginRestart)
+		runWant(t, out, err, "\nRex has read its configuration again.\n")
+		h.wantCalls(pluginRestart, configReload)
+	}
+	if got := string(h.rex.Calls(pluginRestart)[0].Payload); !atCall || got != `{"name":"raptorpack"}` {
+		t.Errorf("restarted %s", got)
 	}
 
 	// Rex never read our block, such as after a reload that failed.
@@ -239,7 +246,7 @@ func TestReloadAfterAFailedItem(t *testing.T) {
 		when     func(h *reloadHome) bool // the folder can't be written from then on
 		notDone  string
 		atOnce   []string
-		nextTime string
+		nextTime []string
 	}{
 		"the plugin": {
 			folder: func(h *reloadHome) string { return h.LuaPlugin() },
@@ -247,7 +254,7 @@ func TestReloadAfterAFailedItem(t *testing.T) {
 				_, err := os.Lstat(h.lua)
 				return err == nil
 			},
-			notDone: "Not done: Rex plugin, Codex hooks.", nextTime: configReload,
+			notDone: "Not done: Rex plugin, Codex hooks.", nextTime: []string{configReload},
 		},
 		"another": {
 			folder: func(h *reloadHome) string { return filepath.Join(h.Home, ".codex") },
@@ -256,7 +263,7 @@ func TestReloadAfterAFailedItem(t *testing.T) {
 				return strings.Contains(string(data), blockBegin)
 			},
 			notDone: "Not done: Codex hooks.", atOnce: []string{configReload},
-			nextTime: pluginRestart, // the fake plugin wrote no plugin.loaded
+			nextTime: []string{pluginRestart, configReload}, // the fake plugin wrote no plugin.loaded
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -284,7 +291,7 @@ func TestReloadAfterAFailedItem(t *testing.T) {
 
 			out, err = h.setup("", o)
 			runWant(t, out, err, "Installed: ")
-			h.wantCalls(c.nextTime)
+			h.wantCalls(c.nextTime...)
 		})
 	}
 }

@@ -88,7 +88,7 @@ func TestUpdateRefresh(t *testing.T) {
 	if code, out, errs := runMain("setup", "--yes", "--only", "rex-plugin"); code != 0 {
 		t.Fatalf("setup: %d\n%s%s", code, out, errs)
 	}
-	reloads := func() int { return len(server.Calls("server.config_reload", "server.plugin_restart")) }
+	reloads := func() int { return len(server.Calls("server.config_reload")) }
 	before, started := reloads(), 0
 	old := runDaemonProgram
 	t.Cleanup(func() { runDaemonProgram = old })

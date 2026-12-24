@@ -590,9 +590,9 @@ func TestRefreshOrder(t *testing.T) {
 	h.installed()
 	setVersion(t, "2.5.0")
 	replaced := false
-	h.rex.BeforeAnswer(pluginRestart, func() {
+	h.rex.BeforeAnswer(configReload, func() {
 		if !replaced {
-			t.Error("the plugin was restarted before the daemon")
+			t.Error("Rex loaded the plugin before the daemon was replaced")
 		}
 		if lock, err := takeLock(h.Paths); err == nil {
 			_ = lock.Close()
@@ -606,8 +606,8 @@ func TestRefreshOrder(t *testing.T) {
 		replaced = true
 		return true, nil
 	})
-	runWant(t, out, err, "Installed: Rex plugin.\n\nReplaced the daemon, and Hub agents keep running.\n\nRex has restarted RaptorPack's plugin.\n")
-	h.wantCalls(pluginRestart)
+	runWant(t, out, err, "Installed: Rex plugin.\n\nReplaced the daemon, and Hub agents keep running.\n\nRex has read its configuration again.\n")
+	h.wantCalls(configReload)
 
 	h.loaded("2.5.0")
 	out, _, err = h.refresh("", true, false)
@@ -671,7 +671,7 @@ func TestRefreshEditedLua(t *testing.T) {
 	runWant(t, out, err, h.lua+" was changed", "Make the change above all the same", "Installed: Rex plugin.\n")
 	h.rexState(Current)
 	editWant(t, h.lua+backupSuffix, "-- mine\n", 0o644)
-	h.wantCalls(pluginRestart)
+	h.wantCalls(configReload)
 }
 
 // An item that fails is named with the command that finishes it, and the next
@@ -687,16 +687,16 @@ func TestRefreshFails(t *testing.T) {
 		notDone, repair string
 		atOnce          []string
 		again           func(h *reloadHome) (string, error)
-		next            string
+		next            []string
 	}{
 		{"the plugin, then update", func(h *reloadHome) string { return h.LuaPlugin() }, "Not done: Rex plugin, Codex hooks.\n",
-			"--only rex-plugin,hooks-codex`", nil, refresh, configReload},
+			"--only rex-plugin,hooks-codex`", nil, refresh, []string{configReload}},
 		{"the plugin, then setup", func(h *reloadHome) string { return h.LuaPlugin() }, "Not done: Rex plugin, Codex hooks.\n",
 			"--only rex-plugin,hooks-codex`", nil, func(h *reloadHome) (string, error) {
 				return h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin", "hooks-codex"}})
-			}, configReload},
+			}, []string{configReload}},
 		{"another", func(h *reloadHome) string { return filepath.Join(h.Home, ".codex") }, "Not done: Codex hooks.\n",
-			"--only hooks-codex`", []string{pluginRestart}, refresh, pluginRestart}, // the fake plugin wrote no plugin.loaded
+			"--only hooks-codex`", []string{configReload}, refresh, []string{pluginRestart, configReload}}, // the fake plugin wrote no plugin.loaded
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			setVersion(t, "2.4.0")
@@ -735,7 +735,7 @@ func TestRefreshFails(t *testing.T) {
 			runWant(t, out, err, "Installed: ")
 			h.rexState(Current)
 			h.hookState("hooks-codex", hookBinary, Current, "")
-			h.wantCalls(c.next)
+			h.wantCalls(c.next...)
 		})
 	}
 }

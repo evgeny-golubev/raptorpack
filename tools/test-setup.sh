@@ -153,8 +153,8 @@ build() {
 		-ldflags "-X $MODULE/version.Version=$1 -X $MODULE/setup.releases=$RELEASES" ./cmd/raptorpack)
 }
 
-# Builds 9.1.0, whose Lua plugin also logs $MARK, and lays it out as GitHub has
-# a release.
+# Builds 9.1.0, whose Lua plugin also logs $MARK and has another action, and lays
+# it out as GitHub has a release.
 MARK="raptorpack: this is the plugin of 9.1.0"
 ARCHIVE=raptorpack_9.1.0_darwin_$("$GO_BIN" env GOARCH).tar.gz
 SUMS=$N/releases/latest/download/checksums.txt
@@ -162,6 +162,7 @@ release_9_1_0() {
 	entry=$N/src/lua/raptorpack/init.lua
 	folder=$N/releases/download/v9.1.0
 	mkdir -p "$folder" "${SUMS%/*}" "$N/9.1.0" && echo "rex.log(\"$MARK\")" >>"$entry" &&
+		echo 'rex.action({ name = "of_9_1_0", title = "Of 9.1.0", run = function() return "9.1.0" end })' >>"${entry%/*}/actions.lua" &&
 		build 9.1.0 "$N/9.1.0/raptorpack" && tar -czf "$folder/$ARCHIVE" -C "$N/9.1.0" raptorpack &&
 		(cd "$folder" && shasum -a 256 "$ARCHIVE") >"$SUMS"
 }
@@ -476,6 +477,10 @@ smoke_update() {
 	}
 	within 50 grep -qF "$MARK" "$N/server.log" || {
 		echo "Rex doesn't run the plugin of 9.1.0" >&2
+		return 1
+	}
+	[ "$(rx "do" -s "$S" of_9_1_0 2>&1)" = '"9.1.0"' ] || {
+		echo "Rex has no action of 9.1.0: $(rx "do" -s "$S" of_9_1_0 2>&1)" >&2
 		return 1
 	}
 

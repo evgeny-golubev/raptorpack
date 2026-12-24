@@ -44,27 +44,25 @@ func (r *rexReload) readInit() []byte {
 	return data
 }
 
-// reload comes after all the writes of the jobs. It reads init.lua again when
-// that changed, and else restarts the plugin when only its files changed or
-// when Rex still runs another version of it.
+// reload comes after all the writes of the jobs. Rex loads the palette's actions
+// with its configuration, so it reads that again also when only the plugin's files
+// changed, and restarts a plugin whose files did.
 func (d dialog) reload(jobs []job) error {
 	r := d.rex
 	if r == nil {
 		return nil
 	}
-	config := !bytes.Equal(r.init, r.readInit())
-	plugin := slices.ContainsFunc(jobs, func(j job) bool {
+	changed := !bytes.Equal(r.init, r.readInit()) || slices.ContainsFunc(jobs, func(j job) bool {
 		return j.item.ID == idRexPlugin && slices.ContainsFunc(j.plan, func(s step) bool { return s.changed })
 	})
-	if d.removing {
-		config = config || plugin // a plugin without files can't restart
-	} else if !config && !plugin {
+	restart := false
+	if !changed && !d.removing {
 		var err error
-		if plugin, err = r.pluginIsOld(); err != nil {
+		if restart, err = r.pluginIsOld(); err != nil {
 			return err
 		}
 	}
-	if !config && !plugin {
+	if !changed && !restart {
 		return nil
 	}
 	if r.env.Paths.Moved() {
@@ -85,22 +83,19 @@ func (d dialog) reload(jobs []job) error {
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), reloadTimeout)
 	defer cancel()
-	if !config {
+	if restart { // Rex may have these files already, and then doesn't do it itself
 		err = c.PluginRestart(ctx, rexPluginName)
-		refusal, ok := errors.AsType[*rex.Error](err)
-		config = ok && refusal.Code == rex.CodePluginNotFound // Rex hasn't read our block yet
+		if refusal, ok := errors.AsType[*rex.Error](err); ok && refusal.Code == rex.CodePluginNotFound {
+			err = nil // Rex hasn't read our block yet
+		}
 	}
-	if config {
+	if err == nil {
 		err = c.ConfigReload(ctx)
 	}
 	if err != nil {
 		return fmt.Errorf("everything is written, but Rex didn't load it: %w. Correct that, then run `rex config reload`", err)
 	}
-	if config {
-		d.say("\nRex has read its configuration again.\n")
-	} else {
-		d.say("\nRex has restarted RaptorPack's plugin.\n")
-	}
+	d.say("\nRex has read its configuration again.\n")
 	return nil
 }
 
