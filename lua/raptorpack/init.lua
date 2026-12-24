@@ -1,8 +1,10 @@
--- The plugin's entry: registers the block types and starts the daemon, which
--- opens the blocks and writes their snapshots.
+-- The plugin's entry: registers the block types, brings programs back after a
+-- restart of Rex, and starts the daemon, which opens the blocks and writes
+-- their snapshots.
 require("extensions.raptorpack.sidecar")
 require("extensions.raptorpack.dashboard")
 require("extensions.raptorpack.pond")
+require("extensions.raptorpack.resume")
 local cli = require("extensions.raptorpack.cli")
 
 -- A block plugin can't run a detached command. `daemon --ensure` returns

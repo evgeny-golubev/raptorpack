@@ -524,8 +524,8 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 23, Task 26
 
-- [ ] Approach 11: the `rex.after` chain (settle, the record, `resume.done`, one session at a time with `session.attach`, `process` polling, the extra 5 s for `claude`, the check again before the write, the `cd '<cwd>' && ` prefix when the cwd differs), no `rex.sleep`, no `pcall` around Rex calls, logs without arguments. `init.lua` requires it after the block types; `test_init.lua` stubs `rex.after` and the calls.
-- [ ] Tests (fake `rex` with a clock that runs `after` callbacks, fed `testdata/resume/record.json`):
+- [x] Approach 11: the `rex.after` chain (settle, the record, `resume.done`, one session at a time with `session.attach`, `process` polling, the extra 5 s for `claude`, the check again before the write, the `cd '<cwd>' && ` prefix when the cwd differs), no `rex.sleep`, no `pcall` around Rex calls, logs without arguments. `init.lua` requires it after the block types; `test_init.lua` stubs `rex.after` and the calls.
+- [x] Tests (fake `rex` with a clock that runs `after` callbacks, fed `testdata/resume/record.json`):
   - another instance's record: after 3 s of a stable session list, each idle-shell pane gets its text; the second session is attached only after the first is done;
   - a restored shell in another folder gets `cd '<cwd>' && <command>\r`, in the same folder `<command>\r`; a shell entry gets only the `cd`, or nothing;
   - the claude entry's first `process` comes 5 s after the others'; a pane that was idle but runs a program at the second check gets nothing;
@@ -533,7 +533,7 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
   - a pane running a program gets nothing; one still starting is retried every 0.5 s and given up at 10 s; a block that isn't back is skipped; a session list that keeps changing gives up waiting at 20 s and then types;
   - the fake fails on `rex.sleep` and on a process wait; commands for real agent names appear only in the fake's write log;
   - a missing or broken record logs once and types nothing.
-- [ ] run tests - must pass (`make check-server`)
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 28: Palette actions
 

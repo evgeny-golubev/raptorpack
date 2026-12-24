@@ -26,6 +26,7 @@ local modules = {
 	"pond_scene",
 	"pond_draw",
 	"pond",
+	"resume",
 }
 
 local function equal(actual, expected, what)
@@ -42,10 +43,10 @@ os.getenv = function(name)
 	return getenv(name)
 end
 
--- Loads init.lua with a fake rex and runs its queued tasks. exec.start
--- raises `fail` when set.
+-- Loads init.lua with a fake rex and runs the tasks it queued for now.
+-- exec.start raises `fail` when set.
 local function load(fail)
-	local st = { types = {}, logs = {}, started = {}, tasks = {} }
+	local st = { types = {}, logs = {}, started = {}, tasks = {}, later = {} }
 	rex = setmetatable({
 		log = function(msg)
 			st.logs[#st.logs + 1] = msg
@@ -53,9 +54,21 @@ local function load(fail)
 		block_type = function(def)
 			st.types[#st.types + 1] = def.name
 		end,
-		after = function(_, fn)
-			st.tasks[#st.tasks + 1] = fn
+		after = function(delay, fn)
+			if delay > 0 then
+				st.later[#st.later + 1] = delay
+			else
+				st.tasks[#st.tasks + 1] = fn
+			end
 		end,
+		call = function(method)
+			error("a Rex call at load: " .. method)
+		end,
+		block = {
+			call = function(_, method)
+				error("a block call at load: " .. method)
+			end,
+		},
 		exec = {
 			start = function(argv, opts)
 				st.started[#st.started + 1] = { argv = argv, opts = opts }
@@ -96,6 +109,7 @@ function tests.registers_and_ensures_once()
 	equal(#st.started, 1, "exec.start calls")
 	equal(table.concat(st.started[1].argv, " "), BIN .. " daemon --ensure", "argv")
 	equal(st.started[1].opts.detach, nil, "detach")
+	equal(table.concat(st.later, " "), "2", "the resume task's delay")
 	equal(#st.logs, 1, "logs")
 	equal(st.logs[1], "raptorpack: loaded", "loaded logged")
 end
