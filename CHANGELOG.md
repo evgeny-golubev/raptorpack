@@ -5,243 +5,99 @@ in each plugin's `plugin.json`.
 
 ## v2.5.0 — unreleased
 
-Stages 1, 2, 2b, 3, 4, 5 and 6 of 2.5, on the `v2` branch. The Go daemon
-stays, and the sidecar becomes a Lua block in Rex that draws what the daemon writes. See "2.5" in
-[design.md](docs/raptorpack/design.md).
-
 > [!IMPORTANT]
-> **RaptorPack 2.5 needs Rex Server 1.1**, for Lua block plugins.
+> **RaptorPack 2.5 needs Rex Server 1.1 or later.** Update Rex first. On an
+> older one the sidecar doesn't work, and setup leaves the Rex plugin out and
+> tells you why.
+>
+> **Two things now start by themselves:** the crab pond opens in each tab with an
+> agent, and your agents and programs come back after a restart of Rex Server.
+> To turn them off, use the settings (`,` in the sidecar), or
+> `raptorpack settings set pond.auto_show off` and
+> `raptorpack settings set resume.enabled off`.
 
-### What's new in stage 6
+Rex now draws the sidecar, the Agent Dashboard and the crab pond itself, through
+a Rex plugin in Lua. In 2.0 they were programs in panes. rex-resume from 1.x is
+back too, as a part of RaptorPack. In return, the plugins you could write for 2.0
+are gone, and the Tasks and Reminders tabs do less.
 
-- **`raptorpack setup` installs the Lua sidecar.** The Lua files are in the binary.
-  They go to `~/.config/rex/extensions/raptorpack`, with a marked block in
-  `init.lua`, and Rex loads them by itself. `setup --dev` links a checkout instead.
-- **Setup over RaptorPack 3 and 1.x.** It turns their lines in `init.lua` off, puts a
-  real folder in the place of a linked `extensions` folder, and takes over RaptorPack
-  3's hooks and skills. `uninstall` puts the link and the lines back. Lines that were
-  off before stay off.
-- **The import brings more.** RaptorPack 3's settings, task states and chats, and
-  whether rex-resume was on and in which mode.
-- **The skills and Claude Code plugins come from the binary.** Setup replaces a
-  `raptorpack` marketplace from GitHub or a checkout, and keeps its plugins and their
-  options. One that is pinned to a branch, as 2.0.0-beta.4 did, you remove by hand:
-  `claude plugin marketplace remove raptorpack`, then run setup again.
-- **Changed: the tabs and the pond are settings,** not setup items. Use
-  `raptorpack settings set plugins.changes on` for `setup --only plugin-changes`.
-- **`setup` links the command** to `~/.local/bin/raptorpack` when your shell doesn't
-  find it.
-- **`doctor` checks more:** Rex Server 1.1, whether Rex runs this version's plugin,
-  the snapshots, links and your shell's `PATH`.
-- **`update` replaces the binary, the Lua and the daemon together,** and Hub agents
-  keep running.
-- **`uninstall --purge` leaves RaptorPack 3's files** and the plugins you added to
-  2.0, and names them.
-- **Removed:** 2.0's `~/.config/rex/raptorpack.lua` and the `tasks_*` Rex actions. Use
-  `raptorpack tasks`. The `hub_*` and `rex_sidecar_*` actions keep their names and keys.
+### What's new
 
-### Tests in stage 6
+- **Your work comes back after a restart of Rex Server.** RaptorPack types the
+  command that resumes each agent's conversation into its old pane, and starts
+  programs such as nvim, less and ssh again. The setting `resume.mode` says which
+  programs come back.
+  [How it works →](README.md#after-a-restart-of-rex-server)
+- **Keys for agents, runs and requests.** In the sidecar, `↑` and `↓` go
+  through the agents, their Hub runs and the requests left to you. `Enter` goes to
+  the agent, shows the run or answers the request. `x` stops the run or cancels
+  the request.
+- **Diffs open beside the sidecar,** in a split and not in a float.
+- **`raptorpack tasks`** lists, adds and completes tasks from a shell, for you and
+  your agents.
+- **`raptorpack settings`** lists and changes the settings from a shell.
+- **Setup does more of the work.** It has Rex load the plugin, so you don't run
+  `rex config reload` any more, unless Rex doesn't answer. It also offers to link
+  `raptorpack` into `~/.local/bin` when your shell doesn't find it.
+- **You don't reopen the sidecars after an update.**
+- **The Claude Code plugins come with RaptorPack,** not from GitHub.
 
-- `make check-setup`: setup, doctor, update and uninstall in a throwaway home folder
-  and Rex Server, also over a copy of a RaptorPack 3 install, and killed halfway.
-- `make check-release`: the archives and the Homebrew cask, built locally.
-- Go tests that stop setup and uninstall before each write, and check that Rex could
-  still load its configuration.
+### What changed
 
-### What's new in stage 5
+- **The crab pond draws only agents and their running subagents,** no programs,
+  shells or background jobs. `raptorpack strip toggle` is now
+  `raptorpack pond toggle`, and the palette has **RaptorPack: Toggle Pond**.
+- **Changes, Tasks and Reminders are settings now,** not setup items or plugins:
+  `raptorpack settings set plugins.changes on`, and the same with `plugins.tasks`
+  and `plugins.reminders`.
+- **Tasks and Reminders show today and the next 7 days.** You can add a task and
+  mark it done. For anything else, use Google's or Apple's own app.
+- **Claude asks you before it marks a task done.** In 2.0 it left a report in the
+  tab for you to confirm.
+- **Folded boxes** are kept for each sidecar, and only while it's open.
 
-- **The Agent Dashboard is back,** as a float or a tab: every agent in Rex, the
-  ones that need you first, with the selected tab's CHAT and the last hour's
-  prompts. `raptorpack dashboard [--float|--tab] [--for BLOCK]` opens or focuses
-  it, and so does `Dashboard ↗` in the sidecar's CHAT title. Enter goes to an
-  agent and closes a float. The setting `dashboard.open` picks the default place.
-- **The Dashboard comes back after a restart of Rex Server** with its data.
-  Titles, tasks, messages and prompts are masked.
-- **The crab pond is back** as a strip along the bottom of a tab with agents. It
-  shows the tab's agents and the shown agent's running subagents, and a click
-  goes to an agent. `raptorpack pond toggle` opens or closes it, and
-  `pond.auto_show` decides whether it opens by itself.
-- **rex-resume is part of RaptorPack.** After a restart of Rex Server, your
-  agents' conversations and programs such as `nvim`, `less` and `ssh` come back
-  in their panes and folders. It types only into an idle shell, whose prompt it
-  empties first, once for each restart and only in the 5 minutes after it. It's on
-  by default: `resume.enabled` turns it off, and `resume.mode` says which programs
-  come back, and whether with their arguments.
-- **Four new settings on the settings page,** two of them with a list of choices:
-  `dashboard.open`, `pond.auto_show`, `resume.enabled` and `resume.mode`.
+### What's gone
 
-### Tests in stage 5
+- **Plugins of your own.** They don't run in 2.5, and nothing replaces them. Their
+  files stay in `~/.config/raptorpack/plugins/`.
+  [How they worked in 2.0 →](https://github.com/evgeny-golubev/raptorpack/blob/v2.0.0/docs/raptorpack/plugins.md)
+- **The Now and All views, the daily review,** and editing, rating, moving and
+  deleting tasks in the tab.
+- **The PROCESSES box** in the sidecar.
+- **The reader floats** for files and posts, and with them the offer to install
+  `leaf`. `raptorpack read` and `raptorpack hub read ID` print the full texts.
+- **The commands** `raptorpack plugin` and `raptorpack strip`, and the actions
+  `raptorpack_settings`, `raptorpack_pond_auto_show`, `raptorpack_install_leaf`,
+  `rex_sidecar_leaf_install` and `tasks_*`. Remove your key bindings for them. The
+  `hub_*` actions and the other `rex_sidecar_*` ones still work.
 
-- Dashboard, pond and resume fixtures that Go writes and Lua reads, Lua goldens
-  for the Dashboard at 80 and 120 columns and the pond at 40, and fed smokes for
-  all three.
-- End-to-end runs of the Dashboard, the pond, and a stub `claude --resume` and a
-  `less` that come back after a restart of Rex Server. Opening the Dashboard
-  again and going to an agent each return in under 500 ms.
+### Moving to 2.5
 
-### What's new in stage 4
+- **From 2.0:** update Rex, then run `brew upgrade raptorpack` and
+  `raptorpack update`. If the update can't find the latest release, run
+  `raptorpack setup` instead. Your settings, conversations, task lists and Google
+  sign-in stay. If you installed the Claude Code plugins by hand, also run
+  `raptorpack setup --only claude-plugin` once: the old raptorpack-task-list calls
+  commands that are gone. Then restart Claude Code.
+  [More →](README.md#coming-from-20)
+- **From 1.x:** run `brew install evgeny-golubev/tap/raptorpack`, then
+  `raptorpack setup --import`, and restart your agents. It copies your settings,
+  tasks and chats, and whether you used rex-resume. You can also stay on 1.x, on
+  the branch `v1`. [More →](README.md#coming-from-rex-extensions-1x)
+- **From a RaptorPack 3 checkout,** which was never released: run
+  `raptorpack setup --import`.
+  [More →](README.md#coming-from-a-raptorpack-3-checkout)
 
-- **Hub runs are back in the sidecar's AGENTS.** The runs the shown agent
-  opened sit beside its own subagents, marked `↗` (`⇄` interactive, `⧉`
-  docked), with `●`, a red `?` while one waits for you, `✓`, `✗` or `■`.
-  The title says `N own · ↗ M external`. Partners stay in MEMBERS.
-- **A running oneshot's progress.** Its row shows the latest line of its
-  output, for `claude` the answer so far. A new line shows within about 2 s.
-- **Toggle and stop from the sidecar.** Down walks into the run rows. Enter or
-  a click shows or minimizes a run's float, and `x` stops a running run. The
-  sidecar runs `raptorpack hub toggle|stop --sidecar BLOCK -- ID`: one short
-  call with no retry, capped at 3 s.
-- **Hub floats no longer move the sidecar's details.** When a Hub float gets
-  the focus, the sidecar keeps showing the agent it showed, so its run stays
-  in AGENTS. A docked run and a plain pane move the details as before.
-- **No leftover shell float after a restart of Rex Server.** Rex brings back
-  the old Hub floats with only a login shell. The daemon closes the idle ones
-  again, as 2.0 did, so a partner shows once.
-- **A oneshot that ends at once loses its float.** Rex Server keeps a pane
-  whose command ended within about 1 s, so the daemon closes it.
+### Good to know
 
-### Tests in stage 4
-
-- A Hub runs fixture built from a real store and Hub folder, Lua goldens for
-  the run rows at 40 and 24 columns, and a fed smoke for the run keys.
-- End-to-end Hub runs of stub `claude` and `codex` only: a oneshot's progress
-  and answer, an interactive run toggled and stopped from the sidecar, and
-  partners after a restart of Rex Server. `hub toggle` and `hub stop
-  --sidecar` return in under 500 ms. A precondition and a guard prove that
-  every Hub float ran a stub, with the test HOME and the fixed PATH.
-
-### What's new in stage 3
-
-- **CHAT is back in the sidecar,** under OPEN: the tab's newest conversation
-  lines, `↳` replies, request states, `+N earlier` in the title, and a red
-  row when the conversation can't be read. It folds like the other boxes.
-- **Held requests in OPEN.** The requests the shown agent left to you come
-  first in OPEN. Down walks into them. Enter or a click answers one, `x`
-  cancels it.
-- **`raptorpack answer|cancel --sidecar BLOCK`** is what the sidecar runs. It
-  speaks as you from that sidecar, through the daemon's `held_answer` and
-  `held_cancel`. It makes one short call with no retry, capped at 3 s, and
-  never reads the text from stdin.
-- **A new check for who you are.** A Lua sidecar has no program to look at, so
-  the daemon now counts a call as yours only when it names one of its
-  sidecars, has no terminal, and comes straight from RaptorPack's Lua plugin
-  process. RaptorPack finds that process in Rex's `server.status`, so it now
-  speaks Rex API revision 64. A plain shell, a pane or an agent is refused
-  with "only a sidecar that RaptorPack opened can speak for you".
-
-### Tests in stage 3
-
-- A CHAT fixture built from a real conversation store, Lua goldens for CHAT
-  and the held rows at 40 and 24 columns, and fed smokes for folding CHAT and
-  the held request keys.
-- End-to-end runs with stub `claude` and `codex` that read their panes: the
-  doorbell, the talk verbs, Claude's waiter hook, `codex queue`, and your
-  cancel from the sidecar. `answer` and `cancel --sidecar` return in under
-  500 ms.
-
-### What's new in stage 2b
-
-- **Changes, Tasks and Reminders tabs in Lua.** Turn them on in the settings
-  page, or with `raptorpack settings set plugins.changes|tasks|reminders on`.
-  All are off by default. The tab bar shows once one is on, and `tab` and
-  `shift+tab` switch tabs.
-- **Changes tab.** The snapshot carries the shown agent's changes: Last Turn,
-  Uncommitted, and Branch or PR, each with its files and `+N −M`. It stays
-  under 20 KB, and the files it drops are counted in `more`. Left and right
-  switch scopes, `t` switches list and tree.
-- **`raptorpack diff` is back** as `diff --sidecar <block> --scope <id> <path>`.
-  Enter on a file runs it, and the daemon opens one `Diff:` split per sidecar,
-  on its left, shown in `less -R`. Last Turn shows the turn's own patch.
-- **Tasks and Reminders tabs** show the Today view: the Today box with its
-  progress line, then Coming up. `x` finishes a task, `a` adds one, `r`
-  fetches now and `L` signs in. There are no tab badges, and v3's Now and All
-  views, the daily review and the editing keys aren't back.
-- **`raptorpack tasks [--reminders] list|add|done|login|import-client`** reads
-  and changes the tasks as JSON. The tabs run it while they show.
-- **Google sign-in is back:** `raptorpack tasks import-client <file>`, then
-  `raptorpack tasks login` or `L` in the Tasks tab. The raptorpack-tasks-setup
-  skill walks through it again.
-
-### Removed in stage 2b
-
-- `internal/plugin`, the plugins' Go drawing and protocol code, and
-  `internal/ui/box.go` and `theme.go`. The Changes and Tasks packages keep only
-  their data code.
-- The Tasks plugin's change queue: each `tasks` call writes at once.
-
-### Tests in stage 2b
-
-- `RAPTORPACK_TASKS_FAKE` points Tasks and Reminders at a fake provider in
-  every test, and the real Google, Keychain, Reminders and browser calls refuse
-  to run inside a Go test binary.
-- Lua goldens for the tabs at 40 and 24 columns, fed smokes for them, and an
-  end-to-end run with a stub git repository and the fake provider.
-
-### What's new in stage 2
-
-- **Every Session box in Lua.** The sidecar draws v3's Session boxes from the
-  snapshot: the clock line with counts, MEMBERS (only with two or more
-  agents), the agent box, GATE, PLAN, AGENTS, OPEN, the last turn and LOG.
-  Every box folds, and the fold state stays in the sidecar.
-- **Browse without moving the focus.** Up and down in the sidecar run the new
-  `raptorpack select --sidecar <block> --agent <block>`, so the boxes show
-  another agent while your pane keeps the focus. Enter or a click selects it
-  and then focuses its pane.
-- **`raptorpack settings` is back** as `get`, `set` and `list`, in JSON. Every
-  snapshot carries the settings, and the sidecar's settings page (`,` or the
-  gear) changes them with `settings set`.
-- **v3's transcript and adapter checks** now run as Go tests on v3's made-up
-  samples.
-
-### Fixed in stage 2
-
-- A blank model label no longer hides the agent's model, in the boxes and in
-  MEMBERS.
-
-### What's new in stage 1
-
-- **Lua sidecar shell.** One `dev.raptorpack.sidecar` block per window with an
-  agent, opened and closed by the daemon. For now it shows the header and the
-  Session box: the selected agent's name, state and branch. Banners say when
-  RaptorPack was updated, when it's reconnecting to the daemon, and when the
-  daemon lost Rex. Click an agent to focus its pane.
-- **The daemon writes snapshot files** under `<state>/snap/`, one per window,
-  which the sidecar reads every 200 ms.
-- **`raptorpack daemon --ensure`** starts the daemon unless one answers. The
-  Lua plugin runs it when it loads, and again while the daemon is gone.
-- **`raptorpack focus --agent <block>`** focuses an agent's pane.
-- **`uninstall` closes the sidecars** before it stops the daemon, so none of
-  them starts it again.
-
-### Removed for now
-
-- The Go panes: `pane session`, `pane dashboard`, `pane settings`, and the
-  `settings` command (back in stage 2 as `settings get|set|list`).
-- The plugin runtime and its commands, `plugin` and `plugin-run`, and the
-  strips with the crab pond (`strip`). The pond is back in stage 5 as a Lua block.
-- The viewer floats: `view`, `diff`, `install-leaf`, and Hub answers and talks
-  in a float. Read Hub answers with `raptorpack hub read`.
-- The Go Dashboard and `dashboard`. Both are back in stage 5, as a Lua block.
-- The raptorpack-task-list Claude Code plugin is disabled, since the commands
-  it uses are gone.
-- Setup's Changes, Tasks, Reminders and Pond plugin items only turn the
-  plugin on in the settings, until plugins come back in a later stage.
-
-`internal/plugin`, `internal/plugins/changes`, `internal/plugins/tasks` and
-`internal/ui/box.go` stay as libraries until stage 2b, for their data code.
-
-### Tests
-
-- Lua tests, smoke checks and an end-to-end run with the real daemon and stub
-  agents, each on a throwaway Rex Server: `make check-server`,
-  `make check-e2e`, and `make check-flaky` for both twice.
-- `make check-lua-lint` (stylua and luacheck), and `go test -race` in
-  `make check`.
-- `make check-lua`, which ran in your own Rex, is gone.
-- Stage 2: box goldens at 40 and 24 columns in `testdata/snap/boxes/`,
-  fixtures built by the Go parser at a fixed clock with `TZ=UTC`, a check that
-  a new snapshot is drawn in under 400 ms, and stub agents in `check-e2e` that
-  write made-up transcripts.
+- With sidecar auto-show off, a sidecar that you opened by hand closes after a
+  restart of Rex Server.
+- Programs come back only in the first 5 minutes after Rex starts. If RaptorPack's
+  daemon restarts in that time and Rex restarts once more, the commands it hadn't
+  typed yet are lost.
+- Coming back after a restart is tested with zsh and bash, not with fish.
+- Lines in `init.lua` that 2.0 switched off stay off, also after
+  `raptorpack uninstall`, which lists them.
 
 ## v2.0.0 — 2026-12-21
 
@@ -423,7 +279,7 @@ The crab pond is back, now as a built-in plugin of RaptorPack.
   its own in each tab, drawn by `raptorpack pane plugin <name>`. With
   `"tab"` in `needs` a plugin gets a `tab` message with the agents,
   subagents and panes of its tab, and can send `focus` to focus one of those
-  panes. See [plugins.md](docs/raptorpack/plugins.md).
+  panes. See [plugins.md](https://github.com/evgeny-golubev/raptorpack/blob/v2.0.0/docs/raptorpack/plugins.md).
 - The sidecar always shows the settings `⚙`, also with Session alone.
 - The AGENTS box shows each running subagent's own time, and lists the
   running agents first. Claude Code copies the parent's queued prompts, with

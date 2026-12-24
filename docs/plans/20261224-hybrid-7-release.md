@@ -118,8 +118,8 @@ make check-isolated
 
 **Depends on:** Task 4, Task 5
 
-- [ ] One v2.5.0 entry as Approach 5 says, in the style of v2.0.0's. Entries below it stay as they are, except that v2.0.0-beta.2's link to `plugins.md` goes to that page at the tag `v2.0.0`.
-- [ ] Known limits, briefly: custom plugins are gone, Rex needs a reload for what, and the open points that a user can meet (a hand-opened sidecar with auto-show off closes after a Rex restart; a daemon restart within 5 minutes of a Rex restart forgets commands not typed yet).
+- [x] One v2.5.0 entry as Approach 5 says, in the style of v2.0.0's. Entries below it stay as they are, except that v2.0.0-beta.2's link to `plugins.md` goes to that page at the tag `v2.0.0`.
+- [x] Known limits, briefly: custom plugins are gone, Rex needs a reload for what, and the open points that a user can meet (a hand-opened sidecar with auto-show off closes after a Rex restart; a daemon restart within 5 minutes of a Rex restart forgets commands not typed yet).
 
 ### Task 7: Developing and releasing
 
