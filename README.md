@@ -10,31 +10,13 @@ better home for coding agents on macOS. It works with
 [Pi](https://github.com/badlogic/pi-mono), [OpenCode](https://opencode.ai) and
 Cursor's CLI (`cursor-agent`).
 
-> [!NOTE]
-> **RaptorPack 2.5 is in progress on this branch.** The sidecar moves to Lua
-> and needs Rex Server 1.1. Until 2.5 is done, much of what this page describes
-> is missing here: use the 2.0 release. See
-> [design.md](docs/raptorpack/design.md#25-go-daemon-lua-sidecar).
-
 > [!IMPORTANT]
-> **RaptorPack 2.0 needs Rex Server 1.0.2 or later.** Until Rex Server 1.0.2
-> is released, use the Rex preview build, or stay on rex-extensions 1.x. On
-> Rex Server 1.0.1 the sidecar, its plugins, the Crabs strip, the Agent
-> Dashboard and the hooks work, but typing into panes doesn't. That covers Hub
-> messages, partners, councils, and waking idle agents with a typed line.
-> `raptorpack doctor` tells you when your Rex Server is too old.
+> **RaptorPack 2.5 needs Rex Server 1.1 or later.** On an older one, setup
+> leaves the Rex plugin out and tells you to update Rex.
 >
-> **Still on rex-extensions 1.x?** A `git pull` on `main` in
-> `~/.config/rex/extensions` now removes the 1.x extensions, rex-resume
-> included. Your `require("extensions.rex-…")` lines in `init.lua` then fail.
-> Move to RaptorPack as
-> [Coming from rex-extensions 1.x](#coming-from-rex-extensions-1x) says, or
-> put the checkout back on 1.x:
->
-> ```sh
-> git -C ~/.config/rex/extensions fetch
-> git -C ~/.config/rex/extensions checkout v1
-> ```
+> **Still on rex-extensions 1.x?** RaptorPack replaces all of it, and setup can
+> copy your settings, tasks and chats. See
+> [Coming from rex-extensions 1.x](#coming-from-rex-extensions-1x).
 
 - **See what your agents did.** A side pane in each tab shows its agents, the
   files they changed and a live view of the selected one's work.
@@ -42,21 +24,22 @@ Cursor's CLI (`cursor-agent`).
   them, and one agent can run another in a pane you can watch.
 - **Watch everything at once.** The Agent Dashboard shows every agent in Rex,
   the ones that need you first.
+- **Restart without losing your place.** After a restart of Rex Server, your
+  agents come back with their conversations, and programs such as nvim with
+  their files.
 - **Keep your day in view.** Your Google Tasks or Apple Reminders sit in the
-  same pane, and an agent can report work done for you to confirm.
-
-RaptorPack was called rex-extensions until 2.0.0. Coming from 1.x? See
-[Coming from rex-extensions 1.x](#coming-from-rex-extensions-1x).
+  same pane, and your agents can add tasks and complete them.
 
 | Type | Name | What you get |
 | --- | --- | --- |
-| Program | [RaptorPack](#the-sidecar) | The sidecar, the agents' conversation, Hub (one agent runs another in a pane you can watch), the Agent Dashboard, the crab pond strip, and the Changes, Tasks and Reminders tabs |
+| Program | [RaptorPack](#the-sidecar) | The sidecar with its Changes, Tasks and Reminders tabs, the agents' conversation, Hub (one agent runs another in a pane you can watch), the Agent Dashboard, the crab pond, and your agents back after a restart |
 | Claude Code plugin | [`raptorpack`](#claude-code-plugins) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils |
 | Claude Code plugin | [`raptorpack-task-list`](#claude-code-plugins) | Keeps your task list in step with the work you do with Claude |
 | Claude Code plugin | [`raptorpack-skill-eval`](#claude-code-plugins) | Adds one short line naming the skills that match your prompt |
 
 **Contents:** [Install](#install) · [First run](#first-run) ·
-[The sidecar](#the-sidecar) · [Plugins](#plugins) · [Crab pond](#crab-pond) ·
+[The sidecar](#the-sidecar) · [Tabs](#tabs) · [Crab pond](#crab-pond) ·
+[After a restart](#after-a-restart-of-rex-server) ·
 [Talking](#talking) · [Hub](#hub) · [Dashboard](#agent-dashboard) ·
 [Tasks](#tasks-and-reminders) · [Settings](#settings) ·
 [Claude Code plugins](#claude-code-plugins) ·
@@ -78,21 +61,10 @@ installs it. If you download the binary yourself from the
 [releases](https://github.com/evgeny-golubev/raptorpack/releases), run
 `xattr -d com.apple.quarantine raptorpack` once.
 
-**Upgrading from 2.0.0-beta.3 or earlier?** The Claude Code marketplace and
-the agents' skills rex-hub and rex-chat have new names now. Run
-`raptorpack setup` to replace the skills, and
-`raptorpack setup --only claude-plugin` to replace the marketplace and its
-plugins (see [Coming from rex-extensions 1.x](#coming-from-rex-extensions-1x)).
-
-**On 2.0.0-beta.4?** Your Claude Code marketplace follows the branch `v2`,
-which stays current, so there is nothing to do.
-
 **Requirements:**
 
 - macOS on Apple silicon or Intel.
-- Rex Server 1.0.2 or later. Until Rex Server 1.0.2 is released, use the Rex
-  preview build. On Rex Server 1.0.1 everything but typing into panes works
-  (see the notice at the top).
+- Rex Server 1.1 or later.
 - The CLI of each agent you use. The hooks for Claude Code need Claude Code
   2.1.69 or later.
 - For OpenCode: RaptorPack reads sessions from OpenCode 2 on, but the hooks
@@ -102,169 +74,203 @@ Optional tools, for the features that use them:
 
 | For | You need |
 | --- | --- |
-| Diffs, Markdown, pictures and documents in a reader | [`leaf`](https://leaf.dipxsy.app) (`brew install deepanshumishraa/tap/leaf`). RaptorPack offers to install it the first time it could use it |
-| Highlighted diffs without leaf | [`delta`](https://github.com/dandavison/delta) or [`bat`](https://github.com/sharkdp/bat); else `less` |
 | Pull requests in the Changes tab | [`gh`](https://cli.github.com), signed in (`brew install gh`, `gh auth login`) |
-| The RaptorPack plugin | `git`, `jq` and the reviewer agent's CLI; `gh` signed in for review-pr and release |
+| The RaptorPack plugin for Claude Code | `git`, `jq` and the reviewer agent's CLI; `gh` signed in for review-pr and release |
 
 ## First run
 
 `raptorpack setup` lists what it can install, and you turn each item on or
-off. Before it edits a file, it shows what will change, and it backs up each
-file the first time it touches it. `--dry-run` shows the changes without
-making them, and `--only <id>,…` installs just the items you name.
+off. Then it shows what will change and asks before it writes anything. It
+backs up each file of yours the first time it changes it.
 
 | Item | What it installs |
 | --- | --- |
-| `rex-plugin` | The Rex plugin, `~/.config/rex/raptorpack.lua`, and a marked block in `~/.config/rex/init.lua` that loads it. It starts the daemon and adds the palette actions |
+| `rex-plugin` | The Rex plugin in `~/.config/rex/extensions/raptorpack/`, and a marked block in `~/.config/rex/init.lua` that loads it. It starts the daemon, draws the sidecar, the Dashboard and the pond, and adds the palette actions |
 | `hooks-claude`, `hooks-codex`, `hooks-agy`, `hooks-pi`, `hooks-opencode` | The agents' hooks, so a question from another agent reaches them |
 | `statusline-claude`, `statusline-agy` | A status line that gives the sidecar the model, context and limits. With a status line of your own, setup shows the one line to add to it |
 | `pi-status` | A Pi extension that tells Rex and the sidecar Pi's session and state |
 | `skills-codex`, `skills-agy`, `skills-pi`, `skills-opencode`, `skills-cursor` | The raptorpack-chat and raptorpack-hub skills, which teach the agent to talk and to use Hub |
-| `plugin-changes`, `plugin-tasks`, `plugin-reminders` | No file: they turn on the Changes, Tasks or Reminders tab. Off until you choose them |
-| `plugin-pond` | Turns on the [crab pond](#crab-pond), and comments out the 1.x `require("extensions.rex-crab-pond")` line in `init.lua`. Off until you choose it |
+| `bin-link` | A link to `raptorpack` in `~/.local/bin`. It's listed only when your login shell doesn't find this `raptorpack` by itself |
 | `claude-plugin` | The RaptorPack plugin for Claude Code, through `claude plugin`. Off until you choose it |
-| `switch-from-1x` | Only with 1.x in `init.lua`, see [Coming from 1.x](#coming-from-rex-extensions-1x) |
+| `switch-from-1x`, `switch-from-3` | They turn off the lines in `init.lua` that load 1.x or RaptorPack 3. Listed only when there are such lines, see [Coming from 1.x](#coming-from-rex-extensions-1x) |
 
-Then load the Rex plugin, and restart any running agents so they get their
-hooks:
+- `raptorpack setup --dry-run` only shows the changes.
+- `raptorpack setup --only hooks-codex,skills-codex` installs just the items
+  you name.
+- `raptorpack setup --yes` asks nothing. It installs everything but
+  `claude-plugin`, and leaves an item that you edited alone.
 
-```sh
-rex config reload
-```
-
-Setup never runs `rex config reload` itself. Its last lines list any other
-steps, such as trusting the Codex hooks with `/hooks` in Codex.
+Setup has Rex load the plugin itself, so you don't need to run
+`rex config reload`. If Rex doesn't answer, setup tells you to run it. Its
+"Next steps" list what is left for you, such as trusting the Codex hooks with
+`/hooks` in Codex. Restart any running agents so they get their hooks.
 
 `raptorpack doctor` checks the installation and says how to fix what it
-finds. `raptorpack status` shows the daemon, Rex and the agents.
+finds. It's in the palette too, as **RaptorPack: Doctor**. `raptorpack status`
+shows the daemon, Rex and the agents.
 
 ## The sidecar
 
 The sidecar is a pane on the right of each tab that runs an agent in a
-split. It opens by itself and closes when the tab's last agent exits. To open
-or close it yourself, run **RaptorPack: Toggle Sidecar** from the palette, or
+split. It opens by itself and closes when the tab's last agent exits. If you
+close it, it stays closed until the tab has no agent. To open or close it
+yourself, run **RaptorPack: Toggle Sidecar** from the palette, or
 `raptorpack sidecar toggle`.
 
 ![The sidecar with made-up data. Session: the tab's header, MEMBERS with claude-1, codex-1 and agy-1, CHAT with a held request, the main box, GATE, AGENTS with own subagents and an external codex run, OPEN, the last turn and the LOG. Next to it, Changes on a pull request](docs/sidecar.png)
 
-**Session** is the first tab. It shows the tab's agents and their talk, then
-the selected agent:
+**Session** is the first tab. The top line has the time, the repository and
+how many agents need you, work or are idle. Below it are these boxes, and a
+box with nothing to show is left out:
 
 | Box | What it shows |
 | --- | --- |
-| Header, MEMBERS | The tab and its agents with their names, such as `claude-1`. Click one to pin it, and `Esc` unpins it. Otherwise the selected agent follows the pane you focus |
-| CHAT | The newest lines of the tab's threads. Click one to read the whole post |
-| Main box | The model, context and limits, and what the agent does now |
-| GATE, PLAN | Every permission check, and the agent's plan |
-| AGENTS, PROCESSES | Subagents and Hub runs on a timeline, and running shells |
-| OPEN | Questions waiting for you, from the agent or from another agent |
-| Receipt, LOG | The last turn, and a log of the session |
+| MEMBERS | The tab's agents with their names, such as `claude-1`, when there are two or more: the model, the state, how full the context is, and `?2` for two open questions to it |
+| Main box | The selected agent: its model, session title, branch, effort, context and limits |
+| GATE | Claude's permission checks: allowed, by the classifier, by you, or denied |
+| PLAN | The plan file in `docs/plans/` that Claude runs, with its tasks |
+| AGENTS | Subagents, and the Hub runs that the agent started (`↗`), on a timeline |
+| OPEN | What waits for you: requests that the agent left to you, its own questions, and its unfinished tasks |
+| CHAT | The newest lines of the tab's conversation. `Dashboard ↗` in its title opens the [Agent Dashboard](#agent-dashboard) |
+| Last turn, LOG | How long the turn took, its edits, errors and tests, and a log of the session |
 
-What each agent records differs. Codex has no GATE history or per-pane
-shells, and Pi, OpenCode and Cursor have no GATE history either.
-[agents/README.md](agents/README.md) has the details.
+The selected agent follows the pane you focus. What each agent records
+differs, and only Claude has GATE. [agents/README.md](agents/README.md) has the
+details.
 
-`1` to `9`, `Tab`, `←` and `→` change the tab, and `,` or the `⚙` at the
-top opens the [settings](#settings). Files, diffs and posts open in a float over the tab.
+| Key | What it does |
+| --- | --- |
+| `↑` `↓` | Select an agent without leaving the sidecar, then its Hub runs in AGENTS and its requests in OPEN |
+| `Enter` | Go to the selected agent's pane, show or minimize the selected Hub run, or answer the selected request |
+| `x` | Stop the selected Hub run, or cancel the selected request |
+| `[` `]` and `z` | Go to the box above or below, and fold it |
+| `PgUp` `PgDn` `Home` `End` | Scroll, as the wheel does |
+| `Tab` `Shift+Tab` | The next or previous tab |
+| `,` | Open or close the [settings](#settings). `Esc` closes them too |
 
-## Plugins
+The mouse works too. Click a box's title to fold it, an agent to go to its
+pane, a Hub run to show it, a request to answer it, a tab to open it, or the
+`⚙` for the settings.
 
-Every other tab is a plugin. Four plugins are built in, and all four are off
-until you turn them on with `,` or `raptorpack setup --only plugin-<name>`:
+## Tabs
 
-- **Changes:** the selected agent's files changed in the last turn, the
-  uncommitted work, or the branch or its pull request. Click a file to read
-  its diff.
-- **Tasks** and **Reminders:** see [Tasks and Reminders](#tasks-and-reminders).
-- **Pond:** no tab, but a strip of crabs along the bottom of the tab, see
-  [Crab pond](#crab-pond).
-
-You can write your own in any language: a folder with a `plugin.toml` and a
-program that reads and writes JSON lines. RaptorPack draws the tab, or a strip
-like the pond's.
+The sidecar has three more tabs. All three are off until you turn them on in
+the settings (`,`) or with a command:
 
 ```sh
-raptorpack plugin install ./hello
-raptorpack plugin enable hello
+raptorpack settings set plugins.changes on
+raptorpack settings set plugins.tasks on
+raptorpack settings set plugins.reminders on
 ```
 
-A plugin runs as you, with no sandbox, so install only what you would also run
-by hand. [Writing a sidecar plugin →](docs/raptorpack/plugins.md)
+- **Changes:** the files that the selected agent changed in its last turn, the
+  uncommitted work, or the branch or its pull request. `←` and `→` switch
+  between them, and `t` switches between a list and a folder tree. `Enter` or a
+  click on a file opens its diff in a split beside the sidecar.
+- **Tasks** and **Reminders:** see [Tasks and Reminders](#tasks-and-reminders).
+
+**Custom plugins are gone.** The plugins that you could write for RaptorPack
+2.0 don't run in 2.5, and nothing replaces them. Their files stay where they
+are. [How they worked in 2.0 →](https://github.com/evgeny-golubev/raptorpack/blob/v2.0.0/docs/raptorpack/plugins.md)
 
 ## Crab pond
 
-Everything that runs in a tab at a glance. A strip along the bottom of each
-tab with an agent draws one crab for each agent, subagent, background job and
-program. Click a crab to focus its pane.
+The tab's agents at a glance. A strip along the bottom of each tab with an
+agent draws one crab for each agent, and a crab for each subagent that the
+selected agent runs. Click an agent's crab to go to its pane.
 
 ![The Crabs strip with made-up crabs: claude-1 and two subagents, codex-1, agy-1, pi-1, opencode-1 and a sleeping shell in another pane](docs/pond.png)
-
-It's off until you turn it on:
-
-```sh
-raptorpack setup --only plugin-pond   # or: raptorpack plugin enable pond
-```
-
-`raptorpack setup --only plugin-pond` also switches the 1.x rex-crab-pond off
-(see [Coming from 1.x](#coming-from-rex-extensions-1x)).
-`raptorpack plugin enable pond` doesn't: it turns the pond on, and while the
-1.x pond still loads, it tells you to run setup. A tab that still has the 1.x
-pond's strip doesn't get a second one.
 
 - With auto-show on (the default), the strip opens when the tab gets its first
   agent, and closes after the last one exits. If you close the strip, it stays
   closed until the tab has no agent.
 - To open or close the strip yourself, even in a tab without an agent, run
-  **RaptorPack: Toggle Crabs Pane** from the palette, or
-  `raptorpack strip toggle`.
-- To turn auto-show on or off, use **RaptorPack: Crabs Pane Auto-Show**,
-  `raptorpack strip auto-show on|off`, or the Crabs box in the
-  [settings](#settings).
+  **RaptorPack: Toggle Pond** from the palette, or `raptorpack pond toggle`.
+- To turn auto-show off, use "Pond auto-show" in the [settings](#settings), or
+  `raptorpack settings set pond.auto_show off`.
+- A tab that still has the 1.x pond's strip doesn't get a second one.
 
-**Reading the crabs.** A crab's colour shows what kind of thing it is, its hat
-its job, and how it moves its state. Its text is its name, then its model,
-type or folder, then how long it has run.
+**Reading the crabs.** The first crab is the agent that the sidecar shows. Then
+come its running subagents, and then the tab's other agents. An agent's crab
+has its name and model. A subagent's has its task, its type and how long it has
+run.
 
 | You see | It means |
 | --- | --- |
-| Bobbing, stepping and waving | Busy: a working agent, or a running subagent, job or program |
-| Faded and still | An agent waiting for you |
-| Faded, eyes shut, a drifting `z` | A shell with nothing running (`✓ zzz` after a command that worked), or an agent's shell that only sleeps (`waiting`) |
-| On fire, with `exit 2!` | The shell's last command failed with that code |
+| Bobbing, stepping and waving | A working agent, or a running subagent |
+| Faded and still, with a blink now and then | An agent that doesn't work now: it's idle, or it waits for you |
+| `×2` after the name | Two crabs that look the same, drawn as one, with the longer time |
+| A grey crab with `+3` | Three more crabs that don't fit |
 
-The first crab is the tab's main agent: the focused agent pane, or the last
-one that had focus. Agents and their subagents wear their agent's colours, as
-in the sidecar. Their outfits:
+A crab has its agent's colour, as in the sidecar, and a subagent a lighter
+one. Its outfit tells more:
 
 - **Claude** dresses by its model and effort. Fable is a wizard, Sonnet a
   musician and Haiku a gardener. Opus is a scientist (max), painter (xhigh),
   crown (high), ninja (low) or cowboy (any other effort).
-- **Other agents** dress by effort: a scientist for high or xhigh, a ninja for
-  low or minimal, and a robot otherwise.
+- **Other agents** dress by effort: a scientist for high, xhigh or max, a ninja
+  for low or minimal, and a robot otherwise.
 - **A subagent's** outfit comes from the first word of its type or task that
   names a job, such as an explorer for "search", a magnifying glass for
-  "review" or a hard hat for "test". The word lists are in
-  `internal/plugins/pond/outfits.go`.
+  "review" or a hard hat for "test". Without such a word it gets one at
+  random, and keeps it. The word lists are in `lua/raptorpack/pond_scene.lua`.
 
-Programs in the tab's panes, and an agent's background jobs, take the colour
-of their kind:
+A taller strip wraps the crabs onto more rows. Unlike the 1.x pond, this one
+draws no shells, programs or background jobs.
 
-| Colour | Kind | Outfit | Such as |
-| --- | --- | --- | --- |
-| Sky blue | Monitor | Magnifying glass | A Claude Monitor, named by its description, or a running `tail` |
-| Blue | Editor | Sunglasses and a screen | nvim, vim, helix, zed |
-| Red | Git | Flag | git, gh, lazygit, jj |
-| Yellow | Build or test | Hard hat and wrench, the hat in the program's brand colour if it has one | go, cargo, make, npm, bun, python |
-| Violet | Server | Server rack | docker, kubectl, psql, terraform, and any pane listening on a port, which shows the port (`:3000`) |
-| Purple | Remote | Diving mask | ssh, mosh, rsync |
-| Teal | Agent CLI | Robot antenna | gemini, aider, goose, or an agent that another agent runs |
-| Green | Anything else | None | |
-| Grey | Shell | Nightcap | zsh, bash, fish |
+## After a restart of Rex Server
 
-Same crabs merge into one with a count, such as `docker ×2`, and show the
-longest uptime. Sleeping crabs go last. A taller pane wraps the crabs onto
-more rows. When they still don't fit, a grey crab with `+N` counts the rest.
+Rex brings back your tabs and splits after a restart, an update or a crash,
+but the panes are plain shells again. RaptorPack types the right command into
+each of them. In 1.x this was rex-resume.
+
+| Was running | What RaptorPack types |
+| --- | --- |
+| Claude Code | `claude --resume <session>` |
+| Codex | `codex resume <session>` |
+| Antigravity CLI | `agy --conversation <conversation>` |
+| Pi | `pi --session <file>` |
+| OpenCode | `opencode --session <session>` |
+| Cursor | `cursor-agent --resume <chat>` |
+| nvim, less, htop, ssh and others | The same command, such as `nvim src/app.lua` |
+| A shell | Only a `cd`, when the folder differs |
+
+An agent without a conversation yet starts anew. A pane where something
+already runs is left alone. Hub partners come back too, but the
+[Hub](#hub) opens those itself.
+
+It's on by default. Two [settings](#settings) change it:
+
+- **Resume after a Rex restart** (`resume.enabled`) turns it on or off.
+- **Resume programs** (`resume.mode`) says which programs come back. Agents
+  come back in every mode.
+
+| `resume.mode` | What comes back |
+| --- | --- |
+| `allow_full` (default) | nvim, vim, vi, nano, less, man, htop, btop, top, watch, lazygit, tig, k9s and ssh, with their arguments |
+| `allow_name` | The same programs, by name only. Their arguments are never read |
+| `any_full` | Any program, with its arguments |
+
+**Arguments are saved as plain text** in
+`~/.local/state/raptorpack/resume.json`, which only you can read. With
+`any_full` that includes a token on a command line. Arguments with quotes, `$`,
+`*` or other shell characters aren't typed back, and the program then starts by
+name only.
+
+**Good to know:**
+
+- A program starts again as it was started, not as you left it. nvim opens its
+  file, but not its other buffers or undo history.
+- Codex comes back without `--no-daemon`. To have it talk with the other
+  agents, close it and run `codex resume --no-daemon`, see [Talking](#talking).
+- RaptorPack types only in the first 5 minutes after Rex starts. If its daemon
+  restarts in that time and Rex restarts once more, commands that weren't typed
+  yet are lost.
+- It clears what you typed at the prompt before it types. A half-typed command
+  with an open quote isn't cleared, so the command is added to it.
+- This is tested with zsh and bash, but not with fish.
+- With sidecar auto-show off, a sidecar that you opened by hand closes after
+  the restart.
 
 ## Talking
 
@@ -282,17 +288,18 @@ raptorpack read                                # the newest threads
 
 Agents run these commands themselves. The raptorpack-chat skill teaches them
 how. A question reaches its agent through the agent's hooks, or as one typed
-line when the agent is idle and you aren't typing in its pane. An agent can
-also `hold` a question for you: it then shows in OPEN, where you answer it.
-Text from another agent is always marked as coming from that agent, never
-from you. A question expires after 24 hours.
+line when the agent is idle and you aren't in its pane. An agent can also
+`hold` a question for you: it then shows in OPEN, where you answer it with
+`Enter`. Text from another agent is always marked as coming from that agent,
+never from you. A question expires after 24 hours.
 
 - Install the hooks with `raptorpack setup`. Codex runs its hooks only once you
   trust them with `/hooks`.
 - Codex's and agy's sandboxes don't let a command reach RaptorPack, so the
   agent asks you before each `raptorpack` command.
-- Start Codex as `codex --no-daemon`. A plain `codex` runs its commands outside
-  its pane, so RaptorPack can't tell which agent is asking.
+- Start Codex as `codex --no-daemon`. A plain `codex` runs its hooks and
+  commands outside its pane, so RaptorPack can't tell which agent is asking,
+  and a question reaches it only as a typed line.
 
 ## Hub
 
@@ -304,15 +311,17 @@ you can't see:
 raptorpack hub run codex "Review the last commit" --wait 600
 ```
 
-- A **oneshot** (the default) does its task and ends. Its answer is saved,
-  and `raptorpack hub read ID` prints it.
+- A **oneshot** (the default) does its task and ends. Its answer is saved for
+  7 days, and `raptorpack hub read ID` prints it.
 - An **interactive** run stays until it's stopped. A **partner** stays until
-  you close it, and comes back after Rex restarts. Both join the tab's
-  conversation.
-- The sidecar shows partners in MEMBERS and the other runs in AGENTS, with
-  buttons to open, stop, dock and float them.
-- `hub send`, `status`, `toggle`, `dock`, `float` and `stop` do the rest. The
-  palette has **RaptorPack: Hub Run Agent** and the other Hub actions.
+  you close it, and comes back after a restart of Rex Server. Both join the
+  tab's conversation.
+- The sidecar shows the runs in AGENTS, under the agent that started them.
+  `Enter` or a click shows or minimizes a run's float, and `x` stops the
+  selected one. While a run goes on, its agent is in MEMBERS too.
+- `raptorpack hub` has `send`, `status`, `toggle`, `dock`, `float` and `stop`
+  for the rest. The palette has **RaptorPack: Hub Run Agent** and actions to
+  send to, show, stop, dock and float a run.
 
 The raptorpack-hub skill tells your agent to use Hub when you ask it to consult
 another agent ("ask codex to review this"). `raptorpack hub run --help` lists

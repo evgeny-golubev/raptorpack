@@ -81,10 +81,10 @@ make check-isolated
 
 **Depends on:** none
 
-- [ ] The notices: 2.5 needs Rex Server 1.1 or later. The in-progress note goes. What a user on 1.x sees first is one short paragraph with a link.
-- [ ] Install, First run (the item table from the code, `rex config reload` is setup's job now, the command link, `--dry-run`, `--only`), The sidecar (boxes, keys, tabs and folding as the Lua has them), Tabs instead of Plugins, Crab pond, rex-resume as "After a restart of Rex Server", Talking, Hub.
-- [ ] "Custom plugins" as Approach 3 says, in two or three sentences.
-- [ ] "Reading the crabs" is written from `pond_scene.lua` and `pond_draw.lua`.
+- [x] The notices: 2.5 needs Rex Server 1.1 or later. The in-progress note goes. What a user on 1.x sees first is one short paragraph with a link.
+- [x] Install, First run (the item table from the code, `rex config reload` is setup's job now, the command link, `--dry-run`, `--only`), The sidecar (boxes, keys, tabs and folding as the Lua has them), Tabs instead of Plugins, Crab pond, rex-resume as "After a restart of Rex Server", Talking, Hub.
+- [x] "Custom plugins" as Approach 3 says, in two or three sentences.
+- [x] "Reading the crabs" is written from `pond_scene.lua` and `pond_draw.lua`.
 
 ### Task 4: README, from the Dashboard to the end
 
