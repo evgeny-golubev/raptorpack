@@ -1200,6 +1200,11 @@ tfeed_selected() {
 	[ "$(snap_get "$TFEED" '$s->{data}{selected}')" = "$TCLAUDE" ]
 }
 
+# The sidecar draws that too. A click before it would land on a row that moves.
+tfeed_drawn() {
+	tfeed_selected && [ "$(sidecar_state "$TSIDE" drawn_seq)" = "$(snap_get "$TFEED" '$s->{seq}')" ]
+}
+
 # Session $1 has block $2.
 has_block() {
 	[ "$(rx "do" -s "$1" -e "
@@ -1560,7 +1565,7 @@ dashboard_steps() {
 	dashboard_unfed || return 1
 
 	"$RP" select --sidecar "$TSIDE" --agent "$TCLAUDE" || return 1
-	within 50 tfeed_selected || return 1
+	within 50 tfeed_drawn || dashboard_refused "the sidecar doesn't draw $TCLAUDE as selected" || return 1
 	click_text "$TSIDE" "Dashboard ↗" || return 1
 	within_ms 4000 one_dashboard floating || dashboard_refused "the CHAT link opened no Dashboard" || return 1
 	within_ms 4000 dashboard_fed || dashboard_refused "the CHAT link's Dashboard is not for $T's tab" || return 1
