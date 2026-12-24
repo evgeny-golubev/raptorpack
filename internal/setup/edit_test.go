@@ -220,7 +220,7 @@ func TestLinksAboveHomeAreFine(t *testing.T) {
 // The temporary folders are behind /tmp and /var, which are links on macOS.
 func TestLinksOutsideHome(t *testing.T) {
 	home, _ := editHome(t, "x")
-	for _, outside := range []string{t.TempDir(), os.Getenv("RAPTORPACK_HOME")} {
+	for _, outside := range []string{t.TempDir(), filepath.Dir(home)} {
 		real := filepath.Join(outside, "real", "sub", "hooks.json")
 		editPut(t, real, "one", 0o644)
 		editRead(t, home, real)
@@ -334,7 +334,7 @@ func TestFailedWriteLeavesNothing(t *testing.T) {
 // editHome gives a path in a new home, whose folder exists.
 func editHome(t *testing.T, name string) (home, path string) {
 	t.Helper()
-	testenv.Isolate(t)
+	testenv.Home(t)
 	home = os.Getenv("HOME")
 	path = filepath.Join(home, name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

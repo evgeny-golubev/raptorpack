@@ -204,12 +204,12 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** none
 
-- [ ] Before the first change, save the sums for Task 39 in `/tmp/s6-real-before.txt`, read-only: the real `~/.config/rex/extensions` and `~/.local/bin/raptorpack` as link targets, `init.lua`, `installed.json`, `setup.json`, and Claude's `known_marketplaces.json` and `installed_plugins.json`.
-- [ ] `testenv.Home(t)`: `Isolate`, then HOME in the short `/tmp/raptorpack-*` folder (a socket under it stays below 104 bytes) and no `RAPTORPACK_HOME`. It fails when HOME is anything else.
-- [ ] `TestMain` in both packages sets HOME to `/nonexistent` and unsets `RAPTORPACK_HOME` and `REX_*`.
-- [ ] `newItemHome` and the test in `internal/cli/setup_test.go` use it, and `newTrial` keeps its two installs. No code outside tests changes.
-- [ ] Tests: `testenv.Home` clears the variables and gives a `paths.New()` that isn't moved; its guard fails for the account's real home folder (looked up with `os/user`, nothing opened); Rex's default socket is then under the temp HOME.
-- [ ] run tests - must pass (`go test -race ./internal/testenv/... ./internal/setup/... ./internal/cli/... ./internal/paths/...`)
+- [x] Before the first change, save the sums for Task 39 in `/tmp/s6-real-before.txt`, read-only: the real `~/.config/rex/extensions` and `~/.local/bin/raptorpack` as link targets, `init.lua`, `installed.json`, `setup.json`, and Claude's `known_marketplaces.json` and `installed_plugins.json`.
+- [x] `testenv.Home(t)`: `Isolate`, then HOME in the short `/tmp/raptorpack-*` folder (a socket under it stays below 104 bytes) and no `RAPTORPACK_HOME`. It fails when HOME is anything else.
+- [x] `TestMain` in both packages sets HOME to `/nonexistent` and unsets `RAPTORPACK_HOME` and `REX_*`.
+- [x] `newItemHome` and the test in `internal/cli/setup_test.go` use it, and `newTrial` keeps its two installs. No code outside tests changes.
+- [x] Tests: `testenv.Home` clears the variables and gives a `paths.New()` that isn't moved; its guard fails for the account's real home folder (looked up with `os/user`, nothing opened); Rex's default socket is then under the temp HOME.
+- [x] run tests - must pass (`go test -race ./internal/testenv/... ./internal/setup/... ./internal/cli/... ./internal/paths/...`)
 
 ### Task 2: No Rex or Claude Code plugin in a trial
 

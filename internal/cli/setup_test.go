@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
 func TestSetupAndUninstall(t *testing.T) {
-	testenv.Isolate(t)
+	testenv.Home(t)
 	null, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
@@ -57,8 +58,13 @@ func TestSetupAndUninstall(t *testing.T) {
 	run(0, "Changes plugin: it stays on in ", "", "uninstall", "--yes")
 
 	run(0, "No item is installed.", "", "uninstall", "--yes", "--purge")
-	left, err := os.ReadDir(os.Getenv("RAPTORPACK_HOME"))
-	if err != nil || len(left) > 0 {
-		t.Errorf("left after --purge: %v, %v", left, err)
+	p, err := paths.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{p.Config, p.State} {
+		if _, err := os.Lstat(folder); !os.IsNotExist(err) {
+			t.Errorf("%s is left after --purge: %v", folder, err)
+		}
 	}
 }

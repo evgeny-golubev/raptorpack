@@ -477,7 +477,7 @@ func TestRunPurge(t *testing.T) {
 			}
 		}
 	}
-	other := filepath.Join(os.Getenv("RAPTORPACK_HOME"), "other")
+	other := filepath.Join(filepath.Dir(h.Home), "other")
 	editPut(t, other, "", 0o600)
 
 	fill()

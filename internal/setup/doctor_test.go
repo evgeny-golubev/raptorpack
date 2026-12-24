@@ -419,7 +419,7 @@ func TestDoctorDaemon(t *testing.T) {
 
 func TestDoctorRex(t *testing.T) {
 	h := newItemHome(t)
-	socket := filepath.Join(os.Getenv("RAPTORPACK_HOME"), "rex.sock")
+	socket := filepath.Join(filepath.Dir(h.Home), "rex.sock")
 	for _, c := range []struct{ server, what, fix string }{
 		{"unix://" + socket, "Rex can't be reached", "`rex server start`"},
 		{"ssh://host", "Rex's address is wrong", "`unset REX_SERVER`"},

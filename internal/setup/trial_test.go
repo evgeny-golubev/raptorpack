@@ -14,11 +14,7 @@ import (
 func newTrial(t *testing.T) (normal, trial itemHome) {
 	t.Helper()
 	h := newItemHome(t)
-	own := os.Getenv("RAPTORPACK_HOME")
-	t.Setenv("HOME", filepath.Join(own, "home")) // short enough for a socket
-	if err := os.MkdirAll(filepath.Join(own, "home"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("RAPTORPACK_HOME", filepath.Dir(h.Home))
 	for _, moved := range []bool{true, false} {
 		if !moved {
 			t.Setenv("RAPTORPACK_HOME", "")

@@ -2,6 +2,7 @@
 package testenv
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,6 +47,29 @@ func Isolate(t *testing.T) {
 	t.Setenv("RAPTORPACK_TASKS_FAKE", filepath.Join(own, "tasks-fake.json")) // missing until a test writes it
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
+}
+
+// Home is Isolate for a normal install: without RAPTORPACK_HOME, and with a HOME
+// that is short enough for the sockets below it.
+func Home(t *testing.T) {
+	t.Helper()
+	Isolate(t)
+	home := filepath.Join(os.Getenv("RAPTORPACK_HOME"), "home")
+	if err := os.Mkdir(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	unset(t, "RAPTORPACK_HOME")
+	if err := checkHome(os.Getenv("HOME")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkHome(home string) error {
+	if !strings.HasPrefix(filepath.Clean(home), "/tmp/raptorpack-") {
+		return fmt.Errorf("HOME is %q, not a test's folder", home)
+	}
+	return nil
 }
 
 var git, gitErr = exec.LookPath("git") // before Isolate takes PATH away

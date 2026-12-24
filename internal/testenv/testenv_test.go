@@ -2,8 +2,13 @@ package testenv
 
 import (
 	"os"
+	"os/user"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 )
 
 func TestIsolate(t *testing.T) {
@@ -22,5 +27,40 @@ func TestIsolate(t *testing.T) {
 	}
 	if _, err := os.Stat(fake); !os.IsNotExist(err) {
 		t.Errorf("RAPTORPACK_TASKS_FAKE exists: %v", err)
+	}
+}
+
+func TestHome(t *testing.T) {
+	for _, name := range []string{"RAPTORPACK_HOME", "REX_SERVER", "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR"} {
+		t.Setenv(name, "/real")
+	}
+	Home(t)
+	for _, name := range []string{"RAPTORPACK_HOME", "REX_SERVER", "XDG_CONFIG_HOME", "CLAUDE_CONFIG_DIR"} {
+		if value, set := os.LookupEnv(name); set {
+			t.Errorf("%s is still %q", name, value)
+		}
+	}
+	p, err := paths.New()
+	if err != nil || p.Moved() || p.Home != os.Getenv("HOME") {
+		t.Errorf("paths %+v, %v", p, err)
+	}
+	socket, err := rex.Endpoint(os.Getenv, p.Home)
+	if err != nil || !strings.HasPrefix(socket, p.Home+"/") || len(socket) >= 104 {
+		t.Errorf("Rex's socket is %q, %v", socket, err)
+	}
+}
+
+func TestCheckHome(t *testing.T) {
+	account, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, home := range []string{account.HomeDir, "", "/tmp", "/tmp/raptorpack-1/../../" + account.HomeDir} {
+		if checkHome(home) == nil {
+			t.Errorf("%q is allowed", home)
+		}
+	}
+	if err := checkHome("/tmp/raptorpack-1/home"); err != nil {
+		t.Error(err)
 	}
 }

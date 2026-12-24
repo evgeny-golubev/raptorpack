@@ -30,7 +30,7 @@ type itemHome struct {
 
 func newItemHome(t *testing.T) itemHome {
 	t.Helper()
-	testenv.Isolate(t)
+	testenv.Home(t)
 	p, err := paths.New()
 	if err != nil {
 		t.Fatal(err)
@@ -110,17 +110,28 @@ func (h itemHome) edit(path, old, new string) {
 	}
 }
 
-// snapshot describes everything in the home folder and the record.
+// snapshot describes everything in the home folder and the record, but not our
+// settings, nor the state folder itself and those above it, which stay.
 func (h itemHome) snapshot() string {
 	h.t.Helper()
 	var b strings.Builder
-	for _, root := range []string{h.Home, h.State} {
+	roots := []string{h.Home}
+	if h.Moved() {
+		roots = append(roots, h.State)
+	}
+	for _, root := range roots {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				if errors.Is(err, fs.ErrNotExist) {
 					return nil
 				}
 				return err
+			}
+			if path == h.Config {
+				return fs.SkipDir
+			}
+			if strings.HasPrefix(h.State+"/", path+"/") {
+				return nil
 			}
 			info, err := d.Info()
 			if err != nil {
@@ -146,9 +157,7 @@ func (h itemHome) snapshot() string {
 
 func (h itemHome) wantSnapshot(want string) {
 	h.t.Helper()
-	// The state folder stays, so only compare what is in it.
-	got := strings.Replace(h.snapshot(), h.State+" drwx------ \n", "", 1)
-	if want = strings.Replace(want, h.State+" drwx------ \n", "", 1); got != want {
+	if got := h.snapshot(); got != want {
 		h.t.Errorf("now:\n%s\nwant:\n%s", got, want)
 	}
 }
