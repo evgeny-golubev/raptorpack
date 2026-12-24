@@ -5,8 +5,6 @@ local f = require("extensions.raptorpack.format")
 
 local M = {}
 
-M.hour = 3600
-
 M.states = { "blocked", "error", "working", "done", "idle" }
 local labels = { blocked = "needs you", error = "failed", working = "working", done = "done", idle = "idle" }
 local ranks = {}
@@ -146,24 +144,14 @@ function M.tabs(rows)
 	return tabs
 end
 
---- Whether a run counts at `now`: one of the last hour, or the agent's last
---- one while that still goes on, whenever it began.
-local function shown_run(run, state, now)
-	local at = run.at or 0
-	local current = run.last and (state == "working" or state == "blocked")
-	return at ~= 0 and (at >= now - M.hour or current)
-end
-
 --- LAST ACTIVITY: the rows' runs, the newest first: { at, text, ms, last, row }.
-function M.activity(rows, now)
+function M.activity(rows)
 	local out, place = {}, {}
 	for _, r in ipairs(rows) do
 		for _, run in ipairs(r.runs) do
-			if shown_run(run, r.state, now) then
-				local x = { at = run.at, text = run.text, ms = run.ms, last = run.last, row = r }
-				out[#out + 1] = x
-				place[x] = #out
-			end
+			local x = { at = run.at, text = run.text, ms = run.ms, last = run.last, row = r }
+			out[#out + 1] = x
+			place[x] = #out
 		end
 	end
 	table.sort(out, function(a, b)

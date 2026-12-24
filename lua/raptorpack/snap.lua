@@ -1,10 +1,12 @@
 -- Reads the snapshot files the daemon writes under <state>/snap/: one
 -- <window>.json envelope { schema, kind, seq, heartbeat, rex_link, data }
--- and one <window>.seq line "<seq> <heartbeat>\n" per window.
+-- and one <window>.seq line "<seq> <heartbeat>\n" per window, and the
+-- Dashboard's dashboard.json and dashboard.seq. Also what the blocks share:
+-- the toast and `daemon --ensure`.
 local M = {}
 
 M.SCHEMA = 1
--- The sidecar polls the .seq file every 0.2 s.
+-- The blocks poll the .seq file every 0.2 s.
 M.POLLS_PER_SECOND = 5
 -- Polls without a heartbeat change before the daemon counts as gone.
 M.STALE_POLLS = 25

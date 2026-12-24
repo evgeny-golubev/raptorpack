@@ -10,10 +10,6 @@ local M = {}
 
 local c = f.colours
 local dim, grey, green = c.dim, c.grey, c.mint
-local waits = {
-	blocked = { dot = "●", colour = c.red },
-	error = { dot = "✕", colour = { fg = 209 } },
-}
 
 local function text(s, style)
 	return { { s, style } }
@@ -145,7 +141,7 @@ end
 --- its last run.
 local function run_end(run, now)
 	local state = run.row.state
-	local wait = waits[state]
+	local wait = (state == "blocked" or state == "error") and cards.looks[state]
 	if run.last and state == "working" then
 		local accent = { fg = theme.of(run.row.agent).accent }
 		return { "●", accent }, text("running " .. cards.run_length(now - run.at), accent)
@@ -179,7 +175,7 @@ end
 --- newest runs first.
 function M.activity(data, rows, cols, height, now)
 	local body = box_body(cols, height)
-	local runs = D.activity(rows, now)
+	local runs = D.activity(rows)
 	local running = 0
 	for _, r in ipairs(rows) do
 		if r.state == "working" then

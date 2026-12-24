@@ -71,7 +71,7 @@ equal(list(D.tabs(own), tab), "session:1/window:2 error 1+4, session:1/window:1 
 equal(#D.rows(data, "own", nil), 0, "own session unknown")
 
 -- LAST ACTIVITY: the newest first, with lengths.
-local activity = D.activity(rows, now)
+local activity = D.activity(rows)
 equal(
 	list(activity, function(x)
 		return x.row.block_id .. " " .. x.text .. " " .. tostring(x.ms)
@@ -85,32 +85,20 @@ equal(
 )
 equal(activity[1].last, true, "an agent's latest run")
 equal(activity[5].last, nil, "an earlier run")
-equal(
-	list(D.activity(rows, now + 3600), function(x)
-		return x.text
-	end),
-	"Now fix it and run all the tests, Build the site and push it",
-	"an hour later only the runs that go on"
-)
 
--- Runs that began at the same time keep the rows' order; one without a time
--- doesn't show; one of exactly an hour ago does.
+-- Runs that began at the same time keep the rows' order.
 local ties = D.rows({
 	agents = {
-		{ block_id = "a", state = "idle", runs = { { at = now - 3600, text = "one" }, { at = 0, text = "no time" } } },
-		{
-			block_id = "b",
-			state = "idle",
-			runs = { { at = now - 3600, text = "two" }, { at = now - 3601, text = "old" } },
-		},
+		{ block_id = "a", state = "idle", runs = { { at = now, text = "one" } } },
+		{ block_id = "b", state = "idle", runs = { { at = now, text = "two" }, { at = now + 1, text = "new" } } },
 	},
 })
 equal(
-	list(D.activity(ties, now), function(x)
+	list(D.activity(ties), function(x)
 		return x.text
 	end),
-	"one, two",
-	"ties and the hour's edge"
+	"new, one, two",
+	"ties"
 )
 
 -- Tabs that are as urgent keep Rex's order, whatever reported last.
@@ -172,7 +160,7 @@ for _, empty in ipairs({ {}, { agents = {}, runs_read = true } }) do
 	equal(#none, 0, "no rows")
 	equal(#D.counts(none), 0, "no counts")
 	equal(#D.tabs(none), 0, "no tabs")
-	equal(#D.activity(none, now), 0, "no activity")
+	equal(#D.activity(none), 0, "no activity")
 	equal(D.newest(none), 1, "newest of none")
 end
 equal(#D.rows(nil), 0, "no data")

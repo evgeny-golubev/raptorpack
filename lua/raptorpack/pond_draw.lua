@@ -130,8 +130,6 @@ local function draw_crab(c, col, oy, crab, frame, map)
 				if color then
 					if color == "body" then
 						color = crab.color
-					elseif color == "accent" then
-						color = part.accent
 					end
 					put(part.x + dx - 1, part.y + dy - 1, shade(color, factor), part.fixed and 0 or bob)
 				end

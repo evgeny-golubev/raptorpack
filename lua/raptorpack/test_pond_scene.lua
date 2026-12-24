@@ -108,19 +108,17 @@ equal(P.subagent_outfit("Explore", "Fix the docker build"), "explorer", "the fir
 equal(P.subagent_outfit("", "zzz"), P.subagent_outfit("", "zzz"), "a random outfit stays")
 equal(sprites.outfits[P.subagent_outfit("", "zzz")] ~= nil, true, "a random outfit has a sprite")
 
--- Grouping: twins merge with a count and the longest uptime; sleeping
--- crabs go last; the rest keep their order.
+-- Grouping: twins merge with a count and the longest uptime; the
+-- rest keep their order.
 local grouped = P.group({
-	{ name = "sleepy", state = "sleep" },
 	{ name = "Same", detail = "Explore", outfit = "explorer", state = "busy", age = 5 },
 	{ name = "other", state = "idle" },
 	{ name = "Same", detail = "Explore", outfit = "explorer", state = "busy", age = 3700 },
 })
-equal(#grouped, 3, "twins merged")
+equal(#grouped, 2, "twins merged")
 equal(grouped[1].name, "Same ×2", "group count")
 equal(grouped[1].extra, "up 1h1m", "the longest uptime")
 equal(grouped[2].name, "other", "order kept")
-equal(grouped[3].name, "sleepy", "sleeping crabs last")
 
 -- Escape sequences in agent text don't reach the terminal.
 local escaped = P.view({

@@ -128,8 +128,7 @@ function M.subagent_outfit(agent_type, task)
 end
 
 --- Merges crabs with the same name, detail, outfit and state into one, which
---- counts them and keeps the longest uptime. Sleeping crabs go last; the
---- rest keep their order.
+--- counts them and keeps the longest uptime. They keep their order.
 function M.group(crabs)
 	local out, by_key = {}, {}
 	for _, crab in ipairs(crabs) do
@@ -150,18 +149,11 @@ function M.group(crabs)
 		if crab.count > 1 then
 			crab.name = (crab.name or "") .. " ×" .. crab.count
 		end
-		if crab.state == "busy" and crab.age and not crab.extra then
+		if crab.state == "busy" and crab.age then
 			crab.extra = "up " .. M.duration(crab.age)
 		end
 	end
-	local awake, sleeping = {}, {}
-	for _, crab in ipairs(out) do
-		table.insert(crab.state == "sleep" and sleeping or awake, crab)
-	end
-	for _, crab in ipairs(sleeping) do
-		awake[#awake + 1] = crab
-	end
-	return awake
+	return out
 end
 
 local function clean(s)
