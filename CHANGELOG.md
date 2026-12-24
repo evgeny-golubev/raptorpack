@@ -25,7 +25,8 @@ stays, and the sidecar becomes a Lua block in Rex that draws what the daemon wri
   whether rex-resume was on and in which mode.
 - **The skills and Claude Code plugins come from the binary.** Setup replaces a
   `raptorpack` marketplace from GitHub or a checkout, and keeps its plugins and their
-  options.
+  options. One that is pinned to a branch, as 2.0.0-beta.4 did, you remove by hand:
+  `claude plugin marketplace remove raptorpack`, then run setup again.
 - **Changed: the tabs and the pond are settings,** not setup items. Use
   `raptorpack settings set plugins.changes on` for `setup --only plugin-changes`.
 - **`setup` links the command** to `~/.local/bin/raptorpack` when your shell doesn't

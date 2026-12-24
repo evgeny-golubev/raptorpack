@@ -814,10 +814,14 @@ and `dev` in a checkout. When the plugin loads, it writes that to
 `<state>/plugin.loaded`, and `doctor` compares it with the binary's.
 
 **doctor** asks for Rex Server 1.1 and also checks whether Rex runs the plugin and
-in which version, the snapshots' heartbeats, links that lead nowhere, and which
-`raptorpack` a new shell finds. For that it starts the login shell, for at most 3 s.
+in which version, the snapshots' heartbeats, whether a dev link's checkout is still
+there, and which `raptorpack` a new shell finds. For that it starts the login shell, for
+at most 3 s. `--json` also lists the links in setup's places, with `missing` for one
+that leads nowhere.
 When `installed.json` is broken, it says how to move that and the plugin's folder
-away and to run setup again. Without the list setup refuses that folder.
+away, and which replaced link to put back first, and to run setup again. Without the
+list setup refuses that folder. What RaptorPack 3 installed is a hint and no problem,
+its Claude Code plugin included.
 
 **update.** The new binary's `update --refresh` updates the installed items, so also
 2.0's Rex plugin to the Lua one, then replaces the daemon and has Rex load the
@@ -831,13 +835,15 @@ stays a link.
 Setup writes the marketplace to `<state>/claude-plugins` and runs `claude plugin
 marketplace add` on that folder.
 
-- A marketplace called `raptorpack` from this repository on GitHub, or from a folder
-  such as RaptorPack 3's checkout, is replaced. Removing it uninstalls its plugins, so
+- A marketplace called `raptorpack` from this repository on GitHub without a ref, or
+  from a folder such as RaptorPack 3's checkout, is replaced. Removing it uninstalls its plugins, so
   setup first saves which there are, their options and which are disabled, in
   `claude-plugin-options.json` in the state folder. It then installs them from ours
   and puts that back. After a failure the file stays, and the next run goes on with it.
 - The item is unavailable when the source is another one, when a plugin comes from it
-  in a project or local scope, or when setup doesn't know one of its plugins.
+  in a project or local scope, or when setup doesn't know one of its plugins. Also when
+  the plugins' options couldn't be put back, since Claude Code's `settings.json` is a link
+  or can't be read. A GitHub source with a ref, as 2.0.0-beta.4 pinned `v2`, is another one.
 - `installed.json` keeps the earlier source as `Marketplace`, and uninstall adds it
   again. While other plugins come from our marketplace, it and its folder stay, also
   with `--purge`.
@@ -2427,8 +2433,9 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
   `raptorpack <version>` within 10 seconds, nothing changes.
 - **The lasting path** is the link in Homebrew's `bin` under Homebrew, since the
   cask's versioned folder goes away with the next upgrade, and else the path that
-  RaptorPack was called by. Every item writes it, and `update` starts the new binary
-  by it.
+  RaptorPack was called by, or the target of our own link `~/.local/bin/raptorpack` when
+  it was called by that. Every item writes it, and `update` starts the new binary by the
+  first two.
 - The new binary runs as `update --refresh`, with `--yes` passed on. It brings the
   items that `installed.json` lists and that are `outdated` or `edited` to its own
   files, asks about edited ones, and leaves them with `--yes`. An item that

@@ -379,7 +379,7 @@ Don't put `RAPTORPACK_HOME` in `/tmp`. macOS deletes old files there, and with
 them the list of what is installed.
 
 - `RAPTORPACK_HOME` moves only RaptorPack's own files. `setup` still changes the
-  real files of Rex and the agents. `setup --dry-run` shows what it would change.
+  real files of the agents. `setup --dry-run` shows what it would change.
 - The Tasks and Reminders tabs of a trial work on the real tasks, reminders and
   Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files
   do.
