@@ -26,7 +26,7 @@ func TestPondArguments(t *testing.T) {
 		{"--block block:1", 2, usage},
 		{"toggle on", 2, usage},
 		{"toggle --nope", 2, usage},
-		{"toggle", 2, "raptorpack pond: $REX_BLOCK isn't set, run this in a Rex pane or pass --block\n" + usage},
+		{"toggle", 1, "raptorpack pond: $REX_BLOCK isn't set, run this in a Rex pane or pass --block\n"},
 	} {
 		code, stdout, stderr := runMain(append([]string{"pond"}, strings.Fields(c.args)...)...)
 		if code != c.code || stdout != "" {

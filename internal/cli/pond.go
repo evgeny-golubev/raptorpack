@@ -25,9 +25,7 @@ func runPond(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	}
 	session, block, err := here()
 	if err != nil {
-		printf(stderr, "raptorpack pond: %s\n", err)
-		flags.Usage()
-		return 2
+		return exitCode("pond", err, stderr)
 	}
 
 	var now wire.SidecarShown
