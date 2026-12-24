@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"testing"
 	"time"
 )
 
@@ -22,7 +23,7 @@ func WriteTemp(path string, data []byte, mode fs.FileMode) (name string, err err
 	if err == nil {
 		err = temp.Chmod(mode)
 	}
-	if err == nil {
+	if err == nil && !testing.Testing() { // a full disk flush makes the tests twice as slow
 		err = temp.Sync()
 	}
 	if err = errors.Join(err, temp.Close()); err != nil {
