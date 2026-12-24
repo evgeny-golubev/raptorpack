@@ -455,6 +455,12 @@ func TestRexPluginUnavailable(t *testing.T) {
 			editPut(h.t, h.init, init, 0o644)
 		}
 	}
+	inFile := func(name, code string) func(h itemHome) {
+		return func(h itemHome) {
+			h.checkout()
+			editPut(h.t, filepath.Join(filepath.Dir(h.init), name), code, 0o644)
+		}
+	}
 	for name, c := range map[string]struct {
 		prepare func(h itemHome)
 		reason  string
@@ -469,6 +475,13 @@ func TestRexPluginUnavailable(t *testing.T) {
 		"a file of an extension": {linked("dofile(home .. \"/.config/rex/extensions/mine/x.lua\")\n"), "loads another extension on line 1, "},
 		"a module with a slash":  {linked("require(\"extensions/mine\")\n"), "loads another extension on line 1, "},
 		"a path made of parts":   {linked("dofile(dir .. \"/extensions/mine.lua\")\n"), "loads another extension on line 1, "},
+		"another extension in another file": {inFile("lua/keys.lua", "-- keys\nrequire(\"extensions.mytheme\")\n"),
+			"lua/keys.lua loads an extension on line 2, and setup would replace the link "},
+		"a file of an extension in another file": {inFile("keys.lua", "dofile(home .. \"/.config/rex/extensions/mine/x.lua\")\n"),
+			"keys.lua loads an extension on line 1, "},
+		"1.x in another file": {inFile("keys.lua", "\nrequire(\"extensions.rex-hub\")\nlocal hub = require 'extensions.rex-hub'\n"),
+			"keys.lua loads an extension on lines 2, 3, "},
+		"RaptorPack 3 in another file": {inFile("keys.lua", v3HomeLine), "keys.lua loads an extension on line 1, "},
 	} {
 		for _, from20 := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
@@ -506,6 +519,29 @@ func TestRexPluginNamesWhatElseIsBehindTheLink(t *testing.T) {
 	}
 	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
 	runWant(t, out, err, " with a folder\nRex won't find what else is there until uninstall puts the link back: keys, mine.lua\n")
+}
+
+func TestRexPluginBesideOtherFiles(t *testing.T) {
+	const theirs = "require(\"extensions.mine\")\n"
+	for name, prepare := range map[string]func(h itemHome){
+		"files that load none": func(h itemHome) {
+			h.checkout()
+			editPut(h.t, filepath.Join(h.extensions(), "mine.lua"), theirs, 0o644)
+			editPut(h.t, filepath.Join(filepath.Dir(h.init), "keys.lua"), "-- "+theirs+"require(\"colors\")\n", 0o644)
+			editPut(h.t, filepath.Join(filepath.Dir(h.init), "keys.lua.bak"), theirs, 0o644)
+		},
+		"a folder that is no link": func(h itemHome) {
+			editPut(h.t, filepath.Join(h.extensions(), "mine.lua"), "mine", 0o644)
+			editPut(h.t, filepath.Join(filepath.Dir(h.init), "keys.lua"), theirs, 0o644)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			prepare(h)
+			out, err := h.setup("", onlyRex)
+			runWant(t, out, err, "Installed: Rex plugin.")
+		})
+	}
 }
 
 // Setup leaves an empty folder that no record lists when it fails at the first file.

@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -94,11 +95,38 @@ func initNeeds(env Env) (needs []string, reason string) {
 		}
 	}
 	folder, linked, _ := readFolderLink(env.Paths.Home, extensionsPath(env.Paths.Home))
-	if lines := otherExtensions(init.Data); linked && len(lines) > 0 {
-		return nil, fmt.Sprintf("%s loads another extension on %s, and setup would replace the link %s to %s, where it is. "+
-			"Comment that out by hand, then run setup again", path, lineNumbers(lines), folder.Path, folder.Link)
+	if !linked {
+		return needs, ""
+	}
+	what, lines := "another extension", otherExtensions(init.Data)
+	if len(lines) == 0 {
+		what = "an extension"
+		path, lines = loadsExtension(filepath.Dir(path))
+	}
+	if len(lines) > 0 {
+		return nil, fmt.Sprintf("%s loads %s on %s, and setup would replace the link %s to %s, where it is. "+
+			"Comment that out by hand, then run setup again", path, what, lineNumbers(lines), folder.Path, folder.Link)
 	}
 	return needs, ""
+}
+
+// loadsExtension finds the first Lua file below Rex's folder, besides init.lua, that
+// loads something of the extensions folder. That one is a link, which WalkDir doesn't
+// follow. No switch comments out lines there, so those of the older versions count too.
+func loadsExtension(folder string) (file string, lines []int) {
+	_ = filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || filepath.Ext(path) != ".lua" || path == filepath.Join(folder, "init.lua") {
+			return nil // what can't be read, Rex can't load either
+		}
+		data, _ := os.ReadFile(path)
+		lines = codeLines(data, func(token string, _ int) bool { return anyExtension.MatchString(token) || ofFamily(token) })
+		if len(lines) > 0 {
+			file = path
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return file, lines
 }
 
 // The path of another program's extensions, such as VS Code's, doesn't count.
@@ -106,13 +134,23 @@ var anyExtension = regexp.MustCompile(`\bextensions\.\w|\brex/extensions/|^["'\[
 
 // otherExtensions returns the numbers of the lines outside our block that load
 // something of the extensions folder that no switch comments out.
-func otherExtensions(data []byte) (lines []int) {
+func otherExtensions(data []byte) []int {
 	start, end, _ := blockFind(data, "--")
+	return codeLines(data, func(token string, at int) bool {
+		return (at < start || at >= end) && !ofFamily(token) && anyExtension.MatchString(token)
+	})
+}
+
+func ofFamily(token string) bool {
+	return slices.ContainsFunc(families, func(fam lineFamily) bool { return fam.token.MatchString(token) })
+}
+
+// codeLines returns the numbers of the lines with a token outside comments that
+// matches.
+func codeLines(data []byte, matches func(token string, at int) bool) (lines []int) {
 	for _, at := range luaTokens.FindAllIndex(data, -1) {
 		token := string(data[at[0]:at[1]])
-		ours := at[0] >= start && at[0] < end ||
-			slices.ContainsFunc(families, func(fam lineFamily) bool { return fam.token.MatchString(token) })
-		if !ours && !strings.HasPrefix(token, "--") && anyExtension.MatchString(token) {
+		if !strings.HasPrefix(token, "--") && matches(token, at[0]) {
 			lines = append(lines, bytes.Count(data[:at[0]], []byte("\n"))+1)
 		}
 	}

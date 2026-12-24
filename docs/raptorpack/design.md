@@ -721,8 +721,8 @@ tabs and the pond are settings, and `setup --only plugin-changes` exits 2 and na
 - `rex-plugin` is unavailable, and an installed one stays as it is, when Rex Server
   is older than API revision 64 (1.1), when `init.lua` returns early or has a long
   bracket that setup can't read, when it loads one of the older versions in a way
-  that no switch can comment out, when it loads another extension from a linked
-  `extensions` folder, or when `extensions/raptorpack` is there and
+  that no switch can comment out, when it or another Lua file in `~/.config/rex`
+  loads another extension from a linked `extensions` folder, or when `extensions/raptorpack` is there and
   `installed.json` doesn't list it. When no server answers, setup says that it
   couldn't check, and goes on.
 - A trial (`RAPTORPACK_HOME`) can't have `rex-plugin`, the switches, `bin-link` or
@@ -739,7 +739,9 @@ tabs and the pond are settings, and `setup --only plugin-changes` exits 2 and na
 It shows the link and names the other modules behind it, which Rex won't find until
 uninstall puts the link back. It saves the target under `Replaced` in `installed.json`, and puts a
 real folder in its place. A real `extensions` folder stays, and only `raptorpack/`
-is added.
+is added. Rex's other Lua files may not load anything from a linked `extensions`
+folder, the older versions included, since the switches change only `init.lua`.
+Setup names the file and the line.
 
 **Links of our own** are the dev link and `bin-link`. An older link in the place of
 `bin-link` is saved in `Replaced` too, and comes back at uninstall. A link that the
