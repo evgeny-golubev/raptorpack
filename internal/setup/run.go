@@ -187,9 +187,8 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	if err != nil {
 		return err
 	}
-	jobs, left = d.keepSwitch(recorded, jobs, left)
 	left = append(left, unlisted...)
-	stillInstalled := fmt.Errorf("still installed: %s. The settings and the state are kept too", strings.Join(left, ", "))
+	stillInstalled := fmt.Errorf("still installed: %s. The settings and the state are kept too", titles(left))
 	links := 0
 	for _, path := range slices.Sorted(maps.Keys(record.Links)) {
 		_, used := record.Files[path]
@@ -248,19 +247,26 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	if err := stop(); err != nil {
 		return fmt.Errorf("nothing was removed: %w", err)
 	}
-	var removed []job
+	var removed, kept, failed []job
 	var failures []string
 	// A link that an earlier uninstall left comes back before a switch turns on
 	// the lines that need it. The last tidy reports what can't be done.
 	_, _ = record.tidy(true)
 	written := map[string][]byte{}
 	for _, j := range slices.Backward(jobs) {
+		if slices.ContainsFunc(failed, func(f job) bool { return tied(j.item, f.item) }) {
+			failed, kept = append(failed, j), append(kept, j)
+			continue
+		}
 		err := j.apply(written)
 		if err != nil {
+			failed = append(failed, j)
 			failures = append(failures, fmt.Sprintf("%s: %v", j.item.Title, err))
 		}
 		if err == nil || !j.item.recorded() {
 			removed = append(removed, j)
+		} else {
+			kept = append(kept, j)
 		}
 	}
 	linksLeft, err := record.tidy(true)
@@ -272,6 +278,9 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	}
 	if len(removed) > 0 {
 		d.say("\nRemoved: %s.\n", titles(removed))
+	}
+	if len(kept) > 0 {
+		d.say("\nNot removed: %s.\nCorrect the error below, then run `raptorpack uninstall` again.\n", titles(kept))
 	}
 	if slices.ContainsFunc(removed, func(j job) bool { return j.item.ID == idRexPlugin || j.item.ID == idSwitch }) {
 		d.say("\nNext step: %s\n", reloadRex)
@@ -289,22 +298,9 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	return d.purge(p)
 }
 
-// keepSwitch leaves the switch when the Rex plugin stays, since 1.x would define
-// the actions that the plugin may define too.
-func (d dialog) keepSwitch(recorded []Item, jobs []job, left []string) ([]job, []string) {
-	rexStays := slices.ContainsFunc(recorded, func(it Item) bool { return it.ID == idRexPlugin && slices.Contains(left, it.Title) })
-	i := slices.IndexFunc(jobs, func(j job) bool { return j.item.ID == idSwitch })
-	if !rexStays || i < 0 {
-		return jobs, left
-	}
-	title := jobs[i].item.Title
-	d.say("\n%s stays too, since the Rex plugin stays.\n", title)
-	return slices.Delete(jobs, i, i+1), append(left, title)
-}
-
-// findInstalled returns what can be removed, and the titles of the items that
-// are there without being listed, after it explained those.
-func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unlisted []string) {
+// findInstalled returns what can be removed, and the items that are there
+// without being listed, after it explained those.
+func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unlisted []job) {
 	for _, it := range items {
 		if it.recorded() {
 			recorded = append(recorded, it.asRemoval())
@@ -319,7 +315,7 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 		d.say("\n%s: a part of it is there, but %s doesn't list it. If a RaptorPack with another RAPTORPACK_HOME installed it, "+
 			"it can stay. Once only such parts are left, you can delete %s and %s by hand.\n"+
 			"Otherwise run `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.Title, it.record.path, p.Config, p.State, it.ID)
-		unlisted = append(unlisted, it.Title)
+		unlisted = append(unlisted, job{item: it})
 	}
 	return recorded, unlisted
 }
@@ -484,7 +480,50 @@ func (d dialog) choose(items []Item, only []string) ([]Item, error) {
 			chosen = append(chosen, c.item)
 		}
 	}
+	return d.checkNeeds(items, chosen, only != nil)
+}
+
+// checkNeeds drops the items whose needs aren't met, or fails when the user
+// named them.
+func (d dialog) checkNeeds(items, chosen []Item, named bool) ([]Item, error) {
+	for i := 0; i < len(chosen); i++ {
+		it := chosen[i]
+		if len(it.Needs) == 0 {
+			continue
+		}
+		unmet := it.unmet(items, chosen)
+		if state, _ := it.State(); len(unmet) == 0 || state == Current {
+			continue
+		}
+		if named {
+			return nil, errors.New(needsText(items, chosen, it, unmet))
+		}
+		d.say("\n%s\n", needsText(items, []Item{it}, it, unmet))
+		chosen = slices.Delete(chosen, i, i+1)
+		i = -1 // another may need it
+	}
 	return chosen, nil
+}
+
+// needsText says what it needs, and how to install wanted with all that is needed.
+func needsText(items, wanted []Item, it Item, unmet []Item) string {
+	var needs, ids []string
+	available := true
+	for _, n := range unmet {
+		label, ok := n.label()
+		available = available && ok
+		needs = append(needs, n.Title+" ("+label+")")
+	}
+	text := fmt.Sprintf("%s is left alone, since it needs %s.", it.Title, strings.Join(needs, ", "))
+	if !available {
+		return text
+	}
+	all := slices.Clone(wanted)
+	for i := 0; i < len(all); i++ {
+		ids = append(ids, all[i].ID)
+		all = append(all, all[i].unmet(items, all)...)
+	}
+	return text + " Run `raptorpack setup --only " + strings.Join(ids, ",") + "`"
 }
 
 func checkOnly(items []Item, only []string) error {
@@ -556,8 +595,8 @@ func (d dialog) menu(choices []choice) error {
 }
 
 // review shows what each item would change. It asks about the edited ones, and
-// left has the titles of those that stay.
-func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
+// left has those that stay, also since another one does.
+func (d dialog) review(items []Item) (jobs, left []job, err error) {
 	switched := false // an edited switch may be left alone, and 1.x stays active then
 	for _, it := range items {
 		if it.ID == idRexPlugin && it.afterSwitch != nil && switched && !d.removing {
@@ -572,17 +611,17 @@ func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 		}
 		if errors.Is(err, errUserLink) {
 			d.say("\n%s is left alone: %v\n", it.Title, err)
-			left = append(left, it.Title)
+			left = append(left, job{item: it})
 			continue
 		}
 		if state == Edited && d.yes {
 			d.say("\n%s was edited, so it's left alone: %s\n%s\n", it.Title, reason, otherInstall)
-			left = append(left, it.Title)
+			left = append(left, job{item: it})
 			continue
 		}
 		if err != nil && d.removing {
 			d.say("\n%s can't be removed: %v\n", it.Title, err)
-			left = append(left, it.Title)
+			left = append(left, job{item: it})
 			continue
 		}
 		if err != nil {
@@ -596,14 +635,36 @@ func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 			} else if ok, err := d.ask("Make the change above all the same, also to what you edited?"); err != nil {
 				return nil, nil, err
 			} else if !ok {
-				left = append(left, it.Title)
+				left = append(left, job{item: it})
 				continue
 			}
 		}
 		jobs = append(jobs, job{it, p, state == Edited})
 		switched = switched || it.ID == idSwitch && !p.usesV1()
 	}
+	jobs, left = d.keepTogether(items, jobs, left)
 	return jobs, left, nil
+}
+
+// keepTogether moves the jobs that can't be done without an item in left there.
+func (d dialog) keepTogether(items []Item, jobs, left []job) ([]job, []job) {
+	at := func(j job) int { return slices.IndexFunc(items, func(it Item) bool { return it.ID == j.item.ID }) }
+	for i := 0; i < len(left); i++ {
+		stays := left[i]
+		jobs = slices.DeleteFunc(jobs, func(j job) bool {
+			switch {
+			case d.removing && at(j) < at(stays) && tied(j.item, stays.item):
+				d.say("\n%s stays too, since the %s stays.\n", j.item.Title, stays.item.Title)
+			case !d.removing && slices.Contains(j.item.Needs, stays.item.ID):
+				d.say("\n%s is left alone too, since it needs %s.\n", j.item.Title, stays.item.Title)
+			default:
+				return false
+			}
+			left = append(left, j)
+			return true
+		})
+	}
+	return jobs, left
 }
 
 func (d dialog) show(it Item, p Plan) {

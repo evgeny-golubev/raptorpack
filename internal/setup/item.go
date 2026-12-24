@@ -30,6 +30,10 @@ type Item struct {
 	ID    string
 	Title string
 	Note  string // what the user has to do after installing it
+	// Needs has the IDs of the items that this one can't be installed without.
+	// Uninstall takes the items out in reverse, and one stays while an item that
+	// goes before it stays and either needs the other.
+	Needs []string
 
 	// Without changes, the plan takes out everything that is recorded.
 	changes []change
@@ -523,7 +527,28 @@ func (it Item) asRemoval() Item {
 		c.removing = true
 		it.claude = &c
 	}
+	if it.ID == idSwitch {
+		it.Needs = []string{idRexPlugin} // setup can still do the switch alone
+	}
 	return it
+}
+
+func tied(a, b Item) bool {
+	return slices.Contains(a.Needs, b.ID) || slices.Contains(b.Needs, a.ID)
+}
+
+// unmet returns the items that it needs and that are neither chosen nor
+// current. One that isn't in items has nothing to do here.
+func (it Item) unmet(items, chosen []Item) (unmet []Item) {
+	for _, needed := range items {
+		if !slices.Contains(it.Needs, needed.ID) || slices.ContainsFunc(chosen, func(c Item) bool { return c.ID == needed.ID }) {
+			continue
+		}
+		if state, _ := needed.State(); state != Current {
+			unmet = append(unmet, needed)
+		}
+	}
+	return unmet
 }
 
 // replacesOurs tells whether f is a whole file of raptorpack's, from whatever

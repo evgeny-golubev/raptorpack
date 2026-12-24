@@ -376,9 +376,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 13
 
-- [ ] `Item.Needs` in `choose`, `review` and `install`, and the other way round in `uninstall` (Approach 6). Nothing after a failed item is applied, and the text lists what was and wasn't done. `keepSwitch` goes: until Task 18 the switch names the Rex plugin in `Needs` for uninstall only.
-- [ ] Tests with test items: `--only` with one of two writes nothing and names both; a needed item that is current is enough; a "no" in the dialog drops the other; an edited needed item with `--yes` stops both; a failure in the first leaves the second alone, in setup and in uninstall; the existing `keepSwitch` tests pass.
-- [ ] run tests - must pass (`go test -race ./internal/setup/...`)
+- [x] `Item.Needs` in `choose`, `review` and `install`, and the other way round in `uninstall` (Approach 6). Nothing after a failed item is applied, and the text lists what was and wasn't done. `keepSwitch` goes: until Task 18 the switch names the Rex plugin in `Needs` for uninstall only.
+- [x] Tests with test items: `--only` with one of two writes nothing and names both; a needed item that is current is enough; a "no" in the dialog drops the other; an edited needed item with `--yes` stops both; a failure in the first leaves the second alone, in setup and in uninstall; the existing `keepSwitch` tests pass.
+- [x] run tests - must pass (`go test -race ./internal/setup/...`)
 
 ### Task 15: One switch from 1.x
 

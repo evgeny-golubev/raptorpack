@@ -192,6 +192,206 @@ func TestRunFailureMidway(t *testing.T) {
 	h.wantSnapshot(before)
 }
 
+// needItems has the item "first" and one that needs it, or two that need each
+// other. A name that is too long makes an item fail while it is applied.
+func (h itemHome) needItems(mutual bool, first, second string) []Item {
+	h.t.Helper()
+	items, err := withRecord(h.Paths, []Item{
+		{ID: "first", Title: "First", changes: []change{wholeFile(filepath.Join(h.Home, first), []byte("1"))}},
+		{ID: "second", Title: "Second", Needs: []string{"first"}, changes: []change{wholeFile(filepath.Join(h.Home, second), []byte("2"))}},
+		{ID: "other", Title: "Other", changes: []change{wholeFile(filepath.Join(h.Home, "o"), []byte("o"))}},
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if mutual {
+		items[0].Needs = []string{"second"}
+	}
+	return items
+}
+
+func runInstall(items []Item, answers string, o SetupOptions) (string, error) {
+	var out strings.Builder
+	err := install(items, o, strings.NewReader(answers), &out)
+	return out.String(), err
+}
+
+func (h itemHome) runUninstall(items []Item, answers string, yes bool) (string, error) {
+	var out strings.Builder
+	stop := func() error { return nil }
+	err := uninstall(items, h.Paths, UninstallOptions{Yes: yes}, stop, strings.NewReader(answers), &out)
+	return out.String(), err
+}
+
+func TestRunNeedsOnly(t *testing.T) {
+	h := newItemHome(t)
+	before := h.snapshot()
+	for id, want := range map[string]string{
+		"first":  "First is left alone, since it needs Second (not installed). Run `raptorpack setup --only first,second`",
+		"second": "Second is left alone, since it needs First (not installed). Run `raptorpack setup --only second,first`",
+	} {
+		out, err := runInstall(h.needItems(true, "1", "2"), "", SetupOptions{Yes: true, Only: []string{id}})
+		runWantErr(t, err, want)
+		if out != "" {
+			t.Error(out)
+		}
+		h.wantSnapshot(before)
+	}
+
+	// All that is needed is named at once.
+	items := h.needItems(true, "1", "2")
+	items[1].Needs = append(items[1].Needs, "other")
+	_, err := runInstall(items, "", SetupOptions{Yes: true, Only: []string{"first"}})
+	runWantErr(t, err, "--only first,second,other`")
+
+	items = h.needItems(true, "1", "2")
+	items[0].changes, items[0].unavailable = nil, func() string { return "no reason" }
+	_, err = runInstall(items, "", SetupOptions{Yes: true, Only: []string{"second"}})
+	runWantErr(t, err, "it needs First (can't be installed: no reason).")
+	if strings.Contains(err.Error(), "--only") {
+		t.Error(err)
+	}
+	h.wantSnapshot(before)
+	out, err := runInstall(items, "", SetupOptions{Yes: true})
+	runWant(t, out, err, "Second is left alone, since it needs First (can't be installed: no reason).", "Installed: Other.")
+
+	out, err = runInstall(h.needItems(true, "1", "2"), "", SetupOptions{Yes: true, Only: []string{"first", "second"}})
+	runWant(t, out, err, "Installed: First, Second.")
+	out, err = h.runUninstall(h.needItems(true, "1", "2"), "", true)
+	runWant(t, out, err, "Removed: Other, Second, First.")
+	h.wantSnapshot(before)
+}
+
+func TestRunNeedsCurrent(t *testing.T) {
+	h := newItemHome(t)
+	for _, id := range []string{"first", "second"} {
+		out, err := runInstall(h.needItems(false, "1", "2"), "", SetupOptions{Yes: true, Only: []string{id}})
+		runWant(t, out, err, "Installed: ")
+	}
+	// One that is current has nothing to do, whatever became of what it needs.
+	if err := os.Remove(filepath.Join(h.Home, "1")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runInstall(h.needItems(false, "1", "2"), "", SetupOptions{Yes: true, Only: []string{"second"}})
+	runWant(t, out, err, "Nothing to change.")
+}
+
+func TestRunNeedsNo(t *testing.T) {
+	h := newItemHome(t)
+	before := h.snapshot()
+	for number, want := range map[string]string{
+		"1": "Second is left alone, since it needs First (not installed). Run `raptorpack setup --only second,first`",
+		"2": "First is left alone, since it needs Second (not installed). Run `raptorpack setup --only first,second`",
+	} {
+		out, err := runInstall(h.needItems(true, "1", "2"), number+"\n\ny\n", SetupOptions{})
+		runWant(t, out, err, want, "Installed: Other.")
+		if out, err = h.runUninstall(h.needItems(true, "1", "2"), "", true); err != nil {
+			t.Fatal(out, err)
+		}
+		h.wantSnapshot(before)
+	}
+}
+
+func TestRunNeedsEdited(t *testing.T) {
+	for edited, other := range map[string]string{"First": "Second", "Second": "First"} {
+		t.Run(edited, func(t *testing.T) {
+			h := newItemHome(t)
+			path := filepath.Join(h.Home, map[string]string{"First": "1", "Second": "2"}[edited])
+			editPut(t, path, "mine", 0o644)
+			before := h.snapshot()
+			o := SetupOptions{Only: []string{"first", "second"}}
+			want := other + " is left alone too, since it needs " + edited + "."
+			out, err := runInstall(h.needItems(true, "1", "2"), "n\n", o)
+			runWant(t, out, err, want, "Nothing to change.")
+			o.Yes = true
+			out, err = runInstall(h.needItems(true, "1", "2"), "", o)
+			runWant(t, out, err, edited+" was edited, so it's left alone", want, "Nothing to change.")
+			h.wantSnapshot(before)
+		})
+	}
+}
+
+func TestRunNeedsFailure(t *testing.T) {
+	h := newItemHome(t)
+	before := h.snapshot()
+	long := strings.Repeat("x", 250) // too long for the temporary file beside it
+	out, err := runInstall(h.needItems(true, long, "2"), "", SetupOptions{Yes: true})
+	runWantErr(t, err, "First: ")
+	runWant(t, out, nil, "Not done: First, Second, Other.", "`raptorpack setup --only first,second,other`")
+	h.wantSnapshot(before)
+}
+
+func TestRunNeedsUninstall(t *testing.T) {
+	setup := func(t *testing.T) itemHome {
+		t.Helper()
+		h := newItemHome(t)
+		if out, err := runInstall(h.needItems(false, "1", "2"), "", SetupOptions{Yes: true}); err != nil {
+			t.Fatal(out, err)
+		}
+		return h
+	}
+	for name, needs := range map[string][2][]string{
+		"second needs first": {nil, {"first"}},
+		"first needs second": {{"second"}, nil},
+		"both":               {{"second"}, {"first"}},
+	} {
+		items := func(h itemHome) []Item {
+			items := h.needItems(false, "1", "2")
+			items[0].Needs, items[1].Needs = needs[0], needs[1]
+			return items
+		}
+		t.Run(name+", second edited", func(t *testing.T) {
+			h := setup(t)
+			editPut(t, filepath.Join(h.Home, "2"), "mine", 0o644)
+			out, err := h.runUninstall(items(h), "", true)
+			runWantErr(t, err, "still installed: Second, First.")
+			runWant(t, out, nil, "First stays too, since the Second stays.", "Removed: Other.")
+			editWant(t, filepath.Join(h.Home, "1"), "1", 0o644)
+		})
+		t.Run(name+", first edited", func(t *testing.T) {
+			h := setup(t)
+			editPut(t, filepath.Join(h.Home, "1"), "mine", 0o644)
+			out, err := h.runUninstall(items(h), "", true)
+			runWantErr(t, err, "still installed: First.")
+			runWant(t, out, nil, "Removed: Other, Second.")
+		})
+		t.Run(name+", second fails", func(t *testing.T) {
+			h := setup(t)
+			var out strings.Builder
+			stop := func() error { return os.WriteFile(filepath.Join(h.Home, "2"), []byte("newer"), 0o600) }
+			err := uninstall(items(h), h.Paths, UninstallOptions{Yes: true}, stop, strings.NewReader(""), &out)
+			runWantErr(t, err, "Second: ")
+			runWant(t, out.String(), nil, "Removed: Other.", "Not removed: Second, First.\n")
+			editWant(t, filepath.Join(h.Home, "1"), "1", 0o644)
+
+			editPut(t, filepath.Join(h.Home, "2"), "2", 0o644)
+			text, err := h.runUninstall(items(h), "", true)
+			runWant(t, text, err, "Removed: Second, First.")
+		})
+	}
+}
+
+// The 1.x lines stay off when the Rex plugin can't be removed.
+func TestRunSwitchStaysAfterAFailure(t *testing.T) {
+	h := newItemHome(t)
+	const flow = "require(\"extensions.rex-flow\")\n"
+	editPut(t, h.init, flow, 0o644)
+	if out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex}); err != nil {
+		t.Fatal(out, err)
+	}
+	var out strings.Builder
+	stop := func() error { return os.WriteFile(h.lua, []byte("newer"), 0o600) }
+	err := Uninstall(NewEnv(h.Paths, hookBinary), UninstallOptions{Yes: true}, stop, strings.NewReader(""), &out)
+	runWantErr(t, err, "Rex plugin: ")
+	runWant(t, out.String(), nil, "Not removed: Rex plugin, Switch from 1.x.\n")
+	if init, err := os.ReadFile(h.init); err != nil || !strings.HasPrefix(string(init), switchMarker+flow) {
+		t.Errorf("%s, %v", init, err)
+	}
+	text, err := h.uninstall("y\ny\n", UninstallOptions{})
+	runWant(t, text, err, "Removed: Rex plugin, Switch from 1.x.")
+	editWant(t, h.init, flow, 0o644)
+}
+
 func TestRunReadOnly(t *testing.T) {
 	h, codex := newRunHome(t)
 	before := h.snapshot()
@@ -344,7 +544,7 @@ func TestRunEditedDuringReview(t *testing.T) {
 	}
 	jobs, left, err := dialog{out: io.Discard, yes: true}.review([]Item{it})
 	if err != nil || len(jobs) != 0 || len(left) != 1 {
-		t.Errorf("%d jobs, left %q, %v", len(jobs), left, err)
+		t.Errorf("%d jobs, left %q, %v", len(jobs), titles(left), err)
 	}
 }
 
