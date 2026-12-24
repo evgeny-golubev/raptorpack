@@ -159,6 +159,50 @@ function tests.json()
 	end)
 end
 
+function tests.json_codes()
+	with_bin(function()
+		for _, code in ipairs({ 3, 4 }) do
+			local result = { ok = false, code = code, stdout = '{"id":"pi-1"}', stderr = "raptorpack: not done\n" }
+			local data, err = json_with(result, { codes = { 3, 4 } })
+			equal(err, nil, "allowed exit " .. code)
+			equal(data.id, "pi-1", "the answer of exit " .. code)
+			data, err = json_with(result)
+			equal(data, nil, "exit " .. code .. " not allowed")
+			equal(err, "raptorpack: not done", "stderr text of exit " .. code)
+		end
+		local data, err = json_with({ ok = false, code = 1, stdout = "{}", stderr = "" }, { codes = { 3, 4 } })
+		equal(data, nil, "exit 1 isn't in the list")
+		equal(err, "exit 1", "exit 1's text")
+	end)
+end
+
+function tests.line()
+	with_bin(function(bin)
+		local waited
+		local function line_with(result, opts)
+			handle = {
+				wait = function(_, timeout)
+					waited = timeout
+					return result
+				end,
+				kill = function() end,
+			}
+			return cli.line({ "sidecar", "auto-show" }, opts)
+		end
+		equal(line_with({ ok = true, code = 0, stdout = "on\nmore\n", stderr = "" }), "on", "the first line")
+		equal(waited, cli.TIMEOUT, "default timeout")
+		equal(table.concat(started[1].argv, " "), bin .. " sidecar auto-show", "argv")
+		equal(line_with({ ok = true, code = 0, stdout = "", stderr = "" }), "", "no output")
+		local out, err = line_with({ ok = false, code = 1, stdout = "on\n", stderr = "raptorpack: offline\n" })
+		equal(out, nil, "exit 1")
+		equal(err, "raptorpack: offline", "stderr text")
+		out, err = line_with({ timed_out = true }, { timeout = cli.ACTION_TIMEOUT })
+		equal(out, nil, "timed out")
+		equal(waited, 25, "an action's limit, below Rex's 30 s")
+		equal(err, "raptorpack sidecar: no answer in 25 s", "timeout text")
+	end)
+end
+
 function tests.run_timeout()
 	with_bin(function()
 		local waited

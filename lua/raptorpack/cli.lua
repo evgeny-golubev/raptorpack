@@ -9,6 +9,8 @@ M.DIFF_TIMEOUT = 22
 -- The blocks' short calls, one daemon round trip each: capped at 3 s in Go,
 -- `focus` at 5 s.
 M.TALK_TIMEOUT = 5
+-- Rex ends an action after 30 s.
+M.ACTION_TIMEOUT = 25
 
 local function trim(s)
 	return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
@@ -57,8 +59,8 @@ local function command(argv)
 end
 
 -- Runs `raptorpack argv...` and waits up to `timeout` s. Returns the result,
--- or nil and the error text.
-local function exec(argv, timeout)
+-- or nil and the error text. An exit code in the list `codes` is no error.
+local function exec(argv, timeout, codes)
 	local ok, h, err = pcall(rex.exec.start, command(argv), { cwd = "/" })
 	if not ok then
 		return nil, tostring(h)
@@ -74,6 +76,11 @@ local function exec(argv, timeout)
 	if r.ok then
 		return r
 	end
+	for _, code in ipairs(codes or {}) do
+		if r.code == code then
+			return r
+		end
+	end
 	local text = trim(r.stderr)
 	return nil, text ~= "" and text or "exit " .. tostring(r.code)
 end
@@ -88,9 +95,20 @@ function M.run(argv, opts)
 	return true
 end
 
---- As M.run, but returns the decoded stdout, or nil and the error text.
-function M.json(argv, opts)
+--- As M.run, but returns the first line of stdout, or nil and the error text.
+function M.line(argv, opts)
 	local r, err = exec(argv, (opts or {}).timeout or M.TIMEOUT)
+	if not r then
+		return nil, err
+	end
+	return (r.stdout or ""):match("[^\n]*")
+end
+
+--- As M.run, but returns the decoded stdout, or nil and the error text.
+--- `opts.codes` lists more exit codes whose stdout is an answer.
+function M.json(argv, opts)
+	opts = opts or {}
+	local r, err = exec(argv, opts.timeout or M.TIMEOUT, opts.codes)
 	if not r then
 		return nil, err
 	end

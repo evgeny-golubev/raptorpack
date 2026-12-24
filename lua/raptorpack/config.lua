@@ -5,3 +5,4 @@ if not rex.plugin then
 end
 
 rex.plugin({ name = "raptorpack", module = "extensions.raptorpack" })
+require("extensions.raptorpack.actions")

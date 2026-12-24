@@ -244,12 +244,12 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** none
 
-- [ ] `cli.lua`: `M.line(argv, opts)` returns the first line of stdout, or nil and the error; `M.json` takes `opts.codes`, more exit codes whose stdout is an answer. `M.ACTION_TIMEOUT = 25`, below the 30 s that Rex gives an action. `M.run` and today's callers stay as they are.
-- [ ] Move `define_doctor`, `define_sidecar`, `define_pond` and `define_dashboard` from `assets/rex/raptorpack.lua`, with `cli.line` and that timeout in place of their own exec code, and `cli.bin` for the doctor float. Names, titles, categories, args and the picks for On and Off stay.
-- [ ] Always define `rex_sidecar_toggle`, `rex_sidecar_auto_show`, `rex_sidecar_dashboard` and its key.
-- [ ] `config.lua` requires `actions` after `rex.plugin{…}`, and still only logs on an older Rex Server.
-- [ ] Tests, ported from `assets/rex/test.lua` for these actions: each one's argv and timeout; `auto-show` returns what the CLI printed; every name is defined once; an error of the CLI is the action's error; no use of `os.execute`, `io.popen` or `detach`. `test_cli.lua`: `line`, and `json` with exit codes 3 and 4 allowed and not allowed.
-- [ ] run tests - must pass (`make check-server`)
+- [x] `cli.lua`: `M.line(argv, opts)` returns the first line of stdout, or nil and the error; `M.json` takes `opts.codes`, more exit codes whose stdout is an answer. `M.ACTION_TIMEOUT = 25`, below the 30 s that Rex gives an action. `M.run` and today's callers stay as they are.
+- [x] Move `define_doctor`, `define_sidecar`, `define_pond` and `define_dashboard` from `assets/rex/raptorpack.lua`, with `cli.line` and that timeout in place of their own exec code, and `cli.bin` for the doctor float. Names, titles, categories, args and the picks for On and Off stay.
+- [x] Always define `rex_sidecar_toggle`, `rex_sidecar_auto_show`, `rex_sidecar_dashboard` and its key.
+- [x] `config.lua` requires `actions` after `rex.plugin{…}`, and still only logs on an older Rex Server.
+- [x] Tests, ported from `assets/rex/test.lua` for these actions: each one's argv and timeout; `auto-show` returns what the CLI printed; every name is defined once; an error of the CLI is the action's error; no use of `os.execute`, `io.popen` or `detach`. `test_cli.lua`: `line`, and `json` with exit codes 3 and 4 allowed and not allowed.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 5: Lua Hub actions
 
