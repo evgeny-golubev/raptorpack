@@ -13,8 +13,8 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 )
 
-// uiState is ui.json: what has to outlive the daemon. Panes and closed sidecars
-// belong to one Rex server, whose instance_id every call about them names. The
+// uiState is ui.json: what has to outlive the daemon. Panes and closed sidecars and
+// ponds belong to one Rex server, whose instance_id every call about them names. The
 // first change under another one forgets them. After a failed save the change
 // still counts, and the next one saves both.
 type uiState struct {
@@ -29,6 +29,7 @@ type uiData struct {
 	Instance string            `json:"instance_id"`
 	Panes    map[string]uiPane `json:"panes"`           // ours, by block ID
 	Closed   []string          `json:"closed_sidecars"` // tabs where the user closed it
+	Ponds    []string          `json:"closed_ponds,omitempty"`
 }
 
 type uiPane struct {
@@ -38,6 +39,7 @@ type uiPane struct {
 	Flavor  string `json:"flavor,omitempty"` // of a block that runs no program of ours
 
 	StartTab string `json:"start_tab,omitempty"` // a Dashboard's tab to select first
+	Stays    bool   `json:"stays,omitempty"`     // a pond that doesn't close without an agent
 }
 
 // loadUI always returns a usable state, an empty one with an error.
@@ -121,10 +123,30 @@ func (u *uiState) setSidecarClosed(instance, tab string, closed bool) error {
 	return u.set(&u.data.Closed, tab, closed)
 }
 
+func (u *uiState) pondClosed(instance, tab string) bool {
+	return slices.Contains(u.closedPonds(instance), tab)
+}
+
+func (u *uiState) closedPonds(instance string) []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.data.Instance != instance {
+		return nil
+	}
+	return slices.Clone(u.data.Ponds)
+}
+
+func (u *uiState) setPondClosed(instance, tab string, closed bool) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.follow(instance)
+	return u.set(&u.data.Ponds, tab, closed)
+}
+
 func (u *uiState) follow(instance string) {
 	if u.data.Instance != instance {
 		u.earlier = u.data.Panes
-		u.data.Instance, u.data.Panes, u.data.Closed = instance, nil, nil
+		u.data = uiData{Instance: instance}
 	}
 }
 

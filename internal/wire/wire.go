@@ -74,6 +74,12 @@ const (
 	MethodSidecarDiff = "sidecar_diff"
 )
 
+// MethodPondToggle takes a SidecarToggle and gives a SidecarShown. It opens or closes the
+// tab's crab pond, and one opened in a tab without an agent stays until it's toggled
+// again. It fails with CodeFailed in the Dashboard's tab and in one with another program's
+// pond, and with CodeNoAgent without a connection to Rex.
+const MethodPondToggle = "pond_toggle"
+
 const (
 	// MethodDashboardJump takes a DashboardJump and goes to that agent's pane: it brings
 	// back its minimized float, gives it the focus, and has each Rex.app show its session
@@ -271,7 +277,7 @@ type HookTest struct {
 	Text  string `json:"text"`
 }
 
-// SidecarToggle names a tab: by its ID, else by a pane in it, else as the one
+// SidecarToggle names a tab, for its sidecar or its pond: by its ID, else by a pane in it, else as the one
 // that the session shows. A pane that Rex no longer has counts as left out.
 type SidecarToggle struct {
 	Tab     string `json:"tab_id,omitempty"`

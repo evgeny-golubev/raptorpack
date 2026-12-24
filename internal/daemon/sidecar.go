@@ -494,7 +494,7 @@ func neighbour(w rex.Window, direction, pane string) string {
 }
 
 func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width int) (block string, err error) {
-	anchor := tab.window.Top()
+	anchor := abovePond(tab.window)
 	if anchor == "" { // the opener would make it a float
 		return "", errors.New("the tab has no layout")
 	}
@@ -529,6 +529,24 @@ func (s *sidecars) open(ctx context.Context, id string, tab sidecarTab, width in
 		s.lost[id] = lostSidecar{pane: pane, width: width, until: time.Now().Add(sidecarWait)}
 	}
 	return block, err
+}
+
+// abovePond is the top of the tab's tiled layer without our pond at its bottom, so that a
+// pane opened beside it leaves the pond the whole width.
+func abovePond(w rex.Window) string {
+	for _, l := range w.Layers {
+		if l.Kind != rex.LayerTiled || l.Layout == nil || l.Layout.Split == nil || l.Layout.Split.Direction != rex.SplitVertical {
+			continue
+		}
+		before, after := l.Layout.Split.Before, l.Layout.Split.After
+		if before != nil && after != nil && slices.ContainsFunc(l.Blocks, func(b rex.Block) bool { return b.BlockID == after.BlockID && b.Flavor == pondFlavor }) {
+			if before.Split != nil {
+				return before.Split.SplitID
+			}
+			return before.BlockID
+		}
+	}
+	return w.Top()
 }
 
 // close is only for a pane that ui.json lists. It also ends one that Rex keeps

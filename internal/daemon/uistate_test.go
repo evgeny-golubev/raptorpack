@@ -125,3 +125,30 @@ func TestUIStateThatCantBeSaved(t *testing.T) {
 		t.Errorf("closed %v", got)
 	}
 }
+
+func TestUIStateOfPonds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ui.json")
+	u := uiLoad(t, path)
+	pond := uiPane{Session: "session:1", Tab: "tab:1", Label: pondLabel, Flavor: pondFlavor, Stays: true}
+	uiMust(t,
+		u.addPane("rex:1", "block:1", pond),
+		u.setPondClosed("rex:1", "tab:1", true),
+		u.setPondClosed("rex:1", "tab:2", true),
+		u.setPondClosed("rex:1", "tab:2", false),
+	)
+
+	u = uiLoad(t, path)
+	if got := u.panes("rex:1"); !maps.Equal(got, map[string]uiPane{"block:1": pond}) {
+		t.Errorf("panes %+v", got)
+	}
+	if !slices.Equal(u.closedPonds("rex:1"), []string{"tab:1"}) || !u.pondClosed("rex:1", "tab:1") || u.sidecarClosed("rex:1", "tab:1") {
+		t.Errorf("closed %+v", u.data)
+	}
+	if u.pondClosed("rex:2", "tab:1") {
+		t.Error("closed in another server")
+	}
+	uiMust(t, u.addPane("rex:2", "block:2", uiPane{Tab: "tab:1"}))
+	if len(u.closedPonds("rex:1")) != 0 || len(u.closedPonds("rex:2")) != 0 {
+		t.Errorf("the earlier server's are left: %v", u.data.Ponds)
+	}
+}

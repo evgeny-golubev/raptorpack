@@ -28,8 +28,8 @@ import (
 // A daemon of another version has to understand it, so it never changes.
 const methodStop = "stop"
 
-// methodUninstall closes the sidecars and our Dashboards and stops, since their Lua
-// would start the daemon again.
+// methodUninstall closes the sidecars, the ponds and our Dashboards and stops, since
+// their Lua would start the daemon again.
 const methodUninstall = "uninstall"
 
 const (
@@ -96,11 +96,12 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		return nil, nil
 	})
 
-	woken := make(chan struct{}, 1)
+	woken, pondWoken := make(chan struct{}, 1), make(chan struct{}, 1)
 	var conversation *talk
 	m := newModel(version, log, func() {
 		s.publish(wire.EventStatus, nil)
 		wake(woken)
+		wake(pondWoken)
 		conversation.tell()
 	})
 	conversation = newTalk(ctx, p.Database(), m, ui, binary)
@@ -128,8 +129,11 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	reading := newDashboards(m, conversation, from, writer, dash.opened)
 	dash.woken = reading.woken
 	sidecars.handle(ctx, s)
+	strips := newPonds(sidecars, pondWoken)
+	strips.handle(ctx, s)
 	s.handle(methodUninstall, func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {
 		sidecars.closeAll(ctx)
+		strips.closeAll(ctx)
 		dash.closeAll()
 		stop()
 		return nil, nil
@@ -140,6 +144,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		var following sync.WaitGroup
 		following.Go(func() { m.run(ctx, p.Home) })
 		following.Go(func() { sidecars.run(ctx) })
+		following.Go(func() { strips.run(ctx) })
 		following.Go(func() { writer.Run(ctx) })
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
@@ -230,7 +235,7 @@ func Stop(ctx context.Context, p paths.Paths) (ran bool, err error) {
 	return ran, lock.Close()
 }
 
-// StopForUninstall is Stop that first has the daemon close its sidecars. A
+// StopForUninstall is Stop that first has the daemon close its blocks. A
 // daemon that doesn't know how is stopped all the same.
 func StopForUninstall(ctx context.Context, p paths.Paths) error {
 	callCtx, cancel := context.WithTimeout(ctx, lockTimeout)

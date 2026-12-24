@@ -934,6 +934,7 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	s, p, session, tab, a, _ := sidecarTab1(t)
 	t.Setenv("REX_SERVER", "unix://"+s.Socket)
 	s.SetProcess(a, program(os.Getpid(), "claude", "/src"))
+	uiMust(t, os.MkdirAll(p.Config, 0o700), os.WriteFile(p.Settings(), []byte("[pond]\nauto_show = false\n"), 0o600))
 	start(t, p, "1", false)
 	ui := func() map[string]uiPane { return sidecarPanes(t, p) }
 	eventually(t, "a sidecar", func() bool { return len(ui()) == 1 })
@@ -975,7 +976,7 @@ func TestSidecarInTheDaemon(t *testing.T) {
 	}
 	off := false
 	uiMust(t, plain.Call(ctx, wire.MethodSidecarAutoShow, wire.SidecarAutoShow{On: &off}, &auto))
-	if data, _ := os.ReadFile(p.Settings()); *auto.On || string(data) != "[sidecar]\nauto_show = false\n" {
+	if data, _ := os.ReadFile(p.Settings()); *auto.On || string(data) != "[pond]\nauto_show = false\n\n[sidecar]\nauto_show = false\n" {
 		t.Errorf("auto-show is %v, saved %s", *auto.On, data)
 	}
 	var toggled wire.SidecarShown
@@ -1046,6 +1047,7 @@ func TestSidecarsClosedOnUninstall(t *testing.T) {
 	s, p, _, _, a, _ := sidecarTab1(t)
 	t.Setenv("REX_SERVER", "unix://"+s.Socket)
 	s.SetProcess(a, program(os.Getpid(), "claude", "/src"))
+	uiMust(t, os.MkdirAll(p.Config, 0o700), os.WriteFile(p.Settings(), []byte("[pond]\nauto_show = false\n"), 0o600))
 	ended := start(t, p, "1", false)
 	eventually(t, "a sidecar", func() bool { return len(sidecarBlocks(t, s)) == 1 })
 	side := sidecarBlocks(t, s)[0]
@@ -1082,6 +1084,7 @@ func TestLostSidecarInTheDaemon(t *testing.T) {
 	t.Setenv("REX_SERVER", "unix://"+s.Socket)
 	s.SetProcess(a, program(os.Getpid(), "claude", "/src"))
 	s.BeforeAnswer("session.new_split", s.DropConnections)
+	uiMust(t, os.MkdirAll(p.Config, 0o700), os.WriteFile(p.Settings(), []byte("[pond]\nauto_show = false\n"), 0o600))
 	start(t, p, "1", false)
 	eventually(t, "the sidecar", func() bool { return len(s.Calls("session.new_split")) == 1 })
 	side := sidecarBlocks(t, s)[0]

@@ -413,15 +413,15 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 7, Task 17
 
-- [ ] Approach 7: strips of flavor `dev.raptorpack.pond`, label `Crabs`, below the tab at 0.912, min 3 rows, owned in `ui.json`, adopted after a daemon or Rex restart; each a reader of its window's feed; `pond.auto_show`; `closed_ponds` in `ui.json`; the `pond_toggle` method (with `session_id` or `block_id`); `methodUninstall` closes the strips.
-- [ ] Tests (fake Rex):
+- [x] Approach 7: strips of flavor `dev.raptorpack.pond`, label `Crabs`, below the tab at 0.912, min 3 rows, owned in `ui.json`, adopted after a daemon or Rex restart; each a reader of its window's feed; `pond.auto_show`; `closed_ponds` in `ui.json`; the `pond_toggle` method (with `session_id` or `block_id`); `methodUninstall` closes the strips.
+- [x] Tests (fake Rex):
   - auto-show on: the first agent of a tab opens a strip with the flavor, label and ratio; the last agent leaving closes it;
   - auto-show off: nothing opens; `pond_toggle` opens and closes one; a toggled one in a tab without agents stays;
   - one the user closed stays closed until the tab has no agent, also across a daemon restart;
   - none in the Dashboard's tab, nor in a tab with a foreign `Crabs` pane;
   - adopted, not doubled, after a daemon restart and after `rextest.Restart`;
   - the strip's window has a snapshot file without a sidecar; uninstall closes it.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 20: `pond toggle`
 
