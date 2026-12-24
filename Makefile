@@ -1,6 +1,6 @@
 LDFLAGS := -X github.com/evgeny-golubev/raptorpack/internal/version.Commit=$(shell git rev-parse --short HEAD)
 
-.PHONY: build check check-e2e check-flaky check-isolated check-live check-lua-lint check-release check-server snapshot
+.PHONY: build check check-e2e check-flaky check-isolated check-live check-lua-lint check-release check-server check-setup snapshot
 
 build:
 	go build -ldflags '$(LDFLAGS)' -o bin/raptorpack ./cmd/raptorpack
@@ -22,7 +22,7 @@ check-isolated:
 	GOMODCACHE="$$(go env GOMODCACHE)" GOPATH="$$(go env GOPATH)" \
 	GOLANGCI_LINT_CACHE="$$(golangci-lint cache status | sed -n 's/^Dir: //p')" \
 	GOFLAGS=-count=1 REX_SERVER=unix:///nonexistent/rex.sock HOME=/var/root \
-	$(MAKE) check check-server check-e2e
+	$(MAKE) check check-server check-e2e check-setup
 
 # Works in the real Rex, in a session it creates and destroys. Run by hand only.
 check-live:
@@ -46,12 +46,19 @@ check-server: build
 check-e2e: build
 	sh tools/test-e2e.sh
 
+# The real setup, doctor and uninstall in a throwaway HOME, on a throwaway Rex
+# Server. Builds its own binary from the worktree.
+check-setup:
+	sh tools/test-setup.sh
+
 # Each server-side suite twice: any failure fails.
 check-flaky: build
 	sh tools/test-server.sh
 	sh tools/test-e2e.sh
+	sh tools/test-setup.sh
 	sh tools/test-server.sh
 	sh tools/test-e2e.sh
+	sh tools/test-setup.sh
 
 # Archives and cask of the last commit, built in a clone under /tmp; publishes nothing.
 check-release:

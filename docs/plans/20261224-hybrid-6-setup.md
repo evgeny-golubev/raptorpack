@@ -678,13 +678,13 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 30, Task 32, Task 33, Task 34
 
-- [ ] `make check-setup`, also in `check-isolated` and `check-flaky`. Before it sources `testlib.sh`, which takes Go off the PATH, the script keeps `GO_BIN=$(command -v go)` and `go env GOCACHE GOMODCACHE GOPATH GOENV`. It unsets `RAPTORPACK_HOME`, sets the state folder and `RP_BINS` (`$N/h/opt/raptorpack` and `$N/h/.local/bin/raptorpack`), and removes the harness's `extensions` link and `init.lua`.
-- [ ] It copies the files that git tracks, as they are in the worktree, to `$N/src`, and builds 9.0.0 from there with `"$GO_BIN" build -ldflags` and `GOPROXY=off`.
-- [ ] A stub `claude` that acts on `claude plugin` as `claudeStub` does and logs each call. A call of any other `claude` fails the run.
-- [ ] `smoke_setup_fresh`: `setup --yes` with a running server; `doctor` exits 0; a tab with the stub agent gets a sidecar within 5 s whose `methods.state` draws; the hooks are in `settings.json`; a second `setup --yes` says "Nothing to change".
-- [ ] `smoke_uninstall_fresh`: `daemon_pids` finds exactly one daemon first; then `uninstall --yes --purge`; no block of ours, no daemon after 8 s, no plugin in `server.status`. The file lists and sums of `.config`, `.local`, `.claude`, `.codex`, `.gemini` and `.pi` are those from before setup, without Rex's own state.
-- [ ] Tests: the script first proves that its guard fails when `$HOME` is the real one, by calling the guard with a changed value.
-- [ ] run tests - must pass (`make check-setup`)
+- [x] `make check-setup`, also in `check-isolated` and `check-flaky`. Before it sources `testlib.sh`, which takes Go off the PATH, the script keeps `GO_BIN=$(command -v go)` and `go env GOCACHE GOMODCACHE GOPATH GOENV`. It unsets `RAPTORPACK_HOME`, sets the state folder and `RP_BINS` (`$N/h/opt/raptorpack` and `$N/h/.local/bin/raptorpack`), and removes the harness's `extensions` link and `init.lua`.
+- [x] It copies the files that git tracks, as they are in the worktree, to `$N/src`, and builds 9.0.0 from there with `"$GO_BIN" build -ldflags` and `GOPROXY=off`.
+- [x] A stub `claude` that acts on `claude plugin` as `claudeStub` does and logs each call. A call of any other `claude` fails the run.
+- [x] `smoke_setup_fresh`: `setup --yes` with a running server; `doctor` exits 0; a tab with the stub agent gets a sidecar within 5 s whose `methods.state` draws; the hooks are in `settings.json`; a second `setup --yes` says "Nothing to change".
+- [x] `smoke_uninstall_fresh`: `daemon_pids` finds exactly one daemon first; then `uninstall --yes --purge`; no block of ours, no daemon after 8 s, no plugin in `server.status`. The file lists and sums of `.config`, `.local`, `.claude`, `.codex`, `.gemini` and `.pi` are those from before setup, without Rex's own state.
+- [x] Tests: the script first proves that its guard fails when `$HOME` is the real one, by calling the guard with a changed value.
+- [x] run tests - must pass (`make check-setup`)
 
 ### Task 37: E2E: setup over RaptorPack 3
 
