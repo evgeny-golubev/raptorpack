@@ -484,9 +484,28 @@ func TestRexPluginUnavailable(t *testing.T) {
 				runWantErr(t, err, c.reason)
 				out, _, err = h.refresh("", true, false)
 				runWant(t, out, err, "The installed items need no change.")
+				if from20 != strings.Contains(out, c.reason) {
+					t.Errorf("refresh:\n%s", out)
+				}
 				h.wantSnapshot(before)
 			})
 		}
+	}
+}
+
+// Setup leaves an empty folder that no record lists when it fails at the first file.
+func TestRexPluginInAnEmptyFolder(t *testing.T) {
+	for _, name := range []string{"", finderFile} {
+		h := newItemHome(t)
+		if err := os.MkdirAll(h.LuaPlugin(), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if name != "" {
+			editPut(t, filepath.Join(h.LuaPlugin(), name), "x", 0o644)
+		}
+		out, err := h.setup("", onlyRex)
+		runWant(t, out, err, "Installed: Rex plugin.")
+		h.rexState(Current)
 	}
 }
 

@@ -129,6 +129,12 @@ func unlistedPlugin(env Env) string {
 	if err != nil {
 		return ""
 	}
+	if there.IsDir() {
+		entries, err := os.ReadDir(folder)
+		if err == nil && !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return !isFinderFile(e) }) {
+			return "" // such as after a setup that failed at the first file
+		}
+	}
 	r, err := loadRecord(env.Paths.Home, env.Paths.Installed())
 	if err != nil || slices.Contains(r.Folders, folder) || r.devFolder(folder) != "" {
 		return ""

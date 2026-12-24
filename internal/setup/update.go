@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -139,7 +140,7 @@ func startRefresh(ctx context.Context, lasting string, lock *os.File, o UpdateOp
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut
 	cmd.ExtraFiles = []*os.File{lock} // as handedLock
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("the installed items weren't refreshed: %w. Run `raptorpack update` again", err)
+		return fmt.Errorf("the refresh after the update failed: %w. Correct the error above, then run `raptorpack update` again", err)
 	}
 	return nil
 }
@@ -333,61 +334,80 @@ func refreshLock(p paths.Paths) (*os.File, error) {
 	return takeLock(p)
 }
 
-// Refresh brings the installed items to this binary's files, and replaces the
-// daemon. It asks about edited items, and leaves them with Yes. It holds the lock
-// until the daemon is replaced.
+// Refresh brings the installed items to this binary's files, replaces the
+// daemon, and then has Rex load the new plugin. It asks about edited items, and
+// leaves them with Yes. It holds the lock until the end.
 func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
 	lock, err := refreshLock(env.Paths)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
-	err = refreshItems(env, o, in, out)
+	env.Version = versionOnce(env.Version)
+	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, rex: newRexReload(env)}
+	done, loadable, err := d.refreshItems(env)
 	replaced, daemonErr := o.ReplaceDaemon()
 	if daemonErr != nil {
 		daemonErr = fmt.Errorf("the daemon: %w", daemonErr)
 	} else if replaced {
-		say(out, "\nReplaced the daemon, and Hub agents keep running.\n")
+		d.say("\nReplaced the daemon, and Hub agents keep running.\n")
 	}
-	return errors.Join(err, daemonErr)
+	err = errors.Join(err, daemonErr)
+	if loadable {
+		err = errors.Join(err, d.reload(done))
+	}
+	return err
 }
 
-func refreshItems(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
-	env.Version = versionOnce(env.Version)
+// refreshItems returns the jobs that were done, and whether Rex can load the
+// plugin now: not when that is only half there.
+func (d dialog) refreshItems(env Env) (done []job, loadable bool, err error) {
 	items, err := Items(env)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	var chosen []Item
 	for _, it := range items {
-		if state, _ := it.State(); it.recorded() && (state == Outdated || state == Edited) {
+		if !it.recorded() {
+			continue
+		}
+		switch state, _ := it.State(); state {
+		case Outdated, Edited:
 			chosen = append(chosen, it)
+		case Unavailable:
+			label, _ := it.label()
+			d.say("\n%s: %s\n", it.Title, label)
 		}
 	}
-	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes}
 	if chosen, err = d.checkNeeds(items, chosen, false); err != nil {
-		return err
+		return nil, false, err
 	}
 	jobs, _, err := d.review(chosen)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	if len(jobs) == 0 {
 		d.say("\nThe installed items need no change.\n")
-		return nil
+		return nil, true, nil
 	}
 	if err := check(jobs); err != nil {
-		return fmt.Errorf("nothing was changed. %w", err)
+		return nil, false, fmt.Errorf("nothing was changed. %w", err)
 	}
 	written := map[string][]byte{}
 	for i, j := range jobs {
 		if err := j.apply(written); err != nil {
 			d.installed(jobs[:i])
-			return fmt.Errorf("%s: %w. Correct that, then run `raptorpack setup`", j.item.Title, err)
+			var left []Item
+			for _, j := range jobs[i:] {
+				left = append(left, j.item)
+			}
+			d.say("\nNot done: %s.\n", titles(jobs[i:]))
+			loadable = !slices.ContainsFunc(left, func(it Item) bool { return it.ID == idRexPlugin })
+			return jobs[:i], loadable, fmt.Errorf("%s: %w. Correct that, then run `%s`", j.item.Title, err, setupOnly(left...))
 		}
 	}
 	d.installed(jobs)
-	return nil
+	return jobs, true, nil
 }
 
 func say(out io.Writer, format string, args ...any) {

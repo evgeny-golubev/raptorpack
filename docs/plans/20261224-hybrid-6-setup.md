@@ -610,15 +610,15 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 29
 
-- [ ] `Refresh` as in Approach 14: items, daemon, then the reload.
-- [ ] Tests (the release server of `update_test.go`):
+- [x] `Refresh` as in Approach 14: items, daemon, then the reload.
+- [x] Tests (the release server of `update_test.go`):
   - the Lua files and `version.lua` are the new ones; the order is items, daemon, one reload;
   - a 2.0 record is moved to the new Rex plugin; edited Lua files are asked about, and `--yes` leaves and names them;
   - 2.0 beside an active 1.x line, and an old Rex Server: the plugin stays as it is, the text names the command or the version, and the daemon is replaced;
   - a wrong checksum leaves the binary, the Lua and the daemon as they were;
   - a refresh that fails says how to run it again, and the next `update` or `setup` finishes it;
   - a cask install calls the stub `brew` only; a dev build refuses.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 32: Uninstall of a whole install, and purge
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestMain keeps a test that forgets testenv away from the real home folder and Rex.
+// TestMain keeps a test that forgets testenv away from the real home folder, Rex and GitHub.
 func TestMain(m *testing.M) {
 	err := errors.Join(os.Setenv("HOME", "/nonexistent"), os.Unsetenv("RAPTORPACK_HOME"))
 	for _, entry := range os.Environ() {
@@ -18,5 +18,6 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	releases = "http://127.0.0.1:1" // nothing listens there
 	os.Exit(m.Run())
 }

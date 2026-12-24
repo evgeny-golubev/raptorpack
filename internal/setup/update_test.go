@@ -22,6 +22,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 const (
@@ -41,7 +42,7 @@ type releaseServer struct {
 
 func newReleaseServer(t *testing.T, broken string) *releaseServer {
 	t.Helper()
-	testenv.Isolate(t)
+	testenv.Home(t)
 	binary := newBinary
 	switch broken {
 	case "no raptorpack":
@@ -169,7 +170,7 @@ func TestUpdateRefreshFails(t *testing.T) {
 	newReleaseServer(t, "fails")
 	binary := oldInstall(t)
 	out, err := update(binary, "2.0.0", false)
-	runWantErr(t, err, "the installed items weren't refreshed: exit status 3. Run `raptorpack update` again")
+	runWantErr(t, err, "the refresh after the update failed: exit status 3. Correct the error above, then run `raptorpack update` again")
 	runWant(t, out, nil, "Installed RaptorPack 2.1.0.\n")
 	editWant(t, binary, failsBinary, 0o755)
 }
@@ -402,7 +403,7 @@ func TestUpdateHomebrewWithoutANewVersion(t *testing.T) {
 // during a beta is a 1.x one without raptorpack.
 func noReleases(t *testing.T) {
 	t.Helper()
-	testenv.Isolate(t)
+	testenv.Home(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("a beta looked up %s", r.URL.Path)
 		http.NotFound(w, r)
@@ -578,4 +579,219 @@ func TestRefreshWithADaemonThatDoesntStop(t *testing.T) {
 	if replaced != 1 || strings.Contains(out, "Replaced the daemon") {
 		t.Errorf("ReplaceDaemon ran %d times:\n%s", replaced, out)
 	}
+}
+
+// The refresh writes the items, replaces the daemon, and has Rex load the plugin
+// last, once.
+func TestRefreshOrder(t *testing.T) {
+	setVersion(t, "2.4.0")
+	h := newReloadHome(t)
+	h.installed()
+	setVersion(t, "2.5.0")
+	replaced := false
+	h.rex.BeforeAnswer(pluginRestart, func() {
+		if !replaced {
+			t.Error("the plugin was restarted before the daemon")
+		}
+		if lock, err := takeLock(h.Paths); err == nil {
+			_ = lock.Close()
+			t.Error("the lock was free while Rex loaded the plugin")
+		}
+	})
+	out, _, err := h.refreshWith("", true, func() (bool, error) {
+		h.rexState(Current)
+		editWant(t, filepath.Join(h.LuaPlugin(), "version.lua"), "return \"2.5.0\"\n", 0o644)
+		h.wantCalls()
+		replaced = true
+		return true, nil
+	})
+	runWant(t, out, err, "Installed: Rex plugin.\n\nReplaced the daemon, and Hub agents keep running.\n\nRex has restarted RaptorPack's plugin.\n")
+	h.wantCalls(pluginRestart)
+
+	h.loaded("2.5.0")
+	out, _, err = h.refresh("", true, false)
+	runWant(t, out, err, "The installed items need no change.\n")
+	h.wantCalls()
+}
+
+func TestRefreshFrom20(t *testing.T) {
+	h := newReloadHome(t)
+	h.install20()
+	out, _, err := h.refresh("", true, true)
+	runWant(t, out, err, "Delete "+h.RexPlugin()+"\n", "Installed: Rex plugin.\n", "Replaced the daemon", "Rex has read its configuration again.\n")
+	h.rexState(Current)
+	editWant(t, h.init, "theirs()\n"+rexBlock, 0o644)
+	if _, err := os.Lstat(h.RexPlugin()); !os.IsNotExist(err) {
+		t.Errorf("%s: %v", h.RexPlugin(), err)
+	}
+	h.wantCalls(configReload)
+}
+
+// The 2.0 plugin stays, and the text says why. The daemon is replaced.
+func TestRefreshKeeps20(t *testing.T) {
+	for name, c := range map[string]struct {
+		prepare func(h *reloadHome)
+		want    string
+	}{
+		"beside a 1.x line": {func(h *reloadHome) {
+			h.putV1()
+			h.edit(h.init, "theirs()", "require(\"extensions.rex-flow\")")
+		}, "Rex plugin is left alone, since it needs Switch from 1.x (not installed). Run `raptorpack setup --only rex-plugin,switch-from-1x`\n"},
+		"an old Rex Server": {func(h *reloadHome) { h.rex.BeRex101() },
+			"Rex plugin: can't be changed and stays as it is: Rex Server is older than 1.1, which the Rex plugin needs. Update Rex, then run setup again\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newReloadHome(t)
+			h.install20()
+			c.prepare(h)
+			before := h.snapshot()
+			out, replaced, err := h.refresh("", true, true)
+			runWant(t, out, err, c.want, "Replaced the daemon")
+			if replaced != 1 {
+				t.Errorf("ReplaceDaemon ran %d times", replaced)
+			}
+			h.wantSnapshot(before)
+			h.wantCalls()
+		})
+	}
+}
+
+func TestRefreshEditedLua(t *testing.T) {
+	h := newReloadHome(t)
+	h.installOlder()
+	h.edit(h.lua, "older", "mine")
+	before := h.snapshot()
+	out, _, err := h.refresh("", true, true)
+	runWant(t, out, err, "Rex plugin was edited, so it's left alone: "+h.lua+" was changed", "Replaced the daemon")
+	h.wantSnapshot(before)
+	h.wantCalls()
+
+	out, _, err = h.refresh("y\n", false, true)
+	runWant(t, out, err, h.lua+" was changed", "Make the change above all the same", "Installed: Rex plugin.\n")
+	h.rexState(Current)
+	editWant(t, h.lua+backupSuffix, "-- mine\n", 0o644)
+	h.wantCalls(pluginRestart)
+}
+
+// An item that fails is named with the command that finishes it, and the next
+// refresh or setup does. Rex doesn't load a plugin that is only half there.
+func TestRefreshFails(t *testing.T) {
+	refresh := func(h *reloadHome) (string, error) {
+		out, _, err := h.refresh("", true, true)
+		return out, err
+	}
+	for _, c := range []struct {
+		name            string
+		folder          func(h *reloadHome) string // can't be written from the start of its item on
+		notDone, repair string
+		atOnce          []string
+		again           func(h *reloadHome) (string, error)
+		next            string
+	}{
+		{"the plugin, then update", func(h *reloadHome) string { return h.LuaPlugin() }, "Not done: Rex plugin, Codex hooks.\n",
+			"--only rex-plugin,hooks-codex`", nil, refresh, configReload},
+		{"the plugin, then setup", func(h *reloadHome) string { return h.LuaPlugin() }, "Not done: Rex plugin, Codex hooks.\n",
+			"--only rex-plugin,hooks-codex`", nil, func(h *reloadHome) (string, error) {
+				return h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin", "hooks-codex"}})
+			}, configReload},
+		{"another", func(h *reloadHome) string { return filepath.Join(h.Home, ".codex") }, "Not done: Codex hooks.\n",
+			"--only hooks-codex`", []string{pluginRestart}, refresh, pluginRestart}, // the fake plugin wrote no plugin.loaded
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			setVersion(t, "2.4.0")
+			h := newReloadHome(t)
+			hookStub(t, "codex", "codex-cli 0.177.4", "0")
+			editPut(t, filepath.Join(h.Home, ".codex", "hooks.json"), "{}", 0o644)
+			o := SetupOptions{Yes: true, Only: []string{"rex-plugin", "hooks-codex"}}
+			var b strings.Builder
+			if err := Setup(NewEnv(h.Paths, "/old/raptorpack"), o, strings.NewReader(""), &b); err != nil {
+				t.Fatal(err)
+			}
+			h.wantCalls(configReload)
+			h.loaded("2.4.0")
+			setVersion(t, "2.5.0")
+
+			mode := func(to os.FileMode) {
+				if err := os.Chmod(c.folder(h), to); err != nil {
+					t.Error(err)
+				}
+			}
+			before := crashPoint
+			t.Cleanup(func() { crashPoint = before })
+			crashPoint = func() { mode(0o500) } // after the check of all the items
+			out, replaced, err := h.refresh("", true, true)
+			crashPoint = before
+			mode(0o755)
+			runWantErr(t, err, "permission denied")
+			runWantErr(t, err, "Correct that, then run `raptorpack setup "+c.repair)
+			runWant(t, out, nil, c.notDone, "Replaced the daemon")
+			if replaced != 1 {
+				t.Errorf("ReplaceDaemon ran %d times", replaced)
+			}
+			h.wantCalls(c.atOnce...)
+
+			out, err = c.again(h)
+			runWant(t, out, err, "Installed: ")
+			h.rexState(Current)
+			h.hookState("hooks-codex", hookBinary, Current, "")
+			h.wantCalls(c.next)
+		})
+	}
+}
+
+func TestRefreshReloadFails(t *testing.T) {
+	h := newReloadHome(t)
+	h.install20()
+	h.rex.SetPlugins()
+	h.rex.FailReload("init.lua:1: theirs is nil")
+	out, replaced, err := h.refresh("", true, true)
+	runWantErr(t, err, "theirs is nil. Correct that, then run `rex config reload`")
+	runWant(t, out, nil, "Installed: Rex plugin.\n", "Replaced the daemon")
+	if replaced != 1 {
+		t.Errorf("ReplaceDaemon ran %d times", replaced)
+	}
+	h.wantCalls(configReload)
+
+	h.rex.FailReload("")
+	out, _, err = h.refresh("", true, false)
+	runWant(t, out, err, "The installed items need no change.\n", "Rex has read its configuration again.\n")
+	h.wantCalls(pluginRestart, configReload)
+}
+
+// A dev install stays one, also in the command that finishes a failed refresh.
+func TestRefreshFailsInADevInstall(t *testing.T) {
+	h := newItemHome(t)
+	binary, _ := h.devCheckout()
+	out, err := h.setupFrom(binary, "", SetupOptions{Yes: true, Only: []string{"rex-plugin"}, Dev: true})
+	runWant(t, out, err, "Installed: Rex plugin.")
+	editPut(t, h.init, "theirs()\n", 0o644) // without our block
+	rex := filepath.Dir(h.init)
+	before := crashPoint
+	t.Cleanup(func() {
+		crashPoint = before
+		_ = os.Chmod(rex, 0o755)
+	})
+	crashPoint = func() { _ = os.Chmod(rex, 0o500) }
+	_, _, err = h.refresh("", true, false)
+	runWantErr(t, err, "then run `raptorpack setup --dev --only rex-plugin`")
+}
+
+func TestUpdateWrongChecksumLeavesTheInstall(t *testing.T) {
+	newReleaseServer(t, "checksum")
+	setVersion(t, "2.0.0")
+	h := newReloadHome(t)
+	h.installed()
+	h.doctorDaemon("2.0.0", doctorConnected)
+	binary := oldInstall(t)
+	_, err := update(binary, "2.0.0", false)
+	runWantErr(t, err, "doesn't have the checksum in checksums.txt")
+	wantUnchanged(t, binary)
+	h.rexState(Current)
+	editWant(t, filepath.Join(h.LuaPlugin(), "version.lua"), "return \"2.0.0\"\n", 0o644)
+	h.wantCalls()
+	c, err := wire.Dial(t.Context(), h.Socket(), wire.Hello{Version: "2.0.0"})
+	if err != nil {
+		t.Fatalf("the daemon: %v", err)
+	}
+	c.Close()
 }
