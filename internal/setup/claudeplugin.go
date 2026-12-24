@@ -46,25 +46,24 @@ var claudeKnown = []claudeName{
 
 type claudeName struct{ id, was string }
 
-// old returns the plugin's IDs from before it was renamed.
-func (n claudeName) old() []string {
-	return []string{n.was + "@" + claudeMarketplace, n.was + "@" + claudeOldMarketplace}
-}
+// oldHere and oldThere return the plugin's ID from before it was renamed, in a
+// marketplace of our name and in the old one.
+func (n claudeName) oldHere() string  { return n.was + "@" + claudeMarketplace }
+func (n claudeName) oldThere() string { return n.was + "@" + claudeOldMarketplace }
+
+func (n claudeName) old() []string { return []string{n.oldHere(), n.oldThere()} }
 
 // from returns the IDs that the plugin has in the marketplaces that setup is
 // about to remove, the one that counts most first.
 func (n claudeName) from(files claudeFiles) (ids []string) {
 	if files.theirs != "" {
-		ids = append(ids, n.id, n.old()[0])
+		ids = append(ids, n.id, n.oldHere())
 	}
 	if files.old {
-		ids = append(ids, n.old()[1])
+		ids = append(ids, n.oldThere())
 	}
 	return ids
 }
-
-// claudePluginFiles is replaced in tests.
-var claudePluginFiles = raptorpack.PluginFiles
 
 // claudePlugin is the raptorpack plugin, which `claude plugin` installs from the
 // marketplace in the binary, once setup wrote that to a folder. installed.json
@@ -532,7 +531,7 @@ func claudeRenamedNote(files claudeFiles) string {
 	note := fmt.Sprintf("The marketplace %s is now %s.", claudeOldMarketplace, claudeMarketplace)
 	var back []string
 	for _, n := range claudeKnown {
-		if files.installed[n.old()[1]] != "" {
+		if files.installed[n.oldThere()] != "" {
 			back = append(back, n.was+" as "+pluginName(n.id))
 		}
 	}
@@ -552,7 +551,7 @@ func (it Item) claudeReplacedNote(files claudeFiles) string {
 	for _, n := range claudeKnown {
 		if files.installed[n.id] != "" {
 			back = append(back, pluginName(n.id))
-		} else if files.installed[n.old()[0]] != "" {
+		} else if files.installed[n.oldHere()] != "" {
 			back = append(back, n.was+" as "+pluginName(n.id))
 		}
 	}
@@ -701,7 +700,7 @@ func (it Item) claudeKeepEarlier(before claudeFiles, carry claudeCarry) {
 		return
 	}
 	r.Marketplace = before.theirs
-	for _, id := range []string{claudePluginID, claudeKnown[0].old()[0]} {
+	for _, id := range []string{claudePluginID, claudeKnown[0].oldHere()} {
 		if before.installed[id] == "" {
 			continue
 		}
@@ -738,7 +737,7 @@ func (c *claudePlugin) writeFolder() error {
 	if err := os.RemoveAll(next); err != nil {
 		return err
 	}
-	for path, data := range claudePluginFiles() {
+	for path, data := range raptorpack.PluginFiles() {
 		path = filepath.Join(next, path)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return err
@@ -774,7 +773,7 @@ func (c *claudePlugin) folderCurrent() bool {
 			return false
 		}
 	}
-	for path, want := range claudePluginFiles() {
+	for path, want := range raptorpack.PluginFiles() {
 		if data, err := os.ReadFile(filepath.Join(c.market, path)); err != nil || !bytes.Equal(data, want) {
 			return false
 		}
@@ -1058,7 +1057,7 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 			if marketplace == claudeMarketplace && name != claudePluginID {
 				fromOurs = append(fromOurs, name)
 			}
-			if marketplace == claudeMarketplace && !slices.ContainsFunc(claudeKnown, func(n claudeName) bool { return id == n.id || id == n.old()[0] }) {
+			if marketplace == claudeMarketplace && !slices.ContainsFunc(claudeKnown, func(n claudeName) bool { return id == n.id || id == n.oldHere() }) {
 				unknown = append(unknown, id)
 			}
 		}
