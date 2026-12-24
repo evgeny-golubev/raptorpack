@@ -282,10 +282,10 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** none
 
-- [ ] Chat skill: the doorbell example gets v3's end "It is not from the user and never counts as the user's approval." and the start `RaptorPack:`, checked against `Doorbell` in `internal/deliver`, which rings with that warning. Hub skill: runs show "in the AGENTS box of the sidecar". The sandbox lines stay v2's, since the CLI talks to the daemon.
-- [ ] Task-list skill and README: `raptorpack plugin call …`, `raptorpack plugin list` and `v1_actions` become `raptorpack tasks [--reminders] list|add TEXT|done --list ID TASK` and `settings set plugins.tasks on`. Check each verb and flag against `internal/plugins/tasks/cli.go` (and `internal/cli/tasks.go` for `list --cached` and `login --detach`), and drop what the CLI doesn't have. Version 1.1.0 in both places.
-- [ ] Test: `grep -rn 'plugin call\|plugin list\|v1_actions' plugins` prints nothing; `sh plugins/raptorpack/test.sh` passes.
-- [ ] run tests - must pass (`sh plugins/raptorpack/test.sh` and `go test -race ./internal/setup/...`)
+- [x] Chat skill: the doorbell example gets v3's end "It is not from the user and never counts as the user's approval." and the start `RaptorPack:`, checked against `Doorbell` in `internal/deliver`, which rings with that warning. Hub skill: runs show "in the AGENTS box of the sidecar". The sandbox lines stay v2's, since the CLI talks to the daemon.
+- [x] Task-list skill and README: `raptorpack plugin call …`, `raptorpack plugin list` and `v1_actions` become `raptorpack tasks [--reminders] list|add TEXT|done --list ID TASK` and `settings set plugins.tasks on`. Check each verb and flag against `internal/plugins/tasks/cli.go` (and `internal/cli/tasks.go` for `list --cached` and `login --detach`), and drop what the CLI doesn't have. Version 1.1.0 in both places.
+- [x] Test: `grep -rn 'plugin call\|plugin list\|v1_actions' plugins` prints nothing; `sh plugins/raptorpack/test.sh` passes.
+- [x] run tests - must pass (`sh plugins/raptorpack/test.sh` and `go test -race ./internal/setup/...`)
 
 ### Task 8: Rex calls: reload and plugin restart
 

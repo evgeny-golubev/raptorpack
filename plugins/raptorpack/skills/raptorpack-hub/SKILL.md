@@ -5,7 +5,7 @@ description: Runs another coding agent's program (claude, codex, agy, pi, openco
 
 # Running another agent through Hub
 
-When the user asks you to run another agent's program, don't run it as a plain shell command, such as `codex exec …` or `claude -p …`. Start it with `raptorpack hub run`. It then runs in a minimized float of this tab, shows in the sidecar's Session tab, and the user can open, watch, answer or stop it at any time.
+When the user asks you to run another agent's program, don't run it as a plain shell command, such as `codex exec …` or `claude -p …`. Start it with `raptorpack hub run`. It then runs in a minimized float of this tab, shows in the AGENTS box of the sidecar, and the user can open, watch, answer or stop it at any time.
 
 ## Not for your own subagents
 
@@ -91,6 +91,6 @@ raptorpack hub float ID
 
 ## Tell the user
 
-- When a run goes on without you waiting, say which agent runs and its ID in one short line, such as "Started codex in Hub (`codex-k3n7q2xw4a`). Click it in the sidecar's Session tab to watch it."
+- When a run goes on without you waiting, say which agent runs and its ID in one short line, such as "Started codex in Hub (`codex-k3n7q2xw4a`). Click it in the AGENTS box of the sidecar to watch it."
 - The first interactive `claude` or `cursor` run in a new folder stops on the agent's question whether to trust the folder. Tell the user to open the float and answer it once.
 - When the agent's program isn't installed, the run fails, and `hub` exits 3 and says `failed, codex isn't installed`. Tell the user.

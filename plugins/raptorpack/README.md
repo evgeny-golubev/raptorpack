@@ -223,7 +223,7 @@ command (`git diff <base>...HEAD`) instead of pasting the diff, and the
 reviewer reads the code itself.
 
 - **In Rex with RaptorPack:** the review runs in a minimized Hub float, shown
-  in the sidecar's Session tab, where you can open, watch or stop it. With
+  in the AGENTS box of the sidecar, where you can open, watch or stop it. With
   `use_hub=auto`, Hub is used when `REX_BLOCK` is set and
   `raptorpack hub status` answers. If a run fails, is stopped, or waits for
   you (such as on a permission prompt), it is stopped and counts as a Hub
