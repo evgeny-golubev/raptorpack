@@ -258,6 +258,26 @@ func TestBinLinkBehindAnotherLink(t *testing.T) {
 	}
 }
 
+// A relative link in a linked folder leads from the real one.
+func TestBinLinkRelativeInALinkedFolder(t *testing.T) {
+	h := newItemHome(t)
+	binary := h.linkBinary()
+	dotfiles := filepath.Join(filepath.Dir(h.Home), "dotfiles")
+	h.link("../build/raptorpack", filepath.Join(dotfiles, "raptorpack"))
+	h.link(dotfiles, filepath.Dir(h.binLink()))
+	second := filepath.Join(filepath.Dir(h.Home), "bin", "raptorpack")
+	h.link(h.binLink(), second)
+	want, err := os.Stat(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{h.binLink(), second} {
+		if got := NewEnv(h.Paths, path).bin(); !sameFile(got, want) {
+			t.Errorf("from %s the binary is %s, want %s", path, got, binary)
+		}
+	}
+}
+
 func TestNoBinLinkInATrial(t *testing.T) {
 	normal, trial := newTrial(t)
 	binary := normal.linkBinary()

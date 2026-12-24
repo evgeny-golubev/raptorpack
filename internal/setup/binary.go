@@ -29,6 +29,15 @@ func (env Env) behindBinLink() string {
 	if err != nil || !leadsThrough(env.Binary, path) {
 		return env.Binary
 	}
+	return realLinkTarget(path, target)
+}
+
+// realLinkTarget is linkTarget for a link whose folder may be behind a link: a
+// relative target counts from the real folder.
+func realLinkTarget(path, target string) string {
+	if real, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		path = filepath.Join(real, filepath.Base(path))
+	}
 	return linkTarget(path, target)
 }
 
@@ -43,11 +52,7 @@ func leadsThrough(path, link string) bool {
 		if err != nil {
 			return false
 		}
-		// A relative target counts from the real folder.
-		if real, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
-			path = filepath.Join(real, filepath.Base(path))
-		}
-		path = linkTarget(path, target)
+		path = realLinkTarget(path, target)
 	}
 	return false
 }
