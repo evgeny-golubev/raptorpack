@@ -125,6 +125,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	removePatches(p.State, log)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, p.State, woken)
 	sidecars.feed = newSnapfeed(ctx, m, conversation, from, writer, current.cached)
+	reading := newDashboards(m, conversation, from, writer, dash.opened)
+	dash.woken = reading.woken
 	sidecars.handle(ctx, s)
 	s.handle(methodUninstall, func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {
 		sidecars.closeAll(ctx)
@@ -142,6 +144,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		following.Go(func() { hubs.run(ctx) })
+		following.Go(func() { reading.run(ctx) })
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)

@@ -24,6 +24,7 @@ var dashboardBounds = [4]float64{0.05, 0.06, 0.9, 0.86} // of its float, as in 1
 type dashOpener struct {
 	h        *hubs // for its connection and lock
 	settings *settings
+	woken    chan struct{} // of the Dashboard's reading, after an open or close
 }
 
 func newDashOpener(h *hubs, current *settings) *dashOpener {
@@ -54,6 +55,7 @@ func (d *dashOpener) handle(to *server) {
 func (d *dashOpener) open(ctx context.Context, p wire.DashboardOpen) error {
 	d.h.mu.Lock()
 	defer d.h.mu.Unlock()
+	defer wake(d.woken)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -147,6 +149,23 @@ func (d *dashOpener) adoptAll(instance string) error {
 	return nil
 }
 
+// opened tells whether our Dashboard is open in the running Rex, and the tab it
+// started on. As it adopts those that Rex brought back, they get data unasked.
+func (d *dashOpener) opened() (startTab string, open bool, err error) {
+	d.h.mu.Lock()
+	defer d.h.mu.Unlock()
+	server := d.h.model.status().Rex
+	if !server.Connected {
+		return "", false, errNoRex
+	}
+	views, err := d.views()
+	if err != nil {
+		return "", false, err
+	}
+	block, record, _ := d.find(server.InstanceID, views)
+	return record.StartTab, block != "", nil
+}
+
 // find gives our open Dashboard, its record and where it is, and drops the records
 // of those that Rex no longer has.
 func (d *dashOpener) find(instance string, views []rex.View) (string, uiPane, hubPlace) {
@@ -211,6 +230,7 @@ func (d *dashOpener) drop(instance, block string) {
 func (d *dashOpener) closeOne(ctx context.Context, block string, floatOnly bool) error {
 	d.h.mu.Lock()
 	defer d.h.mu.Unlock()
+	defer wake(d.woken)
 	if err := ctx.Err(); err != nil {
 		return err
 	}

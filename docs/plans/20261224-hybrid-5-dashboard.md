@@ -269,13 +269,13 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 6
 
-- [ ] Bring back the 2.0 reading from `75a16fd^:internal/daemon/dashboard.go` (Approach 4) without chats and the size cut: started when the opener has an open Dashboard, stopped when none is left (at each 3 s step and on open, close and adoption), writing `snap/dashboard.json` kind `dashboard` with `start_tab`; `writer.Remove("dashboard")` when it stops.
-- [ ] Tests (fake Rex, ported from the 2.0 tests that still apply):
+- [x] Bring back the 2.0 reading from `75a16fd^:internal/daemon/dashboard.go` (Approach 4) without chats and the size cut: started when the opener has an open Dashboard, stopped when none is left (at each 3 s step and on open, close and adoption), writing `snap/dashboard.json` kind `dashboard` with `start_tab`; `writer.Remove("dashboard")` when it stops.
+- [x] Tests (fake Rex, ported from the 2.0 tests that still apply):
   - with no Dashboard nothing is read and no file is written; opening one writes it within one step; closing the last stops reading and removes the file and its heartbeat;
   - agents in every state sorted as `Sort`; Hub panes marked; our blocks and `Crabs` left out;
   - runs of the last hour, the running last one kept; a gone or broken transcript keeps the earlier runs and logs once;
   - the file is written only when the data changed; the envelope kind is `dashboard`.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 8: Dashboard chats and the size cut
 
