@@ -139,9 +139,8 @@ func requiredFiles(folder string, code []byte) (paths []string) {
 			continue
 		}
 		if last == "require" && strings.ContainsAny(token[:1], "\"'[") {
-			path := filepath.Join(folder, strings.ReplaceAll(strings.Trim(token, "\"'[=]"), ".", "/"))
-			for _, file := range []string{path + ".lua", filepath.Join(path, "init.lua")} {
-				if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && !inFolder(extensions, file) {
+			for _, file := range moduleFiles(folder, strings.Trim(token, "\"'[=]")) {
+				if !inFolder(extensions, file) {
 					paths = append(paths, file)
 					break
 				}

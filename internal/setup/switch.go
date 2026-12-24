@@ -127,23 +127,14 @@ func (fam lineFamily) offChange(path string, data []byte, found foundLines) ([]c
 // outside our own block, which may hold such a name.
 func (fam lineFamily) scan(data []byte) foundLines {
 	text := string(data)
-	ownStart, ownEnd, err := blockFind(data, "--")
-	if err != nil {
-		ownStart, ownEnd = -1, -1
-	}
+	ownStart, ownEnd, _ := blockFind(data, "--")
 	code := withoutComments(text)
-	active := map[int]bool{}
 	var found foundLines
-	for _, at := range luaTokens.FindAllStringIndex(text, -1) {
-		token := text[at[0]:at[1]]
-		switch {
-		case strings.HasPrefix(token, "--"):
-		case at[0] >= ownStart && at[0] < ownEnd:
-		case fam.token.MatchString(token):
-			active[strings.Count(text[:at[0]], "\n")] = true
-			found.sidecar = found.sidecar || strings.Contains(token, "rex-sidecar")
-		}
-	}
+	active := codeLines(data, func(token string, at int) bool {
+		ok := (at < ownStart || at >= ownEnd) && fam.token.MatchString(token)
+		found.sidecar = found.sidecar || ok && strings.Contains(token, "rex-sidecar")
+		return ok
+	})
 	i, pos := 0, 0
 	for line := range strings.Lines(text) {
 		off, marked := fam.switchedOff([]byte(line))
@@ -151,7 +142,7 @@ func (fam lineFamily) scan(data []byte) foundLines {
 		case marked:
 			found.marked++
 			found.sidecar = found.sidecar || strings.Contains(off, "rex-sidecar")
-		case !active[i]:
+		case !slices.Contains(active, i+1):
 		case fam.require.MatchString(strings.TrimRight(line, "\r\n")) && standsAlone(code, pos, pos+len(line)):
 			found.bare = append(found.bare, i)
 		default:
@@ -295,13 +286,18 @@ func (r *record) hasModule(line string) bool {
 	if m == nil {
 		return false
 	}
-	module := filepath.Join(r.extensionsFolder(), strings.ReplaceAll(m[1], ".", "/"))
-	for _, path := range []string{module + ".lua", filepath.Join(module, "init.lua")} {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && !r.hasOurs(path) {
-			return true
+	return slices.ContainsFunc(moduleFiles(r.extensionsFolder(), m[1]), func(path string) bool { return !r.hasOurs(path) })
+}
+
+// moduleFiles returns the files that Lua can load the module from, the first one first.
+func moduleFiles(folder, module string) (files []string) {
+	path := filepath.Join(folder, strings.ReplaceAll(module, ".", "/"))
+	for _, file := range []string{path + ".lua", filepath.Join(path, "init.lua")} {
+		if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() {
+			files = append(files, file)
 		}
 	}
-	return false
+	return files
 }
 
 // hasOurs tells whether the file at path is ours, or behind our link to a checkout.
