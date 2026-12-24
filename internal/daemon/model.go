@@ -712,7 +712,7 @@ func (m *model) update(ctx context.Context, id string) error {
 	return err
 }
 
-// show tells the subscribers when something other than a title has changed.
+// show calls changed when something other than a title has changed.
 func (m *model) show() {
 	next := wire.Status{
 		Version: m.daemon,

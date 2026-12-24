@@ -268,7 +268,7 @@ func TestHookMethods(t *testing.T) {
 	}}
 	in := newInbox()
 	saved := make(chan int64, 1)
-	_, socket := serve(t, &log, func(s *server) {
+	socket := serve(t, &log, func(s *server) {
 		in.handle(s, func() wire.Status { return status }, func(_ context.Context, request int64) error {
 			saved <- request
 			return errors.New("not saved")
@@ -369,7 +369,7 @@ func TestCodexSession(t *testing.T) {
 		{BlockID: "b", Agent: "codex", PID: os.Getpid(), Started: 5},
 	}}
 	in := newInbox()
-	_, socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
+	socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
 	ctx, c := testContext(t), hook(t, socket, "b")
 	tell := func(started int64, session string) error {
 		return c.Call(ctx, wire.MethodHookSession, wire.HookCall{
@@ -504,7 +504,7 @@ func TestHooksInTheDaemon(t *testing.T) {
 func TestHookTestWithoutRex(t *testing.T) {
 	in := newInbox()
 	status := wire.Status{Agents: []wire.AgentPane{{BlockID: "b", Agent: "claude", PID: os.Getpid(), Started: 5}}}
-	_, socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
+	socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
 	err := hook(t, socket, "b").Call(testContext(t), wire.MethodHookTest, wire.HookTest{Block: "b", Text: "text"}, nil)
 	if failed, ok := errors.AsType[*wire.Error](err); !ok || failed.Code != "no_agent" {
 		t.Errorf("got %v", err)

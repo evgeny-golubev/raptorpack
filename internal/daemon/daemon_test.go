@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -449,7 +448,7 @@ func TestPath(t *testing.T) {
 }
 
 // serve runs a server with the methods that add registers.
-func serve(t *testing.T, log io.Writer, add func(*server)) (*server, string) {
+func serve(t *testing.T, log io.Writer, add func(*server)) string {
 	t.Helper()
 	p := isolate(t)
 	if err := os.MkdirAll(p.State, 0o700); err != nil {
@@ -470,7 +469,7 @@ func serve(t *testing.T, log io.Writer, add func(*server)) (*server, string) {
 			t.Error(err)
 		}
 	})
-	return s, p.Socket()
+	return p.Socket()
 }
 
 func dial(t *testing.T, socket, role string) *wire.Client {
@@ -485,7 +484,7 @@ func dial(t *testing.T, socket, role string) *wire.Client {
 
 func TestCalls(t *testing.T) {
 	waiting, left := make(chan struct{}), make(chan struct{})
-	_, socket := serve(t, io.Discard, func(s *server) {
+	socket := serve(t, io.Discard, func(s *server) {
 		s.handle("wait", func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {
 			close(waiting)
 			<-ctx.Done()
@@ -511,7 +510,7 @@ func TestCalls(t *testing.T) {
 		t.Errorf("a call beside a waiting one: %q, %v", got, err)
 	}
 	for method, code := range map[string]string{
-		"fail": "no", "nope": "unknown_method", "huge": "bad_result", wire.MethodSubscribe: "bad_params",
+		"fail": "no", "nope": "unknown_method", "huge": "bad_result",
 	} {
 		if failed, ok := errors.AsType[*wire.Error](c.Call(ctx, method, nil, nil)); !ok || failed.Code != code {
 			t.Errorf("%s: %v", method, failed)
@@ -523,47 +522,32 @@ func TestCalls(t *testing.T) {
 }
 
 func TestSlowClientIsDropped(t *testing.T) {
-	var log bytes.Buffer // only read after the drop, the only thing logged
+	var log syncBuffer
 	ended := make(chan struct{})
-	s, socket := serve(t, &log, func(s *server) {
+	text := strings.Repeat("secret", 10_000)
+	socket := serve(t, &log, func(s *server) {
 		s.handle("wait", func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {
 			<-ctx.Done()
 			close(ended)
 			return nil, nil
 		})
+		s.handle("text", func(context.Context, wire.Hello, json.RawMessage) (any, *wire.Error) { return text, nil })
 	})
+	good := dial(t, socket, "good")
 	slow, err := net.Dial("unix", socket)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = slow.Close() }()
-	if _, err := io.WriteString(slow, `{"hello":{"version":"1","role":"slow"}}
-{"id":1,"method":"subscribe","params":{"event":"e"}}
-{"id":2,"method":"wait"}
-`); err != nil {
+	calls := `{"hello":{"version":"1","role":"slow"}}` + "\n" + `{"id":1,"method":"wait"}` + "\n"
+	if _, err := io.WriteString(slow, calls+strings.Repeat(`{"id":2,"method":"text"}`+"\n", 2*clientQueue)); err != nil {
 		t.Fatal(err)
-	}
-	subscribers := func() int {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return len(s.subscribers["e"])
-	}
-	eventually(t, "the slow client's subscription", func() bool { return subscribers() == 1 })
-
-	good := dial(t, socket, "good")
-	if err := good.Subscribe(testContext(t), "e"); err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Repeat("secret", 10_000)
-	for i := range 2 * clientQueue {
-		s.publish("e", fmt.Sprint(i, text))
-		event := result(t, "an event for the good client", good.Events())
-		if want := fmt.Sprintf("%q", fmt.Sprint(i, text)); string(event.Data) != want {
-			t.Fatalf("event %d is %.20s", i, event.Data)
-		}
 	}
 	result(t, "the slow client's call ends", ended)
-	eventually(t, "the slow client is gone", func() bool { return subscribers() == 1 })
+	var got string
+	if err := good.Call(testContext(t), "text", nil, &got); err != nil || got != text {
+		t.Errorf("the good client got %.20q, %v", got, err)
+	}
 	if got := log.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "role=slow") || strings.Contains(got, "secret") {
 		t.Errorf("log: %.200s", got)
 	}

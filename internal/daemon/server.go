@@ -31,18 +31,14 @@ type server struct {
 	log      *slog.Logger
 	handlers map[string]handler
 	clients  map[string]clientHandler
-
-	mu          sync.Mutex
-	subscribers map[string]map[*client]bool
 }
 
 func newServer(version string, log *slog.Logger) *server {
 	return &server{
-		version:     version,
-		log:         log,
-		handlers:    map[string]handler{},
-		clients:     map[string]clientHandler{},
-		subscribers: map[string]map[*client]bool{},
+		version:  version,
+		log:      log,
+		handlers: map[string]handler{},
+		clients:  map[string]clientHandler{},
 	}
 }
 
@@ -50,49 +46,6 @@ func newServer(version string, log *slog.Logger) *server {
 func (s *server) handle(method string, h handler) { s.handlers[method] = h }
 
 func (s *server) handleClient(method string, h clientHandler) { s.clients[method] = h }
-
-// publish sends an event to its subscribers and never waits for them.
-func (s *server) publish(event string, data any) {
-	raw, err := json.Marshal(data)
-	var line []byte
-	if err == nil {
-		line, err = wire.Encode(wire.Message{Event: event, Data: raw})
-	}
-	if err != nil {
-		s.log.Error("event not sent", "event", event, "err", err)
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for c := range s.subscribers[event] {
-		c.send(line)
-	}
-}
-
-func (s *server) subscribe(c *client, params json.RawMessage) *wire.Error {
-	var sub wire.Subscription
-	if err := json.Unmarshal(params, &sub); err != nil || sub.Event == "" {
-		return &wire.Error{Code: wire.CodeBadParams, Message: "subscribe needs an event"}
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.subscribers[sub.Event] == nil {
-		s.subscribers[sub.Event] = map[*client]bool{}
-	}
-	s.subscribers[sub.Event][c] = true
-	return nil
-}
-
-func (s *server) unsubscribe(c *client) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for event, clients := range s.subscribers {
-		delete(clients, c)
-		if len(clients) == 0 {
-			delete(s.subscribers, event)
-		}
-	}
-}
 
 // serve runs until ctx ends, and then gives the open calls 2 seconds to end.
 func (s *server) serve(ctx context.Context, listener net.Listener) error {
@@ -153,17 +106,11 @@ func (s *server) serveClient(ctx context.Context, conn net.Conn) {
 		if err != nil {
 			break
 		}
-		switch {
-		case m.ID == 0 || m.Method == "":
-		case m.Method == wire.MethodSubscribe:
-			// Not in a goroutine, so the client's next call already has it.
-			c.sendMessage(wire.Message{ID: m.ID, Error: s.subscribe(c, m.Params)})
-		default:
+		if m.ID != 0 && m.Method != "" {
 			c.calls.Go(func() { c.sendMessage(s.call(ctx, c, m)) })
 		}
 	}
 	cancel()
-	s.unsubscribe(c)
 	c.calls.Wait()
 	_ = conn.SetWriteDeadline(time.Now().Add(flushTimeout))
 	close(finished)

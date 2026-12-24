@@ -698,9 +698,6 @@ func TestDaemonStartsBeforeRex(t *testing.T) {
 	start(t, p, "1", false)
 
 	c, ctx := dial(t, p.Socket(), "pane"), testContext(t)
-	if err := c.Subscribe(ctx, wire.EventStatus); err != nil {
-		t.Fatal(err)
-	}
 	var status wire.Status
 	fetch := func() wire.Status {
 		t.Helper()
@@ -718,11 +715,7 @@ func TestDaemonStartsBeforeRex(t *testing.T) {
 	if err := os.Symlink(s.Socket, socket); err != nil {
 		t.Fatal(err)
 	}
-	for len(fetch().Agents) == 0 || status.Agents[0].Started == 0 {
-		if e := result(t, "a change", c.Events()); e.Name != wire.EventStatus {
-			t.Fatalf("event %q", e.Name)
-		}
-	}
+	eventually(t, "the agent", func() bool { return len(fetch().Agents) > 0 && status.Agents[0].Started != 0 })
 	if !status.Rex.Connected || status.Rex.Version != "0.0.0-fake" || status.Agents[0].Title != "secret title" {
 		t.Errorf("with Rex: %+v", status)
 	}
@@ -748,11 +741,11 @@ func TestTitleAloneWakesNobody(t *testing.T) {
 	s.SetTitle(pane, "⠙ Fix it")
 	eventually(t, "the next title", title("⠙ Fix it"))
 	if n := changes.Load() - before; n != 0 || len(woken) != 0 {
-		t.Errorf("%d events, %d woken", n, len(woken))
+		t.Errorf("%d changes, %d woken", n, len(woken))
 	}
 	s.SetStatus(pane, rex.StatusRecord{State: "working"})
 	result(t, "a wake for the state", woken)
-	eventually(t, "an event for the state", func() bool { return changes.Load() == before+1 })
+	eventually(t, "the change of the state", func() bool { return changes.Load() == before+1 })
 }
 
 func exitCode(n int) *int { return &n }

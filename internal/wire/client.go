@@ -20,23 +20,16 @@ const (
 	handshakeTimeout = 5 * time.Second
 	writeTimeout     = 5 * time.Second
 	startPoll        = 20 * time.Millisecond
-	eventQueue       = 64
 )
 
 // ErrSandboxed is for agents, which run their commands in a sandbox.
 var ErrSandboxed = errors.New("the sandbox that this command runs in doesn't let RaptorPack reach its daemon. Run the same command again outside the sandbox")
-
-type Event struct {
-	Name string
-	Data json.RawMessage
-}
 
 // Client is one connection to the daemon. Its methods can be called from
 // several goroutines at once.
 type Client struct {
 	daemon string
 	conn   net.Conn
-	events chan Event
 	done   chan struct{}
 
 	writing sync.Mutex
@@ -71,7 +64,6 @@ func Dial(ctx context.Context, socket string, hello Hello) (*Client, error) {
 	c := &Client{
 		daemon: version,
 		conn:   conn,
-		events: make(chan Event, eventQueue),
 		done:   make(chan struct{}),
 		calls:  map[uint64]chan Message{},
 	}
@@ -117,10 +109,6 @@ func handshake(conn net.Conn, reader *Reader, hello Hello) (string, error) {
 
 func (c *Client) DaemonVersion() string { return c.daemon }
 
-// Events gives the subscribed events, and is closed when the connection ends.
-// The connection is dropped when too many of them wait to be read.
-func (c *Client) Events() <-chan Event { return c.events }
-
 // Err says why the connection ended. It is nil until then.
 func (c *Client) Err() error {
 	c.mu.Lock()
@@ -142,23 +130,11 @@ func (c *Client) fail(cause error) {
 }
 
 func (c *Client) read(reader *Reader) {
-	defer close(c.events)
 	for {
 		m, err := reader.Read()
 		if err != nil {
 			c.fail(err)
 			return
-		}
-		if m.Event != "" {
-			// Waiting here would also hold up the answers, and a reader of
-			// events that makes a call would never get its own.
-			select {
-			case c.events <- Event{m.Event, m.Data}:
-			default:
-				c.fail(errors.New("events aren't being read"))
-				return
-			}
-			continue
 		}
 		c.mu.Lock()
 		answer := c.calls[m.ID]
@@ -246,11 +222,6 @@ func (c *Client) write(ctx context.Context, line []byte) {
 	if err != nil {
 		c.fail(err)
 	}
-}
-
-// Subscribe asks the daemon for an event, which then arrives in Events.
-func (c *Client) Subscribe(ctx context.Context, event string) error {
-	return c.Call(ctx, MethodSubscribe, Subscription{Event: event}, nil)
 }
 
 // Start runs `bin daemon` in its own session and waits until it listens on

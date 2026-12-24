@@ -15,17 +15,8 @@ import (
 // MaxLine is the size limit of a line in bytes, with its newline.
 const MaxLine = 4 << 20
 
-// MethodSubscribe asks for an event's lines, with Subscription as its params.
-const MethodSubscribe = "subscribe"
-
-const (
-	// MethodStatus takes a StatusAsk and gives a Status.
-	MethodStatus = "status"
-	// EventStatus says that the Status changed, without its data. Subscribe
-	// first and then call MethodStatus, or a change in between is missed. A
-	// hook call or a pane's title alone doesn't send it.
-	EventStatus = "status_changed"
-)
+// MethodStatus takes a StatusAsk and gives a Status.
+const MethodStatus = "status"
 
 // The hook calls that take a HookCall belong to the pane in Hello.Block.
 const (
@@ -172,7 +163,7 @@ var (
 )
 
 // Message is one line. Which fields are set says what it is: Hello, Welcome,
-// ID with Method (a request), ID alone (its answer) or Event.
+// ID with Method (a request) or ID alone (its answer).
 type Message struct {
 	Hello   *Hello          `json:"hello,omitempty"`
 	Welcome *Welcome        `json:"welcome,omitempty"`
@@ -181,8 +172,6 @@ type Message struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  json.RawMessage `json:"result,omitempty"`
 	Error   *Error          `json:"error,omitempty"`
-	Event   string          `json:"event,omitempty"`
-	Data    json.RawMessage `json:"data,omitempty"`
 }
 
 type Hello struct {
@@ -193,10 +182,6 @@ type Hello struct {
 
 type Welcome struct {
 	Version string `json:"version"`
-}
-
-type Subscription struct {
-	Event string `json:"event"`
 }
 
 // Status is the daemon's view of Rex. Without a connection Agents is the last

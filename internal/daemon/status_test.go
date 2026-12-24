@@ -72,7 +72,7 @@ func TestStatusReadsFilesOnlyWhenAsked(t *testing.T) {
 	in := newInbox()
 	in.files = agentFiles{agent.Cursor: filesAdapter{read: func(agent.Pane) agent.State { reads++; return agent.Idle }}}
 	status := wire.Status{Agents: []wire.AgentPane{{BlockID: "b", Agent: "cursor", State: "unknown"}}}
-	_, socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
+	socket := serve(t, io.Discard, func(s *server) { in.handle(s, func() wire.Status { return status }, nil) })
 	c := hook(t, socket, "")
 	for _, p := range []struct {
 		ask   any

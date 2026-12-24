@@ -99,7 +99,6 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	woken, pondWoken, resumeWoken := make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)
 	var conversation *talk
 	m := newModel(version, log, func() {
-		s.publish(wire.EventStatus, nil)
 		wake(woken)
 		wake(pondWoken)
 		wake(resumeWoken)

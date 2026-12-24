@@ -179,7 +179,6 @@ func TestLines(t *testing.T) {
 		{"request", Message{ID: 1, Method: "m", Params: json.RawMessage("{\n}")}, `{"id":1,"method":"m","params":{}}`},
 		{"result", Message{ID: 1, Result: json.RawMessage("null")}, `{"id":1,"result":null}`},
 		{"error", Message{ID: 1, Error: &Error{"c", "m"}}, `{"id":1,"error":{"code":"c","message":"m"}}`},
-		{"event", Message{Event: "e", Data: json.RawMessage("[1]")}, `{"event":"e","data":[1]}`},
 	} {
 		line, err := Encode(tt.m)
 		if err != nil || string(line) != tt.want+"\n" {
@@ -205,7 +204,7 @@ func TestReader(t *testing.T) {
 }
 
 func TestSizeLimit(t *testing.T) {
-	empty, err := Encode(Message{Event: "e", Data: json.RawMessage(`""`)})
+	empty, err := Encode(Message{ID: 1, Result: json.RawMessage(`""`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,14 +212,14 @@ func TestSizeLimit(t *testing.T) {
 		return json.RawMessage(`"` + strings.Repeat("x", size) + `"`)
 	}
 	most := MaxLine - len(empty)
-	line, err := Encode(Message{Event: "e", Data: text(most)})
+	line, err := Encode(Message{ID: 1, Result: text(most)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewReader(strings.NewReader(string(line))).Read(); err != nil {
 		t.Errorf("a line of the greatest size: %v", err)
 	}
-	if _, err := Encode(Message{Event: "e", Data: text(most + 1)}); !errors.Is(err, ErrTooLong) {
+	if _, err := Encode(Message{ID: 1, Result: text(most + 1)}); !errors.Is(err, ErrTooLong) {
 		t.Errorf("sending a line over the limit: %v", err)
 	}
 	if _, err := NewReader(strings.NewReader("x" + string(line))).Read(); !errors.Is(err, ErrTooLong) {
@@ -427,9 +426,6 @@ func TestConnectionEndsMidCall(t *testing.T) {
 			if err := c.Call(testContext(t), "m", nil, nil); !errors.Is(err, ErrGone) {
 				t.Errorf("the next call: %v", err)
 			}
-			if _, open := <-c.Events(); open {
-				t.Error("Events is still open")
-			}
 		})
 	}
 }
@@ -444,21 +440,6 @@ func TestAnswerJustBeforeTheEnd(t *testing.T) {
 		if err := dial(t, socket).Call(testContext(t), "stop", nil, nil); err != nil {
 			t.Fatal(err)
 		}
-	}
-}
-
-func TestUnreadEvents(t *testing.T) {
-	testenv.Isolate(t)
-	socket := serveCalls(t, func(p peer, m Message) bool {
-		for range eventQueue + 1 {
-			_ = p.send(Message{Event: "e"})
-		}
-		_ = p.send(Message{ID: m.ID})
-		return true
-	})
-	c := dial(t, socket)
-	if err := c.Subscribe(testContext(t), "e"); !errors.Is(err, ErrGone) {
-		t.Errorf("got %v", err)
 	}
 }
 
