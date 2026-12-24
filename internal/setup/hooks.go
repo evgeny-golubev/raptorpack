@@ -70,6 +70,7 @@ func agyHooks(env Env) Item {
 	}
 	return Item{
 		ID: idAgyHooks, Title: "Antigravity hooks", program: "agy",
+		Note: "Restart each Antigravity that runs.",
 		changes: []change{jsonEntries(filepath.Join(env.Paths.Home, ".gemini", "config", "hooks.json"),
 			entry("PreInvocation", "pre-invocation"),
 			entry("Stop", "stop"),

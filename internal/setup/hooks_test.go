@@ -338,3 +338,16 @@ func TestCodexHooksNote(t *testing.T) {
 		t.Errorf("note: %q", note)
 	}
 }
+
+// Claude Code reads changed hooks while it runs, as the README says.
+func TestHooksNameTheAgentsToRestart(t *testing.T) {
+	h := newItemHome(t)
+	for id, want := range map[string]string{
+		"hooks-claude": "", "hooks-agy": "Restart each Antigravity that runs.",
+		"hooks-pi": "Type `/reload` in each Pi that runs, or restart it.", "hooks-opencode": "Restart each OpenCode that runs.",
+	} {
+		if note := h.hookItem(id, hookBinary).Note; note != want {
+			t.Errorf("%s: note %q, want %q", id, note, want)
+		}
+	}
+}

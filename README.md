@@ -111,7 +111,9 @@ The list has the items' titles, such as "Codex hooks" for `hooks-codex`. With
 Setup has Rex load the plugin itself, so you don't need to run
 `rex config reload`. If Rex doesn't answer, setup tells you to run it. Its
 "Next steps" list what is left for you, such as trusting the Codex hooks with
-`/hooks` in Codex. Restart any running agents so they get their hooks.
+`/hooks` in Codex, and which agents to restart if they run. A running Claude Code
+takes new hooks by itself. It needs a restart or `/reload-plugins` only for
+`claude-plugin`.
 
 `raptorpack doctor` checks the installation and says how to fix what it
 finds. It's in the palette too, as **RaptorPack: Doctor**. `raptorpack status`
