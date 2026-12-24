@@ -387,7 +387,7 @@ func TestCrashLoadable(t *testing.T) {
 	type set = func(h *linkHome) []change
 	block := func(h *linkHome) change { return loaderBlock(h.init, load) }
 	v20 := func(h *linkHome) []change {
-		return []change{wholeFile(h.lua, []byte("2.0")), loaderBlock(h.init, `require("raptorpack").setup{}`)}
+		return []change{wholeFile(h.RexPlugin(), []byte("2.0")), loaderBlock(h.init, `require("raptorpack").setup{}`)}
 	}
 	// The block comes first, so that the engine has to order it.
 	files := func(h *linkHome) []change { return append([]change{block(h)}, h.asFiles()...) }

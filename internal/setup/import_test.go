@@ -75,7 +75,7 @@ func (h v1Home) putAll() {
 	h.put(filepath.Join(h.flow, "chat", "ws-00bb.jsonl"), `{"id": "m1", "ts": 1, "from": "pi-1", "kind": "note", "text": "old"}`+"\n")
 }
 
-// v1Snapshot is every file of 1.x, which the import must never change.
+// v1Snapshot is every file of 1.x, which setup must never change.
 func (h v1Home) v1Snapshot() string {
 	h.t.Helper()
 	var b strings.Builder
@@ -83,6 +83,9 @@ func (h v1Home) v1Snapshot() string {
 		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if errors.Is(err, os.ErrNotExist) {
 				return nil
+			}
+			if path == h.LuaPlugin() {
+				return filepath.SkipDir
 			}
 			if err != nil || d.IsDir() {
 				return err

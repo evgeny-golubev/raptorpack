@@ -18,6 +18,7 @@ const switchMarker = "-- raptorpack:off "
 
 // lineFamily is the lines of an older RaptorPack that one item switches off.
 type lineFamily struct {
+	id      string // of the item
 	name    string
 	require *regexp.Regexp // a whole line that setup comments out
 	token   *regexp.Regexp // a name that loads one
@@ -25,6 +26,7 @@ type lineFamily struct {
 
 // familySwitch has the 1.x extensions that raptorpack replaces.
 var familySwitch = lineFamily{
+	id:      idSwitch,
 	name:    "1.x",
 	require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-(sidecar|flow|hub|resume|crab-pond)"|'extensions\.rex-(sidecar|flow|hub|resume|crab-pond)')[ \t]*\)[ \t]*;?[ \t]*$`),
 	token:   regexp.MustCompile(`rex-(sidecar|flow|hub|resume|crab-pond)\b`),
@@ -33,10 +35,13 @@ var familySwitch = lineFamily{
 // familyV3 has the module that is the whole of RaptorPack 3. Our own block loads
 // one of the same name, and scan leaves that alone.
 var familyV3 = lineFamily{
+	id:      idSwitchV3,
 	name:    "RaptorPack 3",
 	require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.raptorpack\.config"|'extensions\.raptorpack\.config')[ \t]*\)[ \t]*;?[ \t]*$`),
 	token:   regexp.MustCompile(`extensions\.raptorpack\.config\b`),
 }
+
+var families = []lineFamily{familySwitch, familyV3}
 
 // familyOf tells whose lines a recorded Off holds.
 func familyOf(off []string) lineFamily {
@@ -66,8 +71,9 @@ type foundLines struct {
 }
 
 func switches(env Env) []Item {
-	from1x := Item{ID: idSwitch, Title: "Switch from 1.x", Note: switchNote}
-	from3 := Item{ID: idSwitchV3, Title: "Switch from RaptorPack 3", Note: switchV3Note, Needs: []string{idRexPlugin}}
+	needs := []string{idRexPlugin}
+	from1x := Item{ID: familySwitch.id, Title: "Switch from 1.x", Note: switchNote, Needs: needs}
+	from3 := Item{ID: familyV3.id, Title: "Switch from RaptorPack 3", Note: switchV3Note, Needs: needs}
 	return append(familySwitch.item(env, from1x), familyV3.item(env, from3)...)
 }
 
@@ -343,7 +349,7 @@ func stayOff(p paths.Paths, r *record) string {
 			listed = append(listed, was.Off...)
 		}
 	}
-	for _, fam := range []lineFamily{familySwitch, familyV3} {
+	for _, fam := range families {
 		for _, line := range fam.offLines(init.Data) {
 			if !slices.Contains(listed, line) {
 				lines = append(lines, line)

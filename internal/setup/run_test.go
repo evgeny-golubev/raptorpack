@@ -83,11 +83,11 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	before := h.snapshot()
 
 	out, err := h.setup("", SetupOptions{DryRun: true})
-	runWant(t, out, err, "Pi extension: can't be installed: pi isn't installed", "== Rex plugin\nCreate "+h.lua+" (",
+	runWant(t, out, err, "Pi extension: can't be installed: pi isn't installed", "== Rex plugin\nCreate ", "\nCreate "+h.lua+" (",
 		" lines)\nChange "+h.init+"\n+ -- raptorpack:begin\n+ require(", "\n+ -- raptorpack:end\nThe file as it is now is kept as "+h.init+backupSuffix+"\n",
 		"Change "+h.json+"\n+ hooks.SessionStart: {\"hooks\":[{",
 		"Nothing was changed.")
-	if strings.Contains(out, "theirs") || strings.Contains(out, "local M") {
+	if strings.Contains(out, "theirs") || strings.Contains(out, "The plugin's entry") {
 		t.Errorf("shows the user's lines or a whole new file:\n%s", out)
 	}
 	h.wantSnapshot(before)
@@ -564,7 +564,7 @@ func TestRunEdited(t *testing.T) {
 	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
 		t.Fatal(err)
 	}
-	h.edit(h.lua, "local M = {}", "local M = { mine = 1 }")
+	h.edit(h.lua, "The plugin's entry", "My entry")
 	edited := h.snapshot()
 
 	out, err := h.setup("", SetupOptions{Yes: true})
@@ -578,7 +578,7 @@ func TestRunEdited(t *testing.T) {
 	runWant(t, out, err, "Installed: Rex plugin.")
 	h.hookState("rex-plugin", hookBinary, Current, "")
 
-	h.edit(h.lua, "local M = {}", "local M = { mine = 1 }")
+	h.edit(h.lua, "The plugin's entry", "My entry")
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWantErr(t, err, "still installed: Rex plugin. The settings and the state are kept too")
 	runWant(t, out, nil, "Removed: Codex skills, Codex hooks, Claude Code hooks.")
@@ -602,7 +602,7 @@ func TestRunHidesEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.edit(h.json, "hook claude wait\"", "hook claude wait\", \"env\": \"hidden\"")
-	h.edit(h.init, "v1_actions = true", "v1_actions = true, token = \"hidden\"")
+	h.edit(h.init, "config\")", "config\") -- hidden")
 	want := []string{"\n- hooks.Stop: " + editedPart + "\n", "Change " + h.init + "\n- " + editedPart + "\n"}
 	out, err := h.setup("", SetupOptions{DryRun: true})
 	runWant(t, out, err, want...)
@@ -711,7 +711,7 @@ func TestRunChangedMeanwhile(t *testing.T) {
 	if _, err := h.setup("", SetupOptions{Yes: true}); err != nil {
 		t.Fatal(err)
 	}
-	h.edit(h.lua, "local M = {}", "local M = { first = 1 }")
+	h.edit(h.lua, "The plugin's entry", "My entry")
 	in = runChange{strings.NewReader("y\ny\n"), func() { editPut(t, h.lua, "newer", 0o644) }}
 	stop := func() error {
 		t.Error("the daemon is stopped although nothing is removed")

@@ -26,7 +26,7 @@ func TestSetupAndUninstall(t *testing.T) {
 		check(t, "stdout", out.String(), stdout)
 		check(t, "stderr", errs.String(), stderr)
 	}
-	plugin := filepath.Join(os.Getenv("HOME"), ".config", "rex", "raptorpack.lua")
+	plugin := filepath.Join(os.Getenv("HOME"), ".config", "rex", "extensions", "raptorpack", "init.lua")
 	exists := func(want bool) {
 		t.Helper()
 		if _, err := os.Stat(plugin); (err == nil) != want {

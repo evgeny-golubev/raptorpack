@@ -263,12 +263,13 @@ func TestDoctorSwitch(t *testing.T) {
 		}
 	}
 	want(Absent)
-	if _, err := h.setup("", SetupOptions{Yes: true, Only: []string{"switch-from-1x"}}); err != nil {
+	if _, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex}); err != nil {
 		t.Fatal(err)
 	}
-	want(Current)
+	stopped := [2]string{"The daemon isn't running", "`rex config reload`"}
+	want(Current, stopped)
 	h.edit(h.init, pondOff, pondOff+pondLine)
-	want(Outdated, [2]string{"Switch from 1.x: outdated, " + h.init + " has a 1.x line that is active again", "Run `raptorpack setup --only switch-from-1x`. " + switchNote})
+	want(Outdated, [2]string{"Switch from 1.x: outdated, " + h.init + " has a 1.x line that is active again", "Run `raptorpack setup --only switch-from-1x`. " + switchNote}, stopped)
 }
 
 func TestDoctorSettings(t *testing.T) {

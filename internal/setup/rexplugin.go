@@ -2,10 +2,14 @@ package setup
 
 import (
 	"fmt"
+	"maps"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
-	"github.com/evgeny-golubev/raptorpack/assets"
+	"github.com/evgeny-golubev/raptorpack"
+	"github.com/evgeny-golubev/raptorpack/internal/version"
 )
 
 // luaTokens finds the comments, strings and words of Lua code.
@@ -42,42 +46,44 @@ func rexPlugin(env Env) Item {
 	// State and Plan read the file again, and report the error.
 	init, _ := ReadFile(env.Paths.Home, env.Paths.RexInit())
 	theirs, _ := RemoveBlock(init.Data, "--")
-	usesV1, returns := luaScan(theirs)
+	_, returns := luaScan(theirs)
 	reason := ""
-	unreadable := luaLongBracket.Match(theirs)
-	if unreadable {
+	switch {
+	case luaLongBracket.Match(theirs):
 		reason = longBracket
-	} else if returns {
+	case returns && len(theirs) == len(init.Data): // one after our block does no harm
 		reason = " ends with a top-level `return`, and Lua allows nothing after it. Remove that `return`, then run setup again"
+	default:
+		for _, fam := range families {
+			found := fam.scan(init.Data)
+			if len(found.others) > 0 {
+				reason = " " + fam.loadsOtherwise(found.others)
+				break
+			}
+			if len(found.bare) > 0 {
+				it.Needs = append(it.Needs, fam.id)
+			}
+		}
 	}
-	// A return after our block does no harm.
-	if unreadable || returns && len(theirs) == len(init.Data) {
+	if reason != "" {
 		// Without changes, so that a half-installed item isn't completed either.
 		it.unavailable = func() string { return env.Paths.RexInit() + reason }
 		return it
 	}
-
-	it.changes = rexPluginChanges(env, usesV1)
-	if usesV1 {
-		switched, _ := familySwitch.switchOff(theirs)
-		if stillV1, _ := luaScan(switched); !stillV1 {
-			it.afterSwitch = rexPluginChanges(env, false)
-		}
-	}
+	it.changes = rexPluginChanges(env)
 	return it
 }
 
-// rexPluginChanges defines the 1.x actions only when 1.x doesn't, so that the
-// two never define the same names.
-func rexPluginChanges(env Env, usesV1 bool) []change {
-	options := "bin = " + luaString(env.bin())
-	if !usesV1 {
-		options += ", v1_actions = true"
+func rexPluginChanges(env Env) []change {
+	files := raptorpack.LuaFiles()
+	files["version.lua"] = fmt.Appendf(nil, "return %q\n", version.Version)
+	var changes []change
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		changes = append(changes, wholeFile(filepath.Join(env.Paths.LuaPlugin(), name), files[name]))
 	}
-	return []change{
-		wholeFile(env.Paths.RexPlugin(), assets.RexPlugin),
-		markedBlock(env.Paths.RexInit(), "--", `require("raptorpack").setup{ `+options+` }`),
-	}
+	block := markedBlock(env.Paths.RexInit(), "--", `require("extensions.raptorpack.config")`)
+	block.loader = true
+	return append(changes, block)
 }
 
 // luaScan tells whether the code loads a 1.x extension whose actions ours
@@ -97,23 +103,4 @@ func luaScan(code []byte) (usesV1, returns bool) {
 		}
 	}
 	return usesV1, returns
-}
-
-// luaString quotes s for Lua 5.1, which doesn't know all escapes of %q.
-func luaString(s string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, c := range []byte(s) {
-		switch {
-		case c == '"' || c == '\\':
-			b.WriteByte('\\')
-			b.WriteByte(c)
-		case c < ' ' || c == 0x7f:
-			fmt.Fprintf(&b, `\%03d`, c)
-		default:
-			b.WriteByte(c)
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
 }

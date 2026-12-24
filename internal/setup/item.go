@@ -505,9 +505,6 @@ func (it Item) asRemoval() Item {
 		c.removing = true
 		it.claude = &c
 	}
-	if it.ID == idSwitch {
-		it.Needs = []string{idRexPlugin} // setup can still do the switch alone
-	}
 	return it
 }
 

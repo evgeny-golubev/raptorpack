@@ -1,18 +1,49 @@
 package setup
 
 import (
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/evgeny-golubev/raptorpack/assets"
+	"github.com/evgeny-golubev/raptorpack"
+	"github.com/evgeny-golubev/raptorpack/internal/version"
 )
 
 const (
-	rexBinary   = "/opt/my tools/raptorpack"
-	rexBlock    = "-- raptorpack:begin\nrequire(\"raptorpack\").setup{ bin = \"/opt/my tools/raptorpack\", v1_actions = true }\n-- raptorpack:end\n"
-	rexBlockOld = "-- raptorpack:begin\nrequire(\"raptorpack\").setup{ bin = \"/opt/my tools/raptorpack\" }\n-- raptorpack:end\n"
+	rexBinary = "/opt/my tools/raptorpack"
+	rexBlock  = "-- raptorpack:begin\nrequire(\"extensions.raptorpack.config\")\n-- raptorpack:end\n"
 )
+
+// install20 leaves the Rex plugin as 2.0 installed it.
+func (h itemHome) install20() {
+	h.t.Helper()
+	items, err := withRecord(h.Paths, []Item{{ID: "rex-plugin", changes: []change{
+		wholeFile(h.RexPlugin(), []byte(v3HomePlugin20)),
+		markedBlock(h.init, "--", `require("raptorpack").setup{ bin = "/opt/my tools/raptorpack", v1_actions = true }`),
+	}}})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	p, err := items[0].Plan()
+	if err == nil {
+		err = items[0].Apply(p)
+	}
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.edit(h.Installed(), `"Format": 1,`, "")
+}
+
+// setVersion makes this a RaptorPack of another version.
+func setVersion(t *testing.T, v string) {
+	t.Helper()
+	was := version.Version
+	version.Version = v
+	t.Cleanup(func() { version.Version = was })
+}
 
 // rexItem finds the item anew each time, as a new process would.
 func (h itemHome) rexItem() Item {
@@ -55,10 +86,10 @@ func TestRexPluginInstallAndRemove(t *testing.T) {
 		"no init.lua":       {"", rexBlock},
 		"others' blocks":    {others, others + rexBlock},
 		"no line ending":    {"theirs()", "theirs()\n" + strings.TrimSuffix(rexBlock, "\n")},
-		"1.x in use":        {"require(\"extensions.rex-flow\")\n", "require(\"extensions.rex-flow\")\n" + rexBlockOld},
 		"return in an `if`": {"if x then return end\n", "if x then return end\n" + rexBlock},
 	} {
 		t.Run(name, func(t *testing.T) {
+			setVersion(t, "2.5.0")
 			h := newItemHome(t)
 			if c.before != "" {
 				editPut(t, h.init, c.before, 0o644)
@@ -68,7 +99,12 @@ func TestRexPluginInstallAndRemove(t *testing.T) {
 			h.rexApply()
 			h.rexState(Current)
 			editWant(t, h.init, c.after, 0o644)
-			editWant(t, h.lua, string(assets.RexPlugin), 0o644)
+			files := raptorpack.LuaFiles()
+			files["version.lua"] = []byte("return \"2.5.0\"\n")
+			for name, data := range files {
+				editWant(t, filepath.Join(h.LuaPlugin(), name), string(data), 0o644)
+			}
+			editWantNames(t, h.lua, slices.Sorted(maps.Keys(files))...)
 
 			installed := h.snapshot()
 			if p, err := h.rexItem().Plan(); err != nil || p.changes() {
@@ -83,25 +119,149 @@ func TestRexPluginInstallAndRemove(t *testing.T) {
 	}
 }
 
-func TestRexPluginFollowsV1Lines(t *testing.T) {
-	h := newItemHome(t)
-	editPut(t, h.init, "require(\"extensions.rex-sidecar\")\n", 0o644)
-	h.rexApply()
-	h.edit(h.init, "require(\"ext", "-- require(\"ext")
-	h.rexState(Outdated)
-	h.rexApply()
-	h.rexState(Current)
-	editWant(t, h.init, "-- require(\"extensions.rex-sidecar\")\n"+rexBlock, 0o644)
-	h.edit(h.init, "-- require(\"ext", "require(\"ext")
-	h.rexState(Outdated)
-}
+func TestRexPluginNeedsTheSwitches(t *testing.T) {
+	h := newV1Clone(t)
+	flow := "require(\"extensions.rex-flow\")\n"
+	for _, c := range []struct{ init, only, command string }{
+		{flow, "rex-plugin", "rex-plugin,switch-from-1x"},
+		{flow, "switch-from-1x", "switch-from-1x,rex-plugin"},
+		{v3HomeLine, "rex-plugin", "rex-plugin,switch-from-3"},
+		{v3HomeLine, "switch-from-3", "switch-from-3,rex-plugin"},
+		{flow + v3HomeLine, "rex-plugin", "rex-plugin,switch-from-1x,switch-from-3"},
+	} {
+		editPut(t, h.init, c.init, 0o644)
+		before := h.snapshot()
+		_, err := h.setup("", SetupOptions{Yes: true, Only: []string{c.only}})
+		runWantErr(t, err, "Run `raptorpack setup --only "+c.command+"`")
+		h.wantSnapshot(before)
+	}
 
-func TestRexPluginWithoutTheSwitch(t *testing.T) {
-	h := newItemHome(t)
-	editPut(t, h.init, "require(\"extensions.rex-hub\")\n", 0o644)
+	// A line that is off already needs no switch.
+	editPut(t, h.init, switchMarker+flow, 0o644)
 	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
 	runWant(t, out, err, "Installed: Rex plugin.")
-	editWant(t, h.init, "require(\"extensions.rex-hub\")\n"+rexBlockOld, 0o644)
+	editWant(t, h.init, switchMarker+flow+rexBlock, 0o644)
+}
+
+// Only our own folder is added to a real extensions folder.
+func TestRexPluginInAV1Clone(t *testing.T) {
+	h := newV1Clone(t)
+	editPut(t, h.init, "require(\"extensions.rex-flow\")\n", 0o644)
+	before := h.snapshot()
+	out, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	editWantNames(t, h.LuaPlugin(), "raptorpack", "rex-crab-pond", "rex-flow", "rex-hub", "rex-resume", "rex-sidecar")
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
+	h.wantSnapshot(before)
+}
+
+func TestRexPluginFrom20(t *testing.T) {
+	only := []string{"rex-plugin"}
+	for _, edited := range []bool{false, true} {
+		h := newItemHome(t)
+		editPut(t, h.init, "theirs()\n", 0o644)
+		before := h.snapshot()
+		h.install20()
+		answers := ""
+		if edited {
+			h.edit(h.RexPlugin(), "2.0", "my")
+			h.rexState(Edited)
+			installed := h.snapshot()
+			out, err := h.setup("", SetupOptions{Yes: true, Only: only})
+			runWant(t, out, err, "Rex plugin was edited, so it's left alone: "+h.RexPlugin()+" was changed", "Nothing to change.")
+			h.wantSnapshot(installed)
+			answers = "y\n"
+		} else {
+			h.rexState(Outdated)
+		}
+		out, err := h.setup(answers, SetupOptions{Yes: !edited, Only: only})
+		runWant(t, out, err, "Delete "+h.RexPlugin()+"\n", "Installed: Rex plugin.")
+		h.rexState(Current)
+		editWant(t, h.init, "theirs()\n"+rexBlock, 0o644)
+		if _, err := os.Lstat(h.RexPlugin()); !os.IsNotExist(err) {
+			t.Errorf("%s: %v", h.RexPlugin(), err)
+		}
+		out, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "Removed: Rex plugin.")
+		h.wantSnapshot(before)
+	}
+}
+
+// installOlder installs the Rex plugin of an older version, with a file that
+// this one no longer has.
+func (h itemHome) installOlder() (dropped string) {
+	h.t.Helper()
+	dropped = filepath.Join(h.LuaPlugin(), "dropped.lua")
+	it := h.rexItem()
+	for i, c := range it.changes {
+		if c.path == h.lua {
+			it.changes[i] = wholeFile(h.lua, []byte("-- older\n"))
+		}
+	}
+	it.changes = append(it.changes, wholeFile(dropped, []byte("-- dropped\n")))
+	p, err := it.Plan()
+	if err == nil {
+		err = it.Apply(p)
+	}
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return dropped
+}
+
+func TestRexPluginUpdate(t *testing.T) {
+	for _, edited := range []bool{false, true} {
+		h := newItemHome(t)
+		dropped := h.installOlder()
+		answers := ""
+		if edited {
+			h.edit(h.lua, "older", "mine")
+			h.rexState(Edited)
+			answers = "y\n"
+		} else {
+			h.rexState(Outdated)
+		}
+		out, err := h.setup(answers, SetupOptions{Yes: !edited, Only: []string{"rex-plugin"}})
+		runWant(t, out, err, "Replace "+h.lua+" (", "Delete "+dropped+"\n", "Installed: Rex plugin.")
+		h.rexState(Current)
+		editWant(t, h.init, rexBlock, 0o644)
+		if _, err := os.Lstat(dropped); !os.IsNotExist(err) {
+			t.Errorf("%s: %v", dropped, err)
+		}
+		if edited {
+			editWant(t, h.lua+backupSuffix, "-- mine\n", 0o644)
+		}
+	}
+}
+
+// Rex can load its configuration before each write.
+func TestRexPluginLoadable(t *testing.T) {
+	const flow = "require(\"extensions.rex-flow\")\n"
+	for name, prepare := range map[string]func(h itemHome){
+		"new":    func(itemHome) {},
+		"1.x":    func(h itemHome) { editPut(h.t, h.init, flow, 0o644) },
+		"2.0":    func(h itemHome) { h.install20() },
+		"update": func(h itemHome) { h.installOlder() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newV1Clone(t)
+			prepare(h)
+			out := ""
+			err := loadable(t, h.Home, func() (err error) {
+				out, err = h.setup("", SetupOptions{Yes: true})
+				return err
+			})
+			runWant(t, out, err, "Rex plugin.")
+			h.rexState(Current)
+			err = loadable(t, h.Home, func() (err error) {
+				out, err = h.uninstall("", UninstallOptions{Yes: true})
+				return err
+			})
+			runWant(t, out, err, "Removed: Rex plugin")
+			h.rexState(Absent)
+		})
+	}
 }
 
 func TestRexPluginAfterReturn(t *testing.T) {
@@ -129,7 +289,7 @@ func TestRexPluginAfterReturn(t *testing.T) {
 	runWant(t, out, err, "Removed: Rex plugin.")
 	editWant(t, h.init, "return {}\n", 0o644)
 	if _, err := os.Lstat(h.lua); !os.IsNotExist(err) {
-		t.Errorf("raptorpack.lua: %v", err)
+		t.Errorf("%s: %v", h.lua, err)
 	}
 }
 
@@ -183,18 +343,6 @@ func TestLuaScan(t *testing.T) {
 	} {
 		if usesV1, returns := luaScan([]byte(code)); usesV1 != want.usesV1 || returns != want.returns {
 			t.Errorf("%q: 1.x %t, return %t", code, usesV1, returns)
-		}
-	}
-}
-
-func TestLuaString(t *testing.T) {
-	for in, want := range map[string]string{
-		`/opt/é b/$(x)'`: `"/opt/é b/$(x)'"`,
-		`a"]]\n`:         `"a\"]]\\n"`,
-		"a\r\n1\x7f":     `"a\013\0101\127"`,
-	} {
-		if got := luaString(in); got != want {
-			t.Errorf("%q: %s, want %s", in, got, want)
 		}
 	}
 }

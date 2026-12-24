@@ -35,7 +35,7 @@ func newItemHome(t *testing.T) itemHome {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return itemHome{t: t, Paths: p, lua: p.RexPlugin(), init: p.RexInit(), json: filepath.Join(p.Home, ".claude", "settings.json")}
+	return itemHome{t: t, Paths: p, lua: filepath.Join(p.LuaPlugin(), "init.lua"), init: p.RexInit(), json: filepath.Join(p.Home, ".claude", "settings.json")}
 }
 
 // item reads installed.json again each time, as a new process would.
@@ -520,7 +520,7 @@ func TestItemReadOnly(t *testing.T) {
 	h.wantSnapshot(before)
 }
 
-// raptorpack.lua can't go before the block that loads it.
+// A Lua file can't go before the block that loads it.
 func TestItemRemovesWholeFilesLast(t *testing.T) {
 	h := newItemHome(t)
 	first := filepath.Join(filepath.Dir(h.init), "a.lua")

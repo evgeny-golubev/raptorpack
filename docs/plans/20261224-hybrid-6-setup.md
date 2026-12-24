@@ -430,15 +430,15 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 3, Task 17, Task 26
 
-- [ ] The files, `version.lua` and the block of Approach 2, with the block as the loader (Task 13) and `Needs` both ways. `itemHome.lua` in the tests is now `init.lua` in the new folder. `luaString` goes.
-- [ ] Until Task 19 a linked `extensions` folder makes the item unavailable, as `ReadFile` refuses it.
-- [ ] Tests:
+- [x] The files, `version.lua` and the block of Approach 2, with the block as the loader (Task 13) and `Needs` both ways. `itemHome.lua` in the tests is now `init.lua` in the new folder. `luaString` goes.
+- [x] Until Task 19 a linked `extensions` folder makes the item unavailable, as `ReadFile` refuses it.
+- [x] Tests:
   - a new HOME: the files, `version.lua` with the binary's version, the block; removal leaves nothing;
   - from 2.0: its file is removed and its block replaced; an edited 2.0 file is asked about, and `--yes` leaves the whole item alone;
   - a real 1.x clone folder gets only `raptorpack/`; an active 1.x line needs `switch-from-1x`;
   - a file that a new version no longer has is removed; an edited Lua file is asked about, with a backup;
   - `wantLoadable` before each write of a new install, of 2.0 → 2.5, of an update and of uninstall.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 19: `rex-plugin` over a linked folder, and its way back
 

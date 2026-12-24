@@ -99,7 +99,7 @@ func TestItemsKeepTheirPathAfterAnUpgrade(t *testing.T) {
 		h.hookApply(id, caskBinary(prefix, "2.0.0"))
 	}
 	for _, path := range []string{
-		filepath.Join(h.Home, ".codex", "hooks.json"), h.init,
+		filepath.Join(h.Home, ".codex", "hooks.json"),
 		filepath.Join(h.Home, ".claude", "settings.json"), filepath.Join(h.Home, ".pi", "agent", "extensions", "raptorpack.ts"),
 	} {
 		data, err := os.ReadFile(path)

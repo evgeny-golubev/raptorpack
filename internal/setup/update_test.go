@@ -469,10 +469,12 @@ func refreshHome(t *testing.T) itemHome {
 	t.Helper()
 	h, _ := newRunHome(t)
 	var out strings.Builder
+	setVersion(t, "2.4.0")
 	o := SetupOptions{Yes: true, Only: []string{"rex-plugin", "hooks-claude", "hooks-codex"}}
 	if err := Setup(NewEnv(h.Paths, "/old/raptorpack"), o, strings.NewReader(""), &out); err != nil {
 		t.Fatalf("%v:\n%s", err, out.String())
 	}
+	setVersion(t, "2.5.0")
 	h.hookState("hooks-codex", hookBinary, Outdated, "")
 	return h
 }

@@ -24,7 +24,7 @@ func newTrial(t *testing.T) (normal, trial itemHome) {
 		if err != nil || p.Moved() != moved {
 			t.Fatalf("%+v, %v", p, err)
 		}
-		h = itemHome{t: t, Paths: p, lua: p.RexPlugin(), init: p.RexInit(), json: filepath.Join(p.Home, ".claude", "settings.json")}
+		h = itemHome{t: t, Paths: p, lua: filepath.Join(p.LuaPlugin(), "init.lua"), init: p.RexInit(), json: filepath.Join(p.Home, ".claude", "settings.json")}
 		if moved {
 			trial = h
 		}
@@ -48,7 +48,7 @@ func (h itemHome) setupFrom(binary, answers string, o SetupOptions) (string, err
 func (h itemHome) installed() string {
 	h.t.Helper()
 	var all []string
-	for _, path := range []string{h.lua, h.init, h.json, filepath.Join(h.Home, ".codex", "hooks.json"), filepath.Join(h.Home, ".pi/agent/extensions/raptorpack.ts")} {
+	for _, path := range []string{h.lua, h.RexPlugin(), h.init, h.json, filepath.Join(h.Home, ".codex", "hooks.json"), filepath.Join(h.Home, ".pi/agent/extensions/raptorpack.ts")} {
 		data, err := os.ReadFile(path)
 		if err != nil && !os.IsNotExist(err) {
 			h.t.Fatal(err)
@@ -213,18 +213,11 @@ func TestOldTrialWithThePlugins(t *testing.T) {
 	_, trial := newTrial(t)
 	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
 	before := trial.installed()
-	it := trial.rexItem()
-	it.changes, it.unavailable = rexPluginChanges(NewEnv(trial.Paths, rexBinary), false), nil
-	p, err := it.Plan()
-	if err == nil {
-		err = it.Apply(p)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	trial.install20()
 	claudeInstalled(t, filepath.Join(trial.Home, ".claude"), claudePluginVersion)
-	it.record.Programs = append(it.record.Programs, "claude-plugin")
-	if err := it.record.save(); err != nil {
+	record := trial.item().record
+	record.Programs = append(record.Programs, "claude-plugin")
+	if err := record.save(); err != nil {
 		t.Fatal(err)
 	}
 	theirs := trial.installed()
@@ -260,18 +253,16 @@ func TestNoSwitchInATrial(t *testing.T) {
 	theirs := "require(\"extensions.rex-flow\")\n" + pondLine
 	normal.putV1()
 	editPut(t, normal.init, theirs, 0o644)
-	only := SetupOptions{Yes: true, Only: []string{"switch-from-1x"}}
-
-	_, err := trial.setup("", only)
+	_, err := trial.setup("", SetupOptions{Yes: true, Only: []string{"switch-from-1x"}})
 	runWantErr(t, err, "Switch from 1.x can't be installed: "+notInTrial())
 	out, err := trial.setup("", SetupOptions{Yes: true})
 	runWant(t, out, err, "Switch from 1.x: can't be installed: "+notInTrial(), "Installed: ")
 	trial.switchState(Unavailable, notInTrial())
 	editWant(t, normal.init, theirs, 0o644)
 
-	out, err = normal.setup("", only)
-	runWant(t, out, err, "Installed: Switch from 1.x.")
-	off := switchMarker + "require(\"extensions.rex-flow\")\n" + pondOff
+	out, err = normal.setup("", SetupOptions{Yes: true, Only: switchAndRex})
+	runWant(t, out, err, "Installed: Switch from 1.x, Rex plugin.")
+	off := switchMarker + "require(\"extensions.rex-flow\")\n" + pondOff + rexBlock
 	editWant(t, normal.init, off, 0o644)
 	trial.switchState(Unavailable, notInTrial())
 	out, err = trial.uninstall("", UninstallOptions{Yes: true})
@@ -288,6 +279,6 @@ func TestNoSwitchInATrial(t *testing.T) {
 		t.Errorf("no problem names the switch: %+v", trial.doctor().Problems)
 	}
 	out, err = trial.uninstall("", UninstallOptions{Yes: true})
-	runWant(t, out, err, "Removed: Switch from 1.x.")
+	runWant(t, out, err, "Removed: Rex plugin, Switch from 1.x.")
 	editWant(t, normal.init, theirs, 0o644)
 }
