@@ -110,6 +110,20 @@ func TestDecodeAnswers(t *testing.T) {
 	decode(t, `{"pid":4242,"instance_id":"7d7e","started_at":"2026-12-24T13:30:43.5Z","session_count":1,
 		"plugins":[{"name":"raptorpack","pid":50851}]}`,
 		ServerStatus{InstanceID: "7d7e", StartedAt: time.Date(2026, 12, 24, 13, 30, 43, 5e8, time.UTC), Plugins: []Plugin{{Name: "raptorpack", PID: 50851}}})
+	decode(t, `{"plugins":[{"name":"raptorpack","pid":50851,"version":"1.1.0-preview.2","restarts":1,"creators":["raptorpack.sidecar"]}]}`,
+		ServerStatus{Plugins: []Plugin{{Name: "raptorpack", PID: 50851, Restarts: 1}}})
+	decode(t, `{"plugins":[{"name":"raptorpack","restarts":3,
+		"availability":{"state":"unavailable","reason":"plugin_failed","message":"the plugin failed to start"},
+		"last_error":{"message":"the plugin refused to start","plugin_message":"extensions/raptorpack/init.lua:1: boom",
+			"at":"2026-12-24T14:49:25.5Z"}}]}`,
+		ServerStatus{Plugins: []Plugin{{
+			Name: "raptorpack", Restarts: 3,
+			Availability: PluginAvailability{Reason: "plugin_failed", Message: "the plugin failed to start"},
+			LastError: PluginError{
+				Message: "the plugin refused to start", PluginMessage: "extensions/raptorpack/init.lua:1: boom",
+				At: time.Date(2026, 12, 24, 14, 49, 25, 5e8, time.UTC),
+			},
+		}}})
 	decode(t, `{"rex_version":"1.2.0","platform":"darwin_arm64","dirty":false}`, ServerVersion{RexVersion: "1.2.0"})
 	decode(t, `{"foreground":{"pid":3,"name":"node","argv0":"claude","path":"/n/node","invoked_path":"/bin/node",
 			"script":"/n/cli.js","cwd":"/src","user_id":501},

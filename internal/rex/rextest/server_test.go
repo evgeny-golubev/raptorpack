@@ -252,6 +252,39 @@ func TestPluginsFromRevision44(t *testing.T) {
 	}
 }
 
+func TestReloadAndRestart(t *testing.T) {
+	s := rextest.New(t)
+	s.SetPlugins(rex.Plugin{Name: "raptorpack"})
+	c := connect(t, s)
+	reload := func() []rex.Diagnostic {
+		t.Helper()
+		var answer rex.Reload
+		c.must("server.config_reload", nil, &answer)
+		return answer.Diagnostics
+	}
+	c.must("server.plugin_restart", object{"name": "raptorpack"}, nil)
+	if _, code := c.call("server.plugin_restart", object{"name": "gone"}, nil); code != "plugin_not_found" {
+		t.Errorf("an unknown plugin: %q", code)
+	}
+	s.FailReload("boom")
+	if got := reload(); !slices.Equal(got, []rex.Diagnostic{{Severity: "error", Message: "boom"}}) {
+		t.Errorf("a broken configuration: %+v", got)
+	}
+	s.FailReload("")
+	if got := reload(); len(got) != 0 {
+		t.Errorf("a repaired configuration: %+v", got)
+	}
+
+	var calls []string
+	for _, call := range s.Calls("server.config_reload", "server.plugin_restart") {
+		calls = append(calls, call.Method)
+	}
+	want := []string{"server.plugin_restart", "server.plugin_restart", "server.config_reload", "server.config_reload"}
+	if !slices.Equal(calls, want) {
+		t.Errorf("calls %q, want %q", calls, want)
+	}
+}
+
 func TestNumberAsID(t *testing.T) {
 	testenv.Isolate(t)
 	c := connect(t, rextest.New(t))

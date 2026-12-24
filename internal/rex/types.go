@@ -91,9 +91,43 @@ type ServerStatus struct {
 
 // Plugin is a Lua plugin that Rex runs in a process of its own.
 type Plugin struct {
-	Name string `json:"name"`
-	PID  int    `json:"pid"`
+	Name         string             `json:"name"`
+	PID          int                `json:"pid,omitzero"` // 0 while it doesn't run
+	Restarts     int                `json:"restarts,omitzero"`
+	Availability PluginAvailability `json:"availability,omitzero"` // zero while it runs
+	LastError    PluginError        `json:"last_error,omitzero"`   // Rex keeps it after the plugin runs again
 }
+
+// PluginAvailability is why a plugin doesn't run now.
+type PluginAvailability struct {
+	Reason  string `json:"reason"`
+	Message string `json:"message,omitzero"`
+}
+
+// PluginError has Rex's words in Message and the plugin's own, such as a Lua
+// error, in PluginMessage.
+type PluginError struct {
+	Message       string    `json:"message"`
+	PluginMessage string    `json:"plugin_message,omitzero"`
+	At            time.Time `json:"at,omitzero"`
+}
+
+// CodePluginNotFound is Rex's answer about a plugin that its configuration
+// doesn't declare.
+const CodePluginNotFound = "plugin_not_found"
+
+// Reload is the answer to server.config_reload.
+type Reload struct {
+	Diagnostics []Diagnostic `json:"diagnostics"`
+}
+
+type Diagnostic struct {
+	Severity string `json:"severity"`         // SeverityError or "warning"
+	Source   string `json:"source,omitempty"` // such as init.lua:22
+	Message  string `json:"message"`
+}
+
+const SeverityError = "error"
 
 type ServerVersion struct {
 	RexVersion string `json:"rex_version"`

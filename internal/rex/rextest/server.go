@@ -45,6 +45,7 @@ type Server struct {
 	refusals map[refused]string
 	noInput  bool
 	plugins  []rex.Plugin
+	reload   string // the error in the configuration, or empty
 }
 
 type refused struct{ method, id string }
@@ -165,6 +166,14 @@ func (s *Server) SetPlugins(plugins ...rex.Plugin) {
 	s.plugins = append([]rex.Plugin{}, plugins...)
 }
 
+// FailReload makes every later server.config_reload find this error in the
+// configuration, until the text is empty. As in Rex, the call itself succeeds.
+func (s *Server) FailReload(text string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reload = text
+}
+
 // SetStarted sets the start time that server.status gives from now on.
 func (s *Server) SetStarted(at time.Time) {
 	s.mu.Lock()
@@ -189,7 +198,7 @@ func (s *Server) help(w http.ResponseWriter, _ *http.Request) {
 		return list
 	}
 	_ = json.NewEncoder(w).Encode(object{
-		"methods": named("server.status", "server.version", "session.list", "session.bootstrap", "session.attach",
+		"methods": named("server.status", "server.version", "server.config_reload", "server.plugin_restart", "session.list", "session.bootstrap", "session.attach",
 			"session.view", "session.new_split", "session.new_layer", "session.resize_pane", "session.close_layer",
 			"session.disown_block", "block.close", "block.method", "client.list", "client.perform"),
 		"block_types": []object{{"name": "terminal", "methods": named(terminal...)}},
@@ -411,6 +420,7 @@ type request struct {
 	SessionID string          `json:"session_id"`
 	BlockID   string          `json:"block_id"`
 	Method    string          `json:"method"`
+	Name      string          `json:"name"`
 	Args      json.RawMessage `json:"args"`
 
 	EventScope string    `json:"event_scope"`
@@ -479,6 +489,17 @@ func (s *Server) result(c *conn, method string, p request) (any, *rex.Error) {
 			return rex.ServerVersion{RexVersion: "1.0.1"}, nil
 		}
 		return rex.ServerVersion{RexVersion: "0.0.0-fake"}, nil
+	case "server.config_reload":
+		reload := rex.Reload{Diagnostics: []rex.Diagnostic{}}
+		if s.reload != "" {
+			reload.Diagnostics = append(reload.Diagnostics, rex.Diagnostic{Severity: rex.SeverityError, Message: s.reload})
+		}
+		return reload, nil
+	case "server.plugin_restart":
+		if !slices.ContainsFunc(s.plugins, func(plugin rex.Plugin) bool { return plugin.Name == p.Name }) {
+			return nil, refuse(rex.CodePluginNotFound, "there is no block plugin named %q", p.Name)
+		}
+		return object{}, nil
 	case "session.list":
 		return object{"sessions": s.sessionList()}, nil
 	case "session.bootstrap":

@@ -294,10 +294,10 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** none
 
-- [ ] `ConfigReload(ctx)` and `PluginRestart(ctx, name)` on `*Client`. `Plugin` gets `PID`, `Restarts`, `Availability{Reason, Message}` and `LastError{Message, PluginMessage, At}`.
-- [ ] `rextest`: both methods, counted in order; a plugin that isn't in `SetPlugins` gives 404 `plugin_not_found`; `FailReload(text)` makes the reload fail.
-- [ ] Tests: the status JSON from this plan's checks decodes, for a running and a failed plugin; both calls and their errors.
-- [ ] run tests - must pass (`go test -race ./internal/rex/...`)
+- [x] `ConfigReload(ctx)` and `PluginRestart(ctx, name)` on `*Client`. `Plugin` gets `PID`, `Restarts`, `Availability{Reason, Message}` and `LastError{Message, PluginMessage, At}`.
+- [x] `rextest`: both methods, counted in order; a plugin that isn't in `SetPlugins` gives 404 `plugin_not_found`; `FailReload(text)` makes the reload fail.
+- [x] Tests: the status JSON from this plan's checks decodes, for a running and a failed plugin; both calls and their errors.
+- [x] run tests - must pass (`go test -race ./internal/rex/...`)
 
 ### Task 9: Texts that ask for Rex Server 1.1
 

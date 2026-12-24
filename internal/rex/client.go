@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -105,6 +106,39 @@ func (c *Client) Block(ctx context.Context, session, block, method string, args,
 		return seq, ErrNoInput
 	}
 	return seq, err
+}
+
+// ConfigReload makes Rex read init.lua again, which also restarts its plugins.
+// Rex answers a configuration that it can't load with diagnostics and not with
+// an error, and keeps the last one that worked. Here that is an error.
+func (c *Client) ConfigReload(ctx context.Context) error {
+	var reload Reload
+	if _, err := c.Call(ctx, "server.config_reload", nil, &reload); err != nil {
+		return err
+	}
+	var problems []string
+	for _, d := range reload.Diagnostics {
+		if d.Severity != SeverityError {
+			continue
+		}
+		if d.Source != "" {
+			d.Message = d.Source + ": " + d.Message
+		}
+		problems = append(problems, d.Message)
+	}
+	if len(problems) > 0 {
+		return errors.New("Rex's configuration has errors: " + strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+// PluginRestart returns when the restart has begun. Whether the plugin then
+// runs is in server.status.
+func (c *Client) PluginRestart(ctx context.Context, name string) error {
+	_, err := c.Call(ctx, "server.plugin_restart", struct {
+		Name string `json:"name"`
+	}{name}, nil)
+	return err
 }
 
 func (c *Client) run(ctx context.Context, l *link) {

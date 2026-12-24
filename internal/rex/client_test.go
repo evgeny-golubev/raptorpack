@@ -164,6 +164,57 @@ func TestServerStatusListsPlugins(t *testing.T) {
 	}
 }
 
+func TestReloadAndRestart(t *testing.T) {
+	ctx := setup(t)
+	s := rextest.New(t)
+	s.SetPlugins(rex.Plugin{Name: "raptorpack", PID: 42})
+	c := dial(ctx, t, s.Socket)
+
+	if err := c.PluginRestart(ctx, "raptorpack"); err != nil {
+		t.Error(err)
+	}
+	if err := c.ConfigReload(ctx); err != nil {
+		t.Error(err)
+	}
+	var refusal *rex.Error
+	if err := c.PluginRestart(ctx, "gone"); !errors.As(err, &refusal) || refusal.Code != rex.CodePluginNotFound {
+		t.Errorf("an unknown plugin: %v", err)
+	}
+	s.FailReload("module nope not found")
+	if err := c.ConfigReload(ctx); err == nil || !strings.Contains(err.Error(), "module nope not found") {
+		t.Errorf("a broken configuration: %v", err)
+	}
+	s.Refuse("server.config_reload", "", rex.CodeNotSupported)
+	if err := c.ConfigReload(ctx); !errors.As(err, &refusal) || refusal.Code != rex.CodeNotSupported {
+		t.Errorf("a refused reload: %v", err)
+	}
+}
+
+func TestReloadDiagnostics(t *testing.T) {
+	ctx := setup(t)
+	reload := func(diagnostics string) error {
+		t.Helper()
+		socket := serve(t, func(_ int, ws *websocket.Conn) {
+			_, _ = hear(ws)
+			say(ws, welcome)
+			_, _ = hear(ws)
+			say(ws, `{"type":"response","id":"1","seq":0,"payload":{"generation":2,"diagnostics":`+diagnostics+`}}`)
+			_, _ = hear(ws)
+		})
+		return dial(ctx, t, socket).ConfigReload(ctx)
+	}
+	warning := `{"severity":"warning","source":"init.lua:1","message":"odd"}`
+	for _, fine := range []string{"null", "[]", "[" + warning + "]"} {
+		if err := reload(fine); err != nil {
+			t.Errorf("%s: %v", fine, err)
+		}
+	}
+	err := reload(`[` + warning + `,{"severity":"error","source":"init.lua:2","message":"no nope"},{"severity":"error","message":"boom"}]`)
+	if want := "Rex's configuration has errors: init.lua:2: no nope; boom"; err == nil || err.Error() != want {
+		t.Errorf("got %v, want %s", err, want)
+	}
+}
+
 func TestEventsDuringCall(t *testing.T) {
 	ctx := setup(t)
 	s := rextest.New(t)
