@@ -2226,7 +2226,7 @@ A build can run beside the RaptorPack that the user's Rex runs, as a trial:
 | 4 Hub | Hub runs in AGENTS |
 | 5 Dashboard | The Dashboard, the crab pond and resume |
 | 6 Setup | `setup`, `doctor`, `update` and `uninstall` for the Lua plugin |
-| 7 Release | Docs, pictures and the release. In progress |
+| 7 Release | Docs and pictures. Only the release itself is left, see [Making a release](developing.md#making-a-release) |
 
 2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
 

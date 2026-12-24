@@ -173,7 +173,7 @@ make check-isolated
 
 **Depends on:** Task 10
 
-- [ ] "Stages" in `design.md`: stage 7 is done, and what is left is the release itself.
+- [x] "Stages" in `design.md`: stage 7 is done, and what is left is the release itself.
 
 ## After this plan (each step only with the user's OK)
 
