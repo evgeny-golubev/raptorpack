@@ -873,35 +873,64 @@ func TestClaudePluginEarlierFolderAfter20(t *testing.T) {
 }
 
 // It stays when uninstall runs before a setup took it over, also after one that was
-// killed before it saved the list.
+// killed before it saved the list. After one that saved it, uninstall puts it back.
 func TestClaudePluginFolderFrom20Stays(t *testing.T) {
 	folder := claudeFolder(t)
 	source := `{"source": "directory", "path": "` + folder + `"}`
 	const list = `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`
-	for n := 0; ; n++ {
+	untouched := 0
+	for n, crashed := 0, true; crashed; n++ {
 		h := claudeWithEarlier(t, source)
 		editPut(t, h.Installed(), list, 0o600)
 		if n > 0 {
-			crashAt(t, n, func() error {
+			crashed = crashAt(t, n, func() error {
 				_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
 				return err
 			})
-			if data, err := os.ReadFile(h.Installed()); err != nil {
-				t.Fatal(err)
-			} else if string(data) != list {
-				if n == 1 {
-					t.Fatal("no crash came before the list was saved")
-				}
-				return
-			}
+		}
+		data, err := os.ReadFile(h.Installed())
+		if err != nil {
+			t.Fatal(err)
 		}
 		out, err := h.uninstall("", UninstallOptions{Yes: true})
-		runWant(t, out, err, "Claude Code plugin stays, since it comes from your folder "+folder+". `claude plugin uninstall raptorpack@raptorpack` removes it.")
-		wantNone(t, out, "Removed:", "Run claude")
-		h.wantClaudeLog()
+		if string(data) == list {
+			untouched++
+			runWant(t, out, err, "Claude Code plugin stays, since it comes from your folder "+folder+". `claude plugin uninstall raptorpack@raptorpack` removes it.")
+			wantNone(t, out, "Removed:", "Run claude")
+			h.wantClaudeLog()
+		} else {
+			runWant(t, out, err)
+			wantNone(t, out, "comes from your folder")
+		}
 		if h.wantClaudeEarlier(source, "codex"); t.Failed() {
 			t.Fatalf("after a crash at %d", n)
 		}
+	}
+	if untouched < 2 {
+		t.Error("no crash came before the list was saved")
+	}
+}
+
+// Uninstall says nothing of a folder's plugin that setup never listed, or that is gone
+// from Claude Code.
+func TestClaudePluginFolderNotNamed(t *testing.T) {
+	market := `"raptorpack": {"source": {"source": "directory", "path": "` + claudeFolder(t) + `"}}`
+	for name, c := range map[string]struct {
+		programs string
+		plugins  []string
+	}{
+		"not listed":    {`"codex-daemon"`, []string{claudeUserScope(claudePluginID)}},
+		"not installed": {`"claude-plugin"`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newClaudePluginHome(t)
+			claudeFilesPut(t, filepath.Join(h.Home, ".claude"), market, c.plugins...)
+			editPut(t, h.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": [`+c.programs+`]}`, 0o600)
+			out, err := h.uninstall("", UninstallOptions{Yes: true})
+			runWant(t, out, err)
+			wantNone(t, out, "comes from your folder")
+			h.wantClaudeLog()
+		})
 	}
 }
 
