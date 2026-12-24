@@ -1316,6 +1316,7 @@ func TestFollowFocusOnAHubFloat(t *testing.T) {
 		focus("shell")
 		wants("the focus went back to a shell", "a", both)
 
+		focus("a")
 		focus("i")
 		follower.pin("b")
 		followWait(sendEvery)
@@ -1323,7 +1324,10 @@ func TestFollowFocusOnAHubFloat(t *testing.T) {
 		focus("j")
 		wants("another Hub float has the focus", "b", "codex-i running open | claude-d running docked open")
 		focus("a")
-		wants("a plain pane has the focus", "a", both)
+		wants("the focus went back to the kept pane", "b", "codex-i running open | claude-d running docked open")
+		focus("shell")
+		focus("a")
+		wants("a plain pane had the focus", "a", both)
 
 		focus("d")
 		wants("a docked Hub pane has the focus", "d", "codex-i running open | claude-d running docked open")

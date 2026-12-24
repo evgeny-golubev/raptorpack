@@ -56,7 +56,7 @@ type follower struct {
 
 	mu       sync.Mutex
 	pinned   string // a block ID, or empty to follow the focus
-	pinFocus string // the tab's focused pane when it was pinned
+	pinFocus string // the tab's focused pane when it was pinned, or focusKept for a Hub float
 	// shownChanges are those in the last snapshot, for the diff of a file in it.
 	shownChanges *changes.Data
 
@@ -240,13 +240,16 @@ func (f *follower) look(ctx context.Context, now time.Time) {
 	// a focus older than its own.
 	f.mu.Lock()
 	f.tab = f.model.tab(f.block)
-	pinned, pinFocus := f.pinned, f.pinFocus
-	f.mu.Unlock()
 	if f.tab.id != before.id {
 		f.members, f.shown = map[string]*member{}, nil
 		f.said, f.saidAt, f.news, f.places = tabTalk{}, time.Time{}, nil, nil
 		f.focusKept = ""
 	}
+	if f.hubFloat(f.pinFocus) {
+		f.pinFocus = f.focusKept // the focus going back there keeps the pin
+	}
+	pinned, pinFocus := f.pinned, f.pinFocus
+	f.mu.Unlock()
 	// Focus on a Hub float, such as one the sidecar toggled, doesn't move the details.
 	float := f.hubFloat(f.tab.focused)
 	if !float {
