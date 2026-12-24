@@ -1,8 +1,9 @@
 #!/bin/sh
 # shellcheck disable=SC2329,SC2016,SC2030,SC2031 # the checks run through check; subshells change RP
-# The real `raptorpack setup`, `doctor` and `uninstall` as a normal install in a
-# throwaway HOME, on a throwaway Rex Server. Never the user's server, HOME or
-# agents: `rp` is the only way to the binary, and it checks that each time.
+# The real `raptorpack setup`, `doctor`, `update` and `uninstall` as a normal
+# install in a throwaway HOME, on a throwaway Rex Server, with releases from a
+# server on 127.0.0.1. Never the user's server, HOME or agents, and never
+# GitHub: `rp` is the only way to the binary, and it checks that each time.
 
 # testlib.sh takes Go off the PATH and moves HOME, where Go's folders are.
 GO_BIN=$(command -v go) || {
@@ -12,17 +13,23 @@ GO_BIN=$(command -v go) || {
 GOENV=$("$GO_BIN" env GOENV) GOCACHE=$("$GO_BIN" env GOCACHE)
 GOMODCACHE=$("$GO_BIN" env GOMODCACHE) GOPATH=$("$GO_BIN" env GOPATH)
 export GOENV GOCACHE GOMODCACHE GOPATH GOPROXY=off
+# No https request leaves this Mac, so none reaches GitHub. Go never sends one
+# to 127.0.0.1 through a proxy.
+export HTTPS_PROXY=http://127.0.0.1:1
+unset NO_PROXY no_proxy
 
 # shellcheck source=tools/testlib.sh
 . "$(dirname "$0")/testlib.sh"
-trap 'stop_all; cleanup' EXIT
+HTTP_PID=
+trap 'stop_all; [ -z "$HTTP_PID" ] || kill "$HTTP_PID"; cleanup' EXIT
 require_rex_1_1
 
 unset RAPTORPACK_HOME REX_CONFIG
 RP=$HOME/opt/raptorpack
 RP_BINS="$RP $HOME/.local/bin/raptorpack"
 use_state "$HOME/.local/state/raptorpack"
-INIT=$HOME/.config/rex/init.lua
+REX=$HOME/.config/rex
+INIT=$REX/init.lua
 # What setup writes to, in the HOME.
 FOLDERS=".config .local .claude .codex .gemini .pi .cursor"
 rm "$HOME/.config/rex/extensions" "$INIT" || exit 1
@@ -58,6 +65,13 @@ only_ours() {
 	done)
 	[ -z "$outside" ] || stop "a link in the test HOME leads out of $N: $outside"
 	[ "$(command -v claude)" = "$N/bin/claude" ] || stop "claude is $(command -v claude), not the stub"
+	case $RELEASES in
+	http://127.0.0.1:[1-9]*) ;;
+	*) stop "the releases are at $RELEASES, not on 127.0.0.1" ;;
+	esac
+	# After a "=" it is only the build's -ldflags, which Go keeps in the binary
+	# also when they name no variable.
+	LC_ALL=C grep -qaE "(^|[^=])$RELEASES" "$RP" || stop "the binary $RP doesn't take its releases from $RELEASES"
 }
 
 # Every call of the binary, which can't ask.
@@ -66,16 +80,37 @@ rp() {
 	"$RP" "$@" </dev/null
 }
 
+# Serves $N/releases on a free port of 127.0.0.1, with each request in
+# $N/http.log, and sets HTTP_PID and RELEASES.
+RELEASES=
+GITHUB_RELEASES=https://github.com/evgeny-golubev/raptorpack/releases
+serve_releases() {
+	mkdir "$N/releases" || return 1
+	/usr/bin/python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$N/releases" >>"$N/http.log" 2>&1 &
+	HTTP_PID=$!
+	within 100 grep -qs '^Serving HTTP on 127\.0\.0\.1 port ' "$N/http.log" || {
+		echo "the server for the releases did not start:" >&2
+		cat "$N/http.log" >&2
+		return 1
+	}
+	RELEASES=http://127.0.0.1:$(sed -n 's/^Serving HTTP on 127\.0\.0\.1 port \([0-9]*\) .*/\1/p' "$N/http.log")
+}
+
 # The guard comes first: with one value changed, `rp` stops and runs nothing.
 # A stub stands in for the binary, in case the guard is what's broken.
 guard_stops_setup() {
-	printf '#!/bin/sh\ntouch %s\n' "'$N/ran'" >"$N/not-setup" && chmod +x "$N/not-setup" || return 1
+	printf '#!/bin/sh\n# %s\ntouch %s\n' "$RELEASES" "'$N/ran'" >"$N/not-setup" && chmod +x "$N/not-setup" || return 1
 	stops "HOME is" "HOME=${REAL_HOME:-/Users/x}" || return 1
 	stops "REX_SERVER is" "REX_SERVER=unix://${REAL_HOME:-/Users/x}/rex.sock" || return 1
 	stops "the state folder is" "RP_STATE=${REAL_HOME:-/Users/x}/.local/state/raptorpack" || return 1
 	stops "RAPTORPACK_HOME is" "RAPTORPACK_HOME=$N/rp" || return 1
 	stops "CLAUDE_CONFIG_DIR is" "CLAUDE_CONFIG_DIR=${REAL_HOME:-/Users/x}/.claude" || return 1
 	stops "claude is" "PATH=/usr/bin:/bin" || return 1
+	stops "the releases are" "RELEASES=$GITHUB_RELEASES" || return 1
+	for address in "$GITHUB_RELEASES" "" "setup.release=$RELEASES"; do
+		printf '#!/bin/sh\n# %s\ntouch %s\n' "$address" "'$N/ran'" >"$N/not-local" && chmod +x "$N/not-local" || return 1
+		stops "the binary" "RP=$N/not-local" || return 1
+	done
 	ln -s /usr/share "$HOME/.config/raptorpack"
 	stops "a link in the test HOME" "HOME=$HOME"
 	caught=$?
@@ -94,7 +129,7 @@ stops() {
 		trap - EXIT
 		RP=$N/not-setup
 		export "${2?}"
-		rp setup
+		rp update --yes
 		echo "it went on"
 	) 2>&1)
 	case $why in
@@ -105,15 +140,30 @@ stops() {
 	return 1
 }
 
+MODULE=github.com/evgeny-golubev/raptorpack/internal
+
 # Builds version $1 from $N/src to $2, with what git tracks as it is in the
-# worktree.
+# worktree. It looks for releases at $RELEASES only.
 build() {
 	[ -d "$N/src" ] || {
 		mkdir "$N/src" &&
 			(cd "$ROOT" && git ls-files -z | perl -0lne 'print if -e' | tar -cf - --null -T -) | tar -xf - -C "$N/src" || return 1
 	}
 	(cd "$N/src" && "$GO_BIN" build -o "$2" \
-		-ldflags "-X github.com/evgeny-golubev/raptorpack/internal/version.Version=$1" ./cmd/raptorpack)
+		-ldflags "-X $MODULE/version.Version=$1 -X $MODULE/setup.releases=$RELEASES" ./cmd/raptorpack)
+}
+
+# Builds 9.1.0, whose Lua plugin also logs $MARK, and lays it out as GitHub has
+# a release.
+MARK="raptorpack: this is the plugin of 9.1.0"
+ARCHIVE=raptorpack_9.1.0_darwin_$("$GO_BIN" env GOARCH).tar.gz
+SUMS=$N/releases/latest/download/checksums.txt
+release_9_1_0() {
+	entry=$N/src/lua/raptorpack/init.lua
+	folder=$N/releases/download/v9.1.0
+	mkdir -p "$folder" "${SUMS%/*}" "$N/9.1.0" && echo "rex.log(\"$MARK\")" >>"$entry" &&
+		build 9.1.0 "$N/9.1.0/raptorpack" && tar -czf "$folder/$ARCHIVE" -C "$N/9.1.0" raptorpack &&
+		(cd "$folder" && shasum -a 256 "$ARCHIVE") >"$SUMS"
 }
 
 # `claude plugin` and --version are the Go tests' stub, which logs to
@@ -141,9 +191,27 @@ EOF
 	sed 1d "$N/bin/claude"
 } >"$N/bin/claude.new" && mv "$N/bin/claude.new" "$N/bin/claude" && chmod +x "$N/bin/claude" || exit 1
 # Setup only asks the others for their version.
-for agent in codex agy pi opencode cursor-agent; do
+for agent in agy pi opencode cursor-agent; do
 	printf '#!/bin/sh\n[ "$*" = --version ] && echo "1.0.0 (stub)"\n' >"$N/bin/$agent" && chmod +x "$N/bin/$agent" || exit 1
 done
+
+# codex also runs in the Hub: it logs its call as testlib's claude does, its PID
+# to $N/codex.pid and each line typed into its pane to $N/typed.codex.
+{
+	printf '#!/bin/bash\nn='%s'\n' "$N"
+	cat <<'EOF'
+[ "${1:-}" = --version ] && exec echo "1.0.0 (stub)"
+printf -v argv ' %q' "$0" "HOME=$HOME" "PATH=$PATH" "$@"
+printf '%s\n' "${argv# }" >>"$n/argv.codex"
+echo $$ >"$n/codex.pid"
+printf '\033]7501;state=idle:app=codex\007'
+echo "stub codex ready"
+exec -a "$n/bin/codex" /bin/bash -c '
+while IFS= read -r line; do
+	printf "%s\n" "$line" >>"$1/typed.codex"
+done' codex "$n"
+EOF
+} >"$N/bin/codex" && chmod +x "$N/bin/codex" || exit 1
 
 # What the user had before RaptorPack. ~/.local/state is there already: other
 # programs share it, and --purge leaves it, also when setup made it.
@@ -224,7 +292,19 @@ sidecar_drawn() {
 	[ "$(sidecar_state "$SIDE" drawn_seq)" -gt 0 ] 2>/dev/null && shows "$SIDE" claude
 }
 
-S='' SIDE=''
+S='' CLAUDE='' SIDE=''
+
+# Sets SIDE to the one sidecar, which draws the tab's claude.
+draw_sidecar() {
+	SIDE=$(our_blocks | sed -n 's/^dev\.raptorpack\.sidecar //p')
+	# With no client attached, nothing draws the block until it has a size.
+	rx block call -b "$SIDE" resize '{"columns":40,"rows":60}' >/dev/null || return 1
+	within 100 sidecar_drawn || {
+		echo "the sidecar draws no claude: $(rx block call -b "$SIDE" state '{}')" >&2
+		rx capture -b "$SIDE" >&2
+		return 1
+	}
+}
 
 smoke_setup_fresh() {
 	S=$(new_session setup) || return 1
@@ -241,21 +321,14 @@ smoke_setup_fresh() {
 
 	shell=$(focused_block "$S") || return 1
 	start=$(now_ms)
-	rx run -s "$S" -b "$shell" --split=below --focus=false --shell=none -- "$N/bin/claude" >/dev/null || return 1
+	CLAUDE=$(rx run -s "$S" -b "$shell" --split=below --focus=false --shell=none -- "$N/bin/claude") || return 1
 	wait_blocks "$S" dev.raptorpack.sidecar 1 || return 1
 	took=$(($(now_ms) - start))
 	[ "$took" -le 5000 ] || {
 		echo "the sidecar came after $took ms" >&2
 		return 1
 	}
-	SIDE=$(our_blocks | sed -n 's/^dev\.raptorpack\.sidecar //p')
-	# With no client attached, nothing draws the block until it has a size.
-	rx block call -b "$SIDE" resize '{"columns":40,"rows":20}' >/dev/null || return 1
-	within 100 sidecar_drawn || {
-		echo "the sidecar draws no claude: $(rx block call -b "$SIDE" state '{}')" >&2
-		rx capture -b "$SIDE" >&2
-		return 1
-	}
+	draw_sidecar || return 1
 
 	for hook in "claude wait" "claude post-tool"; do
 		grep -qF "'$RP' hook $hook" "$HOME/.claude/settings.json" || {
@@ -307,10 +380,151 @@ smoke_uninstall_fresh() {
 	}
 }
 
+# A normal install of 9.0.0 with its daemon.
+setup_9_0_0() {
+	only_ours
+	cmp -s "$N/raptorpack-9.0.0" "$RP" || cp "$N/raptorpack-9.0.0" "$RP" || return 1
+	rp_works setup --yes && within 60 daemon_answers && within 100 all_at 9.0.0 || {
+		echo "9.0.0 isn't installed with all its parts: $(versions)" >&2
+		return 1
+	}
+}
+
+# The versions of the binary, the Lua files, the plugin that Rex runs and the
+# daemon that answers.
+versions() {
+	echo "$(rp version)" "$(cat "$REX/extensions/raptorpack/version.lua")" "$(cat "$RP_STATE/plugin.loaded")" \
+		"$(rp doctor --json | perl -MJSON::PP -e 'local $/; print decode_json(<STDIN>)->{daemon}{version} // "none"')"
+}
+
+all_at() {
+	[ "$(versions 2>/dev/null)" = "raptorpack $1 return \"$1\" $1 $1" ]
+}
+
+# Wants exactly the requests for "$@" in $N/http.log, which it empties.
+asked_for() {
+	printf 'GET %s\n' "$@" >"$N/http.want"
+	sed -n 's/.*"\([A-Z]* [^ ]*\) HTTP.*/\1/p' "$N/http.log" | diff "$N/http.want" - >&2 || {
+		echo "update asked for other files than it should" >&2
+		return 1
+	}
+	: >"$N/http.log"
+}
+
+smoke_update_bad_sum() {
+	setup_9_0_0 || return 1
+	: >"$N/http.log"
+	cp "$SUMS" "$N/sums" && echo "$(printf another | shasum -a 256 | cut -d ' ' -f 1)  $ARCHIVE" >"$SUMS" || return 1
+	home_files | grep '^\.config/' >"$N/config.before"
+	pids=$(daemon_pids)
+	only_ours
+	rp update --yes >"$N/out" 2>&1
+	code=$?
+	cp "$N/sums" "$SUMS" || return 1
+	[ "$code" = 1 ] && said "doesn't have the checksum in checksums.txt" || {
+		echo "update exits $code, want 1:" >&2
+		cat "$N/out" >&2
+		return 1
+	}
+	home_files | grep '^\.config/' | diff "$N/config.before" - >&2 && cmp "$N/raptorpack-9.0.0" "$RP" >&2 &&
+		[ "$(ls -A "${RP%/*}")" = raptorpack ] && [ "$(daemon_pids)" = "$pids" ] && all_at 9.0.0 || {
+		echo "after a wrong sum it isn't 9.0.0 as before: $(versions), $(ls -A "${RP%/*}"), daemon $pids then $(daemon_pids)" >&2
+		return 1
+	}
+	asked_for /latest/download/checksums.txt "/download/v9.1.0/$ARCHIVE"
+}
+
+typed() {
+	grep -qxF "$1" "$N/typed.codex" 2>/dev/null
+}
+
+# The sidecar has a codex row with $1.
+codex_row() {
+	rx capture -b "$SIDE" | grep codex | grep -qF "$1"
+}
+
+smoke_update() {
+	setup_9_0_0 || return 1
+	: >"$N/http.log"
+	# The tab's claude still runs since smoke_setup_fresh.
+	wait_blocks "$S" dev.raptorpack.sidecar 1 && draw_sidecar || return 1
+	blocks=$(our_blocks)
+	started=$(rp hub run codex "wait for me" --mode interactive --session "$S" --parent "$CLAUDE" --json) &&
+		run=$(printf '%s\n' "$started" | perl -MJSON::PP -e 'local $/; print decode_json(<STDIN>)->{id}') &&
+		within 100 [ -s "$N/codex.pid" ] || {
+		echo "no Hub run of codex: $started" >&2
+		return 1
+	}
+	agent=$(cat "$N/codex.pid")
+	within 100 codex_row codex || {
+		echo "the sidecar draws no codex before the update:" >&2
+		rx capture -b "$SIDE" >&2
+		return 1
+	}
+	pids=$(daemon_pids)
+	! grep -qF "$MARK" "$N/server.log" || return 1
+
+	rp_works update --yes && said "Installed RaptorPack 9.1.0." && said "Replaced the daemon, and Hub agents keep running." || return 1
+	asked_for /latest/download/checksums.txt "/download/v9.1.0/$ARCHIVE" || return 1
+	within 100 all_at 9.1.0 || {
+		echo "after the update not all is 9.1.0: $(versions)" >&2
+		return 1
+	}
+	[ "$(daemon_pids | grep -c .)" = 1 ] && [ "$(daemon_pids)" != "$pids" ] || {
+		echo "daemon $pids is now $(daemon_pids)" >&2
+		return 1
+	}
+	within 50 grep -qF "$MARK" "$N/server.log" || {
+		echo "Rex doesn't run the plugin of 9.1.0" >&2
+		return 1
+	}
+
+	[ "$(cat "$N/codex.pid")" = "$agent" ] && [ "$(ps -o comm= -p "$agent")" = "$N/bin/codex" ] && [ "$(grep -c . "$N/argv.codex")" = 1 ] || {
+		echo "the Hub agent $agent didn't live on: $(cat "$N/argv.codex")" >&2
+		return 1
+	}
+	rp_works hub send "$run" "hello after the update" && within 50 typed "hello after the update" || {
+		echo "the Hub agent got no message: $(cat "$N/typed.codex")" >&2
+		return 1
+	}
+	rp_works doctor && said "Nothing is broken." || return 1
+	# The end of the run is only on screen when the new plugin draws the new
+	# daemon's data in the old block.
+	! codex_row "■" && rp_works hub stop "$run" && within 100 codex_row "■" && sidecar_drawn && [ "$(our_blocks)" = "$blocks" ] || {
+		echo "the sidecar doesn't draw the end of the run, or the blocks are others: $blocks, now $(our_blocks)" >&2
+		rx capture -b "$SIDE" >&2
+		return 1
+	}
+}
+
+smoke_update_latest() {
+	all_at 9.1.0 || {
+		echo "skipped: smoke_update did not pass" >&2
+		return 1
+	}
+	: >"$N/http.log"
+	pids=$(daemon_pids)
+	rp_works update --yes && said "RaptorPack 9.1.0 is the latest version." && said "The installed items need no change." || return 1
+	asked_for /latest/download/checksums.txt || return 1
+	[ "$(daemon_pids)" = "$pids" ] && all_at 9.1.0
+}
+
+# 9.1.0 goes without a trace too, and 9.0.0 is there for the checks after it.
+smoke_uninstall_updated() {
+	rp_works uninstall --yes --purge && within 50 no_blocks_of_ours && [ -z "$(daemon_pids)" ] || {
+		echo "left after uninstall: daemon $(daemon_pids), $(our_blocks)" >&2
+		return 1
+	}
+	home_files | diff "$N/home.before" - >&2 || {
+		echo "the HOME isn't as it was before setup" >&2
+		return 1
+	}
+	cp "$N/raptorpack-9.0.0" "$RP"
+}
+
 # RaptorPack 3's checkout and an older one, as links in the HOME lead to them.
 V3=$N/raptorpack3
 OLDER=$N/raptorpack3-stage2
-REX=$HOME/.config/rex
 V3_LINE='require("extensions.raptorpack.config")'
 
 # Lua that adds the line $1 to $N/loads each time Rex loads it.
@@ -734,13 +948,17 @@ smoke_setup_killed() {
 	done
 }
 
-users_home && build 9.0.0 "$RP" || exit 1
+serve_releases && users_home && build 9.0.0 "$RP" && cp "$RP" "$N/raptorpack-9.0.0" && release_9_1_0 || exit 1
 no_real_agents
 guard_stops_setup || exit 1
 echo "ok   guard_stops_setup"
 start_server || exit 1
 guarded smoke_setup_fresh
 guarded smoke_uninstall_fresh
+guarded smoke_update_bad_sum
+guarded smoke_update
+guarded smoke_update_latest
+guarded smoke_uninstall_updated
 v3_checkouts || exit 1
 guarded smoke_setup_over_v3
 guarded smoke_uninstall_blocked

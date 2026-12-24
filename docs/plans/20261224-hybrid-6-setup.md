@@ -706,11 +706,11 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 31, Task 37
 
-- [ ] Build 9.0.0 and 9.1.0 from the same `$N/src`, both with `releases` on `http://127.0.0.1:<port>` (Approach 17); 9.1.0 has one more line in a Lua file (a log mark). Lay out `latest/download/checksums.txt` and `download/v9.1.0/<archive>`, and serve them with `python3 -m http.server --bind 127.0.0.1`, stopped by its PID.
-- [ ] `smoke_update`: setup with 9.0.0; a Hub run of a stub agent that waits; `update --yes`; then `version` is 9.1.0, `version.lua`, `plugin.loaded` and the running daemon too; the server's log has the mark; the sidecar is the same block and draws; the Hub agent has the same PID and still takes a message; `doctor` exits 0.
-- [ ] `smoke_update_bad_sum`: a wrong sum exits 1, and the binary, Lua and daemon stay 9.0.0. `smoke_update_latest`: on 9.1.0 it says that it is the newest.
-- [ ] Tests: the guard fails a binary whose strings don't have the 127.0.0.1 address, before any `update` runs; the HTTP log has only the two expected paths.
-- [ ] run tests - must pass (`make check-setup`)
+- [x] Build 9.0.0 and 9.1.0 from the same `$N/src`, both with `releases` on `http://127.0.0.1:<port>` (Approach 17); 9.1.0 has one more line in a Lua file (a log mark). Lay out `latest/download/checksums.txt` and `download/v9.1.0/<archive>`, and serve them with `python3 -m http.server --bind 127.0.0.1`, stopped by its PID.
+- [x] `smoke_update`: setup with 9.0.0; a Hub run of a stub agent that waits; `update --yes`; then `version` is 9.1.0, `version.lua`, `plugin.loaded` and the running daemon too; the server's log has the mark; the sidecar is the same block and draws; the Hub agent has the same PID and still takes a message; `doctor` exits 0.
+- [x] `smoke_update_bad_sum`: a wrong sum exits 1, and the binary, Lua and daemon stay 9.0.0. `smoke_update_latest`: on 9.1.0 it says that it is the newest.
+- [x] Tests: the guard fails a binary whose strings don't have the 127.0.0.1 address, before any `update` runs; the HTTP log has only the two expected paths.
+- [x] run tests - must pass (`make check-setup`)
 
 ### Task 39: Verify acceptance criteria
 
