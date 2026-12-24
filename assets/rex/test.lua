@@ -141,7 +141,7 @@ local ok, err = pcall(function()
 	equal(starts[1].options.stderr, false, "no errors are kept")
 	equal(#opened, 0, "nothing to log")
 
-	equal(count, 9, "the actions without v1_actions")
+	equal(count, 12, "the actions without v1_actions")
 	equal(#keys, 0, "no keys without v1_actions")
 	for name in pairs(defined) do
 		equal(name:match("^raptorpack_") ~= nil, true, name .. " isn't a name of 1.x")
@@ -236,6 +236,53 @@ local ok, err = pcall(function()
 	equal(defined.raptorpack_sidecar_toggle.title, "RaptorPack: Toggle Sidecar", "the toggle's title")
 	equal(defined.raptorpack_sidecar_auto_show.title, "RaptorPack: Sidecar Auto-Show", "the setting's title")
 	sidecar(defined.raptorpack_sidecar_toggle, defined.raptorpack_sidecar_auto_show)
+
+	do
+		local toggle = defined.raptorpack_pond_toggle
+		equal(toggle.title .. ", " .. toggle.category, "RaptorPack: Toggle Pond, RaptorPack", "the pond toggle in the palette")
+		for _, word in ipairs({ "shown", "hidden" }) do
+			answers({ ok = true, code = 0, stdout = word .. "\n", stderr = "" })
+			equal(toggle.run({ session_id = "s1", block_id = "b2" }), word, "the pond toggle's result")
+		end
+		local argv = runs[#runs].argv
+		equal(#argv, 7, "no shell for the pond")
+		equal(argv[1], bin, "the pond's binary as it is")
+		equal(argv[2] .. " " .. argv[3], "pond toggle", "the pond's command")
+		local ids = { [argv[4]] = argv[5], [argv[6]] = argv[7] }
+		equal(ids["--session"], "s1", "the pond's session")
+		equal(ids["--block"], "b2", "the pond's pane")
+		toggle.run({ session_id = "s1" })
+		equal(last_run(), bin .. " pond toggle --session s1", "the pond without a pane")
+		answers({ ok = false, code = 1, stdout = "", stderr = "raptorpack pond: the Agent Dashboard's tab has no pond\n" })
+		equal(failure_of(toggle, { session_id = "s1" }), "raptorpack pond: the Agent Dashboard's tab has no pond", "the pond toggle's reason")
+	end
+
+	local floats_before = #layers
+	view = {
+		active_window_id = "w2",
+		windows = {
+			{ window_id = "w1", layers = { { kind = "tiled", blocks = { { block_id = "b1" }, { block_id = "b2" } } } } },
+			{
+				window_id = "w2",
+				layers = { { kind = "float", blocks = { { block_id = "b4" } } }, { kind = "tiled", blocks = { { block_id = "b3" } } } },
+			},
+		},
+	}
+	--- What a Dashboard action runs. `place` is the flag it always passes.
+	local function dashboard(action, place)
+		answers({ ok = true, code = 0, stdout = "", stderr = "" })
+		equal(action.run({ session_id = "s1", block_id = "b2" }), nil, action.name .. " has no result")
+		equal(last_run(), bin .. " dashboard" .. place .. " --for b2", "it opens by the focused pane")
+		action.run({ session_id = "s1" })
+		equal(last_run(), bin .. " dashboard" .. place .. " --for b3", "without one, by a tiled pane of the active tab")
+		answers({ ok = false, code = 1, stdout = "", stderr = "raptorpack dashboard: the pane b2 isn't in Rex\n" })
+		equal(failure_of(action, { session_id = "s1", block_id = "b2" }), "raptorpack dashboard: the pane b2 isn't in Rex", "the binary's reason")
+	end
+	equal(defined.raptorpack_dashboard.title, "RaptorPack: Agent Dashboard", "the Dashboard's title")
+	equal(defined.raptorpack_dashboard_tab.title, "RaptorPack: Agent Dashboard in a Tab", "the title of the one in a tab")
+	dashboard(defined.raptorpack_dashboard, "")
+	dashboard(defined.raptorpack_dashboard_tab, " --tab")
+	equal(#layers, floats_before, "the daemon opens the Dashboard")
 
 	--- The answer to a Hub command, as the binary prints it.
 	local function says(value, code)
@@ -477,9 +524,19 @@ local ok, err = pcall(function()
 
 	defined, count = setup({ bin = bin, v1_actions = true })
 	equal(#starts, 2, "every config load starts it")
-	equal(count, 19, "the actions with v1_actions")
+	equal(count, 23, "the actions with v1_actions")
 	equal(defined.rex_crab_pond_toggle, nil, "no pond action of 1.x")
 	sidecar(defined.rex_sidecar_toggle, defined.rex_sidecar_auto_show)
+
+	local v1_dashboard = defined.rex_sidecar_dashboard
+	equal(v1_dashboard.title .. ", " .. v1_dashboard.category, "Agent Dashboard, Claude Code", "the Dashboard of 1.x")
+	dashboard(v1_dashboard, "")
+	answers({ ok = true, code = 0, stdout = "", stderr = "" })
+	v1_dashboard.run({ session_id = "s1", block_id = "b3" }, { workspace = "w1" })
+	equal(last_run(), bin .. " dashboard --for b1", "the workspace is a tab, which the pane can be outside of")
+	local elsewhere = failure_of(v1_dashboard, { session_id = "s1", block_id = "b3" }, { workspace = "ws-ab12" })
+	equal(elsewhere, "raptorpack: no tab ws-ab12 to open in", "a workspace that isn't a tab of the session")
+
 	--- An action's arguments as "name:type", sorted.
 	local function takes(name)
 		return (shown(defined[name].args):gsub("=", ":"))
@@ -493,8 +550,9 @@ local ok, err = pcall(function()
 	equal(takes("hub_stop"), "id:string?", "and for stop")
 	equal(takes("hub_dock"), "id:string? ratio:number? side:string?", "and for dock")
 	equal(takes("hub_float"), "id:string?", "and for float")
+	equal(takes("rex_sidecar_dashboard"), "workspace:string?", "and for the Dashboard")
 	local hyper_h = "cmd+ctrl+alt+shift+h>"
-	equal(table.concat(keys, ", "), hyper_h .. "r hub_run, "
+	equal(table.concat(keys, ", "), "cmd+ctrl+alt+shift+d rex_sidecar_dashboard, " .. hyper_h .. "r hub_run, "
 		.. hyper_h .. "s hub_send, " .. hyper_h .. "t hub_toggle, " .. hyper_h .. "x hub_stop", "the keys of 1.x")
 
 	hub_changes("hub_", defined)
@@ -525,6 +583,11 @@ local ok, err = pcall(function()
 	equal(#hub(defined.hub_status, {}, {}, says({}), "status --json").runs, 0, "no runs")
 
 	equal(#starts, 2, "the actions start no daemon themselves")
+	local short = { sidecar = true, pond = true, dashboard = true, hub = true }
+	for _, r in ipairs(runs) do
+		equal(short[r.argv[2]], true, r.argv[2] .. " ends by itself")
+		equal(r.options.timeout < 30, true, "Rex ends an action after 30 seconds")
+	end
 
 	start_error = "no such file:\n\"raptorpack\""
 	M.setup({ bin = bin })

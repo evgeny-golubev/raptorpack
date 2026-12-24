@@ -542,9 +542,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 5, Task 20
 
-- [ ] "RaptorPack: Agent Dashboard" (follows `dashboard.open`) and "RaptorPack: Agent Dashboard in a Tab", passing the action's pane, else the active tab's first split, as `--for`; "RaptorPack: Toggle Pond" running `pond toggle` with `run_in_tab` (`--session`, `--block`). With `v1_actions = true`, `rex_sidecar_dashboard` with the key `cmd+ctrl+alt+shift+d` as 2.0.
-- [ ] Tests in `test.lua` (faked exec): each action's argv, also with only `ctx.session_id`; no action runs a long verb.
-- [ ] run tests - must pass (`make check-server`)
+- [x] "RaptorPack: Agent Dashboard" (follows `dashboard.open`) and "RaptorPack: Agent Dashboard in a Tab", passing the action's pane, else the active tab's first split, as `--for`; "RaptorPack: Toggle Pond" running `pond toggle` with `run_in_tab` (`--session`, `--block`). With `v1_actions = true`, `rex_sidecar_dashboard` with the key `cmd+ctrl+alt+shift+d` as 2.0.
+- [x] Tests in `test.lua` (faked exec): each action's argv, also with only `ctx.session_id`; no action runs a long verb.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 29: Fed smokes: Dashboard
 
