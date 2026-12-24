@@ -298,12 +298,11 @@ func (d *dashboards) readTab(ctx context.Context, id string, said conversation) 
 	if err != nil {
 		return nil, err
 	}
-	user := talker{Caller: threads.Caller{Author: threads.User, Tab: tab.ID}}
-	chat, err := d.talk.chat(ctx, user, wire.TalkTab{})
+	chat, err := d.talk.chat(ctx, tab.ID)
 	if err != nil {
 		return members, err
 	}
-	said.chats[id] = chat.(sessiontab.Talk)
+	said.chats[id] = chat
 	return members, nil
 }
 

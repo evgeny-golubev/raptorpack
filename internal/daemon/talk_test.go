@@ -293,8 +293,8 @@ func TestLongThread(t *testing.T) {
 	}
 }
 
-// talk_chat is a tab's CHAT by Rex's ID: also when its threads are too long for
-// talk_read, and when another tab has the same address.
+// A tab's CHAT in the Dashboard: also when its threads are too long for talk_read, and
+// when another tab has the same address.
 func TestTalkChat(t *testing.T) {
 	d := newTalkTrial(t)
 	thread := int64(0)
@@ -311,18 +311,20 @@ func TestTalkChat(t *testing.T) {
 		return err == nil && tab.ID != 0
 	})
 
-	var said sessiontab.Talk
-	uiMust(t, d.call(d.shell, wire.MethodTalkChat, wire.TalkTab{TabID: d.tab}, &said))
-	if len(said.Chat) != 8 || said.Chat[0].Text != "why?" || !strings.HasPrefix(said.Chat[1].Text, "ok ok") || len(said.Chat[1].Text) > 400 {
+	chat := func(window string) []sessiontab.ChatLine {
+		t.Helper()
+		tab, err := d.threads.TabOf(testContext(t), window)
+		uiMust(t, err)
+		said, err := d.chat(testContext(t), tab.ID)
+		uiMust(t, err)
+		return said.Chat
+	}
+	if said := chat(d.tab); len(said) != 8 || said[0].Text != "why?" || !strings.HasPrefix(said[1].Text, "ok ok") || len(said[1].Text) > 400 {
 		t.Errorf("the chat of api: %+v", said)
 	}
-	said = sessiontab.Talk{}
-	uiMust(t, d.call(d.shell, wire.MethodTalkChat, wire.TalkTab{TabID: twin}, &said))
-	if len(said.Chat) != 0 {
+	if said := chat(twin); len(said) != 0 {
 		t.Errorf("the chat of the other api: %+v", said)
 	}
-	wantRefused(t, "an agent of another tab", d.call(d.other, wire.MethodTalkChat, wire.TalkTab{TabID: d.tab}, nil), "failed", "another tab")
-	wantRefused(t, "an unknown tab", d.call(d.shell, wire.MethodTalkChat, wire.TalkTab{TabID: "window:none"}, nil), "failed", "doesn't know this tab")
 }
 
 func TestWhoSpeaks(t *testing.T) {

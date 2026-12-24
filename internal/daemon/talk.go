@@ -37,7 +37,6 @@ const (
 var (
 	errBadTalk     = errors.New("a part of this call is missing or wrong")
 	errTalkTooLong = errors.New("these posts are too long for one answer: read one thread, one request, or only posts after a number, with --since")
-	errUnknownTab  = errors.New("RaptorPack doesn't know this tab yet")
 )
 
 // talk is the agents' conversation.
@@ -248,8 +247,7 @@ func (t *talk) handle(to *server) {
 	t.serve(to, map[string]talkMethod{
 		wire.MethodTalkAsk: taking(t.ask), wire.MethodTalkSay: taking(t.say),
 		wire.MethodTalkAnswer: taking(t.answer), wire.MethodTalkHold: taking(t.hold), wire.MethodTalkCancel: taking(t.cancel),
-		wire.MethodTalkRead: taking(t.read), wire.MethodTalkChat: taking(t.chat),
-		wire.MethodTalkWait: taking(t.wait), wire.MethodTalkWho: taking(t.who),
+		wire.MethodTalkRead: taking(t.read), wire.MethodTalkWait: taking(t.wait), wire.MethodTalkWho: taking(t.who),
 		wire.MethodHeldAnswer: taking(t.answerHeld), wire.MethodHeldCancel: taking(t.cancelHeld),
 	})
 }
@@ -307,8 +305,8 @@ func (t *talk) call(ctx context.Context, c *client, method string, params json.R
 	if err != nil {
 		return nil, fmt.Errorf("can't tell who calls, so try again: %w", err)
 	}
-	if named.Tab != "" || named.TabID != "" {
-		tab, err := t.namedTab(ctx, named)
+	if named.Tab != "" {
+		tab, err := t.threads.FindTab(ctx, named.Tab)
 		if err != nil {
 			return nil, err
 		}
@@ -321,18 +319,6 @@ func (t *talk) call(ctx context.Context, c *client, method string, params json.R
 		who.tab = tab
 	}
 	return do(ctx, who, params)
-}
-
-// namedTab is the tab that a call names, by Rex's ID first.
-func (t *talk) namedTab(ctx context.Context, named wire.TalkTab) (threads.Tab, error) {
-	if named.TabID == "" {
-		return t.threads.FindTab(ctx, named.Tab)
-	}
-	tab, err := t.threads.TabOf(ctx, named.TabID)
-	if err == nil && tab.ID == 0 {
-		err = errUnknownTab
-	}
-	return tab, err
 }
 
 // caller is an agent only when the process that connected runs under the one in the
@@ -499,12 +485,12 @@ func (t *talk) read(ctx context.Context, who talker, p wire.TalkRead) (any, erro
 }
 
 // chat is what Session's CHAT shows of the tab.
-func (t *talk) chat(ctx context.Context, who talker, _ wire.TalkTab) (any, error) {
-	latest, err := t.threads.Latest(ctx, who.Caller, 0, talkThreads)
-	if err != nil {
-		return nil, err
-	}
+func (t *talk) chat(ctx context.Context, tab int64) (sessiontab.Talk, error) {
 	var said sessiontab.Talk
+	latest, err := t.threads.Latest(ctx, threads.Caller{Author: threads.User, Tab: tab}, 0, talkThreads)
+	if err != nil {
+		return said, err
+	}
 	said.SetChat(latest)
 	return said, nil
 }
