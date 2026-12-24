@@ -562,9 +562,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 26
 
-- [ ] rex-resume's rule and mode, and 1.x's folder behind a `Replaced` link (Approach 11).
-- [ ] Tests: the line active, switched off by us, commented by the user, missing, and no 1.x at all; each mode, and an unknown one that is named; a value in `config.toml` wins.
-- [ ] run tests - must pass (`go test -race ./internal/setup/...`)
+- [x] rex-resume's rule and mode, and 1.x's folder behind a `Replaced` link (Approach 11).
+- [x] Tests: the line active, switched off by us, commented by the user, missing, and no 1.x at all; each mode, and an unknown one that is named; a value in `config.toml` wins.
+- [x] run tests - must pass (`go test -race ./internal/setup/...`)
 
 ### Task 28: Import: v3 chats
 

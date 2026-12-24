@@ -413,9 +413,7 @@ func TestImportNoSettings(t *testing.T) {
 func TestImportCheckout(t *testing.T) {
 	for name, init := range map[string]string{
 		"no init.lua": "",
-		"crab-pond":   "require(\"extensions.rex-crab-pond\")\n",
 		"comment":     "-- require(\"extensions.rex-sidecar\")\n",
-		"rex-flow":    "require(\"extensions.rex-flow\")\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newV1Home(t)
@@ -684,6 +682,144 @@ func TestImportLinkedExtensions(t *testing.T) {
 	h.link(checkout, filepath.Dir(h.sidecar))
 	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
 	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in ", "\n  - the tree view, to ")
+}
+
+// Setup replaced that link with a folder of its own.
+func TestImportReplacedExtensions(t *testing.T) {
+	for name, target := range map[string]string{"absolute": "HOME/src/rex-extensions", "relative": "../../src/rex-extensions"} {
+		t.Run(name, func(t *testing.T) {
+			h := newV1Home(t)
+			checkout := filepath.Join(h.Home, "src", "rex-extensions")
+			h.put(filepath.Join(checkout, "rex-sidecar", "settings.json"), `{"tree": true}`)
+			h.put(filepath.Join(checkout, "rex-sidecar", v1TasksFile), v1Tasks)
+			h.put(filepath.Join(checkout, "rex-crab-pond", "settings.json"), `{"auto_show": false}`)
+			h.put(filepath.Join(checkout, "rex-resume", "settings.json"), `{"mode": "any_full"}`)
+			h.put(filepath.Join(h.extensions(), "raptorpack", "config.lua"), "-- ours\n")
+			r, err := loadRecord(h.Home, h.Installed())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Replaced[h.extensions()] = strings.ReplaceAll(target, "HOME", h.Home)
+			if err := r.save(); err != nil {
+				t.Fatal(err)
+			}
+			out, err := h.run("", SetupOptions{DryRun: true, Import: true}, false)
+			runWant(t, out, err, "  - the tabs Changes, to plugins in ", "  - the tree view, to ", "  - the state of Google Tasks, to ",
+				"  - the crab pond's auto-show off, to ", "  - "+resumeOff, "  - rex-resume's mode any_full, to ")
+		})
+	}
+}
+
+const resumeOff = "resume after a Rex restart off, to "
+
+func TestImportResume(t *testing.T) {
+	const line = "require(\"extensions.rex-resume\")\n"
+	const sidecar = "require(\"extensions.rex-sidecar\")\n"
+	for _, test := range []struct {
+		name, init, toml string
+		folder           bool
+		want, set        bool
+	}{
+		{name: "active", init: line, folder: true, want: true},
+		{name: "loaded in another way", init: "local r = require('extensions.rex-resume')\n", folder: true, want: true},
+		{name: "switched off", init: switchMarker + line, folder: true, want: true},
+		{name: "switched off, no folder", init: switchMarker + sidecar + switchMarker + line, want: true},
+		{name: "switched off by v3", init: v3Off + line, want: true},
+		{name: "commented by the user", init: sidecar + "-- " + line, set: true},
+		{name: "commented by the user, only the folder", init: "-- " + line, folder: true, set: true},
+		{name: "missing, 1.x active", init: "require(\"extensions.rex-flow\")\n", set: true},
+		{name: "missing, 1.x switched off", init: switchMarker + sidecar, set: true},
+		{name: "missing, 1.x switched off by v3", init: v3Off + sidecar, set: true},
+		{name: "missing, only the folder", init: "-- mine\n", folder: true, set: true},
+		{name: "no init.lua", folder: true, set: true},
+		{name: "on in config.toml", init: sidecar, toml: "[resume]\nenabled = true\n", want: true, set: true},
+		{name: "no 1.x", init: "require(\"annorex\").setup{}\n", want: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newV1Home(t)
+			if test.init != "" {
+				h.put(h.init, test.init)
+			}
+			if test.folder {
+				h.put(filepath.Join(v1Resume(h.Home), "init.lua"), "-- stub\n")
+			}
+			if test.toml != "" {
+				h.put(h.Settings(), test.toml)
+			}
+			out, err := h.run("", SetupOptions{DryRun: true, Import: true}, false)
+			runWant(t, out, err)
+			if offered := strings.Contains(out, resumeOff); offered != (test.set && test.toml == "") {
+				t.Errorf("offered %v:\n%s", offered, out)
+			}
+			v1 := findV1(context.Background(), h.Paths, time.Now())
+			for _, part := range v1.parts {
+				if err := part.copy(&importRun{ctx: context.Background(), p: h.Paths}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c, err := config.Load(h.Settings())
+			if err != nil || c.Resume.Enabled != test.want {
+				t.Errorf("config.toml has resume %v, %v; want %v", c.Resume.Enabled, err, test.want)
+			}
+			if set, err := settingsSet(h.Settings()); err != nil || set["resume.enabled"] != test.set {
+				t.Errorf("resume.enabled is set: %v, %v; want %v", set["resume.enabled"], err, test.set)
+			}
+			if v1 := findV1(context.Background(), h.Paths, time.Now()); len(v1.parts) > 0 {
+				t.Errorf("a second run offers %s", whatOf(v1.parts))
+			}
+		})
+	}
+}
+
+func TestImportResumeMode(t *testing.T) {
+	for _, test := range []struct{ name, saved, toml, want, says string }{
+		{name: "allow_full", saved: `{"mode": "allow_full"}`, want: "allow_full"},
+		{name: "allow_name", saved: `{"mode": "allow_name"}`, want: "allow_name", says: "  - rex-resume's mode allow_name, to "},
+		{name: "any_full", saved: `{"mode": "any_full"}`, want: "any_full", says: "  - rex-resume's mode any_full, to "},
+		{name: "none", saved: `{}`, want: "allow_full"},
+		{name: "unknown", saved: `{"mode": "all"}`, want: "allow_full", says: "  - rex-resume's mode \"all\", which RaptorPack doesn't know\n"},
+		{name: "in config.toml", saved: `{"mode": "any_full"}`, toml: "[resume]\nmode = \"allow_name\"\n", want: "allow_name"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newV1Home(t)
+			h.put(h.init, switchMarker+"require(\"extensions.rex-resume\")\n")
+			h.put(filepath.Join(v1Resume(h.Home), "settings.json"), test.saved)
+			if test.toml != "" {
+				h.put(h.Settings(), test.toml)
+			}
+			before := h.v1Snapshot()
+			out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+			runWant(t, out, err, test.says)
+			if test.says == "" && strings.Contains(out, "rex-resume's mode") {
+				t.Errorf("names the mode:\n%s", out)
+			}
+			if c, err := config.Load(h.Settings()); err != nil || string(c.Resume.Mode) != test.want || !c.Resume.Enabled {
+				t.Errorf("config.toml has %+v, %v; want the mode %s", c.Resume, err, test.want)
+			}
+			if h.v1Snapshot() != before {
+				t.Error("the import changed a file of 1.x")
+			}
+		})
+	}
+}
+
+// What can't be read isn't taken for a missing line.
+func TestImportResumeUnreadable(t *testing.T) {
+	h := newV1Home(t)
+	h.put(filepath.Join(v1Resume(h.Home), "settings.json"), `{"mode": "any_full"}`)
+	if err := os.MkdirAll(h.init, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	v1 := findV1(context.Background(), h.Paths, time.Now())
+	if len(v1.skipped) != 1 || !strings.HasPrefix(v1.skipped[0], "whether rex-resume is on, since ") || strings.Contains(whatOf(v1.parts), resumeOff) {
+		t.Errorf("offers %s, and leaves out %q", whatOf(v1.parts), v1.skipped)
+	}
+
+	h = newV1Home(t)
+	h.put(h.init, "require(\"extensions.rex-flow\")\n")
+	h.put(h.Settings(), "broken")
+	out, err := h.run("", SetupOptions{DryRun: true, Import: true}, false)
+	runWant(t, out, err, "Left out:\n  - the settings of rex-resume, since "+h.Settings()+": ")
 }
 
 // The daemon takes the imported tab back, and its agent its name.

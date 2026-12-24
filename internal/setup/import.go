@@ -80,6 +80,28 @@ func v1Pond(home string) string {
 	return filepath.Join(home, ".config", "rex", "extensions", "rex-crab-pond")
 }
 
+func v1Resume(home string) string {
+	return filepath.Join(home, ".config", "rex", "extensions", "rex-resume")
+}
+
+// v1Folder is dir, a folder of 1.x in Rex's extensions, or the same one behind
+// the link that setup replaced with a real folder.
+func v1Folder(p paths.Paths, dir string) string {
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		return dir
+	}
+	extensions := filepath.Dir(dir)
+	r, err := loadRecord(p.Home, p.Installed())
+	if err != nil || r.Replaced[extensions] == "" {
+		return dir
+	}
+	target := r.Replaced[extensions]
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(extensions), target)
+	}
+	return filepath.Join(target, filepath.Base(dir))
+}
+
 func v1Flow(home string) string { return filepath.Join(home, ".config", "rex", "state", "rex-flow") }
 
 const (
@@ -193,7 +215,7 @@ func whatOf(parts []importPart) string {
 func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	var v1 v1Data
 	v1.findV3Settings(p)
-	sidecar := v1Sidecar(p.Home)
+	sidecar := v1Folder(p, v1Sidecar(p.Home))
 	settingsFile := filepath.Join(sidecar, "settings.json")
 	settings := v1.readJSON(settingsFile)
 	google := v1.readJSON(filepath.Join(sidecar, v1TasksFile))
@@ -211,7 +233,7 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	if settings != nil {
 		v1.findSettings(p, settings, apple)
 	}
-	v1.findPond(p, v1.readJSON(filepath.Join(v1Pond(p.Home), "settings.json")))
+	v1.findPond(p, v1.readJSON(filepath.Join(v1Folder(p, v1Pond(p.Home)), "settings.json")))
 	// The one Tasks tab of earlier versions could use Reminders, and 1.x moves its
 	// state to Reminders' file when that has none.
 	if apple {
@@ -228,6 +250,7 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	}
 	v1.findState(p, "tasks", "Google Tasks", google, tasks.GoogleStateFile)
 	v1.findState(p, "reminders", "Reminders", reminders, tasks.RemindersStateFile)
+	v1.findResume(p)
 	v1.findChats(ctx, p, now)
 	return v1
 }
@@ -382,6 +405,69 @@ func (v1 *v1Data) findPond(p paths.Paths, settings map[string]json.RawMessage) {
 			what: "the crab pond's auto-show off, to " + p.Settings(),
 			copy: func(*importRun) error { return config.SetIfUnset(p.Settings(), "pond.auto_show", false) },
 		})
+	}
+}
+
+// lineResume is the line that loads rex-resume.
+var lineResume = lineFamily{
+	name:    "rex-resume",
+	require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-resume"|'extensions\.rex-resume')[ \t]*\)[ \t]*;?[ \t]*$`),
+	token:   regexp.MustCompile(`rex-resume\b`),
+}
+
+// v1Lines tells whether init.lua loads something of 1.x, or did before a switch,
+// and whether that is so for rex-resume.
+func v1Lines(init []byte) (some, resume bool) {
+	loads := func(fam lineFamily) bool {
+		found := fam.scan(init)
+		return len(found.bare)+len(found.others)+found.marked > 0
+	}
+	some, resume = loads(familySwitch), loads(lineResume)
+	for line := range strings.Lines(string(init)) {
+		text, off := strings.CutPrefix(strings.TrimRight(line, "\r\n"), v3Off)
+		some = some || off && familySwitch.require.MatchString(text)
+		resume = resume || off && lineResume.require.MatchString(text)
+	}
+	return some, resume
+}
+
+// findResume turns resume off when 1.x is there and rex-resume didn't run, since
+// on is the default, and copies its mode.
+func (v1 *v1Data) findResume(p paths.Paths) {
+	dir := v1Folder(p, v1Resume(p.Home))
+	saved := v1.readJSON(filepath.Join(dir, "settings.json"))
+	init, initErr := os.ReadFile(p.RexInit())
+	some, on := v1Lines(init)
+	info, err := os.Stat(dir)
+	if !some && (err != nil || !info.IsDir()) {
+		return
+	}
+	v1.found = true
+	set, err := v1.settingsSet(p.Settings())
+	if err != nil {
+		v1.skip("the settings of rex-resume, since %v", err)
+		return
+	}
+	offer := func(what, key string, value any) {
+		v1.parts = append(v1.parts, importPart{
+			what: what + ", to " + p.Settings(),
+			copy: func(*importRun) error { return setIfUnset(p.Settings(), key, value) },
+		})
+	}
+	switch {
+	case on || set["resume.enabled"]:
+	case initErr != nil && !errors.Is(initErr, fs.ErrNotExist):
+		v1.skip("whether rex-resume is on, since %v", initErr)
+	default:
+		offer("resume after a Rex restart off", "resume.enabled", false)
+	}
+	mode, ok := v1Field[string](saved, "mode")
+	switch {
+	case !ok || set["resume.mode"] || mode == config.ResumeModes[0]: // the default of both
+	case !slices.Contains(config.ResumeModes, mode):
+		v1.skip("rex-resume's mode %q, which RaptorPack doesn't know", mode)
+	default:
+		offer("rex-resume's mode "+mode, "resume.mode", mode)
 	}
 }
 
