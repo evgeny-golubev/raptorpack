@@ -38,6 +38,9 @@ type record struct {
 	Marketplace string `json:",omitempty"`
 	// The plugin that the user had from there.
 	MarketplacePlugin *claudeEarlierPlugin `json:",omitempty"`
+	// While setup takes over that marketplace, or uninstall gives it back. Until one of
+	// them finishes, MarketplacePlugin counts, and not what Claude Code has.
+	ClaudeUnfinished bool `json:",omitempty"`
 	// Claude Code's folder that has the plugin or our marketplace.
 	ClaudeFolder string `json:",omitempty"`
 }

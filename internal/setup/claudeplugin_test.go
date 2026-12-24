@@ -633,7 +633,7 @@ func TestClaudePluginOtherMarketplace(t *testing.T) {
 			out, err = h.uninstall("", UninstallOptions{Yes: true})
 			runWant(t, out, err, "stay, since these plugins come from it: raptorpack-skill-eval@raptorpack, raptorpack-task-list@raptorpack.",
 				"Before setup, the marketplace raptorpack came from "+c.add+". To have that one back, remove RaptorPack's and run `claude plugin marketplace add "+c.add+
-				"`, then `claude plugin install raptorpack@raptorpack`, and set its options again in `/config`.\n",
+					"`, then `claude plugin install raptorpack@raptorpack`, and set its options again in `/config`.\n",
 				"Removed: Claude Code plugin.")
 			h.wantClaudeLog("plugin uninstall raptorpack@raptorpack")
 			h.wantClaudeKnown(claudeMarketKnown())
@@ -657,12 +657,19 @@ const claudeTheirOne = `{
 }
 `
 
-// claudeOverEarlier installs our plugin over one from that source.
-func claudeOverEarlier(t *testing.T, source string) itemHome {
+// claudeWithEarlier has the plugin from that source.
+func claudeWithEarlier(t *testing.T, source string) itemHome {
 	t.Helper()
 	h := newClaudePluginHome(t)
 	claudeFilesPut(t, filepath.Join(h.Home, ".claude"), `"raptorpack": {"source": `+source+`}`, claudeUserScope(claudePluginID))
 	editPut(t, h.json, claudeTheirOne, 0o600)
+	return h
+}
+
+// claudeOverEarlier installs our plugin over it.
+func claudeOverEarlier(t *testing.T, source string) itemHome {
+	t.Helper()
+	h := claudeWithEarlier(t, source)
 	h.hookApply("claude-plugin", hookBinary)
 	_ = os.Remove(filepath.Join(h.Home, "claude.log"))
 	return h
@@ -727,21 +734,97 @@ func TestClaudePluginEarlierFailure(t *testing.T) {
 	}
 }
 
-// Setup after such an uninstall doesn't lose what is only in installed.json.
-func TestClaudePluginSetupAfterEarlierFailure(t *testing.T) {
-	for _, fail := range []string{"marketplace add", "install"} {
-		h := claudeOverEarlier(t, claudeOurs)
-		t.Setenv("FAKE_FAIL", fail)
+// Wherever setup's takeover or uninstall is killed, or a call of claude fails, the
+// user ends with what was there before, whichever of the two runs next.
+func TestClaudePluginEarlierAfterAnyStop(t *testing.T) {
+	uninstall := func(h itemHome) error {
 		_, err := h.uninstall("", UninstallOptions{Yes: true})
-		runWantErr(t, err, "claude plugin "+fail)
-		t.Setenv("FAKE_FAIL", "")
-		out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-		runWant(t, out, err, "Installed: Claude Code plugin.")
-		hookWantJSON(t, h.json, claudeTheirOne)
-		out, err = h.uninstall("", UninstallOptions{Yes: true})
-		runWant(t, out, err, "Removed: Claude Code plugin.")
-		h.wantClaudeEarlier(claudeOurs, "codex")
+		return err
 	}
+	setup := func(h itemHome) error {
+		_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+		return err
+	}
+	for name, c := range map[string]struct {
+		prepare func(t *testing.T) itemHome
+		run     func(h itemHome) error
+		calls   []string
+	}{
+		"setup": {func(t *testing.T) itemHome { return claudeWithEarlier(t, claudeOurs) }, setup,
+			[]string{"marketplace remove", "marketplace add", "install", "disable"}},
+		"uninstall": {func(t *testing.T) itemHome { return claudeOverEarlier(t, claudeOurs) }, uninstall,
+			[]string{"uninstall", "marketplace remove", "marketplace add", "install", "disable"}},
+	} {
+		for _, setupNext := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, then setup %t", name, setupNext), func(t *testing.T) {
+				finish := func(h itemHome, stop string) {
+					t.Helper()
+					if setupNext {
+						if err := setup(h); err != nil {
+							t.Fatalf("setup after %s: %v", stop, err)
+						}
+						h.hookState("claude-plugin", hookBinary, Current, "")
+						hookWantJSON(t, h.json, claudeTheirOne)
+					}
+					if err := uninstall(h); err != nil {
+						t.Fatalf("uninstall after %s: %v", stop, err)
+					}
+					if h.wantClaudeEarlier(claudeOurs, "codex"); t.Failed() {
+						t.Fatalf("after %s", stop)
+					}
+				}
+				for _, call := range c.calls {
+					h := c.prepare(t)
+					t.Setenv("FAKE_FAIL", call)
+					runWantErr(t, c.run(h), "claude plugin "+call)
+					t.Setenv("FAKE_FAIL", "")
+					finish(h, "a failed "+call)
+				}
+				for n, crashed := 1, true; crashed; n++ {
+					h := c.prepare(t)
+					crashed = crashAt(t, n, func() error { return c.run(h) })
+					finish(h, fmt.Sprintf("a crash at %d", n))
+				}
+			})
+		}
+	}
+}
+
+// The same while another plugin keeps the earlier marketplace away.
+func TestClaudePluginSetupAfterAStopBesideAnother(t *testing.T) {
+	for n, crashed := 1, true; crashed; n++ {
+		h := claudeOverEarlier(t, claudeOurs)
+		h.edit(filepath.Join(h.Home, ".claude/plugins/installed_plugins.json"), `"theirs@theirs"`, claudeUserScope("raptorpack-task-list@raptorpack")+`,
+"theirs@theirs"`)
+		crashed = crashAt(t, n, func() error {
+			_, err := h.uninstall("", UninstallOptions{Yes: true})
+			return err
+		})
+		if record := h.item().record; !crashed || record.MarketplacePlugin == nil {
+			return // the plugin is out, and nothing is left to go on with
+		}
+		if _, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin}); err != nil {
+			t.Fatal(err)
+		}
+		if hookWantJSON(t, h.json, claudeTheirOne); t.Failed() {
+			t.Fatalf("after a crash at %d", n)
+		}
+	}
+}
+
+// Once a run has finished, uninstall gives back what the user has changed since.
+func TestClaudePluginEarlierChangedAfterAStop(t *testing.T) {
+	h := claudeOverEarlier(t, claudeOurs)
+	crashAt(t, 3, func() error {
+		_, err := h.uninstall("", UninstallOptions{Yes: true})
+		return err
+	})
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "Installed: Claude Code plugin.")
+	h.edit(h.json, "codex", "agy")
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Claude Code plugin.")
+	h.wantClaudeEarlier(claudeOurs, "agy")
 }
 
 // A marketplace without the RaptorPack plugin comes back alone.
