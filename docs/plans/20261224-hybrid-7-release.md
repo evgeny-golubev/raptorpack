@@ -141,9 +141,9 @@ make check-isolated
 
 **Depends on:** Task 4, Task 5, Task 6, Task 7
 
-- [ ] The checks from Testing: commands, item ids, settings keys, palette titles, in `README.md`, `docs/raptorpack/*.md`, `agents/README.md` and the plugins' READMEs, and links with anchors there and in `CHANGELOG.md`. Text that is marked as about 2.0 or 1.x may name old things: keep the marking simple, such as a heading or a short list in the test.
-- [ ] It fails for a made-up wrong name of each kind (seen once, not kept as a test of the test).
-- [ ] What it finds in the docs is corrected.
+- [x] The checks from Testing: commands, item ids, settings keys, palette titles, in `README.md`, `docs/raptorpack/*.md`, `agents/README.md` and the plugins' READMEs, and links with anchors there and in `CHANGELOG.md`. Text that is marked as about 2.0 or 1.x may name old things: keep the marking simple, such as a heading or a short list in the test.
+- [x] It fails for a made-up wrong name of each kind (seen once, not kept as a test of the test).
+- [x] What it finds in the docs is corrected.
 
 ### Task 9: New pictures in the README
 

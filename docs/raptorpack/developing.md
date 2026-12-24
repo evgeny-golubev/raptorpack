@@ -862,7 +862,7 @@ git archive v2.0.0 .claude-plugin plugins | tar -x -C "$T/old"
 cp -R "$T/old/." "$T/other" && sed -i '' '2s/raptorpack/other/' "$T/other/.claude-plugin/marketplace.json"
 
 # The real claude, with each call and its exit code in $T/calls. After the call in
-# $T/stop it kills the raptorpack that made it.
+# $T/stop it kills the program that made it.
 cat >"$T/bin/claude" <<END
 #!/bin/sh
 "$(/usr/bin/which claude)" "\$@"; code=\$?

@@ -673,7 +673,7 @@ What `setup`, `doctor`, `update` and `uninstall` do for the Lua plugin and for a
 move from RaptorPack 3 or 2.0. The list of items and the rules for all of them are in
 "Installing", and "Moving from 1.x" and "Update" have the rest.
 
-**Items.** These are new or changed in 2.5. The `plugin-*` items are gone: the
+**Items.** These are new or changed in 2.5. 2.0's `plugin-*` items are gone: the
 tabs and the pond are settings, and `setup --only plugin-changes` exits 2 and names
 `raptorpack settings set plugins.changes on`.
 
