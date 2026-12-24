@@ -161,13 +161,11 @@ func (p *ponds) look(ctx context.Context, agents []wire.AgentPane, ours map[stri
 
 // lookEverywhere also reads the sessions that no agent or strip names.
 func (p *ponds) lookEverywhere(ctx context.Context, agents []wire.AgentPane, ours map[string]uiPane) (sidecarLayout, error) {
-	var list struct {
-		Sessions []rex.Session `json:"sessions"`
-	}
-	if err := p.side.opener.call(ctx, "session.list", nil, &list); err != nil {
+	all, err := p.side.allSessions(ctx)
+	if err != nil {
 		return sidecarLayout{}, err
 	}
-	return p.look(ctx, agents, ours, list.Sessions...), nil
+	return p.look(ctx, agents, ours, all...), nil
 }
 
 // update tells whether to look again soon, for a tab whose sidecar comes first.

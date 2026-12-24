@@ -681,11 +681,13 @@ the program's name and never its arguments.
   the error it returns.
 
 **Uninstall** closes our Dashboards and ponds with the sidecars, since each of
-them would start a new daemon.
+them would start a new daemon. It looks for them in every session, as Rex also
+brings back those in sessions without an agent. `--purge` also deletes resume's files.
 
 **Palette.** `assets/rex/raptorpack.lua` has "RaptorPack: Agent Dashboard",
-"RaptorPack: Agent Dashboard in a Tab" and "RaptorPack: Toggle Pond" again. Setup
-and the import of 1.x's rex-resume settings come in stage 6.
+"RaptorPack: Agent Dashboard in a Tab" again. "RaptorPack: Toggle Pond" replaces
+2.0's "Toggle Crabs Pane". "Crabs Pane Auto-Show" isn't back: that is the setting
+`pond.auto_show`. Setup and the import of 1.x's rex-resume settings come in stage 6.
 
 ## Scope
 

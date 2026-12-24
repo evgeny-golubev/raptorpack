@@ -1074,9 +1074,12 @@ func TestNoSidecarAfterCloseAll(t *testing.T) {
 	if d.own(tab) == "" {
 		t.Fatal("no sidecar")
 	}
+	// Rex can bring one back in a session whose agent is gone.
+	_, restored := s.AddTab(s.AddSession("quiet"), "two")
+	s.FlavorPane(s.AddSplit(restored), sidecarFlavor)
 	d.closeAll(testContext(t))
 	d.look(a)
-	d.expectCalls("after closeAll", 1, 1)
+	d.expectCalls("after closeAll", 1, 2)
 }
 
 func TestLostSidecarInTheDaemon(t *testing.T) {

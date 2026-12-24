@@ -250,8 +250,11 @@ func (s *sidecars) closeOld(ctx context.Context) {
 	}
 }
 
-func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[string]uiPane) sidecarLayout {
+func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[string]uiPane, more ...rex.Session) sidecarLayout {
 	sessions := map[string]bool{}
+	for _, m := range more {
+		sessions[m.SessionID] = true
+	}
 	for _, a := range agents {
 		sessions[a.SessionID] = true
 	}
@@ -262,6 +265,15 @@ func (s *sidecars) look(ctx context.Context, agents []wire.AgentPane, ours map[s
 		sessions[lost.pane.session] = true
 	}
 	return readTabs(ctx, s.opener, s.model, sessions, s.note)
+}
+
+// allSessions also has those that no agent or block of ours names.
+func (s *sidecars) allSessions(ctx context.Context) ([]rex.Session, error) {
+	var list struct {
+		Sessions []rex.Session `json:"sessions"`
+	}
+	err := s.opener.call(ctx, "session.list", nil, &list)
+	return list.Sessions, err
 }
 
 // readTabs asks Rex itself, since the model may be behind and doesn't tell splits
@@ -571,15 +583,21 @@ func (s *sidecars) closeDiff(ctx context.Context, session, sidecar string) {
 	}
 }
 
-// closeAll closes our sidecars for good, before the daemon stops.
+// closeAll closes our sidecars for good, before the daemon stops, also those that Rex
+// brought back in a session without an agent.
 func (s *sidecars) closeAll(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.done = true
-	if _, ours, ok := s.ready(); ok {
-		for block, p := range ours {
-			s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
-		}
+	agents, ours, ok := s.ready()
+	if !ok {
+		return
+	}
+	all, err := s.allSessions(ctx)
+	s.note("sidecars not looked for", err)
+	s.findLost(ctx, s.look(ctx, agents, ours, all...), ours)
+	for block, p := range ours {
+		s.note("pane "+block+" not closed", s.close(ctx, p.Session, block))
 	}
 }
 
