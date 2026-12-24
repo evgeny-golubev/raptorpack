@@ -43,6 +43,13 @@ type savedState struct {
 	others map[string]json.RawMessage // fields of the file that this version doesn't know
 }
 
+// reviewRecord is the daily review of earlier versions: the last day and the
+// streak.
+type reviewRecord struct {
+	Last   string `json:"last"`
+	Streak int    `json:"streak"`
+}
+
 type stateProposal struct {
 	Note string `json:"note"`
 }

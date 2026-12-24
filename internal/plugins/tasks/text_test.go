@@ -117,30 +117,6 @@ func TestDays(t *testing.T) {
 			t.Errorf("addDays(%q, %d) = %q, want %q", c.date, c.n, got, c.want)
 		}
 	}
-	betweens := []struct {
-		from, to string
-		want     int
-	}{
-		{"2026-03-28", "2026-03-30", 2},
-		{"2026-03-29", "2026-03-30", 1},
-		{"2026-10-25", "2026-10-26", 1},
-		{"2026-10-26", "2026-10-24", -2},
-		{"2026-02-28", "2026-03-01", 1},
-		{"2028-02-28", "2028-03-01", 2},
-		{"2026-12-31", "2027-01-01", 1},
-		{"2026-11-21", "soon", 0},
-	}
-	for _, c := range betweens {
-		if got := daysBetween(c.from, c.to); got != c.want {
-			t.Errorf("daysBetween(%q, %q) = %d, want %d", c.from, c.to, got, c.want)
-		}
-	}
-	if got := dayText("2026-11-23", false); got != "Mon 23" {
-		t.Errorf("dayText = %q", got)
-	}
-	if got := dayText("2026-11-23", true); got != "Mon 23 Nov" {
-		t.Errorf("dayText with month = %q", got)
-	}
 }
 
 func TestParseEstimate(t *testing.T) {

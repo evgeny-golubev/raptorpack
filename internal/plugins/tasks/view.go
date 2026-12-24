@@ -81,7 +81,7 @@ func buildView(reminders bool, lists []list, saved savedState, today time.Time, 
 	if reminders {
 		lists = slices.DeleteFunc(slices.Clone(lists), func(l list) bool { return saved.HiddenLists[l.ID] })
 	}
-	m := newDayModel(lists, today, saved.Moves, !reminders)
+	m := newDayModel(lists, today)
 	items := m.todayItems()
 	v.Progress.Done, v.Progress.Total = len(m.done), len(m.done)+len(items)
 	v.Progress.Left, v.Progress.Unknown = m.timeLeft(items)

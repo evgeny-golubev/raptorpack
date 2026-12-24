@@ -63,28 +63,6 @@ func addDays(date string, n int) string {
 	return t.AddDate(0, 0, n).Format(dateLayout)
 }
 
-// daysBetween is negative when to is earlier, and 0 when either isn't a day.
-func daysBetween(from, to string) int {
-	f, ok1 := parseDay(from)
-	t, ok2 := parseDay(to)
-	if !ok1 || !ok2 {
-		return 0
-	}
-	return int(t.Sub(f).Hours() / 24)
-}
-
-// dayText is "Mon 23", or with month "Mon 23 Nov".
-func dayText(date string, month bool) string {
-	t, ok := parseDay(date)
-	if !ok {
-		return ""
-	}
-	if month {
-		return t.Format("Mon 2 Jan")
-	}
-	return t.Format("Mon 2")
-}
-
 // parseDate reads a typed day: "today", "tomorrow", a weekday or its first
 // three letters (the next such day after today), "+N" days, or YYYY-MM-DD.
 // Empty text gives "", which clears a date; ok is false when the text isn't
