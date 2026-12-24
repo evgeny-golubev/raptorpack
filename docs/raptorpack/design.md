@@ -863,7 +863,8 @@ marketplace add` on that folder.
 - `installed.json` also keeps Claude Code's folder as `ClaudeFolder`, while the plugin or
   the marketplace is there. In a shell where `CLAUDE_CONFIG_DIR` leads to another one, the
   item is unavailable for `setup` and stays at `uninstall`, `--purge` keeps the
-  marketplace's folder, and the text says what to set.
+  marketplace's folder, and the text says what to set. `installed.json` stays as long as
+  `--purge` keeps that folder.
 - Only a stub `claude` has run this so far.
 
 **Purge** comes after the reload, and is skipped when that fails. It deletes only

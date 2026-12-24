@@ -1310,8 +1310,20 @@ func TestClaudePluginMarketplaceOfAnotherFolder(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(h.Home, "work"))
 	h.hookState("claude-plugin", hookBinary, Unavailable, "unset CLAUDE_CONFIG_DIR")
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "since Claude Code may still get plugins from it.", "\n  "+h.Installed()+"\n")
+	// So does the next one, from what is still in the list.
+	h.hookState("claude-plugin", hookBinary, Unavailable, "unset CLAUDE_CONFIG_DIR")
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWant(t, out, err, "since Claude Code may still get plugins from it.")
 	h.wantClaudeFolder(true)
+
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	if err := claudeRun([]string{"plugin", "marketplace", "remove", "raptorpack"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.")
+	h.wantThere(false, h.State)
 }
 
 func TestClaudePluginFiles(t *testing.T) {

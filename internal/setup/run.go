@@ -591,6 +591,10 @@ func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
 			}
 		}
 	}
+	if i := slices.Index(own.files, p.Installed()); i >= 0 && len(own.market) > 0 {
+		// It says whose Claude Code folder uses the marketplace.
+		own.files, own.market = slices.Delete(own.files, i, i+1), append(own.market, p.Installed())
+	}
 	return own, nil
 }
 
@@ -634,7 +638,7 @@ func (d dialog) foreign(own ownFiles) {
 	list("These stay, since they are plugins that were added to RaptorPack 2.0, or their data. This version doesn't use them", own.plugins)
 	list("These stay, since they are RaptorPack 3's", own.v3)
 	list("This stays, since Claude Code may still get plugins from it. `claude plugin marketplace remove "+claudeMarketplace+
-		"` uninstalls those, and then you can delete it", own.market)
+		"` uninstalls those, and then `raptorpack uninstall --purge` deletes it", own.market)
 	list("This stays, since a setup that failed saved Claude Code plugins or their options there. `"+setupOnly(Item{ID: idClaudePlugin})+
 		"` puts them back", own.saved)
 	list("These stay, since RaptorPack doesn't know them", own.others)
