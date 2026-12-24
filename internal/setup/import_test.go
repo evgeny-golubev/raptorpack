@@ -14,18 +14,16 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/deliver"
-	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/tasks"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 )
 
 // The files of 1.x, as its Lua writes them: numbers may end in .0, and an empty
-// table is []. REPO is a repository that is there.
+// table is [].
 const (
-	v1Settings = `{"auto_show": false, "tree": true,
-  "tabs": {"order": ["Session", "Google Tasks", "Mine", "Reminders"], "hidden": {"Reminders": true}},
-  "folded_dirs": {"REPO": {"src": true, "docs": false}, "/gone": {"x": true}, "/empty": []}, "folded": {"PLAN": true}}`
+	v1Settings = `{"auto_show": false,
+  "tabs": {"order": ["Session", "Google Tasks", "Mine", "Reminders"], "hidden": {"Reminders": true}}}`
 	v1Tasks     = `{"provider": "google", "review": {"last": "2026-12-17", "streak": 4.0}, "moves": {"a": 2.0}, "changed_at": 1734000000.0, "snoozed": []}`
 	v1Reminders = `{"review": {"last": "2026-12-16", "streak": 1}, "hidden_lists": {"L1": true}}`
 	v1Spaces    = `{"workspaces": {
@@ -56,17 +54,8 @@ func newV1Home(t *testing.T) v1Home {
 
 func (h v1Home) put(path, text string) { editPut(h.t, path, text, 0o644) }
 
-func (h v1Home) repo() string {
-	h.t.Helper()
-	repo := filepath.Join(h.Home, "repo")
-	if err := os.MkdirAll(repo, 0o755); err != nil {
-		h.t.Fatal(err)
-	}
-	return repo
-}
-
 func (h v1Home) putAll() {
-	h.put(filepath.Join(h.sidecar, "settings.json"), strings.ReplaceAll(v1Settings, "REPO", h.repo()))
+	h.put(filepath.Join(h.sidecar, "settings.json"), v1Settings)
 	h.put(filepath.Join(h.sidecar, v1TasksFile), v1Tasks)
 	h.put(filepath.Join(h.sidecar, v1RemindersFile), v1Reminders)
 	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
@@ -181,7 +170,6 @@ func TestImportAll(t *testing.T) {
 	runWant(t, out, err, "rex-extensions 1.x is here. Setup can copy from it, and only reads its files:\n",
 		"  - auto-show off, to "+h.Settings()+"\n",
 		"  - the tabs Tasks, Changes, to plugins in "+h.Settings()+"\n",
-		"  - the tree view and the folded folders of 1 repository, to "+filepath.Join(h.PluginData("changes"), "settings.json")+"\n",
 		"  - the state of Google Tasks, to "+filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile)+"\n",
 		"  - the state of Reminders, to "+filepath.Join(h.PluginData("reminders"), tasks.RemindersStateFile)+"\n",
 		`  - 2 chat threads of the tab "backend", to `+h.Database()+"\n",
@@ -199,8 +187,6 @@ func TestImportAll(t *testing.T) {
 		t.Errorf("the daemon starts after the items:\n%s", out)
 	}
 	h.wantSettings(false, "tasks", "changes")
-	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
-		map[string]any{"tree": true, "folded": map[string]any{h.repo(): map[string]any{"src": true}}, "imported": true})
 	google := h.read(filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile))
 	for _, part := range []string{`"streak": 4`, `"a": 2`, `"changed_at": 1734000000`, `"provider": "google"`} {
 		if !strings.Contains(google, part+"\n") && !strings.Contains(google, part+",") {
@@ -366,10 +352,11 @@ func TestImportLeftOut(t *testing.T) {
 		t.Errorf("offered the chats:\n%s", out)
 	}
 
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": false, "tree": true}`)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": false}`)
+	h.put(filepath.Join(h.sidecar, v1RemindersFile), v1Reminders)
 	h.put(h.Settings(), "plugins = [\n")
 	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Left out:\n  - auto-show and the tabs, since "+h.Settings()+": ", "Copied from 1.x:\n  - the tree view, to ")
+	runWant(t, out, err, "Left out:\n  - auto-show and the tabs, since "+h.Settings()+": ", "Copied from 1.x:\n  - the state of Reminders, to ")
 	if strings.Contains(out, "auto-show off") {
 		t.Errorf("offered auto-show:\n%s", out)
 	}
@@ -447,59 +434,14 @@ func TestImportNull(t *testing.T) {
 	h.wantSettings(true, "changes")
 }
 
-// Changes' settings that can't be read leave their part out, and aren't replaced.
-func TestImportUnreadableChanges(t *testing.T) {
-	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tree": true}`)
-	path := changes.SettingsFile(h.PluginData("changes"))
-	const saved = `{"tree": false, "folded": {"/x": {"src": true}}}`
-	h.put(path, saved)
-	if err := os.Chmod(path, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
-	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Left out:\n  - the tree view, since open "+path+": permission denied\n",
-		"Copied from 1.x:\n  - the tabs Changes, to ")
-	if info, err := os.Lstat(path); err != nil || info.Mode().Perm() != 0 {
-		t.Fatalf("settings.json was replaced: %v, %v", info, err)
-	}
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	editWant(t, path, saved, 0o644)
-}
-
-// What the user changes after an import stays.
-func TestImportOnce(t *testing.T) {
-	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tree": true, "folded_dirs": {"`+h.repo()+`": {"src": true}}}`)
-	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in ",
-		"\n  - the tree view and the folded folders of 1 repository, to ")
-
-	dir := h.PluginData("changes")
-	err = changes.ChangeSaved(dir, func(s *changes.Saved) { s.Tree, s.Folded = false, nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	changed := h.read(changes.SettingsFile(dir))
-	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Nothing of rex-extensions 1.x is left to copy.\n")
-	if got := h.read(changes.SettingsFile(dir)); got != changed {
-		t.Errorf("the import changed %s to %s", changed, got)
-	}
-}
-
 func TestImportExisting(t *testing.T) {
 	h := newV1Home(t)
 	h.putAll()
 	h.put(h.Settings(), "plugins = [\"changes\"]\n\n[sidecar]\nauto_show = true\n")
-	h.put(filepath.Join(h.PluginData("changes"), "settings.json"), `{"tree": false, "folded": {"`+h.repo()+`": {"lib": true}}}`)
 	h.put(filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile), `{"changed_at": 5}`)
 
 	out, err := h.run("", SetupOptions{DryRun: true, Import: true}, true)
-	runWant(t, out, err, "  - the tree view, to ", "  - the state of Reminders")
+	runWant(t, out, err, "  - the state of Reminders")
 	for _, unwanted := range []string{"auto-show", "the tabs", "Google Tasks", "Without --dry-run"} {
 		if strings.Contains(out, unwanted) {
 			t.Errorf("%q in:\n%s", unwanted, out)
@@ -508,8 +450,6 @@ func TestImportExisting(t *testing.T) {
 	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
 	runWant(t, out, err, "Copied from 1.x:")
 	h.wantSettings(true, "changes")
-	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
-		map[string]any{"tree": true, "folded": map[string]any{h.repo(): map[string]any{"lib": true}}, "imported": true})
 	editWant(t, filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile), `{"changed_at": 5}`, 0o644)
 
 	// A daemon that ran beside 1.x has the tab and a name already.
@@ -643,10 +583,10 @@ func TestImportReadsAgainAfterTheQuestion(t *testing.T) {
 func TestImportLinkedExtensions(t *testing.T) {
 	h := newV1Home(t)
 	checkout := filepath.Join(h.Home, "src", "rex-extensions")
-	h.put(filepath.Join(checkout, "rex-sidecar", "settings.json"), `{"tree": true}`)
+	h.put(filepath.Join(checkout, "rex-sidecar", "settings.json"), `{}`)
 	h.link(checkout, filepath.Dir(h.sidecar))
 	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in ", "\n  - the tree view, to ")
+	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in ")
 }
 
 // Setup replaced that link with a folder of its own.
@@ -655,7 +595,7 @@ func TestImportReplacedExtensions(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newV1Home(t)
 			checkout := filepath.Join(h.Home, "src", "rex-extensions")
-			h.put(filepath.Join(checkout, "rex-sidecar", "settings.json"), `{"tree": true}`)
+			h.put(filepath.Join(checkout, "rex-sidecar", "settings.json"), `{}`)
 			h.put(filepath.Join(checkout, "rex-sidecar", v1TasksFile), v1Tasks)
 			h.put(filepath.Join(checkout, "rex-crab-pond", "settings.json"), `{"auto_show": false}`)
 			h.put(filepath.Join(checkout, "rex-resume", "settings.json"), `{"mode": "any_full"}`)
@@ -669,7 +609,7 @@ func TestImportReplacedExtensions(t *testing.T) {
 				t.Fatal(err)
 			}
 			out, err := h.run("", SetupOptions{DryRun: true, Import: true}, false)
-			runWant(t, out, err, "  - the tabs Changes, to plugins in ", "  - the tree view, to ", "  - the state of Google Tasks, to ",
+			runWant(t, out, err, "  - the tabs Changes, to plugins in ", "  - the state of Google Tasks, to ",
 				"  - the crab pond's auto-show off, to ", "  - "+resumeOff, "  - rex-resume's mode any_full, to ")
 		})
 	}

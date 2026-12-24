@@ -3,7 +3,6 @@ package changes
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -184,29 +183,5 @@ func TestDataJSON(t *testing.T) {
 		`"files":[{"path":"a.go","mark":"R","from":"b.go"}]}]}`
 	if string(data) != want {
 		t.Errorf("got  %s\nwant %s", data, want)
-	}
-}
-
-// A settings file that can't be read isn't replaced.
-func TestUnreadableSettings(t *testing.T) {
-	data := t.TempDir()
-	write(t, data, "settings.json", `{"tree": true}`)
-	path := SettingsFile(data)
-	if err := os.Chmod(path, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
-	err := ChangeSaved(data, func(s *Saved) { s.Imported = true })
-	if err == nil || !strings.Contains(err.Error(), "permission denied") {
-		t.Errorf("error %v", err)
-	}
-	if info, err := os.Lstat(path); err != nil || info.Mode().Perm() != 0 {
-		t.Fatalf("replaced: %v, %v", info, err)
-	}
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if s, err := ReadSaved(data); err != nil || !s.Tree || s.Imported {
-		t.Errorf("settings %+v, %v", s, err)
 	}
 }

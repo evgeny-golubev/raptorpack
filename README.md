@@ -448,8 +448,7 @@ With `--dry-run` it only lists what it would copy.
 
 **What is copied:**
 
-- Whether sidecars open by themselves, the tabs you showed, and the tree view
-  and folded folders of Changes.
+- Whether sidecars open by themselves, and the tabs you showed.
 - The crab pond's auto-show, when it's off.
 - Whether you used rex-resume, and its mode. If `init.lua` doesn't load
   rex-resume, coming back after a restart is turned off. Its own lists of
@@ -638,7 +637,7 @@ state. No AI is involved, apart from the agents you run.
 | What each pane ran, for [after a restart](#after-a-restart-of-rex-server) | `resume.json` in `~/.local/state/raptorpack/`, with the programs' arguments |
 | What the open sidecars, ponds and Dashboards show | `snap/` in the same folder |
 | Copies of OpenCode's and Cursor's messages | `transcripts/` there, deleted after 30 days unchanged |
-| The last list of your tasks, and folded folders | `plugins/` there |
+| The last list of your tasks, and the state of Tasks and Reminders | `plugins/` there |
 | The log, and the Claude Code plugins | `raptorpack.log` and `claude-plugins/` there |
 | What setup installed, with its checksums | `installed.json` there |
 | A backup of each file setup changed | `<file>.raptorpack-backup` beside it, deleted by `uninstall` when the file is the same again |

@@ -1236,7 +1236,6 @@ Fields are only ever added, and unknown ones are ignored.
 | `talk_answer`, `talk_hold` | `request`, `text` | `thread`, `post` |
 | `talk_cancel` | `request` | None |
 | `talk_read` | `thread` or `request` or neither, `since`, `json` | `text` to print as it is, or `threads` with `json` |
-| `talk_chat` | | `chat` and `earlier`: the tab's CHAT as Session has it, which always fits in an answer. No command calls it |
 | `talk_wait` | `requests` or `thread`, `seconds` or none for no limit, `json` | `ended`: `answered`, `stopped` or `time_up`, the `requests`, and the answers and notes as in `talk_read` |
 | `talk_who` | | `you`, `tab`, and `members` with their open requests |
 | `held_answer`, `held_cancel` | As `talk_answer` and `talk_cancel` | The same. Fail when the request isn't held, and for every caller but a call for one of the daemon's sidecar blocks, started by RaptorPack's Lua plugin process with no terminal (see "Stage 3"). `answer` and `cancel --sidecar BLOCK` call these |
@@ -1254,8 +1253,8 @@ Fields are only ever added, and unknown ones are ignored.
 
 `hook_claim`, `hook_wait` and `hook_session` are about the pane in the hello's
 `block`. `hook_confirm` needs no block, so another process can confirm. The `talk_…`,
-`held_…` and `hub_…` methods also take `tab`, or `tab_id` with Rex's ID of the tab,
-which wins, and find out who calls themselves, see Conversation.
+`held_…` and `hub_…` methods also take `tab`, and find out who calls themselves, see
+Conversation.
 
 `sidecar_toggle` takes the tab by its ID, else by a pane in it, else the one that
 the session shows. `started` says that the caller started the daemon for this: a
@@ -2035,9 +2034,6 @@ and copies nothing. The import comes before the items are installed.
   `rex-sidecar`, or has its line commented out by the switch, since a checkout of
   RaptorPack in Rex's extensions folder can keep the `rex-sidecar` folder, with the
   1.x files that git ignores.
-- The tree setting and the folded folders per repository go to `settings.json` in
-  Changes' data folder, once. Nothing in 2.5 reads that file: a sidecar keeps its tree
-  and folds to itself.
 - The crab pond's `auto_show = false` becomes `pond.auto_show = false`, only when
   `config.toml` doesn't have that key. On is the default, so it isn't copied.
 - The task states go to the data folders of Tasks and Reminders, only when the tab has

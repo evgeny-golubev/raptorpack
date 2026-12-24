@@ -21,7 +21,6 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
-	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/tasks"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 )
@@ -324,46 +323,19 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 	set, err := v1.settingsSet(p.Settings())
 	if err != nil {
 		v1.skip("auto-show and the tabs, since %v", err)
-	} else {
-		// On is the default of both.
-		if on, ok := v1Field[bool](settings, "auto_show"); ok && !on && !set["sidecar.auto_show"] {
-			v1.offerSetting(p, "auto-show off, to ", "sidecar.auto_show", false)
-		}
-		if !set["plugins"] {
-			plugins, tabs := v1.plugins(settings, apple)
-			what := "no tab besides Session"
-			if len(tabs) > 0 {
-				what = "the tabs " + strings.Join(tabs, ", ")
-			}
-			v1.offerSetting(p, what+", to plugins in ", "plugins", plugins)
-		}
+		return
 	}
-
-	tree, _ := v1Field[bool](settings, "tree")
-	folds := map[string]map[string]bool{}
-	for repository, raw := range v1Object[json.RawMessage](settings["folded_dirs"]) {
-		folded := map[string]bool{}
-		for folder, on := range v1Object[bool](raw) {
-			if on {
-				folded[folder] = true
-			}
-		}
-		// The plugin drops the folds of a repository that is gone.
-		if _, err := os.Stat(repository); len(folded) > 0 && !errors.Is(err, fs.ErrNotExist) {
-			folds[repository] = folded
-		}
+	// On is the default of both.
+	if on, ok := v1Field[bool](settings, "auto_show"); ok && !on && !set["sidecar.auto_show"] {
+		v1.offerSetting(p, "auto-show off, to ", "sidecar.auto_show", false)
 	}
-	changesDir := p.PluginData("changes")
-	saved, err := changes.ReadSaved(changesDir)
-	switch what := mergeChanges(saved, tree, folds); {
-	case what == "":
-	case err != nil:
-		v1.skip("%s, since %v", what, err)
-	default:
-		v1.parts = append(v1.parts, importPart{
-			what: fmt.Sprintf("%s, to %s", what, changes.SettingsFile(changesDir)),
-			copy: func(*importRun) error { return copyChanges(changesDir, tree, folds) },
-		})
+	if !set["plugins"] {
+		plugins, tabs := v1.plugins(settings, apple)
+		what := "no tab besides Session"
+		if len(tabs) > 0 {
+			what = "the tabs " + strings.Join(tabs, ", ")
+		}
+		v1.offerSetting(p, what+", to plugins in ", "plugins", plugins)
 	}
 }
 
@@ -506,59 +478,6 @@ func (v1 *v1Data) plugins(settings map[string]json.RawMessage, apple bool) (plug
 		}
 	}
 	return plugins, tabs
-}
-
-// mergeChanges adds 1.x's tree and folds to s, and says what it added. The
-// plugin writes `"tree": false` with every change, so only true counts as set.
-// A repository that s has folds for keeps them. Settings imported once stay as
-// the user changes them since.
-func mergeChanges(s changes.Saved, tree bool, folds map[string]map[string]bool) string {
-	if s.Imported {
-		return ""
-	}
-	var added []string
-	if tree && !s.Tree {
-		added = append(added, "the tree view")
-	}
-	n := 0
-	for repository := range folds {
-		if _, ok := s.Folded[repository]; !ok {
-			n++
-		}
-	}
-	switch {
-	case n == 1:
-		added = append(added, "the folded folders of 1 repository")
-	case n > 1:
-		added = append(added, fmt.Sprintf("the folded folders of %d repositories", n))
-	}
-	return strings.Join(added, " and ")
-}
-
-// copyChanges marks the settings as imported, in the same write.
-func copyChanges(dir string, tree bool, folds map[string]map[string]bool) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	err := changes.ChangeSaved(dir, func(s *changes.Saved) {
-		if mergeChanges(*s, tree, folds) == "" {
-			return
-		}
-		s.Tree = s.Tree || tree
-		for repository, folders := range folds {
-			if _, ok := s.Folded[repository]; !ok {
-				if s.Folded == nil {
-					s.Folded = map[string]map[string]bool{}
-				}
-				s.Folded[repository] = folders
-			}
-		}
-		s.Imported = true
-	})
-	if err != nil {
-		return files.Briefly(changes.SettingsFile(dir), err)
-	}
-	return nil
 }
 
 // findState offers a task plugin's state file, unless the plugin has its own.

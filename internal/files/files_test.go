@@ -89,34 +89,26 @@ func TestBriefly(t *testing.T) {
 	}
 }
 
-func TestLock(t *testing.T) {
+func TestLockFolder(t *testing.T) {
 	folder := t.TempDir()
-	path := filepath.Join(folder, "lock")
-	for _, try := range []struct {
-		what string
-		lock func() (func(), error)
-	}{
-		{"a file", func() (func(), error) { return Lock(path, 50*time.Millisecond) }},
-		{"a folder", func() (func(), error) { return LockFolder(folder, 50*time.Millisecond) }},
-	} {
-		unlock, err := try.lock()
-		if err != nil {
-			t.Fatalf("%s: %v", try.what, err)
-		}
-		start := time.Now()
-		if _, err := try.lock(); !errors.Is(err, syscall.EWOULDBLOCK) {
-			t.Errorf("%s: locked twice, or %v", try.what, err)
-		}
-		if waited := time.Since(start); waited < 50*time.Millisecond {
-			t.Errorf("%s: waited only %v", try.what, waited)
-		}
-		unlock()
-		unlock, err = try.lock()
-		if err != nil {
-			t.Fatalf("%s after the unlock: %v", try.what, err)
-		}
-		unlock()
+	const limit = 50 * time.Millisecond
+	unlock, err := LockFolder(folder, limit)
+	if err != nil {
+		t.Fatal(err)
 	}
+	start := time.Now()
+	if _, err := LockFolder(folder, limit); !errors.Is(err, syscall.EWOULDBLOCK) {
+		t.Errorf("locked twice, or %v", err)
+	}
+	if waited := time.Since(start); waited < limit {
+		t.Errorf("waited only %v", waited)
+	}
+	unlock()
+	unlock, err = LockFolder(folder, limit)
+	if err != nil {
+		t.Fatalf("after the unlock: %v", err)
+	}
+	unlock()
 	if _, err := LockFolder(filepath.Join(folder, "missing"), 0); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("locked a missing folder, or %v", err)
 	}
