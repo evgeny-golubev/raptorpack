@@ -1,7 +1,7 @@
 #!/bin/sh
 # shellcheck disable=SC2329 # the checks run through check
-# Runs lua/raptorpack/test_*.lua, assets/rex/test.lua and the smoke checks
-# against a throwaway Rex Server with its own HOME, never the user's server.
+# Runs lua/raptorpack/test_*.lua and the smoke checks against a
+# throwaway Rex Server with its own HOME, never the user's server.
 # shellcheck source=tools/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
@@ -867,7 +867,7 @@ check smoke_isolated
 check smoke_plugin_loaded
 check smoke_load_ensures
 check runner_fails_on_lua_error
-run_lua "$ROOT"/lua/raptorpack/test_*.lua "$ROOT/assets/rex/test.lua"
+run_lua "$ROOT"/lua/raptorpack/test_*.lua
 check smoke_actions
 check smoke_actions_defined_once
 check smoke_fed_opens

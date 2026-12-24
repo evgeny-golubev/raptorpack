@@ -123,29 +123,6 @@ func (fam lineFamily) offChange(path string, data []byte, found foundLines) ([]c
 	return []change{{path: filepath.Clean(path), ours: ours{Off: off}}}, nil
 }
 
-// switched is the Rex plugin with the options that it needs once the switch
-// from 1.x is done, so that setup shows what it writes.
-func (it Item) switched() Item {
-	changes := slices.Clone(it.afterSwitch)
-	for j := range changes {
-		changes[j].path = it.changes[j].path // as installed.json knows it
-	}
-	it.changes = changes
-	return it
-}
-
-// usesV1 tells whether the files still load 1.x once the plan is applied. The
-// file may have changed since the items were made.
-func (p Plan) usesV1() bool {
-	for _, s := range p {
-		theirs, _ := RemoveBlock(s.after, "--")
-		if usesV1, _ := luaScan(theirs); usesV1 {
-			return true
-		}
-	}
-	return false
-}
-
 // scan finds the lines that load something of the family outside comments and
 // outside our own block, which may hold such a name.
 func (fam lineFamily) scan(data []byte) foundLines {

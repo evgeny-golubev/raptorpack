@@ -22,7 +22,7 @@ const (
 
 var sidecarStart = startDaemon // replaced in tests, where the binary is the test
 
-// runSidecar prints one word, which raptorpack.lua reads.
+// runSidecar prints one word, which actions.lua reads.
 func runSidecar(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("sidecar", flag.ContinueOnError)
 	flags.SetOutput(stderr)

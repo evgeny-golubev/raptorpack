@@ -629,11 +629,7 @@ func (d dialog) menu(choices []choice) error {
 // review shows what each item would change. It asks about the edited ones, and
 // left has those that stay, also since another one does.
 func (d dialog) review(items []Item) (jobs, left []job, err error) {
-	switched := false // an edited switch may be left alone, and 1.x stays active then
 	for _, it := range items {
-		if it.ID == idRexPlugin && it.afterSwitch != nil && switched && !d.removing {
-			it = it.switched()
-		}
 		// Planned first: an edit since then shows in the state, and a later one
 		// fails the check before anything is written.
 		p, err := it.Plan()
@@ -672,7 +668,6 @@ func (d dialog) review(items []Item) (jobs, left []job, err error) {
 			}
 		}
 		jobs = append(jobs, job{it, p, state == Edited})
-		switched = switched || it.ID == idSwitch && !p.usesV1()
 	}
 	jobs, left = d.keepTogether(items, jobs, left)
 	return jobs, left, nil
@@ -706,6 +701,12 @@ func (d dialog) show(it Item, p Plan) {
 		return
 	}
 	changed := false
+	type group struct{ verb, folder string }
+	groups := map[group]int{}
+	for _, s := range p {
+		groups[group{s.wholeVerb(), filepath.Dir(s.file.Path)}]++
+	}
+	shown := map[group]bool{}
 	for _, s := range p {
 		if s.after == nil && it.record.dropsBackup(it.record.Files[s.file.Path], s) {
 			changed = true
@@ -726,6 +727,14 @@ func (d dialog) show(it Item, p Plan) {
 		}
 		if s.file.managed {
 			d.showLink(s)
+			continue
+		}
+		g := group{s.wholeVerb(), filepath.Dir(s.file.Path)}
+		if g.verb != "" && groups[g] > namedFiles {
+			if !shown[g] {
+				d.say("%s %d files in %s\n", g.verb, groups[g], g.folder)
+			}
+			shown[g] = true
 			continue
 		}
 		path, lines := s.file.Path, len(slices.Collect(strings.Lines(string(s.after))))
@@ -757,6 +766,23 @@ func (d dialog) show(it Item, p Plan) {
 	if it.unchecked != "" {
 		d.say("%s\n", it.unchecked)
 	}
+}
+
+// namedFiles is how many new or deleted files of one folder are named one by one.
+const namedFiles = 5
+
+// wholeVerb is "Create" or "Delete" for a whole file of ours that has nothing of
+// the user's in it, and "" for any other step.
+func (s step) wholeVerb() string {
+	switch {
+	case !s.changed || s.folder || s.file.managed || s.file.Link != "" || s.edited || s.backup || s.restored || s.diff != nil:
+		return ""
+	case s.after == nil:
+		return "Delete"
+	case !s.file.Exists:
+		return "Create"
+	}
+	return ""
 }
 
 func (d dialog) showLink(s step) {

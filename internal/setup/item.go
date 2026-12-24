@@ -49,9 +49,6 @@ type Item struct {
 	variable    string // moves the agent's folder
 	program     string // the agent's
 	byHand      bool   // 1.x users made the same file themselves, and it stays theirs
-	// afterSwitch is the Rex plugin's changes once the switch from 1.x is done,
-	// when they differ.
-	afterSwitch []change
 
 	// An item that a program installs has no changes, and is off until the user
 	// chooses it.

@@ -2,6 +2,7 @@ package setup
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -83,8 +84,8 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	before := h.snapshot()
 
 	out, err := h.setup("", SetupOptions{DryRun: true})
-	runWant(t, out, err, "Pi extension: can't be installed: pi isn't installed", "== Rex plugin\nCreate ", "\nCreate "+h.lua+" (",
-		" lines)\nChange "+h.init+"\n+ -- raptorpack:begin\n+ require(", "\n+ -- raptorpack:end\nThe file as it is now is kept as "+h.init+backupSuffix+"\n",
+	runWant(t, out, err, "Pi extension: can't be installed: pi isn't installed", "== Rex plugin\nCreate ",
+		" files in "+h.LuaPlugin()+"\nChange "+h.init+"\n+ -- raptorpack:begin\n+ require(", "\n+ -- raptorpack:end\nThe file as it is now is kept as "+h.init+backupSuffix+"\n",
 		"Change "+h.json+"\n+ hooks.SessionStart: {\"hooks\":[{",
 		"Nothing was changed.")
 	if strings.Contains(out, "theirs") || strings.Contains(out, "The plugin's entry") {
@@ -116,7 +117,7 @@ func TestRunSetupAndUninstall(t *testing.T) {
 	out, err = h.setup("", SetupOptions{Yes: true})
 	runWant(t, out, err, "Nothing to change.\n")
 	out, err = h.uninstall("n\n", UninstallOptions{})
-	runWant(t, out, err, "Delete "+h.lua+"\n", "\n- hooks.Stop: ", "Remove all this?")
+	runWant(t, out, err, "\nDelete ", " files in "+h.LuaPlugin()+"\n", "\n- hooks.Stop: ", "Remove all this?")
 	if strings.Contains(out, "<stop>") || strings.Contains(out, "secret") {
 		t.Error(out)
 	}
@@ -208,6 +209,50 @@ func TestRunPluginItemsAreSettings(t *testing.T) {
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: ")
 	noPlugin(out)
+	h.wantSnapshot(before)
+}
+
+func TestRunShowsFolders(t *testing.T) {
+	h := newItemHome(t)
+	lua, sub := h.LuaPlugin(), filepath.Join(h.LuaPlugin(), "sub")
+	items := func(text string, files int) []Item {
+		t.Helper()
+		var changes []change
+		for i := range files {
+			changes = append(changes, wholeFile(filepath.Join(lua, fmt.Sprintf("%d.lua", i)), []byte(text)))
+		}
+		for i := range 5 {
+			changes = append(changes, wholeFile(filepath.Join(sub, fmt.Sprintf("%d.lua", i)), []byte("sub")))
+		}
+		items, err := withRecord(h.Paths, []Item{{ID: "a", Title: "A", changes: append(changes, markedBlock(h.init, "--", "x()"))}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+	// lines has a line for each of the first n files of the folder.
+	lines := func(verb, folder, end string, n int) (all string) {
+		for i := range n {
+			all += verb + " " + filepath.Join(folder, fmt.Sprintf("%d.lua", i)) + end + "\n"
+		}
+		return all
+	}
+	before := h.snapshot()
+
+	out, err := runInstall(items("1", 6), "", SetupOptions{Yes: true})
+	runWant(t, out, err, "== A\nCreate 6 files in "+lua+"\n"+lines("Create", sub, " (1 lines)", 5)+"Create "+h.init+" (3 lines)\n+ -- raptorpack:begin\n")
+
+	out, err = runInstall(items("2", 12), "", SetupOptions{Yes: true})
+	runWant(t, out, err, "== A\n"+lines("Replace", lua, " (1 lines)", 6)+"Create 6 files in "+lua+"\n")
+
+	// An edited file is named, and the others are counted without it.
+	edited := filepath.Join(lua, "3.lua")
+	editPut(t, edited, "mine", 0o644)
+	out, err = h.runUninstall(items("2", 12), "y\n", false)
+	runWant(t, out, err, "Delete 11 files in "+lua+"\n", "Delete "+edited+"\n", lines("Delete", sub, "", 5))
+	if strings.Contains(out, "Delete "+filepath.Join(lua, "4.lua")) {
+		t.Error(out)
+	}
 	h.wantSnapshot(before)
 }
 

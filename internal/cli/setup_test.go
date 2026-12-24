@@ -38,7 +38,7 @@ func TestSetupAndUninstall(t *testing.T) {
 	run(2, "", "use --yes", "uninstall", "--purge")
 	run(2, "", "Usage: raptorpack setup", "setup", "--yes", "more")
 	run(2, "", `unknown item "", the items are rex-plugin`, "setup", "--yes", "--only", "")
-	run(0, "Create "+plugin, "", "setup", "--dry-run", "--only", "rex-plugin")
+	run(0, " files in "+filepath.Dir(plugin)+"\n", "", "setup", "--dry-run", "--only", "rex-plugin")
 	exists(false)
 	run(0, "Neither rex-extensions 1.x nor RaptorPack 3 is here, so there is nothing to copy.\n", "", "setup", "--dry-run", "--import")
 	exists(false)

@@ -465,9 +465,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 6, Task 19
 
-- [ ] Delete `assets.RexPlugin`, `afterSwitch`, `switched()`, `Plan.usesV1` and refresh's second pass. `luaScan` stays for "`init.lua` returns early" and for 1.x lines in another form. `test-server.sh` no longer runs `assets/rex/test.lua`.
-- [ ] Tests: `git grep -n 'v1_actions\|assets/rex' -- internal lua assets tools` prints only the tests that start from a 2.0 install; those keep a short stand-in for 2.0's file.
-- [ ] run tests - must pass (`go test -race ./...` and `make check-server`)
+- [x] Delete `assets.RexPlugin`, `afterSwitch`, `switched()`, `Plan.usesV1` and refresh's second pass. `luaScan` stays for "`init.lua` returns early" and for 1.x lines in another form. `test-server.sh` no longer runs `assets/rex/test.lua`.
+- [x] Tests: `git grep -n 'v1_actions\|assets/rex' -- internal lua assets tools` prints only the tests that start from a 2.0 install; those keep a short stand-in for 2.0's file.
+- [x] run tests - must pass (`go test -race ./...` and `make check-server`)
 
 ### Task 21: `setup --dev`
 

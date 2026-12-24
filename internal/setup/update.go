@@ -360,11 +360,7 @@ func refreshItems(env Env, o RefreshOptions, in io.Reader, out io.Writer) error 
 	}
 	var chosen []Item
 	for _, it := range items {
-		// A current Rex plugin goes along, since review gives it the 1.x actions
-		// when the switch is done again.
-		state, _ := it.State()
-		again := it.afterSwitch != nil && state == Current
-		if it.recorded() && (state == Outdated || state == Edited || again) {
+		if state, _ := it.State(); it.recorded() && (state == Outdated || state == Edited) {
 			chosen = append(chosen, it)
 		}
 	}

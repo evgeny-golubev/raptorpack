@@ -315,34 +315,26 @@ func TestRexPluginUnreadableInit(t *testing.T) {
 	editWant(t, h.init, theirs, 0o644)
 }
 
-func TestLuaScan(t *testing.T) {
-	for code, want := range map[string]struct{ usesV1, returns bool }{
-		``:                                  {},
-		`require("extensions.rex-sidecar")`: {usesV1: true},
-		`local ok = pcall(require, 'extensions.rex-hub')`:                           {usesV1: true},
-		`require [[extensions.rex-flow]]`:                                           {usesV1: true},
-		`dofile(home .. "/.config/rex/extensions/rex-flow/x.lua")`:                  {usesV1: true},
-		`print("--") require("extensions.rex-flow")`:                                {usesV1: true},
-		`--[[ old ]] require("extensions.rex-flow")`:                                {usesV1: true},
-		"---[[\nrequire(\"extensions.rex-flow\")\n--]]":                             {usesV1: true},
-		`-- require("extensions.rex-flow")`:                                         {},
-		`keys() -- require("extensions.rex-flow")`:                                  {},
-		"--[[\nrequire(\"extensions.rex-flow\")\nreturn\n--]]":                      {},
-		"--[==[\nreturn ]]\n]==]":                                                   {},
-		"require(\"extensions.rex-resume\")\nrequire(\"extensions.rex-crab-pond\")": {},
+func TestReturnsEarly(t *testing.T) {
+	for code, want := range map[string]bool{
+		``:                                  false,
+		`-- require("extensions.rex-flow")`: false,
+		`keys() -- require("extensions.rex-flow")`:             false,
+		"--[[\nrequire(\"extensions.rex-flow\")\nreturn\n--]]": false,
+		"--[==[\nreturn ]]\n]==]":                              false,
 
-		`return`:                           {returns: true},
-		`local M = {} return M`:            {returns: true},
-		"  return {\n\ta = 1,\n}\n-- end":  {returns: true},
-		"return function()\n\treturn\nend": {returns: true},
-		"function f()\nreturn 1\nend":      {},
-		"for _ in x do if y then return elseif z then return else return end end": {},
-		"while x do return end\nrepeat if y then return end until z":              {},
-		"while x do f() end\nrepeat f() until z\nreturn":                          {returns: true},
-		"print('it\\'s a return', \"\\\"return\")\nreturned = 1":                  {},
+		`return`:                           true,
+		`local M = {} return M`:            true,
+		"  return {\n\ta = 1,\n}\n-- end":  true,
+		"return function()\n\treturn\nend": true,
+		"function f()\nreturn 1\nend":      false,
+		"for _ in x do if y then return elseif z then return else return end end": false,
+		"while x do return end\nrepeat if y then return end until z":              false,
+		"while x do f() end\nrepeat f() until z\nreturn":                          true,
+		"print('it\\'s a return', \"\\\"return\")\nreturned = 1":                  false,
 	} {
-		if usesV1, returns := luaScan([]byte(code)); usesV1 != want.usesV1 || returns != want.returns {
-			t.Errorf("%q: 1.x %t, return %t", code, usesV1, returns)
+		if got := returnsEarly([]byte(code)); got != want {
+			t.Errorf("%q: %t", code, got)
 		}
 	}
 }
