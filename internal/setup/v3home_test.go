@@ -1,6 +1,9 @@
 package setup
 
 import (
+	"cmp"
+	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -106,6 +109,113 @@ func newV3Home(t *testing.T) v3Home {
 	editPut(t, filepath.Join(h.State, "setup.json"), fill.Replace(v3HomeSetup), 0o600)
 	editPut(t, filepath.Join(h.Config, "settings.lua"), v3HomeSettings, 0o600)
 	return v
+}
+
+// v3Agents are the items for the agents that the user has from RaptorPack 3.
+var v3Agents = []string{
+	"hooks-claude", "hooks-codex", "hooks-agy", "hooks-pi", "statusline-agy", "skills-codex", "skills-agy", "skills-cursor",
+}
+
+// addAgents installs RaptorPack 3's parts for the agents beside the user's own,
+// also over those of 2.0. It returns the files.
+func (h v3Home) addAgents(over20 bool) (files []string) {
+	h.t.Helper()
+	for program, version := range map[string]string{
+		"claude": "2.1.347", "codex": "codex-cli 0.177.4", "agy": "1.5.22", "pi": "0.62.0", "cursor-agent": "2026.12.01",
+	} {
+		hookStub(h.t, program, version, "0")
+	}
+	type parts = map[string]map[string]any
+	setupJSON := filepath.Join(h.State, "setup.json")
+	var setup, installed map[string]any
+	for path, v := range map[string]*map[string]any{setupJSON: &setup, h.Installed(): &installed} {
+		data, err := os.ReadFile(path)
+		if err == nil {
+			err = json.Unmarshal(data, v)
+		}
+		if err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	listed := parts{}
+	// RaptorPack 3 names the link in ~/.local/bin, which 2.5 would follow.
+	const binary20 = "/opt/homebrew/bin/raptorpack"
+	binary := filepath.Join(h.Home, ".local", "bin", "raptorpack")
+	settings := map[string]string{
+		h.json: strings.Replace(runSettings, ",\n  \"statusLine\": {\"type\": \"command\", \"command\": \"mine\"}", "", 1),
+	}
+	for _, id := range v3Agents {
+		old := h.hookItem(id, binary20)
+		listed[id] = map[string]any{}
+		for _, c := range old.changes {
+			files = append(files, c.path)
+			rec := fileRecord{Created: c.whole != nil, Items: map[string]ours{id: {Sums: []string{checksum([]byte("2.0"))}}}}
+			var part any
+			if c.whole != nil {
+				text := string(header(c.whole)) + "\n---\nRaptorPack 3\n"
+				editPut(h.t, c.path, text, 0o644)
+				part = map[string]any{"sum": v3Sum([]byte(text))}
+				if id == "hooks-pi" {
+					part = map[string]any{"sums": []string{v3Sum([]byte(text))}}
+				}
+			} else {
+				rec.Items[id] = c.ours
+				data := []byte(cmp.Or(settings[c.path], "{\"mine\": {\"a\": 1}}\n"))
+				var sums, commands []any
+				made := []string{}
+				for _, e := range c.ours.Entries {
+					text, _ := jsonText(e.Value)
+					text = []byte(strings.Replace(string(text), binary20, binary, 1))
+					if group, ok := e.Value.(hookGroup); ok {
+						command := strings.Replace(group.Hooks[0].Command, binary20, binary, 1)
+						commands = append(commands, map[string]string{"new": command})
+					}
+					e.Value = json.RawMessage(text)
+					out, parents, err := jsonAdd(data, e)
+					if err != nil {
+						h.t.Fatal(err)
+					}
+					data, rec.Parents = out, jsonParentsMerge(rec.Parents, parents)
+					sums = append(sums, v3Sum(v3Canon(text)))
+					for _, p := range parents {
+						if p.Created {
+							path, _ := jsonText(p.Path)
+							made = append(made, string(path))
+						}
+					}
+				}
+				editPut(h.t, c.path, string(data), 0o600)
+				part = map[string]any{"entries": sums, "made": made}
+				if len(made) == 0 {
+					part = map[string]any{"entries": sums, "made": map[string]any{}}
+				}
+				switch id {
+				case "hooks-codex":
+					part = map[string]any{"commands": commands}
+				case "statusline-agy":
+					part = true
+				}
+			}
+			listed[id][c.path] = part
+			if over20 && id != "statusline-agy" {
+				installed["Files"].(map[string]any)[c.path] = rec
+			}
+		}
+	}
+	items := setup["items"].(map[string]any)
+	maps.Copy(items["switch-from-2"].(map[string]any), listed["hooks-codex"])
+	delete(listed, "hooks-codex")
+	for id, part := range listed {
+		items[id] = part
+	}
+	for path, v := range map[string]any{setupJSON: setup, h.Installed(): installed} {
+		data, err := json.Marshal(v)
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		editPut(h.t, path, string(data), 0o600)
+	}
+	return files
 }
 
 // checkoutSnapshot is snapshot for the checkout.

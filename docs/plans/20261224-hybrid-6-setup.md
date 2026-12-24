@@ -500,14 +500,14 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 22
 
-- [ ] Read `setup.json`, port v3's sum, and give the items their parts in `Setup` only (Approach 8), for hooks, skills, status lines and the Pi status file. `judge` treats them as recorded; `begin` saves them for the items that are applied. A path outside HOME in `setup.json` is ignored and named.
-- [ ] Tests with the user's layout:
+- [x] Read `setup.json`, port v3's sum, and give the items their parts in `Setup` only (Approach 8), for hooks, skills, status lines and the Pi status file. `judge` treats them as recorded; `begin` saves them for the items that are applied. A path outside HOME in `setup.json` is ignored and named.
+- [x] Tests with the user's layout:
   - the sum on v3's own test values; v3's hooks for Claude Code, Codex, agy and Pi, the skills and agy's status line are updated with `--yes`, nothing doubled;
   - `--only rex-plugin,switch-from-3`, then uninstall: v3's hooks and skills are as before;
   - a later `--only hooks-claude` still adopts; a "no" in the dialog adopts nothing; a crash after one of two items keeps only the first;
   - uninstall and doctor without a 2.5 setup, and a trial, change and record nothing;
   - a skill that the user edited after v3 is still Edited; a broken `setup.json` stops setup and stays byte for byte.
-- [ ] run tests - must pass (`go test -race ./internal/setup/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/...`)
 
 ### Task 24: Claude Code plugins from the binary
 

@@ -57,6 +57,9 @@ type Item struct {
 
 	home   string
 	record *record
+	// adopted has what RaptorPack 3 installed of the item, by path. It counts as
+	// recorded, and is only in installed.json once the item is applied.
+	adopted map[string]v3Part
 }
 
 // change is what an item wants in one file, or as one link. The functions below
@@ -199,7 +202,8 @@ func (it Item) Plan() (Plan, error) {
 			return nil, err
 		}
 		// A user's own copy of ours stays theirs, so uninstall leaves it.
-		if _, recorded := it.record.Files[c.path].Items[it.ID]; it.byHand && !recorded && !s.changed {
+		rec, _ := it.fileRecord(c.path)
+		if _, recorded := rec.Items[it.ID]; it.byHand && !recorded && !s.changed {
 			continue
 		}
 		if s.file.managed && !c.empty() && !s.changed && !it.madeLink(s.file) {
@@ -245,6 +249,7 @@ func (it Item) Apply(p Plan) error {
 	r := it.record
 	before, replaced := maps.Clone(r.Files), maps.Clone(r.Replaced)
 	for _, s := range p {
+		it.adopt(s.file.Path)
 		r.begin(it.ID, s)
 	}
 	undone, err := it.run(p)
@@ -571,7 +576,7 @@ func (it Item) planStep(c change) (step, error) {
 	if f.managed {
 		return it.planLink(c, f)
 	}
-	rec, recorded := it.record.Files[c.path]
+	rec, recorded := it.fileRecord(c.path)
 	was, installed := rec.Items[it.ID]
 	s := step{change: c, file: f}
 	if c.empty() {
@@ -658,11 +663,15 @@ func (it Item) judge(f File, want ours) (State, string, error) {
 		state, reason := it.judgeLink(f, want)
 		return state, reason, nil
 	}
-	was, recorded := it.record.Files[f.Path].Items[it.ID]
+	rec, _ := it.fileRecord(f.Path)
+	was, recorded := rec.Items[it.ID]
 	if it.byHand && !recorded && f.Exists && slices.Contains(want.Sums, checksum(f.Data)) {
 		return Current, "", nil
 	}
 	state, reason, err := judgeContent(f, was, want)
+	if _, adopted := it.adopted[f.Path]; adopted && state == Current {
+		return Outdated, "was installed by RaptorPack 3", nil
+	}
 	if err != nil || state == Absent || was.Unfinished == "" {
 		return state, reason, err
 	}

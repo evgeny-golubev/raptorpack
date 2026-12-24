@@ -96,6 +96,9 @@ func Setup(env Env, o SetupOptions, in io.Reader, out io.Writer) error {
 		return err
 	}
 	d := newDialog(o, in, out)
+	if err := d.adoptV3(env, items); err != nil {
+		return err
+	}
 	if err := d.offerImport(env, o); err != nil {
 		return err
 	}
@@ -122,6 +125,10 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	if len(jobs) == 0 {
 		d.say("\nNothing to change.\n")
 		return nil
+	}
+	if adopting := slices.DeleteFunc(slices.Clone(jobs), func(j job) bool { return len(j.item.adopted) == 0 }); len(adopting) > 0 {
+		d.say("\nRaptorPack 3 installed a part of these, and this version takes it over: %s.\n"+
+			"`raptorpack uninstall` then removes it. To have RaptorPack 3's again, run `bin/raptorpack setup` in its folder.\n", titles(adopting))
 	}
 	if o.DryRun {
 		d.say("\nNothing was changed.\n")
