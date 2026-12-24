@@ -2,10 +2,12 @@
 package testenv
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,34 @@ var cleared = []string{
 	"GIT_", // a git hook sets some, which lead to the repository of this code
 }
 
+// Main runs the tests so that one that forgets Isolate finds no home folder, Rex,
+// program, shell or web server of the user's.
+func Main(m *testing.M) {
+	var err error
+	for _, entry := range os.Environ() {
+		if name, _, _ := strings.Cut(entry, "="); isCleared(name) {
+			err = errors.Join(err, os.Unsetenv(name))
+		}
+	}
+	for _, name := range []string{"RAPTORPACK_HOME", "NO_PROXY", "no_proxy"} {
+		err = errors.Join(err, os.Unsetenv(name))
+	}
+	const nothing = "http://127.0.0.1:1" // nothing listens there
+	for name, value := range map[string]string{
+		"HOME": "/nonexistent", "PATH": "/nonexistent", "SHELL": "/nonexistent/shell", "HTTP_PROXY": nothing, "HTTPS_PROXY": nothing,
+	} {
+		err = errors.Join(err, os.Setenv(name, value))
+	}
+	if err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
+
+func isCleared(name string) bool {
+	return slices.ContainsFunc(cleared, func(prefix string) bool { return strings.HasPrefix(name, prefix) })
+}
+
 // Isolate gives the test an empty HOME, RAPTORPACK_HOME and PATH, and clears
 // the variables of Rex, the agents and git. PATH is one folder, for the test's stubs.
 // SHELL is a stub that prints that PATH, as a login shell would read the user's profile.
@@ -25,12 +55,8 @@ var cleared = []string{
 func Isolate(t *testing.T) {
 	t.Helper()
 	for _, entry := range os.Environ() {
-		name, _, _ := strings.Cut(entry, "=")
-		for _, prefix := range cleared {
-			if strings.HasPrefix(name, prefix) {
-				unset(t, name)
-				break
-			}
+		if name, _, _ := strings.Cut(entry, "="); isCleared(name) {
+			unset(t, name)
 		}
 	}
 
