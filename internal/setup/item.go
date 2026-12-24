@@ -409,7 +409,8 @@ func (it Item) checkPlaces() error {
 		if len(c.ours.Link) == 0 {
 			continue
 		}
-		if target := c.ours.Link[0]; leadsThrough(linkTarget(c.path, target), c.path) {
+		// Not for the dev link, since a link to the checkout's folder may be replaced first.
+		if target := c.ours.Link[0]; c.overLink && leadsThrough(linkTarget(c.path, target), c.path) {
 			return fmt.Errorf("%s can't be a link to %s, which leads back to %s", c.path, target, c.path)
 		}
 		f, err := it.readChange(c)

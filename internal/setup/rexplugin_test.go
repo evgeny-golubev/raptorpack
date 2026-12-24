@@ -283,6 +283,20 @@ func (h itemHome) devCheckout() (binary, lua string) {
 	return binary, lua
 }
 
+// The link to the checkout's Lua folder goes first, so the plugin's doesn't lead to itself.
+func TestRexPluginDevOverALinkToItsFolder(t *testing.T) {
+	h := newItemHome(t)
+	binary, lua := h.devCheckout()
+	h.link(filepath.Dir(lua), h.extensions())
+	before := h.snapshot()
+	out, err := h.setupFrom(binary, "", SetupOptions{Yes: true, Only: []string{"rex-plugin"}, Dev: true})
+	runWant(t, out, err, "Installed: Rex plugin.")
+	h.wantLink(h.LuaPlugin(), lua)
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Rex plugin.")
+	h.wantSnapshot(before)
+}
+
 func TestRexPluginDev(t *testing.T) {
 	setVersion(t, "2.5.0")
 	h := newItemHome(t)
