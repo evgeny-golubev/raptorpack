@@ -1,0 +1,246 @@
+-- Run: sh tools/test-server.sh (a throwaway Rex Server).
+-- UPDATE=1 rewrites the goldens testdata/snap/dashboard/cards.w80.txt and .w120.txt.
+local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
+local modules = { "format", "theme", "dashboard_data", "dashboard_cards" }
+local M = {}
+for _, name in ipairs(modules) do
+	M[name] = dofile(dir .. name .. ".lua")
+	package.loaded["extensions.raptorpack." .. name] = M[name]
+end
+for _, name in ipairs(modules) do
+	package.loaded["extensions.raptorpack." .. name] = nil
+end
+local f, D, C = M.format, M.dashboard_data, M.dashboard_cards
+local snap_dir = dir .. "../../testdata/snap/"
+local update = os.getenv("UPDATE") == "1"
+
+-- The golden clock, 2026-12-23T09:30:00Z.
+local now = 1798018200
+
+local function equal(actual, expected, what)
+	if actual ~= expected then
+		error(what .. ": " .. tostring(actual) .. " ~= " .. tostring(expected), 2)
+	end
+end
+
+local function text(row)
+	local parts = {}
+	for _, s in ipairs(row) do
+		parts[#parts + 1] = s[1]
+	end
+	return table.concat(parts)
+end
+
+local function screen(rows)
+	local lines = {}
+	for i, row in ipairs(rows) do
+		lines[i] = (text(row):gsub("%s+$", ""))
+	end
+	return table.concat(lines, "\n") .. "\n"
+end
+
+local function has(rows, needle, want)
+	local found = screen(rows):find(needle, 1, true) ~= nil
+	if found ~= (want ~= false) then
+		error(needle .. (found and ": in\n" or ": not in\n") .. screen(rows), 2)
+	end
+end
+
+local function read(path)
+	local file = io.open(path, "r")
+	if not file then
+		return nil
+	end
+	local s = file:read("*a")
+	file:close()
+	return s
+end
+
+local data = rex.json.decode(assert(read(snap_dir .. "dashboard.json"))).data
+local rows = D.rows(data)
+local every = {}
+for i in ipairs(rows) do
+	every[i] = i
+end
+
+-- The texts of the reversed spans.
+local function reversed(drawn)
+	local out = {}
+	for _, row in ipairs(drawn) do
+		for _, s in ipairs(row) do
+			if s[2] and s[2].reverse then
+				out[#out + 1] = s[1]
+			end
+		end
+	end
+	return table.concat(out, "|")
+end
+
+local function card(fields, w, o)
+	o = o or {}
+	o.now = now
+	return C.card(D.rows({ agents = { fields } })[1], w, o)
+end
+
+local tests = {}
+
+function tests.goldens()
+	for _, cols in ipairs({ 80, 120 }) do
+		local got = screen(C.cards(rows, every, cols, { all = true, now = now, home = "/src" }))
+		local path = snap_dir .. "dashboard/cards.w" .. cols .. ".txt"
+		if update then
+			local file = assert(io.open(path, "w"))
+			file:write(got)
+			file:close()
+		else
+			local want = read(path)
+			if got ~= want then
+				error(path .. ": got\n" .. got .. "want\n" .. tostring(want))
+			end
+		end
+	end
+end
+
+function tests.fits_any_width()
+	for cols = 1, 200 do
+		for _, items in ipairs({ every, {} }) do
+			local drawn = C.cards(rows, items, cols, { all = true, now = now, selected = "block:4" })
+			for i, row in ipairs(drawn) do
+				local w = rex.text.width(text(row))
+				if w > cols then
+					error("row " .. i .. " is " .. w .. " cells, more than " .. cols)
+				end
+			end
+		end
+	end
+end
+
+function tests.clicks()
+	for _, w in ipairs({ C.card_min, 30 }) do
+		for i, row in ipairs(C.card(rows[5], w, { now = now })) do
+			equal(rex.text.width(text(row)), w, "card row " .. i .. " width at " .. w)
+			for _, s in ipairs(row) do
+				equal(s.id, "agent:block:4", "card row " .. i .. " id at " .. w)
+			end
+		end
+	end
+	local grid = C.cards(rows, every, 2 * C.card_min + 1, { now = now })
+	equal(f.id_at(grid[1], 1), nil, "a heading")
+	equal(f.id_at(grid[2], 1), "agent:block:6", "the first column's card")
+	equal(f.id_at(grid[2], C.card_min + 1), nil, "the gap")
+	equal(f.id_at(grid[2], C.card_min + 2), "agent:block:5", "the second column's card")
+end
+
+function tests.selected_title_reversed()
+	for _, w in ipairs({ C.card_min, 30 }) do
+		equal(
+			reversed(C.card(rows[1], w, { now = now, selected = "block:6" })),
+			"codex-1 · Publish the site",
+			"at " .. w
+		)
+	end
+	equal(reversed(C.cards(rows, every, 120, { now = now })), "", "none selected")
+	equal(reversed(card({ agent = "claude" }, 52)), "", "an agent without a block")
+end
+
+function tests.long_title_clipped()
+	for _, w in ipairs({ C.card_min, 30 }) do
+		has({ C.card(rows[5], w, { now = now })[1] }, "…")
+	end
+	has({ C.card(rows[5], 160, { now = now })[1] }, "keep their settings ─")
+end
+
+function tests.texts()
+	local r = {
+		session = "work",
+		tab = "api",
+		block_id = "b",
+		agent = "claude",
+		hub = true,
+		name = "claude-1",
+		task = "Review",
+		state = "blocked",
+		updated = now - 120,
+		model = "Opus",
+		effort = "high",
+		used = 41,
+		folder = "/h/me/app",
+	}
+	local drawn = card(r, 100, { all = true, home = "/h/me" })
+	for _, part in ipairs({
+		"claude-1 ⇄ · Review",
+		"● needs you · 2m",
+		"│ needs you",
+		"Opus  ▮▮▮▯▯ high",
+		"ctx ▰▰▰▱▱▱▱▱ 41%",
+		"⌂ ~/app",
+		"work › api",
+	}) do
+		has(drawn, part)
+	end
+	drawn = card(r, 100, { home = "/h/m" })
+	has(drawn, "work ›", false)
+	has(drawn, "⌂ /h/me/app")
+
+	drawn = card({ agent = "pi", state = "working", updated = now + 60, effort = "odd" }, 60)
+	has(drawn, "● working ╮")
+	has(drawn, "│ Working")
+	has(drawn, "ctx -")
+	has(drawn, "odd", false)
+	has(drawn, "⌂", false)
+	has(card({ agent = "pi", state = "idle" }, 60), "Waiting for a prompt")
+end
+
+function tests.no_agents()
+	equal(screen(C.cards({}, {}, 100, { all = true })), "No coding agents are running in Rex.\n", "all sessions")
+	equal(
+		screen(C.cards({}, {}, 100, {})),
+		"No coding agents are running in this session. Press a for all sessions.\n",
+		"own session"
+	)
+end
+
+function tests.columns()
+	for _, case in ipairs({ { 30, 1, 1 }, { 104, 1, 1 }, { 105, 1, 2 }, { 160, 5, 3 }, { 300, 1, 3 }, { 300, 4, 4 } }) do
+		equal(C.columns(case[1], case[2]), case[3], case[2] .. " states in " .. case[1])
+	end
+end
+
+function tests.age()
+	for _, case in ipairs({
+		{ -1, "" },
+		{ 0, "now" },
+		{ 59, "now" },
+		{ 60, "1m" },
+		{ 3599, "59m" },
+		{ 3600, "1h" },
+		{ 86399, "23h" },
+		{ 86400, "1d" },
+	}) do
+		equal(C.age(case[1]), case[2], "age of " .. case[1])
+	end
+end
+
+function tests.run_length()
+	for _, case in ipairs({
+		{ -5, "0s" },
+		{ 59.9, "59s" },
+		{ 60, "1m" },
+		{ 3599, "59m" },
+		{ 3600, "1h00m" },
+		{ 3900, "1h05m" },
+		{ 90000, "25h00m" },
+	}) do
+		equal(C.run_length(case[1]), case[2], "length of " .. case[1])
+	end
+end
+
+local names = {}
+for name in pairs(tests) do
+	names[#names + 1] = name
+end
+table.sort(names)
+for _, name in ipairs(names) do
+	tests[name]()
+end
+print("test_dashboard_cards: " .. #names .. " passed")

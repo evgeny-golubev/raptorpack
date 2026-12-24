@@ -1,0 +1,30 @@
+NEEDS YOU · 1                                               FAILED · 1
+╭ codex-1 · Publish the site ─────────── ● needs you · 2m ╮ ╭ pi-1 ──────────────────────────────────── ✕ failed · 8m ╮
+│ Push to https://•••@git.example/site?                   │ │ The link check failed                                   │
+│ gpt-5.5  ▮▮▯▯▯ medium                  ctx ▰▰▱▱▱▱▱▱ 25% │ │ pi                                                ctx - │
+│ ⌂ ~/site                                    home › site │ │ ⌂ ~/docs                                    work › docs │
+╰─────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
+
+WORKING · 2                                                 DONE · 1
+╭ claude-1 · Fix the login ─────────────── ● working · 1m ╮ ╭ claude-1 · Write a guide for people who… ─ ✓ done · 12m ╮
+│ Running the login tests                                 │ │ The guide is ready                                      │
+│ Opus 4.7  ▮▮▮▯▯ high                   ctx ▰▰▰▱▱▱▱▱ 43% │ │ Opus 4.7                               ctx ▰▰▰▰▰▰▰▱ 91% │
+│ ⌂ ~/api                                      work › api │ │ ⌂ ~/docs                                    work › docs │
+╰─────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
+╭ codex-1 ⇄ · Review the login change ──── ● working · 3m ╮
+│ Working                                                 │
+│ codex                                             ctx - │
+│ ⌂ ~/api                                      work › api │
+╰─────────────────────────────────────────────────────────╯
+
+IDLE · 2
+╭ claude-1 · Dark theme ──────────────────── ○ idle · 40m ╮
+│ Waiting for a prompt                                    │
+│ Opus 4.7                               ctx ▰▰▱▱▱▱▱▱ 27% │
+│ ⌂ ~/site                                    home › site │
+╰─────────────────────────────────────────────────────────╯
+╭ claude-2 · Release notes ────────────────── ○ idle · 3h ╮
+│ Waiting for a prompt                                    │
+│ Opus 4.7                               ctx ▰▱▱▱▱▱▱▱ 12% │
+│ ⌂ ~/api                                      work › api │
+╰─────────────────────────────────────────────────────────╯

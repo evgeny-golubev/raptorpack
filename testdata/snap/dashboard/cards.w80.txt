@@ -1,0 +1,44 @@
+NEEDS YOU · 1
+╭ codex-1 · Publish the site ──────────────────────────────── ● needs you · 2m ╮
+│ Push to https://•••@git.example/site?                                        │
+│ gpt-5.5  ▮▮▯▯▯ medium                                       ctx ▰▰▱▱▱▱▱▱ 25% │
+│ ⌂ ~/site                                                         home › site │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+FAILED · 1
+╭ pi-1 ───────────────────────────────────────────────────────── ✕ failed · 8m ╮
+│ The link check failed                                                        │
+│ pi                                                                     ctx - │
+│ ⌂ ~/docs                                                         work › docs │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+WORKING · 2
+╭ claude-1 · Fix the login ──────────────────────────────────── ● working · 1m ╮
+│ Running the login tests                                                      │
+│ Opus 4.7  ▮▮▮▯▯ high                                        ctx ▰▰▰▱▱▱▱▱ 43% │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ codex-1 ⇄ · Review the login change ───────────────────────── ● working · 3m ╮
+│ Working                                                                      │
+│ codex                                                                  ctx - │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+DONE · 1
+╭ claude-1 · Write a guide for people who come from the old ve… ─ ✓ done · 12m ╮
+│ The guide is ready                                                           │
+│ Opus 4.7                                                    ctx ▰▰▰▰▰▰▰▱ 91% │
+│ ⌂ ~/docs                                                         work › docs │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+IDLE · 2
+╭ claude-1 · Dark theme ───────────────────────────────────────── ○ idle · 40m ╮
+│ Waiting for a prompt                                                         │
+│ Opus 4.7                                                    ctx ▰▰▱▱▱▱▱▱ 27% │
+│ ⌂ ~/site                                                         home › site │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ claude-2 · Release notes ─────────────────────────────────────── ○ idle · 3h ╮
+│ Waiting for a prompt                                                         │
+│ Opus 4.7                                                    ctx ▰▱▱▱▱▱▱▱ 12% │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯

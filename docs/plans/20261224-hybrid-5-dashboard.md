@@ -319,9 +319,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 10
 
-- [ ] Port from v3's `dashboard_view.lua`: `card` (title with `⇄` for a Hub run, badge, doing, model and context gauge, place), `columns`, `side_by_side`, `cards`, `age`, `run_length`. Card rows carry `agent:<block>` ids.
-- [ ] Tests: goldens at 80 and 120 columns; a row never wider than `cols`; the selected card reversed; a long title clipped with `…`; `age` and `run_length` edge values.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Port from v3's `dashboard_view.lua`: `card` (title with `⇄` for a Hub run, badge, doing, model and context gauge, place), `columns`, `side_by_side`, `cards`, `age`, `run_length`. Card rows carry `agent:<block>` ids.
+- [x] Tests: goldens at 80 and 120 columns; a row never wider than `cols`; the selected card reversed; a long title clipped with `…`; `age` and `run_length` edge values.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 12: Lua dashboard CHAT and LAST ACTIVITY
 
