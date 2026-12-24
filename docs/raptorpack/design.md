@@ -866,6 +866,9 @@ marketplace add` on that folder.
   first install on, `ClaudeInstalling` in the list, that the plugin is enabled doesn't
   count until a run has finished. While other plugins come from our
   marketplace, it and its folder stay, also with `--purge`.
+- Before uninstall drops that from the list, it reads Claude Code's files once more. When
+  the marketplace or the plugin isn't there, though `claude` exited 0, the item counts as
+  not removed, and the next uninstall goes on with it.
 - What uninstall can't give back is in its preview, with the commands: when the
   earlier folder is gone, `claude` isn't installed, other plugins still come from ours, or
   `settings.json` can't be written.

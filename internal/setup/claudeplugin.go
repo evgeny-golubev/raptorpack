@@ -696,6 +696,13 @@ func (it Item) claudeRemove() error {
 	if err != nil {
 		return err
 	}
+	adds := slices.ContainsFunc(commands, func(args []string) bool { return args[2] == "add" })
+	switch {
+	case adds && !files.another():
+		return notBack(fmt.Errorf("claude ran without an error, but the marketplace %s from %s isn't there", claudeMarketplace, r.Marketplace))
+	case back.install && c.missing() == "" && files.installed[earlier.ID] == "":
+		return notBack(fmt.Errorf("claude ran without an error, but %s isn't installed", earlier.ID))
+	}
 	if !files.marketplace {
 		if err := c.removeFolder(); err != nil {
 			return err

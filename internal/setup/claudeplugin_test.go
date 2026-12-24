@@ -18,7 +18,7 @@ var onlyClaudePlugin = []string{"claude-plugin"}
 // claudeStub acts as `claude plugin` does on Claude Code's files, and logs each
 // call. FAKE_VERSION is the version that it installs instead of the one in the
 // marketplace's folder, and FAKE_FAIL the subcommand that fails, such as install
-// or "marketplace add". A marketplace has the name in its marketplace.json, or
+// or "marketplace add". FAKE_NOTHING is one that does nothing and still exits 0. A marketplace has the name in its marketplace.json, or
 // from GitHub raptorpack. `marketplace add` of a source that is known adds
 // nothing, and of another one with a known name fails; `marketplace remove`
 // uninstalls its plugins and drops what the settings have about them. GitHub's has
@@ -30,6 +30,7 @@ const claudeStub = `#!/bin/sh
 printf '%s\n' "$*" >>"$HOME/claude.log"
 fail() { echo "$1" >&2; exit 1; }
 { [ "$1 $2" = "plugin ${FAKE_FAIL:-}" ] || [ "$2 $3" = "${FAKE_FAIL:-}" ]; } && fail "Plugin not found in marketplace"
+{ [ "$1 $2" = "plugin ${FAKE_NOTHING:-}" ] || [ "$2 $3" = "${FAKE_NOTHING:-}" ]; } && exit 0
 home=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 dir=$home/plugins
 known=$dir/known_marketplaces.json installed=$dir/installed_plugins.json
@@ -733,6 +734,36 @@ func TestClaudePluginEarlierFailure(t *testing.T) {
 		out, err = h.uninstall("", UninstallOptions{Yes: true})
 		runWant(t, out, err, "Removed: Claude Code plugin.")
 		h.wantClaudeEarlier(claudeOurs, "codex")
+	}
+}
+
+// A claude that does nothing and still exits 0 is found out, and the next uninstall
+// goes on.
+func TestClaudePluginEarlierNotBack(t *testing.T) {
+	for nothing, c := range map[string]struct {
+		plugins []string
+		why     string
+	}{
+		"marketplace add": {nil, "the marketplace raptorpack from evgeny-golubev/raptorpack isn't there"},
+		"install":         {[]string{claudeUserScope(claudePluginID)}, "raptorpack@raptorpack isn't installed"},
+	} {
+		h := newClaudePluginHome(t)
+		claudeFilesPut(t, filepath.Join(h.Home, ".claude"), `"raptorpack": {"source": `+claudeOurs+`}`, c.plugins...)
+		h.hookApply("claude-plugin", hookBinary)
+		t.Setenv("FAKE_NOTHING", nothing)
+		out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+		runWantErr(t, err, "Claude Code plugin: what you had before setup isn't back: claude ran without an error, but "+c.why)
+		runWant(t, out, nil, "Not removed: Claude Code plugin.")
+		h.wantThere(true, h.Installed())
+		t.Setenv("FAKE_NOTHING", "")
+		out, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "Removed: Claude Code plugin.")
+		h.wantClaudeKnown(`"raptorpack": {"source": ` + claudeOurs + `}`)
+		data, err := os.ReadFile(filepath.Join(h.Home, ".claude/plugins/installed_plugins.json"))
+		if err != nil || strings.Contains(string(data), claudePluginID) != (len(c.plugins) > 0) {
+			t.Errorf("installed_plugins.json: %s, %v", data, err)
+		}
+		h.wantThere(false, h.Installed())
 	}
 }
 
