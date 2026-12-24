@@ -254,9 +254,6 @@ func TestPluginChanges(t *testing.T) {
 	set := func(name string, on bool) func() (bool, error) {
 		return func() (bool, error) { return SetPlugin(path, name, on) }
 	}
-	move := func(name string, by int) func() (bool, error) {
-		return func() (bool, error) { return false, MovePlugin(path, name, by) }
-	}
 	step("", set("a", false), false)
 	if _, err := os.Stat(path); err == nil {
 		t.Error("a file for no change")
@@ -264,10 +261,6 @@ func TestPluginChanges(t *testing.T) {
 	step("a", set("a", true), true)
 	step("a b", set("b", true), true)
 	step("a b", set("a", true), false)
-	step("b a", move("b", -1), false)
-	step("b a", move("b", -1), false)
-	step("b a", move("a", 1), false)
-	step("b a", move("off", 1), false)
 	step("a", set("b", false), true)
 
 	if changed, err := SetPlugin(path, "../b", true); err == nil || changed {

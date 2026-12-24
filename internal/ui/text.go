@@ -1,41 +1,12 @@
-// Package ui builds the rows that every pane draws.
+// Package ui cleans and measures the text that commands and panes show.
 package ui
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
 )
-
-// Style is how a span looks. The zero value is plain text.
-type Style struct {
-	Colour, Background Colour
-	Bold, Dim, Reverse bool
-}
-
-// Colour is "#rrggbb", or a number from 0 to 255 in the terminal's palette. An
-// empty one is the terminal's text colour.
-type Colour string
-
-// Span is text in one style. Its text is private, so that only Text can set it
-// and nothing unclean reaches the terminal.
-type Span struct {
-	text  string
-	Style Style
-	ID    string // what a click on it does, or ""
-}
-
-// Row is one line of a pane.
-type Row []Span
-
-// Text is a span of s, cleaned.
-func Text(s string, style Style) Span {
-	return Span{text: Clean(s), Style: style}
-}
-
-func (s Span) Text() string { return s.text }
 
 var (
 	escapes = regexp.MustCompile(`\x1b[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)` + // OSC and other strings
@@ -87,86 +58,6 @@ func Clip(s string, n int) string {
 		end += len(char)
 	}
 	return s[:end]
-}
-
-// Wrap cleans text and breaks it into rows for n columns.
-func Wrap(text string, n int, style Style) []Row {
-	var rows []Row
-	for line := range strings.SplitSeq(ansi.Wrap(Clean(text), n, ""), "\n") {
-		rows = append(rows, Row{Text(line, style)})
-	}
-	return rows
-}
-
-func (r Row) String() string {
-	var b strings.Builder
-	for _, s := range r {
-		b.WriteString(s.text)
-	}
-	return b.String()
-}
-
-func (r Row) Width() int {
-	width := 0
-	for _, s := range r {
-		width += Width(s.text)
-	}
-	return width
-}
-
-// Clip cuts the row to n columns.
-func (r Row) Clip(n int) Row {
-	var out Row
-	for _, s := range r {
-		text := Clip(s.text, n)
-		cut := len(text) < len(s.text)
-		n -= Width(text)
-		s.text = text
-		if text != "" {
-			out = append(out, s)
-		}
-		if cut {
-			break
-		}
-	}
-	return out
-}
-
-// Pad cuts or fills the row to n columns.
-func (r Row) Pad(n int) Row {
-	out := r.Clip(n)
-	if room := n - out.Width(); room > 0 {
-		out = append(out, Span{text: strings.Repeat(" ", room), ID: r.id()})
-	}
-	return out
-}
-
-// WithID is the row with the click ID on every span that has none.
-func (r Row) WithID(id string) Row {
-	out := slices.Clone(r)
-	for i := range out {
-		if out[i].ID == "" {
-			out[i].ID = id
-		}
-	}
-	return out
-}
-
-// id is the click ID that the whole row shares, or "".
-func (r Row) id() string {
-	if len(r) == 0 || slices.ContainsFunc(r, func(s Span) bool { return s.ID != r[0].ID }) {
-		return ""
-	}
-	return r[0].ID
-}
-
-// Plain is the rows' text for golden files, one line each.
-func Plain(rows []Row) string {
-	var b strings.Builder
-	for _, r := range rows {
-		b.WriteString(r.String() + "\n")
-	}
-	return b.String()
 }
 
 var (

@@ -17,8 +17,6 @@ func equal[T comparable](t *testing.T, what string, got, want T) {
 	}
 }
 
-func plain(s string) Row { return Row{Text(s, Style{})} }
-
 func TestClean(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"a\x1b[H\x1b[2Jb\x1bc\ad", "abcd"},
@@ -36,7 +34,6 @@ func TestClean(t *testing.T) {
 	} {
 		equal(t, "Clean", Clean(c.in), c.want)
 		equal(t, "Clean again", Clean(c.want), c.want)
-		equal(t, "Text", Text(c.in, Style{}).Text(), c.want)
 	}
 }
 
@@ -66,29 +63,6 @@ func TestWidthAndClip(t *testing.T) {
 	for _, glyph := range strings.Split("╭╮╰╯│─╶╴▸▾▰▱▮▯●○✓✗", "") {
 		equal(t, "width of "+glyph, Width(glyph), 1)
 	}
-}
-
-func TestRow(t *testing.T) {
-	row := Row{Text("ab", Style{Colour: "1"}), Text("日本", Style{Bold: true})}
-	equal(t, "width", row.Width(), 6)
-	clipped := row.Clip(5)
-	equal(t, "clip", clipped.String(), "ab日")
-	equal(t, "clip keeps the style", clipped[1].Style, Style{Bold: true})
-	equal(t, "nothing after a cut", Row{Text("日", Style{}), Text("x", Style{})}.Clip(1).String(), "")
-	equal(t, "pad after a wide character", row.Pad(5).String(), "ab日 ")
-	equal(t, "pad", row.Pad(8).String(), "ab日本  ")
-	equal(t, "pad of nothing", Row(nil).Pad(3).String(), "   ")
-
-	row[0].ID = "mark"
-	with := row.WithID("row")
-	equal(t, "a span's own ID", with[0].ID, "mark")
-	equal(t, "the row's ID", with[1].ID, "row")
-	equal(t, "the row itself", row[1].ID, "")
-	padded := with.Pad(8)
-	equal(t, "padding between two IDs", padded[len(padded)-1].ID, "")
-	padded = plain("a").WithID("row").Pad(8)
-	equal(t, "padding of a clickable row", padded[1].ID, "row")
-	equal(t, "Plain", Plain([]Row{plain("a"), nil, plain("b")}), "a\n\nb\n")
 }
 
 func TestModelName(t *testing.T) {

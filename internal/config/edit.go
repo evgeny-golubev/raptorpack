@@ -58,17 +58,6 @@ func SetPlugin(path, name string, on bool) (changed bool, err error) {
 	return changed && err == nil, err
 }
 
-// MovePlugin moves the plugin's tab by step places. One that is off has none.
-func MovePlugin(path, name string, step int) error {
-	return editPlugins(path, func(names []string) []string {
-		at := slices.Index(names, name)
-		if to := at + step; at >= 0 && to >= 0 && to < len(names) {
-			names[at], names[to] = names[to], names[at]
-		}
-		return names
-	})
-}
-
 func editPlugins(path string, change func(names []string) []string) error {
 	return edit(path, func(data string) (string, error) {
 		c, _, err := parse(data)

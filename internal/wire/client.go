@@ -20,8 +20,6 @@ const (
 	handshakeTimeout = 5 * time.Second
 	writeTimeout     = 5 * time.Second
 	startPoll        = 20 * time.Millisecond
-	minRetry         = 100 * time.Millisecond
-	maxRetry         = 2 * time.Second
 	eventQueue       = 64
 )
 
@@ -253,65 +251,6 @@ func (c *Client) write(ctx context.Context, line []byte) {
 // Subscribe asks the daemon for an event, which then arrives in Events.
 func (c *Client) Subscribe(ctx context.Context, event string) error {
 	return c.Call(ctx, MethodSubscribe, Subscription{Event: event}, nil)
-}
-
-// Follower keeps a pane connected and subscribed to one event. Its functions are
-// called one at a time, from Run.
-type Follower struct {
-	Socket string
-	Hello  Hello
-	Event  string
-
-	Connected func(*Client) // the client is for calls, until Lost
-	Data      func(Event)   // also the events that calls asked for
-	Lost      func(error)   // also after every failed attempt to connect
-}
-
-// Run reconnects until ctx ends or the daemon has another version. It never
-// starts the daemon.
-func (f Follower) Run(ctx context.Context) error {
-	retry := minRetry
-	for {
-		connected, err := f.follow(ctx)
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if _, ok := errors.AsType[*VersionError](err); ok {
-			return err
-		}
-		f.Lost(err)
-		if connected {
-			retry = minRetry
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(retry):
-		}
-		retry = min(2*retry, maxRetry)
-	}
-}
-
-func (f Follower) follow(ctx context.Context) (connected bool, err error) {
-	c, err := Dial(ctx, f.Socket, f.Hello)
-	if err != nil {
-		return false, err
-	}
-	defer c.Close()
-	defer context.AfterFunc(ctx, c.Close)()
-	subscribing, cancel := context.WithTimeout(ctx, handshakeTimeout)
-	defer cancel()
-	if err := c.Subscribe(subscribing, f.Event); err != nil {
-		return false, err
-	}
-	f.Connected(c)
-	for event := range c.Events() {
-		if ctx.Err() != nil {
-			break
-		}
-		f.Data(event)
-	}
-	return true, c.Err()
 }
 
 // Start runs `bin daemon` in its own session and waits until it listens on
