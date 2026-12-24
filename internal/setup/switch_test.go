@@ -487,7 +487,8 @@ func TestExtensionsFolder(t *testing.T) {
 	single := t.TempDir()
 	editPut(t, filepath.Join(single, "rex-flow.lua"), "", 0o644)
 	for folder, want := range map[string]bool{h.extensions(): true, single: true, t.TempDir(): false} {
-		if got := hasModule(folder, line); got != want {
+		r.Replaced[h.extensions()] = folder
+		if got := r.hasModule(line); got != want {
 			t.Errorf("%s has it: %t, want %t", folder, got, want)
 		}
 	}

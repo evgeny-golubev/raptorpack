@@ -580,7 +580,7 @@ func (it Item) planStep(c change) (step, error) {
 	was, installed := rec.Items[it.ID]
 	s := step{change: c, file: f}
 	if c.empty() {
-		err = s.takeOut(rec, was, it.record.extensionsFolder())
+		err = s.takeOut(rec, was, it.record)
 	} else {
 		err = s.putIn(rec, it.ID)
 	}
@@ -804,7 +804,7 @@ func judgeEntries(f File, was ours, want []jsonEntry) (State, string, error) {
 }
 
 // takeOut plans the file without what is ours, or no file.
-func (s *step) takeOut(rec fileRecord, was ours, extensions string) (err error) {
+func (s *step) takeOut(rec fileRecord, was ours, r *record) (err error) {
 	f := s.file
 	if f.behind != "" {
 		return nil
@@ -832,7 +832,7 @@ func (s *step) takeOut(rec fileRecord, was ours, extensions string) (err error) 
 	}
 	switch {
 	case len(was.Off) > 0:
-		s.after, s.diff = familyOf(was.Off).switchOn(f.Data, was.Off, extensions)
+		s.after, s.diff = familyOf(was.Off).switchOn(f.Data, was.Off, r)
 	case was.Prefix != "":
 		s.diff = blockDiff("- ", f.Data, was.Prefix, was.Blocks)
 		s.after, err = RemoveBlock(f.Data, was.Prefix)

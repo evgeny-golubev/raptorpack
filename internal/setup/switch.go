@@ -254,8 +254,8 @@ func (fam lineFamily) switchOff(data []byte) (after []byte, diff []string) {
 
 // switchOn undoes switchOff for the lines in off. A line that would no longer
 // be a statement of its own where it is now stays, and is named. So does one
-// whose module isn't in the extensions folder: Rex couldn't load anything then.
-func (fam lineFamily) switchOn(data []byte, off []string, extensions string) (after []byte, diff []string) {
+// whose module isn't there, or goes with our files: Rex couldn't load anything then.
+func (fam lineFamily) switchOn(data []byte, off []string, r *record) (after []byte, diff []string) {
 	code := withoutComments(string(data))
 	after = make([]byte, 0, len(data)) // nil would delete the file
 	var stay, gone []int
@@ -263,7 +263,7 @@ func (fam lineFamily) switchOn(data []byte, off []string, extensions string) (af
 	for line := range bytes.Lines(data) {
 		// An edited one stays, since it may hold anything.
 		if text, ok := fam.switchedOff(line); ok && slices.Contains(off, switchMarker+text) {
-			if !hasModule(extensions, text) {
+			if !r.hasModule(text) {
 				gone = append(gone, i+1)
 			} else if standsAlone(code, pos, pos+len(line)) {
 				diff = append(diff, "- "+switchMarker+text, "+ "+text)
@@ -277,7 +277,7 @@ func (fam lineFamily) switchOn(data []byte, off []string, extensions string) (af
 		pos += len(line)
 	}
 	if len(gone) > 0 {
-		diff = append(diff, "! It leaves "+lineNumbers(gone)+" commented out, since "+extensions+" doesn't have what it loads")
+		diff = append(diff, "! It leaves "+lineNumbers(gone)+" commented out, since "+r.extensionsFolder()+" doesn't have what it loads")
 	}
 	if len(stay) > 0 {
 		diff = append(diff, "! It leaves "+lineNumbers(stay)+" commented out, since the code around changed "+
@@ -288,19 +288,33 @@ func (fam lineFamily) switchOn(data []byte, off []string, extensions string) (af
 
 var extensionModule = regexp.MustCompile(`extensions\.([\w.-]+)`)
 
-// hasModule tells whether the extensions folder has the module that line loads.
-func hasModule(extensions, line string) bool {
+// hasModule tells whether the extensions folder has the module that line loads
+// once our own files, which may have the same name, are gone.
+func (r *record) hasModule(line string) bool {
 	m := extensionModule.FindStringSubmatch(line)
 	if m == nil {
 		return false
 	}
-	module := filepath.Join(extensions, strings.ReplaceAll(m[1], ".", "/"))
+	module := filepath.Join(r.extensionsFolder(), strings.ReplaceAll(m[1], ".", "/"))
 	for _, path := range []string{module + ".lua", filepath.Join(module, "init.lua")} {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && !r.hasOurs(path) {
 			return true
 		}
 	}
 	return false
+}
+
+// hasOurs tells whether the file at path is ours, or behind our link to a checkout.
+func (r *record) hasOurs(path string) bool {
+	if _, err := os.Readlink(extensionsPath(r.home)); err == nil {
+		return false // what is behind it isn't the folder that we wrote in
+	}
+	if _, ours := r.Files[r.knownPath(idRexPlugin, path)]; ours {
+		return true
+	}
+	plugin := paths.Paths{Home: r.home}.LuaPlugin()
+	target, err := os.Readlink(plugin)
+	return err == nil && target == r.devFolder(plugin) && inFolder(plugin, path)
 }
 
 func extensionsPath(home string) string {

@@ -518,3 +518,40 @@ func TestCrashLoadableSwitch(t *testing.T) {
 		}
 	}
 }
+
+// Our config.lua has the name of RaptorPack 3's module. When that one isn't there,
+// its line stays off, also when our block is gone before our files are.
+func TestCrashLoadableV3SwitchWithoutALink(t *testing.T) {
+	for _, dev := range []bool{false, true} {
+		for n, more := 1, true; more; n++ {
+			t.Run(fmt.Sprintf("dev=%t/%d", dev, n), func(t *testing.T) {
+				h := newItemHome(t)
+				editPut(t, h.init, v3HomeLine, 0o644)
+				if err := os.MkdirAll(h.extensions(), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				binary, _ := h.devCheckout()
+				o := switchV3AndRex
+				o.Dev = dev
+				out, err := h.setupFrom(binary, "", o)
+				runWant(t, out, err, "Installed: Switch from RaptorPack 3, Rex plugin.")
+
+				uninstall := func() error {
+					return loadable(t, h.Home, func() (err error) {
+						out, err = h.uninstall("", UninstallOptions{Yes: true})
+						return err
+					})
+				}
+				if more = crashAt(t, n, uninstall); more {
+					runWant(t, out, uninstall())
+				} else if note := "! It leaves line 1 commented out, since " + h.extensions(); !strings.Contains(out, note) {
+					t.Errorf("%q is missing in:\n%s", note, out)
+				}
+				editWant(t, h.init, switchMarker+v3HomeLine, 0o644)
+				if _, err := os.Lstat(h.LuaPlugin()); !os.IsNotExist(err) {
+					t.Errorf("the plugin is still there: %v", err)
+				}
+			})
+		}
+	}
+}
