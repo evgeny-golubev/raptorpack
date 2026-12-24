@@ -25,7 +25,7 @@ M.flavor = "dev.raptorpack.sidecar"
 M.POLL = 1 / snap.POLLS_PER_SECOND
 -- Seconds between window lookups while the window has no snapshot file.
 M.LOCATE = 5
-M.TOAST = 4
+M.TOAST = snap.TOAST
 
 --- The session and window holding block `id`; it calls Rex, so only in a task.
 -- target.resolve, not session.view: a block task's stream is attached to no
@@ -43,19 +43,6 @@ local function path(self, ext)
 	return snap.dir(os.getenv) .. "/" .. snap.file_name(self.cache.window) .. ext
 end
 
---- Shows `text` in a row under the header for M.TOAST seconds.
-local function toast(self, text)
-	local t = { text = tostring(text) }
-	self.cache.toast = t
-	self:redraw()
-	self:after(M.TOAST, function()
-		if self.cache.toast == t then
-			self.cache.toast = nil
-			self:redraw()
-		end
-	end)
-end
-
 local function find_window(self)
 	self:after(0, function()
 		if self.cache.closed then
@@ -65,20 +52,6 @@ local function find_window(self)
 		if window and window ~= self.cache.window then
 			self.cache.window = window
 			self:redraw()
-		end
-	end)
-end
-
-local function ensure(self)
-	if self.cache.ensuring then
-		return
-	end
-	self.cache.ensuring = true
-	self:after(0, function()
-		local ok, err = cli.run({ "daemon", "--ensure" })
-		self.cache.ensuring = nil
-		if not ok and not self.cache.closed then
-			toast(self, err)
 		end
 	end)
 end
@@ -231,11 +204,11 @@ local function tasks_call(self, t, ts, argv)
 			self:redraw()
 		else
 			ts.notice = err
-			toast(self, err)
+			snap.toast(self, err)
 		end
 	end)
 	if not started and runner.verb(argv) ~= "list" then
-		toast(self, "A tasks call runs · try again when it ends")
+		snap.toast(self, "A tasks call runs · try again when it ends")
 	end
 end
 
@@ -244,7 +217,7 @@ end
 local function ask_add(self, t, ts, argv)
 	local hint = "Run raptorpack " .. table.concat(argv, " ") .. " TEXT"
 	if type(self.input) ~= "function" then
-		toast(self, hint)
+		snap.toast(self, hint)
 		return
 	end
 	self:after(0, function()
@@ -253,7 +226,7 @@ local function ask_add(self, t, ts, argv)
 			return
 		end
 		if err then
-			toast(self, hint)
+			snap.toast(self, hint)
 		elseif type(text) == "string" and text:find("%S") then
 			argv[#argv + 1] = text
 			tasks_call(self, t, ts, argv)
@@ -302,7 +275,7 @@ local function poll(self)
 		end
 	end
 	if want_ensure then
-		ensure(self)
+		snap.ensure(self)
 	end
 	poll_tasks(self)
 	-- The header's clock shows minutes.
@@ -379,7 +352,7 @@ local function run_cli(self, list, done)
 			local fine, thrown = pcall(function()
 				if not self.cache.closed then
 					if not ok then
-						toast(self, err)
+						snap.toast(self, err)
 					end
 					if item.done then
 						item.done(ok)
@@ -388,7 +361,7 @@ local function run_cli(self, list, done)
 			end)
 			table.remove(queue, 1)
 			if not fine and not self.cache.closed then
-				pcall(toast, self, thrown)
+				pcall(snap.toast, self, thrown)
 			end
 		end
 	end)
@@ -491,7 +464,7 @@ end
 local function answer_held(self, n)
 	local hint = "Answer with raptorpack answer " .. n .. " TEXT"
 	if type(self.input) ~= "function" then
-		toast(self, hint)
+		snap.toast(self, hint)
 		return
 	end
 	self:after(0, function()
@@ -500,7 +473,7 @@ local function answer_held(self, n)
 			return
 		end
 		if err then
-			toast(self, hint)
+			snap.toast(self, hint)
 		elseif type(text) == "string" and text:find("%S") then
 			run_cli(self, { { "answer", "--sidecar", self.id, "--", tostring(n), text } })
 		end
@@ -516,9 +489,9 @@ local function toggle_run(self, id)
 	if r.open then
 		run_cli(self, { { "hub", "toggle", "--sidecar", self.id, "--", id } })
 	elseif r.state == "running" then
-		toast(self, "The run has no float: raptorpack hub read " .. id)
+		snap.toast(self, "The run has no float: raptorpack hub read " .. id)
 	else
-		toast(self, "The run has ended: raptorpack hub read " .. id)
+		snap.toast(self, "The run has ended: raptorpack hub read " .. id)
 	end
 end
 

@@ -141,6 +141,79 @@ function tests.banner()
 	equal(snap.banner(newer, true), "RaptorPack updated: restart the plugin", "unknown schema first")
 end
 
+--- A block whose after() runs only when the test advances its clock.
+local function fake_block()
+	local b = { cache = {}, now = 0, timers = {}, redraws = 0 }
+	function b:redraw()
+		self.redraws = self.redraws + 1
+	end
+	function b:after(delay, fn)
+		self.timers[#self.timers + 1] = { at = self.now + delay, fn = fn }
+	end
+	function b:run(seconds)
+		self.now = self.now + seconds
+		local due = {}
+		for i = #self.timers, 1, -1 do
+			if self.timers[i].at <= self.now then
+				table.insert(due, 1, table.remove(self.timers, i))
+			end
+		end
+		for _, t in ipairs(due) do
+			t.fn()
+		end
+	end
+	return b
+end
+
+function tests.toast_expires_after_4_s()
+	local b = fake_block()
+	snap.toast(b, "first")
+	equal(b.cache.toast.text, "first", "shown")
+	equal(b.redraws, 1, "redrawn")
+	b:run(snap.TOAST - 1)
+	equal(b.cache.toast.text, "first", "still shown")
+	b:run(1)
+	equal(b.cache.toast, nil, "gone after 4 s")
+	snap.toast(b, "old")
+	b:run(2)
+	snap.toast(b, "new")
+	b:run(2)
+	equal(b.cache.toast.text, "new", "the old toast's timer leaves a newer one")
+	b:run(2)
+	equal(b.cache.toast, nil, "the newer one goes 4 s after it came")
+end
+
+function tests.ensure_runs_one_at_a_time_and_toasts_a_failure()
+	local key = "extensions.raptorpack.cli"
+	local saved = package.loaded[key]
+	local runs, result = {}, { true }
+	package.loaded[key] = {
+		run = function(argv)
+			runs[#runs + 1] = table.concat(argv, " ")
+			return result[1], result[2]
+		end,
+	}
+	local ok, err = pcall(function()
+		local b = fake_block()
+		snap.ensure(b)
+		snap.ensure(b)
+		b:run(0)
+		equal(table.concat(runs, ","), "daemon --ensure", "one run")
+		equal(b.cache.toast, nil, "no toast on success")
+		result = { false, "daemon would not start" }
+		snap.ensure(b)
+		b:run(0)
+		equal(#runs, 2, "a new run after the last ended")
+		equal(b.cache.toast.text, "daemon would not start", "failure toasts")
+		b.cache.toast, b.cache.closed = nil, true
+		snap.ensure(b)
+		b:run(0)
+		equal(b.cache.toast, nil, "no toast once closed")
+	end)
+	package.loaded[key] = saved
+	assert(ok, err)
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

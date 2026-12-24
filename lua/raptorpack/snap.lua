@@ -12,6 +12,8 @@ M.STALE_POLLS = 25
 M.BACKOFF = { 1, 2, 5, 30 }
 -- The banner while the daemon is gone.
 M.RECONNECTING = "reconnecting…"
+-- Seconds a block's toast row shows.
+M.TOAST = 4
 
 --- The snapshot folder, as Go's paths.Snap.
 function M.dir(getenv)
@@ -109,6 +111,36 @@ function M.banner(env, stale)
 		return "Rex link down: run raptorpack doctor"
 	end
 	return nil
+end
+
+--- Shows `text` in block `self`'s toast row (self.cache.toast) for M.TOAST
+--- seconds.
+function M.toast(self, text)
+	local t = { text = tostring(text) }
+	self.cache.toast = t
+	self:redraw()
+	self:after(M.TOAST, function()
+		if self.cache.toast == t then
+			self.cache.toast = nil
+			self:redraw()
+		end
+	end)
+end
+
+--- Runs `daemon --ensure` for block `self` unless one runs; a failure toasts.
+function M.ensure(self)
+	if self.cache.ensuring then
+		return
+	end
+	self.cache.ensuring = true
+	self:after(0, function()
+		-- Required here: cli.lua requires this module.
+		local ok, err = require("extensions.raptorpack.cli").run({ "daemon", "--ensure" })
+		self.cache.ensuring = nil
+		if not ok and not self.cache.closed then
+			M.toast(self, err)
+		end
+	end)
 end
 
 return M

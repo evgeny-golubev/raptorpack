@@ -202,9 +202,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** none
 
-- [ ] Move `ensure` (the `daemon --ensure` backoff 1, 2, 5, then 30 s) and `toast` (4 s row) from `sidecar.lua` into `snap.lua`, taking the block's `self`; the sidecar calls them there. No behaviour change.
-- [ ] Tests: the backoff schedule and the toast's expiry in `test_snap.lua`; the sidecar's reconnect and toast tests still pass; every whole-screen golden stays byte for byte.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Move `ensure` (the `daemon --ensure` backoff 1, 2, 5, then 30 s) and `toast` (4 s row) from `sidecar.lua` into `snap.lua`, taking the block's `self`; the sidecar calls them there. No behaviour change.
+- [x] Tests: the backoff schedule and the toast's expiry in `test_snap.lua`; the sidecar's reconnect and toast tests still pass; every whole-screen golden stays byte for byte.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 3: E2E test config: no pond, no resume
 
