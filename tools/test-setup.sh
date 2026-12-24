@@ -307,6 +307,433 @@ smoke_uninstall_fresh() {
 	}
 }
 
+# RaptorPack 3's checkout and an older one, as links in the HOME lead to them.
+V3=$N/raptorpack3
+OLDER=$N/raptorpack3-stage2
+REX=$HOME/.config/rex
+V3_LINE='require("extensions.raptorpack.config")'
+
+# Lua that adds the line $1 to $N/loads each time Rex loads it.
+logs() {
+	printf 'local f = assert(io.open("%s", "a"))\nf:write("%s\\n")\nf:close()\n' "$N/loads" "$1"
+}
+
+# The checkouts stand in for the real ones: only their names are the same.
+v3_checkouts() {
+	for checkout in "$V3" "$OLDER"; do
+		mkdir -p "$checkout/raptorpack" "$checkout/bin" "$checkout/agents" \
+			"$checkout/.claude-plugin" "$checkout/plugins/raptorpack/.claude-plugin" || return 1
+		{
+			logs "v3 config"
+			echo 'rex.plugin{ name = "raptorpack", module = "extensions.raptorpack" }'
+		} >"$checkout/raptorpack/config.lua"
+		{
+			logs "v3 plugin"
+			echo 'rex.block_type({ name = "dev.test.v3", title = "v3", draw = function() end })'
+		} >"$checkout/raptorpack/init.lua"
+		for name in resume sidecar flow hub crab-pond; do
+			mkdir "$checkout/rex-$name" && logs "1.x $name" >"$checkout/rex-$name/init.lua" || return 1
+		done
+		printf '#!/bin/sh\nexit 1\n' >"$checkout/bin/raptorpack" && chmod +x "$checkout/bin/raptorpack" || return 1
+		cp "$ROOT/agents/pi-rex-status.ts" "$checkout/agents/" || return 1
+		echo '{"name": "raptorpack", "plugins": [{"name": "raptorpack", "source": "./plugins/raptorpack"}]}' \
+			>"$checkout/.claude-plugin/marketplace.json"
+		echo '{"name": "raptorpack", "version": "1.1.0"}' >"$checkout/plugins/raptorpack/.claude-plugin/plugin.json"
+	done
+}
+
+# The HOME of a user who went from 1.x to 2.0 and then to RaptorPack 3, as
+# newV3Home and addAgents in v3home_test.go have it.
+v3_home() {
+	only_ours
+	[ -z "$(daemon_pids)" ] || {
+		echo "a daemon of the test before still runs" >&2
+		return 1
+	}
+	rm -rf "$REX" "$HOME/.config/raptorpack" "$HOME/.local/bin" "$RP_STATE" "$HOME/.claude/plugins" "$HOME/.claude/settings.json"* \
+		"$HOME/.codex" "$HOME/.gemini" "$HOME/.pi" "$HOME/.cursor" "$HOME/claude.log"
+	mkdir -p "$REX" && users_home && mkdir -p "$HOME/.local/bin" "$HOME/.config/raptorpack" "$RP_STATE/chat" "$RP_STATE/hub" "$HOME/.pi/agent/extensions" || return 1
+	ln -s "$V3" "$REX/extensions"
+	ln -s "$OLDER" "$REX/extensions.raptorpack-backup"
+	ln -s "$V3/bin/raptorpack" "$HOME/.local/bin/raptorpack"
+	ln -s "$OLDER/bin/raptorpack" "$HOME/.local/bin/raptorpack.raptorpack-backup"
+	ln -s "$REX/extensions/agents/pi-rex-status.ts" "$HOME/.pi/agent/extensions/rex-status.ts"
+
+	cat >"$INIT" <<EOF
+-- Rex configuration
+
+-- raptorpack:off require("extensions.rex-resume")
+-- raptorpack:off require("extensions.rex-sidecar")
+-- raptorpack:off require("extensions.rex-flow")
+-- raptorpack:off require("extensions.rex-crab-pond")
+
+-- Added by \`annorex rex install\`. Remove these lines to remove Annorex.
+require("annorex").setup{}
+-- raptorpack 3: -- raptorpack:begin
+-- raptorpack 3: -- raptorpack3:off require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack", v1_actions = true }
+-- raptorpack 3: -- raptorpack:end
+
+-- RaptorPack 3 preview
+-- raptorpack 3: $V3_LINE
+-- >>> raptorpack 3 >>>
+$V3_LINE
+-- <<< raptorpack 3 <<<
+EOF
+	echo '-- before 2.0' >"$INIT.raptorpack-backup"
+	printf 'return { setup = function()\n%s\nend }\n' "$(logs annorex)" >"$REX/annorex.lua"
+	logs 2.0 >"$REX/raptorpack.lua"
+
+	printf 'plugins = ["changes", "pond"]\n\n[pond]\nauto_show = false\n' >"$HOME/.config/raptorpack/config.toml"
+	printf 'return {\n\ttabs = {\n\t\t"changes",\n\t},\n\twidth = 30,\n}\n' >"$HOME/.config/raptorpack/settings.lua"
+	echo '{"key":"i1/w1","instance":"i1","session_id":"s1","session":"work","window_id":"w1","label":"api","position":1,"members":{}}' \
+		>"$RP_STATE/chat/tabs.jsonl"
+	echo '{"n":1,"thread":1,"tab":"i1/w1","kind":"say","from":{"author":"agent","tab":"i1/w1","name":"claude-1"},"text":"Hello","at":1734000001}' \
+		>"$RP_STATE/chat/posts.jsonl"
+	echo '{"id": "pi-9"}' >"$RP_STATE/hub/runs.jsonl"
+	echo 'answer' >"$RP_STATE/hub/pi-9.md"
+	echo 'done 0 1' >"$RP_STATE/hub/pi-9.exit"
+	v3_records "$HOME" "$V3" "$RP_STATE" || return 1
+	# Older than anything that a check makes, for kill_when.
+	touch -t 202601010000 "$INIT"
+	v3_files >"$N/v3.before"
+}
+
+# The parts for the agents, 2.0's installed.json and RaptorPack 3's setup.json,
+# with its two checksums. RaptorPack 3 wrote its parts over those of 2.0.
+v3_records() {
+	/usr/bin/perl - "$@" <<'EOF'
+use strict;
+use warnings;
+use Digest::SHA 'sha256_hex';
+use File::Basename 'dirname';
+use File::Path 'make_path';
+use JSON::PP;
+
+my ($home, $v3, $state) = @ARGV;
+my $json = JSON::PP->new->canonical;
+my $lines = JSON::PP->new->canonical->indent->indent_length(2)->space_after;
+my $true = JSON::PP::true;
+my $init = "$home/.config/rex/init.lua";
+
+sub put {
+	my ($path, $text) = @_;
+	make_path(dirname($path));
+	open(my $f, '>', $path) or die "$path: $!";
+	print $f $text;
+	close($f) or die "$path: $!";
+}
+sub get {
+	open(my $f, '<', $_[0]) or die "$_[0]: $!";
+	local $/;
+	return scalar <$f>;
+}
+sub v3_sum {
+	my ($x, $y) = (5381, 0);
+	for (unpack 'C*', $_[0]) {
+		$x = ($x * 33 + $_) % 4294967296;
+		$y = ($y * 131 + $_) % 4294967291;
+	}
+	return sprintf '%08x%08x', $x, $y;
+}
+
+my @off = map { "-- raptorpack:off require(\"extensions.rex-$_\")" } qw(resume sidecar flow crab-pond);
+my %installed = (
+	Links => {}, Folders => [], Programs => ['claude-plugin'],
+	Files => {
+		$init => { Created => JSON::PP::false, Parents => undef, Backup => sha256_hex(get("$init.raptorpack-backup")), Items => {
+			'plugin-pond' => { Off => [ $off[3] ] },
+			'rex-plugin' => { Prefix => '--', Blocks => ['require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack", v1_actions = true }'] },
+			'switch-from-1x' => { Off => [ @off[0 .. 2] ] },
+		} },
+		"$home/.config/rex/raptorpack.lua" => { Created => $true, Parents => undef,
+			Items => { 'rex-plugin' => { Sums => [ sha256_hex(get("$home/.config/rex/raptorpack.lua")) ] } } },
+	},
+);
+my %items = (
+	'bin-link' => { "$home/.local/bin/raptorpack" => { backup => $true, link => "$v3/bin/raptorpack" } },
+	'extensions-link' => { "$home/.config/rex/extensions" => { backup => $true, link => $v3 } },
+	'claude-plugin' => { 'claude plugin raptorpack@raptorpack' => { plugin => 'raptorpack@raptorpack' } },
+	'rex-plugin' => { $init => $true },
+	'switch-from-2' => { $init => $true },
+);
+my %backups;
+
+# Hooks: the item, its file, the user's own JSON, then each entry's path and
+# arguments, with more fields for some.
+my %wait = (timeout => 86400, asyncRewake => $true);
+for (
+	[ 'hooks-claude', "$home/.claude/settings.json", $json->decode(get("$home/.claude/settings.json")),
+		[ 'SessionStart', 'claude wait', %wait ], [ 'Stop', 'claude wait', %wait ], [ 'PostToolUse', 'claude post-tool' ] ],
+	[ 'hooks-codex', "$home/.codex/hooks.json", { mine => $true },
+		[ 'SessionStart', 'codex session-start' ], [ 'PreToolUse', 'codex pre-tool' ], [ 'PostToolUse', 'codex post-tool' ], [ 'Stop', 'codex stop' ] ],
+	[ 'hooks-agy', "$home/.gemini/config/hooks.json", {},
+		[ 'PreInvocation', 'agy pre-invocation' ], [ 'Stop', 'agy stop' ] ],
+) {
+	my ($id, $file, $data, @hooks) = @$_;
+	my $top = $id eq 'hooks-agy' ? 'raptorpack' : 'hooks';
+	my (@entries, @sums, @commands, @parents);
+	push @parents, { Path => undef, Created => $true, Gap => '' } if $id eq 'hooks-agy';
+	push @parents, { Path => [$top], Created => $true, Gap => '' } unless $data->{$top};
+	for (@hooks) {
+		my ($event, $args, %more) = @$_;
+		push @parents, { Path => [ $top, $event ], Created => $true, Gap => '' } unless $data->{$top}{$event};
+		my ($was, $now) = map {
+			my $hook = { type => 'command', command => "'$_/raptorpack' hook $args", %more };
+			$id eq 'hooks-agy' ? $hook : { hooks => [$hook] };
+		} '/opt/homebrew/bin', "$home/.local/bin";
+		push @{ $data->{$top}{$event} }, $now;
+		push @entries, { Path => [ $top, $event ], Item => $true, Value => $was, Mark => "/raptorpack' hook $args" };
+		push @sums, v3_sum($json->encode($now));
+		push @commands, { new => "'$home/.local/bin/raptorpack' hook $args", old => "'/opt/homebrew/bin/raptorpack' hook $args" };
+	}
+	put($file, $lines->encode($data));
+	$installed{Files}{$file} = { Created => $id eq 'hooks-agy' ? $true : JSON::PP::false, Parents => \@parents, Items => { $id => { Entries => \@entries } } };
+	if ($id eq 'hooks-codex') { $items{'switch-from-2'}{$file} = { commands => \@commands } }
+	else { $items{$id}{$file} = { entries => \@sums, made => {} } }
+}
+my $status = "$home/.gemini/antigravity-cli/settings.json";
+put($status, $lines->encode({ mine => $true, statusLine => { type => 'command', command => "'$home/.local/bin/raptorpack' statusline agy" } }));
+$items{'statusline-agy'}{$status} = $true;
+
+# Whole files, each with RaptorPack 3's backup of 2.0's.
+my %files = ("$home/.pi/agent/extensions/raptorpack.ts" => [ 'hooks-pi', "// Installed by RaptorPack: gives Pi the texts that wait for it.\n" ]);
+for my $agent ([ 'codex', '.codex' ], [ 'agy', '.gemini/config' ], [ 'cursor', '.cursor' ]) {
+	for my $skill ('raptorpack-chat', 'raptorpack-hub') {
+		my $folder = "$home/$agent->[1]/skills/$skill";
+		$files{"$folder/SKILL.md"} = [ "skills-$agent->[0]", "---\nname: $skill\n---\n" ];
+		push @{ $installed{Folders} }, $folder;
+	}
+}
+for my $path (sort keys %files) {
+	my ($id, $head) = @{ $files{$path} };
+	put("$path.raptorpack-backup", "${head}2.0\n");
+	put($path, "${head}RaptorPack 3\n");
+	$installed{Files}{$path} = { Created => $true, Parents => undef, Items => { $id => { Sums => [ sha256_hex("${head}2.0\n") ] } } };
+	my $sum = v3_sum("${head}RaptorPack 3\n");
+	$items{$id}{$path} = $id eq 'hooks-pi' ? { sums => [$sum] } : { sum => $sum };
+	$backups{$path} = v3_sum("${head}2.0\n");
+}
+put("$state/installed.json", $lines->encode(\%installed));
+put("$state/setup.json", $json->encode({ version => 1, items => \%items, backups => \%backups }));
+
+# Claude Code has RaptorPack 3's plugin from the checkout.
+put("$home/.claude/plugins/known_marketplaces.json", <<"JSON");
+{
+"raptorpack": {"source": {"source": "directory", "path": "$v3"}},
+"theirs": {}
+}
+JSON
+put("$home/.claude/plugins/installed_plugins.json", <<'JSON');
+{"version": 2, "plugins": {
+"raptorpack@raptorpack": [{"scope": "user", "version": "1.1.0"}],
+"theirs@theirs": [{"scope": "user", "version": "3.0.0"}]
+}}
+JSON
+EOF
+}
+
+# RaptorPack 3's own files and the checkouts, with their sums: these never change.
+v3_files() {
+	(
+		cd "$N" && find raptorpack3 raptorpack3-stage2 h/.config/raptorpack/settings.lua h/.local/state/raptorpack/setup.json \
+			h/.local/state/raptorpack/chat h/.local/state/raptorpack/hub -type f -exec shasum -a 256 {} + | sort -k 2
+	)
+}
+
+v3_untouched() {
+	v3_files | diff "$N/v3.before" - >&2 || {
+		echo "RaptorPack 3's files changed" >&2
+		return 1
+	}
+}
+
+# Has Rex read its configuration, which must work, and wants exactly the lines
+# "$@" in $N/loads after it.
+rex_loads() {
+	: >"$N/loads"
+	rx config reload >"$N/reload" 2>&1 || {
+		echo "Rex can't load its configuration:" >&2
+		cat "$N/reload" "$INIT" >&2
+		return 1
+	}
+	printf '%s\n' "$@" | sort >"$N/loads.want"
+	grep -vx "v3 plugin" "$N/loads" | sort -u | diff "$N/loads.want" - >&2 || {
+		echo "Rex loaded other files than it should" >&2
+		return 1
+	}
+}
+
+# Rex restarts a plugin by itself only when its files changed.
+rex_loads_v3() {
+	rex_loads annorex "v3 config" || return 1
+	rx "do" -e "assert(rex.call('server.plugin_restart', { name = 'raptorpack' }))" >/dev/null && within 50 v3_plugin_ran || {
+		echo "Rex doesn't run RaptorPack 3's plugin" >&2
+		return 1
+	}
+}
+
+v3_plugin_ran() {
+	grep -qx "v3 plugin" "$N/loads"
+}
+
+# setup, with the Claude Code plugin that this user has, and the daemon it starts.
+setup_over_v3() {
+	rp_works setup --yes "$@" && within 60 daemon_answers || {
+		echo "setup over RaptorPack 3 failed, or no daemon came" >&2
+		return 1
+	}
+}
+
+# What uninstall gives back: all links, init.lua, the user's own parts of the
+# shared files and Claude's marketplace. Of 2.0's plugin and the agents' parts,
+# which setup took over from RaptorPack 3, nothing is left.
+v3_is_back() {
+	within 50 v3_plugin_ran || {
+		echo "uninstall didn't have Rex load RaptorPack 3 again" >&2
+		return 1
+	}
+	v3_untouched || return 1
+	home_files | home_links >"$N/links.after"
+	diff "$N/links.before" "$N/links.after" >&2 && cmp "$N/init.before" "$INIT" >&2 || {
+		echo "the links or init.lua aren't as before setup" >&2
+		diff "$N/init.before" "$INIT" >&2
+		return 1
+	}
+	[ ! -e "$RP_STATE/installed.json" ] && [ ! -e "$REX/raptorpack.lua" ] || {
+		echo "2.0's plugin or a list of what is installed is left" >&2
+		return 1
+	}
+	for file in .claude/settings.json .codex/hooks.json .gemini/config/hooks.json .gemini/antigravity-cli/settings.json; do
+		! grep -s "raptorpack' " "$HOME/$file" >&2 || {
+			echo "$file still has a part of RaptorPack's" >&2
+			return 1
+		}
+	done
+	grep -q '"command": "true"' "$HOME/.claude/settings.json" && grep -q '"mine": true' "$HOME/.codex/hooks.json" &&
+		grep -q '"mine": true' "$HOME/.gemini/antigravity-cli/settings.json" || {
+		echo "the user's own settings of an agent are gone" >&2
+		return 1
+	}
+	grep -qF "\"path\": \"$V3\"" "$HOME/.claude/plugins/known_marketplaces.json" || {
+		echo "Claude's marketplace isn't the checkout's again" >&2
+		return 1
+	}
+	[ -z "$(daemon_pids)" ] || {
+		echo "a daemon still runs" >&2
+		return 1
+	}
+	rex_loads_v3
+}
+
+# The links in the output of home_files.
+home_links() {
+	grep -e ' -> '
+}
+
+# A new HOME of that user, in which Rex runs the stand-in of RaptorPack 3.
+new_v3_home() {
+	v3_home && cp "$INIT" "$N/init.before" && home_files | home_links >"$N/links.before" && rex_loads_v3
+}
+
+smoke_setup_over_v3() {
+	new_v3_home || return 1
+	home_files >"$N/home.before"
+	rp_works setup --yes --dry-run && said "Replace the link $REX/extensions -> $V3 with a folder" && said "Nothing was changed." || return 1
+	home_files | diff "$N/home.before" - >&2 || {
+		echo "a dry run changed the HOME" >&2
+		return 1
+	}
+
+	setup_over_v3 --import && said "Copied from 1.x and RaptorPack 3:" && said 'chat thread of the tab "api"' || return 1
+	grep -q '^ *width = 30$' "$HOME/.config/raptorpack/config.toml" || {
+		echo "RaptorPack 3's width isn't in config.toml" >&2
+		return 1
+	}
+	rp_works doctor && said "Nothing is broken." || return 1
+	plugin_listed && rex_loads annorex && v3_untouched || return 1
+	[ -z "$(find "$HOME/.pi" "$HOME/.local/bin/raptorpack" -type l ! -exec test -e {} \; -print)" ] || {
+		echo "a link of the user's leads nowhere now" >&2
+		return 1
+	}
+	[ "$(readlink "$HOME/.local/bin/raptorpack")" = "$RP" ] || {
+		echo ".local/bin/raptorpack isn't a link to this version" >&2
+		return 1
+	}
+	rp_works setup --yes && said "Nothing to change." || return 1
+
+	rp_works uninstall --yes && said "stay off" && v3_is_back
+}
+
+smoke_uninstall_blocked() {
+	new_v3_home && setup_over_v3 || return 1
+	echo '-- mine' >"$REX/extensions/mine.lua"
+	only_ours
+	rp uninstall --yes >"$N/out" 2>&1
+	code=$?
+	[ "$code" = 1 ] || {
+		echo "uninstall exits $code, want 1:" >&2
+		cat "$N/out" >&2
+		return 1
+	}
+	said "is a folder with mine.lua in it" && said "still installed: Switch from RaptorPack 3." || return 1
+	rex_loads annorex || return 1
+	! plugin_listed || {
+		echo "a raptorpack plugin is still on" >&2
+		return 1
+	}
+	mv "$REX/extensions/mine.lua" "$N/mine.lua"
+	rp_works uninstall --yes && v3_is_back
+}
+
+# Runs `rp $2…` and kills it with -9 as soon as the test in $1 passes. It must
+# still run then.
+kill_when() {
+	now=$1
+	shift
+	only_ours
+	"$RP" "$@" </dev/null >"$N/out" 2>&1 &
+	victim=$!
+	# Only builtins, as a new process takes longer than several writes.
+	until eval "$now" || ! kill -0 "$victim" 2>/dev/null; do :; done
+	kill -9 "$victim" 2>/dev/null
+	wait "$victim" 2>/dev/null
+	code=$?
+	[ "$code" = 137 ] || {
+		echo "raptorpack $1 ended with $code before it could be killed at: $now" >&2
+		cat "$N/out" >&2
+		return 1
+	}
+}
+
+# After a kill, Rex reads its configuration, and nothing of 1.x or 2.0 is on.
+rex_loads_after_kill() {
+	: >"$N/loads"
+	rx config reload >"$N/reload" 2>&1 || {
+		echo "after a kill at '$now' Rex can't load its configuration:" >&2
+		cat "$N/reload" "$INIT" >&2
+		return 1
+	}
+	! grep -e '^1\.x' -e '^2\.0' "$N/loads" >&2 && grep -qx annorex "$N/loads" && v3_untouched
+}
+
+smoke_setup_killed() {
+	touch -t 202601020000 "$N/old"
+	# Of setup: the old line is off; the first Lua files are in the new folder; all
+	# of the Rex plugin is there, and nothing for the agents. Of uninstall: the
+	# command link is back; the first Lua files are gone; the old link is back, and
+	# its line is still off.
+	for at in \
+		'[ "$INIT" -nt "$N/old" ]|[ "$HOME/.local/bin/raptorpack" -ef "$V3/bin/raptorpack" ]' \
+		'[ ! -L "$REX/extensions" ] && [ -e "$REX/extensions/raptorpack/cli.lua" ]|[ ! -e "$REX/extensions/raptorpack/cli.lua" ]' \
+		'[ ! -e "$REX/raptorpack.lua" ]|[ -L "$REX/extensions" ]'; do
+		new_v3_home || return 1
+		kill_when "${at%|*}" setup --yes && rex_loads_after_kill || return 1
+		setup_over_v3 && rp_works doctor && rex_loads annorex || return 1
+		kill_when "${at#*|}" uninstall --yes && rex_loads_after_kill || return 1
+		rp_works uninstall --yes && v3_is_back || return 1
+	done
+}
+
 users_home && build 9.0.0 "$RP" || exit 1
 no_real_agents
 guard_stops_setup || exit 1
@@ -314,4 +741,8 @@ echo "ok   guard_stops_setup"
 start_server || exit 1
 guarded smoke_setup_fresh
 guarded smoke_uninstall_fresh
+v3_checkouts || exit 1
+guarded smoke_setup_over_v3
+guarded smoke_uninstall_blocked
+guarded smoke_setup_killed
 summary

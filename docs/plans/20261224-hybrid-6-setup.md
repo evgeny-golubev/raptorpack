@@ -693,11 +693,11 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 36
 
-- [ ] `smoke_setup_over_v3`: the user's layout with a stand-in checkout (a few files that log when Rex loads them, 1.x's extensions among them), both records and v3's settings. `setup --yes --dry-run` changes nothing; `setup --yes --import` works and `doctor` exits 0; the stand-in's sums are the same; `uninstall --yes` gives the links and `init.lua` back, and Rex loads the stand-in v3 again and nothing of 1.x.
-- [ ] `smoke_uninstall_blocked`: the same with a file of the user's in `extensions`: exit 1, `rx config reload` works, and nothing of v3 or 1.x is on; after the file is moved away, a second uninstall finishes.
-- [ ] `smoke_setup_killed`: `setup` and `uninstall` stopped with `kill -9` by PID at three points each; after each `rx config reload` succeeds, and the next run finishes.
-- [ ] Tests: guards before and after each; the stand-in's log proves that it really loads before setup.
-- [ ] run tests - must pass (`make check-setup`)
+- [x] `smoke_setup_over_v3`: the user's layout with a stand-in checkout (a few files that log when Rex loads them, 1.x's extensions among them), both records and v3's settings. `setup --yes --dry-run` changes nothing; `setup --yes --import` works and `doctor` exits 0; the stand-in's sums are the same; `uninstall --yes` gives the links and `init.lua` back, and Rex loads the stand-in v3 again and nothing of 1.x.
+- [x] `smoke_uninstall_blocked`: the same with a file of the user's in `extensions`: exit 1, `rx config reload` works, and nothing of v3 or 1.x is on; after the file is moved away, a second uninstall finishes.
+- [x] `smoke_setup_killed`: `setup` and `uninstall` stopped with `kill -9` by PID at three points each; after each `rx config reload` succeeds, and the next run finishes.
+- [x] Tests: guards before and after each; the stand-in's log proves that it really loads before setup.
+- [x] run tests - must pass (`make check-setup`)
 
 ### Task 38: E2E: update to a second version
 
