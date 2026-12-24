@@ -241,6 +241,25 @@ function tests.scroll_follows_the_selection()
 	equal(st.scroll < 1000, true, "not past the end")
 end
 
+--- At 160 cells the states are side by side, and block:9 is in the second.
+function tests.scroll_follows_the_second_column()
+	local agents = {}
+	for i = 1, 9 do
+		agents[i] = {
+			session_id = "s",
+			tab_id = "w",
+			block_id = "block:" .. i,
+			name = "agent-" .. i,
+			state = i < 5 and "working" or "idle",
+			order = i,
+		}
+	end
+	local st = { all = true, selected = "block:9" }
+	local out = V.rows({ agents = agents, runs_read = true }, st, 160, 16, now)
+	equal(st.scroll > 0, true, "scrolled")
+	equal(text(out[has(out, "╭ agent-9")]):find("agent-9", 1, true) > 60, true, "in the second column")
+end
+
 local order = {}
 for name in pairs(tests) do
 	order[#order + 1] = name

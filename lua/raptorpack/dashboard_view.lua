@@ -134,8 +134,10 @@ end
 local function rows_with(rows, id)
 	local first, last
 	for i, row in ipairs(rows) do
-		if row[1] and row[1].id == id then
-			first, last = first or i, i
+		for _, s in ipairs(row) do
+			if s.id == id then
+				first, last = first or i, i
+			end
 		end
 	end
 	return first and { first, last }

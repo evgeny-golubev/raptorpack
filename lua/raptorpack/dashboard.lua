@@ -314,11 +314,11 @@ M.type = {
 		end
 		local st = self.state
 		st.drawn_seq = self.cache.env and self.cache.env.seq
-		if frame.width < 1 or frame.height < 1 then
-			return
-		end
 		if st.all == nil then
 			st.all = true
+		end
+		if frame.width < 1 or frame.height < 1 then
+			return
 		end
 		st.home = os.getenv("HOME")
 		local rows = notices(self, frame.width)

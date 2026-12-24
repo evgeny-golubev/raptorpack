@@ -292,6 +292,13 @@ function tests.stale_reconnects_with_backoff()
 	equal(draw(b), read(goldens .. "dashboard/page.w120.txt"), "the banner's row goes")
 end
 
+function tests.all_sessions_before_a_size()
+	load()
+	local b = block()
+	draw(b, 0, 5)
+	equal(b.state.all, true, "the scope that a key would change")
+end
+
 function tests.failed_ensure_toasts()
 	local b = ready()
 	st.ok = false

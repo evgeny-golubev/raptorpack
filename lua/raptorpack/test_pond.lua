@@ -286,6 +286,13 @@ function tests.click_focuses_the_agent()
 	st.def.on.mouse(b, nil)
 	run()
 	equal(#st.runs, 1, "empty space and other events do nothing")
+	local click = { kind = "press", button = "left", x = 2, y = y }
+	st.def.on.mouse(b, click)
+	st.def.on.mouse(b, click)
+	run()
+	equal(#st.runs, 2, "a click while another one's call runs")
+	press(b, 2, y)
+	equal(#st.runs, 3, "a click after it")
 end
 
 function tests.failed_click_toasts()

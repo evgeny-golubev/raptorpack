@@ -108,8 +108,13 @@ local function animate(self)
 end
 
 local function focus(self, agent)
+	if self.cache.focusing then
+		return
+	end
+	self.cache.focusing = true
 	self:after(0, function()
 		local ok, err = cli.run({ "focus", "--agent", agent }, { timeout = cli.TALK_TIMEOUT })
+		self.cache.focusing = nil
 		if not ok and not self.cache.closed then
 			snap.toast(self, err)
 		end
