@@ -18,8 +18,9 @@ Six agents work today: Claude Code, Codex, the
 [Tests](#tests)
 
 This folder also keeps two files that 1.x users set up by hand:
-`agy-statusline.sh` and `pi-rex-status.ts`. `raptorpack setup` installs what
-they do. It also reads every SQLite database itself, so no agent needs `sqlite3`.
+`agy-statusline.sh` and `pi-rex-status.ts`. `raptorpack setup` installs its
+own versions of both. RaptorPack reads the agents' SQLite databases itself, so you
+don't need `sqlite3`.
 
 ## What ships
 
@@ -58,41 +59,10 @@ Session discovery and transcripts need no setup. The context %, the 5h/7d usage
 limits and the effort, which also picks the crab's outfit, come from the input that
 Claude Code gives its status line. `raptorpack setup --only statusline-claude`
 installs a status line that saves it. If you have one of your own, setup shows the
-line to add to it. Either way, you can skip the rest of this step.
-
-To save the input by hand instead, in a script that uses `jq`, add these lines
-after your script reads stdin into `$input` (read stdin only once):
-
-```bash
-# Read JSON input from stdin
-input=$(cat)
-
-# Save the input for RaptorPack's sidecar and crab pond
-sid=$(echo "$input" | jq -r '.session_id // empty')
-[ -n "$sid" ] && mkdir -p ~/.claude/state/statusline && printf '%s' "$input" > ~/.claude/state/statusline/"$sid".json
-```
-
-If you have no status line script yet, save this as
-`~/.claude/statusline-command.sh`:
-
-```bash
-#!/bin/bash
-input=$(cat)
-sid=$(echo "$input" | jq -r '.session_id // empty')
-[ -n "$sid" ] && mkdir -p ~/.claude/state/statusline && printf '%s' "$input" > ~/.claude/state/statusline/"$sid".json
-echo "$input" | jq -r '.model.display_name'
-```
-
-Then merge this into `~/.claude/settings.json`:
-
-```json
-{
-  "statusLine": { "type": "command", "command": "bash ~/.claude/statusline-command.sh" }
-}
-```
+line to add to it.
 
 If you use `$CLAUDE_CONFIG_DIR`, use that directory in place of `~/.claude` for
-the settings, script and saved status line files. Claude Code runs the command
+the settings and the saved status line files. Claude Code runs the command
 as the session updates, so a running session picks it up after its next reply.
 Delete `~/.claude/state/statusline/` any time to clear saved files.
 
