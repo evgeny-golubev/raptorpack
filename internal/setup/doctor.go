@@ -523,7 +523,7 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, in installs) *w
 	if errors.Is(err, wire.ErrNotRunning) {
 		if in.plugin {
 			r.problem("The daemon isn't running",
-				"Run `rex config reload`, which starts it. If it still doesn't run, "+p.Log()+" says why.")
+				"Run `raptorpack daemon --ensure`, which starts it. If it still doesn't run, "+p.Log()+" says why.")
 		} else if in.hooks {
 			fix := "Run `raptorpack daemon` in a pane."
 			if !p.Moved() {
@@ -570,7 +570,7 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, in installs) *w
 
 func restart(pluginInstalled bool) string {
 	if pluginInstalled {
-		return "Run `raptorpack daemon stop && rex config reload`, which starts it again."
+		return "Run `raptorpack daemon stop && raptorpack daemon --ensure`, which starts it again."
 	}
 	return "Run `raptorpack daemon stop`."
 }

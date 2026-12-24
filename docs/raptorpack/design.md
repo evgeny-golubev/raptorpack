@@ -823,6 +823,9 @@ in which version, the snapshots' heartbeats, whether a dev link's checkout is st
 there, and which `raptorpack` a new shell finds. For that it starts the login shell, for
 at most 3 s. `--json` also lists the links in setup's places, with `missing` for one
 that leads nowhere.
+For a daemon that isn't running it names `raptorpack daemon --ensure`, and for one that
+must restart `daemon stop` before that: `rex config reload` only starts the plugin again,
+and the daemon with it, when the plugin's Lua changed.
 When `installed.json` is broken, it says how to move that and the plugin's folder
 away, and which replaced link to put back first, and to run setup again. Without the
 list setup refuses that folder. What RaptorPack 3 installed is a hint and no problem,

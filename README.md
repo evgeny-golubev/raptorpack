@@ -524,7 +524,7 @@ Start with `raptorpack doctor`. It says what is broken and how to fix it.
 
 | Symptom | What to check |
 | --- | --- |
-| No sidecar appears | Check the Rex plugin with `raptorpack doctor`, then run `rex config reload`. The agent must run in a split, not a float. Check auto-show in the settings, or run **RaptorPack: Toggle Sidecar** |
+| No sidecar appears | Run `raptorpack doctor`, which checks the Rex plugin and the daemon, and do what it says. The agent must run in a split, not a float. Check auto-show in the settings, or run **RaptorPack: Toggle Sidecar** |
 | A pane says it's another version | It's from before an update. Close it and open it again |
 | An agent doesn't get questions | Restart it after setup. In Codex, trust the hooks with `/hooks`, and start it as `codex --no-daemon` |
 | "Run the same command again outside the sandbox" | Codex or agy ran the command in its sandbox. Allow it to run outside |

@@ -274,7 +274,7 @@ func TestDoctorSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.doctorPlugin(s)
-	stopped := [2]string{"The daemon isn't running", "`rex config reload`"}
+	stopped := [2]string{"The daemon isn't running", "Run `raptorpack daemon --ensure`, which starts it."}
 	want(Current, stopped)
 	h.edit(h.init, pondOff, pondOff+pondLine)
 	want(Outdated, [2]string{"Switch from 1.x: outdated, " + h.init + " has a 1.x line that is active again", "Run `raptorpack setup --only switch-from-1x`. " + switchNote}, stopped)
@@ -330,7 +330,7 @@ func TestDoctorRexReadsAnotherFile(t *testing.T) {
 	h.problems(h.doctor())
 
 	h.hookApply("rex-plugin", hookBinary)
-	stopped := [2]string{"The daemon isn't running", "`rex config reload`"}
+	stopped := [2]string{"The daemon isn't running", "Run `raptorpack daemon --ensure`, which starts it."}
 	h.problems(h.doctor(), [2]string{"With $REX_CONFIG set, Rex reads /elsewhere/init.lua", "Remove $REX_CONFIG"}, stopped)
 	t.Setenv("REX_CONFIG", "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -858,7 +858,7 @@ func TestDoctorSnapshots(t *testing.T) {
 		editPut(t, filepath.Join(h.Snap(), name+".json"), "{}", 0o600)
 	}
 	r := h.doctorNow(hookBinary)
-	h.problems(r, [2]string{"The daemon runs but doesn't update what the sidecars, ponds and Dashboards show: old", "`raptorpack daemon stop && rex config reload`"})
+	h.problems(r, [2]string{"The daemon runs but doesn't update what the sidecars, ponds and Dashboards show: old", "Run `raptorpack daemon stop && raptorpack daemon --ensure`, which starts it again."})
 	if want := []SnapshotReport{{Name: "fresh", Heartbeat: now}, {Name: "old", Heartbeat: now - 6000, Stale: true}}; !reflect.DeepEqual(r.Snapshots, want) {
 		t.Errorf("snapshots %+v, want %+v", r.Snapshots, want)
 	}
