@@ -40,8 +40,8 @@ function M.locate(id)
 	end
 end
 
-local function path(self, ext)
-	return snap.dir(os.getenv) .. "/" .. snap.file_name(self.cache.window) .. ext
+local function path(self)
+	return snap.dir(os.getenv) .. "/" .. snap.file_name(self.cache.window)
 end
 
 local function find_window(self)
@@ -248,36 +248,15 @@ local function poll_tasks(self)
 end
 
 local function poll(self)
-	local seq, hb
-	if self.cache.window then
-		seq, hb = snap.read_seq(path(self, ".seq"))
-	end
-	local changed, stale, want_ensure = self.cache.monitor:poll(seq, hb)
-	local redraw = stale ~= self.cache.stale
-	self.cache.stale = stale
-	if changed then
-		local env, err = snap.load(path(self, ".json"))
-		if env then
-			self.cache.env, self.cache.load_err = env, nil
-			refresh_tabs(self)
-			local picked = self.cache.picked
-			if picked == view.data(env).selected or picked == self.cache.answered or not listed(self, picked) then
-				self.cache.picked = nil
-			end
-			drop_hidden(self)
-			redraw = true
-		else
-			-- Read it again at the next poll, but log the error once.
-			self.cache.monitor:retry(self.cache.env and self.cache.env.seq)
-			if err ~= self.cache.load_err then
-				rex.log("raptorpack: sidecar: " .. tostring(err))
-			end
-			self.cache.load_err = err
+	local redraw = snap.poll(self, "sidecar", self.cache.window and path(self), function()
+		refresh_tabs(self)
+		local picked = self.cache.picked
+		local selected = view.data(self.cache.env).selected
+		if picked == selected or picked == self.cache.answered or not listed(self, picked) then
+			self.cache.picked = nil
 		end
-	end
-	if want_ensure then
-		snap.ensure(self)
-	end
+		drop_hidden(self)
+	end)
 	poll_tasks(self)
 	-- The header's clock shows minutes.
 	if redraw or os.date("%H:%M", view.clock()) ~= self.cache.minute then
@@ -290,7 +269,7 @@ local function start(self)
 	self.cache.monitor = snap.monitor.new()
 	find_window(self)
 	self.cache.locator = self:every(M.LOCATE, function()
-		if not self.cache.window or not snap.read_seq(path(self, ".seq")) then
+		if not self.cache.window or not snap.read_seq(path(self) .. ".seq") then
 			find_window(self)
 		end
 	end)

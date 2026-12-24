@@ -18,8 +18,8 @@ M.STEP = 0.25
 -- Seconds between window lookups while the window has no snapshot file.
 M.LOCATE = 2
 
-local function path(self, ext)
-	return snap.dir(os.getenv) .. "/" .. snap.file_name(self.cache.window) .. ext
+local function path(self)
+	return snap.dir(os.getenv) .. "/" .. snap.file_name(self.cache.window)
 end
 
 local function find_window(self)
@@ -42,31 +42,7 @@ local function data(self)
 end
 
 local function poll(self)
-	local seq, hb
-	if self.cache.window then
-		seq, hb = snap.read_seq(path(self, ".seq"))
-	end
-	local changed, stale, want_ensure = self.cache.monitor:poll(seq, hb)
-	local redraw = stale ~= self.cache.stale
-	self.cache.stale = stale
-	if changed then
-		local env, err = snap.load(path(self, ".json"))
-		if env then
-			self.cache.env, self.cache.load_err = env, nil
-			redraw = true
-		else
-			-- Read it again at the next poll, but log the error once.
-			self.cache.monitor:retry(self.cache.env and self.cache.env.seq)
-			if err ~= self.cache.load_err then
-				rex.log("raptorpack: pond: " .. tostring(err))
-			end
-			self.cache.load_err = err
-		end
-	end
-	if want_ensure then
-		snap.ensure(self)
-	end
-	if redraw then
+	if snap.poll(self, "pond", self.cache.window and path(self)) then
 		self:redraw()
 	end
 end
@@ -77,7 +53,7 @@ local function start(self)
 	self.cache.monitor = snap.monitor.new()
 	find_window(self)
 	self.cache.locator = self:every(M.LOCATE, function()
-		if not self.cache.window or not snap.read_seq(path(self, ".seq")) then
+		if not self.cache.window or not snap.read_seq(path(self) .. ".seq") then
 			find_window(self)
 		end
 	end)

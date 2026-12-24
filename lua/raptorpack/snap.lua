@@ -145,4 +145,39 @@ function M.ensure(self)
 	end)
 end
 
+--- One poll of block `self`'s snapshot, at `path` without its extension (nil
+--- before the window is known): sets self.cache.env and .stale, then calls
+--- on_load() if given. Returns whether to redraw. `name` is for the log.
+function M.poll(self, name, path, on_load)
+	local cache = self.cache
+	local seq, hb
+	if path then
+		seq, hb = M.read_seq(path .. ".seq")
+	end
+	local changed, stale, want_ensure = cache.monitor:poll(seq, hb)
+	local redraw = stale ~= cache.stale
+	cache.stale = stale
+	if changed then
+		local env, err = M.load(path .. ".json")
+		if env then
+			cache.env, cache.load_err = env, nil
+			if on_load then
+				on_load()
+			end
+			redraw = true
+		else
+			-- Read it again at the next poll, but log the error once.
+			cache.monitor:retry(cache.env and cache.env.seq)
+			if err ~= cache.load_err then
+				rex.log("raptorpack: " .. name .. ": " .. tostring(err))
+			end
+			cache.load_err = err
+		end
+	end
+	if want_ensure then
+		M.ensure(self)
+	end
+	return redraw
+end
+
 return M

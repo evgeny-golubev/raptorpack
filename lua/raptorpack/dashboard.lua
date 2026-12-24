@@ -20,10 +20,6 @@ M.TICK = 3
 
 local wheel_rows = 3
 
-local function path(ext)
-	return snap.dir(os.getenv) .. "/dashboard" .. ext
-end
-
 local function find_session(self)
 	self:after(0, function()
 		if self.cache.closed then
@@ -53,27 +49,9 @@ local function start_on(self)
 end
 
 local function poll(self)
-	local changed, stale, want_ensure = self.cache.monitor:poll(snap.read_seq(path(".seq")))
-	local redraw = stale ~= self.cache.stale
-	self.cache.stale = stale
-	if changed then
-		local env, err = snap.load(path(".json"))
-		if env then
-			self.cache.env, self.cache.load_err = env, nil
-			start_on(self)
-			redraw = true
-		else
-			-- Read it again at the next poll, but log the error once.
-			self.cache.monitor:retry(self.cache.env and self.cache.env.seq)
-			if err ~= self.cache.load_err then
-				rex.log("raptorpack: dashboard: " .. tostring(err))
-			end
-			self.cache.load_err = err
-		end
-	end
-	if want_ensure then
-		snap.ensure(self)
-	end
+	local redraw = snap.poll(self, "dashboard", snap.dir(os.getenv) .. "/dashboard", function()
+		start_on(self)
+	end)
 	if redraw then
 		self:redraw()
 	end
