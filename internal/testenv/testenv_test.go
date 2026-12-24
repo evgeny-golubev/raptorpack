@@ -78,3 +78,23 @@ func TestCheckHome(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestStub(t *testing.T) {
+	stubs = t.TempDir()
+	t.Cleanup(func() { stubs = "" })
+	one, two := filepath.Join(t.TempDir(), "claude"), filepath.Join(t.TempDir(), "claude")
+	prints := func(path, want string) {
+		t.Helper()
+		if out, err := exec.Command(path).Output(); err != nil || string(out) != want+"\n" {
+			t.Errorf("%s printed %q, %v, want %q", path, out, err, want)
+		}
+	}
+	Stub(t, one, "#!/bin/sh\necho a\n")
+	Stub(t, two, "#!/bin/sh\necho a\n")
+	if err := os.WriteFile(one, []byte("#!/bin/sh\necho b\n"), 0o700); err == nil {
+		t.Error("a test can change the shared copy")
+	}
+	Stub(t, one, "#!/bin/sh\necho b\n")
+	prints(one, "b")
+	prints(two, "a")
+}

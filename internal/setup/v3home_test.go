@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/assets"
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
 const (
@@ -767,7 +768,7 @@ func TestV3HomeWholeInstall(t *testing.T) {
 	h := newV3Home(t)
 	doctorRex(t)
 	agents := h.addAgents(true)
-	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+	testenv.Stub(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub)
 	claude := filepath.Join(h.Home, ".claude")
 	claudeFilesPut(t, claude, `"other": {}`)
 	for _, name := range []string{"known_marketplaces.json", "installed_plugins.json"} {
@@ -956,7 +957,7 @@ func testV3HomePiStatusLink(t *testing.T, text string) {
 // list names too.
 func newV3ClaudeHome(t *testing.T) (h v3Home, market string) {
 	h = newV3Home(t)
-	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+	testenv.Stub(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub)
 	editPut(t, filepath.Join(h.v3, ".claude-plugin", "marketplace.json"), `{"name": "raptorpack", "plugins": []}`, 0o644)
 	editPut(t, filepath.Join(h.v3, "plugins/raptorpack/.claude-plugin/plugin.json"), `{"version": "1.1.0"}`, 0o644)
 	market = `"raptorpack": {"source": {"source": "directory", "path": "` + h.v3 + `"}}`

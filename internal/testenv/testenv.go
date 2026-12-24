@@ -2,6 +2,7 @@
 package testenv
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -38,10 +39,46 @@ func Main(m *testing.M) {
 	} {
 		err = errors.Join(err, os.Setenv(name, value))
 	}
+	if err == nil {
+		stubs, err = os.MkdirTemp("/tmp", "raptorpack-stubs-")
+	}
 	if err != nil {
 		panic(err)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	if err := os.RemoveAll(stubs); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		code = max(code, 1)
+	}
+	os.Exit(code)
+}
+
+var stubs string // the scripts of Stub, until Main ends
+
+// Stub puts a script at path, in the place of what is there. The tests that Main runs
+// share one copy of each text behind links, since macOS takes about 70 ms to start a
+// script for the first time. That copy is read-only, so that no test can write through
+// its link.
+func Stub(t *testing.T, path, script string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if stubs == "" {
+		if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	shared := filepath.Join(stubs, fmt.Sprintf("%x", sha256.Sum256([]byte(script))))
+	if _, err := os.Stat(shared); errors.Is(err, os.ErrNotExist) {
+		if err := os.WriteFile(shared, []byte(script), 0o500); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(shared, path); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func isCleared(name string) bool {
@@ -75,9 +112,7 @@ func Isolate(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
 	shell := filepath.Join(t.TempDir(), "shell")
-	if err := os.WriteFile(shell, []byte("#!/bin/sh\necho \"$PATH\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	Stub(t, shell, "#!/bin/sh\necho \"$PATH\"\n")
 	t.Setenv("SHELL", shell)
 }
 

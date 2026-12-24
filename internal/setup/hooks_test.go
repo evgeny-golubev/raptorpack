@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
 const hookBinary = "/opt/my tools/raptorpack"
@@ -137,7 +139,7 @@ func (h itemHome) hookRemove(id string) {
 func hookStub(t *testing.T, program, output, code string) {
 	t.Helper()
 	stub := "#!/bin/sh\n[ \"$*\" = --version ] || exit 9\necho '" + output + "'\nexit " + code + "\n"
-	editPut(t, filepath.Join(os.Getenv("PATH"), program), stub, 0o700)
+	testenv.Stub(t, filepath.Join(os.Getenv("PATH"), program), stub)
 }
 
 func hookWantJSON(t *testing.T, path, want string) {

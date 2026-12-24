@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
 // newTrial returns a normal install and a trial that share the home folder,
@@ -134,7 +135,7 @@ func (h itemHome) problemsHave(text string) {
 
 func TestTrialBesideThePlugins(t *testing.T) {
 	normal, trial := newTrial(t)
-	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+	testenv.Stub(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub)
 	hooks := SetupOptions{Yes: true, Only: []string{"hooks-claude"}}
 	plugins := SetupOptions{Yes: true, Only: []string{"rex-plugin", "claude-plugin"}}
 	stopped := "The daemon isn't running, so the hooks deliver nothing"
@@ -228,7 +229,7 @@ func TestTrialPurge(t *testing.T) {
 // Up to 2.0 a trial could install both plugins.
 func TestOldTrialWithThePlugins(t *testing.T) {
 	_, trial := newTrial(t)
-	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+	testenv.Stub(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub)
 	before := trial.installed()
 	trial.install20()
 	claudeInstalled(t, filepath.Join(trial.Home, ".claude"), claudePluginVersion)

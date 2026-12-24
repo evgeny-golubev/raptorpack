@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
 var onlyClaudePlugin = []string{"claude-plugin"}
@@ -86,7 +88,7 @@ esac
 func newClaudePluginHome(t *testing.T) itemHome {
 	t.Helper()
 	h := newItemHome(t)
-	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+	testenv.Stub(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub)
 	return h
 }
 
