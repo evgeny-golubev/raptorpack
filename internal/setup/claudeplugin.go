@@ -259,8 +259,8 @@ func (it Item) claudeStuck(files claudeFiles) error {
 		return nil
 	}
 	carry, f, err := it.claudeCarry()
-	if err == nil && f.Link != "" && len(carry.Options) > 0 {
-		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
+	if len(carry.Options) > 0 {
+		err = claudeWritable(f, err)
 	}
 	switch {
 	case err == nil:
@@ -322,9 +322,7 @@ func (it Item) claudeGivesBack() (back claudeBack) {
 	if err == nil {
 		err = optionsErr
 	}
-	if err == nil && f.Link != "" {
-		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
-	}
+	err = claudeWritable(f, err)
 	back.install = !files.another() || files.installed[p.ID] == ""
 	back.disable = p.Disabled && (back.install || string(enabled) != "false")
 	if p.Options != nil && (!files.another() || options == nil) {
@@ -336,9 +334,7 @@ func (it Item) claudeGivesBack() (back claudeBack) {
 // claudeGiveOptions writes the options of the earlier plugin, unless it has some.
 func (it Item) claudeGiveOptions(p *claudeEarlierPlugin) error {
 	f, err := it.claudeSettings()
-	if err == nil && f.Link != "" {
-		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
-	}
+	err = claudeWritable(f, err)
 	if err == nil {
 		err = f.removeLeftovers()
 	}
@@ -621,8 +617,7 @@ func (it Item) claudeApply() error {
 		}
 	}
 	carry, f, err := it.claudeCarry()
-	writable := err == nil && f.Link == ""
-	if !writable {
+	if claudeWritable(f, err) != nil {
 		carry.Options = nil
 	}
 	if before.old || before.theirs != "" || len(carry.Options)+len(carry.Install)+len(carry.Disabled) > 0 {
@@ -818,6 +813,14 @@ func (it Item) claudeSettings() (File, error) {
 	return ReadFile(it.home, filepath.Join(it.claude.folder, "settings.json"))
 }
 
+// claudeWritable returns err, or why Claude's settings in f can't be changed.
+func claudeWritable(f File, err error) error {
+	if err == nil && f.Link != "" {
+		return &LinkError{f.Path, f.Link}
+	}
+	return err
+}
+
 // claudeSetting returns what Claude's settings have under key for the plugin with
 // that ID, or nil.
 func claudeSetting(f File, key, id string) (json.RawMessage, error) {
@@ -918,9 +921,7 @@ func (it Item) claudeMoveShow() []string {
 	carry, f, err := it.claudeCarry()
 	moves := carry.Options
 	files, _ := it.claude.read()
-	if err == nil && f.Link != "" {
-		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
-	}
+	err = claudeWritable(f, err)
 	switch {
 	case err != nil && (files.old || it.claude.hasSaved()):
 		return []string{fmt.Sprintf("Claude's settings stay as they are, since %s. Set the plugins' options again in `/config` once they are installed.", err)}
@@ -959,9 +960,7 @@ func (it Item) claudeBackup(f File) bool {
 // and takes out those of the old IDs that claude left.
 func (it Item) claudeWriteOptions(moves map[string]json.RawMessage) error {
 	f, err := it.claudeSettings()
-	if err == nil && f.Link != "" {
-		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
-	}
+	err = claudeWritable(f, err)
 	if err == nil {
 		err = f.removeLeftovers()
 	}
