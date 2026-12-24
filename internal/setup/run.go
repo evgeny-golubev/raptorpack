@@ -140,7 +140,7 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	}
 	if adopting := slices.DeleteFunc(slices.Clone(jobs), func(j job) bool { return len(j.item.adopted) == 0 }); len(adopting) > 0 {
 		d.say("\nRaptorPack 3 installed a part of these, and this version takes it over: %s.\n"+
-			"`raptorpack uninstall` then removes it. To have RaptorPack 3's again, run `bin/raptorpack setup` in its folder.\n", titles(adopting))
+			"`raptorpack uninstall` then removes it. To have RaptorPack 3's again, run `bin/raptorpack setup --yes` in its folder.\n", titles(adopting))
 	}
 	if o.DryRun {
 		d.say("\nNothing was changed.\n")
@@ -445,7 +445,7 @@ func (d dialog) leaveV3(env Env, items []Item) {
 	case unread != nil: // only the Claude Code plugin
 		d.say("\n%s may be RaptorPack 3's, so it stays. `claude plugin uninstall %s` removes it.\n", titles(theirs), claudePluginID)
 	default:
-		d.say("\nRaptorPack 3 installed a part of these, which stays: %s.\n`bin/raptorpack setup --undo ITEM` in RaptorPack 3's folder removes it.\n", titles(theirs))
+		d.say("\nRaptorPack 3 installed a part of these, which stays: %s.\n`bin/raptorpack setup --yes --undo ITEM` in RaptorPack 3's folder removes it.\n", titles(theirs))
 	}
 }
 

@@ -365,18 +365,6 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 			copy: func(*importRun) error { return copyChanges(changesDir, tree, folds) },
 		})
 	}
-
-	if ask, ok := v1Field[bool](settings, "leaf_ask"); ok && !ask {
-		switch never, err := leafNever(p.UI()); {
-		case err != nil:
-			v1.skip("never offering to install leaf, since %v", err)
-		case !never:
-			v1.parts = append(v1.parts, importPart{
-				what: "never offering to install leaf, to " + p.UI(),
-				copy: func(*importRun) error { return setLeafNever(p.UI()) },
-			})
-		}
-	}
 }
 
 // findPond copies the pond's auto-show when it's off, since on is the default
@@ -571,52 +559,6 @@ func copyChanges(dir string, tree bool, folds map[string]map[string]bool) error 
 		return files.Briefly(changes.SettingsFile(dir), err)
 	}
 	return nil
-}
-
-func writeJSON(path string, v any) error {
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err == nil {
-		err = files.Replace(path, append(data, '\n'))
-	}
-	return err
-}
-
-// readUI gives ui.json's fields, which the daemon writes all of. A broken file
-// reads as empty, as the daemon reads it, and so does one that is null. One that
-// can't be read is an error, so that it isn't replaced.
-func readUI(path string) (map[string]json.RawMessage, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]json.RawMessage{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(data, &fields) != nil || fields == nil {
-		return map[string]json.RawMessage{}, nil
-	}
-	return fields, nil
-}
-
-// leafNever counts only true as set, since the daemon writes false when nobody
-// chose anything.
-func leafNever(path string) (bool, error) {
-	fields, err := readUI(path)
-	never, _ := v1Field[bool](fields, "leaf_never")
-	return never, err
-}
-
-func setLeafNever(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	fields, err := readUI(path)
-	if never, _ := v1Field[bool](fields, "leaf_never"); err != nil || never {
-		return err
-	}
-	fields["leaf_never"] = json.RawMessage("true")
-	return writeJSON(path, fields)
 }
 
 // findState offers a task plugin's state file, unless the plugin has its own.

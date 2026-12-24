@@ -879,6 +879,7 @@ func TestV3HomeUninstallLeavesV3Parts(t *testing.T) {
 		runWant(t, out, err)
 		out, err = h.uninstall("", UninstallOptions{Yes: true})
 		runWant(t, out, err, "RaptorPack 3 installed a part of these, which stays: Claude Code hooks, Codex hooks, ",
+			"`bin/raptorpack setup --yes --undo ITEM` in RaptorPack 3's folder removes it.\n",
 			"Removed: Rex plugin, Switch from RaptorPack 3.")
 		wantNone(t, out, "doesn't list it", "was edited")
 		if got := readAll(t, files); got != theirs {

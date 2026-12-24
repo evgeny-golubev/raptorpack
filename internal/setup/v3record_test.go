@@ -61,7 +61,8 @@ func TestV3PartsAreUpdated(t *testing.T) {
 			listed := readAll(t, []string{h.setupJSON()})
 
 			out, err := h.setupFrom(rexBinary, "", SetupOptions{Yes: true})
-			runWant(t, out, err, v3TakenOver+"Claude Code hooks, Codex hooks, Antigravity hooks, Pi extension, agy status line, Codex skills, agy skills, Cursor skills.")
+			runWant(t, out, err, v3TakenOver+"Claude Code hooks, Codex hooks, Antigravity hooks, Pi extension, agy status line, Codex skills, agy skills, Cursor skills.",
+				"run `bin/raptorpack setup --yes` in its folder.\n")
 			if strings.Contains(out, "edited") {
 				t.Error(out)
 			}

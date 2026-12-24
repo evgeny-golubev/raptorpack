@@ -23,7 +23,7 @@ import (
 // The files of 1.x, as its Lua writes them: numbers may end in .0, and an empty
 // table is []. REPO is a repository that is there.
 const (
-	v1Settings = `{"auto_show": false, "tree": true, "leaf_ask": false,
+	v1Settings = `{"auto_show": false, "tree": true,
   "tabs": {"order": ["Session", "Google Tasks", "Mine", "Reminders"], "hidden": {"Reminders": true}},
   "folded_dirs": {"REPO": {"src": true, "docs": false}, "/gone": {"x": true}, "/empty": []}, "folded": {"PLAN": true}}`
 	v1Tasks     = `{"provider": "google", "review": {"last": "2026-12-17", "streak": 4.0}, "moves": {"a": 2.0}, "changed_at": 1734000000.0, "snoozed": []}`
@@ -182,7 +182,6 @@ func TestImportAll(t *testing.T) {
 		"  - auto-show off, to "+h.Settings()+"\n",
 		"  - the tabs Tasks, Changes, to plugins in "+h.Settings()+"\n",
 		"  - the tree view and the folded folders of 1 repository, to "+filepath.Join(h.PluginData("changes"), "settings.json")+"\n",
-		"  - never offering to install leaf, to "+h.UI()+"\n",
 		"  - the state of Google Tasks, to "+filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile)+"\n",
 		"  - the state of Reminders, to "+filepath.Join(h.PluginData("reminders"), tasks.RemindersStateFile)+"\n",
 		`  - 2 chat threads of the tab "backend", to `+h.Database()+"\n",
@@ -202,7 +201,6 @@ func TestImportAll(t *testing.T) {
 	h.wantSettings(false, "tasks", "changes")
 	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
 		map[string]any{"tree": true, "folded": map[string]any{h.repo(): map[string]any{"src": true}}, "imported": true})
-	h.wantJSON(h.UI(), map[string]any{"leaf_never": true})
 	google := h.read(filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile))
 	for _, part := range []string{`"streak": 4`, `"a": 2`, `"changed_at": 1734000000`, `"provider": "google"`} {
 		if !strings.Contains(google, part+"\n") && !strings.Contains(google, part+",") {
@@ -298,7 +296,7 @@ func TestImportSome(t *testing.T) {
 	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tabs": {"order": ["Tasks", "Changes"], "hidden": {"Changes": true}}}`)
 	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
 	runWant(t, out, err, "  - the tabs Reminders, to plugins", "  - the state of Reminders, to ", "<stop>\nCopied from 1.x:")
-	for _, unwanted := range []string{"Google Tasks", "auto-show", "<start>", "leaf", "chat"} {
+	for _, unwanted := range []string{"Google Tasks", "auto-show", "<start>", "chat"} {
 		if strings.Contains(out, unwanted) {
 			t.Errorf("%q in:\n%s", unwanted, out)
 		}
@@ -315,7 +313,7 @@ func TestImportSome(t *testing.T) {
 
 func TestImportBroken(t *testing.T) {
 	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"leaf_ask": false}`)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{}`)
 	h.put(filepath.Join(h.sidecar, v1TasksFile), `[]`)
 	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
 	h.put(filepath.Join(h.flow, "chat", "ws-00aa.jsonl"), "not json\n{\"id\": \"x\"}\n"+v1Chat+`{"id": "m6", "text": "half`)
@@ -329,29 +327,24 @@ func TestImportBroken(t *testing.T) {
 	runWant(t, out, nil, "Left out:\n  - "+filepath.Join(h.sidecar, v1TasksFile)+", which can't be read: it isn't a JSON object\n",
 		"  - 2 broken lines of "+filepath.Join(h.flow, "chat", "ws-00aa.jsonl")+"\n",
 		"  - "+filepath.Join(h.flow, "chat", "ws-gone.jsonl")+", since workspaces.json has no tab for it\n",
-		"\nCopied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n  - never offering to install leaf, to "+h.UI()+"\n",
+		"\nCopied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n",
 		"\nNot copied:\n  - the state of Reminders, to ", "\n  - 2 chat threads of the tab \"backend\", to ",
 		"run `raptorpack setup --import`.\n", "<start>")
 	if strings.Contains(out, "== Rex plugin") {
 		t.Errorf("went on after the failure:\n%s", out)
 	}
 	h.wantSettings(true, "changes")
-	if never, _ := leafNever(h.UI()); !never {
-		t.Error("leaf_never wasn't copied before the failure")
-	}
 
 	if err := os.Remove(h.PluginData("reminders")); err != nil {
 		t.Fatal(err)
 	}
-	copied := h.read(h.Settings()) + h.read(h.UI())
+	copied := h.read(h.Settings())
 	out, err = h.run("", SetupOptions{Yes: true, Import: true}, true)
 	runWant(t, out, err, "Copied from 1.x:\n  - the state of Reminders, to ", "\n  - 2 chat threads of the tab \"backend\", to ")
-	for _, unwanted := range []string{"the tabs", "leaf"} {
-		if strings.Contains(out, unwanted) {
-			t.Errorf("%q again in:\n%s", unwanted, out)
-		}
+	if strings.Contains(out, "the tabs") {
+		t.Errorf("the tabs again in:\n%s", out)
 	}
-	if h.read(h.Settings())+h.read(h.UI()) != copied {
+	if h.read(h.Settings()) != copied {
 		t.Error("wrote again what was copied before the failure")
 	}
 	h.wantRows("SELECT count(*) FROM threads", "2")
@@ -373,10 +366,10 @@ func TestImportLeftOut(t *testing.T) {
 		t.Errorf("offered the chats:\n%s", out)
 	}
 
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": false, "leaf_ask": false}`)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": false, "tree": true}`)
 	h.put(h.Settings(), "plugins = [\n")
 	out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Left out:\n  - auto-show and the tabs, since "+h.Settings()+": ", "Copied from 1.x:\n  - never offering to install leaf, to ")
+	runWant(t, out, err, "Left out:\n  - auto-show and the tabs, since "+h.Settings()+": ", "Copied from 1.x:\n  - the tree view, to ")
 	if strings.Contains(out, "auto-show off") {
 		t.Errorf("offered auto-show:\n%s", out)
 	}
@@ -445,46 +438,19 @@ func TestImportCheckout(t *testing.T) {
 // 1.x reads null as nil, so these stay on.
 func TestImportNull(t *testing.T) {
 	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": null, "leaf_ask": null, "tabs": {"hidden": {"Changes": null}}}`)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"auto_show": null, "tabs": {"hidden": {"Changes": null}}}`)
 	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
 	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in "+h.Settings()+"\n")
-	for _, unwanted := range []string{"auto-show", "leaf"} {
-		if strings.Contains(out, unwanted) {
-			t.Errorf("%q in:\n%s", unwanted, out)
-		}
+	if strings.Contains(out, "auto-show") {
+		t.Errorf("offered auto-show:\n%s", out)
 	}
 	h.wantSettings(true, "changes")
-	if never, _ := leafNever(h.UI()); never {
-		t.Error("leaf_ask null became leaf_never")
-	}
-}
-
-// A ui.json that can't be read leaves its part out, and isn't replaced.
-func TestImportUnreadableUI(t *testing.T) {
-	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"leaf_ask": false}`)
-	const ui = `{"instance_id": "i1", "panes": {}}`
-	h.put(h.UI(), ui)
-	if err := os.Chmod(h.UI(), 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(h.UI(), 0o644) })
-	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Left out:\n  - never offering to install leaf, since open "+h.UI()+": permission denied\n",
-		"Copied from 1.x:\n  - the tabs Changes, to ")
-	if info, err := os.Lstat(h.UI()); err != nil || info.Mode().Perm() != 0 {
-		t.Fatalf("ui.json was replaced: %v, %v", info, err)
-	}
-	if err := os.Chmod(h.UI(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	editWant(t, h.UI(), ui, 0o644)
 }
 
 // Changes' settings that can't be read leave their part out, and aren't replaced.
 func TestImportUnreadableChanges(t *testing.T) {
 	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tree": true, "leaf_ask": false}`)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tree": true}`)
 	path := changes.SettingsFile(h.PluginData("changes"))
 	const saved = `{"tree": false, "folded": {"/x": {"src": true}}}`
 	h.put(path, saved)
@@ -494,7 +460,7 @@ func TestImportUnreadableChanges(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
 	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
 	runWant(t, out, err, "Left out:\n  - the tree view, since open "+path+": permission denied\n",
-		"Copied from 1.x:\n  - the tabs Changes, to ", "\n  - never offering to install leaf, to ")
+		"Copied from 1.x:\n  - the tabs Changes, to ")
 	if info, err := os.Lstat(path); err != nil || info.Mode().Perm() != 0 {
 		t.Fatalf("settings.json was replaced: %v, %v", info, err)
 	}
@@ -507,12 +473,10 @@ func TestImportUnreadableChanges(t *testing.T) {
 // What the user changes after an import stays.
 func TestImportOnce(t *testing.T) {
 	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tree": true, "leaf_ask": false, "folded_dirs": {"`+h.repo()+`": {"src": true}}}`)
-	h.put(h.UI(), "null")
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{"tree": true, "folded_dirs": {"`+h.repo()+`": {"src": true}}}`)
 	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
 	runWant(t, out, err, "Copied from 1.x:\n  - the tabs Changes, to plugins in ",
-		"\n  - the tree view and the folded folders of 1 repository, to ", "\n  - never offering to install leaf, to ")
-	h.wantJSON(h.UI(), map[string]any{"leaf_never": true})
+		"\n  - the tree view and the folded folders of 1 repository, to ")
 
 	dir := h.PluginData("changes")
 	err = changes.ChangeSaved(dir, func(s *changes.Saved) { s.Tree, s.Folded = false, nil })
@@ -533,10 +497,9 @@ func TestImportExisting(t *testing.T) {
 	h.put(h.Settings(), "plugins = [\"changes\"]\n\n[sidecar]\nauto_show = true\n")
 	h.put(filepath.Join(h.PluginData("changes"), "settings.json"), `{"tree": false, "folded": {"`+h.repo()+`": {"lib": true}}}`)
 	h.put(filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile), `{"changed_at": 5}`)
-	h.put(h.UI(), `{"instance_id": "i1", "panes": {}, "leaf_never": false}`)
 
 	out, err := h.run("", SetupOptions{DryRun: true, Import: true}, true)
-	runWant(t, out, err, "  - the tree view, to ", "  - never offering to install leaf", "  - the state of Reminders")
+	runWant(t, out, err, "  - the tree view, to ", "  - the state of Reminders")
 	for _, unwanted := range []string{"auto-show", "the tabs", "Google Tasks", "Without --dry-run"} {
 		if strings.Contains(out, unwanted) {
 			t.Errorf("%q in:\n%s", unwanted, out)
@@ -548,7 +511,6 @@ func TestImportExisting(t *testing.T) {
 	h.wantJSON(filepath.Join(h.PluginData("changes"), "settings.json"),
 		map[string]any{"tree": true, "folded": map[string]any{h.repo(): map[string]any{"lib": true}}, "imported": true})
 	editWant(t, filepath.Join(h.PluginData("tasks"), tasks.GoogleStateFile), `{"changed_at": 5}`, 0o644)
-	h.wantJSON(h.UI(), map[string]any{"instance_id": "i1", "panes": map[string]any{}, "leaf_never": true})
 
 	// A daemon that ran beside 1.x has the tab and a name already.
 	h2 := newV1Home(t)
@@ -583,7 +545,7 @@ func TestImportExisting(t *testing.T) {
 
 func TestImportDaemon(t *testing.T) {
 	h := newV1Home(t)
-	h.put(filepath.Join(h.sidecar, "settings.json"), `{"leaf_ask": false}`)
+	h.put(filepath.Join(h.sidecar, "settings.json"), `{}`)
 	before := h.snapshot()
 
 	var out strings.Builder
@@ -601,14 +563,14 @@ func TestImportDaemon(t *testing.T) {
 	h.wantSnapshot(before)
 
 	o.StopDaemon = func() (func(), bool, error) {
-		if _, err := os.Stat(h.UI()); err == nil {
+		if _, err := os.Stat(h.Settings()); err == nil {
 			t.Error("wrote before the daemon stopped")
 		}
 		out.WriteString("<stop>")
 		return func() { out.WriteString("<unlock>") }, true, nil
 	}
 	o.StartDaemon = func() error {
-		if never, _ := leafNever(h.UI()); !never {
+		if _, err := os.Stat(h.Settings()); err != nil {
 			t.Error("started the daemon before the import")
 		}
 		return errors.New("no binary")
