@@ -5,7 +5,7 @@ shares words with a skill's name and description, Claude gets a line like
 "Skills that match this prompt: raptorpack:exec, deploy." When nothing
 matches, it adds nothing.
 
-Version 0.1.0. Requires Claude Code and `jq`.
+Version 0.1.1. Requires Claude Code and `jq`.
 
 **On this page:** [Install](#install) · [How it works](#how-it-works) ·
 [Settings](#settings) · [Files](#files) · [Tests](#tests)

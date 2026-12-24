@@ -106,10 +106,10 @@ make check-isolated
 
 **Depends on:** Task 1
 
-- [ ] `design.md` as Approach 4 says. Nothing in it links to `plugins.md`.
-- [ ] `agents/README.md`, `tasks.md` and the plugins' READMEs: commands, paths, versions and names are 2.5's.
-- [ ] `raptorpack-skill-eval` goes from 0.1.0 to 0.1.1 if its files differ from the tag `v2.0.0`. The other two were raised already (1.2.0, which `internal/setup/claudeplugin.go` also names, and 1.1.0) and stay.
-- [ ] Links resolve, and `plugins/raptorpack/test.sh` passes.
+- [x] `design.md` as Approach 4 says. Nothing in it links to `plugins.md`.
+- [x] `agents/README.md`, `tasks.md` and the plugins' READMEs: commands, paths, versions and names are 2.5's.
+- [x] `raptorpack-skill-eval` goes from 0.1.0 to 0.1.1 if its files differ from the tag `v2.0.0`. The other two were raised already (1.2.0, which `internal/setup/claudeplugin.go` also names, and 1.1.0) and stay.
+- [x] Links resolve, and `plugins/raptorpack/test.sh` passes.
 
 ### Task 6: Changelog
 

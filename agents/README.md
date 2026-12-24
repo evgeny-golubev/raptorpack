@@ -1,8 +1,9 @@
 # Agents
 
 These notes say how RaptorPack finds each agent's session in a pane, and
-what it reads. The sidecar and the crab pond share the Go code for it in
-`internal/agent/` and `internal/transcript/`. RaptorPack keeps its copies of
+what it reads. The daemon does the reading, in `internal/agent/` and
+`internal/transcript/`, and the sidecar, the Dashboard and the crab pond draw what
+it found. RaptorPack keeps its copies of
 OpenCode's and Cursor's messages in `~/.local/state/raptorpack/transcripts/`.
 
 Six agents work today: Claude Code, Codex, the
@@ -16,9 +17,9 @@ Six agents work today: Claude Code, Codex, the
 [Troubleshooting](#troubleshooting) · [Adding an agent](#adding-an-agent) ·
 [Tests](#tests)
 
-This folder also keeps two files that 1.x users linked by hand:
+This folder also keeps two files that 1.x users set up by hand:
 `agy-statusline.sh` and `pi-rex-status.ts`. `raptorpack setup` installs what
-they do.
+they do. It also reads every SQLite database itself, so no agent needs `sqlite3`.
 
 ## What ships
 
@@ -42,27 +43,25 @@ outfits or exact session tracking:
 
 | Agent | Required setup | Optional setup | What optional setup adds |
 | --- | --- | --- | --- |
-| [Claude Code](#claude-code) | None | `raptorpack setup --only statusline-claude`; set `"diffSidebarOpen": false` for sidecar | Context %, 5h/7d usage limits, pond outfits and monitor descriptions; hides Claude's duplicate diff panel |
-| [Codex](#codex) | None (uses macOS `sqlite3`) | None | — |
-| [Antigravity CLI (`agy`)](#antigravity-cli-agy) | None (uses macOS `lsof` and `sqlite3`) | `raptorpack setup --only statusline-agy` | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
+| [Claude Code](#claude-code) | None | `raptorpack setup --only statusline-claude`; set `"diffSidebarOpen": false` for sidecar | Context %, 5h/7d usage limits, and effort with the crab's outfit; hides Claude's duplicate diff panel |
+| [Codex](#codex) | None | None | — |
+| [Antigravity CLI (`agy`)](#antigravity-cli-agy) | None (uses macOS `lsof`) | `raptorpack setup --only statusline-agy` | 5h/7d usage quota bars and permission mode; context % for non-Gemini models and effort for models without an effort suffix |
 | [Pi](#pi) | None | `raptorpack setup --only pi-status` | Exact session matching (including `--session` / `/resume`), context %, thinking level, and working/idle reported to Rex (status spinner, Dashboard state) |
-| [OpenCode](#opencode) | None (OpenCode 2.x + macOS `sqlite3`) | None | — |
-| [Cursor](#cursor) | None (uses macOS `sqlite3` and `md5`) | None | — |
+| [OpenCode](#opencode) | None (OpenCode 2.x) | None | — |
+| [Cursor](#cursor) | None | None | — |
 
 ## Claude Code
 
 ### Setup
 
-Session discovery and transcripts need no setup. For model, effort, context
-capacity, 5h/7d usage limits, pond outfits and monitor descriptions, save
-Claude Code's status line JSON input (`jq` is required: `brew install jq`).
-With RaptorPack, `raptorpack setup --only statusline-claude` installs a status
-line that saves it, or shows the line to add to your own; then skip the rest
-of this step.
+Session discovery and transcripts need no setup. The context %, the 5h/7d usage
+limits and the effort, which also picks the crab's outfit, come from the input that
+Claude Code gives its status line. `raptorpack setup --only statusline-claude`
+installs a status line that saves it. If you have one of your own, setup shows the
+line to add to it. Either way, you can skip the rest of this step.
 
-If you already have a status line script (`"statusLine"` in
-`~/.claude/settings.json`), add the save lines after it reads stdin into
-`$input` (read stdin only once):
+To save the input by hand instead, in a script that uses `jq`, add these lines
+after your script reads stdin into `$input` (read stdin only once):
 
 ```bash
 # Read JSON input from stdin
@@ -112,8 +111,7 @@ adds model, effort, context capacity and usage limits.
 ### Setup
 
 No extra setup is needed. Codex sessions are read from its local SQLite state
-database using the `sqlite3` that comes with macOS (under `$CODEX_HOME` if set,
-otherwise `~/.codex`).
+database (under `$CODEX_HOME` if set, otherwise `~/.codex`).
 
 ### How a pane's thread is found
 
@@ -149,8 +147,6 @@ Codex doesn't record some things, so the sidecar leaves them out for a Codex
 pane:
 
 - **GATE:** the rollout has no approval decisions.
-- **PROCESSES, and background job crabs:** Codex runs commands under its
-  app-server, not in the pane's process, so they can't be told apart by pane.
 - **OPEN** lists only the questions at the end of Codex's last reply. The
   rollout has no task list or pending-question tool.
 
@@ -168,7 +164,7 @@ The [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) run
 ### Setup
 
 Finding the conversation needs no setup. It uses the `lsof` that comes with
-macOS, and `sqlite3` for titles and subagents.
+macOS.
 
 The status line adds the usage quota bars, the permission mode, the exact
 context window, and the effort of models without an effort suffix. Without
@@ -213,25 +209,24 @@ Turn's diffs show the changed lines without their place in the file.
 a tool still running in the background (`RUNNING`) isn't an error.
 
 **Title and subagents.** The conversation's title and its subagents come from
-`conversation_summaries.db`, read with the `sqlite3` that comes with macOS
-(`-readonly`). A subagent is a conversation whose parent is the pane's
-conversation; it shows as a lane in AGENTS, and as a light blue crab while it
-runs. `invoke_subagent` calls give the lanes their roles.
+`conversation_summaries.db`, which is only read. A subagent is a conversation whose
+parent is the pane's conversation; it shows as a lane in AGENTS, and as a small crab
+while it runs. `invoke_subagent` calls give the lanes their roles.
 
 **Model, effort, context and usage.** agy hands its status line command a
 JSON summary: the model, its effort, the context window and the usage quota.
-`agy-statusline.sh` saves it as `state/statusline/<conversation>.json`, and
+RaptorPack's status line saves it as `state/statusline/<conversation>.json`, and
 the adapter reads it. The quota comes in buckets, each with the fraction left
 and a reset time: `gemini-5h` and `gemini-weekly` for Gemini models, `3p-5h`
 and `3p-weekly` for others. They show as the 5h and 7d bars, like Claude's.
 
-Without the script, the model comes from the transcript, and its effort from
+Without the status line, the model comes from the transcript, and its effort from
 the model ID's suffix (`gemini-4-neon-high` is high). The context window is
 1M for Gemini models, and there are no usage bars or permission mode. Model
 IDs are shown as readable names: `gemini-4-neon-high` as Gemini 4 Neon.
 
-**What an agy pane doesn't show:** GATE (no permission decisions are logged),
-PROCESSES and background job crabs. `ask_question` shows in OPEN until you
+**What an agy pane doesn't show:** GATE, as no permission decisions are logged.
+`ask_question` shows in OPEN until you
 answer.
 
 ## Pi
@@ -285,24 +280,24 @@ described by the start of its task. It counts as finished once its last reply
 ended without a tool call, and as running while it changed in the last 10
 minutes.
 
-**What a Pi pane doesn't show:** GATE (Pi logs no permission decisions),
-PROCESSES and background job crabs. Without the extension, the context has
+**What a Pi pane doesn't show:** GATE, as Pi logs no permission decisions. Without
+the extension, the context has
 no percentage, as the transcript doesn't record the model's window.
 
 ## OpenCode
 
 ### Setup
 
-No extra setup is needed. Requires OpenCode 2.x; sessions are read with the
-`sqlite3` that comes with macOS (from `$OPENCODE_DB`, `$XDG_DATA_HOME`, or
-`~/.local/share/opencode/opencode.db`).
+No extra setup is needed. Requires OpenCode 2.x; sessions are read from
+`$OPENCODE_DB`, or `opencode/opencode.db` in `$XDG_DATA_HOME` or
+`~/.local/share`.
 
 ### How it works
 
 [OpenCode](https://opencode.ai) 2.x keeps its sessions in a SQLite
 database, `~/.local/share/opencode/opencode.db` (or `$OPENCODE_DB`, or under
 `$XDG_DATA_HOME`), which its background service writes. The adapter only
-reads it, with `sqlite3 -readonly`. The adapter follows the database layout of
+reads it. The adapter follows the database layout of
 OpenCode 2.3.2; 1.x databases aren't read.
 
 **Finding a pane's session.** An OpenCode TUI is a client of that service, so
@@ -315,7 +310,7 @@ started. Two OpenCode panes in one folder can't be told apart.
 adapter copies the session to `~/.local/state/raptorpack/transcripts/opencode/<session>.jsonl`:
 one line per message once it's final, with its parts, as the database holds
 them, and a line for a question while it waits. Only new messages are added,
-under a lock, so the sidecar and the pond don't copy one twice.
+under a lock.
 
 - `shell` calls count as commands, failed when their exit code isn't 0; a
   `!` command you type counts too.
@@ -328,15 +323,13 @@ under a lock, so the sidecar and the pond don't copy one twice.
   after its last busy spell.
 
 **What an OpenCode pane doesn't show:** GATE (permission requests live only in
-OpenCode's memory), PROCESSES and background job crabs. Usage limits aren't
-recorded.
+OpenCode's memory). Usage limits aren't recorded.
 
 ## Cursor
 
 ### Setup
 
-No extra setup is needed. Chats are read with the `sqlite3` that comes with
-macOS (`-readonly`).
+No extra setup is needed. Chats are only read.
 
 ### How it works
 
@@ -372,9 +365,8 @@ Cursor stores no time for it. Copies untouched for 30 days are deleted.
   subagent of that step is done.
 - The model shows as Cursor names it, and `auto-*` as Auto.
 
-**What a Cursor pane doesn't show:** GATE, PROCESSES, background job crabs,
-effort, context % and usage limits. A Cursor crab wears the robot
-outfit.
+**What a Cursor pane doesn't show:** GATE, effort, context % and usage limits. A
+Cursor crab wears the robot outfit.
 
 Cursor doesn't document this format; the adapter follows the CLI version
 2026.05.20. If a Cursor update changes it, the pane shows no
@@ -390,10 +382,10 @@ Cursor.
 | Symptom | What to check |
 | --- | --- |
 | An agent is recognised but its session is empty | Wait for Claude to write its session file, or send the first prompt in Codex, agy, Pi, OpenCode or Cursor. Process recognition alone does not identify a conversation. |
-| Codex shows the wrong thread | Give threads in the same folder distinct names. Check that `$CODEX_HOME` points to the intended profile and that `sqlite3` is available. |
+| Codex shows the wrong thread | Give threads in the same folder distinct names. Check that `$CODEX_HOME` points to the intended profile. |
 | agy shows the wrong conversation | The folder fallback cannot distinguish panes in the same folder. Check that `lsof` can read the agy process's open presence lock. |
 | A Pi pane shows the wrong session, or none | Install the Pi extension and restart Pi. Without it, only the folder's newest session since `pi` started is found. |
-| An OpenCode pane shows no session | Send the first prompt. Check that `~/.local/share/opencode/opencode.db` exists and `sqlite3 -readonly` can open it. |
+| An OpenCode pane shows no session | Send the first prompt. Check that `~/.local/share/opencode/opencode.db` exists. |
 | A Cursor pane shows no session | Send the first prompt: Cursor creates the chat only then. Check that `~/.cursor/chats/` has a folder for the pane's folder. |
 | Model or usage fields are missing | Check the Claude or agy status line setup, or the Pi extension. Only fields present in the saved JSON or transcript can be shown. |
 

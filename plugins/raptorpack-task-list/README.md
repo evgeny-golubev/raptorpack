@@ -14,7 +14,7 @@ Version 1.1.0. It has two Claude Code skills, one for setup and one for
 keeping the list. They work with RaptorPack's
 [Tasks and Reminders tabs](../../docs/raptorpack/tasks.md) in the sidecar.
 
-Requires macOS, Rex, Claude Code and RaptorPack 2.5. This plugin is packaged
+Requires macOS, Rex, Claude Code and RaptorPack 2.5 or later. This plugin is packaged
 for Claude Code, but other agents can run the same `raptorpack tasks`
 commands. Installing the plugin does not install RaptorPack or turn on its
 task tabs.

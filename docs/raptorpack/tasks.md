@@ -1,28 +1,15 @@
 # Tasks and Reminders
 
-> [!NOTE]
-> **In RaptorPack 2.5** the Tasks and Reminders tabs are smaller. They show
-> only the Today view: the Today box with its progress line, then Coming up.
-> `↑` `↓` select a task, `x` marks it done, `a` adds one, `r` fetches now and
-> `L` signs in. There are no badges. Turn a tab on with `,` in the sidecar, or
-> with `raptorpack settings set plugins.tasks on` (`plugins.reminders` for
-> Reminders). `raptorpack tasks [--reminders] list|add|done|login|import-client`
-> reads and changes the tasks as JSON, see
-> [Tasks from the command line](#tasks-from-the-command-line). It replaces 2.0's
-> task actions, and agents' reports are gone. That part, [Turning them
-> on](#turning-them-on), [Google Tasks](#google-tasks) and the part about agents are
-> for 2.5; the rest of this page describes 2.0.
-
 Two sidecar tabs show the day's work: **Tasks**, from Google Tasks, and
-**Reminders**, from Apple Reminders. Both are plugins in the RaptorPack binary,
-and both are off until you turn them on. They work the same way, and you can use
-both.
+**Reminders**, from Apple Reminders. Both are part of RaptorPack, and both are off
+until you turn them on. They work the same way, and you can use both.
 
 The tasks stay with Google or Apple, so your lists still work in their own apps.
 
 **On this page:** [Turning them on](#turning-them-on) ·
-[How tasks are read](#how-tasks-are-read) · [Views](#views) · [Keys](#keys) ·
-[How changes are saved](#how-changes-are-saved) · [Google Tasks](#google-tasks) ·
+[What the tab shows](#what-the-tab-shows) · [Keys](#keys) ·
+[How tasks are read](#how-tasks-are-read) ·
+[When the tab updates](#when-the-tab-updates) · [Google Tasks](#google-tasks) ·
 [Reminders](#reminders) ·
 [Tasks from the command line](#tasks-from-the-command-line) ·
 [Agents that keep the list without being asked](#agents-that-keep-the-list-without-being-asked)
@@ -44,8 +31,8 @@ raptorpack settings set plugins.tasks on       # Google Tasks
 raptorpack settings set plugins.reminders on   # Apple Reminders
 ```
 
-You can also press `,` in the sidecar and turn them on there. The tab comes after
-the other tabs. Then:
+You can also press `,` in the sidecar and turn them on there. The tabs always come in
+the same order: Session, Changes, Tasks, Reminders. Then:
 
 - **Reminders** needs no more setup. macOS asks once for access; see
   [Reminders](#reminders).
@@ -56,6 +43,38 @@ the other tabs. Then:
 `raptorpack uninstall` leaves these settings, and `uninstall --purge` deletes them.
 Turn a tab off with `,` in the sidecar.
 
+## What the tab shows
+
+- **Today:** a progress bar with how many tasks are done, the time left and how many
+  tasks have no estimate. Below it are the tasks done today, then the open ones that
+  are due by today, A tasks first.
+- **Coming up:** what is due in the next 7 days.
+
+Under a task with steps you see its first open step. A task's mark is `○` while it's
+open and `✓` once it's done today. `›` marks the selected one. A date that has passed
+is orange. A name too long for its row is cut with `…`, and a narrow sidecar leaves the
+estimates out.
+
+Tasks without a date, or due later than that, aren't in the tab.
+
+## Keys
+
+| Key | What it does |
+| --- | --- |
+| `↑` `↓`, or a click | Select an open task |
+| `x` | Mark it done |
+| `a` | Add a task, typed as `A. Title (20m) fri`. Without a date it's due today |
+| `r` | Fetch the tasks now |
+| `L` | Sign in to Google, or ask macOS for access to Reminders |
+
+- The tab can't mark a task as not done again. Do that in Google's or Apple's app.
+- The other keys do what they do on Session: `tab` and `shift+tab` switch tabs, `,`
+  opens the settings, and `PgUp` `PgDn` and the mouse wheel scroll.
+
+Earlier versions could also rate, move, edit and delete tasks in the tab, and had a
+daily review and reports from agents. 2.5 doesn't. Use the app of Google or Apple
+for the rest.
+
 ## How tasks are read
 
 | What | How it's kept |
@@ -65,103 +84,23 @@ Turn a tab off with `,` in the sidecar.
 | Planned day | The due date |
 | Steps | Subtasks, one level deep. Google Tasks only |
 
+When you add a task, the date is the last word: `today`, `tomorrow`, a weekday (at
+least 3 letters, always a coming day), `+3` or `2026-12-01`.
+
 A task counts as **recurring** when its title, without rating and estimate, was
 completed twice in the last 60 days, or once while a task with that title is
-open, or when Reminders says it repeats. It shows in the accent colour with `↻`.
+open, or when Reminders says it repeats. It shows in its own colour with `↻`.
 
-A task's mark is `○` while it's open and `✓` once it's done today. A name too long
-for its row is cut with `…`. The selected task shows its whole name, wrapped.
+## When the tab updates
 
-## Views
-
-| View | What's in it |
-| --- | --- |
-| **Now** | **Next**: the one thing to do next. That's the first task due by today, or else the first A task, or its first open step. **Today**: today's tasks with a progress bar and the time left. **Attention**: one warning at a time |
-| **Today** | What's due by today, then the next 7 days |
-| **All** | Every open task, grouped by rating |
-
-Click a view's name in the header, or press `V`, to switch. The header also shows
-the day and your review streak.
-
-**Attention** lists, most important first:
-
-- a report from an agent that a task is done, to confirm with `y` or reject with
-  `n` (2.0 only);
-- the daily review, once you've pressed a key in the tab or sent the tab's agent a
-  prompt today;
-- an A task that's 3 days past due, or was moved 3 times;
-- a day with more than 6 hours of work, or more than 6 hours of A work. A task
-  without an estimate counts as 72 minutes of the day and 2 hours of A work; a
-  recurring one counts as 15 minutes;
-- in Google Tasks, a task to split into steps: estimated above 2 hours, or 7 days
-  past due with no estimate.
-
-**The daily review** starts with `v`. It goes through each one-off task that's past
-due, one at a time. For each one, plan it for today, give it a new date, rate it,
-estimate it, split it into steps (Google Tasks), mark it done, or drop it with `-`.
-The tab asks first: `y` drops it, any other key keeps it. A dropped task is
-completed with the note "Dropped in review". `]` skips a task.
-
-Next, if A work is more than a day, the review shows the A tasks to rate B or C.
-Last comes today's list. `Enter` goes on, and on today's list finishes the review.
-`Esc` leaves it, and so does a click on a view's name. Only a finished review
-counts for the streak, which is the number of days in a row with a review.
-
-## Keys
-
-| Key | What it does |
-| --- | --- |
-| `j` `k` | Select a task. A click on a task selects it too, in All when the view doesn't list it, such as Next's A task without a date |
-| `x`, or a click on `○` | Mark it done, with its open steps. On a task done today (`✓`), mark it not done again |
-| `a` | Add a task, typed as `A. Title (20m) fri`. The last word can be a date. Without one, the task is due today, or has no date in All |
-| `A` `B` `C` | Rate it |
-| `t` | Plan it for today |
-| `d` | Give it a new date: `today`, `tomorrow`, a weekday (at least 3 letters, always a coming day), `+3` or `2026-12-01`. Empty clears it |
-| `e` | Estimate it: `15m`, `1h`, `1h30`, `1.5h`, or a number of minutes. Empty clears it |
-| `E` | Edit it: the line starts as `A. Title (20m)`. Change the rating, title or estimate, or add a date as the last word to move it. The name can't be empty |
-| `D` | Delete it, with its steps. The tab asks first: `y` deletes, any other key keeps it |
-| `s` | Add steps, one per line, each typed like a task; `Esc` finishes. On a step, it adds steps to its task. Google Tasks only |
-| `m` | Move the task to another list. Reminders only |
-| `l` | Choose the lists shown and the list for new tasks. Reminders only |
-| `v` | Start the daily review |
-| `V` | Switch view |
-| `Enter` | Select the task the Attention item is about. When Now doesn't list it, the tab switches to All |
-| `y` `n` | Confirm or reject the report that Attention shows |
-| `z` | Hide the Attention item until tomorrow |
-| `]` | Show the next Attention item |
-| `r` | Fetch the tasks now |
-| `L` | Sign in, or ask macOS for access to Reminders, when the tab asks |
-| `?` | List the keys that work right now. `?` or `Esc` closes the list |
-
-- `Enter`, `y`, `n`, `z` and `]` act on Attention only in the Now view.
-- When you type something the tab can't read, such as a wrong date, it asks again
-  with the reason and what you typed. `Esc` cancels.
-- The footer shows the selected task's name and the keys that suit it.
-- Other keys do what they do on Session, such as scrolling, and `,` opens the
-  settings.
-
-## How changes are saved
-
-- A change shows at once, dimmed until Google or Apple has it. Changes are sent in
-  the background, in order. A change that fails is undone in the tab, which says
-  why under its header.
-- When the sidecar closes, the changes not yet sent get about 1.5 seconds to go
-  out. Any that fail, or are still unsent after that, are lost, and only the
-  daemon's log says so. After a quick change and a close, look at the tasks before
-  you trust it.
-- While a tab is shown, it fetches the tasks every 60 seconds. It reads its state
-  file every 5 seconds, also while hidden, so its badge shows an agent's report. A
-  change from an agent, or from a tab in another sidecar, makes a shown tab fetch
-  at once. A hidden tab that was shown before fetches once for a report of a task
-  that it hasn't fetched yet, such as one the agent just added. When that fetch
-  fails, it tries again every 60 seconds until one works.
-- Each tab keeps its review streak, hidden Attention items, due-date move counts,
-  waiting reports, and for Reminders the lists shown and the default list, in a
-  state file in the plugin's data folder:
-  `~/.local/state/raptorpack/plugins/tasks/tasks_state.json` for Google Tasks and
-  `~/.local/state/raptorpack/plugins/reminders/reminders_state.json` for
-  Reminders. All sidecars and the agents' actions share it.
-- `raptorpack uninstall` leaves these files. Only `uninstall --purge` deletes them.
+- While a tab is shown, it fetches the tasks about once a minute, in the background.
+  Until then it shows the ones from last time. A hidden tab fetches nothing.
+- `x` and `a` wait until Google or Apple has the change, up to 8 seconds. If that
+  fails, the tab says why. Look at the tasks before you try again, since the change may
+  have been saved all the same.
+- Each tab keeps its last view and a small state file in
+  `~/.local/state/raptorpack/plugins/tasks/` or `reminders/`. `raptorpack uninstall`
+  leaves them, and `uninstall --purge` deletes them.
 - Google Tasks talks to Google's Tasks API. Reminders stays on your Mac, apart from
   Apple's own sync.
 
@@ -224,32 +163,17 @@ allow it. Which program name macOS shows in that question is still to be
 confirmed. If the tab shows "Access to Reminders needed", press `L` to ask
 again, or allow it in System Settings → Privacy & Security → Reminders.
 
-**Ratings are priorities.** The tab shows A, B and C, and the `A` `B` `C` keys set
-them, but they're saved in the reminder's Priority field: A is High, B is Medium,
-C is Low. So Apple's apps show the priority, and titles stay clean. Typing
+**Ratings are priorities.** The rating is the reminder's Priority: A is High, B is
+Medium, C is Low. So Apple's apps show the priority, and titles stay clean. Typing
 `A. Title` when adding a task sets High priority. A title that still starts with
-`A. ` from before counts as that rating, and the prefix goes the next time you
-change the task's rating, title or estimate.
+`A. ` from before counts as that rating.
 
-**Choosing lists (`l`).** A picker lists all your Reminders lists. `j` and `k`
-select one.
+**Lists.** The tab shows all your lists, except those that you hid in an earlier
+version. A new task goes to the default list that you chose there, or else to the first
+list shown.
 
-- `Space`, or a click, shows or hides a list (✓ or ○). At least one list stays
-  shown.
-- `d` makes a list the default for new tasks, marked ★, and shows it if it was
-  hidden. Without a default, a new task goes to the selected task's list, or the
-  first shown list.
-- `Esc`, `Enter` or `l` closes the picker.
-
-**Moving a task (`m`).** Pick a list and press `Enter`, or click it. `Esc` cancels.
-EventKit can't change a saved reminder's list, so the tab copies the reminder into
-the new list and deletes the original. The copy gets a new ID, and the tab's
-reports and records follow it. The title, notes, link, due date, priority, repeats
-and alarms are copied. Attachments, tags and subtasks made in Apple's app can't be
-read by other programs, so they're lost on a move.
-
-**Not available:** steps, and the "split into steps" warnings. Reminders has no
-order other programs can read, so tasks come oldest first.
+**Not available:** steps. Reminders has no order other programs can read, so within a
+rating tasks come oldest first.
 
 ## Tasks from the command line
 
@@ -267,9 +191,11 @@ teaches Claude Code to use them.
 
 | Command | What it does |
 | --- | --- |
-| `list` | Prints the Today view as JSON: `today_items` with the tasks due by today and those done today, and `coming` with the next 7 days. A task has its `id`, its `list` (the list's ID), `title`, `rating`, `estimate` in minutes and `due_label` |
-| `add TEXT` | Adds a task to the default list. The text has the rating, the title, the estimate in parentheses and the due date, in this order. The date is `today`, `tomorrow`, a weekday such as `fri`, `+3`, or a date such as `2026-12-01` |
-| `done --list ID TASK` | Completes the task at once. There is no report to confirm, so an agent asks you first |
+| `list` | Prints what the tab shows as JSON: `today_items` with the tasks due by today and those done today, and `coming` with the next 7 days. A task has its `id`, its `list` (the list's ID), `title`, `rating`, `estimate` in minutes and `due_label` |
+| `add TEXT` | Adds a task to the default list: the one you chose in an earlier version, or else the first. The text has the rating, the title, the estimate in parentheses and the due date, in this order. The date is `today`, `tomorrow`, a weekday such as `fri`, `+3`, or a date such as `2026-12-01` |
+| `done --list ID TASK` | Completes the task at once, so an agent asks you first |
+| `login` | Signs in to Google, or asks macOS for access to Reminders |
+| `import-client FILE` | Stores a Google client in the Keychain, see [Google Tasks](#google-tasks) |
 
 - A sign-in or setup problem isn't a failed command: it exits 0, with the reason in
   `problem`, such as `sign_in` or `not_set_up`.
@@ -278,8 +204,8 @@ teaches Claude Code to use them.
 - In Codex and agy, the sandbox can block Google, the Keychain and Reminders. Run the
   command again outside the sandbox then.
 
-The Rex actions `tasks_list`, `tasks_add` and `tasks_report_done` of 1.x and 2.0 are
-gone.
+The Rex actions `tasks_list`, `tasks_add` and `tasks_report_done` of earlier versions
+are gone.
 
 ## Agents that keep the list without being asked
 

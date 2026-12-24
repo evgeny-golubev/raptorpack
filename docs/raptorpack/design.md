@@ -1,44 +1,22 @@
-# RaptorPack 2.0.0 design
+# RaptorPack design
 
-One Go application that replaces rex-sidecar and rex-flow. Agreed on
-2026-12-15. The stage plans in `docs/plans/*-raptorpack-N-*.md` follow this
-document; when a plan and this document disagree, fix one of them before
+How RaptorPack works inside: one Go program, `raptorpack`, with a daemon and
+commands, and a Rex plugin in Lua that draws. The plans in `docs/plans/` follow
+this document; when a plan and this document disagree, fix one of them before
 writing code.
 
 ## 2.5: Go daemon, Lua sidecar
 
-RaptorPack 2.5 is in progress on the `v2` branch. The daemon stays in Go, and
-the panes move to Lua blocks in Rex. Stages 1, 2, 2b, 3, 4, 5 and 6 are done: the plans are
-`docs/plans/completed/20261223-hybrid-1-core.md`,
-`docs/plans/completed/20261223-hybrid-2-agents.md`,
-`docs/plans/completed/20261223-hybrid-2b-tabs.md`,
-`docs/plans/completed/20261223-hybrid-3-chat.md`,
-`docs/plans/completed/20261223-hybrid-4-hub.md`,
-`docs/plans/completed/20261224-hybrid-5-dashboard.md` and
-`docs/plans/completed/20261224-hybrid-6-setup.md`. The rest of this document
-still describes 2.0. Its Sidecar, Plugins, Viewer and Dashboard sections, the pane,
-strip and plugin commands in Parts, and the palette actions for them no longer
-hold, except where the stages below say what is back.
-`settings` is back as `get|set|list` and `select` is new, see "Stage 2" below.
-The Changes, Tasks and Reminders tabs are back in Lua, with `diff` and the new
-`tasks`, see "Stage 2b". CHAT and the held requests in OPEN are back, see
-"Stage 3". Hub runs are back in AGENTS, see "Stage 4". The Dashboard and the
-crab pond are back, and rex-resume is part of RaptorPack, see "Stage 5".
-`setup` installs all of it, see "Stage 6".
+The daemon and the commands are in Go, and everything that Rex draws is a Lua
+block. Each stage of 2.5 below has its plan in `docs/plans/completed/`,
+`*-hybrid-*.md`. The sections after the stages are about the parts that every
+stage shares.
 
-**Removed in stage 1.** The Go panes (`pane session|dashboard|settings`), the
-plugin runtime with `plugin` and `plugin-run`, the strips with the crab pond,
-the `settings`, `view`, `diff` and `install-leaf` floats, and the Go Dashboard
-with `dashboard`. Hub answers and talks no longer open in a float: the sidecar
-shows the runs again since stage 4, and an answer is still read with
-`raptorpack hub read`. The Dashboard and the crab pond are back as Lua blocks
-since stage 5. Stage 2b deleted
-`internal/plugin`, the plugins' Go drawing and protocol code, and
-`internal/ui/box.go` and `theme.go`. `internal/plugins/changes` and
-`internal/plugins/tasks` keep only their data code, which the daemon, the
-`tasks` command and setup's 1.x import use. Stage 1 also removed the closing of
-the shells Rex restores. Stage 4 brought it back for Hub floats only, see
-"Stage 4".
+**Gone since 2.0.** The panes drawn in Go, the plugin runtime with the `plugin`
+commands and plugins of your own, the strips, and the floats that showed files,
+posts, answers and the settings. A run's answer is read with `raptorpack hub read`.
+`internal/plugins/changes` and `internal/plugins/tasks` keep the data code of the
+tabs.
 
 **Who talks to Rex.** Only the daemon, but for the typing after a restart of Rex
 Server, see "Stage 5". The daemon follows the windows, opens one
@@ -64,8 +42,7 @@ does the same, and `testdata/snap/names.json` checks that both agree.
 
 - The file is an envelope: `schema`, `kind` (`sidecar` or `dashboard`), `seq`,
   `heartbeat`, `rex_link` and `data`. `snap.Schema` is 1. `data` is the
-  `session.Snapshot` that the 2.0 Session pane got from the daemon, or for
-  `dashboard` a `dashboard.Snapshot`.
+  `session.Snapshot`, or for `dashboard` a `dashboard.Snapshot`.
 - Beside it, `<window>.seq` has one line, `<seq> <heartbeat>`.
 - Both are written to a temporary file in the same folder, then renamed, so a
   reader never sees half a file. The folder is `0700`, the files `0600`.
@@ -130,8 +107,8 @@ second.
 `raptorpack select --sidecar <block> --agent <block>`. The daemon pins that
 agent in the sidecar, so the boxes show it, but the focus doesn't move. The pin
 ends when the agent leaves the tab, or when the tab's focused pane changes
-after the pin was set, so a focus change in Rex moves the details again. Since
-stage 4 a Hub float's focus doesn't count, see "Stage 4". Enter,
+after the pin was set, so a focus change in Rex moves the details again. A Hub
+float's focus doesn't count, see "Stage 4". Enter,
 or a click on a MEMBERS row, runs `select` and then `focus --agent`: select
 first, so the details follow even when that pane already has the focus.
 
@@ -143,15 +120,11 @@ tells a running daemon with `settings_changed`. If the daemon doesn't answer,
 that's fine: it reads the file again within 2 s. An unknown key or a bad value
 exits 2. The items of stage 2 are "Auto-show sidecar" (`sidecar.auto_show`) and
 "Width" (`sidecar.width`, 10 to 90 in steps of 5, for new sidecars).
-Later stages add more.
+"Stage 2b" and "Stage 5" add more.
 
 Every window snapshot carries the list as `data.settings`. The settings page
 (`,` or the gear) draws it and runs `settings set`. The value on screen changes
 with the next snapshot.
-
-**Who the user is** was settled in stage 3: a talk call for one of the
-daemon's sidecar blocks, with no terminal, whose parent is RaptorPack's Lua
-plugin process, see "Stage 3".
 
 ### Stage 2b: the Changes, Tasks and Reminders tabs
 
@@ -287,13 +260,12 @@ hidden.
 
 ### Stage 3: CHAT and held requests
 
-The conversation is back in the sidecar. Threads, requests, delivery and
-limits never left the daemon: they are in SQLite and in Go as before. Only the
-drawing, the user's two verbs and the user check are new.
+The sidecar shows the tab's conversation and the held requests. Threads, requests,
+delivery and limits are the daemon's, see "Conversation" and "Delivery".
 
 **CHAT.** The window snapshot carries the tab's conversation as `data.talk`:
 `chat` (the lines), `earlier` (how many were left out), `held` and `error`. Go
-builds the lines as before: newest thread last, at most 30 lines, `↳` for
+builds the lines: newest thread last, at most 30 lines, `↳` for
 replies, `for <name>` when several were asked, `away` for an agent that isn't
 running, masked texts on one line. When the kept lines start with two replies,
 the question before them takes the first one's place, so a cut thread still
@@ -302,7 +274,7 @@ shows what was asked.
 - `box_chat.lua` draws it. The box id is `chat`, and it folds like the others.
   The title shows `+N earlier` when lines were left out and there is room.
   `talk.error` is a red `✗` row.
-- CHAT goes under OPEN, not after MEMBERS as in 2.0. With no turn and no gate
+- CHAT goes under OPEN. With no turn and no gate
   the boxes are AGENTS, OPEN and CHAT.
 - CHAT is the tab's, not the shown member's, and shows only with lines or an
   error. `Dashboard ↗` in its title opens the Dashboard, see "Stage 5".
@@ -335,8 +307,8 @@ since the sidecar runs no other. With it:
 - The text is the argument after the number, as it is, `-` too. It never comes
   from stdin. The sidecar puts `--` before the number.
 
-**Who the user is.** A Lua block has no program, so the 2.0 check on the
-sidecar's program can't work. The user is now a talk call that:
+**Who the user is.** A Lua block has no program that the daemon could check. So the user is a talk
+call that:
 
 - names in its hello a block of flavor `dev.raptorpack.sidecar` that `ui.json`
   lists, so a sidecar this daemon opened or took over;
@@ -355,8 +327,7 @@ The daemon reads the parent and the terminal with one `ps -o ppid=,tty=`, and
 the plugin's PID from `server.status` on each check. It doesn't keep the PID:
 `rex config reload` restarts the plugin with a new PID, and another process
 could get the old one. Without a PID nobody is the user, so a Rex that doesn't
-list the plugin, or doesn't answer, fails closed. The old label check and Rex's
-`process` call are gone.
+list the plugin, or doesn't answer, fails closed.
 
 Not covered:
 
@@ -381,10 +352,9 @@ the e2e run each call returns in under 500 ms.
 
 ### Stage 4: Hub runs
 
-The Hub is back in the sidecar. Runs, their files, the end records, docking
-and restoring never left the daemon. New are the drawing, two sidecar verbs, a
-running oneshot's progress, the focus rule and the restored shells. There is no
-new snapshot field, and `snap.Schema` stays 1.
+The sidecar shows the Hub's runs. What a run is, its files, its end, docking and
+restoring are in "Hub". This stage added the drawing, two sidecar verbs, a running
+oneshot's progress, the focus rule and the rule for restored shells.
 
 **Runs in AGENTS.** The snapshot's `data.runs` has the tab's runs. A run with
 `external` set was opened by the shown agent and isn't a partner. AGENTS shows
@@ -403,8 +373,8 @@ those beside the agent's own subagents, as a port of v3's `external_row`:
   `float closed`) and then its output, at most 2 rows in all, and its label is
   reversed.
 
-Partners are members, so they show in MEMBERS only. There are no `[Open]`,
-`[Stop]` or `[Dock]` buttons as in 2.0: docking stays a CLI and palette verb.
+Partners are members, so they show in MEMBERS only. Docking is only a CLI and
+palette verb.
 
 **A running oneshot's progress.** The daemon reads the end of `<id>.md` for a
 running oneshot too, under the same limit of 5 per opener, so its `output` is
@@ -467,8 +437,7 @@ call returns in under 500 ms.
 every Hub float that was open, partners and interactive runs alike, with its
 old block ID and label. It holds only a login shell: `process` gives `login` as
 the child and an idle `zsh` in front. The daemon reopens a partner in a new
-float, so without a rule the tab had two `Hub:` floats. 2.0's rule is back, in
-`hub.go`:
+float, so without a rule the tab had two `Hub:` floats. The rule is in `hub.go`:
 
 - When the daemon first sees a new Rex instance, it keeps the Hub panes that
   `ui.json` listed for the one before (`earlierPanes`). Those were open when
@@ -497,8 +466,8 @@ file changed it.
 
 ### Stage 5: Dashboard, pond and resume
 
-The Dashboard and the crab pond are back as Lua blocks, and rex-resume is part
-of RaptorPack. The daemon still does all the reading, opening and closing. The
+The Dashboard and the crab pond are Lua blocks, and RaptorPack does what 1.x's
+rex-resume did. The daemon still does all the reading, opening and closing. The
 one exception is resume: Lua types into the restored panes. `snap.Schema` stays
 1, since the Dashboard is a new `kind` and the other fields are additions.
 
@@ -548,12 +517,11 @@ its transcript from where the last reading stopped. It writes
 the last Dashboard closes, it removes the file. There is one file, since
 RaptorPack opens only one Dashboard at a time.
 
-- `data` has `agents`, sorted with the most urgent first, `runs_read`,
-  `runs_cut`, `chats` and `start_tab`. An agent's `runs` are its prompts of the
-  last hour, and the latest one while it still goes on.
+- `data` has `agents`, sorted with the most urgent first, `runs_read`, `runs_cut`,
+  `chats` and `start_tab`. An agent's `runs` are its prompts of the last hour, and the
+  latest one while it still goes on.
 - `chats` has each tab's CHAT by Rex's tab ID, as the sidecar's CHAT has it: the
-  newest 30 lines, at most 300 bytes for each post. 2.0's pane asked for it with
-  `talk_chat`, which a block can't.
+  newest 30 lines, at most 300 bytes for each post.
 - Titles, Hub tasks, messages and prompts are put on one line and masked, then
   cut to 200 characters.
 - Data over 1 MiB goes without the runs (`runs_cut`), and if it is still too
@@ -695,18 +663,17 @@ the program's name and never its arguments.
 them would start a new daemon. It looks for them in every session, as Rex also
 brings back those in sessions without an agent. `--purge` also deletes resume's files.
 
-**Palette.** `lua/raptorpack/actions.lua` has "RaptorPack: Agent Dashboard" and
-"RaptorPack: Agent Dashboard in a Tab" again. "RaptorPack: Toggle Pond" replaces
-2.0's "Toggle Crabs Pane". "Crabs Pane Auto-Show" isn't back: that is the setting
-`pond.auto_show`.
+**Palette.** `lua/raptorpack/actions.lua` has "RaptorPack: Agent Dashboard",
+"RaptorPack: Agent Dashboard in a Tab" and "RaptorPack: Toggle Pond". Whether the
+pond opens by itself is only a setting, `pond.auto_show`.
 
 ### Stage 6: Setup, doctor, update and uninstall
 
-`setup` now installs the Lua plugin, and `doctor`, `update` and `uninstall` know a
-whole 2.5 install. The item engine of 2.0 stays. "Installing", "Moving from 1.x" and
-"Update" below hold, except where they point here.
+What `setup`, `doctor`, `update` and `uninstall` do for the Lua plugin and for a
+move from RaptorPack 3 or 2.0. The list of items and the rules for all of them are in
+"Installing", and "Moving from 1.x" and "Update" have the rest.
 
-**Items.** The others are as in "Installing". The `plugin-*` items are gone: the
+**Items.** These are new or changed in 2.5. The `plugin-*` items are gone: the
 tabs and the pond are settings, and `setup --only plugin-changes` exits 2 and names
 `raptorpack settings set plugins.changes on`.
 
@@ -887,8 +854,7 @@ of runs in our database go. Its `setup.json`, `settings.lua`, task states, `chat
 `hub/runs.jsonl` stay and are named, and so do the plugins that users added to 2.0,
 with their data.
 
-**Palette.** The actions moved from `assets/rex/`, which is gone, to `actions.lua` and
-`hub_actions.lua` in `lua/raptorpack/`. The names and keys of 1.x's `hub_*` and
+**Palette.** The actions are in `actions.lua` and `hub_actions.lua` in `lua/raptorpack/`. The names and keys of 1.x's `hub_*` and
 `rex_sidecar_*` actions are always defined, since the plugin can't go in beside active
 1.x lines. `tasks_*` is gone: use `raptorpack tasks`.
 
@@ -897,17 +863,16 @@ update`. `make check-release` builds and checks it, and publishes nothing.
 
 ## Scope
 
-| In 2.0.0 | Not in 2.0.0 |
+| In RaptorPack | Not in it |
 | --- | --- |
-| The Go app, `setup`, `doctor`, `update`, `uninstall`, settings | MCP server |
-| Sidecar with the Session tab | Trust zones, messages between machines |
-| Sidecar plugins: Changes first, then Tasks and Reminders, and the crab pond as a strip | Headless Codex turns (as in agent-hub) |
-| Threads with tracked questions, Hub, Dashboard, council | rex-resume. 2.5 has it: the daemon records in Go, and Lua types, see "Stage 5" |
+| The Go program, `setup`, `doctor`, `update`, `uninstall`, settings | MCP server |
+| The sidecar with Session, Changes, Tasks and Reminders | Trust zones, messages between machines |
+| The Dashboard and the crab pond | Headless Codex turns (as in agent-hub) |
+| Threads with tracked questions, Hub, council | Plugins of your own |
+| Agents and programs that come back after a restart of Rex Server | |
 
-From 2.0.0 on, `main` has none of the 1.x Lua: rex-sidecar, rex-flow, the
-rex-hub shim, rex-crab-pond, rex-resume and the Lua agent adapters in `agents/`
-are gone, see Moving from 1.x. Branch `v1` keeps them. The pond plugin replaces
-rex-crab-pond, see Plugins.
+RaptorPack replaces the 1.x extensions rex-sidecar, rex-flow, rex-hub, rex-resume and
+rex-crab-pond. Branch `v1` keeps them, see Moving from 1.x.
 
 ## Parts
 
@@ -915,115 +880,100 @@ One binary, `raptorpack`:
 
 | Command | What it does |
 | --- | --- |
-| `daemon [--replace]`, `daemon stop` | Holds all live state. The only process that follows Rex, reads transcripts and writes state |
-| `pane session\|dashboard\|settings`, `pane plugin <name>` | Draws one Rex pane. Gets snapshots from the daemon, sends keys and clicks. `plugin` is the strip of a pane plugin |
-| `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read`, `who` | Agents' conversation |
-| `hub run\|send\|read\|status\|toggle\|stop\|dock\|float` | Agents running other agents |
-| `dashboard [--tab\|--float] [--for <block>]` | Opens or focuses the Dashboard, see Dashboard. 2.5 adds `dashboard close --block <block>` and `--sidecar <block>`, see "Stage 5" |
-| `pond toggle [--session <id>] [--block <id>]` | 2.5: opens or closes the tab's crab pond, in place of `strip toggle`, see "Stage 5" |
+| `daemon [--replace\|--ensure]`, `daemon stop` | Holds all live state. The only process that follows Rex, reads transcripts and writes the state. `--ensure` starts one unless it runs |
+| `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read`, `who` | Agents' conversation. `answer` and `cancel` take `--sidecar <block>`, see "Stage 3" |
+| `hub run\|send\|read\|status\|toggle\|stop\|dock\|float` | Agents running other agents. `toggle` and `stop` take `--sidecar <block>`, see "Stage 4" |
+| `dashboard [--tab\|--float] [--for <block>]`, `dashboard close --block <block>` | Opens or focuses the Dashboard, or closes it, see "Stage 5" |
 | `sidecar toggle [--session <id>] [--block <id>]` | Opens or closes the tab's sidecar |
 | `sidecar auto-show [on\|off]` | Says or changes whether sidecars open by themselves |
-| `strip toggle [<plugin>] [--session <id>] [--block <id>]` | Opens or closes a pane plugin's strip in the tab, `pond` when it names none, see Plugins |
-| `strip auto-show [on\|off]` | Says or changes whether strips open by themselves |
-| `plugin list\|enable\|disable\|install\|remove\|call` | Sidecar plugins and pane plugins |
+| `pond toggle [--session <id>] [--block <id>]` | Opens or closes the tab's crab pond |
+| `focus --agent <block> [--dashboard <block>]` | Goes to an agent's pane, and then closes that Dashboard float |
+| `select --sidecar <block> --agent <block>` | Shows an agent's details in a sidecar without moving the focus |
+| `diff --sidecar <block> --scope <id> <path>` | Opens a file's diff beside a sidecar, see "Stage 2b". `diff --view <file>` is what runs in that split |
+| `settings list`, `settings get <key>`, `settings set <key> <value>` | The settings as JSON, see "Stage 2" |
+| `tasks [--reminders] list\|add\|done\|login\|import-client` | Reads or changes the tasks as JSON, signs in, or stores a Google client in the Keychain, see "Stage 2b" |
 | `hook <agent> [<event>]`, `hook <agent> done <id>` | Called by the agents' own hooks, see Delivery |
 | `setup [--yes] [--dry-run] [--only <id>,…] [--import] [--dev]`, `uninstall [--yes] [--purge]`, `update [--check] [--yes]` | Installation, see Installing, Moving from 1.x and Update |
 | `doctor`, `status` | What is installed, and what runs |
-| `settings [--session <id>] [--block <id>]` | 2.0: opened the settings in a float over the tab. Replaced in 2.5 by `settings get\|set\|list`, see "Stage 2" |
 | `help`, `version` | The list of commands, and the version |
-| `view`, `diff`, `statusline`, `plugin-run`, `hub-exec` | Internal: run by our own panes, hooks and floats, and `statusline` by the agents. In 2.5 `diff` is back as `diff --sidecar <block> --scope <id> <path>`, see "Stage 2b" |
-| `tasks [--reminders] list\|add\|done\|login\|import-client` | 2.5: replaces 2.0's `plugin-run` sign-in commands. Reads or changes the tasks as JSON, signs in to Google Tasks, or stores a Google client in the Keychain, see "Stage 2b" |
-| `install-leaf [--session <id>] [--block <id>]` | Internal: opens `view --install-leaf` in a float, for the Rex plugin |
+| `hub-exec`, `statusline` | Hidden: run in a Hub run's pane, and by the agents as their status line |
 | `hook-test <pane> "text"` | Hidden: gives a pane's agent a text through its hooks, but not Codex's |
 
-Commands that report something print text, or JSON with `--json`; `sidecar` and
-`strip` print one word. A command that fails exits 1, and one with wrong arguments 2.
+Commands that report something print text, or JSON with `--json`; `settings` and
+`tasks` always print JSON, and `sidecar` and `pond` one word. A command that fails
+exits 1, and one with wrong arguments 2.
 `ask --wait`, `wait`, `hub run` and `hub read` also exit 3 when what they wait for
 can't go on by itself, and 4 when the time of `--wait` is up, see Conversation and
 Hub. `status` exits 1 without a daemon, and `doctor` when something is broken. `hook`
 has its own rules, see Delivery, and `statusline` always exits 0.
 
-> In 2.5 the Rex plugin is the folder `lua/raptorpack/`, see "Stage 6". It finds the
-> binary by itself, and its actions are in `actions.lua` and `hub_actions.lua`. What
-> follows describes 2.0's.
+**The Rex plugin** is the folder `lua/raptorpack/`. `config.lua` runs with Rex's
+configuration: it registers the plugin and loads the palette actions and keys from
+`actions.lua` and `hub_actions.lua`. `init.lua` runs in the plugin's own process: it
+registers the blocks, starts resume and runs `raptorpack daemon --ensure`. Both find
+the binary as "Changing things" says.
 
-The Rex plugin is one Lua file that starts the daemon and registers palette
-actions and keys. An action may ask with `rex.ui.pick` and `rex.ui.input`, which
-only work there, and then runs the binary, which does the work and opens any
-float. Only "RaptorPack: Doctor" opens its float itself, with `doctor --wait` in
-it, so that it works without the daemon. Rex ends actions after 30 seconds and
-gives them a short `PATH`, so the marked block in `init.lua` passes the binary's
-full path: `require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack" }`.
-It is the binary's lasting path, see Update: the path that `setup` was called by,
-with links kept, and under Homebrew the link in its `bin`, so it stays right after
-an update. The palette has Toggle Sidecar, Sidecar Auto-Show, Toggle Crabs Pane,
-Crabs Pane Auto-Show, Settings, Install leaf, Doctor, Agent Dashboard, Agent
-Dashboard in a Tab, and Hub Run Agent,
-Hub Send Message, Hub Show Agent, Hub Stop Agent, Hub Dock Agent and Hub Float
-Agent. Hub Run Agent passes its session and pane as
-`--session` and `--parent` when it's given neither, and Hub Show Agent its session
-when it has no run. The others that need a run take its ID, and without one pick one
-of the session's open runs with `rex.ui.pick`. Hub Run Agent refuses a `timeout` of
-0 or less, and `rex do hub_read` a `lines` of 0 or less.
-
-Every load of Rex's config runs `raptorpack daemon` with `rex.exec.start`,
-detached. When a daemon runs already, the new one exits 0. When the binary can't
-be started, such as a missing one, the plugin adds one line to `raptorpack.log`
-and the rest of the config still loads. It doesn't use `rex.log`, which does
-nothing while a config loads. Without a state folder there is no line.
+- An action may ask with `rex.ui.pick` and `rex.ui.input`, which only work there, and
+  then runs the binary, which does the work and opens any pane. Only "RaptorPack:
+  Doctor" opens its float itself, with `doctor --wait` in it, so that it works without
+  the daemon.
+- The palette has Toggle Sidecar, Sidecar Auto-Show, Toggle Pond, Agent Dashboard,
+  Agent Dashboard in a Tab, Doctor, and Hub Run Agent, Hub Send Message, Hub Show
+  Agent, Hub Stop Agent, Hub Dock Agent and Hub Float Agent.
+- Hub Run Agent passes its session and pane as `--session` and `--parent` when it's
+  given neither, and Hub Show Agent its session when it has no run. The others that
+  need a run take its ID, and without one pick one of the session's open runs with
+  `rex.ui.pick`. Hub Run Agent refuses a `timeout` of 0 or less, and `rex do hub_read`
+  a `lines` of 0 or less.
 
 ## Code layout
 
 Module `github.com/evgeny-golubev/raptorpack`, at the repository root.
 
-| Path | Holds | Stage |
-| --- | --- | --- |
-| `cmd/raptorpack/main.go` | Calls `cli.Main` | 1 |
-| `internal/cli/` | One file per command | 1– |
-| `internal/paths/` | Every file location | 1 |
-| `internal/files/` | Replacing a file whole, short errors about files, and the lock that the plugins and setup share for a data file | 2 |
-| `internal/config/` | `config.toml` | 1 |
-| `internal/rex/` | The control client and the Rex types | 1 |
-| `internal/rex/rextest/` | The fake Rex server for tests | 1 |
-| `internal/testenv/` | `Isolate(t)`, see Tests, and `Eventually` | 1 |
-| `internal/wire/` | Messages between the daemon and its clients, and the client | 1 |
-| `internal/daemon/` | Lifecycle, socket server, live state | 1– |
-| `internal/hook/` | `raptorpack hook`: who called, the claim, each agent's output, Claude's waiter | 1 |
-| `internal/setup/` | Edits of text and JSON files, the install items and their record, setup, doctor, uninstall | 1 |
-| `embed.go` | Embeds `lua/raptorpack/`, `plugins/` and `.claude-plugin/marketplace.json` for `setup` | 2.5 |
-| `lua/raptorpack/` | The Rex plugin of 2.5 | 2.5 |
-| `assets/` | Embedded files for Pi and OpenCode, in `hooks/` | 1– |
-| `plugins/raptorpack/` | The Claude Code plugin. `setup` also takes its raptorpack-chat and raptorpack-hub skills | 5 |
-| `internal/agent/` | Detection (stage 1), one adapter per agent (stage 2) | 1– |
-| `internal/transcript/` | Transcript state, helpers, one parser per agent | 2 |
-| `internal/ui/` | Widths, rows and styles. Its themes and boxes are gone in 2.5 | 2 |
-| `internal/session/` | The Session tab's rows | 2 |
-| `internal/pane/` | The Bubble Tea programs | 2 |
-| `internal/plugin/` | Manifest, protocol, host. Gone in 2.5 | 3 |
-| `internal/view/` | Shows a file or diff in a float | 3 |
-| `internal/plugins/changes/`, `tasks/` | The plugins in the binary. In 2.5 only their data code | 3, 6 |
-| `internal/plugins/pond/` | The crab pond, a pane plugin in the binary | After 7 |
-| `internal/store/` | SQLite | 4 |
-| `internal/threads/` | Threads, asks, names, limits | 4 |
-| `internal/deliver/` | Getting an ask to its agent | 4 |
-| `internal/hub/` | Hub runs | 4 |
-| `internal/dashboard/` | The Dashboard's rows | 5 |
-| `internal/version/` | The version, which the build sets | 7 |
+| Path | Holds |
+| --- | --- |
+| `cmd/raptorpack/main.go` | Calls `cli.Main` |
+| `embed.go` | Embeds `lua/raptorpack/`, `plugins/` and `.claude-plugin/marketplace.json` for `setup` |
+| `lua/raptorpack/` | The Rex plugin: the sidecar, the Dashboard, the pond, resume and the palette actions |
+| `assets/hooks/` | Embedded files for Pi and OpenCode |
+| `plugins/raptorpack/` | The Claude Code plugin. `setup` also takes its raptorpack-chat and raptorpack-hub skills |
+| `internal/cli/` | One file per command |
+| `internal/paths/` | Every file location |
+| `internal/files/` | Replacing a file whole, short errors about files, and the lock on a data file |
+| `internal/config/` | `config.toml`, and the list of settings |
+| `internal/rex/` | The control client and the Rex types |
+| `internal/rex/rextest/` | The fake Rex server for tests |
+| `internal/testenv/` | `Isolate(t)`, see Tests, and `Eventually` |
+| `internal/wire/` | Messages between the daemon and its clients, and the client |
+| `internal/daemon/` | Lifecycle, socket server, live state, and every pane that RaptorPack opens |
+| `internal/snap/` | Writes the snapshot files that the Lua blocks read |
+| `internal/session/` | The data of a window's snapshot |
+| `internal/dashboard/` | The Dashboard's data |
+| `internal/resume/` | The record of what each pane needs typed after a restart of Rex Server |
+| `internal/hook/` | `raptorpack hook`: who called, the claim, each agent's output, Claude's waiter |
+| `internal/setup/` | Edits of text and JSON files, the install items and their record, setup, doctor, update, uninstall |
+| `internal/agent/` | Detection, and one adapter per agent |
+| `internal/transcript/` | Transcript state, helpers, one parser per agent |
+| `internal/ui/` | Clean text, its width, and a model's name as shown |
+| `internal/plugins/changes/`, `tasks/` | The data of the Changes, Tasks and Reminders tabs |
+| `internal/store/` | SQLite |
+| `internal/threads/` | Threads, asks, names, limits |
+| `internal/deliver/` | Getting an ask to its agent |
+| `internal/hub/` | Hub runs |
+| `internal/version/` | The version, which the build sets |
 
 Dependencies, and no others without a reason in the plan:
 `github.com/coder/websocket`, `github.com/BurntSushi/toml`,
-`charm.land/bubbletea/v2`, `github.com/charmbracelet/x/ansi`,
-`golang.org/x/sys` (a terminal's modes, and swapping two folders in one step),
-`modernc.org/sqlite` (pure Go, so the binary stays static; from stage 2, which
-reads the agents' own databases). Command lines use
-the standard `flag` package.
+`github.com/charmbracelet/x/ansi`, `golang.org/x/sys` (a terminal's modes, and
+swapping two folders in one step) and `modernc.org/sqlite` (pure Go, so the binary
+stays static). Command lines use the standard `flag` package.
 
 ## Files
 
 | What | Where |
 | --- | --- |
 | Settings | `~/.config/raptorpack/config.toml` |
-| Plugins | `~/.config/raptorpack/plugins/<name>/`, and `.install.*.tmp` there while one is installed |
+| Plugins that were added to 2.0, which 2.5 leaves alone | `~/.config/raptorpack/plugins/<name>/` |
 | Rex plugin | `~/.config/rex/extensions/raptorpack/` (2.0: `~/.config/rex/raptorpack.lua`), loaded by a marked block in `~/.config/rex/init.lua` |
 | Agents' hooks | In the agents' own folders, see Installing |
 | Backup of a file that setup changed | `<file>.raptorpack-backup` beside it |
@@ -1032,8 +982,9 @@ the standard `flag` package.
 | Log, and the one before it | `~/.local/state/raptorpack/raptorpack.log`, `raptorpack.log.old`, together under 5 MB |
 | Database: conversations and Hub runs | `~/.local/state/raptorpack/raptorpack.db`, with its `-wal` and `-shm` files |
 | A Hub run's answer, errors and end, see Hub | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit`, and `.<id>.exit.tmp` while the end is written |
-| A post or request that a float shows | `raptorpack-*.txt` in the temporary folder, deleted with the float, but left by a daemon that was killed |
-| Folds, our open panes, with a Dashboard's `start_tab` and a pond's `stays`, sidecars and ponds the user closed, and whether to offer leaf | `~/.local/state/raptorpack/ui.json` |
+| What the Lua blocks draw, and the binary's path for them, see "Snapshots" | `~/.local/state/raptorpack/snap/<window>.json` and `.seq`, `dashboard.json` and `.seq`, `bin` |
+| A diff that a split is about to show | `~/.local/state/raptorpack/diff/<random>.patch`, deleted once it is read |
+| Our open panes, with a Dashboard's `start_tab` and a pond's `stays`, and the sidecars and ponds the user closed | `~/.local/state/raptorpack/ui.json` |
 | What each pane needs typed after a restart of Rex Server, and that of the Rex instance before | `~/.local/state/raptorpack/resume.json`, `resume.prev.json` |
 | The Rex instance that resume has typed for. The Rex plugin writes it | `~/.local/state/raptorpack/resume.done` |
 | The version of the Rex plugin that loaded last. The plugin writes it | `~/.local/state/raptorpack/plugin.loaded` |
@@ -1041,7 +992,7 @@ the standard `flag` package.
 | Plugins and options that setup still has to put back into Claude Code | `~/.local/state/raptorpack/claude-plugin-options.json` |
 | Saved status line input | Where 1.x has it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
 | OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
-| A plugin's own data | `~/.local/state/raptorpack/plugins/<name>/` |
+| The data of Tasks and Reminders: `tasks_state.json` or `reminders_state.json`, `view.json`, `refresh.lock` and `refresh.dirty` | `~/.local/state/raptorpack/plugins/tasks/` and `reminders/` |
 | Google Tasks' client and sign-in | The macOS Keychain, service `google-tasks-client`, as in 1.x. Outside `RAPTORPACK_HOME` |
 
 `RAPTORPACK_HOME=<dir>` moves RaptorPack's own config and state to
@@ -1052,52 +1003,53 @@ files follow `$HOME` or the agent's own variable. A `RAPTORPACK_HOME` exported i
 a shell doesn't reach the Rex plugin, so the daemon that the plugin starts uses
 the normal folders.
 
-The state folder and `hub/` are 0700. The socket, the lock, `installed.json`,
-`ui.json`, `resume.json` with the one before it, the database with its `-wal` and
-`-shm` files, a Hub run's files and the copied messages are 0600, as is a log that
-the daemon creates. The daemon doesn't
-start when its state folder is a link or belongs to another user.
+The state folder, `hub/`, `snap/` and `diff/` are 0700. The socket, the lock,
+`installed.json`, `ui.json`, `resume.json` with the one before it, the database with
+its `-wal` and `-shm` files, the snapshots, a Hub run's files and the copied messages
+are 0600, as is a log that the daemon creates. The daemon doesn't start when its state
+folder is a link or belongs to another user.
 
-The daemon is the only writer of the state folder, except that the install
-commands write `installed.json`, `snap/bin` and Claude Code's marketplace, `setup --import` and
-`uninstall` write while the daemon is stopped and its lock is held, the Rex plugin logs that it can't start the daemon
-and writes `resume.done` and `plugin.loaded`, a Hub run's wrapper writes that run's output files, and a
-plugin writes its own folder.
+The daemon is the only writer of the state folder, except that the install commands
+write `installed.json`, `snap/bin` and Claude Code's marketplace, `setup --import` and
+`uninstall` write while the daemon is stopped and its lock is held, the Rex plugin
+writes `resume.done` and `plugin.loaded`, a Hub run's wrapper writes that run's output
+files, `raptorpack tasks` writes the data of Tasks and Reminders, and `diff --view`
+deletes the patch it has read.
 
-Each stage adds the keys it uses to `config.toml`:
+`config.toml` has these keys:
 
 | Key | Value | Default |
 | --- | --- | --- |
 | `log.level` | `debug`, `info`, `warn` or `error` | `info` |
 | `sidecar.auto_show` | `true` or `false`, see Sidecar | `true` |
 | `sidecar.width` | 10 to 90, in percent of the tab's width | 30 |
-| `plugins` | The names of the plugins that are on, in the order of their tabs | None |
-| `pond.auto_show` | `true` or `false`: whether strips open by themselves, see Plugins. In 2.5 the pond's, see "Stage 5" | `true` |
+| `plugins` | The names of the tabs that are on: `changes`, `tasks` and `reminders`. Their order doesn't matter | None |
+| `pond.auto_show` | `true` or `false`: whether the crab pond opens by itself, see "Stage 5" | `true` |
 | `dashboard.open` | `float` or `tab`: where the Dashboard opens when the command says neither `--float` nor `--tab` | `float` |
-| `resume.enabled` | 2.5: `true` or `false`: whether agents and programs come back after a restart of Rex Server, see "Stage 5" | `true` |
-| `resume.mode` | 2.5: `allow_full`, `allow_name` or `any_full`: which programs come back, and whether with their arguments | `allow_full` |
+| `resume.enabled` | `true` or `false`: whether agents and programs come back after a restart of Rex Server, see "Stage 5" | `true` |
+| `resume.mode` | `allow_full`, `allow_name` or `any_full`: which programs come back, and whether with their arguments | `allow_full` |
 
-An unknown key or a wrong type is an error that names the key and its line. The
-daemon reads the file again every 2 seconds. It writes the file only for `sidecar
-auto-show on|off` and `strip auto-show on|off`. The `plugin` commands, the settings
-screen and `setup` write it themselves. Each changes only its own key. When it can't,
-such as in a broken or read-only file, it fails and the file stays as it is. Comments
-inside a changed list move to the list's top.
+An unknown key or a wrong type is an error that names the key and its line. The daemon
+reads the file again every 2 seconds. It writes the file only for `sidecar auto-show
+on|off`. `settings set`, which the settings page runs too, and `setup` write it
+themselves. Each changes only its own key. When it can't, such as in a broken or
+read-only file, it fails and the file stays as it is. Comments inside a changed list
+move to the list's top.
 
 ## Talking to Rex
 
-Only `internal/rex` does it. The daemon holds the connection. `doctor` makes one of
-its own when the daemon has none, and only reads. Checked by hand on 2026-12-15
-with Rex Server 1.0.2-preview.2:
+Only `internal/rex` does it. The daemon holds the connection. `doctor` and `setup`
+make one of their own: `doctor` only reads, and `setup` has Rex load the plugin.
+RaptorPack needs Rex Server 1.1 or later. What follows was checked by hand on
+2026-12-15 with 1.0.2-preview.2, and later checks have their date or version:
 
 - Unix socket from `$REX_SERVER` (`unix://`, percent-encoded), else
   `~/Library/Application Support/rex/server.sock`.
 - WebSocket on `GET /api/control`, subprotocol `rex.control.v1`.
-- First frame `{"type":"hello","api_revision":37,"client":{"name":"raptorpack","label":"raptorpack"}}`.
-  The answer is `{"type":"welcome","protocol":"rex.control.v1","api_revision":37,"api_server_revision":37,"limits":{"max_message_bytes":1048576},"client":{"id":…,"reconnect_token":…}}`.
-  The server accepted revisions 8 and 37. The token is a secret: never log it.
-  RaptorPack 2.5 sends 64, Rex Server 1.1's revision: `server.status` lists
-  `plugins` only from revision 44.
+- First frame `{"type":"hello","api_revision":64,"client":{"name":"raptorpack","label":"raptorpack"}}`.
+  The answer is `{"type":"welcome","protocol":"rex.control.v1","api_revision":…,"api_server_revision":…,"limits":{"max_message_bytes":1048576},"client":{"id":…,"reconnect_token":…}}`.
+  The token is a secret: never log it. 64 is Rex Server 1.1's revision, and
+  `server.status` lists `plugins` only from 44.
 - `{"type":"request","id","method","payload"}` gets
   `{"type":"response","id","payload"}` or `{"…","error":{"code","message","status"}}`.
 - `session.list` works at once. `session.view` fails with `conflict` until the
@@ -1132,23 +1084,21 @@ with Rex Server 1.0.2-preview.2:
 - A new connection with the old reconnect token got a new client ID and no
   attached sessions, so a reconnect always starts from `bootstrap`.
 - `session.focus_block` with `{session_id, block_id}` gives a pane the focus. The
-  daemon calls it when one of our floats closes (checked on 2026-12-17), and for the
-  Dashboard.
-- After a restart of Rex Server, floats come back as plain shells, as splits do, and
-  the daemon closes ours (checked on 2026-12-17). With Rex Server 1.1 a Hub float
-  comes back with its old block ID and label, holding `login` and an idle `zsh`
-  (checked on 2026-12-23), see "Stage 4".
+  daemon calls it for `focus`, the Dashboard and the Hub.
+- After a restart of Rex Server a pane comes back as a login shell and our Lua blocks
+  come back as blocks, each with its old block ID and label. So a Hub float is then an
+  idle shell (checked on 2026-12-23), see "Stage 4".
+- `server.config_reload` has Rex read `init.lua` again, `server.plugin_restart`
+  restarts one plugin, and `server.status` lists the `plugins` with their `pid`, and
+  the server's `started_at`, see "Stage 5" and "Stage 6".
 - Rex Server 1.1 keeps a pane open when its command ends within about 1 s of its
   start. So the daemon closes the pane of a Hub run that ended by itself.
 - Rex Server 1.1 holds a block's keys and drawing while one of its Lua tasks
   waits on a process. So a sidecar Hub call waits at most 3 s for the daemon's
   Hub lock, see "Stage 4".
-- Rex Server 1.0.1 (checked on 2026-12-21) speaks API revision 31 and has every
-  method RaptorPack calls but the terminal's `input`: `block.method` with
-  `input` fails with `method_not_found`, and `rex api list --json` doesn't name
-  it. 1.0.2-preview.2 (revision 37) has it. So on 1.0.1 nothing can be typed
-  into a pane: no Hub message (and so no partner or council round), and no
-  doorbell line.
+- Rex Server 1.0.1 has no `input` for terminals, so nothing can be typed into a pane
+  there: no Hub message and no doorbell line. The daemon still notices that, though
+  the Rex plugin doesn't load on a server that old.
 - `GET /api/help` on the same socket is Rex's help document, by Rex's own text:
   the server's methods and each block type's, with an added `http` field. Its
   shape isn't checked live, which is why it isn't decoded. When it connects,
@@ -1227,32 +1177,34 @@ Hub pane without an agent, and a pane where something couldn't be read, are read
 again after 1, 2, 4 … 30 seconds. What Rex can't say about one pane is unknown for
 that pane only.
 
-**Labels** keep their 1.x prefixes, since 1.x's rex-resume reads them, and so does 1.x's
-crab pond while it still runs:
+**Labels** keep their 1.x prefixes, since 1.x's rex-resume and crab pond read them
+where they still run:
 
-| Label | rex-resume | 1.x crab pond |
-| --- | --- | --- |
-| `Sidecar: <tab>` | Skips it | Skips it |
-| `Hub: <agent> …` | Skips it | Draws its agent |
-| `Agent Dashboard` | Skips it, also in a split or its own tab | Skips it |
-| `View: …`, `Diff: …` | Saves it when it's in a split or tab | Skips it |
-| `raptorpack: Settings` | The same | Has no rule for it, as no agent runs there |
-| `Crabs` | Skips it | Its own pane. The pond plugin's strip has the same label, and the daemon opens no strip in a tab with a `Crabs` pane that it didn't open |
+| Label | Pane |
+| --- | --- |
+| `Sidecar: <tab>` | A sidecar |
+| `Hub: <agent> …` | A Hub run |
+| `Diff: <file name>` | A sidecar's diff split |
+| `Agent Dashboard` | The Dashboard |
+| `Crabs` | The crab pond. The daemon opens none in a tab with a `Crabs` pane that it didn't open |
 
-**Opening panes.** One helper in `internal/daemon` opens every split and float:
-it disowns exactly the new block, starts our own programs by the running binary's
-full path, and passes `RAPTORPACK_HOME` on when it's set, since Rex starts the
-pane and the daemon's environment doesn't reach it. Hub agents start through the
-user's login shell, which knows their `PATH`: `$SHELL -l -c 'exec …'`, with
-`/bin/zsh` when `$SHELL` isn't zsh, bash, fish, sh, ksh or dash. fish wasn't tried.
-The daemon adds `/opt/homebrew/bin`,
-`/usr/local/bin`, `~/.local/bin` and `~/.cargo/bin` to its own `PATH`, for `git`,
-`gh`, viewers and plugins.
+No agent is looked for in these panes, except in a Hub run's. The same goes for
+`View: …` and `RaptorPack: Settings`, the labels of 2.0's floats, which may still be
+open after an update.
+
+**Opening panes.** One helper in `internal/daemon` opens every split and float: it
+disowns exactly the new block, starts our own programs (`hub-exec` and `diff --view`)
+by the running binary's full path, and passes `RAPTORPACK_HOME` on when it's set,
+since Rex starts the pane and the daemon's environment doesn't reach it. Hub agents
+start through the user's login shell, which knows their `PATH`: `$SHELL -l -c 'exec
+…'`, with `/bin/zsh` when `$SHELL` isn't zsh, bash, fish, sh, ksh or dash. fish wasn't
+tried. The daemon adds `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` and
+`~/.cargo/bin` to its own `PATH`, for `git` and `gh`.
 
 **Whose pane.** Opened panes are recorded with Rex's `instance_id` in `ui.json`,
 so a restarted daemon knows its own, also beside 1.x, which uses the same labels.
-A `raptorpack pane` that someone started by hand works too: its tab is found from
-the block in its hello. But it doesn't speak for the user, see Conversation.
+Our Lua blocks are known by their flavor too, so the daemon also takes over one that
+`ui.json` doesn't list.
 
 ## Daemon and clients
 
@@ -1275,32 +1227,19 @@ Fields are only ever added, and unknown ones are ignored.
 | `hook_test` | `block`, `text` | None. Fails for Codex |
 | `sidecar_toggle` | `tab_id`, `block_id` or `session_id`, and `started` | `shown` |
 | `sidecar_auto_show` | `on`, or nothing to only ask | `on` |
-| `sidecar_select` | `sidecar`, `agent`: block IDs | None. 2.5: the sidecar shows that agent without moving the focus, see "2.5". `no_agent` when the daemon feeds no such sidecar |
-| `settings_changed` | | None. 2.5: the settings file changed, so the daemon reads it again |
-| `pond_toggle` | As `sidecar_toggle` | `shown`. 2.5, see "Stage 5" |
-| `strip_toggle` | `plugin`, and `tab_id`, `block_id` or `session_id`, and `started` | `shown`. Fails for a plugin that is off or has no strip, in the Dashboard's tab, and in a tab with another program's pane of the strip's label |
-| `pond_auto_show` | `on`, or nothing to only ask | `on`, saved as `pond.auto_show` |
-| `strip_attach` | `plugin`, `cols`, `rows` | None. From the strip's pane: from then on it gets `strip_rows`, the plugin's last `render` or its error, after each change. Fails when the strip runs another plugin |
-| `strip_key`, `strip_click`, `strip_resize` | `key`, `id`, or `cols` and `rows` | None. For the strip's plugin, after `strip_attach` |
-| `session_pin` | `block` | None. Shows this agent whichever pane has the focus, until it leaves the tab. An empty `block` follows the focus again |
-| `session_fold` | `box`, `folded` | None. Saved, and the same in all sidecars |
-| `plugin_show` | `plugin`, empty for Session, `cols`, `rows` | None. Says which tab is shown, and how much room it has. The first one starts the plugin |
-| `plugin_key`, `plugin_click` | `key`, or `id` | None. For the plugin shown last |
-| `plugin_input` | `id`, and `text` unless it was cancelled | None. The same |
-| `plugin_call` | `plugin`, `action`, `args` | The action's `result`, any JSON. Needs no sidecar, see Plugins |
-| `settings_open`, `leaf_install` | `block_id`, else `session_id`, else the hello's `block` | None. Opens the settings, or the question about leaf, in a float over that tab |
-| `leaf_offer` | | `ask`: whether this float may offer leaf. It then counts as asked in its tab |
-| `leaf_never` | `on` | None. Saved: whether leaf is never offered again |
+| `sidecar_select` | `sidecar`, `agent`: block IDs | None. The sidecar shows that agent without moving the focus, see "Stage 2". `no_agent` when the daemon feeds no such sidecar |
+| `sidecar_diff` | `sidecar`, `scope`, `path` | None. Opens the diff split beside the sidecar, see "Stage 2b" |
+| `settings_changed` | | None. The settings file changed, so the daemon reads it again |
+| `pond_toggle` | As `sidecar_toggle` | `shown`, see "Stage 5" |
 | `talk_ask` | `agents`, such as `"codex-1, backend/agy-1"`, `text`, and `thread` or none for a new one | `thread`, `post`, and `requests`, one for each agent asked |
 | `talk_say` | `text`, `thread` | `thread`, `post` |
 | `talk_answer`, `talk_hold` | `request`, `text` | `thread`, `post` |
 | `talk_cancel` | `request` | None |
 | `talk_read` | `thread` or `request` or neither, `since`, `json` | `text` to print as it is, or `threads` with `json` |
-| `talk_chat` | | `chat` and `earlier`: the tab's CHAT as Session has it, which always fits in an answer. For the Dashboard |
+| `talk_chat` | | `chat` and `earlier`: the tab's CHAT as Session has it, which always fits in an answer. No command calls it |
 | `talk_wait` | `requests` or `thread`, `seconds` or none for no limit, `json` | `ended`: `answered`, `stopped` or `time_up`, the `requests`, and the answers and notes as in `talk_read` |
 | `talk_who` | | `you`, `tab`, and `members` with their open requests |
 | `held_answer`, `held_cancel` | As `talk_answer` and `talk_cancel` | The same. Fail when the request isn't held, and for every caller but a call for one of the daemon's sidecar blocks, started by RaptorPack's Lua plugin process with no terminal (see "Stage 3"). `answer` and `cancel --sidecar BLOCK` call these |
-| `view_open` | `post` or `request` of the tab, or `run` | None. Opens it in a float over the tab of the hello's `block` |
 | `hub_start` | `agent`, `mode`, `task`, `model`, `args`, `readonly`, `cwd`, `timeout`, `announce`, `parent`, `session` | The run, and `note` when its task isn't in the conversation |
 | `hub_read` | `id`, `lines` | The run and its `output` |
 | `hub_status` | `id`, else `parent`, else `session` | `runs`, the oldest first |
@@ -1308,39 +1247,24 @@ Fields are only ever added, and unknown ones are ignored.
 | `hub_toggle` | `id`, or `session` for its newest open run, and `open` | The run |
 | `hub_dock` | `id`, `side`, `ratio` | The run and `anchor_block_id` |
 | `hub_float`, `hub_stop` | `id` | The run |
-| `dashboard_follow` | | None. From then on this client gets `dashboard_snapshot` |
-| `dashboard_jump` | `block_id` of an agent pane, and 2.5: `dashboard` | None. Goes to that agent, see Dashboard. Then closes `dashboard` when it is our Dashboard float |
+| `dashboard_jump` | `block_id` of an agent pane, and `dashboard` | None. Goes to that agent, see Dashboard. Then closes `dashboard` when it is our Dashboard float |
 | `dashboard_open` | `block_id`, or `for`, which also selects that pane's tab first, and `place`: `float`, `tab` or empty for `dashboard.open` | None. Opens or focuses the Dashboard, see Dashboard |
-| `dashboard_close` | `block_id` | None. 2.5: closes our Dashboard, and refuses any other block |
+| `dashboard_close` | `block_id` | None. Closes our Dashboard, and refuses any other block |
+| `uninstall` | | None. Closes our sidecars, ponds and Dashboards, then stops as `stop` does |
 
 `hook_claim`, `hook_wait` and `hook_session` are about the pane in the hello's
-`block`. `hook_confirm` needs no block, so another process can confirm.
-`session_pin` and the `plugin_…` methods but `plugin_call` are about
-the hello's `block` and this connection. `leaf_offer` is about
-the float in the hello's `block`. The `talk_…`, `held_…` and `hub_…` methods also
-take `tab`, or `tab_id` with Rex's ID of the tab, which wins, and find out who calls
-themselves, see Conversation.
+`block`. `hook_confirm` needs no block, so another process can confirm. The `talk_…`,
+`held_…` and `hub_…` methods also take `tab`, or `tab_id` with Rex's ID of the tab,
+which wins, and find out who calls themselves, see Conversation.
 
 `sidecar_toggle` takes the tab by its ID, else by a pane in it, else the one that
 the session shows. `started` says that the caller started the daemon for this: a
 sidecar that the new daemon opened by itself then stays, or the toggle would hide
 it.
 
-| Event | Data | Goes to |
-| --- | --- | --- |
-| `status_changed` | None | Subscribers |
-| `folds_changed` | `folded` | Subscribers |
-| `session_hidden` | `hidden`: whether the pane's tab is behind another one | The Session pane's client, without a subscription. Until it comes, the tab is shown |
-| `plugin_tabs` | `plugins`, each with `name`, `title`, `badge`, `error` and `stopped` | The same |
-| `plugin_render` | `plugin`, and `render` as the plugin sent it, cleaned | The same |
-| `plugin_unused` | `plugin`, `keys` | The same |
-| `plugin_ask` | `plugin`, and `question`, or `null` to close the open one | The same |
-| `plugin_notice` | `plugin`, `text` | The same |
-| `strip_rows` | `render`, the plugin's last `render`, or `error`, why it can't be shown, and `stopped`: it starts again only when another tab and then the strip's tab have been shown | The strip's pane that called `strip_attach`, without a subscription |
-| `dashboard_snapshot` | Every agent in Rex, see Dashboard | Each client that called `dashboard_follow`, without a subscription |
-
-For the status, subscribe, call `status`, and call it again after each event. A
-hook call or a pane's title alone doesn't send one.
+There is one event, `status_changed`, without data. For the status, subscribe, call
+`status`, and call it again after each event. A hook call or a pane's title alone
+doesn't send one.
 
 Error codes are `unknown_method`, `bad_params`, `bad_result`, `stopping`, `failed`,
 whose message says why, and `no_agent`, which also comes while the daemon isn't
@@ -1351,16 +1275,17 @@ look at first, as it does when the connection was lost during a change.
 - The client compares the versions, and fails when they differ. `status`, `doctor`,
   `daemon stop` and `daemon --replace` send an empty version and accept any daemon.
 - The daemon never waits for a client: one with 64 unread lines is dropped.
-- Commands that need the daemon start it when it isn't running: `pane`,
-  `dashboard`, `sidecar`, `settings`, `install-leaf`, `plugin call`, the conversation
-  and `hub` commands. The other `plugin` commands only change files, and `view`,
-  `diff`, `hub-exec` and `plugin-run` work without a daemon. `wait`, `ask --wait`,
-  `hub run --wait` and `hub read --wait` start one only for their first call. When
-  the daemon goes away later, they wait up to 10 seconds for it to come back, and
-  then fail.
-  `status`, `hook`, `hook-test`, `statusline`, `doctor`, `setup`, `update`,
-  `uninstall`, `daemon stop`, `help` and `version` never do, and neither does a
-  pane that is open already.
+- Commands that need the daemon start it when it isn't running: `daemon --ensure`,
+  `dashboard`, `sidecar`, `pond`, the conversation and `hub` commands. With
+  `--sidecar` none of them does, and `dashboard close`, `focus`, `select` and `diff`
+  don't either. `settings set` only tells a daemon that runs, and `tasks`, `hub-exec`
+  and `diff --view` need none. `wait`, `ask --wait`, `hub run --wait` and `hub read
+  --wait` start one only for their first call. When the daemon goes away later, they
+  wait up to 10 seconds for it to come back, and then fail. `status`, `hook`,
+  `hook-test`, `statusline`, `doctor`, `setup`, `update`, `uninstall`, `daemon stop`,
+  `help` and `version` never do, though `setup` and `update` start it again when they
+  stopped or replaced one. An open sidecar, pond or Dashboard runs `daemon --ensure`
+  when the daemon is gone.
 - The sandboxes of Codex and agy don't let a command reach the daemon's socket.
   A command there fails with "Run the same command again outside the sandbox", and
   `doctor` says the same, so the agent asks the user before each `raptorpack` command.
@@ -1370,14 +1295,14 @@ look at first, as it does when the connection was lost during a change.
   `daemon --replace` asks the old one to stop, then takes over. `daemon stop`
   waits until it has ended, and also succeeds when none runs. Both give up after
   5 seconds. Hub agents live in Rex panes, so they keep running.
-- A sidecar gets a whole new snapshot when something it shows changed, at most 5
-  times a second, and at once when a turn ends. A Dashboard gets one every 3
-  seconds, when something changed. The daemon builds data, and the pane builds
-  rows from it at its own width. Clocks move in the pane, without a snapshot.
-- Only the selected agent of each open sidecar has its transcript read in full.
-  For the tab's other agents the adapter reads the session: title, model, context
-  and whether it's working, which also fills in for an unknown Rex state. An open
-  Dashboard reads every agent's transcript, for its runs of the last hour.
+- A window's snapshot is written whole when something in it changed, at most 5
+  times a second, and at once when a turn ends. The Dashboard's is written every 3
+  seconds, when something changed. The daemon builds data, and the block builds
+  rows from it at its own width. Clocks move in the block, without a snapshot.
+- Only the selected agent of each tab with a sidecar or a pond has its transcript read
+  in full. For the tab's other agents the adapter reads the session: title, model,
+  context and whether it's working, which also fills in for an unknown Rex state. An
+  open Dashboard reads every agent's transcript, for its runs of the last hour.
 
 **How often it reads:**
 
@@ -1386,15 +1311,16 @@ look at first, as it does when the connection was lost during a change.
 | The selected agent's transcript | Every 0.2 s while it works, else every second, at most 1 MiB at a time |
 | The session of each agent in the tab, and the selected one's branch and plan | Every 2 s. An adapter may keep what it read for up to 5 s, and Codex's usage limits for 30 s |
 | `ps`, for the selected agent's background tasks | Every 2 s while one is open, shared by all sidecars |
+| The selected agent's changes, while the Changes tab is on | Every 5 s, and after each change of its turn |
 | The selected agent's subagents | Every 2 s while it or one of them works or its transcript grows, else every 10 s |
 | The tab's conversation and the Hub runs of its agents | After each change of them or of an agent, at most once a second |
 | Where the panes of those runs are | Every 2 s, since moving a float sends no event |
 | The tabs of each session that has an agent, for opening and closing sidecars | Every 2 s, and after each change in Rex except a pane's title |
 | Whether a Hub run has ended | At the start, after each change of the runs or of Rex, and every 2 s while a run is open or ended in the last minute |
 | The own files of the agents that a wait waits for, for a question to the user | Every 2 s while the wait goes on, as no event comes from them |
-| For the Dashboard: each agent's `program_status`, its session through the adapter, and its transcript from where the last reading stopped | Every 3 s while a Dashboard is open, and nothing while none is. The pane reads its CHAT every 3 s too |
+| For the Dashboard: each agent's `program_status`, its session through the adapter, and its transcript from where the last reading stopped | Every 3 s while a Dashboard is open, and nothing while none is |
 
-The first six are only read while the sidecar's tab is shown. The active tab of
+The first seven are only read while the sidecar's tab is shown. The active tab of
 every Rex session counts as shown, also of one that you don't look at.
 
 **Limits of what it reads:**
@@ -1408,13 +1334,9 @@ every Rex session counts as shown, also of one that you don't look at.
 
 ## Sidecar
 
-One pane on the right of each tab that has an agent. Only the Session tab by
-default. Session keeps the 1.x boxes:
-header, MEMBERS, CHAT, the main box, GATE, PLAN, AGENTS, PROCESSES, OPEN,
-Receipt and LOG, as `rex-sidecar/README.md` describes them at `v1.10.0`.
-In 2.5 CHAT moved under OPEN, see "Stage 3".
-OpenCode's sessions are read from version 2 only. Version 1 has the hooks but no
-Session.
+One Lua block on the right of each tab that has an agent. "Stage 2" to "Stage 4" say
+what it shows and how it is used. OpenCode's sessions are read from version 2 only.
+Version 1 has the hooks but no Session.
 
 **Opening and closing.** Only agents in a split count, not those in floats, in
 `Hub: …` panes or in our own and the crab pond's panes. A tab with an `Agent
@@ -1426,90 +1348,40 @@ Dashboard` in a split gets no sidecar, so the Dashboard's own tab has none.
 - A tab gets this one chance until its last agent has left. So turning the
   setting on later opens nothing in a tab that has an agent.
 - It closes with the tab's last agent.
-- When Rex's answer to opening one is lost, the daemon takes over the new pane with
-  the same label whose program connects to it. For 5 seconds it opens no second one.
-  One that comes later than that is a second sidecar in the tab: the toggle hides
-  both, and the tab counts as closed only when both are gone.
+- When Rex's answer to opening one is lost, the daemon takes over the new block by its
+  flavor. For 5 seconds it opens no second one. One that comes later than that is a
+  second sidecar in the tab: the toggle hides both, and the tab counts as closed only
+  when both are gone.
 - One that the user closed, by hand or with the toggle, stays closed until the tab
-  has no agent any more or the toggle opens it, also after a daemon restart. One
-  whose program failed counts as closed by the user.
+  has no agent any more or the toggle opens it, also after a daemon restart.
 - The toggle works whatever the setting is, but only in a tab with such an agent.
   Turning the setting off closes nothing.
 - A changed `sidecar.width` resizes the open ones. Until then a width that the user
   dragged stays.
-- Only panes that `ui.json` lists for the running Rex Server are closed or resized.
-  Other `Sidecar: …` panes, such as those of 1.x, are left alone.
-- A restart of Rex Server brings sidecars, our floats and the Dashboard's tab back as
-  plain shells with the same block IDs, and so does a Hub run's float. The daemon
-  closes those that are idle login shells, and opens new sidecars as usual. Of the
-  floats it opens only partners again, see Hub. It waits up to 20 seconds for Rex to
-  bring them back and start their shells. One that runs something else is in use and
-  stays. Which sidecars the user had closed is forgotten.
+- Only our own blocks are closed or resized. Other `Sidecar: …` panes, such as those
+  of 1.x, are left alone.
+- After a restart of Rex Server our sidecars come back as blocks, and the daemon takes
+  them over. Which sidecars the user had closed is forgotten.
 
-**Tabs.** A tab bar shows Session, the plugins with their badges, the place in the rows
-when there are more than fit, and the `⚙`. While no plugin is on it has only the `⚙`. When
-the shown tab has no room, a `…` takes the place of those before it.
-
-- `1` to `9`, `Tab`, `←` and `→` change the tab, and never reach a plugin. Every other
-  key goes to the shown plugin first. What it gives back does the same as on Session.
-- Each tab keeps its own place while another one is shown.
-- `,` opens the settings on every tab whose plugin has no other use for it, and so does a
-  click on the `⚙`.
-
-**Settings.** `pane settings` in a float: auto-show, the width in steps of 5, the
-plugins, which can be turned on and off and moved, and in a Dashboard box whether the
-Dashboard opens as a float or a tab. Space, Enter or a click changes a setting. Each
-change is saved at once, and the daemon takes it over when it reads the file again.
-The screen reads the file every second and before each change. While `config.toml` is
-broken it shows the error and changes nothing. A plugin that can't be loaded can't be
-turned on.
-
-**Floats.** Files, diffs, posts, a Hub run's saved answer and the settings open in a
-float over the sidecar's tab, with one
-per tab: a new one replaces the one before. When it closes, the pane that it was opened
-for gets the focus back, if its tab is still in front. That is the sidecar, or for the
-palette and the commands the named pane. With only a session it is the pane that had the
-focus. Floats outlast their sidecar and the daemon. Only those in `ui.json` are closed,
-so the floats of 1.x stay. The Dashboard isn't one of these floats, see Dashboard.
-
-**Conversation and Hub.** These boxes show the tab's conversation and Hub runs. A
-click on a button never asks first, also not `[Stop]`.
+**Conversation and Hub.** Stopping a run with `x` never asks first.
 
 - MEMBERS has the agents of the tab with their names, such as `claude-1`, and `?2`
-  for two open requests to one. It shows only with two agents or more. `⇄` marks a
-  Hub agent, `∞` a partner, and `⧉` a docked run. Under the selected member's row are
-  the buttons of the run in its pane.
-- CHAT shows the newest lines of the tab's threads, 3 to 8 of them, and how many
-  came before: each post, and under a question what was said about each request. A
-  request without an answer shows its state, or `away` while its agent isn't
-  running. A click opens the whole post in a float. A thread of another tab that
-  asks an agent here isn't in CHAT. Its request shows only as `?1` and, when held,
-  in OPEN. `Dashboard` in its top line opens the Dashboard for this tab, and so
-  does Enter while the CHAT box is highlighted, instead of folding it. A click on
-  its title folds it. A name is cut to 24 columns and then ends in `…`, so that a
-  tab's label can't make it read as `you`.
-- AGENTS has, beside the selected agent's own subagents, the interactive and oneshot
-  runs that it opened. `↗` marks a run that the agent opened, `⇄` an interactive
-  one, and `⧉` a docked one. The mark is `●` while it runs, `?` while it waits for
-  the user, `✓` when done, `✗` when failed or out of time, and `■` when stopped. A
-  click opens its detail: state, place, `[Open]` and `[Stop]` while its pane is
-  open, `[Dock]` or `[Float]` while an interactive run or a partner runs there, and
-  `[View output]` for a saved answer. A snapshot has at most 20 runs, and the start
-  of the output only for the latest 5 that ended of each agent. Partners are only in
-  MEMBERS. In 2.5 the run rows have no buttons, and a running oneshot's output
-  shows too, see "Stage 4".
-- OPEN has up to 10 held requests, with names cut as in CHAT and each on one
-  row. A click opens an input with the question above it: Enter answers,
-  `✗ Cancel the request` cancels, and Esc closes it. The answer is the user's, see
-  Conversation.
+  for two open requests to one. `⇄` marks a Hub agent, `∞` a partner, and `⧉` a docked
+  run.
+- CHAT has each post, and under a question what was said about each request. A
+  request without an answer shows its state, or `away` while its agent isn't running.
+  A thread of another tab that asks an agent here isn't in CHAT. Its request shows
+  only as `?1` and, when held, in OPEN. A name is cut to 24 columns and then ends in
+  `…`, so that a tab's label can't make it read as `you`.
+- A snapshot has at most 20 runs, and the output only for the latest 5 of each agent
+  that opened some.
 
 **Masking.** Credentials are shown as `•••` in commands and their descriptions and
 errors, tests, searches, URLs, permission checks, the questions in OPEN, CHAT, held
-requests, posts opened in a float, the tasks, outputs and errors of Hub runs, and what
-an agent reports to Rex on its Dashboard card.
-Not masked are prompts, the agent's own subagents' descriptions and replies, session
-titles, the texts of plans and tasks, a Hub pane's label, an answer opened with
-`[View output]`, what the commands print, and most file paths.
+requests, the tasks, outputs and errors of Hub runs, and what an agent reports to Rex
+on its Dashboard card. Not masked are prompts, the agent's own subagents' descriptions
+and replies, session titles, the texts of plans and tasks, a Hub pane's label, what
+the commands print, and most file paths.
 
 Masking goes by names and shapes, so it misses a secret that has neither:
 
@@ -1518,204 +1390,46 @@ Masking goes by names and shapes, so it misses a secret that has neither:
 - encoded text (`token%3Dx`), logins without `://`, and most of a private key's text
 - unusual quoting, such as a space right after a quote that opens inside a value
 
-## Plugins
+## Changes
 
-> In 2.5 there is no plugin runtime and no `plugin-run`. Changes, Tasks and
-> Reminders are Lua sidecar tabs, see "Stage 2b". This section describes 2.0.
+There is no plugin runtime in 2.5. The tabs beside Session are part of RaptorPack,
+see "Stage 2b". For Changes:
 
-A plugin is a folder with `plugin.toml` and a program that speaks JSON lines. The
-manifest, all messages, the limits and an example are in [plugins.md](plugins.md).
-This section is about RaptorPack's side.
-
-- The app draws the rows, so themes, scrolling and clicks work the same in every tab.
-- There is no sandbox. A plugin is a program that the user trusts, and
-  `plugin install` says so.
-- The daemon runs one process per open sidecar, from the first visit of the tab on. It
-  starts once the agent's folder and repository are known, or after a second without
-  them. Nothing in the daemon waits for a plugin, except its own end, up to 4.5 seconds, and
-  the connection of a `plugin_call`, up to 20 seconds.
-- A sidecar gets a plugin's events at most every 50 ms, and of each kind only the last.
-  Keys that come back are all kept.
-- A line has at most 1 MiB. In `context` the daemon leaves out the largest patches
-  until it fits, with `cut`, and then the last files. A `call` that doesn't fit fails
-  at once. A built-in plugin answers a `result` that doesn't fit with an error, so it
-  isn't ended for it.
-- `open` only takes files in the agent's repository or folder or in the plugin's
-  `data_dir`, after links are resolved. Of a link that it shows a diff of, only the
-  folder counts. The daemon deletes a patch file when its float has closed or can't
-  open, or when it stops. A daemon that was killed leaves them.
-- `plugin install` checks a copy beside the installed plugins and moves that same copy
-  into place in one step, also for an update. So a source that changes after the
-  question changes nothing. `git clone` runs no hooks, and takes no submodules and no
-  `ext::` URLs.
-- A plugin with `"tab"` in `needs` gets its Rex tab's agents and panes. The daemon
-  builds them from its model and reads each agent's session itself, at most every
-  `pollEvery`, so no sidecar is needed. They leave out the plugin's own pane and
-  those of `helperPane`. `focus` asks Rex where both panes are first, and focuses only
-  a pane in the plugin's tab.
-
-**Pane plugins.** `place = "pane"` gives a plugin a strip instead of a sidecar tab:
-one pane along the bottom of each tab, labelled with its title, for each enabled pane
-plugin. Sidecars leave such plugins out.
-
-- A strip is a full-width split below the whole tab, about 9% of its height
-  (`stripAbove` keeps 0.912 for the panes above, as 1.x did) and at least 3 rows. It's
-  sized again after Rex re-balances the tab. Strips are owned in `ui.json` like
-  sidecars, and adopted after a daemon restart.
-- With `pond.auto_show`, a strip opens when the tab gets its first agent and closes
-  after the last one, as a sidecar does, with the same one chance per tab. One that the
-  user closed stays closed until the tab has no agent. `strip toggle` works in any tab
-  but the Dashboard's; a strip it opened in a tab without an agent then stays until
-  the toggle closes it. A tab with a pane of the strip's label that `ui.json` doesn't
-  list, as 1.x's crab pond, gets none while that pane is there.
-- The daemon runs one process per open strip, from its opening to its closing,
-  whether or not the pane is connected. `visible` follows whether the strip's tab is
-  the active one. `raptorpack pane plugin <name>` attaches over `strip_attach` and
-  draws only the rows, from the top, as many as fit.
-
-**Pond.** In 2.5 the pond is a Lua block, see "Stage 5". The rest of this part
-describes 2.0. The crab pond is the built-in pane plugin `pond`, title `Crabs`, run as
-`raptorpack plugin-run pond`. It needs only `tab`. It draws every agent, subagent,
-background job and program of its tab as a crab, as 1.x's rex-crab-pond did. It finds
-the jobs under an agent in the list of processes after each change of `tab` and every
-3 seconds while it's shown, never while hidden, and names Claude's with its Monitors
-and background tasks from the transcript. While it's shown, it draws 4 frames a second
-while something moves and one a second when all is still, for the uptimes. A click on
-a crab with a pane sends `focus`. `plugin enable pond` says to run `setup` while
-`init.lua` still loads the 1.x pond.
-
-In 2.0 Changes was in the binary as a plugin that used only this protocol. In 2.5
-it is a Lua tab with its data in the snapshot, see "Stage 2b". It is off by
-default, and `setup` offers it. Tasks and Reminders are in the binary too, see
-Tasks and Reminders.
-
-- It reads git 2 seconds after the last reading while it's shown, and else once a
-  minute for its badge. `gh` is asked once for each branch while the tab is shown, and
-  then at most every 5 minutes. When it fails, or the branch changed meanwhile, the last
-  answer for the branch stays, and the next call comes after 30 seconds, then twice as
-  long each time, up to 5 minutes. The rows never wait for it, so a pull request shows as
-  Branch until the answer comes.
-- When git fails, its error shows above the last rows, which stay. Last Turn comes from
-  the agent, so it shows that error only when it has no rows and git never answered.
-- Whether it shows the tree, and the folds by repository, are in `settings.json` in its
-  `data_dir`. All sidecars share that file, so it's written under a lock.
-- For a file whose patch is cut it opens the uncommitted changes from git instead, when
+- `gh` is asked once for each branch and then at most every 5 minutes. When it fails,
+  or the branch changed meanwhile, the last answer for the branch stays, and the next
+  call comes after 30 seconds, then twice as long each time, up to 5 minutes.
+- Last Turn comes from the agent's transcript, and the other scopes from git.
+- For a file whose patch is cut the diff is the uncommitted one from git instead, when
   git lists the file as changed. Else it shows what there is of the patch.
-
-**Actions.** `raptorpack plugin call <plugin> <action> key=value…` sends `plugin_call`,
-and prints the `result` as JSON, or the `error` with exit code 1. A call without a
-plugin or action, or a wrong `key=value`, exits 2. It starts the daemon when needed.
-
-- The daemon reads `config.toml` again first, and refuses a plugin that is off, so no
-  agent can make a plugin run that the user turned off. It also refuses an action or
-  an argument that the manifest doesn't list. Arguments may be left out.
-- The call goes to the plugin's process in an open sidecar, the first one that runs
-  and takes it. Else the daemon starts one process of the plugin for actions, with
-  the same first messages, but 0 `cols` and `rows`, an empty `context` and `visible`
-  `false`. What it sends for a tab is dropped. It ends after 5 minutes without a call,
-  when the plugin is turned off, and with the daemon. It isn't started again after a
-  crash; the next call starts a new one.
-- The daemon waits 20 seconds for the `result`, and drops one that comes later. When
-  the process ends during a call, also as its sidecar closes, the call fails with why.
-  Nothing is tried again, so both errors say that the action may have been done all
-  the same. The command gives the daemon 25 seconds, with its start. When the
-  connection is lost, or the time runs out after it reached the daemon, it says that
-  the action may have been done.
 
 ## Tasks and Reminders
 
-The Google Tasks and Reminders tabs of 1.x, as two plugins in the binary: `tasks`
-(title Tasks) and `reminders`. In 2.5 they are Lua tabs that run `raptorpack
-tasks`, and much of what follows is gone, see "Stage 2b". They share all code in `internal/plugins/tasks/`. Only the provider, the state file, where
-the rating is kept (a title prefix in Google, the Priority field in Reminders), steps
-(Google), and choosing and moving between lists (Reminders) differ. What users see
-and the keys are in [tasks.md](tasks.md).
+The tabs run `raptorpack tasks`, see "Stage 2b", and share all code in
+`internal/plugins/tasks/`. Only the provider, the state file, where the rating is kept
+(a title prefix in Google, the Priority field in Reminders) and steps (Google) differ.
+What users see and the keys are in [tasks.md](tasks.md).
 
-- Both are off by default, and are the settings `plugins.tasks` and
-  `plugins.reminders` in 2.5. In 2.0 their manifests need only
-  `actions`: `list`, `add` with `title`, `due`, `notes`, `list`, and `parent` for
-  `tasks` alone, and `report_done` with `id` and `note`.
 - **Reminders** runs 1.x's `providers/apple-reminders` script, embedded, with
   `osascript -l JavaScript`. The script comes on standard input and the values as
   arguments, so no title is read as code. Exit code 3, or `auth_required`, means that
   access is needed. A Go version would need cgo and lose the static binary. macOS
   asks once for access, for the program that runs `osascript`; which name it shows
-  when the daemon runs it hasn't been checked yet. `L` runs the script's `login`,
-  for up to 150 seconds.
+  hasn't been checked yet. `login` runs the script's `login`, for up to 150 seconds.
 - **Google Tasks** calls the Tasks API with `net/http`, at most 30 seconds per call, with
   paging, the completed tasks of the last 60 days and steps. The OAuth client and the
   refresh token are in 1.x's Keychain entries, service `google-tasks-client`, accounts
   `client` and `refresh_token`, so a 1.x sign-in still works. Secrets go to
   `security -i` on standard input, never in an argument, and a value with a line
   break, or whose `security -i` command line passes 4,000 bytes, is refused. An
-  expired or refused refresh token is a sign-in error.
-  `raptorpack tasks import-client <file>` stores a Desktop app client, and `L`
-  in the tab, or `raptorpack tasks login`, signs in through the browser, with
-  PKCE, a checked `state` and a listener on 127.0.0.1 only, which gives up after
-  5 minutes.
-- **State.** Each source has one JSON file in its plugin's `data_dir`,
-  `tasks_state.json` or `reminders_state.json`, with the fields of the 1.x files, so
-  `setup --import` can copy them, and `moving` while a task moves. Fields it doesn't know are
-  kept. Each sidecar runs its own process, and the actions write too, so every
-  change reads the file again under a `flock` on the folder, waiting up to 1 second,
-  and replaces it through a rename. A file that isn't JSON is kept aside as
-  `<file>.broken`.
-- **Fetching.** A shown tab fetches every 60 seconds, and for `changed_at`. Every tab
-  reads its state file every 5, so a hidden one's badge shows an agent's report. A
-  hidden tab that fetched before fetches again only for a report of a task that its
-  last fetch lacks, such as one just added. One good fetch for each `changed_at` is
-  enough, so a report of a task that is gone doesn't make it fetch every 5 seconds;
-  after a failed one it tries again every 60. A change shows at once, dimmed, and one goroutine
-  sends the changes in order, so a fetch never overlaps a change. A failed change is
-  dropped, which undoes it in the view, and the tab says why. When the plugin ends
-  (its sidecar closes, it is turned off, or the daemon stops or is replaced), it stops
-  fetching and has 1.5 seconds, within the host's 2-second grace, to send the changes
-  still queued and save them in the state file. A change done just as that time ends
-  is saved too. The rest are dropped: the plugin's standard error, which goes to the
-  daemon's log, names each one by its kind and IDs, and says whether it failed, wasn't
-  sent, or was cut off and may have been done. The tab is gone by then, so nothing else says so. A task added
-  while the tab showed it gets its real ID afterwards, and its records follow it, as do those
-  of a task moved in Reminders. A move is noted in `moving` in the state file before
-  it starts, so a fetch in another sidecar that no longer has the old ID keeps the
-  task's records. The note goes once the move is saved, or after 2 minutes.
-- **`changed_at`** in the state file tells the tabs to fetch at once. The `add` and
-  `report_done` actions set it, and so does a tab after each change that it sent
-  successfully. It always grows, also within one second. So a shown tab in another
-  sidecar shows an agent's report, or another tab's change, within 5 seconds. When
-  it changed during a fetch, which may lack a task added meanwhile, that fetch
-  counts no moves and forgets no records, and another fetch follows.
-- **Reports.** `report_done` only keeps the agent's note in `proposals` in the state
-  file, and never completes a task. The Now view's Attention shows the report: `y`
-  completes the task, and `n` drops the report. They act only on the report that the
-  tab showed last, not on one that came since. When the report's note in the state
-  file changed meanwhile, they do nothing but say so. Both take the report out of
-  the state file, under its lock, before the completion is sent, so two sidecars
-  can't both complete a recurring reminder, which would complete two occurrences.
-  A failed completion doesn't put the report back, as it may have been done all
-  the same: the failure shows as a notice, and the task stays open to mark by
-  hand. The completion after `y` drops no report, so a new one that came since stays.
-  Marking a task done by hand drops the report it had then, once that is sent, but
-  not a report that came since. A report of a task that is no longer open goes at the
-  next fetch. Attention shows only top-level tasks, so
-  `report_done` refuses a step, and the badge's `!` counts only the reports of open
-  top-level tasks of the last fetch. A warning hidden with `z` still counts.
-- **Actions** ask the provider themselves, since a process for actions alone is never
-  shown and never fetches. They see the lists that the tab shows, so lists hidden in
-  Reminders are left out. A sign-in error says how to sign in. An action ends after
-  15 seconds, before the daemon stops waiting, so a task that it adds is rarely there
-  after the agent saw it fail. The 1.x actions in Lua give each run of the binary its
-  own limit, so that they answer within Rex's 30 seconds: 2 seconds to read which
-  plugins are on, 5 for each provider's lookup of a list or task, 16 for the change,
-  and 13 for each provider's lists in `tasks_list`. A lookup cut off counts as a
-  provider that didn't answer, and a change cut off before the binary gave a reason
-  says that it may have been done. A failed `add` says that
-  the action may have been done, unless the provider plainly refused it: a sign-in
-  error, Google's HTTP 4xx, or an error from the Reminders script, which all come
-  before anything is saved. A 5xx, a lost or unreadable answer and a run out of
-  time may come after the task was saved.
-- **The daily review** is offered after a key in the tab or a prompt to the
-  sidecar's agent that day, from `last_prompt_at`. `prompted` in the state file then
-  makes the other sidecars offer it too.
+  expired or refused refresh token is a sign-in error. `import-client` stores a Desktop
+  app client, and `login` signs in through the browser, with PKCE, a checked `state`
+  and a listener on 127.0.0.1 only, which gives up after 5 minutes.
+- **State.** Each source has one JSON file in its data folder, `tasks_state.json` or
+  `reminders_state.json`, with the fields of the 1.x files, so `setup --import` can copy
+  them. Fields it doesn't know are kept. Every change reads the file again under a
+  `flock` on the folder, waiting up to 1 second, and replaces it through a rename. A
+  file that isn't JSON is kept aside as `<file>.broken`. The lists hidden in Reminders
+  and the default list come from there, also when an older version chose them.
 
 ## Conversation
 
@@ -1763,7 +1477,7 @@ which a caller can't change as it can the hello.
   check and what it doesn't cover.
 - Everything else is `unknown` and framed like an agent, or an agent could speak as
   the user by clearing a variable: a command in a plain shell or without
-  `$REX_BLOCK`, a `pane session` started by hand, and a plain `codex`, which runs
+  `$REX_BLOCK`, and a plain `codex`, which runs
   its commands outside its pane. It still has a tab: its pane's, or `--tab`.
 
 An asked agent can be `unknown`, such as a plain Codex. So an unknown caller may
@@ -2044,37 +1758,17 @@ A daemon restart alone opens nothing. A partner is claimed before its pane opens
 that it never runs twice: when the opening fails or the daemon ends meanwhile,
 `error` says to look for its float, and it comes back only after the next restart.
 
-`rex do hub_*` and `rex_sidecar_*` keep working, with the 1.x keys. In 2.5 the Lua
-plugin always defines them, see "Stage 6". 2.0's `v1_actions` option is gone, and so
-are the `tasks_*` actions. The `chat_*` actions are gone: agents that started under 1.x have to be restarted. A command waits as long as asked. The Rex
+`rex do hub_*` and `rex_sidecar_*` keep working, with the 1.x keys. The Lua plugin
+always defines them, see "Stage 6". The `tasks_*` and `chat_*` actions are gone: agents that started under 1.x have to be restarted. A command waits as long as asked. The Rex
 actions give a command 25 seconds, and `hub_run` 28, of which it waits at most 22 for
 an answer, as Rex ends an action at 30. `hub_status` also gives 1.x's
 `child_block_id`, `placement`, `user_closed` and `explicit_stop`. What only 1.x's
 own Lua read, such as `instance_id` and `finish_seen`, is gone.
 
-## Viewer
-
-`raptorpack view` and `diff` use leaf, else delta or bat, else less. Two things of
-1.x are left out: Markdown through `glow` and pictures through the Kitty protocol.
-Without leaf, Markdown shows as coloured text, and a picture says that it needs
-leaf.
-
-The first file or diff that leaf could show better asks whether to install it with
-Homebrew: `i` now, `n` not now, `d` don't ask again. After 30 seconds without an answer
-it opens without leaf. It asks once per tab until Rex Server restarts, and only with
-Homebrew, with the daemon and in a float that the daemon opened. The answers are in
-`ui.json`, as `leaf_asked` and `leaf_never`. `view --install-leaf`, which the palette
-opens, also asks after "don't ask again". `setup --import` turns `leaf_ask = false`
-of 1.x into `leaf_never`, see Moving from 1.x.
-
 ## Dashboard
 
-In 2.5 a Lua block draws the Dashboard, and its data comes in a file, see
-"Stage 5". What it shows, its keys and its clicks below still hold. The pane
-command, `dashboard_follow`, closing a restored one and "Its data" describe 2.0.
-
 Every agent in Rex on one screen, with the 1.x layout, in a float or in a tab of its
-own. `raptorpack pane dashboard` draws it, labelled `Agent Dashboard`.
+own. "Stage 5" says how the block opens and closes and where its data comes from.
 
 **What it shows.** A title, then a row with how many agents are in each state and
 which sessions are shown: all of them at first. Below, on the left, the list of tabs
@@ -2091,14 +1785,13 @@ cards are the selected tab's CHAT, and LAST ACTIVITY of all the shown agents.
   folder and tab.
 - CHAT is the selected tab's threads as Session's CHAT has them: the newest 30
   lines, the first 300 bytes of each post, each request's state, and names cut to
-  24 columns. Nobody can write there. A row that is cut ends in `…`. The pane asks
-  for it with `talk_chat` by Rex's ID of the tab, so two tabs with the same address
-  each show their own.
+  24 columns. Nobody can write there. A row that is cut ends in `…`. Chats go by Rex's
+  ID of the tab, so two tabs with the same address each show their own.
 - LAST ACTIVITY has the prompts of the shown agents from the last hour, the newest
   first, with how long each turn took. A turn that began earlier and still goes on
   counts too.
-- Our own panes and the crab pond's are left out: `Sidecar: …`, `View: …`,
-  `Diff: …`, `Agent Dashboard` and `Crabs`. Agents in floats and Hub runs count.
+- Our own panes are left out, see Labels in "Talking to Rex". Agents in floats and Hub
+  runs count.
 
 | Key | Does |
 | --- | --- |
@@ -2118,55 +1811,30 @@ pane the focus, and has each Rex.app show its session and tab. Rex is asked wher
 pane is, since the snapshot can be 3 seconds old. Only then does a Dashboard in a float
 close. One in a tab stays. When it fails, the Dashboard stays and says why.
 
-**Opening it** (`dashboard_open`). `raptorpack dashboard` opens it by the pane in
-`$REX_BLOCK`, or by the one that `--for` names, and then starts on that pane's tab.
+**Opening it** (`dashboard_open`). Besides what "Stage 5" says:
 
-- It opens as a float over the pane's tab, at the size of 1.x's, or in a new tab of
-  the pane's session, with the same label. `--float` or `--tab` chooses, else
-  `dashboard.open`. The daemon passes `pane dashboard` its own session, `--float`
-  for a float, and the tab to start on as `--tab`.
-- When ours is open, it gets the focus wherever it is, its float comes back when
-  minimized, and each Rex.app shows it. `--float` and `--tab` don't move it. Only
-  Dashboards that `ui.json` lists for the running Rex Server count, so a 1.x one is
-  never focused.
-- With `--for` a pane of another tab than the one ours started on, ours closes and a
-  new one opens by that pane, as a float or a tab as before. Its scope and CHAT
-  start anew. One that started on no tab, without `--for` or before the daemon
-  restarted, is opened anew by any `--for`.
 - No pane gets the focus back when it closes, as that would undo going to an agent.
-  It doesn't replace a float of the sidecar, nor they it. The record of one that is
-  gone is dropped at the next open. After a restart of Rex Server the daemon closes
-  ours when it came back as an idle shell, as it does sidecars.
-- The palette has "RaptorPack: Agent Dashboard", which follows `dashboard.open`, and
-  "RaptorPack: Agent Dashboard in a Tab". Both pass the action's pane, else the first
-  split of the active tab, as `--for`, so from another tab they open it there.
+- The palette's two Dashboard actions pass the action's pane, else the first split of
+  the active tab, as `--for`, so from another tab they open it there.
 - The Rex plugin also defines 1.x's `rex_sidecar_dashboard`, with
   the key `cmd+ctrl+alt+shift+d`. Its `workspace` is a tab ID of the action's
   session, so a 1.x `ws-…` ID is an error. Running it again focuses the Dashboard,
   where 1.x closed it.
-- The sidecar's CHAT opens it for the sidecar's tab, see Sidecar.
 
-**Its data.** While at least one Dashboard follows (`dashboard_follow`), the daemon
-reads every 3 seconds, for each agent: its `program_status` from Rex, one call each,
-its session through the adapters that the sidecars use, and its transcript from where
-the last reading stopped, for the runs of the last hour. When the adapter doesn't say
-how much of the context is in use, the transcript's tokens and window tell, as in
-Session's main box. A transcript's first reading
-can take a while, so the agents come once without runs before. Each Dashboard gets
-the same `dashboard_snapshot` when it changed. Texts are kept to 200 characters. What
-a card masks is put on one line and masked before that cut, so a cut can't leave part
-of a secret unmasked. A snapshot over the line limit goes without runs, which the log
-and LAST ACTIVITY say. A transcript that can't be read, that has lines and none of them JSON, or that is
-gone after it was read, keeps
-the runs read before, the log says so once, and LAST ACTIVITY doesn't say there were
-no runs. While no Dashboard is open,
-nothing is read, and a reading stops when the last one closes.
+**Its data.** When the adapter doesn't say how much of the context is in use, the
+transcript's tokens and window tell, as in Session's main box. A transcript's first
+reading can take a while, so the agents come once without runs before. What a card
+masks is put on one line and masked before it is cut, so a cut can't leave part of a
+secret unmasked. A transcript that can't be read, that has lines and none of them JSON,
+or that is gone after it was read, keeps the runs read before, the log says so once, and
+LAST ACTIVITY doesn't say there were no runs.
 
 ## Installing
 
 `setup` works from a list of items. Each one can say its state, the exact change it
 would make, and how to undo it. `setup`, `doctor`,
-`update` and `uninstall` all use that one list. "Stage 6" has what 2.5 changed in it:
+`update` and `uninstall` all use that one list. "Stage 6" has more about those that 2.5
+added:
 
 | Item | What it installs |
 | --- | --- |
@@ -2336,8 +2004,7 @@ would make, and how to undo it. `setup`, `doctor`,
   problem it finds has its fix. It also says when something that is listed is gone,
   when `config.toml` can't be read, and when `$REX_CONFIG` or `$XDG_CONFIG_HOME` makes
   Rex read another `init.lua` than ours.
-- `setup` and `uninstall` have Rex load what they wrote, see "Stage 6". 2.0 only
-  printed `rex config reload`.
+- `setup`, `update` and `uninstall` have Rex load what they wrote, see "Stage 6".
 
 ## Moving from 1.x
 
@@ -2360,27 +2027,22 @@ and copies nothing. The import comes before the items are installed.
   copied and what wasn't, and `setup --import` copies the rest.
 - A value already set in RaptorPack wins. Auto-show off and the shown tabs go to
   `config.toml`, only when it doesn't have `sidecar.auto_show` or `plugins`. The tabs
-  become `plugins` in their order: Changes unless it was hidden, Tasks and Reminders
+  become `plugins`: Changes unless it was hidden, Tasks and Reminders
   when they were shown, and with none of them an empty list. A tab without a plugin
   is named and left out.
 - 1.x shows Changes without its `settings.json` too, so without that file the
   tabs part still turns Changes on. That is only when `init.lua` loads
   `rex-sidecar`, or has its line commented out by the switch, since a checkout of
   RaptorPack in Rex's extensions folder can keep the `rex-sidecar` folder, with the
-  1.x files that git ignores, and a pull on `main` removes the folder otherwise.
-- The tree setting and the folded folders per repository go to Changes' own
-  `settings.json` in its data folder, under its lock. A repository with folds there
-  keeps them, and the folds of a repository that is gone are dropped, as the plugin
-  does. The same write sets an `imported` mark there, so these settings are
-  imported once, and what the user changes later stays. `leaf_ask = false` becomes
-  `leaf_never` in `ui.json`. When Changes' `settings.json` or `ui.json` can't be
-  read, its part is named and left out, and the file stays as it is; the plugin
-  doesn't replace such a `settings.json` either.
+  1.x files that git ignores.
+- The tree setting and the folded folders per repository go to `settings.json` in
+  Changes' data folder, once. Nothing in 2.5 reads that file: a sidecar keeps its tree
+  and folds to itself.
 - The crab pond's `auto_show = false` becomes `pond.auto_show = false`, only when
   `config.toml` doesn't have that key. On is the default, so it isn't copied.
-- The task states go to the plugins' data folders, only when the plugin has no state
-  file yet. An old `tasks_state.json` with `provider = "apple"` belongs to Reminders,
-  as in 1.x. A number such as `4.0` is written as `4`.
+- The task states go to the data folders of Tasks and Reminders, only when the tab has
+  no state file yet. An old `tasks_state.json` with `provider = "apple"` belongs to
+  Reminders, as in 1.x. A number such as `4.0` is written as `4`.
 - Each workspace's chat becomes closed threads of its tab, with replies and
   authors' names: its posts are notes, so no request is open, and `read --thread`
   shows them. The threads are marked as imported, so they are imported once and
@@ -2426,13 +2088,12 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
   started under 1.x need a restart to
   talk.
 
-**After a `git pull` on `main`.** `main` has none of the 1.x extensions, so a
-`require("extensions.rex-…")` line that is still active in `init.lua` fails. The
-switch comments them out, or the user puts the checkout on `v1`.
+**A checkout in Rex's `extensions` folder.** This branch has none of the 1.x extensions,
+so in such a checkout a `require("extensions.rex-…")` line that is still active in
+`init.lua` fails. The switch comments them out, or the user puts the checkout on `v1`.
 The 1.x files that git ignores, such as `rex-sidecar/settings.json` and the task
-states, stay in the checkout for the import. The 1.x `rex_crab_pond_*` actions are
-gone, and 2.0's pond plugin has `raptorpack_pond_toggle` and
-`raptorpack_pond_auto_show`. 2.5 has only the first.
+states, stay in the checkout for the import. The 1.x `rex_crab_pond_*` actions are gone:
+use `raptorpack_pond_toggle` and the setting `pond.auto_show`.
 
 ## Update
 
@@ -2441,7 +2102,8 @@ gone, and 2.0's pond plugin has `raptorpack_pond_toggle` and
 `raptorpack_<version>_darwin_<arch>.tar.gz`, with its version. A build whose version
 isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
 `2.0.1-SNAPSHOT-<commit>` or `2.1.0-rc1`, is refused with an error, also with
-`--check`. `--check` only says what's new, and with `--refresh` it is a usage error.
+`--check`. A beta, such as `2.5.0-beta.1`, updates with Homebrew only, since GitHub's
+latest release is never a pre-release, and its `--check` says so. `--check` only says what's new, and with `--refresh` it is a usage error.
 
 - Without `--check` it takes setup's lock before it looks for the release, so a
   second `update` or `setup` at the same time fails, and two updates can't install
@@ -2486,12 +2148,12 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
 
 | What | Then |
 | --- | --- |
-| The daemon is down | Panes keep the last picture and say `reconnecting`. Hooks do nothing. Open asks are in SQLite. Hub runs go on, and their ends are read at the next start |
-| The daemon has another version, as after an update | Open panes keep the last picture and name both versions. They have to be opened again |
-| Rex refuses the connection | Logged, shown in the panes and explained by `doctor`. Nothing is typed |
-| `config.toml` has an error | Logged with its line. The settings from before stay, or the defaults at the start, so `sidecar.auto_show` is on then, no plugin, and the Dashboard opens as a float. `doctor` and the settings screen show the error |
-| A plugin crashes or can't be loaded | Its tab shows why. After a crash it is started again up to 3 times, and then when its tab is shown again |
-| The Rex plugin can't start the daemon | One line in `raptorpack.log`. `doctor` says that the daemon isn't running |
+| The daemon is down | The sidecar and the Dashboard keep the last picture and say `reconnecting…`, the pond is empty, and each runs `daemon --ensure`. Hooks do nothing. Open asks are in SQLite. Hub runs go on, and their ends are read at the next start |
+| The daemon has another version, as after an update | `setup` and `update` replace it. Otherwise most commands and the hooks refuse it, and `doctor` says what to run |
+| The Rex plugin is older than the daemon's snapshots | "RaptorPack updated: restart the plugin". `raptorpack setup` does that |
+| Rex refuses the connection | Logged, shown as "Rex link down: run raptorpack doctor" and explained by `doctor`. Nothing is typed |
+| `config.toml` has an error | Logged with its line. The settings from before stay, or the defaults at the start, so sidecars and ponds open by themselves then, no tab but Session is on, and the Dashboard opens as a float. `doctor` shows the error |
+| The Rex plugin can't start the daemon | One line in Rex's log. `doctor` says that the daemon isn't running |
 | An agent's files change format | Only that agent's boxes show an error |
 | An agent closes with an open ask | The asker gets a note in the thread. The request waits for its return until it expires, and fails when a Hub agent won't come back |
 | The database can't be opened | Logged. The conversation and `hub` commands say why, CHAT says `Not available: run raptorpack who`, and the rest works |
@@ -2500,15 +2162,15 @@ isn't only three numbers, such as `dev`, `dev+<commit>`, a snapshot
 
 ## Tests
 
-`make check` runs `go vet ./...`, also with the tag `live` for `internal/rex`,
-`golangci-lint run`, `go test ./...`,
+`make check` runs stylua and luacheck when they are installed, `go vet ./...`, also with
+the tag `live` for `internal/rex`, `golangci-lint run`, `go test -race ./...`,
 `plugins/raptorpack/test.sh` and, when Node is installed, the tests of the Pi and
 OpenCode files. `test.sh` builds RaptorPack for its `help`, so it needs Go, and runs
 only stubs of `raptorpack`, `rex` and the agents.
 
 - Tests never reach the real Rex, the real home folder, an agent CLI or the
-  network. The task plugins' tests use stubs of `security` and `osascript`, and a
-  local HTTP server for Google. The
+  network. Tasks and Reminders use a fake provider, see "Stage 2b", or stubs of
+  `security` and `osascript` and a local HTTP server for Google. The
   shell they run in has `REX_SERVER` and `REX_BLOCK` set, so every test package
   that could starts with `testenv.Isolate(t)`: an empty temporary `HOME`, a short
   `RAPTORPACK_HOME` under `/tmp` (a Unix socket path is limited to 104 bytes), a
@@ -2526,26 +2188,20 @@ only stubs of `raptorpack`, `rex` and the agents.
 - `make check-live` tries `internal/rex` in the real Rex, in a session that it
   creates and destroys. Its test has the build tag `live`, so nothing else runs
   it, and it is the only one that may use the real socket.
-- Rows are compared with golden files in `testdata/`, refreshed with `-update`.
+- Screens are compared with golden files in `testdata/`, refreshed with `-update`.
 - Live checks against the real Rex or agents are run by the user, or with the
   user's OK. They are in each plan's "Live checks" section, never a checkbox.
 
-## Trying it beside 1.x
+## Trying a build beside an installed one
 
-The user's Rex runs the 1.x Lua from another checkout until they switch, after
-the release. So until then:
+A build can run beside the RaptorPack that the user's Rex runs, as a trial:
 
-- Work only in the `raptorpack` worktree, on the `raptorpack` branch.
 - Run a build with its own `RAPTORPACK_HOME`, and with `sidecar.auto_show = false`,
   `pond.auto_show = false` and `resume.enabled = false` in the trial's `config.toml`
-  before its daemon starts. Otherwise the daemon opens a `Crabs` strip in every tab
-  with an agent, records what runs in every pane in the trial's `resume.json`, and
-  opens a `Sidecar: …` pane in every tab with an agent, beside the one of 1.x, and the 1.x
-  watcher closes it or takes it over. Write the file by hand: `sidecar auto-show off`
-  starts the daemon first, and turning the setting off later closes nothing.
-- Open the trial's pane by hand with `pane session`, labelled `raptorpack trial`, and
-  not with `sidecar toggle`, which uses the label `Sidecar: …`. Close it afterwards,
-  since rex-resume would save it.
+  before its daemon starts. Otherwise the daemon opens a sidecar and a pond in every
+  tab with an agent, or takes over those that are there, and records what runs in
+  every pane in the trial's `resume.json`. Write the file by hand: `sidecar auto-show
+  off` starts the daemon first, and turning the setting off later closes nothing.
 - In such a trial, install hooks with `setup --only hooks-<agent>`. It can't have the
   Rex plugin, the switches, the command link or the Claude Code plugin, see "Stage 6".
 - Uninstall the trial before a normal `setup`, and the other way round.
@@ -2555,31 +2211,28 @@ the release. So until then:
   command of a plain `codex`. Plain Codex runs its commands in its shared
   `codex app-server`, which has the user's normal environment, so the command starts
   a second daemon with the normal folders, and that one works on the real Rex.
-- A pane opened by hand doesn't speak for the user, so held requests can't be
-  answered or cancelled from the trial's pane.
 - Don't delete the trial's folder before `uninstall`, since its `installed.json` is
   the list of what to undo.
 - Don't edit `~/.config/rex/init.lua`, agents' settings or hooks, and don't
   reload Rex's config, without the user's OK each time.
 - The `skills-<agent>` items write into the agents' real folders.
-- The Tasks and Reminders plugins of a trial work on the real tasks, reminders and
+- `raptorpack tasks` in a trial works on the real tasks, reminders and
   Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files do.
 
 ## Stages
 
-| Stage | Usable result |
+| Stage of 2.5 | Usable result |
 | --- | --- |
-| 1 Core | `setup`, `doctor` and a daemon that follows Rex. `status` lists the agents. Hook checks |
-| 2 Session | The sidecar with Session for six agents |
-| 3 Plugins | The plugin protocol, and Changes |
-| 4 Conversation | Threads, asks, delivery and Hub |
-| 5 Dashboard | The Dashboard, the council and the other skills |
-| 6 Tasks | Tasks and Reminders |
-| 7 Release | Import from 1.x, packaging, docs, the release |
+| 1 Core | The daemon opens a Lua sidecar in each tab with an agent and writes its snapshots |
+| 2 Session | The Session boxes, browsing and the settings |
+| 2b Tabs | Changes, Tasks and Reminders |
+| 3 Chat | CHAT and the held requests |
+| 4 Hub | Hub runs in AGENTS |
+| 5 Dashboard | The Dashboard, the crab pond and resume |
+| 6 Setup | `setup`, `doctor`, `update` and `uninstall` for the Lua plugin |
+| 7 Release | Docs, pictures and the release. In progress |
 
-All stages are built on the `raptorpack` branch, in order. A stage starts by
-writing down its base commit, and its reviews cover `git diff <base>`, which
-includes uncommitted changes, and new files from `git status`, not the whole branch.
+2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
 
 Rules for the plans: a task lists every file it touches, shared ones such as
 `go.mod`, `Makefile`, `internal/cli/cli.go`, `internal/wire/wire.go` and

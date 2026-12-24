@@ -1,6 +1,6 @@
 ---
 name: raptorpack-tasks-setup
-description: Sets up the task tabs of the Rex sidecar pane, RaptorPack's Tasks and Reminders plugins, step by step, with Google Tasks or Apple Reminders. Use it when the user asks to set up, connect or fix the sidecar Tasks, Google Tasks or Reminders tab, Google Tasks or Apple Reminders for the sidecar, or when the tab or a task action says "is off", "not set up", "sign-in needed", "access to Reminders needed", "access denied" or "sign-in failed".
+description: Sets up the task tabs of the Rex sidecar pane, RaptorPack's Tasks and Reminders tabs, step by step, with Google Tasks or Apple Reminders. Use it when the user asks to set up, connect or fix the sidecar Tasks, Google Tasks or Reminders tab, Google Tasks or Apple Reminders for the sidecar, or when the tab or a task action says "is off", "not set up", "sign-in needed", "access to Reminders needed", "access denied" or "sign-in failed".
 ---
 
 # Rex sidecar tasks setup
@@ -22,7 +22,7 @@ Never print or ask for secrets:
 - Never ask the user to paste a client ID, client secret, token or the
   contents of a JSON file into the chat.
 - Never run `security` with `-w` or `-g`, and never `cat` or read the
-  downloaded `client_secret_*.json` file or the plugins' state files
+  downloaded `client_secret_*.json` file or the tabs' state files
   (`tasks_state.json`, `reminders_state.json`).
 - Send task output to `/dev/null` or count it; do not show the user's tasks
   unless they ask.

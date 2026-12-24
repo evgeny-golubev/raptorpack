@@ -52,7 +52,7 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
    raptorpack daemon
    ```
 
-   Without these settings the daemon opens sidecars and ponds beside those of 1.x, and
+   Without these settings the daemon opens sidecars and ponds beside your normal ones, or takes those over, and
    records what runs in your panes. If the folder already has a `config.toml`, add
    them there by hand instead. The daemon stays in this pane. Ctrl-C
    stops it.
