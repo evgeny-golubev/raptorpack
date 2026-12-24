@@ -234,7 +234,7 @@ func TestLinkUserChanged(t *testing.T) {
 		changed := h.snapshot()
 		for _, changes := range [][]change{{h.asLink()}, h.asFiles()} {
 			h.state(Edited, h.path+" was changed and is a link to ../../mine", changes...)
-			h.want(h.setup(changes...), "is left alone", "delete that link", "Nothing to change.")
+			h.want(h.setup(changes...), "is left alone", "delete that link", nothingElse)
 			var out strings.Builder
 			err := install(h.items(changes...), SetupOptions{Only: []string{"test"}}, strings.NewReader("y\ny\n"), &out)
 			runWant(t, out.String(), err, "is left alone")

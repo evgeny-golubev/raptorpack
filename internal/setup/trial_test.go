@@ -75,7 +75,7 @@ func TestTwoInstalls(t *testing.T) {
 			theirs := trial.installed()
 
 			out, err = normal.setup("", yes)
-			runWant(t, out, err, "Pi extension was edited, so it's left alone: ", "Codex hooks was edited", "Claude Code hooks was edited", otherInstall, "Nothing to change.")
+			runWant(t, out, err, "Pi extension was edited, so it's left alone: ", "Codex hooks was edited", "Claude Code hooks was edited", otherInstall, nothingElse)
 			want(normal, theirs)
 			_, err = normal.uninstall("", UninstallOptions{Yes: true})
 			runWantErr(t, err, "still installed: Claude Code hooks, Codex hooks, Pi extension")

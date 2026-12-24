@@ -314,7 +314,7 @@ func (it Item) run(p Plan) (undone Plan, err error) {
 		if err := s.write(); err != nil {
 			return p[i:], err
 		}
-		if err := it.record.done(it.ID, s); err != nil {
+		if err := errors.Join(it.record.done(it.ID, s), s.file.removeLeftovers()); err != nil {
 			return p[i+1:], err
 		}
 	}

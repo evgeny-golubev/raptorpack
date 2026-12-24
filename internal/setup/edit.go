@@ -410,6 +410,29 @@ func isLeftover(d fs.DirEntry) bool {
 	return isFinderFile(d) || d.Type().IsRegular() && unfinishedFile.MatchString(d.Name())
 }
 
+// removeLeftovers removes the unfinished copies of the file, or of its backup, that
+// a killed run left beside it.
+func (f File) removeLeftovers() error {
+	if f.behind != "" {
+		return nil // that folder isn't ours
+	}
+	folder, name := filepath.Split(f.Path)
+	entries, err := os.ReadDir(folder)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, e := range entries {
+		m := unfinishedFile.FindStringSubmatch(e.Name())
+		if m == nil || !e.Type().IsRegular() || m[1] != name && m[1] != name+backupSuffix {
+			continue
+		}
+		if err := fileRemove(filepath.Join(folder, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // removeFolder removes a folder that is empty but for leftovers.
 func removeFolder(path string) error {
 	// Lstat first, since ReadDir would list what is behind a link put there since.

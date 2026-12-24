@@ -170,7 +170,7 @@ func TestRexPluginFrom20(t *testing.T) {
 			h.rexState(Edited)
 			installed := h.snapshot()
 			out, err := h.setup("", SetupOptions{Yes: true, Only: only})
-			runWant(t, out, err, "Rex plugin was edited, so it's left alone: "+h.RexPlugin()+" was changed", "Nothing to change.")
+			runWant(t, out, err, "Rex plugin was edited, so it's left alone: "+h.RexPlugin()+" was changed", nothingElse)
 			h.wantSnapshot(installed)
 			answers = "y\n"
 		} else {
@@ -391,7 +391,7 @@ func TestRexPluginAfterReturn(t *testing.T) {
 	h.rexState(Unavailable)
 	before := h.snapshot()
 	out, err := h.setup("", SetupOptions{Yes: true})
-	runWant(t, out, err, "Rex plugin: can't be changed and stays as it is: "+h.init+" ends with", "Nothing to change.")
+	runWant(t, out, err, "Rex plugin: can't be changed and stays as it is: "+h.init+" ends with", nothingElse)
 	h.wantSnapshot(before)
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: Rex plugin.")
@@ -416,7 +416,7 @@ func TestRexPluginUnreadableInit(t *testing.T) {
 	h.rexState(Unavailable)
 	before := h.snapshot()
 	out, err := h.setup("", SetupOptions{Yes: true})
-	runWant(t, out, err, "Rex plugin: can't be changed and stays as it is: ", "long bracket", "Nothing to change.")
+	runWant(t, out, err, "Rex plugin: can't be changed and stays as it is: ", "long bracket", nothingElse)
 	h.wantSnapshot(before)
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: Rex plugin.")
@@ -479,11 +479,13 @@ func TestRexPluginUnavailable(t *testing.T) {
 				c.prepare(h)
 				before := h.snapshot()
 				out, err := h.setup("", SetupOptions{Yes: true})
-				runWant(t, out, err, want, c.reason, "Nothing to change.")
+				end := map[bool]string{false: "\nNothing to change.\n", true: nothingElse}[from20]
+				runWant(t, out, err, want, c.reason, end)
 				_, err = h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
 				runWantErr(t, err, c.reason)
 				out, _, err = h.refresh("", true, false)
-				runWant(t, out, err, "The installed items need no change.")
+				end = map[bool]string{false: "The installed items need no change.", true: nothingElse}[from20]
+				runWant(t, out, err, end)
 				if from20 != strings.Contains(out, c.reason) {
 					t.Errorf("refresh:\n%s", out)
 				}

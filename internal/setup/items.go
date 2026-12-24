@@ -114,7 +114,11 @@ func Items(env Env) ([]Item, error) {
 	statuslinesForget(env.Paths.Home, items[0].record)
 	at := func(id string) int { return slices.IndexFunc(items, func(it Item) bool { return it.ID == id }) }
 	if i := at(idPiStatus); slices.ContainsFunc(items[i].changes, func(c change) bool { return items[i].goesAway(c.path) }) {
-		status := items[i]
+		status, plugin := items[i], &items[at(idRexPlugin)]
+		if !env.removing && len(plugin.changes) > 0 {
+			// Also without Pi, or the link would lead nowhere once Pi is there.
+			plugin.Needs, status.unavailable = append(plugin.Needs, idPiStatus), nil
+		}
 		items = slices.Insert(slices.Delete(items, i, i+1), at(idRexPlugin), status)
 	}
 	return items, nil

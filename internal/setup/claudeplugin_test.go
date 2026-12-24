@@ -1081,3 +1081,14 @@ func TestVersionLess(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudePluginOptionsLeftover(t *testing.T) {
+	h := newClaudePluginHome(t)
+	h.claudeTheirs(claudeOurs, strings.NewReplacer())
+	leftover := filepath.Join(filepath.Dir(h.json), ".settings.json.123.tmp")
+	editPut(t, leftover, claudeTheirSettings, 0o600)
+	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "Installed: Claude Code plugin.")
+	h.wantThere(false, leftover)
+	h.wantClaudeCarried()
+}

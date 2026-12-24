@@ -212,7 +212,7 @@ func TestSwitchLeavesOtherForms(t *testing.T) {
 		_, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex})
 		runWantErr(t, err, "Rex plugin can't be installed: "+h.init+" loads 1.x in another way on line 1, which setup leaves alone.")
 		out, err := h.setup("", SetupOptions{Yes: true})
-		runWant(t, out, err, "Switch from 1.x is left alone, since it needs Rex plugin (can't be installed: ", "Nothing to change.")
+		runWant(t, out, err, "Switch from 1.x is left alone, since it needs Rex plugin (can't be installed: ", nothingElse)
 		h.wantSnapshot(before)
 
 		h.edit(h.init, local, "-- "+local)

@@ -912,3 +912,70 @@ func testV3HomePiStatusLink(t *testing.T, text string) {
 	h.wantLink(path, target)
 	h.wantBack(back, checkout)
 }
+
+// RaptorPack 3 has its own plugin in Claude Code, though 2.0's list names it too.
+// It is only ours once setup replaced it.
+func TestV3HomeClaudePlugin(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		h := newV3Home(t)
+		editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+		editPut(t, filepath.Join(h.v3, ".claude-plugin", "marketplace.json"), `{"name": "raptorpack", "plugins": []}`, 0o644)
+		theirMarket := `"raptorpack": {"source": {"source": "directory", "path": "` + h.v3 + `"}}`
+		claudeFilesPut(t, filepath.Join(h.Home, ".claude"), theirMarket, claudeUserScope(claudePluginID))
+		h.edit(h.Installed(), `"Folders": null`, `"Folders": null, "Programs": ["claude-plugin"]`)
+		h.edit(h.setupJSON(), `"items": {`, `"items": {"claude-plugin": {"claude plugin raptorpack@raptorpack": {"plugin": "raptorpack@raptorpack"}},`)
+		back := h.afterwards()
+
+		out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+		runWant(t, out, err, "Installed: Switch from RaptorPack 3, Rex plugin.")
+		if applied {
+			out, err = h.setupFrom(rexBinary, "", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+			runWant(t, out, err, "Installed: Claude Code plugin.")
+			_ = os.Remove(filepath.Join(h.Home, "claude.log"))
+		}
+		out, err = h.uninstall("", UninstallOptions{Yes: true})
+		if applied {
+			runWant(t, out, err, "Removed: Claude Code plugin, Rex plugin, Switch from RaptorPack 3.")
+			wantNone(t, out, "which stays")
+			h.wantClaudeLog(append(slices.Clone(claudeTakenOut), "plugin marketplace add "+h.v3)...)
+			h.wantClaudeKnown(theirMarket)
+		} else {
+			runWant(t, out, err, "RaptorPack 3 installed a part of these, which stays: Claude Code plugin.", "Removed: Rex plugin, Switch from RaptorPack 3.")
+			h.wantClaudeLog()
+			h.wantSnapshot(back)
+		}
+		h.wantThere(false, h.Installed())
+	}
+}
+
+// Without the Pi status, its link would lead nowhere. That counts without Pi too.
+func TestV3HomePiStatusIsNeeded(t *testing.T) {
+	for _, hasPi := range []bool{false, true} {
+		h := newV3Home(t)
+		if hasPi {
+			hookStub(t, "pi", "0.62.0", "0")
+		}
+		editPut(t, filepath.Join(h.v3, "agents", "pi-rex-status.ts"), string(assets.PiStatus), 0o644)
+		path := filepath.Join(h.Home, ".pi", "agent", "extensions", "rex-status.ts")
+		target := filepath.Join(h.extensions(), "agents", "pi-rex-status.ts")
+		h.link(target, path)
+		back, checkout := h.afterwards(), h.checkoutSnapshot()
+
+		before := h.snapshot()
+		_, err := h.setupV3(switchV3AndRex)
+		runWantErr(t, err, "it needs Pi status (not installed). Run `raptorpack setup --only switch-from-3,rex-plugin,pi-status`")
+		h.wantSnapshot(before)
+
+		out, err := h.setupV3(SetupOptions{Yes: true, Only: append([]string{"pi-status"}, switchV3AndRex.Only...)})
+		runWant(t, out, err, "Installed: Switch from RaptorPack 3, Pi status, Rex plugin.")
+		editWant(t, path, string(assets.PiStatus), 0o644)
+		out, err = h.uninstallV3("")
+		runWant(t, out, err, "Put back the link "+path+" to "+target)
+		h.wantBack(back, checkout)
+
+		// The default choice has it.
+		out, err = h.setupV3(SetupOptions{Yes: true})
+		runWant(t, out, err, "Installed: Switch from RaptorPack 3, Pi status, Rex plugin")
+		editWant(t, path, string(assets.PiStatus), 0o644)
+	}
+}

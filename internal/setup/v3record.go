@@ -83,6 +83,9 @@ func adoptV3(env Env, items []Item) (outside []string, err error) {
 
 	for i := range items {
 		it := &items[i]
+		if it.claude != nil {
+			_, it.claude.v3 = v3.Items[it.ID]["claude plugin "+claudePluginID]
+		}
 		id := it.ID
 		if id == idCodexHooks {
 			id = "switch-from-2" // the item that changed 2.0's

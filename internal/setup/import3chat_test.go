@@ -2,6 +2,8 @@ package setup
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -170,4 +172,30 @@ func TestImportV3ChatsBroken(t *testing.T) {
 	h.putV3Chat(v3Tabs, v3Posts)
 	h.put(h.Database(), "not a database")
 	runWant(t, h.importAll(), nil, nothingLeftV3, "  - the chats of RaptorPack 3, since ")
+}
+
+// The database of a 2.0 from before the import has the first step of the schema.
+func TestImportIntoAnOlderDatabase(t *testing.T) {
+	schema, err := os.ReadFile("../store/schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newV1Home(t)
+	h.put(h.Database(), "")
+	db, err := sql.Open("sqlite", h.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(string(schema) + `
+		INSERT INTO tabs (id, instance_id, session_id, session_label, window_id, label, position) VALUES (1, 'i0', 's0', 'work', 'w0', 'mine', 1);
+		INSERT INTO threads (id, tab_id) VALUES (1, 1);
+		PRAGMA user_version = 1;`)
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	h.putV3Chat(v3Tabs, v3Posts)
+	runWant(t, h.importAll(), nil, "Copied from RaptorPack 3:\n  - 2 chat threads of the tab \"api\", to ")
+	h.wantRows("SELECT label || ' ' || coalesce(imported, 'none') FROM threads JOIN tabs ON tabs.id = tab_id ORDER BY threads.id",
+		"mine none", "api v3/1", "api v3/2")
+	h.wantRows("PRAGMA user_version", "2")
 }

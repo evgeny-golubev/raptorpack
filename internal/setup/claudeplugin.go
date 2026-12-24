@@ -76,6 +76,7 @@ type claudePlugin struct {
 	market   string // the marketplace's, which setup writes
 	saved    string // the claudeCarry of a run until it ends, in raptorpack's state
 	removing bool
+	v3       bool // RaptorPack 3 lists the plugin as its own, see adoptV3
 	missing  func() string
 	read     func() (claudeFiles, error)
 }
@@ -225,6 +226,16 @@ func (it Item) claudeEarlier() string {
 		return ""
 	}
 	return source
+}
+
+// claudeIsV3 tells whether the listed plugin is RaptorPack 3's by now: 2.0 listed it,
+// and setup never put its own marketplace in the place of the other one.
+func (it Item) claudeIsV3() bool {
+	if it.claude == nil || !it.claude.v3 || !it.recorded() || it.record.Marketplace != "" {
+		return false
+	}
+	files, err := it.claude.read()
+	return err == nil && !files.marketplace && files.installed[claudePluginID] != ""
 }
 
 // claudeCommands returns the arguments of each `claude` that Apply runs.
@@ -709,6 +720,9 @@ func (it Item) claudeWriteOptions(moves map[string]json.RawMessage) error {
 	f, err := it.claudeSettings()
 	if err == nil && f.Link != "" {
 		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
+	}
+	if err == nil {
+		err = f.removeLeftovers()
 	}
 	if err != nil {
 		return err

@@ -222,7 +222,7 @@ func TestV3PartsWithoutSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = trial.setupFrom(rexBinary, "", hooksOnly)
-	runWant(t, out, err, "Claude Code hooks was edited, so it's left alone", "Nothing to change.")
+	runWant(t, out, err, "Claude Code hooks was edited, so it's left alone", nothingElse)
 	unchanged()
 }
 
@@ -244,7 +244,7 @@ func TestV3PartsEdited(t *testing.T) {
 			h.edit(filepath.Join(h.Home, c.file), c.old, c.new)
 			before := h.snapshot()
 			out, err := h.setupFrom(rexBinary, "", SetupOptions{Yes: true, Only: []string{c.id}})
-			runWant(t, out, err, "was edited, so it's left alone", "Nothing to change.")
+			runWant(t, out, err, "was edited, so it's left alone", nothingElse)
 			h.wantSnapshot(before)
 		})
 	}

@@ -401,10 +401,10 @@ func TestRunNeedsEdited(t *testing.T) {
 			o := SetupOptions{Only: []string{"first", "second"}}
 			want := other + " is left alone too, since it needs " + edited + "."
 			out, err := runInstall(h.needItems(true, "1", "2"), "n\n", o)
-			runWant(t, out, err, want, "Nothing to change.")
+			runWant(t, out, err, want, nothingElse)
 			o.Yes = true
 			out, err = runInstall(h.needItems(true, "1", "2"), "", o)
-			runWant(t, out, err, edited+" was edited, so it's left alone", want, "Nothing to change.")
+			runWant(t, out, err, edited+" was edited, so it's left alone", want, nothingElse)
 			h.wantSnapshot(before)
 		})
 	}
@@ -534,7 +534,7 @@ func TestRunInstalledButUnavailable(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "rel")
 	const reason = "Claude Code hooks: can't be changed and stays as it is: $CLAUDE_CONFIG_DIR must be a full path"
 	out, err := h.setup("", SetupOptions{Yes: true})
-	runWant(t, out, err, reason, "Nothing to change.")
+	runWant(t, out, err, reason, nothingElse)
 	_, err = h.setup("", SetupOptions{Yes: true, Only: []string{"hooks-claude"}})
 	runWantErr(t, err, "$CLAUDE_CONFIG_DIR must be a full path")
 	h.wantSnapshot(installed)
@@ -618,11 +618,11 @@ func TestRunEdited(t *testing.T) {
 	edited := h.snapshot()
 
 	out, err := h.setup("", SetupOptions{Yes: true})
-	runWant(t, out, err, "Rex plugin was edited, so it's left alone: "+h.lua+" was changed", "Nothing to change.")
+	runWant(t, out, err, "Rex plugin was edited, so it's left alone: "+h.lua+" was changed", nothingElse)
 	out, err = h.setup("", SetupOptions{DryRun: true})
 	runWant(t, out, err, "Replace "+h.lua+" (")
 	out, err = h.setup("\nn\n", SetupOptions{})
-	runWant(t, out, err, "also to what you edited?", "Nothing to change.")
+	runWant(t, out, err, "also to what you edited?", nothingElse)
 	h.wantSnapshot(edited)
 	out, err = h.setup("\ny\n", SetupOptions{})
 	runWant(t, out, err, "Installed: Rex plugin.")
@@ -1109,7 +1109,7 @@ func TestRunUninstallStops(t *testing.T) {
 
 	// As hook-checks.md says for a list that is lost.
 	got, err = h.setup("", SetupOptions{Yes: true})
-	runWant(t, got, err, "Claude Code hooks was edited, so it's left alone: ", otherInstall, "Nothing to change.")
+	runWant(t, got, err, "Claude Code hooks was edited, so it's left alone: ", otherInstall, nothingElse)
 	h.wantSnapshot(before)
 	runWant(t, got, nil, "Rex plugin: can't be installed: "+h.LuaPlugin()+" is there already, and "+h.Installed()+" doesn't list it: move it away first")
 	if err := os.RemoveAll(h.LuaPlugin()); err != nil {
@@ -1188,5 +1188,69 @@ func TestRunFolderLinkStaysReplaced(t *testing.T) {
 			}
 			h.wantSnapshot(before)
 		})
+	}
+}
+
+// A killed run leaves copies of the file that it was writing.
+func TestLeftoverCopies(t *testing.T) {
+	h := newItemHome(t)
+	hookStub(t, "claude", "2.1.347", "0")
+	o := SetupOptions{Yes: true, Only: []string{"rex-plugin", "hooks-claude"}}
+	var ours, theirs []string
+	for _, path := range []string{h.init, h.json} {
+		folder, name := filepath.Split(path)
+		ours = append(ours, folder+"."+name+".123.tmp", folder+"."+name+backupSuffix+".123.tmp")
+		theirs = append(theirs, folder+"."+name+".tmp", folder+"."+name+".x.tmp", folder+name+".123.tmp", folder+".other.123.tmp",
+			filepath.Join(folder, "."+name+".45.tmp", "file"))
+	}
+	for _, path := range theirs {
+		editPut(t, path, "theirs", 0o600)
+	}
+	link := filepath.Join(filepath.Dir(h.init), ".init.lua.67.tmp")
+	h.link(theirs[0], link)
+	check := func() {
+		t.Helper()
+		h.wantThere(false, ours...)
+		h.wantThere(true, append(theirs, link)...)
+	}
+	put := func() {
+		for _, path := range ours {
+			editPut(t, path, "a copy", 0o600)
+		}
+	}
+
+	put()
+	out, err := h.setup("", o)
+	runWant(t, out, err, "Installed: Rex plugin, Claude Code hooks.")
+	check()
+	put()
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Claude Code hooks, Rex plugin.")
+	check()
+
+	// Also when the run was killed before it changed the file itself.
+	out, err = h.setup("", o)
+	runWant(t, out, err)
+	for _, path := range []string{h.init, h.json} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put()
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: ")
+	check()
+}
+
+func TestNextStepsOnce(t *testing.T) {
+	h := newItemHome(t)
+	hookStub(t, "pi", "0.62.0", "0")
+	hookStub(t, "agy", "1.5.22", "0")
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"hooks-pi", "pi-status", "skills-pi", "skills-agy", "statusline-agy"}})
+	runWant(t, out, err, "Next steps:\n- ")
+	for _, line := range []string{"Type `/reload` in each Pi that runs", "Restart each Antigravity that runs."} {
+		if got := strings.Count(out, line); got != 1 {
+			t.Errorf("%q is there %d times:\n%s", line, got, out)
+		}
 	}
 }

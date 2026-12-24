@@ -565,7 +565,8 @@ func TestRefreshWithoutADaemon(t *testing.T) {
 	}
 
 	out, _, err = h.refresh("", true, false)
-	runWant(t, out, err, "The installed items need no change.\n")
+	runWant(t, out, err, "Rex plugin was edited, so it's left alone", nothingElse)
+	wantNone(t, out, "need no change")
 	if strings.Contains(out, "Trust the hooks") {
 		t.Errorf("Codex needn't trust its hooks again:\n%s", out)
 	}

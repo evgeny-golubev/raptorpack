@@ -118,16 +118,20 @@ func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
 }
 
 func (d dialog) install(items []Item, o SetupOptions) error {
-	chosen, err := d.choose(items, o.Only)
+	chosen, stays, err := d.choose(items, o.Only)
 	if err != nil {
 		return err
 	}
-	jobs, _, err := d.review(chosen)
+	jobs, left, err := d.review(chosen)
 	if err != nil {
 		return err
 	}
 	if len(jobs) == 0 {
-		d.say("\nNothing to change.\n")
+		if stays || len(left) > 0 {
+			d.say("%s", nothingElse)
+		} else {
+			d.say("\nNothing to change.\n")
+		}
 		if o.DryRun {
 			return nil
 		}
@@ -179,6 +183,9 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	return d.reload(jobs)
 }
 
+// nothingElse ends a run without changes that named an item which stays as it is.
+const nothingElse = "\nNothing else to change.\n"
+
 func (d dialog) installed(jobs []job) {
 	if len(jobs) == 0 {
 		return
@@ -186,7 +193,7 @@ func (d dialog) installed(jobs []job) {
 	d.say("\nInstalled: %s.\n", titles(jobs))
 	var notes []string
 	for _, j := range jobs {
-		if j.item.Note != "" {
+		if j.item.Note != "" && !slices.Contains(notes, j.item.Note) {
 			notes = append(notes, j.item.Note)
 		}
 	}
@@ -394,6 +401,10 @@ func (d dialog) leaveV3(env Env, items []Item) {
 	}
 	var theirs []job
 	for _, it := range items {
+		if it.claudeIsV3() {
+			theirs = append(theirs, job{item: it})
+			it.record.Programs = slices.DeleteFunc(it.record.Programs, func(id string) bool { return id == it.ID })
+		}
 		if len(it.adopted) == 0 {
 			continue
 		}
@@ -640,8 +651,9 @@ type choice struct {
 	on        bool
 }
 
-// choose returns the items to install: those in only, or what the user picks.
-func (d dialog) choose(items []Item, only []string) ([]Item, error) {
+// choose returns the items to install: those in only, or what the user picks. stays
+// is true when it named an installed or chosen one that can't be changed.
+func (d dialog) choose(items []Item, only []string) (chosen []Item, stays bool, err error) {
 	var choices []choice
 	for _, it := range items {
 		if only != nil && !slices.Contains(only, it.ID) {
@@ -649,27 +661,29 @@ func (d dialog) choose(items []Item, only []string) ([]Item, error) {
 		}
 		label, available := it.label()
 		if !available && only != nil {
-			return nil, fmt.Errorf("%s %s", it.Title, label)
+			return nil, false, fmt.Errorf("%s %s", it.Title, label)
 		}
 		if !available && (d.yes || d.dryRun) {
 			d.say("%s: %s\n", it.Title, label)
 		}
+		stays = stays || !available && it.installed()
 		on := available && (only != nil || it.claude == nil || it.installed())
 		choices = append(choices, choice{item: it, label: label, available: available, on: on})
 	}
 	if only == nil && !d.yes && !d.dryRun {
 		if err := d.menu(choices); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 
-	var chosen []Item
 	for _, c := range choices {
 		if c.on {
 			chosen = append(chosen, c.item)
 		}
 	}
-	return d.checkNeeds(items, chosen, only != nil)
+	count := len(chosen)
+	chosen, err = d.checkNeeds(items, chosen, only != nil)
+	return chosen, stays || len(chosen) < count, err
 }
 
 // checkNeeds drops the items whose needs aren't met, or fails when the user

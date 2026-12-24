@@ -367,6 +367,7 @@ func (d dialog) refreshItems(env Env) (done []job, loadable bool, err error) {
 		return nil, false, err
 	}
 	var chosen []Item
+	stays := false
 	for _, it := range items {
 		if !it.recorded() {
 			continue
@@ -377,17 +378,24 @@ func (d dialog) refreshItems(env Env) (done []job, loadable bool, err error) {
 		case Unavailable:
 			label, _ := it.label()
 			d.say("\n%s: %s\n", it.Title, label)
+			stays = true
 		}
 	}
+	count := len(chosen)
 	if chosen, err = d.checkNeeds(items, chosen, false); err != nil {
 		return nil, false, err
 	}
-	jobs, _, err := d.review(chosen)
+	stays = stays || len(chosen) < count
+	jobs, left, err := d.review(chosen)
 	if err != nil {
 		return nil, false, err
 	}
 	if len(jobs) == 0 {
-		d.say("\nThe installed items need no change.\n")
+		if stays || len(left) > 0 {
+			d.say("%s", nothingElse)
+		} else {
+			d.say("\nThe installed items need no change.\n")
+		}
 		return nil, true, nil
 	}
 	if err := check(jobs); err != nil {

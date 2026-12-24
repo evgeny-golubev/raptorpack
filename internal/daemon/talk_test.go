@@ -901,6 +901,34 @@ func TestDaemonWithoutItsDatabase(t *testing.T) {
 	}
 }
 
+// An older 2.0 made the database with the first step of the schema only.
+func TestDaemonUpgradesAnOlderDatabase(t *testing.T) {
+	p := isolate(t)
+	uiMust(t, os.MkdirAll(p.State, 0o700))
+	schema, err := os.ReadFile("../store/schema.sql")
+	uiMust(t, err)
+	db, err := sql.Open("sqlite", p.Database())
+	uiMust(t, err)
+	_, err = db.Exec(string(schema) + `
+		INSERT INTO tabs (id, instance_id, session_id, session_label, window_id, label, position) VALUES (1, 'i0', 's0', 'work', 'w0', 'mine', 1);
+		PRAGMA user_version = 1;`)
+	uiMust(t, err, db.Close())
+	start(t, p, "1", false)
+	uiMust(t, stopped(t, p))
+	if log := readLog(t, p); strings.Contains(log, "no conversation") {
+		t.Error(log)
+	}
+
+	db, err = sql.Open("sqlite", p.Database())
+	uiMust(t, err)
+	var got string
+	err = db.QueryRow(`SELECT label || ' ' || (SELECT count(imported) FROM threads) || ' ' || (SELECT user_version FROM pragma_user_version) FROM tabs`).Scan(&got)
+	uiMust(t, err, db.Close())
+	if got != "mine 0 2" {
+		t.Errorf("the database has %q", got)
+	}
+}
+
 func TestParentOf(t *testing.T) {
 	parent, tty, err := parentOf(testContext(t), os.Getpid())
 	if err != nil || parent != os.Getppid() || tty == "" {
