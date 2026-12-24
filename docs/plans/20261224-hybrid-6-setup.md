@@ -72,7 +72,7 @@ Not checked, since it needs the real program: what `claude plugin marketplace ad
    - an `extensions/raptorpack` folder is there that no record lists: "move it away first";
    - `init.lua` returns early, or still loads another `extensions.X` from a linked folder after the switches. The text names the line.
 3. **A linked `extensions` folder.** The engine gets a folder-link step in front of the item's files:
-   - The plan shows `Replace the link ~/.config/rex/extensions -> <target> with a folder`. The files are planned as if the link were gone, so nothing is read or written behind it.
+   - The plan shows `Replace the link ~/.config/rex/extensions -> <target> with a folder`, and names the other Lua modules in the target, which Rex won't find until uninstall. The files are planned as if the link were gone, so nothing is read or written behind it.
    - The old target goes into `installed.json` first (`Replaced`, a map from the path to the link's target). Then a new folder is made beside it, the link is removed and the folder renamed into place. The next run finishes after a crash at any point. Just before the change it checks that the link still has the target that was shown.
    - v3's `.raptorpack-backup` links are never read, changed or removed.
    - A real `extensions` folder (a 1.x clone) stays, and only `raptorpack/` is added to it.

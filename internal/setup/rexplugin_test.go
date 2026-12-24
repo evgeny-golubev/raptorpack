@@ -467,6 +467,8 @@ func TestRexPluginUnavailable(t *testing.T) {
 		"another extension": {linked("theirs()\nrequire(\"extensions.mine\")\nrequire 'extensions.mine2'\n"),
 			"loads another extension on lines 2, 3, and setup would replace the link "},
 		"a file of an extension": {linked("dofile(home .. \"/.config/rex/extensions/mine/x.lua\")\n"), "loads another extension on line 1, "},
+		"a module with a slash":  {linked("require(\"extensions/mine\")\n"), "loads another extension on line 1, "},
+		"a path made of parts":   {linked("dofile(dir .. \"/extensions/mine.lua\")\n"), "loads another extension on line 1, "},
 	} {
 		for _, from20 := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
@@ -493,6 +495,17 @@ func TestRexPluginUnavailable(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The user's other files may load what is behind the link, which init.lua doesn't show.
+func TestRexPluginNamesWhatElseIsBehindTheLink(t *testing.T) {
+	h := newItemHome(t)
+	checkout := h.checkout()
+	for _, path := range []string{"mine.lua", "keys/init.lua", "rex-flow/init.lua", ".git/x.lua", "docs/x.md", "README.md"} {
+		editPut(t, filepath.Join(checkout, path), "", 0o644)
+	}
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{"rex-plugin"}})
+	runWant(t, out, err, " with a folder\nRex won't find what else is there until uninstall puts the link back: keys, mine.lua\n")
 }
 
 // Setup leaves an empty folder that no record lists when it fails at the first file.

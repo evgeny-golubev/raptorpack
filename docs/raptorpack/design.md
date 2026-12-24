@@ -736,7 +736,8 @@ tabs and the pond are settings, and `setup --only plugin-changes` exits 2 and na
 
 **Linked folders.** RaptorPack 3 and many 1.x installs have
 `~/.config/rex/extensions` as a link to a checkout. Setup never writes through it.
-It shows the link, saves its target under `Replaced` in `installed.json`, and puts a
+It shows the link and names the other modules behind it, which Rex won't find until
+uninstall puts the link back. It saves the target under `Replaced` in `installed.json`, and puts a
 real folder in its place. A real `extensions` folder stays, and only `raptorpack/`
 is added.
 

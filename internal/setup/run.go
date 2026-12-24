@@ -905,6 +905,9 @@ func (d dialog) show(it Item, p Plan) {
 		changed = true
 		if s.folder {
 			d.say("Replace the link %s -> %s with a folder\n", s.file.Path, s.file.Link)
+			if others := otherModules(s.file.Path); len(others) > 0 {
+				d.say("Rex won't find what else is there until uninstall puts the link back: %s\n", strings.Join(others, ", "))
+			}
 			continue
 		}
 		if s.file.managed {

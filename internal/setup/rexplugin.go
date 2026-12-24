@@ -101,7 +101,8 @@ func initNeeds(env Env) (needs []string, reason string) {
 	return needs, ""
 }
 
-var anyExtension = regexp.MustCompile(`\bextensions\.\w|\brex/extensions/`)
+// The path of another program's extensions, such as VS Code's, doesn't count.
+var anyExtension = regexp.MustCompile(`\bextensions\.\w|\brex/extensions/|^["'\[=]+/?extensions/\w`)
 
 // otherExtensions returns the numbers of the lines outside our block that load
 // something of the extensions folder that no switch comments out.
@@ -116,6 +117,23 @@ func otherExtensions(data []byte) (lines []int) {
 		}
 	}
 	return slices.Compact(lines)
+}
+
+// otherModules lists what Rex can load from the extensions folder besides
+// RaptorPack's own, of any version.
+func otherModules(folder string) (names []string) {
+	entries, _ := os.ReadDir(folder)
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || name == "raptorpack" || familySwitch.token.MatchString(name) {
+			continue
+		}
+		inside, _ := filepath.Glob(filepath.Join(folder, name, "*.lua"))
+		if len(inside) > 0 || filepath.Ext(name) == ".lua" {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // unlistedPlugin tells why the folder of the plugin can't be used, when it is
