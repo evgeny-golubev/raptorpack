@@ -27,10 +27,11 @@ const claudeStub = `#!/bin/sh
 printf '%s\n' "$*" >>"$HOME/claude.log"
 fail() { echo "$1" >&2; exit 1; }
 { [ "$1 $2" = "plugin ${FAKE_FAIL:-}" ] || [ "$2 $3" = "${FAKE_FAIL:-}" ]; } && fail "Plugin not found in marketplace"
-dir=$HOME/.claude/plugins
+home=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+dir=$home/plugins
 known=$dir/known_marketplaces.json installed=$dir/installed_plugins.json
 /bin/mkdir -p "$dir" # PATH has only the stubs
-settings=$HOME/.claude/settings.json
+settings=$home/settings.json
 # Also the lines up to the closing brace, and a comma that is the last one now.
 drop() { [ ! -f "$2" ] || { /usr/bin/awk -v t="$1" '
 	open > 0 || index($0, t) { open += gsub(/[{]/, "{") - gsub(/[}]/, "}"); next }
@@ -1033,6 +1034,62 @@ func TestClaudePluginFailedCommand(t *testing.T) {
 	t.Setenv("FAKE_FAIL", "")
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: Claude Code plugin.")
+}
+
+// Setup and uninstall in a shell with another Claude folder change nothing there, and
+// keep what the first one needs.
+func TestClaudePluginInAnotherFolder(t *testing.T) {
+	const earlier = `"raptorpack": {"source": ` + claudeOurs + `}`
+	for _, moved := range []bool{false, true} { // whether setup's shell sets the folder
+		h := newClaudePluginHome(t)
+		folders := map[bool]string{false: "", true: filepath.Join(h.Home, "work")}
+		names := map[bool]string{false: filepath.Join(h.Home, ".claude"), true: folders[true]}
+		fix := map[bool]string{false: "unset CLAUDE_CONFIG_DIR", true: "set CLAUDE_CONFIG_DIR=" + folders[true]}[moved]
+		claudeFilesPut(t, names[moved], earlier, claudeUserScope(claudePluginID))
+		claudeFilesPut(t, names[!moved], `"raptorpack": {"source": {"source": "github", "repo": "evgeny-golubev/rex-extensions"}}`, claudeUserScope(claudePluginID))
+		t.Setenv("CLAUDE_CONFIG_DIR", folders[moved])
+		h.hookApply("claude-plugin", hookBinary)
+		_ = os.Remove(filepath.Join(h.Home, "claude.log"))
+		before := h.snapshot()
+
+		t.Setenv("CLAUDE_CONFIG_DIR", folders[!moved])
+		why := "RaptorPack's plugins are in " + names[moved] + ", but Claude Code's folder in this shell is " + names[!moved] + ". To change them, " + fix
+		h.hookState("claude-plugin", hookBinary, Unavailable, why)
+		_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+		runWantErr(t, err, "Claude Code plugin can't be changed and stays as it is: "+why)
+		out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+		runWant(t, out, nil, "Claude Code plugin can't be removed: "+why)
+		runWantErr(t, err, "still installed: Claude Code plugin")
+		h.wantClaudeLog()
+		h.wantClaudeFolder(true)
+		h.wantSnapshot(before)
+
+		t.Setenv("CLAUDE_CONFIG_DIR", folders[moved])
+		out, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "Removed: Claude Code plugin.")
+		h.wantClaudeFolder(false)
+		h.wantThere(false, h.Installed())
+		known, err := os.ReadFile(filepath.Join(names[moved], "plugins/known_marketplaces.json"))
+		if err != nil || !strings.Contains(string(known), earlier) {
+			t.Errorf("known_marketplaces.json: %s, %v", known, err)
+		}
+	}
+}
+
+// Another plugin still needs the marketplace that uninstall left.
+func TestClaudePluginMarketplaceOfAnotherFolder(t *testing.T) {
+	h := newClaudePluginHome(t)
+	claudeFilesPut(t, filepath.Join(h.Home, ".claude"), `"other": {}`, claudeUserScope("raptorpack-task-list@raptorpack"))
+	h.hookApply("claude-plugin", hookBinary)
+	out, err := h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Claude Code plugin.")
+	h.wantClaudeFolder(true)
+
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(h.Home, "work"))
+	h.hookState("claude-plugin", hookBinary, Unavailable, "unset CLAUDE_CONFIG_DIR")
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "since Claude Code may still get plugins from it.")
+	h.wantClaudeFolder(true)
 }
 
 func TestClaudePluginFiles(t *testing.T) {

@@ -852,6 +852,10 @@ marketplace add` on that folder.
 - `installed.json` keeps the earlier source as `Marketplace`, and uninstall adds it
   again. While other plugins come from our marketplace, it and its folder stay, also
   with `--purge`.
+- `installed.json` also keeps Claude Code's folder as `ClaudeFolder`, while the plugin or
+  the marketplace is there. In a shell where `CLAUDE_CONFIG_DIR` leads to another one, the
+  item is unavailable for `setup` and stays at `uninstall`, `--purge` keeps the
+  marketplace's folder, and the text says what to set.
 - Only a stub `claude` has run this so far.
 
 **Purge** comes after the reload, and is skipped when that fails. It deletes only

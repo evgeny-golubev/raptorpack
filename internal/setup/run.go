@@ -532,7 +532,7 @@ func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
 		next, last := claude.unfinished()
 		market = []string{claude.market, next, last}
 		files, err := claude.readFiles()
-		marketUsed = err != nil || files.marketplace
+		marketUsed = err != nil || files.marketplace || claude.elsewhere()
 	}
 	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
 	pluginData, patches := p.PluginData(""), filepath.Join(p.State, "diff")

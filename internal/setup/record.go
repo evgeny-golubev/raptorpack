@@ -36,6 +36,8 @@ type record struct {
 	// The source of Claude Code's raptorpack marketplace that ours replaced, as
 	// `claude plugin marketplace add` takes it.
 	Marketplace string `json:",omitempty"`
+	// Claude Code's folder that has the plugin or our marketplace.
+	ClaudeFolder string `json:",omitempty"`
 }
 
 type fileRecord struct {
@@ -145,7 +147,7 @@ func (r *record) knownPath(id, path string) string {
 }
 
 func (r *record) save() error {
-	if len(r.Files)+len(r.Links)+len(r.Replaced)+len(r.Folders)+len(r.Programs) == 0 {
+	if len(r.Files)+len(r.Links)+len(r.Replaced)+len(r.Folders)+len(r.Programs)+len(r.ClaudeFolder) == 0 {
 		if err := fileRemove(r.path); !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

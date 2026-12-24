@@ -73,6 +73,7 @@ var claudePluginFiles = raptorpack.PluginFiles
 // another known source, and carries over their plugins with their options.
 type claudePlugin struct {
 	folder   string // Claude's, with plugins/ in it
+	recorded string // the record's ClaudeFolder
 	market   string // the marketplace's, which setup writes
 	saved    string // the claudeCarry of a run until it ends, in raptorpack's state
 	removing bool
@@ -119,7 +120,7 @@ func claudePluginItem(env Env) Item {
 	if env.Paths.Moved() {
 		it.unavailable = notInTrial
 	}
-	folder := filepath.Join(env.Paths.Home, ".claude")
+	folder := claudeDefaultFolder(env.Paths.Home)
 	if moved := env.Getenv("CLAUDE_CONFIG_DIR"); moved != "" {
 		folder = moved
 	}
@@ -134,6 +135,28 @@ func claudePluginItem(env Env) Item {
 	return it
 }
 
+func claudeDefaultFolder(home string) string { return filepath.Join(home, ".claude") }
+
+// elsewhere tells whether setup installed the plugin in another folder than this
+// shell's.
+func (c *claudePlugin) elsewhere() bool {
+	if c.recorded == "" || c.recorded == c.folder {
+		return false
+	}
+	recorded, err := os.Stat(c.recorded)
+	return err != nil || !sameFile(c.folder, recorded)
+}
+
+// claudeElsewhereText names that folder, and what to set.
+func (it Item) claudeElsewhereText() string {
+	c := it.claude
+	set := "set CLAUDE_CONFIG_DIR=" + c.recorded
+	if c.recorded == claudeDefaultFolder(it.home) {
+		set = "unset CLAUDE_CONFIG_DIR"
+	}
+	return fmt.Sprintf("RaptorPack's plugins are in %s, but Claude Code's folder in this shell is %s. To change them, %s", c.recorded, c.folder, set)
+}
+
 // claudeState is the state of the plugin, or as a removal, of what uninstall
 // would take out.
 func (it Item) claudeState() (State, string) {
@@ -143,6 +166,9 @@ func (it Item) claudeState() (State, string) {
 	}
 	if c.removing && !it.recorded() {
 		return Absent, ""
+	}
+	if c.elsewhere() && (it.recorded() || c.hasFolder()) {
+		return Unavailable, it.claudeElsewhereText()
 	}
 	if reason := c.missing(); reason != "" && c.removing {
 		return Outdated, reason // only the list loses it
@@ -235,7 +261,7 @@ func (it Item) claudeIsV3() bool { return it.recorded() && it.claudeFromV3() }
 // own marketplace in the place of the other one. It counts as RaptorPack 3's too when
 // that one's list can't be read.
 func (it Item) claudeFromV3() bool {
-	if it.claude == nil || it.record.Marketplace != "" {
+	if it.claude == nil || it.record.Marketplace != "" || it.record.ClaudeFolder != "" {
 		return false
 	}
 	files, err := it.claude.read()
@@ -423,6 +449,7 @@ func (it Item) claudeApply() error {
 			if err := c.removeFolder(); err != nil {
 				return err
 			}
+			it.record.ClaudeFolder = ""
 		}
 		r := it.record
 		r.Programs = slices.DeleteFunc(r.Programs, func(id string) bool { return id == it.ID })
@@ -502,6 +529,7 @@ func (it Item) claudeApply() error {
 // claudeList adds the item to installed.json.
 func (it Item) claudeList() error {
 	r := it.record
+	r.ClaudeFolder = it.claude.folder
 	if !slices.Contains(r.Programs, it.ID) {
 		r.Programs = append(r.Programs, it.ID)
 	}
