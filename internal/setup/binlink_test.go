@@ -210,6 +210,54 @@ func TestBinLinkKeepsThePathOfTheHooks(t *testing.T) {
 	}
 }
 
+// A link of the user's to the command link is no other binary: with it as the
+// target, both would lead to each other.
+func TestBinLinkBehindAnotherLink(t *testing.T) {
+	for name, second := range map[string]func(h itemHome) string{
+		"a link": func(h itemHome) string {
+			path := filepath.Join(filepath.Dir(h.Home), "bin", "raptorpack")
+			h.link(h.binLink(), path)
+			return path
+		},
+		"links with another name, one relative": func(h itemHome) string {
+			folder := filepath.Join(filepath.Dir(h.Home), "bin")
+			h.link(h.binLink(), filepath.Join(folder, "rp"))
+			h.link("rp", filepath.Join(folder, "raptor"))
+			return filepath.Join(folder, "raptor")
+		},
+		"relative links in a linked folder": func(h itemHome) string {
+			folder := filepath.Join(filepath.Dir(h.Home), "deep", "er", "bin")
+			h.link("../../../home/.local/bin/raptorpack", filepath.Join(folder, "raptorpack"))
+			linked := filepath.Join(filepath.Dir(h.Home), "bin")
+			h.link(folder, linked)
+			return filepath.Join(linked, "raptorpack")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			binary := h.linkBinary()
+			hookStub(t, "claude", "2.1.347 (Claude Code)", "0")
+			o := SetupOptions{Yes: true, Only: []string{"bin-link", "hooks-claude"}}
+			out, err := h.setupFrom(binary, "", o)
+			runWant(t, out, err, "Installed: ")
+			path := second(h)
+			if _, err := os.Stat(path); err != nil {
+				t.Fatal(err)
+			}
+			installed := h.snapshot()
+
+			out, err = h.setupFrom(path, "", o)
+			runWant(t, out, err, "Nothing to change.")
+			var refreshed strings.Builder
+			replace := func() (bool, error) { return false, nil }
+			err = Refresh(NewEnv(h.Paths, path), RefreshOptions{Yes: true, ReplaceDaemon: replace}, strings.NewReader(""), &refreshed)
+			runWant(t, refreshed.String(), err, "The installed items need no change.")
+			h.wantLink(h.binLink(), binary)
+			h.wantSnapshot(installed)
+		})
+	}
+}
+
 func TestNoBinLinkInATrial(t *testing.T) {
 	normal, trial := newTrial(t)
 	binary := normal.linkBinary()

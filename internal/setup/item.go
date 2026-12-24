@@ -409,6 +409,9 @@ func (it Item) checkPlaces() error {
 		if len(c.ours.Link) == 0 {
 			continue
 		}
+		if target := c.ours.Link[0]; leadsThrough(linkTarget(c.path, target), c.path) {
+			return fmt.Errorf("%s can't be a link to %s, which leads back to %s", c.path, target, c.path)
+		}
 		f, err := it.readChange(c)
 		if err != nil {
 			return err

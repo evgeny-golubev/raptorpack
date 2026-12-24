@@ -352,3 +352,15 @@ func TestLinkOverFilesWithAFinderFile(t *testing.T) {
 	h.want(h.uninstall(""))
 	h.wantSnapshot(before)
 }
+
+func TestManagedLinkToItself(t *testing.T) {
+	h := newItemHome(t)
+	path := filepath.Join(h.Home, "bin", "ours")
+	other := filepath.Join(h.Home, "other")
+	h.link(path, other)
+	link := managedLink(path, other)
+	link.overLink = true
+	if s, reason := h.item(link).State(); s != Unavailable || !strings.Contains(reason, "leads back to "+path) {
+		t.Errorf("state %v, %q", s, reason)
+	}
+}

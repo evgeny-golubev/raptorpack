@@ -24,15 +24,32 @@ func (env Env) bin() string {
 }
 
 func (env Env) behindBinLink() string {
-	target, err := os.Readlink(env.Binary)
-	if err != nil || filepath.Base(env.Binary) != filepath.Base(env.binLinkPath()) {
+	path := env.binLinkPath()
+	target, err := os.Readlink(path)
+	if err != nil || !leadsThrough(env.Binary, path) {
 		return env.Binary
 	}
-	folder, err := os.Stat(filepath.Dir(env.Binary))
-	if err != nil || !sameFile(filepath.Dir(env.binLinkPath()), folder) {
-		return env.Binary
+	return linkTarget(path, target)
+}
+
+// leadsThrough tells whether path is link, or a link that leads there.
+func leadsThrough(path, link string) bool {
+	folder, statErr := os.Stat(filepath.Dir(link))
+	for range 40 { // more than macOS follows
+		if path == link || statErr == nil && filepath.Base(path) == filepath.Base(link) && sameFile(filepath.Dir(path), folder) {
+			return true
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return false
+		}
+		// A relative target counts from the real folder.
+		if real, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+			path = filepath.Join(real, filepath.Base(path))
+		}
+		path = linkTarget(path, target)
 	}
-	return linkTarget(env.Binary, target)
+	return false
 }
 
 // homebrewPrefix finds Homebrew's folder when binary is the cask's, in

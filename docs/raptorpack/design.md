@@ -743,7 +743,8 @@ is added.
 
 **Links of our own** are the dev link and `bin-link`. An older link in the place of
 `bin-link` is saved in `Replaced` too, and comes back at uninstall. A link that the
-user changed since is never replaced, also not after a `y`.
+user changed since is never replaced, also not after a `y`. When setup is called
+through `bin-link`, or through a link that leads there, the target of `bin-link` counts as the binary.
 
 **What needs what.** `Item.Needs`: `rex-plugin` needs each switch that has active
 lines, and each switch needs `rex-plugin`. With `--only`, an unmet need writes
