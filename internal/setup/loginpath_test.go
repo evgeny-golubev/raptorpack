@@ -57,12 +57,18 @@ func TestLoginPathUnknown(t *testing.T) {
 
 func TestLoginPathLimit(t *testing.T) {
 	newItemHome(t)
-	shell := shellStub(t, "echo /a:/b; exec /bin/sleep 60")
-	start := time.Now()
-	if got, known := loginPath(shell, 200*time.Millisecond); known || got != "" {
-		t.Errorf("login PATH %q, %v", got, known)
-	}
-	if took := time.Since(start); took > 10*time.Second {
-		t.Errorf("it took %v", took)
+	for name, script := range map[string]string{
+		"the shell hangs":            "echo /a:/b; exec /bin/sleep 20",
+		"a program holds its output": "/bin/sleep 20 & echo /a:/b",
+	} {
+		t.Run(name, func(t *testing.T) {
+			start := time.Now()
+			if got, known := loginPath(shellStub(t, script), 200*time.Millisecond); known || got != "" {
+				t.Errorf("login PATH %q, %v", got, known)
+			}
+			if took := time.Since(start); took > 10*time.Second {
+				t.Errorf("it took %v", took)
+			}
+		})
 	}
 }

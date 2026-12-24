@@ -391,6 +391,18 @@ func TestRunNeedsNo(t *testing.T) {
 	}
 }
 
+// Without one switch the Rex plugin can't go in, and then the other switch, which
+// was looked at before it, would leave nothing in the place of 1.x.
+func TestRunNeedsDropsWhatWasCheckedBefore(t *testing.T) {
+	h := newV1Clone(t)
+	init := "require(\"extensions.rex-flow\")\n" + v3HomeLine
+	editPut(t, h.init, init, 0o644)
+	out, err := h.setup("n\n2\n\ny\n", SetupOptions{})
+	runWant(t, out, err, "  1 [x] Switch from 1.x ", "  2 [ ] Switch from RaptorPack 3 ",
+		"Rex plugin is left alone, since it needs Switch from RaptorPack 3", "Switch from 1.x is left alone, since it needs Rex plugin")
+	editWant(t, h.init, init, 0o644)
+}
+
 func TestRunNeedsEdited(t *testing.T) {
 	for edited, other := range map[string]string{"First": "Second", "Second": "First"} {
 		t.Run(edited, func(t *testing.T) {

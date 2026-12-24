@@ -27,6 +27,8 @@ const (
 {"n":4,"thread":1,"tab":"i1/w1","kind":"answer","request":1,"from":{"author":"agent","tab":"i1/w1","name":"codex-1"},"text":"parse","at":1734000004.0}
 {"n":5,"thread":1,"tab":"i1/w1","kind":"say","from":{"author":"agent","tab":"i2/w2","name":"claude-1"},"text":"agreed","at":1734000005}
 {"n":6,"thread":3,"tab":"i1/w1","kind":"note","from":{"author":"raptorpack"},"text":"only a note","at":1734000006}
+{"n":7,"thread":2,"tab":"i1/w1","kind":"say","from":{"author":"user"},"text":"thanks","at":1734000007}
+{"n":8,"thread":2,"tab":"i1/w1","kind":"say","from":{"author":"agent","tab":"i1/w1","name":"reviewer"},"text":"done","at":1734000008}
 {"n":1,"thread":1,"tab":"i1/w1","kind":"ask","request":[1],"from":{"author":"agent","tab":"i1/w1","name":"claude-1"},"text":"Which name?","at":1734000001}
 `
 	v3Requests = `{"n":1,"thread":1,"tab":"i1/w1","post":1,"to":{"tab":"i1/w1","name":"codex-1"},"from":{"author":"agent","tab":"i1/w1","name":"claude-1"},"hop":1,"state":"pending","at":1734000001,"state_at":1734000001}
@@ -66,7 +68,8 @@ func TestImportV3Chats(t *testing.T) {
 	first := h.wantThread("v3/1", "api/claude-1 says\n  Which name?\n", "api/codex-1 says\n  parse\n",
 		"an unknown agent says\n  claude-1 of another tab: agreed\n")
 	wantNone(t, first, "nmae", "isn't running")
-	h.wantThread("v3/2", "an unknown agent says\n  Release is out\n")
+	h.wantThread("v3/2", "an unknown agent says\n  Release is out\n",
+		"an unknown agent says\n  user: thanks\n", "an unknown agent says\n  reviewer: done\n")
 	h.wantRows("SELECT concat_ws(' ', instance_id, session_id, window_id, label, position, closed) FROM tabs", "i9 s9 w9 api 3 0")
 	h.wantRows("SELECT concat_ws(' ', name, role, state, block_id, folder) FROM members ORDER BY id",
 		"claude-1 plain away b1 /repo", "codex-1 hub gone b2 /repo", "pi-1 plain gone  /repo")
@@ -162,7 +165,7 @@ func TestImportV3ChatsBroken(t *testing.T) {
 	out := h.importAll()
 	runWant(t, out, nil, "  - 1 broken line of "+v3Chat(h.Home, "tabs.jsonl")+"\n", "  - 3 broken lines of "+posts+"\n",
 		"Copied from RaptorPack 3:\n  - 2 chat threads of the tab \"api\", to ")
-	h.wantRows("SELECT count(*) FROM posts", "4")
+	h.wantRows("SELECT count(*) FROM posts", "6")
 
 	h = newV1Home(t)
 	h.put(filepath.Join(v3Chat(h.Home, "posts.jsonl"), "file"), "")

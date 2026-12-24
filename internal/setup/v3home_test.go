@@ -269,6 +269,45 @@ func TestV3HomeSwitch(t *testing.T) {
 	h.wantLink(h.extensions(), h.v3)
 }
 
+// A file kept the link away in an earlier uninstall, and is there again after the
+// questions of this one. The lines that load what is behind the link stay off.
+func TestV3SwitchStaysWhileTheLinkIsAway(t *testing.T) {
+	h := newV3Home(t)
+	out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+	runWant(t, out, err)
+	mine := filepath.Join(h.extensions(), "mine.lua")
+	putMine := func() error { return os.WriteFile(mine, nil, 0o600) }
+	removeMine := func() {
+		t.Helper()
+		if err := os.Remove(mine); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := putMine(); err != nil {
+		t.Fatal(err)
+	}
+	const blocked = " and now is a folder with mine.lua in it"
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWantErr(t, err, blocked)
+	runWant(t, out, nil, "Removed: Rex plugin.")
+
+	removeMine()
+	var b strings.Builder
+	err = loadable(t, h.Home, func() error {
+		return Uninstall(NewEnv(h.Paths, rexBinary), UninstallOptions{Yes: true}, putMine, strings.NewReader(""), &b)
+	})
+	runWantErr(t, err, "Switch from RaptorPack 3: what it switched off is behind a link that isn't back")
+	runWantErr(t, err, h.extensions()+" was a link to "+h.v3+blocked)
+	runWant(t, b.String(), nil, "Not removed: Switch from RaptorPack 3.")
+	h.v3State(Current, "")
+
+	removeMine()
+	out, err = h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Switch from RaptorPack 3.")
+	editWant(t, h.init, v3HomeInit, 0o644)
+	h.wantLink(h.extensions(), h.v3)
+}
+
 func TestV3SwitchWithoutTheCheckout(t *testing.T) {
 	h := newV3Home(t)
 	out, err := h.setupFrom(rexBinary, "", switchV3AndRex)

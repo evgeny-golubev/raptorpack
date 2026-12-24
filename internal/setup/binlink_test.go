@@ -147,6 +147,20 @@ func TestBinLinkForeignFile(t *testing.T) {
 	editWant(t, h.binLink(), "mine", 0o755)
 }
 
+func TestBinLinkInALinkedFolder(t *testing.T) {
+	h := newItemHome(t)
+	binary := h.linkBinary()
+	if err := os.MkdirAll(filepath.Join(h.Home, "dotfiles", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.link("../dotfiles/bin", filepath.Dir(h.binLink()))
+	before := h.snapshot()
+	h.hookState("bin-link", binary, Unavailable, "nothing is changed behind a linked folder")
+	_, err := h.setupFrom(binary, "", onlyBinLink)
+	runWantErr(t, err, "can't be installed: ")
+	h.wantSnapshot(before)
+}
+
 func TestBinLinkNotNeeded(t *testing.T) {
 	h := newItemHome(t)
 	prefix := brewPrefix(t, "2.5.0")
@@ -156,6 +170,10 @@ func TestBinLinkNotNeeded(t *testing.T) {
 	notAProgram := t.TempDir()
 	editPut(t, filepath.Join(notAProgram, "raptorpack"), "x", 0o644)
 
+	// Which one a relative folder has depends on where the shell is.
+	t.Chdir(filepath.Dir(other))
+	h.loginPath(notAProgram, filepath.Base(other), brew)
+	h.wantNoBinLink(cask)
 	h.loginPath(notAProgram, brew, other)
 	h.wantNoBinLink(cask)
 	h.wantNoBinLink(filepath.Join(brew, "raptorpack"))

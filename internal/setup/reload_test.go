@@ -224,6 +224,33 @@ func TestSetupReplacesTheDaemon(t *testing.T) {
 	h.wantCalls(pluginRestart, configReload)
 }
 
+// The switch is done and the plugin only half there: Rex would run neither.
+func TestReloadNotForHalfAPluginAfterTheSwitch(t *testing.T) {
+	h := newReloadHome(t)
+	h.putV1()
+	flow := "require(\"extensions.rex-flow\")\n"
+	editPut(t, h.init, flow, 0o644)
+	before := crashPoint
+	t.Cleanup(func() { crashPoint = before })
+	crashPoint = func() {
+		if _, err := os.Lstat(h.lua); err == nil {
+			_ = os.Chmod(h.LuaPlugin(), 0o500)
+		}
+	}
+	o := SetupOptions{Yes: true, Only: switchAndRex}
+	out, err := h.setup("", o)
+	crashPoint = before
+	_ = os.Chmod(h.LuaPlugin(), 0o755)
+	runWantErr(t, err, "permission denied")
+	runWant(t, out, nil, "Installed: Switch from 1.x.", "Not done: Rex plugin.")
+	editWant(t, h.init, switchMarker+flow, 0o644)
+	h.wantCalls()
+
+	out, err = h.setup("", o)
+	runWant(t, out, err, "Installed: Rex plugin.")
+	h.wantCalls(configReload)
+}
+
 func TestReloadNotForOtherItems(t *testing.T) {
 	h := newReloadHome(t)
 	hookStub(t, "codex", "codex-cli 0.177.4", "0")
