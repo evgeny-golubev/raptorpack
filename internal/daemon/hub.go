@@ -961,7 +961,7 @@ func (h *hubs) input(run hub.Run, at hubPlace, part map[string]any) error {
 }
 
 func (h *hubs) cantType() error {
-	return fmt.Errorf("%s, which this needs: update Rex Server to 1.0.2 or later", rex.CantType(h.model.status().Rex.Version))
+	return fmt.Errorf("%s, which this needs: update Rex Server to 1.1 or later", rex.CantType(h.model.status().Rex.Version))
 }
 
 // ready asks Rex itself right before a step: another program would run the text, and

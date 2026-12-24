@@ -245,7 +245,7 @@ func (d *Delivery) canType(status wire.RexStatus) bool {
 	}
 	if !d.cantTypeTold || d.cantTypeIn != status.InstanceID {
 		d.cantTypeTold, d.cantTypeIn = true, status.InstanceID
-		d.Log.Warn(rex.CantType(status.Version) + "; update Rex Server to 1.0.2 or later")
+		d.Log.Warn(rex.CantType(status.Version) + "; update Rex Server to 1.1 or later")
 	}
 	return false
 }

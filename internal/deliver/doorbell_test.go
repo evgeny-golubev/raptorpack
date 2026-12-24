@@ -384,7 +384,7 @@ func TestRexServerWithoutInput(t *testing.T) {
 	if got := d.offered(); !strings.Contains(got, fmt.Sprintf("%d to claude-1", claude)) {
 		t.Errorf("hooks may take %s", got)
 	}
-	const line = "Rex Server 1.0.1 can't type into panes; update Rex Server to 1.0.2 or later"
+	const line = "Rex Server 1.0.1 can't type into panes; update Rex Server to 1.1 or later"
 	if got := strings.Count(d.log.String(), line); got != 1 || strings.Contains(d.log.String(), "doorbell not rung") {
 		t.Errorf("logged %d times, or tried to type: %s", got, d.log.String())
 	}
@@ -407,7 +407,7 @@ func TestRexServerRefusesInput(t *testing.T) {
 	if got := d.offered(); got != fmt.Sprintf("%d to claude-1", request) {
 		t.Errorf("hooks may take %q", got)
 	}
-	if got := strings.Count(d.log.String(), "can't type into panes; update Rex Server to 1.0.2 or later"); got != 1 {
+	if got := strings.Count(d.log.String(), "can't type into panes; update Rex Server to 1.1 or later"); got != 1 {
 		t.Errorf("logged %d times: %s", got, d.log.String())
 	}
 }

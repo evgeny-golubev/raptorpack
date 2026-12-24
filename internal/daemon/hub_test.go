@@ -1505,7 +1505,7 @@ func TestHubSend(t *testing.T) {
 }
 
 func TestHubSendWithoutInput(t *testing.T) {
-	const cantType = "Rex Server 1.0.1 can't type into panes, which this needs: update Rex Server to 1.0.2 or later"
+	const cantType = "Rex Server 1.0.1 can't type into panes, which this needs: update Rex Server to 1.1 or later"
 	t.Run("its help says so", func(t *testing.T) {
 		d := newHubTrial(t)
 		run := d.partner("idle")
@@ -1528,7 +1528,7 @@ func TestHubSendWithoutInput(t *testing.T) {
 		run := d.partner("idle")
 		d.rex.Refuse("input", run.BlockID, rex.CodeMethodNotFound)
 		err := d.asks(d.claude, wire.MethodHubSend, wire.HubSend{ID: run.ID, Message: "x"}, nil)
-		wantRefused(t, "the message", err, wire.CodeFailed, "can't type into panes, which this needs: update Rex Server to 1.0.2 or later")
+		wantRefused(t, "the message", err, wire.CodeFailed, "can't type into panes, which this needs: update Rex Server to 1.1 or later")
 	})
 }
 

@@ -306,9 +306,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** none
 
-- [ ] "update Rex Server to 1.0.2 or later" becomes "update Rex Server to 1.1 or later". doctor's text is Task 30's. `internal/rex/client_test.go` keeps 1.0.2: it is a fact about that version.
-- [ ] Tests: the two test files have the new text.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/... ./internal/deliver/...`)
+- [x] "update Rex Server to 1.0.2 or later" becomes "update Rex Server to 1.1 or later". doctor's text is Task 30's. `internal/rex/client_test.go` keeps 1.0.2: it is a fact about that version.
+- [x] Tests: the two test files have the new text.
+- [x] run tests - must pass (`go test -race ./internal/daemon/... ./internal/deliver/...`)
 
 ### Task 10: The login PATH in Go
 
