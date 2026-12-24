@@ -287,7 +287,7 @@ func (h v1Home) wantRows(query string, want ...string) {
 func TestImportSome(t *testing.T) {
 	h := newV1Home(t)
 	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "rex-extensions 1.x isn't here, so there is nothing to copy.\n")
+	runWant(t, out, err, "Neither rex-extensions 1.x nor RaptorPack 3 is here, so there is nothing to copy.\n")
 
 	// Before 1.7, the one Tasks tab could use Apple Reminders.
 	apple := `{"provider": "apple", "moves": {"x": 1.0}}`
@@ -433,7 +433,7 @@ func TestImportCheckout(t *testing.T) {
 				}
 			}
 			out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
-			runWant(t, out, err, "rex-extensions 1.x isn't here, so there is nothing to copy.\n")
+			runWant(t, out, err, "Neither rex-extensions 1.x nor RaptorPack 3 is here, so there is nothing to copy.\n")
 			if set, err := settingsSet(h.Settings()); err != nil || set["plugins"] {
 				t.Errorf("config.toml has plugins, or %v", err)
 			}

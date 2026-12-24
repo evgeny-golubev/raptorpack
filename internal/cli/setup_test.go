@@ -40,7 +40,7 @@ func TestSetupAndUninstall(t *testing.T) {
 	run(2, "", `unknown item "", the items are rex-plugin`, "setup", "--yes", "--only", "")
 	run(0, "Create "+plugin, "", "setup", "--dry-run", "--only", "rex-plugin")
 	exists(false)
-	run(0, "rex-extensions 1.x isn't here, so there is nothing to copy.\n", "", "setup", "--dry-run", "--import")
+	run(0, "Neither rex-extensions 1.x nor RaptorPack 3 is here, so there is nothing to copy.\n", "", "setup", "--dry-run", "--import")
 	exists(false)
 	// What the new binary is started with. Neither looks for a release.
 	run(0, "The installed items need no change.\n", "", "update", "--refresh", "--yes")

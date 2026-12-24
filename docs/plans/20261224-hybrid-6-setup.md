@@ -546,14 +546,14 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 16
 
-- [ ] v3's `settings.lua` parser and mapping, and the task states, as parts of `findV1`'s list (Approach 11). The texts name 1.x, RaptorPack 3 or both.
-- [ ] `pond.auto_show = false` when v3 is there (its `settings.lua` or `setup.json`) and neither `settings.lua` nor `config.toml` sets it.
-- [ ] Tests:
+- [x] v3's `settings.lua` parser and mapping, and the task states, as parts of `findV1`'s list (Approach 11). The texts name 1.x, RaptorPack 3 or both.
+- [x] `pond.auto_show = false` when v3 is there (its `settings.lua` or `setup.json`) and neither `settings.lua` nor `config.toml` sets it.
+- [x] Tests:
   - the user's `settings.lua` and `config.toml`: only `width` is new, and the text names the tabs that lost to `config.toml`;
   - the pond: unset in both → `false`; `pond_auto_show = true` in v3 → `true`; set in `config.toml` → untouched; no v3 → not written;
   - `side = "left"`, an unknown key, a function call and a broken file: named, nothing run, the rest imported;
   - old files keep their bytes and times; a second run offers nothing; `--import` with neither 1.x nor v3 says so.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 27: Import: rex-resume
 

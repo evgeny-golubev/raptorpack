@@ -26,11 +26,25 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 )
 
-// v1Data is what setup can copy from rex-extensions 1.x. It only reads 1.x's files.
+// v1Data is what setup can copy from rex-extensions 1.x and RaptorPack 3. It
+// only reads their files.
 type v1Data struct {
-	found   bool // some file of 1.x is there
-	parts   []importPart
-	skipped []string
+	found     bool            // some file of 1.x is there
+	foundV3   bool            // and of RaptorPack 3
+	takenByV3 map[string]bool // the keys of config.toml that parts of RaptorPack 3 set
+	parts     []importPart
+	skipped   []string
+}
+
+// from names what is there, with name for 1.x.
+func (v1 *v1Data) from(name string) string {
+	switch {
+	case !v1.foundV3:
+		return name
+	case !v1.found:
+		return "RaptorPack 3"
+	}
+	return name + " and RaptorPack 3"
 }
 
 // importPart is copied in one step. It looks again at what raptorpack has, so a
@@ -73,27 +87,31 @@ const (
 	v1RemindersFile = "reminders_state.json"
 )
 
-// offerImport shows what 1.x has that raptorpack hasn't, and copies it when the
+// offerImport shows what 1.x and RaptorPack 3 have that raptorpack hasn't, and copies it when the
 // user wants it. Only o.Import copies without asking, and only a terminal asks.
 func (d dialog) offerImport(env Env, o SetupOptions) error {
 	if !o.Import && o.Only != nil {
 		return nil
 	}
 	v1 := findV1(context.Background(), env.Paths, time.Now())
-	if !v1.found {
+	if !v1.found && !v1.foundV3 {
 		if o.Import {
-			d.say("rex-extensions 1.x isn't here, so there is nothing to copy.\n")
+			d.say("Neither rex-extensions 1.x nor RaptorPack 3 is here, so there is nothing to copy.\n")
 		}
 		return nil
 	}
 	if len(v1.parts) == 0 {
 		if o.Import {
-			d.say("Nothing of rex-extensions 1.x is left to copy.\n")
+			d.say("Nothing of %s is left to copy.\n", v1.from("rex-extensions 1.x"))
 			d.skips(v1)
 		}
 		return nil
 	}
-	d.say("rex-extensions 1.x is here. Setup can copy from it, and only reads its files:\n")
+	if v1.found && v1.foundV3 {
+		d.say("%s are here. Setup can copy from them, and only reads their files:\n", v1.from("rex-extensions 1.x"))
+	} else {
+		d.say("%s is here. Setup can copy from it, and only reads its files:\n", v1.from("rex-extensions 1.x"))
+	}
 	for _, part := range v1.parts {
 		d.say("  - %s\n", part.what)
 	}
@@ -111,12 +129,12 @@ func (d dialog) offerImport(env Env, o SetupOptions) error {
 		if ok, err := d.ask("Copy it? The daemon stops for this, and starts again."); err != nil || !ok {
 			return err
 		}
-		// 1.x may have written more while setup asked.
+		// They may have written more while setup asked.
 		if v1 = findV1(context.Background(), env.Paths, time.Now()); len(v1.parts) == 0 {
 			return nil
 		}
 	}
-	return d.copyV1(env.Paths, o, v1.parts)
+	return d.copyV1(env.Paths, o, v1)
 }
 
 func (d dialog) skips(v1 v1Data) {
@@ -127,7 +145,8 @@ func (d dialog) skips(v1 v1Data) {
 
 // copyV1 is the one time that setup writes the state, so the daemon is stopped
 // and its lock is held meanwhile, and it starts again when it ran.
-func (d dialog) copyV1(p paths.Paths, o SetupOptions, parts []importPart) (err error) {
+func (d dialog) copyV1(p paths.Paths, o SetupOptions, v1 v1Data) (err error) {
+	parts, from := v1.parts, v1.from("1.x")
 	if o.StopDaemon != nil {
 		unlock, ran, err := o.StopDaemon()
 		if err != nil {
@@ -152,13 +171,13 @@ func (d dialog) copyV1(p paths.Paths, o SetupOptions, parts []importPart) (err e
 	for i, part := range parts {
 		if err := part.copy(r); err != nil {
 			if i > 0 {
-				d.say("\nCopied from 1.x:\n  - %s\n", whatOf(parts[:i]))
+				d.say("\nCopied from %s:\n  - %s\n", from, whatOf(parts[:i]))
 			}
 			d.say("\nNot copied:\n  - %s\nCorrect the error below, then run `raptorpack setup --import`.\n", whatOf(parts[i:]))
-			return fmt.Errorf("copying from 1.x: %w", err)
+			return fmt.Errorf("copying from %s: %w", from, err)
 		}
 	}
-	d.say("\nCopied from 1.x:\n  - %s\n", whatOf(parts))
+	d.say("\nCopied from %s:\n  - %s\n", from, whatOf(parts))
 	return nil
 }
 
@@ -173,6 +192,7 @@ func whatOf(parts []importPart) string {
 // findV1 lists the parts that raptorpack doesn't have yet.
 func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	var v1 v1Data
+	v1.findV3Settings(p)
 	sidecar := v1Sidecar(p.Home)
 	settingsFile := filepath.Join(sidecar, "settings.json")
 	settings := v1.readJSON(settingsFile)
@@ -200,6 +220,12 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 		}
 		google = nil
 	}
+	if state, there := v1.readObject(filepath.Join(v3Config(p.Home), v1TasksFile)); there {
+		v1.foundV3, google = true, state
+	}
+	if state, there := v1.readObject(filepath.Join(v3Config(p.Home), v1RemindersFile)); there {
+		v1.foundV3, reminders = true, state
+	}
 	v1.findState(p, "tasks", "Google Tasks", google, tasks.GoogleStateFile)
 	v1.findState(p, "reminders", "Reminders", reminders, tasks.RemindersStateFile)
 	v1.findChats(ctx, p, now)
@@ -216,15 +242,19 @@ func (v1 *v1Data) skip(format string, args ...any) {
 	v1.skipped = append(v1.skipped, fmt.Sprintf(format, args...))
 }
 
-// readJSON gives a file's object, or nil when it's missing or broken. 1.x reads
-// a broken file as empty too.
+// readJSON gives the object of a file of 1.x, or nil when it's missing or broken.
 func (v1 *v1Data) readJSON(path string) map[string]json.RawMessage {
+	fields, there := v1.readObject(path)
+	v1.found = v1.found || there
+	return fields
+}
+
+// readObject gives nil for a broken file, which 1.x reads as empty too.
+func (v1 *v1Data) readObject(path string) (fields map[string]json.RawMessage, there bool) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, false
 	}
-	v1.found = true
-	var fields map[string]json.RawMessage
 	switch {
 	case err != nil:
 	case !json.Valid(data):
@@ -234,9 +264,9 @@ func (v1 *v1Data) readJSON(path string) map[string]json.RawMessage {
 	}
 	if err != nil {
 		v1.skip("%s, which can't be read: %v", path, err)
-		return nil
+		return nil, true
 	}
-	return fields
+	return fields, true
 }
 
 // v1Field takes a field of the wrong type as missing, and null too, as 1.x reads
@@ -274,7 +304,7 @@ func v1Object[T any](raw json.RawMessage) map[string]T {
 }
 
 func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessage, apple bool) {
-	set, err := settingsSet(p.Settings())
+	set, err := v1.settingsSet(p.Settings())
 	if err != nil {
 		v1.skip("auto-show and the tabs, since %v", err)
 	} else {
@@ -344,7 +374,7 @@ func (v1 *v1Data) findPond(p paths.Paths, settings map[string]json.RawMessage) {
 	if on, ok := v1Field[bool](settings, "auto_show"); !ok || on {
 		return
 	}
-	switch set, err := settingsSet(p.Settings()); {
+	switch set, err := v1.settingsSet(p.Settings()); {
 	case err != nil:
 		v1.skip("the crab pond's auto-show, since %v", err)
 	case !set["pond.auto_show"]:
