@@ -850,7 +850,8 @@ marketplace add` on that folder.
   the plugins' options couldn't be put back, since Claude Code's `settings.json` is a link
   or can't be read. A GitHub source with a ref, as 2.0.0-beta.4 pinned `v2`, is another one.
 - `installed.json` keeps the earlier source as `Marketplace`, and the RaptorPack plugin
-  that the user had from it as `MarketplacePlugin`. Uninstall adds that source again,
+  that the user had from it as `MarketplacePlugin`. It keeps neither when 2.0's setup had
+  installed them: the list names the plugin, and RaptorPack 3's doesn't. Uninstall adds that source again,
   installs the plugin from it, and gives it the options and the disabled state that ours
   has then. They are saved there before `claude` runs, and `ClaudeUnfinished` with them,
   until setup or uninstall has finished. Meanwhile the next run, whichever of the two it

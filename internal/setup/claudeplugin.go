@@ -376,6 +376,12 @@ func (it Item) claudeFromV3() bool {
 	return listed || err != nil
 }
 
+// claudeFrom20 tells whether 2.0's setup installed what this one is taking over.
+func (it Item) claudeFrom20() bool {
+	r := it.record
+	return it.recorded() && r.Marketplace == "" && (r.ClaudeFolder == "" || r.ClaudeUnfinished) && !it.claudeFromV3()
+}
+
 // claudeCommands returns the arguments of each `claude` that Apply runs.
 func (it Item) claudeCommands() [][]string {
 	c := it.claude
@@ -464,7 +470,7 @@ func (it Item) claudeShow() []string {
 		lines = append(lines, claudeRenamedNote(files))
 	}
 	if !c.removing && files.theirs != "" && reason == "" {
-		lines = append(lines, claudeReplacedNote(files))
+		lines = append(lines, it.claudeReplacedNote(files))
 	}
 	for _, args := range it.claudeCommands() {
 		if c.readsFolder(args) {
@@ -536,8 +542,12 @@ func claudeRenamedNote(files claudeFiles) string {
 	return note
 }
 
-func claudeReplacedNote(files claudeFiles) string {
-	note := fmt.Sprintf("The marketplace %s comes from %s. RaptorPack's own takes its place, and uninstall puts it back.", claudeMarketplace, files.theirs)
+func (it Item) claudeReplacedNote(files claudeFiles) string {
+	note := fmt.Sprintf("The marketplace %s comes from %s. RaptorPack's own takes its place", claudeMarketplace, files.theirs)
+	if !it.claudeFrom20() {
+		note += ", and uninstall puts it back"
+	}
+	note += "."
 	var back []string
 	for _, n := range claudeKnown {
 		if files.installed[n.id] != "" {
@@ -675,13 +685,19 @@ func (it Item) claudeApply() error {
 }
 
 // claudeKeepEarlier records the marketplace that setup is about to remove, and the
-// plugin that uninstall installs from it again. A rerun keeps the first answer.
+// plugin that uninstall installs from it again. What 2.0 installed was ours, so neither
+// comes back. A rerun keeps the first answer.
 func (it Item) claudeKeepEarlier(before claudeFiles, carry claudeCarry) {
 	r := it.record
 	if r.ClaudeUnfinished && r.Marketplace == before.theirs {
 		return
 	}
-	r.Marketplace, r.MarketplacePlugin, r.ClaudeUnfinished = before.theirs, nil, true
+	from20 := it.claudeFrom20()
+	r.Marketplace, r.MarketplacePlugin, r.ClaudeUnfinished = "", nil, true
+	if from20 {
+		return
+	}
+	r.Marketplace = before.theirs
 	for _, id := range []string{claudePluginID, claudeKnown[0].old()[0]} {
 		if before.installed[id] == "" {
 			continue

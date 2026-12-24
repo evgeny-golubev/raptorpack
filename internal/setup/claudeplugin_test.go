@@ -790,6 +790,43 @@ func TestClaudePluginEarlierAfterAnyStop(t *testing.T) {
 	}
 }
 
+// What 2.0's setup installed is no plugin of the user's, also when setup is killed
+// and runs again. One that the user puts there after that is.
+func TestClaudePluginEarlierFrom20(t *testing.T) {
+	setup := func(h itemHome) error {
+		_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+		return err
+	}
+	for n, crashed := 1, true; crashed; n++ {
+		h := claudeWithEarlier(t, claudeOurs)
+		editPut(t, h.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
+		out, err := h.setup("", SetupOptions{DryRun: true, Only: onlyClaudePlugin})
+		runWant(t, out, err, "RaptorPack's own takes its place. Removing it")
+		crashed = crashAt(t, n, func() error { return setup(h) })
+		if err := setup(h); err != nil {
+			t.Fatalf("after a crash at %d: %v", n, err)
+		}
+		hookWantJSON(t, h.json, claudeTheirOne)
+		_ = os.Remove(filepath.Join(h.Home, "claude.log"))
+		if !crashed {
+			editPut(t, filepath.Join(h.Home, ".claude/plugins/known_marketplaces.json"), "{\n\"raptorpack\": {\"source\": "+claudeOurs+"},\n\"theirs\": {}\n}\n", 0o600)
+			if err := setup(h); err != nil {
+				t.Fatal(err)
+			}
+			out, err = h.uninstall("", UninstallOptions{Yes: true})
+			runWant(t, out, err, "Removed: Claude Code plugin.")
+			h.wantClaudeEarlier(claudeOurs, "codex")
+			return
+		}
+		out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+		runWant(t, out, err, "Removed: Claude Code plugin.", "Deleted RaptorPack's settings and state.")
+		wantNone(t, out, "Before setup", "marketplace add")
+		if h.wantClaudeLog(claudeTakenOut...); t.Failed() {
+			t.Fatalf("after a crash at %d", n)
+		}
+	}
+}
+
 // The same while another plugin keeps the earlier marketplace away.
 func TestClaudePluginSetupAfterAStopBesideAnother(t *testing.T) {
 	for n, crashed := 1, true; crashed; n++ {
