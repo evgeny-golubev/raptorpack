@@ -122,7 +122,7 @@ close it, it stays closed until the tab has no agent. To open or close it
 yourself, run **RaptorPack: Toggle Sidecar** from the palette, or
 `raptorpack sidecar toggle`.
 
-![The sidecar with made-up data. Session: the tab's header, MEMBERS with claude-1, codex-1 and agy-1, CHAT with a held request, the main box, GATE, AGENTS with own subagents and an external codex run, OPEN, the last turn and the LOG. Next to it, Changes on a pull request](docs/sidecar.png)
+![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents and an external codex run, CHAT with a held request, the last turn and the LOG. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
 
 **Session** is the first tab. The top line has the time, the repository and
 how many agents need you, work or are idle. Below it are these boxes, and a
@@ -184,7 +184,7 @@ The tab's agents at a glance. A strip along the bottom of each tab with an
 agent draws one crab for each agent, and a crab for each subagent that the
 selected agent runs. Click an agent's crab to go to its pane.
 
-![The Crabs strip with made-up crabs: claude-1 and two subagents, codex-1, agy-1, pi-1, opencode-1 and a sleeping shell in another pane](docs/pond.png)
+![The Crabs strip with made-up crabs: claude-1 with a crown, its two running subagents, codex-1, an idle agy-1 and pi-1](docs/pond.png)
 
 - With auto-show on (the default), the strip opens when the tab gets its first
   agent, and closes after the last one exits. If you close the strip, it stays
@@ -338,7 +338,7 @@ Every agent in Rex on one screen, grouped by tab, the ones that need you
 first, with the selected tab's CHAT and the last hour's prompts. Pick one and
 press `Enter` to go to it.
 
-![The Agent Dashboard with made-up data: TABS on the left, the agents by state with their cards in their own colours, the CHAT thread with a held request, and LAST ACTIVITY](docs/dashboard.png)
+![The Agent Dashboard with made-up data: TABS on the left, the cards of the selected tab's agents by state, the CHAT thread with a held request, and LAST ACTIVITY](docs/dashboard.png)
 
 Open it with **RaptorPack: Agent Dashboard** in the palette,
 `raptorpack dashboard`, `Cmd+Ctrl+Alt+Shift+D`, or `Dashboard ↗` in the
@@ -356,7 +356,7 @@ Two sidecar tabs show the day's work: **Tasks** from Google Tasks, and
 7 days, with ratings A, B and C and estimates. The tasks stay with Google or
 Apple, so your lists still work in their own apps.
 
-![The Reminders tab with made-up tasks: Now with the next task, today's progress and an agent's report waiting in Attention](docs/reminders.png)
+![The Reminders tab with made-up tasks: Today with its progress, two done tasks and five open ones, one of them past due, and Coming up with the next 7 days](docs/reminders.png)
 
 ```sh
 raptorpack settings set plugins.tasks on       # Google Tasks

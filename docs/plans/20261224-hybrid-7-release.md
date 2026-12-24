@@ -152,8 +152,8 @@ make check-isolated
 
 **Depends on:** Task 2, Task 8
 
-- [ ] `make pictures` into a scratch folder. Each picture is looked at, compared with the README's text and alt text, and copied to `docs/`.
-- [ ] Each file is under 700 KB.
+- [x] `make pictures` into a scratch folder. Each picture is looked at, compared with the README's text and alt text, and copied to `docs/`.
+- [x] Each file is under 700 KB.
 
 ### Task 10: Verify acceptance criteria
 
