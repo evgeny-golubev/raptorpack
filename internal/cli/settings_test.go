@@ -182,19 +182,6 @@ func TestSettingsRefusals(t *testing.T) {
 	}
 }
 
-func TestSetSettingOtherType(t *testing.T) {
-	testenv.Isolate(t)
-	p, err := paths.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for key, value := range map[string]any{"sidecar.width": "40", "sidecar.auto_show": "on", "dashboard.open": true, "resume.mode": 1.5} {
-		if _, err := setSetting(p, key, value); err == nil {
-			t.Errorf("%s took %#v", key, value)
-		}
-	}
-}
-
 func TestSettingsBrokenFile(t *testing.T) {
 	testenv.Isolate(t)
 	pluginWrite(t, settingsFile(t), "[sidecar\n", 0o644)

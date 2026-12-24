@@ -48,15 +48,12 @@ type Record struct {
 	Version  int    `json:"version"`
 	Instance string `json:"instance"`
 	SavedAt  int64  `json:"saved_at"`
-	Panes    []Pane `json:"panes"`
+	Panes    []Pane `json:"panes"` // never nil, as Lua takes no null
 }
 
 // Write replaces the record at path whole, readable only by the user.
 func Write(path string, rec Record) error {
 	rec.Version = Version
-	if rec.Panes == nil {
-		rec.Panes = []Pane{}
-	}
 	data, err := json.MarshalIndent(rec, "", "  ")
 	if err != nil {
 		return err

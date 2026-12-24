@@ -28,8 +28,8 @@ func TestAgentCommand(t *testing.T) {
 		{nil, ""},
 	}
 	for _, tt := range tests {
-		if got := Command(Agent, tt.argv, "", "allow_name"); got != tt.want {
-			t.Errorf("Command(agent, %q) = %q, want %q", tt.argv, got, tt.want)
+		if got := AgentCommand(tt.argv); got != tt.want {
+			t.Errorf("AgentCommand(%q) = %q, want %q", tt.argv, got, tt.want)
 		}
 	}
 }
@@ -61,19 +61,8 @@ func TestProgramCommand(t *testing.T) {
 		{"any_full", "a;b", "a;b", ""},
 	}
 	for _, tt := range tests {
-		if got := Command(Program, []string{tt.name}, tt.args, tt.mode); got != tt.want {
-			t.Errorf("Command(program, %s, %q, %s) = %q, want %q", tt.name, tt.args, tt.mode, got, tt.want)
-		}
-	}
-	if got := Command(Program, nil, "nvim x", "any_full"); got != "" {
-		t.Errorf("Command(program, no name) = %q, want none", got)
-	}
-}
-
-func TestShellCommand(t *testing.T) {
-	for _, mode := range config.ResumeModes {
-		if got := Command(Shell, []string{"zsh"}, "-zsh", config.ResumeMode(mode)); got != "" {
-			t.Errorf("Command(shell, %s) = %q, want none", mode, got)
+		if got := ProgramCommand(tt.name, tt.args, tt.mode); got != tt.want {
+			t.Errorf("ProgramCommand(%s, %q, %s) = %q, want %q", tt.name, tt.args, tt.mode, got, tt.want)
 		}
 	}
 }
@@ -84,11 +73,11 @@ func TestQuote(t *testing.T) {
 		"/Users/me/it's/s.jsonl":     `'/Users/me/it'\''s/s.jsonl'`,
 	}
 	for in, want := range tests {
-		if got := Quote(in); got != want {
-			t.Errorf("Quote(%q) = %q, want %q", in, got, want)
+		if got := quote(in); got != want {
+			t.Errorf("quote(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if got := Command(Agent, []string{"pi", "--session", "/a b/it's"}, "", ""); got != `pi --session '/a b/it'\''s'` {
+	if got := AgentCommand([]string{"pi", "--session", "/a b/it's"}); got != `pi --session '/a b/it'\''s'` {
 		t.Errorf("pi with a space and a quote = %q", got)
 	}
 }

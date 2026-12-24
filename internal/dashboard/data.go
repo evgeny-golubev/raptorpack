@@ -4,8 +4,6 @@ package dashboard
 
 import (
 	"cmp"
-	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -29,14 +27,6 @@ const (
 // States are the states of an Agent, in the order that the Dashboard shows them:
 // the ones that wait for the user, then working, done and idle.
 var States = []string{rex.PaneBlocked, rex.PaneError, rex.PaneWorking, rex.PaneDone, rex.PaneIdle}
-
-var labels = map[string]string{
-	rex.PaneBlocked: "needs you", rex.PaneError: "failed", rex.PaneWorking: "working",
-	rex.PaneDone: "done", rex.PaneIdle: "idle",
-}
-
-// Label is how the Dashboard names a state.
-func Label(state string) string { return labels[state] }
 
 func rank(state string) int {
 	if i := slices.Index(States, state); i >= 0 {
@@ -198,92 +188,4 @@ func Sort(agents []Agent) {
 	slices.SortStableFunc(agents, func(a, b Agent) int {
 		return cmp.Or(cmp.Compare(rank(a.State), rank(b.State)), cmp.Compare(b.Updated, a.Updated), cmp.Compare(a.Order, b.Order))
 	})
-}
-
-// Newest is the index of the agent that reported last, or 0.
-func Newest(agents []Agent) int {
-	best := 0
-	for i, a := range agents {
-		if a.Updated > agents[best].Updated {
-			best = i
-		}
-	}
-	return best
-}
-
-// Count is how many agents are in a state.
-type Count struct {
-	State string
-	N     int
-}
-
-func (c Count) String() string { return fmt.Sprintf("%d %s", c.N, Label(c.State)) }
-
-// Counts has the states that agents are in, in the order of States.
-func Counts(agents []Agent) []Count {
-	in := map[string]int{}
-	for _, a := range agents {
-		in[a.State]++
-	}
-	var counts []Count
-	for _, state := range States {
-		if in[state] > 0 {
-			counts = append(counts, Count{state, in[state]})
-		}
-	}
-	return counts
-}
-
-// Space is a tab with agents.
-type Space struct {
-	ID        string // the session's and the tab's ID
-	SessionID string
-	Session   string // its label
-	TabID     string
-	Tab       string
-	Chat      string // as in Agent
-	State     string // of its most urgent agent
-	Agents    []int  // their indexes, in the order of the agents given
-
-	rank, order int
-}
-
-// Spaces groups sorted agents by tab. They come by session, the one with the
-// most urgent agent first, and in a session in the same way; ties keep Rex's
-// order.
-func Spaces(agents []Agent) []Space {
-	type place struct{ rank, order int }
-	var spaces []Space
-	at := map[string]int{}
-	sessions := map[string]place{}
-	for i, a := range agents {
-		id := a.SessionID + "/" + a.TabID
-		k, found := at[id]
-		if !found {
-			k, at[id] = len(spaces), len(spaces)
-			spaces = append(spaces, Space{
-				ID: id, SessionID: a.SessionID, Session: a.Session, TabID: a.TabID, Tab: a.Tab, Chat: a.Chat,
-				rank: len(States) - 1, order: math.MaxInt,
-			})
-		}
-		s := &spaces[k]
-		s.Agents = append(s.Agents, i)
-		s.rank, s.order = min(s.rank, rank(a.State)), min(s.order, a.Order)
-		best, found := sessions[a.SessionID]
-		if !found {
-			best = place{len(States) - 1, math.MaxInt}
-		}
-		sessions[a.SessionID] = place{min(best.rank, s.rank), min(best.order, s.order)}
-	}
-	slices.SortStableFunc(spaces, func(a, b Space) int {
-		x, y := place{a.rank, a.order}, place{b.rank, b.order}
-		if a.SessionID != b.SessionID {
-			x, y = sessions[a.SessionID], sessions[b.SessionID]
-		}
-		return cmp.Or(cmp.Compare(x.rank, y.rank), cmp.Compare(x.order, y.order))
-	})
-	for i := range spaces {
-		spaces[i].State = States[spaces[i].rank]
-	}
-	return spaces
 }

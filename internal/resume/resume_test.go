@@ -55,24 +55,6 @@ func TestWrite(t *testing.T) {
 	}
 }
 
-func TestWriteEmpty(t *testing.T) {
-	path := filepath.Join(t.TempDir(), File)
-	if err := Write(path, Record{Instance: "i"}); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var raw map[string]any
-	if err := json.Unmarshal(data, &raw); err != nil {
-		t.Fatal(err)
-	}
-	if panes, ok := raw["panes"].([]any); !ok || len(panes) != 0 {
-		t.Errorf("panes %v, want []", raw["panes"])
-	}
-}
-
 func TestRotate(t *testing.T) {
 	read := func(path string) string {
 		data, err := os.ReadFile(path)

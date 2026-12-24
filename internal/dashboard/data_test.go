@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -59,13 +58,6 @@ func TestStatesAndOrder(t *testing.T) {
 	equal(t, "its context", *asks.Used, 14)
 	equal(t, "the model by its name", agents[1].Model, ui.ModelName("gemini-4-neon-high"))
 	equal(t, "the folder of its session", agents[1].Folder, "/src/app")
-
-	var counts []string
-	for _, c := range Counts(agents) {
-		counts = append(counts, c.String())
-	}
-	equal(t, "the counts", strings.Join(counts, " · "), "1 needs you · 1 working · 2 idle")
-	equal(t, "no agents, no counts", len(Counts(nil)), 0)
 }
 
 func TestReportTimes(t *testing.T) {
@@ -127,37 +119,6 @@ func TestSortByReport(t *testing.T) {
 		names = append(names, a.Title)
 	}
 	equal(t, "states, then the latest first", strings.Join(names, " "), "b w d-new d-old i")
-	equal(t, "the agent that reported last", Newest(agents), 2)
-	equal(t, "without reports the first", Newest([]Agent{{}, {}}), 0)
-}
-
-func TestSpaces(t *testing.T) {
-	in := func(kind agent.Kind, state, session, label, tab, tabLabel, block, chat string) Agent {
-		return Agent{Agent: kind, State: state, SessionID: session, Session: label, TabID: tab, Tab: tabLabel, BlockID: block, Chat: chat}
-	}
-	agents := []Agent{
-		in(agent.Claude, "idle", "s1", "work", "w1", "api", "b1", "api"),
-		in(agent.Codex, "working", "s1", "work", "w1", "api", "b2", "api"),
-		in(agent.Claude, "done", "s1", "work", "w2", "docs", "b3", ""),
-		in(agent.Claude, "blocked", "s2", "home", "w3", "site", "b4", ""),
-		in(agent.Claude, "idle", "s1", "work", "w4", "old", "b5", ""),
-	}
-	for i := range agents {
-		agents[i].Order = i
-	}
-	Sort(agents)
-	spaces := Spaces(agents)
-	var ids []string
-	for _, s := range spaces {
-		ids = append(ids, fmt.Sprintf("%s:%d", s.ID, len(s.Agents)))
-	}
-	equal(t, "by session and tab, needs-you first, then Rex's order", strings.Join(ids, " "), "s2/w3:1 s1/w1:2 s1/w2:1 s1/w4:1")
-	equal(t, "a tab's most urgent agent first", agents[spaces[1].Agents[0]].BlockID, "b2")
-	equal(t, "and its state", spaces[1].State, "working")
-	equal(t, "a tab that the conversation knows", spaces[1].Chat, "api")
-	equal(t, "one it doesn't", spaces[2].Chat, "")
-	equal(t, "with its labels", spaces[0].Session+" › "+spaces[0].Tab, "home › site")
-	equal(t, "no agents, no tabs", len(Spaces(nil)), 0)
 }
 
 func TestRuns(t *testing.T) {

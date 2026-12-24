@@ -25,24 +25,10 @@ var (
 	flag     = regexp.MustCompile(`^--?[A-Za-z][A-Za-z0-9-]*$`)
 )
 
-// Command is the text that brings a pane back, or "" when nothing should be
-// typed. For an agent, argv is its adapter's ResumeArgv, or its plain program
-// name alone before it has a session. For a program, argv is its name alone
-// and args its command line from `ps -ww -o args=`.
-func Command(kind Kind, argv []string, args string, mode config.ResumeMode) string {
-	switch kind {
-	case Agent:
-		return agentCommand(argv)
-	case Program:
-		if len(argv) == 0 {
-			return ""
-		}
-		return programCommand(argv[0], args, mode)
-	}
-	return ""
-}
-
-func agentCommand(argv []string) string {
+// AgentCommand is the text that brings an agent back, or "" when nothing should be
+// typed. argv is its adapter's ResumeArgv, or its plain program name alone before it
+// has a session.
+func AgentCommand(argv []string) string {
 	if len(argv) == 0 {
 		return ""
 	}
@@ -52,7 +38,7 @@ func agentCommand(argv []string) string {
 		case agent.ValidID(arg) || flag.MatchString(arg):
 			words[i] = arg
 		case filepath.IsAbs(arg) && !strings.ContainsFunc(arg, isControl):
-			words[i] = Quote(arg)
+			words[i] = quote(arg)
 		default:
 			return ""
 		}
@@ -60,7 +46,9 @@ func agentCommand(argv []string) string {
 	return strings.Join(words, " ")
 }
 
-func programCommand(name, args string, mode config.ResumeMode) string {
+// ProgramCommand is the text that brings a program back, or "" when nothing should
+// be typed. args is its command line from `ps -ww -o args=`.
+func ProgramCommand(name, args string, mode config.ResumeMode) string {
 	if !safeName.MatchString(name) {
 		return ""
 	}
@@ -77,8 +65,8 @@ func programCommand(name, args string, mode config.ResumeMode) string {
 	return line
 }
 
-// Quote puts s in single quotes for a POSIX shell.
-func Quote(s string) string {
+// quote puts s in single quotes for a POSIX shell.
+func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 

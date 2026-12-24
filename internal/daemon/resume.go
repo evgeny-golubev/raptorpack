@@ -210,7 +210,7 @@ func (r *recorder) findAgent(ctx context.Context, p rexPane, was recorded, found
 	}
 	// Without a message in it an agent can't resume its session.
 	if err == nil && session != nil && session.Transcript != "" {
-		found.entry.Command = resume.Command(resume.Agent, adapter.ResumeArgv(session), "", "")
+		found.entry.Command = resume.AgentCommand(adapter.ResumeArgv(session))
 		if found.entry.Command != "" {
 			found.entry.Cwd = cmp.Or(session.Folder, p.cwd)
 			return
@@ -220,14 +220,13 @@ func (r *recorder) findAgent(ctx context.Context, p rexPane, was recorded, found
 	if p.agent.Kind == agent.Cursor {
 		plain = "cursor-agent"
 	}
-	found.entry.Command = resume.Command(resume.Agent, []string{plain}, "", "")
+	found.entry.Command = resume.AgentCommand([]string{plain})
 }
 
 // findProgram asks for the arguments only of a program that comes back with them, as
 // they can hold secrets.
 func (r *recorder) findProgram(ctx context.Context, was recorded, found *recorded, mode config.ResumeMode) {
-	argv := []string{found.program}
-	command := resume.Command(resume.Program, argv, "", mode)
+	command := resume.ProgramCommand(found.program, "", mode)
 	if command == "" {
 		return
 	}
@@ -238,7 +237,7 @@ func (r *recorder) findProgram(ctx context.Context, was recorded, found *recorde
 		if found.args == "" {
 			found.args, _ = r.args(ctx, found.pid) // without them it's the name alone
 		}
-		command = resume.Command(resume.Program, argv, found.args, mode)
+		command = resume.ProgramCommand(found.program, found.args, mode)
 	}
 	found.entry.Kind, found.entry.Command = resume.Program, command
 }
