@@ -30,6 +30,7 @@ func commands() []command {
 		{"hold", "Leave a request to the user: hold 42 \"why\"", runHold},
 		{"hook", "Called by the agents' own hooks", runHook},
 		{"hub", "Run other agents in this tab: hub run codex \"task\" --wait 600, hub read ID", runHub},
+		{"pond", "Open or close the tab's crab pond: pond toggle", runPond},
 		{"read", "Show the newest messages, --thread t7 or --request 42 only those", runRead},
 		{"say", "Add a note for the other agents, which wakes nobody: say \"text\"", runSay},
 		{"select", "Show an agent's details in a sidecar without moving the focus: select --sidecar BLOCK --agent BLOCK", runSelect},

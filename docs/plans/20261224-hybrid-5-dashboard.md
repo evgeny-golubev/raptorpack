@@ -431,9 +431,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 5, Task 19
 
-- [ ] `raptorpack pond toggle [--session ID] [--block ID]`, flags as `sidecar toggle` (`tabFlags`), `$REX_BLOCK` by default; prints `shown` or `hidden`.
-- [ ] Tests: the call carries the session or block; neither and no `$REX_BLOCK` is a usage error; help text; a refusal (Dashboard tab) exits 1 with the daemon's message.
-- [ ] run tests - must pass (`go test -race ./internal/cli/...`)
+- [x] `raptorpack pond toggle [--session ID] [--block ID]`, flags as `sidecar toggle` (`tabFlags`), `$REX_BLOCK` by default; prints `shown` or `hidden`.
+- [x] Tests: the call carries the session or block; neither and no `$REX_BLOCK` is a usage error; help text; a refusal (Dashboard tab) exits 1 with the daemon's message.
+- [x] run tests - must pass (`go test -race ./internal/cli/...`)
 
 ### Task 21: Lua pond sprites and scene
 
