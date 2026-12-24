@@ -259,10 +259,10 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 4
 
-- [ ] Move `define_hub` (about 330 lines, a move): `raptorpack_hub_run|send|show|stop|dock|float`, the 1.x names `hub_run|send|read|status|toggle|stop|dock|float` and the keys, with the picks, inputs and `with_v1_names` results. It uses `cli.json` with `codes = { 3, 4 }`, which `raptorpack hub` gives beside its JSON, and 28 s for a run.
-- [ ] `actions.lua` requires it.
-- [ ] Tests, ported from `assets/rex/test.lua`: argv of each action, the 1.x arguments, the 1.x field names in `hub_status`, exit codes 3 and 4 as answers and 1 as an error, a cancelled pick, a run that times out, the four Hub keys.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Move `define_hub` (about 330 lines, a move): `raptorpack_hub_run|send|show|stop|dock|float`, the 1.x names `hub_run|send|read|status|toggle|stop|dock|float` and the keys, with the picks, inputs and `with_v1_names` results. It uses `cli.json` with `codes = { 3, 4 }`, which `raptorpack hub` gives beside its JSON, and 28 s for a run.
+- [x] `actions.lua` requires it.
+- [x] Tests, ported from `assets/rex/test.lua`: argv of each action, the 1.x arguments, the 1.x field names in `hub_status`, exit codes 3 and 4 as answers and 1 as an error, a cancelled pick, a run that times out, the four Hub keys.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 6: Smoke for `rex do`
 
