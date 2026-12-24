@@ -466,9 +466,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 2, Task 14, Task 22
 
-- [ ] Approach 8: window via `target.resolve` (retry 2 s), snapshot via `snap.lua` every 200 ms, the 0.25 s ticker that stops without draws, a click on a crab runs `focus --agent`, `methods.state` with `drawn_seq`. `init.lua` registers it.
-- [ ] Tests: the ticker stops after a step with no draw and starts again on draw; a click on a crab logs `focus --agent <block>`, on empty space nothing; a missing or stale snapshot draws an empty pond with no error; `test_init.lua` sees three block types.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Approach 8: window via `target.resolve` (retry 2 s), snapshot via `snap.lua` every 200 ms, the 0.25 s ticker that stops without draws, a click on a crab runs `focus --agent`, `methods.state` with `drawn_seq`. `init.lua` registers it.
+- [x] Tests: the ticker stops after a step with no draw and starts again on draw; a click on a crab logs `focus --agent <block>`, on empty space nothing; a missing or stale snapshot draws an empty pond with no error; `test_init.lua` sees three block types.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 24: Resume record package
 

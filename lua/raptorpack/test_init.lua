@@ -22,6 +22,10 @@ local modules = {
 	"dashboard_chat",
 	"dashboard_view",
 	"dashboard",
+	"pond_sprites",
+	"pond_scene",
+	"pond_draw",
+	"pond",
 }
 
 local function equal(actual, expected, what)
@@ -84,7 +88,11 @@ local tests = {}
 
 function tests.registers_and_ensures_once()
 	local st = load()
-	equal(table.concat(st.types, " "), "dev.raptorpack.sidecar dev.raptorpack.dashboard", "block types")
+	equal(
+		table.concat(st.types, " "),
+		"dev.raptorpack.sidecar dev.raptorpack.dashboard dev.raptorpack.pond",
+		"block types"
+	)
 	equal(#st.started, 1, "exec.start calls")
 	equal(table.concat(st.started[1].argv, " "), BIN .. " daemon --ensure", "argv")
 	equal(st.started[1].opts.detach, nil, "detach")
