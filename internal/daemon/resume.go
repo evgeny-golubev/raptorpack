@@ -181,8 +181,8 @@ func (r *recorder) find(ctx context.Context, p rexPane, was recorded, mode confi
 		}
 	default:
 		// A shell's startup files run programs too, before anything is typed.
-		if mode == "any_full" && r.now().Before(was.until) {
-			mode = "allow_full"
+		if mode == config.AnyFull && r.now().Before(was.until) {
+			mode = config.AllowFull
 		}
 		r.findProgram(ctx, was, &found, mode)
 	}
@@ -238,7 +238,7 @@ func (r *recorder) findProgram(ctx context.Context, was recorded, found *recorde
 	if command == "" {
 		return
 	}
-	if mode != "allow_name" {
+	if mode != config.AllowName {
 		if was.pid == found.pid && was.program == found.program {
 			found.args = was.args
 		}

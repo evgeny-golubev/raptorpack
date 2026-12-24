@@ -80,8 +80,14 @@ type Resume struct {
 // ResumeMode tells which programs come back after a restart of Rex Server.
 type ResumeMode string
 
+const (
+	AllowFull ResumeMode = "allow_full"
+	AllowName ResumeMode = "allow_name"
+	AnyFull   ResumeMode = "any_full"
+)
+
 // ResumeModes are the modes, the default first.
-var ResumeModes = []string{"allow_full", "allow_name", "any_full"}
+var ResumeModes = []string{string(AllowFull), string(AllowName), string(AnyFull)}
 
 func (m *ResumeMode) UnmarshalText(text []byte) error {
 	if !slices.Contains(ResumeModes, string(text)) {
@@ -143,7 +149,7 @@ func (p *Plugins) UnmarshalTOML(value any) error {
 func Defaults() Config {
 	return Config{
 		Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}, Pond: Pond{AutoShow: true},
-		Resume: Resume{Enabled: true, Mode: ResumeMode(ResumeModes[0])},
+		Resume: Resume{Enabled: true, Mode: AllowFull},
 	}
 }
 

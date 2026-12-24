@@ -52,10 +52,10 @@ func ProgramCommand(name, args string, mode config.ResumeMode) string {
 	if !safeName.MatchString(name) {
 		return ""
 	}
-	if mode != "any_full" && !slices.Contains(Programs, name) {
+	if mode != config.AnyFull && !slices.Contains(Programs, name) {
 		return ""
 	}
-	if mode == "allow_name" {
+	if mode == config.AllowName {
 		return name
 	}
 	line := strings.TrimPrefix(strings.TrimSpace(args), "-")
