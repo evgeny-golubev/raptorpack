@@ -13,6 +13,10 @@ local colors = { shell = "#8C8C8C", text = "#D6D6D6", dim = "#8A8A8A" }
 local crab_cols = math.ceil(sprites.width / 2)
 local tile_label, main_label = 16, 32
 
+-- What a pixel belongs to. In a cell with more colours than it can show, the
+-- higher one wins a tie, and an eye always shows.
+local BODY, OUTFIT, EYE = 1, 2, 3
+
 local shades = {}
 local function shade(color, factor)
 	local key = color .. factor
@@ -29,12 +33,12 @@ end
 --- A canvas of cols x rows cells, each 2 x 4 pixels, with text on top.
 --- `row_max` holds the last used column of each row.
 local function canvas(cols, rows)
-	return { cols = cols, rows = rows, width = cols * 2, height = rows * 4, px = {}, text = {}, row_max = {} }
+	return { cols = cols, rows = rows, width = cols * 2, height = rows * 4, px = {}, part = {}, text = {}, row_max = {} }
 end
 
-local function plot(c, x, y, color)
+local function plot(c, x, y, color, part)
 	if x >= 0 and x < c.width and y >= 0 and y < c.height then
-		c.px[y * c.width + x] = color
+		c.px[y * c.width + x], c.part[y * c.width + x] = color, part
 		local row = math.floor(y / 4)
 		c.row_max[row] = math.max(c.row_max[row] or 0, math.floor(x / 2))
 	end
@@ -82,9 +86,9 @@ local function draw_crab(c, col, oy, crab, frame, map)
 	local busy = crab.state == "busy"
 	local factor = busy and 1 or 0.6
 	local body = shade(crab.color, factor)
-	local function put(x, y, color, shift)
+	local function put(x, y, color, shift, part)
 		if map[y] then
-			plot(c, col * 2 + x, oy + map[y] + shift, color)
+			plot(c, col * 2 + x, oy + map[y] + shift, color, part or BODY)
 		end
 	end
 
@@ -105,9 +109,9 @@ local function draw_crab(c, col, oy, crab, frame, map)
 	local fills = { c = body, k = shut and shade(crab.color, factor * 0.7) or shade(sprites.eye, 1) }
 	for dy, line in ipairs(sprites.body.rows) do
 		for dx = 1, #line do
-			local color = fills[line:sub(dx, dx)]
-			if color then
-				put(dx - 1, sprites.body.y + dy - 1, color, bob)
+			local key = line:sub(dx, dx)
+			if fills[key] then
+				put(dx - 1, sprites.body.y + dy - 1, fills[key], bob, key == "k" and EYE or BODY)
 			end
 		end
 	end
@@ -128,10 +132,11 @@ local function draw_crab(c, col, oy, crab, frame, map)
 			for dx = 1, #line do
 				local color = part.legend[line:sub(dx, dx)]
 				if color then
+					local kind = color == "body" and BODY or OUTFIT
 					if color == "body" then
 						color = crab.color
 					end
-					put(part.x + dx - 1, part.y + dy - 1, shade(color, factor), part.fixed and 0 or bob)
+					put(part.x + dx - 1, part.y + dy - 1, shade(color, factor), part.fixed and 0 or bob, kind)
 				end
 			end
 		end
@@ -139,24 +144,38 @@ local function draw_crab(c, col, oy, crab, frame, map)
 end
 
 --- The octant character and the colours of the cell whose first pixel is
---- `first`: its two most common colours, the rest taking the background.
+--- `first`: its two most common colours, or an eye as the second, the rest
+--- taking the background.
 local function cell(c, first)
-	local pixels, counts, empty = {}, {}, 0
+	local pixels, counts, parts, empty = {}, {}, {}, 0
 	for n = 0, 7 do
-		local p = c.px[first + math.floor(n / 2) * c.width + n % 2]
+		local at = first + math.floor(n / 2) * c.width + n % 2
+		local p = c.px[at]
 		pixels[n] = p
 		if p then
 			counts[p] = (counts[p] or 0) + 1
+			parts[p] = math.max(parts[p] or 0, c.part[at])
 		else
 			empty = empty + 1
 		end
 	end
-	local fg, bg, fg_n, bg_n = nil, nil, 0, 0
-	for color, n in pairs(counts) do
-		if n > fg_n or (n == fg_n and color < fg) then
-			fg, fg_n, bg, bg_n = color, n, fg, fg_n
-		elseif n > bg_n or (n == bg_n and color < bg) then
-			bg, bg_n = color, n
+	local function before(a, b)
+		if not b or counts[a] ~= counts[b] then
+			return not b or counts[a] > counts[b]
+		elseif parts[a] ~= parts[b] then
+			return parts[a] > parts[b]
+		end
+		return a < b
+	end
+	local fg, bg
+	for color in pairs(counts) do
+		if before(color, fg) then
+			fg = color
+		end
+	end
+	for color in pairs(counts) do
+		if color ~= fg and (parts[color] == EYE or parts[bg] ~= EYE and before(color, bg)) then
+			bg = color
 		end
 	end
 	if not fg then
@@ -164,7 +183,7 @@ local function cell(c, first)
 	end
 	-- The terminal's background counts as a colour too, and wins a tie, so a
 	-- crab's edge doesn't take a neighbour's colour.
-	if empty >= bg_n then
+	if empty >= (counts[bg] or 0) then
 		bg = nil
 	end
 	local mask = 0

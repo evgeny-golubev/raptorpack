@@ -113,17 +113,26 @@ function tests.fits_any_size()
 end
 
 function tests.narrow_stacks_the_list()
-	local beside = V.rows(data, state(), 73, 60, now)
-	equal(has(beside, "TABS · 3"), has(beside, "WORKING · 2"), "side by side at 73")
-	local out = V.rows(data, state(), 72, 60, now)
+	local beside = V.rows(data, state(), 75, 60, now)
+	equal(has(beside, "TABS · 3"), has(beside, "WORKING · 2"), "side by side at 75")
+	local out = V.rows(data, state(), 74, 60, now)
 	local list, card = has(out, "TABS · 3"), has(out, "WORKING · 2")
-	equal(list, 5, "the list at 72")
+	equal(list, 5, "the list at 74")
 	equal(card > has(out, "› ● api"), true, "the cards under it")
-	equal(f.width(out[card + 1]), 72, "a card as wide as the page")
+	equal(f.width(out[card + 1]), 74, "a card as wide as the page")
 	equal(has(out, "╭ CHAT") > card, true, "CHAT under the cards")
 	equal(has(out, "╭ LAST ACTIVITY") > has(out, "╭ CHAT"), true, "LAST ACTIVITY last")
 	out = V.rows(data, state(), 60, 14, now)
 	has(out, "╭ claude-1 · Fix the login")
+end
+
+function tests.gap_beside_the_list()
+	for cols = 75, 200 do
+		local out = V.rows(data, state(), cols, 60, now)
+		local row = text(out[has(out, "● site")])
+		local count = row:match("^  ● site +2( +)")
+		equal(count and #count, 3, "the gap at " .. cols)
+	end
 end
 
 function tests.click_ids()

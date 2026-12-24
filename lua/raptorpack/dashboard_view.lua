@@ -48,6 +48,9 @@ local function ends(left, right, cols)
 	return f.fit(left, cols)
 end
 
+-- The cells between the tab list and the cards; side_by_side adds one of them.
+local gap = 3
+
 --- The width of the tab list beside the cards, in a Dashboard cols wide.
 local function list_width(cols)
 	return math.min(30, math.max(20, math.floor(cols / 5)))
@@ -216,10 +219,12 @@ local function body(data, st, cols, now)
 		return cards.cards({}, {}, cols, { all = st.all }), nil, rows
 	end
 	local w = list_width(cols)
-	local beside = cols - w - 1
+	local beside = cols - w - gap
 	if beside >= cards.card_min then
 		local right, selected = details(data, st, rows, tabs[tab], beside, st.page, now)
-		return cards.side_by_side({ M.tab_lines(tabs, w, tab, st.page), right }, { w, beside }), selected, rows
+		return cards.side_by_side({ M.tab_lines(tabs, w, tab, st.page), right }, { w + gap - 1, beside }),
+			selected,
+			rows
 	end
 	local list = M.tab_lines(tabs, cols, tab, math.max(4, math.floor(st.page / 3)))
 	local under, selected = details(data, st, rows, tabs[tab], cols, st.page - #list - 1, now)

@@ -136,6 +136,33 @@ function tests.colours()
 	equal(seen["#D97757"], true, "its name too")
 end
 
+--- How many cells of the row have this colour.
+local function cells(row, colour)
+	local n = 0
+	for _, s in ipairs(row) do
+		if s[2] and (s[2].fg == colour or s[2].bg == colour) then
+			n = n + rex.text.width(s[1])
+		end
+	end
+	return n
+end
+
+function tests.hat_and_eyes_in_every_step()
+	local function draw(model, effort, tick)
+		local member = { block = "b", agent = "claude", name = "c", state = "working", model = model, effort = effort }
+		return P.draw({ members = { member } }, 40, 3, tick, now)
+	end
+	for tick = 0, 11 do
+		equal(cells(draw("Opus", "high", tick)[1], "#f5c542"), 4, "the crown at step " .. tick)
+		for _, effort in ipairs({ "max", "xhigh", "high", "medium", "low" }) do
+			equal(cells(draw("Opus", effort, tick)[2], "#1f1e1d"), 2, effort .. "'s eyes at step " .. tick)
+		end
+		for _, model in ipairs({ "Fable", "Sonnet", "Haiku" }) do
+			equal(cells(draw(model, nil, tick)[2], "#1f1e1d"), 2, model .. "'s eyes at step " .. tick)
+		end
+	end
+end
+
 function tests.empty_pond()
 	for _, d in ipairs({ false, {} }) do
 		local rows, hits = P.draw(d or nil, 40, 6, 0, now)
