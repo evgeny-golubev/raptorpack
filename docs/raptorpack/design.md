@@ -1409,10 +1409,9 @@ What users see and the keys are in [tasks.md](tasks.md).
   and a listener on 127.0.0.1 only, which gives up after 5 minutes.
 - **State.** Each source has one JSON file in its data folder, `tasks_state.json` or
   `reminders_state.json`, with the fields of the 1.x files, so `setup --import` can copy
-  them. Fields it doesn't know are kept. Every change reads the file again under a
-  `flock` on the folder, waiting up to 1 second, and replaces it through a rename. A
-  file that isn't JSON is kept aside as `<file>.broken`. The lists hidden in Reminders
-  and the default list come from there, also when an older version chose them.
+  them. `raptorpack tasks` only reads it, for the lists hidden in Reminders and the
+  default list that an older version chose. The other fields stay in the file unused,
+  and a missing or broken file counts as empty.
 
 ## Conversation
 

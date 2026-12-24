@@ -98,9 +98,10 @@ open, or when Reminders says it repeats. It shows in its own colour with `↻`.
 - `x` and `a` wait until Google or Apple has the change, up to 8 seconds. If that
   fails, the tab says why. Look at the tasks before you try again, since the change may
   have been saved all the same.
-- Each tab keeps its last view and a small state file in
-  `~/.local/state/raptorpack/plugins/tasks/` or `reminders/`. `raptorpack uninstall`
-  leaves them, and `uninstall --purge` deletes them.
+- Each tab keeps its last view in `~/.local/state/raptorpack/plugins/tasks/` or
+  `reminders/`. A state file there is from an earlier version, and the tab only reads
+  its hidden lists and default list. `raptorpack uninstall` leaves these files, and
+  `uninstall --purge` deletes them.
 - Google Tasks talks to Google's Tasks API. Reminders stays on your Mac, apart from
   Apple's own sync.
 
