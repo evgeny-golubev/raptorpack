@@ -1477,17 +1477,28 @@ function tests.page_space_and_item_click_set_a_setting()
 	equal(#st.started, 1, "a click on the note does nothing")
 end
 
+function tests.page_right_on_a_choice_sets_the_next()
+	local b = settings_open()
+	for _ = 1, 5 do
+		press(b, "down")
+	end
+	equal(b.cache.page.row, 6, "on dashboard.open")
+	press(b, "right")
+	run()
+	equal(argvs(), "settings set dashboard.open tab", "right on dashboard.open")
+end
+
 function tests.page_keys_step_the_width()
 	local b = settings_open(function(env)
 		env.data.settings[2].value = 10
 	end)
-	for _ = 1, 5 do
+	for _ = 1, 9 do
 		press(b, "down")
 	end
-	equal(b.cache.page.row, 5, "down stops at the last item")
-	press(b, "up")
-	press(b, "up")
-	press(b, "up")
+	equal(b.cache.page.row, 9, "down stops at the last item")
+	for _ = 1, 7 do
+		press(b, "up")
+	end
 	equal(b.cache.page.row, 2, "up to Width")
 	press(b, "left")
 	run()

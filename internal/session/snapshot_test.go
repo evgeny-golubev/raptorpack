@@ -159,6 +159,10 @@ func TestSnapshotStaysSmall(t *testing.T) {
 	var s Snapshot
 	// Control characters are the longest in JSON, with 6 bytes for one.
 	fillAll(reflect.ValueOf(&s).Elem(), 1000, strings.Repeat("\x01", 2000))
+	// A setting's choices are constants of config.Items, not data that grows.
+	for i := range s.Settings {
+		s.Settings[i].Choices = nil
+	}
 	data, err := json.Marshal(s)
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +256,7 @@ func TestSnapshotSettings(t *testing.T) {
 		t.Errorf("JSON %s", data)
 	}
 	got := sent(t, s)
-	equal(t, "items", len(got.Settings), 5)
+	equal(t, "items", len(got.Settings), 9)
 	equal(t, "width", got.Settings[1].Value, any(float64(30)))
 	equal(t, "note", got.Settings[1].Note, strings.Repeat("n", maxText)+"…")
 	equal(t, "the caller's note", len(s.Settings[1].Note), 400)

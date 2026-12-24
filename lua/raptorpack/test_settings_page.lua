@@ -93,10 +93,26 @@ function tests.item_rows_carry_their_item()
 		end
 		equal(
 			table.concat(found, " "),
-			"1:Width 2:Auto-show 3:Changes 4:Tasks 5:Reminders",
+			"1:Width 2:Auto-show 3:Changes 4:Tasks 5:Reminders 6:Dashboard 7:Pond 8:Resume 9:Resume",
 			cols .. " columns: item rows"
 		)
 	end
+end
+
+function tests.choice_rows()
+	local items = settings()
+	local found = {}
+	for _, row in ipairs(page.rows({ row = 1 }, items, 40)) do
+		local item = row.item and items[row.item]
+		if item and item.kind == "choice" then
+			found[#found + 1] = text(row):gsub("│", ""):gsub("%s+", " "):match("^ ?(.-) ?$")
+		end
+	end
+	equal(table.concat(found, "|"), "Dashboard opens in float|Resume programs allow_full", "choice rows")
+	local open = items[6]
+	equal(open.key, "dashboard.open", "the sixth item")
+	equal(page.change(open, "right"), "tab", "→ on dashboard.open")
+	equal(page.change(open, "left"), "tab", "← on the first choice wraps to the last")
 end
 
 function tests.without_settings()
@@ -113,6 +129,12 @@ function tests.change_each_kind()
 	local width = function(v)
 		return { kind = "int", value = v, min = 10, max = 90, step = 5 }
 	end
+	local open = function(v)
+		return { kind = "choice", value = v, choices = { "float", "tab" } }
+	end
+	local mode = function(v)
+		return { kind = "choice", value = v, choices = { "allow_full", "allow_name", "any_full" } }
+	end
 	local cases = {
 		{ flag, "toggle", "false" },
 		{ off, "toggle", "true" },
@@ -125,6 +147,17 @@ function tests.change_each_kind()
 		{ width(90), "right", nil },
 		{ width(90), "toggle", "10" },
 		{ width(88), "toggle", "10" },
+		{ open("float"), "right", "tab" },
+		{ open("float"), "toggle", "tab" },
+		{ open("tab"), "toggle", "float" },
+		{ open("tab"), "right", "float" },
+		{ open("float"), "left", "tab" },
+		{ mode("allow_full"), "left", "any_full" },
+		{ mode("allow_full"), "right", "allow_name" },
+		{ mode("any_full"), "right", "allow_full" },
+		{ mode("allow_name"), "left", "allow_full" },
+		{ { kind = "choice", value = "x", choices = {} }, "right", nil },
+		{ { kind = "choice", value = "x", choices = { "x" } }, "toggle", nil },
 	}
 	for _, case in ipairs(cases) do
 		local item, how, want = case[1], case[2], case[3]

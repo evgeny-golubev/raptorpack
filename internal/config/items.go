@@ -4,18 +4,20 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Item is a setting as the settings page shows it.
 type Item struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Kind  string `json:"kind"` // bool or int
-	Value any    `json:"value"`
-	Min   int    `json:"min,omitempty"`
-	Max   int    `json:"max,omitempty"`
-	Step  int    `json:"step,omitempty"`
-	Note  string `json:"note,omitempty"`
+	Key     string   `json:"key"`
+	Label   string   `json:"label"`
+	Kind    string   `json:"kind"` // bool, int or choice
+	Value   any      `json:"value"`
+	Min     int      `json:"min,omitempty"`
+	Max     int      `json:"max,omitempty"`
+	Step    int      `json:"step,omitempty"`
+	Choices []string `json:"choices,omitempty"`
+	Note    string   `json:"note,omitempty"`
 }
 
 // Items are the settings the page shows, in its order, with their values in c.
@@ -34,7 +36,18 @@ func Items(c Config) []Item {
 			Key: TabPrefix + tab.name, Label: tab.label, Kind: "bool", Value: slices.Contains(c.Plugins, tab.name),
 		})
 	}
-	return items
+	return append(items,
+		Item{
+			Key: "dashboard.open", Label: "Dashboard opens in", Kind: "choice", Value: string(c.Dashboard.Open),
+			Choices: []string{string(Float), string(Tab)},
+		},
+		Item{Key: "pond.auto_show", Label: "Pond auto-show", Kind: "bool", Value: c.Pond.AutoShow},
+		Item{Key: "resume.enabled", Label: "Resume after a Rex restart", Kind: "bool", Value: c.Resume.Enabled},
+		Item{
+			Key: "resume.mode", Label: "Resume programs", Kind: "choice", Value: string(c.Resume.Mode),
+			Choices: slices.Clone(ResumeModes),
+		},
+	)
 }
 
 // TabPrefix starts the keys of the tab toggles, which turn a name in the
@@ -51,7 +64,8 @@ func Get(c Config, key string) (Item, bool) {
 	return Item{}, false
 }
 
-// Parse reads text as a value of key's item: a bool or an int.
+// Parse reads text as a value of key's item: a bool, an int or one of its
+// choices.
 func Parse(key, text string) (any, error) {
 	item, ok := Get(Defaults(), key)
 	if !ok {
@@ -66,6 +80,11 @@ func Parse(key, text string) (any, error) {
 			return false, nil
 		}
 		return nil, fmt.Errorf("%s must be true, false, on or off, not %q", key, text)
+	case "choice":
+		if !slices.Contains(item.Choices, text) {
+			return nil, fmt.Errorf("%s must be %s, not %q", key, strings.Join(item.Choices, ", "), text)
+		}
+		return text, nil
 	default:
 		n, err := strconv.Atoi(text)
 		if err != nil || n < item.Min || n > item.Max {

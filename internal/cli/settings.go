@@ -73,6 +73,10 @@ func runSettings(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 }
 
 func setSetting(p paths.Paths, key string, value any) (config.Item, error) {
+	item, _ := config.Get(config.Defaults(), key)
+	if fmt.Sprintf("%T", value) != map[string]string{"bool": "bool", "int": "int", "choice": "string"}[item.Kind] {
+		return config.Item{}, fmt.Errorf("%s can't be set to %v", key, value)
+	}
 	var err error
 	tab, isTab := strings.CutPrefix(key, config.TabPrefix)
 	switch v := value.(type) {
@@ -84,14 +88,14 @@ func setSetting(p paths.Paths, key string, value any) (config.Item, error) {
 		err = config.Set(p.Settings(), key, v)
 	case int:
 		err = config.Set(p.Settings(), key, v)
-	default:
-		err = fmt.Errorf("%s can't be set to %v", key, value)
+	case string:
+		err = config.Set(p.Settings(), key, v)
 	}
 	if err != nil {
 		return config.Item{}, err
 	}
 	c, err := config.Load(p.Settings())
-	item, _ := config.Get(c, key)
+	item, _ = config.Get(c, key)
 	return item, err
 }
 

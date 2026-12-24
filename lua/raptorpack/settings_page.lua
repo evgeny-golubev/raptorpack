@@ -1,5 +1,6 @@
 -- The sidecar's Settings page. It draws the settings the daemon sends in the
--- snapshot (`data.settings`: key, label, kind, value, min, max, step, note);
+-- snapshot (`data.settings`: key, label, kind, value, min, max, step, choices,
+-- note);
 -- a change runs `raptorpack settings set`, and the next snapshot shows it.
 local f = require("extensions.raptorpack.format")
 local c = f.colours
@@ -13,6 +14,9 @@ end
 local function value(item)
 	if item.kind == "bool" then
 		return item.value and { "on", c.mint } or { "off", c.dim }
+	end
+	if item.kind == "choice" then
+		return { f.plain(tostring(item.value or "")), c.bold }
 	end
 	return { number(item.value) .. "%", c.bold }
 end
@@ -63,11 +67,29 @@ end
 
 --- The new value text for `item` after `how` ("toggle", "left" or "right"),
 --- or nil when it doesn't change. A click has no Left or Right, so on a
---- number it steps up and wraps.
+--- number it steps up and wraps. A choice moves to the next or previous one
+--- and wraps both ways.
 function M.change(item, how)
 	if item.kind == "bool" then
 		if how == "toggle" then
 			return item.value and "false" or "true"
+		end
+		return nil
+	end
+	if item.kind == "choice" then
+		local list = type(item.choices) == "table" and item.choices or {}
+		if #list == 0 then
+			return nil
+		end
+		local at = 0
+		for i, choice in ipairs(list) do
+			if choice == item.value then
+				at = i
+			end
+		end
+		local to = list[(at - 1 + (how == "left" and -1 or 1)) % #list + 1]
+		if to ~= nil and to ~= item.value then
+			return tostring(to)
 		end
 		return nil
 	end

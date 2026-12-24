@@ -15,6 +15,13 @@ func TestItemsOfDefaults(t *testing.T) {
 		{Key: "plugins.changes", Label: "Changes tab", Kind: "bool", Value: false},
 		{Key: "plugins.tasks", Label: "Tasks tab", Kind: "bool", Value: false},
 		{Key: "plugins.reminders", Label: "Reminders tab", Kind: "bool", Value: false},
+		{Key: "dashboard.open", Label: "Dashboard opens in", Kind: "choice", Value: "float", Choices: []string{"float", "tab"}},
+		{Key: "pond.auto_show", Label: "Pond auto-show", Kind: "bool", Value: true},
+		{Key: "resume.enabled", Label: "Resume after a Rex restart", Kind: "bool", Value: true},
+		{
+			Key: "resume.mode", Label: "Resume programs", Kind: "choice", Value: "allow_full",
+			Choices: []string{"allow_full", "allow_name", "any_full"},
+		},
 	}
 	if got := Items(Defaults()); !reflect.DeepEqual(got, want) {
 		t.Errorf("Items(Defaults()) = %+v, want %+v", got, want)
@@ -25,7 +32,7 @@ func TestItemsTabToggles(t *testing.T) {
 	c := Defaults()
 	c.Plugins = []string{"tasks"}
 	var got []string
-	for _, item := range Items(c)[2:] {
+	for _, item := range Items(c)[2:5] {
 		got = append(got, fmt.Sprintf("%s=%v", item.Key, item.Value))
 	}
 	if want := "plugins.changes=false plugins.tasks=true plugins.reminders=false"; strings.Join(got, " ") != want {
@@ -55,6 +62,13 @@ func TestParse(t *testing.T) {
 		{key: "sidecar.width", text: "wide", err: "sidecar.width must be a whole number from 10 to 90"},
 		{key: "sidecar.width", text: "30.5", err: "sidecar.width must be a whole number from 10 to 90"},
 		{key: "sidecar.side", text: "left", err: `unknown setting "sidecar.side"`},
+		{key: "dashboard.open", text: "tab", want: "tab"},
+		{key: "dashboard.open", text: "float", want: "float"},
+		{key: "dashboard.open", text: "side", err: `dashboard.open must be float, tab, not "side"`},
+		{key: "resume.mode", text: "any_full", want: "any_full"},
+		{key: "resume.mode", text: "bogus", err: "resume.mode must be allow_full, allow_name, any_full"},
+		{key: "resume.enabled", text: "off", want: false},
+		{key: "pond.auto_show", text: "on", want: true},
 	} {
 		got, err := Parse(tc.key, tc.text)
 		if tc.err != "" {
@@ -92,5 +106,40 @@ func TestItemJSON(t *testing.T) {
 		if err != nil || string(data) != want {
 			t.Errorf("json of %s = %s, %v, want %s", items[i].Key, data, err, want)
 		}
+	}
+	for i, want := range map[int]string{
+		5: `{"key":"dashboard.open","label":"Dashboard opens in","kind":"choice","value":"float","choices":["float","tab"]}`,
+	} {
+		data, err := json.Marshal(items[i])
+		if err != nil || string(data) != want {
+			t.Errorf("json of %s = %s, %v, want %s", items[i].Key, data, err, want)
+		}
+	}
+}
+
+func TestItemsOfAConfigWithoutResume(t *testing.T) {
+	c, _, err := parse("[sidecar]\nwidth = 40\n[dashboard]\nopen = \"tab\"\n[pond]\nauto_show = false\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Resume != (Resume{Enabled: true, Mode: "allow_full"}) {
+		t.Errorf("resume = %+v, want the defaults", c.Resume)
+	}
+	var got []string
+	for _, item := range Items(c)[5:] {
+		got = append(got, fmt.Sprintf("%s=%v", item.Key, item.Value))
+	}
+	if want := "dashboard.open=tab pond.auto_show=false resume.enabled=true resume.mode=allow_full"; strings.Join(got, " ") != want {
+		t.Errorf("items: %s, want %s", strings.Join(got, " "), want)
+	}
+}
+
+func TestResumeModeRefused(t *testing.T) {
+	if _, _, err := parse("[resume]\nmode = \"all\"\n"); err == nil || !strings.Contains(err.Error(), "allow_full, allow_name, any_full") {
+		t.Errorf("mode all: %v", err)
+	}
+	c, _, err := parse("[resume]\nenabled = false\nmode = \"any_full\"\n")
+	if err != nil || c.Resume != (Resume{Mode: "any_full"}) {
+		t.Errorf("resume = %+v, %v", c.Resume, err)
 	}
 }

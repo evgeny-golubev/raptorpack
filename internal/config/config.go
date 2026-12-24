@@ -20,6 +20,7 @@ type Config struct {
 	Plugins   Plugins   `toml:"plugins"`
 	Dashboard Dashboard `toml:"dashboard"`
 	Pond      Pond      `toml:"pond"`
+	Resume    Resume    `toml:"resume"`
 }
 
 type Log struct {
@@ -69,6 +70,25 @@ func (w *Width) UnmarshalTOML(value any) error {
 
 type Pond struct {
 	AutoShow bool `toml:"auto_show"` // its strip, in each tab where an agent starts
+}
+
+type Resume struct {
+	Enabled bool       `toml:"enabled"` // after a restart of Rex Server
+	Mode    ResumeMode `toml:"mode"`    // which programs, and whether with their arguments
+}
+
+// ResumeMode tells which programs come back after a restart of Rex Server.
+type ResumeMode string
+
+// ResumeModes are the modes, the default first.
+var ResumeModes = []string{"allow_full", "allow_name", "any_full"}
+
+func (m *ResumeMode) UnmarshalText(text []byte) error {
+	if !slices.Contains(ResumeModes, string(text)) {
+		return fmt.Errorf("must be %s, not %q", strings.Join(ResumeModes, ", "), text)
+	}
+	*m = ResumeMode(text)
+	return nil
 }
 
 type Dashboard struct {
@@ -121,7 +141,10 @@ func (p *Plugins) UnmarshalTOML(value any) error {
 
 // Defaults are the settings of a missing file.
 func Defaults() Config {
-	return Config{Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}, Pond: Pond{AutoShow: true}}
+	return Config{
+		Sidecar: Sidecar{AutoShow: true, Width: 30}, Dashboard: Dashboard{Open: Float}, Pond: Pond{AutoShow: true},
+		Resume: Resume{Enabled: true, Mode: ResumeMode(ResumeModes[0])},
+	}
 }
 
 // Load reads the settings at path. A missing file gives the defaults, and so

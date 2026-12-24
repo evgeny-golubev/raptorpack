@@ -195,7 +195,7 @@ func (f *follower) run(ctx context.Context) {
 func (f *follower) step(ctx context.Context) time.Time {
 	now := time.Now()
 	f.look(ctx, now)
-	f.dirty = f.dirty || !slices.Equal(config.Items(f.settings()), f.sentSettings)
+	f.dirty = f.dirty || !reflect.DeepEqual(config.Items(f.settings()), f.sentSettings)
 	if !f.tab.active {
 		if f.sent == nil {
 			f.publish() // the Lua block counts a missing file as no daemon

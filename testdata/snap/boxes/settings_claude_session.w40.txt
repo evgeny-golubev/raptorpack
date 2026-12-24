@@ -6,6 +6,10 @@
 │   Changes tab                    off │
 │   Tasks tab                      off │
 │   Reminders tab                  off │
+│   Dashboard opens in           float │
+│   Pond auto-show                  on │
+│   Resume after a Rex restart      on │
+│   Resume programs         allow_full │
 ╰──────────────────────────────────────╯
 
 Space toggles · ←→ change · Esc back

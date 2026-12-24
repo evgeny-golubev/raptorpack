@@ -7,5 +7,9 @@ SETTINGS
   Changes tab        off
   Tasks tab          off
   Reminders tab      off
+  Dashboard opens… float
+  Pond auto-show      on
+  Resume after a Rex… on
+  Resume pro… allow_full
 
 Space toggles · ←→ chan…

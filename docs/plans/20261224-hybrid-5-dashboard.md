@@ -183,17 +183,17 @@ Shared files run in order: `internal/daemon/daemon.go` (4, 5, 7, 19, 25), `opend
 
 The files are over 10 because the fixtures' settings change Go and Lua at once; the lines are few.
 
-- [ ] `Config.Resume{Enabled bool, Mode string}` in a `[resume]` table, defaults `true` and `allow_full`; `pond.auto_show` keeps `true`.
-- [ ] `Item.Choices`, kind `choice`, `Parse` for it; `Items` adds `dashboard.open`, `pond.auto_show`, `resume.enabled`, `resume.mode` after the existing items; `setSetting` takes a string.
-- [ ] `follow.go`: compare items with `reflect.DeepEqual`.
-- [ ] `settings_page.lua`: a choice row shows its value; Space, Enter, ←→ and a click run `settings set <key> <next or previous value>`.
-- [ ] Regenerate the fixtures; only `data.settings` changes; rewrite the two settings goldens; every whole-screen golden stays byte for byte.
-- [ ] Tests:
+- [x] `Config.Resume{Enabled bool, Mode string}` in a `[resume]` table, defaults `true` and `allow_full`; `pond.auto_show` keeps `true`.
+- [x] `Item.Choices`, kind `choice`, `Parse` for it; `Items` adds `dashboard.open`, `pond.auto_show`, `resume.enabled`, `resume.mode` after the existing items; `setSetting` takes a string.
+- [x] `follow.go`: compare items with `reflect.DeepEqual`.
+- [x] `settings_page.lua`: a choice row shows its value; Space, Enter, ←→ and a click run `settings set <key> <next or previous value>`.
+- [x] Regenerate the fixtures; only `data.settings` changes; rewrite the two settings goldens; every whole-screen golden stays byte for byte.
+- [x] Tests:
   - `Items(Defaults())` has the four new items with kinds, choices and defaults; `TestSnapshotSettings` counts 9;
   - `settings set dashboard.open tab` and `resume.mode any_full` round-trip; `resume.mode bogus` and `dashboard.open side` exit 2; `TestSettingsList` lists the nine items; `TestSetSettingOtherType` keeps refusing a wrong type;
   - an old config without `[resume]` reads with the defaults; `TestImportPond` passes unchanged;
   - the settings page: a choice row's text, `→` on `dashboard.open` runs `settings set dashboard.open tab`, `←` on the first choice wraps to the last; `item_rows_carry_their_item` covers choice rows.
-- [ ] run tests - must pass (`go test -race ./internal/config/... ./internal/cli/... ./internal/session/... ./internal/daemon/...` and `make check-server`)
+- [x] run tests - must pass (`go test -race ./internal/config/... ./internal/cli/... ./internal/session/... ./internal/daemon/...` and `make check-server`)
 
 ### Task 2: Shared banners, ensure and toast in `snap.lua`
 
