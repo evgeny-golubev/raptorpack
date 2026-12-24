@@ -70,7 +70,7 @@ Not checked, since it needs the real program: what `claude plugin marketplace ad
    - a trial (`RAPTORPACK_HOME` is set): Rex and its files belong to the normal install;
    - Rex Server answers with an API revision below 64. When no server answers, setup goes on and says that it couldn't check;
    - an `extensions/raptorpack` folder is there that no record lists: "move it away first";
-   - `init.lua` returns early, or still loads another `extensions.X` from a linked folder after the switches, or another `.lua` file below `~/.config/rex` outside `extensions` loads anything from it. The text names the file and line.
+   - `init.lua` returns early, or still loads another `extensions.X` from a linked folder after the switches, or a file that `init.lua` loads with `require`, itself or through another one, loads anything from it. Setup follows the `require`s of a string name below `~/.config/rex`, also through links, but not into `extensions`. The text names the file and line.
 3. **A linked `extensions` folder.** The engine gets a folder-link step in front of the item's files:
    - The plan shows `Replace the link ~/.config/rex/extensions -> <target> with a folder`, and names the other Lua modules in the target, which Rex won't find until uninstall. The files are planned as if the link were gone, so nothing is read or written behind it.
    - The old target goes into `installed.json` first (`Replaced`, a map from the path to the link's target). Then a new folder is made beside it, the link is removed and the folder renamed into place. The next run finishes after a crash at any point. Just before the change it checks that the link still has the target that was shown.

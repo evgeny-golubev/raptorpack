@@ -455,12 +455,14 @@ func TestRexPluginUnavailable(t *testing.T) {
 			editPut(h.t, h.init, init, 0o644)
 		}
 	}
+	// In a file that init.lua loads.
 	inFile := func(name, code string) func(h itemHome) {
 		return func(h itemHome) {
-			h.checkout()
+			linked("require(\"" + strings.TrimSuffix(name, ".lua") + "\")\n")(h)
 			editPut(h.t, filepath.Join(filepath.Dir(h.init), name), code, 0o644)
 		}
 	}
+	const theirTheme = "require(\"extensions.mytheme\")\n"
 	for name, c := range map[string]struct {
 		prepare func(h itemHome)
 		reason  string
@@ -482,6 +484,16 @@ func TestRexPluginUnavailable(t *testing.T) {
 		"1.x in another file": {inFile("keys.lua", "\nrequire(\"extensions.rex-hub\")\nlocal hub = require 'extensions.rex-hub'\n"),
 			"keys.lua loads an extension on lines 2, 3, "},
 		"RaptorPack 3 in another file": {inFile("keys.lua", v3HomeLine), "keys.lua loads an extension on line 1, "},
+		"another extension in a linked folder": {func(h itemHome) {
+			linked("local ok, keys = pcall(require, 'lua.keys')\n")(h)
+			editPut(h.t, filepath.Join(h.Home, "dotfiles", "keys.lua"), theirTheme, 0o644)
+			h.link("../../dotfiles", filepath.Join(filepath.Dir(h.init), "lua"))
+		}, "lua/keys.lua loads an extension on line 1, "},
+		"another extension behind files that load each other": {func(h itemHome) {
+			inFile("a.lua", "require [[b]]\n")(h)
+			editPut(h.t, filepath.Join(filepath.Dir(h.init), "b", "init.lua"), "require(\"a\")\nrequire(\"b.c\")\n", 0o644)
+			editPut(h.t, filepath.Join(filepath.Dir(h.init), "b", "c.lua"), theirTheme, 0o644)
+		}, "b/c.lua loads an extension on line 1, "},
 	} {
 		for _, from20 := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
@@ -527,11 +539,19 @@ func TestRexPluginBesideOtherFiles(t *testing.T) {
 		"files that load none": func(h itemHome) {
 			h.checkout()
 			editPut(h.t, filepath.Join(h.extensions(), "mine.lua"), theirs, 0o644)
-			editPut(h.t, filepath.Join(filepath.Dir(h.init), "keys.lua"), "-- "+theirs+"require(\"colors\")\n", 0o644)
+			editPut(h.t, h.init, "require(\"keys\")\n", 0o644)
+			editPut(h.t, filepath.Join(filepath.Dir(h.init), "keys.lua"), "-- "+theirs+"require(\"colors\")\nrequire(\"keys\")\n", 0o644)
 			editPut(h.t, filepath.Join(filepath.Dir(h.init), "keys.lua.bak"), theirs, 0o644)
+		},
+		"an old clone and the checkout, which init.lua doesn't load": func(h itemHome) {
+			for _, folder := range []string{"extensions.old", "raptorpack3"} {
+				editPut(h.t, filepath.Join(filepath.Dir(h.init), folder, "raptorpack", "config.lua"), v3HomeLine+theirs, 0o644)
+			}
+			h.link("raptorpack3", h.extensions())
 		},
 		"a folder that is no link": func(h itemHome) {
 			editPut(h.t, filepath.Join(h.extensions(), "mine.lua"), "mine", 0o644)
+			editPut(h.t, h.init, "require(\"keys\")\n", 0o644)
 			editPut(h.t, filepath.Join(filepath.Dir(h.init), "keys.lua"), theirs, 0o644)
 		},
 	} {

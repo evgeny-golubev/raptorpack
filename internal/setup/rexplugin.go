@@ -3,7 +3,6 @@ package setup
 import (
 	"bytes"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -101,7 +100,7 @@ func initNeeds(env Env) (needs []string, reason string) {
 	what, lines := "another extension", otherExtensions(init.Data)
 	if len(lines) == 0 {
 		what = "an extension"
-		path, lines = loadsExtension(filepath.Dir(path))
+		path, lines = loadsExtension(filepath.Dir(path), init.Data)
 	}
 	if len(lines) > 0 {
 		return nil, fmt.Sprintf("%s loads %s on %s, and setup would replace the link %s to %s, where it is. "+
@@ -110,23 +109,47 @@ func initNeeds(env Env) (needs []string, reason string) {
 	return needs, ""
 }
 
-// loadsExtension finds the first Lua file below Rex's folder, besides init.lua, that
-// loads something of the extensions folder. That one is a link, which WalkDir doesn't
-// follow. No switch comments out lines there, so those of the older versions count too.
-func loadsExtension(folder string) (file string, lines []int) {
-	_ = filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || filepath.Ext(path) != ".lua" || path == filepath.Join(folder, "init.lua") {
-			return nil // what can't be read, Rex can't load either
+// loadsExtension finds the first Lua file that init.lua loads with require, itself or
+// through another one, and that loads something of the extensions folder. No switch
+// comments out lines there, so those of the older versions count too.
+func loadsExtension(folder string, init []byte) (file string, lines []int) {
+	seen := map[string]bool{}
+	for todo := requiredFiles(folder, init); len(todo) > 0; todo = todo[1:] {
+		path := todo[0]
+		if seen[path] {
+			continue
 		}
-		data, _ := os.ReadFile(path)
+		seen[path] = true
+		data, _ := os.ReadFile(path) // what can't be read, Rex can't load either
 		lines = codeLines(data, func(token string, _ int) bool { return anyExtension.MatchString(token) || ofFamily(token) })
 		if len(lines) > 0 {
-			file = path
-			return filepath.SkipAll
+			return path, lines
 		}
-		return nil
-	})
-	return file, lines
+		todo = append(todo, requiredFiles(folder, data)...)
+	}
+	return "", nil
+}
+
+// requiredFiles returns the files in Rex's folder that the code requires by name,
+// without those of the extensions folder.
+func requiredFiles(folder string, code []byte) (paths []string) {
+	extensions, last := filepath.Join(folder, "extensions"), ""
+	for _, token := range luaTokens.FindAllString(string(code), -1) {
+		if strings.HasPrefix(token, "--") {
+			continue
+		}
+		if last == "require" && strings.ContainsAny(token[:1], "\"'[") {
+			path := filepath.Join(folder, strings.ReplaceAll(strings.Trim(token, "\"'[=]"), ".", "/"))
+			for _, file := range []string{path + ".lua", filepath.Join(path, "init.lua")} {
+				if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && !inFolder(extensions, file) {
+					paths = append(paths, file)
+					break
+				}
+			}
+		}
+		last = token
+	}
+	return paths
 }
 
 // The path of another program's extensions, such as VS Code's, doesn't count.
