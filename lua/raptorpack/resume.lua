@@ -17,6 +17,10 @@ M.SHELL_LIMIT = 10
 -- Extra seconds before the first look at a claude pane, as Rex may restart
 -- Claude itself.
 M.CLAUDE_WAIT = 5
+-- Empties the prompt, where the user may have typed already. Esc d d i does it
+-- in zsh's vi mode, where Ctrl-U leaves a part, and Ctrl-U in any other. Ctrl-C
+-- would also end the startup files of a shell that still starts.
+M.CLEAR = "\27ddi\21"
 
 local terminal = "com.superlogical.terminal"
 local shells = { zsh = true, bash = true, fish = true, sh = true, dash = true, ksh = true, tcsh = true }
@@ -116,8 +120,11 @@ local function type_into(pane, process)
 		log("skipped " .. pane.block_id .. ": a control character in its folder or command")
 		return
 	end
-	local _, err =
-		rex.block.call(terminal, "write", { session_id = pane.session_id, block_id = pane.block_id, data = text })
+	local _, err = rex.block.call(
+		terminal,
+		"write",
+		{ session_id = pane.session_id, block_id = pane.block_id, data = M.CLEAR .. text }
+	)
 	if err then
 		log("skipped " .. pane.block_id .. ": " .. tostring(err))
 	else
@@ -132,7 +139,7 @@ local function look(entry, elapsed)
 		return false
 	end
 	local pane = entry.pane
-	local process = rex.block.call(terminal, "process", { session_id = pane.session_id, block_id = pane.block_id })
+	local process, err = rex.block.call(terminal, "process", { session_id = pane.session_id, block_id = pane.block_id })
 	if idle(process) then
 		if entry.was_idle then
 			type_into(pane, process)
@@ -141,12 +148,12 @@ local function look(entry, elapsed)
 		entry.was_idle = true
 		return false
 	end
-	if entry.was_idle then
+	if process and entry.was_idle then
 		log("skipped " .. pane.block_id .. ": a program started in it")
 		return true
 	end
 	if waited >= M.SHELL_LIMIT then
-		log("skipped " .. pane.block_id .. ": not at an idle shell")
+		log("skipped " .. pane.block_id .. ": " .. (process and "not at an idle shell" or tostring(err)))
 		return true
 	end
 	return false

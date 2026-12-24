@@ -685,7 +685,7 @@ restart_server() {
 restored_shell_says() {
 	[ -s "$N/restored" ] && return
 	# shellcheck disable=SC2016 # the restored shell expands them
-	rx send -b "$PANE" --submit 'echo "$HOME $ZDOTDIR ${ZSH_VERSION:+zsh}" >'"'$N/restored'"
+	rx send -b "$PANE" --submit 'echo "$HOME $ZDOTDIR ${ZSH_VERSION:+zsh} $PATH" >'"'$N/restored'"
 	sleep 0.5
 	[ -s "$N/restored" ]
 }
@@ -711,15 +711,16 @@ resume_refused() {
 }
 
 # A pane of an earlier Rex instance gets its command typed once, in its
-# folder, while the sidecar keeps drawing. The first restart only checks that
+# folder, while the sidecar keeps drawing, and not after what the user has
+# typed at its prompt, here in zsh's vi mode. The first restart only checks that
 # a restored shell is the test's zsh, before anything is typed for real. The
 # last smoke: the restarts end what ran in the panes.
 smoke_fed_resume() {
 	restart_server || return 1
 	within 20 restored_shell_says
 	got=$(cat "$N/restored" 2>/dev/null)
-	[ "$got" = "$HOME $HOME zsh" ] || {
-		echo "the restored shell says '$got', want '$HOME $HOME zsh'" >&2
+	[ "$got" = "$HOME $HOME zsh $PATH" ] || {
+		echo "the restored shell says '$got', want '$HOME $HOME zsh $PATH'" >&2
 		return 1
 	}
 
@@ -729,7 +730,9 @@ smoke_fed_resume() {
 		chmod +x "$N/bin/resume-probe" || return 1
 	printf '{"version":1,"instance":"instance-earlier","saved_at":1,"panes":[{"session_id":"%s","block_id":"%s","window_id":"%s","label":"","cwd":"%s","kind":"program","command":"%s"}]}\n' \
 		"$S" "$PANE" "$window" "$N/work" "$N/bin/resume-probe one" >"$RAPTORPACK_HOME/state/resume.json" || return 1
+	echo "bindkey -v" >>"$HOME/.zshrc"
 	restart_server || return 1
+	rx send -b "$PANE" "'$N/bin/resume-probe' half" >/dev/null || return 1
 	deadline=$(($(now_ms) + 15000))
 	rx block call -b "$SIDE" resize '{"columns":40,"rows":60}' >/dev/null || return 1
 	within 50 knows_window || {

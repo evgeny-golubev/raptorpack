@@ -645,11 +645,18 @@ can write into panes. So the typing needs no daemon.
    didn't bring back is skipped.
 5. A pane gets its text at the second look in a row that finds its own shell
    idle, so 0.5 s after the first. A pane that ran a program after the first such
-   look is left alone for good, and so is one that isn't idle in time.
+   look is left alone for good, and so is one that isn't idle in time. A look
+   that fails counts for nothing, and the next one tries again.
 6. The text is the command, with `cd '<folder>' && ` before it when the shell is
    in another folder. A `shell` entry gets only the `cd`, or nothing in the same
    folder. A text with a control character is skipped, since it would act as a
    key even in quotes.
+7. Keys that empty the prompt go first, since the user may have typed there
+   already: Esc `d` `d` `i` and Ctrl-U. Checked in zsh's emacs and vi mode and in
+   bash, with the cursor anywhere in the line. In zsh's vi mode Ctrl-U alone
+   leaves a part of the line, and Ctrl-C would end the startup files of a shell
+   that still starts. They don't end a command that goes on in a second line, such
+   as one with an open quote: the text is then added to it and doesn't run.
 
 It uses only `rex.after` steps and never waits on a process, so the blocks keep
 drawing. The log has one line for each pane that was typed into or skipped, with

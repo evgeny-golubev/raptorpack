@@ -34,6 +34,7 @@ end
 local fixture = assert(read(dir .. "../../testdata/resume/record.json"), "record.json")
 local CLAUDE = "claude --resume 0b7c1f52-claude"
 local NVIM = "nvim +12 internal/auth/login.go"
+local CLEAR = "\27ddi\21"
 
 local getenv = os.getenv
 os.getenv = function(name)
@@ -70,7 +71,8 @@ end
 
 --- A Rex restarted as `instance-new` with every pane of the fixture at a shell
 --- in its folder, and no files. st.panes gives a block's `process` answer, or a
---- function of the clock that does.
+--- function of the clock that does, or gives nil and an error. st.status_error
+--- fails `server.status`, and `session.list` fails before the clock st.list_from.
 local st
 local function reset()
 	for _, name in ipairs({ "resume.json", "resume.prev.json", "resume.done" }) do
@@ -93,8 +95,14 @@ end
 local function call(method, args)
 	st.calls[#st.calls + 1] = ("%g %s %s"):format(st.now, method, args and args.session_id or "")
 	if method == "server.status" then
+		if st.status_error then
+			return nil, st.status_error
+		end
 		return { instance_id = "instance-new" }
 	elseif method == "session.list" then
+		if st.now < (st.list_from or 0) then
+			return nil, "not ready"
+		end
 		local list = {}
 		for id in pairs(st.sessions) do
 			list[#list + 1] = { session_id = id }
@@ -132,9 +140,12 @@ local function block_call(kind, method, args)
 	if method == "process" then
 		st.first[id] = st.first[id] or st.now
 		st.looks[id] = (st.looks[id] or 0) + 1
-		local pane = st.panes[id]
+		local pane, err = st.panes[id], nil
 		if type(pane) == "function" then
-			pane = pane(st.now)
+			pane, err = pane(st.now)
+		end
+		if err then
+			return nil, err
 		end
 		return pane or {}
 	elseif method == "write" then
@@ -243,9 +254,9 @@ function tests.types_one_session_at_a_time()
 		rec.panes[3].kind, rec.panes[3].command = "program", "htop"
 	end)
 	run()
-	equal(st.writes["block:1"], CLAUDE .. "\r", "claude")
-	equal(st.writes["block:2"], NVIM .. "\r", "nvim")
-	equal(st.writes["block:3"], "htop\r", "htop")
+	equal(st.writes["block:1"], CLEAR .. CLAUDE .. "\r", "claude")
+	equal(st.writes["block:2"], CLEAR .. NVIM .. "\r", "nvim")
+	equal(st.writes["block:3"], CLEAR .. "htop\r", "htop")
 	equal(called("session.attach session:1"), 5, "attached after 2 s and 3 s of the same list")
 	equal(st.first["block:2"], 5, "nvim's first look")
 	equal(st.wrote["block:2"], 5.5, "nvim typed at the second look")
@@ -272,7 +283,7 @@ function tests.done_for_another_instance_types()
 	save("resume.json")
 	write(state .. "resume.done", "instance-old")
 	run()
-	equal(st.writes["block:2"], NVIM .. "\r", "nvim")
+	equal(st.writes["block:2"], CLEAR .. NVIM .. "\r", "nvim")
 end
 
 function tests.changes_to_the_folder()
@@ -282,9 +293,9 @@ function tests.changes_to_the_folder()
 	st.panes["block:1"] = shell("/Users/me")
 	st.panes["block:3"] = shell("/Users/me")
 	run()
-	equal(st.writes["block:1"], "cd '/src/app' && " .. CLAUDE .. "\r", "claude")
-	equal(st.writes["block:2"], "cd '/src/it'\\''s' && " .. NVIM .. "\r", "a quote in the folder")
-	equal(st.writes["block:3"], "cd '/src/notes'\r", "a shell")
+	equal(st.writes["block:1"], CLEAR .. "cd '/src/app' && " .. CLAUDE .. "\r", "claude")
+	equal(st.writes["block:2"], CLEAR .. "cd '/src/it'\\''s' && " .. NVIM .. "\r", "a quote in the folder")
+	equal(st.writes["block:3"], CLEAR .. "cd '/src/notes'\r", "a shell")
 	logged("block:3", "typed cd")
 end
 
@@ -301,7 +312,7 @@ function tests.control_characters_are_never_typed()
 	run()
 	equal(st.writes["block:2"], nil, "nvim")
 	logged("block:2", "skipped")
-	equal(st.writes["block:1"], CLAUDE .. "\r", "claude")
+	equal(st.writes["block:1"], CLEAR .. CLAUDE .. "\r", "claude")
 end
 
 function tests.program_started_before_the_write()
@@ -315,6 +326,23 @@ function tests.program_started_before_the_write()
 	logged("block:1", "skipped")
 end
 
+function tests.failed_look_is_tried_again()
+	save("resume.json")
+	st.panes["block:2"] = function(now)
+		if now == 5.5 then
+			return nil, "timed out"
+		end
+		return shell("/src/app")
+	end
+	st.panes["block:3"] = function()
+		return nil, "timed out"
+	end
+	run()
+	equal(st.wrote["block:2"], 6, "typed after a look that failed")
+	equal(st.looks["block:3"], 21, "looks in 10 s")
+	logged("block:3", "timed out")
+end
+
 function tests.falls_back_to_the_previous_record()
 	save("resume.json", function(rec)
 		rec.instance = "instance-new"
@@ -322,13 +350,13 @@ function tests.falls_back_to_the_previous_record()
 	end)
 	save("resume.prev.json")
 	run()
-	equal(st.writes["block:2"], NVIM .. "\r", "nvim")
+	equal(st.writes["block:2"], CLEAR .. NVIM .. "\r", "nvim")
 end
 
 function tests.previous_record_alone()
 	save("resume.prev.json")
 	run()
-	equal(st.writes["block:2"], NVIM .. "\r", "nvim")
+	equal(st.writes["block:2"], CLEAR .. NVIM .. "\r", "nvim")
 end
 
 function tests.records_of_this_instance()
@@ -372,7 +400,7 @@ function tests.gives_up_on_a_shell_that_never_starts()
 	equal(st.looks["block:2"], 21, "looks in 10 s")
 	equal(st.writes["block:2"], nil, "nvim")
 	logged("block:2", "skipped")
-	equal(st.writes["block:1"], CLAUDE .. "\r", "claude")
+	equal(st.writes["block:1"], CLEAR .. CLAUDE .. "\r", "claude")
 end
 
 function tests.skips_what_is_not_back()
@@ -380,7 +408,7 @@ function tests.skips_what_is_not_back()
 	st.sessions = { ["session:1"] = { "block:1" } }
 	run()
 	equal(st.looks["block:2"], nil, "looks at a missing block")
-	equal(st.writes["block:1"], CLAUDE .. "\r", "claude")
+	equal(st.writes["block:1"], CLEAR .. CLAUDE .. "\r", "claude")
 	logged("block:2", "skipped")
 	logged("block:3", "skipped")
 end
@@ -390,7 +418,7 @@ function tests.changing_session_list()
 	st.growing = true
 	run()
 	equal(called("session.attach session:1"), 22, "attached after 2 s and 20 s")
-	equal(st.writes["block:2"], NVIM .. "\r", "nvim")
+	equal(st.writes["block:2"], CLEAR .. NVIM .. "\r", "nvim")
 end
 
 function tests.failed_write_is_logged()
@@ -399,6 +427,37 @@ function tests.failed_write_is_logged()
 	run()
 	logged("block:1", "conflict")
 	logged("block:2", "conflict")
+end
+
+function tests.unsaved_marker_types_nothing()
+	save("resume.json")
+	real.exec({ "/bin/mkdir", state .. "resume.done" })
+	run()
+	wrote_nothing()
+	equal(called("session.attach"), nil, "attached")
+	logged("resume.done", "not saved")
+end
+
+function tests.no_answer_about_the_instance()
+	save("resume.json")
+	st.status_error = "not ready"
+	run()
+	wrote_nothing()
+	equal(#st.calls, 1, "calls")
+	logged("not ready", "no Rex instance")
+end
+
+function tests.failing_session_list()
+	save("resume.json")
+	st.list_from = 4
+	run()
+	equal(called("session.attach session:1"), 7, "attached after 3 s of the same list")
+	reset()
+	save("resume.json")
+	st.list_from = 100
+	run()
+	equal(called("session.attach session:1"), 22, "attached after 2 s and 20 s")
+	equal(st.writes["block:2"], CLEAR .. NVIM .. "\r", "nvim")
 end
 
 function tests.missing_or_broken_record()
