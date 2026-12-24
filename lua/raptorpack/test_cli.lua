@@ -89,7 +89,7 @@ local function run_with(result)
 	local killed = false
 	handle = {
 		wait = function(_, timeout)
-			equal(timeout, cli.TIMEOUT, "wait timeout")
+			equal(timeout, killed and 0.5 or cli.TIMEOUT, "wait timeout")
 			return result
 		end,
 		kill = function()
@@ -125,7 +125,7 @@ local function json_with(result, opts)
 	local waited
 	handle = {
 		wait = function(_, timeout)
-			waited = timeout
+			waited = waited or timeout
 			return result
 		end,
 		kill = function() end,
@@ -180,9 +180,10 @@ function tests.line()
 	with_bin(function(bin)
 		local waited
 		local function line_with(result, opts)
+			waited = nil
 			handle = {
 				wait = function(_, timeout)
-					waited = timeout
+					waited = waited or timeout
 					return result
 				end,
 				kill = function() end,
@@ -200,6 +201,16 @@ function tests.line()
 		equal(out, nil, "timed out")
 		equal(waited, 25, "an action's limit, below Rex's 30 s")
 		equal(err, "raptorpack sidecar: no answer in 25 s", "timeout text")
+	end)
+end
+
+-- What Rex really has of a program that it stops waiting for.
+function tests.timeout_keeps_stderr()
+	with_bin(function()
+		handle = assert(real.exec.start({ "/bin/sh", "-c", "echo 'pi-1: running' >&2; exec /bin/sleep 20" }))
+		local ok, err = cli.run({ "hub", "run" }, { timeout = 1 })
+		equal(ok, false, "timed out")
+		equal(err, "raptorpack hub: no answer in 1 s\npi-1: running", "timeout text")
 	end)
 end
 

@@ -71,7 +71,10 @@ local function exec(argv, timeout, codes)
 	local r = h:wait(timeout)
 	if not r or r.timed_out then
 		pcall(h.kill, h)
-		return nil, "raptorpack " .. tostring(argv[1]) .. ": no answer in " .. timeout .. " s"
+		-- Rex hands over what a program printed only once that has ended.
+		local _, ended = pcall(h.wait, h, 0.5)
+		local text = ("raptorpack %s: no answer in %s s"):format(tostring(argv[1]), timeout)
+		return nil, trim(text .. "\n" .. (ended and ended.stderr or ""))
 	end
 	if r.ok then
 		return r

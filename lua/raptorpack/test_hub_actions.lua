@@ -326,7 +326,11 @@ local function hub_run(run)
 	answers({ ok = false, code = 1, stdout = rex.json.encode(started), stderr = "" })
 	equal(failure_of(run, from, { agent = "x" }), "exit 1", "with exit code 1 the output is no answer")
 	answers({ ok = false, code = -1, timed_out = true, stdout = "", stderr = progress })
-	equal(failure_of(run, from, { agent = "x" }), "raptorpack hub: no answer in 28 s", "a timeout")
+	equal(
+		failure_of(run, from, { agent = "x" }),
+		"raptorpack hub: no answer in 28 s\n" .. progress:gsub("%s+$", ""),
+		"a timeout"
+	)
 	equal(runs[#runs].killed, true, "killed after a timeout")
 	answers({ ok = true, code = 0, stdout = "", stderr = "" })
 	equal(failure_of(run, from, { agent = "x" }), "bad JSON from raptorpack hub", "no JSON")
