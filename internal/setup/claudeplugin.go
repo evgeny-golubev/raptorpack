@@ -76,7 +76,6 @@ type claudePlugin struct {
 	market   string // the marketplace's, which setup writes
 	saved    string // the claudeCarry of a run until it ends, in raptorpack's state
 	removing bool
-	v3       bool // RaptorPack 3 lists the plugin as its own, see adoptV3
 	missing  func() string
 	read     func() (claudeFiles, error)
 }
@@ -229,13 +228,19 @@ func (it Item) claudeEarlier() string {
 }
 
 // claudeIsV3 tells whether the listed plugin is RaptorPack 3's by now: 2.0 listed it,
-// and setup never put its own marketplace in the place of the other one.
+// and setup never put its own marketplace in the place of the other one. It counts as
+// RaptorPack 3's too when that one's list can't be read.
 func (it Item) claudeIsV3() bool {
-	if it.claude == nil || !it.claude.v3 || !it.recorded() || it.record.Marketplace != "" {
+	if it.claude == nil || !it.recorded() || it.record.Marketplace != "" {
 		return false
 	}
 	files, err := it.claude.read()
-	return err == nil && !files.marketplace && files.installed[claudePluginID] != ""
+	if err != nil || files.marketplace || !files.another() && files.installed[claudePluginID] == "" {
+		return false
+	}
+	v3, err := readV3List(it.home)
+	_, listed := v3.Items[it.ID]["claude plugin "+claudePluginID]
+	return listed || err != nil
 }
 
 // claudeCommands returns the arguments of each `claude` that Apply runs.

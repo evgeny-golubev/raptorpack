@@ -395,9 +395,9 @@ func (d dialog) keepSwitches(items []Item, blocked map[string]error) (others []I
 // leaveV3 takes what RaptorPack 3 installed, maybe over 2.0's, from the list: this
 // uninstall leaves it.
 func (d dialog) leaveV3(env Env, items []Item) {
-	if err := (dialog{out: io.Discard}).adoptV3(env, items); err != nil {
+	unread := (dialog{out: io.Discard}).adoptV3(env, items)
+	if unread != nil {
 		d.say("\nRaptorPack 3's list in %s can't be read, so uninstall doesn't know what it installed.\n", v3State(env.Paths.Home))
-		return
 	}
 	var theirs []job
 	for _, it := range items {
@@ -417,7 +417,11 @@ func (d dialog) leaveV3(env Env, items []Item) {
 			}
 		}
 	}
-	if len(theirs) > 0 {
+	switch {
+	case len(theirs) == 0:
+	case unread != nil: // only the Claude Code plugin
+		d.say("\n%s may be RaptorPack 3's, so it stays. `claude plugin uninstall %s` removes it.\n", titles(theirs), claudePluginID)
+	default:
 		d.say("\nRaptorPack 3 installed a part of these, which stays: %s.\n`bin/raptorpack setup --undo ITEM` in RaptorPack 3's folder removes it.\n", titles(theirs))
 	}
 }

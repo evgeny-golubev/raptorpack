@@ -477,6 +477,35 @@ func (h itemHome) doctorInstall() *rextest.Server {
 	return s
 }
 
+func TestDoctorAfterSetupOverAnOlderVersion(t *testing.T) {
+	for name, prepare := range map[string]func(t *testing.T) itemHome{
+		"2.0": func(t *testing.T) itemHome {
+			h := newItemHome(t)
+			h.install20()
+			return h
+		},
+		"1.x": func(t *testing.T) itemHome {
+			h := newV1Clone(t)
+			editPut(t, h.init, "require(\"extensions.rex-flow\")\n"+pondLine, 0o644)
+			return h
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := prepare(t)
+			s := doctorRex(t)
+			out, err := h.setup("", SetupOptions{Yes: true})
+			runWant(t, out, err, "Installed: ", "Rex plugin")
+			h.doctorPlugin(s)
+			h.doctorDaemon(doctorVersion, doctorConnected)
+			r := h.doctorNow(hookBinary)
+			h.problems(r)
+			if it := r.item("rex-plugin"); it.State != Current {
+				t.Errorf("item %+v", it)
+			}
+		})
+	}
+}
+
 func TestDoctorPluginInRex(t *testing.T) {
 	h := newItemHome(t)
 	s := h.doctorInstall()

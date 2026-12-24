@@ -62,13 +62,9 @@ func adoptV3(env Env, items []Item) (outside []string, err error) {
 		return nil, nil
 	}
 	home := env.Paths.Home
-	f, err := ReadFile(home, v3List(home))
-	if err != nil || !f.Exists {
+	v3, err := readV3List(home)
+	if err != nil {
 		return nil, err
-	}
-	var v3 v3Record
-	if err := json.Unmarshal(f.Data, &v3); err != nil {
-		return nil, fmt.Errorf("RaptorPack 3's list %s is broken: %w", f.Path, err)
 	}
 	for _, files := range v3.Items {
 		maps.DeleteFunc(files, func(path string, _ json.RawMessage) bool {
@@ -83,9 +79,6 @@ func adoptV3(env Env, items []Item) (outside []string, err error) {
 
 	for i := range items {
 		it := &items[i]
-		if it.claude != nil {
-			_, it.claude.v3 = v3.Items[it.ID]["claude plugin "+claudePluginID]
-		}
 		id := it.ID
 		if id == idCodexHooks {
 			id = "switch-from-2" // the item that changed 2.0's
@@ -113,6 +106,18 @@ func adoptV3(env Env, items []Item) (outside []string, err error) {
 }
 
 func v3List(home string) string { return filepath.Join(v3State(home), "setup.json") }
+
+// readV3List returns an empty list when there is none.
+func readV3List(home string) (v3 v3Record, err error) {
+	f, err := ReadFile(home, v3List(home))
+	if err != nil || !f.Exists {
+		return v3, err
+	}
+	if err := json.Unmarshal(f.Data, &v3); err != nil {
+		return v3, fmt.Errorf("RaptorPack 3's list %s is broken: %w", f.Path, err)
+	}
+	return v3, nil
+}
 
 // v3PartOf returns what is RaptorPack 3's in data, and false when that was
 // changed, or is recorded as ours already.

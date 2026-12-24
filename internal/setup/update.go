@@ -372,6 +372,11 @@ func (d dialog) refreshItems(env Env) (done []job, loadable bool, err error) {
 		if !it.recorded() {
 			continue
 		}
+		if it.claudeIsV3() {
+			d.say("\n%s is left alone, since RaptorPack 3's list has it or can't be read. To have this version's, run `%s`.\n", it.Title, setupOnly(it))
+			stays = true
+			continue
+		}
 		switch state, _ := it.State(); state {
 		case Outdated, Edited:
 			chosen = append(chosen, it)

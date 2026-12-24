@@ -913,17 +913,24 @@ func testV3HomePiStatusLink(t *testing.T, text string) {
 	h.wantBack(back, checkout)
 }
 
+// newV3ClaudeHome is newV3Home with RaptorPack 3's plugin in Claude Code, which 2.0's
+// list names too.
+func newV3ClaudeHome(t *testing.T) (h v3Home, market string) {
+	h = newV3Home(t)
+	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+	editPut(t, filepath.Join(h.v3, ".claude-plugin", "marketplace.json"), `{"name": "raptorpack", "plugins": []}`, 0o644)
+	market = `"raptorpack": {"source": {"source": "directory", "path": "` + h.v3 + `"}}`
+	claudeFilesPut(t, filepath.Join(h.Home, ".claude"), market, claudeUserScope(claudePluginID))
+	h.edit(h.Installed(), `"Folders": null`, `"Folders": null, "Programs": ["claude-plugin"]`)
+	h.edit(h.setupJSON(), `"items": {`, `"items": {"claude-plugin": {"claude plugin raptorpack@raptorpack": {"plugin": "raptorpack@raptorpack"}},`)
+	return h, market
+}
+
 // RaptorPack 3 has its own plugin in Claude Code, though 2.0's list names it too.
 // It is only ours once setup replaced it.
 func TestV3HomeClaudePlugin(t *testing.T) {
 	for _, applied := range []bool{false, true} {
-		h := newV3Home(t)
-		editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
-		editPut(t, filepath.Join(h.v3, ".claude-plugin", "marketplace.json"), `{"name": "raptorpack", "plugins": []}`, 0o644)
-		theirMarket := `"raptorpack": {"source": {"source": "directory", "path": "` + h.v3 + `"}}`
-		claudeFilesPut(t, filepath.Join(h.Home, ".claude"), theirMarket, claudeUserScope(claudePluginID))
-		h.edit(h.Installed(), `"Folders": null`, `"Folders": null, "Programs": ["claude-plugin"]`)
-		h.edit(h.setupJSON(), `"items": {`, `"items": {"claude-plugin": {"claude plugin raptorpack@raptorpack": {"plugin": "raptorpack@raptorpack"}},`)
+		h, theirMarket := newV3ClaudeHome(t)
 		back := h.afterwards()
 
 		out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
@@ -944,6 +951,42 @@ func TestV3HomeClaudePlugin(t *testing.T) {
 			h.wantClaudeLog()
 			h.wantSnapshot(back)
 		}
+		h.wantThere(false, h.Installed())
+	}
+}
+
+// Neither update nor uninstall touches it before that, also when RaptorPack 3's list
+// can't be read. Without that list the plugin is 2.0's.
+func TestV3HomeClaudePluginStays(t *testing.T) {
+	for _, list := range []string{"listed", "broken", "none"} {
+		h, theirMarket := newV3ClaudeHome(t)
+		out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+		runWant(t, out, err, "Installed: Switch from RaptorPack 3, Rex plugin.")
+		switch list {
+		case "broken":
+			editPut(t, h.setupJSON(), "{", 0o600)
+		case "none":
+			if err := os.Remove(h.setupJSON()); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		out, _, err = h.refresh("", true, false)
+		if list == "none" {
+			runWant(t, out, err, "Installed: ", "Claude Code plugin")
+			h.wantClaudeKnown(claudeMarketKnown())
+			continue
+		}
+		runWant(t, out, err, "Claude Code plugin is left alone, since RaptorPack 3's list has it or can't be read. To have this version's, run `raptorpack setup --only claude-plugin`.")
+		h.wantClaudeLog()
+
+		out, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "Removed: Rex plugin, Switch from RaptorPack 3.")
+		if list == "broken" {
+			runWant(t, out, err, "Claude Code plugin may be RaptorPack 3's, so it stays. `claude plugin uninstall raptorpack@raptorpack` removes it.")
+		}
+		h.wantClaudeLog()
+		h.wantClaudeKnown(theirMarket)
 		h.wantThere(false, h.Installed())
 	}
 }
