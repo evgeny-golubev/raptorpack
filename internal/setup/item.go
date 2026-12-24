@@ -69,6 +69,10 @@ type change struct {
 	// What a managed link may take the place of: a link that isn't ours, which
 	// uninstall puts back, and a folder with only the item's own files.
 	overLink, overFiles bool
+
+	// loader is for the block that loads the item's other changes. It is out of
+	// its file while those are made, so that Rex never loads a half-written set.
+	loader bool
 }
 
 func wholeFile(path string, data []byte) change {
@@ -103,6 +107,9 @@ type step struct {
 	backup   bool
 	restored bool // after is the backup
 	edited   bool // the user changed our part of the file
+
+	without  []byte // the file while a loader's block is out of it, or nil
+	unloaded bool   // the block is out now
 }
 
 // State returns the item's state, and the reason unless it's absent or current.
@@ -206,7 +213,30 @@ func (it Item) Plan() (Plan, error) {
 		}
 		p = append(p, s)
 	}
-	return p, nil
+	return p, p.planLoader()
+}
+
+// planLoader plans to take the loader's block out first, when something that it
+// loads changes.
+func (p Plan) planLoader() (err error) {
+	for i := range p {
+		s := &p[i]
+		if !s.change.loader || !slices.ContainsFunc(slices.Concat(p[:i], p[i+1:]), func(other step) bool { return other.changed }) {
+			continue
+		}
+		prefix := s.change.ours.Prefix
+		if _, found, err := Block(s.file.Data, prefix); err != nil || !found {
+			return err
+		}
+		if err := s.file.writable(); err != nil {
+			return err
+		}
+		if s.without, err = RemoveBlock(s.file.Data, prefix); err != nil {
+			return err
+		}
+		s.changed = s.changed || s.file.Link != "" // a file takes the link's place
+	}
+	return nil
 }
 
 // Apply does what p shows, or returns ErrChanged when a file isn't as it was
@@ -228,6 +258,9 @@ func (it Item) Apply(p Plan) error {
 	}
 	undone, err := it.run(p)
 	for _, s := range undone {
+		if s.unloaded {
+			continue // half done, as after a crash
+		}
 		path := s.file.Path
 		if s.folder || s.file.managed {
 			if _, err := os.Readlink(path); err == nil { // else its target is only in the record
@@ -248,18 +281,41 @@ func (it Item) Apply(p Plan) error {
 	}
 	// Setup doesn't show the links that an earlier uninstall left, so it leaves
 	// them. One that can't be put back is none of this item's business.
-	_, tidied := r.tidy(len(it.changes) == 0)
-	if err = errors.Join(err, tidied); err == nil && it.plugin != "" {
+	removing := len(it.changes) == 0
+	_, tidied := r.tidy(removing)
+	if err = errors.Join(err, tidied); err == nil && removing {
+		err = it.linksLeft(p)
+	}
+	if err == nil && it.plugin != "" {
 		err = it.pluginTurnOn() // only once the 1.x line is off
+	}
+	return err
+}
+
+// linksLeft returns why a link that the item replaced isn't back after p took
+// the item out.
+func (it Item) linksLeft(p Plan) (err error) {
+	r := it.record
+	for _, path := range slices.Sorted(maps.Keys(r.Replaced)) {
+		own := path == it.folder || slices.ContainsFunc(p, func(s step) bool { return s.file.Path == path })
+		if _, managed := r.Files[path]; own && !managed && !r.usesFolder(path) {
+			err = errors.Join(err, putBackFolderLink(r.home, path, r.Replaced[path]))
+		}
 	}
 	return err
 }
 
 // run returns the steps that weren't done when one fails.
 func (it Item) run(p Plan) (undone Plan, err error) {
+	p = slices.Clone(p)
 	// Saved first, so that a crash can't leave a change that isn't recorded.
 	if err := it.record.save(); err != nil {
 		return p, err
+	}
+	for i := range p {
+		if err := p[i].unload(); err != nil {
+			return p, err
+		}
 	}
 	for i, s := range p {
 		if err := s.write(); err != nil {
@@ -279,7 +335,7 @@ func (p Plan) check() error {
 		switch {
 		case s.folder:
 			check = s.file.checkFolderLink
-		case s.changed:
+		case s.changed || s.without != nil:
 			check = s.file.check
 		}
 		if err := check(); err != nil {
@@ -289,11 +345,24 @@ func (p Plan) check() error {
 	return nil
 }
 
+// unload takes a loader's block out, and has write put the new one in.
+func (s *step) unload() error {
+	if s.without == nil {
+		return nil
+	}
+	if err := s.file.Write(s.without, s.backup); err != nil {
+		return err
+	}
+	s.file.Data, s.file.Link = s.without, ""
+	s.backup, s.unloaded = false, true
+	return nil
+}
+
 func (s step) write() error {
 	switch {
 	case s.folder:
 		return s.file.replaceFolderLink()
-	case !s.changed:
+	case !s.changed && !s.unloaded:
 		return nil
 	case s.after == nil:
 		return s.file.Remove()
@@ -389,8 +458,16 @@ func (it Item) checkOwnFolder(folder string) error {
 // targets returns the item's changes, and as empty ones the recorded files that
 // it no longer wants. Our own files go last, since a shared one may load them,
 // but first when a link takes the place of their folder, or the other way round.
+// A loader comes after what it loads.
 func (it Item) targets() []change {
-	var shared, inTheWay, own []change
+	var shared, inTheWay, wanted, loaders, own []change
+	for _, c := range it.changes {
+		if c.loader {
+			loaders = append(loaders, c)
+		} else {
+			wanted = append(wanted, c)
+		}
+	}
 	for _, path := range slices.Sorted(maps.Keys(it.record.Files)) {
 		was, recorded := it.record.Files[path].Items[it.ID]
 		switch {
@@ -403,7 +480,7 @@ func (it Item) targets() []change {
 			shared = append(shared, change{path: path})
 		}
 	}
-	return slices.Concat(shared, inTheWay, it.changes, own)
+	return slices.Concat(shared, inTheWay, wanted, loaders, own)
 }
 
 // fromMovedFolder tells whether c, a recorded file that the item no longer

@@ -364,10 +364,10 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 12
 
-- [ ] An item can name its block as the loader of its other changes. When one of those changes and the block is in the file, `Apply` takes the block out first and puts the new one in after them (Approach 5). On removal the block goes first, and `Replaced` links of the item come back as its last step, not in the final `tidy`. The plan shows the file once, as the change from before to after.
-- [ ] `wantLoadable(t, home)`: each active `require` in `init.lua` of `raptorpack` or `extensions.…` leads to a file, through links. A block that comes out in the middle doesn't count as an edit of the user's.
-- [ ] Tests: `wantLoadable` before each write of an install, an update with changed, new and dropped files, a change from files to a link and back, and a removal with a `Replaced` link; the next setup and the next uninstall finish each of them; a user edit of `init.lua` between plan and apply still stops with nothing written.
-- [ ] run tests - must pass (`go test -race ./internal/setup/...`)
+- [x] An item can name its block as the loader of its other changes. When one of those changes and the block is in the file, `Apply` takes the block out first and puts the new one in after them (Approach 5). On removal the block goes first, and `Replaced` links of the item come back as its last step, not in the final `tidy`. The plan shows the file once, as the change from before to after.
+- [x] `wantLoadable(t, home)`: each active `require` in `init.lua` of `raptorpack` or `extensions.…` leads to a file, through links. A block that comes out in the middle doesn't count as an edit of the user's.
+- [x] Tests: `wantLoadable` before each write of an install, an update with changed, new and dropped files, a change from files to a link and back, and a removal with a `Replaced` link; the next setup and the next uninstall finish each of them; a user edit of `init.lua` between plan and apply still stops with nothing written.
+- [x] run tests - must pass (`go test -race ./internal/setup/...`)
 
 ### Task 14: Engine: items that need each other
 

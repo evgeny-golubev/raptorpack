@@ -531,6 +531,191 @@ func TestItemRemovesWholeFilesLast(t *testing.T) {
 	}
 }
 
+// loading is an item whose block loads the other files.
+func (h itemHome) loading(body string, others ...change) Item {
+	h.t.Helper()
+	it := h.item(append([]change{loaderBlock(h.init, body)}, others...)...)
+	it.Title = "Test"
+	return it
+}
+
+func TestItemLoader(t *testing.T) {
+	h := newItemHome(t)
+	lua := func(text string) change { return wholeFile(h.lua, []byte(text)) }
+	run := func(it Item) string {
+		t.Helper()
+		var out strings.Builder
+		err := install([]Item{it}, SetupOptions{Yes: true}, strings.NewReader(""), &out)
+		runWant(t, out.String(), err)
+		return out.String()
+	}
+	editPut(t, h.init, "first()\n", 0o600)
+	run(h.loading("load", lua("1")))
+	h.edit(h.init, "end\n", "end\nlast()\n")
+	const installed = "first()\n-- raptorpack:begin\nload\n-- raptorpack:end\nlast()\n"
+	editWant(t, h.init, installed, 0o600)
+
+	// The block doesn't change, so init.lua isn't shown.
+	old := crashPoint
+	defer func() { crashPoint = old }()
+	var during []string
+	crashPoint = func() {
+		if data, err := os.ReadFile(h.lua); err != nil || string(data) != "1" {
+			return
+		}
+		data, err := os.ReadFile(h.init)
+		if err != nil {
+			t.Fatal(err)
+		}
+		during = append(during, string(data))
+	}
+	out := run(h.loading("load", lua("2")))
+	crashPoint = old
+	if strings.Contains(out, h.init) {
+		t.Errorf("it shows %s:\n%s", h.init, out)
+	}
+	if len(during) == 0 || during[len(during)-1] != "first()\nlast()\n" {
+		t.Errorf("init.lua was %q", during)
+	}
+	editWant(t, h.init, installed, 0o600)
+
+	out = run(h.loading("load 2", lua("3")))
+	if strings.Count(out, h.init) != 1 {
+		t.Errorf("it doesn't show %s once:\n%s", h.init, out)
+	}
+	runWant(t, out, nil, "Change "+h.init+"\n- -- raptorpack:begin\n- load\n", "+ load 2\n")
+	editWant(t, h.init, strings.Replace(installed, "load", "load 2", 1), 0o600)
+
+	// When only the block changes, it is replaced in one step.
+	p, err := h.loading("load 3", lua("3")).Plan()
+	if err != nil || slices.ContainsFunc(p, func(s step) bool { return s.without != nil }) {
+		t.Errorf("plan %v, %v", p, err)
+	}
+	h.remove()
+	editWant(t, h.init, "first()\nlast()\n", 0o600)
+}
+
+func TestItemLoaderChangedAfterPlan(t *testing.T) {
+	h := newItemHome(t)
+	h.apply(loaderBlock(h.init, "load"), wholeFile(h.lua, []byte("1")))
+	it := h.loading("load", wholeFile(h.lua, []byte("2")))
+	p, err := it.Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.edit(h.init, "end\n", "end\nmine()\n")
+	before := h.snapshot()
+	if err := it.Apply(p); !errors.Is(err, ErrChanged) {
+		t.Errorf("apply: %v", err)
+	}
+	h.wantSnapshot(before)
+}
+
+func TestItemLoaderReadOnly(t *testing.T) {
+	h := newItemHome(t)
+	h.apply(loaderBlock(h.init, "load"), wholeFile(h.lua, []byte("1")))
+	if err := os.Chmod(h.init, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.loading("load", wholeFile(h.lua, []byte("2"))).Plan(); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("plan: %v", err)
+	}
+}
+
+// After a failure the block stays out, and an edit of it is in the backup.
+func TestItemLoaderFailure(t *testing.T) {
+	for _, edited := range []bool{false, true} {
+		h := newItemHome(t)
+		editPut(t, h.init, "theirs()\n", 0o644)
+		h.apply(loaderBlock(h.init, "load"), wholeFile(h.lua, []byte("1")))
+		if edited {
+			h.edit(h.init, "load", "load, mine")
+			if err := os.Remove(h.init + backupSuffix); err != nil { // else that one is enough
+				t.Fatal(err)
+			}
+		}
+		installed, err := os.ReadFile(h.init)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lua := wholeFile(h.lua, []byte("2"))
+		it := h.loading("load 2", lua, wholeFile(filepath.Join(h.Home, strings.Repeat("x", 250)), []byte("x")))
+		p, err := it.Plan()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := it.Apply(p); err == nil {
+			t.Fatal("the long name worked")
+		}
+		editWant(t, h.init, "theirs()\n", 0o644)
+		if edited {
+			editWant(t, h.init+backupSuffix, string(installed), 0o644)
+		}
+		h.state(Outdated, "lacks our part", loaderBlock(h.init, "load 2"), lua)
+		h.apply(loaderBlock(h.init, "load 2"), lua)
+		h.remove()
+		editWant(t, h.init, "theirs()\n", 0o644)
+	}
+}
+
+// The user made init.lua a link since. Its target isn't written, so a file
+// takes the link's place, and setup says so.
+func TestItemLoaderInALinkedFile(t *testing.T) {
+	h := newItemHome(t)
+	h.apply(loaderBlock(h.init, "load"), wholeFile(h.lua, []byte("1")))
+	target := filepath.Join(h.Home, "dot.lua")
+	if err := os.Rename(h.init, target); err != nil {
+		t.Fatal(err)
+	}
+	h.link(target, h.init)
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	err = install([]Item{h.loading("load", wholeFile(h.lua, []byte("2")))}, SetupOptions{Yes: true}, strings.NewReader(""), &out)
+	runWant(t, out.String(), err, "Replace the link "+h.init+" to "+target+" by a file\n")
+	editWant(t, target, string(data), 0o644)
+	editWant(t, h.init, string(data), 0o644)
+	if _, err := os.Readlink(h.init); err == nil {
+		t.Error("the link is still there")
+	}
+	if got := h.item().record.Links[h.init].Target; got != target {
+		t.Errorf("Links has %q", got)
+	}
+}
+
+// An item before it may have changed the loader's file.
+func TestItemLoaderAfterAnotherItem(t *testing.T) {
+	h := newItemHome(t)
+	h.apply(loaderBlock(h.init, "load"), wholeFile(h.lua, []byte("1")))
+	const line = `require("extensions.rex-sidecar")`
+	h.edit(h.init, "end\n", "end\n"+line+"\n")
+	items, err := withRecord(h.Paths, []Item{
+		{ID: "switch", Title: "Switch", changes: []change{{path: h.init, ours: ours{Off: []string{switchMarker + line}}}}},
+		h.loading("load", wholeFile(h.lua, []byte("2"))),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var during string
+	old := crashPoint
+	defer func() { crashPoint = old }()
+	crashPoint = func() {
+		if data, err := os.ReadFile(h.lua); err == nil && string(data) == "1" {
+			init, _ := os.ReadFile(h.init)
+			during = string(init)
+		}
+	}
+	var out strings.Builder
+	err = install(items, SetupOptions{Yes: true}, strings.NewReader(""), &out)
+	runWant(t, out.String(), err)
+	if during != switchMarker+line+"\n" {
+		t.Errorf("init.lua was %q", during)
+	}
+	editWant(t, h.init, "-- raptorpack:begin\nload\n-- raptorpack:end\n"+switchMarker+line+"\n", 0o644)
+}
+
 // Without its record, a change must not be made.
 func TestItemRecordIsSavedFirst(t *testing.T) {
 	h := newItemHome(t)

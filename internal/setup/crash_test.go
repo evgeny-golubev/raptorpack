@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -33,6 +34,54 @@ func crashAt(t *testing.T, n int, do func() error) (crashed bool) {
 	return false
 }
 
+var activeRequire = regexp.MustCompile(`(?m)^[^\n]*?\brequire\s*\(?\s*["'](raptorpack|extensions\.[^"']+)["']`)
+
+// wantLoadable checks that what init.lua loads of raptorpack or of the extensions
+// folder is there.
+func wantLoadable(t *testing.T, home string) {
+	t.Helper()
+	rex := filepath.Join(home, ".config", "rex")
+	init, err := os.ReadFile(filepath.Join(rex, "init.lua"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	for _, found := range activeRequire.FindAllStringSubmatch(string(init), -1) {
+		if strings.HasPrefix(strings.TrimSpace(found[0]), "--") {
+			continue
+		}
+		module := filepath.Join(rex, strings.ReplaceAll(found[1], ".", "/"))
+		_, err := os.Stat(module + ".lua")
+		if err != nil {
+			_, err = os.Stat(filepath.Join(module, "init.lua"))
+		}
+		if err != nil {
+			t.Errorf("Rex can't load %s of:\n%s", found[1], init)
+		}
+	}
+}
+
+// loadable runs do, and checks before each change on the disk and at the end
+// that Rex could load its configuration.
+func loadable(t *testing.T, home string, do func() error) error {
+	t.Helper()
+	before := crashPoint
+	defer func() { crashPoint = before }()
+	crashPoint = func() {
+		t.Helper()
+		wantLoadable(t, home)
+		before()
+	}
+	err := do()
+	wantLoadable(t, home)
+	return err
+}
+
+func loaderBlock(path, body string) change {
+	c := markedBlock(path, "--", body)
+	c.loader = true
+	return c
+}
+
 // crashHome is a home folder with an item that has every kind of change.
 type crashHome struct {
 	itemHome
@@ -47,7 +96,7 @@ func (h *crashHome) items(version int) []Item {
 		wholeFile(filepath.Join(h.extensions(), "raptorpack", "config.lua"), fmt.Appendf(nil, "config %d", version)),
 		wholeFile(filepath.Join(h.extensions(), "raptorpack", "empty", "x.lua"), []byte("x")),
 		wholeFile(h.lua, fmt.Appendf(nil, "lua %d", version)),
-		markedBlock(h.init, "--", fmt.Sprint("load ", version)),
+		loaderBlock(h.init, fmt.Sprint(`require("extensions.raptorpack.config") -- load `, version)),
 		jsonEntries(h.json, itemHook("Stop", version), itemHook(fmt.Sprint("Only", version), 1)),
 		wholeFile(filepath.Join(h.Home, fmt.Sprint("folder", version), "x"), []byte("x")),
 	}}})
@@ -60,13 +109,17 @@ func (h *crashHome) items(version int) []Item {
 // install and uninstall take no answers with yes, else one y.
 func (h *crashHome) install(version int, yes bool) error {
 	h.t.Helper()
-	return install(h.items(version), SetupOptions{Yes: yes, Only: []string{"test"}}, strings.NewReader("y\n"), &h.out)
+	return loadable(h.t, h.Home, func() error {
+		return install(h.items(version), SetupOptions{Yes: yes, Only: []string{"test"}}, strings.NewReader("y\n"), &h.out)
+	})
 }
 
 func (h *crashHome) uninstall(yes bool) error {
 	h.t.Helper()
 	stop := func() error { return nil }
-	return uninstall(h.items(2), h.Paths, UninstallOptions{Yes: yes}, stop, strings.NewReader("y\n"), &h.out)
+	return loadable(h.t, h.Home, func() error {
+		return uninstall(h.items(2), h.Paths, UninstallOptions{Yes: yes}, stop, strings.NewReader("y\n"), &h.out)
+	})
 }
 
 func (h *crashHome) read(path string) string {
@@ -323,6 +376,145 @@ func TestCrashLink(t *testing.T) {
 					h.wantNoRecord()
 				})
 			}
+		}
+	}
+}
+
+// Rex can load its configuration before each change of the Rex plugin's item, in
+// all the forms that it can have, and also while the next run finishes.
+func TestCrashLoadable(t *testing.T) {
+	const load = `require("extensions.raptorpack.config")`
+	type set = func(h *linkHome) []change
+	block := func(h *linkHome) change { return loaderBlock(h.init, load) }
+	v20 := func(h *linkHome) []change {
+		return []change{wholeFile(h.lua, []byte("2.0")), loaderBlock(h.init, `require("raptorpack").setup{}`)}
+	}
+	// The block comes first, so that the engine has to order it.
+	files := func(h *linkHome) []change { return append([]change{block(h)}, h.asFiles()...) }
+	updated := func(h *linkHome) []change {
+		return []change{
+			block(h),
+			wholeFile(filepath.Join(h.path, "config.lua"), []byte("config 2")),
+			wholeFile(filepath.Join(h.path, "new.lua"), []byte("new")),
+		}
+	}
+	link := func(h *linkHome) []change { return []change{block(h), h.asLink()} }
+	moved := func(h *linkHome) []change {
+		h.target = filepath.Join(h.Home, "dev2")
+		editPut(h.t, filepath.Join(h.target, "config.lua"), "config", 0o644)
+		return link(h)
+	}
+	for _, c := range []struct {
+		name     string
+		from, to set // no set is nothing installed
+	}{
+		{"install", nil, files},
+		{"install a link", nil, link},
+		{"from 2.0", v20, files},
+		{"from 2.0 to a link", v20, link},
+		{"update", files, updated},
+		{"files to a link", files, link},
+		{"a link to files", link, files},
+		{"a link moves", link, moved},
+		{"remove", files, nil},
+		{"remove a link", link, nil},
+	} {
+		for _, checkout := range []bool{false, true} {
+			for n, more := 1, true; more; n++ {
+				for _, finish := range []bool{true, false} {
+					t.Run(fmt.Sprintf("%s/checkout=%t/%d/setup=%t", c.name, checkout, n, finish), func(t *testing.T) {
+						h := newLinkHome(t)
+						// Before the first set, since 2.0 knows nothing of the folder.
+						editPut(t, h.init, "theirs()\n", 0o600)
+						editPut(t, filepath.Join(h.Home, "dev2", "config.lua"), "config", 0o644)
+						if checkout {
+							h.checkout()
+						}
+						before := h.snapshot()
+						apply := func(s set) error {
+							return loadable(t, h.Home, func() error {
+								if s == nil {
+									return h.uninstall("")
+								}
+								return h.setup(s(h)...)
+							})
+						}
+						if c.from != nil {
+							h.want(apply(c.from))
+						}
+						if more = crashAt(t, n, func() error { return apply(c.to) }); !more {
+							return
+						}
+						if finish && c.to != nil {
+							h.want(apply(c.to))
+							h.state(Current, "", c.to(h)...)
+						} else if finish {
+							h.want(apply(c.from))
+							h.state(Current, "", c.from(h)...)
+						}
+						h.want(apply(nil))
+						h.wantSnapshot(before)
+						h.wantNoRecord()
+					})
+				}
+			}
+		}
+	}
+}
+
+// 1.x lines come on again only after the link that they need is back, also when
+// an earlier uninstall had to leave the folder.
+func TestCrashLoadableSwitch(t *testing.T) {
+	for _, leftover := range []bool{false, true} {
+		for n, more := 1, true; more; n++ {
+			t.Run(fmt.Sprintf("leftover=%t/%d", leftover, n), func(t *testing.T) {
+				h := newItemHome(t)
+				const line = `require("extensions.rex-sidecar")`
+				editPut(t, filepath.Join(h.checkout(), "rex-sidecar", "init.lua"), "1.x", 0o644)
+				editPut(t, h.init, line+"\n", 0o644)
+				before := h.snapshot()
+				items := func() []Item {
+					extension := h.extension()
+					extension.changes[2] = loaderBlock(h.init, `require("extensions.raptorpack.config")`)
+					items, err := withRecord(h.Paths, []Item{
+						{ID: "switch", Title: "Switch", changes: []change{{path: h.init, ours: ours{Off: []string{switchMarker + line}}}}},
+						extension,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					return items
+				}
+				var out strings.Builder
+				remove := func(items []Item) error {
+					stop := func() error { return nil }
+					return loadable(t, h.Home, func() error {
+						return uninstall(items, h.Paths, UninstallOptions{Yes: true}, stop, strings.NewReader(""), &out)
+					})
+				}
+				err := loadable(t, h.Home, func() error {
+					return install(items(), SetupOptions{Yes: true}, strings.NewReader(""), &out)
+				})
+				runWant(t, out.String(), err)
+				if leftover {
+					mine := filepath.Join(h.extensions(), "mine")
+					editPut(t, mine, "mine", 0o644)
+					err := remove(items()[1:])
+					runWantErr(t, err, "is a folder with mine in it")
+					if strings.Count(err.Error(), "is a folder with") != 1 {
+						t.Errorf("it is told twice: %v", err)
+					}
+					if err := os.Remove(mine); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if more = crashAt(t, n, func() error { return remove(items()) }); !more {
+					h.wantSnapshot(before)
+					return
+				}
+				runWant(t, out.String(), remove(items()))
+				h.wantSnapshot(before)
+			})
 		}
 	}
 }

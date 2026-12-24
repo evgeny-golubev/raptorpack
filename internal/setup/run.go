@@ -250,16 +250,24 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 	}
 	var removed []job
 	var failures []string
+	// A link that an earlier uninstall left comes back before a switch turns on
+	// the lines that need it. The last tidy reports what can't be done.
+	_, _ = record.tidy(true)
 	written := map[string][]byte{}
 	for _, j := range slices.Backward(jobs) {
-		if err := j.apply(written); err != nil {
+		err := j.apply(written)
+		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s: %v", j.item.Title, err))
-		} else {
+		}
+		if err == nil || !j.item.recorded() {
 			removed = append(removed, j)
 		}
 	}
 	linksLeft, err := record.tidy(true)
-	if err = errors.Join(linksLeft, err); err != nil {
+	if linksLeft != nil && !strings.Contains(strings.Join(failures, "\n"), linksLeft.Error()) {
+		failures = append(failures, linksLeft.Error())
+	}
+	if err != nil {
 		failures = append(failures, err.Error())
 	}
 	if len(removed) > 0 {
@@ -717,6 +725,9 @@ func (j job) apply(written map[string][]byte) error {
 			return fmt.Errorf("%s: %w", s.file.Path, ErrChanged)
 		}
 		p[i] = again
+	}
+	if err := p.planLoader(); err != nil {
+		return err
 	}
 	if err := j.item.Apply(p); err != nil {
 		return err
