@@ -65,14 +65,14 @@ make check-isolated
 
 **Depends on:** none
 
-- [ ] `make pictures OUT=<folder>` draws `sidecar.png` (Session and Changes side by side), `dashboard.png`, `pond.png` and `reminders.png` as Approach 6 says, at 2x. What each shows, in 2.5's own boxes: the sidecar's Session with three members, CHAT with a held request, the main box, GATE, AGENTS with own subagents and a Hub run, the last turn and LOG; the Dashboard with TABS, cards, CHAT and LAST ACTIVITY; the pond with four agents and two subagents; Reminders with Today and Coming up. The worker reports an alt text for each.
-- [ ] The HTML gets a style with the 256 palette colours (`xterm()` in `ans2html.py` has them), background, text colour, font and line height.
-- [ ] Chromium's path and Pillow's folder are found before `testlib.sh` changes `HOME`, and only those two are passed on. Chromium runs with a profile under `$N`.
-- [ ] The dead `go vet -tags pictures` line leaves the Makefile.
-- [ ] The guards of `testlib.sh` hold: `no_real_agents` before and after, a fixed PATH with stubs only, and nothing asks Google or Apple. Without Chromium or Pillow it says what is missing and exits 1.
-- [ ] No name, path, account or text of the user in a picture. The made-up data are the fixtures'.
-- [ ] Two runs give the same pixels. The pond moves every 0.25 s, so its frame is chosen: captured until it equals one named tick. `shellcheck -x` is clean.
-- [ ] The worker looks at each picture (Read shows it) and corrects cut-off text, missing glyphs and wrong colours.
+- [x] `make pictures OUT=<folder>` draws `sidecar.png` (Session and Changes side by side), `dashboard.png`, `pond.png` and `reminders.png` as Approach 6 says, at 2x. What each shows, in 2.5's own boxes: the sidecar's Session with three members, CHAT with a held request, the main box, GATE, AGENTS with own subagents and a Hub run, the last turn and LOG; the Dashboard with TABS, cards, CHAT and LAST ACTIVITY; the pond with four agents and two subagents; Reminders with Today and Coming up. The worker reports an alt text for each.
+- [x] The HTML gets a style with the 256 palette colours (`xterm()` in `ans2html.py` has them), background, text colour, font and line height.
+- [x] Chromium's path and Pillow's folder are found before `testlib.sh` changes `HOME`, and only those two are passed on. Chromium runs with a profile under `$N`.
+- [x] The dead `go vet -tags pictures` line leaves the Makefile.
+- [x] The guards of `testlib.sh` hold: `no_real_agents` before and after, a fixed PATH with stubs only, and nothing asks Google or Apple. Without Chromium or Pillow it says what is missing and exits 1.
+- [x] No name, path, account or text of the user in a picture. The made-up data are the fixtures'.
+- [x] Two runs give the same pixels. The pond moves every 0.25 s, so its frame is chosen: captured until it equals one named tick. `shellcheck -x` is clean.
+- [x] The worker looks at each picture (Read shows it) and corrects cut-off text, missing glyphs and wrong colours.
 
 ### Task 3: README, from the top to Hub
 

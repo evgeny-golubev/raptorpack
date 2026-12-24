@@ -1,0 +1,22 @@
+{
+  "provider": "reminders",
+  "name": "Reminders",
+  "today": "2026-12-23",
+  "problem": "",
+  "lines": [],
+  "progress": {"done": 2, "total": 7, "left": 285, "unknown": 1},
+  "today_items": [
+    {"id": "t1", "list": "L1", "title": "Standup notes", "rating": "B", "estimate": 10, "due_label": "done", "late": false, "done": true, "recurring": false, "step": false},
+    {"id": "t2", "list": "L1", "title": "Reply to the carrier", "rating": "C", "estimate": 15, "due_label": "done", "late": false, "done": true, "recurring": false, "step": false},
+    {"id": "t3", "list": "L1", "title": "Ship the VIP20 discount", "rating": "A", "estimate": 120, "due_label": "today", "late": false, "done": false, "recurring": false, "step": false},
+    {"id": "t4", "list": "L1", "title": "Replace the shipping mock", "rating": "A", "estimate": 60, "due_label": "today", "late": false, "done": false, "recurring": false, "step": false},
+    {"id": "t5", "list": "L1", "title": "Retire the WELCOME10 codes", "rating": "B", "estimate": 0, "due_label": "2d past", "late": true, "done": false, "recurring": false, "step": false},
+    {"id": "t6", "list": "L1", "title": "Review the checkout PR", "rating": "B", "estimate": 45, "due_label": "today", "late": false, "done": false, "recurring": false, "step": false},
+    {"id": "t7", "list": "L1", "title": "Gym", "rating": "", "estimate": 60, "due_label": "today", "late": false, "done": false, "recurring": true, "step": false}
+  ],
+  "coming": [
+    {"id": "t8", "list": "L1", "title": "Write the launch post", "rating": "A", "estimate": 90, "due_label": "tomorrow", "late": false, "done": false, "recurring": false, "step": false},
+    {"id": "t9", "list": "L1", "title": "Plan the January sale", "rating": "B", "estimate": 30, "due_label": "Mon 28", "late": false, "done": false, "recurring": false, "step": false},
+    {"id": "t10", "list": "L1", "title": "Renew the domain", "rating": "C", "estimate": 10, "due_label": "Tue 29", "late": false, "done": false, "recurring": false, "step": false}
+  ]
+}

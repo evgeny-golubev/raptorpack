@@ -1,0 +1,24 @@
+{"schema":1,"kind":"dashboard","seq":0,"heartbeat":0,"rex_link":true,"data":{
+  "agents": [
+    {"session_id": "session:1", "session": "shop", "tab_id": "window:1", "tab": "checkout", "block_id": "block:3", "agent": "agy", "name": "agy-1", "chat": "checkout", "title": "Rates API", "state": "blocked", "msg": "The rates API needs a key", "updated": 1798036140, "model": "Gemini 4 Neon", "used": 22, "folder": "/src/shop", "runs": [{"at": 1798035360, "text": "Mock the carrier API", "ms": 360000}], "order": 2},
+    {"session_id": "session:1", "session": "shop", "tab_id": "window:1", "tab": "checkout", "block_id": "block:2", "agent": "codex", "name": "codex-1", "chat": "checkout", "title": "Shipping fee", "state": "working", "msg": "Running npm test -- shipping", "updated": 1798036290, "model": "GPT-5.5", "effort": "xhigh", "used": 61, "folder": "/src/shop", "runs": [{"at": 1798035720, "text": "Cache the rates per zone", "last": true}], "order": 1},
+    {"session_id": "session:1", "session": "shop", "tab_id": "window:2", "tab": "api", "block_id": "block:4", "agent": "pi", "name": "pi-1", "title": "Orders endpoint", "state": "working", "msg": "Editing orders.ts", "updated": 1798036260, "model": "GPT-5.5", "effort": "low", "used": 18, "folder": "/src/shop", "runs": [{"at": 1798035840, "text": "Page the orders list", "last": true}], "order": 3},
+    {"session_id": "session:2", "session": "blog", "tab_id": "window:3", "tab": "posts", "block_id": "block:6", "agent": "opencode", "name": "opencode-1", "title": "Launch post", "state": "done", "msg": "The draft is ready", "updated": 1798035120, "model": "kimi-k3", "used": 34, "folder": "/src/blog", "runs": [{"at": 1798034580, "text": "Draft the launch post", "ms": 540000, "last": true}], "order": 5},
+    {"session_id": "session:1", "session": "shop", "tab_id": "window:1", "tab": "checkout", "block_id": "block:1", "agent": "claude", "name": "claude-1", "chat": "checkout", "title": "VIP discounts", "state": "idle", "updated": 1798036106, "model": "Opus 5.5", "effort": "high", "used": 41, "folder": "/src/shop", "runs": [{"at": 1798034820, "text": "Make VIP20 and WELCOME10 not stack", "ms": 780000}, {"at": 1798035660, "text": "Show the winning code in the summary", "ms": 446000, "last": true}], "order": 0},
+    {"session_id": "session:1", "session": "shop", "tab_id": "window:2", "tab": "api", "block_id": "block:5", "agent": "claude", "name": "claude-1", "title": "API docs", "state": "idle", "updated": 1798033200, "model": "Opus 5.5", "used": 12, "folder": "/src/shop", "order": 4}
+  ],
+  "runs_read": true,
+  "chats": {
+    "window:1": {
+      "chat": [
+        {"post": 1, "from": "you", "at": 1798035000, "text": "Checkout ships on Friday"},
+        {"post": 2, "from": "claude-1", "to": "codex-1, agy-1", "asked": 2, "at": 1798035480, "text": "Do codes stack?"},
+        {"post": 3, "reply": true, "from": "codex-1", "at": 1798035600, "text": "No, the best single code wins"},
+        {"post": 4, "reply": true, "from": "agy-1", "at": 1798035660, "text": "Agreed, I'll show which one won"},
+        {"post": 5, "from": "claude-1", "to": "agy-1", "asked": 1, "at": 1798036020, "text": "Use the live rates API?"},
+        {"post": 6, "reply": true, "from": "agy-1", "state": "held", "at": 1798036140, "text": "The rates API needs a key"}
+      ]
+    }
+  },
+  "start_tab": "window:1"
+}}

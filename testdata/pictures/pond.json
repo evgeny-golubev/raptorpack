@@ -1,0 +1,15 @@
+{"schema":1,"kind":"sidecar","seq":0,"heartbeat":0,"rex_link":true,"data":{
+  "tab": "checkout",
+  "members": [
+    {"block": "block:1", "agent": "claude", "model": "Opus 5.5", "effort": "high", "state": "working", "title": "VIP discounts", "name": "claude-1"},
+    {"block": "block:2", "agent": "codex", "model": "GPT-5.5", "effort": "xhigh", "state": "working", "title": "Shipping fee", "name": "codex-1"},
+    {"block": "block:3", "agent": "agy", "model": "Gemini 4 Neon", "state": "idle", "title": "Rates API", "name": "agy-1"},
+    {"block": "block:4", "agent": "pi", "model": "GPT-5.5", "effort": "low", "state": "working", "title": "Orders endpoint", "name": "pi-1"}
+  ],
+  "selected": "block:1",
+  "agent": "claude",
+  "agents": [
+    {"id": "a1", "steps": 8, "start": 1798036200, "last": 1798036310, "type": "Explore", "description": "Find cart totals"},
+    {"id": "a2", "steps": 5, "start": 1798036280, "last": 1798036315, "type": "general-purpose", "description": "Fix the rounding"}
+  ]
+}}

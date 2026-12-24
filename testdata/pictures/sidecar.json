@@ -1,0 +1,156 @@
+{"schema":1,"kind":"sidecar","seq":0,"heartbeat":0,"rex_link":true,"data":{
+  "tab": "checkout",
+  "members": [
+    {"block": "block:1", "agent": "claude", "model": "Opus 5.5", "effort": "high", "state": "idle", "title": "VIP discounts", "name": "claude-1", "used": 41},
+    {"block": "block:2", "agent": "codex", "model": "GPT-5.5", "state": "working", "title": "Shipping fee", "name": "codex-1", "used": 61},
+    {"block": "block:3", "agent": "agy", "model": "Gemini 4 Neon", "state": "idle", "title": "Rates API", "name": "agy-1", "used": 22, "asked": 1}
+  ],
+  "selected": "block:1",
+  "talk": {
+    "chat": [
+      {"post": 1, "from": "you", "at": 1798035000, "text": "Checkout ships on Friday"},
+      {"post": 2, "from": "claude-1", "to": "codex-1, agy-1", "asked": 2, "at": 1798035480, "text": "Do codes stack?"},
+      {"post": 3, "reply": true, "from": "codex-1", "at": 1798035600, "text": "No, the best single code wins"},
+      {"post": 4, "reply": true, "from": "agy-1", "at": 1798035660, "text": "Agreed, I'll show which one won"},
+      {"post": 5, "from": "claude-1", "to": "agy-1", "asked": 1, "at": 1798036020, "text": "Use the live rates API?"},
+      {"post": 6, "reply": true, "from": "agy-1", "state": "held", "at": 1798036140, "text": "The rates API needs a key"}
+    ],
+    "held": [{"request": 5, "name": "agy-1", "from": "claude-1", "why": "The rates API needs a key"}]
+  },
+  "agent": "claude",
+  "title": "VIP discounts",
+  "model": "Opus 5.5",
+  "effort": "high",
+  "mode": "auto",
+  "branch": "feature/checkout",
+  "repo": "/src/shop",
+  "requests": 23,
+  "worked_ms": 4320000,
+  "context": 412000,
+  "window": 1000000,
+  "compactions": 1,
+  "limits": [
+    {"label": "5h", "used": 46, "resets_at": 1798044120},
+    {"label": "7d", "used": 63, "resets_at": 1798306320}
+  ],
+  "gate": {
+    "checks": [
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "shell"}, {"verdict": "classifier", "family": "file"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "other"},
+      {"verdict": "classifier", "family": "file"}, {"verdict": "you", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "shell"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "classifier", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "other"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "classifier", "family": "file"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "shell"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "you", "family": "file"}, {"verdict": "classifier", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "other"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "classifier", "family": "shell"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "denied", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "classifier", "family": "other"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "you", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "shell"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "classifier", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "other"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "classifier", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "you", "family": "shell"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "classifier", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "other"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "classifier", "family": "file"},
+      {"verdict": "allowed", "family": "shell"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "you", "family": "shell"},
+      {"verdict": "classifier", "family": "file"}, {"verdict": "allowed", "family": "other"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "denied", "family": "shell"},
+      {"verdict": "allowed", "family": "shell"}, {"verdict": "classifier", "family": "file"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "you", "family": "file"}, {"verdict": "allowed", "family": "other"},
+      {"verdict": "classifier", "family": "file"}, {"verdict": "allowed", "family": "shell"},
+      {"verdict": "allowed", "family": "file"}, {"verdict": "allowed", "family": "file"},
+      {"verdict": "allowed", "family": "shell"}, {"verdict": "allowed", "family": "file"}
+    ],
+    "total": 100,
+    "verdicts": {"allowed": 78, "classifier": 14, "you": 6, "denied": 2},
+    "families": {"file": 58, "shell": 34, "other": 8}
+  },
+  "agents": [
+    {"id": "a1", "steps": 8, "start": 1798035120, "last": 1798035245, "type": "Explore", "description": "Find the cart totals", "finished": true},
+    {"id": "a2", "steps": 11, "start": 1798035300, "last": 1798035500, "type": "general-purpose", "description": "Write discount tests", "finished": true},
+    {"id": "a3", "steps": 5, "start": 1798035690, "last": 1798035790, "type": "general-purpose", "description": "Check rounding rules", "finished": true}
+  ],
+  "runs": [
+    {"id": "codex-review001", "external": true, "agent": "codex", "kind": "oneshot", "state": "running", "task": "Review rules", "start": 1798036095, "output": "Reading src/checkout/discounts.ts"}
+  ],
+  "turn": {"at": 1798035660, "ms": 446000, "agents": 1, "edits": 2},
+  "tests_passed": 2,
+  "log": [
+    {"id": 1, "at": 1798035480, "who": "main", "text": "Ask codex-1 and agy-1", "kind": "cmd"},
+    {"id": 2, "at": 1798035660, "who": "main", "text": "› Show the winning code in the summary"},
+    {"id": 3, "at": 1798035690, "who": "agent", "text": "started · Check rounding rules"},
+    {"id": 4, "at": 1798035780, "who": "main", "text": "Write → src/checkout/discounts.test.ts"},
+    {"id": 5, "at": 1798035840, "who": "main", "text": "npm test -- checkout", "kind": "test_ok"},
+    {"id": 6, "at": 1798035960, "who": "main", "text": "read src/checkout/summary.tsx", "kind": "explore"},
+    {"id": 7, "at": 1798035960, "who": "main", "text": "read src/checkout/totals.ts", "kind": "explore"},
+    {"id": 8, "at": 1798036020, "who": "main", "text": "Edit → src/checkout/summary.tsx"},
+    {"id": 9, "at": 1798036020, "who": "gate", "text": "✗ Bash: rm -rf node_modules", "kind": "gate"},
+    {"id": 10, "at": 1798036080, "who": "main", "text": "npm test -- checkout", "kind": "test_ok"}
+  ],
+  "settings": [
+    {"key": "plugins.changes", "label": "Changes tab", "kind": "bool", "value": true},
+    {"key": "plugins.tasks", "label": "Tasks tab", "kind": "bool", "value": false},
+    {"key": "plugins.reminders", "label": "Reminders tab", "kind": "bool", "value": true}
+  ],
+  "changes": {
+    "root": "/src/shop",
+    "branch": "feature/checkout",
+    "scopes": [
+      {"id": "turn", "name": "Last Turn", "added": 38, "removed": 12, "files": [{"path": "src/checkout/summary.tsx", "mark": "M"}]},
+      {
+        "id": "uncommitted",
+        "name": "Uncommitted",
+        "added": 96,
+        "removed": 20,
+        "files": [
+          {"path": "src/checkout/discounts.test.ts", "mark": "A"},
+          {"path": "src/checkout/discounts.ts", "mark": "A"},
+          {"path": "src/checkout/summary.tsx", "mark": "M"}
+        ]
+      },
+      {
+        "id": "pr",
+        "name": "PR",
+        "added": 248,
+        "removed": 61,
+        "versus": "main · #128",
+        "files": [
+          {"path": "docs/discounts.md", "mark": "A"},
+          {"path": "src/api/orders.ts", "mark": "M"},
+          {"path": "src/checkout/discounts.test.ts", "mark": "A"},
+          {"path": "src/checkout/discounts.ts", "mark": "A"},
+          {"path": "src/checkout/summary.tsx", "mark": "M"},
+          {"path": "src/checkout/totals.ts", "mark": "M"},
+          {"path": "src/legacy/coupons.ts", "mark": "D"},
+          {"path": "src/shipping/mock.ts", "mark": "A"},
+          {"path": "src/shipping/rates.ts", "mark": "M"}
+        ]
+      }
+    ]
+  }
+}}
