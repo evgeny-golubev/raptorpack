@@ -1709,6 +1709,16 @@ smoke_e2e_hub_restore() {
 
 no_real_agents
 make_repo || exit 1
+# No pond splits in the stage 2 to 4 layouts, and no typing on
+# smoke_e2e_hub_restore's restart; the pond and resume smokes turn them on.
+"$RP" settings set pond.auto_show false >/dev/null || exit 1
+"$RP" settings set resume.enabled false >/dev/null || exit 1
+for key in pond.auto_show resume.enabled; do
+	[ "$("$RP" settings get "$key")" = "{\"key\":\"$key\",\"value\":false}" ] || {
+		echo "$key is not off in the test config: $("$RP" settings get "$key")" >&2
+		exit 1
+	}
+done
 start_server || exit 1
 check guard_catches_real_agents
 no_real_agents

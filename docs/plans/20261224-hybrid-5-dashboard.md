@@ -213,9 +213,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 1
 
-- [ ] Before the e2e daemon starts, `raptorpack settings set pond.auto_show false` and `raptorpack settings set resume.enabled false` in the test config, with a comment on why (no pond splits in the stage 2 to 4 layouts, no typing on `smoke_e2e_hub_restore`'s restart).
-- [ ] Tests: the config in the test HOME has both off; the stage 2 to 4 smokes pass unchanged.
-- [ ] run tests - must pass (`make check-e2e`)
+- [x] Before the e2e daemon starts, `raptorpack settings set pond.auto_show false` and `raptorpack settings set resume.enabled false` in the test config, with a comment on why (no pond splits in the stage 2 to 4 layouts, no typing on `smoke_e2e_hub_restore`'s restart).
+- [x] Tests: the config in the test HOME has both off; the stage 2 to 4 smokes pass unchanged.
+- [x] run tests - must pass (`make check-e2e`)
 
 ### Task 4: Dashboard opener
 
