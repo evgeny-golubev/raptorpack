@@ -73,34 +73,18 @@ func (r *importRun) store() (*store.Store, error) {
 	return r.db, err
 }
 
-func v1Sidecar(home string) string {
-	return filepath.Join(home, ".config", "rex", "extensions", "rex-sidecar")
-}
-
-func v1Pond(home string) string {
-	return filepath.Join(home, ".config", "rex", "extensions", "rex-crab-pond")
-}
-
-func v1Resume(home string) string {
-	return filepath.Join(home, ".config", "rex", "extensions", "rex-resume")
-}
-
-// v1Folder is dir, a folder of 1.x in Rex's extensions, or the same one behind
-// the link that setup replaced with a real folder.
-func v1Folder(p paths.Paths, dir string) string {
-	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
-		return dir
+// v1Folder is a folder of 1.x in Rex's extensions, or the same one behind the link
+// that setup replaced with a real folder.
+func v1Folder(p paths.Paths, name string) string {
+	folder := filepath.Join(extensionsPath(p.Home), name)
+	if _, err := os.Stat(folder); !errors.Is(err, fs.ErrNotExist) {
+		return folder
 	}
-	extensions := filepath.Dir(dir)
 	r, err := loadRecord(p.Home, p.Installed())
-	if err != nil || r.Replaced[extensions] == "" {
-		return dir
+	if err != nil {
+		return folder
 	}
-	target := r.Replaced[extensions]
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(filepath.Dir(extensions), target)
-	}
-	return filepath.Join(target, filepath.Base(dir))
+	return filepath.Join(r.extensionsFolder(), name)
 }
 
 func v1Flow(home string) string { return filepath.Join(home, ".config", "rex", "state", "rex-flow") }
@@ -217,7 +201,7 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	var v1 v1Data
 	v1.findV3Settings(p)
 	v1.findV3Chats(ctx, p, now)
-	sidecar := v1Folder(p, v1Sidecar(p.Home))
+	sidecar := v1Folder(p, "rex-sidecar")
 	settingsFile := filepath.Join(sidecar, "settings.json")
 	settings := v1.readJSON(settingsFile)
 	google := v1.readJSON(filepath.Join(sidecar, v1TasksFile))
@@ -235,7 +219,7 @@ func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	if settings != nil {
 		v1.findSettings(p, settings, apple)
 	}
-	v1.findPond(p, v1.readJSON(filepath.Join(v1Folder(p, v1Pond(p.Home)), "settings.json")))
+	v1.findPond(p, v1.readJSON(filepath.Join(v1Folder(p, "rex-crab-pond"), "settings.json")))
 	// The one Tasks tab of earlier versions could use Reminders, and 1.x moves its
 	// state to Reminders' file when that has none.
 	if apple {
@@ -328,6 +312,14 @@ func v1Object[T any](raw json.RawMessage) map[string]T {
 	return out
 }
 
+// offerSetting offers to set one key of config.toml. what is the text before its path.
+func (v1 *v1Data) offerSetting(p paths.Paths, what, key string, value any) {
+	v1.parts = append(v1.parts, importPart{
+		what: what + p.Settings(),
+		copy: func(*importRun) error { return setIfUnset(p.Settings(), key, value) },
+	})
+}
+
 func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessage, apple bool) {
 	set, err := v1.settingsSet(p.Settings())
 	if err != nil {
@@ -335,10 +327,7 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 	} else {
 		// On is the default of both.
 		if on, ok := v1Field[bool](settings, "auto_show"); ok && !on && !set["sidecar.auto_show"] {
-			v1.parts = append(v1.parts, importPart{
-				what: "auto-show off, to " + p.Settings(),
-				copy: func(*importRun) error { return config.SetIfUnset(p.Settings(), "sidecar.auto_show", false) },
-			})
+			v1.offerSetting(p, "auto-show off, to ", "sidecar.auto_show", false)
 		}
 		if !set["plugins"] {
 			plugins, tabs := v1.plugins(settings, apple)
@@ -346,10 +335,7 @@ func (v1 *v1Data) findSettings(p paths.Paths, settings map[string]json.RawMessag
 			if len(tabs) > 0 {
 				what = "the tabs " + strings.Join(tabs, ", ")
 			}
-			v1.parts = append(v1.parts, importPart{
-				what: fmt.Sprintf("%s, to plugins in %s", what, p.Settings()),
-				copy: func(*importRun) error { return config.SetIfUnset(p.Settings(), "plugins", plugins) },
-			})
+			v1.offerSetting(p, what+", to plugins in ", "plugins", plugins)
 		}
 	}
 
@@ -402,11 +388,8 @@ func (v1 *v1Data) findPond(p paths.Paths, settings map[string]json.RawMessage) {
 	switch set, err := v1.settingsSet(p.Settings()); {
 	case err != nil:
 		v1.skip("the crab pond's auto-show, since %v", err)
-	case !set["pond.auto_show"]:
-		v1.parts = append(v1.parts, importPart{
-			what: "the crab pond's auto-show off, to " + p.Settings(),
-			copy: func(*importRun) error { return config.SetIfUnset(p.Settings(), "pond.auto_show", false) },
-		})
+	case !set[pondAutoShow]:
+		v1.offerSetting(p, "the crab pond's auto-show off, to ", pondAutoShow, false)
 	}
 }
 
@@ -436,7 +419,7 @@ func v1Lines(init []byte) (some, resume bool) {
 // findResume copies whether rex-resume ran, and its mode. On is the default, but
 // it's written too: without rex-resume's line, a later setup would turn resume off.
 func (v1 *v1Data) findResume(p paths.Paths) {
-	dir := v1Folder(p, v1Resume(p.Home))
+	dir := v1Folder(p, "rex-resume")
 	saved := v1.readJSON(filepath.Join(dir, "settings.json"))
 	init, initErr := os.ReadFile(p.RexInit())
 	some, on := v1Lines(init)
@@ -450,20 +433,14 @@ func (v1 *v1Data) findResume(p paths.Paths) {
 		v1.skip("the settings of rex-resume, since %v", err)
 		return
 	}
-	offer := func(what, key string, value any) {
-		v1.parts = append(v1.parts, importPart{
-			what: what + ", to " + p.Settings(),
-			copy: func(*importRun) error { return setIfUnset(p.Settings(), key, value) },
-		})
-	}
 	switch {
 	case set["resume.enabled"]:
 	case on:
-		offer("resume after a Rex restart on", "resume.enabled", true)
+		v1.offerSetting(p, "resume after a Rex restart on, to ", "resume.enabled", true)
 	case initErr != nil && !errors.Is(initErr, fs.ErrNotExist):
 		v1.skip("whether rex-resume is on, since %v", initErr)
 	default:
-		offer("resume after a Rex restart off", "resume.enabled", false)
+		v1.offerSetting(p, "resume after a Rex restart off, to ", "resume.enabled", false)
 	}
 	mode, ok := v1Field[string](saved, "mode")
 	switch {
@@ -471,7 +448,7 @@ func (v1 *v1Data) findResume(p paths.Paths) {
 	case !slices.Contains(config.ResumeModes, mode):
 		v1.skip("rex-resume's mode %q, which RaptorPack doesn't know", mode)
 	default:
-		offer("rex-resume's mode "+mode, "resume.mode", mode)
+		v1.offerSetting(p, "rex-resume's mode "+mode+", to ", "resume.mode", mode)
 	}
 	for _, name := range []string{"programs", "native"} {
 		if _, ok := v1Field[any](saved, name); ok {
@@ -789,17 +766,22 @@ func (v1 *v1Data) findChats(ctx context.Context, p paths.Paths, now time.Time) {
 		if fresh == 0 {
 			continue
 		}
-		v1.parts = append(v1.parts, importPart{
-			what: fmt.Sprintf("%d %s of the tab %q, to %s", fresh, plural(fresh, "chat thread"), tab.Label, p.Database()),
-			copy: func(r *importRun) error {
-				db, err := r.store()
-				if err == nil {
-					err = db.Import(r.ctx, tab)
-				}
-				return err
-			},
-		})
+		v1.offerChat(p, fresh, tab)
 	}
+}
+
+// offerChat offers the tab's chat threads, of which n are new.
+func (v1 *v1Data) offerChat(p paths.Paths, n int, tab store.OldTab) {
+	v1.parts = append(v1.parts, importPart{
+		what: fmt.Sprintf("%d %s of the tab %q, to %s", n, plural(n, "chat thread"), tab.Label, p.Database()),
+		copy: func(r *importRun) error {
+			db, err := r.store()
+			if err == nil {
+				err = db.Import(r.ctx, tab)
+			}
+			return err
+		},
+	})
 }
 
 func plural(n int, word string) string {
@@ -858,20 +840,13 @@ func v1Tab(ws map[string]json.RawMessage, now time.Time) (store.OldTab, bool) {
 		return tab, false
 	}
 	add := func(m v1Member, block string) {
-		match := v1Name.FindStringSubmatch(m.Name)
-		if match == nil || match[1] != m.Agent {
+		agent, number, ok := splitName(m.Name)
+		if !ok || agent != m.Agent || hasMember(tab, agent, number) {
 			return
 		}
-		number, _ := strconv.Atoi(match[2])
-		if hasMember(tab, m.Agent, number) {
-			return
-		}
-		role, state := "plain", "away"
-		if m.Role == "hub" || m.Role == "partner" {
-			role, state = m.Role, "gone"
-		}
+		role, state := oldRole(m.Role)
 		tab.Members = append(tab.Members, store.OldMember{
-			Agent: m.Agent, Number: number, Role: role, State: state, Block: block, Folder: m.Cwd,
+			Agent: agent, Number: number, Role: role, State: state, Block: block, Folder: m.Cwd,
 		})
 	}
 	members := v1Object[v1Member](ws["members"])
@@ -886,6 +861,14 @@ func v1Tab(ws map[string]json.RawMessage, now time.Time) (store.OldTab, bool) {
 		}
 	}
 	return tab, true
+}
+
+// oldRole is an old agent's role and state. A Hub run doesn't come back.
+func oldRole(was string) (role, state string) {
+	if was == "hub" || was == "partner" {
+		return was, "gone"
+	}
+	return "plain", "away"
 }
 
 func hasMember(tab store.OldTab, agent string, number int) bool {
@@ -907,9 +890,8 @@ func addChat(tab *store.OldTab, ws string, messages []v1Message) {
 			tab.Threads = append(tab.Threads, store.OldThread{Key: ws + "/" + thread})
 		}
 		post := store.OldPost{Text: m.Text, At: int64(m.At)}
-		if match := v1Name.FindStringSubmatch(m.From); match != nil {
-			post.Agent = match[1]
-			post.Number, _ = strconv.Atoi(match[2])
+		if agent, number, ok := splitName(m.From); ok {
+			post.Agent, post.Number = agent, number
 			if !hasMember(*tab, post.Agent, post.Number) {
 				tab.Members = append(tab.Members, store.OldMember{Agent: post.Agent, Number: post.Number, Role: "plain", State: "gone"})
 			}

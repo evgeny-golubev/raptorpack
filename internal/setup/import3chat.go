@@ -120,17 +120,7 @@ func (v1 *v1Data) findV3Chats(ctx context.Context, p paths.Paths, now time.Time)
 		v1.v3Threads[key] = true
 	}
 	for _, tab := range order {
-		n := len(tab.Threads)
-		v1.parts = append(v1.parts, importPart{
-			what: fmt.Sprintf("%d %s of the tab %q, to %s", n, plural(n, "chat thread"), tab.Label, p.Database()),
-			copy: func(r *importRun) error {
-				db, err := r.store()
-				if err == nil {
-					err = db.Import(r.ctx, *tab)
-				}
-				return err
-			},
-		})
+		v1.offerChat(p, len(tab.Threads), *tab)
 	}
 }
 
@@ -179,10 +169,7 @@ func v3OldTab(t v3Tab, now time.Time) (store.OldTab, bool) {
 		if !ok || hasMember(tab, agent, number) {
 			continue
 		}
-		role, state := "plain", "away"
-		if m.Role == "hub" || m.Role == "partner" {
-			role, state = m.Role, "gone"
-		}
+		role, state := oldRole(m.Role)
 		if m.State == "gone" {
 			state = "gone"
 		}

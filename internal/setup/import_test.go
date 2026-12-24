@@ -51,7 +51,7 @@ type v1Home struct {
 func newV1Home(t *testing.T) v1Home {
 	t.Helper()
 	h := newItemHome(t)
-	return v1Home{itemHome: h, sidecar: v1Sidecar(h.Home), flow: v1Flow(h.Home)}
+	return v1Home{itemHome: h, sidecar: filepath.Join(h.extensions(), "rex-sidecar"), flow: v1Flow(h.Home)}
 }
 
 func (h v1Home) put(path, text string) { editPut(h.t, path, text, 0o644) }
@@ -747,7 +747,7 @@ func TestImportResume(t *testing.T) {
 				h.put(h.init, test.init)
 			}
 			if test.folder {
-				h.put(filepath.Join(v1Resume(h.Home), "init.lua"), "-- stub\n")
+				h.put(filepath.Join(h.extensions(), "rex-resume", "init.lua"), "-- stub\n")
 			}
 			if test.toml != "" {
 				h.put(h.Settings(), test.toml)
@@ -797,7 +797,7 @@ func TestImportResumeLeftOut(t *testing.T) {
 	const programs, native = "rex-resume's programs, which", "rex-resume's native, which"
 	h := newV1Home(t)
 	h.put(h.init, switchMarker+"require(\"extensions.rex-resume\")\n")
-	settings := filepath.Join(v1Resume(h.Home), "settings.json")
+	settings := filepath.Join(h.extensions(), "rex-resume", "settings.json")
 	h.put(settings, `{"programs": ["nvim"], "native": "off"}`)
 	out, err := h.run("", SetupOptions{DryRun: true}, false)
 	runWant(t, out, err, "Left out:\n  - "+programs+" RaptorPack has no setting for\n  - "+native+" RaptorPack has no setting for\n")
@@ -819,7 +819,7 @@ func TestImportResumeMode(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h := newV1Home(t)
 			h.put(h.init, switchMarker+"require(\"extensions.rex-resume\")\n")
-			h.put(filepath.Join(v1Resume(h.Home), "settings.json"), test.saved)
+			h.put(filepath.Join(h.extensions(), "rex-resume", "settings.json"), test.saved)
 			if test.toml != "" {
 				h.put(h.Settings(), test.toml)
 			}
@@ -842,7 +842,7 @@ func TestImportResumeMode(t *testing.T) {
 // What can't be read isn't taken for a missing line.
 func TestImportResumeUnreadable(t *testing.T) {
 	h := newV1Home(t)
-	h.put(filepath.Join(v1Resume(h.Home), "settings.json"), `{"mode": "any_full"}`)
+	h.put(filepath.Join(h.extensions(), "rex-resume", "settings.json"), `{"mode": "any_full"}`)
 	if err := os.MkdirAll(h.init, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -918,7 +918,7 @@ func (h v1Home) wantPondAutoShow(want bool) {
 
 func TestImportPond(t *testing.T) {
 	const part = "the crab pond's auto-show off, to "
-	pondSettings := func(h v1Home) string { return filepath.Join(v1Pond(h.Home), "settings.json") }
+	pondSettings := func(h v1Home) string { return filepath.Join(h.extensions(), "rex-crab-pond", "settings.json") }
 
 	h := newV1Home(t)
 	h.put(pondSettings(h), `{"auto_show": false}`)

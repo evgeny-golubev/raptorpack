@@ -32,10 +32,7 @@ func (env Env) behindBinLink() string {
 	if err != nil || !sameFile(filepath.Dir(env.binLinkPath()), folder) {
 		return env.Binary
 	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(filepath.Dir(env.Binary), target)
-	}
-	return target
+	return linkTarget(env.Binary, target)
 }
 
 // homebrewPrefix finds Homebrew's folder when binary is the cask's, in

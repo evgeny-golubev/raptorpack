@@ -281,6 +281,14 @@ func (f File) backUp() error {
 	return fileRename(temp, path)
 }
 
+// linkTarget is the full path of what the link at path leads to.
+func linkTarget(path, target string) string {
+	if filepath.IsAbs(target) {
+		return target
+	}
+	return filepath.Join(filepath.Dir(path), target)
+}
+
 // readFolderLink returns the link at path, and false when there is none. A link
 // above it is an error.
 func readFolderLink(home, path string) (f File, linked bool, err error) {

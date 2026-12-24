@@ -164,7 +164,7 @@ func TestImportV3LeftOut(t *testing.T) {
 func TestImportV3And1x(t *testing.T) {
 	h := newV1Home(t)
 	h.putAll()
-	h.put(filepath.Join(v1Pond(h.Home), "settings.json"), `{"auto_show": false}`)
+	h.put(filepath.Join(h.extensions(), "rex-crab-pond", "settings.json"), `{"auto_show": false}`)
 	h.put(h.v3("settings.lua"), `return { tabs = {}, pond_auto_show = true }`)
 	h.put(h.v3(v1TasksFile), `{"changed_at": 7.0}`)
 	before := h.v1Snapshot()

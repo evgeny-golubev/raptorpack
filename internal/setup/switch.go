@@ -326,13 +326,10 @@ func (r *record) extensionsFolder() string {
 	path := extensionsPath(r.home)
 	target, replaced := r.Replaced[path]
 	_, err := os.Readlink(path)
-	switch {
-	case !replaced || err == nil: // it is back, or leads to somewhere else since
+	if !replaced || err == nil { // it is back, or leads to somewhere else since
 		return path
-	case filepath.IsAbs(target):
-		return target
 	}
-	return filepath.Join(filepath.Dir(path), target)
+	return linkTarget(path, target)
 }
 
 // stayOff lists the lines of init.lua that a switch or 2.0 commented out and that

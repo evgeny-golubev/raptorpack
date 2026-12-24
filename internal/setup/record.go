@@ -486,11 +486,7 @@ func (l link) putBack(home, path string) error {
 		return nil
 	}
 	if f.Exists {
-		target := l.Target
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(path), target)
-		}
-		now, err := os.ReadFile(target)
+		now, err := os.ReadFile(linkTarget(path, l.Target))
 		if err != nil || checksum(f.Data) != l.Sum && !bytes.Equal(now, f.Data) {
 			return fmt.Errorf("%s was a link to %s and now has other content; copy it there and uninstall again",
 				path, l.Target)

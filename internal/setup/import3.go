@@ -30,7 +30,7 @@ func (v1 *v1Data) findV3Settings(p paths.Paths) {
 	file := v3Settings(p.Home)
 	data, err := os.ReadFile(file)
 	missing := errors.Is(err, fs.ErrNotExist)
-	if _, err := os.Lstat(filepath.Join(v3State(p.Home), "setup.json")); missing && err != nil {
+	if _, err := os.Lstat(v3List(p.Home)); missing && err != nil {
 		return
 	}
 	v1.foundV3 = true
@@ -55,14 +55,11 @@ func (v1 *v1Data) findV3Settings(p paths.Paths) {
 	v1.takenByV3 = map[string]bool{}
 	offer := func(key string, value any) {
 		v1.takenByV3[key] = true
-		to := p.Settings()
+		to := ", to "
 		if key == "plugins" {
-			to = "plugins in " + to
+			to += "plugins in "
 		}
-		v1.parts = append(v1.parts, importPart{
-			what: settingText(key, value) + ", to " + to,
-			copy: func(*importRun) error { return setIfUnset(p.Settings(), key, value) },
-		})
+		v1.offerSetting(p, settingText(key, value)+to, key, value)
 	}
 	for _, f := range fields {
 		key, known := v3Keys[f.name]

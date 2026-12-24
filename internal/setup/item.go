@@ -499,15 +499,7 @@ func setupOnly(items ...Item) string {
 }
 
 func (it Item) recorded() bool {
-	if slices.Contains(it.record.Programs, it.ID) {
-		return true
-	}
-	for _, rec := range it.record.Files {
-		if _, ok := rec.Items[it.ID]; ok {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(it.record.Programs, it.ID) || it.record.lists(it.ID)
 }
 
 // installed tells whether something recorded is still there, or may be.
@@ -718,12 +710,9 @@ func (it Item) goesAway(path string) bool {
 	if it.ID != idPiStatus || err != nil {
 		return false
 	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(filepath.Dir(path), target)
-	}
 	extensions := extensionsPath(it.home)
 	_, err = os.Readlink(extensions)
-	return err == nil && inFolder(extensions, target)
+	return err == nil && inFolder(extensions, linkTarget(path, target))
 }
 
 const notListed = "has content that isn't in installed.json"
@@ -857,15 +846,7 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 		s.after, s.diff = fam.switchOff(f.Data)
 		// The file may have changed since the items were made. Empty Off would
 		// make it a change that takes the item out.
-		off := fam.offLines(s.after)
-		if was := rec.Items[id].Off; len(was) > 0 {
-			// A marked line that the user edited, or wrote, stays at uninstall.
-			before := fam.offLines(f.Data)
-			off = slices.DeleteFunc(off, func(line string) bool {
-				return slices.Contains(before, line) && !slices.Contains(was, line)
-			})
-		}
-		if len(off) > 0 {
+		if off := fam.offLines(s.after); len(off) > 0 {
 			s.change.ours.Off = off
 		}
 		return nil
