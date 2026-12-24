@@ -3,6 +3,7 @@ package setup
 import (
 	"cmp"
 	"encoding/json"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -668,5 +669,208 @@ func TestV3HomeRefresh(t *testing.T) {
 	before := h.snapshot()
 	out, _, err := h.refresh("", true, false)
 	runWant(t, out, err, "Rex plugin is left alone, since it needs Switch from RaptorPack 3 (not installed). Run `raptorpack setup --only ")
+	h.wantSnapshot(before)
+}
+
+// others has what is in the home folder outside RaptorPack's own folders, by path.
+func (h v3Home) others() map[string]string {
+	h.t.Helper()
+	all := map[string]string{}
+	err := filepath.WalkDir(h.Home, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == h.Config || path == h.State {
+			return fs.SkipDir
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		text := ""
+		if d.Type() == fs.ModeSymlink {
+			text, err = os.Readlink(path)
+		} else if !d.IsDir() {
+			var data []byte
+			data, err = os.ReadFile(path)
+			text = string(data)
+		}
+		all[path] = info.Mode().String() + " " + text
+		return err
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return all
+}
+
+// putV3Files adds what RaptorPack 3 keeps in the folders that 2.5 has too.
+func (h v3Home) putV3Files() (files []string) {
+	h.t.Helper()
+	for path, text := range map[string]string{
+		filepath.Join(h.Hub(), "pi-9.md"): "answer", filepath.Join(h.Hub(), "pi-9.err"): "", filepath.Join(h.Hub(), "pi-9.exit"): "done 0 1\n",
+		filepath.Join(h.Hub(), "runs.jsonl"): `{"id": "pi-9"}` + "\n", filepath.Join(h.State, "chat", "posts.jsonl"): v3Posts,
+		filepath.Join(h.State, "chat", "tabs.jsonl"): "", filepath.Join(h.Config, "tasks_state.json"): "{}\n",
+	} {
+		editPut(h.t, path, text, 0o600)
+		files = append(files, path)
+	}
+	files = append(files, h.setupJSON(), filepath.Join(h.Config, "settings.lua"))
+	slices.Sort(files)
+	return files
+}
+
+// The user's whole layout, with every item: uninstall gives everything back but
+// 2.0's own files and what setup took over from RaptorPack 3.
+func TestV3HomeWholeInstall(t *testing.T) {
+	h := newV3Home(t)
+	doctorRex(t)
+	agents := h.addAgents(true)
+	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
+	claude := filepath.Join(h.Home, ".claude")
+	claudeFilesPut(t, claude, `"other": {}`)
+	for _, name := range []string{"known_marketplaces.json", "installed_plugins.json"} {
+		if err := os.Chmod(filepath.Join(claude, "plugins", name), 0o644); err != nil { // as the stub writes them
+			t.Fatal(err)
+		}
+	}
+	binary := h.linkBinary()
+	h.loginPath(filepath.Dir(h.binLink()))
+	v3Files := h.putV3Files()
+	theirs, v3, checkout := h.others(), readAll(t, v3Files), h.checkoutSnapshot()
+
+	out, err := h.setupFrom(binary, "", SetupOptions{Yes: true, Import: true})
+	runWant(t, out, err, "Installed: Switch from RaptorPack 3, Rex plugin, Claude Code hooks, ", "Command link", "Rex has read its configuration again.")
+	out, err = h.setupFrom(binary, "", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "Installed: Claude Code plugin.")
+	for _, id := range append([]string{"switch-from-3", "rex-plugin", "bin-link", "claude-plugin"}, v3Agents...) {
+		h.hookState(id, binary, Current, "")
+	}
+	h.hubRuns("pi-1")
+
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.", "These stay, since they are RaptorPack 3's:\n")
+	h.wantThere(false, h.Settings(), h.Installed(), h.Database(), h.Snap(), h.ClaudePlugins(), h.HubAnswer("pi-1"), h.HubErr("pi-1"))
+	if got := readAll(t, v3Files); got != v3 {
+		t.Errorf("RaptorPack 3's files changed:\n%s", got)
+	}
+	h.wantCheckout(checkout)
+
+	// 2.0's plugin doesn't come back, nor what RaptorPack 3 had for the agents.
+	delete(theirs, h.RexPlugin())
+	now := h.others()
+	delete(now, filepath.Join(h.Home, "claude.log")) // the stub's
+	for _, path := range agents {
+		text, there := now[path]
+		if strings.Contains(text, "raptorpack") || strings.Contains(text, "RaptorPack") {
+			t.Errorf("%s has a part of ours: %s", path, text)
+		}
+		switch {
+		case filepath.Ext(path) != ".json":
+			if there {
+				t.Errorf("%s stays", path)
+			}
+			if filepath.Base(path) == "SKILL.md" {
+				delete(theirs, filepath.Dir(path))
+			}
+		case path == h.json:
+			hookWantJSON(t, path, strings.Replace(runSettings, ",\n  \"statusLine\": {\"type\": \"command\", \"command\": \"mine\"}", "", 1))
+		default:
+			hookWantJSON(t, path, `{"mine": {"a": 1}}`)
+		}
+		delete(theirs, path)
+		delete(now, path)
+		// Setup keeps a shared file as it was, also after uninstall.
+		if _, was := theirs[path+backupSuffix]; !was {
+			delete(now, path+backupSuffix)
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(theirs)) {
+		if now[path] != theirs[path] {
+			t.Errorf("%s was %q and is %q", path, theirs[path], now[path])
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(now)) {
+		if _, was := theirs[path]; !was {
+			t.Errorf("%s is new", path)
+		}
+	}
+}
+
+// Purge deletes the files of our runs, and RaptorPack 3's stay.
+func TestV3HomePurge(t *testing.T) {
+	h := newV3Home(t)
+	v3Files := h.putV3Files()
+	v3 := readAll(t, v3Files)
+	out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+	runWant(t, out, err)
+	h.hubRuns("pi-1", "pi-2")
+	h.edit(h.lua, "The plugin's entry", "My entry")
+
+	// An edited file stays, and the state with it.
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "still installed: Rex plugin, Switch from RaptorPack 3. The settings and the state are kept too")
+	runWant(t, out, nil, h.lua+" was changed")
+	h.wantThere(true, h.lua, h.Installed(), h.Database(), h.HubAnswer("pi-1"))
+
+	out, err = h.uninstall("y\ny\ny\n", UninstallOptions{Purge: true})
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.",
+		"These stay, since they are RaptorPack 3's:\n  "+strings.Join([]string{
+			filepath.Join(h.Config, "settings.lua"), filepath.Join(h.Config, "tasks_state.json"),
+			filepath.Join(h.State, "chat"), h.setupJSON(), filepath.Join(h.Hub(), "runs.jsonl"),
+		}, "\n  ")+"\n",
+		"RaptorPack doesn't know them:\n  "+filepath.Join(h.Hub(), "pi-9.err")+"\n")
+	if got := readAll(t, v3Files); got != v3 {
+		t.Errorf("RaptorPack 3's files changed:\n%s", got)
+	}
+	editWantNames(t, h.HubAnswer("pi-9"), "pi-9.err", "pi-9.exit", "pi-9.md", "runs.jsonl")
+	editWantNames(t, h.setupJSON(), "chat", "hub", "setup.json")
+}
+
+// What setup didn't take over is RaptorPack 3's, also where 2.0 had it before.
+func TestV3HomeUninstallLeavesV3Parts(t *testing.T) {
+	for _, over20 := range []bool{false, true} {
+		h := newV3Home(t)
+		files := h.addAgents(over20)
+		theirs := readAll(t, files)
+		out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+		runWant(t, out, err)
+		out, err = h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "RaptorPack 3 installed a part of these, which stays: Claude Code hooks, Codex hooks, ",
+			"Removed: Rex plugin, Switch from RaptorPack 3.")
+		wantNone(t, out, "doesn't list it", "was edited")
+		if got := readAll(t, files); got != theirs {
+			t.Errorf("over 2.0 %t:\n%s\nwant:\n%s", over20, got, theirs)
+		}
+		h.wantThere(false, h.Installed())
+	}
+
+	// One that the user changed since is still named as unknown.
+	h := newV3Home(t)
+	files := h.addAgents(false)
+	h.edit(files[slices.Index(v3Agents, "hooks-agy")], `hook agy stop"`, `hook agy stop", "timeout": 5`)
+	theirs := readAll(t, files)
+	out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "still installed: Antigravity hooks. The settings and the state are kept too")
+	wantNone(t, out, "Deleted")
+	if got := readAll(t, files); got != theirs {
+		t.Errorf("now:\n%s\nwant:\n%s", got, theirs)
+	}
+}
+
+// Without the list, uninstall can't know what is ours.
+func TestV3HomeUninstallWithoutTheList(t *testing.T) {
+	h := newV3Home(t)
+	out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+	runWant(t, out, err)
+	if err := os.Remove(h.Installed()); err != nil {
+		t.Fatal(err)
+	}
+	before := h.snapshot()
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWantErr(t, err, "still installed: Rex plugin")
+	runWant(t, out, nil, "Rex plugin: a part of it is there, but "+h.Installed()+" doesn't list it.",
+		"Otherwise move "+h.LuaPlugin()+" away, run `raptorpack setup --only rex-plugin`")
+	wantNone(t, out, "<stop>", "Deleted")
 	h.wantSnapshot(before)
 }

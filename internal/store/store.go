@@ -270,12 +270,11 @@ func importMember(ctx context.Context, tx *sql.Tx, tab int64, m OldMember) (int6
 	return id, err
 }
 
-// Imported gives the keys of the threads imported from 1.x, without changing the
-// database, which the daemon may have open. A missing database has none.
-func Imported(ctx context.Context, path string) (map[string]bool, error) {
-	keys := map[string]bool{}
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return keys, nil
+// OpenToRead opens the database as it is and never changes it, also while the
+// daemon has it open. A missing one is fs.ErrNotExist.
+func OpenToRead(ctx context.Context, path string) (*Store, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
 	}
 	// Not with mode=ro, which leaves the -wal and -shm files of a database that
 	// nobody has open.
@@ -285,16 +284,30 @@ func Imported(ctx context.Context, path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
 	if _, err := db.ExecContext(ctx, "PRAGMA query_only = 1"); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	return &Store{db}, nil
+}
+
+// Imported gives the keys of the threads imported from 1.x, without changing the
+// database, which the daemon may have open. A missing database has none.
+func Imported(ctx context.Context, path string) (map[string]bool, error) {
+	keys := map[string]bool{}
+	s, err := OpenToRead(ctx, path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return keys, nil
+	}
+	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = s.Close() }()
 	var done int
-	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&done); err != nil || done < slices.Index(steps, importedThreads)+1 {
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&done); err != nil || done < slices.Index(steps, importedThreads)+1 {
 		return keys, err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT imported FROM threads WHERE imported IS NOT NULL`)
+	rows, err := s.db.QueryContext(ctx, `SELECT imported FROM threads WHERE imported IS NOT NULL`)
 	if err != nil {
 		return nil, err
 	}

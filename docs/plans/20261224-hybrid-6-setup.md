@@ -627,13 +627,13 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 28, Task 29
 
-- [ ] Order: the daemon closes our blocks and stops, the items go (Approach 5), the reload, the purge. `findOwnFiles` knows `plugin.loaded` and `claude-plugins/` (kept while Claude uses it, Approach 9); `PluginCopy` goes. Hub files go by `Runs.IDs()` from the database (Approach 15).
-- [ ] Tests:
+- [x] Order: the daemon closes our blocks and stops, the items go (Approach 5), the reload, the purge. `findOwnFiles` knows `plugin.loaded` and `claude-plugins/` (kept while Claude uses it, Approach 9); `PluginCopy` goes. Hub files go by `Runs.IDs()` from the database (Approach 15).
+- [x] Tests:
   - the user's whole layout: setup with every item, then uninstall gives the links and `init.lua` back byte for byte, and every other file outside RaptorPack's own folders too, but for 2.0's own files and what was adopted from v3, which the test lists;
   - `--purge` with v3's `hub/<id>.md`, `.err`, `.exit` and `runs.jsonl`, `chat/` and `setup.json` there: they stay, and our runs' files go;
   - a stub plugin that writes `plugin.loaded` and `resume.done` until the reload: nothing is left after the purge;
   - an edited file stays and is named, and with it the state; uninstall without `installed.json` removes nothing and says so.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/hub/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/hub/...`)
 
 ### Task 33: Homebrew package check
 

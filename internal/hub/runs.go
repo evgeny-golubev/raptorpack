@@ -213,6 +213,27 @@ func (r *Runs) Get(ctx context.Context, id string) (Run, error) {
 	return found[0], nil
 }
 
+// IDs gives those of all runs. It also takes a store that is open to read.
+func (r *Runs) IDs(ctx context.Context) ([]string, error) {
+	var ids []string
+	err := r.store.Tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM hub_runs ORDER BY rowid`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
+	return ids, err
+}
+
 // Open gives the runs that haven't ended.
 func (r *Runs) Open(ctx context.Context) ([]Run, error) { return r.load(ctx, `r.status = 'running'`) }
 
@@ -292,6 +313,11 @@ func (r *Runs) Recorded(id string) (End, bool) {
 
 func (r *Runs) path(id, extension string) string { return filepath.Join(r.dir, id+extension) }
 
+// FileNames are the names that the files of a run can have.
+func FileNames(id string) []string {
+	return []string{id + ".md", id + ".err", id + ".exit", "." + id + ".exit.tmp"}
+}
+
 // Clean deletes the runs that ended 7 days ago, with their files.
 func (r *Runs) Clean(ctx context.Context, now time.Time) error {
 	old, err := r.load(ctx, `r.ended_at < ?`, now.Add(-keepRuns).Unix())
@@ -302,7 +328,7 @@ func (r *Runs) Clean(ctx context.Context, now time.Time) error {
 	for _, run := range old {
 		// The files first, as without the run nobody would find them.
 		var kept error
-		for _, name := range []string{run.ID + ".md", run.ID + ".err", run.ID + ".exit", "." + run.ID + ".exit.tmp"} {
+		for _, name := range FileNames(run.ID) {
 			if err := os.Remove(filepath.Join(r.dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				kept = err
 			}

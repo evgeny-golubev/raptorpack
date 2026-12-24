@@ -208,6 +208,23 @@ func TestTrialBesideThePlugins(t *testing.T) {
 	normal.hookState("claude-plugin", hookBinary, Current, "")
 }
 
+// A trial's purge leaves the normal install's folders, and RaptorPack 3's names
+// mean nothing in its own.
+func TestTrialPurge(t *testing.T) {
+	normal, trial := newTrial(t)
+	normal.hubRuns("pi-1")
+	trial.hubRuns("pi-1")
+	editPut(t, normal.Settings(), "", 0o600)
+	theirs := filepath.Join(trial.State, "setup.json")
+	editPut(t, theirs, "", 0o600)
+	before := normal.snapshot()
+	out, err := trial.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.", "RaptorPack doesn't know them:\n  "+theirs+"\n")
+	editWantNames(t, theirs, "setup.json")
+	normal.wantThere(true, normal.Settings(), normal.Database(), normal.HubAnswer("pi-1"))
+	normal.wantSnapshot(before)
+}
+
 // Up to 2.0 a trial could install both plugins.
 func TestOldTrialWithThePlugins(t *testing.T) {
 	_, trial := newTrial(t)

@@ -131,8 +131,7 @@ func TestV3PartsOfOtherItemsStay(t *testing.T) {
 
 	// Uninstall names them, since they still are there.
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
-	runWant(t, out, nil, "Removed: Rex plugin, Switch from RaptorPack 3.")
-	runWantErr(t, err, "still installed: Claude Code hooks")
+	runWant(t, out, err, "Removed: Rex plugin, Switch from RaptorPack 3.")
 	stay("uninstall", files, v3Agents...)
 
 	out, err = h.setupFrom(rexBinary, "", hooksOnly)
@@ -205,15 +204,15 @@ func TestV3PartsWithoutSetup(t *testing.T) {
 			t.Errorf("installed.json: %v", err)
 		}
 	}
-	_, err := h.uninstall("", UninstallOptions{Yes: true})
-	runWantErr(t, err, "still installed: Claude Code hooks")
+	out, err := h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "RaptorPack 3 installed a part of these, which stays: Claude Code hooks")
 	unchanged()
 	doctorRex(t)
 	if got := h.doctor().item("hooks-claude").State; got != Edited {
 		t.Errorf("doctor: hooks-claude is %s", got)
 	}
 	unchanged()
-	out, _, err := h.refresh("", true, false)
+	out, _, err = h.refresh("", true, false)
 	runWant(t, out, err, "The installed items need no change.")
 	unchanged()
 

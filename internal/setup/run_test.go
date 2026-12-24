@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -9,8 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
+	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -784,6 +789,45 @@ func TestRunPutsBackAMissingFile(t *testing.T) {
 	h.wantSnapshot(before)
 }
 
+// hubRuns makes the database with these runs, and the files of each.
+func (h itemHome) hubRuns(ids ...string) {
+	h.t.Helper()
+	ctx := h.t.Context()
+	if err := os.MkdirAll(h.State, 0o700); err != nil {
+		h.t.Fatal(err)
+	}
+	s, err := store.Open(ctx, h.Database())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	err = s.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO tabs (id, instance_id, session_id, session_label, window_id, label, position)
+			VALUES (100, 'i', 's', '', 'w', '', 0)`)
+		return err
+	})
+	for _, id := range ids {
+		if err == nil {
+			err = hub.NewRuns(s, h.Hub()).Add(ctx, hub.Run{ID: id, Tab: 100, Agent: agent.Pi, Mode: hub.Oneshot, Folder: "/", Instance: "i"})
+		}
+		for _, name := range hub.FileNames(id) {
+			editPut(h.t, filepath.Join(h.Hub(), name), "x", 0o600)
+		}
+	}
+	if err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h itemHome) wantThere(want bool, paths ...string) {
+	h.t.Helper()
+	for _, path := range paths {
+		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) == want {
+			h.t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
 func TestRunPurge(t *testing.T) {
 	h, _ := newRunHome(t)
 	fill := func() {
@@ -820,13 +864,14 @@ func TestRunPurge(t *testing.T) {
 		filepath.Join(h.State, "resume.json"), filepath.Join(h.State, "resume.prev.json"), filepath.Join(h.State, ".resume.json.1234.tmp"),
 		filepath.Join(h.Transcripts("opencode"), "ses_1.jsonl"), filepath.Join(h.Transcripts("opencode"), ".ses_1.jsonl.1234.tmp"),
 		filepath.Join(h.Transcripts("cursor"), "ab-12.jsonl"),
-		h.Database(), h.Database() + "-wal", h.Database() + "-shm",
-		h.HubAnswer("pi-1"), h.HubErr("pi-1"), filepath.Join(h.Hub(), "pi-1.exit"), filepath.Join(h.Hub(), ".pi-1.exit.tmp"),
+		filepath.Join(h.State, "plugin.loaded"), filepath.Join(h.State, "plugin.loaded.tmp"),
+		filepath.Join(h.State, ".claude-plugin-options.json.1234.tmp"), filepath.Join(h.State, "diff", "1234.patch"),
 		h.SnapBin(), filepath.Join(h.Snap(), ".bin.1234.tmp"), filepath.Join(h.Snap(), "window_1.json"),
 		filepath.Join(h.Snap(), "window_1.seq"), filepath.Join(h.Snap(), "window_1.json.tmp1234"), filepath.Join(h.State, finderFile),
 	} {
 		editPut(t, path, "", 0o600)
 	}
+	h.hubRuns("pi-1")
 	out, err = h.uninstall("y\ny\n", UninstallOptions{Purge: true})
 	runWant(t, out, err, "Deleted RaptorPack's settings and state.")
 	if strings.Contains(out, "These stay") {
@@ -839,8 +884,8 @@ func TestRunPurge(t *testing.T) {
 	theirs := []string{
 		filepath.Join(h.Config, "app", "x.yml"), filepath.Join(h.Config, "my.config.toml.1.tmp"),
 		filepath.Join(h.State, ".config.toml.1.tmp"), filepath.Join(h.State, ".ui.json.1.tmp", "x"),
-		filepath.Join(h.State, "cities.csv"), h.Socket(), h.Database() + ".bak", filepath.Join(h.Hub(), "pi-1.md.bak"),
-		filepath.Join(h.Snap(), "notes.txt"),
+		filepath.Join(h.State, "cities.csv"), h.Socket(), h.Database() + ".bak", filepath.Join(h.State, "diff", "mine.patch"),
+		filepath.Join(h.Hub(), "pi-1.md"), filepath.Join(h.Snap(), "notes.txt"),
 	}
 	for _, path := range theirs {
 		editPut(t, path, "", 0o600)
@@ -899,47 +944,129 @@ func TestRunPurgeTranscripts(t *testing.T) {
 	}
 }
 
+// The runs in the database tell whose the files are.
+func TestRunPurgeHubFiles(t *testing.T) {
+	h, _ := newRunHome(t)
+	h.hubRuns("pi-1", "claude-2")
+	theirs := []string{h.HubAnswer("pi-3"), h.HubErr("pi-3"), filepath.Join(h.Hub(), "pi-1.md.bak")}
+	for _, path := range theirs {
+		editPut(t, path, "", 0o600)
+	}
+	before := h.snapshot()
+	out, err := h.uninstall("n\n", UninstallOptions{Purge: true})
+	runWant(t, out, err, "RaptorPack doesn't know them:\n  ")
+	h.wantSnapshot(before)
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, append(theirs, "Deleted RaptorPack's settings and state.")...)
+	h.wantThere(true, theirs...)
+	h.wantThere(false, h.Database(), h.HubAnswer("pi-1"), h.HubErr("claude-2"))
+	editWantNames(t, theirs[0], "pi-1.md.bak", "pi-3.err", "pi-3.md")
+
+	editPut(t, h.Database(), "no database", 0o600)
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "The files of Hub runs are among them, since the list of the runs can't be read: ")
+	h.wantThere(true, theirs...)
+	h.wantThere(false, h.Database())
+}
+
 func TestRunPurgePlugins(t *testing.T) {
 	h, _ := newRunHome(t)
 	elsewhere := t.TempDir()
 	linked := filepath.Join(elsewhere, "keep")
-	unfinished, err := os.MkdirTemp(t.TempDir(), PluginCopy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ours := []string{h.PluginData("notes"), h.PluginData("gone"), filepath.Join(h.Plugins(), filepath.Base(unfinished))}
-	plugins := []string{h.Plugin("notes"), h.Plugin("own")}
+	ours := []string{h.PluginData("changes"), h.PluginData("tasks")}
 	theirs := []string{
-		filepath.Join(h.Plugins(), ".config.toml.1.tmp"), filepath.Join(h.Plugins(), "read.me"),
-		h.PluginData("My data"), filepath.Join(h.PluginData(""), "file"), h.PluginData("linked"),
+		h.Plugin("notes"), h.Plugin("own"), filepath.Join(h.Plugins(), "read.me"),
+		h.PluginData("My data"), filepath.Join(h.PluginData(""), "file"), h.PluginData("notes"), h.PluginData("reminders"),
 	}
 	for _, path := range []string{
-		linked, filepath.Join(ours[0], "deep", "x"), filepath.Join(ours[1], "x"), filepath.Join(ours[2], "plugin.toml"),
-		filepath.Join(plugins[0], "plugin.toml"), theirs[0], theirs[1], filepath.Join(theirs[2], "x"), theirs[3],
+		linked, filepath.Join(ours[0], "deep", "x"), filepath.Join(ours[1], "x"),
+		filepath.Join(theirs[0], "plugin.toml"), theirs[2], filepath.Join(theirs[3], "x"), theirs[4], filepath.Join(theirs[5], "x"),
 	} {
 		editPut(t, path, "", 0o600)
 	}
-	h.link(elsewhere, plugins[1])
-	h.link(elsewhere, theirs[4])
+	h.link(elsewhere, theirs[1])
+	h.link(elsewhere, theirs[6])
 	h.link(elsewhere, filepath.Join(ours[0], "linked"))
 
+	stay := "or their data. This version doesn't use them:\n  " + strings.Join([]string{theirs[0], theirs[1], theirs[3], theirs[5]}, "\n  ") + "\n"
 	out, err := h.uninstall("n\n", UninstallOptions{Purge: true})
-	runWant(t, out, err, "Deleted with all that is in them:\n  "+ours[2]+"\n  "+ours[1]+"\n  "+ours[0]+"\n",
-		"The installed plugins stay. `raptorpack plugin remove <name>` deletes one:\n  "+strings.Join(plugins, "\n  ")+"\n")
-	exist := func(want bool, paths ...string) {
-		t.Helper()
-		for _, path := range paths {
-			if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) == want {
-				t.Errorf("%s: %v", path, err)
-			}
-		}
-	}
-	exist(true, ours...)
+	runWant(t, out, err, "Deleted with all that is in them:\n  "+strings.Join(ours, "\n  ")+"\n", stay)
+	h.wantThere(true, ours...)
 
 	out, err = h.uninstall("y\n", UninstallOptions{Purge: true})
-	runWant(t, out, err, "Deleted RaptorPack's settings and state.\nThe installed plugins stay.")
-	exist(false, ours...)
-	exist(true, append(append(plugins, theirs...), linked)...)
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.\n", stay)
+	h.wantThere(false, ours...)
+	h.wantThere(true, append(theirs, linked)...)
+}
+
+// The marketplace's folder stays only while Claude Code knows it.
+func TestRunPurgeClaudeFolder(t *testing.T) {
+	h := newClaudePluginHome(t)
+	saved := filepath.Join(h.State, "claude-plugin-options.json")
+	const why = "since Claude Code may still get plugins from it."
+	claudeFilesPut(t, filepath.Join(h.Home, ".claude"), `"other": {}`, `"raptorpack-task-list@raptorpack": [{"scope": "user", "version": "1.1.0"}]`)
+	h.hookApply("claude-plugin", hookBinary)
+	editPut(t, saved, "{}", 0o600)
+	for range 2 { // the second one has no item that tells about it
+		out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+		runWant(t, out, err, why, "\n  "+h.ClaudePlugins()+"\n", "`raptorpack setup --only claude-plugin` puts them back:\n  "+saved+"\n")
+		wantNone(t, out, "RaptorPack doesn't know them")
+		h.wantClaudeFolder(true)
+		h.wantThere(true, saved)
+	}
+
+	broken := filepath.Join(h.Home, ".claude/plugins/known_marketplaces.json")
+	known, err := os.ReadFile(broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editPut(t, broken, "{", 0o600)
+	out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, why)
+	h.wantClaudeFolder(true)
+
+	editPut(t, broken, string(known), 0o600)
+	if err := errors.Join(claudeRun([]string{"plugin", "marketplace", "remove", "raptorpack"}), os.Remove(saved)); err != nil {
+		t.Fatal(err)
+	}
+	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Deleted with all that is in them:\n  "+h.ClaudePlugins()+"\n", "Deleted RaptorPack's settings and state.")
+	wantNone(t, out, "stay", why)
+	h.wantThere(false, h.State)
+}
+
+// The plugin writes in the state folder until Rex drops it.
+func TestRunPurgeAfterThePlugin(t *testing.T) {
+	h := newReloadHome(t)
+	h.installed()
+	unloaded, ended := make(chan struct{}), make(chan struct{})
+	written := make(chan struct{}, 1)
+	go func() {
+		defer close(ended)
+		for {
+			for _, name := range []string{"plugin.loaded", "resume.done"} {
+				_ = os.WriteFile(filepath.Join(h.State, name), []byte("x"), 0o600)
+			}
+			select {
+			case written <- struct{}{}:
+			default:
+			}
+			select {
+			case <-unloaded:
+				return
+			case <-time.After(time.Millisecond):
+			}
+		}
+	}()
+	<-written
+	h.rex.BeforeAnswer(configReload, func() {
+		close(unloaded)
+		<-ended
+	})
+	out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+	runWant(t, out, err, "Rex has read its configuration again.\n\nDeleted RaptorPack's settings and state.")
+	wantNone(t, out, "stay")
+	h.wantThere(false, h.State, h.Config)
 }
 
 func TestRunLinkedState(t *testing.T) {

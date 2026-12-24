@@ -3,6 +3,7 @@ package setup
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -16,9 +17,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/resume"
+	"github.com/evgeny-golubev/raptorpack/internal/store"
 )
 
 // ErrUnknownItem means that SetupOptions.Only has an ID that no item has.
@@ -202,6 +204,7 @@ func Uninstall(env Env, o UninstallOptions, stop func() error, in io.Reader, out
 	}
 	d := newRemoval(o, in, out)
 	d.rex = newRexReload(env)
+	d.leaveV3(env, items)
 	return d.uninstall(items, env.Paths, o, stop)
 }
 
@@ -217,7 +220,7 @@ func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop 
 	var own ownFiles
 	if o.Purge {
 		var err error
-		if own, err = findOwnFiles(p); err != nil {
+		if own, err = findOwnFiles(p, claudeOf(items)); err != nil {
 			return err
 		}
 	}
@@ -282,6 +285,9 @@ func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop 
 		d.say("\nSettings and state:\n  %s\n", strings.Join(own.folders, "\n  "))
 		if len(own.trees) > 0 {
 			d.say("Deleted with all that is in them:\n  %s\n", strings.Join(own.trees, "\n  "))
+		}
+		if slices.ContainsFunc(jobs, func(j job) bool { return j.item.claude != nil }) {
+			own.market = nil // its plan says what becomes of the folder
 		}
 		d.foreign(own)
 		if purge, err = d.ask("Delete RaptorPack's own files there?"); err != nil {
@@ -355,7 +361,7 @@ func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop 
 	case len(record.Files)+len(record.Replaced)+len(record.Programs) > 0:
 		return fmt.Errorf("the settings and the state are kept, since another version's items are still in %s", record.path)
 	}
-	return d.purge(p)
+	return d.purge(p, claudeOf(items))
 }
 
 // keepSwitches takes the switches out of items while the link of the extensions
@@ -373,6 +379,32 @@ func (d dialog) keepSwitches(items []Item, blocked map[string]error) (others []I
 	return others, kept
 }
 
+// leaveV3 takes what RaptorPack 3 installed, maybe over 2.0's, from the list: this
+// uninstall leaves it.
+func (d dialog) leaveV3(env Env, items []Item) {
+	if err := (dialog{out: io.Discard}).adoptV3(env, items); err != nil {
+		d.say("\nRaptorPack 3's list in %s can't be read, so uninstall doesn't know what it installed.\n", v3State(env.Paths.Home))
+		return
+	}
+	var theirs []job
+	for _, it := range items {
+		if len(it.adopted) == 0 {
+			continue
+		}
+		theirs = append(theirs, job{item: it})
+		for path := range it.adopted {
+			rec := it.record.Files[path]
+			delete(rec.Items, it.ID)
+			if len(rec.Items) == 0 {
+				delete(it.record.Files, path)
+			}
+		}
+	}
+	if len(theirs) > 0 {
+		d.say("\nRaptorPack 3 installed a part of these, which stays: %s.\n`bin/raptorpack setup --undo ITEM` in RaptorPack 3's folder removes it.\n", titles(theirs))
+	}
+}
+
 // findInstalled returns what can be removed, and the items that are there
 // without being listed, after it explained those.
 func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unlisted []job) {
@@ -383,12 +415,16 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 		}
 		it.unavailable = nil
 		state, _ := it.State()
-		if it.byHand || state != Outdated && state != Edited {
+		if it.byHand || state != Edited && (state != Outdated || len(it.adopted) > 0) {
 			continue
+		}
+		first := ""
+		if _, err := os.Lstat(p.LuaPlugin()); err == nil && it.ID == idRexPlugin {
+			first = "move " + p.LuaPlugin() + " away, " // setup leaves one that isn't listed
 		}
 		d.say("\n%s: a part of it is there, but %s doesn't list it. If a RaptorPack with another RAPTORPACK_HOME installed it, "+
 			"it can stay. Once only such parts are left, you can delete %s and %s by hand.\n"+
-			"Otherwise run `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.Title, it.record.path, p.Config, p.State, it.ID)
+			"Otherwise %srun `raptorpack setup --only %s` and answer y, then uninstall again.\n", it.Title, it.record.path, p.Config, p.State, first, it.ID)
 		unlisted = append(unlisted, job{item: it})
 	}
 	return recorded, unlisted
@@ -398,13 +434,15 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 type ownFiles struct {
 	folders, files []string
 	trees          []string // deleted with all that is in them
-	plugins        []string // installed ones, which stay
-	others         []string // stay too
-}
 
-// PluginCopy is the pattern of a folder in paths.Plugins for a plugin that isn't
-// installed yet. A crash leaves it there.
-const PluginCopy = ".install.*.tmp"
+	// These stay.
+	plugins []string // of 2.0, and their data
+	v3      []string // of RaptorPack 3, which has the same folders
+	market  []string // Claude Code gets plugins from there
+	saved   []string // what a failed setup has to put back into Claude Code
+	others  []string
+	runsErr error // why the files of Hub runs are among the others
+}
 
 // What a crash leaves of a file that was being replaced.
 var unfinishedFile = regexp.MustCompile(`^\.(.+)\.[0-9]+\.tmp$`)
@@ -412,27 +450,52 @@ var unfinishedFile = regexp.MustCompile(`^\.(.+)\.[0-9]+\.tmp$`)
 // The copy of a session, whose name is an ID as internal/agent takes it.
 var transcriptCopy = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.jsonl$`)
 
-// The answer, the errors and the end of a Hub run.
-var hubFile = regexp.MustCompile(`^([A-Za-z0-9_-]+\.(md|err|exit)|\.[A-Za-z0-9_-]+\.exit\.tmp)$`)
-
 // A window's snapshot, or its unfinished copy (internal/snap).
 var snapFile = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(json|seq)(\.tmp[0-9]+)?$`)
 
+// A diff that no pager showed (internal/daemon).
+var patchFile = regexp.MustCompile(`^[0-9]+\.patch$`)
+
+// pluginsWithData are ours, in 2.0 too.
+var pluginsWithData = []string{"changes", "tasks", "reminders", "pond"}
+
 // findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
-// with other things in it. A link may lead to anything, so it is refused.
-func findOwnFiles(p paths.Paths) (ownFiles, error) {
+// with other things in it, and RaptorPack 3 has the same folders. A link may lead
+// to anything, so it is refused. claude is nil when that item isn't there.
+func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
+	var own ownFiles
+	// Read first, since closing the database deletes its -wal and -shm files.
+	runs, err := hubFiles(p)
+	own.runsErr = err
+
 	replaced := []string{
 		p.Settings(), p.Installed(), p.UI(), p.SnapBin(), filepath.Join(p.State, resume.File), filepath.Join(p.State, resume.PrevFile),
 	}
-	known := []string{
+	known := append([]string{
 		p.Socket(), p.Lock(), p.Log(), p.Log() + ".old",
 		p.Database(), p.Database() + "-wal", p.Database() + "-shm",
-		filepath.Join(p.State, "resume.done"), // the Rex plugin's
+		// The Rex plugin's.
+		filepath.Join(p.State, pluginLoaded), filepath.Join(p.State, pluginLoaded+".tmp"), filepath.Join(p.State, "resume.done"),
+	}, runs...)
+	v3Settings, v3Files := v3Config(p.Home), v3State(p.Home)
+	v3 := []string{
+		filepath.Join(v3Settings, "settings.lua"), filepath.Join(v3Settings, "tasks_state.json"), filepath.Join(v3Settings, "reminders_state.json"),
+		filepath.Join(v3Files, "setup.json"), filepath.Join(v3Files, "chat"),
+		filepath.Join(v3Files, "hub", "runs.jsonl"), filepath.Join(v3Files, "hub", "heartbeat"),
+	}
+	saved := ""
+	var market []string
+	marketUsed := false
+	if claude != nil {
+		saved = claude.saved
+		next, last := claude.unfinished()
+		market = []string{claude.market, next, last}
+		files, err := claude.readFiles()
+		marketUsed = err != nil || files.marketplace
 	}
 	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
-	pluginData := p.PluginData("")
-	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData, p.Hub(), p.Snap()}, copies...)
-	var own ownFiles
+	pluginData, patches := p.PluginData(""), filepath.Join(p.State, "diff")
+	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData, p.Hub(), p.Snap(), patches}, copies...)
 	folders := []string{p.Config, p.State}
 	for i := 0; i < len(folders); i++ {
 		folder := folders[i]
@@ -449,19 +512,6 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 		own.folders = append(own.folders, folder)
 		for _, e := range entries {
 			path := filepath.Join(folder, e.Name())
-			if e.IsDir() && slices.Contains(inside, path) {
-				folders = append(folders, path)
-				continue
-			}
-			unfinishedPlugin, _ := filepath.Match(PluginCopy, e.Name())
-			if e.IsDir() && (folder == pluginData && config.PluginName.MatchString(e.Name()) || folder == p.Plugins() && unfinishedPlugin) {
-				own.trees = append(own.trees, path)
-				continue
-			}
-			if folder == p.Plugins() && !e.Type().IsRegular() {
-				own.plugins = append(own.plugins, path)
-				continue
-			}
 			var want fs.FileMode // a regular file
 			if path == p.Socket() {
 				want = fs.ModeSocket
@@ -471,12 +521,31 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 				final = filepath.Join(folder, m[1])
 			}
 			ours := slices.Contains(known, path) || slices.Contains(replaced, final) ||
+				final == saved && path != saved ||
 				slices.Contains(copies, folder) && transcriptCopy.MatchString(filepath.Base(final)) ||
-				folder == p.Hub() && hubFile.MatchString(e.Name()) ||
-				isFinderFile(e) || folder == p.Snap() && snapFile.MatchString(e.Name())
-			if ours && e.Type() == want {
+				folder == p.Snap() && snapFile.MatchString(e.Name()) ||
+				folder == patches && patchFile.MatchString(e.Name()) ||
+				isFinderFile(e)
+			switch {
+			case e.IsDir() && slices.Contains(inside, path):
+				folders = append(folders, path)
+			case e.IsDir() && slices.Contains(market, path):
+				if marketUsed {
+					own.market = append(own.market, path)
+				} else {
+					own.trees = append(own.trees, path)
+				}
+			case e.IsDir() && folder == pluginData && slices.Contains(pluginsWithData, e.Name()):
+				own.trees = append(own.trees, path)
+			case ours && e.Type() == want:
 				own.files = append(own.files, path)
-			} else {
+			case folder == p.Plugins() && !e.Type().IsRegular() || e.IsDir() && folder == pluginData:
+				own.plugins = append(own.plugins, path)
+			case slices.Contains(v3, path):
+				own.v3 = append(own.v3, path)
+			case path == saved:
+				own.saved = append(own.saved, path)
+			default:
 				own.others = append(own.others, path)
 			}
 		}
@@ -484,27 +553,68 @@ func findOwnFiles(p paths.Paths) (ownFiles, error) {
 	return own, nil
 }
 
-func (d dialog) foreign(own ownFiles) {
-	if len(own.plugins) > 0 {
-		d.say("The installed plugins stay. `raptorpack plugin remove <name>` deletes one:\n  %s\n", strings.Join(own.plugins, "\n  "))
+// hubFiles returns the files that the runs in the database can have. The folder
+// is RaptorPack 3's too, whose files have the same kind of names.
+func hubFiles(p paths.Paths) (paths []string, err error) {
+	ctx := context.Background()
+	s, err := store.OpenToRead(ctx, p.Database())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	if len(own.others) > 0 {
-		d.say("These stay, since RaptorPack doesn't know them:\n  %s\n", strings.Join(own.others, "\n  "))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = s.Close() }()
+	ids, err := hub.NewRuns(s, p.Hub()).IDs(ctx)
+	for _, id := range ids {
+		for _, name := range hub.FileNames(id) {
+			paths = append(paths, filepath.Join(p.Hub(), name))
+		}
+	}
+	return paths, err
+}
+
+func claudeOf(items []Item) *claudePlugin {
+	for _, it := range items {
+		if it.claude != nil {
+			return it.claude
+		}
+	}
+	return nil
+}
+
+// foreign names what the purge leaves, and why.
+func (d dialog) foreign(own ownFiles) {
+	list := func(why string, paths []string) {
+		if len(paths) > 0 {
+			d.say("%s:\n  %s\n", why, strings.Join(paths, "\n  "))
+		}
+	}
+	list("These stay, since they are plugins that were added to RaptorPack 2.0, or their data. This version doesn't use them", own.plugins)
+	list("These stay, since they are RaptorPack 3's", own.v3)
+	list("This stays, since Claude Code may still get plugins from it. `claude plugin marketplace remove "+claudeMarketplace+
+		"` uninstalls those, and then you can delete it", own.market)
+	list("This stays, since a setup that failed saved Claude Code plugins or their options there. `"+setupOnly(Item{ID: idClaudePlugin})+
+		"` puts them back", own.saved)
+	list("These stay, since RaptorPack doesn't know them", own.others)
+	if own.runsErr != nil && slices.ContainsFunc(own.others, func(path string) bool { return filepath.Base(filepath.Dir(path)) == "hub" }) {
+		d.say("The files of Hub runs are among them, since the list of the runs can't be read: %v\n", own.runsErr)
 	}
 }
 
-func (d dialog) purge(p paths.Paths) error {
-	own, err := findOwnFiles(p) // again, since stopping and removing changed them
+func (d dialog) purge(p paths.Paths, claude *claudePlugin) error {
+	own, err := findOwnFiles(p, claude) // again, since stopping and removing changed them
 	if err != nil {
 		return err
 	}
-	for _, path := range own.files {
-		if err := os.Remove(path); err != nil {
+	for _, folder := range own.trees {
+		if err := os.RemoveAll(folder); err != nil {
 			return err
 		}
 	}
-	for _, folder := range own.trees {
-		if err := os.RemoveAll(folder); err != nil {
+	// The database goes after the files of its runs, which nothing else lists.
+	for _, path := range slices.Backward(own.files) {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}

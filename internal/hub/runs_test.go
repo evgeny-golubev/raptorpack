@@ -249,6 +249,47 @@ func TestRuns(t *testing.T) {
 	}
 }
 
+func TestRunIDs(t *testing.T) {
+	testenv.Isolate(t)
+	path := filepath.Join(t.TempDir(), "x.db")
+	if _, err := store.OpenToRead(t.Context(), path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("without a database: %v", err)
+	}
+	s, err := store.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	d := &runsTrial{NewRuns(s, ""), t, t.Context(), time.Unix(2_000_000, 0)}
+	d.sql(`INSERT INTO tabs (id, instance_id, session_id, session_label, window_id, label, position) VALUES (1, 'i1', 's1', '', 'w1', '', 0)`)
+	d.add("pi-1", Oneshot, nil)
+	d.add("pi-2", Partner, nil)
+	d.end("pi-1", Done)
+
+	reading, err := store.OpenToRead(t.Context(), path) // beside the daemon
+	d.must(err)
+	runs := NewRuns(reading, "")
+	if ids, err := runs.IDs(d.ctx); err != nil || !slices.Equal(ids, []string{"pi-1", "pi-2"}) {
+		t.Errorf("%q, %v", ids, err)
+	}
+	if err := runs.SetPane(d.ctx, "pi-1", "b"); err == nil {
+		t.Error("a store that is open to read takes a change")
+	}
+	d.must(reading.Close())
+	if ids, err := d.IDs(d.ctx); err != nil || len(ids) != 2 {
+		t.Errorf("%q, %v", ids, err)
+	}
+
+	empty := filepath.Join(t.TempDir(), "empty.db")
+	d.must(os.WriteFile(empty, nil, 0o600))
+	reading, err = store.OpenToRead(t.Context(), empty)
+	d.must(err)
+	if ids, err := NewRuns(reading, "").IDs(d.ctx); err == nil {
+		t.Errorf("a database without runs gives %q and no error", ids)
+	}
+	d.must(reading.Close())
+}
+
 func TestWhoStoppedARun(t *testing.T) {
 	d := newRunsTrial(t)
 	d.add("user", Partner, nil)
