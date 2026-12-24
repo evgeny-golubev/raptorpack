@@ -454,9 +454,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 18, Task 21
 
-- [ ] The second part of v3's `pond_scene.lua`: canvas, `plot`, `write`, `row_map`, `draw_crab`, `spans`, `scene`, `draw(data, cols, rows, tick, now)`.
-- [ ] Tests: the golden from `pond_members.json` at 40 columns, tick 0, golden clock; two ticks give different rows; a 3-row and a 120×12 frame draw without error, the latter in under 20 ms; no row wider than `cols`.
-- [ ] run tests - must pass (`make check-server`)
+- [x] The second part of v3's `pond_scene.lua`: canvas, `plot`, `write`, `row_map`, `draw_crab`, `spans`, `scene`, `draw(data, cols, rows, tick, now)`.
+- [x] Tests: the golden from `pond_members.json` at 40 columns, tick 0, golden clock; two ticks give different rows; a 3-row and a 120×12 frame draw without error, the latter in under 20 ms; no row wider than `cols`.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 23: Lua pond block
 
