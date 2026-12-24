@@ -263,9 +263,9 @@ It's on by default. Two [settings](#settings) change it:
 
 **Arguments are saved as plain text** in
 `~/.local/state/raptorpack/resume.json`, which only you can read. With
-`any_full` that includes a token on a command line. Arguments with quotes, `$`,
-`*` or other shell characters aren't typed back, and the program then starts by
-name only.
+`any_full` that includes a token on a command line. When an argument has `$`, `*`
+or another shell character, the program starts by name only. An argument with a
+space in it, such as `"My Notes.txt"`, comes back as two.
 
 **Good to know:**
 
@@ -331,7 +331,8 @@ raptorpack hub run codex "Review the last commit" --wait 600
   selected one. While a run goes on, its agent is in MEMBERS too.
 - `raptorpack hub` has `send`, `status`, `toggle`, `dock`, `float` and `stop`
   for the rest. The palette has **RaptorPack: Hub Run Agent** and actions to
-  send to, show, stop, dock and float a run.
+  send to, show, stop, dock and float a run. A run that you start from the
+  palette is interactive, so it stays until you stop it.
 
 The raptorpack-hub skill tells your agent to use Hub when you ask it to consult
 another agent ("ask codex to review this"). `raptorpack hub run --help` lists
@@ -576,7 +577,9 @@ RaptorPack 3 was never released, so this is only for those who run a checkout
 of it. Install RaptorPack and run `raptorpack setup --import`. It copies the
 settings, the state of the tasks and the chats, switches off the line in
 `init.lua` that loads RaptorPack 3, and takes over the hooks, skills and status
-lines that you didn't change. The checkout and its files stay. If the checkout
+lines that you didn't change. The crab pond was off by default there, so it stays
+off unless you had turned it on. `raptorpack settings set pond.auto_show on` turns
+it on. The checkout and its files stay. If the checkout
 itself is `~/.config/rex/extensions`, setup asks you to move its `raptorpack`
 folder away first. To go back, run `raptorpack uninstall`, and then
 `bin/raptorpack setup --yes` in the checkout.
@@ -699,20 +702,9 @@ security delete-generic-password -s google-tasks-client -a client
 
 ## Repository layout
 
-```text
-cmd/raptorpack/                   the program's entry point
-internal/                         the daemon and the commands, in Go
-lua/raptorpack/                   the Rex plugin in Lua: the sidecar, the Dashboard and the pond
-assets/                           the agents' hook files that setup installs
-embed.go                          puts the Rex plugin and the Claude Code plugins into the binary
-.claude-plugin/marketplace.json   the Claude Code plugin marketplace
-plugins/                          the Claude Code plugins
-agents/                           notes on each agent, and the Pi and agy files 1.x users linked
-testdata/                         made-up data that the Go and Lua tests share
-tools/                            the tests on a throwaway Rex Server, and the pictures' script
-docs/raptorpack/                  the design, and guides for tasks, hooks and development
-docs/                             pictures
-```
+What each folder holds is in the [design](docs/raptorpack/design.md#code-layout).
+The test data and the scripts are in
+[Developing RaptorPack](docs/raptorpack/developing.md#test-data-and-tools).
 
 ## Tests
 

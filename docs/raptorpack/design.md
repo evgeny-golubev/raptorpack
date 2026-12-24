@@ -934,9 +934,13 @@ Module `github.com/evgeny-golubev/raptorpack`, at the repository root.
 | --- | --- |
 | `cmd/raptorpack/main.go` | Calls `cli.Main` |
 | `embed.go` | Embeds `lua/raptorpack/`, `plugins/` and `.claude-plugin/marketplace.json` for `setup` |
-| `lua/raptorpack/` | The Rex plugin: the sidecar, the Dashboard, the pond, resume and the palette actions |
+| `lua/raptorpack/` | The Rex plugin: the sidecar, the Dashboard, the pond, the typing after a restart of Rex Server (`resume.lua`), the palette actions, and their tests, `test_*.lua` |
 | `assets/hooks/` | Embedded files for Pi and OpenCode |
-| `plugins/raptorpack/` | The Claude Code plugin. `setup` also takes its raptorpack-chat and raptorpack-hub skills |
+| `.claude-plugin/marketplace.json` | The Claude Code plugin marketplace |
+| `plugins/` | Its plugins. `setup` also takes the raptorpack-chat and raptorpack-hub skills from `plugins/raptorpack/` |
+| `agents/` | Notes on each agent, and the Pi and agy files that 1.x users linked |
+| `testdata/`, `tools/` | Test data and scripts, see [developing.md](developing.md#test-data-and-tools) |
+| `docs/` | The README's pictures, this page and the guides in `docs/raptorpack/`, and the plans |
 | `internal/cli/` | One file per command |
 | `internal/paths/` | Every file location |
 | `internal/files/` | Replacing a file whole, short errors about files, and the lock on a data file |

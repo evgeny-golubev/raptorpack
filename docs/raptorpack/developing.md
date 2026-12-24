@@ -35,14 +35,13 @@ there needs no new `setup`, only `rex config reload`. It changes your real Rex a
 agents' files, as every `setup` without `--only` does. A `setup` without `--dev`
 installs files again.
 
-## Repository layout
+## Test data and tools
+
+The program's own folders are in the design, under
+[Code layout](design.md#code-layout).
 
 | Path | Holds |
 | --- | --- |
-| `cmd/raptorpack/` | The program's entry point |
-| `internal/` | The daemon and the CLI, in Go |
-| `internal/snap/` | Writes the snapshot files that the Lua blocks read, see "2.5" in [design.md](design.md) |
-| `lua/raptorpack/` | The Rex plugin in Lua: the sidecar, Dashboard and pond blocks, the typing after a restart of Rex Server (`resume.lua`), and their tests, `test_*.lua` |
 | `testdata/snap/` | Fixtures that Go and Lua share: snapshots (`*.json`), the screens Lua must draw from them at 40 and 24 columns (`*.w40.txt`, `*.w24.txt`), and `names.json` for file names |
 | `testdata/snap/boxes/` | One box drawn from a fixture, at 40 and 24 columns: `<box>_<fixture>.w40.txt` and `.w24.txt` |
 | `testdata/snap/tabs/` | The Changes and Tasks tabs drawn without the tab bar, at 40 and 24 columns: `<tab>_<fixture>.w40.txt` and `.w24.txt` |
@@ -55,7 +54,6 @@ installs files again.
 | `testdata/pictures/` | The made-up data of the README's pictures, see [Pictures](#pictures) |
 | `tools/pictures.sh`, `tools/pictures.py`, `tools/crop.py` | Draw those pictures |
 | `tools/test-setup.sh`, `tools/test-release.sh` | `setup` to `uninstall` in a throwaway home folder, and the release's archives and cask |
-| `embed.go` | Embeds the Lua files and the Claude Code plugins for `setup` |
 
 ## Make targets
 
