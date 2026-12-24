@@ -149,7 +149,7 @@ func TestRunChoice(t *testing.T) {
 	before := h.snapshot()
 	for _, only := range [][]string{{""}, {"rex-plugin", "nope"}} {
 		_, err = h.setup("", SetupOptions{Yes: true, Only: only})
-		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status, skills-codex, skills-agy, skills-pi, skills-opencode, skills-cursor, plugin-changes, plugin-tasks, plugin-reminders, plugin-pond, claude-plugin")
+		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status, skills-codex, skills-agy, skills-pi, skills-opencode, skills-cursor, plugin-changes, plugin-tasks, plugin-reminders, claude-plugin")
 		if !errors.Is(err, ErrUnknownItem) {
 			t.Errorf("%q: %v", only, err)
 		}

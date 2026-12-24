@@ -252,3 +252,35 @@ func TestOldTrialWithThePlugins(t *testing.T) {
 		t.Errorf("left:\n%s", trial.installed())
 	}
 }
+
+// The lines of init.lua are the normal install's to switch.
+func TestNoSwitchInATrial(t *testing.T) {
+	normal, trial := newTrial(t)
+	theirs := "require(\"extensions.rex-flow\")\n" + pondLine
+	editPut(t, normal.init, theirs, 0o644)
+	only := SetupOptions{Yes: true, Only: []string{"switch-from-1x"}}
+
+	_, err := trial.setup("", only)
+	runWantErr(t, err, "Switch from 1.x can't be installed: "+notInTrial())
+	out, err := trial.setup("", SetupOptions{Yes: true})
+	runWant(t, out, err, "Switch from 1.x: can't be installed: "+notInTrial(), "Installed: ")
+	trial.switchState(Unavailable, notInTrial())
+	editWant(t, normal.init, theirs, 0o644)
+
+	out, err = normal.setup("", only)
+	runWant(t, out, err, "Installed: Switch from 1.x.")
+	off := switchMarker + "require(\"extensions.rex-flow\")\n" + pondOff
+	editWant(t, normal.init, off, 0o644)
+	trial.switchState(Unavailable, notInTrial())
+	out, err = trial.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: ")
+	editWant(t, normal.init, off, 0o644)
+
+	// Up to 2.0 a trial could switch the lines off, and its uninstall puts them back.
+	if err := os.Rename(normal.Installed(), trial.Installed()); err != nil {
+		t.Fatal(err)
+	}
+	out, err = trial.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Switch from 1.x.")
+	editWant(t, normal.init, theirs, 0o644)
+}

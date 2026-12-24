@@ -13,42 +13,29 @@ import (
 // blockBegin nor blockEnd, which blockFind would take for a damaged marker.
 const switchMarker = "-- raptorpack:off "
 
-// v1Require is a whole line that only loads a 1.x extension that raptorpack
-// replaces, or rex-resume, which is gone in 2.0 and fails after a pull.
-var v1Require = regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-(sidecar|flow|hub|resume)"|'extensions\.rex-(sidecar|flow|hub|resume)')[ \t]*\)[ \t]*;?[ \t]*$`)
-
-// v1Family is the 1.x extensions that one item switches off. The families
-// share no line, so neither item counts the other's.
+// v1Family is the 1.x extensions that one item switches off.
 type v1Family struct {
 	require *regexp.Regexp // a whole line that setup comments out
 	token   *regexp.Regexp // a name that loads one, with the extension's in group 1
 }
 
-var (
-	familySwitch = v1Family{require: v1Require, token: regexp.MustCompile(`rex-(sidecar|flow|hub|resume)\b`)}
-	// The pond item switches off the 1.x crab pond, which the pond plugin replaces.
-	familyPond = v1Family{
-		require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-crab-pond"|'extensions\.rex-crab-pond')[ \t]*\)[ \t]*;?[ \t]*$`),
-		token:   regexp.MustCompile(`rex-(crab-pond)\b`),
-	}
-)
-
-// familyOf tells whose lines a recorded Off holds.
-func familyOf(off []string) v1Family {
-	for _, line := range off {
-		if familyPond.require.MatchString(strings.TrimPrefix(line, switchMarker)) {
-			return familyPond
-		}
-	}
-	return familySwitch
+// familySwitch has the 1.x extensions that raptorpack replaces.
+var familySwitch = v1Family{
+	require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.rex-(sidecar|flow|hub|resume|crab-pond)"|'extensions\.rex-(sidecar|flow|hub|resume|crab-pond)')[ \t]*\)[ \t]*;?[ \t]*$`),
+	token:   regexp.MustCompile(`rex-(sidecar|flow|hub|resume|crab-pond)\b`),
 }
 
-// stopV1Watchers matches the two watchers that 1.x starts on each config load,
-// and the sh loops around them, which would start them again.
-const stopV1Watchers = `pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$'`
+// familyOf tells whose lines a recorded Off holds.
+func familyOf([]string) v1Family { return familySwitch }
 
-const switchNote = "It switches off the line of rex-resume too, since 2.0 has no rex-resume. After `rex config reload`, the sidecar and rex-flow watchers of 1.x keep running until Rex Server restarts. " +
-	"To stop only those two now, run `" + stopV1Watchers + "`. Agents that started under 1.x need a restart to talk."
+// stopV1Watchers matches the three watchers that 1.x starts on each config load,
+// and the sh loops around them, which would start them again.
+const stopV1Watchers = `pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow|crab-pond)/watcher\.lua$'`
+
+const switchNote = "It switches off the lines of rex-resume and rex-crab-pond too, since RaptorPack has both. " +
+	"After `rex config reload`, the sidecar, rex-flow and crab pond watchers of 1.x keep running until Rex Server restarts. " +
+	"To stop only those three now, run `" + stopV1Watchers + "`. Crab panes of 1.x that are open stay until you close them. " +
+	"Agents that started under 1.x need a restart to talk."
 
 // v1Lines is what init.lua loads of 1.x.
 type v1Lines struct {
@@ -70,6 +57,10 @@ func switchFrom1x(env Env) []Item {
 			return nil
 		}
 		it.unavailable = func() string { return path + " loads nothing of 1.x" }
+		return []Item{it}
+	}
+	if env.Paths.Moved() {
+		it.unavailable = notInTrial
 		return []Item{it}
 	}
 	it.changes, it.unavailable = familySwitch.offChange(path, init.Data, found)

@@ -387,9 +387,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 10, Task 14
 
-- [ ] One 1.x family with the pond line in `switch-from-1x`. The item `plugin-pond`, `familyPond`, `stopV1Pond` and `LoadsV1Pond` go; the other `plugin-*` items stay until Task 16. `stopV1Watchers` also matches the pond's watcher.
-- [ ] Tests, with the pond cases of `pluginitem_test.go` moved to `switch_test.go`: the rex-crab-pond line goes off and on with the others; `pond.auto_show` isn't changed by it; the `pkill` pattern matches the three watchers only.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] One 1.x family with the pond line in `switch-from-1x`. The item `plugin-pond`, `familyPond`, `stopV1Pond` and `LoadsV1Pond` go; the other `plugin-*` items stay until Task 16. `stopV1Watchers` also matches the pond's watcher.
+- [x] Tests, with the pond cases of `pluginitem_test.go` moved to `switch_test.go`: the rex-crab-pond line goes off and on with the others; `pond.auto_show` isn't changed by it; the `pkill` pattern matches the three watchers only.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 16: No `plugin-*` items
 
