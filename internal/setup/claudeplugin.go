@@ -849,6 +849,10 @@ func (it Item) claudeCarry() (claudeCarry, File, error) {
 	if r := it.record; r.ClaudeUnfinished && (files.theirs == "" || files.theirs == r.Marketplace) {
 		unfinished = r.MarketplacePlugin
 	}
+	known := claudeKnown
+	if unfinished != nil {
+		known = claudeKnown[1:]
+	}
 	for _, n := range claudeKnown[1:] {
 		installed := slices.ContainsFunc(n.from(files), func(id string) bool { return files.installed[id] != "" })
 		if installed && !slices.Contains(carry.Install, n.id) {
@@ -860,7 +864,7 @@ func (it Item) claudeCarry() (claudeCarry, File, error) {
 		return carry, f, err
 	}
 	options := map[string]json.RawMessage{}
-	for _, n := range claudeKnown {
+	for _, n := range known {
 		ours, err := claudeSetting(f, claudeConfigs, n.id)
 		if err != nil {
 			return carry, f, err
@@ -879,14 +883,7 @@ func (it Item) claudeCarry() (claudeCarry, File, error) {
 		}
 	}
 	carry.Options = options
-	if unfinished != nil {
-		delete(options, claudePluginID)
-		ours, _ := claudeSetting(f, claudeConfigs, claudePluginID)
-		if unfinished.Options != nil && (ours == nil || files.theirs != "") {
-			options[claudePluginID] = unfinished.Options
-		}
-	}
-	for _, n := range claudeKnown {
+	for _, n := range known {
 		for _, id := range n.from(files) {
 			if files.installed[id] == "" {
 				continue
@@ -901,6 +898,10 @@ func (it Item) claudeCarry() (claudeCarry, File, error) {
 		}
 	}
 	if unfinished != nil {
+		ours, _ := claudeSetting(f, claudeConfigs, claudePluginID)
+		if unfinished.Options != nil && (ours == nil || files.theirs != "") {
+			options[claudePluginID] = unfinished.Options
+		}
 		carry.Disabled = slices.DeleteFunc(carry.Disabled, func(id string) bool { return id == claudePluginID })
 		if unfinished.Disabled {
 			carry.Disabled = append(carry.Disabled, claudePluginID)
