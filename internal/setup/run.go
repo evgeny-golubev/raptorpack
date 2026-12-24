@@ -44,6 +44,9 @@ type SetupOptions struct {
 	// again then. Without them no daemon runs.
 	StopDaemon  func() (unlock func(), ran bool, err error)
 	StartDaemon func() error
+	// ReplaceDaemon is as in RefreshOptions. Setup calls it when the Rex plugin is
+	// installed, which can't use a daemon of another version.
+	ReplaceDaemon func() (replaced bool, err error)
 }
 
 type UninstallOptions struct {
@@ -63,6 +66,8 @@ type dialog struct {
 	// removing goes on without an item that can't be planned.
 	removing bool
 	rex      *rexReload // nil for items without Rex
+	// replaceDaemon is SetupOptions.ReplaceDaemon.
+	replaceDaemon func() (replaced bool, err error)
 }
 
 // job is an item with the plan that the user saw.
@@ -99,7 +104,7 @@ func Setup(env Env, o SetupOptions, in io.Reader, out io.Writer) error {
 		return err
 	}
 	d := newDialog(o, in, out)
-	d.rex = newRexReload(env)
+	d.rex, d.replaceDaemon = newRexReload(env), o.ReplaceDaemon
 	if err := d.adoptV3(env, items); err != nil {
 		return err
 	}
@@ -135,7 +140,7 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 		if o.DryRun {
 			return nil
 		}
-		return d.reload(nil)
+		return d.load(nil)
 	}
 	if adopting := slices.DeleteFunc(slices.Clone(jobs), func(j job) bool { return len(j.item.adopted) == 0 }); len(adopting) > 0 {
 		d.say("\nRaptorPack 3 installed a part of these, and this version takes it over: %s.\n"+
@@ -174,13 +179,13 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 			err = fmt.Errorf("%s: %w", j.item.Title, err)
 			// Rex keeps what it runs while the plugin is only half there.
 			if !slices.ContainsFunc(left, func(it Item) bool { return it.ID == idRexPlugin }) {
-				err = errors.Join(err, d.reload(jobs[:i]))
+				err = errors.Join(err, d.load(jobs[:i]))
 			}
 			return err
 		}
 	}
 	d.installed(jobs)
-	return d.reload(jobs)
+	return d.load(jobs)
 }
 
 // nothingElse ends a run without changes that named an item which stays as it is.

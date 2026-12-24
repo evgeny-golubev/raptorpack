@@ -346,13 +346,7 @@ func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
 	env.Version = versionOnce(env.Version)
 	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, rex: newRexReload(env)}
 	done, loadable, err := d.refreshItems(env)
-	replaced, daemonErr := o.ReplaceDaemon()
-	if daemonErr != nil {
-		daemonErr = fmt.Errorf("the daemon: %w", daemonErr)
-	} else if replaced {
-		d.say("\nReplaced the daemon, and Hub agents keep running.\n")
-	}
-	err = errors.Join(err, daemonErr)
+	err = errors.Join(err, d.newDaemon(o.ReplaceDaemon))
 	if loadable {
 		err = errors.Join(err, d.reload(done))
 	}

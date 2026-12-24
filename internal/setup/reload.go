@@ -44,6 +44,29 @@ func (r *rexReload) readInit() []byte {
 	return data
 }
 
+// load replaces a daemon of another version, and then has Rex load what setup wrote.
+func (d dialog) load(jobs []job) error {
+	if d.rex == nil {
+		return nil
+	}
+	current, err := d.rex.pluginIsCurrent()
+	if current && d.replaceDaemon != nil {
+		err = d.newDaemon(d.replaceDaemon)
+	}
+	return errors.Join(err, d.reload(jobs))
+}
+
+func (d dialog) newDaemon(replace func() (bool, error)) error {
+	replaced, err := replace()
+	if err != nil {
+		return fmt.Errorf("the daemon: %w", err)
+	}
+	if replaced {
+		d.say("\nReplaced the daemon, and Hub agents keep running.\n")
+	}
+	return nil
+}
+
 // reload comes after all the writes of the jobs. Rex loads the palette's actions
 // with its configuration, so it reads that again also when only the plugin's files
 // changed, and restarts a plugin whose files did.
@@ -99,15 +122,20 @@ func (d dialog) reload(jobs []job) error {
 	return nil
 }
 
-// pluginIsOld tells whether the installed plugin's last start was in another
-// version, or whether it never started.
-func (r *rexReload) pluginIsOld() (bool, error) {
+func (r *rexReload) pluginIsCurrent() (bool, error) {
 	items, err := withRecord(r.env.Paths, []Item{rexPlugin(r.env)})
 	if err != nil {
 		return false, err
 	}
-	if state, _ := items[0].State(); state != Current {
-		return false, nil
+	state, _ := items[0].State()
+	return state == Current, nil
+}
+
+// pluginIsOld tells whether the installed plugin's last start was in another
+// version, or whether it never started.
+func (r *rexReload) pluginIsOld() (bool, error) {
+	if current, err := r.pluginIsCurrent(); err != nil || !current {
+		return false, err
 	}
 	loaded, _ := os.ReadFile(filepath.Join(r.env.Paths.State, pluginLoaded))
 	return string(loaded) != version.Version, nil

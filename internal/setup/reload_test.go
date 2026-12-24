@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -177,6 +178,50 @@ func TestReloadAnOldPlugin(t *testing.T) {
 	out, err = h.setup("", onlyRex)
 	runWant(t, out, err, "Rex plugin was edited, so it's left alone")
 	h.wantCalls()
+}
+
+// A daemon of another version is replaced after the writes and before Rex loads
+// the plugin, which couldn't use it. Without the plugin it stays.
+func TestSetupReplacesTheDaemon(t *testing.T) {
+	h := newReloadHome(t)
+	hookStub(t, "codex", "codex-cli 0.177.4", "0")
+	replaced := 0
+	var fail error
+	setup := func(yes bool, answers string, only ...string) (string, error) {
+		return h.setup(answers, SetupOptions{Yes: yes, Only: only, ReplaceDaemon: func() (bool, error) {
+			replaced++
+			h.rexState(Current)
+			h.wantCalls()
+			return true, fail
+		}})
+	}
+	const text = "Replaced the daemon, and Hub agents keep running.\n"
+	want := func(times int) {
+		t.Helper()
+		if replaced != times {
+			t.Errorf("ReplaceDaemon ran %d times, want %d", replaced, times)
+		}
+		replaced = 0
+	}
+
+	out, err := setup(true, "", "hooks-codex")
+	runWant(t, out, err, "Installed: Codex hooks.")
+	out, err = setup(false, "n\n", "rex-plugin")
+	runWant(t, out, err, "It stays as it is.")
+	want(0)
+	h.wantCalls()
+
+	out, err = setup(true, "", "rex-plugin")
+	runWant(t, out, err, "Installed: Rex plugin.\n\n"+text+"\nRex has read its configuration again.\n")
+	want(1)
+	h.wantCalls(configReload)
+
+	h.loaded("1.0.0")
+	fail = errors.New("it doesn't stop")
+	_, err = setup(true, "", "rex-plugin")
+	runWantErr(t, err, "the daemon: it doesn't stop")
+	want(1)
+	h.wantCalls(pluginRestart, configReload)
 }
 
 func TestReloadNotForOtherItems(t *testing.T) {

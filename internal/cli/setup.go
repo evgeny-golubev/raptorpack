@@ -43,6 +43,7 @@ func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return func() { _ = lock.Close() }, ran, nil
 		}
 		o.StartDaemon = func() error { return startDaemon(ctx, env.Paths.Socket()) }
+		o.ReplaceDaemon = func() (bool, error) { return replaceDaemon(ctx, env.Paths) }
 		err = setup.Setup(env, o, stdin, stdout)
 	}
 	return exitCode("setup", err, stderr)

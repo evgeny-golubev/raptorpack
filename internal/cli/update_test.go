@@ -75,7 +75,8 @@ func TestReplaceDaemon(t *testing.T) {
 	}
 }
 
-// The new binary's `update --refresh` starts its daemon before Rex loads the plugin.
+// The new binary's `update --refresh`, and its `setup`, start its daemon before Rex
+// loads the plugin.
 func TestUpdateRefresh(t *testing.T) {
 	testenv.Home(t)
 	server := rextest.New(t)
@@ -89,7 +90,7 @@ func TestUpdateRefresh(t *testing.T) {
 		t.Fatalf("setup: %d\n%s%s", code, out, errs)
 	}
 	reloads := func() int { return len(server.Calls("server.config_reload")) }
-	before, started := reloads(), 0
+	var before, started int
 	old := runDaemonProgram
 	t.Cleanup(func() { runDaemonProgram = old })
 	runDaemonProgram = func(context.Context, string, string) error {
@@ -98,15 +99,18 @@ func TestUpdateRefresh(t *testing.T) {
 		}
 		return nil
 	}
-	ended := runDaemonOf(t, p, "another")
-	code, out, errs := runMain("update", "--refresh", "--yes")
-	if code != 0 || !strings.Contains(out, "Replaced the daemon, and Hub agents keep running.") {
-		t.Errorf("update: %d\n%s%s", code, out, errs)
-	}
-	if started != 1 || reloads() != before+1 {
-		t.Errorf("%d daemons started, %d reloads", started, reloads()-before)
-	}
-	if err := <-ended; err != nil {
-		t.Errorf("the other daemon: %v", err)
+	for _, args := range [][]string{{"update", "--refresh", "--yes"}, {"setup", "--yes", "--only", "rex-plugin"}} {
+		before, started = reloads(), 0
+		ended := runDaemonOf(t, p, "another")
+		code, out, errs := runMain(args...)
+		if code != 0 || !strings.Contains(out, "Replaced the daemon, and Hub agents keep running.") {
+			t.Errorf("%q: %d\n%s%s", args, code, out, errs)
+		}
+		if started != 1 || reloads() != before+1 {
+			t.Errorf("%q: %d daemons started, %d reloads", args, started, reloads()-before)
+		}
+		if err := <-ended; err != nil {
+			t.Errorf("%q: the other daemon: %v", args, err)
+		}
 	}
 }
