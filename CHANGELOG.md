@@ -28,7 +28,7 @@ stays, and the sidecar becomes a Lua block in Rex that draws what the daemon wri
 - **rex-resume is part of RaptorPack.** After a restart of Rex Server, your
   agents' conversations and programs such as `nvim`, `less` and `ssh` come back
   in their panes and folders. It types only into an idle shell, whose prompt it
-  empties first, and once for each restart. It's on by default: `resume.enabled`
+  empties first, once for each restart and only in the 5 minutes after it. It's on by default: `resume.enabled`
   turns it off, and `resume.mode` says which programs come back, and whether with their arguments.
 - **Four new settings on the settings page,** two of them with a list of choices:
   `dashboard.open`, `pond.auto_show`, `resume.enabled` and `resume.mode`.

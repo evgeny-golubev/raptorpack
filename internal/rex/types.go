@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 )
 
 type Session struct {
@@ -83,8 +84,9 @@ type Block struct {
 }
 
 type ServerStatus struct {
-	InstanceID string   `json:"instance_id"`
-	Plugins    []Plugin `json:"plugins"`
+	InstanceID string    `json:"instance_id"`
+	StartedAt  time.Time `json:"started_at"`
+	Plugins    []Plugin  `json:"plugins"`
 }
 
 // Plugin is a Lua plugin that Rex runs in a process of its own.

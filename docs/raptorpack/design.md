@@ -630,8 +630,8 @@ has `session_id`, `block_id`, `window_id`, `label`, `cwd`, `kind` and `command`.
 - When the daemon first sees a new Rex instance, it moves the old record to
   `resume.prev.json` before it writes a new one, so it never overwrites what Lua
   is about to type. If that fails it writes nothing.
-- The new record keeps the old one's agents and programs for 5 minutes, which is
-  longer than the typing takes, or until something runs in their panes. So a second
+- The new record keeps the old one's agents and programs until 5 minutes after
+  Rex's start, when Lua types nothing more, or until something runs in their panes. So a second
   restart before all is typed loses none of them. A restart of the daemon within
   those minutes forgets them, as only the move of the old record brings them in.
 - `resume.enabled` off removes both files at once.
@@ -646,7 +646,9 @@ can write into panes. So the typing needs no daemon.
    `resume.prev.json`. A file that can't be read ends it, and nothing is typed.
 3. It writes the instance into `resume.done` before it types, and does nothing
    when that already names this instance. So a config reload or a restarted
-   plugin never types twice.
+   plugin never types twice. It also types nothing later than 5 minutes after
+   Rex's start (`started_at` in `server.status`), or without a start it can trust.
+   So a plugin that starts late leaves the panes that the user works in alone.
 4. It takes one session at a time: `session.attach`, then `process` for each
    recorded pane every 0.5 s, for up to 10 s, then `session.detach`. A `claude`
    entry waits 5 s first, as Rex may restart Claude itself. A pane that Rex

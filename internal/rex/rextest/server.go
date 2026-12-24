@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -33,6 +34,7 @@ type Server struct {
 	stopped  bool
 	lastID   int
 	instance string
+	started  time.Time
 	sessions []*rex.View
 	panes    map[string]*pane
 	focused  []string // every pane that got the focus, the latest last
@@ -161,6 +163,13 @@ func (s *Server) SetPlugins(plugins ...rex.Plugin) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.plugins = append([]rex.Plugin{}, plugins...)
+}
+
+// SetStarted sets the start time that server.status gives from now on.
+func (s *Server) SetStarted(at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.started = at
 }
 
 // help has the server's methods and the terminal's, in the shape of Rex's
@@ -521,7 +530,7 @@ func (s *Server) result(c *conn, method string, p request) (any, *rex.Error) {
 
 // Rex Server lists plugins only to clients of API revision 44 or later.
 func (s *Server) serverStatus(c *conn) object {
-	status := object{"instance_id": s.instance, "session_count": len(s.sessions)}
+	status := object{"instance_id": s.instance, "started_at": s.started, "session_count": len(s.sessions)}
 	if c.revision >= 44 {
 		status["plugins"] = s.plugins
 	}

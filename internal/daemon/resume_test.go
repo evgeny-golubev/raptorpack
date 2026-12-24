@@ -103,6 +103,7 @@ func (d *resumeTrial) sees(block string, is func(rexPane) bool) {
 func (d *resumeTrial) restarts() {
 	d.t.Helper()
 	before := d.side.model.allPanes().instance
+	d.rex.SetStarted(d.clock)
 	d.rex.Restart()
 	eventually(d.t, "the new server", func() bool {
 		now := d.side.model.allPanes()
@@ -323,6 +324,21 @@ func TestResumeRotatesAnotherInstance(t *testing.T) {
 	}
 	d.after(resumeTypes)
 	d.wants("nothing typed for long", map[string]string{a: "shell /src ", b: "shell /src "})
+}
+
+// Lua types nothing by then, so a later restart mustn't bring it back.
+func TestResumeForgetsWhatIsTooLateToType(t *testing.T) {
+	d, _, _, a, b := startResume(t)
+	d.lines[11] = "nvim x"
+	d.runs(a, program(11, "nvim", "/src"))
+	d.runs(b, program(1, "zsh", "/src"))
+	d.after(0)
+	d.rex.SetProcess(a, program(2, "zsh", "/src"))
+	d.restarts()
+	d.sees(a, func(p rexPane) bool { return p.pid == 2 })
+	d.recorder = d.fresh() // a daemon that starts long after Rex
+	d.after(resumeTypes)
+	d.wants("a late daemon", map[string]string{a: "shell /src ", b: "shell /src "})
 }
 
 func TestResumeKeepsWhatIsNotTypedYet(t *testing.T) {

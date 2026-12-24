@@ -36,7 +36,8 @@ local CLAUDE = "claude --resume 0b7c1f52-claude"
 local NVIM = "nvim +12 internal/auth/login.go"
 local CLEAR = "i\27ddi\5\21"
 
-local getenv = os.getenv
+local getenv, time = os.getenv, os.time
+local STARTED = 1798018200 -- 2026-12-23T09:30:00Z
 os.getenv = function(name)
 	if name == "RAPTORPACK_HOME" then
 		return home
@@ -72,7 +73,7 @@ end
 --- A Rex restarted as `instance-new` with every pane of the fixture at a shell
 --- in its folder, and no files. st.panes gives a block's `process` answer, or a
 --- function of the clock that does, or gives nil and an error. st.status_error
---- fails `server.status`, and `session.list` fails before the clock st.list_from.
+--- fails `server.status`, st.started is Rex's start in it, and `session.list` fails before the clock st.list_from.
 local st
 local function reset()
 	for _, name in ipairs({ "resume.json", "resume.prev.json", "resume.done" }) do
@@ -80,6 +81,7 @@ local function reset()
 	end
 	st = {
 		now = 0,
+		started = "2026-12-23T09:30:00.262898Z",
 		tasks = {},
 		logs = {},
 		calls = {}, -- "<clock> <method> <id>"
@@ -98,7 +100,7 @@ local function call(method, args)
 		if st.status_error then
 			return nil, st.status_error
 		end
-		return { instance_id = "instance-new" }
+		return { instance_id = "instance-new", started_at = st.started }
 	elseif method == "session.list" then
 		if st.now < (st.list_from or 0) then
 			return nil, "not ready"
@@ -195,6 +197,9 @@ local function run()
 		call = api(call),
 		block = { call = api(block_call) },
 	}, { __index = real })
+	os.time = function()
+		return STARTED + math.floor(st.now)
+	end
 	package.loaded["extensions.raptorpack.snap"] = dofile(dir .. "snap.lua")
 	local ok, err = plain(function()
 		dofile(dir .. "resume.lua")
@@ -208,11 +213,11 @@ local function run()
 			end
 			local task = table.remove(st.tasks, next)
 			st.now = task.at
-			assert(st.now < 120, "the tasks don't end")
+			assert(st.now < 420, "the tasks don't end")
 			task.fn()
 		end
 	end)
-	pcall, rex = plain, real
+	pcall, rex, os.time = plain, real, time
 	assert(ok, err)
 	equal(st.attached, nil, "a session left attached")
 	for _, text in ipairs(st.logs) do
@@ -445,6 +450,33 @@ function tests.no_answer_about_the_instance()
 	wrote_nothing()
 	equal(#st.calls, 1, "calls")
 	logged("not ready", "no Rex instance")
+end
+
+-- A plugin that starts hours after Rex, or without a start it can trust.
+function tests.too_late_types_nothing()
+	for what, started in pairs({
+		["5 minutes ago"] = "2026-12-23T09:25:02.9Z",
+		["in the future"] = "2026-12-23T09:30:03Z",
+		["not in UTC"] = "2026-12-23T09:30:00+02:00",
+		["not known"] = false,
+	}) do
+		reset()
+		save("resume.prev.json")
+		st.started = started or nil
+		run()
+		wrote_nothing()
+		equal(called("session.list"), nil, "a session list with a start " .. what)
+		logged("Rex's start", "typed nothing")
+	end
+end
+
+function tests.stops_typing_at_the_limit()
+	save("resume.json")
+	st.started = "2026-12-23T09:25:09Z" -- 5 minutes ago at the clock 9
+	run()
+	equal(st.writes["block:2"], CLEAR .. NVIM .. "\r", "nvim at 5.5")
+	equal(st.writes["block:1"], nil, "claude at 10.5")
+	logged("block:1", "too long after")
 end
 
 function tests.failing_session_list()

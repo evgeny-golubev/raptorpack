@@ -60,6 +60,7 @@ type model struct {
 	connected bool
 	failure   string
 	instance  string
+	started   time.Time // Rex
 	revision  int
 	version   string
 	attached  map[string]bool // nil until this connection has its bootstrap
@@ -118,6 +119,7 @@ type paneInfo struct {
 type rexPanes struct {
 	connected bool
 	instance  string
+	started   time.Time // Rex
 	sessions  int
 	panes     []rexPane // never change the list
 }
@@ -348,6 +350,7 @@ func (m *model) readAll(ctx context.Context) (map[string]*session, error) {
 			m.sessions = nil // nothing of another server is worth keeping
 		}
 		m.instance, m.version, m.attached = b.ServerStatus.InstanceID, v.RexVersion, map[string]bool{}
+		m.started = b.ServerStatus.StartedAt
 		m.revision = m.rex.State().Revision
 		list.Sessions = b.AttachAll.Sessions
 	} else if _, err := m.call(ctx, "session.list", nil, &list); err != nil {
@@ -720,7 +723,7 @@ func (m *model) show() {
 		},
 		Agents: []wire.AgentPane{},
 	}
-	all := rexPanes{connected: m.connected, instance: m.instance, sessions: len(m.sessions)}
+	all := rexPanes{connected: m.connected, instance: m.instance, started: m.started, sessions: len(m.sessions)}
 	tabs := map[string]tab{}
 	for _, id := range slices.Sorted(maps.Keys(m.sessions)) {
 		s := m.sessions[id]

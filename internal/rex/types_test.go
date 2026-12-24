@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func sessionEvent(event string) string {
@@ -106,8 +107,9 @@ func TestDecodeAnswers(t *testing.T) {
 	decode(t, `{"client_id":"client:1","server_status":{"pid":4242,"instance_id":"7d7e","session_count":1},
 		"attach_all":{"sessions":[{"session_id":"session:1","label":"work"}]},
 		"attached_sessions":[`+entry+`],"selected_session":`+entry+`}`, wantBootstrap)
-	decode(t, `{"pid":4242,"instance_id":"7d7e","session_count":1,"plugins":[{"name":"raptorpack","pid":50851}]}`,
-		ServerStatus{InstanceID: "7d7e", Plugins: []Plugin{{Name: "raptorpack", PID: 50851}}})
+	decode(t, `{"pid":4242,"instance_id":"7d7e","started_at":"2026-12-24T13:30:43.5Z","session_count":1,
+		"plugins":[{"name":"raptorpack","pid":50851}]}`,
+		ServerStatus{InstanceID: "7d7e", StartedAt: time.Date(2026, 12, 24, 13, 30, 43, 5e8, time.UTC), Plugins: []Plugin{{Name: "raptorpack", PID: 50851}}})
 	decode(t, `{"rex_version":"1.2.0","platform":"darwin_arm64","dirty":false}`, ServerVersion{RexVersion: "1.2.0"})
 	decode(t, `{"foreground":{"pid":3,"name":"node","argv0":"claude","path":"/n/node","invoked_path":"/bin/node",
 			"script":"/n/cli.js","cwd":"/src","user_id":501},

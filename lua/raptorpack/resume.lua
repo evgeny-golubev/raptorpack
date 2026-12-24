@@ -17,6 +17,9 @@ M.SHELL_LIMIT = 10
 -- Extra seconds before the first look at a claude pane, as Rex may restart
 -- Claude itself.
 M.CLAUDE_WAIT = 5
+-- Seconds after Rex's start in which panes are typed into, as resumeTypes in
+-- internal/daemon/resume.go: later the user works in them.
+M.LIMIT = 300
 -- Empties the prompt, where the user may have typed already. i Esc d d i does it in
 -- vi mode, and Ctrl-E Ctrl-U in any other: Ctrl-U alone leaves what is after the
 -- cursor in bash. In bash's vi command mode a first Esc would eat the d after it, and
@@ -26,6 +29,8 @@ M.CLEAR = "i\27ddi\5\21"
 
 local terminal = "com.superlogical.terminal"
 local shells = { zsh = true, bash = true, fish = true, sh = true, dash = true, ksh = true, tcsh = true }
+
+local started -- Rex's start, as server.status gives it: "2026-12-24T13:30:43.262898Z"
 
 local function log(text)
 	rex.log("raptorpack: resume " .. text)
@@ -78,6 +83,15 @@ local function record(instance)
 	return nil, "has no record from before"
 end
 
+--- Whether Rex started less than M.LIMIT ago. UTC times in this form sort as text.
+local function in_time()
+	local now, form = os.time(), "!%Y-%m-%dT%H:%M:%S"
+	return type(started) == "string"
+		and started:sub(-1) == "Z"
+		and started:sub(1, 19) > os.date(form, now - M.LIMIT)
+		and started:sub(1, 19) <= os.date(form, now)
+end
+
 local function is_shell(proc)
 	local name = proc.argv0 or proc.name or ""
 	return name:sub(1, 1) == "-" or shells[name:match("[^/]*$")] == true
@@ -120,6 +134,10 @@ local function type_into(pane, process)
 	-- A control character in a folder's name would act as a key, even in quotes.
 	if text:sub(1, -2):find("%c") then
 		log("skipped " .. pane.block_id .. ": a control character in its folder or command")
+		return
+	end
+	if not in_time() then
+		log("skipped " .. pane.block_id .. ": too long after Rex's start")
 		return
 	end
 	local _, err = rex.block.call(
@@ -259,6 +277,11 @@ rex.after(M.START, function()
 		return
 	end
 	if read("resume.done") == instance then
+		return
+	end
+	started = status.started_at
+	if not in_time() then
+		log("typed nothing: too long after Rex's start")
 		return
 	end
 	settle(function()

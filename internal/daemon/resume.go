@@ -22,7 +22,7 @@ const (
 	resumeEvery = 5 * time.Second // for sessions, as no event comes from the agents' files
 	resumeLeast = time.Second     // between two looks
 	resumeKeeps = 10 * time.Second
-	resumeTypes = 5 * time.Minute // for Lua to type after a restart of Rex, more than it takes
+	resumeTypes = 5 * time.Minute // after Rex's start Lua types nothing more, as M.LIMIT in resume.lua
 )
 
 var shells = []string{"zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh"}
@@ -98,7 +98,7 @@ func (r *recorder) look(ctx context.Context) time.Duration {
 		// Until Lua has typed them the new record has them too, as Rex can restart again.
 		for _, p := range old {
 			if p.Kind == resume.Agent || p.Kind == resume.Program {
-				r.known[p.BlockID] = recorded{entry: p, until: r.now().Add(resumeTypes)}
+				r.known[p.BlockID] = recorded{entry: p, until: seen.started.Add(resumeTypes)}
 			}
 		}
 	}
