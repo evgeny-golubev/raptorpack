@@ -377,6 +377,33 @@ func TestResumeKeepsWhatIsNotTypedYet(t *testing.T) {
 	d.wants("after a second restart", both)
 }
 
+// A login shell runs programs from its startup files before Lua types.
+func TestResumeKeepsWhatIsNotTypedThroughStartupFiles(t *testing.T) {
+	for _, mode := range config.ResumeModes {
+		d, _, _, a, b := startResume(t)
+		uiMust(t, config.Set(d.side.p.Settings(), "resume.mode", mode))
+		d.settings.load()
+		d.claude.sessions[7] = agent.Session{ID: "id-7", Transcript: "/t.jsonl"}
+		d.lines[2], d.lines[11] = "git status", "nvim"
+		d.runs(a, program(7, "claude", "/src"))
+		d.runs(b, program(11, "nvim", "/src"))
+		d.after(0)
+		d.rex.SetProcess(a, program(2, "git", "/src"))
+		d.rex.SetProcess(b, program(2, "git", "/src"))
+		d.restarts()
+		d.sees(b, func(p rexPane) bool { return p.pid == 2 })
+		held := map[string]string{a: "agent /src claude --resume id-7", b: "program /src nvim"}
+		d.after(time.Second)
+		d.wants(mode+": git in the startup files", held)
+		d.runs(a, program(3, "-zsh", "/src"))
+		d.runs(b, program(3, "-zsh", "/src"))
+		d.after(time.Second)
+		d.wants(mode+": the shell after it", held)
+		d.after(resumeTypes)
+		d.wants(mode+": nothing typed for long", map[string]string{a: "shell /src ", b: "shell /src "})
+	}
+}
+
 func TestResumeRetriesItsFiles(t *testing.T) {
 	d, _, _, a, b := startResume(t)
 	d.runs(a, program(1, "zsh", "/one"))

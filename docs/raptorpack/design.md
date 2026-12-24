@@ -624,16 +624,18 @@ has `session_id`, `block_id`, `window_id`, `label`, `cwd`, `kind` and `command`.
 - It looks after each change in Rex, at most once a second, and every 5 s for the
   agents' sessions. It writes only a changed record, and none while Rex is away or
   has no sessions, as one that is going away has.
-- When an agent or a program ends, its entry stays for 10 s before the shell's
-  takes its place. Programs also end while Rex shuts down, and those must come
-  back.
+- When an agent or a program ends, its entry stays for 10 s, unless another agent
+  or recorded program takes its place. Programs also end while Rex shuts down, and
+  those must come back.
 - When the daemon first sees a new Rex instance, it moves the old record to
   `resume.prev.json` before it writes a new one, so it never overwrites what Lua
   is about to type. If that fails it writes nothing.
 - The new record keeps the old one's agents and programs until 5 minutes after
-  Rex's start, when Lua types nothing more, or until something runs in their panes. So a second
-  restart before all is typed loses none of them. A restart of the daemon within
-  those minutes forgets them, as only the move of the old record brings them in.
+  Rex's start, when Lua types nothing more, or until an agent or a program of 1.x's
+  list runs in their panes. Any other program may come from the shell's startup
+  files. So a second restart before all is typed loses none of them. A restart of
+  the daemon within those minutes forgets them, as only the move of the old record
+  brings them in.
 - `resume.enabled` off removes both files at once.
 
 **Resume: the typing.** `resume.lua` does it in the plugin, not in a block. Rex

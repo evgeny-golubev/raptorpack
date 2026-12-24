@@ -97,7 +97,7 @@ func (r *recorder) look(ctx context.Context) time.Duration {
 		r.instance, r.known, r.saved = seen.instance, map[string]recorded{}, nil
 		// Until Lua has typed them the new record has them too, as Rex can restart again.
 		for _, p := range old {
-			if p.Kind == resume.Agent || p.Kind == resume.Program {
+			if comesBack(p) {
 				r.known[p.BlockID] = recorded{entry: p, until: seen.started.Add(resumeTypes)}
 			}
 		}
@@ -176,23 +176,29 @@ func (r *recorder) find(ctx context.Context, p rexPane, was recorded, mode confi
 	case p.agent.Kind != "":
 		r.findAgent(ctx, p, was, &found)
 	case name == "" || slices.Contains(shells, name):
-		// Programs also end while Rex shuts down, and those have to come back.
-		if was.entry.Kind == resume.Agent || was.entry.Kind == resume.Program {
-			if was.until.IsZero() {
-				was.until = r.now().Add(resumeKeeps)
-			}
-			if r.now().Before(was.until) {
-				return was
-			}
-		}
 		if name != "" {
 			found.entry.Kind = resume.Shell
 		}
 	default:
+		// A shell's startup files run programs too, before anything is typed.
+		if mode == "any_full" && r.now().Before(was.until) {
+			mode = "allow_full"
+		}
 		r.findProgram(ctx, was, &found, mode)
+	}
+	// Programs also end while Rex shuts down, and those have to come back.
+	if !comesBack(found.entry) && comesBack(was.entry) {
+		if was.until.IsZero() {
+			was.until = r.now().Add(resumeKeeps)
+		}
+		if r.now().Before(was.until) {
+			return was
+		}
 	}
 	return found
 }
+
+func comesBack(p resume.Pane) bool { return p.Kind == resume.Agent || p.Kind == resume.Program }
 
 func (r *recorder) findAgent(ctx context.Context, p rexPane, was recorded, found *recorded) {
 	var session *agent.Session
