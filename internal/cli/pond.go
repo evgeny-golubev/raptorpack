@@ -28,13 +28,9 @@ func runPond(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		return exitCode("pond", err, stderr)
 	}
 
-	var now wire.SidecarShown
-	if err := callOrStart(wire.MethodPondToggle, wire.SidecarToggle{Session: session, Block: block}, &now); err != nil {
+	word, err := toggleTab(wire.MethodPondToggle, wire.SidecarToggle{Session: session, Block: block})
+	if err != nil {
 		return exitCode("pond", err, stderr)
-	}
-	word := "hidden"
-	if now.Shown {
-		word = "shown"
 	}
 	printf(stdout, "%s\n", word)
 	return 0

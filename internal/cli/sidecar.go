@@ -49,7 +49,7 @@ func runSidecar(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	case "toggle":
 		var session, block string
 		if session, block, err = here(); err == nil {
-			word, err = toggleSidecar(wire.SidecarToggle{Session: session, Block: block})
+			word, err = toggleTab(wire.MethodSidecarToggle, wire.SidecarToggle{Session: session, Block: block})
 		}
 	case "auto-show":
 		word, err = autoShowSidecar(auto)
@@ -81,9 +81,9 @@ func tabFlags(flags *flag.FlagSet) (here func() (session, block string, err erro
 	}
 }
 
-func toggleSidecar(tab wire.SidecarToggle) (string, error) {
+func toggleTab(method string, tab wire.SidecarToggle) (string, error) {
 	var now wire.SidecarShown
-	if err := callOrStart(wire.MethodSidecarToggle, tab, &now); err != nil {
+	if err := callOrStart(method, tab, &now); err != nil {
 		return "", err
 	}
 	if now.Shown {
