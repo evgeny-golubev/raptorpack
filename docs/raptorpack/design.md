@@ -849,9 +849,15 @@ marketplace add` on that folder.
   in a project or local scope, or when setup doesn't know one of its plugins. Also when
   the plugins' options couldn't be put back, since Claude Code's `settings.json` is a link
   or can't be read. A GitHub source with a ref, as 2.0.0-beta.4 pinned `v2`, is another one.
-- `installed.json` keeps the earlier source as `Marketplace`, and uninstall adds it
-  again. While other plugins come from our marketplace, it and its folder stay, also
-  with `--purge`.
+- `installed.json` keeps the earlier source as `Marketplace`, and the RaptorPack plugin
+  that the user had from it as `MarketplacePlugin`. Uninstall adds that source again,
+  installs the plugin from it, and gives it the options and the disabled state that ours
+  has then. They are saved there before `claude` runs. When a step fails, the item stays
+  in the list and the next uninstall goes on. While other plugins come from our
+  marketplace, it and its folder stay, also with `--purge`.
+- What uninstall can't give back is in its preview, with the commands: when the
+  earlier folder is gone, `claude` isn't installed, other plugins still come from ours, or
+  `settings.json` can't be written.
 - `installed.json` also keeps Claude Code's folder as `ClaudeFolder`, while the plugin or
   the marketplace is there. In a shell where `CLAUDE_CONFIG_DIR` leads to another one, the
   item is unavailable for `setup` and stays at `uninstall`, `--purge` keeps the

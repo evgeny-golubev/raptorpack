@@ -837,6 +837,10 @@ v3_is_back() {
 		echo "Claude's marketplace isn't the checkout's again" >&2
 		return 1
 	}
+	grep -qF '"raptorpack@raptorpack": [{"scope": "user", "version": "1.1.0"}]' "$HOME/.claude/plugins/installed_plugins.json" || {
+		echo "Claude doesn't have the checkout's plugin again" >&2
+		return 1
+	}
 	[ -z "$(daemon_pids)" ] || {
 		echo "a daemon still runs" >&2
 		return 1

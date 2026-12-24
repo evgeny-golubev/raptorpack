@@ -36,6 +36,8 @@ type record struct {
 	// The source of Claude Code's raptorpack marketplace that ours replaced, as
 	// `claude plugin marketplace add` takes it.
 	Marketplace string `json:",omitempty"`
+	// The plugin that the user had from there.
+	MarketplacePlugin *claudeEarlierPlugin `json:",omitempty"`
 	// Claude Code's folder that has the plugin or our marketplace.
 	ClaudeFolder string `json:",omitempty"`
 }

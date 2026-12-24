@@ -91,6 +91,29 @@ type claudeCarry struct {
 	Disabled []string                   `json:",omitempty"`
 }
 
+// claudeEarlierPlugin is what uninstall gives back from the earlier marketplace.
+type claudeEarlierPlugin struct {
+	ID       string
+	Options  json.RawMessage `json:",omitempty"`
+	Disabled bool            `json:",omitempty"`
+}
+
+// byHand tells how to have the marketplace from source back, and the plugin if any.
+func (p *claudeEarlierPlugin) byHand(source string) string {
+	text := "`claude plugin marketplace add " + source + "`"
+	if p == nil {
+		return text
+	}
+	text += ", then `claude plugin install " + p.ID + "`"
+	if p.Disabled {
+		text += ", then `claude plugin disable " + p.ID + "`"
+	}
+	if p.Options != nil {
+		text += ", and set its options again in `/config`"
+	}
+	return text
+}
+
 // claudeFiles is what Claude Code's own files say: the user-scope version of
 // each plugin by its ID, whether the marketplace is known from our folder, and
 // the plugins from it beside the user's raptorpack. theirs is the source of another
@@ -182,6 +205,9 @@ func (it Item) claudeState() (State, string) {
 		return Unavailable, err.Error()
 	case c.removing && it.record.Marketplace != "" && files.another():
 		// Setup stopped before it removed that one, or uninstall or the user put it back.
+		if back := it.claudeGivesBack(); back.any() {
+			return Outdated, "the plugin " + it.record.MarketplacePlugin.ID + " that was there before isn't back"
+		}
 		return Absent, ""
 	case c.removing && version != "":
 		return Outdated, "the RaptorPack plugin " + version + " is installed"
@@ -253,6 +279,81 @@ func (it Item) claudeEarlier() string {
 	return source
 }
 
+// claudeEarlierPlugin returns the plugin that the user had from the earlier
+// marketplace, as it is now: until uninstall starts, ours has its options.
+func (it Item) claudeEarlierPlugin() *claudeEarlierPlugin {
+	p := it.record.MarketplacePlugin
+	files, _ := it.claude.read()
+	if p == nil || !files.marketplace || files.installed[claudePluginID] == "" || it.claude.hasSaved() {
+		return p
+	}
+	f, err := it.claudeSettings()
+	if err != nil {
+		return p
+	}
+	options, err := claudeSetting(f, claudeConfigs, claudePluginID)
+	if err != nil {
+		return p
+	}
+	enabled, _ := claudeSetting(f, claudeEnabled, claudePluginID)
+	return &claudeEarlierPlugin{ID: p.ID, Options: options, Disabled: string(enabled) == "false"}
+}
+
+// claudeBack is what uninstall still has to do for that plugin, once its
+// marketplace is back.
+type claudeBack struct {
+	install, options, disable bool
+	noOptions                 error // why the options can't be written
+}
+
+func (b claudeBack) any() bool { return b.install || b.options || b.disable }
+
+func (it Item) claudeGivesBack() (back claudeBack) {
+	p, source := it.claudeEarlierPlugin(), it.claudeEarlier()
+	files, _ := it.claude.read()
+	if p == nil || source == "" || files.another() && files.theirs != source || len(files.others) > 0 {
+		return back
+	}
+	f, err := it.claudeSettings()
+	options, optionsErr := claudeSetting(f, claudeConfigs, p.ID)
+	enabled, _ := claudeSetting(f, claudeEnabled, p.ID)
+	if err == nil {
+		err = optionsErr
+	}
+	if err == nil && f.Link != "" {
+		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
+	}
+	back.install = !files.another() || files.installed[p.ID] == ""
+	back.disable = p.Disabled && (back.install || string(enabled) != "false")
+	if p.Options != nil && (!files.another() || options == nil) {
+		back.options, back.noOptions = err == nil, err
+	}
+	return back
+}
+
+// claudeGiveOptions writes the options of the earlier plugin, unless it has some.
+func (it Item) claudeGiveOptions(p *claudeEarlierPlugin) error {
+	f, err := it.claudeSettings()
+	if err == nil && f.Link != "" {
+		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
+	}
+	if err == nil {
+		err = f.removeLeftovers()
+	}
+	if err != nil {
+		return err
+	}
+	now, err := claudeSetting(f, claudeConfigs, p.ID)
+	if err != nil || now != nil {
+		return err
+	}
+	out, _, err := jsonAdd(f.Data, jsonEntry{Path: []string{claudeConfigs, p.ID}, Value: p.Options})
+	if err != nil {
+		return fmt.Errorf("%s: %w", f.Path, err)
+	}
+	return f.Write(out, false) // setup made the backup
+}
+
 // claudeIsV3 tells whether the listed plugin is RaptorPack 3's by now, though 2.0
 // listed it.
 func (it Item) claudeIsV3() bool { return it.recorded() && it.claudeFromV3() }
@@ -284,17 +385,25 @@ func (it Item) claudeCommands() [][]string {
 	version := files.installed[claudePluginID]
 	var commands [][]string
 	if c.removing {
-		if files.installed[claudeOldPluginID] != "" {
+		earlier := it.record.Marketplace != "" && files.another() // back already
+		if files.installed[claudeOldPluginID] != "" && !earlier {
 			commands = append(commands, []string{"plugin", "uninstall", claudeOldPluginID})
 		}
-		if version != "" {
+		if version != "" && !earlier {
 			commands = append(commands, []string{"plugin", "uninstall", claudePluginID})
 		}
 		if files.marketplace && len(files.others) == 0 {
 			commands = append(commands, []string{"plugin", "marketplace", "remove", claudeMarketplace})
 		}
-		if source := it.claudeEarlier(); source != "" && len(files.others) == 0 {
+		if source := it.claudeEarlier(); source != "" && len(files.others) == 0 && !earlier {
 			commands = append(commands, []string{"plugin", "marketplace", "add", source})
+		}
+		back := it.claudeGivesBack()
+		if back.install {
+			commands = append(commands, []string{"plugin", "install", it.record.MarketplacePlugin.ID})
+		}
+		if back.disable {
+			commands = append(commands, []string{"plugin", "disable", it.record.MarketplacePlugin.ID})
 		}
 		return commands
 	}
@@ -361,6 +470,14 @@ func (it Item) claudeShow() []string {
 		lines = append(lines, "Run claude "+strings.Join(args, " "))
 	}
 	lines = append(lines, it.claudeMoveShow()...)
+	if c.removing && reason == "" {
+		back, settings := it.claudeGivesBack(), filepath.Join(c.folder, "settings.json")
+		if back.options {
+			lines = append(lines, "Change "+settings, "+ "+jsonName([]string{claudeConfigs, it.record.MarketplacePlugin.ID}))
+		} else if back.noOptions != nil {
+			lines = append(lines, fmt.Sprintf("Claude's settings stay as they are, since %s. Set the plugin's options again in `/config` once it is installed.", back.noOptions))
+		}
+	}
 	if len(lines) == 0 && reason != "" {
 		lines = append(lines, fmt.Sprintf("Since %s, the RaptorPack plugin stays in Claude Code as it is.", reason))
 	}
@@ -375,13 +492,22 @@ func (it Item) claudeShow() []string {
 	case c.hasFolder():
 		lines = append(lines, "Delete "+c.market+" with all that is in it")
 	}
-	if source := it.record.Marketplace; c.removing && source != "" && !files.another() {
+	if source := it.record.Marketplace; c.removing && source != "" {
+		earlier := it.claudeEarlierPlugin()
 		switch {
+		case files.another():
+			if reason != "" && it.claudeGivesBack().any() {
+				lines = append(lines, "The plugin that you had before setup isn't back. Run "+earlier.byHand(source)+".")
+			}
 		case it.claudeEarlier() == "":
-			lines = append(lines, fmt.Sprintf("Before setup, the marketplace %s came from %s. It isn't there any more, so it doesn't come back.", claudeMarketplace, source))
+			line := fmt.Sprintf("Before setup, the marketplace %s came from %s. It isn't there any more, so it doesn't come back.", claudeMarketplace, source)
+			if earlier != nil {
+				line += " Neither does your plugin from it. Once the folder is there again, run " + earlier.byHand(source) + "."
+			}
+			lines = append(lines, line)
 		case reason != "" || len(files.others) > 0:
-			lines = append(lines, fmt.Sprintf("Before setup, the marketplace %s came from %s. To have that one back, remove RaptorPack's and run `claude plugin marketplace add %s`.",
-				claudeMarketplace, source, source))
+			lines = append(lines, fmt.Sprintf("Before setup, the marketplace %s came from %s. To have that one back, remove RaptorPack's and run %s.",
+				claudeMarketplace, source, earlier.byHand(source)))
 		}
 	}
 	if c.removing && c.hasSaved() {
@@ -431,14 +557,30 @@ func pluginName(id string) string {
 func (it Item) claudeApply() error {
 	c := it.claude
 	if c.removing {
-		var notBack error
-		for _, args := range it.claudeCommands() {
-			err := claudeRun(args)
-			if err != nil && args[2] == "add" {
-				// The rest is done, and trying again may never help.
-				notBack = fmt.Errorf("the earlier marketplace isn't back: %w. Run `claude %s` yourself", err, strings.Join(args, " "))
-			} else if err != nil {
+		r := it.record
+		commands, earlier, back := it.claudeCommands(), it.claudeEarlierPlugin(), it.claudeGivesBack()
+		if back.any() {
+			// Saved before claude runs, since removing the marketplace drops the options.
+			r.MarketplacePlugin = earlier
+			if err := r.save(); err != nil {
 				return err
+			}
+		}
+		notBack := func(err error) error {
+			return fmt.Errorf("what you had before setup isn't back: %w. The next uninstall goes on with it. "+
+				"If that never works, delete %s once nothing else is installed", err, r.path)
+		}
+		for _, args := range commands {
+			if err := claudeRun(args); err != nil {
+				if args[1] == "install" || args[1] == "disable" || args[2] == "add" {
+					err = notBack(err)
+				}
+				return err
+			}
+		}
+		if back.options && c.missing() == "" {
+			if err := it.claudeGiveOptions(earlier); err != nil {
+				return notBack(err)
 			}
 		}
 		files, err := c.readFiles()
@@ -449,12 +591,11 @@ func (it Item) claudeApply() error {
 			if err := c.removeFolder(); err != nil {
 				return err
 			}
-			it.record.ClaudeFolder = ""
+			r.ClaudeFolder = ""
 		}
-		r := it.record
 		r.Programs = slices.DeleteFunc(r.Programs, func(id string) bool { return id == it.ID })
-		r.Marketplace = ""
-		return errors.Join(r.save(), notBack)
+		r.Marketplace, r.MarketplacePlugin = "", nil
+		return r.save()
 	}
 	// Taken before claude runs, since removing a marketplace drops its plugins and
 	// their options. Settings that can't be changed are left to the
@@ -477,7 +618,7 @@ func (it Item) claudeApply() error {
 		}
 	}
 	if before.theirs != "" {
-		it.record.Marketplace = before.theirs
+		it.claudeKeepEarlier(before, carry)
 		if err := it.claudeList(); err != nil {
 			return err
 		}
@@ -524,6 +665,27 @@ func (it Item) claudeApply() error {
 		return err
 	}
 	return nil
+}
+
+// claudeKeepEarlier records the marketplace that setup is about to remove, and the
+// plugin that uninstall installs from it again.
+func (it Item) claudeKeepEarlier(before claudeFiles, carry claudeCarry) {
+	r := it.record
+	if r.Marketplace != before.theirs {
+		r.Marketplace, r.MarketplacePlugin = before.theirs, nil
+	}
+	for _, id := range []string{claudePluginID, claudeKnown[0].old()[0]} {
+		if before.installed[id] == "" {
+			continue // a removal that failed halfway may have uninstalled it
+		}
+		if !filepath.IsAbs(before.theirs) {
+			id = claudePluginID // GitHub has only the new name by now
+		}
+		r.MarketplacePlugin = &claudeEarlierPlugin{
+			ID: id, Options: carry.Options[claudePluginID], Disabled: slices.Contains(carry.Disabled, claudePluginID),
+		}
+		return
+	}
 }
 
 // claudeList adds the item to installed.json.
@@ -659,6 +821,18 @@ func (it Item) claudeCarry() (claudeCarry, File, error) {
 		return claudeCarry{}, File{}, err
 	}
 	files, _ := it.claude.read()
+	if p := it.record.MarketplacePlugin; p != nil && files.installed[claudePluginID] == "" && files.installed[p.ID] == "" {
+		// An uninstall that failed left them only there.
+		if p.Options != nil && carry.Options[claudePluginID] == nil {
+			if carry.Options == nil {
+				carry.Options = map[string]json.RawMessage{}
+			}
+			carry.Options[claudePluginID] = p.Options
+		}
+		if p.Disabled && !slices.Contains(carry.Disabled, claudePluginID) {
+			carry.Disabled = append(carry.Disabled, claudePluginID)
+		}
+	}
 	for _, n := range claudeKnown[1:] {
 		installed := slices.ContainsFunc(n.from(files), func(id string) bool { return files.installed[id] != "" })
 		if installed && !slices.Contains(carry.Install, n.id) {

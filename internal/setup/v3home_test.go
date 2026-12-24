@@ -958,6 +958,7 @@ func newV3ClaudeHome(t *testing.T) (h v3Home, market string) {
 	h = newV3Home(t)
 	editPut(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub, 0o700)
 	editPut(t, filepath.Join(h.v3, ".claude-plugin", "marketplace.json"), `{"name": "raptorpack", "plugins": []}`, 0o644)
+	editPut(t, filepath.Join(h.v3, "plugins/raptorpack/.claude-plugin/plugin.json"), `{"version": "1.1.0"}`, 0o644)
 	market = `"raptorpack": {"source": {"source": "directory", "path": "` + h.v3 + `"}}`
 	claudeFilesPut(t, filepath.Join(h.Home, ".claude"), market, claudeUserScope(claudePluginID))
 	h.edit(h.Installed(), `"Folders": null`, `"Folders": null, "Programs": ["claude-plugin"]`)
@@ -983,7 +984,7 @@ func TestV3HomeClaudePlugin(t *testing.T) {
 		if applied {
 			runWant(t, out, err, "Removed: Claude Code plugin, Rex plugin, Switch from RaptorPack 3.")
 			wantNone(t, out, "which stays")
-			h.wantClaudeLog(append(slices.Clone(claudeTakenOut), "plugin marketplace add "+h.v3)...)
+			h.wantClaudeLog(append(slices.Clone(claudeTakenOut), "plugin marketplace add "+h.v3, "plugin install raptorpack@raptorpack")...)
 			h.wantClaudeKnown(theirMarket)
 		} else {
 			runWant(t, out, err, "RaptorPack 3 installed a part of these, which stays: Claude Code plugin.", "Removed: Rex plugin, Switch from RaptorPack 3.")
