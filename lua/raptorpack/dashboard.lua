@@ -2,11 +2,13 @@
 -- in Rex on one screen (dashboard_view.lua), from the dashboard snapshot the
 -- daemon writes under <state>/snap/ (snap.lua) while a Dashboard is open.
 -- self.state is dashboard_view's `st`, and start_tab, the last tab the
--- snapshot asked to start on.
+-- snapshot asked to start on. self.cache.lines is the drawn rows, for clicks.
 local snap = require("extensions.raptorpack.snap")
+local cli = require("extensions.raptorpack.cli")
 local format = require("extensions.raptorpack.format")
 local view = require("extensions.raptorpack.view")
 local page = require("extensions.raptorpack.dashboard_view")
+local cards = require("extensions.raptorpack.dashboard_cards")
 local sidecar = require("extensions.raptorpack.sidecar")
 
 local M = {}
@@ -119,16 +121,188 @@ local function scroll_by(self, n)
 	self:redraw()
 end
 
-local function page_step(self)
-	return math.max(1, (self.state.page or 1) - 1)
+--- Runs argv in a task, unless its verb still runs; a failure toasts.
+local function run_cli(self, argv)
+	local calls, verb = self.cache.calls or {}, argv[1]
+	self.cache.calls = calls
+	if calls[verb] then
+		return
+	end
+	calls[verb] = true
+	self:after(0, function()
+		local ok, err = cli.run(argv, { timeout = cli.TALK_TIMEOUT })
+		calls[verb] = nil
+		if not ok and not self.cache.closed then
+			snap.toast(self, err)
+		end
+	end)
 end
 
+--- Goes to agent pane `block`; the daemon then closes a Dashboard float.
+local function go(self, block)
+	run_cli(self, { "focus", "--agent", block, "--dashboard", self.id })
+end
+
+--- Selects tab `k`'s most urgent agent, unless the tab is selected already.
+local function select_tab(self, rows, tabs, k, selected)
+	if tabs[k] and k ~= selected then
+		self.state.selected = rows[tabs[k].rows[1]].block_id
+	end
+end
+
+local function step_tab(self, step)
+	local rows, tabs, at, tab = page.reselect(self.state, data(self))
+	if at then
+		select_tab(self, rows, tabs, tab + step, tab)
+	end
+end
+
+local function step_agent(self, step)
+	if self.state.chat_focus then
+		return
+	end
+	local rows, tabs, at, tab = page.reselect(self.state, data(self))
+	local items = at and tabs[tab].rows or {}
+	for i, j in ipairs(items) do
+		if j == at then
+			self.state.selected = rows[items[math.max(1, math.min(#items, i + step))]].block_id
+		end
+	end
+end
+
+--- Shows all sessions or only the Dashboard's own. A selected agent the new
+--- scope lacks gives way to the newest one.
+local function toggle_scope(self)
+	local st = self.state
+	local selected = st.selected
+	st.all = not st.all
+	page.reselect(st, data(self))
+	if st.selected ~= selected then
+		st.selected = nil
+	end
+end
+
+--- A page's scroll step: its rows less one, at least 1.
+local function step_of(rows)
+	return math.max(1, (rows or 1) - 1)
+end
+
+local own_keys = {
+	up = function(self)
+		step_tab(self, -1)
+	end,
+	down = function(self)
+		step_tab(self, 1)
+	end,
+	left = function(self)
+		step_agent(self, -1)
+	end,
+	right = function(self)
+		step_agent(self, 1)
+	end,
+	tab = function(self)
+		self.state.chat_focus = not self.state.chat_focus
+	end,
+	enter = function(self)
+		local _, _, at = page.reselect(self.state, data(self))
+		if at then
+			go(self, self.state.selected)
+		end
+	end,
+	a = toggle_scope,
+	q = function(self)
+		run_cli(self, { "dashboard", "close", "--block", self.id })
+	end,
+}
+own_keys.k, own_keys.j, own_keys.h, own_keys.l = own_keys.up, own_keys.down, own_keys.left, own_keys.right
+own_keys.escape = own_keys.q
+
+--- How many rows back from the newest each key moves CHAT while it has the keys.
+local chat_keys = {
+	up = function()
+		return 1
+	end,
+	down = function()
+		return -1
+	end,
+	pageup = function(st)
+		return step_of(st.chat_page)
+	end,
+	pagedown = function(st)
+		return -step_of(st.chat_page)
+	end,
+}
+chat_keys.k, chat_keys.j = chat_keys.up, chat_keys.down
+
 local function page_down(self)
-	scroll_by(self, page_step(self))
+	scroll_by(self, step_of(self.state.page))
 end
 
 local function page_up(self)
-	scroll_by(self, -page_step(self))
+	scroll_by(self, -step_of(self.state.page))
+end
+
+local scroll_keys = {
+	pagedown = page_down,
+	space = page_down,
+	pageup = page_up,
+	b = page_up,
+	g = function(self)
+		scroll_by(self, -(self.state.scroll or 0))
+	end,
+}
+
+local function press(self, name)
+	local st = self.state
+	if st.chat_focus and chat_keys[name] then
+		st.chat_scroll = math.max(0, (st.chat_scroll or 0) + chat_keys[name](st))
+	elseif own_keys[name] then
+		own_keys[name](self)
+	else
+		scroll_keys[name](self)
+		return
+	end
+	st.away = false
+	self:redraw()
+end
+
+local keys = {}
+for _, set in ipairs({ own_keys, chat_keys, scroll_keys }) do
+	for name in pairs(set) do
+		keys[name] = function(self)
+			press(self, name)
+		end
+	end
+end
+
+--- The rest of `id` after `prefix`, or nil.
+local function after_prefix(id, prefix)
+	return id:sub(1, #prefix) == prefix and id:sub(#prefix + 1) or nil
+end
+
+--- A click on a card selects its agent, a second one goes to it; on a tab
+--- selects the tab; on the counts changes the scope.
+local function click(self, id)
+	local st = self.state
+	local block, tab_id = after_prefix(id, cards.agent_prefix), after_prefix(id, page.tab_prefix)
+	if block then
+		-- While CHAT has the keys no card looks selected, so a click only selects.
+		if block == st.selected and not st.chat_focus then
+			go(self, block)
+		end
+		st.selected, st.chat_focus = block, false
+	elseif tab_id then
+		local rows, tabs, _, tab = page.reselect(st, data(self))
+		for k, t in ipairs(tabs) do
+			if t.id == tab_id then
+				select_tab(self, rows, tabs, k, tab)
+			end
+		end
+	elseif id == page.scope_id then
+		toggle_scope(self)
+	end
+	st.away = false
+	self:redraw()
 end
 
 M.type = {
@@ -151,6 +325,7 @@ M.type = {
 		if #rows < frame.height then
 			rows = format.concat(rows, page.rows(data(self), st, frame.width, frame.height - #rows, view.clock()))
 		end
+		self.cache.lines = rows
 		for y = 1, math.min(#rows, frame.height) do
 			format.print_row(frame, y, rows[y])
 		end
@@ -164,19 +339,16 @@ M.type = {
 			end
 		end
 	end,
-	keys = {
-		pagedown = page_down,
-		space = page_down,
-		pageup = page_up,
-		b = page_up,
-		g = function(self)
-			scroll_by(self, -(self.state.scroll or 0))
-		end,
-	},
+	keys = keys,
 	on = {
 		mouse = function(self, ev)
 			if ev and ev.kind == "wheel" and ev.dy then
 				scroll_by(self, ev.dy * wheel_rows)
+			elseif ev and ev.kind == "press" and ev.button == "left" then
+				local id = format.id_at((self.cache.lines or {})[ev.y], ev.x)
+				if id then
+					click(self, id)
+				end
 			end
 		end,
 	},

@@ -1,0 +1,413 @@
+-- Run: sh tools/test-server.sh (a throwaway Rex Server, TZ=UTC).
+local real = rex
+local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
+local goldens = dir .. "../../testdata/snap/"
+
+-- The snapshot folder lives in a new folder, never the real state.
+local home = assert(real.exec({ "/usr/bin/mktemp", "-d" }), "mktemp")
+assert(home.ok, "mktemp: " .. tostring(home.stderr))
+home = home.stdout:gsub("%s+$", "")
+local snapdir = home .. "/state/snap"
+local st, dashboard, snap
+-- Loaded for each test, in this order, and dropped at the end.
+local modules = {
+	"format",
+	"theme",
+	"snap",
+	"cli",
+	"tab_runner",
+	"box_main",
+	"box_gate_plan",
+	"box_agents_open",
+	"box_turn_log",
+	"box_chat",
+	"view",
+	"tabs",
+	"settings_page",
+	"sidecar",
+	"dashboard_data",
+	"dashboard_cards",
+	"dashboard_chat",
+	"dashboard_view",
+	"dashboard",
+}
+
+local function equal(actual, expected, what)
+	if actual ~= expected then
+		error(what .. ": " .. tostring(actual) .. " ~= " .. tostring(expected), 2)
+	end
+end
+
+local function has(text, needle)
+	if not text:find(needle, 1, true) then
+		error(needle .. ": not in\n" .. text, 2)
+	end
+end
+
+local function read(path)
+	local f = assert(io.open(path, "r"))
+	local s = f:read("*a")
+	f:close()
+	return s
+end
+
+local function write(path, text)
+	local f = assert(io.open(path, "w"))
+	f:write(text)
+	f:close()
+end
+
+local fixture = read(goldens .. "dashboard.json")
+
+--- Writes the snapshot as the daemon does: the .json, then the .seq.
+local function publish(seq, hb, change)
+	local env = real.json.decode(fixture)
+	env.seq, env.heartbeat = seq, hb
+	if change then
+		change(env)
+	end
+	write(snapdir .. "/dashboard.json", real.json.encode(env))
+	write(snapdir .. "/dashboard.seq", seq .. " " .. hb .. "\n")
+end
+
+local env = {
+	-- The golden clock, 2026-12-23T09:30:00Z.
+	RAPTORPACK_TEST_CLOCK = "1798018200",
+	RAPTORPACK_HOME = home,
+	HOME = "/src",
+}
+local getenv = os.getenv
+os.getenv = function(name)
+	return env[name] or getenv(name)
+end
+
+local function load()
+	st = { tasks = {}, logs = {}, runs = {}, resolved = 0, session = "session:2", ok = true }
+	os.remove(snapdir .. "/dashboard.json")
+	os.remove(snapdir .. "/dashboard.seq")
+	rex = setmetatable({
+		log = function(msg)
+			st.logs[#st.logs + 1] = msg
+		end,
+		call = function(method, args)
+			equal(method, "target.resolve", "the only Rex call")
+			equal(args.queries[1], "dash", "the block asked for")
+			st.resolved = st.resolved + 1
+			if not st.session then
+				return { results = { { status = "not_found" } } }
+			end
+			return {
+				results = { { status = "resolved", target = { session_id = st.session, window_id = "window:9" } } },
+			}
+		end,
+		block_type = function(def)
+			st.def = def
+		end,
+		tui = {
+			style = function()
+				return function(text)
+					return text
+				end
+			end,
+		},
+	}, { __index = real })
+	for _, name in ipairs(modules) do
+		package.loaded["extensions.raptorpack." .. name] = dofile(dir .. name .. ".lua")
+	end
+	snap = package.loaded["extensions.raptorpack.snap"]
+	dashboard = package.loaded["extensions.raptorpack.dashboard"]
+	package.loaded["extensions.raptorpack.cli"].run = function(argv, opts)
+		for i, a in ipairs(argv) do
+			equal(type(a), "string", "argv " .. i)
+		end
+		st.runs[#st.runs + 1] = table.concat(argv, " ") .. " timeout=" .. tostring((opts or {}).timeout)
+		return st.ok, "the agent is gone"
+	end
+end
+
+local function block()
+	return {
+		id = "dash",
+		state = {},
+		cache = {},
+		redraws = 0,
+		after = function(_, delay, fn)
+			st.tasks[#st.tasks + 1] = { delay = delay, fn = fn }
+		end,
+		every = function(_, delay, fn)
+			local h = { fn = fn }
+			function h.stop()
+				h.stopped = true
+			end
+			st[delay == dashboard.POLL and "poller" or "ticker"] = h
+			return h
+		end,
+		redraw = function(self)
+			self.redraws = self.redraws + 1
+		end,
+	}
+end
+
+--- The drawn screen without trailing blanks, one "\n" after each row.
+local function draw(b, width, height)
+	local frame = { width = width or 120, height = height or 45 }
+	local lines = {}
+	for y = 1, frame.height do
+		lines[y] = ""
+	end
+	function frame:print(_, y, ...)
+		assert(y >= 1 and y <= self.height, "a row outside the frame")
+		lines[y] = table.concat({ ... }):gsub("%s+$", "")
+	end
+	st.def.draw(b, frame)
+	return table.concat(lines, "\n") .. "\n"
+end
+
+--- Runs the queued tasks with a delay below `upto` (1 by default).
+local function run(upto)
+	local tasks = st.tasks
+	st.tasks = {}
+	for _, t in ipairs(tasks) do
+		if t.delay < (upto or 1) then
+			t.fn()
+		else
+			st.tasks[#st.tasks + 1] = t
+		end
+	end
+end
+
+local function poll()
+	st.poller.fn()
+	run()
+end
+
+--- A Dashboard drawn once, its session found, showing seq 10.
+local function ready()
+	load()
+	local b = block()
+	draw(b)
+	run()
+	publish(10, 100)
+	poll()
+	draw(b)
+	return b
+end
+
+--- Presses each key in turn, drawing and running its task after each.
+local function press(b, ...)
+	for _, name in ipairs({ ... }) do
+		st.def.keys[name](b)
+		run()
+		draw(b)
+	end
+end
+
+--- Left-clicks the first cell where the screen shows `needle`.
+local function click(b, needle, width)
+	local y = 0
+	for line in draw(b, width):gmatch("([^\n]*)\n") do
+		y = y + 1
+		local at = line:find(needle, 1, true)
+		if at then
+			local x = real.text.width(line:sub(1, at - 1)) + 1
+			st.def.on.mouse(b, { kind = "press", button = "left", x = x, y = y })
+			run()
+			draw(b, width)
+			return
+		end
+	end
+	error(needle .. ": not on the screen", 2)
+end
+
+local function selects(b, block_id, what)
+	equal(b.state.selected, block_id, what)
+end
+
+local tests = {}
+
+function tests.up_and_down_walk_tabs()
+	local b = ready()
+	selects(b, "block:1", "the start tab, the last one")
+	press(b, "down")
+	selects(b, "block:1", "no tab below")
+	press(b, "up")
+	selects(b, "block:5", "docs' most urgent agent")
+	press(b, "k")
+	selects(b, "block:6", "k: another session's tab")
+	press(b, "up")
+	selects(b, "block:6", "no tab above")
+	press(b, "j", "down")
+	selects(b, "block:1", "j and down")
+	equal(#st.runs, 0, "no CLI call while walking")
+end
+
+function tests.left_and_right_walk_agents()
+	local b = ready()
+	press(b, "left")
+	selects(b, "block:1", "the first card")
+	press(b, "right")
+	selects(b, "block:2", "right")
+	press(b, "l", "right")
+	selects(b, "block:3", "the last card")
+	press(b, "h")
+	selects(b, "block:2", "h")
+	equal(#st.runs, 0, "no CLI call while walking")
+end
+
+function tests.a_toggles_the_scope()
+	local b = ready()
+	press(b, "a")
+	equal(b.state.all, false, "own session")
+	selects(b, "block:6", "the newest of session:2")
+	has(draw(b), "This session · a")
+	has(draw(b), "TABS · 1")
+	press(b, "a")
+	selects(b, "block:6", "still shown, so kept")
+	has(draw(b), "TABS · 3")
+	equal(#st.runs, 0, "no CLI call")
+end
+
+function tests.tab_moves_the_keys_to_chat()
+	local b = ready()
+	publish(11, 101, function(e)
+		local chat = e.data.chats["window:1"].chat
+		for i = 1, 30 do
+			chat[#chat + 1] = { post = 10 + i, from = "you", at = 1798017900, text = "Post " .. i }
+		end
+	end)
+	poll()
+	draw(b)
+	press(b, "tab")
+	equal(b.state.chat_focus, true, "CHAT has the keys")
+	has(draw(b), "Tab agents")
+	press(b, "up", "k")
+	equal(b.state.chat_scroll, 2, "up and k")
+	press(b, "j")
+	equal(b.state.chat_scroll, 1, "j")
+	press(b, "down", "down")
+	equal(b.state.chat_scroll, 0, "not below the newest")
+	press(b, "pageup")
+	equal(b.state.chat_scroll, b.state.chat_page - 1, "PgUp")
+	press(b, "pagedown")
+	equal(b.state.chat_scroll, 0, "PgDn")
+	press(b, "right")
+	selects(b, "block:1", "the selection stays")
+	press(b, "tab", "right")
+	equal(b.state.chat_focus, false, "back to the agents")
+	selects(b, "block:2", "the arrows walk again")
+	equal(#st.runs, 0, "no CLI call")
+end
+
+function tests.a_key_brings_the_selection_back()
+	local b = ready()
+	st.def.keys.pagedown(b)
+	equal(b.state.away, true, "scrolled away")
+	press(b, "right")
+	equal(b.state.away, false, "a walk shows the selected card")
+end
+
+function tests.enter_goes_to_the_agent()
+	local b = ready()
+	press(b, "right", "enter")
+	equal(st.runs[1], "focus --agent block:2 --dashboard dash timeout=5", "the call")
+	st.def.keys.enter(b)
+	st.def.keys.enter(b)
+	run()
+	equal(#st.runs, 2, "one call at a time")
+	press(b, "tab", "enter")
+	equal(#st.runs, 3, "also from CHAT")
+end
+
+function tests.enter_without_agents_does_nothing()
+	load()
+	local b = block()
+	draw(b)
+	press(b, "up", "right", "a", "enter")
+	b.state.all = true
+	publish(10, 100, function(e)
+		e.data.agents = {}
+	end)
+	poll()
+	draw(b)
+	press(b, "up", "right", "a", "enter")
+	equal(#st.runs, 0, "no CLI call")
+end
+
+function tests.a_failure_toasts_and_stays()
+	local b = ready()
+	st.ok = false
+	press(b, "enter")
+	has(draw(b), "! the agent is gone\n Agent Dashboard")
+	equal(b.cache.closed, nil, "the Dashboard stays")
+	click(b, "╭ codex-1")
+	selects(b, "block:2", "clicks count the toast's row")
+	run(snap.TOAST + 1)
+	equal(draw(b):find("is gone", 1, true), nil, "gone after 4 s")
+	press(b, "enter")
+	equal(#st.runs, 2, "Enter works again")
+end
+
+function tests.q_and_escape_close()
+	local b = ready()
+	press(b, "q", "escape")
+	equal(st.runs[1], "dashboard close --block dash timeout=5", "q")
+	equal(st.runs[2], st.runs[1], "Esc")
+	st.ok = false
+	st.def.keys.q(b)
+	st.def.close(b)
+	run()
+	equal(b.cache.toast, nil, "no toast once closed")
+end
+
+function tests.a_click_selects_and_a_second_goes()
+	local b = ready()
+	click(b, "╭ codex-1")
+	selects(b, "block:2", "the first click selects")
+	equal(#st.runs, 0, "and doesn't go")
+	click(b, "Working")
+	equal(st.runs[1], "focus --agent block:2 --dashboard dash timeout=5", "the second goes")
+	press(b, "tab")
+	click(b, "╭ codex-1")
+	equal(#st.runs, 1, "from CHAT a click only selects")
+	equal(b.state.chat_focus, false, "and takes the keys back")
+end
+
+function tests.clicks_on_tabs_and_counts()
+	local b = ready()
+	click(b, "● site")
+	selects(b, "block:6", "a tab's most urgent agent")
+	click(b, "● api")
+	press(b, "right")
+	click(b, "● api")
+	selects(b, "block:2", "a click on the selected tab keeps its agent")
+	click(b, "1 needs you")
+	equal(b.state.all, false, "the counts")
+	click(b, "This session")
+	equal(b.state.all, true, "the scope")
+	local redraws = b.redraws
+	st.def.on.mouse(b, { kind = "press", button = "left", x = 2, y = 2 })
+	st.def.on.mouse(b, { kind = "press", button = "left", x = 2, y = 99 })
+	st.def.on.mouse(b, { kind = "press", button = "right", x = 2, y = 3 })
+	equal(b.redraws, redraws, "nothing there")
+	equal(b.state.all, true, "only the left button")
+	equal(#st.runs, 0, "no CLI call")
+end
+
+local names = {}
+for name in pairs(tests) do
+	names[#names + 1] = name
+end
+table.sort(names)
+real.exec({ "/bin/mkdir", "-p", snapdir })
+local ok, err = pcall(function()
+	for _, name in ipairs(names) do
+		tests[name]()
+	end
+end)
+rex, os.getenv = real, getenv
+for _, name in ipairs(modules) do
+	package.loaded["extensions.raptorpack." .. name] = nil
+end
+real.exec({ "/bin/rm", "-rf", home })
+assert(ok, err)
+print("test_dashboard_keys: " .. #names .. " passed")

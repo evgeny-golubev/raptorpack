@@ -365,9 +365,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 5, Task 14
 
-- [ ] 2.0's keys and clicks (Approach 5); Enter or a second click runs `focus --agent X --dashboard <self.id>`, `q`/Esc `dashboard close --block <self.id>`, with `cli.TALK_TIMEOUT`.
-- [ ] Tests: ↑↓ walks tabs, ←→ agents, `a` toggles scope, Tab moves keys to CHAT; no CLI call while walking; Enter logs `focus --agent <block> --dashboard <id>` with `timeout = 5`; a failure shows the toast and the Dashboard stays; `q` logs `dashboard close --block <id>`; a click on a card selects, a second goes; a click on the counts toggles scope; every argv element is a string.
-- [ ] run tests - must pass (`make check-server`)
+- [x] 2.0's keys and clicks (Approach 5); Enter or a second click runs `focus --agent X --dashboard <self.id>`, `q`/Esc `dashboard close --block <self.id>`, with `cli.TALK_TIMEOUT`.
+- [x] Tests: ↑↓ walks tabs, ←→ agents, `a` toggles scope, Tab moves keys to CHAT; no CLI call while walking; Enter logs `focus --agent <block> --dashboard <id>` with `timeout = 5`; a failure shows the toast and the Dashboard stays; `q` logs `dashboard close --block <id>`; a click on a card selects, a second goes; a click on the counts toggles scope; every argv element is a string.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 16: The CHAT title's Dashboard link
 
