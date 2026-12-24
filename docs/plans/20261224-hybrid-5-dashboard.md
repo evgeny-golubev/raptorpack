@@ -353,9 +353,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 2, Task 13
 
-- [ ] The block (Approach 5): flavor `dev.raptorpack.dashboard`; its session through `target.resolve`; polls `snap/dashboard.json` every 200 ms with `snap.lua`'s banners, `ensure` and toast; starts on `start_tab`; `self.state` holds selection, scope, CHAT focus and scroll; `methods.state` returns `drawn_seq`; scrolling with PgUp/PgDn/Space/b/g and the wheel. `init.lua` registers it.
-- [ ] Tests (fake `rex`, fake `cli.run`): a draw equals `page.w120.txt` with the banner rows; a new seq redraws; a stale heartbeat shows "reconnecting…" and runs `daemon --ensure` with backoff; an unknown schema shows the restart banner; `rex_link` false the doctor banner; `methods.state` gives `drawn_seq`; `test_init.lua` sees both block types.
-- [ ] run tests - must pass (`make check-server`)
+- [x] The block (Approach 5): flavor `dev.raptorpack.dashboard`; its session through `target.resolve`; polls `snap/dashboard.json` every 200 ms with `snap.lua`'s banners, `ensure` and toast; starts on `start_tab`; `self.state` holds selection, scope, CHAT focus and scroll; `methods.state` returns `drawn_seq`; scrolling with PgUp/PgDn/Space/b/g and the wheel. `init.lua` registers it.
+- [x] Tests (fake `rex`, fake `cli.run`): a draw equals `page.w120.txt` with the banner rows; a new seq redraws; a stale heartbeat shows "reconnecting…" and runs `daemon --ensure` with backoff; an unknown schema shows the restart banner; `rex_link` false the doctor banner; `methods.state` gives `drawn_seq`; `test_init.lua` sees both block types.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 15: Lua Dashboard block: keys and clicks
 

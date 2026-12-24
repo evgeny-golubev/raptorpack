@@ -1,6 +1,7 @@
--- The plugin's entry: registers the sidecar block type and starts the daemon,
--- which opens the sidecars and writes their snapshots.
+-- The plugin's entry: registers the block types and starts the daemon, which
+-- opens the blocks and writes their snapshots.
 require("extensions.raptorpack.sidecar")
+require("extensions.raptorpack.dashboard")
 local cli = require("extensions.raptorpack.cli")
 
 -- A block plugin can't run a detached command. `daemon --ensure` returns
