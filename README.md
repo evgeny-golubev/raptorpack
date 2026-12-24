@@ -85,8 +85,11 @@ Optional tools, for the features that use them:
 ## First run
 
 `raptorpack setup` lists what it can install, and you turn each item on or
-off. Then it shows what will change and asks before it writes anything. It
-backs up each file of yours the first time it changes it.
+off by its number. Then it shows what will change and asks before it writes
+anything. It backs up each file of yours the first time it changes it.
+
+The list has the items' titles, such as "Codex hooks" for `hooks-codex`. With
+`--only` you use the names in this table:
 
 | Item | What it installs |
 | --- | --- |

@@ -161,10 +161,10 @@ make check-isolated
 
 **Depends on:** Task 1, Task 2, Task 3, Task 4, Task 5, Task 6, Task 7, Task 8, Task 9
 
-- [ ] All commands from Testing are green.
-- [ ] `git grep -n '1\.0\.2\|plugin-changes\|plugin-pond\|raptorpack plugin \|raptorpack strip\|raptorpack\.lua' -- README.md docs/raptorpack agents plugins` shows only what is about 2.0 or older.
-- [ ] A build with the version 2.5.0, in a throwaway clone (`go build -ldflags "-X github.com/evgeny-golubev/raptorpack/internal/version.Version=2.5.0"`, never a tag in this repository): `version`, `help`, and the README's First run, Update and Uninstall followed step by step in a throwaway HOME on a throwaway Rex Server, through the guards of `tools/test-setup.sh`. Stand-ins: the build itself for `brew install`, a server on 127.0.0.1 through the `releases` ldflag for `update`. `brew uninstall` is skipped.
-- [ ] The user's real files have the sums of `/tmp/s6-real-before.txt`. Then that file goes. No `/tmp/r.*`, `/tmp/raptorpack-*` or `dist/` is left.
+- [x] All commands from Testing are green.
+- [x] `git grep -n '1\.0\.2\|plugin-changes\|plugin-pond\|raptorpack plugin \|raptorpack strip\|raptorpack\.lua' -- README.md docs/raptorpack agents plugins` shows only what is about 2.0 or older.
+- [x] A build with the version 2.5.0, in a throwaway clone (`go build -ldflags "-X github.com/evgeny-golubev/raptorpack/internal/version.Version=2.5.0"`, never a tag in this repository): `version`, `help`, and the README's First run, Update and Uninstall followed step by step in a throwaway HOME on a throwaway Rex Server, through the guards of `tools/test-setup.sh`. Stand-ins: the build itself for `brew install`, a server on 127.0.0.1 through the `releases` ldflag for `update`. `brew uninstall` is skipped.
+- [x] The user's real files have the sums of `/tmp/s6-real-before.txt`. Then that file goes. No `/tmp/r.*`, `/tmp/raptorpack-*` or `dist/` is left.
 
 ### Task 11: Update documentation
 
