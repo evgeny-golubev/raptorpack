@@ -872,6 +872,49 @@ func TestClaudePluginEarlierFolderAfter20(t *testing.T) {
 	h.wantClaudeEarlier(source, "codex")
 }
 
+// It stays when uninstall runs before a setup took it over, also after one that was
+// killed before it saved the list.
+func TestClaudePluginFolderFrom20Stays(t *testing.T) {
+	folder := claudeFolder(t)
+	source := `{"source": "directory", "path": "` + folder + `"}`
+	const list = `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`
+	for n := 0; ; n++ {
+		h := claudeWithEarlier(t, source)
+		editPut(t, h.Installed(), list, 0o600)
+		if n > 0 {
+			crashAt(t, n, func() error {
+				_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+				return err
+			})
+			if data, err := os.ReadFile(h.Installed()); err != nil {
+				t.Fatal(err)
+			} else if string(data) != list {
+				if n == 1 {
+					t.Fatal("no crash came before the list was saved")
+				}
+				return
+			}
+		}
+		out, err := h.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "Claude Code plugin stays, since it comes from your folder "+folder+". `claude plugin uninstall raptorpack@raptorpack` removes it.")
+		wantNone(t, out, "Removed:", "Run claude")
+		h.wantClaudeLog()
+		if h.wantClaudeEarlier(source, "codex"); t.Failed() {
+			t.Fatalf("after a crash at %d", n)
+		}
+	}
+}
+
+// What 2.0 installed from GitHub goes, also without a setup before.
+func TestClaudePluginGitHubFrom20Goes(t *testing.T) {
+	h := claudeWithEarlier(t, claudeOurs)
+	editPut(t, h.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
+	out, err := h.uninstall("", UninstallOptions{Yes: true})
+	runWant(t, out, err, "Removed: Claude Code plugin.")
+	h.wantClaudeLog("plugin uninstall raptorpack@raptorpack")
+	h.wantThere(false, h.Installed())
+}
+
 // The same while another plugin keeps the earlier marketplace away.
 func TestClaudePluginSetupAfterAStopBesideAnother(t *testing.T) {
 	for n, crashed := 1, true; crashed; n++ {
@@ -1091,6 +1134,11 @@ func TestClaudePluginOtherMarketplaceStays(t *testing.T) {
 		}
 		h.claudeTheirsLeft(why)
 		out, err := h.uninstall("", UninstallOptions{Yes: true})
+		if strings.Contains(c.source, `"path": "/src/raptorpack"`) {
+			runWant(t, out, err, "Claude Code plugin stays, since it comes from your folder /src/raptorpack.")
+			h.wantClaudeLog()
+			continue
+		}
 		runWant(t, out, err, "== Claude Code plugin\nRun claude plugin uninstall raptorpack@raptorpack\n<stop>", "Removed: Claude Code plugin.")
 		h.wantClaudeLog("plugin uninstall raptorpack@raptorpack")
 	}

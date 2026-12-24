@@ -856,7 +856,9 @@ marketplace add` on that folder.
   that the user had from it as `MarketplacePlugin`. It keeps neither when 2.0's setup had
   installed them: the list names the plugin, RaptorPack 3's doesn't, and the source
   isn't a folder. 2.0 added one only when the user's old marketplace came from it, so a
-  folder is always the user's. Uninstall adds that source again,
+  folder is always the user's. When 2.5 never took over a plugin from such a folder,
+  uninstall leaves it and only takes it off the list. Uninstall adds the source in
+  `Marketplace` again,
   installs the plugin from it, and gives it the options and the disabled state that ours
   has then. They are saved there before `claude` runs, and `ClaudeUnfinished` with them,
   until setup or uninstall has finished. The next run after a stopped one, whichever of

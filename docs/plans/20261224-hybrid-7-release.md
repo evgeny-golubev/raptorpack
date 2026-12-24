@@ -51,9 +51,9 @@ make check-isolated
 
 **Depends on:** none
 
-- [ ] In `leaveV3`: when `Marketplace` and `ClaudeFolder` are empty and the `raptorpack` marketplace is a folder that isn't ours, the plugin stays, the item leaves the list, and the text names the folder and the command that removes the plugin.
-- [ ] Test: 2.0's record, a folder source and no entry in `setup.json`, `uninstall --yes` without a setup before it; the same after a setup that was killed before it first saved the record. 2.0's GitHub source is still removed.
-- [ ] `go test -race ./internal/setup/... ./internal/cli/...`, golangci-lint.
+- [x] In `leaveV3`: when `Marketplace` and `ClaudeFolder` are empty and the `raptorpack` marketplace is a folder that isn't ours, the plugin stays, the item leaves the list, and the text names the folder and the command that removes the plugin.
+- [x] Test: 2.0's record, a folder source and no entry in `setup.json`, `uninstall --yes` without a setup before it; the same after a setup that was killed before it first saved the record. 2.0's GitHub source is still removed.
+- [x] `go test -race ./internal/setup/... ./internal/cli/...`, golangci-lint.
 
 ### Task 2: The script for the pictures
 

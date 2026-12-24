@@ -412,8 +412,8 @@ func (d dialog) keepSwitches(items []Item, blocked map[string]error) (others []I
 	return others, kept
 }
 
-// leaveV3 takes what RaptorPack 3 installed, maybe over 2.0's, from the list: this
-// uninstall leaves it.
+// leaveV3 takes what RaptorPack 3 installed, maybe over 2.0's, from the list, and a
+// Claude Code plugin from the user's own folder: this uninstall leaves them.
 func (d dialog) leaveV3(env Env, items []Item) {
 	_, unread := adoptV3(env, items)
 	if unread != nil {
@@ -423,6 +423,9 @@ func (d dialog) leaveV3(env Env, items []Item) {
 	for _, it := range items {
 		if it.claudeIsV3() {
 			theirs = append(theirs, job{item: it})
+			it.record.Programs = slices.DeleteFunc(it.record.Programs, func(id string) bool { return id == it.ID })
+		} else if folder := it.claudeLeftFolder(); folder != "" {
+			d.say("\n%s stays, since it comes from your folder %s. `claude plugin uninstall %s` removes it.\n", it.Title, folder, claudePluginID)
 			it.record.Programs = slices.DeleteFunc(it.record.Programs, func(id string) bool { return id == it.ID })
 		}
 		if len(it.adopted) == 0 {

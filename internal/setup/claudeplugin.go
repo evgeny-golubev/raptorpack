@@ -116,7 +116,8 @@ func (p *claudeEarlierPlugin) byHand(source string) string {
 // claudeFiles is what Claude Code's own files say: the user-scope version of
 // each plugin by its ID, whether the marketplace is known from our folder, and
 // the plugins from it beside the user's raptorpack. theirs is the source of another
-// marketplace of that name, as `claude plugin marketplace add` takes it. With
+// marketplace of that name, as `claude plugin marketplace add` takes it, and folder its
+// path when it is a folder, also when setup leaves that marketplace. With
 // problem there is such a marketplace, and with oldProblem the old one, that setup
 // leaves, so the user has to replace it by hand.
 type claudeFiles struct {
@@ -124,6 +125,7 @@ type claudeFiles struct {
 	marketplace bool
 	others      []string
 	theirs      string
+	folder      string
 	problem     string
 	old         bool
 	oldProblem  string
@@ -395,7 +397,22 @@ func (it Item) claudeFromV3() bool {
 func (it Item) claudeFrom20() bool {
 	r := it.record
 	files, _ := it.claude.read()
-	return it.recorded() && !filepath.IsAbs(files.theirs) && r.Marketplace == "" && (r.ClaudeFolder == "" || r.ClaudeUnfinished) && !it.claudeFromV3()
+	return it.recorded() && files.folder == "" && r.Marketplace == "" && (r.ClaudeFolder == "" || r.ClaudeUnfinished) && !it.claudeFromV3()
+}
+
+// claudeLeftFolder returns the user's folder that the plugin comes from, when only
+// 2.0's list names the plugin and setup never took it over.
+func (it Item) claudeLeftFolder() string {
+	if it.claude == nil || !it.recorded() || it.record.Marketplace != "" || it.record.ClaudeFolder != "" {
+		return ""
+	}
+	files, err := it.claude.read()
+	// For a trial, the normal install's marketplace is another folder, but not the user's.
+	normal := filepath.Join(v3State(it.home), filepath.Base(it.claude.market))
+	if err != nil || files.installed[claudePluginID] == "" || files.folder == normal {
+		return ""
+	}
+	return files.folder
 }
 
 // claudeCommands returns the arguments of each `claude` that Apply runs.
@@ -1110,6 +1127,7 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 		if files.marketplace = c.isOurs(ours.Source); files.marketplace {
 			files.others = fromOurs
 		} else {
+			files.folder = claudeSourceFolder(ours.Source)
 			source, err := claudeSource(ours.Source)
 			if err == nil && len(unknown) > 0 {
 				err = fmt.Errorf("setup can't install %s again", strings.Join(unknown, ", "))
@@ -1155,8 +1173,8 @@ func claudeByHand(marketplace string, why error) string {
 // isOurs tells whether a marketplace with that source comes from our folder,
 // which claude may know by another name, such as /tmp/x and /private/tmp/x.
 func (c *claudePlugin) isOurs(source map[string]json.RawMessage) bool {
-	var kind, path string
-	if json.Unmarshal(source["source"], &kind) != nil || json.Unmarshal(source["path"], &path) != nil || kind != "directory" {
+	path := claudeSourceFolder(source)
+	if path == "" {
 		return false
 	}
 	if filepath.Clean(path) == c.market {
@@ -1168,6 +1186,15 @@ func (c *claudePlugin) isOurs(source map[string]json.RawMessage) bool {
 	}
 	ours, err := os.Stat(c.market)
 	return err == nil && os.SameFile(theirs, ours)
+}
+
+// claudeSourceFolder returns the path of a source that is a folder, or "".
+func claudeSourceFolder(source map[string]json.RawMessage) string {
+	var kind, path string
+	if json.Unmarshal(source["source"], &kind) != nil || json.Unmarshal(source["path"], &path) != nil || kind != "directory" {
+		return ""
+	}
+	return path
 }
 
 func claudeNewNames() string {
