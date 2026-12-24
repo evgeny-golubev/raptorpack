@@ -512,9 +512,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 18, Task 25
 
-- [ ] `TestSnapFixtures -update` also writes `testdata/resume/record.json` from Task 25's builder: a claude agent with a session, an `nvim` with args, a shell in a folder, two sessions, instance `instance-old`.
-- [ ] Tests: regenerating twice is byte for byte; every other fixture stays the same.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...`)
+- [x] `TestSnapFixtures -update` also writes `testdata/resume/record.json` from Task 25's builder: a claude agent with a session, an `nvim` with args, a shell in a folder, two sessions, instance `instance-old`.
+- [x] Tests: regenerating twice is byte for byte; every other fixture stays the same.
+- [x] run tests - must pass (`go test -race ./internal/daemon/...`)
 
 ### Task 27: Lua resume typing
 

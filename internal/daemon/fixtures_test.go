@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
+	"github.com/evgeny-golubev/raptorpack/internal/resume"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
@@ -29,7 +31,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-var update = flag.Bool("update", false, "write testdata/snap again")
+var update = flag.Bool("update", false, "write the fixtures in testdata again")
 
 const (
 	goldenClock = 1798018200 // 2026-12-23T09:30:00Z, the Lua tests' clock
@@ -174,6 +176,41 @@ func TestSnapFixtures(t *testing.T) {
 	data, err = json.MarshalIndent(names, "", "  ")
 	uiMust(t, err)
 	snapFixture(t, filepath.Join(folder, "names.json"), append(data, '\n'))
+
+	file := filepath.Join(t.TempDir(), resume.File)
+	uiMust(t, resume.Write(file, resumeRecord(t)))
+	got, err = os.ReadFile(file)
+	uiMust(t, err)
+	snapFixture(t, filepath.Join("..", "..", "testdata", "resume", "record.json"), got)
+}
+
+// resumeRecord is the record of a Rex instance that is gone: an agent and a program in
+// one session, a shell in another.
+func resumeRecord(t *testing.T) resume.Record {
+	t.Helper()
+	r := &recorder{
+		adapters: map[agent.Kind]agent.Adapter{agent.Claude: &resumeAgents{
+			program: "claude", flag: "--resume",
+			sessions: map[int]agent.Session{11: {ID: "0b7c1f52-claude", Transcript: "/transcripts/0b7c1f52-claude.jsonl", Folder: "/src/app"}},
+		}},
+		args: func(context.Context, int) (string, error) { return "nvim +12 internal/auth/login.go\n", nil },
+		now:  func() time.Time { return time.Unix(goldenClock, 0) },
+	}
+	panes := r.record(t.Context(), []rexPane{
+		{session: "session:1", window: "window:1", block: "block:1", pid: 11, program: "claude", cwd: "/src/app", agent: agent.Identity{Kind: agent.Claude, PID: 11}},
+		{session: "session:1", window: "window:1", block: "block:2", label: "editor", pid: 12, program: "nvim", cwd: "/src/app"},
+		{session: "session:2", window: "window:2", block: "block:3", pid: 13, program: "-zsh", cwd: "/src/notes"},
+	}, "allow_full")
+
+	want := []string{"agent claude --resume 0b7c1f52-claude", "program nvim +12 internal/auth/login.go", "shell "}
+	var got []string
+	for _, p := range panes {
+		got = append(got, string(p.Kind)+" "+p.Command)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the resume record has %q, want %q", got, want)
+	}
+	return resume.Record{Instance: "instance-old", SavedAt: goldenClock, Panes: panes}
 }
 
 func checkDashboardFixture(t *testing.T, dir string) {

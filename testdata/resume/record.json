@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "instance": "instance-old",
+  "saved_at": 1798018200,
+  "panes": [
+    {
+      "session_id": "session:1",
+      "block_id": "block:1",
+      "window_id": "window:1",
+      "label": "",
+      "cwd": "/src/app",
+      "kind": "agent",
+      "command": "claude --resume 0b7c1f52-claude"
+    },
+    {
+      "session_id": "session:1",
+      "block_id": "block:2",
+      "window_id": "window:1",
+      "label": "editor",
+      "cwd": "/src/app",
+      "kind": "program",
+      "command": "nvim +12 internal/auth/login.go"
+    },
+    {
+      "session_id": "session:2",
+      "block_id": "block:3",
+      "window_id": "window:2",
+      "label": "",
+      "cwd": "/src/notes",
+      "kind": "shell"
+    }
+  ]
+}
