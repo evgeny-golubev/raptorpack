@@ -594,6 +594,37 @@ func TestRexPluginInAnEmptyFolder(t *testing.T) {
 	}
 }
 
+// What the user had edited stays after uninstall, which names it, and doesn't keep
+// the next setup from installing the plugin.
+func TestRexPluginBesideItsBackups(t *testing.T) {
+	for _, purge := range []bool{false, true} {
+		h := newItemHome(t)
+		out, err := h.setup("", onlyRex)
+		runWant(t, out, err, "Installed: Rex plugin.")
+		editPut(t, h.lua, "mine", 0o644)
+		out, err = h.setup("y\n", SetupOptions{Only: onlyRex.Only})
+		runWant(t, out, err, "Installed: Rex plugin.")
+		for range 2 { // the second record doesn't list the backup
+			out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: purge})
+			runWant(t, out, err, "Removed: Rex plugin.", "These backups stay", "\n  "+h.lua+backupSuffix+"\n")
+			editWantNames(t, h.lua, filepath.Base(h.lua)+backupSuffix)
+			out, err = h.setup("", onlyRex)
+			runWant(t, out, err, "Installed: Rex plugin.")
+			h.rexState(Current)
+			editWant(t, h.lua+backupSuffix, "mine", 0o644)
+		}
+
+		if _, err = h.uninstall("", UninstallOptions{Yes: true, Purge: purge}); err != nil {
+			t.Fatal(err)
+		}
+		editPut(t, filepath.Join(h.LuaPlugin(), "mine.lua"), "mine", 0o644)
+		before := h.snapshot()
+		_, err = h.setup("", onlyRex)
+		runWantErr(t, err, h.LuaPlugin()+" is there already")
+		h.wantSnapshot(before)
+	}
+}
+
 func TestRexPluginChecksTheServer(t *testing.T) {
 	const unknown = "Setup can't check that Rex Server is 1.1 or later"
 	h := newItemHome(t)

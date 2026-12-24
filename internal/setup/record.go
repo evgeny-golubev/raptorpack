@@ -279,6 +279,19 @@ func (r *record) dropsBackup(rec fileRecord, s step) bool {
 	return bytes.Equal(data, s.after)
 }
 
+// backupsLeft lists the backups beside those of the files that are no longer ours.
+func (r *record) backupsLeft(files []string) (backups []string) {
+	for _, path := range files {
+		if _, ours := r.Files[path]; ours {
+			continue
+		}
+		if info, err := os.Lstat(path + backupSuffix); err == nil && info.Mode().IsRegular() {
+			backups = append(backups, path+backupSuffix)
+		}
+	}
+	return backups
+}
+
 // tidy removes the folders that no file of ours needs any more, and saves. With
 // links it also puts those links back. One that can't be put back yet stays
 // recorded, and linksLeft says why.

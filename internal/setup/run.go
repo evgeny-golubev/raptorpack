@@ -339,6 +339,7 @@ func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop 
 	// A link that an earlier uninstall left comes back before a switch turns on
 	// the lines that need it. The last tidy reports what can't be done.
 	_, _ = record.tidy(true)
+	installed := slices.Sorted(maps.Keys(record.Files))
 	written := map[string][]byte{}
 	for _, j := range slices.Backward(jobs) {
 		if slices.ContainsFunc(failed, func(f job) bool { return tied(j.item, f.item) }) {
@@ -370,6 +371,10 @@ func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop 
 	}
 	if len(removed) > 0 {
 		d.say("\nRemoved: %s.\n", titles(removed))
+	}
+	if backups := record.backupsLeft(installed); len(backups) > 0 {
+		d.say("\nThese backups stay, with what was in the files before setup changed them. Delete them once you don't need them:\n  %s\n",
+			strings.Join(backups, "\n  "))
 	}
 	if len(kept) > 0 {
 		d.say("\nNot removed: %s.\nCorrect the error below, then run `raptorpack uninstall` again.\n", titles(kept))

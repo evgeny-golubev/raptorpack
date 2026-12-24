@@ -418,6 +418,10 @@ func isLeftover(d fs.DirEntry) bool {
 	return isFinderFile(d) || d.Type().IsRegular() && unfinishedFile.MatchString(d.Name())
 }
 
+func isBackup(d fs.DirEntry) bool {
+	return d.Type().IsRegular() && strings.HasSuffix(d.Name(), backupSuffix)
+}
+
 // removeLeftovers removes the unfinished copies of the file, or of its backup, that
 // a killed run left beside it.
 func (f File) removeLeftovers() error {

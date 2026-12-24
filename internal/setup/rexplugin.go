@@ -209,8 +209,8 @@ func unlistedPlugin(env Env) string {
 	}
 	if there.IsDir() {
 		entries, err := os.ReadDir(folder)
-		if err == nil && !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return !isLeftover(e) }) {
-			return "" // such as after a setup that failed at the first file
+		if err == nil && !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return !isLeftover(e) && !isBackup(e) }) {
+			return "" // such as after a setup that failed at the first file, or an uninstall
 		}
 	}
 	r, err := loadRecord(env.Paths.Home, env.Paths.Installed())
