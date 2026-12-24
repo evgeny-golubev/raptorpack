@@ -34,6 +34,7 @@ REAL_HOME=$(dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null | sed -
 {
 	printf '#!/bin/bash\nn='%s'\n' "$N"
 	cat <<'EOF'
+[ "${1:-}" = --version ] && exec echo "1.0.0 (stub)"
 printf -v argv ' %q' "$0" "HOME=$HOME" "PATH=$PATH" "$@"
 printf '%s\n' "${argv# }" >>"$n/argv.codex"
 if [ "${1:-}" = queue ]; then
@@ -112,6 +113,7 @@ EOF
 {
 	printf '#!/bin/bash\nn='%s' src='%s' home='%s' cwd='%s' repo='%s'\n' "$N" "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app" "$N/repo"
 	cat <<'EOF'
+[ "${1:-}" = --version ] && exec echo "1.0.0 (stub)"
 printf -v argv ' %q' "$0" "HOME=$HOME" "PATH=$PATH" "$@"
 printf '%s\n' "${argv# }" >>"$n/argv.claude"
 for arg; do
@@ -144,8 +146,9 @@ EOF
 # The PIDs of every daemon running from this run's binary: os.Executable may
 # give /private/tmp for /tmp.
 daemon_pids() {
-	ps -axww -o pid=,command= | awk -v suffix="${N#/tmp}/bin/raptorpack daemon" '
-		{ pid = $1; $1 = ""; sub(/^ /, "") }
+	# As an argument the suffix would have ps show this awk as a daemon too.
+	ps -axww -o pid=,command= | SUFFIX="${N#/tmp}/bin/raptorpack daemon" awk '
+		{ suffix = ENVIRON["SUFFIX"]; pid = $1; $1 = ""; sub(/^ /, "") }
 		substr($0, length($0) - length(suffix) + 1) == suffix { print pid }'
 }
 
@@ -1973,20 +1976,21 @@ smoke_e2e_hub_restore() {
 
 R='' RSHELL='' RCLAUDE='' RLESS=''
 
-# Types into $RSHELL until its shell has written what it is to
+# Types into pane $1 until its shell has written what it is to
 # $N/resume-path.out.
 restored_shell_says() {
 	[ -f "$N/resume-path.out" ] && return
-	rx send -b "$RSHELL" --submit '{ echo "$0"; echo "HOME=$HOME"; echo "PATH=$PATH"; command -v claude; }'" >'$N/resume-path.tmp'; mv '$N/resume-path.tmp' '$N/resume-path.out'" >/dev/null
+	rx send -b "$1" --submit '{ echo "$0"; echo "HOME=$HOME"; echo "PATH=$PATH"; command -v claude; }'" >'$N/resume-path.tmp'; mv '$N/resume-path.tmp' '$N/resume-path.out'" >/dev/null
 	sleep 0.5
 	[ -f "$N/resume-path.out" ]
 }
 
 # The precondition of all typing: a shell Rex restores is a login shell with
 # the test HOME and the fixed PATH, where claude is the stub. Fails the run at
-# once if not, as the resumed command would run the user's claude.
+# once if not, as the resumed command would run the user's claude. $1 is its pane.
 restored_shell_is_safe() {
-	within_ms 15000 restored_shell_says
+	rm -f "$N/resume-path.out"
+	within_ms 15000 restored_shell_says "$1"
 	got=$(cat "$N/resume-path.out" 2>/dev/null)
 	want=$(printf '%s\nHOME=%s\nPATH=%s\n%s' -zsh "$HOME" "$PATH" "$N/bin/claude")
 	[ "$got" = "$want" ] || {
@@ -2088,13 +2092,63 @@ smoke_e2e_resume() {
 	RESUME=$RAPTORPACK_HOME/state/resume
 	R=$(rx new e2e-resume) || return 1
 	RSHELL=$(focused_block "$R") || return 1
+	# Made as resume_steps makes the pane that claude is typed into.
+	ran=$(rx run -s "$R" -b "$RSHELL" --split=below --focus=false --cwd "$N" -- /bin/sleep 1000) || return 1
 	restart_server || return 1
-	restored_shell_is_safe
+	restored_shell_is_safe "$RSHELL"
+	restored_shell_is_safe "$ran"
 	resume_steps
 	ok=$?
 	"$RP" settings set resume.enabled false >/dev/null || ok=1
 	rx kill "$R" >/dev/null || ok=1
 	return "$ok"
+}
+
+U=''
+
+# Prints the sidecars, ponds and Dashboards of every session.
+our_blocks() {
+	ids=$(rx "do" -s "$U" -e "for _, s in ipairs(rex.call('session.list').sessions) do print(s.session_id) end") && [ -n "$ids" ] || {
+		echo "no session list"
+		return
+	}
+	for id in $ids; do
+		for flavor in sidecar pond dashboard; do
+			flavored "$id" "dev.raptorpack.$flavor"
+		done
+	done
+}
+
+no_blocks_of_ours() {
+	[ -z "$(our_blocks)" ]
+}
+
+# `uninstall` closes our blocks before it stops the daemon, so none of them
+# starts a new one. The last smoke, as no daemon is left.
+smoke_e2e_uninstall() {
+	"$RP" settings set pond.auto_show true >/dev/null || return 1
+	U=$(new_session e2e-uninstall) || return 1
+	shell=$(focused_block "$U") || return 1
+	agent=$(rx run -s "$U" -b "$shell" --split=below --focus=false --shell=none -- "$N/bin/claude") || return 1
+	wait_blocks "$U" dev.raptorpack.pond 1 || return 1
+	"$RP" dashboard --for "$agent" || return 1
+	for flavor in sidecar dashboard; do
+		wait_blocks "$U" "dev.raptorpack.$flavor" 1 || return 1
+	done
+	"$RP" uninstall --yes </dev/null >"$N/uninstall.out" 2>&1 || {
+		cat "$N/uninstall.out" >&2
+		return 1
+	}
+	within 50 no_blocks_of_ours || {
+		echo "left after uninstall: $(our_blocks)" >&2
+		return 1
+	}
+	# A block left open would start a daemon after 5 s without a heartbeat.
+	sleep 8
+	[ -z "$(daemon_pids)" ] || {
+		echo "a daemon runs again after uninstall" >&2
+		return 1
+	}
 }
 
 no_real_agents
@@ -2137,4 +2191,5 @@ guarded timing_e2e_dashboard
 guarded smoke_e2e_pond
 guarded smoke_e2e_hub_restore
 guarded smoke_e2e_resume
+guarded smoke_e2e_uninstall
 summary

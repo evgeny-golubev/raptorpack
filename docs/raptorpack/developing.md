@@ -54,7 +54,7 @@ and run `setup --only <item>` again for the item you changed.
 | `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
 | `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, `assets/rex/test.lua`, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
-| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. A tab with looping stub agents checks the conversation: the doorbell, the talk verbs, Claude's waiter, `codex queue`, the user's cancel from the sidecar, and that a plain shell isn't the user (`smoke_e2e_doorbell`, `smoke_e2e_talk_verbs`, `smoke_e2e_claude_waiter`, `smoke_e2e_codex_queue`, `smoke_e2e_held_user`, and `timing_e2e_talk`: each `answer` and `cancel --sidecar` in under 500 ms). Hub runs of the stubs check a oneshot's progress and answer, a `codex exec` oneshot whose float closes, an interactive run toggled and stopped from the sidecar with claude-1's details kept, and partners after a restart of Rex Server with Rex's restored shells closed (`smoke_e2e_hub_oneshot`, `smoke_e2e_hub_codex`, `smoke_e2e_hub_toggle_stop`, `smoke_e2e_hub_restore`, and `timing_e2e_hub`: each `hub toggle` and `hub stop --sidecar` in under 500 ms). The Dashboard opens as a float, from CHAT and as a tab, and goes to an agent (`smoke_e2e_dashboard`, and `timing_e2e_dashboard`: each focus and jump in under 500 ms). The pond opens by itself and by its toggle (`smoke_e2e_pond`), and a stub `claude` and a `less` come back after a restart of Rex Server (`smoke_e2e_resume`). `smoke_e2e_hub_path` runs first, as a precondition. An early smoke stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
+| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. A tab with looping stub agents checks the conversation: the doorbell, the talk verbs, Claude's waiter, `codex queue`, the user's cancel from the sidecar, and that a plain shell isn't the user (`smoke_e2e_doorbell`, `smoke_e2e_talk_verbs`, `smoke_e2e_claude_waiter`, `smoke_e2e_codex_queue`, `smoke_e2e_held_user`, and `timing_e2e_talk`: each `answer` and `cancel --sidecar` in under 500 ms). Hub runs of the stubs check a oneshot's progress and answer, a `codex exec` oneshot whose float closes, an interactive run toggled and stopped from the sidecar with claude-1's details kept, and partners after a restart of Rex Server with Rex's restored shells closed (`smoke_e2e_hub_oneshot`, `smoke_e2e_hub_codex`, `smoke_e2e_hub_toggle_stop`, `smoke_e2e_hub_restore`, and `timing_e2e_hub`: each `hub toggle` and `hub stop --sidecar` in under 500 ms). The Dashboard opens as a float, from CHAT and as a tab, and goes to an agent (`smoke_e2e_dashboard`, and `timing_e2e_dashboard`: each focus and jump in under 500 ms). The pond opens by itself and by its toggle (`smoke_e2e_pond`), and a stub `claude` and a `less` come back after a restart of Rex Server (`smoke_e2e_resume`). Last, `uninstall` closes every block and no daemon starts again (`smoke_e2e_uninstall`). `smoke_e2e_hub_path` runs first, as a precondition. An early smoke stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
 | `make check-flaky` | `check-server` and `check-e2e` twice each. Any failure fails | The same |
 | `make check-isolated` | `check`, `check-server` and `check-e2e` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
 | `make check-live` | Tries the Rex client. Prints a `GUESS` line for what nobody has checked in the real Rex yet | **The real Rex.** Creates a session, opens panes in it and destroys it |
@@ -231,14 +231,16 @@ restores. The daemon also puts `HOME=<its HOME>` in front of a Hub command while
 
 - `check-e2e` sets `pond.auto_show` and `resume.enabled` to false before its Rex
   Server starts, and stops when that didn't work. So the other smokes see no
-  strip, and nothing is typed in their restarts. Only `smoke_e2e_pond` and
-  `smoke_e2e_resume` turn them on, and they turn them off again on every path.
+  strip, and nothing is typed in their restarts. Only `smoke_e2e_pond`,
+  `smoke_e2e_resume` and `smoke_e2e_uninstall` turn one on.
 - A restart of Rex Server ends the stub agents, so the smokes that restart it run
   last: `smoke_e2e_hub_restore`, then `smoke_e2e_resume`. A new smoke goes before
-  them.
+  them. Only `smoke_e2e_uninstall` comes after them, as it stops the daemon: it runs
+  `raptorpack uninstall` with a sidecar, a pond and the Dashboard open, and none of
+  them may stay or start a new daemon.
 - `smoke_e2e_resume` restarts Rex Server three times. The first restart, still
   with resume off, checks that a restored shell is a login zsh with the test HOME,
-  the fixed PATH and the stub `claude`. If not, the whole run ends there, as the
+  the fixed PATH and the stub `claude`, also in a pane made as the typed one is. If not, the whole run ends there, as the
   typed command could start a real agent. After the second, `claude --resume <id>`
   must run once and `less` must be back. The third, with resume off, must type
   nothing.
@@ -246,7 +248,8 @@ restores. The daemon also puts `HOME=<its HOME>` in front of a Hub command while
   an earlier instance by hand, whose command is `$N/bin/resume-probe one`. That
   stub writes its arguments and folder to `$N/argv.resume-probe`. One restart
   checks the restored shell, and after the next the probe must run once, in its
-  folder, while the sidecar keeps drawing. Then the plugin starts again, and
+  folder, while the sidecar keeps drawing, although its prompt in zsh's vi mode has
+  a half-typed command. Then the plugin starts again, and
   nothing more may be typed.
 - **Test the resume commands of real agents as text only,** in Go and Lua unit
   tests. A smoke may type only a stub from `$N/bin` or a harmless system program,
@@ -311,15 +314,16 @@ goes on only once its checks in [hook-checks.md](hook-checks.md) have passed.
 ## Running a build beside 1.x
 
 Your Rex may run the 1.x Lua from another checkout. Give the build its own folder,
-and turn its own sidecars off before the daemon of this build starts. "Trying it
-beside 1.x" in the design says why. If the folder already has a `config.toml`, add
-the setting there by hand, since `printf` here writes the file anew.
+and turn its own sidecars, ponds and resume off before the daemon of this build
+starts. "Trying it beside 1.x" in the design says why. If the folder already has a
+`config.toml`, add the three settings there by hand, since `printf` here writes the
+file anew.
 
 ```sh
 make build
 export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
 mkdir -p "$RAPTORPACK_HOME/config"
-printf '[sidecar]\nauto_show = false\n' > "$RAPTORPACK_HOME/config/config.toml"
+printf '[sidecar]\nauto_show = false\n[pond]\nauto_show = false\n[resume]\nenabled = false\n' > "$RAPTORPACK_HOME/config/config.toml"
 bin/raptorpack daemon
 ```
 
