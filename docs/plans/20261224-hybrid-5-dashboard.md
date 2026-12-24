@@ -442,10 +442,10 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** none
 
-- [ ] `pond_sprites.lua`: the 1.x sprites and glyphs (`rex-crab-pond/sprites.lua` and `glyphs.lua`), loaded with `require`.
-- [ ] `pond_scene.lua`: the first part of v3's (outfits, `group`, `view`), with `view(data, now)` reading `members` (agent, model, effort, state, name, block) and the shown member's subagents in `data.agents` that `box_agents_open.running(a, now)` calls running; colours from `theme.of(kind)`.
-- [ ] Tests (inline tables): the selected member is the main crab; working members are busy; running subagents are crabs, finished or silent ones not; outfits by model and effort; grouping order.
-- [ ] run tests - must pass (`make check-server`)
+- [x] `pond_sprites.lua`: the 1.x sprites and glyphs (`rex-crab-pond/sprites.lua` and `glyphs.lua`), loaded with `require`.
+- [x] `pond_scene.lua`: the first part of v3's (outfits, `group`, `view`), with `view(data, now)` reading `members` (agent, model, effort, state, name, block) and the shown member's subagents in `data.agents` that `box_agents_open.running(a, now)` calls running; colours from `theme.of(kind)`.
+- [x] Tests (inline tables): the selected member is the main crab; working members are busy; running subagents are crabs, finished or silent ones not; outfits by model and effort; grouping order.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 22: Lua pond drawing
 
