@@ -12,10 +12,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -138,13 +140,61 @@ func TestSnapFixtures(t *testing.T) {
 		}
 	}
 
+	data, err := json.Marshal(dashboardFixture(t))
+	uiMust(t, err)
+	// With a writer of its own, so that its seq stays when the others get one more.
+	dir = t.TempDir()
+	w, err = snap.New(dir, func() time.Time { return clock })
+	uiMust(t, err, w.Write(dashboardName, dashboardKind, data))
+	got, err := os.ReadFile(filepath.Join(dir, dashboardName+".json"))
+	uiMust(t, err)
+	snapFixture(t, filepath.Join(folder, dashboardName+".json"), got)
+	checkDashboardFixture(t, dir)
+
 	names := map[string]string{}
 	for _, window := range []string{"window:1", "tab-2.a_b", "w/../x", "tab 1", "é"} {
 		names[window] = snap.FileName(window)
 	}
-	data, err := json.MarshalIndent(names, "", "  ")
+	data, err = json.MarshalIndent(names, "", "  ")
 	uiMust(t, err)
 	snapFixture(t, filepath.Join(folder, "names.json"), append(data, '\n'))
+}
+
+func checkDashboardFixture(t *testing.T, dir string) {
+	t.Helper()
+	e, d, _ := readDashboard(t, dir)
+	if e.Kind != dashboardKind || !d.RunsRead || d.StartTab != "window:1" {
+		t.Errorf("dashboard: kind %q, runs read %v, start_tab %q", e.Kind, d.RunsRead, d.StartTab)
+	}
+	states, sessions, tabs := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	hubs, runs, masked := 0, 0, false
+	for _, a := range d.Agents {
+		states[a.State], sessions[a.SessionID], tabs[a.TabID] = true, true, true
+		if a.Hub && a.Task != "" {
+			hubs++
+		}
+		masked = masked || strings.HasPrefix(a.Msg, "Push to https://")
+		for _, r := range a.Runs {
+			runs++
+			if r.At < goldenClock-dashboard.Hour || r.At > goldenClock {
+				t.Errorf("dashboard has a run outside the hour: %+v", r)
+			}
+		}
+	}
+	for _, state := range dashboard.States {
+		if !states[state] {
+			t.Errorf("dashboard has no agent that is %s", state)
+		}
+	}
+	if len(sessions) != 2 || len(tabs) != 3 || hubs != 1 || runs != 5 {
+		t.Errorf("dashboard has %d sessions, %d tabs, %d Hub runs and %d runs, want 2, 3, 1 and 5", len(sessions), len(tabs), hubs, runs)
+	}
+	if !masked || bytes.Contains(e.Data, []byte("hunter2")) {
+		t.Errorf("dashboard has no masked msg: %s", e.Data)
+	}
+	if len(d.Chats) != 1 || len(d.Chats["window:1"].Chat) == 0 {
+		t.Errorf("dashboard's chats are %+v, want those of window:1 only", d.Chats)
+	}
 }
 
 func snapFixture(t *testing.T, path string, data []byte) {
@@ -519,6 +569,111 @@ func hubRuns(t *testing.T) sessiontab.Snapshot {
 		Tab: "demo", Members: list, Selected: "block:1", Agent: agent.Claude, Title: claude.Title, Model: claude.Model,
 		Branch: "main", Repo: "/tmp/demo", Settings: config.Items(config.Defaults()), Runs: shown,
 	}
+}
+
+// dashboardFixture is the Dashboard's reading at the golden clock: two sessions with
+// three tabs, of which the conversation knows the first.
+func dashboardFixture(t *testing.T) dashboard.Snapshot {
+	isolate(t)
+	var shown dashboard.Snapshot
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Unix(goldenClock, 0)))
+		ctx := testContext(t)
+		pane := func(kind agent.Kind, pid int, tab, label string) wire.AgentPane {
+			p := dashPane(kind, fmt.Sprintf("block:%d", pid), pid, tab)
+			p.SessionID, p.Tab, p.Folder = "session:1", label, "/src/"+label
+			return p
+		}
+		login, review, notes := pane(agent.Claude, 1, "window:1", "api"), pane(agent.Codex, 2, "window:1", "api"), pane(agent.Claude, 3, "window:1", "api")
+		review.Label = "Hub: codex · Review the login change"
+		guide, links := pane(agent.Claude, 4, "window:2", "docs"), pane(agent.Pi, 5, "window:2", "docs")
+		push, theme := pane(agent.Codex, 6, "window:3", "site"), pane(agent.Claude, 7, "window:3", "site")
+		push.SessionID, push.Session = "session:2", "home"
+		theme.SessionID, theme.Session = "session:2", "home"
+		d := newDashTrial(t, login, review, notes, guide, links, push, theme)
+
+		status := func(p wire.AgentPane, state, kind, msg string, ago time.Duration) {
+			d.status(p.BlockID, fmt.Sprintf(`{"state":%q,"kind":%q,"msg":%q,"updated_at":%q}`, state, kind, msg, dashStamp(ago)))
+		}
+		status(login, rex.PaneWorking, "", "Running the login tests", time.Minute)
+		status(review, rex.PaneWorking, "", "", 3*time.Minute)
+		status(notes, rex.PaneIdle, "", "", 3*time.Hour)
+		status(guide, rex.PaneDone, "", "The guide is ready", 12*time.Minute)
+		status(links, rex.PaneError, "", "The link check failed", 8*time.Minute)
+		status(push, rex.PaneBlocked, "permission", "Push to https://bot:hunter2@git.example/site?", 2*time.Minute)
+		status(theme, rex.PaneIdle, "", "", 40*time.Minute)
+
+		turnEnd := func(ms int, ago time.Duration) string {
+			return fmt.Sprintf(`{"type":"system","subtype":"turn_duration","durationMs":%d,"timestamp":%q}`, ms, dashStamp(ago))
+		}
+		used := func(percent float64) *float64 { return &percent }
+		sessions := map[int]agent.Session{
+			1: {
+				Title: "Fix the login", Model: "claude-opus-4-7", Effort: "high", Used: used(42.5),
+				Transcript: d.write("login.jsonl",
+					claudePrompt("Find why the login fails", 2*time.Hour), turnEnd(600_000, 110*time.Minute),
+					claudePrompt("Add a test for the expired token", 50*time.Minute), turnEnd(720_000, 38*time.Minute),
+					claudePrompt("Now fix it and run all the tests", 4*time.Minute)),
+			},
+			3: {
+				Title: "Release notes", Model: "claude-opus-4-7", Used: used(12),
+				Transcript: d.write("notes.jsonl", claudePrompt("Draft the release notes", 3*time.Hour+time.Minute), turnEnd(60_000, 3*time.Hour)),
+			},
+			4: {
+				Title: "Write a guide for people who come from the old version and want to keep their settings", Model: "claude-opus-4-7", Used: used(91),
+				Transcript: d.write("guide.jsonl", claudePrompt("Write the upgrade guide", 30*time.Minute), turnEnd(1_080_000, 12*time.Minute)),
+			},
+			6: {
+				Title: "Publish the site", Model: "gpt-5.5", Effort: "medium",
+				Transcript: d.write("push.jsonl",
+					fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"task_started"}}`, dashStamp(6*time.Minute)),
+					fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Build the site and push it"}]}}}`, dashStamp(6*time.Minute)),
+					codexTokens(50_000, 200_000)),
+			},
+			7: {
+				Title: "Dark theme", Model: "claude-opus-4-7", Used: used(27),
+				Transcript: d.write("theme.jsonl", claudePrompt("Try a dark theme", 45*time.Minute), turnEnd(300_000, 40*time.Minute)),
+			},
+		}
+		d.adapter.set(func() { d.adapter.sessions = sessions })
+
+		all := d.talk.threads
+		sync := func(panes ...threads.SeenPane) {
+			uiMust(t, all.Sync(ctx, threads.Seen{Connected: true, Instance: "i1", Tabs: []threads.SeenTab{{
+				ID: "window:1", Label: "api", SessionID: "session:1", Session: "work", Panes: panes,
+			}}}, time.Now()))
+		}
+		panes := []threads.SeenPane{{ID: "block:1", Agent: "claude", PID: 1, Started: 1}, {ID: "block:3", Agent: "claude", PID: 3, Started: 1}}
+		sync(panes...)
+		tab, err := all.TabOf(ctx, "window:1")
+		uiMust(t, err)
+		member, err := all.AddHub(ctx, tab.ID, "codex", threads.Hub, "/src/api")
+		uiMust(t, err, all.SetPane(ctx, member.ID, "block:2"))
+		sync(append(panes, threads.SeenPane{ID: "block:2", Hub: true, Agent: "codex", PID: 2, Started: 1})...)
+		runs := hub.NewRuns(d.talk.store, d.folder)
+		uiMust(t, runs.Add(ctx, hub.Run{
+			ID: "codex-review001", Tab: tab.ID, Member: member.ID, Agent: agent.Codex, Mode: hub.Interactive,
+			Task: "Review the login change", Folder: "/src/api", Instance: "i1", Started: goldenClock - 180,
+		}), runs.SetPane(ctx, "codex-review001", "block:2"))
+
+		user := threads.Caller{Author: threads.User, Tab: tab.ID}
+		notesAgent, err := all.MemberIn(ctx, "block:3")
+		uiMust(t, err)
+		ago := func(d time.Duration) time.Time { return time.Now().Add(-d) }
+		_, err = all.Say(ctx, user, 0, "Keep main green today", ago(20*time.Minute))
+		uiMust(t, err)
+		asked, err := all.Ask(ctx, user, 0, []string{"claude-2"}, "Are the release notes ready?", ago(15*time.Minute))
+		uiMust(t, err)
+		_, err = all.Answer(ctx, threads.Caller{Author: threads.Agent, Member: notesAgent.ID, Tab: tab.ID}, asked.Requests[0].ID,
+			"Yes, only the login fix is missing", ago(14*time.Minute))
+		uiMust(t, err)
+		_, err = all.Ask(ctx, user, 0, []string{"claude-1"}, "When will the login fix land?", ago(5*time.Minute))
+		uiMust(t, err)
+
+		d.collect(ctx, "window:1")
+		shown = d.last()
+	})
+	return shown
 }
 
 func epochOf(t *testing.T, text string) int64 {

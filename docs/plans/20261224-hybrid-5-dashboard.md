@@ -296,10 +296,10 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 1, Task 8
 
-- [ ] `dashboardFixture(t)` (Approach 14) through Task 7 and 8's builder with fake records, sessions, transcripts and talk, written in its own step after the ordered loop, so every other fixture stays byte for byte.
-- [ ] `test_view.lua` skips fixtures whose `kind` isn't `sidecar`.
-- [ ] Tests: the fixture has agents in all five states, a Hub agent, runs inside the hour only, a masked `msg`, `chats` for one tab, `start_tab`; regenerating twice is byte for byte.
-- [ ] run tests - must pass (`go test -race ./internal/daemon/...` and `make check-server`)
+- [x] `dashboardFixture(t)` (Approach 14) through Task 7 and 8's builder with fake records, sessions, transcripts and talk, written in its own step after the ordered loop, so every other fixture stays byte for byte.
+- [x] `test_view.lua` skips fixtures whose `kind` isn't `sidecar`.
+- [x] Tests: the fixture has agents in all five states, a Hub agent, runs inside the hour only, a masked `msg`, `chats` for one tab, `start_tab`; regenerating twice is byte for byte.
+- [x] run tests - must pass (`go test -race ./internal/daemon/...` and `make check-server`)
 
 ### Task 10: Lua dashboard data
 

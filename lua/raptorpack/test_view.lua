@@ -95,7 +95,7 @@ local function fixtures()
 	assert(r and r.ok, "ls " .. snap_dir .. ": " .. tostring(r and r.stderr))
 	for file in r.stdout:gmatch("[^\n]+") do
 		local name = file:match("^(.+)%.json$")
-		if name and name ~= "names" then
+		if name and name ~= "names" and load(name).kind == "sidecar" then
 			names[#names + 1] = name
 		end
 	end
