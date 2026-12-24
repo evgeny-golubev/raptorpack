@@ -49,7 +49,7 @@ local function ends(left, right, cols)
 end
 
 --- The width of the tab list beside the cards, in a Dashboard cols wide.
-function M.list_width(cols)
+local function list_width(cols)
 	return math.min(30, math.max(20, math.floor(cols / 5)))
 end
 
@@ -215,7 +215,7 @@ local function body(data, st, cols, now)
 		st.chat_tab = nil
 		return cards.cards({}, {}, cols, { all = st.all }), nil, rows
 	end
-	local w = M.list_width(cols)
+	local w = list_width(cols)
 	local beside = cols - w - 1
 	if beside >= cards.card_min then
 		local right, selected = details(data, st, rows, tabs[tab], beside, st.page, now)

@@ -9,7 +9,7 @@ local running = require("extensions.raptorpack.box_agents_open").running
 local M = {}
 
 --- A span as 45s, 2m, 1h5m or 2d3h.
-function M.duration(seconds)
+local function duration(seconds)
 	seconds = math.max(0, math.floor(seconds or 0))
 	local d, h = math.floor(seconds / 86400), math.floor(seconds % 86400 / 3600)
 	local m = math.floor(seconds % 3600 / 60)
@@ -24,7 +24,7 @@ function M.duration(seconds)
 end
 
 --- A Claude session's outfit, from its model and effort.
-function M.claude_outfit(model, effort)
+local function claude_outfit(model, effort)
 	model, effort = (model or ""):lower(), (effort or ""):lower()
 	if model:find("fable") then
 		return "wizard"
@@ -48,7 +48,7 @@ function M.claude_outfit(model, effort)
 end
 
 --- Another agent's outfit, from its reasoning effort.
-function M.other_outfit(effort)
+local function other_outfit(effort)
 	effort = (effort or ""):lower()
 	if effort == "xhigh" or effort == "high" or effort == "max" then
 		return "scientist"
@@ -61,9 +61,9 @@ end
 --- An agent's outfit, by its kind, model and effort.
 function M.agent_outfit(kind, model, effort)
 	if kind == "claude" then
-		return M.claude_outfit(model, effort)
+		return claude_outfit(model, effort)
 	end
-	return M.other_outfit(effort)
+	return other_outfit(effort)
 end
 
 --- Words that pick a subagent's outfit; a word in its type or task that
@@ -150,7 +150,7 @@ function M.group(crabs)
 			crab.name = (crab.name or "") .. " ×" .. crab.count
 		end
 		if crab.state == "busy" and crab.age then
-			crab.extra = "up " .. M.duration(crab.age)
+			crab.extra = "up " .. duration(crab.age)
 		end
 	end
 	return out
