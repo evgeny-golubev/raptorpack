@@ -341,9 +341,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 11, Task 12
 
-- [ ] Port v3's title, counts row (with the scope, id `scope`), tab list (`list_width`, `tab_lines`, ids `tab:<id>`) and the page that puts the list, the cards, CHAT and LAST ACTIVITY together (`M.rows(data, st, cols, height, now)`).
-- [ ] Tests: goldens at 80 and 120 columns; narrow widths stack the list over the cards; ids on tab and counts rows; no row wider than `cols`.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Port v3's title, counts row (with the scope, id `scope`), tab list (`list_width`, `tab_lines`, ids `tab:<id>`) and the page that puts the list, the cards, CHAT and LAST ACTIVITY together (`M.rows(data, st, cols, height, now)`).
+- [x] Tests: goldens at 80 and 120 columns; narrow widths stack the list over the cards; ids on tab and counts rows; no row wider than `cols`.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 14: Lua Dashboard block: drawing and polling
 

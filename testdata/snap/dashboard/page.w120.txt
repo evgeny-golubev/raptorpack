@@ -1,0 +1,45 @@
+ Agent Dashboard
+
+1 needs you · 1 failed · 2 working · 1 done · 2 idle                                                    All sessions · a
+
+TABS · 3                 WORKING · 2
+                         ╭ claude-1 · Fix the login ─────────────────────────────────────────────────── ● working · 1m ╮
+home                     │ Running the login tests                                                                     │
+  ● site               2 │ Opus 4.7  ▮▮▮▯▯ high                                                       ctx ▰▰▰▱▱▱▱▱ 43% │
+                         │ ⌂ ~/api                                                                          work › api │
+work                     ╰─────────────────────────────────────────────────────────────────────────────────────────────╯
+  ✕ docs               2 ╭ codex-1 ⇄ · Review the login change ──────────────────────────────────────── ● working · 3m ╮
+› ● api                3 │ Working                                                                                     │
+                         │ codex                                                                                 ctx - │
+                         │ ⌂ ~/api                                                                          work › api │
+                         ╰─────────────────────────────────────────────────────────────────────────────────────────────╯
+
+                         IDLE · 1
+                         ╭ claude-2 · Release notes ────────────────────────────────────────────────────── ○ idle · 3h ╮
+                         │ Waiting for a prompt                                                                        │
+                         │ Opus 4.7                                                                   ctx ▰▱▱▱▱▱▱▱ 12% │
+                         │ ⌂ ~/api                                                                          work › api │
+                         ╰─────────────────────────────────────────────────────────────────────────────────────────────╯
+
+                         ╭ CHAT ───────────────────────────────────────────────────────────────────────────────────────╮
+                         │ 09:10 you → all                                                                             │
+                         │     Keep main green today                                                                   │
+                         │                                                                                             │
+                         │ 09:15 you → claude-2                                                                        │
+                         │     Are the release notes ready?                                                            │
+                         │   ↳ 09:16 claude-2                                                                          │
+                         │     Yes, only the login fix is missing                                                      │
+                         │                                                                                             │
+                         │ 09:25 you → claude-1                                                                        │
+                         │     When will the login fix land?                                                           │
+                         │   ↳ 09:25 claude-1                                                                  pending │
+                         ╰─────────────────────────────────────────────────────────────────────────────────────────────╯
+
+                         ╭ LAST ACTIVITY (1 HOUR) ───────────────────────────────────────────────── 2 running · 5 runs ╮
+                         │ 09:26 ● work · Fix the login › Now fix it and run all the tests                  running 4m │
+                         │ 09:24 ● home · Publish the site › Build the site and push it                      needs you │
+                         │ 09:00 ✓ work · Write a guide for people who come from the old version and want to keep… 18m │
+                         │ 08:45 ✓ home · Dark theme › Try a dark theme                                             5m │
+                         │ 08:40 ✓ work · Fix the login › Add a test for the expired token                         12m │
+                         ╰─────────────────────────────────────────────────────────────────────────────────────────────╯
+↑↓ tab · ←→ agent · Tab chat · Enter go · a scope · q close
