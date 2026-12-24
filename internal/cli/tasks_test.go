@@ -34,8 +34,8 @@ func TestTasksListsTheFake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(p.PluginData("tasks"), "tasks_state.json")); err != nil {
-		t.Errorf("no state file: %v", err)
+	if _, err := os.Stat(filepath.Join(p.PluginData("tasks"), "view.json")); err != nil {
+		t.Errorf("no saved view: %v", err)
 	}
 }
 

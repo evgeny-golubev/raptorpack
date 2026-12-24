@@ -75,23 +75,31 @@ func TestRunList(t *testing.T) {
 	}
 }
 
-func TestRunListNotesMoves(t *testing.T) {
-	path := useFake(t, cliFake())
-	data := t.TempDir()
-	dataDir := func(name string) string { return filepath.Join(data, name) }
-	var out, errOut strings.Builder
-	if code := Run([]string{"list"}, &out, &errOut, dataDir); code != 0 {
-		t.Fatalf("exit %d: %s", code, errOut.String())
-	}
-	f := readFake(t, path)
-	f.Lists[0].Tasks[0].Due = addDays(cliToday(), 1)
-	writeFake(t, path, f)
-	if code := Run([]string{"list"}, &out, &errOut, dataDir); code != 0 {
-		t.Fatalf("exit %d: %s", code, errOut.String())
-	}
-	saved := readState(filepath.Join(data, "tasks", GoogleStateFile))
-	if saved.Moves["t1"] != 1 {
-		t.Errorf("moves %v", saved.Moves)
+// 1.x and 2.0 keep more in the state file than this version reads, and a list
+// neither waits for its lock nor writes it.
+func TestRunListLeavesTheStateFile(t *testing.T) {
+	useFake(t, cliFake())
+	for _, file := range []string{
+		`{"moves": {"t1": 2, "gone": 1}, "moving": {"t2": 5}, "review": {"streak": 3}, "future": [1.5], "default_list": "L"}`,
+		`{"moves": {`,
+	} {
+		data := t.TempDir()
+		path := filepath.Join(data, "tasks", GoogleStateFile)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		unlock, err := StateLock(filepath.Dir(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		listedIn(t, data)
+		unlock()
+		if got, err := os.ReadFile(path); err != nil || string(got) != file {
+			t.Errorf("the state file is %s, %v; want %s", got, err, file)
+		}
 	}
 }
 
@@ -159,7 +167,7 @@ func TestRunAdd(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(data, "tasks"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := changeState(filepath.Join(data, "tasks", GoogleStateFile), func(s *savedState) { s.DefaultList = "W" }); err != nil {
+		if err := os.WriteFile(filepath.Join(data, "tasks", GoogleStateFile), []byte(`{"default_list": "W"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		var out, errOut strings.Builder
@@ -462,17 +470,6 @@ func TestRunImportClient(t *testing.T) {
 	}
 	if f := readFake(t, path); f.Client != `{"installed":{}}` || !f.SignIn {
 		t.Errorf("fake file %+v", f)
-	}
-}
-
-func writeFake(t *testing.T, path string, f fakeFile) {
-	t.Helper()
-	data, err := json.Marshal(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
 	}
 }
 

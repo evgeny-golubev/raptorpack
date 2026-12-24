@@ -133,22 +133,14 @@ func (c cliCall) run(ctx context.Context, args []string) (any, error) {
 	return nil, errUsage
 }
 
-// list fetches every list, notes the due-day moves in the state file, and
-// gives the view.
+// list fetches every list and gives the view.
 func (c cliCall) list(ctx context.Context) (any, error) {
 	today := day(time.Now())
 	lists, err := c.provider.Tasks(ctx, addDays(today.Format(dateLayout), -cliHistoryDays))
 	if err != nil {
 		return c.problem(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(c.stateFile), 0o700); err != nil {
-		return nil, err
-	}
-	saved, err := changeState(c.stateFile, func(s *savedState) { s.noteMoves(lists, today) })
-	if err != nil {
-		return nil, err
-	}
-	v := buildView(c.reminders, lists, saved, today, nil)
+	v := buildView(c.reminders, lists, readState(c.stateFile), today, nil)
 	v.DefaultList = c.defaultList(lists)
 	return v, nil
 }

@@ -512,7 +512,7 @@ func (v1 *v1Data) findState(p paths.Paths, plugin, title string, state map[strin
 }
 
 // wholeNumbers writes a number such as 4.0 as 4, since Go doesn't read 4.0 into
-// an int and the plugins would drop the field.
+// an int and 2.0 would drop the field.
 func wholeNumbers(fields map[string]json.RawMessage) ([]byte, error) {
 	data, err := json.Marshal(fields)
 	if err != nil {
