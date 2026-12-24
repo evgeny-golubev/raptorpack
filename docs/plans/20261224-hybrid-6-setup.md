@@ -529,14 +529,14 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 24
 
-- [ ] The replacement, its unavailable reasons, and the earlier source in `installed.json`, put back by uninstall (Approach 9).
-- [ ] Tests with `claudeStub`, which also keeps `enabledPlugins` and scopes:
+- [x] The replacement, its unavailable reasons, and the earlier source in `installed.json`, put back by uninstall (Approach 9).
+- [x] Tests with `claudeStub`, which also keeps `enabledPlugins` and scopes:
   - from GitHub and from v3's folder: options, a disabled plugin and the other two plugins survive;
   - a project-scope and a local-scope plugin: unavailable, the text names the project, no `claude` runs;
   - an unknown source: unavailable;
   - a crash or an error right after `remove`, and after `add`: the next run restores everything from the saved file;
   - uninstall adds the earlier source back; with another plugin left it keeps ours; an earlier source that is gone is named and doesn't fail the rest.
-- [ ] run tests - must pass (`go test -race ./internal/setup/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/...`)
 
 ### Task 26: Import: v3 settings
 

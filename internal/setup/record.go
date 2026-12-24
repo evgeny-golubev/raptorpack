@@ -33,6 +33,9 @@ type record struct {
 	Folders  []string          // created by us
 	// The items that a program installed, by ID.
 	Programs []string `json:",omitempty"`
+	// The source of Claude Code's raptorpack marketplace that ours replaced, as
+	// `claude plugin marketplace add` takes it.
+	Marketplace string `json:",omitempty"`
 }
 
 type fileRecord struct {

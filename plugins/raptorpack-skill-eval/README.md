@@ -12,8 +12,11 @@ Version 0.1.0. Requires Claude Code and `jq`.
 
 ## Install
 
+The plugin comes with RaptorPack. Setup adds RaptorPack's marketplace to Claude
+Code and installs the main `raptorpack` plugin; then install this one from it:
+
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
+raptorpack setup --only claude-plugin
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 

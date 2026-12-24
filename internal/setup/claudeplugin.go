@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,14 +31,36 @@ const (
 	// Up to 2.0.0-beta.3 the marketplace was rex-extensions, with rex-flow in it.
 	claudeOldMarketplace = "rex-extensions"
 	claudeOldPluginID    = "rex-flow@" + claudeOldMarketplace
-	claudeConfigs        = "pluginConfigs" // a plugin's options, by its ID, in settings.json
+	// In settings.json, by a plugin's ID: its options, and false when it is disabled.
+	claudeConfigs = "pluginConfigs"
+	claudeEnabled = "enabledPlugins"
 )
 
-// claudeRenamed are the plugins of the old marketplace, by their old and new IDs.
-var claudeRenamed = []struct{ old, new string }{
-	{claudeOldPluginID, claudePluginID},
-	{"rex-sidecar-task-list@" + claudeOldMarketplace, "raptorpack-task-list@" + claudeMarketplace},
-	{"rex-skill-eval@" + claudeOldMarketplace, "raptorpack-skill-eval@" + claudeMarketplace},
+// claudeKnown are the marketplace's plugins, with the names that they had in 1.x.
+// RaptorPack 3's marketplace has those too, and is also called raptorpack.
+var claudeKnown = []claudeName{
+	{claudePluginID, "rex-flow"},
+	{"raptorpack-task-list@" + claudeMarketplace, "rex-sidecar-task-list"},
+	{"raptorpack-skill-eval@" + claudeMarketplace, "rex-skill-eval"},
+}
+
+type claudeName struct{ id, was string }
+
+// old returns the plugin's IDs from before it was renamed.
+func (n claudeName) old() []string {
+	return []string{n.was + "@" + claudeMarketplace, n.was + "@" + claudeOldMarketplace}
+}
+
+// from returns the IDs that the plugin has in the marketplaces that setup is
+// about to remove, the one that counts most first.
+func (n claudeName) from(files claudeFiles) (ids []string) {
+	if files.theirs != "" {
+		ids = append(ids, n.id, n.old()[0])
+	}
+	if files.old {
+		ids = append(ids, n.old()[1])
+	}
+	return ids
 }
 
 // claudePluginFiles is replaced in tests.
@@ -46,7 +69,8 @@ var claudePluginFiles = raptorpack.PluginFiles
 // claudePlugin is the raptorpack plugin, which `claude plugin` installs from the
 // marketplace in the binary, once setup wrote that to a folder. installed.json
 // lists it from when setup starts to install it or has updated it, and only then
-// uninstall removes it. Setup replaces the old marketplace, with its plugins and their options.
+// uninstall removes it. Setup replaces the old marketplace and one of our name from
+// another known source, and carries over their plugins with their options.
 type claudePlugin struct {
 	folder   string // Claude's, with plugins/ in it
 	market   string // the marketplace's, which setup writes
@@ -56,28 +80,34 @@ type claudePlugin struct {
 	read     func() (claudeFiles, error)
 }
 
-// claudeCarry is what setup carries over from the old marketplace: the options
-// to write under each new ID, and the new IDs to install. A run saves it before
-// claude runs, so that one that fails after the old marketplace is gone loses
-// nothing, and deletes it at the end.
+// claudeCarry is what setup carries over from the marketplaces that it removes, by
+// the IDs that the plugins get: the options to write, the plugins to install and
+// those to disable. A run saves it before claude runs, so that one that fails after
+// a marketplace is gone loses nothing, and deletes it at the end.
 type claudeCarry struct {
-	Options map[string]json.RawMessage `json:",omitempty"`
-	Install []string                   `json:",omitempty"`
+	Options  map[string]json.RawMessage `json:",omitempty"`
+	Install  []string                   `json:",omitempty"`
+	Disabled []string                   `json:",omitempty"`
 }
 
 // claudeFiles is what Claude Code's own files say: the user-scope version of
 // each plugin by its ID, whether the marketplace is known from our folder, and
-// the plugins from it beside the user's raptorpack. With problem a marketplace
-// of that name comes from elsewhere. With oldProblem the old marketplace is
-// known, but setup leaves it, and the user has to replace it by hand.
+// the plugins from it beside the user's raptorpack. theirs is the source of another
+// marketplace of that name, as `claude plugin marketplace add` takes it. With
+// problem there is such a marketplace, and with oldProblem the old one, that setup
+// leaves, so the user has to replace it by hand.
 type claudeFiles struct {
 	installed   map[string]string
 	marketplace bool
 	others      []string
+	theirs      string
 	problem     string
 	old         bool
 	oldProblem  string
 }
+
+// another tells whether Claude Code has a marketplace of our name that isn't ours.
+func (f claudeFiles) another() bool { return f.theirs != "" || f.problem != "" }
 
 func claudePluginItem(env Env) Item {
 	it := Item{
@@ -124,22 +154,34 @@ func (it Item) claudeState() (State, string) {
 	switch {
 	case err != nil:
 		return Unavailable, err.Error()
+	case c.removing && it.record.Marketplace != "" && files.another():
+		// Setup stopped before it removed that one, or uninstall or the user put it back.
+		return Absent, ""
 	case c.removing && version != "":
 		return Outdated, "the RaptorPack plugin " + version + " is installed"
 	case c.removing && old != "": // as 2.0.0-beta.3 installed and listed it
 		return Outdated, "rex-flow " + old + " is installed"
 	case c.removing && files.marketplace && len(files.others) == 0:
 		return Outdated, "the marketplace " + claudeMarketplace + " is there"
+	case c.removing && len(files.others) == 0 && it.claudeEarlier() != "":
+		return Outdated, "the earlier marketplace " + claudeMarketplace + " isn't back"
 	case c.removing:
 		return Absent, ""
 	case files.problem != "":
 		return Unavailable, files.problem
 	case files.oldProblem != "":
 		return Unavailable, files.oldProblem
+	}
+	if err := it.claudeStuck(files); err != nil {
+		return Unavailable, err.Error()
+	}
+	switch {
 	case files.old && old != "":
 		return Outdated, "rex-flow is now raptorpack"
 	case files.old:
 		return Outdated, "the marketplace " + claudeOldMarketplace + " is now " + claudeMarketplace
+	case files.theirs != "":
+		return Outdated, fmt.Sprintf("the marketplace %s comes from %s, not from this RaptorPack", claudeMarketplace, files.theirs)
 	case c.hasSaved():
 		return Outdated, "a run that failed left the old marketplace's plugins to carry over"
 	case version == "":
@@ -150,6 +192,39 @@ func (it Item) claudeState() (State, string) {
 		return Outdated, c.market + " isn't as this version of RaptorPack writes it"
 	}
 	return Current, ""
+}
+
+// claudeStuck returns why the options of the plugins that claude is about to
+// uninstall, or that an earlier run saved, couldn't be put back.
+func (it Item) claudeStuck(files claudeFiles) error {
+	var saved claudeCarry
+	if err := readJSON(it.claude.saved, &saved); err != nil {
+		return err
+	}
+	if files.theirs == "" && len(saved.Options) == 0 {
+		return nil
+	}
+	carry, f, err := it.claudeCarry()
+	if err == nil && f.Link != "" && len(carry.Options) > 0 {
+		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
+	}
+	switch {
+	case err == nil:
+		return nil
+	case files.theirs != "":
+		return errors.New(claudeByHand(claudeMarketplace, fmt.Errorf("its plugins' options couldn't be put back: %w", err)))
+	}
+	return fmt.Errorf("the plugins' options that an earlier run saved in %s can't be put back: %w", it.claude.saved, err)
+}
+
+// claudeEarlier returns the source of the marketplace that ours replaced, unless
+// that is a folder without it by now.
+func (it Item) claudeEarlier() string {
+	source := it.record.Marketplace
+	if filepath.IsAbs(source) && claudeCheckFolder(source) != nil {
+		return ""
+	}
+	return source
 }
 
 // claudeCommands returns the arguments of each `claude` that Apply runs.
@@ -172,7 +247,13 @@ func (it Item) claudeCommands() [][]string {
 		if files.marketplace && len(files.others) == 0 {
 			commands = append(commands, []string{"plugin", "marketplace", "remove", claudeMarketplace})
 		}
+		if source := it.claudeEarlier(); source != "" && len(files.others) == 0 {
+			commands = append(commands, []string{"plugin", "marketplace", "add", source})
+		}
 		return commands
+	}
+	if files.theirs != "" {
+		version = "" // removing it uninstalls its plugins
 	}
 	var installs [][]string
 	switch {
@@ -181,14 +262,24 @@ func (it Item) claudeCommands() [][]string {
 	case versionLess(version, claudePluginVersion):
 		installs = append(installs, []string{"plugin", "update", claudePluginID})
 	}
-	carry, _, _ := it.claudeCarry()
+	carry, f, _ := it.claudeCarry()
 	if files.old {
 		// Removing it uninstalls its plugins, which come back under their new names.
 		commands = append(commands, []string{"plugin", "marketplace", "remove", claudeOldMarketplace})
 	}
+	if files.theirs != "" {
+		commands = append(commands, []string{"plugin", "marketplace", "remove", claudeMarketplace})
+	}
 	for _, id := range carry.Install {
-		if files.installed[id] == "" {
+		if files.installed[id] == "" || files.theirs != "" {
 			installs = append(installs, []string{"plugin", "install", id})
+		}
+	}
+	var disables [][]string
+	for _, id := range carry.Disabled {
+		// Installing a plugin enables it.
+		if enabled, _ := claudeSetting(f, claudeEnabled, id); files.theirs != "" || string(enabled) != "false" {
+			disables = append(disables, []string{"plugin", "disable", id})
 		}
 	}
 	switch {
@@ -197,13 +288,13 @@ func (it Item) claudeCommands() [][]string {
 	case len(installs) > 0:
 		commands = append(commands, []string{"plugin", "marketplace", "add", c.market})
 	}
-	return append(commands, installs...)
+	return slices.Concat(commands, installs, disables)
 }
 
-// claudeReadsFolder tells whether claude reads our folder with args, so that it
-// has to be written first.
-func claudeReadsFolder(args []string) bool {
-	return args[1] == "marketplace" && args[2] != "remove"
+// readsFolder tells whether claude reads our folder with args, so that it has to
+// be written first.
+func (c *claudePlugin) readsFolder(args []string) bool {
+	return args[1] == "marketplace" && (args[2] == "update" || args[2] == "add" && args[3] == c.market)
 }
 
 func (it Item) claudeShow() []string {
@@ -214,8 +305,11 @@ func (it Item) claudeShow() []string {
 	if !c.removing && files.old && reason == "" {
 		lines = append(lines, claudeRenamedNote(files))
 	}
+	if !c.removing && files.theirs != "" && reason == "" {
+		lines = append(lines, claudeReplacedNote(files))
+	}
 	for _, args := range it.claudeCommands() {
-		if claudeReadsFolder(args) {
+		if c.readsFolder(args) {
 			lines = append(lines, "Write the plugins to "+c.market)
 		}
 		lines = append(lines, "Run claude "+strings.Join(args, " "))
@@ -235,6 +329,18 @@ func (it Item) claudeShow() []string {
 	case c.hasFolder():
 		lines = append(lines, "Delete "+c.market+" with all that is in it")
 	}
+	if source := it.record.Marketplace; c.removing && source != "" && !files.another() {
+		switch {
+		case it.claudeEarlier() == "":
+			lines = append(lines, fmt.Sprintf("Before setup, the marketplace %s came from %s. It isn't there any more, so it doesn't come back.", claudeMarketplace, source))
+		case reason != "" || len(files.others) > 0:
+			lines = append(lines, fmt.Sprintf("Before setup, the marketplace %s came from %s. To have that one back, remove RaptorPack's and run `claude plugin marketplace add %s`.",
+				claudeMarketplace, source, source))
+		}
+	}
+	if c.removing && c.hasSaved() {
+		lines = append(lines, fmt.Sprintf("A run that failed left plugins or their options to put back. They stay saved in %s, and `%s` puts them back.", c.saved, setupOnly(it)))
+	}
 	if len(lines) == 0 {
 		lines = append(lines, "Only RaptorPack's own list changes: "+it.record.path)
 	}
@@ -244,11 +350,9 @@ func (it Item) claudeShow() []string {
 func claudeRenamedNote(files claudeFiles) string {
 	note := fmt.Sprintf("The marketplace %s is now %s.", claudeOldMarketplace, claudeMarketplace)
 	var back []string
-	for _, r := range claudeRenamed {
-		if files.installed[r.old] != "" {
-			old, _, _ := strings.Cut(r.old, "@")
-			name, _, _ := strings.Cut(r.new, "@")
-			back = append(back, old+" as "+name)
+	for _, n := range claudeKnown {
+		if files.installed[n.old()[1]] != "" {
+			back = append(back, n.was+" as "+pluginName(n.id))
 		}
 	}
 	if len(back) > 0 {
@@ -257,11 +361,39 @@ func claudeRenamedNote(files claudeFiles) string {
 	return note
 }
 
+func claudeReplacedNote(files claudeFiles) string {
+	note := fmt.Sprintf("The marketplace %s comes from %s. RaptorPack's own takes its place, and uninstall puts it back.", claudeMarketplace, files.theirs)
+	var back []string
+	for _, n := range claudeKnown {
+		if files.installed[n.id] != "" {
+			back = append(back, pluginName(n.id))
+		} else if files.installed[n.old()[0]] != "" {
+			back = append(back, n.was+" as "+pluginName(n.id))
+		}
+	}
+	if len(back) > 0 {
+		note += " Removing it uninstalls its plugins, and they come back with their options: " + strings.Join(back, ", ") + "."
+	}
+	return note
+}
+
+func pluginName(id string) string {
+	name, _, _ := strings.Cut(id, "@")
+	return name
+}
+
 func (it Item) claudeApply() error {
 	c := it.claude
 	if c.removing {
-		if err := claudeRunAll(it.claudeCommands()); err != nil {
-			return err
+		var notBack error
+		for _, args := range it.claudeCommands() {
+			err := claudeRun(args)
+			if err != nil && args[2] == "add" {
+				// The rest is done, and trying again may never help.
+				notBack = fmt.Errorf("the earlier marketplace isn't back: %w. Run `claude %s` yourself", err, strings.Join(args, " "))
+			} else if err != nil {
+				return err
+			}
 		}
 		files, err := c.readFiles()
 		if err != nil {
@@ -274,19 +406,32 @@ func (it Item) claudeApply() error {
 		}
 		r := it.record
 		r.Programs = slices.DeleteFunc(r.Programs, func(id string) bool { return id == it.ID })
-		return r.save()
+		r.Marketplace = ""
+		return errors.Join(r.save(), notBack)
 	}
-	// Taken before claude runs, since removing the old marketplace drops its
-	// plugins and their options. Settings that can't be changed are left to the
+	// Taken before claude runs, since removing a marketplace drops its plugins and
+	// their options. Settings that can't be changed are left to the
 	// user, as the preview says.
 	before, _ := c.read()
+	if before.theirs != "" {
+		// A plugin that came since then would be lost.
+		if now, err := c.readFiles(); err != nil || !reflect.DeepEqual(now, before) {
+			return errors.Join(fmt.Errorf("%s: %w", filepath.Join(c.folder, "plugins"), ErrChanged), err)
+		}
+	}
 	carry, f, err := it.claudeCarry()
 	writable := err == nil && f.Link == ""
 	if !writable {
 		carry.Options = nil
 	}
-	if before.old || len(carry.Options)+len(carry.Install) > 0 {
+	if before.old || before.theirs != "" || len(carry.Options)+len(carry.Install)+len(carry.Disabled) > 0 {
 		if err := c.save(carry); err != nil {
+			return err
+		}
+	}
+	if before.theirs != "" {
+		it.record.Marketplace = before.theirs
+		if err := it.claudeList(); err != nil {
 			return err
 		}
 	}
@@ -297,7 +442,7 @@ func (it Item) claudeApply() error {
 		}
 	}
 	for _, args := range it.claudeCommands() {
-		if claudeReadsFolder(args) {
+		if c.readsFolder(args) {
 			// Listed before claude installs it, so that uninstall finds what a
 			// crash leaves. One that the user installed is listed once it's updated.
 			if before.installed[claudePluginID] == "" {
@@ -337,10 +482,9 @@ func (it Item) claudeApply() error {
 // claudeList adds the item to installed.json.
 func (it Item) claudeList() error {
 	r := it.record
-	if slices.Contains(r.Programs, it.ID) {
-		return nil
+	if !slices.Contains(r.Programs, it.ID) {
+		r.Programs = append(r.Programs, it.ID)
 	}
-	r.Programs = append(r.Programs, it.ID)
 	return r.save()
 }
 
@@ -420,15 +564,6 @@ func (c *claudePlugin) removeFolder() error {
 	return nil
 }
 
-func claudeRunAll(commands [][]string) error {
-	for _, args := range commands {
-		if err := claudeRun(args); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (c *claudePlugin) hasSaved() bool {
 	_, err := os.Stat(c.saved)
 	return err == nil
@@ -449,9 +584,9 @@ func (it Item) claudeSettings() (File, error) {
 	return ReadFile(it.home, filepath.Join(it.claude.folder, "settings.json"))
 }
 
-// claudeOptions returns the options of the plugin with that ID in Claude's
-// settings, or nil.
-func claudeOptions(f File, id string) (json.RawMessage, error) {
+// claudeSetting returns what Claude's settings have under key for the plugin with
+// that ID, or nil.
+func claudeSetting(f File, key, id string) (json.RawMessage, error) {
 	if len(bytes.Trim(f.Data, jsonSpace)) == 0 {
 		return nil, nil
 	}
@@ -459,47 +594,65 @@ func claudeOptions(f File, id string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", f.Path, err)
 	}
-	path := []string{claudeConfigs, id}
+	path := []string{key, id}
 	if nodes := jsonWalk(root, path); len(nodes) == len(path)+1 {
 		return nodes[len(path)].text(f.Data), nil
 	}
 	return nil, nil
 }
 
-// claudeCarry returns what an earlier run saved, and while the old marketplace
-// is there, what its plugins in Claude's files add. An ID with options of its
-// own gets none. When Claude's settings can't be read, Options is empty.
+// claudeCarry returns what an earlier run saved, and what the plugins of the
+// marketplaces that setup is about to remove add. What Claude's files say now wins,
+// but a removal that failed halfway may have dropped it there. An ID that stays and
+// has options gets none.
 func (it Item) claudeCarry() (claudeCarry, File, error) {
 	var carry claudeCarry
 	if err := readJSON(it.claude.saved, &carry); err != nil {
 		return claudeCarry{}, File{}, err
 	}
 	files, _ := it.claude.read()
-	for _, r := range claudeRenamed[1:] {
-		if files.old && files.installed[r.old] != "" && !slices.Contains(carry.Install, r.new) {
-			carry.Install = append(carry.Install, r.new)
+	for _, n := range claudeKnown[1:] {
+		installed := slices.ContainsFunc(n.from(files), func(id string) bool { return files.installed[id] != "" })
+		if installed && !slices.Contains(carry.Install, n.id) {
+			carry.Install = append(carry.Install, n.id)
 		}
 	}
-	saved := carry.Options
-	carry.Options = map[string]json.RawMessage{}
 	f, err := it.claudeSettings()
 	if err != nil {
 		return carry, f, err
 	}
-	for _, r := range claudeRenamed {
-		options, err := claudeOptions(f, r.old)
+	options := map[string]json.RawMessage{}
+	for _, n := range claudeKnown {
+		ours, err := claudeSetting(f, claudeConfigs, n.id)
 		if err != nil {
 			return carry, f, err
 		}
-		ours, err := claudeOptions(f, r.new)
-		switch {
-		case err != nil:
-			return carry, f, err
-		case ours != nil:
-		case saved[r.new] != nil:
-			carry.Options[r.new] = saved[r.new]
-		case files.old && options != nil:
-			carry.Options[r.new] = options
+		if ours != nil && files.theirs == "" {
+			continue
+		}
+		for _, id := range n.from(files) {
+			if theirs, _ := claudeSetting(f, claudeConfigs, id); theirs != nil {
+				options[n.id] = theirs
+				break
+			}
+		}
+		if options[n.id] == nil && carry.Options[n.id] != nil {
+			options[n.id] = carry.Options[n.id]
+		}
+	}
+	carry.Options = options
+	for _, n := range claudeKnown {
+		for _, id := range n.from(files) {
+			if files.installed[id] == "" {
+				continue
+			}
+			if enabled, _ := claudeSetting(f, claudeEnabled, id); enabled != nil {
+				carry.Disabled = slices.DeleteFunc(carry.Disabled, func(id string) bool { return id == n.id })
+				if string(enabled) == "false" {
+					carry.Disabled = append(carry.Disabled, n.id)
+				}
+			}
+			break
 		}
 	}
 	return carry, f, nil
@@ -523,14 +676,16 @@ func (it Item) claudeMoveShow() []string {
 		return nil
 	}
 	lines := []string{"Change " + f.Path}
-	for _, r := range claudeRenamed {
-		if moves[r.new] == nil {
+	for _, n := range claudeKnown {
+		if moves[n.id] == nil {
 			continue
 		}
-		if old, _ := claudeOptions(f, r.old); old != nil {
-			lines = append(lines, "- "+jsonName([]string{claudeConfigs, r.old}))
+		for _, id := range n.old() {
+			if old, _ := claudeSetting(f, claudeConfigs, id); old != nil {
+				lines = append(lines, "- "+jsonName([]string{claudeConfigs, id}))
+			}
 		}
-		lines = append(lines, "+ "+jsonName([]string{claudeConfigs, r.new}))
+		lines = append(lines, "+ "+jsonName([]string{claudeConfigs, n.id}))
 	}
 	if it.claudeBackup(f) {
 		lines = append(lines, "The file as it is now, before claude runs, is kept as "+f.Path+backupSuffix)
@@ -552,23 +707,32 @@ func (it Item) claudeBackup(f File) bool {
 // and takes out those of the old IDs that claude left.
 func (it Item) claudeWriteOptions(moves map[string]json.RawMessage) error {
 	f, err := it.claudeSettings()
-	if err != nil || f.Link != "" {
+	if err == nil && f.Link != "" {
+		err = fmt.Errorf("%s is a link to %s", f.Path, f.Link)
+	}
+	if err != nil {
 		return err
 	}
 	out := f.Data
-	for _, r := range claudeRenamed {
-		file := File{Path: f.Path, Data: out}
-		ours, err := claudeOptions(file, r.new)
+	for _, n := range claudeKnown {
+		if moves[n.id] == nil {
+			continue
+		}
+		ours, err := claudeSetting(File{Path: f.Path, Data: out}, claudeConfigs, n.id)
 		if err != nil {
 			return err
 		}
-		if moves[r.new] != nil && ours == nil {
-			if out, _, err = jsonAdd(out, jsonEntry{Path: []string{claudeConfigs, r.new}, Value: moves[r.new]}); err != nil {
+		if ours == nil {
+			if out, _, err = jsonAdd(out, jsonEntry{Path: []string{claudeConfigs, n.id}, Value: moves[n.id]}); err != nil {
 				return fmt.Errorf("%s: %w", f.Path, err)
 			}
 		}
-		if old, _ := claudeOptions(File{Path: f.Path, Data: out}, r.old); moves[r.new] != nil && old != nil {
-			if out, err = jsonRemove(out, jsonEntry{Path: []string{claudeConfigs, r.old}, Value: old}, nil); err != nil {
+		for _, id := range n.old() {
+			old, _ := claudeSetting(File{Path: f.Path, Data: out}, claudeConfigs, id)
+			if old == nil {
+				continue
+			}
+			if out, err = jsonRemove(out, jsonEntry{Path: []string{claudeConfigs, id}, Value: old}, nil); err != nil {
 				return fmt.Errorf("%s: %w", f.Path, err)
 			}
 		}
@@ -616,8 +780,9 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 	}
 	files.installed = map[string]string{}
 	// Removing a marketplace uninstalls its plugins in every scope, and setup only
-	// installs those of the old one again for the user.
-	var elsewhere, fromOurs []string
+	// installs those that it knows again, for the user.
+	elsewhere := map[string][]string{}
+	var fromOurs, unknown []string
 	for id, entries := range installed.Plugins {
 		_, marketplace, _ := strings.Cut(id, "@")
 		for _, p := range entries {
@@ -627,16 +792,19 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 			} else {
 				name = fmt.Sprintf("%s in %s (%s scope)", id, cmp.Or(p.ProjectPath, "a project"), p.Scope)
 			}
-			switch {
-			case marketplace == claudeOldMarketplace && p.Scope != "user":
-				elsewhere = append(elsewhere, name)
-			case marketplace == claudeMarketplace && name != claudePluginID:
+			if p.Scope != "user" {
+				elsewhere[marketplace] = append(elsewhere[marketplace], name)
+			}
+			if marketplace == claudeMarketplace && name != claudePluginID {
 				fromOurs = append(fromOurs, name)
+			}
+			if marketplace == claudeMarketplace && !slices.ContainsFunc(claudeKnown, func(n claudeName) bool { return id == n.id || id == n.old()[0] }) {
+				unknown = append(unknown, id)
 			}
 		}
 	}
-	slices.Sort(elsewhere)
 	slices.Sort(fromOurs)
+	slices.Sort(unknown)
 	var marketplaces map[string]struct{ Source map[string]json.RawMessage }
 	path := filepath.Join(c.folder, "plugins", "known_marketplaces.json")
 	if err := readJSON(path, &marketplaces); err != nil {
@@ -646,27 +814,46 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 		if files.marketplace = c.isOurs(ours.Source); files.marketplace {
 			files.others = fromOurs
 		} else {
-			source, _ := json.Marshal(ours.Source)
-			files.problem = fmt.Sprintf("Claude Code has a marketplace %s from another source, %s", claudeMarketplace, source)
+			source, err := claudeSource(ours.Source)
+			if err == nil && len(unknown) > 0 {
+				err = fmt.Errorf("setup can't install %s again", strings.Join(unknown, ", "))
+			}
+			if err = claudeElsewhere(elsewhere[claudeMarketplace], err); err != nil {
+				files.problem = claudeByHand(claudeMarketplace, err)
+			} else {
+				files.theirs = source
+			}
 		}
 	}
 	old, known := marketplaces[claudeOldMarketplace]
 	if !known {
 		return files, nil
 	}
-	err := claudeOldSource(old.Source)
-	if len(elsewhere) > 0 {
-		err = fmt.Errorf("removing it would also uninstall %s", strings.Join(elsewhere, ", "))
-	}
-	if err != nil {
-		files.oldProblem = fmt.Sprintf("setup leaves the marketplace %s as it is, since %s. Replace it yourself: "+
-			"`claude plugin marketplace remove %s` uninstalls its plugins in every scope and deletes their options. "+
-			"Then run setup again, and install the other plugins you had under their new names, %s, in the same scopes",
-			claudeOldMarketplace, err, claudeOldMarketplace, claudeNewNames())
+	_, err := claudeSource(old.Source)
+	if err = claudeElsewhere(elsewhere[claudeOldMarketplace], err); err != nil {
+		files.oldProblem = claudeByHand(claudeOldMarketplace, err)
 		return files, nil
 	}
 	files.old = true
 	return files, nil
+}
+
+// claudeElsewhere returns err, or first what these plugins of a marketplace, which
+// aren't the user's own, are to its removal.
+func claudeElsewhere(plugins []string, err error) error {
+	if len(plugins) == 0 {
+		return err
+	}
+	slices.Sort(plugins)
+	return fmt.Errorf("removing it would also uninstall %s", strings.Join(plugins, ", "))
+}
+
+// claudeByHand tells how to replace a marketplace that setup leaves.
+func claudeByHand(marketplace string, why error) string {
+	return fmt.Sprintf("setup leaves the marketplace %s as it is, since %s. Replace it yourself: "+
+		"`claude plugin marketplace remove %s` uninstalls its plugins in every scope and deletes their options. "+
+		"Then run setup again, and install the other plugins you had under their new names, %s, in the same scopes",
+		marketplace, why, marketplace, claudeNewNames())
 }
 
 // isOurs tells whether a marketplace with that source comes from our folder,
@@ -689,21 +876,21 @@ func (c *claudePlugin) isOurs(source map[string]json.RawMessage) bool {
 
 func claudeNewNames() string {
 	var names []string
-	for _, r := range claudeRenamed {
-		names = append(names, r.new)
+	for _, n := range claudeKnown {
+		names = append(names, n.id)
 	}
 	return strings.Join(names, ", ")
 }
 
-// claudeOldSource returns nil when the old marketplace is ours to replace: it is
-// this repository under its old or plain name, without a ref, or a folder whose
-// marketplace.json has our name.
-func claudeOldSource(raw map[string]json.RawMessage) error {
+// claudeSource returns the source of a marketplace as `claude plugin marketplace add`
+// takes it, when that marketplace is ours to replace: this repository under its old
+// or plain name, without a ref, or a folder whose marketplace.json has our name.
+func claudeSource(raw map[string]json.RawMessage) (string, error) {
 	fields := map[string]string{}
 	for key, value := range raw {
 		var text string
 		if err := json.Unmarshal(value, &text); err != nil {
-			return fmt.Errorf("its source's %q isn't a text", key)
+			return "", fmt.Errorf("its source's %q isn't a text", key)
 		}
 		fields[key] = text
 	}
@@ -711,20 +898,25 @@ func claudeOldSource(raw map[string]json.RawMessage) error {
 	switch {
 	case kind == "github" && len(fields) == 2 &&
 		(strings.EqualFold(repo, "evgeny-golubev/rex-extensions") || strings.EqualFold(repo, "evgeny-golubev/raptorpack")):
-		return nil
+		return repo, nil
 	case kind == "directory" && len(fields) == 2 && filepath.IsAbs(path):
-		var manifest struct{ Name string }
-		file := filepath.Join(path, ".claude-plugin", "marketplace.json")
-		if err := readJSON(file, &manifest); err != nil {
-			return err
-		}
-		if manifest.Name != claudeMarketplace {
-			return fmt.Errorf("%s doesn't name the marketplace %s", file, claudeMarketplace)
-		}
-		return nil
+		return path, claudeCheckFolder(path)
 	}
 	text, _ := json.Marshal(fields)
-	return fmt.Errorf("it comes from %s, which setup doesn't know as RaptorPack's", text)
+	return "", fmt.Errorf("it comes from %s, which setup doesn't know as RaptorPack's", text)
+}
+
+// claudeCheckFolder returns nil when the folder has a marketplace with our name.
+func claudeCheckFolder(path string) error {
+	var manifest struct{ Name string }
+	file := filepath.Join(path, ".claude-plugin", "marketplace.json")
+	if err := readJSON(file, &manifest); err != nil {
+		return err
+	}
+	if manifest.Name != claudeMarketplace {
+		return fmt.Errorf("%s doesn't name the marketplace %s", file, claudeMarketplace)
+	}
+	return nil
 }
 
 // readJSON leaves v empty when the file isn't there.
