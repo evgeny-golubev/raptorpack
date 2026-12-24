@@ -17,6 +17,8 @@ Cursor's CLI (`cursor-agent`).
 > **Still on rex-extensions 1.x?** RaptorPack replaces all of it, and setup can
 > copy your settings, tasks and chats. See
 > [Coming from rex-extensions 1.x](#coming-from-rex-extensions-1x).
+>
+> **On RaptorPack 2.0?** See [Coming from 2.0](#coming-from-20).
 
 - **See what your agents did.** A side pane in each tab shows its agents, the
   files they changed and a live view of the selected one's work.
@@ -43,7 +45,10 @@ Cursor's CLI (`cursor-agent`).
 [Talking](#talking) · [Hub](#hub) · [Dashboard](#agent-dashboard) ·
 [Tasks](#tasks-and-reminders) · [Settings](#settings) ·
 [Claude Code plugins](#claude-code-plugins) ·
-[Coming from 1.x](#coming-from-rex-extensions-1x) · [Update](#update) ·
+[Coming from 1.x](#coming-from-rex-extensions-1x) ·
+[From 2.0](#coming-from-20) ·
+[From RaptorPack 3](#coming-from-a-raptorpack-3-checkout) ·
+[Update](#update) ·
 [Troubleshooting](#troubleshooting) · [Privacy](#privacy) ·
 [Uninstall](#uninstall) · [Repository layout](#repository-layout) ·
 [Tests](#tests) · [Changelog](CHANGELOG.md) · [License](#license)
@@ -92,7 +97,7 @@ backs up each file of yours the first time it changes it.
 | `skills-codex`, `skills-agy`, `skills-pi`, `skills-opencode`, `skills-cursor` | The raptorpack-chat and raptorpack-hub skills, which teach the agent to talk and to use Hub |
 | `bin-link` | A link to `raptorpack` in `~/.local/bin`. It's listed only when your login shell doesn't find this `raptorpack` by itself |
 | `claude-plugin` | The RaptorPack plugin for Claude Code, through `claude plugin`. Off until you choose it |
-| `switch-from-1x`, `switch-from-3` | They turn off the lines in `init.lua` that load 1.x or RaptorPack 3. Listed only when there are such lines, see [Coming from 1.x](#coming-from-rex-extensions-1x) |
+| `switch-from-1x`, `switch-from-3` | They turn off the lines in `init.lua` that load 1.x or RaptorPack 3. Listed only when there are such lines, see [Coming from 1.x](#coming-from-rex-extensions-1x) and [from RaptorPack 3](#coming-from-a-raptorpack-3-checkout) |
 
 - `raptorpack setup --dry-run` only shows the changes.
 - `raptorpack setup --only hooks-codex,skills-codex` installs just the items
@@ -330,65 +335,88 @@ the options.
 ## Agent Dashboard
 
 Every agent in Rex on one screen, grouped by tab, the ones that need you
-first, with each tab's CHAT and the last hour's prompts. Pick one and press
-`Enter` to go to it.
+first, with the selected tab's CHAT and the last hour's prompts. Pick one and
+press `Enter` to go to it.
 
 ![The Agent Dashboard with made-up data: TABS on the left, the agents by state with their cards in their own colours, the CHAT thread with a held request, and LAST ACTIVITY](docs/dashboard.png)
 
 Open it with **RaptorPack: Agent Dashboard** in the palette,
-`raptorpack dashboard`, or `Dashboard` in the sidecar's CHAT. It opens as a
-float, or with `--tab` in a tab of its own; the [settings](#settings) choose
-which one is the default.
+`raptorpack dashboard`, `Cmd+Ctrl+Alt+Shift+D`, or `Dashboard ↗` in the
+sidecar's CHAT. It opens as a float, or with `--tab` in a tab of its own. The
+[settings](#settings) choose which one is the default.
+
+`↑` and `↓` select a tab, and `←` and `→` an agent in it. `Tab` gives the keys to
+CHAT, so that you can scroll it. `a` switches between all sessions and this one,
+and `q` closes the Dashboard.
 
 ## Tasks and Reminders
 
 Two sidecar tabs show the day's work: **Tasks** from Google Tasks, and
-**Reminders** from Apple Reminders. Tasks are rated A, B and C, with estimates
-and a daily review. The tasks stay with Google or Apple, so your lists still
-work in their own apps.
+**Reminders** from Apple Reminders. They list what is due today and in the next
+7 days, with ratings A, B and C and estimates. The tasks stay with Google or
+Apple, so your lists still work in their own apps.
 
 ![The Reminders tab with made-up tasks: Now with the next task, today's progress and an agent's report waiting in Attention](docs/reminders.png)
 
 ```sh
-raptorpack setup --only plugin-tasks       # Google Tasks
-raptorpack setup --only plugin-reminders   # Apple Reminders
+raptorpack settings set plugins.tasks on       # Google Tasks
+raptorpack settings set plugins.reminders on   # Apple Reminders
 ```
 
 Reminders needs no more setup: macOS asks once for access. Google Tasks needs
 a Google client of your own, about 10 minutes, once. A client and sign-in from
-1.x still work. Agents reach your lists with `raptorpack plugin call tasks
-list`, `add` and `report_done`; a report waits for you to confirm it.
-[Setup, views and keys →](docs/raptorpack/tasks.md)
+1.x still work.
+
+In the tab, `↑` and `↓` select a task, `x` marks it done, `a` adds one, `r`
+fetches them again and `L` signs in. Agents and scripts use
+`raptorpack tasks`:
+
+```sh
+raptorpack tasks list
+raptorpack tasks add "A. Fix the CSV import (1h) today"
+raptorpack tasks done --list LIST_ID -- TASK_ID
+```
+
+For Apple Reminders, put `--reminders` first, as in
+`raptorpack tasks --reminders list`. `done` completes the task at once, so the
+[raptorpack-task-list](#claude-code-plugins) plugin has Claude ask you first.
+[Google setup and all commands →](docs/raptorpack/tasks.md)
 
 ## Settings
 
-Press `,` or click the `⚙` in the sidecar, or run **RaptorPack: Settings** from the palette:
+Press `,` or click the `⚙` in the sidecar. `Space` turns a setting on or off,
+and `←` and `→` change a value. `raptorpack settings set KEY VALUE` does the
+same from a shell, such as `raptorpack settings set sidecar.width 40`.
 
-- whether sidecars open by themselves (also `raptorpack sidecar auto-show on|off`)
-- the sidecar's width
-- the plugins: turn them on and off, and move them
-- whether the crab pond opens by itself, in the Crabs box while the pond is on
-- whether the Dashboard opens as a float or in a tab
+| Setting | Key | Default |
+| --- | --- | --- |
+| Whether sidecars open by themselves | `sidecar.auto_show` | on |
+| The width of new sidecars, in % of the tab | `sidecar.width` | 30 |
+| The [Changes, Tasks and Reminders](#tabs) tabs | `plugins.changes`, `plugins.tasks`, `plugins.reminders` | off |
+| Whether the Dashboard opens as a `float` or in a `tab` | `dashboard.open` | `float` |
+| Whether the [crab pond](#crab-pond) opens by itself | `pond.auto_show` | on |
+| Whether agents and programs [come back after a restart](#after-a-restart-of-rex-server) | `resume.enabled` | on |
+| Which programs come back | `resume.mode` | `allow_full` |
 
-Each change is saved at once to `~/.config/raptorpack/config.toml`, which you
-can also edit by hand. The keys are in the
-[design](docs/raptorpack/design.md#files).
+Each change is saved at once to `~/.config/raptorpack/config.toml`.
+`raptorpack settings list` prints all settings as JSON.
 
 ## Claude Code plugins
 
-Installed from this repository's marketplace, `raptorpack`:
+The three plugins come with RaptorPack. Setup installs the main one, and then you
+can add the other two:
 
 ```sh
-claude plugin marketplace add evgeny-golubev/raptorpack
-claude plugin install raptorpack@raptorpack
+raptorpack setup --only claude-plugin
 claude plugin install raptorpack-task-list@raptorpack
 claude plugin install raptorpack-skill-eval@raptorpack
 ```
 
-Then restart Claude Code, or run `/reload-plugins` in it.
-`raptorpack setup --only claude-plugin` installs the RaptorPack plugin the same
-way. In 1.x and up to 2.0.0-beta.3 the marketplace was called
-`rex-extensions` (see [Coming from 1.x](#coming-from-rex-extensions-1x)).
+Then restart Claude Code, or run `/reload-plugins` in it. Setup writes the
+plugins to `~/.local/state/raptorpack/claude-plugins` and adds that folder to
+Claude Code as the marketplace `raptorpack`. If you have an earlier marketplace
+of ours, setup replaces it and installs the plugins you had again, with their
+options. When it can't, it says why and what to do.
 
 - **raptorpack:** eight skills. Brainstorm a design, write a plan, run it with
   parallel subagents and one commit per task, review a PR in your voice, cut a
@@ -398,98 +426,95 @@ way. In 1.x and up to 2.0.0-beta.3 the marketplace was called
   pane. [Details →](plugins/raptorpack/README.md)
 - **raptorpack-task-list:** when you start work with Claude, it adds the work
   to your task list, or finds the task there. When the work is done, Claude
-  reports it, and you confirm with one key in the sidecar. Ask Claude "set up
-  the sidecar Tasks tab". [Details →](plugins/raptorpack-task-list/README.md)
+  asks you, and then marks the task done. Ask Claude "set up the sidecar Tasks
+  tab". [Details →](plugins/raptorpack-task-list/README.md)
 - **raptorpack-skill-eval:** before Claude answers, it names the skills that match
   your prompt, in one line. [Details →](plugins/raptorpack-skill-eval/README.md)
 
 ## Coming from rex-extensions 1.x
 
-RaptorPack replaces rex-sidecar, rex-flow and rex-hub, and its pond plugin
-replaces rex-crab-pond. rex-resume is gone in 2.0, with nothing in its place.
-If you need it, stay on 1.x.
-
-**Steps.** Install RaptorPack, import your 1.x state, and load the Rex plugin:
+RaptorPack replaces rex-sidecar, rex-flow, rex-hub, rex-crab-pond and
+rex-resume. Install it, and let setup copy your 1.x settings, tasks and chats:
 
 ```sh
 brew install evgeny-golubev/tap/raptorpack
 raptorpack setup --import
-rex config reload
 ```
 
 Then restart any running agents so they get their hooks and can talk.
 
 A plain `raptorpack setup` finds 1.x too, and asks whether to copy from it.
-`--dry-run` lists what it would copy. The daemon stops while it copies, and
-starts again afterwards.
+With `--dry-run` it only lists what it would copy.
 
 **What is copied:**
 
-- Auto-show, the tabs you showed and their order, the Changes tree setting and
-  its folded folders, and "don't offer leaf again".
-- The Tasks and Reminders state, such as reports and the daily review. Your
-  Google sign-in is in the Keychain, where RaptorPack finds it.
-- The agents' chats, as closed threads of their tab, with their replies and
-  names. `raptorpack read --thread t7` shows one.
+- Whether sidecars open by themselves, the tabs you showed, and the tree view
+  and folded folders of Changes.
 - The crab pond's auto-show, when it's off.
+- Whether you used rex-resume, and its mode. If `init.lua` doesn't load
+  rex-resume, coming back after a restart is turned off. Its own lists of
+  programs aren't copied.
+- The state of Tasks and Reminders, such as your default list. Your Google
+  sign-in is in the Keychain, where RaptorPack finds it.
+- The agents' chats, as closed threads of their tab.
+  `raptorpack read --thread t7` shows one.
 
-A setting you already have in RaptorPack is never overwritten. Each part is
-copied only once, so after a failure you can run it again, and it copies only
-what is left.
+A setting you already have in RaptorPack is never overwritten. After a failure
+you can run it again, and it copies only what is left.
 
-**What stays.** The 1.x files are only read, and nothing of 1.x is deleted.
-The item `switch-from-1x` comments out the 1.x lines in `init.lua`
-(`require("extensions.rex-sidecar")`, `rex-flow`, `rex-hub` and `rex-resume`)
-with a `-- raptorpack:off` mark. The item `plugin-pond` does the same for the
-rex-crab-pond line. `raptorpack uninstall` puts the lines back. Once no 1.x
-line is active, the Rex plugin also defines the 1.x action names (`hub_*`,
-`tasks_*`, `rex_sidecar_*`) and keys, so your bindings keep working. The
-`chat_*` actions are gone.
+**What stays.** Setup only reads the 1.x files and deletes none. The item
+`switch-from-1x` puts `-- raptorpack:off` in front of the lines in `init.lua`
+that load 1.x, and `raptorpack uninstall` takes it away again. If
+`~/.config/rex/extensions` is a link, setup puts a folder in its place, and
+uninstall puts the link back. If `init.lua` loads an extension of your own
+through that link, setup leaves the Rex plugin out and tells you the line.
 
-**The Claude Code plugins.** The marketplace `rex-extensions` is now
-`raptorpack`, and rex-flow, rex-sidecar-task-list and rex-skill-eval are now
-raptorpack, raptorpack-task-list and raptorpack-skill-eval. The item
-`claude-plugin` removes the old marketplace, adds it again as `raptorpack`,
-and installs the plugins you had under their new names, with their options.
+**What works differently:**
 
-**The 1.x watchers.** After `rex config reload`, the 1.x sidecar and rex-flow
-watchers keep running until Rex Server restarts. To stop only those two now:
+- Your key bindings for the 1.x actions `hub_*`, `rex_sidecar_toggle`,
+  `rex_sidecar_auto_show` and `rex_sidecar_dashboard` keep working. The actions
+  `chat_*`, `tasks_*` and `rex_crab_pond_*` are gone.
+- Tasks and Reminders show only today and the next 7 days. The daily review and
+  the other views are gone.
+- The pond draws agents and subagents, but no programs or background jobs.
+
+**The Claude Code plugins.** rex-flow, rex-sidecar-task-list and rex-skill-eval
+are now raptorpack, raptorpack-task-list and raptorpack-skill-eval. To move to
+them, run `raptorpack setup --only claude-plugin`. It removes the old
+marketplace `rex-extensions` and installs the plugins you had under their new
+names, with their options.
+
+**The 1.x watchers.** The sidecar, rex-flow and crab pond watchers of 1.x keep
+running until Rex Server restarts. To stop only those three now:
 
 ```sh
-pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow)/watcher\.lua$'
+pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow|crab-pond)/watcher\.lua$'
 ```
 
-The same goes for the crab watcher once `plugin-pond` is on, and 1.x crab
-panes that are open stay until you close them. To stop the watcher now:
+Crab panes of 1.x that are open stay until you close them.
 
-```sh
-pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-crab-pond/watcher\.lua$'
-```
-
-**If you ran `git pull` on `main`.** Your checkout in
-`~/.config/rex/extensions` now holds RaptorPack's repository, which has none of
-the 1.x extensions: rex-sidecar, rex-flow, rex-hub, rex-crab-pond and
-rex-resume are gone. Each `require("extensions.rex-…")` line still active in
-`init.lua` then fails. Run `raptorpack setup` to switch them off, or stay on
-1.x as below. Your 1.x settings and state stay in the checkout, where
-`raptorpack setup --import` reads them. 1.x watchers that are still running
-can't open their panes any more. Stop them with the `pkill` commands above.
-The `rex_crab_pond_*` actions are gone. The pond plugin has
-`raptorpack_pond_toggle` and `raptorpack_pond_auto_show` instead.
-
-**Staying on 1.x.** Tag `v1.10.0` and branch `v1` keep the old extensions. If
-you ran `raptorpack setup`, run `raptorpack uninstall` first, which puts the
-1.x lines back. Then put the checkout on `v1`, and restart the watchers:
+**Staying on 1.x.** The branch `v1` keeps the old extensions, and the tag
+`v1.10.0` is their last release. `main` can move on to RaptorPack, and a
+`git pull` there then removes the extensions that your `init.lua` loads. So put
+your checkout on `v1`:
 
 ```sh
 git -C ~/.config/rex/extensions fetch
 git -C ~/.config/rex/extensions checkout v1
+```
+
+If you ran `raptorpack setup`, go back in this order. Put the checkout on `v1`
+first, since uninstall turns on only the lines whose extension is there. If
+setup replaced a link, use the folder of your clone in the commands above.
+Then uninstall RaptorPack and start the 1.x watchers again:
+
+```sh
+raptorpack uninstall
 pkill -f 'extensions/.*/watcher\.lua'; rex config reload
 ```
 
-Put the Claude Code marketplace on `v1` too, and install its plugins again.
-Setup's Claude Code item renamed the marketplace to `raptorpack`, so remove
-whichever of the two you have; the other one says it's not found:
+If the `claude-plugin` item replaced your 1.x plugins, install those again. One
+of the two `remove` commands can say that its marketplace isn't there:
 
 ```sh
 claude plugin marketplace remove raptorpack
@@ -500,31 +525,83 @@ claude plugin install rex-sidecar-task-list@rex-extensions
 claude plugin install rex-skill-eval@rex-extensions
 ```
 
-## Update
+## Coming from 2.0
+
+Update Rex first: 2.5 needs Rex Server 1.1 or later, and its sidecar doesn't work
+on an older one. Then:
 
 ```sh
+brew upgrade raptorpack
 raptorpack update
 ```
 
-If Homebrew installed RaptorPack, this runs `brew upgrade raptorpack`.
-Otherwise it downloads the latest release and checks its checksum. Then the
-new version refreshes what setup installed, asks about files you edited, and
-replaces the daemon. Hub agents keep running.
+The second command replaces what 2.0's setup installed. If it can't find the
+latest release, run `raptorpack setup` instead, see [Update](#update). Your
+settings, conversations, task lists and Google sign-in stay.
 
-- On the latest version, `raptorpack update` only does that refresh. This
-  finishes an update that stopped midway, or a `brew upgrade` you ran
-  yourself.
-- `raptorpack update --check` only says what's new.
-- After an update, open sidecars name both versions. Close them and open them
-  again.
-- A beta, such as `2.0.0-beta.1`, updates only through Homebrew. Without a
-  newer version, it refreshes nothing.
+**What is new without asking:** the [crab pond](#crab-pond) opens by itself, and
+your agents and programs [come back after a restart](#after-a-restart-of-rex-server)
+of Rex Server. Both can be turned off in the [settings](#settings).
 
-The Claude Code plugins:
+**What has another name:**
+
+| In 2.0 | In 2.5 |
+| --- | --- |
+| `raptorpack plugin enable changes`, or `setup --only plugin-changes` | `raptorpack settings set plugins.changes on`, and the same for `tasks` and `reminders` |
+| `raptorpack plugin call tasks list`, `add` | `raptorpack tasks list`, `add` |
+| `raptorpack strip toggle` | `raptorpack pond toggle` |
+| **RaptorPack: Toggle Crabs Pane** | **RaptorPack: Toggle Pond** |
+| **RaptorPack: Settings** | `,` in the sidecar |
+
+**What is gone:**
+
+- [Custom plugins](#tabs). Their files stay in `~/.config/raptorpack/plugins/`.
+- Agents' reports that a task is done, and the daily review. An agent now asks
+  you, and then runs `raptorpack tasks done`.
+- The 1.x lines that 2.0 switched off in `init.lua` stay off, also after
+  `raptorpack uninstall`, which lists them. To turn one on, delete the
+  `-- raptorpack:off` in front of it.
+
+**The Claude Code plugins.** They now come from RaptorPack itself and not from
+GitHub. If 2.0's setup installed the main one, the update moves you over. If you
+installed them by hand, run `raptorpack setup --only claude-plugin` once.
+
+## Coming from a RaptorPack 3 checkout
+
+RaptorPack 3 was never released, so this is only for those who run a checkout
+of it. Install RaptorPack and run `raptorpack setup --import`. It copies the
+settings, the state of the tasks and the chats, switches off the line in
+`init.lua` that loads RaptorPack 3, and takes over the hooks, skills and status
+lines that you didn't change. The checkout and its files stay. If the checkout
+itself is `~/.config/rex/extensions`, setup asks you to move its `raptorpack`
+folder away first. To go back, run `raptorpack uninstall`, and then
+`bin/raptorpack setup --yes` in the checkout.
+
+## Update
 
 ```sh
-claude plugin marketplace update raptorpack
-claude plugin update raptorpack@raptorpack
+brew upgrade raptorpack
+raptorpack update
+```
+
+The first command installs the new version. The second one refreshes what setup
+installed, asks about files you edited, replaces the daemon and has Rex load the
+new plugin. Hub agents keep running.
+
+- `raptorpack update` looks up GitHub's latest release. If that is newer, it
+  installs it itself: through Homebrew when that installed RaptorPack, or else
+  as a download whose checksum it checks.
+- If it says that it can't find the latest release, it changed nothing. Run
+  `raptorpack setup` instead, which refreshes everything too.
+- `raptorpack update --check` only says what's new.
+- A beta updates only through Homebrew.
+
+The update has the main Claude Code plugin too, if setup installed it. The other
+two you update yourself:
+
+```sh
+claude plugin update raptorpack-task-list@raptorpack
+claude plugin update raptorpack-skill-eval@raptorpack
 ```
 
 ## Troubleshooting
@@ -534,12 +611,15 @@ Start with `raptorpack doctor`. It says what is broken and how to fix it.
 | Symptom | What to check |
 | --- | --- |
 | No sidecar appears | Run `raptorpack doctor`, which checks the Rex plugin and the daemon, and do what it says. The agent must run in a split, not a float. Check auto-show in the settings, or run **RaptorPack: Toggle Sidecar** |
-| A pane says it's another version | It's from before an update. Close it and open it again |
+| Setup leaves the Rex plugin out | Setup says why. Most often Rex Server is older than 1.1: update Rex, then run `raptorpack setup` again |
+| The sidecar says "reconnecting…" and stays so | The daemon doesn't run. Run `raptorpack doctor` |
+| "RaptorPack updated: restart the plugin", or a command says that the daemon is another version | An update wasn't finished. Run `raptorpack setup` |
 | An agent doesn't get questions | Restart it after setup. In Codex, trust the hooks with `/hooks`, and start it as `codex --no-daemon` |
 | "Run the same command again outside the sandbox" | Codex or agy ran the command in its sandbox. Allow it to run outside |
 | Claude or agy has no context or limits | Install `statusline-claude` or `statusline-agy`, or add the line that setup shows to your own status line |
-| Tasks or Reminders is missing | Both are off at first. Turn them on with `,`, then see [tasks.md](docs/raptorpack/tasks.md) |
-| No crab pond | It's off at first: `raptorpack plugin enable pond`. Check auto-show in the settings, or run **RaptorPack: Toggle Crabs Pane**. A tab with the 1.x pond's strip gets none, so switch 1.x off with `raptorpack setup` |
+| Changes, Tasks or Reminders is missing | They are off at first. Turn them on with `,`. For the Google setup, see [tasks.md](docs/raptorpack/tasks.md) |
+| No crab pond | Check auto-show in the settings, or run **RaptorPack: Toggle Pond**. A tab with the 1.x pond's strip gets none until you close that |
+| Nothing comes back after a restart | Check "Resume after a Rex restart" in the settings, and [what comes back](#after-a-restart-of-rex-server) |
 
 RaptorPack's log is `~/.local/state/raptorpack/raptorpack.log`.
 
@@ -553,11 +633,14 @@ state. No AI is involved, apart from the agents you run.
 
 | What | Where |
 | --- | --- |
-| Settings and installed plugins | `~/.config/raptorpack/` |
-| The conversations and Hub runs | `~/.local/state/raptorpack/raptorpack.db`. A thread is deleted 30 days after its last change, and a Hub run with its files in `hub/` 7 days after it ends. Chats copied from 1.x are kept |
-| Copies of OpenCode's and Cursor's messages | `~/.local/state/raptorpack/transcripts/`, deleted after 30 days unchanged |
-| The log, folds and open panes, and plugins' data | `~/.local/state/raptorpack/` |
-| What setup installed, with its checksums | `~/.local/state/raptorpack/installed.json` |
+| Settings | `~/.config/raptorpack/config.toml` |
+| The conversations and Hub runs | `~/.local/state/raptorpack/raptorpack.db`. A thread is deleted 30 days after its last change, and a Hub run with its files in `hub/` 7 days after it ends. Copied chats are kept |
+| What each pane ran, for [after a restart](#after-a-restart-of-rex-server) | `resume.json` in `~/.local/state/raptorpack/`, with the programs' arguments |
+| What the open sidecars, ponds and Dashboards show | `snap/` in the same folder |
+| Copies of OpenCode's and Cursor's messages | `transcripts/` there, deleted after 30 days unchanged |
+| The last list of your tasks, and folded folders | `plugins/` there |
+| The log, and the Claude Code plugins | `raptorpack.log` and `claude-plugins/` there |
+| What setup installed, with its checksums | `installed.json` there |
 | A backup of each file setup changed | `<file>.raptorpack-backup` beside it, deleted by `uninstall` when the file is the same again |
 | Claude's and agy's status line input | `state/statusline/` in `~/.claude` and `~/.gemini/antigravity-cli`, where 1.x keeps it |
 | The Google client and sign-in | The macOS Keychain, service `google-tasks-client` |
@@ -569,41 +652,41 @@ The state folder is readable only by you.
 - The Tasks tab talks to Google's Tasks API. Reminders stay on your Mac, apart
   from Apple's own sync.
 - The Changes tab asks GitHub about the branch's pull request through `gh`.
-- `raptorpack update` downloads from GitHub, or runs `brew upgrade`. Installing
-  leaf runs Homebrew, `plugin install` with a git URL runs `git clone`, and
-  the `claude-plugin` item runs `claude plugin`.
-- `ask`, `hub run` and the RaptorPack plugin's skills hand your text to the agents you
-  choose, and each talks to its own provider.
+- `raptorpack update` downloads from GitHub, or runs `brew upgrade`.
+- `ask`, `hub run` and the RaptorPack plugin's skills hand your text to the
+  agents you choose, and each talks to its own provider.
 
 The sidecar masks credentials as `•••` in most of what it shows. It finds
 them by a name, such as `password=`, or by their look, such as a bearer token,
 so a secret with neither can still show.
-[The full list →](docs/raptorpack/design.md#sidecar) A sidecar plugin runs
-with your permissions, with no sandbox.
 
 ## Uninstall
 
 ```sh
 raptorpack uninstall
-rex config reload
 brew uninstall raptorpack
 ```
 
-`raptorpack uninstall` stops the daemon and removes what setup installed:
-the Rex plugin, the hooks, status lines, skills and the RaptorPack plugin for
-Claude Code. It restores the files it changed, and puts back the 1.x lines
-that `switch-from-1x` and `plugin-pond` commented out. If your
-`~/.config/rex/extensions` checkout is on `main`, those lines fail there, so
-delete them or put the checkout on `v1`.
+`raptorpack uninstall` shows what it will remove and asks first. Then it stops
+the daemon, and removes what setup installed: the Rex plugin, the hooks, status
+lines, skills, the command link and the RaptorPack plugin for Claude Code. It
+restores the files it changed, turns on the lines of 1.x or RaptorPack 3 that
+setup switched off, and has Rex read its configuration again. If Rex doesn't
+answer, it tells you to run `rex config reload`.
 
-It keeps your settings, conversations and installed plugins, and the plugins
-you turned on, such as Changes, Tasks, Reminders and the pond, stay on.
-`raptorpack uninstall --purge` also deletes the settings and the state. The
-plugins you installed stay even then.
+A line whose extension isn't in `~/.config/rex/extensions` any more stays off,
+since Rex would fail on it. Uninstall says so.
 
-Two things always stay, since 1.x uses them too: the status line input saved
-in the agents' folders, and the Google client and sign-in in the Keychain. To
-remove the sign-in:
+**What stays:**
+
+- Your settings and conversations. `raptorpack uninstall --purge` deletes
+  those too, with the rest of RaptorPack's own files.
+- Files that aren't RaptorPack's own, also with `--purge`: plugins that you added
+  to 2.0, RaptorPack 3's files, and what it doesn't know. It lists them.
+- The marketplace `raptorpack`, if another plugin from it is still installed.
+  Uninstall gives you the command that removes it.
+- The status line input saved in the agents' folders, and the Google client and
+  sign-in in the Keychain, since 1.x uses them too. To remove the sign-in:
 
 ```sh
 security delete-generic-password -s google-tasks-client -a refresh_token
@@ -614,15 +697,16 @@ security delete-generic-password -s google-tasks-client -a client
 
 ```text
 cmd/raptorpack/                   the program's entry point
-internal/                         RaptorPack, in Go
-lua/raptorpack/                   the Rex plugin in Lua: the sidecar block
-testdata/snap/                    snapshot fixtures that Go and Lua share
-tools/                            the tests on a throwaway Rex Server
-assets/                           files the binary embeds: the Rex plugin, hooks
-agents/                           notes on each agent, and the Pi and agy files 1.x users linked
+internal/                         the daemon and the commands, in Go
+lua/raptorpack/                   the Rex plugin in Lua: the sidecar, the Dashboard and the pond
+assets/                           the agents' hook files that setup installs
+embed.go                          puts the Rex plugin and the Claude Code plugins into the binary
 .claude-plugin/marketplace.json   the Claude Code plugin marketplace
 plugins/                          the Claude Code plugins
-docs/raptorpack/                  the design, and guides for plugins, tasks and development
+agents/                           notes on each agent, and the Pi and agy files 1.x users linked
+testdata/                         made-up data that the Go and Lua tests share
+tools/                            the tests on a throwaway Rex Server, and the pictures' script
+docs/raptorpack/                  the design, and guides for tasks, hooks and development
 docs/                             pictures
 ```
 
@@ -634,12 +718,12 @@ make check
 
 It runs `go vet`, `golangci-lint`, the Go tests, the Lua lint, the RaptorPack
 plugin's test and, when Node is installed, the tests of the Pi and OpenCode
-hook files. The tests never reach the real Rex, your home folder, an agent CLI or the network.
-[Developing RaptorPack →](docs/raptorpack/developing.md)
+hook files. The tests never reach the real Rex, your home folder, an agent CLI
+or the network. [Developing RaptorPack →](docs/raptorpack/developing.md)
 
-`make check-server` and `make check-e2e` run the Lua tests and an end-to-end
-run on a throwaway Rex Server 1.1, never yours. A few tests run by hand, from
-the repository root:
+`make check-server`, `make check-e2e` and `make check-setup` run the Lua tests, an
+end-to-end run, and setup to uninstall. They use a throwaway Rex Server 1.1 and
+home folder, never yours. Two tests run by hand, from the repository root:
 
 ```sh
 node --experimental-strip-types agents/pi-rex-status.test.ts

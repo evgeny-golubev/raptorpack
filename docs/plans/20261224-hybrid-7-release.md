@@ -93,10 +93,10 @@ make check-isolated
 
 **Depends on:** Task 3
 
-- [ ] Agent Dashboard, Tasks and Reminders (`raptorpack tasks`), Settings, Claude Code plugins from the binary's own marketplace, Coming from 1.x, Coming from 2.0, Coming from a RaptorPack 3 checkout, Update, Troubleshooting, Privacy, Uninstall (what stays, `--purge`), Repository layout, Tests.
-- [ ] Update and Coming from 2.0 are true today and after the release (Approach 8): `brew upgrade raptorpack`, then `raptorpack update`.
-- [ ] Staying on 1.x: true for `main` as it is today, and for a `main` that has 2.5.
-- [ ] Links and anchors resolve.
+- [x] Agent Dashboard, Tasks and Reminders (`raptorpack tasks`), Settings, Claude Code plugins from the binary's own marketplace, Coming from 1.x, Coming from 2.0, Coming from a RaptorPack 3 checkout, Update, Troubleshooting, Privacy, Uninstall (what stays, `--purge`), Repository layout, Tests.
+- [x] Update and Coming from 2.0 are true today and after the release (Approach 8): `brew upgrade raptorpack`, then `raptorpack update`.
+- [x] Staying on 1.x: true for `main` as it is today, and for a `main` that has 2.5.
+- [x] Links and anchors resolve.
 
 ### Task 5: The other guides
 

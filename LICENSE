@@ -22,7 +22,7 @@ SOFTWARE.
 
 ---
 
-The crab art in internal/plugins/pond/sprites.go is redrawn after crab-band
+The crab art in lua/raptorpack/pond_sprites.lua is redrawn after crab-band
 (https://github.com/MaxHarfen/crab-band), used under its license:
 
 MIT License
