@@ -199,6 +199,13 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(record.Replaced)) {
+		if _, managed := record.Files[path]; managed {
+			if slices.ContainsFunc(jobs, func(j job) bool { return j.deletes(path) }) {
+				links++
+				d.say("\nPut back the link %s -> %s\n", path, record.Replaced[path])
+			}
+			continue
+		}
 		stays := false
 		for file := range record.Files {
 			stays = stays || inFolder(path, file) && !slices.ContainsFunc(jobs, func(j job) bool { return j.touches(file) })
@@ -555,6 +562,11 @@ func (d dialog) review(items []Item) (jobs []job, left []string, err error) {
 		if state == Current {
 			continue
 		}
+		if errors.Is(err, errUserLink) {
+			d.say("\n%s is left alone: %v\n", it.Title, err)
+			left = append(left, it.Title)
+			continue
+		}
 		if state == Edited && d.yes {
 			d.say("\n%s was edited, so it's left alone: %s\n%s\n", it.Title, reason, otherInstall)
 			left = append(left, it.Title)
@@ -621,6 +633,10 @@ func (d dialog) show(it Item, p Plan) {
 			d.say("Replace the link %s -> %s with a folder\n", s.file.Path, s.file.Link)
 			continue
 		}
+		if s.file.managed {
+			d.showLink(s)
+			continue
+		}
 		path, lines := s.file.Path, len(slices.Collect(strings.Lines(string(s.after))))
 		if s.file.Link != "" {
 			d.say("Replace the link %s to %s by a file\n", path, s.file.Link)
@@ -649,12 +665,30 @@ func (d dialog) show(it Item, p Plan) {
 	}
 }
 
+func (d dialog) showLink(s step) {
+	path := s.file.Path
+	switch {
+	case s.after == nil:
+		d.say("Delete the link %s -> %s\n", path, s.file.Data)
+	case s.file.Exists:
+		d.say("Replace the link %s -> %s by a link to %s\n", path, s.file.Data, s.after)
+	case s.file.taken:
+		d.say("Replace the folder %s by a link to %s\n", path, s.after)
+	default:
+		d.say("Create the link %s -> %s\n", path, s.after)
+	}
+}
+
 func anyUnedited(jobs []job) bool {
 	return slices.ContainsFunc(jobs, func(j job) bool { return !j.edited })
 }
 
 func (j job) touches(path string) bool {
 	return slices.ContainsFunc(j.plan, func(s step) bool { return s.file.Path == path })
+}
+
+func (j job) deletes(path string) bool {
+	return slices.ContainsFunc(j.plan, func(s step) bool { return s.file.Path == path && s.after == nil })
 }
 
 func check(jobs []job) error {

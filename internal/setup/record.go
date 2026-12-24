@@ -26,7 +26,8 @@ type record struct {
 
 	Files map[string]fileRecord
 	Links map[string]link // replaced by real files, by path
-	// The targets of the links that were replaced by real folders, by path.
+	// The targets of the links that were replaced by real folders or by links of
+	// ours, by path.
 	Replaced map[string]string `json:",omitempty"`
 	Folders  []string          // created by us
 	// The items that a program installed, by ID.
@@ -47,6 +48,7 @@ type ours struct {
 	Prefix  string      `json:",omitempty"`
 	Blocks  []string    `json:",omitempty"`
 	Entries []jsonEntry `json:",omitempty"`
+	Link    []string    `json:",omitempty"` // targets of a link
 	Off     []string    `json:",omitempty"` // lines that we commented out, see switch.go
 	// Only while a change is being made: checksum of the file without it. If the
 	// user edited our part, it is of the file with the change, so that after a
@@ -151,13 +153,19 @@ func (r *record) begin(id string, s step) {
 		if f.Link != "" {
 			r.Links[f.Path] = link{f.Link, checksum(f.Data)}
 		}
-		for dir := filepath.Dir(f.Path); dir != f.behind; dir = filepath.Dir(dir) {
+		if f.managed && f.Exists && !slices.Contains(r.Files[f.Path].Items[id].Link, string(f.Data)) {
+			r.Replaced[f.Path] = string(f.Data)
+		}
+		for dir := filepath.Dir(f.Path); ; dir = filepath.Dir(dir) {
 			if _, err := os.Lstat(dir); f.behind == "" && !errors.Is(err, fs.ErrNotExist) {
 				break
 			}
 			// A replaced one goes when its link is put back.
 			if _, replaced := r.Replaced[dir]; !replaced && !slices.Contains(r.Folders, dir) {
 				r.Folders = append(r.Folders, dir)
+			}
+			if dir == f.behind {
+				break
 			}
 		}
 		slices.Sort(r.Folders)
@@ -169,7 +177,7 @@ func (r *record) begin(id string, s step) {
 	}
 	rec.Items = maps.Clone(rec.Items)
 	if !recorded {
-		rec.Created = !f.Exists || s.change.replacesOurs(f)
+		rec.Created = !f.Exists || f.managed || s.change.replacesOurs(f)
 		rec.Items = map[string]ours{}
 	}
 	if s.backup {
@@ -190,6 +198,7 @@ func (r *record) begin(id string, s step) {
 			Prefix:     want.Prefix,
 			Blocks:     slices.Concat(was.Blocks, want.Blocks),
 			Entries:    jsonKnown(was.Entries, want.Entries),
+			Link:       slices.Concat(was.Link, want.Link),
 			Off:        slices.Concat(was.Off, want.Off),
 			Unfinished: checksum(unfinished),
 		}
@@ -240,7 +249,7 @@ func (r *record) tidy(links bool) (linksLeft, err error) {
 	if err = fileRemoveDirs(unused); err == nil {
 		for _, dir := range unused {
 			// One with the user's files keeps a link from coming back, so it goes later.
-			if _, err := os.Lstat(dir); err == nil && r.inReplaced(dir) {
+			if info, err := os.Lstat(dir); err == nil && info.IsDir() && r.inReplaced(dir) {
 				used = append(used, dir)
 			}
 		}
@@ -269,13 +278,13 @@ func (r *record) tidy(links bool) (linksLeft, err error) {
 	return errors.Join(linksLeft, left), errors.Join(err, foldersErr, r.save())
 }
 
-// tidyReplaced is tidy for the links that were replaced by folders.
+// tidyReplaced is tidy for the links in Replaced.
 func (r *record) tidyReplaced(links bool) (linksLeft, err error) {
 	for _, path := range slices.Sorted(maps.Keys(r.Replaced)) {
 		if _, statErr := os.Lstat(path + folderSuffix); statErr == nil { // from a crash
 			err = errors.Join(err, fileRemoveDirs([]string{path + folderSuffix}))
 		}
-		if r.usesFolder(path) {
+		if _, managed := r.Files[path]; managed || r.usesFolder(path) {
 			continue
 		}
 		if links {

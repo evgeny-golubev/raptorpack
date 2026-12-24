@@ -58,13 +58,17 @@ type Item struct {
 	record *record
 }
 
-// change is what an item wants in one file. The functions below make the three
-// kinds.
+// change is what an item wants in one file, or as one link. The functions below
+// make the four kinds.
 type change struct {
 	path  string
 	rel   string // the path in the agent's folder, see agentItem
 	whole []byte
 	ours  ours
+
+	// What a managed link may take the place of: a link that isn't ours, which
+	// uninstall puts back, and a folder with only the item's own files.
+	overLink, overFiles bool
 }
 
 func wholeFile(path string, data []byte) change {
@@ -78,6 +82,11 @@ func markedBlock(path, prefix, body string) change {
 
 func jsonEntries(path string, entries ...jsonEntry) change {
 	return change{path: filepath.Clean(path), ours: ours{Entries: entries}}
+}
+
+// managedLink is a link to target. What it leads to is never read or changed.
+func managedLink(path, target string) change {
+	return change{path: filepath.Clean(path), ours: ours{Link: []string{target}}}
 }
 
 // Plan is what Apply will do, in this order. Nothing else is changed.
@@ -111,10 +120,13 @@ func (it Item) filesState() (State, string) {
 	if len(it.changes) == 0 && it.unavailable != nil {
 		return Unavailable, it.unavailable()
 	}
+	if err := it.checkPlaces(); err != nil {
+		return Unavailable, err.Error()
+	}
 	var current, missing int
 	outdated, absent := "", ""
 	for _, c := range it.targets() {
-		f, err := it.readFile(c.path)
+		f, err := it.readChange(c)
 		if err != nil {
 			return Unavailable, err.Error()
 		}
@@ -189,6 +201,9 @@ func (it Item) Plan() (Plan, error) {
 		if _, recorded := it.record.Files[c.path].Items[it.ID]; it.byHand && !recorded && !s.changed {
 			continue
 		}
+		if s.file.managed && !c.empty() && !s.changed && !it.madeLink(s.file) {
+			continue // the user made the same link
+		}
 		p = append(p, s)
 	}
 	return p, nil
@@ -203,7 +218,7 @@ func (it Item) Apply(p Plan) error {
 	if it.claude != nil {
 		return it.claudeApply()
 	}
-	if err := p.check(); err != nil {
+	if err := errors.Join(p.check(), it.checkPlaces()); err != nil {
 		return err
 	}
 	r := it.record
@@ -214,10 +229,15 @@ func (it Item) Apply(p Plan) error {
 	undone, err := it.run(p)
 	for _, s := range undone {
 		path := s.file.Path
-		if s.folder {
+		if s.folder || s.file.managed {
 			if _, err := os.Readlink(path); err == nil { // else its target is only in the record
-				r.Replaced = replaced
+				delete(r.Replaced, path)
+				if target, ok := replaced[path]; ok {
+					r.Replaced[path] = target
+				}
 			}
+		}
+		if s.folder {
 			continue
 		}
 		if old, recorded := before[path]; recorded {
@@ -277,6 +297,8 @@ func (s step) write() error {
 		return nil
 	case s.after == nil:
 		return s.file.Remove()
+	case s.file.managed:
+		return s.file.writeLink(string(s.after))
 	}
 	return s.file.Write(s.after, s.backup)
 }
@@ -284,33 +306,104 @@ func (s step) write() error {
 // readFile reads a file of the item. Nothing of ours is behind the link that the
 // item replaces, nor behind a replaced one that is still there, or again.
 func (it Item) readFile(path string) (File, error) {
-	if len(it.changes) > 0 {
-		return ReadFile(it.home, path, it.folder)
+	return ReadFile(it.home, path, it.replacedLinks()...)
+}
+
+// readChange reads what is at c's path: a link itself, or a file.
+func (it Item) readChange(c change) (File, error) {
+	if len(c.ours.Link) > 0 || c.empty() && len(it.record.Files[c.path].Items[it.ID].Link) > 0 {
+		return readLink(it.home, c.path, it.replacedLinks()...)
 	}
-	var replaced []string
+	return it.readFile(c.path)
+}
+
+func (it Item) replacedLinks() (replaced []string) {
+	installing := len(it.changes) > 0
+	for path, rec := range it.record.Files {
+		was := rec.Items[it.ID].Link
+		if now, err := os.Readlink(path); err == nil && len(was) > 0 && (!installing || slices.Contains(was, now)) {
+			replaced = append(replaced, path)
+		}
+	}
+	if installing {
+		return append(replaced, it.folder)
+	}
 	for folder, target := range it.record.Replaced {
 		if now, err := os.Readlink(folder); err == nil && now == target {
 			replaced = append(replaced, folder)
 		}
 	}
-	return ReadFile(it.home, path, replaced...)
+	return replaced
+}
+
+// madeLink tells whether f is a link as setup made it.
+func (it Item) madeLink(f File) bool {
+	return slices.Contains(it.record.Files[f.Path].Items[it.ID].Link, string(f.Data))
+}
+
+// checkPlaces tells whether the item's links can be where it wants them.
+func (it Item) checkPlaces() error {
+	for _, c := range it.changes {
+		if len(c.ours.Link) == 0 {
+			continue
+		}
+		f, err := it.readChange(c)
+		if err != nil {
+			return err
+		}
+		_, recorded := it.record.Files[c.path].Items[it.ID]
+		switch {
+		case f.Exists && !c.overLink && !recorded && string(f.Data) != c.ours.Link[0]:
+			return fmt.Errorf("%s is a link to %s: move it away first", c.path, f.Data)
+		case f.taken && (!c.overFiles || !f.mode.IsDir()):
+			return fmt.Errorf("%s is there already: move it away first", c.path)
+		case f.taken:
+			if err := it.checkOwnFolder(c.path); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkOwnFolder tells whether setup made the folder and all that is in it.
+func (it Item) checkOwnFolder(folder string) error {
+	return filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		ours := false
+		if d.IsDir() {
+			_, replaced := it.record.Replaced[path]
+			ours = replaced || slices.Contains(it.record.Folders, path)
+		} else if d.Type().IsRegular() {
+			ours = len(it.record.Files[path].Items[it.ID].Sums) > 0
+		}
+		if !ours {
+			return fmt.Errorf("%s isn't RaptorPack's: move it away first", path)
+		}
+		return nil
+	})
 }
 
 // targets returns the item's changes, and as empty ones the recorded files that
-// it no longer wants. Our own files go last, since a shared one may load them.
+// it no longer wants. Our own files go last, since a shared one may load them,
+// but first when a link takes the place of their folder, or the other way round.
 func (it Item) targets() []change {
-	var shared, own []change
+	var shared, inTheWay, own []change
 	for _, path := range slices.Sorted(maps.Keys(it.record.Files)) {
 		was, recorded := it.record.Files[path].Items[it.ID]
 		switch {
 		case !recorded || slices.ContainsFunc(it.changes, func(c change) bool { return c.path == path }):
-		case len(was.Sums) > 0:
+		case slices.ContainsFunc(it.changes, func(c change) bool { return inFolder(c.path, path) || inFolder(path, c.path) }):
+			inTheWay = append(inTheWay, change{path: path})
+		case len(was.Sums)+len(was.Link) > 0:
 			own = append(own, change{path: path})
 		default:
 			shared = append(shared, change{path: path})
 		}
 	}
-	return slices.Concat(shared, it.changes, own)
+	return slices.Concat(shared, inTheWay, it.changes, own)
 }
 
 // fromMovedFolder tells whether c, a recorded file that the item no longer
@@ -376,13 +469,16 @@ func header(data []byte) []byte {
 }
 
 func (c change) empty() bool {
-	return len(c.ours.Sums)+len(c.ours.Blocks)+len(c.ours.Entries)+len(c.ours.Off) == 0
+	return len(c.ours.Sums)+len(c.ours.Blocks)+len(c.ours.Entries)+len(c.ours.Link)+len(c.ours.Off) == 0
 }
 
 func (it Item) planStep(c change) (step, error) {
-	f, err := it.readFile(c.path)
+	f, err := it.readChange(c)
 	if err != nil {
 		return step{}, err
+	}
+	if f.managed {
+		return it.planLink(c, f)
 	}
 	rec, recorded := it.record.Files[c.path]
 	was, installed := rec.Items[it.ID]
@@ -412,6 +508,28 @@ func (it Item) planStep(c change) (step, error) {
 	s.edited = installed && state == Edited
 	s.backup, err = c.needsBackup(f, rec, recorded, state)
 	return s, err
+}
+
+// errUserLink means that the user changed our link, so setup leaves it.
+var errUserLink = errors.New("delete that link to have RaptorPack's again")
+
+func (it Item) planLink(c change, f File) (step, error) {
+	s := step{change: c, file: f}
+	state, reason := it.judgeLink(f, c.ours)
+	switch {
+	case state == Edited && len(it.changes) > 0:
+		return step{}, fmt.Errorf("%s %s: %w", f.Path, reason, errUserLink)
+	case !c.empty():
+		s.after = []byte(c.ours.Link[0])
+	case f.Exists && !it.madeLink(f):
+		s.after = f.Data
+		s.diff = []string{"! It leads to " + string(f.Data) + ", which isn't RaptorPack's"}
+	}
+	s.changed = f.Exists != (s.after != nil) || !bytes.Equal(f.Data, s.after)
+	if !s.changed {
+		return s, nil
+	}
+	return s, f.writable()
 }
 
 // needsBackup tells whether f has something of the user's that would be lost.
@@ -445,6 +563,10 @@ func (c change) needsBackup(f File, rec fileRecord, recorded bool, state State) 
 // only tells whether ours is there, as Outdated. A part that isn't recorded may
 // be another install's, so it is never ours without asking.
 func (it Item) judge(f File, want ours) (State, string, error) {
+	if f.managed {
+		state, reason := it.judgeLink(f, want)
+		return state, reason, nil
+	}
 	was, recorded := it.record.Files[f.Path].Items[it.ID]
 	if it.byHand && !recorded && f.Exists && slices.Contains(want.Sums, checksum(f.Data)) {
 		return Current, "", nil
@@ -460,6 +582,27 @@ func (it Item) judge(f File, want ours) (State, string, error) {
 		return state, reason, nil
 	}
 	return Outdated, "has a change that wasn't finished", nil
+}
+
+// judgeLink is judge for a managed link. A link that was there before ours is
+// Absent, and one that is just as wanted is Current, whoever made it.
+func (it Item) judgeLink(f File, want ours) (State, string) {
+	was, recorded := it.record.Files[f.Path].Items[it.ID]
+	now := string(f.Data)
+	before, replaced := it.record.Replaced[f.Path]
+	switch wanted := slices.Contains(want.Link, now); {
+	case !f.Exists:
+		return Absent, ""
+	case it.madeLink(f) && was.Unfinished != "":
+		return Outdated, "has a change that wasn't finished"
+	case wanted:
+		return Current, ""
+	case it.madeLink(f):
+		return Outdated, "is a link to " + now
+	case !recorded || was.Unfinished != "" && replaced && now == before:
+		return Absent, ""
+	}
+	return Edited, "was changed and is a link to " + now
 }
 
 const notListed = "has content that isn't in installed.json"

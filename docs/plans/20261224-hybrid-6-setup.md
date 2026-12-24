@@ -348,14 +348,14 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 11
 
-- [ ] The link change of Approach 4: plan text, state, record, make, remove, an older link in `Replaced`. The item says whether it may take the place of an older link or of its own recorded files. The other way round, files may take the place of its own recorded link.
-- [ ] Tests with a small test item:
+- [x] The link change of Approach 4: plan text, state, record, make, remove, an older link in `Replaced`. The item says whether it may take the place of an older link or of its own recorded files. The other way round, files may take the place of its own recorded link.
+- [x] Tests with a small test item:
   - make and remove in an empty place, over an older link (put back), over a folder of our own files, and back to files;
   - a regular file or a foreign folder there: unavailable;
   - the user changed the link since: Edited, `--yes` leaves it, uninstall leaves it and names it; the user removed it: made again;
   - the target's content is never read as ours, changed or removed;
   - a crash before each write for all of these.
-- [ ] run tests - must pass (`go test -race ./internal/setup/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/...`)
 
 ### Task 13: Engine: a safe order of writes
 

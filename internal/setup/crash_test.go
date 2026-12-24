@@ -243,3 +243,86 @@ func TestCrashLeavesALink(t *testing.T) {
 	runWant(t, h.out.String(), h.uninstall(true))
 	h.wantSnapshot(before)
 }
+
+// A crash between any two changes of a managed link: setup or uninstall finishes,
+// and a link that the user made since stays.
+func TestCrashLink(t *testing.T) {
+	asLink := func(h *linkHome) error { return h.setup(h.asLink()) }
+	asFiles := func(h *linkHome) error { return h.setup(h.asFiles()...) }
+	moved := func(h *linkHome) error {
+		h.target = filepath.Join(h.Home, "dev2")
+		return asLink(h)
+	}
+	remove := func(h *linkHome) error { return h.uninstall("") }
+	older := func(h *linkHome) error {
+		h.link("../../older", h.path)
+		return nil
+	}
+	checkout := func(h *linkHome) error {
+		h.checkout()
+		return nil
+	}
+	type do = func(h *linkHome) error
+	for _, c := range []struct {
+		name    string
+		prepare do // what is the user's
+		first   []do
+		crashes do
+	}{
+		{"make", nil, nil, asLink},
+		{"make over a link", older, nil, asLink},
+		{"make in a linked folder", checkout, nil, asLink},
+		{"make over files", nil, []do{asFiles}, asLink},
+		{"make over files that replaced a link", older, []do{asLink, asFiles}, asLink},
+		{"move", older, []do{asLink}, moved},
+		{"back to files", nil, []do{asLink}, asFiles},
+		{"back to files over a link", older, []do{asLink}, asFiles},
+		{"remove", nil, []do{asLink}, remove},
+		{"remove over a link", older, []do{asLink}, remove},
+		{"remove in a linked folder", checkout, []do{asLink}, remove},
+	} {
+		for n, more := 1, true; more; n++ {
+			for _, end := range []string{"link", "files", "uninstall", "user's link"} {
+				t.Run(fmt.Sprintf("%s/%d/%s", c.name, n, end), func(t *testing.T) {
+					h := newLinkHome(t)
+					if c.prepare != nil {
+						if err := c.prepare(h); err != nil {
+							t.Fatal(err)
+						}
+					}
+					before := h.snapshot()
+					for _, do := range c.first {
+						h.want(do(h))
+					}
+					if more = crashAt(t, n, func() error { return c.crashes(h) }); !more {
+						return
+					}
+					switch end {
+					case "link":
+						h.want(asLink(h))
+						h.wantLink(h.path, h.target)
+						h.state(Current, "", h.asLink())
+					case "files":
+						// An older link that is still there isn't ours to write behind.
+						if target, _ := os.Readlink(h.path); target != "../../older" {
+							h.want(asFiles(h))
+							h.state(Current, "", h.asFiles()...)
+						}
+					case "user's link":
+						if _, err := os.Readlink(h.extensions()); err == nil {
+							return // the place is in the user's checkout
+						}
+						h.relink("../../mine")
+						h.want(asLink(h))
+						_ = h.uninstall("")
+						h.wantLink(h.path, "../../mine")
+						return
+					}
+					h.want(h.uninstall(""))
+					h.wantSnapshot(before)
+					h.wantNoRecord()
+				})
+			}
+		}
+	}
+}

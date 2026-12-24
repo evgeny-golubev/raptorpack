@@ -47,6 +47,9 @@ type File struct {
 	home   string
 	mode   fs.FileMode
 	behind string // the link in replaced that hides what is at Path
+
+	managed bool // from readLink: Data is the link's target, and Exists means a link
+	taken   bool // a file or a folder is where a managed link would be
 }
 
 // ReadFile reads a file that may be missing. A linked folder on the way to it
@@ -90,6 +93,83 @@ func ReadFile(home, path string, replaced ...string) (File, error) {
 		f.mode |= 0o200 // a target may be read-only, but its copy is changed again later
 	}
 	return f, nil
+}
+
+// readLink reads what is at the path of a managed link, but nothing behind it.
+func readLink(home, path string, replaced ...string) (File, error) {
+	f := File{Path: filepath.Clean(path), home: filepath.Clean(home), managed: true}
+	if err := fileCheckLinks(f.home, f.Path); err != nil {
+		link, ok := errors.AsType[*LinkError](err)
+		switch {
+		case !ok:
+			return File{}, err
+		case link.Path == f.Path:
+			f.Exists, f.Data = true, []byte(link.Target)
+		case slices.Contains(replaced, link.Path):
+			f.behind = link.Path
+		default:
+			return File{}, fmt.Errorf("%w, and nothing is changed behind a linked folder", err)
+		}
+		return f, nil
+	}
+	info, err := os.Lstat(f.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return f, nil
+	}
+	if err != nil {
+		return File{}, err
+	}
+	f.taken, f.mode = true, info.Mode()
+	return f, nil
+}
+
+// writeLink makes the link, also in the place of another one or of a folder
+// that has only empty folders.
+func (f File) writeLink(target string) error {
+	f.behind = ""
+	if err := f.check(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(f.Path), 0o755); err != nil {
+		return err
+	}
+	if f.mode.IsDir() {
+		var folders []string
+		err := filepath.WalkDir(f.Path, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() {
+				folders = append(folders, path)
+			}
+			return err
+		})
+		if err == nil {
+			err = fileRemoveDirs(folders)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if f.Exists {
+		if err := f.unlink(); err != nil {
+			return err
+		}
+	}
+	crashPoint()
+	err := os.Symlink(target, f.Path)
+	if err != nil && f.Exists {
+		err = errors.Join(err, os.Symlink(string(f.Data), f.Path))
+	}
+	return err
+}
+
+func (f File) unlink() error {
+	crashPoint()
+	if err := f.unchanged(); err != nil {
+		return err
+	}
+	if err := syscall.Unlink(f.Path); err != nil {
+		return fmt.Errorf("remove the link %s: %w", f.Path, err)
+	}
+	return nil
 }
 
 // Write replaces the file, or the link, by a file with data. When it fails, the
@@ -138,6 +218,9 @@ func (f File) Remove() error {
 	if err := f.check(); err != nil || !f.Exists {
 		return err
 	}
+	if f.managed {
+		return f.unlink()
+	}
 	return fileRemove(f.Path)
 }
 
@@ -149,11 +232,15 @@ func (f File) check() error {
 }
 
 func (f File) unchanged() error {
-	now, err := ReadFile(f.home, f.Path, f.behind)
+	read := ReadFile
+	if f.managed {
+		read = readLink
+	}
+	now, err := read(f.home, f.Path, f.behind)
 	if err != nil {
 		return err
 	}
-	if now.Exists != f.Exists || now.Link != f.Link || now.mode != f.mode || !bytes.Equal(now.Data, f.Data) {
+	if now.taken != f.taken || now.Exists != f.Exists || now.Link != f.Link || now.mode != f.mode || !bytes.Equal(now.Data, f.Data) {
 		return fmt.Errorf("%s: %w", f.Path, ErrChanged)
 	}
 	return nil
@@ -163,7 +250,7 @@ func (f File) unchanged() error {
 // read-only one without any error.
 func (f File) writable() error {
 	const write, search = 2, 1
-	if f.Exists && f.Link == "" {
+	if f.Exists && f.Link == "" && !f.managed {
 		if err := syscall.Access(f.Path, write); err != nil {
 			return fmt.Errorf("%s can't be changed: %w", f.Path, err)
 		}
