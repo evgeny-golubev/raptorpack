@@ -45,8 +45,9 @@ func rank(state string) int {
 	return len(States) - 1
 }
 
-// Snapshot is all that the daemon sends a Dashboard. Its texts are as the agents
-// wrote them, but for Msg, Task and Chats, so clean them before they're shown.
+// Snapshot is all that the daemon sends a Dashboard. Its titles, tasks,
+// messages, prompts and chats are masked and on one line; clean the other texts
+// before they're shown.
 type Snapshot struct {
 	Agents []Agent `json:"agents"` // in the order of Sort
 	// RunsRead says that every transcript has been read to its end, so an agent
@@ -73,7 +74,7 @@ type Agent struct {
 	// Chat is the address of the tab in the conversation, or empty while that
 	// doesn't know the tab.
 	Chat    string   `json:"chat,omitempty"`
-	Title   string   `json:"title,omitempty"` // of its session
+	Title   string   `json:"title,omitempty"` // of its session, as ClipMasked has it
 	Task    string   `json:"task,omitempty"`  // of its Hub run, as ClipMasked has it
 	State   string   `json:"state"`           // one of States
 	Msg     string   `json:"msg,omitempty"`   // what it reports to Rex that it does or needs, as ClipMasked has it
@@ -127,7 +128,7 @@ func NewAgent(p wire.AgentPane, records []Record, s *agent.Session) Agent {
 		}
 	}
 	if s != nil {
-		a.Title, a.Effort, a.Used = Clip(s.Title), s.Effort, s.Used
+		a.Title, a.Effort, a.Used = ClipMasked(s.Title), s.Effort, s.Used
 		a.Model = ui.ModelName(cmp.Or(s.ModelLabel, s.Model))
 		a.Folder = cmp.Or(s.Folder, a.Folder)
 	}
@@ -178,7 +179,7 @@ func Runs(all []transcript.Run, state string, now int64) []Run {
 	for i, r := range all {
 		last := i == len(all)-1
 		if shownRun(r.At, last, state, now) {
-			runs = append(runs, Run{At: r.At, Text: Clip(r.Text), MS: r.MS, Last: last})
+			runs = append(runs, Run{At: r.At, Text: ClipMasked(r.Text), MS: r.MS, Last: last})
 		}
 	}
 	return runs

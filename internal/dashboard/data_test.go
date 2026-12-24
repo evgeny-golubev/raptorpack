@@ -109,6 +109,8 @@ func TestRecords(t *testing.T) {
 	secret := strings.Repeat("s", 300)
 	login := NewAgent(where, []Record{record("", "working", "", "Pushing to https://bot:"+secret+"@git.example/repo", "")}, nil)
 	equal(t, "a password that the cut would split is masked first", strings.Contains(login.Msg, "sss"), false)
+	titled := NewAgent(where, nil, &agent.Session{Title: "Push to https://bot:" + secret + "@git.example/repo"})
+	equal(t, "also in a title", strings.HasPrefix(titled.Title, "Push to https://") && !strings.Contains(titled.Title, "sss"), true)
 }
 
 func TestSortByReport(t *testing.T) {
@@ -173,7 +175,7 @@ func TestRuns(t *testing.T) {
 	for _, r := range runs {
 		texts = append(texts, r.Text)
 	}
-	equal(t, "each run of the last hour, not just the last", strings.Join(texts, ", "), "Write the guide, Fix\nthe links, Add v1 docs")
+	equal(t, "each run of the last hour, not just the last", strings.Join(texts, ", "), "Write the guide, Fix the links, Add v1 docs")
 	equal(t, "with how long it took", *runs[0].MS, 720000)
 	equal(t, "and the agent's latest", runs[2].Last && !runs[1].Last, true)
 
@@ -182,8 +184,10 @@ func TestRuns(t *testing.T) {
 	equal(t, "also while it asks the user", len(Runs(long, "blocked", t0+900)), 1)
 	equal(t, "but not once it has stopped", len(Runs(long, "idle", t0+900)), 0)
 	equal(t, "nor an older one than the latest", len(Runs(append(long, transcript.Run{At: t0 - 8000, Text: "Later"}), "working", t0+900)), 1)
-	cut := Runs([]transcript.Run{{At: t0, Text: strings.Repeat("a", 1000)}}, "idle", t0)
+	cut := Runs([]transcript.Run{{At: t0, Text: strings.Repeat("a ", 500)}}, "idle", t0)
 	equal(t, "a long prompt is cut", len([]rune(cut[0].Text)), textLimit)
+	login := Runs([]transcript.Run{{At: t0, Text: "Push to https://bot:" + strings.Repeat("s", 300) + "@git.example/repo"}}, "idle", t0)[0].Text
+	equal(t, "a password in a prompt is masked before the cut", strings.HasPrefix(login, "Push to https://") && !strings.Contains(login, "sss"), true)
 	equal(t, "no runs", len(Runs(nil, "working", t0)), 0)
 }
 
