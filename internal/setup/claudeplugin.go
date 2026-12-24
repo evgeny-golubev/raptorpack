@@ -814,8 +814,6 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 				files.installed[id] = cmp.Or(p.Version, "unknown")
 			} else {
 				name = fmt.Sprintf("%s in %s (%s scope)", id, cmp.Or(p.ProjectPath, "a project"), p.Scope)
-			}
-			if p.Scope != "user" {
 				elsewhere[marketplace] = append(elsewhere[marketplace], name)
 			}
 			if marketplace == claudeMarketplace && name != claudePluginID {

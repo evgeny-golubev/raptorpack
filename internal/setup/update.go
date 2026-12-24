@@ -2,7 +2,6 @@ package setup
 
 import (
 	"archive/tar"
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -17,7 +16,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -344,7 +342,8 @@ func Refresh(env Env, o RefreshOptions, in io.Reader, out io.Writer) error {
 	}
 	defer func() { _ = lock.Close() }()
 	env.Version = versionOnce(env.Version)
-	d := dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, rex: newRexReload(env)}
+	d := newDialog(SetupOptions{Yes: o.Yes}, in, out)
+	d.rex = newRexReload(env)
 	done, loadable, err := d.refreshItems(env)
 	err = errors.Join(err, d.newDaemon(o.ReplaceDaemon))
 	if loadable {
@@ -403,21 +402,12 @@ func (d dialog) refreshItems(env Env) (done []job, loadable bool, err error) {
 	if err := d.snapBinFirst(jobs); err != nil {
 		return nil, false, err
 	}
-	written := map[string][]byte{}
-	for i, j := range jobs {
-		if err := j.apply(written); err != nil {
-			d.installed(jobs[:i])
-			var left []Item
-			for _, j := range jobs[i:] {
-				left = append(left, j.item)
-			}
-			d.say("\nNot done: %s.\n", titles(jobs[i:]))
-			loadable = !slices.ContainsFunc(left, func(it Item) bool { return it.ID == idRexPlugin })
-			return jobs[:i], loadable, fmt.Errorf("%s: %w. Correct that, then run `%s`", j.item.Title, err, setupOnly(left...))
-		}
+	done, notDone, err := d.applyAll(jobs)
+	if err != nil {
+		d.say("\nNot done: %s.\n", titles(jobs[len(done):]))
+		err = fmt.Errorf("%w. Correct that, then run `%s`", err, setupOnly(notDone...))
 	}
-	d.installed(jobs)
-	return jobs, true, nil
+	return done, !hasRexPlugin(notDone), err
 }
 
 func say(out io.Writer, format string, args ...any) {

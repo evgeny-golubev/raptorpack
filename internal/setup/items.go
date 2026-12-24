@@ -79,13 +79,7 @@ func NewEnv(p paths.Paths, binary string) Env {
 }
 
 func rexRevision(getenv func(string) string, home string) (int, error) {
-	socket, err := rex.Endpoint(getenv, home)
-	if err != nil {
-		return 0, err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
-	defer cancel()
-	c, err := rex.Dial(ctx, socket)
+	c, err := dialRex(getenv, home)
 	if err != nil {
 		return 0, err
 	}
@@ -95,6 +89,16 @@ func rexRevision(getenv func(string) string, home string) (int, error) {
 		return 0, errors.New("the server doesn't tell its API revision")
 	}
 	return revision, nil
+}
+
+func dialRex(getenv func(string) string, home string) (*rex.Client, error) {
+	socket, err := rex.Endpoint(getenv, home)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
+	defer cancel()
+	return rex.Dial(ctx, socket)
 }
 
 // Items returns every item, in the order in which setup applies them.

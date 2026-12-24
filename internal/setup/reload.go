@@ -98,7 +98,7 @@ func (d dialog) reload(jobs []job) error {
 		}
 	}
 
-	c, err := r.dial()
+	c, err := dialRex(r.env.Getenv, r.env.Paths.Home)
 	if err != nil {
 		d.say("\nRex Server doesn't answer: %v\n%s\n", err, reloadRex)
 		return nil
@@ -147,14 +147,4 @@ func (r *rexReload) writeSnapBin() error {
 		return err
 	}
 	return files.Replace(r.env.Paths.SnapBin(), []byte(r.env.bin()))
-}
-
-func (r *rexReload) dial() (*rex.Client, error) {
-	socket, err := rex.Endpoint(r.env.Getenv, r.env.Paths.Home)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), doctorTimeout)
-	defer cancel()
-	return rex.Dial(ctx, socket)
 }

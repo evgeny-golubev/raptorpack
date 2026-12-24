@@ -20,7 +20,6 @@ func checkPaths(t *testing.T, config, state string, moved bool) {
 	for _, tt := range []struct{ name, got, want string }{
 		{"Settings", p.Settings(), config + "/config.toml"},
 		{"Plugin", p.Plugin("tasks"), config + "/plugins/tasks"},
-		{"RexPlugin", p.RexPlugin(), home + "/.config/rex/raptorpack.lua"},
 		{"LuaPlugin", p.LuaPlugin(), home + "/.config/rex/extensions/raptorpack"},
 		{"RexInit", p.RexInit(), home + "/.config/rex/init.lua"},
 		{"Installed", p.Installed(), state + "/installed.json"},

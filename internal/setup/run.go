@@ -118,10 +118,6 @@ func newDialog(o SetupOptions, in io.Reader, out io.Writer) dialog {
 	return dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, dryRun: o.DryRun}
 }
 
-func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
-	return newDialog(o, in, out).install(items, o)
-}
-
 func (d dialog) install(items []Item, o SetupOptions) error {
 	chosen, stays, err := d.choose(items, o.Only)
 	if err != nil {
@@ -163,26 +159,37 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 		return err
 	}
 
+	done, notDone, err := d.applyAll(jobs)
+	if err != nil {
+		d.say("\nNot done: %s.\nCorrect the error below, then run `%s`. `raptorpack uninstall` undoes what was done.\n",
+			titles(jobs[len(done):]), setupOnly(notDone...))
+		// Rex keeps what it runs while the plugin is only half there.
+		if !hasRexPlugin(notDone) {
+			err = errors.Join(err, d.load(done))
+		}
+		return err
+	}
+	return d.load(done)
+}
+
+// applyAll stops at the first failure, and left has the items from there on.
+func (d dialog) applyAll(jobs []job) (done []job, left []Item, err error) {
 	written := map[string][]byte{}
 	for i, j := range jobs {
 		if err := j.apply(written); err != nil {
 			d.installed(jobs[:i])
-			var left []Item
 			for _, j := range jobs[i:] {
 				left = append(left, j.item)
 			}
-			d.say("\nNot done: %s.\nCorrect the error below, then run `%s`. `raptorpack uninstall` undoes what was done.\n",
-				titles(jobs[i:]), setupOnly(left...))
-			err = fmt.Errorf("%s: %w", j.item.Title, err)
-			// Rex keeps what it runs while the plugin is only half there.
-			if !slices.ContainsFunc(left, func(it Item) bool { return it.ID == idRexPlugin }) {
-				err = errors.Join(err, d.load(jobs[:i]))
-			}
-			return err
+			return jobs[:i], left, fmt.Errorf("%s: %w", j.item.Title, err)
 		}
 	}
 	d.installed(jobs)
-	return d.load(jobs)
+	return jobs, nil, nil
+}
+
+func hasRexPlugin(items []Item) bool {
+	return slices.ContainsFunc(items, func(it Item) bool { return it.ID == idRexPlugin })
 }
 
 // snapBinFirst writes snap/bin before the Rex plugin, since Rex may load that before
@@ -237,10 +244,6 @@ func Uninstall(env Env, o UninstallOptions, stop func() error, in io.Reader, out
 
 func newRemoval(o UninstallOptions, in io.Reader, out io.Writer) dialog {
 	return dialog{in: bufio.NewReader(in), out: out, yes: o.Yes, removing: true}
-}
-
-func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() error, in io.Reader, out io.Writer) error {
-	return newRemoval(o, in, out).uninstall(items, p, o, stop)
 }
 
 func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() error) error {
@@ -409,7 +412,7 @@ func (d dialog) keepSwitches(items []Item, blocked map[string]error) (others []I
 // leaveV3 takes what RaptorPack 3 installed, maybe over 2.0's, from the list: this
 // uninstall leaves it.
 func (d dialog) leaveV3(env Env, items []Item) {
-	unread := (dialog{out: io.Discard}).adoptV3(env, items)
+	_, unread := adoptV3(env, items)
 	if unread != nil {
 		d.say("\nRaptorPack 3's list in %s can't be read, so uninstall doesn't know what it installed.\n", v3State(env.Paths.Home))
 	}
@@ -512,10 +515,10 @@ func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
 		// The Rex plugin's.
 		filepath.Join(p.State, pluginLoaded), filepath.Join(p.State, pluginLoaded+".tmp"), filepath.Join(p.State, "resume.done"),
 	}, runs...)
-	v3Settings, v3Files := v3Config(p.Home), v3State(p.Home)
+	v3Files := v3State(p.Home)
 	v3 := []string{
-		filepath.Join(v3Settings, "settings.lua"), filepath.Join(v3Settings, "tasks_state.json"), filepath.Join(v3Settings, "reminders_state.json"),
-		filepath.Join(v3Files, "setup.json"), filepath.Join(v3Files, "chat"),
+		v3Settings(p.Home), filepath.Join(v3Config(p.Home), "tasks_state.json"), filepath.Join(v3Config(p.Home), "reminders_state.json"),
+		v3List(p.Home), v3Chat(p.Home, ""),
 		filepath.Join(v3Files, "hub", "runs.jsonl"), filepath.Join(v3Files, "hub", "heartbeat"),
 	}
 	saved := ""

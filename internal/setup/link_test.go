@@ -62,10 +62,8 @@ func (h *linkHome) setup(changes ...change) error {
 
 func (h *linkHome) uninstall(answers string) error {
 	h.t.Helper()
-	var out strings.Builder
-	stop := func() error { return nil }
-	err := uninstall(h.items(h.asLink()), h.Paths, UninstallOptions{Yes: answers == ""}, stop, strings.NewReader(answers), &out)
-	h.out = out.String()
+	var err error
+	h.out, err = h.runUninstall(h.items(h.asLink()), answers, answers == "")
 	return err
 }
 

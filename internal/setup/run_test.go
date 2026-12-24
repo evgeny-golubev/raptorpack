@@ -15,6 +15,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
+	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -45,6 +46,14 @@ func newRunHome(t *testing.T) (h itemHome, codex string) {
 	editPut(t, h.init, "theirs()", 0o644)
 	editPut(t, codex, "{}", 0o644)
 	return h, codex
+}
+
+func install(items []Item, o SetupOptions, in io.Reader, out io.Writer) error {
+	return newDialog(o, in, out).install(items, o)
+}
+
+func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() error, in io.Reader, out io.Writer) error {
+	return newRemoval(o, in, out).uninstall(items, p, o, stop)
 }
 
 func (h itemHome) setup(answers string, o SetupOptions) (string, error) {

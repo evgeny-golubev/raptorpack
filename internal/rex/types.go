@@ -92,8 +92,7 @@ type ServerStatus struct {
 // Plugin is a Lua plugin that Rex runs in a process of its own.
 type Plugin struct {
 	Name         string             `json:"name"`
-	PID          int                `json:"pid,omitzero"` // 0 while it doesn't run
-	Restarts     int                `json:"restarts,omitzero"`
+	PID          int                `json:"pid,omitzero"`          // 0 while it doesn't run
 	Availability PluginAvailability `json:"availability,omitzero"` // zero while it runs
 	LastError    PluginError        `json:"last_error,omitzero"`   // Rex keeps it after the plugin runs again
 }
@@ -107,9 +106,8 @@ type PluginAvailability struct {
 // PluginError has Rex's words in Message and the plugin's own, such as a Lua
 // error, in PluginMessage.
 type PluginError struct {
-	Message       string    `json:"message"`
-	PluginMessage string    `json:"plugin_message,omitzero"`
-	At            time.Time `json:"at,omitzero"`
+	Message       string `json:"message"`
+	PluginMessage string `json:"plugin_message,omitzero"`
 }
 
 // CodePluginNotFound is Rex's answer about a plugin that its configuration

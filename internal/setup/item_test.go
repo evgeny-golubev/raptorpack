@@ -28,6 +28,9 @@ type itemHome struct {
 	lua, init, json string
 }
 
+// RexPlugin is the file of 2.0.
+func (h itemHome) RexPlugin() string { return filepath.Join(filepath.Dir(h.init), "raptorpack.lua") }
+
 func newItemHome(t *testing.T) itemHome {
 	t.Helper()
 	testenv.Home(t)
@@ -867,10 +870,7 @@ func (h itemHome) installExtension() (string, error) {
 
 func (h itemHome) uninstallExtension() (string, error) {
 	h.t.Helper()
-	var out strings.Builder
-	stop := func() error { return nil }
-	err := uninstall([]Item{h.extension()}, h.Paths, UninstallOptions{Yes: true}, stop, strings.NewReader(""), &out)
-	return out.String(), err
+	return h.runUninstall([]Item{h.extension()}, "", true)
 }
 
 func (h itemHome) wantLink(path, target string) {
