@@ -152,7 +152,7 @@ func (r *Report) checkItem(env Env, it Item) (report ItemReport, installed bool)
 
 	if state == Unavailable {
 		report.State = Outdated // it is installed, and setup can't change it
-		problem(reason, fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID))
+		problem(reason, fmt.Sprintf("Correct that, then run `%s`.", setupOnly(it)))
 	} else if unusable := it.unusable(env); unusable != "" {
 		report.Reason = unusable
 		problem(unusable, it.unusableFix())
@@ -192,16 +192,16 @@ func (it Item) unusableFix() string {
 	case idOpenCodePlugin:
 		return fmt.Sprintf("Run `rm %s`. This OpenCode can't use the plugin.", shellQuote(it.changes[0].path))
 	}
-	return fmt.Sprintf("Correct that, then run `raptorpack setup --only %s`.", it.ID)
+	return fmt.Sprintf("Correct that, then run `%s`.", setupOnly(it))
 }
 
 func (it Item) repair() string {
 	if slices.ContainsFunc(it.targets(), it.fromMovedFolder) {
-		return fmt.Sprintf("Set $%s in this shell as it was during setup. Or, to move it, run `raptorpack setup --only %s`.", it.variable, it.ID)
+		return fmt.Sprintf("Set $%s in this shell as it was during setup. Or, to move it, run `%s`.", it.variable, setupOnly(it))
 	}
-	fix := fmt.Sprintf("Run `raptorpack setup --only %s`.", it.ID)
+	fix := fmt.Sprintf("Run `%s`.", setupOnly(it))
 	if _, err := it.Plan(); err != nil {
-		fix = fmt.Sprintf("Correct this, then run `raptorpack setup --only %s`: %s.", it.ID, err)
+		fix = fmt.Sprintf("Correct this, then run `%s`: %s.", setupOnly(it), err)
 	}
 	return strings.TrimSpace(fix + " " + it.Note)
 }

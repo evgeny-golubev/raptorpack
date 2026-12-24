@@ -16,11 +16,14 @@ import (
 func runSetup(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	flags.Usage = func() { printf(stderr, "Usage: raptorpack setup [--yes] [--dry-run] [--only id,…] [--import]\n") }
+	flags.Usage = func() {
+		printf(stderr, "Usage: raptorpack setup [--yes] [--dry-run] [--only id,…] [--import] [--dev]\n")
+	}
 	var o setup.SetupOptions
 	flags.BoolVar(&o.Yes, "yes", false, "")
 	flags.BoolVar(&o.DryRun, "dry-run", false, "")
 	flags.BoolVar(&o.Import, "import", false, "")
+	flags.BoolVar(&o.Dev, "dev", false, "")
 	// An empty list is an unknown ID, and not every item.
 	flags.Func("only", "", func(ids string) error {
 		o.Only = append(o.Only, strings.Split(ids, ",")...)
@@ -106,7 +109,7 @@ func exitCode(name string, err error, stderr io.Writer) int {
 	for line := range strings.SplitSeq(strings.TrimSpace(err.Error()), "\n") {
 		printf(stderr, "raptorpack %s: %s\n", name, ui.Clean(line))
 	}
-	if errors.Is(err, setup.ErrUnknownItem) {
+	if errors.Is(err, setup.ErrUnknownItem) || errors.Is(err, setup.ErrNoCheckout) {
 		return 2
 	}
 	return 1

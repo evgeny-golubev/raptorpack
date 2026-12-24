@@ -46,6 +46,7 @@ func rexPlugin(env Env) Item {
 	}
 
 	it.folder = extensionsPath(env.Paths.Home)
+	it.dev = env.devFolder() != ""
 	if env.removing {
 		it.changes = rexPluginChanges(env)
 		return it
@@ -131,7 +132,7 @@ func unlistedPlugin(env Env) string {
 		return ""
 	}
 	r, err := loadRecord(env.Paths.Home, env.Paths.Installed())
-	if err != nil || slices.Contains(r.Folders, folder) {
+	if err != nil || slices.Contains(r.Folders, folder) || r.devFolder(folder) != "" {
 		return ""
 	}
 	for path, rec := range r.Files {
@@ -150,15 +151,57 @@ func unlistedPlugin(env Env) string {
 var luaFiles = raptorpack.LuaFiles
 
 func rexPluginChanges(env Env) []change {
-	files := luaFiles()
-	files["version.lua"] = fmt.Appendf(nil, "return %q\n", version.Version)
 	var changes []change
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		changes = append(changes, wholeFile(filepath.Join(env.Paths.LuaPlugin(), name), files[name]))
+	if dev := env.devFolder(); dev != "" {
+		link := managedLink(env.Paths.LuaPlugin(), dev)
+		link.overFiles = true
+		changes = append(changes, link)
+	} else {
+		files := luaFiles()
+		files["version.lua"] = fmt.Appendf(nil, "return %q\n", version.Version)
+		for _, name := range slices.Sorted(maps.Keys(files)) {
+			changes = append(changes, wholeFile(filepath.Join(env.Paths.LuaPlugin(), name), files[name]))
+		}
 	}
 	block := markedBlock(env.Paths.RexInit(), "--", `require("extensions.raptorpack.config")`)
 	block.loader = true
 	return append(changes, block)
+}
+
+// devFolder returns the folder that the plugin is a link to, or "" for files.
+func (env Env) devFolder() string {
+	if env.dev != nil {
+		return *env.dev
+	}
+	r, err := loadRecord(env.Paths.Home, env.Paths.Installed())
+	if err != nil {
+		return "" // withRecord reports it
+	}
+	return r.devFolder(env.Paths.LuaPlugin())
+}
+
+// devFolder is the target of the plugin's link at path. The last one is the
+// newest, when a change wasn't finished.
+func (r *record) devFolder(path string) string {
+	links := r.Files[r.knownPath(idRexPlugin, path)].Items[idRexPlugin].Link
+	if len(links) == 0 {
+		return ""
+	}
+	return links[len(links)-1]
+}
+
+// checkoutLua returns the Lua folder of the checkout that the binary was built in.
+func checkoutLua(binary string) (string, error) {
+	real, err := filepath.EvalSymlinks(binary)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrNoCheckout, err)
+	}
+	folder := filepath.Join(filepath.Dir(filepath.Dir(real)), "lua", "raptorpack")
+	info, err := os.Stat(filepath.Join(folder, "config.lua"))
+	if err != nil || !info.Mode().IsRegular() || filepath.Base(real) != "raptorpack" || filepath.Base(filepath.Dir(real)) != "bin" {
+		return "", fmt.Errorf("%w, and this one is %s", ErrNoCheckout, real)
+	}
+	return folder, nil
 }
 
 // returnsEarly tells whether the code has a return outside any function or block.

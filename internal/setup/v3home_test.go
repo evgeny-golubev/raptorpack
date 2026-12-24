@@ -301,6 +301,33 @@ func TestV3HomeLoadable(t *testing.T) {
 	h.wantBack(back, checkout)
 }
 
+// The link to a checkout is made in the new folder, not behind the old link.
+func TestV3HomeDev(t *testing.T) {
+	h := newV3Home(t)
+	binary, lua := h.devCheckout()
+	dev := v3Home{h.itemHome, filepath.Dir(filepath.Dir(binary))}
+	back, v3, checkout := h.afterwards(), h.checkoutSnapshot(), dev.checkoutSnapshot()
+	for _, isDev := range []bool{true, false, true} {
+		var out string
+		err := loadable(t, h.Home, func() (err error) {
+			out, err = h.setupFrom(binary, "", SetupOptions{Yes: true, Only: switchV3AndRex.Only, Dev: isDev})
+			return err
+		})
+		runWant(t, out, err, "Installed: ")
+		h.rexState(Current)
+		if isDev {
+			h.wantLink(h.LuaPlugin(), lua)
+		}
+		editWantNames(t, h.LuaPlugin(), "raptorpack")
+		h.wantCheckout(v3)
+		dev.wantCheckout(checkout)
+	}
+	out, err := h.uninstallV3("")
+	runWant(t, out, err, "Put back the link "+h.extensions()+" -> "+h.v3)
+	h.wantBack(back, v3)
+	dev.wantCheckout(checkout)
+}
+
 // Uninstall decides before it writes whether the link can come back. While it
 // can't, no switch turns a line on.
 func TestV3HomeSomethingInTheFolder(t *testing.T) {

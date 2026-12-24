@@ -476,9 +476,9 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 20
 
-- [ ] The flag, the checkout from the binary's real path, and the managed link in place of the files (Approach 4). doctor and `update --refresh` keep the mode that the record has.
-- [ ] Tests: from files to the link and back, with `wantLoadable` before each write; a binary outside a checkout is a usage error (exit 2) and writes nothing; the checkout is unchanged after setup, plain setup and uninstall; with v3's linked `extensions` the dev link is made in the new folder.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] The flag, the checkout from the binary's real path, and the managed link in place of the files (Approach 4). doctor and `update --refresh` keep the mode that the record has.
+- [x] Tests: from files to the link and back, with `wantLoadable` before each write; a binary outside a checkout is a usage error (exit 2) and writes nothing; the checkout is unchanged after setup, plain setup and uninstall; with v3's linked `extensions` the dev link is made in the new folder.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 22: Item `bin-link`
 

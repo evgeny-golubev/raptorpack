@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -262,6 +263,113 @@ func TestRexPluginLoadable(t *testing.T) {
 			h.rexState(Absent)
 		})
 	}
+}
+
+// devCheckout makes a checkout outside the home folder, and returns its binary
+// and its Lua folder.
+func (h itemHome) devCheckout() (binary, lua string) {
+	h.t.Helper()
+	parent, err := filepath.EvalSymlinks(filepath.Dir(h.Home))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	checkout := filepath.Join(parent, "checkout")
+	binary, lua = filepath.Join(checkout, "bin", "raptorpack"), filepath.Join(checkout, "lua", "raptorpack")
+	editPut(h.t, binary, "#!/bin/sh\nexit 1\n", 0o755)
+	for name, data := range raptorpack.LuaFiles() {
+		editPut(h.t, filepath.Join(lua, name), string(data), 0o644)
+	}
+	editPut(h.t, filepath.Join(lua, "test_mine.lua"), "-- mine\n", 0o644)
+	return binary, lua
+}
+
+func TestRexPluginDev(t *testing.T) {
+	setVersion(t, "2.5.0")
+	h := newItemHome(t)
+	editPut(t, h.init, "theirs()\n", 0o644)
+	binary, lua := h.devCheckout()
+	checkout := v3Home{h, filepath.Dir(filepath.Dir(binary))}
+	before, theirs := h.snapshot(), checkout.checkoutSnapshot()
+	only := []string{"rex-plugin"}
+	run := func(dev bool, want ...string) {
+		t.Helper()
+		var out string
+		err := loadable(t, h.Home, func() (err error) {
+			out, err = h.setupFrom(binary, "", SetupOptions{Yes: true, Only: only, Dev: dev})
+			return err
+		})
+		runWant(t, out, err, want...)
+		h.rexState(Current)
+		editWant(t, h.init, "theirs()\n"+rexBlock, 0o644)
+		checkout.wantCheckout(theirs)
+	}
+	remove := func() {
+		t.Helper()
+		var out string
+		err := loadable(t, h.Home, func() (err error) {
+			out, err = h.uninstall("", UninstallOptions{Yes: true})
+			return err
+		})
+		runWant(t, out, err, "Removed: Rex plugin.")
+		h.wantSnapshot(before)
+		checkout.wantCheckout(theirs)
+	}
+
+	run(true, "Create the link "+h.LuaPlugin()+" -> "+lua+"\n")
+	h.wantLink(h.LuaPlugin(), lua)
+	remove()
+
+	run(false)
+	files := h.snapshot()
+	run(true, "Replace the folder "+h.LuaPlugin()+" by a link to "+lua+"\n")
+	linked := h.snapshot()
+	run(true, "Nothing to change.")
+
+	// Only setup changes a link to files.
+	if it := h.doctor().item("rex-plugin"); it.State != Current {
+		t.Errorf("doctor: %+v", it)
+	}
+	out, _, err := h.refresh("", true, false)
+	runWant(t, out, err, "The installed items need no change.")
+	h.wantSnapshot(linked)
+	editPut(t, h.init, "theirs()\n", 0o644)
+	if _, reason := h.rexItem().State(); !strings.Contains(h.rexItem().repair(), "`raptorpack setup --dev --only rex-plugin`") {
+		t.Errorf("%s: %s", reason, h.rexItem().repair())
+	}
+	out, _, err = h.refresh("", true, false)
+	runWant(t, out, err, "Installed: Rex plugin.")
+	h.wantSnapshot(linked)
+
+	run(false, "Delete the link "+h.LuaPlugin()+" -> "+lua+"\n")
+	h.wantSnapshot(files)
+	remove()
+}
+
+// The checkout is that of the real binary, and a wrong one changes nothing.
+func TestRexPluginDevCheckout(t *testing.T) {
+	h := newItemHome(t)
+	binary, lua := h.devCheckout()
+	link := filepath.Join(h.Home, ".local", "bin", "raptorpack")
+	h.link(binary, link)
+	if got, err := checkoutLua(link); err != nil || got != lua {
+		t.Errorf("got %q, %v", got, err)
+	}
+
+	checkout := filepath.Dir(filepath.Dir(binary))
+	other := filepath.Join(checkout, "bin", "other")
+	elsewhere := filepath.Join(checkout, "dist", "raptorpack")
+	noLua := filepath.Join(filepath.Dir(checkout), "release", "bin", "raptorpack")
+	for _, path := range []string{other, elsewhere, noLua} {
+		editPut(t, path, "x", 0o755)
+	}
+	before := h.snapshot()
+	for _, path := range []string{rexBinary, other, elsewhere, noLua} {
+		out, err := h.setupFrom(path, "", SetupOptions{Yes: true, Dev: true})
+		if !errors.Is(err, ErrNoCheckout) || out != "" {
+			t.Errorf("%s: %v\n%s", path, err, out)
+		}
+	}
+	h.wantSnapshot(before)
 }
 
 func TestRexPluginAfterReturn(t *testing.T) {

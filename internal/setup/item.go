@@ -48,6 +48,7 @@ type Item struct {
 	unavailable func() string
 	variable    string // moves the agent's folder
 	program     string // the agent's
+	dev         bool   // it links to a checkout, see SetupOptions.Dev
 	byHand      bool   // 1.x users made the same file themselves, and it stays theirs
 
 	// An item that a program installs has no changes, and is off until the user
@@ -477,6 +478,19 @@ func (it Item) fromMovedFolder(c change) bool {
 	return c.empty() && it.variable != "" && slices.ContainsFunc(it.changes, func(want change) bool {
 		return want.rel != "" && strings.HasSuffix(c.path, string(filepath.Separator)+want.rel)
 	})
+}
+
+// setupOnly returns the command that installs the items in the way they have now.
+func setupOnly(items ...Item) string {
+	command := "raptorpack setup"
+	var ids []string
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	if slices.ContainsFunc(items, func(it Item) bool { return it.dev }) {
+		command += " --dev"
+	}
+	return command + " --only " + strings.Join(ids, ",")
 }
 
 func (it Item) recorded() bool {

@@ -24,11 +24,17 @@ import (
 // ErrUnknownItem means that SetupOptions.Only has an ID that no item has.
 var ErrUnknownItem = errors.New("unknown item")
 
+// ErrNoCheckout means that SetupOptions.Dev is set, but the binary isn't a checkout's.
+var ErrNoCheckout = errors.New("--dev needs the RaptorPack that `make build` puts in a checkout, as bin/raptorpack")
+
 type SetupOptions struct {
 	Yes    bool
 	DryRun bool
 	Only   []string // IDs; nil asks, or with Yes or DryRun takes every item but the Claude Code plugin
-	// Import copies the data of 1.x without asking. Without it, setup asks when it
+	// Dev links the Rex plugin to the Lua folder of the binary's checkout. Without
+	// it, the plugin is files, also when it was a link.
+	Dev bool
+	// Import copies the data of 1.x and RaptorPack 3 without asking. Without it, setup asks when it
 	// finds some, but not with Yes or Only.
 	Import bool
 	// StopDaemon stops a running daemon for the import, keeps another from
@@ -66,6 +72,14 @@ type job struct {
 // Setup shows what it would change, asks, and installs the items. It stops at
 // the first failure.
 func Setup(env Env, o SetupOptions, in io.Reader, out io.Writer) error {
+	env.dev = new(string)
+	if o.Dev {
+		dev, err := checkoutLua(env.Binary)
+		if err != nil {
+			return err
+		}
+		env.dev = &dev
+	}
 	if !o.DryRun {
 		lock, err := takeLock(env.Paths)
 		if err != nil {
@@ -127,12 +141,12 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 	for i, j := range jobs {
 		if err := j.apply(written); err != nil {
 			d.installed(jobs[:i])
-			var ids []string
+			var left []Item
 			for _, j := range jobs[i:] {
-				ids = append(ids, j.item.ID)
+				left = append(left, j.item)
 			}
-			d.say("\nNot done: %s.\nCorrect the error below, then run `raptorpack setup --only %s`. `raptorpack uninstall` undoes what was done.\n",
-				titles(jobs[i:]), strings.Join(ids, ","))
+			d.say("\nNot done: %s.\nCorrect the error below, then run `%s`. `raptorpack uninstall` undoes what was done.\n",
+				titles(jobs[i:]), setupOnly(left...))
 			return fmt.Errorf("%s: %w", j.item.Title, err)
 		}
 	}
@@ -536,7 +550,7 @@ func (d dialog) checkNeeds(items, chosen []Item, named bool) ([]Item, error) {
 
 // needsText says what it needs, and how to install wanted with all that is needed.
 func needsText(items, wanted []Item, it Item, unmet []Item) string {
-	var needs, ids []string
+	var needs []string
 	available := true
 	for _, n := range unmet {
 		label, ok := n.label()
@@ -549,10 +563,9 @@ func needsText(items, wanted []Item, it Item, unmet []Item) string {
 	}
 	all := slices.Clone(wanted)
 	for i := 0; i < len(all); i++ {
-		ids = append(ids, all[i].ID)
 		all = append(all, all[i].unmet(items, all)...)
 	}
-	return text + " Run `raptorpack setup --only " + strings.Join(ids, ",") + "`"
+	return text + " Run `" + setupOnly(all...) + "`"
 }
 
 func checkOnly(items []Item, only []string) error {

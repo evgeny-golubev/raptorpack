@@ -35,7 +35,7 @@ func commands() []command {
 		{"say", "Add a note for the other agents, which wakes nobody: say \"text\"", runSay},
 		{"select", "Show an agent's details in a sidecar without moving the focus: select --sidecar BLOCK --agent BLOCK", runSelect},
 		{"settings", "Show or change a setting as JSON: settings list, settings get KEY, settings set KEY VALUE", runSettings},
-		{"setup", "Install the Rex plugin, the agents' hooks and status lines, --dry-run only shows, --import copies 1.x's settings, tasks and chats", runSetup},
+		{"setup", "Install the Rex plugin, the agents' hooks and status lines, --dry-run only shows, --import copies the settings, tasks and chats of 1.x and RaptorPack 3, --dev links a checkout's Lua", runSetup},
 		{"sidecar", "Open or close the tab's sidecar: sidecar toggle, sidecar auto-show on|off", runSidecar},
 		{"status", "Show the daemon, Rex and the agents, --json for scripts", runStatus},
 		{"tasks", "Read or change the Tasks and Reminders tabs' tasks as JSON: tasks list, tasks add TEXT, tasks done --list ID TASK, tasks login, --reminders for Reminders", runTasks},

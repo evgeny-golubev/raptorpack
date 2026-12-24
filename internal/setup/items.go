@@ -63,6 +63,9 @@ type Env struct {
 	RexRevision func() (int, error)
 
 	removing bool // for uninstall, which takes out what is there anyway
+	// dev is the Lua folder of the checkout that setup links to, or "" for the
+	// plugin's files. When nil, it stays as installed.json has it.
+	dev *string
 }
 
 func NewEnv(p paths.Paths, binary string) Env {
