@@ -45,31 +45,41 @@ func v3Sum(data []byte) string {
 
 // adoptV3 gives the items what RaptorPack 3 installed of them.
 func (d dialog) adoptV3(env Env, items []Item) error {
+	outside, err := adoptV3(env, items)
+	if err != nil {
+		return fmt.Errorf("nothing was changed, since %w. Move that file away, then run setup again", err)
+	}
+	for _, path := range outside {
+		d.say("%s is in RaptorPack 3's list but not in your home folder, so setup doesn't take it over.\n", path)
+	}
+	return nil
+}
+
+// adoptV3 only changes the items in memory. It returns the listed files that
+// aren't in the home folder, which stay RaptorPack 3's.
+func adoptV3(env Env, items []Item) (outside []string, err error) {
 	if env.Paths.Moved() {
-		return nil
+		return nil, nil
 	}
 	home := env.Paths.Home
-	f, err := ReadFile(home, filepath.Join(v3State(home), "setup.json"))
+	f, err := ReadFile(home, v3List(home))
 	if err != nil || !f.Exists {
-		return err
+		return nil, err
 	}
 	var v3 v3Record
 	if err := json.Unmarshal(f.Data, &v3); err != nil {
-		return fmt.Errorf("nothing was changed, since RaptorPack 3's list %s is broken: %w. Move it away, then run setup again", f.Path, err)
+		return nil, fmt.Errorf("RaptorPack 3's list %s is broken: %w", f.Path, err)
 	}
-	outside := map[string]bool{}
 	for _, files := range v3.Items {
 		maps.DeleteFunc(files, func(path string, _ json.RawMessage) bool {
 			out := filepath.IsAbs(path) && !inFolder(filepath.Clean(home), filepath.Clean(path))
 			if out {
-				outside[path] = true
+				outside = append(outside, path)
 			}
 			return out
 		})
 	}
-	for _, path := range slices.Sorted(maps.Keys(outside)) {
-		d.say("%s is in RaptorPack 3's list but not in your home folder, so setup doesn't take it over.\n", path)
-	}
+	slices.Sort(outside)
 
 	for i := range items {
 		it := &items[i]
@@ -96,8 +106,10 @@ func (d dialog) adoptV3(env Env, items []Item) error {
 			it.adopted[c.path] = part
 		}
 	}
-	return nil
+	return slices.Compact(outside), nil
 }
+
+func v3List(home string) string { return filepath.Join(v3State(home), "setup.json") }
 
 // v3PartOf returns what is RaptorPack 3's in data, and false when that was
 // changed, or is recorded as ours already.

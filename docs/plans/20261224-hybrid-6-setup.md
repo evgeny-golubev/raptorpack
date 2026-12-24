@@ -597,11 +597,11 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 29
 
-- [ ] "RaptorPack needs Rex Server 1.1 or newer; this is X" in place of the 1.0.2 texts. Each problem has one command that fixes it.
-- [ ] New checks: the protocol, when the daemon is of another version or refuses the call; the snapshots (heartbeat older than 5 s while the daemon runs); the Lua plugin (not listed in `server.status`, or its `last_error` with `plugin_message`); `plugin.loaded` against `version.Version`, fixed by `raptorpack setup`, which restarts the plugin (Approach 12); `raptorpack` on the login PATH, with no problem when that is unknown; an `extensions` link that came back after setup; v3's parts that setup would adopt, as a hint.
-- [ ] `--json` gets the same as fields: `lua{installed, loaded, dev}`, `links`, `snapshots`.
-- [ ] Tests: each problem alone, a healthy install with none, a dev install of a `dev+<commit>` build with none, a trial, no server; the fix for an old `plugin.loaded` really clears it; the JSON's field names.
-- [ ] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
+- [x] "RaptorPack needs Rex Server 1.1 or newer; this is X" in place of the 1.0.2 texts. Each problem has one command that fixes it.
+- [x] New checks: the protocol, when the daemon is of another version or refuses the call; the snapshots (heartbeat older than 5 s while the daemon runs); the Lua plugin (not listed in `server.status`, or its `last_error` with `plugin_message`); `plugin.loaded` against `version.Version`, fixed by `raptorpack setup`, which restarts the plugin (Approach 12); `raptorpack` on the login PATH, with no problem when that is unknown; an `extensions` link that came back after setup; v3's parts that setup would adopt, as a hint.
+- [x] `--json` gets the same as fields: `lua{installed, loaded, dev}`, `links`, `snapshots`.
+- [x] Tests: each problem alone, a healthy install with none, a dev install of a `dev+<commit>` build with none, a trial, no server; the fix for an old `plugin.loaded` really clears it; the JSON's field names.
+- [x] run tests - must pass (`go test -race ./internal/setup/... ./internal/cli/...`)
 
 ### Task 31: update
 

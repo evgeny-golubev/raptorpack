@@ -51,3 +51,16 @@ func TestDoctor(t *testing.T) {
 	}
 	doctor(2, "", "more")
 }
+
+func TestDoctorShowsTheRexPlugin(t *testing.T) {
+	for want, lua := range map[string]setup.LuaReport{
+		"\nRex plugin  2.5.0, last started as 2.0.0\n": {Installed: "2.5.0", Loaded: "2.0.0"},
+		"\nRex plugin  dev from a checkout\n":          {Installed: "dev", Dev: true},
+	} {
+		var out strings.Builder
+		printReport(&out, setup.Report{Lua: lua})
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q is missing in:\n%s", want, out.String())
+		}
+	}
+}

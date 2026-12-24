@@ -81,6 +81,16 @@ func printReport(w io.Writer, r setup.Report) {
 	if r.Rex.Revision != 0 {
 		printf(w, ", API revision %d", r.Rex.Revision)
 	}
+	if r.Lua.Installed != "" {
+		lua := r.Lua.Installed
+		if r.Lua.Dev {
+			lua += " from a checkout"
+		}
+		if r.Lua.Loaded != "" {
+			lua += ", last started as " + r.Lua.Loaded
+		}
+		printf(w, "\nRex plugin  %s", ui.Clean(lua))
+	}
 
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	printf(table, "\n\nITEM\tSTATE\t\n")

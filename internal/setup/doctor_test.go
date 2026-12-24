@@ -3,17 +3,21 @@ package setup
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/daemon"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/version"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -39,15 +43,6 @@ func (h itemHome) problems(r Report, want ...[2]string) {
 			h.t.Errorf("problem %q, want %q", p, want[i])
 		}
 	}
-}
-
-func (r Report) item(id string) ItemReport {
-	for _, it := range r.Items {
-		if it.ID == id {
-			return it
-		}
-	}
-	return ItemReport{}
 }
 
 func doctorRex(t *testing.T) *rextest.Server {
@@ -87,6 +82,18 @@ func (h itemHome) doctorDaemon(version string, ready func(wire.Status) bool) {
 
 func doctorConnected(s wire.Status) bool { return s.Rex.Connected }
 
+// doctorPlugin has Rex run the installed plugin.
+func (h itemHome) doctorPlugin(s *rextest.Server) {
+	h.t.Helper()
+	s.SetPlugins(rex.Plugin{Name: "raptorpack", PID: 1})
+	h.doctorLoaded(version.Version)
+}
+
+func (h itemHome) doctorLoaded(v string) {
+	h.t.Helper()
+	editPut(h.t, filepath.Join(h.State, "plugin.loaded"), v, 0o600)
+}
+
 func (h itemHome) doctorListen(serve func(net.Listener)) {
 	h.t.Helper()
 	if err := os.MkdirAll(h.State, 0o700); err != nil {
@@ -113,7 +120,7 @@ func TestDoctorHealthy(t *testing.T) {
 	for _, id := range items {
 		h.hookApply(id, hookBinary)
 	}
-	doctorRex(t)
+	h.doctorPlugin(doctorRex(t))
 	h.doctorDaemon(doctorVersion, doctorConnected)
 
 	r := Doctor(t.Context(), NewEnv(h.Paths, hookBinary), doctorVersion)
@@ -149,7 +156,7 @@ func TestDoctorNothingInstalled(t *testing.T) {
 	if !r.Rex.Connected || r.Rex.Version != "0.0.0-fake" || r.Rex.Revision != 64 {
 		t.Errorf("rex %+v", r.Rex)
 	}
-	if calls := s.Calls(); len(calls) != 1 || calls[0].Method != "server.version" {
+	if calls := s.Calls(); len(calls) != 2 || calls[0].Method != "server.version" || calls[1].Method != "server.status" {
 		t.Errorf("calls to Rex: %+v", calls)
 	}
 	if _, err := os.Stat(h.State); !os.IsNotExist(err) {
@@ -252,7 +259,7 @@ func TestDoctorOpenCode2Fixed(t *testing.T) {
 // Doctor sees the line of the 1.x pond that loads again.
 func TestDoctorSwitch(t *testing.T) {
 	h := newItemHome(t)
-	doctorRex(t)
+	s := doctorRex(t)
 	editPut(t, h.init, pondLine, 0o644)
 	want := func(state State, problems ...[2]string) {
 		t.Helper()
@@ -266,6 +273,7 @@ func TestDoctorSwitch(t *testing.T) {
 	if _, err := h.setup("", SetupOptions{Yes: true, Only: switchAndRex}); err != nil {
 		t.Fatal(err)
 	}
+	h.doctorPlugin(s)
 	stopped := [2]string{"The daemon isn't running", "`rex config reload`"}
 	want(Current, stopped)
 	h.edit(h.init, pondOff, pondOff+pondLine)
@@ -296,16 +304,13 @@ func TestDoctorSettings(t *testing.T) {
 	}
 }
 
-func TestDoctorRexServerWithoutInput(t *testing.T) {
-	cantType := [2]string{
-		"Rex Server 1.0.1 can't type into panes: Hub messages, partners, council and waking idle agents by a typed line don't work",
-		"Update Rex Server to 1.0.2 or later; until Rex Server 1.0.2 is released, the Rex preview build.",
-	}
+func TestDoctorOldRexServer(t *testing.T) {
+	tooOld := [2]string{"RaptorPack needs Rex Server 1.1 or newer; this is 1.0.1", "Update Rex, then restart its server."}
 	t.Run("its own connection", func(t *testing.T) {
 		h := newItemHome(t)
 		doctorRex(t).BeRex101()
 		r := h.doctor()
-		h.problems(r, cantType)
+		h.problems(r, tooOld)
 		if !r.Rex.NoInput || r.Rex.Revision != 31 {
 			t.Errorf("rex %+v", r.Rex)
 		}
@@ -314,13 +319,13 @@ func TestDoctorRexServerWithoutInput(t *testing.T) {
 		h := newItemHome(t)
 		doctorRex(t).BeRex101()
 		h.doctorDaemon(doctorVersion, func(s wire.Status) bool { return s.Rex.Connected && s.Rex.NoInput })
-		h.problems(Doctor(t.Context(), NewEnv(h.Paths, hookBinary), doctorVersion), cantType)
+		h.problems(Doctor(t.Context(), NewEnv(h.Paths, hookBinary), doctorVersion), tooOld)
 	})
 }
 
 func TestDoctorRexReadsAnotherFile(t *testing.T) {
 	h := newItemHome(t)
-	doctorRex(t)
+	s := doctorRex(t)
 	t.Setenv("REX_CONFIG", "/elsewhere/init.lua")
 	h.problems(h.doctor())
 
@@ -330,6 +335,7 @@ func TestDoctorRexReadsAnotherFile(t *testing.T) {
 	t.Setenv("REX_CONFIG", "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	h.problems(h.doctor(), [2]string{"With $XDG_CONFIG_HOME set", "Remove $XDG_CONFIG_HOME"}, stopped)
+	h.doctorPlugin(s)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(h.Home, ".config"))
 	h.problems(h.doctor(), stopped)
 }
@@ -450,5 +456,394 @@ func TestDoctorRunsEachProgramOnce(t *testing.T) {
 	want := map[string]int{"claude": 1, "codex": 1, "agy": 1, "pi": 1, "opencode": 1, "cursor-agent": 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("runs %v", got)
+	}
+}
+
+// doctorNow is doctor beside a daemon of this version.
+func (h itemHome) doctorNow(binary string) Report {
+	h.t.Helper()
+	return Doctor(h.t.Context(), NewEnv(h.Paths, binary), doctorVersion)
+}
+
+// doctorInstall installs the Rex plugin as a running Rex and daemon have it.
+func (h itemHome) doctorInstall() *rextest.Server {
+	h.t.Helper()
+	s := doctorRex(h.t)
+	out, err := h.setup("", onlyRex)
+	runWant(h.t, out, err, "Installed: Rex plugin.")
+	h.doctorPlugin(s)
+	h.doctorDaemon(doctorVersion, doctorConnected)
+	h.problems(h.doctorNow(hookBinary))
+	return s
+}
+
+func TestDoctorPluginInRex(t *testing.T) {
+	h := newItemHome(t)
+	s := h.doctorInstall()
+	failed := rex.PluginAvailability{Reason: "plugin_failed", Message: "the plugin failed to start"}
+	lua := rex.PluginError{Message: "exit status 1", PluginMessage: "sidecar.lua:3: oops"}
+	const reload = "`rex config reload`"
+	for name, c := range map[string]struct {
+		plugins []rex.Plugin
+		want    [][2]string
+	}{
+		"not listed":  {[]rex.Plugin{{Name: "other", PID: 1}}, [][2]string{{"Rex doesn't run the Rex plugin", reload}}},
+		"a Lua error": {[]rex.Plugin{{Name: "raptorpack", Availability: failed, LastError: lua}}, [][2]string{{"doesn't run: sidecar.lua:3: oops", reload}}},
+		"another error": {[]rex.Plugin{{Name: "raptorpack", Availability: failed, LastError: rex.PluginError{Message: "exit status 1"}}},
+			[][2]string{{"doesn't run: exit status 1", reload}}},
+		"still starting": {[]rex.Plugin{{Name: "raptorpack", Availability: rex.PluginAvailability{Message: "starting"}}}, nil},
+		"runs again":     {[]rex.Plugin{{Name: "raptorpack", PID: 2, LastError: lua}}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := h
+			h.t = t
+			s.SetPlugins(c.plugins...)
+			h.problems(h.doctorNow(hookBinary), c.want...)
+		})
+	}
+}
+
+func TestDoctorPluginVersion(t *testing.T) {
+	h := newItemHome(t)
+	s := h.doctorInstall()
+	restarts := func() { s.BeforeAnswer(pluginRestart, func() { h.doctorLoaded(version.Version) }) }
+	for _, c := range []struct{ loaded, what string }{
+		{"1.0.0", "Rex runs the Rex plugin of RaptorPack 1.0.0, and this is dev"},
+		{"", "Rex hasn't started the Rex plugin of this version"},
+	} {
+		h.doctorLoaded(c.loaded)
+		r := h.doctorNow(hookBinary)
+		h.problems(r, [2]string{c.what, "Run `raptorpack setup --only rex-plugin`"})
+		if want := (LuaReport{Installed: "dev", Loaded: c.loaded}); r.Lua != want {
+			t.Errorf("lua %+v, want %+v", r.Lua, want)
+		}
+		restarts()
+		out, err := h.setup("", SetupOptions{Only: onlyRex.Only})
+		runWant(t, out, err, "Rex has restarted RaptorPack's plugin.")
+		h.problems(h.doctorNow(hookBinary))
+	}
+
+	// Setup also has Rex load the files that it corrects.
+	setVersion(t, "9.9.9")
+	h.problems(h.doctorNow(hookBinary), [2]string{"Rex plugin: outdated, ", "`raptorpack setup --only rex-plugin`"})
+	restarts()
+	out, err := h.setup("", onlyRex)
+	runWant(t, out, err, "Installed: Rex plugin.")
+	h.problems(h.doctorNow(hookBinary))
+}
+
+func TestDoctorWithoutAServer(t *testing.T) {
+	h := newItemHome(t)
+	h.doctorInstall()
+	h.doctorLoaded("1.0.0")
+	t.Setenv("REX_SERVER", "unix:///tmp/raptorpack-none/rex.sock")
+	h.problems(h.doctorNow(hookBinary), [2]string{"Rex can't be reached", "`rex server start`"})
+}
+
+func TestDoctorDev(t *testing.T) {
+	h := newItemHome(t)
+	s := doctorRex(t)
+	binary, lua := h.devCheckout()
+	h.loginPath("/usr/bin", filepath.Dir(h.binLink()))
+	out, err := h.setupFrom(binary, "", SetupOptions{Yes: true, Dev: true, Only: []string{"rex-plugin", "bin-link"}})
+	runWant(t, out, err, "Installed: ")
+	h.doctorPlugin(s)
+	const build = "dev+153ff0a"
+	h.doctorDaemon(build, doctorConnected)
+	doctor := func(binary string) Report { return Doctor(t.Context(), NewEnv(h.Paths, binary), build) }
+	r := doctor(binary)
+	h.problems(r)
+	links := []LinkReport{{Path: h.LuaPlugin(), Target: lua}, {Path: h.binLink(), Target: binary}}
+	if want := (LuaReport{Installed: "dev", Loaded: "dev", Dev: true}); r.Lua != want || !reflect.DeepEqual(r.Links, links) {
+		t.Errorf("lua %+v, links %+v", r.Lua, r.Links)
+	}
+	h.doctorLoaded("2.5.0")
+	h.problems(doctor(binary), [2]string{"of RaptorPack 2.5.0, and this is dev", "`raptorpack setup --dev --only rex-plugin`"})
+	h.doctorLoaded("dev")
+
+	// The checkout's Lua is gone, and setup puts files in its place.
+	if err := os.RemoveAll(filepath.Dir(lua)); err != nil {
+		t.Fatal(err)
+	}
+	r = doctor(binary)
+	h.problems(r, [2]string{h.LuaPlugin() + " is a link to " + lua + ", and the plugin isn't there any more", "Run `raptorpack setup --only rex-plugin`."})
+	if !r.Links[0].Missing || r.item("rex-plugin").State != Outdated {
+		t.Errorf("links %+v, items %+v", r.Links, r.item("rex-plugin"))
+	}
+	out, err = h.setupFrom(binary, "", onlyRex)
+	runWant(t, out, err, "Installed: Rex plugin.")
+	h.problems(doctor(binary))
+}
+
+// RaptorPack 3's setup puts its link and its line back.
+func TestDoctorExtensionsLinkIsBack(t *testing.T) {
+	h := newV3Home(t)
+	s := doctorRex(t)
+	out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+	runWant(t, out, err, "Installed: ")
+	h.doctorPlugin(s)
+	h.doctorDaemon(doctorVersion, doctorConnected)
+	h.problems(h.doctorNow(rexBinary))
+
+	if err := os.RemoveAll(h.extensions()); err != nil {
+		t.Fatal(err)
+	}
+	h.link(h.v3, h.extensions())
+	back := h.extensions() + " is a link to " + h.v3 + " again"
+	r := h.doctorNow(rexBinary)
+	h.problems(r, [2]string{back, "Run `raptorpack setup --only rex-plugin`."})
+	if len(r.Links) == 0 || r.Links[0] != (LinkReport{Path: h.extensions(), Target: h.v3}) || r.Lua.Installed != "" {
+		t.Errorf("links %+v, lua %+v", r.Links, r.Lua)
+	}
+	h.edit(h.init, "\n"+switchMarker+v3HomeLine, "\n"+v3HomeLine)
+	r = h.doctorNow(rexBinary)
+	if !slices.ContainsFunc(r.Problems, func(p Problem) bool {
+		return strings.Contains(p.What, back) && strings.HasPrefix(p.Fix, "Run `raptorpack setup --only rex-plugin,switch-from-3`.")
+	}) {
+		t.Errorf("problems %+v", r.Problems)
+	}
+
+	out, err = h.setupFrom(rexBinary, "", SetupOptions{Yes: true, Only: []string{"rex-plugin", "switch-from-3"}})
+	runWant(t, out, err, "Installed: ")
+	h.problems(h.doctorNow(rexBinary))
+}
+
+func TestDoctorV3Parts(t *testing.T) {
+	const theirs = "RaptorPack 3 installed these: "
+	for _, over20 := range []bool{false, true} {
+		h := newV3Home(t)
+		h.addAgents(over20)
+		doctorRex(t)
+		listed := readAll(t, []string{h.setupJSON(), h.Installed()})
+		r := h.doctor()
+		if readAll(t, []string{h.setupJSON(), h.Installed()}) != listed {
+			t.Error("a list changed")
+		}
+		hint := slices.IndexFunc(r.Hints, func(hint string) bool { return strings.HasPrefix(hint, theirs) })
+		if hint < 0 || !strings.Contains(r.Hints[hint], "run `raptorpack setup --only "+strings.Join(v3Agents, ",")+"`") {
+			t.Fatalf("hints %q", r.Hints)
+		}
+		for _, p := range r.Problems {
+			for _, id := range v3Agents {
+				if strings.Contains(p.What, r.item(id).Title) || strings.Contains(p.What, "hooks deliver") {
+					t.Errorf("problem %+v", p)
+				}
+			}
+		}
+
+		// What the user changed since is a problem as before.
+		skill := filepath.Join(h.Home, ".codex/skills/raptorpack-hub/SKILL.md")
+		h.edit(skill, "RaptorPack 3", "mine")
+		r = h.doctor()
+		if !slices.ContainsFunc(r.Problems, func(p Problem) bool { return strings.HasPrefix(p.What, "Codex skills: edited") }) {
+			t.Errorf("problems %+v", r.Problems)
+		}
+		h.edit(skill, "mine", "RaptorPack 3")
+
+		out, err := h.setupFrom(hookBinary, "", SetupOptions{Yes: true, Only: v3Agents})
+		runWant(t, out, err, "Installed: ")
+		r = h.doctor()
+		if slices.ContainsFunc(r.Hints, func(hint string) bool { return strings.HasPrefix(hint, theirs) }) {
+			t.Errorf("hints %q", r.Hints)
+		}
+	}
+}
+
+func TestDoctorV3BrokenList(t *testing.T) {
+	h := newItemHome(t)
+	doctorRex(t)
+	list := filepath.Join(h.State, "setup.json")
+	editPut(t, list, "{", 0o600)
+	h.problems(h.doctor(), [2]string{"Setup can't run: RaptorPack 3's list " + list + " is broken", "Run `mv '" + list + "' '" + list + ".broken'`."})
+}
+
+// The fix also moves the plugin's folder, which setup refuses without the list.
+func TestDoctorPluginWithoutTheList(t *testing.T) {
+	const again = "`raptorpack setup --only rex-plugin`"
+	for _, broken := range []bool{true, false} {
+		h := newItemHome(t)
+		h.doctorInstall()
+		if broken {
+			editPut(t, h.Installed(), "{", 0o600)
+			folder := h.LuaPlugin()
+			h.problems(h.doctorNow(hookBinary), [2]string{"The list of what is installed can't be read",
+				" && mv '" + folder + "' '" + folder + ".broken'`, then run the same `raptorpack setup`"})
+			if err := os.Rename(h.Installed(), h.Installed()+".broken"); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if err := os.Remove(h.Installed()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.problems(h.doctorNow(hookBinary), [2]string{h.LuaPlugin() + " is there already", "Correct that, then run " + again})
+		if err := os.Rename(h.LuaPlugin(), h.LuaPlugin()+".broken"); err != nil {
+			t.Fatal(err)
+		}
+		out, err := h.setup("y\n", SetupOptions{Only: onlyRex.Only})
+		runWant(t, out, err, "Installed: Rex plugin.")
+		h.problems(h.doctorNow(hookBinary))
+	}
+}
+
+func TestDoctorLoginPath(t *testing.T) {
+	h := newItemHome(t)
+	h.doctorInstall()
+	binary := h.linkBinary()
+	other := t.TempDir()
+	theirs := filepath.Join(other, "raptorpack")
+	editPut(t, theirs, "x", 0o755)
+	bin := filepath.Dir(h.binLink())
+	first := "In the shell's startup file, put " + bin + " first in PATH."
+	const link = "Run `raptorpack setup --only bin-link`."
+	const notFound = "A login shell doesn't find `raptorpack`"
+	isOther := "In a login shell, `raptorpack` is " + theirs + " and not this one, " + binary
+	check := func(want ...[2]string) {
+		t.Helper()
+		r := h.doctorNow(binary)
+		h.problems(r, want...)
+		for i, p := range r.Problems {
+			if p.Fix != want[i][1] {
+				t.Errorf("fix %q, want %q", p.Fix, want[i][1])
+			}
+		}
+	}
+
+	h.loginPath("/usr/bin", filepath.Dir(binary))
+	check()
+	t.Setenv("SHELL", "")
+	check()
+	h.loginPath("/usr/bin", bin)
+	check([2]string{notFound, link})
+	h.loginPath("/usr/bin")
+	check([2]string{notFound, link + " " + first})
+	h.loginPath(bin, other)
+	check([2]string{isOther, link})
+	h.loginPath(other, bin)
+	check([2]string{isOther, link + " " + first})
+	editPut(t, h.binLink(), "mine", 0o644)
+	check([2]string{isOther + ", and setup can't make a link: " + h.binLink() + " is there already: move it away first",
+		"Correct that, then run `raptorpack setup --only bin-link`. " + first})
+	if err := os.Remove(h.binLink()); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := h.setupFrom(binary, "", onlyBinLink)
+	runWant(t, out, err, "Installed: Command link.")
+	check([2]string{isOther, first})
+	h.loginPath("/usr/bin")
+	check([2]string{notFound, first})
+	h.loginPath(bin, other)
+	check()
+}
+
+// Setup never writes behind a linked ~/.local/bin.
+func TestDoctorLinkedBinFolder(t *testing.T) {
+	h := newItemHome(t)
+	h.doctorInstall()
+	binary, bin := h.linkBinary(), filepath.Dir(h.binLink())
+	dotfiles := filepath.Join(h.Home, "dotfiles")
+	if err := os.Mkdir(dotfiles, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h.link(dotfiles, bin)
+	h.loginPath(bin)
+	h.problems(h.doctorNow(binary), [2]string{bin + " is a link to " + dotfiles, "Correct that, then run `raptorpack setup --only bin-link`."})
+	h.link(binary, h.binLink()) // by hand
+	h.problems(h.doctorNow(binary))
+}
+
+func TestDoctorSnapshots(t *testing.T) {
+	h := newItemHome(t)
+	h.doctorInstall()
+	now := time.Now().UnixMilli()
+	for name, heartbeat := range map[string]int64{"fresh": now, "old": now - 6000} {
+		editPut(t, filepath.Join(h.Snap(), name+".seq"), fmt.Sprintf("7 %d\n", heartbeat), 0o600)
+		editPut(t, filepath.Join(h.Snap(), name+".json"), "{}", 0o600)
+	}
+	r := h.doctorNow(hookBinary)
+	h.problems(r, [2]string{"The daemon runs but doesn't update what the sidecars, ponds and Dashboards show: old", "`raptorpack daemon stop && rex config reload`"})
+	if want := []SnapshotReport{{Name: "fresh", Heartbeat: now}, {Name: "old", Heartbeat: now - 6000, Stale: true}}; !reflect.DeepEqual(r.Snapshots, want) {
+		t.Errorf("snapshots %+v, want %+v", r.Snapshots, want)
+	}
+}
+
+func TestDoctorOldSnapshotsWithoutADaemon(t *testing.T) {
+	h := newItemHome(t)
+	doctorRex(t)
+	editPut(t, filepath.Join(h.Snap(), "old.seq"), "7 1000\n", 0o600)
+	if r := h.doctor(); len(r.Problems) > 0 || len(r.Snapshots) != 1 || !r.Snapshots[0].Stale {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestDoctorDaemonRefuses(t *testing.T) {
+	for _, c := range []struct{ version, what string }{
+		{doctorVersion, "The daemon refuses to tell its status: unknown method"},
+		{"0.9", "The daemon is RaptorPack 0.9, and this is 1.2.3, which it doesn't understand: unknown method"},
+	} {
+		h := newItemHome(t)
+		doctorRex(t)
+		h.doctorListen(func(l net.Listener) {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			defer func() { _ = conn.Close() }()
+			reader := wire.NewReader(conn)
+			for {
+				m, err := reader.Read()
+				if err != nil {
+					return
+				}
+				answer := wire.Message{ID: m.ID, Error: &wire.Error{Code: "unknown_method", Message: "unknown method"}}
+				if m.Hello != nil {
+					answer = wire.Message{Welcome: &wire.Welcome{Version: c.version}}
+				}
+				line, _ := wire.Encode(answer)
+				_, _ = conn.Write(line)
+			}
+		})
+		r := h.doctorNow(hookBinary)
+		h.problems(r, [2]string{c.what, "Run `raptorpack daemon stop`."})
+		if r.Daemon.Error == "" {
+			t.Errorf("daemon %+v", r.Daemon)
+		}
+	}
+}
+
+// The Rex plugin and the links are the normal install's.
+func TestDoctorTrialBesideTheRexPlugin(t *testing.T) {
+	normal, trial := newTrial(t)
+	out, err := normal.setup("", onlyRex)
+	runWant(t, out, err, "Installed: Rex plugin.")
+	normal.link("/nonexistent", normal.binLink())
+	r := trial.doctor()
+	trial.problems(r)
+	if r.Lua != (LuaReport{}) || len(r.Links) > 0 {
+		t.Errorf("lua %+v, links %+v", r.Lua, r.Links)
+	}
+	if n := len(normal.doctor().Problems); n != 2 { // no daemon, and not in Rex
+		t.Errorf("%d problems in the normal install", n)
+	}
+}
+
+func TestDoctorJSON(t *testing.T) {
+	h := newItemHome(t)
+	h.doctorInstall()
+	h.link("/nonexistent", h.binLink())
+	editPut(t, filepath.Join(h.Snap(), "w1.seq"), "7 1000\n", 0o600)
+	data, err := json.Marshal(h.doctorNow(hookBinary))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"lua":{"installed":"dev","loaded":"dev","dev":false}`,
+		`"links":[{"path":"` + h.binLink() + `","target":"/nonexistent","missing":true}]`,
+		`"snapshots":[{"name":"w1","heartbeat":1000,"stale":true}]`,
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("%s is missing in %s", want, data)
+		}
 	}
 }

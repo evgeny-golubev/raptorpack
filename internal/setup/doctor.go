@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -18,20 +20,49 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/version"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 const doctorTimeout = 5 * time.Second // for the daemon, and for Rex
 
+// snapshotLimit is the age at which a heartbeat counts as stopped. The daemon
+// writes one each second.
+const snapshotLimit = 5 * time.Second
+
 // Report is what Doctor found. Something is broken when it has Problems.
 type Report struct {
-	Version  string         `json:"version"`
-	Daemon   DaemonReport   `json:"daemon"`
-	Rex      wire.RexStatus `json:"rex"`
-	Items    []ItemReport   `json:"items"`
-	Agents   []AgentReport  `json:"agents"`
-	Problems []Problem      `json:"problems"`
-	Hints    []string       `json:"hints"`
+	Version   string           `json:"version"`
+	Daemon    DaemonReport     `json:"daemon"`
+	Rex       wire.RexStatus   `json:"rex"`
+	Lua       LuaReport        `json:"lua"`
+	Links     []LinkReport     `json:"links"`
+	Snapshots []SnapshotReport `json:"snapshots"`
+	Items     []ItemReport     `json:"items"`
+	Agents    []AgentReport    `json:"agents"`
+	Problems  []Problem        `json:"problems"`
+	Hints     []string         `json:"hints"`
+}
+
+// LuaReport is about the Rex plugin's Lua files.
+type LuaReport struct {
+	Installed string `json:"installed"` // the version of the files, or "" without them
+	Loaded    string `json:"loaded"`    // the version that Rex started last, or ""
+	Dev       bool   `json:"dev"`       // the files are a checkout's
+}
+
+// LinkReport is a link in one of the places where setup makes or replaces one.
+type LinkReport struct {
+	Path    string `json:"path"`
+	Target  string `json:"target"`
+	Missing bool   `json:"missing"` // nothing is at the target
+}
+
+// SnapshotReport is a file that the daemon writes for the Lua blocks.
+type SnapshotReport struct {
+	Name      string `json:"name"`
+	Heartbeat int64  `json:"heartbeat"` // in milliseconds since 1970
+	Stale     bool   `json:"stale"`
 }
 
 type DaemonReport struct {
@@ -72,20 +103,34 @@ var doctorAgents = []struct {
 }
 
 // Doctor checks the installation of this version. It changes nothing and
-// starts nothing but the agents' `--version`.
+// starts nothing but the agents' `--version` and the login shell, for its PATH.
 func Doctor(ctx context.Context, env Env, version string) Report {
-	r := Report{Version: version, Items: []ItemReport{}, Agents: []AgentReport{}, Problems: []Problem{}, Hints: []string{}}
+	r := Report{Version: version, Links: []LinkReport{}, Snapshots: []SnapshotReport{}, Items: []ItemReport{}, Agents: []AgentReport{}, Problems: []Problem{}, Hints: []string{}}
 	env.Version = versionOnce(env.Version)
+	// The items are judged as for a new enough Rex Server, and checkRex tells
+	// when it isn't one.
+	env.RexRevision = func() (int, error) { return rexRevisionNeeded, nil }
 	r.checkAgents(env.Version)
 	if _, err := config.Load(env.Paths.Settings()); err != nil {
 		r.problem("The settings can't be read: "+err.Error(), "Correct the file.")
 	}
-	installed, pluginInstalled := r.checkItems(env)
-	status := r.checkDaemon(ctx, env.Paths, installed, pluginInstalled)
-	r.checkRex(ctx, env, status, pluginInstalled)
-	if r.Rex.Connected && r.Rex.NoInput {
-		r.problem(rex.CantType(r.Rex.Version)+": Hub messages, partners, council and waking idle agents by a typed line don't work",
-			"Update Rex Server to 1.0.2 or later; until Rex Server 1.0.2 is released, the Rex preview build.")
+	found := r.checkItems(env)
+	r.readLinks(env)
+	r.readLua(env)
+	r.checkLoginPath(env, found)
+	status := r.checkDaemon(ctx, env.Paths, found.hooks, found.plugin)
+	r.checkSnapshots(env.Paths, status != nil && r.Daemon.Version == version, found.plugin)
+	plugins := r.checkRex(ctx, env, status, found.plugin)
+	switch {
+	case !r.Rex.Connected:
+	case r.Rex.Revision > 0 && r.Rex.Revision < rexRevisionNeeded || r.Rex.NoInput:
+		this := r.Rex.Version
+		if this == "" {
+			this = "an older one"
+		}
+		r.problem("RaptorPack needs Rex Server 1.1 or newer; this is "+this, "Update Rex, then restart its server.")
+	case found.plugin && !env.Paths.Moved():
+		r.checkPlugin(plugins, found)
 	}
 	return r
 }
@@ -111,42 +156,105 @@ func (r *Report) checkAgents(version func(string) (string, error)) {
 	running.Wait()
 }
 
-func (r *Report) checkItems(env Env) (installed, pluginInstalled bool) {
+// installs is what checkItems found.
+type installs struct {
+	any, hooks, plugin bool
+	elsewhere          bool // Rex reads another init.lua than ours
+	items              []Item
+}
+
+func (in installs) item(id string) (Item, bool) {
+	i := slices.IndexFunc(in.items, func(it Item) bool { return it.ID == id })
+	if i < 0 {
+		return Item{}, false
+	}
+	return in.items[i], true
+}
+
+func (r *Report) checkItems(env Env) (in installs) {
 	items, err := Items(env)
 	if err != nil {
-		file := env.Paths.Installed()
 		r.problem("The list of what is installed can't be read: "+err.Error(),
-			fmt.Sprintf("Run `mv %s %s`, then run the same `raptorpack setup` command as before, without `--yes`, and answer `y`.", shellQuote(file), shellQuote(file+".broken")))
-		return false, false
+			fmt.Sprintf("Run `%s`, then run the same `raptorpack setup` command as before, without `--yes`, and answer `y`.", moveListAway(env)))
+		return in
 	}
-	for _, it := range items {
-		report, there := r.checkItem(env, it)
+	in.items = items
+	adopting := slices.Clone(items)
+	if _, err := adoptV3(env, adopting); err != nil {
+		list := v3List(env.Paths.Home)
+		r.problem("Setup can't run: "+err.Error(), fmt.Sprintf("Run `%s`.", moveAway(list)))
+	}
+	var fromV3 []Item
+	for i, it := range items {
+		if state, reason := it.State(); state == Edited && len(adopting[i].adopted) > 0 {
+			if state, _ := adopting[i].State(); state != Edited {
+				r.Items = append(r.Items, ItemReport{ID: it.ID, Title: it.Title, State: Edited, Reason: reason})
+				fromV3 = append(fromV3, it)
+				continue
+			}
+		}
+		report, there := r.checkItem(env, it, items)
 		r.Items = append(r.Items, report)
-		installed = installed || there && strings.HasPrefix(it.ID, "hooks-")
-		pluginInstalled = pluginInstalled || there && it.ID == idRexPlugin
+		in.any = in.any || there
+		in.hooks = in.hooks || there && strings.HasPrefix(it.ID, "hooks-")
+		in.plugin = in.plugin || there && it.ID == idRexPlugin
 	}
-	if variable, file := rexConfig(env); pluginInstalled && file != "" {
+	if len(fromV3) > 0 {
+		var names []string
+		for _, it := range fromV3 {
+			names = append(names, it.Title)
+		}
+		r.Hints = append(r.Hints, fmt.Sprintf("RaptorPack 3 installed these: %s. To have this version take them over, run `%s`.",
+			strings.Join(names, ", "), setupOnly(fromV3...)))
+	}
+	if variable, file := rexConfig(env); in.plugin && file != "" {
+		in.elsewhere = true
 		r.problem(fmt.Sprintf("With $%s set, Rex reads %s and doesn't load the Rex plugin in %s",
 			variable, file, filepath.Dir(env.Paths.RexInit())),
 			fmt.Sprintf("Remove $%s from your shell's startup files, run `launchctl unsetenv %s`, then restart Rex.", variable, variable))
 	}
-	return installed, pluginInstalled
+	return in
+}
+
+func moveAway(path string) string {
+	return fmt.Sprintf("mv %s %s", shellQuote(path), shellQuote(path+".broken"))
+}
+
+// moveListAway also moves the Rex plugin's folder, since setup refuses one that
+// installed.json doesn't list.
+func moveListAway(env Env) string {
+	command, folder := moveAway(env.Paths.Installed()), env.Paths.LuaPlugin()
+	_, linked, err := readFolderLink(env.Paths.Home, filepath.Dir(folder))
+	if _, missing := os.Lstat(folder); env.Paths.Moved() || linked || err != nil || missing != nil {
+		return command
+	}
+	return command + " && " + moveAway(folder)
 }
 
 // checkItem also tells whether the item is installed.
-func (r *Report) checkItem(env Env, it Item) (report ItemReport, installed bool) {
+func (r *Report) checkItem(env Env, it Item, items []Item) (report ItemReport, installed bool) {
 	problem := func(what, fix string) {
 		if (it.ID == idSwitch || it.ID == idRexPlugin || it.ID == idClaudePlugin) && env.Paths.Moved() {
 			fix = "Run `raptorpack uninstall`, which takes it out."
 		}
 		r.problem(it.Title+": "+what, fix)
 	}
+	repair := func() string { return it.repair(it.unmet(items, nil)...) }
 	state, reason := it.State()
+	if state != Unavailable && it.ID == idRexPlugin {
+		if missing := pluginMissing(env, it); missing != "" {
+			if _, err := os.Stat(env.devFolder()); err != nil {
+				it.dev = false // files instead of the link to a checkout that is gone
+			}
+			problem(missing, repair())
+			return ItemReport{ID: it.ID, Title: it.Title, State: Outdated, Reason: missing}, true
+		}
+	}
 	if state == Absent && it.recorded() {
-		problem("it was installed, but nothing of it is there", it.repair())
+		problem("it was installed, but nothing of it is there", repair())
 	}
 	report = ItemReport{ID: it.ID, Title: it.Title, State: state, Reason: reason}
-	if state == Absent || state == Unavailable && !it.installed() {
+	if state == Absent || state == Unavailable && !it.installed() && (it.ID != idRexPlugin || !loadsPlugin(env)) {
 		return report, false
 	}
 
@@ -157,7 +265,7 @@ func (r *Report) checkItem(env Env, it Item) (report ItemReport, installed bool)
 		report.Reason = unusable
 		problem(unusable, it.unusableFix())
 	} else if state != Current {
-		fix := it.repair()
+		fix := repair()
 		if state == Edited {
 			fix += " " + otherInstall
 		}
@@ -169,6 +277,41 @@ func (r *Report) checkItem(env Env, it Item) (report ItemReport, installed bool)
 				"as a typed line, and not while its pane has the focus.")
 	}
 	return report, true
+}
+
+// pluginMissing tells why Rex can't find the installed plugin's files, when a
+// link is the cause.
+func pluginMissing(env Env, it Item) string {
+	folder := env.Paths.LuaPlugin()
+	if link, linked, err := readFolderLink(env.Paths.Home, it.folder); err == nil && linked {
+		for path, rec := range it.record.Files {
+			if _, ours := rec.Items[it.ID]; ours && inFolder(it.folder, path) {
+				return fmt.Sprintf("%s is a link to %s again, so Rex loads what is there", link.Path, link.Link)
+			}
+		}
+		return ""
+	}
+	if dev := env.devFolder(); dev != "" {
+		target, err := os.Readlink(folder)
+		if _, missing := os.Stat(filepath.Join(folder, "config.lua")); err == nil && target == dev && missing != nil {
+			return fmt.Sprintf("%s is a link to %s, and the plugin isn't there any more", folder, dev)
+		}
+	}
+	return ""
+}
+
+// loadsPlugin tells whether init.lua has our block, also when installed.json
+// is gone.
+func loadsPlugin(env Env) bool {
+	if env.Paths.Moved() {
+		return false // it is the normal install's
+	}
+	init, err := ReadFile(env.Paths.Home, env.Paths.RexInit())
+	if err != nil {
+		return false
+	}
+	_, found, err := Block(init.Data, "--")
+	return err == nil && found
 }
 
 // unusable tells why an installed item doesn't work here, such as a plugin for
@@ -195,15 +338,157 @@ func (it Item) unusableFix() string {
 	return fmt.Sprintf("Correct that, then run `%s`.", setupOnly(it))
 }
 
-func (it Item) repair() string {
+// repair names the items that it needs too, since setup refuses it without them.
+func (it Item) repair(needed ...Item) string {
+	command := setupOnly(append([]Item{it}, needed...)...)
 	if slices.ContainsFunc(it.targets(), it.fromMovedFolder) {
-		return fmt.Sprintf("Set $%s in this shell as it was during setup. Or, to move it, run `%s`.", it.variable, setupOnly(it))
+		return fmt.Sprintf("Set $%s in this shell as it was during setup. Or, to move it, run `%s`.", it.variable, command)
 	}
-	fix := fmt.Sprintf("Run `%s`.", setupOnly(it))
+	fix := fmt.Sprintf("Run `%s`.", command)
 	if _, err := it.Plan(); err != nil {
-		fix = fmt.Sprintf("Correct this, then run `%s`: %s.", setupOnly(it), err)
+		fix = fmt.Sprintf("Correct this, then run `%s`: %s.", command, err)
 	}
 	return strings.TrimSpace(fix + " " + it.Note)
+}
+
+// readLinks lists the links in the places where setup makes or replaces one.
+func (r *Report) readLinks(env Env) {
+	if env.Paths.Moved() {
+		return // they are the normal install's
+	}
+	for _, path := range []string{extensionsPath(env.Paths.Home), env.Paths.LuaPlugin(), env.binLinkPath()} {
+		target, err := os.Readlink(path)
+		if err != nil {
+			continue
+		}
+		_, err = os.Stat(path)
+		r.Links = append(r.Links, LinkReport{Path: path, Target: target, Missing: errors.Is(err, fs.ErrNotExist)})
+	}
+}
+
+func (r *Report) readLua(env Env) {
+	if env.Paths.Moved() {
+		return
+	}
+	loaded, _ := os.ReadFile(filepath.Join(env.Paths.State, pluginLoaded))
+	r.Lua.Loaded = string(loaded)
+	r.Lua.Dev = env.devFolder() != ""
+	if _, err := os.Readlink(extensionsPath(env.Paths.Home)); err == nil {
+		return // what is behind the link isn't this plugin
+	}
+	// It has one line, such as `return "2.5.0"`.
+	data, _ := os.ReadFile(filepath.Join(env.Paths.LuaPlugin(), "version.lua"))
+	text, _ := strings.CutPrefix(strings.TrimSpace(string(data)), "return ")
+	r.Lua.Installed, _ = strconv.Unquote(text)
+}
+
+// checkLoginPath tells when `raptorpack` in a new shell isn't this binary, which
+// the skills count on.
+func (r *Report) checkLoginPath(env Env, in installs) {
+	if !in.any || env.Paths.Moved() {
+		return
+	}
+	binary, err := os.Stat(env.Binary)
+	login, known := env.LoginPath()
+	if err != nil || !known {
+		return
+	}
+	program := findProgram(login, "raptorpack")
+	if sameFile(program, binary) {
+		return
+	}
+	what := "A login shell doesn't find `raptorpack`"
+	if program != "" {
+		what = fmt.Sprintf("In a login shell, `raptorpack` is %s and not this one, %s", program, env.Binary)
+	}
+
+	fix := ""
+	if it, ok := in.item(idBinLink); ok {
+		switch state, reason := it.State(); {
+		case state == Absent && !it.recorded():
+			fix = fmt.Sprintf("Run `%s`.", setupOnly(it))
+		case state == Unavailable && !it.installed():
+			what += ", and setup can't make a link: " + reason
+			fix = fmt.Sprintf("Correct that, then run `%s`.", setupOnly(it))
+		case state != Current:
+			return // checkItem names it
+		}
+	}
+	folder, folders := filepath.Dir(env.binLinkPath()), filepath.SplitList(login)
+	at := slices.Index(folders, folder)
+	if at < 0 || program != "" && slices.Index(folders, filepath.Dir(program)) < at {
+		fix += fmt.Sprintf(" In the shell's startup file, put %s first in PATH.", folder)
+	}
+	r.problem(what, strings.TrimSpace(fix))
+}
+
+// checkSnapshots tells of old ones only while the daemon runs, which writes them.
+func (r *Report) checkSnapshots(p paths.Paths, running, pluginInstalled bool) {
+	entries, _ := os.ReadDir(p.Snap())
+	var stale []string
+	for _, entry := range entries {
+		name, ok := strings.CutSuffix(entry.Name(), ".seq")
+		if !ok {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(p.Snap(), entry.Name()))
+		if err != nil {
+			continue // its window was closed meanwhile
+		}
+		s := SnapshotReport{Name: name}
+		_, heartbeat, _ := strings.Cut(strings.TrimSpace(string(data)), " ")
+		s.Heartbeat, _ = strconv.ParseInt(heartbeat, 10, 64)
+		if s.Stale = time.Since(time.UnixMilli(s.Heartbeat)) > snapshotLimit; s.Stale {
+			stale = append(stale, name)
+		}
+		r.Snapshots = append(r.Snapshots, s)
+	}
+	if running && len(stale) > 0 {
+		r.problem("The daemon runs but doesn't update what the sidecars, ponds and Dashboards show: "+strings.Join(stale, ", "),
+			restart(pluginInstalled))
+	}
+}
+
+// checkPlugin looks at the plugin as Rex runs it. When its files aren't right,
+// setup corrects that and has Rex load them, so checkItem's problem is enough.
+func (r *Report) checkPlugin(plugins []rex.Plugin, in installs) {
+	it, _ := in.item(idRexPlugin)
+	state := r.item(idRexPlugin).State
+	if state != Current && state != Edited {
+		return
+	}
+	i := slices.IndexFunc(plugins, func(p rex.Plugin) bool { return p.Name == rexPluginName })
+	if i < 0 {
+		if state == Current && !in.elsewhere {
+			r.problem("Rex doesn't run the Rex plugin", "Run `rex config reload`, which loads it or says why it can't.")
+		}
+		return
+	}
+	p := plugins[i]
+	if p.Availability != (rex.PluginAvailability{}) {
+		// Without an error it is still starting.
+		if why := cmp.Or(p.LastError.PluginMessage, p.LastError.Message); why != "" {
+			r.problem("The Rex plugin doesn't run: "+why, "Correct that, then run `rex config reload`.")
+		}
+		return
+	}
+	if state != Current || r.Lua.Loaded == version.Version {
+		return
+	}
+	what := "Rex hasn't started the Rex plugin of this version"
+	if r.Lua.Loaded != "" {
+		what = fmt.Sprintf("Rex runs the Rex plugin of RaptorPack %s, and this is %s", r.Lua.Loaded, version.Version)
+	}
+	r.problem(what, fmt.Sprintf("Run `%s`, which restarts it.", setupOnly(it)))
+}
+
+func (r Report) item(id string) ItemReport {
+	for _, it := range r.Items {
+		if it.ID == id {
+			return it
+		}
+	}
+	return ItemReport{}
 }
 
 const leaveSandbox = "Run the same command again outside the sandbox."
@@ -233,8 +518,12 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 		r.Daemon = DaemonReport{Running: true, Version: c.DaemonVersion()}
 		err = c.Call(ctx, wire.MethodStatus, nil, &status)
 		if r.Daemon.Version != r.Version {
-			r.problem(fmt.Sprintf("The daemon is RaptorPack %s, and this is %s", r.Daemon.Version, r.Version),
-				restart(pluginInstalled))
+			what := fmt.Sprintf("The daemon is RaptorPack %s, and this is %s", r.Daemon.Version, r.Version)
+			if err != nil {
+				r.Daemon.Error = err.Error()
+				what += ", which it doesn't understand: " + err.Error()
+			}
+			r.problem(what, restart(pluginInstalled))
 			if err != nil {
 				return nil
 			}
@@ -246,7 +535,11 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 		if errors.Is(err, wire.ErrSandboxed) {
 			fix = leaveSandbox
 		}
-		r.problem("The daemon doesn't answer: "+err.Error(), fix)
+		what := "The daemon doesn't answer: "
+		if _, refused := errors.AsType[*wire.Error](err); refused {
+			what = "The daemon refuses to tell its status: "
+		}
+		r.problem(what+err.Error(), fix)
 		return nil
 	}
 	return &status
@@ -254,24 +547,21 @@ func (r *Report) checkDaemon(ctx context.Context, p paths.Paths, installed, plug
 
 func restart(pluginInstalled bool) string {
 	if pluginInstalled {
-		return "Run `raptorpack daemon stop`, then `rex config reload`, which starts it again."
+		return "Run `raptorpack daemon stop && rex config reload`, which starts it again."
 	}
 	return "Run `raptorpack daemon stop`."
 }
 
-// checkRex asks the daemon's connection, and makes its own when there is none.
-func (r *Report) checkRex(ctx context.Context, env Env, status *wire.Status, pluginInstalled bool) {
-	if status != nil && status.Rex.Connected {
-		r.Rex = status.Rex
-		return
-	}
+// checkRex makes its own connection, and returns the plugins that Rex lists.
+func (r *Report) checkRex(ctx context.Context, env Env, status *wire.Status, pluginInstalled bool) []rex.Plugin {
 	socket, err := rex.Endpoint(env.Getenv, env.Paths.Home)
 	if err != nil {
 		r.Rex.Error = err.Error()
 		r.problem("Rex's address is wrong: "+err.Error(), "Run `unset REX_SERVER`, then `raptorpack doctor` again.")
-		return
+		return nil
 	}
-	if r.Rex, err = askRex(ctx, socket); err != nil {
+	var plugins []rex.Plugin
+	if r.Rex, plugins, err = askRex(ctx, socket); err != nil {
 		r.Rex.Error = err.Error()
 		switch {
 		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED):
@@ -282,9 +572,9 @@ func (r *Report) checkRex(ctx context.Context, env Env, status *wire.Status, plu
 			r.problem("Rex refuses the connection: "+err.Error(),
 				"Restart Rex. If that doesn't help, update Rex and RaptorPack.")
 		}
-		return
+		return nil
 	}
-	if status != nil {
+	if status != nil && !status.Rex.Connected {
 		what := "The daemon isn't connected to Rex"
 		if status.Rex.Error != "" {
 			what += ": " + status.Rex.Error
@@ -292,15 +582,16 @@ func (r *Report) checkRex(ctx context.Context, env Env, status *wire.Status, plu
 		r.problem(what, "It tries again within 30 seconds, so run `raptorpack doctor` again then. If that changes nothing, restart the daemon. "+
 			restart(pluginInstalled))
 	}
+	return plugins
 }
 
 // askRex only makes calls that read, and attaches to no session.
-func askRex(ctx context.Context, socket string) (wire.RexStatus, error) {
+func askRex(ctx context.Context, socket string) (wire.RexStatus, []rex.Plugin, error) {
 	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 	defer cancel()
 	c, err := rex.Dial(ctx, socket)
 	if err != nil {
-		return wire.RexStatus{}, err
+		return wire.RexStatus{}, nil, err
 	}
 	defer c.Close()
 	state := c.State()
@@ -310,9 +601,15 @@ func askRex(ctx context.Context, socket string) (wire.RexStatus, error) {
 		err = nil
 	}
 	if err != nil {
-		return wire.RexStatus{}, err
+		return wire.RexStatus{}, nil, err
 	}
-	return wire.RexStatus{Connected: true, Version: v.RexVersion, Revision: state.Revision, NoInput: state.NoInput}, nil
+	var s rex.ServerStatus
+	if _, err := c.Call(ctx, "server.status", nil, &s); err != nil {
+		return wire.RexStatus{}, nil, err
+	}
+	return wire.RexStatus{
+		Connected: true, Version: v.RexVersion, Revision: state.Revision, InstanceID: s.InstanceID, NoInput: state.NoInput,
+	}, s.Plugins, nil
 }
 
 // rexConfig returns the variable that makes Rex read another file than the one
