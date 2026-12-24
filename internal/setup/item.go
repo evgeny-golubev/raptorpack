@@ -33,6 +33,9 @@ type Item struct {
 
 	// Without changes, the plan takes out everything that is recorded.
 	changes []change
+	// folder is where the changes are or below. When it is a link, a real folder
+	// takes its place first, and nothing behind the link is read or changed.
+	folder string
 	// unavailable returns why the item can't be installed, or "". With changes
 	// it is only asked when nothing is installed, and may run programs.
 	unavailable func() string
@@ -83,6 +86,7 @@ type Plan []step
 type step struct {
 	change   change // empty when the item is taken out
 	file     File
+	folder   bool   // file is a link that a folder replaces, and the rest is empty
 	after    []byte // nil for no file
 	parents  []jsonParent
 	diff     []string // what of ours comes and goes in a shared file
@@ -110,7 +114,7 @@ func (it Item) filesState() (State, string) {
 	var current, missing int
 	outdated, absent := "", ""
 	for _, c := range it.targets() {
-		f, err := ReadFile(it.home, c.path)
+		f, err := it.readFile(c.path)
 		if err != nil {
 			return Unavailable, err.Error()
 		}
@@ -166,6 +170,16 @@ func (it Item) Plan() (Plan, error) {
 		return nil, nil
 	}
 	var p Plan
+	if len(it.changes) > 0 && it.folder != "" {
+		f, linked, err := readFolderLink(it.home, it.folder)
+		if err == nil && linked {
+			err = f.checkFolderLink()
+			p = append(p, step{file: f, folder: true, changed: true})
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, c := range it.targets() {
 		s, err := it.planStep(c)
 		if err != nil {
@@ -193,13 +207,19 @@ func (it Item) Apply(p Plan) error {
 		return err
 	}
 	r := it.record
-	before := maps.Clone(r.Files)
+	before, replaced := maps.Clone(r.Files), maps.Clone(r.Replaced)
 	for _, s := range p {
 		r.begin(it.ID, s)
 	}
 	undone, err := it.run(p)
 	for _, s := range undone {
 		path := s.file.Path
+		if s.folder {
+			if _, err := os.Readlink(path); err == nil { // else its target is only in the record
+				r.Replaced = replaced
+			}
+			continue
+		}
 		if old, recorded := before[path]; recorded {
 			r.Files[path] = old
 		} else {
@@ -236,7 +256,10 @@ func (it Item) run(p Plan) (undone Plan, err error) {
 func (p Plan) check() error {
 	for _, s := range p {
 		check := s.file.unchanged
-		if s.changed {
+		switch {
+		case s.folder:
+			check = s.file.checkFolderLink
+		case s.changed:
 			check = s.file.check
 		}
 		if err := check(); err != nil {
@@ -248,12 +271,29 @@ func (p Plan) check() error {
 
 func (s step) write() error {
 	switch {
+	case s.folder:
+		return s.file.replaceFolderLink()
 	case !s.changed:
 		return nil
 	case s.after == nil:
 		return s.file.Remove()
 	}
 	return s.file.Write(s.after, s.backup)
+}
+
+// readFile reads a file of the item. Nothing of ours is behind the link that the
+// item replaces, nor behind a replaced one that is still there, or again.
+func (it Item) readFile(path string) (File, error) {
+	if len(it.changes) > 0 {
+		return ReadFile(it.home, path, it.folder)
+	}
+	var replaced []string
+	for folder, target := range it.record.Replaced {
+		if now, err := os.Readlink(folder); err == nil && now == target {
+			replaced = append(replaced, folder)
+		}
+	}
+	return ReadFile(it.home, path, replaced...)
 }
 
 // targets returns the item's changes, and as empty ones the recorded files that
@@ -340,7 +380,7 @@ func (c change) empty() bool {
 }
 
 func (it Item) planStep(c change) (step, error) {
-	f, err := ReadFile(it.home, c.path)
+	f, err := it.readFile(c.path)
 	if err != nil {
 		return step{}, err
 	}
@@ -502,6 +542,9 @@ func judgeEntries(f File, was ours, want []jsonEntry) (State, string, error) {
 // takeOut plans the file without what is ours, or no file.
 func (s *step) takeOut(rec fileRecord, was ours) (err error) {
 	f := s.file
+	if f.behind != "" {
+		return nil
+	}
 	if len(was.Sums) > 0 {
 		isOurs := slices.Contains(was.Sums, checksum(f.Data))
 		backup := rec.readBackup(f.Path)

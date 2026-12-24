@@ -686,3 +686,49 @@ func TestRunUninstallBrokenFile(t *testing.T) {
 	editWant(t, codex, "{}", 0o644)
 	editWant(t, h.json, string(before), 0o640)
 }
+
+func TestRunFolderLinkDryRun(t *testing.T) {
+	h := newItemHome(t)
+	h.checkout()
+	before := h.snapshot()
+	var out strings.Builder
+	err := install([]Item{h.extension()}, SetupOptions{DryRun: true}, strings.NewReader(""), &out)
+	runWant(t, out.String(), err, "Replace the link "+h.extensions()+" -> ../../checkout with a folder\n", "Nothing was changed.")
+	h.wantSnapshot(before)
+}
+
+func TestRunFolderLinkStaysReplaced(t *testing.T) {
+	for _, name := range []string{"mine", "raptorpack/mine"} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			h.checkout()
+			before := h.snapshot()
+			if out, err := h.installExtension(); err != nil {
+				t.Fatal(out, err)
+			}
+			mine := filepath.Join(h.extensions(), name)
+			editPut(t, mine, "mine", 0o644)
+
+			var out strings.Builder
+			stop := func() error { return nil }
+			err := uninstall([]Item{h.extension()}, h.Paths, UninstallOptions{Yes: true, Purge: true}, stop, strings.NewReader(""), &out)
+			first, _, _ := strings.Cut(name, "/")
+			runWantErr(t, err, "is a folder with "+first+" in it")
+			runWant(t, out.String(), nil, "Removed: Extension.")
+			editWant(t, mine, "mine", 0o644)
+			if got := h.item().record.Replaced[h.extensions()]; got != "../../checkout" {
+				t.Errorf("Replaced has %q", got)
+			}
+
+			if err := os.Rename(mine, filepath.Join(h.Home, "mine")); err != nil {
+				t.Fatal(err)
+			}
+			text, err := h.uninstallExtension()
+			runWant(t, text, err, "Put back the link")
+			if err := os.Remove(filepath.Join(h.Home, "mine")); err != nil {
+				t.Fatal(err)
+			}
+			h.wantSnapshot(before)
+		})
+	}
+}

@@ -198,6 +198,16 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 			d.say("\nPut back the link %s to %s\n", path, record.Links[path].Target)
 		}
 	}
+	for _, path := range slices.Sorted(maps.Keys(record.Replaced)) {
+		stays := false
+		for file := range record.Files {
+			stays = stays || inFolder(path, file) && !slices.ContainsFunc(jobs, func(j job) bool { return j.touches(file) })
+		}
+		if _, err := os.Readlink(path); err != nil && !stays {
+			links++
+			d.say("\nPut back the link %s -> %s in place of the folder\n", path, record.Replaced[path])
+		}
+	}
 	for _, it := range items {
 		if it.plugin != "" && it.installed() && !o.Purge {
 			d.say("\n%s: it stays on in %s, since only --purge deletes the settings.\n", it.Title, it.settings)
@@ -258,7 +268,7 @@ func uninstall(items []Item, p paths.Paths, o UninstallOptions, stop func() erro
 		return stillInstalled
 	case !purge:
 		return nil
-	case len(record.Files)+len(record.Programs) > 0:
+	case len(record.Files)+len(record.Replaced)+len(record.Programs) > 0:
 		return fmt.Errorf("the settings and the state are kept, since another version's items are still in %s", record.path)
 	}
 	return d.purge(p)
@@ -607,6 +617,10 @@ func (d dialog) show(it Item, p Plan) {
 			continue
 		}
 		changed = true
+		if s.folder {
+			d.say("Replace the link %s -> %s with a folder\n", s.file.Path, s.file.Link)
+			continue
+		}
 		path, lines := s.file.Path, len(slices.Collect(strings.Lines(string(s.after))))
 		if s.file.Link != "" {
 			d.say("Replace the link %s to %s by a file\n", path, s.file.Link)

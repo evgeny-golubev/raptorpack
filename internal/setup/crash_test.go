@@ -43,7 +43,9 @@ type crashHome struct {
 // and moves something.
 func (h *crashHome) items(version int) []Item {
 	h.t.Helper()
-	items, err := withRecord(h.Paths, []Item{{ID: "test", Title: "Test", changes: []change{
+	items, err := withRecord(h.Paths, []Item{{ID: "test", Title: "Test", folder: h.extensions(), changes: []change{
+		wholeFile(filepath.Join(h.extensions(), "raptorpack", "config.lua"), fmt.Appendf(nil, "config %d", version)),
+		wholeFile(filepath.Join(h.extensions(), "raptorpack", "empty", "x.lua"), []byte("x")),
 		wholeFile(h.lua, fmt.Appendf(nil, "lua %d", version)),
 		markedBlock(h.init, "--", fmt.Sprint("load ", version)),
 		jsonEntries(h.json, itemHook("Stop", version), itemHook(fmt.Sprint("Only", version), 1)),
@@ -80,6 +82,7 @@ type crashCase struct {
 	name      string
 	replaces  bool // the user has files of their own where our whole files go
 	links     bool // all the user's files are links
+	folder    bool // the extensions folder is a link to a checkout
 	installed bool // version 1 is there
 	edited    bool // and the user edited our parts
 	removes   bool // uninstall crashes, not setup
@@ -90,11 +93,14 @@ func TestCrash(t *testing.T) {
 		{name: "install"},
 		{name: "install over files", replaces: true},
 		{name: "install over links", replaces: true, links: true},
+		{name: "install over a linked folder", folder: true},
 		{name: "update", installed: true},
+		{name: "update over a linked folder", folder: true, installed: true},
 		{name: "update of edited", installed: true, edited: true},
 		{name: "remove", installed: true, removes: true},
 		{name: "remove over files", installed: true, replaces: true, removes: true},
 		{name: "remove over links", installed: true, replaces: true, links: true, removes: true},
+		{name: "remove over a linked folder", folder: true, installed: true, removes: true},
 	} {
 		for n, more := 1, true; more; n++ {
 			more = false
@@ -189,6 +195,9 @@ func (c crashCase) home(t *testing.T) (h *crashHome, theirs map[string]string) {
 			h.link(target, path)
 		}
 		theirs = targets
+	}
+	if c.folder {
+		theirs[filepath.Join(h.checkout(), "raptorpack", "config.lua")] = "their config"
 	}
 	return h, theirs
 }

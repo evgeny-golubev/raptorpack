@@ -329,16 +329,16 @@ Waves: (1, 3, 4, 7, 8, 9, 33, 34) → (2, 5, 10) → (6, 11, 35) → 12 → 13 �
 
 **Depends on:** Task 2
 
-- [ ] The folder-link step and `Replaced` (Approach 3): the check of the target, the order of the writes, putting it back; `run.go` shows both directions. `record.save` and purge count `Replaced`, so `installed.json` isn't deleted while a link still has to come back. An older `installed.json` loads as before.
-- [ ] `ReadFile` takes the links that the plan replaces, and sees nothing behind them. It still refuses any other linked folder on the way.
-- [ ] Tests with a small test item and a "checkout" in the temp HOME:
+- [x] The folder-link step and `Replaced` (Approach 3): the check of the target, the order of the writes, putting it back; `run.go` shows both directions. `record.save` and purge count `Replaced`, so `installed.json` isn't deleted while a link still has to come back. An older `installed.json` loads as before.
+- [x] `ReadFile` takes the links that the plan replaces, and sees nothing behind them. It still refuses any other linked folder on the way.
+- [x] Tests with a small test item and a "checkout" in the temp HOME:
   - install and remove leave the HOME as it was, and the checkout the same byte for byte;
   - a dry run writes nothing; a second install says nothing to change;
   - the target changed between plan and apply: stop, nothing written;
   - a file of the user's keeps the folder at removal, and `Replaced` stays; after it is moved away, a second uninstall puts the link back;
   - a dangling link, a relative link, and a `.raptorpack-backup` link beside it, which stays;
   - a crash before each write, then a new run finishes, and removal still puts the link back.
-- [ ] run tests - must pass (`go test -race ./internal/setup/...`)
+- [x] run tests - must pass (`go test -race ./internal/setup/...`)
 
 ### Task 12: Engine: managed links
 

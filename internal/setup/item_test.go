@@ -644,3 +644,267 @@ func TestEnv(t *testing.T) {
 		t.Errorf("version %q, %v", got, err)
 	}
 }
+
+func (h itemHome) extensions() string { return filepath.Join(filepath.Dir(h.init), "extensions") }
+
+// checkout makes the extensions folder a link to a checkout, which has a file and
+// an empty folder with the names of ours.
+func (h itemHome) checkout() string {
+	h.t.Helper()
+	checkout := filepath.Join(h.Home, "checkout")
+	editPut(h.t, filepath.Join(checkout, "raptorpack", "config.lua"), "their config", 0o644)
+	if err := os.Mkdir(filepath.Join(checkout, "raptorpack", "empty"), 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	h.link("../../checkout", h.extensions())
+	return checkout
+}
+
+// extension is an item with files in the extensions folder.
+func (h itemHome) extension() Item {
+	h.t.Helper()
+	it := h.item(
+		wholeFile(filepath.Join(h.extensions(), "raptorpack", "config.lua"), []byte("our config")),
+		wholeFile(filepath.Join(h.extensions(), "raptorpack", "empty", "x.lua"), []byte("x")),
+		markedBlock(h.init, "--", "load"),
+	)
+	it.Title, it.folder = "Extension", h.extensions()
+	return it
+}
+
+func (h itemHome) installExtension() (string, error) {
+	h.t.Helper()
+	var out strings.Builder
+	err := install([]Item{h.extension()}, SetupOptions{Yes: true}, strings.NewReader(""), &out)
+	return out.String(), err
+}
+
+func (h itemHome) uninstallExtension() (string, error) {
+	h.t.Helper()
+	var out strings.Builder
+	stop := func() error { return nil }
+	err := uninstall([]Item{h.extension()}, h.Paths, UninstallOptions{Yes: true}, stop, strings.NewReader(""), &out)
+	return out.String(), err
+}
+
+func (h itemHome) wantLink(path, target string) {
+	h.t.Helper()
+	if got, err := os.Readlink(path); err != nil || got != target {
+		h.t.Errorf("%s leads to %q, %v; want %q", path, got, err, target)
+	}
+}
+
+func TestFolderLink(t *testing.T) {
+	for name, prepare := range map[string]func(h itemHome){
+		"relative": func(h itemHome) { h.checkout() },
+		"absolute, with a backup link beside it": func(h itemHome) {
+			checkout := h.checkout()
+			if err := os.Remove(h.extensions()); err != nil {
+				h.t.Fatal(err)
+			}
+			h.link(checkout, h.extensions())
+			h.link("../../older", h.extensions()+backupSuffix)
+		},
+		"dangling": func(h itemHome) { h.link("../../nowhere", h.extensions()) },
+		"read-only checkout": func(h itemHome) {
+			folder := filepath.Join(h.checkout(), "raptorpack")
+			if err := os.Chmod(folder, 0o555); err != nil {
+				h.t.Fatal(err)
+			}
+			h.t.Cleanup(func() { _ = os.Chmod(folder, 0o755) })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newItemHome(t)
+			editPut(t, h.init, "theirs()\n", 0o644)
+			prepare(h)
+			target, err := os.Readlink(h.extensions())
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := h.snapshot()
+			if s, reason := h.extension().State(); s != Absent {
+				t.Errorf("state %s, %s", s, reason)
+			}
+			if _, err := h.extension().Plan(); err != nil {
+				t.Fatal(err)
+			}
+			h.wantSnapshot(before)
+
+			out, err := h.installExtension()
+			runWant(t, out, err, "Replace the link "+h.extensions()+" -> "+target+" with a folder\nCreate ")
+			editWant(t, filepath.Join(h.extensions(), "raptorpack", "config.lua"), "our config", 0o644)
+			if info, err := os.Lstat(h.extensions()); err != nil || !info.IsDir() {
+				t.Errorf("the link is still there: %v, %v", info, err)
+			}
+			installed := h.snapshot()
+			out, err = h.installExtension()
+			runWant(t, out, err, "Nothing to change.")
+			h.wantSnapshot(installed)
+
+			out, err = h.uninstallExtension()
+			runWant(t, out, err, "Put back the link "+h.extensions()+" -> "+target)
+			h.wantSnapshot(before)
+		})
+	}
+}
+
+func TestFolderLinkChangedMeanwhile(t *testing.T) {
+	h := newItemHome(t)
+	h.checkout()
+	it := h.extension()
+	p, err := it.Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(h.extensions()); err != nil {
+		t.Fatal(err)
+	}
+	h.link("../../other", h.extensions())
+	before := h.snapshot()
+	if err := it.Apply(p); !errors.Is(err, ErrChanged) {
+		t.Errorf("got %v", err)
+	}
+	h.wantSnapshot(before)
+}
+
+// The last check is just before the link is removed.
+func TestFolderLinkChangedAtTheLastMoment(t *testing.T) {
+	h := newItemHome(t)
+	h.checkout()
+	it := h.extension()
+	p, err := it.Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := crashPoint
+	defer func() { crashPoint = old }()
+	n := 0
+	crashPoint = func() {
+		if n++; n == 2 { // the record is saved, and the new folder is about to be made
+			if err := os.Remove(h.extensions()); err != nil {
+				t.Fatal(err)
+			}
+			h.link("../../other", h.extensions())
+		}
+	}
+	if err := it.Apply(p); !errors.Is(err, ErrChanged) {
+		t.Errorf("got %v", err)
+	}
+	h.wantLink(h.extensions(), "../../other")
+	if _, err := os.Lstat(h.Installed()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the record is left: %v", err)
+	}
+	editWantNames(t, h.extensions(), "extensions")
+}
+
+func TestFolderLinkSomethingInTheWay(t *testing.T) {
+	h := newItemHome(t)
+	h.checkout()
+	editPut(t, filepath.Join(h.extensions()+folderSuffix, "theirs"), "x", 0o644)
+	before := h.snapshot()
+	_, err := h.installExtension()
+	runWantErr(t, err, h.extensions()+folderSuffix+" is in the way")
+	h.wantSnapshot(before)
+}
+
+func TestFolderLinkBehindAnotherLink(t *testing.T) {
+	h := newItemHome(t)
+	h.checkout()
+	rex := filepath.Dir(h.extensions())
+	if err := os.Rename(rex, rex+"2"); err != nil {
+		t.Fatal(err)
+	}
+	h.link("rex2", rex)
+	before := h.snapshot()
+	if s, reason := h.extension().State(); s != Unavailable || !strings.Contains(reason, rex+" is a link to rex2") {
+		t.Errorf("state %s, %s", s, reason)
+	}
+	h.wantSnapshot(before)
+}
+
+// The user put the link back by hand, or to somewhere else.
+func TestFolderLinkMadeAgain(t *testing.T) {
+	for _, target := range []string{"../../checkout", "../../checkout/."} {
+		h := newItemHome(t)
+		h.checkout()
+		if out, err := h.installExtension(); err != nil {
+			t.Fatal(out, err)
+		}
+		if err := os.RemoveAll(h.extensions()); err != nil {
+			t.Fatal(err)
+		}
+		h.link(target, h.extensions())
+		linked := h.snapshot()
+		out, err := h.uninstallExtension()
+		if target == "../../checkout" {
+			runWant(t, out, err)
+		} else {
+			runWantErr(t, err, "still installed")
+			h.wantSnapshot(linked)
+			out, err = h.installExtension()
+			runWant(t, out, err, "Replace the link "+h.extensions()+" -> "+target)
+			out, err = h.uninstallExtension()
+			runWant(t, out, err)
+		}
+		h.wantLink(h.extensions(), target)
+		editWant(t, h.extensions()+"/raptorpack/config.lua", "their config", 0o644)
+		if _, err := os.Stat(h.extensions() + "/raptorpack/empty"); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Lstat(h.Installed()); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the record is left: %v", err)
+		}
+	}
+}
+
+// A failure after the link was replaced can't lose where it led to.
+func TestFolderLinkFailureAfterIt(t *testing.T) {
+	h := newItemHome(t)
+	h.checkout()
+	before := h.snapshot()
+	it := h.extension()
+	p, err := it.Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := crashPoint
+	defer func() { crashPoint = old }()
+	theirs := filepath.Join(h.extensions(), "raptorpack")
+	n := 0
+	crashPoint = func() {
+		if n++; n == 5 { // the first file is about to get its name
+			if err := errors.Join(os.RemoveAll(theirs), os.WriteFile(theirs, nil, 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := it.Apply(p); err == nil {
+		t.Fatal("no error")
+	}
+	crashPoint = old
+	if got := h.item().record.Replaced[h.extensions()]; got != "../../checkout" {
+		t.Errorf("Replaced has %q", got)
+	}
+	if err := os.Remove(theirs); err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.uninstallExtension()
+	runWant(t, out, err)
+	h.wantSnapshot(before)
+}
+
+func TestRecordOfAnOlderVersion(t *testing.T) {
+	h := newItemHome(t)
+	editPut(t, h.Installed(), `{"Files":{"/x":{"Created":true,"Items":{"a":{"Sums":["1"]}}}},"Links":{"/y":{"Target":"z","Sum":"2"}},"Folders":["/f"]}`, 0o600)
+	r := h.item().record
+	if r.Files["/x"].Items["a"].Sums[0] != "1" || r.Links["/y"].Target != "z" || len(r.Folders) != 1 || r.Replaced == nil {
+		t.Errorf("record %+v", r)
+	}
+	if err := r.save(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(h.Installed()); err != nil || strings.Contains(string(data), "Replaced") {
+		t.Errorf("record %s, %v", data, err)
+	}
+}

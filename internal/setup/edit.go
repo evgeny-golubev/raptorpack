@@ -3,11 +3,13 @@ package setup
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -17,6 +19,7 @@ import (
 const (
 	backupSuffix = ".raptorpack-backup"
 	linkSuffix   = ".raptorpack-link" // of a link that is about to replace its file
+	folderSuffix = ".raptorpack-new"  // of a folder that is about to replace a link
 	blockBegin   = "raptorpack:begin"
 	blockEnd     = "raptorpack:end"
 )
@@ -41,13 +44,15 @@ type File struct {
 	Exists bool
 	Link   string // the target when the file is a link, with the target's Data
 
-	home string
-	mode fs.FileMode
+	home   string
+	mode   fs.FileMode
+	behind string // the link in replaced that hides what is at Path
 }
 
 // ReadFile reads a file that may be missing. A linked folder on the way to it
-// is refused.
-func ReadFile(home, path string) (File, error) {
+// is refused, but for the links in replaced: behind one of those the file is
+// missing, whatever the link leads to.
+func ReadFile(home, path string, replaced ...string) (File, error) {
 	if !filepath.IsAbs(home) || !filepath.IsAbs(path) {
 		return File{}, fmt.Errorf("not a full path: %q in %q", path, home)
 	}
@@ -56,6 +61,10 @@ func ReadFile(home, path string) (File, error) {
 		link, ok := errors.AsType[*LinkError](err)
 		if !ok {
 			return File{}, err
+		}
+		if link.Path != f.Path && slices.Contains(replaced, link.Path) {
+			f.behind = link.Path
+			return f, nil
 		}
 		if link.Path != f.Path {
 			return File{}, fmt.Errorf("%w, and nothing is changed behind a linked folder", err)
@@ -86,6 +95,7 @@ func ReadFile(home, path string) (File, error) {
 // Write replaces the file, or the link, by a file with data. When it fails, the
 // file is as it was.
 func (f File) Write(data []byte, backup bool) (err error) {
+	f.behind = "" // the link has to be gone by now, or this would write through it
 	if err := f.check(); err != nil {
 		return err
 	}
@@ -124,6 +134,7 @@ func (f File) Write(data []byte, backup bool) (err error) {
 }
 
 func (f File) Remove() error {
+	f.behind = ""
 	if err := f.check(); err != nil || !f.Exists {
 		return err
 	}
@@ -138,7 +149,7 @@ func (f File) check() error {
 }
 
 func (f File) unchanged() error {
-	now, err := ReadFile(f.home, f.Path)
+	now, err := ReadFile(f.home, f.Path, f.behind)
 	if err != nil {
 		return err
 	}
@@ -157,7 +168,7 @@ func (f File) writable() error {
 			return fmt.Errorf("%s can't be changed: %w", f.Path, err)
 		}
 	}
-	for dir := filepath.Dir(f.Path); ; dir = filepath.Dir(dir) {
+	for dir := filepath.Dir(cmp.Or(f.behind, f.Path)); ; dir = filepath.Dir(dir) {
 		err := syscall.Access(dir, write|search)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -180,6 +191,112 @@ func (f File) backUp() error {
 	}
 	defer func() { _ = os.Remove(temp) }()
 	return fileRename(temp, path)
+}
+
+// readFolderLink returns the link at path, and false when there is none. A link
+// above it is an error.
+func readFolderLink(home, path string) (f File, linked bool, err error) {
+	f = File{Path: filepath.Clean(path), home: filepath.Clean(home)}
+	err = fileCheckLinks(f.home, f.Path)
+	link, ok := errors.AsType[*LinkError](err)
+	switch {
+	case !ok:
+		return f, false, err
+	case link.Path != f.Path:
+		return f, false, fmt.Errorf("%w, and nothing is changed behind a linked folder", err)
+	}
+	f.Link = link.Target
+	return f, true, nil
+}
+
+// checkFolderLink tells whether the link can be replaced by a folder.
+func (f File) checkFolderLink() error {
+	now, linked, err := readFolderLink(f.home, f.Path)
+	if err != nil {
+		return err
+	}
+	if !linked || now.Link != f.Link {
+		return fmt.Errorf("%s: %w", f.Path, ErrChanged)
+	}
+	temp := f.Path + folderSuffix
+	info, err := os.Lstat(temp)
+	if err == nil {
+		var entries []fs.DirEntry
+		if info.IsDir() {
+			entries, err = os.ReadDir(temp)
+		}
+		if err == nil && (!info.IsDir() || len(entries) > 0) {
+			return fmt.Errorf("%s is in the way: move it away first", temp)
+		}
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return f.writable()
+}
+
+// replaceFolderLink puts an empty folder in the place of the link. When it
+// fails, the link is as it was.
+func (f File) replaceFolderLink() (err error) {
+	if err := f.checkFolderLink(); err != nil {
+		return err
+	}
+	temp := f.Path + folderSuffix
+	crashPoint()
+	if err := os.Mkdir(temp, 0o755); err != nil && !errors.Is(err, fs.ErrExist) { // empty, from a crash
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = syscall.Rmdir(temp)
+		}
+	}()
+	if err := f.checkFolderLink(); err != nil {
+		return err
+	}
+	crashPoint()
+	// Not os.Remove: it would also delete an empty folder put there since.
+	if err := syscall.Unlink(f.Path); err != nil {
+		return fmt.Errorf("remove the link %s: %w", f.Path, err)
+	}
+	if err := fileRename(temp, f.Path); err != nil {
+		return errors.Join(err, os.Symlink(f.Link, f.Path))
+	}
+	return nil
+}
+
+// putBackFolderLink undoes replaceFolderLink. The folder has to be empty.
+func putBackFolderLink(home, path, target string) error {
+	_, linked, err := readFolderLink(home, path)
+	if err != nil {
+		return fmt.Errorf("the link %s can't be put back: %w", path, err)
+	}
+	if linked {
+		return nil // never replaced, or the user's own since
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the link %s to %s can't be put back: %w", path, target, err)
+	}
+	if len(entries) > 0 {
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		return fmt.Errorf("%s was a link to %s and now is a folder with %s in it; move that away and uninstall again",
+			path, target, strings.Join(names, ", "))
+	}
+	if err == nil {
+		crashPoint()
+		if err := syscall.Rmdir(path); err != nil {
+			return fmt.Errorf("remove %s: %w", path, err)
+		}
+	}
+	crashPoint()
+	if err := os.Symlink(target, path); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil // the folder that it was in is gone too
 }
 
 // fileCheckLinks reports the first link on the way from home to path. Outside

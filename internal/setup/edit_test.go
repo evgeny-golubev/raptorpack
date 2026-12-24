@@ -186,6 +186,38 @@ func TestReadRefusesLinkedFolders(t *testing.T) {
 	}
 }
 
+func TestReadBehindAReplacedLink(t *testing.T) {
+	home, real := editHome(t, "dotfiles/rex/init.lua")
+	editPut(t, real, "one", 0o644)
+	link := filepath.Join(home, "linked")
+	if err := os.Symlink("dotfiles", link); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(link, "rex", "init.lua")
+	f, err := ReadFile(home, path, link)
+	if err != nil || f.Exists || f.Data != nil {
+		t.Fatalf("%+v, %v", f, err)
+	}
+	if err := f.check(); err != nil {
+		t.Error(err)
+	}
+	// Nothing is written while the link is there.
+	editWantLink(t, f.Write([]byte("two"), false), link, "dotfiles")
+	editWantLink(t, f.Remove(), link, "dotfiles")
+	editWant(t, real, "one", 0o644)
+	editWantNames(t, real, "init.lua")
+
+	_, err = ReadFile(home, path, filepath.Join(home, "other"))
+	editWantLink(t, err, link, "dotfiles")
+	above := filepath.Join(home, "above")
+	if err := os.Symlink(".", above); err != nil {
+		t.Fatal(err)
+	}
+	inner := filepath.Join(above, "linked")
+	_, err = ReadFile(home, filepath.Join(inner, "rex", "init.lua"), inner)
+	editWantLink(t, err, above, ".")
+}
+
 func TestLinkedFile(t *testing.T) {
 	home, real := editHome(t, "dotfiles/zshrc")
 	editPut(t, real, "one", 0o444)
