@@ -27,9 +27,9 @@ stays, and the sidecar becomes a Lua block in Rex that draws what the daemon wri
   `pond.auto_show` decides whether it opens by itself.
 - **rex-resume is part of RaptorPack.** After a restart of Rex Server, your
   agents' conversations and programs such as `nvim`, `less` and `ssh` come back
-  in their panes and folders. It types only into an idle shell, and once for each
-  restart. It's on by default: `resume.enabled` turns it off, and `resume.mode`
-  says which programs come back, and whether with their arguments.
+  in their panes and folders. It types only into an idle shell, whose prompt it
+  empties first, and once for each restart. It's on by default: `resume.enabled`
+  turns it off, and `resume.mode` says which programs come back, and whether with their arguments.
 - **Four new settings on the settings page,** two of them with a list of choices:
   `dashboard.open`, `pond.auto_show`, `resume.enabled` and `resume.mode`.
 
@@ -181,10 +181,10 @@ stays, and the sidecar becomes a Lua block in Rex that draws what the daemon wri
 - The Go panes: `pane session`, `pane dashboard`, `pane settings`, and the
   `settings` command (back in stage 2 as `settings get|set|list`).
 - The plugin runtime and its commands, `plugin` and `plugin-run`, and the
-  strips with the crab pond (`strip`).
+  strips with the crab pond (`strip`). The pond is back in stage 5 as a Lua block.
 - The viewer floats: `view`, `diff`, `install-leaf`, and Hub answers and talks
   in a float. Read Hub answers with `raptorpack hub read`.
-- The Go Dashboard and `dashboard`. Dashboard comes back in stage 5.
+- The Go Dashboard and `dashboard`. Both are back in stage 5, as a Lua block.
 - The raptorpack-task-list Claude Code plugin is disabled, since the commands
   it uses are gone.
 - Setup's Changes, Tasks, Reminders and Pond plugin items only turn the

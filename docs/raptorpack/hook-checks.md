@@ -50,13 +50,14 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
    export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
    export PATH="$PWD/bin:$PATH"
    mkdir -p "$RAPTORPACK_HOME/config"
-   printf '[sidecar]\nauto_show = false\n' > "$RAPTORPACK_HOME/config/config.toml"
+   printf '[sidecar]\nauto_show = false\n[pond]\nauto_show = false\n[resume]\nenabled = false\n' > "$RAPTORPACK_HOME/config/config.toml"
    raptorpack daemon
    ```
 
-   Without `auto_show = false` the daemon opens sidecars beside those of 1.x. If
-   the folder already has a `config.toml`, add the setting there by hand instead.
-   The daemon stays in this pane. Ctrl-C stops it.
+   Without these settings the daemon opens sidecars and ponds beside those of 1.x, and
+   records what runs in your panes. If the folder already has a `config.toml`, add
+   them there by hand instead. The daemon stays in this pane. Ctrl-C
+   stops it.
 2. Open a second pane in the same folder, for commands. Repeat both `export` lines.
 3. Run `raptorpack setup --only hooks-<agent>` there, read the changes and answer `y`.
 4. Open a third pane for the agent and run

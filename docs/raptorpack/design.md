@@ -55,13 +55,15 @@ daemon answers within 300 ms. Otherwise it starts one, which puts itself in its
 own session (`Setsid`) and so outlives the command, and waits up to 6 s for it.
 
 **Snapshots.** The daemon writes one snapshot per window to
-`<state>/snap/<window>.json`, with `internal/snap`. The file name is the
+`<state>/snap/<window>.json`, with `internal/snap`, and the Dashboard's to
+`dashboard.json`, see "Stage 5". The file name is the
 window's ID with every byte outside `A-Z a-z 0-9 . _ -` turned into `_`. Lua
 does the same, and `testdata/snap/names.json` checks that both agree.
 
 - The file is an envelope: `schema`, `kind` (`sidecar` or `dashboard`), `seq`,
   `heartbeat`, `rex_link` and `data`. `snap.Schema` is 1. `data` is the
-  `session.Snapshot` that the 2.0 Session pane got from the daemon.
+  `session.Snapshot` that the 2.0 Session pane got from the daemon, or for
+  `dashboard` a `dashboard.Snapshot`.
 - Beside it, `<window>.seq` has one line, `<seq> <heartbeat>`.
 - Both are written to a temporary file in the same folder, then renamed, so a
   reader never sees half a file. The folder is `0700`, the files `0600`.
@@ -821,7 +823,9 @@ the standard `flag` package.
 | Database: conversations and Hub runs | `~/.local/state/raptorpack/raptorpack.db`, with its `-wal` and `-shm` files |
 | A Hub run's answer, errors and end, see Hub | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit`, and `.<id>.exit.tmp` while the end is written |
 | A post or request that a float shows | `raptorpack-*.txt` in the temporary folder, deleted with the float, but left by a daemon that was killed |
-| Folds, our open panes, sidecars and strips the user closed, and whether to offer leaf | `~/.local/state/raptorpack/ui.json` |
+| Folds, our open panes, with a Dashboard's `start_tab` and a pond's `stays`, sidecars and ponds the user closed, and whether to offer leaf | `~/.local/state/raptorpack/ui.json` |
+| What each pane needs typed after a restart of Rex Server, and that of the Rex instance before | `~/.local/state/raptorpack/resume.json`, `resume.prev.json` |
+| The Rex instance that resume has typed for. The Rex plugin writes it | `~/.local/state/raptorpack/resume.done` |
 | Saved status line input | Where 1.x has it: `state/statusline/` in `$CLAUDE_CONFIG_DIR` or `~/.claude`, and in `~/.gemini/antigravity-cli` |
 | OpenCode and Cursor messages, copied from their databases. Copies unchanged for 30 days are deleted | `~/.local/state/raptorpack/transcripts/<agent>/` |
 | A plugin's own data | `~/.local/state/raptorpack/plugins/<name>/` |
@@ -836,15 +840,16 @@ a shell doesn't reach the Rex plugin, so the daemon that the plugin starts uses
 the normal folders.
 
 The state folder and `hub/` are 0700. The socket, the lock, `installed.json`,
-`ui.json`, the database with its `-wal` and `-shm` files, a Hub run's files and the
-copied messages are 0600, as is a log that the daemon creates. The daemon doesn't
+`ui.json`, `resume.json` with the one before it, the database with its `-wal` and
+`-shm` files, a Hub run's files and the copied messages are 0600, as is a log that
+the daemon creates. The daemon doesn't
 start when its state folder is a link or belongs to another user.
 
 The daemon is the only writer of the state folder, except that the install
 commands write `installed.json`, `setup --import` writes while the daemon is
-stopped and its lock is held, the Rex plugin logs that it can't start the daemon,
-a Hub run's wrapper writes that run's output files, and a plugin writes its own
-folder.
+stopped and its lock is held, the Rex plugin logs that it can't start the daemon
+and writes `resume.done`, a Hub run's wrapper writes that run's output files, and a
+plugin writes its own folder.
 
 Each stage adds the keys it uses to `config.toml`:
 
@@ -2237,8 +2242,9 @@ the 1.x lines back last. It is listed only when `init.lua` has something of 1.x,
 `require("extensions.rex-…")` line that is still active in `init.lua` fails. The
 switch and `plugin-pond` comment them out, or the user puts the checkout on `v1`.
 The 1.x files that git ignores, such as `rex-sidecar/settings.json` and the task
-states, stay in the checkout for the import. The 1.x `rex_crab_pond_*` actions are gone, and the pond plugin's are
-`raptorpack_pond_toggle` and `raptorpack_pond_auto_show`.
+states, stay in the checkout for the import. The 1.x `rex_crab_pond_*` actions are
+gone, and 2.0's pond plugin has `raptorpack_pond_toggle` and
+`raptorpack_pond_auto_show`. 2.5 has only the first.
 
 ## Update
 
@@ -2341,9 +2347,11 @@ The user's Rex runs the 1.x Lua from another checkout until they switch, after
 the release. So until then:
 
 - Work only in the `raptorpack` worktree, on the `raptorpack` branch.
-- Run a build with its own `RAPTORPACK_HOME`, and with `sidecar.auto_show = false` in
-  the trial's `config.toml` before its daemon starts. Otherwise the daemon opens a
-  `Sidecar: …` pane in every tab with an agent, beside the one of 1.x, and the 1.x
+- Run a build with its own `RAPTORPACK_HOME`, and with `sidecar.auto_show = false`,
+  `pond.auto_show = false` and `resume.enabled = false` in the trial's `config.toml`
+  before its daemon starts. Otherwise the daemon opens a `Crabs` strip in every tab
+  with an agent, records what runs in every pane in the trial's `resume.json`, and
+  opens a `Sidecar: …` pane in every tab with an agent, beside the one of 1.x, and the 1.x
   watcher closes it or takes it over. Write the file by hand: `sidecar auto-show off`
   starts the daemon first, and turning the setting off later closes nothing.
 - Open the trial's pane by hand with `pane session`, labelled `raptorpack trial`, and
