@@ -493,8 +493,8 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 19, Task 24
 
-- [ ] Approach 10: the model accessor for every pane (session, window, flavor, label, pid, program, cwd); the record from it, the adapters' sessions and `ps -ww -o args=` for allowed programs only; exclusions; written at most once a second when changed, only with `resume.enabled`, a link up and a non-empty session list; the 10 s grace for an entry whose program ended; `Rotate` on a new instance before the first write; `settings_changed` wakes it, and off removes both files.
-- [ ] Tests (fake Rex, fake adapters, fake `ps`):
+- [x] Approach 10: the model accessor for every pane (session, window, flavor, label, pid, program, cwd); the record from it, the adapters' sessions and `ps -ww -o args=` for allowed programs only; exclusions; written at most once a second when changed, only with `resume.enabled`, a link up and a non-empty session list; the 10 s grace for an entry whose program ended; `Rotate` on a new instance before the first write; `settings_changed` wakes it, and off removes both files.
+- [x] Tests (fake Rex, fake adapters, fake `ps`):
   - a claude pane with a session records `claude --resume <id>` with its cwd; a codex pane without a thread records `codex`;
   - a `nvim` pane records its args; a `cat` pane in `allow_full` records nothing; a shell records a `shell` entry;
   - Hub panes and sidecar, pond and Dashboard blocks are never recorded;
@@ -502,7 +502,7 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
   - a lost link or an empty session list never rewrites the file;
   - a new Rex instance rotates the old record before writing; a daemon restart in the same instance doesn't;
   - `settings set resume.enabled false` (through `settings_changed`) removes both files at once; on again writes at the next look.
-- [ ] run tests - must pass (`go test -race ./internal/resume/... ./internal/daemon/...`)
+- [x] run tests - must pass (`go test -race ./internal/resume/... ./internal/daemon/...`)
 
 ### Task 26: Resume fixture
 

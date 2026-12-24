@@ -40,6 +40,7 @@ type sidecars struct {
 	state    string // the daemon's folder, for the diffs' patch files
 	every    time.Duration
 	woken    chan struct{}
+	recorder chan struct{} // woken when the settings changed. Nil in most tests
 	feed     sidecarFeed
 
 	mu       sync.Mutex     // held for a whole update or toggle
@@ -145,6 +146,7 @@ func (s *sidecars) handle(ctx context.Context, to *server) {
 	to.handle(wire.MethodSettingsChanged, func(context.Context, wire.Hello, json.RawMessage) (any, *wire.Error) {
 		s.settings.load()
 		s.feed.refresh()
+		wake(s.recorder)
 		return nil, nil
 	})
 	to.handle(wire.MethodSidecarSelect, func(_ context.Context, _ wire.Hello, params json.RawMessage) (any, *wire.Error) {

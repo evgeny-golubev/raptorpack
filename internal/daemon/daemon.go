@@ -96,12 +96,13 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		return nil, nil
 	})
 
-	woken, pondWoken := make(chan struct{}, 1), make(chan struct{}, 1)
+	woken, pondWoken, resumeWoken := make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)
 	var conversation *talk
 	m := newModel(version, log, func() {
 		s.publish(wire.EventStatus, nil)
 		wake(woken)
 		wake(pondWoken)
+		wake(resumeWoken)
 		conversation.tell()
 	})
 	conversation = newTalk(ctx, p.Database(), m, ui, binary)
@@ -126,6 +127,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	removePatches(p.State, log)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, p.State, woken)
 	sidecars.feed = newSnapfeed(ctx, m, conversation, from, writer, current.cached)
+	sidecars.recorder = resumeWoken
+	resuming := newRecorder(m, current, from.adapters, p.State, resumeWoken)
 	reading := newDashboards(m, conversation, from, writer, dash.opened)
 	dash.woken = reading.woken
 	sidecars.handle(ctx, s)
@@ -150,6 +153,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		following.Go(func() { hubs.run(ctx) })
 		following.Go(func() { reading.run(ctx) })
+		following.Go(func() { resuming.run(ctx) })
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)

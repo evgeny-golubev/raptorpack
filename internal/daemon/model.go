@@ -52,6 +52,7 @@ type model struct {
 
 	mu       sync.Mutex
 	shown    wire.Status
+	all      rexPanes
 	tabs     map[string]tab                // by each of their panes
 	watchers map[chan struct{}]func() bool // each tells whether it wants the panes' changes too, or is nil
 
@@ -113,6 +114,23 @@ type paneInfo struct {
 	port         int
 }
 
+// rexPanes is every pane of Rex, all from one moment.
+type rexPanes struct {
+	connected bool
+	instance  string
+	sessions  int
+	panes     []rexPane // never change the list
+}
+
+type rexPane struct {
+	session, window, block string
+	flavor, label, title   string
+	agent                  agent.Identity
+	pid                    int    // of the foreground program, as the next one
+	program                string // its argv0, else its name
+	cwd                    string // the agent's folder, else the program's
+}
+
 func newModel(version string, log *slog.Logger, changed func()) *model {
 	return &model{
 		daemon: version, log: log, changed: changed,
@@ -126,6 +144,12 @@ func (m *model) status() wire.Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.shown
+}
+
+func (m *model) allPanes() rexPanes {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.all
 }
 
 // connection is the one to Rex, or nil before the first.
@@ -696,6 +720,7 @@ func (m *model) show() {
 		},
 		Agents: []wire.AgentPane{},
 	}
+	all := rexPanes{connected: m.connected, instance: m.instance, sessions: len(m.sessions)}
 	tabs := map[string]tab{}
 	for _, id := range slices.Sorted(maps.Keys(m.sessions)) {
 		s := m.sessions[id]
@@ -706,6 +731,9 @@ func (m *model) show() {
 				for _, b := range l.Blocks {
 					p := s.panes[b.BlockID]
 					panes = append(panes, infoOf(b, p))
+					if p != nil {
+						all.panes = append(all.panes, rexPaneOf(id, w.WindowID, b, p))
+					}
 					if p == nil || p.agent.Kind == "" {
 						continue
 					}
@@ -733,6 +761,9 @@ func (m *model) show() {
 			}
 		}
 	}
+	m.mu.Lock()
+	m.all = all
+	m.mu.Unlock()
 	m.setTabs(tabs)
 	old := m.status()
 	m.mu.Lock()
@@ -744,6 +775,22 @@ func (m *model) show() {
 	if m.showed != nil {
 		m.showed()
 	}
+}
+
+func rexPaneOf(session, window string, b rex.Block, p *pane) rexPane {
+	found := rexPane{
+		session: session, window: window, block: b.BlockID, flavor: b.Flavor, label: b.Label, title: p.title,
+		agent: p.agent, cwd: p.folder,
+	}
+	procs := p.process.Ancestors
+	if fg := p.process.Foreground; fg != nil {
+		found.pid, found.program = fg.PID, cmp.Or(fg.Argv0, fg.Name)
+		procs = append([]rex.Proc{*fg}, procs...)
+	}
+	for _, proc := range procs { // Rex can't tell the folder of root's programs
+		found.cwd = cmp.Or(found.cwd, proc.Cwd)
+	}
+	return found
 }
 
 func infoOf(b rex.Block, p *pane) paneInfo {
