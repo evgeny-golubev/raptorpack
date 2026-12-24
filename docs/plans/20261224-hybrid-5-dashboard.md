@@ -308,9 +308,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 9
 
-- [ ] Port v3's `dashboard_data.lua` to this snapshot's names: `rows(data, scope, own_session)`, `counts`, `tabs` (by session, the most urgent first, Rex order on ties), `activity(rows, now)`, `label`, `rank`. No sorting of agents (Go sorted them) and no collection.
-- [ ] Tests (fed `testdata/snap/dashboard.json`, golden clock): counts per state; tab order; scope `own`; activity order and lengths; an empty snapshot gives no rows; unknown fields are ignored.
-- [ ] run tests - must pass (`make check-server`)
+- [x] Port v3's `dashboard_data.lua` to this snapshot's names: `rows(data, scope, own_session)`, `counts`, `tabs` (by session, the most urgent first, Rex order on ties), `activity(rows, now)`, `label`, `rank`. No sorting of agents (Go sorted them) and no collection.
+- [x] Tests (fed `testdata/snap/dashboard.json`, golden clock): counts per state; tab order; scope `own`; activity order and lengths; an empty snapshot gives no rows; unknown fields are ignored.
+- [x] run tests - must pass (`make check-server`)
 
 ### Task 11: Lua dashboard cards
 
