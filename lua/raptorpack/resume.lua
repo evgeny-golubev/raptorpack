@@ -17,10 +17,12 @@ M.SHELL_LIMIT = 10
 -- Extra seconds before the first look at a claude pane, as Rex may restart
 -- Claude itself.
 M.CLAUDE_WAIT = 5
--- Empties the prompt, where the user may have typed already. Esc d d i does it
--- in zsh's vi mode, where Ctrl-U leaves a part, and Ctrl-U in any other. Ctrl-C
--- would also end the startup files of a shell that still starts.
-M.CLEAR = "\27ddi\21"
+-- Empties the prompt, where the user may have typed already. i Esc d d i does it in
+-- vi mode, and Ctrl-E Ctrl-U in any other: Ctrl-U alone leaves what is after the
+-- cursor in bash. In bash's vi command mode a first Esc would eat the d after it, and
+-- Ctrl-E would leave vi mode. Ctrl-C would also end the startup files of a shell that
+-- still starts.
+M.CLEAR = "i\27ddi\5\21"
 
 local terminal = "com.superlogical.terminal"
 local shells = { zsh = true, bash = true, fish = true, sh = true, dash = true, ksh = true, tcsh = true }

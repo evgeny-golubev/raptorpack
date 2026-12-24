@@ -34,7 +34,7 @@ end
 local fixture = assert(read(dir .. "../../testdata/resume/record.json"), "record.json")
 local CLAUDE = "claude --resume 0b7c1f52-claude"
 local NVIM = "nvim +12 internal/auth/login.go"
-local CLEAR = "\27ddi\21"
+local CLEAR = "i\27ddi\5\21"
 
 local getenv = os.getenv
 os.getenv = function(name)

@@ -765,6 +765,42 @@ smoke_fed_resume() {
 	[ "$(probe_runs)" = 1 ] || resume_refused "the plugin typed again after a reload and a restart"
 }
 
+# In shell $1, set up with $2, half-types a line, moves the cursor with each of
+# the keys after them (Lua strings) and types a command after resume's keys. Only
+# those commands may run.
+clears_prompt() {
+	typed_in=$1 setup=$2
+	shift 2
+	rm -f "$N/keys.out"
+	k=$(rx new keys --shell=none -- "$typed_in" -i) && b=$(focused_block "$k") || return 1
+	for move; do
+		rx "do" -s "$k" -e "
+$(grep '^M.CLEAR = ' "$ROOT/lua/raptorpack/resume.lua" | sed 's/^M.CLEAR/local clear/')
+rex.call('session.attach', { session_id = '$k' })
+for _, data in ipairs({ '$setup\r', 'echo foo bar baz; echo half >>$N/keys.out', $move, clear .. 'echo typed >>$N/keys.out\r' }) do
+	rex.sleep(0.5)
+	local _, err = rex.block.call('com.superlogical.terminal', 'write', { session_id = '$k', block_id = '$b', data = data })
+	if err then error(err) end
+end
+rex.sleep(0.5)" >/dev/null || return 1
+	done
+	rx kill "$k" >/dev/null
+	[ "$(sort "$N/keys.out" | uniq -c | tr -s ' ')" = " $# typed" ] || {
+		echo "$typed_in with '$setup' ran, for $# commands:" >&2
+		cat "$N/keys.out" >&2
+		return 1
+	}
+}
+
+# The cursor at the end, the start and in the middle, and in vi mode the last two
+# in both insert and command mode.
+smoke_resume_clears_prompt() {
+	for each_shell in /bin/zsh /bin/bash; do
+		clears_prompt $each_shell "set -o emacs" "''" "'\1'" "'\1\6\6\6\6\6\6\6\6'" || return 1
+		clears_prompt $each_shell "set -o vi" "''" "'\x1b0'" "'\x1b0ww'" "'\x1b0i'" "'\x1b0wwi'" || return 1
+	done
+}
+
 check smoke_isolated
 check smoke_plugin_loaded
 check smoke_load_ensures
@@ -795,5 +831,6 @@ check smoke_fed_tabs_off
 check smoke_fed_dashboard
 check timing_fed_redraw "$DASH" dashboard
 check smoke_fed_pond
+check smoke_resume_clears_prompt
 check smoke_fed_resume
 summary

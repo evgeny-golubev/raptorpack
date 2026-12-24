@@ -660,11 +660,13 @@ can write into panes. So the typing needs no daemon.
    folder. A text with a control character is skipped, since it would act as a
    key even in quotes.
 7. Keys that empty the prompt go first, since the user may have typed there
-   already: Esc `d` `d` `i` and Ctrl-U. Checked in zsh's emacs and vi mode and in
-   bash, with the cursor anywhere in the line. In zsh's vi mode Ctrl-U alone
-   leaves a part of the line, and Ctrl-C would end the startup files of a shell
-   that still starts. They don't end a command that goes on in a second line, such
-   as one with an open quote: the text is then added to it and doesn't run.
+   already: `i` Esc `d` `d` `i`, Ctrl-E and Ctrl-U. Checked in the emacs and vi
+   modes of zsh, bash 3.2 and bash 5.3, in vi's insert and command mode, with the
+   cursor at the start, in the middle and at the end of the line. In zsh's vi mode
+   Ctrl-U alone leaves a part of the line, in bash it leaves what is after the
+   cursor, and Ctrl-C would end the startup files of a shell that still starts. The
+   keys don't end a command that goes on in a second line, such as one with an open
+   quote: the text is then added to it and doesn't run.
 
 It uses only `rex.after` steps and never waits on a process, so the blocks keep
 drawing. The log has one line for each pane that was typed into or skipped, with
