@@ -1,10 +1,12 @@
 package setup
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The chat files of RaptorPack 3: the last line of a key or number wins, and an
@@ -106,7 +108,7 @@ func TestImportV3ChatsImportedBefore(t *testing.T) {
 		h := newV1Home(t)
 		putV1(h)
 		h.putV3Chat("", posts)
-		runWant(t, h.importAll(), nil, "\nCopied from 1.x and RaptorPack 3:\n", "  - 1 chat thread of the tab \"backend\", to ")
+		runWant(t, h.importAll(), nil, "\nCopied from 1.x and RaptorPack 3:\n"+strings.Repeat("  - 1 chat thread of the tab \"backend\", to "+h.Database()+"\n", 2))
 		h.wantRows(threadKeys, "ws-00aa/m1", "ws-00aa/m3")
 		h.wantThread("ws-00aa/m1", "backend/claude-1 says\n  Review the parser\n", "backend/claude-2 says\n  said in RaptorPack 3\n")
 		h.wantRows("SELECT label FROM tabs", "backend")
@@ -121,6 +123,22 @@ func TestImportV3ChatsImportedBefore(t *testing.T) {
 		h.wantRows("SELECT concat_ws(' ', instance_id, window_id, closed) FROM tabs", "i1 w1 1")
 		runWant(t, h.importAll(), nil, nothingLeftV3)
 	})
+}
+
+// A tab that hasn't ended ends when findV1 is told that it is now.
+func TestImportV3ChatsNow(t *testing.T) {
+	h := newV1Home(t)
+	h.putV3Chat(v3Tabs, v3Posts)
+	r := &importRun{ctx: context.Background(), p: h.Paths}
+	for _, part := range findV1(r.ctx, h.Paths, time.Unix(1750000000, 0)).parts {
+		if err := part.copy(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.wantRows("SELECT ended_at FROM tabs", "1750000000")
 }
 
 func TestImportV3ChatsOnlyTabs(t *testing.T) {

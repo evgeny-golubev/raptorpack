@@ -710,7 +710,10 @@ func TestImportReplacedExtensions(t *testing.T) {
 	}
 }
 
-const resumeOff = "resume after a Rex restart off, to "
+const (
+	resumeOn  = "resume after a Rex restart on, to "
+	resumeOff = "resume after a Rex restart off, to "
+)
 
 func TestImportResume(t *testing.T) {
 	const line = "require(\"extensions.rex-resume\")\n"
@@ -720,11 +723,11 @@ func TestImportResume(t *testing.T) {
 		folder           bool
 		want, set        bool
 	}{
-		{name: "active", init: line, folder: true, want: true},
-		{name: "loaded in another way", init: "local r = require('extensions.rex-resume')\n", folder: true, want: true},
-		{name: "switched off", init: switchMarker + line, folder: true, want: true},
-		{name: "switched off, no folder", init: switchMarker + sidecar + switchMarker + line, want: true},
-		{name: "switched off by v3", init: v3Off + line, want: true},
+		{name: "active", init: line, folder: true, want: true, set: true},
+		{name: "loaded in another way", init: "local r = require('extensions.rex-resume')\n", folder: true, want: true, set: true},
+		{name: "switched off", init: switchMarker + line, folder: true, want: true, set: true},
+		{name: "switched off, no folder", init: switchMarker + sidecar + switchMarker + line, want: true, set: true},
+		{name: "switched off by v3", init: v3Off + line, want: true, set: true},
 		{name: "commented by the user", init: sidecar + "-- " + line, set: true},
 		{name: "commented by the user, only the folder", init: "-- " + line, folder: true, set: true},
 		{name: "missing, 1.x active", init: "require(\"extensions.rex-flow\")\n", set: true},
@@ -748,8 +751,11 @@ func TestImportResume(t *testing.T) {
 			}
 			out, err := h.run("", SetupOptions{DryRun: true, Import: true}, false)
 			runWant(t, out, err)
-			if offered := strings.Contains(out, resumeOff); offered != (test.set && test.toml == "") {
-				t.Errorf("offered %v:\n%s", offered, out)
+			offers := test.set && test.toml == ""
+			for text, want := range map[string]bool{resumeOn: offers && test.want, resumeOff: offers && !test.want} {
+				if strings.Contains(out, text) != want {
+					t.Errorf("%q is offered: %v, want %v:\n%s", text, !want, want, out)
+				}
 			}
 			v1 := findV1(context.Background(), h.Paths, time.Now())
 			for _, part := range v1.parts {
@@ -769,6 +775,33 @@ func TestImportResume(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The line of rex-resume is gone after the import, and resume stays on.
+func TestImportResumeLineDeleted(t *testing.T) {
+	const sidecar = switchMarker + "require(\"extensions.rex-sidecar\")\n"
+	h := newV1Home(t)
+	h.put(h.init, sidecar+switchMarker+"require(\"extensions.rex-resume\")\n")
+	runWant(t, h.importAll(), nil, "  - "+resumeOn+h.Settings()+"\n")
+	h.put(h.init, sidecar)
+	runWant(t, h.importAll(), nil, "Nothing of rex-extensions 1.x is left to copy.\n")
+	if c, err := config.Load(h.Settings()); err != nil || !c.Resume.Enabled {
+		t.Errorf("config.toml has %+v, %v; want resume on", c.Resume, err)
+	}
+}
+
+func TestImportResumeLeftOut(t *testing.T) {
+	const programs, native = "rex-resume's programs, which", "rex-resume's native, which"
+	h := newV1Home(t)
+	h.put(h.init, switchMarker+"require(\"extensions.rex-resume\")\n")
+	settings := filepath.Join(v1Resume(h.Home), "settings.json")
+	h.put(settings, `{"programs": ["nvim"], "native": "off"}`)
+	out, err := h.run("", SetupOptions{DryRun: true}, false)
+	runWant(t, out, err, "Left out:\n  - "+programs+" RaptorPack has no setting for\n  - "+native+" RaptorPack has no setting for\n")
+	h.put(settings, `{"mode": "any_full"}`)
+	out, err = h.run("", SetupOptions{DryRun: true}, false)
+	runWant(t, out, err, "rex-resume's mode any_full")
+	wantNone(t, out, programs, native)
 }
 
 func TestImportResumeMode(t *testing.T) {

@@ -90,6 +90,7 @@ func (v1 *v1Data) findV3Chats(ctx context.Context, p paths.Paths, now time.Time)
 			threads[id] = append(threads[id], post)
 		}
 	}
+	v1.v3Threads = map[string]bool{}
 	old := map[string]*store.OldTab{}
 	var order []*store.OldTab
 	for _, id := range slices.Sorted(maps.Keys(threads)) {
@@ -116,6 +117,7 @@ func (v1 *v1Data) findV3Chats(ctx context.Context, p paths.Paths, now time.Time)
 			old[name], order = tab, append(order, tab)
 		}
 		addV3Thread(tab, key, threads[id])
+		v1.v3Threads[key] = true
 	}
 	for _, tab := range order {
 		n := len(tab.Threads)

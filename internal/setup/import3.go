@@ -1,7 +1,6 @@
 package setup
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
@@ -27,9 +25,8 @@ func v3Settings(home string) string { return filepath.Join(v3Config(home), "sett
 const pondAutoShow = "pond.auto_show"
 
 // findV3Settings offers what settings.lua of RaptorPack 3 sets and config.toml
-// doesn't, and then its chats.
+// doesn't.
 func (v1 *v1Data) findV3Settings(p paths.Paths) {
-	defer v1.findV3Chats(context.Background(), p, time.Now())
 	file := v3Settings(p.Home)
 	data, err := os.ReadFile(file)
 	missing := errors.Is(err, fs.ErrNotExist)

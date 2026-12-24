@@ -32,6 +32,7 @@ type v1Data struct {
 	found     bool            // some file of 1.x is there
 	foundV3   bool            // and of RaptorPack 3
 	takenByV3 map[string]bool // the keys of config.toml that parts of RaptorPack 3 set
+	v3Threads map[string]bool // the keys of the threads that parts of RaptorPack 3 have
 	parts     []importPart
 	skipped   []string
 }
@@ -215,6 +216,7 @@ func whatOf(parts []importPart) string {
 func findV1(ctx context.Context, p paths.Paths, now time.Time) v1Data {
 	var v1 v1Data
 	v1.findV3Settings(p)
+	v1.findV3Chats(ctx, p, now)
 	sidecar := v1Folder(p, v1Sidecar(p.Home))
 	settingsFile := filepath.Join(sidecar, "settings.json")
 	settings := v1.readJSON(settingsFile)
@@ -431,8 +433,8 @@ func v1Lines(init []byte) (some, resume bool) {
 	return some, resume
 }
 
-// findResume turns resume off when 1.x is there and rex-resume didn't run, since
-// on is the default, and copies its mode.
+// findResume copies whether rex-resume ran, and its mode. On is the default, but
+// it's written too: without rex-resume's line, a later setup would turn resume off.
 func (v1 *v1Data) findResume(p paths.Paths) {
 	dir := v1Folder(p, v1Resume(p.Home))
 	saved := v1.readJSON(filepath.Join(dir, "settings.json"))
@@ -455,7 +457,9 @@ func (v1 *v1Data) findResume(p paths.Paths) {
 		})
 	}
 	switch {
-	case on || set["resume.enabled"]:
+	case set["resume.enabled"]:
+	case on:
+		offer("resume after a Rex restart on", "resume.enabled", true)
 	case initErr != nil && !errors.Is(initErr, fs.ErrNotExist):
 		v1.skip("whether rex-resume is on, since %v", initErr)
 	default:
@@ -468,6 +472,11 @@ func (v1 *v1Data) findResume(p paths.Paths) {
 		v1.skip("rex-resume's mode %q, which RaptorPack doesn't know", mode)
 	default:
 		offer("rex-resume's mode "+mode, "resume.mode", mode)
+	}
+	for _, name := range []string{"programs", "native"} {
+		if _, ok := v1Field[any](saved, name); ok {
+			v1.skip("rex-resume's %s, which RaptorPack has no setting for", name)
+		}
 	}
 }
 
@@ -773,7 +782,7 @@ func (v1 *v1Data) findChats(ctx context.Context, p paths.Paths, now time.Time) {
 		addChat(&tab, ws, messages)
 		var fresh int
 		for _, t := range tab.Threads {
-			if !imported[t.Key] {
+			if !imported[t.Key] && !v1.v3Threads[t.Key] {
 				fresh++
 			}
 		}
