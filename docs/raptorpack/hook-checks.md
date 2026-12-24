@@ -28,35 +28,26 @@ The trial has its own settings, state and daemon in `~/.raptorpack-trial`.
   hooks run `bin/raptorpack` by its full path, also in agents outside the trial.
 - Every Claude, Codex, agy, Pi or OpenCode on this Mac loads the new hooks, also
   outside the trial. There they find no daemon and do nothing.
-- **Don't run `raptorpack setup` without `--only` in the trial.** It would change the
-  files of every agent on this Mac. The Rex plugin can't be installed in a trial.
-- **Start Codex only as `codex --no-daemon` in the trial, and never approve a
-  `raptorpack` command of a plain `codex`.** A plain Codex runs its commands in its
-  shared `codex app-server`, which doesn't have the trial's `RAPTORPACK_HOME`. Such
-  a command starts a daemon with your normal state folder, which works on your real
-  Rex.
+- **What a trial must not do** is in
+  [Running a build beside an installed one](developing.md#running-a-build-beside-an-installed-one):
+  above all, no `raptorpack setup` without `--only`, and Codex only as
+  `codex --no-daemon`.
 - **Don't install the same agent's hooks in the trial and normally at the same time.**
   Uninstall one before you set up the other. When setup says "If another install of
   RaptorPack put this there, uninstall that one first", and one did, answer `n` and do that.
 
 ## Start the trial
 
-1. Open a Rex pane in the RaptorPack checkout and run:
+1. Open a Rex pane in the RaptorPack checkout, and build and start the trial's daemon
+   as in [Running a build beside an installed one](developing.md#running-a-build-beside-an-installed-one).
+   The daemon stays in this pane.
+2. Open a second pane in the same folder, for commands, and run:
 
    ```sh
-   make build
    export RAPTORPACK_HOME="$HOME/.raptorpack-trial"
    export PATH="$PWD/bin:$PATH"
-   mkdir -p "$RAPTORPACK_HOME/config"
-   printf '[sidecar]\nauto_show = false\n[pond]\nauto_show = false\n[resume]\nenabled = false\n' > "$RAPTORPACK_HOME/config/config.toml"
-   raptorpack daemon
    ```
 
-   Without these settings the daemon opens sidecars and ponds beside your normal ones, or takes those over, and
-   records what runs in your panes. If the folder already has a `config.toml`, add
-   them there by hand instead. The daemon stays in this pane. Ctrl-C
-   stops it.
-2. Open a second pane in the same folder, for commands. Repeat both `export` lines.
 3. Run `raptorpack setup --only hooks-<agent>` there, read the changes and answer `y`.
 4. Open a third pane for the agent and run
    `export RAPTORPACK_HOME="$HOME/.raptorpack-trial"`. Then start the agent **from

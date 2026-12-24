@@ -474,13 +474,10 @@ one exception is resume: Lua types into the restored panes. `snap.Schema` stays
 **Settings.** An item can now be a `choice`: `settings list` gives its
 `choices`, `settings set` takes one of them, and the settings page moves to the
 next or previous one and wraps. There are four new items, after the others:
-
-| Key | Label | Value | Default |
-| --- | --- | --- | --- |
-| `dashboard.open` | Dashboard opens in | `float` or `tab` | `float` |
-| `pond.auto_show` | Pond auto-show | on or off | on |
-| `resume.enabled` | Resume after a Rex restart | on or off | on |
-| `resume.mode` | Resume programs | `allow_full`, `allow_name` or `any_full` | `allow_full` |
+`dashboard.open` ("Dashboard opens in"), `pond.auto_show` ("Pond auto-show"),
+`resume.enabled` ("Resume after a Rex restart") and `resume.mode` ("Resume
+programs"). Their values and defaults are in the table of `config.toml` under
+"Files".
 
 **Opening the Dashboard.** `raptorpack dashboard [--float|--tab] [--for BLOCK]`
 opens one `dev.raptorpack.dashboard` block, labelled `Agent Dashboard`: a float
@@ -670,20 +667,11 @@ pond opens by itself is only a setting, `pond.auto_show`.
 ### Stage 6: Setup, doctor, update and uninstall
 
 What `setup`, `doctor`, `update` and `uninstall` do for the Lua plugin and for a
-move from RaptorPack 3 or 2.0. The list of items and the rules for all of them are in
+move from RaptorPack 3 or 2.0. The table of items and the rules for all of them are in
 "Installing", and "Moving from 1.x" and "Update" have the rest.
 
-**Items.** These are new or changed in 2.5. 2.0's `plugin-*` items are gone: the
-tabs and the pond are settings, and `setup --only plugin-changes` exits 2 and names
-`raptorpack settings set plugins.changes on`.
-
-| Item | What it installs |
-| --- | --- |
-| `switch-from-1x` | Comments out 1.x's lines in `init.lua`, now with rex-crab-pond's |
-| `switch-from-3` | Comments out RaptorPack 3's `require("extensions.raptorpack.config")`, outside our own block. Its markers stay |
-| `rex-plugin` | The Lua files in `~/.config/rex/extensions/raptorpack`, and a marked block with the same `require` in `init.lua`. 2.0's `~/.config/rex/raptorpack.lua` goes |
-| `bin-link` | `~/.local/bin/raptorpack`, a link to the binary. Offered only when the login shell's `PATH` finds another `raptorpack`, or none. When that `PATH` is unknown, there is no such item |
-| `claude-plugin` | The RaptorPack plugin from the marketplace in the binary |
+**Items.** `switch-from-3` and `bin-link` are new in 2.5, and `switch-from-1x`,
+`rex-plugin` and `claude-plugin` changed.
 
 - `rex-plugin` is unavailable, and an installed one stays as it is, when Rex Server
   is older than API revision 64 (1.1), when `init.lua` returns early or has a long
@@ -1100,19 +1088,11 @@ RaptorPack needs Rex Server 1.1 or later. What follows was checked by hand on
 - Rex Server 1.1 holds a block's keys and drawing while one of its Lua tasks
   waits on a process. So a sidecar Hub call waits at most 3 s for the daemon's
   Hub lock, see "Stage 4".
-- Rex Server 1.0.1 has no `input` for terminals, so nothing can be typed into a pane
-  there: no Hub message and no doorbell line. The daemon still notices that, though
-  the Rex plugin doesn't load on a server that old.
-- `GET /api/help` on the same socket is Rex's help document, by Rex's own text:
-  the server's methods and each block type's, with an added `http` field. Its
-  shape isn't checked live, which is why it isn't decoded. When it connects,
-  the client reads it, and `State.NoInput` is true when the document names the
-  terminal's `program_status` but not `input`. A document of another shape, or
-  none, counts as "can type", and the first `input` call that fails with
-  `method_not_found` sets `NoInput` for that connection. Then `Block` fails
-  `input` with `ErrNoInput` without asking Rex. The doorbell leaves the
-  requests to the hooks and logs it once for each Rex Server, `hub send` fails
-  at once, and `doctor` names it as a problem.
+- On a server without `input` for terminals, such as Rex Server 1.0.1, where the Rex
+  plugin doesn't load, `State.NoInput` is set and `doctor` says so. The client sees
+  it in Rex's help document, `GET /api/help`, or by the first `input` call that
+  fails with `method_not_found`. The doorbell then leaves the requests to the hooks,
+  and `hub send` fails at once.
 
 **Not checked live yet.** This comes from Rex's docs or is assumed, and the code
 and the fake server in `rextest` rely on it. For the first four, `make check-live`
@@ -1836,14 +1816,14 @@ LAST ACTIVITY doesn't say there were no runs.
 
 `setup` works from a list of items. Each one can say its state, the exact change it
 would make, and how to undo it. `setup`, `doctor`,
-`update` and `uninstall` all use that one list. "Stage 6" has more about those that 2.5
-added:
+`update` and `uninstall` all use that one list. "Stage 6" has more about those that are
+new or changed in 2.5:
 
 | Item | What it installs |
 | --- | --- |
-| `switch-from-1x` | Comments out the 1.x lines in `~/.config/rex/init.lua`, see Moving from 1.x |
-| `switch-from-3` | Comments out RaptorPack 3's line there |
-| `rex-plugin` | The Lua files in `~/.config/rex/extensions/raptorpack`, and the marked block at the end of `init.lua` |
+| `switch-from-1x` | Comments out the 1.x lines in `~/.config/rex/init.lua`, since 2.5 with rex-crab-pond's, see Moving from 1.x |
+| `switch-from-3` | Comments out RaptorPack 3's `require("extensions.raptorpack.config")` there, outside our own block. Its markers stay |
+| `rex-plugin` | The Lua files in `~/.config/rex/extensions/raptorpack`, and a marked block with the same `require` at the end of `init.lua`. 2.0's `~/.config/rex/raptorpack.lua` goes |
 | `hooks-claude` | `SessionStart`, `Stop` and `PostToolUse` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `hooks-codex` | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` in `hooks.json` in `$CODEX_HOME` or `~/.codex` |
 | `hooks-agy` | The named hook `raptorpack` with `PreInvocation` and `Stop` in `~/.gemini/config/hooks.json` |
@@ -1857,8 +1837,8 @@ added:
 | `skills-pi` | The same two in `skills` in `$PI_CODING_AGENT_DIR` or `~/.pi/agent` |
 | `skills-opencode` | The same two in `opencode/skills` in `$XDG_CONFIG_HOME` or `~/.config` |
 | `skills-cursor` | The same two in `~/.cursor/skills` |
-| `bin-link` | `~/.local/bin/raptorpack`, when the login shell doesn't find this binary |
-| `claude-plugin` | No file in Claude's folders: `claude plugin` installs the RaptorPack plugin from the marketplace that setup writes to the state folder |
+| `bin-link` | `~/.local/bin/raptorpack`, a link to the binary. Offered only when the login shell's `PATH` finds another `raptorpack`, or none. When that `PATH` is unknown, there is no such item |
+| `claude-plugin` | No file in Claude's folders: `claude plugin` installs the RaptorPack plugin from the marketplace in the binary, which setup writes to the state folder |
 
 | State | Means |
 | --- | --- |
@@ -1937,7 +1917,9 @@ added:
   `/config`. Only the RaptorPack plugin is listed for `uninstall`, which removes
   rex-flow too when the item is listed, as 2.0.0-beta.3 listed it.
 - 2.0 also had the items `plugin-changes`, `plugin-tasks`, `plugin-reminders` and
-  `plugin-pond`. They only turned a tab or the pond on, which are settings in 2.5.
+  `plugin-pond`. They only turned a tab or the pond on, which are settings in 2.5, so
+  `setup --only plugin-changes` exits 2 and names
+  `raptorpack settings set plugins.changes on`.
 - Every file to be changed is shown first, with the block or the JSON entries of
   ours that come and go. Nothing else in the file is shown, since it may hold a
   token. Of a part of ours that was edited, only its name is shown, for the same
@@ -2195,30 +2177,13 @@ only stubs of `raptorpack`, `rex` and the agents.
 
 ## Trying a build beside an installed one
 
-A build can run beside the RaptorPack that the user's Rex runs, as a trial:
+How to do it is in [developing.md](developing.md#running-a-build-beside-an-installed-one).
 
-- Run a build with its own `RAPTORPACK_HOME`, and with `sidecar.auto_show = false`,
-  `pond.auto_show = false` and `resume.enabled = false` in the trial's `config.toml`
-  before its daemon starts. Otherwise the daemon opens a sidecar and a pond in every
-  tab with an agent, or takes over those that are there, and records what runs in
-  every pane in the trial's `resume.json`. Write the file by hand: `sidecar auto-show
-  off` starts the daemon first, and turning the setting off later closes nothing.
-- In such a trial, install hooks with `setup --only hooks-<agent>`. It can't have the
-  Rex plugin, the switches, the command link or the Claude Code plugin, see "Stage 6".
-- Uninstall the trial before a normal `setup`, and the other way round.
-- Start the trial's agents from a shell that has the same `RAPTORPACK_HOME`, or
-  their hooks look for the normal daemon.
-- Start Codex there only as `codex --no-daemon`, and never approve a `raptorpack`
-  command of a plain `codex`. Plain Codex runs its commands in its shared
-  `codex app-server`, which has the user's normal environment, so the command starts
-  a second daemon with the normal folders, and that one works on the real Rex.
-- Don't delete the trial's folder before `uninstall`, since its `installed.json` is
-  the list of what to undo.
-- Don't edit `~/.config/rex/init.lua`, agents' settings or hooks, and don't
-  reload Rex's config, without the user's OK each time.
-- The `skills-<agent>` items write into the agents' real folders.
-- `raptorpack tasks` in a trial works on the real tasks, reminders and
-  Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files do.
+A trial's sidecars, ponds and resume are turned off in its `config.toml` before its
+daemon starts. Otherwise the daemon opens a sidecar and a pond in every tab with an
+agent, or takes over those that are there, and records what runs in every pane in the
+trial's `resume.json`. The file is written by hand, since `sidecar auto-show off`
+starts the daemon first, and turning the setting off later closes nothing.
 
 ## Stages
 

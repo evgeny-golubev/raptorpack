@@ -338,13 +338,13 @@ goes on only once its checks in [hook-checks.md](hook-checks.md) have passed.
 3. Change the agent in `TestRoutes` in `internal/deliver/deliver_test.go`, and its
    row in the table under "Delivery" in the design.
 
-## Running a build beside 1.x
+## Running a build beside an installed one
 
-Your Rex may run the 1.x Lua from another checkout. Give the build its own folder,
-and turn its own sidecars, ponds and resume off before the daemon of this build
-starts. "Trying a build beside an installed one" in the design says why. If the folder already has a
-`config.toml`, add the three settings there by hand, since `printf` here writes the
-file anew.
+A build can run as a trial beside the RaptorPack or the 1.x that your Rex runs. Give
+it its own folder, and turn its own sidecars, ponds and resume off before its daemon
+starts. The [design](design.md#trying-a-build-beside-an-installed-one) says why. If the
+folder already has a `config.toml`, add the three settings there by hand, since
+`printf` here writes the file anew.
 
 ```sh
 make build
@@ -381,17 +381,24 @@ them the list of what is installed.
 
 - `RAPTORPACK_HOME` moves only RaptorPack's own files. `setup` still changes the
   real files of the agents. `setup --dry-run` shows what it would change.
-- The Tasks and Reminders tabs of a trial work on the real tasks, reminders and
-  Keychain entries, which don't follow `RAPTORPACK_HOME`. Only their state files
-  do.
-- Don't run `setup` without `--only` in a trial. It would change the files of every
-  agent you have. The Rex plugin, the switches, `bin-link` and `claude-plugin` can't
-  be installed in one.
+- The Tasks and Reminders tabs and `raptorpack tasks` of a trial work on the real
+  tasks, reminders and Keychain entries, which don't follow `RAPTORPACK_HOME`. Only
+  their state files do.
+- **Don't run `setup` without `--only` in a trial.** It would change the files of every
+  agent you have. For hooks, run `setup --only hooks-<agent>`. The Rex plugin, the
+  switches, `bin-link` and `claude-plugin` can't be installed in a trial.
+- Uninstall the trial before a normal `setup`, and the other way round.
+- Start the trial's agents from a shell with the same `RAPTORPACK_HOME`, or their hooks
+  look for the normal daemon.
 - **Never start a plain `codex` in a trial or a test with its own
-  `RAPTORPACK_HOME`, only `codex --no-daemon`.** A plain Codex runs its commands in
-  the shared `codex app-server`, which has your normal environment. A RaptorPack
-  command there starts a second daemon with the normal folders, and that one works
-  on your real Rex, where it can open sidecars.
+  `RAPTORPACK_HOME`, only `codex --no-daemon`, and never approve a `raptorpack`
+  command of a plain one.** A plain Codex runs its commands in the shared
+  `codex app-server`, which has your normal environment. A RaptorPack command there
+  starts a second daemon with the normal folders, and that one works on your real
+  Rex, where it can open sidecars.
+- An agent that helps you with a trial doesn't edit `~/.config/rex/init.lua` or the
+  agents' settings and hooks, and doesn't reload Rex's config, without your OK each
+  time.
 - Run `bin/raptorpack uninstall --purge` at the end. Don't delete the folder before
   that: the list of what is installed is in it.
 
@@ -436,8 +443,9 @@ that 1.x linked makes the item `unavailable`, and the agent keeps reading the 1.
 skill. `uninstall` puts back what was there.
 
 **The Dashboard** is a Lua block in 2.5, so like the sidecar it needs a Rex Server
-1.1 that loads `lua/raptorpack`, see "Running a build beside 1.x". There,
-`raptorpack dashboard` opens it. Without that, `make check-e2e` tries it.
+1.1 that loads `lua/raptorpack`, see
+[Running a build beside an installed one](#running-a-build-beside-an-installed-one).
+There, `raptorpack dashboard` opens it. Without that, `make check-e2e` tries it.
 
 ## Making a release
 
