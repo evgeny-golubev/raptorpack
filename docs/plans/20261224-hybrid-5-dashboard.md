@@ -284,9 +284,9 @@ The files are over 10 because the fixtures' settings change Go and Lua at once; 
 
 **Depends on:** Task 7
 
-- [ ] `dashboard.Snapshot` gets `Chats map[string]session.Talk` and `StartTab`; the reading fills `chats` for the tabs with agents from `talk.chat`; the 1 MiB cut drops runs, then chats, and logs once.
-- [ ] Tests: msg masked before the 200-rune cut; `chats` has a tab's newest 30 lines with posts cut at 300 bytes; an oversized snapshot sets `runs_cut`, then drops chats; JSON field names as the Lua side reads them.
-- [ ] run tests - must pass (`go test -race ./internal/dashboard/... ./internal/daemon/...`)
+- [x] `dashboard.Snapshot` gets `Chats map[string]session.Talk` and `StartTab`; the reading fills `chats` for the tabs with agents from `talk.chat`; the 1 MiB cut drops runs, then chats, and logs once.
+- [x] Tests: msg masked before the 200-rune cut; `chats` has a tab's newest 30 lines with posts cut at 300 bytes; an oversized snapshot sets `runs_cut`, then drops chats; JSON field names as the Lua side reads them.
+- [x] run tests - must pass (`go test -race ./internal/dashboard/... ./internal/daemon/...`)
 
 ### Task 9: Dashboard fixture
 

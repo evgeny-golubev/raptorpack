@@ -18,6 +18,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
@@ -116,14 +117,14 @@ func (d *dashTrial) agents(panes ...wire.AgentPane) {
 }
 
 // file is snap/dashboard.json, if it is there.
-func (d *dashTrial) file() (snap.Envelope, dashboardData, bool) {
+func (d *dashTrial) file() (snap.Envelope, dashboard.Snapshot, bool) {
 	return readDashboard(d.t, d.snaps)
 }
 
-func readDashboard(t *testing.T, snaps string) (snap.Envelope, dashboardData, bool) {
+func readDashboard(t *testing.T, snaps string) (snap.Envelope, dashboard.Snapshot, bool) {
 	t.Helper()
 	var e snap.Envelope
-	var data dashboardData
+	var data dashboard.Snapshot
 	raw, err := os.ReadFile(filepath.Join(snaps, dashboardName+".json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return e, data, false
@@ -132,7 +133,7 @@ func readDashboard(t *testing.T, snaps string) (snap.Envelope, dashboardData, bo
 	return e, data, true
 }
 
-func (d *dashTrial) last() dashboardData {
+func (d *dashTrial) last() dashboard.Snapshot {
 	d.t.Helper()
 	_, data, ok := d.file()
 	if !ok {
@@ -577,7 +578,7 @@ func newReadingTrial(t *testing.T, every time.Duration) *readingTrial {
 	return d
 }
 
-func (d *readingTrial) written() (dashboardData, bool) {
+func (d *readingTrial) written() (dashboard.Snapshot, bool) {
 	_, data, there := readDashboard(d.t, d.snaps)
 	return data, there
 }
@@ -590,7 +591,7 @@ func TestDashboardReadingFollowsTheOpener(t *testing.T) {
 	}
 	ctx := testContext(t)
 	uiMust(t, d.opener.open(ctx, wire.DashboardOpen{For: d.claude.block}))
-	var data dashboardData
+	var data dashboard.Snapshot
 	eventually(t, "the snapshot", func() bool {
 		var there bool
 		data, there = d.written()
@@ -612,7 +613,7 @@ func TestDashboardRestoredGetsData(t *testing.T) {
 	restored := d.rex.AddFloat(d.tab)
 	d.rex.LabelPane(restored, dashboardLabel)
 	d.rex.FlavorPane(restored, dashboardFlavor)
-	var data dashboardData
+	var data dashboard.Snapshot
 	eventually(t, "the snapshot", func() bool {
 		var there bool
 		data, there = d.written()
@@ -620,5 +621,73 @@ func TestDashboardRestoredGetsData(t *testing.T) {
 	})
 	if got := d.one(); got != restored || data.StartTab != "" {
 		t.Errorf("adopted %s, want %s; start_tab %q", got, restored, data.StartTab)
+	}
+}
+
+func TestDashboardChats(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"), dashPane(agent.Codex, "b", 2, "t2"), dashPane(agent.Codex, "c", 3, "t3"))
+	for _, block := range []string{"a", "b", "c"} {
+		d.status(block, `{"state":"idle"}`)
+	}
+	ctx := testContext(t)
+	seen := threads.Seen{Connected: true, Instance: "i1", Tabs: []threads.SeenTab{
+		{ID: "t1", Label: "api", Panes: []threads.SeenPane{{ID: "a", Agent: "claude", PID: 1, Started: 1}}},
+		{ID: "t2", Label: "web", Panes: []threads.SeenPane{{ID: "b", Agent: "codex", PID: 2, Started: 1}}},
+	}}
+	uiMust(t, d.talk.threads.Sync(ctx, seen, time.Now()))
+	tab, err := d.talk.threads.TabOf(ctx, "t1")
+	uiMust(t, err)
+	user := threads.Caller{Author: threads.User, Tab: tab.ID}
+	thread := int64(0)
+	for i := range 32 {
+		posted, err := d.talk.threads.Say(ctx, user, thread, fmt.Sprintf("post %d %s", i+1, strings.Repeat("word ", 80)), time.Now())
+		uiMust(t, err)
+		thread = posted.Thread
+	}
+
+	d.collect(ctx, "")
+	chats := d.last().Chats
+	chat := chats["t1"]
+	if len(chat.Chat) != 30 || chat.Earlier != 2 {
+		t.Fatalf("%d lines and %d earlier, want the newest 30 and 2", len(chat.Chat), chat.Earlier)
+	}
+	last := chat.Chat[29]
+	if last.From != "you" || !strings.HasPrefix(last.Text, "post 32 word") || len(strings.TrimSuffix(last.Text, "…")) != 300 {
+		t.Errorf("the last line: %+v", last)
+	}
+	if web, known := chats["t2"]; !known || web.Chat != nil {
+		t.Errorf("a tab without posts: %+v, known %v", web, known)
+	}
+	if _, known := chats["t3"]; known {
+		t.Error("a chat of a tab that the conversation doesn't know")
+	}
+}
+
+func TestDashboardSizeCut(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t)
+	log := d.logged()
+	large := strings.Repeat("x", dashboardLimit)
+	write := func(run, chat string) dashboard.Snapshot {
+		d.dashboards.write(dashboard.Snapshot{
+			Agents: []dashboard.Agent{{BlockID: "a", Runs: []dashboard.Run{{At: 1, Text: run}}}},
+			Chats:  map[string]sessiontab.Talk{"t1": {Chat: []sessiontab.ChatLine{{Text: chat}}}},
+		})
+		return d.last()
+	}
+	if got := write("run", "chat"); got.RunsCut || got.Agents[0].Runs == nil || got.Chats == nil {
+		t.Errorf("one that fits: %+v", got)
+	}
+	for _, chat := range []string{"chat", "another"} {
+		if got := write(large, chat); !got.RunsCut || got.Agents[0].Runs != nil || got.Chats["t1"].Chat[0].Text != chat {
+			t.Errorf("too large with its runs: cut %v, %d chats", got.RunsCut, len(got.Chats))
+		}
+	}
+	if n := strings.Count(log.String(), "too large"); n != 1 {
+		t.Errorf("logged %d times, want once:\n%s", n, log)
+	}
+	if got := write("run", large); !got.RunsCut || got.Agents[0].Runs != nil || got.Chats != nil || len(got.Agents) != 1 {
+		t.Errorf("too large without its runs: cut %v, %d chats", got.RunsCut, len(got.Chats))
 	}
 }

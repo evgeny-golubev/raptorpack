@@ -24,15 +24,10 @@ const (
 	dashboardEvery = 3 * time.Second
 	dashboardName  = "dashboard" // of the snapshot files
 	dashboardKind  = "dashboard"
+	dashboardLimit = 1 << 20 // bytes of its data
 )
 
 var errUnknownFormat = errors.New("the transcript has an unknown format")
-
-// dashboardData is what snap/dashboard.json holds.
-type dashboardData struct {
-	dashboard.Snapshot
-	StartTab string `json:"start_tab,omitempty"` // the Rex tab the Dashboard was opened for
-}
 
 // dashboards writes the snapshot of our Dashboard every few seconds while one is
 // open. While none is open it reads nothing but where Rex has our Dashboard.
@@ -51,12 +46,21 @@ type dashboards struct {
 	sessions map[string]knownSession       // by block ID
 	failure  string                        // the logged one
 	unread   map[string]string             // the logged failure of each transcript
+	cut      string                        // what the log says was left out for the size
 }
 
 // knownSession is what an adapter found last for an agent, kept for a failure.
 type knownSession struct {
 	agent   agent.Identity
 	session *agent.Session
+}
+
+// conversation is what the Dashboard shows of the agents' conversation.
+type conversation struct {
+	names     map[string]string          // of the agents, by block ID
+	tasks     map[string]string          // of the open Hub runs, by block ID
+	addresses map[string]string          // of the tabs, by Rex's ID
+	chats     map[string]sessiontab.Talk // of the tabs, by Rex's ID
 }
 
 func newDashboards(m *model, t *talk, from *sources, writer *snap.Writer, opened func() (string, bool, error)) *dashboards {
@@ -106,8 +110,8 @@ func (d *dashboards) step(ctx context.Context) {
 func (d *dashboards) collect(ctx context.Context, startTab string) {
 	status := d.model.status()
 	api := d.model.connection()
-	names, chats, tasks := d.conversation(ctx, status)
-	shown := dashboardData{Snapshot: dashboard.Snapshot{Agents: []dashboard.Agent{}}, StartTab: startTab}
+	said := d.conversation(ctx, status)
+	shown := dashboard.Snapshot{Agents: []dashboard.Agent{}, Chats: said.chats, StartTab: startTab}
 	readers, sessions := map[string]*transcript.Reader{}, map[string]knownSession{}
 	paths := map[string]string{} // by block ID
 	fresh := false
@@ -122,7 +126,7 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 		known := d.session(ctx, p)
 		sessions[p.BlockID] = known
 		a := dashboard.NewAgent(p, records, known.session)
-		a.Order, a.Name, a.Chat, a.Task = i, names[p.BlockID], chats[p.TabID], tasks[p.BlockID]
+		a.Order, a.Name, a.Chat, a.Task = i, said.names[p.BlockID], said.addresses[p.TabID], said.tasks[p.BlockID]
 		shown.Agents = append(shown.Agents, a)
 		if s := known.session; s != nil && s.Transcript != "" {
 			paths[p.BlockID] = s.Transcript
@@ -226,12 +230,13 @@ func readToEnd(ctx context.Context, r *transcript.Reader) error {
 	return nil
 }
 
-// conversation gives the agents' names by block ID, the tabs' addresses by Rex's ID,
-// and the tasks of the open Hub runs by block ID. What can't be read stays out, but
-// each agent has a name.
-func (d *dashboards) conversation(ctx context.Context, status wire.Status) (names, chats, tasks map[string]string) {
-	names, chats, tasks = map[string]string{}, map[string]string{}, map[string]string{}
-	err := d.readConversation(ctx, status, names, chats, tasks)
+// conversation leaves out what can't be read, but each agent has a name.
+func (d *dashboards) conversation(ctx context.Context, status wire.Status) conversation {
+	said := conversation{
+		names: map[string]string{}, tasks: map[string]string{},
+		addresses: map[string]string{}, chats: map[string]sessiontab.Talk{},
+	}
+	err := d.readConversation(ctx, status, said)
 	failure := ""
 	if err != nil {
 		failure = err.Error()
@@ -240,10 +245,10 @@ func (d *dashboards) conversation(ctx context.Context, status wire.Status) (name
 		d.model.log.Warn("the Dashboard can't read the conversation", "err", err)
 	}
 	d.failure = failure
-	return names, chats, tasks
+	return said
 }
 
-func (d *dashboards) readConversation(ctx context.Context, status wire.Status, names, chats, tasks map[string]string) error {
+func (d *dashboards) readConversation(ctx context.Context, status wire.Status, said conversation) error {
 	var tabs []string
 	agents := map[string][]wire.AgentPane{} // by tab
 	for _, p := range status.Agents {
@@ -260,9 +265,9 @@ func (d *dashboards) readConversation(ctx context.Context, status wire.Status, n
 	for _, id := range tabs {
 		var members []threads.Member
 		if readable && failed == nil {
-			members, failed = d.membersOf(ctx, id, chats)
+			members, failed = d.readTab(ctx, id, said)
 		}
-		maps.Copy(names, memberNames(members, agents[id]))
+		maps.Copy(said.names, memberNames(members, agents[id]))
 	}
 	if !readable || failed != nil {
 		return failed
@@ -270,26 +275,53 @@ func (d *dashboards) readConversation(ctx context.Context, status wire.Status, n
 	runs, err := hub.NewRuns(d.talk.store, "").Open(ctx)
 	for _, r := range runs {
 		if r.Block != "" && r.Instance == status.Rex.InstanceID {
-			tasks[r.Block] = dashboard.ClipMasked(r.Task)
+			said.tasks[r.Block] = dashboard.ClipMasked(r.Task)
 		}
 	}
 	return err
 }
 
-// membersOf gives the members of the tab with Rex's ID, and adds its address to chats.
-func (d *dashboards) membersOf(ctx context.Context, id string, chats map[string]string) ([]threads.Member, error) {
+// readTab gives the members of the tab with Rex's ID, and adds its address and CHAT to said.
+func (d *dashboards) readTab(ctx context.Context, id string, said conversation) ([]threads.Member, error) {
 	tab, err := d.talk.threads.TabOf(ctx, id)
 	if err != nil || tab.ID == 0 {
 		return nil, err
 	}
-	chats[id] = tab.Address
-	return d.talk.threads.Members(ctx, tab.ID)
+	said.addresses[id] = tab.Address
+	members, err := d.talk.threads.Members(ctx, tab.ID)
+	if err != nil {
+		return nil, err
+	}
+	user := talker{Caller: threads.Caller{Author: threads.User, Tab: tab.ID}}
+	chat, err := d.talk.chat(ctx, user, wire.TalkTab{})
+	if err != nil {
+		return members, err
+	}
+	said.chats[id] = chat.(sessiontab.Talk)
+	return members, nil
 }
 
 // write puts the snapshot in its files, which the writer leaves alone when it is
-// the same as before.
-func (d *dashboards) write(s dashboardData) {
+// the same as before. One that is too large goes without its runs, then also without
+// its chats.
+func (d *dashboards) write(s dashboard.Snapshot) {
 	data, err := json.Marshal(s)
+	size, cut := len(data), ""
+	if err == nil && len(data) > dashboardLimit {
+		for i := range s.Agents {
+			s.Agents[i].Runs = nil
+		}
+		s.RunsCut, cut = true, "runs"
+		data, err = json.Marshal(s)
+	}
+	if err == nil && len(data) > dashboardLimit {
+		s.Chats, cut = nil, "runs and chats"
+		data, err = json.Marshal(s)
+	}
+	if cut != "" && cut != d.cut {
+		d.model.log.Warn("Dashboard snapshot too large", "bytes", size, "left_out", cut)
+	}
+	d.cut = cut
 	if err == nil {
 		err = d.writer.Write(dashboardName, dashboardKind, data)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
@@ -45,7 +46,7 @@ func rank(state string) int {
 }
 
 // Snapshot is all that the daemon sends a Dashboard. Its texts are as the agents
-// wrote them, but for Msg and Task, so clean them before they're shown.
+// wrote them, but for Msg, Task and Chats, so clean them before they're shown.
 type Snapshot struct {
 	Agents []Agent `json:"agents"` // in the order of Sort
 	// RunsRead says that every transcript has been read to its end, so an agent
@@ -53,6 +54,10 @@ type Snapshot struct {
 	RunsRead bool `json:"runs_read"`
 	// RunsCut says that the snapshot was too large with the runs, so it has none.
 	RunsCut bool `json:"runs_cut,omitempty"`
+	// Chats has the CHAT of each tab that the conversation knows, by Rex's ID of the
+	// tab. It's left out when the snapshot is too large without the runs too.
+	Chats    map[string]session.Talk `json:"chats,omitempty"`
+	StartTab string                  `json:"start_tab,omitempty"` // the Rex tab the Dashboard was opened for
 }
 
 // Agent is one agent pane. A field that isn't there is unknown.
