@@ -193,6 +193,22 @@ func TestBetweenPasteAndEnter(t *testing.T) {
 	}
 }
 
+func TestSettlesBeforeALine(t *testing.T) {
+	d := newTrial(t, agent.Cursor)
+	d.settle = time.Second
+	p := d.panes[0]
+	d.state(p, rex.PaneBlocked)
+	d.sync()
+	d.ask("cursor-1")
+	d.looks()
+	d.state(p, rex.PaneIdle)
+	d.sync()
+	d.looks()
+	d.want("idle just now, as while it quits", "")
+	d.later(d.settle)
+	d.want("still idle", "cursor-1 gets 1, cursor-1 gets enter")
+}
+
 func TestStopBetweenPasteAndEnter(t *testing.T) {
 	d := newTrial(t, agent.Codex)
 	request := d.ask("codex-1")

@@ -43,7 +43,14 @@ func (d *Delivery) ring(ctx context.Context, b *bell, pane wire.AgentPane, j *jo
 		if j.idleSince.IsZero() {
 			j.idleSince = d.Now()
 		}
-		if j.line == nothing && routeOf(j.to.Agent.Kind, idle) == byHook && d.Now().Sub(j.idleSince) < d.patience {
+		wait := d.settle
+		if session != "" {
+			wait = 0
+		}
+		if routeOf(j.to.Agent.Kind, idle) == byHook {
+			wait = d.patience
+		}
+		if j.line == nothing && d.Now().Sub(j.idleSince) < wait {
 			return
 		}
 	}

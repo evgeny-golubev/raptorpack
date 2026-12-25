@@ -147,7 +147,7 @@ func (d *trial) start() {
 		},
 		Now: func() time.Time { return d.now }, Log: slog.New(slog.NewTextHandler(&d.log, nil)),
 	})
-	d.pause = time.Millisecond
+	d.pause, d.settle = time.Millisecond, 0
 }
 
 // runs is a new process of the pane's agent.

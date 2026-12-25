@@ -65,6 +65,7 @@ type Delivery struct {
 
 	every    time.Duration // between two looks while a request waits
 	patience time.Duration // for the hooks of an idle agent. Pi asks every 5 seconds
+	settle   time.Duration // idle before a line is typed, as one that quits is idle for a moment too
 	cooldown time.Duration // between two lines in a pane, as its state lags behind Enter
 	pause    time.Duration // before Enter, which Cursor drops right after a paste
 	limit    time.Duration // of what is asked before a step, and of a step
@@ -93,8 +94,8 @@ const EnterPause = 500 * time.Millisecond
 
 func New(parts Parts) *Delivery {
 	return &Delivery{
-		Parts: parts, every: 2 * time.Second, patience: 10 * time.Second, cooldown: 10 * time.Second,
-		pause: EnterPause, limit: 5 * time.Second,
+		Parts: parts, every: 2 * time.Second, patience: 10 * time.Second, settle: time.Second,
+		cooldown: 10 * time.Second, pause: EnterPause, limit: 5 * time.Second,
 	}
 }
 
