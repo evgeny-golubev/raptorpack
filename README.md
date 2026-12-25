@@ -11,9 +11,11 @@ better home for coding agents on macOS. It works with
 Cursor's CLI (`cursor-agent`).
 
 > [!IMPORTANT]
-> **RaptorPack 2.5 needs Rex Server 1.1 or later.** Until 1.1 is released, use
-> the Rex preview build, or keep the version you have. On an older server, setup
-> leaves the Rex plugin out and tells you to update Rex.
+> **RaptorPack 2.5 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1, on the Preview channel too. Until
+> 1.1 is released, choose the Snapshot channel in Rex's settings, or keep the
+> RaptorPack you have. `rex server status` shows your version. On an older server,
+> setup leaves the Rex plugin out and tells you to update Rex.
 >
 > **Still on rex-extensions 1.x?** RaptorPack replaces all of it, and setup can
 > copy your settings, tasks and chats. See
@@ -160,6 +162,17 @@ details.
 | `Tab` `Shift+Tab` | The next or previous tab |
 | `,` | Open or close the [settings](#settings). `Esc` closes them too |
 
+To use another key, bind it in `~/.config/rex/init.lua` to the one it stands for,
+and run `rex config reload`. This needs Rex Server 1.1.0-preview.4 or later:
+
+```lua
+rex.bind("n", "dev.raptorpack.sidecar_press", { key = "tab" })
+rex.unbind("x", "dev.raptorpack.sidecar_press")
+```
+
+The [Dashboard's](#agent-dashboard) keys work the same way, with
+`dev.raptorpack.dashboard_press`.
+
 The mouse works too. Click a box's title to fold it, an agent to go to its
 pane, a Hub run to show it, a request to answer it, a tab to open it, or the
 `⚙` for the settings.
@@ -233,8 +246,11 @@ draws no shells, programs or background jobs.
 ## After a restart of Rex Server
 
 Rex brings back your tabs and splits after a restart, an update or a crash,
-but the panes are plain shells again. RaptorPack types the right command into
+but most panes are plain shells again. RaptorPack types the right command into
 each of them. In 1.x this was rex-resume.
+
+With Rex's own agent setup (`rex skill setup`), Rex restarts Claude Code itself,
+with options such as `--model`. RaptorPack then leaves that pane alone.
 
 | Was running | What RaptorPack types |
 | --- | --- |

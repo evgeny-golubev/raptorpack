@@ -623,8 +623,9 @@ can write into panes. So the typing needs no daemon.
    So a plugin that starts late leaves the panes that the user works in alone.
 4. It takes one session at a time: `session.attach`, then `process` for each
    recorded pane every 0.5 s, for up to 10 s, then `session.detach`. A `claude`
-   entry waits 5 s first, as Rex may restart Claude itself. A pane that Rex
-   didn't bring back is skipped.
+   entry is typed only after 5 s more, as Rex may restart Claude itself (Program
+   Resume). Once Claude runs in the pane, the entry is done, so it doesn't hold up
+   the other sessions. A pane that Rex didn't bring back is skipped.
 5. A pane gets its text at the second look in a row that finds its own shell
    idle, so 0.5 s after the first. A pane that ran a program after the first such
    look is left alone for good, and so is one that isn't idle in time. A look

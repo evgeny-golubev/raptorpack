@@ -3,6 +3,29 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.5.1 — unreleased
+
+A fix for the Agent Dashboard on Rex Server 1.1.0-preview.4, and what its new Lua
+features make better.
+
+> [!IMPORTANT]
+> **RaptorPack 2.5 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1, on the Preview channel too. Until
+> 1.1 is released, choose the Snapshot channel in Rex's settings, or keep the
+> RaptorPack you have.
+
+- **The Dashboard works on Rex Server 1.1.0-preview.4.** It showed "draw failed"
+  when more than one tab had an agent, because that version gives a sort's function
+  wrong arguments.
+- **Your own keys in the sidecar and the Dashboard,** with `rex.bind` and
+  `rex.unbind`, from Rex Server 1.1.0-preview.4 on.
+  [How →](README.md#the-sidecar)
+- **Less writing to disk.** From preview.3 on, Rex saves a panel's state after each
+  change, and ours changed with each new picture.
+- **Faster after a restart of Rex Server.** When Rex brings Claude Code back itself,
+  RaptorPack goes on with the next session at once. It waited up to 15 seconds for
+  each session.
+
 ## v2.5.0 — 2026-12-25
 
 > [!IMPORTANT]
