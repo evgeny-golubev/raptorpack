@@ -6,9 +6,10 @@ in each plugin's `plugin.json`.
 ## v2.5.0 — unreleased
 
 > [!IMPORTANT]
-> **RaptorPack 2.5 needs Rex Server 1.1 or later.** Update Rex first. On an
-> older one the sidecar doesn't work, and setup leaves the Rex plugin out and
-> tells you why.
+> **RaptorPack 2.5 needs Rex Server 1.1 or later.** Until 1.1 is released, use
+> the Rex preview build, or stay on the version you have and don't upgrade yet:
+> Rex for Mac 1.0.2 still comes with Rex Server 1.0.1. On an older server the
+> sidecar doesn't work, and setup leaves the Rex plugin out and tells you why.
 >
 > **Two things now start by themselves:** the crab pond opens in each tab with an
 > agent, and your agents and programs come back after a restart of Rex Server.
@@ -74,7 +75,7 @@ are gone, and the Tasks and Reminders tabs do less.
 
 ### Moving to 2.5
 
-- **From 2.0:** update Rex, then run `brew upgrade raptorpack` and
+- **From 2.0:** update Rex to a build with Rex Server 1.1, then run `brew upgrade raptorpack` and
   `raptorpack update`. If the update can't find the latest release, run
   `raptorpack setup` instead. Your settings, conversations, task lists and Google
   sign-in stay. If you installed the Claude Code plugins by hand, also run

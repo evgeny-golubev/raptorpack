@@ -11,7 +11,8 @@ better home for coding agents on macOS. It works with
 Cursor's CLI (`cursor-agent`).
 
 > [!IMPORTANT]
-> **RaptorPack 2.5 needs Rex Server 1.1 or later.** On an older one, setup
+> **RaptorPack 2.5 needs Rex Server 1.1 or later.** Until 1.1 is released, use
+> the Rex preview build, or keep the version you have. On an older server, setup
 > leaves the Rex plugin out and tells you to update Rex.
 >
 > **Still on rex-extensions 1.x?** RaptorPack replaces all of it, and setup can
