@@ -255,6 +255,12 @@ local function held_rows(rows)
 	return out
 end
 
+function tests.chat_between_the_last_turn_and_log()
+	local env = load("claude_session")
+	env.data.talk = load("chat_talk").data.talk
+	equal(boxes_of(view.rows(env, 40, {})), "members main gate plan agents open receipt chat log", "boxes")
+end
+
 function tests.chat_under_open()
 	for _, cols in ipairs({ 40, 24 }) do
 		local golden = screen(view.rows(load("chat_talk"), cols, {}))

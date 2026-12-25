@@ -160,7 +160,7 @@ function M.held_of(data, name)
 end
 
 --- The selected member's boxes: the agent box, GATE, PLAN, AGENTS, OPEN,
---- the tab's CHAT, the last turn and LOG; with no turn and no gate only
+--- the last turn, the tab's CHAT and LOG; with no turn and no gate only
 --- AGENTS, OPEN and CHAT. `held` is the selected held request, `run` the
 --- selected Hub run's id.
 local function boxes(out, data, m, cols, folded, focus, held, run)
@@ -177,8 +177,8 @@ local function boxes(out, data, m, cols, folded, focus, held, run)
 			gate_plan.plan(data, cols, accent, folded, focus),
 			agents,
 			open,
-			chat,
 			turn_log.receipt(data, cols, now, accent, folded, focus),
+			chat,
 			turn_log.log(data, cols, { accent = accent, agent = { fg = th.agent } }, folded, focus),
 		}
 	end

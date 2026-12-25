@@ -274,7 +274,7 @@ shows what was asked.
 - `box_chat.lua` draws it. The box id is `chat`, and it folds like the others.
   The title shows `+N earlier` when lines were left out and there is room.
   `talk.error` is a red `✗` row.
-- CHAT goes under OPEN. With no turn and no gate
+- CHAT goes between the last turn and LOG. With no turn and no gate
   the boxes are AGENTS, OPEN and CHAT.
 - CHAT is the tab's, not the shown member's, and shows only with lines or an
   error. `Dashboard ↗` in its title opens the Dashboard, see "Stage 5".

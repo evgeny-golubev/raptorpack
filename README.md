@@ -127,7 +127,7 @@ close it, it stays closed until the tab has no agent. To open or close it
 yourself, run **RaptorPack: Toggle Sidecar** from the palette, or
 `raptorpack sidecar toggle`.
 
-![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents and an external codex run, CHAT with a held request, the last turn and the LOG. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
+![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents and an external codex run, the last turn, CHAT with a held request and the LOG. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
 
 **Session** is the first tab. The top line has the time, the repository and
 how many agents need you, work or are idle. Below it are these boxes, and a
@@ -141,8 +141,9 @@ box with nothing to show is left out:
 | PLAN | The plan file in `docs/plans/` that Claude runs, with its tasks |
 | AGENTS | Subagents, and the Hub runs that the agent started (`↗`), on a timeline |
 | OPEN | What waits for you: requests that the agent left to you, its own questions, and its unfinished tasks |
+| Last turn | How long the turn took, its edits, errors and tests |
 | CHAT | The newest lines of the tab's conversation. `Dashboard ↗` in its title opens the [Agent Dashboard](#agent-dashboard) |
-| Last turn, LOG | How long the turn took, its edits, errors and tests, and a log of the session |
+| LOG | A log of the session |
 
 The selected agent follows the pane you focus. What each agent records
 differs, and only Claude has GATE. [agents/README.md](agents/README.md) has the
