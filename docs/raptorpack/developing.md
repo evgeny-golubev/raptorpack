@@ -757,8 +757,8 @@ Go on only if you understand each line. Look above all at these:
 - "Switch from RaptorPack 3" or "from 1.x" turns off the lines that you know.
 - If `~/.config/rex/extensions` is a link, a folder takes its place. The preview names
   what else is behind it and won't load.
-- If the Claude Code plugin comes from a checkout, the preview says "and uninstall puts
-  it back".
+- If the Claude Code plugin comes from a checkout, the preview says that uninstall puts
+  that marketplace back once no other plugin comes from RaptorPack's. See "The way back".
 - An item "was edited" when it has changes of yours.
 
 **3. Switch.**
@@ -786,19 +786,47 @@ it again, or go back as below. Then do its "Next steps", and restart your agents
 Known limits are in the [changelog](../../CHANGELOG.md). The log is
 `~/.local/state/raptorpack/raptorpack.log`.
 
-**The way back.** Always uninstall first, with the build that you installed, and
-without `--purge`, so that your settings and conversations stay:
+**The way back.** First look for other Claude Code plugins from RaptorPack's
+marketplace. While one is there, uninstall can't put your earlier marketplace back:
+
+```sh
+claude plugin list | grep '@raptorpack'
+jq '.pluginConfigs, .enabledPlugins' ~/.claude/settings.json
+```
+
+Note the options of each, and whether it is on. Then uninstall those that you have,
+but not `raptorpack@raptorpack`:
+
+```sh
+claude plugin uninstall raptorpack-skill-eval@raptorpack
+claude plugin uninstall raptorpack-task-list@raptorpack
+```
+
+Now uninstall RaptorPack, with the build that you installed, and without `--purge`, so
+that your settings and conversations stay:
 
 ```sh
 bin/raptorpack uninstall
 ```
 
 It shows what it removes and asks. If it says that something isn't removed or isn't
-back, correct that and run it again before you go on. Then:
+back, correct that and run it again before you go on. If it says that the marketplace
+stays, since other plugins come from it, answer no and uninstall those first. If you
+answered yes, a second uninstall doesn't bring the earlier marketplace back: uninstall
+those plugins, run `claude plugin marketplace remove raptorpack`, and then what it said
+under "To have that one back", if it did. Then:
 
 - **To RaptorPack 3:** in its checkout, run `bin/raptorpack setup --yes`, since the
   hooks, skills and status lines that 2.5 took over are gone now. Without `--yes` it only
-  shows the changes. `bin/raptorpack doctor` there checks it.
+  shows the changes. `bin/raptorpack doctor` there checks it. The other plugins have
+  their old names there. Install those that you had, and set their options again in
+  `/config`:
+
+  ```sh
+  claude plugin install rex-skill-eval@raptorpack
+  claude plugin install rex-sidecar-task-list@raptorpack
+  ```
+
 - **To 2.0, always:** before you run 2.0's setup as below, delete the `[resume]` table,
   with its `enabled` and `mode`, from `~/.config/raptorpack/config.toml` if it is there.
   2.0 doesn't know it, and then reads none of your settings. Afterwards, 2.0's `doctor`
@@ -812,7 +840,9 @@ back, correct that and run it again before you go on. Then:
   ```
 
   Then turn "Claude Code plugin" on in setup's list, and set the plugin's options again
-  in Claude Code. This was tried only with a stub `claude`.
+  in Claude Code. Install the other plugins that you had again too, such as
+  `claude plugin install raptorpack-skill-eval@raptorpack`, and set their options. This
+  was tried only with a stub `claude`.
 - **To 2.0, while Homebrew still has 2.0.0:** `"$(brew --prefix)/bin/raptorpack" version`
   says `raptorpack 2.0.0`. Run `"$(brew --prefix)/bin/raptorpack" setup`, then
   `rex config reload`.
