@@ -81,11 +81,23 @@ os.getenv = function(name)
 	return env[name] or getenv(name)
 end
 
+-- Rex draws a block again after each call of a self:every timer, but not of a
+-- rex.every one.
+local function timer(delay, fn)
+	local h = { fn = fn }
+	function h.stop()
+		h.stopped = true
+	end
+	st[delay == dashboard.POLL and "poller" or "ticker"] = h
+	return h
+end
+
 local function load()
 	st = { tasks = {}, logs = {}, runs = {}, resolved = 0, session = "session:2", ok = true }
 	os.remove(snapdir .. "/dashboard.json")
 	os.remove(snapdir .. "/dashboard.seq")
 	rex = setmetatable({
+		every = timer,
 		log = function(msg)
 			st.logs[#st.logs + 1] = msg
 		end,
@@ -134,13 +146,12 @@ local function block()
 		after = function(_, delay, fn)
 			st.tasks[#st.tasks + 1] = { delay = delay, fn = fn }
 		end,
-		every = function(_, delay, fn)
-			local h = { fn = fn }
-			function h.stop()
-				h.stopped = true
-			end
-			st[delay == dashboard.POLL and "poller" or "ticker"] = h
-			return h
+		every = function(self, delay, fn)
+			return timer(delay, function()
+				local redraws = self.redraws
+				fn()
+				self.redraws = math.max(self.redraws, redraws + 1)
+			end)
 		end,
 		redraw = function(self)
 			self.redraws = self.redraws + 1

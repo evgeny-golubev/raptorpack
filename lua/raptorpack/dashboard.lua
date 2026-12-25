@@ -62,10 +62,11 @@ local function start(self)
 	self.cache.stale = false
 	self.cache.monitor = snap.monitor.new()
 	find_session(self)
-	self.cache.poller = self:every(M.POLL, function()
+	-- Not self:every, after which Rex draws the block again each time.
+	self.cache.poller = rex.every(M.POLL, function()
 		poll(self)
 	end)
-	self.cache.ticker = self:every(M.TICK, function()
+	self.cache.ticker = rex.every(M.TICK, function()
 		if not self.state.own_session then
 			find_session(self)
 		end

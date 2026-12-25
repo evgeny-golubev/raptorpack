@@ -85,6 +85,18 @@ os.getenv = function(name)
 	return getenv(name)
 end
 
+-- Rex draws a block again after each call of a self:every timer, but not of a
+-- rex.every one.
+local function timer(delay, fn)
+	local h = { delay = delay, fn = fn }
+	function h.stop()
+		h.stopped = true
+	end
+	local name = delay == sidecar.POLL and "poller" or delay == sidecar.LOCATE and "locator" or "ticker"
+	st[name] = h
+	return h
+end
+
 local function fake_rex()
 	st = {
 		tasks = {},
@@ -95,6 +107,7 @@ local function fake_rex()
 		result = { ok = true, code = 0, stderr = "" },
 	}
 	rex = setmetatable({
+		every = timer,
 		log = function(msg)
 			st.logs[#st.logs + 1] = msg
 		end,
@@ -154,14 +167,12 @@ local function block()
 		after = function(_, delay, fn)
 			st.tasks[#st.tasks + 1] = { delay = delay, fn = fn }
 		end,
-		every = function(_, delay, fn)
-			local h = { delay = delay, fn = fn }
-			function h.stop()
-				h.stopped = true
-			end
-			local name = delay == sidecar.POLL and "poller" or delay == sidecar.LOCATE and "locator" or "ticker"
-			st[name] = h
-			return h
+		every = function(self, delay, fn)
+			return timer(delay, function()
+				local redraws = self.redraws
+				fn()
+				self.redraws = math.max(self.redraws, redraws + 1)
+			end)
 		end,
 		redraw = function(self)
 			self.redraws = self.redraws + 1

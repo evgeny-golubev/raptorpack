@@ -268,12 +268,13 @@ local function start(self)
 	self.cache.started = true
 	self.cache.monitor = snap.monitor.new()
 	find_window(self)
-	self.cache.locator = self:every(M.LOCATE, function()
+	-- Not self:every, after which Rex draws the block again each time.
+	self.cache.locator = rex.every(M.LOCATE, function()
 		if not self.cache.window or not snap.read_seq(path(self) .. ".seq") then
 			find_window(self)
 		end
 	end)
-	self.cache.poller = self:every(M.POLL, function()
+	self.cache.poller = rex.every(M.POLL, function()
 		poll(self)
 	end)
 end
@@ -728,7 +729,7 @@ end
 
 --- Redraws every second, for the running clocks, until nothing runs.
 local function start_ticker(self)
-	self.cache.ticker = self:every(1, function()
+	self.cache.ticker = rex.every(1, function()
 		if self.cache.closed or not M.running(view.data(self.cache.env), view.clock()) then
 			stop_ticker(self)
 		else

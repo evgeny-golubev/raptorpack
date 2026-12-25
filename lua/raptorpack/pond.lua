@@ -57,12 +57,13 @@ local function start(self)
 	self.cache.stale = false
 	self.cache.monitor = snap.monitor.new()
 	find_window(self)
-	self.cache.locator = self:every(M.LOCATE, function()
+	-- Not self:every, after which Rex draws the block again each time.
+	self.cache.locator = rex.every(M.LOCATE, function()
 		if not self.cache.window or not snap.read_seq(path(self) .. ".seq") then
 			find_window(self)
 		end
 	end)
-	self.cache.poller = self:every(M.POLL, function()
+	self.cache.poller = rex.every(M.POLL, function()
 		poll(self)
 	end)
 end
@@ -77,7 +78,7 @@ end
 -- A block draws only while it has a size, so a step with no draw since the
 -- last one stops the animation; the next draw starts it again.
 local function animate(self)
-	self.cache.ticker = self:every(M.STEP, function()
+	self.cache.ticker = rex.every(M.STEP, function()
 		if not self.cache.drawn then
 			stop(self, "ticker")
 			return
