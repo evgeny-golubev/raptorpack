@@ -1,12 +1,12 @@
 package setup
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
 // Setup's items are looked for by the form of their IDs, and behind --only.
@@ -19,24 +19,14 @@ func TestDocsNameRealItems(t *testing.T) {
 		idCodexSkills, idAgySkills, idPiSkills, idOpenCodeSkills, idCursorSkills, idBinLink, idClaudePlugin,
 	}
 	found := 0
-	for _, pattern := range []string{"README.md", "docs/raptorpack/*.md", "agents/README.md", "plugins/*/README.md"} {
-		files, err := filepath.Glob(filepath.Join("../..", pattern))
-		if err != nil || len(files) == 0 {
-			t.Fatalf("%s: %v, %v", pattern, files, err)
-		}
-		for _, file := range files {
-			data, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for block := range strings.SplitSeq(string(data), "\n\n") {
-				for _, m := range docItem.FindAllStringSubmatch(block, -1) {
-					for id := range strings.SplitSeq(m[1]+m[2], ",") {
-						found++
-						// A paragraph or table about 2.0 may name its items.
-						if old := settingOf[id] != "" && strings.Contains(block, "2.0"); !old && !slices.Contains(ids, id) {
-							t.Errorf("%s: setup has no item %q", file, id)
-						}
+	for file, blocks := range testenv.Guides(t, "../..") {
+		for _, block := range blocks {
+			for _, m := range docItem.FindAllStringSubmatch(block, -1) {
+				for id := range strings.SplitSeq(m[1]+m[2], ",") {
+					found++
+					// A paragraph or table about 2.0 may name its items.
+					if old := settingOf[id] != "" && strings.Contains(block, "2.0"); !old && !slices.Contains(ids, id) {
+						t.Errorf("%s: setup has no item %q", file, id)
 					}
 				}
 			}

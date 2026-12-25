@@ -168,6 +168,27 @@ func unset(t *testing.T, name string) {
 	}
 }
 
+// Guides returns the paragraphs of the README and the guides of the repository at repo,
+// by path.
+func Guides(t *testing.T, repo string) map[string][]string {
+	t.Helper()
+	guides := map[string][]string{}
+	for _, pattern := range []string{"README.md", "docs/raptorpack/*.md", "agents/README.md", "plugins/*/README.md"} {
+		files, err := filepath.Glob(filepath.Join(repo, pattern))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("%s: %v, %v", pattern, files, err)
+		}
+		for _, file := range files {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			guides[file] = strings.Split(string(data), "\n\n")
+		}
+	}
+	return guides
+}
+
 // Eventually waits until ok, for up to 10 seconds. Call it from the test's own
 // goroutine.
 func Eventually(t *testing.T, what string, ok func() bool) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
 )
 
 const repo = "../.."
@@ -35,20 +36,13 @@ var (
 func guides(t *testing.T) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, pattern := range []string{"README.md", "docs/raptorpack/*.md", "agents/README.md", "plugins/*/README.md"} {
-		files, err := filepath.Glob(filepath.Join(repo, pattern))
-		if err != nil || len(files) == 0 {
-			t.Fatalf("%s: %v, %v", pattern, files, err)
-		}
-		for _, file := range files {
-			blocks := strings.Split(readDoc(t, file), "\n\n")
-			for i, block := range blocks {
-				if strings.Contains(block, "2.0") {
-					blocks[i] = names20.Replace(block)
-				}
+	for file, blocks := range testenv.Guides(t, repo) {
+		for i, block := range blocks {
+			if strings.Contains(block, "2.0") {
+				blocks[i] = names20.Replace(block)
 			}
-			out[file] = strings.Join(blocks, "\n\n")
 		}
+		out[file] = strings.Join(blocks, "\n\n")
 	}
 	return out
 }
