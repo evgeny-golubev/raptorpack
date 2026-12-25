@@ -581,7 +581,7 @@ func claudeRenamedNote(files claudeFiles) string {
 func (it Item) claudeReplacedNote(files claudeFiles) string {
 	note := fmt.Sprintf("The marketplace %s comes from %s. RaptorPack's own takes its place", claudeMarketplace, files.theirs)
 	if !it.claudeFrom20() {
-		note += ", and uninstall puts it back"
+		note += ", and uninstall puts it back once no other plugin comes from RaptorPack's"
 	}
 	note += "."
 	var back []string

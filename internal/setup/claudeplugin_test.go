@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -625,7 +626,7 @@ func TestClaudePluginOtherMarketplace(t *testing.T) {
 			h.hookState("claude-plugin", hookBinary, Outdated, "the marketplace raptorpack comes from "+c.add+", not from this RaptorPack")
 			out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
 			runWant(t, out, err, "== Claude Code plugin\nThe marketplace raptorpack comes from "+c.add+". RaptorPack's own takes its place, and uninstall "+
-				"puts it back. Removing it uninstalls its plugins, and they come back with their options: "+c.back+".\n"+
+				"puts it back once no other plugin comes from RaptorPack's. Removing it uninstalls its plugins, and they come back with their options: "+c.back+".\n"+
 				"Run claude plugin marketplace remove raptorpack\n"+claudeAdded("raptorpack-task-list", "raptorpack-skill-eval")+
 				"Run claude plugin disable raptorpack-task-list@raptorpack\nChange "+h.json+"\n+ pluginConfigs.raptorpack@raptorpack\n"+c.moved,
 				"Installed: Claude Code plugin.")
@@ -644,6 +645,69 @@ func TestClaudePluginOtherMarketplace(t *testing.T) {
 			h.wantClaudeLog("plugin uninstall raptorpack@raptorpack")
 			h.wantClaudeKnown(claudeMarketKnown())
 			h.wantClaudeFolder(true)
+		})
+	}
+}
+
+// The way back in docs/raptorpack/developing.md: with the other plugins uninstalled
+// first, uninstall makes room for the marketplace that they came from.
+func TestClaudePluginWayBack(t *testing.T) {
+	folder := claudeFolder(t)
+	editPut(t, filepath.Join(folder, "plugins/rex-skill-eval/.claude-plugin/plugin.json"), `{"version": "1.1.0"}`, 0o644)
+	for name, c := range map[string]struct {
+		source  string
+		names   *strings.Replacer
+		from20  bool
+		known   string
+		want    []string
+		install [][]string
+	}{
+		"RaptorPack 3": {
+			source: `{"source": "directory", "path": "` + folder + `"}`, names: claudeV3Names,
+			known:   `"raptorpack": {"source": {"source": "directory", "path": "` + folder + `"}}`,
+			want:    []string{"plugin marketplace add " + folder, "plugin install raptorpack@raptorpack"},
+			install: [][]string{{"plugin", "install", "rex-skill-eval@raptorpack"}},
+		},
+		"2.0": {
+			source: claudeOurs, names: strings.NewReplacer(), from20: true, known: `"theirs": {}`,
+			install: [][]string{
+				{"plugin", "marketplace", "add", "https://github.com/evgeny-golubev/raptorpack.git#v2.0.0"},
+				{"plugin", "install", "raptorpack-skill-eval@raptorpack"},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newClaudePluginHome(t)
+			claude := func(args ...string) {
+				t.Helper()
+				if out, err := exec.Command("claude", args...).CombinedOutput(); err != nil {
+					t.Fatalf("claude %s: %v\n%s", strings.Join(args, " "), err, out)
+				}
+			}
+			h.claudeTheirs(c.source, c.names)
+			if c.from20 {
+				editPut(t, h.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
+			}
+			h.hookApply("claude-plugin", hookBinary)
+			claude("plugin", "uninstall", "raptorpack-skill-eval@raptorpack")
+			claude("plugin", "uninstall", "raptorpack-task-list@raptorpack")
+			_ = os.Remove(filepath.Join(h.Home, "claude.log"))
+
+			out, err := h.uninstall("", UninstallOptions{Yes: true})
+			runWant(t, out, err, "Removed: Claude Code plugin.")
+			h.wantClaudeLog(append(slices.Clone(claudeTakenOut), c.want...)...)
+			h.wantClaudeKnown(c.known)
+			h.wantClaudeFolder(false)
+			if !c.from20 {
+				hookWantJSON(t, h.json, `{
+  "model": "opus",
+  "enabledPlugins": {"raptorpack@raptorpack": true, "theirs@theirs": true},
+  "pluginConfigs": {"raptorpack@raptorpack": {"options": {"reviewer": "codex"}}, "theirs@theirs": {"options": {"x": 1}}}
+}`)
+			}
+			for _, args := range c.install {
+				claude(args...)
+			}
 		})
 	}
 }
@@ -870,7 +934,7 @@ func TestClaudePluginEarlierFolderAfter20(t *testing.T) {
 	h := claudeWithEarlier(t, source)
 	editPut(t, h.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
 	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWant(t, out, err, "RaptorPack's own takes its place, and uninstall puts it back.", "Installed: Claude Code plugin.")
+	runWant(t, out, err, "RaptorPack's own takes its place, and uninstall puts it back once no other plugin comes from RaptorPack's.", "Installed: Claude Code plugin.")
 	out, err = h.uninstall("", UninstallOptions{Yes: true, Purge: true})
 	runWant(t, out, err, "Removed: Claude Code plugin.", "Deleted RaptorPack's settings and state.")
 	h.wantClaudeEarlier(source, "codex")
