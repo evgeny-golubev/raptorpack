@@ -54,6 +54,7 @@ are gone, and the Tasks and Reminders tabs do less.
   mark it done. For anything else, use Google's or Apple's own app.
 - **Claude asks you before it marks a task done.** In 2.0 it left a report in the
   tab for you to confirm.
+- **CHAT is lower in the sidecar,** between the last turn and LOG.
 - **Folded boxes** are kept for each sidecar, and only while it's open.
 
 ### What's gone

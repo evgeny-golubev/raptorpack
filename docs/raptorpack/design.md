@@ -59,7 +59,9 @@ does the same, and `testdata/snap/names.json` checks that both agree.
 `target.resolve` when it starts, and again every 5 s while it has no snapshot
 file. `session.view` doesn't work there: Rex answers 409 to it from a plugin's
 task. Every 200 ms it reads the `.seq` file, and it reads and decodes the
-`.json` only when the seq changed. It draws the clock line, the tab bar (only
+`.json` only when the seq changed. All blocks use `rex.every` for this, since Rex
+draws a block again after each `self:every`, also when nothing changed. It draws
+the clock line, the tab bar (only
 with more than one tab, with one empty row under it), the gear, the Session
 boxes and the settings page, see "Stage 2" below.
 
@@ -1523,7 +1525,8 @@ works:
    instead. After a timeout Codex can then have it twice.
 3. **The doorbell:** one typed line and Enter. It needs no hook, so it's the
    baseline. It was tried with agy, Codex and Cursor, not yet with Claude, Pi or
-   OpenCode.
+   OpenCode. The agent must have been idle for a second, since one that quits is
+   idle for a moment too, and the line would land in the shell it leaves.
 4. Else the request waits, also while an agent without a busy route works.
 
 The doorbell's line has the asker's name, the number and the command that reads the
