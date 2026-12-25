@@ -799,6 +799,10 @@ back, correct that and run it again before you go on. Then:
 - **To RaptorPack 3:** in its checkout, run `bin/raptorpack setup --yes`, since the
   hooks, skills and status lines that 2.5 took over are gone now. Without `--yes` it only
   shows the changes. `bin/raptorpack doctor` there checks it.
+- **To 2.0, always:** before you run 2.0's setup as below, delete the `[resume]` table,
+  with its `enabled` and `mode`, from `~/.config/raptorpack/config.toml` if it is there.
+  2.0 doesn't know it, and then reads none of your settings. Afterwards, 2.0's `doctor`
+  must not say that the settings can't be read.
 - **To 2.0, if 2.0's setup had installed the Claude Code plugin:** 2.5's uninstall
   doesn't bring that one back, and 2.0's setup can't add its marketplace while `main` is
   1.x. So before you run 2.0's setup as below, run:
