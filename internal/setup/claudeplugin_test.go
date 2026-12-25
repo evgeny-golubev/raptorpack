@@ -476,6 +476,9 @@ func TestClaudePluginRenamedWithHooks(t *testing.T) {
 	// claude changes the settings before the hooks are taken out of them.
 	out, err = h.uninstall("", UninstallOptions{Yes: true})
 	runWant(t, out, err, "Removed: Claude Code plugin, Claude status line, Claude Code hooks.")
+	if n := strings.Count(out, "\n  "+h.json+backupSuffix+"\n"); n != 1 {
+		t.Errorf("the backup is named %d times:\n%s", n, out)
+	}
 	if data, err := os.ReadFile(h.json); err != nil || strings.Contains(string(data), "hook claude") {
 		t.Errorf("settings.json: %v\n%s", err, data)
 	}
@@ -707,7 +710,8 @@ func TestClaudePluginEarlierMarketplace(t *testing.T) {
 			})
 			if !crashed {
 				back := []string{"plugin marketplace add " + add, "plugin install raptorpack@raptorpack", "plugin disable raptorpack@raptorpack"}
-				runWant(t, out, nil, "Run claude "+strings.Join(back, "\nRun claude ")+"\nChange "+h.json+"\n+ pluginConfigs.raptorpack@raptorpack\n")
+				runWant(t, out, nil, "Run claude "+strings.Join(back, "\nRun claude ")+"\nChange "+h.json+"\n+ pluginConfigs.raptorpack@raptorpack\n",
+					"These backups stay", "\n  "+h.json+backupSuffix+"\n")
 				h.wantClaudeLog(append(slices.Clone(claudeTakenOut), back...)...)
 			}
 			if out, err := h.uninstall("", UninstallOptions{Yes: true}); err != nil {

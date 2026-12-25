@@ -358,6 +358,9 @@ func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop 
 		}
 		if err == nil || !j.item.recorded() {
 			removed = append(removed, j)
+			if c := j.item.claude; c != nil {
+				installed = append(installed, filepath.Join(c.folder, "settings.json")) // no Files entry
+			}
 		} else {
 			kept = append(kept, j)
 		}
@@ -372,7 +375,8 @@ func (d dialog) uninstall(items []Item, p paths.Paths, o UninstallOptions, stop 
 	if len(removed) > 0 {
 		d.say("\nRemoved: %s.\n", titles(removed))
 	}
-	if backups := record.backupsLeft(installed); len(backups) > 0 {
+	slices.Sort(installed)
+	if backups := record.backupsLeft(slices.Compact(installed)); len(backups) > 0 {
 		d.say("\nThese backups stay, with what was in the files before setup changed them. Delete them once you don't need them:\n  %s\n",
 			strings.Join(backups, "\n  "))
 	}

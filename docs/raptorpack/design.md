@@ -1941,8 +1941,11 @@ new or changed in 2.5:
 - A file is backed up once as `<file>.raptorpack-backup` before its first change,
   and written through a temporary file and a rename. A link's target keeps the old
   content, so it needs no backup. `uninstall` deletes the backup when the file is
-  the same again, and names the ones it leaves. `setup` installs the Rex plugin beside
-  such backups. A file that is gone is written again with its backup's permissions.
+  the same again, and names the ones it leaves beside the files that it changes or
+  removes. It doesn't know one beside a plugin file that an update dropped. The copy of
+  Claude's settings that the Claude Code plugin's item makes always stays, and is named
+  too. `setup` installs the Rex plugin beside such backups. A file that is gone is
+  written again with its backup's permissions.
 - A part of RaptorPack that `installed.json` doesn't list counts as edited, so
   `setup` asks before it takes it over, and `--yes` leaves it alone. It belongs to
   an install with another `RAPTORPACK_HOME`, which has to be uninstalled first, or

@@ -648,7 +648,7 @@ state. No AI is involved, apart from the agents you run.
 | The last list of your tasks, and the state of Tasks and Reminders | `plugins/` there |
 | The log, and the Claude Code plugins | `raptorpack.log` and `claude-plugins/` there |
 | What setup installed, with its checksums | `installed.json` there |
-| A backup of each file setup changed | `<file>.raptorpack-backup` beside it, deleted by `uninstall` when the file is the same again. `uninstall` names the ones it leaves |
+| A backup of each file setup changed | `<file>.raptorpack-backup` beside it, deleted by `uninstall` when the file is the same again. `uninstall` names the ones it leaves beside the files that it changes or removes |
 | Claude's and agy's status line input | `state/statusline/` in `~/.claude` and `~/.gemini/antigravity-cli`, where 1.x keeps it |
 | The Google client and sign-in | The macOS Keychain, service `google-tasks-client` |
 
