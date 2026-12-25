@@ -226,13 +226,13 @@ func TestTrialPurge(t *testing.T) {
 	normal.wantSnapshot(before)
 }
 
-// Up to 2.0 a trial could install both plugins.
+// Up to 2.0 a trial could install both plugins, Claude Code's from GitHub.
 func TestOldTrialWithThePlugins(t *testing.T) {
 	_, trial := newTrial(t)
 	testenv.Stub(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub)
 	before := trial.installed()
 	trial.install20()
-	claudeInstalled(t, filepath.Join(trial.Home, ".claude"), claudePluginVersion)
+	claudeFilesPut(t, filepath.Join(trial.Home, ".claude"), `"raptorpack": {"source": `+claudeOurs+`}`, claudeUserScope(claudePluginID))
 	record := trial.item().record
 	record.Programs = append(record.Programs, "claude-plugin")
 	if err := record.save(); err != nil {
@@ -301,27 +301,26 @@ func TestNoSwitchInATrial(t *testing.T) {
 	editWant(t, normal.init, theirs, 0o644)
 }
 
-// A trial's uninstall knows the normal install's marketplace, also by another name of
-// its folder, and doesn't call it the user's.
-func TestTrialKnowsTheNormalMarketplace(t *testing.T) {
+// A trial that 2.0 listed the plugin in leaves the normal install's, also when Claude
+// Code knows its folder by another name.
+func TestOldTrialLeavesTheNormalPlugin(t *testing.T) {
 	normal, trial := newTrial(t)
+	testenv.Stub(t, filepath.Join(os.Getenv("PATH"), "claude"), claudeStub)
+	out, err := normal.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
+	runWant(t, out, err, "Installed: Claude Code plugin.")
+	normal.wantClaudeLog(claudeAdd()...)
 	link := filepath.Join(t.TempDir(), "link")
-	if err := os.MkdirAll(normal.ClaudePlugins(), 0o700); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.Symlink(normal.ClaudePlugins(), link); err != nil {
 		t.Fatal(err)
 	}
-	editPut(t, trial.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
 	for _, path := range []string{normal.ClaudePlugins(), normal.ClaudePlugins() + "/", link} {
-		claudeFilesPut(t, filepath.Join(normal.Home, ".claude"), `"raptorpack": {"source": {"source": "directory", "path": "`+path+`"}}`, claudeUserScope(claudePluginID))
-		if folder := trial.hookItem("claude-plugin", hookBinary).claudeLeftFolder(); folder != "" {
-			t.Errorf("%s is taken for the user's folder", folder)
-		}
-	}
-	theirs := claudeFolder(t)
-	claudeFilesPut(t, filepath.Join(normal.Home, ".claude"), `"raptorpack": {"source": {"source": "directory", "path": "`+theirs+`"}}`, claudeUserScope(claudePluginID))
-	if folder := trial.hookItem("claude-plugin", hookBinary).claudeLeftFolder(); folder != theirs {
-		t.Errorf("the user's folder is %q, want %s", folder, theirs)
+		claudeFilesPut(t, filepath.Join(normal.Home, ".claude"), `"raptorpack": {"source": {"source": "directory", "path": "`+path+`"}}`, `"raptorpack@raptorpack": [{"scope": "user", "version": "`+claudePluginVersion+`"}]`)
+		editPut(t, trial.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
+		out, err := trial.uninstall("", UninstallOptions{Yes: true})
+		runWant(t, out, err, "Claude Code plugin stays, since it comes from the folder "+path+", which isn't this RaptorPack's.")
+		wantNone(t, out, "Removed:", "Run claude")
+		trial.wantClaudeLog()
+		trial.wantThere(false, trial.Installed())
+		normal.hookState("claude-plugin", hookBinary, Current, "")
 	}
 }

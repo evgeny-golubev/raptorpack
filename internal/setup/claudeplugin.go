@@ -400,16 +400,15 @@ func (it Item) claudeFrom20() bool {
 	return it.recorded() && files.folder == "" && r.Marketplace == "" && (r.ClaudeFolder == "" || r.ClaudeUnfinished) && !it.claudeFromV3()
 }
 
-// claudeLeftFolder returns the user's folder that the plugin comes from, when only
-// 2.0's list names the plugin and setup never took it over.
+// claudeLeftFolder returns the folder that the plugin comes from when that isn't ours,
+// only 2.0's list names the plugin and setup never took it over. It is the user's, or
+// for a trial the normal install's.
 func (it Item) claudeLeftFolder() string {
 	if it.claude == nil || !it.recorded() || it.record.Marketplace != "" || it.record.ClaudeFolder != "" {
 		return ""
 	}
 	files, err := it.claude.read()
-	// For a trial, the normal install's marketplace is another folder, but not the user's.
-	normal := filepath.Join(v3State(it.home), filepath.Base(it.claude.market))
-	if err != nil || files.installed[claudePluginID] == "" || sameFolder(files.folder, normal) {
+	if err != nil || files.installed[claudePluginID] == "" {
 		return ""
 	}
 	return files.folder

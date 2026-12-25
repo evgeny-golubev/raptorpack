@@ -895,12 +895,12 @@ func TestClaudePluginFolderFrom20Stays(t *testing.T) {
 		out, err := h.uninstall("", UninstallOptions{Yes: true})
 		if string(data) == list {
 			untouched++
-			runWant(t, out, err, "Claude Code plugin stays, since it comes from your folder "+folder+". `claude plugin uninstall raptorpack@raptorpack` removes it.")
+			runWant(t, out, err, "Claude Code plugin stays, since it comes from the folder "+folder+", which isn't this RaptorPack's. `claude plugin uninstall raptorpack@raptorpack` removes it.")
 			wantNone(t, out, "Removed:", "Run claude")
 			h.wantClaudeLog()
 		} else {
 			runWant(t, out, err)
-			wantNone(t, out, "comes from your folder")
+			wantNone(t, out, "comes from the folder")
 		}
 		if h.wantClaudeEarlier(source, "codex"); t.Failed() {
 			t.Fatalf("after a crash at %d", n)
@@ -928,7 +928,7 @@ func TestClaudePluginFolderNotNamed(t *testing.T) {
 			editPut(t, h.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": [`+c.programs+`]}`, 0o600)
 			out, err := h.uninstall("", UninstallOptions{Yes: true})
 			runWant(t, out, err)
-			wantNone(t, out, "comes from your folder")
+			wantNone(t, out, "comes from the folder")
 			h.wantClaudeLog()
 		})
 	}
@@ -1164,7 +1164,7 @@ func TestClaudePluginOtherMarketplaceStays(t *testing.T) {
 		h.claudeTheirsLeft(why)
 		out, err := h.uninstall("", UninstallOptions{Yes: true})
 		if strings.Contains(c.source, `"path": "/src/raptorpack"`) {
-			runWant(t, out, err, "Claude Code plugin stays, since it comes from your folder /src/raptorpack.")
+			runWant(t, out, err, "Claude Code plugin stays, since it comes from the folder /src/raptorpack, ")
 			h.wantClaudeLog()
 			continue
 		}
