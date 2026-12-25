@@ -104,7 +104,7 @@ func (m *dayModel) appendWithStep(out []ViewItem, items []*item, today time.Time
 	return out
 }
 
-// viewItem is the item as the tab drew it: a done task's label is "done".
+// viewItem is the item as a row of the view: a done task's label is "done".
 func (m *dayModel) viewItem(it *item, today time.Time) ViewItem {
 	due, late := dueLabel(it.due, today)
 	if it.done {

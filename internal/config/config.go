@@ -121,9 +121,7 @@ func (o *Open) UnmarshalText(text []byte) error {
 // Plugins are the names of the sidecar's plugins, in the order of their tabs.
 type Plugins []string
 
-// PluginName is the pattern of a plugin's name. It is also a folder's, so it must
-// not lead to another one.
-var PluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+var pluginName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 func (p *Plugins) UnmarshalTOML(value any) error {
 	list, ok := value.([]any)
@@ -133,7 +131,7 @@ func (p *Plugins) UnmarshalTOML(value any) error {
 	names := make(Plugins, 0, len(list))
 	for _, item := range list {
 		name, _ := item.(string)
-		if !PluginName.MatchString(name) {
+		if !pluginName.MatchString(name) {
 			return fmt.Errorf("must have names of a-z, 0-9 and -, not %#v", item)
 		}
 		if slices.Contains(names, name) {

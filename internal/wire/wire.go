@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"time"
 )
 
 // MaxLine is the size limit of a line in bytes, with its newline.
@@ -109,10 +108,6 @@ type DashboardClose struct {
 	Block string `json:"block_id"`
 }
 
-// ActionLimit is how long the daemon waits for an action's result. The Rex plugin
-// gives a command 25 seconds.
-const ActionLimit = 20 * time.Second
-
 // The agents' conversation. The daemon finds out by itself who calls: from the process
 // at the other end of the connection and the pane in Hello.Block. The message of a
 // CodeFailed is written for an agent to act on. The error "stopping" means that nothing
@@ -196,7 +191,7 @@ type Status struct {
 type StatusAsk struct {
 	// OwnStates also reads the agents' own files, for the states that Rex doesn't know
 	// and for a question to the user that only the files tell. It's for a person who
-	// looks, and not for a pane that asks after each change.
+	// looks.
 	OwnStates bool `json:"own_states,omitempty"`
 }
 
