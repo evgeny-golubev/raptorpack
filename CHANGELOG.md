@@ -3,7 +3,7 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
-## v2.5.0 — unreleased
+## v2.5.0 — 2026-12-25
 
 > [!IMPORTANT]
 > **RaptorPack 2.5 needs Rex Server 1.1 or later.** Until 1.1 is released, use
