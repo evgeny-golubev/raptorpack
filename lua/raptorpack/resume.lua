@@ -14,8 +14,8 @@ M.SETTLE_LIMIT = 20
 -- reach its shell.
 M.POLL = 0.5
 M.SHELL_LIMIT = 10
--- Extra seconds before the first look at a claude pane, as Rex may restart
--- Claude itself.
+-- Extra seconds before a claude pane is typed into, as Rex may restart Claude
+-- itself.
 M.CLAUDE_WAIT = 5
 -- Seconds after Rex's start in which panes are typed into, as resumeTypes in
 -- internal/daemon/resume.go: later the user works in them.
@@ -152,14 +152,23 @@ local function type_into(pane, process)
 	end
 end
 
+local function runs_claude(process)
+	local fg = process and process.foreground
+	return fg ~= nil and (fg.argv0 or fg.name or ""):match("[^/]*$") == "claude"
+end
+
 --- One look at the pane of `entry`: whether it's done with.
 local function look(entry, elapsed)
 	local waited = elapsed - entry.start
+	local pane = entry.pane
+	local process, err = rex.block.call(terminal, "process", { session_id = pane.session_id, block_id = pane.block_id })
+	if program(pane) == "claude" and runs_claude(process) then
+		log("skipped " .. pane.block_id .. ": Claude runs in it already")
+		return true
+	end
 	if waited < 0 then
 		return false
 	end
-	local pane = entry.pane
-	local process, err = rex.block.call(terminal, "process", { session_id = pane.session_id, block_id = pane.block_id })
 	if idle(process) then
 		if entry.was_idle then
 			type_into(pane, process)

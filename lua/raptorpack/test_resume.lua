@@ -265,7 +265,7 @@ function tests.types_one_session_at_a_time()
 	equal(called("session.attach session:1"), 5, "attached after 2 s and 3 s of the same list")
 	equal(st.first["block:2"], 5, "nvim's first look")
 	equal(st.wrote["block:2"], 5.5, "nvim typed at the second look")
-	equal(st.first["block:1"], 10, "claude's first look")
+	equal(st.wrote["block:1"], 10.5, "claude typed 5 s later")
 	equal(called("session.attach session:2"), st.wrote["block:1"], "the second session waits for the first")
 	equal(#st.logs, 3, "logs")
 	logged("block:1", "typed claude")
@@ -326,9 +326,19 @@ function tests.program_started_before_the_write()
 		return now > 10 and running("claude") or shell("/src/app")
 	end
 	run()
-	equal(st.looks["block:1"], 2, "looks")
 	equal(st.writes["block:1"], nil, "claude")
 	logged("block:1", "skipped")
+end
+
+function tests.claude_that_rex_restarted_holds_up_nothing()
+	save("resume.json")
+	st.panes["block:1"] = function(now)
+		return now >= 6 and running("/Users/me/.local/bin/claude") or shell("/src/app")
+	end
+	run()
+	equal(st.writes["block:1"], nil, "claude")
+	logged("block:1", "Claude runs in it already")
+	equal(called("session.attach session:2"), 6, "the second session")
 end
 
 function tests.failed_look_is_tried_again()
