@@ -94,13 +94,6 @@ function M.counts(rows)
 	return out
 end
 
-local function before(a, b)
-	if a.rank ~= b.rank then
-		return a.rank < b.rank
-	end
-	return a.order < b.order
-end
-
 --- The tabs with agents: { id, session_id, session, tab_id, tab, state (of
 --- its most urgent agent), rows (indexes in `rows`) }. By session, the one
 --- with the most urgent agent first, and in a session the same way; ties keep
@@ -133,10 +126,16 @@ function M.tabs(rows)
 		sessions[r.session_id] = add(sessions[r.session_id], r)
 	end
 	table.sort(tabs, function(a, b)
+		local x, y = places[a], places[b]
 		if a.session_id ~= b.session_id then
-			return before(sessions[a.session_id], sessions[b.session_id])
+			x, y = sessions[a.session_id], sessions[b.session_id]
 		end
-		return before(places[a], places[b])
+		-- No `return f(x, y)` here: in Rex Server 1.1.0-preview.4 a sort's
+		-- function that ends in a call gives that call wrong arguments.
+		if x.rank ~= y.rank then
+			return x.rank < y.rank
+		end
+		return x.order < y.order
 	end)
 	for _, t in ipairs(tabs) do
 		t.state = M.states[places[t].rank]
