@@ -109,21 +109,6 @@ for _, w in ipairs((r.view or r).windows) do
 end"
 }
 
-# Prints the snapshot file of sidecar $1, without .json, once the sidecar has
-# found its window.
-feed_of() {
-	i=0
-	until window=$(sidecar_state "$1" window) && [ -n "$window" ]; do
-		i=$((i + 1))
-		if [ "$i" -gt 50 ]; then
-			echo "the sidecar found no window: $(rx block call -b "$1" state '{}')" >&2
-			return 1
-		fi
-		sleep 0.2
-	done
-	printf '%s\n' "$SNAP/$(printf '%s' "$window" | sed 's/[^A-Za-z0-9._-]/_/g')"
-}
-
 # Prints Perl expression $2 of snapshot $1, decoded into $s; fails while the
 # file is missing or not JSON.
 snap_get() {
@@ -1658,7 +1643,7 @@ one_pond() {
 	[ "$(printf '%s\n' "$found" | grep -c .)" = 1 ] || return 1
 	POND=${found%% *}
 	window=${found#* }
-	PFEED=$SNAP/$(printf '%s' "${window%% *}" | sed 's/[^A-Za-z0-9._-]/_/g')
+	PFEED=$(snap_file "${window%% *}")
 }
 
 pond_fed() {

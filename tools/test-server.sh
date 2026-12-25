@@ -224,7 +224,7 @@ smoke_fed_opens() {
 		echo "the sidecar found no window: $(rx block call -b "$SIDE" state '{}')" >&2
 		return 1
 	}
-	FEED=$SNAP/$(printf '%s' "$window" | sed 's/[^A-Za-z0-9._-]/_/g')
+	FEED=$(snap_file "$window")
 	SEQ=$(now_ms)
 }
 

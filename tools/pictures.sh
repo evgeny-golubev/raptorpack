@@ -116,11 +116,7 @@ shell=$(focused_block "$S") || exit 1
 
 SIDE=$(open_sidecar "$S" "$shell") || exit 1
 resize "$SIDE" 54 90
-knows_window() {
-	window=$(sidecar_state "$SIDE" window) && [ -n "$window" ]
-}
-within 100 knows_window || fail "the sidecar found no window"
-FEED=$SNAP/$(printf '%s' "$window" | sed 's/[^A-Za-z0-9._-]/_/g')
+FEED=$(feed_of "$SIDE") || exit 1
 
 capture sidecar "$FEED" "$SIDE" "LOG" session
 press "$S" "$SIDE" tab

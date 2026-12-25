@@ -259,6 +259,26 @@ sidecar_state() {
 	rx block call -b "$1" state '{}' | sed -n "s/.*\"$2\": *\"*\([^\",}]*\).*/\1/p"
 }
 
+# Prints window $1's snapshot file in $SNAP, without .json.
+snap_file() {
+	printf '%s\n' "$SNAP/$(printf '%s' "$1" | sed 's/[^A-Za-z0-9._-]/_/g')"
+}
+
+# Prints the snapshot file of sidecar $1, without .json, once the sidecar has
+# found its window.
+feed_of() {
+	i=0
+	until window=$(sidecar_state "$1" window) && [ -n "$window" ]; do
+		i=$((i + 1))
+		if [ "$i" -gt 50 ]; then
+			echo "the sidecar found no window: $(rx block call -b "$1" state '{}')" >&2
+			return 1
+		fi
+		sleep 0.2
+	done
+	snap_file "$window"
+}
+
 # The Unix time of the goldens' header clock, 2026-12-23 09:30 on the server's UTC, as
 # test_view.lua has it.
 golden_clock() {
