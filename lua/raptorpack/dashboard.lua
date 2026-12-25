@@ -4,6 +4,7 @@
 -- self.state is dashboard_view's `st`, and start_tab, the last tab the
 -- snapshot asked to start on. self.cache.lines is the drawn rows, for clicks.
 local snap = require("extensions.raptorpack.snap")
+local block_keys = require("extensions.raptorpack.keys")
 local cli = require("extensions.raptorpack.cli")
 local format = require("extensions.raptorpack.format")
 local view = require("extensions.raptorpack.view")
@@ -254,6 +255,21 @@ for _, set in ipairs({ own_keys, chat_keys, scroll_keys }) do
 	end
 end
 
+local bindable = {
+	{ "up", "Previous Tab, or Scroll CHAT Up" },
+	{ "down", "Next Tab, or Scroll CHAT Down" },
+	{ "left", "Previous Agent" },
+	{ "right", "Next Agent" },
+	{ "tab", "Move Keys to CHAT and Back" },
+	{ "enter", "Go to Agent" },
+	{ "a", "All Sessions or This One" },
+	{ "q", "Close Dashboard" },
+	{ "escape", "Close Dashboard" },
+	{ "pageup", "Page Up" },
+	{ "pagedown", "Page Down" },
+	{ "g", "Scroll to Top" },
+}
+
 --- The rest of `id` after `prefix`, or nil.
 local function after_prefix(id, prefix)
 	return id:sub(1, #prefix) == prefix and id:sub(#prefix + 1) or nil
@@ -292,7 +308,8 @@ M.type = {
 			start(self)
 		end
 		local st = self.state
-		st.drawn_seq = self.cache.env and self.cache.env.seq
+		-- In the cache, as Rex saves each change of the state to disk.
+		self.cache.drawn_seq = self.cache.env and self.cache.env.seq
 		if st.all == nil then
 			st.all = true
 		end
@@ -332,12 +349,13 @@ M.type = {
 		end,
 	},
 	methods = {
+		dashboard_press = block_keys.method("Press a Dashboard Key", bindable, keys),
 		state = function(self)
 			return {
 				session = self.state.own_session,
 				seq = self.cache.monitor and self.cache.monitor.seq,
 				banner = banner(self),
-				drawn_seq = self.state.drawn_seq,
+				drawn_seq = self.cache.drawn_seq,
 			}
 		end,
 	},

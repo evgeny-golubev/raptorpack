@@ -14,6 +14,7 @@ local modules = {
 	"format",
 	"theme",
 	"snap",
+	"keys",
 	"cli",
 	"tab_runner",
 	"box_main",
@@ -305,7 +306,7 @@ end
 function tests.changed_seq_redraws_and_same_seq_does_not_decode()
 	local b = ready()
 	equal(st.loads, 1, "first snapshot decoded")
-	equal(b.state.drawn_seq, 10, "drawn seq")
+	equal(b.cache.drawn_seq, 10, "drawn seq")
 	has(draw(b), "Fix the login", "session title")
 	local redraws = b.redraws
 	publish(10, 101)
@@ -333,14 +334,14 @@ function tests.unreadable_snapshot_is_read_again()
 	equal(#st.logs, 1, "logged")
 	has(st.logs[1], "raptorpack: sidecar: ", "log line")
 	has(draw(b), "Fix the login", "the old snapshot stays")
-	equal(b.state.drawn_seq, 10, "drawn seq")
+	equal(b.cache.drawn_seq, 10, "drawn seq")
 	poll()
 	equal(st.loads, 3, "read again")
 	equal(#st.logs, 1, "the same error is logged once")
 	publish(11, 102)
 	poll()
 	draw(b)
-	equal(b.state.drawn_seq, 11, "the good snapshot is drawn")
+	equal(b.cache.drawn_seq, 11, "the good snapshot is drawn")
 end
 
 function tests.stale_shows_reconnecting_and_ensures_with_backoff()
@@ -687,6 +688,30 @@ function tests.declares_v3_keys()
 	for _, name in ipairs({ "tab", "shift+tab", "enter", "escape", "space", "pageup", "end", "z", "[", "]", ",", "q" }) do
 		equal(type(st.def.keys[name]), "function", "key " .. name)
 	end
+end
+
+function tests.press_method_runs_the_keys()
+	local b = ready()
+	local method = st.def.methods.sidecar_press
+	for _, k in ipairs(method.keys) do
+		equal(type(st.def.keys[k.key]), "function", "key " .. k.key)
+		equal(k.args.key, k.key, "its argument")
+	end
+	method.run(b, { key = "," })
+	equal(b.cache.page ~= nil, true, ", opens the settings")
+	method.run(b, { key = "escape" })
+	equal(b.cache.page, nil, "escape closes them")
+	method.run(b, {})
+	method.run(b, { key = "no such key" })
+end
+
+function tests.drawing_leaves_the_state_alone()
+	local b = ready()
+	local before = real.json.encode(b.state)
+	publish(11, 101)
+	poll()
+	draw(b)
+	equal(real.json.encode(b.state), before, "the state after a draw of a new snapshot")
 end
 
 function tests.ticker_redraws_while_a_turn_runs()

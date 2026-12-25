@@ -327,6 +327,28 @@ smoke_fed_settings() {
 	return "$ok"
 }
 
+# A key that init.lua binds to the sidecar's `press` acts as the sidecar's own,
+# from Rex Server 1.1.0-preview.4 on.
+smoke_rebound_key() {
+	rx block types --json | grep -q '"action": *"sidecar_press"' || {
+		echo "skipped: this Rex Server has no keys for block methods"
+		return 0
+	}
+	init=$HOME/.config/rex/init.lua
+	cp "$init" "$N/init.lua.before" || return 1
+	echo 'rex.bind("n", "dev.raptorpack.sidecar_press", { key = "," })' >>"$init"
+	rx config reload >/dev/null &&
+		rx "do" -s "$S" -e "
+local _, err = rex.call('client.key', { session_id = '$S', block_id = '$SIDE', key = {
+	key = 'key_n', mods = '', consumed_mods = '', text = 'n', unshifted_codepoint = 0, composing = false, action = 'press' } })
+if err then error(err) end" >/dev/null &&
+		wait_capture "$SIDE" "SETTINGS"
+	ok=$?
+	cp "$N/init.lua.before" "$init" && rx config reload >/dev/null || return 1
+	press "$S" "$SIDE" escape || return 1
+	return "$ok"
+}
+
 # A new seq of fixture $1 is drawn by the sidecar within 400 ms, the worst of 5
 # runs; with two arguments, by block $1 from the snapshot and fixture $2.
 timing_fed_redraw() {
@@ -877,6 +899,7 @@ check smoke_fed_draws_boxes
 check smoke_fed_folds_gate
 check smoke_fed_browses
 check smoke_fed_settings
+check smoke_rebound_key
 check timing_fed_redraw big
 check smoke_fed_chat
 check smoke_fed_held

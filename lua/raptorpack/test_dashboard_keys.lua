@@ -14,6 +14,7 @@ local modules = {
 	"format",
 	"theme",
 	"snap",
+	"keys",
 	"cli",
 	"tab_runner",
 	"box_main",
@@ -402,6 +403,26 @@ function tests.clicks_on_tabs_and_counts()
 	equal(b.redraws, redraws, "nothing there")
 	equal(b.state.all, true, "only the left button")
 	equal(#st.runs, 0, "no CLI call")
+end
+
+function tests.press_method_runs_the_keys()
+	local b = ready()
+	local method = st.def.methods.dashboard_press
+	for _, k in ipairs(method.keys) do
+		equal(type(st.def.keys[k.key]), "function", "key " .. k.key)
+	end
+	local all = b.state.all
+	method.run(b, { key = "a" })
+	equal(b.state.all, not all, "a changes the scope")
+end
+
+function tests.drawing_leaves_the_state_alone()
+	local b = ready()
+	local before = real.json.encode(b.state)
+	publish(11, 101)
+	poll()
+	draw(b)
+	equal(real.json.encode(b.state), before, "the state after a draw of a new snapshot")
 end
 
 local names = {}

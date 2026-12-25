@@ -11,6 +11,7 @@
 -- self.cache.held is the number of the held request selected in OPEN, and
 -- self.cache.hub_run the id of the Hub run selected in AGENTS; one at most.
 local snap = require("extensions.raptorpack.snap")
+local block_keys = require("extensions.raptorpack.keys")
 local cli = require("extensions.raptorpack.cli")
 local view = require("extensions.raptorpack.view")
 local tabs = require("extensions.raptorpack.tabs")
@@ -707,6 +708,29 @@ for _, name in ipairs(key_names) do
 	end
 end
 
+-- What a key does depends on the tab: these name its main use.
+local bindable = {
+	{ "tab", "Next Tab" },
+	{ "shift+tab", "Previous Tab" },
+	{ ",", "Settings" },
+	{ "escape", "Close Settings" },
+	{ "up", "Select Previous" },
+	{ "down", "Select Next" },
+	{ "enter", "Open or Go to Selected" },
+	{ "x", "Stop, Cancel or Complete Selected" },
+	{ "[", "Previous Box" },
+	{ "]", "Next Box" },
+	{ "z", "Fold Box" },
+	{ "left", "Previous Scope or Value" },
+	{ "right", "Next Scope or Value" },
+	{ "t", "List or Tree of Changes" },
+	{ "a", "Add Task" },
+	{ "pageup", "Page Up" },
+	{ "pagedown", "Page Down" },
+	{ "home", "Scroll to Top" },
+	{ "end", "Scroll to Bottom" },
+}
+
 --- True while the shown turn (`turn.at` without `ms`), one of its
 --- subagents or a Hub run it opened (`external`) runs.
 function M.running(data, now)
@@ -766,7 +790,8 @@ M.type = {
 		local cols = frame.width
 		self.cache.width, self.cache.drawn, self.cache.gear_row, self.cache.bar = cols, drawn, nil, nil
 		self.cache.minute = os.date("%H:%M", view.clock())
-		self.state.drawn_seq = self.cache.env and self.cache.env.seq
+		-- In the cache, as Rex saves each change of the state to disk.
+		self.cache.drawn_seq = self.cache.env and self.cache.env.seq
 		local list = self.cache.tabs or tabs.list()
 		-- The settings button ends the tab bar, else the clock row. An empty
 		-- row parts the bar from the page.
@@ -935,12 +960,13 @@ M.type = {
 		end,
 	},
 	methods = {
+		sidecar_press = block_keys.method("Press a Sidecar Key", bindable, keys),
 		state = function(self)
 			return {
 				window = self.cache.window,
 				seq = self.cache.monitor and self.cache.monitor.seq,
 				banner = banner(self),
-				drawn_seq = self.state.drawn_seq,
+				drawn_seq = self.cache.drawn_seq,
 			}
 		end,
 	},

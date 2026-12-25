@@ -14,6 +14,7 @@ local modules = {
 	"format",
 	"theme",
 	"snap",
+	"keys",
 	"cli",
 	"tab_runner",
 	"box_main",
