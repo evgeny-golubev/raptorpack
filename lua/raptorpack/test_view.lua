@@ -148,7 +148,11 @@ function tests.fits_any_width()
 	for _, name in ipairs(fixtures()) do
 		local env = load(name)
 		for cols = 1, 60 do
-			fits(view.rows(env, cols, {}, "reconnecting…", "an error that is rather long"), cols, name)
+			fits(
+				view.rows(env, cols, { banner = "reconnecting…", toast = "an error that is rather long" }),
+				cols,
+				name
+			)
 		end
 	end
 	equal(#view.rows(load("one_agent"), 0, {}), 0, "no columns")
@@ -161,12 +165,12 @@ function tests.banner_on_top()
 		"reconnecting…",
 		"Rex link down: run raptorpack doctor",
 	}) do
-		local rows = view.rows(env, 40, {}, banner)
+		local rows = view.rows(env, 40, { banner = banner })
 		equal(text(rows[2]), banner, "row under the header")
 		local want = banner == "reconnecting…" and "yellow" or "red"
 		equal(rows[2][1][2].fg, want, banner .. " colour")
 	end
-	local rows = view.rows(env, 40, {}, nil, "focus failed")
+	local rows = view.rows(env, 40, { toast = "focus failed" })
 	equal(text(rows[2]), "! focus failed", "toast")
 end
 
@@ -175,7 +179,7 @@ function tests.error_without_a_toast()
 	env.data.error = "transcript unreadable"
 	local rows = view.rows(env, 40, {})
 	equal(text(rows[2]), "! transcript unreadable", "error row")
-	rows = view.rows(env, 40, {}, nil, "focus failed")
+	rows = view.rows(env, 40, { toast = "focus failed" })
 	equal(text(rows[2]), "! focus failed", "toast first")
 	equal(text(rows[3]), "! transcript unreadable", "then the error")
 end
@@ -183,19 +187,19 @@ end
 function tests.other_schema_shows_no_data()
 	local env = load("one_agent")
 	env.schema, env.data.members = 2, { "not a member" }
-	local rows = view.rows(env, 40, {}, "RaptorPack updated: restart the plugin")
+	local rows = view.rows(env, 40, { banner = "RaptorPack updated: restart the plugin" })
 	equal(text(rows[2]), "RaptorPack updated: restart the plugin", "banner")
 	has(rows, "No agents in this tab")
 end
 
 function tests.no_snapshot_yet()
-	local rows = view.rows(nil, 40, {}, "reconnecting…")
+	local rows = view.rows(nil, 40, { banner = "reconnecting…" })
 	equal(text(rows[2]), "reconnecting…", "banner")
 	has(rows, "No agents in this tab")
 end
 
 function tests.folded_main()
-	local rows = view.rows(load("one_agent"), 40, { main = true })
+	local rows = view.rows(load("one_agent"), 40, { folded = { main = true } })
 	local last = text(rows[#rows])
 	equal(last:find("▸ Opus 4.7 · main", 1, true) ~= nil, true, "folded title: " .. last)
 	equal(rows[#rows].box, "main", "title row's box")
@@ -203,7 +207,7 @@ function tests.folded_main()
 end
 
 function tests.folded_members()
-	local rows = view.rows(load("two_agents"), 40, { members = true })
+	local rows = view.rows(load("two_agents"), 40, { folded = { members = true } })
 	has(rows, "▸ MEMBERS")
 	for _, row in ipairs(rows) do
 		equal(row.agent, nil, "folded MEMBERS has no member rows")
@@ -314,8 +318,8 @@ function tests.held_selection_is_reversed()
 	end
 	local env = load("chat_talk")
 	equal(reversed(view.rows(env, 40, {})), false, "not selected")
-	equal(reversed(view.rows(env, 40, {}, nil, nil, nil, nil, nil, 5)), true, "selected")
-	equal(reversed(view.rows(env, 40, {}, nil, nil, nil, nil, nil, 6)), false, "another request")
+	equal(reversed(view.rows(env, 40, { held = 5 })), true, "selected")
+	equal(reversed(view.rows(env, 40, { held = 6 })), false, "another request")
 end
 
 local function run_rows(rows)
@@ -373,7 +377,7 @@ end
 function tests.run_selection_is_reversed()
 	local env = load("hub_runs")
 	equal(reversed_text(view.rows(env, 40, {})), "", "not selected")
-	local rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, "codex-docked001")
+	local rows = view.rows(env, 40, { run = "codex-docked001" })
 	equal(reversed_text(rows):find("↗⇄⧉ codex-2", 1, true) ~= nil, true, "selected: " .. reversed_text(rows))
 	has(rows, "running · docked")
 	for _, row in ipairs(run_rows(rows)) do
@@ -381,7 +385,7 @@ function tests.run_selection_is_reversed()
 			equal(row.run, "codex-docked001", "detail row.run")
 		end
 	end
-	rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, "nope")
+	rows = view.rows(env, 40, { run = "nope" })
 	equal(reversed_text(rows), "", "an unknown run")
 end
 
@@ -390,11 +394,11 @@ function tests.held_beside_a_selected_run()
 	env.data.talk = {
 		held = { { name = "claude-1", request = 7, from = "codex-1", why = "deploy" } },
 	}
-	local rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, 7)
+	local rows = view.rows(env, 40, { held = 7 })
 	equal(#held_rows(rows) > 0, true, "held rows")
 	equal(reversed_text(held_rows(rows)) ~= "", true, "held reversed")
 	equal(reversed_text(run_rows(rows)), "", "no run reversed")
-	rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, "codex-running01")
+	rows = view.rows(env, 40, { run = "codex-running01" })
 	equal(reversed_text(held_rows(rows)), "", "held not reversed")
 	equal(reversed_text(run_rows(rows)) ~= "", true, "run reversed")
 end
@@ -408,7 +412,7 @@ function tests.routines_come_after_open()
 	equal(order:find("open routines receipt chat", 1, true) ~= nil, true, "after a turn: " .. order)
 	env.data.members = nil
 	equal(boxes_of(view.rows(env, 40, {})), "routines chat", "without members")
-	local rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, nil, "Triage")
+	local rows = view.rows(env, 40, { routine = "Triage" })
 	for _, row in ipairs(rows) do
 		if row.routine == "Triage" then
 			equal(row[3][2].reverse, true, "the selected one is reversed")
@@ -535,10 +539,10 @@ end
 
 function tests.gear_row()
 	for _, name in ipairs({ "no_agents", "one_agent", "two_agents" }) do
-		local rows, gear = view.rows(load(name), 40, {}, "reconnecting…")
+		local rows, gear = view.rows(load(name), 40, { banner = "reconnecting…" })
 		equal(gear, 1, name .. " gear row")
 		equal(text(rows[gear]):sub(-#view.gear), view.gear, name .. " gear on its row")
-		rows, gear = view.rows(load(name), 40, {}, nil, nil, nil, nil, true)
+		rows, gear = view.rows(load(name), 40, { no_gear = true })
 		equal(gear, nil, name .. " no gear row")
 		equal(text(rows[1]):find(view.gear, 1, true), nil, name .. " no gear")
 	end
@@ -572,7 +576,7 @@ end
 function tests.member_rows()
 	local function members(picked, cols)
 		local out = {}
-		for _, row in ipairs(view.rows(load("two_agents"), cols or 40, {}, nil, nil, nil, picked)) do
+		for _, row in ipairs(view.rows(load("two_agents"), cols or 40, { picked = picked })) do
 			if row.agent then
 				out[#out + 1] = row.agent .. "=" .. text(row)
 			end

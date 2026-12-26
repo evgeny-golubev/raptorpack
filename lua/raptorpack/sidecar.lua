@@ -23,6 +23,8 @@ local box_chat = require("extensions.raptorpack.box_chat")
 local box_routines = require("extensions.raptorpack.box_routines")
 local runner = require("extensions.raptorpack.tab_runner")
 
+local index_of = format.index_of
+
 local M = {}
 
 M.flavor = "dev.raptorpack.sidecar"
@@ -120,14 +122,6 @@ local function run_of(self, id)
 	for _, r in ipairs(type(list) == "table" and list or {}) do
 		if type(r) == "table" and r.id == id then
 			return r
-		end
-	end
-end
-
-local function index_of(list, value)
-	for i, v in ipairs(list) do
-		if v == value then
-			return i
 		end
 	end
 end
@@ -233,25 +227,33 @@ local function tasks_call(self, t, ts, argv)
 	end
 end
 
---- Asks for a new task's text, then runs argv with it. self:input stays
---- outside pcall, as Rex calls fail inside it.
-local function ask_add(self, t, ts, argv)
-	local hint = "Run raptorpack " .. table.concat(argv, " ") .. " TEXT"
+--- Asks for a text in a task and gives it to `done`, unless it's blank. Where
+--- there is no text field, `hint` shows as the toast. self:input stays outside
+--- pcall, as Rex calls fail inside it.
+function M.ask_text(self, title, hint, done)
 	if type(self.input) ~= "function" then
 		snap.toast(self, hint)
 		return
 	end
 	self:after(0, function()
-		local text, err = self:input({ title = "New task", text = "" })
+		local text, err = self:input({ title = title, text = "" })
 		if self.cache.closed then
 			return
 		end
 		if err then
 			snap.toast(self, hint)
 		elseif type(text) == "string" and text:find("%S") then
-			argv[#argv + 1] = text
-			tasks_call(self, t, ts, argv)
+			done(text)
 		end
+	end)
+end
+
+--- Asks for a new task's text, then runs argv with it.
+local function ask_add(self, t, ts, argv)
+	local hint = "Run raptorpack " .. table.concat(argv, " ") .. " TEXT"
+	M.ask_text(self, "New task", hint, function(text)
+		argv[#argv + 1] = text
+		tasks_call(self, t, ts, argv)
 	end)
 end
 
@@ -487,23 +489,11 @@ local function page_rows(self)
 end
 
 --- Asks for the answer to held request `n`, then has the CLI post it as the
---- user's. self:input stays outside pcall, as Rex calls fail inside it.
+--- user's.
 local function answer_held(self, n)
 	local hint = "Answer with raptorpack answer " .. n .. " TEXT"
-	if type(self.input) ~= "function" then
-		snap.toast(self, hint)
-		return
-	end
-	self:after(0, function()
-		local text, err = self:input({ title = "Answer request " .. n, text = "" })
-		if self.cache.closed then
-			return
-		end
-		if err then
-			snap.toast(self, hint)
-		elseif type(text) == "string" and text:find("%S") then
-			run_cli(self, { { "answer", "--sidecar", self.id, "--", tostring(n), text } })
-		end
+	M.ask_text(self, "Answer request " .. n, hint, function(text)
+		run_cli(self, { { "answer", "--sidecar", self.id, "--", tostring(n), text } })
 	end)
 end
 
@@ -523,11 +513,7 @@ local function toggle_run(self, id)
 end
 
 local function focus_index(self)
-	for i, id in ipairs(self.cache.boxes or {}) do
-		if id == self.cache.focus then
-			return i
-		end
-	end
+	return index_of(self.cache.boxes or {}, self.cache.focus)
 end
 
 --- Moves the focus `step` boxes on (first or last with none) and has the
@@ -791,19 +777,17 @@ end
 --- The Session rows and the gear's index in them, if it isn't on the tab bar.
 local function session_rows(self, cols, no_gear)
 	local t = self.cache.toast
-	return view.rows(
-		self.cache.env,
-		cols,
-		self.state.folded or {},
-		banner(self),
-		t and t.text,
-		self.cache.focus,
-		self.cache.picked,
-		no_gear,
-		self.cache.held,
-		self.cache.hub_run,
-		self.cache.routine
-	)
+	return view.rows(self.cache.env, cols, {
+		folded = self.state.folded,
+		banner = banner(self),
+		toast = t and t.text,
+		focus = self.cache.focus,
+		picked = self.cache.picked,
+		no_gear = no_gear,
+		held = self.cache.held,
+		run = self.cache.hub_run,
+		routine = self.cache.routine,
+	})
 end
 
 M.type = {

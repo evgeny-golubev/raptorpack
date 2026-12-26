@@ -185,17 +185,16 @@ end
 
 --- The selected member's boxes: the agent box, GATE, PLAN, AGENTS, OPEN,
 --- the project's ROUTINES, the last turn, the tab's CHAT and LOG; with no turn
---- and no gate only AGENTS, OPEN, ROUTINES and CHAT. `held` is the selected
---- held request, `run` the selected Hub run's id, `routine` the selected
---- routine's name.
-local function boxes(out, data, m, cols, folded, focus, held, run, routine)
+--- and no gate only AGENTS, OPEN, ROUTINES and CHAT. `o` as for M.rows.
+local function boxes(out, data, m, cols, o)
+	local folded, focus = o.folded, o.focus
 	local th = theme.of(m.agent)
 	local accent = { fg = th.accent }
 	local now = M.clock()
-	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus, run)
-	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), held)
+	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus, o.run)
+	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), o.held)
 	local chat = box_chat.chat(talk_of(data), cols, folded, focus)
-	local routines = box_routines.box(data, cols, folded, focus, routine)
+	local routines = box_routines.box(data, cols, folded, focus, o.routine)
 	local list = { agents, open, routines, chat }
 	if filled(data.turn) or filled(data.gate) then
 		list = {
@@ -224,27 +223,31 @@ function M.data(env)
 end
 
 --- The rows of envelope `env` (nil before the first snapshot), and the
---- gear's row, nil with `no_gear` (see sidecar_header). `folded` maps box ids
---- to true, `focus` is the focused box's id; `banner` (snap.banner) and
---- `toast` are texts or nil. `picked` is the member just picked, marked in MEMBERS until a snapshot selects it. A
---- MEMBERS row has row.agent = its member's block. `held` is the number of
---- the selected held request, reversed in OPEN, whose rows have row.held.
---- `run` is the selected Hub run's id, reversed in AGENTS, whose run rows
---- have row.run. `routine` is the selected routine's name, reversed in
---- ROUTINES, whose rows have row.routine.
-function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, run, routine)
+--- gear's row, if any. A row has the field agent (its member's block), held,
+--- run or routine where a click selects that. `o`, all optional:
+---   folded   box ids to true
+---   focus    the focused box's id
+---   banner   snap.banner's text
+---   toast    a text
+---   no_gear  the tab bar has the gear
+---   picked   the member just picked, marked until a snapshot selects it
+---   held     the selected held request's number, reversed in OPEN
+---   run      the selected Hub run's id, reversed in AGENTS
+---   routine  the selected routine's name, reversed in ROUTINES
+function M.rows(env, cols, o)
 	if cols < 1 then
 		return {}
 	end
 	local data = M.data(env)
-	local out = f.concat({ M.sidecar_header(data, cols, no_gear) }, M.notices(cols, banner, toast, data.error))
-	local gear = not no_gear and 1 or nil
+	local out = f.concat({ M.sidecar_header(data, cols, o.no_gear) }, M.notices(cols, o.banner, o.toast, data.error))
+	local folded, focus = o.folded, o.focus
+	local gear = not o.no_gear and 1 or nil
 	local members = members_of(data)
 	if #members == 0 then
 		out[#out + 1] = {}
 		out[#out + 1] = fit({ { "No agents in this tab", dim } }, cols)
 		for _, rows in ipairs({
-			box_routines.box(data, cols, folded, focus, routine),
+			box_routines.box(data, cols, folded, focus, o.routine),
 			box_chat.chat(talk_of(data), cols, folded, focus),
 		}) do
 			for _, row in ipairs(rows) do
@@ -254,7 +257,7 @@ function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, 
 		return out, gear
 	end
 	if #members > 1 then
-		members_box(out, members, picked or data.selected, cols, folded, focus)
+		members_box(out, members, o.picked or data.selected, cols, folded, focus)
 	end
 	local shown = members[1]
 	for _, m in ipairs(members) do
@@ -262,7 +265,7 @@ function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, 
 			shown = m
 		end
 	end
-	boxes(out, data, shown, cols, folded, focus, held, run, routine)
+	boxes(out, data, shown, cols, o)
 	return out, gear
 end
 
