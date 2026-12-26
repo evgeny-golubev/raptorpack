@@ -323,32 +323,37 @@ func (d *dashboards) readTab(ctx context.Context, id string, said conversation) 
 // also without their answers, without the whole text of cut posts, without its runs, and
 // without its chats.
 func (d *dashboards) write(s dashboard.Snapshot) {
+	type cut struct {
+		what string
+		from func()
+	}
+	cuts := []cut{
+		{"whole posts", func() { s.Chats = withoutFull(s.Chats) }},
+		{"runs", func() {
+			for i := range s.Agents {
+				s.Agents[i].Runs = nil
+			}
+			s.RunsCut = true
+		}},
+		{"chats", func() { s.Chats = nil }},
+	}
+	if len(s.Routines) > 0 {
+		cuts = append([]cut{
+			{"routine prompts", func() { s.Routines = shortPrompts(s.Routines) }},
+			{"routine answers", func() { s.Routines = withoutAnswers(s.Routines) }},
+		}, cuts...)
+	}
 	data, err := json.Marshal(s)
-	size, cut := len(data), []string{}
-	if err == nil && len(data) > dashboardLimit && len(s.Routines) > 0 {
-		s.Routines, cut = shortPrompts(s.Routines), append(cut, "routine prompts")
-		data, err = json.Marshal(s)
-	}
-	if err == nil && len(data) > dashboardLimit && len(s.Routines) > 0 {
-		s.Routines, cut = withoutAnswers(s.Routines), append(cut, "routine answers")
-		data, err = json.Marshal(s)
-	}
-	if err == nil && len(data) > dashboardLimit {
-		s.Chats, cut = withoutFull(s.Chats), append(cut, "whole posts")
-		data, err = json.Marshal(s)
-	}
-	if err == nil && len(data) > dashboardLimit {
-		for i := range s.Agents {
-			s.Agents[i].Runs = nil
+	size, done := len(data), []string{}
+	for _, c := range cuts {
+		if err != nil || len(data) <= dashboardLimit {
+			break
 		}
-		s.RunsCut, cut = true, append(cut, "runs")
+		c.from()
+		done = append(done, c.what)
 		data, err = json.Marshal(s)
 	}
-	if err == nil && len(data) > dashboardLimit {
-		s.Chats, cut = nil, append(cut, "chats")
-		data, err = json.Marshal(s)
-	}
-	left := strings.Join(cut, ", ")
+	left := strings.Join(done, ", ")
 	if left != "" && left != d.cut {
 		d.model.log.Warn("Dashboard snapshot too large", "bytes", size, "left_out", left)
 	}
@@ -372,7 +377,6 @@ func shortPrompts(routines []dashboard.Routine) []dashboard.Routine {
 	return short
 }
 
-// withoutAnswers is a copy too.
 func withoutAnswers(routines []dashboard.Routine) []dashboard.Routine {
 	short := slices.Clone(routines)
 	for i := range short {
