@@ -2,21 +2,16 @@
 -- data.routines, and what its keys do. No routines give no rows.
 --
 -- routines = { { name, on, next, state, error, added_by } }, as Go's
--- session.Routine has them.
+-- session.Routine has them. routines_more is how many the snapshot left out.
 
 local M = {}
 
 local f = require("extensions.raptorpack.format")
 local theme = require("extensions.raptorpack.theme")
-local c = f.colours
+local c, plain = f.colours, f.one_line
 
 M.colour = { fg = 141 }
 M.add = "add"
-
---- Text from users and agents on one line, without terminal controls.
-local function plain(s)
-	return (f.plain(s):gsub("%s+", " "))
-end
 
 --- The snapshot's routines, in a list of its own.
 function M.list(data)
@@ -84,7 +79,8 @@ function M.row(r, n, picked, wide)
 		end
 	end
 	local missing = {}
-	if f.width(left) + 1 + f.width(tries[at]) > n then
+	local beside = f.width(tries[at])
+	if f.width(left) + (beside > 0 and beside + 1 or 0) > n then
 		missing[1] = name
 	end
 	if not wide then
@@ -96,9 +92,11 @@ function M.row(r, n, picked, wide)
 	return f.spread(left, tries[at], n, true), missing
 end
 
---- The right end of a ROUTINES title: how many there are, and the add link.
-function M.count(n)
-	return { { n > 0 and n .. " · " or "", c.dim }, { "+ add", M.colour, id = M.add } }
+--- The right end of a ROUTINES title: how many there are, how many `more` were
+--- left out, and the add link.
+function M.count(n, more)
+	local said = (n > 0 and n .. " · " or "") .. (more and more .. " · " or "")
+	return { { said, c.dim }, { "+ add", M.colour, id = M.add } }
 end
 
 --- What Space does with routine `r`, for a footer.
@@ -115,8 +113,15 @@ function M.box(data, cols, folded, focus, selected, height)
 	if #list == 0 then
 		return {}
 	end
+	local left_out = tonumber(data.routines_more) or 0
+	local more = left_out > 0 and "+" .. left_out .. " more" or nil
+	local right = M.count(#list, more)
+	-- A narrow box drops a title's right part that is wider.
+	if more and f.width(right) > cols - 15 then
+		right = { { more, c.dim } }
+	end
 	local out, names = {}, {}
-	f.section(out, cols, M.colour, "ROUTINES", M.count(#list), function(n)
+	f.section(out, cols, M.colour, "ROUTINES", right, function(n)
 		local body, first, last = {}, 1, 1
 		for _, r in ipairs(list) do
 			local picked = r.name == selected

@@ -322,12 +322,14 @@ end
 
 function tests.selects()
 	local talk = council_talk()
-	local rows = box.chat(talk, 40, nil, nil, { selected = 5 })
+	local rows = box.chat(talk, 40, nil, "chat", { selected = 5 })
 	equal(style(rows, "you").reverse, true, "the selected post")
 	equal(style(rows, "you").bold, true, "still bold")
 	equal(style(rows, "claude-1").reverse, nil, "its request's state")
 	equal(screen(rows), screen(box.chat(talk, 40)), "the same text")
-	equal(style(box.chat(talk, 40, nil, nil, { selected = 99 }), "you").reverse, nil, "a post that is gone")
+	equal(style(box.chat(talk, 40, nil, "chat", { selected = 99 }), "you").reverse, nil, "a post that is gone")
+	rows = box.chat(talk, 40, nil, "tabs", { selected = 5 })
+	equal(style(rows, "you").reverse, nil, "not while another box has the keys")
 end
 
 function tests.reveals_the_selected()

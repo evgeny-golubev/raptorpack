@@ -186,6 +186,27 @@ function tests.selected()
 	equal(n > 2, true, "its rows below it too")
 end
 
+function tests.says_how_many_the_snapshot_left_out()
+	local more = rex.json.decode(rex.json.encode(fixture))
+	more.routines_more = 5
+	for _, cols in ipairs({ 40, 24 }) do
+		golden("routines_more", box.box(more, cols), cols)
+		has(box.box(more, cols, { routines = true }), "+5 more")
+	end
+	equal(box.on_add(box.box(more, 40)[2], 34), true, "with the link where it fits")
+	more.routines_more = 1234
+	for cols = 1, 60 do
+		fits(box.box(more, cols), cols)
+	end
+end
+
+function tests.a_name_that_fits_exactly_shows_once()
+	local r = { name = string.rep("n", 22), on = true, next = "by hand" }
+	equal(#one(r, 24, r.name), #one(r, 24) + 1, "only its next start below it")
+	r.name = r.name .. "n"
+	equal(#one(r, 24, r.name), #one(r, 24) + 3, "a cut name too, on two rows")
+end
+
 function tests.folded_and_names()
 	local folded = { routines = true }
 	local rows = box.box(fixture, 40, folded)

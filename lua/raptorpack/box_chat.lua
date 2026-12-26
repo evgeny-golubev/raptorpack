@@ -12,16 +12,12 @@ local M = {}
 
 local f = require("extensions.raptorpack.format")
 local c = f.colours
+local plain = f.one_line
 local gold = { fg = 221 }
 local teal = { fg = 73 }
 
 local name_max = 24 -- columns, as Go's ChatName
 local chat_text = 12 -- columns a question needs beside the names
-
---- Text from other agents on one line, without terminal controls.
-local function plain(s)
-	return (f.plain(s):gsub("%s+", " "))
-end
 
 local function name(s)
 	return f.fit({ { plain(s), c.bold } }, name_max)[1]
@@ -77,8 +73,9 @@ function M.on_dashboard(row, x)
 	return f.id_at(row, x) == M.dashboard
 end
 
---- CHAT's rows for n cells, and the first and last row of post o.selected.
-local function lines_of(talk, n, o)
+--- CHAT's rows for n cells, and the first and last row of post o.selected,
+--- whose name is reversed while CHAT is `focused`.
+local function lines_of(talk, n, o, focused)
 	local out, first, last = {}, nil, nil
 	if (talk.error or "") ~= "" then
 		out = f.wrap(talk.error, n, { { "✗ ", c.red } }, { { "  " } })
@@ -87,7 +84,7 @@ local function lines_of(talk, n, o)
 		-- A request's state has the post that asks, but no text.
 		local post = l.text and l.post
 		local picked = post and post == o.selected
-		out[#out + 1] = row_of(l, n, picked)
+		out[#out + 1] = row_of(l, n, picked and focused)
 		if picked then
 			first = #out
 		end
@@ -129,7 +126,7 @@ end
 ---   height    at most so many rows, with the empty one above the box
 ---   scroll    with height: the rows below the last one shown
 ---   reveal    with height: scroll to the selected post, its first row first
----   selected  the post whose name is reversed
+---   selected  the post whose name is reversed while the box has the focus
 ---   open      the post with its whole text under its line
 ---   no_link   no Dashboard link in the title
 ---   empty     what an empty CHAT says, in place of no rows
@@ -145,7 +142,7 @@ function M.chat(talk, cols, folded, focus, o)
 	if not state.folded then
 		local narrow = cols < f.box_min
 		local first, last
-		rows, first, last = lines_of(talk, narrow and cols or cols - 4, o)
+		rows, first, last = lines_of(talk, narrow and cols or cols - 4, o, state.focus)
 		if o.height then
 			rows = window(rows, o, narrow and 2 or 3, first, last)
 			below = o.scroll
