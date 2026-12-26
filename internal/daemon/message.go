@@ -65,6 +65,7 @@ func (h *hubs) message(ctx context.Context, c *client, p wire.DashboardMessage) 
 // idle fails unless the same agent is still in front and waits for its next task. Rex
 // and the agent's own files must not disagree, as one of them can be late.
 func (h *hubs) idle(a wire.AgentPane) error {
+	own := h.ownState(a.BlockID, identity(a)) // before the rest, as it can take seconds
 	inFront, err := h.inFront(a.SessionID, a.BlockID, agent.IsHub(a.Label))
 	switch {
 	case gone(err):
@@ -74,7 +75,6 @@ func (h *hubs) idle(a wire.AgentPane) error {
 	case inFront != identity(a):
 		return errors.New("the agent isn't in front in its pane any more: it has ended, or runs another program there")
 	}
-	own := h.ownState(a.BlockID, inFront)
 	state, err := h.stateNow(a.SessionID, a.BlockID)
 	switch {
 	case gone(err):

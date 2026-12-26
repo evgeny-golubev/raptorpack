@@ -100,7 +100,8 @@ func TestMessage(t *testing.T) {
 				if pasted {
 					d.rex.BeforeAnswer("input", change)
 				} else {
-					// After the daemon has looked the agent up.
+					// After the daemon has looked the agent up, but its files tell their state right then.
+					d.says(c.own)
 					processes, once := d.h.talk.processes, sync.OnceFunc(change)
 					d.h.talk.processes = func(ctx context.Context, pid int) (map[int]agent.Process, error) {
 						once()
@@ -141,6 +142,38 @@ func TestMessageToAChangedProgram(t *testing.T) {
 	}
 	wantRefused(t, "a new start", d.sends(d.dash, block, "x"), wire.CodeFailed, "nothing was typed: the agent isn't in front")
 	d.wantTyped(block)
+}
+
+// Its files can take seconds to read, and in that time it can end.
+func TestMessageToAnAgentThatEndsWhileItsFilesAreRead(t *testing.T) {
+	d := newMessageTrial(t)
+	block := d.partner("idle").BlockID
+	d.h.adapters = agentFiles{agent.Codex: slowFiles{d.h.adapters[agent.Codex], func() {
+		d.rex.SetProcess(block, program(1, "-zsh", "/src"))
+	}}}
+	wantRefused(t, "a shell", d.sends(d.dash, block, "x"), wire.CodeFailed, "nothing was typed: the agent isn't in front")
+	d.wantTyped(block)
+}
+
+type slowFiles struct {
+	agent.Adapter
+	meanwhile func()
+}
+
+func (f slowFiles) Session(ctx context.Context, p agent.Pane) (*agent.Session, error) {
+	f.meanwhile()
+	return f.Adapter.Session(ctx, p)
+}
+
+// As in a daemon that just started, when nothing has asked Rex yet.
+func TestMessageIsTheFirstCallToRex(t *testing.T) {
+	d := newMessageTrial(t)
+	d.rex.SetStatus(d.claude.block, rex.StatusRecord{State: "idle"})
+	d.h.mu.Lock()
+	d.h.opener.rex = nil
+	d.h.mu.Unlock()
+	uiMust(t, d.sends(d.dash, d.claude.block, "x"))
+	d.wantTyped(d.claude.block, "x", "enter")
 }
 
 func TestMessageToAnAgentThatIsNoRun(t *testing.T) {

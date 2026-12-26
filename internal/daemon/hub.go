@@ -439,11 +439,18 @@ func (h *hubs) look() func(hub.Run) (hubPlace, error) {
 	}
 }
 
-func (h *hubs) call(method string, params, out any) error {
+func (h *hubs) connect() error {
 	if h.opener.rex == nil {
 		if h.opener.rex = h.model.connection(); h.opener.rex == nil {
 			return errNoRex
 		}
+	}
+	return nil
+}
+
+func (h *hubs) call(method string, params, out any) error {
+	if err := h.connect(); err != nil {
+		return err
 	}
 	return h.opener.call(h.ctx, method, params, out)
 }
@@ -453,6 +460,9 @@ func (h *hubs) closePane(session, block string) error {
 }
 
 func (h *hubs) block(session, block, method string, args, out any) error {
+	if err := h.connect(); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(h.ctx, h.opener.limit)
 	defer cancel()
 	_, err := h.opener.rex.Block(ctx, session, block, method, args, out)
