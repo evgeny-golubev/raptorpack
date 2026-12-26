@@ -859,7 +859,7 @@ update`. `make check-release` builds and checks it, and publishes nothing.
 
 ## 2.6: One look for both panels, and routines
 
-The plan is `docs/plans/20261226-dashboard-routines.md`. The user's guide to routines is
+The plan is `docs/plans/completed/20261226-dashboard-routines.md`. The user's guide to routines is
 [routines.md](routines.md).
 
 ### The panels
@@ -2345,7 +2345,7 @@ starts the daemon first, and turning the setting off later closes nothing.
 | 6 Setup | `setup`, `doctor`, `update` and `uninstall` for the Lua plugin |
 | 7 Release | Docs and pictures. Only the release itself is left, see [Making a release](developing.md#making-a-release) |
 
-2.6 had one plan, `docs/plans/20261226-dashboard-routines.md`. 2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
+2.6 had one plan, `docs/plans/completed/20261226-dashboard-routines.md`. 2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
 
 Rules for the plans: a task lists every file it touches, shared ones such as
 `go.mod`, `Makefile`, `internal/cli/cli.go`, `internal/wire/wire.go` and
