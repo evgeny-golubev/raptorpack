@@ -301,10 +301,10 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** none
 
-- [ ] `Parse(text)`: a cron line of five fields or `YYYY-MM-DD HH:MM`, with an error that says what is wrong
-- [ ] `Next(after, zone)`, none for a date that has passed, and `Words()` such as "weekdays 07:00", "Mon 06:00", "once 24 Dec 09:00", or the cron line
-- [ ] write tests for each kind, both clock changes, the end of a month, 29 February, a line that never comes, and a changed time zone
-- [ ] run tests - must pass
+- [x] `Parse(text)`: a cron line of five fields or `YYYY-MM-DD HH:MM`, with an error that says what is wrong
+- [x] `Next(after, zone)`, none for a date that has passed, and `Words()` such as "weekdays 07:00", "Mon 06:00", "once 24 Dec 09:00", or the cron line
+- [x] write tests for each kind, both clock changes, the end of a month, 29 February, a line that never comes, and a changed time zone
+- [x] run tests - must pass
 
 ### Task 12: Routines in the database
 
