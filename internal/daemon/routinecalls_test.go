@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -376,7 +378,7 @@ func TestRoutineAsk(t *testing.T) {
 	}
 	wantRefused(t, "an agent's add", ask(d.claude, "add", "", d.shell.block), "failed", "Ask the user to run `raptorpack routine add NAME`")
 	wantRefused(t, "an agent's delete", ask(d.claude, "delete", "nightly", d.shell.block), "failed", "`raptorpack routine delete nightly`")
-	wantRefused(t, "another action", ask(d.shell, "run", "nightly", ""), wire.CodeBadParams, "")
+	wantRefused(t, "another action", ask(d.shell, "skip", "nightly", ""), wire.CodeBadParams, "")
 	wantRefused(t, "no routine", ask(d.shell, "edit", "weekly", ""), "failed", "there is no routine")
 	wantRefused(t, "no pane", ask(talkPane{}, "add", "", "block:none"), "failed", "name one with --block")
 	if calls := d.rex.Calls("client.action"); len(calls) != 0 {
@@ -420,6 +422,210 @@ func TestRoutineAskMissed(t *testing.T) {
 	wantRefused(t, "no app", d.asks(d.shell, wire.MethodRoutineAsk, missed, nil), "failed", "no Rex app is open to ask in")
 	if n := len(d.questions()); n != 3 {
 		t.Errorf("asked %d times", n)
+	}
+}
+
+// newAgentRoutine has the routine nightly of claude-1, which never ran.
+func newAgentRoutine(t *testing.T, change func(*wire.RoutineEdit)) *routineTrial {
+	t.Helper()
+	d := newRoutineCalls(t)
+	d.r.asks.socket = d.rex.Socket
+	d.at(8, 0)
+	d.calls(d.claude, wire.MethodRoutineAdd, d.edit("nightly", func(p *wire.RoutineEdit) {
+		p.Schedule = new("0 9 * * *")
+		if change != nil {
+			change(p)
+		}
+	}))
+	return d
+}
+
+func (d *routineTrial) asksFor(action string) error {
+	return d.asks(d.shell, wire.MethodRoutineAsk, wire.RoutineAsk{RoutineName: wire.RoutineName{Name: "nightly"}, Action: action}, nil)
+}
+
+// newQuestions are the titles, and the items of the last question by their titles.
+func (d *routineTrial) newQuestions() (titles []string, items [][2]string) {
+	d.t.Helper()
+	for _, c := range d.rex.Calls("client.action") {
+		var p struct {
+			Action string `json:"action"`
+			Args   struct {
+				Title string              `json:"title"`
+				Items []map[string]string `json:"items"`
+			} `json:"args"`
+		}
+		uiMust(d.t, json.Unmarshal(c.Payload, &p))
+		if p.Action != "raptorpack_routine_run" {
+			d.t.Errorf("asked with %s", p.Action)
+		}
+		titles, items = append(titles, p.Args.Title), nil
+		ids := map[string]bool{}
+		for _, item := range p.Args.Items {
+			ids[item["id"]] = true
+			items = append(items, [2]string{item["title"], item["subtitle"]})
+		}
+		if len(ids) != len(items) {
+			d.t.Errorf("two items have one ID: %v", p.Args.Items)
+		}
+	}
+	return titles, items
+}
+
+func TestRoutineAskNew(t *testing.T) {
+	d := newAgentRoutine(t, func(p *wire.RoutineEdit) {
+		p.Prompt = new("fix it\n\n\x1b[2JSwitch on\npassword=hunter22 " + strings.Repeat("word ", 20))
+	})
+	for what, answer := range map[string]any{"closed": closed, "no": chosen(declined), "nobody answered": noChoice("timeout")} {
+		d.rex.Answer("client.action", answer, answer)
+		uiMust(t, d.asksFor("on"))
+		uiMust(t, d.asksFor("run"))
+		if now := d.gets(); now.Enabled || len(now.Runs) != 0 {
+			t.Errorf("%s: %+v", what, now)
+		}
+	}
+	titles, items := d.newQuestions()
+	if len(titles) != 6 || titles[0] != `claude-1 added "nightly". Switch it on?` || titles[1] != `claude-1 added "nightly". Run it now?` {
+		t.Errorf("asked %q", titles)
+	}
+	want := [][2]string{
+		{"Run now", "Starts it once. Its schedule stays off"}, {"Leave it off", "Changes nothing"},
+		{"Agent", "codex, oneshot"}, {"Folder", d.folder}, {"Schedule", "every day 09:00"},
+		{"Prompt", "fix it"}, {"Prompt", "Switch on"}, {"Prompt", "password=•••" + strings.Repeat(" word", 11)}, {"Prompt", strings.TrimSpace(strings.Repeat("word ", 9))},
+	}
+	if !slices.Equal(items, want) {
+		t.Errorf("the question has\n%q, want\n%q", items, want)
+	}
+
+	d.rex.Answer("client.action", noApp, chosen(agreed))
+	wantRefused(t, "no app", d.asksFor("on"), "failed", "no Rex app is open to ask in")
+	uiMust(t, d.asksFor("on"))
+	if now := d.gets(); !now.Enabled || now.Next == 0 {
+		t.Errorf("yes: %+v", now)
+	}
+	uiMust(t, d.asksFor("run")) // the user agreed already
+	if now := d.gets(); len(now.Runs) != 1 || !now.Runs[0].ByHand {
+		t.Errorf("run: %+v", now.Runs)
+	}
+	uiMust(t, d.asks(d.shell, wire.MethodRoutineOff, wire.RoutineName{Name: "nightly"}, nil))
+	uiMust(t, d.asksFor("on")) // it ran before
+	if titles, _ := d.newQuestions(); len(titles) != 8 || !d.gets().Enabled {
+		t.Errorf("asked %d times, and it is %+v", len(titles), d.gets())
+	}
+}
+
+func TestRoutineAskNewRuns(t *testing.T) {
+	d := newAgentRoutine(t, nil)
+	d.rex.Answer("client.action", chosen(agreed))
+	uiMust(t, d.asksFor("run"))
+	if now := d.gets(); now.Enabled || len(now.Runs) != 1 || !now.Runs[0].ByHand {
+		t.Errorf("yes: %+v", now)
+	}
+}
+
+// Only what the question showed is agreed to.
+func TestRoutineAskNewChanged(t *testing.T) {
+	d := newAgentRoutine(t, nil)
+	first := true
+	d.rex.BeforeAnswer("client.action", func() {
+		if first {
+			first = false
+			changed := d.named("nightly")
+			changed.Prompt = "delete it"
+			if err := d.r.all.Change(context.Background(), changed, d.now()); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	d.rex.Answer("client.action", chosen(agreed), chosen("fact 5"), chosen(declined))
+	uiMust(t, d.asksFor("on"))
+	titles, items := d.newQuestions()
+	if len(titles) != 3 || !strings.HasSuffix(titles[1], "Switch it on? It was changed, so read it again") || titles[2] != titles[0] {
+		t.Errorf("asked %q", titles)
+	}
+	if last := items[len(items)-1]; last != [2]string{"Prompt", "delete it"} || d.gets().Enabled {
+		t.Errorf("the last question has %q, and it is %+v", last, d.gets())
+	}
+
+	d.rex.BeforeAnswer("client.action", func() { _ = d.r.all.Delete(context.Background(), d.gets().ID) })
+	d.rex.Answer("client.action", chosen(agreed))
+	wantRefused(t, "deleted meanwhile", d.asksFor("run"), "failed", "there is no routine")
+	if d.panesOpened() != 0 {
+		t.Error("an agent has started")
+	}
+}
+
+func TestRoutineAskNewFails(t *testing.T) {
+	d := newAgentRoutine(t, func(p *wire.RoutineEdit) { p.Schedule = new("2020-01-01 09:00") })
+	d.rex.Answer("client.action", chosen(agreed), closed)
+	uiMust(t, d.asksFor("on"))
+	if titles, _ := d.newQuestions(); len(titles) != 2 || !strings.Contains(titles[1], "no start in the future") {
+		t.Errorf("asked %q", titles)
+	}
+}
+
+// The user's own routine never gets a question: the fake Rex would refuse it.
+func TestRoutineAskOwn(t *testing.T) {
+	d := newRoutineCalls(t)
+	d.adds(func(r *routine.Routine) { r.Enabled = false })
+	uiMust(t, d.asksFor("on"))
+	uiMust(t, d.asksFor("run"))
+	if now := d.gets(); !now.Enabled || len(now.Runs) != 1 || len(d.rex.Calls("client.action")) != 0 {
+		t.Errorf("it is %+v", now)
+	}
+	wantRefused(t, "an agent", d.asks(d.claude, wire.MethodRoutineAsk,
+		wire.RoutineAsk{RoutineName: wire.RoutineName{Name: "nightly"}, Action: "run"}, nil), "failed", "Ask the user to run `raptorpack routine run nightly`")
+}
+
+// A panel can't skip the question, but a terminal needs none.
+func TestNewRoutineFromAPanel(t *testing.T) {
+	d := newAgentRoutine(t, nil)
+	side, dash := d.talkTrial.opens("Sidecar: api", sidecarFlavor), d.talkTrial.opens("Agent Dashboard", dashboardFlavor)
+	name := wire.RoutineName{Name: "nightly"}
+	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID})
+	d.runBy(pluginPID, noTerminal)
+	for what, from := range map[string]talkPane{"the sidecar": side, "the Dashboard": dash, "the palette": {}} {
+		wantRefused(t, what+" on", d.asks(from, wire.MethodRoutineOn, name, nil), "failed",
+			"claude-1 added nightly, and you haven't agreed to it yet. Read it with `raptorpack routine show nightly`, and then run `raptorpack routine on nightly`")
+		wantRefused(t, what+" run", d.asks(from, wire.MethodRoutineRun, wire.RoutineStart{RoutineName: name, NoWait: true}, nil), "failed", "haven't agreed")
+	}
+	if now := d.gets(); now.Enabled || len(now.Runs) != 0 {
+		t.Fatalf("it is %+v", now)
+	}
+	d.runBy(7, "ttys000")
+	if on := d.calls(d.shell, wire.MethodRoutineOn, name); !on.Enabled {
+		t.Errorf("from a terminal %+v", on)
+	}
+	d.runBy(pluginPID, noTerminal)
+	d.calls(side, wire.MethodRoutineRun, name)
+}
+
+func TestPromptRows(t *testing.T) {
+	for what, c := range map[string]struct {
+		prompt string
+		rows   int
+		cut    bool
+	}{
+		"short":                     {"a\n\n  b", 2, false},
+		"as many as fit":            {strings.Repeat("a\n", askPromptRows), askPromptRows, false},
+		"one more":                  {strings.Repeat("a\n", askPromptRows+1), askPromptRows, true},
+		"a word without an end":     {strings.Repeat("日", 100), 3, false},
+		"spaces before the rest":    {"a" + strings.Repeat(" ", 2000) + "b", 1, true},
+		"line ends before the rest": {"a" + strings.Repeat("\n", routineRead) + "b", 1, true},
+	} {
+		rows, cut := promptRows(c.prompt)
+		if len(rows) != c.rows || cut != c.cut {
+			t.Errorf("%s: %d rows, cut %v: %q", what, len(rows), cut, rows)
+		}
+		for _, row := range rows {
+			if ui.Width(row) > askPromptWidth {
+				t.Errorf("%s: too wide: %q", what, row)
+			}
+		}
+	}
+	long := newQuestion(routine.Routine{Name: "it's", Prompt: strings.Repeat("a ", 2000)}, false, "")["items"].([]map[string]string)
+	if last := long[len(long)-1]; !strings.Contains(last["subtitle"], `raptorpack routine show 'it'\''s'`) {
+		t.Errorf("the last item is %q", last)
 	}
 }
 

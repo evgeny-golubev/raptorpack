@@ -160,7 +160,10 @@ end
 --- Does what `key` means for the selected routine `r`, if anything.
 function M.press(self, key, r, run)
 	local name = r.name
-	if key == "space" then
+	if r.state == "new" and (key == "space" or key == "r") then
+		-- The user has to see what an agent wrote before it runs.
+		run(self, { { "routine", "ask", key == "r" and "run" or "on", "--block", self.id, "--", name } })
+	elseif key == "space" then
 		run(self, { { "routine", r.on and "off" or "on", "--", name } })
 	elseif key == "enter" then
 		run(self, { { "routine", "open", "--block", self.id, "--", name } })

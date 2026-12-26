@@ -179,6 +179,8 @@ const (
 
 	// MethodRoutineAsk takes a RoutineAsk. The daemon asks the user in Rex's palette, and
 	// answers as soon as the question is there. It fails with CodeFailed when it can't ask.
+	// It only asks about on and run for a routine that an agent added and that never ran. The
+	// plugin's MethodRoutineOn and MethodRoutineRun for such a one are refused.
 	MethodRoutineAsk = "routine_ask"
 
 	// MethodRoutineFolders takes a RoutineFolders and gives it with its Folders.
@@ -620,7 +622,7 @@ type RoutineOpen struct {
 
 type RoutineAsk struct {
 	RoutineName        // empty for add and missed
-	Action      string `json:"action"` // add, edit, delete or missed
+	Action      string `json:"action"` // add, edit, delete, on, run or missed
 	// Block is a pane of the session to ask in, or empty for the one in Hello.Block.
 	Block string `json:"block_id,omitempty"`
 }

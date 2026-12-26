@@ -384,7 +384,13 @@ func (t *talk) isUser(ctx context.Context, c *client, flavor string) (bool, erro
 	if p, ours := t.ui.panes(t.model.status().Rex.InstanceID)[c.hello.Block]; !ours || p.Flavor != flavor || c.pid <= 0 {
 		return false, nil
 	}
-	parent, tty, err := t.parent(ctx, c.pid)
+	return t.byPlugin(ctx, c.pid)
+}
+
+// byPlugin tells whether the plugin process has started this one: for a block, or for a
+// palette action.
+func (t *talk) byPlugin(ctx context.Context, pid int) (bool, error) {
+	parent, tty, err := t.parent(ctx, pid)
 	if err != nil || parent <= 0 || tty != noTerminal {
 		return false, err
 	}

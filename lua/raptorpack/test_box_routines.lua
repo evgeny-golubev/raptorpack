@@ -240,6 +240,12 @@ function tests.keys()
 		"routine on -- Nightly review|routine run --no-wait -- Nightly review|routine skip -- Nightly review",
 		"off and missed"
 	)
+	r.state = "new"
+	equal(
+		presses(r, { "space", "r", "x" }),
+		"routine ask on --block side -- Nightly review|routine ask run --block side -- Nightly review",
+		"an agent's new one is asked about"
+	)
 	box.ask_add({ id = "side" }, function(_, list)
 		equal(table.concat(list[1], " "), "routine ask add --block side", "add")
 	end)

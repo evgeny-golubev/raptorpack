@@ -5,10 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
@@ -21,15 +25,19 @@ const (
 	routineShownError = 200         // columns, in a list of runs
 	routineAskWait    = time.Second // Rex says by then that it can't ask, and a panel's call has 5
 	routineSoon       = 700 * time.Millisecond
+
+	askPromptRows  = 10 // of an agent's prompt, in the question about it
+	askPromptWidth = 70 // columns
+
+	agreed   = "yes" // the answers that aren't a fact's
+	declined = "no"
 )
 
 func (r *routines) handle(to *server) {
 	r.hubs.talk.serve(to, map[string]talkMethod{
 		wire.MethodRoutineList: taking(r.list), wire.MethodRoutineShow: taking(r.show),
 		wire.MethodRoutineAdd: taking(r.add), wire.MethodRoutineEdit: taking(r.edit),
-		wire.MethodRoutineOn: r.named("on", func(ctx context.Context, id int64) error {
-			return r.all.Switch(ctx, id, true, r.hubs.talk.now())
-		}),
+		wire.MethodRoutineOn: r.named("on", r.on),
 		wire.MethodRoutineOff: r.named("off", func(ctx context.Context, id int64) error {
 			return r.all.Switch(ctx, id, false, r.hubs.talk.now())
 		}),
@@ -44,6 +52,10 @@ func (r *routines) handle(to *server) {
 		wire.MethodRoutineDelete: r.named("delete", r.all.Delete),
 		wire.MethodRoutineAsk:    taking(r.ask), wire.MethodRoutineFolders: taking(r.folders),
 	})
+}
+
+func (r *routines) on(ctx context.Context, id int64) error {
+	return r.all.Switch(ctx, id, true, r.hubs.talk.now())
 }
 
 // named is a call that does one thing with a routine.
@@ -62,6 +74,15 @@ func (r *routines) change(ctx context.Context, who talker, action, name string, 
 	found, err := r.all.Get(ctx, name)
 	if err != nil {
 		return nil, err
+	}
+	if (action == "on" || action == "run") && isNew(found) {
+		// A panel shows little of it. A terminal gets it printed.
+		if panel, err := r.hubs.talk.byPlugin(ctx, who.pid); err != nil {
+			return nil, fmt.Errorf("can't tell who runs this, so nothing was changed. Try again: %w", err)
+		} else if panel {
+			return nil, fmt.Errorf("%s added %s, and you haven't agreed to it yet. Read it with `%s`, and then run `%s`", ui.Clean(found.AddedBy), found.Name,
+				wire.RoutineCommand("raptorpack", "show", found.Name), wire.RoutineCommand("raptorpack", action, found.Name))
+		}
 	}
 	defer r.hubs.talk.tell()
 	if err := do(ctx, found.ID); err != nil {
@@ -212,9 +233,10 @@ func (r *routines) edit(ctx context.Context, who talker, p wire.RoutineEdit) (an
 }
 
 // ask has the plugin's palette action ask, which changes the routine itself, or asks about
-// the missed starts. What fails once the question is there, the question shows.
+// the missed starts or an agent's new routine. Any other routine is switched on or started
+// at once. What fails once the question is there, the question shows.
 func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any, error) {
-	if !slices.Contains([]string{"add", "edit", "delete", "missed"}, p.Action) {
+	if !slices.Contains([]string{"add", "edit", "delete", "on", "run", "missed"}, p.Action) {
 		return nil, errBadTalk
 	}
 	action, name := p.Action, cmp.Or(p.Name, "NAME")
@@ -225,6 +247,7 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 		return nil, err
 	}
 	args := map[string]string{}
+	var found routine.Routine
 	switch p.Action {
 	case "missed":
 		missed, err := r.missed()
@@ -234,12 +257,19 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 		if len(missed) == 0 {
 			return nil, errors.New("no routine has a missed start to run now")
 		}
-	case "edit", "delete":
-		found, err := r.all.Get(ctx, p.Name)
-		if err != nil {
+	case "edit", "delete", "on", "run":
+		var err error
+		if found, err = r.all.Get(ctx, p.Name); err != nil {
 			return nil, err
 		}
 		args["name"] = found.Name
+		switch {
+		case isNew(found):
+		case p.Action == "on":
+			return r.change(ctx, who, p.Action, found.Name, r.on)
+		case p.Action == "run":
+			return r.change(ctx, who, p.Action, found.Name, r.start)
+		}
 	}
 	panes := r.hubs.model.allPanes().panes
 	i := slices.IndexFunc(panes, func(pane rexPane) bool { return pane.block == cmp.Or(p.Block, who.pane) })
@@ -249,9 +279,12 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 	done := make(chan error, 1)
 	go func() {
 		var err error
-		if p.Action == "missed" {
+		switch p.Action {
+		case "missed":
 			err = r.askMissed(panes[i].session)
-		} else {
+		case "on", "run":
+			err = r.askNew(panes[i].session, found, p.Action == "run")
+		default:
 			_, err = r.asks.answer(r.hubs.ctx, "raptorpack_routine_"+p.Action, args, panes[i].session)
 		}
 		if err != nil && r.hubs.ctx.Err() == nil {
@@ -265,6 +298,105 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 	case <-time.After(routineAskWait):
 		return nil, nil
 	}
+}
+
+// askNew switches on or starts an agent's new routine, if the user agrees to what it does.
+// It asks again after a change, and when the user picked one of the facts.
+func (r *routines) askNew(session string, shown routine.Routine, run bool) error {
+	ctx, why := r.hubs.ctx, ""
+	for {
+		answer, err := r.asks.answer(ctx, "raptorpack_routine_run", newQuestion(shown, run, why), session)
+		if err != nil || answer.Choice == "" || answer.Choice == declined {
+			return err
+		}
+		now, err := r.all.Get(ctx, shown.Name)
+		if err != nil {
+			return err
+		}
+		switch {
+		case answer.Choice != agreed:
+			why = ""
+		case !reflect.DeepEqual(now, shown):
+			why = "It was changed, so read it again"
+		case run:
+			if r.start(ctx, now.ID) != nil { // the error can have a part of the prompt
+				r.hubs.log.Warn("a new routine wasn't started", "routine", now.ID)
+			}
+			return nil
+		default:
+			if err = r.on(ctx, now.ID); err == nil {
+				r.hubs.talk.tell()
+				return nil
+			}
+			why = err.Error()
+		}
+		shown = now
+	}
+}
+
+// newQuestion has the choices first and then what the routine does. An agent's words are
+// only in subtitles, or they could pass for a choice.
+func newQuestion(r routine.Routine, run bool, why string) map[string]any {
+	title, yes, effect := "Switch it on?", "Switch on", "It then starts by its schedule"
+	switch {
+	case run:
+		title, yes, effect = "Run it now?", "Run now", "Starts it once. Its schedule stays off"
+	case r.Schedule == "":
+		effect = "It has no schedule, so it still only starts by hand"
+	}
+	items := []map[string]string{
+		{"id": agreed, "title": yes, "subtitle": effect},
+		{"id": declined, "title": "Leave it off", "subtitle": "Changes nothing"},
+	}
+	fact := func(name, value, icon string) {
+		items = append(items, map[string]string{
+			"id": "fact " + strconv.Itoa(len(items)), "title": name, "subtitle": value, "icon": icon,
+		})
+	}
+	how := string(r.Agent) + ", " + string(r.Mode)
+	switch {
+	case r.Reuse:
+		how += ", with an agent that is there already"
+	case r.Mode == hub.Interactive:
+		how += ", with a new agent each time"
+	}
+	fact("Agent", how, "person")
+	fact("Folder", ui.Clean(r.Folder), "folder")
+	when := "by hand"
+	if schedule, err := routine.Parse(r.Schedule); err == nil {
+		when = schedule.Words()
+	}
+	fact("Schedule", when, "clock")
+	rows, cut := promptRows(r.Prompt)
+	for _, row := range rows {
+		fact("Prompt", row, "document")
+	}
+	if cut {
+		fact("The prompt goes on", "Read all of it with `"+wire.RoutineCommand("raptorpack", "show", r.Name)+"`", "document")
+	}
+	title = fmt.Sprintf("%s added %q. %s %s", ui.Clean(r.AddedBy), r.Name, title, ui.Clean(why))
+	return map[string]any{"title": strings.TrimSpace(title), "items": items}
+}
+
+// promptRows is the start of a prompt in rows for a question, masked, and whether there is more.
+func promptRows(prompt string) (rows []string, cut bool) {
+	text := dashboard.ClipPrompt(routineStartOf(prompt))
+	cut = len(prompt) > routineRead || strings.HasSuffix(text, "…")
+	for line := range strings.Lines(text) {
+		line = strings.Join(strings.Fields(ui.Clean(line)), " ")
+		for line != "" {
+			if len(rows) == askPromptRows {
+				return rows, true
+			}
+			row := ui.Clip(line, askPromptWidth)
+			if i := strings.LastIndexByte(row, ' '); i > 0 && len(row) < len(line) {
+				row = row[:i]
+			}
+			rows = append(rows, row)
+			line = strings.TrimSpace(line[len(row):])
+		}
+	}
+	return rows, cut
 }
 
 func (r *routines) folders(_ context.Context, _ talker, p wire.RoutineFolders) (any, error) {

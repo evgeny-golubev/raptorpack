@@ -23,7 +23,7 @@ import (
 const (
 	routineBlocked = rex.PaneBlocked // its run goes on, and its agent needs the user
 	routineMissed  = "missed"
-	routineNew     = "new" // from an agent, and nobody switched it on or ran it
+	routineNew     = "new" // see isNew
 )
 
 const routineRead = 8_000 // bytes
@@ -180,7 +180,7 @@ func showRoutine(r routine.Routine, blocked []string, now time.Time) dashboard.R
 	case ran:
 		shown.State = string(last.State)
 		shown.Error = routineText(last.Error)
-	case r.AddedBy != "" && !r.Enabled:
+	case isNew(r):
 		shown.State = routineNew
 	}
 	for _, run := range r.Runs {
@@ -191,6 +191,9 @@ func showRoutine(r routine.Routine, blocked []string, now time.Time) dashboard.R
 	}
 	return shown
 }
+
+// isNew tells of a routine with its runs that the user hasn't agreed to yet.
+func isNew(r routine.Routine) bool { return r.AddedBy != "" && !r.Enabled && len(r.Runs) == 0 }
 
 func missedWords(r routine.Routine, now time.Time) string {
 	return fmt.Sprintf("%d since %s", r.MissedCount, routine.When(r.Missed, now))

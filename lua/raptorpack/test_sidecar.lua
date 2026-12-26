@@ -1612,7 +1612,7 @@ function tests.routines_keys_act_on_the_selected_one()
 		press(b, key)
 	end
 	run()
-	equal(argvs(), "routine on -- Dependencies|routine open --block side -- Dependencies", "a new one")
+	equal(argvs(), "routine ask on --block side -- Dependencies|routine open --block side -- Dependencies", "a new one")
 	equal(st.started[1].timeout, 5, "a short call")
 	st.started = {}
 	down_to_routine(b, "Triage")

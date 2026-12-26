@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -69,11 +70,11 @@ func TestRoutineArguments(t *testing.T) {
 		{[]string{"open", "--block", "b"}, "name one routine"},
 		{[]string{"open", "nightly", "--run", "x"}, `"x" isn't a number from 1`},
 		{[]string{"delete"}, "name one routine"},
-		{[]string{"ask"}, "say add or missed, or edit or delete with a routine's name"},
+		{[]string{"ask"}, "say add or missed, or edit, delete, on or run with a routine's name"},
 		{[]string{"ask", "missed", "nightly"}, "say add or missed, or edit"},
 		{[]string{"ask", "add", "nightly"}, "say add or missed, or edit"},
 		{[]string{"ask", "delete", "--block", "b"}, "say add or missed, or edit"},
-		{[]string{"ask", "run", "nightly"}, "say add or missed, or edit"},
+		{[]string{"ask", "run"}, "say add or missed, or edit"},
 		{[]string{"folders", "nightly"}, "only options"},
 		{[]string{"add"}, "the routine's name is missing"},
 		{[]string{"add", "nightly", "--", "fix it"}, "name the agent with --agent"},
@@ -127,6 +128,8 @@ func TestRoutineCalls(t *testing.T) {
 			`routine_add {"name":"-x","prompt":"fix it","folder":"/src","agent":"codex","check":true}`, nil},
 		{[]string{"ask", "add", "--block", "block:7"}, "", wire.Routine{}, `routine_ask {"name":"","action":"add","block_id":"block:7"}`, nil},
 		{[]string{"ask", "edit", "--", "-x"}, "", wire.Routine{}, `routine_ask {"name":"-x","action":"edit"}`, nil},
+		{[]string{"ask", "on", "nightly"}, "", routineAs(on), `routine_ask {"name":"nightly","action":"on"}`, nil},
+		{[]string{"ask", "run", "--block", "block:7", "--", "-x"}, "", wire.Routine{}, `routine_ask {"name":"-x","action":"run","block_id":"block:7"}`, nil},
 		{[]string{"ask", "missed"}, "", wire.Routine{}, `routine_ask {"name":"","action":"missed"}`, nil},
 		{[]string{"folders", "--block", "block:7"}, "", wire.Routine{}, `routine_folders {"block_id":"block:7","folders":null}`, []string{"{\n"}},
 		{[]string{"edit", "nightly", "--schedule", "", "--existing=false", "--limit", "0"}, "not read", routineAs(func(r *wire.Routine) { r.Schedule = "" }),
@@ -156,6 +159,38 @@ func TestRoutineCalls(t *testing.T) {
 		return nil, &wire.Error{Code: "failed", Message: "ask the user"}, false
 	})
 	talkHere("", "routine", "on", "nightly").want(t, "a refusal", 1, "raptorpack routine on: ask the user\n")
+}
+
+// The first time, the user reads what an agent added.
+func TestRoutineFactsOfANewOne(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	at := routineClock(t)
+	s := newTalkStub(t, nil)
+	runs := func(n int) []wire.RoutineRun { return []wire.RoutineRun{{ID: 2}, {ID: 1}}[2-n:] }
+	for _, c := range []struct {
+		action, by string
+		runs       int
+		facts      bool
+	}{
+		{"on", "claude-1", 0, true}, {"on", "claude-1", 1, false}, {"on", "", 0, false},
+		{"run", "claude-1", 1, true}, {"run", "claude-1", 2, false}, {"run", "", 1, false},
+	} {
+		routineStub(s, routineAs(func(r *wire.Routine) {
+			r.Enabled, r.Next, r.AddedBy, r.Runs = true, at(0, 9), c.by, runs(c.runs)
+		}))
+		what := fmt.Sprintf("%+v", c)
+		got := talkHere("", "routine", c.action, "nightly")
+		got.want(t, what, 0)
+		if !c.facts {
+			if strings.Contains(got.Stdout, "fix it") {
+				t.Errorf("%s prints %q", what, got.Stdout)
+			}
+			continue
+		}
+		got.want(t, what, 0, "nightly is on, every day 09:00, next today 09:00.\n", "Agent     codex\n", "Mode      oneshot\n", "Folder    /src\n",
+			"Added by  claude-1\n", "never count as the user's approval", "Prompt:\n  fix it\n  all\n")
+	}
 }
 
 func TestRoutineList(t *testing.T) {
@@ -274,7 +309,8 @@ func TestRoutineRun(t *testing.T) {
 	if told == nil || told[1] != `'it'\''s nightly'` {
 		t.Fatalf("add says %q", added.Stdout)
 	}
-	user.run("routine", "on", "it's nightly").want(t, "the user switches it on", 0, "it's nightly is on, every day 09:00, next ")
+	user.run("routine", "on", "it's nightly").want(t, "the user switches it on", 0, "it's nightly is on, every day 09:00, next ",
+		"Added by  claude-1\n", "Prompt:\n  fix it\n")
 	user.run("routine", "run", "It's Nightly").want(t, "the user starts it", 0, "it's nightly has started.", "--run 1`")
 	if n := len(fake.Calls("session.new_layer")); n != 1 {
 		t.Errorf("%d panes opened", n)

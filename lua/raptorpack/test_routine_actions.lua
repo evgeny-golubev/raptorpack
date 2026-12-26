@@ -342,18 +342,28 @@ end
 
 function tests.run()
 	define({ "-old" })
-	equal(perform("run"), "it's done", "what the binary says")
+	equal(perform("run", {}), nil, "no result")
 	equal(asked[1].items[2].subtitle .. ", " .. asked[1].items[2].detail, "pi in /srv, off", "a routine")
-	last("run|--|-old", "it starts")
+	last("ask|run|--block|b2|--|-old", "the daemon starts it, or asks about it first")
 
 	define()
-	equal(perform("run", { name = "nightly" }).reason, "cancelled", "it always asks")
+	equal(perform("run", { title = "nightly" }).reason, "cancelled", "it always asks")
 	equal(#ran, 0, "nothing starts")
 
 	define({ "nightly" })
-	refusals = { "raptorpack routine run: it is still going" }
-	local done, failure = pcall(perform, "run")
+	refusals = { "raptorpack routine ask: it is still going" }
+	local done, failure = pcall(perform, "run", {})
 	equal(tostring(done) .. " " .. failure, "false it is still going", "why not")
+end
+
+function tests.run_asks_about_a_new_one()
+	local items = { { id = "yes", title = "Switch on" }, { id = "no", title = "Leave it off" } }
+	define({ "yes" })
+	equal(perform("run", { title = "claude-1 added it?", items = items }).choice, "yes", "the choice")
+	equal(asked[1].title, "claude-1 added it?", "the daemon's title")
+	equal(asked[1].items, items, "and its list")
+	equal(perform("run", { title = "claude-1 added it?", items = items }).reason, "cancelled", "closed")
+	equal(#ran, 0, "the daemon does it, not the action")
 end
 
 function tests.delete()

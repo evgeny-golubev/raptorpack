@@ -343,9 +343,10 @@ local own_keys = {
 	["+"] = function(self)
 		box_routines.ask_add(self, sidecar.run_cli)
 	end,
-	-- Only the Routines page has these.
-	x = function() end,
-	e = function() end,
+	x = function(self)
+		press_routine(self, "x")
+	end,
+	e = function() end, -- only for the Routines page
 	m = write_message,
 	a = toggle_scope,
 	[","] = toggle_settings,

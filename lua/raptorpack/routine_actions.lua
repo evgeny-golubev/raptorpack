@@ -47,8 +47,8 @@ local function reason_in(err)
 end
 
 --- Runs `raptorpack routine` and returns why it failed, or nil.
-local function refusal(argv)
-	local ok, err = cli.run(argv)
+local function refusal(argv, opts)
+	local ok, err = cli.run(argv, opts)
 	return not ok and reason_in(err) or nil
 end
 
@@ -433,14 +433,27 @@ local function edit(ctx, args)
 	return none
 end
 
---- Always asks, since an agent can perform an action too.
-local function run()
+--- Gives the daemon what the user chose from its list.
+local function choose(title, items)
+	local choice, none = pick(title, items)
+	return choice == nil and none or { choice = choice }
+end
+
+--- With a list, the daemon asks about an agent's new routine. Else it always asks
+--- which one, since an agent can perform an action too.
+local function run(ctx, args)
+	if args.items then
+		return choose(args.title or "Run this routine?", args.items)
+	end
 	local name, none = pick_routine("Run which routine?")
 	if name == nil then
 		return none
 	end
-	local line, err = cli.line({ "routine", "run", "--", name }, { timeout = cli.ACTION_TIMEOUT })
-	return line or error(reason_in(err), 0)
+	local argv = with_block({ "routine", "ask", "run" }, ctx)
+	argv[#argv + 1] = "--"
+	argv[#argv + 1] = name
+	local why = refusal(argv, { timeout = cli.ACTION_TIMEOUT })
+	return why and error(why, 0) or nil
 end
 
 local function delete(_, args)
@@ -480,6 +493,7 @@ for _, action in ipairs({
 		name = "raptorpack_routine_run",
 		title = "RaptorPack: Run Routine…",
 		about = "Starts a routine now, also one that is off.",
+		args = { title = "string?", items = "array?" },
 		run = run,
 	},
 	{
@@ -515,7 +529,6 @@ rex.action({
 			local why = refusal(with_block({ "routine", "ask", "missed" }, ctx))
 			return why and error(why, 0) or nil
 		end
-		local choice, none = pick("Missed routines", args.items)
-		return choice == nil and none or { choice = choice }
+		return choose("Missed routines", args.items)
 	end,
 })

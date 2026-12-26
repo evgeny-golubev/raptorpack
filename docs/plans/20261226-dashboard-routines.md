@@ -542,11 +542,11 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 22
 
-- [ ] `Space` and `r` on a routine that an agent added and that never ran ask first in the palette, with who added it, its prompt, folder, agent and schedule; only a yes switches it on or starts it
-- [ ] the palette's "Run Routine…" asks the same, and `raptorpack routine on` and `run` print these facts for such a routine
-- [ ] `x` skips a missed routine in the Dashboard's ROUTINES box too, as in the sidecar
-- [ ] write tests for yes, no, a routine changed meanwhile, and one of the user's own that isn't asked about
-- [ ] run tests - must pass
+- [x] `Space` and `r` on a routine that an agent added and that never ran ask first in the palette, with who added it, its prompt, folder, agent and schedule; only a yes switches it on or starts it
+- [x] the palette's "Run Routine…" asks the same, and `raptorpack routine on` and `run` print these facts for such a routine
+- [x] `x` skips a missed routine in the Dashboard's ROUTINES box too, as in the sidecar
+- [x] write tests for yes, no, a routine changed meanwhile, and one of the user's own that isn't asked about
+- [x] run tests - must pass
 
 ### Task 23: Teach the agents
 
