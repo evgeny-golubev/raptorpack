@@ -16,6 +16,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -112,7 +113,23 @@ func (v *routineView) blocked(ctx context.Context, all []routine.Routine) []stri
 			blocked = append(blocked, a.BlockID)
 		}
 	}
+	for _, r := range all {
+		if run, _ := lastRun(r); run.State == routine.Running && v.held(ctx, run.Request) {
+			blocked = append(blocked, run.Block)
+		}
+	}
 	return blocked
+}
+
+// held tells that the agent left the request to the user.
+func (v *routineView) held(ctx context.Context, request int64) bool {
+	if request == 0 {
+		return false
+	}
+	thread, _ := v.talk.threads.ReadRequest(ctx, threads.Caller{Author: threads.User}, request)
+	return slices.ContainsFunc(thread.Posts, func(p threads.Post) bool {
+		return slices.ContainsFunc(p.Requests, func(r threads.Request) bool { return r.ID == request && r.State == threads.Held })
+	})
 }
 
 func (v *routineView) everywhere() []dashboard.Routine {

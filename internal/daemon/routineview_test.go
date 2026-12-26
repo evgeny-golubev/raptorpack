@@ -22,6 +22,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
 )
 
 func viewOf(paths ...string) *routineView {
@@ -203,6 +204,33 @@ func TestRoutineNeedsYou(t *testing.T) {
 	}
 	if state(); changes != 2 {
 		t.Error("a look that finds nothing new counts as a change")
+	}
+}
+
+// An agent that holds its request is idle, but the run waits for the user.
+func TestRoutineHeldNeedsYou(t *testing.T) {
+	d := newRoutineTrial(t)
+	r := d.adds(existing)
+	uiMust(t, d.r.start(t.Context(), r.ID))
+	v := newRoutineView(d.talk, func() {})
+	state := func() string {
+		uiMust(t, v.look(t.Context()))
+		return v.everywhere()[0].State
+	}
+	if got := state(); got != "running" {
+		t.Errorf("at first %q", got)
+	}
+	user, request := threads.Caller{Author: threads.User}, d.gets().Runs[0].Request
+	_, err := d.threads.Hold(t.Context(), user, request, "may I", d.now())
+	uiMust(t, err)
+	if got := state(); got != rex.PaneBlocked {
+		t.Errorf("held: %q", got)
+	}
+	_, err = d.threads.Answer(t.Context(), user, request, "yes", d.now())
+	uiMust(t, err)
+	d.looks()
+	if got := state(); got != "done" {
+		t.Errorf("answered: %q", got)
 	}
 }
 
