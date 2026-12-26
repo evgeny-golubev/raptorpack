@@ -224,7 +224,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Modify: `internal/daemon/fixtures_test.go`
 - Modify: `testdata/snap/dashboard.json`
 
-**Depends on:** Task 6
+**Depends on:** Task 6, Task 14
 
 - [ ] the Dashboard's snapshot has the settings, as the sidecar's has
 - [ ] the gear and `,` open the sidecar's settings page; a change runs `raptorpack settings set`; `Esc` closes the page first, then the Dashboard
@@ -335,7 +335,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Modify: `internal/daemon/open.go`
 - Modify: `internal/daemon/open_test.go`
 
-**Depends on:** Task 10, Task 12
+**Depends on:** Task 12
 
 - [ ] split `hubs.start` so that a run can start in a named tab without an opener; `raptorpack hub run` stays as it is
 - [ ] find the tab as in "Approach"; two tabs that fit: the one in `last_window`, else the first
@@ -375,7 +375,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Modify: `internal/wire/wire.go`
 - Modify: `internal/daemon/daemon.go`
 
-**Depends on:** Task 14
+**Depends on:** Task 10, Task 14
 
 - [ ] `list [--json]`, `add NAME --folder F --agent A [--mode] [--existing] [--schedule] [--session] [--tab] [--model] [--limit] [--on] -- PROMPT`, `edit NAME` with the same options, `on`, `off`, `run`, `skip`, `delete`, `show NAME [--run N]`
 - [ ] the folder is the caller's and the session its own when they aren't given
