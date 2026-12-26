@@ -517,7 +517,7 @@ func TestClaudePluginInstalled(t *testing.T) {
 func TestClaudePluginOlderVersion(t *testing.T) {
 	h := newClaudePluginHome(t)
 	claudeInstalled(t, filepath.Join(h.Home, ".claude"), "0.2.1")
-	h.hookState("claude-plugin", hookBinary, Outdated, "the RaptorPack plugin 0.2.1 is installed, and this version of RaptorPack installs 1.2.0")
+	h.hookState("claude-plugin", hookBinary, Outdated, "the RaptorPack plugin 0.2.1 is installed, and this version of RaptorPack installs 1.3.0")
 	doctorRex(t)
 	h.problems(h.doctor(), [2]string{"Claude Code plugin: outdated, the RaptorPack plugin 0.2.1 is installed", "Run `raptorpack setup --only claude-plugin`."})
 	// 1.x's stays when raptorpack is uninstalled.
@@ -1381,7 +1381,7 @@ func TestClaudePluginInstallsAnotherVersion(t *testing.T) {
 	h := newClaudePluginHome(t)
 	t.Setenv("FAKE_VERSION", "0.2.1")
 	_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWantErr(t, err, `claude ran without an error, but the RaptorPack plugin 1.2.0 isn't installed, only "0.2.1"`)
+	runWantErr(t, err, `claude ran without an error, but the RaptorPack plugin 1.3.0 isn't installed, only "0.2.1"`)
 	h.hookState("claude-plugin", hookBinary, Outdated, "the RaptorPack plugin 0.2.1 is installed")
 }
 

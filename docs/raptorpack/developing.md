@@ -780,7 +780,7 @@ it again, or go back as below. Then do its "Next steps", and restart your agents
 - `raptorpack hub run` from an agent shows a run in AGENTS, and `Enter` opens it.
 - **RaptorPack: Agent Dashboard** lists every agent, and `Enter` goes to one.
 - The Changes tab, and Tasks or Reminders if you use them.
-- In a new Claude Code session, `/plugin` lists `raptorpack` 1.2.0 with your options.
+- In a new Claude Code session, `/plugin` lists `raptorpack` 1.3.0 with your options.
 - Restart Rex Server. Your agents and programs come back in their panes.
 
 Known limits are in the [changelog](../../CHANGELOG.md). The log is
@@ -973,7 +973,7 @@ run raptorpack uninstall --yes --purge; echo "exit $?"; look
 ```
 
 After setup, the marketplace's path is `…/home/.local/state/raptorpack/claude-plugins`,
-raptorpack 1.2.0 is enabled, and there are no `pluginConfigs`. The two wrong calls
+raptorpack 1.3.0 is enabled, and there are no `pluginConfigs`. The two wrong calls
 exit with 1, not 0. Uninstall exits with 0, and only the `model` setting is left.
 
 **Check 2: over a checkout's marketplace** (2, 3, 4, 5 and 6)
@@ -989,7 +989,7 @@ ls "$DIR/config/plugins/data"
 First, `before` must show the options under `pluginConfigs`, `false` for
 `raptorpack@raptorpack`, and the path of `old` just as the command had it. After setup:
 
-- The marketplace is RaptorPack's, with raptorpack 1.2.0 and raptorpack-skill-eval 0.1.1.
+- The marketplace is RaptorPack's, with raptorpack 1.3.0 and raptorpack-skill-eval 0.1.1.
 - `reviewer`, `third_opinion` and `threshold` are as before. raptorpack is still
   disabled, and raptorpack-skill-eval enabled.
 - The marketplace `other` and its plugin are untouched.

@@ -535,10 +535,10 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 15
 
-- [ ] a short section "Work for later": when the user asks for something at a later time or again and again, `raptorpack routine add`, tell the user that it is off and how to switch it on
-- [ ] the skill's description names it, and the plugin's version goes up to 1.3.0
-- [ ] test that the commands in the skill are ones the CLI knows
-- [ ] run tests - must pass
+- [x] a short section "Work for later": when the user asks for something at a later time or again and again, `raptorpack routine add`, tell the user that it is off and how to switch it on
+- [x] the skill's description names it, and the plugin's version goes up to 1.3.0
+- [x] test that the commands in the skill are ones the CLI knows
+- [x] run tests - must pass
 
 ### Task 24: Verify acceptance criteria
 

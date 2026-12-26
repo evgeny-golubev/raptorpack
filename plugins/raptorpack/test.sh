@@ -435,14 +435,16 @@ cat "$PLUGIN"/skills/*/SKILL.md "$PLUGIN"/skills/*/prompts/*.md |
 	grep -oE '(^|`)raptorpack [^`#]*' | sed 's/^`//' >"$T/uses"
 commands=$(help_of help | sed -n 's/^  \([a-z]*\) .*/\1/p')
 hub_commands=$(help_of hub --help | sed -n 's/^  \([a-z]*\) .*/\1/p')
+routine_commands=$(help_of routine --help | sed -n 's/^  \([a-z]*\) .*/\1/p')
 : >"$T/used"
 : >"$T/flags"
 bad=
 while IFS= read -r use; do
-	cmd=$(printf '%s\n' "$use" | awk '{ print ($2 == "hub" && $3 != "") ? "hub " $3 : $2 }')
+	cmd=$(printf '%s\n' "$use" | awk '{ print (($2 == "hub" || $2 == "routine") && $3 != "") ? $2 " " $3 : $2 }')
 	echo "$cmd" >>"$T/used"
 	case $cmd in
 	"hub "*) printf '%s\n' "$hub_commands" | grep -qx "${cmd#hub }" || bad="$bad $cmd," ;;
+	"routine "*) printf '%s\n' "$routine_commands" | grep -qx "${cmd#routine }" || bad="$bad $cmd," ;;
 	*) printf '%s\n' "$commands" | grep -qx "$cmd" || bad="$bad $cmd," ;;
 	esac
 	# shellcheck disable=SC2086 # "hub run" is two words
@@ -453,11 +455,11 @@ while IFS= read -r use; do
 	done
 done <"$T/uses"
 uses_all() { for c in "$@"; do grep -qx "$c" "$T/used" || return 1; done; }
-check "the skills name ask, hub run, hub dock and hub float" 'uses_all ask "hub run" "hub dock" "hub float"'
+check "the skills name ask, hub run, hub dock, hub float and routine add" 'uses_all ask "hub run" "hub dock" "hub float" "routine add"'
 check "the skills name options, such as --wait and --readonly" \
 	'grep -qx -- --wait "$T/flags" && grep -qx -- --readonly "$T/flags"'
 check "every command and option the skills name is in raptorpack's help" \
-	'[ -n "$commands" ] && [ -n "$hub_commands" ] && [ -z "$bad" ] || { echo "unknown:$bad"; false; }'
+	'[ -n "$commands" ] && [ -n "$hub_commands" ] && [ -n "$routine_commands" ] && [ -z "$bad" ] || { echo "unknown:$bad"; false; }'
 
 [ "$FAILED" -eq 0 ] || { echo "some tests failed"; exit 1; }
 echo "all tests passed"

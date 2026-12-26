@@ -14,13 +14,13 @@ too, for a third opinion.
 | [review-pr](#review-pr) | `/raptorpack:review-pr <PR or issue> [quick]` | Reviews a PR or reads an issue, and drafts a comment in your voice |
 | [release](#release) | `/raptorpack:release [patch\|minor\|major\|vX.Y.Z]` | Writes the changelog entry and publishes a GitHub release after you confirm |
 | [council](#council) | `/raptorpack:council <question>` | Debates a question with the external agents for up to 3 rounds, then gives one conclusion |
-| [raptorpack-hub](#raptorpack-hub) | `/raptorpack:raptorpack-hub <task>` | Runs another coding agent in a minimized pane of RaptorPack's Hub instead of a blind shell command |
+| [raptorpack-hub](#raptorpack-hub) | `/raptorpack:raptorpack-hub <task>` | Runs another coding agent in a minimized pane of RaptorPack's Hub instead of a blind shell command, and saves work for later as a routine |
 | [raptorpack-chat](#raptorpack-chat) | `/raptorpack:raptorpack-chat` | Talks with the other agents in the same Rex tab through RaptorPack |
 
 Claude also picks a skill by itself when your request fits, such as "let's
 brainstorm", "execute the plan", "review pr 123" or "ask the council".
 
-Version 1.2.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
+Version 1.3.0. Requires Claude Code, `git`, `jq` and the CLI of your reviewer
 agent. review-pr and release also need [`gh`](https://cli.github.com), signed
 in. Hub reviews, councils and the raptorpack-hub and raptorpack-chat skills
 need Rex with RaptorPack.
@@ -205,6 +205,10 @@ subagents still run the usual way. When you want an agent to stay beside you,
 it starts a `partner`, and docks or floats it with `raptorpack hub dock` and
 `raptorpack hub float` when you ask. Interactive and partner runs join the
 tab's agent conversation, and Claude talks to them there.
+
+When you want work done later or again and again ("every weekday at 9, check
+the dependencies with codex"), it saves a routine with `raptorpack routine add`.
+The routine is off, and Claude gives you the command that switches it on.
 
 `raptorpack setup` also copies the skill to Codex, agy, Pi, OpenCode and
 Cursor, in the items `skills-<agent>`.
