@@ -27,10 +27,6 @@ local function block(r)
 	return r.block_id
 end
 
-local function count(c)
-	return c.n .. " " .. c.label
-end
-
 local file = assert(io.open(dir .. "../../testdata/snap/dashboard.json", "r"))
 local data = rex.json.decode(file:read("*a")).data
 file:close()
@@ -50,7 +46,6 @@ equal(rows[4].task, "Review the login change", "its task")
 equal(rows[4].title, nil, "no title")
 equal(#rows[4].runs, 0, "no runs")
 
-equal(list(D.counts(rows), count), "1 needs you, 1 failed, 2 working, 1 done, 2 idle", "the counts")
 equal(D.newest(rows), 3, "the agent that reported last")
 
 -- Tabs: the session with the most urgent agent first, then its tabs.
@@ -68,7 +63,6 @@ equal(tabs[1].session .. " › " .. tabs[1].tab, "home › site", "a tab's label
 -- Scope "own": the Dashboard's session only.
 local own = D.rows(data, "own", "session:1")
 equal(list(own, block), "block:5, block:1, block:2, block:4, block:3", "the own session's agents")
-equal(list(D.counts(own), count), "1 failed, 2 working, 1 done, 1 idle", "the own session's counts")
 equal(list(D.tabs(own), tab), "session:1/window:2 error 1+4, session:1/window:1 working 2+3+5", "its tabs")
 equal(#D.rows(data, "own", nil), 0, "own session unknown")
 
@@ -151,14 +145,12 @@ equal(odd[1].state, "idle", "an unknown state")
 equal(odd[1].title, "Fix the login", "a clean title")
 equal(odd[1].msg, nil, "a blank text")
 equal(odd[1].runs[1].text, "Run it", "a clean prompt")
-equal(list(D.counts(odd), count), "1 idle", "its count")
 equal(#D.tabs(odd), 1, "its tab")
 
 -- An empty snapshot.
 for _, empty in ipairs({ {}, { agents = {}, runs_read = true } }) do
 	local none = D.rows(empty)
 	equal(#none, 0, "no rows")
-	equal(#D.counts(none), 0, "no counts")
 	equal(#D.tabs(none), 0, "no tabs")
 	equal(#D.activity(none), 0, "no activity")
 	equal(D.newest(none), 1, "newest of none")

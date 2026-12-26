@@ -1494,8 +1494,13 @@ dashboard_fed() {
 		"claude-1 codex-1 $(sidecar_state "$TSIDE" window)" ]
 }
 
+# The Dashboard has a card of agent $1; the selected one has a ▸.
+shows_card() {
+	shows "$DASH" "╭ $1 " || shows "$DASH" "╭ ▸ $1 "
+}
+
 dashboard_shown() {
-	shows "$DASH" "╭ claude-1 " && shows "$DASH" "╭ codex-1 "
+	shows_card claude-1 && shows_card codex-1
 }
 
 dashboard_unfed() {
@@ -1543,7 +1548,9 @@ dashboard_steps() {
 
 	# While CHAT has the keys, a click on a card only selects it.
 	press "$T" "$DASH" tab || return 1
-	click_text "$DASH" "╭ codex-1 " || return 1
+	card="╭ codex-1 "
+	shows "$DASH" "$card" || card="╭ ▸ codex-1 "
+	click_text "$DASH" "$card" || return 1
 	press "$T" "$DASH" enter || return 1
 	within_ms 4000 focused_in "$T" "$TCODEX" || dashboard_refused "Enter focused $(focused_block "$T"), not $TCODEX" || return 1
 	within_ms 4000 no_dashboard || dashboard_refused "the float stayed after Enter" || return 1
@@ -1573,7 +1580,7 @@ dashboard_steps() {
 local _, err = rex.call('block.close', { session_id = '$T', block_id = '$beside' })
 if err then error(err) end" >/dev/null || return 1
 	rx block call -b "$DASH" resize '{"columns":120,"rows":45}' >/dev/null || return 1
-	wait_capture "$DASH" "╭ claude-1 " || return 1
+	within 100 shows_card claude-1 || dashboard_refused "no claude-1 card at 120 columns" || return 1
 	press "$T" "$DASH" q q || return 1
 	within_ms 4000 no_dashboard || dashboard_refused "q did not close the Dashboard" || return 1
 	dashboard_unfed

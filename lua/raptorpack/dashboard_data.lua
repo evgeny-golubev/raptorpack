@@ -73,21 +73,6 @@ function M.newest(rows)
 	return best
 end
 
---- The states that agents are in, in the order of theme.states: { state, n, label }.
-function M.counts(rows)
-	local n = {}
-	for _, r in ipairs(rows) do
-		n[r.state] = (n[r.state] or 0) + 1
-	end
-	local out = {}
-	for _, s in ipairs(theme.states) do
-		if n[s] then
-			out[#out + 1] = { state = s, n = n[s], label = theme.looks[s].label }
-		end
-	end
-	return out
-end
-
 --- The tabs with agents: { id, session_id, session, tab_id, tab, state (of
 --- its most urgent agent), rows (indexes in `rows`) }. By session, the one
 --- with the most urgent agent first, and in a session the same way; ties keep

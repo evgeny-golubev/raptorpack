@@ -109,14 +109,12 @@ function M.card(r, w, o)
 	local th = theme.of(r.agent)
 	local accent = { fg = th.accent }
 	local rows = {}
-	f.section(rows, w, accent, title(r), badge(r, o.now), function(n)
+	local mark = r.block_id ~= nil and r.block_id == o.selected and "▸ " or ""
+	f.section(rows, w, accent, mark .. title(r), badge(r, o.now), function(n)
 		return { doing(r), model(r, th, n), place(r, th, o.all, n, o.home) }
 	end)
 	-- The section's blank first row.
 	table.remove(rows, 1)
-	if r.block_id ~= nil and r.block_id == o.selected then
-		rows[1][w < f.box_min and 1 or 2][2] = { reverse = true, fg = th.accent }
-	end
 	for i, row in ipairs(rows) do
 		rows[i] = f.pad(row, w)
 		for _, s in ipairs(rows[i]) do
@@ -126,11 +124,16 @@ function M.card(r, w, o)
 	return rows
 end
 
---- Columns of cards in cols cells: one a state shown, at least three, no
---- more than fit.
-function M.columns(cols, states)
-	local fit = math.max(1, math.floor((cols + 1) / (M.card_min + 1)))
-	return math.min(fit, math.max(3, states))
+--- The widths of the columns of `n` cards, one space apart, that fill cols
+--- cells; a card has M.card_min at least, or all of a narrower page.
+function M.widths(cols, n)
+	local count = math.max(1, math.min(n, math.floor((cols + 1) / (M.card_min + 1))))
+	local cells = cols - count + 1
+	local out = {}
+	for i = 1, count do
+		out[i] = math.floor(cells / count) + (i <= cells % count and 1 or 0)
+	end
+	return out
 end
 
 --- Columns of rows one space apart, each as wide as `widths` says.
@@ -155,38 +158,8 @@ function M.side_by_side(columns, widths)
 	return out
 end
 
---- The items by state, in their order: { state, items }.
-local function by_state(rows, items)
-	local out, last = {}, nil
-	for _, i in ipairs(items) do
-		if not last or last.state ~= rows[i].state then
-			last = { state = rows[i].state, items = {} }
-			out[#out + 1] = last
-		end
-		last.items[#last.items + 1] = i
-	end
-	return out
-end
-
---- A state's heading and the cards of its agents, w cells wide.
-local function column(rows, group, w, o)
-	local look = theme.looks[group.state]
-	local out = {
-		{
-			{ look.label:upper(), { bold = true, fg = look.colour.fg } },
-			{ " · " .. #group.items, dim },
-		},
-	}
-	for _, i in ipairs(group.items) do
-		for _, row in ipairs(M.card(rows[i], w, o)) do
-			out[#out + 1] = row
-		end
-	end
-	return out
-end
-
---- The cards of rows[i] for i in `items` (in Go's order), under a heading
---- each state, the states side by side as far as they fit. `o` as for M.card.
+--- The cards of rows[i] for i in `items` (in Go's order, the most urgent
+--- first), side by side as far as they fit. `o` as for M.card.
 function M.cards(rows, items, cols, o)
 	if #items == 0 then
 		local s = o.all and "No coding agents are running in Rex."
@@ -197,18 +170,12 @@ function M.cards(rows, items, cols, o)
 		end
 		return out
 	end
-	local groups = by_state(rows, items)
-	local fit = M.columns(cols, #groups)
-	local per = math.min(#groups, fit)
-	local w = math.floor((cols - (fit - 1)) / fit)
+	local widths = M.widths(cols, #items)
 	local out = {}
-	for start = 1, #groups, per do
-		if #out > 0 then
-			out[#out + 1] = {}
-		end
-		local columns, widths = {}, {}
-		for g = start, math.min(#groups, start + per - 1) do
-			columns[#columns + 1], widths[#widths + 1] = column(rows, groups[g], w, o), w
+	for start = 1, #items, #widths do
+		local columns = {}
+		for i = start, math.min(#items, start + #widths - 1) do
+			columns[#columns + 1] = M.card(rows[items[i]], widths[#columns + 1], o)
 		end
 		for _, row in ipairs(M.side_by_side(columns, widths)) do
 			out[#out + 1] = row

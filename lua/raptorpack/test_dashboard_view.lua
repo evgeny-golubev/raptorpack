@@ -1,7 +1,22 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server, TZ=UTC).
--- UPDATE=1 rewrites the goldens testdata/snap/dashboard/page.w80.txt and .w120.txt.
+-- UPDATE=1 rewrites the goldens testdata/snap/dashboard/page.*.txt.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
-local names = { "format", "theme", "dashboard_data", "dashboard_cards", "dashboard_chat", "dashboard_view" }
+local names = {
+	"format",
+	"theme",
+	"snap",
+	"box_main",
+	"box_gate_plan",
+	"box_agents_open",
+	"box_turn_log",
+	"box_chat",
+	"view",
+	"tabs",
+	"dashboard_data",
+	"dashboard_cards",
+	"dashboard_chat",
+	"dashboard_view",
+}
 local modules = {}
 for _, name in ipairs(names) do
 	modules[name] = dofile(dir .. name .. ".lua")
@@ -10,12 +25,9 @@ end
 for _, name in ipairs(names) do
 	package.loaded["extensions.raptorpack." .. name] = nil
 end
-local f, D, V = modules.format, modules.dashboard_data, modules.dashboard_view
+local f, D, V, tabs = modules.format, modules.dashboard_data, modules.dashboard_view, modules.tabs
 
 local snap_dir = dir .. "../../testdata/snap/"
--- The golden clock, 2026-12-23T09:30:00Z.
-local now = 1798018200
-
 local function equal(actual, expected, what)
 	if actual ~= expected then
 		error(what .. ": " .. tostring(actual) .. " ~= " .. tostring(expected), 2)
@@ -70,19 +82,43 @@ end
 local data = rex.json.decode(assert(read(snap_dir .. "dashboard.json"))).data
 
 local function state(fields)
-	local st = { all = true, home = "/src", own_session = "session:2", want = data.start_tab }
+	local st = { all = true, home = "/src", own_session = "session:2", want = data.start_tab, focus = "tabs" }
 	for k, v in pairs(fields or {}) do
 		st[k] = v
 	end
 	return st
 end
 
+local function page(d, st, cols, height, cache, notices)
+	return V.rows(d, st, cache or {}, cols, height, notices or {})
+end
+
+--- The titles of the page's reversed spans.
+local function reversed(rows)
+	local out = {}
+	for _, row in ipairs(rows) do
+		for _, s in ipairs(row) do
+			if s[2] and s[2].reverse then
+				out[#out + 1] = s[1]
+			end
+		end
+	end
+	return table.concat(out, "|")
+end
+
 local tests = {}
 
 function tests.goldens()
-	for _, cols in ipairs({ 80, 120 }) do
-		local got = screen(V.rows(data, state(), cols, 45, now))
-		local path = snap_dir .. "dashboard/page.w" .. cols .. ".txt"
+	local every = { tabs = true, chat = true, activity = true }
+	for _, case in ipairs({
+		{ 160, 45, "page.w160" },
+		{ 120, 45, "page.w120" },
+		{ 80, 45, "page.w80" },
+		{ 40, 60, "page.w40" },
+		{ 120, 45, "page.folded.w120", every },
+	}) do
+		local got = screen(page(data, state({ folded = case[4] }), case[1], case[2]))
+		local path = snap_dir .. "dashboard/" .. case[3] .. ".txt"
 		if os.getenv("UPDATE") == "1" then
 			local file = assert(io.open(path, "w"))
 			file:write(got)
@@ -95,9 +131,9 @@ end
 
 function tests.fits_any_size()
 	for cols = 1, 200 do
-		for _, focus in ipairs({ false, true }) do
+		for _, focus in ipairs({ "tabs", "chat" }) do
 			for _, d in ipairs({ data, { runs_read = true } }) do
-				local out = V.rows(d, state({ chat_focus = focus }), cols, 30, now)
+				local out = page(d, state({ focus = focus }), cols, 30)
 				equal(#out, 30, "rows at " .. cols)
 				for i, row in ipairs(out) do
 					if f.width(row) > cols then
@@ -108,88 +144,98 @@ function tests.fits_any_size()
 		end
 	end
 	for height = 1, 60 do
-		equal(#V.rows(data, state(), 80, height, now), height, "the height")
+		equal(#page(data, state(), 80, height, nil, { {} }), height, "the height")
 	end
 end
 
-function tests.narrow_stacks_the_list()
-	local beside = V.rows(data, state(), 75, 60, now)
-	equal(has(beside, "TABS · 3"), has(beside, "WORKING · 2"), "side by side at 75")
-	local out = V.rows(data, state(), 74, 60, now)
-	local list, card = has(out, "TABS · 3"), has(out, "WORKING · 2")
-	equal(list, 5, "the list at 74")
-	equal(card > has(out, "› ● api"), true, "the cards under it")
-	equal(f.width(out[card + 1]), 74, "a card as wide as the page")
+--- The last of the cards side by side ends where CHAT does.
+function tests.borders_line_up()
+	for cols = 89, 200 do
+		local out = page(data, state(), cols, 45)
+		equal(f.width(out[has(out, "claude-1 · Fix")]), cols, "the cards at " .. cols)
+		equal(f.width(out[has(out, "╭ CHAT")]), cols, "CHAT at " .. cols)
+	end
+end
+
+function tests.narrow_is_one_column()
+	local beside = page(data, state(), 89, 60)
+	equal(has(beside, "╭ TABS"), has(beside, "╭ ▸ claude-1"), "side by side at 89")
+	local out = page(data, state(), 88, 60)
+	local card = has(out, "╭ ▸ claude-1")
+	equal(has(out, "╭ TABS"), 4, "TABS at 88")
+	equal(card > has(out, "▸ ● api"), true, "the cards under it")
+	equal(f.width(out[card]), 88, "a card as wide as the page")
 	equal(has(out, "╭ CHAT") > card, true, "CHAT under the cards")
 	equal(has(out, "╭ LAST ACTIVITY") > has(out, "╭ CHAT"), true, "LAST ACTIVITY last")
-	out = V.rows(data, state(), 60, 14, now)
-	has(out, "╭ claude-1 · Fix the login")
-end
-
-function tests.gap_beside_the_list()
-	for cols = 75, 200 do
-		local out = V.rows(data, state(), cols, 60, now)
-		local row = text(out[has(out, "● site")])
-		local count = row:match("^  ● site +2( +)")
-		equal(count and #count, 3, "the gap at " .. cols)
-	end
+	has(page(data, state(), 60, 14), "╭ ▸ claude-1 · Fix the login")
 end
 
 function tests.click_ids()
 	for _, cols in ipairs({ 40, 120 }) do
-		local out = V.rows(data, state(), cols, 60, now)
-		equal(f.id_at(out[3], 1), "scope", "the counts")
-		equal(f.id_at(out[3], cols), "scope", "the end of the counts row")
-		equal(f.id_at(out[has(out, "› ● api")], 3), "tab:session:1/window:1", "the selected tab")
+		local cache = {}
+		local out = page(data, state(), cols, 60, cache)
+		equal(tabs.hit(cache.bar, cols), "scope", "the end of the tab bar")
+		equal(tabs.hit(cache.bar, 2), 1, "Agents")
+		equal(f.id_at(out[has(out, "▸ ● api")], 3), "tab:session:1/window:1", "the selected tab")
 		equal(f.id_at(out[has(out, "● site")], 20), "tab:session:2/window:3", "another tab")
-		equal(f.id_at(out[has(out, "TABS")], 1), nil, "the heading")
-		local card = out[has(out, "╭ claude-1 · Fix the")]
-		equal(f.id_at(card, cols), "agent:block:1", "a card")
+		equal(f.id_at(out[has(out, "TABS")], 3), nil, "a box's title")
+		equal(f.id_at(out[has(out, "claude-1 · Fix")], cols), "agent:block:1", "a card")
 	end
 end
 
-function tests.counts_and_scope()
-	local st = state()
-	local out = V.rows(data, st, 120, 40, now)
-	has(out, "1 needs you · 1 failed · 2 working · 1 done · 2 idle")
-	has({ out[3] }, "All sessions · a")
-	st = state({ all = false })
-	out = V.rows(data, st, 120, 40, now)
-	has(out, "1 needs you · 1 idle")
-	has({ out[3] }, "This session · a")
-	has(out, "TABS · 1")
+function tests.header_and_scope()
+	local out = page(data, state(), 120, 40)
+	has({ out[1] }, " Agents ")
+	has({ out[1] }, "All sessions · a")
+	has({ out[2] }, "◷ 09:30  All sessions ")
+	has({ out[2] }, "1 needs you · 1 failed · 2 working · 1 done · 2 idle")
+	equal(#out[3], 0, "an empty row")
+	local st = state({ all = false })
+	out = page(data, st, 120, 40)
+	has({ out[1] }, "This session · a")
+	has({ out[2] }, "◷ 09:30  home ")
+	has({ out[2] }, "1 needs you · 1 idle")
 	equal(st.selected, "block:6", "the tab asked for isn't shown: the newest")
-	lacks(V.rows(data, state(), 50, 40, now), "sessions · a")
-	out = V.rows(data, state({ all = false, own_session = "none" }), 120, 40, now)
-	has(out, "No agents")
+	out = page(data, state({ all = false, own_session = "none" }), 120, 40)
+	has({ out[2] }, "This session")
 	has(out, "Press a for all sessions.")
+end
+
+function tests.notices_under_the_header()
+	local out = page(data, state(), 80, 20, nil, { { { "a banner" } }, { { "! a toast" } } })
+	equal(#out, 20, "the height")
+	has({ out[2] }, "◷ 09:30")
+	has({ out[3] }, "a banner")
+	has({ out[4] }, "! a toast")
+	equal(#out[5], 0, "then the empty row")
+	has({ out[6] }, "TABS")
 end
 
 function tests.before_the_first_snapshot()
 	local st = state()
-	local out = V.rows(nil, st, 80, 20, now)
+	local out = page(nil, st, 80, 20)
 	has(out, "Looking for agents…")
-	lacks(out, "No agents")
+	lacks(out, "No ")
 	equal(st.want, "window:1", "the tab asked for is kept")
 end
 
 function tests.selection()
 	local st = state()
-	V.rows(data, st, 120, 40, now)
+	page(data, st, 120, 40)
 	equal(st.selected, "block:1", "the most urgent agent of the tab asked for")
 	equal(st.want, nil, "asked for once")
 	st = state({ want = false })
-	V.rows(data, st, 120, 40, now)
+	page(data, st, 120, 40)
 	equal(st.selected, "block:1", "the newest at first")
 	st = state({ want = "window:none", selected = "block:7" })
-	V.rows(data, st, 120, 40, now)
+	page(data, st, 120, 40)
 	equal(st.selected, "block:7", "kept while shown")
 	equal(st.index, 6, "its place")
 	st.selected = "gone"
-	V.rows(data, st, 120, 40, now)
+	page(data, st, 120, 40)
 	equal(st.selected, "block:7", "the one now in its place")
 	st.selected, st.index = "gone", 99
-	V.rows(data, st, 120, 40, now)
+	page(data, st, 120, 40)
 	equal(st.selected, D.rows(data)[7].block_id, "the last one")
 end
 
@@ -198,59 +244,100 @@ function tests.long_list_shows_the_selected_tab()
 	for i = 1, 20 do
 		agents[i] = { session_id = "s", session = "s", tab_id = "w" .. i, tab = "tab " .. i, state = "idle", order = i }
 	end
-	local tabs = D.tabs(D.rows({ agents = agents }))
-	equal(#V.tab_lines(tabs, 24, 1, 23), 23, "the whole list")
-	local out = V.tab_lines(tabs, 24, 12, 7)
-	equal(#out, 7, "a part of it")
-	has({ out[1] }, "TABS · 20")
-	has(out, "› ○ tab 12")
-	has(V.tab_lines(tabs, 24, 20, 7), "› ○ tab 20")
+	local list = D.tabs(D.rows({ agents = agents }))
+	for _, w in ipairs({ 36, 30 }) do
+		local frame = w < f.box_min and 1 or 2
+		equal(#V.tabs_box(list, w, 1, 40), 21 + frame, "the whole list")
+		local out = V.tabs_box(list, w, 12, 7)
+		equal(#out, 7, "a part of it")
+		has({ out[1] }, "TABS")
+		has({ out[1] }, "20")
+		has(out, "▸ ○ tab 12")
+		has(V.tabs_box(list, w, 20, 7), "▸ ○ tab 20")
+	end
 	agents[1].tab = string.rep("n", 40)
-	out = V.tab_lines(D.tabs(D.rows({ agents = agents })), 24, 1, 23)
-	has(out, "n… 1")
+	has(V.tabs_box(D.tabs(D.rows({ agents = agents })), 36, 1, 23), "n… 1 │")
+end
+
+function tests.focus_and_folding()
+	for box, title in pairs({ tabs = "TABS", chat = "CHAT", activity = "LAST ACTIVITY (1 HOUR)" }) do
+		for _, cols in ipairs({ 120, 80 }) do
+			local open = page(data, state({ focus = box }), cols, 60)
+			equal(reversed(open), title, "only the focused box's title")
+			has(open, "╭ " .. title)
+			local folded = page(data, state({ folded = { [box] = true } }), cols, 60)
+			has(folded, "╶ ▸ " .. title)
+			has(folded, "▸ claude-1 · Fix the login")
+		end
+	end
+	lacks(page(data, state({ folded = { tabs = true } }), 120, 60), "● site")
+	lacks(page(data, state({ folded = { chat = true } }), 120, 60), "Keep main green")
+	lacks(page(data, state({ folded = { activity = true } }), 120, 60), "running 4m")
+end
+
+--- The sidecar's CHAT and the Dashboard's, below their titles.
+function tests.chat_is_the_sidecars()
+	for _, cols in ipairs({ 80, 40, 30 }) do
+		local side = modules.view.rows({
+			schema = 1,
+			rex_link = true,
+			data = { talk = data.chats["window:1"], members = {} },
+		}, cols, {})
+		local dash = page(data, state(), cols, 80)
+		local a, b = has(side, "CHAT"), has(dash, "CHAT")
+		equal(#side - a > 4, true, "rows to compare at " .. cols)
+		for i = 1, #side - a do
+			equal(rex.json.encode(dash[b + i]), rex.json.encode(side[a + i]), "row " .. i .. " at " .. cols)
+		end
+		lacks(dash, "Dashboard ↗")
+	end
+	has(
+		page(data, state({ want = false, selected = "block:7" }), 80, 60),
+		"│ No chat: RaptorPack doesn't know this tab yet."
+	)
 end
 
 function tests.another_tab_starts_at_the_newest_post()
-	local st = state()
-	V.rows(data, st, 120, 24, now)
-	st.chat_scroll = 2
-	V.rows(data, st, 120, 24, now)
-	equal(st.chat_scroll, 2, "the same tab keeps its place")
+	local st, cache = state(), {}
+	page(data, st, 120, 24, cache)
+	cache.chat.scroll = 1
+	page(data, st, 120, 24, cache)
+	equal(cache.chat.scroll, 1, "the same tab keeps its place")
 	st.selected = "block:4"
-	V.rows(data, st, 120, 24, now)
-	equal(st.chat_scroll, 0, "another tab")
+	page(data, st, 120, 24, cache)
+	equal(cache.chat.scroll, 0, "another tab")
 	st.selected = "block:1"
-	V.rows(data, st, 120, 24, now)
-	equal(st.chat_scroll, 0, "and back")
+	page(data, st, 120, 24, cache)
+	equal(cache.chat.scroll, 0, "and back")
 end
 
 function tests.scroll_follows_the_selection()
-	local st = state({ selected = "block:3", want = false })
-	local out = V.rows(data, st, 80, 16, now)
-	equal(st.page, 11, "a page")
-	has(out, "╭ claude-2 · Release notes")
-	has({ out[1] }, " of ")
-	local kept = st.scroll
+	local st, cache = state({ selected = "block:3", want = false }), {}
+	local out = page(data, st, 80, 16, cache)
+	equal(cache.page, 12, "a page")
+	has(out, "╭ ▸ claude-2 · Release notes")
+	has({ out[2] }, " of ")
+	local kept = cache.scroll
 
-	st.scroll, st.away = 0, true
-	out = V.rows(data, st, 80, 16, now)
-	equal(st.scroll, 0, "scrolled away")
+	cache.scroll, cache.away = 0, true
+	out = page(data, st, 80, 16, cache)
+	equal(cache.scroll, 0, "scrolled away")
 	lacks(out, "claude-2 · Release notes")
-	st.away = false
-	V.rows(data, st, 80, 16, now)
-	equal(st.scroll, kept, "back at the selection")
+	cache.away = false
+	page(data, st, 80, 16, cache)
+	equal(cache.scroll, kept, "back at the selection")
 
-	st.chat_focus = true
-	out = V.rows(data, st, 80, 16, now)
+	st.focus = "chat"
+	out = page(data, st, 80, 16, cache)
 	has(out, "╭ CHAT")
 	has(out, "PgUp PgDn")
-	lacks(V.rows(data, state(), 120, 60, now), " of ")
-	st.scroll, st.away = 1000, true
-	has(V.rows(data, st, 80, 16, now), "╰")
-	equal(st.scroll < 1000, true, "not past the end")
+	lacks(page(data, state(), 120, 60), " of ")
+	cache.scroll, cache.away = 1000, true
+	has(page(data, st, 80, 16, cache), "╰")
+	equal(cache.scroll < 1000, true, "not past the end")
 end
 
---- At 160 cells the states are side by side, and block:9 is in the second.
+--- At 160 cells two cards are side by side, and block:8 is in the second column.
 function tests.scroll_follows_the_second_column()
 	local agents = {}
 	for i = 1, 9 do
@@ -263,10 +350,10 @@ function tests.scroll_follows_the_second_column()
 			order = i,
 		}
 	end
-	local st = { all = true, selected = "block:9" }
-	local out = V.rows({ agents = agents, runs_read = true }, st, 160, 16, now)
-	equal(st.scroll > 0, true, "scrolled")
-	equal(text(out[has(out, "╭ agent-9")]):find("agent-9", 1, true) > 60, true, "in the second column")
+	local cache = {}
+	local out = page({ agents = agents, runs_read = true }, state({ selected = "block:8" }), 160, 16, cache)
+	equal(cache.scroll > 0, true, "scrolled")
+	equal(text(out[has(out, "▸ agent-8")]):find("agent-8", 1, true) > 60, true, "in the second column")
 end
 
 local order = {}

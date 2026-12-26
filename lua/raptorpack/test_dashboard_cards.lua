@@ -63,19 +63,6 @@ for i in ipairs(rows) do
 	every[i] = i
 end
 
--- The texts of the reversed spans.
-local function reversed(drawn)
-	local out = {}
-	for _, row in ipairs(drawn) do
-		for _, s in ipairs(row) do
-			if s[2] and s[2].reverse then
-				out[#out + 1] = s[1]
-			end
-		end
-	end
-	return table.concat(out, "|")
-end
-
 local function card(fields, w, o)
 	o = o or {}
 	o.now = now
@@ -125,22 +112,43 @@ function tests.clicks()
 		end
 	end
 	local grid = C.cards(rows, every, 2 * C.card_min + 1, { now = now })
-	equal(f.id_at(grid[1], 1), nil, "a heading")
-	equal(f.id_at(grid[2], 1), "agent:block:6", "the first column's card")
-	equal(f.id_at(grid[2], C.card_min + 1), nil, "the gap")
-	equal(f.id_at(grid[2], C.card_min + 2), "agent:block:5", "the second column's card")
+	equal(f.id_at(grid[1], 1), "agent:block:6", "the first column's card")
+	equal(f.id_at(grid[1], C.card_min + 1), nil, "the gap")
+	equal(f.id_at(grid[1], C.card_min + 2), "agent:block:5", "the second column's card")
 end
 
-function tests.selected_title_reversed()
+function tests.selected_card_marked()
 	for _, w in ipairs({ C.card_min, 30 }) do
-		equal(
-			reversed(C.card(rows[1], w, { now = now, selected = "block:6" })),
-			"codex-1 · Publish the site",
-			"at " .. w
-		)
+		local drawn = C.card(rows[1], w, { now = now, selected = "block:6" })
+		has({ drawn[1] }, "▸ codex-1 · Publish the")
+		equal(rex.text.width(text(drawn[1])), w, "its width at " .. w)
 	end
-	equal(reversed(C.cards(rows, every, 120, { now = now })), "", "none selected")
-	equal(reversed(card({ agent = "claude" }, 52)), "", "an agent without a block")
+	has(C.cards(rows, every, 120, { now = now }), "▸", false)
+	has(card({ agent = "claude" }, 52), "▸", false)
+end
+
+--- The states in the order of the cards, row by row.
+function tests.order()
+	local last = 0
+	for _, row in ipairs(C.cards(rows, every, 160, { now = now })) do
+		local at = 1
+		while true do
+			local best
+			for rank, state in ipairs(M.theme.states) do
+				local look = M.theme.looks[state]
+				local from, to = text(row):find(look.dot .. " " .. look.label .. " ·", at, true)
+				if from and (not best or from < best.from) then
+					best = { from = from, to = to, rank = rank }
+				end
+			end
+			if not best then
+				break
+			end
+			equal(best.rank >= last, true, "after a less urgent one: " .. text(row))
+			last, at = best.rank, best.to
+		end
+	end
+	equal(last, #M.theme.states, "up to idle")
 end
 
 function tests.long_title_clipped()
@@ -219,9 +227,17 @@ function tests.no_agents()
 	)
 end
 
-function tests.columns()
-	for _, case in ipairs({ { 30, 1, 1 }, { 104, 1, 1 }, { 105, 1, 2 }, { 160, 5, 3 }, { 300, 1, 3 }, { 300, 4, 4 } }) do
-		equal(C.columns(case[1], case[2]), case[3], case[2] .. " states in " .. case[1])
+function tests.widths()
+	for _, case in ipairs({
+		{ 30, 2, "30" },
+		{ 104, 2, "104" },
+		{ 105, 1, "105" },
+		{ 105, 2, "52 52" },
+		{ 122, 3, "61 60" },
+		{ 160, 7, "53 53 52" },
+		{ 300, 2, "150 149" },
+	}) do
+		equal(table.concat(C.widths(case[1], case[2]), " "), case[3], case[2] .. " cards in " .. case[1])
 	end
 end
 

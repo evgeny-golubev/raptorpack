@@ -183,15 +183,15 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 1, Task 3, Task 4
 
-- [ ] row 1 is the tab bar with `Agents`, the scope and the gear; row 2 the shared header
-- [ ] TABS as an aqua box, `▸` for the selected tab, the session names inside
-- [ ] cards in the order needs you, failed, working, done, idle, without state headings
-- [ ] CHAT is `box_chat.chat`, and the rows of `dashboard_chat.lua` for it go; a test that the same talk gives the same rows in both panels
-- [ ] CHAT and LAST ACTIVITY below the cards; TABS, CHAT and LAST ACTIVITY fold; the focused box has a reversed title
-- [ ] below the width of a card beside TABS, everything is one column
-- [ ] today's keys go on working on the new page, and the smoke tests know its marks
-- [ ] write golden screens at 160, 120, 80 and 40 columns, one of them folded
-- [ ] run tests - must pass
+- [x] row 1 is the tab bar with `Agents`, the scope and the gear; row 2 the shared header
+- [x] TABS as an aqua box, `▸` for the selected tab, the session names inside
+- [x] cards in the order needs you, failed, working, done, idle, without state headings
+- [x] CHAT is `box_chat.chat`, and the rows of `dashboard_chat.lua` for it go; a test that the same talk gives the same rows in both panels
+- [x] CHAT and LAST ACTIVITY below the cards; TABS, CHAT and LAST ACTIVITY fold; the focused box has a reversed title
+- [x] below the width of a card beside TABS, everything is one column
+- [x] today's keys go on working on the new page, and the smoke tests know its marks
+- [x] write golden screens at 160, 120, 80 and 40 columns, one of them folded
+- [x] run tests - must pass
 
 ### Task 6: The Dashboard's keys
 

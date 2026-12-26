@@ -1,0 +1,60 @@
+ Agents                 All sessions · a
+◷ 09:30  All sessions
+
+╭ TABS ───────────────────────────── 3 ╮
+│ home                                 │
+│   ● site                           2 │
+│ work                                 │
+│   ✕ docs                           2 │
+│ ▸ ● api                            3 │
+╰──────────────────────────────────────╯
+
+╭ ▸ claude-1 · Fix t… ─ ● working · 1m ╮
+│ Running the login tests              │
+│ Opus 4.7  ▮▮▮▯▯ hi… ctx ▰▰▰▱▱▱▱▱ 43% │
+│ ⌂ ~/api                   work › api │
+╰──────────────────────────────────────╯
+╭ codex-1 ⇄ · Review… ─ ● working · 3m ╮
+│ Working                              │
+│ codex                          ctx - │
+│ ⌂ ~/api                   work › api │
+╰──────────────────────────────────────╯
+╭ claude-2 · Release no… ─ ○ idle · 3h ╮
+│ Waiting for a prompt                 │
+│ Opus 4.7            ctx ▰▱▱▱▱▱▱▱ 12% │
+│ ⌂ ~/api                   work › api │
+╰──────────────────────────────────────╯
+
+╭ CHAT ────────────────────────────────╮
+│ ● you → all  Keep main green t 09:10 │
+│ ● you → claude-2  Are the rele 09:15 │
+│   ↳ claude-2  Yes, only the lo 09:16 │
+│ ● you → claude-1  When will th 09:25 │
+│   ↳ claude-1           pending 09:25 │
+╰──────────────────────────────────────╯
+
+╭ LAST ACTIVITY ─── 2 running · 5 runs ╮
+│ 09:26 ● work · Fix the l… running 4m │
+│ 09:24 ● home · Publish th… needs you │
+│ 09:00 ✓ work · Write a guide fo… 18m │
+│ 08:45 ✓ home · Dark theme › Try … 5m │
+│ 08:40 ✓ work · Fix the login › … 12m │
+╰──────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ · ←→ · Tab chat · Enter go · a scope

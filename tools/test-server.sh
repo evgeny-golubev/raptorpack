@@ -721,9 +721,9 @@ fed_dashboard_steps() {
 	}
 	: >"$N/cli.log"
 	press "$S" "$DASH" arrow_up || return 1
-	wait_capture "$DASH" "› ✕ docs" || return 1
+	wait_capture "$DASH" "▸ ✕ docs" || return 1
 	press "$S" "$DASH" arrow_down || return 1
-	wait_capture "$DASH" "› ● api" || return 1
+	wait_capture "$DASH" "▸ ● api" || return 1
 	sleep 0.5
 	[ ! -s "$N/cli.log" ] || {
 		echo "walking the tabs ran: $(cat "$N/cli.log")" >&2

@@ -2,7 +2,8 @@
 -- in Rex on one screen (dashboard_view.lua), from the dashboard snapshot the
 -- daemon writes under <state>/snap/ (snap.lua) while a Dashboard is open.
 -- self.state is dashboard_view's `st`, and start_tab, the last tab the
--- snapshot asked to start on. self.cache.lines is the drawn rows, for clicks.
+-- snapshot asked to start on. self.cache is its `cache`, and lines, the drawn
+-- rows, for clicks.
 local snap = require("extensions.raptorpack.snap")
 local block_keys = require("extensions.raptorpack.keys")
 local cli = require("extensions.raptorpack.cli")
@@ -11,6 +12,7 @@ local view = require("extensions.raptorpack.view")
 local page = require("extensions.raptorpack.dashboard_view")
 local cards = require("extensions.raptorpack.dashboard_cards")
 local sidecar = require("extensions.raptorpack.sidecar")
+local tabs_bar = require("extensions.raptorpack.tabs")
 
 local M = {}
 
@@ -79,25 +81,10 @@ local function banner(self)
 	return snap.banner(self.cache.env, self.cache.stale)
 end
 
---- The banner's and the toast's rows, above the page.
-local function notices(self, cols)
-	local out = {}
-	local text = banner(self)
-	if text then
-		local colour = text == snap.RECONNECTING and format.colours.yellow or format.colours.red
-		out[1] = format.fit({ { text, colour } }, cols)
-	end
-	local toast = self.cache.toast and format.plain(self.cache.toast.text) or ""
-	if toast ~= "" then
-		out[#out + 1] = format.fit({ { "! " .. toast, format.colours.red } }, cols)
-	end
-	return out
-end
-
 --- Scrolls the page `n` rows; the next draw keeps it within the page.
 local function scroll_by(self, n)
-	self.state.scroll = math.max(0, (self.state.scroll or 0) + n)
-	self.state.away = true
+	self.cache.scroll = math.max(0, (self.cache.scroll or 0) + n)
+	self.cache.away = true
 	self:redraw()
 end
 
@@ -138,7 +125,7 @@ local function step_tab(self, step)
 end
 
 local function step_agent(self, step)
-	if self.state.chat_focus then
+	if self.state.focus == "chat" then
 		return
 	end
 	local rows, tabs, at, tab = page.reselect(self.state, data(self))
@@ -181,7 +168,7 @@ local own_keys = {
 		step_agent(self, 1)
 	end,
 	tab = function(self)
-		self.state.chat_focus = not self.state.chat_focus
+		self.state.focus = self.state.focus == "chat" and "tabs" or "chat"
 	end,
 	enter = function(self)
 		local _, _, at = page.reselect(self.state, data(self))
@@ -205,21 +192,21 @@ local chat_keys = {
 	down = function()
 		return -1
 	end,
-	pageup = function(st)
-		return step_of(st.chat_page)
+	pageup = function(o)
+		return step_of(o.page)
 	end,
-	pagedown = function(st)
-		return -step_of(st.chat_page)
+	pagedown = function(o)
+		return -step_of(o.page)
 	end,
 }
 chat_keys.k, chat_keys.j = chat_keys.up, chat_keys.down
 
 local function page_down(self)
-	scroll_by(self, step_of(self.state.page))
+	scroll_by(self, step_of(self.cache.page))
 end
 
 local function page_up(self)
-	scroll_by(self, -step_of(self.state.page))
+	scroll_by(self, -step_of(self.cache.page))
 end
 
 local scroll_keys = {
@@ -228,21 +215,21 @@ local scroll_keys = {
 	pageup = page_up,
 	b = page_up,
 	g = function(self)
-		scroll_by(self, -(self.state.scroll or 0))
+		scroll_by(self, -(self.cache.scroll or 0))
 	end,
 }
 
 local function press(self, name)
-	local st = self.state
-	if st.chat_focus and chat_keys[name] then
-		st.chat_scroll = math.max(0, (st.chat_scroll or 0) + chat_keys[name](st))
+	if self.state.focus == "chat" and chat_keys[name] then
+		local o = self.cache.chat or {}
+		o.scroll = math.max(0, (o.scroll or 0) + chat_keys[name](o))
 	elseif own_keys[name] then
 		own_keys[name](self)
 	else
 		scroll_keys[name](self)
 		return
 	end
-	st.away = false
+	self.cache.away = false
 	self:redraw()
 end
 
@@ -276,16 +263,16 @@ local function after_prefix(id, prefix)
 end
 
 --- A click on a card selects its agent, a second one goes to it; on a tab
---- selects the tab; on the counts changes the scope.
+--- selects the tab.
 local function click(self, id)
 	local st = self.state
 	local block, tab_id = after_prefix(id, cards.agent_prefix), after_prefix(id, page.tab_prefix)
 	if block then
-		-- While CHAT has the keys no card looks selected, so a click only selects.
-		if block == st.selected and not st.chat_focus then
+		-- While CHAT has the keys, a click only takes them back.
+		if block == st.selected and st.focus ~= "chat" then
 			go(self, block)
 		end
-		st.selected, st.chat_focus = block, false
+		st.selected, st.focus = block, "tabs"
 	elseif tab_id then
 		local rows, tabs, _, tab = page.reselect(st, data(self))
 		for k, t in ipairs(tabs) do
@@ -293,10 +280,8 @@ local function click(self, id)
 				select_tab(self, rows, tabs, k, tab)
 			end
 		end
-	elseif id == page.scope_id then
-		toggle_scope(self)
 	end
-	st.away = false
+	self.cache.away = false
 	self:redraw()
 end
 
@@ -313,17 +298,17 @@ M.type = {
 		if st.all == nil then
 			st.all = true
 		end
+		st.focus = st.focus or "tabs"
 		if frame.width < 1 or frame.height < 1 then
 			return
 		end
 		st.home = os.getenv("HOME")
-		local rows = notices(self, frame.width)
-		if #rows < frame.height then
-			rows = format.concat(rows, page.rows(data(self), st, frame.width, frame.height - #rows, view.clock()))
-		end
+		local toast = self.cache.toast
+		local notices = view.notices(frame.width, banner(self), toast and toast.text)
+		local rows = page.rows(data(self), st, self.cache, frame.width, frame.height, notices)
 		self.cache.lines = rows
-		for y = 1, math.min(#rows, frame.height) do
-			format.print_row(frame, y, rows[y])
+		for y, row in ipairs(rows) do
+			format.print_row(frame, y, row)
 		end
 	end,
 	close = function(self)
@@ -341,6 +326,12 @@ M.type = {
 			if ev and ev.kind == "wheel" and ev.dy then
 				scroll_by(self, ev.dy * wheel_rows)
 			elseif ev and ev.kind == "press" and ev.button == "left" then
+				if ev.y == 1 then
+					if tabs_bar.hit(self.cache.bar, ev.x) == page.scope_id then
+						press(self, "a")
+					end
+					return
+				end
 				local id = format.id_at((self.cache.lines or {})[ev.y], ev.x)
 				if id then
 					click(self, id)
