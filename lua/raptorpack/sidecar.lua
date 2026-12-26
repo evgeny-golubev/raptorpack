@@ -713,6 +713,7 @@ end
 local keys = {}
 for _, name in ipairs(key_names) do
 	keys[name] = function(self)
+		self.cache.click = nil
 		press(self, name)
 	end
 end
@@ -916,6 +917,7 @@ M.type = {
 				return
 			end
 			if ev.kind == "wheel" and ev.dy and not self.cache.page then
+				self.cache.click = nil
 				scroll_to(self, scrolled(self) + ev.dy * wheel_rows)
 				return
 			end
@@ -929,6 +931,7 @@ M.type = {
 				return
 			end
 			if ev.y == 1 and self.cache.bar then
+				self.cache.click = nil
 				local hit = tabs.hit(self.cache.bar, ev.x)
 				if hit == view.gear_span.id then
 					toggle_page(self)
@@ -949,7 +952,7 @@ M.type = {
 				end
 				return
 			end
-			local row = block_keys.clicked_row(self, self.cache.drawn, ev.y)
+			local row = block_keys.clicked_row(self, self.cache.drawn, ev.x, ev.y)
 			if row and box_chat.on_dashboard(row, ev.x) then
 				open_dashboard(self)
 			elseif row and box_routines.on_add(row, ev.x) then

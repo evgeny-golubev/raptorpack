@@ -27,14 +27,16 @@ function M.method(title, list, handlers)
 	}
 end
 
---- The row that a click at `y` means, of the drawn `rows`: in a double click
---- the first click's, which may have moved since.
-function M.clicked_row(self, rows, y)
+--- The row that a click at `x`, `y` means, of the drawn `rows`: in a double
+--- click the first click's, which may have moved since. A key, the wheel or a
+--- click on the bar in between has to clear self.cache.click.
+function M.clicked_row(self, rows, x, y)
 	local last = self.cache.click
-	if last and last.y == y then
+	-- The mouse may move a cell between the two.
+	if last and last.y == y and math.abs(last.x - x) <= 1 then
 		return last.row
 	end
-	local click = { y = y, row = (rows or {})[y] }
+	local click = { x = x, y = y, row = (rows or {})[y] }
 	self.cache.click = click
 	self:after(M.DOUBLE_CLICK, function()
 		if self.cache.click == click then

@@ -654,6 +654,66 @@ function tests.a_page_switch_ends_a_double_click()
 	equal(#st.runs, 0, "the old page's row isn't opened")
 end
 
+function tests.a_double_click_on_the_page_opens_only_what_is_there()
+	for needle, change in pairs({
+		["● Nightly review"] = function(routines, i)
+			table.remove(routines, i)
+		end,
+		["yesterday 07:00"] = function(routines, i)
+			table.remove(routines[i].runs, 2)
+		end,
+	}) do
+		local b = on_routines()
+		if needle == "yesterday 07:00" then
+			press(b, "down", "down", "down")
+		end
+		click(b, needle, 160, 45, function()
+			publish(11, 101, function(e)
+				for i = #e.data.routines, 1, -1 do
+					if e.data.routines[i].name == "Nightly review" then
+						change(e.data.routines, i)
+					end
+				end
+			end)
+			st.poller.fn() -- and no draw before the second click
+		end)
+		equal(#st.runs, 0, needle .. " is gone, and nothing else opens")
+	end
+end
+
+function tests.only_a_click_near_the_first_one_is_its_second()
+	local function at(b, x)
+		st.def.on.mouse(b, { kind = "press", button = "left", x = x, y = 20 })
+		draw(b, 160, 24)
+	end
+	local id_at = package.loaded["extensions.raptorpack.format"].id_at
+	local function clicked(between, x)
+		local b = on_routines()
+		long_lists(b)
+		draw(b, 160, 24)
+		at(b, 5)
+		local first = b.cache.routine
+		between(b)
+		draw(b, 160, 24)
+		local now = id_at(b.cache.lines[20], x)
+		equal(now ~= nil and now ~= "routine:" .. first, true, "another row is there now")
+		at(b, x)
+		return "routine:" .. b.cache.routine, "routine:" .. first, now
+	end
+	local got, first, now = clicked(function() end, 6)
+	equal(got, first, "one cell beside it")
+	got, _, now = clicked(function() end, 12)
+	equal(got, now, "farther away")
+	got, _, now = clicked(function(b)
+		st.def.keys.up(b)
+	end, 5)
+	equal(got, now, "after a key")
+	got, _, now = clicked(function(b)
+		st.def.on.mouse(b, { kind = "wheel", dy = 1 })
+	end, 5)
+	equal(got, now, "after the wheel")
+end
+
 function tests.a_later_click_takes_the_row_shown_now()
 	local b = on_routines()
 	long_lists(b)

@@ -1697,13 +1697,22 @@ function tests.routines_clicks()
 	equal(b.cache.routine, nil, "picking a member clears it")
 end
 
-function tests.a_double_click_stays_on_its_routine()
-	local b = routines_ready(function(data)
+local function moving_routines(with_bar)
+	return routines_ready(function(data)
 		for _ = 1, 3 do
 			table.remove(data.routines, 1)
 		end
-		table.insert(data.routines, { name = "Zebra", on = false })
+		for i = 1, with_bar and 9 or 1 do
+			table.insert(data.routines, { name = "Zebra " .. i, on = false })
+		end
+		for _, item in ipairs(data.settings) do
+			item.value = with_bar and item.key == "plugins.changes" or item.value
+		end
 	end)
+end
+
+function tests.a_double_click_stays_on_its_routine()
+	local b = moving_routines()
 	local function y_of(name)
 		for y, row in ipairs(b.cache.drawn) do
 			if row.routine == name then
@@ -1724,6 +1733,40 @@ function tests.a_double_click_stays_on_its_routine()
 	equal(there ~= nil and there ~= "Nightly review", true, "another routine is there now")
 	click(b, 5, y)
 	equal(b.cache.routine, there, "a later click takes that one")
+end
+
+function tests.only_a_click_near_the_first_one_is_its_second()
+	for what, between in pairs({
+		["one cell beside it"] = false,
+		["farther away"] = function() end,
+		["after a key"] = function(b)
+			st.def.keys.a(b)
+		end,
+		["after the wheel"] = function(b)
+			st.def.on.mouse(b, { kind = "wheel", dy = 0, x = 5, y = 5 })
+		end,
+		["after a tab switch"] = function(b)
+			click(b, 2, 1)
+		end,
+	}) do
+		local b = moving_routines(true)
+		down_to_routine(b, "Flaky tests")
+		draw(b)
+		local y
+		for i, row in pairs(b.cache.drawn) do
+			y = row.routine == "Nightly review" and i or y
+		end
+		click(b, 5, y)
+		draw(b)
+		local there = b.cache.drawn[y].routine
+		equal(there ~= nil and there ~= "Nightly review", true, "another routine is there now")
+		if between then
+			between(b)
+			draw(b)
+		end
+		click(b, what == "farther away" and 12 or what == "one cell beside it" and 6 or 5, y)
+		equal(b.cache.routine, between and there or "Nightly review", what)
+	end
 end
 
 function tests.plus_adds_a_routine_from_everywhere()

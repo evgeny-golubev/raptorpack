@@ -255,7 +255,7 @@ end
 
 local function show_page(self, i)
 	self.state.page = page.pages[i].id
-	self.cache.settings, self.cache.away, self.cache.click = nil, false, nil
+	self.cache.settings, self.cache.away = nil, false
 end
 
 local function toggle_settings(self)
@@ -425,6 +425,7 @@ local keys = {}
 for _, list in ipairs({ scroll_keys, own_keys }) do
 	for name in pairs(list) do
 		keys[name] = function(self)
+			self.cache.click = nil
 			press(self, name)
 		end
 	end
@@ -485,14 +486,18 @@ local function click(self, id)
 			st.focus = "routines"
 		end
 		if again and on_page then
-			press(self, "enter")
+			routines_page.select(data(self), self.cache)
+			if self.cache.routine == routine then
+				press(self, "enter")
+			end
 		elseif again then
 			press_routine(self, "enter")
 		end
 	elseif run then
 		local again = tonumber(run) == self.cache.run
 		self.cache.run = tonumber(run)
-		if again then
+		routines_page.select(data(self), self.cache)
+		if again and self.cache.run then
 			press(self, "enter")
 		end
 	end
@@ -555,9 +560,11 @@ M.type = {
 	on = {
 		mouse = function(self, ev)
 			if ev and ev.kind == "wheel" and ev.dy then
+				self.cache.click = nil
 				scroll_by(self, ev.dy * wheel_rows)
 			elseif ev and ev.kind == "press" and ev.button == "left" then
 				if ev.y == 1 then
+					self.cache.click = nil
 					local hit = tabs_bar.hit(self.cache.bar, ev.x)
 					if hit == page.scope_id then
 						press(self, "a")
@@ -575,7 +582,7 @@ M.type = {
 					self:redraw()
 					return
 				end
-				local id = format.id_at(block_keys.clicked_row(self, self.cache.lines, ev.y) or {}, ev.x)
+				local id = format.id_at(block_keys.clicked_row(self, self.cache.lines, ev.x, ev.y) or {}, ev.x)
 				if id then
 					click(self, id)
 				end
