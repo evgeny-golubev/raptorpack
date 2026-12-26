@@ -1,20 +1,12 @@
 -- The palette actions and keys, defined when config.lua loads this file. The
 -- names under "Claude Code" are those of 1.x.
 local cli = require("extensions.raptorpack.cli")
+local session = require("extensions.raptorpack.session")
 local snap = require("extensions.raptorpack.snap")
-
---- The action's session as Rex has it now.
-local function session_view(ctx)
-	local answer, err = rex.session.view({ session_id = ctx.session_id })
-	if not answer then
-		error("raptorpack: " .. tostring(err), 0)
-	end
-	return answer.view or answer
-end
 
 --- The tab the action runs in: the focused pane's, or the active one.
 local function current_tab(ctx)
-	local view = session_view(ctx)
+	local view = session.view(ctx)
 	local active
 	for _, window in ipairs(view.windows or {}) do
 		for _, layer in ipairs(window.layers or {}) do
@@ -161,25 +153,6 @@ local function define_pond()
 	})
 end
 
---- The action's pane, else a pane of tab `tab` or of the active tab. A tiled one,
---- so that it's never the Dashboard's own float.
-local function pane_in_tab(ctx, tab)
-	if not tab and ctx.block_id then
-		return ctx.block_id
-	end
-	local view = session_view(ctx)
-	tab = tab or view.active_window_id
-	for _, window in ipairs(view.windows or {}) do
-		for _, layer in ipairs(window.window_id == tab and window.layers or {}) do
-			local first = (layer.blocks or {})[1]
-			if first and layer.kind == "tiled" then
-				return first.block_id
-			end
-		end
-	end
-	error("raptorpack: no tab " .. (tab and tab .. " " or "") .. "to open in", 0)
-end
-
 --- The daemon opens the Dashboard by a pane, on that pane's tab.
 local function define_dashboard()
 	local about = "Shows every coding agent in Rex, the ones that need you first, and goes to the one you pick."
@@ -189,7 +162,7 @@ local function define_dashboard()
 			argv[#argv + 1] = place
 		end
 		argv[#argv + 1] = "--for"
-		argv[#argv + 1] = pane_in_tab(ctx, tab)
+		argv[#argv + 1] = session.pane(ctx, tab)
 		run(argv)
 	end
 	rex.action({

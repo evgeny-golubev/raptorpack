@@ -73,6 +73,15 @@ function M.id_at(row, x)
 	end
 end
 
+--- The row with the click id `id` on each span that has none.
+function M.with_id(row, id)
+	local out = {}
+	for i, s in ipairs(row) do
+		out[i] = { s[1], s[2], id = s.id or id }
+	end
+	return out
+end
+
 --- The spans cut to n cells, ending in "…" when something was left out.
 --- A row's `box` field is kept.
 function M.fit(spans, n)
@@ -185,6 +194,28 @@ function M.plain(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+--- Text from users and agents on one line, without terminal controls.
+function M.one_line(s)
+	return (M.plain(s):gsub("%s+", " "))
+end
+
+--- A folder as ~/… in the user's home.
+function M.short_path(path, home)
+	if home and home ~= "" and (path == home or path:sub(1, #home + 1) == home .. "/") then
+		return "~" .. path:sub(#home + 1)
+	end
+	return path
+end
+
+--- The index of `value` in `list`, or nil.
+function M.index_of(list, value)
+	for i, v in ipairs(list) do
+		if v == value then
+			return i
+		end
+	end
+end
+
 --- At most `height` of `rows`: those around the ones from `first` to `last`,
 --- which stay in view.
 function M.window(rows, height, first, last)
@@ -253,6 +284,14 @@ function M.section(out, cols, colour, title, right, body, box)
 		)
 	end
 	out[#out + 1] = { { "╰" .. string.rep("─", cols - 2) .. "╯", colour } }
+end
+
+--- The rows of a section without the blank one above it.
+function M.top_section(...)
+	local out = {}
+	M.section(out, ...)
+	table.remove(out, 1)
+	return out
 end
 
 --- The first k cells of a word and the rest; at least one character, so a

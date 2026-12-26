@@ -4,6 +4,8 @@ local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 package.loaded["extensions.raptorpack.snap"] = dofile(dir .. "snap.lua")
 local cli = dofile(dir .. "cli.lua")
 package.loaded["extensions.raptorpack.cli"] = cli
+package.loaded["extensions.raptorpack.format"] = dofile(dir .. "format.lua")
+package.loaded["extensions.raptorpack.session"] = dofile(dir .. "session.lua")
 -- test_hub_actions.lua has the Hub's and test_routine_actions.lua the routines';
 -- tests.config loads them all together.
 package.loaded["extensions.raptorpack.hub_actions"] = true

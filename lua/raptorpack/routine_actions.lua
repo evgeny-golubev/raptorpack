@@ -1,6 +1,8 @@
 -- The routines' palette actions, defined when actions.lua loads this file. The
 -- daemon performs them too, for the panels.
 local cli = require("extensions.raptorpack.cli")
+local format = require("extensions.raptorpack.format")
+local session = require("extensions.raptorpack.session")
 
 -- Below the hour that the daemon gives a whole action, so that it still gets the reason.
 local ASK_TIMEOUT = 590
@@ -109,32 +111,25 @@ local function ask_text(title, placeholder, value, save)
 end
 
 local function short_path(path)
-	local home = os.getenv("HOME") or ""
-	if home ~= "" and (path == home or path:sub(1, #home + 1) == home .. "/") then
-		return "~" .. path:sub(#home + 1)
-	end
-	return path
+	return format.short_path(path, os.getenv("HOME"))
 end
 
 local function full_path(text)
 	text = text:match("^%s*(.-)%s*$")
-	if text == "~" or text:sub(1, 2) == "~/" then
-		return (os.getenv("HOME") or "") .. text:sub(2)
+	local home = os.getenv("HOME") or ""
+	if home ~= "" and (text == "~" or text:sub(1, 2) == "~/") then
+		return home .. text:sub(2)
 	end
 	return text
 end
 
-local function with_block(argv, ctx)
-	if ctx.block_id then
-		argv[#argv + 1] = "--block"
-		argv[#argv + 1] = ctx.block_id
-	end
-	return argv
-end
-
 local function ask_folder(ctx, save)
 	local items = {}
-	for _, folder in ipairs(read_json(with_block({ "routine", "folders" }, ctx)).folders) do
+	local argv = { "routine", "folders" }
+	if ctx.block_id then
+		argv = { "routine", "folders", "--block", ctx.block_id }
+	end
+	for _, folder in ipairs(read_json(argv).folders) do
 		items[#items + 1] = { id = folder, title = short_path(folder), icon = "folder" }
 	end
 	return settle(function(why, wrong)
@@ -144,7 +139,13 @@ local function ask_folder(ctx, save)
 			allow_other = true,
 		})
 		return type(choice) == "table" and full_path(choice.text) or choice, none
-	end, save)
+	end, function(folder)
+		-- The binary runs in / and would take it from there.
+		if folder:sub(1, 1) ~= "/" then
+			return "give a full path, such as ~/src/shop"
+		end
+		return save(folder)
+	end)
 end
 
 --- `value` is the prompt until now. The field has one line, so one with more would
@@ -214,8 +215,12 @@ local function ask_schedule(save)
 		value = os.date("%Y-%m-%d 09:00", os.time() + 24 * 60 * 60)
 	end
 	return ask_text(title, placeholder, value, function(text)
-		if not text:find("%S") then
-			return "nothing was typed" -- the binary would take it for a start by hand
+		-- The binary takes either one, and nothing for a start by hand.
+		local _, fields = text:gsub("%S+", "")
+		if kind == "once" and fields ~= 2 then
+			return "give a date and a time, such as " .. value
+		elseif kind == "cron" and fields ~= 5 then
+			return "give five fields, such as 0 9 * * 1-5"
 		end
 		return save(text)
 	end)
@@ -230,20 +235,12 @@ local function add_words(argv, name, prompt)
 	return argv
 end
 
-local function session_label(ctx)
-	local answer, err = rex.session.view({ session_id = ctx.session_id })
-	if not answer then
-		error("raptorpack: " .. tostring(err), 0)
-	end
-	return (answer.view or answer).label or ""
-end
-
 local function add(ctx)
 	-- With values that the binary takes, until the user has given theirs.
 	local new = { folder = "/", prompt = "-", agent = AGENTS[1], mode = "oneshot" }
-	local session = session_label(ctx)
+	local label = session.view(ctx).label or ""
 	local function add_it(option)
-		local argv = { "routine", "add", option, "--session", session }
+		local argv = { "routine", "add", option, "--session", label }
 		for _, name in ipairs({ "folder", "agent", "mode", "schedule" }) do
 			if new[name] then
 				argv[#argv + 1] = "--" .. name
@@ -449,10 +446,10 @@ local function run(ctx, args)
 	if name == nil then
 		return none
 	end
-	local argv = with_block({ "routine", "ask", "run" }, ctx)
-	argv[#argv + 1] = "--"
-	argv[#argv + 1] = name
-	local why = refusal(argv, { timeout = cli.ACTION_TIMEOUT })
+	local why = refusal(
+		{ "routine", "ask", "run", "--block", session.pane(ctx), "--", name },
+		{ timeout = cli.ACTION_TIMEOUT }
+	)
 	return why and error(why, 0) or nil
 end
 
@@ -526,7 +523,7 @@ rex.action({
 	args = { items = "array?" },
 	run = function(ctx, args)
 		if not (args and args.items) then
-			local why = refusal(with_block({ "routine", "ask", "missed" }, ctx))
+			local why = refusal({ "routine", "ask", "missed", "--block", session.pane(ctx) })
 			return why and error(why, 0) or nil
 		end
 		return choose("Missed routines", args.items)

@@ -4,6 +4,8 @@ local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 package.loaded["extensions.raptorpack.snap"] = dofile(dir .. "snap.lua")
 local cli = dofile(dir .. "cli.lua")
 package.loaded["extensions.raptorpack.cli"] = cli
+package.loaded["extensions.raptorpack.format"] = dofile(dir .. "format.lua")
+package.loaded["extensions.raptorpack.session"] = dofile(dir .. "session.lua")
 
 local function equal(actual, expected, what)
 	if actual ~= expected then
@@ -82,7 +84,15 @@ local function define(answers)
 		session = {
 			view = function(args)
 				equal(args.session_id, "s1", "the action's session")
-				return { view = { label = "work" } }
+				return {
+					view = {
+						label = "work",
+						active_window_id = "w1",
+						windows = {
+							{ window_id = "w1", layers = { { kind = "tiled", blocks = { { block_id = "b7" } } } } },
+						},
+					},
+				}
 			end,
 		},
 		ui = {
@@ -282,7 +292,11 @@ function tests.add_asks_again()
 	define({ "nightly", "/srv", "x", "pi", "oneshot", "once", " ", "2020-01-01 09:00", "2099-01-01 09:00" })
 	refusals = { false, false, false, false, "raptorpack routine add: no start in the future" }
 	perform("add")
-	equal(asked[8].title, "Date and time: nothing was typed", "an empty date is no start by hand")
+	equal(
+		asked[8].title,
+		"Date and time: give a date and a time, such as " .. asked[7].value,
+		"an empty date is no start by hand"
+	)
 	equal(asked[9].title, "Date and time: no start in the future", "a passed date")
 	equal(ran[#ran]:find("|2099-01-01 09:00|", 1, true) ~= nil, true, "the next one")
 
@@ -290,6 +304,47 @@ function tests.add_asks_again()
 	refusals = { false, false, false, false, "raptorpack routine add: gone" }
 	perform("add")
 	equal(asked[7].title, "Routine schedule: gone", "a start by hand that failed")
+end
+
+function tests.add_takes_only_a_full_folder()
+	local getenv = os.getenv
+	os.getenv = function(name)
+		return name == "HOME" and "" or getenv(name)
+	end
+	define({ "nightly", { text = "." }, { text = "tmp" }, { text = " " }, { text = "~/x" }, { text = "/srv" } })
+	perform("add")
+	os.getenv = getenv
+	for i = 3, 6 do
+		equal(asked[i].title, "Routine folder: give a full path, such as ~/src/shop", "question " .. i)
+	end
+	equal(asked[3].value .. " " .. asked[6].value, ". ~/x", "what was wrong, to change")
+	equal(#ran, 2, "the binary, which runs in /, gets none of them")
+	equal(ran[2]:find("|--folder|/srv|", 1, true) ~= nil, true, "a full one")
+end
+
+function tests.add_keeps_once_and_cron_apart()
+	local first = { "nightly", "/srv", "x", "pi", "oneshot" }
+	local function schedule(...)
+		define({ table.unpack(first) })
+		for _, answer in ipairs({ ... }) do
+			replies[#replies + 1] = answer
+		end
+		perform("add")
+		equal(#ran, 5, "only the last one is tried")
+		return asked[8].title
+	end
+	equal(
+		schedule("once", "0 9 * * *", "2099-01-01 09:00"),
+		"Date and time: give a date and a time, such as " .. os.date("%Y-%m-%d 09:00", os.time() + 86400),
+		"a cron line for once"
+	)
+	for _, text in ipairs({ "2099-01-01 09:00", "" }) do
+		equal(
+			schedule("cron", text, " 0 9  * * 1 "),
+			"Cron line: give five fields, such as 0 9 * * 1-5",
+			"no cron line: " .. text
+		)
+	end
 end
 
 function tests.edit()
@@ -345,6 +400,10 @@ function tests.run()
 	equal(perform("run", {}), nil, "no result")
 	equal(asked[1].items[2].subtitle .. ", " .. asked[1].items[2].detail, "pi in /srv, off", "a routine")
 	last("ask|run|--block|b2|--|-old", "the daemon starts it, or asks about it first")
+
+	define({ "nightly" })
+	actions.raptorpack_routine_run.run({ session_id = "s1" }, {})
+	last("ask|run|--block|b7|--|nightly", "without a focused pane, by one of the active tab")
 
 	define()
 	equal(perform("run", { title = "nightly" }).reason, "cancelled", "it always asks")
@@ -406,8 +465,10 @@ function tests.missed_without_a_list()
 	local run = actions.raptorpack_routines_missed.run
 	equal(run(ctx, {}), nil, "no result")
 	last("ask|missed|--block|b2", "the daemon asks")
-	equal(run({}), nil, "no arguments")
-	last("ask|missed", "without a pane")
+	equal(run(ctx), nil, "no arguments")
+	last("ask|missed|--block|b2", "the same")
+	equal(run({ session_id = "s1" }), nil, "no focused pane")
+	last("ask|missed|--block|b7", "by one of the active tab")
 	refusals = { "raptorpack routine ask: no routine has a missed start" }
 	local done, failure = pcall(run, ctx, {})
 	equal(tostring(done) .. " " .. failure, "false no routine has a missed start", "why not")
