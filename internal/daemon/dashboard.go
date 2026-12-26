@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -33,13 +34,14 @@ var errUnknownFormat = errors.New("the transcript has an unknown format")
 // dashboards writes the snapshot of our Dashboard every few seconds while one is
 // open. While none is open it asks Rex nothing.
 type dashboards struct {
-	model  *model
-	talk   *talk
-	from   *sources
-	writer *snap.Writer
-	opened func() (startTab string, open bool, err error)
-	every  time.Duration
-	woken  chan struct{}
+	model    *model
+	talk     *talk
+	from     *sources
+	writer   *snap.Writer
+	settings func() config.Config
+	opened   func() (startTab string, open bool, err error)
+	every    time.Duration
+	woken    chan struct{}
 
 	// Only the goroutine of run touches these.
 	writing  bool
@@ -64,9 +66,9 @@ type conversation struct {
 	chats     map[string]sessiontab.Talk // of the tabs, by Rex's ID
 }
 
-func newDashboards(m *model, t *talk, from *sources, writer *snap.Writer, opened func() (string, bool, error)) *dashboards {
+func newDashboards(m *model, t *talk, from *sources, writer *snap.Writer, settings func() config.Config, opened func() (string, bool, error)) *dashboards {
 	return &dashboards{
-		model: m, talk: t, from: from, writer: writer, opened: opened,
+		model: m, talk: t, from: from, writer: writer, settings: settings, opened: opened,
 		every: dashboardEvery, woken: make(chan struct{}, 1),
 	}
 }
@@ -112,7 +114,7 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 	status := d.model.status()
 	api := d.model.connection()
 	said := d.conversation(ctx, status)
-	shown := dashboard.Snapshot{Agents: []dashboard.Agent{}, Chats: said.chats, StartTab: startTab}
+	shown := dashboard.Snapshot{Agents: []dashboard.Agent{}, Chats: said.chats, StartTab: startTab, Settings: config.Items(d.settings())}
 	readers, sessions := map[string]*transcript.Reader{}, map[string]knownSession{}
 	paths := map[string]string{} // by block ID
 	fresh := false

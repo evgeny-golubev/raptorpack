@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -94,7 +95,7 @@ func newDashTrial(t *testing.T, panes ...wire.AgentPane) *dashTrial {
 	writer, err := snap.New(snaps, time.Now)
 	uiMust(t, err)
 	d := &dashTrial{t: t, folder: t.TempDir(), snaps: snaps, adapter: adapter, rex: api, open: true}
-	d.dashboards = newDashboards(m, conversation, from, writer, d.opened)
+	d.dashboards = newDashboards(m, conversation, from, writer, config.Defaults, d.opened)
 	return d
 }
 
@@ -560,20 +561,23 @@ func TestDashboardTranscriptGone(t *testing.T) {
 // readingTrial is the reading of an openDashTrial's Rex, run by a dashOpener of its own.
 type readingTrial struct {
 	*openDashTrial
-	opener *dashOpener
-	snaps  string
+	opener  *dashOpener
+	current *settings
+	feed    *snapfeed
+	snaps   string
 }
 
 func newReadingTrial(t *testing.T, every time.Duration) *readingTrial {
 	t.Helper()
 	d := &readingTrial{openDashTrial: newOpenDash(t), snaps: t.TempDir()}
-	current := &settings{path: d.p.Settings(), log: d.h.log, level: &slog.LevelVar{}}
-	current.load()
-	d.opener = newDashOpener(d.h, current)
+	d.current = &settings{path: d.p.Settings(), log: d.h.log, level: &slog.LevelVar{}}
+	d.current.load()
+	d.opener = newDashOpener(d.h, d.current)
 	writer, err := snap.New(d.snaps, time.Now)
 	uiMust(t, err)
-	reading := newDashboards(d.h.model, d.talk, &sources{adapters: map[agent.Kind]agent.Adapter{}}, writer, d.opener.opened)
+	reading := newDashboards(d.h.model, d.talk, &sources{adapters: map[agent.Kind]agent.Adapter{}}, writer, d.current.cached, d.opener.opened)
 	reading.every = every
+	d.feed = &snapfeed{dashboard: reading.woken}
 	d.opener.woken = reading.woken
 	ctx, cancel := context.WithCancel(context.Background())
 	var running sync.WaitGroup
@@ -613,6 +617,31 @@ func TestDashboardReadingFollowsTheOpener(t *testing.T) {
 		_, there := d.written()
 		return !there
 	})
+}
+
+// Changed settings are sent at once, not after the reading's period.
+func TestDashboardSettings(t *testing.T) {
+	d := newReadingTrial(t, time.Hour)
+	uiMust(t, d.opener.open(testContext(t), wire.DashboardOpen{For: d.claude.block}))
+	shows := func(open string) func() bool {
+		return func() bool {
+			data, _ := d.written()
+			for _, item := range data.Settings {
+				if item.Key == "dashboard.open" {
+					return item.Value == open
+				}
+			}
+			return false
+		}
+	}
+	eventually(t, "the settings", shows("float"))
+	if data, _ := d.written(); len(data.Settings) != len(config.Items(config.Defaults())) {
+		t.Errorf("not all settings: %+v", data.Settings)
+	}
+	uiMust(t, config.Set(d.p.Settings(), "dashboard.open", "tab"))
+	d.current.load()
+	d.feed.refresh()
+	eventually(t, "the changed setting", shows("tab"))
 }
 
 // A Dashboard that Rex brought back gets its data with nobody opening it.

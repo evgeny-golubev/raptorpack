@@ -127,11 +127,12 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	texts.handle(s, m.status, conversation.delivered)
 	removePatches(p.State, log)
 	sidecars := newSidecars(m, from, current, ui, binary, p.Home, p.State, woken)
-	sidecars.feed = newSnapfeed(ctx, m, conversation, from, writer, current.cached)
+	feed := newSnapfeed(ctx, m, conversation, from, writer, current.cached)
+	sidecars.feed = feed
 	sidecars.recorder = resumeWoken
 	resuming := newRecorder(m, current, from.adapters, p.State, resumeWoken)
-	reading := newDashboards(m, conversation, from, writer, dash.opened)
-	dash.woken = reading.woken
+	reading := newDashboards(m, conversation, from, writer, current.cached, dash.opened)
+	dash.woken, feed.dashboard = reading.woken, reading.woken
 	sidecars.handle(ctx, s)
 	scheduled.handleOpen(s, dash, sidecars)
 	strips := newPonds(sidecars, pondWoken)

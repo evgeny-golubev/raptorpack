@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
@@ -49,6 +50,7 @@ type Snapshot struct {
 	// tab. It's left out when the snapshot is too large without the runs too.
 	Chats    map[string]session.Talk `json:"chats,omitempty"`
 	StartTab string                  `json:"start_tab,omitempty"` // the Rex tab the Dashboard was opened for
+	Settings []config.Item           `json:"settings,omitempty"`  // the settings page's
 }
 
 // Agent is one agent pane. A field that isn't there is unknown.

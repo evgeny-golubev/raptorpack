@@ -227,11 +227,11 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 6, Task 16
 
-- [ ] the Dashboard's snapshot has the settings, as the sidecar's has
-- [ ] the gear and `,` open the sidecar's settings page; a change runs `raptorpack settings set`; `Esc` closes the page first, then the Dashboard
-- [ ] `↑` `↓` scroll LAST ACTIVITY while it is focused, so that every run can be reached
-- [ ] write tests for the page's keys and clicks, a failed change, and settings changed elsewhere
-- [ ] run tests - must pass
+- [x] the Dashboard's snapshot has the settings, as the sidecar's has
+- [x] the gear and `,` open the sidecar's settings page; a change runs `raptorpack settings set`; `Esc` closes the page first, then the Dashboard
+- [x] `↑` `↓` scroll LAST ACTIVITY while it is focused, so that every run can be reached
+- [x] write tests for the page's keys and clicks, a failed change, and settings changed elsewhere
+- [x] run tests - must pass
 
 ### Task 8: Who asks: the data
 

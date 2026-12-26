@@ -21,6 +21,8 @@ type snapfeed struct {
 	writer   *snap.Writer
 	settings func() config.Config
 
+	dashboard chan struct{} // woken when the settings changed. Nil in most tests
+
 	mu      sync.Mutex
 	feeds   map[string]*feeding // by window
 	windows map[string]string   // of each reader block
@@ -82,8 +84,10 @@ func (s *snapfeed) feed(reader string) *feeding {
 	return s.feeds[window]
 }
 
-// refresh has every follower look again at once, as the settings changed.
+// refresh has every follower and the Dashboard look again at once, as the
+// settings changed.
 func (s *snapfeed) refresh() {
+	wake(s.dashboard)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, f := range s.feeds {

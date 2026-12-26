@@ -219,6 +219,9 @@ func checkDashboardFixture(t *testing.T, dir string) {
 	if e.Kind != dashboardKind || !d.RunsRead || d.StartTab != "window:1" {
 		t.Errorf("dashboard: kind %q, runs read %v, start_tab %q", e.Kind, d.RunsRead, d.StartTab)
 	}
+	if len(d.Settings) != len(config.Items(config.Defaults())) {
+		t.Errorf("dashboard has %d settings", len(d.Settings))
+	}
 	states, sessions, tabs := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	hubs, runs, masked := 0, 0, false
 	for _, a := range d.Agents {
