@@ -337,12 +337,12 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 12
 
-- [ ] split `hubs.start` so that a run can start in a named tab without an opener; `raptorpack hub run` stays as it is
-- [ ] find the tab as in "Approach"; two tabs that fit: the one in `last_window`, else the first
-- [ ] else open a background tab with a shell in the folder, and create the session when it is missing; wait until the conversation knows the tab
-- [ ] focus, the active tab and the active session never change
-- [ ] write tests for each way, a renamed tab, two sessions with one label, and Rex going away in between
-- [ ] run tests - must pass
+- [x] split `hubs.start` so that a run can start in a named tab without an opener; `raptorpack hub run` stays as it is
+- [x] find the tab as in "Approach"; two tabs that fit: the one in `last_window`, else the first
+- [x] else open a background tab with a shell in the folder, and create the session when it is missing; wait until the conversation knows the tab
+- [x] focus, the active tab and the active session never change
+- [x] write tests for each way, a renamed tab, two sessions with one label, and Rex going away in between
+- [x] run tests - must pass
 
 ### Task 14: The clock and the runs
 

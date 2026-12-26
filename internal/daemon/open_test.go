@@ -314,3 +314,59 @@ func TestShareOfANewSplit(t *testing.T) {
 		})
 	}
 }
+
+// openTabs answers new tabs and sessions, which the fake Rex doesn't know.
+type openTabs struct {
+	rex.API
+	answer string
+	asked  []map[string]any
+}
+
+func (o *openTabs) Call(_ context.Context, method string, payload, out any) (uint64, error) {
+	p := map[string]any{"method": method}
+	data, _ := json.Marshal(payload)
+	_ = json.Unmarshal(data, &p)
+	o.asked = append(o.asked, p)
+	if method == "session.disown_block" {
+		return 0, nil
+	}
+	if o.answer == "" {
+		return 0, rex.ErrDisconnected
+	}
+	return 0, json.Unmarshal([]byte(o.answer), out)
+}
+
+func TestOpenShell(t *testing.T) {
+	_, o, _, _ := openTrial(t)
+	fake := &openTabs{}
+	o.rex = fake
+	layout := map[string]any{"block": map[string]any{
+		"flavor": "com.superlogical.terminal.shell", "options": map[string]any{"cwd": "/src"},
+	}}
+	for _, c := range []struct {
+		name, session, answer, want string
+		asked                       []map[string]any
+	}{
+		{"in a session", "session:1", `{"window_id":"window:7","block_ids":["block:7"]}`, "session:1 window:7", []map[string]any{
+			{"method": "session.new_window", "session_id": "session:1", "window_label": "jobs", "focus": false, "layout": layout},
+			{"method": "session.disown_block", "session_id": "session:1", "block_ids": []any{"block:7"}},
+		}},
+		{"in a new session", "", `{"session_id":"session:2","initial_windows":[{"window_id":"window:8","block_ids":["block:8"]}]}`, "session:2 window:8",
+			[]map[string]any{{"method": "session.create", "label": "work", "initial_windows": []any{
+				map[string]any{"window_label": "jobs", "layout": layout},
+			}}}},
+		{"no tab", "session:1", `{}`, "", nil},
+		{"no tab in a new session", "", `{"session_id":"session:2"}`, "", nil},
+		{"no answer", "session:1", "", "", nil},
+		{"no answer to a new session", "", "", "", nil},
+	} {
+		fake.answer, fake.asked = c.answer, nil
+		session, window, err := o.openShell(testContext(t), c.session, "work", "jobs", "/src")
+		if got := strings.TrimSpace(session + " " + window); got != c.want || (err != nil) != (c.want == "") {
+			t.Errorf("%s: %q, want %q, %v", c.name, got, c.want, err)
+		}
+		if c.asked != nil && !reflect.DeepEqual(fake.asked, c.asked) {
+			t.Errorf("%s: asked\n%v\nwant\n%v", c.name, fake.asked, c.asked)
+		}
+	}
+}

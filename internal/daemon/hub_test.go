@@ -1993,3 +1993,51 @@ func TestHubHalfMoved(t *testing.T) {
 		t.Errorf("floated but not minimized: %+v", floats)
 	}
 }
+
+// startsIn starts an agent in the tab web without an opener.
+func (d *hubTrial) startsIn(server wire.RexStatus, p wire.HubStart) (wire.HubStarted, int64, error) {
+	d.t.Helper()
+	d.h.mu.Lock()
+	defer d.h.mu.Unlock()
+	tab, err := d.threads.TabOf(d.t.Context(), d.h.model.tab(d.other.block).id)
+	uiMust(d.t, err)
+	command, err := hubCommand(p)
+	uiMust(d.t, err)
+	session := d.h.model.status().Agents[0].SessionID
+	return d.h.startIn(runTab{tab, server, session}, talker{Caller: threads.Caller{Author: threads.User}}, command, p)
+}
+
+func TestHubWithoutAnOpener(t *testing.T) {
+	d := newHubTrial(t)
+	d.rex.AddApp()
+	d.rex.Focus(d.claude.block)
+	server, web := d.h.model.status().Rex, d.h.model.tab(d.other.block).id
+	run, request, err := d.startsIn(server, wire.HubStart{Agent: "pi", Task: "look", Folder: "/usr"})
+	if err != nil || request != 0 || run.TabID != web || run.Parent != "" || run.Folder != "/usr" || run.Layer != wire.LayerMinimized {
+		t.Errorf("the run is %+v, request %d, %v", run, request, err)
+	}
+	d.exits(run.ID, "done", 0)
+	d.wantStatus(run.ID, "done")
+	if done := d.performed(); len(done) != 0 {
+		t.Errorf("Rex.app did %q", done)
+	}
+
+	run, request, err = d.startsIn(server, wire.HubStart{Agent: "codex", Mode: "interactive", Task: "fix it", Folder: "/usr"})
+	uiMust(t, err)
+	found, err := d.threads.Requests(t.Context(), threads.Caller{Author: threads.User}, request)
+	if err != nil || run.Name != "codex-2" || run.Note != "" || found[0].State != threads.Delivered {
+		t.Errorf("the run is %+v with the request %+v, %v", run, found, err)
+	}
+	if focus := d.h.model.tab(d.claude.block); !focus.active || focus.focused != d.claude.block {
+		t.Errorf("the focus went away: %+v", focus)
+	}
+
+	d.restarts(nil)
+	before := len(d.rex.Calls("session.new_layer"))
+	if _, _, err := d.startsIn(server, wire.HubStart{Agent: "pi", Task: "x", Folder: "/usr"}); !errors.Is(err, errNoRex) {
+		t.Errorf("for the Rex Server before: %v", err)
+	}
+	if n := len(d.rex.Calls("session.new_layer")) - before; n != 0 {
+		t.Errorf("%d panes opened", n)
+	}
+}

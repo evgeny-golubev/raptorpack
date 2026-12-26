@@ -116,14 +116,56 @@ func (o *opener) own(ctx context.Context, p openPane, block string) {
 	if err := o.ui.addPane(p.instance, block, record); err != nil {
 		o.log.Warn("ui.json not saved", "pane", block, "err", err)
 	}
-	// Rex.app sizes only panes that no other client owns.
-	disown := map[string]any{"session_id": p.session, "block_ids": []string{block}}
-	if err := o.call(ctx, "session.disown_block", disown, nil); err != nil {
-		o.log.Warn("pane not handed to Rex.app", "pane", block, "err", err)
-	}
+	o.disown(ctx, p.session, block)
 	if p.anchor != "" && p.share != nil {
 		go o.settleShare(ctx, p, block)
 	}
+}
+
+// disown is needed since Rex.app sizes only panes that no other client owns.
+func (o *opener) disown(ctx context.Context, session, block string) {
+	disown := map[string]any{"session_id": session, "block_ids": []string{block}}
+	if err := o.call(ctx, "session.disown_block", disown, nil); err != nil {
+		o.log.Warn("pane not handed to Rex.app", "pane", block, "err", err)
+	}
+}
+
+// openShell opens a tab with the user's shell in the background, and gives its session
+// and ID. Without a session it's in a new one with sessionLabel. The pane is the user's
+// own, so it has no label of ours and isn't in ui.json.
+func (o *opener) openShell(ctx context.Context, session, sessionLabel, label, folder string) (string, string, error) {
+	type tab struct {
+		ID     string   `json:"window_id"`
+		Blocks []string `json:"block_ids"`
+	}
+	block := map[string]any{"flavor": "com.superlogical.terminal.shell", "options": map[string]any{"cwd": folder}}
+	params := map[string]any{"window_label": label, "layout": map[string]any{"block": block}}
+	var opened tab
+	if session == "" {
+		var created struct {
+			SessionID string `json:"session_id"`
+			Tabs      []tab  `json:"initial_windows"`
+		}
+		err := o.call(ctx, "session.create", map[string]any{"label": sessionLabel, "initial_windows": []any{params}}, &created)
+		if err != nil {
+			return "", "", fmt.Errorf("create the session %q: %w", sessionLabel, err)
+		}
+		if len(created.Tabs) == 1 {
+			session, opened = created.SessionID, created.Tabs[0]
+		}
+	} else {
+		params["session_id"], params["focus"] = session, false
+		if err := o.call(ctx, "session.new_window", params, &opened); err != nil {
+			return "", "", fmt.Errorf("open the tab %q: %w", label, err)
+		}
+		if len(opened.Blocks) == 1 {
+			o.disown(ctx, session, opened.Blocks[0])
+		}
+	}
+	if session == "" || opened.ID == "" {
+		return "", "", fmt.Errorf("open the tab %q: Rex didn't name it", label)
+	}
+	return session, opened.ID, nil
 }
 
 // settleShare tries again when Rex gave no answer, or when the share changed
