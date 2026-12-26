@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -22,15 +23,15 @@ import (
 const missedAction = "raptorpack_routines_missed"
 
 type asked struct {
-	result string
-	err    error
+	promptAnswer
+	err error
 }
 
 func startAsk(ctx context.Context, p *prompter, action string, args any, session string) <-chan asked {
 	done := make(chan asked, 1)
 	go func() {
-		result, err := p.ask(ctx, action, args, session)
-		done <- asked{string(result), err}
+		answer, err := p.answer(ctx, action, args, session)
+		done <- asked{answer, err}
 	}()
 	return done
 }
@@ -55,7 +56,7 @@ func TestAskOneAtATime(t *testing.T) {
 	p := &prompter{socket: s.Socket}
 	first := startAsk(testContext(t), p, missedAction, missedItems("a"), session)
 	<-waiting
-	if _, err := p.ask(testContext(t), missedAction, missedItems("b"), session); !errors.Is(err, errAsking) {
+	if _, err := p.answer(testContext(t), missedAction, missedItems("b"), session); !errors.Is(err, errAsking) {
 		t.Errorf("a second question: %v", err)
 	}
 	close(release)
@@ -66,7 +67,7 @@ func TestAskOneAtATime(t *testing.T) {
 	if got := <-first; !refused(got.err) {
 		t.Errorf("Rex's refusal: %v", got.err)
 	}
-	if _, err := p.ask(testContext(t), missedAction, missedItems("c"), session); !refused(err) {
+	if _, err := p.answer(testContext(t), missedAction, missedItems("c"), session); !refused(err) {
 		t.Errorf("a question after the first: %v", err)
 	}
 	other, err := rex.Dial(testContext(t), s.Socket)
@@ -101,13 +102,10 @@ func TestAskInABusySession(t *testing.T) {
 	s.BeforeAnswer("client.action", func() {
 		for i := range 5000 {
 			s.SetTitle(shell, strconv.Itoa(i))
-			if i%200 == 0 {
-				time.Sleep(10 * time.Millisecond) // the fake drops a client that falls behind
-			}
 		}
 	})
 	p := &prompter{socket: s.Socket}
-	if _, err := p.ask(testContext(t), missedAction, missedItems("a"), session); err == nil || errors.Is(err, rex.ErrDisconnected) {
+	if _, err := p.answer(testContext(t), missedAction, missedItems("a"), session); err == nil || errors.Is(err, rex.ErrDisconnected) {
 		t.Errorf("want the fake's refusal: %v", err)
 	}
 }
@@ -115,16 +113,16 @@ func TestAskInABusySession(t *testing.T) {
 func TestAskFails(t *testing.T) {
 	s := rextest.New(t)
 	p := &prompter{socket: s.Socket}
-	if _, err := p.ask(testContext(t), missedAction, nil, "session:none"); err == nil || !strings.Contains(err.Error(), rex.CodeSessionNotFound) {
+	if _, err := p.answer(testContext(t), missedAction, nil, "session:none"); err == nil || !strings.Contains(err.Error(), rex.CodeSessionNotFound) {
 		t.Errorf("no such session: %v", err)
 	}
 	ctx, cancel := context.WithCancel(testContext(t))
 	cancel()
-	if _, err := p.ask(ctx, missedAction, nil, s.AddSession("work")); !errors.Is(err, context.Canceled) {
+	if _, err := p.answer(ctx, missedAction, nil, s.AddSession("work")); !errors.Is(err, context.Canceled) {
 		t.Errorf("a cancelled question: %v", err)
 	}
 	p.socket += ".none"
-	if _, err := p.ask(testContext(t), missedAction, nil, "session:none"); err == nil {
+	if _, err := p.answer(testContext(t), missedAction, nil, "session:none"); err == nil {
 		t.Error("asked without Rex")
 	}
 }
@@ -230,19 +228,19 @@ func TestAskRealRex(t *testing.T) {
 	ask := func(ctx context.Context) <-chan asked {
 		return startAsk(ctx, p, missedAction, missedItems("a", "b"), session)
 	}
-	answered := func(done <-chan asked, want string) {
+	answered := func(done <-chan asked, want promptAnswer) {
 		t.Helper()
 		select {
 		case got := <-done:
-			if got.err != nil || got.result != want {
-				t.Errorf("got %s, %v, want %s", got.result, got.err, want)
+			if fmt.Sprint(got.err) != fmt.Sprint(want.failed()) || got.promptAnswer != want {
+				t.Errorf("got %+v, want %+v", got, want)
 			}
 		case <-time.After(10 * time.Second):
-			t.Fatalf("no answer, want %s", want)
+			t.Fatalf("no answer, want %+v", want)
 		}
 	}
 
-	answered(ask(testContext(t)), `{"reason":"no_client"}`)
+	answered(ask(testContext(t)), promptAnswer{Reason: "no_client"})
 
 	app := newStandIn(t, socket)
 	done := ask(testContext(t))
@@ -274,11 +272,11 @@ func TestAskRealRex(t *testing.T) {
 	}
 
 	app.reply(question, map[string]any{"ids": []string{"b"}})
-	answered(done, `{"choice":"b"}`)
+	answered(done, promptAnswer{Choice: "b"})
 
 	done = ask(testContext(t))
 	app.reply(app.next("client_prompt_requested"), map[string]any{"cancelled": true})
-	answered(done, `{"reason":"cancelled"}`)
+	answered(done, promptAnswer{Reason: "cancelled"})
 
 	// A daemon that stops takes its question with it.
 	ctx, stop := context.WithCancel(testContext(t))

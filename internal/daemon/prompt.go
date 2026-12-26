@@ -3,7 +3,6 @@ package daemon
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -45,28 +44,21 @@ type prompter struct {
 	asking sync.Mutex
 }
 
-// answer is ask that also reads the result, and fails when Rex couldn't ask.
+// answer performs a palette action of ours, which asks. It has a connection of its own,
+// since Rex takes the question away when that closes.
 func (p *prompter) answer(ctx context.Context, action string, args any, session string) (promptAnswer, error) {
-	var answer promptAnswer
-	result, err := p.ask(ctx, action, args, session)
-	if err == nil && len(result) > 0 {
-		err = json.Unmarshal(result, &answer)
+	var answer struct {
+		Result promptAnswer `json:"result"`
 	}
-	return answer, cmp.Or(err, answer.failed())
-}
-
-// ask performs a palette action of ours, which asks, and returns its result. It has a
-// connection of its own, since Rex takes the question away when that closes.
-func (p *prompter) ask(ctx context.Context, action string, args any, session string) (json.RawMessage, error) {
 	if !p.asking.TryLock() {
-		return nil, errAsking
+		return answer.Result, errAsking
 	}
 	defer p.asking.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, promptLimit)
 	defer cancel()
 	client, err := rex.Dial(ctx, p.socket)
 	if err != nil {
-		return nil, err
+		return answer.Result, err
 	}
 	defer client.Close()
 	// The session's events come too, and the client gives up when too many wait.
@@ -75,14 +67,11 @@ func (p *prompter) ask(ctx context.Context, action string, args any, session str
 		}
 	}()
 	if _, err := client.Call(ctx, "session.attach", map[string]any{"session_id": session}, nil); err != nil {
-		return nil, fmt.Errorf("ask in Rex: %w", err)
-	}
-	var answer struct {
-		Result json.RawMessage `json:"result"`
+		return answer.Result, fmt.Errorf("ask in Rex: %w", err)
 	}
 	params := map[string]any{"action": action, "args": args, "session_id": session}
 	if _, err := client.Call(ctx, "client.action", params, &answer); err != nil {
-		return nil, fmt.Errorf("ask in Rex: %w", err)
+		return answer.Result, fmt.Errorf("ask in Rex: %w", err)
 	}
-	return answer.Result, nil
+	return answer.Result, answer.Result.failed()
 }

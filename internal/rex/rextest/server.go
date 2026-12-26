@@ -302,7 +302,7 @@ func (s *Server) accept(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	c := &conn{label: hello.Client.Label, revision: hello.Revision, out: make(chan []byte, 1024), drop: cancel, attached: map[string]bool{}}
+	c := &conn{label: hello.Client.Label, revision: hello.Revision, out: make(chan []byte, 8192), drop: cancel, attached: map[string]bool{}}
 	s.mu.Lock()
 	c.id = s.newID("client")
 	s.conns = append(s.conns, c)
