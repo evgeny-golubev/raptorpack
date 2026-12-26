@@ -567,13 +567,13 @@ M.type = {
 					end
 					return
 				end
-				local row = (self.cache.lines or {})[ev.y]
 				if self.cache.settings then
+					local row = (self.cache.lines or {})[ev.y]
 					set(self, settings_page.click(self.cache.settings, (data(self) or {}).settings, row))
 					self:redraw()
 					return
 				end
-				local id = format.id_at(row, ev.x)
+				local id = format.id_at(block_keys.clicked_row(self, self.cache.lines, ev.y) or {}, ev.x)
 				if id then
 					click(self, id)
 				end

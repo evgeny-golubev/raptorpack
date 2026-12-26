@@ -937,16 +937,20 @@ M.type = {
 				end
 				return
 			end
-			local row = (self.cache.drawn or {})[ev.y]
 			local t, mod, ts = active(self)
 			if self.cache.page then
+				local row = (self.cache.drawn or {})[ev.y]
 				set(self, settings_page.click(self.cache.page, settings_items(self), row))
+				return
 			elseif t then
 				local i = (self.cache.tab_rows or {})[ev.y]
 				if i and mod.click then
 					tab_result(self, mod.click(ts, tab_data(self, t, ts), i, ev.x), t, ts)
 				end
-			elseif row and box_chat.on_dashboard(row, ev.x) then
+				return
+			end
+			local row = block_keys.clicked_row(self, self.cache.drawn, ev.y)
+			if row and box_chat.on_dashboard(row, ev.x) then
 				open_dashboard(self)
 			elseif row and box_routines.on_add(row, ev.x) then
 				box_routines.ask_add(self, run_cli)

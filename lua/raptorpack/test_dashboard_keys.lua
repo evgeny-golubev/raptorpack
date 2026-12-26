@@ -216,17 +216,21 @@ local function press(b, ...)
 	end
 end
 
---- Left-clicks the first cell where the screen shows `needle`.
-local function click(b, needle, width, height)
+--- Left-clicks the first cell where the screen shows `needle`; `double` clicks
+--- there again at once.
+local function click(b, needle, width, height, double)
 	local y = 0
 	for line in draw(b, width, height):gmatch("([^\n]*)\n") do
 		y = y + 1
 		local at = line:find(needle, 1, true)
 		if at then
 			local x = real.text.width(line:sub(1, at - 1)) + 1
-			st.def.on.mouse(b, { kind = "press", button = "left", x = x, y = y })
+			for _ = 1, double and 2 or 1 do
+				st.def.on.mouse(b, { kind = "press", button = "left", x = x, y = y })
+				run(0.1)
+				draw(b, width, height)
+			end
 			run()
-			draw(b, width, height)
 			return
 		end
 	end
@@ -581,6 +585,60 @@ function tests.a_routine_stays_where_it_was_clicked()
 	end
 end
 
+local function on_routines()
+	local b = ready()
+	press(b, "tab")
+	equal(b.state.page, "routines", "the page")
+	return b
+end
+
+--- Has the snapshot show 30 routines and as many tabs, of one agent each.
+local function long_lists(b)
+	publish(11, 101, function(e)
+		local agent = e.data.agents[1]
+		e.data.agents, e.data.routines = {}, {}
+		for i = 1, 30 do
+			local a = real.json.decode(real.json.encode(agent))
+			a.tab_id, a.tab, a.block_id, a.order = "window:" .. i, "tab-" .. i, "block:" .. i, i
+			e.data.agents[i] = a
+			e.data.routines[i] = { name = "Job " .. i, on = true, folder = "/src", next = "by hand" }
+		end
+	end)
+	poll()
+	draw(b)
+end
+
+function tests.a_double_click_stays_on_its_row()
+	for _, case in ipairs({ { ready, "Job 6" }, { on_routines, "Job 15" } }) do
+		local open, name = unpack(case)
+		local b = open()
+		long_lists(b)
+		click(b, "● " .. name, 160, 24, true)
+		equal(b.cache.routine, name, "the routine clicked")
+		equal(st.runs[1], "routine open --block dash -- " .. name .. " timeout=5", "opens")
+		equal(#st.runs, 1, "alone")
+	end
+	local b = ready()
+	long_lists(b)
+	click(b, "tab-15 ", 160, 45, true)
+	selects(b, "block:15", "the tab clicked")
+end
+
+function tests.a_later_click_takes_the_row_shown_now()
+	local b = on_routines()
+	long_lists(b)
+	local mouse = { kind = "press", button = "left", x = 5, y = 20 }
+	draw(b, 160, 24)
+	st.def.on.mouse(b, mouse)
+	draw(b, 160, 24)
+	local first = b.cache.routine
+	run()
+	local shown = package.loaded["extensions.raptorpack.format"].id_at(b.cache.lines[20], 5)
+	st.def.on.mouse(b, mouse)
+	equal("routine:" .. b.cache.routine, shown, "the row there now")
+	equal(b.cache.routine ~= first, true, "is another one")
+end
+
 function tests.a_hidden_routines_box_gets_no_keys()
 	local b = ready()
 	click(b, "● Triage")
@@ -591,13 +649,6 @@ function tests.a_hidden_routines_box_gets_no_keys()
 	press(b, "down", "r", "space", "x", "enter")
 	equal(b.cache.routine, "Triage", "the arrows don't move in it")
 	equal(#st.runs, 0, "and no key acts")
-end
-
-local function on_routines()
-	local b = ready()
-	press(b, "tab")
-	equal(b.state.page, "routines", "the page")
-	return b
 end
 
 function tests.routines_page_keys()

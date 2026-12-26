@@ -1697,6 +1697,35 @@ function tests.routines_clicks()
 	equal(b.cache.routine, nil, "picking a member clears it")
 end
 
+function tests.a_double_click_stays_on_its_routine()
+	local b = routines_ready(function(data)
+		for _ = 1, 3 do
+			table.remove(data.routines, 1)
+		end
+		table.insert(data.routines, { name = "Zebra", on = false })
+	end)
+	local function y_of(name)
+		for y, row in ipairs(b.cache.drawn) do
+			if row.routine == name then
+				return y
+			end
+		end
+	end
+	down_to_routine(b, "Flaky tests")
+	draw(b)
+	local y = y_of("Nightly review")
+	click(b, 5, y)
+	draw(b)
+	equal(y_of("Nightly review") < y, true, "the rows under the failed one are gone")
+	click(b, 5, y)
+	run()
+	equal(argvs(), "routine open --block side -- Nightly review", "the second click opens it")
+	local there = b.cache.drawn[y].routine
+	equal(there ~= nil and there ~= "Nightly review", true, "another routine is there now")
+	click(b, 5, y)
+	equal(b.cache.routine, there, "a later click takes that one")
+end
+
 function tests.plus_adds_a_routine_from_everywhere()
 	local b = ready()
 	press(b, "+")
