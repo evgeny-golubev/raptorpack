@@ -3,6 +3,15 @@
 # End to end on a throwaway Rex Server: the plugin starts the real daemon,
 # which opens a sidecar for a stub agent and feeds it. Never the user's
 # server, HOME or agents.
+
+# testlib.sh takes Go off the PATH and moves HOME, where Go's folders are.
+GO_BIN=$(command -v go) || {
+	echo "go is not on PATH" >&2
+	exit 1
+}
+GO_ENV=$("$GO_BIN" env GOENV) GO_CACHE=$("$GO_BIN" env GOCACHE)
+GO_MODCACHE=$("$GO_BIN" env GOMODCACHE) GO_PATH=$("$GO_BIN" env GOPATH)
+
 # shellcheck source=tools/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
@@ -1981,6 +1990,94 @@ smoke_e2e_routine_failed() {
 	[ "$(argv_lines claude)" = "$before" ] || routine_refused broken "an agent ran without the folder"
 }
 
+# Runs raptorpack with the arguments after $1 as the user, while a stand-in for
+# Rex.app gives the answers $1: lines with a part of a question's title, a tab
+# and the result.
+answering() {
+	rm -f "$N/standin.ready"
+	RAPTORPACK_PROMPT_SERVER=$REX_SERVER RAPTORPACK_STANDIN_READY=$N/standin.ready RAPTORPACK_STANDIN_ANSWERS=$1 \
+		"$N/daemon.test" -test.run '^TestStandInAnswers$' -test.v >"$N/standin.out" 2>&1 &
+	standin=$!
+	shift
+	if ! within 100 [ -e "$N/standin.ready" ] || ! out=$(as_user "$@"); then
+		kill "$standin" 2>/dev/null
+		echo "$* failed: $out $(cat "$N/standin.out")" >&2
+		return 1
+	fi
+	if ! wait "$standin" || ! grep -q '^--- PASS: TestStandInAnswers' "$N/standin.out"; then
+		cat "$N/standin.out" >&2
+		return 1
+	fi
+}
+
+model_is() {
+	[ "$(routine_get "$1" '$v->{model}')" = "$2" ]
+}
+
+has_routine() {
+	"$RP" routine show "$1" >/dev/null 2>&1
+}
+
+no_routine() {
+	! has_routine "$1"
+}
+
+# A panel's call has the palette ask the user, and the plugin's action then
+# adds, changes and deletes the routine.
+smoke_e2e_routine_ask() {
+	[ -n "$RPANE" ] || {
+		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
+		return 1
+	}
+	only_user ask add --block "$TCLAUDE" || return 1
+	if out=$(as_user routine ask add --block "$RPANE"); then
+		echo "routine ask passed without an app" >&2
+		return 1
+	fi
+	case $out in
+	*"no Rex app is open to ask in"*) ;;
+	*)
+		echo "without an app routine ask says: $out" >&2
+		return 1
+		;;
+	esac
+	(cd "$ROOT" && GOENV=$GO_ENV GOCACHE=$GO_CACHE GOMODCACHE=$GO_MODCACHE GOPATH=$GO_PATH \
+		"$GO_BIN" test -c -o "$N/daemon.test" ./internal/daemon) || return 1
+
+	answering 'Routine name	{"text":"greeting"}
+Routine name: there is a routine "greeting" already	{"text":"evening"}
+Routine folder	{"text":"~/nope"}
+no such file	{"text":"~"}
+Routine prompt	{"text":"tidy \"up\" $HOME"}
+Routine agent	{"ids":["codex"]}
+Routine mode	{"ids":["interactive"]}
+Which agent	{"ids":["existing"]}
+Routine schedule	{"ids":["weekly"]}
+Day of the week	{"ids":["5"]}
+Time of day	{"text":"24:00"}
+"24:00" isn	{"text":"18:05"}' routine ask add --block "$RPANE" || return 1
+	within 50 has_routine evening || {
+		echo "evening isn't there: $("$RP" routine list)" >&2
+		return 1
+	}
+	got=$(routine_get evening 'join "|", (map { $v->{$_} } qw(folder session prompt agent mode schedule added_by)), $v->{existing} ? "existing" : "new", $v->{next} ? "on" : "off"')
+	[ "$got" = "$HOME|e2e-routines|tidy \"up\" \$HOME|codex|interactive|5 18 * * 5||existing|on" ] ||
+		routine_refused evening "it is '$got'" || return 1
+
+	answering 'Change what in evening	{"ids":["model"]}
+Routine model	{"text":"big"}' routine ask edit evening --block "$RPANE" || return 1
+	within 50 model_is evening big || routine_refused evening "its model isn't big" || return 1
+
+	answering 'Delete evening	{"cancelled":true}' routine ask delete evening --block "$RPANE" || return 1
+	sleep 0.5
+	has_routine evening || {
+		echo "evening is gone after a closed question" >&2
+		return 1
+	}
+	answering 'Delete evening	{"ids":["delete"]}' routine ask delete evening --block "$RPANE" || return 1
+	within 50 no_routine evening || routine_refused evening "it's still there"
+}
+
 # Due in the next minute: it starts once, with the daemon stopped as soon as
 # the agent runs, and the new daemon brings the answer.
 smoke_e2e_routine_due() {
@@ -2466,6 +2563,7 @@ guarded smoke_e2e_routine_open
 guarded smoke_e2e_routine_existing
 guarded smoke_e2e_routine_new
 guarded smoke_e2e_routine_failed
+guarded smoke_e2e_routine_ask
 guarded smoke_e2e_routine_due
 guarded smoke_e2e_pond
 guarded smoke_e2e_hub_restore

@@ -125,8 +125,9 @@ rx() {
 # Keychain or Reminders.
 start_server() {
 	export RAPTORPACK_TASKS_FAKE="$N/tasks-fake.json"
-	nohup "$REX_BIN" server run --listen "$REX_SERVER" >>"$N/server.log" 2>&1 &
-	PID=$!
+	# From a subshell, so that it's a child of launchd: an agent can be running this
+	# script, and what the plugin runs would be that agent's.
+	PID=$(nohup "$REX_BIN" server run --listen "$REX_SERVER" >>"$N/server.log" 2>&1 & echo $!)
 	i=0
 	while [ ! -S "$N/rex.sock" ]; do
 		i=$((i + 1))
