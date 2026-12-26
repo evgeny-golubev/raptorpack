@@ -357,7 +357,14 @@ smoke_e2e_reconnect() {
 	}
 	OLD=$(daemon_pids)
 	"$RP" daemon stop || return 1
-	within 60 banner_shows || {
+	# The sidecar starts a new daemon with the banner, which then shows for one poll
+	# (0.2 s) only: keep the binary from starting until a capture has seen it. Never
+	# move it away, as the plugin would then look for the user's own on the login PATH.
+	chmod -x "$RP" || return 1
+	within 60 banner_shows
+	seen=$?
+	chmod +x "$RP" || return 1
+	[ "$seen" = 0 ] || {
 		echo "no reconnecting banner within 6 s of the daemon's stop:" >&2
 		rx capture -b "$SIDE" >&2
 		return 1
@@ -2119,6 +2126,48 @@ Routine model	{"text":"big"}' as_user routine ask edit evening --block "$RPANE" 
 	within 50 no_routine evening || routine_refused evening "it's still there"
 }
 
+chore_is() {
+	[ "$(routine_get a-chore '($v->{enabled} ? "on" : "off") . " " . scalar @{ $v->{runs} }')" = "$1" ]
+}
+
+# On the Routines page, Space on an agent's new routine asks the user first.
+routine_new_steps() {
+	"$RP" dashboard --for "$TCLAUDE" || return 1
+	within 50 one_dashboard floating || dashboard_refused "no single floating Agent Dashboard" || return 1
+	rx block call -b "$DASH" resize '{"columns":120,"rows":45}' >/dev/null || return 1
+	press "$T" "$DASH" tab || return 1
+	wait_capture "$DASH" "sweep the floor" || dashboard_refused "a-chore is not the first on the Routines page" || return 1
+
+	answering 'claude-1 added "a-chore". Switch it on?	{"ids":["no"]}' press "$T" "$DASH" space " " || return 1
+	answering 'claude-1 added "a-chore". Run it now?	{"cancelled":true}' press "$T" "$DASH" r r || return 1
+	sleep 0.5
+	chore_is "off 0" || routine_refused a-chore "it is not off after a no and a closed question" || return 1
+
+	answering 'claude-1 added "a-chore". Switch it on?	{"ids":["fact 5"]}
+claude-1 added "a-chore". Switch it on?	{"ids":["yes"]}' press "$T" "$DASH" space " " || return 1
+	within 50 chore_is "on 0" || routine_refused a-chore "a yes did not switch it on" || return 1
+	wait_capture "$DASH" "● on" || dashboard_refused "the page does not show it on"
+}
+
+smoke_e2e_routine_new_asks() {
+	[ -x "$N/daemon.test" ] || {
+		echo "skipped: smoke_e2e_routine_ask did not pass" >&2
+		return 1
+	}
+	out=$(as_claude "$RP routine add a-chore --agent claude --folder $N --schedule '0 7 * * *' -- 'sweep the floor'") || {
+		echo "claude-1 can't add a routine: $out" >&2
+		return 1
+	}
+	routine_new_steps
+	ok=$?
+	close_dashboards
+	out=$(as_user routine delete a-chore) || {
+		echo "routine delete failed: $out" >&2
+		return 1
+	}
+	return "$ok"
+}
+
 # Has the next starts of the routines first and second be 2 days ago, as if
 # the Mac had slept since then.
 miss_starts() {
@@ -2664,6 +2713,7 @@ guarded smoke_e2e_routine_existing
 guarded smoke_e2e_routine_new
 guarded smoke_e2e_routine_failed
 guarded smoke_e2e_routine_ask
+guarded smoke_e2e_routine_new_asks
 guarded smoke_e2e_routine_missed
 guarded smoke_e2e_routine_due
 guarded smoke_e2e_pond
