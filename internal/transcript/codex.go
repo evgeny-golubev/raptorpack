@@ -170,11 +170,12 @@ func (s *State) codexEvent(p *codexPayload) {
 	case "task_started":
 		// A turn another agent started has no prompt; it still runs.
 		s.Turn.At = cmp.Or(s.Turn.At, s.now())
-		s.Turn.MS = nil
+		s.Turn.MS, s.Turn.Stopped = nil, false
 	case "task_complete":
 		s.codexTurnEnded(p)
 	case "turn_aborted":
 		s.codexTurnEnded(p)
+		s.Turn.Stopped = true
 		s.log("main", "interrupted", "")
 	case "thread_settings_applied":
 		s.codexApply(p.ThreadSettings)

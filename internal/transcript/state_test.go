@@ -466,4 +466,15 @@ func TestAsksOfEachAgent(t *testing.T) {
 		s.record([]byte(line))
 	}
 	equal(t, "an interrupted turn", s.Asks(), false)
+
+	s = NewState("codex")
+	for _, item := range []string{
+		`{"type":"task_started"}`,
+		`{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Fix it"}]}}`,
+		`{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"What does the log say?"}]}}`,
+		`{"type":"turn_aborted","duration_ms":1000}`,
+	} {
+		s.record([]byte(codex(item)))
+	}
+	equal(t, "an interrupted turn of codex", s.Asks(), false)
 }

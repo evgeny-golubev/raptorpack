@@ -41,8 +41,11 @@ func TestCodexTurns(t *testing.T) {
 	equal(t, "another turn without a prompt", msText(s.Turn.MS), "none")
 	s.record([]byte(codexEventLine(30, `{"type":"turn_aborted","started_at":20,"completed_at":23}`)))
 	equal(t, "an interrupted turn", msText(s.Turn.MS), "3000")
+	equal(t, "it was stopped", s.Turn.Stopped, true)
 	equal(t, "the working time of both", s.WorkedMS, 8000)
 	equal(t, "the log", logText(s), "main||› Go|\nmain||interrupted|")
+	s.record([]byte(codexEventLine(40, `{"type":"task_started"}`)))
+	equal(t, "the turn after it", s.Turn.Stopped, false)
 
 	s = codexState(prompt, codexEventLine(2, `{"type":"task_complete"}`))
 	equal(t, "a turn of unknown length", msText(s.Turn.MS), "0")
