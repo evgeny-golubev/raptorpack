@@ -124,9 +124,7 @@ func (h *hubs) launch(start routine.Start) (run routine.Run, window string, err 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	r, run := start.Routine, start.Run
-	p := wire.HubStart{
-		Agent: string(r.Agent), Task: r.Prompt, Mode: string(r.Mode), Model: r.Model, Folder: r.Folder, Timeout: r.Limit,
-	}
+	p := routineStart(r)
 	command, err := hubCommand(p)
 	if err != nil {
 		return run, "", err
@@ -159,6 +157,12 @@ func (h *hubs) launch(start routine.Start) (run routine.Run, window string, err 
 		err = errors.New(started.Note)
 	}
 	return run, tab.RexID, err
+}
+
+func routineStart(r routine.Routine) wire.HubStart {
+	return wire.HubStart{
+		Agent: string(r.Agent), Task: r.Prompt, Mode: string(r.Mode), Model: r.Model, Folder: r.Folder, Timeout: r.Limit,
+	}
 }
 
 // agentIn is the first idle agent of the kind in the tab, else the first, or the zero member.
@@ -256,11 +260,11 @@ func (r *routines) requestEnd(run *routine.Run) (over bool, err error) {
 		return false, err
 	}
 	var state threads.RequestState
-	note := ""
+	note, closed := "", false
 	for _, p := range thread.Posts {
 		for _, asked := range p.Requests {
 			if asked.ID == run.Request {
-				state = asked.State
+				state, closed = asked.State, asked.Closed
 			}
 		}
 		switch p.Kind {
@@ -269,6 +273,14 @@ func (r *routines) requestEnd(run *routine.Run) (over bool, err error) {
 		case threads.KindNote:
 			note = p.Text // the last one says why it failed or expired
 		}
+	}
+	if state.Open() && closed && r.hubs.paneGone(run.Block) {
+		// Or an agent that takes over the name would still get it.
+		if err := r.hubs.talk.threads.Cancel(r.hubs.ctx, threads.Caller{Author: threads.Raptorpack}, run.Request, r.hubs.talk.now()); err != nil {
+			return false, err
+		}
+		run.State, run.Error = routine.Failed, "its agent's pane was closed"
+		return true, nil
 	}
 	switch state {
 	case threads.Answered:
@@ -279,6 +291,16 @@ func (r *routines) requestEnd(run *routine.Run) (over bool, err error) {
 		run.State, run.Error = routine.Failed, "its request was cancelled"
 	}
 	return !state.Open(), nil
+}
+
+// paneGone tells whether a pane was closed for good. For a while after a restart, Rex can
+// still bring it back.
+func (h *hubs) paneGone(block string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := h.model.allPanes()
+	return now.connected && now.instance == h.instance && !h.talk.now().Before(h.restoredBy) &&
+		!slices.ContainsFunc(now.panes, func(p rexPane) bool { return p.block == block })
 }
 
 // hubEnd also gives the tab of the ended Hub run.

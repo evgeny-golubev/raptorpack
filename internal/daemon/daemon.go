@@ -120,6 +120,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	dash.handle(s)
 	hubs.handleJump(s, dash)
 	scheduled := newRoutines(hubs)
+	scheduled.handle(s)
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters

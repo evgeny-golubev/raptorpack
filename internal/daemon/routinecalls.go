@@ -1,0 +1,211 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
+	"github.com/evgeny-golubev/raptorpack/internal/routine"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+const routineShownError = 200 // columns, in a list of runs
+
+func (r *routines) handle(to *server) {
+	r.hubs.talk.serve(to, map[string]talkMethod{
+		wire.MethodRoutineList: taking(r.list), wire.MethodRoutineShow: taking(r.show),
+		wire.MethodRoutineAdd: taking(r.add), wire.MethodRoutineEdit: taking(r.edit),
+		wire.MethodRoutineOn: r.named("on", func(ctx context.Context, id int64) error {
+			return r.all.Switch(ctx, id, true, r.hubs.talk.now())
+		}),
+		wire.MethodRoutineOff: r.named("off", func(ctx context.Context, id int64) error {
+			return r.all.Switch(ctx, id, false, r.hubs.talk.now())
+		}),
+		wire.MethodRoutineRun: r.named("run", r.start), wire.MethodRoutineSkip: r.named("skip", r.all.Skip),
+		wire.MethodRoutineDelete: r.named("delete", r.all.Delete),
+	})
+}
+
+// named is a call that does one thing with a routine.
+func (r *routines) named(action string, do func(ctx context.Context, id int64) error) talkMethod {
+	return taking(func(ctx context.Context, who talker, p wire.RoutineName) (any, error) {
+		if action != "off" {
+			if err := r.userOnly(ctx, who, action, p.Name); err != nil {
+				return nil, err
+			}
+		}
+		found, err := r.all.Get(ctx, p.Name)
+		if err != nil {
+			return nil, err
+		}
+		defer r.hubs.talk.tell()
+		if err := do(ctx, found.ID); err != nil {
+			return nil, err
+		}
+		if action == "delete" {
+			return wireRoutine(found), nil
+		}
+		return r.saved(ctx, found.Name)
+	})
+}
+
+// asAgent is the name of an agent that calls, or empty for everyone else. The conversation
+// doesn't know a oneshot of the Hub.
+func (r *routines) asAgent(ctx context.Context, who talker) (string, error) {
+	if who.Author == threads.Agent || who.pane == "" {
+		return who.name, nil
+	}
+	open, err := r.hubs.runs.Open(ctx)
+	i := slices.IndexFunc(open, func(run hub.Run) bool { return run.Block == who.pane })
+	if i < 0 {
+		return "", err
+	}
+	return cmp.Or(open[i].Name, open[i].ID), nil
+}
+
+func (r *routines) userOnly(ctx context.Context, who talker, action, name string) error {
+	by, err := r.asAgent(ctx, who)
+	if err != nil || by == "" {
+		return err
+	}
+	return fmt.Errorf("only the user may do this, so nothing was changed. Ask the user to run `%s`",
+		wire.RoutineCommand("raptorpack", action, name))
+}
+
+func (r *routines) list(ctx context.Context, _ talker, _ struct{}) (any, error) {
+	all, err := r.all.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	shown := wire.Routines{Routines: []wire.Routine{}}
+	for _, one := range all {
+		one.Prompt = "" // all of them can be too long for one answer
+		shown.Routines = append(shown.Routines, wireRoutine(one))
+	}
+	return shown, nil
+}
+
+func (r *routines) show(ctx context.Context, _ talker, p wire.RoutineShow) (any, error) {
+	found, err := r.all.Get(ctx, p.Name)
+	if err != nil {
+		return nil, err
+	}
+	shown := wireRoutine(found)
+	if p.Run == 0 {
+		return shown, nil
+	}
+	i := slices.IndexFunc(found.Runs, func(run routine.Run) bool { return run.ID == p.Run })
+	if i < 0 {
+		return nil, fmt.Errorf("%s has no run %d. `%s` lists the last ones", found.Name, p.Run,
+			wire.RoutineCommand("raptorpack", "show", found.Name))
+	}
+	run := shown.Runs[i]
+	run.Error, run.Answer = found.Runs[i].Error, found.Runs[i].Answer
+	shown.Runs = []wire.RoutineRun{run}
+	return shown, nil
+}
+
+func (r *routines) add(ctx context.Context, who talker, p wire.RoutineEdit) (any, error) {
+	by, err := r.asAgent(ctx, who)
+	if err != nil {
+		return nil, err
+	}
+	if by != "" && p.On {
+		return nil, fmt.Errorf("only the user may switch a routine on, so nothing was added. Add it without --on, "+
+			"and ask the user to run `%s`", wire.RoutineCommand("raptorpack", "on", p.Name))
+	}
+	added := routine.Routine{Name: p.Name, Session: who.tab.Session, AddedBy: by, Enabled: p.On}
+	if err := setOptions(&added, p.RoutineOptions); err != nil {
+		return nil, err
+	}
+	if err := r.all.Add(ctx, added, r.hubs.talk.now()); err != nil {
+		return nil, err
+	}
+	defer r.hubs.talk.tell()
+	return r.saved(ctx, added.Name)
+}
+
+func (r *routines) edit(ctx context.Context, who talker, p wire.RoutineEdit) (any, error) {
+	if err := r.userOnly(ctx, who, "edit", p.Name); err != nil {
+		return nil, err
+	}
+	found, err := r.all.Get(ctx, p.Name)
+	if err != nil {
+		return nil, err
+	}
+	if err := setOptions(&found, p.RoutineOptions); err != nil {
+		return nil, err
+	}
+	now := r.hubs.talk.now()
+	if err := r.all.Change(ctx, found, now); err != nil {
+		return nil, err
+	}
+	defer r.hubs.talk.tell()
+	if p.On {
+		if err := r.all.Switch(ctx, found.ID, true, now); err != nil {
+			return nil, fmt.Errorf("the changes are saved, but it isn't on: %w", err)
+		}
+	}
+	return r.saved(ctx, found.Name)
+}
+
+// setOptions also refuses what only the start of a run would find out.
+func setOptions(r *routine.Routine, p wire.RoutineOptions) error {
+	set(&r.Prompt, p.Prompt)
+	set(&r.Folder, p.Folder)
+	set(&r.Session, p.Session)
+	set(&r.Tab, p.Tab)
+	set(&r.Agent, (*agent.Kind)(p.Agent))
+	set(&r.Model, p.Model)
+	set(&r.Mode, (*hub.Mode)(p.Mode))
+	set(&r.Reuse, p.Existing)
+	set(&r.Schedule, p.Schedule)
+	set(&r.Limit, p.Limit)
+	if r.Prompt == "" {
+		return errors.New("a routine needs a prompt")
+	}
+	start := routineStart(*r)
+	start.Task = askText(talker{Caller: threads.Caller{Author: threads.Raptorpack}, name: r.Name}, r.Prompt)
+	_, err := hubCommand(start)
+	return err
+}
+
+func set[T any](value, option *T) {
+	if option != nil {
+		*value = *option
+	}
+}
+
+// saved is the routine as it is now.
+func (r *routines) saved(ctx context.Context, name string) (any, error) {
+	found, err := r.all.Get(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return wireRoutine(found), nil
+}
+
+// wireRoutine leaves out the runs' answers.
+func wireRoutine(r routine.Routine) wire.Routine {
+	shown := wire.Routine{
+		Name: r.Name, Enabled: r.Enabled, Agent: string(r.Agent), Model: r.Model, Mode: string(r.Mode), Existing: r.Reuse,
+		Folder: r.Folder, Session: r.Session, Tab: r.Tab, Schedule: r.Schedule, Limit: r.Limit, AddedBy: r.AddedBy,
+		Next: r.Next, Missed: r.Missed, MissedCount: r.MissedCount, Prompt: r.Prompt, Runs: []wire.RoutineRun{},
+	}
+	for _, run := range r.Runs {
+		why := ui.Clean(run.Error)
+		if ui.Width(why) > routineShownError {
+			why = ui.Clip(why, routineShownError-1) + "…"
+		}
+		shown.Runs = append(shown.Runs, wire.RoutineRun{
+			ID: run.ID, State: string(run.State), ByHand: run.ByHand, Started: run.Started, Ended: run.Ended, Error: why,
+		})
+	}
+	return shown
+}

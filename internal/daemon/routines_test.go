@@ -419,6 +419,62 @@ func TestRoutineWithAnExistingAgent(t *testing.T) {
 	}
 }
 
+// Its agent can't answer anymore, and the next start must not be skipped for that.
+func TestRoutineAgentClosed(t *testing.T) {
+	d := newRoutineTrial(t)
+	r := d.adds(func(r *routine.Routine) { existing(r); r.Schedule = "" })
+	asks := func() routine.Run {
+		t.Helper()
+		uiMust(t, d.r.start(t.Context(), r.ID))
+		d.looks()
+		return d.gets().Runs[0]
+	}
+	away := func(what string) {
+		t.Helper()
+		eventually(t, what, func() bool { return strings.Contains(d.names(), "codex-1 away") })
+	}
+
+	run := asks()
+	d.rex.SetProcess(d.codex.block, program(1, "-zsh", "/src"))
+	away("the agent ends")
+	d.later(restoreWait)
+	d.looks()
+	d.wants("in an open pane it can come back", "running")
+	d.rex.SetProcess(d.codex.block, program(102, "codex", "/src"))
+	eventually(t, "the agent is back", func() bool { return strings.Contains(d.names(), "codex-1 here") })
+
+	d.rex.ClosePane(d.codex.block)
+	away("the pane closes")
+	d.looks()
+	d.wants("the closed pane", "failed: its agent's pane was closed")
+	if got := d.talked(); !strings.Contains(got, "[codex-1 cancelled]") {
+		t.Errorf("the conversation is %q", got)
+	}
+	if next := asks(); next.State != routine.Running || next.Block == run.Block || next.HubRun == "" {
+		t.Errorf("the next run is %+v", next)
+	}
+}
+
+// After its restart Rex can bring the panes back late.
+func TestRoutineAgentAwayAfterRexRestarts(t *testing.T) {
+	d := newRoutineTrial(t)
+	d.later(restoreWait)
+	r := d.adds(func(r *routine.Routine) { existing(r); r.Schedule = "" })
+	uiMust(t, d.r.start(t.Context(), r.ID))
+	d.restarts(func() { d.rex.ClosePane(d.codex.block) })
+	eventually(t, "the agent is away", func() bool { return strings.Contains(d.names(), "codex-1 away") })
+	eventually(t, "the Hub sees the new Rex", func() bool {
+		d.h.mu.Lock()
+		defer d.h.mu.Unlock()
+		return d.h.instance == d.h.model.status().Rex.InstanceID
+	})
+	d.looks()
+	d.wants("just after the restart", "running")
+	d.later(restoreWait)
+	d.looks()
+	d.wants("later", "failed: its agent's pane was closed")
+}
+
 func before(runs []routine.Run) []string {
 	var all []string
 	for _, run := range runs[1:] {

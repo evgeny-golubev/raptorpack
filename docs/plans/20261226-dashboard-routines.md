@@ -377,13 +377,13 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 14
 
-- [ ] `list [--json]`, `add NAME --folder F --agent A [--mode] [--existing] [--schedule] [--session] [--tab] [--model] [--limit] [--on] -- PROMPT`, `edit NAME` with the same options, `on`, `off`, `run`, `skip`, `delete`, `show NAME [--run N]`
-- [ ] the folder is the caller's and the session its own when they aren't given
-- [ ] agents may `list`, `show`, `add` without `--on`, and `off`; the rest is refused with a sentence that says to ask the user; `added_by` has the agent's name
-- [ ] `add` says when it would start next and how to switch it on
-- [ ] a run whose existing agent was closed ends as failed at once, so that later starts aren't skipped
-- [ ] write tests for each command, bad values, and an agent as the caller
-- [ ] run tests - must pass
+- [x] `list [--json]`, `add NAME --folder F --agent A [--mode] [--existing] [--schedule] [--session] [--tab] [--model] [--limit] [--on] -- PROMPT`, `edit NAME` with the same options, `on`, `off`, `run`, `skip`, `delete`, `show NAME [--run N]`
+- [x] the folder is the caller's and the session its own when they aren't given
+- [x] agents may `list`, `show`, `add` without `--on`, and `off`; the rest is refused with a sentence that says to ask the user; `added_by` has the agent's name
+- [x] `add` says when it would start next and how to switch it on
+- [x] a run whose existing agent was closed ends as failed at once, so that later starts aren't skipped
+- [x] write tests for each command, bad values, and an agent as the caller
+- [x] run tests - must pass
 
 ### Task 16: Opening a run
 
@@ -401,6 +401,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 - [ ] `raptorpack routine open NAME [--run N] --block BLOCK`: a run that goes shows its Hub float or goes to its agent's pane
 - [ ] an ended run opens its whole answer, or the reason it failed, in a float over the tab of BLOCK, with the file viewer and the private files of `diff`
+- [ ] a routine's answer in CHAT reads as what its agent said, never as RaptorPack's own words or the user's approval, also for an agent that reads the thread
 - [ ] write tests for a running, ended, failed and skipped run, an agent whose pane is gone, and the file's removal
 - [ ] run tests - must pass
 
@@ -530,6 +531,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Modify: `plugins/raptorpack/README.md`
 - Modify: `internal/setup/claudeplugin.go`
 - Modify: `internal/setup/claudeplugin_test.go`
+- Modify: `docs/raptorpack/developing.md`
 
 **Depends on:** Task 15
 

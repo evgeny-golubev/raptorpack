@@ -1,0 +1,192 @@
+package daemon
+
+import (
+	"io"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/evgeny-golubev/raptorpack/internal/routine"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+// newRoutineCalls is a routineTrial whose asks go to the routines.
+func newRoutineCalls(t *testing.T) *routineTrial {
+	t.Helper()
+	d := newRoutineTrial(t)
+	s := newServer("1", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d.r.handle(s)
+	d.socket = filepath.Join(d.p.State, "routine.sock")
+	listener, err := listen(d.socket)
+	uiMust(t, err)
+	ended := make(chan struct{})
+	go func() { defer close(ended); _ = s.serve(d.h.ctx, listener) }()
+	t.Cleanup(func() { d.end(); <-ended })
+	return d
+}
+
+func (d *routineTrial) calls(from talkPane, method string, params any) wire.Routine {
+	d.t.Helper()
+	var r wire.Routine
+	uiMust(d.t, d.asks(from, method, params, &r))
+	return r
+}
+
+func (d *routineTrial) edit(name string, change func(*wire.RoutineEdit)) wire.RoutineEdit {
+	p := wire.RoutineEdit{
+		RoutineName:    wire.RoutineName{Name: name},
+		RoutineOptions: wire.RoutineOptions{Prompt: new("fix it"), Folder: &d.folder, Agent: new("codex")},
+	}
+	if change != nil {
+		change(&p)
+	}
+	return p
+}
+
+func TestRoutineCalls(t *testing.T) {
+	d := newRoutineCalls(t)
+	name := wire.RoutineName{Name: "NIGHTLY"}
+	var none wire.Routines
+	uiMust(t, d.asks(d.shell, wire.MethodRoutineList, nil, &none))
+	if none.Routines == nil || len(none.Routines) != 0 {
+		t.Errorf("at first %+v", none)
+	}
+
+	added := d.calls(d.shell, wire.MethodRoutineAdd, d.edit("nightly", func(p *wire.RoutineEdit) { p.Schedule = new("0 9 * * *") }))
+	if added.Enabled || added.Next != 0 || added.Session != "work" || added.AddedBy != "" || added.Mode != "oneshot" ||
+		added.Folder != d.folder || added.Prompt != "fix it" || added.Runs == nil {
+		t.Errorf("added %+v", added)
+	}
+	if on := d.calls(d.shell, wire.MethodRoutineOn, name); !on.Enabled || on.Next == 0 {
+		t.Errorf("on: %+v", on)
+	}
+
+	edited := d.calls(d.shell, wire.MethodRoutineEdit, wire.RoutineEdit{RoutineName: name, RoutineOptions: wire.RoutineOptions{
+		Schedule: new(""), Mode: new("interactive"), Existing: new(true), Tab: new("api"), Session: new(""), Limit: new(int64(5)),
+	}})
+	if !edited.Enabled || edited.Next != 0 || !edited.Existing || edited.Tab != "api" || edited.Session != "" || edited.Prompt != "fix it" ||
+		edited.Limit != 5 {
+		t.Errorf("edited %+v", edited)
+	}
+	if off := d.calls(d.shell, wire.MethodRoutineOff, name); off.Enabled {
+		t.Errorf("off: %+v", off)
+	}
+	on := d.calls(d.shell, wire.MethodRoutineEdit, wire.RoutineEdit{RoutineName: name, On: true, RoutineOptions: wire.RoutineOptions{
+		Schedule: new("0 9 * * *"), Mode: new("oneshot"), Existing: new(false), Session: new("work"),
+	}})
+	if !on.Enabled || on.Next == 0 {
+		t.Errorf("edited and on: %+v", on)
+	}
+
+	started := d.calls(d.shell, wire.MethodRoutineRun, name)
+	if len(started.Runs) != 1 || started.Runs[0].State != "running" || !started.Runs[0].ByHand || d.panesOpened() != 1 {
+		t.Errorf("run: %+v", started)
+	}
+	wantRefused(t, "a second run", d.asks(d.shell, wire.MethodRoutineRun, name, nil), "failed", "still going")
+	run := d.gets().Runs[0]
+	run.State, run.Error, run.Answer = routine.Failed, strings.Repeat("why\n", 100), "the\nanswer"
+	uiMust(t, d.r.all.End(t.Context(), run, d.now()))
+	shown := d.calls(d.shell, wire.MethodRoutineShow, wire.RoutineShow{RoutineName: name})
+	if got := shown.Runs[0]; got.Answer != "" || len(got.Error) > routineShownError+3 || !strings.HasPrefix(got.Error, "why why ") {
+		t.Errorf("show gives %+v", got)
+	}
+	whole := d.calls(d.shell, wire.MethodRoutineShow, wire.RoutineShow{RoutineName: name, Run: run.ID})
+	if len(whole.Runs) != 1 || whole.Runs[0].Error != run.Error || whole.Runs[0].Answer != run.Answer {
+		t.Errorf("the whole run is %+v", whole.Runs)
+	}
+	wantRefused(t, "no such run", d.asks(d.shell, wire.MethodRoutineShow, wire.RoutineShow{RoutineName: name, Run: 99}, nil),
+		"failed", "nightly has no run 99. `raptorpack routine show nightly`")
+
+	wantRefused(t, "nothing to skip", d.asks(d.shell, wire.MethodRoutineSkip, name, nil), "failed", "no missed start")
+	d.at(9, 30)
+	d.looks()
+	if missed := d.gets(); missed.MissedCount == 0 {
+		t.Fatalf("not missed: %+v", missed)
+	}
+	if skipped := d.calls(d.shell, wire.MethodRoutineSkip, name); skipped.Missed != 0 || !skipped.Enabled {
+		t.Errorf("skip: %+v", skipped)
+	}
+
+	var all wire.Routines
+	uiMust(t, d.asks(d.shell, wire.MethodRoutineList, nil, &all))
+	if len(all.Routines) != 1 || all.Routines[0].Prompt != "" || len(all.Routines[0].Runs) != 1 {
+		t.Errorf("list gives %+v", all)
+	}
+	if gone := d.calls(d.shell, wire.MethodRoutineDelete, name); gone.Name != "nightly" {
+		t.Errorf("deleted %+v", gone)
+	}
+	for _, method := range []string{wire.MethodRoutineOn, wire.MethodRoutineOff, wire.MethodRoutineRun, wire.MethodRoutineSkip,
+		wire.MethodRoutineDelete, wire.MethodRoutineShow, wire.MethodRoutineEdit} {
+		wantRefused(t, method+" of none", d.asks(d.shell, method, name, nil), "failed", `there is no routine "NIGHTLY"`)
+	}
+}
+
+func TestRoutineAddRefused(t *testing.T) {
+	d := newRoutineCalls(t)
+	for what, c := range map[string]struct {
+		change func(*wire.RoutineEdit)
+		want   string
+	}{
+		"a missing prompt":        {func(p *wire.RoutineEdit) { p.Prompt = nil }, "needs a prompt"},
+		"an unknown agent":        {func(p *wire.RoutineEdit) { p.Agent = new("nobody") }, "unsupported agent: nobody"},
+		"a partner":               {func(p *wire.RoutineEdit) { p.Mode = new("partner") }, "can't have the mode"},
+		"existing for a oneshot":  {func(p *wire.RoutineEdit) { p.Existing = new(true) }, "can ask an existing agent"},
+		"a bad schedule":          {func(p *wire.RoutineEdit) { p.Schedule = new("25:00") }, "isn't a schedule"},
+		"a missing folder":        {func(p *wire.RoutineEdit) { p.Folder = new("/nope") }, "/nope"},
+		"a prompt over the limit": {func(p *wire.RoutineEdit) { p.Prompt = new(strings.Repeat("a", hubMaxTask-1)) }, "at most"},
+		"on with a passed time": {func(p *wire.RoutineEdit) { p.Schedule, p.On = new("2020-01-01 09:00"), true },
+			"no start in the future"},
+	} {
+		wantRefused(t, what, d.asks(d.shell, wire.MethodRoutineAdd, d.edit("nightly", c.change), nil), "failed", c.want)
+	}
+	if all, err := d.r.all.List(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("saved %+v, %v", all, err)
+	}
+	d.calls(d.shell, wire.MethodRoutineAdd, d.edit("nightly", nil))
+	wantRefused(t, "the same name", d.asks(d.shell, wire.MethodRoutineAdd, d.edit("Nightly", nil), nil), "failed", "already")
+	past := wire.RoutineEdit{RoutineName: wire.RoutineName{Name: "nightly"}, RoutineOptions: wire.RoutineOptions{Schedule: new("2020-01-01 09:00")}, On: true}
+	wantRefused(t, "an edit that can't be on", d.asks(d.shell, wire.MethodRoutineEdit, past, nil), "failed", "the changes are saved, but")
+}
+
+func TestRoutineCallsOfAgents(t *testing.T) {
+	d := newRoutineCalls(t)
+	name := wire.RoutineName{Name: "it's nightly"}
+	r := d.calls(d.shell, wire.MethodRoutineAdd, d.edit(name.Name, func(p *wire.RoutineEdit) { p.Schedule, p.On = new("0 9 * * *"), true }))
+	d.h.mu.Lock()
+	started, err := d.h.start(t.Context(), talker{pane: d.claude.block}, wire.HubStart{Agent: "pi", Task: "look"})
+	d.h.mu.Unlock()
+	uiMust(t, err)
+	oneshot := started.(wire.HubStarted).HubRun
+
+	for by, from := range map[string]talkPane{"claude-1": d.claude, oneshot.ID: {oneshot.BlockID, 0}} {
+		for action, method := range map[string]string{
+			"on": wire.MethodRoutineOn, "run": wire.MethodRoutineRun, "skip": wire.MethodRoutineSkip,
+			"delete": wire.MethodRoutineDelete, "edit": wire.MethodRoutineEdit,
+		} {
+			wantRefused(t, by+" "+action, d.asks(from, method, name, nil), "failed",
+				"Ask the user to run `raptorpack routine "+action+` 'it'\''s nightly'`+"`")
+		}
+		wantRefused(t, by+" adds one that is on", d.asks(from, wire.MethodRoutineAdd,
+			d.edit("mine", func(p *wire.RoutineEdit) { p.On = true }), nil), "failed", "ask the user to run `raptorpack routine on mine`")
+		if added := d.calls(from, wire.MethodRoutineAdd, d.edit("from "+by, nil)); added.AddedBy != by || added.Enabled {
+			t.Errorf("%s added %+v", by, added)
+		}
+		d.calls(from, wire.MethodRoutineShow, name)
+		uiMust(t, d.asks(from, wire.MethodRoutineList, nil, nil))
+	}
+	now, err := d.r.all.Get(t.Context(), r.Name)
+	if err != nil || !now.Enabled || len(now.Runs) != 0 || now.Next != r.Next {
+		t.Errorf("the agents changed it: %+v", now)
+	}
+	if off := d.calls(d.claude, wire.MethodRoutineOff, name); off.Enabled {
+		t.Errorf("off: %+v", off)
+	}
+	// A shell that only names an agent's pane, and one without a pane.
+	for _, from := range []talkPane{{d.claude.block, 0}, {}} {
+		if on := d.calls(from, wire.MethodRoutineOn, name); !on.Enabled {
+			t.Errorf("from %+v: %+v", from, on)
+		}
+		d.calls(d.shell, wire.MethodRoutineOff, name)
+	}
+}

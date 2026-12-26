@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"strings"
 )
 
 // MaxLine is the size limit of a line in bytes, with its newline.
@@ -141,6 +143,24 @@ const (
 	MethodHubToggle = "hub_toggle" // takes a HubToggle and gives a HubRun
 	MethodHubDock   = "hub_dock"   // takes a HubDock and gives a HubDocked
 	MethodHubFloat  = "hub_float"  // takes a HubFloat and gives a HubRun, minimized
+)
+
+// The routines. The daemon finds out who calls as for the conversation, and refuses an
+// agent all but MethodRoutineList, MethodRoutineShow, MethodRoutineOff and an add without
+// On. That only guards against mistakes: a caller outside its agent's pane isn't known.
+const (
+	MethodRoutineList = "routine_list" // gives Routines
+	MethodRoutineShow = "routine_show" // takes a RoutineShow and gives a Routine
+	MethodRoutineAdd  = "routine_add"  // takes a RoutineEdit and gives a Routine
+	MethodRoutineEdit = "routine_edit" // the same, for one that is there
+
+	// These take a RoutineName and give the Routine as it is then, or as it was before the
+	// delete. A run is answered once its agent has started or couldn't.
+	MethodRoutineOn     = "routine_on"
+	MethodRoutineOff    = "routine_off"
+	MethodRoutineRun    = "routine_run"
+	MethodRoutineSkip   = "routine_skip" // forgets the missed starts
+	MethodRoutineDelete = "routine_delete"
 )
 
 // Codes of an Error.
@@ -552,6 +572,84 @@ type HubOutput struct {
 	HubRun
 	Output string `json:"output"`
 }
+
+// RoutineName has the name in any case.
+type RoutineName struct {
+	Name string `json:"name"`
+}
+
+type RoutineShow struct {
+	RoutineName
+	Run int64 `json:"run,omitempty"` // the ID of the only one to give, with its whole answer
+}
+
+// RoutineEdit has a nil for what stays as it is. In a new routine that is the caller's
+// session, and nothing for the others.
+type RoutineEdit struct {
+	RoutineName
+	RoutineOptions
+	On bool `json:"on,omitempty"` // also switches it on
+}
+
+type RoutineOptions struct {
+	Prompt   *string `json:"prompt,omitempty"`
+	Folder   *string `json:"folder,omitempty"` // a full path
+	Session  *string `json:"session,omitempty"`
+	Tab      *string `json:"tab_name,omitempty"` // "tab" is that of TalkTab
+	Agent    *string `json:"agent,omitempty"`
+	Model    *string `json:"model,omitempty"`
+	Mode     *string `json:"mode,omitempty"`
+	Existing *bool   `json:"existing,omitempty"`
+	Schedule *string `json:"schedule,omitempty"` // empty for a start only by hand
+	Limit    *int64  `json:"limit,omitempty"`    // in seconds, or 0 for the usual one
+}
+
+type Routines struct {
+	Routines []Routine `json:"routines"` // by their names
+}
+
+// Routine has its times in seconds since 1970, or 0 for none.
+type Routine struct {
+	Name        string       `json:"name"`
+	Enabled     bool         `json:"enabled"`
+	Agent       string       `json:"agent"` // an agent.Kind
+	Model       string       `json:"model"`
+	Mode        string       `json:"mode"`     // a hub.Mode, but no partner
+	Existing    bool         `json:"existing"` // asks an agent that is there already
+	Folder      string       `json:"folder"`
+	Session     string       `json:"session"`
+	Tab         string       `json:"tab_name"`
+	Schedule    string       `json:"schedule"`
+	Limit       int64        `json:"limit"`    // of a oneshot in seconds, or 0 for the usual one
+	AddedBy     string       `json:"added_by"` // an agent, or empty for the user
+	Next        int64        `json:"next"`
+	Missed      int64        `json:"missed"` // the first start that was missed
+	MissedCount int          `json:"missed_count"`
+	Prompt      string       `json:"prompt,omitempty"` // not in Routines
+	Runs        []RoutineRun `json:"runs"`             // the last ones, the newest first
+}
+
+type RoutineRun struct {
+	ID      int64  `json:"id"`
+	State   string `json:"state"` // a routine.State
+	ByHand  bool   `json:"by_hand"`
+	Started int64  `json:"started"`
+	Ended   int64  `json:"ended"`
+	// Error is why it failed. It can have an agent's words, as Answer.
+	Error  string `json:"error"`            // only its start, unless RoutineShow asked for this run
+	Answer string `json:"answer,omitempty"` // only then
+}
+
+// RoutineCommand is a line for a shell. A name can have anything but line ends, and an
+// agent may have chosen it.
+func RoutineCommand(program, action, name string) string {
+	if !plainName.MatchString(name) {
+		name = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
+	}
+	return fmt.Sprintf("%s routine %s %s", program, action, name)
+}
+
+var plainName = regexp.MustCompile(`^[\w.][\w.-]*$`)
 
 // Error is the daemon's answer to a request that failed.
 type Error struct {
