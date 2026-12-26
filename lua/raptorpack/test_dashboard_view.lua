@@ -131,7 +131,7 @@ end
 
 function tests.fits_any_size()
 	for cols = 1, 200 do
-		for _, focus in ipairs({ "tabs", "chat" }) do
+		for _, focus in ipairs({ "tabs", "chat", "activity" }) do
 			for _, d in ipairs({ data, { runs_read = true } }) do
 				local out = page(d, state({ focus = focus }), cols, 30)
 				equal(#out, 30, "rows at " .. cols)
@@ -178,7 +178,8 @@ function tests.click_ids()
 		equal(tabs.hit(cache.bar, 2), 1, "Agents")
 		equal(f.id_at(out[has(out, "▸ ● api")], 3), "tab:session:1/window:1", "the selected tab")
 		equal(f.id_at(out[has(out, "● site")], 20), "tab:session:2/window:3", "another tab")
-		equal(f.id_at(out[has(out, "TABS")], 3), nil, "a box's title")
+		equal(f.id_at(out[has(out, "╭ TABS")], 3), "box:tabs", "a box's title")
+		equal(f.id_at(out[has(out, "╭ CHAT")], cols), "box:chat", "another box's title")
 		equal(f.id_at(out[has(out, "claude-1 · Fix")], cols), "agent:block:1", "a card")
 	end
 end
@@ -275,6 +276,55 @@ function tests.focus_and_folding()
 	lacks(page(data, state({ folded = { activity = true } }), 120, 60), "running 4m")
 end
 
+function tests.boxes_shown()
+	local function ids(cache)
+		local out = {}
+		for i, box in ipairs(cache.boxes) do
+			out[i] = box.id
+		end
+		return table.concat(out, " ")
+	end
+	for _, cols in ipairs({ 120, 80, 30 }) do
+		for _, folded in ipairs({ false, true }) do
+			local cache = {}
+			page(data, state({ folded = { tabs = folded, chat = folded, activity = folded } }), cols, 60, cache)
+			equal(ids(cache), "tabs chat activity", "the boxes at " .. cols)
+			equal(cache.posts == nil, folded, "no posts while CHAT is folded")
+		end
+	end
+	local cache = {}
+	page({ runs_read = true }, state(), 120, 60, cache)
+	equal(ids(cache), "", "no boxes without agents")
+	cache = {}
+	page(data, state(), 120, 60, cache)
+	equal(table.concat(cache.posts, " "), "1 2 3 4", "each post once, no request's state")
+end
+
+function tests.footer_names_the_keys_that_work()
+	local function footer(st, cols, d, cache)
+		local out = page(d or data, st, cols, 45, cache)
+		return text(out[#out])
+	end
+	local tabs_keys = "↑↓ tab · Enter go · [ ] box · ←→ agent"
+	equal(footer(state(), 80), tabs_keys .. " · z fold · q close · a scope", "TABS at 80")
+	equal(footer(state(), 40), tabs_keys, "TABS at 40")
+	local st, cache = state({ focus = "chat" }), {}
+	local chat_keys = "↑↓ message · Enter go · [ ] box · ←→ agent · z fold · PgUp PgDn page"
+	equal(footer(st, 120, nil, cache), chat_keys .. " · q close · a scope", "CHAT")
+	cache.chat.selected = 3
+	equal(footer(st, 80, nil, cache), chat_keys:gsub("go", "open") .. " · q close", "a message at 80")
+	equal(footer(st, 40, nil, cache), "↑↓ message · Enter open · [ ] box", "a message at 40")
+	st.folded = { chat = true }
+	local rest = " · [ ] box · ←→ agent · z unfold · q close · a scope"
+	equal(footer(st, 80, nil, cache), "Enter go" .. rest, "folded")
+	equal(
+		footer(state({ focus = "activity" }), 80),
+		"Enter go" .. rest:gsub("unfold", "fold"),
+		"nothing to select in LAST ACTIVITY"
+	)
+	equal(footer(state(), 80, { runs_read = true }), "q close · a scope", "no agents")
+end
+
 --- The sidecar's CHAT and the Dashboard's, below their titles.
 function tests.chat_is_the_sidecars()
 	for _, cols in ipairs({ 80, 40, 30 }) do
@@ -327,10 +377,14 @@ function tests.scroll_follows_the_selection()
 	page(data, st, 80, 16, cache)
 	equal(cache.scroll, kept, "back at the selection")
 
-	st.focus = "chat"
-	out = page(data, st, 80, 16, cache)
-	has(out, "╭ CHAT")
-	has(out, "PgUp PgDn")
+	for box, title in pairs({ tabs = "╭ TABS", chat = "╭ CHAT", activity = "╭ LAST ACTIVITY" }) do
+		cache.reveal = box
+		out = page(data, st, 80, 16, cache)
+		has(out, title)
+		if box ~= "tabs" then
+			has({ out[#out - 1] }, "╰")
+		end
+	end
 	lacks(page(data, state(), 120, 60), " of ")
 	cache.scroll, cache.away = 1000, true
 	has(page(data, st, 80, 16, cache), "╰")

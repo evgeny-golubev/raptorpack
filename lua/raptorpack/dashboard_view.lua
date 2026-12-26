@@ -12,13 +12,17 @@
 --   want         the id of a tab to select, when it has agents
 --   focus        the box the keys act on: tabs, chat or activity
 --   folded       box ids to true
+--   page         the id of the page of M.pages shown, else the first
 --
 -- `cache`, which M.rows updates:
 --   bar          the tab bar's click columns (tabs.bar)
 --   chat         box_chat.chat's options for tab `chat_tab`; another tab
 --                starts with new ones, at its newest post
+--   posts        the posts of CHAT that can be selected, nil while it is folded
+--   boxes        the boxes shown, in the order of `[` and `]`: { id, rows }
+--   reveal       the id of the box to keep in view, else the selected card is
 --   scroll, page the page's rows above the first shown, and how many show
---   away         the user scrolled the selection out of view
+--   away         the user scrolled that out of view
 local f = require("extensions.raptorpack.format")
 local theme = require("extensions.raptorpack.theme")
 local D = require("extensions.raptorpack.dashboard_data")
@@ -31,6 +35,7 @@ local view = require("extensions.raptorpack.view")
 local M = {}
 
 M.tab_prefix = "tab:"
+M.box_prefix = "box:"
 M.scope_id = "scope"
 M.pages = { { id = "agents", label = "Agents" } }
 
@@ -46,6 +51,18 @@ local function with_id(row, id)
 		out[i] = { s[1], s[2], id = id }
 	end
 	return out
+end
+
+--- Lists the box that `rows` ends with in cache.boxes, and has a click on its
+--- title find it.
+local function add_box(cache, rows)
+	for i, row in ipairs(rows) do
+		if row.box then
+			rows[i] = with_id(row, M.box_prefix .. row.box)
+			cache.boxes[#cache.boxes + 1] = { id = row.box, rows = #rows - i + 1 }
+		end
+	end
+	return rows
 end
 
 -- The width of TABS beside the cards: a narrower box is only a heading.
@@ -83,7 +100,7 @@ function M.tabs_box(tabs, w, selected, height, folded, focus)
 	return out
 end
 
-local function index_of(rows, block_id)
+local function agent_at(rows, block_id)
 	for i, r in ipairs(rows) do
 		if block_id ~= nil and r.block_id == block_id then
 			return i
@@ -114,7 +131,7 @@ function M.reselect(st, data)
 		return t.tab_id == st.want
 	end)
 	st.want = nil
-	local at = want and tabs[want].rows[1] or index_of(rows, st.selected)
+	local at = want and tabs[want].rows[1] or agent_at(rows, st.selected)
 	if not at then
 		at = st.selected == nil and D.newest(rows) or math.min(st.index or 1, #rows)
 	end
@@ -140,39 +157,84 @@ local function rows_with(rows, id)
 	return first and { first, last }
 end
 
---- Puts cache.scroll in range, and on the selected rows unless the user
+--- The first and last row of `lines` to keep in view, or nil.
+local function kept_rows(lines, st, cache)
+	for _, box in ipairs(cache.boxes) do
+		if box.id == cache.reveal then
+			local first = rows_with(lines, M.box_prefix .. box.id)[1]
+			return { first, first + box.rows - 1 }
+		end
+	end
+	return rows_with(lines, cards.agent_prefix .. tostring(st.selected))
+end
+
+--- Puts cache.scroll in range, and on the rows `kept` unless the user
 --- scrolled them away.
-local function place(cache, selected, total)
+local function place(cache, kept, total)
 	local scroll, page = cache.scroll or 0, cache.page
-	if selected and not cache.away then
-		scroll = math.max(selected[2] - page, math.min(scroll, selected[1] - 1))
+	if kept and not cache.away then
+		scroll = math.max(kept[2] - page, math.min(scroll, kept[1] - 1))
 	end
 	cache.scroll = math.max(0, math.min(scroll, total - page))
-	if not selected or selected[1] > cache.scroll and selected[2] <= cache.scroll + page then
+	if not kept or kept[1] > cache.scroll and kept[2] <= cache.scroll + page then
 		cache.away = false
 	end
 end
 
-local function footer(st, cols)
-	local keys = "↑↓ tab · ←→ agent · Tab chat · Enter go · a scope · q close"
-	local short = "↑↓ · ←→ · Tab chat · Enter go · a scope"
-	if st.focus == "chat" then
-		keys = "↑↓ scroll · PgUp PgDn page · Tab agents · Enter go · a scope · q close"
-		short = "↑↓ PgUp PgDn · Tab agents · Enter go · a scope"
+--- The index of `value` in `list`, or nil.
+function M.index_of(list, value)
+	for i, v in ipairs(list) do
+		if v == value then
+			return i
+		end
 	end
-	return f.clip(text(rex.text.width(keys) <= cols and keys or short, dim), cols)
+end
+
+--- The keys that work now, the most important first; the last ones go when
+--- `cols` cells don't hold them all.
+local function footer(st, cache, cols)
+	local keys = {}
+	local function add(on, key)
+		if on then
+			keys[#keys + 1] = key
+		end
+	end
+	local boxes = #cache.boxes > 0
+	local posts = st.focus == "chat" and cache.posts or {}
+	add(boxes and st.focus == "tabs", "↑↓ tab")
+	add(#posts > 0, "↑↓ message")
+	add(boxes, M.index_of(posts, cache.chat and cache.chat.selected) and "Enter open" or "Enter go")
+	add(boxes, "[ ] box")
+	add(boxes, "←→ agent")
+	add(boxes, (st.folded or {})[st.focus] and "z unfold" or "z fold")
+	add(#posts > 0, "PgUp PgDn page")
+	add(true, "q close")
+	add(true, "a scope")
+	while #keys > 1 and rex.text.width(table.concat(keys, " · ")) > cols do
+		table.remove(keys)
+	end
+	return f.clip(text(table.concat(keys, " · "), dim), cols)
+end
+
+--- The posts of a CHAT that box_chat can select: a request's state has no text.
+local function posts_of(talk)
+	local out = {}
+	for _, l in ipairs(talk.chat or {}) do
+		if l.text and l.post then
+			out[#out + 1] = l.post
+		end
+	end
+	return out
 end
 
 --- The selected tab's cards, and CHAT over LAST ACTIVITY in the rest of
---- `height` rows; and the first and last row of the selected card, or of
---- CHAT while it has the keys.
+--- `height` rows.
 local function details(data, st, cache, rows, tab, cols, height)
 	if cache.chat_tab ~= tab.id then
 		cache.chat_tab, cache.chat = tab.id, { no_link = true }
 	end
 	local now = view.clock()
 	local out = cards.cards(rows, tab.rows, cols, { all = st.all, now = now, home = st.home, selected = st.selected })
-	local selected = rows_with(out, cards.agent_prefix .. tostring(st.selected))
 	local function activity(n)
 		return chat.activity(data, rows, cols, n, now, st.folded, st.focus)
 	end
@@ -181,15 +243,14 @@ local function details(data, st, cache, rows, tab, cols, height)
 	local o = cache.chat
 	o.height = rest - #activity(math.max(5, math.min(8, math.floor(rest / 3))))
 	o.empty = chat.empty(data, tab.tab_id)
-	local talk = box_chat.chat((data.chats or {})[tab.tab_id] or {}, cols, st.folded, st.focus, o)
-	if st.focus == "chat" then
-		selected = { #out + 2, #out + #talk }
-	end
-	return f.concat(out, talk, activity(rest - #talk)), selected
+	local said = (data.chats or {})[tab.tab_id] or {}
+	cache.posts = not (st.folded or {}).chat and posts_of(said) or nil
+	local talk = add_box(cache, box_chat.chat(said, cols, st.folded, st.focus, o))
+	return f.concat(out, talk, add_box(cache, activity(rest - #talk)))
 end
 
---- What scrolls, and the rows of it to keep in view. Where a card beside TABS
---- would be narrower than cards.card_min, TABS is above.
+--- What scrolls. Where a card beside TABS would be narrower than
+--- cards.card_min, TABS is above.
 local function body(data, st, cache, rows, tabs, tab, cols)
 	if not tab then
 		cache.chat_tab = nil
@@ -197,14 +258,13 @@ local function body(data, st, cache, rows, tabs, tab, cols)
 	end
 	local beside = cols - list_width - 1
 	if beside >= cards.card_min then
-		local list = M.tabs_box(tabs, list_width, tab, cache.page, st.folded, st.focus)
-		local right, selected = details(data, st, cache, rows, tabs[tab], beside, cache.page)
-		return cards.side_by_side({ list, right }, { list_width, beside }), selected
+		local list = add_box(cache, M.tabs_box(tabs, list_width, tab, cache.page, st.folded, st.focus))
+		local right = details(data, st, cache, rows, tabs[tab], beside, cache.page)
+		return cards.side_by_side({ list, right }, { list_width, beside })
 	end
-	local list = M.tabs_box(tabs, cols, tab, math.max(5, math.floor(cache.page / 3)), st.folded, st.focus)
-	local above = #list + 1
-	local under, selected = details(data, st, cache, rows, tabs[tab], cols, cache.page - above)
-	return f.concat(list, { {} }, under), selected and { selected[1] + above, selected[2] + above }
+	local height = math.max(5, math.floor(cache.page / 3))
+	local list = add_box(cache, M.tabs_box(tabs, cols, tab, height, st.folded, st.focus))
+	return f.concat(list, { {} }, details(data, st, cache, rows, tabs[tab], cols, cache.page - #list - 1))
 end
 
 --- The Dashboard's `height` rows, with the rows `notices` under the header;
@@ -214,27 +274,28 @@ function M.rows(data, st, cache, cols, height, notices)
 	-- Without the bar, the header, the empty row and the footer.
 	cache.page = math.max(1, height - 4 - #notices)
 	local rows, tabs, _, tab = {}, {}, nil, nil
-	local lines, selected
+	cache.boxes, cache.posts = {}, nil
+	local lines
 	if data then
 		rows, tabs, _, tab = M.reselect(st, data)
-		lines, selected = body(data, st, cache, rows, tabs, tab, cols)
+		lines = body(data, st, cache, rows, tabs, tab, cols)
 	else
 		lines = { f.fit(text("Looking for agents…", dim), cols) }
 	end
-	place(cache, selected, #lines)
+	place(cache, kept_rows(lines, st, cache), #lines)
 	local position = {}
 	if #lines > cache.page then
 		position = text(string.format("%d–%d of %d", cache.scroll + 1, cache.scroll + cache.page, #lines), dim)
 	end
 	local scope = { st.all and "All sessions · a" or "This session · a", dim, id = M.scope_id }
 	local bar
-	bar, cache.bar = tabs_bar.bar(M.pages, 1, cols, { scope })
+	bar, cache.bar = tabs_bar.bar(M.pages, tabs_bar.index(M.pages, st.page), cols, { scope })
 	local at = st.all and "All sessions" or rows[1] and rows[1].session or "This session"
 	local out = f.concat({ bar, view.header(at, rows, cols, position) }, notices, { {} })
 	for i = cache.scroll + 1, cache.scroll + cache.page do
 		out[#out + 1] = lines[i] or {}
 	end
-	out[#out + 1] = footer(st, cols)
+	out[#out + 1] = footer(st, cache, cols)
 	while #out > height do
 		table.remove(out)
 	end

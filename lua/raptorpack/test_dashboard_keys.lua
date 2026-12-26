@@ -279,34 +279,152 @@ function tests.a_toggles_the_scope()
 	equal(#st.runs, 0, "no CLI call")
 end
 
-function tests.tab_moves_the_keys_to_chat()
-	local b = ready()
+--- Shows 30 more posts, "Post 1" to "Post 30", the last one with a longer text.
+local function long_chat(b)
 	publish(11, 101, function(e)
 		local chat = e.data.chats["window:1"].chat
 		for i = 1, 30 do
 			chat[#chat + 1] = { post = 10 + i, from = "you", at = 1798017900, text = "Post " .. i }
 		end
+		chat[#chat].full = "The whole post"
 	end)
 	poll()
 	draw(b)
-	press(b, "tab")
-	equal(b.state.focus, "chat", "CHAT has the keys")
-	has(draw(b), "Tab agents")
-	press(b, "up", "k")
-	equal(b.cache.chat.scroll, 2, "up and k")
-	press(b, "j")
-	equal(b.cache.chat.scroll, 1, "j")
-	press(b, "down", "down")
-	equal(b.cache.chat.scroll, 0, "not below the newest")
-	press(b, "pageup")
-	equal(b.cache.chat.scroll, b.cache.chat.page - 1, "PgUp")
-	press(b, "pagedown")
-	equal(b.cache.chat.scroll, 0, "PgDn")
+end
+
+function tests.brackets_focus_a_box()
+	local b = ready()
+	equal(b.state.focus, "tabs", "TABS at first")
+	press(b, "[")
+	equal(b.state.focus, "tabs", "no box before it")
+	press(b, "]")
+	equal(b.state.focus, "chat", "]")
+	press(b, "]", "]")
+	equal(b.state.focus, "activity", "the last box")
+	press(b, "up", "down")
+	selects(b, "block:1", "nothing to select in LAST ACTIVITY")
+	press(b, "[")
+	equal(b.state.focus, "chat", "[")
 	press(b, "right")
-	selects(b, "block:1", "the selection stays")
-	press(b, "tab", "right")
-	equal(b.state.focus, "tabs", "back to the agents")
-	selects(b, "block:2", "the arrows walk again")
+	selects(b, "block:2", "the arrows walk agents from each box")
+	b.state.focus = "gone"
+	press(b, "]")
+	equal(b.state.focus, "tabs", "a box that isn't shown: the first")
+	b.state.focus = "gone"
+	press(b, "[")
+	equal(b.state.focus, "activity", "or the last")
+	equal(#st.runs, 0, "no CLI call")
+end
+
+function tests.brackets_bring_the_box_into_view()
+	local b = ready()
+	local function at(key, title)
+		st.def.keys[key](b)
+		has(draw(b, 80, 16), title)
+	end
+	at("]", "╭ CHAT")
+	at("]", "╭ LAST ACTIVITY")
+	at("up", "╭ LAST ACTIVITY")
+	at("right", "╭ ▸ codex-1")
+	at("[", "╭ CHAT")
+	at("[", "╭ TABS")
+end
+
+function tests.z_folds_the_focused_box()
+	local b = ready()
+	press(b, "z")
+	has(draw(b), "╶ ▸ TABS")
+	press(b, "down", "up")
+	selects(b, "block:5", "TABS still walks, as MEMBERS does")
+	press(b, "z")
+	has(draw(b), "╭ TABS")
+	equal(next(b.state.folded), nil, "nothing folded")
+	press(b, "down", "]", "z")
+	equal(b.state.folded.chat, true, "in the saved state")
+	has(draw(b), "╶ ▸ CHAT")
+	press(b, "up")
+	equal(b.cache.chat.selected, nil, "nothing to select in a folded CHAT")
+	press(b, "enter")
+	equal(st.runs[1], "focus --agent block:1 --dashboard dash timeout=5", "Enter goes to the agent")
+	b.state.focus = "gone"
+	press(b, "z")
+	equal(b.state.focus, "tabs", "a box that isn't shown: the first")
+	equal(b.state.folded.tabs, true, "is folded")
+end
+
+function tests.chat_selects_and_opens_posts()
+	local b = ready()
+	long_chat(b)
+	press(b, "]", "up")
+	local o = b.cache.chat
+	equal(o.selected, 40, "the newest at first")
+	press(b, "down")
+	equal(o.selected, 40, "none below")
+	equal(draw(b):find("The whole post", 1, true), nil, "closed")
+	press(b, "enter")
+	has(draw(b), "    The whole post")
+	press(b, "enter")
+	equal(draw(b):find("The whole post", 1, true), nil, "closed again")
+	press(b, "k")
+	equal(o.selected, 39, "k")
+	press(b, "j")
+	equal(o.selected, 40, "j")
+	for _ = 1, 40 do
+		press(b, "up")
+	end
+	equal(o.selected, 1, "the oldest")
+	has(draw(b), "Keep main green today")
+	equal(#st.runs, 0, "no CLI call")
+	press(b, "[", "enter")
+	equal(st.runs[1], "focus --agent block:1 --dashboard dash timeout=5", "from TABS Enter goes to the agent")
+end
+
+function tests.pages_scroll_the_focused_chat()
+	local b = ready()
+	long_chat(b)
+	press(b, "]", "up", "pageup")
+	local o = b.cache.chat
+	equal(o.scroll, o.page - 1, "PgUp")
+	equal(o.selected, 40, "the selection stays")
+	press(b, "pagedown", "pagedown")
+	equal(o.scroll, 0, "PgDn, not below the newest")
+	press(b, "z")
+	st.def.keys.pagedown(b)
+	equal(b.cache.away, true, "a folded CHAT: the page")
+end
+
+function tests.tab_switches_pages()
+	local b = ready()
+	press(b, "tab", "shift+tab")
+	equal(b.state.focus, "tabs", "the box keeps the keys")
+	equal(b.state.page, nil, "only one page")
+	local pages = package.loaded["extensions.raptorpack.dashboard_view"].pages
+	pages[2] = { id = "more", label = "More" }
+	press(b, "tab")
+	equal(b.state.page, "more", "the next page")
+	press(b, "tab")
+	equal(b.state.page, "agents", "around the end")
+	press(b, "shift+tab")
+	equal(b.state.page, "more", "and back")
+	click(b, "Agents")
+	equal(b.state.page, "agents", "a click")
+	click(b, "More")
+	equal(b.state.page, "more", "a click")
+	equal(#st.runs, 0, "no CLI call")
+end
+
+function tests.a_click_on_a_title_folds()
+	local b = ready()
+	for _, width in ipairs({ 120, 80 }) do
+		for id, title in pairs({ tabs = "TABS", chat = "CHAT", activity = "LAST ACTIVITY" }) do
+			click(b, "╭ " .. title, width)
+			equal(b.state.folded[id], true, title .. " is folded")
+			click(b, "╶ ▸ " .. title, width)
+			equal(b.state.folded[id], nil, title .. " is open")
+		end
+	end
+	equal(b.state.focus, "tabs", "the focus stays")
+	selects(b, "block:1", "and the agent")
 	equal(#st.runs, 0, "no CLI call")
 end
 
@@ -326,22 +444,22 @@ function tests.enter_goes_to_the_agent()
 	st.def.keys.enter(b)
 	run()
 	equal(#st.runs, 2, "one call at a time")
-	press(b, "tab", "enter")
-	equal(#st.runs, 3, "also from CHAT")
+	press(b, "]", "enter")
+	equal(#st.runs, 3, "also from CHAT without a selected message")
 end
 
 function tests.enter_without_agents_does_nothing()
 	load()
 	local b = block()
 	draw(b)
-	press(b, "up", "right", "a", "enter")
+	press(b, "up", "right", "]", "up", "z", "pageup", "a", "enter")
 	b.state.all = true
 	publish(10, 100, function(e)
 		e.data.agents = {}
 	end)
 	poll()
 	draw(b)
-	press(b, "up", "right", "a", "enter")
+	press(b, "up", "right", "]", "up", "z", "pageup", "a", "enter")
 	equal(#st.runs, 0, "no CLI call")
 end
 
@@ -378,10 +496,12 @@ function tests.a_click_selects_and_a_second_goes()
 	equal(#st.runs, 0, "and doesn't go")
 	click(b, "Working")
 	equal(st.runs[1], "focus --agent block:2 --dashboard dash timeout=5", "the second goes")
-	press(b, "tab")
-	click(b, "codex-1 ⇄")
-	equal(#st.runs, 1, "from CHAT a click only selects")
-	equal(b.state.focus, "tabs", "and takes the keys back")
+	press(b, "]")
+	click(b, "claude-1 · Fix")
+	selects(b, "block:1", "from CHAT too")
+	click(b, "claude-1 · Fix")
+	equal(st.runs[2], "focus --agent block:1 --dashboard dash timeout=5", "the second goes")
+	equal(b.state.focus, "chat", "the focus stays")
 end
 
 function tests.clicks_on_tabs_and_the_scope()
@@ -397,7 +517,7 @@ function tests.clicks_on_tabs_and_the_scope()
 	click(b, "This session · a")
 	equal(b.state.all, true, "the scope")
 	local redraws = b.redraws
-	st.def.on.mouse(b, { kind = "press", button = "left", x = 2, y = 1 })
+	st.def.on.mouse(b, { kind = "press", button = "left", x = 50, y = 1 })
 	st.def.on.mouse(b, { kind = "press", button = "left", x = 2, y = 2 })
 	st.def.on.mouse(b, { kind = "press", button = "left", x = 2, y = 99 })
 	st.def.on.mouse(b, { kind = "press", button = "right", x = 119, y = 1 })
@@ -409,8 +529,13 @@ end
 function tests.press_method_runs_the_keys()
 	local b = ready()
 	local method = st.def.methods.dashboard_press
+	local titles = {}
 	for _, k in ipairs(method.keys) do
 		equal(type(st.def.keys[k.key]), "function", "key " .. k.key)
+		titles[k.key] = k.title
+	end
+	for _, key in ipairs({ "[", "]", "z", "up", "down", "enter", "tab", "shift+tab" }) do
+		equal(type(titles[key]), "string", "the title of " .. key)
 	end
 	local all = b.state.all
 	method.run(b, { key = "a" })

@@ -118,6 +118,7 @@ local function select_tab(self, rows, tabs, k, selected)
 end
 
 local function step_tab(self, step)
+	self.cache.reveal = nil
 	local rows, tabs, at, tab = page.reselect(self.state, data(self))
 	if at then
 		select_tab(self, rows, tabs, tab + step, tab)
@@ -125,9 +126,7 @@ local function step_tab(self, step)
 end
 
 local function step_agent(self, step)
-	if self.state.focus == "chat" then
-		return
-	end
+	self.cache.reveal = nil
 	local rows, tabs, at, tab = page.reselect(self.state, data(self))
 	local items = at and tabs[tab].rows or {}
 	for i, j in ipairs(items) do
@@ -142,6 +141,7 @@ end
 local function toggle_scope(self)
 	local st = self.state
 	local selected = st.selected
+	self.cache.reveal = nil
 	st.all = not st.all
 	page.reselect(st, data(self))
 	if st.selected ~= selected then
@@ -149,17 +149,74 @@ local function toggle_scope(self)
 	end
 end
 
---- A page's scroll step: its rows less one, at least 1.
-local function step_of(rows)
-	return math.max(1, (rows or 1) - 1)
+--- CHAT's options and posts while it has the keys and isn't folded, or nil.
+local function open_chat(self)
+	if self.state.focus == "chat" and self.cache.posts then
+		return self.cache.chat, self.cache.posts
+	end
+end
+
+--- Selects the post `step` on, the newest one at first.
+local function step_post(self, step)
+	local o, posts = open_chat(self)
+	if o and #posts > 0 then
+		local at = page.index_of(posts, o.selected)
+		o.selected = posts[at and math.max(1, math.min(#posts, at + step)) or #posts]
+		o.reveal, self.cache.reveal = true, "chat"
+	end
+end
+
+--- Moves in the focused box; LAST ACTIVITY has nothing to select.
+local function move(self, step)
+	if self.state.focus == "tabs" then
+		step_tab(self, step)
+	else
+		step_post(self, step)
+	end
+end
+
+local function focus_index(self)
+	for i, box in ipairs(self.cache.boxes or {}) do
+		if box.id == self.state.focus then
+			return i
+		end
+	end
+end
+
+--- Moves the focus `step` boxes on, and that box into view.
+local function focus_step(self, step)
+	local boxes = self.cache.boxes or {}
+	if #boxes > 0 then
+		local i = focus_index(self)
+		i = i and math.max(1, math.min(#boxes, i + step)) or step > 0 and 1 or #boxes
+		self.state.focus = boxes[i].id
+		self.cache.reveal = self.state.focus
+	end
+end
+
+local function fold(self, id)
+	local folded = self.state.folded or {}
+	folded[id] = not folded[id] or nil
+	self.state.folded = folded
+end
+
+local function show_page(self, i)
+	self.state.page = page.pages[i].id
+end
+
+local function switch(self, step)
+	local list = page.pages
+	if #list > 1 then
+		show_page(self, (tabs_bar.index(list, self.state.page) - 1 + step) % #list + 1)
+	end
 end
 
 local own_keys = {
 	up = function(self)
-		step_tab(self, -1)
+		move(self, -1)
 	end,
 	down = function(self)
-		step_tab(self, 1)
+		move(self, 1)
 	end,
 	left = function(self)
 		step_agent(self, -1)
@@ -167,10 +224,34 @@ local own_keys = {
 	right = function(self)
 		step_agent(self, 1)
 	end,
+	["["] = function(self)
+		focus_step(self, -1)
+	end,
+	["]"] = function(self)
+		focus_step(self, 1)
+	end,
+	z = function(self)
+		if not focus_index(self) then
+			focus_step(self, 1)
+		end
+		if focus_index(self) then
+			fold(self, self.state.focus)
+			self.cache.reveal = self.state.focus
+		end
+	end,
 	tab = function(self)
-		self.state.focus = self.state.focus == "chat" and "tabs" or "chat"
+		switch(self, 1)
+	end,
+	["shift+tab"] = function(self)
+		switch(self, -1)
 	end,
 	enter = function(self)
+		local o, posts = open_chat(self)
+		if o and page.index_of(posts, o.selected) then
+			o.open = o.open ~= o.selected and o.selected or nil
+			o.reveal, self.cache.reveal = true, "chat"
+			return
+		end
 		local _, _, at = page.reselect(self.state, data(self))
 		if at then
 			go(self, self.state.selected)
@@ -184,22 +265,10 @@ local own_keys = {
 own_keys.k, own_keys.j, own_keys.h, own_keys.l = own_keys.up, own_keys.down, own_keys.left, own_keys.right
 own_keys.escape = own_keys.q
 
---- How many rows back from the newest each key moves CHAT while it has the keys.
-local chat_keys = {
-	up = function()
-		return 1
-	end,
-	down = function()
-		return -1
-	end,
-	pageup = function(o)
-		return step_of(o.page)
-	end,
-	pagedown = function(o)
-		return -step_of(o.page)
-	end,
-}
-chat_keys.k, chat_keys.j = chat_keys.up, chat_keys.down
+--- A page's scroll step: its rows less one, at least 1.
+local function step_of(rows)
+	return math.max(1, (rows or 1) - 1)
+end
 
 local function page_down(self)
 	scroll_by(self, step_of(self.cache.page))
@@ -209,10 +278,30 @@ local function page_up(self)
 	scroll_by(self, -step_of(self.cache.page))
 end
 
+--- Scrolls CHAT `step` pages back while it has the keys; false when it hasn't.
+local function page_chat(self, step)
+	local o = open_chat(self)
+	if not o then
+		return false
+	end
+	o.scroll = math.max(0, (o.scroll or 0) + step * step_of(o.page))
+	self.cache.reveal, self.cache.away = "chat", false
+	self:redraw()
+	return true
+end
+
 local scroll_keys = {
-	pagedown = page_down,
+	pagedown = function(self)
+		if not page_chat(self, -1) then
+			page_down(self)
+		end
+	end,
 	space = page_down,
-	pageup = page_up,
+	pageup = function(self)
+		if not page_chat(self, 1) then
+			page_up(self)
+		end
+	end,
 	b = page_up,
 	g = function(self)
 		scroll_by(self, -(self.cache.scroll or 0))
@@ -220,35 +309,32 @@ local scroll_keys = {
 }
 
 local function press(self, name)
-	if self.state.focus == "chat" and chat_keys[name] then
-		local o = self.cache.chat or {}
-		o.scroll = math.max(0, (o.scroll or 0) + chat_keys[name](o))
-	elseif own_keys[name] then
-		own_keys[name](self)
-	else
-		scroll_keys[name](self)
-		return
-	end
+	own_keys[name](self)
 	self.cache.away = false
 	self:redraw()
 end
 
 local keys = {}
-for _, set in ipairs({ own_keys, chat_keys, scroll_keys }) do
-	for name in pairs(set) do
-		keys[name] = function(self)
-			press(self, name)
-		end
+for name, scroll in pairs(scroll_keys) do
+	keys[name] = scroll
+end
+for name in pairs(own_keys) do
+	keys[name] = function(self)
+		press(self, name)
 	end
 end
 
 local bindable = {
-	{ "up", "Previous Tab, or Scroll CHAT Up" },
-	{ "down", "Next Tab, or Scroll CHAT Down" },
+	{ "tab", "Next Page" },
+	{ "shift+tab", "Previous Page" },
+	{ "[", "Previous Box" },
+	{ "]", "Next Box" },
+	{ "z", "Fold Box" },
+	{ "up", "Select Previous" },
+	{ "down", "Select Next" },
 	{ "left", "Previous Agent" },
 	{ "right", "Next Agent" },
-	{ "tab", "Move Keys to CHAT and Back" },
-	{ "enter", "Go to Agent" },
+	{ "enter", "Open Message or Go to Agent" },
 	{ "a", "All Sessions or This One" },
 	{ "q", "Close Dashboard" },
 	{ "escape", "Close Dashboard" },
@@ -263,16 +349,21 @@ local function after_prefix(id, prefix)
 end
 
 --- A click on a card selects its agent, a second one goes to it; on a tab
---- selects the tab.
+--- selects the tab; on a box's title folds the box.
 local function click(self, id)
 	local st = self.state
+	local box = after_prefix(id, page.box_prefix)
+	if box then
+		fold(self, box)
+		self:redraw()
+		return
+	end
 	local block, tab_id = after_prefix(id, cards.agent_prefix), after_prefix(id, page.tab_prefix)
 	if block then
-		-- While CHAT has the keys, a click only takes them back.
-		if block == st.selected and st.focus ~= "chat" then
+		if block == st.selected then
 			go(self, block)
 		end
-		st.selected, st.focus = block, "tabs"
+		st.selected = block
 	elseif tab_id then
 		local rows, tabs, _, tab = page.reselect(st, data(self))
 		for k, t in ipairs(tabs) do
@@ -281,7 +372,7 @@ local function click(self, id)
 			end
 		end
 	end
-	self.cache.away = false
+	self.cache.reveal, self.cache.away = nil, false
 	self:redraw()
 end
 
@@ -327,8 +418,12 @@ M.type = {
 				scroll_by(self, ev.dy * wheel_rows)
 			elseif ev and ev.kind == "press" and ev.button == "left" then
 				if ev.y == 1 then
-					if tabs_bar.hit(self.cache.bar, ev.x) == page.scope_id then
+					local hit = tabs_bar.hit(self.cache.bar, ev.x)
+					if hit == page.scope_id then
 						press(self, "a")
+					elseif hit then
+						show_page(self, hit)
+						self:redraw()
 					end
 					return
 				end

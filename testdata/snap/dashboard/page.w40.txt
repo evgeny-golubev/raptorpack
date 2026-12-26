@@ -57,4 +57,4 @@
 
 
 
-↑↓ · ←→ · Tab chat · Enter go · a scope
+↑↓ tab · Enter go · [ ] box · ←→ agent

@@ -1546,11 +1546,9 @@ dashboard_steps() {
 		one_dashboard floating && [ "$DASH" = "$first" ] || dashboard_refused "dashboard $place moved or doubled $first" || return 1
 	done
 
-	# While CHAT has the keys, a click on a card only selects it.
-	press "$T" "$DASH" tab || return 1
-	card="╭ codex-1 "
-	shows "$DASH" "$card" || card="╭ ▸ codex-1 "
-	click_text "$DASH" "$card" || return 1
+	# A click on the selected card would go there already.
+	shows "$DASH" "╭ ▸ codex-1 " || click_text "$DASH" "╭ codex-1 " || return 1
+	wait_capture "$DASH" "╭ ▸ codex-1 " || return 1
 	press "$T" "$DASH" enter || return 1
 	within_ms 4000 focused_in "$T" "$TCODEX" || dashboard_refused "Enter focused $(focused_block "$T"), not $TCODEX" || return 1
 	within_ms 4000 no_dashboard || dashboard_refused "the float stayed after Enter" || return 1

@@ -204,17 +204,18 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 5
 
-- [ ] `[` `]` focus a box, `z` folds it, `↑` `↓` move in it, `Enter` opens a CHAT post or goes to the agent
-- [ ] `Tab` and `Shift+Tab` switch pages (only `Agents` until task 22) and no longer move into CHAT
-- [ ] folded boxes and the selection are in `self.state`, what a draw sets is in `self.cache`
-- [ ] `dashboard_press` lists the new keys with titles
-- [ ] write tests for each key and for clicks on tabs, boxes and the scope
-- [ ] run tests - must pass
+- [x] `[` `]` focus a box, `z` folds it, `↑` `↓` move in it, `Enter` opens a CHAT post or goes to the agent
+- [x] `Tab` and `Shift+Tab` switch pages (only `Agents` until task 22) and no longer move into CHAT
+- [x] folded boxes and the selection are in `self.state`, what a draw sets is in `self.cache`
+- [x] `dashboard_press` lists the new keys with titles
+- [x] write tests for each key and for clicks on tabs, boxes and the scope
+- [x] run tests - must pass
 
 ### Task 7: Settings on the Dashboard
 
 **Files:**
 - Modify: `lua/raptorpack/dashboard.lua`
+- Modify: `lua/raptorpack/dashboard_chat.lua`
 - Modify: `lua/raptorpack/settings_page.lua`
 - Modify: `lua/raptorpack/test_dashboard_keys.lua`
 - Modify: `internal/dashboard/data.go`
@@ -228,6 +229,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 - [ ] the Dashboard's snapshot has the settings, as the sidecar's has
 - [ ] the gear and `,` open the sidecar's settings page; a change runs `raptorpack settings set`; `Esc` closes the page first, then the Dashboard
+- [ ] `↑` `↓` scroll LAST ACTIVITY while it is focused, so that every run can be reached
 - [ ] write tests for the page's keys and clicks, a failed change, and settings changed elsewhere
 - [ ] run tests - must pass
 

@@ -724,9 +724,25 @@ fed_dashboard_steps() {
 	wait_capture "$DASH" "▸ ✕ docs" || return 1
 	press "$S" "$DASH" arrow_down || return 1
 	wait_capture "$DASH" "▸ ● api" || return 1
+	press "$S" "$DASH" "]" "]" || return 1
+	wait_capture "$DASH" "↑↓ message · Enter go" || return 1
+	press "$S" "$DASH" arrow_up || return 1
+	wait_capture "$DASH" "↑↓ message · Enter open" || return 1
+	press "$S" "$DASH" enter || return 1
+	press "$S" "$DASH" z z || return 1
+	wait_capture "$DASH" "╶ ▸ CHAT" || return 1
+	press "$S" "$DASH" z z || return 1
+	wait_capture "$DASH" "╭ CHAT" || return 1
+	press "$S" "$DASH" "[" "[" || return 1
+	wait_capture "$DASH" "↑↓ tab" || return 1
+	row=$(rx capture -b "$DASH" | grep -n "╭ TABS" | cut -d: -f1)
+	click "$S" "$DASH" 5 "$row" || return 1
+	wait_capture "$DASH" "╶ ▸ TABS" || return 1
+	click "$S" "$DASH" 5 "$row" || return 1
+	wait_capture "$DASH" "╭ TABS" || return 1
 	sleep 0.5
 	[ ! -s "$N/cli.log" ] || {
-		echo "walking the tabs ran: $(cat "$N/cli.log")" >&2
+		echo "the Dashboard's keys ran: $(cat "$N/cli.log")" >&2
 		return 1
 	}
 	press "$S" "$DASH" enter || return 1
@@ -738,7 +754,8 @@ fed_dashboard_steps() {
 	wait_capture "$DASH" "reconnecting…"
 }
 
-# The Dashboard draws its golden, walks its tabs with no CLI call, and Enter
+# The Dashboard draws its golden, walks its tabs, opens a message
+# and folds boxes with no CLI call, and Enter
 # goes to the selected agent; a failing one toasts, and a heartbeat that stops
 # shows "reconnecting…". cli.fail goes on every path.
 smoke_fed_dashboard() {

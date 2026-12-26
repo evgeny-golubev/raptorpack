@@ -42,4 +42,4 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 
-↑↓ tab · ←→ agent · Tab chat · Enter go · a scope · q close
+↑↓ tab · Enter go · [ ] box · ←→ agent · z fold · q close · a scope
