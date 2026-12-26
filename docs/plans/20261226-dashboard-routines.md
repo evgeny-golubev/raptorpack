@@ -287,12 +287,12 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 9, Task 17
 
-- [ ] hidden command `raptorpack message --dashboard BLOCK --agent BLOCK -- TEXT`, only for a Dashboard of ours that the plugin runs: `isUser` takes the kinds of blocks it accepts
-- [ ] a check of its own, since `hubs.ready` also lets a working agent through: idle by Rex and by its own files, and the same program (PID and start) right before typing; else it refuses with the reason and types nothing. The typing itself is taken out of `hubs.input` so that both use it
-- [ ] `m` opens a text field with the agent's name; a blocked or working agent gives a toast instead
-- [ ] write tests for idle, working, blocked, gone, a changed program and a caller that isn't our Dashboard
-- [ ] smoke test with a stub agent that prints what it got
-- [ ] run tests - must pass
+- [x] hidden command `raptorpack message --dashboard BLOCK --agent BLOCK -- TEXT`, only for a Dashboard of ours that the plugin runs: `isUser` takes the kinds of blocks it accepts
+- [x] a check of its own, since `hubs.ready` also lets a working agent through: idle by Rex and by its own files, and the same program (PID and start) right before typing; else it refuses with the reason and types nothing. The typing itself is taken out of `hubs.input` so that both use it
+- [x] `m` opens a text field with the agent's name; a blocked or working agent gives a toast instead
+- [x] write tests for idle, working, blocked, gone, a changed program and a caller that isn't our Dashboard
+- [x] smoke test with a stub agent that prints what it got
+- [x] run tests - must pass
 
 ### Task 11: Schedules
 
@@ -474,7 +474,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Create: `testdata/snap/routines.w40.txt`, `testdata/snap/routines.w24.txt`
 - Modify: `testdata/snap/dashboard.json`
 
-**Depends on:** Task 19
+**Depends on:** Task 10, Task 17
 
 - [ ] the sidecar's snapshot has the routines whose folder is the tab's repository, one of its worktrees or a folder in it; the Dashboard's has all, with the last 10 runs and their answers clipped and masked
 - [ ] a routine has its next start in words, its state (running, needs you, done, failed, skipped, missed, new) and who added it
@@ -494,7 +494,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Create: `testdata/snap/boxes/routines_*.txt`
 - Modify: `tools/test-server.sh`
 
-**Depends on:** Task 20
+**Depends on:** Task 18, Task 20
 
 - [ ] a row: `●` on or `○` off, the name, the next start or `off`, and the last result: `✓`, `✕ failed`, `running`, `needs you`, `! missed`, or `new, from claude-1`; no box without routines
 - [ ] ROUTINES comes after OPEN, folds, and its rows are selected with `↑` `↓` like Hub runs and held requests
@@ -547,7 +547,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 **Files:**
 - Modify: `docs/plans/20261226-dashboard-routines.md`
 
-**Depends on:** Task 22, Task 23
+**Depends on:** Task 19, Task 22, Task 23
 
 - [ ] go through each point of the Overview and the Approach and note where it is tested
 - [ ] run `make check-isolated`, `make check-server`, `tools/test-e2e.sh`, `make check-setup` and `make check-release` on Rex Server 1.1.0-preview.4

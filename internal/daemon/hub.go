@@ -922,7 +922,7 @@ func (h *hubs) opened(id string) (hub.Run, hubPlace, error) {
 // unsure is for a failed change, which a lost answer can hide.
 func unsure(err error) error {
 	if unanswered(err) {
-		return fmt.Errorf("%w. Rex gave no answer, so look at the run before you try again", err)
+		return fmt.Errorf("%w. Rex gave no answer, so look whether it worked before you try again", err)
 	}
 	return err
 }
@@ -938,14 +938,6 @@ func (h *hubs) wait(d time.Duration) {
 // send goes ahead when the pane has the focus or the agent works, since the sender chose
 // this run.
 func (h *hubs) send(_ context.Context, _ talker, p wire.HubSend) (any, error) {
-	// An escape sequence could end the paste, and what follows would be typed keys.
-	text := strings.Trim(hub.Plain(p.Message), "\n")
-	switch {
-	case strings.TrimSpace(text) == "":
-		return nil, errors.New("there is no message to send")
-	case len(text) > hubMaxTask:
-		return nil, fmt.Errorf("the message has %d bytes, and it can have %d at most: save it in a file and name that", len(text), hubMaxTask)
-	}
 	run, at, err := h.opened(p.ID)
 	switch {
 	case err != nil:
@@ -953,32 +945,50 @@ func (h *hubs) send(_ context.Context, _ talker, p wire.HubSend) (any, error) {
 	case run.Mode == hub.Oneshot:
 		return nil, errors.New("a oneshot takes no messages: start an interactive agent or a partner for that")
 	}
-	if c := h.model.connection(); c != nil && c.State().NoInput {
-		return nil, h.cantType()
-	}
-	defer h.talk.tell() // looking for a doorbell can let requests expire, and one can have waited for this
-	if _, busy := h.talk.typing.LoadOrStore(run.Block, true); busy {
-		return nil, fmt.Errorf("nothing was typed: %w", errDoorbell)
-	}
-	defer h.talk.typing.Delete(run.Block)
-	if err := cmp.Or(h.ready(run, at), h.noDoorbell(run)); err != nil {
-		return nil, fmt.Errorf("nothing was typed: %w", err)
-	}
-	if err := h.input(run, at, map[string]any{"paste": text}); err != nil {
-		return nil, fmt.Errorf("the message wasn't typed: %w", unsure(err))
-	}
-	h.wait(h.pause)
-	if err = h.ready(run, at); err == nil {
-		err = h.input(run, at, map[string]any{"key": "enter"})
-	}
-	if err != nil {
-		return nil, fmt.Errorf("the message is in the agent's input, but without Enter, so look at the run before you send it again: %w", err)
+	if err := h.typeMessage(at.session, run.Block, p.Message, func() error { return h.ready(run, at) }); err != nil {
+		return nil, err
 	}
 	return wire.HubSent{HubRun: h.wire(run, at, nil), Sent: true}, nil
 }
 
-func (h *hubs) input(run hub.Run, at hubPlace, part map[string]any) error {
-	err := h.block(at.session, run.Block, "input", map[string]any{"parts": []any{part}}, nil)
+// typeMessage pastes the message into an agent's pane and presses Enter, each only when
+// ready has no error right before.
+func (h *hubs) typeMessage(session, block, message string, ready func() error) error {
+	// An escape sequence could end the paste, and what follows would be typed keys.
+	text := strings.Trim(hub.Plain(message), "\n")
+	switch {
+	case strings.TrimSpace(text) == "":
+		return errors.New("there is no message to send")
+	case len(text) > hubMaxTask:
+		return fmt.Errorf("the message has %d bytes, and it can have %d at most: save it in a file and name that", len(text), hubMaxTask)
+	}
+	if c := h.model.connection(); c != nil && c.State().NoInput {
+		return h.cantType()
+	}
+	defer h.talk.tell() // looking for a doorbell can let requests expire, and one can have waited for this
+	if _, busy := h.talk.typing.LoadOrStore(block, true); busy {
+		return fmt.Errorf("nothing was typed: %w", errDoorbell)
+	}
+	defer h.talk.typing.Delete(block)
+	if err := cmp.Or(ready(), h.noDoorbell(block)); err != nil {
+		return fmt.Errorf("nothing was typed: %w", err)
+	}
+	if err := h.input(session, block, map[string]any{"paste": text}); err != nil {
+		return fmt.Errorf("the message wasn't typed: %w", unsure(err))
+	}
+	h.wait(h.pause)
+	err := ready()
+	if err == nil {
+		err = h.input(session, block, map[string]any{"key": "enter"})
+	}
+	if err != nil {
+		return fmt.Errorf("the message is in the agent's input, but without Enter, so look at its pane before you send it again: %w", err)
+	}
+	return nil
+}
+
+func (h *hubs) input(session, block string, part map[string]any) error {
+	err := h.block(session, block, "input", map[string]any{"parts": []any{part}}, nil)
 	if errors.Is(err, rex.ErrNoInput) {
 		return h.cantType()
 	}
@@ -995,30 +1005,43 @@ func (h *hubs) ready(run hub.Run, at hubPlace) error {
 	if run.Status != hub.Running {
 		return errors.New("the agent has ended")
 	}
-	running, err := h.talk.processes(h.ctx, 0)
+	inFront, err := h.inFront(at.session, run.Block, true)
 	if err != nil {
 		return err
 	}
-	var process rex.Process
-	if err := h.block(at.session, run.Block, "process", nil, &process); err != nil {
-		return err
-	}
-	inFront := deliver.InFront(process, running, true)
 	if inFront.Kind != run.Agent {
 		return errors.New("the agent isn't in front in its pane: it's still starting, has ended, or runs another program there")
 	}
 	own := h.ownState(run.Block, inFront)
-	var reported rex.ProgramStatus
-	if err := h.block(at.session, run.Block, "program_status", nil, &reported); err != nil {
+	state, err := h.stateNow(at.session, run.Block)
+	if err != nil {
 		return err
 	}
-	switch state := rex.PaneState(reported.Records).State; {
+	switch {
 	case state == rex.PaneBlocked || own == agent.Blocked:
 		return errors.New("the agent waits for the user, and a message would answer its question. Open its pane for that")
 	case state == rex.PaneUnknown && own == agent.Unknown:
 		return errors.New("can't tell whether the agent waits for the user, as when it has just started: try again, or open its pane")
 	}
 	return nil
+}
+
+// inFront is the agent that gets what is typed into a pane.
+func (h *hubs) inFront(session, block string, inHub bool) (agent.Identity, error) {
+	running, err := h.talk.processes(h.ctx, 0)
+	if err != nil {
+		return agent.Identity{}, err
+	}
+	var process rex.Process
+	err = h.block(session, block, "process", nil, &process)
+	return deliver.InFront(process, running, inHub), err
+}
+
+// stateNow is the state of a pane's agent as Rex has it now.
+func (h *hubs) stateNow(session, block string) (string, error) {
+	var status rex.ProgramStatus
+	err := h.block(session, block, "program_status", nil, &status)
+	return rex.PaneState(status.Records).State, err
 }
 
 // ownState is what the agent's files say, as some don't tell Rex about a question. It's
@@ -1049,9 +1072,9 @@ func (h *hubs) session(a wire.AgentPane) *agent.Session {
 var errDoorbell = errors.New("a request from the conversation is just being typed there, so try again")
 
 // noDoorbell fails while a request's line is in the pane without its Enter.
-func (h *hubs) noDoorbell(run hub.Run) error {
+func (h *hubs) noDoorbell(block string) error {
 	waiting, err := h.talk.threads.Waiting(h.ctx, h.talk.now())
-	if slices.ContainsFunc(waiting, func(w threads.Waiting) bool { return w.Pasted != 0 && w.To.Block == run.Block }) {
+	if slices.ContainsFunc(waiting, func(w threads.Waiting) bool { return w.Pasted != 0 && w.To.Block == block }) {
 		return errDoorbell
 	}
 	return err

@@ -53,6 +53,7 @@ func hidden() []command {
 	return []command{
 		{"hook-test", "Give a pane's agent a text through its hooks", runHookTest},
 		{"hub-exec", "Run a Hub agent in its pane", runHubExec},
+		{"message", "Send the user's message from a Dashboard to an idle agent", runMessage},
 		{"statusline", "Called by the agents' own status lines", runStatusline},
 	}
 }

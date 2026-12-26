@@ -86,6 +86,10 @@ const (
 	// MethodDashboardClose takes a DashboardClose and closes that Dashboard, only one
 	// of ours.
 	MethodDashboardClose = "dashboard_close"
+	// MethodDashboardMessage takes a DashboardMessage and gives an empty reply. It types
+	// the message into the pane of an idle agent, only for the program of the Dashboard in
+	// Hello.Block, one that the daemon opened.
+	MethodDashboardMessage = "dashboard_message"
 )
 
 type DashboardJump struct {
@@ -108,6 +112,11 @@ type DashboardOpen struct {
 
 type DashboardClose struct {
 	Block string `json:"block_id"`
+}
+
+type DashboardMessage struct {
+	Block   string `json:"block_id"` // the agent's
+	Message string `json:"message"`  // sent without escape sequences and control characters
 }
 
 // The agents' conversation. The daemon finds out by itself who calls: from the process

@@ -119,6 +119,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	dash := newDashOpener(hubs, current)
 	dash.handle(s)
 	hubs.handleJump(s, dash)
+	hubs.handleMessage(s)
 	scheduled := newRoutines(hubs)
 	scheduled.handle(s)
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters

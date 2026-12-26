@@ -336,7 +336,7 @@ func (t *talk) caller(ctx context.Context, c *client) (talker, error) {
 		return who, err
 	}
 	who.Tab = who.tab.ID
-	user, err := t.isUser(ctx, c)
+	user, err := t.isUser(ctx, c, sidecarFlavor)
 	if err != nil {
 		return who, err
 	}
@@ -377,11 +377,11 @@ func ancestors(pid int, running map[int]agent.Process) []rex.Proc {
 	return above
 }
 
-// isUser tells whether RaptorPack's Lua plugin has run the caller for one of our
-// sidecars. Only the plugin process starts the sidecar's commands, and no pane's program
+// isUser tells whether RaptorPack's Lua plugin has run the caller for one of our blocks
+// of this flavor. Only the plugin process starts the blocks' commands, and no pane's program
 // or its children can have it as their parent. A pane's program also has a terminal.
-func (t *talk) isUser(ctx context.Context, c *client) (bool, error) {
-	if _, ours := flavoredSidecars(t.ui.panes(t.model.status().Rex.InstanceID))[c.hello.Block]; !ours || c.pid <= 0 {
+func (t *talk) isUser(ctx context.Context, c *client, flavor string) (bool, error) {
+	if p, ours := t.ui.panes(t.model.status().Rex.InstanceID)[c.hello.Block]; !ours || p.Flavor != flavor || c.pid <= 0 {
 		return false, nil
 	}
 	parent, tty, err := t.parent(ctx, c.pid)
