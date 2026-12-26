@@ -1995,7 +1995,7 @@ func TestHubHalfMoved(t *testing.T) {
 }
 
 // startsIn starts an agent in the tab web without an opener.
-func (d *hubTrial) startsIn(server wire.RexStatus, p wire.HubStart) (wire.HubStarted, int64, error) {
+func (d *hubTrial) startsIn(server wire.RexStatus, p wire.HubStart) (run wire.HubStarted, request int64, err error) {
 	d.t.Helper()
 	d.h.mu.Lock()
 	defer d.h.mu.Unlock()
@@ -2004,7 +2004,12 @@ func (d *hubTrial) startsIn(server wire.RexStatus, p wire.HubStart) (wire.HubSta
 	command, err := hubCommand(p)
 	uiMust(d.t, err)
 	session := d.h.model.status().Agents[0].SessionID
-	return d.h.startIn(runTab{tab, server, session}, talker{Caller: threads.Caller{Author: threads.User}}, command, p)
+	id := hub.NewID(command.Agent)
+	request, run.Note, err = d.h.startIn(id, runTab{tab, server, session}, talker{Caller: threads.Caller{Author: threads.User}}, command, p)
+	if err == nil {
+		run.HubRun, err = d.h.shown(id)
+	}
+	return run, request, err
 }
 
 func TestHubWithoutAnOpener(t *testing.T) {

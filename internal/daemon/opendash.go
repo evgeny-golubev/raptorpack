@@ -63,7 +63,7 @@ func (d *dashOpener) open(ctx context.Context, p wire.DashboardOpen) error {
 	if !server.Connected {
 		return errNoRex
 	}
-	views, err := d.views()
+	views, err := d.h.views()
 	if err != nil {
 		return err
 	}
@@ -96,17 +96,17 @@ func (d *dashOpener) place(asked string) string {
 }
 
 // views are all sessions as Rex has them now.
-func (d *dashOpener) views() ([]rex.View, error) {
+func (h *hubs) views() ([]rex.View, error) {
 	var list struct {
 		Sessions []rex.Session `json:"sessions"`
 	}
-	if err := d.h.call("session.list", nil, &list); err != nil {
+	if err := h.call("session.list", nil, &list); err != nil {
 		return nil, err
 	}
 	var views []rex.View
 	for _, s := range list.Sessions {
 		var v rex.View
-		err := d.h.call("session.view", map[string]any{"session_id": s.SessionID}, &v)
+		err := h.call("session.view", map[string]any{"session_id": s.SessionID}, &v)
 		if gone(err) {
 			continue
 		}
@@ -141,7 +141,7 @@ func (d *dashOpener) adopt(instance string, views []rex.View) {
 }
 
 func (d *dashOpener) adoptAll(instance string) error {
-	views, err := d.views()
+	views, err := d.h.views()
 	if err != nil {
 		return err
 	}
@@ -162,7 +162,7 @@ func (d *dashOpener) opened() (startTab string, open bool, err error) {
 	if !d.known(server.InstanceID) {
 		return "", false, nil
 	}
-	views, err := d.views()
+	views, err := d.h.views()
 	if err != nil {
 		return "", false, err
 	}

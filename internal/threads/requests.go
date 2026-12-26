@@ -106,7 +106,10 @@ func (t *Threads) Ask(ctx context.Context, who Caller, thread int64, agents []st
 				return err
 			}
 		}
-		post.Requests, err = requestsFor(ctx, tx, who.Tab, "r.post_id = ?", post.ID)
+		if post.Requests, err = requestsFor(ctx, tx, who.Tab, "r.post_id = ?", post.ID); err != nil || who.Run == 0 {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE routine_runs SET request_id = ? WHERE id = ?`, post.Requests[0].ID, who.Run)
 		return err
 	})
 	if err != nil {

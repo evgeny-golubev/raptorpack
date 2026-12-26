@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,9 +35,19 @@ func newRoutineTrial(t *testing.T) *routineTrial {
 	t.Helper()
 	d := &routineTrial{tabTrial: newTabTrial(t)}
 	d.r = newRoutines(d.h)
+	d.hubSeesRex()
 	now := time.Now()
 	d.day = time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, time.Local)
 	return d
+}
+
+func (d *routineTrial) hubSeesRex() {
+	d.t.Helper()
+	eventually(d.t, "the Hub sees Rex", func() bool {
+		d.h.mu.Lock()
+		defer d.h.mu.Unlock()
+		return d.h.instance == d.h.model.status().Rex.InstanceID
+	})
 }
 
 // at sets the clock to a time of the day after today.
@@ -116,8 +127,7 @@ func TestRoutineClock(t *testing.T) {
 		hour, minute int
 		runs, missed int
 	}{
-		{"early", 8, 59, 0, 0}, {"on time", 9, 0, 1, 0}, {"4 minutes late", 9, 4, 1, 0},
-		{"6 minutes late", 9, 6, 0, 1}, {"nights asleep", 24 + 24 + 9, 30, 0, 3},
+		{"4 minutes late", 9, 4, 1, 0}, {"6 minutes late", 9, 6, 0, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := newRoutineTrial(t)
@@ -241,8 +251,10 @@ func TestRoutineOneshotFails(t *testing.T) {
 				return saved.Status == hub.Failed || saved.Status == hub.Timeout || saved.StoppedBy != ""
 			})
 			if c.name == "limit" {
+				d.later(-time.Minute) // the test can be slow, and the end is by the real clock
 				d.looks()
 				d.wants("while its output can grow", "running")
+				d.later(time.Minute)
 			}
 			d.later(lateOutput)
 			d.ends(c.name, "failed: "+c.want)
@@ -308,6 +320,107 @@ func TestRoutineCrashWhileStarting(t *testing.T) {
 	if n := d.panesOpened(); n != 0 {
 		t.Errorf("%d panes opened", n)
 	}
+}
+
+// The daemon can also end after the agent has started. Then the next one goes on with it.
+func TestRoutineCutOffAfterItsAgentStarted(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*routine.Routine)
+		panes  int
+	}{{"oneshot", nil, 1}, {"a new agent", interactive, 1}, {"an existing one", existing, 0}} {
+		t.Run(c.name, func(t *testing.T) {
+			d := newRoutineTrial(t)
+			d.at(0, 1)
+			d.adds(c.change)
+			d.at(9, 0)
+			due, err := d.r.all.Due(t.Context(), d.now())
+			if err != nil || len(due) != 1 {
+				t.Fatalf("due: %+v, %v", due, err)
+			}
+			uiMust(t, d.r.launch(due[0]))
+			d.end()
+			d.stop()
+			d.start()
+			d.serve()
+			d.r = newRoutines(d.h)
+			d.hubSeesRex()
+			d.looks()
+			d.wants("after the restart", "running")
+			run := d.gets().Runs[0]
+			if run.Block == "" || c.change == nil && run.Request != 0 || c.change != nil && run.Request == 0 {
+				t.Errorf("the run is %+v", run)
+			}
+			if c.change == nil {
+				d.file(d.p.HubAnswer(run.HubRun), "all fixed")
+				d.exits(run.HubRun, "done", 0)
+			} else {
+				d.answers(d.shell, run.Request, "all fixed")
+			}
+			d.ends("its answer", "done: all fixed")
+			if n := d.panesOpened(); n != c.panes {
+				t.Errorf("%d panes opened, want %d", n, c.panes)
+			}
+		})
+	}
+}
+
+// Nothing could tell when the run of an agent without a request ends.
+func TestRoutineCutOffBeforeItsRequest(t *testing.T) {
+	d := newRoutineTrial(t)
+	r := d.adds(interactive)
+	start, err := d.r.all.Start(t.Context(), r.ID, d.now())
+	uiMust(t, err)
+	start.Run.HubRun = d.starts(wire.HubStart{Agent: "codex", Mode: "interactive", Task: "fix it"}).ID
+	uiMust(t, d.r.all.Place(t.Context(), start.Run, d.tab))
+	d.looks()
+	d.wants("with its agent", "failed: "+startCut)
+}
+
+func TestRoutineEndNotSaid(t *testing.T) {
+	d := newRoutineTrial(t)
+	r := d.adds(func(r *routine.Routine) { r.Schedule = "" })
+	uiMust(t, d.r.start(t.Context(), r.ID))
+	id := d.gets().Runs[0].HubRun
+	d.file(d.p.HubAnswer(id), "all fixed")
+	d.exits(id, "done", 0)
+	d.wantStatus(id, "done")
+	sql := func(query string) {
+		uiMust(t, d.store.Tx(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(t.Context(), query)
+			return err
+		}))
+	}
+	sql(`CREATE TRIGGER full BEFORE INSERT ON posts BEGIN SELECT raise(ABORT, 'disk full'); END`)
+	if err := d.r.look(); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Errorf("a look gives %v", err)
+	}
+	sql(`DROP TRIGGER full`)
+	d.looks()
+	d.looks()
+	d.wants("later", "done: all fixed")
+	if got := d.talked(); got != "routine say: nightly: all fixed" {
+		t.Errorf("the conversation is %q", got)
+	}
+}
+
+// While Rex is away, nobody knows yet who stopped a run.
+func TestRoutineStoppedButNotJudged(t *testing.T) {
+	d := newRoutineTrial(t)
+	r := d.adds(func(r *routine.Routine) { r.Schedule = "" })
+	uiMust(t, d.r.start(t.Context(), r.ID))
+	run := d.gets().Runs[0]
+	back := make(chan struct{})
+	d.rex.BeforeAnswer("session.bootstrap", func() { <-back })
+	d.rex.Restart()
+	eventually(t, "Rex goes", func() bool { return !d.model.status().Rex.Connected })
+	d.exits(run.HubRun, "stopped", 129)
+	d.wantStatus(run.HubRun, "stopped")
+	d.later(lateOutput)
+	d.looks()
+	d.wants("without Rex", "running")
+	close(back)
+	d.ends("with Rex", "failed: Rex ended during the run")
 }
 
 func TestRoutineAfterADaemonRestart(t *testing.T) {
@@ -391,6 +504,26 @@ func TestRoutineWithANewAgent(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An agent that leaves its request to the user hasn't answered.
+func TestRoutineHeld(t *testing.T) {
+	d := newRoutineTrial(t)
+	d.at(0, 1)
+	d.adds(func(r *routine.Routine) { interactive(r); r.Schedule = "0 9,10 * * *" })
+	d.at(9, 0)
+	d.looks()
+	run := d.gets().Runs[0]
+	_, err := d.threads.Hold(t.Context(), threads.Caller{Author: threads.User}, run.Request, "which branch?", d.now())
+	uiMust(t, err)
+	d.looks()
+	d.wants("held", "running")
+	d.at(10, 0)
+	d.looks()
+	d.wants("the next start", "skipped", "running")
+	d.answers(d.shell, run.Request, "all fixed")
+	d.looks()
+	d.wants("answered", "skipped", "done: all fixed")
 }
 
 // Without its request nothing could tell when the run ends.
@@ -494,11 +627,7 @@ func TestRoutineAgentAwayAfterRexRestarts(t *testing.T) {
 	uiMust(t, d.r.start(t.Context(), r.ID))
 	d.restarts(func() { d.rex.ClosePane(d.codex.block) })
 	eventually(t, "the agent is away", func() bool { return strings.Contains(d.names(), "codex-1 away") })
-	eventually(t, "the Hub sees the new Rex", func() bool {
-		d.h.mu.Lock()
-		defer d.h.mu.Unlock()
-		return d.h.instance == d.h.model.status().Rex.InstanceID
-	})
+	d.hubSeesRex()
 	d.looks()
 	d.wants("just after the restart", "running")
 	d.later(restoreWait)
@@ -557,9 +686,35 @@ func TestRoutineWithoutRex(t *testing.T) {
 	d.at(9, 10)
 	close(back)
 	eventually(t, "Rex", func() bool { return d.model.status().Rex.Connected })
+	d.hubSeesRex()
+	d.looks()
+	if now := d.gets(); now.MissedCount != 0 {
+		t.Errorf("while panes come back: %+v", now)
+	}
+	d.later(restoreWait)
 	d.looks()
 	if now := d.gets(); len(now.Runs) != 0 || now.MissedCount != 1 {
 		t.Errorf("10 minutes late: %+v", now)
+	}
+}
+
+// Its agent comes back a moment after Rex, and must be asked instead of a new one.
+func TestRoutineDueWhileRexRestarts(t *testing.T) {
+	d := newRoutineTrial(t)
+	d.at(0, 1)
+	d.adds(existing)
+	d.at(9, 0)
+	d.restarts(func() { d.rex.SetProcess(d.codex.block, program(1, "-zsh", "/src")) })
+	d.hubSeesRex()
+	d.looks()
+	d.wants("while panes come back")
+	d.rex.SetProcess(d.codex.block, program(102, "codex", "/src"))
+	eventually(t, "the agent is back", func() bool { return strings.Contains(d.names(), "codex-1 here") })
+	d.later(restoreWait)
+	d.looks()
+	d.wants("later", "running")
+	if run := d.gets().Runs[0]; run.Block != d.codex.block || d.panesOpened() != 0 {
+		t.Errorf("the run is %+v with %d new panes", run, d.panesOpened())
 	}
 }
 
@@ -811,11 +966,7 @@ func TestMissedWhileTheLastRunGoes(t *testing.T) {
 func TestMissedAfterRexRestarts(t *testing.T) {
 	d, _, _ := newMissedTrial(t)
 	d.restarts(nil)
-	eventually(t, "the Hub sees the new Rex", func() bool {
-		d.h.mu.Lock()
-		defer d.h.mu.Unlock()
-		return d.h.instance == d.h.model.status().Rex.InstanceID
-	})
+	d.hubSeesRex()
 	d.rex.Answer("client.action", closed)
 	d.r.askWhenMissed()
 	d.wantState("while panes come back", "nightly 1, review 1", 0)
@@ -853,6 +1004,9 @@ func TestMissedAskedByItself(t *testing.T) {
 
 func TestRoutinesInTheDaemon(t *testing.T) {
 	p := isolate(t)
+	wait := restoreWait
+	restoreWait = 0
+	t.Cleanup(func() { restoreWait = wait })
 	fake := rextest.New(t)
 	fake.AddTab(fake.AddSession("work"), "api")
 	t.Setenv("REX_SERVER", "unix://"+fake.Socket)

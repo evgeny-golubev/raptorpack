@@ -27,11 +27,12 @@ const (
 	hubEvery     = 2 * time.Second // while a run is open, for an end that came without an event
 	hubTimeout   = 600             // seconds
 	hubLines     = 120
-	hubMaxTask   = threads.MaxPost  // bytes, as the task is posted. A command line can't have much more
-	hubShownTask = 1_000            // characters, in a list
-	restoreWait  = 20 * time.Second // for the panes that Rex brings back after its restart
+	hubMaxTask   = threads.MaxPost // bytes, as the task is posted. A command line can't have much more
+	hubShownTask = 1_000           // characters, in a list
 	newTabWait   = 10 * time.Second
 )
+
+var restoreWait = 20 * time.Second // for the panes that Rex brings back after its restart
 
 var hubBounds = [4]float64{0.1, 0.08, 0.8, 0.78} // of its float: x, y, width and height, as parts of the tab
 
@@ -59,6 +60,7 @@ type hubs struct {
 	instance   string
 	restored   map[string]uiPane
 	restoredBy time.Time
+	settling   sync.Mutex // also held to change instance and restoredBy, for settledPanes
 
 	mu sync.Mutex // held for a whole call or look, so also from a paste to its Enter
 }
@@ -220,7 +222,10 @@ func (h *hubs) closeRestored() bool {
 		return false
 	}
 	if server.InstanceID != h.instance {
-		h.instance, h.restored, h.restoredBy = server.InstanceID, map[string]uiPane{}, h.talk.now().Add(restoreWait)
+		h.settling.Lock()
+		h.instance, h.restoredBy = server.InstanceID, h.talk.now().Add(restoreWait)
+		h.settling.Unlock()
+		h.restored = map[string]uiPane{}
 		for block, p := range h.ui.earlierPanes(server.InstanceID) {
 			if agent.IsHub(p.Label) {
 				h.restored[block] = p
@@ -548,28 +553,32 @@ func (h *hubs) start(_ context.Context, who talker, p wire.HubStart) (any, error
 	if tab.ID == 0 {
 		return nil, errors.New("the tab is too new, so try again")
 	}
-	started, _, err := h.startIn(runTab{tab, server, session}, who, command, p)
-	if err != nil {
+	id, started := hub.NewID(command.Agent), wire.HubStarted{}
+	if _, started.Note, err = h.startIn(id, runTab{tab, server, session}, who, command, p); err != nil {
+		return nil, err
+	}
+	if started.HubRun, err = h.shown(id); err != nil {
 		return nil, err
 	}
 	return started, nil
 }
 
-// startIn starts p's command in p.Folder and the tab. Without p.Parent the run has no
-// opener. It also gives the request with the first task, or 0 when none was posted.
-func (h *hubs) startIn(tab runTab, who talker, command hub.Command, p wire.HubStart) (started wire.HubStarted, request int64, err error) {
+// startIn starts p's command as the run id, in p.Folder and the tab. Without p.Parent the
+// run has no opener. It gives the request with the first task, or 0 when none was posted,
+// and a note when the agent runs but the conversation doesn't have all of it.
+func (h *hubs) startIn(id string, tab runTab, who talker, command hub.Command, p wire.HubStart) (request int64, note string, err error) {
 	opener, err := h.talk.threads.MemberIn(h.ctx, p.Parent)
 	if err != nil {
-		return started, 0, err
+		return 0, "", err
 	}
 	// As in reopen: a partner saved for an earlier Rex Server would be opened once more.
 	if h.model.status().Rex != tab.server {
-		return started, 0, errNoRex
+		return 0, "", errNoRex
 	}
 	kind, mode := command.Agent, command.Mode
 	now := h.talk.now().Unix()
 	run := hub.Run{
-		ID: hub.NewID(kind), Tab: tab.ID, Opener: opener.ID, OpenerBlock: p.Parent, Agent: kind, Mode: mode, Task: p.Task,
+		ID: id, Tab: tab.ID, Opener: opener.ID, OpenerBlock: p.Parent, Agent: kind, Mode: mode, Task: p.Task,
 		Model: p.Model, Args: p.Args, Folder: p.Folder, Instance: tab.server.InstanceID, RexSeen: now, Started: now,
 		Session: tab.session, Window: tab.RexID,
 	}
@@ -580,7 +589,7 @@ func (h *hubs) startIn(tab runTab, who talker, command hub.Command, p wire.HubSt
 			role = threads.Partner
 		}
 		if member, err = h.talk.threads.AddHub(h.ctx, tab.ID, string(kind), role, p.Folder); err != nil {
-			return started, 0, err
+			return 0, "", err
 		}
 		run.Member, command.Task = member.ID, hub.FirstPrompt(p.Task, member.Name, h.talk.binary)
 	}
@@ -589,11 +598,11 @@ func (h *hubs) startIn(tab runTab, who talker, command hub.Command, p wire.HubSt
 		e.Limit = time.Duration(cmp.Or(p.Timeout, hubTimeout)) * time.Second
 	}
 	if e.Argv, e.Stream, err = command.Argv(); err != nil {
-		return started, 0, err
+		return 0, "", err
 	}
 	// Before its pane, so that even an end at once has a run to belong to.
 	if err := h.runs.Add(h.ctx, run); err != nil {
-		return started, 0, err
+		return 0, "", err
 	}
 	defer func() { h.talk.tell(); wake(h.woken) }()
 	run.Block, err = h.opener.open(h.ctx, h.pane(run, e))
@@ -601,21 +610,20 @@ func (h *hubs) startIn(tab runTab, who talker, command hub.Command, p wire.HubSt
 		err = fmt.Errorf("%w. Rex gave no answer, so look for a float %q before you try again", err, e.Label)
 	}
 	if err != nil {
-		return started, 0, h.notStarted(run, err)
+		return 0, "", h.notStarted(run, err)
 	}
 	if err := h.runs.SetPane(h.ctx, run.ID, run.Block); err != nil {
 		h.closeUnsaved(run)
-		return started, 0, h.notStarted(run, err)
+		return 0, "", h.notStarted(run, err)
 	}
 
 	if mode != hub.Oneshot {
 		if request, err = h.join(who, tab.Tab, member, run, p); err != nil {
-			started.Note = "The agent runs, but its task isn't in the conversation: " + err.Error()
+			note = "The agent runs, but its task isn't in the conversation: " + err.Error()
 			h.log.Warn("a Hub agent's task isn't in the conversation", "run", run.ID, "err", err)
 		}
 	}
-	started.HubRun, err = h.shown(run.ID)
-	return started, request, err
+	return request, note, nil
 }
 
 func (h *hubs) pane(run hub.Run, e hub.Exec) openPane {

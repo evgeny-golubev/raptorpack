@@ -27,7 +27,7 @@ func (h *hubs) routineTab(r routine.Routine) (runTab, error) {
 	if !server.Connected {
 		return runTab{}, errNoRex
 	}
-	views, err := newDashOpener(h, nil).views()
+	views, err := h.views()
 	if err != nil {
 		return runTab{}, err
 	}

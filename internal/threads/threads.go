@@ -38,6 +38,7 @@ type Caller struct {
 	Author Author // Raptorpack and Routine only within the daemon
 	Member int64  // only an agent's
 	Tab    int64  // an agent's is the one of its member. 0 when the caller has none
+	Run    int64  // of a routine, which Ask gives the request in one transaction with the post
 }
 
 // Speaker is who wrote a post or asked.
