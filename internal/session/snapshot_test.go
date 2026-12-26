@@ -245,6 +245,14 @@ func TestSnapshotSendsOnlyWhatIsDrawn(t *testing.T) {
 	equal(t, "the state's own agent", len(s.Agents[0].Calls), 1)
 }
 
+func TestSnapshotRoutinesMore(t *testing.T) {
+	for n, more := range map[int]int{0: 0, maxRoutines: 0, maxRoutines + 5: 5} {
+		got := sent(t, Snapshot{Routines: make([]Routine, n)})
+		equal(t, "routines", len(got.Routines), n-more)
+		equal(t, "left out", got.RoutinesMore, more)
+	}
+}
+
 func TestSnapshotSettings(t *testing.T) {
 	s := Snapshot{Settings: config.Items(config.Defaults())}
 	s.Settings[1].Note = strings.Repeat("n", 400)

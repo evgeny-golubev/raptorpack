@@ -62,7 +62,8 @@ type Snapshot struct {
 	// of members, oldest first.
 	Runs []Run `json:"runs,omitempty"`
 
-	Routines []Routine `json:"routines,omitempty"` // those in the selected agent's repository, by name
+	Routines     []Routine `json:"routines,omitempty"`      // those in the selected agent's repository, by name
+	RoutinesMore int       `json:"routines_more,omitempty"` // how many the JSON leaves out of Routines
 
 	// PROCESSES: the background tasks that run, newest first, without those that
 	// wait for a Hub agent.
@@ -354,6 +355,7 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	s.Runs = limited(keptRuns(s.Runs), func(r *Run) {
 		r.Name, r.Task, r.Output = cut(r.Name, maxRunName), cut(r.Task, maxRunTask), cut(r.Output, maxRunOutput)
 	})
+	s.RoutinesMore = max(0, len(s.Routines)-maxRoutines)
 	s.Routines = limited(firstN(s.Routines, maxRoutines), func(r *Routine) {
 		r.Name = cut(r.Name, maxText)
 		r.Next, r.AddedBy, r.Error = cut(r.Next, maxRunName), cut(r.AddedBy, maxRunName), cut(r.Error, maxRunTask)
