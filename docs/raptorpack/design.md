@@ -1829,10 +1829,11 @@ answer of a oneshot that ended, only when it saved one; and while the pane is op
 question to the user that only its files tell gives `blocked` too. `hub status`
 lists the session's runs of the last 7 days.
 
-- `hub read` gives a oneshot's answer once it ended, its last 32,000 bytes after a
-  `…(truncated)…` line, or else its errors. Otherwise it gives the last 120 lines of
-  the screen, or `--lines`. The output of a run that was stopped or ran out of time
-  can still grow for 2 seconds.
+- `hub read` gives a oneshot's answer once it ended, or else its errors. Of a long
+  answer it gives a `…(truncated)…` line and at most the last 32,000 bytes, from the
+  start of a line. When that would leave out half of them, it cuts inside the line and
+  masks credentials. Otherwise it gives the last 120 lines of the screen, or `--lines`.
+  The output of a run that was stopped or ran out of time can still grow for 2 seconds.
 - `hub run --wait 600` and `hub read ID --wait 600` wait for a oneshot as long as
   asked. They exit 0 when it's done, 3 when it failed, was stopped, ran out of time
   or waits for the user, and 4 when the time is up and it goes on.

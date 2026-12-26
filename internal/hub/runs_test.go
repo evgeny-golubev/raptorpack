@@ -20,6 +20,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
 	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 )
 
 func TestLabel(t *testing.T) {
@@ -432,12 +433,39 @@ func TestSaved(t *testing.T) {
 	want("an answer", Failed, "the answer\n\tmore")
 	d.put("pi-1.md", "x"+strings.Repeat("é", 16_000)+"y")
 	want("a long one", Done, "…(truncated)…\n"+strings.Repeat("é", 15_999)+"y")
+	d.put("pi-1.md", "first\ncut"+strings.Repeat("x", 1_000)+"\n"+strings.Repeat("y", 31_500))
+	want("a cut line", Done, "…(truncated)…\n"+strings.Repeat("y", 31_500))
+	long := strings.Repeat("a word ", 5_000)
+	d.put("pi-1.md", long+"\nthe end")
+	want("a long line before the end", Done, "…(truncated)…\n"+(long + "\nthe end")[len(long)+8-maxAnswer:])
 	huge := strings.Repeat("a line\n", 1_000_000) + "the end"
 	d.put("pi-1.md", "\x1b[1m"+huge+"\n")
-	want("a huge one", Done, "…(truncated)…\n"+huge[len(huge)-maxAnswer:])
-	line := strings.Repeat("x", 200_000)
+	want("a huge one", Done, "…(truncated)…\n"+huge[len(huge)-maxAnswer+len("ne\n"):])
+	line := strings.Repeat("a word ", 30_000) + "end"
 	d.put("pi-1.md", line+"\n")
-	want("one huge line", Done, "…(truncated)…\n"+line[:maxAnswer])
+	want("one huge line", Done, "…(truncated)…\n"+line[len(line)-maxAnswer:])
+}
+
+// Panels and CHAT mask a saved text only after it was cut.
+func TestSavedCutsNoCredential(t *testing.T) {
+	d := newRunsTrial(t)
+	const secret = "hunter2secret"
+	for _, text := range []string{
+		"https://bot:" + secret + "@git.example/x", "password=" + secret, "password: " + secret,
+		"ghp_abcdefghijklmnopqrstuvwxyz" + secret, `{"password":"` + secret + `"}`,
+	} {
+		for _, after := range []string{"\n", " "} {
+			for shown := range len(text) {
+				rest := after + strings.Repeat("a word"+after, maxErrors/8)
+				rest += strings.Repeat("x", maxErrors-shown-len(rest))
+				d.put("pi-1.err", "before "+text+rest)
+				end, cut := strings.CutPrefix(d.Saved(Run{ID: "pi-1", Status: Failed}), Truncated)
+				if start := transcript.Mask(end[:min(len(end), 80)]); !cut || strings.Contains(start, "secret") {
+					t.Fatalf("%d characters of %q before %q: %q", shown, text, after, start)
+				}
+			}
+		}
+	}
 }
 
 func TestScreen(t *testing.T) {
