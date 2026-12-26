@@ -84,7 +84,7 @@ func (v *routineView) look(ctx context.Context) error {
 	blocked, now := v.blocked(ctx, all), v.talk.now()
 	var shown []shownRoutine
 	for _, r := range all {
-		shown = append(shown, shownRoutine{showRoutine(r, blocked, now), realPath(r.Folder)})
+		shown = append(shown, shownRoutine{showRoutine(r, blocked[r.ID], now), realPath(r.Folder)})
 	}
 	v.mu.Lock()
 	changed := !reflect.DeepEqual(shown, v.shown)
@@ -96,8 +96,8 @@ func (v *routineView) look(ctx context.Context) error {
 	return nil
 }
 
-// blocked gives the panes of running routines whose agents need the user.
-func (v *routineView) blocked(ctx context.Context, all []routine.Routine) []string {
+// blocked tells by their IDs which routines run and need the user.
+func (v *routineView) blocked(ctx context.Context, all []routine.Routine) map[int64]bool {
 	var panes []wire.AgentPane
 	for _, a := range v.talk.model.status().Agents {
 		if slices.ContainsFunc(all, func(r routine.Routine) bool {
@@ -107,16 +107,16 @@ func (v *routineView) blocked(ctx context.Context, all []routine.Routine) []stri
 			panes = append(panes, a)
 		}
 	}
-	var blocked []string
+	var waiting []string
 	for _, a := range v.talk.files.withStates(ctx, panes) {
 		if a.State == rex.PaneBlocked {
-			blocked = append(blocked, a.BlockID)
+			waiting = append(waiting, a.BlockID)
 		}
 	}
+	blocked := map[int64]bool{}
 	for _, r := range all {
-		if run, _ := lastRun(r); run.State == routine.Running && v.held(ctx, run.Request) {
-			blocked = append(blocked, run.Block)
-		}
+		run, _ := lastRun(r)
+		blocked[r.ID] = run.State == routine.Running && (slices.Contains(waiting, run.Block) || v.held(ctx, run.Request))
 	}
 	return blocked
 }
@@ -167,7 +167,7 @@ func routineText(text string) string {
 	return dashboard.ClipMasked(transcript.Start(text, routineRead))
 }
 
-func showRoutine(r routine.Routine, blocked []string, now time.Time) dashboard.Routine {
+func showRoutine(r routine.Routine, blocked bool, now time.Time) dashboard.Routine {
 	shown := dashboard.Routine{
 		Routine: sessiontab.Routine{Name: r.Name, On: r.Enabled, AddedBy: r.AddedBy},
 		Prompt:  dashboard.ClipPrompt(transcript.Start(r.Prompt, routineRead)), Folder: r.Folder, Agent: r.Agent, Schedule: r.Schedule,
@@ -187,7 +187,7 @@ func showRoutine(r routine.Routine, blocked []string, now time.Time) dashboard.R
 
 	last, ran := lastRun(r)
 	switch {
-	case last.State == routine.Running && slices.Contains(blocked, last.Block):
+	case last.State == routine.Running && blocked:
 		shown.State = routineBlocked
 	case last.State != routine.Running && r.MissedCount > 0:
 		shown.State = routineMissed

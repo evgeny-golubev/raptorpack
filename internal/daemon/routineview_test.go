@@ -115,46 +115,46 @@ func TestRoutineStates(t *testing.T) {
 	now := time.Date(2027, 1, 6, 8, 0, 0, 0, time.UTC)
 	at := func(day, hour int) int64 { return time.Date(2027, 1, 6+day, hour, 0, 0, 0, time.UTC).Unix() }
 	run := func(state routine.State, why string) routine.Run {
-		return routine.Run{ID: 1, State: state, Block: "p", Started: at(-1, 9), Error: why}
+		return routine.Run{ID: 1, State: state, Started: at(-1, 9), Error: why}
 	}
 	for _, c := range []struct {
 		name    string
 		r       routine.Routine
-		blocked string
+		blocked bool
 		want    sessiontab.Routine
 	}{
-		{"never ran", routine.Routine{Enabled: true, Schedule: "0 9 * * *", Next: at(0, 9)}, "", sessiontab.Routine{On: true, Next: "today 09:00"}},
-		{"by hand", routine.Routine{Enabled: true}, "", sessiontab.Routine{On: true, Next: "by hand"}},
-		{"off", routine.Routine{Schedule: "0 9 * * *"}, "", sessiontab.Routine{}},
-		{"new", routine.Routine{Schedule: "0 9 * * *", AddedBy: "claude-1"}, "", sessiontab.Routine{State: "new", AddedBy: "claude-1"}},
-		{"an agent's that is on", routine.Routine{Enabled: true, AddedBy: "claude-1"}, "", sessiontab.Routine{On: true, Next: "by hand", AddedBy: "claude-1"}},
+		{"never ran", routine.Routine{Enabled: true, Schedule: "0 9 * * *", Next: at(0, 9)}, false, sessiontab.Routine{On: true, Next: "today 09:00"}},
+		{"by hand", routine.Routine{Enabled: true}, false, sessiontab.Routine{On: true, Next: "by hand"}},
+		{"off", routine.Routine{Schedule: "0 9 * * *"}, false, sessiontab.Routine{}},
+		{"new", routine.Routine{Schedule: "0 9 * * *", AddedBy: "claude-1"}, false, sessiontab.Routine{State: "new", AddedBy: "claude-1"}},
+		{"an agent's that is on", routine.Routine{Enabled: true, AddedBy: "claude-1"}, false, sessiontab.Routine{On: true, Next: "by hand", AddedBy: "claude-1"}},
 		{
 			"an agent's that ran",
 			routine.Routine{Schedule: "0 9 * * *", AddedBy: "claude-1", Runs: []routine.Run{run(routine.Done, "")}},
-			"", sessiontab.Routine{State: "done", AddedBy: "claude-1"},
+			false, sessiontab.Routine{State: "done", AddedBy: "claude-1"},
 		},
-		{"running", routine.Routine{Runs: []routine.Run{run(routine.Running, "")}}, "other", sessiontab.Routine{Next: "by hand", State: "running"}},
-		{"needs you", routine.Routine{Runs: []routine.Run{run(routine.Running, "")}}, "p", sessiontab.Routine{Next: "by hand", State: "blocked"}},
-		{"done while its agent waits", routine.Routine{Runs: []routine.Run{run(routine.Done, "")}}, "p", sessiontab.Routine{Next: "by hand", State: "done"}},
+		{"running", routine.Routine{Runs: []routine.Run{run(routine.Running, "")}}, false, sessiontab.Routine{Next: "by hand", State: "running"}},
+		{"needs you", routine.Routine{Runs: []routine.Run{run(routine.Running, "")}}, true, sessiontab.Routine{Next: "by hand", State: "blocked"}},
+		{"done while its agent waits", routine.Routine{Runs: []routine.Run{run(routine.Done, "")}}, true, sessiontab.Routine{Next: "by hand", State: "done"}},
 		{
 			"skipped while one runs", routine.Routine{Runs: []routine.Run{run(routine.Skipped, ""), run(routine.Running, "")}},
-			"", sessiontab.Routine{Next: "by hand", State: "running"},
+			false, sessiontab.Routine{Next: "by hand", State: "running"},
 		},
-		{"skipped", routine.Routine{Runs: []routine.Run{run(routine.Skipped, ""), run(routine.Done, "")}}, "", sessiontab.Routine{Next: "by hand", State: "skipped"}},
+		{"skipped", routine.Routine{Runs: []routine.Run{run(routine.Skipped, ""), run(routine.Done, "")}}, false, sessiontab.Routine{Next: "by hand", State: "skipped"}},
 		{
 			"failed", routine.Routine{Runs: []routine.Run{run(routine.Failed, "no\nlogin at https://bot:hunter2@git.example")}},
-			"", sessiontab.Routine{Next: "by hand", State: "failed", Error: "no login at https://•••@git.example"},
+			false, sessiontab.Routine{Next: "by hand", State: "failed", Error: "no login at https://•••@git.example"},
 		},
 		{
 			"missed", routine.Routine{Enabled: true, Schedule: "0 9 * * *", Next: at(1, 9), Missed: at(-1, 9), MissedCount: 2, Runs: []routine.Run{run(routine.Done, "")}},
-			"", sessiontab.Routine{On: true, Next: "tomorrow 09:00", State: "missed"},
+			false, sessiontab.Routine{On: true, Next: "tomorrow 09:00", State: "missed"},
 		},
 		{
 			"missed while one runs", routine.Routine{Missed: at(-1, 9), MissedCount: 1, Runs: []routine.Run{run(routine.Running, "")}},
-			"", sessiontab.Routine{Next: "by hand", State: "running"},
+			false, sessiontab.Routine{Next: "by hand", State: "running"},
 		},
 	} {
-		if got := showRoutine(c.r, []string{c.blocked}, now); got.Routine != c.want {
+		if got := showRoutine(c.r, c.blocked, now); got.Routine != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, got.Routine, c.want)
 		}
 	}
@@ -163,7 +163,7 @@ func TestRoutineStates(t *testing.T) {
 	got := showRoutine(routine.Routine{
 		Prompt: "Look\nat it", Schedule: "0 9 * * 1-5", Missed: at(-1, 9), MissedCount: 2,
 		Runs: []routine.Run{{State: routine.Done, Started: at(-1, 9), Answer: "https://bot:hunter2@git.example " + long}},
-	}, nil, now)
+	}, false, now)
 	if got.Prompt != "Look\nat it" || got.Schedule != "weekdays 09:00" || got.Missed != "2 since yesterday 09:00" || got.Runs[0].When != "yesterday 09:00" {
 		t.Errorf("the Dashboard's: %+v", got)
 	}
@@ -231,6 +231,33 @@ func TestRoutineHeldNeedsYou(t *testing.T) {
 	d.looks()
 	if got := state(); got != "done" {
 		t.Errorf("answered: %q", got)
+	}
+}
+
+// Two runs can go to one agent, and a run has no pane while it starts.
+func TestRoutineHeldNeedsYouAlone(t *testing.T) {
+	d := newRoutineTrial(t)
+	d.adds(existing)
+	d.adds(func(r *routine.Routine) { existing(r); r.Name = "weekly" })
+	uiMust(t, d.r.start(t.Context(), d.gets().ID))
+	held := d.gets().Runs[0]
+	weekly, err := d.r.all.Get(t.Context(), "weekly")
+	uiMust(t, err)
+	other, err := d.r.all.Start(t.Context(), weekly.ID, d.now())
+	uiMust(t, err)
+	_, err = d.threads.Hold(t.Context(), threads.Caller{Author: threads.User}, held.Request, "may I", d.now())
+	uiMust(t, err)
+	v := newRoutineView(d.talk, func() {})
+	for _, block := range []string{held.Block, ""} {
+		held.Block, other.Run.Block = block, block
+		uiMust(t, d.r.all.Place(t.Context(), held, d.tab))
+		uiMust(t, d.r.all.Place(t.Context(), other.Run, d.tab))
+		uiMust(t, v.look(t.Context()))
+		for _, r := range v.everywhere() {
+			if want := map[string]string{"nightly": rex.PaneBlocked, "weekly": "running"}[r.Name]; r.State != want {
+				t.Errorf("%s in pane %q: %q, want %q", r.Name, block, r.State, want)
+			}
+		}
 	}
 }
 
