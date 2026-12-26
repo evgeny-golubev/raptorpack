@@ -146,11 +146,11 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 2
 
-- [ ] `view.header` takes the place, the members' states and what goes on the right, so that the Dashboard can call it with its agents
-- [ ] `tabs.bar` takes spans for its right end (the gear; the scope and the gear on the Dashboard) and gives their click columns
-- [ ] move the banner and toast rows of `view.rows` into a function both panels call
-- [ ] write tests for both with the Dashboard's data; the sidecar's goldens stay byte for byte
-- [ ] run tests - must pass
+- [x] `view.header` takes the place, the members' states and what goes on the right, so that the Dashboard can call it with its agents
+- [x] `tabs.bar` takes spans for its right end (the gear; the scope and the gear on the Dashboard) and gives their click columns
+- [x] move the banner and toast rows of `view.rows` into a function both panels call
+- [x] write tests for both with the Dashboard's data; the sidecar's goldens stay byte for byte
+- [x] run tests - must pass
 
 ### Task 4: CHAT that can scroll, select and open
 

@@ -797,11 +797,9 @@ M.type = {
 		-- row parts the bar from the page.
 		local top = 0
 		if #list > 1 and cols >= 1 then
-			local bar
-			bar, self.cache.bar = tabs.bar(list, tabs.index(list, self.state.tab), cols - 2)
-			drawn[1] = format.spread(bar, { { view.gear, format.colours.aqua } }, cols)
+			drawn[1], self.cache.bar = tabs.bar(list, tabs.index(list, self.state.tab), cols, { view.gear_span })
 			format.print_row(frame, 1, drawn[1])
-			top, self.cache.gear_row = 2, 1
+			top = 2
 		end
 		local height = math.max(0, frame.height - top)
 		local function show(rows, from)
@@ -818,36 +816,29 @@ M.type = {
 			page.row = math.max(1, math.min(#(items or {}), page.row))
 			local rows = settings_page.rows(page, items, cols)
 			local t = self.cache.toast
-			if t and format.plain(t.text) ~= "" then
-				table.insert(rows, 1, format.fit({ { "! " .. format.plain(t.text), format.colours.red } }, cols))
-			end
-			table.insert(rows, 1, view.header(view.data(self.cache.env), cols, top > 0))
-			self.cache.gear_row = self.cache.gear_row or top + 1
-			show(rows, 0)
+			local header = view.sidecar_header(view.data(self.cache.env), cols, top > 0)
+			self.cache.gear_row = top == 0 and 1 or nil
+			show(format.concat({ header }, view.notices(cols, nil, t and t.text), rows), 0)
 			return
 		end
 		local t, mod, ts = active(self)
 		if t then
 			local rows, pinned, targets = mod.rows(ts, tab_data(self, t, ts), cols)
-			pinned = pinned or 0
+			local toast = self.cache.toast
+			local notices = view.notices(cols, nil, toast and toast.text)
 			-- index maps a drawn row back to the module's, for its clicks.
 			local index = {}
 			for i = 1, #rows do
-				index[i] = i
+				index[#notices + i] = i
 			end
-			local toast_text = self.cache.toast and format.plain(self.cache.toast.text) or ""
-			if toast_text ~= "" then
-				table.insert(rows, 1, format.fit({ { "! " .. toast_text, format.colours.red } }, cols))
-				table.insert(index, 1, false)
-				pinned = pinned + 1
-			end
-			pinned = math.min(pinned, height)
+			rows = format.concat(notices, rows)
+			pinned = math.min((pinned or 0) + #notices, height)
 			local body = height - pinned
 			local bottom = math.max(0, #rows - pinned - body)
 			local scroll = ts.scroll or 0
 			local sel = targets and targets.selected
 			if self.cache.reveal and sel then
-				sel = sel + (toast_text ~= "" and 1 or 0) - pinned
+				sel = sel + #notices - pinned
 				scroll = math.max(math.min(scroll, sel - 1), sel - body)
 			end
 			self.cache.reveal = nil
@@ -885,7 +876,7 @@ M.type = {
 		scroll = math.max(0, math.min(bottom, scroll))
 		self.state.scroll, self.cache.bottom, self.cache.height = scroll, bottom, height
 		if gear and gear > scroll and gear <= scroll + height then
-			self.cache.gear_row = self.cache.gear_row or gear - scroll + top
+			self.cache.gear_row = gear - scroll
 		end
 		show(rows, scroll)
 		local data = view.data(self.cache.env)
@@ -916,16 +907,18 @@ M.type = {
 			if ev.kind ~= "press" or ev.button ~= "left" then
 				return
 			end
-			-- The gear is the row's last cell; the one before it counts too,
+			-- The gear is the header's last cell; the one before it counts too,
 			-- so it is easier to hit.
 			if ev.y == self.cache.gear_row and ev.x >= (self.cache.width or 0) - 1 then
 				toggle_page(self)
 				return
 			end
 			if ev.y == 1 and self.cache.bar then
-				local i = tabs.hit(self.cache.bar, ev.x)
-				if i then
-					show_tab(self, i)
+				local hit = tabs.hit(self.cache.bar, ev.x)
+				if hit == view.gear_span.id then
+					toggle_page(self)
+				elseif hit then
+					show_tab(self, hit)
 				end
 				return
 			end

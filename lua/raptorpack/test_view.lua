@@ -13,6 +13,7 @@ local modules = {
 	"settings_page",
 	"box_chat",
 	"view",
+	"dashboard_data",
 }
 local M = {}
 for _, name in ipairs(modules) do
@@ -408,15 +409,15 @@ end
 function tests.counts()
 	local env = load("claude_session")
 	env.data.members[3] = { block = "block:3", agent = "pi", state = "idle", asked = 2, name = "pi-1" }
-	local row = text(view.header(env.data, 60))
+	local row = text(view.sidecar_header(env.data, 60))
 	equal(row:find("1 needs you · 1 working · 1 idle  " .. view.gear, 1, true) ~= nil, true, "counts: " .. row)
-	row = text(view.header(load("one_agent").data, 40))
+	row = text(view.sidecar_header(load("one_agent").data, 40))
 	equal(row:find("1 working  " .. view.gear, 1, true) ~= nil, true, "one member: " .. row)
-	row = text(view.header(env.data, 30))
+	row = text(view.sidecar_header(env.data, 30))
 	equal(row:find("needs you", 1, true), nil, "narrow drops the counts: " .. row)
 	equal(row:sub(-#view.gear), view.gear, "the gear stays")
-	equal(text(view.header({}, 40)):find("·", 1, true), nil, "no members: no counts")
-	row = text(view.header(env.data, 60, true))
+	equal(text(view.sidecar_header({}, 40)):find("·", 1, true), nil, "no members: no counts")
+	row = text(view.sidecar_header(env.data, 60, true))
 	equal(row:find(view.gear, 1, true), nil, "no gear: " .. row)
 	equal(row:find("1 idle", 1, true) ~= nil, true, "no gear keeps the counts: " .. row)
 end
@@ -427,7 +428,7 @@ function tests.counts_order()
 		members[i] = { block = "block:" .. i, agent = "pi", state = state }
 	end
 	local colours = {}
-	local row = view.header({ members = members }, 80)
+	local row = view.sidecar_header({ members = members }, 80)
 	for _, s in ipairs(row) do
 		if s[1]:find("^%d+ ") then
 			colours[#colours + 1] = tostring(s[2].fg)
@@ -435,6 +436,30 @@ function tests.counts_order()
 	end
 	has({ row }, "1 needs you · 1 failed · 1 working · 2 done · 1 idle  " .. view.gear)
 	equal(table.concat(colours, " "), "red 209 75 114 245", "colours")
+end
+
+function tests.header_with_the_dashboards_agents()
+	local agents = M.dashboard_data.rows(load("dashboard").data)
+	local all = "1 needs you · 1 failed · 2 working · 1 done · 2 idle"
+	local row = text(view.header("All sessions", agents, 80, {}))
+	equal(row:find("◷ 09:30  All sessions ", 1, true), 1, "the place: " .. row)
+	equal(row:sub(-#all), all, "the counts end the row: " .. row)
+	row = text(view.header("All sessions", agents, 90, { { "1–9 of 12" } }))
+	equal(row:find(all .. "  1–9 of 12", 1, true) ~= nil, true, "the right end after the counts: " .. row)
+	row = text(view.header("All sessions", agents, 40, { { "1–9 of 12" } }))
+	equal(row:find("needs you", 1, true), nil, "narrow drops the counts: " .. row)
+	equal(row:sub(-#"1–9 of 12"), "1–9 of 12", "narrow keeps the right end")
+	equal(text(view.header("home", {}, 40, {})), "◷ 09:30  home", "no agents")
+end
+
+function tests.notices()
+	equal(#view.notices(40), 0, "none")
+	equal(#view.notices(40, nil, "", " "), 0, "empty texts")
+	local rows = view.notices(40, "reconnecting…", "focus\nfailed", "no link")
+	equal(screen(rows), "reconnecting…\n! focus failed\n! no link\n", "their order")
+	equal(rows[1][1][2].fg, "yellow", "reconnecting")
+	equal(rows[2][1][2].fg, "red", "toast")
+	fits(view.notices(12, "Rex link down: run raptorpack doctor", "an error that is long"), 12, "narrow")
 end
 
 function tests.gear_row()
@@ -461,7 +486,7 @@ end
 
 function tests.place()
 	local function header(data)
-		return text(view.header(data, 40))
+		return text(view.sidecar_header(data, 40))
 	end
 	local data = { repo = "/src/app/", worktree = "/wt/feature", tab = "demo" }
 	equal(header(data):find("09:30  app", 1, true) ~= nil, true, "repo: " .. header(data))
@@ -530,11 +555,11 @@ function tests.tabs()
 	equal(list[1].label, "Session", "label")
 	equal(tabs.index(list, "session"), 1, "index")
 	equal(tabs.index(list, "nope"), 1, "unknown index")
-	local row, hits = tabs.bar(list, 1, 40)
+	local row, hits = tabs.bar(list, 1, 40, {})
 	equal(text(row), " Session ", "bar")
 	equal(tabs.hit(hits, 3), 1, "hit")
 	equal(tabs.hit(hits, 20), nil, "miss")
-	row = tabs.bar(list, 1, 5)
+	row = tabs.bar(list, 1, 5, {})
 	equal(rex.text.width(text(row)) <= 5, true, "narrow bar")
 end
 

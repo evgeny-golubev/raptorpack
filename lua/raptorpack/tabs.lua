@@ -1,7 +1,9 @@
 -- The sidecar's tabs: Session, then each tab whose `plugins.<id>` setting
--- is on, in a fixed order.
+-- is on, in a fixed order; and the tab bar of both panels.
 
 local M = {}
+
+local f = require("extensions.raptorpack.format")
 
 M.optional = {
 	{ id = "changes", label = "Changes", module = "tab_changes" },
@@ -58,16 +60,24 @@ end
 --- The styles of the active tab and the others.
 M.active_style, M.other_style = { bold = true, fg = 87 }, { dim = true }
 
---- The tab bar row and, for clicks, each tab's columns { from, to, index }.
---- Labels are cut to an equal share of `cols` when they don't all fit; each
---- keeps one cell at least.
-function M.bar(list, active, cols)
+--- The tab bar row, with the spans `right` at its end, and for clicks the
+--- columns { from, to, what }: a tab's index, or the `id` of a span on the
+--- right, which also has the cell before it, so that it is easier to hit.
+--- When the labels don't all fit, `right` is cut down to its last span, then
+--- the labels to an equal share; each keeps one cell at least.
+function M.bar(list, active, cols, right)
 	local width = rex.text.width
 	local total, least = 0, 0
 	for _, t in ipairs(list) do
 		total = total + width(t.label) + 2
 		least = least + 1 + 2
 	end
+	right = f.concat(right)
+	while #right > 1 and total + 1 + f.width(right) > cols do
+		table.remove(right, 1)
+	end
+	local all = cols
+	cols = all - 1 - f.width(right)
 	local share = 1 + math.floor(math.max(0, cols - least) / #list)
 	local row, hits, x = {}, {}, 1
 	for i, t in ipairs(list) do
@@ -84,10 +94,19 @@ function M.bar(list, active, cols)
 		hits[#hits + 1] = { x, x + w - 1, i }
 		x = x + w
 	end
+	row = f.spread(row, right, all)
+	x = cols + 2
+	for _, s in ipairs(right) do
+		local w = width(s[1])
+		if s.id then
+			hits[#hits + 1] = { x - 1, x + w - 1, s.id }
+		end
+		x = x + w
+	end
 	return row, hits
 end
 
---- The tab index at column `x` of the bar, if any.
+--- The tab index or the span id at column `x` of the bar, if any.
 function M.hit(hits, x)
 	for _, h in ipairs(hits or {}) do
 		if x >= h[1] and x <= h[2] then

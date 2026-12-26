@@ -20,8 +20,9 @@ function M.clock()
 	return tonumber(os.getenv("RAPTORPACK_TEST_CLOCK")) or os.time()
 end
 
---- The settings button, last on the header row.
+--- The settings button, and its span, last on the tab bar or else the header.
 M.gear = "⚙"
+M.gear_span = { M.gear, c.aqua, id = "gear" }
 
 --- The header's name: the base name of the repository or worktree, else the
 --- tab's name, else RaptorPack.
@@ -46,11 +47,11 @@ local function members_of(data)
 	return out
 end
 
---- "N needs you · N working · N idle", the states that have members, in the
+--- "N needs you · N working · N idle", the states that have agents, in the
 --- order of theme.states.
-local function counts(members)
+local function counts(agents)
 	local n = {}
-	for _, m in ipairs(members) do
+	for _, m in ipairs(agents) do
 		local s = box_main.state(m)
 		n[s] = (n[s] or 0) + 1
 	end
@@ -66,23 +67,45 @@ local function counts(members)
 	return out
 end
 
---- The clock row: the clock and the place, then the member counts and,
---- unless `no_gear` (a tab bar has it), the gear; the counts go first when it
---- gets narrow.
-function M.header(data, cols, no_gear)
+--- The clock row of both panels: the clock and the name `at`, then the
+--- counts of `agents` (members, or dashboard_data's rows) and the spans
+--- `right`; the counts go first when it gets narrow.
+function M.header(at, agents, cols, right)
 	local left = {
 		{ "◷ ", c.blue },
 		{ os.date("%H:%M", M.clock()), bold },
 		{ "  " },
-		{ place(data), bold },
+		{ at, bold },
 	}
-	local gear = no_gear and {} or { { M.gear, c.aqua } }
-	local right = counts(members_of(data))
-	right = #right > 0 and f.concat(right, no_gear and {} or { { "  " } }, gear) or gear
-	if f.width(left) + 1 + f.width(right) > cols then
-		right = gear
+	local tail = counts(agents)
+	if #tail > 0 and #right > 0 then
+		tail[#tail + 1] = { "  " }
 	end
-	return f.spread(left, right, cols, true)
+	tail = f.concat(tail, right)
+	if f.width(left) + 1 + f.width(tail) > cols then
+		tail = right
+	end
+	return f.spread(left, tail, cols, true)
+end
+
+--- The sidecar's header, with the gear unless `no_gear` (a tab bar has it).
+function M.sidecar_header(data, cols, no_gear)
+	return M.header(place(data), members_of(data), cols, no_gear and {} or { M.gear_span })
+end
+
+--- The rows under the header of both panels: `banner` (snap.banner), then
+--- `toast` and `err`, the texts that aren't nil or empty.
+function M.notices(cols, banner, toast, err)
+	local out = {}
+	if banner then
+		out[1] = fit({ { banner, banner == snap.RECONNECTING and c.yellow or c.red } }, cols)
+	end
+	for _, text in ipairs({ toast or "", err or "" }) do
+		if plain(text) ~= "" then
+			out[#out + 1] = fit({ { "! " .. plain(text), c.red } }, cols)
+		end
+	end
+	return out
 end
 
 --- A MEMBERS row of n cells: the model goes first when it gets narrow,
@@ -197,9 +220,9 @@ function M.data(env)
 end
 
 --- The rows of envelope `env` (nil before the first snapshot), and the
---- gear's row, nil with `no_gear` (see header). `folded` maps box ids to true, `focus` is the focused box's
---- id; `banner` (snap.banner) and `toast` are texts or nil. `picked` is the
---- member just picked, marked in MEMBERS until a snapshot selects it. A
+--- gear's row, nil with `no_gear` (see sidecar_header). `folded` maps box ids
+--- to true, `focus` is the focused box's id; `banner` (snap.banner) and
+--- `toast` are texts or nil. `picked` is the member just picked, marked in MEMBERS until a snapshot selects it. A
 --- MEMBERS row has row.agent = its member's block. `held` is the number of
 --- the selected held request, reversed in OPEN, whose rows have row.held.
 --- `run` is the selected Hub run's id, reversed in AGENTS, whose run rows
@@ -209,17 +232,8 @@ function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, 
 		return {}
 	end
 	local data = M.data(env)
-	local out = { M.header(data, cols, no_gear) }
+	local out = f.concat({ M.sidecar_header(data, cols, no_gear) }, M.notices(cols, banner, toast, data.error))
 	local gear = not no_gear and 1 or nil
-	if banner then
-		local colour = banner == snap.RECONNECTING and c.yellow or c.red
-		out[#out + 1] = fit({ { banner, colour } }, cols)
-	end
-	for _, text in ipairs({ toast or "", data.error or "" }) do
-		if plain(text) ~= "" then
-			out[#out + 1] = fit({ { "! " .. plain(text), c.red } }, cols)
-		end
-	end
 	local members = members_of(data)
 	if #members == 0 then
 		out[#out + 1] = {}

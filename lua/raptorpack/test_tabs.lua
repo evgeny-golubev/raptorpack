@@ -1,6 +1,9 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server).
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
+local format = dofile(dir .. "format.lua")
+package.loaded["extensions.raptorpack.format"] = format
 local tabs = dofile(dir .. "tabs.lua")
+package.loaded["extensions.raptorpack.format"] = nil
 
 local function equal(actual, expected, what)
 	if actual ~= expected then
@@ -66,7 +69,7 @@ end
 
 function tests.bar_four_tabs_narrow()
 	local list = tabs.list(settings({ changes = true, tasks = true, reminders = true }))
-	local row, hits = tabs.bar(list, 2, 24)
+	local row, hits = tabs.bar(list, 2, 24, {})
 	equal(rex.text.width(text(row)) <= 24, true, "fits: " .. text(row))
 	equal(#hits, 4, "every tab has a hit")
 	equal(row[2][2], tabs.active_style, "active style")
@@ -75,8 +78,50 @@ function tests.bar_four_tabs_narrow()
 		equal(h[3], i, "hit index")
 		equal(tabs.hit(hits, h[1]), i, "hit at its start")
 	end
-	row = tabs.bar(list, 1, 40)
+	row = tabs.bar(list, 1, 40, {})
 	equal(text(row), " Session  Changes  Tasks  Reminders ", "wide bar")
+end
+
+function tests.bar_with_the_gear()
+	local list = tabs.list(settings({ changes = true, tasks = true, reminders = true }))
+	local gear = { "⚙", format.colours.aqua, id = "gear" }
+	for cols = 2, 60 do
+		local row, hits = tabs.bar(list, 1, cols, { gear })
+		equal(rex.text.width(text(row)), cols, "the gear ends the row at " .. cols)
+		equal(row[#row], gear, "gear span at " .. cols)
+		equal(tabs.hit(hits, cols), "gear", "gear at " .. cols)
+		equal(tabs.hit(hits, cols - 1), "gear", "the cell before it at " .. cols)
+		equal(tabs.hit(hits, cols - 2) ~= "gear", true, "no more than that at " .. cols)
+	end
+end
+
+function tests.bar_with_the_dashboards_scope_and_gear()
+	local list = { { id = "agents", label = "Agents" }, { id = "routines", label = "Routines" } }
+	local function bar(cols)
+		return tabs.bar(list, 1, cols, {
+			{ "All sessions · a", format.colours.dim, id = "scope" },
+			{ "  " },
+			{ "⚙", format.colours.aqua, id = "gear" },
+		})
+	end
+	local row, hits = bar(40)
+	equal(text(row), " Agents  Routines    All sessions · a  ⚙", "wide")
+	equal(row[1][2], tabs.active_style, "active style")
+	equal(tabs.hit(hits, 2), 1, "Agents")
+	equal(tabs.hit(hits, 18), 2, "Routines")
+	equal(tabs.hit(hits, 22), "scope", "the scope's start")
+	equal(tabs.hit(hits, 37), "scope", "the scope's end")
+	equal(tabs.hit(hits, 38), nil, "between the two")
+	equal(tabs.hit(hits, 39), "gear", "the cell before the gear")
+	equal(tabs.hit(hits, 40), "gear", "the gear")
+	row, hits = bar(30)
+	equal(
+		text(row),
+		" Agents  Routines " .. string.rep(" ", 11) .. "⚙",
+		"narrow drops the scope before it cuts a label"
+	)
+	equal(tabs.hit(hits, 25), nil, "no scope to click")
+	equal(tabs.hit(hits, 30), "gear", "the gear stays")
 end
 
 function tests.load_on_first_use()
