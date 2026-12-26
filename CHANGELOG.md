@@ -3,7 +3,7 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
-## v2.5.1 — unreleased
+## v2.5.1 — 2026-12-26
 
 A fix for the Agent Dashboard on Rex Server 1.1.0-preview.4, and what its new Lua
 features make better.
