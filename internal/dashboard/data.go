@@ -95,7 +95,6 @@ type Routine struct {
 	Runs     []RoutineRun `json:"runs,omitempty"`     // the last ones, the newest first
 }
 
-// RoutineRun is one start of a routine.
 type RoutineRun struct {
 	ID      int64         `json:"id"`
 	State   routine.State `json:"state"`

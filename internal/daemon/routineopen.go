@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
@@ -52,28 +53,29 @@ func runToOpen(r routine.Routine, id int64) (routine.Run, error) {
 		}
 		return r.Runs[i], nil
 	}
-	if len(r.Runs) == 0 {
+	last, ran := lastRun(r)
+	if !ran {
 		return routine.Run{}, fmt.Errorf("%s has no runs yet", r.Name)
 	}
-	i := slices.IndexFunc(r.Runs, func(run routine.Run) bool { return run.State == routine.Running })
-	return r.Runs[max(0, i)], nil
+	return last, nil
 }
 
 // runText is what an ended run has to read, safe for a terminal.
 func runText(name string, run routine.Run) (string, error) {
-	text := run.Answer
+	text := hub.Plain(run.Answer)
 	switch {
 	case run.State == routine.Skipped:
 		return "", fmt.Errorf("run %d of %s was skipped, as the one before it was still going", run.ID, name)
 	case run.State == routine.Failed:
-		text = "Failed: " + run.Error + "\n"
-		if run.Answer != "" {
-			text += "\n" + run.Answer
+		failed := "Failed: " + hub.Plain(run.Error) + "\n"
+		if text != "" {
+			failed += "\n" + text
 		}
-	case text == "":
+		return failed, nil
+	case strings.TrimSpace(text) == "":
 		return "", fmt.Errorf("run %d of %s gave no answer", run.ID, name)
 	}
-	return hub.Plain(text), nil
+	return text, nil
 }
 
 // goTo shows the agent of a run that goes on.

@@ -115,7 +115,6 @@ func (v *routineView) blocked(ctx context.Context, all []routine.Routine) []stri
 	return blocked
 }
 
-// everywhere is for the Dashboard.
 func (v *routineView) everywhere() []dashboard.Routine {
 	var all []dashboard.Routine
 	for _, r := range v.list() {

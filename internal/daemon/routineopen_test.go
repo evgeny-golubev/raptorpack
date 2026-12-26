@@ -133,7 +133,7 @@ func TestRoutineOpenAnswer(t *testing.T) {
 	last, _ := d.shows("an older run", d.tab, safe)
 
 	fourth := d.begins()
-	d.over(fourth, routine.Done, "", "")
+	d.over(fourth, routine.Done, "", "\x1b[0m\n")
 	before, files := d.panesOpened(), d.files()
 	wantRefused(t, "without an answer", d.opens(0, ""), "failed", "run 4 of nightly gave no answer")
 	wantRefused(t, "no such run", d.opens(99, ""), "failed", "nightly has no run 99")
@@ -156,6 +156,23 @@ func TestRoutineOpenAnswerClosesWithRaptorPack(t *testing.T) {
 	uiMust(t, d.opens(0, ""))
 	block, _ := d.shows("an answer", d.tab, "ok")
 	d.side.closeAll(t.Context())
+	if sidecarWindow(t, d.rex, block).WindowID != "" {
+		t.Error("the answer stays open")
+	}
+}
+
+func TestRoutineOpenAnswerOfTheDaemonBefore(t *testing.T) {
+	d := newAnswerTrial(t, nil)
+	d.over(d.begins(), routine.Done, "", "ok")
+	uiMust(t, d.opens(0, ""))
+	block, _ := d.shows("an answer", d.tab, "ok")
+	side := newSidecars(d.model, &sources{}, d.side.settings, d.ui, "/bin/raptorpack", "/home/me", d.p.State, make(chan struct{}, 1))
+	side.mu.Lock()
+	defer side.mu.Unlock()
+	if _, _, ok := side.ready(); !ok {
+		t.Fatal("no Rex")
+	}
+	side.closeOld(t.Context())
 	if sidecarWindow(t, d.rex, block).WindowID != "" {
 		t.Error("the answer stays open")
 	}
