@@ -166,7 +166,7 @@ func showRoutine(r routine.Routine, blocked []string, now time.Time) dashboard.R
 		shown.Next = routine.When(r.Next, now)
 	}
 	if r.MissedCount > 0 {
-		shown.Missed = fmt.Sprintf("%d since %s", r.MissedCount, routine.When(r.Missed, now))
+		shown.Missed = missedWords(r, now)
 	}
 
 	last, ran := lastRun(r)
@@ -188,6 +188,10 @@ func showRoutine(r routine.Routine, blocked []string, now time.Time) dashboard.R
 		})
 	}
 	return shown
+}
+
+func missedWords(r routine.Routine, now time.Time) string {
+	return fmt.Sprintf("%d since %s", r.MissedCount, routine.When(r.Missed, now))
 }
 
 // lastRun is the one that goes on, else the newest.

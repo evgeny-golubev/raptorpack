@@ -21,6 +21,7 @@ var errAsking = errors.New("another question is open in Rex")
 type promptAnswer struct {
 	Reason string `json:"reason"` // why there is no answer, by rex.ui, or empty
 	Detail string `json:"detail"`
+	Choice string `json:"choice"`
 }
 
 // failed is why Rex couldn't ask, or nil also when the user gave no answer.
@@ -42,6 +43,16 @@ func (a promptAnswer) failed() error {
 type prompter struct {
 	socket string // Rex's
 	asking sync.Mutex
+}
+
+// answer is ask that also reads the result, and fails when Rex couldn't ask.
+func (p *prompter) answer(ctx context.Context, action string, args any, session string) (promptAnswer, error) {
+	var answer promptAnswer
+	result, err := p.ask(ctx, action, args, session)
+	if err == nil && len(result) > 0 {
+		err = json.Unmarshal(result, &answer)
+	}
+	return answer, cmp.Or(err, answer.failed())
 }
 
 // ask performs a palette action of ours, which asks, and returns its result. It has a

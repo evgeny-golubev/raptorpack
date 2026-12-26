@@ -124,14 +124,17 @@ local function full_path(text)
 	return text
 end
 
-local function ask_folder(ctx, save)
-	local argv = { "routine", "folders" }
+local function with_block(argv, ctx)
 	if ctx.block_id then
 		argv[#argv + 1] = "--block"
 		argv[#argv + 1] = ctx.block_id
 	end
+	return argv
+end
+
+local function ask_folder(ctx, save)
 	local items = {}
-	for _, folder in ipairs(read_json(argv).folders) do
+	for _, folder in ipairs(read_json(with_block({ "routine", "folders" }, ctx)).folders) do
 		items[#items + 1] = { id = folder, title = short_path(folder), icon = "folder" }
 	end
 	return settle(function(why, wrong)
@@ -500,16 +503,17 @@ for _, action in ipairs({
 end
 
 -- The daemon performs it with its list. Rex has no way to keep an action out of the
--- palette, so a person can pick it there, without a list.
+-- palette, so a person can pick it there, without a list: the daemon then asks as well.
 rex.action({
 	name = "raptorpack_routines_missed",
 	title = "RaptorPack: Missed Routines",
-	description = "RaptorPack asks this by itself when routines missed their start.",
+	description = "Runs or skips the starts that were missed while the Mac slept or Rex was closed.",
 	category = "RaptorPack",
-	args = { items = "array" },
-	run = function(_, args)
+	args = { items = "array?" },
+	run = function(ctx, args)
 		if not (args and args.items) then
-			error("RaptorPack asks this by itself when routines missed their start", 0)
+			local why = refusal(with_block({ "routine", "ask", "missed" }, ctx))
+			return why and error(why, 0) or nil
 		end
 		local choice, none = pick("Missed routines", args.items)
 		return choice == nil and none or { choice = choice }

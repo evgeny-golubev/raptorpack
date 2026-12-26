@@ -3,7 +3,6 @@ package daemon
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -200,17 +199,30 @@ func (r *routines) edit(ctx context.Context, who talker, p wire.RoutineEdit) (an
 	return r.saved(ctx, found.Name)
 }
 
-// ask has the plugin's palette action ask, which changes the routine itself. What fails
-// once the question is there, the question shows.
+// ask has the plugin's palette action ask, which changes the routine itself, or asks about
+// the missed starts. What fails once the question is there, the question shows.
 func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any, error) {
-	if !slices.Contains([]string{"add", "edit", "delete"}, p.Action) {
+	if !slices.Contains([]string{"add", "edit", "delete", "missed"}, p.Action) {
 		return nil, errBadTalk
 	}
-	if err := r.userOnly(ctx, who, p.Action, cmp.Or(p.Name, "NAME")); err != nil {
+	action, name := p.Action, cmp.Or(p.Name, "NAME")
+	if p.Action == "missed" {
+		action, name = "ask", p.Action
+	}
+	if err := r.userOnly(ctx, who, action, name); err != nil {
 		return nil, err
 	}
 	args := map[string]string{}
-	if p.Action != "add" {
+	switch p.Action {
+	case "missed":
+		missed, err := r.missed()
+		if err != nil {
+			return nil, err
+		}
+		if len(missed) == 0 {
+			return nil, errors.New("no routine has a missed start to run now")
+		}
+	case "edit", "delete":
 		found, err := r.all.Get(ctx, p.Name)
 		if err != nil {
 			return nil, err
@@ -224,12 +236,13 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 	}
 	done := make(chan error, 1)
 	go func() {
-		result, err := r.asks.ask(r.hubs.ctx, "raptorpack_routine_"+p.Action, args, panes[i].session)
-		var answer promptAnswer
-		if err == nil && len(result) > 0 {
-			err = json.Unmarshal(result, &answer)
+		var err error
+		if p.Action == "missed" {
+			err = r.askMissed(panes[i].session)
+		} else {
+			_, err = r.asks.answer(r.hubs.ctx, "raptorpack_routine_"+p.Action, args, panes[i].session)
 		}
-		if err = cmp.Or(err, answer.failed()); err != nil && r.hubs.ctx.Err() == nil {
+		if err != nil && r.hubs.ctx.Err() == nil {
 			r.hubs.log.Warn("a routine's question failed", "action", p.Action, "err", err)
 		}
 		done <- err

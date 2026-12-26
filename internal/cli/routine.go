@@ -41,7 +41,7 @@ func routineActions() []routineAction {
 			"delete", "Delete a routine with its runs: routine delete NAME",
 			"delete NAME [--json]\n\nAn agent that it started goes on.\n", routineCall(wire.MethodRoutineDelete, routineDeleted),
 		},
-		{"ask", "", "ask add|edit|delete [NAME] [--block BLOCK]\n\nHas Rex's palette ask the user.\n", routineAsk},
+		{"ask", "", "ask add|edit|delete|missed [NAME] [--block BLOCK]\n\nHas Rex's palette ask the user.\n", routineAsk},
 		{"folders", "", "folders [--block BLOCK]\n\nPrints the folders of the open panes as JSON, that of BLOCK first.\n", routineFolders},
 	}
 }
@@ -427,11 +427,11 @@ func routineAsk(t *talk, args []string) int {
 	switch {
 	case done:
 		return code
-	case len(rest) == 1 && rest[0] == "add":
+	case len(rest) == 1 && (rest[0] == "add" || rest[0] == "missed"):
 	case len(rest) == 2 && (rest[0] == "edit" || rest[0] == "delete"):
 		p.Name = rest[1]
 	default:
-		return t.wrong("say add, or edit or delete with a routine's name")
+		return t.wrong("say add or missed, or edit or delete with a routine's name")
 	}
 	p.Action = rest[0]
 	return t.run(wire.MethodRoutineAsk, p, "", func(json.RawMessage) error { return nil })

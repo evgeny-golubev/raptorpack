@@ -612,8 +612,8 @@ type RoutineOpen struct {
 }
 
 type RoutineAsk struct {
-	RoutineName        // empty for add
-	Action      string `json:"action"` // add, edit or delete
+	RoutineName        // empty for add and missed
+	Action      string `json:"action"` // add, edit, delete or missed
 	// Block is a pane of the session to ask in, or empty for the one in Hello.Block.
 	Block string `json:"block_id,omitempty"`
 }

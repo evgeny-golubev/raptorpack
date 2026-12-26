@@ -43,6 +43,7 @@ type Server struct {
 	calls    []Call
 	before   map[string]func()
 	refusals map[refused]string
+	answers  map[string][]any
 	noInput  bool
 	plugins  []rex.Plugin
 	reload   string // the error in the configuration, or empty
@@ -95,6 +96,7 @@ func New(t testing.TB) *Server {
 		panes:    map[string]*pane{},
 		before:   map[string]func(){},
 		refusals: map[refused]string{},
+		answers:  map[string][]any{},
 		plugins:  []rex.Plugin{},
 	}
 	s.instance = s.newID("instance")
@@ -149,6 +151,14 @@ func (s *Server) Refuse(method, id, code string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refusals[refused{method, id}] = code
+}
+
+// Answer gives the next calls of a method these results, one each. Without any left it
+// answers as before.
+func (s *Server) Answer(method string, results ...any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.answers[method] = append(s.answers[method], results...)
 }
 
 // BeRex101 makes the server answer as Rex Server 1.0.1, which has no terminal
@@ -475,6 +485,10 @@ func (s *Server) answer(c *conn, method string, payload json.RawMessage) (string
 	}
 	if code := s.refusals[refused{call.Method, id}]; code != "" {
 		return call.Method, nil, refuse(code, "the test refuses %s", call.Method)
+	}
+	if ready := s.answers[call.Method]; len(ready) > 0 {
+		s.answers[call.Method] = ready[1:]
+		return call.Method, ready[0], nil
 	}
 	result, refusal := s.result(c, method, p)
 	return call.Method, result, refusal

@@ -147,7 +147,7 @@ function tests.definitions()
 			.. "RaptorPack: Delete Routine…\nRaptorPack: Missed Routines",
 		"the palette"
 	)
-	equal(actions.raptorpack_routines_missed.args.items, "array", "its list")
+	equal(actions.raptorpack_routines_missed.args.items, "array?", "its list, which a person doesn't give")
 end
 
 function tests.add_by_hand()
@@ -393,12 +393,15 @@ end
 
 function tests.missed_without_a_list()
 	define()
-	for _, args in ipairs({ false, {} }) do
-		local done, failure = pcall(actions.raptorpack_routines_missed.run, {}, args or nil)
-		equal(done, false, "it fails")
-		equal(failure, "RaptorPack asks this by itself when routines missed their start", "the reason")
-	end
-	equal(#asked, 0, "nobody was asked")
+	local run = actions.raptorpack_routines_missed.run
+	equal(run(ctx, {}), nil, "no result")
+	last("ask|missed|--block|b2", "the daemon asks")
+	equal(run({}), nil, "no arguments")
+	last("ask|missed", "without a pane")
+	refusals = { "raptorpack routine ask: no routine has a missed start" }
+	local done, failure = pcall(run, ctx, {})
+	equal(tostring(done) .. " " .. failure, "false no routine has a missed start", "why not")
+	equal(#asked, 0, "it asks nothing itself")
 end
 
 local names = {}

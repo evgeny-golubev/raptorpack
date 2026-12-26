@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,10 @@ import (
 const (
 	routineEvery = 5 * time.Second
 	lateOutput   = 3 * time.Second // in which a stopped agent's output can still grow, see hub.Runs.Saved
+
+	askAgain = time.Minute // after a question that nobody could see or answer
+	runAll   = "run"       // the answers that are no routine's ID
+	skipAll  = "skip"
 
 	saidLines = 10    // of an answer, in the conversation
 	saidText  = 1_000 // characters
@@ -36,10 +41,26 @@ type routines struct {
 	// starting is held for a whole start or look, and taken before hubs.mu. So a look
 	// that finds a run without an agent knows that nobody is starting it.
 	starting sync.Mutex
+
+	askAt     time.Time // when the missed starts can be asked about again, only for askWhenMissed
+	askFailed string    // the logged reason, as askAt
+
+	closing sync.Mutex
+	closed  map[int64]miss // that the user closed the question about, by routine
 }
 
+// miss tells the missed starts of a routine from later ones.
+type miss struct {
+	first int64
+	count int
+}
+
+func missOf(r routine.Routine) miss { return miss{r.Missed, r.MissedCount} }
+
 func newRoutines(h *hubs) *routines {
-	return &routines{hubs: h, all: routine.New(h.talk.store), every: routineEvery, woken: make(chan struct{}, 1)}
+	return &routines{
+		hubs: h, all: routine.New(h.talk.store), every: routineEvery, woken: make(chan struct{}, 1), closed: map[int64]miss{},
+	}
 }
 
 func (r *routines) run(ctx context.Context) {
@@ -47,6 +68,17 @@ func (r *routines) run(ctx context.Context) {
 		return
 	}
 	defer r.hubs.model.watch(r.woken)()
+	var asking sync.WaitGroup
+	defer asking.Wait()
+	asking.Go(func() {
+		for ctx.Err() == nil {
+			r.askWhenMissed()
+			select {
+			case <-ctx.Done():
+			case <-time.After(r.every):
+			}
+		}
+	})
 	failure := ""
 	for ctx.Err() == nil {
 		if err := r.look(); err == nil {
@@ -102,6 +134,104 @@ func (r *routines) start(ctx context.Context, id int64) error {
 		return err
 	}
 	return r.begin(start)
+}
+
+// missed gives the routines to ask about. One whose last run still goes can't start yet,
+// so it's asked about later.
+func (r *routines) missed() ([]routine.Routine, error) {
+	all, err := r.all.List(r.hubs.ctx)
+	return slices.DeleteFunc(all, func(one routine.Routine) bool {
+		last, _ := lastRun(one)
+		return one.MissedCount == 0 || last.State == routine.Running
+	}), err
+}
+
+// askWhenMissed asks once about each missed start, when Rex has its panes back.
+func (r *routines) askWhenMissed() {
+	if r.hubs.talk.now().Before(r.askAt) {
+		return
+	}
+	panes, settled := r.hubs.settledPanes()
+	if !settled || len(panes) == 0 {
+		return
+	}
+	missed, err := r.missed()
+	r.closing.Lock()
+	news := slices.ContainsFunc(missed, func(one routine.Routine) bool { return r.closed[one.ID] != missOf(one) })
+	r.closing.Unlock()
+	if err == nil && news {
+		err = r.askMissed(panes[0].session)
+	}
+	if err == nil {
+		r.askFailed = ""
+		return
+	}
+	r.askAt = r.hubs.talk.now().Add(askAgain)
+	if r.askFailed != err.Error() && r.hubs.ctx.Err() == nil {
+		r.askFailed = err.Error()
+		r.hubs.log.Warn("missed routines not asked about", "err", err)
+	}
+}
+
+// askMissed asks what to do with the missed starts, until none is left or the user closes
+// the question.
+func (r *routines) askMissed(session string) error {
+	for {
+		missed, err := r.missed()
+		if err != nil || len(missed) == 0 {
+			return err
+		}
+		items := missedChoices(missed, r.hubs.talk.now())
+		answer, err := r.asks.answer(r.hubs.ctx, "raptorpack_routines_missed", map[string]any{"items": items}, session)
+		switch {
+		case err != nil:
+			return err
+		case answer.Reason == "timeout":
+			return errors.New("nobody answered the question")
+		case answer.Choice == "":
+			r.closing.Lock()
+			for _, one := range missed {
+				r.closed[one.ID] = missOf(one)
+			}
+			r.closing.Unlock()
+			return nil
+		}
+		for _, one := range missed {
+			if answer.Choice != runAll && answer.Choice != skipAll && answer.Choice != strconv.FormatInt(one.ID, 10) {
+				continue
+			}
+			if r.settleMissed(one.ID, answer.Choice == skipAll) != nil { // the error can have a part of the prompt
+				r.hubs.log.Warn("a missed routine wasn't started or skipped", "routine", one.ID)
+			}
+		}
+	}
+}
+
+func missedChoices(missed []routine.Routine, now time.Time) []map[string]string {
+	items := []map[string]string{
+		{"id": runAll, "title": "Run all now", "subtitle": "One after the other"},
+		{"id": skipAll, "title": "Skip all", "subtitle": "Forgets these missed starts"},
+	}
+	for _, one := range missed {
+		items = append(items, map[string]string{
+			"id": strconv.FormatInt(one.ID, 10), "title": "Run " + one.Name, "subtitle": "Missed " + missedWords(one, now),
+		})
+	}
+	return items
+}
+
+// settleMissed does nothing for a routine that was deleted, switched off, or run while the
+// question was open.
+func (r *routines) settleMissed(id int64, skip bool) error {
+	missed, err := r.missed()
+	if err != nil || !slices.ContainsFunc(missed, func(one routine.Routine) bool { return one.ID == id }) {
+		return err
+	}
+	if skip {
+		defer r.hubs.talk.tell()
+		return r.all.Skip(r.hubs.ctx, id)
+	}
+	return r.start(r.hubs.ctx, id)
 }
 
 // begin starts the agent of a saved run, or ends the run.
@@ -294,14 +424,19 @@ func (r *routines) requestEnd(run *routine.Run) (over bool, err error) {
 	return !state.Open(), nil
 }
 
-// paneGone tells whether a pane was closed for good. For a while after a restart, Rex can
-// still bring it back.
+// paneGone tells whether a pane was closed for good.
 func (h *hubs) paneGone(block string) bool {
+	panes, settled := h.settledPanes()
+	return settled && !slices.ContainsFunc(panes, func(p rexPane) bool { return p.block == block })
+}
+
+// settledPanes also tells whether these are all panes. For a while after a restart, Rex can
+// still bring some back.
+func (h *hubs) settledPanes() (panes []rexPane, settled bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.model.allPanes()
-	return now.connected && now.instance == h.instance && !h.talk.now().Before(h.restoredBy) &&
-		!slices.ContainsFunc(now.panes, func(p rexPane) bool { return p.block == block })
+	return now.panes, now.connected && now.instance == h.instance && !h.talk.now().Before(h.restoredBy)
 }
 
 // hubEnd also gives the tab of the ended Hub run.

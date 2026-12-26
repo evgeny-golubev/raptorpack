@@ -453,12 +453,12 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 18
 
-- [ ] "RaptorPack: Missed Routines" picked in the palette asks the same question, or says that nothing was missed
-- [ ] when Rex and an app are there: one question with "Run all now", "Skip all" and each routine with when it was missed; one that is chosen runs, and the rest is asked again
-- [ ] closed: nothing runs, the routines stay missed, and it isn't asked again until another start is missed
-- [ ] no app or a busy one: ask again a minute later
-- [ ] write tests for each path with a fake clock, a routine deleted or switched off while the question is open, and a smoke test with the stand-in app client
-- [ ] run tests - must pass
+- [x] "RaptorPack: Missed Routines" picked in the palette asks the same question, or says that nothing was missed
+- [x] when Rex and an app are there: one question with "Run all now", "Skip all" and each routine with when it was missed; one that is chosen runs, and the rest is asked again
+- [x] closed: nothing runs, the routines stay missed, and it isn't asked again until another start is missed
+- [x] no app or a busy one: ask again a minute later
+- [x] write tests for each path with a fake clock, a routine deleted or switched off while the question is open, and a smoke test with the stand-in app client
+- [x] run tests - must pass
 
 ### Task 20: Routines in the snapshots
 
