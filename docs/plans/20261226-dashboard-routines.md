@@ -573,10 +573,10 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 19, Task 23, Task 26
 
-- [ ] go through each point of the Overview and the Approach and note where it is tested
-- [ ] run `make check-isolated`, `make check-server`, `tools/test-e2e.sh`, `make check-setup` and `make check-release` on Rex Server 1.1.0-preview.4
-- [ ] measure the plugin's and the daemon's CPU with 7 tabs, 20 routines and an open Dashboard: no more than 2.5.1 plus one percent
-- [ ] a database and settings of 2.5.1 work, with chats and Hub runs kept
+- [x] go through each point of the Overview and the Approach and note where it is tested
+- [x] run `make check-isolated`, `make check-server`, `tools/test-e2e.sh`, `make check-setup` and `make check-release` on Rex Server 1.1.0-preview.4
+- [x] measure the plugin's and the daemon's CPU with 7 tabs, 20 routines and an open Dashboard: no more than 2.5.1 plus one percent
+- [x] a database and settings of 2.5.1 work, with chats and Hub runs kept
 
 ### Task 25: Update documentation
 
