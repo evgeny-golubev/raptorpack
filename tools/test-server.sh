@@ -2,6 +2,15 @@
 # shellcheck disable=SC2329 # the checks run through check
 # Runs lua/raptorpack/test_*.lua and the smoke checks against a
 # throwaway Rex Server with its own HOME, never the user's server.
+
+# testlib.sh takes Go off the PATH and moves HOME, where Go's folders are.
+GO_BIN=$(command -v go) || {
+	echo "go is not on PATH" >&2
+	exit 1
+}
+GO_ENV=$("$GO_BIN" env GOENV) GO_CACHE=$("$GO_BIN" env GOCACHE)
+GO_MODCACHE=$("$GO_BIN" env GOMODCACHE) GO_PATH=$("$GO_BIN" env GOPATH)
+
 # shellcheck source=tools/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
@@ -170,6 +179,18 @@ smoke_actions_defined_once() {
 		return 1
 		;;
 	esac
+}
+
+# The daemon's own code asks through the plugin's action, and a stand-in for
+# Rex.app answers. A test that didn't run fails too.
+smoke_ask() {
+	out=$(cd "$ROOT" && GOENV=$GO_ENV GOCACHE=$GO_CACHE GOMODCACHE=$GO_MODCACHE GOPATH=$GO_PATH \
+		RAPTORPACK_PROMPT_SERVER=$REX_SERVER RAPTORPACK_PROMPT_SESSION=$S \
+		"$GO_BIN" test -race -count=1 -v -run '^TestAskRealRex$' ./internal/daemon 2>&1)
+	printf '%s\n' "$out" | grep -q '^--- PASS: TestAskRealRex' || {
+		printf '%s\n' "$out" >&2
+		return 1
+	}
 }
 
 # The fed smoke: a sidecar drawing the snapshot files this script writes in
@@ -892,6 +913,7 @@ check runner_fails_on_lua_error
 run_lua "$ROOT"/lua/raptorpack/test_*.lua
 check smoke_actions
 check smoke_actions_defined_once
+check smoke_ask
 check smoke_fed_opens
 check smoke_fed_draws_golden
 check smoke_box_goldens

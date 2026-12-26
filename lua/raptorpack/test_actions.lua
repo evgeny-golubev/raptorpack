@@ -4,8 +4,10 @@ local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 package.loaded["extensions.raptorpack.snap"] = dofile(dir .. "snap.lua")
 local cli = dofile(dir .. "cli.lua")
 package.loaded["extensions.raptorpack.cli"] = cli
--- test_hub_actions.lua has the Hub's; tests.config loads them all together.
+-- test_hub_actions.lua has the Hub's and test_routine_actions.lua the routines';
+-- tests.config loads them all together.
 package.loaded["extensions.raptorpack.hub_actions"] = true
+package.loaded["extensions.raptorpack.routine_actions"] = true
 
 local function equal(actual, expected, what)
 	if actual ~= expected then
@@ -293,7 +295,7 @@ function tests.dashboard()
 end
 
 function tests.config()
-	for _, name in ipairs({ "actions", "hub_actions" }) do
+	for _, name in ipairs({ "actions", "hub_actions", "routine_actions" }) do
 		package.preload["extensions.raptorpack." .. name] = assert(loadfile(dir .. name .. ".lua"))
 		package.loaded["extensions.raptorpack." .. name] = nil
 	end
@@ -303,6 +305,7 @@ function tests.config()
 	equal(plugins[1].name .. " " .. plugins[1].module, "raptorpack extensions.raptorpack", "the plugin")
 	equal(actions.raptorpack_doctor ~= nil, true, "the actions are defined")
 	equal(actions.raptorpack_hub_run ~= nil, true, "and the Hub's")
+	equal(actions.raptorpack_routines_missed ~= nil, true, "and the routines'")
 	equal(#logged, 0, "nothing to log")
 
 	fake()
@@ -314,7 +317,7 @@ function tests.config()
 end
 
 function tests.starts_programs_only_through_cli()
-	for _, name in ipairs({ "actions.lua", "hub_actions.lua" }) do
+	for _, name in ipairs({ "actions.lua", "hub_actions.lua", "routine_actions.lua" }) do
 		local f = assert(io.open(dir .. name))
 		local source = f:read("*a")
 		f:close()

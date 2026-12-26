@@ -35,8 +35,9 @@ Not in it: a check command per routine, starts on events, worktrees.
 - `talk.isUser` proves that a command comes from one of our sidecars.
 - `internal/daemon/diff.go` opens a file viewer in a float: the pattern for showing an answer.
 - `rex.ui.pick` and `rex.ui.input` work only in an action's `run`, outside `pcall`. Rex's
-  `client.action` performs an action. While it waits for an answer it holds up the later
-  `client.action` and `client.key` calls of its connection.
+  `client.action` performs an action. A waiting question doesn't hold up its connection, and
+  Rex takes it off the screen when that connection closes. An action can't be hidden from the
+  palette.
 
 ## Approach
 
@@ -66,7 +67,7 @@ Not in it: a check command per routine, starts on events, worktrees.
   runs commands outside its pane isn't recognised. This guards against mistakes only, and the
   docs say so.
 - **Questions from anywhere.** The daemon performs a palette action of ours with `client.action`
-  on a connection of its own, so nothing else waits. The missed question, `+`, edit and delete
+  on a connection of its own, so that a stopped daemon takes its question away. The missed question, `+`, edit and delete
   from a panel all go this way. Task 1 proves it before anything depends on it.
 - **References to runs.** `routine_runs` keeps the plain IDs of its Hub run and its request, without
   foreign keys, since those rows are cleaned after 7 and 30 days.
@@ -106,12 +107,12 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** none
 
-- [ ] `prompt.go`: `ask(ctx, action, args, session)` performs a palette action with `client.action` on a new connection that it closes after, waits up to 10 minutes, and allows one question at a time
-- [ ] `routine_actions.lua` with the hidden action `raptorpack_routines_missed` that calls `rex.ui.pick` on the list in its `args` and returns the choice, or the reason for none
-- [ ] smoke test: a stand-in app client on a throwaway server gets `client_prompt_requested`, answers it, and `ask` returns the answer; also cancelled, and no app connected
-- [ ] test that a waiting question doesn't hold up another call of the daemon
-- [ ] if it can't work this way, stop and report before task 18
-- [ ] run tests - must pass
+- [x] `prompt.go`: `ask(ctx, action, args, session)` performs a palette action with `client.action` on a new connection that it closes after, waits up to 10 minutes, and allows one question at a time
+- [x] `routine_actions.lua` with the hidden action `raptorpack_routines_missed` that calls `rex.ui.pick` on the list in its `args` and returns the choice, or the reason for none
+- [x] smoke test: a stand-in app client on a throwaway server gets `client_prompt_requested`, answers it, and `ask` returns the answer; also cancelled, and no app connected
+- [x] test that a waiting question doesn't hold up another call of the daemon
+- [x] if it can't work this way, stop and report before task 18
+- [x] run tests - must pass
 
 ### Task 2: One state table, with "done" in the sidecar
 
@@ -448,6 +449,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 18
 
+- [ ] "RaptorPack: Missed Routines" picked in the palette asks the same question, or says that nothing was missed
 - [ ] when Rex and an app are there: one question with "Run all now", "Skip all" and each routine with when it was missed; one that is chosen runs, and the rest is asked again
 - [ ] closed: nothing runs, the routines stay missed, and it isn't asked again until another start is missed
 - [ ] no app or a busy one: ask again a minute later
