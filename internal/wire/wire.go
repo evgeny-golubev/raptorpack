@@ -147,7 +147,7 @@ const (
 
 // The routines. The daemon finds out who calls as for the conversation, and refuses an
 // agent all but MethodRoutineList, MethodRoutineShow, MethodRoutineOff and an add without
-// On. That only guards against mistakes: a caller outside its agent's pane isn't known.
+// On. That only guards against mistakes: a caller that doesn't run under its agent isn't known.
 const (
 	MethodRoutineList = "routine_list" // gives Routines
 	MethodRoutineShow = "routine_show" // takes a RoutineShow and gives a Routine
@@ -161,6 +161,11 @@ const (
 	MethodRoutineRun    = "routine_run"
 	MethodRoutineSkip   = "routine_skip" // forgets the missed starts
 	MethodRoutineDelete = "routine_delete"
+
+	// MethodRoutineOpen takes a RoutineOpen. It goes to the agent of a run that goes on, and
+	// closes the Dashboard float that asked. The answer of an ended run, or why it failed,
+	// opens in a float. It fails with CodeFailed when there is nothing to show.
+	MethodRoutineOpen = "routine_open"
 )
 
 // Codes of an Error.
@@ -581,6 +586,13 @@ type RoutineName struct {
 type RoutineShow struct {
 	RoutineName
 	Run int64 `json:"run,omitempty"` // the ID of the only one to give, with its whole answer
+}
+
+type RoutineOpen struct {
+	RoutineName
+	Run int64 `json:"run,omitempty"` // or 0 for the one that goes on, else the newest
+	// Block is the pane over whose tab an answer opens, or empty for the one in Hello.Block.
+	Block string `json:"block_id,omitempty"`
 }
 
 // RoutineEdit has a nil for what stays as it is. In a new routine that is the caller's

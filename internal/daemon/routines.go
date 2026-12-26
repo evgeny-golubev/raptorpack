@@ -229,7 +229,7 @@ func (r *routines) follow(run routine.Run) error {
 	if i < 0 {
 		return nil
 	}
-	_, err = r.hubs.talk.threads.Say(ctx, threads.Caller{Author: threads.Raptorpack, Tab: tab}, 0, endText(list[i].Name, run), now)
+	_, err = r.hubs.talk.threads.Say(ctx, threads.Caller{Author: threads.Routine, Tab: tab}, 0, endText(list[i].Name, run), now)
 	return err
 }
 

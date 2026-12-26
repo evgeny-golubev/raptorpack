@@ -106,6 +106,23 @@ func newTalkAgent(t *testing.T, fake *rextest.Server, block, name string) *talkA
 	return a
 }
 
+// newTalkUser runs commands as the user does in a pane's shell. It is a child of launchd,
+// since an agent can be running the tests.
+func newTalkUser(t *testing.T, block string) *talkAgent {
+	t.Helper()
+	binary, err := os.Executable()
+	talkMust(t, err)
+	stdin, in, inErr := os.Pipe()
+	out, stdout, outErr := os.Pipe()
+	talkMust(t, err, inErr, outErr)
+	t.Cleanup(func() { _, _ = in.Close(), out.Close() })
+	cmd := exec.Command("/bin/sh", "-c", `exec 3<&0; "$0" "-test.run=^TestTalkAgent$" <&3 &`, binary)
+	cmd.Env = append(os.Environ(), "TALK_TEST_AGENT=1", "REX_BLOCK="+block)
+	cmd.Stdin, cmd.Stdout = stdin, stdout
+	talkMust(t, cmd.Run(), stdin.Close(), stdout.Close())
+	return &talkAgent{t: t, block: block, in: in, out: bufio.NewReader(out)}
+}
+
 func (a *talkAgent) start(stdin string, args ...string) <-chan talkResult {
 	a.t.Helper()
 	talkMust(a.t, json.NewEncoder(a.in).Encode(talkRun{args, stdin}))

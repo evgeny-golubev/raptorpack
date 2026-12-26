@@ -143,8 +143,11 @@ func ChatName(from string) string {
 }
 
 func speaker(s threads.Speaker) string {
-	if s.Author == threads.User {
+	switch s.Author {
+	case threads.User:
 		return "you"
+	case threads.Routine:
+		return "routine's agent"
 	}
 	return cmp.Or(s.Name, string(s.Author))
 }

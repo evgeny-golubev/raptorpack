@@ -9,6 +9,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -55,18 +56,46 @@ func (r *routines) named(action string, do func(ctx context.Context, id int64) e
 	})
 }
 
-// asAgent is the name of an agent that calls, or empty for everyone else. The conversation
-// doesn't know a oneshot of the Hub.
+// asAgent is the name of an agent that calls, or empty for everyone else. It looks at what
+// the caller runs under, as the pane is only what it says. The conversation doesn't know a
+// oneshot of the Hub.
 func (r *routines) asAgent(ctx context.Context, who talker) (string, error) {
-	if who.Author == threads.Agent || who.pane == "" {
+	if who.Author == threads.Agent || who.Author == threads.User {
 		return who.name, nil
 	}
+	running, err := r.hubs.talk.processes(ctx, 0)
+	if _, known := running[who.pid]; err == nil && !known {
+		err = fmt.Errorf("the process %d isn't there", who.pid)
+	}
+	if err != nil {
+		return "", fmt.Errorf("can't tell whether you or an agent runs this, so nothing was changed. Try again: %w", err)
+	}
+	above := agentAbove(who.pid, running)
+	if above.Kind != "" {
+		for _, a := range r.hubs.model.status().Agents {
+			if identity(a) != above {
+				continue
+			}
+			if m, err := r.hubs.talk.threads.MemberIn(ctx, a.BlockID); err != nil || m.ID != 0 {
+				return m.Name, err
+			}
+		}
+	}
 	open, err := r.hubs.runs.Open(ctx)
-	i := slices.IndexFunc(open, func(run hub.Run) bool { return run.Block == who.pane })
-	if i < 0 {
+	if err != nil {
 		return "", err
 	}
-	return cmp.Or(open[i].Name, open[i].ID), nil
+	from := []string{who.pane} // and the panes whose program the caller runs under
+	programs := ancestors(who.pid, running)
+	for _, p := range r.hubs.model.allPanes().panes {
+		if slices.ContainsFunc(programs, func(a rex.Proc) bool { return a.PID == p.pid }) {
+			from = append(from, p.block)
+		}
+	}
+	if i := slices.IndexFunc(open, func(run hub.Run) bool { return run.Block != "" && slices.Contains(from, run.Block) }); i >= 0 {
+		return cmp.Or(open[i].Name, open[i].ID), nil
+	}
+	return string(above.Kind), nil
 }
 
 func (r *routines) userOnly(ctx context.Context, who talker, action, name string) error {
@@ -100,15 +129,22 @@ func (r *routines) show(ctx context.Context, _ talker, p wire.RoutineShow) (any,
 	if p.Run == 0 {
 		return shown, nil
 	}
-	i := slices.IndexFunc(found.Runs, func(run routine.Run) bool { return run.ID == p.Run })
-	if i < 0 {
-		return nil, fmt.Errorf("%s has no run %d. `%s` lists the last ones", found.Name, p.Run,
-			wire.RoutineCommand("raptorpack", "show", found.Name))
+	i, err := runIndex(found, p.Run)
+	if err != nil {
+		return nil, err
 	}
 	run := shown.Runs[i]
 	run.Error, run.Answer = found.Runs[i].Error, found.Runs[i].Answer
 	shown.Runs = []wire.RoutineRun{run}
 	return shown, nil
+}
+
+func runIndex(r routine.Routine, id int64) (int, error) {
+	i := slices.IndexFunc(r.Runs, func(run routine.Run) bool { return run.ID == id })
+	if i < 0 {
+		return 0, fmt.Errorf("%s has no run %d. `%s` lists the last ones", r.Name, id, wire.RoutineCommand("raptorpack", "show", r.Name))
+	}
+	return i, nil
 }
 
 func (r *routines) add(ctx context.Context, who talker, p wire.RoutineEdit) (any, error) {

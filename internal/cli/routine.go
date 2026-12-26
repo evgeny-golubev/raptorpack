@@ -35,6 +35,7 @@ func routineActions() []routineAction {
 		{"on", "Let a routine start by its schedule: routine on NAME", "on NAME [--json]\n", routineCall(wire.MethodRoutineOn, routineNow)},
 		{"off", "Keep a routine from starting by itself: routine off NAME", "off NAME [--json]\n", routineCall(wire.MethodRoutineOff, routineNow)},
 		{"run", "Start a routine now, also one that is off: routine run NAME", "run NAME [--json]\n", routineCall(wire.MethodRoutineRun, routineStarted)},
+		{"open", "Go to the agent of a run, or read its answer: routine open NAME --run 12", routineOpenHelp, routineOpen},
 		{"skip", "Forget the starts that a routine missed: routine skip NAME", "skip NAME [--json]\n", routineCall(wire.MethodRoutineSkip, routineNow)},
 		{
 			"delete", "Delete a routine with its runs: routine delete NAME",
@@ -77,6 +78,13 @@ Changes only what is given. Only the user may do that. With - for the task it's 
 	routineShowHelp = `show NAME [--run 12] [--json]
 
   --run NUMBER   Show that run with its whole answer
+`
+	routineOpenHelp = `open NAME [--run 12] [--block BLOCK]
+
+Goes to the agent while the run goes on. Else a float shows the whole answer, or why the run failed. Only the user may do that.
+
+  --run NUMBER    Open that run, and not the one that goes on or else the newest
+  --block BLOCK   Open the answer over the tab of this pane, and not of this command's
 `
 )
 
@@ -404,6 +412,18 @@ func routineShow(t *talk, args []string) int {
 		say = routineRunText
 	}
 	return t.routineDo(wire.MethodRoutineShow, p, "", say)
+}
+
+func routineOpen(t *talk, args []string) int {
+	var p wire.RoutineOpen
+	t.number("run", &p.Run, parseNumber)
+	t.flags.StringVar(&p.Block, "block", "", "")
+	name, code, done := t.routineName(args)
+	if done {
+		return code
+	}
+	p.RoutineName = name
+	return t.run(wire.MethodRoutineOpen, p, "", func(json.RawMessage) error { return nil })
 }
 
 func routineText(r wire.Routine) string {

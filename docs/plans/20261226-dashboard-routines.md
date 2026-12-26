@@ -401,11 +401,11 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 15
 
-- [ ] `raptorpack routine open NAME [--run N] --block BLOCK`: a run that goes shows its Hub float or goes to its agent's pane
-- [ ] an ended run opens its whole answer, or the reason it failed, in a float over the tab of BLOCK, with the file viewer and the private files of `diff`
-- [ ] a routine's answer in CHAT reads as what its agent said, never as RaptorPack's own words or the user's approval, also for an agent that reads the thread
-- [ ] write tests for a running, ended, failed and skipped run, an agent whose pane is gone, and the file's removal
-- [ ] run tests - must pass
+- [x] `raptorpack routine open NAME [--run N] --block BLOCK`: a run that goes shows its Hub float or goes to its agent's pane
+- [x] an ended run opens its whole answer, or the reason it failed, in a float over the tab of BLOCK, with the file viewer and the private files of `diff`
+- [x] a routine's answer in CHAT reads as what its agent said, never as RaptorPack's own words or the user's approval, also for an agent that reads the thread
+- [x] write tests for a running, ended, failed and skipped run, an agent whose pane is gone, and the file's removal
+- [x] run tests - must pass
 
 ### Task 17: Routines from end to end
 

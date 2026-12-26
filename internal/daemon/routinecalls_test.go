@@ -1,12 +1,17 @@
 package daemon
 
 import (
+	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -182,11 +187,65 @@ func TestRoutineCallsOfAgents(t *testing.T) {
 	if off := d.calls(d.claude, wire.MethodRoutineOff, name); off.Enabled {
 		t.Errorf("off: %+v", off)
 	}
-	// A shell that only names an agent's pane, and one without a pane.
-	for _, from := range []talkPane{{d.claude.block, 0}, {}} {
+	// A shell that only names an agent's pane, and one without a pane or in one of its own.
+	for _, from := range []talkPane{{d.claude.block, 0}, {}, d.shell} {
 		if on := d.calls(from, wire.MethodRoutineOn, name); !on.Enabled {
 			t.Errorf("from %+v: %+v", from, on)
 		}
 		d.calls(d.shell, wire.MethodRoutineOff, name)
 	}
+}
+
+// The pane is only what the caller says, so what it runs under counts.
+func TestRoutineCallsFromUnderAnAgent(t *testing.T) {
+	d := newRoutineCalls(t)
+	d.calls(d.shell, wire.MethodRoutineAdd, d.edit("nightly", nil))
+	name := wire.RoutineName{Name: "nightly"}
+	d.h.mu.Lock()
+	started, err := d.h.start(t.Context(), talker{pane: d.claude.block}, wire.HubStart{Agent: "pi", Task: "look"})
+	d.h.mu.Unlock()
+	uiMust(t, err)
+	oneshot := started.(wire.HubStarted).HubRun
+	d.rex.SetProcess(oneshot.BlockID, program(300, "login", "/src"))
+	eventually(t, "the oneshot's login", func() bool {
+		return slices.ContainsFunc(d.h.model.allPanes().panes, func(p rexPane) bool { return p.block == oneshot.BlockID && p.pid == 300 })
+	})
+	ps := d.processes
+	d.processes = func(ctx context.Context, pid int) (map[int]agent.Process, error) {
+		running, err := ps(ctx, pid)
+		running[301], running[300] = agent.Process{Parent: 300, Argv0: "node"}, agent.Process{Parent: 1, Argv0: "login"}
+		return running, err
+	}
+	side := d.talkTrial.opens("Sidecar: api", sidecarFlavor)
+
+	for what, c := range map[string]struct {
+		from talkPane
+		by   string
+	}{
+		"without a pane":                     {talkPane{"", 102}, "codex-1"},
+		"with a shell's pane":                {talkPane{d.shell.block, 102}, "codex-1"},
+		"with another agent's pane":          {talkPane{d.claude.block, 102}, "codex-1"},
+		"with a sidecar's pane":              {talkPane{side.block, 102}, "codex-1"},
+		"an agent that nobody knows":         {talkPane{"", 105}, "claude"},
+		"a oneshot that shows as no agent":   {talkPane{"", 301}, oneshot.ID},
+		"a shell in the pane of the oneshot": {talkPane{oneshot.BlockID, 0}, oneshot.ID},
+	} {
+		wantRefused(t, what, d.asks(c.from, wire.MethodRoutineOn, name, nil), "failed", "only the user may do this")
+		if added := d.calls(c.from, wire.MethodRoutineAdd, d.edit("by "+what, nil)); added.AddedBy != c.by {
+			t.Errorf("%s: added by %q, want %q", what, added.AddedBy, c.by)
+		}
+	}
+	d.rex.SetPlugins(rex.Plugin{Name: "raptorpack", PID: pluginPID})
+	d.runBy(pluginPID, noTerminal)
+	if on := d.calls(side, wire.MethodRoutineOn, name); !on.Enabled {
+		t.Errorf("from the sidecar: %+v", on)
+	}
+
+	d.processes = func(context.Context, int) (map[int]agent.Process, error) { return nil, errors.New("no ps") }
+	const why = "can't tell whether you or an agent runs this, so nothing was changed. Try again: no ps"
+	wantRefused(t, "on", d.asks(talkPane{}, wire.MethodRoutineOn, name, nil), "failed", why)
+	wantRefused(t, "add", d.asks(talkPane{}, wire.MethodRoutineAdd, d.edit("more", nil), nil), "failed", why)
+	uiMust(t, d.asks(talkPane{}, wire.MethodRoutineList, nil, nil))
+	d.processes = func(context.Context, int) (map[int]agent.Process, error) { return map[int]agent.Process{1: {}}, nil }
+	wantRefused(t, "a caller that ps doesn't have", d.asks(talkPane{}, wire.MethodRoutineOn, name, nil), "failed", "can't tell whether")
 }

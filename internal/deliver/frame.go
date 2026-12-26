@@ -123,6 +123,8 @@ func speaker(s threads.Speaker) string {
 		return "the user"
 	case threads.Raptorpack:
 		return "raptorpack"
+	case threads.Routine:
+		return "a routine's agent"
 	case threads.Agent:
 		return cleanName(s.Name)
 	}

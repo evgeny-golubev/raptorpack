@@ -52,6 +52,7 @@ type sidecars struct {
 	failures map[string]string // the logged ones, by the message
 	fed      map[string]string // the tab of each sidecar that the feed has
 	diffs    map[string]string // the diff split of each sidecar that has one
+	answer   string            // the float with a routine's answer, or empty
 	done     bool              // closeAll ran, so none opens again
 }
 
@@ -219,6 +220,7 @@ func (s *sidecars) ready() ([]wire.AgentPane, map[string]uiPane, bool) {
 		s.instance, s.tries, s.widths = now.Rex.InstanceID, map[string]int{}, map[string]int{}
 		clear(s.lost)
 		clear(s.diffs)
+		s.answer = ""
 		s.stopFeeds()
 	}
 	return now.Agents, flavoredSidecars(s.ui.panes(s.instance)), true
@@ -235,11 +237,11 @@ func flavoredSidecars(panes map[string]uiPane) map[string]uiPane {
 }
 
 // closeOld closes the terminal panes that RaptorPack 2.0 opened (sidecars, strips,
-// the Dashboard, floats), as their commands are gone. Hub runs' panes and diff
-// splits are the only flavorless ones still opened. It also closes the diff
-// splits that no sidecar owns, such as those of a daemon that stopped.
+// the Dashboard, floats), as their commands are gone. Hub runs' panes, diff
+// splits and routines' answers are the only flavorless ones still opened. It also closes the
+// diff splits and answers that this daemon didn't open.
 func (s *sidecars) closeOld(ctx context.Context) {
-	owned := map[string]bool{}
+	owned := map[string]bool{s.answer: true}
 	for _, split := range s.diffs {
 		owned[split] = true
 	}
@@ -593,6 +595,7 @@ func (s *sidecars) closeAll(ctx context.Context) {
 	if !ok {
 		return
 	}
+	s.note("answer not closed", s.closeAnswer(ctx))
 	all, err := s.allSessions(ctx)
 	s.note("sidecars not looked for", err)
 	s.findLost(ctx, s.look(ctx, agents, ours, all...), ours)

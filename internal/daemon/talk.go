@@ -239,6 +239,7 @@ type talker struct {
 	name string      // only an agent's or a routine's
 	tab  threads.Tab // that of the pane, or the one that was named
 	pane string      // only what the client says
+	pid  int         // of the client, or 0
 }
 
 type talkMethod func(ctx context.Context, who talker, params json.RawMessage) (any, error)
@@ -326,7 +327,7 @@ func (t *talk) call(ctx context.Context, c *client, method string, params json.R
 // say it.
 func (t *talk) caller(ctx context.Context, c *client) (talker, error) {
 	block := c.hello.Block
-	who := talker{Caller: threads.Caller{Author: threads.Unknown}, pane: block}
+	who := talker{Caller: threads.Caller{Author: threads.Unknown}, pane: block, pid: c.pid}
 	if block == "" {
 		return who, nil
 	}
@@ -357,6 +358,13 @@ func (t *talk) caller(ctx context.Context, c *client) (talker, error) {
 
 // agentAbove is the nearest agent that a process runs under, as a hook finds its own.
 func agentAbove(pid int, running map[int]agent.Process) agent.Identity {
+	id, _ := agent.Detect(rex.Process{Ancestors: ancestors(pid, running)})
+	id.Started = running[id.PID].Started
+	return id
+}
+
+// ancestors are the process itself and those that it runs under.
+func ancestors(pid int, running map[int]agent.Process) []rex.Proc {
 	var above []rex.Proc
 	for len(above) < len(running) {
 		p, ok := running[pid]
@@ -366,9 +374,7 @@ func agentAbove(pid int, running map[int]agent.Process) agent.Identity {
 		above = append(above, rex.Proc{PID: pid, Argv0: p.Argv0})
 		pid = p.Parent
 	}
-	id, _ := agent.Detect(rex.Process{Ancestors: above})
-	id.Started = running[id.PID].Started
-	return id
+	return above
 }
 
 // isUser tells whether RaptorPack's Lua plugin has run the caller for one of our

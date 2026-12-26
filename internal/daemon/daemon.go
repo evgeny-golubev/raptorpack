@@ -133,6 +133,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	reading := newDashboards(m, conversation, from, writer, dash.opened)
 	dash.woken = reading.woken
 	sidecars.handle(ctx, s)
+	scheduled.handleOpen(s, dash, sidecars)
 	strips := newPonds(sidecars, pondWoken)
 	strips.handle(ctx, s)
 	s.handle(methodUninstall, func(ctx context.Context, _ wire.Hello, _ json.RawMessage) (any, *wire.Error) {

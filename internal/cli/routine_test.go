@@ -61,6 +61,8 @@ func TestRoutineArguments(t *testing.T) {
 		{[]string{"off", "my", "routine"}, "in quotes when its name has spaces"},
 		{[]string{"run", "nightly", "--on"}, "not defined: -on"},
 		{[]string{"skip"}, "name one routine"},
+		{[]string{"open", "--block", "b"}, "name one routine"},
+		{[]string{"open", "nightly", "--run", "x"}, `"x" isn't a number from 1`},
 		{[]string{"delete"}, "name one routine"},
 		{[]string{"add"}, "the routine's name is missing"},
 		{[]string{"add", "nightly", "--", "fix it"}, "name the agent with --agent"},
@@ -118,6 +120,9 @@ func TestRoutineCalls(t *testing.T) {
 		{[]string{"on", "nightly"}, "", routineAs(on), `routine_on {"name":"nightly"}`, []string{"nightly is on, every day 09:00, next today 09:00.\n"}},
 		{[]string{"off", "nightly"}, "", routineAs(nil), `routine_off {"name":"nightly"}`, []string{"nightly is off, every day 09:00.\n"}},
 		{[]string{"skip", "nightly"}, "", routineAs(on), `routine_skip {"name":"nightly"}`, []string{"nightly is on"}},
+		{[]string{"open", "nightly"}, "", wire.Routine{}, `routine_open {"name":"nightly"}`, nil},
+		{[]string{"open", "nightly", "--run", "12", "--block", "block:7"}, "", wire.Routine{},
+			`routine_open {"name":"nightly","run":12,"block_id":"block:7"}`, nil},
 		{[]string{"run", "nightly"}, "", routineAs(func(r *wire.Routine) { r.Runs = []wire.RoutineRun{{ID: 12, State: "running"}} }),
 			`routine_run {"name":"nightly"}`, []string{"nightly has started. ", " routine show nightly --run 12`"}},
 		{[]string{"delete", "nightly"}, "", routineAs(func(r *wire.Routine) { r.Runs = []wire.RoutineRun{{ID: 12, State: "running"}} }),
@@ -236,13 +241,13 @@ func TestRoutineRun(t *testing.T) {
 	sidecarStub(t, func() { t.Error("started") })
 	claude := newTalkAgent(t, fake, first, "claude")
 	testenv.Eventually(t, "the agent is known", func() bool { return strings.Contains(claude.run("who").Stdout, "You are claude-1.") })
-	t.Setenv("REX_BLOCK", shell)
+	user := newTalkUser(t, shell)
 
 	refused := "only the user may do this, so nothing was changed. Ask the user to run `raptorpack routine "
 	claude.run("routine", "add", "it's nightly", "--agent", "codex", "--on", "--", "fix it").want(t, "an agent adds one that is on", 1, "so nothing was added")
 	added := claude.run("routine", "add", "it's nightly", "--agent", "codex", "--schedule", "0 9 * * *", "--tab", "api", "--", "fix it")
 	added.want(t, "an agent adds one", 0, "it's nightly is added and off.", "Tell the user")
-	for _, args := range [][]string{{"on"}, {"run"}, {"skip"}, {"delete"}, {"edit", "--on"}} {
+	for _, args := range [][]string{{"on"}, {"run"}, {"skip"}, {"open"}, {"delete"}, {"edit", "--on"}} {
 		claude.run(append([]string{"routine", args[0], "it's nightly"}, args[1:]...)...).want(t, "an agent: "+args[0], 1, refused+args[0]+" ")
 	}
 	claude.run("routine", "show", "it's nightly").want(t, "an agent looks", 0, "Added by  claude-1\n", "Session   work\n")
@@ -251,14 +256,15 @@ func TestRoutineRun(t *testing.T) {
 	if told == nil || told[1] != `'it'\''s nightly'` {
 		t.Fatalf("add says %q", added.Stdout)
 	}
-	talkHere("", "routine", "on", "it's nightly").want(t, "the user switches it on", 0, "it's nightly is on, every day 09:00, next ")
-	talkHere("", "routine", "run", "It's Nightly").want(t, "the user starts it", 0, "it's nightly has started.", "--run 1`")
+	user.run("routine", "on", "it's nightly").want(t, "the user switches it on", 0, "it's nightly is on, every day 09:00, next ")
+	user.run("routine", "run", "It's Nightly").want(t, "the user starts it", 0, "it's nightly has started.", "--run 1`")
 	if n := len(fake.Calls("session.new_layer")); n != 1 {
 		t.Errorf("%d panes opened", n)
 	}
-	talkHere("", "routine", "run", "it's nightly").want(t, "again", 1, "still going")
+	user.run("routine", "run", "it's nightly").want(t, "again", 1, "still going")
+	user.run("routine", "open", "it's nightly").want(t, "the user goes to it, which the fake Rex can't do", 1, "the agent didn't get the focus")
 	claude.run("routine", "list").want(t, "an agent lists", 0, "running, today ")
 	claude.run("routine", "off", "it's nightly").want(t, "an agent switches it off", 0, "it's nightly is off, every day 09:00.\n")
-	talkHere("", "routine", "delete", "it's nightly").want(t, "delete", 0, "is deleted.\nThe agent of its last run goes on.\n")
-	talkHere("", "routine", "list").want(t, "at the end", 0, "No routines.")
+	user.run("routine", "delete", "it's nightly").want(t, "delete", 0, "is deleted.\nThe agent of its last run goes on.\n")
+	user.run("routine", "list").want(t, "at the end", 0, "No routines.")
 }

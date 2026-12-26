@@ -63,22 +63,30 @@ func (s *sidecars) diff(ctx, req context.Context, p wire.SidecarDiff) *wire.Erro
 		}
 		delete(s.diffs, p.Sidecar)
 	}
-	file, err := writePatch(s.state, text)
-	if err != nil {
-		return &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
-	}
-	block, err := s.opener.open(ctx, openPane{
-		instance: s.instance, session: side.Session, tab: side.Tab, label: diffLabel + filepath.Base(p.Path),
-		folder: data.Root, args: []string{"diff", "--view", file},
+	block, err := s.view(ctx, text, openPane{
+		session: side.Session, tab: side.Tab, label: diffLabel + filepath.Base(p.Path), folder: data.Root,
 		anchor: p.Sidecar, direction: rex.SplitHorizontal, side: "before", beside: p.Sidecar,
 		share: func(string) float64 { return diffShare },
 	})
 	if err != nil {
-		_ = os.Remove(file)
 		return &wire.Error{Code: wire.CodeFailed, Message: err.Error()}
 	}
 	s.diffs[p.Sidecar] = block
 	return nil
+}
+
+// view opens p with the text in the file viewer.
+func (s *sidecars) view(ctx context.Context, text string, p openPane) (string, error) {
+	file, err := writePatch(s.state, text)
+	if err != nil {
+		return "", err
+	}
+	p.instance, p.args = s.instance, []string{"diff", "--view", file}
+	block, err := s.opener.open(ctx, p)
+	if err != nil {
+		_ = os.Remove(file)
+	}
+	return block, err
 }
 
 func diffFolder(state string) string { return filepath.Join(state, "diff") }

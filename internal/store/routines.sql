@@ -40,3 +40,7 @@ CREATE TABLE routine_runs (
 ) STRICT;
 CREATE INDEX runs_of_routine ON routine_runs (routine_id);
 CREATE UNIQUE INDEX one_run_at_once ON routine_runs (routine_id) WHERE state = 'running';
+
+-- Said by a routine's agent, which has no name in the conversation.
+ALTER TABLE posts ADD COLUMN by_routine INTEGER NOT NULL DEFAULT 0
+  CHECK (by_routine = 0 OR by_routine = 1 AND author = 'unknown');

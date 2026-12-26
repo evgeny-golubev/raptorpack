@@ -19,7 +19,8 @@ const (
 	Agent      Author = "agent"
 	User       Author = "user"       // only from a raptorpack pane
 	Unknown    Author = "unknown"    // everyone else
-	Raptorpack Author = "raptorpack" // also for the user's routines
+	Raptorpack Author = "raptorpack" // also for what the user's routines ask
+	Routine    Author = "routine"    // an agent that a routine started, for its answer
 
 	KindAsk    PostKind = "ask"
 	KindSay    PostKind = "say"
@@ -34,7 +35,7 @@ const (
 // only what it says, and it can be the agent that was asked. A plain Codex runs its
 // commands outside its pane.
 type Caller struct {
-	Author Author // Raptorpack only within the daemon
+	Author Author // Raptorpack and Routine only within the daemon
 	Member int64  // only an agent's
 	Tab    int64  // an agent's is the one of its member. 0 when the caller has none
 }
@@ -194,8 +195,9 @@ func addThread(ctx context.Context, tx *sql.Tx, tab int64) (int64, error) {
 
 // addPost gives the post back with its ID, its time and who wrote it.
 func addPost(ctx context.Context, tx *sql.Tx, who Caller, p Post, now time.Time) (Post, error) {
-	result, err := tx.ExecContext(ctx, `INSERT INTO posts (thread_id, author, member_id, kind, request_id, text, created_at)
-		VALUES (?, ?, nullif(?, 0), ?, nullif(?, 0), ?, ?)`, p.Thread, who.Author, who.Member, p.Kind, p.Request, p.Text, now.Unix())
+	result, err := tx.ExecContext(ctx, `INSERT INTO posts (thread_id, author, by_routine, member_id, kind, request_id, text, created_at)
+		VALUES (?1, iif(?2 = 'routine', 'unknown', ?2), ?2 = 'routine', nullif(?3, 0), ?4, nullif(?5, 0), ?6, ?7)`,
+		p.Thread, who.Author, who.Member, p.Kind, p.Request, p.Text, now.Unix())
 	if err != nil {
 		return Post{}, err
 	}
@@ -214,7 +216,7 @@ func addPost(ctx context.Context, tx *sql.Tx, who Caller, p Post, now time.Time)
 func loadPosts(ctx context.Context, tx *sql.Tx, own int64, where string, args ...any) ([]Post, error) {
 	posts, err := load(ctx, tx, func(p *Post) []any {
 		return []any{&p.ID, &p.Thread, &p.From.Author, &p.From.Member, &p.Kind, &p.Request, &p.Text, &p.At}
-	}, `SELECT id, thread_id, author, coalesce(member_id, 0), kind, coalesce(request_id, 0), text, created_at
+	}, `SELECT id, thread_id, iif(by_routine, 'routine', author), coalesce(member_id, 0), kind, coalesce(request_id, 0), text, created_at
 		FROM posts p WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err

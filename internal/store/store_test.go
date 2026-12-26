@@ -344,6 +344,7 @@ func TestWrongStates(t *testing.T) {
 		"an answer to nothing":               `INSERT INTO posts (thread_id, author, kind, text, created_at) VALUES (1, 'user', 'answer', 'yes', 1)`,
 		"an agent as the user":               `INSERT INTO posts (thread_id, author, member_id, kind, text, created_at) VALUES (1, 'user', 1, 'say', 'x', 1)`,
 		"an agent without a name":            `INSERT INTO posts (thread_id, author, kind, text, created_at) VALUES (1, 'agent', 'say', 'x', 1)`,
+		"a routine's words as raptorpack's":  `INSERT INTO posts (thread_id, author, by_routine, kind, text, created_at) VALUES (1, 'raptorpack', 1, 'say', 'x', 1)`,
 		"a name given out twice":             `INSERT INTO members (tab_id, agent, number, state) VALUES (1, 'claude', 1, 'away')`,
 		"two agents in a pane":               `INSERT INTO members (tab_id, agent, number, state, block_id) VALUES (2, 'pi', 1, 'here', 'b1')`,
 		"an agent here without a pane":       `INSERT INTO members (tab_id, agent, number, state) VALUES (2, 'pi', 1, 'here')`,
