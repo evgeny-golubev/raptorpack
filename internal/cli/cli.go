@@ -32,6 +32,7 @@ func commands() []command {
 		{"hub", "Run other agents in this tab: hub run codex \"task\" --wait 600, hub read ID", runHub},
 		{"pond", "Open or close the tab's crab pond: pond toggle", runPond},
 		{"read", "Show the newest messages, --thread t7 or --request 42 only those", runRead},
+		{"routine", "Start saved prompts on a schedule or by hand: routine list, routine add NAME --agent codex --schedule \"0 9 * * 1-5\" -- \"task\"", runRoutine},
 		{"say", "Add a note for the other agents, which wakes nobody: say \"text\"", runSay},
 		{"select", "Show an agent's details in a sidecar without moving the focus: select --sidecar BLOCK --agent BLOCK", runSelect},
 		{"settings", "Show or change a setting as JSON: settings list, settings get KEY, settings set KEY VALUE", runSettings},

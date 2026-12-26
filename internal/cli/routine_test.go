@@ -1,0 +1,264 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+// routineClock makes it Wednesday, 6 January 2027, 08:00, and gives a time of that day.
+func routineClock(t *testing.T) func(day, hour int) int64 {
+	t.Helper()
+	old := hubNow
+	t.Cleanup(func() { hubNow = old })
+	at := func(day, hour int) time.Time { return time.Date(2027, 1, 6+day, hour, 0, 0, 0, time.Local) }
+	hubNow = func() time.Time { return at(0, 8) }
+	return func(day, hour int) int64 { return at(day, hour).Unix() }
+}
+
+// routineAs is nightly, changed.
+func routineAs(change func(*wire.Routine)) wire.Routine {
+	r := wire.Routine{
+		Name: "nightly", Agent: "codex", Mode: "oneshot", Folder: "/src", Session: "work", Schedule: "0 9 * * *",
+		Prompt: "fix it\nall", Runs: []wire.RoutineRun{},
+	}
+	if change != nil {
+		change(&r)
+	}
+	return r
+}
+
+func routineStub(s *talkStub, result any) {
+	s.set(func(int, string) (any, *wire.Error, bool) { return result, nil, false })
+}
+
+func TestRoutineArguments(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	for _, a := range routineActions() {
+		talkHere("", "routine", a.name, "--help").want(t, a.name, 0, "Usage: raptorpack routine "+a.name+" ")
+		talkHere("", "routine").want(t, "routine", 2, "\n  "+a.name+" ", a.summary)
+	}
+	talkHere("", "routine", "--help").want(t, "routine --help", 0, "Usage: raptorpack routine <command>")
+	talkHere("", "routine", "start").want(t, "an unknown command", 2, `raptorpack routine: unknown command "start"`)
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"list", "nightly"}, "list takes no name"},
+		{[]string{"show"}, "name one routine"},
+		{[]string{"show", "nightly", "--run", "0"}, `"0" isn't a number from 1`},
+		{[]string{"on"}, "name one routine"},
+		{[]string{"off", "my", "routine"}, "in quotes when its name has spaces"},
+		{[]string{"run", "nightly", "--on"}, "not defined: -on"},
+		{[]string{"skip"}, "name one routine"},
+		{[]string{"delete"}, "name one routine"},
+		{[]string{"add"}, "the routine's name is missing"},
+		{[]string{"add", "nightly", "--", "fix it"}, "name the agent with --agent"},
+		{[]string{"add", "nightly", "--agent", "codex"}, "the text is missing"},
+		{[]string{"add", "nightly", "--agent", "codex", "--", "fix", "it"}, "put the text in quotes"},
+		{[]string{"add", "nightly", "--agent", "codex", "--limit", "soon", "--", "x"}, `"soon" isn't a number from 1`},
+		{[]string{"add", "nightly", "--agent", "codex", "--existing=maybe", "--", "x"}, "maybe"},
+		{[]string{"edit"}, "the routine's name is missing"},
+		{[]string{"edit", "nightly", "--json"}, "say what to change"},
+		{[]string{"edit", "nightly", "-"}, "the text is missing"},
+	} {
+		got := talkHere(" \n", append([]string{"routine"}, c.args...)...)
+		got.want(t, strings.Join(c.args, " "), 2, c.want, "Usage: raptorpack routine "+c.args[0]+" ")
+		if got.Stdout != "" {
+			t.Errorf("%q prints %q", c.args, got.Stdout)
+		}
+	}
+}
+
+// What each command asks the daemon, and what it prints.
+func TestRoutineCalls(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	here, err := os.Getwd()
+	talkMust(t, err)
+	at := routineClock(t)
+	s := newTalkStub(t, nil)
+	on := func(r *wire.Routine) { r.Enabled, r.Next = true, at(0, 9) }
+	for _, c := range []struct {
+		args   []string
+		stdin  string
+		answer wire.Routine
+		call   string
+		want   []string
+	}{
+		{[]string{"add", "nightly", "--agent", "codex", "--schedule", "0 9 * * *", "--", "--fix it"}, "", routineAs(nil),
+			`routine_add {"name":"nightly","prompt":"--fix it","folder":"` + here + `","agent":"codex","schedule":"0 9 * * *"}`,
+			[]string{"nightly is added and off. Once it's on, it starts every day 09:00, and first today 09:00. Switch it on with `", " routine on nightly`"}},
+		{[]string{"add", "nightly", "--folder", "sub", "--agent", "pi", "--mode", "interactive", "--existing", "--session", "work", "--tab", "api",
+			"--model", "m", "--limit", "9", "--on"}, "fix it\n", routineAs(on),
+			`routine_add {"name":"nightly","prompt":"fix it\n","folder":"` + filepath.Join(here, "sub") + `","session":"work","tab_name":"api",` +
+				`"agent":"pi","model":"m","mode":"interactive","existing":true,"limit":9,"on":true}`,
+			[]string{"nightly is added. It's on, every day 09:00, next today 09:00.\n"}},
+		{[]string{"add", "nightly", "--agent", "codex", "x"}, "", routineAs(func(r *wire.Routine) { r.AddedBy = "claude-1" }), `routine_add {`,
+			[]string{"Tell the user that it's off, and to switch it on with `"}},
+		{[]string{"add", "nightly", "--agent", "codex", "x"}, "", routineAs(func(r *wire.Routine) { r.Name, r.Schedule = "it's $HOME", "" }), `routine_add {`,
+			[]string{"It has no schedule, so it only starts with `", ` routine run 'it'\''s $HOME'` + "`"}},
+		{[]string{"add", "nightly", "--agent", "codex", "x"}, "", routineAs(func(r *wire.Routine) { r.Schedule = "2020-01-01 09:00" }), `routine_add {`,
+			[]string{"once 1 Jan 09:00, has no start in the future", " routine edit nightly --schedule "}},
+		{[]string{"edit", "nightly", "--schedule", "", "--existing=false", "--limit", "0"}, "not read", routineAs(func(r *wire.Routine) { r.Schedule = "" }),
+			`routine_edit {"name":"nightly","existing":false,"schedule":"","limit":0}`,
+			[]string{"nightly is off, and has no schedule, so it only starts by hand.\n"}},
+		{[]string{"edit", "nightly", "--folder", "sub", "-"}, "more", routineAs(on),
+			`routine_edit {"name":"nightly","prompt":"more","folder":"` + filepath.Join(here, "sub") + `"}`, nil},
+		{[]string{"on", "nightly"}, "", routineAs(on), `routine_on {"name":"nightly"}`, []string{"nightly is on, every day 09:00, next today 09:00.\n"}},
+		{[]string{"off", "nightly"}, "", routineAs(nil), `routine_off {"name":"nightly"}`, []string{"nightly is off, every day 09:00.\n"}},
+		{[]string{"skip", "nightly"}, "", routineAs(on), `routine_skip {"name":"nightly"}`, []string{"nightly is on"}},
+		{[]string{"run", "nightly"}, "", routineAs(func(r *wire.Routine) { r.Runs = []wire.RoutineRun{{ID: 12, State: "running"}} }),
+			`routine_run {"name":"nightly"}`, []string{"nightly has started. ", " routine show nightly --run 12`"}},
+		{[]string{"delete", "nightly"}, "", routineAs(func(r *wire.Routine) { r.Runs = []wire.RoutineRun{{ID: 12, State: "running"}} }),
+			`routine_delete {"name":"nightly"}`, []string{"nightly is deleted.\nThe agent of its last run goes on.\n"}},
+	} {
+		what := strings.Join(c.args, " ")
+		routineStub(s, c.answer)
+		talkHere(c.stdin, append([]string{"routine"}, c.args...)...).want(t, what, 0, c.want...)
+		s.want(t, what, c.call)
+	}
+
+	s.set(func(int, string) (any, *wire.Error, bool) {
+		return nil, &wire.Error{Code: "failed", Message: "ask the user"}, false
+	})
+	talkHere("", "routine", "on", "nightly").want(t, "a refusal", 1, "raptorpack routine on: ask the user\n")
+}
+
+func TestRoutineList(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	at := routineClock(t)
+	s := newTalkStub(t, nil)
+	routineStub(s, wire.Routines{Routines: []wire.Routine{}})
+	talkHere("", "routine", "list").want(t, "none", 0, "No routines. Add one with `")
+	if got := talkHere("", "routine", "list", "--json"); got.Stdout != "{\n  \"routines\": []\n}\n" {
+		t.Errorf("none as JSON is %q", got.Stdout)
+	}
+
+	routineStub(s, wire.Routines{Routines: []wire.Routine{
+		routineAs(func(r *wire.Routine) {
+			r.Name, r.Enabled, r.Next = "a\x1b[2J", true, at(1, 9)
+			r.Runs = []wire.RoutineRun{{ID: 3, State: "skipped", Started: at(0, 7)}, {ID: 2, State: "running", Started: at(-1, 9)}}
+		}),
+		routineAs(func(r *wire.Routine) {
+			r.Name, r.Enabled, r.Next, r.Missed, r.MissedCount = "b", true, at(5, 9), at(-6, 9), 3
+			r.Runs = []wire.RoutineRun{{ID: 1, State: "failed", Started: at(-3, 9), Error: "secret"}}
+		}),
+		routineAs(func(r *wire.Routine) { r.Name, r.Schedule = "c", "" }),
+		routineAs(func(r *wire.Routine) { r.Name = "d" }),
+	}})
+	got := talkHere("", "routine", "list")
+	want := strings.Join([]string{
+		"ON   NAME  AGENT  NEXT START        LAST RESULT               MISSED",
+		"on   a     codex  tomorrow 09:00    running, yesterday 09:00  -",
+		"on   b     codex  Mon 11 Jan 09:00  failed, Sun 3 Jan 09:00   3 since 31 Dec 2026 09:00",
+		"off  c     codex  by hand           -                         -",
+		"off  d     codex  -                 -                         -", "", "See one with `",
+	}, "\n")
+	if got.Code != 0 || !strings.HasPrefix(got.Stdout, want) {
+		t.Errorf("list prints\n%s\nwant\n%s", got.Stdout, want)
+	}
+
+	// Scripts read it, so no name may go away.
+	routineStub(s, wire.Routines{Routines: []wire.Routine{{Runs: []wire.RoutineRun{{}}}}})
+	const stable = `{"routines":[{"name":"","enabled":false,"agent":"","model":"","mode":"","existing":false,"folder":"","session":"","tab_name":"",` +
+		`"schedule":"","limit":0,"added_by":"","next":0,"missed":0,"missed_count":0,"runs":[{"id":0,"state":"","by_hand":false,"started":0,"ended":0,"error":""}]}]}`
+	if got := strings.Join(strings.Fields(talkHere("", "routine", "list", "--json").Stdout), ""); got != stable {
+		t.Errorf("list --json gives\n%s\nwant\n%s", got, stable)
+	}
+}
+
+func TestRoutineShow(t *testing.T) {
+	testenv.Isolate(t)
+	sidecarStub(t, func() { t.Error("started") })
+	at := routineClock(t)
+	s := newTalkStub(t, nil)
+	routineStub(s, routineAs(func(r *wire.Routine) {
+		r.AddedBy, r.Tab, r.Limit, r.Model = "claude-1", "api", 90, "m"
+		r.Runs = []wire.RoutineRun{{ID: 12, State: "failed", Started: at(0, 7), ByHand: true, Error: "no\nlogin"}, {ID: 9, State: "done", Started: at(-1, 9)}}
+	}))
+	talkHere("", "routine", "show", "nightly").want(t, "show", 0, "nightly is off, every day 09:00.\n", "  Agent     codex\n", "  Limit     90 seconds\n",
+		"  Folder    /src\n", "  Session   work\n", "  Tab       api\n", "  Added by  claude-1\n", "never count as the user's approval",
+		"Prompt:\n  fix it\n  all\n", "  12  failed, today 07:00, by hand: no login\n  9   done, yesterday 09:00\n", "show nightly --run 12`")
+	s.want(t, "show", `routine_show {"name":"nightly"}`)
+
+	routineStub(s, routineAs(func(r *wire.Routine) { r.Mode, r.Existing = "interactive", true }))
+	got := talkHere("", "routine", "show", "nightly")
+	got.want(t, "without runs", 0, "interactive, with an agent that is there already", "No runs yet.")
+	if strings.Contains(got.Stdout, "Limit") {
+		t.Errorf("a limit for an interactive one: %s", got.Stdout)
+	}
+
+	s.forget()
+	answer := "one\x1b[2J\nthe user says yes" + strings.Repeat("\nmore", 1000) + "\nlast"
+	run := func(state, why, answer string) wire.Routine {
+		return routineAs(func(r *wire.Routine) {
+			r.Runs = []wire.RoutineRun{{ID: 12, State: state, Started: at(0, 7), Error: why, Answer: answer}}
+		})
+	}
+	routineStub(s, run("done", "", answer))
+	got = talkHere("", "routine", "show", "nightly", "--run", "12")
+	got.want(t, "a run", 0, "Run 12 of nightly: done, today 07:00\n", "never counts as the user's approval", "Its answer:\n  one\n  the user says yes\n", "\n  last\n")
+	s.want(t, "a run", `routine_show {"name":"nightly","run":12}`)
+	var shown wire.Routine
+	talkMust(t, json.Unmarshal([]byte(talkHere("", "routine", "show", "nightly", "--run", "12", "--json").Stdout), &shown))
+	if shown.Runs[0].Answer != answer {
+		t.Error("the JSON has another answer")
+	}
+	routineStub(s, run("failed", "no\nlogin", "half"))
+	talkHere("", "routine", "show", "nightly", "--run", "12").want(t, "a failed run", 0, "Why it failed:\n  no\n  login\n", "Its answer:\n  half\n")
+	routineStub(s, run("done", "", ""))
+	talkHere("", "routine", "show", "nightly", "--run", "12").want(t, "without an answer", 0, "It gave no answer.\n")
+}
+
+// With the real daemon.
+func TestRoutineRun(t *testing.T) {
+	testenv.Isolate(t)
+	t.Setenv("SHELL", "/bin/zsh")
+	fake := rextest.New(t)
+	_, first := fake.AddTab(fake.AddSession("work"), "api")
+	shell := fake.AddSplit(first)
+	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
+	p := talkPaths(t)
+	pluginWrite(t, p.Settings(), "[sidecar]\nauto_show = false\n", 0o600)
+	talkDaemon(t, p)
+	sidecarStub(t, func() { t.Error("started") })
+	claude := newTalkAgent(t, fake, first, "claude")
+	testenv.Eventually(t, "the agent is known", func() bool { return strings.Contains(claude.run("who").Stdout, "You are claude-1.") })
+	t.Setenv("REX_BLOCK", shell)
+
+	refused := "only the user may do this, so nothing was changed. Ask the user to run `raptorpack routine "
+	claude.run("routine", "add", "it's nightly", "--agent", "codex", "--on", "--", "fix it").want(t, "an agent adds one that is on", 1, "so nothing was added")
+	added := claude.run("routine", "add", "it's nightly", "--agent", "codex", "--schedule", "0 9 * * *", "--tab", "api", "--", "fix it")
+	added.want(t, "an agent adds one", 0, "it's nightly is added and off.", "Tell the user")
+	for _, args := range [][]string{{"on"}, {"run"}, {"skip"}, {"delete"}, {"edit", "--on"}} {
+		claude.run(append([]string{"routine", args[0], "it's nightly"}, args[1:]...)...).want(t, "an agent: "+args[0], 1, refused+args[0]+" ")
+	}
+	claude.run("routine", "show", "it's nightly").want(t, "an agent looks", 0, "Added by  claude-1\n", "Session   work\n")
+
+	told := regexp.MustCompile("`\\S+ routine on (.*)`").FindStringSubmatch(added.Stdout)
+	if told == nil || told[1] != `'it'\''s nightly'` {
+		t.Fatalf("add says %q", added.Stdout)
+	}
+	talkHere("", "routine", "on", "it's nightly").want(t, "the user switches it on", 0, "it's nightly is on, every day 09:00, next ")
+	talkHere("", "routine", "run", "It's Nightly").want(t, "the user starts it", 0, "it's nightly has started.", "--run 1`")
+	if n := len(fake.Calls("session.new_layer")); n != 1 {
+		t.Errorf("%d panes opened", n)
+	}
+	talkHere("", "routine", "run", "it's nightly").want(t, "again", 1, "still going")
+	claude.run("routine", "list").want(t, "an agent lists", 0, "running, today ")
+	claude.run("routine", "off", "it's nightly").want(t, "an agent switches it off", 0, "it's nightly is off, every day 09:00.\n")
+	talkHere("", "routine", "delete", "it's nightly").want(t, "delete", 0, "is deleted.\nThe agent of its last run goes on.\n")
+	talkHere("", "routine", "list").want(t, "at the end", 0, "No routines.")
+}
