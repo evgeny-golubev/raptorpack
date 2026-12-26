@@ -51,7 +51,7 @@ raptorpack hub read --wait 600 codex-k3n7q2xw4a
 raptorpack hub read --wait 600 agy-p2m8v4zq1c
 ```
 
-`hub read` prints at most the last 32,000 bytes of a long answer, after a `…(truncated)…` line. The whole answer is in the file that `result_file` names in `raptorpack hub status --json ID`.
+`hub read` prints at most the last 32,000 bytes of a long answer, after a `…(truncated)…` line and with credentials as `•••`. The whole answer is in the file that `result_file` names in `raptorpack hub status --json ID`.
 
 Options of `hub run`:
 

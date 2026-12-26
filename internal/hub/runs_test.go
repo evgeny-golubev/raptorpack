@@ -433,8 +433,10 @@ func TestSaved(t *testing.T) {
 	want("an answer", Failed, "the answer\n\tmore")
 	d.put("pi-1.md", "x"+strings.Repeat("é", 16_000)+"y")
 	want("a long one", Done, "…(truncated)…\n"+strings.Repeat("é", 15_999)+"y")
-	d.put("pi-1.md", "first\ncut"+strings.Repeat("x", 1_000)+"\n"+strings.Repeat("y", 31_500))
-	want("a cut line", Done, "…(truncated)…\n"+strings.Repeat("y", 31_500))
+	d.put("pi-1.md", "first\ncut"+strings.Repeat(" x", 500)+"\n"+strings.Repeat("y ", 15_750)+"y")
+	want("a cut line", Done, "…(truncated)…\n"+strings.Repeat("y ", 15_750)+"y")
+	d.put("pi-1.md", "password: hunter2\nthe end")
+	want("a credential in a whole answer", Done, "password: hunter2\nthe end")
 	long := strings.Repeat("a word ", 5_000)
 	d.put("pi-1.md", long+"\nthe end")
 	want("a long line before the end", Done, "…(truncated)…\n"+(long + "\nthe end")[len(long)+8-maxAnswer:])
@@ -451,19 +453,38 @@ func TestSavedCutsNoCredential(t *testing.T) {
 	d := newRunsTrial(t)
 	const secret = "hunter2secret"
 	for _, text := range []string{
-		"https://bot:" + secret + "@git.example/x", "password=" + secret, "password: " + secret,
+		"https://bot:" + secret + "@git.example/x", "password=" + secret, "password: " + secret, "password:\n" + secret,
 		"ghp_abcdefghijklmnopqrstuvwxyz" + secret, `{"password":"` + secret + `"}`,
 	} {
 		for _, after := range []string{"\n", " "} {
 			for shown := range len(text) {
 				rest := after + strings.Repeat("a word"+after, maxErrors/8)
-				rest += strings.Repeat("x", maxErrors-shown-len(rest))
+				rest += strings.Repeat(".", maxErrors-shown-len(rest))
 				d.put("pi-1.err", "before "+text+rest)
 				end, cut := strings.CutPrefix(d.Saved(Run{ID: "pi-1", Status: Failed}), Truncated)
 				if start := transcript.Mask(end[:min(len(end), 80)]); !cut || strings.Contains(start, "secret") {
 					t.Fatalf("%d characters of %q before %q: %q", shown, text, after, start)
 				}
 			}
+		}
+	}
+}
+
+// Escape sequences fill most of what is read here, so the shown text reaches back to its start.
+func TestSavedReadsFromInsideText(t *testing.T) {
+	d := newRunsTrial(t)
+	for read, want := range map[string]string{
+		"hunter2secret\nthe end":               "the end",
+		"my password:\nhunter2secret\nthe end": "•••\nthe end",
+		"hunter2secret the end":                "the end",
+		"password: hunter2secret the end":      "••• the end",
+		"\xa9 the end":                         "the end",
+		"hunter2secret":                        "",
+	} {
+		escapes := strings.Repeat("\x1b[m", 4*maxErrors)
+		d.put("pi-1.err", "before"+read+escapes[:(4*maxErrors-len(read))/3*3]+strings.Repeat("\n", (4*maxErrors-len(read))%3))
+		if got := d.Saved(Run{ID: "pi-1", Status: Failed}); got != Truncated+want {
+			t.Errorf("read from %q: %q, want %q", read, got, want)
 		}
 	}
 }

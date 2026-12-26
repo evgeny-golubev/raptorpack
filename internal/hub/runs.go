@@ -388,21 +388,33 @@ func savedText(path string, limit int) string {
 	data, _ := io.ReadAll(io.NewSectionReader(file, start, window))
 	text := strings.TrimSpace(Plain(string(data)))
 	if text != "" && (start > 0 || len(text) > limit) {
-		text = Truncated + savedEnd(text, limit)
+		text = Truncated + savedEnd(text, limit, start > 0)
 	}
 	return text
 }
 
-// savedEnd starts with a whole line. The rest of a cut one could begin inside a credential,
-// which nothing can mask without the name before it.
-func savedEnd(text string, limit int) string {
-	end := text[max(0, len(text)-limit-1):]
+// savedEnd masks the text before it's cut: the rest of a credential can't be masked
+// without the name before it. With midway the text may begin inside a credential too.
+func savedEnd(text string, limit int, midway bool) string {
+	text = transcript.Mask(text)
+	if midway {
+		i := strings.IndexByte(text, '\n')
+		if i < 0 {
+			i = strings.IndexAny(text, " \t")
+		}
+		if i < 0 {
+			return ""
+		}
+		text = text[i+1:]
+	}
+	if len(text) <= limit {
+		return text
+	}
+	end := text[len(text)-limit-1:]
 	if i := strings.IndexByte(end, '\n'); i >= 0 && i < limit/2 {
 		return end[i+1:]
 	}
-	// A line this long is cut anywhere, so it's masked first.
-	text = transcript.Mask(text)
-	return wholeStart(text[max(0, len(text)-limit):])
+	return wholeStart(end[1:])
 }
 
 // wholeStart leaves out the rest of a character that was cut.
