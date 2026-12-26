@@ -376,10 +376,9 @@ func TestMissedEachMinute(t *testing.T) {
 
 func TestOnce(t *testing.T) {
 	d := newTrial(t)
-	for _, name := range []string{"runs", "skipped", "late"} {
-		d.add(name, "2026-06-01 09:00")
-	}
-	d.sql(`UPDATE routines SET next_at = next_at + 600 WHERE name = 'runs'`)
+	d.add("skipped", "2026-06-01 09:00")
+	d.add("late", "2026-06-01 09:00")
+	d.add("runs", "2026-06-01 09:10")
 	d.at("2026-06-01 09:10:00")
 	if got := d.due(); got != "runs" {
 		t.Errorf("%q starts", got)
@@ -448,9 +447,70 @@ func TestLongRunIsKept(t *testing.T) {
 		d.due()
 	}
 	runs := d.get("a").Runs
-	if len(runs) != keepRuns || runs[0].State != Skipped || runs[keepRuns-1].State != Running {
+	if len(runs) != 2 || runs[0].State != Skipped || runs[0].Started != d.now.Unix() || runs[1].State != Running {
 		t.Errorf("got %+v", runs)
 	}
+}
+
+func TestSkippedStartsLeaveAnswers(t *testing.T) {
+	d := newTrial(t)
+	d.add("a", "* * * * *")
+	for range keepRuns - 2 {
+		d.now = d.now.Add(time.Minute)
+		d.due()
+		d.end("a", Done)
+	}
+	for range 60 {
+		d.now = d.now.Add(time.Minute)
+		d.due()
+	}
+	if runs := d.get("a").Runs; len(runs) != keepRuns || runs[2].State != Done || runs[keepRuns-1].State != Done {
+		t.Errorf("got %+v", runs)
+	}
+}
+
+// The Mac's clocks change to another zone while the routines wait.
+func TestDueInAnotherZone(t *testing.T) {
+	const reading = "2006-01-02 15:04"
+	for _, c := range []struct{ name, schedule, zone, moved, next string }{
+		{"west", "0 9 * * *", "America/New_York", "", "2026-06-01 09:00"},
+		{"east", "0 9 * * *", "Asia/Tokyo", "", "2026-06-02 09:00"},
+		{"each hour", "0 * * * *", "America/New_York", "", "2026-06-01 03:00"},
+		{"once, west", "2026-06-01 09:00", "America/New_York", "", "2026-06-01 09:00"},
+		{"asleep meanwhile", "0 9 * * *", "America/New_York", "2026-06-01 04:00", "2026-06-01 09:00"},
+		{"once, asleep meanwhile", "2026-06-01 09:00", "America/New_York", "2026-06-01 04:00", "2026-06-01 09:00"},
+	} {
+		d := newTrial(t)
+		d.add("a", c.schedule)
+		d.now = d.now.In(zone(t, c.zone)) // 08:00 in Berlin
+		if c.moved != "" {
+			now, err := time.ParseInLocation(reading, c.moved, d.now.Location())
+			d.must(err)
+			d.now = now
+		}
+		if got := d.due(); got != "" {
+			t.Errorf("%s: %q starts", c.name, got)
+		}
+		r := d.get("a")
+		if got := time.Unix(r.Next, 0).In(d.now.Location()).Format(reading); got != c.next {
+			t.Errorf("%s: the next start is %s, want %s", c.name, got, c.next)
+		}
+		d.now = time.Unix(r.Next, 0).In(d.now.Location())
+		if got := d.due(); got != "a" {
+			t.Errorf("%s: %q starts at its time", c.name, got)
+		}
+		d.end("a", Done)
+		if d.get("a").Enabled == strings.HasPrefix(c.name, "once") {
+			t.Errorf("%s: after its run it is %+v", c.name, d.get("a"))
+		}
+	}
+
+	// A time that the new clocks have passed already was missed.
+	d := newTrial(t)
+	d.add("a", "2026-06-01 09:00")
+	d.now = d.now.In(zone(t, "Asia/Tokyo"))
+	d.due()
+	d.want("a", "on next - missed 01T09:00 1")
 }
 
 // Nothing is saved when a start can't be, so it's due again.

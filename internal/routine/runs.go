@@ -50,11 +50,11 @@ type Start struct {
 func (s *Routines) Due(ctx context.Context, now time.Time) ([]Start, error) {
 	var starts []Start
 	err := s.store.Tx(ctx, func(tx *sql.Tx) error {
-		due, err := load(ctx, tx, `next_at <= ?`, now.Unix())
+		scheduled, err := load(ctx, tx, `next_at IS NOT NULL`)
 		if err != nil {
 			return err
 		}
-		for _, r := range due {
+		for _, r := range scheduled {
 			start, err := takeDue(ctx, tx, r, now)
 			if err != nil {
 				return fmt.Errorf("routine %s: %w", r.Name, err)
@@ -71,17 +71,24 @@ func (s *Routines) Due(ctx context.Context, now time.Time) ([]Start, error) {
 	return starts, nil
 }
 
+// takeDue gives nil for a routine that doesn't start now.
 func takeDue(ctx context.Context, tx *sql.Tx, r Routine, now time.Time) (*Start, error) {
 	schedule, err := Parse(r.Schedule)
 	if err != nil {
 		return nil, err
 	}
-	dueAt := time.Unix(r.Next, 0)
+	dueAt := schedule.moved(time.Unix(r.Next, 0), now)
+	if dueAt.After(now) {
+		if dueAt.Unix() == r.Next {
+			return nil, nil
+		}
+		return nil, setNext(ctx, tx, r.ID, dueAt.Unix())
+	}
 	r.Next = 0
 	if next := schedule.Next(now, now.Location()); !next.IsZero() {
 		r.Next = next.Unix()
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE routines SET next_at = nullif(?, 0) WHERE id = ?`, r.Next, r.ID); err != nil {
+	if err := setNext(ctx, tx, r.ID, r.Next); err != nil {
 		return nil, err
 	}
 
@@ -100,11 +107,20 @@ func takeDue(ctx context.Context, tx *sql.Tx, r Routine, now time.Time) (*Start,
 		return nil, err
 	}
 	if running {
+		// Only the last one is kept, or they would push out the runs with answers.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM routine_runs WHERE routine_id = ? AND state = 'skipped'`, r.ID); err != nil {
+			return nil, err
+		}
 		_, err := addRun(ctx, tx, Run{Routine: r.ID, Started: dueAt.Unix(), Ended: now.Unix(), State: Skipped})
 		return nil, err
 	}
 	start, err := startRun(ctx, tx, r, false, now)
 	return &start, err
+}
+
+func setNext(ctx context.Context, tx *sql.Tx, routine, next int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE routines SET next_at = nullif(?, 0) WHERE id = ?`, next, routine)
+	return err
 }
 
 // Start is for a start by hand, also of a routine that is off or that missed a start.
@@ -145,7 +161,8 @@ func (s *Routines) Skip(ctx context.Context, id int64) error {
 	})
 }
 
-// Place saves the HubRun, Request and Block of a run that got its agent, and the tab.
+// Place saves the HubRun, or the Block and Request of an agent that was there already, and
+// the tab.
 func (s *Routines) Place(ctx context.Context, run Run, window string) error {
 	return s.store.Tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET hub_run = ?, request_id = nullif(?, 0), block_id = ? WHERE id = ?`,
@@ -221,7 +238,8 @@ func offWhenOver(ctx context.Context, tx *sql.Tx, routine int64) error {
 }
 
 func loadRuns(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Run, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, routine_id, hub_run, coalesce(request_id, 0), block_id, started_at,
+	rows, err := tx.QueryContext(ctx, `SELECT id, routine_id, hub_run, coalesce(request_id, 0),
+			coalesce(nullif(block_id, ''), (SELECT h.block_id FROM hub_runs h WHERE h.id = hub_run), ''), started_at,
 			coalesce(ended_at, 0), state, by_hand, error, answer
 		FROM routine_runs WHERE `+where+` ORDER BY id DESC`, args...)
 	if err != nil {

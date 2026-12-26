@@ -80,6 +80,19 @@ func (s Schedule) Next(after time.Time, zone *time.Location) time.Time {
 	}
 }
 
+// moved is a saved start as the clocks of now's zone have it, which can be another zone
+// than when it was saved. One that is due already stays, unless it's the only one.
+func (s Schedule) moved(start, now time.Time) time.Time {
+	zone := now.Location()
+	switch {
+	case s.cron == nil:
+		return atClock(s.once, zone)
+	case start.After(now) && !s.Next(start.Add(-time.Second), zone).Equal(start):
+		return s.Next(now, zone)
+	}
+	return start
+}
+
 // Words says the schedule in short words, or is the cron line when it has none.
 func (s Schedule) Words() string {
 	if s.cron == nil {

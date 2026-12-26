@@ -76,7 +76,7 @@ type talk struct {
 // newTalk works without its database too, and then only says why there is none.
 func newTalk(ctx context.Context, path string, m *model, ui *uiState, binary string) *talk {
 	t := &talk{
-		model: m, ui: ui, log: m.log, binary: binary, processes: agent.Processes, parent: parentOf, now: time.Now,
+		model: m, ui: ui, log: m.log, binary: binary, processes: agent.Processes, parent: parentOf, now: localClock("/etc/localtime"),
 		every: talkEvery, patience: talkStart, waitLook: 2 * time.Second,
 		woken: make(chan struct{}, 1), first: make(chan struct{}), news: make(chan struct{}),
 	}
