@@ -507,3 +507,15 @@ func TestStartBesideAnotherDaemon(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestRoutineCommand(t *testing.T) {
+	for name, want := range map[string]string{
+		"nightly":             "raptorpack routine on nightly",
+		"it's $HOME":          `raptorpack routine on 'it'\''s $HOME'`,
+		"a\x1b[2J\n`b`\u202e": "raptorpack routine on 'a `b`'",
+	} {
+		if got := RoutineCommand("raptorpack", "on", name); got != want {
+			t.Errorf("%q gives %q, want %q", name, got, want)
+		}
+	}
+}

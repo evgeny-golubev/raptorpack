@@ -224,8 +224,8 @@ func (t *talk) call(method string, params any, look string) (json.RawMessage, er
 				return raw, nil
 			}
 			// A daemon that says it's stopping has saved no message, but it may have started
-			// an agent or typed a text.
-			halfDone := strings.HasPrefix(method, "hub_") && daemonAway(err)
+			// an agent, typed a text or changed a routine.
+			halfDone := (strings.HasPrefix(method, "hub_") || strings.HasPrefix(method, "routine_")) && daemonAway(err)
 			unsure = look != "" && (halfDone || errors.Is(err, wire.ErrGone) || ctx.Err() != nil)
 		}
 		if unsure {

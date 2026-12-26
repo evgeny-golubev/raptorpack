@@ -179,13 +179,12 @@ func (t *talk) routineFlags() *wire.RoutineEdit {
 		return err
 	})
 	t.flags.Func("limit", "", func(s string) error {
-		var limit int64
-		var err error
-		if s != "0" {
-			limit, err = parseSeconds(s)
+		limit, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return fmt.Errorf("%q isn't a number of seconds", s)
 		}
 		p.Limit = &limit
-		return err
+		return nil
 	})
 	t.flags.BoolVar(&p.On, "on", false, "")
 	return p
@@ -257,7 +256,11 @@ func routineEdit(t *talk, args []string) int {
 	if err := routineFolder(p); err != nil {
 		return exitCode(t.name, err, t.stderr)
 	}
-	return t.routineDo(wire.MethodRoutineEdit, p, "routine list", routineNow)
+	say := routineNow
+	if p.On {
+		say = routineOn
+	}
+	return t.routineDo(wire.MethodRoutineEdit, p, "routine list", say)
 }
 
 func routineList(t *talk, args []string) int {
@@ -386,9 +389,6 @@ func routineAdded(r wire.Routine) string {
 
 func routineStarted(r wire.Routine) string {
 	name := ui.Clean(r.Name)
-	if len(r.Runs) == 0 {
-		return name + " has started.\n"
-	}
 	text := fmt.Sprintf("%s has started. See its result with `%s --run %d`.\n", name,
 		wire.RoutineCommand(talkProgram(), "show", name), r.Runs[0].ID)
 	if r.AddedBy != "" && len(r.Runs) == 1 { // as in routineOn
@@ -486,18 +486,13 @@ func routineFacts(r wire.Routine) string {
 	}
 	field("Agent", r.Agent)
 	field("Model", r.Model)
-	switch {
-	case r.Mode == string(hub.Oneshot):
-		field("Mode", r.Mode)
+	field("Mode", routine.ModeWords(hub.Mode(r.Mode), r.Existing))
+	if r.Mode == string(hub.Oneshot) {
 		limit := "the usual one"
 		if r.Limit != 0 {
 			limit = fmt.Sprintf("%d seconds", r.Limit)
 		}
 		field("Limit", limit)
-	case r.Existing:
-		field("Mode", r.Mode+", with an agent that is there already")
-	default:
-		field("Mode", r.Mode+", with a new agent each time")
 	}
 	field("Folder", r.Folder)
 	session, tab := r.Session, r.Tab
@@ -546,9 +541,6 @@ func routineRunLine(run wire.RoutineRun) string {
 }
 
 func routineRunText(r wire.Routine) string {
-	if len(r.Runs) == 0 {
-		return ""
-	}
 	run := r.Runs[0]
 	why := run.Error
 	run.Error = ""

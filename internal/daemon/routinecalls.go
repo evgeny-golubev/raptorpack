@@ -269,7 +269,7 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 		case p.Action == "on":
 			return r.change(ctx, who, p.Action, found.Name, r.on)
 		case p.Action == "run":
-			return r.change(ctx, who, p.Action, found.Name, r.start)
+			return r.change(ctx, who, p.Action, found.Name, r.startSoon)
 		}
 	}
 	panes := r.hubs.model.allPanes().panes
@@ -278,7 +278,7 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 		return nil, errors.New("the pane to ask for isn't in Rex: name one with --block")
 	}
 	done := make(chan error, 1)
-	go func() {
+	r.background.Go(func() {
 		var err error
 		switch p.Action {
 		case "missed":
@@ -292,11 +292,11 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 			r.hubs.log.Warn("a routine's question failed", "action", p.Action, "err", err)
 		}
 		done <- err
-	}()
+	})
 	select {
 	case err := <-done:
 		return nil, err
-	case <-time.After(routineAskWait):
+	case <-time.After(r.askWait):
 		return nil, nil
 	}
 }
@@ -320,10 +320,14 @@ func (r *routines) askNew(session string, shown routine.Routine, run bool) error
 		case !reflect.DeepEqual(now, shown):
 			why = "It was changed, so read it again"
 		case run:
-			if r.start(ctx, now.ID) != nil { // the error can have a part of the prompt
-				r.hubs.log.Warn("a new routine wasn't started", "routine", now.ID)
+			start, err := r.save(ctx, now.ID)
+			if err == nil {
+				if r.launchSaved(start) != nil { // the error can have a part of the prompt
+					r.hubs.log.Warn("a new routine didn't start, and its run says why", "routine", now.ID)
+				}
+				return nil
 			}
-			return nil
+			why = err.Error()
 		default:
 			if err = r.on(ctx, now.ID); err == nil {
 				r.hubs.talk.tell()
@@ -354,14 +358,7 @@ func newQuestion(r routine.Routine, run bool, why string) map[string]any {
 			"id": "fact " + strconv.Itoa(len(items)), "title": name, "subtitle": value, "icon": icon,
 		})
 	}
-	how := string(r.Agent) + ", " + string(r.Mode)
-	switch {
-	case r.Reuse:
-		how += ", with an agent that is there already"
-	case r.Mode == hub.Interactive:
-		how += ", with a new agent each time"
-	}
-	fact("Agent", how, "person")
+	fact("Agent", string(r.Agent)+", "+routine.ModeWords(r.Mode, r.Reuse), "person")
 	set := func(name, value, icon string) {
 		if value != "" {
 			fact(name, ui.Clean(value), icon)
@@ -462,10 +459,8 @@ func setOptions(r *routine.Routine, p wire.RoutineOptions) error {
 	set(&r.Reuse, p.Existing)
 	set(&r.Schedule, p.Schedule)
 	set(&r.Limit, p.Limit)
-	if r.Prompt == "" {
-		return errors.New("a routine needs a prompt")
-	}
 	start := routineStart(*r)
+	start.Timeout = 0 // the routine's own check says more about a bad one
 	start.Task = askText(talker{Caller: threads.Caller{Author: threads.Raptorpack}, name: r.Name}, r.Prompt)
 	_, err := hubCommand(start)
 	return err
@@ -477,7 +472,6 @@ func set[T any](value, option *T) {
 	}
 }
 
-// saved is the routine as it is now.
 func (r *routines) saved(ctx context.Context, name string) (any, error) {
 	found, err := r.all.Get(ctx, name)
 	if err != nil {

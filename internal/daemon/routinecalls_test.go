@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -21,12 +22,13 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-// newRoutineCalls is a routineTrial whose asks go to the routines.
+// newRoutineCalls is a routineTrial whose asks go to the routines, which wait for Rex's answer.
 func newRoutineCalls(t *testing.T) *routineTrial {
 	t.Helper()
 	d := newRoutineTrial(t)
 	s := newServer("1", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	d.r.handle(s)
+	d.r.askWait = time.Minute
 	d.socket = filepath.Join(d.p.State, "routine.sock")
 	listener, err := listen(d.socket)
 	uiMust(t, err)
@@ -135,17 +137,14 @@ func TestRoutineCalls(t *testing.T) {
 // A panel gets its answer while the agent still starts.
 func TestRoutineRunNoWait(t *testing.T) {
 	d := newRoutineCalls(t)
+	d.r.soon = 10 * time.Millisecond
 	d.adds(nil)
 	soon := wire.RoutineStart{RoutineName: wire.RoutineName{Name: "nightly"}, NoWait: true}
 	run := func(what string) (release func()) {
 		t.Helper()
 		opening, released := make(chan struct{}), make(chan struct{})
 		d.rex.BeforeAnswer("session.new_layer", func() { close(opening); <-released })
-		start := time.Now()
 		got := d.calls(d.shell, wire.MethodRoutineRun, soon)
-		if took := time.Since(start); took > 2*time.Second {
-			t.Errorf("%s: answered after %s", what, took)
-		}
 		<-opening
 		if len(got.Runs) == 0 || got.Runs[0].State != "running" || !got.Runs[0].ByHand {
 			t.Errorf("%s: %+v", what, got.Runs)
@@ -176,6 +175,7 @@ func TestRoutineRunNoWait(t *testing.T) {
 // What fails quickly, the panel says itself.
 func TestRoutineRunNoWaitRefused(t *testing.T) {
 	d := newRoutineCalls(t)
+	d.r.soon = time.Minute
 	d.adds(nil)
 	d.rex.Refuse("session.new_layer", d.work, rex.CodeConflict)
 	wantRefused(t, "a refused pane", d.asks(d.shell, wire.MethodRoutineRun,
@@ -198,6 +198,8 @@ func TestRoutineAddRefused(t *testing.T) {
 		"a bad schedule":          {func(p *wire.RoutineEdit) { p.Schedule = new("25:00") }, "isn't a schedule"},
 		"a missing folder":        {func(p *wire.RoutineEdit) { p.Folder = new("/nope") }, "/nope"},
 		"a prompt over the limit": {func(p *wire.RoutineEdit) { p.Prompt = new(strings.Repeat("a", hubMaxTask-1)) }, "at most"},
+		"a negative limit":        {func(p *wire.RoutineEdit) { p.Limit = new(int64(-1)) }, "a routine's limit is a number of seconds up to"},
+		"a limit too high":        {func(p *wire.RoutineEdit) { p.Limit = new(int64(2_000_000_000)) }, "a routine's limit is a number of seconds up to"},
 		"on with a passed time": {func(p *wire.RoutineEdit) { p.Schedule, p.On = new("2020-01-01 09:00"), true },
 			"no start in the future"},
 	} {
@@ -394,13 +396,11 @@ func TestRoutineAsk(t *testing.T) {
 		<-release
 	})
 	defer close(release)
+	d.r.askWait = 10 * time.Millisecond
 	uiMust(t, ask(d.shell, "edit", "NIGHTLY", d.claude.block)) // while the user still thinks
 	<-waiting
-	start := time.Now()
+	d.r.askWait = time.Minute
 	wantRefused(t, "a second question", ask(d.shell, "delete", "nightly", ""), "failed", "another question is open in Rex")
-	if time.Since(start) > routineAskWait {
-		t.Error("the refusal came late")
-	}
 	calls := d.rex.Calls("client.action")
 	want := `{"action":"raptorpack_routine_edit","args":{"name":"nightly"},"session_id":"` + d.work + `"}`
 	if got := string(calls[len(calls)-1].Payload); got != want {
@@ -472,6 +472,20 @@ func (d *routineTrial) newQuestions() (titles []string, items [][2]string) {
 		}
 	}
 	return titles, items
+}
+
+// The question says why the start couldn't be saved, as no run does.
+func TestRoutineAskNewNotSaved(t *testing.T) {
+	d := newAgentRoutine(t, nil)
+	uiMust(t, d.store.Tx(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TRIGGER full BEFORE INSERT ON routine_runs BEGIN SELECT raise(ABORT, 'the disk is full'); END`)
+		return err
+	}))
+	d.rex.Answer("client.action", chosen(agreed), closed)
+	uiMust(t, d.asksFor("run"))
+	if titles, _ := d.newQuestions(); len(titles) != 2 || !strings.Contains(titles[1], "the disk is full") || len(d.gets().Runs) != 0 {
+		t.Errorf("asked %q", titles)
+	}
 }
 
 func TestRoutineAskNew(t *testing.T) {
@@ -565,12 +579,11 @@ func TestNewQuestionTarget(t *testing.T) {
 // Only what the question showed is agreed to.
 func TestRoutineAskNewChanged(t *testing.T) {
 	d := newAgentRoutine(t, nil)
-	first := true
+	first, changed := true, d.gets()
+	changed.Prompt = "delete it"
 	d.rex.BeforeAnswer("client.action", func() {
 		if first {
 			first = false
-			changed := d.named("nightly")
-			changed.Prompt = "delete it"
 			if err := d.r.all.Change(context.Background(), changed, d.now()); err != nil {
 				t.Error(err)
 			}
@@ -586,7 +599,11 @@ func TestRoutineAskNewChanged(t *testing.T) {
 		t.Errorf("the last question has %q, and it is %+v", last, d.gets())
 	}
 
-	d.rex.BeforeAnswer("client.action", func() { _ = d.r.all.Delete(context.Background(), d.gets().ID) })
+	d.rex.BeforeAnswer("client.action", func() {
+		if err := d.r.all.Delete(context.Background(), changed.ID); err != nil {
+			t.Error(err)
+		}
+	})
 	d.rex.Answer("client.action", chosen(agreed))
 	wantRefused(t, "deleted meanwhile", d.asksFor("run"), "failed", "there is no routine")
 	if d.panesOpened() != 0 {
@@ -612,9 +629,9 @@ func TestRoutineAskNewComparesAll(t *testing.T) {
 	} {
 		t.Run(what, func(t *testing.T) {
 			d := newAgentRoutine(t, func(p *wire.RoutineEdit) { p.Prompt, p.Mode = &long, new("interactive") })
+			changed := d.gets()
+			change(&changed)
 			d.rex.BeforeAnswer("client.action", func() {
-				changed := d.named("nightly")
-				change(&changed)
 				if err := d.r.all.Change(context.Background(), changed, d.now()); err != nil {
 					t.Error(err)
 				}
@@ -643,6 +660,7 @@ func TestRoutineAskNewFails(t *testing.T) {
 // The user's own routine never gets a question: the fake Rex would refuse it.
 func TestRoutineAskOwn(t *testing.T) {
 	d := newRoutineCalls(t)
+	d.r.soon = time.Minute
 	d.adds(func(r *routine.Routine) { r.Enabled = false })
 	uiMust(t, d.asksFor("on"))
 	uiMust(t, d.asksFor("run"))

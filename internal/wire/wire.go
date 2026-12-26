@@ -11,6 +11,8 @@ import (
 	"io"
 	"regexp"
 	"strings"
+
+	"github.com/evgeny-golubev/raptorpack/internal/ui"
 )
 
 // MaxLine is the size limit of a line in bytes, with its newline.
@@ -692,9 +694,10 @@ type RoutineRun struct {
 	Answer string `json:"answer,omitempty"` // only then
 }
 
-// RoutineCommand is a line for a shell. A name can have anything but line ends, and an
-// agent may have chosen it.
+// RoutineCommand is a line for a shell. A name can have anything, as an agent may have
+// chosen it.
 func RoutineCommand(program, action, name string) string {
+	name = ui.Clean(name)
 	if !plainName.MatchString(name) {
 		name = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
 	}

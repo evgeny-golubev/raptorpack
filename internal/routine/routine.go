@@ -61,6 +61,17 @@ func Existing(session, tab, folder string) (sessions, tabs string) {
 		cmp.Or(tab, filepath.Base(folder)) + ", or else one with an agent in the folder"
 }
 
+// ModeWords also says whom an interactive routine asks.
+func ModeWords(mode hub.Mode, reuse bool) string {
+	switch {
+	case reuse:
+		return string(mode) + ", with an agent that is there already"
+	case mode == hub.Interactive:
+		return string(mode) + ", with a new agent each time"
+	}
+	return string(mode)
+}
+
 // Add saves a new routine. The clocks for its schedule are those of now's zone.
 func (s *Routines) Add(ctx context.Context, r Routine, now time.Time) error {
 	if err := r.checkNew(now); err != nil {

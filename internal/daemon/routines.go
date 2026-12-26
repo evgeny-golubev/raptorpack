@@ -38,6 +38,8 @@ type routines struct {
 	woken chan struct{}
 	asks  prompter
 
+	soon, askWait time.Duration // routineSoon and routineAskWait, but in tests
+
 	// starting is held while a start by hand is saved and while a look lists the runs. So a
 	// look that finds a run without an agent knows whether somebody is starting it.
 	starting  sync.Mutex
@@ -63,6 +65,7 @@ func missOf(r routine.Routine) miss { return miss{r.Missed, r.MissedCount} }
 func newRoutines(h *hubs) *routines {
 	return &routines{
 		hubs: h, all: routine.New(h.talk.store), every: routineEvery, woken: make(chan struct{}, 1),
+		soon: routineSoon, askWait: routineAskWait,
 		launching: map[int64]bool{}, closed: map[int64]miss{},
 	}
 }
@@ -145,7 +148,7 @@ func (r *routines) startSoon(ctx context.Context, id int64) error {
 	select {
 	case err := <-started:
 		return err
-	case <-time.After(routineSoon):
+	case <-time.After(r.soon):
 		return nil
 	}
 }
