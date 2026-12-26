@@ -97,10 +97,12 @@ in this order:
 4. The selected agent's boxes: the agent box (model, title, branch, effort and
    mode, requests and time worked, context, the 5h and 7d limits), GATE, PLAN,
    AGENTS (subagents as swimlanes), OPEN (questions and unfinished tasks), ROUTINES
-   since 2.6, the last turn (receipt) and LOG. With no turn and no gate, only AGENTS and OPEN.
+   since 2.6, the last turn (receipt), CHAT and LOG. With no turn and no gate, only
+   the agent box, AGENTS, OPEN, ROUTINES and CHAT. Without an agent, only ROUTINES and
+   CHAT.
 
-Box ids are `members`, `main`, `gate`, `plan`, `agents`, `open`, `receipt` and
-`log`. Every box folds, by a click on its heading or with `[`/`]` and `z`. The
+Box ids are `members`, `main`, `gate`, `plan`, `agents`, `open`, `routines`, `receipt`,
+`chat` and `log`. Every box folds, by a click on its heading or with `[`/`]` and `z`. The
 fold state is local to each sidecar and isn't saved. PgUp, PgDn, Home, End and
 the wheel scroll. While a turn or a subagent runs, the block redraws every
 second.
@@ -941,7 +943,8 @@ the daemon, and it asks one question at a time.
 
 - The missed question comes when Rex has its panes back and an app is open. Without an app, or
   with another question open, the daemon tries again a minute later. A closed question isn't
-  asked again until another start is missed. "RaptorPack: Missed Routines" asks it by hand.
+  asked again until another start is missed or the daemon restarts. "RaptorPack: Missed
+  Routines" asks it by hand.
 - `r` in a panel runs `routine run --no-wait`, which waits at most 0.7 seconds, as a panel gets
   no keys while a command runs. A start that fails later shows as failed.
 
@@ -1348,8 +1351,8 @@ Fields are only ever added, and unknown ones are ignored.
 | `dashboard_open` | `block_id`, or `for`, which also selects that pane's tab first, and `place`: `float`, `tab` or empty for `dashboard.open` | None. Opens or focuses the Dashboard, see Dashboard |
 | `dashboard_message` | `block_id` of an agent, `message` | None. Types it there, only for our Dashboard and an idle agent |
 | `routine_list`, `routine_show` | `routine_show`: `name`, and `run` for one run with its whole answer | The routines without their prompts, or one with its runs |
-| `routine_add`, `routine_edit` | `name`, `prompt` and the other options, and `on` | The routine |
-| `routine_on`, `routine_off`, `routine_run`, `routine_skip`, `routine_delete` | `name` | The routine as it is then, or was before the delete |
+| `routine_add`, `routine_edit` | `name`, `prompt` and the other options, and `on`. `routine_add` also `check`, which only tells whether it could be added | The routine |
+| `routine_on`, `routine_off`, `routine_run`, `routine_skip`, `routine_delete` | `name`. `routine_run` also `no_wait`, for the panels | The routine as it is then, or was before the delete |
 | `routine_open` | `name`, `run`, `block` | None. Goes to the agent of a run that goes on, else opens the answer in a float |
 | `routine_ask`, `routine_folders` | For the plugin: what to ask in the palette, and the folders of the open panes | None, and `folders` |
 | `dashboard_close` | `block_id` | None. Closes our Dashboard, and refuses any other block |
@@ -1622,7 +1625,8 @@ Text from another agent is framed as such, in hooks and in what `read`, `wait` a
 approval. Each text is indented under a line of ours that says who wrote it, between
 two lines with a random marker. `--json` is the exception, for a program: `read`
 and `wait` give the posts as they are, with the writer in `from.author` (`agent`,
-`user`, `unknown` or `raptorpack`) and `from.name`, and `hub read` gives the agent's
+`user`, `unknown`, `raptorpack`, or `routine` for the answer of a routine's agent) and
+`from.name`, and `hub read` gives the agent's
 `output` as it is. `hub status` prints a line that what follows can be other agents'
 words when it shows a task or an agent's message. The other `hub` commands print
 one before a blocked agent's message. With `--json` they give them as they are.
@@ -1888,7 +1892,8 @@ it is one column. Routines has the list by folder, and the selected routine with
   folder and tab.
 - CHAT is the selected tab's threads as Session's CHAT has them: the newest 30
   lines, the first 300 characters of each post, each request's state, and names cut to
-  24 columns. Nobody can write there. A row that is cut ends in `…`, and `Enter` shows its whole text. Chats go by Rex's
+  24 columns. Nobody can write there. A row that is cut ends in `…`, and `Enter` shows up to 4,000
+  characters of its text. `raptorpack read` prints the rest. Chats go by Rex's
   ID of the tab, so two tabs with the same address each show their own.
 - LAST ACTIVITY has the prompts of the shown agents from the last hour, the newest
   first, with how long each turn took. A turn that began earlier and still goes on

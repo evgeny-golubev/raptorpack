@@ -67,7 +67,8 @@ run all now, skip all, or pick one to run.
 
 - However many starts a routine missed, it runs once.
 - If you close the question, nothing runs. RaptorPack asks again when another start is
-  missed, or when you run **RaptorPack: Missed Routines** from the palette.
+  missed, after its daemon restarts, or when you run **RaptorPack: Missed Routines** from
+  the palette.
 - In the panels a missed routine says `! missed`. `r` runs it, and `x` skips it.
 
 ## Oneshot or interactive
@@ -110,8 +111,8 @@ they are. To choose another session or tab, use **RaptorPack: Edit Routine…**.
 Older runs are deleted. The answers stay after the Hub has deleted its own files, and
 go when you delete the routine.
 
-The sidecar shows the routines of the tab's repository and its worktrees. The
-Dashboard shows all of them.
+The sidecar shows the routines of the tab's repository and its worktrees, at most 20,
+and how many more there are. The Dashboard shows all of them.
 
 ## Keys
 
@@ -122,11 +123,13 @@ In the ROUTINES box of the sidecar and the Dashboard, and on the Routines page:
 | `↑` `↓` | Select a routine. On the Dashboard, `]` goes to the ROUTINES box first |
 | `Space` | Switch it on or off |
 | `r` | Run it now |
-| `Enter` | Go to the agent that runs, or open the last answer |
+| `Enter` | Go to the agent that runs, or open the newest run. If that one was skipped, pick an earlier one on the Routines page |
 | `x` | Skip its missed starts. On the Routines page it deletes a routine that missed none |
 | `+` | Add a routine. `+ add` in the box's title does the same |
 | `e` | Edit it, on the Routines page only |
 | `]` `[` | Go to its runs and back, on the Routines page only. There `↑` `↓` select a run, and `Enter` opens it |
+
+With the mouse, a click selects a routine or a run, and a second click opens it.
 
 ## Command line
 
@@ -137,6 +140,7 @@ raptorpack routine list
 raptorpack routine show "Dependency check"            # its settings and last runs
 raptorpack routine show "Dependency check" --run 12   # one run with its whole answer
 raptorpack routine run "Dependency check"
+raptorpack routine open "Dependency check"            # go to its agent, or open the answer in a float
 raptorpack routine edit "Dependency check" --schedule "0 8 * * *"
 raptorpack routine off "Dependency check"
 raptorpack routine on "Dependency check"
@@ -158,8 +162,8 @@ raptorpack-hub skill teaches it how.
 - Before its first start, `Space`, `r` and **RaptorPack: Run Routine…** show you its
   prompt, folder, agent and schedule, and the session, tab, model and limit when they
   are set. It starts, or is switched on, only if you agree.
-  In a terminal, `raptorpack routine on` prints the same facts but doesn't ask, so
-  read it with `raptorpack routine show` first.
+  In a terminal, `raptorpack routine on` and `run` print the same facts but don't ask,
+  so read it with `raptorpack routine show` first.
 - The question masks secrets and cuts a long prompt, and says so when it does. The agent
   gets the real text, which `raptorpack routine show` prints in full, with a code such
   as `\x1b` for each character you can't see.

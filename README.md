@@ -389,6 +389,7 @@ last hour's prompts), and a card for each agent of the selected tab. The second 
 | `Enter` | Go to the agent. In CHAT open the selected message, and in ROUTINES the selected routine's run |
 | `m` | Write a message to the selected agent, if it's done or idle |
 | `Space` `r` `x` `+` | [Switch, run, skip and add routines](docs/raptorpack/routines.md#keys) |
+| `PgUp` `PgDn` `g` | Scroll the page, or CHAT when it has the keys. `g` goes to the top of the page |
 | `a` | All sessions, or only this one |
 | `,` | Open or close the [settings](#settings) |
 | `q` `Esc` | Close the Dashboard. `Esc` closes the settings first |
@@ -398,8 +399,8 @@ there before and didn't send goes along with it.** An agent that works, has fail
 waits for your answer gets no message: open its pane for that. One that `needs you`
 only for an open request, such as `?1`, gets it.
 
-With the mouse, a click selects an agent, a tab or a routine, and a second click on an
-agent goes to it. A click on a box's title folds it.
+With the mouse, a click selects an agent, a tab or a routine, and a second click goes to
+the agent or opens the routine's run. A click on a box's title folds it.
 
 ## Routines
 

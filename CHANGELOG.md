@@ -30,8 +30,8 @@ tasks on a schedule.
   Now press `]` until CHAT has them.
 - **The Dashboard looks like the sidecar.** It has the same boxes, marks and header.
   `[` and `]` go from box to box, `z` folds one, and `,` opens the settings. In CHAT
-  you can select a message and open its whole text.
-  [All keys →](README.md#agent-dashboard)
+  you can select a message and open up to 4,000 characters of it.
+  [The keys →](README.md#agent-dashboard)
 - **The sidecar shows `✓ done` and `✕ failed`.** They were `idle` and `?` there before.
 
 ### What's new

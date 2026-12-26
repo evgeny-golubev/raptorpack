@@ -63,7 +63,7 @@ The program's own folders are in the design, under
 | `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
 | `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the routine keys and clicks (`smoke_fed_routines`), a palette question that the daemon's own code asks and a stand-in for Rex.app answers (`smoke_ask`, which runs `TestAskRealRex`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), the keys that empty a half-typed prompt in zsh and bash (`smoke_resume_clears_prompt`), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
-| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. A tab with looping stub agents checks the conversation: the doorbell, the talk verbs, Claude's waiter, `codex queue`, the user's cancel from the sidecar, and that a plain shell isn't the user (`smoke_e2e_doorbell`, `smoke_e2e_talk_verbs`, `smoke_e2e_claude_waiter`, `smoke_e2e_codex_queue`, `smoke_e2e_held_user`, and `timing_e2e_talk`: each `answer` and `cancel --sidecar` in under 500 ms). Hub runs of the stubs check a oneshot's progress and answer, a `codex exec` oneshot whose float closes, an interactive run toggled and stopped from the sidecar with claude-1's details kept, and partners after a restart of Rex Server with Rex's restored shells closed (`smoke_e2e_hub_oneshot`, `smoke_e2e_hub_codex`, `smoke_e2e_hub_toggle_stop`, `smoke_e2e_hub_restore`, and `timing_e2e_hub`: each `hub toggle` and `hub stop --sidecar` in under 500 ms). The Dashboard opens as a float, from CHAT and as a tab, and goes to an agent (`smoke_e2e_dashboard`, and `timing_e2e_dashboard`: each focus and jump in under 500 ms), and `m` there types a message to an idle agent (`smoke_e2e_dashboard_message`). Routines run as oneshots, with an existing and with a new agent, fail, start once at their time also when the daemon stops right then, open their answers, ask their setup, missed and new-routine questions, and refuse an agent as the user (`smoke_e2e_routine_*`). The pond opens by itself and by its toggle (`smoke_e2e_pond`), and a stub `claude` and a `less` come back after a restart of Rex Server (`smoke_e2e_resume`). Last, `uninstall` closes every block and no daemon starts again (`smoke_e2e_uninstall`). `smoke_e2e_hub_path` runs first, as a precondition. An early smoke stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
+| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: a real daemon with stub agents, see [below](#what-check-e2e-checks) | The same, with stub `claude` and `codex`. It fails if a real agent starts |
 | `make check-setup` | Runs `tools/test-setup.sh` with its own builds: `setup`, `doctor`, `uninstall` and `--purge` as a normal install, an `update` to a second version with a Hub agent running, and `setup` over a copy of a RaptorPack 3 install, also blocked by a user's file and killed halfway | A throwaway home folder and Rex Server, stub agents and a stub `claude plugin`. Releases come from a server on 127.0.0.1 |
 | `make check-release` | Builds the last commit's archives and cask with goreleaser, and checks them. Skipped without `goreleaser` or `ruby`. Uncommitted changes aren't in it | A clone in `/tmp`. Publishes nothing |
 | `make check-flaky` | `check-server`, `check-e2e` and `check-setup` twice each. Any failure fails | The same |
@@ -85,6 +85,34 @@ runs there too, or its plugin would count as the agent's. When you try `raptorpa
 `run`, `edit`, `skip`, `delete`, `open` or `add --on` by hand, type it in a pane yourself.
 
 For one package: `go test -race ./internal/daemon`.
+
+### What check-e2e checks
+
+- `smoke_e2e_hub_path` runs first, as a precondition.
+- **The sidecar:** the plugin starts the daemon, which opens a sidecar beside a stub
+  agent. The stub `claude` writes a made-up transcript for the boxes, `select` and
+  `settings set`. When the daemon stops, the sidecar shows "reconnecting…" until a new
+  one starts.
+- **Tabs:** Changes and its `Diff:` split in a small git repository, and Tasks on the
+  fake provider.
+- **The conversation** (`smoke_e2e_doorbell`, `smoke_e2e_talk_verbs`,
+  `smoke_e2e_claude_waiter`, `smoke_e2e_codex_queue`, `smoke_e2e_held_user`): with
+  looping stub agents, also the user's cancel from the sidecar, and that a plain shell
+  isn't the user.
+- **The Hub** (`smoke_e2e_hub_*`): a oneshot's progress and answer, a `codex exec`
+  oneshot whose float closes, an interactive run toggled and stopped from the sidecar,
+  and partners after a restart of Rex Server.
+- **The Dashboard** (`smoke_e2e_dashboard`, `smoke_e2e_dashboard_message`): as a float,
+  from CHAT and as a tab. It goes to an agent, and `m` types a message to an idle one.
+- **Routines** (`smoke_e2e_routine_*`): a oneshot, an existing and a new agent, a
+  failure, one start at its time also when the daemon stops right then, the answers, the
+  palette's questions, and that an agent is refused as the user.
+- **The pond and resume** (`smoke_e2e_pond`, `smoke_e2e_resume`): the pond opens by
+  itself and by its toggle, and a stub `claude` and a `less` come back after a restart
+  of Rex Server.
+- **Times** (`timing_e2e_talk`, `timing_e2e_hub`, `timing_e2e_dashboard`): each
+  `answer`, `cancel`, `hub toggle`, `hub stop`, focus and jump in under 500 ms.
+- `smoke_e2e_uninstall` is last: every block closes and no daemon starts again.
 
 ### What you need
 
