@@ -3,6 +3,54 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.6.0 — unreleased
+
+The Agent Dashboard now looks and works like the sidecar, and agents can do saved
+tasks on a schedule.
+
+> [!IMPORTANT]
+> **RaptorPack 2.6 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> yet. Rex for Mac 1.0.2 has Rex Server 1.0.1, on the Preview channel too. Until
+> 1.1 is released, choose the Snapshot channel in Rex's settings, or keep the
+> RaptorPack you have.
+>
+> **You can't simply go back to 2.5.** 2.6 changes the database, and then 2.5 can't
+> open it: its chats and Hub stop working. The update itself keeps your chats and
+> settings. If you may want to go back, make a copy before you update:
+>
+> ```sh
+> cd ~/.local/state/raptorpack && sqlite3 raptorpack.db ".backup raptorpack-2.5.db"
+> ```
+>
+> [How to go back](docs/raptorpack/developing.md#going-back-from-26-to-25)
+
+### What changed
+
+- **On the Dashboard, `Tab` now switches pages.** It moved the keys to CHAT before.
+  Now press `]` until CHAT has them.
+- **The Dashboard looks like the sidecar.** It has the same boxes, marks and header.
+  `[` and `]` go from box to box, `z` folds one, and `,` opens the settings. In CHAT
+  you can select a message and open its whole text.
+  [All keys →](README.md#agent-dashboard)
+- **The sidecar shows `✓ done` and `✕ failed`.** They were `idle` and `?` there before.
+
+### What's new
+
+- **Routines.** A routine is a saved prompt for a project folder. It starts an agent
+  on a schedule or when you run it, and you read the answers in CHAT and on the
+  Dashboard's new Routines page. Add one with **RaptorPack: Add Routine…**, `+` in a
+  panel, or `raptorpack routine add`.
+  [How it works →](docs/raptorpack/routines.md)
+- **One question about missed starts.** If your Mac slept or Rex was closed,
+  RaptorPack asks whether to run the missed routines now or skip them.
+- **Agents can add routines** when you ask them to. What they add is off, and
+  RaptorPack shows you what it does before its first start. This is in version 1.3.0
+  of the raptorpack plugin for Claude Code, and in the skills for the other agents.
+- **`? asks you`** marks an agent that has finished and whose last message ends with a
+  question.
+- **`m` on the Dashboard** sends a message to an agent that is done or idle, without
+  going to its pane.
+
 ## v2.5.1 — 2026-12-26
 
 A fix for the Agent Dashboard on Rex Server 1.1.0-preview.4, and what its new Lua

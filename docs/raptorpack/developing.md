@@ -45,7 +45,7 @@ The program's own folders are in the design, under
 | `testdata/snap/` | Fixtures that Go and Lua share: snapshots (`*.json`), the screens Lua must draw from them at 40 and 24 columns (`*.w40.txt`, `*.w24.txt`), and `names.json` for file names |
 | `testdata/snap/boxes/` | One box drawn from a fixture, at 40 and 24 columns: `<box>_<fixture>.w40.txt` and `.w24.txt` |
 | `testdata/snap/tabs/` | The Changes and Tasks tabs drawn without the tab bar, at 40 and 24 columns: `<tab>_<fixture>.w40.txt` and `.w24.txt` |
-| `testdata/snap/dashboard/` | The Dashboard drawn from `dashboard.json`: `page` and `cards` at 80 and 120 columns, `chat` at 80 |
+| `testdata/snap/dashboard/` | The Dashboard drawn from `dashboard.json`, at 40 to 160 columns: `page`, also folded (`page.folded`), its settings (`page.settings`) and Routines page (`page.routines`), and `cards` |
 | `testdata/snap/pond/` | The pond drawn from `pond_members.json` at 40 columns |
 | `testdata/resume/record.json` | A resume record that Go writes and `test_resume.lua` types from: an agent, a program and a shell |
 | `testdata/tasks/` | The `raptorpack tasks list` output that the Tasks tab tests draw: `today`, `empty`, `sign_in` and `not_set_up` |
@@ -62,8 +62,8 @@ The program's own folders are in the design, under
 | `make build` | Builds `bin/raptorpack` | `bin/`, which git ignores |
 | `make check` | `make check-lua-lint`, `go vet`, the linter, `go test -race ./...`, `plugins/raptorpack/test.sh`, and the Node tests when Node is installed | Only temporary folders and the Go and linter caches |
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
-| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), the keys that empty a half-typed prompt in zsh and bash (`smoke_resume_clears_prompt`), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
-| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. A tab with looping stub agents checks the conversation: the doorbell, the talk verbs, Claude's waiter, `codex queue`, the user's cancel from the sidecar, and that a plain shell isn't the user (`smoke_e2e_doorbell`, `smoke_e2e_talk_verbs`, `smoke_e2e_claude_waiter`, `smoke_e2e_codex_queue`, `smoke_e2e_held_user`, and `timing_e2e_talk`: each `answer` and `cancel --sidecar` in under 500 ms). Hub runs of the stubs check a oneshot's progress and answer, a `codex exec` oneshot whose float closes, an interactive run toggled and stopped from the sidecar with claude-1's details kept, and partners after a restart of Rex Server with Rex's restored shells closed (`smoke_e2e_hub_oneshot`, `smoke_e2e_hub_codex`, `smoke_e2e_hub_toggle_stop`, `smoke_e2e_hub_restore`, and `timing_e2e_hub`: each `hub toggle` and `hub stop --sidecar` in under 500 ms). The Dashboard opens as a float, from CHAT and as a tab, and goes to an agent (`smoke_e2e_dashboard`, and `timing_e2e_dashboard`: each focus and jump in under 500 ms). The pond opens by itself and by its toggle (`smoke_e2e_pond`), and a stub `claude` and a `less` come back after a restart of Rex Server (`smoke_e2e_resume`). Last, `uninstall` closes every block and no daemon starts again (`smoke_e2e_uninstall`). `smoke_e2e_hub_path` runs first, as a precondition. An early smoke stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
+| `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the routine keys and clicks (`smoke_fed_routines`), a palette question that the daemon's own code asks and a stand-in for Rex.app answers (`smoke_ask`, which runs `TestAskRealRex`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), the keys that empty a half-typed prompt in zsh and bash (`smoke_resume_clears_prompt`), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
+| `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: the plugin starts the real daemon, which opens a sidecar beside a stub agent and feeds it. The stub `claude` writes a made-up transcript, so the boxes, `select` and `settings set` are checked end to end. A stub `claude` in a small git repository checks the Changes tab and its `Diff:` split, and the Tasks tab runs on the fake provider. A tab with looping stub agents checks the conversation: the doorbell, the talk verbs, Claude's waiter, `codex queue`, the user's cancel from the sidecar, and that a plain shell isn't the user (`smoke_e2e_doorbell`, `smoke_e2e_talk_verbs`, `smoke_e2e_claude_waiter`, `smoke_e2e_codex_queue`, `smoke_e2e_held_user`, and `timing_e2e_talk`: each `answer` and `cancel --sidecar` in under 500 ms). Hub runs of the stubs check a oneshot's progress and answer, a `codex exec` oneshot whose float closes, an interactive run toggled and stopped from the sidecar with claude-1's details kept, and partners after a restart of Rex Server with Rex's restored shells closed (`smoke_e2e_hub_oneshot`, `smoke_e2e_hub_codex`, `smoke_e2e_hub_toggle_stop`, `smoke_e2e_hub_restore`, and `timing_e2e_hub`: each `hub toggle` and `hub stop --sidecar` in under 500 ms). The Dashboard opens as a float, from CHAT and as a tab, and goes to an agent (`smoke_e2e_dashboard`, and `timing_e2e_dashboard`: each focus and jump in under 500 ms), and `m` there types a message to an idle agent (`smoke_e2e_dashboard_message`). Routines run as oneshots, with an existing and with a new agent, fail, start once at their time also when the daemon stops right then, open their answers, ask their setup, missed and new-routine questions, and refuse an agent as the user (`smoke_e2e_routine_*`). The pond opens by itself and by its toggle (`smoke_e2e_pond`), and a stub `claude` and a `less` come back after a restart of Rex Server (`smoke_e2e_resume`). Last, `uninstall` closes every block and no daemon starts again (`smoke_e2e_uninstall`). `smoke_e2e_hub_path` runs first, as a precondition. An early smoke stops the daemon and checks that the sidecar shows "reconnecting…", starts a new one and clears the banner | The same, with stub `claude` and `codex`. It fails if a real agent starts |
 | `make check-setup` | Runs `tools/test-setup.sh` with its own builds: `setup`, `doctor`, `uninstall` and `--purge` as a normal install, an `update` to a second version with a Hub agent running, and `setup` over a copy of a RaptorPack 3 install, also blocked by a user's file and killed halfway | A throwaway home folder and Rex Server, stub agents and a stub `claude plugin`. Releases come from a server on 127.0.0.1 |
 | `make check-release` | Builds the last commit's archives and cask with goreleaser, and checks them. Skipped without `goreleaser` or `ruby`. Uncommitted changes aren't in it | A clone in `/tmp`. Publishes nothing |
 | `make check-flaky` | `check-server`, `check-e2e` and `check-setup` twice each. Any failure fails | The same |
@@ -76,6 +76,13 @@ Run `make check` after every change, `make check-server` after a change in
 `lua/`, `make check-setup` after one in `internal/setup/`, and `make check-isolated` before a stage is done. Run
 `check-live` by hand only, when it's fine to use your Rex. If it can't destroy
 its session, it prints the label of the one to close.
+
+**An agent may run all of these but `check-live`.** RaptorPack refuses the user's routine
+commands under an agent, also in a test that an agent started. So a test that acts as the user
+must not run them as its own child. Use `as_user` in `tools/test-e2e.sh`, or `newTalkUser` in
+`internal/cli/talk_test.go`: both start the command under launchd. The throwaway Rex Server
+runs there too, or its plugin would count as the agent's. When you try `raptorpack routine on`,
+`run`, `edit`, `skip`, `delete`, `open` or `add --on` by hand, type it in a pane yourself.
 
 For one package: `go test -race ./internal/daemon`.
 
@@ -226,6 +233,11 @@ and the `no_real_agents` guard for stubs.
 - `RP_STUB_WAITER=1`, with `RP_STUB_LOOP=1`, makes `claude` run Claude's waiter
   hook (`raptorpack hook claude wait`) instead, again and again, and append what it
   prints and `exit CODE` to `$N/claude.wake`.
+
+- A `codex` started with "answer at once" in its task answers the newest request of its tab
+  with `stub codex did its task`, for a routine with a new agent.
+- `answering` runs a command while a stand-in for Rex.app gives the answers to the palette's
+  questions: each line is a part of a question's title, a tab and the answer as JSON.
 
 Hub runs use the same stubs:
 
@@ -775,6 +787,8 @@ it again, or go back as below. Then do its "Next steps", and restart your agents
 - `bin/raptorpack doctor` finds no problem.
 - An agent in a split opens the sidecar and the pond. `,` shows the settings that you
   had.
+- `Tab` on the Dashboard shows the Routines page. Add a oneshot with `+`, run it with `r`,
+  and its answer comes to CHAT.
 - With two agents in a tab, ask one to ask the other something. The question shows in
   CHAT and gets its answer.
 - `raptorpack hub run` from an agent shows a run in AGENTS, and `Enter` opens it.
@@ -827,6 +841,7 @@ under "To have that one back", if it did. Then:
   claude plugin install rex-sidecar-task-list@raptorpack
   ```
 
+- **To 2.5:** see [Going back from 2.6 to 2.5](#going-back-from-26-to-25).
 - **To 2.0, always:** before you run 2.0's setup as below, delete the `[resume]` table,
   with its `enabled` and `mode`, from `~/.config/raptorpack/config.toml` if it is there.
   2.0 doesn't know it, and then reads none of your settings. Afterwards, 2.0's `doctor`
@@ -870,6 +885,40 @@ diff -r ~/raptorpack-backup/home/.config/rex ~/.config/rex
 ```
 
 Delete `~/raptorpack-backup` once you are sure.
+
+## Going back from 2.6 to 2.5
+
+2.6 adds tables to the database, and 2.5 refuses such a database: "a newer RaptorPack wrote
+this database". So make a copy **before** you update. It works while RaptorPack runs:
+
+```sh
+cd ~/.local/state/raptorpack && sqlite3 raptorpack.db ".backup raptorpack-2.5.db"
+```
+
+To go back, uninstall 2.6 first, or an open sidecar starts its daemon again. Uninstall keeps
+your settings and conversations. Then put the copy in place:
+
+```sh
+raptorpack uninstall
+cd ~/.local/state/raptorpack
+mv raptorpack.db raptorpack-2.6.db
+rm -f raptorpack.db-wal raptorpack.db-shm
+mv raptorpack-2.5.db raptorpack.db
+```
+
+Get the 2.5.1 binary from its release, for an Intel Mac with `amd64`. Keep it where it is as
+long as you use it:
+
+```sh
+mkdir -p ~/raptorpack-2.5
+gh release download v2.5.1 -R evgeny-golubev/raptorpack -p '*_darwin_arm64.tar.gz' -D ~/raptorpack-2.5
+tar -xzf ~/raptorpack-2.5/raptorpack_2.5.1_darwin_arm64.tar.gz -C ~/raptorpack-2.5
+~/raptorpack-2.5/raptorpack setup
+```
+
+Then restart your agents. The chats and Hub runs since the copy, and all routines, are only in
+`raptorpack-2.6.db`. Without a copy, move `raptorpack.db` away in the same way, and 2.5 starts
+with an empty one.
 
 ## Checking `claude plugin` by hand
 
@@ -1060,7 +1109,7 @@ delete the folder that the last command printed, and close the tab.
 ## Pictures
 
 `make pictures` draws the README's pictures, except `docs/header.png`:
-`sidecar.png`, `dashboard.png`, `pond.png` and `reminders.png`, from made-up data on a
+`sidecar.png`, `dashboard.png`, `routines.png`, `pond.png` and `reminders.png`, from made-up data on a
 throwaway Rex Server. No daemon and no agent runs, and nothing asks Google or Apple.
 
 ```sh
@@ -1077,7 +1126,8 @@ Two runs give the same pixels, so a picture that differs from `docs/` shows a ch
 the panels or the data. To change a picture:
 
 1. Edit its data, `testdata/pictures/<name>.json`. It is a snapshot as the daemon writes
-   it, and `reminders.json` is the output of `raptorpack tasks list`. Never put real names,
+   it, and `reminders.json` is the output of `raptorpack tasks list`. `dashboard.json` is also
+   for `routines.png`, which is in [routines.md](routines.md). Never put real names,
    paths or messages there. The time in the pictures is `CLOCK` in `tools/pictures.sh`.
 2. For the width and height of a pane, the keys pressed before the picture, or the pond's
    step (`RAPTORPACK_TEST_TICK`), change `tools/pictures.sh`. For colours and the font, change
@@ -1085,7 +1135,7 @@ the panels or the data. To change a picture:
 3. Run `make pictures` and look at each picture: cut-off text, missing characters and
    wrong colours.
 4. Copy the good ones to `docs/`, each under 700 KB, and correct the alt text in the
-   README. Delete the folder.
+   README or the guide. Delete the folder.
 
 ## Live checks
 

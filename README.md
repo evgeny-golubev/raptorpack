@@ -11,7 +11,7 @@ better home for coding agents on macOS. It works with
 Cursor's CLI (`cursor-agent`).
 
 > [!IMPORTANT]
-> **RaptorPack 2.5 needs Rex Server 1.1 or later,** which isn't in a stable Rex
+> **RaptorPack 2.6 needs Rex Server 1.1 or later,** which isn't in a stable Rex
 > yet. Rex for Mac 1.0.2 has Rex Server 1.0.1, on the Preview channel too. Until
 > 1.1 is released, choose the Snapshot channel in Rex's settings, or keep the
 > RaptorPack you have. `rex server status` shows your version. On an older server,
@@ -29,6 +29,8 @@ Cursor's CLI (`cursor-agent`).
   them, and one agent can run another in a pane you can watch.
 - **Watch everything at once.** The Agent Dashboard shows every agent in Rex,
   the ones that need you first.
+- **Have work done while you're away.** A routine is a saved prompt that starts
+  an agent on a schedule, such as every weekday at 9, or when you say so.
 - **Restart without losing your place.** After a restart of Rex Server, your
   agents come back with their conversations, and programs such as nvim with
   their files.
@@ -46,7 +48,7 @@ Cursor's CLI (`cursor-agent`).
 [The sidecar](#the-sidecar) · [Tabs](#tabs) · [Crab pond](#crab-pond) ·
 [After a restart](#after-a-restart-of-rex-server) ·
 [Talking](#talking) · [Hub](#hub) · [Dashboard](#agent-dashboard) ·
-[Tasks](#tasks-and-reminders) · [Settings](#settings) ·
+[Routines](#routines) · [Tasks](#tasks-and-reminders) · [Settings](#settings) ·
 [Claude Code plugins](#claude-code-plugins) ·
 [Coming from 1.x](#coming-from-rex-extensions-1x) ·
 [From 2.0](#coming-from-20) ·
@@ -130,11 +132,11 @@ close it, it stays closed until the tab has no agent. To open or close it
 yourself, run **RaptorPack: Toggle Sidecar** from the palette, or
 `raptorpack sidecar toggle`.
 
-![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents and an external codex run, the last turn, CHAT with a held request and the LOG. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
+![The sidecar with made-up data. Session: MEMBERS with claude-1, codex-1 and agy-1, the main box with the model, branch, context and limits, GATE, AGENTS with three own subagents and an external codex run, ROUTINES with three routines, the last turn, CHAT with a held request and the LOG. Next to it, Changes on a pull request with nine files](docs/sidecar.png)
 
 **Session** is the first tab. The top line has the time, the repository and
-how many agents need you, work or are idle. Below it are these boxes, and a
-box with nothing to show is left out:
+how many agents need you, have failed, work, are done or are idle. Below it are
+these boxes, and a box with nothing to show is left out:
 
 | Box | What it shows |
 | --- | --- |
@@ -144,9 +146,13 @@ box with nothing to show is left out:
 | PLAN | The plan file in `docs/plans/` that Claude runs, with its tasks |
 | AGENTS | Subagents, and the Hub runs that the agent started (`↗`), on a timeline |
 | OPEN | What waits for you: requests that the agent left to you, its own questions, and its unfinished tasks |
+| ROUTINES | The [routines](#routines) of the tab's repository, with their next start and last result |
 | Last turn | How long the turn took, its edits, errors and tests |
 | CHAT | The newest lines of the tab's conversation. `Dashboard ↗` in its title opens the [Agent Dashboard](#agent-dashboard) |
 | LOG | A log of the session |
+
+An agent that has finished shows `✓ done`, and `? asks you` when its last message
+ends with a question. The sidecar shows `? asks you` only for the selected agent.
 
 The selected agent follows the pane you focus. What each agent records
 differs, and only Claude has GATE. [agents/README.md](agents/README.md) has the
@@ -154,9 +160,11 @@ details.
 
 | Key | What it does |
 | --- | --- |
-| `↑` `↓` | Select an agent without leaving the sidecar, then its Hub runs in AGENTS and its requests in OPEN |
-| `Enter` | Go to the selected agent's pane, show or minimize the selected Hub run, or answer the selected request |
-| `x` | Stop the selected Hub run, or cancel the selected request |
+| `↑` `↓` | Select an agent without leaving the sidecar, then its Hub runs in AGENTS, its requests in OPEN and the ROUTINES |
+| `Enter` | Go to the selected agent's pane, show or minimize the selected Hub run, answer the selected request, or open the selected routine's run |
+| `x` | Stop the selected Hub run, cancel the selected request, or skip the missed starts of the selected routine |
+| `Space` and `r` | Switch the selected routine on or off, and run it now |
+| `+` | Add a routine |
 | `[` `]` and `z` | Go to the box above or below, and fold it |
 | `PgUp` `PgDn` `Home` `End` | Scroll, as the wheel does |
 | `Tab` `Shift+Tab` | The next or previous tab |
@@ -174,8 +182,8 @@ The [Dashboard's](#agent-dashboard) keys work the same way, with
 `dev.raptorpack.dashboard_press`.
 
 The mouse works too. Click a box's title to fold it, an agent to go to its
-pane, a Hub run to show it, a request to answer it, a tab to open it, or the
-`⚙` for the settings.
+pane, a Hub run to show it, a request to answer it, a routine to select it, a tab
+to open it, or the `⚙` for the settings.
 
 ## Tabs
 
@@ -358,20 +366,56 @@ the options.
 
 ## Agent Dashboard
 
-Every agent in Rex on one screen, grouped by tab, the ones that need you
-first, with the selected tab's CHAT and the last hour's prompts. Pick one and
-press `Enter` to go to it.
+Every agent in Rex on one screen, the ones that need you first. It looks and works
+like the sidecar. Pick an agent and press `Enter` to go to it.
 
-![The Agent Dashboard with made-up data: TABS on the left, the cards of the selected tab's agents by state, the CHAT thread with a held request, and LAST ACTIVITY](docs/dashboard.png)
+![The Agent Dashboard with made-up data. Left: TABS with three tabs, and ROUTINES with four routines. Right: the cards of the selected tab's agents, agy-1 that needs you, codex-1 that works and claude-1 that asks you something, then CHAT with a held request, and LAST ACTIVITY](docs/dashboard.png)
 
 Open it with **RaptorPack: Agent Dashboard** in the palette,
 `raptorpack dashboard`, `Cmd+Ctrl+Alt+Shift+D`, or `Dashboard ↗` in the
 sidecar's CHAT. It opens as a float, or with `--tab` in a tab of its own. The
 [settings](#settings) choose which one is the default.
 
-`↑` and `↓` select a tab, and `←` and `→` an agent in it. `Tab` gives the keys to
-CHAT, so that you can scroll it. `a` switches between all sessions and this one,
-and `q` closes the Dashboard.
+The first page, **Agents**, has the boxes TABS, ROUTINES, CHAT and LAST ACTIVITY (the
+last hour's prompts), and a card for each agent of the selected tab. The second page,
+**Routines**, shows each [routine](#routines) with its last runs.
+
+| Key | What it does |
+| --- | --- |
+| `Tab` `Shift+Tab` | The next or previous page |
+| `[` `]` and `z` | Go to the box before or after, and fold it. The box that has the keys has a reversed title |
+| `↑` `↓` | Select a tab, a routine or a message, or scroll LAST ACTIVITY, in the box that has the keys |
+| `←` `→` | Select an agent of the tab |
+| `Enter` | Go to the agent. In CHAT open the selected message, and in ROUTINES the selected routine's run |
+| `m` | Write a message to the selected agent, if it's done or idle |
+| `Space` `r` `x` `+` | [Switch, run, skip and add routines](docs/raptorpack/routines.md#keys) |
+| `a` | All sessions, or only this one |
+| `,` | Open or close the [settings](#settings) |
+| `q` `Esc` | Close the Dashboard. `Esc` closes the settings first |
+
+`m` types your message into the agent's pane and presses `Enter`. **Text that you typed
+there before and didn't send goes along with it.** An agent that works, has failed or
+needs you gets no message: open its pane for that.
+
+With the mouse, a click selects an agent, a tab or a routine, and a second click on an
+agent goes to it. A click on a box's title folds it.
+
+## Routines
+
+A routine is a saved prompt for a project folder. It starts an agent on a schedule or
+when you run it, for example "every weekday at 9, look for outdated dependencies".
+
+Add one with **RaptorPack: Add Routine…** in the palette, or with `+` in the sidecar or
+the Dashboard. Or ask an agent to add it. What an agent adds is off until you have
+read it and agree.
+
+- The answer comes to the tab's CHAT, and the Dashboard keeps the last 10 runs.
+- If your Mac slept or Rex was closed at the time, RaptorPack asks you later whether
+  to run it.
+- The agent works with its own permissions, also when you aren't there. RaptorPack
+  never answers a permission question for you.
+
+[Schedules, keys and commands →](docs/raptorpack/routines.md)
 
 ## Tasks and Reminders
 
@@ -408,8 +452,8 @@ For Apple Reminders, put `--reminders` first, as in
 
 ## Settings
 
-Press `,` or click the `⚙` in the sidecar. `Space` turns a setting on or off,
-and `←` and `→` change a value. `raptorpack settings set KEY VALUE` does the
+Press `,` or click the `⚙` in the sidecar or the Dashboard. `Space` turns a
+setting on or off, and `←` and `→` change a value. `raptorpack settings set KEY VALUE` does the
 same from a shell, such as `raptorpack settings set sidecar.width 40`.
 
 | Setting | Key | Default |
@@ -445,9 +489,9 @@ options. When it can't, it says why and what to do.
 - **raptorpack:** eight skills. Brainstorm a design, write a plan, run it with
   parallel subagents and one commit per task, review a PR in your voice, cut a
   GitHub release, and have a council of agents debate a question. The other
-  two, raptorpack-hub and raptorpack-chat, run agents in Hub and talk with the
-  tab's other agents. External reviews go to the agent you pick, in a Hub
-  pane. [Details →](plugins/raptorpack/README.md)
+  two, raptorpack-hub and raptorpack-chat, run agents in Hub, add
+  [routines](#routines) and talk with the tab's other agents. External reviews
+  go to the agent you pick, in a Hub pane. [Details →](plugins/raptorpack/README.md)
 - **raptorpack-task-list:** when you start work with Claude, it adds the work
   to your task list, or finds the task there. When the work is done, Claude
   asks you, and then marks the task done. Ask Claude "set up the sidecar Tasks
@@ -616,6 +660,8 @@ new plugin. Hub agents keep running.
 - `raptorpack update` looks up GitHub's latest release. If that is newer, it
   installs it itself: through Homebrew when that installed RaptorPack, or else
   as a download whose checksum it checks.
+- Going back to 2.5 after 2.6 needs a copy of the database from before, see the
+  [changelog](CHANGELOG.md).
 - If it says that it can't find the latest release, it changed nothing. Run
   `raptorpack setup` instead, which refreshes everything too.
 - `raptorpack update --check` only says what's new.
@@ -644,6 +690,7 @@ Start with `raptorpack doctor`. It says what is broken and how to fix it.
 | Claude or agy has no context or limits | Install `statusline-claude` or `statusline-agy`, or add the line that setup shows to your own status line |
 | Changes, Tasks or Reminders is missing | They are off at first. Turn them on with `,`. For the Google setup, see [tasks.md](docs/raptorpack/tasks.md) |
 | No crab pond | Check auto-show in the settings, or run **RaptorPack: Toggle Pond**. A tab with the 1.x pond's strip gets none until you close that |
+| A routine didn't start | Rex Server has to run and your Mac has to be awake. Check with `raptorpack routine list` whether it's on, and why it failed with `raptorpack routine show NAME` |
 | Nothing comes back after a restart | Check "Resume after a Rex restart" in the settings, and [what comes back](#after-a-restart-of-rex-server) |
 
 RaptorPack's log is `~/.local/state/raptorpack/raptorpack.log`.
@@ -659,7 +706,7 @@ state. No AI is involved, apart from the agents you run.
 | What | Where |
 | --- | --- |
 | Settings | `~/.config/raptorpack/config.toml` |
-| The conversations and Hub runs | `~/.local/state/raptorpack/raptorpack.db`. A thread is deleted 30 days after its last change, and a Hub run with its files in `hub/` 7 days after it ends. Copied chats are kept |
+| The conversations, Hub runs and routines | `~/.local/state/raptorpack/raptorpack.db`. A thread is deleted 30 days after its last change, and a Hub run with its files in `hub/` 7 days after it ends. Copied chats are kept. A routine keeps its last 10 runs with their answers, until you delete it |
 | What each pane ran, for [after a restart](#after-a-restart-of-rex-server) | `resume.json` in `~/.local/state/raptorpack/`, with the programs' arguments |
 | What the open sidecars, ponds and Dashboards show | `snap/` in the same folder |
 | Copies of OpenCode's and Cursor's messages | `transcripts/` there, deleted after 30 days unchanged |
@@ -678,7 +725,7 @@ The state folder is readable only by you.
   from Apple's own sync.
 - The Changes tab asks GitHub about the branch's pull request through `gh`.
 - `raptorpack update` downloads from GitHub, or runs `brew upgrade`.
-- `ask`, `hub run` and the RaptorPack plugin's skills hand your text to the
+- `ask`, `hub run`, routines and the RaptorPack plugin's skills hand your text to the
   agents you choose, and each talks to its own provider.
 
 The sidecar masks credentials as `•••` in most of what it shows. It finds

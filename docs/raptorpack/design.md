@@ -89,15 +89,15 @@ start a new one.
 **Session boxes.** The sidecar draws every v3 Session box from the snapshot,
 in this order:
 
-1. The clock line: `◷ HH:MM  place`, then `N needs you · N working · N idle`
-   and the gear. When narrow, the counts go first.
+1. The clock line: `◷ HH:MM  place`, then how many agents are in each state
+   (needs you, failed, working, done, idle) and the gear. When narrow, the counts go first.
 2. An error row, when the snapshot has one.
 3. MEMBERS, only with two or more agents in the tab. With one agent there is no
    name row: it is the focused pane, or the last one shown.
 4. The selected agent's boxes: the agent box (model, title, branch, effort and
    mode, requests and time worked, context, the 5h and 7d limits), GATE, PLAN,
-   AGENTS (subagents as swimlanes), OPEN (questions and unfinished tasks), the
-   last turn (receipt) and LOG. With no turn and no gate, only AGENTS and OPEN.
+   AGENTS (subagents as swimlanes), OPEN (questions and unfinished tasks), ROUTINES
+   since 2.6, the last turn (receipt) and LOG. With no turn and no gate, only AGENTS and OPEN.
 
 Box ids are `members`, `main`, `gate`, `plan`, `agents`, `open`, `receipt` and
 `log`. Every box folds, by a click on its heading or with `[`/`]` and `z`. The
@@ -517,20 +517,21 @@ the last Dashboard closes, it removes the file. There is one file, since
 RaptorPack opens only one Dashboard at a time.
 
 - `data` has `agents`, sorted with the most urgent first, `runs_read`, `runs_cut`,
-  `chats` and `start_tab`. An agent's `runs` are its prompts of the last hour, and the
+  `chats`, `start_tab`, and since 2.6 `routines` and `settings`. An agent's `runs` are its prompts of the last hour, and the
   latest one while it still goes on.
 - `chats` has each tab's CHAT by Rex's tab ID, as the sidecar's CHAT has it: the
-  newest 30 lines, at most 300 bytes for each post.
+  newest 30 lines, at most 300 characters for each post. A post that was cut also has
+  `full`, its text up to 4,000 characters, for opening it in place.
 - Titles, Hub tasks, messages and prompts are put on one line and masked, then
   cut to 200 characters.
-- Data over 1 MiB goes without the runs (`runs_cut`), and if it is still too
-  large, without the chats. The log says so once.
+- Data over 1 MiB loses these, one after the other, until it fits: all but a line of the
+  routines' prompts, their answers, the `full` texts, the runs (`runs_cut`), the chats.
+  The log says so once.
 
-**Drawing it.** `dashboard.lua` is the block. `dashboard_data.lua` makes the
-rows, counts and tabs, `dashboard_cards.lua` the cards, `dashboard_chat.lua` CHAT
-and LAST ACTIVITY, and `dashboard_view.lua` the page. It is a port of v3's, and
-the screen, keys and clicks are those in "Dashboard" below. The selection, the
-scope and the scroll are local to the block. It reads the `.seq` file every
+**Drawing it.** `dashboard.lua` is the block, and `dashboard_data.lua` makes the
+rows, counts and tabs. "The panels" in 2.6 names the other modules, and the screen, keys and
+clicks are in "Dashboard" below. The selection, the scope and the scroll are local to the
+block. It reads the `.seq` file every
 200 ms, and shares the banners, `daemon --ensure` and the 4 s error row with the
 sidecar, in `snap.lua`.
 
@@ -853,6 +854,112 @@ with their data.
 **Homebrew.** The cask stays, so 2.0 users update with `brew upgrade` or `raptorpack
 update`. `make check-release` builds and checks it, and publishes nothing.
 
+## 2.6: One look for both panels, and routines
+
+The plan is `docs/plans/20261226-dashboard-routines.md`. The user's guide to routines is
+[routines.md](routines.md).
+
+### The panels
+
+**Why.** The Dashboard was a port of v3's, with its own CHAT, marks and keys, so the same
+agent looked different in the two panels. Now both draw with the same modules, and what
+both need is in the sidecar's module, never in a third copy.
+
+- `theme.lua` has the states with their marks and colours, `view.lua` the header and the
+  banner rows, `tabs.lua` the tab bar, `box_chat.lua` CHAT, `box_routines.lua` ROUTINES and
+  `settings_page.lua` the settings. `dashboard_view.lua` puts the pages together,
+  `dashboard_cards.lua` draws the cards, `dashboard_chat.lua` LAST ACTIVITY and
+  `dashboard_routines.lua` the Routines page.
+- The sidecar keeps `done` and `error` as states of their own. An unknown state counts as
+  idle.
+- What the user chose (the tab, the scope, folded boxes, the focused box) is in
+  `self.state`, which Rex saves to disk after each change. What a draw sets is in
+  `self.cache`.
+- A function for `table.sort` compares by itself and doesn't end in a call, as Rex Server
+  1.1.0-preview.4 gives that call wrong arguments.
+
+**Who asks.** `transcript.State.Asks` is true when the turn has ended and the last line of
+the last message ends with a question mark. A done or idle agent then shows `? asks you`.
+It's only a hint: the counts and the order don't change. The sidecar reads the transcript of
+the selected member only, so it shows the hint only there.
+
+**A message to an idle agent.** `m` on the Dashboard asks for a text and runs
+`raptorpack message --dashboard BLOCK --agent BLOCK -- TEXT`.
+
+- The daemon takes it only from the plugin's own process, for a Dashboard of ours.
+- Before it types, and again before Enter, the pane must have the same program (PID and
+  start) in front, and both Rex and the agent's files must not say that it works, failed or
+  asks. Else it types nothing and says why.
+- It doesn't empty the agent's input first, so a text that the user left there is sent
+  too.
+
+### Routines
+
+**Why.** The Hub already runs an agent and keeps its answer. A routine adds a saved prompt,
+a clock and a place to run, so no other scheduler is needed. It starts only while Rex Server
+runs, as the agents live in its panes.
+
+**The database.** Step 3 of `internal/store` adds `routines`, `routine_runs` and
+`posts.by_routine`. An older binary refuses a database with more steps than it knows, so 2.5
+can't open it any more. A run has the plain IDs of its Hub run and its request, without
+foreign keys, since those rows are deleted earlier. The last 10 runs of each routine stay.
+
+**The clock.** Every 5 seconds, and when Rex connects, `routines.go` takes what is due
+(`routine.Due`). The next start is saved in the same transaction as the run, before the agent
+starts, so a crash can't start it twice.
+
+| The start is | Then |
+| --- | --- |
+| Less than 5 minutes late | It runs |
+| 5 minutes late or more | `missed_at` and `missed_count` are set, for one question |
+| Due while the last run still goes | A `skipped` run is noted |
+
+A schedule is one text: five cron fields, read with `robfig/cron`, or `YYYY-MM-DD HH:MM`.
+The cron library sees only clock readings in UTC, and `schedule.go` turns them into moments,
+so a time that a clock change leaves out starts later, and one that comes twice starts once.
+A routine with no start left is switched off after its run.
+
+**A run.** `routinetab.go` finds the tab: the one with the routine's tab name or the folder's
+name, else one with an agent in the folder, else a new background tab. The active tab and the
+focus don't change.
+
+- A oneshot is a Hub run without an opener. Its answer is copied into `routine_runs`, as the
+  Hub deletes its files after 7 days, and the first 10 lines go to the tab's CHAT. That post
+  has the author `routine`: it's an agent's text, so it never reads as RaptorPack's own words
+  or as the user's approval, and it wakes nobody.
+- An interactive run is a request to an agent. `existing` takes an idle one of the kind in
+  the tab, else the first, else a new Hub agent. The run ends when the request is no longer
+  open. When the agent's pane is closed, the run fails and its request is cancelled.
+- After a restart of the daemon, runs that still go are followed on. A run that has neither a
+  Hub run nor a request was cut off while it started, and fails.
+
+**Questions.** Only an action can ask in the palette. So for `+`, `e` and `x` in a panel, for
+missed starts and for an agent's new routine, the daemon performs an action of ours with
+`client.action` (`prompt.go`). It uses a connection of its own, so the question goes away with
+the daemon, and it asks one question at a time.
+
+- The missed question comes when Rex has its panes back and an app is open. Without an app, or
+  with another question open, the daemon tries again a minute later. A closed question isn't
+  asked again until another start is missed. "RaptorPack: Missed Routines" asks it by hand.
+- `r` in a panel runs `routine run --no-wait`, which waits at most 0.7 seconds, as a panel gets
+  no keys while a command runs. A start that fails later shows as failed.
+
+**Who may what.** An agent may `list`, `show`, `add` without `--on`, and `off`. The daemon
+looks at the processes above the caller and at the pane it runs in, since `$REX_BLOCK` is only
+what the caller says. A routine that an agent added, that is off and never ran is `new`: a
+panel can't switch it on or run it without the question, which shows its prompt, agent, folder
+and schedule. If it was changed meanwhile, the question comes again.
+
+This guards against mistakes only. A program in Rex can type into any pane, and a plain
+`codex`, whose commands run outside its pane, isn't always recognised.
+
+**In the snapshots.** `routineview.go` gives the sidecar the routines whose folder is in the
+tab's repository or one of its worktrees, and the Dashboard all of them, with their prompts and
+runs. Prompts, answers and errors are masked and cut.
+
+**Limits.** No start on an event, no check command and no worktree for each run. A oneshot or
+a new agent that was working when Rex Server ended fails and isn't started again.
+
 ## Scope
 
 | In RaptorPack | Not in it |
@@ -876,6 +983,8 @@ One binary, `raptorpack`:
 | `ask`, `wait`, `answer`, `say`, `hold`, `cancel`, `read`, `who` | Agents' conversation. `answer` and `cancel` take `--sidecar <block>`, see "Stage 3" |
 | `hub run\|send\|read\|status\|toggle\|stop\|dock\|float` | Agents running other agents. `toggle` and `stop` take `--sidecar <block>`, see "Stage 4" |
 | `dashboard [--tab\|--float] [--for <block>]`, `dashboard close --block <block>` | Opens or focuses the Dashboard, or closes it, see "Stage 5" |
+| `message --dashboard <block> --agent <block> -- <text>` | Hidden: types the user's message from the Dashboard into an idle agent's pane, see "2.6" |
+| `routine list\|show\|add\|edit\|on\|off\|run\|open\|skip\|delete` | Saved prompts that start by a schedule or by hand, see "Routines" in 2.6. `routine ask` and `routine folders` are hidden, for the plugin |
 | `sidecar toggle [--session <id>] [--block <id>]` | Opens or closes the tab's sidecar |
 | `sidecar auto-show [on\|off]` | Says or changes whether sidecars open by themselves |
 | `pond toggle [--session <id>] [--block <id>]` | Opens or closes the tab's crab pond |
@@ -901,7 +1010,7 @@ has its own rules, see Delivery, and `statusline` always exits 0.
 
 **The Rex plugin** is the folder `lua/raptorpack/`. `config.lua` runs with Rex's
 configuration: it registers the plugin and loads the palette actions and keys from
-`actions.lua` and `hub_actions.lua`. `init.lua` runs in the plugin's own process: it
+`actions.lua`, `hub_actions.lua` and `routine_actions.lua`. `init.lua` runs in the plugin's own process: it
 registers the blocks, starts resume and runs `raptorpack daemon --ensure`. Both find
 the binary as "Changing things" says.
 
@@ -910,7 +1019,8 @@ the binary as "Changing things" says.
   Doctor" opens its float itself, with `doctor --wait` in it, so that it works without
   the daemon.
 - The palette has Toggle Sidecar, Sidecar Auto-Show, Toggle Pond, Agent Dashboard,
-  Agent Dashboard in a Tab, Doctor, and Hub Run Agent, Hub Send Message, Hub Show
+  Agent Dashboard in a Tab, Doctor, Add Routine…, Edit Routine…, Run Routine…, Delete
+  Routine…, Missed Routines, and Hub Run Agent, Hub Send Message, Hub Show
   Agent, Hub Stop Agent, Hub Dock Agent and Hub Float Agent.
 - Hub Run Agent passes its session and pane as `--session` and `--parent` when it's
   given neither, and Hub Show Agent its session when it has no run. The others that
@@ -956,12 +1066,13 @@ Module `github.com/evgeny-golubev/raptorpack`, at the repository root.
 | `internal/threads/` | Threads, asks, names, limits |
 | `internal/deliver/` | Getting an ask to its agent |
 | `internal/hub/` | Hub runs |
+| `internal/routine/` | Routines, their schedules and their runs |
 | `internal/version/` | The version, which the build sets |
 
 Dependencies, and no others without a reason in the plan:
 `github.com/coder/websocket`, `github.com/BurntSushi/toml`,
 `github.com/charmbracelet/x/ansi`, `golang.org/x/sys` (a terminal's modes, and
-swapping two folders in one step) and `modernc.org/sqlite` (pure Go, so the binary
+swapping two folders in one step), `github.com/robfig/cron/v3` (reads cron lines) and `modernc.org/sqlite` (pure Go, so the binary
 stays static). Command lines use the standard `flag` package.
 
 ## Files
@@ -976,7 +1087,7 @@ stays static). Command lines use the standard `flag` package.
 | Installed items and their checksums | `~/.local/state/raptorpack/installed.json` |
 | Daemon socket and lock | `~/.local/state/raptorpack/daemon.sock`, `daemon.lock` |
 | Log, and the one before it | `~/.local/state/raptorpack/raptorpack.log`, `raptorpack.log.old`, together under 5 MB |
-| Database: conversations and Hub runs | `~/.local/state/raptorpack/raptorpack.db`, with its `-wal` and `-shm` files |
+| Database: conversations, Hub runs and routines | `~/.local/state/raptorpack/raptorpack.db`, with its `-wal` and `-shm` files |
 | A Hub run's answer, errors and end, see Hub | `~/.local/state/raptorpack/hub/<id>.md`, `.err`, `.exit`, and `.<id>.exit.tmp` while the end is written |
 | What the Lua blocks draw, and the binary's path for them, see "Snapshots" | `~/.local/state/raptorpack/snap/<window>.json` and `.seq`, `dashboard.json` and `.seq`, `bin` |
 | A diff that a split is about to show | `~/.local/state/raptorpack/diff/<random>.patch`, deleted once it is read |
@@ -1234,6 +1345,12 @@ Fields are only ever added, and unknown ones are ignored.
 | `hub_float`, `hub_stop` | `id` | The run |
 | `dashboard_jump` | `block_id` of an agent pane, and `dashboard` | None. Goes to that agent, see Dashboard. Then closes `dashboard` when it is our Dashboard float |
 | `dashboard_open` | `block_id`, or `for`, which also selects that pane's tab first, and `place`: `float`, `tab` or empty for `dashboard.open` | None. Opens or focuses the Dashboard, see Dashboard |
+| `dashboard_message` | `block_id` of an agent, `message` | None. Types it there, only for our Dashboard and an idle agent |
+| `routine_list`, `routine_show` | `routine_show`: `name`, and `run` for one run with its whole answer | The routines without their prompts, or one with its runs |
+| `routine_add`, `routine_edit` | `name`, `prompt` and the other options, and `on` | The routine |
+| `routine_on`, `routine_off`, `routine_run`, `routine_skip`, `routine_delete` | `name` | The routine as it is then, or was before the delete |
+| `routine_open` | `name`, `run`, `block` | None. Goes to the agent of a run that goes on, else opens the answer in a float |
+| `routine_ask`, `routine_folders` | For the plugin: what to ask in the palette, and the folders of the open panes | None, and `folders` |
 | `dashboard_close` | `block_id` | None. Closes our Dashboard, and refuses any other block |
 | `uninstall` | | None. Closes our sidecars, ponds and Dashboards, then stops as `stop` does |
 
@@ -1257,8 +1374,8 @@ look at first, as it does when the connection was lost during a change.
   `daemon stop` and `daemon --replace` send an empty version and accept any daemon.
 - The daemon never waits for a client: one with 64 unread lines is dropped.
 - Commands that need the daemon start it when it isn't running: `daemon --ensure`,
-  `dashboard`, `sidecar`, `pond`, the conversation and `hub` commands. With
-  `--sidecar` none of them does, and `dashboard close`, `focus`, `select` and `diff`
+  `dashboard`, `sidecar`, `pond`, the conversation, `hub` and `routine` commands. With
+  `--sidecar` none of them does, and `dashboard close`, `message`, `focus`, `select` and `diff`
   don't either. `settings set` only tells a daemon that runs, and `tasks`, `hub-exec`
   and `diff --view` need none. `wait`, `ask --wait`, `hub run --wait` and `hub read
   --wait` start one only for their first call. When the daemon goes away later, they
@@ -1297,6 +1414,7 @@ look at first, as it does when the connection was lost during a change.
 | The tab's conversation and the Hub runs of its agents | After each change of them or of an agent, at most once a second |
 | Where the panes of those runs are | Every 2 s, since moving a float sends no event |
 | The tabs of each session that has an agent, for opening and closing sidecars | Every 2 s, and after each change in Rex except a pane's title |
+| Which routines are due, and whether their runs have ended | Every 5 s, and after each change in Rex |
 | Whether a Hub run has ended | At the start, after each change of the runs or of Rex, and every 2 s while a run is open or ended in the last minute |
 | The own files of the agents that a wait waits for, for a question to the user | Every 2 s while the wait goes on, as no event comes from them |
 | For the Dashboard: each agent's `program_status`, its session through the adapter, and its transcript from where the last reading stopped | Every 3 s while a Dashboard is open, and nothing while none is |
@@ -1748,25 +1866,26 @@ own Lua read, such as `instance_id` and `finish_seen`, is gone.
 
 ## Dashboard
 
-Every agent in Rex on one screen, with the 1.x layout, in a float or in a tab of its
-own. "Stage 5" says how the block opens and closes and where its data comes from.
+Every agent in Rex on one screen, in a float or in a tab of its own. "Stage 5" says how the block opens and closes and where its data comes from.
 
-**What it shows.** A title, then a row with how many agents are in each state and
-which sessions are shown: all of them at first. Below, on the left, the list of tabs
-by session, the most urgent first, and beside it the cards of the selected tab's agents. Under the
-cards are the selected tab's CHAT, and LAST ACTIVITY of all the shown agents.
+**What it shows.** The tab bar with the pages Agents and Routines, which sessions are
+shown (all of them at first) and the gear, then the sidecar's header with how many agents
+are in each state. On Agents, on the left, are TABS by session, the most urgent first, and
+ROUTINES. Beside them are the cards of the selected tab's agents, and under those the
+selected tab's CHAT, and LAST ACTIVITY of all the shown agents. In a narrow Dashboard all of
+it is one column. Routines has the list by folder, and the selected routine with its runs.
 
 - The states, the most urgent first: needs you, failed, working, done, idle. Rex
   tells them, see Pane state, and a question to the user that only the agent's
-  files tell counts as needs you. In a state, the agent that reported last comes
+  files tell counts as needs you. The cards come in this order. In a state, the agent that reported last comes
   first.
 - A card's title is the agent's name in the conversation, such as `claude-1`, `⇄`
   for a Hub run, then its session's title, else its Hub task. Below are its state and
   how long ago it reported, what it reports to Rex, its model and context, and its
   folder and tab.
 - CHAT is the selected tab's threads as Session's CHAT has them: the newest 30
-  lines, the first 300 bytes of each post, each request's state, and names cut to
-  24 columns. Nobody can write there. A row that is cut ends in `…`. Chats go by Rex's
+  lines, the first 300 characters of each post, each request's state, and names cut to
+  24 columns. Nobody can write there. A row that is cut ends in `…`, and `Enter` shows its whole text. Chats go by Rex's
   ID of the tab, so two tabs with the same address each show their own.
 - LAST ACTIVITY has the prompts of the shown agents from the last hour, the newest
   first, with how long each turn took. A turn that began earlier and still goes on
@@ -1776,16 +1895,23 @@ cards are the selected tab's CHAT, and LAST ACTIVITY of all the shown agents.
 
 | Key | Does |
 | --- | --- |
-| `↑` `↓`, `k` `j` | Selects the tab above or below, at its most urgent agent |
+| `Tab`, `Shift+Tab` | Shows the next or previous page |
+| `[` `]` | Gives the keys to the box before or after: TABS, ROUTINES, CHAT, LAST ACTIVITY. Its title is reversed |
+| `z` | Folds that box |
+| `↑` `↓`, `k` `j` | In TABS selects the tab above or below, at its most urgent agent, in ROUTINES a routine, and in CHAT a post. LAST ACTIVITY scrolls |
 | `←` `→`, `h` `l` | Selects the agent before or after in the tab |
-| `Tab` | Moves the keys to CHAT and back. There `↑` `↓` and `k` `j` scroll a row, and `PgUp` `PgDn` a page |
-| `Enter` | Goes to the selected agent |
+| `Enter` | Opens the selected post in CHAT or the selected routine's run in ROUTINES, else goes to the selected agent |
+| `m` | Asks for a message to the selected agent, see "2.6" |
+| `Space`, `r`, `x`, `+` | With a routine selected: switches it, runs it, skips its missed starts. `+` adds one. On the Routines page also `e` edits, `x` deletes one that missed nothing, and `]` `[` go to its runs and back |
+| `,` | Opens or closes the settings page |
 | `a` | Shows all sessions, or only the Dashboard's own |
-| `q`, `Esc` | Closes the Dashboard |
-| `Space`, `PgDn`, `b`, `PgUp`, `g` | Scroll the screen down or up a page, or to the top. The mouse wheel scrolls it too |
+| `q`, `Esc` | Closes the Dashboard. `Esc` closes the settings page first |
+| `Space`, `PgDn`, `b`, `PgUp`, `g` | Scroll the screen down or up a page, or to the top. In CHAT, `PgUp` and `PgDn` scroll CHAT. The mouse wheel scrolls the screen too |
 
 A click on a card selects it, and a second click goes to it. A click on a tab in the
-list selects its most urgent agent, and one on the counts does what `a` does.
+list selects its most urgent agent. A click on a routine selects it, and a second one opens
+its run. A click on a box's title folds it, one on "All sessions" does what `a` does, and the
+gear opens the settings.
 
 **Going to an agent** (`dashboard_jump`) brings back its minimized float, gives its
 pane the focus, and has each Rex.app show its session and tab. Rex is asked where the
@@ -2199,7 +2325,7 @@ starts the daemon first, and turning the setting off later closes nothing.
 | 6 Setup | `setup`, `doctor`, `update` and `uninstall` for the Lua plugin |
 | 7 Release | Docs and pictures. Only the release itself is left, see [Making a release](developing.md#making-a-release) |
 
-2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
+2.6 had one plan, `docs/plans/20261226-dashboard-routines.md`. 2.0's seven stages are in `docs/plans/completed/*-raptorpack-*.md`.
 
 Rules for the plans: a task lists every file it touches, shared ones such as
 `go.mod`, `Makefile`, `internal/cli/cli.go`, `internal/wire/wire.go` and

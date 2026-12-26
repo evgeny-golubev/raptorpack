@@ -593,8 +593,8 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 24
 
-- [ ] CHANGELOG `v2.6.0 — unreleased`: first that `Tab` on the Dashboard now switches pages and `]` goes to CHAT, then the new things, and that 2.5 can't open the database again after 2.6 has
-- [ ] `routines.md`: setup, schedules, missed starts, results, the command line, what agents may do and that this isn't a security barrier, and that the prompt runs with the agent's own permissions
-- [ ] README: the Dashboard, a Routines section with a link, and the keys; design.md: the parts of this plan
-- [ ] redraw the pictures with `make pictures`, look at them, and check every link and command
-- [ ] run `make check` and `make check-release` - must pass
+- [x] CHANGELOG `v2.6.0 — unreleased`: first that `Tab` on the Dashboard now switches pages and `]` goes to CHAT, then the new things, and that 2.5 can't open the database again after 2.6 has
+- [x] `routines.md`: setup, schedules, missed starts, results, the command line, what agents may do and that this isn't a security barrier, and that the prompt runs with the agent's own permissions
+- [x] README: the Dashboard, a Routines section with a link, and the keys; design.md: the parts of this plan
+- [x] redraw the pictures with `make pictures`, look at them, and check every link and command
+- [x] run `make check` and `make check-release` - must pass
