@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
@@ -41,6 +42,7 @@ type dashboards struct {
 	settings func() config.Config
 	opened   func() (startTab string, open bool, err error)
 	every    time.Duration
+	routines *routineView
 	woken    chan struct{}
 
 	// Only the goroutine of run touches these.
@@ -114,7 +116,7 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 	status := d.model.status()
 	api := d.model.connection()
 	said := d.conversation(ctx, status)
-	shown := dashboard.Snapshot{Agents: []dashboard.Agent{}, Chats: said.chats, StartTab: startTab, Settings: config.Items(d.settings())}
+	shown := dashboard.Snapshot{Agents: []dashboard.Agent{}, Chats: said.chats, Routines: d.routines.everywhere(), StartTab: startTab, Settings: config.Items(d.settings())}
 	readers, sessions := map[string]*transcript.Reader{}, map[string]knownSession{}
 	paths := map[string]string{} // by block ID
 	fresh := false
@@ -311,30 +313,35 @@ func (d *dashboards) readTab(ctx context.Context, id string, said conversation) 
 }
 
 // write puts the snapshot in its files, which the writer leaves alone when it is
-// the same as before. One that is too large goes without the whole text of cut posts,
-// then also without its runs, then without its chats.
+// the same as before. One that is too large goes without the routines' answers, then
+// also without the whole text of cut posts, without its runs, and without its chats.
 func (d *dashboards) write(s dashboard.Snapshot) {
 	data, err := json.Marshal(s)
-	size, cut := len(data), ""
+	size, cut := len(data), []string{}
+	if err == nil && len(data) > dashboardLimit && len(s.Routines) > 0 {
+		s.Routines, cut = withoutAnswers(s.Routines), append(cut, "routine answers")
+		data, err = json.Marshal(s)
+	}
 	if err == nil && len(data) > dashboardLimit {
-		s.Chats, cut = withoutFull(s.Chats), "whole posts"
+		s.Chats, cut = withoutFull(s.Chats), append(cut, "whole posts")
 		data, err = json.Marshal(s)
 	}
 	if err == nil && len(data) > dashboardLimit {
 		for i := range s.Agents {
 			s.Agents[i].Runs = nil
 		}
-		s.RunsCut, cut = true, "whole posts and runs"
+		s.RunsCut, cut = true, append(cut, "runs")
 		data, err = json.Marshal(s)
 	}
 	if err == nil && len(data) > dashboardLimit {
-		s.Chats, cut = nil, "runs and chats"
+		s.Chats, cut = nil, append(cut, "chats")
 		data, err = json.Marshal(s)
 	}
-	if cut != "" && cut != d.cut {
-		d.model.log.Warn("Dashboard snapshot too large", "bytes", size, "left_out", cut)
+	left := strings.Join(cut, ", ")
+	if left != "" && left != d.cut {
+		d.model.log.Warn("Dashboard snapshot too large", "bytes", size, "left_out", left)
 	}
-	d.cut = cut
+	d.cut = left
 	if err == nil {
 		err = d.writer.Write(dashboardName, dashboardKind, data)
 	}
@@ -343,6 +350,18 @@ func (d *dashboards) write(s dashboard.Snapshot) {
 		return
 	}
 	d.writing = true
+}
+
+// withoutAnswers is a copy, since the routineView keeps the routines.
+func withoutAnswers(routines []dashboard.Routine) []dashboard.Routine {
+	short := slices.Clone(routines)
+	for i := range short {
+		short[i].Runs = slices.Clone(short[i].Runs)
+		for j := range short[i].Runs {
+			short[i].Runs[j].Answer = ""
+		}
+	}
+	return short
 }
 
 // withoutFull is a copy, since the next write shares the chats.

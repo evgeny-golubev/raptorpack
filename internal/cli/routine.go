@@ -21,7 +21,7 @@ import (
 
 type routineAction struct {
 	name    string
-	summary string
+	summary string // empty for one that only the plugin runs
 	help    string // after "Usage: raptorpack routine "
 	run     func(t *talk, args []string) int
 }
@@ -41,6 +41,8 @@ func routineActions() []routineAction {
 			"delete", "Delete a routine with its runs: routine delete NAME",
 			"delete NAME [--json]\n\nAn agent that it started goes on.\n", routineCall(wire.MethodRoutineDelete, routineDeleted),
 		},
+		{"ask", "", "ask add|edit|delete [NAME] [--block BLOCK]\n\nHas Rex's palette ask the user.\n", routineAsk},
+		{"folders", "", "folders [--block BLOCK]\n\nPrints the folders of the open panes as JSON, that of BLOCK first.\n", routineFolders},
 	}
 }
 
@@ -108,7 +110,9 @@ func runRoutine(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	printf(stderr, "Usage: raptorpack routine <command> [arguments]\n\n"+
 		"Saved tasks that an agent does on a schedule or when you say so.\n\nCommands:\n")
 	for _, a := range routineActions() {
-		printf(stderr, "  %-8s %s\n", a.name, a.summary)
+		if a.summary != "" {
+			printf(stderr, "  %-8s %s\n", a.name, a.summary)
+		}
 	}
 	printf(stderr, "\n`raptorpack routine add --help` shows the options of add, and so on. Agents may only list, show and add routines\n"+
 		"and switch them off.\n")
@@ -199,6 +203,7 @@ func routineFolder(p *wire.RoutineEdit) error {
 
 func routineAdd(t *talk, args []string) int {
 	p := t.routineFlags()
+	t.flags.BoolVar(&p.Check, "check", false, "") // for the plugin's questions
 	rest, code, done := t.parse(args)
 	switch {
 	case done:
@@ -223,6 +228,9 @@ func routineAdd(t *talk, args []string) int {
 	}
 	if err != nil {
 		return exitCode(t.name, err, t.stderr)
+	}
+	if p.Check {
+		return t.routineDo(wire.MethodRoutineAdd, p, "", func(wire.Routine) string { return "" })
 	}
 	return t.routineDo(wire.MethodRoutineAdd, p, "routine list", routineAdded)
 }
@@ -286,7 +294,7 @@ func showRoutines(w io.Writer, all []wire.Routine) {
 		case r.Schedule == "":
 			next = "by hand"
 		case r.Next != 0:
-			next = routineTime(r.Next)
+			next = routine.When(r.Next, hubNow())
 		}
 		printf(table, "%s\t%s\t%s\t%s\t%s\t%s\n", on, ui.Clean(r.Name), r.Agent, next, routineResult(r), routineMissed(r))
 	}
@@ -302,28 +310,14 @@ func routineResult(r wire.Routine) string {
 	}
 	i := slices.IndexFunc(r.Runs, func(run wire.RoutineRun) bool { return run.State == string(routine.Running) })
 	run := r.Runs[max(0, i)]
-	return run.State + ", " + routineTime(run.Started)
+	return run.State + ", " + routine.When(run.Started, hubNow())
 }
 
 func routineMissed(r wire.Routine) string {
 	if r.MissedCount == 0 {
 		return "-"
 	}
-	return fmt.Sprintf("%d since %s", r.MissedCount, routineTime(r.Missed))
-}
-
-// routineTime is a moment by the Mac's clocks.
-func routineTime(at int64) string {
-	now, then := hubNow(), time.Unix(at, 0)
-	for days, word := range map[int]string{-1: "yesterday", 0: "today", 1: "tomorrow"} {
-		if then.Format(time.DateOnly) == now.AddDate(0, 0, days).Format(time.DateOnly) {
-			return word + then.Format(" 15:04")
-		}
-	}
-	if then.Year() != now.Year() {
-		return then.Format("2 Jan 2006 15:04")
-	}
-	return then.Format("Mon 2 Jan 15:04")
+	return fmt.Sprintf("%d since %s", r.MissedCount, routine.When(r.Missed, hubNow()))
 }
 
 // routineWhen says when a routine starts, and first when it would if it was on now.
@@ -347,7 +341,7 @@ func routineState(r wire.Routine) string {
 	words, _ := routineWhen(r)
 	state += ", " + words
 	if r.Next != 0 {
-		state += ", next " + routineTime(r.Next)
+		state += ", next " + routine.When(r.Next, hubNow())
 	}
 	return state
 }
@@ -379,7 +373,7 @@ func routineAdded(r wire.Routine) string {
 			name, words, command("edit"))
 	}
 	return fmt.Sprintf("%s is added and off. Once it's on, it starts %s, and first %s. %s `%s`.\n",
-		name, words, routineTime(first.Unix()), with, command("on"))
+		name, words, routine.When(first.Unix(), hubNow()), with, command("on"))
 }
 
 func routineStarted(r wire.Routine) string {
@@ -424,6 +418,37 @@ func routineOpen(t *talk, args []string) int {
 	}
 	p.RoutineName = name
 	return t.run(wire.MethodRoutineOpen, p, "", func(json.RawMessage) error { return nil })
+}
+
+func routineAsk(t *talk, args []string) int {
+	var p wire.RoutineAsk
+	t.flags.StringVar(&p.Block, "block", "", "")
+	rest, code, done := t.parse(args)
+	switch {
+	case done:
+		return code
+	case len(rest) == 1 && rest[0] == "add":
+	case len(rest) == 2 && (rest[0] == "edit" || rest[0] == "delete"):
+		p.Name = rest[1]
+	default:
+		return t.wrong("say add, or edit or delete with a routine's name")
+	}
+	p.Action = rest[0]
+	return t.run(wire.MethodRoutineAsk, p, "", func(json.RawMessage) error { return nil })
+}
+
+func routineFolders(t *talk, args []string) int {
+	var p wire.RoutineFolders
+	t.flags.StringVar(&p.Block, "block", "", "")
+	rest, code, done := t.parse(args)
+	if done {
+		return code
+	}
+	if len(rest) > 0 {
+		return t.wrong("folders takes only options")
+	}
+	t.json = true
+	return t.run(wire.MethodRoutineFolders, p, "", nil)
 }
 
 func routineText(r wire.Routine) string {
@@ -477,7 +502,7 @@ func routineText(r wire.Routine) string {
 }
 
 func routineRunLine(run wire.RoutineRun) string {
-	line := run.State + ", " + routineTime(run.Started)
+	line := run.State + ", " + routine.When(run.Started, hubNow())
 	if run.ByHand {
 		line += ", by hand"
 	}

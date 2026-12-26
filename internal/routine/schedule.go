@@ -95,6 +95,20 @@ func (s Schedule) Words() string {
 	return fmt.Sprintf("%s %02d:%02d", day, hour, minute)
 }
 
+// When is a moment as clocks in now's zone show it, in words that change only at midnight.
+func When(at int64, now time.Time) string {
+	then := time.Unix(at, 0).In(now.Location())
+	for days, word := range map[int]string{-1: "yesterday", 0: "today", 1: "tomorrow"} {
+		if then.Format(time.DateOnly) == now.AddDate(0, 0, days).Format(time.DateOnly) {
+			return word + then.Format(" 15:04")
+		}
+	}
+	if then.Year() != now.Year() {
+		return then.Format("2 Jan 2006 15:04")
+	}
+	return then.Format("Mon 2 Jan 15:04")
+}
+
 // clockOf is what the clocks show at t, as a time in UTC.
 func clockOf(t time.Time) time.Time {
 	return inZone(t, time.UTC)

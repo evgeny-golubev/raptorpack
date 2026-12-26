@@ -31,6 +31,7 @@ type routines struct {
 	all   *routine.Routines
 	every time.Duration
 	woken chan struct{}
+	asks  prompter
 
 	// starting is held for a whole start or look, and taken before hubs.mu. So a look
 	// that finds a run without an agent knows that nobody is starting it.

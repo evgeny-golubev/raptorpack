@@ -11,6 +11,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -37,8 +38,8 @@ func rank(state string) int {
 }
 
 // Snapshot is all that the daemon sends a Dashboard. Its titles, tasks,
-// messages, prompts and chats are masked and on one line; clean the other texts
-// before they're shown.
+// messages, prompts, chats and texts of routines are masked and on one line; clean the
+// other texts before they're shown.
 type Snapshot struct {
 	Agents []Agent `json:"agents"` // in the order of Sort
 	// RunsRead says that every transcript has been read to its end, so an agent
@@ -48,9 +49,12 @@ type Snapshot struct {
 	RunsCut bool `json:"runs_cut,omitempty"`
 	// Chats has the CHAT of each tab that the conversation knows, by Rex's ID of the
 	// tab. It's left out when the snapshot is too large without the runs too.
-	Chats    map[string]session.Talk `json:"chats,omitempty"`
-	StartTab string                  `json:"start_tab,omitempty"` // the Rex tab the Dashboard was opened for
-	Settings []config.Item           `json:"settings,omitempty"`  // the settings page's
+	Chats map[string]session.Talk `json:"chats,omitempty"`
+	// Routines are all of them, by name. When the snapshot is too large, first their runs
+	// have no answers.
+	Routines []Routine     `json:"routines,omitempty"`
+	StartTab string        `json:"start_tab,omitempty"` // the Rex tab the Dashboard was opened for
+	Settings []config.Item `json:"settings,omitempty"`  // the settings page's
 }
 
 // Agent is one agent pane. A field that isn't there is unknown.
@@ -86,6 +90,29 @@ type Run struct {
 	Text string `json:"text"`
 	MS   *int64 `json:"ms,omitempty"`   // how long it took, nil while it runs and when that's unknown
 	Last bool   `json:"last,omitempty"` // the agent's latest
+}
+
+// Routine also has what only the Dashboard shows of one.
+type Routine struct {
+	session.Routine
+	Prompt   string       `json:"prompt"` // as ClipMasked has it, and the runs' texts too
+	Folder   string       `json:"folder"`
+	Agent    agent.Kind   `json:"agent"`
+	Schedule string       `json:"schedule,omitempty"` // in words, or empty without one
+	Missed   string       `json:"missed,omitempty"`   // the missed starts, such as "2 since yesterday 09:00"
+	Runs     []RoutineRun `json:"runs,omitempty"`     // the last ones, the newest first
+}
+
+// RoutineRun is one start of a routine.
+type RoutineRun struct {
+	ID      int64         `json:"id"`
+	State   routine.State `json:"state"`
+	When    string        `json:"when"`    // the start in words, as Next
+	Started int64         `json:"started"` // both in seconds since 1970, to count how long it took
+	Ended   int64         `json:"ended,omitempty"`
+	ByHand  bool          `json:"by_hand,omitempty"`
+	Error   string        `json:"error,omitempty"`
+	Answer  string        `json:"answer,omitempty"`
 }
 
 // Record is a program_status record of a pane, with the time of its report.

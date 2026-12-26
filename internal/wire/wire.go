@@ -155,8 +155,8 @@ const (
 )
 
 // The routines. The daemon finds out who calls as for the conversation, and refuses an
-// agent all but MethodRoutineList, MethodRoutineShow, MethodRoutineOff and an add without
-// On. That only guards against mistakes: a caller that doesn't run under its agent isn't known.
+// agent all but MethodRoutineList, MethodRoutineShow, MethodRoutineFolders, MethodRoutineOff
+// and an add without On. That only guards against mistakes: a caller that doesn't run under its agent isn't known.
 const (
 	MethodRoutineList = "routine_list" // gives Routines
 	MethodRoutineShow = "routine_show" // takes a RoutineShow and gives a Routine
@@ -175,6 +175,13 @@ const (
 	// closes the Dashboard float that asked. The answer of an ended run, or why it failed,
 	// opens in a float. It fails with CodeFailed when there is nothing to show.
 	MethodRoutineOpen = "routine_open"
+
+	// MethodRoutineAsk takes a RoutineAsk. The daemon asks the user in Rex's palette, and
+	// answers as soon as the question is there. It fails with CodeFailed when it can't ask.
+	MethodRoutineAsk = "routine_ask"
+
+	// MethodRoutineFolders takes a RoutineFolders and gives it with its Folders.
+	MethodRoutineFolders = "routine_folders"
 )
 
 // Codes of an Error.
@@ -604,12 +611,27 @@ type RoutineOpen struct {
 	Block string `json:"block_id,omitempty"`
 }
 
+type RoutineAsk struct {
+	RoutineName        // empty for add
+	Action      string `json:"action"` // add, edit or delete
+	// Block is a pane of the session to ask in, or empty for the one in Hello.Block.
+	Block string `json:"block_id,omitempty"`
+}
+
+// RoutineFolders has the folders of the open panes: that of Block first, then those of
+// its tab, of its session and of the others.
+type RoutineFolders struct {
+	Block   string   `json:"block_id,omitempty"`
+	Folders []string `json:"folders"`
+}
+
 // RoutineEdit has a nil for what stays as it is. In a new routine that is the caller's
 // session, and nothing for the others.
 type RoutineEdit struct {
 	RoutineName
 	RoutineOptions
-	On bool `json:"on,omitempty"` // also switches it on
+	On    bool `json:"on,omitempty"`    // also switches it on
+	Check bool `json:"check,omitempty"` // only tells whether it could be added
 }
 
 type RoutineOptions struct {

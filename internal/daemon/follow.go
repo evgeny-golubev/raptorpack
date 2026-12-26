@@ -54,6 +54,7 @@ type follower struct {
 	settings func() config.Config
 	send     func(snapshot json.RawMessage)
 	woken    chan struct{}
+	routines *routineView
 
 	mu       sync.Mutex
 	pinned   string // a block ID, or empty to follow the focus
@@ -76,6 +77,7 @@ type follower struct {
 	dirty   bool
 
 	sentSettings []config.Item
+	sentRoutines []sessiontab.Routine
 
 	said      tabTalk
 	saidAt    time.Time           // when it was last read
@@ -137,7 +139,8 @@ type member struct {
 	err      error
 	failures int // in a row
 	git      gitState
-	view     *view // nil before its first transcript
+	folders  []string // of its repository, for the routines there
+	view     *view    // nil before its first transcript
 
 	changes      *changes.Data // nil while the Changes tab is off, or before the first reading
 	prLookup     changes.Lookup
@@ -196,7 +199,8 @@ func (f *follower) run(ctx context.Context) {
 func (f *follower) step(ctx context.Context) time.Time {
 	now := time.Now()
 	f.look(ctx, now)
-	f.dirty = f.dirty || !reflect.DeepEqual(config.Items(f.settings()), f.sentSettings)
+	f.dirty = f.dirty || !reflect.DeepEqual(config.Items(f.settings()), f.sentSettings) ||
+		!slices.Equal(f.shownRoutines(), f.sentRoutines)
 	if !f.tab.active {
 		if f.sent == nil {
 			f.publish() // the Lua block counts a missing file as no daemon
@@ -588,9 +592,10 @@ func (f *follower) gather(ctx context.Context, m *member) {
 		old := m.git
 		f.start(ctx, job{m, "git"}, sourceLimit, func(limited context.Context) func() {
 			state := f.from.gitState(limited, old, folder)
+			folders := repoFolders(state)
 			return func() {
 				f.dirty = f.dirty || state != m.git
-				m.git = state
+				m.git, m.folders = state, folders
 			}
 		})
 	}
@@ -694,7 +699,7 @@ func (f *follower) sendAt() time.Time {
 func (f *follower) publish() {
 	f.dirty, f.sentAt = false, time.Now()
 	s := f.snapshot()
-	f.sentSettings = s.Settings
+	f.sentSettings, f.sentRoutines = s.Settings, s.Routines
 	// At once, since the Snapshot shares lists that the next reading changes.
 	data, err := json.Marshal(s)
 	if err != nil {
@@ -748,7 +753,7 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	s.Talk = f.said.Talk
 	s.Settings = config.Items(f.settings())
 	m := f.shown
-	s.Runs = f.shownRuns()
+	s.Runs, s.Routines = f.shownRuns(), f.shownRoutines()
 	if m != nil && f.changesOn() {
 		s.Changes = m.changes
 	}
@@ -813,6 +818,14 @@ func shownRun(r tabRun, shown string, in *member, place runPlace, open bool) (se
 	r.Open, r.Docked, r.Minimized = open, place.docked, place.minimized
 	r.Blocked = in != nil && (in.snapshot().State == rex.PaneBlocked || in.session != nil && in.session.State == agent.Blocked)
 	return r.Run, true
+}
+
+// shownRoutines are those in the repository of the selected agent.
+func (f *follower) shownRoutines() []sessiontab.Routine {
+	if f.shown == nil {
+		return nil
+	}
+	return f.routines.inside(f.shown.folders)
 }
 
 func runningOneshot(r tabRun) bool { return r.Kind == hub.Oneshot && r.Running() }

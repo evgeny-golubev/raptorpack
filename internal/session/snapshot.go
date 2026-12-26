@@ -62,6 +62,8 @@ type Snapshot struct {
 	// of members, oldest first.
 	Runs []Run `json:"runs,omitempty"`
 
+	Routines []Routine `json:"routines,omitempty"` // those in the selected agent's repository, by name
+
 	// PROCESSES: the background tasks that run, newest first, without those that
 	// wait for a Hub agent.
 	Processes []transcript.BackgroundTask `json:"processes,omitempty"`
@@ -100,6 +102,21 @@ type Member struct {
 	Asks   bool       `json:"asks,omitempty"`  // its last turn ended with a question. Only the selected one's is known
 }
 
+// Routine is a saved prompt that starts on a schedule or by hand.
+type Routine struct {
+	Name string `json:"name"`
+	On   bool   `json:"on"`
+	// Next is the next start in words that change only at midnight, such as "today 09:00",
+	// or "by hand" without a schedule. With one it's empty while the routine is off.
+	Next string `json:"next,omitempty"`
+	// State is that of the run that goes on, else of the newest: running, blocked, done,
+	// failed or skipped. A missed start comes before an ended run. A routine without runs has
+	// none, or new when an agent added it and it's off.
+	State   string `json:"state,omitempty"`
+	Error   string `json:"error,omitempty"`    // why it failed
+	AddedBy string `json:"added_by,omitempty"` // the agent's name, or empty for the user
+}
+
 // Turn is the running turn or the last one. With At and without MS it runs.
 type Turn struct {
 	At      int64  `json:"at,omitempty"`
@@ -121,6 +138,7 @@ const (
 	maxAgents    = 50
 	maxTools     = 3 // of a subagent
 	maxRuns      = 20
+	maxRoutines  = 20
 	maxProcesses = 50
 	maxQuestions = 20
 	MaxHeld      = 10
@@ -335,6 +353,10 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 	})
 	s.Runs = limited(keptRuns(s.Runs), func(r *Run) {
 		r.Name, r.Task, r.Output = cut(r.Name, maxRunName), cut(r.Task, maxRunTask), cut(r.Output, maxRunOutput)
+	})
+	s.Routines = limited(firstN(s.Routines, maxRoutines), func(r *Routine) {
+		r.Name = cut(r.Name, maxText)
+		r.Next, r.AddedBy, r.Error = cut(r.Next, maxRunName), cut(r.AddedBy, maxRunName), cut(r.Error, maxRunTask)
 	})
 	s.Processes = limited(firstN(s.Processes, maxProcesses), func(p *transcript.BackgroundTask) {
 		*p = transcript.BackgroundTask{Name: cut(p.Name, maxText), At: p.At, Monitor: p.Monitor}

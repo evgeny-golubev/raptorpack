@@ -56,6 +56,7 @@ type gitState struct {
 	folder string
 	root   string // the folder itself outside a repository
 	dir    string
+	common string // the folder that all its worktrees share
 	branch string
 	// Of a linked worktree: its folder's name and its repository's.
 	worktree, repo string
@@ -85,10 +86,10 @@ func (s *sources) gitState(ctx context.Context, old gitState, folder string) git
 	if len(lines) != 4 {
 		return g
 	}
-	g.root, g.dir, g.branch = lines[0], lines[1], lines[3]
-	if common := lines[2]; common != g.dir {
+	g.root, g.dir, g.common, g.branch = lines[0], lines[1], lines[2], lines[3]
+	if g.common != g.dir {
 		g.worktree = filepath.Base(g.root)
-		g.repo = filepath.Base(strings.TrimSuffix(common, "/.git"))
+		g.repo = filepath.Base(strings.TrimSuffix(g.common, "/.git"))
 	}
 	return g
 }

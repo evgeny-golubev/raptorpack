@@ -192,8 +192,10 @@ func TestWrongRoutines(t *testing.T) {
 	} {
 		r := d.routine("new", "")
 		change(&r)
+		d.fails(d.CanAdd(d.ctx, r, d.now), want)
 		d.fails(d.Add(d.ctx, r, d.now), want)
 	}
+	d.must(d.CanAdd(d.ctx, d.routine("new", ""), d.now))
 	if n := d.count("routines"); n != 1 {
 		t.Errorf("there are %d routines", n)
 	}

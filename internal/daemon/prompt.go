@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,9 +12,31 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 )
 
-const promptLimit = 10 * time.Minute
+// promptLimit is of all the questions of an action. The plugin gives each one 10 minutes.
+const promptLimit = time.Hour
 
-var errAsking = errors.New("another question is open")
+var errAsking = errors.New("another question is open in Rex")
+
+// promptAnswer is the result of an action of ours that asks.
+type promptAnswer struct {
+	Reason string `json:"reason"` // why there is no answer, by rex.ui, or empty
+	Detail string `json:"detail"`
+}
+
+// failed is why Rex couldn't ask, or nil also when the user gave no answer.
+func (a promptAnswer) failed() error {
+	switch a.Reason {
+	case "", "cancelled", "timeout":
+		return nil
+	case "no_client":
+		return errors.New("no Rex app is open to ask in")
+	case "unsupported":
+		return errors.New("the open Rex app can't ask questions, so update it")
+	case "busy":
+		return errAsking
+	}
+	return fmt.Errorf("the question failed: %s", cmp.Or(a.Detail, a.Reason))
+}
 
 // prompter asks the user in Rex's palette, one question at a time.
 type prompter struct {

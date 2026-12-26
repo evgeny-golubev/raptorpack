@@ -167,7 +167,7 @@ func TestSnapshotStaysSmall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(data) > wire.MaxLine*3/4 {
+	if len(data) > wire.MaxLine*4/5 {
 		t.Errorf("%d bytes at the limits", len(data))
 	}
 	t.Logf("%d bytes at the limits", len(data))

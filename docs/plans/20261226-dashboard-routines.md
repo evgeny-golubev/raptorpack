@@ -435,12 +435,12 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 1, Task 17
 
-- [ ] palette actions "RaptorPack: Add Routine…", "Edit Routine…", "Run Routine…" and "Delete Routine…" that run `raptorpack routine`
-- [ ] Add asks the name, folder (the open tabs' folders first, or typed text), prompt, agent, mode, existing or new for interactive, and schedule (by hand, every day, weekdays, weekly with its day, once, cron line, each with its time); it adds with `--on`, and a cancelled question adds nothing
-- [ ] a wrong time, date or folder is asked again with the reason in the title
-- [ ] the hidden command `routine ask add|edit|delete` has the daemon ask, for `+`, `e` and `x` in the panels; refused for agents
-- [ ] write tests for each path, and a smoke test with the stand-in app client of task 1
-- [ ] run tests - must pass
+- [x] palette actions "RaptorPack: Add Routine…", "Edit Routine…", "Run Routine…" and "Delete Routine…" that run `raptorpack routine`
+- [x] Add asks the name, folder (the open tabs' folders first, or typed text), prompt, agent, mode, existing or new for interactive, and schedule (by hand, every day, weekdays, weekly with its day, once, cron line, each with its time); it adds with `--on`, and a cancelled question adds nothing
+- [x] a wrong time, date or folder is asked again with the reason in the title
+- [x] the hidden command `routine ask add|edit|delete` has the daemon ask, for `+`, `e` and `x` in the panels; refused for agents
+- [x] write tests for each path, and a smoke test with the stand-in app client of task 1
+- [x] run tests - must pass
 
 ### Task 19: The missed question
 
@@ -476,11 +476,11 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 10, Task 17
 
-- [ ] the sidecar's snapshot has the routines whose folder is the tab's repository, one of its worktrees or a folder in it; the Dashboard's has all, with the last 10 runs and their answers clipped and masked
-- [ ] a routine has its next start in words, its state (running, needs you, done, failed, skipped, missed, new) and who added it
-- [ ] the Dashboard's snapshot drops the answers first when it is too large
-- [ ] write tests for the folders, each state and the size; the fixture's screens don't show the routines yet
-- [ ] run tests - must pass
+- [x] the sidecar's snapshot has the routines whose folder is the tab's repository, one of its worktrees or a folder in it; the Dashboard's has all, with the last 10 runs and their answers clipped and masked
+- [x] a routine has its next start in words, its state (running, needs you, done, failed, skipped, missed, new) and who added it
+- [x] the Dashboard's snapshot drops the answers first when it is too large
+- [x] write tests for the folders, each state and the size; the fixture's screens don't show the routines yet
+- [x] run tests - must pass
 
 ### Task 21: Routines in the sidecar
 

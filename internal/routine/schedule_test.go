@@ -190,3 +190,23 @@ func TestNextFollowsTheZone(t *testing.T) {
 		}
 	}
 }
+
+func TestWhen(t *testing.T) {
+	zone := time.FixedZone("test", -5*3600)
+	now := time.Date(2027, 1, 1, 23, 30, 0, 0, zone)
+	at := func(day, hour int) int64 { return time.Date(2027, 1, day, hour, 5, 0, 0, zone).Unix() }
+	for _, c := range []struct {
+		at   int64
+		want string
+	}{
+		{at(1, 0), "today 00:05"},
+		{at(0, 9), "yesterday 09:05"},
+		{at(2, 0), "tomorrow 00:05"},
+		{at(3, 9), "Sun 3 Jan 09:05"},
+		{at(-1, 9), "30 Dec 2026 09:05"},
+	} {
+		if got := When(c.at, now); got != c.want {
+			t.Errorf("%d: %q, want %q", c.at, got, c.want)
+		}
+	}
+}

@@ -3,9 +3,11 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
@@ -16,7 +18,10 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
-const routineShownError = 200 // columns, in a list of runs
+const (
+	routineShownError = 200         // columns, in a list of runs
+	routineAskWait    = time.Second // Rex says by then that it can't ask, and a panel's call has 5
+)
 
 func (r *routines) handle(to *server) {
 	r.hubs.talk.serve(to, map[string]talkMethod{
@@ -30,6 +35,7 @@ func (r *routines) handle(to *server) {
 		}),
 		wire.MethodRoutineRun: r.named("run", r.start), wire.MethodRoutineSkip: r.named("skip", r.all.Skip),
 		wire.MethodRoutineDelete: r.named("delete", r.all.Delete),
+		wire.MethodRoutineAsk:    taking(r.ask), wire.MethodRoutineFolders: taking(r.folders),
 	})
 }
 
@@ -160,6 +166,9 @@ func (r *routines) add(ctx context.Context, who talker, p wire.RoutineEdit) (any
 	if err := setOptions(&added, p.RoutineOptions); err != nil {
 		return nil, err
 	}
+	if p.Check {
+		return wireRoutine(added), r.all.CanAdd(ctx, added, r.hubs.talk.now())
+	}
 	if err := r.all.Add(ctx, added, r.hubs.talk.now()); err != nil {
 		return nil, err
 	}
@@ -189,6 +198,75 @@ func (r *routines) edit(ctx context.Context, who talker, p wire.RoutineEdit) (an
 		}
 	}
 	return r.saved(ctx, found.Name)
+}
+
+// ask has the plugin's palette action ask, which changes the routine itself. What fails
+// once the question is there, the question shows.
+func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any, error) {
+	if !slices.Contains([]string{"add", "edit", "delete"}, p.Action) {
+		return nil, errBadTalk
+	}
+	if err := r.userOnly(ctx, who, p.Action, cmp.Or(p.Name, "NAME")); err != nil {
+		return nil, err
+	}
+	args := map[string]string{}
+	if p.Action != "add" {
+		found, err := r.all.Get(ctx, p.Name)
+		if err != nil {
+			return nil, err
+		}
+		args["name"] = found.Name
+	}
+	panes := r.hubs.model.allPanes().panes
+	i := slices.IndexFunc(panes, func(pane rexPane) bool { return pane.block == cmp.Or(p.Block, who.pane) })
+	if i < 0 {
+		return nil, errors.New("the pane to ask for isn't in Rex: name one with --block")
+	}
+	done := make(chan error, 1)
+	go func() {
+		result, err := r.asks.ask(r.hubs.ctx, "raptorpack_routine_"+p.Action, args, panes[i].session)
+		var answer promptAnswer
+		if err == nil && len(result) > 0 {
+			err = json.Unmarshal(result, &answer)
+		}
+		if err = cmp.Or(err, answer.failed()); err != nil && r.hubs.ctx.Err() == nil {
+			r.hubs.log.Warn("a routine's question failed", "action", p.Action, "err", err)
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return nil, err
+	case <-time.After(routineAskWait):
+		return nil, nil
+	}
+}
+
+func (r *routines) folders(_ context.Context, _ talker, p wire.RoutineFolders) (any, error) {
+	panes := slices.Clone(r.hubs.model.allPanes().panes)
+	var from rexPane
+	if i := slices.IndexFunc(panes, func(pane rexPane) bool { return pane.block == p.Block }); i >= 0 {
+		from = panes[i]
+	}
+	far := func(pane rexPane) int {
+		switch {
+		case pane.block == from.block:
+			return 0
+		case pane.window == from.window:
+			return 1
+		case pane.session == from.session:
+			return 2
+		}
+		return 3
+	}
+	slices.SortStableFunc(panes, func(a, b rexPane) int { return far(a) - far(b) })
+	p.Folders = []string{}
+	for _, pane := range panes {
+		if pane.cwd != "" && !slices.Contains(p.Folders, pane.cwd) {
+			p.Folders = append(p.Folders, pane.cwd)
+		}
+	}
+	return p, nil
 }
 
 // setOptions also refuses what only the start of a run would find out.

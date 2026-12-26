@@ -57,14 +57,8 @@ func New(s *store.Store) *Routines { return &Routines{s} }
 
 // Add saves a new routine. The clocks for its schedule are those of now's zone.
 func (s *Routines) Add(ctx context.Context, r Routine, now time.Time) error {
-	if err := r.check(); err != nil {
+	if err := r.checkNew(now); err != nil {
 		return err
-	}
-	if r.Enabled {
-		var err error
-		if r.Next, err = firstStart(r.Schedule, now); err != nil {
-			return err
-		}
 	}
 	return s.store.Tx(ctx, func(tx *sql.Tx) error {
 		if err := checkFree(ctx, tx, r); err != nil {
@@ -76,6 +70,14 @@ func (s *Routines) Add(ctx context.Context, r Routine, now time.Time) error {
 			r.Schedule, r.Limit, r.Enabled, r.AddedBy, r.Next)
 		return err
 	})
+}
+
+// CanAdd tells why Add would refuse the routine, and saves nothing.
+func (s *Routines) CanAdd(ctx context.Context, r Routine, now time.Time) error {
+	if err := r.checkNew(now); err != nil {
+		return err
+	}
+	return s.store.Tx(ctx, func(tx *sql.Tx) error { return checkFree(ctx, tx, r) })
 }
 
 // Change saves all that a user can edit of the routine with r's ID. It stays on or off,
@@ -172,6 +174,15 @@ func (s *Routines) Get(ctx context.Context, name string) (Routine, error) {
 		return err
 	})
 	return found, err
+}
+
+// checkNew is check that also sets the first start.
+func (r *Routine) checkNew(now time.Time) error {
+	err := r.check()
+	if err == nil && r.Enabled {
+		r.Next, err = firstStart(r.Schedule, now)
+	}
+	return err
 }
 
 // check also puts the values into the form in which they are saved.

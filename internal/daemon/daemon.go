@@ -21,6 +21,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/files"
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -121,6 +122,9 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	hubs.handleJump(s, dash)
 	hubs.handleMessage(s)
 	scheduled := newRoutines(hubs)
+	if scheduled.asks.socket, err = rex.Endpoint(os.Getenv, p.Home); err != nil {
+		log.Warn("can't ask in Rex", "err", err)
+	}
 	scheduled.handle(s)
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
@@ -134,6 +138,8 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	resuming := newRecorder(m, current, from.adapters, p.State, resumeWoken)
 	reading := newDashboards(m, conversation, from, writer, current.cached, dash.opened)
 	dash.woken, feed.dashboard = reading.woken, reading.woken
+	panelRoutines := newRoutineView(conversation, feed.refresh)
+	feed.routines, reading.routines = panelRoutines, panelRoutines
 	sidecars.handle(ctx, s)
 	scheduled.handleOpen(s, dash, sidecars)
 	strips := newPonds(sidecars, pondWoken)
@@ -157,6 +163,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		following.Go(func() { hubs.run(ctx) })
 		following.Go(func() { scheduled.run(ctx) })
+		following.Go(func() { panelRoutines.run(ctx) })
 		following.Go(func() { reading.run(ctx) })
 		following.Go(func() { resuming.run(ctx) })
 		defer func() {

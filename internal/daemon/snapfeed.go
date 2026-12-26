@@ -21,7 +21,8 @@ type snapfeed struct {
 	writer   *snap.Writer
 	settings func() config.Config
 
-	dashboard chan struct{} // woken when the settings changed. Nil in most tests
+	routines  *routineView  // nil in most tests, as the next one
+	dashboard chan struct{} // woken when the settings or routines changed
 
 	mu      sync.Mutex
 	feeds   map[string]*feeding // by window
@@ -65,6 +66,7 @@ func (s *snapfeed) start(reader, window string) {
 			s.model.log.Warn("snapshot not written", "window", window, "err", err)
 		}
 	})
+	follow.routines = s.routines
 	f := &feeding{name: name, readers: map[string]bool{reader: true}, follow: follow, stop: cancel, done: make(chan struct{})}
 	s.feeds[window] = f
 	go func() {
@@ -85,7 +87,7 @@ func (s *snapfeed) feed(reader string) *feeding {
 }
 
 // refresh has every follower and the Dashboard look again at once, as the
-// settings changed.
+// settings or routines changed.
 func (s *snapfeed) refresh() {
 	wake(s.dashboard)
 	s.mu.Lock()
