@@ -142,6 +142,7 @@ func TestRoutineCalls(t *testing.T) {
 			`routine_open {"name":"nightly","run":12,"block_id":"block:7"}`, nil},
 		{[]string{"run", "nightly"}, "", routineAs(func(r *wire.Routine) { r.Runs = []wire.RoutineRun{{ID: 12, State: "running"}} }),
 			`routine_run {"name":"nightly"}`, []string{"nightly has started. ", " routine show nightly --run 12`"}},
+		{[]string{"run", "--no-wait", "--", "nightly"}, "", routineAs(nil), `routine_run {"name":"nightly","no_wait":true}`, nil},
 		{[]string{"delete", "nightly"}, "", routineAs(func(r *wire.Routine) { r.Runs = []wire.RoutineRun{{ID: 12, State: "running"}} }),
 			`routine_delete {"name":"nightly"}`, []string{"nightly is deleted.\nThe agent of its last run goes on.\n"}},
 	} {

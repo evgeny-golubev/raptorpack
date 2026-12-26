@@ -10,6 +10,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/session"
@@ -24,6 +25,8 @@ const (
 	// textLimit is the most runes of a text that the data keeps: more than a line
 	// shows, and a prompt can be very long.
 	textLimit = 200
+	// promptLimit is the same for a routine's prompt.
+	promptLimit = 1_000
 )
 
 // States are the states of an Agent, in the order that the Dashboard shows them:
@@ -38,8 +41,8 @@ func rank(state string) int {
 }
 
 // Snapshot is all that the daemon sends a Dashboard. Its titles, tasks,
-// messages, prompts, chats and texts of routines are masked and on one line; clean the
-// other texts before they're shown.
+// messages, prompts, chats and texts of routines are masked and on one line, but a
+// routine's prompt has its lines; clean the other texts before they're shown.
 type Snapshot struct {
 	Agents []Agent `json:"agents"` // in the order of Sort
 	// RunsRead says that every transcript has been read to its end, so an agent
@@ -50,8 +53,8 @@ type Snapshot struct {
 	// Chats has the CHAT of each tab that the conversation knows, by Rex's ID of the
 	// tab. It's left out when the snapshot is too large without the runs too.
 	Chats map[string]session.Talk `json:"chats,omitempty"`
-	// Routines are all of them, by name. When the snapshot is too large, first their runs
-	// have no answers.
+	// Routines are all of them, by name. When the snapshot is too large, first their prompts
+	// are cut to one line, and then their runs have no answers.
 	Routines []Routine     `json:"routines,omitempty"`
 	StartTab string        `json:"start_tab,omitempty"` // the Rex tab the Dashboard was opened for
 	Settings []config.Item `json:"settings,omitempty"`  // the settings page's
@@ -95,7 +98,7 @@ type Run struct {
 // Routine also has what only the Dashboard shows of one.
 type Routine struct {
 	session.Routine
-	Prompt   string       `json:"prompt"` // as ClipMasked has it, and the runs' texts too
+	Prompt   string       `json:"prompt"` // as ClipPrompt has it, and the runs' texts as ClipMasked
 	Folder   string       `json:"folder"`
 	Agent    agent.Kind   `json:"agent"`
 	Schedule string       `json:"schedule,omitempty"` // in words, or empty without one
@@ -174,11 +177,18 @@ func epoch(text string) int64 {
 }
 
 // Clip cuts a text to the length that the data keeps.
-func Clip(s string) string {
-	if runes := []rune(s); len(runes) > textLimit {
-		return string(runes[:textLimit-1]) + "…"
+func Clip(s string) string { return clipTo(s, textLimit) }
+
+func clipTo(s string, limit int) string {
+	if runes := []rune(s); len(runes) > limit {
+		return string(runes[:limit-1]) + "…"
 	}
 	return s
+}
+
+// ClipPrompt is a routine's prompt in its lines, masked and then cut as in ClipMasked.
+func ClipPrompt(s string) string {
+	return clipTo(transcript.Mask(strings.Trim(hub.Plain(s), "\n")), promptLimit)
 }
 
 // ClipMasked is Clip of a text on one line without credentials. It masks before it

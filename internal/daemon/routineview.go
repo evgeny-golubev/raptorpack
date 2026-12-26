@@ -145,16 +145,18 @@ func (v *routineView) list() []shownRoutine {
 	return v.shown // look replaces it whole
 }
 
-// routineText looks only at the start of a text, which can be very long. The rest of that
+// routineText and a prompt look only at the start of a text, which can be very long. The rest of that
 // is far more than what is shown, so that a credential there keeps the end it's known by.
-func routineText(text string) string {
-	return dashboard.ClipMasked(strings.ToValidUTF8(text[:min(len(text), routineRead)], ""))
+func routineText(text string) string { return dashboard.ClipMasked(routineStartOf(text)) }
+
+func routineStartOf(text string) string {
+	return strings.ToValidUTF8(text[:min(len(text), routineRead)], "")
 }
 
 func showRoutine(r routine.Routine, blocked []string, now time.Time) dashboard.Routine {
 	shown := dashboard.Routine{
 		Routine: sessiontab.Routine{Name: r.Name, On: r.Enabled, AddedBy: r.AddedBy},
-		Prompt:  routineText(r.Prompt), Folder: r.Folder, Agent: r.Agent, Schedule: r.Schedule,
+		Prompt:  dashboard.ClipPrompt(routineStartOf(r.Prompt)), Folder: r.Folder, Agent: r.Agent, Schedule: r.Schedule,
 	}
 	if schedule, err := routine.Parse(r.Schedule); err == nil {
 		shown.Schedule = schedule.Words()

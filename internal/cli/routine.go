@@ -34,7 +34,7 @@ func routineActions() []routineAction {
 		{"edit", "Change a routine: routine edit NAME --schedule \"0 9 * * *\"", routineEditHelp, routineEdit},
 		{"on", "Let a routine start by its schedule: routine on NAME", "on NAME [--json]\n", routineCall(wire.MethodRoutineOn, routineNow)},
 		{"off", "Keep a routine from starting by itself: routine off NAME", "off NAME [--json]\n", routineCall(wire.MethodRoutineOff, routineNow)},
-		{"run", "Start a routine now, also one that is off: routine run NAME", "run NAME [--json]\n", routineCall(wire.MethodRoutineRun, routineStarted)},
+		{"run", "Start a routine now, also one that is off: routine run NAME", "run NAME [--json]\n", routineRun},
 		{"open", "Go to the agent of a run, or read its answer: routine open NAME --run 12", routineOpenHelp, routineOpen},
 		{"skip", "Forget the starts that a routine missed: routine skip NAME", "skip NAME [--json]\n", routineCall(wire.MethodRoutineSkip, routineNow)},
 		{
@@ -383,6 +383,17 @@ func routineStarted(r wire.Routine) string {
 	}
 	return fmt.Sprintf("%s has started. See its result with `%s --run %d`.\n", name,
 		wire.RoutineCommand(talkProgram(), "show", name), r.Runs[0].ID)
+}
+
+func routineRun(t *talk, args []string) int {
+	var p wire.RoutineStart
+	t.flags.BoolVar(&p.NoWait, "no-wait", false, "") // for the panels, which hang while they wait
+	name, code, done := t.routineName(args)
+	if done {
+		return code
+	}
+	p.RoutineName = name
+	return t.routineDo(wire.MethodRoutineRun, p, "routine list", routineStarted)
 }
 
 func routineDeleted(r wire.Routine) string {

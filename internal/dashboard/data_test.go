@@ -164,6 +164,14 @@ func TestAsks(t *testing.T) {
 	}
 }
 
+func TestClipPrompt(t *testing.T) {
+	equal(t, "its lines", ClipPrompt("\n fix\x1b[31m it\r\n\n- all\x07\n\n"), " fix it\n\n- all")
+	equal(t, "a credential on the next line", ClipPrompt("use\npassword:\nhunter2 now"), "use\npassword:\n••• now")
+	equal(t, "one that fits", ClipPrompt(strings.Repeat("é", 1_000)), strings.Repeat("é", 1_000))
+	equal(t, "a long one", ClipPrompt(strings.Repeat("é\n", 1_000)), strings.Repeat("é\n", 499)+"é…")
+	equal(t, "masked first", ClipPrompt(strings.Repeat("a ", 495)+"https://bot:hunter2@git.example"), strings.Repeat("a ", 495)+"https://•…")
+}
+
 // The Dashboard's Lua reads these names.
 func TestSnapshotJSON(t *testing.T) {
 	ms := int64(5)

@@ -169,6 +169,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		defer func() {
 			stop()
 			waitFor(&following, endTimeout)
+			waitFor(&scheduled.background, endTimeout)
 		}()
 		log.Info("started", "version", version, "pid", os.Getpid())
 		err = s.serve(ctx, listener)

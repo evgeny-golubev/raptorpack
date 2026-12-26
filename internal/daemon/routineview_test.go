@@ -163,7 +163,7 @@ func TestRoutineStates(t *testing.T) {
 		Prompt: "Look\nat it", Schedule: "0 9 * * 1-5", Missed: at(-1, 9), MissedCount: 2,
 		Runs: []routine.Run{{State: routine.Done, Started: at(-1, 9), Answer: "https://bot:hunter2@git.example " + long}},
 	}, nil, now)
-	if got.Prompt != "Look at it" || got.Schedule != "weekdays 09:00" || got.Missed != "2 since yesterday 09:00" || got.Runs[0].When != "yesterday 09:00" {
+	if got.Prompt != "Look\nat it" || got.Schedule != "weekdays 09:00" || got.Missed != "2 since yesterday 09:00" || got.Runs[0].When != "yesterday 09:00" {
 		t.Errorf("the Dashboard's: %+v", got)
 	}
 	if answer := got.Runs[0].Answer; !strings.HasPrefix(answer, "https://•••@git.example a long") || len([]rune(answer)) != 200 {
@@ -207,22 +207,28 @@ func TestDashboardSizeWithoutAnswers(t *testing.T) {
 	isolate(t)
 	d := newDashTrial(t)
 	log := d.logged()
+	prompt := "fix\nit"
 	write := func(answer, full string) dashboard.Snapshot {
-		routines := []dashboard.Routine{{Prompt: "fix it", Runs: []dashboard.RoutineRun{{ID: 7, Answer: answer}}}}
+		routines := []dashboard.Routine{{Prompt: prompt, Runs: []dashboard.RoutineRun{{ID: 7, Answer: answer}}}}
 		d.dashboards.write(dashboard.Snapshot{
 			Agents:   []dashboard.Agent{{BlockID: "a", Runs: []dashboard.Run{{At: 1, Text: "run"}}}},
 			Chats:    map[string]sessiontab.Talk{"t1": {Chat: []sessiontab.ChatLine{{Text: "chat…", Full: full}}}},
 			Routines: routines,
 		})
-		if routines[0].Runs[0].Answer != answer {
+		if routines[0].Runs[0].Answer != answer || routines[0].Prompt != prompt {
 			t.Error("the caller's routines were changed")
 		}
 		return d.last()
 	}
 	large := strings.Repeat("x", dashboardLimit)
-	if got := write("yes", "whole"); got.Routines[0].Runs[0].Answer != "yes" {
+	if got := write("yes", "whole"); got.Routines[0].Runs[0].Answer != "yes" || got.Routines[0].Prompt != prompt {
 		t.Errorf("one that fits: %+v", got.Routines)
 	}
+	prompt = "fix\nit " + large
+	if got := write("yes", "whole"); got.Routines[0].Prompt != dashboard.ClipMasked(prompt) || got.Routines[0].Runs[0].Answer != "yes" {
+		t.Errorf("too large with its prompt: %d bytes of the prompt", len(got.Routines[0].Prompt))
+	}
+	prompt = "fix\nit"
 	got := write(large, "whole")
 	if r := got.Routines[0]; r.Prompt != "fix it" || r.Runs[0].ID != 7 || r.Runs[0].Answer != "" {
 		t.Errorf("too large with its answers: %d bytes of the answer", len(r.Runs[0].Answer))
@@ -233,7 +239,8 @@ func TestDashboardSizeWithoutAnswers(t *testing.T) {
 	if got := write(large, large); got.Routines[0].Runs[0].Answer != "" || got.Chats["t1"].Chat[0].Full != "" || got.RunsCut {
 		t.Error("too large with whole posts too")
 	}
-	for _, want := range []string{`left_out="routine answers"`, `left_out="routine answers, whole posts"`} {
+	for _, want := range []string{`left_out="routine prompts"`, `left_out="routine prompts, routine answers"`,
+		`left_out="routine prompts, routine answers, whole posts"`} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("the log has no %s:\n%s", want, log)
 		}

@@ -164,7 +164,8 @@ const (
 	MethodRoutineEdit = "routine_edit" // the same, for one that is there
 
 	// These take a RoutineName and give the Routine as it is then, or as it was before the
-	// delete. A run is answered once its agent has started or couldn't.
+	// delete. MethodRoutineRun takes a RoutineStart, and is answered once the agent has
+	// started or couldn't.
 	MethodRoutineOn     = "routine_on"
 	MethodRoutineOff    = "routine_off"
 	MethodRoutineRun    = "routine_run"
@@ -597,6 +598,12 @@ type HubOutput struct {
 // RoutineName has the name in any case.
 type RoutineName struct {
 	Name string `json:"name"`
+}
+
+type RoutineStart struct {
+	RoutineName
+	// NoWait answers within a second. A start that fails later is only saved as failed.
+	NoWait bool `json:"no_wait,omitempty"`
 }
 
 type RoutineShow struct {

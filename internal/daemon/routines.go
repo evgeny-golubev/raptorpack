@@ -38,9 +38,12 @@ type routines struct {
 	woken chan struct{}
 	asks  prompter
 
-	// starting is held for a whole start or look, and taken before hubs.mu. So a look
-	// that finds a run without an agent knows that nobody is starting it.
-	starting sync.Mutex
+	// starting is held while a start by hand is saved and while a look lists the runs. So a
+	// look that finds a run without an agent knows whether somebody is starting it.
+	starting  sync.Mutex
+	launching map[int64]bool // the runs by hand whose agents still start
+
+	background sync.WaitGroup // the starts that go on after their callers left
 
 	askAt     time.Time // when the missed starts can be asked about again, only for askWhenMissed
 	askFailed string    // the logged reason, as askAt
@@ -59,7 +62,8 @@ func missOf(r routine.Routine) miss { return miss{r.Missed, r.MissedCount} }
 
 func newRoutines(h *hubs) *routines {
 	return &routines{
-		hubs: h, all: routine.New(h.talk.store), every: routineEvery, woken: make(chan struct{}, 1), closed: map[int64]miss{},
+		hubs: h, all: routine.New(h.talk.store), every: routineEvery, woken: make(chan struct{}, 1),
+		launching: map[int64]bool{}, closed: map[int64]miss{},
 	}
 }
 
@@ -97,10 +101,11 @@ func (r *routines) run(ctx context.Context) {
 
 // look ends the runs that are over, and starts what is due.
 func (r *routines) look() error {
-	r.starting.Lock()
-	defer r.starting.Unlock()
 	ctx := r.hubs.ctx
+	r.starting.Lock()
 	running, failed := r.all.Running(ctx)
+	running = slices.DeleteFunc(running, func(run routine.Run) bool { return r.launching[run.ID] })
+	r.starting.Unlock()
 	for _, run := range running {
 		if err := r.follow(run); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("run %d: %w", run.ID, err))
@@ -118,21 +123,57 @@ func (r *routines) look() error {
 	return errors.Join(failed, err)
 }
 
-// start is for a start by hand. ctx is that of the caller, who may leave while another
-// routine starts.
+// start is for a start by hand, and waits until the agent has started or couldn't. ctx is
+// that of the caller. The run is saved first, so a second start is refused at once.
 func (r *routines) start(ctx context.Context, id int64) error {
-	r.starting.Lock()
-	defer r.starting.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if !r.hubs.model.status().Rex.Connected {
-		return errNoRex
-	}
-	start, err := r.all.Start(r.hubs.ctx, id, r.hubs.talk.now())
+	start, err := r.save(ctx, id)
 	if err != nil {
 		return err
 	}
+	return r.launchSaved(start)
+}
+
+// startSoon is start for a panel, which gets no keys while it waits: only for what fails
+// quickly. The run says why it failed later.
+func (r *routines) startSoon(ctx context.Context, id int64) error {
+	start, err := r.save(ctx, id)
+	if err != nil {
+		return err
+	}
+	started := make(chan error, 1)
+	r.background.Go(func() { started <- r.launchSaved(start) })
+	select {
+	case err := <-started:
+		return err
+	case <-time.After(routineSoon):
+		return nil
+	}
+}
+
+func (r *routines) save(ctx context.Context, id int64) (routine.Start, error) {
+	if err := ctx.Err(); err != nil {
+		return routine.Start{}, err
+	}
+	if !r.hubs.model.status().Rex.Connected {
+		return routine.Start{}, errNoRex
+	}
+	r.starting.Lock()
+	defer r.starting.Unlock()
+	start, err := r.all.Start(r.hubs.ctx, id, r.hubs.talk.now())
+	if err != nil {
+		return start, err
+	}
+	r.launching[start.Run.ID] = true
+	r.hubs.talk.tell()
+	return start, nil
+}
+
+func (r *routines) launchSaved(start routine.Start) error {
+	defer func() {
+		r.starting.Lock()
+		defer r.starting.Unlock()
+		delete(r.launching, start.Run.ID)
+	}()
 	return r.begin(start)
 }
 

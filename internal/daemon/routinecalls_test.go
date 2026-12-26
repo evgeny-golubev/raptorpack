@@ -128,6 +128,59 @@ func TestRoutineCalls(t *testing.T) {
 	}
 }
 
+// A panel gets its answer while the agent still starts.
+func TestRoutineRunNoWait(t *testing.T) {
+	d := newRoutineCalls(t)
+	d.adds(nil)
+	soon := wire.RoutineStart{RoutineName: wire.RoutineName{Name: "nightly"}, NoWait: true}
+	run := func(what string) (release func()) {
+		t.Helper()
+		opening, released := make(chan struct{}), make(chan struct{})
+		d.rex.BeforeAnswer("session.new_layer", func() { close(opening); <-released })
+		start := time.Now()
+		got := d.calls(d.shell, wire.MethodRoutineRun, soon)
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("%s: answered after %s", what, took)
+		}
+		<-opening
+		if len(got.Runs) == 0 || got.Runs[0].State != "running" || !got.Runs[0].ByHand {
+			t.Errorf("%s: %+v", what, got.Runs)
+		}
+		wantRefused(t, what+": a second one", d.asks(d.shell, wire.MethodRoutineRun, soon, nil), "failed", "still going")
+		d.looks()
+		if now := d.gets().Runs[0]; now.State != routine.Running {
+			t.Errorf("%s: a look ended the run that still starts: %+v", what, now)
+		}
+		return func() { close(released) }
+	}
+
+	run("one that starts")()
+	eventually(t, "the agent has started", func() bool { return d.gets().Runs[0].Block != "" })
+	d.r.background.Wait()
+	started := d.gets().Runs[0]
+	started.State = routine.Done
+	uiMust(t, d.r.all.End(t.Context(), started, d.now()))
+
+	d.rex.Refuse("session.new_layer", d.work, rex.CodeConflict)
+	run("one that fails late")()
+	d.r.background.Wait()
+	if runs := d.gets().Runs; len(runs) != 2 || runs[0].State != routine.Failed || !strings.Contains(runs[0].Error, "the test refuses") {
+		t.Errorf("after the late failure: %+v", runs)
+	}
+}
+
+// What fails quickly, the panel says itself.
+func TestRoutineRunNoWaitRefused(t *testing.T) {
+	d := newRoutineCalls(t)
+	d.adds(nil)
+	d.rex.Refuse("session.new_layer", d.work, rex.CodeConflict)
+	wantRefused(t, "a refused pane", d.asks(d.shell, wire.MethodRoutineRun,
+		wire.RoutineStart{RoutineName: wire.RoutineName{Name: "nightly"}, NoWait: true}, nil), "failed", "the test refuses")
+	if run := d.gets().Runs[0]; run.State != routine.Failed || !strings.Contains(run.Error, "the test refuses") {
+		t.Errorf("the run is %+v", run)
+	}
+}
+
 func TestRoutineAddRefused(t *testing.T) {
 	d := newRoutineCalls(t)
 	for what, c := range map[string]struct {

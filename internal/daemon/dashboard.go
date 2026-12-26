@@ -313,11 +313,16 @@ func (d *dashboards) readTab(ctx context.Context, id string, said conversation) 
 }
 
 // write puts the snapshot in its files, which the writer leaves alone when it is
-// the same as before. One that is too large goes without the routines' answers, then
-// also without the whole text of cut posts, without its runs, and without its chats.
+// the same as before. One that is too large goes with one line of the routines' prompts, then
+// also without their answers, without the whole text of cut posts, without its runs, and
+// without its chats.
 func (d *dashboards) write(s dashboard.Snapshot) {
 	data, err := json.Marshal(s)
 	size, cut := len(data), []string{}
+	if err == nil && len(data) > dashboardLimit && len(s.Routines) > 0 {
+		s.Routines, cut = shortPrompts(s.Routines), append(cut, "routine prompts")
+		data, err = json.Marshal(s)
+	}
 	if err == nil && len(data) > dashboardLimit && len(s.Routines) > 0 {
 		s.Routines, cut = withoutAnswers(s.Routines), append(cut, "routine answers")
 		data, err = json.Marshal(s)
@@ -352,7 +357,16 @@ func (d *dashboards) write(s dashboard.Snapshot) {
 	d.writing = true
 }
 
-// withoutAnswers is a copy, since the routineView keeps the routines.
+// shortPrompts is a copy, since the routineView keeps the routines.
+func shortPrompts(routines []dashboard.Routine) []dashboard.Routine {
+	short := slices.Clone(routines)
+	for i := range short {
+		short[i].Prompt = dashboard.ClipMasked(short[i].Prompt)
+	}
+	return short
+}
+
+// withoutAnswers is a copy too.
 func withoutAnswers(routines []dashboard.Routine) []dashboard.Routine {
 	short := slices.Clone(routines)
 	for i := range short {

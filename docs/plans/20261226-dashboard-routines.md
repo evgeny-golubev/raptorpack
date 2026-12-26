@@ -518,11 +518,34 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 21
 
-- [ ] the ROUTINES box under TABS, with the sidecar's keys
-- [ ] the `Routines` page: the list on the left by project folder; on the right the selected one's prompt, folder, agent, schedule, next start and last 10 runs with their answers
-- [ ] on the page also `e` edit and `x` delete, or skip while it is missed
-- [ ] `r` in a panel comes back within about a second, also when the start needs a new tab, so that no panel freezes; a start that fails later shows as failed
-- [ ] write tests for the keys, the page without routines (with how to add one), and golden screens at 160, 80 and 40 columns
+- [x] the ROUTINES box under TABS, with the sidecar's keys
+- [x] the `Routines` page: the list on the left by project folder; on the right the selected one's prompt, folder, agent, schedule, next start and last 10 runs with their answers
+- [x] on the page also `e` edit and `x` delete, or skip while it is missed
+- [x] `r` in a panel comes back within about a second, also when the start needs a new tab, so that no panel freezes; a start that fails later shows as failed
+- [x] write tests for the keys, the page without routines (with how to add one), and golden screens at 160, 80 and 40 columns
+- [x] run tests - must pass
+
+### Task 26: Confirm an agent's routine before its first start
+
+**Files:**
+- Modify: `lua/raptorpack/routine_actions.lua`
+- Modify: `lua/raptorpack/box_routines.lua`
+- Modify: `lua/raptorpack/test_routine_actions.lua`
+- Modify: `lua/raptorpack/test_box_routines.lua`
+- Modify: `internal/daemon/routinecalls.go`
+- Modify: `internal/daemon/routinecalls_test.go`
+- Modify: `internal/cli/routine.go`
+- Modify: `internal/cli/routine_test.go`
+- Modify: `lua/raptorpack/dashboard.lua`
+- Modify: `lua/raptorpack/test_dashboard_keys.lua`
+- Modify: `tools/test-e2e.sh`
+
+**Depends on:** Task 22
+
+- [ ] `Space` and `r` on a routine that an agent added and that never ran ask first in the palette, with who added it, its prompt, folder, agent and schedule; only a yes switches it on or starts it
+- [ ] the palette's "Run Routine…" asks the same, and `raptorpack routine on` and `run` print these facts for such a routine
+- [ ] `x` skips a missed routine in the Dashboard's ROUTINES box too, as in the sidecar
+- [ ] write tests for yes, no, a routine changed meanwhile, and one of the user's own that isn't asked about
 - [ ] run tests - must pass
 
 ### Task 23: Teach the agents
@@ -548,7 +571,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 **Files:**
 - Modify: `docs/plans/20261226-dashboard-routines.md`
 
-**Depends on:** Task 19, Task 22, Task 23
+**Depends on:** Task 19, Task 23, Task 26
 
 - [ ] go through each point of the Overview and the Approach and note where it is tested
 - [ ] run `make check-isolated`, `make check-server`, `tools/test-e2e.sh`, `make check-setup` and `make check-release` on Rex Server 1.1.0-preview.4

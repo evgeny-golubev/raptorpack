@@ -20,6 +20,7 @@ import (
 const (
 	routineShownError = 200         // columns, in a list of runs
 	routineAskWait    = time.Second // Rex says by then that it can't ask, and a panel's call has 5
+	routineSoon       = 700 * time.Millisecond
 )
 
 func (r *routines) handle(to *server) {
@@ -32,7 +33,14 @@ func (r *routines) handle(to *server) {
 		wire.MethodRoutineOff: r.named("off", func(ctx context.Context, id int64) error {
 			return r.all.Switch(ctx, id, false, r.hubs.talk.now())
 		}),
-		wire.MethodRoutineRun: r.named("run", r.start), wire.MethodRoutineSkip: r.named("skip", r.all.Skip),
+		wire.MethodRoutineRun: taking(func(ctx context.Context, who talker, p wire.RoutineStart) (any, error) {
+			start := r.start
+			if p.NoWait {
+				start = r.startSoon
+			}
+			return r.change(ctx, who, "run", p.Name, start)
+		}),
+		wire.MethodRoutineSkip:   r.named("skip", r.all.Skip),
 		wire.MethodRoutineDelete: r.named("delete", r.all.Delete),
 		wire.MethodRoutineAsk:    taking(r.ask), wire.MethodRoutineFolders: taking(r.folders),
 	})
@@ -41,24 +49,28 @@ func (r *routines) handle(to *server) {
 // named is a call that does one thing with a routine.
 func (r *routines) named(action string, do func(ctx context.Context, id int64) error) talkMethod {
 	return taking(func(ctx context.Context, who talker, p wire.RoutineName) (any, error) {
-		if action != "off" {
-			if err := r.userOnly(ctx, who, action, p.Name); err != nil {
-				return nil, err
-			}
-		}
-		found, err := r.all.Get(ctx, p.Name)
-		if err != nil {
-			return nil, err
-		}
-		defer r.hubs.talk.tell()
-		if err := do(ctx, found.ID); err != nil {
-			return nil, err
-		}
-		if action == "delete" {
-			return wireRoutine(found), nil
-		}
-		return r.saved(ctx, found.Name)
+		return r.change(ctx, who, action, p.Name, do)
 	})
+}
+
+func (r *routines) change(ctx context.Context, who talker, action, name string, do func(ctx context.Context, id int64) error) (any, error) {
+	if action != "off" {
+		if err := r.userOnly(ctx, who, action, name); err != nil {
+			return nil, err
+		}
+	}
+	found, err := r.all.Get(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	defer r.hubs.talk.tell()
+	if err := do(ctx, found.ID); err != nil {
+		return nil, err
+	}
+	if action == "delete" {
+		return wireRoutine(found), nil
+	}
+	return r.saved(ctx, found.Name)
 }
 
 // asAgent is the name of an agent that calls, or empty for everyone else. It looks at what
