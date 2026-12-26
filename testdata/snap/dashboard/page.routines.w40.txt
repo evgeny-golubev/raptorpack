@@ -1,0 +1,60 @@
+ Agents  Routines    All sessions · a  ⚙
+◷ 09:30  All sessions
+
+╭ ROUTINES ───────────────── 8 · + add ╮
+│ ~/api                                │
+│ ● API docs          by hand  running │
+│ ● Changelog     today 17:00  skipped │
+│ ○ Dependencies    new, from claude-1 │
+│ ● Nightly review   tomorrow 07:00  ✓ │
+│ ● Release check    tomorrow 08:15  ? │
+│ ● Triage    tomorrow 09:00  ! missed │
+│ ~/api/internal                       │
+│ ● Flaky tests    Mon 28 Dec 06:00  ✕ │
+│ ~/docs                               │
+│ ● Spelling            tomorrow 09:00 │
+╰──────────────────────────────────────╯
+
+╭ Flaky tests ──────── ● on · ✕ failed ╮
+│ Run the tests 20 times and list      │
+│ those that fail sometimes            │
+│                                      │
+│ Folder      ~/api/internal           │
+│ Agent       codex                    │
+│ Schedule    Mon 06:00                │
+│ Next start  Mon 28 Dec 06:00         │
+│ Added by    you                      │
+╰──────────────────────────────────────╯
+
+╭ RUNS ───────────────────────────── 1 ╮
+│ Mon 21 Dec 06:00  ✕ failed  1m       │
+│   codex: can't sign in to https://•… │
+╰──────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+↑↓ routine · Enter open · ] runs

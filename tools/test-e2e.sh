@@ -1903,6 +1903,48 @@ smoke_e2e_routine_open() {
 	return "$ok"
 }
 
+# The Routines page: greeting goes off and on, runs, and opens its answer.
+routine_page_steps() {
+	"$RP" dashboard --for "$TCLAUDE" || return 1
+	within 50 one_dashboard floating || dashboard_refused "no single floating Agent Dashboard" || return 1
+	rx block call -b "$DASH" resize '{"columns":120,"rows":45}' >/dev/null || return 1
+	press "$T" "$DASH" tab || return 1
+	wait_capture "$DASH" "Added by    claude-1" || dashboard_refused "no greeting on the Routines page" || return 1
+	press "$T" "$DASH" space " " || return 1
+	wait_capture "$DASH" "● on" || dashboard_refused "Space did not switch it on" || return 1
+	[ "$(routine_get greeting '$v->{next} ? "next" : "none"')" = next ] || routine_refused greeting "it has no next start" || return 1
+	press "$T" "$DASH" space " " || return 1
+	wait_capture "$DASH" "○ off" || dashboard_refused "Space did not switch it off" || return 1
+
+	RFRONT=$(in_front)
+	press "$T" "$DASH" r r || return 1
+	within 50 routine_newer "$RRUN" || routine_refused greeting "r did not start it" || return 1
+	routine_ends greeting "done" "stub answer" || return 1
+	wait_capture "$DASH" "RUNS .* 2 ╮" || dashboard_refused "the page has no second run" || return 1
+	press "$T" "$DASH" "]" "]" || return 1
+	press "$T" "$DASH" enter || return 1
+	within 50 one_answer greeting || dashboard_refused "Enter opened no answer" || return 1
+	wait_capture "$ANSWER" "stub answer" || return 1
+	sleep 1 # Rex keeps the pane of a command that ends at once.
+	rx send -b "$ANSWER" q >/dev/null || return 1
+	within 50 block_gone "$T" "$ANSWER"
+}
+
+routine_newer() {
+	[ "$(routine_get greeting '$v->{runs}[0]{id}')" -gt "$1" ]
+}
+
+smoke_e2e_routine_page() {
+	[ -n "$RRUN" ] || {
+		echo "skipped: smoke_e2e_routine_oneshot did not pass" >&2
+		return 1
+	}
+	routine_page_steps
+	ok=$?
+	close_dashboards
+	return "$ok"
+}
+
 # The request goes to codex-1, who is there, and starts no agent.
 smoke_e2e_routine_existing() {
 	[ -n "$RPANE" ] || {
@@ -2617,6 +2659,7 @@ guarded timing_e2e_dashboard
 guarded smoke_e2e_routine_agent
 guarded smoke_e2e_routine_oneshot
 guarded smoke_e2e_routine_open
+guarded smoke_e2e_routine_page
 guarded smoke_e2e_routine_existing
 guarded smoke_e2e_routine_new
 guarded smoke_e2e_routine_failed

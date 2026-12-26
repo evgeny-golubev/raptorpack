@@ -1,0 +1,45 @@
+ Agents  Routines                                            All sessions · a  ⚙
+◷ 09:30  All sessions       1 needs you · 1 failed · 2 working · 1 done · 2 idle
+
+╭ ROUTINES ───────────────────────────────────────────────────────── 8 · + add ╮
+│ ~/api                                                                        │
+│ ● API docs                                                  by hand  running │
+│ ● Changelog                                             today 17:00  skipped │
+│ ○ Dependencies                                       off  new, from claude-1 │
+│ ● Nightly review                                           tomorrow 07:00  ✓ │
+│ ● Release check                                    tomorrow 08:15  needs you │
+│ ● Triage                                            tomorrow 09:00  ! missed │
+│ ~/api/internal                                                               │
+│ ● Flaky tests                                     Mon 28 Dec 06:00  ✕ failed │
+│ ~/docs                                                                       │
+│ ● Spelling                                                    tomorrow 09:00 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ Nightly review ─────────────────────────────────────────────── ● on · ✓ done ╮
+│ Review the commits of the last day.                                          │
+│ Name the risky ones first.                                                   │
+│                                                                              │
+│ Folder      ~/api                                                            │
+│ Agent       codex                                                            │
+│ Schedule    every day 07:00                                                  │
+│ Next start  tomorrow 07:00                                                   │
+│ Added by    you                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+╭ RUNS ───────────────────────────────────────────────────────────────────── 3 ╮
+│ today 07:00       ✓ done    6m   2 commits. The new token refresh has no te… │
+│ yesterday 07:00   ✓ done    5m   Nothing risky. 3 commits, all with tests.   │
+│ Mon 21 Dec 07:00  ✕ failed  10m  it reached its time limit                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+↑↓ routine · Enter open · ] runs · Space switch off · r run · e edit · x delete

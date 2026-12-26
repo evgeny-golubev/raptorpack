@@ -1,4 +1,4 @@
- Agents              All sessions · a  ⚙
+ Agents  Routines    All sessions · a  ⚙
 ◷ 09:30  All sessions
 
 ╭ SETTINGS ────────────────────────────╮
@@ -42,4 +42,4 @@ Space toggles · ←→ change · Esc back
 
 
 
-q close · a scope
+Tab page · q close · a scope

@@ -42,7 +42,8 @@ local function gauge(fraction, n, colour, on, off)
 	return { { string.rep(on, lit), colour }, { string.rep(off, n - lit), dim } }
 end
 
-local function short_path(path, home)
+--- A folder as ~/… in the user's home.
+function M.short_path(path, home)
 	if home and home ~= "" and (path == home or path:sub(1, #home + 1) == home .. "/") then
 		return "~" .. path:sub(#home + 1)
 	end
@@ -97,7 +98,7 @@ local function model(r, th, n)
 end
 
 local function place(r, th, all, n, home)
-	local folder = r.folder and { { "⌂ ", { fg = th.clock } }, { short_path(r.folder, home) } } or {}
+	local folder = r.folder and { { "⌂ ", { fg = th.clock } }, { M.short_path(r.folder, home) } } or {}
 	local names = { all and r.session or nil }
 	names[#names + 1] = r.tab
 	return f.spread(folder, #names > 0 and { { table.concat(names, " › "), dim } } or {}, n, true)

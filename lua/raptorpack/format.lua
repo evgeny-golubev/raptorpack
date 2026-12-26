@@ -185,6 +185,18 @@ function M.plain(s)
 	return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+--- At most `height` of `rows`: those around the ones from `first` to `last`,
+--- which stay in view.
+function M.window(rows, height, first, last)
+	local from = math.min(first - math.floor(height / 2), #rows - height + 1)
+	from = math.max(1, math.min(first, math.max(from, last - height + 1)))
+	local out = {}
+	for i = from, math.min(#rows, from + height - 1) do
+		out[#out + 1] = rows[i]
+	end
+	return out
+end
+
 --- A section: a box from M.box_min cells, else a heading. `colour` is a
 --- style; `body(n)` returns the rows for n cells. With `box` = { id, folded,
 --- focus } the title row gets `row.box = id`, a folded section is only its
@@ -194,7 +206,7 @@ function M.section(out, cols, colour, title, right, body, box)
 	out[#out + 1] = {}
 	local folded = box and box.folded
 	local narrow = cols < M.box_min
-	local mark = folded and "▸ " or box and narrow and "▾ " or ""
+	local mark = folded and "▸ " or box and box.id and narrow and "▾ " or ""
 	local style = box and box.focus and { reverse = true, fg = colour.fg } or { bold = true, fg = colour.fg }
 	local heading = { { mark .. title, style } }
 	local top

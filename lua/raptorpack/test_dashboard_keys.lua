@@ -30,6 +30,7 @@ local modules = {
 	"dashboard_data",
 	"dashboard_cards",
 	"dashboard_chat",
+	"dashboard_routines",
 	"dashboard_view",
 	"dashboard",
 }
@@ -216,16 +217,16 @@ local function press(b, ...)
 end
 
 --- Left-clicks the first cell where the screen shows `needle`.
-local function click(b, needle, width)
+local function click(b, needle, width, height)
 	local y = 0
-	for line in draw(b, width):gmatch("([^\n]*)\n") do
+	for line in draw(b, width, height):gmatch("([^\n]*)\n") do
 		y = y + 1
 		local at = line:find(needle, 1, true)
 		if at then
 			local x = real.text.width(line:sub(1, at - 1)) + 1
 			st.def.on.mouse(b, { kind = "press", button = "left", x = x, y = y })
 			run()
-			draw(b, width)
+			draw(b, width, height)
 			return
 		end
 	end
@@ -298,7 +299,7 @@ function tests.brackets_focus_a_box()
 	equal(b.state.focus, "tabs", "TABS at first")
 	press(b, "[")
 	equal(b.state.focus, "tabs", "no box before it")
-	press(b, "]")
+	press(b, "]", "]")
 	equal(b.state.focus, "chat", "]")
 	press(b, "]", "]")
 	equal(b.state.focus, "activity", "the last box")
@@ -323,11 +324,13 @@ function tests.brackets_bring_the_box_into_view()
 		st.def.keys[key](b)
 		has(draw(b, 80, 16), title)
 	end
+	at("]", "╭ ROUTINES")
 	at("]", "╭ CHAT")
 	at("]", "╭ LAST ACTIVITY")
 	at("up", "╭ LAST ACTIVITY")
 	at("right", "╭ ▸ codex-1")
 	at("[", "╭ CHAT")
+	at("[", "╭ ROUTINES")
 	at("[", "╭ TABS")
 end
 
@@ -342,7 +345,7 @@ function tests.arrows_scroll_the_focused_activity()
 	end)
 	poll()
 	draw(b)
-	press(b, "]", "]")
+	press(b, "]", "]", "]")
 	has(draw(b), "Run 1.")
 	has(draw(b), "↑↓ scroll · Enter go")
 	press(b, "down")
@@ -468,7 +471,7 @@ function tests.z_folds_the_focused_box()
 	press(b, "z")
 	has(draw(b), "╭ TABS")
 	equal(next(b.state.folded), nil, "nothing folded")
-	press(b, "down", "]", "z")
+	press(b, "down", "]", "]", "z")
 	equal(b.state.folded.chat, true, "in the saved state")
 	has(draw(b), "╶ ▸ CHAT")
 	press(b, "up")
@@ -484,7 +487,7 @@ end
 function tests.chat_selects_and_opens_posts()
 	local b = ready()
 	long_chat(b)
-	press(b, "]", "up")
+	press(b, "]", "]", "up")
 	local o = b.cache.chat
 	equal(o.selected, 40, "the newest at first")
 	press(b, "down")
@@ -504,14 +507,153 @@ function tests.chat_selects_and_opens_posts()
 	equal(o.selected, 1, "the oldest")
 	has(draw(b), "Keep main green today")
 	equal(#st.runs, 0, "no CLI call")
-	press(b, "[", "enter")
+	press(b, "[", "[", "enter")
 	equal(st.runs[1], "focus --agent block:1 --dashboard dash timeout=5", "from TABS Enter goes to the agent")
+end
+
+function tests.routines_box_keys()
+	local b = ready()
+	press(b, "r", "x", "e")
+	equal(#st.runs, 0, "nothing without a selected routine")
+	press(b, "]")
+	equal(b.state.focus, "routines", "after TABS")
+	press(b, "r")
+	st.def.keys.space(b)
+	run()
+	equal(#st.runs, 0, "none is selected yet")
+	equal(b.cache.away, true, "Space pages down")
+	press(b, "down")
+	equal(b.cache.routine, "API docs", "the first one")
+	press(b, "up", "j")
+	equal(b.cache.routine, "Changelog", "j, and none above the first")
+	press(b, "right")
+	selects(b, "block:2", "the arrows walk agents")
+	press(b, "space", "enter", "r", "x", "e")
+	equal(st.runs[1], "routine off -- Changelog timeout=5", "Space")
+	equal(st.runs[2], "routine open --block dash -- Changelog timeout=5", "Enter")
+	equal(st.runs[3], "routine run --no-wait -- Changelog timeout=5", "r")
+	equal(#st.runs, 3, "x and e are for the page")
+	press(b, "[", "enter")
+	equal(st.runs[4], "focus --agent block:2 --dashboard dash timeout=5", "from TABS Enter goes to the agent")
+	press(b, "]", "z", "space", "r")
+	equal(#st.runs, 4, "nothing while it is folded")
+	press(b, ",", "r", "+")
+	equal(st.runs[5], "routine ask add --block dash timeout=5", "+, also from the settings")
+	equal(#st.runs, 5, "but no r there")
+end
+
+function tests.routines_box_clicks()
+	local b = ready()
+	click(b, "● Triage")
+	equal(b.cache.routine, "Triage", "a click selects")
+	equal(b.state.focus, "routines", "and has the keys act on it")
+	equal(#st.runs, 0, "and runs nothing")
+	click(b, "● Triage")
+	equal(st.runs[1], "routine open --block dash -- Triage timeout=5", "a second one opens")
+	click(b, "+ add")
+	equal(st.runs[2], "routine ask add --block dash timeout=5", "the link adds")
+	equal(next(b.state.folded or {}), nil, "and doesn't fold")
+	click(b, "╭ ROUTINES")
+	equal(b.state.folded.routines, true, "the title folds")
+end
+
+local function on_routines()
+	local b = ready()
+	press(b, "tab")
+	equal(b.state.page, "routines", "the page")
+	return b
+end
+
+function tests.routines_page_keys()
+	local b = on_routines()
+	equal(b.cache.routine, "API docs", "the first one is selected")
+	press(b, "down", "down", "k", "j", "j")
+	equal(b.cache.routine, "Nightly review", "by folder, then by name")
+	press(b, "space", "enter", "r", "e", "x")
+	equal(st.runs[1], "routine off -- Nightly review timeout=5", "Space")
+	equal(st.runs[2], "routine open --block dash -- Nightly review timeout=5", "Enter")
+	equal(st.runs[3], "routine run --no-wait -- Nightly review timeout=5", "r")
+	equal(st.runs[4], "routine ask edit --block dash -- Nightly review timeout=5", "e")
+	equal(st.runs[5], "routine ask delete --block dash -- Nightly review timeout=5", "x")
+	press(b, "]", "down", "enter")
+	equal(st.runs[6], "routine open --run 2 --block dash -- Nightly review timeout=5", "a certain run")
+	press(b, "down", "down")
+	equal(b.cache.run, 1, "none below the last")
+	press(b, "up", "up", "up")
+	equal(b.cache.run, 3, "none above the newest")
+	press(b, "left", "right", "[", "down")
+	equal(b.cache.routine, "Release check", "back in the list")
+	press(b, "down", "x")
+	equal(st.runs[7], "routine skip -- Triage timeout=5", "x of a missed one")
+	press(b, "l")
+	equal(b.cache.run, nil, "no runs to go to")
+	press(b, "+")
+	equal(st.runs[8], "routine ask add --block dash timeout=5", "+")
+	press(b, "m", "z")
+	equal(#st.runs, 8, "no message to an agent that isn't shown")
+	equal(next(b.state.folded or {}), nil, "nothing folds")
+	press(b, "a")
+	equal(b.state.all, false, "a changes the scope")
+	press(b, "a", ",", "up", "down")
+	equal(b.cache.routine, "Triage", "the settings' keys move there")
+	press(b, "escape", "tab")
+	equal(b.state.page, "agents", "back on the agents")
+	press(b, "tab", "q")
+	equal(st.runs[9], "dashboard close --block dash timeout=5", "q")
+end
+
+function tests.routines_page_clicks()
+	local b = on_routines()
+	click(b, "● Nightly review", 160)
+	equal(b.cache.routine, "Nightly review", "a click selects")
+	click(b, "yesterday 07:00", 160)
+	equal(b.cache.run, 2, "a run")
+	equal(#st.runs, 0, "and runs nothing")
+	click(b, "Nothing risky", 160)
+	equal(st.runs[1], "routine open --run 2 --block dash -- Nightly review timeout=5", "a second one opens")
+	click(b, "● Nightly review", 160)
+	equal(b.cache.run, nil, "the list has the keys again")
+	click(b, "● Nightly review", 160)
+	equal(st.runs[2], "routine open --block dash -- Nightly review timeout=5", "a second one opens")
+	click(b, "+ add", 160)
+	equal(st.runs[3], "routine ask add --block dash timeout=5", "the link")
+	press(b, "]")
+	click(b, "Agents")
+	equal(b.state.page, "agents", "the bar")
+end
+
+function tests.routines_page_when_they_change()
+	local b = on_routines()
+	press(b, "down")
+	local function change(seq, fn)
+		publish(seq, 101, fn)
+		poll()
+		draw(b)
+	end
+	change(11, function(e)
+		table.remove(e.data.routines, 2)
+	end)
+	equal(b.cache.routine, "Dependencies", "the one now in its place")
+	change(12, function(e)
+		e.data.routines = nil
+	end)
+	has(draw(b), "Press + to add one")
+	press(b, "up", "down", "]", "space", "enter", "r", "x", "e", "[")
+	equal(#st.runs, 0, "nothing to act on")
+	click(b, "+ add")
+	equal(st.runs[1], "routine ask add --block dash timeout=5", "but one can be added")
+	load()
+	b = block()
+	b.state.page = "routines"
+	has(draw(b), "Looking for routines…")
+	press(b, "down", "space", "x")
+	equal(#st.runs, 0, "before the first snapshot")
 end
 
 function tests.pages_scroll_the_focused_chat()
 	local b = ready()
 	long_chat(b)
-	press(b, "]", "up", "pageup")
+	press(b, "]", "]", "up", "pageup")
 	local o = b.cache.chat
 	equal(o.scroll, o.page - 1, "PgUp")
 	equal(o.selected, 40, "the selection stays")
@@ -524,31 +666,30 @@ end
 
 function tests.tab_switches_pages()
 	local b = ready()
-	press(b, "tab", "shift+tab")
-	equal(b.state.focus, "tabs", "the box keeps the keys")
-	equal(b.state.page, nil, "only one page")
-	local pages = package.loaded["extensions.raptorpack.dashboard_view"].pages
-	pages[2] = { id = "more", label = "More" }
 	press(b, "tab")
-	equal(b.state.page, "more", "the next page")
+	equal(b.state.page, "routines", "the next page")
 	press(b, "tab")
 	equal(b.state.page, "agents", "around the end")
+	equal(b.state.focus, "tabs", "the box keeps the keys")
 	press(b, "shift+tab")
-	equal(b.state.page, "more", "and back")
+	equal(b.state.page, "routines", "and back")
 	click(b, "Agents")
 	equal(b.state.page, "agents", "a click")
-	click(b, "More")
-	equal(b.state.page, "more", "a click")
+	click(b, "Routines")
+	equal(b.state.page, "routines", "a click")
+	press(b, ",", "tab")
+	equal(b.state.page, "agents", "from the settings")
+	equal(b.cache.settings, nil, "which it closes")
 	equal(#st.runs, 0, "no CLI call")
 end
 
 function tests.a_click_on_a_title_folds()
 	local b = ready()
 	for _, width in ipairs({ 120, 80 }) do
-		for id, title in pairs({ tabs = "TABS", chat = "CHAT", activity = "LAST ACTIVITY" }) do
-			click(b, "╭ " .. title, width)
+		for id, title in pairs({ tabs = "TABS", routines = "ROUTINES", chat = "CHAT", activity = "LAST ACTIVITY" }) do
+			click(b, "╭ " .. title, width, 60)
 			equal(b.state.folded[id], true, title .. " is folded")
-			click(b, "╶ ▸ " .. title, width)
+			click(b, "╶ ▸ " .. title, width, 60)
 			equal(b.state.folded[id], nil, title .. " is open")
 		end
 	end
@@ -573,7 +714,7 @@ function tests.enter_goes_to_the_agent()
 	st.def.keys.enter(b)
 	run()
 	equal(#st.runs, 2, "one call at a time")
-	press(b, "]", "enter")
+	press(b, "]", "]", "enter")
 	equal(#st.runs, 3, "also from CHAT without a selected message")
 end
 
@@ -688,7 +829,7 @@ function tests.a_click_selects_and_a_second_goes()
 	equal(#st.runs, 0, "and doesn't go")
 	click(b, "Working")
 	equal(st.runs[1], "focus --agent block:2 --dashboard dash timeout=5", "the second goes")
-	press(b, "]")
+	press(b, "]", "]")
 	click(b, "claude-1 · Fix")
 	selects(b, "block:1", "from CHAT too")
 	click(b, "claude-1 · Fix")
@@ -726,7 +867,23 @@ function tests.press_method_runs_the_keys()
 		equal(type(st.def.keys[k.key]), "function", "key " .. k.key)
 		titles[k.key] = k.title
 	end
-	for _, key in ipairs({ ",", "[", "]", "z", "up", "down", "enter", "m", "tab", "shift+tab" }) do
+	for _, key in ipairs({
+		",",
+		"[",
+		"]",
+		"z",
+		"up",
+		"down",
+		"enter",
+		"m",
+		"tab",
+		"shift+tab",
+		"space",
+		"r",
+		"x",
+		"e",
+		"+",
+	}) do
 		equal(type(titles[key]), "string", "the title of " .. key)
 	end
 	local all = b.state.all

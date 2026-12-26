@@ -22,6 +22,7 @@ local modules = {
 	"dashboard_data",
 	"dashboard_cards",
 	"dashboard_chat",
+	"dashboard_routines",
 	"dashboard_view",
 	"dashboard",
 	"pond_sprites",

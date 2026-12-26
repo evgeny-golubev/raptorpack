@@ -1,4 +1,4 @@
- Agents              All sessions · a  ⚙
+ Agents  Routines    All sessions · a  ⚙
 ◷ 09:30  All sessions
 
 ╭ TABS ───────────────────────────── 3 ╮
@@ -7,6 +7,17 @@
 │ work                                 │
 │   ✕ docs                           2 │
 │ ▸ ● api                            3 │
+╰──────────────────────────────────────╯
+
+╭ ROUTINES ───────────────── 8 · + add ╮
+│ ● API docs          by hand  running │
+│ ● Changelog     today 17:00  skipped │
+│ ○ Dependencies    new, from claude-1 │
+│ ● Flaky tests    Mon 28 Dec 06:00  ✕ │
+│ ● Nightly review   tomorrow 07:00  ✓ │
+│ ● Release check    tomorrow 08:15  ? │
+│ ● Spelling            tomorrow 09:00 │
+│ ● Triage    tomorrow 09:00  ! missed │
 ╰──────────────────────────────────────╯
 
 ╭ ▸ claude-1 · Fix t… ─ ● working · 1m ╮
@@ -40,17 +51,6 @@
 │ 08:45 ✓ home · Dark theme › Try … 5m │
 │ 08:40 ✓ work · Fix the login › … 12m │
 ╰──────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
 
 
 

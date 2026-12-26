@@ -9,13 +9,8 @@ local M = {}
 local f = require("extensions.raptorpack.format")
 local theme = require("extensions.raptorpack.theme")
 local c = f.colours
-local violet = { fg = 141 }
 
---- Seconds after the answer to a `run` in which another one for the same
---- routine does nothing. A block gets no keys while it waits, so those
---- pressed meanwhile come right after.
-M.AGAIN = 2
-
+M.colour = { fg = 141 }
 M.add = "add"
 
 --- Text from users and agents on one line, without terminal controls.
@@ -23,7 +18,8 @@ local function plain(s)
 	return (f.plain(s):gsub("%s+", " "))
 end
 
-local function routines_of(data)
+--- The snapshot's routines, in a list of its own.
+function M.list(data)
 	local out = {}
 	for _, r in ipairs(type(data.routines) == "table" and data.routines or {}) do
 		if type(r) == "table" and type(r.name) == "string" then
@@ -37,7 +33,7 @@ end
 function M.names(data, folded)
 	local out = {}
 	if not (folded and folded.routines) then
-		for i, r in ipairs(routines_of(data)) do
+		for i, r in ipairs(M.list(data)) do
 			out[i] = r.name
 		end
 	end
@@ -46,7 +42,7 @@ end
 
 --- The routine called `name`, or nil.
 function M.find(data, name)
-	for _, r in ipairs(routines_of(data)) do
+	for _, r in ipairs(M.list(data)) do
 		if r.name == name then
 			return r
 		end
@@ -61,7 +57,7 @@ end
 --- The row of routine `r` for n cells, and the texts that it left out. The
 --- result shrinks to its mark before the name is cut; a box that isn't `wide`
 --- has no next starts.
-local function row_of(r, n, picked, wide)
+function M.row(r, n, picked, wide)
 	local name = plain(r.name)
 	local left = {
 		r.on and { "● ", c.mint } or { "○ ", c.dim },
@@ -100,38 +96,57 @@ local function row_of(r, n, picked, wide)
 	return f.spread(left, tries[at], n, true), missing
 end
 
+--- The right end of a ROUTINES title: how many there are, and the add link.
+function M.count(n)
+	return { { n > 0 and n .. " · " or "", c.dim }, { "+ add", M.colour, id = M.add } }
+end
+
+--- What Space does with routine `r`, for a footer.
+function M.space_hint(r)
+	return r.on and "Space switch off" or "Space switch on"
+end
+
 --- The box, foldable as "routines", with a link to add one in its title.
 --- Under routine `selected`, whose name is reversed, comes what its row left
 --- out and why it failed. Every row of a routine has row.routine = its name.
-function M.box(data, cols, folded, focus, selected)
-	local list = routines_of(data)
+--- With `height`, a longer box shows the part around the selected one.
+function M.box(data, cols, folded, focus, selected, height)
+	local list = M.list(data)
 	if #list == 0 then
 		return {}
 	end
 	local out, names = {}, {}
-	local right = { { #list .. " · ", c.dim }, { "+ add", violet, id = M.add } }
-	f.section(out, cols, violet, "ROUTINES", right, function(n)
-		local body = {}
+	f.section(out, cols, M.colour, "ROUTINES", M.count(#list), function(n)
+		local body, first, last = {}, 1, 1
 		for _, r in ipairs(list) do
 			local picked = r.name == selected
-			local row, missing = row_of(r, n, picked, cols >= f.box_min)
+			local row, missing = M.row(r, n, picked, cols >= f.box_min)
+			row.routine = r.name
 			body[#body + 1] = row
-			names[#body] = r.name
 			if picked then
+				first = #body
 				missing[#missing + 1] = plain(r.error)
 				for _, text in ipairs(missing) do
 					for _, line in ipairs(f.wrap(text, n, { { "  " } }, { { "  " } })) do
 						line[#line][2] = c.dim
+						line.routine = r.name
 						body[#body + 1] = line
-						names[#body] = r.name
 					end
 				end
+				last = #body
 			end
+		end
+		if height then
+			-- Without the blank row, the title and the frame.
+			body = f.window(body, math.max(1, height - (cols < f.box_min and 2 or 3)), first, last)
+		end
+		for i, row in ipairs(body) do
+			names[i] = row.routine
 		end
 		return body
 	end, f.box_state("routines", folded, focus))
 	-- A blank row and the title come before the body.
-	for k, name in pairs(names) do
+	for k, name in ipairs(names) do
 		out[k + 2].routine = name
 	end
 	return out
@@ -152,17 +167,8 @@ function M.press(self, key, r, run)
 	elseif key == "x" and r.state == "missed" then
 		run(self, { { "routine", "skip", "--", name } })
 	elseif key == "r" then
-		local starting = self.cache.starting or {}
-		self.cache.starting = starting
-		if starting[name] then
-			return
-		end
-		starting[name] = true
-		run(self, { { "routine", "run", "--", name } }, function()
-			self:after(M.AGAIN, function()
-				starting[name] = nil
-			end)
-		end)
+		-- The daemon refuses a second start while the first one goes.
+		run(self, { { "routine", "run", "--no-wait", "--", name } })
 	end
 end
 

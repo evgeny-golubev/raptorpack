@@ -17,6 +17,7 @@ local names = {
 	"dashboard_data",
 	"dashboard_cards",
 	"dashboard_chat",
+	"dashboard_routines",
 	"dashboard_view",
 }
 local modules = {}
@@ -111,7 +112,7 @@ end
 local tests = {}
 
 function tests.goldens()
-	local every = { tabs = true, chat = true, activity = true }
+	local every = { tabs = true, routines = true, chat = true, activity = true }
 	for _, case in ipairs({
 		{ 160, 45, "page.w160" },
 		{ 120, 45, "page.w120" },
@@ -120,8 +121,14 @@ function tests.goldens()
 		{ 120, 45, "page.folded.w120", every },
 		{ 120, 45, "page.settings.w120", nil, { settings = { row = 1 } } },
 		{ 40, 45, "page.settings.w40", nil, { settings = { row = 1 } } },
+		{ 160, 45, "page.routines.w160", nil, { routine = "Nightly review" }, "routines" },
+		{ 120, 45, "page.routines.runs.w120", nil, { routine = "Nightly review", run = 2 }, "routines" },
+		{ 80, 45, "page.routines.w80", nil, { routine = "Nightly review" }, "routines" },
+		{ 40, 60, "page.routines.w40", nil, { routine = "Flaky tests" }, "routines" },
+		{ 80, 24, "page.routines.none.w80", nil, nil, "routines", { runs_read = true, agents = data.agents } },
 	}) do
-		local got = screen(page(data, state({ folded = case[4] }), case[1], case[2], case[5]))
+		local st = state({ folded = case[4], page = case[6] })
+		local got = screen(page(case[7] or data, st, case[1], case[2], case[5]))
 		local path = snap_dir .. "dashboard/" .. case[3] .. ".txt"
 		if os.getenv("UPDATE") == "1" then
 			local file = assert(io.open(path, "w"))
@@ -135,7 +142,7 @@ end
 
 function tests.fits_any_size()
 	for cols = 1, 200 do
-		for _, focus in ipairs({ "tabs", "chat", "activity" }) do
+		for _, focus in ipairs({ "tabs", "routines", "chat", "activity" }) do
 			for _, d in ipairs({ data, { runs_read = true } }) do
 				local out = page(d, state({ focus = focus }), cols, 30)
 				equal(#out, 30, "rows at " .. cols)
@@ -154,7 +161,17 @@ function tests.fits_any_size()
 			end
 		end
 	end
+	for cols = 1, 200 do
+		for _, d in ipairs({ data, { runs_read = true } }) do
+			for _, name in ipairs({ "Nightly review", "Flaky tests", "Dependencies" }) do
+				for _, row in ipairs(page(d, state({ page = "routines" }), cols, 30, { routine = name, run = 2 })) do
+					equal(f.width(row) <= cols, true, "the routines at " .. cols)
+				end
+			end
+		end
+	end
 	for height = 1, 60 do
+		equal(#page(data, state({ page = "routines" }), 80, height), height, "the routines' height")
 		equal(#page(data, state(), 80, height, nil, { {} }), height, "the height")
 		equal(#page(data, state(), 80, height, { settings = { row = 9 } }), height, "the settings' height")
 	end
@@ -189,6 +206,11 @@ function tests.click_ids()
 		equal(tabs.hit(cache.bar, cols), "gear", "the end of the tab bar")
 		equal(tabs.hit(cache.bar, cols - 3), "scope", "before the gear")
 		equal(tabs.hit(cache.bar, 2), 1, "Agents")
+		equal(tabs.hit(cache.bar, 12), 2, "Routines")
+		local title = out[has(out, "╭ ROUTINES")]
+		equal(f.id_at(title, 3), "box:routines", "the ROUTINES title")
+		equal(f.id_at(title, 38), "add", "its link")
+		equal(f.id_at(out[has(out, "● Changelog")], 8), "routine:Changelog", "a routine")
 		equal(f.id_at(out[has(out, "▸ ● api")], 3), "tab:session:1/window:1", "the selected tab")
 		equal(f.id_at(out[has(out, "● site")], 20), "tab:session:2/window:3", "another tab")
 		equal(f.id_at(out[has(out, "╭ TABS")], 3), "box:tabs", "a box's title")
@@ -216,8 +238,8 @@ function tests.header_and_scope()
 end
 
 function tests.notices_under_the_header()
-	local out = page(data, state(), 80, 20, nil, { { { "a banner" } }, { { "! a toast" } } })
-	equal(#out, 20, "the height")
+	local out = page(data, state(), 80, 24, nil, { { { "a banner" } }, { { "! a toast" } } })
+	equal(#out, 24, "the height")
 	has({ out[2] }, "◷ 09:30")
 	has({ out[3] }, "a banner")
 	has({ out[4] }, "! a toast")
@@ -274,7 +296,7 @@ function tests.long_list_shows_the_selected_tab()
 end
 
 function tests.focus_and_folding()
-	for box, title in pairs({ tabs = "TABS", chat = "CHAT", activity = "LAST ACTIVITY (1 HOUR)" }) do
+	for box, title in pairs({ tabs = "TABS", routines = "ROUTINES", chat = "CHAT", activity = "LAST ACTIVITY (1 HOUR)" }) do
 		for _, cols in ipairs({ 120, 80 }) do
 			local open = page(data, state({ focus = box }), cols, 60)
 			equal(reversed(open), title, "only the focused box's title")
@@ -301,7 +323,7 @@ function tests.boxes_shown()
 		for _, folded in ipairs({ false, true }) do
 			local cache = {}
 			page(data, state({ folded = { tabs = folded, chat = folded, activity = folded } }), cols, 60, cache)
-			equal(ids(cache), "tabs chat activity", "the boxes at " .. cols)
+			equal(ids(cache), "tabs routines chat activity", "the boxes at " .. cols)
 			equal(cache.posts == nil, folded, "no posts while CHAT is folded")
 		end
 	end
@@ -319,27 +341,75 @@ function tests.footer_names_the_keys_that_work()
 		return text(out[#out])
 	end
 	local tabs_keys = "↑↓ tab · Enter go · [ ] box · ←→ agent"
-	equal(footer(state(), 80), tabs_keys .. " · z fold · q close · a scope", "TABS at 80")
+	equal(footer(state(), 80), tabs_keys .. " · z fold · Tab page · q close · a scope", "TABS at 80")
 	equal(footer(state(), 40), tabs_keys, "TABS at 40")
 	local st, cache = state({ focus = "chat" }), {}
-	local chat_keys = "↑↓ message · Enter go · [ ] box · ←→ agent · z fold · PgUp PgDn page"
-	equal(footer(st, 120, nil, cache), chat_keys .. " · q close · a scope", "CHAT")
+	local chat_keys = "↑↓ message · Enter go · [ ] box · ←→ agent · z fold · PgUp PgDn scroll"
+	equal(footer(st, 120, nil, cache), chat_keys .. " · Tab page · q close · a scope", "CHAT")
 	cache.chat.selected = 3
-	equal(footer(st, 80, nil, cache), chat_keys:gsub("go", "open") .. " · q close", "a message at 80")
+	equal(footer(st, 80, nil, cache), chat_keys:gsub("go", "open"), "a message at 80")
 	equal(footer(st, 40, nil, cache), "↑↓ message · Enter open · [ ] box", "a message at 40")
 	st.folded = { chat = true }
-	local rest = " · [ ] box · ←→ agent · z unfold · q close · a scope"
+	local rest = " · [ ] box · ←→ agent · z unfold · Tab page · q close · a scope"
 	equal(footer(st, 80, nil, cache), "Enter go" .. rest, "folded")
 	equal(
-		footer(state({ focus = "activity" }), 80),
+		footer(state({ focus = "activity", folded = { routines = true } }), 80),
 		"Enter go" .. rest:gsub("unfold", "fold"),
 		"nothing to select in LAST ACTIVITY"
 	)
 	for _, id in ipairs({ "block:3", "block:4" }) do
 		local keys = footer(state({ selected = id, want = false }), 80)
-		equal(keys, tabs_keys .. " · z fold · q close · m message · a scope", "an idle and a done agent")
+		equal(keys, tabs_keys .. " · z fold · Tab page · q close · m message", "an idle and a done agent")
 	end
-	equal(footer(state(), 80, { runs_read = true }), "q close · a scope", "no agents")
+	equal(footer(state(), 80, { runs_read = true }), "Tab page · q close · a scope", "no agents")
+
+	st, cache = state({ focus = "routines" }), {}
+	local routine_keys = " · [ ] box · ←→ agent · z fold · Tab page · q close · a scope"
+	equal(footer(st, 100, nil, cache), "↑↓ routine · Enter go" .. routine_keys, "no routine selected")
+	cache.routine = "Triage"
+	equal(
+		footer(st, 160, nil, cache),
+		"↑↓ routine · Space switch off · r run · Enter open" .. routine_keys,
+		"a selected routine"
+	)
+	cache.routine = "Dependencies"
+	has({ { { footer(st, 160, nil, cache) } } }, "Space switch on")
+	st.folded = { routines = true }
+	equal(footer(st, 100, nil, cache):find("routine", 1, true), nil, "folded")
+	equal(footer(state(), 100, { runs_read = true, agents = data.agents }):find("+", 1, true), nil, "no routines")
+end
+
+function tests.routines_box()
+	local st, cache = state({ focus = "routines" }), { routine = "Flaky tests" }
+	local out = page(data, st, 120, 45, cache)
+	equal(reversed(out), "ROUTINES|Flaky tests", "the selected one")
+	has(out, "codex: can't sign in")
+	st.focus = "tabs"
+	equal(reversed(page(data, st, 120, 45, cache)), "TABS", "not while another box has the keys")
+	lacks(page({ runs_read = true, agents = data.agents }, st, 120, 45), "ROUTINES")
+
+	local many = { runs_read = true, agents = data.agents, routines = {} }
+	for i = 1, 40 do
+		many.routines[i] =
+			{ name = "routine " .. i, on = true, next = "by hand", state = "failed", error = "why " .. i }
+	end
+	st, cache = state({ focus = "routines" }), {}
+	for _, cols in ipairs({ 120, 80, 30 }) do
+		cache.routine = "routine 1"
+		out = page(many, st, cols, 45, cache)
+		has(out, "routine 1")
+		lacks(out, "routine 40")
+		if cols == 120 then
+			equal(#text(out[45]) > 0, true, "the footer")
+			lacks(out, " of ")
+		end
+		for i = 1, 40 do
+			cache.routine = "routine " .. i
+			out = page(many, st, cols, 45, cache)
+			has(out, "● routine " .. i)
+			has(out, "why " .. i)
+		end
+	end
 end
 
 --- The sidecar's Settings page and the Dashboard's, from their titles.
@@ -359,7 +429,7 @@ function tests.settings_scroll_to_the_selected_one()
 	local out = page(data, state(), 80, 12, cache)
 	has(out, "▸ Resume programs")
 	lacks(out, "SETTINGS")
-	equal(text(out[#out]), "q close · a scope", "no box's keys")
+	equal(text(out[#out]), "Tab page · q close · a scope", "no box's keys")
 	cache.settings.row = 1
 	has(page(data, state(), 80, 12, cache), "▸ Auto-show sidecar")
 end

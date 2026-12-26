@@ -214,38 +214,30 @@ function tests.the_title_adds()
 	end
 end
 
---- What the keys run for routine `r`, and the block's delayed calls.
+--- What the keys run for routine `r`.
 local function presses(r, keys)
-	local ran, later, done = {}, {}, {}
-	local self = {
-		id = "side",
-		cache = {},
-		after = function(_, delay, fn)
-			later[#later + 1] = { delay, fn }
-		end,
-	}
+	local ran = {}
 	for _, key in ipairs(keys) do
-		box.press(self, key, r, function(_, list, fn)
+		box.press({ id = "side", cache = {} }, key, r, function(_, list)
 			ran[#ran + 1] = table.concat(list[1], " ")
-			done[#done + 1] = fn
 		end)
 	end
-	return ran, later, done, self
+	return table.concat(ran, "|")
 end
 
 function tests.keys()
 	local r = { name = "Nightly review", on = true, state = "done" }
 	local ran = presses(r, { "space", "enter", "r", "x", "q" })
 	equal(
-		table.concat(ran, "|"),
-		"routine off -- Nightly review|routine open --block side -- Nightly review|routine run -- Nightly review",
+		ran,
+		"routine off -- Nightly review|routine open --block side -- Nightly review|routine run --no-wait -- Nightly review",
 		"on and done"
 	)
 	r.on, r.state = false, "missed"
 	ran = presses(r, { "space", "r", "x" })
 	equal(
-		table.concat(ran, "|"),
-		"routine on -- Nightly review|routine run -- Nightly review|routine skip -- Nightly review",
+		ran,
+		"routine on -- Nightly review|routine run --no-wait -- Nightly review|routine skip -- Nightly review",
 		"off and missed"
 	)
 	box.ask_add({ id = "side" }, function(_, list)
@@ -253,23 +245,23 @@ function tests.keys()
 	end)
 end
 
-function tests.a_second_r_starts_nothing()
-	local r = { name = "a", on = true }
-	local ran, later, done, self = presses(r, { "r", "r" })
-	equal(#ran, 1, "one start")
-	local function again(name)
-		local started
-		box.press(self, "r", { name = name }, function()
-			started = true
-		end)
-		return started
+function tests.a_height_shows_the_part_around_the_selected_one()
+	for _, cols in ipairs({ 40, 24 }) do
+		equal(#box.box(fixture, cols, nil, nil, nil, 30), #box.box(fixture, cols), "one that fits")
+		for _, name in ipairs(box.names(fixture)) do
+			local rows = box.box(fixture, cols, nil, nil, name, 7)
+			equal(#rows, 7, "the height")
+			equal(rows[2].box, "routines", "the title")
+			has(rows, rex.text.truncate(name, 10))
+			local selected
+			for _, row in ipairs(rows) do
+				selected = selected or row.routine == name
+			end
+			equal(selected, true, "the rows still have their names")
+		end
 	end
-	equal(again("b"), true, "another routine starts")
-	done[1](false)
-	equal(again("a"), nil, "not right after the answer")
-	equal(later[1][1], box.AGAIN, "the pause")
-	later[1][2]()
-	equal(again("a"), true, "then it does")
+	has(box.box(fixture, 40, nil, nil, "Flaky tests", 5), "● Flaky tests")
+	equal(#box.box(fixture, 40, { routines = true }, nil, nil, 7), 2, "a folded one")
 end
 
 local list = {}

@@ -18,14 +18,13 @@ require_rex_1_1
 # A stub CLI in place of the real binary: the plugin's calls land in
 # $N/cli.log, and no daemon starts; it fails with the text of $N/cli.fail
 # while that exists, prints $N/tasks.json for `tasks` verbs, runs $N/hub.sh
-# for `hub` verbs, and takes 6 s for `routine run`. The plugin finds it through snap/bin, as the daemon writes
+# for `hub` verbs. The plugin finds it through snap/bin, as the daemon writes
 # it, never on the login PATH, which may hold a real raptorpack.
 cat >"$N/bin/raptorpack" <<EOF
 #!/bin/sh
 echo "\$*" >>"$N/cli.log"
 [ ! -e "$N/cli.fail" ] || { cat "$N/cli.fail" >&2; exit 1; }
 [ "\$1" != tasks ] || cat "$N/tasks.json"
-[ "\$1 \$2" != "routine run" ] || sleep 6
 [ "\$1" != hub ] || [ ! -e "$N/hub.sh" ] || . "$N/hub.sh"
 EOF
 chmod +x "$N/bin/raptorpack"
@@ -553,24 +552,12 @@ if err then error(err) end" >/dev/null || return 1
 	wait_cli_log "routine ask add --block $SIDE" || return 1
 	wait_capture "$SIDE" "exit 1" || return 1
 	rm -f "$N/cli.fail"
-	: >"$N/cli.log"
 	press "$S" "$SIDE" r r || return 1
-	wait_cli_log "routine run -- Triage" || return 1
-	press "$S" "$SIDE" r r || return 1
-	press "$S" "$SIDE" r r || return 1
-	press "$S" "$SIDE" space " " || return 1
-	wait_cli_log "routine off -- Triage" || return 1
-	sleep 0.5
-	if [ "$(grep -c "^routine run" "$N/cli.log")" != 1 ] || shows "$SIDE" "no answer"; then
-		echo "three presses of r during a slow start ran: $(cat "$N/cli.log")" >&2
-		rx capture -b "$SIDE" >&2
-		return 1
-	fi
+	wait_cli_log "routine run --no-wait -- Triage"
 }
 
 # routines draws its golden; the keys and clicks run the CLI for the selected
-# routine, + asks for a new one, and a start that takes 6 s neither times out
-# nor starts again for the keys pressed meanwhile. cli.fail goes on every path.
+# routine, and + asks for a new one. cli.fail goes on every path.
 smoke_fed_routines() {
 	fed_routines_steps
 	ok=$?
@@ -784,6 +771,8 @@ fed_dashboard_steps() {
 	press "$S" "$DASH" arrow_down || return 1
 	wait_capture "$DASH" "▸ ● api" || return 1
 	press "$S" "$DASH" "]" "]" || return 1
+	wait_capture "$DASH" "↑↓ routine · Enter go" || return 1
+	press "$S" "$DASH" "]" "]" || return 1
 	wait_capture "$DASH" "↑↓ message · Enter go" || return 1
 	press "$S" "$DASH" arrow_up || return 1
 	wait_capture "$DASH" "↑↓ message · Enter open" || return 1
@@ -792,6 +781,7 @@ fed_dashboard_steps() {
 	wait_capture "$DASH" "╶ ▸ CHAT" || return 1
 	press "$S" "$DASH" z z || return 1
 	wait_capture "$DASH" "╭ CHAT" || return 1
+	press "$S" "$DASH" "[" "[" || return 1
 	press "$S" "$DASH" "[" "[" || return 1
 	wait_capture "$DASH" "↑↓ tab" || return 1
 	row=$(rx capture -b "$DASH" | grep -n "╭ TABS" | cut -d: -f1)
@@ -812,6 +802,21 @@ fed_dashboard_steps() {
 	wait_capture "$DASH" "╭ CHAT" || return 1
 	press "$S" "$DASH" enter || return 1
 	wait_cli_log "focus --agent block:1 --dashboard $DASH" || return 1
+	press "$S" "$DASH" "]" "]" || return 1
+	press "$S" "$DASH" arrow_down || return 1
+	press "$S" "$DASH" space " " || return 1
+	wait_cli_log "routine off -- API docs" || return 1
+	press "$S" "$DASH" tab || return 1
+	wait_capture "$DASH" "Bring the API docs up to date" || return 1
+	press "$S" "$DASH" "]" "]" || return 1
+	wait_capture "$DASH" "↑↓ run · Enter open" || return 1
+	press "$S" "$DASH" enter || return 1
+	wait_cli_log "routine open --run 5 --block $DASH -- API docs" || return 1
+	press "$S" "$DASH" x x || return 1
+	wait_cli_log "routine ask delete --block $DASH -- API docs" || return 1
+	press "$S" "$DASH" tab || return 1
+	wait_capture "$DASH" "╭ CHAT" || return 1
+	press "$S" "$DASH" "[" "[" || return 1
 	touch "$N/cli.fail"
 	press "$S" "$DASH" enter || return 1
 	wait_capture "$DASH" "! exit 1" || return 1
@@ -820,8 +825,8 @@ fed_dashboard_steps() {
 }
 
 # The Dashboard draws its golden, walks its tabs, opens a message
-# and folds boxes with no CLI call, changes a setting, and Enter
-# goes to the selected agent; a failing one toasts, and a heartbeat that stops
+# and folds boxes with no CLI call, changes a setting, Enter goes to the
+# selected agent, and the box and the page of routines run the CLI; a failing one toasts, and a heartbeat that stops
 # shows "reconnecting…". cli.fail goes on every path.
 smoke_fed_dashboard() {
 	fed_dashboard_steps

@@ -1,0 +1,24 @@
+ Agents  Routines                                            All sessions · a  ⚙
+◷ 09:30  All sessions       1 needs you · 1 failed · 2 working · 1 done · 2 idle
+
+╭ ROUTINES ───────────────────────────────────────────────────────────── + add ╮
+│ No routines yet. A routine is a saved prompt for a project folder. It starts │
+│ on a schedule, or when you run it.                                           │
+│                                                                              │
+│ Press + to add one. Rex then asks for its name, folder, prompt, agent and    │
+│ time.                                                                        │
+│                                                                              │
+│ Or ask an agent in its pane, such as: "Every weekday at 9, review the        │
+│ commits of the last day." What an agent adds is off until you switch it on   │
+│ here with Space.                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
++ add · Tab page · q close · a scope

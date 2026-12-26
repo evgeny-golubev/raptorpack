@@ -14,6 +14,8 @@ local cards = require("extensions.raptorpack.dashboard_cards")
 local sidecar = require("extensions.raptorpack.sidecar")
 local tabs_bar = require("extensions.raptorpack.tabs")
 local settings_page = require("extensions.raptorpack.settings_page")
+local box_routines = require("extensions.raptorpack.box_routines")
+local routines_page = require("extensions.raptorpack.dashboard_routines")
 
 local M = {}
 
@@ -206,10 +208,29 @@ local function step_post(self, step)
 	end
 end
 
+--- Selects the routine `step` on, the first one at first.
+local function step_routine(self, step)
+	local names = box_routines.names(data(self) or {}, self.state.folded)
+	local at = page.index_of(names, self.cache.routine)
+	self.cache.routine = names[at and math.max(1, math.min(#names, at + step)) or 1] or self.cache.routine
+	self.cache.reveal = "routines"
+end
+
+--- Has `key` act on the routine selected in ROUTINES. False without one.
+local function press_routine(self, key)
+	local r = not self.cache.settings and page.selected_routine(data(self) or {}, self.state, self.cache)
+	if r then
+		box_routines.press(self, key, r, sidecar.run_cli)
+	end
+	return r and true or false
+end
+
 --- Moves in the focused box; LAST ACTIVITY only scrolls.
 local function move(self, step)
 	if self.state.focus == "tabs" then
 		step_tab(self, step)
+	elseif self.state.focus == "routines" then
+		step_routine(self, step)
 	elseif page.scrolls_activity(self.state, self.cache) then
 		local o = self.cache.activity
 		o.scroll = math.max(0, o.scroll + step)
@@ -302,6 +323,9 @@ local own_keys = {
 		switch(self, -1)
 	end,
 	enter = function(self)
+		if press_routine(self, "enter") then
+			return
+		end
 		local o, posts = open_chat(self)
 		if o and page.index_of(posts, o.selected) then
 			o.open = o.open ~= o.selected and o.selected or nil
@@ -313,6 +337,15 @@ local own_keys = {
 			go(self, self.state.selected)
 		end
 	end,
+	r = function(self)
+		press_routine(self, "r")
+	end,
+	["+"] = function(self)
+		box_routines.ask_add(self, sidecar.run_cli)
+	end,
+	-- Only the Routines page has these.
+	x = function() end,
+	e = function() end,
 	m = write_message,
 	a = toggle_scope,
 	[","] = toggle_settings,
@@ -364,7 +397,11 @@ local scroll_keys = {
 			page_down(self)
 		end
 	end,
-	space = page_down,
+	space = function(self)
+		if not press_routine(self, "space") then
+			page_down(self)
+		end
+	end,
 	pageup = function(self)
 		if not page_chat(self, 1) then
 			page_up(self)
@@ -376,11 +413,15 @@ local scroll_keys = {
 	end,
 }
 
---- The Settings page's keys come first while it shows.
+--- The Settings page's keys come first while it shows, then the Routines page's.
 local function press(self, name)
-	local setting = self.cache.settings and settings_page.keys[letters[name] or name]
+	local key = letters[name] or name
+	local setting = self.cache.settings and settings_page.keys[key]
+	local routines = not self.cache.settings and self.state.page == "routines" and routines_page.keys[key]
 	if setting then
 		set(self, setting(self.cache.settings, (data(self) or {}).settings))
+	elseif routines then
+		routines(self, data(self), sidecar.run_cli)
 	elseif scroll_keys[name] then
 		scroll_keys[name](self)
 		return
@@ -408,9 +449,14 @@ local bindable = {
 	{ "z", "Fold Box" },
 	{ "up", "Select Previous" },
 	{ "down", "Select Next" },
-	{ "left", "Previous Agent" },
-	{ "right", "Next Agent" },
-	{ "enter", "Open Message or Go to Agent" },
+	{ "left", "Previous Agent or Leave Runs" },
+	{ "right", "Next Agent or Runs of Routine" },
+	{ "enter", "Open Selected or Go to Agent" },
+	{ "space", "Switch Routine On or Off or Page Down" },
+	{ "r", "Run Routine" },
+	{ "x", "Delete or Skip Routine" },
+	{ "e", "Edit Routine" },
+	{ "+", "Add Routine" },
 	{ "m", "Message to Agent" },
 	{ "a", "All Sessions or This One" },
 	{ "q", "Close Dashboard" },
@@ -427,7 +473,8 @@ local function after_prefix(id, prefix)
 end
 
 --- A click on a card selects its agent, a second one goes to it; on a tab
---- selects the tab; on a box's title folds the box.
+--- selects the tab; on a routine or a run selects it, and a second one opens it;
+--- on a box's title folds the box.
 local function click(self, id)
 	local st = self.state
 	local box = after_prefix(id, page.box_prefix)
@@ -435,6 +482,28 @@ local function click(self, id)
 		fold(self, box)
 		self:redraw()
 		return
+	end
+	if id == box_routines.add then
+		press(self, "+")
+		return
+	end
+	local on_page = st.page == "routines"
+	local routine, run = after_prefix(id, routines_page.routine_prefix), after_prefix(id, routines_page.run_prefix)
+	if routine then
+		local again = routine == self.cache.routine and (on_page or st.focus == "routines") and not self.cache.run
+		self.cache.routine, self.cache.run = routine, nil
+		if not on_page then
+			st.focus = "routines"
+		end
+		if again then
+			press(self, "enter")
+		end
+	elseif run then
+		local again = tonumber(run) == self.cache.run
+		self.cache.run = tonumber(run)
+		if again then
+			press(self, "enter")
+		end
 	end
 	local block, tab_id = after_prefix(id, cards.agent_prefix), after_prefix(id, page.tab_prefix)
 	if block then

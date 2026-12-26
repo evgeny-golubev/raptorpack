@@ -1623,22 +1623,17 @@ function tests.routines_keys_act_on_the_selected_one()
 	all_strings()
 end
 
-function tests.routines_run_waits_longer_and_starts_once()
+function tests.routines_run_comes_back_at_once()
 	local b = routines_ready()
 	down_to_routine(b, "Triage")
 	press(b, "r")
-	press(b, "r")
 	run()
-	press(b, "r")
-	run()
-	equal(argvs(), "routine run -- Triage", "one start")
-	equal(st.started[1].timeout > 20, true, "longer than the CLI waits for the daemon")
-	run(3)
+	equal(argvs(), "routine run --no-wait -- Triage", "the start")
+	equal(st.started[1].timeout, 5, "a short call")
 	st.result = { ok = false, code = 1, stderr = "raptorpack: the last run of Triage is still going" }
 	press(b, "r")
 	run()
-	equal(#st.started, 2, "later it may start again")
-	has(draw(b), "! raptorpack: the last run of Triage", "a failure toasts")
+	has(draw(b), "! raptorpack: the last run of Triage", "a second one is refused with a toast")
 end
 
 function tests.routines_selection_stays_on_the_name()

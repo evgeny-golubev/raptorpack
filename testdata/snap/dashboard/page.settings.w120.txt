@@ -1,4 +1,4 @@
- Agents                                                                                              All sessions · a  ⚙
+ Agents  Routines                                                                                    All sessions · a  ⚙
 ◷ 09:30  All sessions                                               1 needs you · 1 failed · 2 working · 1 done · 2 idle
 
 ╭ SETTINGS ────────────────────────────────────────────────╮
@@ -42,4 +42,4 @@ Space toggles · ←→ change · Esc back
 
 
 
-q close · a scope
+Tab page · q close · a scope

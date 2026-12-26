@@ -336,15 +336,6 @@ local timeouts = {
 	routine = cli.TALK_TIMEOUT,
 }
 
---- The CLI gives up on a daemon after 20 s, and a routine's start can take a
---- good part of that when it opens a tab.
-local function timeout_of(argv)
-	if argv[1] == "routine" and argv[2] == "run" then
-		return cli.ACTION_TIMEOUT
-	end
-	return timeouts[argv[1]]
-end
-
 --- Runs each argv in turn in a task, stopping at the first failure, which
 --- shows as the toast, then calls done(ok) if given. Calls run one after
 --- another in the order made, so the last select wins.
@@ -359,7 +350,7 @@ function M.run_cli(self, list, done)
 		while queue[1] and not self.cache.closed do
 			local item, ok, err = queue[1], true, nil
 			for _, argv in ipairs(item.list) do
-				ok, err = cli.run(argv, { timeout = timeout_of(argv) })
+				ok, err = cli.run(argv, { timeout = timeouts[argv[1]] })
 				if not ok then
 					break
 				end
