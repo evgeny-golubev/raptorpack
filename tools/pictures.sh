@@ -131,9 +131,15 @@ capture sidecar "$FEED" "$SIDE" "Coming up" reminders
 photograph reminders reminders
 
 DASH=$(open_block "$S" "$shell" dev.raptorpack.dashboard) || exit 1
-resize "$DASH" 140 43
+resize "$DASH" 140 39
 capture dashboard "$SNAP/dashboard" "$DASH" "LAST ACTIVITY" dashboard
 photograph dashboard dashboard
+
+press "$S" "$DASH" tab
+press "$S" "$DASH" arrow_down
+resize "$DASH" 140 24
+capture dashboard "$SNAP/dashboard" "$DASH" "known security" routines
+photograph routines routines
 
 POND=$(open_block "$S" "$shell" dev.raptorpack.pond) || exit 1
 resize "$POND" 150 4

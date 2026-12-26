@@ -1,7 +1,7 @@
 {"schema":1,"kind":"sidecar","seq":0,"heartbeat":0,"rex_link":true,"data":{
   "tab": "checkout",
   "members": [
-    {"block": "block:1", "agent": "claude", "model": "Opus 5.5", "effort": "high", "state": "idle", "title": "VIP discounts", "name": "claude-1", "used": 41},
+    {"block": "block:1", "agent": "claude", "model": "Opus 5.5", "effort": "high", "state": "idle", "asks": true, "title": "VIP discounts", "name": "claude-1", "used": 41},
     {"block": "block:2", "agent": "codex", "model": "GPT-5.5", "state": "working", "title": "Shipping fee", "name": "codex-1", "used": 61},
     {"block": "block:3", "agent": "agy", "model": "Gemini 4 Neon", "state": "idle", "title": "Rates API", "name": "agy-1", "used": 22, "asked": 1}
   ],
@@ -97,6 +97,11 @@
   ],
   "runs": [
     {"id": "codex-review001", "external": true, "agent": "codex", "kind": "oneshot", "state": "running", "task": "Review rules", "start": 1798036095, "output": "Reading src/checkout/discounts.ts"}
+  ],
+  "routines": [
+    {"name": "Dependency check", "on": true, "next": "tomorrow 09:00", "state": "done"},
+    {"name": "Flaky tests", "on": true, "next": "Mon 28 Dec 06:00", "state": "failed", "error": "it reached its time limit"},
+    {"name": "Release notes", "on": false, "state": "new", "added_by": "claude-1"}
   ],
   "turn": {"at": 1798035660, "ms": 446000, "agents": 1, "edits": 2},
   "tests_passed": 2,

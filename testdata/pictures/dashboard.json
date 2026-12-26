@@ -4,7 +4,7 @@
     {"session_id": "session:1", "session": "shop", "tab_id": "window:1", "tab": "checkout", "block_id": "block:2", "agent": "codex", "name": "codex-1", "chat": "checkout", "title": "Shipping fee", "state": "working", "msg": "Running npm test -- shipping", "updated": 1798036290, "model": "GPT-5.5", "effort": "xhigh", "used": 61, "folder": "/src/shop", "runs": [{"at": 1798035720, "text": "Cache the rates per zone", "last": true}], "order": 1},
     {"session_id": "session:1", "session": "shop", "tab_id": "window:2", "tab": "api", "block_id": "block:4", "agent": "pi", "name": "pi-1", "title": "Orders endpoint", "state": "working", "msg": "Editing orders.ts", "updated": 1798036260, "model": "GPT-5.5", "effort": "low", "used": 18, "folder": "/src/shop", "runs": [{"at": 1798035840, "text": "Page the orders list", "last": true}], "order": 3},
     {"session_id": "session:2", "session": "blog", "tab_id": "window:3", "tab": "posts", "block_id": "block:6", "agent": "opencode", "name": "opencode-1", "title": "Launch post", "state": "done", "msg": "The draft is ready", "updated": 1798035120, "model": "kimi-k3", "used": 34, "folder": "/src/blog", "runs": [{"at": 1798034580, "text": "Draft the launch post", "ms": 540000, "last": true}], "order": 5},
-    {"session_id": "session:1", "session": "shop", "tab_id": "window:1", "tab": "checkout", "block_id": "block:1", "agent": "claude", "name": "claude-1", "chat": "checkout", "title": "VIP discounts", "state": "idle", "updated": 1798036106, "model": "Opus 5.5", "effort": "high", "used": 41, "folder": "/src/shop", "runs": [{"at": 1798034820, "text": "Make VIP20 and WELCOME10 not stack", "ms": 780000}, {"at": 1798035660, "text": "Show the winning code in the summary", "ms": 446000, "last": true}], "order": 0},
+    {"session_id": "session:1", "session": "shop", "tab_id": "window:1", "tab": "checkout", "block_id": "block:1", "agent": "claude", "name": "claude-1", "chat": "checkout", "title": "VIP discounts", "state": "idle", "asks": true, "updated": 1798036106, "model": "Opus 5.5", "effort": "high", "used": 41, "folder": "/src/shop", "runs": [{"at": 1798034820, "text": "Make VIP20 and WELCOME10 not stack", "ms": 780000}, {"at": 1798035660, "text": "Show the winning code in the summary", "ms": 446000, "last": true}], "order": 0},
     {"session_id": "session:1", "session": "shop", "tab_id": "window:2", "tab": "api", "block_id": "block:5", "agent": "claude", "name": "claude-1", "title": "API docs", "state": "idle", "updated": 1798033200, "model": "Opus 5.5", "used": 12, "folder": "/src/shop", "order": 4}
   ],
   "runs_read": true,
@@ -20,5 +20,19 @@
       ]
     }
   },
+  "routines": [
+    {"name": "Broken links", "on": true, "next": "tomorrow 08:00", "state": "done", "prompt": "Check every link in the posts and list the broken ones.", "folder": "/src/blog", "agent": "agy", "schedule": "every day 08:00",
+      "runs": [{"id": 9, "state": "done", "when": "today 08:00", "started": 1798012800, "ended": 1798012950, "answer": "All 212 links work."}]},
+    {"name": "Dependency check", "on": true, "next": "tomorrow 09:00", "state": "done", "prompt": "Look for outdated dependencies with known security problems.\nChange nothing. List each one with its version, the fixed version and the risk.\nIf there are none, say so.", "folder": "/src/shop", "agent": "codex", "schedule": "weekdays 09:00",
+      "runs": [
+        {"id": 10, "state": "done", "when": "today 09:00", "started": 1798016400, "ended": 1798016580, "answer": "1 problem in cart-tools 2.1.0. 2.1.4 fixes it."},
+        {"id": 7, "state": "done", "when": "yesterday 09:00", "started": 1797930000, "ended": 1797930240, "answer": "No known security problems."},
+        {"id": 5, "state": "failed", "when": "Mon 21 Dec 09:00", "started": 1797843600, "ended": 1797844200, "error": "it reached its time limit"},
+        {"id": 3, "state": "done", "when": "Fri 18 Dec 15:20", "started": 1797607200, "ended": 1797607410, "by_hand": true, "answer": "No known security problems."}
+      ]},
+    {"name": "Flaky tests", "on": true, "next": "Mon 28 Dec 06:00", "state": "failed", "error": "it reached its time limit", "prompt": "Run the tests 20 times and list those that fail sometimes.", "folder": "/src/shop", "agent": "codex", "schedule": "Mon 06:00",
+      "runs": [{"id": 4, "state": "failed", "when": "Mon 21 Dec 06:00", "started": 1797832800, "ended": 1797833400, "error": "it reached its time limit"}]},
+    {"name": "Release notes", "on": false, "state": "new", "added_by": "claude-1", "prompt": "Draft the release notes from the week's commits.", "folder": "/src/shop", "agent": "claude", "schedule": "Fri 16:00"}
+  ],
   "start_tab": "window:1"
 }}
