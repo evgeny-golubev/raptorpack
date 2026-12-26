@@ -351,6 +351,25 @@ func TestRoutineAsk(t *testing.T) {
 	}
 }
 
+func TestRoutineAskMissed(t *testing.T) {
+	d := newRoutineCalls(t)
+	d.r.asks.socket = d.rex.Socket
+	missed := wire.RoutineAsk{Action: "missed"}
+	d.at(0, 1)
+	d.adds(nil)
+	wantRefused(t, "an agent", d.asks(d.claude, wire.MethodRoutineAsk, missed, nil), "failed", "Ask the user to run `raptorpack routine ask missed`")
+	wantRefused(t, "nothing missed", d.asks(d.shell, wire.MethodRoutineAsk, missed, nil), "failed", "no routine has a missed start")
+	d.at(9, 6)
+	d.looks()
+	d.rex.Answer("client.action", closed, closed, noApp)
+	d.r.askWhenMissed()
+	uiMust(t, d.asks(d.shell, wire.MethodRoutineAsk, missed, nil)) // also after the user closed it
+	wantRefused(t, "no app", d.asks(d.shell, wire.MethodRoutineAsk, missed, nil), "failed", "no Rex app is open to ask in")
+	if n := len(d.questions()); n != 3 {
+		t.Errorf("asked %d times", n)
+	}
+}
+
 func TestPromptAnswer(t *testing.T) {
 	for reason, want := range map[string]string{
 		"": "", "cancelled": "", "timeout": "", "no_client": "no Rex app is open", "unsupported": "update it", "busy": "another question is open",

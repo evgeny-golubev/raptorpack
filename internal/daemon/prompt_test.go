@@ -205,7 +205,7 @@ func (a *standIn) next(event string) standInEvent {
 			a.t.Fatalf("the app got %+v, want %s", e, event)
 		}
 		return e
-	case <-time.After(10 * time.Second):
+	case <-time.After(20 * time.Second): // the daemon looks for missed starts and asks every 5 s
 		a.t.Fatalf("the app got no %s", event)
 	}
 	return standInEvent{}

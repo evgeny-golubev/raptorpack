@@ -1990,16 +1990,15 @@ smoke_e2e_routine_failed() {
 	[ "$(argv_lines claude)" = "$before" ] || routine_refused broken "an agent ran without the folder"
 }
 
-# Runs raptorpack with the arguments after $1 as the user, while a stand-in for
-# Rex.app gives the answers $1: lines with a part of a question's title, a tab
-# and the result.
+# Runs the command after $1 while a stand-in for Rex.app gives the answers $1:
+# lines with a part of a question's title, a tab and the result.
 answering() {
 	rm -f "$N/standin.ready"
 	RAPTORPACK_PROMPT_SERVER=$REX_SERVER RAPTORPACK_STANDIN_READY=$N/standin.ready RAPTORPACK_STANDIN_ANSWERS=$1 \
 		"$N/daemon.test" -test.run '^TestStandInAnswers$' -test.v >"$N/standin.out" 2>&1 &
 	standin=$!
 	shift
-	if ! within 100 [ -e "$N/standin.ready" ] || ! out=$(as_user "$@"); then
+	if ! within 100 [ -e "$N/standin.ready" ] || ! out=$("$@"); then
 		kill "$standin" 2>/dev/null
 		echo "$* failed: $out $(cat "$N/standin.out")" >&2
 		return 1
@@ -2055,7 +2054,7 @@ Which agent	{"ids":["existing"]}
 Routine schedule	{"ids":["weekly"]}
 Day of the week	{"ids":["5"]}
 Time of day	{"text":"24:00"}
-"24:00" isn	{"text":"18:05"}' routine ask add --block "$RPANE" || return 1
+"24:00" isn	{"text":"18:05"}' as_user routine ask add --block "$RPANE" || return 1
 	within 50 has_routine evening || {
 		echo "evening isn't there: $("$RP" routine list)" >&2
 		return 1
@@ -2065,17 +2064,75 @@ Time of day	{"text":"24:00"}
 		routine_refused evening "it is '$got'" || return 1
 
 	answering 'Change what in evening	{"ids":["model"]}
-Routine model	{"text":"big"}' routine ask edit evening --block "$RPANE" || return 1
+Routine model	{"text":"big"}' as_user routine ask edit evening --block "$RPANE" || return 1
 	within 50 model_is evening big || routine_refused evening "its model isn't big" || return 1
 
-	answering 'Delete evening	{"cancelled":true}' routine ask delete evening --block "$RPANE" || return 1
+	answering 'Delete evening	{"cancelled":true}' as_user routine ask delete evening --block "$RPANE" || return 1
 	sleep 0.5
 	has_routine evening || {
 		echo "evening is gone after a closed question" >&2
 		return 1
 	}
-	answering 'Delete evening	{"ids":["delete"]}' routine ask delete evening --block "$RPANE" || return 1
+	answering 'Delete evening	{"ids":["delete"]}' as_user routine ask delete evening --block "$RPANE" || return 1
 	within 50 no_routine evening || routine_refused evening "it's still there"
+}
+
+# Has the next starts of the routines first and second be 2 days ago, as if
+# the Mac had slept since then.
+miss_starts() {
+	sqlite3 -cmd '.timeout 5000' "$RAPTORPACK_HOME/state/raptorpack.db" \
+		"UPDATE routines SET next_at = next_at - 172800 WHERE name IN ('first', 'second')" || return 1
+	within 100 missed_is first 2 || routine_refused first "it has not 2 missed starts"
+}
+
+missed_is() {
+	[ "$(routine_get "$1" '$v->{missed_count}')" = "$2" ]
+}
+
+# The daemon asks about missed starts by itself, and the palette's action asks
+# again after the question was closed.
+smoke_e2e_routine_missed() {
+	[ -x "$N/daemon.test" ] || {
+		echo "skipped: smoke_e2e_routine_ask did not pass" >&2
+		return 1
+	}
+	if out=$(do_action raptorpack_routines_missed 2>&1); then
+		echo "the action passed with nothing missed: $out" >&2
+		return 1
+	fi
+	case $out in
+	*"no routine has a missed start"*) ;;
+	*)
+		echo "with nothing missed the action says: $out" >&2
+		return 1
+		;;
+	esac
+	for name in first second; do
+		out=$(as_user routine add "$name" --on --agent claude --folder "$N" --session e2e-talk --schedule '0 7 * * *' -- "say hi") || {
+			echo "routine add failed: $out" >&2
+			return 1
+		}
+	done
+	before=$(argv_lines claude)
+	RFRONT=$(in_front)
+	answering 'Missed routines	{"cancelled":true}' miss_starts || return 1
+	id=$(sqlite3 "$RAPTORPACK_HOME/state/raptorpack.db" "SELECT id FROM routines WHERE name = 'first'")
+	missed_is first 2 && missed_is second 2 && [ "$(argv_lines claude)" = "$before" ] ||
+		routine_refused first "the closed question changed something" || return 1
+
+	answering "Missed routines	{\"ids\":[\"$id\"]}
+Missed routines	{\"ids\":[\"skip\"]}" do_action raptorpack_routines_missed || return 1
+	routine_ends first "done" "stub answer" || return 1
+	within 50 missed_is second 0 || routine_refused second "it was not skipped" || return 1
+	argv_grew claude "$before"
+	got="$(routine_get first 'join " ", scalar @{ $v->{runs} }, $v->{missed_count}') $(routine_get second 'scalar @{ $v->{runs} }')"
+	[ "$got" = "1 0 0" ] || routine_refused second "the runs and missed starts are '$got'" || return 1
+	for name in first second; do
+		out=$(as_user routine delete "$name") || {
+			echo "routine delete failed: $out" >&2
+			return 1
+		}
+	done
 }
 
 # Due in the next minute: it starts once, with the daemon stopped as soon as
@@ -2564,6 +2621,7 @@ guarded smoke_e2e_routine_existing
 guarded smoke_e2e_routine_new
 guarded smoke_e2e_routine_failed
 guarded smoke_e2e_routine_ask
+guarded smoke_e2e_routine_missed
 guarded smoke_e2e_routine_due
 guarded smoke_e2e_pond
 guarded smoke_e2e_hub_restore

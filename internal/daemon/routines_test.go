@@ -2,11 +2,13 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -574,6 +576,279 @@ func TestRoutineByHand(t *testing.T) {
 		t.Errorf("a second one: %v", err)
 	}
 	d.wants("by hand", "running")
+}
+
+// What the action of the question gives.
+var (
+	closed = noChoice("cancelled")
+	noApp  = noChoice("no_client")
+)
+
+func noChoice(reason string) any {
+	return map[string]any{"result": map[string]string{"reason": reason}}
+}
+
+func chosen(id string) any {
+	return map[string]any{"result": map[string]string{"choice": id}}
+}
+
+// newMissedTrial has the routines nightly and review, which missed their start at 09:00.
+func newMissedTrial(t *testing.T) (d *routineTrial, nightly, review string) {
+	t.Helper()
+	d = newRoutineTrial(t)
+	d.r.asks.socket = d.rex.Socket
+	d.at(0, 1)
+	d.adds(nil)
+	d.adds(func(r *routine.Routine) { r.Name = "review" })
+	d.at(9, 6)
+	d.looks()
+	return d, strconv.FormatInt(d.named("nightly").ID, 10), strconv.FormatInt(d.named("review").ID, 10)
+}
+
+func (d *routineTrial) named(name string) routine.Routine {
+	d.t.Helper()
+	r, err := d.r.all.Get(d.t.Context(), name)
+	uiMust(d.t, err)
+	return r
+}
+
+// questions are the items of each question, such as "Run nightly: Missed 1 since today 09:00".
+func (d *routineTrial) questions() []string {
+	d.t.Helper()
+	var all []string
+	for _, c := range d.rex.Calls("client.action") {
+		var p struct {
+			Action string `json:"action"`
+			Args   struct {
+				Items []struct{ Title, Subtitle string } `json:"items"`
+			} `json:"args"`
+		}
+		uiMust(d.t, json.Unmarshal(c.Payload, &p))
+		if p.Action != missedAction {
+			d.t.Errorf("asked with %s", p.Action)
+		}
+		var items []string
+		for _, item := range p.Args.Items {
+			items = append(items, item.Title+": "+item.Subtitle)
+		}
+		all = append(all, strings.Join(items, ", "))
+	}
+	return all
+}
+
+// state is each routine with its missed starts and its runs, such as "nightly 1 running".
+func (d *routineTrial) state() string {
+	d.t.Helper()
+	list, err := d.r.all.List(d.t.Context())
+	uiMust(d.t, err)
+	var all []string
+	for _, r := range list {
+		line := fmt.Sprintf("%s %d", r.Name, r.MissedCount)
+		for _, run := range r.Runs {
+			line += " " + string(run.State)
+		}
+		all = append(all, line)
+	}
+	return strings.Join(all, ", ")
+}
+
+func (d *routineTrial) wantState(what, want string, questions int) {
+	d.t.Helper()
+	if got := d.state(); got != want {
+		d.t.Errorf("%s: %q, want %q", what, got, want)
+	}
+	if got := d.questions(); len(got) != questions {
+		d.t.Errorf("%s: asked %q, want %d", what, got, questions)
+	}
+}
+
+func TestMissedClosed(t *testing.T) {
+	d, _, _ := newMissedTrial(t)
+	d.rex.Answer("client.action", closed, closed)
+	d.r.askWhenMissed()
+	const both = "Run all now: One after the other, Skip all: Forgets these missed starts, "
+	if got, want := d.questions(), both+"Run nightly: Missed 1 since today 09:00, Run review: Missed 1 since today 09:00"; len(got) != 1 || got[0] != want {
+		t.Errorf("asked %q, want %q", got, want)
+	}
+	d.later(time.Hour)
+	d.r.askWhenMissed()
+	d.wantState("closed", "nightly 1, review 1", 1)
+
+	uiMust(t, d.r.all.Switch(t.Context(), d.named("review").ID, false, d.now()))
+	d.r.askWhenMissed()
+	d.wantState("one switched off", "nightly 1, review 0", 1)
+	d.at(33, 6)
+	d.looks()
+	d.r.askWhenMissed()
+	d.r.askWhenMissed()
+	d.wantState("another start is missed", "nightly 2, review 0", 2)
+	if got, want := d.questions()[1], both+"Run nightly: Missed 2 since yesterday 09:00"; got != want {
+		t.Errorf("then asked %q, want %q", got, want)
+	}
+}
+
+func TestMissedOneChosen(t *testing.T) {
+	d, nightly, _ := newMissedTrial(t)
+	d.rex.Answer("client.action", chosen(nightly), closed)
+	d.r.askWhenMissed()
+	d.r.askWhenMissed()
+	d.wantState("one runs", "nightly 0 running, review 1", 2)
+	if !d.gets().Runs[0].ByHand || strings.Contains(d.questions()[1], "nightly") {
+		t.Errorf("the run is %+v, and the rest is asked with %q", d.gets().Runs[0], d.questions()[1])
+	}
+}
+
+func TestMissedAllChosen(t *testing.T) {
+	d, _, _ := newMissedTrial(t)
+	d.rex.Answer("client.action", chosen(runAll))
+	d.r.askWhenMissed()
+	d.r.askWhenMissed()
+	d.wantState("all run", "nightly 0 running, review 0 running", 1)
+
+	d, _, _ = newMissedTrial(t)
+	uiMust(t, os.Remove(d.folder))
+	d.rex.Answer("client.action", chosen(runAll))
+	d.r.askWhenMissed()
+	d.wantState("starts that fail", "nightly 0 failed, review 0 failed", 1)
+
+	d, _, _ = newMissedTrial(t)
+	d.rex.Answer("client.action", chosen(skipAll))
+	d.r.askWhenMissed()
+	d.r.askWhenMissed()
+	d.wantState("all skipped", "nightly 0, review 0", 1)
+}
+
+func TestMissedNotAnswered(t *testing.T) {
+	d, _, _ := newMissedTrial(t)
+	asks := func(what string, questions int) {
+		t.Helper()
+		d.r.askWhenMissed()
+		d.later(askAgain - time.Second)
+		d.r.askWhenMissed()
+		d.wantState(what, "nightly 1, review 1", questions)
+		d.later(time.Second)
+	}
+	d.r.asks.asking.Lock()
+	asks("another question of ours is open", 0)
+	d.r.asks.asking.Unlock()
+	d.rex.Answer("client.action", noApp, noChoice("busy"), noChoice("timeout"), chosen(skipAll))
+	asks("no app", 1)
+	asks("a busy app", 2)
+	asks("nobody there", 3)
+	d.r.askWhenMissed()
+	d.wantState("at last", "nightly 0, review 0", 4)
+}
+
+func TestMissedChangedWhileAsked(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(d *routineTrial, id int64) error
+		want   string
+	}{
+		{"deleted", func(d *routineTrial, id int64) error { return d.r.all.Delete(context.Background(), id) }, "review 1"},
+		{"off", func(d *routineTrial, id int64) error {
+			return d.r.all.Switch(context.Background(), id, false, d.now())
+		}, "nightly 0, review 1"},
+		{"skipped", func(d *routineTrial, id int64) error { return d.r.all.Skip(context.Background(), id) }, "nightly 0, review 1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d, nightly, _ := newMissedTrial(t)
+			id := d.gets().ID
+			change := func() {
+				if err := c.change(d, id); err != nil {
+					t.Error(err)
+				}
+			}
+			d.rex.BeforeAnswer("client.action", change)
+			d.rex.Answer("client.action", chosen(nightly), closed)
+			d.r.askWhenMissed()
+			d.wantState("the one chosen", c.want, 2)
+
+			d, _, _ = newMissedTrial(t)
+			id = d.gets().ID
+			d.rex.BeforeAnswer("client.action", change)
+			d.rex.Answer("client.action", chosen(runAll))
+			d.r.askWhenMissed()
+			d.wantState("all chosen", strings.Replace(c.want, "review 1", "review 0 running", 1), 1)
+		})
+	}
+}
+
+// Another start that is missed while the question is open is a new one.
+func TestMissedAgainWhileAsked(t *testing.T) {
+	d, _, _ := newMissedTrial(t)
+	d.rex.BeforeAnswer("client.action", func() {
+		d.at(33, 6)
+		if err := d.r.look(); err != nil {
+			t.Error(err)
+		}
+	})
+	d.rex.Answer("client.action", closed, closed)
+	d.r.askWhenMissed()
+	d.r.askWhenMissed()
+	d.r.askWhenMissed()
+	d.wantState("asked again", "nightly 2, review 2", 2)
+}
+
+func TestMissedWhileTheLastRunGoes(t *testing.T) {
+	d := newRoutineTrial(t)
+	d.r.asks.socket = d.rex.Socket
+	d.at(0, 1)
+	d.adds(nil)
+	d.at(9, 0)
+	d.looks()
+	d.at(33, 6)
+	d.looks()
+	d.r.askWhenMissed()
+	d.wantState("while it goes", "nightly 1 running", 0)
+	d.exits(d.gets().Runs[0].HubRun, "done", 0)
+	d.ends("its end", "done")
+	d.rex.Answer("client.action", closed)
+	d.r.askWhenMissed()
+	d.wantState("after it", "nightly 1 done", 1)
+}
+
+func TestMissedAfterRexRestarts(t *testing.T) {
+	d, _, _ := newMissedTrial(t)
+	d.restarts(nil)
+	eventually(t, "the Hub sees the new Rex", func() bool {
+		d.h.mu.Lock()
+		defer d.h.mu.Unlock()
+		return d.h.instance == d.h.model.status().Rex.InstanceID
+	})
+	d.rex.Answer("client.action", closed)
+	d.r.askWhenMissed()
+	d.wantState("while panes come back", "nightly 1, review 1", 0)
+	d.later(restoreWait)
+	d.r.askWhenMissed()
+	d.wantState("later", "nightly 1, review 1", 1)
+}
+
+// The starts go on by their schedule while the question is open.
+func TestMissedAskedByItself(t *testing.T) {
+	d, _, _ := newMissedTrial(t)
+	waiting, release := make(chan struct{}), make(chan struct{})
+	d.rex.BeforeAnswer("client.action", func() {
+		close(waiting)
+		<-release
+	})
+	d.rex.Answer("client.action", closed)
+	ctx, stop := context.WithCancel(t.Context())
+	d.r.every = 10 * time.Millisecond
+	ended := make(chan struct{})
+	go func() { defer close(ended); d.r.run(ctx) }()
+	<-waiting
+	d.at(33, 0)
+	eventually(t, "the next starts", func() bool { return d.panesOpened() == 2 })
+	close(release)
+	eventually(t, "the user's answer", func() bool {
+		d.r.closing.Lock()
+		defer d.r.closing.Unlock()
+		return len(d.r.closed) == 2
+	})
+	stop()
+	<-ended
+	d.wantState("asked once", "nightly 0 running, review 0 running", 1)
 }
 
 func TestRoutinesInTheDaemon(t *testing.T) {
