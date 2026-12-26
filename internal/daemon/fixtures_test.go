@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/resume"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
 	"github.com/evgeny-golubev/raptorpack/internal/snap"
 	"github.com/evgeny-golubev/raptorpack/internal/store"
@@ -71,7 +73,7 @@ func TestSnapFixtures(t *testing.T) {
 		"big":            bigSession(),
 	}
 	// After all the others, so that their seqs stay.
-	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo(), "chat_talk": chatTalk(t), "hub_runs": hubRuns(t), "pond_members": pondMembers()}
+	later := map[string]sessiontab.Snapshot{"changes_repo": changesRepo(), "chat_talk": chatTalk(t), "hub_runs": hubRuns(t), "pond_members": pondMembers(), "routines": routinesHere(t)}
 
 	clock := time.UnixMilli(1_766_000_000_000)
 	dir := t.TempDir()
@@ -156,6 +158,19 @@ func TestSnapFixtures(t *testing.T) {
 	}
 	if len(s.Agents) != 3 || running != 2 || finished != 1 {
 		t.Errorf("pond_members has %d subagents, %d running and %d finished, want 3, 2 and 1", len(s.Agents), running, finished)
+	}
+
+	_, s, _ = readSnap(filepath.Join(dir, "routines.json"))
+	var shown []string
+	for _, r := range s.Routines {
+		shown = append(shown, fmt.Sprintf("%s: %v, %s, %s, %s", r.Name, r.On, r.Next, r.State, r.AddedBy))
+	}
+	if want := []string{
+		"API docs: true, by hand, running, ", "Changelog: true, today 17:00, skipped, ", "Dependencies: false, , new, claude-1",
+		"Flaky tests: true, Mon 28 Dec 06:00, failed, ", "Nightly review: true, tomorrow 07:00, done, ", "Release check: true, tomorrow 08:15, blocked, codex-1",
+		"Triage: true, tomorrow 09:00, missed, ",
+	}; !slices.Equal(shown, want) {
+		t.Errorf("routines has %q, want %q", shown, want)
 	}
 
 	data, err := json.Marshal(dashboardFixture(t))
@@ -247,6 +262,13 @@ func checkDashboardFixture(t *testing.T, dir string) {
 	}
 	if !masked || bytes.Contains(e.Data, []byte("hunter2")) {
 		t.Errorf("dashboard has no masked msg: %s", e.Data)
+	}
+	routines := map[string]bool{}
+	for _, r := range d.Routines {
+		routines[r.State] = true
+	}
+	if len(d.Routines) != 8 || len(routines) != 8 { // one never ran, so it has no state
+		t.Errorf("dashboard has %d routines in %d states: %+v", len(d.Routines), len(routines), d.Routines)
 	}
 	if len(d.Chats) != 1 || len(d.Chats["window:1"].Chat) == 0 {
 		t.Errorf("dashboard's chats are %+v, want those of window:1 only", d.Chats)
@@ -645,6 +667,84 @@ func pondMembers() sessiontab.Snapshot {
 	}
 }
 
+// routinesHere has routines of the agents' repository in every state.
+func routinesHere(t *testing.T) sessiontab.Snapshot {
+	m := followModel()
+	m.shown.Agents = []wire.AgentPane{{BlockID: "block:2", Agent: "codex", State: rex.PaneBlocked}}
+	conversation := newTalk(t.Context(), filepath.Join(t.TempDir(), "raptorpack.db"), m, nil, "")
+	uiMust(t, conversation.broken)
+	t.Cleanup(conversation.close)
+	conversation.now = func() time.Time { return time.Unix(goldenClock, 0).UTC() }
+
+	claude := sessiontab.Member{Block: "block:1", Agent: agent.Claude, Model: "Opus 4.7", State: rex.PaneWorking, Title: "Fix the login", Name: "claude-1"}
+	codex := sessiontab.Member{Block: "block:2", Agent: agent.Codex, State: rex.PaneBlocked, Title: "Check the release", Name: "codex-1"}
+	return sessiontab.Snapshot{
+		Tab: "api", Members: []sessiontab.Member{claude, codex}, Selected: "block:1", Agent: agent.Claude, Title: claude.Title, Model: claude.Model,
+		Branch: "main", Repo: "/src/api", Settings: config.Items(config.Defaults()),
+		Routines: savedRoutines(t, conversation, "block:2").inside([]string{"/src/api"}),
+	}
+}
+
+// savedRoutines saves routines in every state for /src/api, and one for /src/docs. The run
+// of one goes on in the pane block.
+func savedRoutines(t *testing.T, conversation *talk, block string) *routineView {
+	t.Helper()
+	ctx, now := t.Context(), conversation.now()
+	v := newRoutineView(conversation, func() {})
+	folder := t.TempDir()
+	add := func(name, folderShown, prompt, schedule, by string, on bool) int64 {
+		uiMust(t, v.all.Add(ctx, routine.Routine{
+			Name: name, Prompt: prompt, Folder: folder, Session: "work", Agent: agent.Codex, Schedule: schedule, Enabled: on, AddedBy: by,
+		}, now), conversation.store.Tx(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `UPDATE routines SET folder = ? WHERE name = ?`, folderShown, name)
+			return err
+		}))
+		r, err := v.all.Get(ctx, name)
+		uiMust(t, err)
+		return r.ID
+	}
+	starts := func(id int64, ago time.Duration) routine.Run {
+		start, err := v.all.Start(ctx, id, now.Add(-ago))
+		uiMust(t, err)
+		return start.Run
+	}
+	ends := func(run routine.Run, state routine.State, why, answer string, ago time.Duration) {
+		run.State, run.Error, run.Answer = state, why, answer
+		uiMust(t, v.all.End(ctx, run, now.Add(-ago)))
+	}
+	const day = 24 * time.Hour
+
+	review := add("Nightly review", "/src/api", "Review the commits of the last day.\nName the risky ones first.", "0 7 * * *", "", true)
+	ends(starts(review, 2*day+150*time.Minute), routine.Failed, "it reached its time limit", "", 2*day+140*time.Minute)
+	ends(starts(review, day+150*time.Minute), routine.Done, "", "Nothing risky. 3 commits, all with tests.", day+145*time.Minute)
+	ends(starts(review, 150*time.Minute), routine.Done, "", "2 commits.\n\nThe new token refresh has no test for a clock that is behind.", 144*time.Minute)
+	flaky := add("Flaky tests", "/src/api/internal", "Run the tests 20 times and list those that fail sometimes", "0 6 * * 1", "", true)
+	ends(starts(flaky, 2*day+210*time.Minute), routine.Failed, "codex: can't sign in to https://bot:hunter2@git.example/api", "", 2*day+209*time.Minute)
+	starts(add("API docs", "/src/api", "Bring the API docs up to date", "", "", true), 4*time.Minute)
+	check := starts(add("Release check", "/src/api", "Check that main can be released", "15 8 * * *", "codex-1", true), 75*time.Minute)
+	check.Block = block
+	uiMust(t, v.all.Place(ctx, check, "window:1"))
+	add("Dependencies", "/src/api", "Update the dependencies, one commit for each", "0 10 * * 1-5", "claude-1", false)
+	add("Triage", "/src/api", "Label the new issues", "0 9 * * *", "", true)
+	add("Changelog", "/src/api", "Add the merged changes to the changelog", "0 17 * * *", "", true)
+	add("Spelling", "/src/docs", "Fix spelling mistakes in the guides", "2026-12-24 09:00", "", true)
+	uiMust(t, conversation.store.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE routines SET missed_at = ?, missed_count = 2 WHERE name = 'Triage'`, now.Add(-day-30*time.Minute).Unix())
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE routine_runs SET by_hand = 0
+			WHERE routine_id <> (SELECT id FROM routines WHERE name = 'API docs')`)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO routine_runs (routine_id, started_at, ended_at, state)
+			SELECT id, ?1, ?1, 'skipped' FROM routines WHERE name = 'Changelog'`, now.Add(-990*time.Minute).Unix())
+		return err
+	}), v.look(ctx))
+	return v
+}
+
 // dashboardFixture is the Dashboard's reading at the golden clock: two sessions with
 // three tabs, of which the conversation knows the first.
 func dashboardFixture(t *testing.T) dashboard.Snapshot {
@@ -662,7 +762,7 @@ func dashboardFixture(t *testing.T) dashboard.Snapshot {
 		review.Label = "Hub: codex · Review the login change"
 		guide, links := pane(agent.Claude, 4, "window:2", "docs"), pane(agent.Pi, 5, "window:2", "docs")
 		push, theme := pane(agent.Codex, 6, "window:3", "site"), pane(agent.Claude, 7, "window:3", "site")
-		push.SessionID, push.Session = "session:2", "home"
+		push.SessionID, push.Session, push.State = "session:2", "home", rex.PaneBlocked
 		theme.SessionID, theme.Session = "session:2", "home"
 		d := newDashTrial(t, login, review, notes, guide, links, push, theme)
 
@@ -744,6 +844,8 @@ func dashboardFixture(t *testing.T) dashboard.Snapshot {
 		_, err = all.Ask(ctx, user, 0, []string{"claude-1"}, "When will the login fix land?", ago(5*time.Minute))
 		uiMust(t, err)
 
+		d.talk.now = func() time.Time { return time.Now().UTC() }
+		d.routines = savedRoutines(t, d.talk, "block:6")
 		d.collect(ctx, "window:1")
 		shown = d.last()
 	})

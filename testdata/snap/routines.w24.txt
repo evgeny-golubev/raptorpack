@@ -1,0 +1,9 @@
+◷ 09:30  api           ⚙
+
+▾ MEMBERS              2
+▸ ● claude-1  ● working
+  ● codex-1  ● needs y…
+
+▾ Opus 4.7 · main
+Fix the login
+⎇ main

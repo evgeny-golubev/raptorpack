@@ -1,0 +1,11 @@
+◷ 09:30  api  1 needs you · 1 working  ⚙
+
+╭ MEMBERS ────────────────────────── 2 ╮
+│ ▸ ● claude-1 · Opus 4.7  ● working   │
+│   ● codex-1  ● needs you  Check the  │
+╰──────────────────────────────────────╯
+
+╭ Opus 4.7 · main ────────── ● working ╮
+│ Fix the login                        │
+│ ⎇ main                               │
+╰──────────────────────────────────────╯

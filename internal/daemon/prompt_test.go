@@ -134,6 +134,7 @@ type standIn struct {
 	t      *testing.T
 	ws     *websocket.Conn
 	events chan standInEvent
+	taken  chan struct{} // for each reply that Rex has
 }
 
 type standInEvent struct {
@@ -159,7 +160,7 @@ func newStandIn(t *testing.T, socket string) *standIn {
 	})
 	uiMust(t, err)
 	t.Cleanup(func() { _ = ws.CloseNow() })
-	a := &standIn{t: t, ws: ws, events: make(chan standInEvent, 100)}
+	a := &standIn{t: t, ws: ws, events: make(chan standInEvent, 100), taken: make(chan struct{}, 100)}
 	a.send(map[string]any{"type": "hello", "api_revision": 64, "client": map[string]any{"kind": "app", "name": "stand-in"}})
 	_, _, err = ws.Read(testContext(t)) // the welcome
 	uiMust(t, err)
@@ -185,8 +186,13 @@ func (a *standIn) read() {
 			Type    string       `json:"type"`
 			Payload standInEvent `json:"payload"`
 		}
-		if json.Unmarshal(data, &m) == nil && m.Type == "event" {
+		if json.Unmarshal(data, &m) != nil {
+			continue
+		}
+		if m.Type == "event" {
 			a.events <- m.Payload
+		} else {
+			a.taken <- struct{}{}
 		}
 	}
 }
@@ -245,7 +251,7 @@ func TestAskRealRex(t *testing.T) {
 	if prompt.Title != "Missed routines" || len(prompt.Items) != 2 || prompt.Items[1]["id"] != "b" || prompt.Items[1]["title"] != "Run b" {
 		t.Errorf("the question is %+v", prompt)
 	}
-	if limit := time.Duration(question.Payload.TimeoutMS) * time.Millisecond; limit <= promptLimit-time.Minute || limit >= promptLimit {
+	if limit := time.Duration(question.Payload.TimeoutMS) * time.Millisecond; limit < 9*time.Minute || limit >= promptLimit {
 		t.Errorf("Rex waits %v for an answer, and ask %v", limit, promptLimit)
 	}
 
@@ -284,5 +290,27 @@ func TestAskRealRex(t *testing.T) {
 	}
 	if ended := app.next("client_prompt_ended"); ended.Payload.Reason != "cancelled" {
 		t.Errorf("the app's question ended with %q", ended.Payload.Reason)
+	}
+}
+
+// tools/test-e2e.sh runs it as the user's Rex app. It answers one question for each line
+// of the answers, which are a part of the question's title, a tab and the result.
+func TestStandInAnswers(t *testing.T) {
+	answers := os.Getenv("RAPTORPACK_STANDIN_ANSWERS")
+	if answers == "" {
+		t.Skip("run by tools/test-e2e.sh")
+	}
+	socket, err := rex.Endpoint(func(string) string { return os.Getenv("RAPTORPACK_PROMPT_SERVER") }, "")
+	uiMust(t, err)
+	app := newStandIn(t, socket)
+	uiMust(t, os.WriteFile(os.Getenv("RAPTORPACK_STANDIN_READY"), nil, 0o600))
+	for line := range strings.Lines(answers) {
+		title, result, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
+		question := app.next("client_prompt_requested")
+		if got := question.Payload.Prompt.Title; !strings.Contains(got, title) {
+			t.Fatalf("Rex asks %q, want %q", got, title)
+		}
+		app.reply(question, json.RawMessage(result))
+		<-app.taken // Rex forgets a reply of an app that leaves at once
 	}
 }

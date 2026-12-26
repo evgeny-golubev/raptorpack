@@ -1,0 +1,353 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
+	"github.com/evgeny-golubev/raptorpack/internal/routine"
+	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/snap"
+	"github.com/evgeny-golubev/raptorpack/internal/store"
+	"github.com/evgeny-golubev/raptorpack/internal/testenv"
+)
+
+func viewOf(paths ...string) *routineView {
+	v := &routineView{}
+	for _, path := range paths {
+		one := shownRoutine{path: path}
+		one.Name = path
+		v.shown = append(v.shown, one)
+	}
+	return v
+}
+
+func routineNames(found []sessiontab.Routine) string {
+	var names []string
+	for _, r := range found {
+		names = append(names, r.Name)
+	}
+	return strings.Join(names, " ")
+}
+
+func TestRoutineViewFolders(t *testing.T) {
+	v := viewOf("/src/app", "/src/app/web", "/src/app-2", "/src", "/tree/fix")
+	for _, c := range []struct {
+		folders []string
+		want    string
+	}{
+		{nil, ""},
+		{[]string{"/src/app"}, "/src/app /src/app/web"},
+		{[]string{"/src/app", "/tree/fix"}, "/src/app /src/app/web /tree/fix"},
+		{[]string{"/src/app/web"}, "/src/app/web"},
+		{[]string{"/"}, "/src/app /src/app/web /src/app-2 /src /tree/fix"},
+	} {
+		if got := routineNames(v.inside(c.folders)); got != c.want {
+			t.Errorf("in %q: %q, want %q", c.folders, got, c.want)
+		}
+	}
+	var none *routineView
+	if none.inside([]string{"/"}) != nil || none.everywhere() != nil {
+		t.Error("without a view there are routines")
+	}
+}
+
+func TestRoutineRepoFolders(t *testing.T) {
+	p := isolate(t)
+	testenv.Git(t)
+	folder := realPath(t.TempDir())
+	app, tree, near, link := filepath.Join(folder, "app"), filepath.Join(folder, "tree"), filepath.Join(folder, "near"), filepath.Join(folder, "link")
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", args[0], err, out)
+		}
+	}
+	git("init", "-q", "-b", "main", app)
+	uiMust(t, os.Symlink(app, link))
+	s := newSources(p)
+	folders := func(of string) string {
+		var names []string
+		for _, path := range repoFolders(s.gitState(t.Context(), gitState{}, of)) {
+			name, err := filepath.Rel(folder, path)
+			uiMust(t, err)
+			names = append(names, name)
+		}
+		return strings.Join(names, " ")
+	}
+	check := func(what, of, want string) {
+		t.Helper()
+		if got := folders(of); got != want {
+			t.Errorf("%s: %q, want %q", what, got, want)
+		}
+	}
+	check("without worktrees", app, "app")
+	git("-C", app, "commit", "-q", "--allow-empty", "-m", "first")
+	git("-C", app, "worktree", "add", "-q", "-b", "fix", tree)
+	git("-C", app, "worktree", "add", "-q", "-b", "near", near)
+	// As git writes it with worktree.useRelativePaths.
+	uiMust(t, os.WriteFile(filepath.Join(app, ".git", "worktrees", "near", "gitdir"), []byte("../../../../near/.git\n"), 0o600))
+	check("the repository", app, "app near tree")
+	check("a worktree", tree, "app near tree")
+	check("through a symlink", link, "app near tree")
+	uiMust(t, os.Mkdir(filepath.Join(app, "web"), 0o700))
+	check("a folder in it", filepath.Join(app, "web"), "app near tree")
+
+	plain := filepath.Join(folder, "plain")
+	uiMust(t, os.Mkdir(plain, 0o700))
+	check("without a repository", plain, "plain")
+}
+
+func TestRoutineStates(t *testing.T) {
+	now := time.Date(2027, 1, 6, 8, 0, 0, 0, time.UTC)
+	at := func(day, hour int) int64 { return time.Date(2027, 1, 6+day, hour, 0, 0, 0, time.UTC).Unix() }
+	run := func(state routine.State, why string) routine.Run {
+		return routine.Run{ID: 1, State: state, Block: "p", Started: at(-1, 9), Error: why}
+	}
+	for _, c := range []struct {
+		name    string
+		r       routine.Routine
+		blocked string
+		want    sessiontab.Routine
+	}{
+		{"never ran", routine.Routine{Enabled: true, Schedule: "0 9 * * *", Next: at(0, 9)}, "", sessiontab.Routine{On: true, Next: "today 09:00"}},
+		{"by hand", routine.Routine{Enabled: true}, "", sessiontab.Routine{On: true, Next: "by hand"}},
+		{"off", routine.Routine{Schedule: "0 9 * * *"}, "", sessiontab.Routine{}},
+		{"new", routine.Routine{Schedule: "0 9 * * *", AddedBy: "claude-1"}, "", sessiontab.Routine{State: "new", AddedBy: "claude-1"}},
+		{"an agent's that is on", routine.Routine{Enabled: true, AddedBy: "claude-1"}, "", sessiontab.Routine{On: true, Next: "by hand", AddedBy: "claude-1"}},
+		{
+			"an agent's that ran",
+			routine.Routine{Schedule: "0 9 * * *", AddedBy: "claude-1", Runs: []routine.Run{run(routine.Done, "")}},
+			"", sessiontab.Routine{State: "done", AddedBy: "claude-1"},
+		},
+		{"running", routine.Routine{Runs: []routine.Run{run(routine.Running, "")}}, "other", sessiontab.Routine{Next: "by hand", State: "running"}},
+		{"needs you", routine.Routine{Runs: []routine.Run{run(routine.Running, "")}}, "p", sessiontab.Routine{Next: "by hand", State: "blocked"}},
+		{"done while its agent waits", routine.Routine{Runs: []routine.Run{run(routine.Done, "")}}, "p", sessiontab.Routine{Next: "by hand", State: "done"}},
+		{
+			"skipped while one runs", routine.Routine{Runs: []routine.Run{run(routine.Skipped, ""), run(routine.Running, "")}},
+			"", sessiontab.Routine{Next: "by hand", State: "running"},
+		},
+		{"skipped", routine.Routine{Runs: []routine.Run{run(routine.Skipped, ""), run(routine.Done, "")}}, "", sessiontab.Routine{Next: "by hand", State: "skipped"}},
+		{
+			"failed", routine.Routine{Runs: []routine.Run{run(routine.Failed, "no\nlogin at https://bot:hunter2@git.example")}},
+			"", sessiontab.Routine{Next: "by hand", State: "failed", Error: "no login at https://•••@git.example"},
+		},
+		{
+			"missed", routine.Routine{Enabled: true, Schedule: "0 9 * * *", Next: at(1, 9), Missed: at(-1, 9), MissedCount: 2, Runs: []routine.Run{run(routine.Done, "")}},
+			"", sessiontab.Routine{On: true, Next: "tomorrow 09:00", State: "missed"},
+		},
+		{
+			"missed while one runs", routine.Routine{Missed: at(-1, 9), MissedCount: 1, Runs: []routine.Run{run(routine.Running, "")}},
+			"", sessiontab.Routine{Next: "by hand", State: "running"},
+		},
+	} {
+		if got := showRoutine(c.r, []string{c.blocked}, now); got.Routine != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, got.Routine, c.want)
+		}
+	}
+
+	long := strings.Repeat("a long answer ", 1000)
+	got := showRoutine(routine.Routine{
+		Prompt: "Look\nat it", Schedule: "0 9 * * 1-5", Missed: at(-1, 9), MissedCount: 2,
+		Runs: []routine.Run{{State: routine.Done, Started: at(-1, 9), Answer: "https://bot:hunter2@git.example " + long}},
+	}, nil, now)
+	if got.Prompt != "Look at it" || got.Schedule != "weekdays 09:00" || got.Missed != "2 since yesterday 09:00" || got.Runs[0].When != "yesterday 09:00" {
+		t.Errorf("the Dashboard's: %+v", got)
+	}
+	if answer := got.Runs[0].Answer; !strings.HasPrefix(answer, "https://•••@git.example a long") || len([]rune(answer)) != 200 {
+		t.Errorf("the answer: %q", answer)
+	}
+}
+
+// A question that only the agent's files have counts too.
+func TestRoutineNeedsYou(t *testing.T) {
+	d := newRoutineTrial(t)
+	r := d.adds(nil)
+	start, err := d.r.all.Start(t.Context(), r.ID, d.now())
+	uiMust(t, err)
+	start.Run.Block = d.claude.block
+	uiMust(t, d.r.all.Place(t.Context(), start.Run, d.tab))
+	adapter := &followAdapter{sessions: map[int]agent.Session{}}
+	d.files = agentFiles{agent.Claude: adapter}
+	changes := 0
+	v := newRoutineView(d.talk, func() { changes++ })
+	state := func() string {
+		uiMust(t, v.look(t.Context()))
+		return v.everywhere()[0].State
+	}
+	if got := state(); got != "running" {
+		t.Errorf("at first %q", got)
+	}
+	for _, a := range d.h.model.status().Agents {
+		if a.BlockID == d.claude.block {
+			adapter.set(func() { adapter.sessions[a.PID] = agent.Session{State: agent.Blocked} })
+		}
+	}
+	if got := state(); got != rex.PaneBlocked || changes != 2 {
+		t.Errorf("with a question %q after %d changes", got, changes)
+	}
+	if state(); changes != 2 {
+		t.Error("a look that finds nothing new counts as a change")
+	}
+}
+
+func TestDashboardSizeWithoutAnswers(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t)
+	log := d.logged()
+	write := func(answer, full string) dashboard.Snapshot {
+		routines := []dashboard.Routine{{Prompt: "fix it", Runs: []dashboard.RoutineRun{{ID: 7, Answer: answer}}}}
+		d.dashboards.write(dashboard.Snapshot{
+			Agents:   []dashboard.Agent{{BlockID: "a", Runs: []dashboard.Run{{At: 1, Text: "run"}}}},
+			Chats:    map[string]sessiontab.Talk{"t1": {Chat: []sessiontab.ChatLine{{Text: "chat…", Full: full}}}},
+			Routines: routines,
+		})
+		if routines[0].Runs[0].Answer != answer {
+			t.Error("the caller's routines were changed")
+		}
+		return d.last()
+	}
+	large := strings.Repeat("x", dashboardLimit)
+	if got := write("yes", "whole"); got.Routines[0].Runs[0].Answer != "yes" {
+		t.Errorf("one that fits: %+v", got.Routines)
+	}
+	got := write(large, "whole")
+	if r := got.Routines[0]; r.Prompt != "fix it" || r.Runs[0].ID != 7 || r.Runs[0].Answer != "" {
+		t.Errorf("too large with its answers: %d bytes of the answer", len(r.Runs[0].Answer))
+	}
+	if got.Chats["t1"].Chat[0].Full != "whole" || got.RunsCut {
+		t.Error("more than the answers was left out")
+	}
+	if got := write(large, large); got.Routines[0].Runs[0].Answer != "" || got.Chats["t1"].Chat[0].Full != "" || got.RunsCut {
+		t.Error("too large with whole posts too")
+	}
+	for _, want := range []string{`left_out="routine answers"`, `left_out="routine answers, whole posts"`} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("the log has no %s:\n%s", want, log)
+		}
+	}
+}
+
+// panelTrial has a sidecar's feed and a Dashboard that only look when they are woken.
+type panelTrial struct {
+	*routineTrial
+	snaps string
+	file  string
+}
+
+func newPanelTrial(t *testing.T) *panelTrial {
+	t.Helper()
+	d := &panelTrial{routineTrial: newRoutineTrial(t), snaps: t.TempDir()}
+	writer, err := snap.New(d.snaps, time.Now)
+	uiMust(t, err)
+	m := d.h.model
+	from := &sources{git: func(context.Context, string) (string, error) { return "", os.ErrNotExist }}
+	ctx, cancel := context.WithCancel(context.Background())
+	feed := newSnapfeed(ctx, m, d.talk, from, writer, config.Defaults)
+	reading := newDashboards(m, d.talk, from, writer, config.Defaults, func() (string, bool, error) { return "", true, nil })
+	reading.every, feed.dashboard = time.Hour, reading.woken
+	view := newRoutineView(d.talk, feed.refresh)
+	feed.routines, reading.routines = view, view
+	var running sync.WaitGroup
+	running.Go(func() { view.run(ctx) })
+	running.Go(func() { reading.run(ctx) })
+	d.file = filepath.Join(d.snaps, snap.FileName(d.tab)+".json")
+	feed.start("reader", d.tab)
+	t.Cleanup(func() { feed.stop("reader"); cancel(); running.Wait() })
+	return d
+}
+
+// shows waits until both panels have the routines in these states.
+func (d *panelTrial) shows(what string, want ...string) {
+	d.t.Helper()
+	same := func(found []sessiontab.Routine) bool {
+		var got []string
+		for _, r := range found {
+			got = append(got, r.Name+" "+r.State)
+		}
+		return slices.Equal(got, want)
+	}
+	eventually(d.t, what, func() bool {
+		_, side, _ := readSnap(d.file)
+		_, dash, _ := readDashboard(d.t, d.snaps)
+		var all []sessiontab.Routine
+		for _, r := range dash.Routines {
+			all = append(all, r.Routine)
+		}
+		return same(side.Routines) && same(all)
+	})
+}
+
+func TestRoutinesReachThePanels(t *testing.T) {
+	d := newPanelTrial(t)
+	d.runs(d.claude.block, "claude", d.folder)
+	d.rex.Focus(d.claude.block)
+	r := d.adds(func(r *routine.Routine) { r.AddedBy, r.Enabled = "codex-1", false })
+	d.tell()
+	d.shows("a new one", "nightly new")
+
+	start, err := d.r.all.Start(t.Context(), r.ID, d.now())
+	uiMust(t, err)
+	d.tell()
+	d.shows("a start", "nightly running")
+
+	start.Run.State = routine.Done
+	uiMust(t, d.r.all.End(t.Context(), start.Run, d.now()))
+	d.tell()
+	d.shows("the end", "nightly done")
+
+	read := func() string {
+		side, err := os.ReadFile(d.file)
+		uiMust(t, err)
+		e, dash, _ := readDashboard(t, d.snaps)
+		data, err := json.Marshal(dash)
+		uiMust(t, err)
+		var s snap.Envelope
+		uiMust(t, json.Unmarshal(side, &s))
+		return string(s.Data) + string(e.Data) + string(data)
+	}
+	before := read()
+	time.Sleep(3 * sendEvery)
+	if read() != before {
+		t.Error("the snapshots change without news")
+	}
+
+	_, err = d.r.named("off", func(ctx context.Context, id int64) error { return d.r.all.Delete(ctx, id) })(t.Context(), talker{}, []byte(`{"name":"nightly"}`))
+	if err == nil {
+		t.Error("the deleted routine is still there")
+	}
+	d.shows("a call that deleted it")
+}
+
+func TestRoutinesInTheDaemonsPanels(t *testing.T) {
+	p := isolate(t)
+	fake := rextest.New(t)
+	tab, _ := fake.AddTab(fake.AddSession("work"), "api")
+	float := fake.AddFloat(tab)
+	fake.LabelPane(float, dashboardLabel)
+	fake.FlavorPane(float, dashboardFlavor)
+	t.Setenv("REX_SERVER", "unix://"+fake.Socket)
+	uiMust(t, os.MkdirAll(p.State, 0o700))
+	database, err := store.Open(t.Context(), p.Database())
+	uiMust(t, err)
+	uiMust(t, routine.New(database).Add(t.Context(), routine.Routine{Name: "nightly", Prompt: "fix it", Folder: t.TempDir(), Agent: "pi"}, time.Now()),
+		database.Close())
+	start(t, p, "1", false)
+	eventually(t, "the Dashboard's routine", func() bool {
+		_, shown, _ := readDashboard(t, p.Snap())
+		return len(shown.Routines) == 1 && shown.Routines[0].Name == "nightly"
+	})
+	uiMust(t, stopped(t, p))
+}

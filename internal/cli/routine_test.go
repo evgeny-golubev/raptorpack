@@ -45,7 +45,12 @@ func TestRoutineArguments(t *testing.T) {
 	sidecarStub(t, func() { t.Error("started") })
 	for _, a := range routineActions() {
 		talkHere("", "routine", a.name, "--help").want(t, a.name, 0, "Usage: raptorpack routine "+a.name+" ")
-		talkHere("", "routine").want(t, "routine", 2, "\n  "+a.name+" ", a.summary)
+		listed := talkHere("", "routine")
+		if a.summary != "" {
+			listed.want(t, "routine", 2, "\n  "+a.name+" ", a.summary)
+		} else if strings.Contains(listed.Stderr, a.name+" ") {
+			t.Errorf("%s isn't hidden", a.name)
+		}
 	}
 	talkHere("", "routine", "--help").want(t, "routine --help", 0, "Usage: raptorpack routine <command>")
 	talkHere("", "routine", "start").want(t, "an unknown command", 2, `raptorpack routine: unknown command "start"`)
@@ -64,6 +69,11 @@ func TestRoutineArguments(t *testing.T) {
 		{[]string{"open", "--block", "b"}, "name one routine"},
 		{[]string{"open", "nightly", "--run", "x"}, `"x" isn't a number from 1`},
 		{[]string{"delete"}, "name one routine"},
+		{[]string{"ask"}, "say add, or edit or delete with a routine's name"},
+		{[]string{"ask", "add", "nightly"}, "say add, or edit"},
+		{[]string{"ask", "delete", "--block", "b"}, "say add, or edit"},
+		{[]string{"ask", "run", "nightly"}, "say add, or edit"},
+		{[]string{"folders", "nightly"}, "only options"},
 		{[]string{"add"}, "the routine's name is missing"},
 		{[]string{"add", "nightly", "--", "fix it"}, "name the agent with --agent"},
 		{[]string{"add", "nightly", "--agent", "codex"}, "the text is missing"},
@@ -112,6 +122,11 @@ func TestRoutineCalls(t *testing.T) {
 			[]string{"It has no schedule, so it only starts with `", ` routine run 'it'\''s $HOME'` + "`"}},
 		{[]string{"add", "nightly", "--agent", "codex", "x"}, "", routineAs(func(r *wire.Routine) { r.Schedule = "2020-01-01 09:00" }), `routine_add {`,
 			[]string{"once 1 Jan 09:00, has no start in the future", " routine edit nightly --schedule "}},
+		{[]string{"add", "--check", "--agent", "codex", "--folder", "/src", "--", "-x", "fix it"}, "", routineAs(nil),
+			`routine_add {"name":"-x","prompt":"fix it","folder":"/src","agent":"codex","check":true}`, nil},
+		{[]string{"ask", "add", "--block", "block:7"}, "", wire.Routine{}, `routine_ask {"name":"","action":"add","block_id":"block:7"}`, nil},
+		{[]string{"ask", "edit", "--", "-x"}, "", wire.Routine{}, `routine_ask {"name":"-x","action":"edit"}`, nil},
+		{[]string{"folders", "--block", "block:7"}, "", wire.Routine{}, `routine_folders {"block_id":"block:7","folders":null}`, []string{"{\n"}},
 		{[]string{"edit", "nightly", "--schedule", "", "--existing=false", "--limit", "0"}, "not read", routineAs(func(r *wire.Routine) { r.Schedule = "" }),
 			`routine_edit {"name":"nightly","existing":false,"schedule":"","limit":0}`,
 			[]string{"nightly is off, and has no schedule, so it only starts by hand.\n"}},

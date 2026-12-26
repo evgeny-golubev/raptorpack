@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -248,4 +249,119 @@ func TestRoutineCallsFromUnderAnAgent(t *testing.T) {
 	uiMust(t, d.asks(talkPane{}, wire.MethodRoutineList, nil, nil))
 	d.processes = func(context.Context, int) (map[int]agent.Process, error) { return map[int]agent.Process{1: {}}, nil }
 	wantRefused(t, "a caller that ps doesn't have", d.asks(talkPane{}, wire.MethodRoutineOn, name, nil), "failed", "can't tell whether")
+}
+
+func TestRoutineAddOnlyChecks(t *testing.T) {
+	d := newRoutineCalls(t)
+	check := func(name string, change func(*wire.RoutineEdit)) wire.RoutineEdit {
+		p := d.edit(name, change)
+		p.Check = true
+		return p
+	}
+	d.calls(d.shell, wire.MethodRoutineAdd, d.edit("nightly", nil))
+	uiMust(t, d.asks(d.shell, wire.MethodRoutineAdd, check("weekly", nil), nil))
+	wantRefused(t, "the same name", d.asks(d.shell, wire.MethodRoutineAdd, check("Nightly", nil), nil), "failed", "already")
+	wantRefused(t, "a missing folder", d.asks(d.shell, wire.MethodRoutineAdd,
+		check("weekly", func(p *wire.RoutineEdit) { p.Folder = new("/nope") }), nil), "failed", "/nope")
+	wantRefused(t, "a passed time", d.asks(d.shell, wire.MethodRoutineAdd,
+		check("weekly", func(p *wire.RoutineEdit) { p.Schedule, p.On = new("2020-01-01 09:00"), true }), nil), "failed", "no start in the future")
+	if all, err := d.r.all.List(t.Context()); err != nil || len(all) != 1 {
+		t.Errorf("saved %+v, %v", all, err)
+	}
+}
+
+func TestOpenFolders(t *testing.T) {
+	d := newRoutineCalls(t)
+	pane := func(session, tab, folder string) string {
+		_, block := d.rex.AddTab(session, tab)
+		d.runs(block, "vim", folder)
+		return block
+	}
+	far := d.rex.AddSession("far")
+	pane(far, "x", "/far")
+	pane(d.work, "near", "/near")
+	block := pane(d.work, "here", "/here")
+	beside := d.rex.AddSplit(block)
+	d.runs(beside, "vim", "/beside")
+	pane(d.work, "again", "/here")
+
+	for from, want := range map[string][]string{
+		block:  {"/here", "/beside", "/near", "/far"},
+		beside: {"/beside", "/here", "/near", "/far"},
+		"":     nil,
+	} {
+		var got wire.RoutineFolders
+		uiMust(t, d.asks(d.shell, wire.MethodRoutineFolders, wire.RoutineFolders{Block: from}, &got))
+		if len(want) == 0 {
+			if !slices.Contains(got.Folders, "/far") {
+				t.Errorf("without a pane %q", got.Folders)
+			}
+			continue
+		}
+		at := -1
+		for _, folder := range want {
+			i := slices.Index(got.Folders, folder)
+			if i <= at || slices.Index(got.Folders[i+1:], folder) >= 0 {
+				t.Errorf("from %s %q, want the order %q", from, got.Folders, want)
+				break
+			}
+			at = i
+		}
+		if got.Folders[0] != want[0] {
+			t.Errorf("from %s %q, want %q first", from, got.Folders, want[0])
+		}
+	}
+}
+
+// The fake Rex has no actions: it holds the call up, and then refuses it.
+func TestRoutineAsk(t *testing.T) {
+	d := newRoutineCalls(t)
+	d.r.asks.socket = d.rex.Socket
+	d.calls(d.shell, wire.MethodRoutineAdd, d.edit("nightly", nil))
+	ask := func(from talkPane, action, name, block string) error {
+		return d.asks(from, wire.MethodRoutineAsk, wire.RoutineAsk{RoutineName: wire.RoutineName{Name: name}, Action: action, Block: block}, nil)
+	}
+	wantRefused(t, "an agent's add", ask(d.claude, "add", "", d.shell.block), "failed", "Ask the user to run `raptorpack routine add NAME`")
+	wantRefused(t, "an agent's delete", ask(d.claude, "delete", "nightly", d.shell.block), "failed", "`raptorpack routine delete nightly`")
+	wantRefused(t, "another action", ask(d.shell, "run", "nightly", ""), wire.CodeBadParams, "")
+	wantRefused(t, "no routine", ask(d.shell, "edit", "weekly", ""), "failed", "there is no routine")
+	wantRefused(t, "no pane", ask(talkPane{}, "add", "", "block:none"), "failed", "name one with --block")
+	if calls := d.rex.Calls("client.action"); len(calls) != 0 {
+		t.Fatalf("asked %d times", len(calls))
+	}
+
+	wantRefused(t, "Rex can't ask", ask(d.shell, "add", "", ""), "failed", "ask in Rex")
+	waiting, release := make(chan struct{}), make(chan struct{})
+	d.rex.BeforeAnswer("client.action", func() {
+		close(waiting)
+		<-release
+	})
+	defer close(release)
+	uiMust(t, ask(d.shell, "edit", "NIGHTLY", d.claude.block)) // while the user still thinks
+	<-waiting
+	start := time.Now()
+	wantRefused(t, "a second question", ask(d.shell, "delete", "nightly", ""), "failed", "another question is open in Rex")
+	if time.Since(start) > routineAskWait {
+		t.Error("the refusal came late")
+	}
+	calls := d.rex.Calls("client.action")
+	want := `{"action":"raptorpack_routine_edit","args":{"name":"nightly"},"session_id":"` + d.work + `"}`
+	if got := string(calls[len(calls)-1].Payload); got != want {
+		t.Errorf("sent %s, want %s", got, want)
+	}
+}
+
+func TestPromptAnswer(t *testing.T) {
+	for reason, want := range map[string]string{
+		"": "", "cancelled": "", "timeout": "", "no_client": "no Rex app is open", "unsupported": "update it", "busy": "another question is open",
+		"failed": "the question failed: why", "new": "the question failed: why",
+	} {
+		got := ""
+		if err := (promptAnswer{Reason: reason, Detail: "why"}).failed(); err != nil {
+			got = err.Error()
+		}
+		if !strings.Contains(got, want) || (got == "") != (want == "") {
+			t.Errorf("%q gives %q, want %q", reason, got, want)
+		}
+	}
 }
