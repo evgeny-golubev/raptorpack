@@ -162,12 +162,11 @@ func (s *Routines) Skip(ctx context.Context, id int64) error {
 	})
 }
 
-// Place saves the HubRun, or the Block and Request of an agent that was there already, and
-// the tab.
+// Place saves the HubRun, or the Block of an agent that was there already, and the tab.
 func (s *Routines) Place(ctx context.Context, run Run, window string) error {
 	return s.store.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET hub_run = ?, request_id = nullif(?, 0), block_id = ? WHERE id = ?`,
-			run.HubRun, run.Request, run.Block, run.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET hub_run = ?, block_id = ? WHERE id = ?`,
+			run.HubRun, run.Block, run.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE routines SET last_window = ? WHERE id = ?`, window, run.Routine)

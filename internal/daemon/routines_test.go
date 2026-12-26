@@ -464,13 +464,17 @@ func TestRoutineAfterADaemonRestart(t *testing.T) {
 
 // A Hub run is cleaned after 7 days, and a request after 30.
 func TestRoutineWithoutItsHubRunOrRequest(t *testing.T) {
-	for _, run := range []routine.Run{{HubRun: "pi-0"}, {Request: 99}} {
+	for _, request := range []int64{0, 99} {
 		d := newRoutineTrial(t)
 		r := d.adds(func(r *routine.Routine) { r.Schedule = "" })
 		start, err := d.r.all.Start(t.Context(), r.ID, d.now())
 		uiMust(t, err)
-		run.ID, run.Routine = start.Run.ID, r.ID
-		uiMust(t, d.r.all.Place(t.Context(), run, d.tab))
+		start.Run.HubRun = "pi-0"
+		uiMust(t, d.r.all.Place(t.Context(), start.Run, d.tab))
+		uiMust(t, d.store.Tx(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(t.Context(), `UPDATE routine_runs SET request_id = nullif(?, 0)`, request)
+			return err
+		}))
 		d.looks()
 		if got := d.gets().Runs[0]; got.State != routine.Failed || !strings.Contains(got.Error, "isn't there anymore") {
 			t.Errorf("the run is %+v", got)

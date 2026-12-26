@@ -410,7 +410,7 @@ func TestRuns(t *testing.T) {
 	d.add("b", "")
 	first, err := d.Start(d.ctx, r.ID, d.now)
 	d.must(err)
-	first.Run.HubRun, first.Run.Request, first.Run.Block = "pi-1", 7, "b1"
+	first.Run.HubRun, first.Run.Block = "pi-1", "b1"
 	d.must(d.Place(d.ctx, first.Run, "w1"))
 	first.Run.State, first.Run.Answer, first.Run.Error = Failed, "half", "too late"
 	d.must(d.End(d.ctx, first.Run, d.now.Add(time.Minute)))
@@ -573,7 +573,8 @@ func TestCleaningLeavesRuns(t *testing.T) {
 		VALUES ('pi-1', 1, 1, 'pi', 'interactive', '/x', 'i1', 1, 1, 2, 'done')`)
 	start, err := d.Start(d.ctx, d.add("a", "").ID, d.now)
 	d.must(err)
-	start.Run.HubRun, start.Run.Request = "pi-1", 7
+	d.sql(`UPDATE routine_runs SET request_id = 7`) // as Ask does
+	start.Run.HubRun = "pi-1"
 	d.must(d.Place(d.ctx, start.Run, "w1"))
 	start.Run.State, start.Run.Answer = Done, "all pass"
 	d.must(d.End(d.ctx, start.Run, d.now))
