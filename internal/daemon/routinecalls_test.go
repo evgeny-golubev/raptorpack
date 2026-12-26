@@ -693,6 +693,10 @@ func TestPromptRows(t *testing.T) {
 		"an escape sequence":        {"fix it\x1b]0;delete it\x07", 1, true},
 		"only an escape sequence":   {"\x1b]0;delete it\x07", 0, true},
 		"characters without width":  {"fix it\U000e0064\u200b", 1, true},
+		"variation selectors":       {"fix it\ufe01\U000e0101", 1, true},
+		"blank letters":             {"fix\u3164it", 1, true},
+		"an emoji":                  {"fix it ⚠\ufe0f", 1, false},
+		"an emoji with more":        {"fix it ⚠\ufe0f\ufe0f", 1, true},
 	} {
 		rows, hidden := promptRows(c.prompt)
 		if len(rows) != c.rows || hidden != c.hidden {

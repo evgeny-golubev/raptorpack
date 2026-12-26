@@ -37,6 +37,21 @@ func TestClean(t *testing.T) {
 	}
 }
 
+func TestVisible(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"a\r\n\tb é 日本", "a\n\tb é 日本"},
+		{"\x1b[2J\u202e\u200b\u00ad", `\x1b[2J\u202e\u200b\u00ad`},
+		{"a\ufe00b\ufe0fc\U000e0100\U000e01ef", `a\ufe00b\ufe0fc\U000e0100\U000e01ef`},
+		{"\u034f\u115f\u1160\u17b4\u180b\u180f\u2800\u3164\uffa0", `\u034f\u115f\u1160\u17b4\u180b\u180f\u2800\u3164\uffa0`},
+		{"❤\ufe0f ⚠\ufe0f ▶\ufe0f ↔\ufe0f", "❤\ufe0f ⚠\ufe0f ▶\ufe0f ↔\ufe0f"},
+		{"❤\ufe0f\ufe0f❤\ufe0e\ufe0f", "❤\ufe0f\\ufe0f❤\\ufe0e\\ufe0f"},
+		{"\ufe0f \ufe0f", `\ufe0f \ufe0f`},
+		{"e\u0301 🇺🇦 👍🏽", "e\u0301 🇺🇦 👍🏽"},
+	} {
+		equal(t, "Visible", Visible(c.in), c.want)
+	}
+}
+
 func TestWidthAndClip(t *testing.T) {
 	for _, c := range []struct {
 		in    string

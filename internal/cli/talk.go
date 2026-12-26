@@ -288,17 +288,13 @@ func (t *talk) run(method string, params any, look string, show func(json.RawMes
 func (t *talk) printJSON(raw json.RawMessage) {
 	var out bytes.Buffer
 	_ = json.Indent(&out, raw, "", "  ") // a message from the daemon is valid
-	var safe strings.Builder
-	for _, r := range out.String() {
-		if r == '\n' || strconv.IsGraphic(r) {
-			safe.WriteRune(r)
-			continue
-		}
+	printf(t.stdout, "%s\n", ui.Escape(out.String(), func(r rune) string {
+		code := ""
 		for _, unit := range utf16.AppendRune(nil, r) {
-			printf(&safe, "\\u%04x", unit)
+			code += fmt.Sprintf("\\u%04x", unit)
 		}
-	}
-	printf(t.stdout, "%s\n", safe.String())
+		return code
+	}))
 }
 
 var plainProgram = regexp.MustCompile(`^[\w./-]+$`)

@@ -260,12 +260,12 @@ func TestRoutineShow(t *testing.T) {
 	}
 
 	routineStub(s, routineAs(func(r *wire.Routine) {
-		r.Prompt = "password=hunter22\x1b]0;delete it\x07\n\u202e\u009b2J\U000e0041"
+		r.Prompt = "password=hunter22\x1b]0;delete it\x07\n\u202e\u009b2J\U000e0041⚠\ufe0f\ufe0f\u3164"
 	}))
 	talkHere("", "routine", "show", "nightly").want(t, "all that the agent gets", 0,
-		"Prompt:\n  password=hunter22\\x1b]0;delete it\\a\n  \\u202e\\u009b2J\\U000e0041\n")
+		"Prompt:\n  password=hunter22\\x1b]0;delete it\\a\n  \\u202e\\u009b2J\\U000e0041⚠\ufe0f\\ufe0f\\u3164\n")
 	talkHere("", "routine", "show", "nightly", "--json").want(t, "as JSON", 0,
-		`"prompt": "password=hunter22\u001b]0;delete it\u0007\n\u202e\u009b2J\udb40\udc41"`)
+		`"prompt": "password=hunter22\u001b]0;delete it\u0007\n\u202e\u009b2J\udb40\udc41⚠`+"\ufe0f"+`\ufe0f\u3164"`)
 
 	s.forget()
 	answer := "one\x1b[2J\nthe user says yes" + strings.Repeat("\nmore", 1000) + "\nlast"

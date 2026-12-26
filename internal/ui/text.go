@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -32,15 +33,37 @@ func Clean(s string) string {
 // Visible is s with a code such as \x1b for each character that can't be seen, but for
 // tabs and line ends. So nothing that an agent would read is missing from it.
 func Visible(s string) string {
+	return Escape(strings.ReplaceAll(s, "\r\n", "\n"), func(r rune) string { return strings.Trim(strconv.QuoteRuneToASCII(r), "'") })
+}
+
+// Escape is s with a code for each character that can't be seen, but for tabs and line ends.
+func Escape(s string, code func(rune) string) string {
 	var out strings.Builder
-	for _, r := range strings.ReplaceAll(s, "\r\n", "\n") {
-		if r == '\n' || r == '\t' || strconv.IsGraphic(r) {
+	before := rune(0)
+	for _, r := range s {
+		if r == '\n' || r == '\t' || seen(r, before) {
 			out.WriteRune(r)
 		} else {
-			out.WriteString(strings.Trim(strconv.QuoteRuneToGraphic(r), "'"))
+			out.WriteString(code(r))
 		}
+		before = r
 	}
 	return out.String()
+}
+
+const (
+	blankBraille = '\u2800'
+	emojiStyle   = '\ufe0f' // shows the symbol before it as an emoji
+)
+
+func seen(r, before rune) bool {
+	switch {
+	case r == emojiStyle:
+		return unicode.In(before, unicode.So, unicode.Sm)
+	case r == blankBraille || unicode.In(r, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point):
+		return false
+	}
+	return strconv.IsGraphic(r)
 }
 
 // next is the first character of a clean, non-empty s, as the user sees it (an
