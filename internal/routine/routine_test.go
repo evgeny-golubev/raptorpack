@@ -148,7 +148,7 @@ func TestAdd(t *testing.T) {
 	got := d.get("nightly übung")
 	want := Routine{
 		ID: 1, Name: "Nightly Übung", Prompt: "- tests\n", Folder: d.folder, Session: "work", Tab: "back end", Agent: agent.Codex, Model: "m",
-		Mode: hub.Interactive, Reuse: true, Schedule: "0 9 * * *", Limit: 90, AddedBy: "claude-1",
+		Mode: hub.Interactive, Reuse: true, Schedule: "0 9 * * *", Limit: 90, AddedBy: "claude-1", zone: "Europe/Berlin",
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("got %+v, want %+v", got, want)
@@ -511,6 +511,35 @@ func TestDueInAnotherZone(t *testing.T) {
 	d.now = d.now.In(zone(t, "Asia/Tokyo"))
 	d.due()
 	d.want("a", "on next - missed 01T09:00 1")
+}
+
+// The starts that the new clocks have before the saved one aren't lost, and one that has
+// run doesn't come again when the clock goes back a little.
+func TestDueWithEarlierStartsInTheNewZone(t *testing.T) {
+	d := newTrial(t)
+	berlin := d.now // 08:00
+	d.now = berlin.In(zone(t, "America/New_York"))
+	d.add("a", "0 9-17 * * *")
+	d.want("a", "on next 01T09:00 missed - 0")
+	d.must(d.Change(d.ctx, d.get("a"), berlin)) // of the same schedule
+	d.now = berlin
+	if got := d.due(); got != "" {
+		t.Errorf("%q starts", got)
+	}
+	d.want("a", "on next 01T09:00 missed - 0")
+	for _, c := range []struct{ now, starts, want string }{
+		{"2026-06-01 09:00:00", "a", "on next 01T10:00 missed - 0 done"},
+		{"2026-06-01 08:59:50", "", "on next 01T10:00 missed - 0 done"},
+		{"2026-06-01 10:00:00", "a", "on next 01T11:00 missed - 0 done done"},
+	} {
+		d.at(c.now)
+		if got := d.due(); got != c.starts {
+			t.Errorf("%s: %q starts, want %q", c.now, got, c.starts)
+		} else if got != "" {
+			d.end("a", Done)
+		}
+		d.want("a", c.want)
+	}
 }
 
 // Nothing is saved when a start can't be, so it's due again.

@@ -915,26 +915,36 @@ starts, so a crash can't start it twice.
 | --- | --- |
 | Less than 5 minutes late | It runs |
 | 5 minutes late or more | `missed_at` and `missed_count` are set, for one question |
-| Due while the last run still goes | A `skipped` run is noted |
+| Due while the last run still goes | A `skipped` run is noted, in place of the last skipped one |
+
+Nothing scheduled starts in the first 20 seconds after Rex Server or the daemon starts, as Rex
+can still bring panes back.
 
 A schedule is one text: five cron fields, read with `robfig/cron`, or `YYYY-MM-DD HH:MM`.
 The cron library sees only clock readings in UTC, and `schedule.go` turns them into moments,
 so a time that a clock change leaves out starts later, and one that comes twice starts once.
 A routine with no start left is switched off after its run.
 
+Schedules follow the Mac's time zone. `next_zone` has the zone that the next start was worked
+out in. When the Mac is in another one, also after the daemon was stopped, a cron routine's
+next start is worked out again from now, and a one-time start is moved to the same clock time.
+A cron start that is already due stays. In the same zone nothing is worked out again, so a
+clock that is set back doesn't repeat a start.
+
 **A run.** `routinetab.go` finds the tab: the one with the routine's tab name or the folder's
 name, else one with an agent in the folder, else a new background tab. The active tab and the
 focus don't change.
 
 - A oneshot is a Hub run without an opener. Its answer is copied into `routine_runs`, as the
-  Hub deletes its files after 7 days, and the first 10 lines go to the tab's CHAT. That post
-  has the author `routine`: it's an agent's text, so it never reads as RaptorPack's own words
-  or as the user's approval, and it wakes nobody.
+  Hub deletes its files after 7 days, and the first 10 lines, masked, go to the tab's
+  CHAT. That post has the author `routine`: it's an agent's text, so it never reads as
+  RaptorPack's own words or as the user's approval, and it wakes nobody.
 - An interactive run is a request to an agent. `existing` takes an idle one of the kind in
   the tab, else the first, else a new Hub agent. The run ends when the request is no longer
   open. When the agent's pane is closed, the run fails and its request is cancelled.
 - After a restart of the daemon, runs that still go are followed on. A run that has neither a
-  Hub run nor a request was cut off while it started, and fails.
+  Hub run nor a request was cut off while it started, and fails. So was an
+  interactive run that has a Hub run but no request.
 
 **Questions.** Only an action can ask in the palette. So for `+`, `e` and `x` in a panel, for
 missed starts and for an agent's new routine, the daemon performs an action of ours with

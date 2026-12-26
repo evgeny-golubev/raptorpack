@@ -77,18 +77,19 @@ func takeDue(ctx context.Context, tx *sql.Tx, r Routine, now time.Time) (*Start,
 	if err != nil {
 		return nil, err
 	}
-	dueAt := schedule.moved(time.Unix(r.Next, 0), now)
+	dueAt := schedule.moved(time.Unix(r.Next, 0), r.zone, now)
+	zone := now.Location().String()
 	if dueAt.After(now) {
-		if dueAt.Unix() == r.Next {
+		if dueAt.Unix() == r.Next && zone == r.zone {
 			return nil, nil
 		}
-		return nil, setNext(ctx, tx, r.ID, dueAt.Unix())
+		return nil, setNext(ctx, tx, r.ID, dueAt.Unix(), zone)
 	}
 	r.Next = 0
 	if next := schedule.Next(now, now.Location()); !next.IsZero() {
 		r.Next = next.Unix()
 	}
-	if err := setNext(ctx, tx, r.ID, r.Next); err != nil {
+	if err := setNext(ctx, tx, r.ID, r.Next, zone); err != nil {
 		return nil, err
 	}
 
@@ -118,8 +119,8 @@ func takeDue(ctx context.Context, tx *sql.Tx, r Routine, now time.Time) (*Start,
 	return &start, err
 }
 
-func setNext(ctx context.Context, tx *sql.Tx, routine, next int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE routines SET next_at = nullif(?, 0) WHERE id = ?`, next, routine)
+func setNext(ctx context.Context, tx *sql.Tx, routine, next int64, zone string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE routines SET next_at = nullif(?, 0), next_zone = ? WHERE id = ?`, next, zone, routine)
 	return err
 }
 

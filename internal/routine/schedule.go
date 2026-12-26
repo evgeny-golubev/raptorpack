@@ -80,14 +80,14 @@ func (s Schedule) Next(after time.Time, zone *time.Location) time.Time {
 	}
 }
 
-// moved is a saved start as the clocks of now's zone have it, which can be another zone
-// than when it was saved. One that is due already stays, unless it's the only one.
-func (s Schedule) moved(start, now time.Time) time.Time {
+// moved is a start that was saved by the clocks of the zone from, as the clocks of now's
+// zone have it. One that is due already stays, unless it's the only one.
+func (s Schedule) moved(start time.Time, from string, now time.Time) time.Time {
 	zone := now.Location()
 	switch {
 	case s.cron == nil:
 		return atClock(s.once, zone)
-	case start.After(now) && !s.Next(start.Add(-time.Second), zone).Equal(start):
+	case start.After(now) && zone.String() != from: // in the same zone, a clock set back would repeat a start
 		return s.Next(now, zone)
 	}
 	return start

@@ -47,6 +47,7 @@ type Routine struct {
 	MissedCount int
 	LastWindow  string // Rex's ID of the tab of its last run
 	Runs        []Run  // the newest first, only from List and Get
+	zone        string // whose clocks Next is by
 }
 
 type Routines struct {
@@ -82,9 +83,9 @@ func (s *Routines) Add(ctx context.Context, r Routine, now time.Time) error {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO routines (name, prompt, folder, session_label, tab_name, agent, model, mode, reuse,
-			schedule, limit_seconds, enabled, added_by, next_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0))`,
+			schedule, limit_seconds, enabled, added_by, next_at, next_zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?)`,
 			r.Name, r.Prompt, r.Folder, r.Session, r.Tab, r.Agent, r.Model, r.Mode, r.Reuse,
-			r.Schedule, r.Limit, r.Enabled, r.AddedBy, r.Next)
+			r.Schedule, r.Limit, r.Enabled, r.AddedBy, r.Next, now.Location().String())
 		return err
 	})
 }
@@ -112,7 +113,7 @@ func (s *Routines) Change(ctx context.Context, r Routine, now time.Time) error {
 			return err
 		}
 		if r.Schedule != old.Schedule {
-			old.Next, old.Missed, old.MissedCount = 0, 0, 0
+			old.Next, old.Missed, old.MissedCount, old.zone = 0, 0, 0, now.Location().String()
 			if old.Enabled {
 				if old.Next, err = firstStart(r.Schedule, now); err != nil {
 					return err
@@ -120,9 +121,9 @@ func (s *Routines) Change(ctx context.Context, r Routine, now time.Time) error {
 			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE routines SET name = ?, prompt = ?, folder = ?, session_label = ?, tab_name = ?, agent = ?,
-			model = ?, mode = ?, reuse = ?, schedule = ?, limit_seconds = ?, next_at = nullif(?, 0), missed_at = nullif(?, 0),
-			missed_count = ? WHERE id = ?`, r.Name, r.Prompt, r.Folder, r.Session, r.Tab, r.Agent,
-			r.Model, r.Mode, r.Reuse, r.Schedule, r.Limit, old.Next, old.Missed, old.MissedCount, r.ID)
+			model = ?, mode = ?, reuse = ?, schedule = ?, limit_seconds = ?, next_at = nullif(?, 0), next_zone = ?,
+			missed_at = nullif(?, 0), missed_count = ? WHERE id = ?`, r.Name, r.Prompt, r.Folder, r.Session, r.Tab, r.Agent,
+			r.Model, r.Mode, r.Reuse, r.Schedule, r.Limit, old.Next, old.zone, old.Missed, old.MissedCount, r.ID)
 		return err
 	})
 }
@@ -140,8 +141,8 @@ func (s *Routines) Switch(ctx context.Context, id int64, on bool, now time.Time)
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE routines SET enabled = ?, next_at = nullif(?, 0), missed_at = NULL, missed_count = 0
-			WHERE id = ?`, on, next, id)
+		_, err = tx.ExecContext(ctx, `UPDATE routines SET enabled = ?, next_at = nullif(?, 0), next_zone = ?, missed_at = NULL,
+			missed_count = 0 WHERE id = ?`, on, next, now.Location().String(), id)
 		return err
 	})
 }
@@ -292,7 +293,7 @@ func byID(ctx context.Context, tx *sql.Tx, id int64) (Routine, error) {
 
 func load(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Routine, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, prompt, folder, session_label, tab_name, agent, model, mode, reuse, schedule,
-			limit_seconds, enabled, added_by, coalesce(next_at, 0), coalesce(missed_at, 0), missed_count, last_window
+			limit_seconds, enabled, added_by, coalesce(next_at, 0), next_zone, coalesce(missed_at, 0), missed_count, last_window
 		FROM routines WHERE `+where+` ORDER BY name`, args...)
 	if err != nil {
 		return nil, err
@@ -302,7 +303,7 @@ func load(ctx context.Context, tx *sql.Tx, where string, args ...any) ([]Routine
 	for rows.Next() {
 		var r Routine
 		if err := rows.Scan(&r.ID, &r.Name, &r.Prompt, &r.Folder, &r.Session, &r.Tab, &r.Agent, &r.Model, &r.Mode, &r.Reuse, &r.Schedule,
-			&r.Limit, &r.Enabled, &r.AddedBy, &r.Next, &r.Missed, &r.MissedCount, &r.LastWindow); err != nil {
+			&r.Limit, &r.Enabled, &r.AddedBy, &r.Next, &r.zone, &r.Missed, &r.MissedCount, &r.LastWindow); err != nil {
 			return nil, err
 		}
 		all = append(all, r)

@@ -15,6 +15,7 @@ CREATE TABLE routines (
   enabled       INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
   added_by      TEXT NOT NULL DEFAULT '',           -- the agent's name, or empty for the user
   next_at       INTEGER,
+  next_zone     TEXT NOT NULL DEFAULT '',           -- the time zone whose clocks next_at is by
   missed_at     INTEGER, -- the first start that was missed
   missed_count  INTEGER NOT NULL DEFAULT 0,
   last_window   TEXT NOT NULL DEFAULT '',           -- Rex's own ID of the tab of its last run
