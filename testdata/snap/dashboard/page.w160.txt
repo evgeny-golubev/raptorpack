@@ -1,12 +1,12 @@
  Agents  Routines                                                                                                                            All sessions · a  ⚙
-◷ 09:30  All sessions                                                                                       1 needs you · 1 failed · 2 working · 1 done · 2 idle
+◷ 09:30  All sessions                                                                                       2 needs you · 1 failed · 1 working · 1 done · 2 idle
 
-╭ TABS ───────────────────────────── 3 ╮ ╭ ▸ claude-1 · Fix the login ───────────── ● working · 1m ╮ ╭ codex-1 ⇄ · Review the login change ──── ● working · 3m ╮
-│ home                                 │ │ Running the login tests                                 │ │ Working                                                 │
-│   ● site                           2 │ │ Opus 4.7  ▮▮▮▯▯ high                   ctx ▰▰▰▱▱▱▱▱ 43% │ │ codex                                             ctx - │
-│ work                                 │ │ ⌂ ~/api                                      work › api │ │ ⌂ ~/api                                      work › api │
-│   ✕ docs                           2 │ ╰─────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
-│ ▸ ● api                            3 │ ╭ claude-2 · Release notes ────────────────── ○ idle · 3h ╮
+╭ TABS ───────────────────────────── 3 ╮ ╭ ▸ claude-1 · Fix the login ──────── ● needs you ?1 · 1m ╮ ╭ codex-1 ⇄ · Review the login change ──── ● working · 3m ╮
+│ work                                 │ │ Running the login tests                                 │ │ Working                                                 │
+│ ▸ ● api                            3 │ │ Opus 4.7  ▮▮▮▯▯ high                   ctx ▰▰▰▱▱▱▱▱ 43% │ │ codex                                             ctx - │
+│   ✕ docs                           2 │ │ ⌂ ~/api                                      work › api │ │ ⌂ ~/api                                      work › api │
+│ home                                 │ ╰─────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
+│   ● site                           2 │ ╭ claude-2 · Release notes ────────────────── ○ idle · 3h ╮
 ╰──────────────────────────────────────╯ │ Waiting for a prompt                                    │
                                          │ Opus 4.7                               ctx ▰▱▱▱▱▱▱▱ 12% │
 ╭ ROUTINES ───────────────── 8 · + add ╮ │ ⌂ ~/api                                      work › api │

@@ -516,9 +516,10 @@ its transcript from where the last reading stopped. It writes
 the last Dashboard closes, it removes the file. There is one file, since
 RaptorPack opens only one Dashboard at a time.
 
-- `data` has `agents`, sorted with the most urgent first, `runs_read`, `runs_cut`,
+- `data` has `agents` in Rex's order, `runs_read`, `runs_cut`,
   `chats`, `start_tab`, and since 2.6 `routines` and `settings`. An agent's `runs` are its prompts of the last hour, and the
-  latest one while it still goes on.
+  latest one while it still goes on. Its `state` is what it reports, and `asked` counts the
+  open requests to it, as in the sidecar's `members`.
 - `chats` has each tab's CHAT by Rex's tab ID, as the sidecar's CHAT has it: the
   newest 30 lines, at most 300 characters for each post. A post that was cut also has
   `full`, its text up to 4,000 characters, for opening it in place.
@@ -1877,7 +1878,9 @@ it is one column. Routines has the list by folder, and the selected routine with
 
 - The states, the most urgent first: needs you, failed, working, done, idle. Rex
   tells them, see Pane state, and a question to the user that only the agent's
-  files tell counts as needs you. The cards come in this order. In a state, the agent that reported last comes
+  files tell counts as needs you. So does an open request to the agent, in both panels,
+  with `?2` beside it for two. LAST ACTIVITY and `m` go by what the agent itself
+  reports. The cards come in this order. In a state, the agent that reported last comes
   first.
 - A card's title is the agent's name in the conversation, such as `claude-1`, `⇄`
   for a Hub run, then its session's title, else its Hub task. Below are its state and

@@ -241,17 +241,17 @@ local tests = {}
 
 function tests.up_and_down_walk_tabs()
 	local b = ready()
-	selects(b, "block:1", "the start tab, the last one")
+	selects(b, "block:1", "the start tab, the first one")
+	press(b, "up")
+	selects(b, "block:1", "no tab above")
 	press(b, "down")
-	selects(b, "block:1", "no tab below")
-	press(b, "up")
 	selects(b, "block:5", "docs' most urgent agent")
-	press(b, "k")
-	selects(b, "block:6", "k: another session's tab")
-	press(b, "up")
-	selects(b, "block:6", "no tab above")
-	press(b, "j", "down")
-	selects(b, "block:1", "j and down")
+	press(b, "j")
+	selects(b, "block:6", "j: another session's tab")
+	press(b, "down")
+	selects(b, "block:6", "no tab below")
+	press(b, "k", "up")
+	selects(b, "block:1", "k and up")
 	equal(#st.runs, 0, "no CLI call while walking")
 end
 
@@ -466,12 +466,12 @@ function tests.z_folds_the_focused_box()
 	local b = ready()
 	press(b, "z")
 	has(draw(b), "╶ ▸ TABS")
-	press(b, "down", "up")
+	press(b, "up", "down")
 	selects(b, "block:5", "TABS still walks, as MEMBERS does")
 	press(b, "z")
 	has(draw(b), "╭ TABS")
 	equal(next(b.state.folded), nil, "nothing folded")
-	press(b, "down", "]", "]", "z")
+	press(b, "up", "]", "]", "z")
 	equal(b.state.folded.chat, true, "in the saved state")
 	has(draw(b), "╶ ▸ CHAT")
 	press(b, "up")
@@ -788,6 +788,29 @@ function tests.m_sends_a_message()
 	answer, st.ok = "x", false
 	press(b, "m")
 	has(draw(b), "\n! the agent is gone\n")
+end
+
+--- An agent's own state decides, not the open requests to it.
+function tests.m_with_an_open_request()
+	local b = ready()
+	publish(11, 101, function(e)
+		for _, a in ipairs(e.data.agents) do
+			a.asked = 1
+		end
+	end)
+	poll()
+	function b.input()
+		return "go on"
+	end
+	b.state.selected = "block:3"
+	has(draw(b), "Has an open request")
+	has(draw(b), "m message")
+	press(b, "m")
+	has(st.runs[1], "--agent block:3 ")
+	b.state.selected = "block:1"
+	press(b, "m")
+	has(draw(b), "\n! claude-1 is working, so it takes no message now\n")
+	equal(#st.runs, 1, "one call")
 end
 
 function tests.m_is_refused()

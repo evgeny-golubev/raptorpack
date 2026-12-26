@@ -272,7 +272,7 @@ func TestDashboardAgents(t *testing.T) {
 	for _, a := range got.Agents {
 		order = append(order, a.BlockID+" "+a.State)
 	}
-	if got := strings.Join(order, ", "); got != "c blocked, a working, o working, u idle, h idle" {
+	if got := strings.Join(order, ", "); got != "a working, c blocked, o working, u idle, h idle" {
 		t.Errorf("got %s", got)
 	}
 	if d.rex.times() != 6 {
@@ -358,6 +358,45 @@ func TestDashboardAsks(t *testing.T) {
 	if d.find("a").Asks {
 		t.Error("it still asks in a new turn")
 	}
+}
+
+// Both panels count the same open requests, and the agent's own state stays.
+func TestDashboardAsked(t *testing.T) {
+	isolate(t)
+	ctx := testContext(t)
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"), dashPane(agent.Codex, "b", 2, "t1"))
+	d.status("a", `{"state":"idle"}`)
+	d.status("b", `{"state":"idle"}`)
+	uiMust(t, d.talk.threads.Sync(ctx, threads.Seen{Connected: true, Instance: "i1", Tabs: []threads.SeenTab{{
+		ID: "t1", Label: "api", SessionID: "s1", Session: "work",
+		Panes: []threads.SeenPane{{ID: "a", Agent: "claude", PID: 1, Started: 1}, {ID: "b", Agent: "codex", PID: 2, Started: 1}},
+	}}}, time.Now()))
+	tab, err := d.talk.threads.TabOf(ctx, "t1")
+	uiMust(t, err)
+	d.talk.answerFile = func(run string) string { return filepath.Join(d.folder, run) }
+	user := threads.Caller{Author: threads.User, Tab: tab.ID}
+	wants := func(what string, a, b int) {
+		t.Helper()
+		d.collect(ctx, "t1")
+		sidecar, err := d.talk.inTab(ctx, "t1", nil)
+		uiMust(t, err)
+		for block, want := range map[string]int{"a": a, "b": b} {
+			if got := d.find(block); got.Asked != want || got.State != rex.PaneIdle || sidecar.asked[block] != want {
+				t.Errorf("%s: %+v, and %d in the sidecar, want %d", what, got, sidecar.asked[block], want)
+			}
+		}
+	}
+	wants("nothing asked", 0, 0)
+	first, err := d.talk.threads.Ask(ctx, user, 0, []string{"claude-1", "codex-1"}, "why?", time.Now())
+	uiMust(t, err)
+	_, err = d.talk.threads.Ask(ctx, user, 0, []string{"claude-1"}, "when?", time.Now())
+	uiMust(t, err)
+	wants("asked", 2, 1)
+	_, err = d.talk.threads.Hold(ctx, user, first.Requests[0].ID, "may I", time.Now())
+	uiMust(t, err)
+	_, err = d.talk.threads.Answer(ctx, user, first.Requests[1].ID, "so", time.Now())
+	uiMust(t, err)
+	wants("one held and one answered", 2, 0)
 }
 
 func TestDashboardWithoutRex(t *testing.T) {

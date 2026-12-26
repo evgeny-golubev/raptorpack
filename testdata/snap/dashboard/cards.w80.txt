@@ -1,3 +1,8 @@
+╭ claude-1 · Fix the login ─────────────────────────────── ● needs you ?1 · 1m ╮
+│ Running the login tests                                                      │
+│ Opus 4.7  ▮▮▮▯▯ high                                        ctx ▰▰▰▱▱▱▱▱ 43% │
+│ ⌂ ~/api                                                           work › api │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ codex-1 · Publish the site ──────────────────────────────── ● needs you · 2m ╮
 │ Push to https://•••@git.example/site?                                        │
 │ gpt-5.5  ▮▮▯▯▯ medium                                       ctx ▰▰▱▱▱▱▱▱ 25% │
@@ -7,11 +12,6 @@
 │ The link check failed                                                        │
 │ pi                                                                     ctx - │
 │ ⌂ ~/docs                                                         work › docs │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ claude-1 · Fix the login ──────────────────────────────────── ● working · 1m ╮
-│ Running the login tests                                                      │
-│ Opus 4.7  ▮▮▮▯▯ high                                        ctx ▰▰▰▱▱▱▱▱ 43% │
-│ ⌂ ~/api                                                           work › api │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ codex-1 ⇄ · Review the login change ───────────────────────── ● working · 3m ╮
 │ Working                                                                      │

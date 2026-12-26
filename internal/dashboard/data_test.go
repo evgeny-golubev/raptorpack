@@ -36,7 +36,7 @@ func states(agents []Agent) string {
 	return strings.Join(all, " ")
 }
 
-func TestStatesAndOrder(t *testing.T) {
+func TestStates(t *testing.T) {
 	agy := where
 	agy.Agent = "agy"
 	agents := []Agent{
@@ -45,14 +45,8 @@ func TestStatesAndOrder(t *testing.T) {
 		NewAgent(where, []Record{record("", "blocked", "permission", "Run\x1b[2J rm?\nyes", "2026-11-30T18:17:20Z")}, &agent.Session{Title: "asks", Used: used(14)}),
 		NewAgent(where, []Record{record("", "nonsense", "", "", "")}, &agent.Session{}),
 	}
-	for i := range agents {
-		agents[i].Order = i
-	}
-	Sort(agents)
-	equal(t, "the agent that needs you first, then a working session without a record, then the idle ones", states(agents), "blocked working idle idle")
-	equal(t, "idle ones in their order", agents[2].Title, "idle one")
-	equal(t, "an unknown state is idle", agents[3].Order, 3)
-	asks := agents[0]
+	equal(t, "a working session without a record works, and an unknown state is idle", states(agents), "idle working blocked idle")
+	asks := agents[2]
 	equal(t, "what it waits for, on one line", asks.Msg, "Run rm? yes")
 	equal(t, "when it reported", asks.Updated, 1796062640)
 	equal(t, "its context", *asks.Used, 14)
@@ -103,22 +97,6 @@ func TestRecords(t *testing.T) {
 	equal(t, "a password that the cut would split is masked first", strings.Contains(login.Msg, "sss"), false)
 	titled := NewAgent(where, nil, &agent.Session{Title: "Push to https://bot:" + secret + "@git.example/repo"})
 	equal(t, "also in a title", strings.HasPrefix(titled.Title, "Push to https://") && !strings.Contains(titled.Title, "sss"), true)
-}
-
-func TestSortByReport(t *testing.T) {
-	at := func(state string, updated int64, name string) Agent {
-		return Agent{State: state, Updated: updated, Title: name}
-	}
-	agents := []Agent{at("idle", 5, "i"), at("done", 1, "d-old"), at("working", 2, "w"), at("done", 9, "d-new"), at("blocked", 3, "b")}
-	for i := range agents {
-		agents[i].Order = i
-	}
-	Sort(agents)
-	var names []string
-	for _, a := range agents {
-		names = append(names, a.Title)
-	}
-	equal(t, "states, then the latest first", strings.Join(names, " "), "b w d-new d-old i")
 }
 
 func TestRuns(t *testing.T) {
@@ -179,7 +157,7 @@ func TestSnapshotJSON(t *testing.T) {
 		Agents: []Agent{{
 			SessionID: "s1", Session: "work", TabID: "w1", Tab: "api", BlockID: "b1", Agent: agent.Claude, Hub: true,
 			Name: "claude-1", Chat: "api", Title: "title", Task: "task", State: "working", Msg: "msg", Updated: 7,
-			Model: "Opus", Effort: "high", Used: used(40), Folder: "/src", Order: 3, Asks: true,
+			Model: "Opus", Effort: "high", Used: used(40), Folder: "/src", Order: 3, Asked: 2, Asks: true,
 			Runs: []Run{{At: 1, Text: "run", MS: &ms, Last: true}},
 		}},
 		RunsRead: true, RunsCut: true, StartTab: "w1",
@@ -191,7 +169,7 @@ func TestSnapshotJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	equal(t, "the JSON", string(data), `{"agents":[{"session_id":"s1","session":"work","tab_id":"w1","tab":"api","block_id":"b1",`+
-		`"agent":"claude","hub":true,"name":"claude-1","chat":"api","title":"title","task":"task","state":"working","msg":"msg",`+
+		`"agent":"claude","hub":true,"name":"claude-1","chat":"api","title":"title","task":"task","state":"working","asked":2,"msg":"msg",`+
 		`"updated":7,"model":"Opus","effort":"high","used":40,"folder":"/src","asks":true,"runs":[{"at":1,"text":"run","ms":5,"last":true}],"order":3}],`+
 		`"runs_read":true,"runs_cut":true,"chats":{"w1":{"chat":[{"post":9,"reply":true,"from":"you","to":"claude-1","asked":1,`+
 		`"state":"pending","at":8,"text":"why?"}],"earlier":2}},"start_tab":"w1"}`)

@@ -53,7 +53,7 @@ end
 local function counts(agents)
 	local n = {}
 	for _, m in ipairs(agents) do
-		local s = box_main.state(m)
+		local s = theme.state(m)
 		n[s] = (n[s] or 0) + 1
 	end
 	local out = {}
@@ -120,7 +120,7 @@ local function member_row(m, picked, n)
 		{ name ~= "" and name or "agent", bold },
 	}
 	local model = plain(m.model or "") ~= "" and { { " · " .. plain(m.model), dim } } or {}
-	local st = { { "  " }, theme.badge(box_main.state(m), m.agent, m.asks) }
+	local st = { { "  " }, theme.badge(theme.state(m), m.agent, m.asks) }
 	local right = {}
 	local asked = tonumber(m.asked) or 0
 	if asked > 0 then

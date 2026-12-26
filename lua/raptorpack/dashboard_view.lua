@@ -237,7 +237,7 @@ local function footer(data, st, cache, agent, cols)
 	add(#posts > 0, "PgUp PgDn scroll")
 	add(true, "Tab page")
 	add(true, "q close")
-	add(boxes and (agent.state == "idle" or agent.state == "done"), "m message")
+	add(boxes and (agent.own_state == "idle" or agent.own_state == "done"), "m message")
 	add(true, "a scope")
 	while #keys > 1 and rex.text.width(table.concat(keys, " · ")) > cols do
 		table.remove(keys)

@@ -113,7 +113,7 @@ local function go(self, block)
 	run_cli(self, { "focus", "--agent", block, "--dashboard", self.id })
 end
 
--- Why an agent in these states takes no message.
+-- Why an agent that reports one of these states takes no message.
 local refusals = { blocked = "needs you", error = "has failed", working = "is working" }
 
 --- Asks for a message to the selected agent and has the daemon type it there.
@@ -127,8 +127,8 @@ local function write_message(self)
 		return
 	end
 	local name = to.name or to.agent
-	if refusals[to.state] then
-		snap.toast(self, name .. " " .. refusals[to.state] .. ", so it takes no message now")
+	if refusals[to.own_state] then
+		snap.toast(self, name .. " " .. refusals[to.own_state] .. ", so it takes no message now")
 		return
 	end
 	local hint = "No text field here: write in the pane of " .. name

@@ -1,7 +1,7 @@
  Agents  Routines                                                                                    All sessions · a  ⚙
-◷ 09:30  All sessions                                               1 needs you · 1 failed · 2 working · 1 done · 2 idle
+◷ 09:30  All sessions                                               2 needs you · 1 failed · 1 working · 1 done · 2 idle
 
-╶ ▸ TABS ─────────────────────────── 3 ╴ ╭ ▸ claude-1 · Fix the login ───────────────────────────────── ● working · 1m ╮
+╶ ▸ TABS ─────────────────────────── 3 ╴ ╭ ▸ claude-1 · Fix the login ──────────────────────────── ● needs you ?1 · 1m ╮
                                          │ Running the login tests                                                     │
 ╶ ▸ ROUTINES ─────────────── 8 · + add ╴ │ Opus 4.7  ▮▮▮▯▯ high                                       ctx ▰▰▰▱▱▱▱▱ 43% │
                                          │ ⌂ ~/api                                                          work › api │

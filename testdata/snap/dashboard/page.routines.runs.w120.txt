@@ -1,5 +1,5 @@
  Agents  Routines                                                                                    All sessions · a  ⚙
-◷ 09:30  All sessions                                               1 needs you · 1 failed · 2 working · 1 done · 2 idle
+◷ 09:30  All sessions                                               2 needs you · 1 failed · 1 working · 1 done · 2 idle
 
 ╭ ROUTINES ───────────────── 8 · + add ╮ ╭ Nightly review ────────────────────────────────────────────── ● on · ✓ done ╮
 │ ~/api                                │ │ Review the commits of the last day.                                         │

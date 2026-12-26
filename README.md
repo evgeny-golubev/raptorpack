@@ -395,7 +395,8 @@ last hour's prompts), and a card for each agent of the selected tab. The second 
 
 `m` types your message into the agent's pane and presses `Enter`. **Text that you typed
 there before and didn't send goes along with it.** An agent that works, has failed or
-needs you gets no message: open its pane for that.
+waits for your answer gets no message: open its pane for that. One that `needs you`
+only for an open request, such as `?1`, gets it.
 
 With the mouse, a click selects an agent, a tab or a routine, and a second click on an
 agent goes to it. A click on a box's title folds it.

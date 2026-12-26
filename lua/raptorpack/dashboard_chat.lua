@@ -35,7 +35,7 @@ end
 --- A run's mark and what it says on the right; the agent's state wins for
 --- its last run.
 local function run_end(run, now)
-	local state = run.row.state
+	local state = run.row.own_state
 	local wait = (state == "blocked" or state == "error") and theme.looks[state]
 	if run.last and state == "working" then
 		local accent = { fg = theme.of(run.row.agent).accent }
@@ -78,7 +78,7 @@ function M.activity(data, rows, cols, height, now, folded, focus, o)
 	o.scroll, o.more = from, #runs > body
 	local running = 0
 	for _, r in ipairs(rows) do
-		if r.state == "working" then
+		if r.own_state == "working" then
 			running = running + 1
 		end
 	end

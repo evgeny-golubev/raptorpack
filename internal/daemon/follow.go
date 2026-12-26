@@ -121,6 +121,22 @@ func memberNames(members []threads.Member, agents []wire.AgentPane) map[string]s
 	return names
 }
 
+// openTo counts the open requests to each member that is in its pane, by block ID.
+func openTo(members []threads.Member, open []threads.Request) map[string]int {
+	asked := map[string]int{}
+	for _, m := range members {
+		if m.State != threads.Here {
+			continue
+		}
+		for _, r := range open {
+			if r.Member == m.ID {
+				asked[m.Block]++
+			}
+		}
+	}
+	return asked
+}
+
 // tabRun is a Hub run that an agent in the tab opened, or that runs in the tab.
 type tabRun struct {
 	sessiontab.Run
@@ -422,17 +438,7 @@ func (t *talk) inTab(ctx context.Context, id string, panes []string) (tabTalk, e
 	if err != nil {
 		return said, err
 	}
-	said.members = members
-	for _, m := range members {
-		if m.State != threads.Here {
-			continue
-		}
-		for _, r := range open {
-			if r.Member == m.ID {
-				said.asked[m.Block]++
-			}
-		}
-	}
+	said.members, said.asked = members, openTo(members, open)
 	for _, r := range open {
 		if r.State != threads.Held || len(said.Held) == sessiontab.MaxHeld {
 			continue

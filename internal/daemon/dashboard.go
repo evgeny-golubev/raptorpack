@@ -63,6 +63,7 @@ type knownSession struct {
 // conversation is what the Dashboard shows of the agents' conversation.
 type conversation struct {
 	names     map[string]string          // of the agents, by block ID
+	asked     map[string]int             // open requests to the agents, by block ID
 	tasks     map[string]string          // of the open Hub runs, by block ID
 	addresses map[string]string          // of the tabs, by Rex's ID
 	chats     map[string]sessiontab.Talk // of the tabs, by Rex's ID
@@ -131,7 +132,7 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 		known := d.session(ctx, p)
 		sessions[p.BlockID] = known
 		a := dashboard.NewAgent(p, records, known.session)
-		a.Order, a.Name, a.Chat, a.Task = i, said.names[p.BlockID], said.addresses[p.TabID], said.tasks[p.BlockID]
+		a.Order, a.Name, a.Asked, a.Chat, a.Task = i, said.names[p.BlockID], said.asked[p.BlockID], said.addresses[p.TabID], said.tasks[p.BlockID]
 		shown.Agents = append(shown.Agents, a)
 		if s := known.session; s != nil && s.Transcript != "" {
 			paths[p.BlockID] = s.Transcript
@@ -141,7 +142,6 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 		}
 	}
 	d.readers, d.sessions = readers, sessions
-	dashboard.Sort(shown.Agents)
 	addTranscripts := func() {
 		now := time.Now().Unix()
 		for i, a := range shown.Agents {
@@ -245,7 +245,7 @@ func readToEnd(ctx context.Context, r *transcript.Reader) error {
 // conversation leaves out what can't be read, but each agent has a name.
 func (d *dashboards) conversation(ctx context.Context, status wire.Status) conversation {
 	said := conversation{
-		names: map[string]string{}, tasks: map[string]string{},
+		names: map[string]string{}, asked: map[string]int{}, tasks: map[string]string{},
 		addresses: map[string]string{}, chats: map[string]sessiontab.Talk{},
 	}
 	err := d.readConversation(ctx, status, said)
@@ -293,7 +293,8 @@ func (d *dashboards) readConversation(ctx context.Context, status wire.Status, s
 	return err
 }
 
-// readTab gives the members of the tab with Rex's ID, and adds its address and CHAT to said.
+// readTab gives the members of the tab with Rex's ID, and adds its address, the open
+// requests to its members and its CHAT to said.
 func (d *dashboards) readTab(ctx context.Context, id string, said conversation) ([]threads.Member, error) {
 	tab, err := d.talk.threads.TabOf(ctx, id)
 	if err != nil || tab.ID == 0 {
@@ -304,6 +305,11 @@ func (d *dashboards) readTab(ctx context.Context, id string, said conversation) 
 	if err != nil {
 		return nil, err
 	}
+	open, err := d.talk.threads.OpenRequests(ctx, tab.ID)
+	if err != nil {
+		return members, err
+	}
+	maps.Copy(said.asked, openTo(members, open))
 	chat, err := d.talk.chat(ctx, tab.ID)
 	if err != nil {
 		return members, err

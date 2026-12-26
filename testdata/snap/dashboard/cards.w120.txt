@@ -1,12 +1,12 @@
-╭ codex-1 · Publish the site ──────────── ● needs you · 2m ╮ ╭ pi-1 ──────────────────────────────────── ✕ failed · 8m ╮
-│ Push to https://•••@git.example/site?                    │ │ The link check failed                                   │
-│ gpt-5.5  ▮▮▯▯▯ medium                   ctx ▰▰▱▱▱▱▱▱ 25% │ │ pi                                                ctx - │
-│ ⌂ ~/site                                     home › site │ │ ⌂ ~/docs                                    work › docs │
+╭ claude-1 · Fix the login ─────────── ● needs you ?1 · 1m ╮ ╭ codex-1 · Publish the site ─────────── ● needs you · 2m ╮
+│ Running the login tests                                  │ │ Push to https://•••@git.example/site?                   │
+│ Opus 4.7  ▮▮▮▯▯ high                    ctx ▰▰▰▱▱▱▱▱ 43% │ │ gpt-5.5  ▮▮▯▯▯ medium                  ctx ▰▰▱▱▱▱▱▱ 25% │
+│ ⌂ ~/api                                       work › api │ │ ⌂ ~/site                                    home › site │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
-╭ claude-1 · Fix the login ──────────────── ● working · 1m ╮ ╭ codex-1 ⇄ · Review the login change ──── ● working · 3m ╮
-│ Running the login tests                                  │ │ Working                                                 │
-│ Opus 4.7  ▮▮▮▯▯ high                    ctx ▰▰▰▱▱▱▱▱ 43% │ │ codex                                             ctx - │
-│ ⌂ ~/api                                       work › api │ │ ⌂ ~/api                                      work › api │
+╭ pi-1 ───────────────────────────────────── ✕ failed · 8m ╮ ╭ codex-1 ⇄ · Review the login change ──── ● working · 3m ╮
+│ The link check failed                                    │ │ Working                                                 │
+│ pi                                                 ctx - │ │ codex                                             ctx - │
+│ ⌂ ~/docs                                     work › docs │ │ ⌂ ~/api                                      work › api │
 ╰──────────────────────────────────────────────────────────╯ ╰─────────────────────────────────────────────────────────╯
 ╭ claude-1 · Write a guide for people who … ─ ✓ done · 12m ╮ ╭ claude-1 · Dark theme ──────────────────── ○ idle · 40m ╮
 │ The guide is ready                                       │ │ Waiting for a prompt                                    │

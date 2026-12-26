@@ -15,6 +15,7 @@ local modules = {
 	"box_routines",
 	"view",
 	"dashboard_data",
+	"dashboard_cards",
 }
 local M = {}
 for _, name in ipairs(modules) do
@@ -460,7 +461,7 @@ end
 
 function tests.header_with_the_dashboards_agents()
 	local agents = M.dashboard_data.rows(load("dashboard").data)
-	local all = "1 needs you · 1 failed · 2 working · 1 done · 2 idle"
+	local all = "2 needs you · 1 failed · 1 working · 1 done · 2 idle"
 	local row = text(view.header("All sessions", agents, 80, {}))
 	equal(row:find("◷ 09:30  All sessions ", 1, true), 1, "the place: " .. row)
 	equal(row:sub(-#all), all, "the counts end the row: " .. row)
@@ -470,6 +471,56 @@ function tests.header_with_the_dashboards_agents()
 	equal(row:find("needs you", 1, true), nil, "narrow drops the counts: " .. row)
 	equal(row:sub(-#"1–9 of 12"), "1–9 of 12", "narrow keeps the right end")
 	equal(text(view.header("home", {}, 40, {})), "◷ 09:30  home", "no agents")
+end
+
+--- The same agent has one state in both panels, also in the counts and in TABS.
+function tests.the_panels_agree()
+	local function spans(rows, needle)
+		local out = {}
+		for _, row in ipairs(rows) do
+			for _, s in ipairs(row) do
+				if s[1]:find(needle) then
+					out[#out + 1] = s[1]:gsub("^ ", "") .. " " .. tostring((s[2] or {}).fg)
+				end
+			end
+		end
+		return table.concat(out, ", ")
+	end
+	local states = { "blocked", "error", "working", "done", "idle", "unknown" }
+	for _, state in ipairs(states) do
+		for _, asked in ipairs({ 0, 2 }) do
+			for _, asks in ipairs({ false, true }) do
+				local what = state .. ", asked " .. asked .. ", asks " .. tostring(asks)
+				local function agent(of)
+					of.agent, of.name, of.state = "claude", "claude-1", state
+					of.asked, of.asks = asked > 0 and asked or nil, asks or nil
+					return of
+				end
+				local members = { agent({ block = "block:1" }) }
+				local env = load("two_agents")
+				env.data.members[1] = members[1]
+				local rows = M.dashboard_data.rows({
+					agents = { agent({ block_id = "block:1", session_id = "s", tab_id = "w" }) },
+				})
+				local look = M.theme.looks[rows[1].state]
+				local member
+				for _, row in ipairs(view.rows(env, 60, {})) do
+					member = row.agent == "block:1" and row or member
+				end
+				local card = M.dashboard_cards.card(rows[1], 60, { now = 0 })
+				local badge = M.theme.badge(M.theme.state(members[1]), "claude", asks)[1]
+				has({ member }, badge, what .. " in MEMBERS")
+				has({ card[1] }, badge, what .. " on the card")
+				equal(spans({ card[1] }, "^ ?%?%d"), spans({ member }, "^ ?%?%d"), what .. ": the open requests")
+				local header = text(view.sidecar_header({ members = members }, 60, true))
+				local counts = "1 " .. look.label
+				equal(header:sub(-#counts), counts, what .. ": the sidecar's counts")
+				header = text(view.header("All", rows, 60, {}))
+				equal(header:sub(-#counts), counts, what .. ": the Dashboard's counts")
+				equal(M.dashboard_data.tabs(rows)[1].state, M.theme.state(members[1]), what .. ": the tab's mark")
+			end
+		end
+	end
 end
 
 function tests.notices()
@@ -565,7 +616,7 @@ function tests.states()
 		end
 		equal(colour, case[3], case[1] .. "'s mark, name and colour in MEMBERS")
 	end
-	equal(M.box_main.state({ state = "idle", asked = 1 }), "blocked", "asked")
+	equal(M.theme.state({ state = "idle", asked = 1 }), "blocked", "asked")
 end
 
 function tests.asks()

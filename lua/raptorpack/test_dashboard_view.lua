@@ -181,7 +181,7 @@ end
 function tests.borders_line_up()
 	for cols = 89, 200 do
 		local out = page(data, state(), cols, 45)
-		equal(f.width(out[has(out, "claude-1 · Fix")]), cols, "the cards at " .. cols)
+		equal(f.width(out[has(out, "claude-1 ·")]), cols, "the cards at " .. cols)
 		equal(f.width(out[has(out, "╭ CHAT")]), cols, "CHAT at " .. cols)
 	end
 end
@@ -215,7 +215,7 @@ function tests.click_ids()
 		equal(f.id_at(out[has(out, "● site")], 20), "tab:session:2/window:3", "another tab")
 		equal(f.id_at(out[has(out, "╭ TABS")], 3), "box:tabs", "a box's title")
 		equal(f.id_at(out[has(out, "╭ CHAT")], cols), "box:chat", "another box's title")
-		equal(f.id_at(out[has(out, "claude-1 · Fix")], cols), "agent:block:1", "a card")
+		equal(f.id_at(out[has(out, "claude-1 ·")], cols), "agent:block:1", "a card")
 	end
 end
 
@@ -224,7 +224,7 @@ function tests.header_and_scope()
 	has({ out[1] }, " Agents ")
 	has({ out[1] }, "All sessions · a")
 	has({ out[2] }, "◷ 09:30  All sessions ")
-	has({ out[2] }, "1 needs you · 1 failed · 2 working · 1 done · 2 idle")
+	has({ out[2] }, "2 needs you · 1 failed · 1 working · 1 done · 2 idle")
 	equal(#out[3], 0, "an empty row")
 	local st = state({ all = false })
 	out = page(data, st, 120, 40)

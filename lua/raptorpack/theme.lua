@@ -29,6 +29,16 @@ M.looks = {
 	idle = { label = "idle", colour = c.grey, dot = "○" },
 }
 
+--- The state both panels show for an agent with the `state` that it reports and
+--- `asked` open requests to it, one of M.states: blocked while it has some, and
+--- idle when unknown.
+function M.state(agent)
+	if (tonumber(agent.asked) or 0) > 0 then
+		return "blocked"
+	end
+	return M.looks[agent.state] and agent.state or "idle"
+end
+
 --- A routine's last result in the ROUTINES box; `mark` stands for `label` in a
 --- narrow row, and a blocked run's is that of AGENTS.
 M.routines = {

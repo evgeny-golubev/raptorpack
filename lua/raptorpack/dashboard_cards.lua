@@ -62,21 +62,25 @@ end
 
 local function badge(r, now)
 	local out = { theme.badge(r.state, r.agent, r.asks) }
+	if (r.asked or 0) > 0 then
+		out[2] = { " ?" .. r.asked, c.yellow }
+	end
 	local age = (r.updated or 0) > 0 and M.age(now - r.updated) or ""
 	if age ~= "" then
-		out[2] = { " · " .. age, dim }
+		out[#out + 1] = { " · " .. age, dim }
 	end
 	return out
 end
 
 local function doing(r)
-	if r.state == "blocked" or r.state == "error" then
-		local look = theme.looks[r.state]
+	if r.own_state == "blocked" or r.own_state == "error" then
+		local look = theme.looks[r.own_state]
 		return { { r.msg or look.label, look.colour } }
 	elseif r.msg then
 		return { { r.msg } }
 	end
-	return { { r.state == "working" and "Working" or "Waiting for a prompt", dim } }
+	local text = r.own_state == "working" and "Working" or r.state == "blocked" and "Has an open request"
+	return { { text or "Waiting for a prompt", dim } }
 end
 
 local function model(r, th, n)
@@ -159,8 +163,7 @@ function M.side_by_side(columns, widths)
 	return out
 end
 
---- The cards of rows[i] for i in `items` (in Go's order, the most urgent
---- first), side by side as far as they fit. `o` as for M.card.
+--- The cards of rows[i] for i in `items` (the most urgent first), side by side as far as they fit. `o` as for M.card.
 function M.cards(rows, items, cols, o)
 	if #items == 0 then
 		local s = o.all and "No coding agents are running in Rex."

@@ -112,15 +112,15 @@ function tests.clicks()
 		end
 	end
 	local grid = C.cards(rows, every, 2 * C.card_min + 1, { now = now })
-	equal(f.id_at(grid[1], 1), "agent:block:6", "the first column's card")
+	equal(f.id_at(grid[1], 1), "agent:block:1", "the first column's card")
 	equal(f.id_at(grid[1], C.card_min + 1), nil, "the gap")
-	equal(f.id_at(grid[1], C.card_min + 2), "agent:block:5", "the second column's card")
+	equal(f.id_at(grid[1], C.card_min + 2), "agent:block:6", "the second column's card")
 end
 
 function tests.selected_card_marked()
 	for _, w in ipairs({ C.card_min, 30 }) do
-		local drawn = C.card(rows[1], w, { now = now, selected = "block:6" })
-		has({ drawn[1] }, "▸ codex-1 · Publish the")
+		local drawn = C.card(rows[1], w, { now = now, selected = "block:1" })
+		has({ drawn[1] }, "▸ claude-1 · Fix the")
 		equal(rex.text.width(text(drawn[1])), w, "its width at " .. w)
 	end
 	has(C.cards(rows, every, 120, { now = now }), "▸", false)

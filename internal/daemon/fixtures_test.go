@@ -252,7 +252,7 @@ func checkDashboardFixture(t *testing.T, dir string) {
 			}
 		}
 	}
-	for _, state := range dashboard.States {
+	for _, state := range []string{rex.PaneBlocked, rex.PaneError, rex.PaneWorking, rex.PaneDone, rex.PaneIdle} {
 		if !states[state] {
 			t.Errorf("dashboard has no agent that is %s", state)
 		}

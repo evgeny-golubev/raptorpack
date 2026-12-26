@@ -1,5 +1,4 @@
-// Package dashboard builds the Dashboard: every agent in Rex, the ones that need
-// the user first.
+// Package dashboard builds the Dashboard's data: every agent in Rex.
 package dashboard
 
 import (
@@ -29,22 +28,11 @@ const (
 	promptLimit = 1_000
 )
 
-// States are the states of an Agent, in the order that the Dashboard shows them:
-// the ones that wait for the user, then working, done and idle.
-var States = []string{rex.PaneBlocked, rex.PaneError, rex.PaneWorking, rex.PaneDone, rex.PaneIdle}
-
-func rank(state string) int {
-	if i := slices.Index(States, state); i >= 0 {
-		return i
-	}
-	return len(States) - 1
-}
-
 // Snapshot is all that the daemon sends a Dashboard. Its titles, tasks,
 // messages, prompts, chats and texts of routines are masked and on one line, but a
 // routine's prompt has its lines; clean the other texts before they're shown.
 type Snapshot struct {
-	Agents []Agent `json:"agents"` // in the order of Sort
+	Agents []Agent `json:"agents"` // in Rex's order
 	// RunsRead says that every transcript has been read to its end, so an agent
 	// without Runs has none in the last hour.
 	RunsRead bool `json:"runs_read"`
@@ -75,7 +63,8 @@ type Agent struct {
 	Chat    string   `json:"chat,omitempty"`
 	Title   string   `json:"title,omitempty"` // of its session, as ClipMasked has it
 	Task    string   `json:"task,omitempty"`  // of its Hub run, as ClipMasked has it
-	State   string   `json:"state"`           // one of States
+	State   string   `json:"state"`           // what it reports, a rex.Pane… state other than unknown
+	Asked   int      `json:"asked,omitempty"` // open requests to it, as a session.Member has them
 	Msg     string   `json:"msg,omitempty"`   // what it reports to Rex that it does or needs, as ClipMasked has it
 	Updated int64    `json:"updated,omitempty"`
 	Model   string   `json:"model,omitempty"`
@@ -226,12 +215,4 @@ func Runs(all []transcript.Run, state string, now int64) []Run {
 func shownRun(at int64, last bool, state string, now int64) bool {
 	current := last && (state == rex.PaneWorking || state == rex.PaneBlocked)
 	return at != 0 && (at >= now-Hour || current)
-}
-
-// Sort orders agents by state, in the order of States; in a state the latest
-// report first, then in Rex's order.
-func Sort(agents []Agent) {
-	slices.SortStableFunc(agents, func(a, b Agent) int {
-		return cmp.Or(cmp.Compare(rank(a.State), rank(b.State)), cmp.Compare(b.Updated, a.Updated), cmp.Compare(a.Order, b.Order))
-	})
 }

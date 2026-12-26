@@ -1,5 +1,5 @@
 -- The Dashboard's agents, tabs and runs from a dashboard snapshot's data. Go
--- has collected, sorted and cut them already. Ported from v3's
+-- has collected and cut them already. Ported from v3's
 -- dashboard_data.lua.
 local f = require("extensions.raptorpack.format")
 local theme = require("extensions.raptorpack.theme")
@@ -38,7 +38,9 @@ local function row(a)
 		name = M.clean(a.name),
 		title = M.clean(a.title),
 		task = M.clean(a.task),
-		state = theme.states[M.rank(a.state)],
+		state = theme.state(a),
+		own_state = theme.state({ state = a.state }), -- without the open requests to it
+		asked = a.asked,
 		asks = a.asks,
 		msg = M.clean(a.msg),
 		updated = a.updated,
@@ -51,8 +53,9 @@ local function row(a)
 	}
 end
 
---- The agents to show, in Go's order: every session's, or with scope "own"
---- those of `own_session`.
+--- The agents to show: every session's, or with scope "own" those of
+--- `own_session`. The most urgent first, in a state the latest report, then in
+--- Rex's order.
 function M.rows(data, scope, own_session)
 	local rows = {}
 	for _, a in ipairs(data and data.agents or {}) do
@@ -60,6 +63,21 @@ function M.rows(data, scope, own_session)
 			rows[#rows + 1] = row(a)
 		end
 	end
+	local places = {}
+	for i, r in ipairs(rows) do
+		places[r] = i
+	end
+	table.sort(rows, function(a, b)
+		local x, y = ranks[a.state], ranks[b.state]
+		if x ~= y then
+			return x < y
+		end
+		x, y = a.updated or 0, b.updated or 0
+		if x ~= y then
+			return x > y
+		end
+		return places[a] < places[b]
+	end)
 	return rows
 end
 

@@ -11,15 +11,6 @@ local plain = f.plain
 local bold, dim = c.bold, c.dim
 local efforts, level, percent = f.efforts, f.level, f.percent
 
---- The member's state, one of theme.states: blocked also while it has open
---- requests, and idle when unknown.
-function M.state(m)
-	if m.state == "blocked" or (tonumber(m.asked) or 0) > 0 then
-		return "blocked"
-	end
-	return theme.looks[m.state] and m.state or "idle"
-end
-
 --- n cells, a fraction of them lit in `colour`, the rest dimmed.
 local function gauge(fraction, n, colour, on, off)
 	local lit = math.max(0, math.min(n, math.floor(fraction * n + 0.5)))
@@ -174,7 +165,7 @@ function M.box(data, cols, now, folded, focus)
 	if model == "" then
 		model = name
 	end
-	f.section(out, cols, accent, model .. " · main", { theme.badge(M.state(m), m.agent, m.asks) }, function(n)
+	f.section(out, cols, accent, model .. " · main", { theme.badge(theme.state(m), m.agent, m.asks) }, function(n)
 		local rows = {}
 		local reading = tonumber(data.reading)
 		if reading then

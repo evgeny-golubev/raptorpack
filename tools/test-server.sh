@@ -766,9 +766,9 @@ fed_dashboard_steps() {
 		return 1
 	}
 	: >"$N/cli.log"
-	press "$S" "$DASH" arrow_up || return 1
-	wait_capture "$DASH" "▸ ✕ docs" || return 1
 	press "$S" "$DASH" arrow_down || return 1
+	wait_capture "$DASH" "▸ ✕ docs" || return 1
+	press "$S" "$DASH" arrow_up || return 1
 	wait_capture "$DASH" "▸ ● api" || return 1
 	press "$S" "$DASH" "]" "]" || return 1
 	wait_capture "$DASH" "↑↓ routine · Enter go" || return 1

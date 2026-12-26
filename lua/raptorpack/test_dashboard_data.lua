@@ -31,22 +31,22 @@ local file = assert(io.open(dir .. "../../testdata/snap/dashboard.json", "r"))
 local data = rex.json.decode(file:read("*a")).data
 file:close()
 
--- Every session's agents, in Go's order.
+-- Every session's agents, the most urgent first.
 local rows = D.rows(data, "all", "session:1")
 equal(
 	list(rows, block),
-	"block:6, block:5, block:1, block:2, block:4, block:7, block:3",
-	"every session's agents in the snapshot's order"
+	"block:1, block:6, block:5, block:2, block:4, block:7, block:3",
+	"every session's agents in order"
 )
-equal(rows[1].msg, "Push to https://•••@git.example/site?", "what it needs")
-equal(rows[3].model, "Opus 4.7", "the model")
-equal(rows[3].used, 42.5, "the context in use")
+equal(rows[2].msg, "Push to https://•••@git.example/site?", "what it needs")
+equal(rows[1].model, "Opus 4.7", "the model")
+equal(rows[1].used, 42.5, "the context in use")
 equal(rows[4].hub, true, "a Hub run")
 equal(rows[4].task, "Review the login change", "its task")
 equal(rows[4].title, nil, "no title")
 equal(#rows[4].runs, 0, "no runs")
 
-equal(D.newest(rows), 3, "the agent that reported last")
+equal(D.newest(rows), 1, "the agent that reported last")
 
 -- Tabs: the session with the most urgent agent first, then its tabs.
 local tabs = D.tabs(rows)
@@ -55,15 +55,15 @@ local function tab(t)
 end
 equal(
 	list(tabs, tab),
-	"session:2/window:3 blocked 1+6, session:1/window:2 error 2+5, session:1/window:1 working 3+4+7",
+	"session:1/window:1 blocked 1+4+7, session:1/window:2 error 3+5, session:2/window:3 blocked 2+6",
 	"tab order"
 )
-equal(tabs[1].session .. " › " .. tabs[1].tab, "home › site", "a tab's labels")
+equal(tabs[3].session .. " › " .. tabs[3].tab, "home › site", "a tab's labels")
 
 -- Scope "own": the Dashboard's session only.
 local own = D.rows(data, "own", "session:1")
-equal(list(own, block), "block:5, block:1, block:2, block:4, block:3", "the own session's agents")
-equal(list(D.tabs(own), tab), "session:1/window:2 error 1+4, session:1/window:1 working 2+3+5", "its tabs")
+equal(list(own, block), "block:1, block:5, block:2, block:4, block:3", "the own session's agents")
+equal(list(D.tabs(own), tab), "session:1/window:1 blocked 1+3+5, session:1/window:2 error 2+4", "its tabs")
 equal(#D.rows(data, "own", nil), 0, "own session unknown")
 
 -- LAST ACTIVITY: the newest first, with lengths.
@@ -125,9 +125,28 @@ local asking = D.rows({
 		agent("s1", "w3", 2, "done"),
 	},
 })
-equal(asking[1].asks, nil, "doesn't ask")
-equal(asking[2].asks, true, "asks")
-equal(list(D.tabs(asking), tab), "s1/w3 done 3, s1/w1 idle 1, s1/w2 idle 2", "the tabs' order and states")
+equal(asking[2].asks, nil, "doesn't ask")
+equal(asking[3].asks, true, "asks")
+equal(list(D.tabs(asking), tab), "s1/w3 done 1, s1/w1 idle 2, s1/w2 idle 3", "the tabs' order and states")
+
+-- In a state the latest report first, then Rex's order; open requests to an
+-- agent make it as urgent as one that needs the user.
+local function report(id, state, updated, asked)
+	return { session_id = "s1", tab_id = id, block_id = id, state = state, updated = updated, asked = asked }
+end
+local sorted = D.rows({
+	agents = {
+		report("idle", "idle", 9),
+		report("old", "done", 1),
+		report("asked", "working", 2, 1),
+		report("new", "done", 5),
+		report("same", "done", 5),
+		report("failed", "error"),
+		report("blocked", "blocked", 3),
+	},
+})
+equal(list(sorted, block), "blocked, asked, failed, new, same, old, idle", "the order")
+equal(sorted[2].state .. " " .. sorted[2].own_state, "blocked working", "its own state stays")
 
 -- States.
 equal(D.rank("blocked"), 1, "needs you first")

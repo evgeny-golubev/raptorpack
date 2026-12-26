@@ -1,12 +1,12 @@
  Agents  Routines                                                                                    All sessions · a  ⚙
-◷ 09:30  All sessions                                               1 needs you · 1 failed · 2 working · 1 done · 2 idle
+◷ 09:30  All sessions                                               2 needs you · 1 failed · 1 working · 1 done · 2 idle
 
-╭ TABS ───────────────────────────── 3 ╮ ╭ ▸ claude-1 · Fix the login ───────────────────────────────── ● working · 1m ╮
-│ home                                 │ │ Running the login tests                                                     │
-│   ● site                           2 │ │ Opus 4.7  ▮▮▮▯▯ high                                       ctx ▰▰▰▱▱▱▱▱ 43% │
-│ work                                 │ │ ⌂ ~/api                                                          work › api │
-│   ✕ docs                           2 │ ╰─────────────────────────────────────────────────────────────────────────────╯
-│ ▸ ● api                            3 │ ╭ codex-1 ⇄ · Review the login change ──────────────────────── ● working · 3m ╮
+╭ TABS ───────────────────────────── 3 ╮ ╭ ▸ claude-1 · Fix the login ──────────────────────────── ● needs you ?1 · 1m ╮
+│ work                                 │ │ Running the login tests                                                     │
+│ ▸ ● api                            3 │ │ Opus 4.7  ▮▮▮▯▯ high                                       ctx ▰▰▰▱▱▱▱▱ 43% │
+│   ✕ docs                           2 │ │ ⌂ ~/api                                                          work › api │
+│ home                                 │ ╰─────────────────────────────────────────────────────────────────────────────╯
+│   ● site                           2 │ ╭ codex-1 ⇄ · Review the login change ──────────────────────── ● working · 3m ╮
 ╰──────────────────────────────────────╯ │ Working                                                                     │
                                          │ codex                                                                 ctx - │
 ╭ ROUTINES ───────────────── 8 · + add ╮ │ ⌂ ~/api                                                          work › api │
