@@ -199,8 +199,8 @@ function M.scrolls_activity(st, cache)
 end
 
 --- The keys that work now, the most important first; the last ones go when
---- `cols` cells don't hold them all.
-local function footer(st, cache, cols)
+--- `cols` cells don't hold them all. `agent` is the selected row, if any.
+local function footer(st, cache, agent, cols)
 	local keys = {}
 	local function add(on, key)
 		if on then
@@ -218,6 +218,7 @@ local function footer(st, cache, cols)
 	add(boxes, (st.folded or {})[st.focus] and "z unfold" or "z fold")
 	add(#posts > 0, "PgUp PgDn page")
 	add(true, "q close")
+	add(boxes and (agent.state == "idle" or agent.state == "done"), "m message")
 	add(true, "a scope")
 	while #keys > 1 and rex.text.width(table.concat(keys, " · ")) > cols do
 		table.remove(keys)
@@ -299,11 +300,11 @@ function M.rows(data, st, cache, cols, height, notices)
 	cols, height = math.max(1, cols), math.max(1, height)
 	-- Without the bar, the header, the empty row and the footer.
 	cache.page = math.max(1, height - 4 - #notices)
-	local rows, tabs, _, tab = {}, {}, nil, nil
+	local rows, tabs, selected, tab = {}, {}, nil, nil
 	cache.boxes, cache.posts = {}, nil
 	local lines, kept
 	if data then
-		rows, tabs, _, tab = M.reselect(st, data)
+		rows, tabs, selected, tab = M.reselect(st, data)
 	end
 	if cache.settings then
 		lines, kept = settings_rows(data, cache, cols)
@@ -325,7 +326,7 @@ function M.rows(data, st, cache, cols, height, notices)
 	for i = cache.scroll + 1, cache.scroll + cache.page do
 		out[#out + 1] = lines[i] or {}
 	end
-	out[#out + 1] = footer(st, cache, cols)
+	out[#out + 1] = footer(st, cache, rows[selected], cols)
 	while #out > height do
 		table.remove(out)
 	end

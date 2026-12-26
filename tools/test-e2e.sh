@@ -1611,6 +1611,55 @@ smoke_e2e_dashboard() {
 	return "$ok"
 }
 
+# m asks for a message to codex-1, and the daemon types it there. A script
+# that names the Dashboard types nothing.
+message_steps() {
+	"$RP" dashboard --for "$TCLAUDE" || return 1
+	within 50 one_dashboard floating || dashboard_refused "no single floating Agent Dashboard" || return 1
+	rx block call -b "$DASH" resize '{"columns":120,"rows":100}' >/dev/null || return 1
+	within_ms 4000 dashboard_shown || dashboard_refused "no claude-1 and codex-1 cards" || return 1
+	shows "$DASH" "╭ ▸ codex-1 " || click_text "$DASH" "╭ codex-1 " || return 1
+	wait_capture "$DASH" "╭ ▸ codex-1 " || return 1
+	before=$(typed_lines)
+	if out=$("$RP" message --dashboard "$DASH" --agent "$TCODEX" -- "not the user" 2>&1); then
+		echo "a script may send as the user: $out" >&2
+		return 1
+	fi
+	case $out in
+	*"only a Dashboard that RaptorPack opened"*) ;;
+	*)
+		echo "a script's message failed for another reason: $out" >&2
+		return 1
+		;;
+	esac
+	press "$T" "$DASH" m m || return 1
+	wait_capture "$DASH" "Message to codex-1" || return 1
+	for key in h i; do
+		press "$T" "$DASH" "$key" "$key" || return 1
+	done
+	press "$T" "$DASH" enter || return 1
+	wait_capture "$DASH" "Sent to codex-1" || dashboard_refused "no toast after the message" || return 1
+	within 50 typed_grew "$before" && [ "$(tail -1 "$N/typed.codex")" = hi ] || {
+		echo "codex-1 did not get hi once: $(cat "$N/typed.codex")" >&2
+		return 1
+	}
+}
+
+typed_grew() {
+	[ "$(typed_lines)" = $(($1 + 1)) ]
+}
+
+smoke_e2e_dashboard_message() {
+	[ -n "$TCODEX" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	message_steps
+	ok=$?
+	close_dashboards
+	return "$ok"
+}
+
 # From the test shell, a focus of the open Dashboard and a jump that closes
 # it, each under 500 ms.
 dashboard_calls() {
@@ -2409,6 +2458,7 @@ guarded smoke_e2e_hub_toggle_stop
 guarded smoke_e2e_rex_do_hub
 guarded timing_e2e_hub
 guarded smoke_e2e_dashboard
+guarded smoke_e2e_dashboard_message
 guarded timing_e2e_dashboard
 guarded smoke_e2e_routine_agent
 guarded smoke_e2e_routine_oneshot

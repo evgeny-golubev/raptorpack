@@ -111,6 +111,45 @@ local function go(self, block)
 	run_cli(self, { "focus", "--agent", block, "--dashboard", self.id })
 end
 
+-- Why an agent in these states takes no message.
+local refusals = { blocked = "needs you", error = "has failed", working = "is working" }
+
+--- Asks for a message to the selected agent and has the daemon type it there.
+local function write_message(self)
+	if self.cache.settings then
+		return
+	end
+	local rows, _, at = page.reselect(self.state, data(self))
+	local to = rows[at]
+	if not to then
+		return
+	end
+	local name = to.name or to.agent
+	if refusals[to.state] then
+		snap.toast(self, name .. " " .. refusals[to.state] .. ", so it takes no message now")
+		return
+	end
+	local hint = "No text field here: write in the pane of " .. name
+	if type(self.input) ~= "function" then
+		snap.toast(self, hint)
+		return
+	end
+	self:after(0, function()
+		local text, err = self:input({ title = "Message to " .. name, text = "" })
+		if self.cache.closed then
+			return
+		end
+		if err then
+			snap.toast(self, hint)
+		elseif type(text) == "string" and text:find("%S") then
+			local ok, failure = cli.run({ "message", "--dashboard", self.id, "--agent", to.block_id, "--", text })
+			if not self.cache.closed then
+				snap.toast(self, ok and "Sent to " .. name or failure)
+			end
+		end
+	end)
+end
+
 --- Selects tab `k`'s most urgent agent, unless the tab is selected already.
 local function select_tab(self, rows, tabs, k, selected)
 	if tabs[k] and k ~= selected then
@@ -274,6 +313,7 @@ local own_keys = {
 			go(self, self.state.selected)
 		end
 	end,
+	m = write_message,
 	a = toggle_scope,
 	[","] = toggle_settings,
 	q = function(self)
@@ -371,6 +411,7 @@ local bindable = {
 	{ "left", "Previous Agent" },
 	{ "right", "Next Agent" },
 	{ "enter", "Open Message or Go to Agent" },
+	{ "m", "Message to Agent" },
 	{ "a", "All Sessions or This One" },
 	{ "q", "Close Dashboard" },
 	{ ",", "Settings" },

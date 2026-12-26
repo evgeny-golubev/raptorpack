@@ -334,6 +334,10 @@ function tests.footer_names_the_keys_that_work()
 		"Enter go" .. rest:gsub("unfold", "fold"),
 		"nothing to select in LAST ACTIVITY"
 	)
+	for _, id in ipairs({ "block:3", "block:4" }) do
+		local keys = footer(state({ selected = id, want = false }), 80)
+		equal(keys, tabs_keys .. " · z fold · q close · m message · a scope", "an idle and a done agent")
+	end
 	equal(footer(state(), 80, { runs_read = true }), "q close · a scope", "no agents")
 end
 

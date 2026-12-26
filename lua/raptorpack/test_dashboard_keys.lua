@@ -605,6 +605,69 @@ function tests.a_failure_toasts_and_stays()
 	equal(#st.runs, 2, "Enter works again")
 end
 
+function tests.m_sends_a_message()
+	local b = ready()
+	local asked, answer = {}, "-go `$HOME`\non"
+	function b:input(spec)
+		asked[#asked + 1] = spec
+		return answer
+	end
+	b.state.selected = "block:3"
+	st.def.keys.m(b)
+	equal(#asked, 0, "the input is asked in a task")
+	run()
+	equal(asked[1].title, "Message to claude-2", "input title")
+	equal(asked[1].text, "", "input text")
+	equal(st.runs[1], "message --dashboard dash --agent block:3 -- " .. answer .. " timeout=nil", "the call")
+	has(draw(b), "\n! Sent to claude-2\n")
+	b.state.selected, b.state.focus = "block:4", "chat"
+	press(b, "m")
+	has(st.runs[2], "--agent block:4 ")
+	answer = " \n"
+	press(b, "m")
+	answer = nil
+	press(b, "m")
+	equal(#asked, 4, "each asks")
+	equal(#st.runs, 2, "an empty or cancelled input sends nothing")
+	press(b, ",", "m", ",")
+	equal(#asked, 4, "not in the settings")
+	answer, st.ok = "x", false
+	press(b, "m")
+	has(draw(b), "\n! the agent is gone\n")
+end
+
+function tests.m_is_refused()
+	local b = ready()
+	function b.input()
+		error("asked")
+	end
+	for id, why in pairs({
+		["block:1"] = "claude-1 is working",
+		["block:5"] = "pi-1 has failed",
+		["block:6"] = "codex-1 needs you",
+	}) do
+		b.state.selected = id
+		press(b, "m")
+		has(draw(b), "\n! " .. why .. ", so it takes no message now\n")
+	end
+	b.state.selected = "block:3"
+	b.input = nil
+	press(b, "m")
+	has(draw(b), "\n! No text field here: write in the pane of claude-2\n")
+	b.cache.toast = nil
+	function b.input()
+		return nil, "input refused"
+	end
+	press(b, "m")
+	has(draw(b), "\n! No text field here: write in the pane of claude-2\n")
+	publish(11, 101, function(e)
+		e.data.agents = {}
+	end)
+	poll()
+	press(b, "m")
+	equal(#st.runs, 0, "nothing sent")
+end
+
 function tests.q_and_escape_close()
 	local b = ready()
 	press(b, "q", "escape")
@@ -662,7 +725,7 @@ function tests.press_method_runs_the_keys()
 		equal(type(st.def.keys[k.key]), "function", "key " .. k.key)
 		titles[k.key] = k.title
 	end
-	for _, key in ipairs({ ",", "[", "]", "z", "up", "down", "enter", "tab", "shift+tab" }) do
+	for _, key in ipairs({ ",", "[", "]", "z", "up", "down", "enter", "m", "tab", "shift+tab" }) do
 		equal(type(titles[key]), "string", "the title of " .. key)
 	end
 	local all = b.state.all
