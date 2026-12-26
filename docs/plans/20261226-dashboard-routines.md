@@ -318,12 +318,12 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 11
 
-- [ ] a third step with `routines` (name unique in any case, prompt, folder, session label, tab name, agent, model, mode, reuse, schedule, limit_seconds, enabled, added_by, next_at, missed_at, missed_count, last_window) and `routine_runs` (routine, hub run, request, pane, started, ended, state, by hand, error, answer)
-- [ ] add, change, switch, delete, list; checks for the name, an existing absolute folder, a known agent, `existing` only with interactive, and a one-time date in the future when it is switched on
-- [ ] start and end a run, keep the last 10 of each routine
-- [ ] `Due(now)` as in "Approach", in one transaction with the new next start
-- [ ] write tests for all of it, a database of 2.5.1 that is brought up to date with its data kept, one that 2.5's steps refuse, and the cleaning of Hub runs and threads that a routine's run names
-- [ ] run tests - must pass
+- [x] a third step with `routines` (name unique in any case, prompt, folder, session label, tab name, agent, model, mode, reuse, schedule, limit_seconds, enabled, added_by, next_at, missed_at, missed_count, last_window) and `routine_runs` (routine, hub run, request, pane, started, ended, state, by hand, error, answer)
+- [x] add, change, switch, delete, list; checks for the name, an existing absolute folder, a known agent, `existing` only with interactive, and a one-time date in the future when it is switched on
+- [x] start and end a run, keep the last 10 of each routine
+- [x] `Due(now)` as in "Approach", in one transaction with the new next start
+- [x] write tests for all of it, a database of 2.5.1 that is brought up to date with its data kept, one that 2.5's steps refuse, and the cleaning of Hub runs and threads that a routine's run names
+- [x] run tests - must pass
 
 ### Task 13: Tabs and Hub runs for routines
 

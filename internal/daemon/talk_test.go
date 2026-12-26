@@ -926,7 +926,7 @@ func TestDaemonUpgradesAnOlderDatabase(t *testing.T) {
 	var got string
 	err = db.QueryRow(`SELECT label || ' ' || (SELECT count(imported) FROM threads) || ' ' || (SELECT user_version FROM pragma_user_version) FROM tabs`).Scan(&got)
 	uiMust(t, err, db.Close())
-	if got != "mine 0 2" {
+	if got != "mine 0 3" {
 		t.Errorf("the database has %q", got)
 	}
 }

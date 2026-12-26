@@ -252,5 +252,5 @@ func TestImportIntoAnOlderDatabase(t *testing.T) {
 	runWant(t, h.importAll(), nil, "Copied from RaptorPack 3:\n  - 2 chat threads of the tab \"api\", to ")
 	h.wantRows("SELECT label || ' ' || coalesce(imported, 'none') FROM threads JOIN tabs ON tabs.id = tab_id ORDER BY threads.id",
 		"mine none", "api v3/1", "api v3/2")
-	h.wantRows("PRAGMA user_version", "2")
+	h.wantRows("PRAGMA user_version", "3")
 }

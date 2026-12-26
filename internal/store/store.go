@@ -1,4 +1,4 @@
-// Package store keeps conversations and Hub runs in raptorpack.db.
+// Package store keeps conversations, Hub runs and routines in raptorpack.db.
 package store
 
 import (
@@ -22,9 +22,12 @@ var ErrNewer = errors.New("a newer RaptorPack wrote this database, so update thi
 //go:embed schema.sql
 var schema string
 
+//go:embed routines.sql
+var routines string
+
 // steps make the tables. The database has the number of those that it went
 // through, so a released step never changes: a new one goes to the end.
-var steps = []string{schema, importedThreads}
+var steps = []string{schema, importedThreads, routines}
 
 // importedThreads marks the threads that setup --import made of 1.x's chats, by
 // the workspace and the message that started them, such as ws-1a2b/m3. Each is

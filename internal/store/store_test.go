@@ -150,6 +150,39 @@ func TestUpgrade(t *testing.T) {
 	s.want(t, "SELECT count(*) FROM good", "0")
 }
 
+// A database of 2.5.1 has the first two steps.
+func TestUpgradeFrom25(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "raptorpack.db")
+	s := testOpen(t, path, steps[:2])
+	s.addTab(t, 1, nil)
+	s.addAsk(t, 1, 1, 1, "answered", 1, 1)
+	s.exec(t, `INSERT INTO threads (id, tab_id, imported) VALUES (2, 1, 'ws-1/m1')`)
+	s.exec(t, `INSERT INTO hub_runs (id, tab_id, agent, mode, folder, instance_id, rex_seen_at, started_at)
+		VALUES ('a', 1, 'pi', 'oneshot', '/x', 'i1', 1, 1)`)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.want(t, "PRAGMA user_version", "3")
+	s.want(t, "SELECT name FROM members", "claude-1")
+	s.want(t, "SELECT coalesce(imported, '-') FROM threads ORDER BY id", "- ws-1/m1")
+	s.want(t, "SELECT text FROM posts", "why?")
+	s.want(t, "SELECT state FROM requests", "answered")
+	s.want(t, "SELECT id FROM hub_runs", "a")
+	s.want(t, "SELECT count(*) FROM routines", "0")
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := open(t.Context(), path, steps[:2]); !errors.Is(err, ErrNewer) {
+		t.Errorf("2.5's steps give the error %v", err)
+	}
+}
+
 func TestNotOurs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "raptorpack.db")
 	s := testOpen(t, path, append(slices.Clone(steps), `CREATE TABLE later (a TEXT);`))
@@ -302,6 +335,9 @@ func TestWrongStates(t *testing.T) {
 	s.exec(t, `INSERT INTO members (tab_id, agent, number, state, role) VALUES (1, 'pi', 1, 'away', 'hub')`)
 	run := `INSERT INTO hub_runs (id, tab_id, agent, mode, folder, instance_id, rex_seen_at, started_at, `
 	s.exec(t, run+`resume_argv, dock_side, dock_share) VALUES ('pi-1_a', 1, 'pi', 'partner', '/x', 'i1', 1, 1, '["pi"]', 'left', 40)`)
+	routine := `INSERT INTO routines (prompt, folder, agent, name, mode, reuse) VALUES ('x', '/x', 'pi', `
+	s.exec(t, routine+`'Tests', 'oneshot', 0)`)
+	s.exec(t, `INSERT INTO routine_runs (routine_id, started_at, state) VALUES (1, 1, 'running')`)
 
 	for what, query := range map[string]string{
 		"a second answer":                    answer,
@@ -326,6 +362,17 @@ func TestWrongStates(t *testing.T) {
 		"a run that was stopped but is done": `UPDATE hub_runs SET ended_at = 1, status = 'done', stopped_by = 'user'`,
 		"a side without a share":             `UPDATE hub_runs SET dock_share = NULL`,
 		"a resume command that isn't JSON":   `UPDATE hub_runs SET resume_argv = 'pi --resume'`,
+		"a routine's name twice":             routine + `'tests', 'oneshot', 0)`,
+		"a routine without a name":           routine + `'', 'oneshot', 0)`,
+		"a routine as a partner":             routine + `'b', 'partner', 0)`,
+		"a oneshot by an existing agent":     routine + `'b', 'oneshot', 1)`,
+		"a next start while it's off":        `UPDATE routines SET schedule = '0 9 * * *', next_at = 1`,
+		"a next start without a schedule":    `UPDATE routines SET enabled = 1, next_at = 1`,
+		"a missed start without its time":    `UPDATE routines SET missed_count = 1`,
+		"two runs of a routine at once":      `INSERT INTO routine_runs (routine_id, started_at, state) VALUES (1, 2, 'running')`,
+		"an ended run that still goes on":    `UPDATE routine_runs SET ended_at = 2`,
+		"a routine's run in no known state":  `UPDATE routine_runs SET ended_at = 2, state = 'lost'`,
+		"a run of no routine":                `INSERT INTO routine_runs (routine_id, started_at, state) VALUES (2, 1, 'running')`,
 	} {
 		if err := s.try(t, query); err == nil || !strings.Contains(err.Error(), "constraint") {
 			t.Errorf("%s: got the error %v", what, err)
