@@ -18,15 +18,12 @@ M.routine_prefix = "routine:"
 M.run_prefix = "run:"
 
 local dim, violet = f.colours.dim, box_routines.colour
+local plain, with_id = f.one_line, f.with_id
 local label_width = 12
 -- A run's answer goes under its row when fewer cells are left beside it.
 local answer_min = 20
 local kept_runs = 10 -- of each routine, as Go's keepRuns
 local help_width = 80
-
-local function plain(s)
-	return (f.plain(s):gsub("%s+", " "))
-end
 
 --- The routines by folder, in a folder in Go's order.
 local function sorted(data)
@@ -84,21 +81,12 @@ function M.select(data, cache)
 	return list, at
 end
 
-local function with_id(row, id)
-	local out = {}
-	for i, s in ipairs(row) do
-		out[i] = { s[1], s[2], id = id }
-	end
-	return out
-end
-
 local function list_box(list, at, w, height, focus, home)
-	local out = {}
-	f.section(out, w, violet, "ROUTINES", box_routines.count(#list), function(n)
+	return f.top_section(w, violet, "ROUTINES", box_routines.count(#list), function(n)
 		local lines, selected = {}, 1
 		for i, r in ipairs(list) do
 			if i == 1 or r.folder ~= list[i - 1].folder then
-				lines[#lines + 1] = { { cards.short_path(plain(r.folder), home), dim } }
+				lines[#lines + 1] = { { f.short_path(plain(r.folder), home), dim } }
 			end
 			local row = box_routines.row(r, n, i == at, w >= f.box_min)
 			lines[#lines + 1] = with_id(row, M.routine_prefix .. r.name)
@@ -106,8 +94,6 @@ local function list_box(list, at, w, height, focus, home)
 		end
 		return f.window(lines, math.max(1, height - (w < f.box_min and 1 or 2)), selected, selected)
 	end, { focus = focus })
-	table.remove(out, 1) -- the section's blank first row
-	return out
 end
 
 --- The prompt's own lines, wrapped to n cells; an indent stays.
@@ -132,14 +118,13 @@ local function field(out, n, label, value, style)
 end
 
 local function details_box(r, w, home)
-	local out = {}
 	local state = r.on and { "● on", f.colours.mint } or { "○ off", dim }
 	local look = look_of(r.state)
 	local right = look and { state, { " · ", dim }, { look.label, look.colour } } or { state }
-	f.section(out, w, violet, plain(r.name), right, function(n)
+	return f.top_section(w, violet, plain(r.name), right, function(n)
 		local rows = prompt_rows(r.prompt, n)
 		rows[#rows + 1] = {}
-		field(rows, n, "Folder", cards.short_path(plain(r.folder), home))
+		field(rows, n, "Folder", f.short_path(plain(r.folder), home))
 		field(rows, n, "Agent", plain(r.agent), { fg = theme.of(r.agent).agent })
 		local schedule = plain(r.schedule)
 		field(rows, n, "Schedule", schedule ~= "" and schedule or "none, starts by hand")
@@ -154,8 +139,6 @@ local function details_box(r, w, home)
 		end
 		return rows
 	end)
-	table.remove(out, 1)
-	return out
 end
 
 --- What a run says for itself: why it failed, or its answer.
@@ -211,10 +194,8 @@ local function runs_box(r, w, cache, now)
 	return out
 end
 
---- How to add the first one.
 local function no_routines(cols)
-	local out = {}
-	f.section(out, math.min(cols, help_width), violet, "ROUTINES", box_routines.count(0), function(n)
+	return f.top_section(math.min(cols, help_width), violet, "ROUTINES", box_routines.count(0), function(n)
 		local rows = {}
 		for i, text in ipairs({
 			"No routines yet. A routine is a saved prompt for a project folder. It starts on a schedule, or when you run it.",
@@ -226,8 +207,6 @@ local function no_routines(cols)
 		end
 		return rows
 	end, { focus = true })
-	table.remove(out, 1)
-	return out
 end
 
 --- The page's rows for `cols` cells, with the list at most `height` rows

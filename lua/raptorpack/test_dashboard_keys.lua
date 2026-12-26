@@ -569,6 +569,30 @@ function tests.routines_box_clicks()
 	equal(b.state.folded.routines, true, "the title folds")
 end
 
+function tests.a_routine_stays_where_it_was_clicked()
+	local b = ready()
+	for i, name in ipairs({ "● Changelog", "● API docs" }) do
+		b.cache.scroll, b.cache.away = 5, true
+		click(b, name, 80, 12)
+		equal(b.cache.scroll, 5, "the page doesn't move")
+		equal(#st.runs, i - 1, "a click selects")
+		click(b, name, 80, 12)
+		equal(#st.runs, i, "a second one opens")
+	end
+end
+
+function tests.a_hidden_routines_box_gets_no_keys()
+	local b = ready()
+	click(b, "● Triage")
+	publish(11, 101, function(e)
+		e.data.agents = {}
+	end)
+	poll()
+	press(b, "down", "r", "space", "x", "enter")
+	equal(b.cache.routine, "Triage", "the arrows don't move in it")
+	equal(#st.runs, 0, "and no key acts")
+end
+
 local function on_routines()
 	local b = ready()
 	press(b, "tab")
@@ -692,6 +716,10 @@ function tests.tab_switches_pages()
 	press(b, ",", "tab")
 	equal(b.state.page, "agents", "from the settings")
 	equal(b.cache.settings, nil, "which it closes")
+	b.cache.scroll, b.cache.away = 20, true
+	click(b, "Routines", 80, 12)
+	has(draw(b, 80, 12), "● " .. b.cache.routine)
+	press(b, "tab")
 	equal(#st.runs, 0, "no CLI call")
 end
 

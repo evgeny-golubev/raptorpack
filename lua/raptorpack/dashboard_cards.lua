@@ -42,20 +42,12 @@ local function gauge(fraction, n, colour, on, off)
 	return { { string.rep(on, lit), colour }, { string.rep(off, n - lit), dim } }
 end
 
---- A folder as ~/… in the user's home.
-function M.short_path(path, home)
-	if home and home ~= "" and (path == home or path:sub(1, #home + 1) == home .. "/") then
-		return "~" .. path:sub(#home + 1)
-	end
-	return path
-end
-
-local function agent_name(r)
+function M.agent_name(r)
 	return r.name or r.agent or "agent"
 end
 
 local function title(r)
-	local name = agent_name(r) .. (r.hub and " ⇄" or "")
+	local name = M.agent_name(r) .. (r.hub and " ⇄" or "")
 	local about = r.title or r.task
 	return about and name .. " · " .. about or name
 end
@@ -102,7 +94,7 @@ local function model(r, th, n)
 end
 
 local function place(r, th, all, n, home)
-	local folder = r.folder and { { "⌂ ", { fg = th.clock } }, { M.short_path(r.folder, home) } } or {}
+	local folder = r.folder and { { "⌂ ", { fg = th.clock } }, { f.short_path(r.folder, home) } } or {}
 	local names = { all and r.session or nil }
 	names[#names + 1] = r.tab
 	return f.spread(folder, #names > 0 and { { table.concat(names, " › "), dim } } or {}, n, true)
@@ -113,13 +105,10 @@ end
 function M.card(r, w, o)
 	local th = theme.of(r.agent)
 	local accent = { fg = th.accent }
-	local rows = {}
 	local mark = r.block_id ~= nil and r.block_id == o.selected and "▸ " or ""
-	f.section(rows, w, accent, mark .. title(r), badge(r, o.now), function(n)
+	local rows = f.top_section(w, accent, mark .. title(r), badge(r, o.now), function(n)
 		return { doing(r), model(r, th, n), place(r, th, o.all, n, o.home) }
 	end)
-	-- The section's blank first row.
-	table.remove(rows, 1)
 	for i, row in ipairs(rows) do
 		rows[i] = f.pad(row, w)
 		for _, s in ipairs(rows[i]) do

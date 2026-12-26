@@ -85,7 +85,7 @@ end
 local data = rex.json.decode(assert(read(snap_dir .. "dashboard.json"))).data
 
 local function state(fields)
-	local st = { all = true, home = "/src", own_session = "session:2", want = data.start_tab, focus = "tabs" }
+	local st = { all = true, own_session = "session:2", want = data.start_tab, focus = "tabs" }
 	for k, v in pairs(fields or {}) do
 		st[k] = v
 	end
@@ -93,7 +93,9 @@ local function state(fields)
 end
 
 local function page(d, st, cols, height, cache, notices)
-	return V.rows(d, st, cache or {}, cols, height, notices or {})
+	cache = cache or {}
+	cache.home = "/src"
+	return V.rows(d, st, cache, cols, height, notices or {})
 end
 
 --- The titles of the page's reversed spans.
@@ -388,6 +390,11 @@ function tests.routines_box()
 	equal(reversed(page(data, st, 120, 45, cache)), "TABS", "not while another box has the keys")
 	lacks(page({ runs_read = true, agents = data.agents }, st, 120, 45), "ROUTINES")
 
+	st.focus = "routines"
+	equal(V.selected_routine(data, st, cache).name, "Flaky tests", "the one for the keys")
+	page({ runs_read = true, routines = data.routines }, st, 120, 45, cache)
+	equal(V.selected_routine(data, st, cache), nil, "none while no agents hide the box")
+
 	local many = { runs_read = true, agents = data.agents, routines = {} }
 	for i = 1, 40 do
 		many.routines[i] =
@@ -432,6 +439,15 @@ function tests.settings_scroll_to_the_selected_one()
 	equal(text(out[#out]), "Tab page · q close · a scope", "no box's keys")
 	cache.settings.row = 1
 	has(page(data, state(), 80, 12, cache), "▸ Auto-show sidecar")
+end
+
+function tests.a_card_taller_than_the_page_shows_its_title()
+	for _, scroll in ipairs({ 0, 40 }) do
+		has(
+			page(data, state({ selected = "block:2", want = false }), 80, 8, { scroll = scroll }),
+			"╭ ▸ codex-1 ⇄"
+		)
+	end
 end
 
 --- The sidecar's CHAT and the Dashboard's, below their titles.

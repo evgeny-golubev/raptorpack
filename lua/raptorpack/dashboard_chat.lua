@@ -54,7 +54,7 @@ local function run_row(run, when, now, n)
 	local r = run.row
 	local colours = theme.of(r.agent)
 	local mark, right = run_end(run, now)
-	local name = r.name or r.agent or "agent"
+	local name = cards.agent_name(r)
 	return f.spread({
 		{ when .. " ", dim },
 		mark,

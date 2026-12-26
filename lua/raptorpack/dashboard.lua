@@ -126,28 +126,16 @@ local function write_message(self)
 	if not to then
 		return
 	end
-	local name = to.name or to.agent
+	local name = cards.agent_name(to)
 	if refusals[to.own_state] then
 		snap.toast(self, name .. " " .. refusals[to.own_state] .. ", so it takes no message now")
 		return
 	end
 	local hint = "No text field here: write in the pane of " .. name
-	if type(self.input) ~= "function" then
-		snap.toast(self, hint)
-		return
-	end
-	self:after(0, function()
-		local text, err = self:input({ title = "Message to " .. name, text = "" })
-		if self.cache.closed then
-			return
-		end
-		if err then
-			snap.toast(self, hint)
-		elseif type(text) == "string" and text:find("%S") then
-			local ok, failure = cli.run({ "message", "--dashboard", self.id, "--agent", to.block_id, "--", text })
-			if not self.cache.closed then
-				snap.toast(self, ok and "Sent to " .. name or failure)
-			end
+	sidecar.ask_text(self, "Message to " .. name, hint, function(text)
+		local ok, failure = cli.run({ "message", "--dashboard", self.id, "--agent", to.block_id, "--", text })
+		if not self.cache.closed then
+			snap.toast(self, ok and "Sent to " .. name or failure)
 		end
 	end)
 end
@@ -202,7 +190,7 @@ end
 local function step_post(self, step)
 	local o, posts = open_chat(self)
 	if o and #posts > 0 then
-		local at = page.index_of(posts, o.selected)
+		local at = format.index_of(posts, o.selected)
 		o.selected = posts[at and math.max(1, math.min(#posts, at + step)) or #posts]
 		o.reveal, self.cache.reveal = true, "chat"
 	end
@@ -210,8 +198,8 @@ end
 
 --- Selects the routine `step` on, the first one at first.
 local function step_routine(self, step)
-	local names = box_routines.names(data(self) or {}, self.state.folded)
-	local at = page.index_of(names, self.cache.routine)
+	local names = page.routine_names(data(self) or {}, self.state, self.cache)
+	local at = format.index_of(names, self.cache.routine)
 	self.cache.routine = names[at and math.max(1, math.min(#names, at + step)) or 1] or self.cache.routine
 	self.cache.reveal = "routines"
 end
@@ -267,7 +255,7 @@ end
 
 local function show_page(self, i)
 	self.state.page = page.pages[i].id
-	self.cache.settings = nil
+	self.cache.settings, self.cache.away = nil, false
 end
 
 local function toggle_settings(self)
@@ -327,7 +315,7 @@ local own_keys = {
 			return
 		end
 		local o, posts = open_chat(self)
-		if o and page.index_of(posts, o.selected) then
+		if o and format.index_of(posts, o.selected) then
 			o.open = o.open ~= o.selected and o.selected or nil
 			o.reveal, self.cache.reveal = true, "chat"
 			return
@@ -520,7 +508,9 @@ local function click(self, id)
 			end
 		end
 	end
-	self.cache.reveal, self.cache.away = nil, false
+	-- A second click has to find the routine where the first one did.
+	local in_box = routine ~= nil and not on_page
+	self.cache.reveal, self.cache.away = in_box and "routines" or nil, in_box
 	self:redraw()
 end
 
@@ -541,7 +531,7 @@ M.type = {
 		if frame.width < 1 or frame.height < 1 then
 			return
 		end
-		st.home = os.getenv("HOME")
+		self.cache.home = os.getenv("HOME")
 		local toast = self.cache.toast
 		local notices = view.notices(frame.width, banner(self), toast and toast.text)
 		local rows = page.rows(data(self), st, self.cache, frame.width, frame.height, notices)

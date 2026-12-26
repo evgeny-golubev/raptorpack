@@ -7,7 +7,6 @@
 -- `st`, the block's saved state, of which M.reselect sets the selection:
 --   all          all sessions are shown, else only `own_session`'s
 --   own_session  the Dashboard's own session id
---   home         the user's home, for folders as ~/…
 --   selected     the selected agent's block id
 --   index        its place in the shown rows, for when it goes
 --   want         the id of a tab to select, when it has agents
@@ -16,6 +15,7 @@
 --   page         the id of the page of M.pages shown, else the first
 --
 -- `cache`, which M.rows updates:
+--   home         the user's home, for folders as ~/…, which the block sets
 --   bar          the tab bar's click columns (tabs.bar)
 --   chat         box_chat.chat's options for tab `chat_tab`; another tab
 --                starts with new ones, at its newest post
@@ -48,18 +48,10 @@ M.scope_id = "scope"
 M.pages = { { id = "agents", label = "Agents" }, { id = "routines", label = "Routines" } }
 
 local dim, bold = f.colours.dim, f.colours.bold
+local with_id = f.with_id
 
 local function text(s, style)
 	return { { s, style } }
-end
-
---- The row with `id` on each span that has none.
-local function with_id(row, id)
-	local out = {}
-	for i, s in ipairs(row) do
-		out[i] = { s[1], s[2], id = s.id or id }
-	end
-	return out
 end
 
 --- Lists the box that `rows` ends with in cache.boxes, and has a click on its
@@ -85,8 +77,7 @@ end
 --- rows, with the tab at `selected` marked: a longer list shows the part
 --- around that one.
 function M.tabs_box(tabs, w, selected, height, folded, focus)
-	local out = {}
-	f.section(out, w, f.colours.aqua, "TABS", text(tostring(#tabs), dim), function(n)
+	return f.top_section(w, f.colours.aqua, "TABS", text(tostring(#tabs), dim), function(n)
 		local lines, at = {}, 1
 		for k, t in ipairs(tabs) do
 			if t.session and (k == 1 or t.session_id ~= tabs[k - 1].session_id) then
@@ -102,9 +93,6 @@ function M.tabs_box(tabs, w, selected, height, folded, focus)
 		end
 		return f.window(lines, math.max(1, height - (w < f.box_min and 1 or 2)), at, at)
 	end, f.box_state("tabs", folded, focus))
-	-- The section's blank first row.
-	table.remove(out, 1)
-	return out
 end
 
 local function agent_at(rows, block_id)
@@ -176,24 +164,15 @@ local function kept_rows(lines, st, cache)
 end
 
 --- Puts cache.scroll in range, and on the rows `kept` unless the user
---- scrolled them away.
+--- scrolled them away; of more rows than a page, on the first ones.
 local function place(cache, kept, total)
 	local scroll, page = cache.scroll or 0, cache.page
 	if kept and not cache.away then
-		scroll = math.max(kept[2] - page, math.min(scroll, kept[1] - 1))
+		scroll = math.min(kept[1] - 1, math.max(scroll, kept[2] - page))
 	end
 	cache.scroll = math.max(0, math.min(scroll, total - page))
 	if not kept or kept[1] > cache.scroll and kept[2] <= cache.scroll + page then
 		cache.away = false
-	end
-end
-
---- The index of `value` in `list`, or nil.
-function M.index_of(list, value)
-	for i, v in ipairs(list) do
-		if v == value then
-			return i
-		end
 	end
 end
 
@@ -202,9 +181,20 @@ function M.scrolls_activity(st, cache)
 	return st.focus == "activity" and not (st.folded or {}).activity and (cache.activity or {}).more
 end
 
+--- The names of the routines that ROUTINES shows, none while it is folded or
+--- the page is without it.
+function M.routine_names(data, st, cache)
+	for _, box in ipairs(cache.boxes or {}) do
+		if box.id == "routines" then
+			return box_routines.names(data, st.folded)
+		end
+	end
+	return {}
+end
+
 --- The routine that the keys act on while ROUTINES has them, or nil.
 function M.selected_routine(data, st, cache)
-	if st.focus == "routines" and M.index_of(box_routines.names(data, st.folded), cache.routine) then
+	if st.focus == "routines" and f.index_of(M.routine_names(data, st, cache), cache.routine) then
 		return box_routines.find(data, cache.routine)
 	end
 end
@@ -221,15 +211,15 @@ local function footer(data, st, cache, agent, cols)
 	end
 	local boxes = #cache.boxes > 0
 	local posts = st.focus == "chat" and cache.posts or {}
-	local routine = boxes and M.selected_routine(data, st, cache)
+	local routine = M.selected_routine(data, st, cache)
 	add(boxes and st.focus == "tabs", "↑↓ tab")
 	add(#posts > 0, "↑↓ message")
 	add(boxes and M.scrolls_activity(st, cache), "↑↓ scroll")
-	add(boxes and st.focus == "routines" and #box_routines.names(data, st.folded) > 0, "↑↓ routine")
+	add(st.focus == "routines" and #M.routine_names(data, st, cache) > 0, "↑↓ routine")
 	add(routine, routine and box_routines.space_hint(routine))
 	add(routine, "r run")
 	add(routine and routine.state == "missed", "x skip")
-	local opens = routine or M.index_of(posts, cache.chat and cache.chat.selected)
+	local opens = routine or f.index_of(posts, cache.chat and cache.chat.selected)
 	add(boxes, opens and "Enter open" or "Enter go")
 	add(boxes, "[ ] box")
 	add(boxes, "←→ agent")
@@ -264,7 +254,8 @@ local function details(data, st, cache, rows, tab, cols, height)
 	end
 	cache.activity = cache.activity or {}
 	local now = view.clock()
-	local out = cards.cards(rows, tab.rows, cols, { all = st.all, now = now, home = st.home, selected = st.selected })
+	local out =
+		cards.cards(rows, tab.rows, cols, { all = st.all, now = now, home = cache.home, selected = st.selected })
 	local function activity(n)
 		return chat.activity(data, rows, cols, n, now, st.folded, st.focus, cache.activity)
 	end
@@ -343,7 +334,7 @@ function M.rows(data, st, cache, cols, height, notices)
 		lines = { f.fit(text("Looking for " .. (st.page or M.pages[1].id) .. "…", dim), cols) }
 	elseif st.page == "routines" then
 		local id
-		lines, id = routines_page.rows(data, cache, cols, cache.page, st.home)
+		lines, id = routines_page.rows(data, cache, cols, cache.page, cache.home)
 		kept = id and rows_with(lines, id)
 	else
 		lines = body(data, st, cache, rows, tabs, tab, cols)

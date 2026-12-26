@@ -18,7 +18,7 @@ end
 
 --- An agent's text on one line, without terminal controls; nil when empty.
 function M.clean(s)
-	s = f.plain(s):gsub("%s+", " ")
+	s = f.one_line(s)
 	return s ~= "" and s or nil
 end
 
