@@ -264,6 +264,139 @@ function tests.fits_any_width()
 	end
 end
 
+-- 10 posts, "post 1." to "post 10.".
+local function ten_posts()
+	local talk = { chat = {}, earlier = 4 }
+	for i = 1, 10 do
+		talk.chat[i] = { post = i, reply = true, from = "pi-" .. i, at = at(i), text = "post " .. i .. "." }
+	end
+	return talk
+end
+
+function tests.empty_options_change_nothing()
+	for _, talk in ipairs({ load("chat_talk").talk, council_talk() }) do
+		for _, cols in ipairs({ 24, 40, 80 }) do
+			local encode = rex.json.encode
+			equal(encode(box.chat(talk, cols, nil, nil, {})), encode(box.chat(talk, cols)), "at " .. cols)
+			equal(encode(box.chat(talk, cols, nil, nil, { height = 50 })), encode(box.chat(talk, cols)), "all fits")
+		end
+	end
+end
+
+function tests.scrolls()
+	local talk = ten_posts()
+	local o = { height = 8 }
+	local rows = box.chat(talk, 60, nil, nil, o)
+	equal(#rows, 8, "the height")
+	equal(o.page, 5, "a page")
+	equal(o.scroll, 0, "starts at the newest")
+	has(rows, "post 10.")
+	has(rows, "post 6.")
+	lacks(rows, "post 5.")
+	has(rows, "Dashboard ↗ · +4 earlier")
+
+	o.scroll = 1
+	rows = box.chat(talk, 60, nil, nil, o)
+	has(rows, "Dashboard ↗ · ↓ 1 more")
+	lacks(rows, "earlier")
+	lacks(rows, "post 10.")
+	has(rows, "post 5.")
+
+	o.scroll = 100
+	rows = box.chat(talk, 60, nil, nil, o)
+	equal(o.scroll, 5, "not past the oldest")
+	has(rows, "post 1.")
+	equal(#rows, 8, "the height at the oldest")
+
+	box.chat(talk, 60, { chat = true }, nil, o)
+	equal(o.scroll, 5, "a folded box keeps its place")
+
+	o.scroll = -3
+	box.chat(talk, 60, nil, nil, o)
+	equal(o.scroll, 0, "not past the newest")
+
+	equal(#box.chat(talk, 24, nil, nil, o), 8, "a narrow one's height")
+	equal(o.page, 6, "and page")
+	box.chat(talk, 60, nil, nil, { height = 1 })
+end
+
+function tests.selects()
+	local talk = council_talk()
+	local rows = box.chat(talk, 40, nil, nil, { selected = 5 })
+	equal(style(rows, "you").reverse, true, "the selected post")
+	equal(style(rows, "you").bold, true, "still bold")
+	equal(style(rows, "claude-1").reverse, nil, "its request's state")
+	equal(screen(rows), screen(box.chat(talk, 40)), "the same text")
+	equal(style(box.chat(talk, 40, nil, nil, { selected = 99 }), "you").reverse, nil, "a post that is gone")
+end
+
+function tests.reveals_the_selected()
+	local talk = ten_posts()
+	local o = { height = 8, selected = 3, reveal = true }
+	has(box.chat(talk, 60, nil, nil, o), "post 3.")
+	equal(o.scroll, 3, "as its first row")
+	equal(o.reveal, nil, "only once")
+	o.scroll = 0
+	lacks(box.chat(talk, 60, nil, nil, o), "post 3.")
+	o.scroll, o.selected, o.reveal = 5, 7, true
+	box.chat(talk, 60, nil, nil, o)
+	equal(o.scroll, 3, "as its last row")
+	o.selected, o.reveal = 5, true
+	box.chat(talk, 60, nil, nil, o)
+	equal(o.scroll, 3, "it is in view")
+
+	talk.chat[8].full = string.rep("line\n", 20)
+	o = { height = 8, selected = 8, open = 8, reveal = true }
+	local rows = box.chat(talk, 60, nil, nil, o)
+	has({ rows[3] }, "post 8.")
+	equal(o.scroll, 18, "a post taller than the box: its first rows")
+end
+
+function tests.opens()
+	local talk = council_talk()
+	talk.chat[3].text = "Redis, we…"
+	talk.chat[3].full = "Redis, we run it\n\nalready " .. string.rep("and ", 12) .. "so\27[31m on"
+	local rows = box.chat(talk, 40, nil, nil, { open = 6 })
+	fits(rows, 40, "opened")
+	has(
+		rows,
+		"│   ↳ unknown for codex-1  Redis 09:02 │\n"
+			.. "│     Redis, we run it                 │\n"
+			.. "│     already and and and and and and  │\n"
+			.. "│     and and and and and and so on    │\n"
+			.. "│   ↳ pi-1"
+	)
+	equal(#box.chat(talk, 40, nil, nil, { open = 5 }), #box.chat(talk, 40) + 1, "only the question, not its states")
+	has(box.chat(talk, 40, nil, nil, { open = 5 }), "│     Which cache do we take?")
+	for cols = 1, 80 do
+		fits(box.chat(talk, cols, nil, nil, { open = 6, selected = 6, height = 9 }), cols, "opened")
+	end
+end
+
+function tests.no_link()
+	local talk = council_talk()
+	local rows = box.chat(talk, 40, nil, nil, { no_link = true })
+	equal(text(rows[2]), "╭ CHAT " .. string.rep("─", 32) .. "╮", "only the title")
+	equal(id_cell(rows[2], box.dashboard), nil, "no span to click")
+	talk.earlier = 3
+	has(box.chat(talk, 40, nil, nil, { no_link = true }), "─ +3 earlier ╮")
+end
+
+function tests.error_and_empty_with_options()
+	local o = { height = 8, no_link = true, empty = "No posts yet." }
+	local rows = box.chat({}, 40, nil, nil, o)
+	has(rows, "│ No posts yet.")
+	equal(style(rows, "No posts yet.").dim, true, "dim")
+	rows = box.chat({ error = "locked" }, 40, nil, nil, o)
+	has(rows, "│ ✗ locked")
+	lacks(rows, "No posts")
+	local talk = ten_posts()
+	talk.error = "locked"
+	o.scroll = 100
+	rows = box.chat(talk, 40, nil, nil, o)
+	has({ rows[3] }, "✗ locked")
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

@@ -28,6 +28,7 @@ type ChatLine struct {
 	State threads.RequestState `json:"state,omitempty"`
 	At    int64                `json:"at"`
 	Text  string               `json:"text,omitempty"`
+	Full  string               `json:"full,omitempty"` // more of a cut Text, not in a Snapshot's JSON
 }
 
 // Held is a request that its agent left to the user.
@@ -61,7 +62,11 @@ func (t *Talk) SetChat(found []threads.Thread) {
 		}
 	}
 	t.Chat = limited(t.Chat, func(l *ChatLine) {
-		l.From, l.Text = ChatName(l.From), oneLine(l.Text, maxText)
+		text := l.Text
+		l.From, l.Text = ChatName(l.From), oneLine(text, maxText)
+		if l.Text != oneLine(text, maxFull) {
+			l.Full = fullText(text)
+		}
 	})
 }
 
@@ -142,6 +147,22 @@ func speaker(s threads.Speaker) string {
 		return "you"
 	}
 	return cmp.Or(s.Name, string(s.Author))
+}
+
+// maxFull is the most characters of a line's Full.
+const maxFull = 4000
+
+// fullText is a text with its line breaks, without credentials, as oneLine cuts it.
+func fullText(text string) string {
+	lines := strings.Split(cut(text, 10*maxFull), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(ui.Clean(line), " ")
+	}
+	text = transcript.Mask(strings.Join(lines, "\n"))
+	if runes := []rune(text); len(runes) > maxFull {
+		return string(runes[:maxFull-1]) + "…"
+	}
+	return text
 }
 
 // oneLine is the start of a text on one line, without credentials. The first cut only

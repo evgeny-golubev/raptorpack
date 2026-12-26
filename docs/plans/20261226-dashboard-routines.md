@@ -164,11 +164,11 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 2
 
-- [ ] `box_chat.chat` takes options: a height with a scroll offset, the selected post, the opened post, and no Dashboard link; without them its rows stay byte for byte
-- [ ] an opened post shows its whole text wrapped under its line
-- [ ] a line of the Dashboard's snapshot has `full`, the masked text up to 4,000 characters with its line breaks, only when the line was cut; the sidecar's has none
-- [ ] write tests for scrolling, selecting, opening, the read error, and `full` with a long, a masked and a short post, and in a snapshot that is too large
-- [ ] run tests - must pass
+- [x] `box_chat.chat` takes options: a height with a scroll offset, the selected post, the opened post, and no Dashboard link; without them its rows stay byte for byte
+- [x] an opened post shows its whole text wrapped under its line
+- [x] a line of the Dashboard's snapshot has `full`, the masked text up to 4,000 characters with its line breaks, only when the line was cut; the sidecar's has none
+- [x] write tests for scrolling, selecting, opening, the read error, and `full` with a long, a masked and a short post, and in a snapshot that is too large
+- [x] run tests - must pass
 
 ### Task 5: The Dashboard's new page
 

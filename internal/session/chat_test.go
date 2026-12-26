@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -133,4 +134,31 @@ func TestChatCutQuestion(t *testing.T) {
 	equal(t, "earlier with a question first", plain.Talk.Earlier, 10)
 	equal(t, "a question first stays", got[0], 1)
 	equal(t, "and its first reply", got[1], 2)
+}
+
+func TestChatFull(t *testing.T) {
+	line := func(text string) ChatLine {
+		s := chatOf([]threads.Post{chatSay(1, chatUser, text)})
+		data, err := json.Marshal(s)
+		if err != nil || strings.Contains(string(data), `"full"`) {
+			t.Errorf("the sidecar's snapshot has full, or fails with %v", err)
+		}
+		return s.Talk.Chat[0]
+	}
+	words := strings.TrimSpace(strings.Repeat("word ", 80))
+
+	equal(t, "short", line("one\ntwo").Full, "")
+	equal(t, "at the limit", line(strings.Repeat("x ", 149)+"xx").Full, "")
+	equal(t, "only spaces cut", line("one"+strings.Repeat(" ", 500)+"two").Full, "")
+	equal(t, "line breaks", line("one\r\n\n\x1b[31mtwo\tthree\n"+words).Full, "one\n\ntwo three\n"+words)
+	equal(t, "cut inside a character", line(strings.Repeat("é", 151)).Full, strings.Repeat("é", 151))
+	equal(t, "long", line(strings.Repeat("é", 5000)).Full, strings.Repeat("é", 3999)+"…")
+	equal(t, "4,000 characters", line(strings.Repeat("é", 4000)).Full, strings.Repeat("é", 4000))
+
+	equal(t, "masked", line(words+"\npassword: hunter2\nbye").Full, words+"\npassword: •••\nbye")
+	start := strings.Repeat("é ", 1990)
+	masked := line(start + "password=" + strings.Repeat("secret", 20)).Full
+	equal(t, "masked before the cut", masked, start+"password=•••")
+	masked = line(start + "api_token=" + strings.Repeat("secret", 20) + " " + words).Full
+	equal(t, "a cut that ends in the masked value", strings.Contains(masked, "secret"), false)
 }

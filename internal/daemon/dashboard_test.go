@@ -664,6 +664,9 @@ func TestDashboardChats(t *testing.T) {
 	if last.From != "you" || !strings.HasPrefix(last.Text, "post 32 word") || len(strings.TrimSuffix(last.Text, "…")) != 300 {
 		t.Errorf("the last line: %+v", last)
 	}
+	if want := "post 32 " + strings.TrimSpace(strings.Repeat("word ", 80)); last.Full != want {
+		t.Errorf("its whole text: %q, want %q", last.Full, want)
+	}
 	if web, known := chats["t2"]; !known || web.Chat != nil {
 		t.Errorf("a tab without posts: %+v, known %v", web, known)
 	}
@@ -697,5 +700,37 @@ func TestDashboardSizeCut(t *testing.T) {
 	}
 	if got := write("run", large); !got.RunsCut || got.Agents[0].Runs != nil || got.Chats != nil || len(got.Agents) != 1 {
 		t.Errorf("too large without its runs: cut %v, %d chats", got.RunsCut, len(got.Chats))
+	}
+}
+
+func TestDashboardSizeWithoutFull(t *testing.T) {
+	isolate(t)
+	d := newDashTrial(t)
+	log := d.logged()
+	chats := map[string]sessiontab.Talk{"t1": {Chat: []sessiontab.ChatLine{{Text: "chat…", Full: "small"}}}}
+	write := func(run string) dashboard.Snapshot {
+		d.dashboards.write(dashboard.Snapshot{
+			Agents: []dashboard.Agent{{BlockID: "a", Runs: []dashboard.Run{{At: 1, Text: run}}}},
+			Chats:  chats,
+		})
+		return d.last()
+	}
+	if got := write("run"); got.Chats["t1"].Chat[0].Full != "small" {
+		t.Errorf("one that fits: %+v", got)
+	}
+	large := strings.Repeat("x", dashboardLimit)
+	chats["t1"].Chat[0].Full = large
+	got := write("run")
+	if line := got.Chats["t1"].Chat[0]; line.Full != "" || line.Text != "chat…" || got.RunsCut || got.Agents[0].Runs == nil {
+		t.Errorf("too large with whole posts: cut %v, %d bytes of the post", got.RunsCut, len(line.Full))
+	}
+	if chats["t1"].Chat[0].Full != large {
+		t.Error("the caller's chats were changed")
+	}
+	if !strings.Contains(log.String(), `left_out="whole posts"`) {
+		t.Errorf("the log doesn't say what was left out:\n%s", log)
+	}
+	if got := write(large); !got.RunsCut || got.Chats["t1"].Chat[0].Text != "chat…" || got.Chats["t1"].Chat[0].Full != "" {
+		t.Errorf("too large with its runs too: cut %v, %d chats", got.RunsCut, len(got.Chats))
 	}
 }

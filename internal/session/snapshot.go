@@ -298,7 +298,10 @@ func (s Snapshot) MarshalJSON() ([]byte, error) {
 		m.Effort = cut(m.Effort, maxRunName)
 	})
 	s.Talk.Error = cut(s.Talk.Error, maxQuestion)
-	s.Talk.Chat = limited(lastN(s.Talk.Chat, maxChat), func(l *ChatLine) { short(&l.From, &l.To, &l.Text) })
+	s.Talk.Chat = limited(lastN(s.Talk.Chat, maxChat), func(l *ChatLine) {
+		short(&l.From, &l.To, &l.Text)
+		l.Full = "" // only the Dashboard opens posts
+	})
 	s.Talk.Held = limited(firstN(s.Talk.Held, MaxHeld), func(h *Held) {
 		short(&h.Name, &h.From)
 		h.Why = cut(h.Why, maxQuestion)

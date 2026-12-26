@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
@@ -307,16 +308,20 @@ func (d *dashboards) readTab(ctx context.Context, id string, said conversation) 
 }
 
 // write puts the snapshot in its files, which the writer leaves alone when it is
-// the same as before. One that is too large goes without its runs, then also without
-// its chats.
+// the same as before. One that is too large goes without the whole text of cut posts,
+// then also without its runs, then without its chats.
 func (d *dashboards) write(s dashboard.Snapshot) {
 	data, err := json.Marshal(s)
 	size, cut := len(data), ""
 	if err == nil && len(data) > dashboardLimit {
+		s.Chats, cut = withoutFull(s.Chats), "whole posts"
+		data, err = json.Marshal(s)
+	}
+	if err == nil && len(data) > dashboardLimit {
 		for i := range s.Agents {
 			s.Agents[i].Runs = nil
 		}
-		s.RunsCut, cut = true, "runs"
+		s.RunsCut, cut = true, "whole posts and runs"
 		data, err = json.Marshal(s)
 	}
 	if err == nil && len(data) > dashboardLimit {
@@ -335,4 +340,17 @@ func (d *dashboards) write(s dashboard.Snapshot) {
 		return
 	}
 	d.writing = true
+}
+
+// withoutFull is a copy, since the next write shares the chats.
+func withoutFull(chats map[string]sessiontab.Talk) map[string]sessiontab.Talk {
+	short := make(map[string]sessiontab.Talk, len(chats))
+	for id, talk := range chats {
+		talk.Chat = slices.Clone(talk.Chat)
+		for i := range talk.Chat {
+			talk.Chat[i].Full = ""
+		}
+		short[id] = talk
+	}
+	return short
 }
