@@ -619,6 +619,24 @@ func TestRoutineAgentClosed(t *testing.T) {
 	}
 }
 
+// The Hub ends the request to its own agent, also when it sees the closed pane last.
+func TestRoutineNewAgentClosed(t *testing.T) {
+	d := newRoutineTrial(t)
+	r := d.adds(func(r *routine.Routine) { interactive(r); r.Schedule = "" })
+	uiMust(t, d.r.start(t.Context(), r.ID))
+	run := d.gets().Runs[0]
+	d.agentIn(run.Block, rex.PaneIdle)
+	eventually(t, "the agent is here", func() bool { return strings.Contains(d.names(), "codex-2 here") })
+	d.later(restoreWait)
+	d.h.mu.Lock()
+	d.rex.ClosePane(run.Block)
+	eventually(t, "the agent is away", func() bool { return strings.Contains(d.names(), "codex-2 away") })
+	d.looks()
+	d.wants("before the Hub looks", "running")
+	d.h.mu.Unlock()
+	d.ends("after it", "failed: Request 1 failed: codex-2 ended and won't come back.")
+}
+
 // After its restart Rex can bring the panes back late.
 func TestRoutineAgentAwayAfterRexRestarts(t *testing.T) {
 	d := newRoutineTrial(t)

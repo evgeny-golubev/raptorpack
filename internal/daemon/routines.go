@@ -440,7 +440,7 @@ func (r *routines) requestEnd(run *routine.Run) (over bool, err error) {
 			note = p.Text // the last one says why it failed or expired
 		}
 	}
-	if state.Open() && closed && r.hubs.paneGone(run.Block) {
+	if run.HubRun == "" && state.Open() && closed && r.hubs.paneGone(run.Block) { // the Hub sees to its own
 		// Or an agent that takes over the name would still get it.
 		if err := r.hubs.talk.threads.Cancel(r.hubs.ctx, threads.Caller{Author: threads.Raptorpack}, run.Request, r.hubs.talk.now()); err != nil {
 			return false, err
