@@ -39,6 +39,7 @@ local function row(a)
 		title = M.clean(a.title),
 		task = M.clean(a.task),
 		state = theme.states[M.rank(a.state)],
+		asks = a.asks,
 		msg = M.clean(a.msg),
 		updated = a.updated,
 		model = M.clean(a.model),

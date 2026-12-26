@@ -131,6 +131,30 @@ function tests.state_on_the_right()
 	has(box.box(data, 40, now, {}), "● needs you", true)
 end
 
+function tests.asks()
+	local data = load("claude_session")
+	local m = data.members[1]
+	m.asks = true
+	for state, want in pairs({
+		done = "? asks you",
+		idle = "? asks you",
+		unknown = "? asks you",
+		blocked = "● needs you",
+		error = "✕ failed",
+		working = "● working",
+	}) do
+		m.state = state
+		local rows = box.box(data, 40, now, {})
+		has(rows, want, true)
+		has(rows, "asks you", want == "? asks you")
+		equal(colour(rows, "? asks you"), want == "? asks you" and "yellow" or nil, state .. "'s colour")
+	end
+	m.state, m.asked = "idle", 1
+	local rows = box.box(data, 40, now, {})
+	has(rows, "● needs you", true)
+	has(rows, "asks you", false)
+end
+
 function tests.folded()
 	local rows = box.box(load("codex_limits"), 40, now, { main = true })
 	equal(#rows, 2, "blank row and title")

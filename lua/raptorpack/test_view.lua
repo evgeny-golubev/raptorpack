@@ -548,6 +548,42 @@ function tests.states()
 	equal(M.box_main.state({ state = "idle", asked = 1 }), "blocked", "asked")
 end
 
+function tests.asks()
+	local function drawn(state, asks, asked)
+		local env = load("two_agents")
+		local m = env.data.members[2]
+		m.state, m.asks, m.asked = state, asks, asked
+		local rows = view.rows(env, 60, {})
+		for _, row in ipairs(rows) do
+			if row.agent == "block:2" then
+				return row, text(rows[1])
+			end
+		end
+	end
+	for _, state in ipairs({ "done", "idle" }) do
+		local row, header = drawn(state, true)
+		has({ row }, "? asks you")
+		equal(text(row):find(state, 1, true), nil, state .. " in MEMBERS")
+		for _, s in ipairs(row) do
+			if s[1] == "? asks you" then
+				equal(s[2].fg, "yellow", "its colour")
+			end
+		end
+		local _, plain_header = drawn(state)
+		equal(header, plain_header, "the counts of a " .. state .. " agent that asks")
+		has({ { { header } } }, "1 " .. state)
+	end
+	for _, case in ipairs({
+		{ "blocked", "● needs you" },
+		{ "working", "● working" },
+		{ "idle", "● needs you", 1 },
+	}) do
+		local row = drawn(case[1], true, case[3])
+		has({ row }, case[2])
+		equal(text(row):find("asks you", 1, true), nil, case[1] .. " asks")
+	end
+end
+
 function tests.tabs()
 	local tabs = M.tabs
 	local list = tabs.list()

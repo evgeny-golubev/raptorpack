@@ -119,7 +119,7 @@ local function member_row(m, picked, n)
 		{ name ~= "" and name or "agent", bold },
 	}
 	local model = plain(m.model or "") ~= "" and { { " · " .. plain(m.model), dim } } or {}
-	local st = { { "  " }, theme.badge(box_main.state(m), m.agent) }
+	local st = { { "  " }, theme.badge(box_main.state(m), m.agent, m.asks) }
 	local right = {}
 	local asked = tonumber(m.asked) or 0
 	if asked > 0 then

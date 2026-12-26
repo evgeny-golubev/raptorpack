@@ -151,6 +151,25 @@ function tests.order()
 	equal(last, #M.theme.states, "up to idle")
 end
 
+function tests.asks()
+	for state, want in pairs({
+		done = "? asks you",
+		idle = "? asks you",
+		blocked = "● needs you",
+		error = "✕ failed",
+		working = "● working",
+	}) do
+		local top = { card({ agent = "claude", state = state, asks = true, updated = now - 120 }, 80)[1] }
+		has(top, want .. " · 2m")
+		has(top, "asks you", want == "? asks you")
+		for _, s in ipairs(top[1]) do
+			if s[1] == "? asks you" then
+				equal(s[2].fg, "yellow", "its colour")
+			end
+		end
+	end
+end
+
 function tests.long_title_clipped()
 	for _, w in ipairs({ C.card_min, 30 }) do
 		has({ C.card(rows[5], w, { now = now })[1] }, "…")

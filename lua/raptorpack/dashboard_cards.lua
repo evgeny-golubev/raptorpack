@@ -60,7 +60,7 @@ local function title(r)
 end
 
 local function badge(r, now)
-	local out = { theme.badge(r.state, r.agent) }
+	local out = { theme.badge(r.state, r.agent, r.asks) }
 	local age = (r.updated or 0) > 0 and M.age(now - r.updated) or ""
 	if age ~= "" then
 		out[2] = { " · " .. age, dim }

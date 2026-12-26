@@ -174,7 +174,7 @@ function M.box(data, cols, now, folded, focus)
 	if model == "" then
 		model = name
 	end
-	f.section(out, cols, accent, model .. " · main", { theme.badge(M.state(m), m.agent) }, function(n)
+	f.section(out, cols, accent, model .. " · main", { theme.badge(M.state(m), m.agent, m.asks) }, function(n)
 		local rows = {}
 		local reading = tonumber(data.reading)
 		if reading then

@@ -30,8 +30,11 @@ M.looks = {
 }
 
 --- The mark and label of `state` as a span; working is in the accent of agent
---- kind `kind`.
-function M.badge(state, kind)
+--- kind `kind`. With `asks`, a done or idle agent asks the user something.
+function M.badge(state, kind, asks)
+	if asks and (state == "done" or state == "idle") then
+		return { "? asks you", c.yellow }
+	end
 	local look = M.looks[state]
 	return { look.dot .. " " .. look.label, state == "working" and { fg = M.of(kind).accent } or look.colour }
 end

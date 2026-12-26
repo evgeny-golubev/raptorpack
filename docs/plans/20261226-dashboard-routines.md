@@ -264,10 +264,10 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 8
 
-- [ ] both panels show `? asks you` in yellow instead of `✓ done` or `○ idle`
-- [ ] the counts, the order and the pond stay as they are
-- [ ] write tests for both panels, also with a blocked and a working agent
-- [ ] run tests - must pass
+- [x] both panels show `? asks you` in yellow instead of `✓ done` or `○ idle`
+- [x] the counts, the order and the pond stay as they are
+- [x] write tests for both panels, also with a blocked and a working agent
+- [x] run tests - must pass
 
 ### Task 10: A message to an idle agent
 

@@ -117,6 +117,18 @@ equal(
 	"ties in Rex's order"
 )
 
+-- An agent that asks counts and sorts as the state it has.
+local asking = D.rows({
+	agents = {
+		agent("s1", "w1", 0, "idle"),
+		{ session_id = "s1", tab_id = "w2", block_id = "b1", order = 1, state = "idle", asks = true },
+		agent("s1", "w3", 2, "done"),
+	},
+})
+equal(asking[1].asks, nil, "doesn't ask")
+equal(asking[2].asks, true, "asks")
+equal(list(D.tabs(asking), tab), "s1/w3 done 3, s1/w1 idle 1, s1/w2 idle 2", "the tabs' order and states")
+
 -- States.
 equal(D.rank("blocked"), 1, "needs you first")
 equal(D.rank("idle"), 5, "idle last")
