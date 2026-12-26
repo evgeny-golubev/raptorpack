@@ -15,6 +15,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/rex/rextest"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
 // tabRex adds new tabs and sessions to the fake Rex, which doesn't know them.
@@ -26,11 +27,15 @@ type tabRex struct {
 	asked   []string // what was opened, such as "session:1 api /src"
 	focused bool     // one of them took the focus
 	down    func()   // called before the answer
+	opening func()   // called before one opens
 }
 
 func (r *tabRex) Call(ctx context.Context, method string, payload, out any) (uint64, error) {
 	if method != "session.new_window" && method != "session.create" {
 		return r.API.Call(ctx, method, payload, out)
+	}
+	if r.opening != nil {
+		r.opening()
 	}
 	type tab struct {
 		Label  string `json:"window_label"`
@@ -262,6 +267,29 @@ func TestRoutineSessionCreated(t *testing.T) {
 	got, err = d.finds(routine.Routine{})
 	if err != nil || got.Session != "shop" || got.Label != "shop" {
 		t.Errorf("without any session %+v, %v", got, err)
+	}
+}
+
+// A panel gets its answer while Rex still opens the tab.
+func TestRoutineRunNoWaitNewTab(t *testing.T) {
+	d := newRoutineCalls(t)
+	d.adds(func(r *routine.Routine) { r.Tab = "jobs" })
+	opening, released := make(chan struct{}), make(chan struct{})
+	d.fake.opening = func() { close(opening); <-released }
+	start := time.Now()
+	got := d.calls(d.shell, wire.MethodRoutineRun, wire.RoutineStart{RoutineName: wire.RoutineName{Name: "nightly"}, NoWait: true})
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Errorf("answered after %s", took)
+	}
+	<-opening
+	if len(got.Runs) != 1 || got.Runs[0].State != "running" {
+		t.Errorf("answered with %+v", got.Runs)
+	}
+	close(released)
+	eventually(t, "the agent has started", func() bool { return d.gets().Runs[0].Block != "" })
+	d.r.background.Wait()
+	if want := d.work + " jobs " + d.folder; d.fake.opened() != want {
+		t.Errorf("opened %s, want %s", d.fake.opened(), want)
 	}
 }
 

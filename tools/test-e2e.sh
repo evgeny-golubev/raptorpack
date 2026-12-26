@@ -1982,7 +1982,8 @@ end"
 }
 
 # A new agent in a background tab. Its run fails when the user closes the tab,
-# and the next one opens a new tab, where the agent stays after its answer.
+# and the next one opens a new tab, where the agent stays after its answer, also
+# once a later start has added another one.
 smoke_e2e_routine_new() {
 	[ -n "$RPANE" ] || {
 		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
@@ -2014,7 +2015,23 @@ if err then error(err) end" >/dev/null || return 1
 	argv_grew codex "$before"
 	new=$(routine_tab nightly)
 	[ -n "$new" ] && [ "$new" != "$tab" ] || routine_refused review "the next run opened no new tab, but '$new' after '$tab'" || return 1
-	[ -n "$(hub_blocks "$RS")" ] || routine_refused review "the agent is gone after its answer"
+	first=$(hub_blocks "$RS")
+	[ -n "$first" ] || routine_refused review "the agent is gone after its answer" || return 1
+
+	before=$(argv_lines codex)
+	routine_starts review || return 1
+	routine_ends review "done" "stub codex did its task" || return 1
+	argv_grew codex "$before"
+	both=$(hub_blocks "$RS")
+	[ "$(printf '%s\n' "$both" | grep -c .)" = 2 ] && printf '%s\n' "$both" | grep -qxF "$first" ||
+		routine_refused review "after the next start there are the agents '$both', not '$first' and a new one" || return 1
+	for block in $both; do
+		within 50 agent_runs "$block" || routine_refused review "no agent runs in $block any more" || return 1
+	done
+}
+
+agent_runs() {
+	[ "$("$RP" status --json | json_get 'scalar grep { $_->{block_id} eq "'"$1"'" } @{ $v->{agents} }')" = 1 ]
 }
 
 # A routine whose folder is gone says so, and starts nothing.
