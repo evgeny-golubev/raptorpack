@@ -338,7 +338,7 @@ EOF
 	# $N/rwork when started there. The sample's times move to a minute ago and its /src/app to
 	# that folder: the daemon shows a plan only for 10 minutes after its last step.
 	# Before that, `claude -p` prints Claude's stream-json (a Read, "stub step",
-	# then after $N/claude.slow's seconds, if any, "stub answer") and exits.
+	# then after $N/claude.slow's seconds, if any, and once $N/claude.hold is gone, "stub answer") and exits.
 	{
 		printf '#!/bin/bash\nn='%s' src='%s' home='%s' cwd='%s' repo='%s'\n' "$N" "$ROOT/testdata/snap/src/claude" "$HOME" "$N/app" "$N/repo"
 		cat <<'EOF'
@@ -351,6 +351,7 @@ for arg; do
 	echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}'
 	echo '{"type":"assistant","message":{"content":[{"type":"text","text":"stub step"}]}}'
 	[ -f "$n/claude.slow" ] && sleep "$(cat "$n/claude.slow")"
+	while [ -f "$n/claude.hold" ]; do sleep 0.1; done
 	echo '{"type":"result","subtype":"success","result":"stub answer","is_error":false}'
 	exit 0
 done

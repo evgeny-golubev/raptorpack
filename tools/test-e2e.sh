@@ -2062,10 +2062,11 @@ answering() {
 	rm -f "$N/standin.ready"
 	RAPTORPACK_PROMPT_SERVER=$REX_SERVER RAPTORPACK_STANDIN_READY=$N/standin.ready RAPTORPACK_STANDIN_ANSWERS=$1 \
 		"$N/daemon.test" -test.run '^TestStandInAnswers$' -test.v >"$N/standin.out" 2>&1 &
-	standin=$!
+	standin=$! out=''
 	shift
 	if ! within 100 [ -e "$N/standin.ready" ] || ! out=$("$@"); then
 		kill "$standin" 2>/dev/null
+		wait "$standin" 2>/dev/null
 		echo "$* failed: $out $(cat "$N/standin.out")" >&2
 		return 1
 	fi
@@ -2215,8 +2216,9 @@ smoke_e2e_routine_missed() {
 		return 1
 		;;
 	esac
+	far=$(date -v+12H +%H) # from now, so that none is due meanwhile
 	for name in first second; do
-		out=$(as_user routine add "$name" --on --agent claude --folder "$N" --session e2e-talk --schedule '0 7 * * *' -- "say hi") || {
+		out=$(as_user routine add "$name" --on --agent claude --folder "$N" --session e2e-talk --schedule "0 $far * * *" -- "say hi") || {
 			echo "routine add failed: $out" >&2
 			return 1
 		}
@@ -2243,6 +2245,14 @@ Missed routines	{\"ids\":[\"skip\"]}" do_action raptorpack_routines_missed || re
 	done
 }
 
+# Routine greeting starts at $1 with claude's log at $2 lines, and the daemon stops.
+due_and_stopped() {
+	within_ms $((($1 - $(date +%s) + 15) * 1000)) argv_reached claude $(($2 + 1)) ||
+		routine_refused greeting "it did not start within 15 s of its time" || return 1
+	routine_is greeting running || routine_refused greeting "its run is not running" || return 1
+	"$RP" daemon stop
+}
+
 # Due in the next minute: it starts once, with the daemon stopped as soon as
 # the agent runs, and the new daemon brings the answer.
 smoke_e2e_routine_due() {
@@ -2251,7 +2261,7 @@ smoke_e2e_routine_due() {
 		return 1
 	}
 	at=$(($(date +%s) / 60 * 60 + 60))
-	[ $((at - $(date +%s))) -gt 3 ] || at=$((at + 60))
+	[ $((at - $(date +%s))) -gt 15 ] || at=$((at + 60))
 	out=$(as_user routine edit greeting --on --schedule "$(date -r "$at" '+%M %H') * * *") || {
 		echo "routine edit failed: $out" >&2
 		return 1
@@ -2262,14 +2272,11 @@ smoke_e2e_routine_due() {
 	RFRONT=$(in_front)
 	OLD=$(daemon_pids)
 	# The answer comes once the daemon is stopped.
-	echo 3 >"$N/claude.slow"
-	within_ms $(((at - $(date +%s) + 15) * 1000)) argv_reached claude $((before + 1))
+	: >"$N/claude.hold"
+	due_and_stopped "$at" "$before"
 	ok=$?
-	sleep 0.3
-	rm -f "$N/claude.slow"
-	[ "$ok" = 0 ] || routine_refused greeting "it did not start within 15 s of its time" || return 1
-	routine_is greeting running || routine_refused greeting "its run is not running" || return 1
-	"$RP" daemon stop || return 1
+	rm -f "$N/claude.hold"
+	[ "$ok" = 0 ] || return 1
 	within 100 new_daemon || {
 		echo "no new daemon within 10 s" >&2
 		return 1
