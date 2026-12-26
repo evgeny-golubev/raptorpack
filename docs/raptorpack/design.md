@@ -1363,7 +1363,7 @@ Fields are only ever added, and unknown ones are ignored.
 | `routine_list`, `routine_show` | `routine_show`: `name`, and `run` for one run with its whole answer | The routines without their prompts, or one with its runs |
 | `routine_add`, `routine_edit` | `name`, `prompt` and the other options, and `on`. `routine_add` also `check`, which only tells whether it could be added | The routine |
 | `routine_on`, `routine_off`, `routine_run`, `routine_skip`, `routine_delete` | `name`. `routine_run` also `no_wait`, for the panels | The routine as it is then, or was before the delete |
-| `routine_open` | `name`, `run`, `block` | None. Goes to the agent of a run that goes on, else opens the answer in a float |
+| `routine_open` | `name`, `run`, `block_id` | None. Goes to the agent of a run that goes on, else opens the answer in a float |
 | `routine_ask`, `routine_folders` | For the plugin: what to ask in the palette, and the folders of the open panes | None, and `folders` |
 | `dashboard_close` | `block_id` | None. Closes our Dashboard, and refuses any other block |
 | `uninstall` | | None. Closes our sidecars, ponds and Dashboards, then stops as `stop` does |
