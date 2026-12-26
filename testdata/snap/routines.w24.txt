@@ -7,3 +7,12 @@
 ▾ Opus 4.7 · main
 Fix the login
 ⎇ main
+
+▾ ROUTINES     7 · + add
+● API docs       running
+● Changelog      skipped
+○ Dependencies       new
+● Flaky tests   ✕ failed
+● Nightly review       ✓
+● Release check        ?
+● Triage        ! missed

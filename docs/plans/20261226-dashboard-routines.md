@@ -496,12 +496,12 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 18, Task 20
 
-- [ ] a row: `●` on or `○` off, the name, the next start or `off`, and the last result: `✓`, `✕ failed`, `running`, `needs you`, `! missed`, or `new, from claude-1`; no box without routines
-- [ ] ROUTINES comes after OPEN, folds, and its rows are selected with `↑` `↓` like Hub runs and held requests
-- [ ] with a routine selected: `Space` on or off, `r` run now, `Enter` opens the run; a missed one: `r` runs it, `x` skips it; `+` as a key and in the box's title asks for a new one
-- [ ] add the keys to `sidecar_press`
-- [ ] write tests for each state, key and click, long names, and golden screens
-- [ ] run tests - must pass
+- [x] a row: `●` on or `○` off, the name, the next start or `off`, and the last result: `✓`, `✕ failed`, `running`, `needs you`, `! missed`, or `new, from claude-1`; no box without routines
+- [x] ROUTINES comes after OPEN, folds, and its rows are selected with `↑` `↓` like Hub runs and held requests
+- [x] with a routine selected: `Space` on or off, `r` run now, `Enter` opens the run; a missed one: `r` runs it, `x` skips it; `+` as a key and in the box's title asks for a new one
+- [x] add the keys to `sidecar_press`
+- [x] write tests for each state, key and click, long names, and golden screens
+- [x] run tests - must pass
 
 ### Task 22: Routines on the Dashboard
 
@@ -521,6 +521,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - [ ] the ROUTINES box under TABS, with the sidecar's keys
 - [ ] the `Routines` page: the list on the left by project folder; on the right the selected one's prompt, folder, agent, schedule, next start and last 10 runs with their answers
 - [ ] on the page also `e` edit and `x` delete, or skip while it is missed
+- [ ] `r` in a panel comes back within about a second, also when the start needs a new tab, so that no panel freezes; a start that fails later shows as failed
 - [ ] write tests for the keys, the page without routines (with how to add one), and golden screens at 160, 80 and 40 columns
 - [ ] run tests - must pass
 

@@ -10,6 +10,7 @@ local gate_plan = require("extensions.raptorpack.box_gate_plan")
 local agents_open = require("extensions.raptorpack.box_agents_open")
 local turn_log = require("extensions.raptorpack.box_turn_log")
 local box_chat = require("extensions.raptorpack.box_chat")
+local box_routines = require("extensions.raptorpack.box_routines")
 local snap = require("extensions.raptorpack.snap")
 local c = f.colours
 local plain, fit = f.plain, f.fit
@@ -183,23 +184,26 @@ function M.held_of(data, name)
 end
 
 --- The selected member's boxes: the agent box, GATE, PLAN, AGENTS, OPEN,
---- the last turn, the tab's CHAT and LOG; with no turn and no gate only
---- AGENTS, OPEN and CHAT. `held` is the selected held request, `run` the
---- selected Hub run's id.
-local function boxes(out, data, m, cols, folded, focus, held, run)
+--- the project's ROUTINES, the last turn, the tab's CHAT and LOG; with no turn
+--- and no gate only AGENTS, OPEN, ROUTINES and CHAT. `held` is the selected
+--- held request, `run` the selected Hub run's id, `routine` the selected
+--- routine's name.
+local function boxes(out, data, m, cols, folded, focus, held, run, routine)
 	local th = theme.of(m.agent)
 	local accent = { fg = th.accent }
 	local now = M.clock()
 	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus, run)
 	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), held)
 	local chat = box_chat.chat(talk_of(data), cols, folded, focus)
-	local list = { agents, open, chat }
+	local routines = box_routines.box(data, cols, folded, focus, routine)
+	local list = { agents, open, routines, chat }
 	if filled(data.turn) or filled(data.gate) then
 		list = {
 			gate_plan.gate(data, cols, folded, focus),
 			gate_plan.plan(data, cols, accent, folded, focus),
 			agents,
 			open,
+			routines,
 			turn_log.receipt(data, cols, now, accent, folded, focus),
 			chat,
 			turn_log.log(data, cols, { accent = accent, agent = { fg = th.agent } }, folded, focus),
@@ -226,8 +230,9 @@ end
 --- MEMBERS row has row.agent = its member's block. `held` is the number of
 --- the selected held request, reversed in OPEN, whose rows have row.held.
 --- `run` is the selected Hub run's id, reversed in AGENTS, whose run rows
---- have row.run.
-function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, run)
+--- have row.run. `routine` is the selected routine's name, reversed in
+--- ROUTINES, whose rows have row.routine.
+function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, run, routine)
 	if cols < 1 then
 		return {}
 	end
@@ -238,8 +243,13 @@ function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, 
 	if #members == 0 then
 		out[#out + 1] = {}
 		out[#out + 1] = fit({ { "No agents in this tab", dim } }, cols)
-		for _, row in ipairs(box_chat.chat(talk_of(data), cols, folded, focus)) do
-			out[#out + 1] = row
+		for _, rows in ipairs({
+			box_routines.box(data, cols, folded, focus, routine),
+			box_chat.chat(talk_of(data), cols, folded, focus),
+		}) do
+			for _, row in ipairs(rows) do
+				out[#out + 1] = row
+			end
 		end
 		return out, gear
 	end
@@ -252,7 +262,7 @@ function M.rows(env, cols, folded, banner, toast, focus, picked, no_gear, held, 
 			shown = m
 		end
 	end
-	boxes(out, data, shown, cols, folded, focus, held, run)
+	boxes(out, data, shown, cols, folded, focus, held, run, routine)
 	return out, gear
 end
 

@@ -8,8 +8,9 @@
 -- self.cache.tabs is the tab list of the last snapshot, self.state.tab the
 -- active tab's id (nil for Session), and self.state.tabs each tab's state.
 -- self.cache.runs holds each Tasks tab's call mark (tab_runner.lua).
--- self.cache.held is the number of the held request selected in OPEN, and
--- self.cache.hub_run the id of the Hub run selected in AGENTS; one at most.
+-- self.cache.held is the number of the held request selected in OPEN,
+-- self.cache.hub_run the id of the Hub run selected in AGENTS, and
+-- self.cache.routine the name of the routine selected in ROUTINES; one at most.
 local snap = require("extensions.raptorpack.snap")
 local block_keys = require("extensions.raptorpack.keys")
 local cli = require("extensions.raptorpack.cli")
@@ -19,6 +20,7 @@ local settings_page = require("extensions.raptorpack.settings_page")
 local format = require("extensions.raptorpack.format")
 local agents_open = require("extensions.raptorpack.box_agents_open")
 local box_chat = require("extensions.raptorpack.box_chat")
+local box_routines = require("extensions.raptorpack.box_routines")
 local runner = require("extensions.raptorpack.tab_runner")
 
 local M = {}
@@ -130,13 +132,30 @@ local function index_of(list, value)
 	end
 end
 
---- Clears the selected held request or run once its box no longer shows it.
+--- The names of the routines ROUTINES shows, whichever member is picked.
+local function routine_names(self)
+	return box_routines.names(view.data(self.cache.env), self.state.folded)
+end
+
+--- Selects the row whose self.cache[field] is `id`, or none without a field.
+local function select_row(self, field, id)
+	self.cache.held, self.cache.hub_run, self.cache.routine = nil, nil, nil
+	if field then
+		self.cache[field] = id
+	end
+end
+
+--- Clears the selected held request, run or routine once its box no longer
+--- shows it.
 local function drop_hidden(self)
 	if self.cache.held and not index_of(held_ids(self), self.cache.held) then
 		self.cache.held = nil
 	end
 	if self.cache.hub_run and not index_of(run_ids(self), self.cache.hub_run) then
 		self.cache.hub_run = nil
+	end
+	if self.cache.routine and not index_of(routine_names(self), self.cache.routine) then
+		self.cache.routine = nil
 	end
 end
 
@@ -307,13 +326,24 @@ local function fold(self, id)
 	self:redraw()
 end
 
+-- By the CLI's command, else cli.TIMEOUT.
 local timeouts = {
 	diff = cli.DIFF_TIMEOUT,
 	answer = cli.TALK_TIMEOUT,
 	cancel = cli.TALK_TIMEOUT,
 	hub = cli.TALK_TIMEOUT,
 	dashboard = cli.TALK_TIMEOUT,
+	routine = cli.TALK_TIMEOUT,
 }
+
+--- The CLI gives up on a daemon after 20 s, and a routine's start can take a
+--- good part of that when it opens a tab.
+local function timeout_of(argv)
+	if argv[1] == "routine" and argv[2] == "run" then
+		return cli.ACTION_TIMEOUT
+	end
+	return timeouts[argv[1]]
+end
 
 --- Runs each argv in turn in a task, stopping at the first failure, which
 --- shows as the toast, then calls done(ok) if given. Calls run one after
@@ -329,7 +359,7 @@ function M.run_cli(self, list, done)
 		while queue[1] and not self.cache.closed do
 			local item, ok, err = queue[1], true, nil
 			for _, argv in ipairs(item.list) do
-				ok, err = cli.run(argv, timeouts[argv[1]] and { timeout = timeouts[argv[1]] } or nil)
+				ok, err = cli.run(argv, { timeout = timeout_of(argv) })
 				if not ok then
 					break
 				end
@@ -363,7 +393,8 @@ end
 --- Marks `agent` as picked and runs `list`, which starts with its select.
 local function pick(self, agent, list)
 	self.cache.picked = agent ~= view.data(self.cache.env).selected and agent or nil
-	self.cache.answered, self.cache.held, self.cache.hub_run = nil, nil, nil
+	self.cache.answered = nil
+	select_row(self)
 	self:redraw()
 	run_cli(self, list, function(ok)
 		if self.cache.picked ~= agent then
@@ -399,20 +430,24 @@ local function current(self)
 	return self.cache.picked or view.data(self.cache.env).selected
 end
 
---- Moves the selection `step` rows: from the shown member into its Hub runs
---- and then its held requests, one at a time, and past the last one to the
---- next member, wrapping at the ends; the daemon shows a member's details.
+--- Moves the selection `step` rows: from the shown member into its Hub runs,
+--- its held requests and then the routines, one at a time, and past the last
+--- one to the next member, wrapping at the ends; the daemon shows a member's
+--- details.
 local function move(self, step)
 	local rows, list = {}, members(self)
 	for _, id in ipairs(run_ids(self)) do
-		rows[#rows + 1] = { run = id }
+		rows[#rows + 1] = { "hub_run", id }
 	end
 	for _, n in ipairs(held_ids(self)) do
-		rows[#rows + 1] = { held = n }
+		rows[#rows + 1] = { "held", n }
+	end
+	for _, name in ipairs(routine_names(self)) do
+		rows[#rows + 1] = { "routine", name }
 	end
 	local at
 	for i, r in ipairs(rows) do
-		if (r.run and r.run == self.cache.hub_run) or (r.held and r.held == self.cache.held) then
+		if self.cache[r[1]] == r[2] then
 			at = i
 		end
 	end
@@ -420,7 +455,8 @@ local function move(self, step)
 	if to and to <= #rows then
 		-- Up from the first one leaves rows[0], nil: back to the member.
 		local r = rows[to] or {}
-		self.cache.hub_run, self.cache.held = r.run, r.held
+		select_row(self, r[1], r[2])
+		self.cache.reveal = r[1] == "routine" and "routine" or nil
 		self:redraw()
 		return
 	end
@@ -569,6 +605,15 @@ local function tab_result(self, result, t, ts)
 	end
 end
 
+--- Has key `name` act on the selected routine. False without one.
+local function press_routine(self, name)
+	local r = self.cache.routine and box_routines.find(view.data(self.cache.env), self.cache.routine)
+	if r then
+		box_routines.press(self, name, r, run_cli)
+	end
+	return r ~= nil
+end
+
 local session_keys = {
 	up = function(self)
 		move(self, -1)
@@ -604,7 +649,9 @@ local session_keys = {
 	end,
 	enter = function(self)
 		local agent = current(self)
-		if self.cache.hub_run then
+		if press_routine(self, "enter") then
+			return
+		elseif self.cache.hub_run then
 			toggle_run(self, self.cache.hub_run)
 		elseif self.cache.held then
 			answer_held(self, self.cache.held)
@@ -618,7 +665,15 @@ local session_keys = {
 			run_cli(self, { { "hub", "stop", "--sidecar", self.id, "--", r.id } })
 		elseif self.cache.held then
 			run_cli(self, { { "cancel", "--sidecar", self.id, "--", tostring(self.cache.held) } })
+		else
+			press_routine(self, "x")
 		end
+	end,
+	space = function(self)
+		press_routine(self, "space")
+	end,
+	r = function(self)
+		press_routine(self, "r")
 	end,
 }
 
@@ -634,6 +689,8 @@ local function press(self, name)
 		toggle_page(self)
 	elseif name == "escape" then
 		toggle_page(self, false)
+	elseif name == "+" then
+		box_routines.ask_add(self, run_cli)
 	elseif self.cache.page then
 		local key = settings_page.keys[name]
 		if key then
@@ -692,7 +749,10 @@ local bindable = {
 	{ "up", "Select Previous" },
 	{ "down", "Select Next" },
 	{ "enter", "Open or Go to Selected" },
-	{ "x", "Stop, Cancel or Complete Selected" },
+	{ "x", "Stop, Cancel, Skip or Complete Selected" },
+	{ "space", "Switch Selected On or Off" },
+	{ "r", "Run Routine or Refresh Tasks" },
+	{ "+", "Add Routine" },
 	{ "[", "Previous Box" },
 	{ "]", "Next Box" },
 	{ "z", "Fold Box" },
@@ -750,7 +810,8 @@ local function session_rows(self, cols, no_gear)
 		self.cache.picked,
 		no_gear,
 		self.cache.held,
-		self.cache.hub_run
+		self.cache.hub_run,
+		self.cache.routine
 	)
 end
 
@@ -831,20 +892,25 @@ M.type = {
 			return
 		end
 		local rows, gear = session_rows(self, cols, top > 0)
-		local boxes, focus_at = {}, nil
+		local boxes = {}
+		-- The rows to keep in view: the selected routine's or the focused title.
+		local routine, from, to = self.cache.reveal == "routine", nil, nil
 		for i, row in ipairs(rows) do
 			if row.box then
 				boxes[#boxes + 1] = row.box
-				if row.box == self.cache.focus then
-					focus_at = i
+				if row.box == self.cache.focus and not routine then
+					from, to = i, i
 				end
+			end
+			if routine and row.routine and row.routine == self.cache.routine then
+				from, to = from or i, i
 			end
 		end
 		self.cache.boxes = boxes
 		local bottom = math.max(0, #rows - height)
 		local scroll = self.state.scroll or 0
-		if self.cache.reveal and focus_at then
-			scroll = math.max(math.min(scroll, focus_at - 1), focus_at - height)
+		if self.cache.reveal and from then
+			scroll = math.min(math.max(scroll, to - height), from - 1)
 		end
 		self.cache.reveal = nil
 		scroll = math.max(0, math.min(bottom, scroll))
@@ -907,18 +973,27 @@ M.type = {
 				end
 			elseif row and box_chat.on_dashboard(row, ev.x) then
 				open_dashboard(self)
+			elseif row and box_routines.on_add(row, ev.x) then
+				box_routines.ask_add(self, run_cli)
 			elseif row and row.box then
 				fold(self, row.box)
 			elseif row and row.agent then
 				focus(self, row.agent)
 			elseif row and row.run then
-				self.cache.hub_run, self.cache.held = row.run, nil
+				select_row(self, "hub_run", row.run)
 				self:redraw()
 				toggle_run(self, row.run)
 			elseif row and row.held then
-				self.cache.held, self.cache.hub_run = row.held, nil
+				select_row(self, "held", row.held)
 				self:redraw()
 				answer_held(self, row.held)
+			elseif row and row.routine then
+				local again = row.routine == self.cache.routine
+				select_row(self, "routine", row.routine)
+				self:redraw()
+				if again then
+					press_routine(self, "enter")
+				end
 			end
 		end,
 	},

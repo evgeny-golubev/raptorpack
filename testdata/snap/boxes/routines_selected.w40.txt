@@ -1,0 +1,13 @@
+
+╭ ROUTINES ───────────────── 7 · + add ╮
+│ ● API docs          by hand  running │
+│ ● Changelog     today 17:00  skipped │
+│ ○ Dependencies    new, from claude-1 │
+│ ● Flaky tests    Mon 28 Dec 06:00  ✕ │
+│   ✕ failed                           │
+│   codex: can't sign in to            │
+│   https://•••@git.example/api        │
+│ ● Nightly review   tomorrow 07:00  ✓ │
+│ ● Release check    tomorrow 08:15  ? │
+│ ● Triage    tomorrow 09:00  ! missed │
+╰──────────────────────────────────────╯

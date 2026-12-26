@@ -10,6 +10,7 @@ local names = {
 	"box_agents_open",
 	"box_turn_log",
 	"box_chat",
+	"box_routines",
 	"view",
 	"tabs",
 	"settings_page",

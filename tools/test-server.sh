@@ -17,14 +17,15 @@ GO_MODCACHE=$("$GO_BIN" env GOMODCACHE) GO_PATH=$("$GO_BIN" env GOPATH)
 require_rex_1_1
 # A stub CLI in place of the real binary: the plugin's calls land in
 # $N/cli.log, and no daemon starts; it fails with the text of $N/cli.fail
-# while that exists, prints $N/tasks.json for `tasks` verbs, and runs $N/hub.sh
-# for `hub` verbs. The plugin finds it through snap/bin, as the daemon writes
+# while that exists, prints $N/tasks.json for `tasks` verbs, runs $N/hub.sh
+# for `hub` verbs, and takes 6 s for `routine run`. The plugin finds it through snap/bin, as the daemon writes
 # it, never on the login PATH, which may hold a real raptorpack.
 cat >"$N/bin/raptorpack" <<EOF
 #!/bin/sh
 echo "\$*" >>"$N/cli.log"
 [ ! -e "$N/cli.fail" ] || { cat "$N/cli.fail" >&2; exit 1; }
 [ "\$1" != tasks ] || cat "$N/tasks.json"
+[ "\$1 \$2" != "routine run" ] || sleep 6
 [ "\$1" != hub ] || [ ! -e "$N/hub.sh" ] || . "$N/hub.sh"
 EOF
 chmod +x "$N/bin/raptorpack"
@@ -276,7 +277,7 @@ smoke_fed_draws_golden() {
 # Every box has goldens, and each one at both widths.
 smoke_box_goldens() {
 	dir=$ROOT/testdata/snap/boxes
-	for box in main gate plan agents open chat receipt log settings; do
+	for box in main gate plan agents open routines chat receipt log settings; do
 		ls "$dir/${box}_"*.w40.txt >/dev/null 2>&1 || {
 			echo "no $dir/${box}_*.w40.txt" >&2
 			return 1
@@ -514,6 +515,64 @@ fed_hub_steps() {
 # the selection. cli.fail goes on every path.
 smoke_fed_hub() {
 	fed_hub_steps
+	ok=$?
+	rm -f "$N/cli.fail"
+	return "$ok"
+}
+
+# Clicks the row of the sidecar with the text $1.
+click_text() {
+	row=$(rx capture -b "$SIDE" | grep -n "$1" | head -1 | cut -d: -f1)
+	[ -n "$row" ] || {
+		echo "no $1 on screen" >&2
+		return 1
+	}
+	click "$S" "$SIDE" 5 "$row"
+}
+
+fed_routines_steps() {
+	draws_golden routines || return 1
+	: >"$N/cli.log"
+	press "$S" "$SIDE" arrow_down || return 1
+	press "$S" "$SIDE" enter || return 1
+	wait_cli_log "routine open --block $SIDE -- API docs" || return 1
+	click_text "Flaky tests" || return 1
+	wait_capture "$SIDE" "codex: can't sign in" || return 1
+	press "$S" "$SIDE" space " " || return 1
+	wait_cli_log "routine off -- Flaky tests" || return 1
+	click_text "Triage" || return 1
+	wait_capture "$SIDE" "tomorrow 09:00  ! missed" || return 1
+	press "$S" "$SIDE" x x || return 1
+	wait_cli_log "routine skip -- Triage" || return 1
+	touch "$N/cli.fail"
+	# As an app sends the + of a US keyboard, which the plugin's key must match.
+	rx "do" -s "$S" -e "
+local _, err = rex.call('client.key', { session_id = '$S', block_id = '$SIDE', key = {
+	key = 'equal', mods = 'shift', consumed_mods = 'shift', text = '+', unshifted_codepoint = 61, composing = false, action = 'press' } })
+if err then error(err) end" >/dev/null || return 1
+	wait_cli_log "routine ask add --block $SIDE" || return 1
+	wait_capture "$SIDE" "exit 1" || return 1
+	rm -f "$N/cli.fail"
+	: >"$N/cli.log"
+	press "$S" "$SIDE" r r || return 1
+	wait_cli_log "routine run -- Triage" || return 1
+	press "$S" "$SIDE" r r || return 1
+	press "$S" "$SIDE" r r || return 1
+	press "$S" "$SIDE" space " " || return 1
+	wait_cli_log "routine off -- Triage" || return 1
+	sleep 0.5
+	if [ "$(grep -c "^routine run" "$N/cli.log")" != 1 ] || shows "$SIDE" "no answer"; then
+		echo "three presses of r during a slow start ran: $(cat "$N/cli.log")" >&2
+		rx capture -b "$SIDE" >&2
+		return 1
+	fi
+}
+
+# routines draws its golden; the keys and clicks run the CLI for the selected
+# routine, + asks for a new one, and a start that takes 6 s neither times out
+# nor starts again for the keys pressed meanwhile. cli.fail goes on every path.
+smoke_fed_routines() {
+	fed_routines_steps
 	ok=$?
 	rm -f "$N/cli.fail"
 	return "$ok"
@@ -951,6 +1010,7 @@ check smoke_fed_held
 check timing_fed_redraw chat_talk
 check smoke_fed_hub
 check timing_fed_redraw hub_runs
+check smoke_fed_routines
 check smoke_fed_click_focuses
 check smoke_fed_failure_toasts
 check smoke_fed_unknown_schema

@@ -12,6 +12,7 @@ local modules = {
 	"tabs",
 	"settings_page",
 	"box_chat",
+	"box_routines",
 	"view",
 	"dashboard_data",
 }
@@ -395,6 +396,25 @@ function tests.held_beside_a_selected_run()
 	rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, "codex-running01")
 	equal(reversed_text(held_rows(rows)), "", "held not reversed")
 	equal(reversed_text(run_rows(rows)) ~= "", true, "run reversed")
+end
+
+function tests.routines_come_after_open()
+	local env = load("routines")
+	env.data.tasks = { { text = "Write it", status = "pending" } }
+	equal(boxes_of(view.rows(env, 40, {})), "members main open routines", "no turn")
+	env.data.turn, env.data.talk = load("claude_session").data.turn, load("chat_talk").data.talk
+	local order = boxes_of(view.rows(env, 40, {}))
+	equal(order:find("open routines receipt chat", 1, true) ~= nil, true, "after a turn: " .. order)
+	env.data.members = nil
+	equal(boxes_of(view.rows(env, 40, {})), "routines chat", "without members")
+	local rows = view.rows(env, 40, {}, nil, nil, nil, nil, nil, nil, nil, "Triage")
+	for _, row in ipairs(rows) do
+		if row.routine == "Triage" then
+			equal(row[3][2].reverse, true, "the selected one is reversed")
+			return
+		end
+	end
+	error("no Triage row")
 end
 
 function tests.chat_without_members()

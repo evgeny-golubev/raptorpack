@@ -29,6 +29,18 @@ M.looks = {
 	idle = { label = "idle", colour = c.grey, dot = "○" },
 }
 
+--- A routine's last result in the ROUTINES box; `mark` stands for `label` in a
+--- narrow row, and a blocked run's is that of AGENTS.
+M.routines = {
+	blocked = { mark = "?", label = M.looks.blocked.label, colour = M.looks.blocked.colour },
+	failed = { mark = "✕", label = "✕ failed", colour = M.looks.error.colour },
+	missed = { mark = "!", label = "! missed", colour = c.yellow },
+	running = { mark = "●", label = "running", colour = M.looks.working.colour },
+	done = { mark = "✓", label = "✓", colour = M.looks.done.colour },
+	skipped = { mark = "–", label = "skipped", colour = c.grey },
+	new = { mark = "new", label = "new", colour = c.yellow },
+}
+
 --- The mark and label of `state` as a span; working is in the accent of agent
 --- kind `kind`. With `asks`, a done or idle agent asks the user something.
 function M.badge(state, kind, asks)

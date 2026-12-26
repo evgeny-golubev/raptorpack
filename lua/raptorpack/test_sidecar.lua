@@ -22,6 +22,7 @@ local modules = {
 	"box_agents_open",
 	"box_turn_log",
 	"box_chat",
+	"box_routines",
 	"view",
 	"tabs",
 	"settings_page",
@@ -1532,6 +1533,196 @@ function tests.hub_running_external_run_runs_the_ticker()
 end
 
 --- A ready sidecar with its Settings page open.
+--- A ready sidecar showing the routines fixture: claude-1 (block:1) is
+--- selected. `change` may edit the data first.
+local function routines_ready(change)
+	local b = ready()
+	publish(11, 101, function(env)
+		env.data = real.json.decode(read_fixture("routines")).data
+		if change then
+			change(env.data)
+		end
+	end)
+	poll()
+	draw(b)
+	return b
+end
+
+--- Presses down until routine `name` is selected.
+local function down_to_routine(b, name)
+	for _ = 0, 20 do
+		if b.cache.routine == name then
+			return
+		end
+		press(b, "down")
+	end
+	error("down never reaches " .. name)
+end
+
+function tests.routines_down_walks_them_after_the_held()
+	local b = routines_ready(function(data)
+		data.talk.held = { { request = 5, name = "claude-1", from = "codex-1", why = "Which one?" } }
+	end)
+	press(b, "down")
+	equal(b.cache.held, 5, "first the held request")
+	press(b, "down")
+	equal(b.cache.held, nil, "the request is left")
+	equal(b.cache.routine, "API docs", "then the first routine")
+	press(b, "up")
+	equal(b.cache.routine, nil, "up leaves the routine")
+	equal(b.cache.held, 5, "back to the request")
+	down_to_routine(b, "Triage")
+	equal(#st.started, 0, "no CLI call")
+	press(b, "down")
+	equal(b.cache.routine, nil, "past the last one")
+	equal(b.cache.picked, "block:2", "the next member")
+end
+
+function tests.routines_selected_one_is_in_view()
+	local b = routines_ready()
+	has(draw(b), "╭ ROUTINES", "the box")
+	equal(draw(b):find("Triage", 1, true) ~= nil, true, "all fit")
+	b = routines_ready(function(data)
+		for i = 1, 13 do
+			data.routines[7 + i] =
+				{ name = "Z" .. i, on = true, next = "by hand", state = "failed", error = "why " .. i }
+		end
+	end)
+	equal(draw(b):find("Z13", 1, true), nil, "the last one is below the screen")
+	down_to_routine(b, "Z13")
+	has(draw(b), "Z13", "scrolled to it")
+	has(draw(b), "why 13", "with its rows")
+	b.state.scroll = 0
+	press(b, "]")
+	b.cache.focus = "main"
+	has(draw(b), "Fix the login", "a focused box is revealed as before")
+	press(b, "up")
+	has(draw(b), "Z12", "and the routine again")
+end
+
+function tests.routines_keys_act_on_the_selected_one()
+	local b = routines_ready()
+	for _, key in ipairs({ "space", "r", "x" }) do
+		press(b, key)
+	end
+	run()
+	equal(#st.started, 0, "nothing without a selected routine")
+	down_to_routine(b, "Dependencies")
+	for _, key in ipairs({ "space", "x", "enter" }) do
+		press(b, key)
+	end
+	run()
+	equal(argvs(), "routine on -- Dependencies|routine open --block side -- Dependencies", "a new one")
+	equal(st.started[1].timeout, 5, "a short call")
+	st.started = {}
+	down_to_routine(b, "Triage")
+	press(b, "space")
+	press(b, "x")
+	run()
+	equal(argvs(), "routine off -- Triage|routine skip -- Triage", "a missed one")
+	all_strings()
+end
+
+function tests.routines_run_waits_longer_and_starts_once()
+	local b = routines_ready()
+	down_to_routine(b, "Triage")
+	press(b, "r")
+	press(b, "r")
+	run()
+	press(b, "r")
+	run()
+	equal(argvs(), "routine run -- Triage", "one start")
+	equal(st.started[1].timeout > 20, true, "longer than the CLI waits for the daemon")
+	run(3)
+	st.result = { ok = false, code = 1, stderr = "raptorpack: the last run of Triage is still going" }
+	press(b, "r")
+	run()
+	equal(#st.started, 2, "later it may start again")
+	has(draw(b), "! raptorpack: the last run of Triage", "a failure toasts")
+end
+
+function tests.routines_selection_stays_on_the_name()
+	local b = routines_ready()
+	down_to_routine(b, "Changelog")
+	local function show(seq, change)
+		publish(seq, 101, function(env)
+			env.data = real.json.decode(read_fixture("routines")).data
+			change(env.data)
+		end)
+		poll()
+		draw(b)
+	end
+	show(12, function(data)
+		table.remove(data.routines, 1)
+		table.insert(data.routines, { name = "Zebra", on = false })
+	end)
+	equal(b.cache.routine, "Changelog", "it moved up")
+	press(b, "space")
+	run()
+	equal(argvs(), "routine off -- Changelog", "the keys still mean it")
+	show(13, function(data)
+		table.remove(data.routines, 2)
+	end)
+	equal(b.cache.routine, nil, "it is gone")
+	press(b, "r")
+	run()
+	equal(#st.started, 1, "and no other one takes its place")
+	down_to_routine(b, "API docs")
+	b.cache.focus = "routines"
+	press(b, "z")
+	equal(b.cache.routine, nil, "folding clears it")
+	press(b, "down")
+	equal(b.cache.picked, "block:2", "down skips the folded box")
+end
+
+function tests.routines_clicks()
+	local b = routines_ready()
+	local y = row_where(b, "routine")
+	click(b, 5, y)
+	run()
+	equal(b.cache.routine, "API docs", "a click selects")
+	equal(#st.started, 0, "and runs nothing")
+	draw(b)
+	click(b, 5, y)
+	run()
+	equal(argvs(), "routine open --block side -- API docs", "a second one opens")
+	click(b, 5, y - 1)
+	equal(b.state.folded.routines, true, "the title folds")
+	draw(b)
+	st.started = {}
+	click(b, 37, y - 1)
+	run()
+	equal(b.state.folded.routines, true, "the link doesn't fold")
+	equal(argvs(), "routine ask add --block side", "it asks")
+	b.cache.routine = nil
+	click(b, 5, y - 1)
+	draw(b)
+	click(b, 5, y)
+	click(b, 5, (row_where(b, "agent")))
+	equal(b.cache.routine, nil, "picking a member clears it")
+end
+
+function tests.plus_adds_a_routine_from_everywhere()
+	local b = ready()
+	press(b, "+")
+	run()
+	equal(argvs(), "routine ask add --block side", "without a ROUTINES box")
+	equal(st.started[1].timeout, 5, "a short call")
+	press(b, ",")
+	press(b, "+")
+	run()
+	equal(#st.started, 2, "from the settings")
+	press(b, "escape")
+	with_tabs(b, 11, { changes = true })
+	press(b, "tab")
+	equal(b.state.tab, "changes", "the Changes tab")
+	st.result = { ok = false, code = 1, stderr = "raptorpack: no Rex app is open to ask in" }
+	press(b, "+")
+	run()
+	equal(#st.started, 3, "from the Changes tab")
+	has(draw(b), "! raptorpack: no Rex app is open", "why it can't ask")
+end
+
 local function settings_open(change)
 	local b = ready()
 	if change then
