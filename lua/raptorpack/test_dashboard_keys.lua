@@ -217,7 +217,7 @@ local function press(b, ...)
 end
 
 --- Left-clicks the first cell where the screen shows `needle`; `double` clicks
---- there again at once.
+--- there again at once, or after it ran when it's a function.
 local function click(b, needle, width, height, double)
 	local y = 0
 	for line in draw(b, width, height):gmatch("([^\n]*)\n") do
@@ -225,7 +225,10 @@ local function click(b, needle, width, height, double)
 		local at = line:find(needle, 1, true)
 		if at then
 			local x = real.text.width(line:sub(1, at - 1)) + 1
-			for _ = 1, double and 2 or 1 do
+			for i = 1, double and 2 or 1 do
+				if i == 2 and type(double) == "function" then
+					double()
+				end
 				st.def.on.mouse(b, { kind = "press", button = "left", x = x, y = y })
 				run(0.1)
 				draw(b, width, height)
@@ -622,6 +625,33 @@ function tests.a_double_click_stays_on_its_row()
 	long_lists(b)
 	click(b, "tab-15 ", 160, 45, true)
 	selects(b, "block:15", "the tab clicked")
+end
+
+function tests.a_double_click_on_a_routine_that_goes_does_nothing()
+	local b = ready()
+	click(b, "● Triage", 160, 45, function()
+		publish(11, 101, function(e)
+			for i = #e.data.routines, 1, -1 do
+				if e.data.routines[i].name == "Triage" then
+					table.remove(e.data.routines, i)
+				end
+			end
+		end)
+		st.poller.fn()
+		run(0.1)
+		equal(draw(b, 160):find("● Triage", 1, true), nil, "it is gone")
+	end)
+	equal(#st.runs, 0, "no jump to an agent")
+end
+
+function tests.a_page_switch_ends_a_double_click()
+	local b = ready()
+	click(b, "● Triage", 160, 45, function()
+		st.def.keys.tab(b)
+		draw(b, 160)
+	end)
+	equal(b.state.page, "routines", "the page")
+	equal(#st.runs, 0, "the old page's row isn't opened")
 end
 
 function tests.a_later_click_takes_the_row_shown_now()

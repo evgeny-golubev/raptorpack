@@ -255,7 +255,7 @@ end
 
 local function show_page(self, i)
 	self.state.page = page.pages[i].id
-	self.cache.settings, self.cache.away = nil, false
+	self.cache.settings, self.cache.away, self.cache.click = nil, false, nil
 end
 
 local function toggle_settings(self)
@@ -484,8 +484,10 @@ local function click(self, id)
 		if not on_page then
 			st.focus = "routines"
 		end
-		if again then
+		if again and on_page then
 			press(self, "enter")
+		elseif again then
+			press_routine(self, "enter")
 		end
 	elseif run then
 		local again = tonumber(run) == self.cache.run
