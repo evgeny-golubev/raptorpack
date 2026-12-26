@@ -15,6 +15,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -405,6 +406,7 @@ func endText(name string, run routine.Run) string {
 	if run.State != routine.Done {
 		name, text = name+" failed", run.Error
 	}
+	text = transcript.Mask(text) // before the cut, which can take the end that a credential is known by
 	lines := strings.Split(text, "\n")
 	short := []rune(strings.Join(lines[:min(len(lines), saidLines)], "\n"))
 	if len(short) > saidText {

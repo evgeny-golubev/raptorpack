@@ -221,6 +221,21 @@ func TestRoutineAnswerPretends(t *testing.T) {
 	}
 }
 
+// A cut credential lacks the end that the mask knows it by.
+func TestRoutineEndHidesCredentials(t *testing.T) {
+	for _, secret := range []string{"https://bot:hunter2secret@git.example/x", "ghp_abcdefghijklmnopqrstuvwxyz0123456789"} {
+		for _, run := range []routine.Run{{State: routine.Done}, {State: routine.Failed}} {
+			for shown := range len(secret) {
+				text := strings.Repeat("x ", saidText)[:saidText-1-shown] + " " + secret + strings.Repeat(" more", 20)
+				run.Answer, run.Error = text, text
+				if got := endText("nightly", run); strings.Contains(got, "hunter") || strings.Contains(got, "ghp_a") || !strings.HasSuffix(got, "…") {
+					t.Fatalf("with %d characters of it, a %s run says …%s", shown, run.State, got[len(got)-60:])
+				}
+			}
+		}
+	}
+}
+
 func TestRoutineOneshotFails(t *testing.T) {
 	for _, c := range []struct {
 		name string
