@@ -28,7 +28,8 @@ mkdir -p "$SNAP" && echo "$RP" >"$SNAP/bin" || exit 1
 # answers a doorbell's request, or holds it while $N/codex.hold exists. With
 # RP_STUB_HOOKS=1 it first runs its session-start hook, under the exec -a so
 # the hook finds a codex above it. `codex queue …` logs to $N/codex.queue,
-# and `codex exec TASK` prints "stub codex exec" and the task.
+# and `codex exec TASK` prints "stub codex exec" and the task. One started with
+# "answer at once" in its task answers the newest request of its tab.
 {
 	printf '#!/bin/bash\nn='%s'\n' "$N"
 	cat <<'EOF'
@@ -46,11 +47,20 @@ if [ "${1:-}" = exec ]; then
 fi
 printf '\033]7501;state=idle:app=codex\007'
 echo "stub codex ready"
+case "$*" in *"answer at once"*) export RP_STUB_ANSWER=1 ;; esac
 exec -a "$n/bin/codex" /bin/bash -c '
 n=$1
 if [ -n "${RP_STUB_HOOKS:-}" ]; then
 	printf "{\"session_id\":\"stub-session\"}" | "$n/bin/raptorpack" hook codex session-start >>"$n/codex.hook" 2>&1
 	echo "exit $?" >>"$n/codex.hook"
+fi
+if [ -n "${RP_STUB_ANSWER:-}" ]; then
+	for _ in {1..50}; do
+		id=$("$n/bin/raptorpack" read | sed -n "s/^post .*(request \([0-9]*\), delivered)$/\1/p" | tail -1)
+		[ -z "$id" ] || break
+		sleep 0.2
+	done
+	"$n/bin/raptorpack" answer "$id" "stub codex did its task" >>"$n/codex.log" 2>&1
 fi
 while IFS= read -r line; do
 	printf "%s\n" "$line" >>"$n/typed.codex"
@@ -1635,6 +1645,340 @@ timing_e2e_dashboard() {
 	return "$ok"
 }
 
+RS='' RPANE='' RFRONT='' RRUN=''
+
+# Runs raptorpack with the arguments given as the user does in pane $RPANE: a
+# child of launchd, since an agent can be running this script. Prints the
+# output and returns the exit code.
+as_user() {
+	rm -f "$N/user.code"
+	REX_BLOCK=$RPANE perl -e 'my $done = shift;
+		exit if fork // die "fork: $!\n";
+		select undef, undef, undef, 0.01 until getppid == 1;
+		my $code = system(@ARGV) >> 8;
+		open my $f, ">", "$done.tmp" or die; print $f "$code\n"; close $f; rename "$done.tmp", $done' \
+		"$N/user.code" "$RP" "$@" >"$N/user.out" 2>&1 </dev/null || return 1
+	au_end=$(($(now_ms) + 15000)) # not within_ms: its end is global
+	until [ -f "$N/user.code" ]; do
+		[ "$(now_ms)" -le "$au_end" ] || {
+			echo "the user's command did not end within 15 s: $*"
+			return 1
+		}
+		sleep 0.05
+	done
+	cat "$N/user.out"
+	return "$(cat "$N/user.code")"
+}
+
+# The active tab, and the pane with the focus there, of the sessions that the
+# routines run in.
+in_front() {
+	for id in "$T" "$RS"; do
+		rx "do" -s "$id" -e "
+local r = rex.call('session.view', { session_id = '$id' })
+r = r.view or r
+for _, w in ipairs(r.windows) do
+	if w.window_id == r.active_window_id then
+		print(r.label .. ' ' .. w.window_id .. ' ' .. tostring(w.focused_block_id))
+	end
+end"
+	done
+}
+
+# The tabs and the focus are as they were when RFRONT was set.
+same_front() {
+	now=$(in_front)
+	[ "$(printf '%s\n' "$now" | wc -l)" -eq 2 ] && [ "$now" = "$RFRONT" ] || {
+		printf '%s changed the active tab or the focus from\n%s\nto\n%s\n' "$1" "$RFRONT" "$now" >&2
+		return 1
+	}
+}
+
+# Prints Perl expression $2 of routine $1, decoded into $v; its newest run is
+# $v->{runs}[0].
+routine_get() {
+	"$RP" routine show "$1" --json | json_get "$2"
+}
+
+# The newest run of routine $1 is in state $2.
+routine_is() {
+	[ "$(routine_get "$1" '$v->{runs}[0]{state}')" = "$2" ]
+}
+
+# Shows routine $1 and the agents' logs, then fails.
+routine_refused() {
+	echo "$2; routine show $1:" >&2
+	"$RP" routine show "$1" --json >&2
+	for file in codex.log typed.codex argv.claude argv.codex; do
+		echo "--- the end of $file" >&2
+		tail -2 "$N/$file" >&2
+	done
+	grep raptorpack "$N/server.log" | tail -5 >&2
+	return 1
+}
+
+# The newest run of routine $1 reaches state $2 within 15 s, with $3 in its
+# answer or error and nothing changed in front. RRUN is its number.
+routine_ends() {
+	within_ms 15000 routine_is "$1" "$2" || routine_refused "$1" "its newest run is not $2 within 15 s" || return 1
+	RRUN=$(routine_get "$1" '$v->{runs}[0]{id}')
+	out=$("$RP" routine show "$1" --run "$RRUN") || return 1
+	printf '%s\n' "$out" | grep -qF -- "$3" || routine_refused "$1" "run $RRUN has no '$3': $out" || return 1
+	same_front "the run of $1"
+}
+
+# The user starts routine $1 by hand, with nothing changed in front.
+routine_starts() {
+	RFRONT=$(in_front)
+	out=$(as_user routine run "$1") || routine_refused "$1" "routine run failed: $out" || return 1
+	same_front "the start of $1"
+}
+
+# What claude-1 runs is refused as only the user's.
+only_user() {
+	if out=$(as_claude "$RP routine $*"); then
+		echo "claude-1 may run routine $*: $out" >&2
+		return 1
+	fi
+	case $out in
+	*"only the user may "*"sk the user to run"*) ;;
+	*)
+		echo "routine $* of claude-1 failed for another reason: $out" >&2
+		return 1
+		;;
+	esac
+}
+
+# An agent may add a routine, which is off, and nothing that starts one.
+smoke_e2e_routine_agent() {
+	[ -n "$TFEED" ] && [ -n "$TCODEX" ] || {
+		echo "skipped: smoke_e2e_talk_tab did not pass" >&2
+		return 1
+	}
+	RS=$(new_session e2e-routines) || return 1
+	RPANE=$(focused_block "$RS") || return 1
+	add="add greeting --agent claude --folder $N --schedule '0 7 * * *'"
+	only_user "$add --on -- 'say hi'" || return 1
+	[ "$("$RP" routine list --json | json_get 'scalar @{ $v->{routines} }')" = 0 ] || {
+		echo "the refused add left a routine: $("$RP" routine list)" >&2
+		return 1
+	}
+	out=$(as_claude "$RP routine $add -- 'say hi'") || {
+		echo "claude-1 can't add a routine: $out" >&2
+		return 1
+	}
+	for action in on run skip delete open "edit --model x"; do
+		# shellcheck disable=SC2086 # edit has an option
+		only_user $action greeting || return 1
+	done
+	got=$(routine_get greeting 'join " ", $v->{added_by}, $v->{enabled} ? "on" : "off", $v->{next}, $v->{session}, scalar @{ $v->{runs} }')
+	[ "$got" = "claude-1 off 0 e2e-talk 0" ] || routine_refused greeting "claude-1's routine is '$got'"
+}
+
+# A oneshot in the tab that has an agent in its folder: its answer comes to
+# the tab's CHAT.
+smoke_e2e_routine_oneshot() {
+	[ -n "$RPANE" ] || {
+		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
+		return 1
+	}
+	before=$(argv_lines claude)
+	routine_starts greeting || return 1
+	routine_ends greeting "done" "stub answer" || return 1
+	argv_grew claude "$before"
+	within 50 chat_has "greeting: stub answer" || {
+		echo "the snapshot's CHAT has no greeting: stub answer: $(chat_lines)" >&2
+		return 1
+	}
+}
+
+# ANSWER is the only float with the answer of routine $1 in session $T.
+one_answer() {
+	found=$(flavored "$T" com.superlogical.terminal.shell | grep " floating .*$1\$") || return 1
+	[ "$(printf '%s\n' "$found" | grep -c .)" = 1 ] && ANSWER=${found%% *}
+}
+
+# The answer of greeting opens over the tab of pane $1, in less, and q closes it.
+answer_opens() {
+	out=$(as_user routine open greeting --run "$RRUN" --block "$1") || {
+		echo "routine open failed: $out" >&2
+		return 1
+	}
+	within 50 one_answer greeting || {
+		echo "no single float with the answer: $(flavored "$T" com.superlogical.terminal.shell)" >&2
+		return 1
+	}
+	if ! wait_capture "$ANSWER" "stub answer" || ! wait_capture "$ANSWER" "(END)"; then
+		rx capture -b "$ANSWER" >&2
+		return 1
+	fi
+	focused_in "$T" "$ANSWER" || {
+		echo "the answer $ANSWER has no focus, but $(focused_block "$T")" >&2
+		return 1
+	}
+	no_patch_files || {
+		echo "the answer's file is left: $(ls "$RAPTORPACK_HOME/state/diff")" >&2
+		return 1
+	}
+	sleep 1 # Rex keeps the pane of a command that ends at once.
+	rx send -b "$ANSWER" q >/dev/null || return 1
+	within 50 block_gone "$T" "$ANSWER" || {
+		echo "q did not close the answer $ANSWER:" >&2
+		rx capture -b "$ANSWER" >&2
+		return 1
+	}
+}
+
+smoke_e2e_routine_open() {
+	[ -n "$RRUN" ] || {
+		echo "skipped: smoke_e2e_routine_oneshot did not pass" >&2
+		return 1
+	}
+	answer_opens "$TCLAUDE" || return 1
+	"$RP" dashboard --for "$TCLAUDE" || return 1
+	within 50 one_dashboard floating || dashboard_refused "no single floating Agent Dashboard" || return 1
+	answer_opens "$DASH"
+	ok=$?
+	[ "$ok" != 0 ] || one_dashboard floating || dashboard_refused "the answer closed the Dashboard"
+	ok=$((ok + $?))
+	close_dashboards
+	return "$ok"
+}
+
+# The request goes to codex-1, who is there, and starts no agent.
+smoke_e2e_routine_existing() {
+	[ -n "$RPANE" ] || {
+		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
+		return 1
+	}
+	# No line is typed into a pane with the focus.
+	rx focus -s "$T" "$TCLAUDE" >/dev/null || return 1
+	out=$(as_user routine add asking --agent codex --mode interactive --existing --folder "$N" --session e2e-talk -- "look around") || {
+		echo "routine add failed: $out" >&2
+		return 1
+	}
+	runs=$(argv_lines codex)
+	typed=$(typed_lines)
+	routine_starts asking || return 1
+	routine_ends asking "done" "stub codex got" || return 1
+	[ "$(argv_lines codex)" = "$runs" ] && [ "$(typed_lines)" = $((typed + 1)) ] ||
+		routine_refused asking "codex-1 was not asked once in its pane"
+}
+
+# The tab of session $RS with label $1.
+routine_tab() {
+	rx "do" -s "$RS" -e "
+local r = rex.call('session.view', { session_id = '$RS' })
+for _, w in ipairs((r.view or r).windows) do
+	if w.label == '$1' then print(w.window_id) end
+end"
+}
+
+# A new agent in a background tab. Its run fails when the user closes the tab,
+# and the next one opens a new tab, where the agent stays after its answer.
+smoke_e2e_routine_new() {
+	[ -n "$RPANE" ] || {
+		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
+		return 1
+	}
+	mkdir -p "$N/nightly" || return 1
+	out=$(as_user routine add review --agent codex --mode interactive --folder "$N/nightly" -- "take your time") || {
+		echo "routine add failed: $out" >&2
+		return 1
+	}
+	before=$(argv_lines codex)
+	routine_starts review || return 1
+	argv_one_more codex "$before" || return 1
+	routine_is review running || routine_refused review "its run ended without an answer" || return 1
+	tab=$(routine_tab nightly)
+	[ -n "$tab" ] || routine_refused review "session e2e-routines has no tab nightly" || return 1
+	rx "do" -s "$RS" -e "
+local _, err = rex.call('session.close_window', { session_id = '$RS', window_id = '$tab' })
+if err then error(err) end" >/dev/null || return 1
+	routine_ends review failed "won't come back" || return 1
+
+	out=$(as_user routine edit review -- "answer at once") || {
+		echo "routine edit failed: $out" >&2
+		return 1
+	}
+	before=$(argv_lines codex)
+	routine_starts review || return 1
+	routine_ends review "done" "stub codex did its task" || return 1
+	argv_grew codex "$before"
+	new=$(routine_tab nightly)
+	[ -n "$new" ] && [ "$new" != "$tab" ] || routine_refused review "the next run opened no new tab, but '$new' after '$tab'" || return 1
+	[ -n "$(hub_blocks "$RS")" ] || routine_refused review "the agent is gone after its answer"
+}
+
+# A routine whose folder is gone says so, and starts nothing.
+smoke_e2e_routine_failed() {
+	[ -n "$RPANE" ] || {
+		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
+		return 1
+	}
+	mkdir -p "$N/gone" || return 1
+	out=$(as_user routine add broken --agent claude --folder "$N/gone" -- "say hi") || {
+		echo "routine add failed: $out" >&2
+		return 1
+	}
+	rmdir "$N/gone" || return 1
+	RFRONT=$(in_front)
+	before=$(argv_lines claude)
+	if out=$(as_user routine run broken); then
+		routine_refused broken "routine run passed without its folder: $out"
+		return 1
+	fi
+	routine_ends broken failed "$N/gone" || return 1
+	[ "$(argv_lines claude)" = "$before" ] || routine_refused broken "an agent ran without the folder"
+}
+
+# Due in the next minute: it starts once, with the daemon stopped as soon as
+# the agent runs, and the new daemon brings the answer.
+smoke_e2e_routine_due() {
+	[ -n "$RPANE" ] || {
+		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
+		return 1
+	}
+	at=$(($(date +%s) / 60 * 60 + 60))
+	[ $((at - $(date +%s))) -gt 3 ] || at=$((at + 60))
+	out=$(as_user routine edit greeting --on --schedule "$(date -r "$at" '+%M %H') * * *") || {
+		echo "routine edit failed: $out" >&2
+		return 1
+	}
+	[ "$(routine_get greeting '$v->{next}')" = "$at" ] || routine_refused greeting "its next start is not $at" || return 1
+	before=$(argv_lines claude)
+	runs=$(routine_get greeting 'scalar @{ $v->{runs} }')
+	RFRONT=$(in_front)
+	OLD=$(daemon_pids)
+	# The answer comes once the daemon is stopped.
+	echo 3 >"$N/claude.slow"
+	within_ms $(((at - $(date +%s) + 15) * 1000)) argv_reached claude $((before + 1))
+	ok=$?
+	sleep 0.3
+	rm -f "$N/claude.slow"
+	[ "$ok" = 0 ] || routine_refused greeting "it did not start within 15 s of its time" || return 1
+	routine_is greeting running || routine_refused greeting "its run is not running" || return 1
+	"$RP" daemon stop || return 1
+	within 100 new_daemon || {
+		echo "no new daemon within 10 s" >&2
+		return 1
+	}
+	routine_ends greeting "done" "stub answer" || return 1
+	# The daemon looks for starts every 5 s.
+	sleep 6
+	argv_grew claude "$before"
+	got=$(routine_get greeting 'join " ", scalar @{ $v->{runs} }, $v->{runs}[0]{by_hand} ? "by hand" : "by itself", $v->{next}, $v->{missed_count}')
+	[ "$got" = "$((runs + 1)) by itself $((at + 86400)) 0" ] || routine_refused greeting "after its start it has '$got'" || return 1
+	same_front "the start of greeting" || return 1
+
+	out=$(as_user routine delete greeting)
+	! "$RP" routine show greeting >/dev/null 2>&1 || {
+		echo "routine delete left greeting: $out" >&2
+		return 1
+	}
+	rx kill "$RS" >/dev/null
+}
+
 P1='' P2='' POND=''
 
 # Session $1 has one tiled Crabs strip; POND is its id and PFEED its
@@ -2066,6 +2410,13 @@ guarded smoke_e2e_rex_do_hub
 guarded timing_e2e_hub
 guarded smoke_e2e_dashboard
 guarded timing_e2e_dashboard
+guarded smoke_e2e_routine_agent
+guarded smoke_e2e_routine_oneshot
+guarded smoke_e2e_routine_open
+guarded smoke_e2e_routine_existing
+guarded smoke_e2e_routine_new
+guarded smoke_e2e_routine_failed
+guarded smoke_e2e_routine_due
 guarded smoke_e2e_pond
 guarded smoke_e2e_hub_restore
 guarded smoke_e2e_resume

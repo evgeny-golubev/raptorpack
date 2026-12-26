@@ -415,10 +415,10 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 16
 
-- [ ] smoke tests with stub agents: a oneshot with its answer in CHAT, an interactive one with a new and an existing agent, a closed tab, a failed start, an agent as the caller
-- [ ] a schedule that comes due in the next minute starts once, also when the daemon restarts right then
-- [ ] the active tab and the focus are the same before and after each start
-- [ ] run tests - must pass
+- [x] smoke tests with stub agents: a oneshot with its answer in CHAT, an interactive one with a new and an existing agent, a closed tab, a failed start, an agent as the caller
+- [x] a schedule that comes due in the next minute starts once, also when the daemon restarts right then
+- [x] the active tab and the focus are the same before and after each start
+- [x] run tests - must pass
 
 ### Task 18: Setup questions
 
