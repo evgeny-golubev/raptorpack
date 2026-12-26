@@ -22,6 +22,9 @@ const (
 	Cancelled RequestState = "cancelled"
 )
 
+// ErrNoRequest is for a number that no request has, such as that of one cleaned after 30 days.
+var ErrNoRequest = errors.New("there is no request")
+
 const openStates = `('pending', 'delivered', 'held')`
 
 // Open tells that it can still be answered.
@@ -385,7 +388,7 @@ func findRequest(ctx context.Context, tx *sql.Tx, id int64) (Request, error) {
 		return Request{}, err
 	}
 	if len(found) == 0 {
-		return Request{}, fmt.Errorf("there is no request %d", id)
+		return Request{}, fmt.Errorf("%w %d", ErrNoRequest, id)
 	}
 	return found[0], nil
 }

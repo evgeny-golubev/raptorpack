@@ -1,0 +1,327 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
+	"github.com/evgeny-golubev/raptorpack/internal/rex"
+	"github.com/evgeny-golubev/raptorpack/internal/routine"
+	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/wire"
+)
+
+const (
+	routineEvery = 5 * time.Second
+	lateOutput   = 3 * time.Second // in which a stopped agent's output can still grow, see hub.Runs.Saved
+
+	saidLines = 10    // of an answer, in the conversation
+	saidText  = 1_000 // characters
+)
+
+// routines starts the user's routines and follows their runs to the end.
+type routines struct {
+	hubs  *hubs
+	all   *routine.Routines
+	every time.Duration
+	woken chan struct{}
+
+	// starting is held for a whole start or look, and taken before hubs.mu. So a look
+	// that finds a run without an agent knows that nobody is starting it.
+	starting sync.Mutex
+}
+
+func newRoutines(h *hubs) *routines {
+	return &routines{hubs: h, all: routine.New(h.talk.store), every: routineEvery, woken: make(chan struct{}, 1)}
+}
+
+func (r *routines) run(ctx context.Context) {
+	if r.hubs.talk.broken != nil {
+		return
+	}
+	defer r.hubs.model.watch(r.woken)()
+	failure := ""
+	for ctx.Err() == nil {
+		if err := r.look(); err == nil {
+			failure = ""
+		} else if failure != err.Error() && ctx.Err() == nil {
+			failure = err.Error()
+			r.hubs.log.Error("routines not up to date", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-r.woken:
+		case <-time.After(r.every):
+		}
+	}
+}
+
+// look ends the runs that are over, and starts what is due.
+func (r *routines) look() error {
+	r.starting.Lock()
+	defer r.starting.Unlock()
+	ctx := r.hubs.ctx
+	running, failed := r.all.Running(ctx)
+	for _, run := range running {
+		if err := r.follow(run); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("run %d: %w", run.ID, err))
+		}
+	}
+	if !r.hubs.model.status().Rex.Connected {
+		return failed
+	}
+	due, err := r.all.Due(ctx, r.hubs.talk.now())
+	for _, start := range due {
+		if r.begin(start) != nil { // the error can have a part of the prompt
+			r.hubs.log.Warn("a routine didn't start, and its run says why", "routine", start.Routine.ID)
+		}
+	}
+	return errors.Join(failed, err)
+}
+
+// start is for a start by hand. ctx is that of the caller, who may leave while another
+// routine starts.
+func (r *routines) start(ctx context.Context, id int64) error {
+	r.starting.Lock()
+	defer r.starting.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !r.hubs.model.status().Rex.Connected {
+		return errNoRex
+	}
+	start, err := r.all.Start(r.hubs.ctx, id, r.hubs.talk.now())
+	if err != nil {
+		return err
+	}
+	return r.begin(start)
+}
+
+// begin starts the agent of a saved run, or ends the run.
+func (r *routines) begin(start routine.Start) error {
+	ctx := r.hubs.ctx
+	run, window, err := r.hubs.launch(start)
+	if window != "" {
+		err = errors.Join(err, r.all.Place(ctx, run, window))
+	}
+	if err != nil {
+		run.State, run.Error = routine.Failed, err.Error()
+		err = errors.Join(err, r.all.End(ctx, run, r.hubs.talk.now()))
+	}
+	r.hubs.talk.tell()
+	return err
+}
+
+// launch gives the run with its agent, and the tab. It can give both with an error, for
+// an agent that runs but can't be followed.
+func (h *hubs) launch(start routine.Start) (run routine.Run, window string, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, run := start.Routine, start.Run
+	p := wire.HubStart{
+		Agent: string(r.Agent), Task: r.Prompt, Mode: string(r.Mode), Model: r.Model, Folder: r.Folder, Timeout: r.Limit,
+	}
+	command, err := hubCommand(p)
+	if err != nil {
+		return run, "", err
+	}
+	tab, err := h.routineTab(r)
+	if err != nil {
+		return run, "", err
+	}
+	who := talker{Caller: threads.Caller{Author: threads.Raptorpack, Tab: tab.ID}, name: r.Name}
+	if r.Reuse {
+		member, err := h.agentIn(tab.Tab, string(r.Agent))
+		if err != nil {
+			return run, "", err
+		}
+		if member.ID != 0 {
+			post, err := h.talk.threads.Ask(h.ctx, who.Caller, 0, []string{member.Name}, askText(who, r.Prompt), h.talk.now())
+			if err != nil {
+				return run, "", err
+			}
+			run.Request, run.Block = post.Requests[0].ID, member.Block
+			return run, tab.RexID, nil
+		}
+	}
+	started, request, err := h.startIn(tab, who, command, p)
+	if err != nil {
+		return run, "", err
+	}
+	run.HubRun, run.Request, run.Block = started.ID, request, started.BlockID
+	if r.Mode != hub.Oneshot && request == 0 {
+		err = errors.New(started.Note)
+	}
+	return run, tab.RexID, err
+}
+
+// agentIn is the first idle agent of the kind in the tab, else the first, or the zero member.
+func (h *hubs) agentIn(tab threads.Tab, kind string) (threads.Member, error) {
+	members, err := h.talk.threads.Members(h.ctx, tab.ID)
+	if err != nil {
+		return threads.Member{}, err
+	}
+	var found []threads.Member
+	var panes []wire.AgentPane
+	for _, m := range members {
+		for _, a := range h.model.status().Agents {
+			if m.State == threads.Here && m.Agent == kind && a.BlockID == m.Block {
+				found, panes = append(found, m), append(panes, a)
+			}
+		}
+	}
+	if found == nil {
+		return threads.Member{}, nil
+	}
+	idle := slices.IndexFunc(h.adapters.withStates(h.ctx, panes), func(a wire.AgentPane) bool {
+		return a.State == rex.PaneIdle || a.State == rex.PaneDone
+	})
+	return found[max(0, idle)], nil
+}
+
+// askText names the routine that asks, as its author is only raptorpack.
+func askText(who talker, text string) string {
+	if who.Author != threads.Raptorpack {
+		return text
+	}
+	return who.name + ": " + text
+}
+
+// follow saves the end of a run, if it's over.
+func (r *routines) follow(run routine.Run) error {
+	var over bool
+	var tab int64 // that is told of the end
+	var err error
+	switch {
+	case run.Request != 0:
+		over, err = r.requestEnd(&run)
+	case run.HubRun != "":
+		over, tab, err = r.hubEnd(&run)
+	default:
+		over, run.State, run.Error = true, routine.Failed, "the daemon ended while it started this run"
+	}
+	if err != nil || !over {
+		return err
+	}
+	ctx, now := r.hubs.ctx, r.hubs.talk.now()
+	if err := r.all.End(ctx, run, now); err != nil {
+		return err
+	}
+	defer r.hubs.talk.tell()
+	if tab == 0 {
+		return nil
+	}
+	list, err := r.all.List(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(one routine.Routine) bool { return one.ID == run.Routine })
+	if i < 0 {
+		return nil
+	}
+	_, err = r.hubs.talk.threads.Say(ctx, threads.Caller{Author: threads.Raptorpack, Tab: tab}, 0, endText(list[i].Name, run), now)
+	return err
+}
+
+// endText is what the conversation gets of a oneshot.
+func endText(name string, run routine.Run) string {
+	text := cmp.Or(run.Answer, "ended without an answer")
+	if run.State != routine.Done {
+		name, text = name+" failed", run.Error
+	}
+	lines := strings.Split(text, "\n")
+	short := []rune(strings.Join(lines[:min(len(lines), saidLines)], "\n"))
+	if len(short) > saidText {
+		short = short[:saidText-1]
+	}
+	if shown := string(short); shown != text {
+		text = shown + "…"
+	}
+	return name + ": " + text
+}
+
+func (r *routines) requestEnd(run *routine.Run) (over bool, err error) {
+	thread, err := r.hubs.talk.threads.ReadRequest(r.hubs.ctx, threads.Caller{Author: threads.User}, run.Request)
+	if errors.Is(err, threads.ErrNoRequest) {
+		run.State, run.Error = routine.Failed, "its request isn't there anymore"
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var state threads.RequestState
+	note := ""
+	for _, p := range thread.Posts {
+		for _, asked := range p.Requests {
+			if asked.ID == run.Request {
+				state = asked.State
+			}
+		}
+		switch p.Kind {
+		case threads.KindAnswer:
+			run.Answer = p.Text
+		case threads.KindNote:
+			note = p.Text // the last one says why it failed or expired
+		}
+	}
+	switch state {
+	case threads.Answered:
+		run.State = routine.Done
+	case threads.Failed, threads.Expired:
+		run.State, run.Error = routine.Failed, note
+	case threads.Cancelled:
+		run.State, run.Error = routine.Failed, "its request was cancelled"
+	}
+	return !state.Open(), nil
+}
+
+// hubEnd also gives the tab of the ended Hub run.
+func (r *routines) hubEnd(run *routine.Run) (over bool, tab int64, err error) {
+	h := r.hubs
+	ended, err := h.runs.Get(h.ctx, run.HubRun)
+	switch {
+	case errors.Is(err, hub.ErrNoRun):
+		run.State, run.Error = routine.Failed, "its Hub run isn't there anymore"
+		return true, 0, nil
+	case err != nil || ended.Status == hub.Running:
+		return false, 0, err
+	case (ended.Status == hub.Stopped || ended.Status == hub.Timeout) && h.talk.now().Sub(time.Unix(ended.Ended, 0)) < lateOutput:
+		return false, 0, nil
+	}
+	saved := h.runs.Saved(ended)
+	if ended.Status == hub.Done {
+		run.State, run.Answer = routine.Done, saved
+		return true, ended.Tab, nil
+	}
+	run.State, run.Error = routine.Failed, hubFailure(ended)
+	if h.runs.AnswerFile(ended) != "" {
+		run.Answer = saved
+	} else if saved != "" {
+		run.Error += ": " + saved
+	}
+	return true, ended.Tab, nil
+}
+
+func hubFailure(run hub.Run) string {
+	switch {
+	case run.Status == hub.Timeout:
+		return "it reached its time limit"
+	case run.StoppedBy == hub.ByUser:
+		return "its pane was closed"
+	case run.StoppedBy == hub.ByRex:
+		return "Rex ended during the run"
+	case run.Status == hub.Stopped:
+		return "it was stopped"
+	case run.Error != "":
+		return run.Error
+	case run.ExitCode != nil:
+		return fmt.Sprintf("the agent ended with the code %d", *run.ExitCode)
+	}
+	return "the agent failed"
+}

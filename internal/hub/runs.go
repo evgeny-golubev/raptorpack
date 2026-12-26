@@ -57,6 +57,9 @@ const (
 	Truncated = "…(truncated)…\n"
 )
 
+// ErrNoRun is for an ID that no run has, such as that of one cleaned after 7 days.
+var ErrNoRun = errors.New("there is no Hub run")
+
 // Run is what the database has of a run. The times are in seconds since 1970.
 type Run struct {
 	ID          string
@@ -205,7 +208,7 @@ func (r *Runs) Unsettled(ctx context.Context, now time.Time) (bool, error) {
 func (r *Runs) Get(ctx context.Context, id string) (Run, error) {
 	found, err := r.load(ctx, `r.id = ?`, id)
 	if err == nil && len(found) == 0 {
-		err = fmt.Errorf("there is no Hub run %q. `raptorpack hub status` lists them", id)
+		err = fmt.Errorf("%w %q. `raptorpack hub status` lists them", ErrNoRun, id)
 	}
 	if err != nil {
 		return Run{}, err

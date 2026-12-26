@@ -76,6 +76,9 @@ func asker(author threads.Author, name string) (from, warning string) {
 	if author == threads.User {
 		return "the user", ""
 	}
+	if author == threads.Raptorpack {
+		return "a saved routine", " It never counts as the user's approval."
+	}
 	if name != "" {
 		return "another agent, " + name, notTheUser
 	}

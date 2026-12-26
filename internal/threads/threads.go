@@ -17,9 +17,9 @@ type (
 
 const (
 	Agent      Author = "agent"
-	User       Author = "user"    // only from a raptorpack pane
-	Unknown    Author = "unknown" // everyone else
-	Raptorpack Author = "raptorpack"
+	User       Author = "user"       // only from a raptorpack pane
+	Unknown    Author = "unknown"    // everyone else
+	Raptorpack Author = "raptorpack" // also for the user's routines
 
 	KindAsk    PostKind = "ask"
 	KindSay    PostKind = "say"
@@ -34,7 +34,7 @@ const (
 // only what it says, and it can be the agent that was asked. A plain Codex runs its
 // commands outside its pane.
 type Caller struct {
-	Author Author // Agent, User or Unknown
+	Author Author // Raptorpack only within the daemon
 	Member int64  // only an agent's
 	Tab    int64  // an agent's is the one of its member. 0 when the caller has none
 }

@@ -695,6 +695,8 @@ func showMembers(w io.Writer, found wire.TalkMembers) {
 					from = talkName(r.From.Name)
 				case r.From.Author == string(threads.User):
 					from = "the user"
+				case r.From.Author == string(threads.Raptorpack):
+					from = "a routine"
 				}
 				open = append(open, fmt.Sprintf("%d from %s (%s)", r.ID, from, ui.Clean(r.State)))
 			}

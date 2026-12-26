@@ -1,6 +1,7 @@
 package threads
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -271,4 +272,24 @@ func TestNamesFromOtherTabs(t *testing.T) {
 	want("work/api/codex-1")
 	k.work("i1", api)
 	want("api/codex-1") // its tab has ended
+}
+
+// What raptorpack says wakes nobody, and what it asks is a request like any other.
+func TestRaptorpackSpeaks(t *testing.T) {
+	k := newTalk(t)
+	raptorpack := Caller{Author: Raptorpack, Tab: k.id("w1")}
+	said := k.say(raptorpack, 0, "nightly: all fine")
+	k.wantThread(k.by("a"), said.Thread, "raptorpack say: nightly: all fine")
+	waiting, err := k.Waiting(t.Context(), k.now)
+	if err != nil || len(waiting) != 0 {
+		t.Errorf("waits: %+v, %v", waiting, err)
+	}
+	asked := k.ask(raptorpack, 0, "codex-1")
+	k.wantThread(k.by("b"), asked.Thread, "raptorpack ask: why? [codex-1 pending]")
+	wantError(t, k.Cancel(t.Context(), k.by("a"), asked.Requests[0].ID, k.now), "someone else made request 1, so you can't cancel it")
+	_, err = k.Read(t.Context(), raptorpack, k.say(k.by("d"), 0, "here").Thread, 0)
+	wantError(t, err, "thread t3 belongs to another tab, and nobody asked you in it")
+	if _, err := k.ReadRequest(t.Context(), k.user(), 99); !errors.Is(err, ErrNoRequest) {
+		t.Errorf("a request that isn't there gives %v", err)
+	}
 }

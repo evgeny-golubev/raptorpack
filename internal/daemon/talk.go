@@ -236,7 +236,7 @@ func (t *talk) update(ctx context.Context) error {
 // talker is who calls.
 type talker struct {
 	threads.Caller
-	name string      // only an agent's
+	name string      // only an agent's or a routine's
 	tab  threads.Tab // that of the pane, or the one that was named
 	pane string      // only what the client says
 }

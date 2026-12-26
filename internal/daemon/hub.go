@@ -637,7 +637,7 @@ func (h *hubs) join(who talker, tab threads.Tab, member threads.Member, run hub.
 		} else if who.Tab != tab.ID {
 			name = tab.Address + "/" + name
 		}
-		post, err := h.talk.threads.Ask(h.ctx, who.Caller, 0, []string{name}, p.Task, h.talk.now())
+		post, err := h.talk.threads.Ask(h.ctx, who.Caller, 0, []string{name}, askText(who, p.Task), h.talk.now())
 		if err == nil {
 			request = post.Requests[0].ID
 			_, err = h.talk.threads.MarkDelivered(h.ctx, request, h.talk.now())

@@ -119,6 +119,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 	dash := newDashOpener(hubs, current)
 	dash.handle(s)
 	hubs.handleJump(s, dash)
+	scheduled := newRoutines(hubs)
 	conversation.answerFile, conversation.files = p.HubAnswer, from.adapters
 	texts := newInbox()
 	texts.files = from.adapters
@@ -151,6 +152,7 @@ func Run(ctx context.Context, p paths.Paths, version string, replace bool) error
 		following.Go(func() { conversation.run(ctx) })
 		following.Go(func() { conversation.deliver(ctx, texts, from.adapters) })
 		following.Go(func() { hubs.run(ctx) })
+		following.Go(func() { scheduled.run(ctx) })
 		following.Go(func() { reading.run(ctx) })
 		following.Go(func() { resuming.run(ctx) })
 		defer func() {

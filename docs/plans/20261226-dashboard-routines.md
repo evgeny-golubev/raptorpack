@@ -224,7 +224,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Modify: `internal/daemon/fixtures_test.go`
 - Modify: `testdata/snap/dashboard.json`
 
-**Depends on:** Task 6, Task 14
+**Depends on:** Task 6, Task 16
 
 - [ ] the Dashboard's snapshot has the settings, as the sidecar's has
 - [ ] the gear and `,` open the sidecar's settings page; a change runs `raptorpack settings set`; `Esc` closes the page first, then the Dashboard
@@ -283,7 +283,7 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Modify: `lua/raptorpack/test_dashboard_keys.lua`
 - Modify: `tools/test-e2e.sh`
 
-**Depends on:** Task 9
+**Depends on:** Task 9, Task 17
 
 - [ ] hidden command `raptorpack message --dashboard BLOCK --agent BLOCK -- TEXT`, only for a Dashboard of ours that the plugin runs: `isUser` takes the kinds of blocks it accepts
 - [ ] a check of its own, since `hubs.ready` also lets a working agent through: idle by Rex and by its own files, and the same program (PID and start) right before typing; else it refuses with the reason and types nothing. The typing itself is taken out of `hubs.input` so that both use it
@@ -355,14 +355,14 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 13
 
-- [ ] every 5 seconds, and when Rex connects: take what is due and start it as in "Approach"; nothing starts while Rex is away
-- [ ] oneshot: a Hub run with the routine's limit; its end, answer and error are copied into the run
-- [ ] interactive: the prompt as a request to the first idle or else first agent of that kind in the tab when `existing`, else to a new Hub agent; a request that is no longer open ends the run
-- [ ] a failed start is saved with its reason; a one-time routine switches off after its run
-- [ ] a finished oneshot posts a note by raptorpack in the tab's CHAT, `<name>: <first lines>`, which delivers nothing to an agent
-- [ ] after a restart of the daemon, runs that still go are followed on and ended ones are closed
-- [ ] write tests with a fake clock: on time, 4 and 6 minutes late, a night asleep, still running, a crash between saving and starting, Rex restarted during a run, a cancelled request
-- [ ] run tests - must pass
+- [x] every 5 seconds, and when Rex connects: take what is due and start it as in "Approach"; nothing starts while Rex is away
+- [x] oneshot: a Hub run with the routine's limit; its end, answer and error are copied into the run
+- [x] interactive: the prompt as a request to the first idle or else first agent of that kind in the tab when `existing`, else to a new Hub agent; a request that is no longer open ends the run
+- [x] a failed start is saved with its reason; a one-time routine switches off after its run
+- [x] a finished oneshot posts a note by raptorpack in the tab's CHAT, `<name>: <first lines>`, which delivers nothing to an agent
+- [x] after a restart of the daemon, runs that still go are followed on and ended ones are closed
+- [x] write tests with a fake clock: on time, 4 and 6 minutes late, a night asleep, still running, a crash between saving and starting, Rex restarted during a run, a cancelled request
+- [x] run tests - must pass
 
 ### Task 15: `raptorpack routine`
 
@@ -375,12 +375,13 @@ Not in it: a check command per routine, starts on events, worktrees.
 - Modify: `internal/wire/wire.go`
 - Modify: `internal/daemon/daemon.go`
 
-**Depends on:** Task 10, Task 14
+**Depends on:** Task 14
 
 - [ ] `list [--json]`, `add NAME --folder F --agent A [--mode] [--existing] [--schedule] [--session] [--tab] [--model] [--limit] [--on] -- PROMPT`, `edit NAME` with the same options, `on`, `off`, `run`, `skip`, `delete`, `show NAME [--run N]`
 - [ ] the folder is the caller's and the session its own when they aren't given
 - [ ] agents may `list`, `show`, `add` without `--on`, and `off`; the rest is refused with a sentence that says to ask the user; `added_by` has the agent's name
 - [ ] `add` says when it would start next and how to switch it on
+- [ ] a run whose existing agent was closed ends as failed at once, so that later starts aren't skipped
 - [ ] write tests for each command, bad values, and an agent as the caller
 - [ ] run tests - must pass
 
