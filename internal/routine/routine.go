@@ -55,6 +55,12 @@ type Routines struct {
 
 func New(s *store.Store) *Routines { return &Routines{s} }
 
+// Existing says where a routine looks for an agent that is there already.
+func Existing(session, tab, folder string) (sessions, tabs string) {
+	return cmp.Or(session, "one with the folder open, or else the first"),
+		cmp.Or(tab, filepath.Base(folder)) + ", or else one with an agent in the folder"
+}
+
 // Add saves a new routine. The clocks for its schedule are those of now's zone.
 func (s *Routines) Add(ctx context.Context, r Routine, now time.Time) error {
 	if err := r.checkNew(now); err != nil {

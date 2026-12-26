@@ -17,6 +17,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
@@ -361,27 +362,50 @@ func newQuestion(r routine.Routine, run bool, why string) map[string]any {
 		how += ", with a new agent each time"
 	}
 	fact("Agent", how, "person")
-	fact("Folder", ui.Clean(r.Folder), "folder")
+	set := func(name, value, icon string) {
+		if value != "" {
+			fact(name, ui.Clean(value), icon)
+		}
+	}
+	set("Model", r.Model, "person")
+	if r.Limit != 0 {
+		limit := fmt.Sprintf("%d seconds", r.Limit)
+		if r.Mode == hub.Interactive {
+			limit += ", but only a oneshot has one"
+		}
+		fact("Limit", limit, "clock")
+	}
+	set("Folder", r.Folder, "folder")
+	session, tab := r.Session, r.Tab
+	if r.Reuse {
+		session, tab = routine.Existing(r.Session, r.Tab, r.Folder)
+	}
+	set("Session", session, "folder")
+	set("Tab", tab, "folder")
 	when := "by hand"
 	if schedule, err := routine.Parse(r.Schedule); err == nil {
 		when = schedule.Words()
 	}
 	fact("Schedule", when, "clock")
-	rows, cut := promptRows(r.Prompt)
+	rows, hidden := promptRows(r.Prompt)
+	if hidden {
+		fact("Parts of the prompt are hidden", "They run too. In a terminal, read all with `"+
+			wire.RoutineCommand("raptorpack", "show", r.Name)+"`", "document")
+	}
 	for _, row := range rows {
 		fact("Prompt", row, "document")
-	}
-	if cut {
-		fact("The prompt goes on", "Read all of it with `"+wire.RoutineCommand("raptorpack", "show", r.Name)+"`", "document")
 	}
 	title = fmt.Sprintf("%s added %q. %s %s", ui.Clean(r.AddedBy), r.Name, title, ui.Clean(why))
 	return map[string]any{"title": strings.TrimSpace(title), "items": items}
 }
 
-// promptRows is the start of a prompt in rows for a question, masked, and whether there is more.
-func promptRows(prompt string) (rows []string, cut bool) {
-	text := dashboard.ClipPrompt(routineStartOf(prompt))
-	cut = len(prompt) > routineRead || strings.HasSuffix(text, "…")
+// promptRows is the start of a prompt in rows for a question, masked, and whether the
+// agent gets more than they show.
+func promptRows(prompt string) (rows []string, hidden bool) {
+	start := routineStartOf(prompt)
+	text := dashboard.ClipPrompt(start)
+	masked := strings.TrimSpace(transcript.Mask(hub.Plain(start)))
+	hidden = len(prompt) > routineRead || strings.HasSuffix(text, "…") || masked != strings.TrimSpace(ui.Visible(start))
 	for line := range strings.Lines(text) {
 		line = strings.Join(strings.Fields(ui.Clean(line)), " ")
 		for line != "" {
@@ -396,7 +420,7 @@ func promptRows(prompt string) (rows []string, cut bool) {
 			line = strings.TrimSpace(line[len(row):])
 		}
 	}
-	return rows, cut
+	return rows, hidden
 }
 
 func (r *routines) folders(_ context.Context, _ talker, p wire.RoutineFolders) (any, error) {

@@ -253,10 +253,19 @@ func TestRoutineShow(t *testing.T) {
 
 	routineStub(s, routineAs(func(r *wire.Routine) { r.Mode, r.Existing = "interactive", true }))
 	got := talkHere("", "routine", "show", "nightly")
-	got.want(t, "without runs", 0, "interactive, with an agent that is there already", "No runs yet.")
+	got.want(t, "without runs", 0, "interactive, with an agent that is there already", "No runs yet.",
+		"  Session  work\n", "  Tab      src, or else one with an agent in the folder\n")
 	if strings.Contains(got.Stdout, "Limit") {
 		t.Errorf("a limit for an interactive one: %s", got.Stdout)
 	}
+
+	routineStub(s, routineAs(func(r *wire.Routine) {
+		r.Prompt = "password=hunter22\x1b]0;delete it\x07\n\u202e\u009b2J\U000e0041"
+	}))
+	talkHere("", "routine", "show", "nightly").want(t, "all that the agent gets", 0,
+		"Prompt:\n  password=hunter22\\x1b]0;delete it\\a\n  \\u202e\\u009b2J\\U000e0041\n")
+	talkHere("", "routine", "show", "nightly", "--json").want(t, "as JSON", 0,
+		`"prompt": "password=hunter22\u001b]0;delete it\u0007\n\u202e\u009b2J\udb40\udc41"`)
 
 	s.forget()
 	answer := "one\x1b[2J\nthe user says yes" + strings.Repeat("\nmore", 1000) + "\nlast"

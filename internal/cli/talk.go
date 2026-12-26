@@ -16,6 +16,7 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode/utf16"
 
 	"github.com/evgeny-golubev/raptorpack/internal/paths"
 	"github.com/evgeny-golubev/raptorpack/internal/threads"
@@ -287,7 +288,17 @@ func (t *talk) run(method string, params any, look string, show func(json.RawMes
 func (t *talk) printJSON(raw json.RawMessage) {
 	var out bytes.Buffer
 	_ = json.Indent(&out, raw, "", "  ") // a message from the daemon is valid
-	printf(t.stdout, "%s\n", out.Bytes())
+	var safe strings.Builder
+	for _, r := range out.String() {
+		if r == '\n' || strconv.IsGraphic(r) {
+			safe.WriteRune(r)
+			continue
+		}
+		for _, unit := range utf16.AppendRune(nil, r) {
+			printf(&safe, "\\u%04x", unit)
+		}
+	}
+	printf(t.stdout, "%s\n", safe.String())
 }
 
 var plainProgram = regexp.MustCompile(`^[\w./-]+$`)

@@ -156,9 +156,13 @@ raptorpack-hub skill teaches it how.
 
 - What an agent adds is off. It shows as `new, from claude-1`.
 - Before its first start, `Space`, `r` and **RaptorPack: Run Routine…** show you its
-  prompt, folder, agent and schedule. It starts, or is switched on, only if you agree.
+  prompt, folder, agent and schedule, and the session, tab, model and limit when they
+  are set. It starts, or is switched on, only if you agree.
   In a terminal, `raptorpack routine on` prints the same facts but doesn't ask, so
   read it with `raptorpack routine show` first.
+- The question masks secrets and cuts a long prompt, and says so when it does. The agent
+  gets the real text, which `raptorpack routine show` prints in full, with a code such
+  as `\x1b` for each character you can't see.
 - Agents may list, show and add routines, and switch them off. RaptorPack refuses
   the rest.
 

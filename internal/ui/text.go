@@ -3,6 +3,7 @@ package ui
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -26,6 +27,20 @@ func Clean(s string) string {
 		}
 		return ""
 	})
+}
+
+// Visible is s with a code such as \x1b for each character that can't be seen, but for
+// tabs and line ends. So nothing that an agent would read is missing from it.
+func Visible(s string) string {
+	var out strings.Builder
+	for _, r := range strings.ReplaceAll(s, "\r\n", "\n") {
+		if r == '\n' || r == '\t' || strconv.IsGraphic(r) {
+			out.WriteRune(r)
+		} else {
+			out.WriteString(strings.Trim(strconv.QuoteRuneToGraphic(r), "'"))
+		}
+	}
+	return out.String()
 }
 
 // next is the first character of a clean, non-empty s, as the user sees it (an

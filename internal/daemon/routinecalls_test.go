@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	"github.com/evgeny-golubev/raptorpack/internal/ui"
@@ -490,7 +492,8 @@ func TestRoutineAskNew(t *testing.T) {
 	}
 	want := [][2]string{
 		{"Run now", "Starts it once. Its schedule stays off"}, {"Leave it off", "Changes nothing"},
-		{"Agent", "codex, oneshot"}, {"Folder", d.folder}, {"Schedule", "every day 09:00"},
+		{"Agent", "codex, oneshot"}, {"Folder", d.folder}, {"Session", "work"}, {"Schedule", "every day 09:00"},
+		{"Parts of the prompt are hidden", "They run too. In a terminal, read all with `raptorpack routine show nightly`"},
 		{"Prompt", "fix it"}, {"Prompt", "Switch on"}, {"Prompt", "password=•••" + strings.Repeat(" word", 11)}, {"Prompt", strings.TrimSpace(strings.Repeat("word ", 9))},
 	}
 	if !slices.Equal(items, want) {
@@ -523,6 +526,42 @@ func TestRoutineAskNewRuns(t *testing.T) {
 	}
 }
 
+func TestNewQuestionTarget(t *testing.T) {
+	for what, c := range map[string]struct {
+		r    routine.Routine
+		want map[string]string
+	}{
+		"nothing set": {routine.Routine{Mode: hub.Oneshot}, nil},
+		"all set": {
+			routine.Routine{Mode: hub.Oneshot, Session: "wo\x1b[2Jrk", Tab: "a\npi", Model: "o\u202e3", Limit: 90},
+			map[string]string{"Session": "work", "Tab": "a pi", "Model": "o3", "Limit": "90 seconds"},
+		},
+		"a limit without effect": {
+			routine.Routine{Mode: hub.Interactive, Limit: 90},
+			map[string]string{"Limit": "90 seconds, but only a oneshot has one"},
+		},
+		"an existing agent": {
+			routine.Routine{Mode: hub.Interactive, Reuse: true, Session: "work", Tab: "api"},
+			map[string]string{"Session": "work", "Tab": "api, or else one with an agent in the folder"},
+		},
+		"an existing agent anywhere": {
+			routine.Routine{Mode: hub.Interactive, Reuse: true},
+			map[string]string{"Session": "one with the folder open, or else the first", "Tab": "shop, or else one with an agent in the folder"},
+		},
+	} {
+		c.r.Agent, c.r.Folder, c.r.Prompt = "codex", "/src/shop", "fix it"
+		got := map[string]string{}
+		for _, item := range newQuestion(c.r, false, "")["items"].([]map[string]string) {
+			if slices.Contains([]string{"Session", "Tab", "Model", "Limit"}, item["title"]) {
+				got[item["title"]] = item["subtitle"]
+			}
+		}
+		if !maps.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", what, got, c.want)
+		}
+	}
+}
+
 // Only what the question showed is agreed to.
 func TestRoutineAskNewChanged(t *testing.T) {
 	d := newAgentRoutine(t, nil)
@@ -552,6 +591,43 @@ func TestRoutineAskNewChanged(t *testing.T) {
 	wantRefused(t, "deleted meanwhile", d.asksFor("run"), "failed", "there is no routine")
 	if d.panesOpened() != 0 {
 		t.Error("an agent has started")
+	}
+}
+
+// A change of anything that a start uses counts, also of what the question can't show.
+func TestRoutineAskNewComparesAll(t *testing.T) {
+	long := strings.Repeat("word ", 2*routineRead)
+	other := t.TempDir()
+	for what, change := range map[string]func(*routine.Routine){
+		"the prompt's end":  func(r *routine.Routine) { r.Prompt = long + "delete it" },
+		"the folder":        func(r *routine.Routine) { r.Folder = other },
+		"the session":       func(r *routine.Routine) { r.Session = "home" },
+		"the tab":           func(r *routine.Routine) { r.Tab = "web" },
+		"the agent":         func(r *routine.Routine) { r.Agent = "claude" },
+		"the model":         func(r *routine.Routine) { r.Model = "o3" },
+		"the mode":          func(r *routine.Routine) { r.Mode = hub.Oneshot },
+		"an existing agent": func(r *routine.Routine) { r.Reuse = true },
+		"the schedule":      func(r *routine.Routine) { r.Schedule = "0 8 * * *" },
+		"the limit":         func(r *routine.Routine) { r.Limit = 90 },
+	} {
+		t.Run(what, func(t *testing.T) {
+			d := newAgentRoutine(t, func(p *wire.RoutineEdit) { p.Prompt, p.Mode = &long, new("interactive") })
+			d.rex.BeforeAnswer("client.action", func() {
+				changed := d.named("nightly")
+				change(&changed)
+				if err := d.r.all.Change(context.Background(), changed, d.now()); err != nil {
+					t.Error(err)
+				}
+			})
+			d.rex.Answer("client.action", chosen(agreed), closed)
+			uiMust(t, d.asksFor("run"))
+			if titles, _ := d.newQuestions(); len(titles) != 2 || !strings.HasSuffix(titles[1], "It was changed, so read it again") {
+				t.Errorf("asked %q", titles)
+			}
+			if now := d.gets(); len(now.Runs) != 0 {
+				t.Errorf("it ran: %+v", now)
+			}
+		})
 	}
 }
 
@@ -604,7 +680,7 @@ func TestPromptRows(t *testing.T) {
 	for what, c := range map[string]struct {
 		prompt string
 		rows   int
-		cut    bool
+		hidden bool
 	}{
 		"short":                     {"a\n\n  b", 2, false},
 		"as many as fit":            {strings.Repeat("a\n", askPromptRows), askPromptRows, false},
@@ -612,10 +688,15 @@ func TestPromptRows(t *testing.T) {
 		"a word without an end":     {strings.Repeat("日", 100), 3, false},
 		"spaces before the rest":    {"a" + strings.Repeat(" ", 2000) + "b", 1, true},
 		"line ends before the rest": {"a" + strings.Repeat("\n", routineRead) + "b", 1, true},
+		"line ends and tabs":        {"\r\n\ta  b\r\nc \n", 2, false},
+		"a secret":                  {"password=hunter22", 1, true},
+		"an escape sequence":        {"fix it\x1b]0;delete it\x07", 1, true},
+		"only an escape sequence":   {"\x1b]0;delete it\x07", 0, true},
+		"characters without width":  {"fix it\U000e0064\u200b", 1, true},
 	} {
-		rows, cut := promptRows(c.prompt)
-		if len(rows) != c.rows || cut != c.cut {
-			t.Errorf("%s: %d rows, cut %v: %q", what, len(rows), cut, rows)
+		rows, hidden := promptRows(c.prompt)
+		if len(rows) != c.rows || hidden != c.hidden {
+			t.Errorf("%s: %d rows, hidden %v: %q", what, len(rows), hidden, rows)
 		}
 		for _, row := range rows {
 			if ui.Width(row) > askPromptWidth {
@@ -624,8 +705,10 @@ func TestPromptRows(t *testing.T) {
 		}
 	}
 	long := newQuestion(routine.Routine{Name: "it's", Prompt: strings.Repeat("a ", 2000)}, false, "")["items"].([]map[string]string)
-	if last := long[len(long)-1]; !strings.Contains(last["subtitle"], `raptorpack routine show 'it'\''s'`) {
-		t.Errorf("the last item is %q", last)
+	if !slices.ContainsFunc(long, func(item map[string]string) bool {
+		return item["title"] == "Parts of the prompt are hidden" && strings.Contains(item["subtitle"], `raptorpack routine show 'it'\''s'`)
+	}) {
+		t.Errorf("nothing says that the prompt goes on: %q", long)
 	}
 }
 
