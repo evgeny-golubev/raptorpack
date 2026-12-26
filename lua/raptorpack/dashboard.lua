@@ -13,6 +13,7 @@ local page = require("extensions.raptorpack.dashboard_view")
 local cards = require("extensions.raptorpack.dashboard_cards")
 local sidecar = require("extensions.raptorpack.sidecar")
 local tabs_bar = require("extensions.raptorpack.tabs")
+local settings_page = require("extensions.raptorpack.settings_page")
 
 local M = {}
 
@@ -166,10 +167,14 @@ local function step_post(self, step)
 	end
 end
 
---- Moves in the focused box; LAST ACTIVITY has nothing to select.
+--- Moves in the focused box; LAST ACTIVITY only scrolls.
 local function move(self, step)
 	if self.state.focus == "tabs" then
 		step_tab(self, step)
+	elseif page.scrolls_activity(self.state, self.cache) then
+		local o = self.cache.activity
+		o.scroll = math.max(0, o.scroll + step)
+		self.cache.reveal = "activity"
 	else
 		step_post(self, step)
 	end
@@ -202,6 +207,18 @@ end
 
 local function show_page(self, i)
 	self.state.page = page.pages[i].id
+	self.cache.settings = nil
+end
+
+local function toggle_settings(self)
+	self.cache.settings = not self.cache.settings and { row = 1 } or nil
+end
+
+--- Has the CLI save the change `argv` of a setting, if any.
+local function set(self, argv)
+	if argv then
+		sidecar.run_cli(self, { argv })
+	end
 end
 
 local function switch(self, step)
@@ -258,12 +275,23 @@ local own_keys = {
 		end
 	end,
 	a = toggle_scope,
+	[","] = toggle_settings,
 	q = function(self)
 		run_cli(self, { "dashboard", "close", "--block", self.id })
 	end,
 }
-own_keys.k, own_keys.j, own_keys.h, own_keys.l = own_keys.up, own_keys.down, own_keys.left, own_keys.right
-own_keys.escape = own_keys.q
+own_keys.escape = function(self)
+	if self.cache.settings then
+		toggle_settings(self)
+	else
+		own_keys.q(self)
+	end
+end
+
+local letters = { k = "up", j = "down", h = "left", l = "right" }
+for letter, arrow in pairs(letters) do
+	own_keys[letter] = own_keys[arrow]
+end
 
 --- A page's scroll step: its rows less one, at least 1.
 local function step_of(rows)
@@ -308,19 +336,27 @@ local scroll_keys = {
 	end,
 }
 
+--- The Settings page's keys come first while it shows.
 local function press(self, name)
-	own_keys[name](self)
+	local setting = self.cache.settings and settings_page.keys[letters[name] or name]
+	if setting then
+		set(self, setting(self.cache.settings, (data(self) or {}).settings))
+	elseif scroll_keys[name] then
+		scroll_keys[name](self)
+		return
+	else
+		own_keys[name](self)
+	end
 	self.cache.away = false
 	self:redraw()
 end
 
 local keys = {}
-for name, scroll in pairs(scroll_keys) do
-	keys[name] = scroll
-end
-for name in pairs(own_keys) do
-	keys[name] = function(self)
-		press(self, name)
+for _, list in ipairs({ scroll_keys, own_keys }) do
+	for name in pairs(list) do
+		keys[name] = function(self)
+			press(self, name)
+		end
 	end
 end
 
@@ -337,7 +373,8 @@ local bindable = {
 	{ "enter", "Open Message or Go to Agent" },
 	{ "a", "All Sessions or This One" },
 	{ "q", "Close Dashboard" },
-	{ "escape", "Close Dashboard" },
+	{ ",", "Settings" },
+	{ "escape", "Close Settings or Dashboard" },
 	{ "pageup", "Page Up" },
 	{ "pagedown", "Page Down" },
 	{ "g", "Scroll to Top" },
@@ -421,13 +458,21 @@ M.type = {
 					local hit = tabs_bar.hit(self.cache.bar, ev.x)
 					if hit == page.scope_id then
 						press(self, "a")
+					elseif hit == view.gear_span.id then
+						press(self, ",")
 					elseif hit then
 						show_page(self, hit)
 						self:redraw()
 					end
 					return
 				end
-				local id = format.id_at((self.cache.lines or {})[ev.y], ev.x)
+				local row = (self.cache.lines or {})[ev.y]
+				if self.cache.settings then
+					set(self, settings_page.click(self.cache.settings, (data(self) or {}).settings, row))
+					self:redraw()
+					return
+				end
+				local id = format.id_at(row, ev.x)
 				if id then
 					click(self, id)
 				end

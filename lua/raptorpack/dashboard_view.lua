@@ -18,6 +18,8 @@
 --   bar          the tab bar's click columns (tabs.bar)
 --   chat         box_chat.chat's options for tab `chat_tab`; another tab
 --                starts with new ones, at its newest post
+--   activity     dashboard_chat.activity's options
+--   settings     settings_page's `page` while that shows in place of the boxes
 --   posts        the posts of CHAT that can be selected, nil while it is folded
 --   boxes        the boxes shown, in the order of `[` and `]`: { id, rows }
 --   reveal       the id of the box to keep in view, else the selected card is
@@ -30,6 +32,7 @@ local cards = require("extensions.raptorpack.dashboard_cards")
 local chat = require("extensions.raptorpack.dashboard_chat")
 local box_chat = require("extensions.raptorpack.box_chat")
 local tabs_bar = require("extensions.raptorpack.tabs")
+local settings_page = require("extensions.raptorpack.settings_page")
 local view = require("extensions.raptorpack.view")
 
 local M = {}
@@ -190,6 +193,11 @@ function M.index_of(list, value)
 	end
 end
 
+--- True while the arrows scroll LAST ACTIVITY.
+function M.scrolls_activity(st, cache)
+	return st.focus == "activity" and not (st.folded or {}).activity and (cache.activity or {}).more
+end
+
 --- The keys that work now, the most important first; the last ones go when
 --- `cols` cells don't hold them all.
 local function footer(st, cache, cols)
@@ -203,6 +211,7 @@ local function footer(st, cache, cols)
 	local posts = st.focus == "chat" and cache.posts or {}
 	add(boxes and st.focus == "tabs", "↑↓ tab")
 	add(#posts > 0, "↑↓ message")
+	add(boxes and M.scrolls_activity(st, cache), "↑↓ scroll")
 	add(boxes, M.index_of(posts, cache.chat and cache.chat.selected) and "Enter open" or "Enter go")
 	add(boxes, "[ ] box")
 	add(boxes, "←→ agent")
@@ -233,10 +242,11 @@ local function details(data, st, cache, rows, tab, cols, height)
 	if cache.chat_tab ~= tab.id then
 		cache.chat_tab, cache.chat = tab.id, { no_link = true }
 	end
+	cache.activity = cache.activity or {}
 	local now = view.clock()
 	local out = cards.cards(rows, tab.rows, cols, { all = st.all, now = now, home = st.home, selected = st.selected })
 	local function activity(n)
-		return chat.activity(data, rows, cols, n, now, st.folded, st.focus)
+		return chat.activity(data, rows, cols, n, now, st.folded, st.focus, cache.activity)
 	end
 	-- LAST ACTIVITY gets a third, and what CHAT leaves.
 	local rest = math.max(12, height - #out)
@@ -267,6 +277,22 @@ local function body(data, st, cache, rows, tabs, tab, cols)
 	return f.concat(list, { {} }, details(data, st, cache, rows, tabs[tab], cols, cache.page - #list - 1))
 end
 
+-- Wider, a setting's value is far from its label.
+local settings_width = 60
+
+--- The Settings page, and the first and last row to keep in view.
+local function settings_rows(data, cache, cols)
+	local rows = settings_page.rows(cache.settings, data and data.settings, math.min(cols, settings_width))
+	-- The section's blank first row.
+	table.remove(rows, 1)
+	for i, row in ipairs(rows) do
+		if row.item == cache.settings.row then
+			return rows, { i, i }
+		end
+	end
+	return rows
+end
+
 --- The Dashboard's `height` rows, with the rows `notices` under the header;
 --- `data` is nil before the first snapshot. Too few rows show the page's start.
 function M.rows(data, st, cache, cols, height, notices)
@@ -275,21 +301,25 @@ function M.rows(data, st, cache, cols, height, notices)
 	cache.page = math.max(1, height - 4 - #notices)
 	local rows, tabs, _, tab = {}, {}, nil, nil
 	cache.boxes, cache.posts = {}, nil
-	local lines
+	local lines, kept
 	if data then
 		rows, tabs, _, tab = M.reselect(st, data)
-		lines = body(data, st, cache, rows, tabs, tab, cols)
-	else
-		lines = { f.fit(text("Looking for agents…", dim), cols) }
 	end
-	place(cache, kept_rows(lines, st, cache), #lines)
+	if cache.settings then
+		lines, kept = settings_rows(data, cache, cols)
+	else
+		lines = data and body(data, st, cache, rows, tabs, tab, cols)
+			or { f.fit(text("Looking for agents…", dim), cols) }
+		kept = kept_rows(lines, st, cache)
+	end
+	place(cache, kept, #lines)
 	local position = {}
 	if #lines > cache.page then
 		position = text(string.format("%d–%d of %d", cache.scroll + 1, cache.scroll + cache.page, #lines), dim)
 	end
 	local scope = { st.all and "All sessions · a" or "This session · a", dim, id = M.scope_id }
 	local bar
-	bar, cache.bar = tabs_bar.bar(M.pages, tabs_bar.index(M.pages, st.page), cols, { scope })
+	bar, cache.bar = tabs_bar.bar(M.pages, tabs_bar.index(M.pages, st.page), cols, { scope, { "  " }, view.gear_span })
 	local at = st.all and "All sessions" or rows[1] and rows[1].session or "This session"
 	local out = f.concat({ bar, view.header(at, rows, cols, position) }, notices, { {} })
 	for i = cache.scroll + 1, cache.scroll + cache.page do

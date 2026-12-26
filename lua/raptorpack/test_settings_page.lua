@@ -123,6 +123,31 @@ function tests.without_settings()
 	end
 end
 
+function tests.keys_move_and_change()
+	local page_of, items = { row = 1 }, settings()
+	local function press(name)
+		return table.concat(page.keys[name](page_of, items) or {}, " ")
+	end
+	equal(press("up"), "", "nothing above")
+	equal(page_of.row, 1, "stays")
+	equal(press("space"), "settings set sidecar.auto_show false", "space")
+	equal(press("left"), "", "a switch has no left")
+	equal(press("down"), "", "down")
+	equal(page_of.row, 2, "moves")
+	equal(press("left"), "settings set sidecar.width 25", "left")
+	equal(press("right"), "settings set sidecar.width 35", "right")
+	page_of.row = 99
+	page.rows(page_of, items, 40)
+	equal(page_of.row, #items, "a draw puts the row in range")
+	press("down")
+	equal(page_of.row, #items, "nothing below")
+	equal(page.keys.space({ row = 1 }, nil), nil, "without settings")
+	equal(page.click(page_of, items, {}), nil, "a click on no item")
+	equal(page_of.row, #items, "keeps the selection")
+	equal(table.concat(page.click(page_of, items, { item = 1 }), " "), "settings set sidecar.auto_show false", "on one")
+	equal(page_of.row, 1, "selects it")
+end
+
 function tests.change_each_kind()
 	local flag = { kind = "bool", value = true }
 	local off = { kind = "bool", value = false }

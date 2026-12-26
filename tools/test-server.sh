@@ -745,6 +745,12 @@ fed_dashboard_steps() {
 		echo "the Dashboard's keys ran: $(cat "$N/cli.log")" >&2
 		return 1
 	}
+	press "$S" "$DASH" "," "," || return 1
+	wait_capture "$DASH" "SETTINGS" || return 1
+	press "$S" "$DASH" space " " || return 1
+	wait_cli_log "settings set sidecar.auto_show false" || return 1
+	press "$S" "$DASH" escape || return 1
+	wait_capture "$DASH" "╭ CHAT" || return 1
 	press "$S" "$DASH" enter || return 1
 	wait_cli_log "focus --agent block:1 --dashboard $DASH" || return 1
 	touch "$N/cli.fail"
@@ -755,7 +761,7 @@ fed_dashboard_steps() {
 }
 
 # The Dashboard draws its golden, walks its tabs, opens a message
-# and folds boxes with no CLI call, and Enter
+# and folds boxes with no CLI call, changes a setting, and Enter
 # goes to the selected agent; a failing one toasts, and a heartbeat that stops
 # shows "reconnecting…". cli.fail goes on every path.
 smoke_fed_dashboard() {

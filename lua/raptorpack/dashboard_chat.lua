@@ -68,10 +68,14 @@ end
 
 --- LAST ACTIVITY of dashboard_data's `rows`, foldable as "activity": the
 --- newest runs first, in at most `height` rows (at least 4) with the empty one
---- above the box.
-function M.activity(data, rows, cols, height, now, folded, focus)
+--- above the box. o.scroll is the runs above the first one shown, which this
+--- puts in range; it sets o.more when not all runs show.
+function M.activity(data, rows, cols, height, now, folded, focus, o)
+	o = o or {}
 	local body = math.max(1, height - (cols < f.box_min and 2 or 3))
 	local runs = D.activity(rows)
+	local from = math.max(0, math.min(o.scroll or 0, #runs - body))
+	o.scroll, o.more = from, #runs > body
 	local running = 0
 	for _, r in ipairs(rows) do
 		if r.state == "working" then
@@ -85,9 +89,17 @@ function M.activity(data, rows, cols, height, now, folded, focus)
 	if not data.runs_cut and (data.runs_read or #runs > 0) then
 		right[#right + 1] = #runs .. (#runs == 1 and " run" or " runs")
 	end
+	local title = cols < cards.card_min and "LAST ACTIVITY" or "LAST ACTIVITY (1 HOUR)"
+	if o.more and not (folded or {}).activity then
+		local shown = string.format("%d–%d of %s", from + 1, from + body, right[#right])
+		right[#right] = shown
+		-- The title and 7 cells of the box's frame come first.
+		if rex.text.width(title .. table.concat(right, " · ")) + 7 > cols then
+			right = { shown }
+		end
+	end
 	right = #right > 0 and text(table.concat(right, " · "), dim) or {}
 	local out = {}
-	local title = cols < cards.card_min and "LAST ACTIVITY" or "LAST ACTIVITY (1 HOUR)"
 	f.section(out, cols, grey, title, right, function(n)
 		if data.runs_cut then
 			return { text("Runs left out: too much data.", dim) }
@@ -95,9 +107,9 @@ function M.activity(data, rows, cols, height, now, folded, focus)
 			return { text(data.runs_read and "No runs in the last hour." or "Loading runs…", dim) }
 		end
 		local lines, shown = {}, nil
-		for i = 1, math.min(#runs, body) do
+		for i = from + 1, math.min(#runs, from + body) do
 			local when = os.date("%H:%M", tonumber(runs[i].at) or 0)
-			lines[i] = run_row(runs[i], when == shown and "     " or when, now, n)
+			lines[#lines + 1] = run_row(runs[i], when == shown and "     " or when, now, n)
 			shown = when
 		end
 		return lines

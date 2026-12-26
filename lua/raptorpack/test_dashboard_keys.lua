@@ -330,6 +330,134 @@ function tests.brackets_bring_the_box_into_view()
 	at("[", "╭ TABS")
 end
 
+function tests.arrows_scroll_the_focused_activity()
+	local b = ready()
+	publish(11, 101, function(e)
+		local runs = {}
+		for i = 1, 40 do
+			runs[i] = { at = 1798018200 - 60 * i, text = "Run " .. i .. ".", ms = 5000 }
+		end
+		e.data.agents[1].runs = runs
+	end)
+	poll()
+	draw(b)
+	press(b, "]", "]")
+	has(draw(b), "Run 1.")
+	has(draw(b), "↑↓ scroll · Enter go")
+	press(b, "down")
+	equal(draw(b):find("Run 1.", 1, true), nil, "down hides the newest")
+	for _ = 1, 50 do
+		press(b, "j")
+	end
+	has(draw(b), "Run 40.")
+	local o = b.cache.activity
+	local last = o.scroll
+	press(b, "up")
+	equal(o.scroll, last - 1, "up, from the last run")
+	press(b, "z", "down")
+	equal(o.scroll, last - 1, "not while it is folded")
+	press(b, "z", "[", "down", "up")
+	equal(o.scroll, last - 1, "nor from another box")
+	equal(#st.runs, 0, "no CLI call")
+end
+
+function tests.settings_keys()
+	local b = ready()
+	press(b, ",")
+	has(draw(b), "╭ SETTINGS")
+	has(draw(b), "▸ Auto-show sidecar")
+	equal(draw(b):find("CHAT", 1, true), nil, "in place of the boxes")
+	press(b, "space")
+	equal(st.runs[1], "settings set sidecar.auto_show false timeout=nil", "Space")
+	press(b, "up", "down", "left", "l", "enter")
+	equal(st.runs[2], "settings set sidecar.width 25 timeout=nil", "left")
+	equal(st.runs[3], "settings set sidecar.width 35 timeout=nil", "l")
+	equal(st.runs[4], st.runs[3], "Enter")
+	selects(b, "block:1", "the agent stays")
+	press(b, "]", "z", "a")
+	equal(b.state.focus, "tabs", "no box to focus")
+	equal(next(b.state.folded or {}), nil, "or to fold")
+	equal(b.state.all, false, "a still changes the scope")
+	press(b, "a", "escape")
+	equal(b.cache.settings, nil, "Esc closes the page")
+	has(draw(b), "╭ CHAT")
+	equal(#st.runs, 4, "not the Dashboard")
+	press(b, "escape")
+	equal(st.runs[5], "dashboard close --block dash timeout=5", "then the Dashboard")
+	press(b, ",", ",")
+	equal(b.cache.settings, nil, ", closes it too")
+	press(b, ",", "q")
+	equal(st.runs[6], st.runs[5], "q closes the Dashboard")
+end
+
+function tests.settings_changes_wait_for_each_other()
+	local b = ready()
+	press(b, ",")
+	for _, name in ipairs({ "space", "down", "right" }) do
+		st.def.keys[name](b)
+	end
+	run()
+	equal(st.runs[1], "settings set sidecar.auto_show false timeout=nil", "the first")
+	equal(st.runs[2], "settings set sidecar.width 35 timeout=nil", "the second")
+end
+
+function tests.settings_clicks()
+	local b = ready()
+	click(b, "⚙")
+	has(draw(b), "╭ SETTINGS")
+	click(b, "Dashboard opens in")
+	equal(st.runs[1], "settings set dashboard.open tab timeout=nil", "a click on a setting")
+	has(draw(b), "▸ Dashboard opens in")
+	click(b, "applies to new")
+	click(b, "SETTINGS")
+	equal(#st.runs, 1, "a note and the title do nothing")
+	click(b, "⚙")
+	has(draw(b), "╭ CHAT")
+	click(b, "⚙")
+	click(b, "Agents")
+	has(draw(b), "╭ CHAT")
+end
+
+function tests.a_failed_setting_toasts()
+	local b = ready()
+	st.ok = false
+	press(b, ",", "space")
+	has(draw(b), "\n! the agent is gone\n")
+	has(draw(b), "Auto-show sidecar")
+	click(b, "Width")
+	has(draw(b), "▸ Width")
+	run(snap.TOAST + 1)
+	equal(draw(b):find("is gone", 1, true), nil, "gone after 4 s")
+	st.ok = true
+	press(b, "space")
+	equal(#st.runs, 3, "a change works again")
+end
+
+function tests.settings_changed_elsewhere()
+	local b = ready()
+	press(b, ",", "down")
+	publish(11, 101, function(e)
+		e.data.settings[2].value = 50
+	end)
+	poll()
+	has(draw(b), "50%")
+	has(draw(b), "▸ Width")
+	press(b, "right")
+	equal(st.runs[1], "settings set sidecar.width 55 timeout=nil", "from the new value")
+	publish(12, 102, function(e)
+		e.data.settings = { e.data.settings[1] }
+	end)
+	poll()
+	has(draw(b), "▸ Auto-show sidecar")
+	publish(13, 103, function(e)
+		e.data.settings = nil
+	end)
+	poll()
+	has(draw(b), "Settings show once the daemon answers")
+	press(b, "down", "space")
+	equal(#st.runs, 1, "nothing to change")
+end
+
 function tests.z_folds_the_focused_box()
 	local b = ready()
 	press(b, "z")
@@ -534,7 +662,7 @@ function tests.press_method_runs_the_keys()
 		equal(type(st.def.keys[k.key]), "function", "key " .. k.key)
 		titles[k.key] = k.title
 	end
-	for _, key in ipairs({ "[", "]", "z", "up", "down", "enter", "tab", "shift+tab" }) do
+	for _, key in ipairs({ ",", "[", "]", "z", "up", "down", "enter", "tab", "shift+tab" }) do
 		equal(type(titles[key]), "string", "the title of " .. key)
 	end
 	local all = b.state.all

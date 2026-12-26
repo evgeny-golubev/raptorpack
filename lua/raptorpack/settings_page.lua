@@ -1,7 +1,7 @@
--- The sidecar's Settings page. It draws the settings the daemon sends in the
+-- The Settings page of both panels. It draws the settings the daemon sends in the
 -- snapshot (`data.settings`: key, label, kind, value, min, max, step, choices,
--- note);
--- a change runs `raptorpack settings set`, and the next snapshot shows it.
+-- note); a change runs `raptorpack settings set`, and the next snapshot shows
+-- it. A panel keeps `page` = { row = the selected item } while it shows.
 local f = require("extensions.raptorpack.format")
 local c = f.colours
 
@@ -30,8 +30,8 @@ local function dim_rows(text, n, indent)
 	return rows
 end
 
---- The rows under the header. `page.row` is the selected item; each item's
---- row has row.item = its index in `items`.
+--- The rows under the header; puts page.row in range. Each item's row has
+--- row.item = its index in `items`.
 function M.rows(page, items, cols)
 	local out = {}
 	if type(items) ~= "table" then
@@ -40,11 +40,12 @@ function M.rows(page, items, cols)
 		end)
 		return out
 	end
+	page.row = math.max(1, math.min(#items, page.row))
 	local at = {}
 	f.section(out, cols, c.aqua, "SETTINGS", {}, function(n)
 		local rows = {}
 		for i, item in ipairs(items) do
-			local mark = i == (page.row or 1) and "▸ " or "  "
+			local mark = i == page.row and "▸ " or "  "
 			local left = { { mark, c.bold }, { f.plain(item.label or item.key or "") } }
 			rows[#rows + 1] = f.spread(left, { value(item) }, n, true)
 			at[#rows] = i
@@ -103,6 +104,39 @@ function M.change(item, how)
 	end
 	if to ~= v then
 		return tostring(to)
+	end
+end
+
+local function mover(step)
+	return function(page, items)
+		page.row = math.max(1, math.min(#(items or {}), page.row + step))
+	end
+end
+
+local function changer(how)
+	return function(page, items)
+		local item = (items or {})[page.row]
+		local to = type(item) == "table" and item.key and M.change(item, how)
+		return to and { "settings", "set", item.key, to } or nil
+	end
+end
+
+--- What the page's keys do with (page, items): each moves the selection, or
+--- gives the CLI's argv that changes the selected item, if it changes.
+M.keys = {
+	up = mover(-1),
+	down = mover(1),
+	space = changer("toggle"),
+	enter = changer("toggle"),
+	left = changer("left"),
+	right = changer("right"),
+}
+
+--- The argv for a click on `row`, if it is an item's, which it selects.
+function M.click(page, items, row)
+	if row and row.item then
+		page.row = row.item
+		return M.keys.space(page, items)
 	end
 end
 

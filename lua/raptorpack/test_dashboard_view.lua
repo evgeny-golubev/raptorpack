@@ -12,6 +12,7 @@ local names = {
 	"box_chat",
 	"view",
 	"tabs",
+	"settings_page",
 	"dashboard_data",
 	"dashboard_cards",
 	"dashboard_chat",
@@ -116,8 +117,10 @@ function tests.goldens()
 		{ 80, 45, "page.w80" },
 		{ 40, 60, "page.w40" },
 		{ 120, 45, "page.folded.w120", every },
+		{ 120, 45, "page.settings.w120", nil, { settings = { row = 1 } } },
+		{ 40, 45, "page.settings.w40", nil, { settings = { row = 1 } } },
 	}) do
-		local got = screen(page(data, state({ folded = case[4] }), case[1], case[2]))
+		local got = screen(page(data, state({ folded = case[4] }), case[1], case[2], case[5]))
 		local path = snap_dir .. "dashboard/" .. case[3] .. ".txt"
 		if os.getenv("UPDATE") == "1" then
 			local file = assert(io.open(path, "w"))
@@ -143,8 +146,16 @@ function tests.fits_any_size()
 			end
 		end
 	end
+	for cols = 1, 80 do
+		for _, d in ipairs({ data, { runs_read = true } }) do
+			for _, row in ipairs(page(d, state(), cols, 30, { settings = { row = 1 } })) do
+				equal(f.width(row) <= cols, true, "the settings at " .. cols)
+			end
+		end
+	end
 	for height = 1, 60 do
 		equal(#page(data, state(), 80, height, nil, { {} }), height, "the height")
+		equal(#page(data, state(), 80, height, { settings = { row = 9 } }), height, "the settings' height")
 	end
 end
 
@@ -174,7 +185,8 @@ function tests.click_ids()
 	for _, cols in ipairs({ 40, 120 }) do
 		local cache = {}
 		local out = page(data, state(), cols, 60, cache)
-		equal(tabs.hit(cache.bar, cols), "scope", "the end of the tab bar")
+		equal(tabs.hit(cache.bar, cols), "gear", "the end of the tab bar")
+		equal(tabs.hit(cache.bar, cols - 3), "scope", "before the gear")
 		equal(tabs.hit(cache.bar, 2), 1, "Agents")
 		equal(f.id_at(out[has(out, "▸ ● api")], 3), "tab:session:1/window:1", "the selected tab")
 		equal(f.id_at(out[has(out, "● site")], 20), "tab:session:2/window:3", "another tab")
@@ -323,6 +335,28 @@ function tests.footer_names_the_keys_that_work()
 		"nothing to select in LAST ACTIVITY"
 	)
 	equal(footer(state(), 80, { runs_read = true }), "q close · a scope", "no agents")
+end
+
+--- The sidecar's Settings page and the Dashboard's, from their titles.
+function tests.settings_are_the_sidecars()
+	for _, cols in ipairs({ 60, 40, 24 }) do
+		local side = modules.settings_page.rows({ row = 3 }, data.settings, cols)
+		local dash = page(data, state(), cols, 60, { settings = { row = 3 } })
+		for i = 2, #side do
+			equal(rex.json.encode(dash[i + 2]), rex.json.encode(side[i]), "row " .. i .. " at " .. cols)
+		end
+	end
+	has(page(nil, state(), 80, 20, { settings = { row = 1 } }), "Settings show once the daemon answers")
+end
+
+function tests.settings_scroll_to_the_selected_one()
+	local cache = { settings = { row = 9 } }
+	local out = page(data, state(), 80, 12, cache)
+	has(out, "▸ Resume programs")
+	lacks(out, "SETTINGS")
+	equal(text(out[#out]), "q close · a scope", "no box's keys")
+	cache.settings.row = 1
+	has(page(data, state(), 80, 12, cache), "▸ Auto-show sidecar")
 end
 
 --- The sidecar's CHAT and the Dashboard's, below their titles.

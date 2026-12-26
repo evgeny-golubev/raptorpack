@@ -318,7 +318,7 @@ local timeouts = {
 --- Runs each argv in turn in a task, stopping at the first failure, which
 --- shows as the toast, then calls done(ok) if given. Calls run one after
 --- another in the order made, so the last select wins.
-local function run_cli(self, list, done)
+function M.run_cli(self, list, done)
 	local queue = self.cache.queue or {}
 	self.cache.queue = queue
 	queue[#queue + 1] = { list = list, done = done }
@@ -353,6 +353,8 @@ local function run_cli(self, list, done)
 		end
 	end)
 end
+
+local run_cli = M.run_cli
 
 local function select_argv(self, agent)
 	return { "select", "--sidecar", self.id, "--agent", agent }
@@ -519,42 +521,14 @@ local function settings_items(self)
 	return type(list) == "table" and list or nil
 end
 
---- Has the CLI save the selected item's change; the value on screen changes
+--- Has the CLI save the change `argv`, if any; the value on screen changes
 --- with the next snapshot.
-local function change(self, how)
-	local item = (settings_items(self) or {})[self.cache.page.row]
-	local to = type(item) == "table" and item.key and settings_page.change(item, how)
-	if to then
-		run_cli(self, { { "settings", "set", item.key, to } })
+local function set(self, argv)
+	if argv then
+		run_cli(self, { argv })
 	end
-end
-
-local function page_move(self, step)
-	local page = self.cache.page
-	page.row = math.max(1, math.min(#(settings_items(self) or {}), page.row + step))
 	self:redraw()
 end
-
-local page_keys = {
-	up = function(self)
-		page_move(self, -1)
-	end,
-	down = function(self)
-		page_move(self, 1)
-	end,
-	space = function(self)
-		change(self, "toggle")
-	end,
-	enter = function(self)
-		change(self, "toggle")
-	end,
-	left = function(self)
-		change(self, "left")
-	end,
-	right = function(self)
-		change(self, "right")
-	end,
-}
 
 local function show_tab(self, i)
 	local t = (self.cache.tabs or {})[i]
@@ -661,8 +635,9 @@ local function press(self, name)
 	elseif name == "escape" then
 		toggle_page(self, false)
 	elseif self.cache.page then
-		if page_keys[name] then
-			page_keys[name](self)
+		local key = settings_page.keys[name]
+		if key then
+			set(self, key(self.cache.page, settings_items(self)))
 		end
 	else
 		local t, mod, ts = active(self)
@@ -813,7 +788,6 @@ M.type = {
 				return
 			end
 			local page, items = self.cache.page, settings_items(self)
-			page.row = math.max(1, math.min(#(items or {}), page.row))
 			local rows = settings_page.rows(page, items, cols)
 			local t = self.cache.toast
 			local header = view.sidecar_header(view.data(self.cache.env), cols, top > 0)
@@ -925,11 +899,7 @@ M.type = {
 			local row = (self.cache.drawn or {})[ev.y]
 			local t, mod, ts = active(self)
 			if self.cache.page then
-				if row and row.item then
-					self.cache.page.row = row.item
-					change(self, "toggle")
-					self:redraw()
-				end
+				set(self, settings_page.click(self.cache.page, settings_items(self), row))
 			elseif t then
 				local i = (self.cache.tab_rows or {})[ev.y]
 				if i and mod.click then

@@ -139,6 +139,39 @@ function tests.activity_runs()
 	lacks(short, "Fail")
 end
 
+function tests.activity_scrolls()
+	local runs = {}
+	for i = 1, 9 do
+		runs[i] = { at = now - 60 * i, text = "Run " .. i, ms = 5000 }
+	end
+	local r = D.rows({ agents = { { session = "a", agent = "pi", state = "working", runs = runs } } })
+	local o = {}
+	local function draw(cols, folded)
+		local out = V.activity({ runs_read = true }, r, cols, 7, now, folded, "activity", o)
+		fits(out, cols, "at " .. cols)
+		return out
+	end
+	local out = draw(80)
+	equal(#out, 7, "a short box")
+	has(out, "1 running · 1–4 of 9 runs ╮")
+	has(out, "Run 4")
+	lacks(out, "Run 5")
+	equal(o.more, true, "more runs")
+	o.scroll = 99
+	out = draw(80)
+	equal(o.scroll, 5, "kept in range")
+	has(out, "6–9 of 9 runs")
+	has(out, "Run 9")
+	lacks(out, "Run 5")
+	has(draw(40), "╭ LAST ACTIVITY ─")
+	has(draw(40), "─ 6–9 of 9 runs ╮")
+	lacks(draw(40), "1 running")
+	has(draw(80, { activity = true }), "1 running · 9 runs ╴")
+	V.activity({ runs_read = true }, r, 80, 20, now, nil, "activity", o)
+	equal(o.scroll, 0, "all in view")
+	equal(o.more, false, "no more")
+end
+
 function tests.activity_without_runs()
 	has(V.activity({ runs_read = true }, {}, 80, 5, now), "No runs in the last hour.")
 	local out = V.activity({ runs_read = false }, {}, 80, 5, now)
