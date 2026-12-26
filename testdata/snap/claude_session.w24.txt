@@ -1,8 +1,8 @@
 ◷ 09:30  app           ⚙
 
 ▾ MEMBERS              2
-▸ ● claude-1  working
-  ● codex-1  idle  Revi
+▸ ● claude-1  ● working
+  ● codex-1  ○ idle
 
 ▾ claude-test · main
 Panel tabs

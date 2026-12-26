@@ -17,6 +17,7 @@
 --   scroll, page the page's rows above the first shown, and how many show
 --   away         the user scrolled the selection out of view
 local f = require("extensions.raptorpack.format")
+local theme = require("extensions.raptorpack.theme")
 local D = require("extensions.raptorpack.dashboard_data")
 local cards = require("extensions.raptorpack.dashboard_cards")
 local chat = require("extensions.raptorpack.dashboard_chat")
@@ -73,7 +74,7 @@ function M.tab_lines(tabs, w, selected, height)
 		if k == selected then
 			mark, style, at = "› ", bold, #out + 1
 		end
-		local look = cards.looks[t.state]
+		local look = theme.looks[t.state]
 		local left = { { mark, style }, { look.dot .. " ", look.colour }, { t.tab or "tab", style } }
 		out[#out + 1] = with_id(f.spread(left, text(tostring(#t.rows), dim), w, true), M.tab_prefix .. t.id)
 	end
@@ -165,7 +166,7 @@ local function summary(st, rows, cols)
 		if #counts > 0 then
 			counts[#counts + 1] = { " · ", dim }
 		end
-		counts[#counts + 1] = { n.n .. " " .. n.label, cards.looks[n.state].colour }
+		counts[#counts + 1] = { n.n .. " " .. n.label, theme.looks[n.state].colour }
 	end
 	if #counts == 0 then
 		counts = text("No agents", dim)

@@ -1,8 +1,8 @@
 ◷ 09:30  demo      1 working · 1 idle  ⚙
 
 ╭ MEMBERS ────────────────────────── 2 ╮
-│   ● claude-1 · Opus 4.7  working 43% │
-│ ▸ ● codex-1  idle  Write the tests   │
+│   ● claude-1  ● working  Fix the 43% │
+│ ▸ ● codex-1  ○ idle  Write the test  │
 ╰──────────────────────────────────────╯
 
 ╭ codex-1 · main ────────────── ○ idle ╮

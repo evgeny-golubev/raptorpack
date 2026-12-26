@@ -191,6 +191,25 @@ function tests.texts()
 	has(card({ agent = "pi", state = "idle" }, 60), "Waiting for a prompt")
 end
 
+function tests.states()
+	for _, case in ipairs({
+		{ "blocked", "● needs you", "red" },
+		{ "error", "✕ failed", 209 },
+		{ "working", "● working", M.theme.of("pi").accent },
+		{ "done", "✓ done", 114 },
+		{ "idle", "○ idle", 245 },
+		{ "unknown", "○ idle", 245 },
+	}) do
+		local colour
+		for _, s in ipairs(card({ agent = "pi", state = case[1] }, 60)[1]) do
+			if s[1] == case[2] then
+				colour = s[2].fg
+			end
+		end
+		equal(colour, case[3], case[1] .. "'s mark, name and colour")
+	end
+end
+
 function tests.no_agents()
 	equal(screen(C.cards({}, {}, 100, { all = true })), "No coding agents are running in Rex.\n", "all sessions")
 	equal(

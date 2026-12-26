@@ -1,4 +1,7 @@
--- Accent, agent and clock colours per agent kind, from v3's agents/*.lua.
+-- Accent, agent and clock colours per agent kind, from v3's agents/*.lua, and
+-- the look of each agent state, for the sidecar and the Dashboard.
+local c = require("extensions.raptorpack.format").colours
+
 local M = {}
 
 M.kinds = {
@@ -13,6 +16,24 @@ M.kinds = {
 --- The colours of agent kind `kind`, Claude's for an unknown one.
 function M.of(kind)
 	return M.kinds[kind] or M.kinds.claude
+end
+
+--- An agent's states, the most urgent first.
+M.states = { "blocked", "error", "working", "done", "idle" }
+
+M.looks = {
+	blocked = { label = "needs you", colour = c.red, dot = "●" },
+	error = { label = "failed", colour = { fg = 209 }, dot = "✕" },
+	working = { label = "working", colour = c.blue, dot = "●" },
+	done = { label = "done", colour = c.mint, dot = "✓" },
+	idle = { label = "idle", colour = c.grey, dot = "○" },
+}
+
+--- The mark and label of `state` as a span; working is in the accent of agent
+--- kind `kind`.
+function M.badge(state, kind)
+	local look = M.looks[state]
+	return { look.dot .. " " .. look.label, state == "working" and { fg = M.of(kind).accent } or look.colour }
 end
 
 return M

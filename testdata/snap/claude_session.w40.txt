@@ -1,8 +1,8 @@
 ◷ 09:30  app       1 working · 1 idle  ⚙
 
 ╭ MEMBERS ────────────────────────── 2 ╮
-│ ▸ ● claude-1 · claude-test  working  │
-│   ● codex-1 · GPT 5.5  idle  Review  │
+│ ▸ ● claude-1  ● working  Panel tabs  │
+│   ● codex-1 · GPT 5.5  ○ idle  Revi  │
 ╰──────────────────────────────────────╯
 
 ╭ claude-test · main ─────── ● working ╮

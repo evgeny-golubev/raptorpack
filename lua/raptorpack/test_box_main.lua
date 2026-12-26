@@ -3,6 +3,7 @@
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 package.loaded["extensions.raptorpack.format"] = dofile(dir .. "format.lua")
 package.loaded["extensions.raptorpack.theme"] = dofile(dir .. "theme.lua")
+local theme = package.loaded["extensions.raptorpack.theme"]
 local box = dofile(dir .. "box_main.lua")
 package.loaded["extensions.raptorpack.format"] = nil
 package.loaded["extensions.raptorpack.theme"] = nil
@@ -38,6 +39,17 @@ local function has(rows, needle, want)
 	local found = screen(rows):find(needle, 1, true) ~= nil
 	if found ~= want then
 		error(needle .. (want and ": not in\n" or ": in\n") .. screen(rows), 2)
+	end
+end
+
+-- The colour of the span with this text.
+local function colour(rows, needle)
+	for _, row in ipairs(rows) do
+		for _, s in ipairs(row) do
+			if s[1] == needle then
+				return s[2].fg
+			end
+		end
 	end
 end
 
@@ -101,11 +113,22 @@ end
 
 function tests.state_on_the_right()
 	local data = load("claude_session")
-	has(box.box(data, 40, now, {}), "● working", true)
-	data.members[1].asked = 1
+	local m = data.members[1]
+	for _, case in ipairs({
+		{ "blocked", "● needs you", "red" },
+		{ "error", "✕ failed", 209 },
+		{ "working", "● working", theme.of("claude").accent },
+		{ "done", "✓ done", 114 },
+		{ "idle", "○ idle", 245 },
+		{ "unknown", "○ idle", 245 },
+	}) do
+		m.state = case[1]
+		local rows = box.box(data, 40, now, {})
+		has(rows, case[2], true)
+		equal(colour(rows, case[2]), case[3], case[1] .. "'s colour")
+	end
+	m.asked = 1
 	has(box.box(data, 40, now, {}), "● needs you", true)
-	data.members[1].asked, data.members[1].state = nil, "idle"
-	has(box.box(data, 40, now, {}), "○ idle", true)
 end
 
 function tests.folded()

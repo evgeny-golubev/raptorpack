@@ -1,9 +1,9 @@
 ◷ 09:30  demo                          ⚙
 
 ╭ MEMBERS ────────────────────────── 3 ╮
-│ ▸ ● claude-1 · Opus 4.7  working     │
-│   ● codex-1 · GPT 5.5  idle  Write   │
-│   ● pi-1 · GPT 5.5  needs you  Draf  │
+│ ▸ ● claude-1 · Opus 4.7  ● working   │
+│   ● codex-1 · GPT 5.5  ○ idle  Writ  │
+│   ● pi-1 · GPT 5.5  ● needs you      │
 ╰──────────────────────────────────────╯
 
 ╭ Opus 4.7 · main ────────── ● working ╮

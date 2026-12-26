@@ -1,7 +1,9 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server).
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local f = dofile(dir .. "format.lua")
+package.loaded["extensions.raptorpack.format"] = f
 local theme = dofile(dir .. "theme.lua")
+package.loaded["extensions.raptorpack.format"] = nil
 
 local function equal(actual, expected, what)
 	if actual ~= expected then

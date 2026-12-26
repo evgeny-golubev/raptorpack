@@ -3,7 +3,6 @@
 -- dashboard_view.lua.
 local f = require("extensions.raptorpack.format")
 local theme = require("extensions.raptorpack.theme")
-local D = require("extensions.raptorpack.dashboard_data")
 
 local M = {}
 
@@ -12,15 +11,6 @@ M.agent_prefix = "agent:"
 
 local c = f.colours
 local dim, bold = c.dim, c.bold
-
--- How each state looks.
-M.looks = {
-	blocked = { colour = c.red, dot = "●" },
-	error = { colour = { fg = 209 }, dot = "✕" },
-	working = { colour = c.blue, dot = "●" },
-	done = { colour = c.mint, dot = "✓" },
-	idle = { colour = c.grey, dot = "○" },
-}
 
 --- How long ago a report came: now, 12m, 3h, 2d; "" for the future.
 function M.age(seconds)
@@ -69,10 +59,8 @@ local function title(r)
 	return about and name .. " · " .. about or name
 end
 
-local function badge(r, th, now)
-	local look = M.looks[r.state]
-	local colour = r.state == "working" and { fg = th.accent } or look.colour
-	local out = { { look.dot .. " " .. D.label(r.state), colour } }
+local function badge(r, now)
+	local out = { theme.badge(r.state, r.agent) }
 	local age = (r.updated or 0) > 0 and M.age(now - r.updated) or ""
 	if age ~= "" then
 		out[2] = { " · " .. age, dim }
@@ -82,7 +70,8 @@ end
 
 local function doing(r)
 	if r.state == "blocked" or r.state == "error" then
-		return { { r.msg or D.label(r.state), M.looks[r.state].colour } }
+		local look = theme.looks[r.state]
+		return { { r.msg or look.label, look.colour } }
 	elseif r.msg then
 		return { { r.msg } }
 	end
@@ -120,7 +109,7 @@ function M.card(r, w, o)
 	local th = theme.of(r.agent)
 	local accent = { fg = th.accent }
 	local rows = {}
-	f.section(rows, w, accent, title(r), badge(r, th, o.now), function(n)
+	f.section(rows, w, accent, title(r), badge(r, o.now), function(n)
 		return { doing(r), model(r, th, n), place(r, th, o.all, n, o.home) }
 	end)
 	-- The section's blank first row.
@@ -181,9 +170,10 @@ end
 
 --- A state's heading and the cards of its agents, w cells wide.
 local function column(rows, group, w, o)
+	local look = theme.looks[group.state]
 	local out = {
 		{
-			{ D.label(group.state):upper(), { bold = true, fg = M.looks[group.state].colour.fg } },
+			{ look.label:upper(), { bold = true, fg = look.colour.fg } },
 			{ " · " .. #group.items, dim },
 		},
 	}

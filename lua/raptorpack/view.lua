@@ -46,7 +46,8 @@ local function members_of(data)
 	return out
 end
 
---- "N needs you · N working · N idle", the states that have members.
+--- "N needs you · N working · N idle", the states that have members, in the
+--- order of theme.states.
 local function counts(members)
 	local n = {}
 	for _, m in ipairs(members) do
@@ -54,12 +55,12 @@ local function counts(members)
 		n[s] = (n[s] or 0) + 1
 	end
 	local out = {}
-	for _, s in ipairs({ { "needs you", c.red }, { "working", c.blue }, { "idle", c.grey } }) do
-		if n[s[1]] then
+	for _, s in ipairs(theme.states) do
+		if n[s] then
 			if #out > 0 then
 				out[#out + 1] = { " · ", dim }
 			end
-			out[#out + 1] = { n[s[1]] .. " " .. s[1], s[2] }
+			out[#out + 1] = { n[s] .. " " .. theme.looks[s].label, theme.looks[s].colour }
 		end
 	end
 	return out
@@ -87,7 +88,6 @@ end
 --- A MEMBERS row of n cells: the model goes first when it gets narrow,
 --- then the title in the gap.
 local function member_row(m, picked, n)
-	local shown = box_main.state(m)
 	local accent = { fg = theme.of(m.agent).accent }
 	local name = plain(m.name or m.agent or "")
 	local row = {
@@ -96,7 +96,7 @@ local function member_row(m, picked, n)
 		{ name ~= "" and name or "agent", bold },
 	}
 	local model = plain(m.model or "") ~= "" and { { " · " .. plain(m.model), dim } } or {}
-	local st = { { "  " }, { shown, shown == "needs you" and c.red or shown == "working" and accent or dim } }
+	local st = { { "  " }, theme.badge(box_main.state(m), m.agent) }
 	local right = {}
 	local asked = tonumber(m.asked) or 0
 	if asked > 0 then

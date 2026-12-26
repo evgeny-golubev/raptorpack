@@ -141,12 +141,12 @@ end
 --- its last run.
 local function run_end(run, now)
 	local state = run.row.state
-	local wait = (state == "blocked" or state == "error") and cards.looks[state]
+	local wait = (state == "blocked" or state == "error") and theme.looks[state]
 	if run.last and state == "working" then
 		local accent = { fg = theme.of(run.row.agent).accent }
 		return { "●", accent }, text("running " .. cards.run_length(now - run.at), accent)
 	elseif run.last and wait then
-		return { wait.dot, wait.colour }, text(D.label(state), wait.colour)
+		return { wait.dot, wait.colour }, text(wait.label, wait.colour)
 	elseif run.ms then
 		return { "✓", green }, text(cards.run_length(run.ms / 1000), dim)
 	elseif run.last and state == "done" then

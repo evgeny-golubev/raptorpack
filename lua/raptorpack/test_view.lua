@@ -421,6 +421,22 @@ function tests.counts()
 	equal(row:find("1 idle", 1, true) ~= nil, true, "no gear keeps the counts: " .. row)
 end
 
+function tests.counts_order()
+	local members = {}
+	for i, state in ipairs({ "idle", "done", "working", "error", "blocked", "done" }) do
+		members[i] = { block = "block:" .. i, agent = "pi", state = state }
+	end
+	local colours = {}
+	local row = view.header({ members = members }, 80)
+	for _, s in ipairs(row) do
+		if s[1]:find("^%d+ ") then
+			colours[#colours + 1] = tostring(s[2].fg)
+		end
+	end
+	has({ row }, "1 needs you · 1 failed · 1 working · 2 done · 1 idle  " .. view.gear)
+	equal(table.concat(colours, " "), "red 209 75 114 245", "colours")
+end
+
 function tests.gear_row()
 	for _, name in ipairs({ "no_agents", "one_agent", "two_agents" }) do
 		local rows, gear = view.rows(load(name), 40, {}, "reconnecting…")
@@ -469,12 +485,12 @@ function tests.member_rows()
 	end
 	equal(
 		members(),
-		"block:1=│   ● claude-1 · Opus 4.7  working 43% │\n"
-			.. "block:2=│ ▸ ● codex-1  idle  Write the tests   │",
+		"block:1=│   ● claude-1  ● working  Fix the 43% │\n"
+			.. "block:2=│ ▸ ● codex-1  ○ idle  Write the test  │",
 		"selected"
 	)
 	equal(members("block:1"):find("block:1=│ ▸ ● claude-1", 1, true) ~= nil, true, "picked")
-	equal(members(nil, 24):find("block:1=  ● claude-1  worki… 43%", 1, true) ~= nil, true, members(nil, 24))
+	equal(members(nil, 24):find("block:1=  ● claude-1  ● wor… 43%", 1, true) ~= nil, true, members(nil, 24))
 	local env = load("two_agents")
 	env.data.members[2].asked = 3
 	env.data.members[2].used = 95
@@ -484,12 +500,27 @@ function tests.member_rows()
 end
 
 function tests.states()
-	local state = M.box_main.state
-	equal(state({ state = "blocked" }), "needs you", "blocked")
-	equal(state({ state = "idle", asked = 1 }), "needs you", "asked")
-	equal(state({ state = "working" }), "working", "working")
-	equal(state({ state = "done" }), "idle", "done")
-	equal(state({ state = "unknown" }), "?", "unknown")
+	for _, case in ipairs({
+		{ "blocked", "● needs you", "red" },
+		{ "error", "✕ failed", 209 },
+		{ "working", "● working", M.theme.of("codex").accent },
+		{ "done", "✓ done", 114 },
+		{ "idle", "○ idle", 245 },
+		{ "unknown", "○ idle", 245 },
+	}) do
+		local env = load("two_agents")
+		env.data.members[2].state = case[1]
+		local colour
+		for _, row in ipairs(view.rows(env, 40, {})) do
+			for _, s in ipairs(row.agent == "block:2" and row or {}) do
+				if s[1] == case[2] then
+					colour = s[2].fg
+				end
+			end
+		end
+		equal(colour, case[3], case[1] .. "'s mark, name and colour in MEMBERS")
+	end
+	equal(M.box_main.state({ state = "idle", asked = 1 }), "blocked", "asked")
 end
 
 function tests.tabs()

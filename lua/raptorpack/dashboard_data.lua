@@ -2,24 +2,18 @@
 -- has collected, sorted and cut them already. Ported from v3's
 -- dashboard_data.lua.
 local f = require("extensions.raptorpack.format")
+local theme = require("extensions.raptorpack.theme")
 
 local M = {}
 
-M.states = { "blocked", "error", "working", "done", "idle" }
-local labels = { blocked = "needs you", error = "failed", working = "working", done = "done", idle = "idle" }
 local ranks = {}
-for i, s in ipairs(M.states) do
+for i, s in ipairs(theme.states) do
 	ranks[s] = i
 end
 
---- A state's place in M.states; an unknown one is idle.
+--- A state's place in theme.states; an unknown one is idle.
 function M.rank(state)
-	return ranks[state] or #M.states
-end
-
---- How the Dashboard names a state.
-function M.label(state)
-	return labels[M.states[M.rank(state)]]
+	return ranks[state] or #theme.states
 end
 
 --- An agent's text on one line, without terminal controls; nil when empty.
@@ -44,7 +38,7 @@ local function row(a)
 		name = M.clean(a.name),
 		title = M.clean(a.title),
 		task = M.clean(a.task),
-		state = M.states[M.rank(a.state)],
+		state = theme.states[M.rank(a.state)],
 		msg = M.clean(a.msg),
 		updated = a.updated,
 		model = M.clean(a.model),
@@ -79,16 +73,16 @@ function M.newest(rows)
 	return best
 end
 
---- The states that agents are in, in the order of M.states: { state, n, label }.
+--- The states that agents are in, in the order of theme.states: { state, n, label }.
 function M.counts(rows)
 	local n = {}
 	for _, r in ipairs(rows) do
 		n[r.state] = (n[r.state] or 0) + 1
 	end
 	local out = {}
-	for _, s in ipairs(M.states) do
+	for _, s in ipairs(theme.states) do
 		if n[s] then
-			out[#out + 1] = { state = s, n = n[s], label = labels[s] }
+			out[#out + 1] = { state = s, n = n[s], label = theme.looks[s].label }
 		end
 	end
 	return out
@@ -101,7 +95,7 @@ end
 function M.tabs(rows)
 	local tabs, places, by_id, sessions = {}, {}, {}, {}
 	local function add(place, r)
-		place = place or { rank = #M.states, order = math.huge }
+		place = place or { rank = #theme.states, order = math.huge }
 		place.rank = math.min(place.rank, M.rank(r.state))
 		place.order = math.min(place.order, r.order or 0)
 		return place
@@ -138,7 +132,7 @@ function M.tabs(rows)
 		return x.order < y.order
 	end)
 	for _, t in ipairs(tabs) do
-		t.state = M.states[places[t].rank]
+		t.state = theme.states[places[t].rank]
 	end
 	return tabs
 end

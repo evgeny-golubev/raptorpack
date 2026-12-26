@@ -129,11 +129,11 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 1
 
-- [ ] move `cards.looks` and the state labels to `theme.lua`, used by both panels
-- [ ] `box_main.state` keeps `done` and `error`; MEMBERS, the agent box and the counts show it as a green `✓ done`
-- [ ] write tests for each state in both panels and the counts' order (needs you, failed, working, done, idle)
-- [ ] update and look at the sidecar goldens that change
-- [ ] run tests - must pass
+- [x] move `cards.looks` and the state labels to `theme.lua`, used by both panels
+- [x] `box_main.state` keeps `done` and `error`; MEMBERS, the agent box and the counts show it as a green `✓ done`
+- [x] write tests for each state in both panels and the counts' order (needs you, failed, working, done, idle)
+- [x] update and look at the sidecar goldens that change
+- [x] run tests - must pass
 
 ### Task 3: One header and tab bar
 

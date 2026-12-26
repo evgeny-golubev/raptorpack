@@ -1,8 +1,10 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server).
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 package.loaded["extensions.raptorpack.format"] = dofile(dir .. "format.lua")
+package.loaded["extensions.raptorpack.theme"] = dofile(dir .. "theme.lua")
 local D = dofile(dir .. "dashboard_data.lua")
 package.loaded["extensions.raptorpack.format"] = nil
+package.loaded["extensions.raptorpack.theme"] = nil
 
 -- The golden clock, 2026-12-23T09:30:00Z.
 local now = 1798018200
@@ -125,8 +127,6 @@ equal(
 equal(D.rank("blocked"), 1, "needs you first")
 equal(D.rank("idle"), 5, "idle last")
 equal(D.rank("nonsense"), 5, "an unknown state ranks as idle")
-equal(D.label("error"), "failed", "a state's name")
-equal(D.label("nonsense"), "idle", "an unknown state's name")
 
 -- Unknown fields are ignored, an unknown state is idle, and texts are on one
 -- line without escape sequences.

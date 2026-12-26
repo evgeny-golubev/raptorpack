@@ -2,8 +2,8 @@
 -- UPDATE=1 rewrites the goldens testdata/snap/boxes/{agents,open}_*.txt.
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
 local f = dofile(dir .. "format.lua")
-local theme = dofile(dir .. "theme.lua")
 package.loaded["extensions.raptorpack.format"] = f
+local theme = dofile(dir .. "theme.lua")
 package.loaded["extensions.raptorpack.theme"] = theme
 local box = dofile(dir .. "box_agents_open.lua")
 package.loaded["extensions.raptorpack.format"] = nil

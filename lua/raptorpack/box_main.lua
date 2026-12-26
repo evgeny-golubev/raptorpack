@@ -11,16 +11,13 @@ local plain = f.plain
 local bold, dim = c.bold, c.dim
 local efforts, level, percent = f.efforts, f.level, f.percent
 
---- The member's state in v3's words: "needs you", "working", "idle" or "?".
+--- The member's state, one of theme.states: blocked also while it has open
+--- requests, and idle when unknown.
 function M.state(m)
 	if m.state == "blocked" or (tonumber(m.asked) or 0) > 0 then
-		return "needs you"
-	elseif m.state == "working" then
-		return "working"
-	elseif m.state == "idle" or m.state == "done" then
-		return "idle"
+		return "blocked"
 	end
-	return "?"
+	return theme.looks[m.state] and m.state or "idle"
 end
 
 --- n cells, a fraction of them lit in `colour`, the rest dimmed.
@@ -177,11 +174,7 @@ function M.box(data, cols, now, folded, focus)
 	if model == "" then
 		model = name
 	end
-	local shown = M.state(m)
-	local status = shown == "needs you" and { { "● needs you", c.red } }
-		or shown == "working" and { { "● working", accent } }
-		or { { "○ " .. shown, dim } }
-	f.section(out, cols, accent, model .. " · main", status, function(n)
+	f.section(out, cols, accent, model .. " · main", { theme.badge(M.state(m), m.agent) }, function(n)
 		local rows = {}
 		local reading = tonumber(data.reading)
 		if reading then

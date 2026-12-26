@@ -1,8 +1,8 @@
 ◷ 09:30  demo             2 needs you  ⚙
 
 ╭ MEMBERS ────────────────────────── 2 ╮
-│   ● claude-1  needs you  Fix the  ?2 │
-│ ▸ ● codex-1  needs you  Write the ?1 │
+│   ● claude-1  ● needs you  Fix th ?2 │
+│ ▸ ● codex-1  ● needs you  Write t ?1 │
 ╰──────────────────────────────────────╯
 
 ╭ codex-1 · main ───────── ● needs you ╮
