@@ -16,6 +16,7 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
 	"github.com/evgeny-golubev/raptorpack/internal/routine"
 	sessiontab "github.com/evgeny-golubev/raptorpack/internal/session"
+	"github.com/evgeny-golubev/raptorpack/internal/transcript"
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
@@ -145,18 +146,15 @@ func (v *routineView) list() []shownRoutine {
 	return v.shown // look replaces it whole
 }
 
-// routineText and a prompt look only at the start of a text, which can be very long. The rest of that
-// is far more than what is shown, so that a credential there keeps the end it's known by.
-func routineText(text string) string { return dashboard.ClipMasked(routineStartOf(text)) }
-
-func routineStartOf(text string) string {
-	return strings.ToValidUTF8(text[:min(len(text), routineRead)], "")
+// routineText and a prompt look only at the start of a text, which can be very long.
+func routineText(text string) string {
+	return dashboard.ClipMasked(transcript.Start(text, routineRead))
 }
 
 func showRoutine(r routine.Routine, blocked []string, now time.Time) dashboard.Routine {
 	shown := dashboard.Routine{
 		Routine: sessiontab.Routine{Name: r.Name, On: r.Enabled, AddedBy: r.AddedBy},
-		Prompt:  dashboard.ClipPrompt(routineStartOf(r.Prompt)), Folder: r.Folder, Agent: r.Agent, Schedule: r.Schedule,
+		Prompt:  dashboard.ClipPrompt(transcript.Start(r.Prompt, routineRead)), Folder: r.Folder, Agent: r.Agent, Schedule: r.Schedule,
 	}
 	if schedule, err := routine.Parse(r.Schedule); err == nil {
 		shown.Schedule = schedule.Words()

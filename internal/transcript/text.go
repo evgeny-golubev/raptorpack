@@ -30,6 +30,17 @@ func PlanTitle(plan string) string {
 	return line
 }
 
+// Start is the first n bytes of a long text and the rest of the word there, since Mask
+// doesn't know half a credential.
+func Start(text string, n int) string {
+	if len(text) > n {
+		if end := strings.IndexAny(text[n:], space); end >= 0 {
+			return text[:n+end]
+		}
+	}
+	return text
+}
+
 const answerLimit = 512
 
 // trimAnswer cuts a subagent's stored answer, of which only two lines are shown.

@@ -166,6 +166,9 @@ func TestRoutineStates(t *testing.T) {
 	if got.Prompt != "Look\nat it" || got.Schedule != "weekdays 09:00" || got.Missed != "2 since yesterday 09:00" || got.Runs[0].When != "yesterday 09:00" {
 		t.Errorf("the Dashboard's: %+v", got)
 	}
+	if got := routineText(strings.Repeat(" ", routineRead-12) + "https://bot:hunter2@git.example"); got != "https://•••@git.example" {
+		t.Errorf("a login where the text is cut: %q", got)
+	}
 	if answer := got.Runs[0].Answer; !strings.HasPrefix(answer, "https://•••@git.example a long") || len([]rune(answer)) != 200 {
 		t.Errorf("the answer: %q", answer)
 	}

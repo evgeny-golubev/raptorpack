@@ -402,10 +402,10 @@ func newQuestion(r routine.Routine, run bool, why string) map[string]any {
 // promptRows is the start of a prompt in rows for a question, masked, and whether the
 // agent gets more than they show.
 func promptRows(prompt string) (rows []string, hidden bool) {
-	start := routineStartOf(prompt)
+	start := transcript.Start(prompt, routineRead)
 	text := dashboard.ClipPrompt(start)
 	masked := strings.TrimSpace(transcript.Mask(hub.Plain(start)))
-	hidden = len(prompt) > routineRead || strings.HasSuffix(text, "…") || masked != strings.TrimSpace(ui.Visible(start))
+	hidden = len(prompt) > len(start) || strings.HasSuffix(text, "…") || masked != strings.TrimSpace(ui.Visible(start))
 	for line := range strings.Lines(text) {
 		line = strings.Join(strings.Fields(ui.Clean(line)), " ")
 		for line != "" {

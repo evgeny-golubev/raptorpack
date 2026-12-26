@@ -161,4 +161,12 @@ func TestChatFull(t *testing.T) {
 	equal(t, "masked before the cut", masked, start+"password=•••")
 	masked = line(start + "api_token=" + strings.Repeat("secret", 20) + " " + words).Full
 	equal(t, "a cut that ends in the masked value", strings.Contains(masked, "secret"), false)
+
+	login := "https://bot:hunter2@git.example"
+	for what, before := range map[string]string{"spaces": strings.Repeat(" ", 2985), "escapes": strings.Repeat("\x1b[0m", 746)} {
+		equal(t, what+" before a login", line(before+login).Text, "https://•••@git.example")
+	}
+	equal(t, "escapes before a login in Full", line(words+"\n"+strings.Repeat("\x1b[0m", 9898)+login+" "+words).Full, words+"\nhttps://•••@git.example…")
+	equal(t, "only spaces after it", line("one"+strings.Repeat(" ", 4000)).Text, "one")
+	equal(t, "far behind it", line("one"+strings.Repeat(" ", 4000)+"two").Text, "one…")
 }

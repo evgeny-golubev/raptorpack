@@ -157,20 +157,28 @@ const maxFull = 4000
 
 // fullText is a text with its line breaks, without credentials, as oneLine cuts it.
 func fullText(text string) string {
-	lines := strings.Split(cut(text, 10*maxFull), "\n")
+	start := transcript.Start(text, 10*maxFull)
+	lines := strings.Split(start, "\n")
 	for i, line := range lines {
 		lines[i] = strings.TrimRight(ui.Clean(line), " ")
 	}
-	text = transcript.Mask(strings.Join(lines, "\n"))
+	text = transcript.Mask(strings.Join(lines, "\n")) + goesOn(text[len(start):])
 	if runes := []rune(text); len(runes) > maxFull {
 		return string(runes[:maxFull-1]) + "…"
 	}
 	return text
 }
 
-// oneLine is the start of a text on one line, without credentials. The first cut only
-// saves time, and is far enough behind n to leave no half of a credential before it.
+// oneLine is the start of a text on one line, without credentials.
 func oneLine(text string, n int) string {
-	text = strings.Join(strings.Fields(ui.Clean(cut(text, 10*n))), " ")
-	return cut(transcript.Mask(text), n)
+	start := transcript.Start(text, 10*n)
+	line := strings.Join(strings.Fields(ui.Clean(start)), " ")
+	return cut(transcript.Mask(line)+goesOn(text[len(start):]), n)
+}
+
+func goesOn(rest string) string {
+	if strings.TrimSpace(rest) == "" {
+		return ""
+	}
+	return "…"
 }
