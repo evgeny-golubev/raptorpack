@@ -376,3 +376,94 @@ func TestStateJSON(t *testing.T) {
 	got, _ = send()
 	equal(t, "a turn that ended at once", msText(got.Turn.MS), "0")
 }
+
+func TestAsks(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want bool
+	}{
+		{"The tests pass. Should I commit this?", true},
+		{"Two ways:\n\n1. Keep the flag\n2. Drop it\n\n**Which one do you want?**\n\n", true},
+		{"I can also update the docs (or do you want to do that yourself?)", true},
+		{"It ended with \"Continue?\"", true},
+		{"変更をコミットしますか？", true},
+		{"「コミットしますか？」\r\n", true},
+		{strings.Repeat("A long report.\n", 1000) + "Shall I go on?", true},
+		{"Why did it fail? The port was taken. It's fixed now.", false},
+		{"Should I commit this?\n\nUntil then I leave the branch as it is.", false},
+		{"The prompt is now:\n\n```\nOverwrite the file?\n```", false},
+		{"The prompt is now:\n\n~~~text\nOverwrite the file?\n~~~\n", false},
+		{"The pattern is `colou?`", false},
+		{"Overwrite?\n)", false},
+		{"Done.", false},
+	} {
+		s := NewState("test")
+		s.Seq, s.At = 1, stateStamp(1)
+		s.addPrompt("go")
+		s.Seq++
+		s.reply(c.text)
+		equal(t, "while the turn runs", s.Asks(), false)
+		s.Turn.MS = new(int64)
+		if got := s.Asks(); got != c.want {
+			t.Errorf("%q: got %v, want %v", c.text, got, c.want)
+		}
+	}
+}
+
+// Each agent's own records of a question that ends a turn, and of the next prompt.
+func TestAsksOfEachAgent(t *testing.T) {
+	codex := func(item string) string {
+		return `{"timestamp":"2026-12-02T10:00:01Z","type":"event_msg","payload":` + item + `}`
+	}
+	for agent, c := range map[string]struct {
+		asks []string
+		next []string
+	}{
+		"claude": {[]string{
+			`{"type":"user","timestamp":"2026-12-02T10:00:00Z","message":{"content":"Fix it"}}`,
+			`{"type":"assistant","timestamp":"2026-12-02T10:00:01Z","message":{"id":"m1","stop_reason":"end_turn","content":[{"type":"text","text":"Fixed. Commit it?"}]}}`,
+		}, []string{`{"type":"user","timestamp":"2026-12-02T10:00:02Z","message":{"content":"Yes"}}`}},
+		"codex": {[]string{
+			codex(`{"type":"task_started"}`),
+			codex(`{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Fix it"}]}}`),
+			codex(`{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Fixed. Commit it?"}]}}`),
+			codex(`{"type":"task_complete","duration_ms":1000}`),
+		}, []string{codex(`{"type":"task_started"}`)}},
+		"agy": {[]string{
+			`{"type":"USER_INPUT","created_at":"2026-12-02T10:00:00Z","content":"Fix it"}`,
+			`{"type":"PLANNER_RESPONSE","created_at":"2026-12-02T10:00:01Z","content":"Fixed. Commit it?"}`,
+		}, []string{`{"type":"USER_INPUT","created_at":"2026-12-02T10:00:02Z","content":"Yes"}`}},
+		"pi": {[]string{
+			`{"type":"message","timestamp":"2026-12-02T10:00:00Z","message":{"role":"user","content":"Fix it"}}`,
+			`{"type":"message","timestamp":"2026-12-02T10:00:01Z","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"Fixed. Commit it?"}]}}`,
+		}, []string{`{"type":"message","timestamp":"2026-12-02T10:00:02Z","message":{"role":"user","content":"Yes"}}`}},
+		"opencode": {[]string{
+			`{"type":"user","id":"m1","data":{"text":"Fix it","time":{"created":1780000000000}}}`,
+			`{"type":"assistant","id":"m2","data":{"time":{"created":1780000001000,"completed":1780000002000}},"parts":[{"type":"text","text":"Fixed. Commit it?"}]}`,
+		}, []string{`{"type":"user","id":"m3","data":{"text":"Yes","time":{"created":1780000003000}}}`}},
+		"cursor": {[]string{
+			`{"role":"user","content":"Fix it"}`,
+			`{"role":"assistant","content":[{"type":"text","text":"Fixed. Commit it?"}]}`,
+		}, []string{`{"rexAt":1780000003,"role":"user","content":"Yes"}`}},
+	} {
+		s := NewState(agent)
+		for _, line := range c.asks {
+			s.record([]byte(line))
+		}
+		equal(t, agent+" asks", s.Asks(), true)
+		for _, line := range c.next {
+			s.record([]byte(line))
+		}
+		equal(t, agent+" goes on", s.Asks(), false)
+	}
+
+	s := NewState("claude")
+	for _, line := range []string{
+		`{"type":"user","timestamp":"2026-12-02T10:00:00Z","message":{"content":"Fix it"}}`,
+		`{"type":"assistant","timestamp":"2026-12-02T10:00:01Z","message":{"id":"m1","stop_reason":"tool_use","content":[{"type":"text","text":"What does the log say?"}]}}`,
+		`{"type":"user","timestamp":"2026-12-02T10:00:02Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}`,
+	} {
+		s.record([]byte(line))
+	}
+	equal(t, "an interrupted turn", s.Asks(), false)
+}

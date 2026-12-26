@@ -18,6 +18,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/agent"
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/dashboard"
 	"github.com/evgeny-golubev/raptorpack/internal/hub"
 	"github.com/evgeny-golubev/raptorpack/internal/plugins/changes"
 	"github.com/evgeny-golubev/raptorpack/internal/rex"
@@ -737,9 +738,11 @@ func (f *follower) snapshot() sessiontab.Snapshot {
 	}
 	names := memberNames(f.said.members, here)
 	for _, p := range here {
-		shown := f.members[p.BlockID].snapshot()
+		m := f.members[p.BlockID]
+		shown := m.snapshot()
 		shown.Name, shown.Asked = names[p.BlockID], f.said.asked[p.BlockID]
 		shown.Hub = agent.IsHub(p.Label)
+		shown.Asks = m == f.shown && m.asks()
 		s.Members = append(s.Members, shown)
 	}
 	s.Talk = f.said.Talk
@@ -813,6 +816,12 @@ func shownRun(r tabRun, shown string, in *member, place runPlace, open bool) (se
 }
 
 func runningOneshot(r tabRun) bool { return r.Kind == hub.Oneshot && r.Running() }
+
+// asks is as on the Dashboard, where a question that only the session tells counts as blocked.
+func (m *member) asks() bool {
+	return m.view != nil && m.view.state != nil && (m.session == nil || m.session.State != agent.Blocked) &&
+		dashboard.Asks(m.view.state, m.snapshot().State)
+}
 
 func (m *member) snapshot() sessiontab.Member {
 	shown := sessiontab.Member{Block: m.pane.BlockID, Agent: agent.Kind(m.pane.Agent), State: m.pane.State}

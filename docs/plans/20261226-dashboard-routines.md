@@ -247,10 +247,10 @@ Not in it: a check command per routine, starts on events, worktrees.
 
 **Depends on:** Task 7
 
-- [ ] `State.Asks()`: the last message's last line that isn't empty ends with `?` or `？`, also before closing quotes, brackets or `*`
-- [ ] an `asks` field for the sidecar's selected member and every Dashboard agent, only when the turn has ended and the agent isn't blocked
-- [ ] write tests with real endings (a question, a question in the middle, a code block) and for a new turn that clears it
-- [ ] run tests - must pass
+- [x] `State.Asks()`: the last message's last line that isn't empty ends with `?` or `？`, also before closing quotes, brackets or `*`
+- [x] an `asks` field for the sidecar's selected member and every Dashboard agent, only when the turn has ended and the agent isn't blocked
+- [x] write tests with real endings (a question, a question in the middle, a code block) and for a new turn that clears it
+- [x] run tests - must pass
 
 ### Task 9: Who asks: the panels
 

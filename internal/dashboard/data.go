@@ -75,6 +75,7 @@ type Agent struct {
 	Effort  string   `json:"effort,omitempty"`
 	Used    *float64 `json:"used,omitempty"` // percent of the context window
 	Folder  string   `json:"folder,omitempty"`
+	Asks    bool     `json:"asks,omitempty"` // its last turn ended with a question
 	Runs    []Run    `json:"runs,omitempty"` // the oldest first
 	Order   int      `json:"order"`          // in Rex: by session, tab and pane
 }
@@ -162,6 +163,12 @@ func cleanText(s string) string { return strings.Join(strings.Fields(ui.Clean(s)
 
 // maskedText is cleanText without credentials.
 func maskedText(s string) string { return transcript.Mask(cleanText(s)) }
+
+// Asks says that an agent in this state waits for the answer to a question that
+// ended its last turn. A state that isn't known counts as idle.
+func Asks(t *transcript.State, state string) bool {
+	return t.Asks() && (state == rex.PaneDone || state == rex.PaneIdle || state == rex.PaneUnknown)
+}
 
 // Runs are those of a transcript's runs that began in the hour before now, and
 // the latest one when it still goes on, whenever it began: the agent's state

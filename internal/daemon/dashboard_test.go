@@ -337,6 +337,29 @@ func TestDashboardAgents(t *testing.T) {
 	}
 }
 
+func TestDashboardAsks(t *testing.T) {
+	isolate(t)
+	ctx := testContext(t)
+	d := newDashTrial(t, dashPane(agent.Claude, "a", 1, "t1"), dashPane(agent.Claude, "b", 2, "t1"))
+	d.status("a", `{"state":"done"}`)
+	d.status("b", `{"state":"blocked"}`)
+	question := fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"id":"m1","stop_reason":"end_turn","content":[{"type":"text","text":"Commit it?"}]}}`, dashStamp(time.Minute))
+	first := d.write("a.jsonl", claudePrompt("Fix it", 2*time.Minute), question)
+	second := d.write("b.jsonl", claudePrompt("Fix it", 2*time.Minute), question)
+	d.adapter.set(func() {
+		d.adapter.sessions[1], d.adapter.sessions[2] = agent.Session{Transcript: first}, agent.Session{Transcript: second}
+	})
+	d.collect(ctx, "t1")
+	if !d.find("a").Asks || d.find("b").Asks {
+		t.Errorf("only the agent that isn't blocked asks: %+v", d.last().Agents)
+	}
+	d.write("a.jsonl", claudePrompt("Yes", 0))
+	d.collect(ctx, "t1")
+	if d.find("a").Asks {
+		t.Error("it still asks in a new turn")
+	}
+}
+
 func TestDashboardWithoutRex(t *testing.T) {
 	isolate(t)
 	pane := dashPane(agent.Claude, "a", 1, "t1")

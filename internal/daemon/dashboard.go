@@ -145,6 +145,7 @@ func (d *dashboards) collect(ctx context.Context, startTab string) {
 		for i, a := range shown.Agents {
 			if path := paths[a.BlockID]; path != "" {
 				state, known := readers[path].State, sessions[a.BlockID].session
+				shown.Agents[i].Asks = dashboard.Asks(state, a.State)
 				shown.Agents[i].Runs = dashboard.Runs(state.Runs, a.State, now)
 				shown.Agents[i].Used = cmp.Or(known.Used, sessiontab.ContextUsed(state.Context, sessiontab.ContextWindow(known, state)))
 			}

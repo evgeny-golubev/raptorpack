@@ -97,6 +97,7 @@ type Member struct {
 	Name   string     `json:"name,omitempty"`  // in the conversation, such as claude-1
 	Asked  int        `json:"asked,omitempty"` // open requests to it
 	Hub    bool       `json:"hub,omitempty"`   // by its pane's label, also before its Run is known
+	Asks   bool       `json:"asks,omitempty"`  // its last turn ended with a question. Only the selected one's is known
 }
 
 // Turn is the running turn or the last one. With At and without MS it runs.

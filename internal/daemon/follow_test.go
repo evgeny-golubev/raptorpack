@@ -480,6 +480,66 @@ func TestFollowStates(t *testing.T) {
 	})
 }
 
+func TestFollowAsks(t *testing.T) {
+	inBubble(t, func(t *testing.T, f *followTrial) {
+		f.session(1, "go")
+		f.session(2, "go")
+		f.write("1.jsonl", followReply("Done. Commit it?"))
+		f.write("2.jsonl", followReply("Done. Push it?"))
+		a, b := followAgent("a", 1), followAgent("b", 2)
+		b.State = rex.PaneDone
+		asking := func() string {
+			var blocks []string
+			for _, m := range f.last().Members {
+				if m.Asks {
+					blocks = append(blocks, m.Block)
+				}
+			}
+			return strings.Join(blocks, " ")
+		}
+		expect := func(what, want string) {
+			t.Helper()
+			if got := asking(); got != want {
+				t.Errorf("%s: %q asks, want %q", what, got, want)
+			}
+		}
+		f.tab(true, "a", a, b)
+		f.follow("side")
+		followWait(time.Second)
+		expect("only the selected one", "a")
+		f.tab(true, "b", a, b)
+		followWait(time.Second)
+		expect("the other one", "b")
+
+		b.State = rex.PaneBlocked
+		f.tab(true, "b", a, b)
+		followWait(time.Second)
+		expect("while it's blocked", "")
+		b.State = rex.PaneIdle
+		f.tab(true, "b", a, b)
+		f.adapter.set(func() {
+			s := f.adapter.sessions[2]
+			s.State = agent.Blocked
+			f.adapter.sessions[2] = s
+		})
+		followWait(3 * time.Second)
+		expect("while only its session says that it's blocked", "")
+		f.adapter.set(func() {
+			s := f.adapter.sessions[2]
+			s.State = agent.Idle
+			f.adapter.sessions[2] = s
+		})
+		followWait(3 * time.Second)
+		expect("idle again", "b")
+		f.write("2.jsonl", followPrompt("yes"))
+		followWait(2 * time.Second)
+		expect("a new turn", "")
+		f.write("2.jsonl", followReply("Pushed."))
+		followWait(2 * time.Second)
+		expect("a turn that ends without a question", "")
+	})
+}
+
 func TestFollowFailures(t *testing.T) {
 	inBubble(t, func(t *testing.T, f *followTrial) {
 		path := f.session(1, "one")

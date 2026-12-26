@@ -287,6 +287,20 @@ func (s *State) reply(text string) {
 	s.LastText = Reply{Text: text, Seq: s.Seq}
 }
 
+// Asks says that the turn has ended with a question to the user: the last line of
+// its last message is one. A code block at the end has its fence as the last line.
+func (s *State) Asks() bool {
+	if s.Turn.Running() || s.Turn.Stopped || s.LastText.Seq <= s.Turn.Seq {
+		return false
+	}
+	text := strings.TrimSpace(s.LastText.Text)
+	line := strings.TrimRight(text[strings.LastIndexByte(text, '\n')+1:], afterMark)
+	return strings.HasSuffix(line, "?") || strings.HasSuffix(line, "？")
+}
+
+// afterMark can stand after a sentence's last mark.
+const afterMark = space + `*"'”’“‘»«›‹)]}）】」』`
+
 // hunkLimit is how much of a turn's changes stays in memory: it can go on for
 // hours and write whole files.
 const hunkLimit = 4 << 20
