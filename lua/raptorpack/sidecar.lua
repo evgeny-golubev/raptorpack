@@ -657,6 +657,9 @@ local session_keys = {
 	r = function(self)
 		press_routine(self, "r")
 	end,
+	e = function(self)
+		press_routine(self, "e")
+	end,
 }
 
 -- Keys the sidecar keeps on every tab, as they scroll it.
@@ -676,8 +679,7 @@ local function footer_keys(self)
 	local routine = self.cache.routine and box_routines.find(data, self.cache.routine)
 	local run = self.cache.hub_run and run_of(self, self.cache.hub_run)
 	if routine then
-		local skip = routine.state == "missed" and "x skip" or nil
-		return { "Enter open", box_routines.space_hint(routine), "r run", skip }
+		return { "Enter open", "e edit", box_routines.x_hint(routine), "r run", box_routines.space_hint(routine) }
 	elseif run then
 		local keys = run.open and { "Enter show or hide" } or {}
 		keys[#keys + 1] = run.state == "running" and "x stop" or nil
@@ -764,9 +766,10 @@ local bindable = {
 	{ "up", "Select Previous" },
 	{ "down", "Select Next" },
 	{ "enter", "Open or Go to Selected" },
-	{ "x", "Stop, Cancel, Skip or Complete Selected" },
+	{ "x", "Stop, Cancel, Skip, Delete or Complete Selected" },
 	{ "space", "Switch Selected On or Off" },
 	{ "r", "Run Routine or Refresh Tasks" },
+	{ "e", "Edit Routine" },
 	{ "+", "Add Routine" },
 	{ "[", "Previous Box" },
 	{ "]", "Next Box" },

@@ -335,7 +335,9 @@ local own_keys = {
 	x = function(self)
 		press_routine(self, "x")
 	end,
-	e = function() end, -- only for the Routines page
+	e = function(self)
+		press_routine(self, "e")
+	end,
 	m = write_message,
 	a = toggle_scope,
 	[","] = toggle_settings,

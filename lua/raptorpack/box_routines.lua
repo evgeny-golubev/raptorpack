@@ -104,6 +104,11 @@ function M.space_hint(r)
 	return r.on and "Space switch off" or "Space switch on"
 end
 
+--- What x does with routine `r`, for a footer.
+function M.x_hint(r)
+	return r.state == "missed" and "x skip" or "x delete"
+end
+
 --- The box, foldable as "routines", with a link to add one in its title.
 --- Under routine `selected`, whose name is reversed, comes what its row left
 --- out and why it failed. Every row of a routine has row.routine = its name.
@@ -175,6 +180,8 @@ function M.press(self, key, r, run)
 		run(self, { { "routine", "open", "--block", self.id, "--", name } })
 	elseif key == "x" and r.state == "missed" then
 		run(self, { { "routine", "skip", "--", name } })
+	elseif key == "e" or key == "x" then
+		run(self, { { "routine", "ask", key == "e" and "edit" or "delete", "--block", self.id, "--", name } })
 	elseif key == "r" then
 		-- The daemon refuses a second start while the first one goes.
 		run(self, { { "routine", "run", "--no-wait", "--", name } })

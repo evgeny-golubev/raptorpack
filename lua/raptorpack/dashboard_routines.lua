@@ -253,7 +253,7 @@ function M.footer(data, cache)
 		box_routines.space_hint(r),
 		"r run",
 		"e edit",
-		r.state == "missed" and "x skip" or "x delete",
+		box_routines.x_hint(r),
 		"+ add",
 	})
 end
@@ -291,8 +291,6 @@ local function press(key)
 		if key == "enter" and self.cache.run then
 			local id = string.format("%d", self.cache.run)
 			run(self, { { "routine", "open", "--run", id, "--block", self.id, "--", r.name } })
-		elseif key == "e" or key == "x" and r.state ~= "missed" then
-			run(self, { { "routine", "ask", key == "e" and "edit" or "delete", "--block", self.id, "--", r.name } })
 		else
 			box_routines.press(self, key, r, run)
 		end

@@ -45,7 +45,8 @@ local sections = {
 			{ "Enter", "Open the selected routine's run" },
 			{ "Space", "Switch it on or off" },
 			{ "r", "Run it now" },
-			{ "x", "Skip its missed starts" },
+			{ "e", "Edit it" },
+			{ "x", "Delete it, or skip its missed starts" },
 		},
 	},
 	{

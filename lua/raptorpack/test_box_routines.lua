@@ -251,10 +251,11 @@ end
 
 function tests.keys()
 	local r = { name = "Nightly review", on = true, state = "done" }
-	local ran = presses(r, { "space", "enter", "r", "x", "q" })
+	local ran = presses(r, { "space", "enter", "r", "x", "e", "q" })
 	equal(
 		ran,
-		"routine off -- Nightly review|routine open --block side -- Nightly review|routine run --no-wait -- Nightly review",
+		"routine off -- Nightly review|routine open --block side -- Nightly review|routine run --no-wait -- Nightly review|"
+			.. "routine ask delete --block side -- Nightly review|routine ask edit --block side -- Nightly review",
 		"on and done"
 	)
 	r.on, r.state = false, "missed"
@@ -267,7 +268,8 @@ function tests.keys()
 	r.state = "new"
 	equal(
 		presses(r, { "space", "r", "x" }),
-		"routine ask on --block side -- Nightly review|routine ask run --block side -- Nightly review",
+		"routine ask on --block side -- Nightly review|routine ask run --block side -- Nightly review|"
+			.. "routine ask delete --block side -- Nightly review",
 		"an agent's new one is asked about"
 	)
 	box.ask_add({ id = "side" }, function(_, list)

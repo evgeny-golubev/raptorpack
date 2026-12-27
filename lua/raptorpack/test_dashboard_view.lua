@@ -372,11 +372,11 @@ function tests.footer_names_the_keys_that_work()
 	cache.routine = "Triage"
 	equal(
 		footer(st, 160, nil, cache),
-		"↑↓ routine · Space switch off · r run · x skip · Enter open" .. routine_keys,
+		"↑↓ routine · Space switch off · r run · e edit · x skip · Enter open" .. routine_keys,
 		"a selected routine that missed a start"
 	)
 	cache.routine = "Dependencies"
-	has({ { { footer(st, 160, nil, cache) } } }, "Space switch on · r run · Enter open")
+	has({ { { footer(st, 160, nil, cache) } } }, "Space switch on · r run · e edit · x delete · Enter open")
 	st.folded = { routines = true }
 	equal(footer(st, 100, nil, cache):find("routine", 1, true), nil, "folded")
 	equal(footer(state(), 100, { runs_read = true, agents = data.agents }):find("+", 1, true), nil, "no routines")

@@ -1644,17 +1644,22 @@ end
 
 function tests.routines_keys_act_on_the_selected_one()
 	local b = routines_ready()
-	for _, key in ipairs({ "space", "r", "x" }) do
+	for _, key in ipairs({ "space", "r", "x", "e" }) do
 		press(b, key)
 	end
 	run()
 	equal(#st.started, 0, "nothing without a selected routine")
 	down_to_routine(b, "Dependencies")
-	for _, key in ipairs({ "space", "x", "enter" }) do
+	for _, key in ipairs({ "space", "x", "e", "enter" }) do
 		press(b, key)
 	end
 	run()
-	equal(argvs(), "routine ask on --block side -- Dependencies|routine open --block side -- Dependencies", "a new one")
+	equal(
+		argvs(),
+		"routine ask on --block side -- Dependencies|routine ask delete --block side -- Dependencies|"
+			.. "routine ask edit --block side -- Dependencies|routine open --block side -- Dependencies",
+		"a new one"
+	)
 	equal(st.started[1].timeout, 5, "a short call")
 	st.started = {}
 	down_to_routine(b, "Triage")
@@ -2005,7 +2010,7 @@ function tests.footer_names_the_selected_rows_keys()
 	local b = routines_ready()
 	down_to_routine(b, "Triage")
 	local _, lines = draw(b, 60)
-	has(lines[25], "? help · Enter open · Space switch off · r run · x skip", "a missed routine")
+	has(lines[25], "? help · Enter open · e edit · x skip · r run", "a missed routine")
 	b = held_ready()
 	press(b, "down")
 	has(draw(b), "? help · Enter answer · x cancel", "a held request")
