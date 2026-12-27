@@ -1228,6 +1228,46 @@ function tests.held_enter_and_click_answer()
 	has(draw(b), "! Answer with raptorpack answer 5 TEXT", "a refused input: the toast")
 end
 
+function tests.chat_click_opens_a_message()
+	local full = {}
+	for i = 1, 30 do
+		full[i] = "line " .. i
+	end
+	local b = held_ready(function(data)
+		data.talk.chat[1].full = table.concat(full, "\n")
+	end)
+	local function click_line(needle)
+		local _, lines = draw(b)
+		for y, line in ipairs(lines) do
+			if line:find(needle, 1, true) then
+				click(b, 8, y)
+				b.cache.click = nil
+				return y
+			end
+		end
+		error(needle .. " isn't on the screen")
+	end
+	st.height = 80
+	click_line("you → all")
+	equal(b.cache.post, 1, "opened")
+	has(draw(b), "line 30", "its whole text")
+	click_line("you → 2 agents")
+	local text = draw(b)
+	has(text, "    Who takes the token refresh?", "another one, without more text")
+	equal(text:find("line 30", 1, true), nil, "closes the first")
+	click_line("    Who takes the token refresh?")
+	equal(b.cache.post, nil, "a click on its text closes it")
+	click_line("delivered")
+	equal(b.cache.post, nil, "a request's state has no text")
+	run()
+	equal(#st.started, 0, "no CLI call")
+	st.height = 20
+	draw(b)
+	press(b, "end")
+	click_line("codex-1 → claude-1")
+	has(draw(b), "    Can I rename the token package?", "the opened text is in view")
+end
+
 --- The drawn CHAT title's row and the first cell of its Dashboard link.
 local function dashboard_link(b)
 	for y, row in ipairs(b.cache.drawn) do

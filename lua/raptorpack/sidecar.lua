@@ -11,6 +11,7 @@
 -- self.cache.held is the number of the held request selected in OPEN,
 -- self.cache.hub_run the id of the Hub run selected in AGENTS, and
 -- self.cache.routine the name of the routine selected in ROUTINES; one at most.
+-- self.cache.post is the post whose whole text CHAT shows.
 local snap = require("extensions.raptorpack.snap")
 local block_keys = require("extensions.raptorpack.keys")
 local cli = require("extensions.raptorpack.cli")
@@ -825,6 +826,7 @@ local function session_rows(self, cols, no_gear, height)
 		held = self.cache.held,
 		run = self.cache.hub_run,
 		routine = self.cache.routine,
+		post = self.cache.post,
 		height = height,
 	})
 end
@@ -925,16 +927,20 @@ M.type = {
 		put_footer(help_page.footer(cols, footer_keys(self)))
 		local rows, gear = session_rows(self, cols, top > 0, height)
 		local boxes = {}
-		-- The rows to keep in view: the selected routine's or the focused title.
-		local routine, from, to = self.cache.reveal == "routine", nil, nil
+		-- The rows to keep in view: the selected routine's, the opened post's or
+		-- the focused title.
+		local routine, post, from, to = self.cache.reveal == "routine", self.cache.reveal == "post", nil, nil
 		for i, row in ipairs(rows) do
 			if row.box then
 				boxes[#boxes + 1] = row.box
-				if row.box == self.cache.focus and not routine then
+				if row.box == self.cache.focus and not routine and not post then
 					from, to = i, i
 				end
 			end
-			if routine and row.routine and row.routine == self.cache.routine then
+			if
+				routine and row.routine and row.routine == self.cache.routine
+				or post and self.cache.post and box_chat.post_at(row, 3) == self.cache.post
+			then
 				from, to = from or i, i
 			end
 		end
@@ -1021,6 +1027,11 @@ M.type = {
 				open_dashboard(self)
 			elseif row and box_routines.on_add(row, ev.x) then
 				box_routines.ask_add(self, run_cli)
+			elseif row and box_chat.post_at(row, ev.x) then
+				local post = box_chat.post_at(row, ev.x)
+				self.cache.post = post ~= self.cache.post and post or nil
+				self.cache.reveal = "post"
+				self:redraw()
 			elseif row and row.box then
 				fold(self, row.box)
 			elseif row and row.agent then

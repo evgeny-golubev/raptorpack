@@ -14,6 +14,7 @@ local cards = require("extensions.raptorpack.dashboard_cards")
 local sidecar = require("extensions.raptorpack.sidecar")
 local tabs_bar = require("extensions.raptorpack.tabs")
 local settings_page = require("extensions.raptorpack.settings_page")
+local box_chat = require("extensions.raptorpack.box_chat")
 local box_routines = require("extensions.raptorpack.box_routines")
 local routines_page = require("extensions.raptorpack.dashboard_routines")
 
@@ -464,7 +465,7 @@ end
 
 --- A click on a card selects its agent, a second one goes to it; on a tab
 --- selects the tab; on a routine or a run selects it, and a second one opens it;
---- on a box's title folds the box.
+--- on a message opens or closes it; on a box's title folds the box.
 local function click(self, id)
 	local st = self.state
 	local box = after_prefix(id, page.box_prefix)
@@ -475,6 +476,13 @@ local function click(self, id)
 	end
 	if id == box_routines.add then
 		press(self, "+")
+		return
+	end
+	local post = box_chat.post_of(id)
+	if post then
+		st.focus = "chat"
+		self.cache.chat.selected = post
+		press(self, "enter")
 		return
 	end
 	local on_page = st.page == "routines"

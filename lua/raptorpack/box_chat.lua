@@ -67,6 +67,16 @@ local function row_of(l, n, picked)
 end
 
 M.dashboard = "dashboard"
+local post_prefix = "post:"
+
+--- The post that a click at cell x (from 1) of a drawn row opens, or nil.
+function M.post_at(row, x)
+	return M.post_of(f.id_at(row, x))
+end
+
+function M.post_of(id)
+	return tonumber(tostring(id):match("^" .. post_prefix .. "(%d+)$"))
+end
 
 --- True when cell x (from 1) of a drawn row is on its Dashboard link.
 function M.on_dashboard(row, x)
@@ -84,7 +94,8 @@ local function lines_of(talk, n, o, focused)
 		-- A request's state has the post that asks, but no text.
 		local post = l.text and l.post
 		local picked = post and post == o.selected
-		out[#out + 1] = row_of(l, n, picked and focused)
+		local first_row = #out + 1
+		out[first_row] = row_of(l, n, picked and focused)
 		if picked then
 			first = #out
 		end
@@ -95,6 +106,9 @@ local function lines_of(talk, n, o, focused)
 		end
 		if picked then
 			last = #out
+		end
+		for i = first_row, post and #out or 0 do
+			out[i] = f.with_id(out[i], post_prefix .. post)
 		end
 	end
 	if #out == 0 then

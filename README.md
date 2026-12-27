@@ -187,8 +187,8 @@ The [Dashboard's](#agent-dashboard) keys work the same way, with
 `dev.raptorpack.dashboard_press`.
 
 The mouse works too. Click a box's title to fold it, an agent to go to its
-pane, a Hub run to show it, a request to answer it, a routine to select it, a tab
-to open it, or the `⚙` for the settings.
+pane, a Hub run to show it, a request to answer it, a routine to select it, a message
+in CHAT to read all of it, a tab to open it, or the `⚙` for the settings.
 
 ## Tabs
 
@@ -391,7 +391,7 @@ last hour's prompts), and a card for each agent of the selected tab. The second 
 | `[` `]` and `z` | Go to the box before or after, and fold it. The box that has the keys has a reversed title |
 | `↑` `↓` | Select a tab, a routine or a message, or scroll LAST ACTIVITY, in the box that has the keys |
 | `←` `→` | Select an agent of the tab |
-| `Enter` | Go to the agent. In CHAT open the selected message, and in ROUTINES the selected routine's run |
+| `Enter` | Go to the agent. In CHAT open the selected message, as a click does, and in ROUTINES the selected routine's run |
 | `m` | Write a message to the selected agent, if it's done or idle |
 | `Space` `r` `x` `+` | [Switch, run, skip and add routines](docs/raptorpack/routines.md#keys) |
 | `PgUp` `PgDn` `g` | Scroll the page, or CHAT when it has the keys. `g` goes to the top of the page |

@@ -284,6 +284,9 @@ shows what was asked.
   `talk.error` is a red `✗` row.
 - CHAT goes between the last turn and LOG. With no turn and no gate
   the boxes are AGENTS, OPEN and CHAT.
+- A click on a message shows its whole text under it (`self.cache.post`), and another
+  click closes it. The snapshot has `full` for cut posts, up to 64 KB for all of them, the
+  newest first. An older one shows its 300 characters.
 - CHAT is the tab's, not the shown member's, and shows only with lines or an
   error. `Dashboard ↗` in its title opens the Dashboard, see "Stage 5".
 

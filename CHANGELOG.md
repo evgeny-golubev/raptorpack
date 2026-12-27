@@ -51,6 +51,8 @@ tasks on a schedule.
   question.
 - **`?` in the sidecar's Session tab** lists every key and what a click does. The last
   row shows the keys for what is selected.
+- **Click a message in CHAT** to read up to 4,000 characters of it, in the sidecar and on
+  the Dashboard. Click again to close it.
 - **LOG fits the screen.** It shows its newest lines in the room that the other boxes
   leave, and at least three.
 - **`m` on the Dashboard** sends a message to an agent that is done or idle, without

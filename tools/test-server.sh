@@ -384,7 +384,7 @@ no_chat_rows() {
 }
 
 # chat_talk draws its golden; a click on the CHAT title folds it, a second
-# one opens it again.
+# one opens it again. A click on a message opens its text, and one there closes it.
 smoke_fed_chat() {
 	draws_golden chat_talk || return 1
 	row=$(rx capture -b "$SIDE" | grep -n "╭ CHAT" | head -1 | cut -d: -f1)
@@ -398,7 +398,13 @@ smoke_fed_chat() {
 		return 1
 	}
 	click "$S" "$SIDE" 5 "$row" || return 1
-	wait_capture "$SIDE" "you → all"
+	wait_capture "$SIDE" "you → all" || return 1
+	sleep 0.6 # past a double click
+	click_text "you → all" || return 1
+	wait_capture "$SIDE" "    Starting the login fix" || return 1
+	sleep 0.6
+	click_text "    Starting the login fix" || return 1
+	draws_golden chat_talk
 }
 
 no_held_row() {

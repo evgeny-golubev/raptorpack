@@ -519,6 +519,19 @@ function tests.chat_selects_and_opens_posts()
 	equal(st.runs[1], "focus --agent block:1 --dashboard dash timeout=5", "from TABS Enter goes to the agent")
 end
 
+function tests.chat_clicks_open_posts()
+	local b = ready()
+	long_chat(b)
+	click(b, "Post 30")
+	equal(b.state.focus, "chat", "CHAT gets the keys")
+	has(draw(b), "    The whole post")
+	click(b, "The whole post")
+	equal(draw(b):find("The whole post", 1, true), nil, "closed again")
+	click(b, "Post 29")
+	equal(b.cache.chat.open, 39, "another one")
+	equal(#st.runs, 0, "no CLI call")
+end
+
 function tests.routines_box_keys()
 	local b = ready()
 	press(b, "r", "x", "e")

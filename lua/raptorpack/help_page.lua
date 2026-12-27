@@ -68,6 +68,7 @@ local sections = {
 			{ "Run", "Show or hide it" },
 			{ "Request", "Answer it" },
 			{ "Routine", "Select it, and again to open its run" },
+			{ "Message", "Open or close it in CHAT" },
 			{ "+ add", "Add a routine" },
 			{ "Dashboard ↗", "Open the Agent Dashboard" },
 			{ "⚙", "Settings" },

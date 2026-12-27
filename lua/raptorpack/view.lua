@@ -193,7 +193,7 @@ local function boxes(out, data, m, cols, o)
 	local now = M.clock()
 	local agents = agents_open.agents(data, cols, now, th.agent, folded, focus, o.run)
 	local open = agents_open.open(data, cols, folded, focus, M.held_of(data, m.name), o.held)
-	local chat = box_chat.chat(talk_of(data), cols, folded, focus)
+	local chat = box_chat.chat(talk_of(data), cols, folded, focus, { open = o.post })
 	local routines = box_routines.box(data, cols, folded, focus, o.routine)
 	local list = { agents, open, routines, chat }
 	local with_log = filled(data.turn) or filled(data.gate)
@@ -240,6 +240,7 @@ end
 ---   held     the selected held request's number, reversed in OPEN
 ---   run      the selected Hub run's id, reversed in AGENTS
 ---   routine  the selected routine's name, reversed in ROUTINES
+---   post     the post in CHAT that shows its whole text
 ---   height   the screen's rows: LOG shows only the lines that fit in them
 function M.rows(env, cols, o)
 	if cols < 1 then
@@ -254,7 +255,7 @@ function M.rows(env, cols, o)
 		for _, rows in ipairs({
 			agents_open.agents(data, cols, M.clock(), nil, folded, focus, o.run),
 			box_routines.box(data, cols, folded, focus, o.routine),
-			box_chat.chat(talk_of(data), cols, folded, focus),
+			box_chat.chat(talk_of(data), cols, folded, focus, { open = o.post }),
 		}) do
 			for _, row in ipairs(rows) do
 				out[#out + 1] = row
