@@ -199,7 +199,7 @@ local function no_routines(cols)
 		local rows = {}
 		for i, text in ipairs({
 			"No routines yet. A routine is a saved prompt for a project folder. It starts on a schedule, or when you run it.",
-			"Press + to add one. Rex then asks for its name, folder, prompt, agent and time.",
+			"Press + to add one. A float then asks for its name, folder, prompt, agent and time.",
 			'Or ask an agent in its pane, such as: "Every weekday at 9, review the commits of the last day." '
 				.. "What an agent adds is off until you switch it on here with Space.",
 		}) do

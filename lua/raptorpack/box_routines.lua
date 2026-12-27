@@ -158,7 +158,7 @@ function M.box(data, cols, folded, focus, selected, height)
 	return out
 end
 
---- Has the palette ask for a new routine. `run` is sidecar.run_cli.
+--- Has a float ask for a new routine. `run` is sidecar.run_cli.
 function M.ask_add(self, run)
 	run(self, { { "routine", "ask", "add", "--block", self.id } })
 end
