@@ -1,0 +1,15 @@
+Prompts  SQLite
+/ search
+
+  Explain a change
+  Explain what this cha…
+
+  Review my diff
+  Review the uncommitte…
+
+› Объясни код
+  x again deletes it
+
+Enter insert  s send
+c copy  + add  e edit
+x delete

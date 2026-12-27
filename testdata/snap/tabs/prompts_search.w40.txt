@@ -1,0 +1,12 @@
+Prompts  SQLite            no agent here
+/ changes find
+
+› Review my diff
+  Review the uncommitted changes in this
+  repository.
+  Look for:
+  - bugs and missing error handling
+  - tests that should exist
+  - names that mislead …
+
+↑↓ select  Enter done  Esc clear

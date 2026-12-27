@@ -1,0 +1,14 @@
+Prompts  SQLite            no agent here
+/ search
+
+  Explain a change
+  Explain what this change does and why…
+
+  Review my diff
+  Review the uncommitted changes in thi…
+
+› Объясни код
+  x again deletes it
+
+Enter insert  s send  c copy  + add
+e edit  x delete

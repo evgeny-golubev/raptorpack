@@ -1,0 +1,15 @@
+Prompts  SQLite               → claude-1
+/ search
+
+› Explain a change
+  Explain what this change does and why,
+  in five short sentences.
+
+  Review my diff
+  Review the uncommitted changes in thi…
+
+  Объясни код
+  Объясни этот код простыми словами.
+
+Enter insert  s send  c copy  + add
+e edit  x delete

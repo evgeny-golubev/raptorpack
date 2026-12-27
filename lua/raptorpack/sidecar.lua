@@ -7,7 +7,9 @@
 -- fails, or a snapshot comes after its select's answer (self.cache.answered).
 -- self.cache.tabs is the tab list of the last snapshot, self.state.tab the
 -- active tab's id (nil for Session), and self.state.tabs each tab's state.
--- self.cache.runs holds each Tasks tab's call mark (tab_runner.lua).
+-- self.cache.runs holds each Tasks tab's call mark (tab_runner.lua), and the
+-- Prompts tab's. self.cache.prompts is what that tab shows: too much for the
+-- state, which Rex saves with each change.
 -- self.cache.held is the number of the held request selected in OPEN,
 -- self.cache.hub_run the id of the Hub run selected in AGENTS, and
 -- self.cache.routine the name of the routine selected in ROUTINES; one at most.
@@ -190,11 +192,29 @@ local function active(self)
 	return t, mod, self.state.tabs[t.id]
 end
 
---- What tab `t`'s module draws from: the snapshot's data, or for Tasks and
---- Reminders the view its calls keep in its state.
+--- The member whose details show, once its select is through.
+local function target(self)
+	local at = self.cache.picked or view.data(self.cache.env).selected
+	local list = members(self)
+	for _, m in ipairs(list) do
+		if m.block == at then
+			return m
+		end
+	end
+	return list[1]
+end
+
+--- What tab `t`'s module draws from: the snapshot's data, for Tasks and
+--- Reminders the view its calls keep in its state, or the prompts.
 local function tab_data(self, t, ts)
 	if t.module == "tab_tasks" then
 		return ts.view
+	elseif t.module == "tab_prompts" then
+		local data, m = self.cache.prompts, target(self)
+		if data then
+			data.target = m and m.name
+		end
+		return data
 	end
 	return view.data(self.cache.env)
 end
@@ -205,7 +225,16 @@ local function run_mark(self, id)
 	return self.cache.runs[id]
 end
 
---- Runs tasks argv for tab `t` through tab_runner, unless a call of that tab
+--- The argv that lists tab `t`'s own data, nil for a tab without.
+local function list_argv(t, mod)
+	if t.module == "tab_tasks" then
+		return mod.argv("list", "--cached")
+	elseif t.module == "tab_prompts" then
+		return mod.list_argv()
+	end
+end
+
+--- Runs tasks or prompts argv for tab `t` through tab_runner, unless a call of that tab
 --- runs (a toast says so, but not for a list); the view it prints goes into
 --- the tab's state `ts`, an error into ts.notice and the toast.
 local function tasks_call(self, t, ts, argv)
@@ -217,7 +246,12 @@ local function tasks_call(self, t, ts, argv)
 			return
 		end
 		if data then
-			ts.view, ts.notice = data, nil
+			ts.notice = nil
+			if t.module == "tab_prompts" then
+				self.cache.prompts = data
+			else
+				ts.view = data
+			end
 			self:redraw()
 		else
 			ts.notice = err
@@ -225,7 +259,7 @@ local function tasks_call(self, t, ts, argv)
 		end
 	end)
 	if not started and runner.verb(argv) ~= "list" then
-		snap.toast(self, "A tasks call runs · try again when it ends")
+		snap.toast(self, "A " .. argv[1] .. " call runs · try again when it ends")
 	end
 end
 
@@ -259,15 +293,16 @@ local function ask_add(self, t, ts, argv)
 	end)
 end
 
---- Runs the shown Tasks tab's `list --cached` when it is due; nothing while the tab
+--- Runs the shown tab's `list --cached` when it is due; nothing while the tab
 --- or the Settings page hides it.
 local function poll_tasks(self)
 	if self.cache.page then
 		return
 	end
 	local t, mod, ts = active(self)
-	if t and t.module == "tab_tasks" and runner.due(run_mark(self, t.id)) then
-		tasks_call(self, t, ts, mod.argv("list", "--cached"))
+	local argv = t and list_argv(t, mod)
+	if argv and runner.due(run_mark(self, t.id)) then
+		tasks_call(self, t, ts, argv)
 	end
 end
 
@@ -552,11 +587,10 @@ local function show_tab(self, i)
 	local t = (self.cache.tabs or {})[i]
 	self.state.tab = t and t.id ~= "session" and t.id or nil
 	self.cache.page = nil
-	if t and t.module == "tab_tasks" then
-		local _, mod, ts = active(self)
-		if mod then
-			tasks_call(self, t, ts, mod.argv("list", "--cached"))
-		end
+	local at, mod, ts = active(self)
+	local argv = at and list_argv(at, mod)
+	if argv then
+		tasks_call(self, at, ts, argv)
 	end
 	self:redraw()
 end
@@ -569,8 +603,29 @@ local function switch(self, step)
 	end
 end
 
+--- Types prompt `p` into the shown agent's input and goes there, or with
+--- `send` sends it and stays.
+local function apply_prompt(self, p, send)
+	local m = target(self)
+	if not m then
+		snap.toast(self, "No agent in this tab to give it to")
+		return
+	end
+	local list = { { "message", "--sidecar", self.id, "--agent", m.block, "--", p.text } }
+	if not send then
+		table.insert(list[1], 2, "--insert")
+		-- Its unsent text would else go out with the next line typed there.
+		list[2] = { "focus", "--agent", m.block }
+	end
+	run_cli(self, list, function(ok)
+		if ok and send then
+			snap.toast(self, "Sent to " .. m.name)
+		end
+	end)
+end
+
 --- Runs what tab `t`'s key or click gave: "redraw", a { "diff", scope,
---- path } action, or a tasks argv.
+--- path } action, a tasks or prompts argv, or an action of tab_prompts.lua.
 local function tab_result(self, result, t, ts)
 	if result == "redraw" then
 		self.cache.reveal = true
@@ -578,6 +633,22 @@ local function tab_result(self, result, t, ts)
 	elseif type(result) == "table" and result[1] == "diff" then
 		self:redraw()
 		run_cli(self, { { "diff", "--sidecar", self.id, "--scope", result[2], "--", result[3] } })
+	elseif type(result) == "table" and result[1] == "apply" then
+		apply_prompt(self, result[2], result[3])
+	elseif type(result) == "table" and result[1] == "copy" then
+		run_cli(self, { { "prompts", "copy", "--", result[2].id } }, function(ok)
+			if ok then
+				snap.toast(self, "Copied " .. result[2].title)
+			end
+		end)
+	elseif type(result) == "table" and result[1] == "ask" then
+		local argv = result[2]
+		table.insert(argv, 4, "--block")
+		table.insert(argv, 5, self.id)
+		run_cli(self, { argv })
+	elseif type(result) == "table" and result[1] == "prompts" then
+		tasks_call(self, t, ts, result)
+		self:redraw()
 	elseif type(result) == "table" and result[1] == "tasks" then
 		if runner.verb(result) == "add" then
 			ask_add(self, t, ts, result)
@@ -692,6 +763,15 @@ local function footer_keys(self)
 end
 
 local function press(self, name)
+	local at, tab, state = active(self)
+	local prompts = at and at.module == "tab_prompts" and not self.cache.page
+	if prompts and state.typing then
+		local result = tab.type(state, tab_data(self, at, state), name)
+		if result then
+			tab_result(self, result, at, state)
+			return
+		end
+	end
 	if name == "tab" then
 		switch(self, 1)
 	elseif name == "shift+tab" then
@@ -700,9 +780,9 @@ local function press(self, name)
 		toggle_page(self, "settings")
 	elseif name == "?" and not active(self) then
 		toggle_page(self, "help")
-	elseif name == "escape" then
+	elseif name == "escape" and not prompts then
 		toggle_page(self)
-	elseif name == "+" then
+	elseif name == "+" and not prompts then
 		box_routines.ask_add(self, run_cli)
 	elseif self.cache.page and self.cache.page.kind == "help" then
 		press_help(self, name)
@@ -765,19 +845,22 @@ local bindable = {
 	{ "escape", "Close Settings or Help" },
 	{ "up", "Select Previous" },
 	{ "down", "Select Next" },
-	{ "enter", "Open or Go to Selected" },
+	{ "enter", "Open, Go to or Insert Selected" },
 	{ "x", "Stop, Cancel, Skip, Delete or Complete Selected" },
 	{ "space", "Switch Selected On or Off" },
 	{ "r", "Run Routine or Refresh Tasks" },
-	{ "e", "Edit Routine" },
-	{ "+", "Add Routine" },
+	{ "e", "Edit Routine or Prompt" },
+	{ "+", "Add Routine or Prompt" },
 	{ "[", "Previous Box" },
 	{ "]", "Next Box" },
 	{ "z", "Fold Box" },
 	{ "left", "Previous Scope or Value" },
 	{ "right", "Next Scope or Value" },
 	{ "t", "List or Tree of Changes" },
-	{ "a", "Add Task" },
+	{ "a", "Add Task or Prompt" },
+	{ "/", "Search Prompts" },
+	{ "s", "Send Prompt" },
+	{ "c", "Copy Prompt" },
 	{ "pageup", "Page Up" },
 	{ "pagedown", "Page Down" },
 	{ "home", "Scroll to Top" },
@@ -976,6 +1059,13 @@ M.type = {
 		end
 	end,
 	keys = keys,
+	-- Only for a search in other scripts, as `keys` has all others.
+	key = function(self, ev)
+		local t, _, ts = active(self)
+		if t and t.module == "tab_prompts" and ts.typing and #ev.key > 1 and not keys[ev.key] then
+			press(self, ev.key)
+		end
+	end,
 	on = {
 		mouse = function(self, ev)
 			if not ev then

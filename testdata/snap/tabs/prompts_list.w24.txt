@@ -1,0 +1,18 @@
+Prompts  SQLite
+/ search
+
+› Explain a change
+  Explain what this
+  change does and why,
+  in five short
+  sentences.
+
+  Review my diff
+  Review the uncommitte…
+
+  Объясни код
+  Объясни этот код прос…
+
+Enter insert  s send
+c copy  + add  e edit
+x delete

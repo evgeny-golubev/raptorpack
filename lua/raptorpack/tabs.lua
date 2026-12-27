@@ -9,6 +9,7 @@ M.optional = {
 	{ id = "changes", label = "Changes", module = "tab_changes" },
 	{ id = "tasks", label = "Tasks", module = "tab_tasks" },
 	{ id = "reminders", label = "Reminders", module = "tab_tasks" },
+	{ id = "prompts", label = "Prompts", module = "tab_prompts" },
 }
 
 --- The tabs for `settings` (the snapshot's `data.settings` items).

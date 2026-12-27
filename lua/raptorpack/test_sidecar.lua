@@ -29,6 +29,7 @@ local modules = {
 	"help_page",
 	"tab_changes",
 	"tab_tasks",
+	"tab_prompts",
 }
 
 local function equal(actual, expected, what)
@@ -1036,6 +1037,70 @@ function tests.tasks_x_finishes_the_task_and_draws_the_answer()
 	has(draw(b), "Report sent", "the returned view")
 end
 
+local prompts = {
+	storage = "sqlite",
+	prompts = {
+		{ id = "2", title = "Explain", text = "Explain this code" },
+		{ id = "1", title = "Review", text = "Review my diff\nand test it" },
+	},
+}
+
+function tests.prompts_go_to_the_agent_the_clipboard_and_the_float()
+	local b = ready()
+	st.result = function(argv)
+		local out = argv[2] == "prompts" and real.json.encode(prompts) or ""
+		return { ok = true, code = 0, stdout = out, stderr = "" }
+	end
+	with_tabs(b, 11, { prompts = true })
+	press(b, "tab")
+	run()
+	equal(argvs(), "prompts list --json --cached", "shown: a list")
+	has(draw(b), "Explain this code", "the prompts")
+	equal(b.state.tabs.prompts.view, nil, "Rex doesn't save them with the state")
+	local agent = real.json.decode(changes_repo).data.members[1]
+	has(draw(b), "→ " .. agent.name, "who gets it")
+	local function after(what, want, ...)
+		st.started = {}
+		for _, key in ipairs({ ... }) do
+			press(b, key)
+			run()
+		end
+		equal(argvs(), want, what)
+	end
+	local message = "message %s--sidecar " .. b.id .. " --agent " .. agent.block .. " -- "
+	after("Enter", message:format("--insert ") .. "Explain this code|focus --agent " .. agent.block, "enter")
+	after("s", message:format("") .. "Review my diff\nand test it", "down", "s")
+	has(draw(b), "Sent to " .. agent.name, "a toast")
+	after("c", "prompts copy -- 1", "c")
+	has(draw(b), "Copied Review", "a toast")
+	after("+", "prompts ask add --block " .. b.id, "+")
+	after("e", "prompts ask edit --block " .. b.id .. " --title Review -- 1", "e")
+	after("one x", "", "x")
+	has(draw(b), "x again deletes it", "it asks")
+	after("another key", "", "up", "x", "down", "x")
+	after("a second x", "prompts delete --json -- 1", "x")
+	after("a search", "", "/", "?", "+", ",", "tab")
+	equal(b.state.tabs.prompts.query, "?+,", "every key is text")
+	equal(b.state.tab, nil, "but Tab changes the tab")
+end
+
+function tests.prompts_refused_by_the_daemon_stay_here()
+	local b = ready()
+	st.result = function(argv)
+		if argv[2] == "message" then
+			return { ok = false, code = 1, stdout = "", stderr = "raptorpack message: nothing was typed" }
+		end
+		return { ok = true, code = 0, stdout = real.json.encode(prompts), stderr = "" }
+	end
+	with_tabs(b, 11, { prompts = true })
+	press(b, "tab")
+	run()
+	press(b, "enter")
+	run()
+	equal(#st.started, 2, "no focus")
+	has(draw(b), "nothing was typed", "why")
+end
+
 function tests.tasks_a_asks_for_the_text()
 	local b = ready()
 	st.result = tasks_answer
@@ -1875,10 +1940,10 @@ end
 
 function tests.page_right_on_a_choice_sets_the_next()
 	local b = settings_open()
-	for _ = 1, 5 do
+	for _ = 1, 7 do
 		press(b, "down")
 	end
-	equal(b.cache.page.row, 6, "on dashboard.open")
+	equal(b.cache.page.row, 8, "on dashboard.open")
 	press(b, "right")
 	run()
 	equal(argvs(), "settings set dashboard.open tab", "right on dashboard.open")
@@ -1888,11 +1953,11 @@ function tests.page_keys_step_the_width()
 	local b = settings_open(function(env)
 		env.data.settings[2].value = 10
 	end)
-	for _ = 1, 9 do
+	for _ = 1, 11 do
 		press(b, "down")
 	end
-	equal(b.cache.page.row, 9, "down stops at the last item")
-	for _ = 1, 7 do
+	equal(b.cache.page.row, 11, "down stops at the last item")
+	for _ = 1, 9 do
 		press(b, "up")
 	end
 	equal(b.cache.page.row, 2, "up to Width")
