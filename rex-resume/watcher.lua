@@ -138,6 +138,8 @@ local resumable = {
 		command = function(s) return word(s.id) and "codex resume " .. s.id end,
 	},
 	agy = {
+		names = { "agy", "antigravity" },
+		plain = "agy",
 		adapter = function() return agy end,
 		argv = function(s) return { "agy", "--conversation", s.id } end,
 		command = function(s) return word(s.id) and "agy --conversation " .. s.id end,

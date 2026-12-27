@@ -24,7 +24,7 @@ folders when installing. See the [repository install guide](../README.md#install
 | --- | --- | --- | --- |
 | `claude.lua` | Program name `claude`, in any case | `~/.claude/sessions/<pid>.json` (or under `$CLAUDE_CONFIG_DIR`), plus the saved status line input | `projects/<project>/<session>.jsonl` |
 | `codex.lua` | Program name `codex`, in any case | The `threads` table of Codex's state database, `~/.codex/state_<n>.sqlite` (or under `$CODEX_HOME`) | The thread's `rollout_path` |
-| `agy.lua` | Program name `agy`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
+| `agy.lua` | Program name `agy` or `antigravity`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
 | `pi.lua` | Program name `pi`, in any case | What `pi-rex-status.ts` records in `~/.pi/agent/state/rex/<pid>.json`, else the folder's newest session since `pi` started | `~/.pi/agent/sessions/--<folder>--/<time>_<id>.jsonl` |
 | `opencode.lua` | Program name `opencode` or `.opencode` | The `session_v2` table of `~/.local/share/opencode/opencode.db`: the folder's newest top-level session since `opencode` started | A copy of its messages in `~/.config/rex/state/opencode/<session>.jsonl` |
 | `cursor.lua` | Program name `cursor-agent` or `agent`, in any case | The chat named with `--resume`, else the folder's newest chat in `~/.cursor/chats/<md5 of the folder>/` since `cursor-agent` started | A copy of its messages in `~/.config/rex/state/cursor/<chat>.jsonl` |
