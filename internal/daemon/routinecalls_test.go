@@ -442,6 +442,15 @@ func TestRoutineAsk(t *testing.T) {
 		t.Errorf("a second add opened %q, and doesn't go to the first", got[len(want):])
 	}
 
+	uiMust(t, d.ask(d.shell, "add-prompt", "", ""))
+	uiMust(t, d.asks(d.shell, wire.MethodRoutineAsk, wire.RoutineAsk{
+		RoutineName: wire.RoutineName{Name: "x-coredata://1"}, Action: "edit-prompt", Title: "Review\nit",
+	}, nil))
+	want = append(want, `Add Prompt: add-prompt "" in work focused`, `Edit Prompt: Review it: edit-prompt "x-coredata://1" in work focused`)
+	if got := d.forms(); !slices.Equal(got, want) {
+		t.Errorf("for prompts opened %q, want %q", got[3:], want[3:])
+	}
+
 	uiMust(t, d.h.opener.ui.addPane(d.h.instance, "block:gone", uiPane{Flavor: routineFormFlavor}))
 	uiMust(t, d.ask(d.shell, "run", "", ""))
 	if _, there := d.h.ui.panes(d.h.instance)["block:gone"]; there {

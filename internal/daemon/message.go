@@ -13,8 +13,10 @@ import (
 	"github.com/evgeny-golubev/raptorpack/internal/wire"
 )
 
+var errWorking = errors.New("the agent is working")
+
 // handleMessage is for `raptorpack message`, which our Dashboard runs with what the user
-// wrote to an agent.
+// wrote to an agent, and our sidecar with a prompt.
 func (h *hubs) handleMessage(to *server) {
 	to.handleClient(wire.MethodDashboardMessage, func(ctx context.Context, c *client, params json.RawMessage) (any, *wire.Error) {
 		var p wire.DashboardMessage
@@ -30,11 +32,14 @@ func (h *hubs) message(ctx context.Context, c *client, p wire.DashboardMessage) 
 		return h.talk.broken
 	}
 	user, err := h.talk.isUser(ctx, c, dashboardFlavor)
+	if err == nil && !user {
+		user, err = h.talk.isUser(ctx, c, sidecarFlavor)
+	}
 	switch {
 	case err != nil:
 		return fmt.Errorf("can't tell who calls, so try again: %w", err)
 	case !user:
-		return errors.New("only a Dashboard that RaptorPack opened can send this, so nothing was typed")
+		return errors.New("only a Dashboard or a sidecar that RaptorPack opened can send this, so nothing was typed")
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -59,7 +64,13 @@ func (h *hubs) message(ctx context.Context, c *client, p wire.DashboardMessage) 
 	}) {
 		return errors.New("a oneshot takes no messages")
 	}
-	return h.typeMessage(to.SessionID, to.BlockID, p.Message, func() error { return h.idle(to) })
+	return h.typeMessage(to.SessionID, to.BlockID, p.Message, !p.Insert, func() error {
+		err := h.idle(to)
+		if p.Insert && errors.Is(err, errWorking) {
+			return nil // its input takes a draft meanwhile
+		}
+		return err
+	})
 }
 
 // idle fails unless the same agent is still in front and waits for its next task. Rex
@@ -86,7 +97,7 @@ func (h *hubs) idle(a wire.AgentPane) error {
 	case state == rex.PaneError:
 		return errors.New("the agent has failed. Open its pane")
 	case state == rex.PaneWorking || own == agent.Working:
-		return errors.New("the agent is working")
+		return errWorking
 	case state == rex.PaneUnknown && own == agent.Unknown:
 		return errors.New("can't tell whether the agent is idle, as when it has just started: try again, or open its pane")
 	}

@@ -32,12 +32,14 @@ var (
 	routineFormLabels = map[string]string{
 		"add": "Add Routine", "edit": "Edit Routine", "delete": "Delete Routine",
 		"on": "Switch On Routine", "run": "Run Routine", "missed": "Missed Routines",
+		"add-prompt": "Add Prompt", "edit-prompt": "Edit Prompt",
 	}
 )
 
 // routineForm is a float that asks the user. Its block saves what the user says itself.
 type routineForm struct {
 	action, name string
+	title        string // in place of name in the label
 	focus        bool
 	place        func([]rex.View) (session, tab string, err error)
 }
@@ -46,7 +48,7 @@ func (f routineForm) label() string {
 	if f.name == "" {
 		return routineFormLabels[f.action]
 	}
-	return routineFormLabels[f.action] + ": " + f.name
+	return routineFormLabels[f.action] + ": " + cmp.Or(f.title, f.name)
 }
 
 // openForm opens the float, or goes to the one that is open already, with what the user has
@@ -135,6 +137,17 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 	if routineFormLabels[p.Action] == "" || p.Action == "on" && p.Name == "" {
 		return nil, errBadTalk
 	}
+	form := routineForm{action: p.Action, focus: true, place: func(views []rex.View) (string, string, error) {
+		at := paneAt(views, cmp.Or(p.Block, who.pane))
+		if !at.open() {
+			return "", "", errors.New("the pane to ask for isn't in Rex: name one with --block")
+		}
+		return at.session, at.tab.WindowID, nil
+	}}
+	if strings.HasSuffix(p.Action, "-prompt") {
+		form.name, form.title = p.Name, ui.Clip(ui.Clean(p.Title), 60)
+		return nil, r.hubs.openForm(ctx, form)
+	}
 	action, name := p.Action, cmp.Or(p.Name, "NAME")
 	if p.Action == "missed" {
 		action, name = "ask", p.Action
@@ -142,7 +155,6 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 	if err := r.userOnly(ctx, who, action, name); err != nil {
 		return nil, err
 	}
-	form := routineForm{action: p.Action, focus: true}
 	switch {
 	case p.Action == "missed":
 		missed, err := r.missed()
@@ -165,13 +177,6 @@ func (r *routines) ask(ctx context.Context, who talker, p wire.RoutineAsk) (any,
 		case p.Action == "run":
 			return r.change(ctx, who, p.Action, p.RoutineName, r.startSoon)
 		}
-	}
-	form.place = func(views []rex.View) (string, string, error) {
-		at := paneAt(views, cmp.Or(p.Block, who.pane))
-		if !at.open() {
-			return "", "", errors.New("the pane to ask for isn't in Rex: name one with --block")
-		}
-		return at.session, at.tab.WindowID, nil
 	}
 	return nil, r.hubs.openForm(ctx, form)
 }

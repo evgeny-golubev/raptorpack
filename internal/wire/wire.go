@@ -89,8 +89,8 @@ const (
 	// of ours.
 	MethodDashboardClose = "dashboard_close"
 	// MethodDashboardMessage takes a DashboardMessage and gives an empty reply. It types
-	// the message into the pane of an idle agent, only for the program of the Dashboard in
-	// Hello.Block, one that the daemon opened.
+	// the message into the pane of an idle agent, only for the program of the Dashboard or
+	// the sidecar in Hello.Block, one that the daemon opened.
 	MethodDashboardMessage = "dashboard_message"
 )
 
@@ -117,8 +117,9 @@ type DashboardClose struct {
 }
 
 type DashboardMessage struct {
-	Block   string `json:"block_id"` // the agent's
-	Message string `json:"message"`  // sent without escape sequences and control characters
+	Block   string `json:"block_id"`         // the agent's
+	Message string `json:"message"`          // sent without escape sequences and control characters
+	Insert  bool   `json:"insert,omitempty"` // without Enter, and also while the agent works
 }
 
 // The agents' conversation. The daemon finds out by itself who calls: from the process
@@ -625,7 +626,9 @@ type RoutineOpen struct {
 
 type RoutineAsk struct {
 	RoutineName        // empty for add and missed, or to have the user pick one, but not for on
-	Action      string `json:"action"` // add, edit, delete, on, run or missed
+	Action      string `json:"action"` // add, edit, delete, on, run or missed. add-prompt and edit-prompt are about a prompt
+	// Title is only for edit-prompt, whose Name is the prompt's ID.
+	Title string `json:"title,omitempty"`
 	// Block is a pane of the tab to ask in, or empty for the one in Hello.Block.
 	Block string `json:"block_id,omitempty"`
 }

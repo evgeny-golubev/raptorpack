@@ -127,6 +127,36 @@ func TestMessage(t *testing.T) {
 	}
 }
 
+// A prompt from a sidecar's Prompts tab.
+func TestMessageInserted(t *testing.T) {
+	for _, c := range []struct {
+		state string
+		own   agent.State
+		want  string
+	}{
+		{state: "idle", own: agent.Idle},
+		{state: "working", own: agent.Working},
+		{state: "blocked", own: agent.Idle, want: "waits for you"},
+		{state: "working", own: agent.Blocked, want: "waits for you"},
+	} {
+		d := newMessageTrial(t)
+		side := d.talkTrial.opens(sidecarLabel, sidecarFlavor)
+		block := d.partner("idle").BlockID
+		d.rex.SetStatus(block, rex.StatusRecord{State: c.state})
+		d.says(c.own)
+		client := hook(t, d.messageSocket, side.block)
+		err := client.Call(testContext(t), wire.MethodDashboardMessage, wire.DashboardMessage{Block: block, Message: "go\non", Insert: true}, nil)
+		client.Close()
+		if c.want == "" {
+			uiMust(t, err)
+			d.wantTyped(block, "go\non")
+		} else {
+			wantRefused(t, c.state, err, wire.CodeFailed, c.want)
+			d.wantTyped(block)
+		}
+	}
+}
+
 // The same kind and PID, started at another time, is another program.
 func TestMessageToAChangedProgram(t *testing.T) {
 	d := newMessageTrial(t)
@@ -184,15 +214,15 @@ func TestMessageToAnAgentThatIsNoRun(t *testing.T) {
 	d.wantTyped(d.claude.block, "x", "enter")
 }
 
-func TestMessageOnlyFromOurDashboard(t *testing.T) {
+func TestMessageOnlyFromOurPanels(t *testing.T) {
 	d := newMessageTrial(t)
 	block := d.partner("idle").BlockID
-	side := d.talkTrial.opens("Sidecar: api", sidecarFlavor)
+	pond := d.talkTrial.opens("Pond: api", pondFlavor)
 	refused := func(what string, from talkPane) {
 		t.Helper()
-		wantRefused(t, what, d.sends(from, block, "x"), wire.CodeFailed, "only a Dashboard that RaptorPack opened")
+		wantRefused(t, what, d.sends(from, block, "x"), wire.CodeFailed, "only a Dashboard or a sidecar that RaptorPack opened")
 	}
-	for what, from := range map[string]talkPane{"no pane": {}, "an agent": d.claude, "a shell": d.shell, "a sidecar": side} {
+	for what, from := range map[string]talkPane{"no pane": {}, "an agent": d.claude, "a shell": d.shell, "a pond": pond} {
 		refused(what, from)
 	}
 	theirs := talkPane{d.rex.AddSplit(d.shell.block), 0}

@@ -31,6 +31,7 @@ func commands() []command {
 		{"hook", "Called by the agents' own hooks", runHook},
 		{"hub", "Run other agents in this tab: hub run codex \"task\" --wait 600, hub read ID", runHub},
 		{"pond", "Open or close the tab's crab pond: pond toggle", runPond},
+		{"prompts", "Keep prompts to use again: prompts list, prompts add TITLE TEXT, prompts edit PROMPT --text TEXT, prompts delete PROMPT", runPrompts},
 		{"read", "Show the newest messages, --thread t7 or --request 42 only those", runRead},
 		{"routine", "Start saved prompts on a schedule or by hand: routine list, routine add NAME --agent codex --schedule \"0 9 * * 1-5\" -- \"task\"", runRoutine},
 		{"say", "Add a note for the other agents, which wakes nobody: say \"text\"", runSay},
@@ -53,7 +54,7 @@ func hidden() []command {
 	return []command{
 		{"hook-test", "Give a pane's agent a text through its hooks", runHookTest},
 		{"hub-exec", "Run a Hub agent in its pane", runHubExec},
-		{"message", "Send the user's message from a Dashboard to an idle agent", runMessage},
+		{"message", "Type the user's message or prompt into an agent's pane", runMessage},
 		{"statusline", "Called by the agents' own status lines", runStatusline},
 	}
 }

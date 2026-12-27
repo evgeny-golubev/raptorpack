@@ -963,7 +963,7 @@ func (h *hubs) send(_ context.Context, _ talker, p wire.HubSend) (any, error) {
 	case run.Mode == hub.Oneshot:
 		return nil, errors.New("a oneshot takes no messages: start an interactive agent or a partner for that")
 	}
-	if err := h.typeMessage(at.session, run.Block, p.Message, func() error { return h.ready(run, at) }); err != nil {
+	if err := h.typeMessage(at.session, run.Block, p.Message, true, func() error { return h.ready(run, at) }); err != nil {
 		return nil, err
 	}
 	return wire.HubSent{HubRun: h.wire(run, at, nil), Sent: true}, nil
@@ -971,7 +971,7 @@ func (h *hubs) send(_ context.Context, _ talker, p wire.HubSend) (any, error) {
 
 // typeMessage pastes the message into an agent's pane and presses Enter, each only when
 // ready has no error right before.
-func (h *hubs) typeMessage(session, block, message string, ready func() error) error {
+func (h *hubs) typeMessage(session, block, message string, enter bool, ready func() error) error {
 	// An escape sequence could end the paste, and what follows would be typed keys.
 	text := strings.Trim(hub.Plain(message), "\n")
 	switch {
@@ -993,6 +993,9 @@ func (h *hubs) typeMessage(session, block, message string, ready func() error) e
 	}
 	if err := h.input(session, block, map[string]any{"paste": text}); err != nil {
 		return fmt.Errorf("the message wasn't typed: %w", unsure(err))
+	}
+	if !enter {
+		return nil
 	}
 	h.wait(h.pause)
 	err := ready()
