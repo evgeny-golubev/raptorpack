@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 )
 
 // MaxText is in bytes, as a prompt has to fit on a command line.
@@ -104,8 +105,8 @@ func (p *Prompts) Edit(ctx context.Context, changed Prompt) error {
 func (p *Prompts) Delete(ctx context.Context, id string) error { return p.store.remove(ctx, id) }
 
 func checked(title, text string) (string, string, error) {
-	title = strings.Join(strings.Fields(title), " ")
-	text = strings.Trim(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	title = strings.Join(strings.Fields(hub.Plain(title)), " ")
+	text = strings.Trim(hub.Plain(text), "\n")
 	switch {
 	case title == "":
 		return "", "", errors.New("a prompt needs a title")

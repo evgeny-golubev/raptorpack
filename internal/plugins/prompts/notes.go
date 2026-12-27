@@ -17,6 +17,7 @@ import (
 
 	"github.com/evgeny-golubev/raptorpack/internal/config"
 	"github.com/evgeny-golubev/raptorpack/internal/files"
+	"github.com/evgeny-golubev/raptorpack/internal/hub"
 )
 
 //go:embed notes.js
@@ -107,6 +108,9 @@ func (n notes) script(ctx context.Context, args ...string) ([]Prompt, error) {
 		return nil, errors.New(answer.Error)
 	case answer.Closed:
 		return nil, errClosed
+	}
+	for i, p := range answer.Prompts {
+		answer.Prompts[i].Title, answer.Prompts[i].Text = hub.Plain(p.Title), hub.Plain(p.Text)
 	}
 	return answer.Prompts, n.save(View{Storage: config.Notes, Prompts: answer.Prompts})
 }

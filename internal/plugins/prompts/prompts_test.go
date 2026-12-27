@@ -39,7 +39,7 @@ func TestDatabase(t *testing.T) {
 	if _, err := os.Stat(folder); err == nil {
 		t.Error("a list made the folder")
 	}
-	must(t, p.Add(ctx, " Review\n it ", "\nLook at\r\n  the diff\n"))
+	must(t, p.Add(ctx, " Review\n it ", "\nLook\x1b[201~ at\r\n  the\x07 diff\n"))
 	must(t, p.Add(ctx, "explain", "Объясни"))
 	v, due, err := p.Saved(ctx)
 	must(t, err)
@@ -115,11 +115,11 @@ func TestNotes(t *testing.T) {
 		t.Errorf("before the first refresh: %+v, due %v", v, due)
 	}
 
-	log := stub(t, `echo '{"prompts": [{"id": "x-coredata://1", "title": "b", "text": "B"}, {"id": "2", "title": "A", "text": "a"}]}'`)
+	log := stub(t, `echo '{"prompts": [{"id": "x-coredata://1", "title": "b", "text": "B"}, {"id": "2", "title": "A", "text": "\u001b[31ma"}]}'`)
 	must(t, p.Refresh(ctx, false))
 	v, due, err = p.Saved(ctx)
 	must(t, err)
-	if v.Loading || due || len(v.Prompts) != 2 || v.Prompts[0].Title != "A" {
+	if v.Loading || due || len(v.Prompts) != 2 || v.Prompts[0] != (Prompt{"2", "A", "a"}) {
 		t.Errorf("after it: %+v, due %v", v, due)
 	}
 	must(t, p.Refresh(ctx, false))
