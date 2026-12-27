@@ -476,7 +476,7 @@ var snapFile = regexp.MustCompile(`^[A-Za-z0-9._-]+\.(json|seq)(\.tmp[0-9]+)?$`)
 var patchFile = regexp.MustCompile(`^[0-9]+\.patch$`)
 
 // pluginsWithData are ours, in 2.0 too.
-var pluginsWithData = []string{"changes", "tasks", "reminders", "pond"}
+var pluginsWithData = []string{"changes", "tasks", "reminders", "pond", "prompts"}
 
 // findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
 // with other things in it. A link may lead to anything, so it is refused. claude
