@@ -282,6 +282,7 @@ local ok, err = pcall(function()
 	-- folder's last one; the model from the end of its transcript.
 	equal(A.of({ argv0 = "/Users/me/.local/bin/agy" }), agy, "agy by path")
 	equal(A.of({ argv0 = "AGY" }), agy, "agy in any case")
+	equal(A.of({ argv0 = "/opt/homebrew/Caskroom/antigravity-cli/1.5.30/antigravity" }), agy, "agy homebrew binary")
 	U.home = tmp
 	local base = tmp .. "/.gemini/antigravity-cli/"
 	local function put(path, text)

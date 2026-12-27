@@ -33,7 +33,11 @@ return function(U)
 	end
 
 	function M.matches(p)
-		return p ~= nil and p.argv0 ~= nil and U.basename(p.argv0):lower() == "agy"
+		if p == nil or p.argv0 == nil then
+			return false
+		end
+		local name = U.basename(p.argv0):lower()
+		return name == "agy" or name == "antigravity"
 	end
 
 	--- The conversation whose presence lock appears in `lsof -Fn` output.

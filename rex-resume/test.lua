@@ -360,14 +360,22 @@ local ok, err = pcall(function()
 	equal(shell_options().initial_input, "codex resume thread-7\n", "codex resume")
 	equal(shell_options().cwd, "/src/app/api", "codex thread's directory")
 
-	-- agy comes back in its conversation.
+	-- agy comes back in its conversation (including Homebrew's antigravity binary).
 	reset()
 	processes["block:1"].foreground.argv0 = "agy"
 	agy_conversation = { id = "conv-9", cwd = "/src/app/web" }
 	run()
 	equal(shell_options().initial_input, "agy --conversation conv-9\n", "agy resume")
 	equal(shell_options().cwd, "/src/app/web", "agy conversation's directory")
+	reset()
+	processes["block:1"].foreground.argv0 = "/opt/homebrew/Caskroom/antigravity-cli/1.5.30/antigravity"
+	run()
+	equal(shell_options().initial_input, "agy --conversation conv-9\n", "agy homebrew binary resume")
 	agy_conversation = nil
+	reset()
+	processes["block:1"].foreground.argv0 = "/opt/homebrew/Caskroom/antigravity-cli/1.5.30/antigravity"
+	run()
+	equal(shell_options().initial_input, "agy\n", "agy homebrew binary plain fallback before first prompt")
 
 	-- Pi comes back in its session file, OpenCode in its session.
 	reset()
