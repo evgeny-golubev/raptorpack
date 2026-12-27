@@ -1,7 +1,7 @@
 -- Run: sh tools/test-server.sh (a throwaway Rex Server, TZ=UTC).
 local real, getenv = rex, os.getenv
 local dir = debug.getinfo(1, "S").source:match("^@?(.*/)")
-local modules = { "format", "theme", "snap", "cli", "box_routines", "routine_steps", "routine_form" }
+local modules = { "format", "theme", "snap", "cli", "box_routines", "routine_steps", "prompt_steps", "routine_form" }
 local st, form
 
 local function equal(actual, expected, what)
@@ -516,6 +516,38 @@ Enter choose  ↑↓ select  Esc close
 	b = open("run", "nightly", new)
 	press(b, "enter")
 	equal(st.runs[1], "routine|run|--no-wait|--seen|b2|--|nightly", "a run")
+end
+
+function tests.adds_a_prompt()
+	local b = open("add-prompt", "", nil)
+	has(b, "ADD PROMPT")
+	press(b, "enter")
+	has(b, "give a title")
+	typed(b, "Review")
+	press(b, "enter")
+	st.def.on.paste(b, { text = "one\ntwo\nthree" })
+	press(b, "up", "up")
+	typed(b, "!")
+	press(b, "down")
+	typed(b, "?")
+	press(b, "enter")
+	has(b, " Add prompt ")
+	press(b, "enter")
+	equal(st.runs[1], "prompts|add|--|Review|one!\ntwo?\nthree", "argv")
+	equal(#st.runs, 1, "nothing before it")
+	equal(st.closed, true, "closed")
+end
+
+function tests.edits_a_prompt()
+	local prompt = { id = "x-coredata://1", title = "Review", text = "one\ntwo" }
+	local b = open("edit-prompt", prompt.id, prompt)
+	equal(st.asked, "prompts show --json -- x-coredata://1", "reads it")
+	has(b, "EDIT Review")
+	press(b, "ctrl+s")
+	equal(#st.runs, 0, "nothing changed")
+	b = open("edit-prompt", prompt.id, prompt)
+	press(b, "enter", "backspace", "backspace", "backspace", "backspace", "ctrl+s")
+	equal(st.runs[1], "prompts|edit|--title|Review|--text|one|--|x-coredata://1", "argv")
 end
 
 function tests.a_small_or_failed_float()

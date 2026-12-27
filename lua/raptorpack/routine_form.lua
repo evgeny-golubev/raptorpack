@@ -1,10 +1,12 @@
--- The dev.raptorpack.routine block: a float that asks the user about routines.
+-- The dev.raptorpack.routine block: a float that asks the user about routines,
+-- and adds or edits a prompt of the Prompts tab.
 -- The daemon opens it with options = { action, name, session, session_id, back },
 -- where `back` is the pane that had the focus, see `raptorpack routine ask`. It asks add and edit step by step
--- (routine_steps.lua), and the others with a list.
+-- (routine_steps.lua, prompt_steps.lua), and the others with a list.
 --
 -- self.state outlives a config reload and a restart of Rex:
---   action, name     as in the options; name also after the user picked one
+--   kind, action     "prompt" and "add" for the action "add-prompt"; else no kind
+--   name             as in the options, or what the user picked; a prompt's ID
 --   values, done     the answers by step id, and which of them are checked
 --   before           an edited routine's answers as they were
 --   at               the id of the step that is asked, or "save"
@@ -12,11 +14,12 @@
 --   why              what went wrong
 --   leaving          true while Esc asks whether to drop the answers
 -- self.cache.form is what `raptorpack routine form` gave, self.cache.field the
--- text field and self.cache.above the lines of the prompt above it.
+-- text field, and self.cache.above and below the lines of the prompt around it.
 -- self.cache.queue has what the user typed while an answer was checked.
 local cli = require("extensions.raptorpack.cli")
 local f = require("extensions.raptorpack.format")
 local steps = require("extensions.raptorpack.routine_steps")
+local prompt_steps = require("extensions.raptorpack.prompt_steps")
 local violet = require("extensions.raptorpack.box_routines").colour
 local c = f.colours
 
@@ -32,6 +35,11 @@ local step_prefix, item_prefix, key_prefix = "step:", "item:", "key:"
 
 local function home()
 	return os.getenv("HOME")
+end
+
+--- The steps of what the float is about.
+local function plan(st)
+	return st.kind == "prompt" and prompt_steps or steps
 end
 
 local function by_steps(st)
@@ -72,10 +80,10 @@ end
 
 --- Runs `raptorpack argv...`; false and state.why when it failed.
 local function call(self, argv)
-	local ok, err = cli.run(argv, { timeout = cli.TALK_TIMEOUT })
+	local ok, err = cli.run(argv, { timeout = argv[1] == "prompts" and cli.TIMEOUT or cli.TALK_TIMEOUT })
 	if not ok then
 		local line = tostring(err):match("[^\n]+") or "it failed"
-		self.state.why = line:match("^raptorpack routine %l+: (.+)$") or line
+		self.state.why = line:match("^raptorpack %l+ %l+: (.+)$") or line
 	end
 	return ok
 end
@@ -102,7 +110,7 @@ end
 -- Steps -------------------------------------------------------------------
 
 local function step_of(self)
-	return steps.find(self.state.at)
+	return plan(self.state).find(self.state.at)
 end
 
 --- What the user has given in the step that is asked.
@@ -115,7 +123,7 @@ local function given(self)
 	if step.kind == "folder" then
 		return row > 0 and cache.folders[row] or steps.full_path(text, home())
 	end
-	return table.concat(f.concat(cache.above, { text }), "\n")
+	return table.concat(f.concat(cache.above, { text }, cache.below), "\n")
 end
 
 --- The open folders that have the typed text, for the list under the field.
@@ -132,7 +140,7 @@ end
 --- Gives the step of state.at its field.
 local function open_step(self)
 	local st, cache, step = self.state, self.cache, step_of(self)
-	cache.field, cache.above = nil, {}
+	cache.field, cache.above, cache.below = nil, {}, {}
 	if not step or step.items then
 		return
 	end
@@ -201,7 +209,7 @@ end
 --- answer.
 local function next_step(self)
 	local st = self.state
-	local list = steps.list(st.action, st.values)
+	local list = plan(st).list(st.action, st.values)
 	local at = index_of_step(list, st.at)
 	if st.action == "edit" then
 		return list[at + 1] and list[at + 1].id or "save"
@@ -226,7 +234,11 @@ local function take(self, after)
 			return
 		end
 		st.values[step.id], st.done[step.id], st.why = value, true, nil
-		if st.action == "add" and not call(self, steps.add_argv(st.values, st.done, self.options.session, true)) then
+		if
+			st.action == "add"
+			and not st.kind
+			and not call(self, steps.add_argv(st.values, st.done, self.options.session, true))
+		then
 			st.done[step.id] = nil
 			return
 		end
@@ -246,7 +258,7 @@ local function save(self)
 	busy(self, function()
 		take(self, function()
 			local st = self.state
-			for _, step in ipairs(steps.list(st.action, st.values)) do
+			for _, step in ipairs(plan(st).list(st.action, st.values)) do
 				if not st.done[step.id] then
 					enter_step(self, step.id)
 					return
@@ -255,9 +267,9 @@ local function save(self)
 			enter_step(self, "save")
 			local argv
 			if st.action == "add" then
-				argv = steps.add_argv(st.values, st.done, self.options.session)
+				argv = plan(st).add_argv(st.values, st.done, self.options.session)
 			else
-				argv = steps.edit_argv(st.name, st.before, st.values)
+				argv = plan(st).edit_argv(st.name, st.before, st.values)
 			end
 			if not argv or call(self, argv) then
 				leave(self)
@@ -267,7 +279,7 @@ local function save(self)
 end
 
 local function back(self)
-	local list = steps.list(self.state.action, self.state.values)
+	local list = plan(self.state).list(self.state.action, self.state.values)
 	local before = list[index_of_step(list, self.state.at) - 1]
 	if before then
 		go(self, before.id)
@@ -333,12 +345,18 @@ end
 --- Reads what the float shows. Runs in a task.
 local function load(self)
 	local st = self.state
-	local argv = { "routine", "form", st.action, "--block", self.id }
+	local argv, timeout = { "routine", "form", st.action, "--block", self.id }, cli.TALK_TIMEOUT
+	if st.kind then
+		argv, timeout = { "prompts", "show", "--json" }, cli.TIMEOUT
+	end
 	if st.name ~= "" then
 		argv[#argv + 1] = "--"
 		argv[#argv + 1] = st.name
 	end
-	local form, err = cli.json(argv, { timeout = cli.TALK_TIMEOUT })
+	local form, err = {}, nil
+	if not st.kind or st.action == "edit" then
+		form, err = cli.json(argv, { timeout = timeout })
+	end
 	if not form then
 		self.cache.failed = tostring(err):match("[^\n]+")
 		return
@@ -347,12 +365,13 @@ local function load(self)
 	if by_steps(st) and not st.values then
 		st.values, st.done = {}, {}
 		if st.action == "edit" then
-			st.values, st.before = steps.values(form.routines[1]), steps.values(form.routines[1])
+			local old = st.kind and form or form.routines[1]
+			st.values, st.before = plan(st).values(old), plan(st).values(old)
 			for id in pairs(st.values) do
 				st.done[id] = true
 			end
 		end
-		enter_step(self, steps.list(st.action, st.values)[1].id)
+		enter_step(self, plan(st).list(st.action, st.values)[1].id)
 	elseif by_steps(st) then
 		open_step(self)
 	elseif st.action == "missed" then
@@ -458,7 +477,7 @@ local function step_rows(self, n)
 	local st, cache, out = self.state, self.cache, {}
 	local indent = string.rep(" ", label_width + 2)
 	local first, last = 1, 1
-	local list = steps.list(st.action, st.values)
+	local list = plan(st).list(st.action, st.values)
 	for _, step in ipairs(list) do
 		local at = step.id == st.at
 		local mark = at and { "▸ ", c.bold } or st.done[step.id] and { "✓ ", c.mint } or { "  " }
@@ -476,9 +495,16 @@ local function step_rows(self, n)
 					out[#out + 1] = f.concat(head, { { f.one_line(line) } })
 					head = { { indent } }
 				end
+				if #cache.above + #cache.below > 0 then
+					first = #out + 1
+				end
 				local room = math.max(1, n - f.width(head))
 				out[#out + 1] = f.concat(head, { { string.rep(" ", room), nil, id = "field" } })
-				if cache.field.text == "" and #cache.above == 0 then
+				last = #out
+				for _, line in ipairs(cache.below) do
+					out[#out + 1] = { { indent }, { f.one_line(line) } }
+				end
+				if cache.field.text == "" and #cache.above + #cache.below == 0 then
 					out[#out + 1] = { { indent }, { step.hint, c.dim } }
 				end
 				if step.kind == "folder" then
@@ -490,11 +516,13 @@ local function step_rows(self, n)
 				end
 			end
 			why_rows(out, st, n, indent)
-			last = #out
+			if #cache.below == 0 then
+				last = #out
+			end
 		end
 	end
 	local at = st.at == "save"
-	local label = st.action == "add" and " Add routine " or " Save changes "
+	local label = st.action == "add" and " Add " .. (st.kind or "routine") .. " " or " Save changes "
 	out[#out + 1] = {}
 	out[#out + 1] = {
 		{ at and "▸ " or "  ", c.bold },
@@ -546,7 +574,8 @@ function M.rows(self, cols, height)
 			body[#body + 1] = row
 		end
 	elseif by_steps(st) then
-		title = st.action == "add" and "ADD ROUTINE" or "EDIT " .. f.one_line(st.name)
+		local name = st.kind and st.before and st.before.title or st.name
+		title = st.action == "add" and "ADD " .. (st.kind or "routine"):upper() or "EDIT " .. f.one_line(name)
 		local at, count
 		body, first, last, at, count = step_rows(self, n)
 		right = { { at > count and count .. " steps" or "step " .. at .. " of " .. count, c.dim } }
@@ -622,8 +651,15 @@ end
 local function press_step(self, key, ev)
 	local st, cache, step = self.state, self.cache, step_of(self)
 	local count = step and (step.items and #step.items or step.kind == "folder" and #cache.folders) or 0
+	local lines = step and step.kind == "lines"
 	if key == "ctrl+s" then
 		save(self)
+	elseif lines and key == "up" and #cache.above > 0 then
+		table.insert(cache.below, 1, cache.field.text)
+		cache.field = rex.tui.field({ text = table.remove(cache.above) })
+	elseif lines and key == "down" and #cache.below > 0 then
+		cache.above[#cache.above + 1] = cache.field.text
+		cache.field = rex.tui.field({ text = table.remove(cache.below, 1) })
 	elseif key == "shift+tab" or key == "up" and st.row <= 1 or key == "left" and not cache.field then
 		back(self)
 	elseif key == "up" then
@@ -638,10 +674,10 @@ local function press_step(self, key, ev)
 		end
 	elseif cache.field then
 		local before = cache.field.text
-		if step.kind == "lines" and (key == "shift+enter" or key == "alt+enter") then
+		if lines and (key == "shift+enter" or key == "alt+enter") then
 			cache.above[#cache.above + 1] = before
 			cache.field = rex.tui.field({ text = "" })
-		elseif step.kind == "lines" and key == "backspace" and before == "" and #cache.above > 0 then
+		elseif lines and key == "backspace" and before == "" and #cache.above > 0 then
 			cache.field = rex.tui.field({ text = table.remove(cache.above) })
 		else
 			cache.field:key(ev)
@@ -723,7 +759,7 @@ local function paste(self, text)
 	end
 	local before = cache.field.text
 	text = text:gsub("\r\n?", "\n")
-	if self.state.at == "prompt" then
+	if step_of(self).kind == "lines" then
 		for line in text:gmatch("([^\n]*)\n") do
 			cache.field:insert(line)
 			cache.above[#cache.above + 1] = cache.field.text
@@ -763,7 +799,11 @@ end
 local function start(self)
 	local st, options = self.state, self.options or {}
 	self.cache.started = true
-	st.action, st.name, st.row = st.action or options.action, st.name or options.name or "", st.row or 1
+	if not st.action then
+		st.action, st.kind = tostring(options.action):match("^(%l+)%-?(%l*)$")
+		st.kind = st.kind ~= "" and st.kind or nil
+	end
+	st.name, st.row = st.name or options.name or "", st.row or 1
 	busy(self, function()
 		load(self)
 	end)

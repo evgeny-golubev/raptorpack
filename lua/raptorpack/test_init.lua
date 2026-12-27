@@ -31,6 +31,7 @@ local modules = {
 	"pond_draw",
 	"pond",
 	"routine_steps",
+	"prompt_steps",
 	"routine_form",
 	"resume",
 	"version",
