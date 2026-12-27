@@ -150,13 +150,14 @@ func TestGrokExactTimes(t *testing.T) {
 	s := NewState("grok")
 	for _, line := range []string{
 		`{"rexAt":1796589221,"role":"user","content":"<timestamp>Sunday, Dec 6, 2026, 9:33 PM (UTC+1)</timestamp><user_query>go</user_query>"}`,
-		`{"role":"assistant","content":[{"type":"tool-call","toolCallId":"t","toolName":"CallDynamicTool","args":{"toolName":"Task","arguments":{"description":"nap"}}}]}`,
+		`{"role":"assistant","content":[{"type":"tool-call","toolCallId":"t","toolName":"CallDynamicTool","args":{"toolName":"Task","arguments":{"description":"API_KEY=abc nap"}}}]}`,
 		`{"role":"tool","content":[{"type":"tool-result","toolCallId":"t","toolName":"CallDynamicTool","result":"ok"}]}`,
 		`{"rexAt":1796589248,"role":"assistant","content":[{"type":"text","text":"Done."}]}`,
 	} {
 		s.record([]byte(line))
 	}
 	equal(t, "turn", fmt.Sprint(s.Turn.At, " ", msText(s.Turn.MS), " ", s.Turn.Agents), "1796589221 27000 1")
+	equal(t, "log", strings.Contains(string(caseJSON(s)), "abc"), false)
 	s.record([]byte(`{"rexAt":1796599999,"role":"user","content":"<timestamp>Sunday, Dec 6, 2026, 9:40 PM (UTC+1)</timestamp><user_query>go</user_query>"}`))
 	equal(t, "a prompt that was seen late", s.Turn.At, int64(1796589600))
 }

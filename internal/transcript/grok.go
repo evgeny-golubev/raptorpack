@@ -233,7 +233,7 @@ func (s *State) grokResult(part grokPart) {
 	failed := part.IsError
 	if call.Name == "Task" && !failed {
 		s.Turn.Agents++
-		s.log("agent", "done · "+cmp.Or(args.Description, "subagent"), "")
+		s.log("agent", "done · "+Mask(cmp.Or(args.Description, "subagent")), "")
 	}
 	if call.Name == "Shell" {
 		exitFailed, line := grokShellResult(grokText(grokParts(part.Result)))
