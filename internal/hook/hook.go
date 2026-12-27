@@ -99,6 +99,7 @@ type input struct {
 	ConversationID    string `json:"conversationId"`
 	RootConversation  string `json:"rootConversationId"`
 	TerminationReason string `json:"terminationReason"`
+	Reason            string `json:"reason"`
 }
 
 func (h *Hook) input(ctx context.Context) (input, error) {
@@ -120,7 +121,7 @@ func (h *Hook) input(ctx context.Context) (input, error) {
 }
 
 // ignored tells whether a subagent called, which would take its parent's text or
-// tell its own session, or whether agy stopped for another reason than being
+// tell its own session, or whether agy or Grok stopped for another reason than being
 // done: a text must not continue what the user cancelled.
 func (in input) ignored(kind agent.Kind) bool {
 	switch kind {
@@ -129,6 +130,9 @@ func (in input) ignored(kind agent.Kind) bool {
 		return in.AgentID != ""
 	case agent.Codex:
 		return in.AgentID != "" || in.AgentType != ""
+	case agent.Grok:
+		// It runs its stop hooks once more when it quits, and takes no text then.
+		return in.AgentID != "" || in.AgentType != "" || in.Reason != "" && in.Reason != "end_turn"
 	case agent.Agy:
 		// agy before 1.5.22 sends no root, so a subagent can't be told apart.
 		return in.RootConversation == "" || in.RootConversation != in.ConversationID ||
