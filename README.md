@@ -820,6 +820,4 @@ sh plugins/raptorpack-skill-eval/test.sh
 
 ## License
 
-MIT. The crab art is redrawn after
-[crab-band](https://github.com/MaxHarfen/crab-band) (MIT); see
-[LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

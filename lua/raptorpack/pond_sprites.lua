@@ -1,9 +1,8 @@
 -- Pixel crabs and octant glyphs for pond_draw.lua, copied from 1.x
 -- rex-crab-pond's sprites.lua and glyphs.lua.
 --
--- A Clawd-style crab (Claude Code's mascot, by Anthropic) after crab-band's (https://github.com/MaxHarfen/crab-band, MIT),
--- redrawn at half its size. Drawn with octants (2 x 4 pixels a cell), a crab
--- is 7 columns by 3 rows.
+-- A Clawd-style crab (Claude Code's mascot, by Anthropic). Drawn with octants
+-- (2 x 4 pixels a cell), a crab is 7 columns by 3 rows.
 --
 -- A crab is 14 x 12 pixels. Rows 0-3 hold its hat, rows 4-9 its body and
 -- arms, rows 10-11 its legs, and columns 12-13 what it holds. In a picture
