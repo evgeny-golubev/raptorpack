@@ -3,21 +3,13 @@
 # Runs lua/raptorpack/test_*.lua and the smoke checks against a
 # throwaway Rex Server with its own HOME, never the user's server.
 
-# testlib.sh takes Go off the PATH and moves HOME, where Go's folders are.
-GO_BIN=$(command -v go) || {
-	echo "go is not on PATH" >&2
-	exit 1
-}
-GO_ENV=$("$GO_BIN" env GOENV) GO_CACHE=$("$GO_BIN" env GOCACHE)
-GO_MODCACHE=$("$GO_BIN" env GOMODCACHE) GO_PATH=$("$GO_BIN" env GOPATH)
-
 # shellcheck source=tools/testlib.sh
 . "$(dirname "$0")/testlib.sh"
 
 require_rex_1_1
 # A stub CLI in place of the real binary: the plugin's calls land in
 # $N/cli.log, and no daemon starts; it fails with the text of $N/cli.fail
-# while that exists, prints $N/tasks.json for `tasks` verbs, runs $N/hub.sh
+# while that exists, prints $N/tasks.json for `tasks` verbs and $N/form.json for `routine form`, runs $N/hub.sh
 # for `hub` verbs. The plugin finds it through snap/bin, as the daemon writes
 # it, never on the login PATH, which may hold a real raptorpack.
 cat >"$N/bin/raptorpack" <<EOF
@@ -25,6 +17,7 @@ cat >"$N/bin/raptorpack" <<EOF
 echo "\$*" >>"$N/cli.log"
 [ ! -e "$N/cli.fail" ] || { cat "$N/cli.fail" >&2; exit 1; }
 [ "\$1" != tasks ] || cat "$N/tasks.json"
+[ "\$1 \$2" != "routine form" ] || cat "$N/form.json"
 [ "\$1" != hub ] || [ ! -e "$N/hub.sh" ] || . "$N/hub.sh"
 EOF
 chmod +x "$N/bin/raptorpack"
@@ -179,18 +172,6 @@ smoke_actions_defined_once() {
 		return 1
 		;;
 	esac
-}
-
-# The daemon's own code asks through the plugin's action, and a stand-in for
-# Rex.app answers. A test that didn't run fails too.
-smoke_ask() {
-	out=$(cd "$ROOT" && GOENV=$GO_ENV GOCACHE=$GO_CACHE GOMODCACHE=$GO_MODCACHE GOPATH=$GO_PATH \
-		RAPTORPACK_PROMPT_SERVER=$REX_SERVER RAPTORPACK_PROMPT_SESSION=$S \
-		"$GO_BIN" test -race -count=1 -v -run '^TestAskRealRex$' ./internal/daemon 2>&1)
-	printf '%s\n' "$out" | grep -q '^--- PASS: TestAskRealRex' || {
-		printf '%s\n' "$out" >&2
-		return 1
-	}
 }
 
 # The fed smoke: a sidecar drawing the snapshot files this script writes in
@@ -562,6 +543,117 @@ smoke_fed_routines() {
 	fed_routines_steps
 	ok=$?
 	rm -f "$N/cli.fail"
+	return "$ok"
+}
+
+# Opens the float's block for action $1 on routine $2 as FORM, answered with the JSON $3.
+open_form() {
+	printf '%s' "$3" >"$N/form.json"
+	FORM=$(rx "do" -s "$S" -e "
+local v = rex.call('session.view', { session_id = '$S' })
+local r, err = rex.call('session.new_layer', { session_id = '$S', window_id = (v.view or v).active_window_id,
+	focus = false, bounds = { x = 0.1, y = 0.1, w = 0.8, h = 0.8 },
+	layout = { block = { flavor = 'dev.raptorpack.routine', options = { action = '$1', name = '$2', session = 'work', session_id = '$S', back = '$PANE' } } } })
+print(r and r.block_ids[1] or error(err))") || return 1
+	rx block call -b "$FORM" resize '{"columns":70,"rows":24}' >/dev/null
+}
+
+form_gone() {
+	[ "$(blocks_of "$S" dev.raptorpack.routine)" = 0 ]
+}
+
+form_closes() {
+	within 50 form_gone || {
+		echo "the float is still open:" >&2
+		rx capture -b "$FORM" >&2
+		return 1
+	}
+}
+
+# Answers the step $1 with the text $2.
+answers() {
+	wait_capture "$FORM" "▸ $1" || return 1
+	type_text "$S" "$FORM" "$2" || return 1
+	press "$S" "$FORM" enter
+}
+
+form_steps() {
+	: >"$N/cli.log"
+	open_form add "" '{"folders":["/src/app","/src/shop"]}' || return 1
+	answers Name "Nightly review" || return 1
+	answers Folder shop || return 1
+	wait_capture "$FORM" "▸ Prompt" || return 1
+	type_text "$S" "$FORM" "fix it" || return 1
+	press "$S" "$FORM" enter "" shift || return 1
+	paste_text "$S" "$FORM" "then test
+and é" || return 1
+	wait_capture "$FORM" "^│  *and é" || return 1
+	press "$S" "$FORM" enter || return 1
+	wait_capture "$FORM" "▸ Agent" || return 1
+	press "$S" "$FORM" arrow_down || return 1
+	press "$S" "$FORM" enter || return 1
+	wait_capture "$FORM" "▸ Mode" || return 1
+	press "$S" "$FORM" tab "" shift || return 1
+	wait_capture "$FORM" "▸ Agent" || return 1
+	press "$S" "$FORM" enter || return 1
+	wait_capture "$FORM" "▸ Mode" || return 1
+	press "$S" "$FORM" enter || return 1
+	wait_capture "$FORM" "▸ Schedule" || return 1
+	press "$S" "$FORM" arrow_down || return 1
+	press "$S" "$FORM" enter || return 1
+	answers Time 9 || return 1
+	wait_capture "$FORM" "isn't a time such as 09:00" || return 1
+	rx config reload >/dev/null || return 1
+	wait_capture "$FORM" "▸ Time       9 " || return 1
+	press "$S" "$FORM" escape || return 1
+	wait_capture "$FORM" "Drop your answers?" || return 1
+	press "$S" "$FORM" enter || return 1
+	answers Time ":30" || return 1
+	wait_capture "$FORM" "▸  Add routine" || return 1
+	press "$S" "$FORM" enter || return 1
+	form_closes || return 1
+	got=$(tail -3 "$N/cli.log")
+	[ "$got" = "routine add --on --session work --folder /src/shop --agent codex --mode oneshot --schedule 30 9 * * * -- Nightly review fix it
+then test
+and é" ] || {
+		echo "the float ran: $got" >&2
+		return 1
+	}
+	open_form missed "" '{"folders":[],"routines":[{"name":"Triage"},{"name":"-old"}],"missed":["1 since today 09:00","2 since Fri 09:00"]}' || return 1
+	wait_capture "$FORM" "Triage  missed 1 since today 09:00" || return 1
+	press "$S" "$FORM" arrow_down || return 1
+	press "$S" "$FORM" x x || return 1
+	wait_cli_log "routine skip -- -old" || return 1
+	press "$S" "$FORM" R R || return 1
+	wait_cli_log "routine run --no-wait -- Triage" || return 1
+	printf '{"folders":[]}' >"$N/form.json"
+	form_closes || return 1
+	facts=$(perl -e 'print join ",", map { qq(["Prompt","line $_"]) } 1 .. 40')
+	open_form on Triage '{"folders":[],"routines":[{"name":"Triage","added_by":"pi-1","schedule":""}],"seen":"a1","facts":['"$facts"']}' || return 1
+	wait_capture "$FORM" "line 3 " || return 1
+	press "$S" "$FORM" page_down || return 1
+	wait_capture "$FORM" "line 19 " || return 1
+	shows "$FORM" "▸ Switch on" || return 1
+	press "$S" "$FORM" enter || return 1
+	form_closes || return 1
+	wait_cli_log "routine on --seen a1 -- Triage" || return 1
+	open_form delete Triage '{"folders":[],"routines":[{"name":"Triage"}]}' || return 1
+	wait_capture "$FORM" "DELETE Triage?" || return 1
+	touch "$N/cli.fail"
+	press "$S" "$FORM" enter || return 1
+	wait_capture "$FORM" "exit 1" || return 1
+	rm -f "$N/cli.fail"
+	press "$S" "$FORM" escape || return 1
+	form_closes
+}
+
+# The float adds a routine step by step, keeps the answers over a reload, runs and
+# skips what is missed, and says why a delete failed. cli.fail goes on every path.
+smoke_routine_form() {
+	form_steps
+	ok=$?
+	rm -f "$N/cli.fail"
+	[ "$ok" = 0 ] || rx capture -b "$FORM" >&2
 	return "$ok"
 }
 
@@ -1000,7 +1092,6 @@ check runner_fails_on_lua_error
 run_lua "$ROOT"/lua/raptorpack/test_*.lua
 check smoke_actions
 check smoke_actions_defined_once
-check smoke_ask
 check smoke_fed_opens
 check smoke_fed_draws_golden
 check smoke_box_goldens
@@ -1016,6 +1107,7 @@ check timing_fed_redraw chat_talk
 check smoke_fed_hub
 check timing_fed_redraw hub_runs
 check smoke_fed_routines
+check smoke_routine_form
 check smoke_fed_click_focuses
 check smoke_fed_failure_toasts
 check smoke_fed_unknown_schema

@@ -2056,24 +2056,59 @@ smoke_e2e_routine_failed() {
 	[ "$(argv_lines claude)" = "$before" ] || routine_refused broken "an agent ran without the folder"
 }
 
-# Runs the command after $1 while a stand-in for Rex.app gives the answers $1:
-# lines with a part of a question's title, a tab and the result.
-answering() {
-	rm -f "$N/standin.ready"
-	RAPTORPACK_PROMPT_SERVER=$REX_SERVER RAPTORPACK_STANDIN_READY=$N/standin.ready RAPTORPACK_STANDIN_ANSWERS=$1 \
-		"$N/daemon.test" -test.run '^TestStandInAnswers$' -test.v >"$N/standin.out" 2>&1 &
-	standin=$! out=''
-	shift
-	if ! within 100 [ -e "$N/standin.ready" ] || ! out=$("$@"); then
-		kill "$standin" 2>/dev/null
-		wait "$standin" 2>/dev/null
-		echo "$* failed: $out $(cat "$N/standin.out")" >&2
+# Waits for the float of the plugin that asks about routines, in session $1, and gives
+# it a size: FORM.
+wait_form() {
+	FORM=''
+	within 100 form_in "$1" || {
+		echo "no float asks in $1" >&2
 		return 1
-	fi
-	if ! wait "$standin" || ! grep -q '^--- PASS: TestStandInAnswers' "$N/standin.out"; then
-		cat "$N/standin.out" >&2
+	}
+	rx block call -b "$FORM" resize '{"columns":100,"rows":40}' >/dev/null
+}
+
+form_in() {
+	FORM=$(rx "do" -s "$1" -e "
+local r = rex.call('session.view', { session_id = '$1' })
+for _, w in ipairs((r.view or r).windows) do
+	for _, l in ipairs(w.layers) do
+		for _, b in ipairs(l.blocks) do
+			if b.flavor == 'dev.raptorpack.routine' then print(b.block_id) return end
+		end
+	end
+end")
+	[ -n "$FORM" ]
+}
+
+form_closes() {
+	wait_blocks "$1" dev.raptorpack.routine 0 || {
+		rx capture -b "$FORM" >&2
 		return 1
-	fi
+	}
+}
+
+form_refused() {
+	echo "$1; the float has:" >&2
+	rx capture -b "$FORM" >&2
+	return 1
+}
+
+# Answers step $1 of the float in session $RS with the text $2.
+answers() {
+	wait_capture "$FORM" "▸ $1" || form_refused "it doesn't ask for $1" || return 1
+	[ -z "$2" ] || type_text "$RS" "$FORM" "$2" || return 1
+	press "$RS" "$FORM" enter
+}
+
+# Takes item $2 of step $1, counted from 0.
+picks() {
+	wait_capture "$FORM" "▸ $1" || form_refused "it doesn't ask for $1" || return 1
+	n=$2
+	while [ "$n" -gt 0 ]; do
+		press "$RS" "$FORM" arrow_down || return 1
+		n=$((n - 1))
+	done
+	press "$RS" "$FORM" enter
 }
 
 model_is() {
@@ -2088,60 +2123,72 @@ no_routine() {
 	! has_routine "$1"
 }
 
-# A panel's call has the palette ask the user, and the plugin's action then
-# adds, changes and deletes the routine.
+# A panel's call opens the float, which adds, changes and deletes the routine.
 smoke_e2e_routine_ask() {
 	[ -n "$RPANE" ] || {
 		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
 		return 1
 	}
 	only_user ask add --block "$TCLAUDE" || return 1
-	if out=$(as_user routine ask add --block "$RPANE"); then
-		echo "routine ask passed without an app" >&2
-		return 1
-	fi
-	case $out in
-	*"no Rex app is open to ask in"*) ;;
-	*)
-		echo "without an app routine ask says: $out" >&2
-		return 1
-		;;
-	esac
-	(cd "$ROOT" && GOENV=$GO_ENV GOCACHE=$GO_CACHE GOMODCACHE=$GO_MODCACHE GOPATH=$GO_PATH \
-		"$GO_BIN" test -c -o "$N/daemon.test" ./internal/daemon) || return 1
-
-	answering 'Routine name	{"text":"greeting"}
-Routine name: there is a routine "greeting" already	{"text":"evening"}
-Routine folder	{"text":"~/nope"}
-no such file	{"text":"~"}
-Routine prompt	{"text":"tidy \"up\" $HOME"}
-Routine agent	{"ids":["codex"]}
-Routine mode	{"ids":["interactive"]}
-Which agent	{"ids":["existing"]}
-Routine schedule	{"ids":["weekly"]}
-Day of the week	{"ids":["5"]}
-Time of day	{"text":"24:00"}
-"24:00" isn	{"text":"18:05"}' as_user routine ask add --block "$RPANE" || return 1
-	within 50 has_routine evening || {
-		echo "evening isn't there: $("$RP" routine list)" >&2
+	as_user routine ask add --block "$RPANE" || return 1
+	wait_form "$RS" || return 1
+	answers Name "" || return 1
+	wait_capture "$FORM" "name" || return 1
+	answers Name greeting || return 1
+	wait_capture "$FORM" 'there is a routine "greeting" already' || form_refused "the name isn't refused" || return 1
+	first=$FORM
+	as_user routine ask add --block "$RPANE" || return 1
+	wait_blocks "$RS" dev.raptorpack.routine 1 && wait_form "$RS" || return 1
+	[ "$FORM" = "$first" ] || form_refused "a second ask opened another float" || return 1
+	answers Name 2 || return 1
+	answers Folder "~/nope" || return 1
+	wait_capture "$FORM" "no such file" || form_refused "the folder isn't refused" || return 1
+	press "$RS" "$FORM" backspace || return 1
+	for _ in 1 2 3 4; do press "$RS" "$FORM" backspace || return 1; done
+	press "$RS" "$FORM" enter || return 1
+	answers Prompt "tidy \"up\" \$HOME" || return 1
+	picks Agent 1 || return 1
+	picks Mode 1 || return 1
+	picks Asks 0 || return 1
+	picks Schedule 3 || return 1
+	picks Day 4 || return 1
+	answers Time 18:05 || return 1
+	wait_capture "$FORM" "▸  Add routine" || form_refused "it isn't at its end" || return 1
+	press "$RS" "$FORM" enter || return 1
+	form_closes "$RS" || return 1
+	within 50 has_routine greeting2 || {
+		echo "greeting2 isn't there: $("$RP" routine list)" >&2
 		return 1
 	}
-	got=$(routine_get evening 'join "|", (map { $v->{$_} } qw(folder session prompt agent mode schedule added_by)), $v->{existing} ? "existing" : "new", $v->{next} ? "on" : "off"')
+	got=$(routine_get greeting2 'join "|", (map { $v->{$_} } qw(folder session prompt agent mode schedule added_by)), $v->{existing} ? "existing" : "new", $v->{next} ? "on" : "off"')
 	[ "$got" = "$HOME|e2e-routines|tidy \"up\" \$HOME|codex|interactive|5 18 * * 5||existing|on" ] ||
-		routine_refused evening "it is '$got'" || return 1
+		routine_refused greeting2 "it is '$got'" || return 1
 
-	answering 'Change what in evening	{"ids":["model"]}
-Routine model	{"text":"big"}' as_user routine ask edit evening --block "$RPANE" || return 1
-	within 50 model_is evening big || routine_refused evening "its model isn't big" || return 1
+	as_user routine ask edit greeting2 --block "$RPANE" || return 1
+	wait_form "$RS" || return 1
+	wait_capture "$FORM" "EDIT greeting2" || return 1
+	row=$(rx capture -b "$FORM" | grep -n "Model" | head -1 | cut -d: -f1)
+	click "$RS" "$FORM" 6 "$row" || return 1
+	answers Model big || return 1
+	wait_capture "$FORM" "▸ Session" || return 1
+	press_ctrl "$RS" "$FORM" s || return 1
+	form_closes "$RS" || return 1
+	within 50 model_is greeting2 big || routine_refused greeting2 "its model isn't big" || return 1
 
-	answering 'Delete evening	{"cancelled":true}' as_user routine ask delete evening --block "$RPANE" || return 1
-	sleep 0.5
-	has_routine evening || {
-		echo "evening is gone after a closed question" >&2
+	as_user routine ask delete greeting2 --block "$RPANE" || return 1
+	wait_form "$RS" || return 1
+	wait_capture "$FORM" "DELETE greeting2?" || return 1
+	press "$RS" "$FORM" escape || return 1
+	form_closes "$RS" || return 1
+	has_routine greeting2 || {
+		echo "greeting2 is gone after Esc" >&2
 		return 1
 	}
-	answering 'Delete evening	{"ids":["delete"]}' as_user routine ask delete evening --block "$RPANE" || return 1
-	within 50 no_routine evening || routine_refused evening "it's still there"
+	as_user routine ask delete greeting2 --block "$RPANE" || return 1
+	wait_form "$RS" || return 1
+	wait_capture "$FORM" "DELETE greeting2?" || return 1
+	press "$RS" "$FORM" enter || return 1
+	within 50 no_routine greeting2 || routine_refused greeting2 "it's still there"
 }
 
 chore_is() {
@@ -2156,19 +2203,29 @@ routine_new_steps() {
 	press "$T" "$DASH" tab || return 1
 	wait_capture "$DASH" "sweep the floor" || dashboard_refused "a-chore is not the first on the Routines page" || return 1
 
-	answering 'claude-1 added "a-chore". Switch it on?	{"ids":["no"]}' press "$T" "$DASH" space " " || return 1
-	answering 'claude-1 added "a-chore". Run it now?	{"cancelled":true}' press "$T" "$DASH" r r || return 1
-	sleep 0.5
-	chore_is "off 0" || routine_refused a-chore "it is not off after a no and a closed question" || return 1
+	press "$T" "$DASH" space " " || return 1
+	wait_form "$T" || return 1
+	wait_capture "$FORM" "claude-1 added it" && wait_capture "$FORM" "sweep the floor" || form_refused "it doesn't show the routine" || return 1
+	press "$T" "$FORM" arrow_down || return 1
+	press "$T" "$FORM" enter || return 1
+	form_closes "$T" || return 1
+	press "$T" "$DASH" r r || return 1
+	wait_form "$T" || return 1
+	wait_capture "$FORM" "RUN a-chore?" || form_refused "it doesn't ask about a run" || return 1
+	press "$T" "$FORM" escape || return 1
+	form_closes "$T" || return 1
+	chore_is "off 0" || routine_refused a-chore "it is not off after a no and Esc" || return 1
 
-	answering 'claude-1 added "a-chore". Switch it on?	{"ids":["fact 5"]}
-claude-1 added "a-chore". Switch it on?	{"ids":["yes"]}' press "$T" "$DASH" space " " || return 1
+	press "$T" "$DASH" space " " || return 1
+	wait_form "$T" || return 1
+	wait_capture "$FORM" "SWITCH ON a-chore?" || return 1
+	press "$T" "$FORM" enter || return 1
 	within 50 chore_is "on 0" || routine_refused a-chore "a yes did not switch it on" || return 1
 	wait_capture "$DASH" "● on" || dashboard_refused "the page does not show it on"
 }
 
 smoke_e2e_routine_new_asks() {
-	[ -x "$N/daemon.test" ] || {
+	[ -n "$RPANE" ] || {
 		echo "skipped: smoke_e2e_routine_ask did not pass" >&2
 		return 1
 	}
@@ -2198,11 +2255,29 @@ missed_is() {
 	[ "$(routine_get "$1" '$v->{missed_count}')" = "$2" ]
 }
 
-# The daemon asks about missed starts by itself, and the palette's action asks
-# again after the question was closed.
+# The daemon asks about missed starts by itself once a Rex app has the session open,
+# without taking the focus, and the palette's action asks again after Esc.
 smoke_e2e_routine_missed() {
-	[ -x "$N/daemon.test" ] || {
-		echo "skipped: smoke_e2e_routine_ask did not pass" >&2
+	[ -n "$RPANE" ] || {
+		echo "skipped: smoke_e2e_routine_agent did not pass" >&2
+		return 1
+	}
+	(cd "$ROOT" && GOENV=$GO_ENV GOCACHE=$GO_CACHE GOMODCACHE=$GO_MODCACHE GOPATH=$GO_PATH \
+		"$GO_BIN" test -c -o "$N/daemon.test" ./internal/daemon) || return 1
+	rm -f "$N/standin.ready"
+	RAPTORPACK_STANDIN_SERVER=$REX_SERVER RAPTORPACK_STANDIN_SESSION=$T RAPTORPACK_STANDIN_READY=$N/standin.ready \
+		"$N/daemon.test" -test.run '^TestStandInApp$' >"$N/standin.out" 2>&1 &
+	standin=$!
+	routine_missed_steps
+	ok=$?
+	kill "$standin" 2>/dev/null
+	wait "$standin" 2>/dev/null
+	return "$ok"
+}
+
+routine_missed_steps() {
+	within 100 [ -e "$N/standin.ready" ] || {
+		cat "$N/standin.out" >&2
 		return 1
 	}
 	if out=$(do_action raptorpack_routines_missed 2>&1); then
@@ -2225,13 +2300,25 @@ smoke_e2e_routine_missed() {
 	done
 	before=$(argv_lines claude)
 	RFRONT=$(in_front)
-	answering 'Missed routines	{"cancelled":true}' miss_starts || return 1
-	id=$(sqlite3 "$RAPTORPACK_HOME/state/raptorpack.db" "SELECT id FROM routines WHERE name = 'first'")
-	missed_is first 2 && missed_is second 2 && [ "$(argv_lines claude)" = "$before" ] ||
-		routine_refused first "the closed question changed something" || return 1
+	focused=$(focused_block "$T")
+	miss_starts || return 1
+	wait_form "$T" || return 1
+	[ "$(focused_block "$T")" = "$focused" ] || form_refused "the float took the focus" || return 1
+	wait_capture "$FORM" "first  missed 2 since" && wait_capture "$FORM" "second  missed 2 since" ||
+		form_refused "it doesn't show both" || return 1
+	press "$T" "$FORM" escape || return 1
+	form_closes "$T" || return 1
+	sleep 1
+	has_blocks "$T" dev.raptorpack.routine 0 && missed_is first 2 && missed_is second 2 && [ "$(argv_lines claude)" = "$before" ] ||
+		routine_refused first "Esc changed something, or it asked again" || return 1
 
-	answering "Missed routines	{\"ids\":[\"$id\"]}
-Missed routines	{\"ids\":[\"skip\"]}" do_action raptorpack_routines_missed || return 1
+	do_action raptorpack_routines_missed || return 1
+	wait_form "$T" || return 1
+	wait_capture "$FORM" "▸ first" || return 1
+	press "$T" "$FORM" enter || return 1
+	wait_capture "$FORM" "▸ second" || form_refused "first is still there" || return 1
+	press "$T" "$FORM" x x || return 1
+	form_closes "$T" || return 1
 	routine_ends first "done" "stub answer" || return 1
 	within 50 missed_is second 0 || routine_refused second "it was not skipped" || return 1
 	argv_grew claude "$before"

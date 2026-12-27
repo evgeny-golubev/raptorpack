@@ -224,11 +224,11 @@ if err then error(err) end" >/dev/null
 }
 
 # Presses key $3 in block $2 of session $1; a character key needs its text
-# in $4.
+# in $4, and $5 has the modifiers.
 press() {
 	rx "do" -s "$1" -e "
 local _, err = rex.call('block.event', { session_id = '$1', block_id = '$2', event = { type = 'key', payload = {
-	key = '$3', mods = '', consumed_mods = '', text = '${4:-}', unshifted_codepoint = 0, composing = false, action = 'press' } } })
+	key = '$3', mods = '${5:-}', consumed_mods = '', text = '${4:-}', unshifted_codepoint = 0, composing = false, action = 'press' } } })
 if err then error(err) end" >/dev/null
 }
 
@@ -241,6 +241,31 @@ focused_block() {
 	rx "do" -s "$1" -e "
 local r = rex.call('session.view', { session_id = '$1' })
 print((r.view or r).windows[1].focused_block_id)"
+}
+
+# Presses Ctrl and the letter $3 in block $2 of session $1, as an app sends it.
+press_ctrl() {
+	rx "do" -s "$1" -e "
+local _, err = rex.call('client.key', { session_id = '$1', block_id = '$2', key = {
+	key = 'key_$3', mods = 'ctrl', consumed_mods = '', text = '', unshifted_codepoint = ('$3'):byte(), composing = false, action = 'press' } })
+if err then error(err) end" >/dev/null
+}
+
+# Pastes $3 into block $2 of session $1.
+paste_text() {
+	rx "do" -s "$1" -e "
+local _, err = rex.call('block.event', { session_id = '$1', block_id = '$2', event = { type = 'paste', payload = { text = [==[$3]==] } } })
+if err then error(err) end" >/dev/null
+}
+
+# Types $3 in block $2 of session $1, one key each.
+type_text() {
+	rx "do" -s "$1" -e "
+for ch in ([==[$3]==]):gmatch('[^\\128-\\191][\\128-\\191]*') do
+	local _, err = rex.call('block.event', { session_id = '$1', block_id = '$2', event = { type = 'key', payload = {
+		key = ch == ' ' and 'space' or ch, mods = '', consumed_mods = '', text = ch, unshifted_codepoint = 0, composing = false, action = 'press' } } })
+	if err then error(err) end
+end" >/dev/null
 }
 
 # Opens a split of flavor $3 beside block $2 of session $1 and prints its id.
