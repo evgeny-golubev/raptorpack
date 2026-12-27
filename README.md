@@ -41,7 +41,7 @@ Cursor's CLI (`cursor-agent`).
 
 | Type | Name | What you get |
 | --- | --- | --- |
-| Program | [RaptorPack](#the-sidecar) | The sidecar with its Changes, Tasks and Reminders tabs, the agents' conversation, Hub (one agent runs another in a pane you can watch), the Agent Dashboard, the crab pond, and your agents back after a restart |
+| Program | [RaptorPack](#the-sidecar) | The sidecar with its Changes, Tasks, Reminders and Prompts tabs, the agents' conversation, Hub (one agent runs another in a pane you can watch), the Agent Dashboard, the crab pond, and your agents back after a restart |
 | Claude Code plugin | [`raptorpack`](#claude-code-plugins) | Brainstorm, plan, run plans with parallel subagents, review PRs, cut releases and hold agent councils |
 | Claude Code plugin | [`raptorpack-task-list`](#claude-code-plugins) | Keeps your task list in step with the work you do with Claude |
 | Claude Code plugin | [`raptorpack-skill-eval`](#claude-code-plugins) | Adds one short line naming the skills that match your prompt |
@@ -239,6 +239,7 @@ raptorpack settings set plugins.reminders on
   between them, and `t` switches between a list and a folder tree. `Enter` or a
   click on a file opens its diff in a split beside the sidecar.
 - **Tasks** and **Reminders:** see [Tasks and Reminders](#tasks-and-reminders).
+- **Prompts:** see [Prompts](#prompts).
 
 **Custom plugins are gone.** The plugins that you could write for RaptorPack
 2.0 don't run since 2.5, and nothing replaces them. Their files stay where they
@@ -490,6 +491,48 @@ For Apple Reminders, put `--reminders` first, as in
 [raptorpack-task-list](#claude-code-plugins) plugin has Claude ask you first.
 [Google setup and all commands →](docs/raptorpack/tasks.md)
 
+## Prompts
+
+The **Prompts** tab keeps the texts you give your agents again and again. It is
+off by default:
+
+```sh
+raptorpack settings set plugins.prompts on
+```
+
+| Key | What it does |
+| --- | --- |
+| `/` | Searches titles and texts as you type. Lower and upper case match for a–z only |
+| `Enter` | Puts the prompt into the input of the selected agent, without sending it, and goes there |
+| `s` | Sends it at once. This works only while the agent is done or idle |
+| `c` | Copies it |
+| `+`, `e` | Adds one, or edits the selected one, in a float |
+| `x` twice | Deletes it |
+
+Prompts are kept in a small SQLite database on your Mac. To keep them in Apple
+Notes instead, which can sync them to your other devices:
+
+```sh
+raptorpack settings set prompts.storage notes
+```
+
+Each prompt is then a note in the folder "Prompts" of your default account, which
+RaptorPack makes if it's missing. The note's first line is the title. macOS asks
+once whether RaptorPack may use Notes. A deleted prompt goes to Recently Deleted,
+locked notes are left out, and a note with attachments can't be edited here.
+Changing this setting copies no prompts.
+
+Agents and scripts use `raptorpack prompts`:
+
+```sh
+raptorpack prompts list
+raptorpack prompts add "Review my diff" "Review the uncommitted changes."
+raptorpack prompts add "Long one" - < prompt.txt
+raptorpack prompts edit "Review my diff" --text "Review this branch."
+raptorpack prompts copy "Review my diff"
+raptorpack prompts delete "Review my diff"
+```
+
 ## Settings
 
 Press `,` or click the `⚙` in the sidecar or the Dashboard. `Space` turns a
@@ -501,6 +544,8 @@ same from a shell, such as `raptorpack settings set sidecar.width 40`.
 | Whether sidecars open by themselves | `sidecar.auto_show` | on |
 | The width of new sidecars, in % of the tab | `sidecar.width` | 30 |
 | The [Changes, Tasks and Reminders](#tabs) tabs | `plugins.changes`, `plugins.tasks`, `plugins.reminders` | off |
+| The [Prompts](#prompts) tab | `plugins.prompts` | off |
+| Where prompts are kept: `sqlite` or `notes` | `prompts.storage` | `sqlite` |
 | Whether the Dashboard opens as a `float` or in a `tab` | `dashboard.open` | `float` |
 | Whether the [crab pond](#crab-pond) opens by itself | `pond.auto_show` | on |
 | Whether agents and programs [come back after a restart](#after-a-restart-of-rex-server) | `resume.enabled` | on |
@@ -738,6 +783,7 @@ state. No AI is involved, apart from the agents you run.
 | What the open sidecars, ponds and Dashboards show | `snap/` in the same folder |
 | Copies of OpenCode's and Cursor's messages | `transcripts/` there, deleted after 30 days unchanged |
 | The last list of your tasks, and the state of Tasks and Reminders | `plugins/` there |
+| Your prompts, or the last list from Apple Notes | `plugins/prompts/` there |
 | The log, and the Claude Code plugins | `raptorpack.log` and `claude-plugins/` there |
 | What setup installed, with its checksums | `installed.json` there |
 | A backup of each file setup changed | `<file>.raptorpack-backup` beside it, deleted by `uninstall` when the file is the same again. `uninstall` names the ones it leaves beside the files that it changes or removes |

@@ -3,7 +3,17 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
-## v2.6.1 — unreleased
+## v2.7.0 — unreleased
+
+- **A Prompts tab in the sidecar** keeps the texts you give your agents again and
+  again. Search them, put one into the selected agent's input or send it, copy, add,
+  edit and delete. Turn it on with `raptorpack settings set plugins.prompts on`.
+- **Prompts are kept in SQLite or in Apple Notes**, in the folder "Prompts". The
+  setting is `prompts.storage`. [How it works](README.md#prompts).
+- **`raptorpack prompts`** lists, adds, edits, copies and deletes them from a shell.
+- **Before you go back to 2.6**, remove the `[prompts]` table and `"prompts"` in
+  `plugins` from `~/.config/raptorpack/config.toml`: 2.6 refuses settings it doesn't
+  know.
 
 - `raptorpack setup` no longer has the item `switch-from-3`, and no longer copies or
   takes over anything from RaptorPack 3, which was never released. If you had used it,

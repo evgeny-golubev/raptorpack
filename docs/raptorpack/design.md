@@ -257,7 +257,18 @@ picker, ratings, estimates, steps, editing, moving and deleting aren't there.
 There are no tab badges, since a badge would mean fetching while the tab is
 hidden.
 
-**Tests.** No test reaches Google, the Keychain or Reminders.
+**Prompts.** `raptorpack prompts` (`internal/plugins/prompts/`) keeps them in
+`plugins/prompts/prompts.db`, a database of its own so that an older RaptorPack
+still opens the main one, or as notes through `notes.js` and `osascript`. A list
+from Notes can take seconds, so the tab reads the saved `notes.json`, and a
+background `refresh` renews it when it's a minute old and Notes is open. The first
+read, `r` and every change open Notes. Notes runs one script at a time
+(`notes.lock`). The tab's `Enter` and `s` go through `raptorpack message
+--sidecar`: the daemon takes it only from a pane that RaptorPack opened. `--insert`
+types the text without Enter, also while the agent works, but never into a question
+that waits for you.
+
+**Tests.** No test reaches Google, the Keychain, Reminders, Notes or the clipboard.
 
 - When `RAPTORPACK_TASKS_FAKE=<file>` is set, Tasks and Reminders both use a
   fake provider kept in that JSON file, and `import-client` stores the client
@@ -976,7 +987,7 @@ a new agent that was working when Rex Server ended fails and isn't started again
 | In RaptorPack | Not in it |
 | --- | --- |
 | The Go program, `setup`, `doctor`, `update`, `uninstall`, settings | MCP server |
-| The sidecar with Session, Changes, Tasks and Reminders | Trust zones, messages between machines |
+| The sidecar with Session, Changes, Tasks, Reminders and Prompts | Trust zones, messages between machines |
 | The Dashboard and the crab pond | Headless Codex turns (as in agent-hub) |
 | Threads with tracked questions, Hub, council | Plugins of your own |
 | Agents and programs that come back after a restart of Rex Server | |
@@ -1073,7 +1084,7 @@ Module `github.com/evgeny-golubev/raptorpack`, at the repository root.
 | `internal/agent/` | Detection, and one adapter per agent |
 | `internal/transcript/` | Transcript state, helpers, one parser per agent |
 | `internal/ui/` | Clean text, its width, and a model's name as shown |
-| `internal/plugins/changes/`, `tasks/` | The data of the Changes, Tasks and Reminders tabs |
+| `internal/plugins/changes/`, `tasks/`, `prompts/` | The data of the Changes, Tasks, Reminders and Prompts tabs |
 | `internal/store/` | SQLite |
 | `internal/threads/` | Threads, asks, names, limits |
 | `internal/deliver/` | Getting an ask to its agent |

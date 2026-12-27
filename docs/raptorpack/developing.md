@@ -168,6 +168,8 @@ For one package: `go test -race ./internal/daemon`.
 - `releases` in `internal/setup/update.go` is GitHub's address, and no flag or
   variable changes it. Test builds set it with
   `-ldflags "-X github.com/evgeny-golubev/raptorpack/internal/setup.releases=http://127.0.0.1:<port>"`.
+- Prompts never reach Apple Notes or the clipboard in a test: `notes.js` runs
+  against a fake Notes object.
 - Tasks and Reminders never reach Google, the Keychain or Reminders in a test.
   `testenv.Isolate` and `tools/testlib.sh` set `RAPTORPACK_TASKS_FAKE` to a file
   in the test's folder. With it set, both use the fake provider, and
