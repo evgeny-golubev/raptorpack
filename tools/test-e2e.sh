@@ -691,6 +691,9 @@ smoke_e2e_prompts() {
 		echo "skipped: smoke_e2e_changes did not pass" >&2
 		return 1
 	}
+	# Five labels are cut at 40 columns.
+	"$RP" settings set plugins.tasks off >/dev/null || return 1
+	"$RP" settings set plugins.reminders off >/dev/null || return 1
 	"$RP" settings set plugins.prompts on >/dev/null || return 1
 	click_tab Prompts || return 1
 	wait_capture "$CSIDE" "No prompts yet" || return 1
@@ -1668,7 +1671,7 @@ message_steps() {
 		return 1
 	fi
 	case $out in
-	*"only a Dashboard that RaptorPack opened"*) ;;
+	*"only a Dashboard or a sidecar that RaptorPack opened"*) ;;
 	*)
 		echo "a script's message failed for another reason: $out" >&2
 		return 1
