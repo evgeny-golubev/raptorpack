@@ -105,7 +105,10 @@ in this order:
 Box ids are `members`, `main`, `gate`, `plan`, `agents`, `open`, `routines`, `receipt`,
 `chat` and `log`. Every box folds, by a click on its heading or with `[`/`]` and `z`. The
 fold state is local to each sidecar and isn't saved. PgUp, PgDn, Home, End and
-the wheel scroll. While a turn or a subagent runs, the block redraws every
+the wheel scroll. LOG gets the rows the other boxes leave, and at least three lines when
+they fill the screen, so only then does the tab scroll. The last row is a footer that
+doesn't scroll: `? help` and the selected row's keys. `?` or a click on it opens the help
+(`help_page.lua`), which takes the page's place as Settings does. Another tab has no help. While a turn or a subagent runs, the block redraws every
 second.
 
 **Browsing.** Up and down pick the next or previous member and run

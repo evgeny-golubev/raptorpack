@@ -150,7 +150,7 @@ show is left out:
 | ROUTINES | The [routines](#routines) of the tab's repository, with their next start and last result |
 | Last turn | How long the turn took, its edits, errors and tests |
 | CHAT | The newest lines of the tab's conversation. `Dashboard ↗` in its title opens the [Agent Dashboard](#agent-dashboard) |
-| LOG | A log of the session |
+| LOG | The newest lines of the session's log that fit on the screen, at least three. Fold other boxes to see more |
 
 An agent that has finished shows `✓ done`, and `? asks you` when its last message
 ends with a question. The sidecar shows `? asks you` only for the selected agent.
@@ -170,6 +170,10 @@ details.
 | `PgUp` `PgDn` `Home` `End` | Scroll, as the wheel does |
 | `Tab` `Shift+Tab` | The next or previous tab |
 | `,` | Open or close the [settings](#settings). `Esc` closes them too |
+| `?` | In Session, show all keys and clicks. `Esc` closes the list |
+
+The last row of Session shows `? help` and the keys for what is selected. Click it to
+open the list.
 
 To use another key, bind it in `~/.config/rex/init.lua` to the one it stands for,
 and run `rex config reload`. This needs Rex Server 1.1.0-preview.4 or later:

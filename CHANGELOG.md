@@ -49,6 +49,10 @@ tasks on a schedule.
   of the raptorpack plugin for Claude Code, and in the skills for the other agents.
 - **`? asks you`** marks an agent that has finished and whose last message ends with a
   question.
+- **`?` in the sidecar's Session tab** lists every key and what a click does. The last
+  row shows the keys for what is selected.
+- **LOG fits the screen.** It shows its newest lines in the room that the other boxes
+  leave, and at least three.
 - **`m` on the Dashboard** sends a message to an agent that is done or idle, without
   going to its pane.
 
