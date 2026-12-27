@@ -36,7 +36,7 @@ end the routine is saved, and it's on.
 You can click elsewhere or switch tabs meanwhile: the float stays, with your answers.
 `Esc` closes it, and asks first if that would drop them.
 
-To change a routine later, press `e` on the Dashboard's Routines page or run
+To change a routine later, select it in a panel and press `e`, or run
 **RaptorPack: Edit Routine…**. It's the same float with your answers filled in, and also
 has the model, session, tab and time limit. `Ctrl+S` saves from any step.
 
@@ -138,9 +138,9 @@ In the ROUTINES box of the sidecar and the Dashboard, and on the Routines page:
 | `Space` | Switch it on or off |
 | `r` | Run it now |
 | `Enter` | Go to the agent that runs, or open the newest run. If that one was skipped, pick an earlier one on the Routines page |
-| `x` | Skip its missed starts. On the Routines page it deletes a routine that missed none |
+| `x` | Delete it, after a question. If it missed starts, `x` skips those instead |
 | `+` | Add a routine. `+ add` in the box's title does the same |
-| `e` | Edit it, on the Routines page only |
+| `e` | Edit it |
 | `]` `[` | Go to its runs and back, on the Routines page only. There `↑` `↓` select a run, and `Enter` opens it |
 
 With the mouse, a click selects a routine or a run, and a second click opens it.

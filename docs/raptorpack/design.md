@@ -1935,7 +1935,7 @@ it is one column. Routines has the list by folder, and the selected routine with
 | `←` `→`, `h` `l` | Selects the agent before or after in the tab |
 | `Enter` | Opens the selected post in CHAT or the selected routine's run in ROUTINES, else goes to the selected agent |
 | `m` | Asks for a message to the selected agent, see "2.6" |
-| `Space`, `r`, `x`, `+` | With a routine selected: switches it, runs it, skips its missed starts. `+` adds one. On the Routines page also `e` edits, `x` deletes one that missed nothing, and `]` `[` go to its runs and back |
+| `Space`, `r`, `x`, `e`, `+` | With a routine selected: switches it, runs it, skips its missed starts or deletes one that missed nothing. `e` edits it, and `+` adds one. On the Routines page `]` `[` go to its runs and back |
 | `,` | Opens or closes the settings page |
 | `a` | Shows all sessions, or only the Dashboard's own |
 | `q`, `Esc` | Closes the Dashboard. `Esc` closes the settings page first |

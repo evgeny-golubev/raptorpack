@@ -540,7 +540,9 @@ if err then error(err) end" >/dev/null || return 1
 	wait_capture "$SIDE" "exit 1" || return 1
 	rm -f "$N/cli.fail"
 	press "$S" "$SIDE" r r || return 1
-	wait_cli_log "routine run --no-wait -- Triage"
+	wait_cli_log "routine run --no-wait -- Triage" || return 1
+	press "$S" "$SIDE" e e || return 1
+	wait_cli_log "routine ask edit --block $SIDE -- Triage"
 }
 
 # The help opens with the ? of a US keyboard and closes with Escape; the footer

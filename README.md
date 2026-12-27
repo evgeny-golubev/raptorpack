@@ -163,8 +163,8 @@ details.
 | --- | --- |
 | `↑` `↓` | Select an agent without leaving the sidecar, then its Hub runs in AGENTS, its requests in OPEN and the ROUTINES |
 | `Enter` | Go to the selected agent's pane, show or minimize the selected Hub run, answer the selected request, or open the selected routine's run |
-| `x` | Stop the selected Hub run, cancel the selected request, or skip the missed starts of the selected routine |
-| `Space` and `r` | Switch the selected routine on or off, and run it now |
+| `x` | Stop the selected Hub run, cancel the selected request, or delete the selected routine, which asks first. If the routine missed starts, `x` skips those |
+| `Space`, `r` and `e` | Switch the selected routine on or off, run it now, and edit it |
 | `+` | Add a routine |
 | `[` `]` and `z` | Go to the box above or below, and fold it |
 | `PgUp` `PgDn` `Home` `End` | Scroll, as the wheel does |
@@ -393,7 +393,7 @@ last hour's prompts), and a card for each agent of the selected tab. The second 
 | `←` `→` | Select an agent of the tab |
 | `Enter` | Go to the agent. In CHAT open the selected message, as a click does, and in ROUTINES the selected routine's run |
 | `m` | Write a message to the selected agent, if it's done or idle |
-| `Space` `r` `x` `+` | [Switch, run, skip and add routines](docs/raptorpack/routines.md#keys) |
+| `Space` `r` `e` `x` `+` | [Switch, run, edit, delete or skip, and add routines](docs/raptorpack/routines.md#keys) |
 | `PgUp` `PgDn` `g` | Scroll the page, or CHAT when it has the keys. `g` goes to the top of the page |
 | `a` | All sessions, or only this one |
 | `,` | Open or close the [settings](#settings) |

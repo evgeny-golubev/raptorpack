@@ -38,7 +38,8 @@ tasks on a schedule.
 
 - **Routines.** A routine is a saved prompt for a project folder. It starts an agent
   on a schedule or when you run it, and you read the answers in CHAT and on the
-  Dashboard's new Routines page. Add one with **RaptorPack: Add Routine…**, `+` in a
+  Dashboard's new Routines page. With one selected, `e` edits it and `x` deletes it, in the
+  sidecar too. Add one with **RaptorPack: Add Routine…**, `+` in a
   panel, or `raptorpack routine add`. A float takes you through the steps, and keeps your
   answers when you click elsewhere.
   [How it works →](docs/raptorpack/routines.md)
