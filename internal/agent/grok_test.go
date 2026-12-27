@@ -106,10 +106,12 @@ func (e *grokTestEnv) children(s *Session, done ...string) []Subagent {
 }
 
 type grokTestSession struct {
-	env  *grokTestEnv
-	path string
-	ids  []string
-	call string // that started it, for a subagent
+	env     *grokTestEnv
+	path    string
+	ids     []string
+	call    string // that started it, for a subagent
+	turns   []grokTurn
+	pending string
 }
 
 func (e *grokTestEnv) session(id, call string, messages ...string) *grokTestSession {
@@ -155,9 +157,16 @@ func (s *grokTestSession) setRoot(data string) {
 			}
 			data += grokTestField(1, string(raw))
 		}
+		if s.pending != "" {
+			data += grokTestField(4, s.pending)
+		}
 		data += grokTestField(5, "\x08\xc0\x3e\x10\x80\x7d") // 8000 of 16000 tokens
 		data += grokTestField(9, "file:///src/g") + "\xd0\x01\x07"
 		data += grokTestField(38, grokCallPrefix+s.call)
+		for _, turn := range s.turns {
+			value := binary.AppendUvarint([]byte("\x0a\x01x\x10\x02\x18"), turn.start)
+			data += grokTestField(52, string(binary.AppendUvarint(append(value, 0x20), turn.end)))
+		}
 	}
 	root := s.env.blobID()
 	s.blob(root, data)
@@ -251,6 +260,38 @@ func TestGrokSession(t *testing.T) {
 	}
 }
 
+func TestGrokTimes(t *testing.T) {
+	e := grokTest(t)
+	chat := e.session("chat", "", `{"role":"user","content":"<user_info></user_info>"}`, grokTestUser, `{"role":"tool","content":[]}`, grokTestAnswer, grokTestUser)
+	chat.turns = []grokTurn{{1_800_000_001_900, 1_800_000_009_100}, {start: 1_800_000_020_000}}
+	chat.setRoot("")
+	p := e.open(81, "chat")
+	times := func() (all []int64) {
+		for line := range strings.Lines(testRead(t, e.get(p).Transcript)) {
+			var m struct{ RexAt int64 }
+			if err := json.Unmarshal([]byte(line), &m); err != nil {
+				t.Fatal(err)
+			}
+			all = append(all, m.RexAt)
+		}
+		return all
+	}
+	want := []int64{0, 1_800_000_001, 0, 1_800_000_009, 1_800_000_020}
+	if got := times(); !slices.Equal(got, want) {
+		t.Errorf("got %d, want %d", got, want)
+	}
+	chat.turns[1].end = 1_800_000_030_000
+	chat.add(grokTestAnswer)
+	if got := times(); !slices.Equal(got, append(want, 1_800_000_030)) {
+		t.Errorf("once the second turn has ended: %d", got)
+	}
+	chat.turns = chat.turns[:1] // as after a summary
+	chat.add(grokTestAnswer)
+	if got := times(); len(got) != 7 || got[6] < e.now {
+		t.Errorf("without a match: %d", got)
+	}
+}
+
 func TestGrokMissingBlob(t *testing.T) {
 	e := grokTest(t)
 	chat := e.session("chat", "", grokTestUser, grokTestAnswer)
@@ -339,15 +380,15 @@ func TestGrokUnknownFormat(t *testing.T) {
 
 func TestGrokSubagents(t *testing.T) {
 	e := grokTest(t)
-	logs := filepath.Join(e.home(), "agent-host/projects/src-g/agent-transcripts")
+	folder := filepath.Join(e.home(), "agent-host/projects/src-g/agent-transcripts/parent/subagents")
 	child := func(id, call string, messages ...string) *grokTestSession {
 		s := e.session(id, call, messages...)
-		testWrite(t, filepath.Join(logs, "parent/subagents", id, id+".jsonl"), "{}\n")
-		at := time.Unix(e.now-100+int64(e.blobs), 0)
-		if err := os.Chtimes(filepath.Join(logs, "parent/subagents", id), at, at); err != nil {
-			t.Fatal(err)
-		}
+		s.turns = []grokTurn{{start: uint64(1e12 + e.blobs)}}
+		s.setRoot("")
 		return s
+	}
+	call := func(id, name, args string) string {
+		return `{"role":"assistant","content":[{"type":"reasoning","text":""},{"type":"tool-call","toolCallId":"` + id + `","toolName":"` + name + `","args":` + args + `}]}`
 	}
 	parent := e.session("parent", "", grokTestUser)
 	p := e.open(98, "parent")
@@ -356,23 +397,31 @@ func TestGrokSubagents(t *testing.T) {
 	if got := e.children(s); len(got) != 0 {
 		t.Errorf("no subagents: %+v", got)
 	}
-	testWrite(t, filepath.Join(logs, "parent/parent.jsonl"), `{"role":"user","message":{"content":[{"type":"text","text":"subagent_type"}]}}
-{"role":"assistant","message":{"content":[{"type":"tool_use","id":"t1\nfc_1","name":"CallDynamicTool","input":{"namespace":"n","toolName":"Task","arguments":{"description":"Check hub","subagent_type":"generalPurpose"}}},{"type":"tool_use","id":"t2","name":"Task","input":{"description":"Direct","subagent_type":"explore"}}]}}
-`)
+
+	// While they run, only the unfinished message names them.
+	parent.pending = call(`t1\nfc_1`, "CallDynamicTool", `{"namespace":"n","toolName":"Task","arguments":{"description":"Check hub","subagent_type":"generalPurpose"}}`)
+	parent.setRoot("")
+	e.session("starting", "")
+	testDB(t, e.db("starting"), "DELETE FROM ItemTable")
+	child("other", "t9", grokTestUser)
 	kid := child("kid", "t1\nfc_1", grokTestUser)
+	want := []Subagent{{ID: "kid", Transcript: e.copies.path("kid"), Type: "generalPurpose", Description: "Check hub"}}
+	if got := e.children(e.get(p)); !reflect.DeepEqual(got, want) {
+		t.Errorf("while it runs: got %+v, want %+v", got, want)
+	}
+
+	parent.pending = ""
+	parent.add(strings.Replace(call("t2", "Task", `{"description":"Direct","subagent_type":"explore"}`), "reasoning", "text", 1),
+		call(`t1\nfc_1`, "CallDynamicTool", `{"toolName":"Task","arguments":{"description":"Check hub","subagent_type":"generalPurpose"}}`))
 	child("direct", "t2", grokTestUser)
-	child("unnamed", "", grokTestUser)
-	testWrite(t, filepath.Join(logs, "parent/subagents/kid.jsonl"), "{}\n")
-	if err := os.MkdirAll(filepath.Join(logs, "parent/subagents/starting"), 0o700); err != nil {
-		t.Fatal(err)
+	child("a-later-one", "", grokTestUser)
+	for _, id := range []string{"a-later-one", "direct", "kid", "starting"} {
+		testWrite(t, filepath.Join(folder, id, id+".jsonl"), "{}\n")
 	}
-	want := []Subagent{
-		{ID: "kid", Transcript: e.copies.path("kid"), Type: "generalPurpose", Description: "Check hub"},
-		{ID: "direct", Transcript: e.copies.path("direct"), Type: "explore", Description: "Direct"},
-		{ID: "unnamed", Transcript: e.copies.path("unnamed")},
-		{ID: "starting"},
-	}
-	if got := e.children(s); !reflect.DeepEqual(got, want) {
+	testWrite(t, filepath.Join(folder, "kid.jsonl"), "{}\n")
+	want = append(want, Subagent{ID: "direct", Transcript: e.copies.path("direct"), Type: "explore", Description: "Direct"},
+		Subagent{ID: "a-later-one", Transcript: e.copies.path("a-later-one")}, Subagent{ID: "starting"})
+	if got := e.children(e.get(p)); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"encoding/hex"
@@ -65,7 +66,12 @@ type grokRoot struct {
 	id           string
 	used, window uint64 // tokens
 	call         string // of the parent's tool that started this subagent
+	pending      string // the message whose tools run, which isn't among the others yet
+	turns        []grokTurn
 }
+
+// grokTurn has the times in ms. A turn that runs has no end.
+type grokTurn struct{ start, end uint64 }
 
 type grokMeta struct {
 	Manifest struct {
@@ -89,9 +95,10 @@ type grokMessage struct {
 }
 
 type grokPart struct {
-	Type   string `json:"type"`
-	Text   string `json:"text"`
-	CallID string `json:"toolCallId"`
+	Type   string   `json:"type"`
+	Text   string   `json:"text"`
+	CallID string   `json:"toolCallId"`
+	Args   grokTask `json:"args"`
 }
 
 func (g *grokAdapter) home() string {
@@ -211,13 +218,15 @@ const grokBlob = "agentKv:blob:" // before a blob's ID in its key
 
 const grokCallPrefix = "subagent-task-"
 
-// grokReadRoot reads a root blob, which is protobuf: 1 is a message's ID, 5 the
-// context's use and size, and 38 names the call that started a subagent.
+// grokReadRoot reads a root blob, which is protobuf: 1 is a message's ID, 4 the
+// message whose tools run, 5 the context's use and size, 38 names the call that started a subagent, and 52 is a turn.
 func grokReadRoot(data []byte) (ids []string, root grokRoot, ok bool) {
 	ok = grokFields(data, func(field, _ uint64, value []byte) {
 		switch field {
 		case 1:
 			ids = append(ids, hex.EncodeToString(value))
+		case 4:
+			root.pending = string(value)
 		case 5:
 			grokFields(value, func(field, number uint64, _ []byte) {
 				switch field {
@@ -232,6 +241,17 @@ func grokReadRoot(data []byte) (ids []string, root grokRoot, ok bool) {
 			if root.call == string(value) {
 				root.call = ""
 			}
+		case 52:
+			var turn grokTurn
+			grokFields(value, func(field, number uint64, _ []byte) {
+				switch field {
+				case 3:
+					turn.start = number
+				case 4:
+					turn.end = number
+				}
+			})
+			root.turns = append(root.turns, turn)
 		}
 	})
 	bad := slices.ContainsFunc(ids, func(id string) bool { return len(id) != 64 })
@@ -282,6 +302,21 @@ func grokFields(data []byte, each func(field, number uint64, value []byte)) bool
 
 var grokLineID = regexp.MustCompile(`^\{"rexId":"([0-9a-f]+)",`)
 
+// root reads a session's root blob. Without IDs it isn't in the database yet.
+func (g *grokAdapter) root(ctx context.Context, id, rootID string) ([]string, grokRoot, error) {
+	db := g.db(id)
+	rows, err := queryDB(ctx, db, "SELECT value FROM cursorDiskKV WHERE key = ?", grokBlob+rootID)
+	if err != nil || len(rows) == 0 || rows[0].text("value") == "" {
+		return nil, grokRoot{}, err
+	}
+	ids, root, ok := grokReadRoot([]byte(rows[0].text("value")))
+	if !ok {
+		return nil, grokRoot{}, grokUnknown(db)
+	}
+	root.id = rootID
+	return ids, root, nil
+}
+
 // sync copies the session's messages when its root changed, and returns the
 // copy's path. While a blob isn't in the database yet, that is the last full copy,
 // or empty without one. Blob IDs are hashes of the content, so the same root has
@@ -301,30 +336,22 @@ func (g *grokAdapter) sync(ctx context.Context, id, rootID string) (string, erro
 	if rootID == "" {
 		return kept, nil
 	}
-	rows, err := queryDB(ctx, db, "SELECT value FROM cursorDiskKV WHERE key = ?", grokBlob+rootID)
+	ids, root, err := g.root(ctx, id, rootID)
 	if err != nil {
 		return "", err
 	}
-	if len(rows) == 0 || rows[0].text("value") == "" {
+	if ids == nil {
 		return kept, nil
 	}
-	ids, root, ok := grokReadRoot([]byte(rows[0].text("value")))
-	if !ok {
-		return "", grokUnknown(db)
-	}
-	root.id = rootID
-
 	lines := map[string][]byte{}
 	for line := range bytes.Lines(old) {
 		if m := grokLineID.FindSubmatch(line); m != nil && bytes.HasSuffix(line, []byte("\n")) {
 			lines[string(m[1])] = line
 		}
 	}
-	// Grok keeps no times, so a message that came after the first copy gets
-	// the time at which a copy first saw it.
-	stamp := ""
+	seen := int64(0)
 	if len(lines) > 0 {
-		stamp = fmt.Sprintf(`"rexAt":%d,`, time.Now().Unix())
+		seen = time.Now().Unix()
 	}
 	var missing []string
 	for _, id := range ids {
@@ -333,6 +360,7 @@ func (g *grokAdapter) sync(ctx context.Context, id, rootID string) (string, erro
 		}
 	}
 	if len(missing) > 0 {
+		texts := map[string]string{}
 		list, err := json.Marshal(missing)
 		if err != nil {
 			return "", err
@@ -342,8 +370,15 @@ func (g *grokAdapter) sync(ctx context.Context, id, rootID string) (string, erro
 			return "", err
 		}
 		for _, r := range rows {
-			id := strings.TrimPrefix(r.text("key"), grokBlob)
-			lines[id] = grokLine(id, stamp, r.text("value"))
+			texts[strings.TrimPrefix(r.text("key"), grokBlob)] = r.text("value")
+		}
+		times := grokTimes(ids, root.turns, func(id string) string { return cmp.Or(texts[id], string(lines[id])) })
+		for id, text := range texts {
+			stamp := ""
+			if at := cmp.Or(times[id], seen); at != 0 {
+				stamp = fmt.Sprintf(`"rexAt":%d,`, at)
+			}
+			lines[id] = grokLine(id, stamp, text)
 		}
 	}
 
@@ -363,6 +398,35 @@ func (g *grokAdapter) sync(ctx context.Context, id, rootID string) (string, erro
 }
 
 // grokLine is empty for a blob that isn't a message.
+// grokTimes has the times that are known, in seconds: a turn's start for its prompt,
+// and its end for its last message. Grok keeps none with a message, so any other gets
+// the time at which a copy first saw it, or none in the first copy. When it has
+// another number of prompts than of turns, as after a summary, nothing is known.
+func grokTimes(ids []string, turns []grokTurn, text func(id string) string) map[string]int64 {
+	var prompts []int
+	for i, id := range ids {
+		var m grokMessage
+		if t := text(id); strings.Contains(t, "<user_query>") && transcript.Decode([]byte(t), &m) == nil && m.Role == "user" {
+			prompts = append(prompts, i)
+		}
+	}
+	if len(prompts) != len(turns) {
+		return nil
+	}
+	times := map[string]int64{}
+	for i, turn := range turns {
+		last := len(ids) - 1
+		if i+1 < len(prompts) {
+			last = prompts[i+1] - 1
+		}
+		if last > prompts[i] {
+			times[ids[last]] = int64(turn.end / 1000)
+		}
+		times[ids[prompts[i]]] = int64(turn.start / 1000)
+	}
+	return times
+}
+
 func grokLine(id, stamp, text string) []byte {
 	body, ok := strings.CutPrefix(strings.TrimLeft(text, grokSpace), "{")
 	body = strings.TrimLeft(body, grokSpace)
@@ -421,112 +485,129 @@ func grokState(path string) State {
 	return Idle
 }
 
-// grokTask has the names under which Grok's log keeps the call of a subagent. The
-// tool is behind CallDynamicTool, or called by itself.
+// grokTask are a subagent call's arguments. The tool is behind CallDynamicTool, or
+// called by itself.
 type grokTask struct {
 	Type        string    `json:"subagent_type"`
 	Description string    `json:"description"`
 	Arguments   *grokTask `json:"arguments"`
 }
 
-// grokTasks are the calls in a session's own log, by ID. It has them as soon as they
-// start, and the database once they end.
-func grokTasks(log string) map[string]grokTask {
-	tasks := map[string]grokTask{}
-	data, _ := os.ReadFile(log)
-	for line := range bytes.Lines(data) {
-		if !bytes.Contains(line, []byte(`"subagent_type"`)) {
-			continue
-		}
-		var m struct {
-			Message struct {
-				Content []struct {
-					ID    string   `json:"id"`
-					Input grokTask `json:"input"`
-				} `json:"content"`
-			} `json:"message"`
-		}
-		_ = transcript.Decode(line, &m)
-		for _, call := range m.Message.Content {
-			if call.Input.Arguments != nil {
-				call.Input = *call.Input.Arguments
-			}
-			tasks[call.ID] = call.Input
+// grokCalls adds the calls and results of a message to tasks and ended, by call ID.
+func grokCalls(message []byte, tasks map[string]grokTask, ended map[string]bool) {
+	var m grokMessage
+	_ = transcript.Decode(message, &m)
+	for _, part := range grokParts(m.Content) {
+		switch {
+		case part.Type == "tool-result":
+			ended[part.CallID] = true
+		case part.Type != "tool-call":
+		case part.Args.Arguments != nil:
+			tasks[part.CallID] = *part.Args.Arguments
+		default:
+			tasks[part.CallID] = part.Args
 		}
 	}
-	return tasks
 }
 
-// grokEnded has the calls whose results are in a copy.
-func grokEnded(copied string) map[string]bool {
-	ended := map[string]bool{}
-	data, _ := os.ReadFile(copied)
-	for line := range bytes.Lines(data) {
-		if !bytes.Contains(line, []byte(`"tool-result"`)) {
+// started are the sessions that these calls started, but for the known ones. Grok
+// can take until a subagent's end to give it a folder.
+func (g *grokAdapter) started(ctx context.Context, s *Session, calls map[string]grokTask, known []string) (ids []string, err error) {
+	entries, err := readDir(filepath.Dir(filepath.Dir(g.db(s.ID))))
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range grokSince(entries, s.Started) {
+		if id == s.ID || slices.Contains(known, id) {
 			continue
 		}
-		var m grokMessage
-		_ = transcript.Decode(line, &m)
-		for _, part := range grokParts(m.Content) {
-			if part.Type == "tool-result" {
-				ended[part.CallID] = true
-			}
+		meta, err := g.meta(ctx, id)
+		if err != nil {
+			continue
+		}
+		if _, root, err := g.root(ctx, id, meta.Manifest.Root); err == nil && root.call != "" && calls[root.call] != (grokTask{}) {
+			ids = append(ids, id)
 		}
 	}
-	return ended
+	return ids, ctx.Err()
 }
 
-// Subagents have a folder each beside the session's own log. One is finished once
-// its copy ends with an answer or the parent has the call's result.
+// grokSince are the sessions with a folder that changed since then.
+func grokSince(entries []fs.DirEntry, started int64) (ids []string) {
+	for _, e := range entries {
+		info, err := e.Info()
+		if err == nil && e.IsDir() && ValidID(e.Name()) && info.ModTime().Unix() >= started-startSlack {
+			ids = append(ids, e.Name())
+		}
+	}
+	return ids
+}
+
+// Subagents are sessions too. One is finished once its copy ends with an answer or
+// the parent has the call's result.
 func (g *grokAdapter) Subagents(ctx context.Context, s *Session, done map[string]bool) ([]Subagent, error) {
 	if !ValidID(s.ID) {
 		return nil, nil
 	}
 	return g.subagents.get(grokParent{s.ID, s.Started}, func() ([]Subagent, error) {
-		logs, err := filepath.Glob(filepath.Join(g.home(), "agent-host", "projects", "*", "agent-transcripts", s.ID))
-		if err != nil || len(logs) == 0 {
-			return nil, err
-		}
-		entries, err := readDir(filepath.Join(logs[0], "subagents"))
+		var children []string
+		folders, err := filepath.Glob(filepath.Join(g.home(), "agent-host", "projects", "*", "agent-transcripts", s.ID, "subagents"))
 		if err != nil {
 			return nil, err
 		}
-		type child struct {
-			id string
-			at time.Time
-		}
-		var children []child
-		for _, e := range entries {
-			info, err := e.Info()
-			if err == nil && e.IsDir() && ValidID(e.Name()) && info.ModTime().Unix() >= s.Started-startSlack {
-				children = append(children, child{e.Name(), info.ModTime()})
+		for _, folder := range folders {
+			entries, err := readDir(folder)
+			if err != nil {
+				return nil, err
 			}
+			children = append(children, grokSince(entries, s.Started)...)
+		}
+
+		tasks, ended := map[string]grokTask{}, map[string]bool{}
+		if root := g.copied[s.ID]; root.pending != "" {
+			grokCalls([]byte(root.pending), tasks, ended)
+			started, err := g.started(ctx, s, tasks, children)
+			if err != nil {
+				return nil, err
+			}
+			children = append(children, started...)
 		}
 		if len(children) == 0 {
 			return nil, nil
 		}
-		slices.SortStableFunc(children, func(a, b child) int { return a.at.Compare(b.at) })
+		copied, _ := os.ReadFile(s.Transcript)
+		for line := range bytes.Lines(copied) {
+			if bytes.Contains(line, []byte(`"toolCallId"`)) {
+				grokCalls(line, tasks, ended)
+			}
+		}
 
-		tasks, ended := grokTasks(filepath.Join(logs[0], s.ID+".jsonl")), grokEnded(s.Transcript)
 		var all []Subagent
-		for _, c := range children {
-			path := g.copies.path(c.id)
-			if _, err := fileInfo(path); !done[c.id] || err != nil || g.copied[c.id].id == "" {
+		for _, id := range children {
+			path := g.copies.path(id)
+			if _, err := fileInfo(path); !done[id] || err != nil || g.copied[id].id == "" {
 				// One that can't be read is listed without a transcript.
 				path = ""
-				if meta, err := g.meta(ctx, c.id); err == nil {
-					path, _ = g.sync(ctx, c.id, meta.Manifest.Root)
+				if meta, err := g.meta(ctx, id); err == nil {
+					path, _ = g.sync(ctx, id, meta.Manifest.Root)
 				}
 			}
-			call := g.copied[c.id].call
+			call := g.copied[id].call
 			all = append(all, Subagent{
-				ID:          c.id,
+				ID:          id,
 				Transcript:  path,
 				Type:        tasks[call].Type,
 				Description: tasks[call].Description,
-				Finished:    done[c.id] || ended[call] || grokState(path) == Idle,
+				Finished:    done[id] || ended[call] || grokState(path) == Idle,
 			})
 		}
+		started := func(s Subagent) uint64 {
+			if turns := g.copied[s.ID].turns; len(turns) > 0 {
+				return turns[0].start
+			}
+			return math.MaxUint64
+		}
+		slices.SortStableFunc(all, func(a, b Subagent) int { return cmp.Compare(started(a), started(b)) })
 		return all, ctx.Err()
 	})
 }

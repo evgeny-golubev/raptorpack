@@ -17,12 +17,19 @@ func init() {
 // order. Grok logs no permission checks, so the gate stays empty.
 type grokParser struct{}
 
-// grokRecord is a message. Grok gives it no time: RexAt is when a copy first
-// saw it, in seconds, and missing for what the first copy had already.
+// grokRecord is a message. Grok gives it no time: RexAt, in seconds, is when its turn
+// started or ended, else when a copy first saw it, and can be missing.
 type grokRecord struct {
 	RexAt   int64           `json:"rexAt"`
 	Role    string          `json:"role"`
 	Content json.RawMessage `json:"content"`
+	Options struct {
+		Cursor struct {
+			Result struct {
+				IsError bool `json:"isError"`
+			} `json:"highLevelToolCallResult"`
+		} `json:"cursor"`
+	} `json:"providerOptions"`
 }
 
 type grokPart struct {
@@ -68,12 +75,13 @@ func (grokParser) Record(s *State, line []byte) error {
 	parts := grokParts(r.Content)
 	switch r.Role {
 	case "user":
-		s.grokUser(grokText(parts))
+		s.grokUser(grokText(parts), r.RexAt)
 	case "assistant":
 		s.grokAssistant(parts, r.RexAt > 0)
 	case "tool":
 		for _, part := range parts {
 			if part.Type == "tool-result" {
+				part.IsError = part.IsError || r.Options.Cursor.Result.IsError
 				s.grokResult(part)
 			}
 		}
@@ -160,10 +168,11 @@ func (p grokPart) args() grokArgs {
 
 var grokWorkspace = regexp.MustCompile(`Workspace Path:[ \t]*([^\n]+)`)
 
-func (s *State) grokUser(text string) {
+func (s *State) grokUser(text string, seen int64) {
 	clear(s.Waiting)
 	clear(s.Tools)
-	if at := grokPromptAt(text); at != 0 {
+	// It has only the minute. A copy may have seen the prompt long after it.
+	if at := grokPromptAt(text); at != 0 && (seen < at || seen > at+70) {
 		s.At = grokStamp(at)
 	}
 	start := strings.TrimLeft(text, space)
@@ -222,6 +231,10 @@ func (s *State) grokResult(part grokPart) {
 	delete(s.Tools, part.ToolCallID)
 	args, _ := call.Input.Args.(grokArgs)
 	failed := part.IsError
+	if call.Name == "Task" && !failed {
+		s.Turn.Agents++
+		s.log("agent", "done · "+cmp.Or(args.Description, "subagent"), "")
+	}
 	if call.Name == "Shell" {
 		exitFailed, line := grokShellResult(grokText(grokParts(part.Result)))
 		failed = failed || exitFailed

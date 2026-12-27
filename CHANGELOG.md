@@ -27,8 +27,8 @@ now on, and `raptorpack hub run cursor` does too.
 
 ### What's new
 
-- **Grok's sessions show in full:** effort and context %, and each subagent's name
-  while it still runs. [How it works →](agents/README.md#grok)
+- **Grok's sessions show in full:** effort, context %, the exact length of a
+  turn, and each subagent's name while it still runs. [How it works →](agents/README.md#grok)
 - **Two Groks in one folder are never mixed up.** Each pane's session comes from Grok's
   own list, and isn't guessed from the folder.
 - **Questions reach a busy Grok.** Hooks hand it a request from another agent between

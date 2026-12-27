@@ -145,3 +145,32 @@ func TestGrokDynamicTool(t *testing.T) {
 	}
 	equal(t, "tool", a.Tools[0], "Task count files")
 }
+
+func TestGrokExactTimes(t *testing.T) {
+	s := NewState("grok")
+	for _, line := range []string{
+		`{"rexAt":1796589221,"role":"user","content":"<timestamp>Sunday, Dec 6, 2026, 9:33 PM (UTC+1)</timestamp><user_query>go</user_query>"}`,
+		`{"role":"assistant","content":[{"type":"tool-call","toolCallId":"t","toolName":"CallDynamicTool","args":{"toolName":"Task","arguments":{"description":"nap"}}}]}`,
+		`{"role":"tool","content":[{"type":"tool-result","toolCallId":"t","toolName":"CallDynamicTool","result":"ok"}]}`,
+		`{"rexAt":1796589248,"role":"assistant","content":[{"type":"text","text":"Done."}]}`,
+	} {
+		s.record([]byte(line))
+	}
+	equal(t, "turn", fmt.Sprint(s.Turn.At, " ", msText(s.Turn.MS), " ", s.Turn.Agents), "1796589221 27000 1")
+	s.record([]byte(`{"rexAt":1796599999,"role":"user","content":"<timestamp>Sunday, Dec 6, 2026, 9:40 PM (UTC+1)</timestamp><user_query>go</user_query>"}`))
+	equal(t, "a prompt that was seen late", s.Turn.At, int64(1796589600))
+}
+
+func TestGrokErrors(t *testing.T) {
+	s := NewState("grok")
+	for _, line := range []string{
+		`{"role":"user","content":"go"}`,
+		`{"role":"assistant","content":[{"type":"tool-call","toolCallId":"a","toolName":"StrReplace","args":{"path":"/a","old_string":"x","new_string":"y"}},` +
+			`{"type":"tool-call","toolCallId":"b","toolName":"CallDynamicTool","args":{"toolName":"Task","arguments":{"description":"nap"}}}]}`,
+		`{"role":"tool","content":[{"type":"tool-result","toolCallId":"a","result":"Error"}],"providerOptions":{"cursor":{"highLevelToolCallResult":{"isError":true}}}}`,
+		`{"role":"tool","content":[{"type":"tool-result","toolCallId":"b","result":"Error"}],"providerOptions":{"cursor":{"highLevelToolCallResult":{"isError":true}}}}`,
+	} {
+		s.record([]byte(line))
+	}
+	equal(t, "turn", fmt.Sprint(s.Turn.Edits, " ", s.Turn.Agents, " ", s.Turn.Errors), "0 0 2")
+}

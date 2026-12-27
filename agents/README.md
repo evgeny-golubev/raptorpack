@@ -317,21 +317,23 @@ session's ID, which `lsof` shows. So two Groks in one folder are never mixed up.
 the context, and its root blob lists the messages in order. Whenever they change, the
 adapter copies them to
 `~/.local/state/raptorpack/transcripts/grok/<session>.jsonl`, one JSON message
-per line. Each line gets the message's ID (`rexId`). A message that came
-after the first copy also gets the time a copy first saw it (`rexAt`), since
-a message has no time of its own. Copies untouched for 30 days are deleted. The JSON
+per line. Each line gets the message's ID (`rexId`), and a time (`rexAt`), since a
+message has none of its own: for a prompt and for the last message of a turn, when the
+turn started or ended by the database, and for others when a copy first saw them.
+What the first copy finds in the middle of a turn has no time. Copies untouched for 30 days are deleted. The JSON
 log isn't enough by itself: it has no results of commands and tools.
 
 - Your prompts are the text inside `<user_query>`; the `<user_info>` preamble
   Grok adds to the first message is skipped.
 - `Shell` calls count as commands. `Write`, `Edit`, `StrReplace`, `MultiEdit`
   and `Delete` count as edits, without line numbers.
-- A turn starts at the `<timestamp>` in each prompt and ends at an answer with no
-  tool calls. Its length shows only when that answer has a `rexAt`, so turns that
-  ended before the sidecar first copied the session have none.
-- A subagent is a session of its own, with a folder in the log folder of its parent.
-  Its type and description come from the parent's log and show while it runs. It is
-  finished once its session ends with an answer, or once the parent has the result.
+- A turn ends at an answer with no tool calls. After a summary the database's turns no
+  longer match the messages. Then the prompt's `<timestamp>` is the start, which has only
+  the minute, and turns that ended before the first copy have no length.
+- A subagent is a session of its own, which names the call that started it. The parent's
+  database has that call, with the subagent's type and description, from the start. Ended
+  subagents have a folder in the log folder of their parent. A subagent is finished
+  once its session ends with an answer, or once the parent has the result.
 
 **What a Grok pane doesn't show:** GATE and usage limits.
 

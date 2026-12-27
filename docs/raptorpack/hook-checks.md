@@ -305,6 +305,10 @@ a plugin folder that no list has.
 | OpenCode 1 | Subagent | | | not checked |
 | OpenCode 1 | Daemon restart while idle | | | not checked |
 | OpenCode 1 | Cancelled turn | | | not checked |
+| Grok | Busy | 2.0.25 | 2026-12-27 | passed, with a request from `raptorpack ask` |
+| Grok | End of a turn | 2.0.25 | 2026-12-27 | passed with a hook of the same output, not with ours |
+| Grok | Idle | 2.0.25 | 2026-12-27 | a request arrived as a typed line and was answered |
+| Grok | Subagent | | | not checked |
 
 ### Codex 0.178.0
 
