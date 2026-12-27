@@ -37,7 +37,6 @@ const (
 )
 
 // claudeKnown are the marketplace's plugins, with the names that they had in 1.x.
-// RaptorPack 3's marketplace has those too, and is also called raptorpack.
 var claudeKnown = []claudeName{
 	{claudePluginID, "rex-flow"},
 	{"raptorpack-task-list@" + claudeMarketplace, "rex-sidecar-task-list"},
@@ -46,21 +45,17 @@ var claudeKnown = []claudeName{
 
 type claudeName struct{ id, was string }
 
-// oldHere and oldThere return the plugin's ID from before it was renamed, in a
-// marketplace of our name and in the old one.
-func (n claudeName) oldHere() string  { return n.was + "@" + claudeMarketplace }
-func (n claudeName) oldThere() string { return n.was + "@" + claudeOldMarketplace }
-
-func (n claudeName) old() []string { return []string{n.oldHere(), n.oldThere()} }
+// old returns the plugin's ID in the old marketplace.
+func (n claudeName) old() string { return n.was + "@" + claudeOldMarketplace }
 
 // from returns the IDs that the plugin has in the marketplaces that setup is
 // about to remove, the one that counts most first.
 func (n claudeName) from(files claudeFiles) (ids []string) {
 	if files.theirs != "" {
-		ids = append(ids, n.id, n.oldHere())
+		ids = append(ids, n.id)
 	}
 	if files.old {
-		ids = append(ids, n.oldThere())
+		ids = append(ids, n.old())
 	}
 	return ids
 }
@@ -294,9 +289,6 @@ func (it Item) claudeEarlierPlugin() *claudeEarlierPlugin {
 	}
 	id := claudePluginID
 	if files.installed[id] == "" {
-		id = claudeKnown[0].oldHere()
-	}
-	if files.installed[id] == "" {
 		return p
 	}
 	f, err := it.claudeSettings()
@@ -372,32 +364,12 @@ func (it Item) claudeGiveOptions(p *claudeEarlierPlugin) error {
 	return f.Write(out, false) // setup made the backup
 }
 
-// claudeIsV3 tells whether the listed plugin is RaptorPack 3's by now, though 2.0
-// listed it.
-func (it Item) claudeIsV3() bool { return it.recorded() && it.claudeFromV3() }
-
-// claudeFromV3 tells whether RaptorPack 3 installed the plugin, and setup never put its
-// own marketplace in the place of the other one. It counts as RaptorPack 3's too when
-// that one's list can't be read.
-func (it Item) claudeFromV3() bool {
-	if it.claude == nil || it.record.Marketplace != "" || it.record.ClaudeFolder != "" {
-		return false
-	}
-	files, err := it.claude.read()
-	if err != nil || files.marketplace || !files.another() && files.installed[claudePluginID] == "" {
-		return false
-	}
-	v3, err := readV3List(it.home)
-	_, listed := v3.Items[it.ID]["claude plugin "+claudePluginID]
-	return listed || err != nil
-}
-
 // claudeFrom20 tells whether 2.0's setup installed what this one is taking over. A
 // folder is the user's: 2.0 added one only when the marketplace before came from it.
 func (it Item) claudeFrom20() bool {
 	r := it.record
 	files, _ := it.claude.read()
-	return it.recorded() && files.folder == "" && r.Marketplace == "" && (r.ClaudeFolder == "" || r.ClaudeUnfinished) && !it.claudeFromV3()
+	return it.recorded() && files.folder == "" && r.Marketplace == "" && (r.ClaudeFolder == "" || r.ClaudeUnfinished)
 }
 
 // claudeLeftFolder returns the folder that the plugin comes from when that isn't ours,
@@ -568,7 +540,7 @@ func claudeRenamedNote(files claudeFiles) string {
 	note := fmt.Sprintf("The marketplace %s is now %s.", claudeOldMarketplace, claudeMarketplace)
 	var back []string
 	for _, n := range claudeKnown {
-		if files.installed[n.oldThere()] != "" {
+		if files.installed[n.old()] != "" {
 			back = append(back, n.was+" as "+pluginName(n.id))
 		}
 	}
@@ -588,8 +560,6 @@ func (it Item) claudeReplacedNote(files claudeFiles) string {
 	for _, n := range claudeKnown {
 		if files.installed[n.id] != "" {
 			back = append(back, pluginName(n.id))
-		} else if files.installed[n.oldHere()] != "" {
-			back = append(back, n.was+" as "+pluginName(n.id))
 		}
 	}
 	if len(back) > 0 {
@@ -745,17 +715,10 @@ func (it Item) claudeKeepEarlier(before claudeFiles, carry claudeCarry) {
 		return
 	}
 	r.Marketplace = before.theirs
-	for _, id := range []string{claudePluginID, claudeKnown[0].oldHere()} {
-		if before.installed[id] == "" {
-			continue
-		}
-		if !filepath.IsAbs(before.theirs) {
-			id = claudePluginID // GitHub has only the new name by now
-		}
+	if before.installed[claudePluginID] != "" {
 		r.MarketplacePlugin = &claudeEarlierPlugin{
-			ID: id, Options: carry.Options[claudePluginID], Disabled: slices.Contains(carry.Disabled, claudePluginID),
+			ID: claudePluginID, Options: carry.Options[claudePluginID], Disabled: slices.Contains(carry.Disabled, claudePluginID),
 		}
-		return
 	}
 }
 
@@ -982,10 +945,8 @@ func (it Item) claudeMoveShow() []string {
 		if moves[n.id] == nil {
 			continue
 		}
-		for _, id := range n.old() {
-			if old, _ := claudeSetting(f, claudeConfigs, id); old != nil {
-				lines = append(lines, "- "+jsonName([]string{claudeConfigs, id}))
-			}
+		if old, _ := claudeSetting(f, claudeConfigs, n.old()); old != nil {
+			lines = append(lines, "- "+jsonName([]string{claudeConfigs, n.old()}))
 		}
 		lines = append(lines, "+ "+jsonName([]string{claudeConfigs, n.id}))
 	}
@@ -1030,14 +991,12 @@ func (it Item) claudeWriteOptions(moves map[string]json.RawMessage) error {
 				return fmt.Errorf("%s: %w", f.Path, err)
 			}
 		}
-		for _, id := range n.old() {
-			old, _ := claudeSetting(File{Path: f.Path, Data: out}, claudeConfigs, id)
-			if old == nil {
-				continue
-			}
-			if out, err = jsonRemove(out, jsonEntry{Path: []string{claudeConfigs, id}, Value: old}, nil); err != nil {
-				return fmt.Errorf("%s: %w", f.Path, err)
-			}
+		old, _ := claudeSetting(File{Path: f.Path, Data: out}, claudeConfigs, n.old())
+		if old == nil {
+			continue
+		}
+		if out, err = jsonRemove(out, jsonEntry{Path: []string{claudeConfigs, n.old()}, Value: old}, nil); err != nil {
+			return fmt.Errorf("%s: %w", f.Path, err)
 		}
 	}
 	if bytes.Equal(out, f.Data) {
@@ -1110,7 +1069,7 @@ func (c *claudePlugin) readFiles() (claudeFiles, error) {
 			if marketplace == claudeMarketplace && name != claudePluginID {
 				fromOurs = append(fromOurs, name)
 			}
-			if marketplace == claudeMarketplace && !slices.ContainsFunc(claudeKnown, func(n claudeName) bool { return id == n.id || id == n.oldHere() }) {
+			if marketplace == claudeMarketplace && !slices.ContainsFunc(claudeKnown, func(n claudeName) bool { return id == n.id }) {
 				unknown = append(unknown, id)
 			}
 		}

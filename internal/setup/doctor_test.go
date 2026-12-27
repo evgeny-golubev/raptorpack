@@ -604,11 +604,11 @@ func TestDoctorDev(t *testing.T) {
 	h.problems(doctor(binary))
 }
 
-// RaptorPack 3's setup puts its link and its line back.
+// The user puts the link and the lines of 1.x back.
 func TestDoctorExtensionsLinkIsBack(t *testing.T) {
-	h := newV3Home(t)
+	h := newLinkedHome(t)
 	s := doctorRex(t)
-	out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+	out, err := h.setupFrom(rexBinary, "", onlySwitchAndRex)
 	runWant(t, out, err, "Installed: ")
 	h.doctorPlugin(s)
 	h.doctorDaemon(doctorVersion, doctorConnected)
@@ -617,111 +617,24 @@ func TestDoctorExtensionsLinkIsBack(t *testing.T) {
 	if err := os.RemoveAll(h.extensions()); err != nil {
 		t.Fatal(err)
 	}
-	h.link(h.v3, h.extensions())
-	back := h.extensions() + " is a link to " + h.v3 + " again"
+	h.link(h.clone, h.extensions())
+	back := h.extensions() + " is a link to " + h.clone + " again"
 	r := h.doctorNow(rexBinary)
 	h.problems(r, [2]string{back, "Run `raptorpack setup --only rex-plugin`."})
-	if len(r.Links) == 0 || r.Links[0] != (LinkReport{Path: h.extensions(), Target: h.v3}) || r.Lua.Installed != "" {
+	if len(r.Links) == 0 || r.Links[0] != (LinkReport{Path: h.extensions(), Target: h.clone}) || r.Lua.Installed != "" {
 		t.Errorf("links %+v, lua %+v", r.Links, r.Lua)
 	}
-	h.edit(h.init, "\n"+switchMarker+v3HomeLine, "\n"+v3HomeLine)
+	h.edit(h.init, linkedOff, linkedLines)
 	r = h.doctorNow(rexBinary)
 	if !slices.ContainsFunc(r.Problems, func(p Problem) bool {
-		return strings.Contains(p.What, back) && strings.HasPrefix(p.Fix, "Run `raptorpack setup --only rex-plugin,switch-from-3`.")
+		return strings.Contains(p.What, back) && strings.HasPrefix(p.Fix, "Run `raptorpack setup --only rex-plugin,switch-from-1x`.")
 	}) {
 		t.Errorf("problems %+v", r.Problems)
 	}
 
-	out, err = h.setupFrom(rexBinary, "", SetupOptions{Yes: true, Only: []string{"rex-plugin", "switch-from-3"}})
+	out, err = h.setupFrom(rexBinary, "", SetupOptions{Yes: true, Only: []string{"rex-plugin", "switch-from-1x"}})
 	runWant(t, out, err, "Installed: ")
 	h.problems(h.doctorNow(rexBinary))
-}
-
-func TestDoctorV3Parts(t *testing.T) {
-	const theirs = "RaptorPack 3 installed these: "
-	for _, over20 := range []bool{false, true} {
-		h := newV3Home(t)
-		h.addAgents(over20)
-		doctorRex(t)
-		listed := readAll(t, []string{h.setupJSON(), h.Installed()})
-		r := h.doctor()
-		if readAll(t, []string{h.setupJSON(), h.Installed()}) != listed {
-			t.Error("a list changed")
-		}
-		hint := slices.IndexFunc(r.Hints, func(hint string) bool { return strings.HasPrefix(hint, theirs) })
-		if hint < 0 || !strings.Contains(r.Hints[hint], "run `raptorpack setup --only "+strings.Join(v3Agents, ",")+"`") {
-			t.Fatalf("hints %q", r.Hints)
-		}
-		for _, p := range r.Problems {
-			for _, id := range v3Agents {
-				if strings.Contains(p.What, r.item(id).Title) || strings.Contains(p.What, "hooks deliver") {
-					t.Errorf("problem %+v", p)
-				}
-			}
-		}
-
-		// What the user changed since is a problem as before.
-		skill := filepath.Join(h.Home, ".codex/skills/raptorpack-hub/SKILL.md")
-		h.edit(skill, "RaptorPack 3", "mine")
-		r = h.doctor()
-		if !slices.ContainsFunc(r.Problems, func(p Problem) bool { return strings.HasPrefix(p.What, "Codex skills: edited") }) {
-			t.Errorf("problems %+v", r.Problems)
-		}
-		h.edit(skill, "mine", "RaptorPack 3")
-
-		out, err := h.setupFrom(hookBinary, "", SetupOptions{Yes: true, Only: v3Agents})
-		runWant(t, out, err, "Installed: ")
-		r = h.doctor()
-		if slices.ContainsFunc(r.Hints, func(hint string) bool { return strings.HasPrefix(hint, theirs) }) {
-			t.Errorf("hints %q", r.Hints)
-		}
-	}
-}
-
-// Neither update nor uninstall touches it, so it is no problem either.
-func TestDoctorV3ClaudePlugin(t *testing.T) {
-	for _, listed := range []bool{true, false} {
-		h, _ := newV3ClaudeHome(t)
-		doctorRex(t)
-		if !listed {
-			h.edit(h.Installed(), `"Programs": ["claude-plugin"]`, `"Programs": null`)
-		}
-		out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
-		runWant(t, out, err)
-		check := func(hint bool) {
-			t.Helper()
-			r := h.doctor()
-			const text = "RaptorPack 3 installed these: Claude Code plugin. To have this version take them over, run `raptorpack setup --only claude-plugin`."
-			if slices.Contains(r.Hints, text) != hint {
-				t.Errorf("hints %q", r.Hints)
-			}
-			if slices.ContainsFunc(r.Problems, func(p Problem) bool { return strings.Contains(p.What, "Claude Code plugin") }) {
-				t.Errorf("problems %+v", r.Problems)
-			}
-		}
-		check(true)
-		kept := h.setupJSON() + ".kept"
-		if err := os.Rename(h.setupJSON(), kept); err != nil {
-			t.Fatal(err)
-		}
-		editPut(t, h.setupJSON(), "{", 0o600)
-		check(false)
-		if err := os.Rename(kept, h.setupJSON()); err != nil {
-			t.Fatal(err)
-		}
-
-		out, err = h.setupFrom(rexBinary, "", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-		runWant(t, out, err, "Installed: Claude Code plugin.")
-		check(false)
-	}
-}
-
-func TestDoctorV3BrokenList(t *testing.T) {
-	h := newItemHome(t)
-	doctorRex(t)
-	list := filepath.Join(h.State, "setup.json")
-	editPut(t, list, "{", 0o600)
-	h.problems(h.doctor(), [2]string{"Setup can't run: RaptorPack 3's list " + list + " is broken", "Run `mv '" + list + "' '" + list + ".broken'`."})
 }
 
 // The fix also moves the plugin's folder, which setup refuses without the list.
@@ -755,9 +668,9 @@ func TestDoctorPluginWithoutTheList(t *testing.T) {
 
 // The broken list is the only place that has the target of the replaced link.
 func TestDoctorNamesTheLinkOfABrokenList(t *testing.T) {
-	h := newV3Home(t)
+	h := newLinkedHome(t)
 	doctorRex(t)
-	out, err := h.setupFrom(rexBinary, "", switchV3AndRex)
+	out, err := h.setupFrom(rexBinary, "", onlySwitchAndRex)
 	runWant(t, out, err)
 	list, err := os.ReadFile(h.Installed())
 	if err != nil {

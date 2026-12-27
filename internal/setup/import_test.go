@@ -274,7 +274,7 @@ func (h v1Home) wantRows(query string, want ...string) {
 func TestImportSome(t *testing.T) {
 	h := newV1Home(t)
 	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
-	runWant(t, out, err, "Neither rex-extensions 1.x nor RaptorPack 3 is here, so there is nothing to copy.\n")
+	runWant(t, out, err, "rex-extensions 1.x isn't here, so there is nothing to copy.\n")
 
 	// Before 1.7, the one Tasks tab could use Apple Reminders.
 	apple := `{"provider": "apple", "moves": {"x": 1.0}}`
@@ -414,7 +414,7 @@ func TestImportCheckout(t *testing.T) {
 				}
 			}
 			out, err = h.run("", SetupOptions{Yes: true, Import: true}, false)
-			runWant(t, out, err, "Neither rex-extensions 1.x nor RaptorPack 3 is here, so there is nothing to copy.\n")
+			runWant(t, out, err, "rex-extensions 1.x isn't here, so there is nothing to copy.\n")
 			if set, err := settingsSet(h.Settings()); err != nil || set["plugins"] {
 				t.Errorf("config.toml has plugins, or %v", err)
 			}
@@ -632,12 +632,10 @@ func TestImportResume(t *testing.T) {
 		{name: "loaded in another way", init: "local r = require('extensions.rex-resume')\n", folder: true, want: true, set: true},
 		{name: "switched off", init: switchMarker + line, folder: true, want: true, set: true},
 		{name: "switched off, no folder", init: switchMarker + sidecar + switchMarker + line, want: true, set: true},
-		{name: "switched off by v3", init: v3Off + line, want: true, set: true},
 		{name: "commented by the user", init: sidecar + "-- " + line, set: true},
 		{name: "commented by the user, only the folder", init: "-- " + line, folder: true, set: true},
 		{name: "missing, 1.x active", init: "require(\"extensions.rex-flow\")\n", set: true},
 		{name: "missing, 1.x switched off", init: switchMarker + sidecar, set: true},
-		{name: "missing, 1.x switched off by v3", init: v3Off + sidecar, set: true},
 		{name: "missing, only the folder", init: "-- mine\n", folder: true, set: true},
 		{name: "no init.lua", folder: true, set: true},
 		{name: "on in config.toml", init: sidecar, toml: "[resume]\nenabled = true\n", want: true, set: true},
@@ -872,4 +870,49 @@ func TestImportPond(t *testing.T) {
 		out, err := h.run("", SetupOptions{DryRun: true, Import: true}, false)
 		runWant(t, out, err, "Left out:\n  - the crab pond's auto-show, since "+h.Settings()+": ")
 	})
+}
+
+func (h v1Home) importAll() string {
+	h.t.Helper()
+	out, err := h.run("", SetupOptions{Yes: true, Import: true}, false)
+	if err != nil {
+		h.t.Fatalf("%v\n%s", err, out)
+	}
+	return out
+}
+
+func wantNone(t *testing.T, out string, unwanted ...string) {
+	t.Helper()
+	for _, part := range unwanted {
+		if strings.Contains(out, part) {
+			t.Errorf("%q in:\n%s", part, out)
+		}
+	}
+}
+
+// The database of a 2.0 from before the import has the first step of the schema.
+func TestImportIntoAnOlderDatabase(t *testing.T) {
+	h := newV1Home(t)
+	schema, err := os.ReadFile("../store/schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.put(h.Database(), "")
+	db, err := sql.Open("sqlite", h.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(string(schema) + `
+		INSERT INTO tabs (id, instance_id, session_id, session_label, window_id, label, position) VALUES (1, 'i0', 's0', 'work', 'w0', 'mine', 1);
+		INSERT INTO threads (id, tab_id) VALUES (1, 1);
+		PRAGMA user_version = 1;`)
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	h.put(filepath.Join(h.flow, "workspaces.json"), v1Spaces)
+	h.put(filepath.Join(h.flow, "chat", "ws-00aa.jsonl"), v1Chat)
+	runWant(t, h.importAll(), nil, "Copied from 1.x:\n", "  - 2 chat threads of the tab \"backend\", to ")
+	h.wantRows("SELECT label || ' ' || coalesce(imported, 'none') FROM threads JOIN tabs ON tabs.id = tab_id ORDER BY threads.id",
+		"mine none", "backend ws-00aa/m1", "backend ws-00aa/m3")
+	h.wantRows("PRAGMA user_version", "3")
 }

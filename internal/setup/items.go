@@ -18,7 +18,6 @@ import (
 // The IDs of the items, for --only and installed.json.
 const (
 	idSwitch         = "switch-from-1x"
-	idSwitchV3       = "switch-from-3"
 	idRexPlugin      = "rex-plugin"
 	idClaudeHooks    = "hooks-claude"
 	idCodexHooks     = "hooks-codex"
@@ -104,7 +103,7 @@ func dialRex(getenv func(string) string, home string) (*rex.Client, error) {
 // Items returns every item, in the order in which setup applies them.
 func Items(env Env) ([]Item, error) {
 	// The switches go first, so that uninstall puts the older lines back last.
-	items := append(switches(env),
+	items := append(switchFrom1x(env),
 		rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env), piPlugin(env), openCodePlugin(env),
 		claudeStatusline(env), agyStatusline(env),
 		piStatus(env),

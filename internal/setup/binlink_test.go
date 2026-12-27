@@ -78,15 +78,14 @@ func TestBinLinkGone(t *testing.T) {
 		[2]string{"Command link: it was installed, but nothing of it is there", "Run `raptorpack setup --only bin-link`."})
 }
 
-func TestBinLinkOverV3(t *testing.T) {
-	h := newV3Home(t)
+func TestBinLinkOverACheckout(t *testing.T) {
+	h := newLinkedHome(t)
 	binary := h.linkBinary()
 	h.loginPath(filepath.Dir(h.binLink()))
-	theirs := filepath.Join(h.v3, "bin", "raptorpack")
-	backup, err := os.Readlink(h.binLink() + backupSuffix)
-	if err != nil {
-		t.Fatal(err)
-	}
+	theirs, backup := filepath.Join(h.clone, "bin", "raptorpack"), filepath.Join(h.Home, "older")
+	editPut(t, theirs, "#!/bin/sh\nexit 1\n", 0o755)
+	h.link(theirs, h.binLink())
+	h.link(backup, h.binLink()+backupSuffix)
 	checkout := h.checkoutSnapshot()
 
 	out, err := h.setupFrom(binary, "", onlyBinLink)

@@ -36,7 +36,7 @@ type SetupOptions struct {
 	// Dev links the Rex plugin to the Lua folder of the binary's checkout. Without
 	// it, the plugin is files, also when it was a link.
 	Dev bool
-	// Import copies the data of 1.x and RaptorPack 3 without asking. Without it, setup asks when it
+	// Import copies the data of 1.x without asking. Without it, setup asks when it
 	// finds some, but not with Yes or Only.
 	Import bool
 	// StopDaemon stops a running daemon for the import, keeps another from
@@ -105,9 +105,6 @@ func Setup(env Env, o SetupOptions, in io.Reader, out io.Writer) error {
 	}
 	d := newDialog(o, in, out)
 	d.rex, d.replaceDaemon = newRexReload(env), o.ReplaceDaemon
-	if err := d.adoptV3(env, items); err != nil {
-		return err
-	}
 	if err := d.offerImport(env, o); err != nil {
 		return err
 	}
@@ -137,10 +134,6 @@ func (d dialog) install(items []Item, o SetupOptions) error {
 			return nil
 		}
 		return d.load(nil)
-	}
-	if adopting := slices.DeleteFunc(slices.Clone(jobs), func(j job) bool { return len(j.item.adopted) == 0 }); len(adopting) > 0 {
-		d.say("\nRaptorPack 3 installed a part of these, and this version takes it over: %s.\n"+
-			"`raptorpack uninstall` then removes it. To have RaptorPack 3's again, run `bin/raptorpack setup --yes` in its folder.\n", titles(adopting))
 	}
 	if o.DryRun {
 		d.say("\nNothing was changed.\n")
@@ -239,7 +232,7 @@ func Uninstall(env Env, o UninstallOptions, stop func() (unlock func(), err erro
 	}
 	d := newRemoval(o, in, out)
 	d.rex = newRexReload(env)
-	d.leaveV3(env, items)
+	d.leaveClaude(items)
 	return d.uninstall(items, env.Paths, o, stop)
 }
 
@@ -421,40 +414,14 @@ func (d dialog) keepSwitches(items []Item, blocked map[string]error) (others []I
 	return others, kept
 }
 
-// leaveV3 takes what RaptorPack 3 installed, maybe over 2.0's, from the list, and a
-// Claude Code plugin from a folder that isn't ours: this uninstall leaves them.
-func (d dialog) leaveV3(env Env, items []Item) {
-	_, unread := adoptV3(env, items)
-	if unread != nil {
-		d.say("\nRaptorPack 3's list in %s can't be read, so uninstall doesn't know what it installed.\n", v3State(env.Paths.Home))
-	}
-	var theirs []job
+// leaveClaude takes a Claude Code plugin from a folder that isn't ours from the list,
+// so this uninstall leaves it.
+func (d dialog) leaveClaude(items []Item) {
 	for _, it := range items {
-		if it.claudeIsV3() {
-			theirs = append(theirs, job{item: it})
-			it.record.Programs = slices.DeleteFunc(it.record.Programs, func(id string) bool { return id == it.ID })
-		} else if folder := it.claudeLeftFolder(); folder != "" {
+		if folder := it.claudeLeftFolder(); folder != "" {
 			d.say("\n%s stays, since it comes from the folder %s, which isn't this RaptorPack's. `claude plugin uninstall %s` removes it.\n", it.Title, folder, claudePluginID)
 			it.record.Programs = slices.DeleteFunc(it.record.Programs, func(id string) bool { return id == it.ID })
 		}
-		if len(it.adopted) == 0 {
-			continue
-		}
-		theirs = append(theirs, job{item: it})
-		for path := range it.adopted {
-			rec := it.record.Files[path]
-			delete(rec.Items, it.ID)
-			if len(rec.Items) == 0 {
-				delete(it.record.Files, path)
-			}
-		}
-	}
-	switch {
-	case len(theirs) == 0:
-	case unread != nil: // only the Claude Code plugin
-		d.say("\n%s may be RaptorPack 3's, so it stays. `claude plugin uninstall %s` removes it.\n", titles(theirs), claudePluginID)
-	default:
-		d.say("\nRaptorPack 3 installed a part of these, which stays: %s.\n`bin/raptorpack setup --yes --undo ITEM` in RaptorPack 3's folder removes it.\n", titles(theirs))
 	}
 }
 
@@ -468,7 +435,7 @@ func (d dialog) findInstalled(items []Item, p paths.Paths) (recorded []Item, unl
 		}
 		it.unavailable = nil
 		state, _ := it.State()
-		if it.byHand || state != Edited && (state != Outdated || len(it.adopted) > 0) {
+		if it.byHand || state != Edited && state != Outdated {
 			continue
 		}
 		first := ""
@@ -490,7 +457,6 @@ type ownFiles struct {
 
 	// These stay.
 	plugins []string // of 2.0, and their data
-	v3      []string // of RaptorPack 3, which has the same folders
 	market  []string // Claude Code gets plugins from there
 	saved   []string // what a failed setup has to put back into Claude Code
 	others  []string
@@ -513,8 +479,8 @@ var patchFile = regexp.MustCompile(`^[0-9]+\.patch$`)
 var pluginsWithData = []string{"changes", "tasks", "reminders", "pond"}
 
 // findOwnFiles knows the files by name, since RAPTORPACK_HOME may name a folder
-// with other things in it, and RaptorPack 3 has the same folders. A link may lead
-// to anything, so it is refused. claude is nil when that item isn't there.
+// with other things in it. A link may lead to anything, so it is refused. claude
+// is nil when that item isn't there.
 func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
 	var own ownFiles
 	// Read first, since closing the database deletes its -wal and -shm files.
@@ -530,12 +496,6 @@ func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
 		// The Rex plugin's.
 		filepath.Join(p.State, pluginLoaded), filepath.Join(p.State, pluginLoaded+".tmp"), filepath.Join(p.State, "resume.done"),
 	}, runs...)
-	v3Files := v3State(p.Home)
-	v3 := []string{
-		v3Settings(p.Home), filepath.Join(v3Config(p.Home), "tasks_state.json"), filepath.Join(v3Config(p.Home), "reminders_state.json"),
-		v3List(p.Home), v3Chat(p.Home, ""),
-		filepath.Join(v3Files, "hub", "runs.jsonl"), filepath.Join(v3Files, "hub", "heartbeat"),
-	}
 	saved := ""
 	var market []string
 	marketUsed := false
@@ -594,8 +554,6 @@ func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
 				own.files = append(own.files, path)
 			case folder == p.Plugins() && !e.Type().IsRegular() || e.IsDir() && folder == pluginData:
 				own.plugins = append(own.plugins, path)
-			case slices.Contains(v3, path):
-				own.v3 = append(own.v3, path)
 			case path == saved:
 				own.saved = append(own.saved, path)
 			default:
@@ -610,8 +568,7 @@ func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
 	return own, nil
 }
 
-// hubFiles returns the files that the runs in the database can have. The folder
-// is RaptorPack 3's too, whose files have the same kind of names.
+// hubFiles returns the files that the runs in the database can have.
 func hubFiles(p paths.Paths) (paths []string, err error) {
 	ctx := context.Background()
 	s, err := store.OpenToRead(ctx, p.Database())
@@ -648,7 +605,6 @@ func (d dialog) foreign(own ownFiles) {
 		}
 	}
 	list("These stay, since they are plugins that were added to RaptorPack 2.0, or their data. This version doesn't use them", own.plugins)
-	list("These stay, since they are RaptorPack 3's", own.v3)
 	list("This stays, since Claude Code may still get plugins from it. `claude plugin marketplace remove "+claudeMarketplace+
 		"` uninstalls those, and then `raptorpack uninstall --purge` deletes it", own.market)
 	list("This stays, since a setup that failed saved Claude Code plugins or their options there. `"+setupOnly(Item{ID: idClaudePlugin})+

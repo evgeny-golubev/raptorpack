@@ -14,7 +14,7 @@ var docItem = regexp.MustCompile("`((?:switch|hooks|statusline|skills|plugin|bin
 
 func TestDocsNameRealItems(t *testing.T) {
 	ids := []string{
-		idSwitch, idSwitchV3, idRexPlugin, idClaudeHooks, idCodexHooks, idAgyHooks, idPiPlugin, idOpenCodePlugin,
+		idSwitch, idRexPlugin, idClaudeHooks, idCodexHooks, idAgyHooks, idPiPlugin, idOpenCodePlugin,
 		idClaudeStatusline, idAgyStatusline, idPiStatus,
 		idCodexSkills, idAgySkills, idPiSkills, idOpenCodeSkills, idCursorSkills, idBinLink, idClaudePlugin,
 	}

@@ -180,42 +180,12 @@ func (r *Report) checkItems(env Env) (in installs) {
 		return in
 	}
 	in.items = items
-	adopting := slices.Clone(items)
-	_, unread := adoptV3(env, adopting)
-	if unread != nil {
-		list := v3List(env.Paths.Home)
-		r.problem("Setup can't run: "+unread.Error(), fmt.Sprintf("Run `%s`.", moveAway(list)))
-	}
-	var fromV3 []Item
-	for i, it := range items {
-		if it.claudeFromV3() {
-			state, reason := it.State()
-			r.Items = append(r.Items, ItemReport{ID: it.ID, Title: it.Title, State: state, Reason: reason})
-			if unread == nil {
-				fromV3 = append(fromV3, it)
-			}
-			continue
-		}
-		if state, reason := it.State(); state == Edited && len(adopting[i].adopted) > 0 {
-			if state, _ := adopting[i].State(); state != Edited {
-				r.Items = append(r.Items, ItemReport{ID: it.ID, Title: it.Title, State: Edited, Reason: reason})
-				fromV3 = append(fromV3, it)
-				continue
-			}
-		}
+	for _, it := range items {
 		report, there := r.checkItem(env, it, items)
 		r.Items = append(r.Items, report)
 		in.any = in.any || there
 		in.hooks = in.hooks || there && strings.HasPrefix(it.ID, "hooks-")
 		in.plugin = in.plugin || there && it.ID == idRexPlugin
-	}
-	if len(fromV3) > 0 {
-		var names []string
-		for _, it := range fromV3 {
-			names = append(names, it.Title)
-		}
-		r.Hints = append(r.Hints, fmt.Sprintf("RaptorPack 3 installed these: %s. To have this version take them over, run `%s`.",
-			strings.Join(names, ", "), setupOnly(fromV3...)))
 	}
 	if variable, file := rexConfig(env); in.plugin && file != "" {
 		in.elsewhere = true

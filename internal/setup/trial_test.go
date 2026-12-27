@@ -209,8 +209,7 @@ func TestTrialBesideThePlugins(t *testing.T) {
 	normal.hookState("claude-plugin", hookBinary, Current, "")
 }
 
-// A trial's purge leaves the normal install's folders, and RaptorPack 3's names
-// mean nothing in its own.
+// A trial's purge leaves the normal install's folders.
 func TestTrialPurge(t *testing.T) {
 	normal, trial := newTrial(t)
 	normal.hubRuns("pi-1")

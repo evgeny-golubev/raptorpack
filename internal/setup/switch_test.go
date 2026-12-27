@@ -477,7 +477,7 @@ func TestExtensionsFolder(t *testing.T) {
 	if got := r.extensionsFolder(); got != h.extensions() {
 		t.Errorf("without a link: %s", got)
 	}
-	for target, want := range map[string]string{"/v3": "/v3", "../../v3": filepath.Join(h.Home, "v3")} {
+	for target, want := range map[string]string{"/clone": "/clone", "../../clone": filepath.Join(h.Home, "clone")} {
 		r.Replaced[h.extensions()] = target
 		if got := r.extensionsFolder(); got != want {
 			t.Errorf("%q: %s, want %s", target, got, want)

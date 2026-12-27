@@ -554,23 +554,20 @@ const claudeTheirSettings = `{
 }
 `
 
-// The names that RaptorPack 3's marketplace has for two of the plugins.
-var claudeV3Names = strings.NewReplacer("raptorpack-task-list@", "rex-sidecar-task-list@", "raptorpack-skill-eval@", "rex-skill-eval@")
-
 func claudeUserScope(id string) string {
 	return `"` + id + `": [{"scope": "user", "version": "1.1.0"}]`
 }
 
 // claudeTheirs writes Claude Code's files with a raptorpack marketplace from that
 // source, and all its plugins.
-func (h itemHome) claudeTheirs(source string, names *strings.Replacer) {
+func (h itemHome) claudeTheirs(source string) {
 	h.t.Helper()
 	var plugins []string
 	for _, n := range claudeKnown {
-		plugins = append(plugins, claudeUserScope(names.Replace(n.id)))
+		plugins = append(plugins, claudeUserScope(n.id))
 	}
 	claudeFilesPut(h.t, filepath.Join(h.Home, ".claude"), `"raptorpack": {"source": `+source+`}`, plugins...)
-	editPut(h.t, h.json, names.Replace(claudeTheirSettings), 0o600)
+	editPut(h.t, h.json, claudeTheirSettings, 0o600)
 }
 
 func (h itemHome) wantClaudeKnown(want string) {
@@ -609,31 +606,24 @@ func claudeFolder(t *testing.T) string {
 // checkout, and its plugins stay as they were.
 func TestClaudePluginOtherMarketplace(t *testing.T) {
 	folder := claudeFolder(t)
-	for name, c := range map[string]struct {
-		source, add, back string
-		names             *strings.Replacer
-		moved             string
-	}{
-		"GitHub": {claudeOurs, "evgeny-golubev/raptorpack", "raptorpack, raptorpack-task-list, raptorpack-skill-eval", strings.NewReplacer(),
-			"+ pluginConfigs.raptorpack-skill-eval@raptorpack\n"},
-		"RaptorPack 3": {`{"source": "directory", "path": "` + folder + `"}`, folder,
-			"raptorpack, rex-sidecar-task-list as raptorpack-task-list, rex-skill-eval as raptorpack-skill-eval", claudeV3Names,
-			"- pluginConfigs.rex-skill-eval@raptorpack\n+ pluginConfigs.raptorpack-skill-eval@raptorpack\n"},
+	for name, c := range map[string]struct{ source, add string }{
+		"GitHub":     {claudeOurs, "evgeny-golubev/raptorpack"},
+		"a checkout": {`{"source": "directory", "path": "` + folder + `"}`, folder},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newClaudePluginHome(t)
-			h.claudeTheirs(c.source, c.names)
+			h.claudeTheirs(c.source)
 			h.hookState("claude-plugin", hookBinary, Outdated, "the marketplace raptorpack comes from "+c.add+", not from this RaptorPack")
 			out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
 			runWant(t, out, err, "== Claude Code plugin\nThe marketplace raptorpack comes from "+c.add+". RaptorPack's own takes its place, and uninstall "+
-				"puts it back once no other plugin comes from RaptorPack's. Removing it uninstalls its plugins, and they come back with their options: "+c.back+".\n"+
+				"puts it back once no other plugin comes from RaptorPack's. Removing it uninstalls its plugins, and they come back with their options: raptorpack, raptorpack-task-list, raptorpack-skill-eval.\n"+
 				"Run claude plugin marketplace remove raptorpack\n"+claudeAdded("raptorpack-task-list", "raptorpack-skill-eval")+
-				"Run claude plugin disable raptorpack-task-list@raptorpack\nChange "+h.json+"\n+ pluginConfigs.raptorpack@raptorpack\n"+c.moved,
+				"Run claude plugin disable raptorpack-task-list@raptorpack\nChange "+h.json+"\n+ pluginConfigs.raptorpack@raptorpack\n+ pluginConfigs.raptorpack-skill-eval@raptorpack\n",
 				"Installed: Claude Code plugin.")
 			h.wantClaudeLog(append(append([]string{"plugin marketplace remove raptorpack"}, claudeAdd("raptorpack-task-list", "raptorpack-skill-eval")...),
 				"plugin disable raptorpack-task-list@raptorpack")...)
 			h.wantClaudeCarried()
-			editWant(t, h.json+backupSuffix, c.names.Replace(claudeTheirSettings), 0o600)
+			editWant(t, h.json+backupSuffix, claudeTheirSettings, 0o600)
 			h.hookState("claude-plugin", hookBinary, Current, "")
 
 			// The other plugins need ours.
@@ -653,23 +643,22 @@ func TestClaudePluginOtherMarketplace(t *testing.T) {
 // first, uninstall makes room for the marketplace that they came from.
 func TestClaudePluginWayBack(t *testing.T) {
 	folder := claudeFolder(t)
-	editPut(t, filepath.Join(folder, "plugins/rex-skill-eval/.claude-plugin/plugin.json"), `{"version": "1.1.0"}`, 0o644)
+	editPut(t, filepath.Join(folder, "plugins/raptorpack-skill-eval/.claude-plugin/plugin.json"), `{"version": "1.1.0"}`, 0o644)
 	for name, c := range map[string]struct {
 		source  string
-		names   *strings.Replacer
 		from20  bool
 		known   string
 		want    []string
 		install [][]string
 	}{
-		"RaptorPack 3": {
-			source: `{"source": "directory", "path": "` + folder + `"}`, names: claudeV3Names,
+		"a checkout": {
+			source:  `{"source": "directory", "path": "` + folder + `"}`,
 			known:   `"raptorpack": {"source": {"source": "directory", "path": "` + folder + `"}}`,
 			want:    []string{"plugin marketplace add " + folder, "plugin install raptorpack@raptorpack"},
-			install: [][]string{{"plugin", "install", "rex-skill-eval@raptorpack"}},
+			install: [][]string{{"plugin", "install", "raptorpack-skill-eval@raptorpack"}},
 		},
 		"2.0": {
-			source: claudeOurs, names: strings.NewReplacer(), from20: true, known: `"theirs": {}`,
+			source: claudeOurs, from20: true, known: `"theirs": {}`,
 			install: [][]string{
 				{"plugin", "marketplace", "add", "https://github.com/evgeny-golubev/raptorpack.git#v2.0.0"},
 				{"plugin", "install", "raptorpack-skill-eval@raptorpack"},
@@ -684,7 +673,7 @@ func TestClaudePluginWayBack(t *testing.T) {
 					t.Fatalf("claude %s: %v\n%s", strings.Join(args, " "), err, out)
 				}
 			}
-			h.claudeTheirs(c.source, c.names)
+			h.claudeTheirs(c.source)
 			if c.from20 {
 				editPut(t, h.Installed(), `{"Files": {}, "Links": {}, "Folders": null, "Programs": ["claude-plugin"]}`, 0o600)
 			}
@@ -1109,21 +1098,6 @@ func TestClaudePluginChangedBetweenRuns(t *testing.T) {
 	}
 }
 
-// The same with the plugin's name from 1.x.
-func TestClaudePluginOldNameChangedBetweenRuns(t *testing.T) {
-	names := strings.NewReplacer(claudePluginID, claudeKnown[0].oldHere())
-	h := newClaudePluginHome(t)
-	claudeFilesPut(t, filepath.Join(h.Home, ".claude"), `"raptorpack": {"source": `+claudeOurs+`}`, names.Replace(claudeUserScope(claudePluginID)))
-	editPut(t, h.json, names.Replace(claudeTheirOne), 0o600)
-	t.Setenv("FAKE_FAIL", "marketplace remove")
-	_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
-	runWantErr(t, err, "claude plugin marketplace remove")
-	t.Setenv("FAKE_FAIL", "")
-	h.edit(h.json, "codex", "pi")
-	h.hookApply("claude-plugin", hookBinary)
-	hookWantJSON(t, h.json, strings.Replace(claudeTheirOne, "codex", "pi", 1))
-}
-
 // A plugin that comes from the earlier marketplace only after a stopped setup comes
 // back too.
 func TestClaudePluginAddedBetweenRuns(t *testing.T) {
@@ -1242,7 +1216,7 @@ func TestClaudePluginOtherMarketplaceStays(t *testing.T) {
 
 	// Options that couldn't be written again.
 	h := newClaudePluginHome(t)
-	h.claudeTheirs(claudeOurs, strings.NewReplacer())
+	h.claudeTheirs(claudeOurs)
 	target := filepath.Join(h.Home, "dotfiles/settings.json")
 	editPut(t, target, claudeTheirSettings, 0o600)
 	if err := os.Remove(h.json); err != nil {
@@ -1271,7 +1245,7 @@ func (h itemHome) claudeTheirsLeft(why string) {
 // A plugin that comes while setup asks isn't lost.
 func TestClaudePluginOtherMarketplaceChanged(t *testing.T) {
 	h := newClaudePluginHome(t)
-	h.claudeTheirs(claudeOurs, strings.NewReplacer())
+	h.claudeTheirs(claudeOurs)
 	it := h.hookItem("claude-plugin", hookBinary)
 	p, err := it.Plan()
 	if err != nil {
@@ -1291,7 +1265,7 @@ func TestClaudePluginOtherMarketplaceAfterAFailure(t *testing.T) {
 	for _, fail := range []string{"marketplace remove", "marketplace add", "install", "disable"} {
 		t.Run(fail, func(t *testing.T) {
 			h := newClaudePluginHome(t)
-			h.claudeTheirs(claudeOurs, claudeV3Names)
+			h.claudeTheirs(claudeOurs)
 			t.Setenv("FAKE_FAIL", fail)
 			_, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})
 			runWantErr(t, err, "claude plugin "+fail)
@@ -1317,7 +1291,7 @@ func TestClaudePluginOtherMarketplaceAfterAFailure(t *testing.T) {
 // setup, and when the old marketplace is there too.
 func TestClaudePluginOtherMarketplaceCrash(t *testing.T) {
 	for name, prepare := range map[string]func(h itemHome){
-		"one": func(h itemHome) { h.claudeTheirs(claudeOurs, strings.NewReplacer()) },
+		"one": func(h itemHome) { h.claudeTheirs(claudeOurs) },
 		"both": func(h itemHome) {
 			claudeFilesPut(t, filepath.Join(h.Home, ".claude"), `"raptorpack": {"source": `+claudeOurs+"},\n  \"rex-extensions\": {\"source\": "+claudeOurs+"}",
 				claudeUserScope(claudePluginID), claudeUserScope("rex-sidecar-task-list@rex-extensions"), claudeUserScope(claudeOldSkillEval))
@@ -1673,7 +1647,7 @@ func TestVersionLess(t *testing.T) {
 
 func TestClaudePluginOptionsLeftover(t *testing.T) {
 	h := newClaudePluginHome(t)
-	h.claudeTheirs(claudeOurs, strings.NewReplacer())
+	h.claudeTheirs(claudeOurs)
 	leftover := filepath.Join(filepath.Dir(h.json), ".settings.json.123.tmp")
 	editPut(t, leftover, claudeTheirSettings, 0o600)
 	out, err := h.setup("", SetupOptions{Yes: true, Only: onlyClaudePlugin})

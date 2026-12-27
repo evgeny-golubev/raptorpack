@@ -119,6 +119,7 @@ func loadRecord(home, path string) (*record, error) {
 	if r.Format == 0 {
 		r.dropOld()
 	}
+	r.dropItems(func(id string, _ ours) bool { return id == "switch-from-3" }) // an item up to 2.6.0
 	r.Format = recordFormat
 	return r, nil
 }
@@ -126,10 +127,12 @@ func loadRecord(home, path string) (*record, error) {
 // dropOld drops what 2.0 recorded and 2.5 has no use for: the lines that it
 // commented out, which stay so, and its plugin-* items, which are settings now.
 func (r *record) dropOld() {
+	r.dropItems(func(id string, was ours) bool { return len(was.Off) > 0 || strings.HasPrefix(id, "plugin-") })
+}
+
+func (r *record) dropItems(old func(id string, was ours) bool) {
 	for path, rec := range r.Files {
-		maps.DeleteFunc(rec.Items, func(id string, was ours) bool {
-			return len(was.Off) > 0 || strings.HasPrefix(id, "plugin-")
-		})
+		maps.DeleteFunc(rec.Items, old)
 		if len(rec.Items) == 0 {
 			delete(r.Files, path)
 		}

@@ -22,7 +22,7 @@ const (
 func (h itemHome) install20() {
 	h.t.Helper()
 	items, err := withRecord(h.Paths, []Item{{ID: "rex-plugin", changes: []change{
-		wholeFile(h.RexPlugin(), []byte(v3HomePlugin20)),
+		wholeFile(h.RexPlugin(), []byte(plugin20)),
 		markedBlock(h.init, "--", `require("raptorpack").setup{ bin = "/opt/my tools/raptorpack", v1_actions = true }`),
 	}}})
 	if err != nil {
@@ -120,15 +120,12 @@ func TestRexPluginInstallAndRemove(t *testing.T) {
 	}
 }
 
-func TestRexPluginNeedsTheSwitches(t *testing.T) {
+func TestRexPluginNeedsTheSwitch(t *testing.T) {
 	h := newV1Clone(t)
 	flow := "require(\"extensions.rex-flow\")\n"
 	for _, c := range []struct{ init, only, command string }{
 		{flow, "rex-plugin", "rex-plugin,switch-from-1x"},
 		{flow, "switch-from-1x", "switch-from-1x,rex-plugin"},
-		{v3HomeLine, "rex-plugin", "rex-plugin,switch-from-3"},
-		{v3HomeLine, "switch-from-3", "switch-from-3,rex-plugin"},
-		{flow + v3HomeLine, "rex-plugin", "rex-plugin,switch-from-1x,switch-from-3"},
 	} {
 		editPut(t, h.init, c.init, 0o644)
 		before := h.snapshot()
@@ -302,7 +299,7 @@ func TestRexPluginDev(t *testing.T) {
 	h := newItemHome(t)
 	editPut(t, h.init, "theirs()\n", 0o644)
 	binary, lua := h.devCheckout()
-	checkout := v3Home{h, filepath.Dir(filepath.Dir(binary))}
+	checkout := linkedHome{h, filepath.Dir(filepath.Dir(binary))}
 	before, theirs := h.snapshot(), checkout.checkoutSnapshot()
 	only := []string{"rex-plugin"}
 	run := func(dev bool, want ...string) {
@@ -497,7 +494,6 @@ func TestRexPluginUnavailable(t *testing.T) {
 			"keys.lua loads an extension on line 1, "},
 		"1.x in another file": {inFile("keys.lua", "\nrequire(\"extensions.rex-hub\")\nlocal hub = require 'extensions.rex-hub'\n"),
 			"keys.lua loads an extension on lines 2, 3, "},
-		"RaptorPack 3 in another file": {inFile("keys.lua", v3HomeLine), "keys.lua loads an extension on line 1, "},
 		"another extension in a linked folder": {func(h itemHome) {
 			linked("local ok, keys = pcall(require, 'lua.keys')\n")(h)
 			editPut(h.t, filepath.Join(h.Home, "dotfiles", "keys.lua"), theirTheme, 0o644)
@@ -558,10 +554,10 @@ func TestRexPluginBesideOtherFiles(t *testing.T) {
 			editPut(h.t, filepath.Join(filepath.Dir(h.init), "keys.lua.bak"), theirs, 0o644)
 		},
 		"an old clone and the checkout, which init.lua doesn't load": func(h itemHome) {
-			for _, folder := range []string{"extensions.old", "raptorpack3"} {
-				editPut(h.t, filepath.Join(filepath.Dir(h.init), folder, "raptorpack", "config.lua"), v3HomeLine+theirs, 0o644)
+			for _, folder := range []string{"extensions.old", "rex-extensions"} {
+				editPut(h.t, filepath.Join(filepath.Dir(h.init), folder, "rex-flow", "init.lua"), "require(\"extensions.rex-flow.chat\")\n"+theirs, 0o644)
 			}
-			h.link("raptorpack3", h.extensions())
+			h.link("rex-extensions", h.extensions())
 		},
 		"a folder that is no link": func(h itemHome) {
 			editPut(h.t, filepath.Join(h.extensions(), "mine.lua"), "mine", 0o644)
@@ -654,7 +650,7 @@ func TestRexPluginBesideOtherExtensions(t *testing.T) {
 func TestOtherExtensions(t *testing.T) {
 	for code, want := range map[string]int{
 		"": 0, "require(\"extensions.mine\")": 1, "require [[extensions.mine]]": 1, "require('extensions.raptorpack.other')": 1,
-		"-- require(\"extensions.mine\")": 0, hubV1: 0, v3HomeLine: 0, rexBlock: 0,
+		"-- require(\"extensions.mine\")": 0, linkedLines: 0, rexBlock: 0,
 		rexBlock + "require(\"extensions.mine\")": 1, "print(\"my extensions. All\")": 0, "local extensions = {} extensions.x()": 0,
 		"dofile(\"/x/.config/rex/extensions/a.lua\")": 1, "dofile(\"/x/vscode/extensions/a.lua\")": 0,
 	} {

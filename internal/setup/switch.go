@@ -32,25 +32,6 @@ var familySwitch = lineFamily{
 	token:   regexp.MustCompile(`rex-(sidecar|flow|hub|resume|crab-pond)\b`),
 }
 
-// familyV3 has the module that is the whole of RaptorPack 3. Our own block loads
-// one of the same name, and scan leaves that alone.
-var familyV3 = lineFamily{
-	id:      idSwitchV3,
-	name:    "RaptorPack 3",
-	require: regexp.MustCompile(`^[ \t]*require[ \t]*\([ \t]*("extensions\.raptorpack\.config"|'extensions\.raptorpack\.config')[ \t]*\)[ \t]*;?[ \t]*$`),
-	token:   regexp.MustCompile(`extensions\.raptorpack\.config\b`),
-}
-
-var families = []lineFamily{familySwitch, familyV3}
-
-// familyOf tells whose lines a recorded Off holds.
-func familyOf(off []string) lineFamily {
-	if slices.ContainsFunc(off, familyV3.token.MatchString) {
-		return familyV3
-	}
-	return familySwitch
-}
-
 // stopV1Watchers matches the three watchers that 1.x starts on each config load,
 // and the sh loops around them, which would start them again.
 const stopV1Watchers = `pkill -f '/rex --autostart=false do --all .*/\.config/rex/extensions/rex-(sidecar|flow|crab-pond)/watcher\.lua$'`
@@ -60,8 +41,6 @@ const switchNote = "It switches off the lines of rex-resume and rex-crab-pond to
 	"To stop only those three now, run `" + stopV1Watchers + "`. Crab panes of 1.x that are open stay until you close them. " +
 	"Agents that started under 1.x need a restart to talk."
 
-const switchV3Note = "The files and settings of RaptorPack 3 stay."
-
 // foundLines is what init.lua loads of a family.
 type foundLines struct {
 	bare    []int // indexes of the lines that setup comments out
@@ -70,16 +49,10 @@ type foundLines struct {
 	sidecar bool  // whether some of them, or a marked line, load rex-sidecar
 }
 
-func switches(env Env) []Item {
-	needs := []string{idRexPlugin}
-	from1x := Item{ID: familySwitch.id, Title: "Switch from 1.x", Note: switchNote, Needs: needs}
-	from3 := Item{ID: familyV3.id, Title: "Switch from RaptorPack 3", Note: switchV3Note, Needs: needs}
-	return append(familySwitch.item(env, from1x), familyV3.item(env, from3)...)
-}
-
-// item completes the item that switches the family off. There is none when
-// init.lua has none of its lines.
-func (fam lineFamily) item(env Env, it Item) []Item {
+// switchFrom1x has no item when init.lua has none of the lines.
+func switchFrom1x(env Env) []Item {
+	fam := familySwitch
+	it := Item{ID: fam.id, Title: "Switch from 1.x", Note: switchNote, Needs: []string{idRexPlugin}}
 	path := env.Paths.RexInit()
 	// State and Plan read the file again, and report the error.
 	init, _ := ReadFile(env.Paths.Home, path)
@@ -245,7 +218,7 @@ func (fam lineFamily) switchOff(data []byte) (after []byte, diff []string) {
 
 // switchOn undoes switchOff for the lines in off. A line that would no longer
 // be a statement of its own where it is now stays, and is named. So does one
-// whose module isn't there, or goes with our files: Rex couldn't load anything then.
+// whose module isn't there: Rex couldn't load anything then.
 func (fam lineFamily) switchOn(data []byte, off []string, r *record) (after []byte, diff []string) {
 	code := withoutComments(string(data))
 	after = make([]byte, 0, len(data)) // nil would delete the file
@@ -279,14 +252,10 @@ func (fam lineFamily) switchOn(data []byte, off []string, r *record) (after []by
 
 var extensionModule = regexp.MustCompile(`extensions\.([\w.-]+)`)
 
-// hasModule tells whether the extensions folder has the module that line loads
-// once our own files, which may have the same name, are gone.
+// hasModule tells whether the extensions folder has the module that line loads.
 func (r *record) hasModule(line string) bool {
 	m := extensionModule.FindStringSubmatch(line)
-	if m == nil {
-		return false
-	}
-	return slices.ContainsFunc(moduleFiles(r.extensionsFolder(), m[1]), func(path string) bool { return !r.hasOurs(path) })
+	return m != nil && len(moduleFiles(r.extensionsFolder(), m[1])) > 0
 }
 
 // moduleFiles returns the files that Lua can load the module from, the first one first.
@@ -298,19 +267,6 @@ func moduleFiles(folder, module string) (files []string) {
 		}
 	}
 	return files
-}
-
-// hasOurs tells whether the file at path is ours, or behind our link to a checkout.
-func (r *record) hasOurs(path string) bool {
-	if _, err := os.Readlink(extensionsPath(r.home)); err == nil {
-		return false // what is behind it isn't the folder that we wrote in
-	}
-	if _, ours := r.Files[r.knownPath(idRexPlugin, path)]; ours {
-		return true
-	}
-	plugin := paths.Paths{Home: r.home}.LuaPlugin()
-	target, err := os.Readlink(plugin)
-	return err == nil && target == r.devFolder(plugin) && inFolder(plugin, path)
 }
 
 func extensionsPath(home string) string {
@@ -338,11 +294,9 @@ func stayOff(p paths.Paths, r *record) string {
 			listed = append(listed, was.Off...)
 		}
 	}
-	for _, fam := range families {
-		for _, line := range fam.offLines(init.Data) {
-			if !slices.Contains(listed, line) {
-				lines = append(lines, line)
-			}
+	for _, line := range familySwitch.offLines(init.Data) {
+		if !slices.Contains(listed, line) {
+			lines = append(lines, line)
 		}
 	}
 	if len(lines) == 0 || p.Moved() {
@@ -381,7 +335,7 @@ func (it Item) switchesOn() bool {
 // newlyOff is off without the lines that were commented out in data before,
 // unless was lists them: those aren't ours to put back.
 func newlyOff(data []byte, was, off []string) []string {
-	before := familyOf(off).offLines(data)
+	before := familySwitch.offLines(data)
 	return slices.DeleteFunc(slices.Clone(off), func(line string) bool {
 		return slices.Contains(before, line) && !slices.Contains(was, line)
 	})

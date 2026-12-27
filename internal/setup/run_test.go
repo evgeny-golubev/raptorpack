@@ -405,16 +405,15 @@ func TestRunNeedsNo(t *testing.T) {
 	}
 }
 
-// Without one switch the Rex plugin can't go in, and then the other switch, which
-// was looked at before it, would leave nothing in the place of 1.x.
+// Without the Pi status the Rex plugin can't go in, and then the switch, which was
+// looked at before it, would leave nothing in the place of 1.x.
 func TestRunNeedsDropsWhatWasCheckedBefore(t *testing.T) {
-	h := newV1Clone(t)
-	init := "require(\"extensions.rex-flow\")\n" + v3HomeLine
-	editPut(t, h.init, init, 0o644)
+	h := newLinkedHome(t)
+	h.linkPiStatus()
 	out, err := h.setup("n\n2\n\ny\n", SetupOptions{})
-	runWant(t, out, err, "  1 [x] Switch from 1.x ", "  2 [ ] Switch from RaptorPack 3 ",
-		"Rex plugin is left alone, since it needs Switch from RaptorPack 3", "Switch from 1.x is left alone, since it needs Rex plugin")
-	editWant(t, h.init, init, 0o644)
+	runWant(t, out, err, "  1 [x] Switch from 1.x ", "  2 [ ] Pi status ",
+		"Rex plugin is left alone, since it needs Pi status", "Switch from 1.x is left alone, since it needs Rex plugin")
+	editWant(t, h.init, linkedInit, 0o644)
 }
 
 func TestRunNeedsEdited(t *testing.T) {
@@ -606,6 +605,58 @@ func TestRunUninstallAfter20(t *testing.T) {
 		if _, err := os.Lstat(h.Installed()); setup && !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("installed.json: %v", err)
 		}
+	}
+}
+
+// 2.5 and 2.6 had an item for the line of RaptorPack 3. That line stays as it is.
+func TestRunAfterTheSwitchFrom3(t *testing.T) {
+	const theirs = `-- raptorpack:off require("extensions.rex-flow")
+-- raptorpack 3: -- raptorpack:begin
+-- raptorpack 3: require("raptorpack").setup{ bin = "/opt/homebrew/bin/raptorpack" }
+-- raptorpack 3: -- raptorpack:end
+-- >>> raptorpack 3 >>>
+-- raptorpack:off require("extensions.raptorpack.config")
+-- <<< raptorpack 3 <<<
+`
+	for _, hasPlugin := range []bool{true, false} {
+		h := newItemHome(t)
+		editPut(t, h.init, theirs, 0o644)
+		r := h.item().record
+		if hasPlugin {
+			it := h.rexItem()
+			p, err := it.Plan()
+			if err == nil {
+				err = it.Apply(p)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			r = it.record
+		}
+		rec := r.Files[h.init]
+		if rec.Items == nil {
+			rec.Items = map[string]ours{}
+		}
+		rec.Items["switch-from-3"] = ours{Off: []string{"-- raptorpack:off require(\"extensions.raptorpack.config\")"}}
+		r.Files[h.init] = rec
+		if err := r.save(); err != nil {
+			t.Fatal(err)
+		}
+		if hasPlugin {
+			h.rexState(Current)
+			doctorRex(t)
+			for _, p := range h.doctor().Problems {
+				if strings.Contains(p.What+p.Fix, "switch-from") || strings.Contains(p.What, h.init) || strings.Contains(p.What, h.Installed()) {
+					t.Errorf("problem %+v", p)
+				}
+			}
+			out, err := h.setupFrom(rexBinary, "", onlyRex)
+			runWant(t, out, err, "Nothing to change.")
+		}
+		out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
+		runWant(t, out, err, "Deleted RaptorPack's settings and state.")
+		editWant(t, h.init, theirs, 0o644)
+		h.wantThere(false, h.Installed(), h.LuaPlugin())
 	}
 }
 

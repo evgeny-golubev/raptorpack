@@ -57,9 +57,6 @@ type Item struct {
 
 	home   string
 	record *record
-	// adopted has what RaptorPack 3 installed of the item, by path. It counts as
-	// recorded, and is only in installed.json once the item is applied.
-	adopted map[string]v3Part
 }
 
 // change is what an item wants in one file, or as one link. The functions below
@@ -202,8 +199,7 @@ func (it Item) Plan() (Plan, error) {
 			return nil, err
 		}
 		// A user's own copy of ours stays theirs, so uninstall leaves it.
-		rec, _ := it.fileRecord(c.path)
-		if _, recorded := rec.Items[it.ID]; it.byHand && !recorded && !s.changed {
+		if _, recorded := it.record.Files[c.path].Items[it.ID]; it.byHand && !recorded && !s.changed {
 			continue
 		}
 		if s.file.managed && !c.empty() && !s.changed && !it.madeLink(s.file) {
@@ -249,7 +245,6 @@ func (it Item) Apply(p Plan) error {
 	r := it.record
 	before, replaced := maps.Clone(r.Files), maps.Clone(r.Replaced)
 	for _, s := range p {
-		it.adopt(s.file.Path)
 		r.begin(it.ID, s)
 	}
 	undone, err := it.run(p)
@@ -572,7 +567,7 @@ func (it Item) planStep(c change) (step, error) {
 	if f.managed {
 		return it.planLink(c, f)
 	}
-	rec, recorded := it.fileRecord(c.path)
+	rec, recorded := it.record.Files[c.path]
 	was, installed := rec.Items[it.ID]
 	s := step{change: c, file: f}
 	if c.empty() {
@@ -659,8 +654,7 @@ func (it Item) judge(f File, want ours) (State, string, error) {
 		state, reason := it.judgeLink(f, want)
 		return state, reason, nil
 	}
-	rec, _ := it.fileRecord(f.Path)
-	was, recorded := rec.Items[it.ID]
+	was, recorded := it.record.Files[f.Path].Items[it.ID]
 	if it.byHand && !recorded && f.Exists {
 		if it.goesAway(f.Path) {
 			return Absent, "", nil
@@ -670,9 +664,6 @@ func (it Item) judge(f File, want ours) (State, string, error) {
 		}
 	}
 	state, reason, err := judgeContent(f, was, want)
-	if _, adopted := it.adopted[f.Path]; adopted && state == Current {
-		return Outdated, "was installed by RaptorPack 3", nil
-	}
 	if err != nil || state == Absent || was.Unfinished == "" {
 		return state, reason, err
 	}
@@ -730,7 +721,7 @@ func judgeContent(f File, was, want ours) (State, string, error) {
 		return state, reason, nil
 	}
 	if len(was.Off)+len(want.Off) > 0 {
-		state, reason := familyOf(slices.Concat(was.Off, want.Off)).judgeOff(f, was, want)
+		state, reason := familySwitch.judgeOff(f, was, want)
 		return state, reason, nil
 	}
 	prefix := cmp.Or(want.Prefix, was.Prefix)
@@ -825,7 +816,7 @@ func (s *step) takeOut(rec fileRecord, was ours, r *record) (err error) {
 	}
 	switch {
 	case len(was.Off) > 0:
-		s.after, s.diff = familyOf(was.Off).switchOn(f.Data, was.Off, r)
+		s.after, s.diff = familySwitch.switchOn(f.Data, was.Off, r)
 	case was.Prefix != "":
 		s.diff = blockDiff("- ", f.Data, was.Prefix, was.Blocks)
 		s.after, err = RemoveBlock(f.Data, was.Prefix)
@@ -846,11 +837,10 @@ func (s *step) putIn(rec fileRecord, id string) (err error) {
 		return nil
 	}
 	if len(want.Off) > 0 {
-		fam := familyOf(want.Off)
-		s.after, s.diff = fam.switchOff(f.Data)
+		s.after, s.diff = familySwitch.switchOff(f.Data)
 		// The file may have changed since the items were made. Empty Off would
 		// make it a change that takes the item out.
-		if off := fam.offLines(s.after); len(off) > 0 {
+		if off := familySwitch.offLines(s.after); len(off) > 0 {
 			s.change.ours.Off = off
 		}
 		return nil

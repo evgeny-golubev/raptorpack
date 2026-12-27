@@ -84,14 +84,12 @@ func initNeeds(env Env) (needs []string, reason string) {
 	case returnsEarly(theirs) && len(theirs) == len(init.Data): // one after our block does no harm
 		return nil, path + " ends with a top-level `return`, and Lua allows nothing after it. Remove that `return`, then run setup again"
 	}
-	for _, fam := range families {
-		found := fam.scan(init.Data)
-		if len(found.others) > 0 {
-			return nil, path + " " + fam.loadsOtherwise(found.others)
-		}
-		if len(found.bare) > 0 {
-			needs = append(needs, fam.id)
-		}
+	found := familySwitch.scan(init.Data)
+	if len(found.others) > 0 {
+		return nil, path + " " + familySwitch.loadsOtherwise(found.others)
+	}
+	if len(found.bare) > 0 {
+		needs = []string{idSwitch}
 	}
 	folder, linked, _ := readFolderLink(env.Paths.Home, extensionsPath(env.Paths.Home))
 	if !linked {
@@ -121,7 +119,9 @@ func loadsExtension(folder string, init []byte) (file string, lines []int) {
 		}
 		seen[path] = true
 		data, _ := os.ReadFile(path) // what can't be read, Rex can't load either
-		lines = codeLines(data, func(token string, _ int) bool { return anyExtension.MatchString(token) || ofFamily(token) })
+		lines = codeLines(data, func(token string, _ int) bool {
+			return anyExtension.MatchString(token) || familySwitch.token.MatchString(token)
+		})
 		if len(lines) > 0 {
 			return path, lines
 		}
@@ -159,12 +159,8 @@ var anyExtension = regexp.MustCompile(`\bextensions\.\w|\brex/extensions/|^["'\[
 func otherExtensions(data []byte) []int {
 	start, end, _ := blockFind(data, "--")
 	return codeLines(data, func(token string, at int) bool {
-		return (at < start || at >= end) && !ofFamily(token) && anyExtension.MatchString(token)
+		return (at < start || at >= end) && !familySwitch.token.MatchString(token) && anyExtension.MatchString(token)
 	})
-}
-
-func ofFamily(token string) bool {
-	return slices.ContainsFunc(families, func(fam lineFamily) bool { return fam.token.MatchString(token) })
 }
 
 // codeLines returns the numbers of the lines with a token outside comments that

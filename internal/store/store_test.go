@@ -402,7 +402,7 @@ func TestImport(t *testing.T) {
 	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, keys, err := Threads(t.Context(), path); err != nil || len(keys) != 0 {
+	if keys, err := Imported(t.Context(), path); err != nil || len(keys) != 0 {
 		t.Errorf("an older database has %v, %v", keys, err)
 	}
 
@@ -418,8 +418,8 @@ func TestImport(t *testing.T) {
 	s.want(t, "SELECT author || ' ' || coalesce(member_id, 0) || ' ' || kind || ' ' || text FROM posts ORDER BY id",
 		"agent 2 say why? unknown 0 say agy-cli: because agent 3 say done")
 
-	_, keys, err := Threads(t.Context(), path)
-	if err != nil || !slices.Equal(keys["ws-1/m1"], []int64{10, 11}) || !slices.Equal(keys["ws-1/m3"], []int64{12}) || len(keys) != 2 {
+	keys, err := Imported(t.Context(), path)
+	if err != nil || !keys["ws-1/m1"] || !keys["ws-1/m3"] || len(keys) != 2 {
 		t.Errorf("got %v, %v", keys, err)
 	}
 
@@ -450,9 +450,9 @@ func TestImport(t *testing.T) {
 	s.want(t, "SELECT count(*) FROM threads", "3")
 }
 
-func TestThreadsReadsOnly(t *testing.T) {
+func TestImportedReadsOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "raptorpack.db")
-	if _, keys, err := Threads(t.Context(), path); err != nil || len(keys) != 0 {
+	if keys, err := Imported(t.Context(), path); err != nil || len(keys) != 0 {
 		t.Errorf("a missing database has %v, %v", keys, err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -462,7 +462,7 @@ func TestThreadsReadsOnly(t *testing.T) {
 	if err := s.Import(t.Context(), oldTab()); err != nil {
 		t.Fatal(err)
 	}
-	_, keys, err := Threads(t.Context(), path) // while it's open
+	keys, err := Imported(t.Context(), path) // while it's open
 	if err != nil || len(keys) != 2 {
 		t.Errorf("got %v, %v", keys, err)
 	}
@@ -474,7 +474,7 @@ func TestThreadsReadsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, keys, err := Threads(t.Context(), path); err != nil || len(keys) != 2 {
+	if keys, err := Imported(t.Context(), path); err != nil || len(keys) != 2 {
 		t.Errorf("got %v, %v", keys, err)
 	}
 	after, err := os.ReadFile(path)
