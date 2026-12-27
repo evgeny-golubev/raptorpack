@@ -34,7 +34,9 @@ const (
 	idAgySkills      = "skills-agy"
 	idPiSkills       = "skills-pi"
 	idOpenCodeSkills = "skills-opencode"
-	idCursorSkills   = "skills-cursor"
+	idGrokHooks      = "hooks-grok"
+	idCursorSkills   = "skills-cursor" // up to 2.7
+	idGrokSkills     = "skills-grok"
 
 	idBinLink      = "bin-link"
 	idClaudePlugin = "claude-plugin"
@@ -104,11 +106,12 @@ func dialRex(getenv func(string) string, home string) (*rex.Client, error) {
 func Items(env Env) ([]Item, error) {
 	// The switches go first, so that uninstall puts the older lines back last.
 	items := append(switchFrom1x(env),
-		rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env), piPlugin(env), openCodePlugin(env),
+		rexPlugin(env), claudeHooks(env), codexHooks(env), agyHooks(env), piPlugin(env), openCodePlugin(env), grokHooks(env),
 		claudeStatusline(env), agyStatusline(env),
 		piStatus(env),
-		codexSkills(env), agySkills(env), piSkills(env), openCodeSkills(env), cursorSkills(env),
+		codexSkills(env), agySkills(env), piSkills(env), openCodeSkills(env), grokSkills(env),
 	)
+	items = append(items, cursorSkills(env)...)
 	items = append(items, binLink(env)...)
 	items, err := withRecord(env.Paths, append(items, claudePluginItem(env)))
 	if err != nil {

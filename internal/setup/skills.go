@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -56,12 +58,37 @@ func openCodeSkills(env Env) Item {
 	}, "XDG_CONFIG_HOME", ".config", filepath.Join("opencode", "skills"))
 }
 
-func cursorSkills(env Env) Item {
+// grokSkills aren't needed beside the Claude Code plugin, as Grok loads those too.
+func grokSkills(env Env) Item {
 	return skills(env, Item{
-		ID: idCursorSkills, Title: "Cursor skills", program: "cursor-agent",
-		Note:        "Restart each Cursor agent that runs.",
-		unavailable: func() string { return notInstalled(env, "cursor-agent") },
-	}, "", ".cursor", "skills")
+		ID: idGrokSkills, Title: "Grok skills", program: "grok",
+		Note: "Restart each Grok that runs.",
+		unavailable: func() string {
+			if claudePluginOn(env) {
+				return "Grok has them from the Claude Code plugin"
+			}
+			return notInstalled(env, "grok")
+		},
+	}, "GROK_HOME", ".grok", "skills")
+}
+
+func claudePluginOn(env Env) bool {
+	dir := cmp.Or(env.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(env.Paths.Home, ".claude"))
+	data, _ := os.ReadFile(filepath.Join(dir, "settings.json"))
+	var settings struct {
+		Plugins map[string]any `json:"enabledPlugins"`
+	}
+	_ = json.Unmarshal(data, &settings)
+	return settings.Plugins[claudePluginID] == true
+}
+
+// cursorSkills takes out what 2.7 installed for Cursor's program: Grok reads that
+// folder too, and would have each skill twice.
+func cursorSkills(env Env) []Item {
+	if r, err := loadRecord(env.Paths.Home, env.Paths.Installed()); err != nil || !r.lists(idCursorSkills) {
+		return nil
+	}
+	return []Item{{ID: idCursorSkills, Title: "Cursor skills (to remove)"}}
 }
 
 // skills puts each skill into skillsFolder, which is in the agent's folder. 1.x told

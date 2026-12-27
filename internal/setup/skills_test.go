@@ -13,7 +13,7 @@ var skillCases = []struct{ id, program, variable, usual string }{
 	{"skills-agy", "agy", "", ".gemini/config"},
 	{"skills-pi", "pi", "PI_CODING_AGENT_DIR", ".pi/agent"},
 	{"skills-opencode", "opencode", "XDG_CONFIG_HOME", ".config/opencode"},
-	{"skills-cursor", "cursor-agent", "", ".cursor"},
+	{"skills-grok", "grok", "GROK_HOME", ".grok"},
 }
 
 // skillWant checks that the agent's folder holds the plugin's own skills.
@@ -303,4 +303,42 @@ func TestSkillsOldNames(t *testing.T) {
 	h.hookApply("skills-codex", hookBinary)
 	h.hookRemove("skills-codex")
 	editWant(t, oldHub, mine, 0o644)
+}
+
+func TestGrokSkillsBesideTheClaudePlugin(t *testing.T) {
+	h := newItemHome(t)
+	hookStub(t, "grok", "2.0.25", "0")
+	settings := filepath.Join(h.Home, ".claude/settings.json")
+	editPut(t, settings, `{"enabledPlugins":{"raptorpack@raptorpack":true}}`, 0o644)
+	h.hookState("skills-grok", hookBinary, Unavailable, "from the Claude Code plugin")
+	editPut(t, settings, `{"enabledPlugins":{"raptorpack@raptorpack":false}}`, 0o644)
+	h.hookState("skills-grok", hookBinary, Absent, "")
+}
+
+func TestCursorSkillsGoAway(t *testing.T) {
+	h := newItemHome(t)
+	cursor := filepath.Join(h.Home, ".cursor/skills")
+	editPut(t, filepath.Join(cursor, "theirs/SKILL.md"), "theirs", 0o644)
+	before := h.snapshot()
+	env := NewEnv(h.Paths, hookBinary)
+	old := skills(env, Item{ID: idCursorSkills, Title: "Cursor skills"}, "", ".cursor", "skills")
+	items, err := withRecord(env.Paths, []Item{old})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := items[0].Plan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := items[0].Apply(plan); err != nil {
+		t.Fatal(err)
+	}
+	skillWant(t, filepath.Dir(cursor))
+
+	out, err := h.setup("", SetupOptions{Yes: true, Only: []string{idCursorSkills}})
+	runWant(t, out, err, "== Cursor skills (to remove)\n", "Delete ")
+	h.wantSnapshot(before)
+	if items, err := Items(env); err != nil || slices.ContainsFunc(items, func(it Item) bool { return it.ID == idCursorSkills }) {
+		t.Errorf("the item is still there: %v", err)
+	}
 }

@@ -111,11 +111,11 @@ func TestDoctorHealthy(t *testing.T) {
 	h := newItemHome(t)
 	for program, version := range map[string]string{
 		"claude": "2.1.347 (Claude Code)", "codex": "codex-cli 0.177.4", "agy": "1.5.22",
-		"pi": "0.62.0", "opencode": "1.19.6", "cursor-agent": "2026.11.01\nmore",
+		"pi": "0.62.0", "opencode": "1.19.6", "grok": "2026.11.01\nmore",
 	} {
 		hookStub(t, program, version, "0")
 	}
-	items := []string{"rex-plugin", "hooks-claude", "hooks-codex", "hooks-agy", "hooks-pi", "hooks-opencode",
+	items := []string{"rex-plugin", "hooks-claude", "hooks-codex", "hooks-agy", "hooks-pi", "hooks-opencode", "hooks-grok",
 		"statusline-claude", "statusline-agy", "pi-status"}
 	for _, id := range items {
 		h.hookApply(id, hookBinary)
@@ -453,7 +453,7 @@ func TestDoctorRunsEachProgramOnce(t *testing.T) {
 	for program := range runs {
 		got[program]++
 	}
-	want := map[string]int{"claude": 1, "codex": 1, "agy": 1, "pi": 1, "opencode": 1, "cursor-agent": 1}
+	want := map[string]int{"claude": 1, "codex": 1, "agy": 1, "pi": 1, "opencode": 1, "grok": 1}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("runs %v", got)
 	}

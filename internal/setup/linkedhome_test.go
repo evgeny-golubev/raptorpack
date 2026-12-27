@@ -570,12 +570,12 @@ func TestLinkedHomeWholeInstall(t *testing.T) {
 	h := newLinkedHome(t)
 	doctorRex(t)
 	for program, version := range map[string]string{
-		"claude": "2.1.347", "codex": "codex-cli 0.177.4", "agy": "1.5.22", "pi": "0.62.0", "cursor-agent": "2026.12.01",
+		"claude": "2.1.347", "codex": "codex-cli 0.177.4", "agy": "1.5.22", "pi": "0.62.0", "grok": "2026.12.01",
 	} {
 		hookStub(t, program, version, "0")
 	}
 	agents := []string{
-		"hooks-claude", "hooks-codex", "hooks-agy", "hooks-pi", "statusline-agy", "skills-codex", "skills-agy", "skills-cursor",
+		"hooks-claude", "hooks-codex", "hooks-agy", "hooks-pi", "hooks-grok", "statusline-agy", "skills-codex", "skills-agy", "skills-grok",
 	}
 	const older = "/opt/homebrew/bin/raptorpack"
 	for _, id := range agents {

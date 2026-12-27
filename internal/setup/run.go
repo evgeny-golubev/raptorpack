@@ -506,7 +506,7 @@ func findOwnFiles(p paths.Paths, claude *claudePlugin) (ownFiles, error) {
 		files, err := claude.readFiles()
 		marketUsed = err != nil || files.marketplace || claude.elsewhere()
 	}
-	copies := []string{p.Transcripts("opencode"), p.Transcripts("cursor")}
+	copies := []string{p.Transcripts("opencode"), p.Transcripts("grok"), p.Transcripts("cursor")}
 	pluginData, patches := p.PluginData(""), filepath.Join(p.State, "diff")
 	inside := append([]string{filepath.Dir(copies[0]), p.Plugins(), pluginData, p.Hub(), p.Snap(), patches}, copies...)
 	folders := []string{p.Config, p.State}

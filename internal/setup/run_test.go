@@ -152,7 +152,7 @@ func TestRunSetupAndUninstall(t *testing.T) {
 
 func TestRunChoice(t *testing.T) {
 	h, codex := newRunHome(t)
-	out, err := h.setup("1, 20 5 2 10\n\ny\n", SetupOptions{})
+	out, err := h.setup("1, 20 5 2 11\n\ny\n", SetupOptions{})
 	runWant(t, out, err, `There is no item "20".`, "Pi extension can't be installed: pi isn't installed.", "  2 [ ] Claude", "\nInstalled: Codex hooks.\n")
 	editWant(t, h.json, runSettings, 0o640)
 	editWant(t, h.init, "theirs()", 0o644)
@@ -170,7 +170,7 @@ func TestRunChoice(t *testing.T) {
 	before := h.snapshot()
 	for _, only := range [][]string{{""}, {"rex-plugin", "nope"}} {
 		_, err = h.setup("", SetupOptions{Yes: true, Only: only})
-		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, statusline-claude, statusline-agy, pi-status, skills-codex, skills-agy, skills-pi, skills-opencode, skills-cursor, claude-plugin")
+		runWantErr(t, err, "the items are rex-plugin, hooks-claude, hooks-codex, hooks-agy, hooks-pi, hooks-opencode, hooks-grok, statusline-claude, statusline-agy, pi-status, skills-codex, skills-agy, skills-pi, skills-opencode, skills-grok, claude-plugin")
 		if !errors.Is(err, ErrUnknownItem) {
 			t.Errorf("%q: %v", only, err)
 		}
@@ -218,7 +218,7 @@ func TestRunPluginItemsAreSettings(t *testing.T) {
 		editWant(t, h.Settings(), settings, 0o644)
 	}
 	out, err := h.setup("\ny\n", SetupOptions{})
-	runWant(t, out, err, " 15 [ ] Claude Code plugin ", "Installed: Rex plugin, ")
+	runWant(t, out, err, " 16 [ ] Claude Code plugin ", "Installed: Rex plugin, ")
 	noPlugin(out)
 	for _, it := range h.doctor().Items {
 		if strings.HasPrefix(it.ID, "plugin-") {
@@ -940,7 +940,7 @@ func TestRunPurge(t *testing.T) {
 		filepath.Join(h.State, ".installed.json.1234.tmp"), filepath.Join(h.State, "resume.done"),
 		filepath.Join(h.State, "resume.json"), filepath.Join(h.State, "resume.prev.json"), filepath.Join(h.State, ".resume.json.1234.tmp"),
 		filepath.Join(h.Transcripts("opencode"), "ses_1.jsonl"), filepath.Join(h.Transcripts("opencode"), ".ses_1.jsonl.1234.tmp"),
-		filepath.Join(h.Transcripts("cursor"), "ab-12.jsonl"),
+		filepath.Join(h.Transcripts("grok"), "ab-12.jsonl"),
 		filepath.Join(h.State, "plugin.loaded"), filepath.Join(h.State, "plugin.loaded.tmp"),
 		filepath.Join(h.State, ".claude-plugin-options.json.1234.tmp"), filepath.Join(h.State, "diff", "1234.patch"),
 		h.SnapBin(), filepath.Join(h.Snap(), ".bin.1234.tmp"), filepath.Join(h.Snap(), "window_1.json"),
@@ -1004,17 +1004,17 @@ func TestRunPurgeTranscripts(t *testing.T) {
 	for _, path := range append(append([]string{linked}, ours...), theirs...) {
 		editPut(t, path, "", 0o600)
 	}
-	h.link(elsewhere, h.Transcripts("cursor"))
+	h.link(elsewhere, h.Transcripts("grok"))
 	h.link(linked, filepath.Join(copies, "linked.jsonl"))
 
 	out, err := h.uninstall("", UninstallOptions{Yes: true, Purge: true})
-	runWant(t, out, err, "Deleted RaptorPack's settings and state.", "  "+h.Transcripts("cursor")+"\n", "  "+h.Transcripts("claude")+"\n")
+	runWant(t, out, err, "Deleted RaptorPack's settings and state.", "  "+h.Transcripts("grok")+"\n", "  "+h.Transcripts("claude")+"\n")
 	for _, path := range ours {
 		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s stays: %v", path, err)
 		}
 	}
-	for _, path := range append(theirs, linked, h.Transcripts("cursor"), filepath.Join(copies, "linked.jsonl")) {
+	for _, path := range append(theirs, linked, h.Transcripts("grok"), filepath.Join(copies, "linked.jsonl")) {
 		if _, err := os.Lstat(path); err != nil {
 			t.Error(err)
 		}

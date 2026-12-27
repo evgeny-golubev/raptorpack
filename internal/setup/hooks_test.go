@@ -91,6 +91,27 @@ var hookCases = []hookCase{
   }
 }`,
 	},
+	{
+		id: "hooks-grok", program: "grok", version: "2.0.25",
+		variable: "GROK_HOME", file: ".grok/hooks/raptorpack.json",
+		before: `{
+  "hooks": {
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "theirs"}]}
+    ]
+  }
+}
+`,
+		after: `{"hooks": {
+  "Stop": [
+    {"hooks": [{"type": "command", "command": "theirs"}]},
+    {"hooks": [{"type": "command", "command": "'/opt/my tools/raptorpack' hook grok stop"}]}
+  ],
+  "PostToolUse": [
+    {"hooks": [{"type": "command", "command": "'/opt/my tools/raptorpack' hook grok post-tool"}]}
+  ]
+}}`,
+	},
 }
 
 // hookItem finds the item anew each time, as a new process would.
@@ -220,7 +241,8 @@ func TestHooksInAMovedFolder(t *testing.T) {
 			editPut(t, usual, c.before, 0o600)
 			t.Setenv(c.variable, moved)
 			h.hookApply(c.id, hookBinary)
-			if _, err := os.Lstat(filepath.Join(moved, filepath.Base(c.file))); err != nil {
+			_, rel, _ := strings.Cut(c.file, "/")
+			if _, err := os.Lstat(filepath.Join(moved, rel)); err != nil {
 				t.Error(err)
 			}
 			editWant(t, usual, c.before, 0o600)

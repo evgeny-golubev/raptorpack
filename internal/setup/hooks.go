@@ -79,6 +79,20 @@ func agyHooks(env Env) Item {
 	}
 }
 
+func grokHooks(env Env) Item {
+	entry := func(event, ours string) jsonEntry {
+		return groupEntry(env, event, hookHandler{Type: "command", Command: hookCommand(env, "grok "+ours)})
+	}
+	return agentItem(env, Item{
+		ID: idGrokHooks, Title: "Grok hooks", program: "grok",
+		Note:        "Restart each Grok that runs. In a folder that it hasn't asked about yet, it asks whether you trust it, and runs no hooks until you do.",
+		unavailable: func() string { return notInstalled(env, "grok") },
+	}, "GROK_HOME", ".grok", jsonEntries(filepath.Join("hooks", "raptorpack.json"),
+		entry("PostToolUse", "post-tool"),
+		entry("Stop", "stop"),
+	))
+}
+
 // agentItem adds c, whose path is in the agent's folder. The variable moves that.
 func agentItem(env Env, it Item, variable, folder string, c change) Item {
 	it.variable = variable
