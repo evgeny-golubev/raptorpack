@@ -29,6 +29,8 @@ local modules = {
 	"pond_scene",
 	"pond_draw",
 	"pond",
+	"routine_steps",
+	"routine_form",
 	"resume",
 	"version",
 }
@@ -112,7 +114,7 @@ function tests.registers_and_ensures_once()
 	local st = load()
 	equal(
 		table.concat(st.types, " "),
-		"dev.raptorpack.sidecar dev.raptorpack.dashboard dev.raptorpack.pond",
+		"dev.raptorpack.sidecar dev.raptorpack.dashboard dev.raptorpack.pond dev.raptorpack.routine",
 		"block types"
 	)
 	equal(#st.started, 1, "exec.start calls")

@@ -4,6 +4,7 @@
 require("extensions.raptorpack.sidecar")
 require("extensions.raptorpack.dashboard")
 require("extensions.raptorpack.pond")
+require("extensions.raptorpack.routine_form")
 require("extensions.raptorpack.resume")
 local cli = require("extensions.raptorpack.cli")
 local snap = require("extensions.raptorpack.snap")
