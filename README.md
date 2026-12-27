@@ -2,6 +2,17 @@
 
 # Rex extensions and agent skills
 
+> [!IMPORTANT]
+> **This branch, `v1`, keeps rex-extensions 1.x.** Its last release is v1.10.0, and
+> [RaptorPack](https://github.com/evgeny-golubev/raptorpack) on `main` replaces it. To stay
+> on 1.x, put your checkout on this branch, since a `git pull` on `main` removes the
+> extensions:
+>
+> ```sh
+> git -C ~/.config/rex/extensions fetch
+> git -C ~/.config/rex/extensions checkout v1
+> ```
+
 Tools that make the [Rex](https://www.superlogical.com) terminal a better home
 for coding agents on macOS. They work with
 [Claude Code](https://claude.com/claude-code), and the extensions work with
@@ -161,14 +172,14 @@ umputun's cc-thingz `skill-eval`. [Details →](plugins/rex-skill-eval/README.md
 1. Clone the repository into Rex's config folder:
 
    ```sh
-   git clone https://github.com/evgeny-golubev/rex-extensions.git ~/.config/rex/extensions
+   git clone -b v1 https://github.com/evgeny-golubev/raptorpack.git ~/.config/rex/extensions
    ```
 
    To keep the code somewhere else, clone it there and link the folder
    instead:
 
    ```sh
-   git clone https://github.com/evgeny-golubev/rex-extensions.git ~/Sites/utils/rex
+   git clone -b v1 https://github.com/evgeny-golubev/raptorpack.git ~/Sites/utils/rex
    ln -s ~/Sites/utils/rex ~/.config/rex/extensions
    ```
 
@@ -230,7 +241,7 @@ Quick commands for the three optional setups:
 ### Skills
 
 ```sh
-claude plugin marketplace add evgeny-golubev/rex-extensions
+claude plugin marketplace add 'https://github.com/evgeny-golubev/raptorpack.git#v1'
 claude plugin install rex-sidecar-task-list@rex-extensions
 claude plugin install rex-flow@rex-extensions
 claude plugin install rex-skill-eval@rex-extensions

@@ -15,7 +15,7 @@ reports it done for you to confirm with one key.
 **Try it:**
 
 ```sh
-claude plugin marketplace add evgeny-golubev/rex-extensions
+claude plugin marketplace add 'https://github.com/evgeny-golubev/raptorpack.git#v1'
 claude plugin install rex-sidecar-task-list@rex-extensions
 ```
 
@@ -95,7 +95,7 @@ The same page covers Codex, agy, Pi, OpenCode and Cursor.
 Through this repository's plugin marketplace:
 
 ```sh
-claude plugin marketplace add evgeny-golubev/rex-extensions
+claude plugin marketplace add 'https://github.com/evgeny-golubev/raptorpack.git#v1'
 claude plugin install rex-sidecar-task-list@rex-extensions
 ```
 

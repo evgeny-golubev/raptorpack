@@ -8,7 +8,7 @@ matches, it adds nothing.
 **Try it:**
 
 ```sh
-claude plugin marketplace add evgeny-golubev/rex-extensions
+claude plugin marketplace add 'https://github.com/evgeny-golubev/raptorpack.git#v1'
 claude plugin install rex-skill-eval@rex-extensions
 ```
 
@@ -23,7 +23,7 @@ Version 0.1.0. Requires Claude Code and `jq`.
 ## Install
 
 ```sh
-claude plugin marketplace add evgeny-golubev/rex-extensions
+claude plugin marketplace add 'https://github.com/evgeny-golubev/raptorpack.git#v1'
 claude plugin install rex-skill-eval@rex-extensions
 ```
 
