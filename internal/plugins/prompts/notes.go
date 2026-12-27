@@ -40,8 +40,8 @@ const (
 
 var (
 	errAccess  = errors.New("macOS doesn't allow it to use Notes. Allow it in System Settings > Privacy & Security > Automation")
-	errNoReply = errors.New("Notes gave no answer. macOS may be asking you for access to it. Look into Notes before you try again")
-	errClosed  = errors.New("Notes isn't open")
+	errNoReply = errors.New("the Notes app gave no answer. macOS may be asking you for access to it. Look into Notes before you try again")
+	errClosed  = errors.New("the Notes app isn't open")
 )
 
 // notes is the folder Prompts in Apple Notes.
