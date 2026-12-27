@@ -64,7 +64,7 @@ The program's own folders are in the design, under
 | `make check-lua-lint` | `stylua --check` and `luacheck` on `lua/`. Each one is skipped with a message when it isn't installed or doesn't run | Nothing |
 | `make check-server` | Builds, then runs `tools/test-server.sh`: the Lua tests, a smoke check that the plugin loads and runs `daemon --ensure`, and a sidecar fed with snapshot files by hand: golden screens, a click, the banners, CHAT folding by its title, the held request keys (`smoke_fed_chat`, `smoke_fed_held`), the Hub run keys: down into a run row, Enter toggles, `x` stops, a failing stop toasts (`smoke_fed_hub`), the routine keys and clicks (`smoke_fed_routines`), the help (`smoke_fed_help`), the float that asks about routines (`smoke_routine_form`), the Dashboard and the pond on their own fixtures (`smoke_fed_dashboard`, `smoke_fed_pond`), a timing check (a new seq is drawn in under 400 ms), the keys that empty a half-typed prompt in zsh and bash (`smoke_resume_clears_prompt`), and last the typing after a restart of Rex Server (`smoke_fed_resume`) | A throwaway Rex Server with its own socket, home folder, `RAPTORPACK_HOME` and a fixed `PATH`, in a temporary folder. A stub `raptorpack` stands in for the daemon |
 | `make check-e2e` | Builds, then runs `tools/test-e2e.sh`: a real daemon with stub agents, see [below](#what-check-e2e-checks) | The same, with stub `claude` and `codex`. It fails if a real agent starts |
-| `make check-setup` | Runs `tools/test-setup.sh` with its own builds: `setup`, `doctor`, `uninstall` and `--purge` as a normal install, an `update` to a second version with a Hub agent running, and `setup` over a copy of a RaptorPack 3 install, also blocked by a user's file and killed halfway | A throwaway home folder and Rex Server, stub agents and a stub `claude plugin`. Releases come from a server on 127.0.0.1 |
+| `make check-setup` | Runs `tools/test-setup.sh` with its own builds: `setup`, `doctor`, `uninstall` and `--purge` as a normal install, an `update` to a second version with a Hub agent running, and `setup` over 1.x behind a link to a checkout and 2.0's agent parts, also blocked by a user's file and killed halfway | A throwaway home folder and Rex Server, stub agents and a stub `claude plugin`. Releases come from a server on 127.0.0.1 |
 | `make check-release` | Builds the last commit's archives and cask with goreleaser, and checks them. Skipped without `goreleaser` or `ruby`. Uncommitted changes aren't in it | A clone in `/tmp`. Publishes nothing |
 | `make check-flaky` | `check-server`, `check-e2e` and `check-setup` twice each. Any failure fails | The same |
 | `make check-isolated` | `check`, `check-server`, `check-e2e` and `check-setup` with a home folder that can't be read, a wrong `REX_SERVER` and without cached test results | The same |
@@ -717,7 +717,7 @@ A beta is the tag `vX.Y.Z-beta.N`, on `v2` or a branch of its own.
 ## Trying a release candidate in your own Rex
 
 This installs a build of the branch in your real Rex and agents, in place of
-RaptorPack 3, 2.0 or 1.x. Do it when nothing important runs: agents must restart, and
+2.0 or 1.x. Do it when nothing important runs: agents must restart, and
 one check restarts Rex Server.
 
 **Before it:**
@@ -725,7 +725,7 @@ one check restarts Rex Server.
 - Your Rex Server is 1.1 or later, and `echo "$RAPTORPACK_HOME"` prints nothing.
 - [Checking `claude plugin` by hand](#checking-claude-plugin-by-hand) has passed. If
   not, turn "Claude Code plugin" off in setup's list below.
-- If you use a RaptorPack 3 checkout, `git status --short` in it prints nothing. Setup
+- If you load 1.x from a checkout, `git status --short` in it prints nothing. Setup
   leaves the checkout alone, but takes over the links and lines that lead to it.
 
 The agents' hooks will name this checkout's `bin/raptorpack`. Until you move to a
@@ -749,7 +749,7 @@ done | tar -cf "$B/home.tar" --exclude '*.sock' -T -)
 tar -tf "$B/home.tar" | head
 ```
 
-Links are kept as links, so what is behind them, such as the RaptorPack 3 checkout,
+Links are kept as links, so what is behind them, such as a checkout of 1.x,
 isn't in it. If `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR` or
 `XDG_CONFIG_HOME` is set, copy those folders' files too.
 
@@ -762,7 +762,7 @@ bin/raptorpack setup --dry-run --import
 
 Go on only if you understand each line. Look above all at these:
 
-- "Switch from RaptorPack 3" or "from 1.x" turns off the lines that you know.
+- "Switch from 1.x" turns off the lines that you know.
 - If `~/.config/rex/extensions` is a link, a folder takes its place. The preview names
   what else is behind it and won't load.
 - If the Claude Code plugin comes from a checkout, the preview says that uninstall puts
@@ -827,17 +827,6 @@ stays, since other plugins come from it, answer no and uninstall those first. If
 answered yes, a second uninstall doesn't bring the earlier marketplace back: uninstall
 those plugins, run `claude plugin marketplace remove raptorpack`, and then what it said
 under "To have that one back", if it did. Then:
-
-- **To RaptorPack 3:** in its checkout, run `bin/raptorpack setup --yes`, since the
-  hooks, skills and status lines that 2.5 took over are gone now. Without `--yes` it only
-  shows the changes. `bin/raptorpack doctor` there checks it. The other plugins have
-  their old names there. Install those that you had, and set their options again in
-  `/config`:
-
-  ```sh
-  claude plugin install rex-skill-eval@raptorpack
-  claude plugin install rex-sidecar-task-list@raptorpack
-  ```
 
 - **To 2.5:** see [Going back from 2.6 to 2.5](#going-back-from-26-to-25).
 - **To 2.0, from 2.6:** 2.0 can't open 2.6's database either. Put the copy from before 2.6 in

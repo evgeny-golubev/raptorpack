@@ -681,11 +681,12 @@ pond opens by itself is only a setting, `pond.auto_show`.
 ### Stage 6: Setup, doctor, update and uninstall
 
 What `setup`, `doctor`, `update` and `uninstall` do for the Lua plugin and for a
-move from RaptorPack 3 or 2.0. The table of items and the rules for all of them are in
+move from 2.0. The table of items and the rules for all of them are in
 "Installing", and "Moving from 1.x" and "Update" have the rest.
 
-**Items.** `switch-from-3` and `bin-link` are new in 2.5, and `switch-from-1x`,
-`rex-plugin` and `claude-plugin` changed.
+**Items.** `bin-link` is new in 2.5, and `switch-from-1x`, `rex-plugin` and
+`claude-plugin` changed. 2.6.1 dropped the switch from RaptorPack 3: setup takes it out of
+`installed.json`, and the line that it switched off in `init.lua` stays off.
 
 - `rex-plugin` is unavailable, and an installed one stays as it is, when Rex Server
   is older than API revision 64 (1.1), when `init.lua` returns early or has a long
@@ -703,7 +704,7 @@ move from RaptorPack 3 or 2.0. The table of items and the rules for all of them 
 - Setup names new or deleted files one by one only up to 5 in a folder, and else
   gives their number.
 
-**Linked folders.** RaptorPack 3 and many 1.x installs have
+**Linked folders.** Many 1.x installs have
 `~/.config/rex/extensions` as a link to a checkout. Setup never writes through it.
 It shows the link and names the other modules behind it, which Rex won't find until
 uninstall puts the link back. It saves the target under `Replaced` in `installed.json`, and puts a
@@ -748,26 +749,12 @@ loads is there. At worst Rex runs without RaptorPack, and the next run finishes.
   uninstall names what is in the way and exits 1. This is decided before the first
   write, and a later uninstall finishes.
 
-**Taking over from RaptorPack 3.** Setup reads its `setup.json` and compares the
-checksums there. A hook, status line, skill or Pi file that is still as RaptorPack 3
-left it counts as ours. So it's updated without a question, also with `--yes`, gets
-into `installed.json` when its item is applied, and goes at uninstall. Only `setup`
-does this. `doctor` names such parts and the command that takes them over, and
-`uninstall` leaves what 2.5 never took over. `update` and `uninstall` also leave
-RaptorPack 3's Claude Code plugin until 2.5's marketplace has replaced its own, also
-when `setup.json` is broken. That file is never changed, and a broken one stops setup.
-
 **The import.** As in "Moving from 1.x", before the items, and it only fills what
-isn't set. Old files are only read. RaptorPack 3's value wins over 1.x's, and
-`config.toml` wins over both; setup names each value of RaptorPack 3 that lost.
+isn't set. Old files are only read. 2.5 added rex-resume's settings:
 
 | From | To |
 | --- | --- |
-| RaptorPack 3's `settings.lua`: `auto_show`, `width`, `tabs`, `pond_auto_show`, `dashboard_open` | `config.toml`. Setup reads plain values and runs no Lua. `side` and other keys are named and left out |
-| RaptorPack 3 without `pond_auto_show` | `pond.auto_show = false`, as its pond was off by default |
-| RaptorPack 3's `tasks_state.json`, `reminders_state.json` | The task tabs' data folders, when those have none |
-| RaptorPack 3's chats | Closed threads, once. Of one that it had imported from 1.x or 2.0 and that the database still has, only what was said in RaptorPack 3 comes in, as a thread of its own. When the database doesn't have it any more, all of it comes |
-| rex-resume's line in `init.lua` | `resume.enabled`: on when the line is active, or 2.0, RaptorPack 3 or our switch commented it out. Off when 1.x is there and the line is missing, or the user commented it out |
+| rex-resume's line in `init.lua` | `resume.enabled`: on when the line is active, or 2.0 or our switch commented it out. Off when 1.x is there and the line is missing, or the user commented it out |
 | rex-resume's `mode` | `resume.mode`. Its `programs` and `native` are named and left out |
 
 **Reload.** After all writes, setup and update first replace a running daemon of another
@@ -797,8 +784,7 @@ must restart `daemon stop` before that: `rex config reload` only starts the plug
 and the daemon with it, when the plugin's Lua changed.
 When `installed.json` is broken, it says how to move that and the plugin's folder
 away, and which replaced link to put back first, and to run setup again. Without the
-list setup refuses that folder. What RaptorPack 3 installed is a hint and no problem,
-its Claude Code plugin included.
+list setup refuses that folder.
 
 **update.** The new binary's `update --refresh` updates the installed items, so also
 2.0's Rex plugin to the Lua one, then replaces the daemon and has Rex load the
@@ -813,7 +799,7 @@ Setup writes the marketplace to `<state>/claude-plugins` and runs `claude plugin
 marketplace add` on that folder.
 
 - A marketplace called `raptorpack` from this repository on GitHub without a ref, or
-  from a folder such as RaptorPack 3's checkout, is replaced. Removing it uninstalls its plugins, so
+  from a folder such as a checkout, is replaced. Removing it uninstalls its plugins, so
   setup first saves which there are, their options and which are disabled, in
   `claude-plugin-options.json` in the state folder. It then installs them from ours
   and puts that back. After a failure the file stays, and the next run goes on with it.
@@ -823,8 +809,8 @@ marketplace add` on that folder.
   or can't be read. A GitHub source with a ref, as 2.0.0-beta.4 pinned `v2`, is another one.
 - `installed.json` keeps the earlier source as `Marketplace`, and the RaptorPack plugin
   that the user had from it as `MarketplacePlugin`. It keeps neither when 2.0's setup had
-  installed them: the list names the plugin, RaptorPack 3's doesn't, and the source
-  isn't a folder. 2.0 added one only when the user's old marketplace came from it, so a
+  installed them: the list names the plugin, and the source isn't a folder. 2.0 added
+  one only when the user's old marketplace came from it, so a
   folder is always the user's. When 2.5 never took over a plugin from such a folder,
   uninstall leaves it and only takes it off the list. A trial from 2.0 leaves the
   normal install's plugin in the same way. Uninstall adds the source in
@@ -852,10 +838,9 @@ marketplace add` on that folder.
 - Only a stub `claude` has run this so far.
 
 **Purge** comes after the reload, and is skipped when that fails. It deletes only
-what 2.0 or 2.5 made. RaptorPack 3 uses the same folders, so of `hub/` only the files
-of runs in our database go. Its `setup.json`, `settings.lua`, task states, `chat/` and
-`hub/runs.jsonl` stay and are named, and so do the plugins that users added to 2.0,
-with their data.
+what 2.0 or 2.5 made. Of `hub/` only the files of runs in our database go. The plugins
+that users added to 2.0 stay with their data, and so does each file that it doesn't
+know. It names them all.
 
 **Palette.** The actions are in `actions.lua` and `hub_actions.lua` in `lua/raptorpack/`. The names and keys of 1.x's `hub_*` and
 `rex_sidecar_*` actions are always defined, since the plugin can't go in beside active
@@ -1979,7 +1964,6 @@ new or changed in 2.5:
 | Item | What it installs |
 | --- | --- |
 | `switch-from-1x` | Comments out the 1.x lines in `~/.config/rex/init.lua`, since 2.5 with rex-crab-pond's, see Moving from 1.x |
-| `switch-from-3` | Comments out RaptorPack 3's `require("extensions.raptorpack.config")` there, outside our own block. Its markers stay |
 | `rex-plugin` | The Lua files in `~/.config/rex/extensions/raptorpack`, and a marked block with the same `require` at the end of `init.lua`. 2.0's `~/.config/rex/raptorpack.lua` goes |
 | `hooks-claude` | `SessionStart`, `Stop` and `PostToolUse` in `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude` |
 | `hooks-codex` | `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop` in `hooks.json` in `$CODEX_HOME` or `~/.codex` |
@@ -2154,8 +2138,8 @@ new or changed in 2.5:
 
 ## Moving from 1.x
 
-> "Stage 6" has what 2.5 adds: the switch from RaptorPack 3, the import of its data
-> and of rex-resume's settings, and which lines uninstall turns on again.
+> "Stage 6" has what 2.5 adds: the import of rex-resume's settings, and which lines
+> uninstall turns on again.
 
 **The import.** `setup --import` copies what 1.x has and RaptorPack hasn't, and only
 reads 1.x's files: `settings.json`, `tasks_state.json` and `reminders_state.json` in

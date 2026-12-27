@@ -54,7 +54,6 @@ Cursor's CLI (`cursor-agent`).
 [Claude Code plugins](#claude-code-plugins) ·
 [Coming from 1.x](#coming-from-rex-extensions-1x) ·
 [From 2.0](#coming-from-20) ·
-[From RaptorPack 3](#coming-from-a-raptorpack-3-checkout) ·
 [Update](#update) ·
 [Troubleshooting](#troubleshooting) · [Privacy](#privacy) ·
 [Uninstall](#uninstall) · [Repository layout](#repository-layout) ·
@@ -139,7 +138,7 @@ The list has the items' titles, such as "Codex hooks" for `hooks-codex`. With
 | `skills-codex`, `skills-agy`, `skills-pi`, `skills-opencode`, `skills-cursor` | The raptorpack-chat and raptorpack-hub skills, which teach the agent to talk and to use Hub |
 | `bin-link` | A link to `raptorpack` in `~/.local/bin`. It's listed only when your login shell doesn't find this `raptorpack` by itself |
 | `claude-plugin` | The RaptorPack plugin for Claude Code, through `claude plugin`. Off until you choose it |
-| `switch-from-1x`, `switch-from-3` | They turn off the lines in `init.lua` that load 1.x or RaptorPack 3. Listed only when there are such lines, see [Coming from 1.x](#coming-from-rex-extensions-1x) and [from RaptorPack 3](#coming-from-a-raptorpack-3-checkout) |
+| `switch-from-1x` | It turns off the lines in `init.lua` that load 1.x. Listed only when there are such lines, see [Coming from 1.x](#coming-from-rex-extensions-1x) |
 
 - `raptorpack setup --dry-run` only shows the changes.
 - `raptorpack setup --only hooks-codex,skills-codex` installs just the items
@@ -674,19 +673,6 @@ of Rex Server. Both can be turned off in the [settings](#settings).
 GitHub. If 2.0's setup installed the main one, the update moves you over. If you
 installed them by hand, run `raptorpack setup --only claude-plugin` once.
 
-## Coming from a RaptorPack 3 checkout
-
-RaptorPack 3 was never released, so this is only for those who run a checkout
-of it. Install RaptorPack and run `raptorpack setup --import`. It copies the
-settings, the state of the tasks and the chats, switches off the line in
-`init.lua` that loads RaptorPack 3, and takes over the hooks, skills and status
-lines that you didn't change. The crab pond was off by default there, so it stays
-off unless you had turned it on. `raptorpack settings set pond.auto_show on` turns
-it on. The checkout and its files stay. If the checkout
-itself is `~/.config/rex/extensions`, setup asks you to move its `raptorpack`
-folder away first. To go back, run `raptorpack uninstall`, and then
-`bin/raptorpack setup --yes` in the checkout.
-
 ## Update
 
 ```sh
@@ -783,8 +769,8 @@ brew uninstall raptorpack
 `raptorpack uninstall` shows what it will remove and asks first. Then it stops
 the daemon, and removes what setup installed: the Rex plugin, the hooks, status
 lines, skills, the command link and the RaptorPack plugin for Claude Code. It
-restores the files it changed, turns on the lines of 1.x or RaptorPack 3 that
-setup switched off, and has Rex read its configuration again. If Rex doesn't
+restores the files it changed, turns on the lines of 1.x that setup
+switched off, and has Rex read its configuration again. If Rex doesn't
 answer, it tells you to run `rex config reload`.
 
 A line whose extension isn't in `~/.config/rex/extensions` any more stays off,
@@ -795,7 +781,7 @@ since Rex would fail on it. Uninstall says so.
 - Your settings and conversations. `raptorpack uninstall --purge` deletes
   those too, with the rest of RaptorPack's own files.
 - Files that aren't RaptorPack's own, also with `--purge`: plugins that you added
-  to 2.0, RaptorPack 3's files, and what it doesn't know. It lists them.
+  to 2.0, and what it doesn't know. It lists them.
 - The marketplace `raptorpack`, if another plugin from it is still installed.
   Uninstall gives you the command that removes it.
 - The status line input saved in the agents' folders, and the Google client and

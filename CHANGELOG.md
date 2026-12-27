@@ -3,6 +3,13 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.6.1 — unreleased
+
+- `raptorpack setup` no longer has the item `switch-from-3`, and no longer copies or
+  takes over anything from RaptorPack 3, which was never released. If you had used it,
+  its line in `init.lua` stays off, and `raptorpack uninstall --purge` still keeps
+  RaptorPack 3's files and lists them.
+
 ## v2.6.0 — 2026-12-27
 
 The Agent Dashboard now looks and works like the sidecar, and agents can do saved
@@ -177,7 +184,6 @@ are gone, and the Tasks and Reminders tabs do less.
   the branch `v1`. [More →](README.md#coming-from-rex-extensions-1x)
 - **From a RaptorPack 3 checkout,** which was never released: run
   `raptorpack setup --import`.
-  [More →](README.md#coming-from-a-raptorpack-3-checkout)
 
 ### Good to know
 
