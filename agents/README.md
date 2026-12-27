@@ -29,7 +29,7 @@ don't need `sqlite3`.
 | --- | --- | --- | --- |
 | Claude Code | Program name `claude`, in any case | `~/.claude/sessions/<pid>.json` (or under `$CLAUDE_CONFIG_DIR`), plus the saved status line input | `projects/<project>/<session>.jsonl` |
 | Codex | Program name `codex`, in any case | The `threads` table of Codex's state database, `~/.codex/state_<n>.sqlite` (or under `$CODEX_HOME`) | The thread's `rollout_path` |
-| agy | Program name `agy`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
+| agy | Program name `agy` or `antigravity`, in any case | The conversation lock the process holds open in `~/.gemini/antigravity-cli/presence/`, else the folder's last conversation | `brain/<conversation>/.system_generated/logs/transcript_full.jsonl` |
 | Pi | Program name `pi`, in any case | What `pi-rex-status.ts` records in `~/.pi/agent/state/rex/<pid>.json`, else the folder's newest session since `pi` started | `~/.pi/agent/sessions/--<folder>--/<time>_<id>.jsonl` |
 | OpenCode | Program name `opencode` or `.opencode` | The `session_v2` table of `~/.local/share/opencode/opencode.db`: the folder's newest top-level session since `opencode` started | A copy of its messages in RaptorPack's `transcripts/` folder |
 | Grok | Program name `grok` or `agent`, in any case | `~/.grok/active_sessions.json` (or under `$GROK_HOME`), else the session lock the process holds open | A copy of its messages in RaptorPack's `transcripts/` folder |

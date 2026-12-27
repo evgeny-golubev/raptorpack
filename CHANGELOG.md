@@ -3,6 +3,16 @@
 Releases are tagged `vX.Y.Z` on GitHub. The skills keep their own versions,
 in each plugin's `plugin.json`.
 
+## v2.8.1 — 2026-12-27
+
+- **Fixed: an Antigravity CLI from Homebrew wasn't recognised.** Homebrew's `agy`
+  runs as `antigravity`, so RaptorPack didn't show it as an agent, gave it no chat
+  messages and didn't bring its conversation back after a restart
+  ([#17](https://github.com/evgeny-golubev/raptorpack/issues/17)). Thanks to
+  Nick Thompson for the report.
+
+It needs Rex Server 1.1 or later, as 2.8.0 does.
+
 ## v2.8.0 — 2026-12-27
 
 Cursor's CLI is now Grok, and RaptorPack works with `grok` instead of `cursor-agent`.

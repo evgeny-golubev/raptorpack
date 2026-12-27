@@ -81,7 +81,7 @@ func kindOf(p rex.Proc) Kind {
 		return Claude
 	case "codex":
 		return Codex
-	case "agy":
+	case "agy", "antigravity": // Homebrew's agy starts antigravity
 		return Agy
 	case "pi":
 		return Pi

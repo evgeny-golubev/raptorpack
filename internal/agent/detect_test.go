@@ -21,6 +21,7 @@ func TestDetectProgram(t *testing.T) {
 		"/opt/homebrew/bin/codex":        Codex,
 		"/Users/me/.local/bin/agy":       Agy,
 		"AGY":                            Agy,
+		"/Caskroom/1.5.30/antigravity":   Agy,
 		"/usr/local/bin/pi":              Pi,
 		"opencode":                       OpenCode,
 		"/x/node_modules/.bin/.opencode": OpenCode,
