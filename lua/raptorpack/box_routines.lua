@@ -1,5 +1,5 @@
 -- The ROUTINES box of the sidecar and the Dashboard, from a snapshot's
--- data.routines, and what its keys do. No routines give no rows.
+-- data.routines, and what its keys do.
 --
 -- routines = { { name, on, next, state, error, added_by } }, as Go's
 -- session.Routine has them. routines_more is how many the snapshot left out.
@@ -107,12 +107,10 @@ end
 --- The box, foldable as "routines", with a link to add one in its title.
 --- Under routine `selected`, whose name is reversed, comes what its row left
 --- out and why it failed. Every row of a routine has row.routine = its name.
---- With `height`, a longer box shows the part around the selected one.
+--- With `height`, a longer box shows the part around the selected one. With no
+--- routines, one row says so.
 function M.box(data, cols, folded, focus, selected, height)
 	local list = M.list(data)
-	if #list == 0 then
-		return {}
-	end
 	local left_out = tonumber(data.routines_more) or 0
 	local more = left_out > 0 and "+" .. left_out .. " more" or nil
 	local right = M.count(#list, more)
@@ -122,6 +120,9 @@ function M.box(data, cols, folded, focus, selected, height)
 	end
 	local out, names = {}, {}
 	f.section(out, cols, M.colour, "ROUTINES", right, function(n)
+		if #list == 0 then
+			return { { { "No routines yet", c.dim } } }
+		end
 		local body, first, last = {}, 1, 1
 		for _, r in ipairs(list) do
 			local picked = r.name == selected

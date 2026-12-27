@@ -105,10 +105,13 @@ function tests.goldens()
 	end
 end
 
-function tests.no_routines_no_box()
-	equal(#box.box({}, 40), 0, "no data")
-	equal(#box.box({ routines = {} }, 40), 0, "an empty list")
-	equal(#box.box({ routines = { "odd", {} } }, 40), 0, "nothing that is a routine")
+function tests.no_routines_says_so()
+	for _, data in ipairs({ {}, { routines = {} }, { routines = { "odd", {} } } }) do
+		local rows = box.box(data, 40)
+		equal(#rows, 4, "a blank row, the title, one row and the bottom")
+		has(rows, "No routines yet")
+		has(rows, "+ add")
+	end
 end
 
 function tests.each_state()

@@ -7,3 +7,9 @@
 ▾ codex-1 · main  ○ idle
 Write the tests
 ⎇ main
+
+▾ AGENTS
+None in the last day
+
+▾ ROUTINES         + add
+No routines yet

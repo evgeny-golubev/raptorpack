@@ -136,7 +136,8 @@ yourself, run **RaptorPack: Toggle Sidecar** from the palette, or
 
 **Session** is the first tab. The top line has the time, the repository and
 how many agents need you, have failed, work, are done or are idle. Below it are
-these boxes, and a box with nothing to show is left out:
+these boxes. AGENTS and ROUTINES always show, and another box with nothing to
+show is left out:
 
 | Box | What it shows |
 | --- | --- |

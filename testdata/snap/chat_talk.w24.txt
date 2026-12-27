@@ -8,11 +8,17 @@
 Write the tests
 ⎇ main
 
+▾ AGENTS
+None in the last day
+
 ▾ OPEN                 1
 ? codex-1 holds request
   5 from claude-1:
   Pushing to main needs
   the user's OK
+
+▾ ROUTINES         + add
+No routines yet
 
 ▾ CHAT       Dashboard ↗
 ● you → all  Start 09:16

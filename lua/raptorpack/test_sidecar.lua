@@ -184,7 +184,7 @@ end
 
 local function draw(b, width)
 	local lines = {}
-	local frame = { width = width or 40, height = 20 }
+	local frame = { width = width or 40, height = st.height or 20 }
 	function frame:print(_, y, ...)
 		lines[y] = table.concat({ ... })
 	end
@@ -1537,6 +1537,7 @@ end
 --- selected. `change` may edit the data first.
 local function routines_ready(change)
 	local b = ready()
+	st.height = 24
 	publish(11, 101, function(env)
 		env.data = real.json.decode(read_fixture("routines")).data
 		if change then
@@ -1773,7 +1774,7 @@ function tests.plus_adds_a_routine_from_everywhere()
 	local b = ready()
 	press(b, "+")
 	run()
-	equal(argvs(), "routine ask add --block side", "without a ROUTINES box")
+	equal(argvs(), "routine ask add --block side", "without a routine")
 	equal(st.started[1].timeout, 5, "a short call")
 	press(b, ",")
 	press(b, "+")

@@ -1,3 +1,7 @@
 ◷ 09:30  demo          ⚙
 
+▾ AGENTS
 No agents in this tab
+
+▾ ROUTINES         + add
+No routines yet

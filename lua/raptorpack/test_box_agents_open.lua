@@ -139,7 +139,7 @@ function tests.goldens()
 		fits(rows, cols, "agents of hub_runs at " .. cols)
 		golden("agents_hub_runs", rows, cols)
 	end
-	equal(#draw.agents(load("open_items"), 40), 0, "open_items has no subagents")
+	has(draw.agents(load("open_items"), 40), "None in the last day")
 	equal(#draw.open(load("big"), 40), 0, "big has nothing open")
 end
 
@@ -190,12 +190,12 @@ end
 
 function tests.empty_data_draws_nothing()
 	for _, data in ipairs({ nil, {}, { agents = {}, questions = {}, tasks = {} } }) do
-		equal(#box.agents(data, 40, now), 0, "agents")
+		has(box.agents(data, 40, now), "No agents in this tab")
 		equal(#box.open(data, 40), 0, "open")
 	end
 	equal(#box.open({ questions = { "", " " }, tasks = { { text = "", status = "pending" } } }, 40), 0, "blank items")
 	local old = { agents = { { description = "old", start = now - 90000, last = now - 87000, finished = true } } }
-	equal(#box.agents(old, 40, now), 0, "only stale subagents")
+	equal(#box.agents(old, 40, now), 4, "only stale subagents: one row in the box")
 end
 
 function tests.open_order_and_marks()
@@ -425,10 +425,10 @@ function tests.runs_without_external_never_show()
 	for _, r in ipairs(data.runs) do
 		r.external = false
 	end
-	equal(#draw.agents(data, 40), 0, "no external runs, no subagents")
+	has(draw.agents(data, 40), "None in the last day")
 	equal(#box.run_ids(data, now), 0, "no ids")
 	local partner = { id = "p", agent = "claude", kind = "partner", state = "running", start = now - 5 }
-	equal(#box.agents({ runs = { partner } }, 40, now), 0, "a partner")
+	equal(#box.agents({ runs = { partner } }, 40, now), 4, "a partner is not in it")
 end
 
 function tests.long_run_name_fits()

@@ -3,3 +3,9 @@
 ▾ Opus 4.7 · main ○ idle
 Fix the login
 ⎇ feature/login
+
+▾ AGENTS
+None in the last day
+
+▾ ROUTINES         + add
+No routines yet

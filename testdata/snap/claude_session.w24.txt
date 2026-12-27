@@ -30,6 +30,9 @@ f: file 2  s: shell 0  …
   order?
 ▸ Fix the parser test
 
+▾ ROUTINES         + add
+No routines yet
+
 ▾ ⠋ turn 2m20s
 1 agent  0 edits
 1 error

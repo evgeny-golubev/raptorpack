@@ -4,3 +4,11 @@
 │ a very long title that goes on a ve… │
 │ ⎇ feature/very-long-branch-name-ver… │
 ╰──────────────────────────────────────╯
+
+╭ AGENTS ──────────────────────────────╮
+│ None in the last day                 │
+╰──────────────────────────────────────╯
+
+╭ ROUTINES ───────────────────── + add ╮
+│ No routines yet                      │
+╰──────────────────────────────────────╯

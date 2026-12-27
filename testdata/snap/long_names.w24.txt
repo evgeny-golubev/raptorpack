@@ -3,3 +3,9 @@
 ▾ claude-1 · main
 a very long title that …
 ⎇ feature/very-long-bra…
+
+▾ AGENTS
+None in the last day
+
+▾ ROUTINES         + add
+No routines yet

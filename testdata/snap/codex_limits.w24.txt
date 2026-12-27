@@ -10,6 +10,12 @@ ctx ▰▰▱▱▱▱▱▱ 25%
 5h ▰▰▱▱▱ 40% ↻2h10m
 7d ▰▱▱▱▱ 10% ↻3d3h
 
+▾ AGENTS
+None in the last day
+
+▾ ROUTINES         + add
+No routines yet
+
 ▾ ✓ last turn 1m05s
 1 agent  3 edits
 2 errors

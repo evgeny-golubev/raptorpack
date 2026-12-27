@@ -1,5 +1,5 @@
 -- The AGENTS and OPEN boxes of the Session tab, from a sidecar snapshot's
--- data, as rows of spans. No data gives no rows.
+-- data, as rows of spans. AGENTS always shows, OPEN only with something open.
 
 local M = {}
 
@@ -141,12 +141,17 @@ end
 --- `colour` is the agent kind's subagent colour, Claude's by default. A
 --- running run's latest output line goes under it; run `selected` instead
 --- gets its state and place, then its output, and its label reversed. Every
---- row of a run has row.run = its id.
+--- row of a run has row.run = its id. With nothing to show, one row says so.
 function M.agents(data, cols, now, colour, folded, focus, selected)
 	local agent_c = { fg = colour or theme.of("claude").agent }
 	local agents, own, rows = lanes(data, now, agent_c)
 	if not rows then
-		return {}
+		local none = #(data and data.members or {}) == 0 and "No agents in this tab" or "None in the last day"
+		local out = {}
+		f.section(out, cols, agent_c, "AGENTS", {}, function()
+			return { { { none, c.dim } } }
+		end, box("agents", folded, focus))
+		return out
 	end
 	local running = 0
 	for _, a in ipairs(agents) do

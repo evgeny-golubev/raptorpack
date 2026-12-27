@@ -98,8 +98,9 @@ in this order:
    mode, requests and time worked, context, the 5h and 7d limits), GATE, PLAN,
    AGENTS (subagents as swimlanes), OPEN (questions and unfinished tasks), ROUTINES
    since 2.6, the last turn (receipt), CHAT and LOG. With no turn and no gate, only
-   the agent box, AGENTS, OPEN, ROUTINES and CHAT. Without an agent, only ROUTINES and
-   CHAT.
+   the agent box, AGENTS, OPEN, ROUTINES and CHAT. Without an agent, only AGENTS,
+   ROUTINES and CHAT. AGENTS and ROUTINES always show, with one row that says so when
+   they are empty. The Dashboard has no ROUTINES box without routines.
 
 Box ids are `members`, `main`, `gate`, `plan`, `agents`, `open`, `routines`, `receipt`,
 `chat` and `log`. Every box folds, by a click on its heading or with `[`/`]` and `z`. The

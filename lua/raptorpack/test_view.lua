@@ -198,11 +198,20 @@ function tests.no_snapshot_yet()
 	has(rows, "No agents in this tab")
 end
 
+local function boxes_of(rows)
+	local ids = {}
+	for _, row in ipairs(rows) do
+		if row.box then
+			ids[#ids + 1] = row.box
+		end
+	end
+	return table.concat(ids, " ")
+end
+
 function tests.folded_main()
 	local rows = view.rows(load("one_agent"), 40, { folded = { main = true } })
-	local last = text(rows[#rows])
-	equal(last:find("▸ Opus 4.7 · main", 1, true) ~= nil, true, "folded title: " .. last)
-	equal(rows[#rows].box, "main", "title row's box")
+	has(rows, "▸ Opus 4.7 · main")
+	equal(boxes_of(rows), "main agents routines", "title rows' boxes")
 	equal(screen(rows):find("Fix the login", 1, true), nil, "folded body")
 end
 
@@ -232,24 +241,14 @@ function tests.box_order()
 			ids[#ids + 1] = row.box
 		end
 	end
-	equal(table.concat(ids, " "), "members main gate plan agents open receipt log", "boxes")
+	equal(table.concat(ids, " "), "members main gate plan agents open routines receipt log", "boxes")
 	local env = load("open_items")
 	env.data.log = { { at = tonumber(clock), who = "claude", text = "hidden", kind = "prompt" } }
 	ids = {}
 	for _, row in ipairs(view.rows(env, 40, {})) do
 		ids[#ids + 1] = row.box
 	end
-	equal(table.concat(ids, " "), "main open", "no turn and no gate: no LOG")
-end
-
-local function boxes_of(rows)
-	local ids = {}
-	for _, row in ipairs(rows) do
-		if row.box then
-			ids[#ids + 1] = row.box
-		end
-	end
-	return table.concat(ids, " ")
+	equal(table.concat(ids, " "), "main agents open routines", "no turn and no gate: no LOG")
 end
 
 local function held_rows(rows)
@@ -265,7 +264,7 @@ end
 function tests.chat_between_the_last_turn_and_log()
 	local env = load("claude_session")
 	env.data.talk = load("chat_talk").data.talk
-	equal(boxes_of(view.rows(env, 40, {})), "members main gate plan agents open receipt chat log", "boxes")
+	equal(boxes_of(view.rows(env, 40, {})), "members main gate plan agents open routines receipt chat log", "boxes")
 end
 
 function tests.chat_under_open()
@@ -276,7 +275,7 @@ function tests.chat_under_open()
 		equal(golden:find("holds", 1, true) ~= nil, true, "held row at " .. cols)
 	end
 	local rows = view.rows(load("chat_talk"), 40, {})
-	equal(boxes_of(rows), "members main open chat", "boxes")
+	equal(boxes_of(rows), "members main agents open routines chat", "boxes")
 	equal(#held_rows(rows) > 0, true, "held rows")
 	for _, row in ipairs(held_rows(rows)) do
 		equal(row.held, 5, "row.held")
@@ -370,7 +369,7 @@ function tests.runs_without_a_turn()
 	local env = load("hub_runs")
 	env.data.turn, env.data.gate = nil, nil
 	local rows = view.rows(env, 40, {})
-	equal(boxes_of(rows), "members main agents", "boxes")
+	equal(boxes_of(rows), "members main agents routines", "boxes")
 	equal(#run_rows(rows) > 0, true, "run rows")
 end
 
@@ -406,12 +405,12 @@ end
 function tests.routines_come_after_open()
 	local env = load("routines")
 	env.data.tasks = { { text = "Write it", status = "pending" } }
-	equal(boxes_of(view.rows(env, 40, {})), "members main open routines", "no turn")
+	equal(boxes_of(view.rows(env, 40, {})), "members main agents open routines", "no turn")
 	env.data.turn, env.data.talk = load("claude_session").data.turn, load("chat_talk").data.talk
 	local order = boxes_of(view.rows(env, 40, {}))
 	equal(order:find("open routines receipt chat", 1, true) ~= nil, true, "after a turn: " .. order)
 	env.data.members = nil
-	equal(boxes_of(view.rows(env, 40, {})), "routines chat", "without members")
+	equal(boxes_of(view.rows(env, 40, {})), "agents routines chat", "without members")
 	local rows = view.rows(env, 40, { routine = "Triage" })
 	for _, row in ipairs(rows) do
 		if row.routine == "Triage" then
@@ -422,13 +421,27 @@ function tests.routines_come_after_open()
 	error("no Triage row")
 end
 
+function tests.agents_and_routines_always_show()
+	for _, cols in ipairs({ 40, 24 }) do
+		for _, name in ipairs({ "one_agent", "no_agents" }) do
+			local rows = view.rows(load(name), cols, {})
+			equal(boxes_of(rows):match("agents routines$"), "agents routines", name)
+			has(rows, name == "no_agents" and "No agents in this tab" or "None in the last day")
+			has(rows, "No routines yet")
+			has(rows, "+ add")
+			rows = view.rows(load(name), cols, { folded = { agents = true, routines = true } })
+			equal(screen(rows):find("No routines yet", 1, true), nil, "folded")
+		end
+	end
+end
+
 function tests.chat_without_members()
 	local env = load("chat_talk")
 	env.data.members = nil
 	local rows = view.rows(env, 40, {})
 	has(rows, "No agents in this tab")
 	has(rows, "CHAT")
-	equal(boxes_of(rows), "chat", "only CHAT")
+	equal(boxes_of(rows), "agents routines chat", "no agent's boxes")
 end
 
 function tests.counts()

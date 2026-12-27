@@ -244,9 +244,8 @@ function M.rows(env, cols, o)
 	local gear = not o.no_gear and 1 or nil
 	local members = members_of(data)
 	if #members == 0 then
-		out[#out + 1] = {}
-		out[#out + 1] = fit({ { "No agents in this tab", dim } }, cols)
 		for _, rows in ipairs({
+			agents_open.agents(data, cols, M.clock(), nil, folded, focus, o.run),
 			box_routines.box(data, cols, folded, focus, o.routine),
 			box_chat.chat(talk_of(data), cols, folded, focus),
 		}) do

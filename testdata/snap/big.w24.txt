@@ -23,6 +23,9 @@ f: file 134  s: shell 1…
 ○ 47: Tas ─·····    0:30
 ○ 46: Tas ─·····    0:30
 
+▾ ROUTINES         + add
+No routines yet
+
 ▾ ✓ last turn 10m00s
 50 agents  80 edits
 3 errors

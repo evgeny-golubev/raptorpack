@@ -282,6 +282,9 @@ local function body(data, st, cache, rows, tabs, tab, cols)
 		return M.tabs_box(tabs, n, tab, height, st.folded, st.focus)
 	end
 	local function routines_box(n, height)
+		if #box_routines.list(data) == 0 then
+			return {}
+		end
 		return box_routines.box(data, n, st.folded, st.focus, routine, height)
 	end
 	local w = list_width(cols)
